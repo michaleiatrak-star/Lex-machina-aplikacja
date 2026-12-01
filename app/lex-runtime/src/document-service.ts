@@ -557,6 +557,21 @@ export function nfcIngestion(source: DocumentIngestionResult): DocumentIngestion
   };
 }
 
+/** The recognizer, telling when it starts and how long it took (no text in the report). */
+function reportingRecognizer(inner: NamedEntityRecognizer, done: (ms: number) => void, started?: () => void): NamedEntityRecognizer {
+  return {
+    recognize: async (text: string) => {
+      started?.();
+      const begin = Date.now();
+      try {
+        return await inner.recognize(text);
+      } finally {
+        done(Date.now() - begin);
+      }
+    }
+  };
+}
+
 function withAiMemory(
   recognizer: NamedEntityRecognizer,
   memory: Map<string, PiiSpan[]> | undefined
@@ -1076,11 +1091,12 @@ implements DocumentService {
     for (let pass = 1; pass <= passes; pass += 1)
     for (const [index, page] of source.pages.entries()) {
       onProgress?.({ stage: "DETECTING", done: index, total: source.pages.length, page: page.page });
+      const pageStarted = Date.now();
       const hints: PiiSpan[] = [];
       const preview =
         await new LocalPolishPseudonymizer(
           suggestionVault,
-          collectingAiHints(withAiMemory(privacyRecognizerFor(
+          collectingAiHints(withAiMemory(reportingRecognizer(privacyRecognizerFor(
             this.namedEntities,
             page.source === "OCR",
             security?.localAi
@@ -1089,12 +1105,16 @@ implements DocumentService {
                     onProgress?.({ stage: "AI_CHECK", done, total, item: `s. ${page.page}: ${item}`.slice(0, 160) })
                 }
               : undefined
+          ), (ms) => process.stderr.write(`DOCUMENT_DETECT_RECOGNIZER:page=${page.page};ms=${ms}\n`),
+            () => onProgress?.({ stage: "DETECTING", done: index, total: source.pages.length, page: page.page, item: "rozpoznawanie nazwisk (przy pierwszym dokumencie także wczytanie modeli)" })
           ), this.documents.get(documentId)?.aiFindings), page.text, hints),
           this.personMorphology,
           this.registryForms
         ).pseudonymize(
           page.text
         );
+      // Duration only (no text): a slow recognizer on the user's computer leaves a trace (2026-12-01).
+      process.stderr.write(`DOCUMENT_DETECT_PAGE:pass=${pass}/${passes};page=${page.page};chars=${page.text.length};source=${page.source};localAi=${security?.localAi ? 1 : 0};ms=${Date.now() - pageStarted}\n`);
       if (pass < passes) continue;
       for (const finding of preview.findings) {
         suggestions.push(suggestionOf(page.page, finding, hints));

@@ -17,6 +17,7 @@ describe("processing progress", () => {
     expect(progressLabel({ stage: "OCR", done: 3, total: 12, page: 17 })).toBe("OCR: strona 17 (4 z 12 stron skanu)");
     expect(progressLabel({ stage: "PSEUDONYMIZING", done: 1, total: 4, page: 2 })).toBe("Anonimizacja: strona 2 (2 z 4)");
     expect(progressLabel({ stage: "DETECTING", done: 0, total: 4 })).toBe("Wykrywanie danych osobowych: strona 1 z 4");
+    expect(progressLabel({ stage: "DETECTING", done: 0, total: 1, page: 1, item: "rozpoznawanie nazwisk" })).toBe("Wykrywanie danych osobowych: strona 1 (1 z 1) - rozpoznawanie nazwisk");
     expect(progressLabel({ stage: "SAVING" })).toBe("Zapis zaszyfrowanego klucza…");
     expect(progressLabel({ stage: "AI_CHECK", done: 2, total: 5, item: "s. 1: Bank, Rada" })).toBe(
       "Lokalne AI sprawdza w kontekście zdania: s. 1: Bank, Rada (2 z 5 sprawdzonych)"
