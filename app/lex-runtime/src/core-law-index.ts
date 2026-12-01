@@ -571,6 +571,12 @@ export function htmlToTextWithNotes(html: string): { text: string; footnotes: Re
  * a carried-over word the document has whole elsewhere is joined.
  */
 export function joinLineBreakHyphens(text: string): string {
+  // Polish typesetting repeats the hyphen of a compound at the start of the next line ("wodno-" /
+  // "-błotnych", Dz.U. 2026 poz. 1315); a hyphen set as its own run inside a line comes out as
+  // "wodno- błotnych". Both are one compound word (test of connectors 2026-12-01, case E03).
+  text = text
+    .replace(new RegExp(`(\\p{L}+)-[ \\t]*\\n(${SMALL_LINE_MARK}?)[ \\t]*-[ \\t]*(\\p{Ll}+)`, "gu"), "$1-$2$3")
+    .replace(/(\p{L}{3,})- (?!(?:i|oraz|lub|albo|czy|a|bądź|ani)(?!\p{L}))(\p{Ll}{3,})/gu, "$1-$2");
   const pattern = new RegExp(`(\\p{L}+)-[ \\t]*\\n(${SMALL_LINE_MARK}?)(\\p{Ll}+)`, "gu");
   const words = new Set((text.match(/\p{L}+(?:-\p{L}+)*/gu) ?? []).map((word) => word.toLocaleLowerCase("pl")));
   return text.replace(pattern, (_whole, first: string, mark: string, second: string) => {
