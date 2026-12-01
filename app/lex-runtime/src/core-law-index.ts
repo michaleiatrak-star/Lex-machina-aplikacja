@@ -564,6 +564,27 @@ export function htmlToTextWithNotes(html: string): { text: string; footnotes: Re
   return { text, footnotes };
 }
 
+/**
+ * A word carried over at a line end ("zna-\nleziony") joined back. A compound written with a hyphen
+ * ("wodno-\nbłotnych") keeps it when the document writes it so within a line, or does not have the
+ * joined form anywhere (test konektorów 01.11.2026: "obszarów wodno- błotnych" in art. 17 u.o.p.);
+ * a carried-over word the document has whole elsewhere is joined.
+ */
+export function joinLineBreakHyphens(text: string): string {
+  const pattern = new RegExp(`(\\p{L}+)-[ \\t]*\\n(${SMALL_LINE_MARK}?)(\\p{Ll}+)`, "gu");
+  const words = new Set((text.match(/\p{L}+(?:-\p{L}+)*/gu) ?? []).map((word) => word.toLocaleLowerCase("pl")));
+  return text.replace(pattern, (_whole, first: string, mark: string, second: string) => {
+    const joined = `${first}${second}`.toLocaleLowerCase("pl");
+    const compound = `${first}-${second}`.toLocaleLowerCase("pl");
+    const keepHyphen = words.has(compound) || (!words.has(joined) && /o$/iu.test(first) && first.length >= 4 && /(?:ych|ego|emu|ymi|ym|ej|ą|y|a|e|i)$/u.test(second) && COMPOUND_FIRST.test(first));
+    return `${first}${keepHyphen ? "-" : ""}${mark}${second}`;
+  });
+}
+
+// First parts of compound adjectives written with a hyphen in statutes ("wodno-błotny", "społeczno-
+// gospodarczy", "prawno-administracyjny"): a word stem ending "-no/-czo/-sko/-cko/-wo" of 5+ letters.
+const COMPOUND_FIRST = /(?:wodno|społeczno|gospodarczo|prawno|naukowo|techniczno|organizacyjno|finansowo|administracyjno|ekonomiczno|kulturowo|przyrodniczo|krajobrazowo|rolno|leśno|medyczno|polsko|biało|czerwono|północno|południowo|wschodnio|zachodnio|środkowo|wojskowo|cywilno|karno|dydaktyczno|badawczo|informacyjno|edukacyjno|sanitarno|epidemiologiczno|budowlano|kanalizacyjno|wodociągowo|ciepłowniczo|energetyczno|górniczo|turystyczno|rekreacyjno|sportowo|mieszkaniowo|usługowo|handlowo|przemysłowo|produkcyjno|magazynowo|transportowo|komunikacyjno|drogowo|kolejowo|lotniczo|morsko|rzeczno|śródlądowo|morsko)$/iu;
+
 // Nagłówek/stopka strony Dz.U. z ISAP ("©Kancelaria Sejmu s. 12/180", data t.j.) przerywa
 // artykuł na granicy stron i psułby porównanie cytatu.
 export function stripPdfPageHeaders(text: string): string {
@@ -580,7 +601,7 @@ export function stripPdfPageHeaders(text: string): string {
     .filter((line) => !/^\s*Poz\.\s*\d+\s*$/iu.test(plain(line)))
     .join("\n")
     // Przeniesienie wyrazu na granicy wiersza ("zna-\nleziony"), także w przypisie.
-    .replace(new RegExp(`(\\p{L})-\\n${SMALL_LINE_MARK}?(\\p{Ll})`, "gu"), "$1$2")
+    .replace(/[\s\S]*/u, joinLineBreakHyphens)
     // Warstwa tekstowa PDF Dz.U. skleja „nie” ze stopniem wyższym („niepóźniej”, „niedłuższy”),
     // choć wydruk i HTML mają odstęp; te formy piszą się osobno („niemniej” zostaje).
     .replace(
