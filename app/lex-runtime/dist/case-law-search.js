@@ -1,3 +1,4 @@
+import { semanticIds } from "./case-law-semantic.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { supremeCourtSearch } from "./case-law-verifier.js";
 export const CASE_LAW_SEARCH_HOSTS = [
@@ -317,7 +318,7 @@ const SAOS_COURT_BASES = {
     NATIONAL_APPEAL_CHAMBER: ["KIO"]
 };
 /** Hits from the local database of official rulings, or null when it holds none for the query. */
-export function searchLocalDatabase(request, query, limit, database = sharedCaseLawDatabase()) {
+export function searchLocalDatabase(request, query, limit, database = sharedCaseLawDatabase(), byMeaning = []) {
     if (!database || query.length < 2)
         return null;
     if (request.sn && Object.values(request.sn).some((value) => value !== undefined && value !== ""))
@@ -330,7 +331,7 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
     const official = courtBases ?? LOCAL_SOURCES[request.source];
     const asked = request.source === "BAZA" && request.bases?.length ? official.filter((base) => request.bases.includes(base)) : official;
     const wanted = new Set(asked);
-    const cards = database.search(query, limit * 5).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
+    const cards = (byMeaning.length ? database.searchHybrid(query, limit * 5, byMeaning) : database.search(query, limit * 5)).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
     if (!cards.length)
         return null;
     return {
@@ -396,7 +397,7 @@ export class CaseLawSearchService {
             .trim();
         const limit = clampLimit(request.limit);
         // The server's database of official rulings (case-law-sync.ts) is read before the source.
-        const local = searchLocalDatabase(request, query, limit);
+        const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), await semanticIds(query));
         if (local)
             return local;
         if (request.source === "BAZA") {

@@ -4,6 +4,7 @@ import { Checkbox, TextInput, Button } from "../../ui/primitives/controls";
 import "./library-search.css";
 import { CaseLawBodies } from "./CaseLawBodies";
 import { CaseLawPackage } from "./CaseLawPackage";
+import { CaseLawSemanticRow } from "./CaseLawSemanticRow";
 import { N_, t } from "../../i18n";
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import {
@@ -415,6 +416,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
               </>
             ) : null}
             {server ? <CaseLawPackage server={server} library={entries.length} onServer={setServer} onImported={() => void load(query)} /> : null}
+            {server ? <CaseLawSemanticRow admin={admin} /> : null}
             {server ? (
               <div className="case-law-server">
                 <h3>

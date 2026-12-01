@@ -88,7 +88,8 @@
     "validate:g40-live": "tsx src/validate-g40-live.ts",
     "validate:g40-courts": "tsx src/validate-g40-courts.ts",
     "build:akt-pdf": "node scripts/build-akt-pdf.mjs",
-    "eli:check": "node dist/eli/eli-live-check.js"
+    "eli:check": "node dist/eli/eli-live-check.js",
+    "bench:seeded": "tsx src/seeded-defects-benchmark.ts benchmarks/seeded-defects.json 3"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.49",

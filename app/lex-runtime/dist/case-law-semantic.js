@@ -1,0 +1,271 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { downloadVerified, sizeOf } from "./verified-download.js";
+/**
+ * Search by meaning in the local case-law database (raport 29.11.2026: "wyszukiwanie hybrydowe po
+ * znaczeniu i słowach"). A ruling that says "dawność roszczeń" is found for "przedawnienie", which the
+ * search by words misses. Model: intfloat/multilingual-e5-small (MIT, 384 dimensions), the int8 ONNX
+ * export, run by storage/embed_worker.py with onnxruntime and tokenizers (already in the installer).
+ * The vectors live next to the database (semantic.sqlite); the model is downloaded once (135 MB) when
+ * the administrator turns the search on.
+ */
+const HF = "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main";
+export const E5_FILES = [
+    { filename: "model.onnx", url: `${HF}/onnx/model_quantized.onnx`, sha256: "f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193", bytes: 118_308_185 },
+    { filename: "tokenizer.json", url: `${HF}/tokenizer.json`, sha256: "0b44a9d7b51c3c62626640cda0e2c2f70fdacdc25bbbd68038369d14ebdf4c39", bytes: 17_082_730 }
+];
+const DIMENSIONS = 384;
+const BATCH = 32;
+const RELATIVE_CUTOFF = 0.03;
+export function semanticModelDir(env = process.env) {
+    const base = env.LOCALAPPDATA?.trim();
+    return base ? path.join(base, "LexMachina", "models", "multilingual-e5-small") : path.join(os.homedir(), ".lex-machina", "models", "multilingual-e5-small");
+}
+export function semanticModelInstalled(dir = semanticModelDir()) {
+    return E5_FILES.every((file) => sizeOf(path.join(dir, file.filename)) === file.bytes);
+}
+export async function installSemanticModel(dir = semanticModelDir(), onProgress, fetchImpl) {
+    fs.mkdirSync(dir, { recursive: true });
+    for (const file of E5_FILES)
+        await downloadVerified(file, path.join(dir, file.filename), "SEMANTIC_MODEL", onProgress, fetchImpl);
+}
+/** The Python worker, started once and fed one request per line. */
+export class WorkerEmbedder {
+    modelDir;
+    python;
+    worker;
+    child = null;
+    ready = null;
+    queue = [];
+    buffer = "";
+    constructor(modelDir = semanticModelDir(), python = process.env.LEX_STORAGE_PYTHON ?? (process.platform === "win32" ? "python" : "python3"), worker = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/embed_worker.py")) {
+        this.modelDir = modelDir;
+        this.python = python;
+        this.worker = worker;
+    }
+    start() {
+        if (this.ready)
+            return this.ready;
+        this.ready = new Promise((resolve, reject) => {
+            const child = spawn(this.python, ["-I", this.worker, this.modelDir], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+            this.child = child;
+            let started = false;
+            child.stdout.on("data", (chunk) => {
+                this.buffer += chunk.toString("utf8");
+                let newline;
+                while ((newline = this.buffer.indexOf("\n")) >= 0) {
+                    const line = this.buffer.slice(0, newline).trim();
+                    this.buffer = this.buffer.slice(newline + 1);
+                    if (!line)
+                        continue;
+                    const message = JSON.parse(line);
+                    if (message.ready && !started) {
+                        started = true;
+                        resolve();
+                        continue;
+                    }
+                    const waiting = this.queue.shift();
+                    if (!waiting)
+                        continue;
+                    if (message.error || !message.vectors)
+                        waiting.reject(new Error(`SEMANTIC_EMBED_FAILED:${message.error ?? "no vectors"}`));
+                    else
+                        waiting.resolve(message.vectors.map((value) => new Float32Array(new Uint8Array(Buffer.from(value, "base64")).buffer)));
+                }
+            });
+            child.on("error", (error) => {
+                if (!started)
+                    reject(error);
+            });
+            child.on("close", () => {
+                if (!started)
+                    reject(new Error("SEMANTIC_WORKER_EXITED"));
+                for (const waiting of this.queue.splice(0))
+                    waiting.reject(new Error("SEMANTIC_WORKER_EXITED"));
+                this.child = null;
+                this.ready = null;
+            });
+        });
+        return this.ready;
+    }
+    async embed(texts, kind) {
+        if (!texts.length)
+            return [];
+        await this.start();
+        return new Promise((resolve, reject) => {
+            this.queue.push({ resolve, reject });
+            this.child.stdin.write(`${JSON.stringify({ kind, texts })}\n`);
+        });
+    }
+    close() {
+        this.child?.kill();
+        this.child = null;
+        this.ready = null;
+    }
+}
+/** Vectors of the database's documents, and the search by meaning over them (cosine, brute force). */
+export class SemanticIndex {
+    embedder;
+    db;
+    cache = null;
+    constructor(directory, embedder) {
+        this.embedder = embedder;
+        fs.mkdirSync(directory, { recursive: true });
+        this.db = new DatabaseSync(path.join(directory, "semantic.sqlite"), { timeout: 5_000 });
+        this.db.exec("CREATE TABLE IF NOT EXISTS vectors (id TEXT PRIMARY KEY, vec BLOB NOT NULL); CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
+    }
+    count() {
+        return this.db.prepare("SELECT COUNT(*) AS n FROM vectors").get().n;
+    }
+    /**
+     * Embeds the next documents without a vector (in id order, from where the last run stopped);
+     * returns how many were added. Called in the background in small portions.
+     */
+    async indexNext(source, max = 256) {
+        const after = this.db.prepare("SELECT value FROM state WHERE key = 'after'").get()?.value ?? "";
+        const has = this.db.prepare("SELECT 1 FROM vectors WHERE id = ?");
+        const batch = [];
+        let last = after;
+        let added = 0;
+        const flush = async () => {
+            if (!batch.length)
+                return;
+            const vectors = await this.embedder.embed(batch.map((item) => item.passage), "passage");
+            const put = this.db.prepare("INSERT OR REPLACE INTO vectors (id, vec) VALUES (?, ?)");
+            batch.forEach((item, index) => put.run(item.id, new Uint8Array(vectors[index].buffer)));
+            added += batch.length;
+            batch.length = 0;
+            this.cache = null;
+        };
+        for (const item of source.passages(after)) {
+            last = item.id;
+            if (has.get(item.id))
+                continue;
+            batch.push(item);
+            if (batch.length >= BATCH)
+                await flush();
+            if (added + batch.length >= max)
+                break;
+        }
+        await flush();
+        this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('after', ?)").run(added + batch.length >= max ? last : "");
+        return added;
+    }
+    matrix() {
+        if (this.cache)
+            return this.cache;
+        const rows = this.db.prepare("SELECT id, vec FROM vectors").all();
+        const matrix = new Float32Array(rows.length * DIMENSIONS);
+        rows.forEach((row, index) => matrix.set(new Float32Array(row.vec.buffer, row.vec.byteOffset, DIMENSIONS), index * DIMENSIONS));
+        this.cache = { ids: rows.map((row) => row.id), matrix };
+        return this.cache;
+    }
+    /** Document ids most similar in meaning to the query, best first. */
+    async search(query, limit = 50) {
+        const { ids, matrix } = this.matrix();
+        if (!ids.length || !query.trim())
+            return [];
+        const [vector] = await this.embedder.embed([query], "query");
+        const scores = new Float32Array(ids.length);
+        for (let row = 0; row < ids.length; row += 1) {
+            let dot = 0;
+            const offset = row * DIMENSIONS;
+            for (let column = 0; column < DIMENSIONS; column += 1)
+                dot += matrix[offset + column] * vector[column];
+            scores[row] = dot;
+        }
+        // e5 scores sit high for any Polish legal text (about 0.8): only those close to the best
+        // count as meaning the same; the rest would be noise pushed into the fused list.
+        const order = [...scores.keys()].sort((a, b) => scores[b] - scores[a]);
+        const best = scores[order[0]];
+        return order.filter((index) => scores[index] >= best - RELATIVE_CUTOFF).slice(0, limit).map((index) => ids[index]);
+    }
+    close() {
+        this.db.close();
+    }
+}
+let shared = null;
+export function setSharedSemanticIndex(index) {
+    shared = index;
+}
+export function sharedSemanticIndex() {
+    return shared;
+}
+/** Ids by meaning for a query, or [] when the search by meaning is off or fails (search by words stays). */
+export async function semanticIds(query, limit = 50) {
+    try {
+        return (await shared?.search(query, limit)) ?? [];
+    }
+    catch {
+        return [];
+    }
+}
+const state = {
+    installing: false,
+    progress: null,
+    error: null,
+    timer: null,
+    indexing: false
+};
+/**
+ * Starts the search by meaning when the model is on this computer: the index opens next to the
+ * case-law database and the documents without a vector are embedded in the background, 256 at a time.
+ */
+export function startSemanticSearch(database, directory) {
+    if (state.timer || !semanticModelInstalled())
+        return Boolean(state.timer);
+    const tick = async () => {
+        const db = database();
+        if (!db || state.indexing)
+            return;
+        if (!shared)
+            setSharedSemanticIndex(new SemanticIndex(directory(), new WorkerEmbedder()));
+        state.indexing = true;
+        try {
+            await shared.indexNext(db, 256);
+            state.error = null;
+        }
+        catch (error) {
+            state.error = error instanceof Error ? error.message.slice(0, 200) : String(error);
+        }
+        finally {
+            state.indexing = false;
+        }
+    };
+    state.timer = setInterval(() => void tick(), 20_000);
+    state.timer.unref?.();
+    void tick();
+    return true;
+}
+/** Downloads the model (verified) and starts the search by meaning; returns at once. */
+export function enableSemanticSearch(database, directory) {
+    if (state.installing || state.timer)
+        return;
+    state.installing = true;
+    state.error = null;
+    void installSemanticModel(semanticModelDir(), (progress) => {
+        state.progress = progress;
+    })
+        .then(() => startSemanticSearch(database, directory))
+        .catch((error) => {
+        state.error = error instanceof Error ? error.message.slice(0, 200) : String(error);
+    })
+        .finally(() => {
+        state.installing = false;
+        state.progress = null;
+    });
+}
+export function semanticStatus(database) {
+    return {
+        installed: semanticModelInstalled(),
+        installing: state.installing,
+        progress: state.progress,
+        indexed: shared?.count() ?? 0,
+        documents: database?.count() ?? 0,
+        error: state.error
+    };
+}

@@ -5,6 +5,8 @@ import { PublicWebSearch } from "../web-search.js";
 import { configurePortalSearch } from "../official-portal-search.js";
 import { firmDocumentPurposes, firmKnowledgeDocumentIds, firmKnowledgeItems } from "../firm-knowledge-scope.js";
 import { startCaseLawSync, type SyncFetch } from "../case-law-sync.js";
+import { startSemanticSearch } from "../case-law-semantic.js";
+import { CaseLawDatabase, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
 import { SkillAutoUpdater } from "../skill-auto-update.js";
 import { setCoreLawScope } from "../core-law-index.js";
 import { UserGroupStore } from "../user-groups.js";
@@ -798,6 +800,12 @@ export async function startLocalServer(options?: {
         // Scans pasted into .doc files (the ZUS archives): read by the same picture OCR as case files.
         imageOcr: new LocalPaddleImageOcrEngine({ acceleration: () => ocrAcceleration.environment(), persistent: true })
       });
+      // Search by meaning (case-law-semantic.ts) when its model is on this computer.
+      startSemanticSearch(() => {
+        const held = sharedCaseLawDatabase() ?? (fs.existsSync(path.join(defaultCaseLawDbDir(), "case-law.sqlite")) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
+        if (held && !sharedCaseLawDatabase()) setSharedCaseLawDatabase(held);
+        return held;
+      }, () => defaultCaseLawDbDir());
       // Another legal system chosen in Settings: its acts are read and downloaded at once (the previous
       // jurisdiction's are no longer updated on a desktop; server mode keeps every jurisdiction).
       mcpConnectors.onJurisdictionChange(() => {

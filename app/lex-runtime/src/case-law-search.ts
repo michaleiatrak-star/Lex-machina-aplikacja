@@ -1,3 +1,4 @@
+import { semanticIds } from "./case-law-semantic.js";
 import { sharedCaseLawDatabase, type CaseLawDatabase } from "./case-law-db.js";
 import { supremeCourtSearch, type SupremeCourtSearchFilters } from "./case-law-verifier.js";
 export type CaseLawSearchFetch = (
@@ -615,7 +616,8 @@ export function searchLocalDatabase(
   request: CaseLawSearchRequest,
   query: string,
   limit: number,
-  database: CaseLawDatabase | null = sharedCaseLawDatabase()
+  database: CaseLawDatabase | null = sharedCaseLawDatabase(),
+  byMeaning: readonly string[] = []
 ): CaseLawSearchResult | null {
   if (!database || query.length < 2) return null;
   if (request.sn && Object.values(request.sn).some((value) => value !== undefined && value !== "")) return null;
@@ -626,7 +628,7 @@ export function searchLocalDatabase(
   const official = courtBases ?? LOCAL_SOURCES[request.source];
   const asked = request.source === "BAZA" && request.bases?.length ? official.filter((base) => request.bases!.includes(base)) : official;
   const wanted = new Set(asked);
-  const cards = database.search(query, limit * 5).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
+  const cards = (byMeaning.length ? database.searchHybrid(query, limit * 5, byMeaning) : database.search(query, limit * 5)).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
   if (!cards.length) return null;
   return {
     source: request.source,
@@ -712,7 +714,7 @@ export class CaseLawSearchService {
       clampLimit(request.limit);
 
     // The server's database of official rulings (case-law-sync.ts) is read before the source.
-    const local = searchLocalDatabase(request, query, limit);
+    const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), await semanticIds(query));
     if (local) return local;
     if (request.source === "BAZA") {
       return { source: "BAZA", status: "NOT_FOUND", query, candidates: [], reason: sharedCaseLawDatabase() ? "LOCAL_DATABASE_NO_HITS" : "LOCAL_DATABASE_UNAVAILABLE" };

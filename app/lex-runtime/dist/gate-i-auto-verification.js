@@ -184,6 +184,11 @@ export function provisionQuote(lineText, written) {
                 !/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu.test(gap) &&
                 /(?:stanowi\p{L}*|brzmi\p{L}*|brzmieni\p{L}*|któr\p{L}+\s+(?:stanowi|brzmi)\p{L}*|zgodnie\s+z\s+którym|przewiduj\p{L}*|:)[\s,]*(?:że|iż)?\s*$/iu.test(gap))
                 return quotedPart(match[1]);
+            // "Zgodnie z art. 118 k.c. „…”": the sentence introduces the provision's wording before the
+            // reference (seeded-defect measurement 2026-12-01: an outdated quote passed unchecked).
+            if (/^[\s,]*$/u.test(gap) &&
+                /(?:zgodnie\s+z|w\s+myśl|stosownie\s+do|na\s+mocy|w\s+świetle)\s*$/iu.test(lineText.slice(Math.max(0, start - 40), start)))
+                return quotedPart(match[1]);
             return null;
         }
         if (quoteEnd <= start && /^[\s,;(–-]*$/u.test(lineText.slice(quoteEnd, start)))
