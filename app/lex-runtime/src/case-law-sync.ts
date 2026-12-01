@@ -298,7 +298,15 @@ export function spSearchUrl(from: string | null, to: string | null, page: number
 export type SpItem = { id: string; signature: string; kind: string | null; court: string; date: string | null; published: string | null };
 
 export function spResults(html: string): { total: number; items: SpItem[] } {
-  const total = Number(/big_number">(\d+)/u.exec(html)?.[1] ?? 0);
+  // A page without the hit counter (an empty 200 answer of the portal, a changed page) is not "no
+  // rulings": counting it as 0 skipped whole years with nothing stored (live check 2026-12-01).
+  const counter = /big_number">\s*([\d\s]+)/u.exec(html)?.[1];
+  if (counter === undefined) {
+    // A real page of the portal (menu, form, footer) is long; an empty or cut answer is not a page.
+    if (html.trim().length < 2_000) throw new Error(`SP_PAGE_EMPTY: pusta odpowiedź portalu (${html.length} B) — portal nie odpowiedział treścią`);
+    return { total: 0, items: [] };
+  }
+  const total = Number(counter.replace(/\s+/gu, ""));
   const items: SpItem[] = [];
   for (const block of html.split(/<div class="single_result">/u).slice(1)) {
     const id = /href="\/details\/\$N\/([^"]+)"/u.exec(block)?.[1];
@@ -345,7 +353,7 @@ export const spAdapter: SyncAdapter = {
       if (state.phase === "INCREMENTAL") {
         // Newest publications first, over all dates, until a page brings nothing new.
         const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"));
-        const { items } = spResults(html ?? "");
+        const { items } = html === null ? { items: [] } : spResults(html);
         let fresh = 0;
         for (const item of items) if (ctx.open && (await spItem(ctx, item))) fresh += 1;
         if (!ctx.open) return save();
@@ -362,7 +370,7 @@ export const spAdapter: SyncAdapter = {
       if (state.page === 1 && state.day.endsWith("-01-01")) {
         // An empty year is skipped with one request (the portal starts in the 1990s; month by month
         // from 1950 took the whole budget of several runs, user 2026-11-30).
-        const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1))) ?? "");
+        const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1))) ?? '<i class="big_number">0</i>');
         if (year.total === 0) {
           state = { ...state, day: `${Number(state.day.slice(0, 4)) + 1}-01-01` };
           save();
@@ -371,14 +379,14 @@ export const spAdapter: SyncAdapter = {
       }
       if (state.page === 1 && state.day.endsWith("-01")) {
         // An empty month is skipped with one request.
-        const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? "");
+        const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? '<i class="big_number">0</i>');
         if (month.total === 0) {
           state = { ...state, day: nextMonth(state.day) };
           save();
           continue;
         }
       }
-      const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? "");
+      const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? '<i class="big_number">0</i>');
       for (const item of items) {
         if (!ctx.open) return save();
         await spItem(ctx, item);

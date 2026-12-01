@@ -53,3 +53,12 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
         expect(db.state("OSD")?.rounds).toBe(1);
     });
 });
+describe("Portal Orzeczeń SP: an empty answer is not an empty year (live check 2026-12-01)", () => {
+    it("ends the run and keeps the place", async () => {
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2024-01-01", page: 1, since: null });
+        const run = await runAdapter(spAdapter, db, async () => new Response(""), 5, 0, now);
+        expect(run.error).toMatch(/SP_PAGE_EMPTY/u);
+        expect(db.state("SP")?.day).toBe("2024-01-01");
+    });
+});
