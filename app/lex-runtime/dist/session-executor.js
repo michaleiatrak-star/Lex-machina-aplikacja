@@ -1,4 +1,5 @@
 import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
+import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { recordTurnUsage } from "./usage-log.js";
 import { currentPortalSearch, portalSearchPrompt, portalSignatures, searchOfficialPortals } from "./official-portal-search.js";
 import { lawSourceWithCheck, registerPageCheck } from "./eli/law-source-sessions.js";
@@ -1339,6 +1340,31 @@ export class SafeSessionExecutor {
                     undefined) {
                     protectedAuxiliaryText =
                         protectedQuery;
+                }
+                // Final leak check on the text that goes out (test A, 2026-12-01): other spellings of a
+                // masked person, spaced-letter names, contact data and identifiers left in clear are
+                // sealed; dates, case numbers and the gender a token carries are left as they are.
+                {
+                    const primaryCheck = finalLeakCheck(protectedQuery, chatPrivacyVault);
+                    protectedQuery = primaryCheck.text;
+                    const auxiliaryCheck = protectedAuxiliaryText !== undefined && protectedAuxiliaryText !== protectedQuery
+                        ? finalLeakCheck(protectedAuxiliaryText, chatPrivacyVault)
+                        : null;
+                    if (auxiliaryCheck)
+                        protectedAuxiliaryText = auxiliaryCheck.text;
+                    else if (protectedAuxiliaryText !== undefined && request.auxiliaryText === request.query)
+                        protectedAuxiliaryText = protectedQuery;
+                    const kinds = [...primaryCheck.sealedKinds, ...(auxiliaryCheck?.sealedKinds ?? [])];
+                    const split = Math.max(primaryCheck.splitPersons, auxiliaryCheck?.splitPersons ?? 0);
+                    audit.record("gate", "OUTBOUND_LEAK_CHECK", kinds.length || split ? "DEGRADED" : "OK", {
+                        sealed: kinds.length,
+                        ...(kinds.length ? { kinds: [...new Set(kinds)].join(",") } : {}),
+                        ...(split ? { splitPersons: split } : {})
+                    });
+                    if (kinds.length)
+                        step("PREPARE", `kontrola wycieku: zakryto jeszcze ${kinds.length} (${[...new Set(kinds)].join(", ")})`);
+                    if (split)
+                        step("PREPARE", `kontrola wycieku: ${split} osoba(y) pod kilkoma identyfikatorami — sprawdź w podglądzie danych`);
                 }
                 // The stored pleading draft and remarks reach the model like the chat text:
                 // pseudonymized with the same vault (restored in the answer).

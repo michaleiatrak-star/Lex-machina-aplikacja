@@ -143,6 +143,15 @@ export function peselRegistersAvailable(): boolean {
 }
 
 /** "Jan Kowalski", "Janowi Kowalskiemu", "Kowalski Jan" (a letterhead), "Annę Nowak-Lis". */
+/** Whether a word (any case) is a given name and/or a surname in the PESEL registers. */
+export function peselNameKind(word: string): { given: boolean; surname: boolean } {
+  if (!peselRegistersAvailable() || word.length < 2) return { given: false, surname: false };
+  const { given, surnames } = registers();
+  const title = word.charAt(0).toLocaleUpperCase("pl") + word.slice(1).toLocaleLowerCase("pl");
+  const g = best(given, title), s = best(surnames, title);
+  return { given: g >= GIVEN_MIN && g >= s, surname: title.split("-").every((part) => best(surnames, part) > 0) };
+}
+
 export function detectPeselNames(text: string): PiiSpan[] {
   if (!peselRegistersAvailable()) return [];
   const { given, surnames } = registers();

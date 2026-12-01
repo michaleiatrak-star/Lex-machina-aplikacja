@@ -40,8 +40,11 @@ function parseVerdictTypes(raw: string): Map<number, { person: boolean; type: st
   return verdicts;
 }
 
+// Fragment for the local model: ~3 000 characters (~900 tokens) is one CPU answer in tens of
+// seconds, not minutes; 12 000 kept a 1-page DOCX on "strona 1 (1 z 1)" for many minutes with
+// no sign of progress (user 2026-12-01).
 const LOCAL_PRIVACY_CHUNK_CHARS =
-  12_000;
+  3_000;
 const LOCAL_PRIVACY_CHUNK_OVERLAP =
   256;
 
@@ -610,7 +613,10 @@ implements NamedEntityRecognizer {
     if (!modelId) throw new Error("LOCAL_PRIVACY_MODEL_NOT_READY");
 
     const found: PiiSpan[] = this.fallback ? await this.fallback.recognize(text) : [];
-    for (const chunk of chunks(text)) {
+    const parts = chunks(text);
+    for (const [index, chunk] of parts.entries()) {
+      // Progress per fragment: before, this loop ran with no report and the bar stood still.
+      onCheck?.(`wyszukiwanie w tekście, fragment ${index + 1} z ${parts.length}`, index, parts.length);
       const raw = await this.ask(modelId, SYSTEM_PROMPT, ["TEXT_BEGIN", chunk.text, "TEXT_END"].join("\n"));
       found.push(...exactSpans(text, chunk, parsePayload(raw)));
     }

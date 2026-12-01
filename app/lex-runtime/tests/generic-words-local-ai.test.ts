@@ -66,8 +66,22 @@ describe("anonymization with local AI", () => {
     expect(found.map((item) => [item.start, item.aiNotPerson])).toEqual([[0, "instytucja"], [text.indexOf("Bank", 25), undefined]]);
     expect(questions[0]).toContain("1. ⟦Bank⟧ naliczył odsetki.");
     expect(questions[0]).toContain("2. Pani ⟦Bank⟧ zeznała jako świadek.");
-    expect(checks[0]).toEqual(["Bank, Bank", 0, 2]);
+    expect(checks[0]).toEqual(["wyszukiwanie w tekście, fragment 1 z 1", 0, 1]);
+    expect(checks[1]).toEqual(["Bank, Bank", 0, 2]);
     expect(checks.at(-1)).toEqual(["", 2, 2]);
+  });
+
+  it("reports each text fragment sent to the local model (no silent minutes on one page)", async () => {
+    const text = "Zdanie o sprawie. ".repeat(700);
+    const gateway = { stream: vi.fn(async () => ({ fullText: "[]" })) };
+    const checks: string[] = [];
+    await privacyRecognizerFor(new LocalLlmPrivacyNamedEntityRecognizer(gateway as never, ready, { recognize: async () => [] }), false, {
+      onCheck: (item) => checks.push(item)
+    }).recognize(text);
+    const fragments = checks.filter((item) => item.startsWith("wyszukiwanie w tekście"));
+    expect(fragments.length).toBeGreaterThan(3);
+    expect(fragments.at(-1)).toBe(`wyszukiwanie w tekście, fragment ${fragments.length} z ${fragments.length}`);
+    expect(gateway.stream).toHaveBeenCalledTimes(fragments.length);
   });
 
   it("keeps a match the model does not answer about", async () => {
