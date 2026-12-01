@@ -682,3 +682,28 @@ li.anomaly-error > strong {
   gap: var(--lx-space-2-5);
   margin-top: 14px;
 }
+
+.rag-location-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--lm-l13);
+}
+.rag-location-label { font-weight: 600; }
+.rag-location-value,
+.rag-location-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.rag-location-value code {
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+.rag-location-size { color: var(--lx-muted); font-size: var(--lx-text-meta); }
+.rag-location-edit .inline-edit { flex: 1 1 18rem; min-width: 0; }
+.rag-location-pending,
+.rag-location-message,
+.rag-location-done { margin: 0.25rem 0 0; font-size: 0.9rem; }

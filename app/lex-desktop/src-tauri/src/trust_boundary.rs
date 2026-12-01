@@ -1658,6 +1658,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         _ if path.starts_with("/api/support/") => {
             matches!(method, "GET" | "POST")
         }
+        // Where the local RAG lives (Settings, administrator): read, move or point, cancel a move.
+        "/api/rag-location" => matches!(method, "GET" | "PUT"),
+        "/api/rag-location/pending/caseLaw" | "/api/rag-location/pending/coreLaw" => method == "DELETE",
         // Case teams (groups assigned to a case): list for all, change by the case owner.
         "/api/case-team-assignments" => method == "GET",
         _ if is_case_team_assignment_route(path) => matches!(method, "PUT" | "DELETE"),
@@ -2345,6 +2348,9 @@ mod tests {
         assert!(!route_allowed("GET", "/api/provider-accounts/openai/logout"));
         assert!(route_allowed("POST", "/api/provider-accounts/xai/uninstall"));
         assert!(!route_allowed("GET", "/api/provider-accounts/xai/uninstall"));
+        assert!(route_allowed("PUT", "/api/rag-location"));
+        assert!(route_allowed("DELETE", "/api/rag-location/pending/caseLaw"));
+        assert!(!route_allowed("DELETE", "/api/rag-location"));
         assert!(route_allowed("GET", "/api/case-team-assignments"));
         assert!(!route_allowed("POST", "/api/case-team-assignments"));
         assert!(route_allowed("PUT", "/api/cases/case_1/team-assignments/grp_1"));

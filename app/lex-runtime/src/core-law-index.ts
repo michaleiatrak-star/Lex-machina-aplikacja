@@ -1,3 +1,4 @@
+import { chosenRagDir } from "./rag-location.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { FRESHNESS_MAX_AGE_MS } from "./verification-ledger.js";
 import {
@@ -901,6 +902,12 @@ export function seedCoreLawCopy(directory: string, seedDir: string): { added: st
 export function defaultCoreLawDir(env: NodeJS.ProcessEnv = process.env): string {
   const override = env.LEX_CORE_LAW_DIR?.trim();
   if (override) return path.resolve(override);
+  const chosen = chosenRagDir("coreLaw", env);
+  if (chosen) return chosen;
+  return builtInCoreLawDir(env);
+}
+
+export function builtInCoreLawDir(env: NodeJS.ProcessEnv = process.env): string {
   const base = env.LOCALAPPDATA?.trim();
   return base
     ? path.resolve(base, "LexMachina", "core-law")

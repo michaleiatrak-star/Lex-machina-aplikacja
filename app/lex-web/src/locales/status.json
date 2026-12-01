@@ -42,199 +42,199 @@
  ],
  "totals": {
   "pl": {
-   "całość": 129,
+   "całość": 130,
    "częściowo": 0,
    "wcale": 0
   },
   "en": {
    "całość": 111,
    "częściowo": 16,
-   "wcale": 2
+   "wcale": 3
   },
   "de": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "fr": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "it": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "es": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "pt": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "nl": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "ca": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "lb": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "sv": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "da": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "nb": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "fi": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "is": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "fo": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "et": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "lv": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "lt": {
    "całość": 64,
    "częściowo": 61,
-   "wcale": 4
+   "wcale": 5
   },
   "cs": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "sk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "hu": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "sl": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "hr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "bs": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "sr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "cnr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "mk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "sq": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "ro": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "bg": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "el": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "mt": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "tr": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "uk": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "ka": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "hy": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "az": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   },
   "rw": {
    "całość": 14,
    "częściowo": 0,
-   "wcale": 115
+   "wcale": 116
   }
  },
  "components": [
@@ -6521,6 +6521,71 @@
     "et": "całość",
     "lv": "całość",
     "lt": "całość",
+    "cs": "wcale",
+    "sk": "wcale",
+    "hu": "wcale",
+    "sl": "wcale",
+    "hr": "wcale",
+    "bs": "wcale",
+    "sr": "wcale",
+    "cnr": "wcale",
+    "mk": "wcale",
+    "sq": "wcale",
+    "ro": "wcale",
+    "bg": "wcale",
+    "el": "wcale",
+    "mt": "wcale",
+    "tr": "wcale",
+    "uk": "wcale",
+    "ka": "wcale",
+    "hy": "wcale",
+    "az": "wcale",
+    "rw": "wcale"
+   }
+  },
+  {
+   "component": "RagLocationSection",
+   "translatable": 22,
+   "notYetTranslatable": 0,
+   "translated": {
+    "ca": 0,
+    "da": 0,
+    "de": 0,
+    "en": 0,
+    "es": 0,
+    "et": 0,
+    "fi": 0,
+    "fr": 0,
+    "is": 0,
+    "it": 0,
+    "lb": 0,
+    "lt": 0,
+    "lv": 0,
+    "nb": 0,
+    "nl": 0,
+    "pt": 0,
+    "sv": 0
+   },
+   "state": {
+    "pl": "całość",
+    "en": "wcale",
+    "de": "wcale",
+    "fr": "wcale",
+    "it": "wcale",
+    "es": "wcale",
+    "pt": "wcale",
+    "nl": "wcale",
+    "ca": "wcale",
+    "lb": "wcale",
+    "sv": "wcale",
+    "da": "wcale",
+    "nb": "wcale",
+    "fi": "wcale",
+    "is": "wcale",
+    "fo": "wcale",
+    "et": "wcale",
+    "lv": "wcale",
+    "lt": "wcale",
     "cs": "wcale",
     "sk": "wcale",
     "hu": "wcale",

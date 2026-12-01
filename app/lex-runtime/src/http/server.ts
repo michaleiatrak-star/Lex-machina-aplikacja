@@ -1,3 +1,4 @@
+import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
@@ -1345,6 +1346,8 @@ if (
   // unknown) and the desktop sidecar starts it again.
   installRuntimeCrashGuards();
   installRuntimeDiagnosticLog();
+  // A move of the RAG chosen in Settings runs now, before any database is opened.
+  applyPendingRagMoves();
   const server = await startLocalServer();
   process.stdout.write(
     `Lex Machina runtime listening on http://${server.host}:${server.port}\n`

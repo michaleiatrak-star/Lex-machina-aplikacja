@@ -5343,3 +5343,29 @@ export async function restartAfterDocumentComponents(): Promise<void> {
   if (!invoke) throw new ApiError("TAURI_INVOKE_UNAVAILABLE", 503);
   await invoke("restart_after_document_components");
 }
+
+// Where the local RAG lives (Settings > Konserwacja): a move runs at the next start of the app.
+export type RagKind = "caseLaw" | "coreLaw";
+export type RagPlace = {
+  kind: RagKind;
+  path: string;
+  builtIn: string;
+  custom: boolean;
+  files: number;
+  bytes: number;
+  pending: { kind: RagKind; from: string; to: string } | null;
+};
+export type RagLocationStatus = {
+  caseLaw: RagPlace;
+  coreLaw: RagPlace;
+  lastResult: { at: string; kind: RagKind; ok: boolean; detail: string } | null;
+};
+export function getRagLocation(): Promise<RagLocationStatus> {
+  return json("/api/rag-location");
+}
+export function setRagLocation(kind: RagKind, target: string, mode: "move" | "use"): Promise<{ ok: boolean; restartRequired: boolean }> {
+  return json("/api/rag-location", { method: "PUT", body: JSON.stringify({ kind, target, mode }) });
+}
+export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
+  return json(`/api/rag-location/pending/${kind}`, { method: "DELETE" });
+}

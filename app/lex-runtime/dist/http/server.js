@@ -1,3 +1,4 @@
+import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
@@ -940,6 +941,8 @@ if (process.argv[1] &&
     // unknown) and the desktop sidecar starts it again.
     installRuntimeCrashGuards();
     installRuntimeDiagnosticLog();
+    // A move of the RAG chosen in Settings runs now, before any database is opened.
+    applyPendingRagMoves();
     const server = await startLocalServer();
     process.stdout.write(`Lex Machina runtime listening on http://${server.host}:${server.port}\n`);
     // Local SearXNG created in Settings starts with the application (Docker Desktop opened if closed).

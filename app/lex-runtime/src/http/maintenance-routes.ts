@@ -1,3 +1,6 @@
+import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
+import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
+import { cancelRagMove, directorySize, readRagLocation, requestRagLocation, type RagKind } from "../rag-location.js";
 import type { DocumentComponents } from "../document-components.js";
 import type { SkillAutoUpdater } from "../skill-auto-update.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
@@ -109,6 +112,41 @@ export function registerMaintenanceRoutes(
     ocrAcceleration,
     transcriptionAcceleration
   } = dependencies;
+
+  // Where the local RAG lives (case-law database, ELI copy): a move runs at the next start.
+  app.get("/api/rag-location", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const state = readRagLocation();
+    const describe = (kind: RagKind, current: string, builtIn: string) => ({
+      kind, path: current, builtIn, custom: current !== builtIn, ...directorySize(current),
+      pending: (state.pending ?? []).find((move) => move.kind === kind) ?? null
+    });
+    res.json({
+      caseLaw: describe("caseLaw", defaultCaseLawDbDir(), builtInCaseLawDbDir()),
+      coreLaw: describe("coreLaw", defaultCoreLawDir(), builtInCoreLawDir()),
+      lastResult: state.lastResult ?? null
+    });
+  });
+  app.put("/api/rag-location", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const body = (req.body ?? {}) as { kind?: unknown; target?: unknown; mode?: unknown };
+    const kind = body.kind === "caseLaw" || body.kind === "coreLaw" ? body.kind : null;
+    const mode = body.mode === "move" || body.mode === "use" ? body.mode : null;
+    if (!kind || !mode || typeof body.target !== "string") { res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" }); return; }
+    try {
+      requestRagLocation(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir(), body.target, mode);
+      res.json({ ok: true, restartRequired: true });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  app.delete("/api/rag-location/pending/:kind", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const kind = req.params.kind === "caseLaw" || req.params.kind === "coreLaw" ? req.params.kind : null;
+    if (!kind) { res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" }); return; }
+    cancelRagMove(kind);
+    res.json({ ok: true });
+  });
 
   app.get("/api/document-components", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
