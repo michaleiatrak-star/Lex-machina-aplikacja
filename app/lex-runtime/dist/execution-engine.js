@@ -1694,6 +1694,7 @@ export class LexExecutionEngine {
             ["wyszukanie orzeczeń (SAOS, CBOSA, SN)", "search_case_law"],
             ["weryfikacja sygnatury interpretacji podatkowej (EUREKA)", "verify_interpretation"],
             ["weryfikacja sygnatury, cytatu i tezy orzeczenia", "verify_case_reference, verify_case_quote, verify_case_proposition"],
+            ["aktualność orzeczenia wobec zmian przepisów (brzmienie na dzień orzeczenia i dziś)", "check_case_law_currency"],
             ["źródła prawne przez MCP (ISAP, EUR-Lex, KRS i inne)", "list_federated_legal_sources, search_federated_legal_sources, get_federated_legal_document, call_federated_legal_source"],
             ["web_search / wyszukiwanie w internecie (także site:sn.pl, site:orzeczenia.nsa.gov.pl)", "web_search"],
             ["web_fetch / odczyt strony spoza źródeł urzędowych (URL z R1/R2A sprawdzaj narzędziami verify_*)", "fetch_auxiliary_legal_source"]

@@ -1,3 +1,4 @@
+import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff } from "./case-law-currency.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
 import { caseTextExcerpt, caseTextPortion, holdCaseLawText } from "./case-law-texts.js";
@@ -72,6 +73,36 @@ const INTERPRETATION_TOOL_SCHEMA = {
                 quote: {
                     type: "string",
                     description: "Optional exact wording you intend to quote from the interpretation; a mismatch makes it UNVERIFIED."
+                }
+            }
+        }
+    }
+};
+const CURRENCY_TOOL_SCHEMA = {
+    type: "function",
+    function: {
+        name: CURRENCY_TOOL_NAME,
+        description: CURRENCY_TOOL_DESCRIPTION,
+        parameters: {
+            type: "object",
+            additionalProperties: false,
+            required: ["rulingDate", "provisions"],
+            properties: {
+                signature: { type: "string", description: "The ruling's signature, for the record (e.g. III CZP 6/24)." },
+                rulingDate: { type: "string", description: "Date of the ruling, YYYY-MM-DD." },
+                referenceDate: { type: "string", description: "Date the matter turns on (event date, YYYY-MM-DD); omit for today." },
+                provisions: {
+                    type: "array",
+                    maxItems: 8,
+                    items: {
+                        type: "object",
+                        additionalProperties: false,
+                        required: ["claim", "act"],
+                        properties: {
+                            claim: { type: "string", description: "The provision, e.g. 'art. 5 k.c.' or 'art. 145 § 1 pkt 1 lit. a p.p.s.a.'" },
+                            act: { type: "string", description: "The act: title, Dz.U. reference or ELI." }
+                        }
+                    }
                 }
             }
         }
@@ -576,6 +607,7 @@ export const LEGAL_VERIFICATION_SYSTEM_APPENDIX = [
     "- With the case-law library enabled, search_case_law_library finds decisions downloaded earlier (by signature, court or phrase); cite their card.",
     "- SAOS is an academic aggregator (lowest rank, coverage: common courts current, SN only to 2016, TK to 2015, KIO to 2018, no NSA/WSA): to confirm a ruling use the court's official source first; SAOS only when the official server fails, or as the permanent link when the official portal gives none (SN has its card, so not for SN).",
     "- VERIFIED case output confirms exact official signature/metadata and full-text identity. It does not authorize an invented thesis or quote.",
+    "- Before citing a ruling as current law (a proposition of law, not a fact of the case), call check_case_law_currency with its date and the provisions it applied when the ruling is older than 2 years or the provision was amended after it. Report SUBSTANTIVE and REPEALED next to the ruling, never silently: a ruling on a provision whose content changed does not state the law in force, unless the matter is governed by the former wording (intertemporal rules).",
     "- For a verbatim quotation attributed to SN, call verify_case_quote. Copy the exact quote plus both returned markers onto the SAME LINE as the exact case citation.",
     "- For a paraphrased proposition attributed to SN, call verify_case_proposition with the exact proposition plus an exact supporting quotation.",
     "- verify_case_proposition returns SUPPORTED, never VERIFIED. SUPPORTED means the proposition is transparently linked to official evidence; semantic entailment is not independently decided by the runtime.",
@@ -1121,6 +1153,74 @@ export class LegalVerificationToolRuntime {
             }
         });
     }
+    /**
+     * check_case_law_currency: each provision read in ELI on the ruling's date and on the reference
+     * date (verify_legal_reference with asOf), the change graded (case-law-currency.ts).
+     */
+    async checkCaseLawCurrency(call) {
+        const day = /^\d{4}-\d{2}-\d{2}$/u;
+        const input = call.input;
+        const rulingDate = typeof input.rulingDate === "string" && day.test(input.rulingDate) ? input.rulingDate : null;
+        const today = new Date().toISOString().slice(0, 10);
+        const referenceDate = typeof input.referenceDate === "string" && day.test(input.referenceDate) ? input.referenceDate : today;
+        const provisions = Array.isArray(input.provisions)
+            ? input.provisions
+                .filter((item) => typeof item?.claim === "string" && typeof item?.act === "string")
+                .slice(0, 8)
+            : [];
+        if (!rulingDate || !provisions.length)
+            return JSON.stringify({ status: "DENIED", error: "INVALID_CURRENCY_INPUT" });
+        if (rulingDate > referenceDate)
+            return JSON.stringify({ status: "DENIED", error: "RULING_AFTER_REFERENCE_DATE" });
+        const calls = provisions.flatMap((item, index) => [
+            { id: `${call.id}-then-${index}`, name: TOOL_NAME, input: { claim: item.claim, kind: "statute", act: item.act, asOf: rulingDate } },
+            { id: `${call.id}-now-${index}`, name: TOOL_NAME, input: { claim: item.claim, kind: "statute", act: item.act, ...(referenceDate === today ? {} : { asOf: referenceDate }) } }
+        ]);
+        const results = await this.runTools(calls);
+        const read = (id) => {
+            try {
+                return JSON.parse(results.find((result) => result.tool_use_id === id)?.content ?? "{}");
+            }
+            catch {
+                return {};
+            }
+        };
+        const repealedText = (evidence) => /^\s*(?:Art\.?\s*\S+\s*\.?|§\s*\S+\.?|\d+[a-z]*\.)?\s*\((?:uchylon|skreślon|pominięt)/iu.test(evidence);
+        const notInForce = (payload) => payload.status !== "VERIFIED" && /NOT_IN_FORCE|REPEAL|UCHYL|EXPIRED|nie obowiązuje/iu.test(payload.error ?? "");
+        const items = provisions.map((item, index) => {
+            const then = read(`${call.id}-then-${index}`), now = read(`${call.id}-now-${index}`);
+            const before = then.status === "VERIFIED" && then.evidence ? then.evidence : null;
+            const after = now.status === "VERIFIED" && now.evidence ? now.evidence : null;
+            const repealed = (after !== null && repealedText(after)) || notInForce(now);
+            const grade = gradeChange(before, after, repealed && before !== null && !repealedText(before));
+            return {
+                provision: item.claim,
+                act: item.act,
+                grade,
+                rulingDate,
+                referenceDate,
+                ...(before ? { wordingAtRuling: before.slice(0, 2_000) } : {}),
+                ...(after ? { wordingNow: after.slice(0, 2_000) } : {}),
+                ...(grade === "SUBSTANTIVE" || grade === "EDITORIAL" ? { diff: wordDiff(before, after) } : {}),
+                ...(now.freshness?.amendments ? { amendments: now.freshness.amendments } : {}),
+                detail: grade === "UNKNOWN"
+                    ? `${currencyDetail(grade)} (${!before ? `na ${rulingDate}: ${then.error ?? then.status ?? "brak wyniku"}` : `na ${referenceDate}: ${now.error ?? now.status ?? "brak wyniku"}`})`
+                    : currencyDetail(grade)
+            };
+        });
+        const overall = overallCurrency(items);
+        return JSON.stringify({
+            status: overall === "UNKNOWN" ? "UNVERIFIED" : "CHECKED",
+            ...(typeof input.signature === "string" ? { signature: input.signature } : {}),
+            rulingDate,
+            referenceDate,
+            overall,
+            items,
+            instruction: "Report the result next to the ruling: SAME/EDITORIAL - the ruling keeps its value as to these provisions; SUBSTANTIVE - say what changed (diff, amendments) and whether it touches the issue the ruling decided, and do not present the ruling as current law unless it does not; " +
+                "REPEALED - the ruling concerns the former law (use it only for events before the change, or if a new provision repeats the norm, which you then check); UNKNOWN - currency not confirmed, say so. " +
+                "Also check rulings of the Constitutional Tribunal on these provisions when the matter turns on them (art. 190 Konstytucji)."
+        });
+    }
     schemas() {
         if (this.offline)
             return [TOOL_SCHEMA, CASE_LIBRARY_TOOL_SCHEMA, CASE_TEXT_TOOL_SCHEMA];
@@ -1132,7 +1232,8 @@ export class LegalVerificationToolRuntime {
             CASE_TOOL_SCHEMA,
             CASE_QUOTE_TOOL_SCHEMA,
             CASE_PROPOSITION_TOOL_SCHEMA,
-            CASE_TEXT_TOOL_SCHEMA
+            CASE_TEXT_TOOL_SCHEMA,
+            CURRENCY_TOOL_SCHEMA
         ];
     }
     systemPromptAppendix() {
@@ -1535,6 +1636,10 @@ export class LegalVerificationToolRuntime {
             }
             if (call.name === INTERPRETATION_TOOL_NAME) {
                 results.push({ tool_use_id: call.id, content: await this.verifyInterpretationCall(call) });
+                continue;
+            }
+            if (call.name === CURRENCY_TOOL_NAME) {
+                results.push({ tool_use_id: call.id, content: await this.checkCaseLawCurrency(call) });
                 continue;
             }
             if (call.name ===
