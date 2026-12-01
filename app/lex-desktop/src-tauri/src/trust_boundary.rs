@@ -1492,6 +1492,17 @@ fn session_producing_route(path: &str) -> bool {
     )
 }
 
+/// /api/cases/{caseId}/team-assignments/{groupId}
+fn is_case_team_assignment_route(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.len() == 6
+        && parts[1] == "api"
+        && parts[2] == "cases"
+        && !parts[3].is_empty()
+        && parts[4] == "team-assignments"
+        && !parts[5].is_empty()
+}
+
 fn route_allowed(method: &str, path: &str) -> bool {
     match path {
         "/health" => method == "GET",
@@ -1647,6 +1658,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         _ if path.starts_with("/api/support/") => {
             matches!(method, "GET" | "POST")
         }
+        // Case teams (groups assigned to a case): list for all, change by the case owner.
+        "/api/case-team-assignments" => method == "GET",
+        _ if is_case_team_assignment_route(path) => matches!(method, "PUT" | "DELETE"),
         _ if path.starts_with("/api/cases/") => {
             matches!(method, "GET" | "POST" | "PATCH" | "DELETE")
         }
@@ -2331,6 +2345,11 @@ mod tests {
         assert!(!route_allowed("GET", "/api/provider-accounts/openai/logout"));
         assert!(route_allowed("POST", "/api/provider-accounts/xai/uninstall"));
         assert!(!route_allowed("GET", "/api/provider-accounts/xai/uninstall"));
+        assert!(route_allowed("GET", "/api/case-team-assignments"));
+        assert!(!route_allowed("POST", "/api/case-team-assignments"));
+        assert!(route_allowed("PUT", "/api/cases/case_1/team-assignments/grp_1"));
+        assert!(route_allowed("DELETE", "/api/cases/case_1/team-assignments/grp_1"));
+        assert!(!route_allowed("PUT", "/api/cases/case_1/files"));
         assert!(route_allowed("GET", "/api/admin/case-access"));
         assert!(!route_allowed("POST", "/api/admin/case-access"));
         assert!(route_allowed("GET", "/api/core-law/status"));

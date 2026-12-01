@@ -76,7 +76,7 @@ jobs:
 
       - name: Local primary model chat selection contract
         working-directory: app/lex-web
-        run: npx vitest run src/MatterChatApp.primary-model.test.ts
+        run: npx vitest run src/features/chat/MatterChatApp.primary-model.test.ts
 
       # The ELI copy of the act maps' acts (publish-windows-installers.yml core_law_seed), put into
       # the payload by the build script; a build without it downloads the acts at first start.
