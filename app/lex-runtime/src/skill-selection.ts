@@ -500,7 +500,8 @@ function scoreSkill(
   let score = 0;
 
   for (const token of queryTokens) {
-    if (nameTokens.has(token)) score += 8;
+    // A generic reference to a case does not request a specific workflow.
+    if (token !== "sprawy" && nameTokens.has(token)) score += 8;
     if (descriptionTokens.has(token)) score += 2;
   }
 

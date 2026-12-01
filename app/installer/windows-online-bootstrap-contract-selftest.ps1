@@ -93,3 +93,51 @@ Write-Host "ONLINE_BOOTSTRAP_CONTRACT_PASS"
 $checks.GetEnumerator() | ForEach-Object {
   Write-Host "$($_.Key)=PASS"
 }
+
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($bootstrapPath, [ref]$null, [ref]$null)
+$deliveryMode = $ast.Find({
+  param($node)
+  $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq "Use-BaseBootstrap"
+}, $true)
+if (-not $deliveryMode) { throw "WINDOWS_BOOTSTRAP_DELIVERY_MODE_MISSING" }
+. ([scriptblock]::Create($deliveryMode.Extent.Text))
+if (-not (Use-BaseBootstrap $true $null) -or
+    -not (Use-BaseBootstrap $true ([pscustomobject]@{ documentToolsReady = $false })) -or
+    (Use-BaseBootstrap $true ([pscustomobject]@{ documentToolsReady = $true })) -or
+    (Use-BaseBootstrap $true ([pscustomobject]@{ schemaVersion = 4 })) -or
+    (Use-BaseBootstrap $false ([pscustomobject]@{ documentToolsReady = $false }))) {
+  throw "WINDOWS_BOOTSTRAP_DELIVERY_MODE_REGRESSION"
+}
+
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ("lex-windows-lock-test-" + [guid]::NewGuid().ToString("N"))
+try {
+  foreach ($path in @("node", "python", "app", "corpus", "models/paddle", "models/stanza")) {
+    $dir = Join-Path $fixture $path
+    New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $dir "fixture") -Value $path
+  }
+  Set-Content -LiteralPath (Join-Path $fixture "lex-runtime-sidecar.exe") -Value "sidecar"
+  $lock = Join-Path $fixture "component-lock.json"
+  $candidate = Join-Path $fixture "component-lock.candidate.json"
+  & (Join-Path $PSScriptRoot "generate-component-lock.ps1") -PayloadRoot $fixture -Output $lock -NetworkRequiredAtInstall $true -IncludeBundledVisualCppRuntime $false -CoreOnly
+  $core = Get-Content -Raw -LiteralPath $lock | ConvertFrom-Json
+  if ($core.setupTier -ne "base" -or $core.documentToolsReady -ne $false -or
+      @($core.components | Where-Object { $_.relativePath -like "models/*" }).Count -ne 0 -or
+      @($core.files | Where-Object { $_.path -like "models/*" }).Count -ne 0) {
+    throw "WINDOWS_BOOTSTRAP_CORE_LOCK_INVALID"
+  }
+
+  & (Join-Path $PSScriptRoot "generate-component-lock.ps1") -PayloadRoot $fixture -Output $candidate -NetworkRequiredAtInstall $true -IncludeBundledVisualCppRuntime $false
+  $full = Get-Content -Raw -LiteralPath $candidate | ConvertFrom-Json
+  if ($full.setupTier -ne "full" -or $full.documentToolsReady -ne $true -or
+      @($full.components | Where-Object { $_.relativePath -like "models/*" }).Count -ne 2 -or
+      @($full.files | Where-Object { $_.path -like "component-lock*" }).Count -ne 0) {
+    throw "WINDOWS_BOOTSTRAP_FULL_LOCK_INVALID"
+  }
+  if ((Get-Content -Raw -LiteralPath $lock | ConvertFrom-Json).documentToolsReady -ne $false) {
+    throw "WINDOWS_BOOTSTRAP_CANDIDATE_MODIFIED_ACTIVE_LOCK"
+  }
+} finally {
+  Remove-Item -LiteralPath $fixture -Recurse -Force -ErrorAction SilentlyContinue
+}
+Write-Host "Windows base and full candidate locks: PASS"

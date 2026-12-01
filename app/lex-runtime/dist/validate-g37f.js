@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, "../../..");
 const read = (relative) => fs.readFileSync(path.join(repo, relative), "utf8");
-const app = read("app/lex-web/src/ChatApp.tsx");
-const queue = read("app/lex-web/src/document-drop-queue.ts");
-const test = read("app/lex-web/src/document-drop-queue.test.ts");
+const app = read("app/lex-web/src/features/chat/ChatApp.tsx");
+const queue = read("app/lex-web/src/features/documents/document-drop-queue.ts");
+const test = read("app/lex-web/src/features/documents/document-drop-queue.test.ts");
 const tauri = read("app/lex-desktop/src-tauri/tauri.conf.json");
 const checks = {
     multiFileDrop: app.includes("event.dataTransfer.files") &&

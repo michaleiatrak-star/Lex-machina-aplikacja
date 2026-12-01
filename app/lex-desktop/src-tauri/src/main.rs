@@ -3,5 +3,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if lex_machina_desktop_lib::relaunch_macos_update_if_requested() {
+        return;
+    }
     lex_machina_desktop_lib::run();
 }

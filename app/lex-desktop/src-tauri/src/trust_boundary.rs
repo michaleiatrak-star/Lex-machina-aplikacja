@@ -508,6 +508,31 @@ impl RuntimeBridge {
         }
     }
 
+    pub fn reserve_app_restart(&self) -> Result<(), String> {
+        let response = self.internal_json_request("POST", "/api/document-components/reserve-app-restart", None)?;
+        match response.status() {
+            status if status.is_success() => Ok(()),
+            StatusCode::CONFLICT => Err("DOCUMENT_COMPONENTS_IN_PROGRESS".to_string()),
+            _ => Err("APPLICATION_UPDATE_RESTART_UNAVAILABLE".to_string()),
+        }
+    }
+
+    pub fn release_app_restart(&self) {
+        let _ = self.internal_json_request("DELETE", "/api/document-components/reserve-app-restart", None);
+    }
+
+    pub fn require_document_components_restart(&self) -> Result<(), String> {
+        let response = self.internal_json_request("GET", "/api/document-components", None)?;
+        if response.status() == StatusCode::OK {
+            if let Ok(status) = serde_json::from_slice::<Value>(response.body()) {
+                if status.get("phase").and_then(Value::as_str) == Some("restart") {
+                    return Ok(());
+                }
+            }
+        }
+        Err("DOCUMENT_COMPONENTS_RESTART_UNAVAILABLE".to_string())
+    }
+
     fn internal_json_request(
         &self,
         method: &str,
@@ -1467,6 +1492,17 @@ fn session_producing_route(path: &str) -> bool {
     )
 }
 
+/// /api/cases/{caseId}/team-assignments/{groupId}
+fn is_case_team_assignment_route(path: &str) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    parts.len() == 6
+        && parts[1] == "api"
+        && parts[2] == "cases"
+        && !parts[3].is_empty()
+        && parts[4] == "team-assignments"
+        && !parts[5].is_empty()
+}
+
 fn route_allowed(method: &str, path: &str) -> bool {
     match path {
         "/health" => method == "GET",
@@ -1496,6 +1532,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/routes"
         | "/api/update/status"
         | "/api/update/progress"
+        | "/api/document-components"
         | "/api/local-models"
         | "/api/local-models/update/status"
         | "/api/local-models/vision-ocr"
@@ -1521,7 +1558,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/courts/wokanda/session/probe" | "/api/courts/wokanda/session/server-attempt" => method == "POST",
         // A law source behind a bot check passed by the user in the source's window (as for sn.pl).
         "/api/law-sources/session/probe" | "/api/law-sources/session/server-attempt" => method == "POST",
+        "/api/document-components/reserve-app-restart" => method == "POST" || method == "DELETE",
         "/api/update/download"
+        | "/api/document-components/install"
         | "/api/local-models/provision"
         | "/api/local-models/repair"
         | "/api/local-models/remove"
@@ -1619,6 +1658,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         _ if path.starts_with("/api/support/") => {
             matches!(method, "GET" | "POST")
         }
+        // Case teams (groups assigned to a case): list for all, change by the case owner.
+        "/api/case-team-assignments" => method == "GET",
+        _ if is_case_team_assignment_route(path) => matches!(method, "PUT" | "DELETE"),
         _ if path.starts_with("/api/cases/") => {
             matches!(method, "GET" | "POST" | "PATCH" | "DELETE")
         }
@@ -2303,6 +2345,11 @@ mod tests {
         assert!(!route_allowed("GET", "/api/provider-accounts/openai/logout"));
         assert!(route_allowed("POST", "/api/provider-accounts/xai/uninstall"));
         assert!(!route_allowed("GET", "/api/provider-accounts/xai/uninstall"));
+        assert!(route_allowed("GET", "/api/case-team-assignments"));
+        assert!(!route_allowed("POST", "/api/case-team-assignments"));
+        assert!(route_allowed("PUT", "/api/cases/case_1/team-assignments/grp_1"));
+        assert!(route_allowed("DELETE", "/api/cases/case_1/team-assignments/grp_1"));
+        assert!(!route_allowed("PUT", "/api/cases/case_1/files"));
         assert!(route_allowed("GET", "/api/admin/case-access"));
         assert!(!route_allowed("POST", "/api/admin/case-access"));
         assert!(route_allowed("GET", "/api/core-law/status"));

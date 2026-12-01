@@ -2,20 +2,21 @@
 # Lex Machina - online bootstrap for macOS (Apple silicon).
 #
 # Runs as the logged-in user from the native preparation window. Downloads
-# the app-private components, each verified by the SHA-256 pinned in
-# release-source.json, into the components root outside the app bundle:
+# the app-private components into the components root outside the app bundle.
+# The Node and Python archives are verified against SHA-256 pins in release-source.json:
 #   node/    Node.js (official darwin-arm64 build)
 #   python/  CPython (python-build-standalone) + pinned packages
 #   models/  PaddleOCR and Stanza (pl) models
-# then writes component-lock.json and runs the runtime self-test.
+# The base preparation supplies only Node and Python. Full preparation also
+# installs document tools, then verifies and publishes the full component lock.
 #
-# Usage: macos-online-bootstrap.sh <code-root> [components-root]
+# Usage: macos-online-bootstrap.sh <code-root> [components-root] [base|full]
 #   code-root        Lex Machina.app/Contents/Resources/runtime
 #   components-root  default: ~/Library/Application Support/LexMachina/runtime
 set -euo pipefail
 export PYTHONDONTWRITEBYTECODE=1
 
-CODE_ROOT="${1:?usage: macos-online-bootstrap.sh <code-root> [components-root]}"
+CODE_ROOT="${1:?usage: macos-online-bootstrap.sh <code-root> [components-root] [base|full]}"
 COMPONENTS_ROOT="${2:-$HOME/Library/Application Support/LexMachina/runtime}"
 MANIFEST="$CODE_ROOT/release-source.json"
 REQUIREMENTS="$CODE_ROOT/release-requirements.txt"
@@ -25,7 +26,11 @@ LOGS="$COMPONENTS_ROOT/bootstrap-logs"
 # Offline package (build-macos-online.sh with LEX_MACOS_OFFLINE=1): the same components inside
 # the app, verified by the same SHA-256 pins; no download, no package index.
 OFFLINE="$CODE_ROOT/offline"
-[ -d "$OFFLINE" ] && echo "OFFLINE_BUNDLE: $OFFLINE"
+TIER="${3:-full}"
+if [ -d "$OFFLINE" ]; then
+  echo "OFFLINE_BUNDLE: $OFFLINE"
+  TIER=full
+fi
 
 fail() {
   echo "BOOTSTRAP_FAILED:$1" >&2
@@ -36,6 +41,11 @@ fail() {
 [ "$(uname -m)" = "arm64" ] || fail "APPLE_SILICON_REQUIRED:$(uname -m)"
 [ -f "$MANIFEST" ] || fail "MANIFEST_MISSING:$MANIFEST"
 [ -f "$REQUIREMENTS" ] || fail "REQUIREMENTS_MISSING:$REQUIREMENTS"
+case "$TIER" in
+  base) RECEIPT="$COMPONENTS_ROOT/base-component-lock" ;;
+  full) RECEIPT="$COMPONENTS_ROOT/component-lock" ;;
+  *) fail "INVALID_SETUP_TIER" ;;
+esac
 
 mkdir -p "$COMPONENTS_ROOT" "$CACHE" "$LOGS"
 # A single preparation owns these directories. A crashed owner's lock can be reclaimed.
@@ -47,6 +57,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   mkdir "$LOCK" || fail "SETUP_LOCK_FAILED"
 fi
 echo "$$" > "$LOCK/pid"
+candidate="$COMPONENTS_ROOT/component-lock.candidate.json"
 # Restore replaced environments if any later step fails (including a failed health check).
 cleanup() {
   result=$?
@@ -57,12 +68,13 @@ cleanup() {
         mv "$COMPONENTS_ROOT/$component.previous" "$COMPONENTS_ROOT/$component"
       fi
     done
-    if [ -f "$COMPONENTS_ROOT/component-lock.previous.json" ]; then
-      mv "$COMPONENTS_ROOT/component-lock.previous.json" "$COMPONENTS_ROOT/component-lock.json"
+    if [ -f "$RECEIPT.previous.json" ]; then
+      mv "$RECEIPT.previous.json" "$RECEIPT.json"
     else
-      rm -f "$COMPONENTS_ROOT/component-lock.json"
+      rm -f "$RECEIPT.json"
     fi
   fi
+  rm -f "$candidate"
   rm -rf "$LOCK"
 }
 # Recover backups left by a terminated preparation before starting another attempt.
@@ -72,10 +84,10 @@ for component in node python; do
     mv "$COMPONENTS_ROOT/$component.previous" "$COMPONENTS_ROOT/$component"
   fi
 done
-if [ -f "$COMPONENTS_ROOT/component-lock.previous.json" ]; then
-  mv "$COMPONENTS_ROOT/component-lock.previous.json" "$COMPONENTS_ROOT/component-lock.json"
+if [ -f "$RECEIPT.previous.json" ]; then
+  mv "$RECEIPT.previous.json" "$RECEIPT.json"
 fi
-[ ! -f "$COMPONENTS_ROOT/component-lock.json" ] || cp "$COMPONENTS_ROOT/component-lock.json" "$COMPONENTS_ROOT/component-lock.previous.json"
+[ ! -f "$RECEIPT.json" ] || cp "$RECEIPT.json" "$RECEIPT.previous.json"
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 progress() {
@@ -168,6 +180,31 @@ fi
 export PYTHONNOUSERSITE=1
 export PIP_DISABLE_PIP_VERSION_CHECK=1
 
+if [ "$TIER" = base ]; then
+  progress 5 "Sprawdzam kompletność przygotowanych plików…"
+  "$PYTHON" -X utf8 "$BOOTSTRAP/generate-component-lock.py" "$CODE_ROOT" "$COMPONENTS_ROOT" base \
+    || fail "COMPONENT_LOCK_FAILED"
+  LEX_COMPONENTS_ROOT="$COMPONENTS_ROOT" "$CODE_ROOT/lex-runtime-sidecar" --self-test-base || fail "SELF_TEST_FAILED"
+  # An app-only update can keep its already installed document tools. Verify
+  # them locally and promote a candidate only after the full native self-test.
+  if [ -f "$COMPONENTS_ROOT/component-lock.json" ]; then
+    rm -f "$candidate"
+    if [ -x "$PYTHON_DIR/bin/uvx" ] \
+      && "$PYTHON" -X utf8 "$BOOTSTRAP/verify-python-package-set.py" "$MANIFEST" >"$LOGS/package-verifier.log" 2>&1 \
+      && "$PYTHON" -X utf8 "$BOOTSTRAP/macos-component-state.py" "$COMPONENTS_ROOT" "$MANIFEST" retain-document-tools \
+      && "$PYTHON" -X utf8 "$BOOTSTRAP/generate-component-lock.py" "$CODE_ROOT" "$COMPONENTS_ROOT" candidate \
+      && LEX_COMPONENTS_ROOT="$COMPONENTS_ROOT" "$CODE_ROOT/lex-runtime-sidecar" --self-test --candidate-lock; then
+      mv "$candidate" "$COMPONENTS_ROOT/component-lock.json"
+    fi
+    rm -f "$candidate"
+  fi
+  rm -rf "$NODE_DIR.previous" "$PYTHON_DIR.previous"
+  rm -f "$RECEIPT.previous.json"
+  progress 6 "Wszystko gotowe. Możesz otworzyć Lex Machina."
+  echo "BOOTSTRAP_PASS tier=base"
+  exit 0
+fi
+
 echo "[3/6] Pinned Python/ML packages"
 progress 3 "Sprawdzam narzędzia do odczytywania dokumentów…"
 if ! "$PYTHON" -X utf8 "$BOOTSTRAP/verify-python-package-set.py" "$MANIFEST" >"$LOGS/package-verifier.log" 2>&1; then
@@ -178,7 +215,11 @@ if ! "$PYTHON" -X utf8 "$BOOTSTRAP/verify-python-package-set.py" "$MANIFEST" >"$
   fi
   progress 3 "Uzupełniam narzędzia do odczytywania dokumentów. To może potrwać kilka minut…"
   offline_index=()
-  [ -d "$OFFLINE/wheels" ] && offline_index=(--no-index --find-links "$OFFLINE/wheels")
+  if [ -d "$OFFLINE" ]; then
+    [ -d "$OFFLINE/wheels" ] || fail "OFFLINE_WHEELS_MISSING"
+    export PIP_NO_INDEX=1
+    offline_index=(--no-index --find-links "$OFFLINE/wheels")
+  fi
   "$PYTHON" -X utf8 -m pip install --quiet --no-warn-script-location --upgrade-strategy only-if-needed \
     ${offline_index[@]+"${offline_index[@]}"} -r "$REQUIREMENTS" >"$LOGS/pip-install.log" 2>&1 || { tail -40 "$LOGS/pip-install.log" >&2; fail "PYTHON_PACKAGES_FAILED"; }
   "$PYTHON" -X utf8 "$BOOTSTRAP/verify-python-package-set.py" "$MANIFEST" >"$LOGS/package-verifier.log" 2>&1 \
@@ -204,7 +245,7 @@ if ! models_ready && [ -d "$OFFLINE/models" ]; then
   echo "Using offline bundle: models"
   mkdir -p "$MODELS"
   ditto "$OFFLINE/models" "$MODELS" || fail "OFFLINE_MODELS_COPY_FAILED"
-  STANZA_READY=1
+  STANZA_READY="$("$PYTHON" "$BOOTSTRAP/macos-model-state.py" "$COMPONENTS_ROOT" "$MANIFEST" --bundled)"
 fi
 if ! models_ready && [ -d "$OFFLINE" ]; then
   models_ready || fail "OFFLINE_MODELS_INCOMPLETE"
@@ -236,16 +277,17 @@ models_ready || fail "MODELS_INCOMPLETE"
 
 echo "[5/6] Integrity lock"
 progress 5 "Sprawdzam kompletność przygotowanych plików…"
-"$PYTHON" -X utf8 "$BOOTSTRAP/generate-component-lock.py" "$CODE_ROOT" "$COMPONENTS_ROOT" \
+"$PYTHON" -X utf8 "$BOOTSTRAP/generate-component-lock.py" "$CODE_ROOT" "$COMPONENTS_ROOT" candidate \
   || fail "COMPONENT_LOCK_FAILED"
 
 echo "[6/6] Runtime self-test"
 progress 6 "Sprawdzam, czy aplikacja jest gotowa do pracy…"
-LEX_COMPONENTS_ROOT="$COMPONENTS_ROOT" "$CODE_ROOT/lex-runtime-sidecar" --self-test || fail "SELF_TEST_FAILED"
+LEX_COMPONENTS_ROOT="$COMPONENTS_ROOT" "$CODE_ROOT/lex-runtime-sidecar" --self-test --candidate-lock || fail "SELF_TEST_FAILED"
+mv "$candidate" "$RECEIPT.json"
 
 # Keep only the current runtime archives for a retry/repair (bounded to two archives).
 find "$CACHE" -maxdepth 1 -type f ! -name "node-v$NODE_VERSION-darwin-arm64.tar.gz" ! -name "cpython-$PYTHON_VERSION-aarch64-apple-darwin-install_only.tar.gz" -delete
 rm -rf "$NODE_DIR.previous" "$PYTHON_DIR.previous"
-rm -f "$COMPONENTS_ROOT/component-lock.previous.json"
+rm -f "$RECEIPT.previous.json"
 progress 6 "Wszystko gotowe. Możesz otworzyć Lex Machina."
 echo "BOOTSTRAP_PASS components=$COMPONENTS_ROOT"

@@ -196,7 +196,12 @@ describe("HTTP: download the anonymized .docx of a case file", () => {
       caseFileStore: files,
       secureCaseUploadStore: uploads,
       caseAccessService: cases,
-      documentService: { restoreDocument, anonymizedDocxPlan: (id: string) => documents.anonymizedDocxPlan(id) } as never
+      documentService: {
+        restoreDocument,
+        anonymizedDocxPlan: documents.anonymizedDocxPlan.bind(documents),
+        privacyKey: documents.privacyKey.bind(documents),
+        restoreText: documents.restoreText.bind(documents)
+      } as never
     } as never);
     const login = await auth.bootstrap({ loginName: "owner", displayName: "Owner", password: "Docx anonymized strong password 2026" });
     const context = { user: login.user, session: login.session };
@@ -214,8 +219,38 @@ describe("HTTP: download the anonymized .docx of a case file", () => {
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(response.body).toMatchObject({ filename: "Pozew Kowalski (zanonimizowany).docx", warnings: ["MEDIA_NOT_ANONYMIZED:1"] });
     expect(restoreDocument).toHaveBeenCalledWith(expect.objectContaining({ caseId: localCase.caseId, documentId: review.documentId }));
-    const all = [...parts(Buffer.from(response.body.data, "base64")).values()].join("\n");
-    for (const value of ["Kowalski", "Nowak", "44051401359", "Zieliński"]) expect(all).not.toContain(value);
+    const exported = parts(Buffer.from(response.body.data, "base64"));
+    const all = [...exported.values()].join("\n");
+    for (const value of ["Kowalski", "Nowak", "44051401359", "Zieliński", "jan.kowalski@example.com", localCase.caseId, review.documentId]) {
+      expect(all).not.toContain(value);
+    }
+    expect(exported.get("word/document.xml")).toMatch(/<w:rPr><w:b\/><\/w:rPr><w:t xml:space="preserve">Powód: \[PII:PERSON:\d{4}~[0-9a-f]{32}\]<\/w:t>/u);
+    expect(exported.get("word/_rels/document.xml.rels")).toMatch(/mailto:\[PII:EMAIL:0001~[0-9a-f]{32}\]/u);
+
+    const signedPerson = /\[PII:PERSON:\d{4}~[0-9a-f]{32}\]/u.exec(exported.get("word/document.xml")!)![0];
+    const edited = await save("edited.txt", "text/plain", Buffer.from("Zmieniony tekst: " + signedPerson));
+    const restore = (uploadId: string, documentId: string) => request(app)
+      .post(`/api/cases/${localCase.caseId}/files/${uploadId}/deanonymize`)
+      .set("Authorization", `Bearer ${login.sessionToken}`)
+      .send({ documentId });
+
+    const restored = await restore(edited.uploadId, review.documentId).expect(201);
+    expect(restored.body.restored).toBe(1);
+    const bytes = await cases.withCaseDataKey(context, localCase.caseId, "READ", (caseDataKey) =>
+      uploads.readUploadPayload({
+        caseId: localCase.caseId, uploadId: restored.body.upload.uploadId, caseDataKey,
+        keyVersion: localCase.keyVersion, maxBytes: 1024
+      })
+    );
+    expect(Buffer.from(bytes).toString("utf8")).toBe("Zmieniony tekst: Jan Kowalski");
+
+    const another = await documents.review(fixture(1), DOCX_MEDIA_TYPE);
+    await documents.finalizeReview(another.documentId, []);
+    await restore(edited.uploadId, another.documentId)
+      .expect(422, { error: "FILE_DEANONYMIZATION_SCOPE_MISMATCH" });
+    const legacy = await save("legacy.txt", "text/plain", Buffer.from(signedPerson.replace(/~[0-9a-f]{32}/u, "")));
+    await restore(legacy.uploadId, review.documentId)
+      .expect(422, { error: "FILE_DEANONYMIZATION_SCOPE_MISSING" });
 
     const pdf = await save("skan.pdf", "application/pdf", Buffer.from("%PDF-1.7"));
     const refused = await request(app)

@@ -1029,7 +1029,8 @@ export class LocalPrivateDocumentService {
                 keptRanges,
                 annotations,
                 reversibleLocally: true,
-                reviewed
+                reviewed,
+                shareableMaskedText: findings > 0 && keptRanges === 0
             }
         };
         record.protectedIngestion = result;
@@ -1074,6 +1075,8 @@ export class LocalPrivateDocumentService {
         if (!record.protectedChunks) {
             throw new Error("DOCUMENT_NOT_FINALIZED");
         }
+        if (options.protectedOnly)
+            this.protectedTextVersion(selection.documentId);
         if (options.remote && record.protectedIngestion?.privacy.reviewed === false) {
             throw new Error("DOCUMENT_NOT_REVIEWED");
         }
@@ -1098,7 +1101,7 @@ export class LocalPrivateDocumentService {
         if (totalChars > 160_000) {
             throw new Error("DOCUMENT_ATTACHMENT_CONTEXT_TOO_LARGE");
         }
-        const images = options.images
+        const images = !options.protectedOnly && options.images
             ? await this.evidenceImages(record, chunks, options.images)
             : [];
         return {
@@ -1202,7 +1205,7 @@ export class LocalPrivateDocumentService {
      * its case forms, with how often it occurs in the protected text. Needs
      * the document restored (restoreDocument) with the case key first.
      */
-    privacyKey(documentId) {
+    privacyKey(documentId, includeUnused = false) {
         const record = this.documents.get(documentId);
         if (!record || !record.protectedChunks) {
             throw new Error("UNKNOWN_LOCAL_DOCUMENT");
@@ -1238,7 +1241,7 @@ export class LocalPrivateDocumentService {
             };
         })
             // A shared key also holds the case's other documents' entries.
-            .filter((entry) => !record.sharedKey || entry.occurrences > 0);
+            .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
     }
     editableRecord(documentId) {
         const record = this.documents.get(documentId);
@@ -1262,6 +1265,22 @@ export class LocalPrivateDocumentService {
             throw new Error("UNKNOWN_LOCAL_DOCUMENT");
         const result = restoreWithReport(text, record.vault);
         return { text: result.text, count: result.restorations.length, unresolved: result.unresolved };
+    }
+    protectedTextVersion(documentId) {
+        const record = this.editableRecord(documentId);
+        const { chunks, privacy } = record.protectedIngestion;
+        if (privacy.reviewed !== true || privacy.shareableMaskedText !== true) {
+            throw new Error("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+        }
+        return {
+            documentId,
+            totalPages: record.source.totalPages,
+            chunks: chunks.map((chunk) => ({ ...chunk })),
+            highlighted: [],
+            entries: [],
+            modelKey: null,
+            reviewed: true
+        };
     }
     /** The anonymized version as stored: chunks with tokens, and its key. */
     anonymizedVersion(documentId) {
@@ -1404,7 +1423,7 @@ export class LocalPrivateDocumentService {
                 throw new Error("PRIVACY_EDIT_UNKNOWN_TOKEN");
             const chunks = record.protectedIngestion.chunks.map((chunk) => chunk.index === chunkIndex ? { ...chunk, text } : chunk);
             const privacy = record.protectedIngestion.privacy;
-            this.replaceProtected(record, chunks, privacy);
+            this.replaceProtected(record, chunks, { ...privacy, shareableMaskedText: false });
         });
         return this.anonymizedVersion(documentId);
     }
@@ -1438,6 +1457,7 @@ export class LocalPrivateDocumentService {
             const privacy = record.protectedIngestion.privacy;
             this.replaceProtected(record, chunks, {
                 ...privacy,
+                shareableMaskedText: false,
                 findings: Math.max(0, privacy.findings - restored),
                 counts: { ...privacy.counts, [kind]: Math.max(0, (privacy.counts[kind] ?? 0) - restored) }
             });

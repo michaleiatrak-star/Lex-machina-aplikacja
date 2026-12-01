@@ -1,5 +1,5 @@
 import { currentLocale } from "./i18n";
-import type { ChatWidget, RestorationMark } from "./workspace-client.js";
+import type { ChatWidget, RestorationMark } from "./app/services/workspace-client.js";
 
 export type ProviderId = "openai" | "anthropic" | "xai" | "google";
 
@@ -325,6 +325,7 @@ export type StoredUploadResponse = {
     sharedKey?: boolean;
     // false: not confirmed after a preview; never sent to a model outside the computer.
     reviewed?: boolean;
+    shareableMaskedText?: boolean;
   };
 };
 
@@ -1214,7 +1215,7 @@ export type SessionExecutionResponse = {
   // A workflow checkpoint left open: a step was refused during the turn.
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
   // The letter skill hands the matter to the other one; the chat offers the switch.
-  skillSwitch?: import("./skill-switch-offer.js").SkillSwitchOffer;
+  skillSwitch?: import("./features/chat/skill-switch-offer.js").SkillSwitchOffer;
 };
 
 export type ProcessPleadingCheckpoint =
@@ -2912,7 +2913,8 @@ export function getSkillUpdateStatus():
   );
 }
 
-export type SkillChannel = "stable" | "development";
+// The stable channel was withdrawn (2026-12-01): skills come from the development channel only.
+export type SkillChannel = "development";
 
 export type SkillChannelStatusResponse = {
   channel: SkillChannel;
@@ -3300,9 +3302,30 @@ export function reviseProcessPleadingCheckpoint(
   });
 }
 
-export type CaseOverviewEntry = { caseId: string; signature: string | null; court?: string | null; files: number | null };
+export type CaseOverviewEntry = {
+  caseId: string;
+  signature: string | null;
+  court?: string | null;
+  files: number | null;
+  team?: {
+    owner: string | null;
+    people: Array<{ name: string; role: CaseRole }>;
+    sharedCount: number;
+  };
+};
 
 // Sprawy: the listed cases' court signature and number of files.
+export type CaseFilterPerson = {
+  userId: string;
+  displayName: string;
+  loginName: string;
+  caseIds: string[];
+};
+
+export function listCaseFilterPeople(): Promise<{ people: CaseFilterPerson[] }> {
+  return json<{ people: CaseFilterPerson[] }>("/api/cases/people-filter");
+}
+
 export function getCasesOverview(caseIds: string[]): Promise<{ cases: CaseOverviewEntry[] }> {
   return json<{ cases: CaseOverviewEntry[] }>("/api/cases/overview", { method: "POST", body: JSON.stringify({ caseIds }) });
 }
@@ -3841,6 +3864,7 @@ export type AnonymizedVersion = {
   entries: PrivacyKeyEntry[];
   // Legend and key for a model (no values); null without person/address symbols.
   modelKey?: string | null;
+  portableTokenSignatures?: Record<string, string>;
   // false: not confirmed after a preview, so never sent to a model outside the computer.
   reviewed?: boolean;
 };
@@ -3887,6 +3911,10 @@ function anonymizedPath(caseId: string, documentId: string, action = ""): string
 
 export function getAnonymizedVersion(caseId: string, documentId: string): Promise<AnonymizedVersion> {
   return json<AnonymizedVersion>(anonymizedPath(caseId, documentId));
+}
+
+export function getProtectedDocumentText(caseId: string, documentId: string): Promise<AnonymizedVersion> {
+  return json<AnonymizedVersion>(`/api/cases/${caseId}/documents/${documentId}/protected-text`);
 }
 
 export function addToAnonymization(
@@ -4943,6 +4971,20 @@ export function listUserGroups(): Promise<{ groups: UserGroup[] }> {
   return json("/api/user-groups");
 }
 
+export type CaseTeamAssignments = {
+  teams: Array<Pick<UserGroup, "groupId" | "name">>;
+  assignments: Array<{ caseId: string; groupId: string }>;
+};
+
+export function listCaseTeamAssignments(): Promise<CaseTeamAssignments> {
+  return json("/api/case-team-assignments");
+}
+
+export async function setCaseTeamAssignment(caseId: string, groupId: string, assigned: boolean): Promise<void> {
+  const route = `/api/cases/${encodeURIComponent(caseId)}/team-assignments/${encodeURIComponent(groupId)}`;
+  await json(route, { method: assigned ? "PUT" : "DELETE" });
+}
+
 export function createUserGroup(input: { name: string; memberUserIds: string[] }): Promise<UserGroup> {
   return json("/api/user-groups", { method: "POST", body: JSON.stringify(input) });
 }
@@ -5286,4 +5328,18 @@ export type WokandaProbe = { ready: boolean; reason?: "GUARD" | "BLOCKED" | "NO_
 // pageUrl: the address the court's window shows now (tried before the register's).
 export function probeWokandaSession(domain: string, cookie: string, userAgent: string, pageUrl?: string): Promise<WokandaProbe> {
   return json("/api/courts/wokanda/session/probe", { method: "POST", body: JSON.stringify({ domain, cookie, userAgent, ...(pageUrl ? { pageUrl } : {}) }) });
+}
+
+export type DocumentComponentsStatus = { phase: "unsupported" | "missing" | "ready" | "installing" | "restart" | "failed"; progress?: string };
+export function getDocumentComponents(): Promise<DocumentComponentsStatus> {
+  return json<DocumentComponentsStatus>("/api/document-components");
+}
+export function installDocumentComponents(): Promise<DocumentComponentsStatus> {
+  return json<DocumentComponentsStatus>("/api/document-components/install", { method: "POST" });
+}
+
+export async function restartAfterDocumentComponents(): Promise<void> {
+  const invoke = tauriInvoke();
+  if (!invoke) throw new ApiError("TAURI_INVOKE_UNAVAILABLE", 503);
+  await invoke("restart_after_document_components");
 }

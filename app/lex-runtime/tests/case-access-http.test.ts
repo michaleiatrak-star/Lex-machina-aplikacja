@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { UserGroupStore } from "../src/user-groups.js";
 import request from "supertest";
 import {
   afterEach,
@@ -77,15 +79,9 @@ function registry():
   return result;
 }
 
-function fixture() {
-  const root =
-    fs.mkdtempSync(
-      path.join(
-        os.tmpdir(),
-        "lex-g34cd-http-data-"
-      )
-    );
-  roots.push(root);
+function fixture(existingRoot?: string) {
+  const root = existingRoot ?? fs.mkdtempSync(path.join(os.tmpdir(), "lex-g34cd-http-data-"));
+  if (!existingRoot) roots.push(root);
   const store =
     new LocalAuthStore({
       rootDir: root
@@ -128,12 +124,14 @@ function fixture() {
       },
       authService: auth,
       caseFileStore: files,
-      caseAccessService:
-        cases
+      caseAccessService: cases,
+      userGroups: new UserGroupStore(root, (userId) => store.getUserById(userId) !== undefined)
     });
   return {
     app,
-    auth
+    auth,
+    store,
+    root
   };
 }
 
@@ -253,6 +251,44 @@ describe("G34C/G34D HTTP boundary", () => {
           .sessionToken
       );
 
+    const overview = (token: string) =>
+      request(current.app)
+        .post("/api/cases/overview")
+        .set("Authorization", `Bearer ${token}`)
+        .send({ caseIds: [caseId] })
+        .expect(200);
+    const ownerOverview = await overview(ownerToken);
+    expect(ownerOverview.body.cases[0].team).toEqual({
+      owner: "Owner",
+      people: [{ name: "Analyst", role: "ANALYST" }],
+      sharedCount: 1
+    });
+    const analystOverview = await overview(targetToken);
+    expect(analystOverview.body.cases[0]).not.toHaveProperty("team");
+
+    await request(current.app)
+      .post("/api/firm-knowledge")
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .expect(201);
+    await request(current.app).get("/api/cases/people-filter").expect(401);
+
+    const peopleFilter = (token: string) =>
+      request(current.app)
+        .get("/api/cases/people-filter")
+        .set("Authorization", `Bearer ${token}`)
+        .expect("Cache-Control", "no-store")
+        .expect(200);
+    const ownerPeople = (await peopleFilter(ownerToken)).body.people;
+    expect(ownerPeople).toHaveLength(2);
+    expect(ownerPeople).toEqual(expect.arrayContaining([
+      { userId: targetUserId, displayName: "Analyst", loginName: "analyst", caseIds: [caseId] },
+      expect.objectContaining({ displayName: "Owner", caseIds: [caseId] })
+    ]));
+    // The analyst owns no cases and has access only to this shared matter.
+    expect((await peopleFilter(targetToken)).body.people).toEqual([
+      { userId: targetUserId, displayName: "Analyst", loginName: "analyst", caseIds: [caseId] }
+    ]);
+
     const visible =
       await request(current.app)
         .get("/api/cases")
@@ -314,6 +350,15 @@ describe("G34C/G34D HTTP boundary", () => {
     expect(
       revoke.body.keyVersion
     ).toBe(2);
+    expect((await overview(ownerToken)).body.cases[0].team).toEqual({
+      owner: "Owner", people: [], sharedCount: 0
+    });
+    expect((await overview(targetToken)).body.cases[0]).not.toHaveProperty("team");
+
+    expect((await peopleFilter(ownerToken)).body.people).toEqual([
+      expect.objectContaining({ displayName: "Owner", caseIds: [caseId] })
+    ]);
+    expect((await peopleFilter(targetToken)).body.people).toEqual([]);
 
     await request(current.app)
       .get(
@@ -328,6 +373,113 @@ describe("G34C/G34D HTTP boundary", () => {
           "CASE_ACCESS_DENIED"
       });
 
+    await request(current.app)
+      .post(`/api/cases/${caseId}/access`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ userId: targetUserId, role: "VIEWER", canReidentify: false })
+      .expect(201);
+    await request(current.app)
+      .patch(`/api/admin/users/${targetUserId}/status`)
+      .set("Authorization", `Bearer ${ownerToken}`)
+      .send({ status: "DISABLED" })
+      .expect(200);
+    expect((await peopleFilter(ownerToken)).body.people).toEqual([
+      expect.objectContaining({ displayName: "Owner", caseIds: [caseId] })
+    ]);
+
     current.auth.close();
+  });
+});
+
+describe("organizacyjne przypisanie zespołu do sprawy", () => {
+  it("migrates an existing case, persists assignments, and scopes reads and writes to the owner", async () => {
+    const owner = { loginName: "owner", password: "Owner http bezpieczne haslo 2026" };
+    const viewer = { loginName: "viewer", password: "Viewer http bezpieczne haslo 2026" };
+    const original = fixture();
+    const api = request(original.app);
+    const bootstrap = await api.post("/api/auth/bootstrap")
+      .send({ ...owner, displayName: "Owner" }).expect(201);
+    const ownerAuth = { Authorization: `Bearer ${bootstrap.body.sessionToken}` };
+    const { body: viewerAccount } = await api.post("/api/admin/users").set(ownerAuth)
+      .send({ ...viewer, displayName: "Viewer" }).expect(201);
+    const userId = viewerAccount.user.userId;
+    const { body: colleague } = await api.post("/api/admin/users").set(ownerAuth)
+      .send({ loginName: "colleague", displayName: "Colleague", password: "Colleague http bezpieczne haslo 2026" }).expect(201);
+    const { body: matter } = await api.post("/api/cases").set(ownerAuth)
+      .send({ displayName: "Sprawa istniejąca" }).expect(201);
+    const { caseId } = matter;
+    await api.post(`/api/cases/${caseId}/access`).set(ownerAuth)
+      .send({ userId, role: "VIEWER", canReidentify: false }).expect(201);
+    const { body: first } = await api.post("/api/user-groups").set(ownerAuth)
+      .send({ name: "Procesy", memberUserIds: [] }).expect(201);
+    const { body: second } = await api.post("/api/user-groups").set(ownerAuth)
+      .send({ name: "Opinie", memberUserIds: [userId, colleague.user.userId] }).expect(201);
+    original.store.close();
+
+    const legacyDatabase = new DatabaseSync(original.store.dbPath);
+    legacyDatabase.exec("DROP TABLE case_team_assignments");
+    legacyDatabase.close();
+
+    const migrated = fixture(original.root);
+    const upgraded = request(migrated.app);
+    const login = async (client: typeof upgraded, account: typeof owner) => {
+      const { body } = await client.post("/api/auth/login").send(account).expect(200);
+      return { Authorization: `Bearer ${body.sessionToken}` };
+    };
+    const upgradedOwnerAuth = await login(upgraded, owner);
+    const viewerAuth = await login(upgraded, viewer);
+    const firstAssignment = `/api/cases/${caseId}/team-assignments/${first.groupId}`;
+    const secondAssignment = `/api/cases/${caseId}/team-assignments/${second.groupId}`;
+    const { body: before } = await upgraded.get(`/api/cases/${caseId}/access`).set(upgradedOwnerAuth).expect(200);
+    expect(before.access).toHaveLength(2);
+    const originalGrants = migrated.store.listCaseAccess(caseId);
+    await upgraded.get("/api/case-team-assignments").set(upgradedOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([]));
+    await upgraded.get("/api/case-team-assignments").expect(401);
+    await upgraded.put(firstAssignment).set(viewerAuth).expect(403);
+    await upgraded.put(firstAssignment).set(upgradedOwnerAuth).expect(200, { assigned: true });
+    await upgraded.put(firstAssignment).set(upgradedOwnerAuth).expect(200, { assigned: true });
+    await upgraded.put(secondAssignment).set(upgradedOwnerAuth).expect(200, { assigned: true });
+    await upgraded.delete(firstAssignment).set(viewerAuth).expect(403);
+    await upgraded.get("/api/case-team-assignments").set(viewerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([]));
+    await upgraded.get(`/api/cases/${caseId}/access`).set(upgradedOwnerAuth).expect(200, before);
+    await upgraded.get("/api/cases").set(upgradedOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.cases).toContainEqual(expect.objectContaining({ caseId, keyVersion: 1 })));
+    migrated.store.close();
+
+    const reopened = fixture(original.root);
+    const client = request(reopened.app);
+    const currentOwnerAuth = await login(client, owner);
+    await client.patch(`/api/user-groups/${first.groupId}`).set(currentOwnerAuth)
+      .send({ name: "Postępowania", memberUserIds: [userId] }).expect(200);
+    await client.get("/api/case-team-assignments").set(currentOwnerAuth).expect(200)
+      .expect(({ body }) => {
+        expect(body.teams).toContainEqual({ groupId: first.groupId, name: "Postępowania" });
+        expect(body.assignments).toHaveLength(2);
+        expect(body.assignments).toEqual(expect.arrayContaining([
+          { caseId, groupId: first.groupId }, { caseId, groupId: second.groupId }
+        ]));
+      });
+    await client.delete(`/api/user-groups/${first.groupId}`).set(currentOwnerAuth).expect(200);
+    await client.put(firstAssignment).set(currentOwnerAuth).expect(404);
+    await client.post("/api/user-groups").set(currentOwnerAuth).send({ name: "Postępowania" }).expect(201);
+    await client.get("/api/case-team-assignments").set(currentOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([{ caseId, groupId: second.groupId }]));
+    await client.delete(secondAssignment).set(currentOwnerAuth).expect(200, { assigned: false });
+    await client.delete(secondAssignment).set(currentOwnerAuth).expect(200, { assigned: false });
+    await client.get("/api/case-team-assignments").set(currentOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([]));
+    expect(reopened.store.listCaseAccess(caseId)).toEqual(originalGrants);
+    await client.put(secondAssignment).set(currentOwnerAuth).expect(200);
+    await client.post(`/api/cases/${caseId}/transfer-owner`).set(currentOwnerAuth)
+      .send({ userId, password: owner.password }).expect(200);
+    const newOwnerAuth = await login(client, viewer);
+    await client.get("/api/case-team-assignments").set(currentOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([]));
+    await client.delete(secondAssignment).set(currentOwnerAuth).expect(403);
+    await client.get("/api/case-team-assignments").set(newOwnerAuth).expect(200)
+      .expect(({ body }) => expect(body.assignments).toEqual([{ caseId, groupId: second.groupId }]));
+    reopened.store.close();
   });
 });

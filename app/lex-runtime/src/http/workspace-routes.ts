@@ -1998,6 +1998,7 @@ export function registerWorkspaceRoutes(
   ): Promise<{ filename: string; mediaType: string; data: Buffer }> => {
     const data = await resourcesFor(actor, caseId, "READ");
     if (UPLOAD_ID.test(itemId)) {
+      if (!data.caseView.canReidentify) throw new Error("CASE_ACCESS_DENIED");
       const upload = data.uploads.find((item) => item.uploadId === itemId);
       if (!upload) throw new Error("WORKSPACE_ITEM_NOT_FOUND");
       if (upload.bytes > maxBytes) throw new Error("WORKSPACE_ITEM_TOO_LARGE");
@@ -2027,6 +2028,9 @@ export function registerWorkspaceRoutes(
             (item) => item.artifactId === itemId
           );
           if (!artifact) throw new Error("WORKSPACE_ITEM_NOT_FOUND");
+          if (artifact.sensitivity !== "PROTECTED" && !data.caseView.canReidentify) {
+            throw new Error("CASE_ACCESS_DENIED");
+          }
           if (artifact.bytes > maxBytes) throw new Error("WORKSPACE_ITEM_TOO_LARGE");
           return {
             filename: artifact.filename,

@@ -73,15 +73,7 @@ Copy-Item (Join-Path $repo "app\ocr") (Join-Path $payload "ocr") -Recurse
 Copy-Item (Join-Path $repo "app\privacy") (Join-Path $payload "privacy") -Recurse
 Copy-Item (Join-Path $repo "app\storage") (Join-Path $payload "storage") -Recurse
 Copy-Item (Join-Path $repo "Wersja rozwojowa rozpakowana") (Join-Path $payload "corpus") -Recurse
-# The ELI copy of the acts the act maps name (core-law-seed-build.js, built once by the release
-# workflow): the installed application starts with the texts instead of downloading them for an hour.
-$coreLawSeed = Join-Path $repo "core-law-seed"
-if (Test-Path (Join-Path $coreLawSeed "index.json")) {
-  Copy-Item $coreLawSeed (Join-Path $payload "core-law-seed") -Recurse
-  Write-Host "core-law-seed: $((Get-ChildItem $coreLawSeed -Filter *.json).Count) plików"
-} else {
-  Write-Host "core-law-seed: brak (aplikacja pobierze akty przy pierwszym uruchomieniu)"
-}
+# Online installations synchronize the law library from the app. Only offline installers bundle the seed.
 # Pakiet serwerów MCP musi mieć bajty z sumy w CHECKSUMS.sha256 skilla (bez CRLF z checkoutu).
 $mcpSkill = Join-Path $payload "corpus\prawo-polskie-v2"
 $mcpBundle = Join-Path $mcpSkill "mcp-servers\dist\lex-mcp.mjs"
@@ -140,7 +132,6 @@ foreach ($file in @(
   "app-update-verification.ps1",
   "install-local-llm.ps1",
   "install-local-vision.ps1",
-  "install-container-engine.ps1",
   "configure-llama-native-web.ps1",
   "llama-web-mcp.py",
   "llama-legal-skills-mcp.py",
@@ -191,7 +182,6 @@ foreach ($required in @(
   "bootstrap\app-update-transaction.ps1",
   "bootstrap\install-local-llm.ps1",
   "bootstrap\install-local-vision.ps1",
-  "bootstrap\install-container-engine.ps1",
   "bootstrap\configure-llama-native-web.ps1",
   "bootstrap\llama-web-mcp.py",
   "bootstrap\llama-legal-skills-mcp.py",
@@ -211,6 +201,10 @@ foreach ($required in @(
 }
 
 $forbiddenComponents = @(
+  "node",
+  "python",
+  "models",
+  "bootstrap\install-container-engine.ps1",
   "app\node_modules\.bin\codex.cmd",
   "app\node_modules\.bin\claude.cmd",
   "app\node_modules\@openai\codex",

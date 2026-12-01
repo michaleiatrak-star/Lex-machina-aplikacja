@@ -1,5 +1,6 @@
 ﻿param(
-  [Parameter(Mandatory=$true)][string]$PayloadRoot
+  [Parameter(Mandatory=$true)][string]$PayloadRoot,
+  [switch]$CandidateLock
 )
 
 $ErrorActionPreference = "Stop"
@@ -24,7 +25,8 @@ $node = Require-File "node\node.exe"
 $python = Require-File "python\python.exe"
 $server = Require-File "app\dist\http\server.js"
 $sidecar = Require-File "lex-runtime-sidecar.exe"
-$lockPath = Require-File "component-lock.json"
+$lockName = if ($CandidateLock) { "component-lock.candidate.json" } else { "component-lock.json" }
+$lockPath = Require-File $lockName
 $appUpdateTransaction = Require-File "bootstrap\app-update-transaction.ps1"
 $appUpdateVerification = Require-File "bootstrap\app-update-verification.ps1"
 $llamaWebConfigurator = Require-File "bootstrap\configure-llama-native-web.ps1"
@@ -80,7 +82,9 @@ $env:ALL_PROXY = "http://127.0.0.1:9"
 $env:NO_PROXY = "127.0.0.1,localhost"
 
 Write-Host "SELFTEST_STAGE:native-component-lock"
-& $sidecar --self-test | Out-Host
+$nativeSelfTestArgs = @("--self-test")
+if ($CandidateLock) { $nativeSelfTestArgs += "--candidate-lock" }
+& $sidecar @nativeSelfTestArgs | Out-Host
 if ($LASTEXITCODE -ne 0) {
   throw "SELFTEST_NATIVE_COMPONENT_LOCK_FAILED"
 }

@@ -1,3 +1,4 @@
+import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
 import { configurePortalSearch } from "../official-portal-search.js";
@@ -388,21 +389,26 @@ export async function startLocalServer(options) {
     const providerGateway = new ProviderGateway(providerRegistry, serverMode);
     // Stanza NER plus the SGJP name dictionary and address patterns. The Stanza model
     // is loaded once, in the background now, not for every checked message.
+    const documentComponents = new DocumentComponents();
     const stanzaRecognizer = new LocalStanzaNamedEntityRecognizer();
-    stanzaRecognizer.warmUp();
+    if (!["missing", "installing", "restart", "failed"].includes(documentComponents.status().phase))
+        stanzaRecognizer.warmUp();
     const gazetteerRecognizer = new LocalGazetteerRecognizer();
-    gazetteerRecognizer.warmUp();
+    if (!["missing", "installing", "restart", "failed"].includes(documentComponents.status().phase))
+        gazetteerRecognizer.warmUp();
+    documentComponents.setBeforeStart(() => { stanzaRecognizer.close(); gazetteerRecognizer.close(); });
     const stanzaNamedEntities = new CompositeRecognizer([
         stanzaRecognizer,
         gazetteerRecognizer
     ]);
     // Start check of the local recognizers (Stanza, Morfeusz): a failure and its reason are
     // logged now and shown in the first document preview, not found out on a leaked name.
-    void stanzaNamedEntities.selfTest().then((statuses) => {
-        for (const status of statuses) {
-            process.stderr.write(`PRIVACY_RECOGNIZER_SELF_TEST:${status.name}:${status.ok ? "OK" : status.reason ?? "FAILED"}\n`);
-        }
-    });
+    if (!["missing", "installing", "restart", "failed"].includes(documentComponents.status().phase))
+        void stanzaNamedEntities.selfTest().then((statuses) => {
+            for (const status of statuses) {
+                process.stderr.write(`PRIVACY_RECOGNIZER_SELF_TEST:${status.name}:${status.ok ? "OK" : status.reason ?? "FAILED"}\n`);
+            }
+        });
     const privacyNamedEntities = new LocalLlmPrivacyNamedEntityRecognizer(providerGateway, localModels, stanzaNamedEntities);
     const modelCatalog = new DynamicModelCatalog(credentials, undefined, localModels);
     const legalSourceVerifier = new OfficialLegalSourceVerifier(undefined, undefined, new LocalPdfTextExtractor(undefined, { lines: true, markSmallLines: true }));
@@ -676,6 +682,24 @@ export async function startLocalServer(options) {
     app.use(loopbackOriginGuard);
     app.use(express.json({ limit: "2mb" }));
     app.use("/api", sessionActivityMiddleware(authService));
+    // No new OCR/privacy work while a light installation lacks tools or they are being installed.
+    // Count active work too: installation cannot replace dependencies beneath a running request.
+    app.use((req, res, next) => {
+        const documentWork = usesDocumentTools(req.method, req.path);
+        const chatWork = req.method === "POST" && req.path === "/api/sessions/execute";
+        if (!documentWork && !chatWork) {
+            next();
+            return;
+        }
+        const release = documentComponents.beginDocumentRequest(chatWork);
+        if (!release) {
+            res.status(409).json({ error: "DOCUMENT_COMPONENTS_REQUIRED" });
+            return;
+        }
+        res.once("finish", release);
+        res.once("close", release);
+        next();
+    });
     registerServerModeRoutes(app, { authService, serverMode, browserAccess });
     registerLegacyMigrationRoutes(app, {
         authService,
@@ -699,6 +723,7 @@ export async function startLocalServer(options) {
     });
     registerMaintenanceRoutes(app, {
         authService,
+        documentComponents,
         localModels,
         maintenance,
         skillAutoUpdate,

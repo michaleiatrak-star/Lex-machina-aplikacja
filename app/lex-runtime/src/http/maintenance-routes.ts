@@ -1,3 +1,4 @@
+import type { DocumentComponents } from "../document-components.js";
 import type { SkillAutoUpdater } from "../skill-auto-update.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains, type FetchText } from "../courts/wokanda.js";
@@ -15,7 +16,7 @@ import type {
   LocalModelRuntime
 } from "../local-model-runtime.js";
 import type { MaintenanceService } from "../maintenance-service.js";
-import { isSkillChannel } from "../skill-channel.js";
+import { skillChannelFrom } from "../skill-channel.js";
 import type { AnomalyArea, AnomalyJournal, AnomalySeverity } from "../anomaly-journal.js";
 
 function authenticated(
@@ -85,6 +86,7 @@ export function registerMaintenanceRoutes(
   app: Express,
   dependencies: {
     authService: AuthService;
+    documentComponents?: DocumentComponents;
     localModels: LocalModelRuntime;
     maintenance: MaintenanceService;
     // Automatyczna aktualizacja skilli; ręczne zmiany nakładki idą przez jej kolejkę.
@@ -107,6 +109,29 @@ export function registerMaintenanceRoutes(
     ocrAcceleration,
     transcriptionAcceleration
   } = dependencies;
+
+  app.get("/api/document-components", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    res.json(dependencies.documentComponents?.status() ?? { phase: "unsupported" });
+  });
+  app.post("/api/document-components/reserve-app-restart", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    if (!process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN || !dependencies.documentComponents) { res.status(403).json({ error: "DOCUMENT_COMPONENTS_NOT_AVAILABLE" }); return; }
+    try { dependencies.documentComponents.reserveAppRestart(); res.status(204).end(); }
+    catch (error) { sendMaintenanceError(res, error); }
+  });
+  app.delete("/api/document-components/reserve-app-restart", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    if (!process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN || !dependencies.documentComponents) { res.status(403).json({ error: "DOCUMENT_COMPONENTS_NOT_AVAILABLE" }); return; }
+    dependencies.documentComponents.releaseAppRestart(); res.status(204).end();
+  });
+  app.post("/api/document-components/install", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    if (!dependencies.documentComponents) { res.status(409).json({ error: "DOCUMENT_COMPONENTS_NOT_AVAILABLE" }); return; }
+    if (["checking", "downloading"].includes(maintenance.applicationDownloadProgress().phase)) { res.status(409).json({ error: "APPLICATION_UPDATE_IN_PROGRESS" }); return; }
+    try { dependencies.documentComponents.start(); res.status(202).json(dependencies.documentComponents.status()); }
+    catch (error) { sendMaintenanceError(res, error); }
+  });
 
   // Times of the chat turns on this computer by path and stage (chat-turn-journal.ts): no text.
   app.get("/api/diagnostics/chat-turns", (req, res) => {
@@ -760,13 +785,13 @@ export function registerMaintenanceRoutes(
     }
   );
 
-  // Skille z repozytorium Lex Machina: kanał rozwojowy albo stabilny.
+  // Skille z repozytorium Lex Machina: kanał rozwojowy (stabilny wycofany; "stable" = rozwojowy).
   app.get(
     "/api/skills/channel/status",
     async (req, res) => {
       if (!requireAdmin(req, res, authService)) return;
-      const channel = req.query.channel;
-      if (!isSkillChannel(channel)) {
+      const channel = skillChannelFrom(req.query.channel ?? "development");
+      if (!channel) {
         res.status(400).json({ error: "SKILL_CHANNEL_INVALID" });
         return;
       }
@@ -782,8 +807,8 @@ export function registerMaintenanceRoutes(
     "/api/skills/channel/refresh",
     async (req, res) => {
       if (!requireAdmin(req, res, authService)) return;
-      const channel = req.body?.channel;
-      if (!isSkillChannel(channel)) {
+      const channel = skillChannelFrom(req.body?.channel ?? "development");
+      if (!channel) {
         res.status(400).json({ error: "SKILL_CHANNEL_INVALID" });
         return;
       }
@@ -856,6 +881,7 @@ export function registerMaintenanceRoutes(
     "/api/update/download",
     async (req, res) => {
       if (!requireAdmin(req, res, authService)) return;
+      if (dependencies.documentComponents?.status().phase === "installing") { res.status(409).json({ error: "DOCUMENT_COMPONENTS_IN_PROGRESS" }); return; }
       try {
         res.json(await maintenance.downloadApplicationUpdate());
       } catch (error) {

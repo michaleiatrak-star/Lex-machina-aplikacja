@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-const files = import.meta.glob("./*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const files = import.meta.glob("./**/*.css", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 // Themes (theme.css) recompute role tokens; a colour written directly in a stylesheet
 // would not follow them (a light island in the night theme).
 describe("colour themes", () => {
-  const sheets = Object.keys(files).filter((name) => name !== "./theme.css");
+  const sheets = Object.keys(files).filter((name) => name !== "./ui/theme/theme.css");
 
   it("stylesheets use the theme tokens, not colour literals", () => {
     expect(sheets.length).toBeGreaterThan(5);
@@ -18,7 +18,7 @@ describe("colour themes", () => {
   });
 
   it("every theme defines every token used", () => {
-    const theme = files["./theme.css"]!;
+    const theme = files["./ui/theme/theme.css"]!;
     const used = new Set(sheets.flatMap((name) => [...files[name]!.matchAll(/var\((--lm-[a-z]\d+(?:-rgb)?)\)/gu)].map((match) => match[1]!)));
     const blocks = theme.split(/\n(?=\S|  :root)/u).filter((block) => block.includes("{"));
     for (const selector of [':root {', ':root[data-theme="night"]', ':root[data-theme="neutral"]', ':root[data-theme="contrast"]', ':root[data-theme="system"]']) {

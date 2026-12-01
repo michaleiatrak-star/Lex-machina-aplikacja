@@ -23,12 +23,12 @@ Runtime jest źródłem prawdy; `app/lex-runtime/dist` jest zbudowany i trzymany
 
 ## 2. Instalacja i aktualizacja
 
-- **Instalator online** (`LexMachina-Windows-Online-Installer`): artefakt workflow `lex-installer.yml`; instaluje w profilu użytkownika, pobiera prywatny Node i Python (sumy SHA-256 z `app/installer/windows-release-source.json`).
-- **Instalator offline**: wstrzymany do potwierdzenia instalatora online.
+- **Pierwsza instalacja online.** Na Windows instalator przygotowuje podstawowe składniki w profilu użytkownika. Na macOS po instalacji pakietu otwórz Lex Machina. Aplikacja sama przygotuje składniki potrzebne do rozpoczęcia pracy. W wariancie online biblioteka aktów prawnych synchronizuje się po otwarciu programu.
+- **Odczyt skanów i rozpoznawanie danych osobowych.** Administrator może pobrać narzędzia do dokumentów z aplikacji. Po ich przygotowaniu zapisz pracę i uruchom aplikację ponownie. Instalacja offline korzysta ze składników dołączonych do pakietu.
 - Pierwsze logowanie: `admin` / hasło początkowe - aplikacja wymusza zmianę na min. 10 znaków.
 - Skille z kont (Claude/Codex/Grok) w nowszej wersji niż wbudowane są używane automatycznie (scalony prywatny korpus, walidowany przy starcie).
 - **Skille z repozytorium Lex Machina** (Ustawienia → Konserwacja → Skille, administrator): kanał `Wersja stabilna` albo `Wersja rozwojowa` i przycisk `Odśwież skille`. Każdy plik jest sprawdzany sumą z repozytorium, skille przechodzą walidację, poprzednia wersja zostaje do wycofania; nowe skille działają po ponownym uruchomieniu programu.
-- **Aktualizacja aplikacji**: wydania są pre-release z instalatorem online i `SHA256SUMS.txt`; instalator jest niepodpisany (SmartScreen: „Więcej informacji” → „Uruchom mimo to”).
+- **Aktualizacja aplikacji.** Wybierz „Przygotuj aktualizację”. Możesz dalej pracować podczas pobierania. Gdy plik zostanie sprawdzony, zapisz pracę i wybierz „Uruchom ponownie i zaktualizuj”. Program pobiera pakiet dla bieżącego systemu i wznawia przerwany transfer, jeśli serwer to obsługuje. Na Macu zarządzanym przez administratora może być potrzebna ręczna instalacja z odpowiednimi uprawnieniami.
 
 ---
 
@@ -89,7 +89,13 @@ Runtime jest źródłem prawdy; `app/lex-runtime/dist` jest zbudowany i trzymany
 **Legenda i klucz symboli** otwierają prompt każdego modelu (także odpowiedź konwersacyjną, gdy w wiadomości są symbole): legenda - format `[PII:PERSON:0001|GEN]`, przypadki z pytaniami pomocniczymi, przedrostki dokumentów, firmy (`|NOM`, odmiana słowa „spółka”), inne symbole bez zmian, zakaz wpisywania danych; klucz - rodzaj, liczba, grupy, firmy, strony wieloosobowe. Bez wartości.
 **Poza programem**: w „Wersja zanonimizowana” → `Kopiuj dla modelu (z kluczem)` / `Pobierz .txt dla modelu` - legenda i klucz na początku, potem tekst ze stronami; odpowiedź zewnętrznego modelu przywraca `Deanonimizuj plik`.
 
-Audyt (`app/privacy/benchmarks/privacy_audit.mts`, 500 dokumentów): skuteczność 100%, 0 wycieków, 0 fałszywych trafień, deanonimizacja 100%.
+Kopia przeznaczona do przywrócenia danych zawiera podpis w każdym symbolu zastępczym. Dotyczy to eksportu TXT, schowka i zanonimizowanego DOCX. W kopii lub odpowiedzi modelu można edytować tekst, przenosić symbole i zmieniać ich przypadek gramatyczny. Pełny symbol z kodem po znaku `~` musi pozostać przy odpowiednim fragmencie. Przy przywracaniu wybierz sprawę i dokument źródłowy. Symbole z innego dokumentu lub sprawy blokują przywracanie całej kopii.
+
+Starsze kopie bez kodu wymagają ponownego eksportu z właściwych akt, także jeśli źródło przetworzono przed aktualizacją. Ponów eksport również po zmianie znaczenia użytego symbolu lub po rotacji klucza sprawy. Widok roboczy dokumentu nadal pokazuje krótkie symbole. Kod w eksporcie pozwala sprawdzić powiązanie symbolu z dokumentem i wpisem słownika. Tekst wokół symbolu może się zmienić.
+
+Dostęp do oryginałów i przywracania danych administrator nadaje osobno dla każdej sprawy. Sama rola edytora nie wystarcza do otwarcia klucza, podglądu pliku źródłowego ani utworzenia kopii z przywróconymi danymi.
+
+Wyniki audytu dotyczą konkretnych próbek. Historyczny test 500 dokumentów (`app/privacy/benchmarks/privacy_audit.mts`) raportował pełną zgodność ze swoim wzorcem. W dodatkowej próbie 50 fikcyjnych polskich dokumentów z 27 listopada 2026 r. oba warianty zakryły 928 z 928 oznaczonych wystąpień. W trudniejszym zbiorze 20 dokumentów pełny wariant lokalny zakrył też 100 fragmentów poza wzorcem. Osobne próby wykazały przeoczenie telefonu z kropkami, adresu e-mail zapisanego słownie i końcowej cyfry telefonu na skanie. Przed udostępnieniem warto sprawdzić zarówno tekst, jak i obraz oraz nazwę pliku.
 
 ---
 

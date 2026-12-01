@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   channelDirectory,
+  skillChannelFrom,
   gitBlobSha,
   resolveSkillChannel,
   verifyChannelFiles,
@@ -73,7 +74,7 @@ function writeChannel(destination: string, files: Record<string, string>): void 
 }
 
 describe("kanały skilli z repozytorium Lex Machina", () => {
-  it("wybiera katalog kanału; stabilny = najnowsza data awansu", () => {
+  it("wybiera katalog kanału rozwojowego; wersja stabilna wycofana, \"stable\" = rozwojowy", () => {
     const top = [
       "WERSJA ROZWOJOWA",
       DEV,
@@ -82,8 +83,9 @@ describe("kanały skilli z repozytorium Lex Machina", () => {
       "benchmark"
     ];
     expect(channelDirectory("development", top)).toBe(DEV);
-    expect(channelDirectory("stable", top)).toBe("Wersja stabilna rozpakowana 03.10.2026");
-    expect(channelDirectory("stable", ["benchmark"])).toBeNull();
+    expect(channelDirectory("development", ["benchmark", "Wersja stabilna rozpakowana 03.10.2026"])).toBeNull();
+    expect(skillChannelFrom("stable")).toBe("development");
+    expect(skillChannelFrom("beta")).toBeNull();
   });
 
   it("przypina commit gałęzi i listę plików kanału z sumami git", async () => {
@@ -143,8 +145,6 @@ describe("kanały skilli z repozytorium Lex Machina", () => {
       status: "UP_TO_DATE",
       installed: { channel: "development", commit: COMMIT }
     });
-    // Inny kanał niż zainstalowany: do odświeżenia.
-    expect((await maintenance.skillChannelStatus("stable")).status).not.toBe("UP_TO_DATE");
   });
 
   it("polityka wymagająca podpisu skilli blokuje odświeżenie z kanału", async () => {
@@ -175,11 +175,11 @@ describe("kanały skilli z repozytorium Lex Machina", () => {
       { check: async () => ({ currentVersion: "0.1.10", status: "NO_RELEASE", checkedAt: "" }) },
       (async () => new Response("", { status: 403 })) as never
     );
-    expect(await maintenance.skillChannelStatus("stable")).toMatchObject({
+    expect(await maintenance.skillChannelStatus("development")).toMatchObject({
       status: "UNAVAILABLE",
       unavailableReason: "SKILL_CHANNEL_GITHUB_HTTP_403"
     });
-    await expect(maintenance.refreshSkillsFromChannel("stable")).rejects.toThrow("SKILL_CHANNEL_GITHUB_HTTP_403");
+    await expect(maintenance.refreshSkillsFromChannel("development")).rejects.toThrow("SKILL_CHANNEL_GITHUB_HTTP_403");
     expect(fs.existsSync(installedSkillOverlayRoot())).toBe(false);
   });
 });

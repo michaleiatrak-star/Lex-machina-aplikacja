@@ -51,7 +51,7 @@ describe("automatyczna aktualizacja skilli", () => {
 
   it("błąd instalacji zapisuje FAILED i nie oznacza aktywacji", async () => {
     const m = fake({
-      installedChannel: () => ({ channel: "stable" }),
+      installedChannel: () => ({ channel: "development" }),
       skillChannelStatus: vi.fn(async () => ({ status: "AVAILABLE" })),
       refreshSkillsFromChannel: vi.fn(async () => {
         throw new Error("SKILL_CHANNEL_VALIDATION_FAILED");

@@ -20,7 +20,7 @@ if (
 ) {
   throw "INSTALL_STATE_SELFTEST_MAINTENANCE_LANGUAGE_ASSET_MISSING"
 }
-$polishText = Get-Content -Raw -LiteralPath $polish
+$polishText = Get-Content -Raw -Encoding UTF8 -LiteralPath $polish
 foreach ($requiredText in @(
   'LangString addOrReinstall ${LANG_POLISH} "Napraw / zainstaluj ponownie składniki"',
   'LangString dontUninstall ${LANG_POLISH} "Aktualizuj w miejscu (zachowaj dane i katalog)"',

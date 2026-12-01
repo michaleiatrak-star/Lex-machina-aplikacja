@@ -1,10 +1,12 @@
 // Passes the Polish texts a component shows through t() (codemod; review the diff):
-//   node scripts/i18n-wrap.mjs src/AuthApp.tsx [more files]
+//   node scripts/i18n-wrap.mjs src/features/auth/AuthApp.tsx [more files]
 // Wrapped: JSX text, shown attributes (title, placeholder, aria-label, alt, label), messages given
 // to state setters / confirm / alert, label-like object properties and returns of *Label/*Message
 // functions. Texts at module level get N_() (translated where shown). Left alone and listed:
 // template literals with substitutions (they need t("... {name}", { name }) by hand).
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(?:i|w|z|na|do|nie|się|jest|oraz|lub|dla|przez|od|po|to|czy|jak|ten|ta)\b/iu;
@@ -167,13 +169,19 @@ export function wrapFile(file) {
   let out = code;
   for (const edit of edits.sort((a, b) => b.start - a.start)) out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
   const names = [usesT && "t", usesN && "N_"].filter(Boolean);
-  const existing = /import \{([^}]*)\} from "\.\/i18n(?:\.js)?";/u.exec(out);
-  if (existing) {
-    const have = new Set(existing[1].split(",").map((name) => name.trim()).filter(Boolean));
+  const localeFile = fileURLToPath(new URL("../src/i18n", import.meta.url));
+  const relativeLocale = path.relative(path.dirname(path.resolve(file)), localeFile).split(path.sep).join("/");
+  const localeImport = relativeLocale.startsWith(".") ? relativeLocale : `./${relativeLocale}`;
+  const existing = /import\s*\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']*i18n(?:\.js)?)["'];?/gu;
+  const current = [...out.matchAll(existing)].find((match) =>
+    path.resolve(path.dirname(file), match[2].replace(/\.js$/u, "")) === localeFile
+  );
+  if (current) {
+    const have = new Set(current[1].split(",").map((name) => name.trim()).filter(Boolean));
     for (const name of names) have.add(name);
-    out = out.replace(existing[0], `import { ${[...have].join(", ")} } from "./i18n";`);
+    out = out.replace(current[0], `import { ${[...have].join(", ")} } from "${current[2]}";`);
   } else {
-    out = `import { ${names.join(", ")} } from "./i18n";\n${out}`;
+    out = `import { ${names.join(", ")} } from "${localeImport}";\n${out}`;
   }
   fs.writeFileSync(file, out);
   return { file, edits: edits.length, templates };

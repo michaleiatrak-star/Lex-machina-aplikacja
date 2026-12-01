@@ -8,10 +8,10 @@ const config = JSON.parse(read("app/lex-desktop/src-tauri/tauri.conf.json"));
 const hooks = read("app/lex-desktop/src-tauri/windows/hooks.nsh");
 const server = read("app/lex-runtime/src/http/server.ts");
 const crypto = read("app/lex-runtime/src/auth/crypto.ts");
-const authUi = read("app/lex-web/src/AuthApp.tsx");
-const securityUi = read("app/lex-web/src/AccountSecurityPanel.tsx");
+const authUi = read("app/lex-web/src/features/auth/AuthApp.tsx");
+const securityUi = read("app/lex-web/src/features/settings/AccountSecurityPanel.tsx");
 const trust = read("app/lex-desktop/src-tauri/src/trust_boundary.rs");
-const authoring = read("app/lex-web/src/DocumentAuthoringPanel.tsx");
+const authoring = read("app/lex-web/src/features/documents/DocumentAuthoringPanel.tsx");
 const checks = {
     postInstallSelfTest: config.bundle?.windows?.nsis?.installerHooks === "./windows/hooks.nsh" &&
         hooks.includes("lex-runtime-sidecar.exe") &&

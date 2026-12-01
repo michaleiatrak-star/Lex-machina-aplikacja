@@ -83,6 +83,8 @@ export class LocalCaseKnowledgeSearch {
             const document = await this.documents.loadProtected({ caseId: args.caseId, caseDataKey: args.caseDataKey, keyVersion: args.keyVersion, documentId });
             if (args.reviewedOnly && document.privacy?.reviewed === false)
                 continue;
+            if (args.shareableOnly && !(document.privacy?.reviewed === true && document.privacy.shareableMaskedText === true))
+                continue;
             result.push({ documentId, totalPages: document.totalPages, chunks: document.chunks.length });
         }
         return result;
@@ -125,6 +127,8 @@ export class LocalCaseKnowledgeSearch {
                 keyVersion: args.keyVersion
             });
             if (args.reviewedOnly && protectedDocument.privacy?.reviewed === false)
+                continue;
+            if (args.shareableOnly && !(protectedDocument.privacy?.reviewed === true && protectedDocument.privacy.shareableMaskedText === true))
                 continue;
             chunkCount +=
                 protectedDocument

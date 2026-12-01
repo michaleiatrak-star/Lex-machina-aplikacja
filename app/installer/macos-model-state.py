@@ -10,10 +10,13 @@ state = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(state)
 root = Path(sys.argv[1])
 manifest = json.loads(Path(sys.argv[2]).read_text())
-try:
-    lock = json.loads((root / 'component-lock.json').read_text())
-except (OSError, ValueError):
-    lock = {}
+lock = {}
+# A freshly copied bundle uses the signed release payload, not hashes of a previous model release.
+if '--bundled' not in sys.argv[3:]:
+    try:
+        lock = json.loads((root / 'component-lock.json').read_text())
+    except (OSError, ValueError):
+        pass
 for name in manifest['models']['paddle']:
     prefix = f'models/paddle/official_models/{name}'
     directory = root / prefix

@@ -17,11 +17,11 @@ describe("i18n", () => {
     expect(N_("Tekst")).toBe("Tekst");
   });
 
-  it("picks the stored language, then the system one, then Polish", () => {
-    expect(preferredLocale("de", ["en-US"])).toBe("de");
-    expect(preferredLocale(null, ["nn-NO"])).toBe("nb");
-    expect(preferredLocale(null, ["ja-JP", "fr-CA"])).toBe("fr");
-    expect(preferredLocale(null, ["ja-JP"])).toBe("pl");
+  it("starts in Polish and honours an explicitly saved language", () => {
+    expect(preferredLocale("de")).toBe("de");
+    expect(preferredLocale("en")).toBe("en");
+    expect(preferredLocale(null)).toBe("pl");
+    expect(preferredLocale("invalid")).toBe("pl");
     expect(new Set(LOCALES.map((locale) => locale.code)).size).toBe(LOCALES.length);
   });
 });

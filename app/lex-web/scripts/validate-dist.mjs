@@ -76,7 +76,7 @@ const required = [
   "Trwałe usunięcie sprawy",
   "Wpisz USUŃ",
   "Usuń sprawę trwale",
-  "ARCHIWALNA (tylko odczyt)",
+  "Archiwalna (tylko odczyt)",
   "przeciągnij pliki tutaj",
   "Otwórz eksplorator",
   "Struktura katalogów",
@@ -124,10 +124,10 @@ const required = [
 ];
 
 // localStorage: dopuszczony wyłącznie dla niesekretnych wyborów per użytkownik: ostatni model
-// (lex.lastUsedModel.<userId>, src/last-used-model.ts) i tryb dewelopera
-// (lex.developerMode.<userId>, src/developer-mode.ts) oraz wykryta/pominięta wersja
-// aktualizacji (lex.update.detected, lex.update.skipped, src/update-prompt.ts) i rozmiar tekstu
-// rozmowy (lex.chatTextSize, src/text-size.ts). Każdy inny plik źródłowy
+// (lex.lastUsedModel.<userId>, src/features/chat/last-used-model.ts) i tryb dewelopera
+// (lex.developerMode.<userId>, src/features/settings/developer-mode.ts) oraz wykryta/pominięta wersja
+// aktualizacji (lex.update.detected, lex.update.skipped, src/features/maintenance/update-prompt.ts) i rozmiar tekstu
+// rozmowy (lex.chatTextSize, src/features/settings/text-size.ts). Każdy inny plik źródłowy
 // z localStorage albo bundle bez tych kluczy blokuje bramkę.
 // Język interfejsu (lex.language, src/i18n.ts): wybór na tym komputerze, bez danych sprawy.
 // web-search-setup-prompt.ts: the one-time "set up the web search" flag per user (0.1.83), no secret.

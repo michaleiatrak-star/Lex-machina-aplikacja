@@ -585,6 +585,17 @@ describe("skill selection", () => {
       .toBe("analizator-przepisow-v2");
   });
 
+  it("does not start chronology just because a message mentions a case", () => {
+    const selected = resolveAdditionalSkills(
+      registryWithSkills(),
+      "Kod sprawy to LIPA-284. Zwróć sam kod sprawy.",
+      "dr-02-prawo-cywilne",
+      true,
+      []
+    );
+    expect(selected.workflowExecutionSkill).toBeNull();
+  });
+
   it("uses the general legal guide when automatic mode has no semantic match", () => {
     const registry = registryWithSkills();
     const selected = resolveAdditionalSkills(

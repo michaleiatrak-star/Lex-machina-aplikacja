@@ -37,7 +37,7 @@ const desktopLib =
   );
 const webApp =
   read(
-    "app/lex-web/src/ChatApp.tsx"
+    "app/lex-web/src/features/chat/ChatApp.tsx"
   );
 const normalizedWebApp =
   webApp.replace(/\s+/g, " ");

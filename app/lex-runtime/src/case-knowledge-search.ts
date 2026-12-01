@@ -128,6 +128,7 @@ export class LocalCaseKnowledgeSearch {
     keyVersion: number;
     // For a model outside the computer: documents the user has not reviewed are left out.
     reviewedOnly?: boolean;
+    shareableOnly?: boolean;
   }): Promise<Array<{ documentId: string; totalPages: number; chunks: number }>> {
     const documentIds = await this.documents.listDocumentIds(args.caseId);
     if (documentIds.length > this.maxDocuments) {
@@ -137,6 +138,7 @@ export class LocalCaseKnowledgeSearch {
     for (const documentId of documentIds) {
       const document = await this.documents.loadProtected({ caseId: args.caseId, caseDataKey: args.caseDataKey, keyVersion: args.keyVersion, documentId });
       if (args.reviewedOnly && document.privacy?.reviewed === false) continue;
+      if (args.shareableOnly && !(document.privacy?.reviewed === true && document.privacy.shareableMaskedText === true)) continue;
       result.push({ documentId, totalPages: document.totalPages, chunks: document.chunks.length });
     }
     return result;
@@ -150,6 +152,7 @@ export class LocalCaseKnowledgeSearch {
     limit?: number;
     // For a model outside the computer: documents the user has not reviewed are left out.
     reviewedOnly?: boolean;
+    shareableOnly?: boolean;
     // Only these documents (firm know-how: the chosen files and folders, the firm's default folders).
     documentIds?: ReadonlySet<string>;
   }): Promise<
@@ -233,6 +236,7 @@ export class LocalCaseKnowledgeSearch {
               args.keyVersion
           });
       if (args.reviewedOnly && protectedDocument.privacy?.reviewed === false) continue;
+      if (args.shareableOnly && !(protectedDocument.privacy?.reviewed === true && protectedDocument.privacy.shareableMaskedText === true)) continue;
 
       chunkCount +=
         protectedDocument
