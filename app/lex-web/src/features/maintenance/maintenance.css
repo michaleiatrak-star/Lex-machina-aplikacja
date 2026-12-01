@@ -707,3 +707,9 @@ li.anomaly-error > strong {
 .rag-location-pending,
 .rag-location-message,
 .rag-location-done { margin: 0.25rem 0 0; font-size: 0.9rem; }
+
+.bielik-training-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--lm-l13); }
+.bielik-training-check { margin: 0.5rem 0 0; padding-left: 1.2rem; font-size: var(--lx-text-meta); }
+.bielik-training-status p,
+.bielik-training-export p { margin: 0.5rem 0 0; }
+.bielik-training-log { max-width: 100%; overflow-x: auto; font-size: 0.75rem; white-space: pre-wrap; }

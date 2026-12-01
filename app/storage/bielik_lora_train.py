@@ -1,0 +1,198 @@
+"""LoRA training of Bielik on the dataset built by lex-runtime (bielik-training.ts).
+
+Phases, each reported as a BIELIK_TRAIN:... line on stdout:
+  TRAINING   LoRA on the Hugging Face weights (4-bit on a CUDA card when bitsandbytes is present)
+  MERGING    LoRA merged into the base weights (full precision, on CPU when the card is too small)
+  CONVERTING llama.cpp convert_hf_to_gguf.py, then llama-quantize to the chosen quantization
+
+--check prints one JSON line: {"torch":..,"cuda":..,"gpu":GB,"missing":[...]}.
+"""
+
+import argparse
+import glob
+import json
+import math
+import os
+import shutil
+import subprocess
+import sys
+
+REQUIRED = ["torch", "transformers", "peft", "datasets", "accelerate"]
+
+
+def say(kind, **fields):
+    body = ";".join(f"{key}={value}" for key, value in fields.items())
+    print(f"BIELIK_TRAIN:{kind}" + (f":{body}" if body else ""), flush=True)
+
+
+def check():
+    import importlib.util
+
+    missing = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
+    report = {"torch": "torch" not in missing, "cuda": False, "gpu": None, "missing": missing}
+    if report["torch"]:
+        import torch
+
+        report["cuda"] = bool(torch.cuda.is_available())
+        if report["cuda"]:
+            report["gpu"] = round(torch.cuda.get_device_properties(0).total_memory / 1024**3, 1)
+    print(json.dumps(report))
+    return 0
+
+
+def find_tool(llama_dir, name):
+    exe = name + (".exe" if os.name == "nt" else "")
+    for pattern in (exe, f"build/bin/{exe}", f"build/bin/Release/{exe}", f"bin/{exe}", f"**/{exe}"):
+        hits = glob.glob(os.path.join(llama_dir, pattern), recursive=True)
+        if hits:
+            return hits[0]
+    return shutil.which(name)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    parser.add_argument("--base")
+    parser.add_argument("--data")
+    parser.add_argument("--out")
+    parser.add_argument("--llama-cpp")
+    parser.add_argument("--epochs", type=float, default=1.0)
+    parser.add_argument("--lr", type=float, default=1e-4)
+    parser.add_argument("--rank", type=int, default=16)
+    parser.add_argument("--quant", default="Q4_K_M")
+    parser.add_argument("--max-length", type=int, default=2048)
+    parser.add_argument("--batch", type=int, default=1)
+    parser.add_argument("--accumulate", type=int, default=16)
+    args = parser.parse_args()
+    if args.check:
+        return check()
+
+    import torch
+    from datasets import load_dataset
+    from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
+    from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments
+
+    say("PHASE", phase="TRAINING")
+    cuda = torch.cuda.is_available()
+    tokenizer = AutoTokenizer.from_pretrained(args.base)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    def encode(example):
+        messages = example["messages"]
+        if tokenizer.chat_template:
+            prompt = tokenizer.apply_chat_template(messages[:-1], tokenize=False, add_generation_prompt=True)
+        else:
+            prompt = "".join(f"<|{m['role']}|>\n{m['content']}\n" for m in messages[:-1]) + "<|assistant|>\n"
+        answer = messages[-1]["content"] + (tokenizer.eos_token or "")
+        prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
+        answer_ids = tokenizer(answer, add_special_tokens=False)["input_ids"]
+        ids = (prompt_ids + answer_ids)[: args.max_length]
+        # Loss only on the answer: the model learns to answer, not to repeat the question.
+        labels = ([-100] * len(prompt_ids) + answer_ids)[: args.max_length]
+        return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
+
+    files = {"train": os.path.join(args.data, "train.jsonl")}
+    if os.path.getsize(os.path.join(args.data, "valid.jsonl")) > 0:
+        files["validation"] = os.path.join(args.data, "valid.jsonl")
+    raw = load_dataset("json", data_files=files)
+    data = raw.map(encode, remove_columns=raw["train"].column_names)
+
+    def collate(batch):
+        width = max(len(item["input_ids"]) for item in batch)
+        pad = tokenizer.pad_token_id
+        return {
+            "input_ids": torch.tensor([item["input_ids"] + [pad] * (width - len(item["input_ids"])) for item in batch]),
+            "attention_mask": torch.tensor([item["attention_mask"] + [0] * (width - len(item["attention_mask"])) for item in batch]),
+            "labels": torch.tensor([item["labels"] + [-100] * (width - len(item["labels"])) for item in batch]),
+        }
+
+    quantized = False
+    load = {"torch_dtype": torch.bfloat16 if cuda else torch.float32}
+    if cuda:
+        try:
+            from transformers import BitsAndBytesConfig
+
+            load["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
+            load["device_map"] = "auto"
+            quantized = True
+        except Exception:
+            quantized = False
+    model = AutoModelForCausalLM.from_pretrained(args.base, **load)
+    if quantized:
+        model = prepare_model_for_kbit_training(model)
+    targets = [name for name in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj") if any(n.endswith(name) for n, _ in model.named_modules())]
+    model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=args.rank * 2, lora_dropout=0.05, target_modules=targets, task_type="CAUSAL_LM"))
+
+    steps_per_epoch = max(1, math.ceil(len(data["train"]) / (args.batch * args.accumulate)))
+    total = max(1, math.ceil(steps_per_epoch * args.epochs))
+
+    class Progress(TrainerCallback):
+        def on_log(self, _args, state, _control, logs=None, **_kwargs):
+            logs = logs or {}
+            if "loss" in logs:
+                say("STEP", step=state.global_step, total=total, loss=round(logs["loss"], 4))
+            if "eval_loss" in logs:
+                say("EVAL", loss=round(logs["eval_loss"], 4))
+
+    adapter_dir = os.path.join(args.out, "lora")
+    trainer = Trainer(
+        model=model,
+        args=TrainingArguments(
+            output_dir=os.path.join(args.out, "checkpoints"),
+            per_device_train_batch_size=args.batch,
+            gradient_accumulation_steps=args.accumulate,
+            num_train_epochs=args.epochs,
+            learning_rate=args.lr,
+            lr_scheduler_type="cosine",
+            warmup_steps=max(1, int(total * 0.03)),
+            logging_steps=1,
+            eval_strategy="epoch" if "validation" in data else "no",
+            save_strategy="no",
+            bf16=cuda,
+            gradient_checkpointing=cuda,
+            report_to=[],
+            disable_tqdm=True,
+        ),
+        train_dataset=data["train"],
+        eval_dataset=data.get("validation"),
+        data_collator=collate,
+        callbacks=[Progress()],
+    )
+    say("STEP", step=0, total=total)
+    trainer.train()
+    model.save_pretrained(adapter_dir)
+    del trainer, model
+    if cuda:
+        torch.cuda.empty_cache()
+
+    say("PHASE", phase="MERGING")
+    base = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=torch.float16 if cuda else torch.float32, low_cpu_mem_usage=True)
+    merged = PeftModel.from_pretrained(base, adapter_dir).merge_and_unload()
+    merged_dir = os.path.join(args.out, "merged")
+    merged.save_pretrained(merged_dir, safe_serialization=True)
+    tokenizer.save_pretrained(merged_dir)
+    del merged, base
+
+    say("PHASE", phase="CONVERTING")
+    f16 = os.path.join(args.out, "model-f16.gguf")
+    subprocess.run([sys.executable, os.path.join(args.llama_cpp, "convert_hf_to_gguf.py"), merged_dir, "--outfile", f16, "--outtype", "f16"], check=True)
+    quantize = find_tool(args.llama_cpp, "llama-quantize")
+    final = os.path.join(args.out, f"bielik-lex.{args.quant}.gguf")
+    if not quantize:
+        say("ERROR", code="TRAIN_QUANTIZE_MISSING")
+        return 3
+    subprocess.run([quantize, f16, final, args.quant], check=True)
+    os.remove(f16)
+    shutil.rmtree(merged_dir, ignore_errors=True)
+    say("PHASE", phase="DONE")
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as error:  # reported to the app, which shows it in the panel
+        print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
+        say("ERROR", code="TRAIN_FAILED")
+        sys.exit(2)
