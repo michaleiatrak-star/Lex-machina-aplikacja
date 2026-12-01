@@ -47,8 +47,8 @@
    "wcale": 0
   },
   "en": {
-   "całość": 112,
-   "częściowo": 15,
+   "całość": 111,
+   "częściowo": 16,
    "wcale": 2
   },
   "de": {
@@ -1930,7 +1930,7 @@
   },
   {
    "component": "CaseLawLibrarySection",
-   "translatable": 60,
+   "translatable": 61,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 51,
@@ -1953,7 +1953,7 @@
    },
    "state": {
     "pl": "całość",
-    "en": "całość",
+    "en": "częściowo",
     "de": "częściowo",
     "fr": "częściowo",
     "it": "częściowo",
