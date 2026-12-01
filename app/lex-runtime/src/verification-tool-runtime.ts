@@ -1,3 +1,4 @@
+import { annotateCassation } from "./case-law-cassation.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
@@ -2030,8 +2031,11 @@ export class LegalVerificationToolRuntime {
     // one after another: 3 provisions took 34–48 s.
     const ran = new Map((await runConcurrently(fresh, VERIFICATION_CONCURRENCY, (call) => this.timedFresh(call))).flat().map((result) => [result.tool_use_id, result.content] as const));
     const now = new Map<string, string>();
+    const caseLawTools = new Set([CASE_SEARCH_TOOL_NAME, CASE_LIBRARY_TOOL_NAME, CASE_TEXT_TOOL_NAME, CASE_TOOL_NAME]);
     for (const call of fresh) {
-      const content = ran.get(call.id) ?? "";
+      const raw = ran.get(call.id) ?? "";
+      // A WSA judgment found anywhere carries what NSA did with it (local CBOSA database).
+      const content = caseLawTools.has(call.name) ? annotateCassation(raw, sharedCaseLawDatabase()) : raw;
       now.set(key(call), content);
       // A failure (source down, timeout, refusal) is not remembered: a retry asks again.
       // OUT_OF_SCOPE from a source that did not answer (sn.pl 403 before the session is set,

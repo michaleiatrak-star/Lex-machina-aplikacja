@@ -104,6 +104,17 @@ export class CaseLawDatabase {
             : [];
         return { cites, citedBy };
     }
+    /** Documents of the given sources whose text holds the exact phrase (FTS5 phrase query), with their text. */
+    withPhrase(phrase, sources, limit = 20) {
+        const clean = phrase.normalize("NFKC").replace(/["*^():]/gu, " ").replace(/\s+/gu, " ").trim();
+        if (!clean)
+            return [];
+        const marks = sources.map(() => "?").join(",");
+        const rows = this.fts
+            ? this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND d.source IN (${marks}) LIMIT ?`).all(`"${clean}"`, ...sources, limit)
+            : this.db.prepare(`SELECT card, text FROM documents WHERE text LIKE ? AND source IN (${marks}) LIMIT ?`).all(`%${clean}%`, ...sources, limit);
+        return rows.map((row) => ({ card: JSON.parse(row.card), text: row.text }));
+    }
     /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
     search(query, limit = 20) {
         if (this.fts) {
