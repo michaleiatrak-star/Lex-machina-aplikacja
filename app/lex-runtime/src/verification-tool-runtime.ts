@@ -1432,8 +1432,19 @@ export class LegalVerificationToolRuntime {
         // text; the article's number alone is no proof of its wording. A cut evidence (a very
         // long article) cannot disprove a quote.
         const quote = typeof input.quote === "string" ? input.quote.trim() : "";
+        // Text read from a PDF splits words at line ends ("udowodnio-\nne") and spaces hyphens
+        // ("społeczno -gospodarczym"); a correct quote must not fail on that (seeded-defect
+        // measurement 2026-12-01: art. 5 KC and art. 107 § 3 KPA quoted correctly were rejected).
         const comparableText = (value: string) =>
-          value.normalize("NFKC").toLocaleLowerCase("pl").replace(/[„”"«»]/gu, "").replace(/\s+/gu, " ").trim();
+          value
+            .normalize("NFKC")
+            .replace(/\u00ad/gu, "")
+            .replace(/(\p{L})-[ \t]*\r?\n[ \t]*(\p{Ll})/gu, "$1$2")
+            .replace(/(\p{L})\s*-\s*(\p{L})/gu, "$1-$2")
+            .toLocaleLowerCase("pl")
+            .replace(/[„”"«»]/gu, "")
+            .replace(/\s+/gu, " ")
+            .trim();
         const quoteMismatch =
           result.record.status === "VERIFIED" &&
           quote.length > 0 &&
