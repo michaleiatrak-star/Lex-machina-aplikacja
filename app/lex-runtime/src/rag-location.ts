@@ -115,7 +115,13 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
   for (const move of state.pending) {
     try {
       if (!fs.existsSync(move.from)) throw new Error("RAG_MOVE_SOURCE_MISSING");
-      fs.mkdirSync(move.to, { recursive: true });
+      // An empty target directory (allowed by validateRagTarget) is removed first: cpSync with
+      // errorOnExist refuses an existing directory on some Node versions (EEXIST in CI on Node 22).
+      if (fs.existsSync(move.to)) {
+        if (fs.readdirSync(move.to).length) throw new Error("RAG_LOCATION_NOT_EMPTY");
+        fs.rmdirSync(move.to);
+      }
+      fs.mkdirSync(path.dirname(move.to), { recursive: true });
       fs.cpSync(move.from, move.to, { recursive: true, errorOnExist: true, force: false });
       const before = files(move.from), after = files(move.to);
       const mismatch = [...before].find(([name, size]) => after.get(name) !== size);
@@ -134,7 +140,7 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
       results.push({ kind: move.kind, ok: true, detail: `${size.files} plików, ${(size.bytes / 1024 ** 2).toFixed(0)} MB${leftOld}` });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      if (!/RAG_MOVE_SOURCE_MISSING/u.test(detail)) fs.rmSync(move.to, { recursive: true, force: true });
+      if (!/RAG_MOVE_SOURCE_MISSING|RAG_LOCATION_NOT_EMPTY/u.test(detail)) fs.rmSync(move.to, { recursive: true, force: true });
       results.push({ kind: move.kind, ok: false, detail });
     }
   }
