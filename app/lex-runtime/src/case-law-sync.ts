@@ -22,6 +22,23 @@ type Card = Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">;
 const USER_AGENT = "Lex-Machina/0.1 (serwer bazy orzeczen)";
 
 /** What an adapter is given for one run. */
+const retryPauseMs = (attempt: number) => Number(process.env.LEX_SYNC_RETRY_MS ?? 5_000) * (attempt === 0 ? 1 : 3);
+
+/** A failure of the connection, not an answer of the source. */
+export function transientNetworkError(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
+  const text = `${error instanceof Error ? `${error.name} ${error.message}` : String(error)} ${cause?.code ?? ""} ${cause?.message ?? ""}`;
+  return /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|socket|TimeoutError|aborted due to timeout|network/iu.test(text);
+}
+
+/** The run's error with its network cause ("fetch failed (ECONNRESET)"), shown to the administrator. */
+export function runErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
+  const detail = cause?.code ?? cause?.message;
+  return (detail && !message.includes(detail) ? `${message} (${detail})` : message).slice(0, 200);
+}
+
 export class SyncContext {
   requests = 0;
   stored = 0;
@@ -56,10 +73,9 @@ export class SyncContext {
       const host = new URL(target).host;
       const jar = this.jars.get(host) ?? new Map<string, string>();
       this.jars.set(host, jar);
-      const response = await this.fetcher(target, {
+      const response = await this.fetchRetrying(target, {
         ...request,
         redirect: "manual",
-        signal: AbortSignal.timeout(90_000),
         headers: {
           "user-agent": USER_AGENT,
           accept: "*/*",
@@ -82,6 +98,28 @@ export class SyncContext {
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`HTTP_${response.status} ${url.slice(0, 120)}`);
       return response;
+    }
+  }
+
+  /**
+   * A network failure (reset, timeout, DNS) or 429/502/503/504 is tried again twice with a growing
+   * pause before the run ends on it (user 2026-11-30: one dropped connection ended the run of
+   * SAOS, CBOSA, TK and EUREKA with "brak połączenia ze źródłem").
+   */
+  private async fetchRetrying(target: string, init: RequestInit): Promise<Response> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await this.fetcher(target, { ...init, signal: AbortSignal.timeout(90_000) });
+        if (attempt < 2 && [429, 502, 503, 504].includes(response.status)) {
+          const after = Number(response.headers.get("retry-after"));
+          await new Promise((resolve) => setTimeout(resolve, Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : retryPauseMs(attempt)));
+          continue;
+        }
+        return response;
+      } catch (error) {
+        if (attempt >= 2 || !transientNetworkError(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, retryPauseMs(attempt)));
+      }
     }
   }
 
@@ -260,7 +298,15 @@ export function spSearchUrl(from: string | null, to: string | null, page: number
 export type SpItem = { id: string; signature: string; kind: string | null; court: string; date: string | null; published: string | null };
 
 export function spResults(html: string): { total: number; items: SpItem[] } {
-  const total = Number(/big_number">(\d+)/u.exec(html)?.[1] ?? 0);
+  // A page without the hit counter (an empty 200 answer of the portal, a changed page) is not "no
+  // rulings": counting it as 0 skipped whole years with nothing stored (live check 2026-12-01).
+  const counter = /big_number">\s*([\d\s]+)/u.exec(html)?.[1];
+  if (counter === undefined) {
+    // A real page of the portal (menu, form, footer) is long; an empty or cut answer is not a page.
+    if (html.trim().length < 2_000) throw new Error(`SP_PAGE_EMPTY: pusta odpowiedź portalu (${html.length} B) — portal nie odpowiedział treścią`);
+    return { total: 0, items: [] };
+  }
+  const total = Number(counter.replace(/\s+/gu, ""));
   const items: SpItem[] = [];
   for (const block of html.split(/<div class="single_result">/u).slice(1)) {
     const id = /href="\/details\/\$N\/([^"]+)"/u.exec(block)?.[1];
@@ -307,7 +353,7 @@ export const spAdapter: SyncAdapter = {
       if (state.phase === "INCREMENTAL") {
         // Newest publications first, over all dates, until a page brings nothing new.
         const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"));
-        const { items } = spResults(html ?? "");
+        const { items } = html === null ? { items: [] } : spResults(html);
         let fresh = 0;
         for (const item of items) if (ctx.open && (await spItem(ctx, item))) fresh += 1;
         if (!ctx.open) return save();
@@ -321,16 +367,26 @@ export const spAdapter: SyncAdapter = {
         save();
         continue;
       }
+      if (state.page === 1 && state.day.endsWith("-01-01")) {
+        // An empty year is skipped with one request (the portal starts in the 1990s; month by month
+        // from 1950 took the whole budget of several runs, user 2026-11-30).
+        const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1))) ?? '<i class="big_number">0</i>');
+        if (year.total === 0) {
+          state = { ...state, day: `${Number(state.day.slice(0, 4)) + 1}-01-01` };
+          save();
+          continue;
+        }
+      }
       if (state.page === 1 && state.day.endsWith("-01")) {
         // An empty month is skipped with one request.
-        const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? "");
+        const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? '<i class="big_number">0</i>');
         if (month.total === 0) {
           state = { ...state, day: nextMonth(state.day) };
           save();
           continue;
         }
       }
-      const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? "");
+      const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? '<i class="big_number">0</i>');
       for (const item of items) {
         if (!ctx.open) return save();
         await spItem(ctx, item);
@@ -1030,18 +1086,24 @@ export const disciplinaryAdapter: SyncAdapter = {
     const head = state.rounds ? `pełny przegląd izb zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
     return `${head}izba ${state.seed + 1} z ${DISCIPLINARY_SEEDS.length} (${DISCIPLINARY_SEEDS[state.seed]?.body ?? ""})`;
   },
+  // The chambers in turn (user 2026-11-30: only Lublin was downloaded): a chamber that fails or
+  // uses the run's budget does not hold the others; the next run starts at the next chamber and a
+  // chamber not finished is taken up again in its turn (what it holds is skipped).
   async run(ctx) {
     let state = ctx.db.state<SeedState>("OSD") ?? { seed: 0, rounds: 0, lastRoundAt: null };
-    while (ctx.open) {
+    ctx.db.saveState("OSD", state);
+    for (let turn = 0; turn < DISCIPLINARY_SEEDS.length && ctx.open; turn += 1) {
       const seed = DISCIPLINARY_SEEDS[state.seed]!;
-      const done = "site" in seed ? await wpSeed(ctx, seed) : await crawlSeed(ctx, seed);
-      if (!done) break;
+      try {
+        if ("site" in seed) await wpSeed(ctx, seed);
+        else await crawlSeed(ctx, seed);
+      } catch {
+        // This chamber's site failed: the others go on; it is tried again in its next turn.
+      }
       const next = state.seed + 1;
       state = next >= DISCIPLINARY_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
       ctx.db.saveState("OSD", state);
-      if (state.seed === 0) return;
     }
-    ctx.db.saveState("OSD", state);
   }
 };
 
@@ -1207,9 +1269,18 @@ export const nilAdapter: SyncAdapter = {
     if (!session) return wait();
     const headers = { ...session, accept: "application/json;odata=nometadata" };
     try {
-      for (const [folder, court] of NIL_FOLDERS) {
-        const path = `/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/${folder}`;
-        const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encodeURIComponent(path)}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified&$top=5000`, { headers });
+      // The whole folders with their subfolders (courts, years): the portal has no search, so the
+      // catalogue is read folder by folder (user 2026-11-30: only the top folders were read).
+      const queue: Array<[string, string, string]> = NIL_FOLDERS.map(([folder, court]) => [`/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/${folder}`, court, folder]);
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        if (!ctx.open) return;
+        const [path, court, folder] = next;
+        const encoded = encodeURIComponent(path).replace(/'/gu, "''");
+        const sub = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Folders?$select=Name,ServerRelativeUrl&$top=5000`, { headers });
+        for (const child of ((sub ? await sub.json() : {}) as { value?: Array<{ Name?: string; ServerRelativeUrl?: string }> }).value ?? []) {
+          if (child.ServerRelativeUrl && child.Name && child.Name !== "Forms") queue.push([child.ServerRelativeUrl, court, `${folder}/${child.Name}`]);
+        }
+        const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified&$top=5000`, { headers });
         const files = ((list ? await list.json() : {}) as { value?: NilFile[] }).value ?? [];
         for (const file of files) {
           if (!ctx.open) return;
@@ -1603,7 +1674,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   try {
     await adapter.run(ctx);
   } catch (caught) {
-    error = (caught instanceof Error ? caught.message : String(caught)).slice(0, 200);
+    error = runErrorText(caught);
   }
   return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
 }

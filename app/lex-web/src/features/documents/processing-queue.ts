@@ -118,7 +118,7 @@ const LABELS: Record<ProcessingQueueStatus, string> = {
   QUEUED: "w kolejce do OCR",
   READING: "OCR w tle…",
   READ: "odczytany - wybierz sposób i kliknij „Przetwórz”",
-  DETECTING: "korekta i wykrywanie danych osobowych…",
+  DETECTING: "wykrywanie danych osobowych…",
   READY: "gotowy - czeka na podgląd",
   FAILED: "błąd"
 };
@@ -131,5 +131,7 @@ export function queueStatusLabel(entry: ProcessingQueueEntry, queue: readonly Pr
   }
   if (entry.status === "READING" && entry.approved) return "OCR (zatwierdzony)…";
   if (entry.status === "READ" && entry.approved) return "zatwierdzony - czeka na korektę";
+  // The AI correction runs only in the AI modes: other modes do not say "korekta" (user 2026-12-01).
+  if (entry.status === "DETECTING" && (entry.mode === "ANONYMIZE_AI" || entry.mode === "OCR_AI")) return "korekta AI i wykrywanie danych osobowych…";
   return LABELS[entry.status];
 }

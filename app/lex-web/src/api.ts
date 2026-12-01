@@ -5343,3 +5343,67 @@ export async function restartAfterDocumentComponents(): Promise<void> {
   if (!invoke) throw new ApiError("TAURI_INVOKE_UNAVAILABLE", 503);
   await invoke("restart_after_document_components");
 }
+
+// Where the local RAG lives (Settings > Konserwacja): a move runs at the next start of the app.
+export type RagKind = "caseLaw" | "coreLaw";
+export type RagPlace = {
+  kind: RagKind;
+  path: string;
+  builtIn: string;
+  custom: boolean;
+  files: number;
+  bytes: number;
+  pending: { kind: RagKind; from: string; to: string } | null;
+};
+export type RagLocationStatus = {
+  caseLaw: RagPlace;
+  coreLaw: RagPlace;
+  lastResult: { at: string; kind: RagKind; ok: boolean; detail: string } | null;
+};
+export function getRagLocation(): Promise<RagLocationStatus> {
+  return json("/api/rag-location");
+}
+export function setRagLocation(kind: RagKind, target: string, mode: "move" | "use"): Promise<{ ok: boolean; restartRequired: boolean }> {
+  return json("/api/rag-location", { method: "PUT", body: JSON.stringify({ kind, target, mode }) });
+}
+export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
+  return json(`/api/rag-location/pending/${kind}`, { method: "DELETE" });
+}
+
+// Developer mode: Bielik trained on the local RAG (bielik-training.ts in the runtime).
+export type BielikTrainingSettings = {
+  baseModelDir: string;
+  llamaCppDir: string;
+  epochs: number;
+  learningRate: number;
+  loraRank: number;
+  quantization: "Q4_K_M" | "Q5_K_M" | "Q8_0";
+};
+export type BielikTrainingCheck = { python: string | null; torch: boolean; cuda: boolean; gpuMemoryGb: number | null; packages: string[]; baseModel: boolean; llamaCpp: boolean; problems: string[] };
+export type BielikTrainingStatus = {
+  phase: "IDLE" | "DATASET" | "TRAINING" | "MERGING" | "CONVERTING" | "DONE" | "FAILED" | "CANCELLED";
+  startedAt: string | null;
+  step: number;
+  totalSteps: number;
+  loss: number | null;
+  validLoss: number | null;
+  dataset: { train: number; valid: number; sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null } } | null;
+  gguf: { path: string; bytes: number; sha256: string } | null;
+  error: string | null;
+  log: string[];
+};
+export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus }> {
+  return json("/api/developer/bielik-training");
+}
+export function checkBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingCheck> {
+  return json("/api/developer/bielik-training/check", { method: "POST", body: JSON.stringify(settings) });
+}
+export function startBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingStatus> {
+  return json("/api/developer/bielik-training/start", { method: "POST", body: JSON.stringify(settings) });
+}
+export function cancelBielikTraining(): Promise<BielikTrainingStatus> {
+  return json("/api/developer/bielik-training/cancel", { method: "POST", body: "{}" });
+}
+export function exportBielikTraining(targetDir: string, publishUrl: string): Promise<{ files: string[] }> {
+  return json("/api/developer/bielik-training/export", { method: "POST", body: JSON.stringify({ targetDir, publishUrl }) });
+}

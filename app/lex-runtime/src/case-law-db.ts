@@ -8,6 +8,7 @@
 // adapter reads its own pages oldest first; an interrupted run continues from the cursor; after the
 // full pass only changes are read. The source stays the authority: a card says where it came from
 // and when, and the status of a ruling is not promoted by being held here.
+import { chosenRagDir } from "./rag-location.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -40,8 +41,12 @@ export type CaseLawLink = { kind: "CITES_CASE" | "CITES_ACT" | "LOWER_COURT"; ta
 
 export type SyncCursor = { phase: "FULL" | "INCREMENTAL"; year: number; page: number; since: string | null; completedAt: string | null };
 
+export function builtInCaseLawDbDir(env: NodeJS.ProcessEnv = process.env): string {
+  return path.resolve(path.join(env.LEX_DATA_DIR ?? path.join(os.homedir(), ".lex-machina", "data"), "case-law-db"));
+}
 export function defaultCaseLawDbDir(env: NodeJS.ProcessEnv = process.env): string {
-  return path.resolve(env.LEX_CASE_LAW_DB_DIR ?? path.join(env.LEX_DATA_DIR ?? path.join(os.homedir(), ".lex-machina", "data"), "case-law-db"));
+  // Settings > baza RAG (rag-location.ts) chooses another directory; the environment still wins.
+  return path.resolve(env.LEX_CASE_LAW_DB_DIR ?? chosenRagDir("caseLaw", env) ?? builtInCaseLawDbDir(env));
 }
 
 /** "II  K 336/17" -> "II K 336/17"; the form a signature is compared in. */

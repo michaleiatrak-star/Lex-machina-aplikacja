@@ -155,6 +155,21 @@ export function nfcIngestion(source) {
         chunks: source.chunks.map((chunk) => ({ ...chunk, text: nfc(chunk.text) }))
     };
 }
+/** The recognizer, telling when it starts and how long it took (no text in the report). */
+function reportingRecognizer(inner, done, started) {
+    return {
+        recognize: async (text) => {
+            started?.();
+            const begin = Date.now();
+            try {
+                return await inner.recognize(text);
+            }
+            finally {
+                done(Date.now() - begin);
+            }
+        }
+    };
+}
 function withAiMemory(recognizer, memory) {
     return memory ? rememberingRecognizer(recognizer, memory) : recognizer;
 }
@@ -580,12 +595,15 @@ export class LocalPrivateDocumentService {
         for (let pass = 1; pass <= passes; pass += 1)
             for (const [index, page] of source.pages.entries()) {
                 onProgress?.({ stage: "DETECTING", done: index, total: source.pages.length, page: page.page });
+                const pageStarted = Date.now();
                 const hints = [];
-                const preview = await new LocalPolishPseudonymizer(suggestionVault, collectingAiHints(withAiMemory(privacyRecognizerFor(this.namedEntities, page.source === "OCR", security?.localAi
+                const preview = await new LocalPolishPseudonymizer(suggestionVault, collectingAiHints(withAiMemory(reportingRecognizer(privacyRecognizerFor(this.namedEntities, page.source === "OCR", security?.localAi
                     ? {
                         onCheck: (item, done, total) => onProgress?.({ stage: "AI_CHECK", done, total, item: `s. ${page.page}: ${item}`.slice(0, 160) })
                     }
-                    : undefined), this.documents.get(documentId)?.aiFindings), page.text, hints), this.personMorphology, this.registryForms).pseudonymize(page.text);
+                    : undefined), (ms) => process.stderr.write(`DOCUMENT_DETECT_RECOGNIZER:page=${page.page};ms=${ms}\n`), () => onProgress?.({ stage: "DETECTING", done: index, total: source.pages.length, page: page.page, item: "rozpoznawanie nazwisk (przy pierwszym dokumencie także wczytanie modeli)" })), this.documents.get(documentId)?.aiFindings), page.text, hints), this.personMorphology, this.registryForms).pseudonymize(page.text);
+                // Duration only (no text): a slow recognizer on the user's computer leaves a trace (2026-12-01).
+                process.stderr.write(`DOCUMENT_DETECT_PAGE:pass=${pass}/${passes};page=${page.page};chars=${page.text.length};source=${page.source};localAi=${security?.localAi ? 1 : 0};ms=${Date.now() - pageStarted}\n`);
                 if (pass < passes)
                     continue;
                 for (const finding of preview.findings) {

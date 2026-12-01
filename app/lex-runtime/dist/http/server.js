@@ -1,3 +1,4 @@
+import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
 import { PublicWebSearch } from "../web-search.js";
@@ -883,6 +884,44 @@ function noteRuntimeFault(kind, error) {
         // The note never adds a second failure.
     }
 }
+/** Where the runtime keeps its diagnostic lines (the desktop app shows no console). */
+export function runtimeDiagnosticLogPath(env = process.env) {
+    return env.LOCALAPPDATA
+        ? path.join(env.LOCALAPPDATA, "LexMachina", "runtime.log")
+        : path.join(os.tmpdir(), "LexMachina-runtime.log");
+}
+/** A diagnostic line worth keeping: a code first ("LOCAL_PRIVACY_MODEL_DEGRADED:…"), never free text. */
+export function diagnosticLine(chunk) {
+    const line = chunk.split("\n")[0] ?? "";
+    return /^[A-Z][A-Z0-9_]{3,}[:\s]/.test(line) ? line.slice(0, 400) : null;
+}
+/**
+ * The desktop app inherits the runtime's stderr and shows it nowhere, so a slow or failing
+ * recognizer left no trace (user 2026-12-01: anonymisation stood still, nothing to read).
+ * Code-prefixed lines only, cut to 400 characters, kept under 1 MB.
+ */
+export function installRuntimeDiagnosticLog() {
+    const file = runtimeDiagnosticLogPath();
+    const write = process.stderr.write.bind(process.stderr);
+    process.stderr.write = (chunk, ...rest) => {
+        try {
+            const text = typeof chunk === "string" ? chunk : Buffer.isBuffer(chunk) ? chunk.toString("utf8") : "";
+            for (const part of text.split("\n")) {
+                const line = diagnosticLine(part);
+                if (!line)
+                    continue;
+                fs.mkdirSync(path.dirname(file), { recursive: true });
+                if ((fs.statSync(file, { throwIfNoEntry: false })?.size ?? 0) > 1_000_000)
+                    fs.renameSync(file, `${file}.1`);
+                fs.appendFileSync(file, `${new Date().toISOString()} ${line}\n`);
+            }
+        }
+        catch {
+            // Logging never adds a failure.
+        }
+        return write(chunk, ...rest);
+    };
+}
 export function installRuntimeCrashGuards() {
     process.on("unhandledRejection", (reason) => noteRuntimeFault("UNHANDLED_REJECTION", reason));
     process.on("uncaughtException", (error) => {
@@ -901,6 +940,9 @@ if (process.argv[1] &&
     // It is logged and the runtime goes on; an uncaught exception still ends it (its state is
     // unknown) and the desktop sidecar starts it again.
     installRuntimeCrashGuards();
+    installRuntimeDiagnosticLog();
+    // A move of the RAG chosen in Settings runs now, before any database is opened.
+    applyPendingRagMoves();
     const server = await startLocalServer();
     process.stdout.write(`Lex Machina runtime listening on http://${server.host}:${server.port}\n`);
     // Local SearXNG created in Settings starts with the application (Docker Desktop opened if closed).

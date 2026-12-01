@@ -120,10 +120,29 @@ export function nominativeCandidates(word) {
             feminine(word.slice(0, -ending.length) + base.slice(0, -1));
     return [...found];
 }
-const best = (base, word) => Math.max(0, ...nominativeCandidates(word).map((form) => {
+const exactBest = (base, word) => Math.max(0, ...nominativeCandidates(word).map((form) => {
     const counts = base.counts(form);
     return counts ? Math.max(counts.men, counts.women) : 0;
 }));
+// A name written without Polish letters (international documents, ASCII forms: "Slawomir",
+// "Malgorzata"): one letter given back its mark, when the plain spelling is not in the register.
+const MARKED = { a: ["ą"], c: ["ć"], e: ["ę"], l: ["ł"], n: ["ń"], o: ["ó"], s: ["ś"], z: ["ż", "ź"],
+    A: ["Ą"], C: ["Ć"], E: ["Ę"], L: ["Ł"], N: ["Ń"], O: ["Ó"], S: ["Ś"], Z: ["Ż", "Ź"] };
+export function withOneMark(word) {
+    const out = [];
+    for (let index = 0; index < word.length; index += 1) {
+        for (const marked of MARKED[word[index]] ?? [])
+            out.push(word.slice(0, index) + marked + word.slice(index + 1));
+    }
+    return out;
+}
+const best = (base, word) => {
+    const plain = exactBest(base, word);
+    // The plain spelling may be in the register a few times ("Slawomir": rare), the marked one often.
+    if (/[^\x00-\x7F]/u.test(word) || word.length < 4)
+        return plain;
+    return Math.max(plain, ...withOneMark(word).map((variant) => exactBest(base, variant)));
+};
 // A given name borne by at least this many persons, more often as a given name than a surname.
 const GIVEN_MIN = 50;
 const NAME = /\p{Lu}[\p{Ll}’'-]+(?:-\p{Lu}[\p{Ll}’'-]+)?/u;
@@ -144,6 +163,15 @@ export function peselRegistersAvailable() {
     return given.available && surnames.available;
 }
 /** "Jan Kowalski", "Janowi Kowalskiemu", "Kowalski Jan" (a letterhead), "Annę Nowak-Lis". */
+/** Whether a word (any case) is a given name and/or a surname in the PESEL registers. */
+export function peselNameKind(word) {
+    if (!peselRegistersAvailable() || word.length < 2)
+        return { given: false, surname: false };
+    const { given, surnames } = registers();
+    const title = word.charAt(0).toLocaleUpperCase("pl") + word.slice(1).toLocaleLowerCase("pl");
+    const g = best(given, title), s = best(surnames, title);
+    return { given: g >= GIVEN_MIN && g >= s, surname: title.split("-").every((part) => best(surnames, part) > 0) };
+}
 export function detectPeselNames(text) {
     if (!peselRegistersAvailable())
         return [];

@@ -48,9 +48,11 @@ export function progressLabel(progress: Pick<ProcessingProgress, "stage" | "done
       ? `${label}: strona ${progress.page} (${done + 1} z ${progress.total} stron skanu)`
       : `${label}: ${done} z ${progress.total} stron`;
   }
-  return progress.page
+  const where = progress.page
     ? `${label}: strona ${progress.page} (${current} z ${progress.total})`
     : `${label}: strona ${current} z ${progress.total}`;
+  // What runs now on that page ("rozpoznawanie nazwisk…"): a long first model load is not a stall.
+  return progress.stage === "DETECTING" && progress.item ? `${where} - ${progress.item}` : where;
 }
 
 /**

@@ -60,8 +60,10 @@ describe("progress during ingestion and privacy", () => {
       caseId: "case_x",
       onProgress: (event) => events.push(event)
     }).catch(() => undefined);
-    const stages = events.map((event) => `${event.stage}:${event.done ?? ""}/${event.total ?? ""}`);
+    // The step on the page ("rozpoznawanie nazwisk…") is its own event; the page sequence stays.
+    const stages = events.filter((event) => !(event.stage === "DETECTING" && event.item)).map((event) => `${event.stage}:${event.done ?? ""}/${event.total ?? ""}`);
     expect(stages.slice(0, 5)).toEqual(["READING:/", "OCR:0/1", "OCR:1/1", "DETECTING:0/2", "DETECTING:1/2"]);
+    expect(events.some((event) => event.stage === "DETECTING" && /rozpoznawanie nazwisk/u.test(event.item ?? ""))).toBe(true);
   });
 });
 

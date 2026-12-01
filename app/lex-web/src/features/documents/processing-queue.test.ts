@@ -77,4 +77,10 @@ describe("processing queue of a case", () => {
     queue = enqueueFiles(queue, [{ ...file("a", true), mode: "OCR" }]);
     expect(queue[0]).toMatchObject({ mode: "ANONYMIZE", status: "DETECTING" });
   });
+  it("says 'korekta AI' only in the AI modes (user 2026-12-01)", () => {
+    const plain = { itemId: "a", filename: "a.docx", mode: "ANONYMIZE" as const, approved: true, status: "DETECTING" as const };
+    const ai = { ...plain, itemId: "b", mode: "ANONYMIZE_AI" as const };
+    expect(queueStatusLabel(plain, [plain, ai])).toBe("wykrywanie danych osobowych…");
+    expect(queueStatusLabel(ai, [plain, ai])).toBe("korekta AI i wykrywanie danych osobowych…");
+  });
 });

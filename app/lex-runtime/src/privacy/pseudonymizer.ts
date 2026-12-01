@@ -2,6 +2,7 @@ import { surnameMentions } from "./surname-propagation.js";
 import { samePerson } from "./person-identity.js";
 import { degradedRecognizers } from "./gazetteer-ner.js";
 import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
+import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectFirmNames, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
@@ -788,6 +789,20 @@ export class PseudonymizationVault {
     this.tokenEntities.set(token, next);
   }
 
+  /** Every token with the surfaces it stands for (value and a person's case forms). */
+  tokenSurfaceList(): Array<{ token: string; kind: PiiKind; text: string }> {
+    const out: Array<{ token: string; kind: PiiKind; text: string }> = [];
+    for (const [token, value] of this.tokenToValue) {
+      const kind = this.tokenMetadata.get(token)?.kind;
+      if (!kind) continue;
+      out.push({ token, kind, text: value });
+      for (const form of Object.values(this.tokenEntities.get(token)?.forms ?? {})) {
+        if (form.text !== value) out.push({ token, kind, text: form.text });
+      }
+    }
+    return out;
+  }
+
   knownEntityForms(): Array<{ text: string; kind: PiiKind; entity?: PersonEntity }> {
     const forms = new Map<string, { kind: PiiKind; entity?: PersonEntity }>();
     for (const [token, value] of this.tokenToValue) {
@@ -1257,6 +1272,11 @@ export class LocalPolishPseudonymizer {
       }
     }
 
+    // A name in spaced letters (letterhead, OCR): "M I C H A Ł W I A T R A K" (spaced-names.ts).
+    for (const span of detectSpacedNames(text)) {
+      if (!autoSpans.some((other) => other.start < span.end && span.start < other.end)) autoSpans.push(span);
+    }
+
     // A maiden name after "z d." / "z domu" ("Anna Nowak z d. Kot"): a person, whatever the word.
     for (const match of text.matchAll(/(?<![\p{L}])z\s*(?:d\.|domu)\s+(\p{Lu}[\p{L}'’]+(?:-\p{Lu}[\p{L}'’]+)?)/gu)) {
       const start = match.index! + match[0].length - match[1]!.length;
@@ -1594,6 +1614,21 @@ export class LocalPolishPseudonymizer {
       }
     }
 
+    // Without the morphology (Morfeusz down) a person has no entity yet: mentions with the same
+    // letters (case, marks and spaces aside: "M I C H A Ł W I A T R A K", "MICHAŁ WIATRAK",
+    // "Michał Wiatrak") still share one token, keyed by the clearest spelling (2026-12-01).
+    const sameLetters = new Map<string, string>();
+    const letters = (value: string) => value.replace(/ł/gu, "l").replace(/Ł/gu, "L").normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase("pl").replace(/[^\p{L}]/gu, "");
+    const clearer = (a: string, b: string) => (/\p{Ll}/u.test(b) && !/\p{Ll}/u.test(a)) || (!/\p{L} \p{L} \p{L}/u.test(b) && /\p{L} \p{L} \p{L}/u.test(a)) ? b : a;
+    for (const finding of findings) {
+      if (finding.kind !== "PERSON" || byFinding.has(finding)) continue;
+      const key = letters(finding.value);
+      if (key.length < 6) continue;
+      sameLetters.set(key, sameLetters.has(key) ? clearer(sameLetters.get(key)!, finding.value) : finding.value);
+    }
+    const vaultValue = (finding: { kind: PiiKind; value: string }) =>
+      finding.kind === "PERSON" ? sameLetters.get(letters(finding.value)) ?? finding.value : finding.value;
+
     for (
       let index = findings.length - 1;
       index >= 0;
@@ -1602,7 +1637,7 @@ export class LocalPolishPseudonymizer {
       const finding = findings[index]!;
       const token = this.vault.getOrCreate(
         finding.kind,
-        finding.value,
+        byFinding.has(finding) ? finding.value : vaultValue(finding),
         byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
       );
       output =

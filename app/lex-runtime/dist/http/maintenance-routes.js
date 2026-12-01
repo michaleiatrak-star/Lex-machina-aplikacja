@@ -1,3 +1,7 @@
+import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
+import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
+import { BielikTrainer, checkTraining, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
+import { cancelRagMove, directorySize, readRagLocation, requestRagLocation } from "../rag-location.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains } from "../courts/wokanda.js";
 import { ChatTurnJournal } from "../chat-turn-journal.js";
@@ -53,6 +57,108 @@ function sendMaintenanceError(res, error) {
 }
 export function registerMaintenanceRoutes(app, dependencies) {
     const { authService, localModels, maintenance, skillAutoUpdate, anomalyJournal, transcriptionModel, ocrAcceleration, transcriptionAcceleration } = dependencies;
+    // Where the local RAG lives (case-law database, ELI copy): a move runs at the next start.
+    app.get("/api/rag-location", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const state = readRagLocation();
+        const describe = (kind, current, builtIn) => ({
+            kind, path: current, builtIn, custom: current !== builtIn, ...directorySize(current),
+            pending: (state.pending ?? []).find((move) => move.kind === kind) ?? null
+        });
+        res.json({
+            caseLaw: describe("caseLaw", defaultCaseLawDbDir(), builtInCaseLawDbDir()),
+            coreLaw: describe("coreLaw", defaultCoreLawDir(), builtInCoreLawDir()),
+            lastResult: state.lastResult ?? null
+        });
+    });
+    app.put("/api/rag-location", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const body = (req.body ?? {});
+        const kind = body.kind === "caseLaw" || body.kind === "coreLaw" ? body.kind : null;
+        const mode = body.mode === "move" || body.mode === "use" ? body.mode : null;
+        if (!kind || !mode || typeof body.target !== "string") {
+            res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
+            return;
+        }
+        try {
+            requestRagLocation(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir(), body.target, mode);
+            res.json({ ok: true, restartRequired: true });
+        }
+        catch (error) {
+            res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+        }
+    });
+    app.delete("/api/rag-location/pending/:kind", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const kind = req.params.kind === "caseLaw" || req.params.kind === "coreLaw" ? req.params.kind : null;
+        if (!kind) {
+            res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
+            return;
+        }
+        cancelRagMove(kind);
+        res.json({ ok: true });
+    });
+    // Developer mode: Bielik trained on the local RAG, exported as a GGUF for a future release.
+    const trainer = new BielikTrainer(() => ({ coreLawDir: defaultCoreLawDir(), caseLawDir: defaultCaseLawDbDir() }));
+    const trainingSettings = (body) => {
+        const input = (body ?? {});
+        const saved = readTrainingSettings();
+        const text = (value, fallback) => (typeof value === "string" ? value.trim() : fallback);
+        const number = (value, fallback, min, max) => typeof value === "number" && Number.isFinite(value) && value >= min && value <= max ? value : fallback;
+        return {
+            baseModelDir: text(input.baseModelDir, saved.baseModelDir),
+            llamaCppDir: text(input.llamaCppDir, saved.llamaCppDir),
+            epochs: number(input.epochs, saved.epochs, 0.1, 10),
+            learningRate: number(input.learningRate, saved.learningRate, 1e-6, 1e-2),
+            loraRank: Math.round(number(input.loraRank, saved.loraRank, 4, 128)),
+            quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization
+        };
+    };
+    app.get("/api/developer/bielik-training", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        res.json({ settings: readTrainingSettings(), status: trainer.status() });
+    });
+    app.post("/api/developer/bielik-training/check", async (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const settings = trainingSettings(req.body);
+        saveTrainingSettings(settings);
+        res.json(await checkTraining(settings));
+    });
+    app.post("/api/developer/bielik-training/start", async (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const settings = trainingSettings(req.body);
+        saveTrainingSettings(settings);
+        try {
+            await trainer.start(settings);
+            res.status(202).json(trainer.status());
+        }
+        catch (error) {
+            res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+        }
+    });
+    app.post("/api/developer/bielik-training/cancel", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        trainer.cancel();
+        res.json(trainer.status());
+    });
+    app.post("/api/developer/bielik-training/export", async (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const body = (req.body ?? {});
+        try {
+            res.json(await trainer.export(typeof body.targetDir === "string" ? body.targetDir.trim() : "", typeof body.publishUrl === "string" && body.publishUrl.trim() ? body.publishUrl.trim() : null));
+        }
+        catch (error) {
+            res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+        }
+    });
     app.get("/api/document-components", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;

@@ -94,7 +94,11 @@ function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string
   if (run.waiting) return `${head} · ${run.waiting}`;
   if (!run.error) return head;
   // A network failure comes from the runtime in English: said in Polish.
-  const error = /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|network|aborted|timeout/iu.test(run.error) ? t("brak połączenia ze źródłem") : run.error;
+  // The cause in brackets (ECONNRESET, ETIMEDOUT, HTTP 503) tells a blocked source from a slow one.
+  const cause = /\(([A-Z_]{4,}|HTTP_\d{3})\)\s*$/u.exec(run.error)?.[1] ?? /\b(HTTP_\d{3})\b/u.exec(run.error)?.[1];
+  const error = /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|network|aborted|timeout/iu.test(run.error)
+    ? cause ? t("brak połączenia ze źródłem ({cause})", { cause }) : t("brak połączenia ze źródłem")
+    : run.error;
   return `${head} · ${t("błąd: {error}", { error })}`;
 }
 

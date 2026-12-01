@@ -20,7 +20,7 @@ function spPortal(calls) {
             return new Response(spListing("2026-01-02", ["1", "2"], 2));
         if (url.includes("datapublikacji"))
             return new Response(spListing("2026-01-02", ["1"], 1));
-        return new Response(url.includes("2026-01-01/2026-01-31") ? spListing("2026-01-02", ["1"], 2) : `<span class="big_number">0</span>`);
+        return new Response(url.includes("2026-01-01/2026-01-31") || url.includes("2026-01-01/2026-12-31") ? spListing("2026-01-02", ["1"], 2) : `<span class="big_number">0</span>`);
     };
 }
 describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
@@ -28,7 +28,8 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
         const db = database();
         db.saveState("SP", { phase: "FULL", day: "2026-01-01", page: 1, since: null });
         const calls = [];
-        const first = await runAdapter(spAdapter, db, spPortal(calls), 4, 0, now);
+        // One more request than before: the year is probed first (an empty year costs one request).
+        const first = await runAdapter(spAdapter, db, spPortal(calls), 5, 0, now);
         expect(first.stored).toBe(1);
         const second = await runAdapter(spAdapter, db, spPortal(calls), 20, 0, now);
         expect(second.stored).toBe(1);
