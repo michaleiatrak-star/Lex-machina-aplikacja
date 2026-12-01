@@ -2747,6 +2747,29 @@ export class SafeSessionExecutor implements SessionExecutor {
       this.coreLawIndex && request.model.startsWith("local/")
         ? coreLawRetrievalPrompt(this.coreLawIndex, protectedQuery)
         : null;
+    // The account model's own web search (Settings, task 8.1; Claude, ChatGPT and Grok): a lead only,
+    // R3 in the register; a query with a symbol of the case ([PII:…]) is recorded as a breach.
+    const recordAccountWebUse = (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => {
+      const symbol = /\[(?:LM)?PII:/u.test(`${use.query ?? ""} ${use.url ?? ""}`);
+      audit.record("gate", "ACCOUNT_WEB_SEARCH", symbol ? "BLOCKED" : "OK", {
+        detail: `${use.tool};${use.query ?? use.url ?? ""}`.slice(0, 300),
+        ...(symbol ? { reason: "zapytanie z symbolem danych sprawy" } : {})
+      });
+      step("VERIFY", `${use.tool === "WebSearch" ? "wyszukiwanie modelu" : "strona otwarta przez model"} (trop): ${(use.query ?? use.url ?? "").slice(0, 120)}`);
+      if (use.url && !auxiliarySources.some((item) => item.sourceUrl === use.url)) {
+        auxiliarySources.push({
+          sourceUrl: use.url,
+          sourceTier: "R3",
+          classification: "CONSERVATIVE_R3",
+          classificationBasis: "strona otwarta przez model z konta (WebFetch): trop, nie źródło",
+          crossCheckStatus: "PENDING",
+          staleOrUndatedWarning: true,
+          higherTierCrossCheckSatisfied: false,
+          conflict: false,
+          instruction: "Treść, tezę i cytat ustal z dokumentu u źródła (verify_legal_reference, verify_case_*, fetch_auxiliary_legal_source)."
+        });
+      }
+    };
     // Claude account in AUTO: skills are read natively from the corpus
     // directory, so the corpus tools are not offered; the rest go over MCP.
     const nativeCorpus =
@@ -4393,33 +4416,12 @@ export class SafeSessionExecutor implements SessionExecutor {
                 step("SKILLS", relativePath);
               },
               onMissing: (relativePath: string) => corpusTools.recordNativeMissing(relativePath),
-              // The model's own web search (Settings, task 8.1): a lead only, R3 in the register; a
-              // query with a symbol of the case ([PII:…]) is recorded as a breach of the query rule.
-              onWebUse: (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => {
-                const symbol = /\[(?:LM)?PII:/u.test(`${use.query ?? ""} ${use.url ?? ""}`);
-                audit.record("gate", "ACCOUNT_WEB_SEARCH", symbol ? "BLOCKED" : "OK", {
-                  detail: `${use.tool};${use.query ?? use.url ?? ""}`.slice(0, 300),
-                  ...(symbol ? { reason: "zapytanie z symbolem danych sprawy" } : {})
-                });
-                step("VERIFY", `${use.tool === "WebSearch" ? "wyszukiwanie modelu" : "strona otwarta przez model"} (trop): ${(use.query ?? use.url ?? "").slice(0, 120)}`);
-                if (use.url && !auxiliarySources.some((item) => item.sourceUrl === use.url)) {
-                  auxiliarySources.push({
-                    sourceUrl: use.url,
-                    sourceTier: "R3",
-                    classification: "CONSERVATIVE_R3",
-                    classificationBasis: "strona otwarta przez model z konta (WebFetch): trop, nie źródło",
-                    crossCheckStatus: "PENDING",
-                    staleOrUndatedWarning: true,
-                    higherTierCrossCheckSatisfied: false,
-                    conflict: false,
-                    instruction: "Treść, tezę i cytat ustal z dokumentu u źródła (verify_legal_reference, verify_case_*, fetch_auxiliary_legal_source)."
-                  });
-                }
-              },
+              onWebUse: recordAccountWebUse,
               missingQualifier: () => corpusTools.missingCriminalQualifier()
             }
           }
         : {}),
+      onWebUse: recordAccountWebUse,
       provider: request.provider,
       model: request.model,
       // The app sends the instructions and the thread (summary + recent turns) on
