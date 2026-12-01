@@ -114,6 +114,8 @@ export type ProviderStreamParams = {
    * `tools` are served over MCP. Other adapters ignore it.
    */
   nativeCorpus?: NativeCorpusAccess;
+  // The account model's own web search outside the native corpus (ChatGPT, Grok): the same record.
+  onWebUse?: AccountWebUse;
 };
 
 export type NativeCorpusAccess = {
@@ -123,8 +125,10 @@ export type NativeCorpusAccess = {
   // A Read of a corpus file that does not exist (wrong name, version or folder).
   onMissing?: (relativePath: string) => void;
   // The account model's own web search or page fetch (task 8.1): a lead, recorded as R3.
-  onWebUse?: (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => void;
+  onWebUse?: AccountWebUse;
 };
+
+export type AccountWebUse = (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => void;
 
 export type ProviderStreamResult = {
   fullText: string;
