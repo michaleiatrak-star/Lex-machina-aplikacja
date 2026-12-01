@@ -505,6 +505,8 @@ export class LexExecutionEngine {
       onWebUse?: (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => void;
       missingQualifier: () => string | null;
     };
+    // The account model's own web search (ChatGPT, Grok account; Claude reports it through nativeCorpus).
+    onWebUse?: (use: { tool: "WebSearch" | "WebFetch"; query?: string; url?: string }) => void;
     // AUTO bez natywnego korpusu: router v3 i fasada prawo-polskie-v2 są podawane
     // w prompcie z góry (jak przy natywnym korpusie) i zapisywane jako przeczytane.
     onCorpusPreloaded?: (relativePath: string) => void;
@@ -2030,6 +2032,7 @@ export class LexExecutionEngine {
                     QUICK_LOCAL_MAX_TOOL_ROUNDS
                 }
               : {}),
+            ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
             ...(args.draftCallbacks
               ? { callbacks: args.draftCallbacks }
               : {}),
@@ -2490,6 +2493,7 @@ export class LexExecutionEngine {
         ...(args.runTools
           ? { runTools: args.runTools }
           : {}),
+        ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
         ...(args.draftCallbacks
           ? { callbacks: args.draftCallbacks }
           : {}),
@@ -2963,6 +2967,7 @@ export class LexExecutionEngine {
         tools: args.tools,
         runTools: args.runTools,
         ...(native ? { nativeCorpus: { root: native.root, onRead: native.onRead, ...(native.onMissing ? { onMissing: native.onMissing } : {}), ...(native.onWebUse ? { onWebUse: native.onWebUse } : {}) } } : {}),
+        ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
         ...(args.draftCallbacks
           ? { callbacks: args.draftCallbacks }
           : {}),
@@ -3038,6 +3043,7 @@ export class LexExecutionEngine {
         tools: args.tools,
         runTools: args.runTools,
         ...(native ? { nativeCorpus: { root: native.root, onRead: native.onRead, ...(native.onMissing ? { onMissing: native.onMissing } : {}), ...(native.onWebUse ? { onWebUse: native.onWebUse } : {}) } } : {}),
+        ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
         reasoning: "none"
       }).catch(() => null);
       const text = followed?.fullText.trim() ?? "";

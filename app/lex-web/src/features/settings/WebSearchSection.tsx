@@ -316,9 +316,9 @@ export function WebSearchSection({ admin }: { admin: boolean }) {
                 disabled={!admin || Boolean(busy)}
                 onChange={(event) => void saveStartpage(() => setAccountModelWebSearch(event.target.checked))}
               />
-              <span>{t("Wyszukiwanie własne Claude (konto)")}</span>
-              <InfoTip label={t("Wyszukiwanie własne Claude (konto)")}>
-                {t("Claude przez konto może sam wyszukiwać i otwierać strony w internecie. Zapytania z danymi identyfikującymi są blokowane, każde zapytanie widać w postępie, a otwarte strony trafiają do źródeł pomocniczych do sprawdzenia.")}
+              <span>{t("Wyszukiwanie własne modelu z konta (Claude, ChatGPT, Grok)")}</span>
+              <InfoTip label={t("Wyszukiwanie własne modelu z konta (Claude, ChatGPT, Grok)")}>
+                {t("Model połączony przez konto (Claude, ChatGPT albo Grok) może sam wyszukiwać w internecie, a Claude i Grok także otwierać strony. Wyniki są tylko tropem: przepis i orzeczenie aplikacja sprawdza w źródle urzędowym. Każde zapytanie widać w postępie, zapytanie z symbolem danych sprawy jest odnotowane jako naruszenie zasady, a otwarte strony trafiają do źródeł pomocniczych do sprawdzenia.")}
               </InfoTip>
             </label>
 

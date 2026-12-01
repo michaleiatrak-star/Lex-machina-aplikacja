@@ -895,15 +895,35 @@ const tomlString = (value) => JSON.stringify(value);
  * codex exec with the Lex tools as its only MCP server ("lex"): no shell, no files of its
  * own, never asks for approval (the tools are the application's, run by the application).
  */
-export function codexToolArgs(workDir, outputPath, model, server) {
+export function codexToolArgs(workDir, outputPath, model, server, 
+// The model's own web search (Settings, the same switch as Claude's; task 85): leads only.
+webSearch = false) {
     const env = Object.entries(server.env).map(([key, value]) => `${key}=${tomlString(value)}`).join(",");
     const lex = `{command=${tomlString(server.command)},args=[${server.args.map(tomlString).join(",")}],env={${env}},startup_timeout_sec=30,tool_timeout_sec=900,default_tools_approval_mode="approve"}`;
     const args = codexExecArgs(workDir, outputPath, model, ["-"]);
     const at = args.indexOf("mcp_servers={}");
     args.splice(at - 1, 2, "--config", `mcp_servers.lex=${lex}`, "--config", 'approval_policy="never"', 
-    // Only the Lex tools: no web search, patching, images or goals of the host.
-    "--config", 'web_search="disabled"', "--config", "include_apply_patch_tool=false", "--disable", "view_image", "--disable", "image_generation", "--disable", "goals");
+    // Only the Lex tools (and the web search when allowed): no patching, images or goals of the host.
+    "--config", webSearch ? 'web_search="live"' : 'web_search="disabled"', "--config", "include_apply_patch_tool=false", "--disable", "view_image", "--disable", "image_generation", "--disable", "goals");
     return args;
+}
+/** Web searches of a codex exec --json run (items of type web_search), in order. */
+export function codexWebSearches(stdout) {
+    const queries = [];
+    for (const line of stdout.split(/\r?\n/)) {
+        if (!line.startsWith("{"))
+            continue;
+        try {
+            const event = JSON.parse(line);
+            if (event.type === "item.completed" && event.item?.type === "web_search" && typeof event.item.query === "string" && event.item.query.trim()) {
+                queries.push(event.item.query.trim());
+            }
+        }
+        catch {
+            // Not an event line.
+        }
+    }
+    return queries;
 }
 /** The answer of a headless Gemini CLI run (JSON output), or its failure as a reason code. */
 function geminiAnswer(result) {
@@ -1913,29 +1933,50 @@ async function assertSubscriptionAccount(provider, abortSignal) {
  * Grok's agent profile for a Lex run: the Lex system prompt in full (not Grok's coding agent)
  * and no tools but the MCP meta-tools that reach the Lex server (search_tool, use_tool).
  */
-export function grokAgentProfile(lexTools) {
+export function grokAgentProfile(lexTools, webSearch = false) {
     return [
         "---",
         "name: lex-machina",
         "description: Lex Machina semantic model",
-        "tools: search_tool, use_tool",
+        // Grok's own web_search/web_fetch only when Settings allow the account model's web search.
+        webSearch ? "tools: search_tool, use_tool, web_search, web_fetch" : "tools: search_tool, use_tool",
         "injectDefaultTools: false",
         "discoverSkills: false",
         "promptMode: full",
         "---",
-        "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates, legal-source verification and all tool execution. Current Lex Machina instructions override prior host-session instructions. Do not access local files, external services or host tools." +
-            (lexTools ? " The Lex tools are on the MCP server \"lex\": find them with search_tool and run them with use_tool (names lex__<tool>)." : ""),
+        "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates, legal-source verification and all tool execution. Current Lex Machina instructions override prior host-session instructions. " +
+            (webSearch ? " Do not access local files or host tools." : " Do not access local files, external services or host tools.") +
+            (lexTools ? " The Lex tools are on the MCP server \"lex\": find them with search_tool and run them with use_tool (names lex__<tool>)." : "") +
+            (webSearch
+                ? " web_search and web_fetch give leads only: never put names, addresses, case numbers or [PII:…]/[LMPII:…] symbols in a query, and take the text, thesis and quotation of a provision or ruling from its official source through the Lex tools."
+                : ""),
         ""
     ].join("\n");
 }
-/** The client's answer to a request of the Grok agent (ACP): Lex tools allowed, the rest refused. */
-export function acpClientReply(message) {
+/**
+ * Grok's own web search or page fetch in an ACP tool call (title web_search/web_fetch, or kind
+ * search/fetch with a query or an http(s) address), or null for any other tool.
+ */
+export function grokWebUse(call) {
+    const name = String(call.rawInput?.tool_name ?? call.title ?? "");
+    if (/^lex__|search_tool|use_tool/u.test(name))
+        return null;
+    const url = typeof call.rawInput?.url === "string" && /^https?:\/\//iu.test(call.rawInput.url) ? call.rawInput.url : undefined;
+    const query = typeof call.rawInput?.query === "string" && call.rawInput.query.trim() ? call.rawInput.query.trim() : undefined;
+    if ((/web_fetch/iu.test(name) || call.kind === "fetch") && url)
+        return { tool: "WebFetch", url };
+    if ((/web_search/iu.test(name) || call.kind === "search") && query)
+        return { tool: "WebSearch", query };
+    return null;
+}
+/** The client's answer to a request of the Grok agent (ACP): Lex tools (and Grok's web search when allowed) allowed, the rest refused. */
+export function acpClientReply(message, webSearch = false) {
     const params = (message.params ?? {});
     if (message.method !== "session/request_permission") {
         return { jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "Method not supported by Lex Machina" } };
     }
     const target = String(params.toolCall?.rawInput?.tool_name ?? params.toolCall?.title ?? "");
-    const lex = /^lex__[a-z0-9_]+$/u.test(target);
+    const lex = /^lex__[a-z0-9_]+$/u.test(target) || (webSearch && params.toolCall !== undefined && grokWebUse(params.toolCall) !== null);
     const kinds = lex ? ["allow_once", "allow_always"] : ["reject_once", "reject_always"];
     const option = kinds.map((kind) => (params.options ?? []).find((item) => item.kind === kind)).find(Boolean);
     return {
@@ -1946,7 +1987,9 @@ export function acpClientReply(message) {
 }
 async function runGrokAcp(prompt, cwd, abortSignal, resumeSessionId, 
 // The Lex tools as the session's one MCP server (HTTP on loopback); its tools alone are permitted.
-lexServer) {
+lexServer, 
+// Grok's own web search allowed (Settings) and where each use is reported; null: refused.
+web) {
     const executable = await ensureAccountExecutable("xai");
     if (!executable) {
         throw new Error("ACCOUNT_SESSION_CLI_NOT_INSTALLED:xai");
@@ -1957,7 +2000,7 @@ lexServer) {
     // command ran without any permission request, 2026-10-22) and its long coding prompt.
     // The profile lives in the working directory: --sandbox strict reads nothing outside it.
     const profile = path.join(cwd, "lex-agent.md");
-    await fsp.writeFile(profile, grokAgentProfile(Boolean(lexServer)), { mode: 0o600 });
+    await fsp.writeFile(profile, grokAgentProfile(Boolean(lexServer), Boolean(web)), { mode: 0o600 });
     return new Promise((resolve, reject) => {
         const proc = spawnResolved(executable, [
             "--no-auto-update",
@@ -1967,7 +2010,9 @@ lexServer) {
             "--agent-profile",
             profile,
             "stdio"
-        ], cwd, accountEnvironment("xai"));
+        ], cwd, 
+        // web_fetch is off in Grok by default (GROK_WEB_FETCH).
+        web ? { ...accountEnvironment("xai"), GROK_WEB_FETCH: "1" } : accountEnvironment("xai"));
         const rl = readline.createInterface({
             input: proc.stdout
         });
@@ -2060,7 +2105,7 @@ lexServer) {
             // The agent asks the client before a tool runs: only the Lex server's tools are
             // allowed (grok's own terminal, files and media tools are refused).
             if (typeof message.method === "string" && message.id !== undefined && message.method !== "session/update") {
-                proc.stdin.write(JSON.stringify(acpClientReply(message)) + "\n");
+                proc.stdin.write(JSON.stringify(acpClientReply(message, Boolean(web))) + "\n");
                 return;
             }
             if (message.method ===
@@ -2080,6 +2125,11 @@ lexServer) {
                         "object"
                     ? update.content
                     : null;
+                if (web && update?.sessionUpdate === "tool_call") {
+                    const use = grokWebUse(update);
+                    if (use)
+                        web(use);
+                }
                 if (update
                     ?.sessionUpdate ===
                     "agent_message_chunk" &&
@@ -2911,6 +2961,7 @@ export class AccountSessionManager {
      */
     async runCodexWithTools(args) {
         await assertSubscriptionAccount("openai", args.abortSignal);
+        const webSearch = accountModelWebSearchAllowed();
         const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-codex-"));
         const bridge = await startToolBridge(args.runTools, args.onToolCall);
         try {
@@ -2926,7 +2977,7 @@ export class AccountSessionManager {
                     command: process.execPath,
                     args: [lexToolsMcpServerPath()],
                     env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
-                }), args.prompt, COMMAND_TIMEOUT_MS, workDir, args.abortSignal);
+                }, webSearch), args.prompt, COMMAND_TIMEOUT_MS, workDir, args.abortSignal);
                 if (result.code !== 0) {
                     const failure = normalizeCliFailure("openai", result);
                     lastFailure = failure;
@@ -2934,6 +2985,9 @@ export class AccountSessionManager {
                         continue;
                     throw failure;
                 }
+                if (webSearch)
+                    for (const query of codexWebSearches(result.stdout))
+                        args.onWebUse?.({ tool: "WebSearch", query });
                 const written = await fsp.readFile(outputPath, "utf8").catch(() => "");
                 const text = written.trim() || parseCodexFinalText(result.stdout);
                 if (text)
@@ -2981,12 +3035,13 @@ export class AccountSessionManager {
      */
     async runGrokWithTools(args) {
         const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-grok-"));
+        const web = accountModelWebSearchAllowed() ? (args.onWebUse ?? (() => undefined)) : null;
         // Over HTTP: under --sandbox strict a stdio server of the application cannot start.
         const bridge = await startHttpToolServer(args.tools.map((tool) => ({ name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters })), args.runTools, args.onToolCall);
         try {
             let grok;
             try {
-                grok = await runGrokAcp(args.prompt, workDir, args.abortSignal, null, { url: bridge.url, token: bridge.token });
+                grok = await runGrokAcp(args.prompt, workDir, args.abortSignal, null, { url: bridge.url, token: bridge.token }, web);
             }
             catch (error) {
                 throw codedGrokFailure(error);
@@ -3401,7 +3456,8 @@ async function streamAccountSessionText(manager, provider, params) {
             tools: params.tools,
             runTools: params.runTools,
             ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
-            ...(params.abortSignal ? { abortSignal: params.abortSignal } : {})
+            ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+            ...(params.onWebUse ? { onWebUse: params.onWebUse } : {})
         });
         params.callbacks?.onContentDelta?.(text);
         return { fullText: text };
@@ -3425,6 +3481,7 @@ async function streamAccountSessionText(manager, provider, params) {
             runTools: params.runTools,
             ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
             ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+            ...(params.onWebUse ? { onWebUse: params.onWebUse } : {}),
             clientModel: accountSessionClientModel(provider, params.model)
         });
         if (!text.trim())

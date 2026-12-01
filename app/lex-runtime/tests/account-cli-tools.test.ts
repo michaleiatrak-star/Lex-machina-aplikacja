@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { acpClientReply, geminiToolSettings, grokAgentProfile } from "../src/providers/account-session.js";
+import { acpClientReply, geminiToolSettings, grokAgentProfile, grokWebUse } from "../src/providers/account-session.js";
 import { startHttpToolServer, type HttpToolServer } from "../src/providers/lex-tool-bridge.js";
 
 const servers: HttpToolServer[] = [];
@@ -51,6 +51,30 @@ describe("Grok (ACP): only the Lex tools", () => {
     expect(profile).toContain("promptMode: full");
     expect(profile).toContain("lex__<tool>");
     expect(grokAgentProfile(false)).not.toContain("lex__");
+  });
+});
+
+describe("Grok (ACP): own web search when Settings allow it", () => {
+  const options = [
+    { optionId: "allow-once", kind: "allow_once" },
+    { optionId: "reject-once", kind: "reject_once" }
+  ];
+  const ask = (toolCall: Record<string, unknown>, web: boolean) =>
+    acpClientReply({ jsonrpc: "2.0", id: 9, method: "session/request_permission", params: { toolCall, options } }, web);
+  it("web_search/web_fetch allowed only with the switch on; other tools still refused", () => {
+    const search = { title: "web_search", kind: "search", rawInput: { query: "art. 415 KC" } };
+    expect(ask(search, true)).toMatchObject({ result: { outcome: { optionId: "allow-once" } } });
+    expect(ask(search, false)).toMatchObject({ result: { outcome: { optionId: "reject-once" } } });
+    expect(ask({ title: "run_terminal_command", kind: "execute", rawInput: { command: "ls" } }, true)).toMatchObject({ result: { outcome: { optionId: "reject-once" } } });
+    expect(ask({ kind: "fetch", rawInput: { url: "file:///etc/passwd" } }, true)).toMatchObject({ result: { outcome: { optionId: "reject-once" } } });
+  });
+  it("reports the query and the page; the profile lists the web tools", () => {
+    expect(grokWebUse({ title: "web_search", rawInput: { query: " wyrok SN ostrzeżenie " } })).toEqual({ tool: "WebSearch", query: "wyrok SN ostrzeżenie" });
+    expect(grokWebUse({ kind: "fetch", rawInput: { url: "https://www.sn.pl/x" } })).toEqual({ tool: "WebFetch", url: "https://www.sn.pl/x" });
+    expect(grokWebUse({ title: "search_tool", kind: "search", rawInput: { query: "lex" } })).toBeNull();
+    expect(grokAgentProfile(true, true)).toContain("tools: search_tool, use_tool, web_search, web_fetch\n");
+    expect(grokAgentProfile(true, true)).toContain("[PII:");
+    expect(grokAgentProfile(true)).toContain("external services");
   });
 });
 

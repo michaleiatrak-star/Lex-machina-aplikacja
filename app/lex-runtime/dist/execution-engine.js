@@ -1070,6 +1070,7 @@ export class LexExecutionEngine {
                         maxIterations: QUICK_LOCAL_MAX_TOOL_ROUNDS
                     }
                     : {}),
+                ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
                 ...(args.draftCallbacks
                     ? { callbacks: args.draftCallbacks }
                     : {}),
@@ -1443,6 +1444,7 @@ export class LexExecutionEngine {
             ...(args.runTools
                 ? { runTools: args.runTools }
                 : {}),
+            ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
             ...(args.draftCallbacks
                 ? { callbacks: args.draftCallbacks }
                 : {}),
@@ -1848,6 +1850,7 @@ export class LexExecutionEngine {
             tools: args.tools,
             runTools: args.runTools,
             ...(native ? { nativeCorpus: { root: native.root, onRead: native.onRead, ...(native.onMissing ? { onMissing: native.onMissing } : {}), ...(native.onWebUse ? { onWebUse: native.onWebUse } : {}) } } : {}),
+            ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
             ...(args.draftCallbacks
                 ? { callbacks: args.draftCallbacks }
                 : {}),
@@ -1921,6 +1924,7 @@ export class LexExecutionEngine {
                 tools: args.tools,
                 runTools: args.runTools,
                 ...(native ? { nativeCorpus: { root: native.root, onRead: native.onRead, ...(native.onMissing ? { onMissing: native.onMissing } : {}), ...(native.onWebUse ? { onWebUse: native.onWebUse } : {}) } } : {}),
+                ...(args.onWebUse ? { onWebUse: args.onWebUse } : {}),
                 reasoning: "none"
             }).catch(() => null);
             const text = followed?.fullText.trim() ?? "";
