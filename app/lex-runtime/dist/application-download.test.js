@@ -20,6 +20,8 @@ describe("installer downloads on both platforms", () => {
         await downloadInstaller(asset, target, p => states.push(p), fetcher);
         expect(states).toContainEqual({ phase: "downloading", received: data.length, total: data.length });
         expect(fs.readFileSync(target)).toEqual(data);
+        if (process.platform !== "win32")
+            expect(fs.statSync(target).mode & 0o077).toBe(0);
         await downloadInstaller(asset, target, () => { }, fetcher);
         expect(fetcher).toHaveBeenCalledTimes(1);
     });
@@ -39,9 +41,20 @@ describe("installer downloads on both platforms", () => {
         await downloadInstaller(asset, target, () => { }, vi.fn(async () => new Response(data)));
         expect(fs.readFileSync(target)).toEqual(data);
     });
+    it("finishes a short transfer automatically without downloading its prefix again", async () => {
+        const { asset, data, target } = fixture();
+        const fetcher = vi.fn()
+            .mockResolvedValueOnce(new Response(data.subarray(0, 7)))
+            .mockResolvedValueOnce(new Response(data.subarray(7), {
+            status: 206, headers: { "Content-Range": `bytes 7-${data.length - 1}/${data.length}` }
+        }));
+        await downloadInstaller(asset, target, () => { }, fetcher);
+        expect(fetcher.mock.calls[1][1].headers.Range).toBe("bytes=7-");
+        expect(fs.readFileSync(target)).toEqual(data);
+    });
     it("never installs a damaged download", async () => {
         const { asset, target } = fixture();
-        await expect(downloadInstaller(asset, target, () => { }, vi.fn(async () => new Response("bad")))).rejects.toThrow("HASH_MISMATCH");
+        await expect(downloadInstaller(asset, target, () => { }, vi.fn(async () => new Response("x".repeat(asset.bytes))))).rejects.toThrow("HASH_MISMATCH");
         expect(fs.existsSync(target)).toBe(false);
         expect(fs.existsSync(`${target}.part`)).toBe(false);
     });
@@ -66,7 +79,7 @@ describe("installer downloads on both platforms", () => {
                 await new Promise(resolve => setTimeout(resolve, 20));
                 controller.error(new Error("offline"));
             } });
-        await expect(downloadInstaller(asset, target, () => { }, vi.fn(async () => new Response(body)))).rejects.toThrow("offline");
+        await expect(downloadInstaller(asset, target, () => { }, vi.fn().mockResolvedValueOnce(new Response(body)).mockRejectedValue(new Error("offline")))).rejects.toThrow("INTERRUPTED");
         expect(fs.statSync(`${target}.part`).size).toBe(3);
         expect(fs.existsSync(target)).toBe(false);
     });

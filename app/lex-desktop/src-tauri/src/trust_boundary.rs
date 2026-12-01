@@ -508,6 +508,31 @@ impl RuntimeBridge {
         }
     }
 
+    pub fn reserve_app_restart(&self) -> Result<(), String> {
+        let response = self.internal_json_request("POST", "/api/document-components/reserve-app-restart", None)?;
+        match response.status() {
+            status if status.is_success() => Ok(()),
+            StatusCode::CONFLICT => Err("DOCUMENT_COMPONENTS_IN_PROGRESS".to_string()),
+            _ => Err("APPLICATION_UPDATE_RESTART_UNAVAILABLE".to_string()),
+        }
+    }
+
+    pub fn release_app_restart(&self) {
+        let _ = self.internal_json_request("DELETE", "/api/document-components/reserve-app-restart", None);
+    }
+
+    pub fn require_document_components_restart(&self) -> Result<(), String> {
+        let response = self.internal_json_request("GET", "/api/document-components", None)?;
+        if response.status() == StatusCode::OK {
+            if let Ok(status) = serde_json::from_slice::<Value>(response.body()) {
+                if status.get("phase").and_then(Value::as_str) == Some("restart") {
+                    return Ok(());
+                }
+            }
+        }
+        Err("DOCUMENT_COMPONENTS_RESTART_UNAVAILABLE".to_string())
+    }
+
     fn internal_json_request(
         &self,
         method: &str,
@@ -1496,6 +1521,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/routes"
         | "/api/update/status"
         | "/api/update/progress"
+        | "/api/document-components"
         | "/api/local-models"
         | "/api/local-models/update/status"
         | "/api/local-models/vision-ocr"
@@ -1521,7 +1547,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/courts/wokanda/session/probe" | "/api/courts/wokanda/session/server-attempt" => method == "POST",
         // A law source behind a bot check passed by the user in the source's window (as for sn.pl).
         "/api/law-sources/session/probe" | "/api/law-sources/session/server-attempt" => method == "POST",
+        "/api/document-components/reserve-app-restart" => method == "POST" || method == "DELETE",
         "/api/update/download"
+        | "/api/document-components/install"
         | "/api/local-models/provision"
         | "/api/local-models/repair"
         | "/api/local-models/remove"

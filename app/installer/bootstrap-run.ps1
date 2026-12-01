@@ -1,7 +1,10 @@
 ﻿param(
   [Parameter(Mandatory=$true)][string]$Script,
   [Parameter(Mandatory=$true)][string]$RuntimeRoot,
-  [string]$BundlePath
+  [string]$BundlePath,
+  [switch]$CoreOnly,
+  [switch]$DocumentToolsOnly,
+  [switch]$NoProgressWindow
 )
 
 # Keep full diagnostics in a log; NSIS receives a short, readable result.
@@ -12,15 +15,19 @@ $installRoot = Split-Path -Parent ([IO.Path]::GetFullPath($RuntimeRoot).TrimEnd(
 $log = Join-Path $installRoot "bootstrap-install.log"
 $psArgs = @("-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", $Script, "-RuntimeRoot", $RuntimeRoot)
 if ($BundlePath) { $psArgs += @("-BundlePath", $BundlePath) }
+if ($CoreOnly) { $psArgs += "-CoreOnly" }
+if ($DocumentToolsOnly) { $psArgs += "-DocumentToolsOnly" }
 $powershell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
 
 . (Join-Path $PSScriptRoot "bootstrap-progress.ps1")
-$env:LEX_BOOTSTRAP_PROGRESS_PATH = Join-Path $installRoot ("bootstrap-progress-" + $PID + ".json")
+if (-not $env:LEX_BOOTSTRAP_PROGRESS_PATH) {
+  $env:LEX_BOOTSTRAP_PROGRESS_PATH = Join-Path $installRoot ("bootstrap-progress-" + $PID + ".json")
+}
 # The offline installer's third stage (1: extraction in the wrapper, 2: preparation in the installer).
 if ($BundlePath) { $env:LEX_BOOTSTRAP_STAGE = "Etap 3 z 3: właściwa instalacja" }
 Set-BootstrapProgress "Sprawdzanie potrzebnych narzędzi…"
 $window = $null
-if ($env:LEX_BOOTSTRAP_NO_UI -ne "1" -and [Environment]::UserInteractive) {
+if (-not $NoProgressWindow -and $env:LEX_BOOTSTRAP_NO_UI -ne "1" -and [Environment]::UserInteractive) {
   try {
     $windowScript = Join-Path $PSScriptRoot "bootstrap-progress-window.ps1"
     $window = Start-Process -FilePath $powershell -WindowStyle Hidden -PassThru -ArgumentList @(

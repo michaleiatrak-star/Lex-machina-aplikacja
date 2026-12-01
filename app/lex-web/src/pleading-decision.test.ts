@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SessionExecutionResponse } from "./api.js";
-import { autoAdvanceDecision, autoAdvanceNote, pleadingDecision } from "./workflow-auto-advance.js";
+import { autoAdvanceDecision, autoAdvanceNote, pleadingDecision } from "./features/chat/workflow-auto-advance.js";
 
 const ORDER = ["CP-1a", "CP-1b", "CP-1c-skan", "CP-PD", "CP-FSL-D", "CP-1c-macierz", "CP-1c-lancuch", "CP-1d-anomalie", "CP-1d", "CP-W1", "CP-PRE-W2", "CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"];
 

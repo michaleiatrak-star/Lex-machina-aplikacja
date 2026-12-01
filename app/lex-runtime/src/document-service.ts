@@ -416,6 +416,8 @@ export type PublicDocumentIngestion = {
     // yet, and the document never reaches a model outside the computer. Absent: processed
     // before the preview was required.
     reviewed?: boolean;
+    // Explicitly masked by the current pipeline without released fragments or manual text edits.
+    shareableMaskedText?: boolean;
   };
 };
 
@@ -453,7 +455,7 @@ export interface DocumentService {
   ): Promise<{ page: PublicDocumentReview["pages"][number]; suggestions: PublicPrivacySuggestion[] }>;
   resolveProtectedChunks(
     selection: DocumentChunkSelection,
-    options?: { images?: EvidencePolicy; remote?: boolean }
+    options?: { images?: EvidencePolicy; remote?: boolean; protectedOnly?: boolean }
   ): Promise<ResolvedDocumentAttachment>;
   restoreDocument?(args: {
     caseId: string;
@@ -465,7 +467,7 @@ export interface DocumentService {
     documentId: string,
     text: string
   ): string;
-  privacyKey?(documentId: string): PrivacyKeyEntry[];
+  privacyKey?(documentId: string, includeUnused?: boolean): PrivacyKeyEntry[];
   restoreText?(documentId: string, text: string): { text: string; count: number; unresolved: string[] };
   usesSharedKey?(documentId: string): boolean;
   joinSharedKey?(
@@ -478,6 +480,7 @@ export interface DocumentService {
     keyVersion: number;
   }): Promise<{ snapshot: PseudonymizationVaultSnapshot; members: Set<string> } | null>;
   anonymizedVersion?(documentId: string): AnonymizedVersion;
+  protectedTextVersion?(documentId: string): AnonymizedVersion;
   anonymizedDocxPlan?(documentId: string): DocxAnonymizationPlan;
   addProtection?(
     documentId: string,
@@ -1632,7 +1635,8 @@ implements DocumentService {
           keptRanges,
           annotations,
           reversibleLocally: true,
-          reviewed
+          reviewed,
+          shareableMaskedText: findings > 0 && keptRanges === 0
         }
       };
 
@@ -1710,7 +1714,7 @@ implements DocumentService {
   async resolveProtectedChunks(
     selection: DocumentChunkSelection,
     // remote: for a model outside the computer, which never gets a document the user has not reviewed.
-    options: { images?: EvidencePolicy; remote?: boolean } = {}
+    options: { images?: EvidencePolicy; remote?: boolean; protectedOnly?: boolean } = {}
   ): Promise<ResolvedDocumentAttachment> {
     const record =
       this.documents.get(selection.documentId);
@@ -1720,6 +1724,7 @@ implements DocumentService {
     if (!record.protectedChunks) {
       throw new Error("DOCUMENT_NOT_FINALIZED");
     }
+    if (options.protectedOnly) this.protectedTextVersion(selection.documentId);
     if (options.remote && record.protectedIngestion?.privacy.reviewed === false) {
       throw new Error("DOCUMENT_NOT_REVIEWED");
     }
@@ -1767,7 +1772,7 @@ implements DocumentService {
       );
     }
 
-    const images = options.images
+    const images = !options.protectedOnly && options.images
       ? await this.evidenceImages(record, chunks, options.images)
       : [];
     return {
@@ -1925,7 +1930,7 @@ implements DocumentService {
    * its case forms, with how often it occurs in the protected text. Needs
    * the document restored (restoreDocument) with the case key first.
    */
-  privacyKey(documentId: string): PrivacyKeyEntry[] {
+  privacyKey(documentId: string, includeUnused = false): PrivacyKeyEntry[] {
     const record = this.documents.get(documentId);
     if (!record || !record.protectedChunks) {
       throw new Error("UNKNOWN_LOCAL_DOCUMENT");
@@ -1961,7 +1966,7 @@ implements DocumentService {
         };
       })
       // A shared key also holds the case's other documents' entries.
-      .filter((entry) => !record.sharedKey || entry.occurrences > 0);
+      .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
   }
 
   private editableRecord(documentId: string): PrivateDocumentRecord & {
@@ -1994,6 +1999,23 @@ implements DocumentService {
     if (!record) throw new Error("UNKNOWN_LOCAL_DOCUMENT");
     const result = restoreWithReport(text, record.vault);
     return { text: result.text, count: result.restorations.length, unresolved: result.unresolved };
+  }
+
+  protectedTextVersion(documentId: string): AnonymizedVersion {
+    const record = this.editableRecord(documentId);
+    const { chunks, privacy } = record.protectedIngestion;
+    if (privacy.reviewed !== true || privacy.shareableMaskedText !== true) {
+      throw new Error("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+    }
+    return {
+      documentId,
+      totalPages: record.source.totalPages,
+      chunks: chunks.map((chunk) => ({ ...chunk })),
+      highlighted: [],
+      entries: [],
+      modelKey: null,
+      reviewed: true
+    };
   }
 
   /** The anonymized version as stored: chunks with tokens, and its key. */
@@ -2148,7 +2170,7 @@ implements DocumentService {
         chunk.index === chunkIndex ? { ...chunk, text } : chunk
       );
       const privacy = record.protectedIngestion.privacy;
-      this.replaceProtected(record, chunks, privacy);
+      this.replaceProtected(record, chunks, { ...privacy, shareableMaskedText: false });
     });
     return this.anonymizedVersion(documentId);
   }
@@ -2184,6 +2206,7 @@ implements DocumentService {
       const privacy = record.protectedIngestion.privacy;
       this.replaceProtected(record, chunks, {
         ...privacy,
+        shareableMaskedText: false,
         findings: Math.max(0, privacy.findings - restored),
         counts: { ...privacy.counts, [kind]: Math.max(0, (privacy.counts[kind] ?? 0) - restored) }
       });

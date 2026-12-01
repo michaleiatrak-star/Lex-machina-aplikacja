@@ -9,6 +9,7 @@ import { isLoopbackAddress } from "../http/browser-access.js";
  * keys of the desktop (the admin sets global keys under /api/server-mode/provider-keys).
  */
 const LOCAL_ONLY = [
+    { path: /^\/api\/document-components(?:\/|$)/ },
     { path: /^\/api\/provider-accounts(?:\/|$)/ },
     { path: /^\/api\/admin\/provider-accounts(?:\/|$)/ },
     { path: /^\/api\/admin\/providers\/[^/]+\/credential$/ },

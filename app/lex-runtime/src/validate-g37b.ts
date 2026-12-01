@@ -41,11 +41,11 @@ const crypto =
   );
 const authUi =
   read(
-    "app/lex-web/src/AuthApp.tsx"
+    "app/lex-web/src/features/auth/AuthApp.tsx"
   );
 const securityUi =
   read(
-    "app/lex-web/src/AccountSecurityPanel.tsx"
+    "app/lex-web/src/features/settings/AccountSecurityPanel.tsx"
   );
 const test =
   read(

@@ -1,8 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./theme.css";
-import "./styles.css";
-import { applyTheme, readTheme } from "./text-size.js";
+import "./ui/theme/theme.css";
+import "./ui/theme/tokens.css";
+import "./ui/theme/styles.css";
+import "./ui/theme/form-controls.css";
+import "./ui/theme/components.css";
+import { applyTheme, readTheme } from "./features/settings/text-size.js";
 import { loadLocale, preferredLocale } from "./i18n.js";
 
 applyTheme(readTheme());
@@ -31,7 +34,7 @@ if (!root) throw new Error("Missing #root application mount.");
 // leaves Polish. Changing the language reloads the window.
 void loadLocale(preferredLocale())
   .catch(() => undefined)
-  .then(() => Promise.all([import("./AuthApp.js"), import("./ComponentSetup.js"), import("./ViewErrorBoundary.js")]))
+  .then(() => Promise.all([import("./features/auth/AuthApp.js"), import("./features/maintenance/ComponentSetup.js"), import("./app/ViewErrorBoundary.js")]))
   .then(([{ default: App }, { ComponentSetup }, { ViewErrorBoundary }]) => {
     createRoot(root).render(
       <StrictMode>

@@ -16,6 +16,7 @@ import {
   resolveSkillChannel,
   extractSkillChannelDirectory,
   verifyChannelFiles,
+  skillChannelFrom,
   type SkillChannel
 } from "./skill-channel.js";
 import {
@@ -84,7 +85,7 @@ export type SkillUpdateStatus = {
     | "UNSIGNED_ALLOWED";
 };
 
-// Skille z repozytorium Lex Machina, kanał rozwojowy albo stabilny (skill-channel.ts).
+// Skille z repozytorium Lex Machina, kanał rozwojowy (skill-channel.ts).
 export type SkillChannelInstalled = {
   channel: SkillChannel;
   commit: string;
@@ -987,14 +988,14 @@ export class MaintenanceService {
       | null;
     if (
       !marker ||
-      (marker.channel !== "stable" && marker.channel !== "development") ||
+      !skillChannelFrom(marker.channel) ||
       typeof marker.commit !== "string" ||
       typeof marker.treeSha !== "string"
     ) {
       return null;
     }
     return {
-      channel: marker.channel,
+      channel: skillChannelFrom(marker.channel)!,
       commit: marker.commit,
       directory: typeof marker.directory === "string" ? marker.directory : "",
       treeSha: marker.treeSha,
@@ -1143,10 +1144,7 @@ export class MaintenanceService {
     if (!status.installer) {
       throw new Error("APPLICATION_UPDATE_INSTALLER_NOT_VERIFIED");
     }
-    // macOS: the .pkg verified by its SHA-256 (GitHub release digest) is staged; the desktop
-    // hashes it again and opens it in the system Installer (unsigned build, no Apple notarization).
-    // Windows: bez polityki wydawcy w release-source.json weryfikator odrzuci każdy plik -
-    // użytkownik pobiera instalator ze strony wydania.
+    // The desktop verifies the staged package again immediately before installing it.
     const macos = process.platform === "darwin";
     if (macos ? !/\.pkg$/i.test(status.installer.name) : this.installerVerifier.ready?.() === false) {
       throw new Error("APPLICATION_UPDATE_MANUAL_INSTALL_REQUIRED");
@@ -1154,14 +1152,13 @@ export class MaintenanceService {
     const version = requireLatestVersion(status);
 
     const root = applicationUpdateStagingRoot();
-    fs.mkdirSync(root, { recursive: true });
+    fs.mkdirSync(root, { recursive: true, mode: 0o700 });
     const nonce = status.installer.sha256.slice(0, 16).toLowerCase();
     const token = `update_${version.replaceAll(".", "-")}_${nonce}.${macos ? "pkg" : "exe"}`;
     const receiptToken = token.replace(/\.(?:exe|pkg)$/i, ".json");
     const target = path.join(root, token);
-    const temporary = `${target}.tmp`;
     const receiptPath = path.join(root, receiptToken);
-    const receiptTemporary = `${receiptPath}.tmp`;
+    const receiptTemporary = `${receiptPath}.${randomBytes(8).toString("hex")}.tmp`;
 
     try {
       const downloadedBytes = await downloadInstaller(status.installer, target, value => { this.updateProgress = value; }, this.fetchImpl);
@@ -1183,11 +1180,10 @@ export class MaintenanceService {
         stagedAt,
         publisher
       };
-      fs.rmSync(receiptTemporary, { force: true });
       fs.writeFileSync(
         receiptTemporary,
         `${JSON.stringify(receipt, null, 2)}\n`,
-        { encoding: "utf8", flag: "wx" }
+        { encoding: "utf8", flag: "wx", mode: 0o600 }
       );
       fs.renameSync(receiptTemporary, receiptPath);
       return {
@@ -1201,10 +1197,9 @@ export class MaintenanceService {
         publisher
       };
     } catch (error) {
-      fs.rmSync(temporary, { force: true });
+      // Only this attempt's temporary receipt is private. Another running copy may
+      // already have verified the same content and handed its receipt to the installer.
       fs.rmSync(receiptTemporary, { force: true });
-      fs.rmSync(receiptPath, { force: true });
-      fs.rmSync(target, { force: true });
       throw error;
     }
   }

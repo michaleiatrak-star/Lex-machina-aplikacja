@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { addCaseScheduleEvent, type CaseScheduleEvent } from "./api";
 import { DEADLINE_PRESETS, computeDeadline, formatDate, termLabel, type DeadlineResult, type TermUnit } from "./deadline-calculator";
 import { N_, t } from "./i18n";
+import { Button, Checkbox, SelectField, TextInput } from "./ui/primitives/controls";
 
 const UNITS: Array<{ value: TermUnit; label: string }> = [
   { value: "DAYS", label: N_("dni") },
@@ -93,9 +94,9 @@ export function DeadlineCalculatorCard({
         <strong>{t("Kalkulator terminów")}</strong>
       </span>
       <span className="matter-compact-actions">
-        <button type="button" className="chat-secondary-action" onClick={() => setOpen(true)}>
+        <Button type="button" onClick={() => setOpen(true)}>
           {t("Oblicz")}
-        </button>
+        </Button>
       </span>
       {open ? (
         <div
@@ -113,9 +114,9 @@ export function DeadlineCalculatorCard({
                 <p className="eyebrow">{t("Kalkulator terminów")}</p>
                 <h2 id={titleId}>{t("Oblicz termin")}</h2>
               </div>
-              <button type="button" className="chat-secondary-action" onClick={() => setOpen(false)}>
+              <Button type="button" onClick={() => setOpen(false)}>
                 {t("Zamknij")}
-              </button>
+              </Button>
             </div>
             <p className="matter-collapsible-hint">
               {t("Termin liczą reguły kodeksu (art. 111, 112 i 115 KC w zw. z art. 165 § 1 KPC) z dniami wolnymi od pracy i sobotami, nie model językowy. Sprawdź wynik przed dodaniem.")}
@@ -123,26 +124,26 @@ export function DeadlineCalculatorCard({
             <div className="matter-schedule-form">
               <label className="deadline-field">
                 <span>{portalPlaced ? t("Data umieszczenia pisma w portalu") : t("Data doręczenia")}</span>
-                <input type="date" value={event} onChange={(change) => setEvent(change.target.value)} />
+                <TextInput type="date" value={event} onChange={(change) => setEvent(change.target.value)} />
               </label>
               <label className="deadline-check">
-                <input type="checkbox" checked={portalPlaced} onChange={(change) => setPortalPlaced(change.target.checked)} />
+                <Checkbox checked={portalPlaced} onChange={(change) => setPortalPlaced(change.target.checked)} />
                 <span>{t("Pismo w Portalu Informacyjnym, nieodebrane: doręczenie po 14 dniach od umieszczenia (art. 131¹a § 2 KPC)")}</span>
               </label>
               <label className="deadline-field">
                 <span>{t("Rodzaj terminu")}</span>
-                <select value={preset} onChange={(change) => setPreset(change.target.value)}>
+                <SelectField value={preset} onChange={(change) => setPreset(change.target.value)}>
                   {DEADLINE_PRESETS.map((item) => (
                     <option key={item.id} value={item.id}>
                       {t(item.label)} - {termLabel(item.amount, item.unit)}, {item.basis}
                     </option>
                   ))}
                   <option value="">{t("Inny termin")}</option>
-                </select>
+                </SelectField>
               </label>
               {!chosen ? (
                 <div className="chat-form-row">
-                  <input
+                  <TextInput
                     type="number"
                     min={1}
                     max={3650}
@@ -150,13 +151,13 @@ export function DeadlineCalculatorCard({
                     value={amount}
                     onChange={(change) => setAmount(Math.max(1, Math.min(3650, Math.trunc(Number(change.target.value) || 1))))}
                   />
-                  <select aria-label={t("Jednostka terminu")} value={unit} onChange={(change) => setUnit(change.target.value as TermUnit)}>
+                  <SelectField aria-label={t("Jednostka terminu")} value={unit} onChange={(change) => setUnit(change.target.value as TermUnit)}>
                     {UNITS.map((item) => (
                       <option key={item.value} value={item.value}>
                         {t(item.label)}
                       </option>
                     ))}
-                  </select>
+                  </SelectField>
                 </div>
               ) : null}
             </div>
@@ -179,10 +180,10 @@ export function DeadlineCalculatorCard({
             )}
             {caseId && canWrite ? (
               <div className="chat-form-row">
-                <input aria-label={t("Nazwa terminu w terminarzu")} value={title} onChange={(change) => setTitle(change.target.value)} />
-                <button type="button" className="chat-primary-action" disabled={!result || !title.trim() || busy} onClick={() => void add()}>
+                <TextInput aria-label={t("Nazwa terminu w terminarzu")} value={title} onChange={(change) => setTitle(change.target.value)} />
+                <Button type="button" variant="primary" disabled={!result || !title.trim() || busy} onClick={() => void add()}>
                   {busy ? t("Dodawanie…") : t("Dodaj do terminarza sprawy")}
-                </button>
+                </Button>
               </div>
             ) : null}
             {message ? <p className="matter-collapsible-hint">{message}</p> : null}

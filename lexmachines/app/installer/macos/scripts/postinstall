@@ -1,3 +1,0 @@
-#!/bin/bash
-# Package installation only copies the app. Preparation starts from the app window.
-echo "Lex Machina została zainstalowana. Otwórz aplikację z folderu Programy."

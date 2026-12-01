@@ -1290,6 +1290,8 @@ export function registerWorkspaceRoutes(app, dependencies) {
     const readItem = async (actor, caseId, itemId, maxBytes) => {
         const data = await resourcesFor(actor, caseId, "READ");
         if (UPLOAD_ID.test(itemId)) {
+            if (!data.caseView.canReidentify)
+                throw new Error("CASE_ACCESS_DENIED");
             const upload = data.uploads.find((item) => item.uploadId === itemId);
             if (!upload)
                 throw new Error("WORKSPACE_ITEM_NOT_FOUND");
@@ -1311,6 +1313,9 @@ export function registerWorkspaceRoutes(app, dependencies) {
                 const artifact = (await artifacts.listArtifacts(context)).find((item) => item.artifactId === itemId);
                 if (!artifact)
                     throw new Error("WORKSPACE_ITEM_NOT_FOUND");
+                if (artifact.sensitivity !== "PROTECTED" && !data.caseView.canReidentify) {
+                    throw new Error("CASE_ACCESS_DENIED");
+                }
                 if (artifact.bytes > maxBytes)
                     throw new Error("WORKSPACE_ITEM_TOO_LARGE");
                 return {

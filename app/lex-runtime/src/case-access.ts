@@ -432,6 +432,16 @@ export class LocalCaseAccessService {
       );
   }
 
+  listCaseFilterPeople(context: AuthenticatedContext) {
+    const people = new Map<string, { userId: string; displayName: string; loginName: string; caseIds: string[] }>();
+    for (const { caseId, ...user } of this.store.listCasePeopleForUser(context.user.userId)) {
+      const person = people.get(user.userId);
+      if (person) person.caseIds.push(caseId);
+      else people.set(user.userId, { ...user, caseIds: [caseId] });
+    }
+    return [...people.values()];
+  }
+
   openCase(
     context:
       AuthenticatedContext,
@@ -1620,6 +1630,19 @@ export class LocalCaseAccessService {
         members
       };
     });
+  }
+
+  listCaseTeamAssignments(context: AuthenticatedContext): Array<{ caseId: string; groupId: string }> {
+    return this.store.listCaseTeamAssignmentsForOwner(context.user.userId);
+  }
+
+  setCaseTeamAssignment(context: AuthenticatedContext, caseId: string, groupId: string, assigned: boolean): void {
+    this.assertAccess(context, caseId, "MANAGE");
+    if (assigned) {
+      this.store.addCaseTeamAssignment(caseId, groupId, context.user.userId, new Date().toISOString());
+    } else {
+      this.store.removeCaseTeamAssignment(caseId, groupId);
+    }
   }
 
   listAccess(

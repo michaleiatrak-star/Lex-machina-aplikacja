@@ -72,18 +72,9 @@ export function isLocale(code: unknown): code is LocaleCode {
   return typeof code === "string" && LOCALES.some((locale) => locale.code === code);
 }
 
-/** The language chosen on this computer, else the system's when supported, else Polish. */
-export function preferredLocale(
-  stored: string | null = readStored(),
-  system: readonly string[] = typeof navigator !== "undefined" ? navigator.languages ?? [navigator.language] : []
-): LocaleCode {
-  if (isLocale(stored)) return stored;
-  for (const tag of system) {
-    const base = String(tag).toLowerCase().split("-")[0]!;
-    const code = base === "no" || base === "nn" ? "nb" : base;
-    if (isLocale(code)) return code;
-  }
-  return SOURCE;
+/** New installations open in Polish; an explicit choice always survives a restart. */
+export function preferredLocale(stored: string | null = readStored()): LocaleCode {
+  return isLocale(stored) ? stored : SOURCE;
 }
 
 function readStored(): string | null {

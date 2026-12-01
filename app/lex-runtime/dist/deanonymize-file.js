@@ -1,5 +1,4 @@
-const TOKEN = /\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/g;
-const HAS_TOKEN = /\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/;
+import { PORTABLE_DOCUMENT_TOKEN } from "./portable-document-tokens.js";
 /**
  * Puts values back into a document's runs. A token inside one run keeps that
  * run's formatting; a token split across runs (Word splits text freely)
@@ -7,10 +6,10 @@ const HAS_TOKEN = /\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/;
  */
 function restoreRuns(runs, restore, sink) {
     const joined = runs.map((run) => run.text).join("");
-    if (!HAS_TOKEN.test(joined))
+    const whole = [...joined.matchAll(PORTABLE_DOCUMENT_TOKEN)].length;
+    if (whole === 0)
         return runs;
-    const whole = [...joined.matchAll(TOKEN)].length;
-    const inRuns = runs.reduce((total, run) => total + [...run.text.matchAll(TOKEN)].length, 0);
+    const inRuns = runs.reduce((total, run) => total + [...run.text.matchAll(PORTABLE_DOCUMENT_TOKEN)].length, 0);
     if (whole === inRuns) {
         return runs.map((run) => ({ ...run, text: sink(restore(run.text)) }));
     }

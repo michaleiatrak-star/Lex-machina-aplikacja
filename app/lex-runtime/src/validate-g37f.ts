@@ -19,11 +19,11 @@ const read =
     );
 
 const app =
-  read("app/lex-web/src/ChatApp.tsx");
+  read("app/lex-web/src/features/chat/ChatApp.tsx");
 const queue =
-  read("app/lex-web/src/document-drop-queue.ts");
+  read("app/lex-web/src/features/documents/document-drop-queue.ts");
 const test =
-  read("app/lex-web/src/document-drop-queue.test.ts");
+  read("app/lex-web/src/features/documents/document-drop-queue.test.ts");
 const tauri =
   read("app/lex-desktop/src-tauri/tauri.conf.json");
 

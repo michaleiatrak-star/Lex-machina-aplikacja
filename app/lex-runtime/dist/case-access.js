@@ -211,6 +211,17 @@ export class LocalCaseAccessService {
         return this.store
             .listCasesForUser(context.user.userId);
     }
+    listCaseFilterPeople(context) {
+        const people = new Map();
+        for (const { caseId, ...user } of this.store.listCasePeopleForUser(context.user.userId)) {
+            const person = people.get(user.userId);
+            if (person)
+                person.caseIds.push(caseId);
+            else
+                people.set(user.userId, { ...user, caseIds: [caseId] });
+        }
+        return [...people.values()];
+    }
     openCase(context, caseId) {
         const access = this.assertAccess(context, caseId, "READ");
         const record = this.store.getCase(caseId);
@@ -864,6 +875,18 @@ export class LocalCaseAccessService {
                 members
             };
         });
+    }
+    listCaseTeamAssignments(context) {
+        return this.store.listCaseTeamAssignmentsForOwner(context.user.userId);
+    }
+    setCaseTeamAssignment(context, caseId, groupId, assigned) {
+        this.assertAccess(context, caseId, "MANAGE");
+        if (assigned) {
+            this.store.addCaseTeamAssignment(caseId, groupId, context.user.userId, new Date().toISOString());
+        }
+        else {
+            this.store.removeCaseTeamAssignment(caseId, groupId);
+        }
     }
     listAccess(context, caseId) {
         this.assertAccess(context, caseId, "MANAGE");

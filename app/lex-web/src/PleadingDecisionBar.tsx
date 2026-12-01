@@ -1,7 +1,8 @@
-import { InfoTip } from "./InfoTip";
-import { checkpointLabel } from "./developer-mode.js";
+import { InfoTip } from "./ui/feedback/InfoTip";
+import { Button } from "./ui/primitives/controls";
+import { checkpointLabel } from "./features/settings/developer-mode.js";
 import { t } from "./i18n";
-import type { PleadingDecision } from "./workflow-auto-advance.js";
+import type { PleadingDecision } from "./features/chat/workflow-auto-advance.js";
 
 /**
  * A court pleading's step waiting for the user's decision (strategy, final review): approve and
@@ -29,12 +30,12 @@ export function PleadingDecisionBar({
       </strong>
       <small>{t("Ukończone kroki: {closed} z {total}. Do pliku .docx zostało {remaining}.", { closed: decision.closed, total: decision.total, remaining: decision.remaining })}</small>
       <div className="chat-contract-mode-options">
-        <button type="button" className="chat-primary-action" onClick={onApprove}>
+        <Button type="button" variant="primary" onClick={onApprove}>
           {t("Zatwierdzam, przygotuj pismo")}
-        </button>
-        <button type="button" className="chat-secondary-action" onClick={onChange}>
+        </Button>
+        <Button type="button" onClick={onChange}>
           {t("Chcę coś zmienić")}
-        </button>
+        </Button>
       </div>
     </div>
   );

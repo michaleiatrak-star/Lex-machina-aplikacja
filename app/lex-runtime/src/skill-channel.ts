@@ -4,9 +4,9 @@ import path from "node:path";
 import { inflateRawSync } from "node:zlib";
 
 /**
- * Skille z repozytorium Lex Machina (nie z wydań aplikacji): dwa kanały rozwijane
- * dwutorowo — rozwojowy ("Wersja rozwojowa rozpakowana") i stabilny ("Wersja stabilna
- * rozpakowana <data>", najnowsza data). Kanał jest przypinany do commita gałęzi, archiwum
+ * Skille z repozytorium Lex Machina (nie z wydań aplikacji): jeden kanał, rozwojowy
+ * ("Wersja rozwojowa rozpakowana"); wersja stabilna została wycofana (2026-12-01), a zapisany
+ * dawniej kanał "stable" znaczy teraz rozwojowy. Kanał jest przypinany do commita gałęzi, archiwum
  * pobierane z codeload.github.com, a każdy plik katalogu kanału sprawdzany sumą git (blob
  * SHA-1) z drzewa tego commita; brak albo nadmiar pliku = odmowa.
  */
@@ -14,10 +14,15 @@ import { inflateRawSync } from "node:zlib";
 export const SKILLS_REPOSITORY = "michaleiatrak-star/Lex-Machina";
 export const SKILLS_BRANCH = "main";
 
-export type SkillChannel = "stable" | "development";
+export type SkillChannel = "development";
+
+/** The channel of a request or a stored marker; the withdrawn "stable" one reads as development. */
+export function skillChannelFrom(value: unknown): SkillChannel | null {
+  return value === "development" || value === "stable" ? "development" : null;
+}
 
 export function isSkillChannel(value: unknown): value is SkillChannel {
-  return value === "stable" || value === "development";
+  return value === "development";
 }
 
 export type SkillChannelFile = {
@@ -57,24 +62,11 @@ async function githubJson(fetcher: Fetcher, url: string): Promise<unknown> {
   return response.json();
 }
 
-// "Wersja stabilna rozpakowana 26.09.2026" -> 20260926; bez daty = 0.
-function stableDate(name: string): number {
-  const match = /(\d{2})\.(\d{2})\.(\d{4})\s*$/.exec(name);
-  return match ? Number(`${match[3]}${match[2]}${match[1]}`) : 0;
-}
-
 export function channelDirectory(
-  channel: SkillChannel,
+  _channel: SkillChannel,
   topLevel: string[]
 ): string | null {
-  if (channel === "development") {
-    return topLevel.find((name) => /^wersja rozwojowa rozpakowana$/i.test(name.trim())) ?? null;
-  }
-  return (
-    topLevel
-      .filter((name) => /^wersja stabilna rozpakowana\b/i.test(name.trim()))
-      .sort((a, b) => stableDate(b) - stableDate(a) || b.localeCompare(a))[0] ?? null
-  );
+  return topLevel.find((name) => /^wersja rozwojowa rozpakowana$/i.test(name.trim())) ?? null;
 }
 
 export async function resolveSkillChannel(

@@ -5,7 +5,7 @@
   "installerMode": "APP_MANAGED_COMPONENT_PREPARATION",
   "applicationUpdate": {
     "verification": "SHA256_REQUIRED_PKG_FROM_OFFICIAL_RELEASE",
-    "transaction": "APP_OPENS_VERIFIED_PKG_THEN_VISIBLE_COMPONENT_PREPARATION",
+    "transaction": "VERIFIED_BUNDLE_SWAP_AND_RELAUNCH_AS_CURRENT_USER",
     "policy": "TEMPORARY_SHA256_ONLY_UNTIL_APPLE_DEVELOPER_ID",
     "temporaryUnsignedAllowed": true
   },
@@ -310,7 +310,7 @@
     "networkAfterBootstrapBeforeProviderUse": "OPTIONAL_FOR_USER_INITIATED_LOCAL_AI_PROVISIONING, LOCAL_AI_WEB_RESEARCH, DIRECT_LEGAL_MCP_FIRST_USE, ACCOUNT_SESSION_CLIENT_PROVISIONING, AND UPDATES",
     "cachePolicy": "REUSE_ONLY_AFTER_SHA256_VERIFICATION",
     "localAiContext": "The user chooses 64k-200k. Requests above a model's native context are explicit context extension, not native capability, and must pass runtime resource validation.",
-    "applicationUpdateSigning": "macOS build is ad-hoc signed (no Apple Developer ID); updates are installed by opening the new .pkg",
+    "applicationUpdateSigning": "The app verifies the release SHA-256, bundle identity, version and ad-hoc code signature before replacing the installed bundle as the current user. System-managed install locations may require manual installation.",
     "skillUpdateSigning": "Skill self-update may use the official michaleiatrak-star/Lex-Machina GitHub Releases source without Ed25519. GitHub release asset SHA-256, index schema/version compatibility, bundle SHA-256/size, structural validation and atomic activation/rollback remain mandatory. Ed25519 is accepted when present.",
     "modelPackUpdateSigning": "Temporary unsigned model-pack mode is enabled for 0.1.7: the official model-pack index may be accepted without Ed25519 while SHA-256 verification of downloaded model artifacts remains mandatory. Re-enable signed-index enforcement when the production trust root is configured.",
     "pythonRuntime": "python-build-standalone (astral-sh) CPython for aarch64-apple-darwin, app-private, pinned by SHA-256",

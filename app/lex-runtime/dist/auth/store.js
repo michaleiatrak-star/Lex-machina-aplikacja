@@ -217,6 +217,14 @@ export class LocalAuthStore {
         idx_case_access_user
       ON case_access(user_id, case_id);
 
+      CREATE TABLE IF NOT EXISTS case_team_assignments (
+        case_id TEXT NOT NULL REFERENCES cases(case_id) ON DELETE CASCADE,
+        group_id TEXT NOT NULL,
+        assigned_by_user_id TEXT NOT NULL,
+        assigned_at TEXT NOT NULL,
+        PRIMARY KEY(case_id, group_id)
+      ) STRICT;
+
       INSERT OR IGNORE INTO auth_schema(version)
       VALUES (2);
 
@@ -900,6 +908,50 @@ export class LocalAuthStore {
             role: textValue(row.role, "role"),
             canReidentify: numberValue(row.can_reidentify, "can_reidentify") === 1
         }));
+    }
+    listCasePeopleForUser(userId) {
+        return this.db.prepare(`
+      WITH visible AS (
+        SELECT access.case_id, access.user_id, access.role
+        FROM case_access access
+        JOIN cases c ON c.case_id = access.case_id AND c.case_kind = 'MATTER'
+        JOIN users caller ON caller.user_id = access.user_id AND caller.status = 'ACTIVE'
+        WHERE access.user_id = ?
+      ),
+      members AS (
+        SELECT case_id, user_id FROM visible
+        UNION ALL
+        SELECT access.case_id, access.user_id
+        FROM visible
+        JOIN case_access access ON access.case_id = visible.case_id
+        WHERE visible.role = 'OWNER' AND access.user_id <> visible.user_id
+      )
+      SELECT u.user_id AS userId, u.display_name AS displayName,
+             u.login_name AS loginName, members.case_id AS caseId
+      FROM members
+      JOIN users u ON u.user_id = members.user_id AND u.status = 'ACTIVE'
+    `).all(userId);
+    }
+    listCaseTeamAssignmentsForOwner(userId) {
+        return this.db.prepare(`
+      SELECT t.case_id AS caseId, t.group_id AS groupId
+      FROM case_access a
+      JOIN case_team_assignments t ON t.case_id = a.case_id
+      WHERE a.user_id = ? AND a.role = 'OWNER'
+      ORDER BY t.case_id, t.group_id
+    `).all(userId);
+    }
+    addCaseTeamAssignment(caseId, groupId, userId, assignedAt) {
+        this.db.prepare(`
+      INSERT INTO case_team_assignments (case_id, group_id, assigned_by_user_id, assigned_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT(case_id, group_id) DO NOTHING
+    `).run(caseId, groupId, userId, assignedAt);
+    }
+    removeCaseTeamAssignment(caseId, groupId) {
+        this.db.prepare(`
+      DELETE FROM case_team_assignments WHERE case_id = ? AND group_id = ?
+    `).run(caseId, groupId);
     }
     getCaseAccess(caseId, userId) {
         const row = this.db.prepare(`

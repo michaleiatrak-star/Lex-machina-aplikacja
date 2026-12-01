@@ -11,8 +11,8 @@ const server = read("app/lex-runtime/src/http/server.ts");
 const store = read("app/lex-runtime/src/auth/store.ts");
 const types = read("app/lex-runtime/src/auth/types.ts");
 const crypto = read("app/lex-runtime/src/auth/crypto.ts");
-const authUi = read("app/lex-web/src/AuthApp.tsx");
-const securityUi = read("app/lex-web/src/AccountSecurityPanel.tsx");
+const authUi = read("app/lex-web/src/features/auth/AuthApp.tsx");
+const securityUi = read("app/lex-web/src/features/settings/AccountSecurityPanel.tsx");
 const test = read("app/lex-runtime/tests/g37b-password-setup.test.ts");
 const checks = {
     explicitPendingState: types.includes("passwordSetupPending?: boolean") &&

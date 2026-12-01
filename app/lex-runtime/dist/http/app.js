@@ -24,6 +24,7 @@ import { PERSON_CASES } from "../privacy/person-morphology.js";
 import { FORMAT_MEDIA_TYPE, LocalOfficeEditor, editableMediaType } from "../office-edit.js";
 import { anonymizeDocx } from "../docx-anonymize.js";
 import { deanonymizeModel } from "../deanonymize-file.js";
+import { portableDocumentTokens } from "../portable-document-tokens.js";
 import { decodePlainText } from "../document-service.js";
 import { ProcessingProgressRegistry, progressIdFrom } from "../processing-progress.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -1071,7 +1072,7 @@ function parseSessionRequest(body) {
     };
 }
 // Returns the values restored from the documents' vaults (real data).
-function restoreSessionDocumentAliases(result, documentService) {
+function restoreSessionDocumentAliases(result, documentService, canRestore = () => true) {
     const restored = [];
     if (!documentService
         ?.deanonymize) {
@@ -1085,7 +1086,7 @@ function restoreSessionDocumentAliases(result, documentService) {
     const restoreText = (text) => text.replace(/\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g, (token, documentNumber, kind, sequence, requestedCase) => {
         const index = Number(documentNumber) - 1;
         const documentId = documentIds[index];
-        if (!documentId) {
+        if (!documentId || !canRestore(documentId)) {
             return token;
         }
         // The case a model asked for travels with the token to the local vault.
@@ -1149,6 +1150,7 @@ async function refreshDocumentCitations(args) {
         return 0;
     }
     for (const citation of citations) {
+        let protectedOnly = false;
         if (citation.caseId &&
             args.caseAccessService &&
             args.documentService.restoreDocument) {
@@ -1157,6 +1159,9 @@ async function refreshDocumentCitations(args) {
             }
             args.caseAccessService.assertAccess(args.actor, citation.caseId, "ANALYZE");
             const caseView = args.caseAccessService.openCase(args.actor, citation.caseId);
+            protectedOnly = !caseView.canReidentify;
+            if (protectedOnly && !args.documentService.protectedTextVersion)
+                throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
             await args.caseAccessService
                 .withCaseDataKey(args.actor, citation.caseId, "ANALYZE", (caseDataKey) => args.documentService
                 .restoreDocument({
@@ -1172,7 +1177,7 @@ async function refreshDocumentCitations(args) {
             chunkIndices: [
                 citation.chunkIndex
             ]
-        });
+        }, { protectedOnly });
         const chunk = refreshed.chunks.find((item) => item.index ===
             citation.chunkIndex);
         if (!chunk) {
@@ -1242,6 +1247,8 @@ function createCaseSignatureSearch(args) {
     return {
         search: async (query, limit) => {
             const caseView = args.caseAccessService.openCase(args.actor, args.caseId);
+            if (!caseView.canReidentify)
+                return [];
             return await args.caseAccessService.withCaseDataKey(args.actor, args.caseId, "ANALYZE", (caseDataKey) => args.caseKnowledgeSearch.search({ caseId: args.caseId, caseDataKey, keyVersion: caseView.keyVersion, query, limit, reviewedOnly: true }));
         }
     };
@@ -1249,6 +1256,8 @@ function createCaseSignatureSearch(args) {
 function createCaseFileAccess(args) {
     const withKey = async (work) => {
         const caseView = args.caseAccessService.openCase(args.actor, args.caseId);
+        if (!caseView.canReidentify)
+            throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
         return await args.caseAccessService.withCaseDataKey(args.actor, args.caseId, "ANALYZE", (caseDataKey) => work(caseDataKey, caseView.keyVersion));
     };
     // Restored locally once per turn: its key turns the document's aliases in
@@ -1259,6 +1268,7 @@ function createCaseFileAccess(args) {
             return;
         await args.documentService.restoreDocument({ caseId: args.caseId, documentId, caseDataKey, keyVersion });
         restored.add(documentId);
+        args.onDocumentLoaded(documentId);
     };
     return {
         caseId: args.caseId,
@@ -2340,6 +2350,22 @@ export function createLexHttpApp(options) {
             }
         }
     });
+    app.get("/api/cases/people-filter", (_req, res) => {
+        const service = options.caseAccessService;
+        if (!service?.listCaseFilterPeople) {
+            res.status(503).json({ error: "CASE_ACCESS_UNAVAILABLE" });
+            return;
+        }
+        try {
+            const people = service.listCaseFilterPeople(responseAuthContext(res));
+            res.set("Cache-Control", "no-store");
+            res.json({ people });
+        }
+        catch (error) {
+            if (!sendCaseAccessError(res, error))
+                res.status(500).json({ error: "CASE_LIST_FAILED" });
+        }
+    });
     app.get("/api/cases/legacy", async (_req, res) => {
         if (!options.caseAccessService) {
             res.status(503).json({
@@ -2508,31 +2534,45 @@ export function createLexHttpApp(options) {
         const ids = Array.isArray(req.body?.caseIds)
             ? [...new Set(req.body.caseIds.filter((id) => typeof id === "string" && /^case_[a-f0-9]{32}$/u.test(id)))].slice(0, 100)
             : [];
-        if (!options.caseMemoryStore || !options.caseAccessService) {
-            res.json({ cases: ids.map((caseId) => ({ caseId, signature: null, files: null })) });
-            return;
-        }
+        const service = options.caseAccessService;
         const cases = await Promise.all(ids.map(async (caseId) => {
+            const summary = { caseId, signature: null, court: null, files: null };
+            if (!service)
+                return summary;
+            // Reuse the access panel's MANAGE check before reading any participant metadata.
             try {
-                const memory = await withCaseMemory(res, caseId, "ANALYZE", (key) => options.caseMemoryStore.getCaseMemory(key));
-                // The case's files where the case keeps them: the encrypted store (with the case's data key,
-                // read like the case's own file list) or the legacy plain store (a list showed 0 for every case).
-                let files = null;
-                if (options.secureCaseUploadStore) {
-                    const context = responseAuthContext(res);
-                    const caseView = options.caseAccessService.openCase(context, caseId);
-                    const service = options.caseAccessService;
-                    const list = (caseDataKey) => options.secureCaseUploadStore.listUploads({ caseId, caseDataKey, keyVersion: caseView.keyVersion });
-                    files = (service.withCaseDataKeyForRead ? await service.withCaseDataKeyForRead(context, caseId, list) : await service.withCaseDataKey(context, caseId, "READ", list)).length;
-                }
-                else if (options.caseFileStore?.listUploads) {
-                    files = (await options.caseFileStore.listUploads(caseId)).length;
-                }
-                return { caseId, signature: memory.court?.sygnatura ?? null, court: memory.court?.nazwa ?? null, files };
+                const access = service.listAccess(responseAuthContext(res), caseId);
+                const shared = access.filter((entry) => entry.role !== "OWNER");
+                summary.team = {
+                    owner: access.find((entry) => entry.role === "OWNER")?.user.displayName ?? null,
+                    people: shared.slice(0, 2).map((entry) => ({ name: entry.user.displayName, role: entry.role })),
+                    sharedCount: shared.length
+                };
             }
             catch {
-                return { caseId, signature: null, court: null, files: null };
+                // Team details are optional and independent of permission to read the case.
             }
+            if (!options.caseMemoryStore)
+                return summary;
+            try {
+                const memory = await withCaseMemory(res, caseId, "ANALYZE", (key) => options.caseMemoryStore.getCaseMemory(key));
+                // Secure files must be counted with the same data key as the case file list.
+                if (options.secureCaseUploadStore) {
+                    const context = responseAuthContext(res);
+                    const caseView = service.openCase(context, caseId);
+                    const list = (caseDataKey) => options.secureCaseUploadStore.listUploads({ caseId, caseDataKey, keyVersion: caseView.keyVersion });
+                    summary.files = (service.withCaseDataKeyForRead ? await service.withCaseDataKeyForRead(context, caseId, list) : await service.withCaseDataKey(context, caseId, "READ", list)).length;
+                }
+                else if (options.caseFileStore?.listUploads) {
+                    summary.files = (await options.caseFileStore.listUploads(caseId)).length;
+                }
+                summary.signature = memory.court?.sygnatura ?? null;
+                summary.court = memory.court?.nazwa ?? null;
+            }
+            catch {
+                // Inaccessible case data is represented by nulls.
+            }
+            return summary;
         }));
         res.set("Cache-Control", "no-store");
         res.json({ cases });
@@ -2891,7 +2931,8 @@ export function createLexHttpApp(options) {
                 keyVersion: caseView
                     .keyVersion,
                 query,
-                limit
+                limit,
+                shareableOnly: !caseView.canReidentify
             }));
             res.json({
                 caseId,
@@ -2981,6 +3022,40 @@ export function createLexHttpApp(options) {
             res.status(403).json({ error: "AUTHORIZATION_DENIED" });
             return false;
         };
+        // A group ID can outlive its directory entry. Only current groups appear in the active list.
+        if (access.listCaseTeamAssignments && access.setCaseTeamAssignment) {
+            app.get("/api/case-team-assignments", async (_req, res) => {
+                try {
+                    const context = responseAuthContext(res);
+                    const teams = (await groups.list()).map(({ groupId, name }) => ({ groupId, name }));
+                    const currentGroupIds = new Set(teams.map((team) => team.groupId));
+                    const assignments = access.listCaseTeamAssignments(context)
+                        .filter(({ groupId }) => currentGroupIds.has(groupId));
+                    res.set("Cache-Control", "no-store");
+                    res.json({ teams, assignments });
+                }
+                catch (error) {
+                    groupError(res, error);
+                }
+            });
+            const changeAssignment = (assigned) => async (req, res) => {
+                try {
+                    const context = responseAuthContext(res);
+                    const caseId = String(req.params.caseId ?? "");
+                    const groupId = String(req.params.groupId ?? "");
+                    access.assertAccess(context, caseId, "MANAGE");
+                    if (assigned)
+                        await groups.get(groupId);
+                    access.setCaseTeamAssignment(context, caseId, groupId, assigned);
+                    res.json({ assigned });
+                }
+                catch (error) {
+                    groupError(res, error);
+                }
+            };
+            app.put("/api/cases/:caseId/team-assignments/:groupId", changeAssignment(true));
+            app.delete("/api/cases/:caseId/team-assignments/:groupId", changeAssignment(false));
+        }
         // Every signed-in user sees the groups (to share a case); only an administrator changes them.
         app.get("/api/user-groups", async (_req, res) => {
             try {
@@ -3290,6 +3365,8 @@ export function createLexHttpApp(options) {
                                         .map((chunk) => chunk.index),
                                     anonymized: restored.privacy.findings > 0,
                                     sharedKey: options.documentService.usesSharedKey?.(restored.documentId) ?? false,
+                                    ...(restored.privacy.reviewed === true && restored.privacy.shareableMaskedText === true
+                                        ? { shareableMaskedText: true } : {}),
                                     ...(restored.privacy.reviewed === false ? { reviewed: false } : {})
                                 }
                             };
@@ -3362,6 +3439,7 @@ export function createLexHttpApp(options) {
         }
         try {
             const context = responseAuthContext(res);
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             options.caseAccessService
                 .assertAccess(context, caseId, "WRITE");
             const caseView = options.caseAccessService
@@ -3562,7 +3640,7 @@ export function createLexHttpApp(options) {
     // The anonymized version of a case document with its key; edits change
     // both at once (add a value to the anonymization, take one out, correct
     // case forms). Local only - nothing here goes to a model.
-    async function withRestoredDocument(req, res, access, action) {
+    async function withRestoredDocument(req, res, access, action, readProtectedOnly = false) {
         const caseId = String(req.params.caseId ?? "").trim();
         const documentId = String(req.params.documentId ?? "").trim();
         const service = options.documentService;
@@ -3582,14 +3660,20 @@ export function createLexHttpApp(options) {
         try {
             const context = responseAuthContext(res);
             options.caseAccessService.assertAccess(context, caseId, access);
+            if (!readProtectedOnly)
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
-            const result = await options.caseAccessService.withCaseDataKey(context, caseId, access, async (caseDataKey) => {
+            const result = await options.caseAccessService.withCaseDataKey(context, caseId, readProtectedOnly ? access : "REIDENTIFY", async (caseDataKey) => {
                 await service.restoreDocument({ caseId, documentId, caseDataKey, keyVersion: caseView.keyVersion });
-                return await action({
+                const version = await action({
                     caseId,
                     documentId,
                     security: { caseId, caseDataKey, keyVersion: caseView.keyVersion }
                 });
+                if (readProtectedOnly)
+                    return version;
+                const tokens = portableDocumentTokens(caseDataKey, caseId, documentId, version.entries);
+                return { ...version, portableTokenSignatures: tokens.signatures() };
             });
             res.setHeader("Cache-Control", "no-store");
             res.json(result);
@@ -3600,6 +3684,10 @@ export function createLexHttpApp(options) {
             const code = error instanceof Error ? error.message : "";
             if (code === "ENOENT" || code.endsWith("NOT_FOUND") || code === "UNKNOWN_LOCAL_DOCUMENT") {
                 res.status(404).json({ error: code === "ENOENT" ? "DOCUMENT_NOT_FOUND" : code });
+                return;
+            }
+            if (code === "SHAREABLE_PROTECTED_TEXT_REQUIRED") {
+                res.status(403).json({ error: code });
                 return;
             }
             if (code.startsWith("PRIVACY_EDIT_") || code.startsWith("PRIVACY_KEY_")) {
@@ -3615,6 +3703,11 @@ export function createLexHttpApp(options) {
         "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "CUSTOM"
     ]);
     app.get("/api/cases/:caseId/documents/:documentId/anonymized", (req, res) => withRestoredDocument(req, res, "ANALYZE", async ({ documentId }) => options.documentService.anonymizedVersion(documentId)));
+    app.get("/api/cases/:caseId/documents/:documentId/protected-text", (req, res) => withRestoredDocument(req, res, "ANALYZE", async ({ documentId }) => {
+        if (!options.documentService.protectedTextVersion)
+            throw new Error("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+        return options.documentService.protectedTextVersion(documentId);
+    }, true));
     app.post("/api/cases/:caseId/documents/:documentId/anonymized/protect", (req, res) => withRestoredDocument(req, res, "WRITE", async ({ documentId, security }) => {
         const text = typeof req.body?.text === "string" ? req.body.text : "";
         const kind = String(req.body?.kind ?? "");
@@ -3674,7 +3767,7 @@ export function createLexHttpApp(options) {
         const uploadId = String(req.params.uploadId ?? "").trim();
         const documentId = String(req.body?.documentId ?? "").trim();
         const service = options.documentService;
-        if (!service?.restoreDocument || !service.restoreText || !options.caseAccessService || !options.secureCaseUploadStore) {
+        if (!service?.restoreDocument || !service.restoreText || !service.privacyKey || !options.caseAccessService || !options.secureCaseUploadStore) {
             res.status(503).json({ error: "FILE_DEANONYMIZATION_UNAVAILABLE" });
             return;
         }
@@ -3687,6 +3780,7 @@ export function createLexHttpApp(options) {
         try {
             const context = responseAuthContext(res);
             options.caseAccessService.assertAccess(context, caseId, "WRITE");
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
             const result = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", async (caseDataKey) => {
                 const store = options.secureCaseUploadStore;
@@ -3696,7 +3790,10 @@ export function createLexHttpApp(options) {
                     throw new Error("STORED_UPLOAD_NOT_FOUND");
                 const mediaType = upload.mediaType.split(";")[0].trim().toLowerCase();
                 await service.restoreDocument({ caseId, documentId, caseDataKey, keyVersion });
-                const restore = (text) => service.restoreText(documentId, text);
+                const currentRestorer = () => {
+                    const tokens = portableDocumentTokens(caseDataKey, caseId, documentId, service.privacyKey(documentId, true));
+                    return (text) => service.restoreText(documentId, tokens.unbind(text));
+                };
                 const data = await store.readUploadPayload({
                     caseId,
                     uploadId,
@@ -3712,13 +3809,13 @@ export function createLexHttpApp(options) {
                     if (editable && editable !== "text/csv" && editable !== "text/tab-separated-values") {
                         const editor = new LocalOfficeEditor();
                         const model = await editor.read(data, editable);
-                        const restored = deanonymizeModel(model, restore);
+                        const restored = deanonymizeModel(model, currentRestorer());
                         const format = editable.includes("opendocument") ? "odt" : editable.includes("wordprocessing") ? "docx" : "xlsx";
                         output = await editor.write(format, restored.model);
                         ({ count, unresolved } = restored);
                     }
                     else if (/^text\//.test(mediaType) || /\.(txt|md|markdown|csv|tsv)$/i.test(upload.filename)) {
-                        const restored = restore(decodePlainText(data));
+                        const restored = currentRestorer()(decodePlainText(data));
                         output = Buffer.from(restored.text, "utf8");
                         ({ count, unresolved } = restored);
                     }
@@ -3778,7 +3875,7 @@ export function createLexHttpApp(options) {
         const uploadId = String(req.params.uploadId ?? "").trim();
         const documentId = String(req.body?.documentId ?? "").trim();
         const service = options.documentService;
-        if (!service?.restoreDocument || !service.anonymizedDocxPlan || !options.caseAccessService || !options.secureCaseUploadStore) {
+        if (!service?.restoreDocument || !service.anonymizedDocxPlan || !service.privacyKey || !options.caseAccessService || !options.secureCaseUploadStore) {
             res.status(503).json({ error: "DOCX_ANONYMIZED_UNAVAILABLE" });
             return;
         }
@@ -3789,6 +3886,7 @@ export function createLexHttpApp(options) {
         try {
             const context = responseAuthContext(res);
             options.caseAccessService.assertAccess(context, caseId, "ANALYZE");
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
             const result = await options.caseAccessService.withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => {
                 const store = options.secureCaseUploadStore;
@@ -3800,9 +3898,16 @@ export function createLexHttpApp(options) {
                     throw new Error("DOCX_ANONYMIZED_MEDIA_UNSUPPORTED");
                 await service.restoreDocument({ caseId, documentId, caseDataKey, keyVersion });
                 const plan = service.anonymizedDocxPlan(documentId);
+                const tokens = portableDocumentTokens(caseDataKey, caseId, documentId, service.privacyKey(documentId, true));
+                const portablePlan = {
+                    ...plan,
+                    expected: tokens.bind(plan.expected),
+                    replacements: plan.replacements.map(([start, end, text]) => [start, end, tokens.bind(text)]),
+                    values: plan.values.map(([value, token]) => [value, tokens.bind(token)])
+                };
                 const data = await store.readUploadPayload({ caseId, uploadId, caseDataKey, keyVersion, maxBytes: 64 * 1024 * 1024 });
                 try {
-                    const output = await anonymizeDocx(data, plan);
+                    const output = await anonymizeDocx(data, portablePlan);
                     const dot = upload.filename.lastIndexOf(".");
                     return {
                         filename: `${dot > 0 ? upload.filename.slice(0, dot) : upload.filename} (zanonimizowany).docx`,
@@ -3871,6 +3976,7 @@ export function createLexHttpApp(options) {
         try {
             const context = responseAuthContext(res);
             options.caseAccessService.assertAccess(context, caseId, "ANALYZE");
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
             await options.caseAccessService.withCaseDataKey(context, caseId, "ANALYZE", (caseDataKey) => options.documentService.restoreDocument({
                 caseId,
@@ -4479,6 +4585,7 @@ export function createLexHttpApp(options) {
                 const filename = decodeUploadFilename(req.get("x-lex-filename"));
                 if (options.caseAccessService) {
                     const context = responseAuthContext(res);
+                    options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                     options.caseAccessService
                         .assertAccess(context, caseId, "WRITE");
                     if (options
@@ -4628,6 +4735,7 @@ export function createLexHttpApp(options) {
                 const filename = decodeUploadFilename(req.get("x-lex-filename"));
                 if (options.caseAccessService) {
                     const context = responseAuthContext(res);
+                    options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                     options.caseAccessService
                         .assertAccess(context, caseId, "WRITE");
                     if (options
@@ -4767,6 +4875,7 @@ export function createLexHttpApp(options) {
                 if (!caseId)
                     throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
                 const context = responseAuthContext(res);
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                 options.caseAccessService.assertAccess(context, caseId, "ANALYZE");
                 const caseView = options.caseAccessService.openCase(context, caseId);
                 scan = await options.caseAccessService.withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => await documentService.pageScan(documentId, page, { caseId, caseDataKey, keyVersion: caseView.keyVersion }));
@@ -4816,6 +4925,7 @@ export function createLexHttpApp(options) {
                 if (!caseId)
                     throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
                 const context = responseAuthContext(res);
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                 options.caseAccessService.assertAccess(context, caseId, "ANALYZE");
                 const caseView = options.caseAccessService.openCase(context, caseId);
                 result = await options.caseAccessService.withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => await documentService.visionReadPage(documentId, page, { caseId, caseDataKey, keyVersion: caseView.keyVersion }));
@@ -4864,6 +4974,7 @@ export function createLexHttpApp(options) {
                 if (!caseId)
                     throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
                 const context = responseAuthContext(res);
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                 const caseView = options.caseAccessService.openCase(context, caseId);
                 result = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", async (caseDataKey) => await documentService.editPage(documentId, page, text, {
                     caseId,
@@ -4905,6 +5016,7 @@ export function createLexHttpApp(options) {
         }
         try {
             const context = responseAuthContext(res);
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
             const progressId = progressIdFrom(req.get("x-lex-progress"));
             const result = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", async (caseDataKey) => service.correct(documentId, {
@@ -4945,6 +5057,7 @@ export function createLexHttpApp(options) {
         }
         try {
             const context = responseAuthContext(res);
+            options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
             const caseView = options.caseAccessService.openCase(context, caseId);
             const progressId = progressIdFrom(req.get("x-lex-progress"));
             const result = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", async (caseDataKey) => service.detect(documentId, {
@@ -5008,6 +5121,7 @@ export function createLexHttpApp(options) {
                     throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
                 }
                 const context = responseAuthContext(res);
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                 const caseView = options.caseAccessService
                     .openCase(context, caseId);
                 result =
@@ -5231,6 +5345,7 @@ export function createLexHttpApp(options) {
                 options
                     .caseAccessService
                     .assertAccess(context, caseId, "ANALYZE");
+                options.caseAccessService.assertAccess(context, caseId, "REIDENTIFY");
                 if (options
                     .documentService
                     .restoreDocument) {
@@ -6398,11 +6513,14 @@ export function createLexHttpApp(options) {
                     }
                     options.caseAccessService
                         .assertAccess(context, caseId, "ANALYZE");
+                    const caseView = options.caseAccessService.openCase(context, caseId);
+                    const protectedOnly = !caseView.canReidentify;
+                    if (protectedOnly && !options.documentService.protectedTextVersion) {
+                        throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
+                    }
                     if (options
                         .documentService
                         .restoreDocument) {
-                        const caseView = options.caseAccessService
-                            .openCase(context, caseId);
                         await options
                             .caseAccessService
                             .withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => await options
@@ -6423,7 +6541,7 @@ export function createLexHttpApp(options) {
                             .documentId,
                         chunkIndices: selection
                             .chunkIndices
-                    }, { remote, ...(evidence ? { images: evidence } : {}) });
+                    }, { remote, protectedOnly, ...(!protectedOnly && evidence ? { images: evidence } : {}) });
                     const pickedPurpose = caseId === firmCaseId ? (await firmPurposesOf(res, caseId)).get(resolved.documentId) : undefined;
                     picked.push({
                         caseId,
@@ -6926,6 +7044,12 @@ export function createLexHttpApp(options) {
             }
         }
         try {
+            const caseAllowsReidentification = () => !options.caseAccessService || !knowledge.caseId ||
+                options.caseAccessService.openCase(responseAuthContext(res), knowledge.caseId).canReidentify;
+            if (!caseAllowsReidentification()) {
+                knowledge.includeCase = false;
+                delete request.restoreDocumentToken;
+            }
             const sessionAttachments = [];
             // The firm workspace: its documents are firm material, not case files.
             const firmCaseId = attachments.length > 0 || firmTemplates.length > 0
@@ -6937,6 +7061,21 @@ export function createLexHttpApp(options) {
             if (!selectedAttachments)
                 return;
             sessionAttachments.push(...selectedAttachments);
+            const caseFileDocuments = new Set();
+            const canRestoreDocument = (documentId) => {
+                if (!options.caseAccessService)
+                    return true;
+                if (!caseAllowsReidentification())
+                    return false;
+                const sources = sessionAttachments.filter((item) => item.documentId === documentId);
+                if (!sources.length)
+                    return caseFileDocuments.has(documentId);
+                return sources.every((item) => item.caseId &&
+                    options.caseAccessService.openCase(responseAuthContext(res), item.caseId).canReidentify);
+            };
+            const restoreToken = request.restoreDocumentToken;
+            if (restoreToken)
+                request.restoreDocumentToken = (documentId, token) => canRestoreDocument(documentId) ? restoreToken(documentId, token) : token;
             if (knowledge.includeCase ||
                 knowledge.includeFirm) {
                 if (!options.caseAccessService ||
@@ -6991,6 +7130,8 @@ export function createLexHttpApp(options) {
                 for (const source of knowledgeSources) {
                     const caseView = options.caseAccessService
                         .openCase(context, source.caseId);
+                    if (!caseView.canReidentify)
+                        continue;
                     const hits = await options
                         .caseAccessService
                         .withCaseDataKey(context, source.caseId, "ANALYZE", async (caseDataKey) => await options
@@ -7065,16 +7206,17 @@ export function createLexHttpApp(options) {
                     .filter((value) => Boolean(value) && value !== firmCaseId))
             ];
             if (attachmentCases.length === 1 &&
+                caseAllowsReidentification() &&
                 options.caseAccessService &&
                 options.documentService?.sharedKeyState) {
                 const sharedCaseId = attachmentCases[0];
                 const context = responseAuthContext(res);
                 const caseView = options.caseAccessService.openCase(context, sharedCaseId);
-                const shared = await options.caseAccessService.withCaseDataKey(context, sharedCaseId, "ANALYZE", (caseDataKey) => options.documentService.sharedKeyState({
+                const shared = caseView.canReidentify ? await options.caseAccessService.withCaseDataKey(context, sharedCaseId, "ANALYZE", (caseDataKey) => options.documentService.sharedKeyState({
                     caseId: sharedCaseId,
                     caseDataKey,
                     keyVersion: caseView.keyVersion
-                }));
+                })) : null;
                 if (shared && shared.members.size > 0) {
                     request.privacySeed = shared.snapshot;
                     sharedMembers = shared.members;
@@ -7290,6 +7432,7 @@ export function createLexHttpApp(options) {
                     caseAccessService: options.caseAccessService,
                     caseKnowledgeSearch: options.caseKnowledgeSearch,
                     documentService: options.documentService,
+                    onDocumentLoaded: (documentId) => caseFileDocuments.add(documentId),
                     sharedMembers: attachmentCases.length === 1 && attachmentCases[0] === knowledge.caseId ? sharedMembers : null
                 });
             }
@@ -8147,7 +8290,8 @@ export function createLexHttpApp(options) {
                             .checkpoints
                     }
                 };
-                restoreSessionDocumentAliases(response, options.documentService);
+                if (caseAllowsReidentification())
+                    restoreSessionDocumentAliases(response, options.documentService, canRestoreDocument);
                 res.json(response);
                 return;
             }
@@ -8686,7 +8830,9 @@ export function createLexHttpApp(options) {
                     }
                 };
             }
-            const restoredFromDocuments = restoreSessionDocumentAliases(result, options.documentService);
+            const restoredFromDocuments = caseAllowsReidentification()
+                ? restoreSessionDocumentAliases(result, options.documentService, canRestoreDocument)
+                : [];
             if (appliedTemplate)
                 result.firmTemplateApplied = appliedTemplate;
             // A chronology result is kept as the case's timeline (case memory) for the later work.
@@ -8969,6 +9115,10 @@ export function createLexHttpApp(options) {
                     error: error.message,
                     ...error.details
                 });
+                return;
+            }
+            if (error instanceof Error && error.message === "SHAREABLE_PROTECTED_TEXT_REQUIRED") {
+                res.status(403).json({ error: error.message });
                 return;
             }
             if (error instanceof Error && error.message === "DOCUMENT_NOT_REVIEWED") {

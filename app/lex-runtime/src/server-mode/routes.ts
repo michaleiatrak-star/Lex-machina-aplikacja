@@ -14,6 +14,7 @@ import { isLoopbackAddress, type BrowserAccess } from "../http/browser-access.js
  * keys of the desktop (the admin sets global keys under /api/server-mode/provider-keys).
  */
 const LOCAL_ONLY: Array<{ method?: string; path: RegExp; when?: (req: Request) => boolean }> = [
+  { path: /^\/api\/document-components(?:\/|$)/ },
   { path: /^\/api\/provider-accounts(?:\/|$)/ },
   { path: /^\/api\/admin\/provider-accounts(?:\/|$)/ },
   { path: /^\/api\/admin\/providers\/[^/]+\/credential$/ },

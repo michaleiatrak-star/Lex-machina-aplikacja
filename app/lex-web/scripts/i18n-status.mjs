@@ -8,11 +8,12 @@
 //   node scripts/i18n-status.mjs --check  fail when status.json is out of date
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const scriptFile = fileURLToPath(import.meta.url);
+const root = path.resolve(path.dirname(scriptFile), "..");
 const src = path.join(root, "src");
-const localesDir = path.join(src, "locales");
 const POLISH = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]|\b(?:i|w|z|na|do|nie|się|jest|oraz|lub|dla|przez|od|po)\b/u;
 // Attributes whose text the user reads.
 const SHOWN_ATTRIBUTES = new Set(["title", "placeholder", "aria-label", "alt", "label", "aria-description"]);
@@ -63,22 +64,49 @@ export function measure(file, code) {
   return { keys: [...keys], untranslated };
 }
 
-export function buildStatus() {
+function componentPaths(directory) {
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const file = path.join(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...componentPaths(file));
+    } else if (entry.isFile() && entry.name.endsWith(".tsx") && !entry.name.includes(".test.")) {
+      files.push(file);
+    }
+  }
+  return files;
+}
+
+function compareNames(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+export function buildStatus(sourceDir = src) {
+  const localesDir = path.join(sourceDir, "locales");
   const catalogs = Object.fromEntries(
     fs
       .readdirSync(localesDir)
       .filter((name) => /^[a-z]{2,3}\.json$/u.test(name))
+      .sort()
       .map((name) => [name.replace(/\.json$/u, ""), JSON.parse(fs.readFileSync(path.join(localesDir, name), "utf8"))])
   );
   // Every interface language (i18n.ts LOCALES), also those without a catalog yet.
-  const declared = [...fs.readFileSync(path.join(src, "i18n.ts"), "utf8").matchAll(/\{ code: "([a-z]{2,3})", native:/gu)].map((match) => match[1]);
+  const declared = [...fs.readFileSync(path.join(sourceDir, "i18n.ts"), "utf8").matchAll(/\{ code: "([a-z]{2,3})", native:/gu)].map((match) => match[1]);
   const languages = ["pl", ...declared.filter((code) => code !== "pl")];
-  const components = fs
-    .readdirSync(src)
-    .filter((name) => name.endsWith(".tsx") && !name.includes(".test."))
-    .sort()
-    .map((name) => {
-      const { keys, untranslated } = measure(name, fs.readFileSync(path.join(src, name), "utf8"));
+  const files = componentPaths(sourceDir).map((file) => {
+    const name = path.basename(file, ".tsx");
+    const qualifiedName = path.relative(sourceDir, file).split(path.sep).join("/").replace(/\.tsx$/u, "");
+    return { file, name, qualifiedName };
+  });
+  const nameCounts = new Map();
+  for (const { name } of files) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+
+  // Keep the UI label stable when a component moves. Qualify names only when they collide.
+  const components = files
+    .map(({ file, name, qualifiedName }) => ({ file, component: nameCounts.get(name) > 1 ? qualifiedName : name }))
+    .sort((left, right) => compareNames(left.component, right.component))
+    .map(({ file, component }) => {
+      const { keys, untranslated } = measure(file, fs.readFileSync(file, "utf8"));
       const translated = Object.fromEntries(
         Object.entries(catalogs).map(([code, catalog]) => [code, keys.filter((key) => typeof catalog[key] === "string" && catalog[key].trim()).length])
       );
@@ -91,7 +119,7 @@ export function buildStatus() {
           return [code, done === 0 ? "wcale" : "częściowo"];
         })
       );
-      return { component: name.replace(/\.tsx$/u, ""), translatable: keys.length, notYetTranslatable: untranslated.length, translated, state };
+      return { component, translatable: keys.length, notYetTranslatable: untranslated.length, translated, state };
     });
   const areas = JSON.parse(fs.readFileSync(path.join(localesDir, "areas.json"), "utf8"));
   const totals = Object.fromEntries(
@@ -100,8 +128,8 @@ export function buildStatus() {
   return { languages, totals, components, areas };
 }
 
-const outFile = path.join(localesDir, "status.json");
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
+const outFile = path.join(src, "locales", "status.json");
+if (process.argv[1] && path.resolve(process.argv[1]) === scriptFile) {
   const text = `${JSON.stringify(buildStatus(), null, 1)}\n`;
   if (process.argv.includes("--check")) {
     const saved = fs.existsSync(outFile) ? fs.readFileSync(outFile, "utf8") : "";

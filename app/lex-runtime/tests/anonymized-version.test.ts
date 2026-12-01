@@ -77,6 +77,29 @@ describe("editing the anonymized version and its key together", () => {
     expect(removed.entries.some((item) => item.kind === "PESEL")).toBe(true);
   });
 
+  it("serves only approved masked text and closes sharing after unmasking or manual text changes", async () => {
+    const raw = "PESEL 44051401359";
+    const first = await processed(raw);
+    expect(() => first.service.protectedTextVersion(first.documentId)).toThrow("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+    await first.service.markReviewed(first.documentId, first.security);
+    const shareable = first.service.protectedTextVersion(first.documentId);
+    expect(shareable).toMatchObject({ entries: [], highlighted: [], modelKey: null, reviewed: true });
+    expect(shareable.chunks[0]!.text).toContain("[PII:PESEL:0001]");
+    expect(JSON.stringify(shareable)).not.toContain("44051401359");
+    await first.service.removeProtection(first.documentId, "[PII:PESEL:0001]", first.security);
+    await first.service.markReviewed(first.documentId, first.security);
+    expect(() => first.service.protectedTextVersion(first.documentId)).toThrow("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+
+    const second = await processed(raw);
+    await second.service.markReviewed(second.documentId, second.security);
+    await second.service.editProtectedText(second.documentId, second.service.protectedTextVersion(second.documentId).chunks[0]!.index, raw, second.security);
+    expect(() => second.service.protectedTextVersion(second.documentId)).toThrow("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+
+    const clear = await processed("Tekst jawny");
+    await clear.service.markReviewed(clear.documentId, clear.security);
+    expect(() => clear.service.protectedTextVersion(clear.documentId)).toThrow("SHAREABLE_PROTECTED_TEXT_REQUIRED");
+  });
+
   it("refuses text that does not occur and never creates an empty token", async () => {
     const { service, documentId, security } = await processed("Umowa zawarta w Krakowie.");
     await expect(service.addProtection(documentId, "Gdańsk", "CUSTOM", security)).rejects.toThrow(
