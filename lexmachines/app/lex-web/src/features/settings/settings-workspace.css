@@ -1,0 +1,309 @@
+.settings-workspace {
+  --lx-page-width: 680px;
+  --lx-page-gap: var(--lx-space-5);
+}
+
+.settings-workspace[data-section="display"] {
+  --lx-page-width: 560px;
+}
+
+.settings-workspace:is(
+  [data-section="users"], [data-section="groups"], [data-section="case-access"],
+  [data-section="server"], [data-section="invoices"], [data-section="courts"],
+  [data-section="models"], [data-section="skills"]
+) {
+  --lx-page-width: 1000px;
+}
+
+.settings-workspace-navigation .chat-settings-nav {
+  position: static;
+  gap: var(--lx-space-0-5);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.settings-workspace-navigation .chat-settings-nav-group {
+  margin-top: 2px;
+  padding: var(--lx-space-1-5) var(--lx-space-2-25) var(--lx-space-0-5);
+  color: var(--lm-t3);
+}
+
+.settings-workspace-navigation .chat-settings-nav button {
+  min-height: var(--lx-button-height, 36px);
+  padding: var(--lx-space-1) var(--lx-space-2);
+  border-radius: var(--lx-radius-control);
+  font-size: var(--lx-text-body);
+  font-weight: 500;
+}
+
+.settings-workspace-navigation .chat-settings-nav button[aria-current="page"] {
+  border-color: var(--lm-l7);
+  background: var(--lm-s3);
+  color: var(--lm-t64);
+  font-weight: 700;
+}
+
+.settings-workspace-navigation .chat-settings-nav button:focus-visible {
+  outline: 2px solid var(--lx-focus);
+  outline-offset: 2px;
+}
+
+.settings-workspace .chat-settings-content > :is(.lx-panel, .admin-users-panel),
+.settings-workspace :is(.chat-settings-section-stack, .chat-settings-grid) > :is(.lx-panel, .account-security-panel) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.settings-workspace .chat-settings-section-stack {
+  gap: var(--lx-space-6);
+}
+
+.settings-workspace .chat-settings-section-stack > :is(.lx-panel, .account-security-panel) + :is(.lx-panel, .account-security-panel) {
+  padding-block-start: var(--lx-space-6);
+  border-block-start: 1px solid var(--lx-line);
+  border-radius: 0;
+}
+
+.settings-workspace .chat-settings-section-stack > .account-security-panel {
+  position: static;
+}
+
+.settings-workspace .account-security-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lx-space-5);
+}
+
+.settings-workspace .account-security-grid > div {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.settings-workspace .account-security-grid > div + div {
+  padding-block-start: var(--lx-space-5);
+  border-block-start: 1px solid var(--lx-line);
+  border-radius: 0;
+}
+
+.settings-workspace .chat-settings-content :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-workspace-section-picker {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  .settings-workspace-navigation .chat-settings-nav {
+    display: grid;
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-workspace-navigation {
+    display: none;
+  }
+
+  .settings-workspace-section-picker {
+    display: grid;
+    gap: var(--lx-space-1-25);
+    color: var(--lm-t3);
+    font-size: var(--lx-text-meta);
+    font-weight: 650;
+  }
+
+  .settings-workspace-section-picker select {
+    width: 100%;
+    min-height: var(--lx-field-height, 36px);
+    padding-inline: var(--lx-space-3);
+    border: 1px solid var(--lx-line);
+    border-radius: var(--lx-radius-control);
+    background: var(--lm-s2);
+    color: var(--lm-t2);
+    font-size: var(--lx-text-body);
+  }
+}
+
+.settings-admin-user-list:not([hidden]) {
+  display: grid;
+  gap: var(--lx-space-3);
+}
+
+.settings-admin-user-list[hidden] {
+  display: none;
+}
+
+.settings-account-editor {
+  max-width: none;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.settings-account-editor h3:focus-visible {
+  outline: 2px solid var(--lx-focus);
+  outline-offset: 2px;
+}
+
+.settings-inline-details {
+  display: grid;
+  gap: var(--lx-space-3);
+  min-width: 0;
+  margin-top: var(--lx-space-2);
+}
+
+.settings-inline-details > button,
+.settings-integration-card > button {
+  justify-self: start;
+}
+
+.settings-integration-card {
+  display: grid;
+  gap: var(--lx-space-2);
+}
+
+.settings-workspace .maintenance-panel-embedded {
+  display: grid;
+  gap: var(--lx-space-2);
+}
+
+.settings-workspace .chat-settings-content > .lx-panel > h2,
+.settings-workspace .chat-settings-content > .chat-settings-section-stack > .lx-panel > h2 {
+  margin: 0;
+  color: var(--lx-ink);
+  font-size: var(--lx-text-title);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.settings-workspace .account-profile > .lx-page-header {
+  margin-block-end: var(--lx-space-4);
+}
+
+.settings-workspace .account-security-panel h3,
+.settings-workspace .account-security-grid h4 {
+  font-size: var(--lx-text-section);
+  line-height: 1.35;
+}
+
+.settings-workspace .chat-settings-content .settings-account-editor {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.settings-appearance form {
+  display: grid;
+  gap: var(--lx-space-5);
+  margin-top: var(--lx-space-5);
+  max-width: 560px;
+}
+
+.settings-appearance .translation-status {
+  margin: 0;
+}
+
+.settings-appearance .translation-status[open] {
+  overflow-x: auto;
+}
+
+.settings-user-list-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-2) var(--lx-space-4);
+}
+
+.settings-user-list-controls .admin-users-filters {
+  flex: 1 1 240px;
+  max-width: 360px;
+}
+
+.settings-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-3);
+  padding-top: var(--lx-space-4);
+}
+
+.settings-admin-create-form {
+  max-width: 780px;
+}
+
+.settings-team-table-wrap {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--lx-line);
+  border-radius: var(--lx-radius-panel);
+  background: var(--lm-s1);
+}
+
+.user-groups-panel .settings-team-table-wrap {
+  margin-top: var(--lx-space-4);
+}
+
+.settings-team-table {
+  margin: 0;
+}
+
+.settings-team-table th {
+  white-space: nowrap;
+}
+
+.settings-team-table td small {
+  display: block;
+  color: var(--lm-t3);
+  font-size: var(--lx-text-meta);
+}
+
+.settings-team-table .settings-team-person {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font-weight: 650;
+}
+
+.settings-team-person:hover {
+  text-decoration: underline;
+}
+
+.settings-team-table td:last-child {
+  white-space: nowrap;
+}
+
+.settings-account-state {
+  display: inline-block;
+  padding: var(--lx-space-0-75) var(--lx-space-2);
+  border-radius: 5px;
+  background: var(--lm-s3);
+  color: var(--lm-t3);
+  font-size: var(--lx-text-meta);
+}
+
+.settings-group-actions {
+  display: flex;
+  gap: var(--lx-space-2);
+}
+
+.settings-account-editor .settings-account-fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--lx-space-3) var(--lx-space-4);
+}
+
+.settings-account-fields > :is(button, p) {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 640px) {
+  .settings-account-editor .settings-account-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

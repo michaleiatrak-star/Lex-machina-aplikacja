@@ -1,0 +1,235 @@
+import type { SessionExecutionResponse } from "../../api.js";
+import { checkpointLabel } from "../settings/developer-mode.js";
+import { t } from "../../i18n";
+
+
+// Checkpoint workflows (contract analysis, court analysis, chronology, evidence,
+// witness questioning, process pleading in AUTO and CHECKPOINT mode) go on to the next step by
+// themselves: after a closed step the chat sends the next one, named in the thread.
+// The chain stops on a blocked or empty answer, a step without progress, a step that
+// asks the user (WAIT_FOR_USER_MARKER), the end of the workflow or the user's "Zatrzymaj".
+
+export const WAIT_FOR_USER_MARKER = "[CZEKAM NA ODPOWIEDŹ]";
+export const AUTO_ADVANCE_MAX_STEPS = 24;
+// What the chat sends: the same as a user's "Kontynuuj" (the server takes the step from
+// the case's saved state); the step's name goes to the message's description.
+export const AUTO_ADVANCE_MESSAGE = "Kontynuuj.";
+
+const STEP_LABELS: Record<string, string> = {
+  "AU-F0": "Intake: tryb, dokument i cel",
+  "AU-GAP": "Braki danych (INTAKE-GAP)",
+  "AU-POV": "Weryfikacja podmiotów umowy",
+  "AU-ROUTE": "Wybór modułu dla typu umowy",
+  "AU-A": "Moduł A: identyfikacja dokumentu",
+  "AU-B": "Moduł B: analiza klauzul",
+  "AU-C": "Moduł C: zgodność z prawem",
+  "AU-D": "Moduł D: balans umowy",
+  "AU-F": "Moduł F: raport końcowy",
+  "AU-GENCORE": "Generowanie: rdzeń i tryb redakcji",
+  "AU-GENBUILD": "Generowanie: treść dokumentu",
+  "AU-GENSHARED": "Generowanie: moduły dodatkowe",
+  "AU-HYBRID": "Walidacja hybrydowa",
+  "AU-STRIP": "Usunięcie znaczników weryfikacji",
+  "AU-POST": "Kontrola końcowa",
+  "AU-DISC": "Zastrzeżenie i rejestr kroków",
+  SD_VER_COMPLETE: "Skan kompletności akt",
+  PASS_I_ISOLATION_CLEAN: "Przejście I: mapa faktów",
+  PASS_II_SOURCES_VERIFIED: "Przejście II: kwalifikacja prawna",
+  FIRST_VERIFICATION_COMPLETE: "Przejście III: analiza adversarialna",
+  FINAL_VERIFICATION_COMPLETE: "Przejście IV: autokorekta i weryfikacja",
+  FINAL_GATE_APPROVED: "Bramka przed raportem",
+  FINAL_REPORT_PRESENTED: "Raport końcowy",
+  SITUATIONAL_REPORT_PRESENTED: "Raport sytuacyjny",
+  PROCESS_PLEADING_OFFER_PRESENTED: "Propozycja pisma procesowego",
+  DOCUMENT_INVENTORY_COMPLETE: "Inwentaryzacja dokumentów",
+  THREAD_IDENTIFICATION_COMPLETE: "Wątki prawne",
+  EVENT_EXTRACTION_COMPLETE: "Ekstrakcja zdarzeń",
+  TEMPORAL_GATE_COMPLETE: "Bramka czasowa (OŚ-GATE)",
+  CONTRADICTION_INDEX_COMPLETE: "Indeks sprzeczności",
+  CHRONOLOGY_REPORT_COMPLETE: "Raport chronologiczny"
+};
+
+export function stepLabel(checkpoint: string): string {
+  const label = STEP_LABELS[checkpoint];
+  return label ? `${checkpoint} — ${label}` : checkpoint;
+}
+
+export type WorkflowProgress = {
+  workflow: string;
+  closed: number;
+  next: string | null;
+  // The server already runs several steps per request (process pleading AUTO).
+  serverBatch?: boolean;
+  // CHECKPOINT mode: `next` waits for the user's decision (waiting) or is confirmed by the chat (confirm).
+  waiting?: boolean;
+  confirm?: boolean;
+};
+
+// Process pleading checkpoints the user decides in CHECKPOINT mode (CP-GATE §3C): strategy,
+// batch plan, final review before the file. The rest are confirmed by the chat.
+export const CHECKPOINT_DECISIONS: ReadonlySet<string> = new Set(["CP-1b", "CP-PD", "CP-PEER"]);
+export const CHECKPOINT_CONFIRM_MESSAGE = "tak";
+
+/** Where the turn's checkpoint workflow stands, or null for a turn without one. */
+export function workflowProgress(result: SessionExecutionResponse): WorkflowProgress | null {
+  // A long letter in parts: each part that passed its check is a closed step.
+  if (result.longDocument?.id) {
+    const long = result.longDocument;
+    return { workflow: `Długie pismo „${long.title}”`, closed: long.ok ? long.part : long.part - 1, next: long.next ? `część ${long.next} z ${long.parts}` : null };
+  }
+  if (result.contractWorkflow) {
+    return { workflow: "Analiza umowy", closed: result.contractWorkflow.closedCheckpoints.length, next: result.contractWorkflow.nextCheckpoint };
+  }
+  if (result.courtWorkflow) {
+    return { workflow: "Analiza sądowa", closed: result.courtWorkflow.closedCheckpoints.length, next: result.courtWorkflow.nextCheckpoint };
+  }
+  if (result.chronologyWorkflow) {
+    return { workflow: "Chronologia", closed: result.chronologyWorkflow.closedCheckpoints.length, next: result.chronologyWorkflow.nextCheckpoint };
+  }
+  if (result.orderedCaseWorkflow) {
+    return {
+      workflow: result.orderedCaseWorkflow.workflowId === "WITNESS_QUESTIONING_V1" ? "Przesłuchanie świadka" : "Analiza dowodów",
+      closed: result.orderedCaseWorkflow.closedCheckpoints.length,
+      next: result.orderedCaseWorkflow.nextCheckpoint
+    };
+  }
+  // CHECKPOINT mode (pipeline, TRYB PIPELINE-SZYBKI of shared/CP-GATE.md §3C): an informational
+  // step waiting for confirmation is confirmed by the chat itself ("tak" confirms it and runs the
+  // next one); only a decision step or a step that asks the user waits for the user's reply.
+  if (result.processWorkflow && result.processWorkflow.mode === "CHECKPOINT") {
+    const pw = result.processWorkflow;
+    const closed = Object.values(pw.checkpoints).filter((status) => status === "CLOSED" || status === "NA" || status === "PENDING_CONFIRMATION").length;
+    if (pw.pendingCheckpoint) {
+      return CHECKPOINT_DECISIONS.has(pw.pendingCheckpoint)
+        ? { workflow: "Pismo procesowe", closed, next: pw.pendingCheckpoint, waiting: true }
+        : { workflow: "Pismo procesowe", closed, next: pw.pendingCheckpoint, confirm: true };
+    }
+    const next = pw.stage === "FINAL" ? null : (Object.entries(pw.checkpoints).find(([, status]) => status === "OPEN")?.[0] ?? null);
+    return { workflow: "Pismo procesowe", closed, next };
+  }
+  if (result.processWorkflow && result.processWorkflow.mode === "AUTO") {
+    const closed = Object.values(result.processWorkflow.checkpoints).filter((status) => status === "CLOSED" || status === "NA").length;
+    const next =
+      result.processWorkflow.stage === "FINAL" || result.processWorkflow.pendingCheckpoint
+        ? null
+        : (Object.entries(result.processWorkflow.checkpoints).find(([, status]) => status === "OPEN")?.[0] ?? null);
+    return { workflow: "Pismo procesowe", closed, next, serverBatch: true };
+  }
+  return null;
+}
+
+export type AutoAdvanceDecision =
+  | { advance: true; next: string; label: string; message: string; meta: string }
+  | { advance: false; reason: "NO_WORKFLOW" | "COMPLETE" | "BLOCKED" | "NO_PROGRESS" | "WAITING_FOR_USER" | "LIMIT" };
+
+/**
+ * Whether the chat sends the next step by itself. `closedBefore` is the number of
+ * closed steps before this turn (null for the first turn of a chain).
+ */
+export function autoAdvanceDecision(
+  result: SessionExecutionResponse,
+  closedBefore: number | null,
+  stepsSoFar: number,
+  // The meta of the message that asked for this turn (an automatic repair of a part).
+  askedMeta?: string
+): AutoAdvanceDecision {
+  const progress = workflowProgress(result);
+  if (!progress) return { advance: false, reason: "NO_WORKFLOW" };
+  // A part the gates blocked comes back as a rejected part (its citations to correct): repaired
+  // like a part that failed its own check, not a dead end.
+  const blockedPart = result.status === "BLOCKED" && result.longDocument?.id && !result.longDocument.ok;
+  if (!blockedPart && (result.status !== "DRAFT_PRESENTABLE" || !result.answer?.trim())) return { advance: false, reason: "BLOCKED" };
+  // A long letter: the next part after one that passed; a rejected part is written again once
+  // with its problems, a second rejection waits for the user.
+  const long = result.longDocument;
+  if (long?.id) {
+    if (!long.next) return { advance: false, reason: "COMPLETE" };
+    if (stepsSoFar >= AUTO_ADVANCE_MAX_STEPS) return { advance: false, reason: "LIMIT" };
+    const label = `część ${long.next} z ${long.parts}`;
+    if (long.ok) return { advance: true, next: label, label, message: `Kontynuuj: napisz część ${long.next} z ${long.parts}.`, meta: `automatycznie · ${progress.workflow} · ${label}` };
+    if (askedMeta?.endsWith(`poprawa: ${label}`)) return { advance: false, reason: "NO_PROGRESS" };
+    return { advance: true, next: label, label, message: `Popraw część ${long.next} z ${long.parts}.`, meta: `automatycznie · ${progress.workflow} · poprawa: ${label}` };
+  }
+  if (progress.confirm || progress.waiting) {
+    // The server tells a real question from a report ending with the marker (waitingForUser).
+    if (progress.waiting || result.waitingForUser === true) return { advance: false, reason: "WAITING_FOR_USER" };
+    if (stepsSoFar >= AUTO_ADVANCE_MAX_STEPS) return { advance: false, reason: "LIMIT" };
+    const label = stepLabel(progress.next!);
+    return { advance: true, next: progress.next!, label: `potwierdzenie ${label}`, message: CHECKPOINT_CONFIRM_MESSAGE, meta: `automatycznie · ${progress.workflow} · potwierdzenie ${label}` };
+  }
+  if (result.answer?.includes(WAIT_FOR_USER_MARKER) || result.processAuto?.stopped === "WAITING_FOR_USER") {
+    return { advance: false, reason: "WAITING_FOR_USER" };
+  }
+  if (!progress.next) return { advance: false, reason: "COMPLETE" };
+  // STOP 2 (W2 closed): the draft's file is made from this turn, the chain goes on to W3.
+  if (progress.serverBatch && result.processAuto?.stopped !== "LIMIT_REACHED" && result.processAuto?.stopped !== "STAGE_STOP") return { advance: false, reason: "BLOCKED" };
+  if (closedBefore !== null ? progress.closed <= closedBefore : progress.closed === 0) return { advance: false, reason: "NO_PROGRESS" };
+  if (stepsSoFar >= AUTO_ADVANCE_MAX_STEPS) return { advance: false, reason: "LIMIT" };
+  const label = stepLabel(progress.next);
+  return { advance: true, next: progress.next, label, message: AUTO_ADVANCE_MESSAGE, meta: `automatycznie · ${progress.workflow} · krok ${label}` };
+}
+
+/**
+ * One line for the thread: what was done, what comes next, and what the user does now (user
+ * 2026-11-25: lead the user through the case with the system messages). `plain`: a lawyer's
+ * words, no step codes.
+ */
+export function autoAdvanceNote(result: SessionExecutionResponse, decision: AutoAdvanceDecision, plain = false): string | null {
+  const progress = workflowProgress(result);
+  if (!progress) return null;
+  const long = result.longDocument?.id ? result.longDocument : null;
+  if (long) {
+    const problems = long.ok ? "" : ` Część ${long.part} odrzucona przez walidację: ${long.problems.join("; ")}.`;
+    if (decision.advance) return `${progress.workflow}: część ${long.part} z ${long.parts} ${long.ok ? "sprawdzona i zapisana" : "do poprawy"}.${problems} Następnie: ${decision.label} — uruchamiam automatycznie.`;
+    if (decision.reason === "COMPLETE") return `${progress.workflow}: wszystkie ${long.parts} części sprawdzone i zapisane. Plik powstaje z całości.`;
+    if (decision.reason === "NO_PROGRESS") return `${progress.workflow}:${problems} Poprawa nie pomogła: popraw część ręcznie albo napisz „Popraw część ${long.part} z ${long.parts}”.`;
+  }
+  const name = (checkpoint: string) => (plain && /^CP-/u.test(checkpoint) ? checkpointLabel(checkpoint) : stepLabel(checkpoint));
+  const decisionStep = pleadingDecision(result);
+  const toFile = decisionStep ? ` ${t("Do pliku .docx zostało {remaining} z {total} kroków.", { remaining: decisionStep.remaining, total: decisionStep.total })}` : "";
+  if (decision.advance) {
+    const label = plain && /^CP-/u.test(decision.next) ? checkpointLabel(decision.next) : decision.label;
+    return `${progress.workflow}: ${t("zamknięte kroki {closed}. Następny krok: {step} — uruchamiam automatycznie, nic nie musisz robić.", { closed: progress.closed, step: label })}`;
+  }
+  switch (decision.reason) {
+    case "WAITING_FOR_USER":
+      if (decisionStep) {
+        return `${progress.workflow}: ${t("potrzebna Twoja decyzja — {step}. Przeczytaj propozycję powyżej, potem kliknij „Zatwierdzam, przygotuj pismo” albo napisz, co zmienić.", { step: name(decisionStep.checkpoint) })}${toFile}`;
+      }
+      return `${progress.workflow}: ${t("krok czeka na Twoją odpowiedź. Odpowiedz na pytania powyżej albo napisz „Kontynuuj”, aby iść dalej na założeniach roboczych.")}${progress.next ? ` ${t("Następny krok po odpowiedzi: {step}.", { step: name(progress.next) })}` : ""}`;
+    case "COMPLETE":
+      return `${progress.workflow}: wszystkie kroki zakończone (${progress.closed}).`;
+    case "NO_PROGRESS":
+      return `${progress.workflow}: ${t("krok nie został zamknięty, automatyczne przejście zatrzymane.")}${progress.next ? ` ${t("Aktualny krok: {step}.", { step: name(progress.next) })}` : ""} ${t("Napisz „Kontynuuj”, aby spróbować ponownie, albo dopisz brakującą informację.")}`;
+    case "LIMIT":
+      return `${progress.workflow}: wykonano ${AUTO_ADVANCE_MAX_STEPS} kroków z rzędu. Napisz „Kontynuuj”, aby iść dalej.`;
+    case "BLOCKED":
+      return progress.next ? `${progress.workflow}: ${t("automatyczne przejście zatrzymane. Aktualny krok: {step}. Napisz „Kontynuuj”, aby wznowić.", { step: name(progress.next) })}` : null;
+    default:
+      return null;
+  }
+}
+
+// The pleading's decision steps (CP-1b, CP-PEER) wait for the user; this is what the "Zatwierdzam"
+// button sends: the model goes on with the proposed structure and its working assumptions.
+// Kept in Polish: a message the runtime and the model read as an instruction.
+export const PLEADING_APPROVE_MESSAGE = "Zatwierdzam proponowaną strukturę i założenia robocze. Kontynuuj do pisma.";
+
+export type PleadingDecision = { checkpoint: string; closed: number; remaining: number; total: number };
+
+/**
+ * A court pleading's step waiting for the user's decision, with how many steps are left to the
+ * file (user 2026-11-25: the chain stopped at CP-1b with no clear way on to the .docx).
+ */
+export function pleadingDecision(result: SessionExecutionResponse): PleadingDecision | null {
+  const pw = result.processWorkflow;
+  if (!pw || pw.stage === "FINAL" || pw.documentStatus === "FINAL") return null;
+  if (result.status !== "DRAFT_PRESENTABLE") return null;
+  const waiting = Boolean(pw.pendingCheckpoint) || result.waitingForUser === true || result.processAuto?.stopped === "WAITING_FOR_USER";
+  if (!waiting) return null;
+  const entries = Object.entries(pw.checkpoints);
+  const closed = entries.filter(([, status]) => status === "CLOSED" || status === "NA").length;
+  const checkpoint = pw.pendingCheckpoint ?? entries.find(([, status]) => status === "OPEN")?.[0];
+  if (!checkpoint) return null;
+  return { checkpoint, closed, remaining: entries.length - closed, total: entries.length };
+}

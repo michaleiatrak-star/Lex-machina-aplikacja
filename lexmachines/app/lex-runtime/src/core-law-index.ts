@@ -1,0 +1,2102 @@
+import { todayWarsaw } from "./warsaw-date.js";
+import { FRESHNESS_MAX_AGE_MS } from "./verification-ledger.js";
+import {
+  CoreLawSearchIndex,
+  type SearchHit,
+  type SearchableArticle
+} from "./core-law-search.js";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  LocalPdfTextExtractor,
+  SMALL_LINE_MARK,
+  type PdfTextExtractor
+} from "./pdf-text-extractor.js";
+import type { OcrEngine } from "./document-ingestion.js";
+import type { CoreLawActLookup } from "./core-law-act-lookup.js";
+import {
+  articleFootnotes,
+  articleWording,
+  extractPageFootnotes,
+  stripTrailingHeadings
+} from "./core-law-footnotes.js";
+import {
+  articleHeadingPattern,
+  articleIdsFromHeading,
+  htmlArticleAnchors,
+  pdfArticleAnchors
+} from "./source-anchor.js";
+import { activeJurisdictionPack, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
+import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
+import { catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
+
+// The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
+// Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
+function fullCatalogOn(): boolean {
+  // Tests run with scripted ELI replies: the catalogue only when a test asks for it (=1).
+  const flag = process.env.LEX_ELI_FULL_CATALOG ?? (process.env.VITEST ? "0" : "1");
+  return flag !== "0" && activeJurisdictionPack() === "prawo-polskie-v2";
+}
+// Requests of one catalogue build step: the build continues at the next tick (resumable).
+const CATALOG_REQUESTS_PER_RUN = 400;
+
+/**
+ * Core law: every Dz.U. act named in the domain act maps (dr-* MAPA-AKTOW.md)
+ * and the central prawo-polskie routing map, fetched from the official Sejm
+ * ELI API in the version the map points to, split into articles and kept
+ * locally so every model (local ones included) can read the exact wording,
+ * also offline. The text is never generated from model memory.
+ */
+
+export type CoreActRef = {
+  eli: string;
+  // The map marks this reference as a consolidated text (t.j.).
+  consolidated: boolean;
+  labels: string[];
+  domains: string[];
+  notes: string[];
+};
+
+export type CoreActRecord = {
+  eli: string;
+  title: string;
+  type: string | null;
+  status: string | null;
+  promulgation: string | null;
+  // ocr: PDF ELI to skan (strony bez warstwy tekstowej) odczytany lokalnym OCR.
+  textSource: "html" | "pdf" | "ocr" | "none";
+  // Wersja ekstrakcji: 2 = pusty HTML obwieszczenia t.j. -> PDF, PDF z wierszami (0.1.10 hotfix 7);
+  // 3 = kotwice jednostek (articleAnchors) liczone przy pobraniu;
+  // 4 = artykuły z indeksem górnym osobno (11¹), bez przytoczeń z części obwieszczenia t.j.;
+  // 5 = PDF: wyrazy rozbite przez pdf.js złączone, przypisy z dołu strony poza treścią
+  // artykułu (footnotes), bez nagłówków rozdziałów; zakresy „Art. 133–142.”.
+  extraction?: 2 | 3 | 4 | 5;
+  // PDF: suma SHA-256 urzędowego pliku i sposób odczytu (nieurzędowy odczyt urzędowego PDF).
+  pdfSha256?: string;
+  extractor?: string;
+  // Odnośniki t.j. z PDF: numer -> treść; numery odnośników artykułu; treść artykułu ze
+  // znacznikami „N )” (tylko artykuły z odnośnikami) do wyboru brzmienia obowiązującego.
+  footnotes?: Record<string, string>;
+  articleNotes?: Record<string, string[]>;
+  markedArticles?: Record<string, string>;
+  // Odczyt PDF porównany ze starszym t.j. w urzędowym HTML: artykuły identyczne co do słowa.
+  htmlCheck?: { eli: string; confirmed: string[]; compared: number };
+  // Strony PDF odczytane OCR (pozostałe z warstwy tekstowej).
+  ocrPages?: number[];
+  pages?: number;
+  fetchedAt: string;
+  sourceUrl: string;
+  articleOrder: string[];
+  articles: Record<string, string>;
+  // Kotwica artykułu w sourceUrl: id jednostki HTML ELI albo "page=N" w PDF.
+  articleAnchors?: Record<string, string>;
+  // Kontrola tekstu wyciągniętego z PDF: artykuły, w które mógł wpaść tekst
+  // sąsiedniego artykułu (zgubiony nagłówek "Art. N."); weryfikowane w ELI.
+  extractionCheck?: ExtractionCheck;
+  text: string;
+};
+
+export type ExtractionCheck = {
+  gaps: string[];
+  outOfOrder: number;
+  duplicates: number;
+  suspectArticles: string[];
+};
+
+export type CoreActSummary = {
+  eli: string;
+  title: string | null;
+  status: string | null;
+  consolidated: boolean;
+  labels: string[];
+  domains: string[];
+  textSource: CoreActRecord["textSource"] | null;
+  articleCount: number;
+  fetchedAt: string | null;
+  lastError: string | null;
+  // ELI nie publikuje tekstu aktu: przyczyna (to nie błąd pobierania).
+  unavailable: string | null;
+  // Last successful check of ELI relations (new amendments, newer t.j.);
+  // null until checkConsolidated() has actually run for this act.
+  relationsCheckedAt: string | null;
+  // ELI of the consolidated text actually served (a newer t.j. than the map's).
+  currentEli: string;
+  amendmentsAfter: CoreAmendment[];
+  // Found by a check but not applied yet (automatic updates off): a newer
+  // t.j. replaces the text, new amendments are added to RAG as documents.
+  pendingConsolidated: CoreAmendment | null;
+  pendingAmendments: CoreAmendment[];
+  // Amendments the served t.j. already contains that are not in force yet
+  // (ELI "Akty zmieniające" of the base act: entry into force after today).
+  notYetInForce: CoreAmendmentInForce[];
+  // MAP: z map DR; VERIFIED: dołączony po weryfikacji przepisu w ELI;
+  // USER: dodany przez użytkownika (sprawdzony w ELI przy dodaniu).
+  origin: "MAP" | "VERIFIED" | "USER";
+  addedAt: string | null;
+  addedBy: string | null;
+};
+
+/**
+ * Why the copy of an act cannot be taken as the current wording (verification
+ * from the copy is refused and the act must be checked in ELI), or null.
+ */
+// ELI status of a text that is no longer law ("uchylony", "uznany za uchylony",
+// "wygaśnięcie aktu"); a superseded t.j. is replaced by the newer one before use.
+const NOT_IN_FORCE = /uchylon|wygaśnięcie|nieobowiązując/iu;
+
+export function coreLawEliCaution(
+  act: Pick<CoreActSummary, "amendmentsAfter" | "pendingConsolidated" | "pendingAmendments"> &
+    Partial<Pick<CoreActSummary, "textSource" | "notYetInForce" | "status">>
+): string | null {
+  if (act.status && NOT_IN_FORCE.test(act.status)) {
+    return `akt nieobowiązujący według ELI (${act.status})`;
+  }
+  if (act.notYetInForce?.length) {
+    const listed = act.notYetInForce.map((item) => `${item.eli} od ${item.from}`).join(", ");
+    return `tekst jednolity zawiera zmiany jeszcze nieobowiązujące (${listed}) — do zdarzeń sprzed tych dat stosuje się brzmienie sprzed zmiany`;
+  }
+  if (act.pendingConsolidated) return "w ELI jest nowszy tekst jednolity, jeszcze niezastosowany";
+  if (act.pendingAmendments.length) {
+    return `nowe nowelizacje w ELI, jeszcze niezastosowane (${act.pendingAmendments.length})`;
+  }
+  if (act.amendmentsAfter.length) return `nowelizacje po tekście jednolitym (${act.amendmentsAfter.length})`;
+  if (act.textSource === "ocr") return "tekst odczytany OCR ze skanu ELI (bez warstwy tekstowej), możliwe błędy odczytu";
+  return null;
+}
+
+/**
+ * Sprawdzenie w ELI przy użyciu kopii. CURRENT: ELI nie ma nowszego t.j. ani nowych
+ * nowelizacji; UPDATE_FOUND: ma (kopia odświeżana w tle, do tego czasu odmowa z kopii);
+ * UNREACHABLE: ELI nie odpowiada, kopia tylko z wyraźną informacją; NO_COPY: brak tekstu.
+ */
+export type CoreLawUseCheck = {
+  state: "CURRENT" | "UPDATE_FOUND" | "UNREACHABLE" | "NO_COPY";
+  checkedAt: string | null;
+  error?: string;
+};
+
+/** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder">): boolean {
+  return (
+    (record.extraction ?? 0) < EXTRACTION_VERSION &&
+    (record.textSource === "html" || record.textSource === "pdf") &&
+    record.articleOrder.length > 0
+  );
+}
+
+export type CoreLawChange = {
+  at: string;
+  kind: "CONSOLIDATED" | "AMENDMENT" | "ADDED" | "REMOVED";
+  actEli: string;
+  eli: string;
+  title: string | null;
+};
+
+export type CoreLawActStatus = CoreActSummary & {
+  // UNAVAILABLE: ELI nie publikuje tekstu aktu (np. sam skan strony z odesłaniem do załącznika).
+  state: "CURRENT" | "UPDATE_AVAILABLE" | "CHECK_DUE" | "MISSING" | "ERROR" | "UNAVAILABLE";
+};
+
+// Pobieranie w toku: OCR dużego skanu trwa długo, więc UI pokazuje postęp zamiast starego błędu.
+export type CoreLawProgress = {
+  eli: string;
+  phase: "download" | "extract" | "ocr";
+  done: number;
+  total: number;
+};
+
+export type CoreLawStatus = {
+  autoApply: boolean;
+  refreshing: boolean;
+  progress: CoreLawProgress | null;
+  blockedUntil: string | null;
+  lastCheckAt: string | null;
+  counts: {
+    consolidated: number;
+    amendments: number;
+    other: number;
+    articles: number;
+  };
+  pending: { consolidated: number; amendments: number };
+  recent: CoreLawChange[];
+  acts: CoreLawActStatus[];
+};
+
+export type CoreAmendmentInForce = { eli: string; title: string | null; from: string };
+
+export type CoreAmendment = {
+  eli: string;
+  title: string | null;
+  promulgation: string | null;
+};
+
+export type CoreLawFetch = (
+  input: string,
+  init?: RequestInit
+) => Promise<Response>;
+
+const ELI_API = "https://api.sejm.gov.pl/eli";
+// Texts are downloaded once. Consolidated texts are re-checked (ELI relations
+// only, no text) at most once a day for new amendments or a newer t.j.
+const CHECK_AFTER_MS = 24 * 60 * 60 * 1000;
+// Following /eli/changes/acts, a full per-act check once a week (user's proposal, task 08.4).
+const FULL_CHECK_AFTER_MS = 7 * CHECK_AFTER_MS;
+// The feed counts as followed when it answered within two days.
+const CHANGES_FRESH_MS = 2 * CHECK_AFTER_MS;
+const CHANGES_EVERY_MS = 60 * 60 * 1000;
+const RETRY_AFTER_BLOCK_MS = 60 * 60 * 1000;
+const SCHEDULE_TICK_MS = 60 * 60 * 1000;
+const REQUEST_GAP_MS = 750;
+const REQUEST_TIMEOUT_MS = 90_000;
+// Tekst ogłoszony w Dz.U. bywa całym numerem z załącznikami (umowa MRG Polska–Ukraina:
+// 608 stron, 8 MB), więc kopia ELI ma własne, wyższe limity niż dokumenty sprawy.
+const CORE_LAW_PDF_LIMITS = { maxBytes: 128 * 1024 * 1024, maxPages: 5_000, maxTextChars: 60_000_000 };
+const PDF_TIMEOUT_MS = 10 * 60_000;
+// Strona, na której po usunięciu nagłówka Dz.U. zostaje mniej znaków, jest skanem.
+const OCR_MIN_PAGE_CHARS = 40;
+// OCR idzie partiami stron; partia to osobne wywołanie lokalnego OCR.
+const OCR_BATCH_PAGES = 25;
+const OCR_MAX_PAGES = 1_000;
+const MAX_CONSECUTIVE_FAILURES = 5;
+// Przy użyciu kopii relacje aktu są sprawdzane w ELI co kwadrans (jak dotąd), ale w tle:
+// odpowiedź nie czeka na ELI (zgłoszenie 2026-11-11), a wykryta zmiana kieruje kolejne odczyty
+// do ELI. Czekanie tylko przy pierwszym użyciu aktu albo kopii niesprawdzanej ponad limit świeżości.
+const USE_CHECK_AFTER_MS = 15 * 60 * 1000;
+const USE_CHECK_TIMEOUT_MS = 8_000;
+// Nieudane sprawdzenie (ELI wolne lub niedostępne) nie jest ponawiane przy każdym przepisie
+// tego aktu: przez ten czas kolejne użycia dostają od razu UNREACHABLE.
+const USE_CHECK_RETRY_AFTER_MS = 5 * 60 * 1000;
+// Kopie sprzed kotwic jednostek (extraction < 3) są pobierane ponownie, partiami.
+const ANCHOR_UPGRADES_PER_RUN = 5;
+const NOTE_CHARS = 400;
+
+// "Dz.U. 2011 Nr 230, poz. 1370", "Dz.U. 2026 poz. 421, 638 i 901", "Dz.U. z 2024 r. poz. 1".
+const REF_PATTERN =
+  /Dz\.\s?U\.\s?(?:z\s)?(\d{4})\s?(?:r\.\s?,?\s?)?(?:[Nn]r\s?\d+\s?,?\s)?poz\.\s?(\d+)((?:\s*(?:,|\si)\s*(?:\d{4}\s?poz\.\s?)?\d+(?!\d|\.\d))*)(\s*t\.\s?j\.)?/g;
+
+function cleanNote(line: string): string {
+  return line
+    .replace(/\*\*/g, "")
+    .replace(/`/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, NOTE_CHARS);
+}
+
+// "✅ DODANE 2026-10-04 (AUDYT-2026-10-04h):" — a status note of the map, not the act's name.
+// "było „Dz.U. 2007 poz. 75”", "poprzedni t.j. Dz.U. 2024 poz. 135", "nie mylić z ...",
+// "potwierdzone krzyżowo w Dz.U. ...": a number the map names only to set it aside.
+const HISTORICAL_MENTION =
+  /(?:było|poprzedn\p{L}*|dawn\p{L}*|błędn\p{L}*|zamiast|zastąpi\p{L}*|potwierdzon\p{L}*\s+krzyżowo\s+w)\s*[„"“(]?[^|„"“]{0,30}$/iu;
+
+function historicalMention(line: string, index: number): boolean {
+  const cellStart = line.lastIndexOf("|", index) + 1;
+  return HISTORICAL_MENTION.test(line.slice(Math.max(cellStart, index - 45), index));
+}
+
+const STATUS_NOTE =
+  /^[\s✅⚠⛔🟨⬛\uFE0F]*(?:DODANE|DODANY|NOWY|NOWE|ZMIANA|ZMIENIONE|UWAGA|AKTUALIZACJA|SYNCHRONIZACJA|KOREKTA)\b[^:]*:\s*/iu;
+
+function labelFor(line: string): string | null {
+  const bold = /\*\*(?:Baza\s+)?([^*:]{1,40}):\*\*/.exec(line);
+  if (bold?.[1] && !STATUS_NOTE.test(`${bold[1]}:`)) return bold[1].trim();
+  if (line.trim().startsWith("|")) {
+    const cell = line.split("|")[1]?.replace(/\*\*/g, "").replace(STATUS_NOTE, "").trim();
+    if (cell && !/^-+$/.test(cell) && !/^Akt prawny$/i.test(cell) && !/^Zakres$/i.test(cell)) {
+      return cell.slice(0, 80);
+    }
+  }
+  return null;
+}
+
+/**
+ * Which jurisdictions' acts the index keeps current. On a desktop: only the chosen one (its domain
+ * skills and routing map; another country's acts are not downloaded). In server mode the whole corpus,
+ * every jurisdiction's package, since accounts may work under different legal systems.
+ */
+export type CoreLawScope = "active" | "all";
+let scopeOf: () => CoreLawScope = () => "active";
+export function setCoreLawScope(scope: () => CoreLawScope): void {
+  scopeOf = scope;
+}
+export function coreLawScope(): CoreLawScope {
+  return scopeOf();
+}
+
+// A domain skill the index covers: the chosen jurisdiction's, or in server mode any jurisdiction's.
+function coveredDomainSkill(corpusRoot: string, name: string): boolean {
+  // A country without a package (Settings) has no domain skills: Polish acts are not updated for it.
+  if (scopeOf() === "active") return Boolean(activeJurisdictionPack()) && isDomainSkill(name);
+  const prefixes = new Set(["dr", ...listJurisdictions(corpusRoot).map((provider) => provider.domainPrefix).filter(Boolean)]);
+  return [...prefixes].some((prefix) => new RegExp(`^${prefix}-\\d{2}-`, "u").test(name));
+}
+
+function mapFiles(corpusRoot: string): Array<{ domain: string; file: string }> {
+  const files: Array<{ domain: string; file: string }> = [];
+  for (const entry of fs.readdirSync(corpusRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !coveredDomainSkill(corpusRoot, entry.name)) continue;
+    const file = path.join(corpusRoot, entry.name, "MAPA-AKTOW.md");
+    if (fs.existsSync(file)) files.push({ domain: entry.name, file });
+    // All in-force consolidated texts of the domain (scripts/mapy_tj.py in the skills): with the full
+    // ELI catalogue on, they give the catalogue's acts their domain instead of the title heuristic.
+    const catalogue = path.join(corpusRoot, entry.name, "KATALOG-TJ.md");
+    if (fullCatalogOn() && fs.existsSync(catalogue)) files.push({ domain: entry.name, file: catalogue });
+  }
+  // The jurisdictions' routing maps (Polish law: prawo-polskie-v2/ROUTING-MAP.md): the chosen one,
+  // or in server mode every package's.
+  const routings = scopeOf() === "all"
+    ? listJurisdictions(corpusRoot).map((provider) => ({ domain: provider.pack, map: provider.domains || `${provider.pack}/ROUTING-MAP.md` }))
+    : [{ domain: activeJurisdictionPack(), map: jurisdictionDomainMap(corpusRoot) }];
+  for (const { domain, map } of routings) {
+    if (!domain || !map) continue;
+    const routing = path.join(corpusRoot, ...map.split("/"));
+    if (fs.existsSync(routing) && !files.some((item) => item.file === routing)) files.push({ domain, file: routing });
+  }
+  return files.sort((a, b) => a.domain.localeCompare(b.domain));
+}
+
+/**
+ * Source registries of a domain (dr-* /references/<zakres>/sources.json): the acts whose
+ * full texts the skill ships, e.g. the amendments after the last t.j. of PrUp/PrRestr.
+ */
+function sourceRegistries(corpusRoot: string): Array<{ domain: string; file: string }> {
+  const files: Array<{ domain: string; file: string }> = [];
+  for (const entry of fs.readdirSync(corpusRoot, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !coveredDomainSkill(corpusRoot, entry.name)) continue;
+    const references = path.join(corpusRoot, entry.name, "references");
+    let scopes: fs.Dirent[];
+    try {
+      scopes = fs.readdirSync(references, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const scope of scopes) {
+      const file = path.join(references, scope.name, "sources.json");
+      if (scope.isDirectory() && fs.existsSync(file)) files.push({ domain: entry.name, file });
+    }
+  }
+  return files.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+// Only amendments: "historyczny_nie_stosuj_jako_biezacy" texts (original acts, superseded
+// t.j.) are reference points for a past state, not wording to quote as current law.
+const REGISTRY_ROLES = new Set(["nowelizacja"]);
+
+// ELI title of an act that amends others ("Ustawa z dnia ... o zmianie ustawy ...").
+const AMENDING_ACT = /^Ustawa(?: z dnia [^,]{5,40}?)? (?:o zmianie|zmieniająca)\b/u;
+
+/** All Dz.U. acts named in the domain act maps, the routing map and the source registries. */
+export function extractCoreActs(corpusRoot: string): CoreActRef[] {
+  const acts = new Map<string, CoreActRef>();
+  const add = (
+    eli: string,
+    consolidated: boolean,
+    domain: string,
+    label: string | null,
+    note: string
+  ) => {
+    const current =
+      acts.get(eli) ??
+      { eli, consolidated: false, labels: [], domains: [], notes: [] };
+    current.consolidated ||= consolidated;
+    if (label && !current.labels.includes(label)) current.labels.push(label);
+    if (!current.domains.includes(domain)) current.domains.push(domain);
+    if (note && current.notes.length < 6 && !current.notes.includes(note)) {
+      current.notes.push(note);
+    }
+    acts.set(eli, current);
+  };
+
+  for (const { domain, file } of mapFiles(corpusRoot)) {
+    for (const line of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+      const label = labelFor(line);
+      const note = cleanNote(line);
+      // The row's name belongs to its first act; the others in the row (amendments,
+      // "nie mylić z ...") are named by their ELI title, not by this row.
+      let first = true;
+      for (const match of line.matchAll(REF_PATTERN)) {
+        if (historicalMention(line, match.index ?? 0)) continue;
+        const year = match[1]!;
+        const tail = match[3] ?? "";
+        const consolidated = Boolean(match[4]) && tail.trim() === "";
+        add(`DU/${year}/${Number(match[2])}`, consolidated, domain, first ? label : null, note);
+        first = false;
+        let currentYear = year;
+        for (const item of tail.split(/,|\si\s/).map((part) => part.trim()).filter(Boolean)) {
+          const withYear = /^(\d{4})\s?poz\.\s?(\d+)$/.exec(item);
+          if (withYear) {
+            currentYear = withYear[1]!;
+            add(`DU/${currentYear}/${Number(withYear[2])}`, false, domain, null, note);
+          } else if (/^\d+$/.test(item)) {
+            add(`DU/${currentYear}/${Number(item)}`, false, domain, null, note);
+          }
+        }
+      }
+    }
+  }
+  for (const { domain, file } of sourceRegistries(corpusRoot)) {
+    let sources: unknown;
+    try {
+      sources = (JSON.parse(fs.readFileSync(file, "utf8")) as { sources?: unknown }).sources;
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(sources)) continue;
+    const scope = path.basename(path.dirname(file));
+    for (const source of sources as Array<{ eli?: unknown; role?: unknown; id?: unknown }>) {
+      if (typeof source.eli !== "string" || typeof source.role !== "string") continue;
+      const eli = /^DU\/(\d{4})\/(\d+)$/.exec(source.eli);
+      if (!eli || !REGISTRY_ROLES.has(source.role)) continue;
+      const id = typeof source.id === "string" ? ` (${source.id})` : "";
+      add(`DU/${eli[1]}/${Number(eli[2])}`, false, domain, null, cleanNote(`references/${scope}/sources.json: ${source.role}${id}`));
+    }
+  }
+  return [...acts.values()].sort(
+    (a, b) =>
+      Number(b.consolidated) - Number(a.consolidated) ||
+      a.eli.localeCompare(b.eli, "en", { numeric: true })
+  );
+}
+
+const ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: "\"",
+  apos: "'",
+  ndash: "–",
+  mdash: "—",
+  sect: "§",
+  bdquo: "„",
+  rdquo: "”",
+  hellip: "…"
+};
+
+const EXTRACTION_VERSION = 5;
+// Odczyt PDF w kopii: pdf.js (warstwa tekstowa), wiersze i elementy łączone geometrią.
+const PDF_EXTRACTOR = "pdf.js-lines/2";
+
+/**
+ * HTML ELI obwieszczenia t.j.: część obwieszczenia to bloki id="pass_N" z przytoczonymi
+ * przepisami ustaw zmieniających (np. „Art. 5. Ustawa wchodzi w życie…” w KSH t.j. 2024/18),
+ * które jako pierwsze wystąpienie numeru zastępowały artykuły aktu. Usuwa te bloki.
+ */
+export function withoutQuotedHtmlUnits(html: string): string {
+  const open = /<div\b[^>]*\sid="pass_\d+"[^>]*>/giu;
+  let out = "";
+  let cursor = 0;
+  for (let match = open.exec(html); match; match = open.exec(html)) {
+    if (match.index < cursor) continue;
+    const tags = /<\/?div\b[^>]*>/giu;
+    tags.lastIndex = match.index;
+    let depth = 0;
+    let end = html.length;
+    for (let tag = tags.exec(html); tag; tag = tags.exec(html)) {
+      depth += tag[0].startsWith("</") ? -1 : 1;
+      if (depth === 0) {
+        end = tag.index + tag[0].length;
+        break;
+      }
+    }
+    out += html.slice(cursor, match.index);
+    cursor = end;
+    open.lastIndex = end;
+  }
+  return out + html.slice(cursor);
+}
+
+/** Początek załącznika obwieszczenia t.j. (tekst ustawy); -1, gdy go nie ma. */
+function annexStart(text: string): number {
+  const match = /(?:^|\n)[ \t]*Załącznik\s+do\s+obwieszczenia\b/u.exec(text);
+  return match ? match.index + (match[0].startsWith("\n") ? 1 : 0) : -1;
+}
+
+export function htmlToText(html: string): string {
+  return html
+    .replace(/<(script|style|head)[\s\S]*?<\/\1>/gi, "")
+    // Treść odnośnika w dymku (<span class="tooltip-text">) i jego znacznik „2)” nie należą
+    // do brzmienia przepisu: bez tego trafiały do środka artykułu („społeczny.2)Zdanie trzecie…”).
+    .replace(/<span class="tooltip-text">[\s\S]*?<\/span>\s*<\/span>/gi, "")
+    .replace(/<sup[^>]*>\s*\d{1,3}\)\s*<\/sup>/gi, "")
+    // Zbiorcza lista odnośników na końcu dokumentu (<div class="gloss">) i przycisk „Pokaż
+    // całość”: inaczej doklejały się do ostatniego artykułu (KSH t.j. 2024/18, art. 633).
+    .replace(/<div class="gloss"[^>]*>\s*<div>[^<]*<\/div>\s*<div>[\s\S]*?<\/div>\s*<\/div>/gi, "")
+    .replace(/<div id="show-all"[\s\S]*?<\/div>/gi, "")
+    // Indeks górny numeru artykułu (<sup>1</sup>) jak w PDF: „Art. 11[1].”, nie „Art. 111.”.
+    .replace(/<sup[^>]*>\s*(\d+[a-z]{0,4})\s*<\/sup>/gi, "[$1]")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|h[1-6]|li|tr|table|section|article)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, code: string) => String.fromCodePoint(parseInt(code, 16)))
+    .replace(/&([a-z]+);/gi, (entity, name: string) => ENTITIES[name.toLowerCase()] ?? entity)
+    .replace(/[ \t ]+/g, " ")
+    .replace(/ *\n */g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const NOTE_PLACEHOLDER = "\u2060";
+
+/**
+ * HTML t.j. z odnośnikami: znacznik odnośnika (<sup>6)</sup> z dymkiem) zostaje w tekście jako
+ * „6 )” — jak w PDF — a treść odnośnika trafia do footnotes. Znacznik przy nagłówku artykułu
+ * („Art. 3b<sup>6)</sup>.”) staje za kropką, żeby nagłówek był rozpoznany.
+ */
+export function htmlToTextWithNotes(html: string): { text: string; footnotes: Record<string, string> } {
+  const footnotes: Record<string, string> = {};
+  const marked = html.replace(
+    /<a class="gloss-link[^"]*"[^>]*>\s*<sup>\s*(\d{1,3})\)\s*<\/sup>\s*<span class="tooltip-text">\s*<span class="pro-gloss-inner">([\s\S]*?)<\/span>\s*<\/span>\s*<\/a>/giu,
+    (_, number: string, body: string) => {
+      footnotes[number] = htmlToText(body).replace(/\s+/gu, " ").trim();
+      return `${NOTE_PLACEHOLDER}${number}${NOTE_PLACEHOLDER}`;
+    }
+  );
+  const text = htmlToText(marked)
+    .replace(
+      new RegExp(String.raw`((?:Art\.|§)\s*\d+[a-z]*(?:\[[^\]\n]+\][a-z]*)?)\s*${NOTE_PLACEHOLDER}(\d{1,3})${NOTE_PLACEHOLDER}\s*\.`, "gu"),
+      "$1. $2 )"
+    )
+    .replace(new RegExp(String.raw`\s*${NOTE_PLACEHOLDER}(\d{1,3})${NOTE_PLACEHOLDER}`, "gu"), " $1 )");
+  return { text, footnotes };
+}
+
+// Nagłówek/stopka strony Dz.U. z ISAP ("©Kancelaria Sejmu s. 12/180", data t.j.) przerywa
+// artykuł na granicy stron i psułby porównanie cytatu.
+export function stripPdfPageHeaders(text: string): string {
+  // Wiersz małą czcionką ma na początku SMALL_LINE_MARK; filtry nagłówków go pomijają.
+  const plain = (line: string) => line.replaceAll(SMALL_LINE_MARK, "");
+  return text
+    .split("\n")
+    .filter((line) => !/^\s*©?\s*Kancelaria Sejmu\s+s\.\s*\d+\s*\/\s*\d+\s*$/iu.test(plain(line)))
+    .filter((line) => !/^\s*\d{4}-\d{2}-\d{2}\s*$/u.test(plain(line)))
+    .filter((line) => !/^\s*Dziennik Ustaw(?:\s+Nr\s*\d+)?\s*[–—-]\s*\d+\s*[–—-]\s*Poz\.\s*\d+(?:\s+www\.rcl\.gov\.pl)?\s*$/iu.test(plain(line)))
+    .filter((line) => !/^\s*www\.rcl\.gov\.pl\s*$/iu.test(plain(line)))
+    // OCR dzieli nagłówek na dwa wiersze: "Dziennik Ustaw Nr 103 — 7712 —" i "Poz. 858".
+    .filter((line) => !/^\s*Dziennik Ustaw(?:\s+Nr\s*\d+)?\s*[–—-]\s*\d+\s*[–—-]?\s*$/iu.test(plain(line)))
+    .filter((line) => !/^\s*Poz\.\s*\d+\s*$/iu.test(plain(line)))
+    .join("\n")
+    // Przeniesienie wyrazu na granicy wiersza ("zna-\nleziony"), także w przypisie.
+    .replace(new RegExp(`(\\p{L})-\\n${SMALL_LINE_MARK}?(\\p{Ll})`, "gu"), "$1$2")
+    // Warstwa tekstowa PDF Dz.U. skleja „nie” ze stopniem wyższym („niepóźniej”, „niedłuższy”),
+    // choć wydruk i HTML mają odstęp; te formy piszą się osobno („niemniej” zostaje).
+    .replace(
+      /(?<!\p{L})([Nn]ie)(później|wcześniej|dłużej|dłuższ\p{L}*|krócej|krótsz\p{L}*|wyżej|wyższ\p{L}*|niżej|niższ\p{L}*|większ\p{L}*|mniejsz\p{L}*|więcej|rzadziej|częściej|dawniej|dalej|bliżej|prędzej)(?!\p{L})/gu,
+      "$1 $2"
+    )
+    // „niemniej” przed „niż” to „nie mniej niż” („niemniej jednak” zostaje).
+    .replace(/(?<!\p{L})([Nn]ie)(mniej)(?=\s+niż(?!\p{L}))/gu, "$1 $2");
+}
+
+// PDF Dz.U. z lat ok. 2003-2011 mają czcionki z własnym kodowaniem: pdf.js zwraca
+// "mi´dzy Rzàdem ma∏ego" zamiast "między Rządem małego". Mapowanie małych liter
+// potwierdzone na DU/2009/858; wielkie jak w pomyłce CP1250/CP1252.
+const DZU_FONT_MAP: Record<string, string> = {
+  "à": "ą", "ç": "ć", "´": "ę", "∏": "ł", "ƒ": "ń", "Ê": "ś", "ê": "ź", "˝": "ż",
+  "¥": "Ą", "Æ": "Ć", "£": "Ł", "Œ": "Ś", "¯": "Ż"
+};
+
+/** Naprawia tekst PDF Dz.U. z błędnym kodowaniem czcionki; inny tekst bez zmian. */
+export function repairDzuPdfEncoding(text: string): string {
+  // "∏" i "´"/"˝" wewnątrz wyrazu nie występują w poprawnym polskim tekście.
+  if (!/\p{L}[´∏˝ƒ]|[∏˝]\p{L}/u.test(text)) return text;
+  return text.replace(/[àç´∏ƒÊê˝¥Æ£Œ¯]/gu, (char) => DZU_FONT_MAP[char] ?? char);
+}
+
+function articleBase(id: string): number {
+  return Number.parseInt(id, 10);
+}
+
+/**
+ * Luki i zaburzenia numeracji artykułów po wyciągnięciu tekstu. W tekście jednolitym
+ * uchylone artykuły zostają jako "Art. N. (uchylony)", więc luka zwykle znaczy zgubiony
+ * nagłówek: tekst brakującego artykułu dopisał się do poprzedniego.
+ */
+export function checkArticleExtraction(text: string, order: string[]): ExtractionCheck {
+  // Zakres „Art. 133–142. (pominięte)” to jeden nagłówek: liczy się raz, numery z niego nie są luką.
+  const headings = [...text.matchAll(articleHeadingPattern())];
+  const marks = headings.map((match) => articleIdsFromHeading(match)[0]!);
+  const startOf = new Map<string, number>();
+  headings.forEach((match, index) => {
+    if (!startOf.has(marks[index]!)) startOf.set(marks[index]!, match.index!);
+  });
+  const gaps: string[] = [];
+  const suspect = new Set<string>();
+  let outOfOrder = 0;
+  for (let index = 1; index < order.length; index += 1) {
+    const previous = articleBase(order[index - 1]!);
+    const current = articleBase(order[index]!);
+    // Luka po rozdziale uchylonym w całości („Rozdział 13\n(uchylony)”, PrAut t.j. 2025/24) to
+    // nie zgubiony nagłówek: między artykułami stoi nagłówek jednostki z „(uchylony)”.
+    const between = text.slice(startOf.get(order[index - 1]!) ?? 0, startOf.get(order[index]!) ?? 0);
+    if (current > previous + 1 && /\n(?:Rozdział|ROZDZIAŁ|DZIAŁ|Dział|Oddział|TYTUŁ|Tytuł)\s[^\n]*\n\s*\(uchylon[yae]\)/u.test(between)) {
+      continue;
+    }
+    if (current > previous + 1) {
+      gaps.push(current === previous + 2 ? String(previous + 1) : `${previous + 1}–${current - 1}`);
+      suspect.add(order[index - 1]!);
+    } else if (current < previous) {
+      outOfOrder += 1;
+      suspect.add(order[index - 1]!);
+    }
+  }
+  const seen = new Set<string>();
+  let duplicates = 0;
+  marks.forEach((id, index) => {
+    if (seen.has(id)) {
+      duplicates += 1;
+      if (index > 0) suspect.add(marks[index - 1]!);
+    }
+    seen.add(id);
+  });
+  return { gaps, outOfOrder, duplicates, suspectArticles: [...suspect].filter((id) => order.includes(id)) };
+}
+
+/**
+ * Article number -> article text. The first occurrence of a number wins; later occurrences
+ * (t.j. drukuje cały artykuł w dwóch brzmieniach: obecnym i wchodzącym w życie) są w repeats.
+ */
+export function splitArticles(text: string): {
+  order: string[];
+  articles: Record<string, string>;
+  repeats: Record<string, string[]>;
+} {
+  // "Art. 5." w ustawach, "Art. 11[1]." (art. 11¹) w PDF Dz.U.; "Artykuł 5" w umowach międzynarodowych.
+  const marks = [...text.matchAll(articleHeadingPattern())].map((match) => ({
+    ids: articleIdsFromHeading(match),
+    start: match.index! + (match[0].startsWith("\n") ? 1 : 0)
+  }));
+  const order: string[] = [];
+  const articles: Record<string, string> = {};
+  const repeats: Record<string, string[]> = {};
+  marks.forEach((mark, index) => {
+    const end = marks[index + 1]?.start ?? text.length;
+    const body = text.slice(mark.start, end).trim();
+    if (articles[mark.ids[0]!] !== undefined) {
+      if (mark.ids.length === 1) (repeats[mark.ids[0]!] ??= []).push(body);
+      return;
+    }
+    // „Art. 133–142. (pominięte)”: każdy numer z zakresu ma ten wpis, a art. 132 go nie wchłania.
+    for (const id of mark.ids) {
+      if (articles[id] !== undefined) continue;
+      articles[id] = body;
+      order.push(id);
+    }
+  });
+  return { order, articles, repeats };
+}
+
+// Abbreviations of the codes (as in the act maps and the questions) -> the code's name.
+const CODE_NAMES: Record<string, string> = {
+  kc: "Kodeks cywilny",
+  kpc: "Kodeks postępowania cywilnego",
+  kk: "Kodeks karny",
+  kpk: "Kodeks postępowania karnego",
+  kkw: "Kodeks karny wykonawczy",
+  kks: "Kodeks karny skarbowy",
+  kp: "Kodeks pracy",
+  kro: "Kodeks rodzinny i opiekuńczy",
+  ksh: "Kodeks spółek handlowych",
+  kpa: "Kodeks postępowania administracyjnego",
+  kw: "Kodeks wykroczeń",
+  kpw: "Kodeks postępowania w sprawach o wykroczenia",
+  ppsa: "Prawo o postępowaniu przed sądami administracyjnymi",
+  op: "Ordynacja podatkowa"
+};
+
+export function normalizeForSearch(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/ł/g, "l")
+    .replace(/Ł/g, "L")
+    .toLocaleLowerCase("pl");
+}
+
+type ActState = {
+  title: string | null;
+  status: string | null;
+  textSource: CoreActRecord["textSource"] | null;
+  articleCount: number;
+  fetchedAt: string | null;
+  lastError: string | null;
+  checkedAt?: string | null;
+  relationsCheckedAt?: string | null;
+  currentEli?: string;
+  amendmentsAfter?: CoreAmendment[];
+  pendingConsolidated?: CoreAmendment | null;
+  pendingAmendments?: CoreAmendment[];
+  notYetInForce?: CoreAmendmentInForce[];
+  // Po trwałym błędzie pobrania: wcześniej nie ponawiać (poza wymuszonym).
+  retryAt?: string | null;
+  // Trwały brak tekstu w ELI (nie awaria): opis przyczyny.
+  unavailable?: string | null;
+};
+
+type RefreshOptions = {
+  // Check every consolidated text now, not only those due (daily).
+  force?: boolean;
+  // Apply findings: "all", the given map ELIs, or (undefined) per autoApply.
+  apply?: "all" | string[];
+  // Limit the run to these map ELIs.
+  only?: string[];
+};
+
+type IndexState = {
+  acts: Record<string, ActState>;
+  blockedUntil: string | null;
+  // false: a check only finds updates; they are applied from Settings.
+  autoApply?: boolean;
+  lastCheckAt?: string;
+  changes?: CoreLawChange[];
+  // Akty spoza map DR dołączone po weryfikacji w źródle (ELI t.j. i tytuł).
+  adopted?: AdoptedAct[];
+  // Task 08.4b: the ELI changes feed. With a fresh feed every act is checked in full once a week.
+  eliChanges?: { since: string; checkedAt: string | null; error?: string | null };
+};
+
+type AdoptedAct = {
+  eli: string;
+  title: string;
+  // Krótka nazwa (etykieta dla list i modeli); bez niej pełny tytuł.
+  label?: string;
+  origin?: "USER";
+  baseEli?: string;
+  addedAt?: string;
+  addedBy?: string;
+};
+
+export type EliActLink = {
+  eli: string;
+  year: number;
+  pos: number;
+  title: string | null;
+  promulgation: string | null;
+  status: string;
+  // The relation's date: for "Akty zmieniające" the day the change takes effect.
+  date: string | null;
+};
+
+function adoptedRef(entry: AdoptedAct): CoreActRef {
+  return {
+    eli: entry.eli,
+    consolidated: true,
+    labels: entry.label ? [entry.label, entry.title] : [entry.title],
+    domains: [],
+    notes: [
+      entry.origin === "USER"
+        ? "Dodany przez użytkownika, sprawdzony w źródle (Sejm ELI)."
+        : "Dołączony po weryfikacji w źródle (Sejm ELI), spoza map DR."
+    ]
+  };
+}
+
+export function eliLinks(refs: unknown, relation: (key: string) => boolean): EliActLink[] {
+  if (!refs || typeof refs !== "object") return [];
+  const links: EliActLink[] = [];
+  for (const [key, value] of Object.entries(refs as Record<string, unknown>)) {
+    if (!relation(key) || !Array.isArray(value)) continue;
+    for (const item of value) {
+      const wrapper = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      const act = (wrapper.act && typeof wrapper.act === "object" ? wrapper.act : wrapper) as Record<string, unknown>;
+      const match = /^(DU|MP)\/(\d{4})\/(\d+)$/i.exec(String(act.ELI ?? "").trim());
+      if (!match) continue;
+      links.push({
+        eli: `${match[1]!.toUpperCase()}/${match[2]}/${Number(match[3])}`,
+        year: Number(match[2]),
+        pos: Number(match[3]),
+        title: typeof act.title === "string" ? act.title : null,
+        promulgation: typeof act.promulgation === "string" ? act.promulgation : null,
+        status: typeof act.status === "string" ? act.status : "",
+        date: typeof wrapper.date === "string" ? wrapper.date : null
+      });
+    }
+  }
+  return links;
+}
+
+function eliOrder(eli: string): [number, number] {
+  const match = /^(?:DU|MP)\/(\d{4})\/(\d+)$/.exec(eli);
+  return match ? [Number(match[1]), Number(match[2])] : [0, 0];
+}
+
+/**
+ * The copy of the core law shipped with the installer (built by core-law-seed-build.ts from the
+ * same act maps): every act the user's copy does not hold yet is taken from it, so the acts are
+ * there at the first start instead of downloading for an hour. Acts already held stay (they may
+ * be newer); the daily ELI check then keeps all of them current. A seed entry without its text
+ * (ELI had none, a scan without OCR) is not copied: the user's copy tries it itself.
+ */
+export function seedCoreLawCopy(directory: string, seedDir: string): { added: string[] } {
+  const seedIndex = path.join(seedDir, "index.json");
+  if (!fs.existsSync(seedIndex)) return { added: [] };
+  let seed: IndexState;
+  try {
+    seed = JSON.parse(fs.readFileSync(seedIndex, "utf8")) as IndexState;
+  } catch {
+    return { added: [] };
+  }
+  fs.mkdirSync(directory, { recursive: true });
+  const target = path.join(directory, "index.json");
+  let state: IndexState = { acts: {}, blockedUntil: null };
+  try {
+    state = JSON.parse(fs.readFileSync(target, "utf8")) as IndexState;
+  } catch {
+    // No copy yet: the seed starts it.
+  }
+  const added: string[] = [];
+  for (const [eli, entry] of Object.entries(seed.acts ?? {})) {
+    if (state.acts[eli]?.fetchedAt) continue;
+    const file = fileNameFor(entry.currentEli ?? eli);
+    const source = path.join(seedDir, file);
+    if (!entry.fetchedAt || !fs.existsSync(source)) continue;
+    const destination = path.join(directory, file);
+    if (!fs.existsSync(destination)) fs.copyFileSync(source, destination);
+    state.acts[eli] = { ...entry, lastError: null };
+    added.push(eli);
+  }
+  // Amending acts and other records the seed holds besides the map acts (read for post-t.j. changes).
+  for (const name of fs.readdirSync(seedDir)) {
+    if (!name.endsWith(".json") || name === "index.json") continue;
+    const destination = path.join(directory, name);
+    if (!fs.existsSync(destination)) fs.copyFileSync(path.join(seedDir, name), destination);
+  }
+  if (added.length) {
+    fs.writeFileSync(`${target}.tmp`, JSON.stringify(state, null, 1));
+    fs.renameSync(`${target}.tmp`, target);
+  }
+  return { added };
+}
+
+export function defaultCoreLawDir(env: NodeJS.ProcessEnv = process.env): string {
+  const override = env.LEX_CORE_LAW_DIR?.trim();
+  if (override) return path.resolve(override);
+  const base = env.LOCALAPPDATA?.trim();
+  return base
+    ? path.resolve(base, "LexMachina", "core-law")
+    : path.resolve(os.homedir(), ".lex-machina", "core-law");
+}
+
+/** Błąd, którego ponowienie za godzinę nic nie zmieni (np. ELI nie ma tekstu aktu). */
+class CoreLawPermanentError extends Error {
+  // noText: ELI nie ma tekstu aktu (stan UNAVAILABLE, nie "błąd pobierania").
+  constructor(message: string, readonly noText = false) {
+    super(message);
+  }
+}
+
+// Trwały błąd pobrania jest ponawiany raz na dobę, nie przy każdym cyklu.
+const PERMANENT_RETRY_MS = 24 * 60 * 60 * 1000;
+
+function fileNameFor(eli: string): string {
+  return eli.replace(/\//g, "_") + ".json";
+}
+
+export class CoreLawIndex {
+  private refs: CoreActRef[] = [];
+  private state: IndexState = { acts: {}, blockedUntil: null };
+  private readonly cache = new Map<string, CoreActRecord>();
+  private searchIndex: CoreLawSearchIndex | null = null;
+  private refreshing: Promise<void> | null = null;
+  private progress: CoreLawProgress | null = null;
+  private readonly useChecks = new Map<string, Promise<CoreLawUseCheck>>();
+  private readonly failedUseChecks = new Map<string, { at: number; error: string }>();
+  private readonly backgroundUseChecks = new Set<string>();
+
+  constructor(
+    private readonly directory: string = defaultCoreLawDir(),
+    private readonly fetcher: CoreLawFetch = globalThis.fetch.bind(globalThis),
+    // Wiersze z PDF: splitArticles szuka "Art. N." na początku wiersza; bez nich tekst
+    // jednolity dostępny tylko w PDF (np. kodeksy) dawał zero artykułów.
+    private readonly pdf: PdfTextExtractor = new LocalPdfTextExtractor(CORE_LAW_PDF_LIMITS, {
+      lines: true,
+      allowEmpty: true,
+      markSmallLines: true
+    }),
+    private readonly now: () => number = () => Date.now(),
+    private readonly gapMs: number = REQUEST_GAP_MS,
+    // Lokalny OCR dla PDF ELI będących skanem (stare Dz.U.); null = bez OCR.
+    private readonly ocr: OcrEngine | null = null
+  ) {}
+
+  private corpusRoot: string | null = null;
+  private mapsSignature = "";
+
+  // Size and mtime of every act map and source registry: a skill update changes it.
+  private static mapsSignatureOf(corpusRoot: string): string {
+    // The scope and the chosen jurisdiction are part of it: switching either re-reads the act list.
+    return [`scope:${scopeOf()}:${scopeOf() === "active" ? activeJurisdictionPack() : "*"}`, ...[...mapFiles(corpusRoot), ...sourceRegistries(corpusRoot)]
+      .map(({ file }) => {
+        try {
+          const stat = fs.statSync(file);
+          return `${file}:${stat.size}:${stat.mtimeMs}`;
+        } catch {
+          return `${file}:-`;
+        }
+      })]
+      .join("|");
+  }
+
+  /**
+   * After a skill update the act maps change: the act list is read again, so new
+   * acts are downloaded on the next refresh (not only after a restart).
+   * Returns the ELIs added.
+   */
+  // The acts of the DR maps, then the catalogue's acts not named there (the newest t.j., marked as such).
+  private withCatalog(refs: CoreActRef[]): CoreActRef[] {
+    if (!fullCatalogOn()) return refs;
+    const known = new Set(refs.map((ref) => ref.eli));
+    const added: CoreActRef[] = [];
+    for (const act of catalogRefs(loadCatalog(this.directory))) {
+      if (known.has(act.tj) || known.has(act.eli)) continue;
+      known.add(act.tj);
+      added.push({ eli: act.tj, consolidated: true, labels: [act.title.slice(0, 80)], domains: act.domains, notes: [`katalog ELI: akt bazowy ${act.eli}`] });
+    }
+    return [...refs, ...added];
+  }
+
+  private catalogSignature(): string {
+    try {
+      const stat = fs.statSync(catalogFile(this.directory));
+      return `|catalog:${fullCatalogOn()}:${stat.size}:${stat.mtimeMs}`;
+    } catch {
+      return `|catalog:${fullCatalogOn()}:-`;
+    }
+  }
+
+  reloadMapsIfChanged(): string[] {
+    if (!this.corpusRoot) return [];
+    const signature = CoreLawIndex.mapsSignatureOf(this.corpusRoot) + this.catalogSignature();
+    if (signature === this.mapsSignature) return [];
+    const before = new Set(this.refs.map((ref) => ref.eli));
+    const adopted = this.refs.filter((ref) => (this.state.adopted ?? []).some((item) => item.eli === ref.eli));
+    this.refs = this.withCatalog(extractCoreActs(this.corpusRoot));
+    for (const ref of adopted) if (!this.ref(ref.eli)) this.refs.push(ref);
+    this.mapsSignature = signature;
+    return this.refs.map((ref) => ref.eli).filter((eli) => !before.has(eli));
+  }
+
+  load(corpusRoot: string, seedDir?: string | null): void {
+    this.corpusRoot = corpusRoot;
+    this.mapsSignature = CoreLawIndex.mapsSignatureOf(corpusRoot) + this.catalogSignature();
+    fs.mkdirSync(this.directory, { recursive: true });
+    if (seedDir) seedCoreLawCopy(this.directory, seedDir);
+    this.refs = this.withCatalog(extractCoreActs(corpusRoot));
+    try {
+      this.state = JSON.parse(
+        fs.readFileSync(path.join(this.directory, "index.json"), "utf8")
+      ) as IndexState;
+    } catch {
+      this.state = { acts: {}, blockedUntil: null };
+    }
+    for (const adopted of this.state.adopted ?? []) {
+      if (!this.ref(adopted.eli)) this.refs.push(adoptedRef(adopted));
+    }
+    this.adoptCatalogAmendments();
+  }
+
+  /**
+   * The ELI catalogue's amendments after each act's t.j. (eli-catalog.ts reads them from the act's
+   * amending acts) joined to the act's own list (report 2026-11-20: the release copy lost them for
+   * 520 acts, because the act's references in ELI rarely list "Nowelizacje po tekście jednolitym"
+   * and the copy of an older release replaced a fuller one). Only for the same t.j.: a newer t.j.
+   * already holds them. Returns how many were joined.
+   */
+  adoptCatalogAmendments(): number {
+    let joined = 0;
+    let catalog: ReturnType<typeof loadCatalog>;
+    try {
+      catalog = loadCatalog(this.directory);
+    } catch {
+      return 0;
+    }
+    const byTj = new Map(Object.values(catalog.acts ?? {}).filter((act) => act.inForce && act.amendmentsAfter?.length).map((act) => [act.tj, act]));
+    if (!byTj.size) return 0;
+    for (const [key, state] of Object.entries(this.state.acts)) {
+      const act = byTj.get(state.currentEli ?? key);
+      if (!act) continue;
+      const known = new Set((state.amendmentsAfter ?? []).map((item) => item.eli));
+      for (const eli of act.amendmentsAfter) {
+        if (known.has(eli)) continue;
+        known.add(eli);
+        state.amendmentsAfter = [...(state.amendmentsAfter ?? []), { eli, title: this.record(eli)?.title ?? null, promulgation: null }];
+        joined += 1;
+      }
+    }
+    return joined;
+  }
+
+  /**
+   * Akt zweryfikowany w źródle (ELI): spoza map -> dołączony do kopii i RAG; z map, ale z
+   * nowszym t.j. w źródle niż w kopii -> wymuszone sprawdzenie relacji przy odświeżaniu.
+   * Pobieranie odbywa się w tle, jak dla aktów z map.
+   */
+  adopt(act: { eli: string; baseEli: string; title: string }, currentEli: string = act.eli): void {
+    const known = this.refs.find(
+      (ref) =>
+        ref.eli === act.eli ||
+        ref.eli === currentEli ||
+        this.state.acts[ref.eli]?.currentEli === currentEli
+    );
+    if (known) {
+      const state = this.state.acts[known.eli];
+      if (!state || (state.currentEli ?? known.eli) === currentEli) return;
+      state.checkedAt = null;
+    } else {
+      const entry = { eli: currentEli, title: act.title };
+      this.state.adopted = [...(this.state.adopted ?? []), entry];
+      this.refs.push(adoptedRef(entry));
+    }
+    this.saveState();
+    void this.refresh().catch(() => undefined);
+  }
+
+  /**
+   * The map row's name, unless ELI shows the act is an amendment the row only
+   * mentions ("Prawo budowlane ... Dz.U. 2026 poz. 1161": an act amending it).
+   */
+  private labelsOf(ref: CoreActRef): string[] {
+    const title = this.state.acts[ref.eli]?.title ?? "";
+    if (!AMENDING_ACT.test(title)) return ref.labels;
+    return ref.labels.filter((label) => /zmian|noweliz|zmieniaj/iu.test(label));
+  }
+
+  summaries(): CoreActSummary[] {
+    const adopted = new Map((this.state.adopted ?? []).map((entry) => [entry.eli, entry]));
+    const today = todayWarsaw(this.now());
+    return this.refs.map((ref) => {
+      const state = this.state.acts[ref.eli];
+      const entry = adopted.get(ref.eli);
+      return {
+        eli: ref.eli,
+        title: state?.title ?? null,
+        status: state?.status ?? null,
+        consolidated: ref.consolidated,
+        labels: this.labelsOf(ref),
+        domains: ref.domains,
+        textSource: state?.textSource ?? null,
+        articleCount: state?.articleCount ?? 0,
+        fetchedAt: state?.fetchedAt ?? null,
+        lastError: state?.lastError ?? null,
+        unavailable: state?.unavailable ?? null,
+        relationsCheckedAt: state?.relationsCheckedAt ?? null,
+        currentEli: state?.currentEli ?? ref.eli,
+        amendmentsAfter: state?.amendmentsAfter ?? [],
+        pendingConsolidated: state?.pendingConsolidated ?? null,
+        pendingAmendments: state?.pendingAmendments ?? [],
+        notYetInForce: (state?.notYetInForce ?? []).filter((item) => item.from > today),
+        origin: entry ? (entry.origin === "USER" ? "USER" : "VERIFIED") : "MAP",
+        addedAt: entry?.addedAt ?? null,
+        addedBy: entry?.addedBy ?? null
+      };
+    });
+  }
+
+  /** Akt już w kopii (z map albo dołączony) dla któregokolwiek z podanych ELI. */
+  present(elis: string[]): string | null {
+    const wanted = new Set(elis);
+    const ref = this.refs.find(
+      (item) =>
+        wanted.has(item.eli) ||
+        wanted.has(this.state.acts[item.eli]?.currentEli ?? item.eli) ||
+        (this.state.adopted ?? []).some((entry) => entry.eli === item.eli && entry.baseEli && wanted.has(entry.baseEli))
+    );
+    return ref?.eli ?? null;
+  }
+
+  /**
+   * Akt dodany przez użytkownika po sprawdzeniu w ELI (lookupCoreLawAct): tekst
+   * (najnowszy t.j. albo akt) jest pobierany w tle i trafia do kopii i RAG.
+   */
+  addUserAct(
+    act: { currentEli: string; baseEli: string; title: string; shortTitle?: string },
+    addedBy: string
+  ): { added: boolean; eli: string } {
+    const existing = this.present([act.currentEli, act.baseEli]);
+    if (existing) return { added: false, eli: existing };
+    const entry = this.addAdopted(act, { origin: "USER", addedBy });
+    void this.refresh({ force: true, only: [entry.eli] }).catch(() => undefined);
+    return { added: true, eli: entry.eli };
+  }
+
+  /**
+   * Akt, którego brak w kopii, sprawdzony w ELI (lookupCoreLawAct): dołączany do kopii
+   * jako pamięć podręczna oficjalnego tekstu (najnowszy t.j., data pobrania). Czeka na
+   * pobranie najwyżej waitMs; ready=false oznacza, że tekst jeszcze się pobiera.
+   */
+  async addMissingAct(act: CoreLawActLookup, waitMs = 20_000): Promise<{ eli: string; added: boolean; ready: boolean }> {
+    const existing = this.present([act.currentEli, act.baseEli, act.inputEli]);
+    const eli = existing ?? this.addAdopted(act).eli;
+    if (this.currentRecord(eli)) return { eli, added: false, ready: true };
+    const run = this.refresh({ force: true, only: [eli] }).then(
+      () => true,
+      () => false
+    );
+    let timer: NodeJS.Timeout | undefined;
+    const ready = await Promise.race([
+      run,
+      new Promise<boolean>((resolve) => {
+        timer = setTimeout(() => resolve(false), waitMs);
+        timer.unref?.();
+      })
+    ]);
+    clearTimeout(timer);
+    return { eli, added: !existing, ready: ready && this.currentRecord(eli) !== null };
+  }
+
+  private addAdopted(
+    act: { currentEli: string; baseEli: string; title: string; shortTitle?: string },
+    user?: { origin: "USER"; addedBy: string }
+  ): AdoptedAct {
+    const entry: AdoptedAct = {
+      eli: act.currentEli,
+      title: act.title,
+      ...(act.shortTitle ? { label: act.shortTitle } : {}),
+      ...(user ? { origin: user.origin } : {}),
+      baseEli: act.baseEli,
+      addedAt: new Date(this.now()).toISOString(),
+      ...(user ? { addedBy: user.addedBy } : {})
+    };
+    this.state.adopted = [...(this.state.adopted ?? []), entry];
+    this.refs.push(adoptedRef(entry));
+    this.logChange({ kind: "ADDED", actEli: entry.eli, eli: entry.eli, title: act.title });
+    this.saveState();
+    return entry;
+  }
+
+  /**
+   * Przy użyciu kopii: czy ELI nie ma nowszego t.j. albo nowych nowelizacji (same relacje,
+   * bez tekstu). Znaleziona zmiana trafia do pendingConsolidated/pendingAmendments, więc
+   * weryfikacja z kopii jest odmawiana do czasu odświeżenia; przy automatycznych
+   * aktualizacjach odświeżenie rusza od razu w tle. Kopia sprzed kotwic jest pobierana ponownie.
+   */
+  confirmCurrent(eli: string): Promise<CoreLawUseCheck> {
+    const running = this.useChecks.get(eli);
+    if (running) return running;
+    const run = this.runUseCheck(eli).finally(() => this.useChecks.delete(eli));
+    this.useChecks.set(eli, run);
+    return run;
+  }
+
+  private async runUseCheck(eli: string): Promise<CoreLawUseCheck> {
+    const ref = this.ref(eli);
+    const state = this.state.acts[eli];
+    const record = this.currentRecord(eli);
+    if (!ref || !state || !record) return { state: "NO_COPY", checkedAt: null };
+    const pending = () => Boolean(state.pendingConsolidated || state.pendingAmendments?.length);
+    const result = (): CoreLawUseCheck => ({
+      state: pending() ? "UPDATE_FOUND" : "CURRENT",
+      checkedAt: state.relationsCheckedAt ?? null
+    });
+    if (needsAnchorUpgrade(record)) {
+      void this.refresh({ force: true, only: [eli] }).catch(() => undefined);
+    }
+    const last = state.relationsCheckedAt ? Date.parse(state.relationsCheckedAt) : 0;
+    const age = this.now() - last;
+    if (!pending() && age < USE_CHECK_AFTER_MS) return result();
+    // Kopia ma pierwszeństwo (zgłoszenie 2026-11-11): sprawdzona w ELI w ciągu
+    // FRESHNESS_MAX_AGE_MS odpowiada od razu, a wersja jest sprawdzana w tle; wykryta nowsza
+    // wersja kieruje kolejne odczyty do ELI. Czekanie na ELI tylko przy pierwszym użyciu aktu
+    // (brak sprawdzenia albo starsze niż limit świeżości).
+    if (!pending() && age < FRESHNESS_MAX_AGE_MS) {
+      if (!this.backgroundUseChecks.has(eli)) {
+        this.backgroundUseChecks.add(eli);
+        void this.liveUseCheck(eli, ref, state).finally(() => this.backgroundUseChecks.delete(eli));
+      }
+      // The last check failed a moment ago: the copy still answers, with the outage stated.
+      const failed = this.failedUseChecks.get(eli);
+      if (failed && this.now() - failed.at < USE_CHECK_RETRY_AFTER_MS) {
+        return { state: "UNREACHABLE", checkedAt: state.relationsCheckedAt ?? null, error: failed.error };
+      }
+      return result();
+    }
+    if (!pending()) {
+      const failure = await this.liveUseCheck(eli, ref, state);
+      if (failure) return { state: "UNREACHABLE", checkedAt: state.relationsCheckedAt ?? null, error: failure };
+    } else if (this.autoApply) {
+      void this.refresh({ force: true, apply: [eli], only: [eli] }).catch(() => undefined);
+    }
+    return result();
+  }
+
+  /** Sprawdzenie relacji aktu w ELI; zwraca powód niepowodzenia albo null. */
+  private async liveUseCheck(eli: string, ref: CoreActRef, state: ActState): Promise<string | null> {
+    if (this.state.blockedUntil && Date.parse(this.state.blockedUntil) > this.now()) return "ELI_BLOCKED";
+    const failed = this.failedUseChecks.get(eli);
+    if (failed && this.now() - failed.at < USE_CHECK_RETRY_AFTER_MS) return failed.error;
+    try {
+      await this.checkConsolidated(ref, state, false, USE_CHECK_TIMEOUT_MS);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.failedUseChecks.set(eli, { at: this.now(), error: message });
+      return message;
+    }
+    this.failedUseChecks.delete(eli);
+    this.saveState();
+    if ((state.pendingConsolidated || state.pendingAmendments?.length) && this.autoApply) {
+      void this.refresh({ force: true, apply: [eli], only: [eli] }).catch(() => undefined);
+    }
+    return null;
+  }
+
+  /** Usuwa z kopii akt dodany przez użytkownika (akty z map zostają). */
+  removeUserAct(eli: string): boolean {
+    const entry = (this.state.adopted ?? []).find((item) => item.eli === eli && item.origin === "USER");
+    if (!entry) return false;
+    const state = this.state.acts[eli];
+    const files = new Set([eli, state?.currentEli ?? eli, ...(state?.amendmentsAfter ?? []).map((item) => item.eli), ...(state?.notYetInForce ?? []).map((item) => item.eli)]);
+    this.state.adopted = (this.state.adopted ?? []).filter((item) => item !== entry);
+    this.refs = this.refs.filter((ref) => ref.eli !== eli);
+    delete this.state.acts[eli];
+    // Pliki współdzielone z innym aktem kopii zostają.
+    const used = new Set<string>();
+    for (const ref of this.refs) {
+      const other = this.state.acts[ref.eli];
+      used.add(ref.eli);
+      if (other?.currentEli) used.add(other.currentEli);
+      for (const item of [...(other?.amendmentsAfter ?? []), ...(other?.notYetInForce ?? [])]) used.add(item.eli);
+    }
+    for (const file of files) {
+      if (used.has(file)) continue;
+      fs.rmSync(path.join(this.directory, fileNameFor(file)), { force: true });
+      this.cache.delete(file);
+    }
+    this.searchIndex = null;
+    this.logChange({ kind: "REMOVED", actEli: eli, eli, title: entry.title });
+    this.saveState();
+    return true;
+  }
+
+  summary(eli: string): CoreActSummary | null {
+    return this.summaries().find((act) => act.eli === eli) ?? null;
+  }
+
+  /**
+   * One entry per text actually served: map numbers of the same act (its
+   * original, an older and a newer t.j.) lead to one current text and are
+   * merged, labels and domains together; the first map number names it.
+   */
+  distinctSummaries(): CoreActSummary[] {
+    const byCurrent = new Map<string, CoreActSummary>();
+    for (const act of this.summaries()) {
+      const key = act.articleCount > 0 ? act.currentEli : act.eli;
+      const held = byCurrent.get(key);
+      if (!held) {
+        byCurrent.set(key, { ...act, labels: [...act.labels], domains: [...act.domains] });
+        continue;
+      }
+      for (const label of act.labels) if (!held.labels.includes(label)) held.labels.push(label);
+      for (const domain of act.domains) if (!held.domains.includes(domain)) held.domains.push(domain);
+      held.consolidated ||= act.consolidated;
+      for (const amendment of act.amendmentsAfter) {
+        if (!held.amendmentsAfter.some((item) => item.eli === amendment.eli)) held.amendmentsAfter = [...held.amendmentsAfter, amendment];
+      }
+      held.pendingConsolidated ??= act.pendingConsolidated;
+    }
+    return [...byCurrent.values()];
+  }
+
+  /** The text to serve for a map act: its newest downloaded t.j. */
+  currentRecord(eli: string): CoreActRecord | null {
+    const current = this.state.acts[eli]?.currentEli ?? eli;
+    return this.record(current) ?? this.record(eli);
+  }
+
+  ref(eli: string): CoreActRef | undefined {
+    return this.refs.find((item) => item.eli === eli);
+  }
+
+  // Amendments downloaded after a consolidated text are readable by ELI too.
+  private refOrAmendment(eli: string): CoreActRef | null {
+    const ref = this.ref(eli);
+    if (ref) return ref;
+    for (const [mapEli, state] of Object.entries(this.state.acts)) {
+      if (state.amendmentsAfter?.some((item) => item.eli === eli)) {
+        return {
+          eli,
+          consolidated: false,
+          labels: [],
+          domains: this.ref(mapEli)?.domains ?? [],
+          notes: [`Nowelizacja po tekście jednolitym ${state.currentEli ?? mapEli}`]
+        };
+      }
+    }
+    return null;
+  }
+
+  /** ELI, "Dz.U. 2025 poz. 383", a map label (KK, Kodeks spółek handlowych) or a title fragment. */
+  resolve(act: string): CoreActRef | null {
+    const trimmed = act.trim();
+    const eli = /^DU\/(\d{4})\/(\d+)$/i.exec(trimmed);
+    if (eli) return this.refOrAmendment(`DU/${eli[1]}/${Number(eli[2])}`);
+    const dzu = /(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/i.exec(trimmed);
+    if (dzu) return this.refOrAmendment(`DU/${dzu[1]}/${Number(dzu[2])}`);
+    const wanted = normalizeForSearch(trimmed).replace(/[.\s]+/g, "");
+    if (!wanted) return null;
+    // A code's abbreviation names its code: "KP" is the Labour Code, not a label that only
+    // starts with the letters ("KPA art. 156 + ustawa reprywatyzacyjna", "KRO" in a regulation).
+    // The code's name or abbreviation opens a label of the act's map ("Kodeks pracy (KP)",
+    // "KP art. 94³ — mobbing"); "Kodeks karny" does not open "Kodeks karny skarbowy".
+    const code = CODE_NAMES[wanted];
+    const opens = (label: string, name: string) => {
+      const text = normalizeForSearch(label).trim();
+      return text.startsWith(name) && /^\s*(?:$|[(—–\-:,+]|art\b)/u.test(text.slice(name.length));
+    };
+    const words = (name: string) => ` ${normalizeForSearch(name).replace(/[^\p{L}\p{N}§]+/gu, " ").trim()} `;
+    const wantedWords = words(trimmed.replace(/\./g, ""));
+    const scored = this.refs
+      .map((ref) => {
+        const raw = [...this.labelsOf(ref), this.state.acts[ref.eli]?.title ?? ""];
+        if (code) {
+          const name = normalizeForSearch(code);
+          // The code itself ("Kodeks karny (KK)", "KK") before a row that starts with it ("KK art. 278–295").
+          const labels = this.labelsOf(ref).map((label) => normalizeForSearch(label).trim());
+          const itself = labels.some((label) => label === name || label === wanted || label === `${name} (${wanted})`);
+          const named = labels.some((label) => opens(label, name) || opens(label, wanted));
+          return { ref, score: itself ? 3 : named ? 2 : 0 };
+        }
+        const names = raw.map((name) => normalizeForSearch(name).replace(/[.\s]+/g, ""));
+        const exact = names.some((name) => name === wanted);
+        // Whole words only: a fragment of a word names nothing.
+        const partial = !exact && wantedWords.trim().length > 0 && raw.some((name) => words(name).includes(wantedWords));
+        return { ref, score: exact ? 2 : partial ? 1 : 0 };
+      })
+      .filter((item) => item.score > 0)
+      .sort(
+        (a, b) =>
+          b.score - a.score ||
+          Number(b.ref.consolidated) - Number(a.ref.consolidated) ||
+          // The newer consolidated text of the same code.
+          eliOrder(b.ref.eli)[0] - eliOrder(a.ref.eli)[0] ||
+          eliOrder(b.ref.eli)[1] - eliOrder(a.ref.eli)[1]
+      );
+    return scored[0]?.ref ?? null;
+  }
+
+  /**
+   * Ranked search over the current text of every downloaded act (BM25),
+   * built on first use and rebuilt after a new text is downloaded.
+   */
+  search(query: string, options: { eli?: string; limit?: number } = {}): SearchHit[] {
+    if (!this.searchIndex) {
+      const articles: SearchableArticle[] = [];
+      for (const act of this.distinctSummaries()) {
+        if (act.articleCount === 0) continue;
+        const record = this.currentRecord(act.eli);
+        if (!record) continue;
+        for (const id of record.articleOrder) {
+          articles.push({ eli: record.eli, title: record.title, article: id, text: record.articles[id]! });
+        }
+        // An amendment after the t.j. is its own document in RAG.
+        for (const amendment of act.amendmentsAfter) {
+          const text = this.record(amendment.eli);
+          if (!text) continue;
+          for (const id of text.articleOrder) {
+            articles.push({ eli: text.eli, title: text.title, article: id, text: text.articles[id]! });
+          }
+        }
+      }
+      this.searchIndex = new CoreLawSearchIndex(articles);
+    }
+    const eli = options.eli ? (this.state.acts[options.eli]?.currentEli ?? options.eli) : undefined;
+    return this.searchIndex.search(query, { ...(eli ? { eli } : {}), limit: options.limit ?? 10 });
+  }
+
+  record(eli: string): CoreActRecord | null {
+    const cached = this.cache.get(eli);
+    if (cached) return cached;
+    try {
+      const record = JSON.parse(
+        fs.readFileSync(path.join(this.directory, fileNameFor(eli)), "utf8")
+      ) as CoreActRecord;
+      // Kopia bez artykułów sprzed wersji 2 (pusty HTML t.j. albo PDF bez wierszy) jest
+      // traktowana jak niepobrana, więc odświeżanie pobiera ją ponownie.
+      if (!record.extraction && record.articleOrder.length === 0) return null;
+      // Kopie z PDF pobrane przed kontrolą jakości: wynik liczony przy odczycie.
+      if (record.textSource === "pdf" && !record.extractionCheck && record.text) {
+        const check = checkArticleExtraction(record.text, record.articleOrder);
+        if (check.suspectArticles.length || check.gaps.length) record.extractionCheck = check;
+      }
+      if (this.cache.size > 24) {
+        this.cache.delete(this.cache.keys().next().value!);
+      }
+      this.cache.set(eli, record);
+      return record;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Daily per-act checks, or weekly while the ELI changes feed is followed. */
+  private checkAfterMs(): number {
+    const feed = this.state.eliChanges?.checkedAt;
+    return feed && this.now() - Date.parse(feed) < CHANGES_FRESH_MS ? FULL_CHECK_AFTER_MS : CHECK_AFTER_MS;
+  }
+
+  /**
+   * Acts changed in ELI since the previous look (at most hourly): those touching the copy are
+   * checked in this run. The first run only sets the starting point; the daily check covers it.
+   */
+  private async followEliChanges(): Promise<void> {
+    const startedAt = eliSince(new Date(this.now()));
+    const feed = this.state.eliChanges;
+    if (!feed) {
+      this.state.eliChanges = { since: startedAt, checkedAt: null };
+      this.saveState();
+      return;
+    }
+    if (feed.checkedAt && this.now() - Date.parse(feed.checkedAt) < CHANGES_EVERY_MS) return;
+    try {
+      const changed = await fetchEliChanges(feed.since, this.fetcher);
+      const tracked = this.refs.map((ref) => ({ eli: ref.eli, currentEli: this.state.acts[ref.eli]?.currentEli }));
+      for (const eli of affectedTrackedActs(changed, tracked)) {
+        const state = this.state.acts[eli];
+        if (state) {
+          state.checkedAt = null;
+          state.relationsCheckedAt = null;
+        }
+      }
+      this.state.eliChanges = { since: nextEliSince(changed, startedAt), checkedAt: new Date(this.now()).toISOString(), error: null };
+    } catch (error) {
+      // The feed down: the daily per-act check takes over (checkAfterMs) until it answers again.
+      this.state.eliChanges = { ...feed, error: error instanceof Error ? error.message.slice(0, 120) : "ELI_CHANGES_FAILED" };
+    }
+    this.saveState();
+  }
+
+  /** Background refresh; returns immediately when one is already running. */
+  refresh(options: RefreshOptions = {}): Promise<void> {
+    // A requested check/apply runs after the one in progress, not instead of it.
+    const run: Promise<void> = (this.refreshing && options.force
+      ? // Błąd trwającego odświeżenia nie anuluje wymuszonego.
+        this.refreshing.catch(() => undefined).then(() => this.refreshAll(options))
+      : this.refreshing ?? this.refreshAll(options)
+    ).finally(() => {
+      if (this.refreshing === run) this.refreshing = null;
+    });
+    this.refreshing = run;
+    return run;
+  }
+
+  get autoApply(): boolean {
+    return this.state.autoApply !== false;
+  }
+
+  setAutoApply(value: boolean): void {
+    this.state.autoApply = value;
+    this.saveState();
+  }
+
+  /**
+   * Checks the copy while the application runs: every tick runs a regular
+   * (not forced) refresh, so each consolidated text is checked in ELI at most
+   * once a day and texts not downloaded yet are retried. Returns a stop function.
+   */
+  startSchedule(intervalMs: number = SCHEDULE_TICK_MS): () => void {
+    const timer = setInterval(() => {
+      void this.refresh().catch(() => undefined);
+    }, intervalMs);
+    timer.unref?.();
+    return () => clearInterval(timer);
+  }
+
+  /** Checks every consolidated text now (relations only unless auto-apply). */
+  checkNow(): Promise<void> {
+    return this.refresh({ force: true });
+  }
+
+  /** Applies found updates: all acts, or the given map ELIs. */
+  applyUpdates(elis?: string[]): Promise<void> {
+    return this.refresh(
+      elis?.length ? { force: true, apply: elis, only: elis } : { force: true, apply: "all" }
+    );
+  }
+
+  status(): CoreLawStatus {
+    // The act list follows the chosen jurisdiction (and server mode) without waiting for a refresh.
+    this.reloadMapsIfChanged();
+    const acts = this.summaries().map((act): CoreLawActStatus => {
+      const due =
+        act.consolidated &&
+        (!act.relationsCheckedAt || this.now() - Date.parse(act.relationsCheckedAt) >= this.checkAfterMs());
+      const state: CoreLawActStatus["state"] =
+        act.articleCount === 0 && !act.fetchedAt && act.unavailable
+          ? "UNAVAILABLE"
+          : act.articleCount === 0 && !act.fetchedAt
+          ? act.lastError
+            ? "ERROR"
+            : "MISSING"
+          : act.pendingConsolidated || act.pendingAmendments.length
+            ? "UPDATE_AVAILABLE"
+            : act.lastError
+              ? "ERROR"
+              : due
+                ? "CHECK_DUE"
+                : "CURRENT";
+      return { ...act, state };
+    });
+    return {
+      autoApply: this.autoApply,
+      refreshing: this.refreshing !== null,
+      progress: this.progress,
+      blockedUntil: this.state.blockedUntil,
+      lastCheckAt: this.state.lastCheckAt ?? null,
+      counts: {
+        consolidated: acts.filter((act) => act.consolidated && act.fetchedAt).length,
+        amendments: acts.reduce((sum, act) => sum + act.amendmentsAfter.length, 0),
+        other: acts.filter((act) => !act.consolidated && act.fetchedAt).length,
+        articles: acts.reduce((sum, act) => sum + act.articleCount, 0)
+      },
+      pending: {
+        consolidated: acts.filter((act) => act.pendingConsolidated).length,
+        amendments: acts.reduce((sum, act) => sum + act.pendingAmendments.length, 0)
+      },
+      recent: [...(this.state.changes ?? [])].reverse().slice(0, 50),
+      acts
+    };
+  }
+
+  private logChange(change: Omit<CoreLawChange, "at">): void {
+    this.state.changes = [
+      ...(this.state.changes ?? []),
+      { at: new Date(this.now()).toISOString(), ...change }
+    ].slice(-200);
+  }
+
+  private saveState(): void {
+    const target = path.join(this.directory, "index.json");
+    fs.writeFileSync(`${target}.tmp`, JSON.stringify(this.state, null, 1));
+    fs.renameSync(`${target}.tmp`, target);
+  }
+
+  private async store(eli: string): Promise<CoreActRecord> {
+    let record: CoreActRecord;
+    try {
+      record = await this.fetchAct(eli);
+    } finally {
+      this.progress = null;
+    }
+    fs.writeFileSync(
+      path.join(this.directory, fileNameFor(eli)),
+      JSON.stringify(record)
+    );
+    this.cache.delete(eli);
+    this.searchIndex = null;
+    return record;
+  }
+
+  private async pause(): Promise<void> {
+    if (this.gapMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, this.gapMs));
+    }
+  }
+
+  /**
+   * A consolidated text is re-read only when ELI shows a newer t.j. of the
+   * same act; a new amendment after the t.j. is downloaded on its own. With
+   * apply=false the findings are only recorded as pending.
+   */
+  private async checkConsolidated(
+    ref: CoreActRef,
+    state: ActState,
+    apply: boolean,
+    timeoutMs: number = REQUEST_TIMEOUT_MS
+  ): Promise<void> {
+    const current = state.currentEli ?? ref.eli;
+    const references = await (
+      await this.get(`${ELI_API}/acts/${current}/references`, "application/json", timeoutMs)
+    ).json();
+
+    const known = new Set((state.amendmentsAfter ?? []).map((item) => item.eli));
+    const newAmendments = eliLinks(references, (key) => /^Nowelizacje po tekście jednolitym$/i.test(key))
+      .filter((amendment) => !known.has(amendment.eli))
+      .map((amendment) => ({ eli: amendment.eli, title: amendment.title, promulgation: amendment.promulgation }));
+
+    let newer: CoreAmendment | null = null;
+    const base = eliLinks(references, (key) => /jednolit\S* dla/i.test(key))[0];
+    if (!base) {
+      // Tekst aktu, nie t.j.: każdy t.j. jest nowszy, a do czasu jego ogłoszenia
+      // nowelizacjami są akty zmieniające (inaczej kopia uchodziłaby za aktualną).
+      const consolidatedText = eliLinks(references, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
+        .filter((link) => !/uchyl|nieobowi/i.test(link.status))
+        .sort((a, b) => a.year - b.year || a.pos - b.pos)
+        .at(-1);
+      if (consolidatedText) {
+        newer = {
+          eli: consolidatedText.eli,
+          title: consolidatedText.title,
+          promulgation: consolidatedText.promulgation
+        };
+        newAmendments.length = 0;
+      } else {
+        newAmendments.push(
+          ...eliLinks(references, (key) => /^Akty zmieniające$/i.test(key))
+            .filter((amendment) => !known.has(amendment.eli))
+            .map((amendment) => ({ eli: amendment.eli, title: amendment.title, promulgation: amendment.promulgation }))
+        );
+      }
+    } else {
+      await this.pause();
+      const baseReferences = await (
+        await this.get(`${ELI_API}/acts/${base.eli}/references`, "application/json", timeoutMs)
+      ).json();
+      const [currentYear, currentPos] = eliOrder(current);
+      const newest = eliLinks(baseReferences, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
+        .filter((link) => !/uchyl|nieobowi/i.test(link.status))
+        .sort((a, b) => a.year - b.year || a.pos - b.pos)
+        .at(-1);
+      if (
+        newest &&
+        (newest.year > currentYear ||
+          (newest.year === currentYear && newest.pos > currentPos))
+      ) {
+        newer = { eli: newest.eli, title: newest.title, promulgation: newest.promulgation };
+      }
+      // A t.j. carries every change published before it, also one still in
+      // vacatio legis (KP t.j. 2026/1245 with 2026/1046 in force from 5.11.2026).
+      const served = apply && newer ? newer.eli : current;
+      const servedPromulgation = eliLinks(baseReferences, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
+        .find((link) => link.eli === served)?.promulgation;
+      const today = todayWarsaw(this.now());
+      state.notYetInForce = servedPromulgation
+        ? eliLinks(baseReferences, (key) => /^Akty zmieniające$/i.test(key))
+            .filter((link) => link.date && link.date > today && link.promulgation && link.promulgation <= servedPromulgation)
+            .map((link) => ({ eli: link.eli, title: link.title, from: link.date! }))
+        : [];
+    }
+
+    // The amending acts in vacatio legis: their text in the copy too, as for the amendments
+    // after the t.j., so a provision none of them touches is verified from the copy
+    // (core-law-verification.ts) instead of a download of the whole code from ELI.
+    for (const item of state.notYetInForce ?? []) {
+      if (this.record(item.eli)) continue;
+      await this.pause();
+      await this.store(item.eli).catch(() => undefined);
+    }
+
+    if (!apply) {
+      state.pendingConsolidated = newer;
+      state.pendingAmendments = newAmendments;
+    } else if (newer) {
+      // A newer t.j. replaces the text; amendments before it are part of it.
+      await this.pause();
+      const record = await this.store(newer.eli);
+      state.currentEli = newer.eli;
+      state.amendmentsAfter = [];
+      state.title = record.title;
+      state.status = record.status;
+      state.textSource = record.textSource;
+      state.articleCount = record.articleOrder.length;
+      state.fetchedAt = record.fetchedAt;
+      state.pendingConsolidated = null;
+      state.pendingAmendments = [];
+      this.logChange({ kind: "CONSOLIDATED", actEli: ref.eli, eli: newer.eli, title: record.title });
+      // Amendments published after the new t.j. are found by the next check.
+      state.checkedAt = null;
+      state.relationsCheckedAt = new Date(this.now()).toISOString();
+      return;
+    } else {
+      // A new amendment is added to RAG as its own document.
+      for (const amendment of newAmendments) {
+        await this.pause();
+        if (!this.record(amendment.eli)) {
+          await this.store(amendment.eli);
+        }
+        state.amendmentsAfter = [...(state.amendmentsAfter ?? []), amendment];
+        this.logChange({ kind: "AMENDMENT", actEli: ref.eli, eli: amendment.eli, title: amendment.title });
+      }
+      state.pendingConsolidated = null;
+      state.pendingAmendments = [];
+    }
+    state.checkedAt = new Date(this.now()).toISOString();
+    state.relationsCheckedAt = state.checkedAt;
+  }
+
+  private async refreshAll(options: RefreshOptions = {}): Promise<void> {
+    // The catalogue of all in-force acts: built in parts, checked once a day; new acts join the refs.
+    if (fullCatalogOn() && this.corpusRoot && catalogDue(loadCatalog(this.directory), this.now())) {
+      const mapDomains = new Map(extractCoreActs(this.corpusRoot).map((ref) => [ref.eli, ref.domains]));
+      await refreshEliCatalog({
+        directory: this.directory,
+        fetcher: this.fetcher as never,
+        mapDomains: (eli) => mapDomains.get(eli) ?? [],
+        gapMs: this.gapMs,
+        maxRequests: CATALOG_REQUESTS_PER_RUN,
+        now: this.now
+      }).catch(() => undefined);
+      if (this.adoptCatalogAmendments()) this.saveState();
+    }
+    this.reloadMapsIfChanged();
+    if (
+      !options.force &&
+      this.state.blockedUntil &&
+      Date.parse(this.state.blockedUntil) > this.now()
+    ) {
+      return;
+    }
+    if (!options.only?.length) await this.followEliChanges();
+    let consecutiveFailures = 0;
+    let anchorUpgrades = 0;
+    for (const ref of this.refs) {
+      if (options.only?.length && !options.only.includes(ref.eli)) continue;
+      const state: ActState =
+        this.state.acts[ref.eli] ??
+        { title: null, status: null, textSource: null, articleCount: 0, fetchedAt: null, lastError: null };
+      const held = this.record(state.currentEli ?? ref.eli);
+      const downloaded = held !== null;
+      const upgrade =
+        held !== null &&
+        needsAnchorUpgrade(held) &&
+        (options.force || !state.retryAt || Date.parse(state.retryAt) <= this.now()) &&
+        (Boolean(options.only?.includes(ref.eli)) || anchorUpgrades < ANCHOR_UPGRADES_PER_RUN);
+      if (upgrade) anchorUpgrades += 1;
+      const checkDue =
+        downloaded &&
+        ref.consolidated &&
+        (options.force ||
+          !state.checkedAt ||
+          this.now() - Date.parse(state.checkedAt) >= this.checkAfterMs());
+      if (downloaded && !checkDue && !upgrade) {
+        // Pobrany inną drogą (np. nowelizacja ściągnięta przy sprawdzaniu t.j.): bez stanu
+        // akt na liście wyglądałby na niepobrany (DU/2026/184 przy t.j. 2023/501).
+        if (!state.fetchedAt) {
+          Object.assign(state, {
+            title: held!.title,
+            status: held!.status,
+            textSource: held!.textSource,
+            articleCount: held!.articleOrder.length,
+            fetchedAt: held!.fetchedAt,
+            currentEli: state.currentEli ?? ref.eli
+          });
+          this.state.acts[ref.eli] = state;
+          this.saveState();
+        }
+        continue;
+      }
+      if (!downloaded && !options.force && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
+      const apply =
+        options.apply === "all" ||
+        (Array.isArray(options.apply) && options.apply.includes(ref.eli)) ||
+        (options.apply === undefined && this.autoApply);
+
+      try {
+        if (!downloaded) {
+          const record = await this.store(ref.eli);
+          Object.assign(state, {
+            title: record.title,
+            status: record.status,
+            textSource: record.textSource,
+            articleCount: record.articleOrder.length,
+            fetchedAt: record.fetchedAt,
+            currentEli: ref.eli,
+            checkedAt: new Date(this.now()).toISOString()
+          });
+          // Requested runs (a user-added act, "Sprawdź teraz") check ELI
+          // relations right away, so amendments after the text are known.
+          if (options.force && ref.consolidated) {
+            await this.pause();
+            await this.checkConsolidated(ref, state, apply);
+          }
+        } else {
+          if (upgrade) {
+            // Ten sam tekst ponownie z ELI, teraz z kotwicami jednostek.
+            const record = await this.store(state.currentEli ?? ref.eli);
+            Object.assign(state, {
+              title: record.title,
+              status: record.status,
+              textSource: record.textSource,
+              articleCount: record.articleOrder.length,
+              fetchedAt: record.fetchedAt
+            });
+          }
+          if (checkDue) {
+            if (upgrade) await this.pause();
+            await this.checkConsolidated(ref, state, apply);
+          }
+        }
+        state.lastError = null;
+        state.retryAt = null;
+        state.unavailable = null;
+        consecutiveFailures = 0;
+      } catch (error) {
+        // Keep the text already held; only record why this attempt failed.
+        state.lastError = error instanceof Error ? error.message : String(error);
+        if (error instanceof CoreLawPermanentError) {
+          // Brak tekstu w ELI to nie awaria źródła: nie blokuje pozostałych aktów.
+          state.retryAt = new Date(this.now() + PERMANENT_RETRY_MS).toISOString();
+          state.unavailable = error.noText ? error.message : null;
+          if (error.noText) state.lastError = null;
+        } else {
+          consecutiveFailures += 1;
+        }
+      }
+      this.state.acts[ref.eli] = state;
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+        this.state.blockedUntil = new Date(this.now() + RETRY_AFTER_BLOCK_MS).toISOString();
+        this.saveState();
+        return;
+      }
+      this.saveState();
+      await this.pause();
+    }
+    this.state.blockedUntil = null;
+    if (!options.only?.length) {
+      this.state.lastCheckAt = new Date(this.now()).toISOString();
+    }
+    this.saveState();
+  }
+
+  private async get(url: string, accept: string, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<Response> {
+    const response = await this.fetcher(url, {
+      headers: {
+        Accept: accept,
+        "User-Agent": "LexMachina-core-law-index/1.0"
+      },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!response.ok) {
+      throw new Error(`ELI_HTTP_${response.status}`);
+    }
+    return response;
+  }
+
+  /**
+   * Tekst PDF strona po stronie. Gdy PDF jest skanem (połowa stron albo więcej
+   * bez warstwy tekstowej, albo brak jakichkolwiek artykułów), strony-obrazy
+   * czyta lokalny OCR partiami po OCR_BATCH_PAGES stron, a tekst składa się
+   * z powrotem w kolejności stron.
+   */
+  private async pdfText(
+    eli: string,
+    bytes: Uint8Array
+  ): Promise<{ text: string; pages: number; ocrPages: number[]; pageTexts: string[] }> {
+    this.progress = { eli, phase: "extract", done: 0, total: 0 };
+    const extracted = await this.pdf.extract(bytes);
+    const pageTexts = (extracted.pageTexts ?? [extracted.text]).map((page) =>
+      stripPdfPageHeaders(repairDzuPdfEncoding(page)).trim()
+    );
+    const joined = () => pageTexts.filter(Boolean).join("\n");
+    const scanned = pageTexts.flatMap((page, index) =>
+      page.replace(/\s+/g, "").length < OCR_MIN_PAGE_CHARS ? [index + 1] : []
+    );
+    const isScan =
+      scanned.length > 0 &&
+      (scanned.length * 2 >= pageTexts.length || splitArticles(joined()).order.length === 0);
+    if (!isScan) {
+      if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
+      return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts };
+    }
+    if (!this.ocr) {
+      throw new CoreLawPermanentError("PDF w ELI jest skanem bez warstwy tekstowej, a lokalny OCR jest niedostępny.");
+    }
+    if (scanned.length > OCR_MAX_PAGES) {
+      throw new CoreLawPermanentError(`PDF w ELI jest skanem ${scanned.length} stron; limit OCR kopii to ${OCR_MAX_PAGES} stron.`);
+    }
+    // Odczytane partie są zapisywane: przerwane OCR (zamknięcie aplikacji) wznawia się
+    // od pierwszej nieodczytanej strony tego samego pliku.
+    const cacheFile = path.join(
+      this.directory,
+      "ocr-cache",
+      createHash("sha256").update(bytes).digest("hex") + ".json"
+    );
+    let cached: Record<string, string> = {};
+    try {
+      cached = JSON.parse(fs.readFileSync(cacheFile, "utf8")) as Record<string, string>;
+    } catch {
+      cached = {};
+    }
+    const todo = scanned.filter((page) => typeof cached[page] !== "string");
+    this.progress = { eli, phase: "ocr", done: scanned.length - todo.length, total: scanned.length };
+    for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
+      const batch = todo.slice(start, start + OCR_BATCH_PAGES);
+      const before = this.progress.done;
+      let results;
+      try {
+        results = await this.ocr.recognizePages(bytes, batch, (done) => {
+          if (this.progress?.eli === eli) this.progress.done = before + done;
+        });
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : String(error);
+        throw new Error(`OCR skanu ELI nie powiódł się (strony ${batch[0]}-${batch.at(-1)}): ${detail}`);
+      }
+      for (const result of results) cached[result.page] = result.text;
+      this.progress.done = before + batch.length;
+      fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+      fs.writeFileSync(cacheFile, JSON.stringify(cached));
+    }
+    for (const page of scanned) {
+      if (typeof cached[page] === "string" && page <= pageTexts.length) {
+        pageTexts[page - 1] = stripPdfPageHeaders(cached[page]!).trim();
+      }
+    }
+    fs.rmSync(cacheFile, { force: true });
+    return { text: joined(), pages: extracted.pages, ocrPages: scanned, pageTexts };
+  }
+
+  private async fetchAct(eli: string): Promise<CoreActRecord> {
+    const base = `${ELI_API}/acts/${eli}`;
+    const meta = (await (await this.get(base, "application/json")).json()) as Record<string, unknown>;
+    const text = (value: unknown) => (typeof value === "string" ? value : null);
+
+    let body = "";
+    let textSource: CoreActRecord["textSource"] = "none";
+    let sourceUrl = base;
+    let html = "";
+    let pageTexts: string[] = [];
+    let footnotes: Record<string, string> = {};
+    let pdfSha256: string | undefined;
+    if (meta.textHTML === true) {
+      sourceUrl = `${base}/text.html`;
+      html = withoutQuotedHtmlUnits(await (await this.get(sourceUrl, "text/html")).text());
+      const withNotes = htmlToTextWithNotes(html);
+      body = withNotes.text;
+      footnotes = withNotes.footnotes;
+      textSource = "html";
+    }
+    // text.html obwieszczenia t.j. bywa pusty (0 B): obowiązujące brzmienie jest tylko w PDF.
+    let ocrPages: number[] = [];
+    let pages: number | undefined;
+    if (splitArticles(body).order.length === 0 && meta.textPDF === true) {
+      sourceUrl = `${base}/text.pdf`;
+      this.progress = { eli, phase: "download", done: 0, total: 0 };
+      const bytes = new Uint8Array(
+        await (await this.get(sourceUrl, "application/pdf", PDF_TIMEOUT_MS)).arrayBuffer()
+      );
+      const pdf = await this.pdfText(eli, bytes);
+      // Przypisy z dołu stron poza treścią: inaczej wpadały do artykułu kończącego stronę.
+      const split = extractPageFootnotes(pdf.pageTexts);
+      pageTexts = split.pages;
+      body = pageTexts.filter(Boolean).join("\n");
+      footnotes = split.footnotes;
+      pdfSha256 = createHash("sha256").update(bytes).digest("hex");
+      ocrPages = pdf.ocrPages;
+      pages = pdf.pages;
+      textSource = ocrPages.length ? "ocr" : "pdf";
+    }
+    // Obwieszczenie t.j.: przed „Załącznik do obwieszczenia” są przytoczone przepisy ustaw
+    // zmieniających („Art. 6. Uprawnienia pracownicze…”), które jako pierwsze wystąpienie numeru
+    // zastępowały artykuły samego aktu. Artykuły są tylko w załączniku.
+    const annex = meta.type === "Obwieszczenie" ? annexStart(body) : -1;
+    if (annex > 0) {
+      body = body.slice(annex);
+      const page = pageTexts.findIndex((text) => annexStart(text) >= 0);
+      if (page >= 0) {
+        pageTexts = pageTexts.map((text, index) =>
+          index < page ? "" : index === page ? text.slice(annexStart(text)) : text
+        );
+      }
+    }
+    const { order, articles, repeats } = splitArticles(body);
+    const articleNotes: Record<string, string[]> = {};
+    const markedArticles: Record<string, string> = {};
+    const today = todayWarsaw(this.now());
+    for (const id of order) {
+      // Artykuł drukowany kilka razy (brzmienie obecne i wchodzące w życie): wszystkie wydruki
+      // zostają w markedArticles, w articles — brzmienie obowiązujące w dniu pobrania.
+      const prints = [articles[id]!, ...(repeats[id] ?? [])].map(stripTrailingHeadings);
+      const text = prints.join("\n");
+      const marked = articleFootnotes(text, footnotes);
+      articles[id] = marked.text;
+      if (marked.notes.length) {
+        articleNotes[id] = marked.notes;
+        markedArticles[id] = text;
+      }
+      if (prints.length > 1) {
+        // Bez daty w odnośniku: pierwszy wydruk (jak dotąd), a odczyt poda ostrzeżenie (unresolved).
+        const wording = articleWording(text, footnotes, today);
+        articles[id] = wording.unresolved ? articleFootnotes(prints[0]!, footnotes).text : wording.text;
+        markedArticles[id] = text;
+      }
+    }
+    const extractionCheck = textSource === "pdf" ? checkArticleExtraction(body, order) : null;
+    const articleAnchors =
+      textSource === "html"
+        ? htmlArticleAnchors(html, order)
+        : textSource === "pdf"
+          ? pdfArticleAnchors(pageTexts)
+          : {};
+    if (textSource === "ocr" && order.length === 0) {
+      // Np. DU/1965/232: w ELI jest tylko strona numeru z adnotacją, że tekst
+      // umowy zamieszczono w załączniku do numeru (załącznika ELI nie publikuje).
+      // OCR myli litery ("ńumeru"), więc dopasowanie po tekście bez znaków diakrytycznych.
+      const annex = /zalacznik\p{L}*\s+do\s+niniejsz/u.test(normalizeForSearch(body));
+      throw new CoreLawPermanentError(
+        annex
+          ? `ELI udostępnia tylko skan ${pages} str. numeru Dz.U. z adnotacją, że tekst aktu zamieszczono w załączniku do numeru; załącznika nie ma w ELI.`
+          : `ELI udostępnia dla tego aktu tylko skan (${pages} str.) bez tekstu artykułów.`,
+        true
+      );
+    }
+    // Niezależne potwierdzenie odczytu PDF: artykuł słowo w słowo zgodny ze starszym t.j. w
+    // urzędowym HTML ELI. Tylko potwierdza (różnica to zwykle nowelizacja), nie odmawia.
+    const htmlCheck =
+      (textSource === "pdf" || textSource === "ocr") && meta.type === "Obwieszczenie"
+        ? await this.officialHtmlCheck(eli, articles).catch(() => null)
+        : null;
+    return {
+      eli,
+      title: text(meta.title) ?? eli,
+      type: text(meta.type),
+      status: text(meta.status),
+      promulgation: text(meta.promulgation),
+      textSource,
+      extraction: EXTRACTION_VERSION,
+      ...(ocrPages.length ? { ocrPages } : {}),
+      ...(pages ? { pages } : {}),
+      fetchedAt: new Date(this.now()).toISOString(),
+      sourceUrl,
+      articleOrder: order,
+      articles,
+      ...(Object.keys(articleAnchors).length ? { articleAnchors } : {}),
+      ...(extractionCheck && (extractionCheck.suspectArticles.length || extractionCheck.gaps.length)
+        ? { extractionCheck }
+        : {}),
+      ...(pdfSha256 ? { pdfSha256, extractor: textSource === "ocr" ? `${PDF_EXTRACTOR}+ocr` : PDF_EXTRACTOR } : {}),
+      ...(Object.keys(articleNotes).length ? { footnotes, articleNotes, markedArticles } : {}),
+      ...(htmlCheck ? { htmlCheck } : {}),
+      text: body
+    };
+  }
+
+  /**
+   * Starszy t.j. tego samego aktu w urzędowym HTML (najwyżej 3 wcześniejsze t.j.): numery
+   * artykułów, których słowa są identyczne z odczytem PDF. null: brak HTML w ELI.
+   */
+  private async officialHtmlCheck(
+    eli: string,
+    articles: Record<string, string>
+  ): Promise<{ eli: string; confirmed: string[]; compared: number } | null> {
+    const references = await (await this.get(`${ELI_API}/acts/${eli}/references`, "application/json")).json();
+    const base = eliLinks(references, (key) => /jednolit\S* dla/i.test(key))[0];
+    if (!base) return null;
+    await this.pause();
+    const baseReferences = await (await this.get(`${ELI_API}/acts/${base.eli}/references`, "application/json")).json();
+    const older = eliLinks(baseReferences, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
+      .filter((link) => link.eli !== eli)
+      .sort((a, b) => b.year - a.year || b.pos - a.pos)
+      .slice(0, 3);
+    for (const candidate of older) {
+      await this.pause();
+      const meta = (await (await this.get(`${ELI_API}/acts/${candidate.eli}`, "application/json")).json()) as Record<string, unknown>;
+      if (meta.textHTML !== true) continue;
+      await this.pause();
+      const html = withoutQuotedHtmlUnits(await (await this.get(`${ELI_API}/acts/${candidate.eli}/text.html`, "text/html")).text());
+      const parsed = htmlToTextWithNotes(html);
+      const split = splitArticles(parsed.text);
+      const words = (value: string) => (value.match(/[^\W\d_⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu) ?? []).join(" ");
+      const confirmed: string[] = [];
+      let compared = 0;
+      for (const id of split.order) {
+        if (articles[id] === undefined) continue;
+        compared += 1;
+        const official = articleFootnotes(stripTrailingHeadings(split.articles[id]!), parsed.footnotes).text;
+        if (words(official) === words(articles[id]!)) confirmed.push(id);
+      }
+      return { eli: candidate.eli, confirmed, compared };
+    }
+    return null;
+  }
+}

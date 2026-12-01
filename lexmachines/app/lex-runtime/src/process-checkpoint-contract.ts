@@ -1,0 +1,426 @@
+import fs from "node:fs";
+import type { LexSkillRegistry } from "./registry.js";
+import type { ProcessPleadingCheckpoint } from "./process-pleading-state.js";
+
+/**
+ * pisma-procesowe-v3, one checkpoint per turn: the files that checkpoint runs on
+ * (CP-REJESTR of shared/CP-GATE.md and MODULY-MAPA.md) and what its report must
+ * show (AUTOMAT-STANOW: ZAKAZ-1B, ZAKAZ-2, ZAKAZ-9; SD-GATE ST-FINAL).
+ */
+export const CHECKPOINT_RESOURCES: Readonly<Record<ProcessPleadingCheckpoint, readonly string[]>> = {
+  "CP-1a": ["shared/CLAIM-VALIDATION.md"],
+  "CP-1b": ["shared/MOD-STRATEGIA-WYBOR.md"],
+  "CP-1c-skan": ["shared/MOD-SKAN-DOWODOW-KOMPLETNY.md"],
+  "CP-PD": ["shared/MOD-PORCJOWANIE-DOWODOW.md"],
+  "CP-FSL-D": ["shared/MOD-FSL-DOKUMENTY.md", "shared/FACT-SOURCE-LOCK.md"],
+  "CP-1c-macierz": ["shared/MOD-MACIERZ-DOWOD-TEZA.md"],
+  "CP-1c-lancuch": ["shared/MOD-LANCUCH-DOWODOWY.md"],
+  "CP-1d-anomalie": ["shared/MOD-DOKUMENT-ANOMALIE_v1.1.0.md"],
+  "CP-1d": ["shared/MOD-POSZLAKI-KONTEKST.md"],
+  "CP-W1": ["pisma-procesowe-v3/references/W1-SZCZEGOLY.md"],
+  "CP-PRE-W2": ["JUR:pre-w2-verification-gate"],
+  "CP-ATAK": ["shared/MOD-ATAK-NA-DRAFT.md", "pisma-procesowe-v3/references/W2-SZCZEGOLY.md"],
+  "CP-PODMIOT": ["JUR:pisma-w3-podmiot-gate"],
+  "CP-QUALITY": ["shared/LEGAL-QUALITY-GATE.md", "shared/MOD-WALIDACJA_v2.md", "pisma-procesowe-v3/references/W3-WERYFIKACJA.md"],
+  // HYBRID-VALIDATION before the .docx: the final audit (user preference "HYBRID-VAL przed .docx").
+  "CP-AUDYT": ["shared/AUDYT-KONCOWY.md", "shared/HYBRID-VALIDATION.md"],
+  "CP-PEER": ["shared/MOD-PEER-REVIEW.md", "shared/POST-VALIDATION.md"]
+};
+
+// Modules of a later W1 step that the module map lists for the whole stage W1 (MODULY-MAPA:
+// MOD-RED-TEAM-WLASNY at W1.6; SKILL.md W1.2c KROK PRZ: MOD-GRAF-PRZYCZYNOWY before W1.3).
+const LATER_STEP_RESOURCES: Readonly<Partial<Record<ProcessPleadingCheckpoint, readonly string[]>>> = {
+  // The skill's own modules, at the step SKILL.md and MODULY-MAPA run them (2026-11-13: each rode on
+  // every step): ELIMINACJA-TEZ W1.2a-POST after CLAIM-VALIDATION, KARTA-DOWODU KROK KD before the
+  // chain, FAKTY W3.3, REDAKCJA the text's quality, AUDIT-BUNDLE after FINAL.
+  "CP-1a": ["pisma-procesowe-v3/modules/MOD-ELIMINACJA-TEZ.md"],
+  "CP-1c-macierz": ["shared/MOD-KARTA-DOWODU.md"],
+  "CP-1c-lancuch": ["shared/MOD-GRAF-PRZYCZYNOWY.md", "shared/MOD-KARTA-DOWODU.md"],
+  "CP-W1": ["shared/MOD-RED-TEAM-WLASNY.md", "shared/MOD-GRAF-PRZYCZYNOWY.md"],
+  "CP-QUALITY": ["shared/FAKTY_v2.md", "pisma-procesowe-v3/modules/MOD-REDAKCJA.md"],
+  "CP-PEER": ["pisma-procesowe-v3/modules/MOD-AUDIT-BUNDLE.md"]
+};
+
+/**
+ * A resource the skill reads at another checkpoint of the pipeline (CP-REJESTR of
+ * shared/CP-GATE.md, MODULY-MAPA.md), not at this one: the macierz D×T at CP-1c-macierz,
+ * the red team at W1.6. One checkpoint per turn reads its own files; the rest wait for theirs.
+ */
+/** A file one or more checkpoints read: kept out of the prefix the steps share (prompt cache). */
+export function checkpointOwned(resource: string): boolean {
+  return checkpointsReading(resource).length > 0;
+}
+
+export function readAtOtherCheckpoint(resource: string, checkpoint: ProcessPleadingCheckpoint): boolean {
+  const owners = (Object.keys(CHECKPOINT_RESOURCES) as ProcessPleadingCheckpoint[]).filter(
+    (owner) => CHECKPOINT_RESOURCES[owner].includes(resource) || (LATER_STEP_RESOURCES[owner] ?? []).includes(resource)
+  );
+  return owners.length > 0 && !owners.includes(checkpoint);
+}
+
+/** The checkpoints that read a resource (empty: not a checkpoint's own file). */
+export function checkpointsReading(resource: string): ProcessPleadingCheckpoint[] {
+  return (Object.keys(CHECKPOINT_RESOURCES) as ProcessPleadingCheckpoint[]).filter(
+    (owner) => CHECKPOINT_RESOURCES[owner].includes(resource) || (LATER_STEP_RESOURCES[owner] ?? []).includes(resource)
+  );
+}
+
+// Conditional checkpoints (CP-REJESTR "warunkowy", "gdy ..."): N/A is allowed with a reason.
+export const CONDITIONAL_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set([
+  "CP-1b",
+  "CP-1c-skan",
+  "CP-PD",
+  "CP-FSL-D",
+  "CP-1c-macierz",
+  "CP-1c-lancuch",
+  "CP-1d-anomalie",
+  "CP-1d"
+]);
+
+// Names of the checkpoints in CP-REJESTR: the report header "✅ CHECKPOINT [nazwa]" may use them.
+const CHECKPOINT_NAMES: Readonly<Record<ProcessPleadingCheckpoint, RegExp>> = {
+  "CP-1a": /CLAIM-VALIDATION/iu,
+  "CP-1b": /STRATEGIA-WYBOR/iu,
+  "CP-1c-skan": /SD-VER|SKAN\s+(?:DOWODÓW|PLIKÓW)/iu,
+  "CP-PD": /PORCJOWANIE/iu,
+  "CP-FSL-D": /FSL-D|FACT-SOURCE-LOCK/iu,
+  "CP-1c-macierz": /MACIERZ\s+D\s*[×x]\s*T|MACIERZ-DOWOD-TEZA/iu,
+  "CP-1c-lancuch": /ŁAŃCUCH\s+DOWODOWY|LANCUCH-DOWODOWY/iu,
+  "CP-1d-anomalie": /DOKUMENT-ANOMALIE/iu,
+  "CP-1d": /POSZLAKI-KONTEKST/iu,
+  "CP-W1": /RAPORT\s+W1/iu,
+  "CP-PRE-W2": /PRE-W2-VERIFICATION-GATE|PRE-W2/iu,
+  "CP-ATAK": /ATAK-NA-DRAFT/iu,
+  "CP-PODMIOT": /PODMIOT-GATE/iu,
+  "CP-QUALITY": /LEGAL-QUALITY-GATE/iu,
+  "CP-AUDYT": /AUDYT-KOŃCOWY|AUDYT-KONCOWY|AUDYT\s+KOŃCOWY/iu,
+  "CP-PEER": /PEER-REVIEW|PEER-OK/iu
+};
+
+export const CHECKPOINT_BUDGET_CHARS = 45_000;
+
+/** The checkpoint's files that exist, loaded within the budget; the rest for the model to read. */
+// Modules a later step applies that an earlier step read (task 04): in the chat a module read stays
+// in the conversation; here each step gets its own files. Read from the skill's state machine
+// (references/AUTOMAT-STANOW.md): the "view …" lines of a checkpoint's block ("→ … [CP-ATAK]" up to
+// "[CP-ATAK] →"), with the condition of their "ROZSZERZENIE … (gdy …)" header.
+export type CarriedResource = { resource: string; condition: string; from: ProcessPleadingCheckpoint | null };
+const carriedCache = new Map<string, Map<string, CarriedResource[]>>();
+
+export function carriedCheckpointResources(registry: LexSkillRegistry, checkpoint: ProcessPleadingCheckpoint): CarriedResource[] {
+  const file = registry.resolveResource("pisma-procesowe-v3", "pisma-procesowe-v3/references/AUTOMAT-STANOW.md");
+  if (!file) return [];
+  let byCheckpoint = carriedCache.get(file);
+  if (!byCheckpoint) {
+    byCheckpoint = new Map();
+    let text = "";
+    try {
+      text = fs.readFileSync(file, "utf8");
+    } catch {
+      text = "";
+    }
+    const lines = text.split("\n");
+    for (let index = 0; index < lines.length; index += 1) {
+      const opens = /→[^\n]*\[(CP-[\w.-]+)\]\s*$/u.exec(lines[index]!);
+      if (!opens) continue;
+      const owner = opens[1]! as ProcessPleadingCheckpoint;
+      if (!(owner in CHECKPOINT_RESOURCES)) continue;
+      const entries: CarriedResource[] = [];
+      let condition = "";
+      for (let at = index + 1; at < lines.length && at < index + 80; at += 1) {
+        const line = lines[at]!;
+        if (new RegExp(`^\\s*\\[${owner}\\]\\s*→`, "u").test(line)) break;
+        const extension = /ROZSZERZENIE[^\n]*\((gdy[^)]*)\)/u.exec(line);
+        if (extension) condition = extension[1]!;
+        const view = /view\s+((?:shared|pisma-procesowe-v3)\/[\w./-]+\.md)/u.exec(line);
+        if (!view || CHECKPOINT_RESOURCES[owner].includes(view[1]!)) continue;
+        const readers = checkpointsReading(view[1]!).filter((reader) => reader !== owner);
+        entries.push({ resource: view[1]!, condition, from: readers[0] ?? null });
+      }
+      byCheckpoint.set(owner, entries);
+    }
+    carriedCache.set(file, byCheckpoint);
+  }
+  return byCheckpoint.get(checkpoint) ?? [];
+}
+
+/** Whether the case meets a carried module's condition ("gdy ≥1 ogniwo = zeznanie", "gdy znany materiał"). */
+export function carriedConditionMet(condition: string, facts: CheckpointCaseFacts & { documents?: boolean }): boolean {
+  if (!condition) return true;
+  if (/zeznani|świad/iu.test(condition)) return Boolean(facts.witnessTestimony);
+  if (/materiał|łańcuch|dowod/iu.test(condition)) return Boolean(facts.documents);
+  return false;
+}
+
+export function loadCheckpointResources(
+  registry: LexSkillRegistry,
+  checkpoint: ProcessPleadingCheckpoint,
+  inContext: ReadonlySet<string>,
+  budget = CHECKPOINT_BUDGET_CHARS,
+  facts?: CheckpointCaseFacts & { documents?: boolean }
+): { loaded: Array<{ resource: string; content: string; carriedFrom?: string }>; toRead: string[] } {
+  const loaded: Array<{ resource: string; content: string; carriedFrom?: string }> = [];
+  const toRead: string[] = [];
+  let left = budget;
+  // The narrowest condition first (testimony in the files: the module the skill makes a critical
+  // gap of, ZAKAZ-13), then the rest while the budget lasts.
+  const carried = facts
+    ? carriedCheckpointResources(registry, checkpoint)
+        .filter((item) => carriedConditionMet(item.condition, facts))
+        .sort((a, b) => Number(/zeznani|świad/iu.test(b.condition)) - Number(/zeznani|świad/iu.test(a.condition)))
+    : [];
+  // The checkpoint's own files, then the skill's modules run at this step (LATER_STEP_RESOURCES): all
+  // of them in the checkpoint's part, after the cached prefix every step shares; then the modules an
+  // earlier step read that this one applies (carried).
+  for (const resource of [...CHECKPOINT_RESOURCES[checkpoint], ...(LATER_STEP_RESOURCES[checkpoint] ?? []), ...carried.map((item) => item.resource)]) {
+    if (inContext.has(resource)) continue;
+    const file = registry.resolveResource("pisma-procesowe-v3", resource);
+    let content = "";
+    try {
+      content = file ? fs.readFileSync(file, "utf8") : "";
+    } catch {
+      content = "";
+    }
+    if (!content.trim()) continue;
+    if (content.length > left) {
+      toRead.push(resource);
+      continue;
+    }
+    left -= content.length;
+    const from = carried.find((item) => item.resource === resource);
+    loaded.push({ resource, content, ...(from ? { carriedFrom: from.from ?? "W1" } : {}) });
+  }
+  return { loaded, toRead };
+}
+
+export type CheckpointRegisterEntry = { checkpoint: string; status: "CLOSED" | "NA" | "OPEN" | "PENDING_CONFIRMATION"; reason?: string };
+
+const REQUIREMENTS: Partial<Record<ProcessPleadingCheckpoint, string[]>> = {
+  "CP-PRE-W2": ["status bramki: GATE-OK, GATE-WARN albo GATE-STOP (GATE-STOP blokuje W2 do decyzji użytkownika — ZAKAZ-1B)"],
+  "CP-ATAK": [
+    "RAPORT D z W2.4 MOD-ATAK-NA-DRAFT (ZAKAZ-9)",
+    "izolacja W2: żadnego pełnego oznaczenia Dz.U. i żadnej sygnatury orzeczenia — przepis jako ⚠️[art. X ustawa — WERYFIKACJA W3], orzeczenie jako [ORZECZENIE: opis → WERYFIKACJA W3] (ZAKAZ-2)"
+  ],
+  "CP-PEER": [
+    "RAPORT W3 → STATUS PISMA → UWAGI REDAKCYJNE PRZED ZŁOŻENIEM → REJESTR KROKÓW (ST-FINAL)",
+    "gdy w rejestrze jest krok ⚠️ POMINIĘTY albo ○ OCZEKUJE: STATUS PISMA = ⚠️ DRAFT — NIEZWERYFIKOWANY i blok INFORMACJA WARUNKOWA (ZAKAZ-14)"
+  ]
+};
+
+export function checkpointPrompt(
+  checkpoint: ProcessPleadingCheckpoint,
+  resources: ReturnType<typeof loadCheckpointResources>,
+  register?: CheckpointRegisterEntry[]
+): string {
+  return [
+    `# CHECKPOINT ${checkpoint} — KONTRAKT (CP-REJESTR, shared/CP-GATE.md; AUTOMAT-STANOW)`,
+    `- Zakończ odpowiedź raportem [${checkpoint}] w formacie skilla; aplikacja zamknie ${checkpoint} tylko z tym raportem.`,
+    // C10-004 (live 2026-11-06): the start information was shown again in W1 and the user asked
+    // to decide once more, after "Akceptuję warunki i rozpoczynam" in the application.
+    "- Informację wstępną (KROK CG-1, warunki i zakres pisma) użytkownik już zobaczył i zaakceptował w aplikacji: nie wyświetlaj jej ponownie i nie pytaj o zgodę na start; zacznij od pracy tego kroku.",
+    "- Brak dokumentu (nie wgrany, „uzupełnię później”, pozycja rejestru bez treści) = BRAK-DOK (shared/CP-GATE.md §3B): wypisz brakujące pozycje w raporcie i zamknij checkpoint jako ZAMKNIĘTY Z BRAKAMI. Nie odmawiaj zamknięcia z powodu brakującego dokumentu i nie pytaj o niego ponownie, gdy użytkownik już odpowiedział.",
+    // C09-026 (live 2026-11-01): CP-1a refused to close for facts not given, and every "kontynuuj"
+    // repeated the same questions at the cost of a whole model turn.
+    "- Brak faktu lub danych (strona, data doręczenia, kwota, stanowisko klienta) = BRAK-FAKT: przyjmij to, co wynika z akt (np. powód z „z powództwa …”, pozwany z „przeciwko …”), oznacz założenie, zadaj pytania jednym blokiem „Pytania do klienta” i zamknij checkpoint jako ZAMKNIĘTY Z BRAKAMI. Brak danych nie blokuje kroku; „kontynuuj” bez odpowiedzi oznacza: idź dalej na założeniach, nie powtarzaj pytań.",
+    ...(CONDITIONAL_CHECKPOINTS.has(checkpoint)
+      ? [`- ${checkpoint} jest warunkowy: gdy warunek techniczny nie zachodzi, napisz wprost „[${checkpoint}] N/A — <powód>” (N/A wyłącznie per warunek techniczny, ZAKAZ-14).`]
+      : [`- ${checkpoint} jest obowiązkowy: N/A niedozwolone.`]),
+    ...(REQUIREMENTS[checkpoint] ?? []).map((item) => `- ${item}`),
+    ...resources.loaded.map((item) => `- ${item.resource} — wczytany poniżej`),
+    ...resources.toRead.map((item) => `- ${item} — wczytaj sam narzędziem korpusu przed raportem`),
+    ...(register?.length
+      ? [
+          "",
+          "# REJESTR CHECKPOINTÓW WEDŁUG APLIKACJI (stan sprawy; REJESTR KROKÓW w odpowiedzi musi się z nim zgadzać)",
+          ...register.map(
+            (entry) =>
+              `- [${entry.checkpoint}] ${entry.status === "CLOSED" ? "✅ WYKONANY" : entry.status === "NA" ? `— N/A (${entry.reason ?? "bez powodu"})` : entry.checkpoint === checkpoint ? "▶ BIEŻĄCY" : "○ OCZEKUJE"}`
+          )
+        ]
+      : []),
+    ...resources.loaded.map((item) => `## ${item.resource}\n\n${item.content}`)
+  ].join("\n");
+}
+
+const DZU = /\bDz\.\s?U\.\s*(?:z\s*)?\d{4}\b/u;
+const JUDGMENT_SIGNATURE =
+  /(?<![\p{L}])(?:wyrok\p{L}*|uchwał\p{L}*|postanowieni\p{L}*)\b[^\n]{0,120}?\b(?:SN|NSA|WSA|TK|SA|Sądu\s+Najwyższego|Naczelnego\s+Sądu|Trybunału)\b[^\n]{0,120}?\b[IVX]{1,4}\s+[A-Z][A-Za-z]{0,4}\s+\d{1,5}\/\d{2,4}\b/u;
+const NOT_APPLICABLE = /\bN\/A\b|nie\s+dotyczy|nie\s+ma\s+zastosowania|nieaktywn\p{L}*|nie\s+zachodzi/iu;
+// The checkpoint's own status: "[CP-1c-skan] — N/A (…)", "CP-PD: nie dotyczy", "CHECKPOINT … status: nieaktywny".
+// A finding inside the report ("dowód nr 3 nie dotyczy przesłanki", "anomalia nie zachodzi") is not.
+const STATUS_NOT_APPLICABLE =
+  /^[\s\]\)*:—–-]{0,8}(?:status\s*[:=]?\s*)?(?:⏭️?\s*)?(?:N\/A\b|nie\s+dotyczy(?![\p{L}])\s*(?:$|[(—–:-])|nie\s+ma\s+zastosowania|nieaktywn\p{L}*|nie\s+zachodzi(?![\p{L}])\s*(?:$|[(—–:-]))/iu;
+const DRAFT_STATUS = /STATUS\s+PISMA\s*[:=]?\s*⚠️?\s*DRAFT/iu;
+const FINAL_STATUS = /STATUS\s+PISMA\s*[:=]?\s*(?:✅\s*)?(?:FINAL|GOTOWE)/iu;
+
+export type CheckpointOutputReport = {
+  result: "PASS" | "BLOCKED";
+  missing: string[];
+  notApplicable: string | null;
+};
+
+/** What the checkpoint turn's answer must show (and an N/A of a conditional checkpoint). */
+/**
+ * The case's files hold a witness's testimony the pleading builds on: two or more hearing records with
+ * testimony, or one when the request is about testimony (SKILL.md W1.2c-SW, SW-DETECT-HARD).
+ */
+export function witnessTestimonyCase(documentContext: string | undefined, request: string): boolean {
+  if (!documentContext) return false;
+  const records = documentContext
+    .split(/\n\n---\n\n/u)
+    .filter((block) => /PROTOK[OÓ]Ł/iu.test(block) && /(?<!\p{L})(?:świad\p{L}*|zezna\p{L}*)/iu.test(block)).length;
+  return records >= 2 || (records >= 1 && /(?<!\p{L})(?:zezna\p{L}*|świad\p{L}*)/iu.test(request));
+}
+
+export type CheckpointCaseFacts = { witnessTestimony?: boolean };
+
+export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): CheckpointOutputReport {
+  const missing: string[] = [];
+  // Testimony in the files: the SW-INW table in W1 (W1.2c-SW, "niewykonane = W1-SW-INW ✗") and the
+  // defence of our witness in W2 (W2.4c SW-TARCZKA, ZAKAZ-13); "nie dotyczy" with a reason counts.
+  // Live runs 2026-11-21: SW-INW in one answer of four.
+  if (facts.witnessTestimony && checkpoint === "CP-1a" && !/SW-INW/u.test(text)) missing.push("W1.2c-SW_TABELA_SW-INW (inwentarz zeznań świadka: MOD-ATAK-NA-SWIADKA FAZA 0-1A)");
+  // MOD-ELIMINACJA-TEZ is loaded at every CP-1a; its output is the ET-4 list (ET-Q2: "raport ET-4
+  // wygenerowany?"). Live run 2026-11-24 (real9): CP-1a closed without it, real7 had it.
+  if (checkpoint === "CP-1a" && !/\bET-4\b|WYELIMINOWAN\p{L}*/iu.test(text)) missing.push("W1.2a-POST_RAPORT_ET-4 (lista eliminacji żądań: zatwierdzone / ewentualne + CV-ALT / wyeliminowane, MOD-ELIMINACJA-TEZ)");
+  if (facts.witnessTestimony && checkpoint === "CP-ATAK" && !/SW-TARCZKA/u.test(text)) missing.push("W2.4c_SW-TARCZKA (antycypacja ataku na naszego świadka albo „SW-TARCZKA: nie dotyczy — powód”)");
+  const escaped = checkpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mention = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "iu");
+  const lines = text.split("\n").filter((line) => mention.test(line) || (/CHECKPOINT/iu.test(line) && CHECKPOINT_NAMES[checkpoint].test(line)));
+  // The report: the checkpoint by its id, or a "CHECKPOINT <name>" header (AUTOMAT-STANOW format).
+  if (!lines.length) missing.push(`RAPORT_${checkpoint}`);
+  const naLine = lines.find((line) => {
+    if (!NOT_APPLICABLE.test(line)) return false;
+    if (/\bN\/A\b/u.test(line)) return true;
+    const at = mention.exec(line);
+    const after = at ? line.slice(at.index + at[0].length) : line.replace(/^.*?CHECKPOINT[^:—–-]*/iu, "");
+    return STATUS_NOT_APPLICABLE.test(after);
+  });
+  const notApplicable = naLine && CONDITIONAL_CHECKPOINTS.has(checkpoint) ? naLine.replace(/\s+/g, " ").trim().slice(0, 300) : null;
+  if (naLine && !CONDITIONAL_CHECKPOINTS.has(checkpoint)) missing.push(`${checkpoint}_NA_NIEDOZWOLONE`);
+  if (checkpoint === "CP-PRE-W2") {
+    if (!/GATE-(?:OK|WARN|STOP)/u.test(text)) missing.push("PRE-W2_STATUS_BRAMKI");
+    else if (/GATE-STOP/u.test(text) && !/GATE-(?:OK|WARN)/u.test(text)) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
+  }
+  if (checkpoint === "CP-ATAK") {
+    if (!/RAPORT\s+D\b/u.test(text)) missing.push("RAPORT_D_W2.4");
+    if (DZU.test(text)) missing.push("W2_IZOLACJA_DZ.U.");
+    if (JUDGMENT_SIGNATURE.test(text)) missing.push("W2_IZOLACJA_SYGNATURA_ORZECZENIA");
+  }
+  if (checkpoint === "CP-PEER") {
+    const register = text.slice(Math.max(0, text.toLocaleUpperCase("pl").lastIndexOf("REJESTR KROKÓW")));
+    const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register);
+    if (open && (FINAL_STATUS.test(text) || !DRAFT_STATUS.test(text))) missing.push("ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH");
+    if (open && !/INFORMACJA\s+WARUNKOWA/iu.test(text)) missing.push("ST-FINAL_INFORMACJA_WARUNKOWA");
+  }
+  return { result: missing.length ? "BLOCKED" : "PASS", missing, notApplicable };
+}
+
+export function checkpointCorrectionPrompt(checkpoint: ProcessPleadingCheckpoint, missing: string[]): string {
+  return [
+    `Odpowiedź dla ${checkpoint} nie spełnia kontraktu checkpointu (aplikacja): ${missing.join(", ")}.`,
+    "Podaj pełną odpowiedź ponownie, z tą samą treścią merytoryczną, uzupełnioną o brakujące elementy:",
+    ...missing.map((item) => `- ${item}`),
+    "Nie przechodź do następnego checkpointu."
+  ].join("\n");
+}
+
+// W3 verifies the citations (CP-QUALITY: W3.1 ELI, W3.2 orzeczenia; then the audit and peer review).
+const VERIFYING_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set(["CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
+
+/**
+ * The step's work stands: the workflow passed, or before W3 it stopped only on citations marked
+ * ⚠️ [NIEWERYFIKOWANE] (hardgate: a marked citation in a DRAFT is the correct output until W3).
+ */
+export function processStepDone(
+  workflow: { result: "PASS" | "BLOCKED"; markedDraftOnly?: boolean } | undefined,
+  checkpoint: ProcessPleadingCheckpoint
+): boolean {
+  if (workflow?.result === "PASS") return true;
+  // A step presentable with warnings closes too, the verifying ones included: the warnings stay in the
+  // answer and the step register, the pleading stays a draft (ST-FINAL), and the sequence reaches the
+  // pleading the skill prescribes instead of stopping the AUTO mode on a soft gate.
+  void checkpoint;
+  return workflow?.markedDraftOnly === true;
+}
+
+/** The module names (file stems) each checkpoint reads: where a section of the skill text belongs. */
+export function checkpointModuleNames(): Map<string, ProcessPleadingCheckpoint> {
+  const names = new Map<string, ProcessPleadingCheckpoint>();
+  for (const [checkpoint, resources] of [...Object.entries(CHECKPOINT_RESOURCES), ...Object.entries(LATER_STEP_RESOURCES)] as Array<[ProcessPleadingCheckpoint, readonly string[]]>) {
+    for (const resource of resources ?? []) {
+      if (resource.startsWith("JUR:")) continue;
+      const stem = resource.split("/").pop()!.replace(/\.md$/u, "").replace(/_v[\d.]+$/u, "");
+      if (!names.has(stem)) names.set(stem, checkpoint);
+    }
+  }
+  return names;
+}
+
+
+/**
+ * The section of each checkpoint in one answer that did several (AUTO, W1): from the first line
+ * naming it in a heading ("## [CP-1b] …") or a checkpoint frame to the next one's; a checkpoint
+ * not found, or found out of order, has no section (it runs as its own turn).
+ */
+export function checkpointSections(answer: string, checkpoints: readonly ProcessPleadingCheckpoint[]): Map<ProcessPleadingCheckpoint, string> {
+  const lines = answer.split("\n");
+  const starts: Array<{ checkpoint: ProcessPleadingCheckpoint; line: number }> = [];
+  let from = 0;
+  for (const checkpoint of checkpoints) {
+    const escaped = checkpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const mention = new RegExp(`\\[${escaped}(?![\\w-])`, "u");
+    const at = lines.findIndex((line, index) => index >= from && /^\s*(?:#{1,4}\s|\*\*|[✅⚠️⛔]|CHECKPOINT)/u.test(line) && mention.test(line));
+    if (at < 0) break;
+    starts.push({ checkpoint, line: at });
+    from = at + 1;
+  }
+  const sections = new Map<ProcessPleadingCheckpoint, string>();
+  starts.forEach((start, index) => {
+    const end = starts[index + 1]?.line ?? lines.length;
+    sections.set(start.checkpoint, lines.slice(index === 0 ? 0 : start.line, end).join("\n").trim());
+  });
+  return sections;
+}
+
+
+/**
+ * A checkpoint done ahead in a shared AUTO answer closes only when its own section shows the work
+ * done and closed (user 2026-11-21: "weryfikacja, czy faktycznie wszystko zrobiono i zamknięto", as
+ * CP-GATE and the step register require in the chat): the contract's report (evaluateCheckpointOutput)
+ * and a closing status for this checkpoint — ZAMKNIĘTY / WYKONANY / ✅, or N/A of a conditional one —
+ * with no open, waiting or stopped status for it. Otherwise it runs as its own turn.
+ */
+export function aheadSectionVerdict(checkpoint: ProcessPleadingCheckpoint, text: string): { closed: boolean; missing: string[] } {
+  const report = evaluateCheckpointOutput(checkpoint, text);
+  const missing = [...report.missing];
+  const escaped = checkpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mention = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "iu");
+  const lines = text.split("\n").filter((line) => mention.test(line) || /CHECKPOINT|STATUS/iu.test(line));
+  const closing = lines.some((line) => /(?:ZAMKNIĘT|WYKONAN|CLOSED|✅)/u.test(line) || (report.notApplicable !== null && /N\/A|NIE\s+DOTYCZY/iu.test(line)));
+  const open = lines.some((line) => mention.test(line) && /(?:OTWART|OCZEKUJE|○|⛔|GATE-STOP|BLOKUJ|NIEZAMKNIĘT|NIE\s+ZAMKNIĘT|DO\s+WYKONANIA)/iu.test(line));
+  if (!closing) missing.push(`STATUS_ZAMKNIECIA_${checkpoint}`);
+  if (open) missing.push(`STATUS_OTWARTY_${checkpoint}`);
+  return { closed: missing.length === 0, missing };
+}
+
+/**
+ * analiza-sadowa-v6: what each checkpoint's message must hold (SKILL.md, "Format wyniku" of each pass).
+ * The final report keeps its own output gate (deterministic-workflow.ts); the earlier ones were closed on
+ * the audit alone, whatever the message held.
+ */
+const COURT_CHECKPOINT_PARTS: Record<string, Array<[RegExp, string]>> = {
+  SD_VER_COMPLETE: [[/SD-(?:INW|REJ)/u, "SD-INW (rejestr plików D[id])"], [/SD-VER/u, "SD-VER (wszystkie D[id] odczytane)"]],
+  PASS_I_ISOLATION_CLEAN: [[/MAPA\s+FAKTYCZNA/iu, "MAPA FAKTYCZNA (chronologia, podmioty, kwoty/daty, dokumenty)"]],
+  PASS_II_SOURCES_VERIFIED: [[/MACIERZ\s+FAKT[\s-]*NORMA/iu, "MACIERZ FAKT-NORMA (normy z ELI, RZĄD 1)"]],
+  FIRST_VERIFICATION_COMPLETE: [[/(?<![\w-])W4(?![\w-])|WERYFIKACJA\s+PIERWSZA/iu, "WERYFIKACJA PIERWSZA W1-W4 (z listą korekt W4)"]],
+  FINAL_VERIFICATION_COMPLETE: [
+    [/(?<![\w-])P5(?![\w-])/u, "AUTOKOREKTA P1-P5"],
+    [/(?<![\w-])O5(?![\w-])|WERYFIKACJA\s+OSTATECZNA/iu, "WERYFIKACJA OSTATECZNA O1-O5"]
+  ],
+  FINAL_GATE_APPROVED: [[/GATE[^\n]{0,40}(?:TAK|NIE)/u, "GATE: ZATWIERDZONE TAK albo NIE z listą braków"]]
+};
+
+export function courtCheckpointGaps(checkpoint: string, text: string): string[] {
+  return (COURT_CHECKPOINT_PARTS[checkpoint] ?? []).filter(([pattern]) => !pattern.test(text)).map(([, label]) => label);
+}

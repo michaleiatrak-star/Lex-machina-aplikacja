@@ -1,0 +1,48 @@
+.lx-data-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: collapse;
+  color: var(--lx-ink);
+  text-align: start;
+  font-size: var(--lx-text-body);
+  line-height: var(--lx-line-body);
+}
+.lx-data-table > caption {
+  padding-block-end: var(--lx-space-2);
+  color: var(--lx-ink);
+  font-size: var(--lx-text-section);
+  font-weight: 600;
+  text-align: start;
+}
+.lx-data-table > thead > tr > :is(th, td) {
+  box-sizing: border-box;
+  height: var(--lx-table-heading-height);
+  padding: var(--lx-space-2) var(--lx-space-4);
+  border-bottom: 1px solid var(--lx-line);
+  background: var(--lm-s2);
+  color: var(--lx-muted);
+  font-size: var(--lx-text-meta);
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: start;
+  vertical-align: middle;
+}
+.lx-data-table > tbody > tr {
+  height: var(--lx-table-row-height);
+}
+.lx-data-table > :is(tbody, tfoot) > tr > :is(th, td) {
+  padding: var(--lx-space-3) var(--lx-space-4);
+  border-bottom: 1px solid var(--lx-line);
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: start;
+  vertical-align: middle;
+}
+.lx-data-table > tbody > tr:last-child > :is(th, td) {
+  border-bottom: 0;
+}
+.lx-data-table > tbody > tr:hover > :is(th, td) {
+  background: var(--lm-s14);
+}

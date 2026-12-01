@@ -1,0 +1,81 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { CHECKPOINT_RESOURCES, evaluateCheckpointOutput, processStepDone, readAtOtherCheckpoint } from "../src/process-checkpoint-contract.js";
+import { PROCESS_PLEADING_CHECKPOINTS, createProcessPleadingState, acceptProcessPleadingStart } from "../src/process-pleading-state.js";
+import { LexSkillRegistry } from "../src/registry.js";
+import { completeProcessExecution, processCheckpointRegister, requireProcessExecutionPermit } from "../src/process-pleading-execution-gate.js";
+
+const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
+
+describe("pisma-procesowe-v3 checkpoint contract", () => {
+  it("covers every checkpoint of CP-REJESTR with existing files", () => {
+    const registry = new LexSkillRegistry(CORPUS);
+    registry.scan();
+    const register = fs.readFileSync(path.join(CORPUS, "shared/CP-GATE.md"), "utf8");
+    const ids = [...new Set([...register.matchAll(/^\s*\[(CP-[A-Za-z0-9-]+)\]/gm)].map((match) => match[1]))];
+    expect([...ids].sort()).toEqual([...PROCESS_PLEADING_CHECKPOINTS].sort());
+    for (const checkpoint of PROCESS_PLEADING_CHECKPOINTS) {
+      expect(CHECKPOINT_RESOURCES[checkpoint].length).toBeGreaterThan(0);
+      // As the application loads them: through the registry (JUR:<key> by the jurisdiction manifest).
+      for (const resource of CHECKPOINT_RESOURCES[checkpoint]) expect(registry.resolveResource("pisma-procesowe-v3", resource), resource).toBeTruthy();
+    }
+  });
+
+  it("requires the checkpoint report, by id or by its CP-REJESTR name", () => {
+    expect(evaluateCheckpointOutput("CP-1a", "Analiza twierdzeń.\nRaport ET-4: zatwierdzone 3").missing).toEqual(["RAPORT_CP-1a"]);
+    expect(evaluateCheckpointOutput("CP-1a", "✅ CHECKPOINT CLAIM-VALIDATION — ZAKOŃCZONY\nRaport ET-4: zatwierdzone 3").result).toBe("PASS");
+  });
+
+  it("CP-1a needs the ET-4 elimination list of MOD-ELIMINACJA-TEZ", () => {
+    expect(evaluateCheckpointOutput("CP-1a", "[CP-1a] zakończony").missing).toEqual([expect.stringMatching(/^W1\.2a-POST_RAPORT_ET-4/u)]);
+    expect(evaluateCheckpointOutput("CP-1a", "[CP-1a] zakończony\nŻądania: 2 zatwierdzone, 1 wyeliminowane").result).toBe("PASS");
+  });
+
+  it("N/A only for a conditional checkpoint", () => {
+    expect(evaluateCheckpointOutput("CP-1c-macierz", "[CP-1c-macierz] N/A — dostarczono jeden dokument").notApplicable).toMatch(/jeden dokument/);
+    expect(evaluateCheckpointOutput("CP-W1", "[CP-W1] N/A").missing).toContain("CP-W1_NA_NIEDOZWOLONE");
+  });
+
+  it("PRE-W2 status, W2 isolation and RAPORT D, ST-FINAL", () => {
+    expect(evaluateCheckpointOutput("CP-PRE-W2", "[CP-PRE-W2] zakończony").missing).toContain("PRE-W2_STATUS_BRAMKI");
+    expect(evaluateCheckpointOutput("CP-PRE-W2", "[CP-PRE-W2] GATE-STOP").missing).toContain("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
+    const w2 = evaluateCheckpointOutput("CP-ATAK", "[CP-ATAK] RAPORT D\nart. 471 KC (Dz. U. 2024 poz. 1061); wyrok SN z 1.01.2020, sygn. II CSK 123/19");
+    expect(w2.missing).toEqual(["W2_IZOLACJA_DZ.U.", "W2_IZOLACJA_SYGNATURA_ORZECZENIA"]);
+    const peer = evaluateCheckpointOutput("CP-PEER", "[CP-PEER]\nSTATUS PISMA: ✅ FINAL — GOTOWE\nREJESTR KROKÓW\n[CP-1d] ⚠️ POMINIĘTY");
+    expect(peer.missing).toEqual(["ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH", "ST-FINAL_INFORMACJA_WARUNKOWA"]);
+  });
+
+  it("records an N/A with its reason and exposes it in the register", () => {
+    let state = acceptProcessPleadingStart(createProcessPleadingState(`case_${"a".repeat(32)}`, "AUTO"));
+    for (;;) {
+      const permit = requireProcessExecutionPermit(state);
+      if (permit.checkpoint === "CP-1b") {
+        state = completeProcessExecution(state, permit, "[CP-1b] N/A — jedna ścieżka procesowa");
+        break;
+      }
+      state = completeProcessExecution(state, permit);
+    }
+    expect(processCheckpointRegister(state).find((entry) => entry.checkpoint === "CP-1b")).toMatchObject({ status: "NA", reason: expect.stringMatching(/jedna ścieżka/) });
+  });
+
+  it("defers modules owned by other checkpoints to their own turn", () => {
+    expect(readAtOtherCheckpoint("shared/MOD-MACIERZ-DOWOD-TEZA.md", "CP-1b")).toBe(true);
+    expect(readAtOtherCheckpoint("shared/MOD-MACIERZ-DOWOD-TEZA.md", "CP-1c-macierz")).toBe(false);
+    expect(readAtOtherCheckpoint("shared/MOD-RED-TEAM-WLASNY.md", "CP-1b")).toBe(true);
+    expect(readAtOtherCheckpoint("shared/MOD-RED-TEAM-WLASNY.md", "CP-W1")).toBe(false);
+    expect(readAtOtherCheckpoint("shared/MOD-GRAF-PRZYCZYNOWY.md", "CP-1c-lancuch")).toBe(false);
+    expect(readAtOtherCheckpoint("pisma-procesowe-v3/references/AUTOMAT-STANOW.md", "CP-1b")).toBe(false);
+  });
+
+  it("lets a step before W3 stand on citations marked as unverified", () => {
+    const marked = { result: "BLOCKED" as const, markedDraftOnly: true };
+    expect(processStepDone(marked, "CP-1b")).toBe(true);
+    expect(processStepDone(marked, "CP-ATAK")).toBe(true);
+    // Every step: a soft finding is a warning on the draft, the sequence goes on to the letter (user, 2026-11-17).
+    expect(processStepDone(marked, "CP-QUALITY")).toBe(true);
+    expect(processStepDone(marked, "CP-PEER")).toBe(true);
+    expect(processStepDone({ result: "BLOCKED" }, "CP-1b")).toBe(false);
+    expect(processStepDone({ result: "PASS" }, "CP-PEER")).toBe(true);
+  });
+});

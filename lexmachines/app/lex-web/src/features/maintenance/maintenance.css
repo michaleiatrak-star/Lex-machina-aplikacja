@@ -1,0 +1,684 @@
+.maintenance-panel {
+  position: fixed;
+  right: 20px;
+  /* stacks under the auth toolbar instead of on top of it */
+  top: var(--lex-overlay-top, 20px);
+  z-index: 49;
+  width: min(430px, calc(100vw - 40px));
+  max-height: min(
+    calc(100vh - var(--lex-overlay-top, 20px) - 20px),
+    680px
+  );
+  overflow: auto;
+  border: 1px solid rgb(var(--lm-o2-rgb) / 0.28);
+  border-radius: var(--lx-radius-8);
+  background: var(--panel-bg, var(--lm-s1));
+  box-shadow: 0 18px 48px rgb(var(--lm-o6-rgb) / 0.16);
+}
+
+.maintenance-panel > .lx-disclosure-summary {
+  width: 100%;
+  justify-content: flex-start;
+  gap: var(--lx-space-2);
+  padding: var(--lx-space-3) var(--lx-space-4);
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+}
+
+.maintenance-panel > .lx-disclosure-summary:focus-visible {
+  outline-offset: -2px;
+}
+
+.maintenance-title {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: var(--lx-space-0-5);
+  overflow-wrap: anywhere;
+}
+
+.maintenance-panel small {
+  opacity: 0.72;
+}
+
+.maintenance-panel-minimized {
+  top: var(--lex-overlay-top, 20px);
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: var(--lx-space-1);
+  width: auto;
+  max-height: none;
+  overflow: visible;
+  padding: var(--lx-space-1-25) var(--lx-space-1-5);
+  border-radius: var(--lx-radius-panel);
+}
+
+.maintenance-panel-minimized .floating-icon-button {
+  border: 1px solid rgb(var(--lm-o2-rgb) / 0.24);
+  background: var(--lm-s1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.floating-update-dot {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--lm-l13);
+  border-radius: 50%;
+  background: var(--lm-s36);
+}
+
+.maintenance-panel > summary > .floating-drag-handle {
+  flex: none;
+}
+
+.maintenance-panel > summary > .floating-minimize-button {
+  flex: none;
+  height: 30px;
+  border: 1px solid rgb(var(--lm-o2-rgb) / 0.22);
+  border-radius: var(--lx-radius-4-5);
+  background: var(--lm-s1);
+  color: inherit;
+  cursor: pointer;
+}
+
+.maintenance-badge {
+  flex: none;
+  max-inline-size: 45%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: var(--lx-space-1) var(--lx-space-2);
+  border-radius: var(--lx-radius-full);
+  font-size: var(--lx-text-caption);
+  font-weight: 700;
+  background: rgb(var(--lm-o2-rgb) / 0.14);
+}
+
+.maintenance-badge.update {
+  background: rgb(var(--lm-o3-rgb) / 0.15);
+}
+
+.maintenance-body {
+  display: grid;
+  gap: var(--lx-space-3-5);
+  padding: 0 var(--lx-space-4) var(--lx-space-4);
+}
+
+.maintenance-body section {
+  display: grid;
+  gap: var(--lx-space-2-5);
+  padding: var(--lx-space-3);
+  border: 1px solid rgb(var(--lm-o2-rgb) / 0.2);
+  border-radius: var(--lx-radius-panel);
+}
+
+/* The anomaly journal folds like a section: counts in the summary, content on demand. */
+.maintenance-body details.anomaly-journal {
+  padding: var(--lx-space-3);
+  border: 1px solid rgb(var(--lm-o2-rgb) / 0.2);
+  border-radius: var(--lx-radius-panel);
+}
+
+.maintenance-body details.anomaly-journal[open] {
+  display: grid;
+  gap: var(--lx-space-2-5);
+}
+
+.anomaly-journal > .lx-disclosure-summary {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+}
+
+.anomaly-journal > .lx-disclosure-summary > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.anomaly-journal > .lx-disclosure-summary > .anomaly-count {
+  max-inline-size: 45%;
+  overflow-wrap: anywhere;
+}
+
+.maintenance-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--lx-space-3);
+}
+
+.maintenance-heading > div {
+  display: grid;
+  gap: var(--lx-space-0-75);
+}
+
+.maintenance-heading > span {
+  font-size: var(--lx-text-caption);
+  font-weight: 700;
+  opacity: 0.72;
+}
+
+.maintenance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-2);
+}
+
+.maintenance-body button {
+  min-height: 38px;
+  border-radius: var(--lx-radius-5);
+  padding: 0 var(--lx-space-3);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.maintenance-body button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.maintenance-refresh {
+  justify-self: start;
+}
+
+.maintenance-message,
+.maintenance-error {
+  margin: 0;
+  font-size: var(--lx-text-meta);
+  line-height: 1.45;
+}
+
+.maintenance-error {
+  color: var(--lm-t5);
+}
+
+@media (max-width: 720px) {
+  .maintenance-panel {
+    right: 10px;
+    top: 10px;
+    width: calc(100vw - 20px);
+  }
+}
+
+.maintenance-panel-embedded {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  max-height: none;
+  overflow: visible;
+  border-color: var(--lm-l3);
+  background: var(--lm-s2);
+  box-shadow: none;
+}
+
+.maintenance-channel {
+  display: grid;
+  gap: var(--lx-space-1);
+  margin: 8px 0;
+  font-size: var(--lx-text-label);
+}
+
+.core-law-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-1) var(--lx-space-3-5);
+  list-style: none;
+  margin: 4px 0;
+  padding: 0;
+}
+
+.core-law-auto,
+.maintenance-auto-update {
+  display: flex;
+  align-items: center;
+  gap: var(--lx-space-1-5);
+}
+
+.core-law-list .lx-disclosure-summary {
+  max-width: 100%;
+  white-space: normal;
+  text-align: start;
+}
+
+.core-law-list ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: var(--lx-space-2);
+  max-height: 360px;
+  overflow: auto;
+}
+
+.core-law-list li {
+  display: grid;
+  gap: var(--lx-space-0-5);
+}
+
+.core-law-list li button {
+  justify-self: start;
+}
+
+.core-law-add,
+.core-law-found {
+  display: grid;
+  gap: var(--lx-space-1);
+  margin: 8px 0;
+}
+
+.core-law-add form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-1-5);
+}
+
+.core-law-add input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.core-law-found {
+  padding: var(--lx-space-2);
+  border: 1px solid var(--border, var(--lm-l40));
+  border-radius: var(--lx-radius-3);
+}
+
+.core-law-found button {
+  justify-self: start;
+}
+
+.anomaly-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-1-5);
+}
+
+.anomaly-count-error {
+  color: var(--lm-t5);
+  opacity: 1 !important;
+}
+
+.anomaly-table-scroll {
+  overflow-x: auto;
+}
+
+.anomaly-table td small,
+.anomaly-entries small {
+  display: block;
+  opacity: 0.72;
+}
+
+.anomaly-target {
+  word-break: break-all;
+}
+
+.anomaly-error td:first-child,
+li.anomaly-error > strong {
+  color: var(--lm-t5);
+}
+
+.anomaly-entries {
+  margin: 4px 0;
+  padding-left: var(--lx-space-4);
+  font-size: var(--lx-text-caption);
+  display: grid;
+  gap: var(--lx-space-1);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+@media (prefers-color-scheme: dark) {
+  .anomaly-count-error,
+  .anomaly-error td:first-child,
+  li.anomaly-error > strong {
+    color: var(--lm-t72);
+  }
+}
+
+/* Okno aktualizacji przy starcie aplikacji (UpdatePrompt). */
+.update-prompt-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: var(--lx-space-4);
+  background: rgb(var(--lm-o7-rgb) / 0.45);
+}
+
+.update-prompt {
+  width: min(480px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: var(--lx-space-6);
+  border-radius: var(--lx-radius-panel);
+  background: var(--lm-s1);
+  color: var(--lm-t2);
+  box-shadow: 0 18px 48px rgb(var(--lm-o7-rgb) / 0.25);
+}
+
+.update-prompt h2 {
+  margin: 0 0 var(--lx-space-3);
+  font: 600 var(--lx-text-section)/var(--lx-line-section) var(--lx-font);
+}
+
+.update-prompt p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+}
+
+.update-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-2);
+  margin-top: 16px;
+}
+
+.update-prompt-link {
+  margin-top: 12px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--lm-t24);
+  text-decoration: underline;
+}
+
+.update-prompt-status {
+  color: var(--lm-t24);
+}
+
+.update-prompt-error {
+  color: var(--lm-t73);
+}
+
+.update-prompt-progress progress {
+  width: 100%;
+  height: 8px;
+}
+
+.update-download-toast.update-application-notice {
+  background: var(--lm-s1);
+  color: var(--lm-t2);
+  border-color: var(--lm-l3);
+}
+
+.update-application-notice p {
+  margin: 0;
+}
+
+.update-application-notice .update-prompt-actions {
+  margin-top: var(--lx-space-2);
+}
+
+.maintenance-application-update {
+  display: grid;
+  justify-items: start;
+  gap: var(--lx-space-2);
+}
+
+.maintenance-application-update .update-prompt-progress {
+  width: 100%;
+}
+
+.update-prompt-actions > p {
+  flex-basis: 100%;
+}
+
+/* Internet search: SearXNG address edited in place, test scores. */
+.web-search-url {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-1-5);
+  margin: 6px 0;
+}
+
+.web-search-url code {
+  word-break: break-all;
+}
+
+.web-search-url .inline-edit {
+  flex: 1 1 100%;
+  order: 1;
+}
+
+.web-search-url .inline-edit input {
+  min-width: 0;
+}
+
+/* Local SearXNG: one button, its outcome below it. */
+.web-search-local {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-1-5);
+  margin: 6px 0;
+}
+
+.web-search-recommendation {
+  flex: 1 1 100%;
+  margin: 0;
+  padding: var(--lx-space-2) var(--lx-space-2-5);
+  border-left: 3px solid rgb(var(--lm-o2-rgb));
+  background: rgb(var(--lm-o2-rgb) / 0.08);
+  border-radius: var(--lx-radius-2);
+}
+
+.web-search-local small {
+  flex: 1 1 100%;
+  word-break: break-word;
+}
+
+.web-search-scores ol {
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+  display: grid;
+  gap: var(--lx-space-1-5);
+}
+
+.web-search-scores li {
+  display: grid;
+  gap: var(--lx-space-0-5);
+  padding: var(--lx-space-1-5) 0;
+  border-bottom: 1px solid rgb(var(--lm-o2-rgb) / 0.2);
+}
+
+.web-search-score-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--lx-space-2);
+}
+
+.web-search-score-error {
+  color: var(--lm-t5);
+}
+
+/* Startpage on the user's session: its state and the window button in one row. */
+.web-search-session-window {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-1-5);
+  margin: 4px 0 4px 22px;
+}
+
+.web-search-session-window small {
+  flex: 1 1 100%;
+}
+
+/* Second-level option under "Startpage na Twojej sesji". */
+.web-search-keep {
+  margin-left: 22px;
+  align-items: flex-start;
+}
+
+.web-search-keep input {
+  margin-top: 4px;
+}
+
+/* Case-law library window: filters and entry rows. */
+.case-law-library-dialog .case-access-filters-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.case-law-library-dialog .case-access-filters-row .case-access-filter-search {
+  grid-row: 1;
+  grid-column: 1 / 3;
+}
+
+.case-law-library-dialog .case-access-filters-row .case-law-filter-submit {
+  grid-row: 1;
+  grid-column: 3;
+  min-height: 40px;
+}
+
+.case-law-library-dialog .case-access-filters-row .case-law-filter-court {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.case-law-library-dialog .case-access-filters-row .case-law-filter-sort {
+  grid-row: 2;
+  grid-column: 2 / 4;
+}
+
+.case-law-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--lm-l3);
+  border-radius: var(--lx-radius-panel);
+}
+
+.case-law-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--lx-space-2-5);
+  padding: var(--lx-space-2-5) var(--lx-space-3-5);
+}
+
+.case-law-list li + li {
+  border-top: 1px solid var(--lm-l3);
+}
+
+.case-law-list li input {
+  margin-top: 3px;
+}
+
+.case-law-entry {
+  display: grid;
+  gap: var(--lx-space-0-5);
+  min-width: 0;
+}
+
+.case-law-entry a {
+  color: inherit;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .case-law-library-dialog .case-access-filters-row {
+    grid-template-columns: 1fr;
+  }
+
+  .case-law-library-dialog .case-access-filters-row > * {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}
+
+.case-law-session-button {
+  margin-left: 6px;
+}
+
+/* Package of the local database of rulings: sources to export, then the two actions. */
+.case-law-package {
+  border-top: 1px solid var(--lm-l2);
+  margin-top: 12px;
+  padding-top: var(--lx-space-2);
+}
+.case-law-package h3 {
+  font-size: 1rem;
+  margin: 0 0 6px;
+}
+.case-law-package-sources {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--lx-space-0-5) var(--lx-space-3);
+  list-style: none;
+  margin: 4px 0 8px;
+  padding: 0;
+}
+.case-law-package-sources label {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--lx-space-2);
+  font-weight: 400;
+}
+.case-law-package-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-2);
+}
+
+/* Papier firmowy: one column of the account form's fields; the address as tall as its lines. */
+.letter-sender .account-security-grid {
+  grid-template-columns: minmax(0, 620px);
+}
+.letter-sender {
+  margin-top: 20px;
+}
+.letter-sender textarea {
+  min-height: 0;
+  height: auto;
+  padding: var(--lx-space-2-5) var(--lx-space-3);
+  border: 1px solid var(--lm-l1);
+  border-radius: var(--lx-radius-5);
+  font: inherit;
+  resize: vertical;
+}
+.letter-sender select {
+  min-height: 44px;
+  padding: 0 var(--lx-space-3);
+  border: 1px solid var(--lm-l1);
+  border-radius: var(--lx-radius-5);
+  font: inherit;
+}
+.letter-sender-field {
+  display: grid;
+  gap: var(--lx-space-1-75);
+  margin: 12px 0;
+}
+.letter-sender-label {
+  font-size: var(--lx-text-meta);
+  font-weight: 700;
+}
+.letter-sender-logo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-2-5);
+  font-weight: 400;
+}
+.letter-sender-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--lx-space-2-5);
+  margin-top: 14px;
+}

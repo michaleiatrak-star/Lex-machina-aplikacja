@@ -1,0 +1,255 @@
+.lex-workspace .matter-thread-view {
+  --thread-column: 760px;
+  --thread-gutter: clamp(var(--lx-space-3), 3vw, var(--lx-space-8));
+  --thread-control-surface: var(--lm-s14);
+  min-width: 0;
+}
+
+.lex-workspace .matter-thread-view .case-conversation-pane {
+  min-width: 0;
+}
+
+.matter-thread-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  width: min(100%, var(--thread-column));
+  margin: 0 auto var(--lx-space-2);
+}
+
+.matter-thread-toolbar .lx-button {
+  color: var(--lm-t4);
+}
+
+.lex-workspace .matter-thread-view .case-conversation-pane .chat-panel {
+  min-height: max(440px, calc(100dvh - var(--lex-top-inset, 0px) - var(--lex-location-height, 0px) - 130px));
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.lex-workspace .matter-thread-view .chat-pipeline-picker {
+  width: min(100%, var(--thread-column));
+  margin-inline: auto;
+  border: 0;
+  background: transparent;
+}
+
+.lex-workspace .matter-thread-view .chat-message-list {
+  box-sizing: border-box;
+  width: min(100%, var(--thread-column));
+  margin-inline: auto;
+  gap: var(--lx-space-4);
+  padding: var(--lx-space-3) 0 var(--lx-space-6);
+}
+
+.lex-workspace .matter-thread-view .chat-message {
+  max-width: 100%;
+  font-size: 0.9375rem;
+}
+
+.lex-workspace .matter-thread-view .chat-message-assistant {
+  width: 100%;
+  padding: var(--lx-space-2) 0;
+  border: 0;
+  background: transparent;
+}
+
+.lex-workspace .matter-thread-view .chat-message-user {
+  width: fit-content;
+  max-width: min(82%, 620px);
+  padding: var(--lx-space-3) var(--lx-space-4);
+  border: 0;
+  border-radius: var(--lx-radius-8) var(--lx-radius-8) var(--lx-radius-3) var(--lx-radius-8);
+  background: var(--thread-control-surface);
+}
+
+.lex-workspace .matter-thread-view .chat-message-role {
+  margin-bottom: var(--lx-space-1);
+  font-size: var(--lx-text-meta);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.lex-workspace .matter-thread-view .chat-panel > .chat-composer {
+  position: sticky;
+  bottom: var(--lx-space-2);
+  align-self: center;
+  width: min(100%, var(--thread-column));
+  margin: 0 auto var(--lx-space-3);
+  padding: var(--lx-space-3) var(--lx-space-4);
+  border-radius: var(--lx-radius-panel);
+  background: var(--thread-control-surface);
+  box-shadow: 0 2px 7px rgb(var(--lm-o1-rgb) / 0.06);
+}
+
+.lex-workspace .matter-thread-view .chat-panel > .chat-composer > textarea {
+  min-height: 56px;
+  padding: var(--lx-space-2) 0;
+  font-size: 0.9375rem;
+}
+
+.lex-workspace .matter-thread-view .is-individual-empty .chat-message-list {
+  padding-block: var(--lx-space-6);
+}
+
+.lex-workspace .matter-thread-view .case-document-preview {
+  background: var(--lm-s2);
+}
+
+.lex-workspace .matter-thread-view .case-document-reader-scroll {
+  padding: clamp(var(--lx-space-3), 2.1vw, var(--lx-space-6));
+}
+
+.lex-workspace .matter-thread-view .case-document-preview-body {
+  min-height: min(460px, 56dvh);
+  padding: clamp(var(--lx-space-3), 2.1vw, var(--lx-space-6));
+  border: 1px solid var(--lm-l3);
+  border-radius: var(--lx-radius-control);
+  box-shadow: none;
+}
+
+@media (min-width: 1280px) {
+  .lex-workspace .matter-thread-view.is-reading {
+    grid-template-columns: minmax(0, 1fr) clamp(350px, 34%, 540px);
+    gap: var(--thread-gutter);
+    margin-inline: 0;
+    border-top: 0;
+  }
+
+  .lex-workspace .matter-thread-view.is-reading:has(.document-citation-viewer) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lex-workspace .matter-thread-view.is-reading > .case-document-preview {
+    top: calc(var(--lex-top-inset, 0px) + var(--lex-location-height, 0px) + var(--lx-space-3));
+    height: min(77dvh, var(--case-conversation-height));
+    border: 1px solid var(--lm-l3);
+    border-radius: var(--lx-radius-panel);
+  }
+
+  .lex-workspace .matter-thread-view.is-reading .chat-panel {
+    min-height: 0;
+  }
+
+  .lex-workspace:has(.matter-thread-view .document-citation-viewer) > .chat-main {
+    margin-inline: 0 var(--case-citation-width);
+  }
+
+  .lex-workspace .matter-thread-view .document-citation-viewer {
+    inset-inline: auto 0;
+    border-width: 0 0 0 1px;
+  }
+}
+
+@media (max-width: 1279px) {
+  .lex-workspace .matter-thread-view.is-reading > .case-document-preview {
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 680px) {
+  .lex-workspace .matter-thread-view .chat-panel > .chat-composer {
+    position: relative;
+    bottom: auto;
+  }
+}
+
+@media (min-width: 901px) {
+  .matter-thread-toolbar {
+    display: none;
+  }
+}
+
+.lex-workspace .matter-thread-view .workspace-setup-note {
+  box-sizing: border-box;
+  width: min(100%, var(--thread-column));
+  margin-inline: auto;
+}
+
+@media (min-width: 901px) {
+  .lex-workspace:has(> .chat-main > .matter-thread-view) > .chat-main {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .lex-workspace .matter-thread-view {
+    flex: 1 0 auto;
+  }
+
+  .lex-workspace .matter-thread-view:not(.is-reading) {
+    display: flex;
+  }
+
+  .lex-workspace .matter-thread-view > .case-conversation-pane {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .lex-workspace .matter-thread-view .case-conversation-pane .chat-panel {
+    flex: 1 0 auto;
+    min-height: 0;
+    width: 100%;
+  }
+
+}
+
+@media (min-width: 1280px) {
+  .lex-workspace .matter-thread-view.is-reading {
+    align-items: stretch;
+  }
+
+  .lex-workspace .matter-thread-view.is-reading > .case-document-preview {
+    align-self: start;
+    top: var(--lx-space-3);
+  }
+}
+
+.lex-workspace .matter-thread-view .chat-composer-meta:empty {
+  display: none;
+}
+
+.lex-workspace .matter-thread-view .chat-composer-meta,
+.lex-workspace .matter-thread-view .chat-message-role,
+.lex-workspace .matter-thread-view .case-document-preview-body small {
+  color: var(--lm-t4);
+  font-size: var(--lx-text-meta);
+}
+
+/* The empty greeting is one centered composition: heading, explanation and actions. */
+.lex-workspace .matter-thread-view .case-chat-welcome {
+  width: 100%;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.lex-workspace .matter-thread-view .case-chat-welcome-heading {
+  display: grid;
+  justify-items: center;
+  gap: var(--lx-space-4);
+}
+
+.lex-workspace .matter-thread-view .case-chat-welcome-heading .lx-page-title,
+.lex-workspace .matter-thread-view .case-chat-suggestions {
+  justify-content: center;
+}
+
+.lex-workspace .matter-thread-view .case-chat-welcome h2 {
+  font-size: var(--lx-text-section);
+  line-height: 22px;
+  letter-spacing: normal;
+  font-weight: 600;
+}
+
+.lex-workspace .matter-thread-view .case-chat-welcome .lx-page-description {
+  font-size: var(--lx-text-body);
+  line-height: 1.5;
+}
+
+.lex-workspace .matter-thread-view .case-chat-suggestions {
+  margin-top: 0;
+}

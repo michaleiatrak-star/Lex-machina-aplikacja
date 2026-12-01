@@ -1,0 +1,187 @@
+.lex-desktop-nav { display: flex; width: 328px; min-width: 328px; height: 100%; min-height: 0; color: var(--lm-t2); background: var(--lm-nav-context, var(--lm-s1)); box-shadow: inset -1px 0 var(--lm-nav-border, var(--lm-l3)); }
+.lex-desktop-nav-rail { display: flex; flex: 0 0 76px; min-height: 0; flex-direction: column; align-items: center; background: var(--lm-nav-rail, var(--lm-s20)); color: var(--lm-nav-text, var(--lm-t1)); }
+.lex-desktop-nav-mark { height: 58px; display: grid; place-items: center; }
+.lex-desktop-nav-mark img { width: 28px; height: 28px; object-fit: contain; }
+.lex-desktop-nav-rail-items { width: 100%; flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: var(--lx-space-1-25); padding: 0 var(--lx-space-1-5) var(--lx-space-3-5); }
+.lex-desktop-nav-rail button { width: 59px; min-height: 62px; border: 0; border-radius: var(--lx-radius-5); padding: var(--lx-space-1-75) var(--lx-space-0-5); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: var(--lx-space-1); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.lex-desktop-nav-rail button svg { width: 21px; height: 21px; flex: none; }
+.lex-desktop-nav-rail button span { font-size: var(--lx-text-micro); line-height: 1.15; overflow-wrap: anywhere; }
+.lex-desktop-nav-rail button:hover span { text-decoration: underline; }
+.lex-desktop-nav-rail button.is-active { background: var(--lm-nav-selected, var(--lm-s1)); color: var(--lm-nav-accent, var(--lm-t20)); }
+.lex-desktop-nav button:focus-visible { outline: 3px solid var(--lm-t20); outline-offset: 2px; }
+.lex-desktop-nav-context { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.lex-desktop-nav-context header { min-height: 58px; padding: var(--lx-space-4-5) var(--lx-space-5-5); display: flex; flex-direction: column; gap: var(--lx-space-0-75); border-bottom: 1px solid var(--lm-nav-border, var(--lm-l3)); }
+.lex-desktop-nav-context header strong { font-size: var(--lx-text-body-emphasis); color: var(--lm-t2); }
+.lex-desktop-nav-context header span { color: var(--lm-t3); font-size: var(--lx-text-meta); }
+.lex-desktop-nav-content { flex: 1; min-height: 0; overflow-y: auto; padding: var(--lx-space-4-5) var(--lx-space-3-5); }
+.lex-desktop-nav-link { width: 100%; min-height: 40px; padding: var(--lx-space-2-25) var(--lx-space-2-5); border: 0; border-radius: var(--lx-radius-3); background: transparent; color: var(--lm-nav-text, var(--lm-t2)); display: flex; align-items: center; gap: var(--lx-space-2-5); text-align: left; font: inherit; font-size: var(--lx-text-label); cursor: pointer; }
+.lex-desktop-nav-link svg { width: 18px; height: 18px; flex: none; }
+.lex-desktop-nav-link:hover { color: var(--lm-nav-accent, var(--lm-t20)); text-decoration: underline; }
+.lex-desktop-nav-link.is-active { background: var(--lm-nav-selected, var(--lm-s14)); color: var(--lm-nav-accent, var(--lm-t20)); }
+.lex-desktop-nav-link.is-active { font-weight: 600; }
+.lex-desktop-nav-badge { margin-left: auto; border-radius: var(--lx-radius-panel); padding: 1px var(--lx-space-1-5); background: var(--lm-s14); font-size: var(--lx-text-caption); }
+.lex-desktop-nav-switcher { margin-top: 16px; min-width: 0; }
+.lex-desktop-nav-context footer { border-top: 1px solid var(--lm-l3); padding: var(--lx-space-2-5); }
+
+.lex-desktop-nav-toggle { display: none; }
+.lex-desktop-nav .matter-thread-heading, .lex-desktop-nav .chat-account-identity strong, .lex-desktop-nav .chat-status-line { color: var(--lm-t2); }
+.lex-desktop-nav .matter-thread, .lex-desktop-nav .conversation-item, .lex-desktop-nav .chat-account-identity small, .lex-desktop-nav .chat-sidebar-card small, .lex-desktop-nav .chat-sidebar-foot { color: var(--lm-t2); }
+.lex-desktop-nav .matter-thread:hover, .lex-desktop-nav .matter-thread.active, .lex-desktop-nav .conversation-item.selected { color: var(--lm-t20); background: var(--lm-s14); border-color: var(--lm-l3); }
+.lex-desktop-nav .matter-thread-heading button, .lex-desktop-nav .case-switcher-panel input, .lex-desktop-nav .chat-account-card button, .lex-desktop-nav .matter-thread-rename input { color: var(--lm-t2); background: var(--lm-s1); border: 1px solid var(--lm-l3); }
+.lex-desktop-nav .chat-account-card, .lex-desktop-nav .chat-sidebar-card { margin: 0; background: var(--lm-s14); color: var(--lm-t2); border-color: var(--lm-l3); }
+.lex-desktop-nav .chat-account-card { padding: var(--lx-space-2-5); }
+@media (max-width: 900px) {
+  .lex-desktop-nav { width: 100%; min-width: 0; height: auto; display: block; border-right: 0; border-bottom: 1px solid var(--lm-l3); }
+  .lex-desktop-nav-rail { display: flex; flex-direction: row; width: 100%; }
+  .lex-desktop-nav-mark { height: 56px; flex: 0 0 48px; }
+  .lex-desktop-nav-mark img { width: 28px; height: 28px; }
+  .lex-desktop-nav-rail-items { flex: 1; min-width: 0; flex-direction: row; overflow-x: auto; padding: var(--lx-space-1) var(--lx-space-1-5); gap: var(--lx-space-0-75); }
+  .lex-desktop-nav-rail button { flex: 0 0 64px; min-height: 48px; }
+  .lex-desktop-nav-rail button svg { width: 18px; height: 18px; }
+  .lex-desktop-nav-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; padding: var(--lx-space-2-5) var(--lx-space-4); border: 0; background: var(--lm-s1); color: var(--lm-t2); font: inherit; font-weight: 700; cursor: pointer; }
+  .lex-desktop-nav-context { display: none; max-height: min(65vh, 520px); overflow-y: auto; }
+  .lex-desktop-nav-context.is-expanded { display: flex; }
+  .lex-desktop-nav-context header { display: none; }
+  .lex-desktop-nav-content { overflow: visible; }
+}
+
+.lex-desktop-nav .case-switcher-all, .lex-desktop-nav .case-switcher-caption, .lex-desktop-nav .matter-thread-edit, .lex-desktop-nav .matter-thread-rename-error { color: var(--lm-t20); }
+.lex-desktop-nav .case-switcher-panel input::placeholder { color: var(--lm-t3); }
+/* Case names need to remain identifiable in the narrow context panel. */
+.lex-desktop-nav .matter-thread-row { min-width: 0; align-items: start; }
+.lex-desktop-nav .matter-thread { min-width: 0; }
+.lex-desktop-nav .case-switcher .matter-thread strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.35; }
+.lex-desktop-nav-rail button span { font-size: var(--lx-text-caption); }
+.lex-desktop-nav .chat-account-identity small, .lex-desktop-nav .chat-account-card button { font-size: var(--lx-text-caption); }
+/* High-contrast surfaces are light, unlike the blue rail in the default theme. */
+:root[data-theme="contrast"] .lex-desktop-nav-rail { color: var(--lm-t2); }
+:root[data-theme="contrast"] .lex-desktop-nav-rail button.is-active { background: var(--lm-s1); color: var(--lm-t2); box-shadow: inset 0 0 0 2px var(--lm-t2); }
+.lex-desktop-nav .lex-desktop-nav-rail button:focus-visible { outline: 2px solid var(--lm-t2); outline-offset: 2px; box-shadow: 0 0 0 4px var(--lm-s1); }
+:root[data-theme="contrast"] .lex-desktop-nav-rail button.is-active:focus-visible { box-shadow: inset 0 0 0 2px var(--lm-t2), 0 0 0 4px var(--lm-s1); }
+
+
+.lex-desktop-nav-account summary { cursor: pointer; padding: var(--lx-space-2-5) var(--lx-space-3); color: var(--lm-nav-text, var(--lm-t2)); font-size: var(--lx-text-label); list-style: none; }
+.lex-desktop-nav-account summary::-webkit-details-marker { display: none; }
+.lex-desktop-nav-account summary:focus-visible { outline: 2px solid var(--lm-t20); outline-offset: 2px; }
+@media (max-width: 900px) { .lex-desktop-nav-rail-items > button:last-child { margin-top: 0; } }
+
+@media (min-width: 901px) {
+  .lex-workspace[data-context-collapsed] .lex-desktop-nav { width: var(--lex-nav-width); min-width: var(--lex-nav-width); }
+  .lex-workspace[data-context-collapsed] .lex-desktop-nav-context { display: none; }
+}
+.lex-desktop-nav-rail button span { width: 100%; font-size: var(--lx-text-micro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.lex-desktop-nav a.lex-desktop-nav-link { text-decoration: none; }
+.lex-desktop-nav a.lex-desktop-nav-link:focus-visible { outline: 3px solid var(--lm-t20); outline-offset: 2px; }
+
+.lex-workspace .lex-desktop-nav :is(.case-section-links, .library-section-links) { display: grid; gap: var(--lx-space-0-5); margin: 14px 0; border: 0; }
+.lex-workspace .lex-desktop-nav :is(.case-section-links, .library-section-links) button { width: 100%; min-height: 38px; padding: var(--lx-space-2-25) var(--lx-space-2-5); border: 0; border-radius: var(--lx-radius-3); text-align: left; font-size: var(--lx-text-label); color: var(--lm-nav-text, var(--lm-t2)); }
+.lex-workspace .lex-desktop-nav :is(.case-section-links, .library-section-links) button:hover { text-decoration: underline; }
+.lex-workspace .lex-desktop-nav :is(.case-section-links, .library-section-links) button[aria-current] { background: var(--lm-nav-selected, var(--lm-s14)); color: var(--lm-nav-accent, var(--lm-t20)); font-weight: 600; }
+/* Primary rail mirrors the demo: global destinations above, account and settings below. */
+.lex-desktop-nav-rail { position: relative; }
+.lex-desktop-nav-mark svg { width: 22px; height: 22px; color: var(--lm-nav-accent, var(--lm-t20)); }
+.lex-desktop-nav-rail-bottom { display: flex; flex-direction: column; align-items: center; gap: var(--lx-space-1); padding: 0 var(--lx-space-1-5) var(--lx-space-3-5); }
+.lex-desktop-nav-rail-bottom .lex-desktop-nav-account { position: relative; }
+.lex-desktop-nav-rail-bottom .lex-desktop-nav-account summary { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: var(--lm-nav-selected, var(--lm-s14)); color: var(--lm-nav-accent, var(--lm-t20)); font-size: var(--lx-text-caption); font-weight: 600; cursor: pointer; }
+.lex-desktop-nav-rail-bottom .lex-desktop-nav-account summary svg { width: 18px; height: 18px; }
+.lex-desktop-nav-account-popover { position: absolute; z-index: 10; bottom: 0; left: calc(100% + 18px); width: 230px; padding: var(--lx-space-1-5); border: 1px solid var(--lm-l3); border-radius: var(--lx-radius-5); background: var(--lm-s1); }
+.lex-desktop-nav-new { width: 100%; min-height: 44px; display: flex; align-items: center; gap: var(--lx-space-2-5); padding: var(--lx-space-2) var(--lx-space-2-5); margin: 0 0 10px; border: 0; background: transparent; color: var(--lm-nav-text, var(--lm-t2)); font: inherit; font-size: var(--lx-text-label); text-align: left; cursor: pointer; }
+.lex-desktop-nav-new svg { width: 20px; height: 20px; }
+.lex-desktop-nav-new:hover { color: var(--lm-nav-accent, var(--lm-t20)); text-decoration: underline; }
+.lex-desktop-nav-new:disabled { opacity: .5; cursor: not-allowed; }
+@media (max-width: 900px) {
+  .lex-desktop-nav-rail-bottom { flex: none; flex-direction: row; padding: var(--lx-space-1) var(--lx-space-1-5); }
+  .lex-desktop-nav-rail-bottom > button { flex: 0 0 64px; }
+  .lex-desktop-nav-account-popover { top: calc(100% + 8px); right: 0; left: auto; bottom: auto; }
+}
+
+.lex-desktop-nav-context header { flex-direction: row; align-items: center; justify-content: space-between; }
+.lex-desktop-nav-search-toggle { display: grid; place-items: center; width: 32px; height: 32px; padding: var(--lx-space-1-25); border: 0; border-radius: var(--lx-radius-3); background: transparent; color: var(--lm-nav-text, var(--lm-t2)); cursor: pointer; }
+.lex-desktop-nav-search-toggle svg { width: 20px; height: 20px; }
+.lex-desktop-nav-search-toggle:hover { color: var(--lm-nav-accent, var(--lm-t20)); }
+.lex-desktop-nav-search { width: 100%; min-width: 0; min-height: 38px; margin-bottom: 10px; padding: var(--lx-space-1-75) var(--lx-space-2-25); border: 1px solid var(--lm-l3); border-radius: 7px; background: var(--lm-s1); color: var(--lm-t2); font: inherit; font-size: var(--lx-text-label); }
+.lex-desktop-nav .case-switcher .matter-thread { display: flex; align-items: center; gap: var(--lx-space-2-25); font-weight: 400; }
+.lex-desktop-nav .case-switcher .matter-thread::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M3 5h7l2 2h9v12H3zm2 2v10h14V9h-8L9 7z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M3 5h7l2 2h9v12H3zm2 2v10h14V9h-8L9 7z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.lex-desktop-nav .case-switcher .matter-thread strong { font-weight: 400; }
+.lex-desktop-nav .case-switcher .matter-thread.active strong { font-weight: 600; }
+.lex-desktop-nav .case-switcher .matter-thread-edit { opacity: 0; }
+.lex-desktop-nav .case-switcher .matter-thread-row:hover .matter-thread-edit, .lex-desktop-nav .case-switcher .matter-thread-row:focus-within .matter-thread-edit { opacity: 1; }
+@media (hover: none) { .lex-desktop-nav .case-switcher .matter-thread-edit { opacity: 1; } }
+@media (max-width: 900px) { .lex-desktop-nav-rail { min-width: 0; } .lex-desktop-nav-rail-items { width: 0; flex: 1 1 0; } .lex-desktop-nav-rail-bottom { min-width: 0; } }
+@media (max-width: 900px) { .lex-desktop-nav-context header { display: flex; min-height: 44px; padding: var(--lx-space-1-5) var(--lx-space-3-5); } }
+@media (max-width: 900px) { .lex-desktop-nav-rail-bottom > button { flex-basis: 59px; } }
+
+/* Desktop workspace: narrow icon rail and a separate contextual column. */
+@media (min-width: 901px) {
+  .lex-desktop-nav { grid-row: 2; grid-column: 1; width: 340px; min-width: 340px; height: 100%; min-height: 0; }
+  .lex-desktop-nav-rail { flex: 0 0 52px; width: 52px; }
+  .lex-desktop-nav-mark { display: none; }
+  .lex-desktop-nav-rail-items { padding: var(--lx-space-2) var(--lx-space-1-5); gap: var(--lx-space-1); }
+  .lex-desktop-nav-rail button { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: var(--lx-space-2); border-radius: var(--lx-radius-4-5); }
+  .lex-desktop-nav-rail button svg { width: 21px; height: 21px; }
+  .lex-desktop-nav-rail button span { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .lex-desktop-nav-rail-bottom { width: 100%; gap: var(--lx-space-1); padding: var(--lx-space-1-5) var(--lx-space-1-5) var(--lx-space-3); }
+  .lex-desktop-nav-context { flex: 0 0 288px; width: 288px; }
+  .lex-desktop-nav-context header { min-height: 54px; padding: var(--lx-space-2-5) var(--lx-space-4); }
+  .lex-desktop-nav-content { padding: var(--lx-space-3) var(--lx-space-3) var(--lx-space-4-5); }
+  .lex-desktop-nav-account-popover { left: calc(100% + 10px); }
+  .lex-workspace[data-context-collapsed] .lex-desktop-nav { width: var(--lex-nav-width); min-width: var(--lex-nav-width); }
+}
+/* Give the case name the whole row until its rename action is revealed. */
+.lex-desktop-nav .case-switcher .matter-thread-row { position: relative; }
+.lex-desktop-nav .case-switcher .matter-thread-edit { position: absolute; top: 0; right: 0; height: 100%; background: var(--lm-nav-context, var(--lm-s1)); pointer-events: none; }
+.lex-desktop-nav .case-switcher .matter-thread-row:hover .matter-thread-edit,
+.lex-desktop-nav .case-switcher .matter-thread-row:focus-within .matter-thread-edit { pointer-events: auto; }
+@media (hover: none) {
+  .lex-desktop-nav .case-switcher .matter-thread { padding-right: 34px; }
+  .lex-desktop-nav .case-switcher .matter-thread-edit { pointer-events: auto; }
+}
+
+/* One visual language for destinations, case rows and settings categories. */
+.lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-link, .case-switcher .matter-thread, .conversation-item, .case-section-links button, .library-section-links button, .settings-workspace-navigation .chat-settings-nav button) {
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: var(--lx-space-2-25) var(--lx-space-2-5);
+  border: 0;
+  border-radius: var(--lx-radius-control, var(--lx-radius-control));
+  background: transparent;
+  color: var(--lm-nav-text, var(--lm-t2));
+  font-size: var(--lx-text-body, var(--lx-text-body));
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  justify-content: flex-start;
+}
+.lex-workspace .lex-desktop-nav .case-switcher .matter-thread strong {
+  font-size: var(--lx-text-body, var(--lx-text-body));
+  font-weight: inherit;
+}
+.lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-link.is-active, .case-switcher .matter-thread.active, .conversation-item.selected, .case-section-links button[aria-current="page"], .library-section-links button[aria-current="page"], .settings-workspace-navigation .chat-settings-nav button[aria-current="page"]) {
+  background: var(--lm-nav-selected, var(--lm-s14));
+  color: var(--lm-nav-accent, var(--lm-t20));
+  font-weight: 600;
+}
+.lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-link, .case-switcher .matter-thread, .conversation-item, .case-section-links button, .library-section-links button, .settings-workspace-navigation .chat-settings-nav button):hover {
+  color: var(--lm-nav-accent, var(--lm-t20));
+  text-decoration: underline;
+}
+.lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-link, .case-switcher .matter-thread, .conversation-item, .case-section-links button, .library-section-links button, .settings-workspace-navigation .chat-settings-nav button):focus-visible {
+  outline: 2px solid var(--lm-nav-accent, var(--lm-t20));
+  outline-offset: -2px;
+}
+.lex-workspace .lex-desktop-nav :is(.case-switcher-caption, .chat-settings-nav-group, .chat-account-identity small, .chat-account-card button) { font-size: var(--lx-text-meta, var(--lx-text-meta)); }
+.lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-new, .lex-desktop-nav-search) { font-size: var(--lx-text-body, var(--lx-text-body)); }
+.lex-workspace .lex-desktop-nav .case-switcher .matter-thread::before { width: 18px; height: 18px; }
+.lex-workspace .lex-desktop-nav .case-switcher .matter-thread { gap: var(--lx-space-2-5); }
+.lex-workspace .lex-desktop-nav .settings-workspace-navigation .chat-settings-nav-group { padding-inline: var(--lx-space-2-5); }
+:root[data-theme="contrast"] .lex-workspace .lex-desktop-nav :is(.lex-desktop-nav-link.is-active, .case-switcher .matter-thread.active, .conversation-item.selected, .case-section-links button[aria-current="page"], .library-section-links button[aria-current="page"], .settings-workspace-navigation .chat-settings-nav button[aria-current="page"]) { box-shadow: inset 0 0 0 1px var(--lm-t2); }
+@media (hover: none) {
+  .lex-workspace .lex-desktop-nav .case-switcher .matter-thread { padding-right: 34px; }
+}
+/* The case switcher shares the same outer axis as the other destinations. */
+.lex-workspace .lex-desktop-nav .case-switcher { padding: 0; border: 0; background: transparent; }
+.lex-workspace .lex-desktop-nav .case-switcher .matter-thread-heading { padding-inline: var(--lx-space-2-5); }
+
+/* The inline fallback uses the same shared buttons when the side panel is closed. */
+.lex-workspace :is(.case-section-links, .library-section-links) button { justify-content: flex-start; }
