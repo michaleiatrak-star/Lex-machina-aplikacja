@@ -1661,6 +1661,8 @@ fn route_allowed(method: &str, path: &str) -> bool {
         // Where the local RAG lives (Settings, administrator): read, move or point, cancel a move.
         "/api/rag-location" => matches!(method, "GET" | "PUT"),
         "/api/rag-location/pending/caseLaw" | "/api/rag-location/pending/coreLaw" => method == "DELETE",
+        "/api/case-law/semantic" => method == "GET",
+        "/api/case-law/semantic/enable" => method == "POST",
         "/api/developer/bielik-training" => method == "GET",
         "/api/developer/bielik-training/check"
         | "/api/developer/bielik-training/start"
@@ -2357,6 +2359,7 @@ mod tests {
         assert!(route_allowed("DELETE", "/api/rag-location/pending/caseLaw"));
         assert!(!route_allowed("DELETE", "/api/rag-location"));
         assert!(route_allowed("GET", "/api/developer/bielik-training"));
+        assert!(route_allowed("POST", "/api/case-law/semantic/enable"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/start"));
         assert!(!route_allowed("GET", "/api/developer/bielik-training/start"));
         assert!(route_allowed("GET", "/api/case-team-assignments"));

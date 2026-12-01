@@ -115,6 +115,39 @@ export class CaseLawDatabase {
             : this.db.prepare(`SELECT card, text FROM documents WHERE text LIKE ? AND source IN (${marks}) LIMIT ?`).all(`%${clean}%`, ...sources, limit);
         return rows.map((row) => ({ card: JSON.parse(row.card), text: row.text }));
     }
+    /**
+     * Search by words fused with search by meaning (ids ranked by the semantic index, best first):
+     * Reciprocal Rank Fusion, score = sum of 1 / (60 + rank) over both lists (Cormack, Clarke and
+     * Buettcher 2009; the default of Elasticsearch and OpenSearch hybrid search). Without semantic ids
+     * it is the search by words.
+     */
+    searchHybrid(query, limit = 20, semanticIds = []) {
+        const lexical = this.search(query, Math.max(limit, 50));
+        if (!semanticIds.length)
+            return lexical.slice(0, limit);
+        const score = new Map();
+        lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
+        semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
+        const byId = new Map(lexical.map((card) => [card.id, card]));
+        const missing = semanticIds.filter((id) => !byId.has(id));
+        if (missing.length) {
+            const rows = this.db.prepare(`SELECT card FROM documents WHERE id IN (${missing.map(() => "?").join(",")})`).all(...missing);
+            for (const row of rows) {
+                const card = JSON.parse(row.card);
+                byId.set(card.id, card);
+            }
+        }
+        return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card) => Boolean(card)).slice(0, limit);
+    }
+    /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
+    *passages(after = "") {
+        const rows = this.db.prepare("SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ? ORDER BY id").iterate(after);
+        for (const row of rows) {
+            const card = JSON.parse(row.card);
+            const passage = [card.court, card.signatures.join(", "), card.kind, card.keywords.join(", "), card.summary, row.head].filter(Boolean).join(". ");
+            yield { id: row.id, passage: passage.replace(/\s+/gu, " ").slice(0, 2000) };
+        }
+    }
     /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
     search(query, limit = 20) {
         if (this.fts) {

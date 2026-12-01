@@ -5407,3 +5407,19 @@ export function cancelBielikTraining(): Promise<BielikTrainingStatus> {
 export function exportBielikTraining(targetDir: string, publishUrl: string): Promise<{ files: string[] }> {
   return json("/api/developer/bielik-training/export", { method: "POST", body: JSON.stringify({ targetDir, publishUrl }) });
 }
+
+// Search by meaning in the database of rulings (case-law-semantic.ts in the runtime).
+export type CaseLawSemanticStatus = {
+  installed: boolean;
+  installing: boolean;
+  progress: { file: string; received: number; total: number } | null;
+  indexed: number;
+  documents: number;
+  error: string | null;
+};
+export function getCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic");
+}
+export function enableCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic/enable", { method: "POST", body: "{}" });
+}

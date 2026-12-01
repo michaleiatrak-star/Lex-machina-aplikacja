@@ -1,3 +1,4 @@
+import { enableSemanticSearch, semanticStatus } from "../case-law-semantic.js";
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
@@ -52,7 +53,7 @@ import {
   type LocalCaseAccessService
 } from "../case-access.js";
 import { buildLegiIndex, defaultLegiIndexDir, latestLegiDump } from "../eli/fr-legi.js";
-import { promises as legiFs } from "node:fs";
+import { existsSync, promises as legiFs } from "node:fs";
 import legiPath from "node:path";
 import { activeCountry, activeJurisdictionPack, COMPONENT_LABELS, jurisdictionStatus, listJurisdictions, setActiveCountry, setActiveJurisdictionPack } from "../jurisdiction.js";
 import { ELI_COUNTRIES, LEGAL_FAMILY_LABELS } from "../eli/eli-countries.js";
@@ -782,6 +783,22 @@ export function registerMcpConnectorRoutes(
     const court = typeof req.query.court === "string" && req.query.court ? req.query.court.slice(0, 300) : null;
     const offset = Math.max(0, Math.min(1_000_000, Number(req.query.offset) || 0));
     res.json(caseLawServerDocuments(source, court, offset, 50));
+  });
+  // Search by meaning in the database (raport 29.11: hybrid search): status, and switching it on
+  // (the administrator: the model is downloaded once and verified, then documents are indexed).
+  app.get("/api/case-law/semantic", (req, res) => {
+    if (!requireUser(req, res, authService)) return;
+    res.json(semanticStatus(sharedCaseLawDatabase()));
+  });
+  app.post("/api/case-law/semantic/enable", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const database = () => sharedCaseLawDatabase() ?? (existsSync(legiPath.join(defaultCaseLawDbDir(), "case-law.sqlite")) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
+    enableSemanticSearch(() => {
+      const held = sharedCaseLawDatabase() ?? database();
+      if (held && !sharedCaseLawDatabase()) setSharedCaseLawDatabase(held);
+      return held;
+    }, () => defaultCaseLawDbDir());
+    res.status(202).json(semanticStatus(sharedCaseLawDatabase()));
   });
   // "Pobierz teraz" in the window: one source's run at once (administrator; server mode).
   app.post("/api/case-law/sync/run", (req, res) => {

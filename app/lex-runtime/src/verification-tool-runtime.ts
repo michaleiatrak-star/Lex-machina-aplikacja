@@ -1,4 +1,5 @@
 import { annotateCassation } from "./case-law-cassation.js";
+import { semanticIds } from "./case-law-semantic.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
@@ -840,7 +841,7 @@ export function searchCaseLawLibraryForTest(input: Record<string, unknown>): str
   return searchCaseLawLibrary(input);
 }
 
-function searchCaseLawLibrary(input: Record<string, unknown>): string {
+function searchCaseLawLibrary(input: Record<string, unknown>, byMeaning: readonly string[] = []): string {
   const repository = caseLawRepository();
   const query = typeof input.query === "string" ? input.query.trim().slice(0, 200) : "";
   const limit = typeof input.limit === "number" ? Math.min(10, Math.max(1, Math.trunc(input.limit))) : 5;
@@ -848,7 +849,7 @@ function searchCaseLawLibrary(input: Record<string, unknown>): string {
   // it is local too, so it answers offline as well.
   const database = sharedCaseLawDatabase();
   const stored = database && query.length >= 2
-    ? database.search(query, limit * 3).filter((card) => card.source !== "SAOS" && card.url).slice(0, limit).map((card) => ({
+    ? (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning) : database.search(query, limit * 3)).filter((card) => card.source !== "SAOS" && card.url).slice(0, limit).map((card) => ({
         cardUrl: card.url!, database: card.source, court: card.court, signature: card.signatures[0] ?? "", date: card.date, form: card.kind
       }))
     : [];
@@ -2060,7 +2061,8 @@ export class LegalVerificationToolRuntime {
         continue;
       }
       if (call.name === CASE_LIBRARY_TOOL_NAME) {
-        results.push({ tool_use_id: call.id, content: searchCaseLawLibrary(call.input) });
+        const libraryQuery = typeof call.input.query === "string" ? call.input.query.trim().slice(0, 200) : "";
+        results.push({ tool_use_id: call.id, content: searchCaseLawLibrary(call.input, libraryQuery.length >= 2 ? await semanticIds(libraryQuery) : []) });
         continue;
       }
       if (call.name === INTERPRETATION_TOOL_NAME) {
