@@ -391,6 +391,28 @@ describe("G34C/G34D HTTP boundary", () => {
   });
 });
 
+describe("administrator w sprawie", () => {
+  it("admin dopuszczony do sprawy jako przeglądający ma pełne prawa i dostęp do oryginałów", async () => {
+    const admin = { loginName: "admin", password: "Admin http bezpieczne haslo 2026" };
+    const lawyer = { loginName: "lawyer", password: "Lawyer http bezpieczne haslo 2026" };
+    const api = request(fixture().app);
+    const bootstrap = await api.post("/api/auth/bootstrap").send({ ...admin, displayName: "Admin" }).expect(201);
+    const adminAuth = { Authorization: `Bearer ${bootstrap.body.sessionToken}` };
+    const { body: account } = await api.post("/api/admin/users").set(adminAuth).send({ ...lawyer, displayName: "Lawyer" }).expect(201);
+    const { body: login } = await api.post("/api/auth/login").send(lawyer).expect(200);
+    const lawyerAuth = { Authorization: `Bearer ${login.sessionToken}` };
+    const { body: matter } = await api.post("/api/cases").set(lawyerAuth).send({ displayName: "Sprawa prawnika" }).expect(201);
+    await api.post(`/api/cases/${matter.caseId}/access`).set(lawyerAuth)
+      .send({ userId: bootstrap.body.user.userId, role: "VIEWER", canReidentify: false }).expect(201);
+    await api.get("/api/cases").set(adminAuth).expect(200)
+      .expect(({ body }) => expect(body.cases).toContainEqual(expect.objectContaining({ caseId: matter.caseId, role: "OWNER", canReidentify: true })));
+    // The lawyer keeps what was granted: no admin rights for others.
+    await api.get("/api/cases").set(lawyerAuth).expect(200)
+      .expect(({ body }) => expect(body.cases).toContainEqual(expect.objectContaining({ caseId: matter.caseId, role: "OWNER" })));
+    expect(account.user.appRole ?? "USER").not.toBe("ADMIN");
+  });
+});
+
 describe("organizacyjne przypisanie zespołu do sprawy", () => {
   it("migrates an existing case, persists assignments, and scopes reads and writes to the owner", async () => {
     const owner = { loginName: "owner", password: "Owner http bezpieczne haslo 2026" };
@@ -477,9 +499,10 @@ describe("organizacyjne przypisanie zespołu do sprawy", () => {
     const newOwnerAuth = await login(client, viewer);
     await client.get("/api/case-team-assignments").set(currentOwnerAuth).expect(200)
       .expect(({ body }) => expect(body.assignments).toEqual([]));
-    await client.delete(secondAssignment).set(currentOwnerAuth).expect(403);
     await client.get("/api/case-team-assignments").set(newOwnerAuth).expect(200)
       .expect(({ body }) => expect(body.assignments).toEqual([{ caseId, groupId: second.groupId }]));
+    // The former owner is the administrator: full rights in every case it is a member of (user 2026-12-02).
+    await client.delete(secondAssignment).set(currentOwnerAuth).expect(200, { assigned: false });
     reopened.store.close();
   });
 });
