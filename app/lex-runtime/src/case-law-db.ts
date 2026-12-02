@@ -179,7 +179,8 @@ export class CaseLawDatabase {
     for (const row of rows) {
       const card = JSON.parse(row.card) as CaseLawCard;
       const passage = [card.court, card.signatures.join(", "), card.kind, card.keywords.join(", "), card.summary, row.head].filter(Boolean).join(". ");
-      yield { id: row.id, passage: passage.replace(/\s+/gu, " ").slice(0, 2000) };
+      // Cut by code points, not UTF-16 units: a surrogate pair cut in half makes the embedder reject the batch.
+      yield { id: row.id, passage: Array.from(passage.replace(/\s+/gu, " ")).slice(0, 2000).join("") };
     }
   }
 

@@ -30,8 +30,15 @@ def load(model_dir):
     return tokenizer, session
 
 
+def clean(text):
+    """A str the tokenizer accepts: lone UTF-16 surrogates (a pair cut in half upstream) and NULs
+    make tokenizers reject the whole batch with "TextEncodeInput must be Union[...]"."""
+    return str(text).encode("utf-8", "replace").decode("utf-8", "replace").replace("\x00", " ")
+
+
 def embed(tokenizer, session, texts, kind):
     prefix = "query: " if kind == "query" else "passage: "
+    texts = [clean(t) for t in texts]
     encoded = tokenizer.encode_batch([prefix + t for t in texts])
     ids = np.array([e.ids for e in encoded], dtype=np.int64)
     mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)

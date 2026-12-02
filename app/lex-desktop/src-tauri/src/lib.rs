@@ -641,6 +641,78 @@ async fn law_source_verification_cookies(app: tauri::AppHandle, url: String) -> 
     ))
 }
 
+// Pages of a source read inside its window (user 2026-12-02: RPO, Rzecznik Finansowy and the UOKiK
+// register stay at 0 although the window is open). Their bot check (Imperva) answers the runtime's own
+// requests with its check page even with the window's cookies; the window itself, the user's browser
+// with the session the user opened, reads the page with fetch() on its own site and hands it back.
+// Only the open law-source window, only its own site, only on the application's request.
+type WindowPage = (u16, String, String, String);
+static WINDOW_PAGES: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<u64, std::sync::mpsc::Sender<WindowPage>>>> =
+    std::sync::OnceLock::new();
+static WINDOW_PAGE_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn window_pages() -> &'static std::sync::Mutex<std::collections::HashMap<u64, std::sync::mpsc::Sender<WindowPage>>> {
+    WINDOW_PAGES.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
+fn window_fetch_script(id: u64, url: &str) -> String {
+    let target = serde_json::to_string(url).unwrap_or_else(|_| "\"\"".to_string());
+    format!(
+        "(async()=>{{const send=(a)=>window.__TAURI_INTERNALS__.invoke('law_source_window_result',Object.assign({{id:{id}}},a));\
+try{{const r=await fetch({target},{{credentials:'include'}});const b=new Uint8Array(await r.arrayBuffer());let s='';\
+for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));\
+await send({{status:r.status,contentType:r.headers.get('content-type')||'',body:btoa(s),error:''}});}}\
+catch(e){{await send({{status:0,contentType:'',body:'',error:String(e).slice(0,200)}});}}}})()"
+    )
+}
+
+/// One page of the source read by the open law-source window; {status, contentType, body (base64)}.
+#[tauri::command]
+async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(LAW_SOURCE_VERIFICATION_LABEL)
+        .ok_or_else(|| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let current = window.url().map_err(|_| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let target = url.parse::<tauri::Url>().map_err(|_| "LAW_SOURCE_URL_INVALID".to_string())?;
+    let site = current.host_str().unwrap_or_default().to_ascii_lowercase();
+    if target.scheme() != "https" || !law_source_same_site(&target, &site) {
+        return Err("LAW_SOURCE_URL_INVALID".to_string());
+    }
+    let id = WINDOW_PAGE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    window_pages().lock().map_err(|_| "LAW_SOURCE_WINDOW_BUSY".to_string())?.insert(id, sender);
+    if window.eval(&window_fetch_script(id, target.as_str())).is_err() {
+        window_pages().lock().ok().map(|mut pages| pages.remove(&id));
+        return Err("LAW_SOURCE_WINDOW_FETCH_FAILED".to_string());
+    }
+    let answer = tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(std::time::Duration::from_secs(120)))
+        .await
+        .map_err(|_| "LAW_SOURCE_WINDOW_FETCH_FAILED".to_string())?;
+    window_pages().lock().ok().map(|mut pages| pages.remove(&id));
+    let (status, content_type, body, error) = answer.map_err(|_| "LAW_SOURCE_WINDOW_FETCH_TIMEOUT".to_string())?;
+    Ok(serde_json::json!({ "status": status, "contentType": content_type, "body": body, "error": error }))
+}
+
+/// The window's answer to law_source_window_fetch (called by the script it was given, nowhere else).
+#[tauri::command]
+fn law_source_window_result(
+    window: tauri::WebviewWindow,
+    id: u64,
+    status: u16,
+    content_type: String,
+    body: String,
+    error: String,
+) -> Result<(), String> {
+    if window.label() != LAW_SOURCE_VERIFICATION_LABEL {
+        return Err("LAW_SOURCE_WINDOW_ONLY".to_string());
+    }
+    let sender = window_pages().lock().ok().and_then(|mut pages| pages.remove(&id));
+    if let Some(sender) = sender {
+        let _ = sender.send((status, content_type, body, error));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn law_source_verification_close(app: tauri::AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(LAW_SOURCE_VERIFICATION_LABEL) {
@@ -896,6 +968,8 @@ pub fn run() {
                 law_source_verification_open,
                 law_source_verification_cookies,
                 law_source_verification_close,
+                law_source_window_fetch,
+                law_source_window_result,
                 runtime_start_status,
                 runtime_repair,
                 restart_after_document_components,

@@ -112,6 +112,8 @@ export class SemanticIndex {
     embedder;
     db;
     cache = null;
+    /** Documents the model could not read in this session (skipped, search by words still finds them). */
+    skipped = 0;
     constructor(directory, embedder) {
         this.embedder = embedder;
         fs.mkdirSync(directory, { recursive: true });
@@ -123,7 +125,7 @@ export class SemanticIndex {
     }
     /**
      * Embeds the next documents without a vector (in id order, from where the last run stopped);
-     * returns how many were added. Called in the background in small portions.
+     * returns how many were processed (stored or skipped). Called in the background in small portions.
      */
     async indexNext(source, max = 256) {
         const after = this.db.prepare("SELECT value FROM state WHERE key = 'after'").get()?.value ?? "";
@@ -134,9 +136,28 @@ export class SemanticIndex {
         const flush = async () => {
             if (!batch.length)
                 return;
-            const vectors = await this.embedder.embed(batch.map((item) => item.passage), "passage");
             const put = this.db.prepare("INSERT OR REPLACE INTO vectors (id, vec) VALUES (?, ?)");
-            batch.forEach((item, index) => put.run(item.id, new Uint8Array(vectors[index].buffer)));
+            try {
+                const vectors = await this.embedder.embed(batch.map((item) => item.passage), "passage");
+                batch.forEach((item, index) => put.run(item.id, new Uint8Array(vectors[index].buffer)));
+            }
+            catch (error) {
+                // One document the model cannot read must not stop the whole index: embed one by one, skip the bad ones.
+                if (String(error).includes("SEMANTIC_WORKER_EXITED"))
+                    throw error;
+                for (const item of batch) {
+                    try {
+                        const [vector] = await this.embedder.embed([item.passage], "passage");
+                        if (vector)
+                            put.run(item.id, new Uint8Array(vector.buffer));
+                    }
+                    catch (single) {
+                        if (String(single).includes("SEMANTIC_WORKER_EXITED"))
+                            throw single;
+                        this.skipped += 1;
+                    }
+                }
+            }
             added += batch.length;
             batch.length = 0;
             this.cache = null;

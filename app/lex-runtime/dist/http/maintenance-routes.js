@@ -120,14 +120,36 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.get("/api/developer/bielik-training", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        res.json({ settings: readTrainingSettings(), status: trainer.status() });
+        res.json({ settings: readTrainingSettings(), status: trainer.status(), preparation: trainer.preparation() });
     });
     app.post("/api/developer/bielik-training/check", async (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
         const settings = trainingSettings(req.body);
-        saveTrainingSettings(settings);
-        res.json(await checkTraining(settings));
+        const check = await checkTraining(settings);
+        // The missing paths are filled in with the defaults and kept.
+        saveTrainingSettings({ ...settings, ...check.settings });
+        res.json(check);
+    });
+    app.post("/api/developer/bielik-training/prepare", async (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const settings = trainingSettings(req.body);
+        const token = typeof req.body?.hfToken === "string" ? req.body.hfToken.trim() : "";
+        try {
+            const check = await trainer.prepare(settings, /^hf_[A-Za-z0-9]{20,}$/u.test(token) ? token : null);
+            saveTrainingSettings({ ...settings, ...check.settings });
+            res.status(202).json({ check, preparation: trainer.preparation() });
+        }
+        catch (error) {
+            res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+        }
+    });
+    app.post("/api/developer/bielik-training/prepare/cancel", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        trainer.cancelPreparation();
+        res.json(trainer.preparation());
     });
     app.post("/api/developer/bielik-training/start", async (req, res) => {
         if (!requireAdmin(req, res, authService))

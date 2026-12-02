@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { DISCIPLINARY_SEEDS, disciplinaryAdapter, runAdapter, runErrorText, spAdapter, transientNetworkError } from "./case-law-sync.js";
+import { DISCIPLINARY_SEEDS, disciplinaryAdapter, kioAdapter, runAdapter, runErrorText, spAdapter, transientNetworkError } from "./case-law-sync.js";
 process.env.LEX_SYNC_RETRY_MS = "1";
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-r-")));
 const now = () => new Date("2026-11-30T12:00:00Z");
@@ -56,9 +56,62 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
 describe("Portal Orzeczeń SP: an empty answer is not an empty year (live check 2026-12-01)", () => {
     it("ends the run and keeps the place", async () => {
         const db = database();
-        db.saveState("SP", { phase: "FULL", day: "2024-01-01", page: 1, since: null });
+        db.saveState("SP", { phase: "FULL", day: "2024-01-01", page: 1, since: null, v: 2 });
         const run = await runAdapter(spAdapter, db, async () => new Response(""), 5, 0, now);
         expect(run.error).toMatch(/SP_PAGE_EMPTY/u);
         expect(db.state("SP")?.day).toBe("2024-01-01");
+    });
+});
+describe("a single document the source cannot serve does not stop the build (user 2026-12-02)", () => {
+    const kioPage = (id) => `<div>Sygnatura akt / Sposób rozstrzygnięcia KIO ${id}/26 Data wydania 01-02-2026 Rodzaj dokumentu wyrok</div>`;
+    const kioFetch = (bad) => async (url) => {
+        const target = String(url);
+        if (target.endsWith("/Home/GetResults"))
+            return new Response('<a href="/Home/Details/4">x</a>');
+        const id = Number(/\/(\d+)/u.exec(target.replace(/\?.*/u, ""))?.[1]);
+        const failure = target.includes("/Details/") ? bad(id) : null;
+        if (failure instanceof Error)
+            throw failure;
+        if (failure)
+            return failure;
+        return new Response(target.includes("/ContentHtml/") ? "<p>uzasadnienie</p>" : kioPage(id));
+    };
+    it("KIO: HTTP 500 on one ruling (nr 2) is skipped, the next ones come in", async () => {
+        const db = database();
+        const run = await runAdapter(kioAdapter, db, kioFetch((id) => (id === 2 ? new Response("err", { status: 500 }) : null)), 50, 0, now);
+        expect(run.error).toBeUndefined();
+        expect(db.state("KIO")?.next).toBe(5);
+        expect(db.has("KIO", "2")).toBe(false);
+        expect(db.has("KIO", "3")).toBe(true);
+        expect(kioAdapter.progress(db)).toMatch(/pominięto 1 .*nr 2/u);
+    });
+    it("a connection failing on one number is tried in the next runs and skipped after the third", async () => {
+        const db = database();
+        const fetcher = kioFetch((id) => (id === 2 ? netError("UND_ERR_SOCKET") : null));
+        for (const attempt of [1, 2]) {
+            const run = await runAdapter(kioAdapter, db, fetcher, 50, 0, now);
+            expect(run.error, `run ${attempt}`).toMatch(/fetch failed/u);
+            expect(db.state("KIO")?.next).toBe(2);
+        }
+        const third = await runAdapter(kioAdapter, db, fetcher, 50, 0, now);
+        expect(third.error).toBeUndefined();
+        expect(db.state("KIO")?.next).toBe(5);
+        expect(db.has("KIO", "4")).toBe(true);
+    });
+});
+describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live check 2026-12-02)", () => {
+    const captcha = `<html>${"<p>menu</p>".repeat(300)}Liczba dokumentów w bazie: 462 032 Wykryliśmy zbyt dużą liczbę zapytań pochodzących z tego adresu, proszę wprowadzić kod z obrazka.</html>`;
+    it("ends the run on the picture code and keeps the day", async () => {
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2020-01-01", page: 1, since: null, v: 2 });
+        const run = await runAdapter(spAdapter, db, async () => new Response(captcha), 5, 0, now);
+        expect(run.error).toMatch(/SP_CAPTCHA/u);
+        expect(db.state("SP")?.day).toBe("2020-01-01");
+    });
+    it("a pass completed before the fix is walked again from the start", async () => {
+        const db = database();
+        db.saveState("SP", { phase: "INCREMENTAL", day: "2026-12-01", page: 1, since: "2026-12-01T00:00:00Z" });
+        await runAdapter(spAdapter, db, async () => new Response(captcha), 5, 0, now);
+        expect(db.state("SP")).toMatchObject({ phase: "FULL", day: "1950-01-01" });
     });
 });

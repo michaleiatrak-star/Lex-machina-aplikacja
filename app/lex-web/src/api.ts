@@ -5379,7 +5379,20 @@ export type BielikTrainingSettings = {
   loraRank: number;
   quantization: "Q4_K_M" | "Q5_K_M" | "Q8_0";
 };
-export type BielikTrainingCheck = { python: string | null; torch: boolean; cuda: boolean; gpuMemoryGb: number | null; packages: string[]; baseModel: boolean; llamaCpp: boolean; problems: string[] };
+export type BielikTrainingCheck = {
+  python: string | null;
+  pythonVersion: string | null;
+  torch: boolean;
+  cuda: boolean;
+  gpu: { name: string; memoryGb: number } | null;
+  gpuMemoryGb: number | null;
+  packages: string[];
+  baseModel: boolean;
+  llamaCpp: boolean;
+  settings: Pick<BielikTrainingSettings, "baseModelDir" | "llamaCppDir">;
+  problems: string[];
+};
+export type BielikTrainingPreparation = { running: boolean; step: string | null; log: string[]; error: string | null; finishedAt: string | null };
 export type BielikTrainingStatus = {
   phase: "IDLE" | "DATASET" | "TRAINING" | "MERGING" | "CONVERTING" | "DONE" | "FAILED" | "CANCELLED";
   startedAt: string | null;
@@ -5392,7 +5405,7 @@ export type BielikTrainingStatus = {
   error: string | null;
   log: string[];
 };
-export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus }> {
+export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation }> {
   return json("/api/developer/bielik-training");
 }
 export function checkBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingCheck> {
@@ -5400,6 +5413,28 @@ export function checkBielikTraining(settings: BielikTrainingSettings): Promise<B
 }
 export function startBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingStatus> {
   return json("/api/developer/bielik-training/start", { method: "POST", body: JSON.stringify(settings) });
+}
+// Pages read by the open window of a source behind a check (law-source-window-pages.ts in the runtime).
+export type WindowPageRequest = { id: number; host: string; url: string };
+export function getWindowPageRequests(): Promise<{ requests: WindowPageRequest[] }> {
+  return json("/api/case-law/window-pages");
+}
+export async function sendWindowPage(id: number, page: { status: number; contentType: string; body: Uint8Array } | { error: string }): Promise<void> {
+  const query = "error" in page
+    ? `error=${encodeURIComponent(page.error.slice(0, 200))}`
+    : `status=${page.status}&type=${encodeURIComponent(page.contentType.slice(0, 200))}`;
+  await fetch(`${apiBase()}/api/case-law/window-pages/${id}?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", ...authorizationHeaders() },
+    // A plain ArrayBuffer: Uint8Array<ArrayBufferLike> is not a BodyInit in the stricter DOM types.
+    body: "error" in page ? null : page.body.buffer.slice(page.body.byteOffset, page.body.byteOffset + page.body.byteLength) as ArrayBuffer
+  });
+}
+export function prepareBielikTraining(settings: BielikTrainingSettings, hfToken = ""): Promise<{ check: BielikTrainingCheck; preparation: BielikTrainingPreparation }> {
+  return json("/api/developer/bielik-training/prepare", { method: "POST", body: JSON.stringify({ ...settings, hfToken }) });
+}
+export function cancelBielikPreparation(): Promise<BielikTrainingPreparation> {
+  return json("/api/developer/bielik-training/prepare/cancel", { method: "POST", body: "{}" });
 }
 export function cancelBielikTraining(): Promise<BielikTrainingStatus> {
   return json("/api/developer/bielik-training/cancel", { method: "POST", body: "{}" });

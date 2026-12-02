@@ -2,15 +2,18 @@ import { Button } from "../../ui/primitives/controls";
 import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { N_, t } from "../../i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ApiError,
+  cancelBielikPreparation,
   cancelBielikTraining,
   checkBielikTraining,
+  prepareBielikTraining,
   exportBielikTraining,
   getBielikTraining,
   startBielikTraining,
   type BielikTrainingCheck,
+  type BielikTrainingPreparation,
   type BielikTrainingSettings,
   type BielikTrainingStatus
 } from "../../api.js";
@@ -31,9 +34,18 @@ const PHASES: Record<BielikTrainingStatus["phase"], string> = {
 const PROBLEMS: Record<string, string> = {
   TRAIN_PYTHON_MISSING: N_("Brak Pythona (ustaw LEX_TRAIN_PYTHON albo zainstaluj Python 3.10+)."),
   TRAIN_PACKAGES_MISSING: N_("Brak pakietów Pythona: {packages}."),
-  TRAIN_NO_GPU: N_("Brak karty NVIDIA z CUDA: trening modelu 11B na procesorze trwałby tygodnie."),
-  TRAIN_BASE_MODEL_MISSING: N_("Wskaż katalog wag Bielika z Hugging Face (plik config.json), np. speakleash/Bielik-11B-v3.0-Instruct."),
-  TRAIN_LLAMA_CPP_MISSING: N_("Wskaż katalog llama.cpp z convert_hf_to_gguf.py i llama-quantize."),
+  TRAIN_NO_GPU: N_("Nie wykryto karty NVIDIA: trening modelu 11B na procesorze trwałby tygodnie."),
+  TRAIN_TORCH_WITHOUT_CUDA: N_("Zainstalowany torch nie obsługuje karty graficznej; aplikacja doinstaluje wersję z CUDA."),
+  TRAIN_BASE_MODEL_MISSING: N_("Brak wag Bielika (speakleash/Bielik-11B-v3.0-Instruct, ok. 22 GB); aplikacja je pobierze."),
+  TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
+  PREP_PIP_FAILED: N_("Instalacja pakietów Pythona nie powiodła się. Szczegóły w dzienniku poniżej."),
+  PREP_MODEL_GATED: N_("Hugging Face wymaga akceptacji warunków modelu: zaloguj się na huggingface.co, zaakceptuj warunki na stronie speakleash/Bielik-11B-v3.0-Instruct i wklej token dostępu (zaczyna się od hf_)."),
+  PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag Bielika nie powiodło się (połączenie albo miejsce na dysku). Spróbuj ponownie."),
+  PREP_HF_HUB_MISSING: N_("Brak pakietu huggingface_hub: najpierw uzupełnij pakiety Pythona."),
+  PREP_LLAMA_SHA256_MISMATCH: N_("Pobrany plik llama.cpp ma inną sumę SHA-256 niż oczekiwana: instalacja przerwana."),
+  PREP_LLAMA_FAILED: N_("Pobieranie llama.cpp nie powiodło się."),
+  PREP_CANCELLED: N_("Uzupełnianie przerwane."),
+  PREP_FAILED: N_("Uzupełnianie nie powiodło się. Szczegóły w dzienniku poniżej."),
   TRAIN_ALREADY_RUNNING: N_("Trening już trwa."),
   TRAIN_DATASET_EMPTY: N_("Baza RAG nie dała żadnego przykładu: pobierz kopię aktów albo bazę orzeczeń."),
   TRAIN_QUANTIZE_MISSING: N_("Nie znaleziono llama-quantize w katalogu llama.cpp."),
@@ -48,7 +60,14 @@ function problemText(code: string, packages: string[] = []): string {
   return text ? t(text, { packages: packages.join(", ") }) : code;
 }
 
-type EditableKey = "baseModelDir" | "llamaCppDir" | "epochs" | "learningRate" | "loraRank" | "targetDir" | "publishUrl";
+type EditableKey = "baseModelDir" | "llamaCppDir" | "epochs" | "learningRate" | "loraRank" | "targetDir" | "publishUrl" | "hfToken";
+
+const PREPARABLE = ["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"];
+const PREP_STEPS: Record<string, string> = {
+  packages: N_("instalacja pakietów Pythona"),
+  llama: N_("pobieranie llama.cpp"),
+  model: N_("pobieranie wag Bielika")
+};
 
 /**
  * Developer mode: Bielik trained on the local RAG (ELI copy and case-law database), exported as a
@@ -64,12 +83,47 @@ export function BielikTrainingSection() {
   const [exported, setExported] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [preparation, setPreparation] = useState<BielikTrainingPreparation | null>(null);
+  const [hfToken, setHfToken] = useState("");
+  const autoPrepared = useRef(false);
 
   const fail = (failure: unknown) => setError(problemText(failure instanceof ApiError ? failure.code : String(failure)));
-  const refresh = () => getBielikTraining().then((next) => { setSettings(next.settings); setStatus(next.status); }).catch(fail);
+  // Opened: the requirements are checked at once and the defaults filled in (user 2026-12-02).
   useEffect(() => {
-    void refresh();
+    void getBielikTraining()
+      .then(async (next) => {
+        setStatus(next.status);
+        setPreparation(next.preparation ?? null);
+        const checked = await checkBielikTraining(next.settings);
+        setSettings({ ...next.settings, ...checked.settings });
+        setCheck(checked);
+      })
+      .catch(fail);
   }, []);
+  // What the application can fill in by itself is filled in at once, once per opening.
+  useEffect(() => {
+    if (!settings || !check || autoPrepared.current || preparation?.running || !check.python) return;
+    if (!check.problems.some((problem) => PREPARABLE.includes(problem))) return;
+    autoPrepared.current = true;
+    void prepare();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [check, settings]);
+  useEffect(() => {
+    if (!preparation?.running) return undefined;
+    const timer = window.setInterval(() => {
+      void getBielikTraining()
+        .then(async (next) => {
+          setPreparation(next.preparation ?? null);
+          if (next.preparation && !next.preparation.running) {
+            const checked = await checkBielikTraining({ ...next.settings });
+            setSettings({ ...next.settings, ...checked.settings });
+            setCheck(checked);
+          }
+        })
+        .catch(() => undefined);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [preparation?.running]);
   const running = status ? ["DATASET", "TRAINING", "MERGING", "CONVERTING"].includes(status.phase) : false;
   useEffect(() => {
     if (!running) return undefined;
@@ -79,7 +133,29 @@ export function BielikTrainingSection() {
 
   if (!settings) return null;
 
+  async function prepare(token = hfToken): Promise<void> {
+    setError("");
+    try {
+      const next = await prepareBielikTraining(settings!, token);
+      setSettings({ ...settings!, ...next.check.settings });
+      setCheck(next.check);
+      setPreparation(next.preparation);
+    } catch (failure) {
+      fail(failure);
+    }
+  }
+
   async function saveSetting(key: EditableKey, value: string): Promise<boolean> {
+    if (key === "hfToken") {
+      if (!/^hf_[A-Za-z0-9]{20,}$/u.test(value.trim())) {
+        setError(t("Token Hugging Face zaczyna się od hf_."));
+        return false;
+      }
+      setHfToken(value.trim());
+      setEditing(null);
+      void prepare(value.trim());
+      return true;
+    }
     if (key === "targetDir" || key === "publishUrl") {
       setTarget((current) => ({ ...current, [key]: value.trim() }));
       setEditing(null);
@@ -102,7 +178,9 @@ export function BielikTrainingSection() {
     setError("");
     setBusy(true);
     try {
-      setCheck(await checkBielikTraining(settings!));
+      const checked = await checkBielikTraining(settings!);
+      setSettings({ ...settings!, ...checked.settings });
+      setCheck(checked);
     } catch (failure) {
       fail(failure);
     } finally {
@@ -184,19 +262,46 @@ export function BielikTrainingSection() {
       </div>
 
       <div className="bielik-training-actions">
-        <Button type="button" disabled={busy || running} onClick={() => void runCheck()}>{t("Sprawdź wymagania")}</Button>
+        <Button type="button" disabled={busy || running || Boolean(preparation?.running)} onClick={() => void runCheck()}>{t("Sprawdź wymagania")}</Button>
+        {check?.python && check.problems.some((problem) => PREPARABLE.includes(problem)) && !preparation?.running ? (
+          <Button type="button" disabled={busy || running} onClick={() => void prepare()}>{t("Uzupełnij brakujące")}</Button>
+        ) : null}
+        {preparation?.running ? <Button type="button" onClick={() => void cancelBielikPreparation().then(setPreparation)}>{t("Przerwij uzupełnianie")}</Button> : null}
         <Button type="button" disabled={busy || running || !ready} onClick={() => void start()}>{t("Rozpocznij trening")}</Button>
         {running ? <Button type="button" onClick={() => void cancelBielikTraining().then(setStatus)}>{t("Przerwij")}</Button> : null}
       </div>
 
       {check ? (
         <ul className="bielik-training-check">
-          <li>{check.python ? t("Python: {python}", { python: check.python }) : problemText("TRAIN_PYTHON_MISSING")}</li>
-          <li>{check.cuda ? t("Karta NVIDIA: {gb} GB pamięci", { gb: check.gpuMemoryGb ?? "?" }) : problemText("TRAIN_NO_GPU")}</li>
-          {check.packages.length ? <li>{problemText("TRAIN_PACKAGES_MISSING", check.packages)}</li> : null}
+          <li>{check.python ? t("Python {version} (polecenie {python})", { version: check.pythonVersion ?? "?", python: check.python }) : problemText("TRAIN_PYTHON_MISSING")}</li>
+          <li>
+            {check.gpu
+              ? t("Karta graficzna: {name}, {gb} GB pamięci", { name: check.gpu.name, gb: check.gpu.memoryGb })
+              : check.cuda
+                ? t("Karta NVIDIA: {gb} GB pamięci", { gb: check.gpuMemoryGb ?? "?" })
+                : problemText("TRAIN_NO_GPU")}
+            {check.problems.includes("TRAIN_TORCH_WITHOUT_CUDA") ? ` ${problemText("TRAIN_TORCH_WITHOUT_CUDA")}` : ""}
+          </li>
+          <li>{check.packages.length ? problemText("TRAIN_PACKAGES_MISSING", check.packages) : t("Pakiety Pythona: zainstalowane")}</li>
           <li>{check.baseModel ? t("Model bazowy: znaleziony") : problemText("TRAIN_BASE_MODEL_MISSING")}</li>
           <li>{check.llamaCpp ? t("llama.cpp: znaleziony") : problemText("TRAIN_LLAMA_CPP_MISSING")}</li>
         </ul>
+      ) : (
+        <p className="field-help">{t("Sprawdzam wymagania…")}</p>
+      )}
+
+      {preparation && (preparation.running || preparation.error) ? (
+        <div className="bielik-training-status">
+          <p>
+            <strong>
+              {preparation.running
+                ? t("Uzupełnianie: {step}", { step: t(PREP_STEPS[preparation.step ?? ""] ?? N_("przygotowanie")) })
+                : problemText(preparation.error ?? "PREP_FAILED")}
+            </strong>
+          </p>
+          {preparation.error === "PREP_MODEL_GATED" ? row("hfToken", t("Token Hugging Face"), hfToken ? "hf_…" : "", "hf_...") : null}
+          {preparation.log.length ? <pre className="bielik-training-log">{preparation.log.slice(-6).join("\n")}</pre> : null}
+        </div>
       ) : null}
 
       {status && status.phase !== "IDLE" ? (

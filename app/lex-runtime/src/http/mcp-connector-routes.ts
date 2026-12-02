@@ -30,6 +30,7 @@ import {
   setAccountModelWebSearch
 } from "../web-search-settings.js";
 import { clearLawSourceSession, keepLawSourceSession, lawSourceSessionHeaders } from "../eli/law-source-sessions.js";
+import { resolveWindowPage, windowPageRequests } from "../eli/law-source-window-pages.js";
 import { DOMAIN_FALLBACK_CHOICES, domainFallbackChoice, setDomainFallbackChoice, type DomainFallbackChoice } from "../domain-fallback.js";
 import { SupremeCourtCaseVerifier, supremeCourtCardId } from "../case-law-verifier.js";
 import { caseLinkProblem, courtOfSignature } from "../court-of-signature.js";
@@ -895,6 +896,23 @@ export function registerMcpConnectorRoutes(
       req.resume();
       res.status(400).json({ error: code, ...result });
     }
+  });
+  // Pages read by the open window of a source behind a check (desktop): the window asks for the pages
+  // the download needs and hands each back as raw bytes (law-source-window-pages.ts).
+  app.get("/api/case-law/window-pages", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const host = typeof req.query.host === "string" && /^[a-z0-9.-]{3,80}$/u.test(req.query.host) ? req.query.host : null;
+    res.json({ requests: windowPageRequests(host) });
+  });
+  app.post("/api/case-law/window-pages/:id", express.raw({ type: () => true, limit: "60mb" }), (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const id = Number(req.params.id);
+    const error = typeof req.query.error === "string" ? req.query.error : "";
+    const status = Number(req.query.status);
+    const contentType = typeof req.query.type === "string" ? req.query.type.slice(0, 200) : "";
+    const body = Buffer.isBuffer(req.body) ? new Uint8Array(req.body) : new Uint8Array();
+    const known = Number.isInteger(id) && resolveWindowPage(id, error || !Number.isInteger(status) ? { error: error || "NO_STATUS" } : { status, contentType, body });
+    res.status(known ? 204 : 404).end();
   });
   // "Buduj bazę" / "Zatrzymaj" (administrator, any installation): the source is downloaded on request only.
   app.post("/api/case-law/build", (req, res) => {

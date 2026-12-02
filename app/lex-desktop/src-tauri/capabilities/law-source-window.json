@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "law-source-window",
+  "description": "The law-source window hands back the pages it reads on its own site (law_source_window_result); nothing else.",
+  "windows": ["law-source-verification"],
+  "remote": {
+    "urls": ["https://bip.brpo.gov.pl/*", "https://rf.gov.pl/*", "https://rejestr.uokik.gov.pl/*", "https://uokik.gov.pl/*"]
+  },
+  "permissions": []
+}

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, buildTrainingDataset, looksGarbled, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
@@ -95,5 +95,45 @@ printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
     const { root, eli, caseLaw } = fixture();
     const trainer = new BielikTrainer(() => ({ coreLawDir: eli, caseLawDir: caseLaw }), path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: path.join(root, "missing-python") });
     await expect(trainer.start({ baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" })).rejects.toThrow("TRAIN_PYTHON_MISSING");
+  });
+});
+
+describe("training set-up filled in by itself (user 2026-12-02)", () => {
+  it("the NVIDIA card is read from nvidia-smi, without torch", async () => {
+    const gpu = await detectNvidiaGpu(async () => "NVIDIA GeForce RTX 4070, 12282\n");
+    expect(gpu).toEqual({ name: "NVIDIA GeForce RTX 4070", memoryGb: 12 });
+    expect(await detectNvidiaGpu(async () => null)).toBeNull();
+  });
+
+  it("default paths: the weights in the Hugging Face cache, else the training folder", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-paths-"));
+    const hf = path.join(root, "hf");
+    expect(defaultTrainingPaths({ baseModelDir: "", llamaCppDir: "" }, root, { HF_HOME: hf })).toEqual({
+      baseModelDir: path.join(root, "models", "Bielik-11B-v3.0-Instruct"),
+      llamaCppDir: path.join(root, `llama.cpp-${LLAMA_CPP_TAG}`)
+    });
+    const snapshot = path.join(hf, "hub", "models--speakleash--Bielik-11B-v3.0-Instruct", "snapshots", "abc");
+    fs.mkdirSync(snapshot, { recursive: true });
+    fs.writeFileSync(path.join(snapshot, "config.json"), "{}");
+    expect(defaultTrainingPaths({ baseModelDir: "", llamaCppDir: "" }, root, { HF_HOME: hf }).baseModelDir).toBe(snapshot);
+  });
+
+  it("steps: torch with CUDA when the card is there, llama.cpp verified binaries on Windows, then the weights", () => {
+    const check = {
+      python: "py", pythonVersion: "3.12.4", torch: false, cuda: false, gpu: { name: "NVIDIA GeForce RTX 4070", memoryGb: 12 }, gpuMemoryGb: 12,
+      packages: ["torch"], baseModel: false, llamaCpp: false, settings: { baseModelDir: "M", llamaCppDir: "L" },
+      problems: ["TRAIN_PACKAGES_MISSING", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"]
+    } satisfies TrainingCheck;
+    const steps = preparationSteps(check, "win32");
+    expect(steps.map((step) => step[0])).toEqual(["packages", "llama", "model"]);
+    expect(steps[0]).toContain("--cuda");
+    expect(steps[1]).toContain(LLAMA_CPP_WINDOWS_BIN.sha256);
+    expect(steps[2]).toEqual(["model", "M", "speakleash/Bielik-11B-v3.0-Instruct"]);
+  });
+
+  it("the llama.cpp build is the one the Windows installer pins", () => {
+    const source = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../installer/windows-release-source.json"), "utf8")) as { runtime?: { llamaCpp?: { version?: string; url?: string; sha256?: string } }; llamaCpp?: { version?: string; url?: string; sha256?: string } };
+    const pinned = source.runtime?.llamaCpp ?? source.llamaCpp;
+    expect(pinned).toMatchObject({ version: LLAMA_CPP_TAG, url: LLAMA_CPP_WINDOWS_BIN.url, sha256: LLAMA_CPP_WINDOWS_BIN.sha256 });
   });
 });

@@ -74,7 +74,7 @@ const RPO_VERIFICATION = {
 };
 
 const RF_VERIFICATION = {
-  url: "https://rf.gov.pl/publikacje/stanowiska-rzecznika-finansowego/",
+  url: "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
   host: "rf.gov.pl",
   label: "Rzecznik Finansowy"
 };

@@ -180,8 +180,50 @@ function probe(command, args) {
         execFile(command, args, { encoding: "utf8", timeout: 120_000, windowsHide: true }, (error, stdout) => resolve(error ? null : stdout));
     });
 }
+export const BIELIK_REPO = "speakleash/Bielik-11B-v3.0-Instruct";
+// Kept in step with installer/windows-release-source.json (runtime.llamaCpp, CPU_X64_PORTABLE): the
+// binaries hold llama-quantize; the sources of the same tag hold convert_hf_to_gguf.py.
+export const LLAMA_CPP_TAG = "b10964";
+export const LLAMA_CPP_SOURCES = `https://github.com/ggml-org/llama.cpp/archive/refs/tags/${LLAMA_CPP_TAG}.zip`;
+export const LLAMA_CPP_WINDOWS_BIN = {
+    url: `https://github.com/ggml-org/llama.cpp/releases/download/${LLAMA_CPP_TAG}/llama-${LLAMA_CPP_TAG}-bin-win-cpu-x64.zip`,
+    sha256: "917f39c076402c421224824607397af20f53625a60defc20e8dd22446bf4c5d7"
+};
+/** The NVIDIA card as nvidia-smi reports it (the driver's tool: no torch needed). */
+export async function detectNvidiaGpu(run = probe) {
+    const out = await run("nvidia-smi", ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]);
+    const line = out?.split(/\r?\n/u).map((item) => item.trim()).find(Boolean);
+    if (!line)
+        return null;
+    const [name, memory] = line.split(",").map((item) => item.trim());
+    const mib = Number(memory);
+    return name ? { name, memoryGb: Number.isFinite(mib) ? Math.round((mib / 1024) * 10) / 10 : 0 } : null;
+}
+const hasConfig = (dir) => Boolean(dir) && fs.existsSync(path.join(dir, "config.json"));
+const hasConvert = (dir) => Boolean(dir) && fs.existsSync(path.join(dir, "convert_hf_to_gguf.py"));
+/**
+ * The paths training uses when none is set (user 2026-12-02: "ustawione zgodnie z domyślnymi, a
+ * brakujące od razu uzupełniane"): the weights already in the Hugging Face cache, else the folder
+ * the preparation downloads them to; llama.cpp in the training folder.
+ */
+export function defaultTrainingPaths(settings, root, env = process.env) {
+    let baseModelDir = settings.baseModelDir;
+    if (!hasConfig(baseModelDir)) {
+        const hub = path.join(env.HF_HOME?.trim() || path.join(os.homedir(), ".cache", "huggingface"), "hub", `models--${BIELIK_REPO.replace("/", "--")}`, "snapshots");
+        let cached = null;
+        try {
+            cached = fs.readdirSync(hub).map((name) => path.join(hub, name)).find(hasConfig) ?? null;
+        }
+        catch {
+            cached = null;
+        }
+        baseModelDir = cached ?? (baseModelDir || path.join(root, "models", BIELIK_REPO.split("/")[1]));
+    }
+    const llamaCppDir = hasConvert(settings.llamaCppDir) ? settings.llamaCppDir : settings.llamaCppDir || path.join(root, `llama.cpp-${LLAMA_CPP_TAG}`);
+    return { baseModelDir, llamaCppDir };
+}
 /** Checks what training needs (asynchronously: importing torch takes seconds); installs nothing. */
-export async function checkTraining(settings, env = process.env) {
+export async function checkTraining(settings, env = process.env, root = trainingRoot(env)) {
     const problems = [];
     let python = null;
     let report = {};
@@ -198,20 +240,47 @@ export async function checkTraining(settings, env = process.env) {
             break;
         }
     }
+    const gpu = await detectNvidiaGpu();
+    const paths = defaultTrainingPaths(settings, root, env);
     if (!python)
         problems.push("TRAIN_PYTHON_MISSING");
     const packages = report.missing ?? [];
     if (python && packages.length)
         problems.push("TRAIN_PACKAGES_MISSING");
-    if (python && !report.cuda)
+    // No card at all: training an 11B model would take weeks. A card with torch built without CUDA:
+    // the preparation installs the CUDA build.
+    if (!gpu && !report.cuda)
         problems.push("TRAIN_NO_GPU");
-    const baseModel = Boolean(settings.baseModelDir) && fs.existsSync(path.join(settings.baseModelDir, "config.json"));
+    else if (python && report.torch && !report.cuda)
+        problems.push("TRAIN_TORCH_WITHOUT_CUDA");
+    const baseModel = hasConfig(paths.baseModelDir);
     if (!baseModel)
         problems.push("TRAIN_BASE_MODEL_MISSING");
-    const llamaCpp = Boolean(settings.llamaCppDir) && fs.existsSync(path.join(settings.llamaCppDir, "convert_hf_to_gguf.py"));
+    const llamaCpp = hasConvert(paths.llamaCppDir);
     if (!llamaCpp)
         problems.push("TRAIN_LLAMA_CPP_MISSING");
-    return { python, torch: Boolean(report.torch), cuda: Boolean(report.cuda), gpuMemoryGb: report.gpu ?? null, packages, baseModel, llamaCpp, problems };
+    return {
+        python, pythonVersion: report.version ?? null, torch: Boolean(report.torch), cuda: Boolean(report.cuda), gpu,
+        gpuMemoryGb: report.gpu ?? gpu?.memoryGb ?? null, packages, baseModel, llamaCpp, settings: paths, problems
+    };
+}
+/** Problems the preparation fills in by itself. */
+export const PREPARABLE = new Set(["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"]);
+export function prepareScript() {
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/bielik_prepare.py");
+}
+/** The steps the preparation runs for a check: packages, then llama.cpp, then the weights (the largest). */
+export function preparationSteps(check, platform = process.platform) {
+    const steps = [];
+    if (check.problems.includes("TRAIN_PACKAGES_MISSING") || check.problems.includes("TRAIN_TORCH_WITHOUT_CUDA"))
+        steps.push(["packages", ...(check.gpu ? ["--cuda"] : [])]);
+    if (check.problems.includes("TRAIN_LLAMA_CPP_MISSING")) {
+        const bin = platform === "win32" ? LLAMA_CPP_WINDOWS_BIN : null;
+        steps.push(["llama", check.settings.llamaCppDir, LLAMA_CPP_SOURCES, bin?.url ?? "-", bin?.sha256 ?? "-"]);
+    }
+    if (check.problems.includes("TRAIN_BASE_MODEL_MISSING"))
+        steps.push(["model", check.settings.baseModelDir, BIELIK_REPO]);
+    return steps;
 }
 const PROGRESS = /^BIELIK_TRAIN:(\w+)(?::(.*))?$/u;
 /** Reads one line of the training script into the status (exported for tests). */
@@ -271,6 +340,67 @@ export class BielikTrainer {
     running() {
         return this.child !== null || this.state.phase === "DATASET";
     }
+    prep = { running: false, step: null, log: [], error: null, finishedAt: null };
+    prepChild = null;
+    preparation() {
+        return { ...this.prep, log: [...this.prep.log] };
+    }
+    /**
+     * Fills in what is missing (user 2026-12-02): the Python packages (torch with CUDA when the card is
+     * there), llama.cpp and the weights of Bielik, one step after another in the background.
+     */
+    async prepare(settings, hfToken = null) {
+        if (this.prep.running || this.running())
+            throw new Error("TRAIN_ALREADY_RUNNING");
+        const check = await checkTraining(settings, this.env, this.root);
+        if (!check.python)
+            throw new Error("TRAIN_PYTHON_MISSING");
+        const steps = preparationSteps(check);
+        this.prep = { running: steps.length > 0, step: null, log: [], error: null, finishedAt: steps.length ? null : new Date().toISOString() };
+        const env = { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", HF_HUB_DISABLE_PROGRESS_BARS: "1", ...(hfToken ? { HF_TOKEN: hfToken } : {}) };
+        const runStep = (args) => new Promise((resolve) => {
+            this.prep.step = args[0];
+            const child = spawn(check.python, [prepareScript(), ...args], { windowsHide: true, env });
+            this.prepChild = child;
+            let failure = null;
+            let buffer = "";
+            const read = (chunk) => {
+                buffer += chunk.toString("utf8");
+                const lines = buffer.split(/[\r\n]+/u);
+                buffer = lines.pop() ?? "";
+                for (const line of lines.map((item) => item.trim()).filter(Boolean)) {
+                    const failed = /^BIELIK_PREP:FAILED:(\w+)/u.exec(line)?.[1];
+                    if (failed)
+                        failure = failed;
+                    this.prep.log = [...this.prep.log, line.slice(0, 300)].slice(-40);
+                }
+            };
+            child.stdout?.on("data", read);
+            child.stderr?.on("data", read);
+            child.on("error", () => resolve("PREP_FAILED"));
+            child.on("close", (code) => {
+                this.prepChild = null;
+                resolve(code === 0 ? null : failure ?? `PREP_EXIT_${code ?? "SIGNAL"}`);
+            });
+        });
+        void (async () => {
+            for (const step of steps) {
+                if (!this.prep.running)
+                    return;
+                const failure = await runStep(step);
+                if (failure) {
+                    this.prep = { ...this.prep, running: false, error: failure, finishedAt: new Date().toISOString() };
+                    return;
+                }
+            }
+            this.prep = { ...this.prep, running: false, step: null, finishedAt: new Date().toISOString() };
+        })();
+        return check;
+    }
+    cancelPreparation() {
+        this.prep = { ...this.prep, running: false, error: "PREP_CANCELLED", finishedAt: new Date().toISOString() };
+        this.prepChild?.kill();
+    }
     /** Builds the dataset, then starts the training script; returns at once. */
     async start(settings, options = {}) {
         if (this.running() || this.checking)
@@ -278,11 +408,12 @@ export class BielikTrainer {
         this.checking = true;
         let check;
         try {
-            check = await checkTraining(settings, this.env);
+            check = await checkTraining(settings, this.env, this.root);
         }
         finally {
             this.checking = false;
         }
+        settings = { ...settings, ...check.settings };
         // Without a CUDA card an 11B model would train for weeks: refused unless asked for (tests, a tiny model).
         const blocking = check.problems.filter((problem) => !(options.allowCpu && problem === "TRAIN_NO_GPU"));
         if (blocking.length)

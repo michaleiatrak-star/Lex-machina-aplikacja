@@ -13,7 +13,7 @@ export const LAW_SOURCES_WITH_CHECK = [
     // Rzecznik Praw Obywatelskich: general submissions (wystąpienia generalne) in the BIP behind Imperva's
     // check; the user passes it in the application's window, the server reads on that session.
     // Rzecznik Finansowy: positions behind Imperva's check, read on the user's session (source RF).
-    { host: "rf.gov.pl", code: "RF", url: "https://rf.gov.pl/publikacje/stanowiska-rzecznika-finansowego/", label: "Rzecznik Finansowy — stanowiska (na Twojej sesji)" },
+    { host: "rf.gov.pl", code: "RF", url: "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/", label: "Rzecznik Finansowy — istotne poglądy i analizy (na Twojej sesji)" },
     { host: "bip.brpo.gov.pl", code: "RPO", url: "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779", label: "RPO — wystąpienia generalne (na Twojej sesji)" },
     // Not a law source: Startpage search on the user's own session (Ustawienia > Wyszukiwarka
     // internetowa, off by default). The user passes Startpage's check (Anubis) in the window; its
