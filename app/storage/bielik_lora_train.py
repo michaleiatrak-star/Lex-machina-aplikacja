@@ -5,7 +5,7 @@ Phases, each reported as a BIELIK_TRAIN:... line on stdout:
   MERGING    LoRA merged into the base weights (full precision, on CPU when the card is too small)
   CONVERTING llama.cpp convert_hf_to_gguf.py, then llama-quantize to the chosen quantization
 
---check prints one JSON line: {"torch":..,"cuda":..,"gpu":GB,"missing":[...]}.
+--check prints one JSON line: {"torch":..,"cuda":..,"gpu":GB,"missing":[...],"version":..,"executable":..}.
 """
 
 import argparse
@@ -29,7 +29,8 @@ def check():
     import importlib.util
 
     missing = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
-    report = {"torch": "torch" not in missing, "cuda": False, "gpu": None, "missing": missing}
+    report = {"torch": "torch" not in missing, "cuda": False, "gpu": None, "missing": missing,
+              "version": sys.version.split()[0], "executable": sys.executable}
     if report["torch"]:
         import torch
 
