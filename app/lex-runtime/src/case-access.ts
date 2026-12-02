@@ -403,11 +403,12 @@ export class LocalCaseAccessService {
     if (!access) {
       return null;
     }
+    const granted = this.effective(context, access);
     return {
       ...record,
-      role: access.role,
+      role: granted.role,
       canReidentify:
-        access.canReidentify
+        granted.canReidentify
     };
   }
 
@@ -429,7 +430,8 @@ export class LocalCaseAccessService {
     return this.store
       .listCasesForUser(
         context.user.userId
-      );
+      )
+      .map((item) => this.effective(context, item));
   }
 
   listCaseFilterPeople(context: AuthenticatedContext) {
@@ -1189,18 +1191,19 @@ export class LocalCaseAccessService {
         403
       );
     }
-    const access =
+    const stored =
       this.store
         .getCaseAccess(
           caseId,
           context.user.userId
         );
-    if (!access) {
+    if (!stored) {
       throw new CaseAccessError(
         "CASE_ACCESS_DENIED",
         403
       );
     }
+    const access = this.effective(context, stored);
     const caseRecord =
       this.store.getCase(
         caseId
@@ -2589,6 +2592,13 @@ export class LocalCaseAccessService {
           .delete(caseId);
       }
     }
+  }
+
+  // The administrator has full rights in every case it holds the key of (user 2026-12-02: "admin
+  // zawsze powinien móc przetwarzać i mieć pełne prawa"): owner's role and access to originals. A
+  // case it is not a member of stays closed: its data key is wrapped only for members.
+  private effective<T extends { role: CaseRole; canReidentify: boolean }>(context: AuthenticatedContext, access: T): T {
+    return context.user.appRole === "ADMIN" ? { ...access, role: "OWNER", canReidentify: true } : access;
   }
 
   private assertAdmin(

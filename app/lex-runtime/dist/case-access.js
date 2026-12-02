@@ -198,10 +198,11 @@ export class LocalCaseAccessService {
         if (!access) {
             return null;
         }
+        const granted = this.effective(context, access);
         return {
             ...record,
-            role: access.role,
-            canReidentify: access.canReidentify
+            role: granted.role,
+            canReidentify: granted.canReidentify
         };
     }
     async createFirmKnowledgeWorkspace(context) {
@@ -209,7 +210,8 @@ export class LocalCaseAccessService {
     }
     listCases(context) {
         return this.store
-            .listCasesForUser(context.user.userId);
+            .listCasesForUser(context.user.userId)
+            .map((item) => this.effective(context, item));
     }
     listCaseFilterPeople(context) {
         const people = new Map();
@@ -675,11 +677,12 @@ export class LocalCaseAccessService {
         if (!validCaseId(caseId)) {
             throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
         }
-        const access = this.store
+        const stored = this.store
             .getCaseAccess(caseId, context.user.userId);
-        if (!access) {
+        if (!stored) {
             throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
         }
+        const access = this.effective(context, stored);
         const caseRecord = this.store.getCase(caseId);
         if (!caseRecord) {
             throw new CaseAccessError("CASE_NOT_FOUND", 404);
@@ -1352,6 +1355,12 @@ export class LocalCaseAccessService {
                     .delete(caseId);
             }
         }
+    }
+    // The administrator has full rights in every case it holds the key of (user 2026-12-02: "admin
+    // zawsze powinien móc przetwarzać i mieć pełne prawa"): owner's role and access to originals. A
+    // case it is not a member of stays closed: its data key is wrapped only for members.
+    effective(context, access) {
+        return context.user.appRole === "ADMIN" ? { ...access, role: "OWNER", canReidentify: true } : access;
     }
     assertAdmin(context) {
         if (context.user.appRole !==

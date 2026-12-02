@@ -269,6 +269,14 @@ type WorkspaceManagerProps = {
   compactHeading?: boolean;
 };
 
+/** Why the selection offers no processing: no access to originals, a format without processing, or nothing left. */
+export function bulkProcessingNote(canWrite: boolean, canProcess: boolean, chosen: number, pending: number, unsupported: number): string {
+  if (!canWrite || !chosen || (canProcess && pending)) return "";
+  if (!canProcess) return t("Przetwarzanie wymaga dostępu do oryginałów w tej sprawie (nadaje go właściciel sprawy).");
+  if (unsupported === chosen) return t("Zaznaczonych plików nie można przetworzyć w tym formacie (przetwarzane są PDF, DOC, DOCX, RTF, ODT, XLSX, EML, nagrania, obrazy i pliki tekstowe).");
+  return t("Zaznaczone pliki są już przetworzone albo czekają w kolejce.");
+}
+
 export function WorkspaceManager(props: WorkspaceManagerProps) {
   // Discard previews and queues when switching cases or changing access to originals.
   return <CaseWorkspaceManager key={`${props.caseId}:${props.canReidentify}`} {...props} />;
@@ -1054,6 +1062,7 @@ function CaseWorkspaceManager({
     if (allFilesBox.current) allFilesBox.current.indeterminate = chosenFiles.length > 0 && !allFilesSelected;
   }, [chosenFiles.length, allFilesSelected]);
   const chosenPending = chosenFiles.filter(isPending);
+  const bulkNote = bulkProcessingNote(canWrite, canProcess, chosenFiles.length, chosenPending.length, chosenFiles.filter((item) => !canRunPrivacyPipeline(item)).length);
   async function processChosen(): Promise<void> {
     if (!chosenPending.length) return;
     const modes = new Map(chosenPending.map((item) => [item.itemId, bulkMode || modeFor(item)]));
@@ -1630,6 +1639,9 @@ function CaseWorkspaceManager({
                         {t("Przetwórz ({count})", { count: chosenPending.length })}
                       </Button>
                     </>
+                  ) : bulkNote ? (
+                    // Without a reason the processing choice just disappeared (user 2026-12-02).
+                    <small className="workspace-bulk-note">{bulkNote}</small>
                   ) : null}
                   {canWrite ? (
                     <SelectField
