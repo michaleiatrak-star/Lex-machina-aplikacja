@@ -53,4 +53,24 @@ describe("search by meaning fused with search by words", () => {
     expect(db.searchHybrid("starosta", 5).map((card) => card.signatures[0])).toEqual(["I CSK 2/20"]);
     db.close();
   });
+
+  it("cuts passages by code points and skips a document the model rejects", async () => {
+    const { dir, db } = setup();
+    const card = { source: "SN" as const, sourceId: "4", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 4/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/4", modified: null };
+    db.upsert(card, "\u{1F600}".repeat(3000), []);
+    for (const item of db.passages()) expect(item.passage).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u);
+    const picky: Embedder = {
+      async embed(texts, kind) {
+        if (texts.some((text) => text.includes("\u{1F600}"))) throw new Error("SEMANTIC_EMBED_FAILED:TypeError");
+        return fake.embed(texts, kind);
+      },
+      close() {}
+    };
+    const index = new SemanticIndex(dir, picky);
+    expect(await index.indexNext(db)).toBe(4);
+    expect(index.skipped).toBe(1);
+    expect(index.count()).toBe(3);
+    index.close();
+    db.close();
+  });
 });

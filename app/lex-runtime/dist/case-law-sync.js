@@ -171,12 +171,48 @@ function dayProgress(state, first) {
         return `pełne pobieranie: ${state.day}, strona ${state.page}`;
     return `pobrane w całości (${state.since?.slice(0, 10) ?? "?"}); dociąganie nowych`;
 }
-function numberProgress(state) {
+function numberProgress(state, skipped = "") {
     if (!state)
         return "nie rozpoczęto";
     if (state.completedAt)
-        return `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych od nr ${state.next}`;
-    return `pełne pobieranie: nr ${state.next}${state.max ? ` z ${state.max}` : ""}`;
+        return `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych od nr ${state.next}${skipped}`;
+    return `pełne pobieranie: nr ${state.next}${state.max ? ` z ${state.max}` : ""}${skipped}`;
+}
+/**
+ * One document of a number sequence. A document the source answers with an error page (KIO nr 9015:
+ * HTTP_500, user 2026-12-02) is skipped at once; one that fails on the connection (TK nr 647:
+ * "brak połączenia ze źródłem") is tried again in the next runs and skipped after the third. 401/403
+ * and a source waiting for the user's session go up as before (the window flows wait on them).
+ */
+const ITEM_ATTEMPTS = 3;
+export function skippedProgress(db, source) {
+    const skipped = db.state(`${source}:SKIP`);
+    return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła, ostatnio nr ${skipped.last.at(-1)})` : "";
+}
+async function guardedItem(ctx, source, id, one, skippedValue) {
+    const key = `${source}:FAIL`;
+    try {
+        const result = await one(id);
+        if (ctx.db.state(key))
+            ctx.db.saveState(key, null);
+        return result;
+    }
+    catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION/u.test(message))
+            throw error;
+        const answered = /HTTP_(5\d\d|4\d\d)/u.test(message);
+        const failure = ctx.db.state(key);
+        const count = failure?.id === id ? failure.count + 1 : 1;
+        if (!answered && count < ITEM_ATTEMPTS) {
+            ctx.db.saveState(key, { id, count });
+            throw error;
+        }
+        ctx.db.saveState(key, null);
+        const skipped = ctx.db.state(`${source}:SKIP`) ?? { count: 0, last: [] };
+        ctx.db.saveState(`${source}:SKIP`, { count: skipped.count + 1, last: [...skipped.last, id].slice(-20) });
+        return skippedValue;
+    }
 }
 async function numberSequence(ctx, source, newest, one) {
     let state = ctx.db.state(source) ?? { next: 1, max: null, completedAt: null };
@@ -185,7 +221,7 @@ async function numberSequence(ctx, source, newest, one) {
         state = { ...state, max: Math.max(max, state.max ?? 0) };
     ctx.db.saveState(source, state);
     while (ctx.open && state.max !== null && state.next <= state.max) {
-        await one(state.next);
+        await guardedItem(ctx, source, state.next, one, undefined);
         state = { ...state, next: state.next + 1 };
         if (state.next > (state.max ?? 0) && !state.completedAt)
             state = { ...state, completedAt: ctx.now().toISOString() };
@@ -228,7 +264,7 @@ one, margin = 0) {
     }
     ctx.db.saveState(source, state);
     const step = async (id, next) => {
-        const held = await one(id);
+        const held = await guardedItem(ctx, source, id, one, false);
         state = { ...state, ...next, ...(held && id > (state.hit ?? 0) ? { hit: id, max: Math.max(id + margin, state.max ?? 0) } : {}) };
         ctx.db.saveState(source, state);
     };
@@ -254,6 +290,11 @@ export function spResults(html) {
     // A page without the hit counter (an empty 200 answer of the portal, a changed page) is not "no
     // rulings": counting it as 0 skipped whole years with nothing stored (live check 2026-12-01).
     const counter = /big_number">\s*([\d\s]+)/u.exec(html)?.[1];
+    // Too many requests: the portal answers a full page with a picture code instead of the results
+    // (live check 2026-12-02). Read as "0 rulings" it skipped whole years: 460 of 462 032 documents.
+    if (counter === undefined && /zbyt du\u017c\u0105 liczb\u0119 zapyta\u0144|kod z obrazka/iu.test(html)) {
+        throw new Error("SP_CAPTCHA: portal ograniczył liczbę zapytań (kod z obrazka); pobieranie wznowi się samo po przerwie");
+    }
     if (counter === undefined) {
         // A real page of the portal (menu, form, footer) is long; an empty or cut answer is not a page.
         if (html.trim().length < 2_000)
@@ -299,8 +340,14 @@ export const spAdapter = {
     label: "Portal Orzeczeń Sądów Powszechnych",
     progress: (db) => dayProgress(db.state("SP"), SP_FIRST),
     async run(ctx) {
-        let state = ctx.db.state("SP") ?? { phase: "FULL", day: SP_FIRST, page: 1, since: null };
+        let state = ctx.db.state("SP") ?? { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
+        // A pass completed before the picture-code page was recognised skipped years read as empty:
+        // it is walked again (held rulings are not fetched twice).
         const save = () => ctx.db.saveState("SP", state);
+        if (!state.v) {
+            state = { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
+            save();
+        }
         while (ctx.open) {
             if (state.phase === "INCREMENTAL") {
                 // Newest publications first, over all dates, until a page brings nothing new.
@@ -319,7 +366,7 @@ export const spAdapter = {
                 continue;
             }
             if (state.day > ctx.today()) {
-                state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString() };
+                state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString(), v: 2 };
                 save();
                 continue;
             }
@@ -566,7 +613,7 @@ export function kioDetails(html) {
 export const kioAdapter = {
     source: "KIO",
     label: "KIO — orzeczenia Krajowej Izby Odwoławczej",
-    progress: (db) => numberProgress(db.state("KIO")),
+    progress: (db) => numberProgress(db.state("KIO"), skippedProgress(db, "KIO")),
     async run(ctx) {
         await numberSequence(ctx, "KIO", async () => {
             const list = await ctx.html(`${KIO}/Home/GetResults`, {
@@ -616,7 +663,7 @@ export function tkDocuments(html) {
 export const tkAdapter = {
     source: "TK",
     label: "Trybunał Konstytucyjny (IPO)",
-    progress: (db) => numberProgress(db.state("TK")),
+    progress: (db) => numberProgress(db.state("TK"), skippedProgress(db, "TK")),
     async run(ctx) {
         await numberSequence(ctx, "TK", async () => {
             const page = await ctx.html(`${TK}/Szukaj?cid=1`);
@@ -854,7 +901,7 @@ function storeDisciplinary(ctx, seed, url, label, text, source = "OSD") {
     ctx.store({
         source, sourceId: url, court: seed.body, courtType: source === "OSD" ? "DISCIPLINARY" : "AUTHORITY", division: null,
         signatures: [(source === "OSD" ? disciplinarySignature(label, head, decodeURIComponent(url.split("/").pop() ?? "")) : authoritySignature(label, head)) ?? label.slice(0, 80)].filter(Boolean),
-        date: source === "OSD" ? rulingDate(head) : letterDate(head) ?? rulingDate(head), kind: source === "OSD" ? (/postanowieni/iu.test(head.slice(0, 300)) ? "postanowienie" : "orzeczenie") : "decyzja",
+        date: source === "OSD" ? rulingDate(head) : letterDate(head) ?? rulingDate(head), kind: ("kind" in seed ? seed.kind : undefined) ?? (source === "OSD" ? (/postanowieni/iu.test(head.slice(0, 300)) ? "postanowienie" : "orzeczenie") : "decyzja"),
         judges: [], keywords: [], legalBases: [], summary: null, url, modified: null
     }, text);
 }
@@ -1161,8 +1208,9 @@ export function docxText(data) {
 // ── NIL (Portal Orzeczeń Sądowych, SharePoint): on the session the user opened in the application ──
 export const NIL_HOST = "naczelnaizbalekarska.sharepoint.com";
 const NIL_SITE = `https://${NIL_HOST}/sites/POS`;
+const NIL_SHARE_LINK = `https://${NIL_HOST}/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e`;
 const NIL_FOLDERS = [["NSL", "Naczelny Sąd Lekarski"], ["OSL", "Okręgowe sądy lekarskie"]];
-export const NIL_WAITING = "czeka na otwarcie folderu NIL w oknie aplikacji (Baza orzeczeń → „Otwórz folder NIL”); pobieranie idzie na Twojej sesji i wznowi się samo";
+export const NIL_WAITING = "link do folderu NIL nie odpowiada; otwórz folder w oknie aplikacji (Baza orzeczeń → „Otwórz folder NIL”), pobieranie wznowi się samo na Twojej sesji";
 export const nilAdapter = {
     source: "NIL",
     label: "NIL — prawomocne orzeczenia sądów lekarskich",
@@ -1173,14 +1221,21 @@ export const nilAdapter = {
         return waiting ? `${base}; ${NIL_WAITING}` : base;
     },
     async run(ctx) {
-        const session = lawSourceSessionHeaders(NIL_HOST);
         const wait = () => {
             ctx.waiting = NIL_WAITING;
             ctx.db.saveState("NIL:waiting", { at: ctx.now().toISOString() });
         };
-        if (!session)
-            return wait();
-        const headers = { ...session, accept: "application/json;odata=nometadata" };
+        // The folder is shared by an "anyone with the link" link: opening the link gives a guest session
+        // (FedAuth cookie, kept in the run's jar) on which the REST API lists and serves the files (live
+        // check 2026-12-02). The user's window is needed only when that link stops answering.
+        const session = lawSourceSessionHeaders(NIL_HOST);
+        if (!session) {
+            const guest = await ctx.get(NIL_SHARE_LINK).catch(() => null);
+            if (!guest)
+                return wait();
+            await guest.arrayBuffer().catch(() => undefined);
+        }
+        const headers = { ...(session ?? {}), accept: "application/json;odata=nometadata" };
         try {
             // The whole folders with their subfolders (courts, years): the portal has no search, so the
             // catalogue is read folder by folder (user 2026-11-30: only the top folders were read).
@@ -1202,7 +1257,7 @@ export const nilAdapter = {
                         return;
                     if (ctx.db.has("NIL", file.ServerRelativeUrl))
                         continue;
-                    const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, { headers: session });
+                    const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
                     if (!reply)
                         continue;
                     const bytes = new Uint8Array(await reply.arrayBuffer());
@@ -1470,7 +1525,14 @@ export const knfAdapter = {
 // Rzecznik Finansowy (rf.gov.pl): positions and opinions behind Imperva's check, read on the
 // session the user opened in the application's window (as RPO).
 export const RF_HOST = "rf.gov.pl";
-const RF_LISTS = ["https://rf.gov.pl/publikacje/stanowiska-rzecznika-finansowego/", "https://rf.gov.pl/publikacje/istotne-pogledy-rzecznika-finansowego/"];
+// The lists moved (user 2026-12-02: the old address opened a 404 page in the window).
+export const RF_LISTS = ["https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/", "https://rf.gov.pl/edukacja/baza-wiedzy/analizy-i-raporty/"];
+// The archive (archiwum.rf.gov.pl) is not behind the check: its opinions, analyses and positions
+// (PDF) are read without the user's window, before the current site.
+export const RF_ARCHIVE_SEEDS = [
+    { id: "rf-archiwum-poglady", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/istotne-poglady/przykladowe-istotne-poglady/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "istotny pogląd" },
+    { id: "rf-archiwum-analizy", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/baza-wiedzy/analizy-i-raporty/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "stanowisko lub analiza" }
+];
 export const RF_WAITING = "czeka na potwierdzenie w oknie Rzecznika Finansowego (Baza orzeczeń → „Otwórz stronę RF”); pobieranie idzie na Twojej sesji i wznowi się samo";
 export const rfAdapter = {
     source: "RF",
@@ -1482,6 +1544,12 @@ export const rfAdapter = {
         return waiting ? `${base}; ${RF_WAITING}` : base;
     },
     async run(ctx) {
+        if (!ctx.db.state("RF:archive")) {
+            for (const seed of RF_ARCHIVE_SEEDS)
+                if (!(await crawlSeed(ctx, seed, "RF")))
+                    return;
+            ctx.db.saveState("RF:archive", { at: ctx.now().toISOString() });
+        }
         const session = lawSourceSessionHeaders(RF_HOST);
         const wait = () => {
             ctx.waiting = RF_WAITING;
@@ -1507,12 +1575,12 @@ export const rfAdapter = {
                     }
                     if (new URL(url).host !== RF_HOST)
                         continue;
-                    if (/\/publikacje\/(?:stanowiska|istotne)[^?#]*\/page\/\d+\/?$/u.test(url) && !seen.has(url)) {
+                    if (/\/(?:istotne-poglady|analizy-i-raporty)[^?#]*\/page\/\d+\/?$/u.test(url) && !seen.has(url)) {
                         seen.add(url);
                         queue.push(url);
                         continue;
                     }
-                    if (!/\.(?:pdf|docx)$/iu.test(url) && !/\/publikacje\/(?:stanowiska|istotne)[^/]*\/[^/]+\/?$/u.test(url))
+                    if (!/\.(?:pdf|docx)$/iu.test(url) && !/\/(?:istotne-poglady|analizy-i-raporty)\/[^/?#]+\/?$/u.test(url))
                         continue;
                     if (RF_LISTS.includes(url) || ctx.db.has("RF", url))
                         continue;
@@ -1574,9 +1642,11 @@ export function caseLawImageOcr() {
 }
 let syncIntervalMs = 10 * 60 * 1000;
 let lastTickAt = 0;
-// Errors in a row of a build (a network failure): it is tried again a few times before it stops.
+// Errors in a row of a build (a network failure): it is tried again with a growing pause (30 s,
+// 1, 2, 4 ... up to 15 min) before it stops; a source down for an hour does not end the build
+// (user 2026-12-02: TK, CBOSA and EUREKA stopped on "brak połączenia ze źródłem").
 const buildErrors = new Map();
-const BUILD_ERROR_RETRIES = 3;
+const BUILD_ERROR_RETRIES = 10;
 /** One run of one adapter; its state is saved by the adapter, so an error loses nothing. */
 export async function runAdapter(adapter, database, fetcher, budget, gapMs, now = () => new Date(), ocr = null) {
     const ctx = new SyncContext(database, fetcher, budget, gapMs, now, ocr);
@@ -1643,7 +1713,9 @@ function buildStep(adapter, options) {
         buildErrors.set(adapter.source, errors);
         const retry = errors > 0 && errors <= BUILD_ERROR_RETRIES;
         if ((more || waiting || retry) && building.has(adapter.source)) {
-            const timer = setTimeout(() => buildStep(adapter, options), waiting || retry ? (options.waitRetryMs ?? 30_000) : gapMs);
+            const base = options.waitRetryMs ?? 30_000;
+            const pause = waiting ? base : retry ? Math.min(base * 2 ** (errors - 1), 15 * 60_000) : gapMs;
+            const timer = setTimeout(() => buildStep(adapter, options), pause);
             timer.unref?.();
         }
         else if (building.delete(adapter.source))
@@ -1691,6 +1763,13 @@ function saveBuilding(options) {
     }
 }
 /** Where a source stands, read from its progress: not started, interrupted mid-way, or caught up. */
+/**
+ * A source whose cursor is saved only at the end of a part (URE, KNF, UKE: a whole section of the
+ * BIP) read "nie rozpoczęto" with hundreds of documents held (user 2026-12-02).
+ */
+export function sourceProgress(progress, documents) {
+    return documents > 0 && /^nie rozpoczęto/u.test(progress) ? `pierwszy przegląd w toku${progress.replace(/^nie rozpoczęto/u, "")}` : progress;
+}
 export function progressPhase(progress) {
     if (/^nie rozpoczęto/u.test(progress))
         return "NONE";
@@ -1795,17 +1874,21 @@ export function caseLawSyncStatus() {
             intervalMinutes: Math.round(syncIntervalMs / 60_000),
             nextAt: syncActive && lastTickAt ? new Date(lastTickAt + syncIntervalMs).toISOString() : null
         },
-        sources: CASE_LAW_ADAPTERS.map((adapter) => ({
-            source: adapter.source,
-            label: adapter.label,
-            documents: database ? database.count(adapter.source) : 0,
-            progress: database ? adapter.progress(database) : "nie rozpoczęto",
-            phase: progressPhase(database ? adapter.progress(database) : "nie rozpoczęto"),
-            running: running.has(adapter.source),
-            building: building.has(adapter.source),
-            lastRun: runs.get(adapter.source) ?? null,
-            ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
-        })),
+        sources: CASE_LAW_ADAPTERS.map((adapter) => {
+            const documents = database ? database.count(adapter.source) : 0;
+            const progress = sourceProgress(database ? adapter.progress(database) : "nie rozpoczęto", documents);
+            return {
+                source: adapter.source,
+                label: adapter.label,
+                documents,
+                progress,
+                phase: progressPhase(progress),
+                running: running.has(adapter.source),
+                building: building.has(adapter.source),
+                lastRun: runs.get(adapter.source) ?? null,
+                ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
+            };
+        }),
         notBulk: CASE_LAW_NOT_BULK
     };
 }

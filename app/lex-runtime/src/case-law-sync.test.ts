@@ -27,7 +27,7 @@ function spPortal(calls: string[]): SyncFetch {
 describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
   it("przerwany przebieg wznawia się od zapisanego miejsca, a po komplecie dociąga tylko nowe", async () => {
     const db = database();
-    db.saveState("SP", { phase: "FULL", day: "2026-01-01", page: 1, since: null });
+    db.saveState("SP", { phase: "FULL", day: "2026-01-01", page: 1, since: null, v: 2 });
     const calls: string[] = [];
     // One more request than before: the year is probed first (an empty year costs one request).
     const first = await runAdapter(spAdapter, db, spPortal(calls), 5, 0, now);
@@ -182,12 +182,31 @@ describe("NIL na sesji użytkownika i tekst DOCX", () => {
     const { docxText, nilAdapter, runAdapter } = await import("./case-law-sync.js");
     const docx = Buffer.from("UEsDBBQAAAAIACx0bl3HHBc8CgAAAAgAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbLMJqSxILda3AwBQSwMEFAAAAAgALHRuXVBLvCF2AAAAsAAAABEAAAB3b3JkL2RvY3VtZW50LnhtbLMpt0rJTy7NTc0rsbMpt0rKT6kE0QUgoghElNj5B0W5Oke5+nm6KgRXpufpKSRmlyj4BfsoBKUW6CkY6xuZ2OiD1IHIIjBZgG5ElUJKXmaigrlCbmJRcqKCkYGRiUKRnkK5QnH20abElKrMVCxG6MOco4/kRgBQSwECFAMUAAAACAAsdG5dxxwXPAoAAAAIAAAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUAxQAAAAIACx0bl1QS7whdgAAALAAAAARAAAAAAAAAAAAAACAATsAAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAgACAIAAAADgAAAAAAA=", "base64");
     expect(docxText(new Uint8Array(docx))).toContain("NSL Rep. 3/24");
-    const fetcher = (async () => {
-      throw new Error("bez sesji nic nie powinno być pobierane");
-    }) as never;
-    const run = await runAdapter(nilAdapter, database(), fetcher, 10, 0, now);
+    // The share link answers 403: no guest session, the run waits for the user's window.
+    const refused = (async () => new Response("", { status: 403 })) as never;
+    const run = await runAdapter(nilAdapter, database(), refused, 10, 0, now);
     expect(run.waiting).toMatch(/folderu NIL/u);
-    expect(run.requests).toBe(0);
+    expect(run.requests).toBe(1);
+  });
+
+  it("NIL bez okna: sesja gościa z linku udostępniającego, potem foldery i pliki", async () => {
+    const { nilAdapter, runAdapter } = await import("./case-law-sync.js");
+    const db = database();
+    const seen: string[] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      seen.push(`${url} ${(init.headers as Record<string, string>).cookie ?? "-"}`);
+      if (url.includes("/:f:/s/POS/")) return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+      if (url.endsWith("/sites/POS/x")) return new Response("<html></html>");
+      if (url.includes("/Folders?")) return Response.json({ value: [] });
+      if (url.includes("/Files?") && url.includes("NSL")) return Response.json({ value: [{ Name: "NSL Rep. 3-24.docx", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/NSL/NSL Rep. 3-24.docx" }] });
+      if (url.includes("/Files?")) return Response.json({ value: [] });
+      return new Response(new Uint8Array([1, 2, 3]));
+    }) as never;
+    const run = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+    expect(run.waiting).toBeUndefined();
+    expect(run.error).toBeUndefined();
+    expect(db.count("NIL")).toBe(1);
+    expect(seen.filter((line) => line.includes("/_api/")).every((line) => line.endsWith("FedAuth=gosc"))).toBe(true);
   });
 });
 
@@ -227,8 +246,17 @@ describe("KNF, UKE, RIO, KRRiT, RF: sygnatury i daty urzędów", () => {
     expect(authoritySignature("Garwolin (gmina) Uchwała Kolegium Nr 23.284.2026 z dnia 3 listopada 2026 r.")).toBe("Nr 23.284.2026");
     expect(authoritySignature("dr.wwm.6171.21.2026.91.PDF")).toBe("DR.WWM.6171.21.2026");
     expect(letterDate("PREZES UKE Warszawa, dnia 12 sierpnia 2026 r. DR.WWM.6171.21.2026 DECYZJA ... wniosku z dnia 9 listopada 2023 r.")).toBe("2026-08-12");
-    const run = await runAdapter(rfAdapter, database(), (async () => { throw new Error("bez sesji nic nie pobieramy"); }) as never, 10, 0, now);
+    // The archive answers without the window; rf.gov.pl itself waits for the user's session.
+    const rfDb = database();
+    const archive = (async (url: string) => {
+      if (!url.startsWith("https://archiwum.rf.gov.pl/")) throw new Error("bez sesji nic nie pobieramy z rf.gov.pl");
+      if (url.endsWith(".pdf")) return new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } });
+      return new Response('<a href="/wp-content/uploads/2023/12/Poglad-1.pdf">Istotny pogląd Rzecznika Finansowego</a>', { headers: { "content-type": "text/html" } });
+    }) as never;
+    const run = await runAdapter(rfAdapter, rfDb, archive, 10, 0, now);
+    expect(run.error).toBeUndefined();
     expect(run.waiting).toMatch(/Rzecznika Finansowego/u);
+    expect(rfDb.count("RF")).toBe(1);
     expect(CASE_LAW_ADAPTERS.map((adapter) => adapter.source)).toEqual(expect.arrayContaining(["KNF", "UKE", "RIO", "KRRIT", "RF"]));
   });
 });
