@@ -235,6 +235,52 @@ describe("NIL: folder tylko do podglądu", () => {
         expect(nilAdapter.progress(db)).toMatch(/tylko do podglądu/u);
     });
 });
+describe("NIL: PDF z podglądu przez OCR", () => {
+    it("bez okna PDF czeka; z oknem strony podglądu idą do OCR, a wpis dostaje treść", async () => {
+        const { nilAdapter, runAdapter, setCaseLawImageOcr } = await import("./case-law-sync.js");
+        const pages = await import("./eli/law-source-window-pages.js");
+        const db = database();
+        const fetcher = (async (url) => {
+            if (url.includes("/:f:/s/POS/"))
+                return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+            if (url.endsWith("/sites/POS/x"))
+                return new Response("<html></html>");
+            if (url.includes("/Folders?"))
+                return Response.json({ value: [] });
+            if (url.includes("/Files?") && url.includes("NSL"))
+                return Response.json({ value: [{ Name: "NSL - 0069-25.pdf", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/NSL/NSL - 0069-25.pdf", UniqueId: "da88" }] });
+            if (url.includes("/Files?"))
+                return Response.json({ value: [] });
+            return new Response("denied", { status: 403 });
+        });
+        const seen = [];
+        setCaseLawImageOcr({ recognizeImage: async (data) => ({ page: 1, text: `strona ${data[0]} orzeczenie Naczelnego Sądu Lekarskiego w sprawie przewinienia zawodowego` }) });
+        try {
+            const first = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+            expect(first.waiting).toBeUndefined();
+            expect(nilAdapter.progress(db)).toMatch(/PDF czekające na okno NIL w aplikacji komputerowej 1/u);
+            // The desktop window serves the viewer's pages: two pages, then the document ends.
+            const nil = "naczelnaizbalekarska.sharepoint.com";
+            pages.windowPageRequests(nil);
+            const serving = setInterval(() => {
+                for (const request of pages.windowPageRequests(nil)) {
+                    expect(request.url).toContain("embed.aspx?UniqueId=da88");
+                    seen.push(request.capture ?? 0);
+                    pages.resolveWindowPage(request.id, { status: 200, contentType: "image/png; pages=2; page=" + request.capture, body: new Uint8Array([request.capture ?? 0]) });
+                }
+            }, 5);
+            const second = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+            clearInterval(serving);
+            expect(second.stored).toBe(1);
+            expect(seen).toEqual([1, 2]);
+            expect(nilAdapter.progress(db)).toMatch(/odczytane z podglądu przez OCR 1/u);
+            expect(nilAdapter.progress(db)).not.toMatch(/czekające/u);
+        }
+        finally {
+            setCaseLawImageOcr(null);
+        }
+    });
+});
 describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
     it("RPO bez sesji czeka; sygnatury URE i RPO rozpoznawane", async () => {
         const { rpoAdapter, runAdapter, authoritySignature } = await import("./case-law-sync.js");

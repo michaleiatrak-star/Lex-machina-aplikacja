@@ -28,4 +28,23 @@ describe("strony z okna źródła", () => {
     expect(opened).toEqual(["bip.brpo.gov.pl"]);
     expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
   });
+
+  it("strona PDF z podglądu NIL: najpierw link gościnny, potem podgląd dokumentu, potem zrzut strony", async () => {
+    const api = await import("../../api.js");
+    vi.mocked(api.getWindowPageRequests).mockResolvedValueOnce({ requests: [{ id: 2, host: "naczelnaizbalekarska.sharepoint.com", url: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/_layouts/15/embed.aspx?UniqueId=da88", capture: 3 }] });
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    const calls: string[] = [];
+    const invoke = async (command: string, args?: Record<string, unknown>) => {
+      calls.push(`${command} ${String(args?.url ?? args?.page ?? "")}`);
+      if (command === "law_source_window_capture") return { status: 200, contentType: "image/png; pages=5; page=3", body: btoa("PNG"), error: "" };
+      return undefined;
+    };
+    await serveWindowPages(invoke, { openHost: null }, async () => undefined);
+    expect(calls).toEqual([
+      expect.stringMatching(/^law_source_verification_open https:\/\/naczelnaizbalekarska\.sharepoint\.com\/:f:/u),
+      "law_source_verification_open https://naczelnaizbalekarska.sharepoint.com/sites/POS/_layouts/15/embed.aspx?UniqueId=da88",
+      "law_source_window_capture 3"
+    ]);
+    expect(sent.at(-1)).toEqual({ id: 2, page: expect.objectContaining({ status: 200, contentType: "image/png; pages=5; page=3" }) });
+  });
 });

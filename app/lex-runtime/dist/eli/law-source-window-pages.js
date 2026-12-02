@@ -28,7 +28,7 @@ export function resolveWindowPage(id, page) {
         item.resolve(page);
     return true;
 }
-export function requestWindowPage(host, url, waitMs = WAIT_MS) {
+export function requestWindowPage(host, url, waitMs = WAIT_MS, capture) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
@@ -36,7 +36,7 @@ export function requestWindowPage(host, url, waitMs = WAIT_MS) {
             reject(new Error("LAW_SOURCE_WINDOW_TIMEOUT"));
         }, waitMs);
         timer.unref?.();
-        pending.set(id, { request: { id, host, url }, resolve, reject, timer });
+        pending.set(id, { request: { id, host, url, ...(capture ? { capture } : {}) }, resolve, reject, timer });
     });
 }
 /**

@@ -10,7 +10,10 @@ import { desktopInvoke } from "./SnVerification.js";
  */
 export const WINDOW_PAGE_SOURCES: Record<string, string> = {
   "bip.brpo.gov.pl": "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779",
-  "rf.gov.pl": "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/"
+  "rf.gov.pl": "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
+  // NIL shares its rulings "view only": the share link gives the guest session, then each PDF opens in
+  // NIL's viewer and its pages are read as pictures for OCR (user 2026-12-02).
+  "naczelnaizbalekarska.sharepoint.com": "https://naczelnaizbalekarska.sharepoint.com/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e"
 };
 
 const CHECK_PAGE = /_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/u;
@@ -28,7 +31,7 @@ type WindowPage = { status: number; contentType: string; body: string; error: st
 /** One pass over the queued pages; `state.openHost` is the source the window was last opened on. */
 export async function serveWindowPages(
   invoke: Invoke,
-  state: { openHost: string | null; stopped?: boolean },
+  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean },
   wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
 ): Promise<void> {
   const { requests } = await getWindowPageRequests();
@@ -39,14 +42,22 @@ export async function serveWindowPages(
       await sendWindowPage(request.id, { error: "UNKNOWN_HOST" });
       continue;
     }
-    const open = async () => {
-      await invoke("law_source_verification_open", { url: start, minimized: true });
+    const open = async (url = start) => {
+      await invoke("law_source_verification_open", { url, minimized: true });
       state.openHost = request.host;
-      await wait(5000);
+      state.openUrl = url;
+      await wait(url === start ? 5000 : 8000);
     };
     try {
       if (state.openHost !== request.host) await open();
-      const fetchPage = () => invoke("law_source_window_fetch", { url: request.url }) as Promise<WindowPage>;
+      // A page of a document in the source's viewer, as a picture: the viewer opens once per document.
+      const capture = request.capture
+        ? async () => {
+            if (state.openUrl !== request.url) await open(request.url);
+            return invoke("law_source_window_capture", { page: request.capture }) as Promise<WindowPage>;
+          }
+        : null;
+      const fetchPage = () => capture ? capture() : invoke("law_source_window_fetch", { url: request.url }) as Promise<WindowPage>;
       // The one source window was moved to another source (NIL's folder, the user's button): the
       // page is on another site, so the window goes back to this source once.
       const page = await fetchPage().catch(async (failure: unknown) => {
@@ -66,6 +77,7 @@ export async function serveWindowPages(
       await sendWindowPage(request.id, { status: page.status, contentType: page.contentType, body });
     } catch (failure) {
       state.openHost = null;
+      state.openUrl = null;
       await sendWindowPage(request.id, { error: String(failure) });
     }
   }
@@ -75,7 +87,7 @@ export function useLawSourceWindowPages(enabled: boolean): void {
   useEffect(() => {
     const invoke = desktopInvoke();
     if (!enabled || !invoke) return undefined;
-    const state: { openHost: string | null; stopped: boolean } = { openHost: null, stopped: false };
+    const state: { openHost: string | null; openUrl: string | null; stopped: boolean } = { openHost: null, openUrl: null, stopped: false };
     let busy = false;
     const tick = async () => {
       if (busy || state.stopped) return;

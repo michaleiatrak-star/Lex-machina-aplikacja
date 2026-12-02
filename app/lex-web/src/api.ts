@@ -5415,7 +5415,7 @@ export function startBielikTraining(settings: BielikTrainingSettings): Promise<B
   return json("/api/developer/bielik-training/start", { method: "POST", body: JSON.stringify(settings) });
 }
 // Pages read by the open window of a source behind a check (law-source-window-pages.ts in the runtime).
-export type WindowPageRequest = { id: number; host: string; url: string };
+export type WindowPageRequest = { id: number; host: string; url: string; capture?: number };
 export function getWindowPageRequests(): Promise<{ requests: WindowPageRequest[] }> {
   return json("/api/case-law/window-pages");
 }
