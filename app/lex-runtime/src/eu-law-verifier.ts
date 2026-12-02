@@ -56,7 +56,7 @@ export function euAct(reference: string): EuAct | null {
 }
 
 const SPARQL = "https://publications.europa.eu/webapi/rdf/sparql";
-const CELLAR = "http://publications.europa.eu/resource/celex/";
+const CELLAR = "https://publications.europa.eu/resource/celex/";
 const TIMEOUT_MS = 40_000;
 
 async function sparql(fetcher: EuFetch, query: string): Promise<Array<Record<string, { value: string }>>> {
@@ -85,7 +85,7 @@ export async function euActState(fetcher: EuFetch, celex: string): Promise<EuAct
     fetcher,
     `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
 PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
-SELECT (SAMPLE(?f) AS ?inforce) (SAMPLE(?e) AS ?end) (SAMPLE(?t) AS ?title) WHERE {
+SELECT (SAMPLE(?f) AS ?inforce) (MAX(STR(?e)) AS ?end) (SAMPLE(?t) AS ?title) WHERE {
   ?work cdm:resource_legal_id_celex "${celex}"^^xsd:string .
   OPTIONAL { ?work cdm:resource_legal_in-force ?f . }
   OPTIONAL { ?work cdm:resource_legal_date_end-of-validity ?e . }
@@ -107,7 +107,10 @@ SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(
     .filter((match): match is RegExpExecArray => Boolean(match))
     .map((match) => ({ celex: match[0], date: `${match[2]}-${match[3]}-${match[4]}` }))
     .sort((a, b) => a.date.localeCompare(b.date));
-  const end = row.end?.value && !row.end.value.startsWith("9999") ? row.end.value.slice(0, 10) : null;
+  // end-of-validity has several values: 9999-12-31 for an act without an end and beside it dates
+  // a PART of the act lapses (32009R0470: 2022-01-27 = art. 30), so the latest one is the act's
+  // (jamarpl21/prawo-pl-eli eurlex api.md); 1001-01-01 stands for an undetermined date.
+  const end = row.end?.value && !row.end.value.startsWith("9999") && !row.end.value.startsWith("1001") ? row.end.value.slice(0, 10) : null;
   const inForce = row.inforce?.value === "true" || row.inforce?.value === "1" ? true : row.inforce?.value === "false" || row.inforce?.value === "0" ? false : null;
   return { inForce, endOfValidity: end, title: row.title?.value ?? null, consolidated };
 }
@@ -179,11 +182,20 @@ function actText(fetcher: EuFetch, version: string): Promise<string> {
   const hit = TEXTS.get(version);
   if (hit) return hit;
   const text = (async () => {
-    const response = await fetcher(`${CELLAR}${version}`, {
-      headers: { Accept: "application/xhtml+xml", "Accept-Language": "pol" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(TIMEOUT_MS * 2)
-    });
+    // CELLAR answers 303 with "Location: http://..." even to https: each hop is raised to HTTPS.
+    // Older acts (31995L0046) have only an "html" manifestation: xhtml alone gives 404.
+    let url = `${CELLAR}${version}`;
+    let response!: Response;
+    for (let hop = 0; hop < 6; hop += 1) {
+      response = await fetcher(url.replace(/^http:\/\//u, "https://"), {
+        headers: { Accept: "application/xhtml+xml, text/html;q=0.9", "Accept-Language": "pol" },
+        redirect: "manual",
+        signal: AbortSignal.timeout(TIMEOUT_MS * 2)
+      });
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status >= 400 || !location) break;
+      url = new URL(location, url).toString();
+    }
     if (!response.ok) throw new Error(`CELLAR_TEXT_HTTP_${response.status}`);
     return response.text();
   })();

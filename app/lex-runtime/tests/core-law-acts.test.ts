@@ -106,6 +106,29 @@ describe("act lookup in Sejm ELI", () => {
     expect(act.title).toContain("o podatku akcyzowym");
   });
 
+  it("counts the base act's amending acts the t.j.'s own list leaves out (jamarpl21/prawo-pl-eli)", async () => {
+    // ELI: "Nowelizacje po tekście jednolitym" of k.p.c. t.j. DU/2026/468 listed 2 of 5 amendments.
+    const meta: Record<string, Record<string, unknown>> = {
+      "DU/1964/296": { title: "Ustawa z dnia 17 listopada 1964 r. - Kodeks postępowania cywilnego", type: "Ustawa", status: "obowiązujący", textPDF: true },
+      "DU/2026/468": { title: "Obwieszczenie (t.j. k.p.c.)", status: "akt jednorazowy", textPDF: true, legalStatusDate: "2026-03-24", promulgation: "2026-04-10" }
+    };
+    const amending = (eli: string, promulgation: string) => ({ act: { ELI: eli, title: eli, status: "obowiązujący", promulgation } });
+    const refs: Record<string, Record<string, unknown>> = {
+      "DU/1964/296": {
+        "Inf. o tekście jednolitym": [{ act: { ELI: "DU/2026/468", title: "t.j.", status: "obowiązujący", promulgation: "2026-04-10" } }],
+        "Akty zmieniające": [amending("DU/2026/100", "2026-01-20"), amending("DU/2026/473", "2026-04-11"), amending("DU/2026/830", "2026-06-01"), amending("DU/2026/1003", "2026-07-15")]
+      },
+      "DU/2026/468": { "Tekst jednolity dla aktu": [link("DU/1964/296", "k.p.c.")], "Nowelizacje po tekście jednolitym": [amending("DU/2026/473", "2026-04-11")] }
+    };
+    const fetcher = async (url: string) => {
+      const match = /\/acts\/((?:DU|MP)\/\d+\/\d+)(\/references)?$/.exec(url);
+      if (!match) return new Response("", { status: 404 });
+      return Response.json((match[2] ? refs : meta)[match[1]!] ?? {});
+    };
+    const act = await lookupCoreLawAct("DU/1964/296", fetcher);
+    expect(act).toMatchObject({ currentEli: "DU/2026/468", consolidated: true, amendmentsAfter: 3 });
+  });
+
   it("keeps an act without consolidated text and counts its amending acts", async () => {
     const { fetcher } = fakeEli();
     const act = await lookupCoreLawAct("DU/2024/1000", fetcher);

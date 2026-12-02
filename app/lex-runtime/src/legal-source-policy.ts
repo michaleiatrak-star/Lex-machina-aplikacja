@@ -471,6 +471,21 @@ const FEDERATED_POLICIES:
       note:
         "UODO decisions are R2A decisional material and are not statutory text."
     },
+    umowy: {
+      sourceTier: "R2A",
+      provenance:
+        "EXTERNAL_MCP",
+      transport:
+        "FEDERATED_MCP",
+      verificationAuthority:
+        "LEX_NATIVE_ONLY",
+      verificationEligible:
+        false,
+      crossCheckRequired:
+        true,
+      note:
+        "Register entries are made by the public units themselves: they establish what was registered (parties, subject, value without currency), not the contract's wording or validity."
+    },
     eurlex: {
       sourceTier: "R2A",
       provenance:

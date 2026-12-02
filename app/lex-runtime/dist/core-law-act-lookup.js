@@ -1,4 +1,5 @@
 import { eliLinks } from "./core-law-index.js";
+import { amendmentsAfterTj } from "./eli-catalog.js";
 import { shortActTitle } from "./eli-act-descriptor.js";
 /**
  * Akt prawny dodawany przez użytkownika do lokalnej kopii (RAG): adres ISAP
@@ -118,7 +119,11 @@ export async function lookupCoreLawAct(reference, fetcher = globalThis.fetch.bin
         : currentEli === baseEli
             ? baseReferences
             : await eliJson(fetcher, `${currentEli}/references`);
-    const amendmentsAfter = eliLinks(currentReferences, (key) => consolidated ? /^Nowelizacje po tekście jednolitym$/i.test(key) : /^Akty zmieniające$/i.test(key)).length;
+    // On a t.j. ELI's "Nowelizacje po tekście jednolitym" is not kept in step with the base act's
+    // "Akty zmieniające" (k.p.c. DU/2026/468: 2 of 5, jamarpl21/prawo-pl-eli api.md): both are read.
+    const amendmentsAfter = consolidated
+        ? amendmentsAfterTj(currentMeta, baseReferences, currentReferences).length
+        : eliLinks(currentReferences, (key) => /^Akty zmieniające$/i.test(key)).length;
     return {
         inputEli,
         baseEli,

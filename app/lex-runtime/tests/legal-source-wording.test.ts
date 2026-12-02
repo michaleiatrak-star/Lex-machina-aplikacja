@@ -113,4 +113,16 @@ describe("oznaczenie Dz.U. potwierdzone adresem pobranego tekstu (test 500, C10-
     const calls = planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [call.input.claim, call.input.act]);
     expect(calls).toContainEqual(["Dz. U. z 2023 r. poz. 725", "DU/2023/725"]);
   });
+
+  it("weryfikator: tabela zastąpiona w HTML ELI odsyłaczem „patrz oryginał” = bez VER (jamarpl21/prawo-pl-eli)", async () => {
+    const page = '<html><body><h1>Kodeks pracy</h1><p>Art. 77.</p><p>§ 1. Stawki określa tabela: <a href="x.pdf">patrz oryginał</a></p><p>Art. 78.</p></body></html>';
+    const verifier = new OfficialLegalSourceVerifier(
+      async () => new Response(page, { headers: { "content-type": "text/html" } }),
+      () => "2026-10-16T10:00:00.000Z"
+    );
+    const request = { claim: "art. 77 KP", kind: "statute" as const, url: "https://api.sejm.gov.pl/eli/acts/DU/2026/1245/text.html", toolCallId: "t", expectedTitle: "Kodeks pracy" };
+    const { record } = await verifier.verify(request);
+    expect(record.status).toBe("UNVERIFIED");
+    expect(record.evidence).toMatch(/patrz oryginał.*PDF/u);
+  });
 });

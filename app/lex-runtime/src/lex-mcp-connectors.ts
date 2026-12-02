@@ -29,7 +29,8 @@ export const LEX_MCP_SERVER_IDS = [
   "nbp",
   "eureka",
   "sudop",
-  "uodo"
+  "uodo",
+  "umowy"
 ] as const;
 
 export type LexMcpServerId =
@@ -64,7 +65,8 @@ export const LEX_MCP_CATALOG: LexMcpServerInfo[] = [
   { id: "nbp", group: "Podatki, finanse, dane osobowe", label: "NBP — kursy walut" },
   { id: "eureka", group: "Podatki, finanse, dane osobowe", label: "EUREKA — interpretacje podatkowe" },
   { id: "sudop", group: "Podatki, finanse, dane osobowe", label: "SUDOP — pomoc publiczna / de minimis" },
-  { id: "uodo", group: "Podatki, finanse, dane osobowe", label: "UODO — decyzje Prezesa UODO" }
+  { id: "uodo", group: "Podatki, finanse, dane osobowe", label: "UODO — decyzje Prezesa UODO" },
+  { id: "umowy", group: "Podatki, finanse, dane osobowe", label: "Centralny Rejestr Umów JSFP — umowy jednostek publicznych (od 1.07.2026)" }
 ];
 
 export const CEIDG_KEY_URL =

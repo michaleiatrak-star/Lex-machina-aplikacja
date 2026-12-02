@@ -31,7 +31,7 @@ import {
 } from "./source-anchor.js";
 import { activeJurisdictionPack, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
-import { catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
+import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -1677,6 +1677,20 @@ export class CoreLawIndex {
       const baseReferences = await (
         await this.get(`${ELI_API}/acts/${base.eli}/references`, "application/json", timeoutMs)
       ).json();
+      // ELI's "Nowelizacje po tekście jednolitym" (read above) is not kept in step with the base act's
+      // "Akty zmieniające" (k.p.c. DU/2026/468: 2 of 5, jamarpl21/prawo-pl-eli api.md): the base act's
+      // amending acts published after the served t.j. are added.
+      const currentTj = ((baseReferences as Record<string, unknown>)?.["Inf. o tekście jednolitym"] as Array<{ act?: { ELI?: string } }> | undefined)
+        ?.find((item) => item?.act?.ELI === current)?.act as Parameters<typeof amendmentsAfterTj>[0] | undefined;
+      if (currentTj) {
+        const listed = new Set(newAmendments.map((item) => item.eli));
+        const links = new Map(eliLinks(baseReferences, (key) => /^Akty zmieniające$/i.test(key)).map((link) => [link.eli, link]));
+        for (const { eli } of amendmentsAfterTj(currentTj, baseReferences as Record<string, unknown>)) {
+          if (known.has(eli) || listed.has(eli)) continue;
+          const link = links.get(eli);
+          newAmendments.push({ eli, title: link?.title ?? eli, promulgation: link?.promulgation ?? null });
+        }
+      }
       const [currentYear, currentPos] = eliOrder(current);
       const newest = eliLinks(baseReferences, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
         .filter((link) => !/uchyl|nieobowi/i.test(link.status))

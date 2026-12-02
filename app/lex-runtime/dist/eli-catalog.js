@@ -34,7 +34,10 @@ export function amendmentsAfterTj(tj, baseReferences, tjReferences = null) {
         const act = wrapper.act ?? wrapper;
         const eli = eliId(act.ELI);
         const published = act.promulgation || act.announcementDate || "";
-        if (eli && threshold && published && published > threshold)
+        // ">=": a t.j. "z uwzględnieniem zmian z przepisów ogłoszonych przed dniem X" leaves out a change
+        // published on X (jamarpl21/prawo-pl-eli, api.md: k.p.c. DU/2026/468); one day too many is checked
+        // against the text, one too few is a missed amendment.
+        if (eli && threshold && published && published >= threshold)
             found.set(eli, wrapper.date ?? found.get(eli) ?? null);
     }
     return [...found.entries()].map(([eli, date]) => ({ eli, date })).sort((a, b) => String(a.date).localeCompare(String(b.date)) || a.eli.localeCompare(b.eli));

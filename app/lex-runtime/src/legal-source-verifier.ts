@@ -765,6 +765,14 @@ export class OfficialLegalSourceVerifier {
             ? "Tekst jednolity zawiera zmianę tego artykułu, która jeszcze nie obowiązuje, a jego odnośniki nie wskazują brzmienia obowiązującego dziś."
             : null;
 
+    // ELI's HTML replaces some tables, formulas and drawings with a bare "patrz oryginał" link to the
+    // PDF (6 of 30 acts of Dz.U. 2024, jamarpl21/prawo-pl-eli api.md): such a unit is not read in full.
+    const placeholderProblem =
+      request.kind === "statute" && !pdfSource && evidence && /patrz\s+orygina\u0142/iu.test(evidence)
+        ? "Tekst HTML w ELI zastępuje część tej jednostki (tabelę, wzór albo rysunek) odsyłaczem „patrz oryginał”: brzmienie sprawdź w PDF aktu."
+        : null;
+    const problem = wordingProblem ?? placeholderProblem;
+
     const snapshotOnly =
       NSA_WSA_SNAPSHOT_HOSTS.has(host);
     const sourceAnchorUrl =
@@ -778,7 +786,7 @@ export class OfficialLegalSourceVerifier {
               : htmlUnitFragment(body, request.claim)
           )
         : undefined;
-    const record: VerificationRecord = matched && !snapshotOnly && !wordingProblem
+    const record: VerificationRecord = matched && !snapshotOnly && !problem
       ? {
           claim: request.claim,
           kind: request.kind,
@@ -818,8 +826,8 @@ export class OfficialLegalSourceVerifier {
               }
             : {}),
           evidence:
-            matched && wordingProblem && !snapshotOnly
-              ? `${wordingProblem}${evidence ? `\n${evidence}` : ""}`.slice(0, MAX_EVIDENCE_CHARS)
+            matched && problem && !snapshotOnly
+              ? `${problem}${evidence ? `\n${evidence}` : ""}`.slice(0, MAX_EVIDENCE_CHARS)
               : snapshotOnly && matched
               ? `NSA/WSA SNAPSHOT (not promoted to VERIFIED): ${evidence ?? "reference found in the fetched CBOSA text"}`
               : !titleMatched
