@@ -1662,6 +1662,11 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/rag-location" => matches!(method, "GET" | "PUT"),
         "/api/rag-location/pending/caseLaw" | "/api/rag-location/pending/coreLaw" => method == "DELETE",
         "/api/case-law/semantic" => method == "GET",
+        // Pages read by the open window of a source behind a check (RPO, Rzecznik Finansowy).
+        "/api/case-law/window-pages" => method == "GET",
+        _ if path.starts_with("/api/case-law/window-pages/")
+            && path["/api/case-law/window-pages/".len()..].bytes().all(|byte| byte.is_ascii_alphanumeric())
+            && path.len() > "/api/case-law/window-pages/".len() => method == "POST",
         "/api/case-law/semantic/enable" => method == "POST",
         "/api/developer/bielik-training" => method == "GET",
         "/api/developer/bielik-training/check"

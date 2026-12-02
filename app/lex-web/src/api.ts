@@ -5414,6 +5414,21 @@ export function checkBielikTraining(settings: BielikTrainingSettings): Promise<B
 export function startBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingStatus> {
   return json("/api/developer/bielik-training/start", { method: "POST", body: JSON.stringify(settings) });
 }
+// Pages read by the open window of a source behind a check (law-source-window-pages.ts in the runtime).
+export type WindowPageRequest = { id: number; host: string; url: string };
+export function getWindowPageRequests(): Promise<{ requests: WindowPageRequest[] }> {
+  return json("/api/case-law/window-pages");
+}
+export async function sendWindowPage(id: number, page: { status: number; contentType: string; body: Uint8Array } | { error: string }): Promise<void> {
+  const query = "error" in page
+    ? `error=${encodeURIComponent(page.error.slice(0, 200))}`
+    : `status=${page.status}&type=${encodeURIComponent(page.contentType.slice(0, 200))}`;
+  await fetch(`${apiBase()}/api/case-law/window-pages/${id}?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", ...authorizationHeaders() },
+    body: "error" in page ? new Uint8Array() : page.body
+  });
+}
 export function prepareBielikTraining(settings: BielikTrainingSettings, hfToken = ""): Promise<{ check: BielikTrainingCheck; preparation: BielikTrainingPreparation }> {
   return json("/api/developer/bielik-training/prepare", { method: "POST", body: JSON.stringify({ ...settings, hfToken }) });
 }

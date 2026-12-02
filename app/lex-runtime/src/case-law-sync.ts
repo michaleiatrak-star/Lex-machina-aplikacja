@@ -10,6 +10,7 @@ import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
+import { windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
@@ -1422,7 +1423,7 @@ export const ureAdapter: SyncAdapter = {
 // ── RPO (bip.brpo.gov.pl): general submissions, on the session the user opened in the application ──
 export const RPO_HOST = "bip.brpo.gov.pl";
 const RPO_LIST = "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779";
-export const RPO_WAITING = "czeka na potwierdzenie w oknie BIP RPO (Baza orzeczeń → „Otwórz BIP RPO”); pobieranie idzie na Twojej sesji i wznowi się samo";
+export const RPO_WAITING = "czeka na okno BIP RPO w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli BIP poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
 const isImpervaPage = (html: string) => /_Incapsula_Resource|Incapsula incident/u.test(html.slice(0, 4000));
 
 export const rpoAdapter: SyncAdapter = {
@@ -1435,7 +1436,9 @@ export const rpoAdapter: SyncAdapter = {
     return waiting ? `${base}; ${RPO_WAITING}` : base;
   },
   async run(ctx) {
-    const session = lawSourceSessionHeaders(RPO_HOST);
+    // The window reads the pages itself when it is open (law-source-window-pages.ts); its cookies
+    // alone do not pass the check for the server's own requests.
+    const session = lawSourceSessionHeaders(RPO_HOST) ?? (windowPresent(RPO_HOST) ? {} : null);
     const wait = () => {
       ctx.waiting = RPO_WAITING;
       ctx.db.saveState("RPO:waiting", { at: ctx.now().toISOString() });
@@ -1610,7 +1613,7 @@ export const RF_ARCHIVE_SEEDS: CrawlSeed[] = [
   { id: "rf-archiwum-poglady", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/istotne-poglady/przykladowe-istotne-poglady/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "istotny pogląd" },
   { id: "rf-archiwum-analizy", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/baza-wiedzy/analizy-i-raporty/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "stanowisko lub analiza" }
 ];
-export const RF_WAITING = "czeka na potwierdzenie w oknie Rzecznika Finansowego (Baza orzeczeń → „Otwórz stronę RF”); pobieranie idzie na Twojej sesji i wznowi się samo";
+export const RF_WAITING = "czeka na okno Rzecznika Finansowego w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli strona poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
 export const rfAdapter: SyncAdapter = {
   source: "RF",
   label: "Rzecznik Finansowy — stanowiska i istotne poglądy",
@@ -1625,7 +1628,7 @@ export const rfAdapter: SyncAdapter = {
       for (const seed of RF_ARCHIVE_SEEDS) if (!(await crawlSeed(ctx, seed, "RF"))) return;
       ctx.db.saveState("RF:archive", { at: ctx.now().toISOString() });
     }
-    const session = lawSourceSessionHeaders(RF_HOST);
+    const session = lawSourceSessionHeaders(RF_HOST) ?? (windowPresent(RF_HOST) ? {} : null);
     const wait = () => {
       ctx.waiting = RF_WAITING;
       ctx.db.saveState("RF:waiting", { at: ctx.now().toISOString() });
@@ -1740,8 +1743,12 @@ export type CaseLawSyncOptions = {
 };
 
 /** One run of one adapter; its state is saved by the adapter, so an error loses nothing. */
+/** Sources behind a check the server's requests do not pass: read by the open window of the source. */
+export const WINDOW_PAGE_HOSTS: Partial<Record<string, string>> = { RPO: RPO_HOST, RF: RF_HOST };
+
 export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null): Promise<AdapterRun> {
-  const ctx = new SyncContext(database, fetcher, budget, gapMs, now, ocr);
+  const host = WINDOW_PAGE_HOSTS[adapter.source];
+  const ctx = new SyncContext(database, host ? windowPageFetcher(host, fetcher) : fetcher, budget, gapMs, now, ocr);
   let error: string | undefined;
   try {
     await adapter.run(ctx);

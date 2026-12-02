@@ -5,6 +5,7 @@ import { DocumentComponentsPanel } from "../features/settings/DocumentComponents
 import { LocalAiSetupPanel } from "../features/settings/LocalAiSetupPanel.js";
 import { MaintenancePanel } from "../features/maintenance/MaintenancePanel.js";
 import { CaseLawLibrarySection } from "../features/library/CaseLawLibrarySection.js";
+import { useLawSourceWindowPages } from "../features/library/useLawSourceWindowPages.js";
 import { LetterSenderSection } from "../features/settings/LetterSenderSection.js";
 import { WebSearchSection } from "../features/settings/WebSearchSection.js";
 import "../features/maintenance/maintenance.css";
@@ -46,6 +47,8 @@ export default function App({
   onLock: () => void;
   onLogout: () => void;
 }) {
+  // RPO and Rzecznik Finansowy: the pages the download needs are read by the source's window.
+  useLawSourceWindowPages(isDesktopShell() && !serverMode && user.appRole === "ADMIN");
   return (
     <ApplicationUpdateProvider key={user.userId}>
     {/* Aktualizacja wykryta wcześniej: pytanie przy starcie (desktop, administrator, bez trybu serwerowego). */}
