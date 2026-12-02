@@ -290,8 +290,8 @@ const CASE_SEARCH_TOOL_SCHEMA: NormalizedToolSchema = {
         source: { type: "string", enum: ["SN", "SAOS", "CBOSA", "BAZA"] },
         bases: {
           type: "array",
-          items: { type: "string", enum: ["SP", "CBOSA", "SN", "TK", "KIO", "UODO", "EUREKA", "WSD", "OSD", "NIL", "URE", "RPO", "SEJM", "KNF", "UKE", "RIO", "KRRIT", "RF", "ZUS"] },
-          description: "BAZA only: which official databases to search (OSD = disciplinary courts of the bars of attorneys and legal advisers, WSD = Wyższy Sąd Dyscyplinarny adwokatury, NIL = medical courts, URE/RPO/UODO/UKE/KRRIT = decisions and statements of these authorities, KNF = penalty lists and positions of KNF/UKNF, RIO = resolutions of regional audit chambers and their national council, RF = positions of Rzecznik Finansowy, ZUS = written interpretations of ZUS (social insurance contributions), EUREKA = tax interpretations, SEJM = parliamentary prints). All when omitted."
+          items: { type: "string", enum: ["SP", "CBOSA", "SN", "TK", "KIO", "UODO", "EUREKA", "WSD", "OSD", "NIL", "URE", "RPO", "SEJM", "KNF", "UKE", "RIO", "KRRIT", "RF", "ZUS", "DZU"] },
+          description: "BAZA only: which official databases to search (OSD = disciplinary courts of the bars of attorneys and legal advisers, WSD = Wyższy Sąd Dyscyplinarny adwokatury, NIL = medical courts, URE/RPO/UODO/UKE/KRRIT = decisions and statements of these authorities, KNF = penalty lists and positions of KNF/UKNF, RIO = resolutions of regional audit chambers and their national council, RF = positions of Rzecznik Finansowy, ZUS = written interpretations of ZUS (social insurance contributions), DZU = local law and supervisory decisions from the 16 voivodeship official journals, EUREKA = tax interpretations, SEJM = parliamentary prints). All when omitted."
         },
         limit: { type: "integer", minimum: 1, maximum: 10 },
         signature: { type: "string", description: "SN only: case signature, e.g. II CSKP 89/26." },

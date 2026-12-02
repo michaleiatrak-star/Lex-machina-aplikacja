@@ -417,6 +417,26 @@ async function cbosaSearch(ctx, from, to) {
         throw new Error(`CBOSA_HTTP_${first.response.status}`);
     return { html: await first.response.text(), cookies: first.cookies };
 }
+/**
+ * The hit count of a CBOSA results page. Only the page "Nie znaleziono orzeczeń spełniających podany
+ * warunek!" is a verified zero; a page without the counter ("Błąd przy szukaniu orzeczeń", an
+ * overloaded server) is not: read as 0 it skipped whole months (the same class of error as the SP
+ * portal). Contract after the MIT-licensed jamarpl21/prawo-pl-eli (prawo-pl-cbosa, references/api.md).
+ */
+export function cbosaCount(html) {
+    const total = cbosaTotal(html);
+    if (total !== undefined)
+        return total;
+    if (/Nie znaleziono orzecze\u0144 spe\u0142niaj\u0105cych podany warunek/iu.test(squeeze(plainText(html))))
+        return 0;
+    if (/Niepoprawny format daty/iu.test(html))
+        throw new Error("CBOSA_QUERY_REJECTED: niepoprawny format daty");
+    throw new Error("CBOSA_PAGE_UNKNOWN: strona bez licznika wyników (awaria albo przeciążenie CBOSA) — miejsce zachowane");
+}
+/** "orzeczenie prawomocne" / "orzeczenie nieprawomocne" from the decision's date cell; null when absent. */
+export function cbosaFinality(html) {
+    return /orzeczenie\s+(nie)?prawomocne/iu.exec(html)?.[0]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") ?? null;
+}
 async function cbosaDocument(ctx, id, cookies) {
     if (ctx.db.has("CBOSA", id))
         return;
@@ -434,7 +454,7 @@ async function cbosaDocument(ctx, id, cookies) {
     const body = html.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "");
     ctx.store({
         source: "CBOSA", sourceId: id, court, courtType: "ADMINISTRATIVE", division: null, signatures, date, kind,
-        judges: [], keywords: [], legalBases: [], summary: null, url: `${CBOSA}/doc/${id}`, modified: null
+        judges: [], keywords: cbosaFinality(html) ? [cbosaFinality(html)] : [], legalBases: [], summary: null, url: `${CBOSA}/doc/${id}`, modified: null
     }, squeeze(plainText(body)));
 }
 export const cbosaAdapter = {
@@ -453,7 +473,7 @@ export const cbosaAdapter = {
             }
             if (state.page === 1 && state.day.endsWith("-01")) {
                 const month = await cbosaSearch(ctx, state.day, monthEnd(state.day));
-                if ((cbosaTotal(month.html) ?? 0) === 0) {
+                if (cbosaCount(month.html) === 0) {
                     state = { ...state, day: nextMonth(state.day) };
                     save();
                     continue;
@@ -461,7 +481,7 @@ export const cbosaAdapter = {
             }
             // A search session per day: its first page comes with the search, the next ones by number.
             const search = await cbosaSearch(ctx, state.day, state.day);
-            const total = cbosaTotal(search.html) ?? 0;
+            const total = cbosaCount(search.html);
             let page = 1;
             let html = search.html;
             while (page < state.page && ctx.open) {
@@ -1619,9 +1639,115 @@ export const rfAdapter = {
         }
     }
 };
+// ── Dzienniki urzędowe 16 województw (prawo miejscowe, rozstrzygnięcia nadzorcze) ──
+// Each voivodeship runs its own e-Dziennik with an ELI-compatible API at /api/eli (hosts and the
+// API's traps after the MIT-licensed jamarpl21/prawo-pl-eli, references/api.md of its
+// prawo-pl-edzienniki skill, read 2026-12-02): no search endpoint and server filters ignored, so the
+// year is read page by page; never limit=100000 (a stale copy of the list); some hosts answer in
+// PascalCase; an unknown publisher answers 200 with a default object; the HTML text is usually only
+// the first page, the PDF is the text. edziennik.mazowieckie.pl drops requests without
+// Accept-Language and with a URL in the User-Agent (ours has neither).
+export const VOIVODESHIP_JOURNALS = [
+    ["DS", "dolnośląskie", "edzienniki.duw.pl"], ["KP", "kujawsko-pomorskie", "edzienniki.bydgoszcz.uw.gov.pl"],
+    ["LB", "lubelskie", "edziennik.lublin.uw.gov.pl"], ["LS", "lubuskie", "dzienniki.luw.pl"],
+    ["LD", "łódzkie", "dziennik.lodzkie.eu"], ["MP", "małopolskie", "edziennik.malopolska.uw.gov.pl"],
+    ["MZ", "mazowieckie", "edziennik.mazowieckie.pl"], ["OP", "opolskie", "duwo.opole.uw.gov.pl"],
+    ["PK", "podkarpackie", "edziennik.rzeszow.uw.gov.pl"], ["PL", "podlaskie", "edziennik.bialystok.uw.gov.pl"],
+    ["PM", "pomorskie", "edziennik.gdansk.uw.gov.pl"], ["SL", "śląskie", "dzienniki.slask.eu"],
+    ["SK", "świętokrzyskie", "edziennik.kielce.uw.gov.pl"], ["WM", "warmińsko-mazurskie", "edzienniki.olsztyn.uw.gov.pl"],
+    ["WP", "wielkopolskie", "edziennik.poznan.uw.gov.pl"], ["ZP", "zachodniopomorskie", "e-dziennik.szczecin.uw.gov.pl"]
+];
+const DZU_FIRST_YEAR = 2009;
+const DZU_PAGE = 500;
+// Read with their text (PDF): what decides on a local act's validity. Other acts are held by their
+// card (title, type, status, address) and the text link; the chat reads the PDF when it needs it.
+const DZU_WITH_TEXT = /rozstrzygni|wyrok|orzeczenie/iu;
+export function dzuItems(body) {
+    const lower = (value) => Object.fromEntries(Object.entries((value ?? {})).map(([key, item]) => [key.toLowerCase(), item]));
+    const page = lower(body);
+    const items = (Array.isArray(page.items) ? page.items : []).map((raw) => {
+        const item = lower(raw);
+        return {
+            pos: Number(item.pos), type: String(item.type ?? ""), title: squeeze(String(item.title ?? "")), status: String(item.status ?? ""),
+            promulgation: String(item.promulgation ?? ""), announcementDate: String(item.announcementdate ?? "")
+        };
+    }).filter((item) => Number.isInteger(item.pos) && item.pos > 0 && item.title);
+    return { items, total: Number(page.totalcount ?? items.length) };
+}
+function dzuProgress(state) {
+    if (!state)
+        return "nie rozpoczęto (od bieżącego roku wstecz, 16 dzienników)";
+    const where = `rok ${state.year}, ${VOIVODESHIP_JOURNALS[state.woj]?.[1] ?? ""}`;
+    return state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}, pozycja ${state.offset}`;
+}
+export const dzuAdapter = {
+    source: "DZU",
+    label: "Dzienniki urzędowe województw — prawo miejscowe i rozstrzygnięcia nadzorcze",
+    progress: (db) => dzuProgress(db.state("DZU")),
+    async run(ctx) {
+        const thisYear = Number(ctx.today().slice(0, 4));
+        let state = ctx.db.state("DZU") ?? { year: thisYear, woj: 0, offset: 0, completedAt: null };
+        const save = () => ctx.db.saveState("DZU", state);
+        // A new year starts the current one again (the full pass walks the years down).
+        if (state.completedAt && state.year < thisYear && state.woj === 0 && state.offset === 0)
+            state = { ...state, year: thisYear };
+        while (ctx.open) {
+            const [code, name, host] = VOIVODESHIP_JOURNALS[state.woj];
+            const publisher = `POL_WOJ_${code}`;
+            let page;
+            try {
+                const reply = await ctx.get(`https://${host}/api/eli/acts/${publisher}/${state.year}?limit=${DZU_PAGE}&offset=${state.offset}`, { headers: { accept: "application/json" } });
+                page = reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
+            }
+            catch (error) {
+                // One journal down (TLS, WAF, timeout) must not hold the others: its year is tried again
+                // in the next pass, the walk goes on to the next voivodeship.
+                if (!transientNetworkError(error) && !/HTTP_5\d\d/u.test(error instanceof Error ? error.message : String(error)))
+                    throw error;
+                page = { items: [], total: 0 };
+            }
+            let fresh = 0;
+            for (const item of page.items) {
+                if (!ctx.open)
+                    return save();
+                const sourceId = `${code}/${state.year}/${item.pos}`;
+                if (ctx.db.has("DZU", sourceId))
+                    continue;
+                fresh += 1;
+                const base = `https://${host}/api/eli/acts/${publisher}/${state.year}/${item.pos}`;
+                const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
+                ctx.store({
+                    source: "DZU", sourceId, court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
+                    signatures: [`Dz. Urz. Woj. ${name} z ${state.year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
+                    kind: item.type.toLocaleLowerCase("pl") || "akt prawa miejscowego", judges: [], keywords: item.status ? [item.status] : [], legalBases: [],
+                    summary: item.title, url: `${base}/text.pdf`, modified: null
+                }, text ?? `${item.title}${item.status ? ` (status: ${item.status})` : ""}`);
+            }
+            const more = page.items.length === DZU_PAGE && state.offset + DZU_PAGE < page.total;
+            // Catching up after the full pass: a page with nothing new ends this journal's year.
+            if (more && !(state.completedAt && fresh === 0))
+                state = { ...state, offset: state.offset + DZU_PAGE };
+            else if (state.woj + 1 < VOIVODESHIP_JOURNALS.length)
+                state = { ...state, woj: state.woj + 1, offset: 0 };
+            else if (state.completedAt) {
+                state = { ...state, woj: 0, offset: 0, year: thisYear };
+                save();
+                return;
+            }
+            else if (state.year > DZU_FIRST_YEAR)
+                state = { ...state, woj: 0, offset: 0, year: state.year - 1 };
+            else {
+                state = { year: thisYear, woj: 0, offset: 0, completedAt: ctx.now().toISOString() };
+                save();
+                return;
+            }
+            save();
+        }
+    }
+};
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
-export const CASE_LAW_ADAPTERS = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, zusSyncAdapter];
+export const CASE_LAW_ADAPTERS = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, zusSyncAdapter, dzuAdapter];
 // ── schedule and status ──
 /** Sources not downloaded as a whole, with the reason shown in the settings window. */
 export const CASE_LAW_NOT_BULK = [
@@ -1629,7 +1755,7 @@ export const CASE_LAW_NOT_BULK = [
     { source: "WSD KIRP", reason: "orzeczenia nie są już publikowane (wsd.kirp.pl przekierowuje na kirp.pl)" },
     { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
     { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
-    { source: "UOKiK, dzienniki urzędowe", reason: "moduł pobierania w przygotowaniu" },
+    { source: "UOKiK", reason: "decyzje i rejestr klauzul za weryfikacją przeglądarki; moduł pobierania w przygotowaniu" },
     { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },
     { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
