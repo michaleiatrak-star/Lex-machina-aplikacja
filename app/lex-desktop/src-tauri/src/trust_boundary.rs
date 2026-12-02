@@ -1667,6 +1667,8 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/developer/bielik-training/check"
         | "/api/developer/bielik-training/start"
         | "/api/developer/bielik-training/cancel"
+        | "/api/developer/bielik-training/prepare"
+        | "/api/developer/bielik-training/prepare/cancel"
         | "/api/developer/bielik-training/export" => method == "POST",
         // Case teams (groups assigned to a case): list for all, change by the case owner.
         "/api/case-team-assignments" => method == "GET",
