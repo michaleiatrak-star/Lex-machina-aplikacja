@@ -73,7 +73,8 @@ describe(
           "nbp",
           "eureka",
           "sudop",
-          "uodo"
+          "uodo",
+          "umowy"
         ]);
       }
     );
@@ -135,7 +136,7 @@ describe(
         );
         expect(
           payload.sources
-        ).toHaveLength(16);
+        ).toHaveLength(17);
         expect(
           payload.sources.map(
             (source) =>
@@ -604,5 +605,15 @@ describe("search and get keys reach the native tool that takes them", () => {
     // kio_pobierz takes only the numeric id; a signature is checked (input validation error before).
     expect(NATIVE_GET.kio("KIO 1000/23")).toEqual({ tool: "kio_sprawdz_sygnature", args: { sygnatura: "KIO 1000/23" } });
     expect(NATIVE_GET.kio("12345")).toEqual({ tool: "kio_pobierz", args: { id: "12345" } });
+  });
+});
+
+describe("Centralny Rejestr Umów: zapytanie federacyjne", () => {
+  it("NIP i REGON szukają strony umowy, reszta przedmiotu", async () => {
+    const { NATIVE_SEARCH, NATIVE_GET } = await import("../src/legal-federation-tool-runtime.js");
+    expect(NATIVE_SEARCH.umowy({ query: "896-000-54-08" } as never)).toMatchObject({ tool: "umowy_szukaj", args: { nip: "8960005408", rola: "dowolna" } });
+    expect(NATIVE_SEARCH.umowy({ query: "000001301" } as never)).toMatchObject({ tool: "umowy_szukaj", args: { regon: "000001301" } });
+    expect(NATIVE_SEARCH.umowy({ query: "sprzątanie biur" } as never)).toMatchObject({ tool: "umowy_szukaj", args: { fraza: "sprzątanie biur" } });
+    expect(NATIVE_GET.umowy("a1b2c3d4-0000-4000-8000-000000000001")).toEqual({ tool: "umowy_pobierz", args: { id: "a1b2c3d4-0000-4000-8000-000000000001" } });
   });
 });

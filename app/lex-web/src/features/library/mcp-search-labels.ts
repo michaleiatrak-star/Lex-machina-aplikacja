@@ -52,7 +52,9 @@ export const MCP_TOOL_LABELS: Record<string, McpToolLabel> = {
   sudop_odbierz_wynik: { label: N_("Odbierz wynik z SUDOP"), help: N_("Wynik wcześniejszego wyszukiwania pomocy publicznej.") },
   uodo_szukaj: { label: N_("Decyzje Prezesa UODO"), help: N_("Słowo kluczowe lub fragment tekstu decyzji; filtr prawomocności i dat ogłoszenia."), fullText: true },
   uodo_sprawdz_sygnature: { label: N_("Sprawdź sygnaturę decyzji UODO"), help: N_("Czy decyzja o tej sygnaturze istnieje i jaka jest jej prawomocność.") },
-  uodo_pobierz: { label: N_("Pobierz decyzję UODO"), help: N_("Pełna treść decyzji z informacją o prawomocności.") }
+  uodo_pobierz: { label: N_("Pobierz decyzję UODO"), help: N_("Pełna treść decyzji z informacją o prawomocności.") },
+  umowy_szukaj: { label: N_("Umowy jednostek publicznych (Centralny Rejestr Umów)"), help: N_("Przedmiot umowy, strona po nazwie, NIP albo REGON, daty i wartość; rejestr działa od 1 lipca 2026 r."), fullText: true },
+  umowy_pobierz: { label: N_("Pobierz umowę z rejestru"), help: N_("Strony, przedmiot, wartość, okres i zmiany umowy (aneksy, rozwiązanie) po identyfikatorze z wyszukiwania.") }
 };
 
 export type McpFieldLabel = {
@@ -127,6 +129,21 @@ export const MCP_FIELD_LABELS: Record<string, McpFieldLabel> = {
   kolejka_id: { label: N_("Numer zlecenia"), help: N_("z odpowiedzi PENDING") },
   urn_lub_sygnatura: { label: N_("Sygnatura lub URN decyzji") },
   tylkoAktualne: { label: N_("Tylko aktualne") },
+  nazwa: { label: N_("Nazwa strony umowy"), help: N_("z polskimi znakami; każde słowo musi wystąpić") },
+  rola: { label: N_("Czyja nazwa, NIP lub REGON"), options: { zamawiajacy: N_("zamawiającego (jednostki publicznej)"), wykonawca: N_("drugiej strony (wykonawcy)"), dowolna: N_("dowolnej strony") } },
+  wykonawca: { label: N_("Nazwa wykonawcy") },
+  wykonawcaNip: { label: N_("NIP wykonawcy") },
+  wojewodztwo: { label: N_("Województwo zamawiającego") },
+  miejscowosc: { label: N_("Miejscowość zamawiającego") },
+  dataZawarciaOd: { label: N_("Zawarta od"), date: true },
+  dataZawarciaDo: { label: N_("Zawarta do"), date: true },
+  dataPublikacjiOd: { label: N_("Opublikowana od"), date: true },
+  dataPublikacjiDo: { label: N_("Opublikowana do"), date: true },
+  wartoscOd: { label: N_("Wartość od"), help: N_("rejestr nie podaje waluty ani tego, czy to kwota netto czy brutto") },
+  wartoscDo: { label: N_("Wartość do") },
+  status: { label: N_("Status umowy"), options: { Aktywna: N_("aktywna"), Nieaktywna: N_("nieaktywna") } },
+  rodzajZmiany: { label: N_("Rodzaj zmiany umowy"), options: { TSU02: N_("aneks"), TSU03: N_("zmiana wyłączenia jawności"), TSU04: N_("zmiana danych strony"), TSU05: N_("rozwiązanie"), TSU06: N_("wypowiedzenie"), TSU07: N_("odstąpienie"), TSU10: N_("wygaśnięcie"), TSU11: N_("cesja"), inne: N_("inne") } },
+  sortuj: { label: N_("Kolejność"), options: { publicationDateDesc: N_("najnowsze publikacje"), executionDateDesc: N_("najnowsze zawarcia"), priceDesc: N_("najwyższa wartość"), priceAsc: N_("najniższa wartość") } },
   rodzaj: {
     label: N_("Organ"),
     options: { KIO: N_("Krajowa Izba Odwoławcza"), SO: N_("sądy okręgowe (skargi na orzeczenia KIO)"), SA: N_("sądy apelacyjne"), SN: N_("Sąd Najwyższy"), wszystkie: N_("wszystkie") }

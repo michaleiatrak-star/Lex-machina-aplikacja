@@ -118,6 +118,7 @@ function detailOf(tool: string, row: Row, available: Set<string>): SearchItem["d
     ["kio_pobierz", "id", row.id_kio],
     ["eureka_pobierz", "id", row.id_eureka],
     ["uodo_pobierz", "urn_lub_sygnatura", row.urn ?? row.identyfikator],
+    ["umowy_pobierz", "id", row.id_umowy],
     ["sp_pobierz", "url_lub_id", row.url_orzeczenia ?? row.docId],
     ["sn_pobierz", "karta", row.url_karty ?? row.id_karty],
     ["etpcz_pobierz", "url_lub_id", row.url_orzeczenia ?? row.docId]
@@ -137,7 +138,7 @@ function detailOf(tool: string, row: Row, available: Set<string>): SearchItem["d
 }
 
 const SHOWN = new Set([
-  "tytul_lub_nazwa", "sygnatura", "identyfikator", "tytul", "doc_id", "id_eureka", "id_kio", "urn", "sad",
+  "tytul_lub_nazwa", "sygnatura", "identyfikator", "tytul", "doc_id", "id_eureka", "id_kio", "id_umowy", "urn", "sad",
   "fragment", "teza", "sentencja", "url_zrodlowy", "url_podgladu", "url", "rola",
   "url_orzeczenia", "url_karty", "url_metryki", "url_sprawy", "url_saos", "docId", "rodzaj", "forma",
   ...DATE_LABELS.map(([key]) => key),

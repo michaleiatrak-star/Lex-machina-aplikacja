@@ -334,7 +334,11 @@ export function spSearchUrl(from: string | null, to: string | null, page: number
   return `${SP}/search/advanced/${"$N/".repeat(7)}${from ?? "$N"}/${to ?? "$N"}/${"$N/".repeat(6)}${sort}/${page}`;
 }
 
-export type SpItem = { id: string; signature: string; kind: string | null; court: string; date: string | null; published: string | null };
+export type SpItem = { id: string; signature: string; kind: string | null; court: string; date: string | null; published: string | null; nonFinal: boolean };
+
+// The portal's own "no hits" notice (checked against jamarpl21/prawo-pl-eli, orzeczenia-ms api.md,
+// 2026-10-05): only this page is zero; a page without the counter and without it is not.
+const SP_NO_HITS = /Nie znaleziono \u017cadnego wyniku pasuj\u0105cego do zapytania/u;
 
 export function spResults(html: string): { total: number; items: SpItem[] } {
   // A page without the hit counter (an empty 200 answer of the portal, a changed page) is not "no
@@ -346,50 +350,88 @@ export function spResults(html: string): { total: number; items: SpItem[] } {
     throw new Error("SP_CAPTCHA: portal ograniczył liczbę zapytań (kod z obrazka); pobieranie wznowi się samo po przerwie");
   }
   if (counter === undefined) {
+    if (SP_NO_HITS.test(squeeze(plainText(html)))) return { total: 0, items: [] };
     // A real page of the portal (menu, form, footer) is long; an empty or cut answer is not a page.
     if (html.trim().length < 2_000) throw new Error(`SP_PAGE_EMPTY: pusta odpowiedź portalu (${html.length} B) — portal nie odpowiedział treścią`);
-    return { total: 0, items: [] };
+    if (/\/TSPD\/|<title>\s*(?:Po\u0142\u0105czenie odrzucone|Request Rejected)/iu.test(html)) {
+      throw new Error("SP_BOT_PROTECTION: portal odrzucił zapytanie (F5); pobieranie wznowi się samo po przerwie");
+    }
+    throw new Error("SP_PAGE_UNKNOWN: strona portalu bez liczby trafień i bez komunikatu o braku wyników");
   }
   const total = Number(counter.replace(/\s+/gu, ""));
   const items: SpItem[] = [];
-  for (const block of html.split(/<div class="single_result">/u).slice(1)) {
-    const id = /href="\/details\/\$N\/([^"]+)"/u.exec(block)?.[1];
+  // A ruling not yet final has the class "single_result invalid" on some pages.
+  for (const block of html.split(/<div class="single_result(?:\s[^"]*)?">/u).slice(1)) {
+    // The link may carry the searched phrase in its path (/details/<phrase>/<ID>): the ID is its last segment.
+    const id = /href="(?:https?:\/\/[^"/]+)?\/details\/[^"]*\/([^"/]+)"/u.exec(block)?.[1];
     const signature = plainText(/<h4>\s*<a[^>]*>([\s\S]*?)<\/a>/u.exec(block)?.[1] ?? "").trim();
     if (!id || !signature) continue;
-    const lines = [...block.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gu)].map((match) => squeeze(plainText(match[1]!)));
+    const all = [...block.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gu)].map((match) => squeeze(plainText(match[1]!)));
+    const nonFinal = all.some((line) => /^orzeczenie\s+nieprawomocne$/iu.test(line));
+    const lines = all.filter((line) => !/^orzeczenie\s+nieprawomocne$/iu.test(line));
     items.push({
       id,
       signature,
       kind: lines[0] ?? null,
       court: lines[1] ?? "",
       date: /Data orzeczenia:\s*(\d{4}-\d{2}-\d{2})/u.exec(block)?.[1] ?? null,
-      published: /Data publikacji:\s*(\d{4}-\d{2}-\d{2})/u.exec(block)?.[1] ?? null
+      published: /Data publikacji:\s*(\d{4}-\d{2}-\d{2})/u.exec(block)?.[1] ?? null,
+      nonFinal
     });
   }
   return { total, items };
 }
 
+type SpMissing = { count: number; last: string[] };
+
 async function spItem(ctx: SyncContext, item: SpItem): Promise<boolean> {
   if (ctx.db.has("SP", item.id)) return false;
-  const html = await ctx.html(`${SP}/content/$N/${item.id}`);
-  if (html === null) return false;
-  const start = html.indexOf("single_result");
-  const end = html.indexOf("Deklaracja dostępności", start);
-  const text = squeeze(plainText(html.slice(start >= 0 ? html.indexOf(">", start) + 1 : 0, end > start ? end : undefined)));
+  let html: string | null;
+  try {
+    html = await ctx.html(`${SP}/content/$N/${item.id}`);
+  } catch (error) {
+    // The portal's "Błąd danych" (HTTP 400) on the text tab (jamarpl21/prawo-pl-eli: an MS outage,
+    // 24.09-early 10.2026): the ruling is kept with its card and link, its text counted as missing.
+    if (!/HTTP_400/u.test(error instanceof Error ? error.message : String(error))) throw error;
+    html = null;
+    const missing = ctx.db.state<SpMissing>("SP:NOTEXT") ?? { count: 0, last: [] };
+    ctx.db.saveState("SP:NOTEXT", { count: missing.count + 1, last: [...missing.last, item.id].slice(-20) });
+  }
+  let text: string | null = null;
+  if (html !== null) {
+    const start = html.indexOf("single_result");
+    const end = html.indexOf("Deklaracja dostępności", start);
+    text = squeeze(plainText(html.slice(start >= 0 ? html.indexOf(">", start) + 1 : 0, end > start ? end : undefined)));
+  }
   return ctx.store(
     {
       source: "SP", sourceId: item.id, court: item.court, courtType: "COMMON", division: null, signatures: [item.signature],
-      date: item.date, kind: item.kind, judges: [], keywords: [], legalBases: [], summary: null,
+      date: item.date, kind: item.kind, judges: [], keywords: item.nonFinal ? ["orzeczenie nieprawomocne"] : [], legalBases: [], summary: null,
       url: `${SP}/details/$N/${item.id}`, modified: item.published
     },
     text
   );
 }
 
+/**
+ * The portal does not fix the order of rulings with an equal sort key: one day's pages repeat some
+ * and leave out others (jamarpl21/prawo-pl-eli measured 18-26 of 28 one-day rulings in one pass).
+ * A day with more than one page is walked again until all its rulings are seen, at most this many
+ * passes in a row without a new one.
+ */
+const SP_DAY_STALE_ROUNDS = 3;
+type SpDay = { seen: string[]; total: number; stale: number; round: number };
+
 export const spAdapter: SyncAdapter = {
   source: "SP",
   label: "Portal Orzeczeń Sądów Powszechnych",
-  progress: (db) => dayProgress(db.state<DayState>("SP"), SP_FIRST),
+  progress: (db) => {
+    const noText = db.state<SpMissing>("SP:NOTEXT")?.count ?? 0;
+    const short = db.state<SpMissing>("SP:SHORT")?.count ?? 0;
+    return dayProgress(db.state<DayState>("SP"), SP_FIRST)
+      + (noText ? `; bez treści ${noText} (portal: „Błąd danych”)` : "")
+      + (short ? `; nieodczytane z list dziennych ${short} (portal nie podał ich na żadnej stronie)` : "");
+  },
   async run(ctx) {
     let state = ctx.db.state<DayState>("SP") ?? { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
     // A pass completed before the picture-code page was recognised skipped years read as empty:
@@ -437,11 +479,34 @@ export const spAdapter: SyncAdapter = {
         }
       }
       const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? '<i class="big_number">0</i>');
+      const held = ctx.db.state<SpDay & { day: string; atStart: number }>("SP:DAY");
+      // A changed hit count means the day's list changed: what was seen is counted again.
+      let day = held && held.day === state.day && held.total === total ? held : { day: state.day, seen: [], total, stale: held?.day === state.day ? held.stale + 1 : 0, round: 1, atStart: 0 };
       for (const item of items) {
         if (!ctx.open) return save();
         await spItem(ctx, item);
+        if (!day.seen.includes(item.id)) day = { ...day, seen: [...day.seen, item.id] };
       }
-      state = state.page * 10 < total && items.length ? { ...state, page: state.page + 1 } : { ...state, day: addDays(state.day, 1), page: 1 };
+      const nextDay = () => {
+        ctx.db.saveState("SP:DAY", null);
+        state = { ...state, day: addDays(state.day, 1), page: 1 };
+      };
+      if (state.page * 10 < total && items.length) {
+        state = { ...state, page: state.page + 1 };
+        ctx.db.saveState("SP:DAY", total > 10 ? day : null);
+      } else if (total <= 10 || day.seen.length >= total) {
+        nextDay();
+      } else {
+        const stale = day.seen.length > day.atStart ? 0 : day.stale + 1;
+        if (stale >= SP_DAY_STALE_ROUNDS) {
+          const short = ctx.db.state<{ count: number; last: string[] }>("SP:SHORT") ?? { count: 0, last: [] };
+          ctx.db.saveState("SP:SHORT", { count: short.count + (total - day.seen.length), last: [...short.last, state.day].slice(-20) });
+          nextDay();
+        } else {
+          ctx.db.saveState("SP:DAY", { ...day, stale, round: day.round + 1, atStart: day.seen.length });
+          state = { ...state, page: 1 };
+        }
+      }
       save();
     }
   }
@@ -574,9 +639,25 @@ export function eurekaText(document: { dokument?: { fields?: EurekaField[] } }):
   for (const field of document.dokument?.fields ?? []) {
     if (!field.key || typeof field.value !== "string") continue;
     fields[field.key] = field.value;
+    // KOM_BIP_OPIS is the BIP's note on the document's fate ("Interpretacja uchylona wyrokiem WSA ..."),
+    // not its text: it goes to eurekaStatus.
+    if (field.key === "KOM_BIP_OPIS") continue;
     if (/<[a-z]/iu.test(field.value) || field.value.length > 300) parts.push(squeeze(plainText(field.value)));
   }
   return { text: parts.join("\n\n"), fields };
+}
+
+// STATUS_INFORMACJI of the dictionary sid=3 (jamarpl21/prawo-pl-eli eureka api.md, checked live 2026-12-02).
+const EUREKA_STATUS: Record<string, string> = { "27": "aktualna", "29": "nieaktualna / zmieniona / wygaszona", "30": "nieaktualna" };
+
+/**
+ * The state of an interpretation: "Aktualna" alone does not say it stood (0112-KDIL2-2.4011.893.2025.2.AA:
+ * the BIP note "uchylona wyrokiem WSA w Poznaniu ... I SA/Po 763/26"), so the note goes with it.
+ */
+export function eurekaStatus(fields: Record<string, string>, status: unknown): string[] {
+  const code = Array.isArray(status) ? String(status[0] ?? "") : status != null ? String(status) : fields.STATUS_INFORMACJI ?? "";
+  const note = fields.KOM_BIP_OPIS ? squeeze(plainText(fields.KOM_BIP_OPIS)) : "";
+  return [EUREKA_STATUS[code] ? `status: ${EUREKA_STATUS[code]}` : "", note].filter(Boolean);
 }
 
 export const eurekaAdapter: SyncAdapter = {
@@ -614,7 +695,7 @@ export const eurekaAdapter: SyncAdapter = {
         ctx.store(
           {
             source: "EUREKA", sourceId: id, court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", division: null,
-            signatures: signature ? [signature] : [], date: state.day, kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: [],
+            signatures: signature ? [signature] : [], date: state.day, kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
             legalBases: [], summary: list(hit.TEZA) ? squeeze(plainText(list(hit.TEZA)!)) : null,
             url: `https://eureka.mf.gov.pl/informacje/podglad/${id}`, modified: list(hit.STATUS_INFORMACJI)
           },
@@ -638,6 +719,25 @@ export function uodoSignature(urn: string): string | null {
 
 type PageState = { phase: "FULL" | "INCREMENTAL"; page: number; since: string | null };
 
+type UodoDate = { date?: string; use?: string; status?: string; refid?: string; text?: string };
+const UODO_USE: Record<string, string> = { repealed: "uchylona przez sąd", defended: "skarga oddalona", trial: "rozpatrzenie przez sąd", validation: "kontrola sądowa" };
+
+/**
+ * The decision's date and the court's review of it. The court's review is only in dates[] of the
+ * API's meta.json: publication.status "final" does not mean the fine stood (ZSPR.421.3.2018: final,
+ * with dates[] "repealed" II SA/Wa 1030/19) and is not updated after the decision becomes final
+ * (jamarpl21/prawo-pl-eli uodo api.md).
+ */
+export function uodoReview(meta: { dates?: UodoDate[]; publication?: { status?: string } }): { date: string | null; keywords: string[] } {
+  const dates = Array.isArray(meta.dates) ? meta.dates : [];
+  const keywords = dates
+    .filter((item) => item.use && UODO_USE[item.use])
+    .map((item) => [UODO_USE[item.use!], item.date, item.status === "final" && item.use === "validation" ? "prawomocna" : "", item.text, item.refid?.replace(/^urn:ndoc:[^:]+:[^:]+:/u, "")].filter(Boolean).join(" "));
+  const status = meta.publication?.status;
+  if (status) keywords.unshift(`status w portalu: ${status === "final" ? "prawomocna" : status === "nonfinal" ? "nieprawomocna" : status === "repealed" ? "uchylona" : status}`);
+  return { date: dates.find((item) => item.use === "announcement")?.date ?? null, keywords };
+}
+
 export const uodoAdapter: SyncAdapter = {
   source: "UODO",
   label: "UODO — decyzje Prezesa UODO",
@@ -660,11 +760,13 @@ export const uodoAdapter: SyncAdapter = {
         if (!page) continue;
         const text = squeeze(plainText(page.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "")));
         const signature = uodoSignature(urn);
+        const metaReply = await ctx.get(`${UODO}/api/documents/public/items/${urn}/meta.json`, { headers: { accept: "application/json" } }).catch(() => null);
+        const review = metaReply ? uodoReview((await metaReply.json().catch(() => ({}))) as Parameters<typeof uodoReview>[0]) : { date: null, keywords: [] };
         if (
           ctx.store(
             {
               source: "UODO", sourceId: urn, court: "Prezes Urzędu Ochrony Danych Osobowych", courtType: "AUTHORITY", division: null,
-              signatures: signature ? [signature] : [], date: polishDate(/Warszawa,?\s+(?:dnia\s+)?\d{1,2}\s+\S+\s+\d{4}/u.exec(text)?.[0] ?? ""), kind: "decyzja", judges: [], keywords: [], legalBases: [], summary: null,
+              signatures: signature ? [signature] : [], date: review.date ?? polishDate(/Warszawa,?\s+(?:dnia\s+)?\d{1,2}\s+\S+\s+\d{4}/u.exec(text)?.[0] ?? ""), kind: "decyzja", judges: [], keywords: review.keywords, legalBases: [], summary: null,
               url: `${UODO}/document/${urn}/content`, modified: null
             },
             text

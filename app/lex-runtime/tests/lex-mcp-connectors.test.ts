@@ -69,7 +69,7 @@ describe("LexMcpConnectorStore", () => {
     expect(status.sn).toEqual({ sessionSavedAt: null });
     expect(CEIDG_KEY_URL).toBe("https://dane.biznes.gov.pl/pl/portal/034872");
     expect(status.servers.map((server) => server.id)).toEqual([
-      "isap", "eurlex", "saos", "cbosa", "sn", "sp", "tk", "kio", "etpcz", "krs", "wl", "ceidg", "nbp", "eureka", "sudop", "uodo"
+      "isap", "eurlex", "saos", "cbosa", "sn", "sp", "tk", "kio", "etpcz", "krs", "wl", "ceidg", "nbp", "eureka", "sudop", "uodo", "umowy"
     ]);
     expect(status.servers.filter((server) => !server.installed).map((server) => server.id)).toEqual(["ceidg"]);
   });

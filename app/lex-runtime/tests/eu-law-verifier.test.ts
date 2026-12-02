@@ -75,3 +75,33 @@ describe("weryfikacja artykułu UE", () => {
     expect(result.record.evidence).toMatch(/koniec obowiązywania 2018-05-24/u);
   });
 });
+
+describe("Cellar: protocol, manifestation and end of validity (jamarpl21/prawo-pl-eli)", () => {
+  it("raises each redirect to HTTPS and accepts the html manifestation", async () => {
+    const asked: Array<{ url: string; accept: string }> = [];
+    const fetcher = async (input: string, init?: RequestInit): Promise<Response> => {
+      if (input.includes("sparql")) {
+        const query = new URLSearchParams(String(init?.body)).get("query") ?? "";
+        const bindings = query.includes("STRSTARTS") ? [] : [{ inforce: { value: "true" }, title: { value: "Dyrektywa" } }];
+        return new Response(JSON.stringify({ results: { bindings } }), { headers: { "content-type": "application/json" } });
+      }
+      asked.push({ url: input, accept: String((init?.headers as Record<string, string>).Accept) });
+      if (!input.includes("DOC_1")) return new Response(null, { status: 303, headers: { location: "http://publications.europa.eu/resource/cellar/x.0001/DOC_1" } });
+      return new Response(NEW, { headers: { "content-type": "text/html" } });
+    };
+    const result = await verifyEuArticle({ fetcher, claim: "art. 6 dyrektywy 95/46/WE", act: { celex: "31995L0046", name: "95/46/WE" }, toolCallId: "t", today: "2026-10-16", now: "2026-10-16T10:00:00.000Z" });
+    expect(asked.every((item) => item.url.startsWith("https://"))).toBe(true);
+    expect(asked[0]!.accept).toMatch(/text\/html/u);
+    expect(result.record.evidence).toMatch(/Przetwarzanie/u);
+  });
+
+  it("asks for the latest end-of-validity (a part lapsing is not the act's end)", async () => {
+    let query = "";
+    const fetcher = async (input: string, init?: RequestInit): Promise<Response> => {
+      query ||= new URLSearchParams(String(init?.body)).get("query") ?? "";
+      return new Response(JSON.stringify({ results: { bindings: [] } }), { headers: { "content-type": "application/json" } });
+    };
+    await verifyEuArticle({ fetcher, claim: "art. 1 rozporządzenia 470/2009", act: { celex: "32009R0470", name: "MRL" }, toolCallId: "t", today: "2026-10-16", now: "2026-10-16T10:00:00.000Z" }).catch(() => null);
+    expect(query).toContain("MAX(STR(?e))");
+  });
+});

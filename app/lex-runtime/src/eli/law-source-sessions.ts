@@ -33,6 +33,9 @@ export const LAW_SOURCES_WITH_CHECK: readonly VerifiedLawSource[] = [
   // check; the user passes it in the application's window, the server reads on that session.
   // Rzecznik Finansowy: positions behind Imperva's check, read on the user's session (source RF).
   { host: "rf.gov.pl", code: "RF", url: "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/", label: "Rzecznik Finansowy — istotne poglądy i analizy (na Twojej sesji)" },
+  // Centralny Rejestr Umów JSFP behind Imperva: plain requests usually pass; when the check answers,
+  // the user passes it in the window and the connector reads on that session.
+  { host: "rejestrumow.gov.pl", code: "UMOWY", url: "https://rejestrumow.gov.pl/", label: "Centralny Rejestr Umów JSFP (na Twojej sesji)" },
   { host: "bip.brpo.gov.pl", code: "RPO", url: "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779", label: "RPO — wystąpienia generalne (na Twojej sesji)" },
   // Not a law source: Startpage search on the user's own session (Ustawienia > Wyszukiwarka
   // internetowa, off by default). The user passes Startpage's check (Anubis) in the window; its

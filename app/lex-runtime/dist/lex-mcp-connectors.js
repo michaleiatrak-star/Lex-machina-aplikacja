@@ -24,7 +24,8 @@ export const LEX_MCP_SERVER_IDS = [
     "nbp",
     "eureka",
     "sudop",
-    "uodo"
+    "uodo",
+    "umowy"
 ];
 // Ten sam UA, którego serwer SN używa do zapytań snproxy (sn-mcp-server.js). Sonda musi
 // wysłać go, gdy sesja nie zapamiętała UA, inaczej Incapsula może potraktować ją inaczej.
@@ -46,7 +47,8 @@ export const LEX_MCP_CATALOG = [
     { id: "nbp", group: "Podatki, finanse, dane osobowe", label: "NBP — kursy walut" },
     { id: "eureka", group: "Podatki, finanse, dane osobowe", label: "EUREKA — interpretacje podatkowe" },
     { id: "sudop", group: "Podatki, finanse, dane osobowe", label: "SUDOP — pomoc publiczna / de minimis" },
-    { id: "uodo", group: "Podatki, finanse, dane osobowe", label: "UODO — decyzje Prezesa UODO" }
+    { id: "uodo", group: "Podatki, finanse, dane osobowe", label: "UODO — decyzje Prezesa UODO" },
+    { id: "umowy", group: "Podatki, finanse, dane osobowe", label: "Centralny Rejestr Umów JSFP — umowy jednostek publicznych (od 1.07.2026)" }
 ];
 export const CEIDG_KEY_URL = "https://dane.biznes.gov.pl/pl/portal/034872";
 // NIP spółki z KRS: 204 = token przyjęty (spółki nie są w CEIDG), 401 = token odrzucony.

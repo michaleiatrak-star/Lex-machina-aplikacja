@@ -38,6 +38,17 @@ describe("wynik MCP jako strona wyników", () => {
     expect(nextPageArgs({ fraza: "monitoring", strona: 3 }, page, 2, ["fraza", "strona"])).toBeNull();
   });
 
+  it("Rejestr umów: przedmiot jako tytuł, „Pokaż treść” po identyfikatorze umowy", () => {
+    const page = readSearchResult("umowy_szukaj", { fraza: "sprzątanie" }, {
+      status: "FOUND", liczba_trafien: 2, strona: 1,
+      kandydaci: [{ id_umowy: "a1b2c3d4-0000-4000-8000-000000000001", tytul_lub_nazwa: "Sprzątanie budynku", zamawiajacy: "Uniwersytet Wrocławski", wartosc: 4443.09,
+        url_zrodlowy: "https://rejestrumow.gov.pl/umowa/a1b2c3d4-0000-4000-8000-000000000001", fragment: "Zamawiający: Uniwersytet Wrocławski; wartość: 4443.09" }]
+    }, ["umowy_szukaj", "umowy_pobierz"]);
+    expect(page.items[0].title).toBe("Sprzątanie budynku");
+    expect(page.items[0].detail).toEqual({ tool: "umowy_pobierz", args: { id: "a1b2c3d4-0000-4000-8000-000000000001" } });
+    expect(page.items[0].snippet).toMatch(/^Zamawiający: Uniwersytet Wrocławski/u);
+  });
+
   it("pojedyncze trafienie wyszukiwarki jest pozycją listy, nie dokumentem", () => {
     const page = readSearchResult("eureka_szukaj", {}, {
       status: "FOUND", liczba_trafien: 1, result: { id_eureka: "123", sygnatura: "0111-KDIB1", teza: "Teza" }

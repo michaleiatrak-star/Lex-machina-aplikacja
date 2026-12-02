@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { DISCIPLINARY_SEEDS, disciplinaryAdapter, kioAdapter, runAdapter, runErrorText, spAdapter, transientNetworkError, type SyncFetch } from "./case-law-sync.js";
+import { DISCIPLINARY_SEEDS, disciplinaryAdapter, eurekaStatus, eurekaText, kioAdapter, runAdapter, runErrorText, spAdapter, spResults, spSearchUrl, transientNetworkError, uodoReview, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-r-")));
@@ -162,5 +162,108 @@ describe("CBOSA: only the 'nie znaleziono' page is a verified zero (contract aft
     const run = await runAdapter(cbosaAdapter, db, async () => new Response('<div class="warning">Błąd przy szukaniu orzeczeń</div>'), 10, 0, now);
     expect(run.error).toMatch(/CBOSA_PAGE_UNKNOWN/u);
     expect(db.state<{ day: string }>("CBOSA")?.day).toBe("2024-01-01");
+  });
+});
+
+// Compared with jamarpl21/prawo-pl-eli (orzeczenia-ms, api.md): the portal's tie order, its "no hits"
+// notice, the "nieprawomocne" mark and its "Błąd danych" page on the text tab.
+describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)", () => {
+  const filler = "<p>menu</p>".repeat(300);
+  const row = (id: string, extra = "", cls = "single_result", phrase = "$N") =>
+    `<div class="${cls}"><div class="title"><h4><a href="/details/${phrase}/${id}">I C ${id}/25</a></h4><p>Wyrok</p><p>Sąd Rejonowy w Testowie</p>${extra}<p>Data orzeczenia: 2024-03-05</p></div></div>`;
+
+  it("zero only on the portal's own notice; an unknown page is an error", () => {
+    expect(spResults(`<html>${filler}<div class="alert">Nie znaleziono żadnego wyniku pasującego do zapytania.</div></html>`).total).toBe(0);
+    expect(() => spResults(`<html>${filler}</html>`)).toThrow(/SP_PAGE_UNKNOWN/u);
+    expect(() => spResults(`<html><title>Request Rejected</title>${filler}</html>`)).toThrow(/SP_BOT_PROTECTION/u);
+  });
+
+  it("reads the ID from a link with a phrase, a ruling marked not final, and its kind", () => {
+    const { items } = spResults(`<i class="big_number">2</i>${row("A", "<p>Orzeczenie nieprawomocne</p>", "single_result invalid")}${row("B", "", "single_result", "dobra$0020osobiste")}`);
+    expect(items.map((item) => [item.id, item.kind, item.court, item.nonFinal])).toEqual([
+      ["A", "Wyrok", "Sąd Rejonowy w Testowie", true],
+      ["B", "Wyrok", "Sąd Rejonowy w Testowie", false]
+    ]);
+  });
+
+  it("a day whose pages repeat rulings is walked again until all are seen", async () => {
+    const db = database();
+    db.saveState("SP", { phase: "FULL", day: "2024-03-05", page: 1, since: null, v: 2 });
+    const ids = Array.from({ length: 12 }, (_, index) => `D${index + 1}`);
+    let round = 0;
+    const fetcher: SyncFetch = async (url) => {
+      if (url.includes("/content/")) return new Response(`<div class="single_result">Treść ${"uzasadnienie ".repeat(10)}</div>Deklaracja dostępności`);
+      if (url !== spSearchUrl("2024-03-05", "2024-03-05", 1) && url !== spSearchUrl("2024-03-05", "2024-03-05", 2)) return new Response('<i class="big_number">0</i>');
+      const page = url.endsWith("/1") ? 1 : 2;
+      if (page === 1) round += 1;
+      // Round 1: page 2 repeats D1 and D2 instead of D11 and D12; round 2 gives them.
+      const list = page === 1 ? ids.slice(0, 10) : round === 1 ? ["D1", "D2"] : ["D11", "D12"];
+      return new Response(`<i class="big_number">12</i>${list.map((id) => row(id)).join("")}`);
+    };
+    const run = await runAdapter(spAdapter, db, fetcher, 60, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(ids.every((id) => db.has("SP", id))).toBe(true);
+    expect(db.state<{ day: string }>("SP")!.day > "2024-03-05").toBe(true);
+  });
+
+  it("a day the portal never shows in full ends after three passes without a new ruling", async () => {
+    const db = database();
+    db.saveState("SP", { phase: "FULL", day: "2024-03-05", page: 1, since: null, v: 2 });
+    let lists = 0;
+    const fetcher: SyncFetch = async (url) => {
+      if (url.includes("/content/")) return new Response(`<div class="single_result">Treść ${"uzasadnienie ".repeat(10)}</div>Deklaracja dostępności`);
+      if (!url.includes("/2024-03-05/2024-03-05/")) return new Response('<i class="big_number">0</i>');
+      lists += 1;
+      return new Response(`<i class="big_number">12</i>${["E1", "E2", "E3", "E4", "E5", "E6", "E7", "E8", "E9", "E10"].map((id) => row(id)).join("")}`);
+    };
+    await runAdapter(spAdapter, db, fetcher, 60, 0, now);
+    // Round 1 brings 10; rounds 2-4 bring nothing new; each round is 2 pages.
+    expect(lists).toBe(8);
+    expect(spAdapter.progress(db)).toMatch(/nieodczytane z list dziennych 2/u);
+  });
+
+  it("the portal's 'Błąd danych' on the text tab keeps the ruling without text", async () => {
+    const db = database();
+    db.saveState("SP", { phase: "FULL", day: "2024-03-05", page: 1, since: null, v: 2 });
+    const fetcher: SyncFetch = async (url) => {
+      if (url.includes("/content/")) return new Response("<h2>Błąd danych</h2>", { status: 400 });
+      if (url === spSearchUrl("2024-03-05", "2024-03-05", 1)) return new Response(`<i class="big_number">1</i>${row("F1")}`);
+      return new Response('<i class="big_number">0</i>');
+    };
+    const run = await runAdapter(spAdapter, db, fetcher, 6, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(db.has("SP", "F1")).toBe(true);
+    expect(spAdapter.progress(db)).toMatch(/bez treści 1/u);
+  });
+});
+
+describe("EUREKA and UODO: the document's fate (jamarpl21/prawo-pl-eli)", () => {
+  it("EUREKA: the BIP note is the state of the interpretation, not its text", () => {
+    const { text, fields } = eurekaText({
+      dokument: {
+        fields: [
+          { key: "SYG", value: "0112-KDIL2-2.4011.893.2025.2.AA" },
+          { key: "KOM_BIP_OPIS", value: "<b>Interpretacja uchylona wyrokiem Wojewódzkiego Sądu Administracyjnego w Poznaniu 22.07.2026 r. sygn. akt I SA/Po 763/26</b>" },
+          { key: "TRESC_INTERESARIUSZ", value: `<p>${"Uzasadnienie interpretacji. ".repeat(20)}</p>` }
+        ]
+      }
+    });
+    expect(text).not.toMatch(/uchylona/u);
+    expect(eurekaStatus(fields, ["29"])).toEqual(["status: nieaktualna / zmieniona / wygaszona", expect.stringMatching(/uchylona wyrokiem .* I SA\/Po 763\/26$/u)]);
+  });
+
+  it("UODO: the court's review from dates[], the decision's date from its announcement", () => {
+    const review = uodoReview({
+      publication: { status: "final" },
+      dates: [
+        { date: "2019-09-10", use: "announcement", status: "final" },
+        { date: "2019-12-11", use: "repealed", refid: "urn:ndoc:court:pl:sa:ii_sa_wa_1030_19", text: "w zakresie pkt 2" },
+        { date: "2023-09-19", use: "defended", refid: "urn:ndoc:court:pl:nsa:iii_osk_2538_21" }
+      ]
+    });
+    expect(review.date).toBe("2019-09-10");
+    expect(review.keywords[0]).toBe("status w portalu: prawomocna");
+    expect(review.keywords[1]).toMatch(/^uchylona przez sąd 2019-12-11 w zakresie pkt 2/u);
+    expect(review.keywords[2]).toMatch(/^skarga oddalona 2023-09-19/u);
   });
 });

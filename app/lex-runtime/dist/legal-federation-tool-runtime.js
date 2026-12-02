@@ -77,7 +77,16 @@ export const NATIVE_SEARCH = {
     nbp: (input) => ({ tool: "nbp_kurs_waluty", args: { kodWaluty: input.query, data: input.dateTo } }),
     eureka: (input) => ({ tool: "eureka_szukaj", args: { fraza: input.query, dataOd: input.dateFrom, dataDo: input.dateTo, rozmiar: input.limit } }),
     sudop: (input) => ({ tool: "sudop_szukaj_pomocy", args: { nip: input.query } }),
-    uodo: (input) => ({ tool: "uodo_szukaj", args: { fraza: input.query, dataOd: input.dateFrom, dataDo: input.dateTo, strona: input.page } })
+    uodo: (input) => ({ tool: "uodo_szukaj", args: { fraza: input.query, dataOd: input.dateFrom, dataDo: input.dateTo, strona: input.page } }),
+    // A NIP (10 digits) or REGON (9 or 14) finds the contracts of that party, anything else is the subject.
+    umowy: (input) => {
+        const digits = input.query?.replace(/[\s-]/gu, "") ?? "";
+        if (/^\d{10}$/u.test(digits))
+            return { tool: "umowy_szukaj", args: { nip: digits, rola: "dowolna", dataZawarciaOd: input.dateFrom, dataZawarciaDo: input.dateTo, strona: input.page, limit: input.limit } };
+        if (/^(?:\d{9}|\d{14})$/u.test(digits))
+            return { tool: "umowy_szukaj", args: { regon: digits, rola: "dowolna", dataZawarciaOd: input.dateFrom, dataZawarciaDo: input.dateTo, strona: input.page, limit: input.limit } };
+        return { tool: "umowy_szukaj", args: { fraza: input.query, dataZawarciaOd: input.dateFrom, dataZawarciaDo: input.dateTo, strona: input.page, limit: input.limit } };
+    }
 };
 // Sources whose get tool takes an offset and serves 20 000-character portions.
 const PORTIONED_SOURCES = new Set(["isap", "kio", "eureka", "uodo"]);
@@ -99,7 +108,8 @@ export const NATIVE_GET = {
     nbp: (id) => ({ tool: "nbp_kurs_waluty", args: { kodWaluty: id } }),
     eureka: (id) => ({ tool: "eureka_pobierz", args: { id } }),
     sudop: (id) => ({ tool: "sudop_odbierz_wynik", args: { kolejka_id: id } }),
-    uodo: (id) => ({ tool: "uodo_pobierz", args: { urn_lub_sygnatura: id } })
+    uodo: (id) => ({ tool: "uodo_pobierz", args: { urn_lub_sygnatura: id } }),
+    umowy: (id) => ({ tool: "umowy_pobierz", args: { id } })
 };
 const LOCAL_COVERAGE = {
     isap: {
@@ -197,6 +207,12 @@ const LOCAL_COVERAGE = {
         authority: "UODO",
         role: "decisional practice",
         fallback: "Native Lex official UODO API path."
+    },
+    umowy: {
+        family: "public-contracts-register",
+        authority: "Centralny Rejestr Umów (Minister Finansów, art. 34a u.f.p.)",
+        role: "registry lookup",
+        fallback: "rejestrumow.gov.pl search page; data are entered by the units themselves."
     }
 };
 const LIST_TOOL = "list_federated_legal_sources";

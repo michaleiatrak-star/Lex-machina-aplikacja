@@ -59,6 +59,9 @@ export const CASE_LAW_SEARCH_HOSTS = [
   "orzeczenia.ms.gov.pl"
 ] as const;
 
+/** The last ruling of SAOS's sets that are no longer fed (newer ones: sn.pl, ipo.trybunal.gov.pl, orzeczenia.uzp.gov.pl). */
+const SAOS_SET_ENDS: Record<string, string> = { SUPREME: "2016-06-22", CONSTITUTIONAL_TRIBUNAL: "2015-12-09", NATIONAL_APPEAL_CHAMBER: "2018-09-06" };
+
 const SAOS_ENDPOINT =
   "https://www.saos.org.pl/api/search/judgments";
 const CBOSA_QUERY =
@@ -842,6 +845,9 @@ export class CaseLawSearchService {
     );
     if (filters.courtType) url.searchParams.set("courtType", filters.courtType);
     if (filters.judgmentType) url.searchParams.set("judgmentTypes", filters.judgmentType);
+    // Newest first would put records with a date in the future first (I ACa 772/13: 3013-12-04,
+    // jamarpl21/prawo-pl-eli saos api.md): no judgment is dated after today.
+    url.searchParams.set("judgmentDateTo", new Date().toISOString().slice(0, 10));
     url.searchParams.set(
       "pageSize",
       String(
@@ -973,17 +979,23 @@ export class CaseLawSearchService {
     const total =
       saosTotal(root);
 
+    // SAOS's SN, TK and KIO sets are not fed after these dates (checked live 2026-08-23,
+    // jamarpl21/prawo-pl-eli): no hit there is out of SAOS's range, not "no such ruling".
+    const end = filters.courtType ? SAOS_SET_ENDS[filters.courtType] : undefined;
     return {
       source: "SAOS",
       status:
         candidates.length
           ? "FOUND"
-          : "NOT_FOUND",
+          : end
+            ? "OUT_OF_SCOPE"
+            : "NOT_FOUND",
       query,
       candidates,
       ...(total !== undefined
         ? { total }
-        : {})
+        : {}),
+      ...(!candidates.length && end ? { reason: `SAOS_SET_ENDS_${end}` } : {})
     };
   }
 
