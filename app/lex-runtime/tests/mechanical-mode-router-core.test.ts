@@ -173,7 +173,8 @@ describe("tryb mechaniczny: dziedzina z aktu w pytaniu, nie ze zgadywania czatu"
   it("rejestr modułów DR jako indeks nazw (moduły aktów dobiera aplikacja)", async () => {
     const { calls } = await run(SC[0]!, false);
     const prompt = calls[0]!.systemPrompt;
-    expect(prompt).toMatch(/## Moduły \(71 łącznie[^\n]*\[indeks; rejestr modułów dziedziny/u);
+    // The count follows the domain SKILL.md (it grows with each new act module).
+    expect(prompt).toMatch(/## Moduły \(\d+ łącznie[^\n]*\[indeks; rejestr modułów dziedziny/u);
     expect(prompt).toContain("- mod-KK-current-state-COV");
     // AUTO: the register whole.
     const auto = (await run(SC[0]!, true)).calls[0]!.systemPrompt;
