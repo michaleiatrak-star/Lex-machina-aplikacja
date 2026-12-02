@@ -1,8 +1,15 @@
 import { useEffect, useId, useMemo, useState } from "react";
 import { addCaseScheduleEvent, type CaseScheduleEvent } from "./api";
-import { DEADLINE_PRESETS, computeDeadline, formatDate, termLabel, type DeadlineResult, type TermUnit } from "./deadline-calculator";
+import { DEADLINE_PRESETS, computeDeadline, formatDate, termLabel, type DeadlinePreset, type DeadlineResult, type TermUnit } from "./deadline-calculator";
+
 import { N_, t } from "./i18n";
 import { Button, Checkbox, SelectField, TextInput } from "./ui/primitives/controls";
+
+const PRESET_GROUPS: Array<{ label: string; test: (item: DeadlinePreset) => boolean }> = [
+  { label: N_("Postępowanie cywilne"), test: (item) => !item.procedure || item.procedure === "KPC" },
+  { label: N_("Postępowanie administracyjne i sądowoadministracyjne: terminy strony"), test: (item) => (item.procedure === "KPA" || item.procedure === "PPSA") && !item.authority },
+  { label: N_("Terminy organu"), test: (item) => Boolean(item.authority) }
+];
 
 const UNITS: Array<{ value: TermUnit; label: string }> = [
   { value: "DAYS", label: N_("dni") },
@@ -44,14 +51,15 @@ export function DeadlineCalculatorCard({
   const chosen = DEADLINE_PRESETS.find((item) => item.id === preset) ?? null;
   const termAmount = chosen ? chosen.amount : amount;
   const termUnit = chosen ? chosen.unit : unit;
+  const procedure = chosen?.procedure ?? "KPC";
 
   const result: DeadlineResult | null = useMemo(() => {
     try {
-      return computeDeadline({ event, amount: termAmount, unit: termUnit, portalPlaced });
+      return computeDeadline({ event, amount: termAmount, unit: termUnit, portalPlaced: portalPlaced && procedure === "KPC", procedure });
     } catch {
       return null;
     }
-  }, [event, termAmount, termUnit, portalPlaced]);
+  }, [event, termAmount, termUnit, portalPlaced, procedure]);
 
   useEffect(() => {
     setTitle(chosen ? t(chosen.label) : t("Termin {term}", { term: termLabel(termAmount, termUnit) }));
@@ -75,6 +83,7 @@ export function DeadlineCalculatorCard({
     try {
       const notes = [
         ...(chosen ? [t("Podstawa terminu: {basis}", { basis: chosen.basis })] : []),
+        ...(chosen?.note ? [t(chosen.note)] : []),
         ...result.steps.map((step) => (step.basis ? `${step.text} (${step.basis})` : step.text))
       ].join("\n");
       // Art. 111 § 1 KC: the deadline ends with the end of its last day.
@@ -123,20 +132,26 @@ export function DeadlineCalculatorCard({
             </p>
             <div className="matter-schedule-form">
               <label className="deadline-field">
-                <span>{portalPlaced ? t("Data umieszczenia pisma w portalu") : t("Data doręczenia")}</span>
+                <span>{chosen?.eventLabel ? t(chosen.eventLabel) : portalPlaced && procedure === "KPC" ? t("Data umieszczenia pisma w portalu") : t("Data doręczenia")}</span>
                 <TextInput type="date" value={event} onChange={(change) => setEvent(change.target.value)} />
               </label>
-              <label className="deadline-check">
-                <Checkbox checked={portalPlaced} onChange={(change) => setPortalPlaced(change.target.checked)} />
-                <span>{t("Pismo w Portalu Informacyjnym, nieodebrane: doręczenie po 14 dniach od umieszczenia (art. 131¹a § 2 KPC)")}</span>
-              </label>
+              {procedure === "KPC" && !chosen?.eventLabel ? (
+                <label className="deadline-check">
+                  <Checkbox checked={portalPlaced} onChange={(change) => setPortalPlaced(change.target.checked)} />
+                  <span>{t("Pismo w Portalu Informacyjnym, nieodebrane: doręczenie po 14 dniach od umieszczenia (art. 131¹a § 2 KPC)")}</span>
+                </label>
+              ) : null}
               <label className="deadline-field">
                 <span>{t("Rodzaj terminu")}</span>
                 <SelectField value={preset} onChange={(change) => setPreset(change.target.value)}>
-                  {DEADLINE_PRESETS.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {t(item.label)} - {termLabel(item.amount, item.unit)}, {item.basis}
-                    </option>
+                  {PRESET_GROUPS.map((group) => (
+                    <optgroup key={group.label} label={t(group.label)}>
+                      {DEADLINE_PRESETS.filter(group.test).map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {t(item.label)} - {termLabel(item.amount, item.unit)}, {item.basis}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                   <option value="">{t("Inny termin")}</option>
                 </SelectField>
@@ -166,6 +181,7 @@ export function DeadlineCalculatorCard({
                 <p className="deadline-end">
                   {t("Termin upływa")} <strong>{formatDate(result.end)}</strong>
                 </p>
+                {chosen?.note ? <p className="field-help">{t(chosen.note)}</p> : null}
                 <ol className="deadline-steps">
                   {result.steps.map((step, index) => (
                     <li key={index}>
