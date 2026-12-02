@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeDeadline, daysOff, easterSunday, nonWorkingReason, termEnd, termLabel } from "./deadline-calculator.js";
+import { computeDeadline, DEADLINE_PRESETS, daysOff, easterSunday, nonWorkingReason, termEnd, termLabel } from "./deadline-calculator.js";
 
 describe("deadline calculator", () => {
   it("dates Easter", () => {
@@ -63,5 +63,35 @@ describe("deadline calculator", () => {
   it("refuses a bad date or amount", () => {
     expect(() => computeDeadline({ event: "2026-02-30", amount: 1, unit: "DAYS" })).toThrow("DEADLINE_DATE_INVALID");
     expect(() => computeDeadline({ event: "2026-02-10", amount: 0, unit: "DAYS" })).toThrow("DEADLINE_AMOUNT_INVALID");
+  });
+
+  // Administrative procedure: wording read in ELI 2026-12-02 (KPA t.j. Dz.U. 2025 poz. 1691, PPSA t.j. Dz.U. 2026 poz. 143).
+  it("KPA: appeal of 14 days ending on a Saturday moves to Monday (art. 57 § 1 and § 4 KPA)", () => {
+    const result = computeDeadline({ event: "2026-11-21", amount: 14, unit: "DAYS", procedure: "KPA" });
+    expect(result.end).toBe("2026-12-07");
+    expect(result.steps.map((step) => step.basis)).toEqual(expect.arrayContaining(["art. 57 § 1 KPA", "art. 57 § 4 KPA"]));
+    expect(result.steps.some((step) => step.basis.includes("KC"))).toBe(false);
+  });
+
+  it("KPA: a month from 31 January ends on the last day of February, then the day off moves it (art. 57 § 3 and § 4 KPA)", () => {
+    const result = computeDeadline({ event: "2026-01-31", amount: 1, unit: "MONTHS", procedure: "KPA" });
+    expect(result.steps.find((step) => step.basis === "art. 57 § 3 KPA")?.text).toContain("28.02.2026");
+    expect(result.end).toBe("2026-03-02");
+  });
+
+  it("PPSA: 30 days for a complaint ending on 1 November move to Monday (art. 83 § 2 PPSA)", () => {
+    const result = computeDeadline({ event: "2026-10-02", amount: 30, unit: "DAYS", procedure: "PPSA" });
+    expect(result.end).toBe("2026-11-02");
+    expect(result.steps.map((step) => step.basis)).toContain("art. 83 § 2 PPSA");
+  });
+
+  it("presets: KPA and PPSA deadlines with their provisions; the authority's deadlines marked", () => {
+    const byId = Object.fromEntries(DEADLINE_PRESETS.map((preset) => [preset.id, preset]));
+    expect(byId["kpa-odwolanie"]).toMatchObject({ amount: 14, unit: "DAYS", basis: "art. 129 § 2 KPA", procedure: "KPA" });
+    expect(byId["kpa-zazalenie"]).toMatchObject({ amount: 7, unit: "DAYS", basis: "art. 141 § 2 KPA" });
+    expect(byId["ppsa-skarga"]).toMatchObject({ amount: 30, unit: "DAYS", basis: "art. 53 § 1 PPSA", procedure: "PPSA" });
+    expect(byId["kpa-ponaglenie-przekazanie"]).toMatchObject({ amount: 7, basis: "art. 37 § 4 KPA", authority: true });
+    expect(byId["kpa-ponaglenie-rozpatrzenie"]).toMatchObject({ amount: 7, basis: "art. 37 § 5 KPA", authority: true });
+    expect(DEADLINE_PRESETS.filter((preset) => preset.authority).every((preset) => preset.eventLabel)).toBe(true);
   });
 });

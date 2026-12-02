@@ -11,8 +11,8 @@
 // - art. 131¹a § 2 KPC: a letter placed in the portal informacyjny with no confirmation of delivery
 //   is delivered 14 days after the date it was placed.
 // Administrative procedure (raport 29.11.2026: "terminy organu, liczenie terminów"), from the local
-// ELI copy (KPA t.j. Dz.U. 2025 poz. 1691, PPSA t.j. Dz.U. 2026 poz. 143, read 2026-12-01; live ELI
-// did not answer that day):
+// ELI (KPA t.j. Dz.U. 2025 poz. 1691, PPSA t.j. Dz.U. 2026 poz. 143, checked in ELI 2026-12-02; the
+// amendment Dz.U. 2026 poz. 846 art. 10 changes only a reference in art. 53 § 1 PPSA):
 // - art. 57 § 1-3a KPA: the day of the event is not counted; weeks, months and years end as in KC;
 //   § 4: an end on a statutory day off or a Saturday moves to the next day that is neither;
 // - art. 83 § 1 PPSA: deadlines are counted under civil law; § 2: the same move as art. 57 § 4 KPA.
@@ -243,8 +243,8 @@ export const DEADLINE_PRESETS: DeadlinePreset[] = [
   { id: "kpa-odwolanie", label: N_("Odwołanie od decyzji (od doręczenia albo ustnego ogłoszenia)"), amount: 14, unit: "DAYS", basis: "art. 129 § 2 KPA", procedure: "KPA", note: N_("Przepisy szczególne mogą przewidywać inny termin (art. 129 § 3 KPA).") },
   { id: "kpa-zazalenie", label: N_("Zażalenie na postanowienie (od doręczenia albo ustnego ogłoszenia)"), amount: 7, unit: "DAYS", basis: "art. 141 § 2 KPA", procedure: "KPA" },
   { id: "ppsa-skarga", label: N_("Skarga do sądu administracyjnego (od doręczenia rozstrzygnięcia)"), amount: 30, unit: "DAYS", basis: "art. 53 § 1 PPSA", procedure: "PPSA" },
-  { id: "kpa-zalatwienie", label: N_("Organ: załatwienie sprawy wymagającej postępowania wyjaśniającego"), amount: 1, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA). Po upływie terminu strona może wnieść ponaglenie (art. 37 § 1 KPA).") },
-  { id: "kpa-zalatwienie-skomplikowana", label: N_("Organ: załatwienie sprawy szczególnie skomplikowanej"), amount: 2, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA).") },
+  { id: "kpa-zalatwienie", label: N_("Organ: załatwienie sprawy wymagającej postępowania wyjaśniającego"), amount: 1, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów doręczania przez publiczną usługę hybrydową, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA). Po upływie terminu strona może wnieść ponaglenie (art. 37 § 1 KPA).") },
+  { id: "kpa-zalatwienie-skomplikowana", label: N_("Organ: załatwienie sprawy szczególnie skomplikowanej"), amount: 2, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów doręczania przez publiczną usługę hybrydową, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA).") },
   { id: "kpa-odwolawcze", label: N_("Organ odwoławczy: załatwienie sprawy (od otrzymania odwołania)"), amount: 1, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania odwołania przez organ"), authority: true },
   { id: "kpa-ponaglenie-przekazanie", label: N_("Organ: przekazanie ponaglenia organowi wyższego stopnia"), amount: 7, unit: "DAYS", basis: "art. 37 § 4 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania ponaglenia"), authority: true },
   { id: "kpa-ponaglenie-rozpatrzenie", label: N_("Organ wyższego stopnia: rozpatrzenie ponaglenia"), amount: 7, unit: "DAYS", basis: "art. 37 § 5 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania ponaglenia"), authority: true }

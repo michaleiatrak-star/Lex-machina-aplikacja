@@ -98,7 +98,7 @@ export function DeadlineCalculatorCard({
   }
 
   return (
-    <div className="chat-card matter-compact-row">
+    <div className="lx-panel chat-card matter-compact-row">
       <span className="matter-compact-heading" title={t("Liczenie terminów procesowych z dniami wolnymi")}>
         <strong>{t("Kalkulator terminów")}</strong>
       </span>
@@ -117,7 +117,7 @@ export function DeadlineCalculatorCard({
             if (click.target === click.currentTarget) setOpen(false);
           }}
         >
-          <section className="chat-card matter-section-dialog deadline-calculator">
+          <section className="lx-panel chat-card matter-section-dialog deadline-calculator">
             <div className="matter-section-dialog-head">
               <div>
                 <p className="eyebrow">{t("Kalkulator terminów")}</p>
@@ -128,7 +128,11 @@ export function DeadlineCalculatorCard({
               </Button>
             </div>
             <p className="matter-collapsible-hint">
-              {t("Termin liczą reguły kodeksu (art. 111, 112 i 115 KC w zw. z art. 165 § 1 KPC) z dniami wolnymi od pracy i sobotami, nie model językowy. Sprawdź wynik przed dodaniem.")}
+              {procedure === "KPA"
+                ? t("Termin liczą reguły art. 57 § 1-4 KPA z dniami wolnymi od pracy i sobotami, nie model językowy. Sprawdź wynik przed dodaniem.")
+                : procedure === "PPSA"
+                  ? t("Termin liczą reguły prawa cywilnego (art. 83 § 1 PPSA) z przesunięciem z art. 83 § 2 PPSA, z dniami wolnymi od pracy i sobotami, nie model językowy. Sprawdź wynik przed dodaniem.")
+                  : t("Termin liczą reguły kodeksu (art. 111, 112 i 115 KC w zw. z art. 165 § 1 KPC) z dniami wolnymi od pracy i sobotami, nie model językowy. Sprawdź wynik przed dodaniem.")}
             </p>
             <div className="matter-schedule-form">
               <label className="deadline-field">
