@@ -1339,7 +1339,9 @@ export const nilAdapter = {
         const waiting = db.state("NIL:waiting");
         const state = db.state("NIL");
         const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
-        return waiting ? `${base}; ${NIL_WAITING}` : base;
+        const viewOnly = db.state("NIL:VIEWONLY")?.count ?? 0;
+        const blocked = viewOnly ? `; bez treści ${viewOnly} (NIL udostępnia folder tylko do podglądu, bez pobierania: w bazie nazwa, data i odnośnik do podglądu)` : "";
+        return (waiting ? `${base}; ${NIL_WAITING}` : base) + blocked;
     },
     async run(ctx) {
         const wait = () => {
@@ -1349,13 +1351,13 @@ export const nilAdapter = {
         // The folder is shared by an "anyone with the link" link: opening the link gives a guest session
         // (FedAuth cookie, kept in the run's jar) on which the REST API lists and serves the files (live
         // check 2026-12-02). The user's window is needed only when that link stops answering.
-        const session = lawSourceSessionHeaders(NIL_HOST);
-        if (!session) {
-            const guest = await ctx.get(NIL_SHARE_LINK).catch(() => null);
-            if (!guest)
-                return wait();
-            await guest.arrayBuffer().catch(() => undefined);
-        }
+        // The link first, the window's session only when the link does not answer: the window's cookie
+        // header replaced the link's guest cookie and an expired window session stopped the run.
+        const guest = await ctx.get(NIL_SHARE_LINK).catch(() => null);
+        await guest?.arrayBuffer().catch(() => undefined);
+        const session = guest ? null : lawSourceSessionHeaders(NIL_HOST);
+        if (!guest && !session)
+            return wait();
         const headers = { ...(session ?? {}), accept: "application/json;odata=nometadata" };
         try {
             // The whole folders with their subfolders (courts, years): the portal has no search, so the
@@ -1378,12 +1380,22 @@ export const nilAdapter = {
                         return;
                     if (ctx.db.has("NIL", file.ServerRelativeUrl))
                         continue;
-                    const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
-                    if (!reply)
-                        continue;
-                    const bytes = new Uint8Array(await reply.arrayBuffer());
-                    const isPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-                    const text = isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
+                    // The folder is shared "view only, block download" (live check 2026-12-02: listing 200, every
+                    // download path E_ACCESSDENIED, no OpenItems right): the ruling is catalogued with its name,
+                    // date and viewer link, without text. The block is NIL's choice and is not worked around.
+                    let bytes = null;
+                    try {
+                        const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
+                        bytes = reply ? new Uint8Array(await reply.arrayBuffer()) : null;
+                    }
+                    catch (error) {
+                        if (!/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error)))
+                            throw error;
+                        const blocked = ctx.db.state("NIL:VIEWONLY")?.count ?? 0;
+                        ctx.db.saveState("NIL:VIEWONLY", { count: blocked + 1 });
+                    }
+                    const isPdf = !!bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+                    const text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
                     const name = file.Name.replace(/\.(pdf|docx?)$/iu, "");
                     ctx.store({
                         source: "NIL", sourceId: file.ServerRelativeUrl, court, courtType: "DISCIPLINARY", division: folder,
@@ -1649,7 +1661,13 @@ export const knfAdapter = {
 // session the user opened in the application's window (as RPO).
 export const RF_HOST = "rf.gov.pl";
 // The lists moved (user 2026-12-02: the old address opened a 404 page in the window).
-export const RF_LISTS = ["https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/", "https://rf.gov.pl/edukacja/baza-wiedzy/analizy-i-raporty/"];
+// The current "istotne poglądy" page is one article with examples, not a register (user 2026-12-02):
+// the opinions themselves are in the archive below; RF's motions to the Supreme Court are added.
+export const RF_LISTS = [
+    "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
+    "https://rf.gov.pl/edukacja/baza-wiedzy/analizy-i-raporty/",
+    "https://rf.gov.pl/dla-klientow/wnioski-o-uchwale-sadu-najwyzszego/"
+];
 // The archive (archiwum.rf.gov.pl) is not behind the check: its opinions, analyses and positions
 // (PDF) are read without the user's window, before the current site.
 export const RF_ARCHIVE_SEEDS = [
