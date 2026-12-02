@@ -10,6 +10,13 @@
 // - ustawa o dniach wolnych od pracy, art. 1 (t.j. Dz.U. 2025 poz. 296): the days off and Sundays;
 // - art. 131¹a § 2 KPC: a letter placed in the portal informacyjny with no confirmation of delivery
 //   is delivered 14 days after the date it was placed.
+// Administrative procedure (raport 29.11.2026: "terminy organu, liczenie terminów"), from the local
+// ELI (KPA t.j. Dz.U. 2025 poz. 1691, PPSA t.j. Dz.U. 2026 poz. 143, checked in ELI 2026-12-02; the
+// amendment Dz.U. 2026 poz. 846 art. 10 changes only a reference in art. 53 § 1 PPSA):
+// - art. 57 § 1-3a KPA: the day of the event is not counted; weeks, months and years end as in KC;
+//   § 4: an end on a statutory day off or a Saturday moves to the next day that is neither;
+// - art. 83 § 1 PPSA: deadlines are counted under civil law; § 2: the same move as art. 57 § 4 KPA.
+// The arithmetic is the same in all three; the provisions cited for each step differ.
 
 import { N_, t } from "./i18n.js";
 
@@ -129,10 +136,14 @@ export type DeadlineResult = {
   steps: DeadlineStep[];
 };
 
+export type Procedure = "KPC" | "KPA" | "PPSA";
+
 export type DeadlineInput = {
   event: string;
   amount: number;
   unit: TermUnit;
+  // Which procedure's rules are cited (the count is the same): KPC by default.
+  procedure?: Procedure;
   // The event is a letter placed in the portal informacyjny with no confirmation of delivery:
   // `event` is the date it was placed (art. 131¹a § 2 KPC).
   portalPlaced?: boolean;
@@ -158,6 +169,24 @@ export function formatDate(date: string): string {
   return `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
 }
 
+const BASES: Record<Procedure, { firstDay: string; end: Record<TermUnit, string>; dayOff: string }> = {
+  KPC: {
+    firstDay: "art. 111 § 2 KC w zw. z art. 165 § 1 KPC",
+    end: { DAYS: "art. 111 § 1 KC", WEEKS: "art. 112 KC", MONTHS: "art. 112 KC", YEARS: "art. 112 KC" },
+    dayOff: "art. 115 KC"
+  },
+  KPA: {
+    firstDay: "art. 57 § 1 KPA",
+    end: { DAYS: "art. 57 § 1 KPA", WEEKS: "art. 57 § 2 KPA", MONTHS: "art. 57 § 3 KPA", YEARS: "art. 57 § 3a KPA" },
+    dayOff: "art. 57 § 4 KPA"
+  },
+  PPSA: {
+    firstDay: "art. 111 § 2 KC w zw. z art. 83 § 1 PPSA",
+    end: { DAYS: "art. 111 § 1 KC w zw. z art. 83 § 1 PPSA", WEEKS: "art. 112 KC w zw. z art. 83 § 1 PPSA", MONTHS: "art. 112 KC w zw. z art. 83 § 1 PPSA", YEARS: "art. 112 KC w zw. z art. 83 § 1 PPSA" },
+    dayOff: "art. 83 § 2 PPSA"
+  }
+};
+
 /** The deadline with each step of the count and its provision. */
 export function computeDeadline(input: DeadlineInput): DeadlineResult {
   parse(input.event);
@@ -170,18 +199,20 @@ export function computeDeadline(input: DeadlineInput): DeadlineResult {
       basis: "art. 131¹a § 2 KPC"
     });
   }
-  steps.push({ text: t("Dnia doręczenia ({date}) nie wlicza się do terminu.", { date: formatDate(from) }), basis: "art. 111 § 2 KC w zw. z art. 165 § 1 KPC" });
+  const procedure = input.procedure ?? "KPC";
+  const basis = BASES[procedure];
+  steps.push({ text: t("Dnia zdarzenia ({date}) nie wlicza się do terminu.", { date: formatDate(from) }), basis: basis.firstDay });
   const nominalEnd = termEnd(from, input.amount, input.unit);
   steps.push({
     text: t("Termin {term}: ostatni dzień {date}.", { term: termLabel(input.amount, input.unit), date: formatDate(nominalEnd) }),
-    basis: input.unit === "DAYS" ? "art. 111 § 1 KC" : "art. 112 KC"
+    basis: basis.end[input.unit]
   });
   let end = nominalEnd;
   for (let guard = 0; guard < 14; guard += 1) {
     const reason = nonWorkingReason(end);
     if (!reason) break;
     const next = addDays(end, 1);
-    steps.push({ text: t("{date} to {reason}: koniec terminu przesuwa się na {next}.", { date: formatDate(end), reason, next: formatDate(next) }), basis: "art. 115 KC" });
+    steps.push({ text: t("{date} to {reason}: koniec terminu przesuwa się na {next}.", { date: formatDate(end), reason, next: formatDate(next) }), basis: basis.dayOff });
     end = next;
   }
   steps.push({ text: t("Termin upływa {date} ({day}).", { date: formatDate(end), day: weekdayName(end) }), basis: "" });
@@ -189,9 +220,32 @@ export function computeDeadline(input: DeadlineInput): DeadlineResult {
 }
 
 /** Common deadlines; each wording read in the local ELI copy of KPC (t.j. Dz.U. 2026 poz. 468). */
-export const DEADLINE_PRESETS: Array<{ id: string; label: string; amount: number; unit: TermUnit; basis: string }> = [
+export type DeadlinePreset = {
+  id: string;
+  label: string;
+  amount: number;
+  unit: TermUnit;
+  basis: string;
+  procedure?: Procedure;
+  // What the count starts from, when it is not a delivery.
+  eventLabel?: string;
+  // The deadline binds the authority, not the party.
+  authority?: boolean;
+  note?: string;
+};
+
+export const DEADLINE_PRESETS: DeadlinePreset[] = [
   { id: "apelacja", label: N_("Apelacja (od doręczenia wyroku z uzasadnieniem)"), amount: 2, unit: "WEEKS", basis: "art. 369 § 1 KPC" },
   { id: "zazalenie", label: N_("Zażalenie (od doręczenia postanowienia z uzasadnieniem)"), amount: 1, unit: "WEEKS", basis: "art. 394 § 2 KPC" },
   { id: "sprzeciw-zaoczny", label: N_("Sprzeciw od wyroku zaocznego"), amount: 2, unit: "WEEKS", basis: "art. 344 § 1 KPC" },
-  { id: "sprzeciw-nakaz", label: N_("Sprzeciw od nakazu zapłaty (postępowanie upominawcze, doręczenie w kraju)"), amount: 2, unit: "WEEKS", basis: "art. 480² § 1 pkt 1 KPC" }
+  { id: "sprzeciw-nakaz", label: N_("Sprzeciw od nakazu zapłaty (postępowanie upominawcze, doręczenie w kraju)"), amount: 2, unit: "WEEKS", basis: "art. 480² § 1 pkt 1 KPC" },
+  // Administrative procedure (KPA t.j. Dz.U. 2025 poz. 1691; PPSA t.j. Dz.U. 2026 poz. 143).
+  { id: "kpa-odwolanie", label: N_("Odwołanie od decyzji (od doręczenia albo ustnego ogłoszenia)"), amount: 14, unit: "DAYS", basis: "art. 129 § 2 KPA", procedure: "KPA", note: N_("Przepisy szczególne mogą przewidywać inny termin (art. 129 § 3 KPA).") },
+  { id: "kpa-zazalenie", label: N_("Zażalenie na postanowienie (od doręczenia albo ustnego ogłoszenia)"), amount: 7, unit: "DAYS", basis: "art. 141 § 2 KPA", procedure: "KPA" },
+  { id: "ppsa-skarga", label: N_("Skarga do sądu administracyjnego (od doręczenia rozstrzygnięcia)"), amount: 30, unit: "DAYS", basis: "art. 53 § 1 PPSA", procedure: "PPSA" },
+  { id: "kpa-zalatwienie", label: N_("Organ: załatwienie sprawy wymagającej postępowania wyjaśniającego"), amount: 1, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów doręczania przez publiczną usługę hybrydową, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA). Po upływie terminu strona może wnieść ponaglenie (art. 37 § 1 KPA).") },
+  { id: "kpa-zalatwienie-skomplikowana", label: N_("Organ: załatwienie sprawy szczególnie skomplikowanej"), amount: 2, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data wszczęcia postępowania"), authority: true, note: N_("Do terminu nie wlicza się terminów na czynności, okresów doręczania przez publiczną usługę hybrydową, okresów zawieszenia, mediacji i opóźnień z winy strony albo z przyczyn niezależnych od organu (art. 35 § 5 KPA).") },
+  { id: "kpa-odwolawcze", label: N_("Organ odwoławczy: załatwienie sprawy (od otrzymania odwołania)"), amount: 1, unit: "MONTHS", basis: "art. 35 § 3 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania odwołania przez organ"), authority: true },
+  { id: "kpa-ponaglenie-przekazanie", label: N_("Organ: przekazanie ponaglenia organowi wyższego stopnia"), amount: 7, unit: "DAYS", basis: "art. 37 § 4 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania ponaglenia"), authority: true },
+  { id: "kpa-ponaglenie-rozpatrzenie", label: N_("Organ wyższego stopnia: rozpatrzenie ponaglenia"), amount: 7, unit: "DAYS", basis: "art. 37 § 5 KPA", procedure: "KPA", eventLabel: N_("Data otrzymania ponaglenia"), authority: true }
 ];

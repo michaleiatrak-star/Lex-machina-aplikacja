@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   accountModelIdForPrimarySource,
   canExecutePrimaryModel,
@@ -169,8 +169,14 @@ describe("primary model chat policy", () => {
 });
 
 describe("provider failure message", () => {
-  it("names Claude, always shows the code and the sanitized detail", async () => {
-    const { providerFailureMessage } = await import("./MatterChatApp.js");
+  // The first import of MatterChatApp loads the whole chat module graph (2.8 s to over 5 s on the
+  // Windows runner): loaded once here with its own limit, so each test times only its own check.
+  let providerFailureMessage: typeof import("./MatterChatApp.js").providerFailureMessage;
+  beforeAll(async () => {
+    ({ providerFailureMessage } = await import("./MatterChatApp.js"));
+  }, 60_000);
+
+  it("names Claude, always shows the code and the sanitized detail", () => {
     const message = providerFailureMessage(
       "anthropic-account",
       "ACCOUNT_SESSION_CLI_SPAWN_FAILED",
@@ -185,8 +191,7 @@ describe("provider failure message", () => {
     ).toContain("Codex");
   });
 
-  it("Gemini: odmowa bezpłatnego planu przez Google wskazuje klucz API", async () => {
-    const { providerFailureMessage } = await import("./MatterChatApp.js");
+  it("Gemini: odmowa bezpłatnego planu przez Google wskazuje klucz API", () => {
     const message = providerFailureMessage("google-account", "ACCOUNT_SESSION_PLAN_UNSUPPORTED");
     expect(message).toContain("Google Gemini · API");
     expect(message).toContain("ponowne logowanie nie pomoże");
