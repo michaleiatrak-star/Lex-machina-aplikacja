@@ -671,6 +671,62 @@ async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<s
     Ok(serde_json::json!({ "status": status, "contentType": content_type, "body": body, "error": error }))
 }
 
+// One page of a document shown by the source's own viewer, read from the viewer's canvas: NIL shares
+// its rulings "view only" (no download), so the page the user can see is taken as a picture for OCR
+// (user 2026-12-02). Page 1 waits for the viewer; a later page presses its "next page" button.
+fn window_capture_script(id: u64, page: u32) -> String {
+    format!(
+        "(async()=>{{const send=(a)=>window.__TAURI_INTERNALS__.invoke('law_source_window_result',Object.assign({{id:{id}}},a));\
+const sleep=(ms)=>new Promise((r)=>setTimeout(r,ms));const want={page};\
+try{{let canvas=null;for(let i=0;i<60&&!canvas;i++){{canvas=document.querySelector('canvas');if(!canvas)await sleep(500);}}\
+if(!canvas){{await send({{status:404,contentType:'',body:'',error:''}});return;}}\
+const live=()=>(document.querySelector('[aria-live]')||{{}}).textContent||'';\
+const box=document.querySelector('input[type=text]');const total=Number((/do\\s+(\\d+)/.exec(box?box.getAttribute('aria-label')||'':'')||[])[1]||0);\
+const on=(n)=>new RegExp('(?:Strona|stronie)\\\\s+'+n+'\\\\b').test(live());\
+if(want>1&&!on(want)){{if(total&&want>total){{await send({{status:404,contentType:'',body:'',error:''}});return;}}\
+const next=[...document.querySelectorAll('button')].find((b)=>/następnej strony/.test(b.getAttribute('aria-label')||''));\
+if(!next||next.disabled){{await send({{status:404,contentType:'',body:'',error:''}});return;}}\
+next.click();for(let i=0;i<40&&!on(want);i++)await sleep(500);if(!on(want)){{await send({{status:404,contentType:'',body:'',error:''}});return;}}}}\
+await sleep(want>1?2500:4000);canvas=document.querySelector('canvas');const data=canvas.toDataURL('image/png');\
+await send({{status:200,contentType:'image/png; pages='+total+'; page='+want,body:data.slice(data.indexOf(',')+1),error:''}});}}\
+catch(e){{await send({{status:0,contentType:'',body:'',error:String(e).slice(0,200)}});}}}})()"
+    )
+}
+
+/// One page of the document open in the law-source window, as a PNG of the viewer's canvas.
+#[tauri::command]
+async fn law_source_window_capture(app: tauri::AppHandle, page: u32) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(LAW_SOURCE_VERIFICATION_LABEL)
+        .ok_or_else(|| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    if page == 0 || page > 2000 {
+        return Err("LAW_SOURCE_PAGE_INVALID".to_string());
+    }
+    if page == 1 {
+        // The canvas is as sharp as the window is large and a minimized viewer does not draw: the
+        // window shows itself (not focused) at the screen's height, the page fitted in it.
+        let _ = window.unminimize();
+        if let Ok(Some(monitor)) = window.current_monitor() {
+            let scale = monitor.scale_factor();
+            let height = (f64::from(monitor.size().height) / scale * 0.9).max(700.0);
+            let _ = window.set_size(tauri::LogicalSize::new((height * 0.75).min(1400.0), height));
+        }
+    }
+    let id = WINDOW_PAGE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    window_pages().lock().map_err(|_| "LAW_SOURCE_WINDOW_BUSY".to_string())?.insert(id, sender);
+    if window.eval(&window_capture_script(id, page)).is_err() {
+        window_pages().lock().ok().map(|mut pages| pages.remove(&id));
+        return Err("LAW_SOURCE_WINDOW_FETCH_FAILED".to_string());
+    }
+    let answer = tauri::async_runtime::spawn_blocking(move || receiver.recv_timeout(std::time::Duration::from_secs(90)))
+        .await
+        .map_err(|_| "LAW_SOURCE_WINDOW_FETCH_FAILED".to_string())?;
+    window_pages().lock().ok().map(|mut pages| pages.remove(&id));
+    let (status, content_type, body, error) = answer.map_err(|_| "LAW_SOURCE_WINDOW_FETCH_TIMEOUT".to_string())?;
+    Ok(serde_json::json!({ "status": status, "contentType": content_type, "body": body, "error": error }))
+}
+
 /// The window's answer to law_source_window_fetch (called by the script it was given, nowhere else).
 #[tauri::command]
 fn law_source_window_result(
@@ -971,6 +1027,7 @@ pub fn run() {
                 law_source_verification_cookies,
                 law_source_verification_close,
                 law_source_window_fetch,
+                law_source_window_capture,
                 law_source_window_result,
                 runtime_start_status,
                 runtime_repair,

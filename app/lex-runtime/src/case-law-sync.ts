@@ -10,7 +10,7 @@ import type { ImageOcrEngine } from "./image-ingestion.js";
 import type { OcrEngine } from "./document-ingestion.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
-import { windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
+import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
@@ -1423,7 +1423,37 @@ const NIL_SHARE_LINK = `https://${NIL_HOST}/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLa
 const NIL_FOLDERS: Array<[string, string]> = [["NSL", "Naczelny Sąd Lekarski"], ["OSL", "Okręgowe sądy lekarskie"]];
 export const NIL_WAITING = "link do folderu NIL nie odpowiada; otwórz folder w oknie aplikacji (Baza orzeczeń → „Otwórz folder NIL”), pobieranie wznowi się samo na Twojej sesji";
 
-type NilFile = { Name: string; ServerRelativeUrl: string; TimeLastModified?: string };
+type NilFile = { Name: string; ServerRelativeUrl: string; TimeLastModified?: string; UniqueId?: string };
+// The view-only folder: PDFs still to be read from the viewer, Word files left without text, PDFs read.
+type NilViewOnly = { pending?: string[]; docs?: number; read?: number };
+const NIL_OCR_MAX_PAGES = 150;
+
+/**
+ * The text of a view-only PDF read from NIL's own viewer in the application's window: page by page
+ * as a picture of what the user sees there, then OCR (user 2026-12-02: "rób zrzuty i OCR"). Null
+ * without the desktop window or OCR; the ruling then waits for them.
+ */
+async function nilViewerText(ctx: SyncContext, file: NilFile): Promise<string | null> {
+  const ocr = caseLawImageOcr();
+  if (!ocr || !file.UniqueId || !/\.pdf$/iu.test(file.Name) || !windowPresent(NIL_HOST)) return null;
+  const viewer = `${NIL_SITE}/_layouts/15/embed.aspx?UniqueId=${file.UniqueId}`;
+  const pages: string[] = [];
+  try {
+    for (let page = 1; page <= NIL_OCR_MAX_PAGES; page += 1) {
+      ctx.requests += 1;
+      const shot = await requestWindowPage(NIL_HOST, viewer, 180_000, page);
+      if (shot.status !== 200 || !/^image\/png/u.test(shot.contentType)) break;
+      pages.push((await ocr.recognizeImage(shot.body, "image/png")).text);
+      const total = Number(/pages=(\d+)/u.exec(shot.contentType)?.[1] ?? 0);
+      if (total && page >= total) break;
+    }
+  } catch {
+    // The window was closed or a page did not come: the ruling waits for the next run.
+    return null;
+  }
+  const text = squeeze(pages.join("\n"));
+  return text.length > 40 ? text : null;
+}
 
 export const nilAdapter: SyncAdapter = {
   source: "NIL",
@@ -1432,8 +1462,13 @@ export const nilAdapter: SyncAdapter = {
     const waiting = db.state<{ at: string }>("NIL:waiting");
     const state = db.state<{ completedAt: string | null }>("NIL");
     const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
-    const viewOnly = db.state<{ count: number }>("NIL:VIEWONLY")?.count ?? 0;
-    const blocked = viewOnly ? `; bez treści ${viewOnly} (NIL udostępnia folder tylko do podglądu, bez pobierania: w bazie nazwa, data i odnośnik do podglądu)` : "";
+    const viewOnly = db.state<NilViewOnly>("NIL:VIEWONLY");
+    const pending = viewOnly?.pending?.length ?? 0;
+    const blocked = viewOnly
+      ? `; folder NIL tylko do podglądu (bez pobierania): odczytane z podglądu przez OCR ${viewOnly.read ?? 0}`
+        + (pending ? `, PDF czekające na okno NIL w aplikacji komputerowej ${pending}` : "")
+        + (viewOnly.docs ? `, DOCX/DOC bez treści ${viewOnly.docs} (podgląd Word Online nie daje się odczytać; w bazie nazwa i odnośnik)` : "")
+      : "";
     return (waiting ? `${base}; ${NIL_WAITING}` : base) + blocked;
   },
   async run(ctx) {
@@ -1451,6 +1486,8 @@ export const nilAdapter: SyncAdapter = {
     const session = guest ? null : lawSourceSessionHeaders(NIL_HOST);
     if (!guest && !session) return wait();
     const headers = { ...(session ?? {}), accept: "application/json;odata=nometadata" };
+    const state: NilViewOnly = ctx.db.state<NilViewOnly>("NIL:VIEWONLY") ?? {};
+    const pending = new Set(state.pending ?? []);
     try {
       // The whole folders with their subfolders (courts, years): the portal has no search, so the
       // catalogue is read folder by folder (user 2026-11-30: only the top folders were read).
@@ -1463,34 +1500,49 @@ export const nilAdapter: SyncAdapter = {
         for (const child of ((sub ? await sub.json() : {}) as { value?: Array<{ Name?: string; ServerRelativeUrl?: string }> }).value ?? []) {
           if (child.ServerRelativeUrl && child.Name && child.Name !== "Forms") queue.push([child.ServerRelativeUrl, court, `${folder}/${child.Name}`]);
         }
-        const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified&$top=5000`, { headers });
+        const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified,UniqueId&$top=5000`, { headers });
         const files = ((list ? await list.json() : {}) as { value?: NilFile[] }).value ?? [];
         for (const file of files) {
           if (!ctx.open) return;
-          if (ctx.db.has("NIL", file.ServerRelativeUrl)) continue;
+          const held = ctx.db.has("NIL", file.ServerRelativeUrl);
+          if (held && !pending.has(file.ServerRelativeUrl)) continue;
           // The folder is shared "view only, block download" (live check 2026-12-02: listing 200, every
-          // download path E_ACCESSDENIED, no OpenItems right): the ruling is catalogued with its name,
-          // date and viewer link, without text. The block is NIL's choice and is not worked around.
+          // download path E_ACCESSDENIED, no OpenItems right). A PDF is read from the viewer in the
+          // application's window (pictures of its pages, OCR); a Word file (Word Online, another site)
+          // is held with its name, date and viewer link.
           let bytes: Uint8Array | null = null;
-          try {
-            const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
-            bytes = reply ? new Uint8Array(await reply.arrayBuffer()) : null;
-          } catch (error) {
-            if (!/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) throw error;
-            const blocked = ctx.db.state<{ count: number }>("NIL:VIEWONLY")?.count ?? 0;
-            ctx.db.saveState("NIL:VIEWONLY", { count: blocked + 1 });
+          let viewOnly = held;
+          if (!held) {
+            try {
+              const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
+              bytes = reply ? new Uint8Array(await reply.arrayBuffer()) : null;
+            } catch (error) {
+              if (!/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) throw error;
+              viewOnly = true;
+            }
           }
           const isPdf = !!bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
-          const text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
+          let text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
+          if (viewOnly) {
+            const read = await nilViewerText(ctx, file);
+            if (read) {
+              text = read;
+              pending.delete(file.ServerRelativeUrl);
+              state.read = (state.read ?? 0) + 1;
+            } else if (/\.pdf$/iu.test(file.Name)) pending.add(file.ServerRelativeUrl);
+            else if (!held) state.docs = (state.docs ?? 0) + 1;
+            ctx.db.saveState("NIL:VIEWONLY", { ...state, pending: [...pending] });
+          }
           const name = file.Name.replace(/\.(pdf|docx?)$/iu, "");
-          ctx.store(
-            {
-              source: "NIL", sourceId: file.ServerRelativeUrl, court, courtType: "DISCIPLINARY", division: folder,
-              signatures: [disciplinarySignature(text.slice(0, 1500)) ?? name], date: rulingDate(text.slice(0, 3000)), kind: "orzeczenie sądu lekarskiego",
-              judges: [], keywords: [], legalBases: [], summary: null, url: `https://${NIL_HOST}${encodeURI(file.ServerRelativeUrl)}`, modified: file.TimeLastModified ?? null
-            },
-            text
-          );
+          const card: Card = {
+            source: "NIL", sourceId: file.ServerRelativeUrl, court, courtType: "DISCIPLINARY", division: folder,
+            signatures: [disciplinarySignature(text.slice(0, 1500)) ?? name], date: rulingDate(text.slice(0, 3000)), kind: "orzeczenie sądu lekarskiego",
+            judges: [], keywords: [], legalBases: [], summary: null, url: `https://${NIL_HOST}${encodeURI(file.ServerRelativeUrl)}`, modified: file.TimeLastModified ?? null
+          };
+          // A ruling held without text gets its text in place (store() would count it as its own duplicate).
+          if (held) {
+            if (text && ctx.db.upsert(card, text, [])) ctx.stored += 1;
+          } else ctx.store(card, text);
         }
       }
       ctx.db.saveState("NIL", { completedAt: ctx.now().toISOString() });
@@ -1960,6 +2012,10 @@ let imageOcrEngine: ImageOcrEngine | null = null;
 /** The picture OCR the sync was started with (case-law-zus.ts reads scans pasted into .doc files). */
 export function caseLawImageOcr(): ImageOcrEngine | null {
   return imageOcrEngine;
+}
+/** The picture OCR without a running sync (tests; a desktop that reads one source). */
+export function setCaseLawImageOcr(engine: ImageOcrEngine | null): void {
+  imageOcrEngine = engine;
 }
 let syncIntervalMs = 10 * 60 * 1000;
 let lastTickAt = 0;

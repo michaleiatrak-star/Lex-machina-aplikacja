@@ -7,7 +7,8 @@ import type { SyncFetch } from "../case-law-sync.js";
  * (the user's browser, on the session the user opened) to read the page on its own site and hand it
  * back. Desktop only: the window polls GET /api/case-law/window-pages while it is open.
  */
-export type WindowPageRequest = { id: number; host: string; url: string };
+// `capture`: the page of the document open in the source's viewer, as a picture (NIL, view only).
+export type WindowPageRequest = { id: number; host: string; url: string; capture?: number };
 export type WindowPage = { status: number; contentType: string; body: Uint8Array };
 
 const WAIT_MS = 150_000;
@@ -40,7 +41,7 @@ export function resolveWindowPage(id: number, page: { status: number; contentTyp
   return true;
 }
 
-export function requestWindowPage(host: string, url: string, waitMs = WAIT_MS): Promise<WindowPage> {
+export function requestWindowPage(host: string, url: string, waitMs = WAIT_MS, capture?: number): Promise<WindowPage> {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -48,7 +49,7 @@ export function requestWindowPage(host: string, url: string, waitMs = WAIT_MS): 
       reject(new Error("LAW_SOURCE_WINDOW_TIMEOUT"));
     }, waitMs);
     timer.unref?.();
-    pending.set(id, { request: { id, host, url }, resolve, reject, timer });
+    pending.set(id, { request: { id, host, url, ...(capture ? { capture } : {}) }, resolve, reject, timer });
   });
 }
 
