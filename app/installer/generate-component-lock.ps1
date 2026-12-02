@@ -2,8 +2,7 @@ param(
   [Parameter(Mandatory=$true)][string]$PayloadRoot,
   [Parameter(Mandatory=$true)][string]$Output,
   [bool]$NetworkRequiredAtInstall = $false,
-  [bool]$IncludeBundledVisualCppRuntime = $true,
-  [switch]$CoreOnly
+  [bool]$IncludeBundledVisualCppRuntime = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,8 +11,7 @@ $root = (Resolve-Path $PayloadRoot).Path
 # content changes from run to run, and their deep paths broke the offline install on Windows
 # (MAX_PATH 260 under %TEMP%: modelscope\...\__pycache__\...cpython-313.pyc).
 $files = Get-ChildItem -Path $root -File -Recurse |
-  Where-Object { $_.FullName -notin @((Join-Path $root "component-lock.json"), (Join-Path $root "component-lock.candidate.json")) } |
-  Where-Object { -not $CoreOnly -or -not $_.FullName.StartsWith((Join-Path $root "models") + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) } |
+  Where-Object { $_.FullName -ne (Join-Path $root "component-lock.json") } |
   Where-Object { $_.FullName -notmatch '\\__pycache__\\' -and $_.Extension -ne '.pyc' } |
   Sort-Object FullName
 
@@ -32,14 +30,10 @@ $components = @(
   @{ id="python-runtime"; path="python"; required=$true },
   @{ id="lex-runtime"; path="app"; required=$true },
   @{ id="legal-corpus"; path="corpus"; required=$true },
+  @{ id="paddle-ocr-pl"; path="models/paddle"; required=$true },
+  @{ id="stanza-pl-ner"; path="models/stanza"; required=$true },
   @{ id="runtime-sidecar"; path="lex-runtime-sidecar.exe"; required=$true }
 )
-if (-not $CoreOnly) {
-  $components += @(
-    @{ id="paddle-ocr-pl"; path="models/paddle"; required=$true },
-    @{ id="stanza-pl-ner"; path="models/stanza"; required=$true }
-  )
-}
 if ($IncludeBundledVisualCppRuntime) {
   $components += @{ id="visual-cpp-runtime"; path="prerequisites/vc_redist.x64.exe"; required=$true }
 }
@@ -88,8 +82,6 @@ $lock = [ordered]@{
   sourceCommit = if ($env:GITHUB_SHA) { $env:GITHUB_SHA } else { "LOCAL_BUILD" }
   sourceRepository = "michaleiatrak-star/Lex-Machina"
   networkRequiredAtInstall = $NetworkRequiredAtInstall
-  setupTier = if ($CoreOnly) { "base" } else { "full" }
-  documentToolsReady = -not $CoreOnly
   runtimeNetworkRequiredAfterBootstrap = $false
   optionalNetworkActionsAfterInstall = @(
     "LOCAL_AI_PROVISIONING",

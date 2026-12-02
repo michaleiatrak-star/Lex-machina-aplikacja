@@ -5,7 +5,7 @@ downloaded components (node, python, models) in the components root; the lock
 lives in the components root. Paths under node/, python/ and models/ belong to
 the components root, all other paths to the code root (runtime_sidecar.rs).
 
-Usage: generate-component-lock.py <code-root> <components-root> [base|candidate]
+Usage: generate-component-lock.py <code-root> <components-root>
 """
 
 from __future__ import annotations
@@ -50,16 +50,14 @@ def entries(root: Path, top: str) -> list[dict[str, object]]:
 
 
 def main() -> int:
-    mode = sys.argv[3] if len(sys.argv) == 4 else None
-    if len(sys.argv) not in (3, 4) or mode not in (None, "base", "candidate"):
+    if len(sys.argv) != 3:
         print("COMPONENT_LOCK_USAGE_ERROR", file=sys.stderr)
         return 2
     code_root = Path(sys.argv[1]).resolve()
     components_root = Path(sys.argv[2]).resolve()
 
-    base = mode == "base"
     files: list[dict[str, object]] = []
-    for top in (("node", "python") if base else COMPONENT_DIRS):
+    for top in COMPONENT_DIRS:
         files += entries(components_root, top)
     for top in CODE_DIRS + CODE_FILES:
         if (code_root / top).exists():
@@ -71,10 +69,10 @@ def main() -> int:
         ("python-runtime", "python"),
         ("lex-runtime", "app"),
         ("legal-corpus", "corpus"),
+        ("paddle-ocr-pl", "models/paddle"),
+        ("stanza-pl-ner", "models/stanza"),
         ("runtime-sidecar", "lex-runtime-sidecar"),
     ]
-    if not base:
-        components += [("paddle-ocr-pl", "models/paddle"), ("stanza-pl-ner", "models/stanza")]
     rows = []
     for component_id, relative in components:
         members = [row for row in files if row["path"] == relative or str(row["path"]).startswith(relative + "/")]
@@ -100,9 +98,7 @@ def main() -> int:
         "target": "macos-arm64",
         "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
         "sourceRepository": "michaleiatrak-star/Lex-Machina",
-        "networkRequiredAtInstall": False,
-        "setupTier": "base" if base else "full",
-        "documentModels": {key: manifest["models"].get(key) for key in ("paddle", "stanza")},
+        "networkRequiredAtInstall": True,
         "runtimeNetworkRequiredAfterBootstrap": False,
         "optionalNetworkActionsAfterInstall": [
             "ACCOUNT_SESSION_CLIENT_PROVISIONING",
@@ -118,11 +114,7 @@ def main() -> int:
         "components": rows,
         "files": files,
     }
-    filename = {
-        "base": "base-component-lock.json",
-        "candidate": "component-lock.candidate.json",
-    }.get(mode, "component-lock.json")
-    target = components_root / filename
+    target = components_root / "component-lock.json"
     temporary = target.with_suffix(".json.tmp")
     temporary.write_text(json.dumps(lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     temporary.replace(target)

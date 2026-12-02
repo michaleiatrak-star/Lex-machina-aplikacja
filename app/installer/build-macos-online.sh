@@ -1,7 +1,7 @@
 #!/bin/bash
 # Builds the macOS (Apple silicon) online installer:
 #   Lex Machina.app (Tauri) with the thin runtime payload in Contents/Resources/runtime,
-#   ad-hoc signed (no Apple Developer ID), wrapped in a passive .pkg.
+#   ad-hoc signed (no Apple Developer ID), wrapped in a .pkg that opens the app.
 #   The native preparation window runs macos-online-bootstrap.sh as the user.
 # Usage: build-macos-online.sh <output.pkg>
 # LEX_MACOS_OFFLINE=1: the offline package - Node, Python, the Python packages and the OCR/NER
@@ -15,13 +15,6 @@ DESKTOP="$REPO/app/lex-desktop"
 TAURI="$DESKTOP/src-tauri"
 PAYLOAD="$TAURI/runtime"
 WORK="$(mktemp -d)"
-trap 'rm -rf "$WORK"' EXIT
-variant=online
-case "${LEX_MACOS_OFFLINE:-0}" in
-  0) ;;
-  1) variant=offline ;;
-  *) echo "INVALID_MACOS_INSTALLER_VARIANT" >&2; exit 1 ;;
-esac
 
 [ "$(uname -s)" = "Darwin" ] || { echo "macOS installer must be built on macOS" >&2; exit 1; }
 
@@ -64,7 +57,7 @@ cp -R "$REPO/app/privacy" "$PAYLOAD/privacy"
 cp -R "$REPO/app/storage" "$PAYLOAD/storage"
 cp -R "$REPO/Wersja rozwojowa rozpakowana" "$PAYLOAD/corpus"
 # The ELI copy of the acts the act maps name (built once by the release workflow).
-if [ "$variant" = offline ] && [ -f "$REPO/core-law-seed/index.json" ]; then
+if [ -f "$REPO/core-law-seed/index.json" ]; then
   cp -R "$REPO/core-law-seed" "$PAYLOAD/core-law-seed"
   echo "core-law-seed: $(ls "$REPO/core-law-seed" | wc -l) files"
 else
@@ -88,7 +81,7 @@ for file in macos-online-bootstrap.sh macos-component-state.py macos-model-state
   cp "$INSTALLER/$file" "$PAYLOAD/bootstrap/$file"
 done
 chmod +x "$PAYLOAD/bootstrap/macos-online-bootstrap.sh"
-if [ "$variant" = offline ]; then
+if [ "${LEX_MACOS_OFFLINE:-0}" = 1 ]; then
   bash "$INSTALLER/prepare-macos-offline.sh" "$PAYLOAD"
 fi
 
@@ -107,6 +100,11 @@ for required in app/dist/http/server.js app/web/index.html lex-runtime-sidecar r
   bootstrap/macos-online-bootstrap.sh bootstrap/generate-component-lock.py corpus/prawny-router-v3/SKILL.md; do
   [ -e "$RUNTIME/$required" ] || { echo "PAYLOAD_REQUIRED_FILE_MISSING:$required" >&2; exit 1; }
 done
+if [ "${LEX_MACOS_OFFLINE:-0}" = 1 ]; then
+  for required in offline/downloads offline/wheels offline/models/stanza/pl; do
+    [ -e "$RUNTIME/$required" ] || { echo "OFFLINE_PAYLOAD_MISSING:$required" >&2; exit 1; }
+  done
+fi
 chmod +x "$RUNTIME/lex-runtime-sidecar" "$RUNTIME/bootstrap/macos-online-bootstrap.sh"
 
 echo "[5/6] Ad-hoc signature"
@@ -128,10 +126,9 @@ pkgbuild --root "$WORK/root" --component-plist "$WORK/components.plist" \
   --scripts "$WORK/scripts" --identifier pl.lexmachina.desktop --version "$VERSION" \
   --install-location / "$WORK/LexMachina-component.pkg"
 mkdir -p "$WORK/resources"
-welcome="$INSTALLER/macos/welcome.html"
-[ "$variant" != offline ] || welcome="$INSTALLER/macos/welcome-offline.html"
-cp "$welcome" "$WORK/resources/welcome.html"
+cp "$INSTALLER/macos/welcome.html" "$WORK/resources/welcome.html"
 productbuild --distribution "$INSTALLER/macos/distribution.xml" --package-path "$WORK" \
   --resources "$WORK/resources" "$OUTPUT"
-bash "$INSTALLER/verify-macos-package.sh" "$OUTPUT" "$variant"
+bash "$INSTALLER/verify-macos-package.sh" "$OUTPUT"
+rm -rf "$WORK"
 echo "Installer: $OUTPUT"

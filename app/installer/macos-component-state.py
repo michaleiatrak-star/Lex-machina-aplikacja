@@ -26,52 +26,19 @@ def healthy(root, lock, prefix):
     return True
 
 
-def can_retain_document_tools(root, manifest):
-    try:
-        lock = json.loads((root / 'component-lock.json').read_text())
-    except (OSError, ValueError):
-        return False
-    if lock.get('setupTier', 'full') != 'full':
-        return False
-    if any(lock.get('installerInputs', {}).get(name) != manifest['runtime'][name]
-           for name in ('node', 'python')):
-        return False
-    wanted = {key: manifest['models'].get(key) for key in ('paddle', 'stanza')}
-    # Legacy installers pinned these Stanza settings implicitly.
-    if lock.get('documentModels', {**wanted, 'stanza': {'language': 'pl', 'processors': 'tokenize,ner'}}) != wanted:
-        return False
-    prefixes = [f'models/paddle/official_models/{name}' for name in wanted['paddle']]
-    if not all(healthy(root, lock, prefix) for prefix in [*prefixes, 'models/stanza']):
-        return False
-    rows = {row['path'] for row in lock.get('files', [])}
-    if not all(f'{prefix}/{file}' in rows for prefix in prefixes
-               for file in ('inference.pdiparams', 'inference.yml')):
-        return False
-    return all(any(name.startswith(f'models/stanza/pl/{kind}/') and name.endswith('.pt') for name in rows)
-               for kind in ('tokenize', 'ner', 'pretrain'))
-
-
 def main():
     root, manifest_path, component = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     try:
+        lock = json.loads((root / 'component-lock.json').read_text())
         manifest = json.loads(manifest_path.read_text())
     except (OSError, ValueError):
         return 1
-    if component == 'retain-document-tools':
-        return 0 if can_retain_document_tools(root, manifest) else 1
-    desired = manifest['runtime'].get(component)
-    for receipt in ('component-lock.json', 'base-component-lock.json'):
-        try:
-            lock = json.loads((root / receipt).read_text())
-        except (OSError, ValueError):
-            continue
-        previous = lock.get('installerInputs', {})
-        if component in previous and previous[component] != desired:
-            continue
-        if healthy(root, lock, component):
-            return 0
-    return 1
-
+    # New installations bind their receipts to the desired component definitions as well.
+    previous = lock.get('installerInputs', {})
+    desired = manifest['runtime'].get(component) if component in ('node', 'python') else None
+    if component in previous and previous[component] != desired:
+        return 1
+    return 0 if healthy(root, lock, component) else 1
 
 if __name__ == '__main__':
     sys.exit(main())
