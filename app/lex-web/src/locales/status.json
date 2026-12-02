@@ -48,8 +48,8 @@
   },
   "en": {
    "całość": 111,
-   "częściowo": 16,
-   "wcale": 5
+   "częściowo": 17,
+   "wcale": 4
   },
   "de": {
    "całość": 63,
@@ -1280,13 +1280,13 @@
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 71,
+   "translatable": 72,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 0,
     "da": 0,
     "de": 0,
-    "en": 0,
+    "en": 1,
     "es": 0,
     "et": 0,
     "fi": 0,
@@ -1303,7 +1303,7 @@
    },
    "state": {
     "pl": "całość",
-    "en": "wcale",
+    "en": "częściowo",
     "de": "wcale",
     "fr": "wcale",
     "it": "wcale",
