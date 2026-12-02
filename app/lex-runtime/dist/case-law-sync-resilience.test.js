@@ -115,3 +115,44 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
         expect(db.state("SP")).toMatchObject({ phase: "FULL", day: "1950-01-01" });
     });
 });
+describe("Dzienniki urzędowe województw (DZU): prawo miejscowe i rozstrzygnięcia nadzorcze", () => {
+    it("reads a year page by page, PascalCase hosts too, with the text of supervisory decisions", async () => {
+        const { dzuAdapter, dzuItems } = await import("./case-law-sync.js");
+        expect(dzuItems({ Items: [{ Pos: 7, Type: "Uchwała", Title: "Uchwała nr X", Status: "obowiązujący" }], TotalCount: 1 })).toMatchObject({ total: 1, items: [{ pos: 7, type: "Uchwała" }] });
+        const db = database();
+        const seen = [];
+        const fetcher = async (url) => {
+            const target = String(url);
+            seen.push(target);
+            if (target.includes("/text.pdf"))
+                return new Response("<p>Rozstrzygnięcie nadzorcze stwierdzające nieważność uchwały</p>", { headers: { "content-type": "text/html" } });
+            if (target.includes("edzienniki.duw.pl/api/eli/acts/POL_WOJ_DS/2026")) {
+                return Response.json({ items: [
+                        { pos: 2, type: "Rozstrzygnięcie nadzorcze", title: "Rozstrzygnięcie nadzorcze nr 1 Wojewody", status: "obowiązujący", promulgation: "2026-11-17T15:58:51" },
+                        { pos: 1, type: "Uchwała", title: "Uchwała nr XXX Rady Miejskiej w sprawie opłaty targowej", status: "stwierdzono nieważność aktu", promulgation: "2026-11-10T00:00:00" }
+                    ], totalCount: 2 });
+            }
+            return Response.json({ items: [], totalCount: 0 });
+        };
+        const run = await runAdapter(dzuAdapter, db, fetcher, 4, 0, now);
+        expect(run.error).toBeUndefined();
+        expect(db.count("DZU")).toBe(2);
+        expect(seen.filter((url) => url.endsWith("/text.pdf"))).toEqual(["https://edzienniki.duw.pl/api/eli/acts/POL_WOJ_DS/2026/2/text.pdf"]);
+        expect(seen.every((url) => !url.includes("limit=100000"))).toBe(true);
+        expect(dzuAdapter.progress(db)).toMatch(/pełne pobieranie: rok 2026/u);
+    });
+});
+describe("CBOSA: only the 'nie znaleziono' page is a verified zero (contract after prawo-pl-eli)", () => {
+    it("a page without the counter ends the run and keeps the place; the empty-result page skips the month", async () => {
+        const { cbosaAdapter, cbosaCount, cbosaFinality } = await import("./case-law-sync.js");
+        expect(cbosaCount("<p>Znaleziono 12 orzeczeń, Str. 1 z 2</p>")).toBe(12);
+        expect(cbosaCount('<div class="warning">Nie znaleziono orzeczeń spełniających podany warunek!</div>')).toBe(0);
+        expect(() => cbosaCount('<div class="warning">Błąd przy szukaniu orzeczeń</div>')).toThrow(/CBOSA_PAGE_UNKNOWN/u);
+        expect(cbosaFinality("<td>2018-06-06</td><td style=\"font-style: italic;\">orzeczenie nieprawomocne</td>")).toBe("orzeczenie nieprawomocne");
+        const db = database();
+        db.saveState("CBOSA", { phase: "FULL", day: "2024-01-01", page: 1, since: null });
+        const run = await runAdapter(cbosaAdapter, db, async () => new Response('<div class="warning">Błąd przy szukaniu orzeczeń</div>'), 10, 0, now);
+        expect(run.error).toMatch(/CBOSA_PAGE_UNKNOWN/u);
+        expect(db.state("CBOSA")?.day).toBe("2024-01-01");
+    });
+});
