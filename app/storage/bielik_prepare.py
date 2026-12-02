@@ -20,7 +20,10 @@ import urllib.request
 import zipfile
 
 TRAINING = ["transformers", "peft", "datasets", "accelerate", "huggingface_hub", "sentencepiece", "protobuf", "gguf"]
-TORCH_CUDA_INDEX = "https://download.pytorch.org/whl/cu124"
+# CUDA builds of torch, tried in order (user 2026-12-02: cu124 has no wheels for Python 3.14+ and stops at
+# torch 2.6, so pip found no version). cu126 serves Python 3.12-3.15 on Windows and Linux and runs on most
+# current NVIDIA drivers; cu130 is the newer line for the latest drivers (checked on the index 2026-12-02).
+TORCH_CUDA_INDEXES = ["https://download.pytorch.org/whl/cu126", "https://download.pytorch.org/whl/cu130"]
 
 
 def say(*parts):
@@ -32,9 +35,22 @@ def pip(*args):
 
 
 def packages(cuda):
-    say("packages", "torch")
-    if pip("torch", *(["--index-url", TORCH_CUDA_INDEX] if cuda else [])) != 0:
-        return "PREP_PIP_FAILED"
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    say("packages", f"Python {version} ({sys.executable})")
+    if cuda:
+        installed = False
+        for index in TORCH_CUDA_INDEXES:
+            say("packages", f"torch ({index.rsplit('/', 1)[-1]})")
+            if pip("torch", "--index-url", index) == 0:
+                installed = True
+                break
+        if not installed:
+            say("packages", f"brak torch z obsługą CUDA dla Pythona {version} (koła są dla Pythona 3.12–3.15 z 64-bitowym Windows albo Linuksem)")
+            return "PREP_TORCH_UNAVAILABLE"
+    else:
+        say("packages", "torch")
+        if pip("torch") != 0:
+            return "PREP_PIP_FAILED"
     say("packages", " ".join(TRAINING))
     return None if pip(*TRAINING) == 0 else "PREP_PIP_FAILED"
 

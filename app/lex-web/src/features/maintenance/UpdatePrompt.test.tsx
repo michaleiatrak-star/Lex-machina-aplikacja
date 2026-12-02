@@ -1,22 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { createApplicationUpdateFlow, type ApplicationUpdateState } from "./application-update-flow.js";
-import { useApplicationUpdate } from "./ApplicationUpdateProvider.js";
-
-vi.mock("./ApplicationUpdateProvider.js", () => ({ useApplicationUpdate: vi.fn() }));
-
-const receipt = { version: "0.1.47", receiptToken: "test-receipt" };
-const flow = createApplicationUpdateFlow({ download: async () => receipt, install: async () => {} });
-
-function showUpdateState(state: ApplicationUpdateState) {
-  vi.mocked(useApplicationUpdate).mockReturnValue({
-    state,
-    flow,
-    receipt: "receipt" in state ? state.receipt : null,
-    progress: { phase: "downloading", received: 1_048_576, total: 2_097_152 },
-    busy: state.phase === "preparing" || state.phase === "installing"
-  });
-}
 
 vi.mock("./update-prompt.js", async (original) => ({
   ...(await original<typeof import("./update-prompt.js")>()),
@@ -27,57 +10,14 @@ vi.mock("./update-prompt.js", async (original) => ({
 describe("UpdatePrompt", () => {
   it("pyta wprost o aktualizację do wykrytej wersji", async () => {
     const { UpdatePrompt } = await import("./UpdatePrompt.js");
-    showUpdateState({ phase: "idle" });
     const html = renderToStaticMarkup(<UpdatePrompt />);
     expect(html).toContain('role="dialog"');
     expect(html).toContain("Dostępna jest nowa wersja Lex Machina");
     expect(html).toContain("0.1.47");
-    expect(html).toContain("Przygotuj aktualizację");
-    expect(html).not.toContain("Uruchom ponownie i zaktualizuj");
+    expect(html).toContain("Pobierz aktualizację");
+    expect(html).not.toContain("Zainstaluj i uruchom ponownie");
     expect(html).toContain("Później");
     expect(html).toContain("Pomiń tę wersję");
-  });
-
-  it("moves preparation into a nonmodal progress bar", async () => {
-    const { UpdatePrompt } = await import("./UpdatePrompt.js");
-    showUpdateState({ phase: "preparing", version: receipt.version });
-    const html = renderToStaticMarkup(<UpdatePrompt />);
-    expect(html).toContain("<aside");
-    expect(html).toContain("<progress");
-    expect(html).not.toContain('role="dialog"');
-    expect(html).not.toContain("Pracuj dalej");
-    expect(html).not.toContain("Pokaż aktualizację");
-  });
-
-  it("offers restart directly in the bar and in settings after preparation", async () => {
-    const { UpdatePrompt } = await import("./UpdatePrompt.js");
-    const { ApplicationUpdateControls } = await import("./ApplicationUpdateControls.js");
-    showUpdateState({ phase: "ready", receipt });
-    const prompt = renderToStaticMarkup(<UpdatePrompt />);
-    expect(prompt).toContain("<aside");
-    expect(prompt).toContain("Uruchom ponownie i zaktualizuj");
-    expect(prompt).not.toContain("Pokaż aktualizację");
-    const settings = renderToStaticMarkup(<ApplicationUpdateControls availableVersion={receipt.version} />);
-    expect(settings).toContain("Uruchom ponownie i zaktualizuj");
-    expect(settings).not.toContain("Przygotuj aktualizację");
-  });
-
-  it("keeps the installer failure visible in the bar", async () => {
-    const { UpdatePrompt } = await import("./UpdatePrompt.js");
-    showUpdateState({ phase: "ready", receipt, error: "UNEXPECTED_INSTALLER_FAILURE" });
-    const html = renderToStaticMarkup(<UpdatePrompt />);
-    expect(html).toContain('role="alert"');
-    expect(html).toContain("Nie udało się zaktualizować aplikacji");
-    expect(html).toContain("Uruchom ponownie i zaktualizuj");
-  });
-
-  it("reports the installed version without a dialog or acknowledgement button", async () => {
-    const { UpdateInstalledNotice } = await import("./UpdatePrompt.js");
-    const html = renderToStaticMarkup(<UpdateInstalledNotice message="Zaktualizowano Lex Machina do wersji 0.1.47." />);
-    expect(html).toContain('role="status"');
-    expect(html).toContain("0.1.47");
-    expect(html).not.toContain("<button");
-    expect(html).not.toContain('role="dialog"');
   });
 });
 

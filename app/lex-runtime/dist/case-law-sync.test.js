@@ -211,6 +211,30 @@ describe("NIL na sesji użytkownika i tekst DOCX", () => {
         expect(seen.filter((line) => line.includes("/_api/")).every((line) => line.endsWith("FedAuth=gosc"))).toBe(true);
     });
 });
+describe("NIL: folder tylko do podglądu", () => {
+    it("pobranie pliku 403: wpis z nazwą i odnośnikiem bez treści, bez czekania na okno", async () => {
+        const { nilAdapter, runAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        const fetcher = (async (url) => {
+            if (url.includes("/:f:/s/POS/"))
+                return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+            if (url.endsWith("/sites/POS/x"))
+                return new Response("<html></html>");
+            if (url.includes("/Folders?"))
+                return Response.json({ value: [] });
+            if (url.includes("/Files?") && url.includes("OSL"))
+                return Response.json({ value: [{ Name: "OSL - 0025-25.pdf", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/OSL/OSL - 0025-25.pdf" }] });
+            if (url.includes("/Files?"))
+                return Response.json({ value: [] });
+            return new Response("<m:error>Access is denied.</m:error>", { status: 403 });
+        });
+        const run = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+        expect(run.waiting).toBeUndefined();
+        expect(run.error).toBeUndefined();
+        expect(db.count("NIL")).toBe(1);
+        expect(nilAdapter.progress(db)).toMatch(/tylko do podglądu/u);
+    });
+});
 describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
     it("RPO bez sesji czeka; sygnatury URE i RPO rozpoznawane", async () => {
         const { rpoAdapter, runAdapter, authoritySignature } = await import("./case-law-sync.js");

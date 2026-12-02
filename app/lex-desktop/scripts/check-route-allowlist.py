@@ -37,6 +37,12 @@ INTENTIONALLY_BLOCKED = {
     ("DELETE", "/api/mcp-search/sn-proxy/ticket/:ticket"),
     ("GET", "/api/mcp-search/sn-proxy/s/:ticket/__status"),
     ("POST", "/api/mcp-search/sn-proxy/s/:ticket/__cookie"),
+    # Doinstalowanie narzędzi dokumentów z okna aplikacji: desktop instaluje je w całości przy
+    # instalacji i aktualizacji (updater jak w 0.2.16, użytkownik 2026-12-02).
+    ("GET", "/api/document-components"),
+    ("POST", "/api/document-components/install"),
+    ("POST", "/api/document-components/reserve-app-restart"),
+    ("DELETE", "/api/document-components/reserve-app-restart"),
 }
 SAMPLE = {
     ":server": "nbp",

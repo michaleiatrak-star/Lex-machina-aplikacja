@@ -1,7 +1,5 @@
 ﻿param(
-  [Parameter(Mandatory=$true)][string]$RuntimeRoot,
-  [switch]$CoreOnly,
-  [switch]$DocumentToolsOnly
+  [Parameter(Mandatory=$true)][string]$RuntimeRoot
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,37 +10,21 @@ $manifestPath = Join-Path $runtime "release-source.json"
 $requirements = Join-Path $runtime "release-requirements.txt"
 $bootstrapRoot = Join-Path $runtime "bootstrap"
 $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
-if ($CoreOnly -and $DocumentToolsOnly) { throw "BOOTSTRAP_MODE_CONFLICT" }
-$componentLock = Join-Path $runtime "component-lock.json"
-$candidateLock = Join-Path $runtime "component-lock.candidate.json"
-function Use-BaseBootstrap([bool]$CoreRequested, $PreviousLock) {
-  # Legacy locks represent full offline or online installations.
-  return ($CoreRequested -and (-not $PreviousLock -or $PreviousLock.documentToolsReady -eq $false))
-}
-
-$previousLock = $null
-if (Test-Path -LiteralPath $componentLock -PathType Leaf) {
-  $previousLock = Get-Content -Raw -LiteralPath $componentLock | ConvertFrom-Json
-}
-$installCoreOnly = Use-BaseBootstrap ([bool]$CoreOnly) $previousLock
-if ($DocumentToolsOnly -and -not $previousLock) { throw "BOOTSTRAP_BASE_INSTALL_REQUIRED" }
 $cache = Join-Path $env:LOCALAPPDATA "LexMachina\bootstrap-cache"
 New-Item -ItemType Directory -Force -Path $cache | Out-Null
 
 # Account-session CLIs are optional and provisioned lazily after the user
 # selects ChatGPT/Claude account login. Remove stale bundled copies from
 # upgrades so the online runtime remains thin.
-if (-not $DocumentToolsOnly) {
-  foreach ($staleOptionalClient in @(
-    (Join-Path $runtime "app\node_modules\@openai\codex"),
-    (Join-Path $runtime "app\node_modules\@anthropic-ai\claude-code"),
-    (Join-Path $runtime "app\node_modules\.bin\codex"),
-    (Join-Path $runtime "app\node_modules\.bin\codex.cmd"),
-    (Join-Path $runtime "app\node_modules\.bin\claude"),
-    (Join-Path $runtime "app\node_modules\.bin\claude.cmd")
-  )) {
-    Remove-Item -LiteralPath $staleOptionalClient -Recurse -Force -ErrorAction SilentlyContinue
-  }
+foreach ($staleOptionalClient in @(
+  (Join-Path $runtime "app\node_modules\@openai\codex"),
+  (Join-Path $runtime "app\node_modules\@anthropic-ai\claude-code"),
+  (Join-Path $runtime "app\node_modules\.bin\codex"),
+  (Join-Path $runtime "app\node_modules\.bin\codex.cmd"),
+  (Join-Path $runtime "app\node_modules\.bin\claude"),
+  (Join-Path $runtime "app\node_modules\.bin\claude.cmd")
+)) {
+  Remove-Item -LiteralPath $staleOptionalClient -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 # NSIS invokes Windows PowerShell directly. On some clean-machine/CI hosts its
@@ -405,7 +387,6 @@ $nodeDir = Join-Path $runtime "node"
 $nodeExe = Join-Path $nodeDir "node.exe"
 $nodeExpected = "v$($manifest.runtime.node.version)"
 if (-not (Test-CommandVersion $nodeExe @("--version") $nodeExpected)) {
-  if ($DocumentToolsOnly) { throw "BOOTSTRAP_BASE_NODE_REQUIRED" }
   $nodeZip = Join-Path $cache "node-$($manifest.runtime.node.version)-win-x64.zip"
   Get-VerifiedDownload $manifest.runtime.node.url $manifest.runtime.node.sha256 $nodeZip "node-runtime"
   $extract = Join-Path $cache "node-extract-$($manifest.runtime.node.version)"
@@ -426,17 +407,9 @@ Write-Host "[2/6] System prerequisites"
 Set-BootstrapProgress "Przygotowanie składników systemu Windows…"
 $vc = $manifest.systemPrerequisites.visualCppRuntime
 $vcPresent = Get-VcRuntimeVersion
-$vcInstalled = [bool]($vcPresent -and $vcPresent -ge $script:VcRuntimeFloor)
+$vcInstalled = [bool]($vcPresent -and $vcPresent -ge [Version]$vc.version)
 if ($vcPresent) { Write-Host "Visual C++ runtime found: $vcPresent (required $($vc.version))" }
-if (-not $vcInstalled -and -not $DocumentToolsOnly) {
-  # A current-user install can use the publisher-bundled runtime without a UAC prompt.
-  try {
-    $script:VcAppLocalDir = Get-VcRuntimeAppLocal $runtime $script:VcRuntimeFloor
-  } catch {
-    Write-Host "Usable app-local Visual C++ runtime unavailable; using the verified system prerequisite."
-  }
-}
-if (-not $vcInstalled -and -not $DocumentToolsOnly -and -not $script:VcAppLocalDir) {
+if (-not $vcInstalled) {
   $bundledVc = Join-Path $runtime "prerequisites\vc_redist.x64.exe"
   if (Test-Path -LiteralPath $bundledVc -PathType Leaf) {
     $bundledHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bundledVc).Hash.ToLowerInvariant()
@@ -462,7 +435,6 @@ if (-not $pythonDelivery) {
   throw "BOOTSTRAP_PYTHON_DELIVERY_MISSING"
 }
 if (-not (Test-CommandVersion $pythonExe @("--version") $pythonExpected)) {
-  if ($DocumentToolsOnly) { throw "BOOTSTRAP_BASE_PYTHON_REQUIRED" }
 
   # The registered CPython full installer cannot safely provide an app-private
   # runtime when the same Python version is already registered on the machine.
@@ -559,10 +531,6 @@ if (-not (Test-CommandVersion $pythonExe @("--version") $pythonExpected)) {
   Copy-Item -LiteralPath $pipWheel -Destination $privatePipWheel -Force
 }
 
-if ($script:VcAppLocalDir) {
-  Copy-VcRuntimeAppLocal $script:VcAppLocalDir @($runtime, $nodeDir, $pythonDir)
-}
-
 $pythonActual = Get-CommandVersionText $pythonExe @("--version")
 if ($pythonActual -ne $pythonExpected) {
   $pythonActualDisplay = if ($null -eq $pythonActual) { "<missing-or-unreadable>" } else { $pythonActual }
@@ -610,7 +578,6 @@ if (-not (Test-Path -LiteralPath $packageVerifier -PathType Leaf)) {
 }
 $verifierLogBase = Join-Path $runtime "bootstrap-logs\package-verifier"
 $verifierArguments = ('-X utf8 "{0}" "{1}"' -f $packageVerifier, $manifestPath)
-if ($installCoreOnly) { $verifierArguments += " --core" }
 $verifyProcess = Invoke-RedirectedNativeProcess `
   -Executable $pythonExe `
   -ArgumentLine $verifierArguments `
@@ -620,12 +587,6 @@ if (Test-Path -LiteralPath $verifyProcess.StdoutPath -PathType Leaf) {
 }
 if ($verifyProcess.ExitCode -ne 0) {
   $pipInstallLogBase = Join-Path $runtime "bootstrap-logs\pip-install"
-  if ($installCoreOnly) {
-    $coreRequirements = & $pythonExe -X utf8 $packageVerifier $manifestPath --core-requirements
-    if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_CORE_REQUIREMENTS_INVALID" }
-    $requirements = Join-Path $cache "core-requirements-$($manifest.applicationVersion).txt"
-    [IO.File]::WriteAllLines($requirements, [string[]]$coreRequirements, [Text.Encoding]::ASCII)
-  }
   $pipInstallArguments = ('-X utf8 -m pip install --quiet --disable-pip-version-check --no-warn-script-location --upgrade-strategy only-if-needed -r "{0}"' -f $requirements)
   $pipInstallProcess = Invoke-RedirectedNativeProcess `
     -Executable $pythonExe `
@@ -675,124 +636,122 @@ if (Test-Path -LiteralPath $pipFreezeProcess.StdoutPath -PathType Leaf) {
 $freezeLines | Sort-Object |
   Out-File -FilePath (Join-Path $runtime "python-dependency-tree.txt") -Encoding utf8
 
-if (-not $installCoreOnly) {
-  Write-Host "[5/6] OCR/NER models"
-  Set-BootstrapProgress "Przygotowanie rozpoznawania tekstu…"
-  $modelRoot = Join-Path $runtime "models"
-  $paddleOfficial = Join-Path $modelRoot "paddle\official_models"
-  $stanzaPl = Join-Path $modelRoot "stanza\pl"
-  $requiredPaddle = @(
-    "PP-LCNet_x1_0_doc_ori",
-    "UVDoc",
-    "PP-LCNet_x1_0_textline_ori",
-    "PP-OCRv6_medium_det",
-    "PP-OCRv6_medium_rec"
-  )
-  # Optional OCR model: its absence must not trigger another download.
-  $optionalPaddle = @("latin_PP-OCRv5_mobile_rec")
-  $stanzaReady = Test-Path -LiteralPath (Join-Path $modelRoot "stanza\resources.json") -PathType Leaf
-  foreach ($kind in @("tokenize", "ner", "pretrain")) {
-    $files = @(Get-ChildItem -LiteralPath (Join-Path $stanzaPl $kind) -Filter "*.pt" -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 })
-    if ($files.Count -eq 0) { $stanzaReady = $false }
-  }
-  $modelsReady = $stanzaReady
-  # A model counts only with its weights: an earlier install cut short during the
-  # download leaves directories that exist but are empty or partial.
-  foreach ($name in $requiredPaddle) {
+Write-Host "[5/6] OCR/NER models"
+Set-BootstrapProgress "Przygotowanie rozpoznawania tekstu…"
+$modelRoot = Join-Path $runtime "models"
+$paddleOfficial = Join-Path $modelRoot "paddle\official_models"
+$stanzaPl = Join-Path $modelRoot "stanza\pl"
+$requiredPaddle = @(
+  "PP-LCNet_x1_0_doc_ori",
+  "UVDoc",
+  "PP-LCNet_x1_0_textline_ori",
+  "PP-OCRv6_medium_det",
+  "PP-OCRv6_medium_rec"
+)
+# Optional OCR model: its absence must not trigger another download.
+$optionalPaddle = @("latin_PP-OCRv5_mobile_rec")
+$stanzaReady = Test-Path -LiteralPath (Join-Path $modelRoot "stanza\resources.json") -PathType Leaf
+foreach ($kind in @("tokenize", "ner", "pretrain")) {
+  $files = @(Get-ChildItem -LiteralPath (Join-Path $stanzaPl $kind) -Filter "*.pt" -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -gt 0 })
+  if ($files.Count -eq 0) { $stanzaReady = $false }
+}
+$modelsReady = $stanzaReady
+# A model counts only with its weights: an earlier install cut short during the
+# download leaves directories that exist but are empty or partial.
+foreach ($name in $requiredPaddle) {
+  $modelDir = Join-Path $paddleOfficial $name
+  if (-not (Test-CompletePaddleModel $modelDir)) { $modelsReady = $false }
+}
+if (-not $modelsReady) {
+  New-Item -ItemType Directory -Force -Path $modelRoot | Out-Null
+  # PaddleX treats an existing model directory as downloaded: remove the partial
+  # ones so the prefetch fetches them again (complete ones are kept).
+  foreach ($name in ($requiredPaddle + $optionalPaddle)) {
     $modelDir = Join-Path $paddleOfficial $name
-    if (-not (Test-CompletePaddleModel $modelDir)) { $modelsReady = $false }
+    if ((Test-Path -LiteralPath $modelDir -PathType Container) -and -not (Test-CompletePaddleModel $modelDir)) {
+      Remove-Item -LiteralPath $modelDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
   }
-  if (-not $modelsReady) {
-    New-Item -ItemType Directory -Force -Path $modelRoot | Out-Null
-    # PaddleX treats an existing model directory as downloaded: remove the partial
-    # ones so the prefetch fetches them again (complete ones are kept).
-    foreach ($name in ($requiredPaddle + $optionalPaddle)) {
-      $modelDir = Join-Path $paddleOfficial $name
-      if ((Test-Path -LiteralPath $modelDir -PathType Container) -and -not (Test-CompletePaddleModel $modelDir)) {
-        Remove-Item -LiteralPath $modelDir -Recurse -Force -ErrorAction SilentlyContinue
+
+  # PaddleX supports several official hosters. Prefer BOS because it serves
+  # the official inference tarballs directly and avoids the HuggingFace API
+  # response path that can intermittently return an empty JSON document on
+  # clean Windows installs. Each fallback runs in a fresh Python process so
+  # PaddleX re-reads PADDLE_PDX_MODEL_SOURCE. Failed partial model directories
+  # are removed before the next source to avoid treating an incomplete cache
+  # as a valid installed model.
+  $modelSources = @("bos", "huggingface", "modelscope", "aistudio")
+  $prefetchScript = Join-Path $bootstrapRoot "prefetch-release-models.py"
+  if (-not (Test-Path -LiteralPath $prefetchScript -PathType Leaf)) {
+    throw "BOOTSTRAP_MODEL_PREFETCH_SCRIPT_MISSING"
+  }
+
+  $previousSkipStanza = $env:LEX_PREFETCH_SKIP_STANZA
+  $previousSkipOptional = $env:LEX_PREFETCH_SKIP_OPTIONAL
+  $env:LEX_PREFETCH_SKIP_STANZA = if ($stanzaReady) { "1" } else { "0" }
+  $env:LEX_PREFETCH_SKIP_OPTIONAL = "1"
+  $previousModelSource = $env:PADDLE_PDX_MODEL_SOURCE
+  $prefetchSucceeded = $false
+  try {
+    foreach ($source in $modelSources) {
+      Set-BootstrapProgress "Pobieranie brakujących narzędzi rozpoznawania tekstu…"
+      $env:PADDLE_PDX_MODEL_SOURCE = $source
+      Write-Host "Model prefetch attempt via official source: $source"
+
+      # Windows PowerShell 5.1 promotes native stderr records into the
+      # PowerShell error stream. With ErrorActionPreference=Stop that would
+      # terminate this bootstrap before the fallback loop can inspect the
+      # native exit code. Redirect both streams and treat ExitCode as the
+      # authoritative success/failure signal.
+      $prefetchStdout = Join-Path $modelRoot ("prefetch-" + $source + ".stdout.log")
+      $prefetchStderr = Join-Path $modelRoot ("prefetch-" + $source + ".stderr.log")
+      Remove-Item -LiteralPath $prefetchStdout -Force -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $prefetchStderr -Force -ErrorAction SilentlyContinue
+
+      $prefetchArguments = ('-X utf8 "{0}" "{1}"' -f $prefetchScript, $modelRoot)
+      $prefetchProcess = Start-Process -FilePath $pythonExe `
+        -ArgumentList $prefetchArguments `
+        -Wait `
+        -PassThru `
+        -NoNewWindow `
+        -RedirectStandardOutput $prefetchStdout `
+        -RedirectStandardError $prefetchStderr
+
+      if (Test-Path -LiteralPath $prefetchStdout -PathType Leaf) {
+        Get-Content -LiteralPath $prefetchStdout | Out-Host
       }
-    }
-
-    # PaddleX supports several official hosters. Prefer BOS because it serves
-    # the official inference tarballs directly and avoids the HuggingFace API
-    # response path that can intermittently return an empty JSON document on
-    # clean Windows installs. Each fallback runs in a fresh Python process so
-    # PaddleX re-reads PADDLE_PDX_MODEL_SOURCE. Failed partial model directories
-    # are removed before the next source to avoid treating an incomplete cache
-    # as a valid installed model.
-    $modelSources = @("bos", "huggingface", "modelscope", "aistudio")
-    $prefetchScript = Join-Path $bootstrapRoot "prefetch-release-models.py"
-    if (-not (Test-Path -LiteralPath $prefetchScript -PathType Leaf)) {
-      throw "BOOTSTRAP_MODEL_PREFETCH_SCRIPT_MISSING"
-    }
-
-    $previousSkipStanza = $env:LEX_PREFETCH_SKIP_STANZA
-    $previousSkipOptional = $env:LEX_PREFETCH_SKIP_OPTIONAL
-    $env:LEX_PREFETCH_SKIP_STANZA = if ($stanzaReady) { "1" } else { "0" }
-    $env:LEX_PREFETCH_SKIP_OPTIONAL = "1"
-    $previousModelSource = $env:PADDLE_PDX_MODEL_SOURCE
-    $prefetchSucceeded = $false
-    try {
-      foreach ($source in $modelSources) {
-        Set-BootstrapProgress "Pobieranie brakujących narzędzi rozpoznawania tekstu…"
-        $env:PADDLE_PDX_MODEL_SOURCE = $source
-        Write-Host "Model prefetch attempt via official source: $source"
-
-        # Windows PowerShell 5.1 promotes native stderr records into the
-        # PowerShell error stream. With ErrorActionPreference=Stop that would
-        # terminate this bootstrap before the fallback loop can inspect the
-        # native exit code. Redirect both streams and treat ExitCode as the
-        # authoritative success/failure signal.
-        $prefetchStdout = Join-Path $modelRoot ("prefetch-" + $source + ".stdout.log")
-        $prefetchStderr = Join-Path $modelRoot ("prefetch-" + $source + ".stderr.log")
-        Remove-Item -LiteralPath $prefetchStdout -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $prefetchStderr -Force -ErrorAction SilentlyContinue
-
-        $prefetchArguments = ('-X utf8 "{0}" "{1}"' -f $prefetchScript, $modelRoot)
-        $prefetchProcess = Start-Process -FilePath $pythonExe `
-          -ArgumentList $prefetchArguments `
-          -Wait `
-          -PassThru `
-          -NoNewWindow `
-          -RedirectStandardOutput $prefetchStdout `
-          -RedirectStandardError $prefetchStderr
-
-        if (Test-Path -LiteralPath $prefetchStdout -PathType Leaf) {
-          Get-Content -LiteralPath $prefetchStdout | Out-Host
-        }
-        if (Test-Path -LiteralPath $prefetchStderr -PathType Leaf) {
-          Get-Content -LiteralPath $prefetchStderr | Out-Host
-        }
-
-        $prefetchExit = $prefetchProcess.ExitCode
-        if ($prefetchExit -eq 0) {
-          $prefetchSucceeded = $true
-          Write-Host "Model prefetch source accepted: $source"
-          break
-        }
-
-        Write-Warning "Model prefetch source failed: $source exit=$prefetchExit"
-        foreach ($name in $requiredPaddle) {
-          $candidate = Join-Path $paddleOfficial $name
-          if (-not (Test-CompletePaddleModel $candidate)) {
-            Remove-Item -LiteralPath $candidate -Recurse -Force -ErrorAction SilentlyContinue
-          }
-        }
-        Start-Sleep -Seconds 2
+      if (Test-Path -LiteralPath $prefetchStderr -PathType Leaf) {
+        Get-Content -LiteralPath $prefetchStderr | Out-Host
       }
-    } finally {
-      $env:LEX_PREFETCH_SKIP_STANZA = $previousSkipStanza
-      $env:LEX_PREFETCH_SKIP_OPTIONAL = $previousSkipOptional
-      if ($null -eq $previousModelSource) {
-        Remove-Item Env:PADDLE_PDX_MODEL_SOURCE -ErrorAction SilentlyContinue
-      } else {
-        $env:PADDLE_PDX_MODEL_SOURCE = $previousModelSource
-      }
-    }
 
-    if (-not $prefetchSucceeded) {
-      throw "BOOTSTRAP_MODEL_PREFETCH_FAILED_ALL_OFFICIAL_SOURCES"
+      $prefetchExit = $prefetchProcess.ExitCode
+      if ($prefetchExit -eq 0) {
+        $prefetchSucceeded = $true
+        Write-Host "Model prefetch source accepted: $source"
+        break
+      }
+
+      Write-Warning "Model prefetch source failed: $source exit=$prefetchExit"
+      foreach ($name in $requiredPaddle) {
+        $candidate = Join-Path $paddleOfficial $name
+        if (-not (Test-CompletePaddleModel $candidate)) {
+          Remove-Item -LiteralPath $candidate -Recurse -Force -ErrorAction SilentlyContinue
+        }
+      }
+      Start-Sleep -Seconds 2
     }
+  } finally {
+    $env:LEX_PREFETCH_SKIP_STANZA = $previousSkipStanza
+    $env:LEX_PREFETCH_SKIP_OPTIONAL = $previousSkipOptional
+    if ($null -eq $previousModelSource) {
+      Remove-Item Env:PADDLE_PDX_MODEL_SOURCE -ErrorAction SilentlyContinue
+    } else {
+      $env:PADDLE_PDX_MODEL_SOURCE = $previousModelSource
+    }
+  }
+
+  if (-not $prefetchSucceeded) {
+    throw "BOOTSTRAP_MODEL_PREFETCH_FAILED_ALL_OFFICIAL_SOURCES"
   }
 }
 
@@ -808,46 +767,20 @@ if ($script:VcAppLocalDir) {
   ) | Sort-Object -Unique
   Copy-VcRuntimeAppLocal $script:VcAppLocalDir $vcTargets
 }
-# Keep the current readiness marker until the newly provisioned set is verified.
-# A failed attempt can reuse its downloads, but remains unavailable in the app.
-try {
-  $lockArgs = @{
-    PayloadRoot = $runtime
-    Output = $candidateLock
-    NetworkRequiredAtInstall = $true
-    IncludeBundledVisualCppRuntime = $false
-    CoreOnly = $installCoreOnly
-  }
-  & (Join-Path $bootstrapRoot "generate-component-lock.ps1") @lockArgs
-  if (-not (Test-Path -LiteralPath $candidateLock -PathType Leaf)) {
-    throw "BOOTSTRAP_COMPONENT_LOCK_FAILED"
-  }
+& (Join-Path $bootstrapRoot "generate-component-lock.ps1") `
+  -PayloadRoot $runtime `
+  -Output (Join-Path $runtime "component-lock.json") `
+  -NetworkRequiredAtInstall $true `
+  -IncludeBundledVisualCppRuntime $false
+if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_COMPONENT_LOCK_FAILED" }
 
-  if ($installCoreOnly) {
-    $sidecar = Join-Path $runtime "lex-runtime-sidecar.exe"
-    & $sidecar --self-test --candidate-lock | Out-Host
-    if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_BASE_SELFTEST_FAILED" }
-  } else {
-    & (Join-Path $bootstrapRoot "windows-payload-selftest.ps1") -PayloadRoot $runtime -CandidateLock
-    if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_RUNTIME_SELFTEST_FAILED" }
-    $nativeWebConfigurator = Join-Path $bootstrapRoot "configure-llama-native-web.ps1"
-    if (-not (Test-Path -LiteralPath $nativeWebConfigurator -PathType Leaf)) {
-      throw "BOOTSTRAP_LLAMA_NATIVE_WEB_CONFIGURATOR_MISSING"
-    }
-    & $nativeWebConfigurator -RuntimeRoot $runtime | Out-Host
-  }
+& (Join-Path $bootstrapRoot "windows-payload-selftest.ps1") -PayloadRoot $runtime
+if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_RUNTIME_SELFTEST_FAILED" }
 
-  if ([IO.File]::Exists($componentLock)) {
-    [IO.File]::Replace($candidateLock, $componentLock, [NullString]::Value)
-  } else {
-    [IO.File]::Move($candidateLock, $componentLock)
-  }
-} finally {
-  Remove-Item -LiteralPath $candidateLock -Force -ErrorAction SilentlyContinue
+$nativeWebConfigurator = Join-Path $bootstrapRoot "configure-llama-native-web.ps1"
+if (-not (Test-Path -LiteralPath $nativeWebConfigurator -PathType Leaf)) {
+  throw "BOOTSTRAP_LLAMA_NATIVE_WEB_CONFIGURATOR_MISSING"
 }
+& $nativeWebConfigurator -RuntimeRoot $runtime | Out-Host
 
-if ($installCoreOnly) {
-  Write-Host "LEX_ONLINE_BOOTSTRAP_PASS:DOCUMENT_TOOLS_DEFERRED"
-} else {
-  Write-Host "LEX_ONLINE_BOOTSTRAP_PASS:LOCAL_AI_OPTIONAL"
-}
+Write-Host "LEX_ONLINE_BOOTSTRAP_PASS:LOCAL_AI_OPTIONAL"

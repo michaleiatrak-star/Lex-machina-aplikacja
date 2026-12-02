@@ -6,12 +6,8 @@ from pathlib import Path
 import sys
 
 
-CORE_PACKAGES = ("uv", "PyMuPDF", "Pillow", "msoffcrypto-tool", "olefile")
-
-
 def main() -> int:
-    mode = sys.argv[2] if len(sys.argv) == 3 else None
-    if len(sys.argv) not in (2, 3) or mode not in (None, "--core", "--core-requirements"):
+    if len(sys.argv) != 2:
         print("PYTHON_PACKAGE_SET_USAGE_ERROR", file=sys.stderr)
         return 2
 
@@ -21,16 +17,6 @@ def main() -> int:
     if not isinstance(expected, dict):
         print("PYTHON_PACKAGE_SET_MANIFEST_INVALID", file=sys.stderr)
         return 2
-
-    if mode:
-        if any(not isinstance(expected.get(name), str) for name in CORE_PACKAGES):
-            print("PYTHON_PACKAGE_SET_CORE_MANIFEST_INVALID", file=sys.stderr)
-            return 2
-        expected = {name: expected[name] for name in CORE_PACKAGES}
-        if mode == "--core-requirements":
-            for name, version in expected.items():
-                print(f"{name}=={version}")
-            return 0
 
     bad: list[str] = []
     for name, wanted in expected.items():

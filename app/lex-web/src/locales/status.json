@@ -48,72 +48,72 @@
   },
   "en": {
    "całość": 111,
-   "częściowo": 16,
-   "wcale": 5
+   "częściowo": 17,
+   "wcale": 4
   },
   "de": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "fr": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "it": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "es": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "pt": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "nl": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "ca": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "lb": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "sv": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "da": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "nb": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "fi": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "is": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "fo": {
@@ -122,18 +122,18 @@
    "wcale": 120
   },
   "et": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "lv": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "lt": {
-   "całość": 64,
-   "częściowo": 61,
+   "całość": 63,
+   "częściowo": 62,
    "wcale": 7
   },
   "cs": {
@@ -1280,13 +1280,13 @@
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 71,
+   "translatable": 72,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 0,
     "da": 0,
     "de": 0,
-    "en": 0,
+    "en": 1,
     "es": 0,
     "et": 0,
     "fi": 0,
@@ -1303,7 +1303,7 @@
    },
    "state": {
     "pl": "całość",
-    "en": "wcale",
+    "en": "częściowo",
     "de": "wcale",
     "fr": "wcale",
     "it": "wcale",
@@ -3165,26 +3165,26 @@
   },
   {
    "component": "ComponentSetup",
-   "translatable": 13,
+   "translatable": 16,
    "notYetTranslatable": 0,
    "translated": {
-    "ca": 13,
-    "da": 13,
-    "de": 13,
-    "en": 13,
-    "es": 13,
-    "et": 13,
-    "fi": 13,
-    "fr": 13,
-    "is": 13,
-    "it": 13,
-    "lb": 13,
-    "lt": 13,
-    "lv": 13,
-    "nb": 13,
-    "nl": 13,
-    "pt": 13,
-    "sv": 13
+    "ca": 16,
+    "da": 16,
+    "de": 16,
+    "en": 16,
+    "es": 16,
+    "et": 16,
+    "fi": 16,
+    "fr": 16,
+    "is": 16,
+    "it": 16,
+    "lb": 16,
+    "lt": 16,
+    "lv": 16,
+    "nb": 16,
+    "nl": 16,
+    "pt": 16,
+    "sv": 16
    },
    "state": {
     "pl": "całość",
@@ -7715,47 +7715,47 @@
   },
   {
    "component": "UpdatePrompt",
-   "translatable": 10,
+   "translatable": 26,
    "notYetTranslatable": 0,
    "translated": {
-    "ca": 10,
-    "da": 10,
-    "de": 10,
-    "en": 10,
-    "es": 10,
-    "et": 10,
-    "fi": 10,
-    "fr": 10,
-    "is": 10,
-    "it": 10,
-    "lb": 10,
-    "lt": 10,
-    "lv": 10,
-    "nb": 10,
-    "nl": 10,
-    "pt": 10,
-    "sv": 10
+    "ca": 25,
+    "da": 25,
+    "de": 25,
+    "en": 26,
+    "es": 25,
+    "et": 25,
+    "fi": 25,
+    "fr": 25,
+    "is": 25,
+    "it": 25,
+    "lb": 25,
+    "lt": 25,
+    "lv": 25,
+    "nb": 25,
+    "nl": 25,
+    "pt": 25,
+    "sv": 25
    },
    "state": {
     "pl": "całość",
     "en": "całość",
-    "de": "całość",
-    "fr": "całość",
-    "it": "całość",
-    "es": "całość",
-    "pt": "całość",
-    "nl": "całość",
-    "ca": "całość",
-    "lb": "całość",
-    "sv": "całość",
-    "da": "całość",
-    "nb": "całość",
-    "fi": "całość",
-    "is": "całość",
+    "de": "częściowo",
+    "fr": "częściowo",
+    "it": "częściowo",
+    "es": "częściowo",
+    "pt": "częściowo",
+    "nl": "częściowo",
+    "ca": "częściowo",
+    "lb": "częściowo",
+    "sv": "częściowo",
+    "da": "częściowo",
+    "nb": "częściowo",
+    "fi": "częściowo",
+    "is": "częściowo",
     "fo": "wcale",
-    "et": "całość",
-    "lv": "całość",
-    "lt": "całość",
+    "et": "częściowo",
+    "lv": "częściowo",
+    "lt": "częściowo",
     "cs": "wcale",
     "sk": "wcale",
     "hu": "wcale",

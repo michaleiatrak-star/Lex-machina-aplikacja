@@ -1,7 +1,7 @@
 #!/bin/bash
 # Lex Machina - offline component bundle for the macOS (Apple silicon) package.
 #
-# Collects into <runtime>/offline what macos-online-bootstrap.sh downloads when preparing the app:
+# Collects into <runtime>/offline what macos-online-bootstrap.sh downloads at install time:
 #   downloads/  Node.js and CPython archives (the SHA-256 pinned in release-source.json)
 #   wheels/     every Python package of release-requirements.txt and its dependencies
 #   models/     PaddleOCR and Stanza (pl) models

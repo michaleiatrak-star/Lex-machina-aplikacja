@@ -461,18 +461,11 @@ try {
   $journalState.state = "INSTALLING"
   Write-JsonAtomic $journal $journalState
 
-  # The transaction owns the only progress window while the app is closed.
-  $previousBootstrapUi = $env:LEX_BOOTSTRAP_NO_UI
-  $env:LEX_BOOTSTRAP_NO_UI = "1"
-  try {
-    $installProcess = Start-Process -FilePath $installer -ArgumentList @(
-      "/S",
-      "/UPDATE",
-      "/D=$install"
-    ) -Wait -PassThru
-  } finally {
-    $env:LEX_BOOTSTRAP_NO_UI = $previousBootstrapUi
-  }
+  $installProcess = Start-Process -FilePath $installer -ArgumentList @(
+    "/S",
+    "/UPDATE",
+    "/D=$install"
+  ) -Wait -PassThru
   if ($installProcess.ExitCode -notin @(0, 3010)) {
     throw "UPDATE_INSTALLER_FAILED:$($installProcess.ExitCode)"
   }

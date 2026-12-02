@@ -1,13 +1,7 @@
 #[cfg(target_os = "macos")]
 mod macos_setup;
 #[cfg(target_os = "macos")]
-mod macos_update;
-#[cfg(target_os = "macos")]
-pub fn relaunch_macos_update_if_requested() -> bool {
-    macos_update::handle_relaunch()
-}
-#[cfg(target_os = "macos")]
-use macos_setup::{component_setup_status, component_setup_start};
+use macos_setup::{component_setup_status, component_setup_start, component_setup_finish};
 mod trust_boundary;
 
 use std::{
@@ -230,23 +224,6 @@ fn open_external_url(url: String) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
-async fn restart_after_document_components(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-    bridge: tauri::State<'_, Arc<RuntimeBridge>>,
-) -> Result<(), String> {
-    if window.label() != trust_boundary::MAIN_WEBVIEW_LABEL {
-        return Err("DOCUMENT_COMPONENTS_RESTART_UNAVAILABLE".to_string());
-    }
-    let bridge = Arc::clone(bridge.inner());
-    tauri::async_runtime::spawn_blocking(move || bridge.require_document_components_restart())
-        .await
-        .map_err(|_| "DOCUMENT_COMPONENTS_RESTART_UNAVAILABLE".to_string())??;
-    app.request_restart();
-    Ok(())
-}
-
 /// Why the local runtime did not start, the log to send, and whether a repair can run.
 #[tauri::command]
 fn runtime_start_status(bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> serde_json::Value {
@@ -262,8 +239,9 @@ fn runtime_start_status(bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> serde_j
 fn runtime_repair(app: tauri::AppHandle, bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        bridge.shutdown()?;
         let state = Arc::clone(&app.state::<Arc<macos_setup::SetupState>>());
-        macos_setup::start(app, state, Arc::clone(&bridge), true)
+        macos_setup::start(app, state)
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -727,36 +705,62 @@ fn open_workspace_file(token: String) -> Result<(), String> {
     launch_default_handler(&target)
 }
 
-#[tauri::command]
-async fn install_application_update(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
-    bridge: tauri::State<'_, Arc<RuntimeBridge>>,
-    receipt_token: String,
-) -> Result<(), String> {
-    if window.label() != trust_boundary::MAIN_WEBVIEW_LABEL {
-        return Err("APPLICATION_UPDATE_RESTART_UNAVAILABLE".to_string());
+// macOS: the runtime staged a verified .pkg next to its receipt; the receipt names it and its
+// SHA-256 (from the GitHub release digest). The file is hashed again before it is opened.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn pkg_from_receipt(staging: &Path, receipt_token: &str) -> Result<PathBuf, String> {
+    use sha2::Digest;
+    if !valid_update_receipt_token(receipt_token) {
+        return Err("APPLICATION_UPDATE_RECEIPT_TOKEN_INVALID".to_string());
     }
-    let bridge = Arc::clone(bridge.inner());
-    tauri::async_runtime::spawn_blocking(move || {
-        bridge.reserve_app_restart()?;
-        let result = install_verified_application(app, receipt_token);
-        if result.is_err() {
-            bridge.release_app_restart();
-        }
-        result
-    })
-    .await
-    .map_err(|_| "APPLICATION_UPDATE_STAGING_FAILED".to_string())?
+    let receipt_path = staging.join(receipt_token);
+    let receipt: serde_json::Value = std::fs::read_to_string(&receipt_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .ok_or_else(|| "APPLICATION_UPDATE_RECEIPT_MISSING".to_string())?;
+    let installer = receipt
+        .get("installerToken")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default();
+    let expected = receipt
+        .get("sha256")
+        .and_then(|value| value.as_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    // The installer token is the receipt token with .pkg: nothing else in the folder is opened.
+    if installer != receipt_token.replace(".json", ".pkg") || expected.len() != 64 {
+        return Err("APPLICATION_UPDATE_RECEIPT_INVALID".to_string());
+    }
+    let package = staging.join(installer);
+    use std::io::Read;
+    let mut file = std::fs::File::open(&package)
+        .map_err(|_| "APPLICATION_UPDATE_INSTALLER_MISSING".to_string())?;
+    let mut hash = sha2::Sha256::new();
+    let mut buffer = [0u8; 65536];
+    loop {
+        let count = file.read(&mut buffer).map_err(|_| "APPLICATION_UPDATE_INSTALLER_READ_FAILED".to_string())?;
+        if count == 0 { break; }
+        hash.update(&buffer[..count]);
+    }
+    let digest = hash.finalize();
+    let actual: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    if actual != expected {
+        return Err("APPLICATION_UPDATE_SHA256_MISMATCH".to_string());
+    }
+    Ok(package)
 }
 
-fn install_verified_application(
+#[tauri::command]
+fn install_application_update(
     app: tauri::AppHandle,
     receipt_token: String,
 ) -> Result<(), String> {
+    // macOS: the verified .pkg opens in the system Installer; the app closes so the installer
+    // can replace it (the user confirms the steps of the installer).
     #[cfg(target_os = "macos")]
     {
-        macos_update::install(&update_staging_root(None), &receipt_token).map_err(str::to_owned)?;
+        let package = pkg_from_receipt(&update_staging_root(env::var_os("TEMP")), &receipt_token)?;
+        launch_default_handler(&package)?;
         app.exit(0);
         return Ok(());
     }
@@ -933,11 +937,9 @@ fn component_setup_status() -> serde_json::Value { serde_json::json!({"phase": "
 #[cfg(not(target_os = "macos"))]
 #[tauri::command]
 fn component_setup_start() -> Result<(), String> { Err("SETUP_PLATFORM_UNSUPPORTED".into()) }
-
-fn start_runtime(bridge: &RuntimeBridge, resources: &Path) -> Result<(), String> {
-    bridge.start(resources)?;
-    bridge.ensure_managed_identity().map(|_| ())
-}
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+fn component_setup_finish() -> Result<(), String> { Err("SETUP_PLATFORM_UNSUPPORTED".into()) }
 
 pub fn run() {
     let bridge = Arc::new(
@@ -972,9 +974,9 @@ pub fn run() {
                 law_source_window_result,
                 runtime_start_status,
                 runtime_repair,
-                restart_after_document_components,
                 component_setup_status,
-                component_setup_start
+                component_setup_start,
+                component_setup_finish
             ]
         )
         .register_asynchronous_uri_scheme_protocol(
@@ -998,17 +1000,33 @@ pub fn run() {
             let resource_dir = app.path().resource_dir()?;
             #[cfg(target_os = "macos")]
             {
-                let pending = !macos_setup::ready(&resource_dir);
-                app.manage(Arc::new(macos_setup::SetupState::new(pending)));
-                if pending {
-                    // Preparation owns the startup only when components are pending.
+                app.manage(Arc::new(macos_setup::SetupState::default()));
+                if macos_setup::needed(&resource_dir) {
+                    // The .pkg opens the app before the components exist; they may then be prepared
+                    // outside this window (a headless bootstrap, a terminal). A second "open" only
+                    // brings this instance forward, so it starts the runtime itself once they are ready.
+                    let bridge = Arc::clone(&setup_bridge);
+                    let resources = resource_dir.clone();
+                    std::thread::spawn(move || {
+                        while !macos_setup::ready(&resources) {
+                            std::thread::sleep(std::time::Duration::from_secs(2));
+                        }
+                        let started = bridge
+                            .start(&resources)
+                            .and_then(|_| bridge.ensure_managed_identity().map(|_| ()));
+                        if let Err(error) = started {
+                            bridge.record_start_error(error);
+                        }
+                    });
                     return Ok(());
                 }
             }
             // A runtime that does not start (macOS: components missing for this user,
             // a failed bootstrap) is reported on the sign-in screen with its log, not
             // a crash: Tauri closed the app at launch without a word.
-            let started = start_runtime(&setup_bridge, &resource_dir);
+            let started = setup_bridge
+                .start(&resource_dir)
+                .and_then(|_| setup_bridge.ensure_managed_identity().map(|_| ()));
             if let Err(error) = started {
                 setup_bridge.record_start_error(error);
             }
@@ -1037,6 +1055,7 @@ mod tests {
         verification_page_url,
         is_allowed_external_url,
         is_sn_url,
+        pkg_from_receipt,
         plain_windows_path,
         start_log_tail,
         update_log_dir,
@@ -1046,6 +1065,35 @@ mod tests {
         wokanda_court_url,
     };
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn pkg_from_receipt_opens_only_the_hashed_package_named_by_the_receipt() {
+        let staging = std::env::temp_dir().join(format!("lex-pkg-test-{}", std::process::id()));
+        std::fs::create_dir_all(&staging).unwrap();
+        let token = "update_0-1-47_0123456789abcdef.json";
+        std::fs::write(staging.join("update_0-1-47_0123456789abcdef.pkg"), b"pkg").unwrap();
+        // A digest other than the file's.
+        let sha = "2a3c4b3ad5c4ec8a6dc4ab8d3f1f2e2fcc4a8dd16b1a5d3ae2cbff1e6a63c8a7";
+        let receipt = |installer: &str, digest: &str| {
+            std::fs::write(
+                staging.join(token),
+                format!("{{\"installerToken\":\"{installer}\",\"sha256\":\"{digest}\"}}"),
+            )
+            .unwrap();
+        };
+        let real = {
+            use sha2::Digest;
+            sha2::Sha256::digest(b"pkg").iter().map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        receipt("update_0-1-47_0123456789abcdef.pkg", &real);
+        assert!(pkg_from_receipt(&staging, token).unwrap().ends_with("update_0-1-47_0123456789abcdef.pkg"));
+        receipt("update_0-1-47_0123456789abcdef.pkg", sha);
+        assert_eq!(pkg_from_receipt(&staging, token).unwrap_err(), "APPLICATION_UPDATE_SHA256_MISMATCH");
+        receipt("../other.pkg", &real);
+        assert_eq!(pkg_from_receipt(&staging, token).unwrap_err(), "APPLICATION_UPDATE_RECEIPT_INVALID");
+        assert_eq!(pkg_from_receipt(&staging, "../x.json").unwrap_err(), "APPLICATION_UPDATE_RECEIPT_TOKEN_INVALID");
+        std::fs::remove_dir_all(&staging).unwrap();
+    }
 
     #[test]
     fn plain_windows_path_drops_the_verbatim_prefix() {

@@ -117,8 +117,8 @@ fn sha256_file(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
-fn validate_component_lock(root: &Path, components_dir: &Path, filename: &str, base: bool) -> Result<usize, String> {
-    let lock_path = required_file(components_dir.join(filename), "SIDECAR_COMPONENT_LOCK_MISSING")?;
+fn validate_component_lock(root: &Path, components_dir: &Path) -> Result<usize, String> {
+    let lock_path = required_file(components_dir.join("component-lock.json"), "SIDECAR_COMPONENT_LOCK_MISSING")?;
     let raw = fs::read(&lock_path)
         .map_err(|error| format!("SIDECAR_COMPONENT_LOCK_READ_FAILED:{error}"))?;
     let lock: serde_json::Value = serde_json::from_slice(&raw)
@@ -144,14 +144,10 @@ fn validate_component_lock(root: &Path, components_dir: &Path, filename: &str, b
         return Err("SIDECAR_COMPONENT_LOCK_LOCAL_AI_POLICY".to_string());
     }
 
-    let mut required_ids = vec!["node-runtime", "python-runtime", "lex-runtime", "legal-corpus", "runtime-sidecar"];
-    if base {
-        if lock["setupTier"].as_str() != Some("base") {
-            return Err("SIDECAR_COMPONENT_LOCK_SETUP_TIER".to_string());
-        }
-    } else {
-        required_ids.extend(["paddle-ocr-pl", "stanza-pl-ner"]);
-    }
+    let required_ids = [
+        "node-runtime", "python-runtime", "lex-runtime", "legal-corpus",
+        "paddle-ocr-pl", "stanza-pl-ner", "runtime-sidecar",
+    ];
     let components = lock.get("components").and_then(|value| value.as_array())
         .ok_or_else(|| "SIDECAR_COMPONENT_LOCK_COMPONENTS_INVALID".to_string())?;
     for required in required_ids {
@@ -188,33 +184,29 @@ fn validate_component_lock(root: &Path, components_dir: &Path, filename: &str, b
     Ok(verified)
 }
 
-fn self_test(root: &Path, filename: &str, base: bool) -> Result<(), String> {
+fn self_test(root: &Path) -> Result<(), String> {
     let components = components_root(root);
     required_file(node_executable(&components), "SIDECAR_NODE_MISSING")?;
     required_file(root.join("app").join("dist").join("http").join("server.js"), "SIDECAR_SERVER_MISSING")?;
     required_file(python_executable(&components), "SIDECAR_PYTHON_MISSING")?;
+    required_file(uvx_executable(&components), "SIDECAR_UVX_MISSING")?;
     required_file(root.join(SIDECAR_FILE), "SIDECAR_EXECUTABLE_MISSING")?;
     required_dir(root.join("corpus"), "SIDECAR_CORPUS_MISSING")?;
-    if !base || cfg!(windows) {
-        required_file(uvx_executable(&components), "SIDECAR_UVX_MISSING")?;
+    let paddle_official = required_dir(components.join("models").join("paddle").join("official_models"), "SIDECAR_PADDLE_MODELS_MISSING")?;
+    // Every model the OCR worker loads, with its weights: a download cut short leaves
+    // some directories missing or empty, and OCR would fail only when a file is read.
+    for name in PADDLE_MODELS {
+        let model = required_dir(paddle_official.join(name), "SIDECAR_PADDLE_MODEL_MISSING")?;
+        required_file(model.join("inference.pdiparams"), "SIDECAR_PADDLE_MODEL_INCOMPLETE")?;
+        required_file(model.join("inference.yml"), "SIDECAR_PADDLE_MODEL_INCOMPLETE")?;
     }
-    if !base {
-        let paddle_official = required_dir(components.join("models").join("paddle").join("official_models"), "SIDECAR_PADDLE_MODELS_MISSING")?;
-        // Each model needs both weights and configuration.
-        for name in PADDLE_MODELS {
-            let model = required_dir(paddle_official.join(name), "SIDECAR_PADDLE_MODEL_MISSING")?;
-            required_file(model.join("inference.pdiparams"), "SIDECAR_PADDLE_MODEL_INCOMPLETE")?;
-            required_file(model.join("inference.yml"), "SIDECAR_PADDLE_MODEL_INCOMPLETE")?;
-        }
-        required_dir(components.join("models").join("stanza").join("pl"), "SIDECAR_STANZA_MODELS_MISSING")?;
-    }
+    required_dir(components.join("models").join("stanza").join("pl"), "SIDECAR_STANZA_MODELS_MISSING")?;
 
-    let verified_files = validate_component_lock(root, &components, filename, base)?;
+    let verified_files = validate_component_lock(root, &components)?;
     println!("{}", serde_json::json!({
         "gate": "G33_PAYLOAD_NATIVE_SELF_TEST",
         "result": "PASS",
         "verifiedFiles": verified_files,
-        "setupTier": if base { "base" } else { "full" },
         "runtimeNetworkRequiredAfterBootstrap": false,
         "expectedUserActionAfterInstall": "PROVIDER_API_KEY_OR_OPTIONAL_LOCAL_AI_SETUP",
         "localAiRequiredForApplicationHealth": false,
@@ -228,9 +220,7 @@ fn run_runtime(root: &Path) -> Result<i32, String> {
     let node = required_file(node_executable(&components), "SIDECAR_NODE_MISSING")?;
     let server = required_file(root.join("app").join("dist").join("http").join("server.js"), "SIDECAR_SERVER_MISSING")?;
     let python = required_file(python_executable(&components), "SIDECAR_PYTHON_MISSING")?;
-    let uvx = uvx_executable(&components);
-    #[cfg(not(target_os = "macos"))]
-    required_file(uvx.clone(), "SIDECAR_UVX_MISSING")?;
+    let uvx = required_file(uvx_executable(&components), "SIDECAR_UVX_MISSING")?;
     let inherited_path = env::var_os("PATH").unwrap_or_default();
     let mut runtime_paths = runtime_search_path(&components);
     runtime_paths.extend(env::split_paths(&inherited_path));
@@ -239,15 +229,9 @@ fn run_runtime(root: &Path) -> Result<i32, String> {
     // LEX_SKILLS_PATH wyłączyłby w runtime walidację nakładki przy starcie i powrót
     // do poprzednich (lub wbudowanych) skilli; runtime sam wybiera nakładkę.
     let bundled_corpus = required_dir(root.join("corpus"), "SIDECAR_CORPUS_MISSING")?;
-    let paddle = components.join("models").join("paddle");
-    let paddle_official = paddle.join("official_models");
-    let stanza = components.join("models").join("stanza");
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        required_dir(paddle.clone(), "SIDECAR_PADDLE_MODELS_MISSING")?;
-        required_dir(paddle_official.clone(), "SIDECAR_PADDLE_OFFICIAL_MODELS_MISSING")?;
-        required_dir(stanza.clone(), "SIDECAR_STANZA_MODELS_MISSING")?;
-    }
+    let paddle = required_dir(components.join("models").join("paddle"), "SIDECAR_PADDLE_MODELS_MISSING")?;
+    let paddle_official = required_dir(paddle.join("official_models"), "SIDECAR_PADDLE_OFFICIAL_MODELS_MISSING")?;
+    let stanza = required_dir(components.join("models").join("stanza"), "SIDECAR_STANZA_MODELS_MISSING")?;
 
     let mut command = Command::new(node);
     command
@@ -274,8 +258,6 @@ fn run_runtime(root: &Path) -> Result<i32, String> {
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
-    #[cfg(target_os = "macos")]
-    command.env("LEX_COMPONENTS_ROOT", &components);
     // Windows: no console window for node, whatever console the sidecar has.
     #[cfg(windows)]
     {
@@ -334,30 +316,8 @@ fn should_restart(code: i32, restarts: &mut Vec<std::time::Instant>, now: std::t
 
 fn run() -> Result<i32, String> {
     let root = runtime_root()?;
-    let args: Vec<_> = env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--self-test") {
-        let filename = if args.iter().any(|arg| arg == "--candidate-lock") {
-            "component-lock.candidate.json"
-        } else {
-            "component-lock.json"
-        };
-        let base = if cfg!(windows) {
-            let path = required_file(components_root(&root).join(filename), "SIDECAR_COMPONENT_LOCK_MISSING")?;
-            let lock: serde_json::Value = serde_json::from_slice(&fs::read(path).map_err(|error| format!("SIDECAR_COMPONENT_LOCK_READ_FAILED:{error}"))?)
-                .map_err(|error| format!("SIDECAR_COMPONENT_LOCK_INVALID:{error}"))?;
-            match lock.get("documentToolsReady") {
-                Some(value) => !value.as_bool().ok_or("SIDECAR_COMPONENT_LOCK_SETUP_TIER")?,
-                None => false, // Windows releases before the base tier always installed the full set.
-            }
-        } else {
-            false
-        };
-        self_test(&root, filename, base)?;
-        return Ok(0);
-    }
-    #[cfg(target_os = "macos")]
-    if args.iter().any(|arg| arg == "--self-test-base") {
-        self_test(&root, "base-component-lock.json", true)?;
+    if env::args().skip(1).any(|arg| arg == "--self-test") {
+        self_test(&root)?;
         return Ok(0);
     }
     run_runtime(&root)
