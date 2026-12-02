@@ -117,9 +117,9 @@
    "wcale": 7
   },
   "fo": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "et": {
    "całość": 64,
@@ -137,104 +137,104 @@
    "wcale": 7
   },
   "cs": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "sk": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "hu": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "sl": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "hr": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "bs": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "sr": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "cnr": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "mk": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "sq": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "ro": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "bg": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "el": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "mt": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "tr": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "uk": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "ka": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "hy": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "az": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   },
   "rw": {
-   "całość": 14,
+   "całość": 12,
    "częściowo": 0,
-   "wcale": 118
+   "wcale": 120
   }
  },
  "components": [
@@ -1150,26 +1150,26 @@
   },
   {
    "component": "AuthBrand",
-   "translatable": 0,
+   "translatable": 1,
    "notYetTranslatable": 0,
    "translated": {
-    "ca": 0,
-    "da": 0,
-    "de": 0,
-    "en": 0,
-    "es": 0,
-    "et": 0,
-    "fi": 0,
-    "fr": 0,
-    "is": 0,
-    "it": 0,
-    "lb": 0,
-    "lt": 0,
-    "lv": 0,
-    "nb": 0,
-    "nl": 0,
-    "pt": 0,
-    "sv": 0
+    "ca": 1,
+    "da": 1,
+    "de": 1,
+    "en": 1,
+    "es": 1,
+    "et": 1,
+    "fi": 1,
+    "fr": 1,
+    "is": 1,
+    "it": 1,
+    "lb": 1,
+    "lt": 1,
+    "lv": 1,
+    "nb": 1,
+    "nl": 1,
+    "pt": 1,
+    "sv": 1
    },
    "state": {
     "pl": "całość",
@@ -1187,54 +1187,54 @@
     "nb": "całość",
     "fi": "całość",
     "is": "całość",
-    "fo": "całość",
+    "fo": "wcale",
     "et": "całość",
     "lv": "całość",
     "lt": "całość",
-    "cs": "całość",
-    "sk": "całość",
-    "hu": "całość",
-    "sl": "całość",
-    "hr": "całość",
-    "bs": "całość",
-    "sr": "całość",
-    "cnr": "całość",
-    "mk": "całość",
-    "sq": "całość",
-    "ro": "całość",
-    "bg": "całość",
-    "el": "całość",
-    "mt": "całość",
-    "tr": "całość",
-    "uk": "całość",
-    "ka": "całość",
-    "hy": "całość",
-    "az": "całość",
-    "rw": "całość"
+    "cs": "wcale",
+    "sk": "wcale",
+    "hu": "wcale",
+    "sl": "wcale",
+    "hr": "wcale",
+    "bs": "wcale",
+    "sr": "wcale",
+    "cnr": "wcale",
+    "mk": "wcale",
+    "sq": "wcale",
+    "ro": "wcale",
+    "bg": "wcale",
+    "el": "wcale",
+    "mt": "wcale",
+    "tr": "wcale",
+    "uk": "wcale",
+    "ka": "wcale",
+    "hy": "wcale",
+    "az": "wcale",
+    "rw": "wcale"
    }
   },
   {
    "component": "AuthLayout",
-   "translatable": 0,
+   "translatable": 7,
    "notYetTranslatable": 0,
    "translated": {
-    "ca": 0,
-    "da": 0,
-    "de": 0,
-    "en": 0,
-    "es": 0,
-    "et": 0,
-    "fi": 0,
-    "fr": 0,
-    "is": 0,
-    "it": 0,
-    "lb": 0,
-    "lt": 0,
-    "lv": 0,
-    "nb": 0,
-    "nl": 0,
-    "pt": 0,
-    "sv": 0
+    "ca": 7,
+    "da": 7,
+    "de": 7,
+    "en": 7,
+    "es": 7,
+    "et": 7,
+    "fi": 7,
+    "fr": 7,
+    "is": 7,
+    "it": 7,
+    "lb": 7,
+    "lt": 7,
+    "lv": 7,
+    "nb": 7,
+    "nl": 7,
+    "pt": 7,
+    "sv": 7
    },
    "state": {
     "pl": "całość",
@@ -1252,35 +1252,35 @@
     "nb": "całość",
     "fi": "całość",
     "is": "całość",
-    "fo": "całość",
+    "fo": "wcale",
     "et": "całość",
     "lv": "całość",
     "lt": "całość",
-    "cs": "całość",
-    "sk": "całość",
-    "hu": "całość",
-    "sl": "całość",
-    "hr": "całość",
-    "bs": "całość",
-    "sr": "całość",
-    "cnr": "całość",
-    "mk": "całość",
-    "sq": "całość",
-    "ro": "całość",
-    "bg": "całość",
-    "el": "całość",
-    "mt": "całość",
-    "tr": "całość",
-    "uk": "całość",
-    "ka": "całość",
-    "hy": "całość",
-    "az": "całość",
-    "rw": "całość"
+    "cs": "wcale",
+    "sk": "wcale",
+    "hu": "wcale",
+    "sl": "wcale",
+    "hr": "wcale",
+    "bs": "wcale",
+    "sr": "wcale",
+    "cnr": "wcale",
+    "mk": "wcale",
+    "sq": "wcale",
+    "ro": "wcale",
+    "bg": "wcale",
+    "el": "wcale",
+    "mt": "wcale",
+    "tr": "wcale",
+    "uk": "wcale",
+    "ka": "wcale",
+    "hy": "wcale",
+    "az": "wcale",
+    "rw": "wcale"
    }
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 51,
+   "translatable": 71,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 0,

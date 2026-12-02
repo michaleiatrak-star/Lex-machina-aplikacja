@@ -5426,7 +5426,8 @@ export async function sendWindowPage(id: number, page: { status: number; content
   await fetch(`${apiBase()}/api/case-law/window-pages/${id}?${query}`, {
     method: "POST",
     headers: { "Content-Type": "application/octet-stream", ...authorizationHeaders() },
-    body: "error" in page ? new Uint8Array() : page.body
+    // A plain ArrayBuffer: Uint8Array<ArrayBufferLike> is not a BodyInit in the stricter DOM types.
+    body: "error" in page ? null : page.body.buffer.slice(page.body.byteOffset, page.body.byteOffset + page.body.byteLength) as ArrayBuffer
   });
 }
 export function prepareBielikTraining(settings: BielikTrainingSettings, hfToken = ""): Promise<{ check: BielikTrainingCheck; preparation: BielikTrainingPreparation }> {
