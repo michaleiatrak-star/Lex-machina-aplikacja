@@ -99,6 +99,22 @@ describe("a single document the source cannot serve does not stop the build (use
         expect(db.has("KIO", "4")).toBe(true);
     });
 });
+describe("diagnosis of a network failure only on the real network (CI run 47167903963)", () => {
+    it("a run on a given fetcher does not reach the host; the caller's diagnosis is added to the error", async () => {
+        process.env.LEX_SYNC_RETRY_MS = "0";
+        const fetcher = async () => {
+            throw Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });
+        };
+        const plain = await runAdapter(kioAdapter, database(), fetcher, 5, 0, now);
+        expect(plain.error).toMatch(/fetch failed/u);
+        expect(plain.error).not.toMatch(/diagnoza/u);
+        const asked = [];
+        const diagnosed = await runAdapter(kioAdapter, database(), fetcher, 5, 0, now, null, async (host) => (asked.push(host), `diagnoza ${host}: test`));
+        delete process.env.LEX_SYNC_RETRY_MS;
+        expect(asked).toHaveLength(1);
+        expect(diagnosed.error).toContain(` · diagnoza ${asked[0]}: test`);
+    });
+});
 describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live check 2026-12-02)", () => {
     const captcha = `<html>${"<p>menu</p>".repeat(300)}Liczba dokumentów w bazie: 462 032 Wykryliśmy zbyt dużą liczbę zapytań pochodzących z tego adresu, proszę wprowadzić kod z obrazka.</html>`;
     it("ends the run on the picture code and keeps the day", async () => {

@@ -2110,7 +2110,13 @@ export type CaseLawSyncOptions = {
 /** Sources behind a check the server's requests do not pass: read by the open window of the source. */
 export const WINDOW_PAGE_HOSTS: Partial<Record<string, string>> = { RPO: RPO_HOST, RF: RF_HOST };
 
-export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null): Promise<AdapterRun> {
+/**
+ * `diagnose` is given only by the callers that read the real network (the schedule and the builds
+ * with the system fetch): a run on a given fetcher (tests, the package import) never reaches out to
+ * the source's host to explain an error (CI run 47167903963: two real lookups of the KIO host took
+ * the test past its 5 s).
+ */
+export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null): Promise<AdapterRun> {
   const host = WINDOW_PAGE_HOSTS[adapter.source];
   const ctx = new SyncContext(database, host ? windowPageFetcher(host, fetcher) : fetcher, budget, gapMs, now, ocr);
   let error: string | undefined;
@@ -2120,7 +2126,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     error = runErrorText(caught);
     // A network failure says where the connection breaks (user 2026-12-03: every source stood on
     // "brak połączenia ze źródłem (ECONNRESET)" with no way to tell the source from the computer).
-    if (transientNetworkError(caught) && ctx.lastHost && !host) error = `${error} · ${await diagnoseConnection(ctx.lastHost)}`.slice(0, 400);
+    if (diagnose && transientNetworkError(caught) && ctx.lastHost && !host) error = `${error} · ${await diagnose(ctx.lastHost)}`.slice(0, 400);
   }
   return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
 }
@@ -2176,7 +2182,7 @@ export function runCaseLawSourceNow(source: string): boolean {
   setSharedCaseLawDatabase(held);
   const fetcher = options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch);
   running.add(adapter.source);
-  void runAdapter(adapter, options.database ? options.database() : held, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, options.budget ?? 600, options.gapMs ?? 1_000, undefined, options.ocr ?? null)
+  void runAdapter(adapter, options.database ? options.database() : held, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, options.budget ?? 600, options.gapMs ?? 1_000, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
     .then((run) => runs.set(adapter.source, run))
     .finally(() => running.delete(adapter.source));
   return true;
@@ -2200,7 +2206,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   const gapMs = options.gapMs ?? 1_000;
   const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch));
   running.add(adapter.source);
-  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null)
+  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
     .then((run) => {
       runs.set(adapter.source, run);
       return run;
@@ -2327,7 +2333,7 @@ export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
     for (const adapter of adapters) {
       if (running.has(adapter.source)) continue;
       running.add(adapter.source);
-      void runAdapter(adapter, db, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, budget, gapMs, undefined, options.ocr ?? null)
+      void runAdapter(adapter, db, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
         .then((run) => runs.set(adapter.source, run))
         .finally(() => running.delete(adapter.source));
     }
