@@ -1,3 +1,4 @@
+import { sharedSemanticIndex } from "./case-law-semantic.js";
 // Downloading whole official bases of rulings and interpretations into the local database (server
 // mode). Official sources only: SAOS is an unofficial copy and is not downloaded. Each source has an
 // adapter with its own state (cursor) saved in the database after every unit of work, so a run that
@@ -2231,6 +2232,28 @@ export function stopCaseLawBuild(source: string): boolean {
   const stopped = building.delete(source);
   if (stopped && startedWith) saveBuilding(startedWith);
   return stopped;
+}
+
+/**
+ * "Resetuj źródło" (user 2026-12-03: after a failure the source has to be built again from the
+ * start): the source's documents, its saved place and its vectors are removed and the build starts
+ * again. A source whose batch is running is stopped first and answers BUSY: its batch would write
+ * into the emptied source; the administrator repeats the reset when the batch has ended.
+ */
+export function resetCaseLawSource(source: string): { status: "RESET"; removed: number } | { status: "BUSY" | "UNKNOWN" } {
+  const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === source);
+  if (!adapter) return { status: "UNKNOWN" };
+  if (running.has(source)) {
+    stopCaseLawBuild(source);
+    return { status: "BUSY" };
+  }
+  const database = startedWith ? databaseOf(startedWith) : (sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir()));
+  const removed = database.resetSource(adapter.source);
+  sharedSemanticIndex()?.forgetSource(adapter.source);
+  runs.delete(adapter.source);
+  for (const key of [...runs.keys()]) if (key.startsWith(`${adapter.source}:`)) runs.delete(key);
+  buildCaseLawSource(adapter.source);
+  return { status: "RESET", removed };
 }
 
 // The builds in progress are kept in the database: closing the application (or a restart of the

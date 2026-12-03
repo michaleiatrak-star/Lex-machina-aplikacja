@@ -1,7 +1,7 @@
 import { enableSemanticSearch, semanticStatus } from "../case-law-semantic.js";
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
-import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
+import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
 import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawImportResult, type CaseLawSource } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
 import { createInterface } from "node:readline";
@@ -920,6 +920,17 @@ export function registerMcpConnectorRoutes(
     const source = typeof req.body?.source === "string" ? req.body.source.slice(0, 40) : "";
     const changed = req.body?.stop === true ? stopCaseLawBuild(source) : buildCaseLawSource(source);
     res.json({ changed, server: caseLawSyncStatus() });
+  });
+  // "Resetuj źródło" (administrator): the source's documents and place removed, the build starts again.
+  app.post("/api/case-law/reset", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const source = typeof req.body?.source === "string" ? req.body.source.slice(0, 40) : "";
+    const result = resetCaseLawSource(source);
+    if (result.status !== "RESET") {
+      res.status(result.status === "UNKNOWN" ? 404 : 409).json({ error: result.status === "UNKNOWN" ? "CASE_LAW_SOURCE_UNKNOWN" : "CASE_LAW_SOURCE_BUSY", server: caseLawSyncStatus() });
+      return;
+    }
+    res.json({ removed: result.removed, server: caseLawSyncStatus() });
   });
   // Papier firmowy: the sender of the user's letters (name or firm, address, contact).
   app.get("/api/letter-sender", (req, res) => {

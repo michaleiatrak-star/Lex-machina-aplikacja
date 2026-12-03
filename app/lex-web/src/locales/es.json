@@ -2933,5 +2933,9 @@
  "błąd": "error",
  "W SearXNG odpowiedziały: {engines}": "Respondieron en SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Ningún buscador de SearXNG dio resultados",
- "odmówiły: {engines}": "rechazaron: {engines}"
+ "odmówiły: {engines}": "rechazaron: {engines}",
+  "Resetuj źródło": "Restablecer fuente",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Elimina los documentos descargados y la posición de construcción de esta fuente; la construcción empieza desde el principio",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "¿Restablecer la fuente «{name}»? Se eliminarán {count} documentos descargados y la posición de construcción; la construcción empezará desde el principio.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La fuente «{name}» está descargando ahora un lote de documentos: la construcción se ha detenido. Vuelve a intentar restablecerla dentro de un momento."
 }

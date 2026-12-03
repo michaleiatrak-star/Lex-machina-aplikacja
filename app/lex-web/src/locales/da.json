@@ -2933,5 +2933,9 @@
  "błąd": "fejl",
  "W SearXNG odpowiedziały: {engines}": "Svarede i SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Ingen søgemaskine i SearXNG gav resultater",
- "odmówiły: {engines}": "afviste: {engines}"
+ "odmówiły: {engines}": "afviste: {engines}",
+  "Resetuj źródło": "Nulstil kilde",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Fjerner de downloadede dokumenter og opbygningspositionen for denne kilde; opbygningen starter forfra",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Nulstil kilden »{name}«? Dette fjerner {count} downloadede dokumenter og opbygningspositionen; opbygningen starter forfra.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Kilden »{name}« downloader netop nu et parti dokumenter: opbygningen er stoppet. Prøv at nulstille den igen om et øjeblik."
 }

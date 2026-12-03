@@ -2933,5 +2933,9 @@
  "błąd": "klaida",
  "W SearXNG odpowiedziały: {engines}": "SearXNG atsakė: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Nė viena SearXNG paieškos sistema nedavė rezultatų",
- "odmówiły: {engines}": "atsisakė: {engines}"
+ "odmówiły: {engines}": "atsisakė: {engines}",
+  "Resetuj źródło": "Atstatyti šaltinį",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Pašalina atsisiųstus šio šaltinio dokumentus ir kūrimo vietą; kūrimas pradedamas iš naujo",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Atstatyti šaltinį „{name}“? Bus pašalinti {count} atsisiųsti dokumentai ir kūrimo vieta; kūrimas prasidės iš naujo.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Šaltinis „{name}“ šiuo metu atsisiunčia dokumentų partiją: kūrimas sustabdytas. Po akimirkos pabandykite jį atstatyti dar kartą."
 }

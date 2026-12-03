@@ -2933,5 +2933,9 @@
  "błąd": "fout",
  "W SearXNG odpowiedziały: {engines}": "Antwoordden in SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Geen zoekmachine in SearXNG gaf resultaten",
- "odmówiły: {engines}": "weigerden: {engines}"
+ "odmówiły: {engines}": "weigerden: {engines}",
+  "Resetuj źródło": "Bron resetten",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Verwijdert de gedownloade documenten en de opbouwpositie van deze bron; de opbouw begint opnieuw",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Bron ‘{name}’ resetten? Hiermee worden {count} gedownloade documenten en de opbouwpositie verwijderd; de opbouw begint opnieuw.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "De bron ‘{name}’ downloadt nu een reeks documenten: de opbouw is gestopt. Probeer het resetten zo meteen opnieuw."
 }

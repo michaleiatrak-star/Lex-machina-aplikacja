@@ -2933,5 +2933,9 @@
  "błąd": "error",
  "W SearXNG odpowiedziały: {engines}": "Han respost a SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Cap cercador de SearXNG no ha donat resultats",
- "odmówiły: {engines}": "han rebutjat: {engines}"
+ "odmówiły: {engines}": "han rebutjat: {engines}",
+  "Resetuj źródło": "Restableix la font",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Elimina els documents baixats i la posició de construcció d'aquesta font; la construcció comença des del principi",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Voleu restablir la font «{name}»? S'eliminaran {count} documents baixats i la posició de construcció; la construcció començarà des del principi.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La font «{name}» està baixant ara un lot de documents: la construcció s'ha aturat. Torneu a provar de restablir-la d'aquí a un moment."
 }

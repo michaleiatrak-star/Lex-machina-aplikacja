@@ -2933,5 +2933,9 @@
  "błąd": "virhe",
  "W SearXNG odpowiedziały: {engines}": "SearXNG:ssä vastasivat: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Mikään SearXNG:n hakukone ei antanut tuloksia",
- "odmówiły: {engines}": "kieltäytyivät: {engines}"
+ "odmówiły: {engines}": "kieltäytyivät: {engines}",
+  "Resetuj źródło": "Nollaa lähde",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Poistaa tämän lähteen ladatut asiakirjat ja rakennuskohdan; rakentaminen alkaa alusta",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Nollataanko lähde ”{name}”? Tämä poistaa {count} ladattua asiakirjaa ja rakennuskohdan; rakentaminen alkaa alusta.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Lähde ”{name}” lataa parhaillaan asiakirjaerää: rakentaminen on pysäytetty. Yritä nollausta uudelleen hetken kuluttua."
 }

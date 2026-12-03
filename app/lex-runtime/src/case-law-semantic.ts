@@ -131,6 +131,14 @@ export class SemanticIndex {
     this.db.exec("CREATE TABLE IF NOT EXISTS vectors (id TEXT PRIMARY KEY, vec BLOB NOT NULL); CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);");
   }
 
+  /** Drops the vectors of one source's documents (ids "SOURCE:..."): a reset source is indexed again. */
+  forgetSource(source: string): number {
+    const removed = Number(this.db.prepare("DELETE FROM vectors WHERE substr(id, 1, length(?) + 1) = ? || ':'").run(source, source).changes);
+    this.db.prepare("DELETE FROM state WHERE key IN ('complete', 'after')").run();
+    this.cache = null;
+    return removed;
+  }
+
   count(): number {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM vectors").get() as { n: number }).n;
   }

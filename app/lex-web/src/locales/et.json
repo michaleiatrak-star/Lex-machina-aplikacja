@@ -2933,5 +2933,9 @@
  "błąd": "viga",
  "W SearXNG odpowiedziały: {engines}": "SearXNG-is vastasid: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Ükski SearXNG-i otsingumootor ei andnud tulemusi",
- "odmówiły: {engines}": "keeldusid: {engines}"
+ "odmówiły: {engines}": "keeldusid: {engines}",
+  "Resetuj źródło": "Lähtesta allikas",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Eemaldab selle allika allalaaditud dokumendid ja ehituskoha; ehitamine algab otsast",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Kas lähtestada allikas „{name}”? See eemaldab {count} allalaaditud dokumenti ja ehituskoha; ehitamine algab otsast.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Allikas „{name}” laadib praegu dokumendipartiid alla: ehitamine on peatatud. Proovi see hetke pärast uuesti lähtestada."
 }

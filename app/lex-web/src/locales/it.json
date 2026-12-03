@@ -2933,5 +2933,9 @@
  "błąd": "errore",
  "W SearXNG odpowiedziały: {engines}": "Hanno risposto in SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Nessun motore in SearXNG ha dato risultati",
- "odmówiły: {engines}": "hanno rifiutato: {engines}"
+ "odmówiły: {engines}": "hanno rifiutato: {engines}",
+  "Resetuj źródło": "Reimposta fonte",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Rimuove i documenti scaricati e la posizione di costruzione di questa fonte; la costruzione riparte dall'inizio",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Reimpostare la fonte «{name}»? Verranno rimossi {count} documenti scaricati e la posizione di costruzione; la costruzione ripartirà dall'inizio.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La fonte «{name}» sta scaricando ora un gruppo di documenti: la costruzione è stata fermata. Riprova a reimpostarla tra un momento."
 }

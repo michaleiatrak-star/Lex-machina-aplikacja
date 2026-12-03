@@ -4305,6 +4305,11 @@ export function buildCaseLawSource(source: string, stop = false): Promise<{ chan
   return json("/api/case-law/build", { method: "POST", body: JSON.stringify({ source, stop }) });
 }
 
+// "Resetuj źródło" (administrator): the source's documents and saved place removed, its build starts again.
+export function resetCaseLawSource(source: string): Promise<{ removed: number; server: CaseLawServerStatus }> {
+  return json("/api/case-law/reset", { method: "POST", body: JSON.stringify({ source }) });
+}
+
 export function setCaseLawLibrary(enabled: boolean): Promise<{ enabled: boolean }> {
   return json("/api/case-law/library", { method: "PUT", body: JSON.stringify({ enabled }) });
 }

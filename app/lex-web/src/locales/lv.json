@@ -2933,5 +2933,9 @@
  "błąd": "kļūda",
  "W SearXNG odpowiedziały: {engines}": "SearXNG atbildēja: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Neviena SearXNG meklētājprogramma nedeva rezultātus",
- "odmówiły: {engines}": "atteicās: {engines}"
+ "odmówiły: {engines}": "atteicās: {engines}",
+  "Resetuj źródło": "Atiestatīt avotu",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Noņem šī avota lejupielādētos dokumentus un būvēšanas vietu; būvēšana sākas no sākuma",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Atiestatīt avotu “{name}”? Tiks noņemti {count} lejupielādēti dokumenti un būvēšanas vieta; būvēšana sāksies no sākuma.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Avots “{name}” pašlaik lejupielādē dokumentu partiju: būvēšana ir apturēta. Pēc brīža mēģiniet to atiestatīt vēlreiz."
 }

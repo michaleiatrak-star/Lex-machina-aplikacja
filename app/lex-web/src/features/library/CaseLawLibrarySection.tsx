@@ -13,7 +13,7 @@ import {
   removeCaseLawLibraryEntry,
   setCaseLawLibrary,
   type CaseLawCatalogEntry,
-  type CaseLawServerStatus, buildCaseLawSource, runCaseLawSource } from "../../api.js";
+  type CaseLawServerStatus, buildCaseLawSource, resetCaseLawSource, runCaseLawSource } from "../../api.js";
 import { CASE_RANGE_PRESETS, rangeForPreset, type CaseRangePreset } from "../cases/CaseAccessAdminPanel.js";
 import { LawSourceVerification } from "./LawSourceVerification.js";
 import { SnVerification } from "./SnVerification.js";
@@ -167,6 +167,20 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
     void buildCaseLawSource(source, stop)
       .then((reply) => setServer(reply.server))
       .catch((caught: unknown) => setError(caught instanceof ApiError ? caught.code : String(caught)));
+  }
+
+  // After a failure the source is built again from the start: its documents and place are removed.
+  function reset(source: string, label: string, documents: number): void {
+    if (!window.confirm(t("Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.", { name: label, count: documents }))) return;
+    setError("");
+    void resetCaseLawSource(source)
+      .then((reply) => setServer(reply.server))
+      .catch((caught: unknown) => {
+        const code = caught instanceof ApiError ? caught.code : String(caught);
+        setError(code === "CASE_LAW_SOURCE_BUSY"
+          ? t("Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.", { name: label })
+          : code);
+      });
   }
 
   const courts = useMemo(() => [...new Set(entries.map((entry) => entry.court).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pl")), [entries]);
@@ -456,6 +470,16 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                               : item.phase === "COMPLETE"
                                 ? t("Dociągnij nowe")
                                 : t("Buduj bazę")}
+                        </Button>
+                      ) : null}
+                      {admin && (item.documents > 0 || item.phase !== "NONE") ? (
+                        <Button variant="link"
+                          type="button"
+                          className="case-law-session-button"
+                          title={t("Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku")}
+                          onClick={() => reset(item.source, item.label, item.documents)}
+                        >
+                          {t("Resetuj źródło")}
                         </Button>
                       ) : null}
                       {server.active && !item.running ? (

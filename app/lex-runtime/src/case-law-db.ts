@@ -218,6 +218,29 @@ export class CaseLawDatabase {
     return { total, cards: rows.map((row) => JSON.parse(row.card) as CaseLawCard) };
   }
 
+  /**
+   * Removes a source's documents (with their signatures, links and full-text rows) and its
+   * synchronisation state ("SOURCE" and "SOURCE:..." keys): the next build starts from the
+   * beginning (user 2026-12-03: a reset after a failure). Returns the number of documents removed.
+   */
+  resetSource(source: CaseLawSource): number {
+    const removed = this.count(source);
+    const ids = "SELECT id FROM documents WHERE source = ?";
+    this.db.exec("BEGIN");
+    try {
+      this.db.prepare(`DELETE FROM signatures WHERE id IN (${ids})`).run(source);
+      this.db.prepare(`DELETE FROM links WHERE id IN (${ids})`).run(source);
+      if (this.fts) this.db.prepare(`DELETE FROM documents_fts WHERE id IN (${ids})`).run(source);
+      this.db.prepare("DELETE FROM documents WHERE source = ?").run(source);
+      this.db.prepare("DELETE FROM sync_state WHERE source = ? OR substr(source, 1, length(?) + 1) = ? || ':'").run(source, source, source);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return removed;
+  }
+
   /** Whether a document of this source is held. */
   has(source: CaseLawSource, sourceId: string): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(`${source}:${sourceId}`));

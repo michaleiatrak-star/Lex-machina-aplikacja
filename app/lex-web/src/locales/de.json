@@ -2933,5 +2933,9 @@
  "błąd": "Fehler",
  "W SearXNG odpowiedziały: {engines}": "In SearXNG antworteten: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Keine Suchmaschine in SearXNG lieferte Ergebnisse",
- "odmówiły: {engines}": "abgelehnt: {engines}"
+ "odmówiły: {engines}": "abgelehnt: {engines}",
+  "Resetuj źródło": "Quelle zurücksetzen",
+  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Entfernt die heruntergeladenen Dokumente und den Aufbaustand dieser Quelle; der Aufbau beginnt von vorn",
+  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Quelle „{name}“ zurücksetzen? Dadurch werden {count} heruntergeladene Dokumente und der Aufbaustand entfernt; der Aufbau beginnt von vorn.",
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Die Quelle „{name}“ lädt gerade einen Stapel Dokumente: Der Aufbau wurde angehalten. Versuchen Sie das Zurücksetzen gleich noch einmal."
 }
