@@ -2071,7 +2071,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
  * source (or a filter on the way) refusing automatic requests; a failing handshake at a firewall or an
  * antivirus that inspects HTTPS, or the source's own outage.
  */
-export async function diagnoseConnection(host: string, timeoutMs = 5_000): Promise<string> {
+export async function diagnoseConnection(host: string, timeoutMs = 5_000, port = 443): Promise<string> {
   const [{ promises: dns }, net, tls] = await Promise.all([import("node:dns"), import("node:net"), import("node:tls")]);
   const name = host.replace(/:\d+$/u, "");
   const within = <T>(work: Promise<T>) => Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), timeoutMs).unref?.())]);
@@ -2081,12 +2081,12 @@ export async function diagnoseConnection(host: string, timeoutMs = 5_000): Promi
     return `diagnoza ${name}: brak adresu (DNS ${(error as { code?: string }).code ?? "błąd"}) — brak sieci albo DNS`;
   }
   const tcp = await within(new Promise<void>((resolve, reject) => {
-    const socket = net.connect({ host: name, port: 443 }, () => { socket.destroy(); resolve(); });
+    const socket = net.connect({ host: name, port }, () => { socket.destroy(); resolve(); });
     socket.on("error", reject);
   })).then(() => null, (error: { code?: string }) => error.code ?? "błąd");
   if (tcp) return `diagnoza ${name}: połączenie TCP odrzucone (${tcp}) — zapora, brak sieci albo awaria źródła`;
   const handshake = await within(new Promise<void>((resolve, reject) => {
-    const socket = tls.connect({ host: name, port: 443, servername: name }, () => { socket.destroy(); resolve(); });
+    const socket = tls.connect({ host: name, port, servername: name }, () => { socket.destroy(); resolve(); });
     socket.on("error", reject);
   })).then(() => null, (error: { code?: string }) => error.code ?? "błąd");
   if (handshake) return `diagnoza ${name}: TCP działa, TLS zerwane (${handshake}) — antywirus lub zapora z kontrolą HTTPS albo blokada źródła`;

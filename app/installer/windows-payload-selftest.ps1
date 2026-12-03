@@ -367,7 +367,19 @@ try {
       if ($_.Exception.Response.StatusCode.value__ -eq 401) { $blocked = $true }
     }
     if (-not $blocked) { throw "SELFTEST_BOOTSTRAP_GUARD_NOT_ENFORCED" }
-    $health = Invoke-RestMethod -Uri ($address + "/health") -Headers @{ "X-Lex-Desktop-Bootstrap" = $bootstrap } -TimeoutSec 10
+    # The chat warm-up builds the act-map index 3 s after start and holds the event loop for a
+    # few seconds on a slow runner (run 47122575412: one 10 s request fell inside it). Retried
+    # for up to 60 s; the answer itself is checked as before.
+    $health = $null
+    $healthDeadline = (Get-Date).AddSeconds(60)
+    while (-not $health) {
+      try {
+        $health = Invoke-RestMethod -Uri ($address + "/health") -Headers @{ "X-Lex-Desktop-Bootstrap" = $bootstrap } -TimeoutSec 15
+      } catch {
+        if ((Get-Date) -ge $healthDeadline -or $process.HasExited) { throw }
+        Start-Sleep -Seconds 2
+      }
+    }
     if ($health.status -ne "ok" -or $health.localOnly -ne $true) {
       throw "SELFTEST_RUNTIME_HEALTH_INVALID"
     }

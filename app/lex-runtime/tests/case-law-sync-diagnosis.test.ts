@@ -11,10 +11,10 @@ describe("diagnosis of a failed connection", () => {
 
   it("names a TLS handshake broken after TCP (a filter inspecting HTTPS, or a block)", async () => {
     const server = net.createServer((socket) => socket.destroy());
-    await new Promise<void>((resolve) => server.listen(443, "127.0.0.1", resolve)).catch(() => undefined);
-    if (!server.listening) return; // port 443 needs privileges on this machine
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as net.AddressInfo;
     try {
-      expect(await diagnoseConnection("localhost", 3_000)).toMatch(/TCP działa, TLS zerwane/u);
+      expect(await diagnoseConnection("localhost", 3_000, port)).toMatch(/TCP działa, TLS zerwane/u);
     } finally {
       server.close();
     }
