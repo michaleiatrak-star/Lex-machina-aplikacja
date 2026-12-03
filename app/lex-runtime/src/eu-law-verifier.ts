@@ -115,6 +115,37 @@ SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(
   return { inForce, endOfValidity: end, title: row.title?.value ?? null, consolidated };
 }
 
+export type EuAmendment = { celex: string; adopted: string | null; inForce: string | null };
+
+/**
+ * Acts amending `celex` adopted or entering into force after `after` (YYYY-MM-DD). A consolidated
+ * version holds only the amendments in force on its date: CRR 02013R0575-20260626 does not hold
+ * 32026R1221 (adopted 2026-06-04, in force 2027-01-01), measured 2026-12-03 (cyanheads/eur-lex-mcp-server
+ * reads the same predicate, cdm:resource_legal_amends_resource_legal, in its natural direction).
+ */
+export async function euAmendmentsAfter(fetcher: EuFetch, celex: string, after: string): Promise<EuAmendment[]> {
+  if (!/^3\d{4}[RLD]\d{4}$/u.test(celex) || !/^\d{4}-\d{2}-\d{2}$/u.test(after)) return [];
+  const rows = await sparql(
+    fetcher,
+    `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+SELECT ?cx (STR(?d) AS ?adopted) (MAX(STR(?f)) AS ?inforce) WHERE {
+  ?w cdm:resource_legal_id_celex "${celex}"^^xsd:string .
+  ?a cdm:resource_legal_amends_resource_legal ?w ; cdm:resource_legal_id_celex ?cx ; cdm:work_date_document ?d .
+  OPTIONAL { ?a cdm:resource_legal_date_entry-into-force ?f . }
+} GROUP BY ?cx ?d HAVING (STR(?d) > "${after}" || MAX(STR(?f)) > "${after}") ORDER BY ?d LIMIT 50`
+  );
+  return rows
+    .map((row) => ({ celex: row.cx?.value ?? "", adopted: row.adopted?.value?.slice(0, 10) || null, inForce: row.inforce?.value?.slice(0, 10) || null }))
+    .filter((item) => /^3\d{4}[A-Z]\d{4}$/u.test(item.celex));
+}
+
+/** Whether an amending act's text names article `article` ("w art. 6 ust. 1", "art. 6 otrzymuje brzmienie"). */
+export function amendmentNamesArticle(html: string, article: string): boolean {
+  const number = article.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}])art\\.\\s*${number}(?![0-9\\p{L}])`, "iu").test(readable(html));
+}
+
 function readable(html: string): string {
   return superscriptsAsCaret(html)
     .replace(/<script\b[\s\S]*?<\/script>/giu, " ")
@@ -211,6 +242,8 @@ export type EuVerification = {
   version: string;
   applicationRule: string | null;
   laterVersions: string[];
+  // Amendments after the version read: in force by today (named article checked) and pending ones.
+  amendmentsAfter: EuAmendment[] | null;
 };
 
 /** The cited article of an EU act, verified at Cellar/EUR-Lex on `today`. */
@@ -238,12 +271,14 @@ export async function verifyEuArticle(args: {
     verificationMethod: "web_fetch" as const,
     sourceFormat: "TEXT" as const
   };
+  let amendmentsAfter: EuAmendment[] | null = [];
   const unverified = (evidence: string): EuVerification => ({
     record: { ...base, status: "UNVERIFIED", evidence },
     act: args.act,
     version,
     applicationRule: null,
-    laterVersions
+    laterVersions,
+    amendmentsAfter
   });
   if (!state) return unverified(`Cellar nie zna aktu CELEX ${args.act.celex}.`);
   if (state.inForce === false) return unverified(`Akt nie obowiązuje${state.endOfValidity ? ` (koniec obowiązywania ${state.endOfValidity})` : ""}: nie powołuj go jako prawa obowiązującego.`);
@@ -254,14 +289,51 @@ export async function verifyEuArticle(args: {
   const unit = claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, []);
   if (/^\s*Artykuł\s+\S+\s*\(?(?:uchylony|skreślony)/iu.test(text)) return unverified(`Artykuł ${article} jest uchylony.\n${text.slice(0, 400)}`);
   if (unit.state === "MISSING") return unverified(`Artykuł ${article} nie ma powołanej jednostki.\n${text.slice(0, 600)}`);
-  const header = version.startsWith("0")
+  // Amendments the version read does not hold: one in force by today that names the article makes the
+  // wording unverified (the consolidated text is behind); one not yet in force is reported.
+  const versionDate = /-(\d{4})(\d{2})(\d{2})$/u.exec(version);
+  const after = versionDate ? `${versionDate[1]}-${versionDate[2]}-${versionDate[3]}` : "0001-01-01";
+  try {
+    amendmentsAfter = await euAmendmentsAfter(args.fetcher, args.act.celex, after);
+  } catch {
+    amendmentsAfter = null;
+  }
+  const effective = (item: EuAmendment) => item.inForce ?? item.adopted ?? "";
+  const inForceNow = (amendmentsAfter ?? []).filter((item) => effective(item) > after && effective(item) <= args.today);
+  const pending = (amendmentsAfter ?? []).filter((item) => effective(item) > args.today);
+  const label = (item: EuAmendment) => `${item.celex}${item.inForce ? ` (w życie ${item.inForce})` : ""}`;
+  const untouched: EuAmendment[] = [];
+  for (const item of inForceNow.slice(0, 5)) {
+    let names = true;
+    try {
+      names = amendmentNamesArticle(await actText(args.fetcher, item.celex), article);
+    } catch {
+      names = true;
+    }
+    if (names) {
+      return unverified(`Po wersji ${version} wszedł w życie akt zmieniający ${label(item)}, który wymienia art. ${article}; ` +
+        `wersja skonsolidowana go nie obejmuje. Brzmienie art. ${article} na dzień ${args.today} ustal z tego aktu.`);
+    }
+    untouched.push(item);
+  }
+  if (inForceNow.length > 5) {
+    return unverified(`Po wersji ${version} weszło w życie ${inForceNow.length} aktów zmieniających (${inForceNow.map(label).join(", ")}); ` +
+      "wersja skonsolidowana ich nie obejmuje, a nie wszystkie sprawdzono.");
+  }
+  const notes = [
+    untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
+    pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
+    amendmentsAfter === null ? `[Nie sprawdzono zmian po wersji ${version} (Cellar nie odpowiedział); wersja skonsolidowana może nie obejmować najnowszych zmian.]` : ""
+  ].filter(Boolean).join("\n");
+  const header = (version.startsWith("0")
     ? `[Wersja skonsolidowana ${version} (EUR-Lex/Cellar); tekst skonsolidowany ma charakter dokumentacyjny, wiążący jest tekst w Dz.U. UE.]`
-    : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); brak wersji skonsolidowanej na ten dzień.]`;
+    : `[Tekst ogłoszony ${version} (EUR-Lex/Cellar); brak wersji skonsolidowanej na ten dzień.]`) + (notes ? `\n${notes}` : "");
   return {
     record: { ...base, status: "VERIFIED", evidence: `${header}\n${text}`.slice(0, 12_000) },
     act: args.act,
     version,
     applicationRule: euApplicationRule(html),
-    laterVersions
+    laterVersions,
+    amendmentsAfter
   };
 }

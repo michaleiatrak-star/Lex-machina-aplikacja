@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { euAct, euApplicationRule, euArticle, verifyEuArticle } from "../src/eu-law-verifier.js";
+import { amendmentNamesArticle, euAct, euApplicationRule, euArticle, verifyEuArticle } from "../src/eu-law-verifier.js";
 
 describe("akt UE z powołania", () => {
   it.each([
@@ -73,6 +73,53 @@ describe("weryfikacja artykułu UE", () => {
     const result = await verifyEuArticle({ ...base, act: { celex: "31995L0046", name: "95/46" }, fetcher: cellar({ inForce: "false", versions: [], text: NEW }), claim: "art. 6 dyrektywy 95/46/WE" });
     expect(result.record.status).toBe("UNVERIFIED");
     expect(result.record.evidence).toMatch(/koniec obowiązywania 2018-05-24/u);
+  });
+});
+
+// User 2026-12-03 (compare connectors with GitHub): a consolidated version holds only the amendments in
+// force on its date. CRR 02013R0575-20260626 does not hold 32026R1221 (in force 2027-01-01), measured live.
+describe("zmiany po wersji skonsolidowanej", () => {
+  const AMENDS_6 = '<p class="oj-normal">Artykuł 1</p><p>W rozporządzeniu (UE) 2016/679 w art. 6 ust. 2 otrzymuje brzmienie: „2. Inne.”</p>';
+  const AMENDS_9 = '<p class="oj-normal">Artykuł 1</p><p>W rozporządzeniu (UE) 2016/679 w art. 9 dodaje się ust. 5.</p>';
+  function withAmendments(amendments: Array<{ celex: string; adopted: string; inForce?: string }>, texts: Record<string, string>) {
+    return async (input: string, init?: RequestInit): Promise<Response> => {
+      if (input.includes("sparql")) {
+        const query = new URLSearchParams(String(init?.body)).get("query") ?? "";
+        const bindings = query.includes("resource_legal_amends_resource_legal")
+          ? amendments.map((a) => ({ cx: { value: a.celex }, adopted: { value: a.adopted }, ...(a.inForce ? { inforce: { value: a.inForce } } : {}) }))
+          : query.includes("STRSTARTS")
+            ? [{ c: { value: "02016R0679-20160504" } }]
+            : [{ inforce: { value: "true" }, title: { value: "RODO" } }];
+        return new Response(JSON.stringify({ results: { bindings } }), { headers: { "content-type": "application/json" } });
+      }
+      const celex = Object.keys(texts).find((key) => input.endsWith(key));
+      return new Response(celex ? texts[celex] : NEW, { headers: { "content-type": "application/xhtml+xml" } });
+    };
+  }
+  const args = { act: { celex: "32016R0679", name: "RODO" }, toolCallId: "t", today: "2026-12-03", now: "2026-12-03T10:00:00.000Z", claim: "art. 6 ust. 2 RODO" };
+
+  it("a change in force that names the article: not verified, with the amending act", async () => {
+    const result = await verifyEuArticle({ ...args, fetcher: withAmendments([{ celex: "32026R9001", adopted: "2026-03-01", inForce: "2026-04-01" }], { "32026R9001": AMENDS_6 }) });
+    expect(result.record.status).toBe("UNVERIFIED");
+    expect(result.record.evidence).toMatch(/32026R9001 \(w życie 2026-04-01\), który wymienia art\. 6/u);
+  });
+
+  it("a change in force elsewhere and a pending one: verified, both named", async () => {
+    const result = await verifyEuArticle({ ...args, fetcher: withAmendments([
+      { celex: "32026R9002", adopted: "2026-03-01", inForce: "2026-04-01" },
+      { celex: "32026R9003", adopted: "2026-06-04", inForce: "2027-01-01" }
+    ], { "32026R9002": AMENDS_9 }) });
+    expect(result.record.status).toBe("VERIFIED");
+    expect(result.record.evidence).toMatch(/32026R9002 \(w życie 2026-04-01\); ich tekst nie wymienia art\. 6/u);
+    expect(result.record.evidence).toMatch(/wchodzące w życie później: 32026R9003 \(w życie 2027-01-01\)/u);
+    expect(result.amendmentsAfter).toHaveLength(2);
+  });
+
+  it("names an article only by its own number", () => {
+    expect(amendmentNamesArticle(AMENDS_6, "6")).toBe(true);
+    expect(amendmentNamesArticle('<p>w art. 61 dodaje się</p>', "6")).toBe(false);
+    expect(amendmentNamesArticle('<p>w art. 6a dodaje się</p>', "6")).toBe(false);
+    expect(amendmentNamesArticle('<p>w art. 6a dodaje się</p>', "6a")).toBe(true);
   });
 });
 

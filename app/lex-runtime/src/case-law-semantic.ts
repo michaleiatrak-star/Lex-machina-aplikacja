@@ -112,9 +112,16 @@ export class WorkerEmbedder implements Embedder {
 }
 
 /** Vectors of the database's documents, and the search by meaning over them (cosine, brute force). */
+// The vectors held for search: int8 with one scale per document (a quarter of float32: 460 000
+// rulings take ~180 MB instead of ~710 MB; the rounding error of a score is ~0.002, well under the
+// cutoff below). New vectors written while indexing reach the search at most every few minutes:
+// reloading the whole table after each portion of 32 made a query during indexing read it all again.
+const CACHE_REFRESH_MS = 5 * 60_000;
+
 export class SemanticIndex {
   private readonly db: DatabaseSync;
-  private cache: { ids: string[]; matrix: Float32Array } | null = null;
+  private cache: { ids: string[]; matrix: Int8Array; scales: Float32Array; loadedAt: number } | null = null;
+  private stale = false;
   /** Documents the model could not read in this session (skipped, search by words still finds them). */
   skipped = 0;
 
@@ -132,12 +139,18 @@ export class SemanticIndex {
    * Embeds the next documents without a vector (in id order, from where the last run stopped);
    * returns how many were processed (stored or skipped). Called in the background in small portions.
    */
-  async indexNext(source: Pick<CaseLawDatabase, "passages">, max = 256): Promise<number> {
+  async indexNext(source: Pick<CaseLawDatabase, "passages"> & Partial<Pick<CaseLawDatabase, "count">>, max = 256): Promise<number> {
     const after = (this.db.prepare("SELECT value FROM state WHERE key = 'after'").get() as { value: string } | undefined)?.value ?? "";
+    // A finished index is not walked again every 20 s (each walk parsed every card of the database)
+    // until the database holds a different number of documents.
+    const documents = source.count?.();
+    const done = (this.db.prepare("SELECT value FROM state WHERE key = 'complete'").get() as { value: string } | undefined)?.value;
+    if (!after && documents !== undefined && done === String(documents)) return 0;
     const has = this.db.prepare("SELECT 1 FROM vectors WHERE id = ?");
     const batch: Array<{ id: string; passage: string }> = [];
     let last = after;
     let added = 0;
+    const skippedBefore = this.skipped;
     const flush = async () => {
       if (!batch.length) return;
       const put = this.db.prepare("INSERT OR REPLACE INTO vectors (id, vec) VALUES (?, ?)");
@@ -159,7 +172,7 @@ export class SemanticIndex {
       }
       added += batch.length;
       batch.length = 0;
-      this.cache = null;
+      this.stale = true;
     };
     for (const item of source.passages(after)) {
       last = item.id;
@@ -169,22 +182,43 @@ export class SemanticIndex {
       if (added + batch.length >= max) break;
     }
     await flush();
-    this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('after', ?)").run(added + batch.length >= max ? last : "");
+    const finished = added < max;
+    this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('after', ?)").run(finished ? "" : last);
+    // A whole pass from the start that stored nothing new (only documents the model rejects again):
+    // the index holds every document it can.
+    if (finished && !after && added === this.skipped - skippedBefore && documents !== undefined) {
+      this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('complete', ?)").run(String(documents));
+    }
     return added;
   }
 
-  private matrix(): { ids: string[]; matrix: Float32Array } {
-    if (this.cache) return this.cache;
-    const rows = this.db.prepare("SELECT id, vec FROM vectors").all() as Array<{ id: string; vec: Uint8Array }>;
-    const matrix = new Float32Array(rows.length * DIMENSIONS);
-    rows.forEach((row, index) => matrix.set(new Float32Array(row.vec.buffer, row.vec.byteOffset, DIMENSIONS), index * DIMENSIONS));
-    this.cache = { ids: rows.map((row) => row.id), matrix };
+  private matrix(): { ids: string[]; matrix: Int8Array; scales: Float32Array } {
+    if (this.cache && !(this.stale && Date.now() - this.cache.loadedAt > CACHE_REFRESH_MS)) return this.cache;
+    // Row by row (iterate), not .all(): the table is never held twice in memory.
+    const total = this.count();
+    const ids: string[] = [];
+    const matrix = new Int8Array(total * DIMENSIONS);
+    const scales = new Float32Array(total);
+    const vector = new Float32Array(DIMENSIONS);
+    for (const row of this.db.prepare("SELECT id, vec FROM vectors").iterate() as Iterable<{ id: string; vec: Uint8Array }>) {
+      const index = ids.length;
+      if (index >= total || row.vec.byteLength < DIMENSIONS * 4) continue;
+      new Uint8Array(vector.buffer).set(row.vec.subarray(0, DIMENSIONS * 4));
+      let largest = 0;
+      for (let column = 0; column < DIMENSIONS; column += 1) largest = Math.max(largest, Math.abs(vector[column]!));
+      const scale = largest > 0 ? largest / 127 : 1;
+      for (let column = 0; column < DIMENSIONS; column += 1) matrix[index * DIMENSIONS + column] = Math.round(vector[column]! / scale);
+      scales[index] = scale;
+      ids.push(row.id);
+    }
+    this.cache = { ids, matrix: matrix.subarray(0, ids.length * DIMENSIONS), scales: scales.subarray(0, ids.length), loadedAt: Date.now() };
+    this.stale = false;
     return this.cache;
   }
 
   /** Document ids most similar in meaning to the query, best first. */
   async search(query: string, limit = 50): Promise<string[]> {
-    const { ids, matrix } = this.matrix();
+    const { ids, matrix, scales } = this.matrix();
     if (!ids.length || !query.trim()) return [];
     const [vector] = await this.embedder.embed([query], "query");
     const scores = new Float32Array(ids.length);
@@ -192,7 +226,7 @@ export class SemanticIndex {
       let dot = 0;
       const offset = row * DIMENSIONS;
       for (let column = 0; column < DIMENSIONS; column += 1) dot += matrix[offset + column]! * vector![column]!;
-      scores[row] = dot;
+      scores[row] = dot * scales[row]!;
     }
     // e5 scores sit high for any Polish legal text (about 0.8): only those close to the best
     // count as meaning the same; the rest would be noise pushed into the fused list.

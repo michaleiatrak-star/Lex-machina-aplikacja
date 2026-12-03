@@ -70,6 +70,40 @@ describe("search by meaning fused with search by words", () => {
     expect(await index.indexNext(db)).toBe(4);
     expect(index.skipped).toBe(1);
     expect(index.count()).toBe(3);
+    // The rejected document does not keep the finished index walking every 20 s.
+    expect(await index.indexNext(db)).toBe(1);
+    expect(await index.indexNext({ count: () => db.count(), passages: () => { throw new Error("walked again"); } })).toBe(0);
+    index.close();
+    db.close();
+  });
+
+  // User 2026-12-03 ("czy RAG działa w czacie"): a finished index walked the whole database every
+  // 20 s, and every portion of 32 new vectors made the next query reload the whole table.
+  it("does not walk a finished index again until the database grows", async () => {
+    const { dir, db } = setup();
+    const index = new SemanticIndex(dir, fake);
+    expect(await index.indexNext(db)).toBe(3);
+    expect(await index.indexNext(db)).toBe(0);
+    let walks = 0;
+    const counted = { count: () => db.count(), passages: (after?: string) => { walks += 1; return db.passages(after); } };
+    expect(await index.indexNext(counted)).toBe(0);
+    expect(walks).toBe(0);
+    db.upsert({ source: "SN", sourceId: "5", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 5/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/5", modified: null }, "Alimenty na dziecko.", []);
+    expect(await index.indexNext(counted)).toBe(1);
+    expect(walks).toBe(1);
+    index.close();
+    db.close();
+  });
+
+  it("keeps the loaded vectors while indexing and scores them in int8 like float32", async () => {
+    const { dir, db } = setup();
+    const index = new SemanticIndex(dir, fake);
+    await index.indexNext(db);
+    expect((await index.search("przedawnienie", 5)).sort()).toEqual(["SN:1", "SN:3"]);
+    db.upsert({ source: "SN", sourceId: "6", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 6/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/6", modified: null }, "Upływ czasu niweczy roszczenie.", []);
+    await index.indexNext(db);
+    // Within the refresh interval the search keeps the vectors already loaded (no full reload).
+    expect((await index.search("przedawnienie", 5)).sort()).toEqual(["SN:1", "SN:3"]);
     index.close();
     db.close();
   });

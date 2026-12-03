@@ -1668,6 +1668,7 @@ export class LegalVerificationToolRuntime {
             }
           : {}),
         ...(result.laterVersions.length ? { laterConsolidatedVersions: result.laterVersions } : {}),
+        ...(result.amendmentsAfter?.length ? { amendmentsAfterVersion: result.amendmentsAfter } : {}),
         fetchedAt: result.record.fetchedAt,
         marker,
         instruction:
