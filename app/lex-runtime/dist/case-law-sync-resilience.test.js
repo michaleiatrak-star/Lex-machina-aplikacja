@@ -141,6 +141,40 @@ describe("Dzienniki urzędowe województw (DZU): prawo miejscowe i rozstrzygnię
         expect(seen.every((url) => !url.includes("limit=100000"))).toBe(true);
         expect(dzuAdapter.progress(db)).toMatch(/pełne pobieranie: rok 2026/u);
     });
+    it("a journal down in a run is not asked again in it, and its year is read in a later run", async () => {
+        const { dzuAdapter } = await import("./case-law-sync.js");
+        process.env.LEX_SYNC_RETRY_MS = "0";
+        try {
+            const db = database();
+            let dsUp = false;
+            const seen = [];
+            const fetcher = async (url) => {
+                const target = String(url);
+                seen.push(target);
+                if (target.includes("edzienniki.duw.pl")) {
+                    if (!dsUp)
+                        throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+                    if (target.includes("/POL_WOJ_DS/2026?"))
+                        return Response.json({ items: [{ pos: 5, type: "Uchwała", title: "Uchwała nr V", status: "obowiązujący", promulgation: "2026-11-02T00:00:00" }], totalCount: 1 });
+                }
+                return Response.json({ items: [], totalCount: 0 });
+            };
+            // 16 journals of 2026 and the first one of 2025: DS is down in both years.
+            const first = await runAdapter(dzuAdapter, db, fetcher, 17, 0, now);
+            expect(first.error).toBeUndefined();
+            // Three tries of DS 2026, then DS 2025 skipped without a request.
+            expect(seen.filter((url) => url.includes("edzienniki.duw.pl"))).toHaveLength(3);
+            expect(db.state("DZU")?.missed).toEqual(["0:2026", "0:2025"]);
+            expect(dzuAdapter.progress(db)).toMatch(/do ponowienia 2/u);
+            dsUp = true;
+            await runAdapter(dzuAdapter, db, fetcher, 4, 0, now);
+            expect(db.has("DZU", "DS/2026/5")).toBe(true);
+            expect(db.state("DZU")?.missed).toEqual([]);
+        }
+        finally {
+            delete process.env.LEX_SYNC_RETRY_MS;
+        }
+    });
 });
 describe("CBOSA: only the 'nie znaleziono' page is a verified zero (contract after prawo-pl-eli)", () => {
     it("a page without the counter ends the run and keeps the place; the empty-result page skips the month", async () => {

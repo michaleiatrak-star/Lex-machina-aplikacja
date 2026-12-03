@@ -1861,7 +1861,8 @@ function dzuProgress(state) {
     if (!state)
         return "nie rozpoczęto (od bieżącego roku wstecz, 16 dzienników)";
     const where = `rok ${state.year}, ${VOIVODESHIP_JOURNALS[state.woj]?.[1] ?? ""}`;
-    return state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}, pozycja ${state.offset}`;
+    const missed = state.missed?.length ? `; do ponowienia ${state.missed.length} (dziennik bez odpowiedzi)` : "";
+    return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}, pozycja ${state.offset}`) + missed;
 }
 export const dzuAdapter = {
     source: "DZU",
@@ -1874,38 +1875,87 @@ export const dzuAdapter = {
         // A new year starts the current one again (the full pass walks the years down).
         if (state.completedAt && state.year < thisYear && state.woj === 0 && state.offset === 0)
             state = { ...state, year: thisYear };
-        while (ctx.open) {
-            const [code, name, host] = VOIVODESHIP_JOURNALS[state.woj];
-            const publisher = `POL_WOJ_${code}`;
-            let page;
+        // A journal that did not answer in this run is not asked again in it: each try costs up to three
+        // waits of 90 s (2026-12-03: edzienniki.duw.pl held the whole run).
+        const down = new Set();
+        // One page of a journal's year; null when the journal did not answer (TLS, WAF, timeout, 5xx).
+        const readPage = async (woj, year, offset) => {
+            const [code, , host] = VOIVODESHIP_JOURNALS[woj];
+            if (down.has(host))
+                return null;
             try {
-                const reply = await ctx.get(`https://${host}/api/eli/acts/${publisher}/${state.year}?limit=${DZU_PAGE}&offset=${state.offset}`, { headers: { accept: "application/json" } });
-                page = reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
+                const reply = await ctx.get(`https://${host}/api/eli/acts/POL_WOJ_${code}/${year}?limit=${DZU_PAGE}&offset=${offset}`, { headers: { accept: "application/json" } });
+                return reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
             }
             catch (error) {
-                // One journal down (TLS, WAF, timeout) must not hold the others: its year is tried again
-                // in the next pass, the walk goes on to the next voivodeship.
                 if (!transientNetworkError(error) && !/HTTP_5\d\d/u.test(error instanceof Error ? error.message : String(error)))
                     throw error;
-                page = { items: [], total: 0 };
+                down.add(host);
+                return null;
             }
+        };
+        // The page's acts not yet held; the number stored.
+        const storeItems = async (woj, year, items) => {
+            const [code, name, host] = VOIVODESHIP_JOURNALS[woj];
             let fresh = 0;
-            for (const item of page.items) {
+            for (const item of items) {
                 if (!ctx.open)
-                    return save();
-                const sourceId = `${code}/${state.year}/${item.pos}`;
+                    break;
+                const sourceId = `${code}/${year}/${item.pos}`;
                 if (ctx.db.has("DZU", sourceId))
                     continue;
                 fresh += 1;
-                const base = `https://${host}/api/eli/acts/${publisher}/${state.year}/${item.pos}`;
+                const base = `https://${host}/api/eli/acts/POL_WOJ_${code}/${year}/${item.pos}`;
                 const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
                 ctx.store({
                     source: "DZU", sourceId, court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
-                    signatures: [`Dz. Urz. Woj. ${name} z ${state.year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
+                    signatures: [`Dz. Urz. Woj. ${name} z ${year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
                     kind: item.type.toLocaleLowerCase("pl") || "akt prawa miejscowego", judges: [], keywords: item.status ? [item.status] : [], legalBases: [],
                     summary: item.title, url: `${base}/text.pdf`, modified: null
                 }, text ?? `${item.title}${item.status ? ` (status: ${item.status})` : ""}`);
             }
+            return fresh;
+        };
+        // A journal's year missed while the journal was down is read again first, in a later run; before,
+        // the walk went on and the year was never read (the catch-up after the full pass reads only the
+        // current year).
+        for (const key of [...(state.missed ?? [])]) {
+            if (!ctx.open)
+                return save();
+            const [woj, year] = key.split(":").map(Number);
+            let offset = 0;
+            let done = true;
+            for (;;) {
+                const page = await readPage(woj, year, offset);
+                if (!page) {
+                    done = false;
+                    break;
+                }
+                await storeItems(woj, year, page.items);
+                if (!ctx.open) {
+                    done = false;
+                    break;
+                }
+                if (page.items.length === DZU_PAGE && offset + DZU_PAGE < page.total)
+                    offset += DZU_PAGE;
+                else
+                    break;
+            }
+            if (done) {
+                state = { ...state, missed: (state.missed ?? []).filter((item) => item !== key) };
+                save();
+            }
+        }
+        while (ctx.open) {
+            let page = await readPage(state.woj, state.year, state.offset);
+            if (!page) {
+                const key = `${state.woj}:${state.year}`;
+                state = { ...state, missed: [...new Set([...(state.missed ?? []), key])] };
+                page = { items: [], total: 0 };
+            }
+            const fresh = await storeItems(state.woj, state.year, page.items);
+            if (!ctx.open)
+                return save();
             const more = page.items.length === DZU_PAGE && state.offset + DZU_PAGE < page.total;
             // Catching up after the full pass: a page with nothing new ends this journal's year.
             if (more && !(state.completedAt && fresh === 0))
@@ -1920,7 +1970,7 @@ export const dzuAdapter = {
             else if (state.year > DZU_FIRST_YEAR)
                 state = { ...state, woj: 0, offset: 0, year: state.year - 1 };
             else {
-                state = { year: thisYear, woj: 0, offset: 0, completedAt: ctx.now().toISOString() };
+                state = { ...state, year: thisYear, woj: 0, offset: 0, completedAt: ctx.now().toISOString() };
                 save();
                 return;
             }
