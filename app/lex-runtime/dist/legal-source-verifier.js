@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import { applyArticleChanges } from "./amendment-instructions.js";
 import { DEFAULT_PDF_MAX_BYTES, LocalPdfTextExtractor, PdfTextExtractionError } from "./pdf-text-extractor.js";
 import { articleWording, extractPageFootnotes } from "./core-law-footnotes.js";
@@ -5,6 +8,52 @@ import { todayWarsaw } from "./warsaw-date.js";
 import { anchoredUrl, htmlUnitFragment, pageFragment, pdfArticlePage } from "./source-anchor.js";
 // Extracted texts of immutable ELI PDFs (see the fetch below); a few acts, the largest ~2.6 MB of text.
 const PDF_TEXT_CACHE_MAX = 12;
+// A Dz.U. text in ELI (…/DU/<year>/<pos>/text.pdf) never changes once published: its extracted text
+// is kept on disk too (user 2026-12-03: "raz pobrany dokument z sieci używaj dalej"). The version
+// in the file name changes with the extraction rules, so an older extraction is not reused.
+const PDF_TEXT_DISK_VERSION = 1;
+const PDF_TEXT_DISK_MAX = 400;
+let pdfTextDir = null;
+export function configurePdfTextCache(dir) {
+    pdfTextDir = dir;
+}
+function pdfTextFile(key) {
+    return pdfTextDir ? path.join(pdfTextDir, `v${PDF_TEXT_DISK_VERSION}-${createHash("sha256").update(key).digest("hex").slice(0, 40)}.json`) : null;
+}
+function readPdfTextFromDisk(key) {
+    const file = pdfTextFile(key);
+    if (!file)
+        return undefined;
+    try {
+        const value = JSON.parse(fs.readFileSync(file, "utf8"));
+        return value.key === key && typeof value.body === "string" && value.body.length > 0
+            ? { body: value.body, ...(Array.isArray(value.pageTexts) ? { pageTexts: value.pageTexts } : {}), footnotes: value.footnotes ?? {} }
+            : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+function writePdfTextToDisk(key, value) {
+    const file = pdfTextFile(key);
+    if (!file)
+        return;
+    try {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        const temporary = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(temporary, JSON.stringify({ key, ...value }), "utf8");
+        fs.renameSync(temporary, file);
+        const files = fs.readdirSync(path.dirname(file)).filter((name) => name.endsWith(".json"));
+        if (files.length > PDF_TEXT_DISK_MAX) {
+            const byAge = files.map((name) => ({ name, at: fs.statSync(path.join(path.dirname(file), name)).mtimeMs })).sort((a, b) => a.at - b.at);
+            for (const old of byAge.slice(0, files.length - PDF_TEXT_DISK_MAX))
+                fs.rmSync(path.join(path.dirname(file), old.name), { force: true });
+        }
+    }
+    catch {
+        // the text stays in memory; only the next start converts the PDF again
+    }
+}
 const NSA_WSA_SNAPSHOT_HOSTS = new Set([
     "nsa.gov.pl",
     "orzeczenia.nsa.gov.pl"
@@ -369,7 +418,8 @@ export class OfficialLegalSourceVerifier {
         this.now = now;
         this.pdfTextExtractor = pdfTextExtractor;
     }
-    // Extracted texts of immutable ELI PDFs, per verifier (the server keeps one for its lifetime).
+    // Extracted texts of immutable ELI PDFs, per verifier (the server keeps one for its lifetime),
+    // and on disk when configured, so a restart does not download and convert the act again.
     pdfTextCache = new Map();
     supportsPdf() {
         return Boolean(this.pdfTextExtractor);
@@ -395,7 +445,7 @@ export class OfficialLegalSourceVerifier {
         // extracted text is kept, so the next provision of the same act needs no new download (live
         // run 2026-11-24: the same KPC t.j. fetched four times, 9-15 s each).
         const pdfCacheKey = host === "api.sejm.gov.pl" && /^\/eli\/acts\/(?:DU|MP)\/\d{4}\/\d+\/text\.pdf$/u.test(url.pathname) ? url.toString() : null;
-        const cachedPdf = pdfCacheKey ? this.pdfTextCache.get(pdfCacheKey) : undefined;
+        const cachedPdf = pdfCacheKey ? this.pdfTextCache.get(pdfCacheKey) ?? readPdfTextFromDisk(pdfCacheKey) : undefined;
         let response;
         if (cachedPdf) {
             response = new Response(null, { status: 200, headers: { "content-type": "application/pdf" } });
@@ -466,6 +516,7 @@ export class OfficialLegalSourceVerifier {
                 if (this.pdfTextCache.size >= PDF_TEXT_CACHE_MAX)
                     this.pdfTextCache.delete(this.pdfTextCache.keys().next().value);
                 this.pdfTextCache.set(pdfCacheKey, { body, ...(pageTexts ? { pageTexts } : {}), footnotes: { ...footnotes } });
+                writePdfTextToDisk(pdfCacheKey, { body, ...(pageTexts ? { pageTexts } : {}), footnotes: { ...footnotes } });
             }
         }
         else {

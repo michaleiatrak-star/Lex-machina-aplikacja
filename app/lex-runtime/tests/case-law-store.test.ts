@@ -57,10 +57,11 @@ describe("local copies of decisions keyed by their card", () => {
     const copy = await new CaseLawPreviewService(fetch as never).copy({ sourceUrl: url, signature: "KIO 512/25", caseId: "sprawa-1" });
     expect(copy).toMatchObject({ cardUrl: url, court: "KIO", signature: "KIO 512/25" });
     expect(fetch).toHaveBeenCalledTimes(1);
-    // Library off: the copy is only in that case; another case downloads its own.
+    // Library off: nothing in its catalogue. A public decision downloaded once is used again in
+    // another case too (user 2026-12-03: "raz pobrany dokument z sieci używaj dalej").
     expect(caseLawRepository()?.catalog()).toEqual([]);
-    await new CaseLawPreviewService(fetch as never).preview({ sourceUrl: url, caseId: "sprawa-2" });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await new CaseLawPreviewService(fetch as never).preview({ sourceUrl: url, caseId: "sprawa-2" })).toMatchObject({ source: "LOCAL" });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("with the library on catalogues decisions by court, signature and date, searchable by the model", async () => {

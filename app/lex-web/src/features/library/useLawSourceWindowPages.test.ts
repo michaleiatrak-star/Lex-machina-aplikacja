@@ -29,6 +29,30 @@ describe("strony z okna źródła", () => {
     expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
   });
 
+  it("BIP RPO ładuje się dłużej niż pierwsze czekanie: okno nie jest otwierane ponownie, strona pobrana po załadowaniu", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    let site = "naczelnaizbalekarska.sharepoint.com";
+    let loading = 0;
+    const opened: string[] = [];
+    const invoke = async (command: string, args?: Record<string, unknown>) => {
+      if (command === "law_source_verification_open") {
+        opened.push(new URL(String(args?.url)).host);
+        site = "";
+        loading = 3; // the check page holds the window for three more waits
+      }
+      if (command === "law_source_window_fetch") {
+        if (loading > 0 && --loading === 0) site = "bip.brpo.gov.pl";
+        if (new URL(String(args?.url)).host !== site) throw "LAW_SOURCE_URL_INVALID";
+        return { status: 200, contentType: "text/html", body: btoa("<html>RPO</html>"), error: "" };
+      }
+      return undefined;
+    };
+    await serveWindowPages(invoke, { openHost: "bip.brpo.gov.pl" }, async () => undefined);
+    expect(opened).toEqual(["bip.brpo.gov.pl"]);
+    expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
+  });
+
   it("strona PDF z podglądu NIL: najpierw link gościnny, potem podgląd dokumentu, potem zrzut strony", async () => {
     const api = await import("../../api.js");
     vi.mocked(api.getWindowPageRequests).mockResolvedValueOnce({ requests: [{ id: 2, host: "naczelnaizbalekarska.sharepoint.com", url: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/_layouts/15/embed.aspx?UniqueId=da88", capture: 3 }] });

@@ -603,3 +603,39 @@ describe("SupremeCourtCaseVerifier", () => {
     });
   });
 });
+
+// User 2026-12-03: "raz pobrany dokument z sieci używaj dalej przy kolejnych jego wywołaniach".
+// The SN text downloaded once was kept only with the library switched on (off by default) and
+// verify() never read it, so each later check went to sn.pl, the source most often blocked.
+describe("an SN decision downloaded once", () => {
+  it("is verified again from its copy, without sn.pl, also with the library off", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const { configureCaseLawStore, caseLawRepository } = await import("../src/case-law-store.js");
+    configureCaseLawStore(mkdtempSync(join(tmpdir(), "lex-sn-copy-")));
+    try {
+      expect(caseLawRepository()?.libraryEnabled()).toBe(false);
+      let calls = 0;
+      const online = vi.fn(async (input: string | URL) => {
+        calls += 1;
+        return String(input).includes("task=searchOrzeczenia")
+          ? json({ data: [{ data: [{ id: "77", sygnatura_sprawy: "III CZP 7/21", data_wydania: "2021-05-07", forma_orzeczenia: "uchwała" }] }] })
+          : fullText("III CZP 7/21");
+      });
+      const first = await new SupremeCourtCaseVerifier(online as never).verify({ signature: "III CZP 7/21", claim: "uchwała SN III CZP 7/21", toolCallId: "t1" } as never);
+      expect(first.status).toBe("FOUND");
+      expect(calls).toBe(2);
+      const blocked = vi.fn(async () => new Response("<html>_Incapsula_Resource</html>", { status: 403 }));
+      const second = await new SupremeCourtCaseVerifier(blocked as never).verify({ signature: "III CZP 7/21", claim: "uchwała SN III CZP 7/21", toolCallId: "t2" } as never);
+      expect(second.status).toBe("FOUND");
+      expect(blocked).not.toHaveBeenCalled();
+      expect(second.record?.sourceUrl).toBe(first.record?.sourceUrl);
+      expect(second.record?.evidence).toMatch(/kopia w aplikacji/u);
+      // Another signature still goes to sn.pl.
+      expect((await new SupremeCourtCaseVerifier(blocked as never).verify({ signature: "III CZP 8/21", claim: "uchwała SN III CZP 8/21", toolCallId: "t3" } as never)).status).not.toBe("FOUND");
+    } finally {
+      configureCaseLawStore(null);
+    }
+  });
+});

@@ -16,6 +16,10 @@ export const WINDOW_PAGE_SOURCES: Record<string, string> = {
   "naczelnaizbalekarska.sharepoint.com": "https://naczelnaizbalekarska.sharepoint.com/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e"
 };
 
+// How long a reopened window may load before its page counts as refused: 8 × 5 s after the first wait.
+const LOAD_RETRIES = 8;
+const LOAD_RETRY_MS = 5000;
+
 const CHECK_PAGE = /_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/u;
 
 function decodeBase64(text: string): Uint8Array {
@@ -60,10 +64,22 @@ export async function serveWindowPages(
       const fetchPage = () => capture ? capture() : invoke("law_source_window_fetch", { url: request.url }) as Promise<WindowPage>;
       // The one source window was moved to another source (NIL's folder, the user's button): the
       // page is on another site, so the window goes back to this source once.
+      // A source behind a check (BIP RPO: Imperva) loads longer than the first wait: until it has
+      // loaded, the window is not yet on the source's site and the page is refused as another site.
+      // The window is then given time to load instead of being opened again (user 2026-12-03: the
+      // RPO window showed the decisions, but each page reopened it, so its load never finished).
+      const otherSite = (failure: unknown) => /LAW_SOURCE_URL_INVALID|LAW_SOURCE_VERIFICATION_WINDOW_MISSING/u.test(String(failure));
       const page = await fetchPage().catch(async (failure: unknown) => {
-        if (!/LAW_SOURCE_URL_INVALID|LAW_SOURCE_VERIFICATION_WINDOW_MISSING/u.test(String(failure))) throw failure;
+        if (!otherSite(failure)) throw failure;
         await open();
-        return fetchPage();
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            return await fetchPage();
+          } catch (again) {
+            if (!otherSite(again) || attempt >= LOAD_RETRIES) throw again;
+            await wait(LOAD_RETRY_MS);
+          }
+        }
       });
       if (page.error) {
         await sendWindowPage(request.id, { error: page.error });

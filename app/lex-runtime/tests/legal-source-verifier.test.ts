@@ -5,7 +5,8 @@ import {
 } from "../src/pdf-text-extractor.js";
 import {
   LegalSourceVerificationError,
-  OfficialLegalSourceVerifier
+  OfficialLegalSourceVerifier,
+  configurePdfTextCache
 } from "../src/legal-source-verifier.js";
 
 describe("OfficialLegalSourceVerifier", () => {
@@ -389,6 +390,27 @@ describe("OfficialLegalSourceVerifier: superscript units and a hung source", () 
     expect(second.record.verificationMethod).toBe("web_fetch_pdf");
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(extract).toHaveBeenCalledTimes(1);
+  });
+
+  // User 2026-12-03: "raz pobrany dokument z sieci używaj dalej" — also after a restart.
+  it("keeps an ELI PDF's text on disk: a new verifier (restart) neither downloads nor converts it", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    configurePdfTextCache(mkdtempSync(join(tmpdir(), "lex-eli-pdf-")));
+    try {
+      const fetcher = vi.fn(async () => new Response(new Uint8Array([37, 80, 68, 70]), { status: 200, headers: { "content-type": "application/pdf" } }));
+      const extract = vi.fn(async (data: Uint8Array) => ({ text: "Kodeks cywilny\nArt. 5. Pierwszy.\nArt. 6. Drugi.", pages: 1, bytes: data.byteLength }));
+      const url = "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf";
+      await new OfficialLegalSourceVerifier(fetcher, () => "2026-12-03T08:00:00.000Z", { extract }).verify({ claim: "art. 5 KC", kind: "statute", url, expectedTitle: "Kodeks cywilny", toolCallId: "t1" });
+      const again = await new OfficialLegalSourceVerifier(fetcher, () => "2026-12-03T09:00:00.000Z", { extract }).verify({ claim: "art. 6 KC", kind: "statute", url, expectedTitle: "Kodeks cywilny", toolCallId: "t2" });
+      expect(again.record.status).toBe("VERIFIED");
+      expect(again.record.evidence).toContain("Drugi.");
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(extract).toHaveBeenCalledTimes(1);
+    } finally {
+      configurePdfTextCache(null);
+    }
   });
 
   it("bounds the official fetch with a timeout signal", async () => {

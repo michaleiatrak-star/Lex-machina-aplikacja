@@ -584,6 +584,17 @@ async fn law_source_verification_open(
     let (target, item) = verification_page_url(&url)?;
     if let Some(window) = app.get_webview_window(LAW_SOURCE_VERIFICATION_LABEL) {
         let _ = window.close();
+        // close() only requests closing: a new window under the same label fails while the old one
+        // still exists, so the source's window was not opened again (user 2026-12-03, BIP RPO).
+        for _ in 0..50 {
+            if app.get_webview_window(LAW_SOURCE_VERIFICATION_LABEL).is_none() {
+                break;
+            }
+            let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(100))).await;
+        }
+        if let Some(stale) = app.get_webview_window(LAW_SOURCE_VERIFICATION_LABEL) {
+            let _ = stale.destroy();
+        }
     }
     let quiet = minimized.unwrap_or(false);
     let window = tauri::WebviewWindowBuilder::new(

@@ -1,6 +1,7 @@
 import { SN_REPERTORIES, courtOfSignature, signaturesIn } from "./court-of-signature.js";
 import { createHash } from "node:crypto";
 import { caseLawRepository } from "./case-law-store.js";
+import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { documentText } from "./official-text.js";
 import type {
   VerificationRecord
@@ -751,6 +752,32 @@ function normalizeOfficialText(
     .toLocaleUpperCase("pl");
 }
 
+type LocalDecision = { cardUrl: string; text: string; fetchedAt: string; date?: string; form?: string };
+
+/**
+ * The one SN decision under this signature already held in the application: a copy downloaded
+ * before (case-law-store) or the database of official sources. With several decisions under one
+ * signature the card named in the call decides; without it, the live search does (AMBIGUOUS there).
+ */
+export function localSupremeCourtCopy(signature: string, cardId: string | null | undefined): LocalDecision | null {
+  const found = new Map<string, LocalDecision>();
+  for (const copy of caseLawRepository()?.officialCopies("SN", signature) ?? []) {
+    const key = supremeCourtCardId(copy.cardUrl) ?? copy.cardUrl;
+    found.set(key, { cardUrl: copy.cardUrl, text: copy.text, fetchedAt: copy.fetchedAt, ...(copy.date ? { date: copy.date } : {}), ...(copy.form ? { form: copy.form } : {}) });
+  }
+  try {
+    for (const row of sharedCaseLawDatabase()?.bySignature(signature) ?? []) {
+      if (row.card.source !== "SN" || !row.text || !row.card.url) continue;
+      const key = supremeCourtCardId(row.card.url) ?? row.card.url;
+      if (!found.has(key)) found.set(key, { cardUrl: row.card.url, text: row.text, fetchedAt: row.card.modified ?? new Date(0).toISOString(), ...(row.card.date ? { date: row.card.date } : {}), ...(row.card.kind ? { form: row.card.kind } : {}) });
+    }
+  } catch {
+    // the database is optional: without it the copies above (or sn.pl) answer
+  }
+  if (cardId) return found.get(cardId) ?? null;
+  return found.size === 1 ? [...found.values()][0]! : null;
+}
+
 export class SupremeCourtCaseVerifier {
   constructor(
     private readonly fetcher:
@@ -800,6 +827,47 @@ export class SupremeCourtCaseVerifier {
         reason:
           "INVALID_OR_NON_SN_SIGNATURE"
       };
+    }
+
+    // An SN decision downloaded before (verification, preview, the database of official sources)
+    // is read from that copy: the text of a decision does not change, and sn.pl is the source
+    // most often behind its bot protection (user 2026-12-03: "raz pobrany dokument … używaj dalej").
+    const local = localSupremeCourtCopy(normalizedSignature, supremeCourtCardId(request.cardUrl) ?? supremeCourtCardId(/orzeczenie=/u.test(request.claim) ? request.claim : undefined));
+    if (local) {
+      const officialText = normalizeOfficialText(local.text);
+      if (officialText.includes(normalizedSignature) && /S\s*Ą\s*D\s+N\s*A\s*J\s*W\s*Y\s*Ż\s*S\s*Z\s*Y/iu.test(officialText)) {
+        const id = supremeCourtCardId(local.cardUrl) ?? local.cardUrl;
+        return {
+          status: "FOUND",
+          normalizedSignature,
+          rejectedNearMatches: [],
+          record: {
+            claim: request.claim,
+            kind: "case",
+            status: "VERIFIED",
+            sourceUrl: local.cardUrl,
+            sourceTier: "R1",
+            fetchedAt: local.fetchedAt,
+            toolCallId: request.toolCallId,
+            verificationMethod: "web_fetch",
+            sourceFormat: "TEXT",
+            caseScope: "FULL_TEXT",
+            caseSignature: normalizedSignature,
+            evidence: ["Sąd Najwyższy", normalizedSignature, local.date, local.form, `urzędowy tekst pobrany z sn.pl ${local.fetchedAt.slice(0, 10)} (kopia w aplikacji)`]
+              .filter(Boolean)
+              .join(" · ")
+          },
+          judgment: {
+            id,
+            signature: normalizedSignature,
+            ...(local.date ? { date: local.date } : {}),
+            ...(local.form ? { form: local.form } : {}),
+            sourceUrl: local.cardUrl,
+            contentScope: "FULL_TEXT",
+            normalizedFullText: officialText
+          }
+        };
+      }
     }
 
     let searchResponse: Response;

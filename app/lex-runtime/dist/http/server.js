@@ -82,7 +82,7 @@ import { SupremeCourtCaseVerifier, withSnSession } from "../case-law-verifier.js
 import { CaseLawSearchService } from "../case-law-search.js";
 import { LegalFederationToolRuntime } from "../legal-federation-tool-runtime.js";
 import { TemporalSourceFreshnessChecker, setLocalAmendmentText } from "../temporal-source-freshness.js";
-import { OfficialLegalSourceVerifier } from "../legal-source-verifier.js";
+import { OfficialLegalSourceVerifier, configurePdfTextCache } from "../legal-source-verifier.js";
 import { LocalPdfTextExtractor } from "../pdf-text-extractor.js";
 import { CompleteDocumentIngestor } from "../document-ingestion.js";
 import { PdfJsDocumentPageSource } from "../pdf-document-page-source.js";
@@ -279,6 +279,7 @@ export async function startLocalServer(options) {
     const caseFileStore = new LocalCaseFileStore();
     // Decisions downloaded once (verification, preview): quotes are marked on this copy.
     configureCaseLawStore(path.join(caseFileStore.rootDir, "case-law"));
+    configurePdfTextCache(path.join(caseFileStore.rootDir, "eli-pdf-text"));
     // Model zapasowy routingu dziedzin (Ustawienia, domyślnie wyłączony).
     configureDomainFallback(path.join(caseFileStore.rootDir, "settings"));
     configureLocalOfflineMode(path.join(caseFileStore.rootDir, "settings"));

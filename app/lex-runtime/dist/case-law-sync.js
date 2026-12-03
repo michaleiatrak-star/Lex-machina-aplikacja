@@ -40,6 +40,8 @@ export class SyncContext {
     stored = 0;
     duplicates = 0;
     waiting = null;
+    /** The host of the last request (the diagnosis of a network failure names it). */
+    lastHost = null;
     constructor(db, fetcher, budget, gapMs, now, 
     // Local OCR for scanned PDF rulings (pages without a text layer); none: such a ruling is held without text.
     ocr = null) {
@@ -65,6 +67,7 @@ export class SyncContext {
         let request = init;
         for (let hop = 0;; hop += 1) {
             const host = new URL(target).host;
+            this.lastHost = host;
             const jar = this.jars.get(host) ?? new Map();
             this.jars.set(host, jar);
             const response = await this.fetchRetrying(target, {
@@ -1972,9 +1975,46 @@ export async function runAdapter(adapter, database, fetcher, budget, gapMs, now 
     }
     catch (caught) {
         error = runErrorText(caught);
+        // A network failure says where the connection breaks (user 2026-12-03: every source stood on
+        // "brak połączenia ze źródłem (ECONNRESET)" with no way to tell the source from the computer).
+        if (transientNetworkError(caught) && ctx.lastHost && !host)
+            error = `${error} · ${await diagnoseConnection(ctx.lastHost)}`.slice(0, 400);
     }
     return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
 }
+/**
+ * Where the connection to a source breaks: DNS, TCP and TLS each tried once (5 s), in the words the
+ * settings window shows. A TLS handshake that succeeds while the requests are reset points at the
+ * source (or a filter on the way) refusing automatic requests; a failing handshake at a firewall or an
+ * antivirus that inspects HTTPS, or the source's own outage.
+ */
+export async function diagnoseConnection(host, timeoutMs = 5_000) {
+    const [{ promises: dns }, net, tls] = await Promise.all([import("node:dns"), import("node:net"), import("node:tls")]);
+    const name = host.replace(/:\d+$/u, "");
+    const within = (work) => Promise.race([work, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), timeoutMs).unref?.())]);
+    try {
+        await within(dns.lookup(name));
+    }
+    catch (error) {
+        return `diagnoza ${name}: brak adresu (DNS ${error.code ?? "błąd"}) — brak sieci albo DNS`;
+    }
+    const tcp = await within(new Promise((resolve, reject) => {
+        const socket = net.connect({ host: name, port: 443 }, () => { socket.destroy(); resolve(); });
+        socket.on("error", reject);
+    })).then(() => null, (error) => error.code ?? "błąd");
+    if (tcp)
+        return `diagnoza ${name}: połączenie TCP odrzucone (${tcp}) — zapora, brak sieci albo awaria źródła`;
+    const handshake = await within(new Promise((resolve, reject) => {
+        const socket = tls.connect({ host: name, port: 443, servername: name }, () => { socket.destroy(); resolve(); });
+        socket.on("error", reject);
+    })).then(() => null, (error) => error.code ?? "błąd");
+    if (handshake)
+        return `diagnoza ${name}: TCP działa, TLS zerwane (${handshake}) — antywirus lub zapora z kontrolą HTTPS albo blokada źródła`;
+    return `diagnoza ${name}: DNS, TCP i TLS działają — źródło zrywa zapytania (przeciążenie albo blokada zapytań automatycznych)`;
+}
+// Builds that run at once (user 2026-12-03: every interrupted build resumed at the start together,
+// some twenty sources, and all of them stood on ECONNRESET). The rest wait for a free place.
+const MAX_PARALLEL_BUILDS = Math.max(1, Number(process.env.LEX_CASE_LAW_PARALLEL_BUILDS) || 4);
 /**
  * Background download of the whole official bases: in server mode (LEX_CASE_LAW_SYNC=1 also on a
  * desktop; =0 turns it off). Every tick starts each source that is not running, with a request
@@ -2005,6 +2045,13 @@ function adapterOf(source, options) {
 function buildStep(adapter, options) {
     if (running.has(adapter.source))
         return;
+    if (!building.has(adapter.source))
+        return;
+    if (running.size >= MAX_PARALLEL_BUILDS) {
+        const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
+        timer.unref?.();
+        return;
+    }
     const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
     setSharedCaseLawDatabase(held);
     const budget = options.budget ?? 600;

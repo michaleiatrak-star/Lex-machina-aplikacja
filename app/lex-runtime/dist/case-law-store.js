@@ -135,12 +135,60 @@ function writeJson(file, value) {
  * default) additionally catalogues every downloaded decision by court,
  * signature and date, searchable by the user and the model.
  */
+// Official decisions downloaded once are kept for the next call whatever the library switch
+// (user 2026-12-03: "raz pobrany dokument z sieci używaj dalej przy kolejnych jego wywołaniach").
+// Not shown in the library catalogue; found by court and signature.
+const DOWNLOADED_MAX = 5_000;
 export class CaseLawRepository {
     root;
     library;
+    downloaded;
     constructor(root) {
         this.root = root;
         this.library = new CaseLawStore(path.join(root, "library"));
+        this.downloaded = new CaseLawStore(path.join(root, "downloaded"));
+    }
+    /** Copies of an official decision already downloaded or in the library, by court and signature. */
+    officialCopies(court, signature) {
+        const wanted = signature.normalize("NFKC").replace(/\s+/gu, " ").trim().toUpperCase();
+        const same = (item) => item.court === court && (item.signature ?? "").normalize("NFKC").replace(/\s+/gu, " ").trim().toUpperCase() === wanted;
+        const found = new Map();
+        for (const item of readJson(this.downloadedIndexFile()) ?? []) {
+            if (!same(item))
+                continue;
+            const entry = this.downloaded.get(item.cardUrl);
+            if (entry)
+                found.set(entry.cardUrl, entry);
+        }
+        for (const item of this.index()) {
+            if (!same(item) || found.has(item.cardUrl))
+                continue;
+            const entry = this.library.get(item.cardUrl);
+            if (entry)
+                found.set(entry.cardUrl, entry);
+        }
+        return [...found.values()];
+    }
+    downloadedIndexFile() {
+        return path.join(this.root, "downloaded", "index.json");
+    }
+    keepDownloaded(input) {
+        if (!inLibrary(input.cardUrl) || !input.signature)
+            return;
+        const kept = this.downloaded.put(input);
+        if (!kept?.signature)
+            return;
+        const rest = (readJson(this.downloadedIndexFile()) ?? []).filter((item) => item.cardUrl !== kept.cardUrl);
+        const index = [...rest, { cardUrl: kept.cardUrl, court: kept.court, signature: kept.signature }];
+        // The oldest copies go first when the cap is reached.
+        for (const dropped of index.splice(0, Math.max(0, index.length - DOWNLOADED_MAX)))
+            this.downloaded.delete(dropped.cardUrl);
+        try {
+            writeJson(this.downloadedIndexFile(), index);
+        }
+        catch {
+            // the copy stays usable by its card; only the lookup by signature misses it
+        }
     }
     libraryEnabled() {
         return readJson(path.join(this.root, "settings.json"))?.library === true;
@@ -153,10 +201,12 @@ export class CaseLawRepository {
     }
     /** The case's copy first, then the library (when enabled). */
     get(cardUrl, caseId) {
-        return (caseId ? this.forCase(caseId)?.get(cardUrl) : null) ?? (this.libraryEnabled() && inLibrary(cardUrl) ? this.library.get(cardUrl) : null) ?? null;
+        return (caseId ? this.forCase(caseId)?.get(cardUrl) : null) ?? (this.libraryEnabled() && inLibrary(cardUrl) ? this.library.get(cardUrl) : null) ??
+            (inLibrary(cardUrl) ? this.downloaded.get(cardUrl) : null) ?? null;
     }
     /** Saves into the case (when given) and into the library (when enabled). */
     put(input, caseId) {
+        this.keepDownloaded(input);
         const inCase = caseId ? this.forCase(caseId)?.put(input) ?? null : null;
         const kept = this.libraryEnabled() && inLibrary(input.cardUrl) ? this.library.put(input) : null;
         if (kept)
