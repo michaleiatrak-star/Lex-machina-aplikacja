@@ -189,7 +189,7 @@ export function polishDate(text: string): string | null {
 const squeeze = (value: string): string => value.replace(/\s+/gu, " ").trim();
 
 /** Day-window state: the full pass from the oldest day, then a rolling window of recent days. */
-type DayState = { phase: "FULL" | "INCREMENTAL"; day: string; page: number; since: string | null; v?: number };
+type DayState = { phase: "FULL" | "INCREMENTAL"; day: string; page: number; since: string | null; v?: number; span?: number };
 
 function dayProgress(state: DayState | null, first: string): string {
   if (!state) return `nie rozpoczęto (od ${first})`;
@@ -634,6 +634,8 @@ const EUREKA = "https://eureka.mf.gov.pl/api/public/v1";
 const EUREKA_FIRST = "2000-01-01";
 const EUREKA_PAGE = 100;
 const EUREKA_WINDOW_DAYS = 30;
+const EUREKA_SPAN_DAYS = 31;
+const EUREKA_MAX_HITS = 9_900;
 
 type EurekaField = { key?: string; value?: unknown };
 
@@ -677,16 +679,27 @@ export const eurekaAdapter: SyncAdapter = {
         save();
         return;
       }
-      // The search pages at most 10 000 hits, so the base is read one issue date at a time.
+      // The issue date is filtered by DT_WYD_start/DT_WYD_end (the form of eureka.mf.gov.pl, read
+      // 2026-12-03): with the exact field DT_WYD the search does not answer at all, so the build
+      // stood on its first request with one document (user 2026-12-03). The search pages at most
+      // 10 000 hits: a period of 31 days (2 315 in 2025-03), one day when a period holds more.
+      const span = state.span ?? EUREKA_SPAN_DAYS;
+      const end = [addDays(state.day, span - 1), ctx.today()].sort()[0]!;
       const body = {
-        filter: { DT_WYD: state.day },
+        filter: { DT_WYD_start: state.day, DT_WYD_end: end },
         columns: ["ID_INFORMACJI", "SYG", "DT_WYD", "TEZA", "KATEGORIA_INFORMACJI", "STATUS_INFORMACJI"],
         searchInFullPhrase: false, searchInContent: false, searchInSynonyms: false, warunkiDodatkowe: []
       };
       const reply = await ctx.get(`${EUREKA}/wyszukiwarka/informacje/?size=${EUREKA_PAGE}&page=${state.page}&sort=ID_INFORMACJI%2Casc`, {
         method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body)
       });
-      const results = ((reply ? await reply.json() : {}) as { results?: Array<Record<string, unknown>> }).results ?? [];
+      const page = (reply ? await reply.json() : {}) as { results?: Array<Record<string, unknown>>; totalHits?: number };
+      if (span > 1 && Number(page.totalHits ?? 0) > EUREKA_MAX_HITS) {
+        state = { ...state, span: 1, page: 0 };
+        save();
+        continue;
+      }
+      const results = page.results ?? [];
       for (const hit of results) {
         if (!ctx.open) return save();
         const id = String(hit.ID_INFORMACJI ?? "");
@@ -699,14 +712,15 @@ export const eurekaAdapter: SyncAdapter = {
         ctx.store(
           {
             source: "EUREKA", sourceId: id, court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", division: null,
-            signatures: signature ? [signature] : [], date: state.day, kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
+            signatures: signature ? [signature] : [], date: (list(hit.DT_WYD) ?? fields.DT_WYD ?? state.day).slice(0, 10), kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
             legalBases: [], summary: list(hit.TEZA) ? squeeze(plainText(list(hit.TEZA)!)) : null,
             url: `https://eureka.mf.gov.pl/informacje/podglad/${id}`, modified: list(hit.STATUS_INFORMACJI)
           },
           text
         );
       }
-      state = results.length === EUREKA_PAGE ? { ...state, page: state.page + 1 } : { ...state, day: addDays(state.day, 1), page: 0 };
+      // The next period starts the full width again; a crowded day keeps its own pages.
+      state = results.length === EUREKA_PAGE ? { ...state, page: state.page + 1 } : (({ span: _span, ...rest }) => ({ ...rest, day: addDays(end, 1), page: 0 }))(state);
       save();
     }
   }

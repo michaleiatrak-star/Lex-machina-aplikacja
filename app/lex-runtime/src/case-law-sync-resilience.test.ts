@@ -269,6 +269,37 @@ describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)",
   });
 });
 
+describe("EUREKA: the issue date filtered by DT_WYD_start/DT_WYD_end (user 2026-12-03: one document, no progress)", () => {
+  it("reads a period of 31 days, stores each interpretation with its own date, and a crowded period day by day", async () => {
+    const { eurekaAdapter } = await import("./case-law-sync.js");
+    const db = database();
+    db.saveState("EUREKA", { phase: "FULL", day: "2025-03-01", page: 0, since: null });
+    const filters: Array<Record<string, string>> = [];
+    const fetcher: SyncFetch = async (url, init) => {
+      const target = String(url);
+      if (target.includes("/wyszukiwarka/informacje/")) {
+        const filter = (JSON.parse(String(init?.body)) as { filter: Record<string, string> }).filter;
+        filters.push(filter);
+        // The exact field is not answered by the source at all.
+        if ("DT_WYD" in filter) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_HEADERS_TIMEOUT" } });
+        if (filter.DT_WYD_start === "2025-03-01" && filter.DT_WYD_end === "2025-03-31") {
+          return Response.json({ totalHits: 2, results: [{ ID_INFORMACJI: "11", SYG: ["0111-KDIB1.4010.1.2025"], DT_WYD: "2025-03-03" }, { ID_INFORMACJI: "12", SYG: ["0111-KDIB1.4010.2.2025"], DT_WYD: "2025-03-28" }] });
+        }
+        if (filter.DT_WYD_start === "2025-04-01" && filter.DT_WYD_end === "2025-05-01") return Response.json({ totalHits: 12_000, results: [] });
+        return Response.json({ totalHits: 0, results: [] });
+      }
+      return Response.json({ dokument: { fields: [{ key: "TRESC", value: "<p>Treść interpretacji</p>" }] } });
+    };
+    const run = await runAdapter(eurekaAdapter, db, fetcher, 6, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(filters.every((filter) => !("DT_WYD" in filter))).toBe(true);
+    expect(db.count("EUREKA")).toBe(2);
+    expect(db.bySignature("0111-KDIB1.4010.2.2025")[0]?.card.date).toBe("2025-03-28");
+    // April holds more than the search pages: the walk goes on one day at a time.
+    expect(filters.slice(1, 3)).toEqual([{ DT_WYD_start: "2025-04-01", DT_WYD_end: "2025-05-01" }, { DT_WYD_start: "2025-04-01", DT_WYD_end: "2025-04-01" }]);
+  });
+});
+
 describe("EUREKA and UODO: the document's fate (jamarpl21/prawo-pl-eli)", () => {
   it("EUREKA: the BIP note is the state of the interpretation, not its text", () => {
     const { text, fields } = eurekaText({
