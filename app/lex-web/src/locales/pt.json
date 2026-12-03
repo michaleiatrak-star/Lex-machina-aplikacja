@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Repor fonte",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Remove os documentos descarregados e a posição de construção desta fonte; a construção recomeça do início",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Repor a fonte «{name}»? Isto remove {count} documentos descarregados e a posição de construção; a construção recomeçará do início.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "A fonte «{name}» está a descarregar agora um lote de documentos: a construção foi parada. Tente repô-la novamente daqui a pouco."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "A fonte «{name}» está a descarregar agora um lote de documentos: a construção foi parada. Tente repô-la novamente daqui a pouco.",
+  "Dodaj zdarzenie w dniu {value}": "Adicionar um evento em {value}"
 }

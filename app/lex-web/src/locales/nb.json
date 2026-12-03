@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Tilbakestill kilde",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Fjerner de nedlastede dokumentene og byggeposisjonen for denne kilden; byggingen starter på nytt",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Tilbakestille kilden «{name}»? Dette fjerner {count} nedlastede dokumenter og byggeposisjonen; byggingen starter på nytt.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Kilden «{name}» laster ned en bunke dokumenter akkurat nå: byggingen er stoppet. Prøv å tilbakestille den igjen om litt."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Kilden «{name}» laster ned en bunke dokumenter akkurat nå: byggingen er stoppet. Prøv å tilbakestille den igjen om litt.",
+  "Dodaj zdarzenie w dniu {value}": "Legg til en hendelse {value}"
 }

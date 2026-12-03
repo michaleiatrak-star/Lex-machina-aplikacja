@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Atstatyti šaltinį",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Pašalina atsisiųstus šio šaltinio dokumentus ir kūrimo vietą; kūrimas pradedamas iš naujo",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Atstatyti šaltinį „{name}“? Bus pašalinti {count} atsisiųsti dokumentai ir kūrimo vieta; kūrimas prasidės iš naujo.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Šaltinis „{name}“ šiuo metu atsisiunčia dokumentų partiją: kūrimas sustabdytas. Po akimirkos pabandykite jį atstatyti dar kartą."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Šaltinis „{name}“ šiuo metu atsisiunčia dokumentų partiją: kūrimas sustabdytas. Po akimirkos pabandykite jį atstatyti dar kartą.",
+  "Dodaj zdarzenie w dniu {value}": "Pridėti įvykį {value}"
 }

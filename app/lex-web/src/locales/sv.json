@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Återställ källa",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Tar bort de nedladdade dokumenten och byggpositionen för denna källa; bygget börjar från början",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Återställa källan ”{name}”? Detta tar bort {count} nedladdade dokument och byggpositionen; bygget börjar från början.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Källan ”{name}” laddar just nu ned en omgång dokument: bygget har stoppats. Försök återställa den igen om en stund."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Källan ”{name}” laddar just nu ned en omgång dokument: bygget har stoppats. Försök återställa den igen om en stund.",
+  "Dodaj zdarzenie w dniu {value}": "Lägg till en händelse den {value}"
 }

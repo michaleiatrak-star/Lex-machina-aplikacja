@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Réinitialiser la source",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Supprime les documents téléchargés et la position de construction de cette source ; la construction reprend depuis le début",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Réinitialiser la source « {name} » ? Cela supprime {count} documents téléchargés et la position de construction ; la construction reprendra depuis le début.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La source « {name} » télécharge en ce moment un lot de documents : la construction a été arrêtée. Réessayez de la réinitialiser dans un instant."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La source « {name} » télécharge en ce moment un lot de documents : la construction a été arrêtée. Réessayez de la réinitialiser dans un instant.",
+  "Dodaj zdarzenie w dniu {value}": "Ajouter un événement le {value}"
 }

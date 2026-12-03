@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Quell zrécksetzen",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Läscht déi erofgeluede Dokumenter an de Bauzoustand vun dëser Quell; de Bau fänkt vu vir un",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Quell „{name}“ zrécksetzen? Dëst läscht {count} erofgeluede Dokumenter an de Bauzoustand; de Bau fänkt vu vir un.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "D'Quell „{name}“ luet grad eng Partie Dokumenter erof: de Bau gouf gestoppt. Probéiert se gläich nach eng Kéier zréckzesetzen."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "D'Quell „{name}“ luet grad eng Partie Dokumenter erof: de Bau gouf gestoppt. Probéiert se gläich nach eng Kéier zréckzesetzen.",
+  "Dodaj zdarzenie w dniu {value}": "Evenement den {value} derbäisetzen"
 }

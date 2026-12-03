@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Endurstilla heimild",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Fjarlægir sótt skjöl og byggingarstöðu þessarar heimildar; byggingin hefst frá byrjun",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Endurstilla heimildina „{name}“? Þetta fjarlægir {count} sótt skjöl og byggingarstöðuna; byggingin hefst frá byrjun.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Heimildin „{name}“ er að sækja skjalabunka núna: byggingin hefur verið stöðvuð. Reyndu að endurstilla hana aftur eftir smástund."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Heimildin „{name}“ er að sækja skjalabunka núna: byggingin hefur verið stöðvuð. Reyndu að endurstilla hana aftur eftir smástund.",
+  "Dodaj zdarzenie w dniu {value}": "Bæta við viðburði {value}"
 }

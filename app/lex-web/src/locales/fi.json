@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Nollaa lähde",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Poistaa tämän lähteen ladatut asiakirjat ja rakennuskohdan; rakentaminen alkaa alusta",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Nollataanko lähde ”{name}”? Tämä poistaa {count} ladattua asiakirjaa ja rakennuskohdan; rakentaminen alkaa alusta.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Lähde ”{name}” lataa parhaillaan asiakirjaerää: rakentaminen on pysäytetty. Yritä nollausta uudelleen hetken kuluttua."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Lähde ”{name}” lataa parhaillaan asiakirjaerää: rakentaminen on pysäytetty. Yritä nollausta uudelleen hetken kuluttua.",
+  "Dodaj zdarzenie w dniu {value}": "Lisää tapahtuma päivälle {value}"
 }

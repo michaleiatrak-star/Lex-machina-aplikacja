@@ -2937,5 +2937,6 @@
   "Resetuj źródło": "Reimposta fonte",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Rimuove i documenti scaricati e la posizione di costruzione di questa fonte; la costruzione riparte dall'inizio",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Reimpostare la fonte «{name}»? Verranno rimossi {count} documenti scaricati e la posizione di costruzione; la costruzione ripartirà dall'inizio.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La fonte «{name}» sta scaricando ora un gruppo di documenti: la costruzione è stata fermata. Riprova a reimpostarla tra un momento."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La fonte «{name}» sta scaricando ora un gruppo di documenti: la costruzione è stata fermata. Riprova a reimpostarla tra un momento.",
+  "Dodaj zdarzenie w dniu {value}": "Aggiungi un evento il {value}"
 }

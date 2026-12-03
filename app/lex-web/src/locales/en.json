@@ -3754,5 +3754,6 @@
   "Resetuj źródło": "Reset source",
   "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Removes the downloaded documents and the build position of this source; the build starts from the beginning",
   "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Reset the source “{name}”? This removes {count} downloaded documents and the build position; the build will start from the beginning.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "The source “{name}” is downloading a batch of documents right now: the build has been stopped. Try resetting it again in a moment."
+  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "The source “{name}” is downloading a batch of documents right now: the build has been stopped. Try resetting it again in a moment.",
+  "Dodaj zdarzenie w dniu {value}": "Add an event on {value}"
 }
