@@ -2933,5 +2933,6 @@
  "błąd": "error",
  "W SearXNG odpowiedziały: {engines}": "Han respost a SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Cap cercador de SearXNG no ha donat resultats",
- "odmówiły: {engines}": "han rebutjat: {engines}"
+ "odmówiły: {engines}": "han rebutjat: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Afegeix un esdeveniment el {value}"
 }

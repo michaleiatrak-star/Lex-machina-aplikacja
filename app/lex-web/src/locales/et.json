@@ -2933,5 +2933,6 @@
  "błąd": "viga",
  "W SearXNG odpowiedziały: {engines}": "SearXNG-is vastasid: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Ükski SearXNG-i otsingumootor ei andnud tulemusi",
- "odmówiły: {engines}": "keeldusid: {engines}"
+ "odmówiły: {engines}": "keeldusid: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Lisa sündmus kuupäevale {value}"
 }

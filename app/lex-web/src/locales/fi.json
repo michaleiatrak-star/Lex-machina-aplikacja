@@ -2933,5 +2933,6 @@
  "błąd": "virhe",
  "W SearXNG odpowiedziały: {engines}": "SearXNG:ssä vastasivat: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Mikään SearXNG:n hakukone ei antanut tuloksia",
- "odmówiły: {engines}": "kieltäytyivät: {engines}"
+ "odmówiły: {engines}": "kieltäytyivät: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Lisää tapahtuma päivälle {value}"
 }

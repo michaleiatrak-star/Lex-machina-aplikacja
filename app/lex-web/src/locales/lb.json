@@ -2933,5 +2933,6 @@
  "błąd": "Feeler",
  "W SearXNG odpowiedziały: {engines}": "Am SearXNG hunn geäntwert: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Keng Sichmaschinn am SearXNG huet Resultater geliwwert",
- "odmówiły: {engines}": "refuséiert: {engines}"
+ "odmówiły: {engines}": "refuséiert: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Evenement den {value} derbäisetzen"
 }

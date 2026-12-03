@@ -2933,5 +2933,6 @@
  "błąd": "Fehler",
  "W SearXNG odpowiedziały: {engines}": "In SearXNG antworteten: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Keine Suchmaschine in SearXNG lieferte Ergebnisse",
- "odmówiły: {engines}": "abgelehnt: {engines}"
+ "odmówiły: {engines}": "abgelehnt: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Ereignis am {value} hinzufügen"
 }

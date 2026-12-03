@@ -2933,5 +2933,6 @@
  "błąd": "klaida",
  "W SearXNG odpowiedziały: {engines}": "SearXNG atsakė: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Nė viena SearXNG paieškos sistema nedavė rezultatų",
- "odmówiły: {engines}": "atsisakė: {engines}"
+ "odmówiły: {engines}": "atsisakė: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Pridėti įvykį {value}"
 }

@@ -2933,5 +2933,6 @@
  "błąd": "erro",
  "W SearXNG odpowiedziały: {engines}": "Responderam no SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Nenhum motor no SearXNG deu resultados",
- "odmówiły: {engines}": "recusaram: {engines}"
+ "odmówiły: {engines}": "recusaram: {engines}",
+ "Dodaj zdarzenie w dniu {value}": "Adicionar um evento em {value}"
 }

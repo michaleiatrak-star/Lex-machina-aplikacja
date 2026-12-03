@@ -3750,5 +3750,6 @@
   "najnowsze zawarcia": "most recently concluded",
   "najwyższa wartość": "highest value",
   "najniższa wartość": "lowest value",
-  "Dla tej wersji Pythona nie ma pakietu PyTorch z obsługą karty NVIDIA. Zainstaluj 64-bitowy Python 3.12 lub 3.13 i spróbuj ponownie.": "There is no PyTorch package with NVIDIA support for this Python version. Install 64-bit Python 3.12 or 3.13 and try again."
+  "Dla tej wersji Pythona nie ma pakietu PyTorch z obsługą karty NVIDIA. Zainstaluj 64-bitowy Python 3.12 lub 3.13 i spróbuj ponownie.": "There is no PyTorch package with NVIDIA support for this Python version. Install 64-bit Python 3.12 or 3.13 and try again.",
+  "Dodaj zdarzenie w dniu {value}": "Add an event on {value}"
 }

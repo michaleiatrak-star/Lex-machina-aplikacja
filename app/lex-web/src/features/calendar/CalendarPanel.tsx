@@ -383,6 +383,18 @@ export function CalendarPanel({
       <Panel className="lex-calendar-detail" aria-labelledby={dayTitleId}>
         <div className="lex-office-heading">
           <h2 id={dayTitleId} ref={dayHeading} tabIndex={-1}>{dayLabel(selectedDay)}</h2>
+          {writableCases.length > 0 ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              aria-label={t("Dodaj zdarzenie w dniu {value}", { value: dayLabel(selectedDay) })}
+              title={t("Dodaj zdarzenie w dniu {value}", { value: dayLabel(selectedDay) })}
+              onClick={() => openAdd(selectedDay)}
+            >
+              <span aria-hidden="true">+</span> {t("Dodaj")}
+            </Button>
+          ) : null}
         </div>
         {loading ? <p role="status">{t("Ładuję zdarzenia…")}</p> : null}
         {!loading ? (
