@@ -103,7 +103,7 @@ describe("bramka końcowa: akt UE po artykule nie dostaje skrótu polskiego aktu
 // Citation parsing as linkers read it (eyecite, LexNLP, ELI linkers): the whole unit chain, the act
 // set before its articles, an explicit anaphor, document markers and quotation marks between.
 describe("akt powołania według składni cytatu", () => {
-  const acts = (text: string) => planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [call.input.claim, call.input.act]);
+  const acts = (text: string) => planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [String(call.input.claim), String(call.input.act)]);
 
   it("dalsze jednostki tego samego powołania przed aktem: zd., „i 2”, „i pkt 2”, same numery artykułów", () => {
     const act = (text: string) => acts(text)[0]?.[1];
@@ -122,7 +122,7 @@ describe("akt powołania według składni cytatu", () => {
     expect(acts("**WYJ-GATE** (u.o.p.l., art. 6, 11, 19f)")[0]?.[1]).toMatch(/ochronie praw lokatorów/u);
     expect(acts("- S4: Dz.U. 2026 poz. 1290, art. 4 (opisany wyżej).").find(([claim]) => claim === "art. 4")).toEqual(["art. 4", "DU/2026/1290"]);
     // Words before the act: not the act set before the article ("Reżim: KC i KPC, art. 6" names two).
-    expect(acts("Reżim: KC i KPC, art. 6 ustala kaucję.").find(([claim]) => /^art\. 6/u.test(claim))).toBeUndefined();
+    expect(acts("Reżim: KC i KPC, art. 6 ustala kaucję.").find(([claim]) => /^art\. 6/u.test(claim ?? ""))).toBeUndefined();
   });
 
   it("wyraźna anafora „tej ustawy”: ostatni akt nazwany wcześniej w wierszu", () => {
@@ -136,6 +136,6 @@ describe("akt powołania według składni cytatu", () => {
   });
 
   it("akt wpisany w powołaniu wygrywa z aktem pożyczonym z wiersza", () => {
-    expect(acts("Art. 415 KC. Przebudować § 9 ust. 1 na tryby z art. 8a, 10 i 11 OchrLok.").find(([claim]) => /^art\. 8a/u.test(claim))?.[1]).toBe("OchrLok");
+    expect(acts("Art. 415 KC. Przebudować § 9 ust. 1 na tryby z art. 8a, 10 i 11 OchrLok.").find(([claim]) => /^art\. 8a/u.test(claim ?? ""))?.[1]).toBe("OchrLok");
   });
 });
