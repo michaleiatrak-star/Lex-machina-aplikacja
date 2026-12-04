@@ -10,7 +10,7 @@ import { zusAdapter } from "./case-law-zus.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
-import { CaseLawDatabase, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
+import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 // A neutral client name: the courts' portals (orzeczenia.*.gov.pl) refuse browser imitations.
@@ -2128,6 +2128,7 @@ export function runCaseLawSourceNow(source) {
 function adapterOf(source, options) {
     return source.startsWith("OSD:") ? (disciplinarySeedAdapter(source.slice(4)) ?? undefined) : (options.adapters ?? CASE_LAW_ADAPTERS).find((item) => item.source === source);
 }
+export const OTHER_COPY_WAITING = "bazę buduje inna uruchomiona kopia aplikacji na tym komputerze; zamknij ją, a ta wznowi pobieranie";
 function buildStep(adapter, options) {
     if (running.has(adapter.source))
         return;
@@ -2135,6 +2136,14 @@ function buildStep(adapter, options) {
         return;
     if (running.size >= MAX_PARALLEL_BUILDS) {
         const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
+        timer.unref?.();
+        return;
+    }
+    // Another running copy of the application builds this database: this one waits (case-law-db.ts).
+    const other = options.database || options.fetcher ? null : otherCaseLawBuilder();
+    if (other !== null) {
+        runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: `${OTHER_COPY_WAITING} (proces ${other})` });
+        const timer = setTimeout(() => buildStep(adapter, options), 60_000);
         timer.unref?.();
         return;
     }
@@ -2268,6 +2277,8 @@ export function startCaseLawSync(options = {}) {
     const tick = () => {
         syncActive = wanted();
         if (!syncActive)
+            return;
+        if (!options.database && !options.fetcher && otherCaseLawBuilder() !== null)
             return;
         const db = database();
         for (const adapter of adapters) {

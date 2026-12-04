@@ -713,6 +713,53 @@ async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<s
     window_result(&window, id, std::time::Duration::from_secs(120)).await
 }
 
+// One page of the source read by the window itself going to it, as the user's browser does (user
+// 2026-12-04: RPO stayed at 0 with the window open). The page's own fetch() can get Imperva's check page
+// where a navigation passes; the window goes to the page and hands back the document once it has loaded.
+// The old document is marked first, so it is never taken for the new one.
+fn window_document_script(id: u64, accept_check: bool) -> String {
+    format!(
+        "(function(){{if(window.__lexLeaving||document.readyState!=='complete')return;\
+const h=document.documentElement.outerHTML;const check=/_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/.test(h.slice(0,20000));\
+if(check&&!{accept_check})return;(window.__lexPages=window.__lexPages||{{}})[{id}]=JSON.stringify({{status:check?403:200,\
+contentType:'text/html; charset=utf-8',body:btoa(unescape(encodeURIComponent('<!DOCTYPE html>'+h))),error:''}});}})()"
+    )
+}
+
+/// One page of the source read by navigating the open law-source window to it; {status, contentType, body}.
+#[tauri::command]
+async fn law_source_window_read(app: tauri::AppHandle, url: String) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(LAW_SOURCE_VERIFICATION_LABEL)
+        .ok_or_else(|| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let current = window.url().map_err(|_| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let target = url.parse::<tauri::Url>().map_err(|_| "LAW_SOURCE_URL_INVALID".to_string())?;
+    let site = current.host_str().unwrap_or_default().to_ascii_lowercase();
+    if target.scheme() != "https" || !law_source_same_site(&target, &site) {
+        return Err("LAW_SOURCE_URL_INVALID".to_string());
+    }
+    window
+        .eval("window.__lexLeaving=true;")
+        .map_err(|_| "LAW_SOURCE_WINDOW_FETCH_FAILED".to_string())?;
+    window
+        .navigate(target)
+        .map_err(|_| "LAW_SOURCE_WINDOW_FETCH_FAILED".to_string())?;
+    // Up to a minute for the page (the check passes by itself in most cases); the last read takes
+    // the check page too, so the application shows the window and the user confirms.
+    const READS: u32 = 60;
+    for attempt in 0..READS {
+        let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(1000))).await;
+        let id = WINDOW_PAGE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if window.eval(&window_document_script(id, attempt + 1 == READS)).is_err() {
+            continue;
+        }
+        if let Ok(page) = window_result(&window, id, std::time::Duration::from_millis(1500)).await {
+            return Ok(page);
+        }
+    }
+    Err("LAW_SOURCE_WINDOW_FETCH_TIMEOUT".to_string())
+}
+
 // One page of a document shown by the source's own viewer, read from the viewer's canvas: NIL shares
 // its rulings "view only" (no download), so the page the user can see is taken as a picture for OCR
 // (user 2026-12-02). Page 1 waits for the viewer; a later page presses its "next page" button.
@@ -1041,6 +1088,7 @@ pub fn run() {
                 law_source_verification_cookies,
                 law_source_verification_close,
                 law_source_window_fetch,
+                law_source_window_read,
                 law_source_window_capture,
                 runtime_start_status,
                 runtime_repair,

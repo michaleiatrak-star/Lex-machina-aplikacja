@@ -71,4 +71,32 @@ describe("strony z okna źródła", () => {
     ]);
     expect(sent.at(-1)).toEqual({ id: 2, page: expect.objectContaining({ status: 200, contentType: "image/png; pages=5; page=3" }) });
   });
+  it("fetch() z okna dostaje stronę kontroli Imperva: okno samo przechodzi na stronę i oddaje jej treść, bez pokazywania okna", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    const calls: string[] = [];
+    const invoke = async (command: string) => {
+      calls.push(command);
+      if (command === "law_source_window_fetch") return { status: 200, contentType: "text/html", body: btoa("<html><script src=\"/_Incapsula_Resource?x\"></script></html>"), error: "" };
+      if (command === "law_source_window_read") return { status: 200, contentType: "text/html; charset=utf-8", body: btoa("<html><table><tr><a href=\"/x\">RPO</a></tr></table></html>"), error: "" };
+      return undefined;
+    };
+    await serveWindowPages(invoke, { openHost: "bip.brpo.gov.pl" }, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch", "law_source_window_read"]);
+    expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
+  });
+
+  it("strona kontroli także po przejściu okna: okno się pokazuje, by użytkownik potwierdził", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    const calls: string[] = [];
+    const check = { status: 403, contentType: "text/html", body: btoa("<html>Incapsula incident</html>"), error: "" };
+    const invoke = async (command: string) => {
+      calls.push(command);
+      return command === "law_source_window_fetch" || command === "law_source_window_read" ? check : undefined;
+    };
+    await serveWindowPages(invoke, { openHost: "bip.brpo.gov.pl" }, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch", "law_source_window_read", "verification_window_show"]);
+    expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 403 }) }]);
+  });
 });

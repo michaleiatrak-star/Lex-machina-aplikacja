@@ -401,6 +401,48 @@ export async function syncSaos(store, args = {}) {
     }
     return { pages, stored, cursor };
 }
+// One process builds the database (user 2026-12-04: KIO stopped on "database is locked" while every
+// source stood on "brak połączenia ze źródłem" at once; one runtime holds one connection, so a second
+// running copy of the application was writing the same file and asking the same sources). The builder
+// keeps its process id and time in builds.owner.json; another copy waits while that owner is alive.
+const OWNER_FRESH_MS = 120_000;
+let ownerTimer = null;
+function processAlive(pid) {
+    try {
+        process.kill(pid, 0);
+        return true;
+    }
+    catch (error) {
+        return error.code === "EPERM";
+    }
+}
+/** The process id of another running copy that builds this database, or null (this process builds it). */
+export function otherCaseLawBuilder(directory = defaultCaseLawDbDir(), now = Date.now()) {
+    const file = path.join(directory, "builds.owner.json");
+    try {
+        const owner = JSON.parse(fs.readFileSync(file, "utf8"));
+        if (typeof owner.pid === "number" && owner.pid !== process.pid && typeof owner.at === "number" && now - owner.at < OWNER_FRESH_MS && processAlive(owner.pid))
+            return owner.pid;
+    }
+    catch {
+        // No owner yet, or an unreadable file: this process takes the place.
+    }
+    const write = () => {
+        try {
+            fs.mkdirSync(directory, { recursive: true });
+            fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }));
+        }
+        catch {
+            // A read-only directory: the database itself fails there too.
+        }
+    };
+    write();
+    if (!ownerTimer) {
+        ownerTimer = setInterval(write, 30_000);
+        ownerTimer.unref?.();
+    }
+    return null;
+}
 // The database of this installation, when the synchronisation has created it (server mode or
 // LEX_CASE_LAW_SYNC=1); null otherwise, so a desktop without it asks the sources as before.
 let shared;

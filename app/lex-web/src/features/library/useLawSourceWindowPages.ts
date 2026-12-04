@@ -85,12 +85,24 @@ export async function serveWindowPages(
         await sendWindowPage(request.id, { error: page.error });
         continue;
       }
-      const body = decodeBase64(page.body);
+      let answer: WindowPage = page;
+      const checkPage = (candidate: WindowPage) =>
+        /html/u.test(candidate.contentType) && CHECK_PAGE.test(new TextDecoder().decode(decodeBase64(candidate.body).subarray(0, 20000)));
+      // The page's own fetch() got the check page where a navigation passes (user 2026-12-04: RPO at 0
+      // with the window open): the window goes to the page itself, as the user's browser does.
+      if (!capture && checkPage(answer)) {
+        answer = await (invoke("law_source_window_read", { url: request.url }) as Promise<WindowPage>).catch(() => answer);
+        state.openUrl = request.url;
+      }
       // The source asks the user to confirm: the window shows itself; the download waits for it.
-      if (/html/u.test(page.contentType) && CHECK_PAGE.test(new TextDecoder().decode(body.subarray(0, 20000)))) {
+      if (checkPage(answer)) {
         await invoke("verification_window_show", { kind: "law-source" }).catch(() => undefined);
       }
-      await sendWindowPage(request.id, { status: page.status, contentType: page.contentType, body });
+      if (answer.error) {
+        await sendWindowPage(request.id, { error: answer.error });
+        continue;
+      }
+      await sendWindowPage(request.id, { status: answer.status, contentType: answer.contentType, body: decodeBase64(answer.body) });
     } catch (failure) {
       state.openHost = null;
       state.openUrl = null;
