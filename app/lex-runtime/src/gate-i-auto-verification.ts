@@ -193,7 +193,9 @@ const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
  * The act named in words or as an EU act at the start of `own` (the text right after an article):
  * its CELEX or title, OTHER_ACT_NAMED for another act this resolver does not name, null for none.
  */
-function namedActIn(own: string): string | null {
+function namedActIn(text: string): string | null {
+  // A table cell or a colon ends the act's name ("ustawy o … | ELI DU/2023/725").
+  const own = text.split(/[|:;]/u)[0]!;
   const eu = euAct(own);
   if (eu) return eu.celex;
   // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11

@@ -48,12 +48,36 @@ function stemsMatch(a, b) {
  * remis rozstrzyga pokrycie tytułu ("kodeks karny" -> KK, nie KKS); bez jednoznaczności null.
  */
 export function resolveActByTitle(index, act) {
+    const whole = resolveTitleOnce(index, act);
+    if (whole)
+        return whole;
+    // The words of the sentence after the act's name ("ustawy o ochronie praw lokatorów mówi o zwrocie",
+    // live contract test 2026-12-03: 6 provisions stayed ⚠️ though held in the copy): the longest start
+    // of the title, at least three words, that names one act.
+    const words = act.trim().split(/\s+/u);
+    for (let length = words.length - 1; length >= 3; length -= 1) {
+        const start = words.slice(0, length).join(" ");
+        // Three meaningful words at least: "ustawy o ochronie" alone names no one act.
+        if ([...titleStems(start)].filter((stem) => !/^(?:ustaw|kodeks|rozporz)/u.test(stem)).length < 3)
+            break;
+        // The map's own label first (the act's current t.j.), then the titles.
+        const eli = index.resolve?.(start)?.eli ?? resolveTitleOnce(index, start);
+        if (eli)
+            return eli;
+    }
+    return null;
+}
+function resolveTitleOnce(index, act) {
     const wanted = titleStems(act);
     if (wanted.size === 0)
         return null;
+    // An amending act ("o zmianie ustawy o podatku od towarów i usług") holds the words of the act it
+    // amends: it is the answer only when the amendment is what is named.
+    const amending = /zmian/iu.test(act);
     const scored = index
         .summaries()
         .filter((summary) => summary.title && summary.articleCount > 0)
+        .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*o\s+zmianie\b/iu.test(summary.title))
         .map((summary) => {
         const title = titleStems(summary.title);
         const shared = [...wanted].filter((stem) => [...title].some((candidate) => stemsMatch(stem, candidate))).length;
