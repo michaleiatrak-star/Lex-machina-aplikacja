@@ -99,4 +99,31 @@ describe("strony z okna źródła", () => {
     expect(calls).toEqual(["law_source_window_fetch", "law_source_window_read", "verification_window_show"]);
     expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 403 }) }]);
   });
+  it("po potwierdzeniu w oknie kolejna strona przechodzi: okno wraca w tło; okna pokazanego użytkownikowi nie przenosi się na inną stronę", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    const calls: string[] = [];
+    let passed = false;
+    const check = { status: 403, contentType: "text/html", body: btoa("<html>Incapsula incident</html>"), error: "" };
+    const page = { status: 200, contentType: "text/html", body: btoa("<html><table><tr><a href=\"/x\">RPO</a></tr></table></html>"), error: "" };
+    const invoke = async (command: string) => {
+      calls.push(command);
+      if (command === "law_source_window_fetch") return passed ? page : check;
+      if (command === "law_source_window_read") return check;
+      return undefined;
+    };
+    const state = { openHost: "bip.brpo.gov.pl", shown: false };
+    await serveWindowPages(invoke, state, async () => undefined);
+    expect(state.shown).toBe(true);
+    calls.length = 0;
+    // Still waiting for the user: no navigation away from the check, no second "show".
+    await serveWindowPages(invoke, state, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch"]);
+    passed = true;
+    calls.length = 0;
+    await serveWindowPages(invoke, state, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch", "verification_window_minimize"]);
+    expect(state.shown).toBe(false);
+    expect(sent.at(-1)).toEqual({ id: 1, page: expect.objectContaining({ status: 200 }) });
+  });
 });

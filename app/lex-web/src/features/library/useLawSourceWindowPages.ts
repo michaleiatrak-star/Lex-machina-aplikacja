@@ -29,13 +29,18 @@ function decodeBase64(text: string): Uint8Array {
   return bytes;
 }
 
+/** The source's check page instead of the page asked for (Imperva). */
+export function isCheckPage(page: { contentType: string; body: string }): boolean {
+  return /html/u.test(page.contentType) && CHECK_PAGE.test(new TextDecoder().decode(decodeBase64(page.body).subarray(0, 20000)));
+}
+
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
 type WindowPage = { status: number; contentType: string; body: string; error: string };
 
 /** One pass over the queued pages; `state.openHost` is the source the window was last opened on. */
 export async function serveWindowPages(
   invoke: Invoke,
-  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean },
+  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean; shown?: boolean },
   wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
 ): Promise<void> {
   const { requests } = await getWindowPageRequests();
@@ -86,17 +91,21 @@ export async function serveWindowPages(
         continue;
       }
       let answer: WindowPage = page;
-      const checkPage = (candidate: WindowPage) =>
-        /html/u.test(candidate.contentType) && CHECK_PAGE.test(new TextDecoder().decode(decodeBase64(candidate.body).subarray(0, 20000)));
       // The page's own fetch() got the check page where a navigation passes (user 2026-12-04: RPO at 0
-      // with the window open): the window goes to the page itself, as the user's browser does.
-      if (!capture && checkPage(answer)) {
+      // with the window open): the window goes to the page itself, as the user's browser does. Not
+      // while the window is shown to the user: that would take the check away from under the user.
+      if (!capture && !state.shown && isCheckPage(answer)) {
         answer = await (invoke("law_source_window_read", { url: request.url }) as Promise<WindowPage>).catch(() => answer);
         state.openUrl = request.url;
       }
       // The source asks the user to confirm: the window shows itself; the download waits for it.
-      if (checkPage(answer)) {
-        await invoke("verification_window_show", { kind: "law-source" }).catch(() => undefined);
+      if (isCheckPage(answer)) {
+        if (!state.shown) await invoke("verification_window_show", { kind: "law-source" }).catch(() => undefined);
+        state.shown = true;
+      } else if (state.shown && !answer.error) {
+        // The check passed: the window goes back to the background (it stayed in front before).
+        state.shown = false;
+        await invoke("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
       }
       if (answer.error) {
         await sendWindowPage(request.id, { error: answer.error });
@@ -115,7 +124,7 @@ export function useLawSourceWindowPages(enabled: boolean): void {
   useEffect(() => {
     const invoke = desktopInvoke();
     if (!enabled || !invoke) return undefined;
-    const state: { openHost: string | null; openUrl: string | null; stopped: boolean } = { openHost: null, openUrl: null, stopped: false };
+    const state: { openHost: string | null; openUrl: string | null; stopped: boolean; shown: boolean } = { openHost: null, openUrl: null, stopped: false, shown: false };
     let busy = false;
     const tick = async () => {
       if (busy || state.stopped) return;

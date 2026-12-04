@@ -3,6 +3,7 @@ import { t } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { attemptLawSourceSessionOnServer, probeLawSourceSession } from "../../api.js";
 import { AUTO_TRIES, desktopInvoke, openExternalUrl } from "./SnVerification.js";
+import { WINDOW_PAGE_SOURCES, isCheckPage } from "./useLawSourceWindowPages.js";
 
 /**
  * An official law source behind a bot check (Cloudflare, DataDome), handled as sn.pl and the courts'
@@ -38,15 +39,30 @@ export function LawSourceVerification({
       if (cancelled || done.current) return;
       tries += 1;
       try {
-        const cookie = String(await invoke!("law_source_verification_cookies", { url: verification.url }));
-        if (cookie) {
-          const { ready } = await probeLawSourceSession(verification.host, cookie, navigator.userAgent);
-          if (ready && !cancelled && !done.current) {
+        // A source read through its window (BIP RPO, Rzecznik Finansowy): the server's own requests
+        // never pass its check even with the window's cookies, so the session was never "taken" and the
+        // window stayed in front (user 2026-12-04). It is verified when the window itself reads the page;
+        // the window then goes back to the background and stays open for the download.
+        if (WINDOW_PAGE_SOURCES[verification.host]) {
+          const page = (await invoke!("law_source_window_fetch", { url: verification.url })) as { status: number; contentType: string; body: string; error: string };
+          if (!page.error && page.status > 0 && page.status < 400 && !isCheckPage(page) && !cancelled && !done.current) {
             done.current = true;
-            await invoke!("law_source_verification_close").catch(() => undefined);
+            await invoke!("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
             setOpen(false);
             onVerifiedRef.current();
             return;
+          }
+        } else {
+          const cookie = String(await invoke!("law_source_verification_cookies", { url: verification.url }));
+          if (cookie) {
+            const { ready } = await probeLawSourceSession(verification.host, cookie, navigator.userAgent);
+            if (ready && !cancelled && !done.current) {
+              done.current = true;
+              await invoke!("law_source_verification_close").catch(() => undefined);
+              setOpen(false);
+              onVerifiedRef.current();
+              return;
+            }
           }
         }
       } catch {

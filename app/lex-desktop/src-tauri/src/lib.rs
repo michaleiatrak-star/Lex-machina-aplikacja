@@ -338,6 +338,22 @@ async fn verification_window_show(
         .map_err(|_| "VERIFICATION_WINDOW_FAILED".to_string())
 }
 
+// A verification window whose check has passed goes back to the background, minimized: the window of
+// a source read through it (BIP RPO, Rzecznik Finansowy) stays open for the download (user 2026-12-04:
+// the RPO window came up and never went away).
+#[tauri::command]
+async fn verification_window_minimize(app: tauri::AppHandle, kind: String) -> Result<(), String> {
+    let label = match kind.as_str() {
+        "sn" => SN_VERIFICATION_LABEL,
+        "law-source" => LAW_SOURCE_VERIFICATION_LABEL,
+        _ => return Err("VERIFICATION_WINDOW_UNKNOWN".to_string()),
+    };
+    if let Some(window) = app.get_webview_window(label) {
+        let _ = window.minimize();
+    }
+    Ok(())
+}
+
 // Odczyt ciasteczek okna sn.pl jako nagłówek Cookie. Async: na Windows odczyt WebView2
 // w komendzie synchronicznej blokuje się (wry#583).
 fn sn_cookie_header(app: &tauri::AppHandle) -> Result<String, String> {
@@ -1084,6 +1100,7 @@ pub fn run() {
                 wokanda_verification_url,
                 wokanda_verification_close,
                 verification_window_show,
+                verification_window_minimize,
                 law_source_verification_open,
                 law_source_verification_cookies,
                 law_source_verification_close,
