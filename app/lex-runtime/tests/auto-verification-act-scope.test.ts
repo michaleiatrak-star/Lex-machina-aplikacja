@@ -99,3 +99,43 @@ describe("bramka końcowa: akt UE po artykule nie dostaje skrótu polskiego aktu
     expect(claims).toEqual(["art. 415 KC", "art. 5", "art. 481 § 1 KC"]);
   });
 });
+
+// Citation parsing as linkers read it (eyecite, LexNLP, ELI linkers): the whole unit chain, the act
+// set before its articles, an explicit anaphor, document markers and quotation marks between.
+describe("akt powołania według składni cytatu", () => {
+  const acts = (text: string) => planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [call.input.claim, call.input.act]);
+
+  it("dalsze jednostki tego samego powołania przed aktem: zd., „i 2”, „i pkt 2”, same numery artykułów", () => {
+    const act = (text: string) => acts(text)[0]?.[1];
+    expect(act("Wniosek na podstawie art. 327 § 1 zd. 2 KPK.")).toBe("KPK");
+    expect(act("Obraza art. 307 § 1 i 2 KPK.")).toBe("KPK");
+    expect(act("Oś (art. 17 § 1 pkt 1 i pkt 2 KPK):")).toBe("KPK");
+    expect(act("Art. 91, 90 i 93 Prawa o adwokaturze odczytano w ELI.")).toMatch(/^Prawa o adwokaturze/u);
+  });
+
+  it("łańcuch „w zw. z” zamknięty aktem: akt obu artykułów", () => {
+    expect(acts("Obrazę art. 17 § 1 pkt 2 w zw. z art. 17 § 1 pkt 1 KPK.").map(([, act]) => act)).toEqual(["KPK", "KPK"]);
+  });
+
+  it("akt przed artykułami: „OchrLok (art. 6, …)”, „(u.o.p.l., art. 6, …)”, „Dz.U. … poz. …, art. 4”", () => {
+    expect(acts("WYJ-GATE: OchrLok (art. 6, 8a, 10, 11), stan na 1.03.2026")[0]).toEqual(["art. 6", "OchrLok"]);
+    expect(acts("**WYJ-GATE** (u.o.p.l., art. 6, 11, 19f)")[0]?.[1]).toMatch(/ochronie praw lokatorów/u);
+    expect(acts("- S4: Dz.U. 2026 poz. 1290, art. 4 (opisany wyżej).").find(([claim]) => claim === "art. 4")).toEqual(["art. 4", "DU/2026/1290"]);
+    // Words before the act: not the act set before the article ("Reżim: KC i KPC, art. 6" names two).
+    expect(acts("Reżim: KC i KPC, art. 6 ustala kaucję.").find(([claim]) => /^art\. 6/u.test(claim))).toBeUndefined();
+  });
+
+  it("wyraźna anafora „tej ustawy”: ostatni akt nazwany wcześniej w wierszu", () => {
+    expect(acts("Art. 415 KC oraz art. 6a ustawy o ochronie praw lokatorów i art. 10 tej ustawy.").at(-1)).toEqual(["art. 10 ustawy o ochronie praw lokatorów", "ustawy o ochronie praw lokatorów"]);
+  });
+
+  it("znacznik dokumentu, przypis, cudzysłów i OCR „$” między artykułem a aktem", () => {
+    expect(acts("Art. 481 § 2 [[LEXDOCREF:docref_4]]¹ KC stanowi: „Maksymalna wysokość odsetek”.")[0]?.[1]).toBe("KC");
+    expect(acts("znamiona czynu określonego w art. 190a”[[LEXDOCREF:docref_6]] Kodeksu karnego.")[0]?.[1]).toBe("KK");
+    expect(acts("znamiona czynu z „art. 190a $ 1 Kodeksu karnego” [OCR: „$” = „§”];")[0]?.[1]).toBe("KK");
+  });
+
+  it("akt wpisany w powołaniu wygrywa z aktem pożyczonym z wiersza", () => {
+    expect(acts("Art. 415 KC. Przebudować § 9 ust. 1 na tryby z art. 8a, 10 i 11 OchrLok.").find(([claim]) => /^art\. 8a/u.test(claim))?.[1]).toBe("OchrLok");
+  });
+});

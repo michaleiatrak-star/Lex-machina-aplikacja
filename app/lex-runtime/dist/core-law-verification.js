@@ -69,17 +69,35 @@ export function resolveActByTitle(index, act) {
     // live contract test 2026-12-03: 6 provisions stayed ⚠️ though held in the copy): the longest start
     // of the title, at least three words, that names one act.
     const words = act.trim().split(/\s+/u);
-    for (let length = words.length - 1; length >= 3; length -= 1) {
+    for (let length = words.length - 1; length >= 2; length -= 1) {
         const start = words.slice(0, length).join(" ");
         // Three meaningful words at least: "ustawy o ochronie" alone names no one act.
-        if ([...titleStems(start)].filter((stem) => !/^(?:ustaw|kodeks|rozporz)/u.test(stem)).length < 3)
-            break;
+        if ([...titleStems(start)].filter((stem) => !/^(?:ustaw|kodeks|rozporz)/u.test(stem)).length < 3) {
+            // A shorter start only as an act's whole name in the map ("Prawa o adwokaturze odsyła do KPK"
+            // is "Prawo o adwokaturze"): the gazetteer's longest match, as citation linkers resolve names.
+            const eli = exactLabelAct(index, start);
+            if (eli)
+                return eli;
+            continue;
+        }
         // The map's own label first (the act's current t.j.), then the titles.
         const eli = index.resolve?.(start)?.eli ?? resolveTitleOnce(index, start);
         if (eli)
             return eli;
     }
     return null;
+}
+/** The one act whose map label is exactly these words (inflection aside), at least two of them. */
+function exactLabelAct(index, name) {
+    const wanted = [...titleStems(name)];
+    if (wanted.length < 2)
+        return null;
+    const same = (label) => {
+        const stems = [...titleStems(label.replace(/^\S+\s+[—–-]\s+/u, ""))];
+        return stems.length === wanted.length && wanted.every((stem) => stems.some((other) => stemsMatch(stem, other)));
+    };
+    const found = new Set(index.summaries().filter((summary) => summary.articleCount > 0 && (summary.labels ?? []).some(same)).map((summary) => summary.eli));
+    return found.size === 1 ? [...found][0] : null;
 }
 function resolveTitleOnce(index, act) {
     const wanted = titleStems(act);
@@ -91,7 +109,9 @@ function resolveTitleOnce(index, act) {
     const scored = index
         .summaries()
         .filter((summary) => summary.title && summary.articleCount > 0)
-        .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*o\s+zmianie\b/iu.test(summary.title))
+        // "zmieniająca ustawę o zmianie ustawy - Kodeks karny" is an amending act too: "Kodeksu karnego"
+        // resolved to DU/2025/1844 and art. 190a "was not" in it (2026-12-04).
+        .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*(?:o\s+zmianie|zmieniając\p{L}*)(?![\p{L}])/iu.test(summary.title))
         .map((summary) => {
         const title = titleStems(summary.title);
         const shared = [...wanted].filter((stem) => [...title].some((candidate) => stemsMatch(stem, candidate))).length;

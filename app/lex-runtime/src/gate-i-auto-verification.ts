@@ -162,8 +162,12 @@ function uniqueActAlias(
     aliases(
       compactActAbbreviations(reference.claim)
     );
+  // An act the final gate borrowed for a bare article (span set) gives way to the act its own
+  // citation names further on ("art. 8a, 10 i 11 OchrLok" was borrowed as KC from the line).
+  const borrowed = Boolean(reference.span) && aliases(compactActAbbreviations(withStatuteTitles(reference.span!))).length === 0;
   if (
-    claimAliases.length === 1
+    claimAliases.length === 1 &&
+    !borrowed
   ) {
     return claimAliases[0]!;
   }
@@ -178,9 +182,12 @@ function uniqueActAlias(
   // named in words never takes the only abbreviation elsewhere on the line (before, "art. 6 …
   // RODO" on a line with "art. 415 KC" was verified as art. 6 KC and got KC's marker).
   const written = reference.span ?? reference.claim;
+  // A document's marker and a footnote digit stand between the unit and its act ("Art. 481 § 2
+  // [[LEXDOCREF:docref_4]]¹ KC"): no part of the citation.
+  const line = reference.lineText.replace(/\s*\[\[LEXDOCREF:[^\]]*\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
   // The whole number only: "art. 4" is not the start of "art. 415".
-  const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
-  const after = found ? reference.lineText.slice(found.index + found[0].length) : "";
+  const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(line);
+  const after = found ? line.slice(found.index + found[0].length) : "";
   // Up to the next article and the end of its sentence or brackets: "(art. 8 ust. 1 Prawa o
   // adwokaturze). Te granice wyznaczają … przepisy RODO" is not RODO.
   // Status markers are no part of the act's name ("Prawa o adwokaturze ✅ [VER: …]" became a claim).
@@ -188,13 +195,23 @@ function uniqueActAlias(
     .replace(/\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu, "")
     .split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!
     .split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!
-    .slice(0, 160);
+    .slice(0, 160)
+    // The rest of the unit chain is the same act's ("art. 327 § 1 zd. 2 KPK", "art. 307 § 1 i 2 KPK",
+    // "art. 6 ust. 1 i 4 OchrLok", "Art. 91, 90 i 93 Prawa o adwokaturze").
+    .replace(UNIT_CHAIN_REST, "")
+    // A quotation closed right after the article ("w art. 190a” Kodeksu karnego").
+    .replace(/^\s*[”"’»]+/u, " ");
+  // "art. 10 tej ustawy": the act named last before it on the line (an explicit anaphor only).
+  if (ANAPHOR.test(own) && found) {
+    const named = lastActNamedIn(line.slice(0, found.index));
+    if (named) return named;
+  }
   const ownAct = namedActIn(own);
   if (ownAct) return ownAct === OTHER_ACT_NAMED ? null : ownAct;
   // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's, the
   // art. 6 is the tenants' act of the line above (C12-018 verified it as art. 6 KC). The line's act
   // is taken only in an enumeration ("art. 5 i art. 6 KC") or when it stands before the article.
-  const enumeration = /^\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*$/u.test(own);
+  const enumeration = /^\s*(?:,|i|oraz|lub|albo|a także|[–-]|w\s+zw\.?\s*z|w\s+związku\s+z)?\s*$/u.test(own);
   // The act closing the enumeration names every article of it: "art. 6a i art. 6b ustawy o
   // ochronie praw lokatorów" is the tenants' act for art. 6a too, not the KC elsewhere on the line
   // (live contract test 2026-12-03: art. 6a, 8a and 11 were verified as KC; art. 11 KC "passed").
@@ -202,10 +219,17 @@ function uniqueActAlias(
     const closing = namedActIn(actTextAfterEnumeration(after));
     if (closing) return closing === OTHER_ACT_NAMED ? null : closing;
   }
-  const before = found ? reference.lineText.slice(0, found.index) : "";
+  const before = found ? line.slice(0, found.index) : "";
+  // The act set before its articles: "OchrLok (art. 6, 8a, 10, 11)", "(u.o.p.l., art. 6, 11, 19f)",
+  // "Dz.U. 2026 poz. 1290, art. 4" (the segment before holds the act's name and nothing else).
+  {
+    const leadAct = actSetBefore(before);
+    if (leadAct) return leadAct;
+  }
+  if (borrowed && claimAliases.length === 1) return claimAliases[0]!;
   // The act right after the article ("art. 95n KPK"), not one the sentence names later as the
   // act it refers to ("art. 95n odsyła do kpk": a live case verified art. 95n as KPK).
-  const leading = /^[\s,]*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]\s*)?(\S+)/u.exec(compactActAbbreviations(own))?.[1] ?? "";
+  const leading = /^[\s,]*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]\s*)?(\S+)/u.exec(compactActAbbreviations(own))?.[1]?.replace(/[.,;:*_)\]]+$/u, "") ?? "";
   if (
     !enumeration &&
     aliases(leading).length === 0 &&
@@ -213,11 +237,47 @@ function uniqueActAlias(
   ) return conversationAct;
   const lineAliases =
     aliases(
-      compactActAbbreviations(reference.lineText)
+      compactActAbbreviations(line)
     );
   return lineAliases.length === 1
     ? lineAliases[0]!
     : conversationAct;
+}
+
+// The units after the article's own span that belong to the same citation.
+// "$" is OCR's "§" in a quoted document ("art. 190a $ 1 Kodeksu karnego").
+const UNIT_CHAIN_REST = /^(?:\s*(?:zd\.|zdanie)\s*\d+|\s*(?:,|i|oraz|lub|[–-])\s*(?:(?:§|\$|ust\.|pkt|lit\.|zd\.)\s*)?\d+[\p{L}]?(?![\p{L}\d.])|\s*(?:§|\$|ust\.|pkt|lit\.)\s*\d+[\p{L}]?(?![\p{L}\d]))+/u;
+const ANAPHOR = /^\s*(?:tej|tejże|tego|tegoż|ww\.|wyżej\s+wymienionej|powołanej)\s+(?:ustawy|kodeksu|rozporządzenia|aktu)(?![\p{L}])/iu;
+const ARTICLE_CITATION = /(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+)*/giu;
+
+/** The act named last in `text` (the text before an anaphor), by the same reading as after an article. */
+function lastActNamedIn(text: string): string | null {
+  const segments = text.replace(STATUS_MARKER, "").split(ARTICLE_CITATION);
+  for (const segment of segments.reverse()) {
+    const act = namedActIn(segment.replace(UNIT_CHAIN_REST, ""));
+    if (act && act !== OTHER_ACT_NAMED) return act;
+    const codes = aliases(compactActAbbreviations(segment));
+    if (codes.length === 1) return codes[0]!;
+    if (codes.length > 1) return null;
+  }
+  return null;
+}
+
+/** The act standing right before "(art. …" or ", art. …", alone in its segment of the line. */
+function actSetBefore(before: string): string | null {
+  const head = before.replace(STATUS_MARKER, "").replace(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:\s*,\s*\d+[\p{L}]?)*\s*,\s*$/u, "");
+  const segment = /(?:^|[(:;*]|\s[–—-]\s)\s*([^(:;*]{2,80}?)\s*[(,]\s*$/u.exec(head)?.[1]?.trim();
+  if (!segment) return null;
+  const journal = /^Dz\.\s?U\.\s*(?:z\s*)?(\d{4})\s*(?:r\.\s*)?(?:nr\s*\d+\s*)?poz\.\s*(\d+)$/u.exec(segment);
+  if (journal) return `DU/${journal[1]}/${Number(journal[2])}`;
+  if (segment.split(/\s+/u).length === 1) {
+    const codes = aliases(compactActAbbreviations(segment));
+    if (codes.length === 1 && codes[0] === compactActAbbreviations(segment).trim()) return codes[0]!;
+  }
+  const act = namedActIn(segment);
+  if (!act || act === OTHER_ACT_NAMED) return null;
+  // The whole segment is the act's name: "zgodnie z KC" or "Reżim: KC" with words before it is not.
+  return /^(?:\p{L}+\.)+$|^[\p{Lu}][\p{L}]*$/u.test(segment) || /^(?:praw|ustaw|kodeks|ordynacj)/iu.test(segment) ? act : null;
 }
 
 /** An act map's abbreviation: capital letters inside the word ("OchrLok", "PrBud", "UOKiK", "KOZZiD"). */
@@ -238,6 +298,9 @@ function namedActIn(text: string): string | null {
   // An act map's abbreviation right after the article ("art. 8a OchrLok", "art. 48 PrBud"):
   // verify_legal_reference resolves it by the map's label (live contract test 2026-12-04: the
   // tenants' act written "OchrLok" was verified as KC).
+  // A code named in words ("Kodeksu karnego") is its abbreviation (KK), not a title search.
+  const codeWord = /^\s*(\S+)/u.exec(compactActAbbreviations(own))?.[1]?.replace(/[.,;:”"]+$/u, "");
+  if (codeWord && aliases(codeWord).length === 1 && aliases(codeWord)[0] === codeWord && /^\s*kodeks/iu.test(own)) return codeWord;
   const mapCode = MAP_ACT_CODE.exec(own)?.[1];
   if (mapCode && aliases(mapCode).length === 0) return mapCode;
   // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11
@@ -257,14 +320,15 @@ function namedActIn(text: string): string | null {
 function actTextAfterEnumeration(after: string): string {
   const rest = after
     .replace(STATUS_MARKER, "")
-    .replace(/^(?:\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\d\p{L}]+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*)*)+/iu, "");
+    .replace(/^(?:\s*(?:,|i|oraz|lub|albo|a także|[–-]|w\s+zw\.?\s*z|w\s+związku\s+z)?\s*art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\d\p{L}]+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*)*)+/iu, "");
   return rest.split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!.slice(0, 160);
 }
 
 // "art. 95n pkt 1 Prawa o adwokaturze i odpowiednio art. 306 KPK": an act "Prawo …" in words is
 // another act, not the line's KPK (a live case verified art. 95n as KPK and marked it ⚠️).
 // An act in words at the start of the text after the article; not "Dz.U.", a treaty or the Charter.
-const NAMED_ACT_LEAD = /^\s*((?:praw[aoe]?\s+\p{L}|ustaw\p{L}*\s|kodeks\p{L}*\s|ordynacj\p{L}*\s)[^;()\n]*)/iu;
+// A closing quotation mark or a bracketed note ends the name ("Kodeksu karnego” [OCR: …]").
+const NAMED_ACT_LEAD = /^\s*((?:praw[aoe]?\s+\p{L}|ustaw\p{L}*\s|kodeks\p{L}*\s|ordynacj\p{L}*\s)[^;()\n„”"\[]*)/iu;
 
 const OTHER_ACT_WORDS = /(?<![\p{L}])(?:praw[aoe]?\s+(?:o\s+\p{L}+|budowlan|bankow|upadłościow|restrukturyzacyjn|energetyczn|autorsk|wodn|geologiczn|lotnicz|pocztow|telekomunikacyjn|przedsiębiorc|ochrony\s+środowiska|zamówień|spółdzielcz|łowieck|atomow|farmaceutyczn|oświatow)\p{L}*|ustaw\p{L}*|konstytucj\p{L}*|rozporządz\p{L}*|dyrektyw\p{L}*|kodeks\p{L}*|Dz\.?\s?U\.?|traktat\p{L}*|konwencj\p{L}*|regulamin\p{L}*|statut\p{L}*|TFUE|TUE|EKPC|Karty)(?![\p{L}])/iu;
 
