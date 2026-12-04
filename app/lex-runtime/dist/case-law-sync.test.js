@@ -290,6 +290,12 @@ describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
         expect(authoritySignature("EE 282/2025 23 grudnia 2025")).toBe("EE 282/2025");
         expect(authoritySignature("Minister Zdrowia VII.501.12.2025 2025-03-01")).toBe("VII.501.12.2025");
     });
+    it("RPO bez żadnego dokumentu nie jest „pobrane w całości” (user 2026-12-03)", async () => {
+        const { rpoAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        db.saveState("RPO", { completedAt: "2026-12-02T10:00:00.000Z" });
+        expect(rpoAdapter.progress(db)).toMatch(/^nie rozpoczęto/u);
+    });
 });
 describe("czat czyta bazę serwera: źródło BAZA i pełny tekst", () => {
     it("BAZA zwraca orzeczenia sądów dyscyplinarnych z kartą i bazą; tekst do doczytania po sygnaturze", async () => {

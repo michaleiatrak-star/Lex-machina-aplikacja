@@ -26,6 +26,14 @@ const USER_AGENT = "Lex-Machina/0.1 (serwer bazy orzeczen)";
 /** What an adapter is given for one run. */
 const retryPauseMs = (attempt: number) => Number(process.env.LEX_SYNC_RETRY_MS ?? 5_000) * (attempt === 0 ? 1 : 3);
 
+/**
+ * Hosts that never answer a request asking for compression (Node's fetch asks for gzip, br, zstd by
+ * default; curl does not): ipo.trybunal.gov.pl held every request until the timeout, so TK stood
+ * on "brak połączenia ze źródłem" at nr 647 (user 2026-12-03; checked 2026-12-04: gzip — no answer
+ * in 15 s, identity — 302 in 1 s).
+ */
+export const UNCOMPRESSED_HOSTS = new Set(["ipo.trybunal.gov.pl"]);
+
 /** A failure of the connection, not an answer of the source. */
 export function transientNetworkError(error: unknown): boolean {
   const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
@@ -85,6 +93,7 @@ export class SyncContext {
           "user-agent": USER_AGENT,
           accept: "*/*",
           "accept-language": "pl-PL,pl;q=0.9",
+          ...(UNCOMPRESSED_HOSTS.has(host) ? { "accept-encoding": "identity" } : {}),
           ...(jar.size ? { cookie: [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ") } : {}),
           ...(request.headers as Record<string, string> | undefined)
         }
@@ -213,15 +222,15 @@ function numberProgress(state: NumberState | null, skipped = ""): string {
  * and a source waiting for the user's session go up as before (the window flows wait on them).
  */
 const ITEM_ATTEMPTS = 3;
-type ItemFailure = { id: number; count: number };
-type SkippedItems = { count: number; last: number[] };
+type ItemFailure = { id: number | string; count: number };
+type SkippedItems = { count: number; last: Array<number | string> };
 
 export function skippedProgress(db: CaseLawDatabase, source: string): string {
   const skipped = db.state<SkippedItems>(`${source}:SKIP`);
   return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła, ostatnio nr ${skipped.last.at(-1)})` : "";
 }
 
-async function guardedItem<T>(ctx: SyncContext, source: string, id: number, one: (id: number) => Promise<T>, skippedValue: T): Promise<T> {
+async function guardedItem<T, I extends number | string = number>(ctx: SyncContext, source: string, id: I, one: (id: I) => Promise<T>, skippedValue: T): Promise<T> {
   const key = `${source}:FAIL`;
   try {
     const result = await one(id);
@@ -1350,7 +1359,7 @@ export const sejmAdapter: SyncAdapter = {
     const state = db.state<SejmState>("SEJM");
     if (!state) return "nie rozpoczęto";
     if (state.phase === "INCREMENTAL") return `pobrane w całości (${state.since?.slice(0, 10) ?? "?"}); dociąganie zmian bieżącej kadencji`;
-    return `pełne pobieranie: ${state.term}. kadencja, ${state.kind === "prints" ? "druki" : "procesy"}, pozycja ${state.index + 1}`;
+    return `pełne pobieranie: ${state.term}. kadencja, ${state.kind === "prints" ? "druki" : "procesy"}, pozycja ${state.index + 1}${skippedProgress(db, "SEJM")}`;
   },
   async run(ctx) {
     const terms = (await (await ctx.get(`${SEJM}/term`, { headers: { accept: "application/json" } }))?.json()) as Array<{ num: number; current?: boolean }> | undefined;
@@ -1369,11 +1378,11 @@ export const sejmAdapter: SyncAdapter = {
       else {
         for (const print of await list<SejmPrint>(current, "prints")) {
           if (!ctx.open) return save();
-          if ((print.changeDate ?? "") > since.slice(0, 19)) await sejmPrint(ctx, current, print);
+          if ((print.changeDate ?? "") > since.slice(0, 19)) await guardedItem(ctx, "SEJM", `druk:${current}/${print.number}`, () => sejmPrint(ctx, current, print), undefined);
         }
         for (const process of await list<SejmProcess>(current, "processes")) {
           if (!ctx.open) return save();
-          if ((process.changeDate ?? "") > since.slice(0, 19)) await sejmProcess(ctx, current, process.number);
+          if ((process.changeDate ?? "") > since.slice(0, 19)) await guardedItem(ctx, "SEJM", `proces:${current}/${process.number}`, () => sejmProcess(ctx, current, process.number), undefined);
         }
         state = { ...state, since: startedAt };
         return save();
@@ -1385,8 +1394,10 @@ export const sejmAdapter: SyncAdapter = {
         const item = items[state.index]!;
         const id = `${state.kind === "prints" ? "druk" : "proces"}:${state.term}/${item.number}`;
         if (!ctx.db.has("SEJM", id)) {
-          if (state.kind === "prints") await sejmPrint(ctx, state.term, item as SejmPrint);
-          else await sejmProcess(ctx, state.term, item.number);
+          // One print or process the API answers with an error (term8/processes/963: HTTP_500, user
+          // 2026-12-03) is skipped, not the end of the build.
+          const term = state.term;
+          await guardedItem(ctx, "SEJM", id, () => (state.kind === "prints" ? sejmPrint(ctx, term, item as SejmPrint) : sejmProcess(ctx, term, item.number)), undefined);
         }
         save();
       }
@@ -1634,7 +1645,10 @@ export const rpoAdapter: SyncAdapter = {
   progress: (db) => {
     const waiting = db.state<{ at: string }>("RPO:waiting");
     const state = db.state<{ completedAt: string | null }>("RPO");
-    const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
+    // "Pobrane w całości" with no document held is a list read without rows (before the window could
+    // hand pages back, user 2026-12-03: RPO 0 documents "pobrane w całości (2026-12-02)").
+    const held = db.count("RPO");
+    const base = state?.completedAt && held > 0 ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state && held > 0 ? "pełne pobieranie w toku" : "nie rozpoczęto";
     return waiting ? `${base}; ${RPO_WAITING}` : base;
   },
   async run(ctx) {
@@ -1650,7 +1664,10 @@ export const rpoAdapter: SyncAdapter = {
       const list = (await ctx.html(RPO_LIST, { headers: session })) ?? "";
       if (isImpervaPage(list)) return wait();
       // One row per submission: its link to the case page and the row's text (addressee, reference, date, subject).
-      for (const row of list.split(/<tr\b/iu).slice(1)) {
+      const rows = list.split(/<tr\b/iu).slice(1).filter((row) => /href="[^"#]+"/u.test(row));
+      // A list without one submission is not the list (another page, an error page): not "complete".
+      if (rows.length === 0) throw new Error(`RPO_LIST_EMPTY: strona listy wystąpień bez pozycji (${list.length} znaków)`);
+      for (const row of rows) {
         if (!ctx.open) return;
         const href = /href="([^"#]+)"/u.exec(row)?.[1];
         if (!href) continue;

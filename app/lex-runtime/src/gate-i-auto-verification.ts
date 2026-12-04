@@ -155,23 +155,19 @@ function uniqueActAlias(
     .split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!
     .split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!
     .slice(0, 160);
-  const eu = euAct(own);
-  if (eu) return eu.celex;
-  // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11
-  // ustawy o zwalczaniu nieuczciwej konkurencji") goes by its title: verify_legal_reference resolves
-  // a title in the act index and denies an unknown or ambiguous one (a live case skipped these).
-  const named = NAMED_ACT_LEAD.exec(own)?.[1]?.split(/,|\s(?:i|oraz|lub|albo|w\s+zw\.?|w\s+związku|w\s+brzmieniu|któr\p{L}+|stanowi\p{L}*|nakład\p{L}*|przewiduj\p{L}*|obowiązuj\p{L}*|stanowi\p{L}*|daje|dotycz\p{L}*|wymaga\p{L}*)(?![\p{L}])/u)[0]?.replace(/[\s.:]+$/u, "").trim();
-  // "ustawy z dnia 26 maja 1982 r. – Prawo o adwokaturze" is the act "Prawo o adwokaturze";
-  // "ustawy z dnia 16 kwietnia 1993 r. o zwalczaniu …" is "ustawy o zwalczaniu …".
-  const title = named
-    ?.replace(/^(ustaw\p{L}*)\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.?\s*(?:[–—-]\s*)?/iu, (_, word: string) => `${word} `)
-    .replace(/^ustaw\p{L}*\s+(?=\p{Lu})/u, "");
-  if (title && title.length >= 8) return title.split(/\s+/u).slice(0, 8).join(" ");
-  if (OTHER_ACT_WORDS.test(own)) return null;
+  const ownAct = namedActIn(own);
+  if (ownAct) return ownAct === OTHER_ACT_NAMED ? null : ownAct;
   // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's, the
   // art. 6 is the tenants' act of the line above (C12-018 verified it as art. 6 KC). The line's act
   // is taken only in an enumeration ("art. 5 i art. 6 KC") or when it stands before the article.
   const enumeration = /^\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*$/u.test(own);
+  // The act closing the enumeration names every article of it: "art. 6a i art. 6b ustawy o
+  // ochronie praw lokatorów" is the tenants' act for art. 6a too, not the KC elsewhere on the line
+  // (live contract test 2026-12-03: art. 6a, 8a and 11 were verified as KC; art. 11 KC "passed").
+  if (enumeration) {
+    const closing = namedActIn(actTextAfterEnumeration(after));
+    if (closing) return closing === OTHER_ACT_NAMED ? null : closing;
+  }
   const before = found ? reference.lineText.slice(0, found.index) : "";
   // The act right after the article ("art. 95n KPK"), not one the sentence names later as the
   // act it refers to ("art. 95n odsyła do kpk": a live case verified art. 95n as KPK).
@@ -188,6 +184,37 @@ function uniqueActAlias(
   return lineAliases.length === 1
     ? lineAliases[0]!
     : null;
+}
+
+const OTHER_ACT_NAMED = "\u0000other";
+const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
+
+/**
+ * The act named in words or as an EU act at the start of `own` (the text right after an article):
+ * its CELEX or title, OTHER_ACT_NAMED for another act this resolver does not name, null for none.
+ */
+function namedActIn(own: string): string | null {
+  const eu = euAct(own);
+  if (eu) return eu.celex;
+  // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11
+  // ustawy o zwalczaniu nieuczciwej konkurencji") goes by its title: verify_legal_reference resolves
+  // a title in the act index and denies an unknown or ambiguous one (a live case skipped these).
+  const named = NAMED_ACT_LEAD.exec(own)?.[1]?.split(/,|\s(?:i|oraz|lub|albo|w\s+zw\.?|w\s+związku|w\s+brzmieniu|któr\p{L}+|stanowi\p{L}*|nakład\p{L}*|przewiduj\p{L}*|obowiązuj\p{L}*|stanowi\p{L}*|daje|dotycz\p{L}*|wymaga\p{L}*)(?![\p{L}])/u)[0]?.replace(/[\s.:]+$/u, "").trim();
+  // "ustawy z dnia 26 maja 1982 r. – Prawo o adwokaturze" is the act "Prawo o adwokaturze";
+  // "ustawy z dnia 16 kwietnia 1993 r. o zwalczaniu …" is "ustawy o zwalczaniu …".
+  const title = named
+    ?.replace(/^(ustaw\p{L}*)\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.?\s*(?:[–—-]\s*)?/iu, (_, word: string) => `${word} `)
+    .replace(/^ustaw\p{L}*\s+(?=\p{Lu})/u, "");
+  if (title && title.length >= 8) return title.split(/\s+/u).slice(0, 8).join(" ");
+  return OTHER_ACT_WORDS.test(own) ? OTHER_ACT_NAMED : null;
+}
+
+/** The text after the last article of an enumeration that starts right after this article. */
+function actTextAfterEnumeration(after: string): string {
+  const rest = after
+    .replace(STATUS_MARKER, "")
+    .replace(/^(?:\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\d\p{L}]+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*)*)+/iu, "");
+  return rest.split(/\)|;|\.\s+(?=\p{Lu})/u)[0]!.slice(0, 160);
 }
 
 // "art. 95n pkt 1 Prawa o adwokaturze i odpowiednio art. 306 KPK": an act "Prawo …" in words is

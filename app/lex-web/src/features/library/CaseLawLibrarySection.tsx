@@ -85,7 +85,7 @@ const SESSION_SOURCES: Record<string, { verification: typeof RPO_VERIFICATION; b
   RF: { verification: RF_VERIFICATION, button: N_("Otwórz stronę RF") }
 };
 
-function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
+export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
   const head = t("ostatni przebieg {date}: nowych {stored}, pominiętych duplikatów {duplicates}", {
     date: run.at.slice(0, 16).replace("T", " "),
@@ -96,9 +96,15 @@ function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string
   if (!run.error) return head;
   // A network failure comes from the runtime in English: said in Polish.
   // The cause in brackets (ECONNRESET, ETIMEDOUT, HTTP 503) tells a blocked source from a slow one.
-  const cause = /\(([A-Z_]{4,}|HTTP_\d{3})\)\s*$/u.exec(run.error)?.[1] ?? /\b(HTTP_\d{3})\b/u.exec(run.error)?.[1];
-  const error = /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|network|aborted|timeout/iu.test(run.error)
-    ? cause ? t("brak połączenia ze źródłem ({cause})", { cause }) : t("brak połączenia ze źródłem")
+  // The runtime's diagnosis ("· diagnoza host: …", already in Polish) says where the connection
+  // breaks: kept (before, the whole error became "brak połączenia ze źródłem" and the diagnosis of
+  // 0.2.22 never reached the window).
+  const at = run.error.indexOf(" · diagnoza ");
+  const failure = at >= 0 ? run.error.slice(0, at) : run.error;
+  const diagnosis = at >= 0 ? run.error.slice(at + 3) : "";
+  const cause = /\(([A-Z_]{4,}|HTTP_\d{3})\)\s*$/u.exec(failure)?.[1] ?? /\b(HTTP_\d{3})\b/u.exec(failure)?.[1];
+  const error = /fetch failed|ECONN|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket|network|aborted|timeout/iu.test(failure)
+    ? `${cause ? t("brak połączenia ze źródłem ({cause})", { cause }) : t("brak połączenia ze źródłem")}${diagnosis ? ` · ${diagnosis}` : ""}`
     : run.error;
   return `${head} · ${t("błąd: {error}", { error })}`;
 }

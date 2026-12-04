@@ -278,6 +278,44 @@ describe("Portal Orzeczeń SP: contract of the portal (jamarpl21/prawo-pl-eli)",
         expect(spAdapter.progress(db)).toMatch(/bez treści 1/u);
     });
 });
+describe("TK: requests without compression (user 2026-12-03: TK stood at nr 647)", () => {
+    it("ipo.trybunal.gov.pl is asked for identity encoding, other sources keep the default", async () => {
+        const { SyncContext } = await import("./case-law-sync.js");
+        const asked = [];
+        const fetcher = async (url, init) => {
+            asked.push([new URL(String(url)).host, init?.headers?.["accept-encoding"]]);
+            return new Response("<html></html>");
+        };
+        const ctx = new SyncContext(database(), fetcher, 5, 0, now, null);
+        await ctx.get("https://ipo.trybunal.gov.pl/ipo/Szukaj?cid=1");
+        await ctx.get("https://orzeczenia.uzp.gov.pl/Home/Details/1");
+        expect(asked).toEqual([["ipo.trybunal.gov.pl", "identity"], ["orzeczenia.uzp.gov.pl", undefined]]);
+    });
+});
+describe("Sejm: one process the API answers with HTTP 500 is skipped (user 2026-12-03, term8/processes/963)", () => {
+    it("the build goes on with the next process and counts the skipped one", async () => {
+        const { sejmAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        db.saveState("SEJM", { phase: "FULL", term: 8, kind: "processes", index: 0, since: null, current: 10 });
+        const fetcher = async (url) => {
+            const target = String(url);
+            if (target.endsWith("/sejm/term"))
+                return Response.json([{ num: 10, current: true }]);
+            if (target.includes("/term8/processes?limit"))
+                return Response.json([{ number: "963" }, { number: "964" }]);
+            if (target.endsWith("/term8/processes/963"))
+                return new Response("error", { status: 500 });
+            if (target.endsWith("/term8/processes/964"))
+                return Response.json({ number: "964", title: "Rządowy projekt ustawy", processStartDate: "2017-01-02" });
+            return Response.json([]);
+        };
+        const run = await runAdapter(sejmAdapter, db, fetcher, 10, 0, now);
+        expect(run.error).toBeUndefined();
+        expect(db.has("SEJM", "proces:8/964")).toBe(true);
+        expect(db.has("SEJM", "proces:8/963")).toBe(false);
+        expect(db.state("SEJM:SKIP")?.count).toBe(1);
+    });
+});
 describe("EUREKA: the issue date filtered by DT_WYD_start/DT_WYD_end (user 2026-12-03: one document, no progress)", () => {
     it("reads a period of 31 days, stores each interpretation with its own date, and a crowded period day by day", async () => {
         const { eurekaAdapter } = await import("./case-law-sync.js");

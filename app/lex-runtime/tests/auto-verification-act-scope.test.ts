@@ -34,6 +34,29 @@ describe("akt powołanego artykułu w automatycznej weryfikacji", () => {
   });
 });
 
+describe("akt zamykający wyliczenie artykułów (test umowy na żywo 2026-12-03)", () => {
+  const plan = (text: string) =>
+    planAutomaticLegalVerification(text, new VerificationLedger()).calls.map((call) => [call.input.claim, call.input.act]);
+
+  it("art. 6a i art. 6b ustawy o … to ta ustawa dla obu, nie KC z tego samego wiersza", () => {
+    expect(plan("Wynajmującego obciążają naprawy (art. 6a i art. 6b ustawy o ochronie praw lokatorów), a klauzula narusza art. 385¹ § 1 KC.")).toEqual([
+      ["art. 6a ustawy o ochronie praw lokatorów", "ustawy o ochronie praw lokatorów"],
+      ["art. 6b ustawy o ochronie praw lokatorów", "ustawy o ochronie praw lokatorów"],
+      ["art. 385^1 § 1 KC", "KC"]
+    ]);
+    // With units: art. 11 exists in KC too, so a wrong act was "verified" there before.
+    expect(plan("Zob. art. 8a ust. 1, art. 11 ust. 2 ustawy o ochronie praw lokatorów oraz art. 673 § 3 KC.").map(([, act]) => act)).toEqual([
+      "ustawy o ochronie praw lokatorów",
+      "ustawy o ochronie praw lokatorów",
+      "KC"
+    ]);
+  });
+
+  it("wyliczenie zamknięte skrótem nadal daje ten skrót", () => {
+    expect(plan("Zgodnie z art. 415 i art. 361 KC sprawca odpowiada.").map(([, act]) => act)).toEqual(["KC", "KC"]);
+  });
+});
+
 describe("bramka końcowa: akt UE po artykule nie dostaje skrótu polskiego aktu z odpowiedzi", async () => {
   const { detectLegalReferences } = await import("../src/finalization-gate.js");
   it("art. 5 AI Act zostaje bez KC; art. 481 § 1 dostaje jedyny akt odpowiedzi", () => {
