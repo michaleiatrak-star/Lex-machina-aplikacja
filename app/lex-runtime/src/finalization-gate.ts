@@ -152,6 +152,46 @@ const actsIn = (value: string): Set<string> =>
   new Set([...compactActAbbreviations(value).matchAll(ACT_IN_TEXT)].map((match) => match[1]!));
 
 /**
+ * The article's act checked in the local copy of the acts (set when the server loads its copy):
+ * an act borrowed from the line or the answer that has no such article is not the act.
+ */
+type ArticleOracle = (act: string, claim: string) => { eli: string; has: boolean } | null;
+let articleOracle: ArticleOracle | null = null;
+export function setArticleOracle(oracle: ArticleOracle | null): void {
+  articleOracle = oracle;
+}
+
+// Acts named anywhere in the answer: code abbreviations, act map abbreviations, titles in words.
+const NAMED_ACT_TITLES = /(?<![\p{L}])((?:ustaw\p{L}*|kodeks\p{L}*|praw[aoe]?)\s+(?:z\s+dnia\s+[^,;()]{5,30}?\s+)?(?:[–-]\s*)?(?:o\s+)?\p{L}[\p{L} ]{4,80}(?<=\p{L}))(?=[\s,.;:)\]|]|$)/giu;
+const NAMED_ACT_CODES = /(?<![\p{L}])((?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10})(?=[\s,.;:)\]|]|$)/gu;
+
+/**
+ * The borrowed act lacks the article ("art. 6a" given KC from the line, live contract tests
+ * 2026-12-03/04; "art. 95n" given KPK in a disciplinary case): the one act named in the answer
+ * that holds it. Several or none: the borrowed act stays (and the reference stays unverified).
+ * Never used when the borrowed act holds the article, so a right act is never replaced.
+ */
+function actHoldingArticle(claim: string, borrowed: string, text: string, cache: Map<string, ReturnType<ArticleOracle>>): string | null {
+  if (!articleOracle) return null;
+  const check = (act: string) => {
+    const key = `${act}\u0000${claim}`;
+    if (!cache.has(key)) cache.set(key, articleOracle!(act, claim));
+    return cache.get(key) ?? null;
+  };
+  if (check(borrowed)?.has !== false) return null;
+  const named = new Set<string>([...actsIn(text)]);
+  const written = compactActAbbreviations(withStatuteTitles(text));
+  for (const match of written.matchAll(NAMED_ACT_TITLES)) named.add(match[1]!.trim());
+  for (const match of written.matchAll(NAMED_ACT_CODES)) named.add(match[1]!.trim());
+  const holders = new Set<string>();
+  for (const act of named) {
+    const found = check(act);
+    if (found?.has) holders.add(found.eli);
+  }
+  return holders.size === 1 ? [...holders][0]! : null;
+}
+
+/**
  * The act of an act-less statute: the only act on its line, else the act this
  * article carries elsewhere in the answer, else the only act of the answer.
  * Never across another act named in words ("art. 4 ustawy o …").
@@ -165,6 +205,7 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     actsByUnit.set(unit, (actsByUnit.get(unit) ?? new Set()).add(act));
   }
   const answerActs = actsIn(text);
+  const oracleCache = new Map<string, ReturnType<ArticleOracle>>();
   return references.map((reference) => {
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
     // "art. 41¹ Kodeksu pracy" on the line is KP, not another act (live C13-019: art. 177 of the same
@@ -197,7 +238,9 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
           : !borrowedOnly && lineActs.size === 0 && answerActs.size === 1
             ? [...answerActs][0]
             : undefined;
-    return act ? { ...reference, claim: `${reference.claim} ${act}`, span: reference.span ?? reference.claim } : reference;
+    if (!act) return reference;
+    const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
+    return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
   });
 }
 
@@ -345,7 +388,12 @@ function unitInVerifiedAct(ledger: VerificationLedger, claim: string, act: strin
 }
 
 /** "o Policji" read off a claim is "ustawy o Policji" in the text. */
-const actLabel = (act: string): string => (/^o\s/iu.test(act) ? `ustawy ${act}` : act);
+const actLabel = (act: string): string => {
+  // An act fixed by its ELI (actHoldingArticle): the journal address a reader knows.
+  const eli = /^(DU|MP)\/(\d{4})\/(\d+)$/u.exec(act);
+  if (eli) return `(${eli[1] === "DU" ? "Dz.U." : "M.P."} ${eli[2]} poz. ${eli[3]})`;
+  return /^o\s/iu.test(act) ? `ustawy ${act}` : act;
+};
 
 /**
  * The act of an article the answer cites bare ("art. 36a"), written into the text when the turn

@@ -109,6 +109,8 @@ import { CaseLawSearchService } from "../case-law-search.js";
 import { LegalFederationToolRuntime } from "../legal-federation-tool-runtime.js";
 import { TemporalSourceFreshnessChecker, setLocalAmendmentText } from "../temporal-source-freshness.js";
 import { OfficialLegalSourceVerifier, configurePdfTextCache } from "../legal-source-verifier.js";
+import { setArticleOracle } from "../finalization-gate.js";
+import { articleInAct } from "../core-law-verification.js";
 import { LocalPdfTextExtractor } from "../pdf-text-extractor.js";
 import { CompleteDocumentIngestor } from "../document-ingestion.js";
 import { PdfJsDocumentPageSource } from "../pdf-document-page-source.js";
@@ -778,6 +780,9 @@ export async function startLocalServer(options?: {
       runtimeRoot,
       coreLawSeedDir()
     );
+    // A bare article given an act that has no such article: the one act named in the answer that
+    // holds it (finalization-gate.ts actHoldingArticle), read from this copy.
+    setArticleOracle((act, claim) => articleInAct(coreLawIndex, act, claim));
     if (
       !/^(off|0|false)$/i.test(
         process.env.LEX_CORE_LAW_REFRESH?.trim() ?? ""

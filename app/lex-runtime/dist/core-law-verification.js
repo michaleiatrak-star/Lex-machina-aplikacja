@@ -47,6 +47,20 @@ function stemsMatch(a, b) {
  * Akt po treści nazwy (odporne na odmianę): pokrycie rdzeni nazwy z zapytania przez tytuł,
  * remis rozstrzyga pokrycie tytułu ("kodeks karny" -> KK, nie KKS); bez jednoznaczności null.
  */
+/**
+ * Whether the act named by an abbreviation, a map label or a title holds the article of the claim,
+ * in the local copy of its t.j.; null when the act or its text is not in the copy.
+ */
+export function articleInAct(index, act, claim) {
+    const eli = /^(?:DU|MP)\/\d{4}\/\d+$/u.test(act) ? act : index.resolve(act)?.eli ?? resolveActByTitle(index, act);
+    if (!eli)
+        return null;
+    const record = index.currentRecord(eli);
+    const article = articleToken(claim);
+    if (!record || !article || Object.keys(record.articles).length === 0)
+        return null;
+    return { eli, has: record.articles[article] !== undefined };
+}
 export function resolveActByTitle(index, act) {
     const whole = resolveTitleOnce(index, act);
     if (whole)

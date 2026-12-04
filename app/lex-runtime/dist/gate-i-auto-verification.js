@@ -90,6 +90,11 @@ function uniqueActAlias(reference, readActs = new Map()) {
     const number = articleNumberOf(reference.claim);
     const read = number ? readActs.get(number) : undefined;
     const conversationAct = read?.size === 1 ? [...read][0] : null;
+    // The final gate's resolution put the act's ELI after a bare article (the act named in the answer
+    // that holds the article): that act, not one read again from the line.
+    const decided = reference.span ? /\s((?:DU|MP)\/\d{4}\/\d+)$/u.exec(reference.claim)?.[1] : undefined;
+    if (decided)
+        return decided;
     const claimAliases = aliases(compactActAbbreviations(reference.claim));
     if (claimAliases.length === 1) {
         return claimAliases[0];

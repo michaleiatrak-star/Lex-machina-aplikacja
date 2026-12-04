@@ -56,6 +56,44 @@ const namesOtherAct = (lineText) => OTHER_ACT.test(compactActAbbreviations(withS
 // (live contract test 2026-12-04: the tenants' act written "OchrLok" was read as KC).
 const MAP_CODE_AFTER_ARTICLE = /(?<![\p{L}])art\.\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰–-]+)*\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]\s*)?(?:[–-]\s*\d+\s*)?(?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10}(?![\p{L}\d])/u;
 const actsIn = (value) => new Set([...compactActAbbreviations(value).matchAll(ACT_IN_TEXT)].map((match) => match[1]));
+let articleOracle = null;
+export function setArticleOracle(oracle) {
+    articleOracle = oracle;
+}
+// Acts named anywhere in the answer: code abbreviations, act map abbreviations, titles in words.
+const NAMED_ACT_TITLES = /(?<![\p{L}])((?:ustaw\p{L}*|kodeks\p{L}*|praw[aoe]?)\s+(?:z\s+dnia\s+[^,;()]{5,30}?\s+)?(?:[–-]\s*)?(?:o\s+)?\p{L}[\p{L} ]{4,80}(?<=\p{L}))(?=[\s,.;:)\]|]|$)/giu;
+const NAMED_ACT_CODES = /(?<![\p{L}])((?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10})(?=[\s,.;:)\]|]|$)/gu;
+/**
+ * The borrowed act lacks the article ("art. 6a" given KC from the line, live contract tests
+ * 2026-12-03/04; "art. 95n" given KPK in a disciplinary case): the one act named in the answer
+ * that holds it. Several or none: the borrowed act stays (and the reference stays unverified).
+ * Never used when the borrowed act holds the article, so a right act is never replaced.
+ */
+function actHoldingArticle(claim, borrowed, text, cache) {
+    if (!articleOracle)
+        return null;
+    const check = (act) => {
+        const key = `${act}\u0000${claim}`;
+        if (!cache.has(key))
+            cache.set(key, articleOracle(act, claim));
+        return cache.get(key) ?? null;
+    };
+    if (check(borrowed)?.has !== false)
+        return null;
+    const named = new Set([...actsIn(text)]);
+    const written = compactActAbbreviations(withStatuteTitles(text));
+    for (const match of written.matchAll(NAMED_ACT_TITLES))
+        named.add(match[1].trim());
+    for (const match of written.matchAll(NAMED_ACT_CODES))
+        named.add(match[1].trim());
+    const holders = new Set();
+    for (const act of named) {
+        const found = check(act);
+        if (found?.has)
+            holders.add(found.eli);
+    }
+    return holders.size === 1 ? [...holders][0] : null;
+}
 /**
  * The act of an act-less statute: the only act on its line, else the act this
  * article carries elsewhere in the answer, else the only act of the answer.
@@ -71,6 +109,7 @@ function resolveActs(references, text) {
         actsByUnit.set(unit, (actsByUnit.get(unit) ?? new Set()).add(act));
     }
     const answerActs = actsIn(text);
+    const oracleCache = new Map();
     return references.map((reference) => {
         if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim))
             return reference;
@@ -104,7 +143,10 @@ function resolveActs(references, text) {
                 : !borrowedOnly && lineActs.size === 0 && answerActs.size === 1
                     ? [...answerActs][0]
                     : undefined;
-        return act ? { ...reference, claim: `${reference.claim} ${act}`, span: reference.span ?? reference.claim } : reference;
+        if (!act)
+            return reference;
+        const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
+        return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
     });
 }
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
@@ -259,7 +301,13 @@ function unitInVerifiedAct(ledger, claim, act) {
     });
 }
 /** "o Policji" read off a claim is "ustawy o Policji" in the text. */
-const actLabel = (act) => (/^o\s/iu.test(act) ? `ustawy ${act}` : act);
+const actLabel = (act) => {
+    // An act fixed by its ELI (actHoldingArticle): the journal address a reader knows.
+    const eli = /^(DU|MP)\/(\d{4})\/(\d+)$/u.exec(act);
+    if (eli)
+        return `(${eli[1] === "DU" ? "Dz.U." : "M.P."} ${eli[2]} poz. ${eli[3]})`;
+    return /^o\s/iu.test(act) ? `ustawy ${act}` : act;
+};
 /**
  * The act of an article the answer cites bare ("art. 36a"), written into the text when the turn
  * verified that article number in exactly one act ("art. 36a u.k.s.c." read from ELI): the
