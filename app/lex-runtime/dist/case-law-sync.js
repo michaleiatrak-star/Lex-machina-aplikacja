@@ -716,7 +716,64 @@ export const uodoAdapter = {
     },
     async run(ctx) {
         let state = ctx.db.state("UODO") ?? { phase: "FULL", page: 1, since: null };
+        // Once a week the whole list again: a held decision costs no request, a gap left by an earlier
+        // run (or a decision published further down the list) is taken.
+        if (state.phase === "INCREMENTAL" && state.since && ctx.now().getTime() - Date.parse(state.since) > 7 * 24 * 3600_000) {
+            state = { ...state, phase: "FULL", page: 1 };
+        }
         const save = () => ctx.db.saveState("UODO", state);
+        // A decision whose page did not come (an error of the source) is tried again in the next runs:
+        // before, it was skipped for good, as the following runs read only the first page (user
+        // 2026-12-04: 593 held of 594 listed).
+        const fetchDecision = async (urn) => {
+            const page = await ctx.html(`${UODO}/document/${urn}/content`).catch(() => null);
+            if (!page) {
+                state = { ...state, missed: [...new Set([...(state.missed ?? []), urn])].slice(-200) };
+                return false;
+            }
+            if (state.missed?.includes(urn))
+                state = { ...state, missed: state.missed.filter((item) => item !== urn) };
+            const text = squeeze(plainText(page.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "")));
+            const signature = uodoSignature(urn);
+            const metaReply = await ctx.get(`${UODO}/api/documents/public/items/${urn}/meta.json`, { headers: { accept: "application/json" } }).catch(() => null);
+            const review = metaReply ? uodoReview((await metaReply.json().catch(() => ({})))) : { date: null, keywords: [] };
+            if (ctx.store({
+                source: "UODO", sourceId: urn, court: "Prezes Urzędu Ochrony Danych Osobowych", courtType: "AUTHORITY", division: null,
+                signatures: signature ? [signature] : [], date: review.date ?? polishDate(/Warszawa,?\s+(?:dnia\s+)?\d{1,2}\s+\S+\s+\d{4}/u.exec(text)?.[0] ?? ""), kind: "decyzja", judges: [], keywords: review.keywords, legalBases: [], summary: null,
+                url: `${UODO}/document/${urn}/content`, modified: null
+            }, text))
+                return true;
+            return false;
+        };
+        for (const urn of [...(state.missed ?? [])]) {
+            if (!ctx.open)
+                return save();
+            if (ctx.db.has("UODO", urn))
+                state = { ...state, missed: state.missed.filter((item) => item !== urn) };
+            else
+                await fetchDecision(urn);
+        }
+        save();
+        // New decisions by their date of publication in the portal (the portal's API; differential test
+        // against prawo-pl-eli 2026-12-04: the list is not in publication order, a decision published
+        // this month stood on page 2 while page 1 had nothing new, and the run stopped at page 1).
+        if (state.phase === "INCREMENTAL" && state.since) {
+            const from = new Date(Date.parse(state.since) - 14 * 24 * 3600_000).toISOString().slice(0, 10);
+            const reply = await ctx.get(`${UODO}/api/documents/search/PublicDocument/,/date_publication:ge:${from}?count=500&order=-id&fields=refid,kind`, { headers: { accept: "application/json" } }).catch(() => null);
+            const items = reply ? (await reply.json().catch(() => null)) : null;
+            if (Array.isArray(items)) {
+                for (const item of items) {
+                    if (!ctx.open)
+                        return save();
+                    if (item.kind !== "decision" || !item.refid?.startsWith("urn:ndoc:gov:pl:uodo:") || ctx.db.has("UODO", item.refid))
+                        continue;
+                    await fetchDecision(item.refid);
+                }
+                state = { ...state, since: ctx.now().toISOString() };
+                save();
+                return;
+            }
+        }
         while (ctx.open) {
             const html = (await ctx.html(`${UODO}/search?page=${state.page}`)) ?? "";
             const urns = [...new Set([...html.matchAll(/\/document\/(urn:[^/"?]+)\/content/gu)].map((match) => match[1]))];
@@ -726,22 +783,11 @@ export const uodoAdapter = {
                     return save();
                 if (ctx.db.has("UODO", urn))
                     continue;
-                const page = await ctx.html(`${UODO}/document/${urn}/content`);
-                if (!page)
-                    continue;
-                const text = squeeze(plainText(page.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "")));
-                const signature = uodoSignature(urn);
-                const metaReply = await ctx.get(`${UODO}/api/documents/public/items/${urn}/meta.json`, { headers: { accept: "application/json" } }).catch(() => null);
-                const review = metaReply ? uodoReview((await metaReply.json().catch(() => ({})))) : { date: null, keywords: [] };
-                if (ctx.store({
-                    source: "UODO", sourceId: urn, court: "Prezes Urzędu Ochrony Danych Osobowych", courtType: "AUTHORITY", division: null,
-                    signatures: signature ? [signature] : [], date: review.date ?? polishDate(/Warszawa,?\s+(?:dnia\s+)?\d{1,2}\s+\S+\s+\d{4}/u.exec(text)?.[0] ?? ""), kind: "decyzja", judges: [], keywords: review.keywords, legalBases: [], summary: null,
-                    url: `${UODO}/document/${urn}/content`, modified: null
-                }, text))
+                if (await fetchDecision(urn))
                     fresh += 1;
             }
             const end = urns.length === 0 || (state.phase === "INCREMENTAL" && fresh === 0);
-            state = end ? { phase: "INCREMENTAL", page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
+            state = end ? { phase: "INCREMENTAL", page: 1, since: ctx.now().toISOString(), ...(state.missed?.length ? { missed: state.missed } : {}) } : { ...state, page: state.page + 1 };
             save();
             if (end)
                 return;
