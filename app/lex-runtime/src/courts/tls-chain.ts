@@ -38,9 +38,35 @@ export function networkReason(error: unknown): string {
   return code || (error instanceof Error ? error.name : "błąd sieci");
 }
 
-function issuerAddress(host: string): Promise<string | null> {
+// The proxy fetch goes through (NODE_USE_ENV_PROXY with HTTPS_PROXY): the certificate is read
+// through the same tunnel, so it is the host's own and not one of a network in between.
+function proxyTunnel(host: string): Promise<import("node:net").Socket | null> {
+  const proxy = process.env.NODE_USE_ENV_PROXY === "1" ? process.env.HTTPS_PROXY ?? process.env.https_proxy : undefined;
+  if (!proxy) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: TIMEOUT_MS }, () => {
+    let address: URL;
+    try {
+      address = new URL(proxy);
+    } catch {
+      resolve(null);
+      return;
+    }
+    const auth = address.username ? { "proxy-authorization": `Basic ${Buffer.from(`${decodeURIComponent(address.username)}:${decodeURIComponent(address.password)}`).toString("base64")}` } : {};
+    const request = http.request({ host: address.hostname, port: Number(address.port) || 80, method: "CONNECT", path: `${host}:443`, headers: { host: `${host}:443`, ...auth }, timeout: TIMEOUT_MS });
+    request.on("connect", (response, socket) => resolve(response.statusCode === 200 ? socket : (socket.destroy(), null)));
+    request.on("error", () => resolve(null));
+    request.on("timeout", () => {
+      request.destroy();
+      resolve(null);
+    });
+    request.end();
+  });
+}
+
+async function issuerAddress(host: string): Promise<string | null> {
+  const tunnel = await proxyTunnel(host);
+  return new Promise((resolve) => {
+    const socket = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: false, timeout: TIMEOUT_MS, ...(tunnel ? { socket: tunnel } : {}) }, () => {
       // Only to read where the issuer certificate is published; nothing is sent over it.
       const access = socket.getPeerCertificate().infoAccess?.["CA Issuers - URI"]?.[0] ?? null;
       socket.end();

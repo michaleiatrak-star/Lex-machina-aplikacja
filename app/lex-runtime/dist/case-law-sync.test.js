@@ -125,6 +125,33 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
         expect(run.error).toBeUndefined();
         expect(snAdapter.progress(db)).toMatch(/czeka na potwierdzenie/u);
     });
+    it("SN: orzeczenie, którego treść raz po raz nie przychodzi, nie trzyma budowy; stary komunikat o potwierdzeniu znika (user 2026-12-04)", async () => {
+        const db = database();
+        db.saveState("SN", { phase: "FULL", day: "2016-03-01", page: 28, since: null });
+        db.saveState("SN:waiting", { at: "2026-12-04T10:00:00Z" });
+        const json = (value) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+        const fetcher = async (url) => {
+            const target = decodeURIComponent(String(url));
+            if (/OrzeczeniePlikHtml/u.test(target)) {
+                if (target.includes("BAD"))
+                    throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } });
+                return json({ data: [{ success: true, data: { raw: Buffer.from("<html>Treść orzeczenia SN ".repeat(5) + "</html>", "utf8").toString("base64") } }] });
+            }
+            if (target.includes("2016-03-01") && /strona"?[=:]"?28/u.test(target)) {
+                return json({ data: [{ data: [{ id: "BAD", sygnatura_sprawy: "I CSK 1/16", data_wydania: "2016-03-10" }, { id: "GOOD", sygnatura_sprawy: "I CSK 2/16", data_wydania: "2016-03-11" }] }] });
+            }
+            return json({ data: [{ data: [] }] });
+        };
+        const day = () => new Date("2016-04-15T12:00:00Z");
+        for (let run = 0; run < 3; run += 1)
+            await runAdapter(snAdapter, db, fetcher, 20, 0, day);
+        expect(db.has("SN", "GOOD")).toBe(true);
+        // Past March 2016 (to the end of the search here, then to new rulings).
+        expect(db.state("SN")).not.toMatchObject({ day: "2016-03-01", page: 28 });
+        expect(db.state("SN:waiting")).toBeNull();
+        expect(snAdapter.progress(db)).toMatch(/pominięto 1/u);
+        expect(snAdapter.progress(db)).not.toMatch(/czeka na potwierdzenie/u);
+    });
     it("wyszukiwanie orzeczeń czyta najpierw bazę serwera", () => {
         const db = database();
         db.upsert({ source: "SP", sourceId: "X", court: "Sąd Okręgowy w Testowie", courtType: "COMMON", division: null, signatures: ["I C 5/25"], date: "2025-03-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://orzeczenia.ms.gov.pl/details/$N/X", modified: null }, "zachowek darowizna doliczenie ".repeat(5), []);

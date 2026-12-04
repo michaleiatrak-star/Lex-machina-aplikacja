@@ -10,6 +10,8 @@ import { zusAdapter } from "./case-law-zus.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
+import tls from "node:tls";
+import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
@@ -36,6 +38,21 @@ export function runErrorText(error) {
     const cause = error?.cause;
     const detail = cause?.code ?? cause?.message;
     return (detail && !message.includes(detail) ? `${message} (${detail})` : message).slice(0, 200);
+}
+const trustedIntermediates = new Set();
+/**
+ * The missing intermediate of a host added to the process's default trust list (the roots stay
+ * the only anchors: OpenSSL builds the chain up to a root it trusts). True when one was added.
+ */
+async function trustIntermediateOf(host) {
+    const pem = await missingIntermediate(host).catch(() => null);
+    if (!pem)
+        return false;
+    if (trustedIntermediates.has(pem))
+        return true;
+    trustedIntermediates.add(pem);
+    tls.setDefaultCACertificates([...tls.getCACertificates("default"), pem]);
+    return true;
 }
 export class SyncContext {
     db;
@@ -126,6 +143,12 @@ export class SyncContext {
                 return response;
             }
             catch (error) {
+                // A host that sends its certificate without the intermediate one (edziennik.malopolska.uw.gov.pl,
+                // checked 2026-12-04: UNABLE_TO_VERIFY_LEAF_SIGNATURE; the journal was never read): the
+                // intermediate is taken from the address its certificate names, as a browser does, and the
+                // request is sent again, still verified against the system's roots (courts/tls-chain.ts).
+                if (attempt < 2 && isIncompleteChain(error) && (await trustIntermediateOf(new URL(target).hostname)))
+                    continue;
                 if (attempt >= 2 || !transientNetworkError(error))
                     throw error;
                 await new Promise((resolve) => setTimeout(resolve, retryPauseMs(attempt)));
@@ -206,13 +229,16 @@ async function guardedItem(ctx, source, id, one, skippedValue) {
     const key = `${source}:FAIL`;
     try {
         const result = await one(id);
-        if (ctx.db.state(key))
+        // Only this item's own count: the page read before a failing ruling succeeds every run and
+        // cleared it, so the ruling was never skipped (SN 2016-03, page 28).
+        if (ctx.db.state(key)?.id === id)
             ctx.db.saveState(key, null);
         return result;
     }
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION/u.test(message))
+        // A wall or a changed answer of the whole source is no one item's failure: it goes up as it is.
+        if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION|SCHEMA_DRIFT/u.test(message))
             throw error;
         const answered = /HTTP_(5\d\d|4\d\d)/u.test(message);
         const failure = ctx.db.state(key);
@@ -389,7 +415,8 @@ export const spAdapter = {
         const short = db.state("SP:SHORT")?.count ?? 0;
         return dayProgress(db.state("SP"), SP_FIRST)
             + (noText ? `; bez treści ${noText} (portal: „Błąd danych”)` : "")
-            + (short ? `; nieodczytane z list dziennych ${short} (portal nie podał ich na żadnej stronie)` : "");
+            + (short ? `; nieodczytane z list dziennych ${short} (portal nie podał ich na żadnej stronie)` : "")
+            + skippedProgress(db, "SP");
     },
     async run(ctx) {
         let state = ctx.db.state("SP") ?? { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
@@ -407,7 +434,7 @@ export const spAdapter = {
                 const { items } = html === null ? { items: [] } : spResults(html);
                 let fresh = 0;
                 for (const item of items)
-                    if (ctx.open && (await spItem(ctx, item)))
+                    if (ctx.open && (await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false)))
                         fresh += 1;
                 if (!ctx.open)
                     return save();
@@ -448,7 +475,8 @@ export const spAdapter = {
             for (const item of items) {
                 if (!ctx.open)
                     return save();
-                await spItem(ctx, item);
+                // One ruling that fails on the connection run after run is skipped after the third (as KIO, SN).
+                await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false);
                 if (!day.seen.includes(item.id))
                     day = { ...day, seen: [...day.seen, item.id] };
             }
@@ -538,7 +566,7 @@ async function cbosaDocument(ctx, id, cookies) {
 export const cbosaAdapter = {
     source: "CBOSA",
     label: "CBOSA — orzeczenia NSA i WSA",
-    progress: (db) => dayProgress(db.state("CBOSA"), CBOSA_FIRST),
+    progress: (db) => dayProgress(db.state("CBOSA"), CBOSA_FIRST) + skippedProgress(db, "CBOSA"),
     async run(ctx) {
         let state = ctx.db.state("CBOSA") ?? { phase: "FULL", day: CBOSA_FIRST, page: 1, since: null };
         const save = () => ctx.db.saveState("CBOSA", state);
@@ -571,7 +599,7 @@ export const cbosaAdapter = {
                 for (const id of cbosaDocIds(html)) {
                     if (!ctx.open)
                         return save();
-                    await cbosaDocument(ctx, id, search.cookies);
+                    await guardedItem(ctx, "CBOSA", id, () => cbosaDocument(ctx, id, search.cookies), undefined);
                 }
                 if (page * 10 >= total || !ctx.open)
                     break;
@@ -625,7 +653,7 @@ export function eurekaStatus(fields, status) {
 export const eurekaAdapter = {
     source: "EUREKA",
     label: "EUREKA — interpretacje i informacje podatkowe",
-    progress: (db) => dayProgress(db.state("EUREKA"), EUREKA_FIRST),
+    progress: (db) => dayProgress(db.state("EUREKA"), EUREKA_FIRST) + skippedProgress(db, "EUREKA"),
     async run(ctx) {
         let state = ctx.db.state("EUREKA") ?? { phase: "FULL", day: EUREKA_FIRST, page: 0, since: null };
         const save = () => ctx.db.saveState("EUREKA", state);
@@ -662,10 +690,13 @@ export const eurekaAdapter = {
                 const id = String(hit.ID_INFORMACJI ?? "");
                 if (!id || ctx.db.has("EUREKA", id))
                     continue;
-                const document = await ctx.get(`${EUREKA}/informacje/${id}`, { headers: { accept: "application/json" } });
-                if (!document)
+                const read = await guardedItem(ctx, "EUREKA", id, async () => {
+                    const reply = await ctx.get(`${EUREKA}/informacje/${id}`, { headers: { accept: "application/json" } });
+                    return reply ? eurekaText((await reply.json())) : null;
+                }, null);
+                if (!read)
                     continue;
-                const { text, fields } = eurekaText((await document.json()));
+                const { text, fields } = read;
                 const list = (value) => (Array.isArray(value) ? value.map(String).join(", ") : value ? String(value) : null);
                 const signature = list(hit.SYG) ?? fields.SYG ?? "";
                 ctx.store({
@@ -953,7 +984,7 @@ export const snAdapter = {
     label: "Sąd Najwyższy (sn.pl)",
     progress: (db) => {
         const waiting = db.state("SN:waiting");
-        const base = dayProgress(db.state("SN"), SN_FIRST);
+        const base = dayProgress(db.state("SN"), SN_FIRST) + skippedProgress(db, "SN");
         return waiting ? `${base}; ${SN_WAITING}` : base;
     },
     async run(ctx) {
@@ -970,14 +1001,35 @@ export const snAdapter = {
                 // A month at a time (the search pages by 25).
                 const to = monthEnd(state.day);
                 ctx.requests += 1;
-                const hits = await supremeCourtSearch({ data_wydania_od: state.day, data_wydania_do: to < ctx.today() ? to : ctx.today(), strona: state.page, rozmiar_strony: SN_PAGE }, fetcher);
+                // One page or one ruling that fails on the connection again and again no longer holds the
+                // build (user 2026-12-04: SN stood on 2016-03, page 28, "brak połączenia ze źródłem", run after
+                // run): tried again in the next runs, skipped after the third (guardedItem, as KIO and TK).
+                const hits = await guardedItem(ctx, "SN", `${state.day} s. ${state.page}`, () => supremeCourtSearch({ data_wydania_od: state.day, data_wydania_do: to < ctx.today() ? to : ctx.today(), strona: state.page, rozmiar_strony: SN_PAGE }, fetcher), null);
+                if (hits === null) {
+                    state = { ...state, page: state.page + 1 };
+                    save();
+                    continue;
+                }
+                // The search answered: the session works, "czeka na potwierdzenie" is not shown any longer.
+                if (ctx.db.state("SN:waiting"))
+                    ctx.db.saveState("SN:waiting", null);
                 for (const hit of hits) {
                     if (!ctx.open)
                         return save();
                     if (ctx.db.has("SN", hit.id))
                         continue;
                     ctx.requests += 1;
-                    const html = await supremeCourtFullTextHtml(hit.cardUrl, fetcher);
+                    // A ruling sn.pl lists without its text is held by its card (it ended the whole run before).
+                    const held = await guardedItem(ctx, "SN", hit.signature || hit.id, async () => ({
+                        html: await supremeCourtFullTextHtml(hit.cardUrl, fetcher).catch((error) => {
+                            if (/SN_FULL_TEXT_UNAVAILABLE/u.test(String(error)))
+                                return null;
+                            throw error;
+                        })
+                    }), null);
+                    if (held === null)
+                        continue;
+                    const { html } = held;
                     ctx.store({
                         source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: [hit.signature],
                         date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
