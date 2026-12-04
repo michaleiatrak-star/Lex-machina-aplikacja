@@ -52,8 +52,41 @@ describe("akt zamykający wyliczenie artykułów (test umowy na żywo 2026-12-03
     ]);
   });
 
+  it("skrót aktu z mapy (OchrLok, PrBud) i u.o.p.l. to ten akt, nie KC z wiersza (test umowy 2026-12-04)", () => {
+    expect(plan("Podwyżka wymaga art. 8a ust. 1 OchrLok, a kara narusza art. 483 § 1 KC.")).toEqual([
+      ["art. 8a ust. 1", "OchrLok"],
+      ["art. 483 § 1 KC", "KC"]
+    ]);
+    expect(plan("Zob. art. 48 PrBud oraz art. 6 ust. 4 u.o.p.l. i art. 58 KC.").map(([, act]) => act)).toEqual(["PrBud", "ustawy o ochronie praw lokatorów", "KC"]);
+  });
+
   it("wyliczenie zamknięte skrótem nadal daje ten skrót", () => {
     expect(plan("Zgodnie z art. 415 i art. 361 KC sprawca odpowiada.").map(([, act]) => act)).toEqual(["KC", "KC"]);
+  });
+});
+
+describe("akt przepisu z ustaw już odczytanych w rozmowie (user 2026-12-04)", () => {
+  const verified = (claim: string, eli: string) => ({
+    claim, kind: "statute" as const, status: "VERIFIED" as const, currentEli: eli,
+    sourceUrl: `https://api.sejm.gov.pl/eli/acts/${eli}/text.html`, fetchedAt: "2026-12-04T08:00:00.000Z"
+  });
+
+  it("goły artykuł odczytany w rozmowie w jednym akcie to ten akt, nie KC z wiersza", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(verified("art. 8a ust. 1 ustawy o ochronie praw lokatorów", "DU/2023/725"));
+    const calls = planAutomaticLegalVerification("Termin wynika z art. 8a ust. 2, a kara z art. 483 § 1 KC.", ledger).calls.map((call) => [call.input.claim, call.input.act]);
+    expect(calls).toEqual([
+      ["art. 8a ust. 2", "DU/2023/725"],
+      ["art. 483 § 1 KC", "KC"]
+    ]);
+  });
+
+  it("ten sam numer odczytany w dwóch aktach nie wskazuje żadnego", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(verified("art. 6 ust. 1 ustawy o ochronie praw lokatorów", "DU/2023/725"));
+    ledger.add(verified("art. 6 KC", "DU/2026/795"));
+    const plan = planAutomaticLegalVerification("Zob. art. 6 ust. 4, a kara z art. 483 § 1 KC.", ledger);
+    expect(plan.calls.map((call) => call.input.claim)).toEqual(["art. 483 § 1 KC"]);
   });
 });
 

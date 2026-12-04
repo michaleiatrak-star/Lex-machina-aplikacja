@@ -140,6 +140,7 @@ const STATUTE_TITLES: Array<[string, string]> = [
   ["u.p.k.", "ustawy o prawach konsumenta"],
   ["u.g.n.", "ustawy o gospodarce nieruchomościami"],
   ["u.s.g.", "ustawy o samorządzie gminnym"],
+  ["u.o.p.l.", "ustawy o ochronie praw lokatorów"],
   ["u.o.l.", "ustawy o ochronie praw lokatorów"]
 ];
 const STATUTE_TITLE_PATTERNS: Array<[RegExp, string]> = STATUTE_TITLES.map(([dotted, title]) => [

@@ -1,5 +1,5 @@
 import { courtOfSignature } from "./court-of-signature.js";
-import { compactActAbbreviations } from "./legal-act-abbreviations.js";
+import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
 import { euAct } from "./eu-law-verifier.js";
 import { POLISH_DATE_SOURCE, polishDateToIso } from "./event-date-check.js";
 import {
@@ -121,9 +121,39 @@ function journalEli(claim: string): string | null {
   return match ? `DU/${match[1]}/${match[2]}` : null;
 }
 
+// The article number of a statute claim ("art. 385^1 § 1 KC" -> "385^1", "Art. 8a ust. 2" -> "8a").
+function articleNumberOf(claim: string): string | null {
+  const match = /art(?:ykuł\p{L}*|\.)\s*(\d+[a-z]*)(?:\s*\^\s*(\d+)|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?/iu.exec(claim);
+  if (!match) return null;
+  const sup = match[2] ?? (match[3] ? [...match[3]].map((digit) => String("⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(digit))).join("") : "");
+  return `${match[1]!.toLocaleLowerCase("pl")}${sup ? `^${sup}` : ""}`;
+}
+
+/**
+ * The acts in which the conversation already verified each article number (from the ledger's
+ * VERIFIED records with their ELI): "art. 8a ust. 2" written bare is the tenants' act when only that
+ * act's art. 8a was read (user 2026-12-04: the acts cited in the conversation first, the very
+ * passage of the copy that was used).
+ */
+function conversationActs(ledger: VerificationLedger): Map<string, Set<string>> {
+  const acts = new Map<string, Set<string>>();
+  for (const record of ledger.all()) {
+    if (record.status !== "VERIFIED" || record.kind !== "statute") continue;
+    const eli = record.currentEli ?? /\/eli\/acts\/((?:DU|MP)\/\d{4}\/\d+)\//u.exec(record.sourceUrl ?? "")?.[1];
+    const number = articleNumberOf(record.claim);
+    if (!eli || !number) continue;
+    acts.set(number, (acts.get(number) ?? new Set()).add(eli));
+  }
+  return acts;
+}
+
 function uniqueActAlias(
-  reference: DetectedLegalReference
+  reference: DetectedLegalReference,
+  readActs: Map<string, Set<string>> = new Map()
 ): string | null {
+  const number = articleNumberOf(reference.claim);
+  const read = number ? readActs.get(number) : undefined;
+  const conversationAct = read?.size === 1 ? [...read][0]! : null;
   const claimAliases =
     aliases(
       compactActAbbreviations(reference.claim)
@@ -176,16 +206,18 @@ function uniqueActAlias(
     !enumeration &&
     aliases(leading).length === 0 &&
     aliases(compactActAbbreviations(before)).length === 0
-  ) return null;
+  ) return conversationAct;
   const lineAliases =
     aliases(
       compactActAbbreviations(reference.lineText)
     );
   return lineAliases.length === 1
     ? lineAliases[0]!
-    : null;
+    : conversationAct;
 }
 
+/** An act map's abbreviation: capital letters inside the word ("OchrLok", "PrBud", "UOKiK", "KOZZiD"). */
+export const MAP_ACT_CODE = /^\s*((?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10})(?![\p{L}\d])/u;
 const OTHER_ACT_NAMED = "\u0000other";
 const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
 
@@ -195,9 +227,15 @@ const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
  */
 function namedActIn(text: string): string | null {
   // A table cell or a colon ends the act's name ("ustawy o … | ELI DU/2023/725").
-  const own = text.split(/[|:;]/u)[0]!;
+  // Dotted statute abbreviations as their titles ("u.o.p.l." is "ustawy o ochronie praw lokatorów").
+  const own = withStatuteTitles(text.split(/[|:;]/u)[0]!);
   const eu = euAct(own);
   if (eu) return eu.celex;
+  // An act map's abbreviation right after the article ("art. 8a OchrLok", "art. 48 PrBud"):
+  // verify_legal_reference resolves it by the map's label (live contract test 2026-12-04: the
+  // tenants' act written "OchrLok" was verified as KC).
+  const mapCode = MAP_ACT_CODE.exec(own)?.[1];
+  if (mapCode && aliases(mapCode).length === 0) return mapCode;
   // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11
   // ustawy o zwalczaniu nieuczciwej konkurencji") goes by its title: verify_legal_reference resolves
   // a title in the act index and denies an unknown or ambiguous one (a live case skipped these).
@@ -337,6 +375,7 @@ export function planAutomaticLegalVerification(
 ): GateIAutoVerificationPlan {
   const references =
     detectLegalReferences(text);
+  const readActs = conversationActs(ledger);
   const globalAsOf =
     requestedAsOf ??
     detectHistoricalAsOf(text);
@@ -407,7 +446,8 @@ export function planAutomaticLegalVerification(
         reference.kind === "journal"
           ? journalEli(reference.claim) ?? uniqueActAlias(reference)
           : uniqueActAlias(
-              reference
+              reference,
+              readActs
             );
       if (!alias) {
         skipped.push({

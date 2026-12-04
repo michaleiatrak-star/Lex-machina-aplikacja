@@ -51,7 +51,10 @@ const ACT_IN_TEXT = /(?<![\p{L}])(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)(?![\p
 // Another act named in words: an act-less article on such a line is not resolved.
 const OTHER_ACT = /(?<![\p{L}])(?:ustaw\p{L}*|konstytucj\p{L}*|ordynacj\p{L}*|praw[aoe]?\s+(?:budowlan|bankow|upadłościow|restrukturyzacyjn|energetyczn|autorsk|wodn|geologiczn|lotnicz|pocztow|telekomunikacyjn|przedsiębiorc|o\s+notariacie|o\s+adwokaturze|ochrony\s+środowiska|zamówień|prywatn|spółdzielcz|łowieck|atomow|farmaceutyczn|oświatow|restrukturyz)\p{L}*|pr\.?\s?(?:up|bud|bank|rest|energ|aut|ochr\.?\s?śr|zam\.?\s?publ)\.?|rozporządzeni\p{L}*(?=\s+(?:\(\s*(?:UE|WE|EWG)|Rady|Ministr|Prezesa|Parlamentu|Komisji|wykonawcz|delegowan|nr\b|w\s+sprawie))|dyrektyw\p{L}*|kodeks\p{L}*|p\.?\s?p\.?\s?s\.?\s?a\.?|Dz\.?\s?U\.?|traktat\p{L}*|konwencj\p{L}*|regulamin\p{L}*|statut\p{L}*|umow\p{L}*|TFUE|TUE|RODO|EKPC)(?![\p{L}])/iu;
 // A line naming another act: in words, or as a dotted statute abbreviation ("u.k.k.").
-const namesOtherAct = (lineText) => OTHER_ACT.test(compactActAbbreviations(withStatuteTitles(lineText))) || DOTTED_STATUTE.test(lineText);
+const namesOtherAct = (lineText) => OTHER_ACT.test(compactActAbbreviations(withStatuteTitles(lineText))) || DOTTED_STATUTE.test(lineText) || MAP_CODE_AFTER_ARTICLE.test(lineText);
+// An act map's abbreviation after an article ("art. 8a ust. 1 OchrLok"): another act than the codes
+// (live contract test 2026-12-04: the tenants' act written "OchrLok" was read as KC).
+const MAP_CODE_AFTER_ARTICLE = /(?<![\p{L}])art\.\s*\d+[\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰–-]+)*\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]\s*)?(?:[–-]\s*\d+\s*)?(?=[\p{L}]*[a-ząćęłńóśźż])[A-ZŁŚŻŹĆ][a-ząćęłńóśźż]{0,6}[A-ZŁŚŻŹĆ][\p{L}]{0,10}(?![\p{L}\d])/u;
 const actsIn = (value) => new Set([...compactActAbbreviations(value).matchAll(ACT_IN_TEXT)].map((match) => match[1]));
 /**
  * The act of an act-less statute: the only act on its line, else the act this
