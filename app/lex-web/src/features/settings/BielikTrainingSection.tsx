@@ -39,6 +39,7 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_BASE_MODEL_MISSING: N_("Brak wag Bielika (speakleash/Bielik-11B-v3.0-Instruct, ok. 22 GB); aplikacja je pobierze."),
   TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
   PREP_PIP_FAILED: N_("Instalacja pakietów Pythona nie powiodła się. Szczegóły w dzienniku poniżej."),
+  PREP_PIP_NO_PERMISSION: N_("Brak prawa zapisu w folderze Pythona, także przy instalacji dla bieżącego użytkownika. Uruchom aplikację jako administrator albo zainstaluj Pythona tylko dla siebie i spróbuj ponownie."),
   PREP_TORCH_UNAVAILABLE: N_("Dla tej wersji Pythona nie ma pakietu PyTorch z obsługą karty NVIDIA. Zainstaluj 64-bitowy Python 3.12 lub 3.13 i spróbuj ponownie."),
   PREP_MODEL_GATED: N_("Hugging Face wymaga akceptacji warunków modelu: zaloguj się na huggingface.co, zaakceptuj warunki na stronie speakleash/Bielik-11B-v3.0-Instruct i wklej token dostępu (zaczyna się od hf_)."),
   PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag Bielika nie powiodło się (połączenie albo miejsce na dysku). Spróbuj ponownie."),
