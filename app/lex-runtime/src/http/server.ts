@@ -1345,7 +1345,28 @@ export function installRuntimeCrashGuards(): void {
     process.exit(70);
   });
 }
-export function desktopParentGone(ppid = process.ppid, platform = process.platform): boolean {
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: string }).code === "EPERM";
+  }
+}
+
+/**
+ * The desktop application that started this runtime is gone. Its own process id (LEX_DESKTOP_PID)
+ * is checked first: on Windows process.ppid never changes and is the sidecar, which outlives an
+ * application ended by force, so the runtime went on alone (user 2026-12-05: the next launch waited
+ * for "another copy" building the database). Without it, the parent changing (macOS, Linux).
+ */
+export function desktopParentGone(
+  ppid = process.ppid,
+  platform = process.platform,
+  desktopPid = Number(process.env.LEX_DESKTOP_PID),
+  alive: (pid: number) => boolean = processAlive
+): boolean {
+  if (Number.isInteger(desktopPid) && desktopPid > 0 && !alive(desktopPid)) return true;
   return ppid !== PARENT_AT_START || (platform !== "win32" && ppid === 1);
 }
 
