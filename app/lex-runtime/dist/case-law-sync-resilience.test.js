@@ -117,12 +117,45 @@ describe("diagnosis of a network failure only on the real network (CI run 471679
 });
 describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live check 2026-12-02)", () => {
     const captcha = `<html>${"<p>menu</p>".repeat(300)}Liczba dokumentów w bazie: 462 032 Wykryliśmy zbyt dużą liczbę zapytań pochodzących z tego adresu, proszę wprowadzić kod z obrazka.</html>`;
-    it("ends the run on the picture code and keeps the day", async () => {
+    it("waits for the user's window on the picture code (as sn.pl) and keeps the day (user 2026-12-05)", async () => {
         const db = database();
         db.saveState("SP", { phase: "FULL", day: "2020-01-01", page: 1, since: null, v: 2 });
         const run = await runAdapter(spAdapter, db, async () => new Response(captcha), 5, 0, now);
-        expect(run.error).toMatch(/SP_CAPTCHA/u);
+        expect(run.error).toBeUndefined();
+        expect(run.waiting).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
         expect(db.state("SP")?.day).toBe("2020-01-01");
+        expect(spAdapter.progress(db)).toMatch(/Zweryfikuj w Portalu Orzeczeń/u);
+    });
+    it("the picture code instead of a ruling's text is not stored and not counted against the ruling", async () => {
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2020-01-02", page: 1, since: null, v: 2 });
+        const list = '<i class="big_number">1</i><div class="single_result"><h4><a href="/details/$N/155000000001005_I_C_000001_2020_Uz_2020-01-02_001">I C 1/20</a></h4><p>Wyrok</p><p>Sąd Rejonowy</p>Data orzeczenia: 2020-01-02</div>';
+        const run = await runAdapter(spAdapter, db, async (url) => new Response(String(url).includes("/content/") ? captcha : list), 5, 0, now);
+        expect(run.waiting).toMatch(/Portalu Orzeczeń/u);
+        expect(db.count("SP")).toBe(0);
+        expect(db.state("SP:FAIL")).toBeNull();
+    });
+    it("goes on with the session the user opened in the portal's window; the wait ends", async () => {
+        const { setLawSourceSession } = await import("./eli/law-source-sessions.js");
+        setLawSourceSession("orzeczenia.ms.gov.pl", "JSESSIONID=abc", "Mozilla/5.0 test");
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2020-01-02", page: 1, since: null, v: 2 });
+        db.saveState("SP:waiting", { at: "2026-11-30T11:00:00Z" });
+        const cookies = [];
+        const fetcher = async (_url, init) => {
+            cookies.push(new Headers(init?.headers).get("cookie") ?? "");
+            return new Response('<i class="big_number">0</i>');
+        };
+        const run = await runAdapter(spAdapter, db, fetcher, 3, 0, now);
+        expect(run.waiting).toBeUndefined();
+        expect(cookies[0]).toBe("JSESSIONID=abc");
+        expect(db.state("SP:waiting")).toBeNull();
+        expect(spAdapter.progress(db)).not.toMatch(/Portalu Orzeczeń/u);
+    });
+    it("the portal's picture code counts as a check page when the window's session is probed", async () => {
+        const { probeLawSourceSession } = await import("./eli/law-source-sessions.js");
+        expect(await probeLawSourceSession("orzeczenia.ms.gov.pl", "a=1", "", async () => ({ status: 200, text: captcha }))).toEqual({ ready: false });
+        expect(await probeLawSourceSession("orzeczenia.ms.gov.pl", "a=1", "", async () => ({ status: 200, text: '<i class="big_number">37</i>' }))).toEqual({ ready: true });
     });
     it("a pass completed before the fix is walked again from the start", async () => {
         const db = database();

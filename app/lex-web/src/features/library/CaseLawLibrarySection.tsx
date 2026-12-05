@@ -79,7 +79,17 @@ const RF_VERIFICATION = {
   label: "Rzecznik Finansowy"
 };
 
+// Portal Orzeczeń: too many requests bring its picture code; typed in the portal's window, the build
+// goes on on that session (as sn.pl).
+const SP_VERIFICATION = {
+  url: "https://orzeczenia.ms.gov.pl/search/advanced/$N/$N/$N/$N/$N/$N/$N/2020-01-02/2020-01-02/$N/$N/$N/$N/$N/$N/score/descending/1",
+  host: "orzeczenia.ms.gov.pl",
+  // Kept in Polish: the portal's own name.
+  label: "Portal Orzeczeń Sądów Powszechnych"
+};
+
 const SESSION_SOURCES: Record<string, { verification: typeof RPO_VERIFICATION; button: string }> = {
+  SP: { verification: SP_VERIFICATION, button: N_("Zweryfikuj w Portalu Orzeczeń") },
   NIL: { verification: NIL_VERIFICATION, button: N_("Otwórz folder NIL") },
   RPO: { verification: RPO_VERIFICATION, button: N_("Otwórz BIP RPO") },
   RF: { verification: RF_VERIFICATION, button: N_("Otwórz stronę RF") }

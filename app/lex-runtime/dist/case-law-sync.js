@@ -238,7 +238,7 @@ async function guardedItem(ctx, source, id, one, skippedValue) {
     catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         // A wall or a changed answer of the whole source is no one item's failure: it goes up as it is.
-        if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION|SCHEMA_DRIFT/u.test(message))
+        if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION|SCHEMA_DRIFT|_CAPTCHA/u.test(message))
             throw error;
         const answered = /HTTP_(5\d\d|4\d\d)/u.test(message);
         const failure = ctx.db.state(key);
@@ -320,7 +320,20 @@ one, margin = 0) {
         await step(state.top + 1, { top: state.top + 1 });
 }
 // ── Portal Orzeczeń Sądów Powszechnych (orzeczenia.ms.gov.pl) ──
-const SP = "https://orzeczenia.ms.gov.pl";
+export const SP_HOST = "orzeczenia.ms.gov.pl";
+const SP = `https://${SP_HOST}`;
+/**
+ * The portal's picture code (too many requests), handled as sn.pl: the build waits, the portal's window
+ * opens, the user types the code there and the build goes on with that window's session (user
+ * 2026-12-05: "SP_CAPTCHA … wznowi się samo po przerwie" and it did not).
+ */
+export const SP_WAITING = "czeka na przepisanie kodu z obrazka w oknie Portalu Orzeczeń (przycisk „Zweryfikuj w Portalu Orzeczeń” przy źródle); potem pobieranie wznowi się samo";
+const SP_CAPTCHA_PAGE = /zbyt du\u017c\u0105 liczb\u0119 zapyta\u0144|kod z obrazka/iu;
+/** The session the user opened in the portal's window, for every request of the build. */
+const spInit = () => {
+    const headers = lawSourceSessionHeaders(SP_HOST);
+    return headers ? { headers } : {};
+};
 const SP_FIRST = "1950-01-01";
 export function spSearchUrl(from, to, page, sort = "score/descending") {
     return `${SP}/search/advanced/${"$N/".repeat(7)}${from ?? "$N"}/${to ?? "$N"}/${"$N/".repeat(6)}${sort}/${page}`;
@@ -334,7 +347,7 @@ export function spResults(html) {
     const counter = /big_number">\s*([\d\s]+)/u.exec(html)?.[1];
     // Too many requests: the portal answers a full page with a picture code instead of the results
     // (live check 2026-12-02). Read as "0 rulings" it skipped whole years: 460 of 462 032 documents.
-    if (counter === undefined && /zbyt du\u017c\u0105 liczb\u0119 zapyta\u0144|kod z obrazka/iu.test(html)) {
+    if (counter === undefined && SP_CAPTCHA_PAGE.test(html)) {
         throw new Error("SP_CAPTCHA: portal ograniczył liczbę zapytań (kod z obrazka); pobieranie wznowi się samo po przerwie");
     }
     if (counter === undefined) {
@@ -377,7 +390,11 @@ async function spItem(ctx, item) {
         return false;
     let html;
     try {
-        html = await ctx.html(`${SP}/content/$N/${item.id}`);
+        html = await ctx.html(`${SP}/content/$N/${item.id}`, spInit());
+        // The picture code instead of the text: never stored as the ruling's text.
+        if (html !== null && !html.includes("single_result") && SP_CAPTCHA_PAGE.test(html)) {
+            throw new Error("SP_CAPTCHA: portal ograniczył liczbę zapytań (kod z obrazka)");
+        }
     }
     catch (error) {
         // The portal's "Błąd danych" (HTTP 400) on the text tab (jamarpl21/prawo-pl-eli: an MS outage,
@@ -414,6 +431,7 @@ export const spAdapter = {
         const noText = db.state("SP:NOTEXT")?.count ?? 0;
         const short = db.state("SP:SHORT")?.count ?? 0;
         return dayProgress(db.state("SP"), SP_FIRST)
+            + (db.state("SP:waiting") ? `; ${SP_WAITING}` : "")
             + (noText ? `; bez treści ${noText} (portal: „Błąd danych”)` : "")
             + (short ? `; nieodczytane z list dziennych ${short} (portal nie podał ich na żadnej stronie)` : "")
             + skippedProgress(db, "SP");
@@ -427,83 +445,98 @@ export const spAdapter = {
             state = { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
             save();
         }
-        while (ctx.open) {
-            if (state.phase === "INCREMENTAL") {
-                // Newest publications first, over all dates, until a page brings nothing new.
-                const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"));
-                const { items } = html === null ? { items: [] } : spResults(html);
-                let fresh = 0;
-                for (const item of items)
-                    if (ctx.open && (await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false)))
-                        fresh += 1;
-                if (!ctx.open)
-                    return save();
-                state = fresh === 0 || items.length === 0 || state.page >= 500 ? { ...state, page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
-                save();
-                if (state.page === 1)
-                    return;
-                continue;
-            }
-            if (state.day > ctx.today()) {
-                state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString(), v: 2 };
-                save();
-                continue;
-            }
-            if (state.page === 1 && state.day.endsWith("-01-01")) {
-                // An empty year is skipped with one request (the portal starts in the 1990s; month by month
-                // from 1950 took the whole budget of several runs, user 2026-11-30).
-                const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1))) ?? '<i class="big_number">0</i>');
-                if (year.total === 0) {
-                    state = { ...state, day: `${Number(state.day.slice(0, 4)) + 1}-01-01` };
+        try {
+            while (ctx.open) {
+                if (state.phase === "INCREMENTAL") {
+                    // Newest publications first, over all dates, until a page brings nothing new.
+                    const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"), spInit());
+                    const { items } = html === null ? { items: [] } : spResults(html);
+                    let fresh = 0;
+                    for (const item of items)
+                        if (ctx.open && (await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false)))
+                            fresh += 1;
+                    if (!ctx.open)
+                        return save();
+                    state = fresh === 0 || items.length === 0 || state.page >= 500 ? { ...state, page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
+                    save();
+                    if (state.page === 1)
+                        return;
+                    continue;
+                }
+                if (state.day > ctx.today()) {
+                    state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString(), v: 2 };
                     save();
                     continue;
                 }
-            }
-            if (state.page === 1 && state.day.endsWith("-01")) {
-                // An empty month is skipped with one request.
-                const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? '<i class="big_number">0</i>');
-                if (month.total === 0) {
-                    state = { ...state, day: nextMonth(state.day) };
-                    save();
-                    continue;
+                if (state.page === 1 && state.day.endsWith("-01-01")) {
+                    // An empty year is skipped with one request (the portal starts in the 1990s; month by month
+                    // from 1950 took the whole budget of several runs, user 2026-11-30).
+                    const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1), spInit())) ?? '<i class="big_number">0</i>');
+                    if (year.total === 0) {
+                        state = { ...state, day: `${Number(state.day.slice(0, 4)) + 1}-01-01` };
+                        save();
+                        continue;
+                    }
                 }
-            }
-            const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? '<i class="big_number">0</i>');
-            const held = ctx.db.state("SP:DAY");
-            // A changed hit count means the day's list changed: what was seen is counted again.
-            let day = held && held.day === state.day && held.total === total ? held : { day: state.day, seen: [], total, stale: held?.day === state.day ? held.stale + 1 : 0, round: 1, atStart: 0 };
-            for (const item of items) {
-                if (!ctx.open)
-                    return save();
-                // One ruling that fails on the connection run after run is skipped after the third (as KIO, SN).
-                await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false);
-                if (!day.seen.includes(item.id))
-                    day = { ...day, seen: [...day.seen, item.id] };
-            }
-            const nextDay = () => {
-                ctx.db.saveState("SP:DAY", null);
-                state = { ...state, day: addDays(state.day, 1), page: 1 };
-            };
-            if (state.page * 10 < total && items.length) {
-                state = { ...state, page: state.page + 1 };
-                ctx.db.saveState("SP:DAY", total > 10 ? day : null);
-            }
-            else if (total <= 10 || day.seen.length >= total) {
-                nextDay();
-            }
-            else {
-                const stale = day.seen.length > day.atStart ? 0 : day.stale + 1;
-                if (stale >= SP_DAY_STALE_ROUNDS) {
-                    const short = ctx.db.state("SP:SHORT") ?? { count: 0, last: [] };
-                    ctx.db.saveState("SP:SHORT", { count: short.count + (total - day.seen.length), last: [...short.last, state.day].slice(-20) });
+                if (state.page === 1 && state.day.endsWith("-01")) {
+                    // An empty month is skipped with one request.
+                    const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1), spInit())) ?? '<i class="big_number">0</i>');
+                    if (month.total === 0) {
+                        state = { ...state, day: nextMonth(state.day) };
+                        save();
+                        continue;
+                    }
+                }
+                const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page), spInit())) ?? '<i class="big_number">0</i>');
+                const held = ctx.db.state("SP:DAY");
+                // A changed hit count means the day's list changed: what was seen is counted again.
+                let day = held && held.day === state.day && held.total === total ? held : { day: state.day, seen: [], total, stale: held?.day === state.day ? held.stale + 1 : 0, round: 1, atStart: 0 };
+                for (const item of items) {
+                    if (!ctx.open)
+                        return save();
+                    // One ruling that fails on the connection run after run is skipped after the third (as KIO, SN).
+                    await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false);
+                    if (!day.seen.includes(item.id))
+                        day = { ...day, seen: [...day.seen, item.id] };
+                }
+                const nextDay = () => {
+                    ctx.db.saveState("SP:DAY", null);
+                    state = { ...state, day: addDays(state.day, 1), page: 1 };
+                };
+                if (state.page * 10 < total && items.length) {
+                    state = { ...state, page: state.page + 1 };
+                    ctx.db.saveState("SP:DAY", total > 10 ? day : null);
+                }
+                else if (total <= 10 || day.seen.length >= total) {
                     nextDay();
                 }
                 else {
-                    ctx.db.saveState("SP:DAY", { ...day, stale, round: day.round + 1, atStart: day.seen.length });
-                    state = { ...state, page: 1 };
+                    const stale = day.seen.length > day.atStart ? 0 : day.stale + 1;
+                    if (stale >= SP_DAY_STALE_ROUNDS) {
+                        const short = ctx.db.state("SP:SHORT") ?? { count: 0, last: [] };
+                        ctx.db.saveState("SP:SHORT", { count: short.count + (total - day.seen.length), last: [...short.last, state.day].slice(-20) });
+                        nextDay();
+                    }
+                    else {
+                        ctx.db.saveState("SP:DAY", { ...day, stale, round: day.round + 1, atStart: day.seen.length });
+                        state = { ...state, page: 1 };
+                    }
                 }
+                save();
             }
+        }
+        catch (error) {
+            // The picture code: the build waits for the user's window (as sn.pl) instead of failing run after run.
+            if (!/SP_CAPTCHA/u.test(error instanceof Error ? error.message : String(error)))
+                throw error;
+            ctx.waiting = SP_WAITING;
+            ctx.db.saveState("SP:waiting", { at: ctx.now().toISOString() });
             save();
+        }
+        finally {
+            // The portal answered (every way out of the loop but the picture code): no longer waited for.
+            if (!ctx.waiting && ctx.db.state("SP:waiting"))
+                ctx.db.saveState("SP:waiting", null);
         }
     }
 };
