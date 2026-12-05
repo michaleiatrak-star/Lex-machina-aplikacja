@@ -317,6 +317,25 @@ describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
         expect(authoritySignature("EE 282/2025 23 grudnia 2025")).toBe("EE 282/2025");
         expect(authoritySignature("Minister Zdrowia VII.501.12.2025 2025-03-01")).toBe("VII.501.12.2025");
     });
+    it("skrypt Imperva wstrzyknięty w prawdziwą stronę to nie strona kontroli: lista RPO z okna trafia do bazy (user 2026-12-05)", async () => {
+        const { rpoAdapter, isImpervaPage, RPO_HOST } = await import("./case-law-sync.js");
+        const { windowPageRequests } = await import("./eli/law-source-window-pages.js");
+        const injected = '<script type="text/javascript" src="/_Incapsula_Resource?SWJIYLWA=719d34d31c8e3a6e6fffd425f7e032f3"></script>';
+        const check = `<html><head>${injected}</head><body><iframe id="main-iframe" src="/_Incapsula_Resource?SWUDNSAI=31&xinfo=1">Request unsuccessful. Incapsula incident ID: 1</iframe></body></html>`;
+        expect(isImpervaPage(check)).toBe(true);
+        expect(isImpervaPage(`<html><head>${injected}</head><body></body></html>`)).toBe(true);
+        const list = `<html><head>${injected}</head><body><table><tr><th>Adresat</th></tr><tr><td><a href="/sprawy-generalne/index.php?id=1">Minister Zdrowia VII.501.12.2025 2025-03-01</a></td></tr></table></body></html>`;
+        expect(isImpervaPage(list)).toBe(false);
+        const item = `<html><head>${injected}</head><body><nav><a href="/">BIP</a></nav><article>Wystąpienie do Ministra Zdrowia w sprawie dostępu do leczenia.</article></body></html>`;
+        windowPageRequests(RPO_HOST);
+        const db = database();
+        const fetcher = async (url) => new Response(/p_rodzaj=8779/u.test(url) ? list : item, { status: 200, headers: { "content-type": "text/html" } });
+        const ctx = new SyncContext(db, fetcher, 10, 0, now, null);
+        await rpoAdapter.run(ctx);
+        expect(ctx.waiting).toBeNull();
+        expect(db.count("RPO")).toBe(1);
+        expect(rpoAdapter.progress(db)).toMatch(/^pobrane w całości/u);
+    });
     it("RPO bez żadnego dokumentu nie jest „pobrane w całości” (user 2026-12-03)", async () => {
         const { rpoAdapter } = await import("./case-law-sync.js");
         const db = database();

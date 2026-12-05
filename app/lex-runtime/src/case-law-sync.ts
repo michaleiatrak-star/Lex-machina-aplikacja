@@ -1725,7 +1725,13 @@ export const ureAdapter: SyncAdapter = {
 export const RPO_HOST = "bip.brpo.gov.pl";
 const RPO_LIST = "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779";
 export const RPO_WAITING = "czeka na okno BIP RPO w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli BIP poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
-const isImpervaPage = (html: string) => /_Incapsula_Resource|Incapsula incident/u.test(html.slice(0, 4000));
+// Imperva's check page. Imperva injects its /_Incapsula_Resource script into every page it protects,
+// the real ones too: that script alone made the passed RPO list a check page and the build waited for
+// the window forever (user 2026-12-05). A check page has the incident text, its SWUDNSAI frame or the
+// wait notice, or the script and not one link. Kept in step with lex-web useLawSourceWindowPages.ts.
+export const isImpervaPage = (html: string) =>
+  /Incapsula incident|_Incapsula_Resource\?SWUDNSAI|Request unsuccessful\. Incapsula|Please wait while your request is being verified/u.test(html) ||
+  (/_Incapsula_Resource/u.test(html) && !/<a\s[^>]*href=/iu.test(html));
 
 export const rpoAdapter: SyncAdapter = {
   source: "RPO",

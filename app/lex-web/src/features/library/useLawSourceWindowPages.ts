@@ -20,7 +20,15 @@ export const WINDOW_PAGE_SOURCES: Record<string, string> = {
 const LOAD_RETRIES = 8;
 const LOAD_RETRY_MS = 5000;
 
-const CHECK_PAGE = /_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/u;
+// Imperva injects its /_Incapsula_Resource script into every page it protects, the real ones too: that
+// script alone made the passed RPO list a check page (user 2026-12-05: the window showed the
+// submissions, the application took none). A check page has the incident text, its SWUDNSAI frame or
+// the wait notice, or the script and not one link. Kept in step with lex-desktop lib.rs (CHECK_PAGE_JS).
+const CHECK_PAGE = /Incapsula incident|_Incapsula_Resource\?SWUDNSAI|Request unsuccessful\. Incapsula|Please wait while your request is being verified/u;
+
+export function isCheckHtml(html: string): boolean {
+  return CHECK_PAGE.test(html) || (/_Incapsula_Resource/u.test(html) && !/<a\s[^>]*href=/iu.test(html));
+}
 
 function decodeBase64(text: string): Uint8Array {
   const binary = atob(text);
@@ -31,7 +39,7 @@ function decodeBase64(text: string): Uint8Array {
 
 /** The source's check page instead of the page asked for (Imperva). */
 export function isCheckPage(page: { contentType: string; body: string }): boolean {
-  return /html/u.test(page.contentType) && CHECK_PAGE.test(new TextDecoder().decode(decodeBase64(page.body).subarray(0, 20000)));
+  return /html/u.test(page.contentType) && isCheckHtml(new TextDecoder().decode(decodeBase64(page.body)));
 }
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
@@ -91,6 +99,17 @@ export async function serveWindowPages(
         continue;
       }
       let answer: WindowPage = page;
+      // The window is shown and the user has passed the check there: the page it shows now is the
+      // source's own, so the check is over and the window reads the page asked for itself (user
+      // 2026-12-05: the RPO window stayed on the submissions, the application took none, because only
+      // fetch() was tried while the window was shown and Imperva keeps refusing it).
+      if (!capture && state.shown && isCheckPage(answer)) {
+        const current = await (invoke("law_source_window_current") as Promise<WindowPage>).catch(() => null);
+        if (current && !current.error && !isCheckPage(current)) {
+          state.shown = false;
+          await invoke("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
+        }
+      }
       // The page's own fetch() got the check page where a navigation passes (user 2026-12-04: RPO at 0
       // with the window open): the window goes to the page itself, as the user's browser does. Not
       // while the window is shown to the user: that would take the check away from under the user.

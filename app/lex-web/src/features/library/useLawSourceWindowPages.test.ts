@@ -99,6 +99,31 @@ describe("strony z okna źródła", () => {
     expect(calls).toEqual(["law_source_window_fetch", "law_source_window_read", "verification_window_show"]);
     expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 403 }) }]);
   });
+  it("okno pokazane, użytkownik przeszedł kontrolę, fetch() nadal odrzucany: okno samo czyta stronę i wraca w tło (user 2026-12-05)", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    const calls: string[] = [];
+    const injected = "<script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script>";
+    const check = { status: 403, contentType: "text/html", body: btoa("<html><iframe src=\"/_Incapsula_Resource?SWUDNSAI=31\"></iframe>Incapsula incident</html>"), error: "" };
+    const list = { status: 200, contentType: "text/html", body: btoa(`<html>${injected}<table><tr><a href="/x">RPO</a></tr></table></html>`), error: "" };
+    const invoke = async (command: string) => {
+      calls.push(command);
+      if (command === "law_source_window_fetch") return check;
+      if (command === "law_source_window_current" || command === "law_source_window_read") return list;
+      return undefined;
+    };
+    const state = { openHost: "bip.brpo.gov.pl", shown: true };
+    await serveWindowPages(invoke, state, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch", "law_source_window_current", "verification_window_minimize", "law_source_window_read"]);
+    expect(state.shown).toBe(false);
+    expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
+  });
+  it("strona z wstrzykniętym skryptem Imperva i odnośnikami to nie strona kontroli", async () => {
+    const { isCheckHtml } = await import("./useLawSourceWindowPages.js");
+    expect(isCheckHtml("<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script><a href=\"/x\">RPO</a></html>")).toBe(false);
+    expect(isCheckHtml("<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")).toBe(true);
+    expect(isCheckHtml("<html><a href=\"/\">x</a>Request unsuccessful. Incapsula incident ID: 1</html>")).toBe(true);
+  });
   it("po potwierdzeniu w oknie kolejna strona przechodzi: okno wraca w tło; okna pokazanego użytkownikowi nie przenosi się na inną stronę", async () => {
     const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
     sent.length = 0;
@@ -118,7 +143,7 @@ describe("strony z okna źródła", () => {
     calls.length = 0;
     // Still waiting for the user: no navigation away from the check, no second "show".
     await serveWindowPages(invoke, state, async () => undefined);
-    expect(calls).toEqual(["law_source_window_fetch"]);
+    expect(calls).toEqual(["law_source_window_fetch", "law_source_window_current"]);
     passed = true;
     calls.length = 0;
     await serveWindowPages(invoke, state, async () => undefined);
