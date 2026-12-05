@@ -2264,7 +2264,9 @@ export function runCaseLawSourceNow(source) {
 function adapterOf(source, options) {
     return source.startsWith("OSD:") ? (disciplinarySeedAdapter(source.slice(4)) ?? undefined) : (options.adapters ?? CASE_LAW_ADAPTERS).find((item) => item.source === source);
 }
-export const OTHER_COPY_WAITING = "bazę buduje inna uruchomiona kopia aplikacji na tym komputerze; zamknij ją, a ta wznowi pobieranie";
+// With one window open the other copy is a background process left by an application ended by force
+// (user 2026-12-05): the message names it and says how to end it.
+export const OTHER_COPY_WAITING = "bazę buduje inny proces Lex Machina na tym komputerze (druga kopia aplikacji albo proces w tle pozostały po awaryjnym zamknięciu); zamknij drugą kopię albo zakończ ten proces w Menedżerze zadań, a ta kopia wznowi pobieranie";
 function buildStep(adapter, options) {
     if (running.has(adapter.source))
         return;

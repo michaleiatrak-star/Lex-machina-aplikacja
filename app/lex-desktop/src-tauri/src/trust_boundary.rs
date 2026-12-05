@@ -133,6 +133,11 @@ impl RuntimeBridge {
         command
             .env("LEX_HOST", "127.0.0.1")
             .env("LEX_PORT", "0")
+            // The runtime ends when this process is gone. Windows never re-parents an orphan and
+            // node's parent is the sidecar, which outlives an app ended by force: node kept building
+            // the database in the background and the next launch waited for that "other copy"
+            // (user 2026-12-05: one window open, "bazę buduje inna uruchomiona kopia (proces 13320)").
+            .env("LEX_DESKTOP_PID", std::process::id().to_string())
             .env(
                 "LEX_DESKTOP_BOOTSTRAP_TOKEN",
                 &state.bootstrap_token,
