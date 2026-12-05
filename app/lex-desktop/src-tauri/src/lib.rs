@@ -729,6 +729,13 @@ async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<s
     window_result(&window, id, std::time::Duration::from_secs(120)).await
 }
 
+// Imperva's check page, not a page of the source. Imperva also injects its /_Incapsula_Resource script
+// into every page it protects, the real ones too: that script alone made the passed RPO list a "check
+// page" (user 2026-12-05: the window showed the submissions, the application took none). A check page
+// has the incident text, its SWUDNSAI frame or the wait notice, or the script and not one link.
+// Kept in step with lex-web useLawSourceWindowPages.ts and lex-runtime case-law-sync.ts.
+const CHECK_PAGE_JS: &str = "((h)=>/Incapsula incident|_Incapsula_Resource\\?SWUDNSAI|Request unsuccessful\\. Incapsula|Please wait while your request is being verified/.test(h)||(/_Incapsula_Resource/.test(h)&&!/<a\\s[^>]*href=/i.test(h)))";
+
 // One page of the source read by the window itself going to it, as the user's browser does (user
 // 2026-12-04: RPO stayed at 0 with the window open). The page's own fetch() can get Imperva's check page
 // where a navigation passes; the window goes to the page and hands back the document once it has loaded.
@@ -736,7 +743,7 @@ async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<s
 fn window_document_script(id: u64, accept_check: bool) -> String {
     format!(
         "(function(){{if(window.__lexLeaving||document.readyState!=='complete')return;\
-const h=document.documentElement.outerHTML;const check=/_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/.test(h.slice(0,20000));\
+const h=document.documentElement.outerHTML;const check={CHECK_PAGE_JS}(h);\
 if(check&&!{accept_check})return;(window.__lexPages=window.__lexPages||{{}})[{id}]=JSON.stringify({{status:check?403:200,\
 contentType:'text/html; charset=utf-8',body:btoa(unescape(encodeURIComponent('<!DOCTYPE html>'+h))),error:''}});}})()"
     )
@@ -774,6 +781,24 @@ async fn law_source_window_read(app: tauri::AppHandle, url: String) -> Result<se
         }
     }
     Err("LAW_SOURCE_WINDOW_FETCH_TIMEOUT".to_string())
+}
+
+/// The document the open law-source window shows now, without going anywhere: once the user has
+/// passed the check in the shown window, its page is the source's page (user 2026-12-05: the RPO
+/// window stayed on the submissions and nothing was taken). {status, contentType, body, url}.
+#[tauri::command]
+async fn law_source_window_current(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let window = app
+        .get_webview_window(LAW_SOURCE_VERIFICATION_LABEL)
+        .ok_or_else(|| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let current = window.url().map_err(|_| "LAW_SOURCE_VERIFICATION_WINDOW_MISSING".to_string())?;
+    let id = WINDOW_PAGE_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    window
+        .eval(&window_document_script(id, true))
+        .map_err(|_| "LAW_SOURCE_WINDOW_FETCH_FAILED".to_string())?;
+    let mut page = window_result(&window, id, std::time::Duration::from_secs(3)).await?;
+    page["url"] = serde_json::json!(current.to_string());
+    Ok(page)
 }
 
 // One page of a document shown by the source's own viewer, read from the viewer's canvas: NIL shares
@@ -1106,6 +1131,7 @@ pub fn run() {
                 law_source_verification_close,
                 law_source_window_fetch,
                 law_source_window_read,
+                law_source_window_current,
                 law_source_window_capture,
                 runtime_start_status,
                 runtime_repair,
