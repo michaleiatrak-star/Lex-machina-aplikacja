@@ -12,9 +12,11 @@ Progress lines: BIELIK_PREP:<step>:<text>; the last line is BIELIK_PREP:DONE or 
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import urllib.request
 import zipfile
@@ -30,29 +32,76 @@ def say(*parts):
     print("BIELIK_PREP:" + ":".join(str(part) for part in parts), flush=True)
 
 
+# pip's answers: no build of the package for this Python, or no right to write the Python's folder.
+NOT_FOUND = re.compile(r"No matching distribution found|Could not find a version that satisfies", re.I)
+NO_PERMISSION = re.compile(r"WinError 5|Permission denied|Odmowa dost|Access is denied|--user", re.I)
+
+
+def site_writable():
+    """The Python's own package folder takes new files (C:\\Python314 installed for all users does not)."""
+    if sys.prefix != getattr(sys, "base_prefix", sys.prefix):
+        return True  # a virtual environment is the user's own
+    folder = sysconfig.get_paths()["purelib"]
+    try:
+        with tempfile.NamedTemporaryFile(dir=folder):
+            return True
+    except OSError:
+        return False
+
+
+# Installed for the current user when the Python's folder is read-only (user 2026-12-05: Python 3.14 in
+# C:\Python314, pip stopped on "[WinError 5] Odmowa dostępu" and the preparation said there was no torch
+# for Python 3.14, although pip had found it).
+USER = []
+
+
 def pip(*args):
-    return subprocess.run([sys.executable, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check", *args]).returncode
+    """pip install; (exit code, its output). The output is passed on line by line to the log."""
+    command = [sys.executable, "-m", "pip", "install", "--upgrade", "--disable-pip-version-check", *USER, *args]
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+    tail = []
+    for line in process.stdout:
+        print(line.rstrip(), flush=True)
+        tail = (tail + [line])[-60:]
+    output = "".join(tail)
+    code = process.wait()
+    if code != 0 and not USER and NO_PERMISSION.search(output) and not NOT_FOUND.search(output):
+        say("packages", "brak prawa zapisu w folderze Pythona; instaluję dla bieżącego użytkownika (--user)")
+        USER.append("--user")
+        return pip(*args)
+    return code, output
 
 
 def packages(cuda):
     version = f"{sys.version_info.major}.{sys.version_info.minor}"
     say("packages", f"Python {version} ({sys.executable})")
+    if not site_writable():
+        say("packages", "folder Pythona tylko do odczytu; pakiety instaluję dla bieżącego użytkownika (--user)")
+        USER.append("--user")
     if cuda:
-        installed = False
+        missing = True
         for index in TORCH_CUDA_INDEXES:
             say("packages", f"torch ({index.rsplit('/', 1)[-1]})")
-            if pip("torch", "--index-url", index) == 0:
-                installed = True
+            code, output = pip("torch", "--index-url", index)
+            if code == 0:
+                missing = False
                 break
-        if not installed:
-            say("packages", f"brak torch z obsługą CUDA dla Pythona {version} (koła są dla Pythona 3.12–3.15 z 64-bitowym Windows albo Linuksem)")
+            # Only "no build for this Python" goes on to the next index; any other failure is pip's own.
+            if not NOT_FOUND.search(output):
+                return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"
+        if missing:
+            say("packages", f"brak torch z obsługą CUDA dla Pythona {version} w indeksach PyTorch")
             return "PREP_TORCH_UNAVAILABLE"
     else:
         say("packages", "torch")
-        if pip("torch") != 0:
-            return "PREP_PIP_FAILED"
+        code, output = pip("torch")
+        if code != 0:
+            return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"
     say("packages", " ".join(TRAINING))
-    return None if pip(*TRAINING) == 0 else "PREP_PIP_FAILED"
+    code, output = pip(*TRAINING)
+    if code == 0:
+        return None
+    return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"
 
 
 def model(target, repo):
