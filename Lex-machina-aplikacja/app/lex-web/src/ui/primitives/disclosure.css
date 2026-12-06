@@ -1,0 +1,27 @@
+.lx-disclosure > .lx-disclosure-summary { cursor: pointer; list-style: none; }
+.lx-disclosure > .lx-disclosure-summary:focus-visible { outline: 2px solid var(--lx-focus, var(--lm-t20)); outline-offset: 2px; border-radius: var(--lx-radius-control); }
+.lx-disclosure > .lx-disclosure-summary[aria-disabled="true"] { color: var(--lx-muted, var(--lm-t4)); cursor: not-allowed; }
+
+.lx-disclosure > .lx-disclosure-control {
+  display: inline-flex;
+  list-style: none;
+  max-width: 100%;
+  text-align: start;
+  overflow-wrap: anywhere;
+  user-select: none;
+}
+.lx-disclosure-summary::-webkit-details-marker { display: none; }
+.lx-disclosure-chevron {
+  display: inline-block;
+  flex: none;
+  align-self: center;
+}
+.lx-disclosure-control:not([aria-disabled="true"]):hover { background: var(--lm-s14); }
+.lx-disclosure[open] > .lx-disclosure-control {
+  color: var(--lm-nav-accent, var(--lx-ink));
+  background: var(--lm-nav-selected, var(--lm-s14));
+}
+.lx-disclosure[open] > .lx-disclosure-control > .lx-disclosure-chevron,
+.lx-disclosure-chevron[data-open="true"] {
+  transform: rotate(180deg);
+}

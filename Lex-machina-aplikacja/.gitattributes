@@ -1,0 +1,7 @@
+# Skille mają sumy kontrolne (CHECKSUMS.sha256) z bajtów repozytorium. Checkout na Windows
+# (core.autocrlf w CI) zamieniał LF na CRLF i pakiet lex-mcp.mjs w instalatorze był
+# "NIEZGODNY z sumą kontrolną skilla". Pliki skilli są kopiowane bez zmian końców linii.
+Wersja?rozwojowa?rozpakowana/** -text
+# Bazy anonimizacji (PESEL, TERYT) czytane bajtowo: na Windows CRLF dawal "\r" w ostatnim
+# polu wiersza i gazetteer padal (ValueError w address_base.py) - bez zmian koncow linii.
+app/privacy/*.tsv -text

@@ -1,0 +1,273 @@
+import type { PiiKind, PiiSpan } from "./pseudonymizer.js";
+
+/**
+ * Deterministic detectors for identification numbers. Every number with a
+ * checksum is validated, so ordinary numbers (amounts, case numbers, article
+ * numbers) are not taken for identifiers; numbers without a checksum
+ * (KRS, birth date, registration plate, 9-digit phone) need their context word.
+ */
+
+function digits(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+function weighted(raw: string, weights: number[]): number {
+  return weights.reduce((sum, weight, index) => sum + weight * Number(raw[index]), 0);
+}
+
+export function validPesel(value: string): boolean {
+  const raw = digits(value);
+  if (!/^\d{11}$/.test(raw)) return false;
+  const month = Number(raw.slice(2, 4)) % 20;
+  const day = Number(raw.slice(4, 6));
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  return (10 - (weighted(raw, [1, 3, 7, 9, 1, 3, 7, 9, 1, 3]) % 10)) % 10 === Number(raw[10]);
+}
+
+/** Sex from a PESEL (10th digit: even = female), and its date of birth; null when the number is invalid. */
+export function peselFacts(value: string): { sex: "f" | "m"; birthDate: string } | null {
+  const raw = digits(value);
+  if (!validPesel(raw)) return null;
+  const monthCode = Number(raw.slice(2, 4));
+  const century = [1900, 2000, 2100, 2200, 1800][Math.floor(monthCode / 20)]!;
+  const year = century + Number(raw.slice(0, 2));
+  const month = String(monthCode % 20).padStart(2, "0");
+  return { sex: Number(raw[9]) % 2 === 0 ? "f" : "m", birthDate: `${year}-${month}-${raw.slice(4, 6)}` };
+}
+
+export function validNip(value: string): boolean {
+  const raw = digits(value);
+  if (!/^\d{10}$/.test(raw) || /^0{10}$/.test(raw)) return false;
+  return weighted(raw, [6, 5, 7, 2, 3, 4, 5, 6, 7]) % 11 === Number(raw[9]);
+}
+
+export function validRegon(value: string): boolean {
+  const raw = digits(value);
+  if (/^0+$/.test(raw)) return false;
+  if (raw.length === 9) {
+    return (weighted(raw, [8, 9, 2, 3, 4, 5, 6, 7]) % 11) % 10 === Number(raw[8]);
+  }
+  if (raw.length === 14) {
+    return validRegon(raw.slice(0, 9)) &&
+      (weighted(raw, [2, 4, 8, 5, 0, 9, 7, 3, 6, 1, 2, 4, 8]) % 11) % 10 === Number(raw[13]);
+  }
+  return false;
+}
+
+export function validIban(value: string): boolean {
+  let compact = value.replace(/[\s-]/g, "").toUpperCase();
+  if (/^\d{26}$/.test(compact)) compact = "PL" + compact;
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(compact)) return false;
+  if (compact.startsWith("PL") && compact.length !== 28) return false;
+  const rearranged = compact.slice(4) + compact.slice(0, 4);
+  let remainder = 0;
+  for (const char of rearranged) {
+    const code = /[A-Z]/.test(char) ? String(char.charCodeAt(0) - 55) : char;
+    for (const digit of code) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+function letterValue(char: string): number {
+  return /\d/.test(char) ? Number(char) : char.charCodeAt(0) - 55;
+}
+
+/** Polish ID card: ABC123456, first digit is the check digit. */
+export function validIdCard(value: string): boolean {
+  const compact = value.replace(/\s/g, "").toUpperCase();
+  if (!/^[A-Z]{3}\d{6}$/.test(compact)) return false;
+  const weights = [7, 3, 1, 9, 7, 3, 1, 7, 3];
+  const sum = [...compact].reduce((acc, char, index) => acc + weights[index]! * letterValue(char), 0);
+  return sum % 10 === 0;
+}
+
+/** Polish passport: AB1234567, first digit is the check digit. */
+export function validPassport(value: string): boolean {
+  const compact = value.replace(/\s/g, "").toUpperCase();
+  if (!/^[A-Z]{2}\d{7}$/.test(compact)) return false;
+  const weights = [7, 3, 9, 1, 7, 3, 1, 7, 3];
+  const values = [...compact].map(letterValue);
+  const check = values[2]!;
+  const sum = values.reduce((acc, item, index) => (index === 2 ? acc : acc + weights[index]! * item), 0);
+  return sum % 10 === check;
+}
+
+const LAND_REGISTRY_VALUES = "0123456789XABCDEFGHIJKLMNOPRSTUWYZ";
+
+/** Land and mortgage register number: WA1M/00012345/6. */
+export function validLandRegistry(value: string): boolean {
+  const match = /^([A-Z]{2}\d[A-Z])\/(\d{8})\/(\d)$/.exec(value.toUpperCase());
+  if (!match) return false;
+  const chars = [...(match[1]! + match[2]!)];
+  const weights = [1, 3, 7];
+  let sum = 0;
+  for (let index = 0; index < chars.length; index += 1) {
+    const valueOf = LAND_REGISTRY_VALUES.indexOf(chars[index]!);
+    if (valueOf < 0) return false;
+    sum += valueOf * weights[index % 3]!;
+  }
+  return sum % 10 === Number(match[3]);
+}
+
+export function validLuhn(value: string): boolean {
+  const raw = digits(value);
+  if (raw.length < 13 || raw.length > 19) return false;
+  let sum = 0;
+  for (let index = 0; index < raw.length; index += 1) {
+    let digit = Number(raw[raw.length - 1 - index]);
+    if (index % 2 === 1) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+  }
+  return sum % 10 === 0;
+}
+
+const MONTHS =
+  "stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia";
+const DATE = `(?:\\d{1,2}[.\\-/]\\d{1,2}[.\\-/](?:19|20)\\d{2}|\\d{1,2}\\s+(?:${MONTHS})\\s+(?:19|20)\\d{2}|(?:19|20)\\d{2}-\\d{2}-\\d{2})(?:\\s*r\\.)?`;
+
+// A town of one to three capitalised words: "Tarnowie", "Nowym Sączu", "Kędzierzynie-Koźlu",
+// "Nowym Mieście nad Wartą".
+const TOWN = `\\p{Lu}[\\p{L}-]+(?:\\s+(?:(?:nad|pod)\\s+)?\\p{Lu}[\\p{L}-]+){0,2}`;
+
+type Detector = {
+  kind: PiiKind;
+  regex: RegExp;
+  validate?: (value: string) => boolean;
+  // Capture group holding the identifier when the pattern includes context.
+  group?: number;
+};
+
+const DETECTORS: Detector[] = [
+  { kind: "PESEL", regex: /(?<![\d-])\d{11}(?![\d-])/g, validate: validPesel },
+  // Digits split by spaces or hyphens: "850 101 12345", "85 01 01 12345", a form
+  // with one digit per box ("8 5 0 1 0 1 1 2 3 4 5" after joining PDF text items).
+  {
+    kind: "PESEL",
+    regex: /(?<!\d[ \u00a0-]?)\d(?:[ \u00a0-]?\d){10}(?![ \u00a0-]?\d)/g,
+    validate: (value) => /[ \u00a0-]/.test(value) && validPesel(value)
+  },
+  // After its label a PESEL is masked also when its check digit fails (a typo or OCR still
+  // identifies the person; contract test 2026-11-08: "PESEL 44051401459" left in the clear).
+  { kind: "PESEL", regex: /\bPESEL\s*(?:nr\.?|numer)?\s*:?\s*(\d{11})(?!\d)/gu, group: 1 },
+  {
+    kind: "NIP",
+    regex: /(?<![\w-])(?:PL\s?)?(?:\d{3}-\d{3}-\d{2}-\d{2}|\d{3}-\d{2}-\d{2}-\d{3}|\d{3} \d{3} \d{2} \d{2}|\d{10})(?![\w-])/g,
+    validate: validNip
+  },
+  { kind: "REGON", regex: /(?<![\d-])(?:\d{9}|\d{14})(?![\d-])/g, validate: validRegon },
+  // After its label a REGON is masked also when its check digit fails (a typo in the
+  // document, an OCR misreading): "REGON: 284106330" next to the register's 384106330.
+  { kind: "REGON", regex: /\bREGON\s*(?:nr\.?|numer)?\s*:?\s*(\d{9}|\d{14})(?!\d)/g, group: 1 },
+  {
+    kind: "IBAN",
+    regex: /(?<![\w])(?:[A-Z]{2}\d{2}(?:[ -]?[A-Z0-9]{4}){2,7}(?:[ -]?[A-Z0-9]{1,4})?|\d{2}(?:[ -]?\d{4}){6})(?![\w])/g,
+    validate: validIban
+  },
+  { kind: "EMAIL", regex: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi },
+  {
+    kind: "PHONE",
+    // "(032) 250 56 13" (trunk zero), "32 250-56-13" (mixed separators).
+    regex: /(?<![\w+])(?:\+48[\s-]?)?(?:\d{3}[\s-]\d{3}[\s-]\d{3}|\(0?\d{2}\)\s?\d{3}[\s-]?\d{2}[\s-]?\d{2}|\d{2}[\s-]\d{3}[\s-]\d{2}[\s-]\d{2})(?!\d)/g
+  },
+  {
+    kind: "PHONE",
+    regex: /(?:tel\.?|telefon\w*|kom\.?|komórk\w*|fax)\s*(?:nr\.?\s*)?:?\s*((?:\+48\s?)?\d{9})(?!\d)/gi,
+    group: 1
+  },
+  // After "tel"/"fax" any grouping OCR leaves ("tel: 32250-56-13"): 9 digits, or 10 with a trunk zero.
+  {
+    kind: "PHONE",
+    regex: /(?:tel\.?|telefon\w*|kom\.?|komórk\w*|fax)\s*(?:nr\.?\s*)?:?\s*((?:\+48[\s-]?)?\(?\d[\d\s()-]{7,16}\d)(?![\d-])/gi,
+    group: 1,
+    validate: (value) => {
+      const digits = value.replace(/^\+48/u, "").replace(/\D/gu, "");
+      return digits.length === 9 || (digits.length === 10 && digits.startsWith("0"));
+    }
+  },
+  { kind: "PHONE", regex: /\+\d{2,3}[\s-]?\d{3}[\s-]?\d{3}[\s-]?\d{3,4}(?!\d)/g },
+  { kind: "ID_CARD", regex: /(?<![\w])[A-Z]{3}\s?\d{6}(?![\w])/g, validate: validIdCard },
+  // Named as an identity card ("nr dowodu ABC123456", "seria i numer"): masked also when its
+  // check digit is wrong (a typo or OCR still identifies the person).
+  {
+    kind: "ID_CARD",
+    regex: /(?:dow(?:ód|odu|odem|odzie)\s+osobist\p{L}*|nr\.?\s+dowodu|numer\s+dowodu|seri\p{L}*\s+i\s+(?:nr\.?|numer\p{L}*))\s*:?\s*(?:nr\.?\s*)?([A-Z]{3}\s?\d{6})(?![\w])/giu,
+    group: 1
+  },
+  { kind: "PASSPORT", regex: /(?<![\w])[A-Z]{2}\s?\d{7}(?![\w])/g, validate: validPassport },
+  { kind: "LAND_REGISTRY", regex: /(?<![\w])[A-Z]{2}\d[A-Z]\/\d{8}\/\d(?![\w])/g, validate: validLandRegistry },
+  // "KRS 0000 297714": the number is also written split after the leading zeros.
+  { kind: "KRS", regex: /\bKRS\s*(?:nr\.?|numer)?\s*:?\s*(\d{10}|\d{4}\s\d{6})(?!\d)/g, group: 1 },
+  // "wpisana do rejestru przedsiębiorców ... pod numerem 0000796445": a KRS number without
+  // its label (ten digits, leading zeros).
+  { kind: "KRS", regex: /\bpod\s+(?:nr\.?|numerem)\s*:?\s*(000\d{7})(?!\d)/giu, group: 1 },
+  // Bar and chamber register numbers identify an advocate or legal adviser: "KAT/ADW/544",
+  // "WAW/Adw/8925", "KR/RP/1234"; a bare "KAT 2575" only after the chamber (ORA, OIRP).
+  { kind: "BAR_NUMBER", regex: /(?<![\w/])[A-Z]{2,4}\/(?:ADW|Adw|adw|RP|Rp|rp|R|AP)\/\d{1,6}(?![\w/])/g },
+  {
+    kind: "BAR_NUMBER",
+    regex: /\b(?:ORA|OIRP|ORA\s+w\s+\p{L}+|OIRP\s+w\s+\p{L}+)(?:\s+\p{Lu}\p{L}+)?\s*,?\s*(?:nr\.?|numer)?\s*:?\s*([A-Z]{2,4}[\s/-]?\d{1,6})(?![\w/])/gu,
+    group: 1
+  },
+  {
+    kind: "BIRTH_DATE",
+    regex: new RegExp(
+      `(?:ur\\.|urodzon[aey]j?|urodzin|(?:data|dat[ąy])(?:\\s+i\\s+miejsc[ae])?\\s+(?:urodzenia|ur\\.))\\s*(?:się\\s*)?(?:dnia\\s*|w\\s+dniu\\s*)?:?\\s*(${DATE})`,
+      "giu"
+    ),
+    group: 1
+  },
+  // "urodzona w Gdańsku dnia 1.02.1990": the date after the place.
+  {
+    kind: "BIRTH_DATE",
+    regex: new RegExp(`(?:ur\\.|urodzon[aey]j?)\\s+w\\s+${TOWN}\\s*,?\\s*(?:dnia\\s*|w\\s+dniu\\s*)?(${DATE})`, "gu"),
+    group: 1
+  },
+  // Place of birth, also when the sentence recognizers are down: "ur. 12.03.1980 r. w Tarnowie",
+  // "urodzony w Nowym Sączu", "miejsce urodzenia: Kraków".
+  {
+    kind: "ADDRESS",
+    regex: new RegExp(`(?:ur\\.|urodzon[aey]j?)\\s+(?:(?:dnia\\s*)?${DATE}\\s*,?\\s*)?w\\s+(${TOWN})`, "gu"),
+    group: 1
+  },
+  {
+    kind: "ADDRESS",
+    regex: new RegExp(`(?:miejsce|miejscowość)\\s+urodzenia\\s*:?\\s*(${TOWN})`, "giu"),
+    group: 1
+  },
+  {
+    kind: "VEHICLE_PLATE",
+    regex: /(?:nr\.?\s+rej\.?|numer(?:ze|u)?\s+rejestracyjn\w*|tablic\w*\s+rejestracyjn\w*)\s*:?\s*([A-Z]{1,3}\s?[0-9A-Z]{4,5})(?![\w])/giu,
+    group: 1
+  },
+  {
+    kind: "PAYMENT_CARD",
+    regex: /(?<![\d])(?:[3-6]\d{3}(?:[ -]?\d{4}){2}[ -]?\d{1,7})(?![\d])/g,
+    validate: validLuhn
+  }
+];
+
+export function detectIdentifiers(text: string): PiiSpan[] {
+  const spans: PiiSpan[] = [];
+  for (const detector of DETECTORS) {
+    for (const match of text.matchAll(detector.regex)) {
+      const value = detector.group ? match[detector.group] : match[0];
+      if (!value || typeof match.index !== "number") continue;
+      const offset = detector.group ? match[0].lastIndexOf(value) : 0;
+      if (offset < 0) continue;
+      if (detector.validate && !detector.validate(value)) continue;
+      const start = match.index + offset;
+      spans.push({
+        start,
+        end: start + value.length,
+        kind: detector.kind,
+        value,
+        confidence: 1,
+        source: "AUTO"
+      });
+    }
+  }
+  return spans;
+}

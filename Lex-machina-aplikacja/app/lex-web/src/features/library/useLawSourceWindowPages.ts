@@ -1,0 +1,126 @@
+import { useEffect } from "react";
+import { getWindowPageRequests, sendWindowPage } from "../../api.js";
+import { desktopInvoke } from "./SnVerification.js";
+
+/**
+ * The pages a download needs from a source behind a check (RPO, Rzecznik Finansowy), read by that
+ * source's window of the application: the user's browser on the session the user opened there
+ * (user 2026-12-02: "pomimo otwarcia jest cały czas 0"). The window opens minimized when a page is
+ * needed and shows itself when the source asks the user to confirm.
+ */
+export const WINDOW_PAGE_SOURCES: Record<string, string> = {
+  "bip.brpo.gov.pl": "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779",
+  "rf.gov.pl": "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
+  // NIL shares its rulings "view only": the share link gives the guest session, then each PDF opens in
+  // NIL's viewer and its pages are read as pictures for OCR (user 2026-12-02).
+  "naczelnaizbalekarska.sharepoint.com": "https://naczelnaizbalekarska.sharepoint.com/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e"
+};
+
+// How long a reopened window may load before its page counts as refused: 8 × 5 s after the first wait.
+const LOAD_RETRIES = 8;
+const LOAD_RETRY_MS = 5000;
+
+const CHECK_PAGE = /_Incapsula_Resource|Incapsula incident|Please wait while your request is being verified/u;
+
+function decodeBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+}
+
+type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+type WindowPage = { status: number; contentType: string; body: string; error: string };
+
+/** One pass over the queued pages; `state.openHost` is the source the window was last opened on. */
+export async function serveWindowPages(
+  invoke: Invoke,
+  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean },
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+): Promise<void> {
+  const { requests } = await getWindowPageRequests();
+  for (const request of requests) {
+    if (state.stopped) break;
+    const start = WINDOW_PAGE_SOURCES[request.host];
+    if (!start) {
+      await sendWindowPage(request.id, { error: "UNKNOWN_HOST" });
+      continue;
+    }
+    const open = async (url = start) => {
+      await invoke("law_source_verification_open", { url, minimized: true });
+      state.openHost = request.host;
+      state.openUrl = url;
+      await wait(url === start ? 5000 : 8000);
+    };
+    try {
+      if (state.openHost !== request.host) await open();
+      // A page of a document in the source's viewer, as a picture: the viewer opens once per document.
+      const capture = request.capture
+        ? async () => {
+            if (state.openUrl !== request.url) await open(request.url);
+            return invoke("law_source_window_capture", { page: request.capture }) as Promise<WindowPage>;
+          }
+        : null;
+      const fetchPage = () => capture ? capture() : invoke("law_source_window_fetch", { url: request.url }) as Promise<WindowPage>;
+      // The one source window was moved to another source (NIL's folder, the user's button): the
+      // page is on another site, so the window goes back to this source once.
+      // A source behind a check (BIP RPO: Imperva) loads longer than the first wait: until it has
+      // loaded, the window is not yet on the source's site and the page is refused as another site.
+      // The window is then given time to load instead of being opened again (user 2026-12-03: the
+      // RPO window showed the decisions, but each page reopened it, so its load never finished).
+      const otherSite = (failure: unknown) => /LAW_SOURCE_URL_INVALID|LAW_SOURCE_VERIFICATION_WINDOW_MISSING/u.test(String(failure));
+      const page = await fetchPage().catch(async (failure: unknown) => {
+        if (!otherSite(failure)) throw failure;
+        await open();
+        for (let attempt = 0; ; attempt += 1) {
+          try {
+            return await fetchPage();
+          } catch (again) {
+            if (!otherSite(again) || attempt >= LOAD_RETRIES) throw again;
+            await wait(LOAD_RETRY_MS);
+          }
+        }
+      });
+      if (page.error) {
+        await sendWindowPage(request.id, { error: page.error });
+        continue;
+      }
+      const body = decodeBase64(page.body);
+      // The source asks the user to confirm: the window shows itself; the download waits for it.
+      if (/html/u.test(page.contentType) && CHECK_PAGE.test(new TextDecoder().decode(body.subarray(0, 20000)))) {
+        await invoke("verification_window_show", { kind: "law-source" }).catch(() => undefined);
+      }
+      await sendWindowPage(request.id, { status: page.status, contentType: page.contentType, body });
+    } catch (failure) {
+      state.openHost = null;
+      state.openUrl = null;
+      await sendWindowPage(request.id, { error: String(failure) });
+    }
+  }
+}
+
+export function useLawSourceWindowPages(enabled: boolean): void {
+  useEffect(() => {
+    const invoke = desktopInvoke();
+    if (!enabled || !invoke) return undefined;
+    const state: { openHost: string | null; openUrl: string | null; stopped: boolean } = { openHost: null, openUrl: null, stopped: false };
+    let busy = false;
+    const tick = async () => {
+      if (busy || state.stopped) return;
+      busy = true;
+      try {
+        await serveWindowPages(invoke, state);
+      } catch {
+        // The runtime is restarting or the user is not an administrator: try again on the next tick.
+      } finally {
+        busy = false;
+      }
+    };
+    const timer = window.setInterval(() => void tick(), 3000);
+    void tick();
+    return () => {
+      state.stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [enabled]);
+}

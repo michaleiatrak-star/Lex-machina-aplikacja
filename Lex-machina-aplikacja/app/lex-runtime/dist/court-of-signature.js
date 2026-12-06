@@ -1,0 +1,192 @@
+/** Repertories of Sąd Najwyższy (the sn.pl database). */
+export const SN_REPERTORIES = new Set([
+    "CSK", "CSKP", "KK", "NKK", "UK", "NSNC", "NSNU", "NKN", "CNP", "CNPP", "SDI", "ZK", "CZP", "KZP",
+    "UZP", "PZP", "NSNZP", "SNO", "DSI", "DSP", "CZ", "KO", "KSP", "NSW",
+    // Izba Pracy i Ubezpieczeń Społecznych (II PSKP 12/23, III USK 5/22, I PZ 3/21, II PK 1/18).
+    "PSK", "PSKP", "PZ", "PK", "PO", "USK", "USKP", "UZ", "UO",
+    // Izba Kontroli Nadzwyczajnej i Spraw Publicznych (I NSNc 5/21, I NSNk 2/22, II NSNp 3/23, I NO 1/20).
+    "NSNK", "NSNP", "NSK", "NO", "NW", "NWW", "NZP",
+    // Izba Karna, Wojskowa, Odpowiedzialności Zawodowej (II KZ 1/22, III KS 2/21, WZ 1/20, ZO 5/22).
+    "KZ", "KS", "WZ", "WK", "ZO", "ZZ", "ZP"
+]);
+// Izba Kontroli Nadzwyczajnej writes its repertories in mixed case ("I NSNc 5/21").
+const SN_MIXED_CASE = /^NSN(?:c|k|p|u|zp)$/u;
+const NSA = new Set(["OSK", "FSK", "GSK", "OZ", "FZ", "GZ", "OPS", "FPS", "GPS", "OW", "FW", "GW", "OPK", "FPK", "GPK"]);
+const COMMON = new Set([
+    "C", "Ca", "ACa", "ACz", "Cz", "Ns", "Nc", "Co", "Cps", "Nkd", "Nsm", "RC", "RCa", "RCz",
+    "GC", "GCo", "GNc", "GNs", "Ga", "Gz", "AGa", "AGz", "GU", "Gzt",
+    "K", "Ka", "Kz", "Kp", "Ko", "AKa", "AKz", "AKo", "W", "Wz", "Kop", "Kow",
+    "P", "Pa", "Pz", "Po", "APa", "APz", "U", "Ua", "Uz", "AUa", "AUz", "Nmo"
+]);
+const TK = new Set(["K", "P", "SK", "U", "Kp", "Kpt", "Pp", "Ts", "Tw", "S"]);
+// "II CSKP 89/26", "I SA/Wa 123/20", "KIO 512/25", "SK 3/20", "V ACa 12/2024".
+const SIGNATURE = /(?<![\p{L}\d])((?:[IVXL]{1,5}\s+)?([A-Z][A-Za-z]{0,5})(?:\/([A-Z][a-z]{1,2}))?\s+\d{1,6}\/\d{2,4})(?![\p{L}\d])/gu;
+export function courtOfSignature(value) {
+    const text = value.normalize("NFKC").replace(/\./g, "").replace(/\s+/g, " ").trim();
+    const match = /^(?:([IVXL]{1,5})\s+)?([A-Z][A-Za-z]{0,5})(?:\/([A-Z][a-z]{1,2}))?\s+\d{1,6}\/\d{2,4}$/u.exec(text);
+    if (!match)
+        return null;
+    const [, roman, repertory, seat] = match;
+    if (repertory === "KIO")
+        return "KIO";
+    // Wyższy Sąd Dyscyplinarny Adwokatury ("WSD 113/22"): its own portal, not sn.pl or SAOS.
+    if (!roman && repertory === "WSD")
+        return "DYSCYPLINARNY";
+    if (seat)
+        return /^SAB?$/.test(repertory) ? "NSA_WSA" : null;
+    if (NSA.has(repertory))
+        return "NSA_WSA";
+    if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase()))
+        return "SN";
+    if (roman && COMMON.has(repertory))
+        return "POWSZECHNY";
+    if (!roman && TK.has(repertory))
+        return "TK";
+    return null;
+}
+/** Signatures in free text (a query, a claim) with their courts. */
+export function signaturesIn(text) {
+    const found = [];
+    for (const match of text.normalize("NFKC").matchAll(SIGNATURE)) {
+        const signature = match[1].replace(/\s+/g, " ").trim();
+        const court = courtOfSignature(signature);
+        if (court && !found.some((item) => item.signature === signature))
+            found.push({ signature, court });
+    }
+    return found;
+}
+const WHERE = {
+    SN: {
+        label: "Sąd Najwyższy",
+        use: "verify_case_reference (courtFamily=SN); źródłem jest karta orzeczenia na sn.pl",
+        card: "https://www.sn.pl/pl/wyszukiwarka-orzeczen"
+    },
+    NSA_WSA: {
+        label: "NSA/WSA",
+        use: "search_case_law source=CBOSA albo cbosa_sprawdz_sygnature (snapshot, bez awansu)",
+        card: "https://orzeczenia.nsa.gov.pl/cbo/query"
+    },
+    POWSZECHNY: {
+        label: "sąd powszechny",
+        use: "sp_sprawdz_sygnature (Portal Orzeczeń; link do samego orzeczenia; sad=miasto.so rozstrzyga powtórzenia), SAOS tylko zastępczo",
+        card: "https://orzeczenia.ms.gov.pl"
+    },
+    KIO: { label: "Krajowa Izba Odwoławcza", use: "kio_sprawdz_sygnature (UZP)", card: "https://orzeczenia.uzp.gov.pl" },
+    TK: { label: "Trybunał Konstytucyjny", use: "tk_sprawdz_sygnature (karta sprawy IPO, OTK ZU; nie SAOS), a dokument sprawdź tk_pobierz", card: "https://ipo.trybunal.gov.pl" },
+    DYSCYPLINARNY: {
+        label: "Wyższy Sąd Dyscyplinarny Adwokatury",
+        use: "web_search (site:wsd.adwokatura.pl) i fetch_auxiliary_legal_source na stronie orzeczenia w portalu WSD; dyscyplinarne orzeczenia SN (SDI, DSI) przez verify_case_reference",
+        card: "https://wsd.adwokatura.pl"
+    }
+};
+// Courts each search source publishes.
+const COVERS = {
+    cbosa: ["NSA_WSA"],
+    kio: ["KIO"],
+    saos: ["SN", "POWSZECHNY", "KIO"],
+    sn: ["SN"],
+    sp: ["POWSZECHNY"],
+    tk: ["TK"]
+};
+/**
+ * A search for a signature in a source that does not publish its court:
+ * the redirect to the right source instead of a misleading "no hits".
+ */
+export function misroutedSignature(source, text) {
+    const covers = COVERS[source.toLowerCase()];
+    if (!covers)
+        return null;
+    const signatures = signaturesIn(text);
+    if (!signatures.length || signatures.some((item) => covers.includes(item.court)))
+        return null;
+    const { signature, court } = signatures[0];
+    const where = WHERE[court];
+    return {
+        status: "OUT_OF_SCOPE",
+        reason: "SIGNATURE_OF_OTHER_COURT",
+        signature,
+        court: where.label,
+        useInstead: where.use,
+        officialSearch: where.card,
+        note: `Sygnatura ${signature} należy do: ${where.label}. Źródło ${source} nie publikuje tych orzeczeń; brak trafień tutaj nic nie mówi o istnieniu orzeczenia.`
+    };
+}
+export function signatureRedirect(signature) {
+    const court = courtOfSignature(signature);
+    return court ? { court: WHERE[court].label, useInstead: WHERE[court].use, officialSearch: WHERE[court].card } : null;
+}
+/**
+ * Links that are not sources: a blob: address exists only in one browser tab;
+ * the old sn.pl PDF directory (/sites/orzecznictwo/Orzeczenia3/II CSKP 89-26.pdf)
+ * no longer serves decisions. The signature in an old PDF name is recovered.
+ */
+export function caseLinkProblem(value) {
+    const text = value.trim();
+    if (/^blob:/i.test(text))
+        return { kind: "BLOB" };
+    let url;
+    try {
+        url = new URL(text);
+    }
+    catch {
+        return null;
+    }
+    if (!/(^|\.)sn\.pl$/i.test(url.hostname) || !/\/sites\/orzecznictwo\//i.test(url.pathname))
+        return null;
+    const name = decodeURIComponent(url.pathname.split("/").pop() ?? "").replace(/\.(pdf|docx?|rtf)$/i, "");
+    const signature = /^(.*\S)\s+(\d{1,6})-(\d{2,4})(?:-\d+)?$/u.exec(name.replace(/_/g, " "));
+    const recovered = signature ? `${signature[1]} ${signature[2]}/${signature[3]}` : undefined;
+    return { kind: "SN_LEGACY_PDF", ...(recovered && courtOfSignature(recovered) === "SN" ? { signature: recovered } : {}) };
+}
+// Official case-law databases: the court's or the authority's own (sn.pl, CBOSA, the courts'
+// portal, TK, KIO, CURIA/EUR-Lex, the MS database of ECHR judgments, UODO). SAOS (an
+// aggregator), LEX, Legalis and other legal portals, law firms' pages and blogs are leads.
+const OFFICIAL_CASE_LAW_SOURCES = new Set(["sn", "cbosa", "sp", "tk", "kio", "eurlex", "etpcz", "uodo"]);
+const OFFICIAL_CASE_LAW_HOSTS = 
+// Disciplinary courts of the professions publish their own rulings (bar, legal advisers,
+// doctors, bailiffs, auditors, engineers): an official anchor, shown 🟨 without promotion.
+/(?:^|\.)(?:sn\.pl|wsd\.adwokatura\.pl|wsd\.kirp\.pl|nil\.org\.pl|komornik\.pl|pibr\.org\.pl|piib\.org\.pl|orzeczenia\.nsa\.gov\.pl|orzeczenia\.ms\.gov\.pl|orzeczenia\.[a-z-]+\.(?:so|sa|sr)\.gov\.pl|trybunal\.gov\.pl|ipo\.trybunal\.gov\.pl|orzeczenia\.uzp\.gov\.pl|curia\.europa\.eu|eur-lex\.europa\.eu|hudoc\.echr\.coe\.int|etpcz\.ms\.gov\.pl|uodo\.gov\.pl)$/iu;
+/** A tool call that reads an official case-law database (its signatures are an official anchor). */
+export function officialCaseLawCall(call) {
+    const input = (call.input ?? {});
+    if (typeof input.source === "string")
+        return OFFICIAL_CASE_LAW_SOURCES.has(input.source);
+    if (typeof input.url === "string") {
+        try {
+            return OFFICIAL_CASE_LAW_HOSTS.test(new URL(input.url).hostname);
+        }
+        catch {
+            return false;
+        }
+    }
+    return false;
+}
+/**
+ * A signature the case files cite as case law ("wyrok Sądu Apelacyjnego w … z dnia …, sygn. akt
+ * I ACa 12/24", "uchwała SN … III CZP 1/20"), not a proceeding of the case itself or of the
+ * client's other matters (a protocol, a summons, a decision issued to the party). Only cited
+ * rulings are looked up in SAOS; the parties' own proceedings are not published there (user
+ * report 2026-11-20: "SAOS (tekst orzeczeń z akt): XI P 27/26, VII P 94/25, VIII W 633/25").
+ */
+export function citedAsCaseLaw(text, signature) {
+    const flat = text.normalize("NFKC").replace(/\s+/gu, " ");
+    const escaped = signature.replace(/\s+/gu, " ").replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&").replace(/ /gu, "\\s+");
+    const pattern = new RegExp(escaped, "gu");
+    const RULING = /(?<![\p{L}])(?:wyrok\p{L}*|uchwał\p{L}*|postanowieni\p{L}*|orzeczeni\p{L}*)(?![\p{L}])/giu;
+    for (const match of flat.matchAll(pattern)) {
+        const before = flat.slice(Math.max(0, match.index - 160), match.index);
+        // The nearest ruling word before the signature, and what stands between them: a citation
+        // names the court or the date ("wyrok SA w Krakowie z dnia …, sygn."), a decision issued in the
+        // party's own proceeding names the case ("postanowienie w sprawie o …, sygn.").
+        const rulings = [...before.matchAll(RULING)];
+        const last = rulings.at(-1);
+        if (!last)
+            continue;
+        const tail = before.slice(last.index + last[0].length);
+        const courtOrDate = /(?<![\p{L}])(?:SN|NSA|WSA|SA|TK|Sąd\p{L}*\s+(?:Najwyższ|Apelacyjn|Okręgow|Rejonow|Administracyjn)\p{L}*|z\s+dnia\s+\d{1,2})/u.test(tail);
+        const ownProceeding = /(?<![\p{L}])(?:w\s+sprawie|spraw\p{L}*\s+o|w\s+postępowani\p{L}*|wydan\p{L}*\s+w|doręczon\p{L}*)/iu.test(tail);
+        if (courtOrDate && !ownProceeding)
+            return true;
+    }
+    return false;
+}

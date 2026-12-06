@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { resolveActByTitle } from "../src/core-law-verification.js";
+
+const act = (eli: string, title: string) => ({ eli, title, articleCount: 100 }) as never;
+const index = {
+  summaries: () => [
+    act("DU/2023/725", "Obwieszczenie Marszałka Sejmu z dnia 10 marca 2023 r. w sprawie ogłoszenia jednolitego tekstu ustawy o ochronie praw lokatorów, mieszkaniowym zasobie gminy i o zmianie Kodeksu cywilnego"),
+    act("DU/2026/1263", "Obwieszczenie Marszałka Sejmu z dnia 1 września 2026 r. w sprawie ogłoszenia jednolitego tekstu ustawy o podatku od towarów i usług"),
+    act("DU/2021/2076", "Ustawa z dnia 29 października 2021 r. o zmianie ustawy o podatku od towarów i usług oraz niektórych innych ustaw"),
+    act("DU/2024/1", "Obwieszczenie Marszałka Sejmu z dnia 2 stycznia 2024 r. w sprawie ogłoszenia jednolitego tekstu ustawy o ochronie konkurencji i konsumentów")
+  ]
+};
+
+// Live contract test 2026-12-03: "art. 6 ust. 4 ustawy o ochronie praw lokatorów mówi o zwrocie" left
+// the provision ⚠️ although the copy holds it; "ustawa o podatku od towarów i usług" named an amending act.
+describe("akt po tytule w kopii ELI", () => {
+  it("słowa zdania po nazwie aktu nie psują dopasowania", () => {
+    expect(resolveActByTitle(index, "ustawy o ochronie praw lokatorów mówi o zwrocie")).toBe("DU/2023/725");
+    expect(resolveActByTitle(index, "ustawy o podatku od towarów i usług nakłada")).toBe("DU/2026/1263");
+  });
+
+  it("ustawa zmieniająca tylko wtedy, gdy o zmianę chodzi", () => {
+    expect(resolveActByTitle(index, "ustawa o podatku od towarów i usług")).toBe("DU/2026/1263");
+    expect(resolveActByTitle(index, "ustawy o zmianie ustawy o podatku od towarów i usług")).toBe("DU/2021/2076");
+  });
+
+});

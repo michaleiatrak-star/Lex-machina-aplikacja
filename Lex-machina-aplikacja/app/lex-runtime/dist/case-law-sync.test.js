@@ -1,0 +1,357 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { CaseLawDatabase } from "./case-law-db.js";
+import { searchLocalDatabase } from "./case-law-search.js";
+import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter } from "./case-law-sync.js";
+const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-")));
+const now = () => new Date("2026-01-03T12:00:00Z");
+function spListing(day, ids, total) {
+    return `<span class="big_number">${total}</span>` + ids.map((id) => `<div class="single_result"><div class="title"><h4><a href="/details/$N/${id}">I C ${id}/25</a></h4><p>wyrok</p><p>Sąd Rejonowy w Testowie</p><p>Data orzeczenia: ${day}</p><p>Data publikacji: ${day}</p></div></div>`).join("");
+}
+/** A Portal Orzeczeń stand-in: two rulings on 2026-01-02, none on other days, text pages per id. */
+function spPortal(calls) {
+    return async (url) => {
+        calls.push(url);
+        if (url.includes("/content/"))
+            return new Response(`<div class="single_result">Treść orzeczenia ${url.split("/").pop()} ${"uzasadnienie ".repeat(10)}</div>Deklaracja dostępności`);
+        if (url === spSearchUrl("2026-01-02", "2026-01-02", 1))
+            return new Response(spListing("2026-01-02", ["1", "2"], 2));
+        if (url.includes("datapublikacji"))
+            return new Response(spListing("2026-01-02", ["1"], 1));
+        return new Response(url.includes("2026-01-01/2026-01-31") || url.includes("2026-01-01/2026-12-31") ? spListing("2026-01-02", ["1"], 2) : `<span class="big_number">0</span>`);
+    };
+}
+describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
+    it("przerwany przebieg wznawia się od zapisanego miejsca, a po komplecie dociąga tylko nowe", async () => {
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2026-01-01", page: 1, since: null, v: 2 });
+        const calls = [];
+        // One more request than before: the year is probed first (an empty year costs one request).
+        const first = await runAdapter(spAdapter, db, spPortal(calls), 5, 0, now);
+        expect(first.stored).toBe(1);
+        const second = await runAdapter(spAdapter, db, spPortal(calls), 20, 0, now);
+        expect(second.stored).toBe(1);
+        expect(db.count("SP")).toBe(2);
+        expect(db.state("SP")?.phase).toBe("INCREMENTAL");
+        const third = await runAdapter(spAdapter, db, spPortal(calls), 20, 0, now);
+        expect(third.stored).toBe(0);
+    });
+    it("to samo orzeczenie z drugiej oficjalnej bazy nie jest zapisywane drugi raz", () => {
+        const db = database();
+        const ctx = new SyncContext(db, (async () => new Response("")), 10, 0, now);
+        const card = { courtType: "ADMINISTRATIVE", division: null, signatures: ["II SA/Wa 1/25"], date: "2025-02-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, modified: null };
+        expect(ctx.store({ ...card, source: "CBOSA", sourceId: "A", court: "WSA w Warszawie", url: "https://orzeczenia.nsa.gov.pl/doc/A" }, "treść ".repeat(20))).toBe(true);
+        expect(ctx.store({ ...card, source: "SP", sourceId: "B", court: "WSA w Warszawie", url: "https://orzeczenia.ms.gov.pl/details/$N/B" }, "treść ".repeat(20))).toBe(false);
+        expect(ctx.duplicates).toBe(1);
+    });
+    it("WSD: numery ponad pierwszą stroną rejestru (nowe orzeczenia WSD) są pobierane", async () => {
+        const db = database();
+        // The register's first page shows numbers 1..3 (old WKD); the numbers run on to 47 with a few gaps.
+        const held = new Set(Array.from({ length: 47 }, (_, i) => i + 1).filter((n) => n !== 10 && n !== 31));
+        const fetcher = async (url) => {
+            if (url.endsWith("/rejestry/showMain/orzecznictwo-19"))
+                return new Response([1, 2, 3].map((n) => `<a href="https://wsd.adwokatura.pl/rejestry/show/orzeczenie-${n}">x</a>`).join(""));
+            const n = Number(/\/rejestry\/show\/(\d+)$/u.exec(url)?.[1]);
+            // An empty number is a page with the portal's menu ("Orzecznictwo") and no ruling.
+            if (!held.has(n))
+                return new Response('<ol class="breadcrumb">Orzecznictwo</ol><h1></h1><article>Orzecznictwo</article>');
+            return new Response(`<ol class="breadcrumb">Orzecznictwo</ol><h1>Orzeczenie WSD z dnia 12 lutego 2022 r.</h1><article>Orzecznictwo Sygnatura: WSD ${n}/21 Tagi treść ${"uzasadnienie ".repeat(20)}</article>`);
+        };
+        await runAdapter(wsdAdapter, db, fetcher, 500, 0, now);
+        expect(db.count("WSD")).toBe(45);
+    });
+    it("WSD: pobieranie od najnowszych numerów; zakres nie rośnie bez nowych orzeczeń; stary stan rosnący przejęty", async () => {
+        const held = new Set(Array.from({ length: 47 }, (_, i) => i + 1));
+        const asked = [];
+        const fetcher = async (url) => {
+            if (url.endsWith("/rejestry/showMain/orzecznictwo-19"))
+                return new Response('<a href="https://wsd.adwokatura.pl/rejestry/show/orzeczenie-3">x</a>');
+            const n = Number(/\/rejestry\/show\/(\d+)$/u.exec(url)?.[1]);
+            asked.push(n);
+            if (!held.has(n))
+                return new Response('<ol class="breadcrumb">Orzecznictwo</ol><h1></h1><article>Orzecznictwo</article>');
+            return new Response(`<ol class="breadcrumb">Orzecznictwo</ol><h1>Orzeczenie WSD z dnia 12 lutego 2022 r.</h1><article>Orzecznictwo Sygnatura: WSD ${n}/21 Tagi treść ${"uzasadnienie ".repeat(20)}</article>`);
+        };
+        // A small budget: the probe and the newest numbers only.
+        const db = database();
+        await runAdapter(wsdAdapter, db, fetcher, 20, 0, now);
+        const stored = db.count("WSD");
+        expect(stored).toBeGreaterThan(0);
+        for (const n of [43, 42, 41].slice(0, stored))
+            expect(db.has("WSD", String(n))).toBe(true);
+        expect(db.has("WSD", "1")).toBe(false);
+        expect(wsdAdapter.progress(db)).toMatch(/^pobieranie od najnowszych: nr \d+ \(zakres 1–63\)$/u);
+        // Further runs finish the walk down; with no new rulings the range stays where it was.
+        for (let run = 0; run < 6; run++)
+            await runAdapter(wsdAdapter, db, fetcher, 40, 0, now);
+        expect(db.count("WSD")).toBe(47);
+        expect(db.state("WSD")?.max).toBe(67);
+        expect(wsdAdapter.progress(db)).toMatch(/^pobrane w całości .*dociąganie nowych od nr 68$/u);
+        // A state saved by the former ascending walk: numbers below its `next` are not asked again.
+        const legacy = database();
+        legacy.saveState("WSD", { next: 30, max: 47, completedAt: null });
+        asked.length = 0;
+        await runAdapter(wsdAdapter, legacy, fetcher, 500, 0, now);
+        expect(asked.filter((n) => n < 30)).toEqual([]);
+        expect(legacy.count("WSD")).toBe(18);
+    });
+    it("izby: każda izba z liczbą orzeczeń, izby bez publikacji z powodem, strona orzeczeń jednej izby", () => {
+        const db = database();
+        const ctx = new SyncContext(db, (async () => new Response("")), 10, 0, now);
+        const gdansk = DISCIPLINARY_SEEDS.find((seed) => seed.id === "oirp-gdansk");
+        for (const n of [1, 2, 3]) {
+            ctx.store({ source: "OSD", sourceId: `g${n}`, court: gdansk.body, courtType: "DISCIPLINARY", division: null, signatures: [`D ${n}/22`], date: `2022-0${n}-01`, kind: "orzeczenie", judges: [], keywords: [], legalBases: [], summary: null, url: `https://oirp.gda.pl/${n}.pdf`, modified: null }, "treść ".repeat(30));
+        }
+        const bodies = sourceBodies(db, "OSD");
+        expect(bodies.find((item) => item.body === gdansk.body)).toMatchObject({ documents: 3, run: "OSD:oirp-gdansk" });
+        expect(bodies.filter((item) => item.notPublished)).toHaveLength(DISCIPLINARY_NOT_PUBLISHED.length);
+        expect(bodies.some((item) => /Izby Adwokackiej w Krakowie/u.test(item.body) && item.notPublished)).toBe(true);
+        // Two separate self-governments: 24 bar chambers, 19 chambers of legal advisers.
+        expect(bodies.filter((item) => item.group === "ADWOKACI")).toHaveLength(24);
+        expect(bodies.filter((item) => item.group === "RADCOWIE")).toHaveLength(19);
+        const page = db.list("OSD", gdansk.body, 0, 2);
+        expect(page.total).toBe(3);
+        expect(page.cards.map((card) => card.signatures[0])).toEqual(["D 3/22", "D 2/22"]);
+        expect(disciplinarySeedAdapter("oirp-gdansk")?.source).toBe("OSD:oirp-gdansk");
+        expect(disciplinarySeedAdapter("nie-ma")).toBeNull();
+    });
+    it("SN bez sesji z okna sn.pl czeka na potwierdzenie i niczego nie gubi", async () => {
+        const db = database();
+        const blocked = async () => new Response("<html>captcha</html>", { status: 403 });
+        const run = await runAdapter(snAdapter, db, blocked, 10, 0, now);
+        expect(run.waiting).toMatch(/oknie sn\.pl/u);
+        expect(run.error).toBeUndefined();
+        expect(snAdapter.progress(db)).toMatch(/czeka na potwierdzenie/u);
+    });
+    it("wyszukiwanie orzeczeń czyta najpierw bazę serwera", () => {
+        const db = database();
+        db.upsert({ source: "SP", sourceId: "X", court: "Sąd Okręgowy w Testowie", courtType: "COMMON", division: null, signatures: ["I C 5/25"], date: "2025-03-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://orzeczenia.ms.gov.pl/details/$N/X", modified: null }, "zachowek darowizna doliczenie ".repeat(5), []);
+        const result = searchLocalDatabase({ source: "SAOS", query: "zachowek darowizna" }, "zachowek darowizna", 5, db);
+        expect(result?.candidates[0]?.sourceUrl).toBe("https://orzeczenia.ms.gov.pl/details/$N/X");
+        expect(searchLocalDatabase({ source: "CBOSA", query: "zachowek" }, "zachowek", 5, db)).toBeNull();
+    });
+});
+describe("sądy dyscyplinarne izb: sygnatura i data z treści", () => {
+    it("sygnatura z treści, z etykiety albo z nazwy pliku; data tylko z nagłówka orzeczenia", async () => {
+        const { disciplinarySignature, rulingDate } = await import("./case-law-sync.js");
+        expect(disciplinarySignature("Pobierz PDF", "Sygn. akt OS 1/26 POSTANOWIENIE")).toBe("OS 1/26");
+        expect(disciplinarySignature("OSD 32 25")).toBe("OSD 32/25");
+        expect(disciplinarySignature("Pobierz PDF", "", "OS-1_26-an.pdf")).toBe("OS 1/26");
+        expect(rulingDate("POSTANOWIENIE z dnia (…) r. w składzie: … ustawy z dnia 6 lipca 1982 r.")).toBeNull();
+        expect(rulingDate("ORZECZENIE z dnia 14 maja 2024 r. w składzie")).toBe("2024-05-14");
+    });
+});
+describe("sądy dyscyplinarne izb: PDF wysłany jako application/octet-stream", () => {
+    it("plik rozpoznany po pierwszych bajtach trafia do odczytu PDF (OCR dla skanu)", async () => {
+        const { SyncContext, disciplinaryAdapter, DISCIPLINARY_SEEDS } = await import("./case-law-sync.js");
+        const fs = await import("node:fs");
+        const os = await import("node:os");
+        const path = await import("node:path");
+        const { CaseLawDatabase } = await import("./case-law-db.js");
+        const db = new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-osd-")));
+        const index = DISCIPLINARY_SEEDS.findIndex((seed) => seed.id === "oirp-rzeszow");
+        db.saveState("OSD", { seed: index, rounds: 0, lastRoundAt: null });
+        const pdf = new TextEncoder().encode("%PDF-1.4 skan");
+        const seen = [];
+        const ocr = { recognizePages: async (_data, pages) => { seen.push(pages); return pages.map((page) => ({ page, text: "ORZECZENIE Sygn. akt OSD 39/21 z dnia 12 maja 2021 r. w składzie" })); } };
+        const fetcher = (async (url) => {
+            if (url.includes("item.php"))
+                return new Response(pdf, { headers: { "content-type": "application/octet-stream" } });
+            return new Response('<a href="/item.php?id=1240">OSD 39 21</a>', { headers: { "content-type": "text/html" } });
+        });
+        const extractor = await import("./pdf-text-extractor.js");
+        const original = extractor.LocalPdfTextExtractor.prototype.extract;
+        extractor.LocalPdfTextExtractor.prototype.extract = async () => ({ text: "", pages: 1, bytes: pdf.length, pageTexts: [""] });
+        try {
+            const ctx = new SyncContext(db, fetcher, 2, 0, () => new Date("2026-11-14T00:00:00Z"), ocr);
+            await disciplinaryAdapter.run(ctx);
+        }
+        finally {
+            extractor.LocalPdfTextExtractor.prototype.extract = original;
+        }
+        expect(seen).toEqual([[1]]);
+        expect(db.count("OSD")).toBe(1);
+    });
+});
+describe("NIL na sesji użytkownika i tekst DOCX", () => {
+    it("DOCX: tekst z word/document.xml; NIL bez sesji z okna czeka, nie pobiera", async () => {
+        const { docxText, nilAdapter, runAdapter } = await import("./case-law-sync.js");
+        const docx = Buffer.from("UEsDBBQAAAAIACx0bl3HHBc8CgAAAAgAAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbLMJqSxILda3AwBQSwMEFAAAAAgALHRuXVBLvCF2AAAAsAAAABEAAAB3b3JkL2RvY3VtZW50LnhtbLMpt0rJTy7NTc0rsbMpt0rKT6kE0QUgoghElNj5B0W5Oke5+nm6KgRXpufpKSRmlyj4BfsoBKUW6CkY6xuZ2OiD1IHIIjBZgG5ElUJKXmaigrlCbmJRcqKCkYGRiUKRnkK5QnH20abElKrMVCxG6MOco4/kRgBQSwECFAMUAAAACAAsdG5dxxwXPAoAAAAIAAAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUAxQAAAAIACx0bl1QS7whdgAAALAAAAARAAAAAAAAAAAAAACAATsAAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAgACAIAAAADgAAAAAAA=", "base64");
+        expect(docxText(new Uint8Array(docx))).toContain("NSL Rep. 3/24");
+        // The share link answers 403: no guest session, the run waits for the user's window.
+        const refused = (async () => new Response("", { status: 403 }));
+        const run = await runAdapter(nilAdapter, database(), refused, 10, 0, now);
+        expect(run.waiting).toMatch(/folderu NIL/u);
+        expect(run.requests).toBe(1);
+    });
+    it("NIL bez okna: sesja gościa z linku udostępniającego, potem foldery i pliki", async () => {
+        const { nilAdapter, runAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        const seen = [];
+        const fetcher = (async (url, init) => {
+            seen.push(`${url} ${init.headers.cookie ?? "-"}`);
+            if (url.includes("/:f:/s/POS/"))
+                return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+            if (url.endsWith("/sites/POS/x"))
+                return new Response("<html></html>");
+            if (url.includes("/Folders?"))
+                return Response.json({ value: [] });
+            if (url.includes("/Files?") && url.includes("NSL"))
+                return Response.json({ value: [{ Name: "NSL Rep. 3-24.docx", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/NSL/NSL Rep. 3-24.docx" }] });
+            if (url.includes("/Files?"))
+                return Response.json({ value: [] });
+            return new Response(new Uint8Array([1, 2, 3]));
+        });
+        const run = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+        expect(run.waiting).toBeUndefined();
+        expect(run.error).toBeUndefined();
+        expect(db.count("NIL")).toBe(1);
+        expect(seen.filter((line) => line.includes("/_api/")).every((line) => line.endsWith("FedAuth=gosc"))).toBe(true);
+    });
+});
+describe("NIL: folder tylko do podglądu", () => {
+    it("pobranie pliku 403: wpis z nazwą i odnośnikiem bez treści, bez czekania na okno", async () => {
+        const { nilAdapter, runAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        const fetcher = (async (url) => {
+            if (url.includes("/:f:/s/POS/"))
+                return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+            if (url.endsWith("/sites/POS/x"))
+                return new Response("<html></html>");
+            if (url.includes("/Folders?"))
+                return Response.json({ value: [] });
+            if (url.includes("/Files?") && url.includes("OSL"))
+                return Response.json({ value: [{ Name: "OSL - 0025-25.pdf", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/OSL/OSL - 0025-25.pdf" }] });
+            if (url.includes("/Files?"))
+                return Response.json({ value: [] });
+            return new Response("<m:error>Access is denied.</m:error>", { status: 403 });
+        });
+        const run = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+        expect(run.waiting).toBeUndefined();
+        expect(run.error).toBeUndefined();
+        expect(db.count("NIL")).toBe(1);
+        expect(nilAdapter.progress(db)).toMatch(/tylko do podglądu/u);
+    });
+});
+describe("NIL: PDF z podglądu przez OCR", () => {
+    it("bez okna PDF czeka; z oknem strony podglądu idą do OCR, a wpis dostaje treść", async () => {
+        const { nilAdapter, runAdapter, setCaseLawImageOcr } = await import("./case-law-sync.js");
+        const pages = await import("./eli/law-source-window-pages.js");
+        const db = database();
+        const fetcher = (async (url) => {
+            if (url.includes("/:f:/s/POS/"))
+                return new Response("", { status: 302, headers: { location: "https://naczelnaizbalekarska.sharepoint.com/sites/POS/x", "set-cookie": "FedAuth=gosc; path=/" } });
+            if (url.endsWith("/sites/POS/x"))
+                return new Response("<html></html>");
+            if (url.includes("/Folders?"))
+                return Response.json({ value: [] });
+            if (url.includes("/Files?") && url.includes("NSL"))
+                return Response.json({ value: [{ Name: "NSL - 0069-25.pdf", ServerRelativeUrl: "/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/NSL/NSL - 0069-25.pdf", UniqueId: "da88" }] });
+            if (url.includes("/Files?"))
+                return Response.json({ value: [] });
+            return new Response("denied", { status: 403 });
+        });
+        const seen = [];
+        setCaseLawImageOcr({ recognizeImage: async (data) => ({ page: 1, text: `strona ${data[0]} orzeczenie Naczelnego Sądu Lekarskiego w sprawie przewinienia zawodowego` }) });
+        try {
+            const first = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+            expect(first.waiting).toBeUndefined();
+            expect(nilAdapter.progress(db)).toMatch(/PDF czekające na okno NIL w aplikacji komputerowej 1/u);
+            // The desktop window serves the viewer's pages: two pages, then the document ends.
+            const nil = "naczelnaizbalekarska.sharepoint.com";
+            pages.windowPageRequests(nil);
+            const serving = setInterval(() => {
+                for (const request of pages.windowPageRequests(nil)) {
+                    expect(request.url).toContain("embed.aspx?UniqueId=da88");
+                    seen.push(request.capture ?? 0);
+                    pages.resolveWindowPage(request.id, { status: 200, contentType: "image/png; pages=2; page=" + request.capture, body: new Uint8Array([request.capture ?? 0]) });
+                }
+            }, 5);
+            const second = await runAdapter(nilAdapter, db, fetcher, 50, 0, now);
+            clearInterval(serving);
+            expect(second.stored).toBe(1);
+            expect(seen).toEqual([1, 2]);
+            expect(nilAdapter.progress(db)).toMatch(/odczytane z podglądu przez OCR 1/u);
+            expect(nilAdapter.progress(db)).not.toMatch(/czekające/u);
+        }
+        finally {
+            setCaseLawImageOcr(null);
+        }
+    });
+});
+describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
+    it("RPO bez sesji czeka; sygnatury URE i RPO rozpoznawane", async () => {
+        const { rpoAdapter, runAdapter, authoritySignature } = await import("./case-law-sync.js");
+        const run = await runAdapter(rpoAdapter, database(), (async () => { throw new Error("bez sesji nic nie pobieramy"); }), 10, 0, now);
+        expect(run.waiting).toMatch(/BIP RPO/u);
+        expect(authoritySignature("(629 KB) Ciepło 289/2026 1 października 2026")).toBe("Ciepło 289/2026");
+        expect(authoritySignature("EE 282/2025 23 grudnia 2025")).toBe("EE 282/2025");
+        expect(authoritySignature("Minister Zdrowia VII.501.12.2025 2025-03-01")).toBe("VII.501.12.2025");
+    });
+    it("RPO bez żadnego dokumentu nie jest „pobrane w całości” (user 2026-12-03)", async () => {
+        const { rpoAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        db.saveState("RPO", { completedAt: "2026-12-02T10:00:00.000Z" });
+        expect(rpoAdapter.progress(db)).toMatch(/^nie rozpoczęto/u);
+    });
+});
+describe("czat czyta bazę serwera: źródło BAZA i pełny tekst", () => {
+    it("BAZA zwraca orzeczenia sądów dyscyplinarnych z kartą i bazą; tekst do doczytania po sygnaturze", async () => {
+        const { setSharedCaseLawDatabase } = await import("./case-law-db.js");
+        const { caseTextPortion } = await import("./case-law-texts.js");
+        const db = database();
+        db.upsert({ source: "OSD", sourceId: "K1", court: "Okręgowy Sąd Dyscyplinarny OIRP w Kielcach", courtType: "DISCIPLINARY", division: null, signatures: ["OSD 40/22"], date: "2022-11-10", kind: "orzeczenie", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.oirpkielce.pl/x/OSD_40-XI-22.pdf", modified: null }, "tajemnica zawodowa radcy prawnego naruszenie ".repeat(5), []);
+        const baza = searchLocalDatabase({ source: "BAZA", query: "tajemnica zawodowa" }, "tajemnica zawodowa", 5, db);
+        expect(baza?.candidates[0]).toMatchObject({ database: "OSD", sourceUrl: "https://www.oirpkielce.pl/x/OSD_40-XI-22.pdf" });
+        expect(searchLocalDatabase({ source: "BAZA", query: "tajemnica zawodowa", bases: ["NIL"] }, "tajemnica zawodowa", 5, db)).toBeNull();
+        expect(searchLocalDatabase({ source: "SAOS", query: "tajemnica zawodowa" }, "tajemnica zawodowa", 5, db)).toBeNull();
+        setSharedCaseLawDatabase(db);
+        try {
+            expect(JSON.parse(caseTextPortion("OSD 40/22", 0))).toMatchObject({ status: "OK", source: "OSD" });
+        }
+        finally {
+            setSharedCaseLawDatabase(null);
+        }
+    });
+});
+describe("KNF, UKE, RIO, KRRiT, RF: sygnatury i daty urzędów", () => {
+    it("numer uchwały RIO, znak sprawy UKE, data z linii miejscowości; RF bez sesji czeka", async () => {
+        const { authoritySignature, letterDate, rfAdapter, runAdapter, CASE_LAW_ADAPTERS } = await import("./case-law-sync.js");
+        expect(authoritySignature("Garwolin (gmina) Uchwała Kolegium Nr 23.284.2026 z dnia 3 listopada 2026 r.")).toBe("Nr 23.284.2026");
+        expect(authoritySignature("dr.wwm.6171.21.2026.91.PDF")).toBe("DR.WWM.6171.21.2026");
+        expect(letterDate("PREZES UKE Warszawa, dnia 12 sierpnia 2026 r. DR.WWM.6171.21.2026 DECYZJA ... wniosku z dnia 9 listopada 2023 r.")).toBe("2026-08-12");
+        // The archive answers without the window; rf.gov.pl itself waits for the user's session.
+        const rfDb = database();
+        const archive = (async (url) => {
+            if (!url.startsWith("https://archiwum.rf.gov.pl/"))
+                throw new Error("bez sesji nic nie pobieramy z rf.gov.pl");
+            if (url.endsWith(".pdf"))
+                return new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } });
+            return new Response('<a href="/wp-content/uploads/2023/12/Poglad-1.pdf">Istotny pogląd Rzecznika Finansowego</a>', { headers: { "content-type": "text/html" } });
+        });
+        const run = await runAdapter(rfAdapter, rfDb, archive, 10, 0, now);
+        expect(run.error).toBeUndefined();
+        expect(run.waiting).toMatch(/Rzecznika Finansowego/u);
+        expect(rfDb.count("RF")).toBe(1);
+        expect(CASE_LAW_ADAPTERS.map((adapter) => adapter.source)).toEqual(expect.arrayContaining(["KNF", "UKE", "RIO", "KRRIT", "RF"]));
+    });
+});
+describe("biblioteka orzeczeń w czacie obejmuje bazę serwera", () => {
+    it("search_case_law_library zwraca orzeczenie z bazy serwera także przy wyłączonej bibliotece", async () => {
+        const { setSharedCaseLawDatabase } = await import("./case-law-db.js");
+        const db = database();
+        db.upsert({ source: "KNF", sourceId: "kary-2025", court: "Komisja Nadzoru Finansowego", courtType: "AUTHORITY", division: null, signatures: ["Wykaz kar nałożonych przez KNF w 2025"], date: null, kind: "wykaz kar", judges: [], keywords: [], legalBases: [], summary: null, url: "https://knf.gov.pl/knf/pl/komponenty/img/kary_KNF_2025.pdf", modified: null }, "kara pieniężna nałożona na dom maklerski ".repeat(5), []);
+        setSharedCaseLawDatabase(db);
+        try {
+            const { searchCaseLawLibraryForTest } = await import("./verification-tool-runtime.js");
+            const result = JSON.parse(searchCaseLawLibraryForTest({ query: "dom maklerski" }));
+            expect(result.status).toBe("FOUND");
+            expect(result.entries[0]).toMatchObject({ database: "KNF" });
+        }
+        finally {
+            setSharedCaseLawDatabase(null);
+        }
+    });
+});

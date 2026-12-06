@@ -1,0 +1,354 @@
+import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
+import { Checkbox, SelectField, TextInput, Button } from "../../ui/primitives/controls";
+import { t } from "../../i18n";
+import { CaseRename } from "./CaseRename";
+import {
+  useEffect,
+  useMemo,
+  useState
+} from "react";
+import {
+  apiBase,
+  archiveCase,
+  createCase,
+  deleteCase,
+  listCases,
+  renameCase,
+  unarchiveCase,
+  type AuthenticatedUser,
+  type CaseListItem
+} from "../../api.js";
+import {
+  labelForSkill,
+  setCaseTypeExecutionSkills,
+  type PublicSkillDescriptor
+} from "../chat/chat-routing.js";
+import "./case-controls.css";
+
+const KNOWN_EXECUTION_SKILLS = new Set([
+  "analiza-sadowa-v6",
+  "analizator-dowodow-v3",
+  "analizator-przepisow-v2",
+  "analizator-umow-v1",
+  "chronologia-sprawy-v1",
+  "orzeczenia-sadowe-v2",
+  "pisma-procesowe-v3",
+  "pisma-proste-v2",
+  "przesluchanie-swiadkow-v2-min90",
+  "przewodnik-prawny-v2",
+  "raport-klienta-v1",
+  "raport-sytuacyjny-v2"
+]);
+
+function isExecutionSkill(skill: PublicSkillDescriptor): boolean {
+  return (
+    skill.category === "execution" ||
+    skill.type?.toLowerCase().startsWith("executive-") === true ||
+    KNOWN_EXECUTION_SKILLS.has(skill.name)
+  );
+}
+
+export default function CaseControls({
+  user,
+  onCasesChanged
+}: {
+  user: AuthenticatedUser;
+  onCasesChanged: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [caseTypeSkills, setCaseTypeSkills] = useState<string[]>([]);
+  const [skills, setSkills] = useState<PublicSkillDescriptor[]>([]);
+  const [cases, setCases] = useState<CaseListItem[]>([]);
+  const [selectedCaseId, setSelectedCaseId] = useState("");
+  const [newCaseName, setNewCaseName] = useState("");
+  const [deletePhrase, setDeletePhrase] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const matterCases = useMemo(
+    () => cases.filter((item) => item.caseKind !== "FIRM_KNOWLEDGE"),
+    [cases]
+  );
+  const selectedCase = useMemo(
+    () => matterCases.find((item) => item.caseId === selectedCaseId),
+    [matterCases, selectedCaseId]
+  );
+  const executionSkills = useMemo(
+    () => skills
+      .filter(isExecutionSkill)
+      .sort((left, right) =>
+        labelForSkill(left.name).localeCompare(
+          labelForSkill(right.name),
+          "pl"
+        )
+      ),
+    [skills]
+  );
+  const automaticCaseType = caseTypeSkills.length === 0;
+
+  async function refreshCases(preferred?: string): Promise<void> {
+    const response = await listCases();
+    setCases(response.cases);
+    const matters = response.cases.filter(
+      (item) => item.caseKind !== "FIRM_KNOWLEDGE"
+    );
+    const next =
+      matters.find((item) => item.caseId === preferred) ??
+      matters.find((item) => !item.archivedAt) ??
+      matters[0];
+    setSelectedCaseId(next?.caseId ?? "");
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      listCases(),
+      fetch(`${apiBase()}/api/skills`, {
+        headers: { Accept: "application/json" }
+      }).then(async (response) => {
+        if (!response.ok) throw new Error(`HTTP_${response.status}`);
+        return await response.json() as { skills?: PublicSkillDescriptor[] };
+      })
+    ])
+      .then(([caseResponse, skillResponse]) => {
+        if (cancelled) return;
+        setCases(caseResponse.cases);
+        const matters = caseResponse.cases.filter(
+          (item) => item.caseKind !== "FIRM_KNOWLEDGE"
+        );
+        const next =
+          matters.find((item) => !item.archivedAt) ?? matters[0];
+        setSelectedCaseId(next?.caseId ?? "");
+        if (Array.isArray(skillResponse.skills)) {
+          setSkills(skillResponse.skills);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setMessage(error instanceof Error ? error.message : String(error));
+        }
+      });
+    return () => {
+      cancelled = true;
+      setCaseTypeExecutionSkills([]);
+    };
+  }, []);
+
+  useEffect(() => {
+    setCaseTypeExecutionSkills(caseTypeSkills);
+  }, [caseTypeSkills]);
+
+  useEffect(() => {
+    setDeletePhrase("");
+    setDeletePassword("");
+  }, [selectedCase?.caseId, selectedCase?.displayName]);
+
+  function toggleCaseTypeSkill(name: string): void {
+    setCaseTypeSkills((current) =>
+      current.includes(name)
+        ? current.filter((item) => item !== name)
+        : [...current, name].slice(0, 8)
+    );
+  }
+
+  async function runCaseAction(action: () => Promise<unknown>, success: string): Promise<void> {
+    setBusy(true);
+    setMessage("");
+    try {
+      await action();
+      await refreshCases(selectedCaseId);
+      onCasesChanged();
+      setMessage(success);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="case-controls" aria-label={t("Typ i sterowanie sprawą")}>
+      <div className="case-controls-primary">
+        <div className="case-type-picker" aria-label={t("Typ sprawy według skilli wykonawczych")}>
+          <Button variant="custom"
+            type="button"
+            className={automaticCaseType ? "case-type-auto selected" : "case-type-auto"}
+            onClick={() => setCaseTypeSkills([])}
+            aria-pressed={automaticCaseType}
+          >
+            {t("Automatyczny")}
+          </Button>
+          <div className="case-type-chips">
+            {executionSkills.map((skill) => {
+              const checked = caseTypeSkills.includes(skill.name);
+              return (
+                <label
+                  key={skill.name}
+                  className={checked ? "case-type-chip selected" : "case-type-chip"}
+                >
+                  <Checkbox
+                    checked={checked}
+                    onChange={() => toggleCaseTypeSkill(skill.name)}
+                  />
+                  <span>{labelForSkill(skill.name)}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+        <small>
+          {automaticCaseType
+            ? t("Automatyczny: system dobiera równolegle potrzebne skille wykonawcze i wszystkie pasujące dziedziny prawa dla każdej wiadomości.")
+            : t("Priorytetowe skille ({count}): {value}. Automatyczny routing może nadal dołożyć kolejne skille i dodatkowe domeny DR.", { count: caseTypeSkills.length, value: caseTypeSkills.map(labelForSkill).join(", ") })}
+        </small>
+      </div>
+
+      <Button variant="custom"
+        type="button"
+        className="case-controls-toggle"
+        onClick={() => setExpanded((value) => !value)}
+        aria-expanded={expanded}
+      >
+        {expanded ? t("Ukryj sterowanie sprawą") : t("Sterowanie sprawą")}
+      </Button>
+
+      {expanded ? (
+        <div className="case-controls-panel">
+          <div className="case-controls-row">
+            <label>
+              {t("Wybierz sprawę")}
+              <SelectField
+                value={selectedCaseId}
+                onChange={(event) => setSelectedCaseId(event.target.value)}
+              >
+                <option value="">{t("— Wybierz sprawę —")}</option>
+                {matterCases.map((item) => (
+                  <option key={item.caseId} value={item.caseId}>
+                    {item.displayName || item.caseId}
+                    {item.archivedAt ? " · ARCHIWALNA (tylko odczyt)" : ""}
+                  </option>
+                ))}
+              </SelectField>
+            </label>
+            <label>
+              {t("Nowa sprawa")}
+              <TextInput
+                value={newCaseName}
+                maxLength={160}
+                placeholder={t("Nazwa sprawy")}
+                onChange={(event) => setNewCaseName(event.target.value)}
+              />
+            </label>
+            <Button
+              type="button"
+              disabled={busy}
+              onClick={() =>
+                void runCaseAction(
+                  async () => {
+                    const created = await createCase(newCaseName.trim() || undefined);
+                    setNewCaseName("");
+                    setSelectedCaseId(created.caseId);
+                  },
+                  t("Utworzono sprawę.")
+                )
+              }
+            >
+              {t("Utwórz sprawę")}
+            </Button>
+          </div>
+
+          {selectedCase ? (
+            <>
+              <div className="case-controls-row">
+                <CaseRename
+                  key={selectedCase.caseId}
+                  name={selectedCase.displayName}
+                  disabled={busy}
+                  buttonText={t("Zmień nazwę")}
+                  onRename={selectedCase.role === "OWNER" && !selectedCase.archivedAt ? async (name) => {
+                    const renamed = await renameCase(selectedCase.caseId, name);
+                    setCases((current) => current.map((item) => item.caseId === renamed.caseId ? renamed : item));
+                    setMessage(t("Zmieniono nazwę sprawy."));
+                    onCasesChanged();
+                  } : undefined}
+                >
+                  {(trigger) => <>{selectedCase.displayName} {trigger}</>}
+                </CaseRename>
+                {selectedCase.archivedAt ? (
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runCaseAction(
+                        () => unarchiveCase(selectedCase.caseId),
+                        t("Przywrócono sprawę z archiwum.")
+                      )
+                    }
+                  >
+                    {t("Przywróć z archiwum")}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      void runCaseAction(
+                        () => archiveCase(selectedCase.caseId),
+                        t("Zarchiwizowano sprawę.")
+                      )
+                    }
+                  >
+                    {t("Archiwizuj sprawę")}
+                  </Button>
+                )}
+              </div>
+
+              {selectedCase.role === "OWNER" && user.appRole === "ADMIN" ? (
+                <Disclosure className="case-controls-danger">
+                  <DisclosureSummary>{t("Trwałe usunięcie sprawy")}</DisclosureSummary>
+                  <p>
+                    {t("Wpisz USUŃ i podaj aktualne hasło, aby odblokować operację.")}
+                  </p>
+                  <div className="case-controls-row">
+                    <TextInput
+                      value={deletePhrase}
+                      placeholder={t("Wpisz USUŃ")}
+                      onChange={(event) => setDeletePhrase(event.target.value)}
+                    />
+                    <TextInput
+                      type="password"
+                      value={deletePassword}
+                      placeholder={t("Aktualne hasło")}
+                      autoComplete="current-password"
+                      onChange={(event) => setDeletePassword(event.target.value)}
+                    />
+                    <Button variant="custom"
+                      type="button"
+                      className="case-controls-delete"
+                      disabled={
+                        busy ||
+                        deletePhrase !== "USUŃ" ||
+                        !deletePassword
+                      }
+                      onClick={() =>
+                        void runCaseAction(
+                          () => deleteCase(selectedCase.caseId, deletePassword),
+                          t("Usunięto sprawę trwale.")
+                        )
+                      }
+                    >
+                      {t("Usuń sprawę trwale")}
+                    </Button>
+                  </div>
+                </Disclosure>
+              ) : null}
+            </>
+          ) : null}
+
+          {message ? <small className="case-controls-message">{message}</small> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}

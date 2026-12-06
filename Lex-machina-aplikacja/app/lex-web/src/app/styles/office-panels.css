@@ -1,0 +1,276 @@
+/* Shared presentation for the dashboard, calendar and invoice workspace. */
+.lex-office {
+  min-width: 0;
+  color: var(--lm-t2);
+}
+
+.lex-office .lx-panel h2 {
+  margin: 0;
+}
+
+.lex-office .lx-panel > p:not(.eyebrow, .chat-error),
+.lex-office .field-help {
+  color: var(--lm-t4);
+}
+
+.lex-office :is(.eyebrow, .lex-calendar-weekday) {
+  color: var(--lm-t4);
+}
+
+.lex-office-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lx-space-3);
+  margin-bottom: 16px;
+}
+
+.lex-office-heading .chat-form-row {
+  flex-wrap: wrap;
+}
+
+.lex-office-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.lex-office .matter-schedule-list {
+  gap: 0;
+  margin-top: 0;
+}
+
+.lex-office .matter-schedule-item {
+  padding: var(--lx-space-3) 0;
+  border: 0;
+  border-top: 1px solid var(--lx-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+.lex-office .lex-calendar-head {
+  flex-wrap: nowrap;
+  gap: var(--lx-space-2);
+  margin: 0;
+}
+
+.lex-office .lex-calendar-head h2 {
+  min-width: min(100%, 150px);
+  font-size: var(--lx-text-section);
+}
+
+.lex-office .lex-calendar-grid {
+  grid-template-rows: auto;
+  grid-auto-rows: 76px;
+}
+
+.lex-office .lex-calendar-day {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--lx-space-1);
+  padding: var(--lx-space-1-5);
+  overflow: hidden;
+  border-color: var(--lm-l3);
+  border-radius: var(--lx-radius-3);
+  background: var(--lm-s1);
+}
+
+.lex-calendar-day-number {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  line-height: 1.2;
+}
+
+.lex-calendar-day-overflow {
+  color: var(--lm-t4);
+  font-size: .72rem;
+}
+
+.lex-calendar-previews {
+  display: grid;
+  gap: var(--lx-space-0-75);
+}
+
+.lex-calendar-preview {
+  display: flex;
+  align-items: center;
+  gap: var(--lx-space-0-75);
+  min-width: 0;
+  padding: var(--lx-space-0-5);
+  border-radius: var(--lx-radius-2);
+  background: var(--lm-s14);
+  color: var(--lm-t2);
+  font-size: .72rem;
+  line-height: 1.1;
+  text-align: start;
+}
+
+.lex-calendar-preview .lex-calendar-kind {
+  flex: none;
+}
+
+.lex-calendar-preview > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lex-office .lex-calendar-day:hover,
+.lex-office .lex-calendar-day.selected {
+  background: var(--lm-s14);
+}
+
+.lex-office .lex-calendar-day:is(.today, .selected) {
+  border-color: var(--lm-s6);
+}
+
+.lex-office .lex-calendar-detail .matter-schedule-item {
+  flex-wrap: wrap;
+}
+
+.lex-office .lex-calendar-detail .matter-schedule-item-actions {
+  flex-wrap: wrap;
+}
+
+.lex-office .lex-calendar-editor {
+  max-width: 760px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.lex-office .lex-calendar-editor .chat-form-row {
+  flex-wrap: wrap;
+}
+
+.lex-office.office-billing-page > .alert {
+  margin: 0;
+  padding: var(--lx-space-2) var(--lx-space-3);
+  border-radius: var(--lx-radius-control);
+  text-align: start;
+}
+
+.lex-office.office-billing-page > .alert:not(.alert-error) {
+  background: var(--lm-s14);
+  color: var(--lm-t2);
+}
+
+.lex-office .lex-invoice-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lx-space-2);
+  margin: 12px 0;
+}
+
+.lex-office .lex-invoice-filters input {
+  width: auto;
+  flex: 1 1 280px;
+}
+
+.lex-office .lex-invoice-filters select {
+  width: auto;
+  flex: 0 1 200px;
+}
+
+.lex-office .lex-invoice-actions {
+  align-items: center;
+}
+
+.lex-office .lex-invoice-actions .field-help {
+  margin: 0;
+}
+
+.lex-invoice-buyer-nip {
+  display: block;
+  color: var(--lm-t4);
+}
+
+.lex-invoice-value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lex-office .lex-invoice-table {
+  min-width: 760px;
+}
+
+
+.lex-office .lex-invoice-status {
+  display: inline-block;
+  padding: var(--lx-space-0-75) var(--lx-space-1-75);
+  border-radius: var(--lx-radius-3);
+  background: var(--lm-s14);
+  font-size: var(--lx-text-meta);
+  white-space: nowrap;
+}
+
+.lex-office .invoice-templates {
+  margin-top: 0;
+}
+
+.lex-office .invoice-templates .lx-choice {
+  align-self: start;
+  max-width: 100%;
+}
+
+.lex-office .invoice-lines {
+  min-width: 630px;
+}
+
+.lex-office .invoice-lines td:first-child {
+  width: 40%;
+}
+
+.lex-office .invoice-lines :is(th, td) {
+  border-bottom: 1px solid var(--lm-l3);
+}
+
+.lex-office .invoice-editor fieldset {
+  min-width: 0;
+  border-color: var(--lm-l3);
+  border-radius: var(--lx-radius-control);
+}
+
+.lex-office .invoice-editor fieldset label:first-of-type {
+  margin-top: 0;
+}
+
+.lex-office .invoice-editor .chat-form-row {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+
+.lex-office .lex-calendar-editor .matter-schedule-form label {
+  margin: 0;
+}
+
+.lex-office .lex-calendar-editor .matter-schedule-form .chat-form-row > label {
+  flex: 1 1 145px;
+}
+
+.lex-office .lx-panel select {
+  appearance: none;
+  padding-inline: var(--lx-space-3) 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--lm-t4) 50%),
+    linear-gradient(135deg, var(--lm-t4) 50%, transparent 50%);
+  background-position: right 14px center, right 9px center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+.lex-office .lex-calendar-editor :is(input, select, textarea) {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+@media (max-width: 520px) {
+  .lex-office .lex-calendar-head {
+    flex-wrap: wrap;
+  }
+}

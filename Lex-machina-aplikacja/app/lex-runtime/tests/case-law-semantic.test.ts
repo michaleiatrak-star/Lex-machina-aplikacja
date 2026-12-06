@@ -1,0 +1,110 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { CaseLawDatabase } from "../src/case-law-db.js";
+import { SemanticIndex, type Embedder } from "../src/case-law-semantic.js";
+
+// A stand-in model: one dimension per topic, so "dawność" and "przedawnienie" share a meaning.
+const TOPICS: Array<RegExp> = [/przedawn|dawnoś|upływ czasu/iu, /budow|pozwoleni/iu, /alimen/iu];
+const fake: Embedder = {
+  async embed(texts) {
+    return texts.map((text) => {
+      const vector = new Float32Array(384);
+      TOPICS.forEach((topic, index) => {
+        if (topic.test(text)) vector[index] = 1;
+      });
+      vector[383] = 0.01;
+      const norm = Math.hypot(...vector);
+      return vector.map((value) => value / norm);
+    });
+  },
+  close() {}
+};
+
+function setup() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-semantic-"));
+  const db = new CaseLawDatabase(dir);
+  const card = (id: string, signature: string) => ({ source: "SN" as const, sourceId: id, court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: [signature], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: `https://www.sn.pl/${id}`, modified: null });
+  db.upsert(card("1", "I CSK 1/20"), "Dawność roszczeń majątkowych biegnie od dnia wymagalności.", []);
+  db.upsert(card("2", "I CSK 2/20"), "Pozwolenie na budowę wydaje starosta.", []);
+  db.upsert(card("3", "I CSK 3/20"), "Przedawnienie roszczenia o zapłatę ceny sprzedaży.", []);
+  return { dir, db };
+}
+
+describe("search by meaning fused with search by words", () => {
+  it("indexes the documents and finds one without the query's words", async () => {
+    const { dir, db } = setup();
+    const index = new SemanticIndex(dir, fake);
+    expect(await index.indexNext(db)).toBe(3);
+    expect(await index.indexNext(db)).toBe(0);
+    const ids = await index.search("przedawnienie", 2);
+    expect(ids.sort()).toEqual(["SN:1", "SN:3"]);
+    // Words alone: only the ruling that says "przedawnienie".
+    expect(db.search("przedawnienie", 5).map((card) => card.signatures[0])).toEqual(["I CSK 3/20"]);
+    // Fused: the word hit first (both lists), then the one found by meaning; nothing unrelated.
+    expect(db.searchHybrid("przedawnienie", 5, ids).map((card) => card.signatures[0])).toEqual(["I CSK 3/20", "I CSK 1/20"]);
+    index.close();
+    db.close();
+  });
+
+  it("without the search by meaning it is the search by words", () => {
+    const { db } = setup();
+    expect(db.searchHybrid("starosta", 5).map((card) => card.signatures[0])).toEqual(["I CSK 2/20"]);
+    db.close();
+  });
+
+  it("cuts passages by code points and skips a document the model rejects", async () => {
+    const { dir, db } = setup();
+    const card = { source: "SN" as const, sourceId: "4", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 4/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/4", modified: null };
+    db.upsert(card, "\u{1F600}".repeat(3000), []);
+    for (const item of db.passages()) expect(item.passage).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u);
+    const picky: Embedder = {
+      async embed(texts, kind) {
+        if (texts.some((text) => text.includes("\u{1F600}"))) throw new Error("SEMANTIC_EMBED_FAILED:TypeError");
+        return fake.embed(texts, kind);
+      },
+      close() {}
+    };
+    const index = new SemanticIndex(dir, picky);
+    expect(await index.indexNext(db)).toBe(4);
+    expect(index.skipped).toBe(1);
+    expect(index.count()).toBe(3);
+    // The rejected document does not keep the finished index walking every 20 s.
+    expect(await index.indexNext(db)).toBe(1);
+    expect(await index.indexNext({ count: () => db.count(), passages: () => { throw new Error("walked again"); } })).toBe(0);
+    index.close();
+    db.close();
+  });
+
+  // User 2026-12-03 ("czy RAG działa w czacie"): a finished index walked the whole database every
+  // 20 s, and every portion of 32 new vectors made the next query reload the whole table.
+  it("does not walk a finished index again until the database grows", async () => {
+    const { dir, db } = setup();
+    const index = new SemanticIndex(dir, fake);
+    expect(await index.indexNext(db)).toBe(3);
+    expect(await index.indexNext(db)).toBe(0);
+    let walks = 0;
+    const counted = { count: () => db.count(), passages: (after?: string) => { walks += 1; return db.passages(after); } };
+    expect(await index.indexNext(counted)).toBe(0);
+    expect(walks).toBe(0);
+    db.upsert({ source: "SN", sourceId: "5", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 5/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/5", modified: null }, "Alimenty na dziecko.", []);
+    expect(await index.indexNext(counted)).toBe(1);
+    expect(walks).toBe(1);
+    index.close();
+    db.close();
+  });
+
+  it("keeps the loaded vectors while indexing and scores them in int8 like float32", async () => {
+    const { dir, db } = setup();
+    const index = new SemanticIndex(dir, fake);
+    await index.indexNext(db);
+    expect((await index.search("przedawnienie", 5)).sort()).toEqual(["SN:1", "SN:3"]);
+    db.upsert({ source: "SN", sourceId: "6", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["I CSK 6/20"], date: "2020-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.sn.pl/6", modified: null }, "Upływ czasu niweczy roszczenie.", []);
+    await index.indexNext(db);
+    // Within the refresh interval the search keeps the vectors already loaded (no full reload).
+    expect((await index.search("przedawnienie", 5)).sort()).toEqual(["SN:1", "SN:3"]);
+    index.close();
+    db.close();
+  });
+});

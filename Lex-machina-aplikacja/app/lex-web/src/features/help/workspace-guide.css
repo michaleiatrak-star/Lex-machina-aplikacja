@@ -1,0 +1,120 @@
+.lx-guide-launcher { position: relative; flex: none; -webkit-app-region: no-drag; }
+.lx-guide-launcher summary {
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border: 1px solid var(--lx-control-line);
+  border-radius: 50%;
+  color: var(--lx-ink);
+  background: var(--lx-surface);
+  font-weight: 600;
+  cursor: pointer;
+}
+.lx-guide-launcher summary::-webkit-details-marker { display: none; }
+.lx-guide-launcher summary:focus-visible { outline: 2px solid var(--lx-focus); outline-offset: 2px; }
+.lx-guide-menu, .lx-guide-card {
+  box-sizing: border-box;
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+  border: 1px solid var(--lx-control-line);
+  border-radius: var(--lx-radius-panel);
+  padding: 16px;
+  box-shadow: 0 8px 26px rgb(0 0 0 / 24%);
+  font-family: var(--lx-font);
+  line-height: 1.5;
+}
+.lx-guide-menu {
+  position: absolute;
+  inset-block-start: calc(100% + 6px);
+  inset-inline-end: 0;
+  display: grid;
+  gap: 8px;
+  inline-size: min(320px, calc(100vw - 24px));
+  z-index: 1150;
+}
+.lx-guide-menu button { white-space: normal; }
+.lx-guide-welcome { inset-block-start: calc(100% + 8px); }
+.lx-guide-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  color: var(--lx-ink);
+}
+.lx-guide-layer::backdrop { background: transparent; }
+.lx-guide-task { pointer-events: none; }
+.lx-guide-spotlight {
+  position: fixed;
+  top: var(--target-y);
+  left: var(--target-x);
+  width: var(--target-w);
+  height: var(--target-h);
+  outline: 2px solid var(--lx-focus);
+  border-radius: var(--lx-radius-control);
+  pointer-events: none;
+}
+.lx-guide-viewing .lx-guide-spotlight { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 55%); }
+.lx-guide-viewing:not(:has(.lx-guide-spotlight)) { background: rgb(0 0 0 / 55%); }
+.lx-guide-card {
+  position: absolute;
+  inset-inline-end: 12px;
+  inset-block-end: 12px;
+  inline-size: min(360px, calc(100vw - 24px));
+  max-block-size: min(55dvh, calc(100dvh - 24px));
+  overflow: auto;
+  pointer-events: auto;
+}
+.lx-guide-card.is-above { inset-block-start: 12px; inset-block-end: auto; }
+.lx-guide-card h2 { margin: 0; font-size: 1.125rem; }
+.lx-guide-card p { margin: 0 0 8px; font-size: 0.875rem; }
+.lx-guide-card h2 + p { margin-top: 6px; }
+.lx-guide-card .lx-guide-counter { color: var(--lx-muted); }
+.lx-guide-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+@media (pointer: coarse) {
+  .lx-guide-launcher summary { inline-size: 44px; block-size: 44px; }
+}
+.lx-guide-help-dialog {
+  box-sizing: border-box;
+  width: min(720px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  border: 1px solid var(--lx-control-line);
+  border-radius: var(--lx-radius-panel);
+  padding: clamp(12px, 3vw, 24px);
+  background: var(--lx-surface);
+  color: var(--lx-ink);
+}
+.lx-guide-help-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+.auth-card .lx-guide-menu { inset-inline-end: auto; inset-inline-start: 0; }
+@media (min-width: 760px) {
+  .lx-guide-card.is-left { inset-inline-end: auto; inset-inline-start: 12px; }
+}
+.lx-first-dialog {
+  box-sizing: border-box;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 24px;
+  color: var(--lx-ink);
+  background: var(--lx-surface);
+  border: 1px solid var(--lx-control-line);
+  border-radius: 12px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 22%);
+}
+.lx-first-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+.lx-first-dialog h2 { margin: 6px 0 12px; font-size: 1.25rem; }
+.lx-first-dialog h2:focus, .lx-guide-card h2:focus { outline: none; }
+.lx-first-dialog p, .lx-first-inline p { font-size: 0.9375rem; line-height: 1.55; margin: 0 0 14px; }
+.lx-first-dialog .lx-guide-counter { font-size: .8125rem; color: var(--lx-muted); margin: 0; }
+.lx-first-dialog label { display: grid; gap: 6px; margin-bottom: 16px; }
+.lx-first-inline { padding: 16px; margin-bottom: 16px; border: 1px solid var(--lx-focus); border-radius: 10px; }
+.lx-first-inline strong { display: block; margin-bottom: 6px; }
+.workspace-windowbar:has(.lx-guide-launcher > details[open]) { z-index: 1150; }

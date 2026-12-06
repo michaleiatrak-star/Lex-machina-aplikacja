@@ -1,0 +1,474 @@
+import { articleUnits, searchStems } from "./core-law-search.js";
+import { officialTextStore } from "./official-text-store.js";
+import { coreLawEliCaution, normalizeForSearch } from "./core-law-index.js";
+import { CoreLawActLookupError, lookupCoreLawAct, parseLegalActReference } from "./core-law-act-lookup.js";
+import { articleWording } from "./core-law-footnotes.js";
+import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
+import { todayWarsaw } from "./warsaw-date.js";
+const LIST_TOOL = "list_core_law_acts";
+const SEARCH_TOOL = "search_core_law";
+const READ_TOOL = "read_core_law_article";
+const MAX_ARTICLE_CHARS = 20_000;
+const MAX_SEARCH_HITS = 12;
+const SNIPPET_CHARS = 320;
+const SCHEMAS = [
+    {
+        type: "function",
+        function: {
+            name: LIST_TOOL,
+            description: "List the Polish acts held locally from the official ELI text (acts named in the Lex domain act maps, acts added after verification and acts added by users), with ELI, title, status, article count, origin and whether the copy is current (eliCaution: verify the act in ELI before relying on the copy).",
+            parameters: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                    query: {
+                        type: "string",
+                        description: "Optional title/abbreviation filter, e.g. KSH, VAT, zamówień publicznych."
+                    },
+                    domain: {
+                        type: "string",
+                        description: "Optional DR skill name filter, e.g. dr-03-prawo-karne-wykroczenia-egzekucja."
+                    }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: SEARCH_TOOL,
+            description: "Search the wording of the locally held core acts and of the official texts outside ELI held locally (codes of professional ethics, councils' resolutions). Returns act ELI (or the text's source and version), unit and a snippet.",
+            parameters: {
+                type: "object",
+                additionalProperties: false,
+                required: ["query"],
+                properties: {
+                    query: {
+                        type: "string",
+                        description: "Words that must occur in the article, e.g. 'zachowek uprawniony'."
+                    },
+                    act: {
+                        type: "string",
+                        description: "Optional act: ELI (DU/2025/383), 'Dz.U. 2025 poz. 383' or abbreviation (KK, KC, KSH)."
+                    }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: READ_TOOL,
+            description: "Read the exact wording of one article of a core act from the locally held official ELI text. An act missing from the copy, given by ELI or Dz.U./M.P. reference, is fetched from Sejm ELI first. The copy is checked in ELI for a newer consolidated text before use.",
+            parameters: {
+                type: "object",
+                additionalProperties: false,
+                required: ["act", "article"],
+                properties: {
+                    act: {
+                        type: "string",
+                        description: "ELI (DU/2025/383), 'Dz.U. 2025 poz. 383' or abbreviation/title (KK, KC, KSH, Kodeks spółek handlowych)."
+                    },
+                    article: {
+                        type: "string",
+                        description: "Article number, e.g. 148, 991, 17a, 11¹ (superscript as ¹ or [1])."
+                    }
+                }
+            }
+        }
+    }
+];
+/** The part of an article around the first query term it contains. */
+export function articleSnippet(body, query, chars = SNIPPET_CHARS) {
+    const normalized = normalizeForSearch(body);
+    const term = searchStems(query).find((stem) => normalized.includes(stem));
+    const at = term ? Math.max(0, normalized.indexOf(term) - 80) : 0;
+    return body.slice(at, at + chars).replace(/\s+/g, " ");
+}
+const RAG_MAX_CHARS = 3_600;
+const RAG_ARTICLE_CHARS = 1_100;
+const RAG_MIN_SCORE = 4;
+/**
+ * Top core law articles for a question, as a prompt block. Placeholders are
+ * ignored; nothing is returned for small talk or when nothing matches well.
+ */
+// Długi artykuł: nagłówek i trafiony ustęp zamiast pierwszych 1100 znaków,
+// w których trafionego ustępu często nie ma.
+function excerpt(body, unit) {
+    const units = unit ? articleUnits(body) : [];
+    const match = units.find((item) => item.unit === unit);
+    if (!match)
+        return body.slice(0, RAG_ARTICLE_CHARS) + " […]";
+    const text = match.text.length > RAG_ARTICLE_CHARS ? match.text.slice(0, RAG_ARTICLE_CHARS) + " […]" : match.text;
+    return text.replace(/\n/, "\n[…]\n");
+}
+export function coreLawRetrievalPrompt(index, query) {
+    // The date of each text and why it may not be current: the model says it.
+    // Keyed by the text served too: a hit carries the ELI of the newer t.j.
+    const summaries = new Map((index.summaries?.() ?? []).flatMap((act) => [[act.currentEli, act], [act.eli, act]]));
+    const clean = query.replace(/\[(?:PII|LMPII):[^\]]+\]/g, " ");
+    if (clean.replace(/\s+/g, " ").trim().length < 12)
+        return null;
+    const blocks = [];
+    let used = 0;
+    for (const hit of index.search(clean, { limit: 6 })) {
+        if (hit.score < RAG_MIN_SCORE)
+            break;
+        const record = index.currentRecord(hit.eli);
+        const body = record?.articles[hit.article];
+        if (!body)
+            continue;
+        const text = body.length > RAG_ARTICLE_CHARS ? excerpt(body, hit.unit) : body;
+        const summary = summaries.get(hit.eli);
+        const caution = summary ? coreLawEliCaution(summary) : null;
+        const dated = record?.fetchedAt ? `tekst z ELI z dnia ${record.fetchedAt.slice(0, 10)}` : "data tekstu nieznana";
+        const block = `[${hit.eli}] ${hit.title} — art. ${hit.article}${hit.unit ? `, trafienie: ${hit.unit}` : ""} (${dated}${caution ? `; UWAGA: ${caution} — brzmienie sprawdź w ELI przed powołaniem` : ""})\n${text}`;
+        if (used + block.length > RAG_MAX_CHARS)
+            break;
+        blocks.push(block);
+        used += block.length;
+    }
+    if (blocks.length === 0)
+        return null;
+    return [
+        "# LOKALNE TEKSTY USTAW (dobrane automatycznie z kopii ELI)",
+        "Poniższe artykuły pochodzą z lokalnej kopii tekstów jednolitych aktów z map DR. Cytuj je z ELI i numerem artykułu, nigdy z pamięci. Przy przepisie podaj datę tekstu, a przy dopisku UWAGA nie przedstawiaj brzmienia jako aktualnego bez sprawdzenia w ELI. Jeśli nie wystarczą, użyj search_core_law / read_core_law_article; brak artykułu tutaj nie oznacza braku przepisu.",
+        ...blocks
+    ].join("\n\n");
+}
+// An article the question cites, quoted whole up to this size (a code's long article in excerpt).
+const CITED_ARTICLE_CHARS = 6_000;
+const CITED_MAX_ARTICLES = 4;
+/**
+ * The articles a question cites, as an act the core law copy resolves and an article number:
+ * "art. 286 KK" (codes, also "artykule 286 kodeksu karnego"), else "art. 23" with the act
+ * the act maps resolved for the question (its Dz.U. basis). Mechanical, no model.
+ */
+export function citedArticles(text, actBases, normalize) {
+    const cites = [];
+    const add = (act, article) => {
+        if (cites.length < CITED_MAX_ARTICLES && !cites.some((cite) => cite.act === act && cite.article === article))
+            cites.push({ act, article });
+    };
+    const provisions = normalize(text);
+    // "art. 55^1 KP"; a list with one code: "art. 148 i 286 KK", "art. 415, 445 i 448 KC".
+    const number = "\\d+[a-z]*(?:\\^\\d+[a-z]*)?";
+    const coded = new RegExp(
+    // Units with their dots ("ust. 1 pkt 2", "lit. a") stay inside the citation.
+    `\\bart\\.?\\s*(${number}(?:\\s*(?:,|i|oraz)\\s*(?:art\\.?\\s*)?${number})*)(?=[\\s,§])(?:[^.;]|\\b(?:ust|lit|pkt|zd|par)\\.)*?\\s(KK|KW|KC|KP|KPC|KPK|KPA|KRO|KSH|KKS|KKW|KPW|OP|PPSA)\\b`, "gu");
+    for (const match of provisions.matchAll(coded)) {
+        for (const article of match[1].split(/\s*(?:,|\bi\b|\boraz\b)\s*/u).filter(Boolean))
+            add(match[2], article.replace(/^art\.?\s*/u, ""));
+    }
+    if (cites.length)
+        return cites;
+    // The map's basis cell: its first Dz.U. is the consolidated text (amendments follow it).
+    const journal = actBases.map((item) => /Dz\.\s?U\.\s*(?:z\s*)?(\d{4})\s*(?:r\.)?\s*,?\s*poz\.\s*(\d+)/u.exec(item)).find(Boolean);
+    if (!journal)
+        return cites;
+    const basis = `Dz.U. ${journal[1]} poz. ${journal[2]}`;
+    for (const match of provisions.matchAll(/\bart\.?\s*(\d+[a-z]*)\b/gu))
+        add(basis, match[1]);
+    return cites;
+}
+/** The cited articles' wording from the core law copy, in the prompt before the model answers. */
+export function citedArticlesPrompt(index, cites, 
+// A local model's small context: shorter excerpts.
+articleChars = CITED_ARTICLE_CHARS) {
+    const summaries = new Map((index.summaries?.() ?? []).flatMap((act) => [[act.currentEli, act], [act.eli, act]]));
+    const blocks = [];
+    const missing = [];
+    for (const cite of cites) {
+        const ref = index.resolve(cite.act);
+        const record = ref ? index.currentRecord(ref.eli) : null;
+        const id = normalizeArticleId(cite.article);
+        const body = record?.articles[id];
+        if (!ref || !record || !body) {
+            missing.push(`art. ${cite.article} (${cite.act})`);
+            continue;
+        }
+        const summary = summaries.get(record.eli) ?? summaries.get(ref.eli);
+        const caution = summary ? coreLawEliCaution(summary) : null;
+        const dated = record.fetchedAt ? `tekst z ELI z dnia ${record.fetchedAt.slice(0, 10)}` : "data tekstu nieznana";
+        const text = body.length > articleChars ? `${body.slice(0, articleChars)} […] (dalsza część: read_core_law_article)` : body;
+        blocks.push(`[${record.eli}] ${record.title} — art. ${id} (${dated}${caution ? `; UWAGA: ${caution} — brzmienie potwierdź w ELI przed powołaniem` : ""})\n${text}`);
+    }
+    if (blocks.length === 0 && missing.length === 0)
+        return null;
+    return [
+        "# BRZMIENIE PRZEPISÓW WSKAZANYCH W PYTANIU (lokalna kopia ELI; aplikacja)",
+        "Aplikacja odczytała te artykuły po numerze z lokalnej kopii tekstów jednolitych ELI, zanim zacząłeś. Analizę opieraj na tym brzmieniu; cytuj je z ELI, numerem artykułu i datą tekstu, nigdy z pamięci. Brzmienie na inną datę (historyczne, po nowelizacji) ustal w ELI.",
+        ...blocks,
+        ...(missing.length ? [`Brak w lokalnej kopii: ${missing.join("; ")} — odczytaj read_core_law_article (pobierze akt z ELI) albo verify_legal_reference.`] : [])
+    ].join("\n\n");
+}
+export class CoreLawToolRuntime {
+    index;
+    fetcher;
+    events = [];
+    constructor(index, 
+    // Sejm ELI dla aktów, których brak w kopii.
+    fetcher = globalThis.fetch.bind(globalThis)) {
+        this.index = index;
+        this.fetcher = fetcher;
+    }
+    schemas() {
+        return SCHEMAS;
+    }
+    handles(name) {
+        return name === LIST_TOOL || name === SEARCH_TOOL || name === READ_TOOL;
+    }
+    systemPromptAppendix() {
+        const withText = this.index.summaries().filter((act) => act.articleCount > 0);
+        const added = withText.filter((act) => act.origin === "USER").length;
+        const cautious = withText.filter((act) => coreLawEliCaution(act)).length;
+        return [
+            "# RDZEŃ PRAWA (TEKSTY Z ELI)",
+            `Lokalnie dostępne są oficjalne teksty aktów z map dziedzinowych DR i prawo-polskie, aktów dołączonych po weryfikacji w ELI i aktów dodanych przez użytkowników (${withText.length} aktów z tekstem${added ? `, w tym ${added} dodanych przez użytkowników` : ""}); listę podaje list_core_law_acts.`,
+            ...(cautious
+                ? [`Kopia ${cautious} aktów nie jest aktualnym brzmieniem (eliCaution w list_core_law_acts): ich przepisy potwierdzaj verify_legal_reference w ELI.`]
+                : []),
+            "Dosłowne brzmienie przepisu bierz z read_core_law_article (albo search_core_law, gdy nie znasz numeru artykułu); nigdy nie cytuj przepisu z pamięci.",
+            "Wynik podaje ELI, status aktu i datę pobrania. Jeśli mapa lub status wskazuje nowelizacje po tekście jednolitym, potwierdź aktualne brzmienie verify_legal_reference przed przedstawieniem go jako obowiązującego."
+        ].join("\n");
+    }
+    auditEvents() {
+        return this.events.map((event) => ({ ...event }));
+    }
+    async runTools(calls) {
+        const results = [];
+        for (const call of calls)
+            results.push(await this.runTool(call));
+        return results;
+    }
+    async runTool(call) {
+        try {
+            return { tool_use_id: call.id, content: await this.execute(call) };
+        }
+        catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            this.events.push({
+                tool: call.name,
+                target: String(call.input.act ?? call.input.query ?? "core-law"),
+                decision: "BLOCK",
+                detail: { error: message }
+            });
+            return {
+                tool_use_id: call.id,
+                content: JSON.stringify({ status: "BLOCKED", error: message })
+            };
+        }
+    }
+    /**
+     * Akt z kopii; gdy go brak, a podano ELI albo Dz.U./M.P., sprawdzenie w Sejm ELI
+     * i pobranie do kopii. Tekst, który jeszcze się pobiera, zwraca wynik DOWNLOADING.
+     */
+    async resolveAct(value) {
+        if (typeof value !== "string" || !value.trim()) {
+            throw new Error("CORE_LAW_ACT_REQUIRED");
+        }
+        const ref = this.index.resolve(value);
+        if (ref)
+            return { ref };
+        if (!parseLegalActReference(value))
+            throw new Error("CORE_LAW_ACT_NOT_IN_MAPS");
+        let added;
+        try {
+            added = await this.index.addMissingAct(await lookupCoreLawAct(value, this.fetcher));
+        }
+        catch (error) {
+            throw new Error(error instanceof CoreLawActLookupError ? error.code : "CORE_LAW_ACT_SOURCE_UNAVAILABLE");
+        }
+        this.events.push({
+            tool: "core_law_fetch_missing",
+            target: added.eli,
+            decision: "ALLOW",
+            detail: { added: added.added, ready: added.ready }
+        });
+        const fetched = this.index.ref(added.eli);
+        if (added.ready && fetched)
+            return { ref: fetched };
+        return {
+            result: JSON.stringify({
+                status: "DOWNLOADING",
+                eli: added.eli,
+                sourceUrl: `https://api.sejm.gov.pl/eli/acts/${added.eli}`,
+                instruction: "Akt nie był w lokalnej kopii; został sprawdzony w Sejm ELI i jego tekst jednolity jest pobierany do kopii. Do tego czasu potwierdź przepis verify_legal_reference w ELI; nie cytuj go z pamięci."
+            })
+        };
+    }
+    async execute(call) {
+        if (call.name === LIST_TOOL) {
+            const query = typeof call.input.query === "string"
+                ? normalizeForSearch(call.input.query.trim())
+                : "";
+            const domain = typeof call.input.domain === "string" ? call.input.domain.trim() : "";
+            const acts = this.index
+                .summaries()
+                .filter((act) => !domain || act.domains.includes(domain))
+                .filter((act) => !query ||
+                [act.eli, act.title ?? "", ...act.labels].some((name) => normalizeForSearch(name).includes(query)))
+                .slice(0, 80)
+                .map((act) => ({
+                eli: act.eli,
+                title: act.title,
+                labels: act.labels.slice(0, 3),
+                status: act.status,
+                consolidatedText: act.consolidated,
+                articles: act.articleCount,
+                fetchedAt: act.fetchedAt,
+                available: act.articleCount > 0 || act.textSource !== null,
+                origin: act.origin,
+                eliCaution: coreLawEliCaution(act)
+            }));
+            this.events.push({
+                tool: call.name,
+                target: "core-law",
+                decision: "ALLOW",
+                detail: { returned: acts.length }
+            });
+            return JSON.stringify({ status: "OK", acts });
+        }
+        if (call.name === READ_TOOL) {
+            const article = normalizeArticleId(String(call.input.article ?? "").trim());
+            if (!article)
+                throw new Error("CORE_LAW_ARTICLE_REQUIRED");
+            const resolved = await this.resolveAct(call.input.act);
+            if ("result" in resolved)
+                return resolved.result;
+            const { ref } = resolved;
+            // Kopia to pamięć podręczna ELI: przed użyciem sprawdzenie, czy w ELI nie ma nowszej wersji.
+            const liveCheck = await this.index.confirmCurrent(ref.eli);
+            const record = this.index.currentRecord(ref.eli);
+            if (!record)
+                throw new Error("CORE_LAW_TEXT_NOT_YET_DOWNLOADED");
+            if (record.articles[article] === undefined)
+                throw new Error("CORE_LAW_ARTICLE_NOT_FOUND");
+            // Jednostka drukowana w dwóch brzmieniach: podawane jest obowiązujące dziś (data z odnośnika).
+            const wording = record.footnotes && record.markedArticles?.[article]
+                ? articleWording(record.markedArticles[article], record.footnotes, todayWarsaw(Date.now()))
+                : null;
+            const text = wording && !wording.unresolved ? wording.text : record.articles[article];
+            const summary = this.index.summary(ref.eli);
+            const amendmentsAfter = summary?.amendmentsAfter ?? [];
+            const pendingUpdate = Boolean(summary?.pendingConsolidated || (summary?.pendingAmendments.length ?? 0) > 0);
+            this.events.push({
+                tool: call.name,
+                target: `${ref.eli}:art.${article}`,
+                decision: "ALLOW"
+            });
+            return JSON.stringify({
+                status: "OK",
+                eli: record.eli,
+                title: record.title,
+                actStatus: record.status,
+                promulgation: record.promulgation,
+                fetchedAt: record.fetchedAt,
+                sourceUrl: record.sourceUrl,
+                sourceAnchorUrl: anchoredUrl(record.sourceUrl, record.articleAnchors?.[article]) ?? record.sourceUrl,
+                consolidatedText: ref.consolidated,
+                liveCheck: {
+                    state: liveCheck.state,
+                    checkedAt: liveCheck.checkedAt,
+                    ...(liveCheck.state === "UNREACHABLE"
+                        ? {
+                            notice: `ELI niedostępne (${liveCheck.error ?? "brak odpowiedzi"}); brzmienie z lokalnej kopii z dnia ${record.fetchedAt.slice(0, 10)}. Podaj to użytkownikowi przy przepisie.`
+                        }
+                        : {})
+                },
+                ...(record.eli !== ref.eli
+                    ? {
+                        mapEli: ref.eli,
+                        newerConsolidatedText: `Mapa wskazuje ${ref.eli}; ELI ma nowszy tekst jednolity ${record.eli} i to jego brzmienie jest podane.`
+                    }
+                    : {}),
+                amendmentsAfter,
+                article,
+                text: text.slice(0, MAX_ARTICLE_CHARS),
+                truncated: text.length > MAX_ARTICLE_CHARS,
+                // Skąd tekst: urzędowy HTML ELI albo nieurzędowy odczyt urzędowego PDF (suma pliku, odczyt).
+                provenance: {
+                    textSource: record.textSource,
+                    official: record.textSource === "html",
+                    ...(record.pdfSha256 ? { pdfSha256: record.pdfSha256, extractor: record.extractor } : {}),
+                    ...(record.htmlCheck
+                        ? {
+                            officialHtmlCheck: record.htmlCheck.confirmed.includes(article)
+                                ? `Brzmienie identyczne co do słowa z urzędowym HTML starszego t.j. ${record.htmlCheck.eli}.`
+                                : `Brak potwierdzenia w urzędowym HTML starszego t.j. ${record.htmlCheck.eli} (artykuł zmieniony później albo różnica odczytu PDF).`
+                        }
+                        : {}),
+                    ...(record.textSource === "pdf" || record.textSource === "ocr"
+                        ? { notice: "Nieurzędowy odczyt urzędowego PDF tekstu jednolitego (ELI nie publikuje HTML); przy cytowaniu wskazuj Dz.U. i link do PDF." }
+                        : {})
+                },
+                ...(record.articleNotes?.[article]?.length && record.footnotes
+                    ? { footnotes: record.articleNotes[article].map((number) => ({ number, text: record.footnotes[number] ?? "" })) }
+                    : {}),
+                ...(wording?.pending.length
+                    ? { pendingWordings: wording.pending, wordingNotice: "Tekst jednolity drukuje także brzmienie wchodzące w życie później (pendingWordings); podane jest brzmienie obowiązujące dziś." }
+                    : {}),
+                ...(wording?.unresolved
+                    ? { wordingNotice: "Tekst jednolity drukuje kilka brzmień jednostki, a daty wejścia w życie nie da się odczytać z odnośnika: podany tekst zawiera wszystkie brzmienia, nie przedstawiaj go jako jednego obowiązującego." }
+                    : {}),
+                mapNotes: ref.notes,
+                ...(pendingUpdate
+                    ? {
+                        pendingUpdate: {
+                            consolidated: summary?.pendingConsolidated ?? null,
+                            amendments: summary?.pendingAmendments ?? []
+                        }
+                    }
+                    : {}),
+                warning: pendingUpdate
+                    ? "W ELI jest nowszy tekst jednolity albo nowelizacja, jeszcze niezastosowane w lokalnej kopii (pendingUpdate). Brzmienie może być nieaktualne: potwierdź je verify_legal_reference przed przedstawieniem jako obowiązujące."
+                    : amendmentsAfter.length > 0
+                        ? `Po tym tekście jednolitym ogłoszono ${amendmentsAfter.length} nowelizację/nowelizacje (amendmentsAfter). Sprawdź, czy zmieniają ten artykuł (read_core_law_article z ELI nowelizacji albo verify_legal_reference), zanim przedstawisz brzmienie jako obowiązujące.`
+                        : "Brzmienie z najnowszego pobranego tekstu jednolitego. Jeśli mapNotes lub actStatus wskazują zmiany, potwierdź brzmienie verify_legal_reference przed przedstawieniem go jako obowiązującego."
+            });
+        }
+        if (call.name === SEARCH_TOOL) {
+            const query = String(call.input.query ?? "").trim();
+            if (!query)
+                throw new Error("CORE_LAW_QUERY_REQUIRED");
+            let act;
+            if (call.input.act !== undefined && call.input.act !== "") {
+                const resolved = await this.resolveAct(call.input.act);
+                if ("result" in resolved)
+                    return resolved.result;
+                act = resolved.ref;
+            }
+            const hits = this.index
+                .search(query, { ...(act ? { eli: act.eli } : {}), limit: MAX_SEARCH_HITS })
+                .map((hit) => {
+                const body = this.index.currentRecord(hit.eli)?.articles[hit.article] ?? "";
+                const unit = hit.unit ? articleUnits(body).find((item) => item.unit === hit.unit) : undefined;
+                return {
+                    eli: hit.eli,
+                    title: hit.title,
+                    article: hit.article,
+                    ...(hit.unit ? { unit: hit.unit } : {}),
+                    snippet: articleSnippet(unit?.text ?? body, query)
+                };
+            });
+            // Official texts outside ELI held locally (codes of ethics, councils' resolutions): the same
+            // local search, with their source and version (official-text-store.ts).
+            const official = act ? [] : officialTextStore().search(query, MAX_SEARCH_HITS).map((hit) => {
+                const copy = officialTextStore().get(hit.key);
+                return { act: hit.name, source: copy?.url ?? null, version: copy?.version ?? null, fetchedAt: copy?.fetchedAt ?? null, unit: `${copy?.unit ?? "§"} ${hit.unit}`, snippet: articleSnippet(hit.text, query) };
+            });
+            this.events.push({
+                tool: call.name,
+                target: "core-law",
+                decision: "ALLOW",
+                detail: { hits: hits.length, officialTexts: official.length }
+            });
+            return JSON.stringify({
+                status: hits.length + official.length > 0 ? "OK" : "NO_HITS",
+                hits,
+                ...(official.length ? { officialTexts: official } : {})
+            });
+        }
+        throw new Error("UNKNOWN_CORE_LAW_TOOL");
+    }
+}

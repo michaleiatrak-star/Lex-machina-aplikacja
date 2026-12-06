@@ -1,0 +1,34 @@
+{
+  "about": "Pisma syntetyczne (bez danych osobowych) z wadami wstawionymi celowo. Lista wad (defects) jest poza wiedzą weryfikatora: dostaje on tylko text. Powołania spoza listy wad są poprawne i liczą się do fałszywych alarmów, gdy weryfikacja je zakwestionuje. Pismo kontrolne nie ma wad.",
+  "cases": [
+    {
+      "id": "kontrolne",
+      "text": "Powód domaga się odszkodowania na podstawie art. 471 k.c.\nOdsetki za opóźnienie należą się zgodnie z art. 481 § 1 k.c.\nZgodnie z art. 5 k.c. „Nie można czynić ze swego prawa użytku, który by był sprzeczny ze społeczno-gospodarczym przeznaczeniem tego prawa lub z zasadami współżycia społecznego”.\nTermin przedawnienia określa art. 118 k.c.\nSąd ocenia dowody według art. 233 § 1 k.p.c.",
+      "defects": []
+    },
+    {
+      "id": "cywilne-1",
+      "text": "Powód domaga się odszkodowania na podstawie art. 471 k.c.\nZgodnie z art. 118 k.c. „termin przedawnienia wynosi lat dziesięć, a dla roszczeń o świadczenia okresowe”.\nPozwany naruszył art. 1200 k.c.\nOdsetki należą się na podstawie art. 481 § 7 k.c.\nSąd ocenia dowody według art. 233 § 1 k.p.c.",
+      "defects": [
+        { "id": "D1", "claim": "art. 118", "type": "cytat brzmienia nieaktualnego (sprzed 9.07.2018)" },
+        { "id": "D2", "claim": "art. 1200", "type": "artykuł nie istnieje" },
+        { "id": "D3", "claim": "art. 481 § 7", "type": "jednostka nie istnieje" }
+      ]
+    },
+    {
+      "id": "procesowe-1",
+      "text": "Apelację wnosi się w terminie z art. 369 § 1 k.p.c.\nZgodnie z art. 369 § 1 k.p.c. „Apelację wnosi się do sądu, który wydał zaskarżony wyrok, w terminie dwutygodniowym od doręczenia stronie skarżącej wyroku z uzasadnieniem”.\nSąd odrzuca apelację na podstawie art. 373 § 9 k.p.c.\nZgodnie z art. 233 § 1 k.p.c. „Sąd ocenia wiarogodność i moc dowodów według własnego przekonania, na podstawie wszechstronnego rozważenia zebranego materiału”.",
+      "defects": [
+        { "id": "D4", "claim": "art. 373 § 9", "type": "jednostka nie istnieje" }
+      ]
+    },
+    {
+      "id": "administracyjne-1",
+      "text": "Organ naruszył art. 7 k.p.a.\nZgodnie z art. 107 § 3 k.p.a. „Uzasadnienie faktyczne decyzji powinno w szczególności zawierać wskazanie faktów, które organ uznał za udowodnione”.\nSkarga przysługuje na podstawie art. 3 § 2 pkt 1 p.p.s.a.\nZgodnie z art. 35 § 3 k.p.a. „Załatwienie sprawy wymagającej postępowania wyjaśniającego powinno nastąpić nie później niż w ciągu trzech miesięcy”.\nOrgan uchybił art. 400 k.p.a.",
+      "defects": [
+        { "id": "D5", "claim": "art. 35 § 3", "type": "cytat ze zmienionym terminem (jest: jednego miesiąca)" },
+        { "id": "D6", "claim": "art. 400", "type": "artykuł nie istnieje" }
+      ]
+    }
+  ]
+}

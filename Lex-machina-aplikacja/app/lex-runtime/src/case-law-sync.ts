@@ -1,0 +1,2459 @@
+import { sharedSemanticIndex } from "./case-law-semantic.js";
+// Downloading whole official bases of rulings and interpretations into the local database (server
+// mode). Official sources only: SAOS is an unofficial copy and is not downloaded. Each source has an
+// adapter with its own state (cursor) saved in the database after every unit of work, so a run that
+// stops (restart, network failure, budget spent) continues where it stopped; after the full pass an
+// adapter only fetches what is new. One copy per ruling: a ruling held from another official source
+// (same signature and date) is not stored again.
+import { plainText } from "./eli/readers.js";
+import { zusAdapter } from "./case-law-zus.js";
+import type { ImageOcrEngine } from "./image-ingestion.js";
+import type { OcrEngine } from "./document-ingestion.js";
+import { inflateRawSync } from "node:zlib";
+import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
+import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
+import { CaseLawDatabase, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
+import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
+
+export type SyncFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+type Card = Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">;
+
+// A neutral client name: the courts' portals (orzeczenia.*.gov.pl) refuse browser imitations.
+const USER_AGENT = "Lex-Machina/0.1 (serwer bazy orzeczen)";
+
+/** What an adapter is given for one run. */
+const retryPauseMs = (attempt: number) => Number(process.env.LEX_SYNC_RETRY_MS ?? 5_000) * (attempt === 0 ? 1 : 3);
+
+/**
+ * Hosts that never answer a request asking for compression (Node's fetch asks for gzip, br, zstd by
+ * default; curl does not): ipo.trybunal.gov.pl held every request until the timeout, so TK stood
+ * on "brak połączenia ze źródłem" at nr 647 (user 2026-12-03; checked 2026-12-04: gzip — no answer
+ * in 15 s, identity — 302 in 1 s).
+ */
+export const UNCOMPRESSED_HOSTS = new Set(["ipo.trybunal.gov.pl"]);
+
+/** A failure of the connection, not an answer of the source. */
+export function transientNetworkError(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
+  const text = `${error instanceof Error ? `${error.name} ${error.message}` : String(error)} ${cause?.code ?? ""} ${cause?.message ?? ""}`;
+  return /fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|socket|TimeoutError|aborted due to timeout|network/iu.test(text);
+}
+
+/** The run's error with its network cause ("fetch failed (ECONNRESET)"), shown to the administrator. */
+export function runErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
+  const detail = cause?.code ?? cause?.message;
+  return (detail && !message.includes(detail) ? `${message} (${detail})` : message).slice(0, 200);
+}
+
+export class SyncContext {
+  requests = 0;
+  stored = 0;
+  duplicates = 0;
+  waiting: string | null = null;
+  /** The host of the last request (the diagnosis of a network failure names it). */
+  lastHost: string | null = null;
+
+  constructor(
+    readonly db: CaseLawDatabase,
+    readonly fetcher: SyncFetch,
+    readonly budget: number,
+    readonly gapMs: number,
+    readonly now: () => Date,
+    // Local OCR for scanned PDF rulings (pages without a text layer); none: such a ruling is held without text.
+    readonly ocr: OcrEngine | null = null
+  ) {}
+
+  /** False once the run's request budget is spent: the adapter saves its state and returns. */
+  get open(): boolean {
+    return this.requests < this.budget && !this.waiting;
+  }
+
+  // Cookies per host: some portals (TK's IPO) answer only within a session they set by redirect.
+  private readonly jars = new Map<string, Map<string, string>>();
+
+  /** One request to the source, with the pause the source is owed; null for 404. */
+  async get(url: string, init: RequestInit = {}): Promise<Response | null> {
+    if (this.requests > 0 && this.gapMs) await new Promise((resolve) => setTimeout(resolve, this.gapMs));
+    this.requests += 1;
+    let target = url;
+    let request = init;
+    for (let hop = 0; ; hop += 1) {
+      const host = new URL(target).host;
+      this.lastHost = host;
+      const jar = this.jars.get(host) ?? new Map<string, string>();
+      this.jars.set(host, jar);
+      const response = await this.fetchRetrying(target, {
+        ...request,
+        redirect: "manual",
+        headers: {
+          "user-agent": USER_AGENT,
+          accept: "*/*",
+          "accept-language": "pl-PL,pl;q=0.9",
+          ...(UNCOMPRESSED_HOSTS.has(host) ? { "accept-encoding": "identity" } : {}),
+          ...(jar.size ? { cookie: [...jar.entries()].map(([name, value]) => `${name}=${value}`).join("; ") } : {}),
+          ...(request.headers as Record<string, string> | undefined)
+        }
+      });
+      for (const line of response.headers.getSetCookie?.() ?? []) {
+        const pair = line.split(";")[0] ?? "";
+        const at = pair.indexOf("=");
+        if (at > 0) jar.set(pair.slice(0, at).trim(), pair.slice(at + 1).trim());
+      }
+      const location = response.headers.get("location");
+      if (response.status >= 300 && response.status < 400 && location && hop < 8) {
+        target = new URL(location, target).toString();
+        request = {};
+        continue;
+      }
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`HTTP_${response.status} ${url.slice(0, 120)}`);
+      return response;
+    }
+  }
+
+  /**
+   * A network failure (reset, timeout, DNS) or 429/502/503/504 is tried again twice with a growing
+   * pause before the run ends on it (user 2026-11-30: one dropped connection ended the run of
+   * SAOS, CBOSA, TK and EUREKA with "brak połączenia ze źródłem").
+   */
+  private async fetchRetrying(target: string, init: RequestInit): Promise<Response> {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await this.fetcher(target, { ...init, signal: AbortSignal.timeout(90_000) });
+        if (attempt < 2 && [429, 502, 503, 504].includes(response.status)) {
+          const after = Number(response.headers.get("retry-after"));
+          await new Promise((resolve) => setTimeout(resolve, Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : retryPauseMs(attempt)));
+          continue;
+        }
+        return response;
+      } catch (error) {
+        if (attempt >= 2 || !transientNetworkError(error)) throw error;
+        await new Promise((resolve) => setTimeout(resolve, retryPauseMs(attempt)));
+      }
+    }
+  }
+
+  async html(url: string, init: RequestInit = {}): Promise<string | null> {
+    const response = await this.get(url, init);
+    return response ? response.text() : null;
+  }
+
+  /** Stores a document unless the same ruling is already held from another official source. */
+  store(card: Card, text: string | null): boolean {
+    if (this.db.duplicateOf(card.source, card.signatures, card.date)) {
+      this.duplicates += 1;
+      return false;
+    }
+    const kept = this.db.upsert(card, text && text.length > 40 ? text : null, []);
+    if (kept) this.stored += 1;
+    return kept;
+  }
+
+  today(): string {
+    return this.now().toISOString().slice(0, 10);
+  }
+}
+
+export type SyncAdapter = {
+  source: CaseLawSource;
+  label: string;
+  run(ctx: SyncContext): Promise<void>;
+  /** The state as text for the settings window. */
+  progress(db: CaseLawDatabase): string;
+};
+
+// ── dates ──
+export function addDays(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function nextMonth(day: string): string {
+  const date = new Date(`${day.slice(0, 7)}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+function monthEnd(day: string): string {
+  return addDays(nextMonth(day), -1);
+}
+
+const MONTHS: Record<string, string> = {
+  stycznia: "01", lutego: "02", marca: "03", kwietnia: "04", maja: "05", czerwca: "06",
+  lipca: "07", sierpnia: "08", "września": "09", "października": "10", listopada: "11", grudnia: "12"
+};
+
+/** "z dnia 16 czerwca 2005 r." -> "2005-06-16". */
+export function polishDate(text: string): string | null {
+  const match = /(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(\d{4})/iu.exec(text);
+  if (!match) return null;
+  return `${match[3]}-${MONTHS[match[2]!.toLowerCase()]}-${match[1]!.padStart(2, "0")}`;
+}
+
+const squeeze = (value: string): string => value.replace(/\s+/gu, " ").trim();
+
+/** Day-window state: the full pass from the oldest day, then a rolling window of recent days. */
+type DayState = { phase: "FULL" | "INCREMENTAL"; day: string; page: number; since: string | null; v?: number; span?: number };
+
+function dayProgress(state: DayState | null, first: string): string {
+  if (!state) return `nie rozpoczęto (od ${first})`;
+  if (state.phase === "FULL") return `pełne pobieranie: ${state.day}, strona ${state.page}`;
+  return `pobrane w całości (${state.since?.slice(0, 10) ?? "?"}); dociąganie nowych`;
+}
+
+/** Number-sequence state: documents by their number in the source, up to the newest known. */
+type NumberState = { next: number; max: number | null; completedAt: string | null };
+
+function numberProgress(state: NumberState | null, skipped = ""): string {
+  if (!state) return "nie rozpoczęto";
+  if (state.completedAt) return `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych od nr ${state.next}${skipped}`;
+  return `pełne pobieranie: nr ${state.next}${state.max ? ` z ${state.max}` : ""}${skipped}`;
+}
+
+/**
+ * One document of a number sequence. A document the source answers with an error page (KIO nr 9015:
+ * HTTP_500, user 2026-12-02) is skipped at once; one that fails on the connection (TK nr 647:
+ * "brak połączenia ze źródłem") is tried again in the next runs and skipped after the third. 401/403
+ * and a source waiting for the user's session go up as before (the window flows wait on them).
+ */
+const ITEM_ATTEMPTS = 3;
+type ItemFailure = { id: number | string; count: number };
+type SkippedItems = { count: number; last: Array<number | string> };
+
+export function skippedProgress(db: CaseLawDatabase, source: string): string {
+  const skipped = db.state<SkippedItems>(`${source}:SKIP`);
+  return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła, ostatnio nr ${skipped.last.at(-1)})` : "";
+}
+
+async function guardedItem<T, I extends number | string = number>(ctx: SyncContext, source: string, id: I, one: (id: I) => Promise<T>, skippedValue: T): Promise<T> {
+  const key = `${source}:FAIL`;
+  try {
+    const result = await one(id);
+    if (ctx.db.state<ItemFailure>(key)) ctx.db.saveState(key, null);
+    return result;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION/u.test(message)) throw error;
+    const answered = /HTTP_(5\d\d|4\d\d)/u.test(message);
+    const failure = ctx.db.state<ItemFailure>(key);
+    const count = failure?.id === id ? failure.count + 1 : 1;
+    if (!answered && count < ITEM_ATTEMPTS) {
+      ctx.db.saveState(key, { id, count });
+      throw error;
+    }
+    ctx.db.saveState(key, null);
+    const skipped = ctx.db.state<SkippedItems>(`${source}:SKIP`) ?? { count: 0, last: [] };
+    ctx.db.saveState(`${source}:SKIP`, { count: skipped.count + 1, last: [...skipped.last, id].slice(-20) });
+    return skippedValue;
+  }
+}
+
+async function numberSequence(
+  ctx: SyncContext,
+  source: string,
+  newest: () => Promise<number | null>,
+  one: (id: number) => Promise<void>
+): Promise<void> {
+  let state = ctx.db.state<NumberState>(source) ?? { next: 1, max: null, completedAt: null };
+  const max = await newest();
+  if (max) state = { ...state, max: Math.max(max, state.max ?? 0) };
+  ctx.db.saveState(source, state);
+  while (ctx.open && state.max !== null && state.next <= state.max) {
+    await guardedItem(ctx, source, state.next, one, undefined);
+    state = { ...state, next: state.next + 1 };
+    if (state.next > (state.max ?? 0) && !state.completedAt) state = { ...state, completedAt: ctx.now().toISOString() };
+    ctx.db.saveState(source, state);
+  }
+}
+
+/**
+ * Number sequence walked from the newest number down, so the recent documents arrive first
+ * (WSD: the newest rulings carry the highest numbers, the lowest ones are empty or pre-war WKD).
+ * Numbers above the last known top are fetched before the walk down continues. A state saved by
+ * numberSequence (ascending, `next`) is taken over: numbers below its `next` are not fetched again.
+ */
+type NewestFirstState = {
+  order: "DESC";
+  top: number;
+  down: number;
+  floor: number;
+  max: number | null;
+  /** Highest number found holding a document; `max` adds the margin above it. */
+  hit?: number;
+  completedAt: string | null;
+};
+
+function newestFirstState(state: NumberState | NewestFirstState | null): NewestFirstState | null {
+  if (!state) return null;
+  if ("order" in state) return state;
+  const max = state.max ?? 0;
+  return { order: "DESC", top: max, down: max, floor: Math.max(0, state.next - 1), max: state.max, completedAt: state.completedAt };
+}
+
+function newestFirstProgress(saved: NumberState | NewestFirstState | null): string {
+  const state = newestFirstState(saved);
+  if (!state) return "nie rozpoczęto";
+  if (state.completedAt) return `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych od nr ${state.top + 1}`;
+  return `pobieranie od najnowszych: nr ${state.down}${state.max ? ` (zakres 1–${state.max})` : ""}`;
+}
+
+async function newestFirstSequence(
+  ctx: SyncContext,
+  source: string,
+  /** Highest number holding a document (searched from `known`); null when it cannot be read. */
+  newest: (known: number) => Promise<number | null>,
+  /** True when the number held a document. */
+  one: (id: number) => Promise<boolean>,
+  margin = 0
+): Promise<void> {
+  const saved = newestFirstState(ctx.db.state<NumberState | NewestFirstState>(source));
+  // `hit`, not `max`: max carries the margin, and searching from it would add the margin on every run.
+  const found = await newest(saved?.hit ?? saved?.max ?? 0);
+  let state = saved;
+  if (!state) {
+    if (!found) return;
+    state = { order: "DESC", top: found, down: found, floor: 0, max: found + margin, hit: found, completedAt: null };
+  } else if (found) {
+    const hit = Math.max(found, state.hit ?? 0);
+    state = { ...state, hit, max: Math.max(hit + margin, state.max ?? 0) };
+  }
+  ctx.db.saveState(source, state);
+  const step = async (id: number, next: Partial<NewestFirstState>) => {
+    const held = await guardedItem(ctx, source, id, one, false);
+    state = { ...state!, ...next, ...(held && id > (state!.hit ?? 0) ? { hit: id, max: Math.max(id + margin, state!.max ?? 0) } : {}) };
+    ctx.db.saveState(source, state);
+  };
+  // 1. New numbers up to the highest one known to hold a document.
+  while (ctx.open && state.top < (state.hit ?? 0)) await step(state.top + 1, { top: state.top + 1 });
+  // 2. The walk down, newest first.
+  while (ctx.open && state.down > state.floor) {
+    const down = state.down - 1;
+    await step(state.down, { down, ...(down <= state.floor && !state.completedAt ? { completedAt: ctx.now().toISOString() } : {}) });
+  }
+  // 3. The margin above the last hit: numbers there may still hold documents.
+  while (ctx.open && state.completedAt && state.max !== null && state.top < state.max) await step(state.top + 1, { top: state.top + 1 });
+}
+
+// ── Portal Orzeczeń Sądów Powszechnych (orzeczenia.ms.gov.pl) ──
+const SP = "https://orzeczenia.ms.gov.pl";
+const SP_FIRST = "1950-01-01";
+
+export function spSearchUrl(from: string | null, to: string | null, page: number, sort = "score/descending"): string {
+  return `${SP}/search/advanced/${"$N/".repeat(7)}${from ?? "$N"}/${to ?? "$N"}/${"$N/".repeat(6)}${sort}/${page}`;
+}
+
+export type SpItem = { id: string; signature: string; kind: string | null; court: string; date: string | null; published: string | null; nonFinal: boolean };
+
+// The portal's own "no hits" notice (checked against jamarpl21/prawo-pl-eli, orzeczenia-ms api.md,
+// 2026-10-05): only this page is zero; a page without the counter and without it is not.
+const SP_NO_HITS = /Nie znaleziono \u017cadnego wyniku pasuj\u0105cego do zapytania/u;
+
+export function spResults(html: string): { total: number; items: SpItem[] } {
+  // A page without the hit counter (an empty 200 answer of the portal, a changed page) is not "no
+  // rulings": counting it as 0 skipped whole years with nothing stored (live check 2026-12-01).
+  const counter = /big_number">\s*([\d\s]+)/u.exec(html)?.[1];
+  // Too many requests: the portal answers a full page with a picture code instead of the results
+  // (live check 2026-12-02). Read as "0 rulings" it skipped whole years: 460 of 462 032 documents.
+  if (counter === undefined && /zbyt du\u017c\u0105 liczb\u0119 zapyta\u0144|kod z obrazka/iu.test(html)) {
+    throw new Error("SP_CAPTCHA: portal ograniczył liczbę zapytań (kod z obrazka); pobieranie wznowi się samo po przerwie");
+  }
+  if (counter === undefined) {
+    if (SP_NO_HITS.test(squeeze(plainText(html)))) return { total: 0, items: [] };
+    // A real page of the portal (menu, form, footer) is long; an empty or cut answer is not a page.
+    if (html.trim().length < 2_000) throw new Error(`SP_PAGE_EMPTY: pusta odpowiedź portalu (${html.length} B) — portal nie odpowiedział treścią`);
+    if (/\/TSPD\/|<title>\s*(?:Po\u0142\u0105czenie odrzucone|Request Rejected)/iu.test(html)) {
+      throw new Error("SP_BOT_PROTECTION: portal odrzucił zapytanie (F5); pobieranie wznowi się samo po przerwie");
+    }
+    throw new Error("SP_PAGE_UNKNOWN: strona portalu bez liczby trafień i bez komunikatu o braku wyników");
+  }
+  const total = Number(counter.replace(/\s+/gu, ""));
+  const items: SpItem[] = [];
+  // A ruling not yet final has the class "single_result invalid" on some pages.
+  for (const block of html.split(/<div class="single_result(?:\s[^"]*)?">/u).slice(1)) {
+    // The link may carry the searched phrase in its path (/details/<phrase>/<ID>): the ID is its last segment.
+    const id = /href="(?:https?:\/\/[^"/]+)?\/details\/[^"]*\/([^"/]+)"/u.exec(block)?.[1];
+    const signature = plainText(/<h4>\s*<a[^>]*>([\s\S]*?)<\/a>/u.exec(block)?.[1] ?? "").trim();
+    if (!id || !signature) continue;
+    const all = [...block.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gu)].map((match) => squeeze(plainText(match[1]!)));
+    const nonFinal = all.some((line) => /^orzeczenie\s+nieprawomocne$/iu.test(line));
+    const lines = all.filter((line) => !/^orzeczenie\s+nieprawomocne$/iu.test(line));
+    items.push({
+      id,
+      signature,
+      kind: lines[0] ?? null,
+      court: lines[1] ?? "",
+      date: /Data orzeczenia:\s*(\d{4}-\d{2}-\d{2})/u.exec(block)?.[1] ?? null,
+      published: /Data publikacji:\s*(\d{4}-\d{2}-\d{2})/u.exec(block)?.[1] ?? null,
+      nonFinal
+    });
+  }
+  return { total, items };
+}
+
+type SpMissing = { count: number; last: string[] };
+
+async function spItem(ctx: SyncContext, item: SpItem): Promise<boolean> {
+  if (ctx.db.has("SP", item.id)) return false;
+  let html: string | null;
+  try {
+    html = await ctx.html(`${SP}/content/$N/${item.id}`);
+  } catch (error) {
+    // The portal's "Błąd danych" (HTTP 400) on the text tab (jamarpl21/prawo-pl-eli: an MS outage,
+    // 24.09-early 10.2026): the ruling is kept with its card and link, its text counted as missing.
+    if (!/HTTP_400/u.test(error instanceof Error ? error.message : String(error))) throw error;
+    html = null;
+    const missing = ctx.db.state<SpMissing>("SP:NOTEXT") ?? { count: 0, last: [] };
+    ctx.db.saveState("SP:NOTEXT", { count: missing.count + 1, last: [...missing.last, item.id].slice(-20) });
+  }
+  let text: string | null = null;
+  if (html !== null) {
+    const start = html.indexOf("single_result");
+    const end = html.indexOf("Deklaracja dostępności", start);
+    text = squeeze(plainText(html.slice(start >= 0 ? html.indexOf(">", start) + 1 : 0, end > start ? end : undefined)));
+  }
+  return ctx.store(
+    {
+      source: "SP", sourceId: item.id, court: item.court, courtType: "COMMON", division: null, signatures: [item.signature],
+      date: item.date, kind: item.kind, judges: [], keywords: item.nonFinal ? ["orzeczenie nieprawomocne"] : [], legalBases: [], summary: null,
+      url: `${SP}/details/$N/${item.id}`, modified: item.published
+    },
+    text
+  );
+}
+
+/**
+ * The portal does not fix the order of rulings with an equal sort key: one day's pages repeat some
+ * and leave out others (jamarpl21/prawo-pl-eli measured 18-26 of 28 one-day rulings in one pass).
+ * A day with more than one page is walked again until all its rulings are seen, at most this many
+ * passes in a row without a new one.
+ */
+const SP_DAY_STALE_ROUNDS = 3;
+type SpDay = { seen: string[]; total: number; stale: number; round: number };
+
+export const spAdapter: SyncAdapter = {
+  source: "SP",
+  label: "Portal Orzeczeń Sądów Powszechnych",
+  progress: (db) => {
+    const noText = db.state<SpMissing>("SP:NOTEXT")?.count ?? 0;
+    const short = db.state<SpMissing>("SP:SHORT")?.count ?? 0;
+    return dayProgress(db.state<DayState>("SP"), SP_FIRST)
+      + (noText ? `; bez treści ${noText} (portal: „Błąd danych”)` : "")
+      + (short ? `; nieodczytane z list dziennych ${short} (portal nie podał ich na żadnej stronie)` : "");
+  },
+  async run(ctx) {
+    let state = ctx.db.state<DayState>("SP") ?? { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
+    // A pass completed before the picture-code page was recognised skipped years read as empty:
+    // it is walked again (held rulings are not fetched twice).
+    const save = () => ctx.db.saveState("SP", state);
+    if (!state.v) {
+      state = { phase: "FULL", day: SP_FIRST, page: 1, since: null, v: 2 };
+      save();
+    }
+    while (ctx.open) {
+      if (state.phase === "INCREMENTAL") {
+        // Newest publications first, over all dates, until a page brings nothing new.
+        const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"));
+        const { items } = html === null ? { items: [] } : spResults(html);
+        let fresh = 0;
+        for (const item of items) if (ctx.open && (await spItem(ctx, item))) fresh += 1;
+        if (!ctx.open) return save();
+        state = fresh === 0 || items.length === 0 || state.page >= 500 ? { ...state, page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
+        save();
+        if (state.page === 1) return;
+        continue;
+      }
+      if (state.day > ctx.today()) {
+        state = { phase: "INCREMENTAL", day: ctx.today(), page: 1, since: ctx.now().toISOString(), v: 2 };
+        save();
+        continue;
+      }
+      if (state.page === 1 && state.day.endsWith("-01-01")) {
+        // An empty year is skipped with one request (the portal starts in the 1990s; month by month
+        // from 1950 took the whole budget of several runs, user 2026-11-30).
+        const year = spResults((await ctx.html(spSearchUrl(state.day, `${state.day.slice(0, 4)}-12-31`, 1))) ?? '<i class="big_number">0</i>');
+        if (year.total === 0) {
+          state = { ...state, day: `${Number(state.day.slice(0, 4)) + 1}-01-01` };
+          save();
+          continue;
+        }
+      }
+      if (state.page === 1 && state.day.endsWith("-01")) {
+        // An empty month is skipped with one request.
+        const month = spResults((await ctx.html(spSearchUrl(state.day, monthEnd(state.day), 1))) ?? '<i class="big_number">0</i>');
+        if (month.total === 0) {
+          state = { ...state, day: nextMonth(state.day) };
+          save();
+          continue;
+        }
+      }
+      const { total, items } = spResults((await ctx.html(spSearchUrl(state.day, state.day, state.page))) ?? '<i class="big_number">0</i>');
+      const held = ctx.db.state<SpDay & { day: string; atStart: number }>("SP:DAY");
+      // A changed hit count means the day's list changed: what was seen is counted again.
+      let day = held && held.day === state.day && held.total === total ? held : { day: state.day, seen: [], total, stale: held?.day === state.day ? held.stale + 1 : 0, round: 1, atStart: 0 };
+      for (const item of items) {
+        if (!ctx.open) return save();
+        await spItem(ctx, item);
+        if (!day.seen.includes(item.id)) day = { ...day, seen: [...day.seen, item.id] };
+      }
+      const nextDay = () => {
+        ctx.db.saveState("SP:DAY", null);
+        state = { ...state, day: addDays(state.day, 1), page: 1 };
+      };
+      if (state.page * 10 < total && items.length) {
+        state = { ...state, page: state.page + 1 };
+        ctx.db.saveState("SP:DAY", total > 10 ? day : null);
+      } else if (total <= 10 || day.seen.length >= total) {
+        nextDay();
+      } else {
+        const stale = day.seen.length > day.atStart ? 0 : day.stale + 1;
+        if (stale >= SP_DAY_STALE_ROUNDS) {
+          const short = ctx.db.state<{ count: number; last: string[] }>("SP:SHORT") ?? { count: 0, last: [] };
+          ctx.db.saveState("SP:SHORT", { count: short.count + (total - day.seen.length), last: [...short.last, state.day].slice(-20) });
+          nextDay();
+        } else {
+          ctx.db.saveState("SP:DAY", { ...day, stale, round: day.round + 1, atStart: day.seen.length });
+          state = { ...state, page: 1 };
+        }
+      }
+      save();
+    }
+  }
+};
+
+// ── CBOSA (orzeczenia.nsa.gov.pl): NSA and WSA ──
+const CBOSA = "https://orzeczenia.nsa.gov.pl";
+const CBOSA_FIRST = "1980-01-01";
+const CBOSA_WINDOW_DAYS = 60;
+
+async function cbosaSearch(ctx: SyncContext, from: string, to: string): Promise<{ html: string; cookies: string[] }> {
+  ctx.requests += 2;
+  const warm = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/query`, { method: "GET" }, []);
+  const form = new URLSearchParams({
+    wszystkieSlowa: "", wystepowanie: "gdziekolwiek", odmiana: "on", sygnatura: "", sad: "dowolny", rodzaj: "dowolny",
+    symbole: "", odDaty: from, doDaty: to, sedziowie: "", funkcja: "", submit: "Szukaj"
+  });
+  const first = await fetchCbosa(
+    ctx.fetcher as CaseLawSearchFetch,
+    `${CBOSA}/cbo/search`,
+    { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: CBOSA, Referer: `${CBOSA}/cbo/query` }, body: form.toString() },
+    warm.cookies
+  );
+  if (!first.response.ok) throw new Error(`CBOSA_HTTP_${first.response.status}`);
+  return { html: await first.response.text(), cookies: first.cookies };
+}
+
+/**
+ * The hit count of a CBOSA results page. Only the page "Nie znaleziono orzeczeń spełniających podany
+ * warunek!" is a verified zero; a page without the counter ("Błąd przy szukaniu orzeczeń", an
+ * overloaded server) is not: read as 0 it skipped whole months (the same class of error as the SP
+ * portal). Contract after the MIT-licensed jamarpl21/prawo-pl-eli (prawo-pl-cbosa, references/api.md).
+ */
+export function cbosaCount(html: string): number {
+  const total = cbosaTotal(html);
+  if (total !== undefined) return total;
+  if (/Nie znaleziono orzecze\u0144 spe\u0142niaj\u0105cych podany warunek/iu.test(squeeze(plainText(html)))) return 0;
+  if (/Niepoprawny format daty/iu.test(html)) throw new Error("CBOSA_QUERY_REJECTED: niepoprawny format daty");
+  throw new Error("CBOSA_PAGE_UNKNOWN: strona bez licznika wyników (awaria albo przeciążenie CBOSA) — miejsce zachowane");
+}
+
+/** "orzeczenie prawomocne" / "orzeczenie nieprawomocne" from the decision's date cell; null when absent. */
+export function cbosaFinality(html: string): string | null {
+  return /orzeczenie\s+(nie)?prawomocne/iu.exec(html)?.[0]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") ?? null;
+}
+
+async function cbosaDocument(ctx: SyncContext, id: string, cookies: string[]): Promise<void> {
+  if (ctx.db.has("CBOSA", id)) return;
+  ctx.requests += 1;
+  const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/doc/${id}`, { method: "GET" }, cookies);
+  if (!reply.response.ok) return;
+  const html = await reply.response.text();
+  const signatures = cbosaCaseNumber(html);
+  if (!signatures.length) return;
+  const date = cbosaField(html, "Data orzeczenia")?.trim().slice(0, 10) ?? null;
+  const court = squeeze(cbosaField(html, "Sąd") ?? "");
+  const kind = /<title\b[^>]*>[^<]*?-\s*(Wyrok|Postanowienie|Uchwała)/iu.exec(html)?.[1] ?? null;
+  const body = html.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "");
+  ctx.store(
+    {
+      source: "CBOSA", sourceId: id, court, courtType: "ADMINISTRATIVE", division: null, signatures, date, kind,
+      judges: [], keywords: cbosaFinality(html) ? [cbosaFinality(html)!] : [], legalBases: [], summary: null, url: `${CBOSA}/doc/${id}`, modified: null
+    },
+    squeeze(plainText(body))
+  );
+}
+
+export const cbosaAdapter: SyncAdapter = {
+  source: "CBOSA",
+  label: "CBOSA — orzeczenia NSA i WSA",
+  progress: (db) => dayProgress(db.state<DayState>("CBOSA"), CBOSA_FIRST),
+  async run(ctx) {
+    let state = ctx.db.state<DayState>("CBOSA") ?? { phase: "FULL", day: CBOSA_FIRST, page: 1, since: null };
+    const save = () => ctx.db.saveState("CBOSA", state);
+    while (ctx.open) {
+      if (state.day > ctx.today()) {
+        // Full pass (or a window of recent days) done: next runs read the last weeks again.
+        state = { phase: "INCREMENTAL", day: addDays(ctx.today(), -CBOSA_WINDOW_DAYS), page: 1, since: ctx.now().toISOString() };
+        save();
+        return;
+      }
+      if (state.page === 1 && state.day.endsWith("-01")) {
+        const month = await cbosaSearch(ctx, state.day, monthEnd(state.day));
+        if (cbosaCount(month.html) === 0) {
+          state = { ...state, day: nextMonth(state.day) };
+          save();
+          continue;
+        }
+      }
+      // A search session per day: its first page comes with the search, the next ones by number.
+      const search = await cbosaSearch(ctx, state.day, state.day);
+      const total = cbosaCount(search.html);
+      let page = 1;
+      let html = search.html;
+      while (page < state.page && ctx.open) {
+        page += 1;
+        ctx.requests += 1;
+        html = await (await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET" }, search.cookies)).response.text();
+      }
+      for (;;) {
+        for (const id of cbosaDocIds(html)) {
+          if (!ctx.open) return save();
+          await cbosaDocument(ctx, id, search.cookies);
+        }
+        if (page * 10 >= total || !ctx.open) break;
+        page += 1;
+        state = { ...state, page };
+        save();
+        ctx.requests += 1;
+        html = await (await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET" }, search.cookies)).response.text();
+      }
+      if (!ctx.open && page * 10 < total) return save();
+      state = { ...state, day: addDays(state.day, 1), page: 1 };
+      save();
+    }
+  }
+};
+
+// ── EUREKA (eureka.mf.gov.pl): tax interpretations and other tax information ──
+const EUREKA = "https://eureka.mf.gov.pl/api/public/v1";
+const EUREKA_FIRST = "2000-01-01";
+const EUREKA_PAGE = 100;
+const EUREKA_WINDOW_DAYS = 30;
+const EUREKA_SPAN_DAYS = 31;
+const EUREKA_MAX_HITS = 9_900;
+
+type EurekaField = { key?: string; value?: unknown };
+
+export function eurekaText(document: { dokument?: { fields?: EurekaField[] } }): { text: string; fields: Record<string, string> } {
+  const fields: Record<string, string> = {};
+  const parts: string[] = [];
+  for (const field of document.dokument?.fields ?? []) {
+    if (!field.key || typeof field.value !== "string") continue;
+    fields[field.key] = field.value;
+    // KOM_BIP_OPIS is the BIP's note on the document's fate ("Interpretacja uchylona wyrokiem WSA ..."),
+    // not its text: it goes to eurekaStatus.
+    if (field.key === "KOM_BIP_OPIS") continue;
+    if (/<[a-z]/iu.test(field.value) || field.value.length > 300) parts.push(squeeze(plainText(field.value)));
+  }
+  return { text: parts.join("\n\n"), fields };
+}
+
+// STATUS_INFORMACJI of the dictionary sid=3 (jamarpl21/prawo-pl-eli eureka api.md, checked live 2026-12-02).
+const EUREKA_STATUS: Record<string, string> = { "27": "aktualna", "29": "nieaktualna / zmieniona / wygaszona", "30": "nieaktualna" };
+
+/**
+ * The state of an interpretation: "Aktualna" alone does not say it stood (0112-KDIL2-2.4011.893.2025.2.AA:
+ * the BIP note "uchylona wyrokiem WSA w Poznaniu ... I SA/Po 763/26"), so the note goes with it.
+ */
+export function eurekaStatus(fields: Record<string, string>, status: unknown): string[] {
+  const code = Array.isArray(status) ? String(status[0] ?? "") : status != null ? String(status) : fields.STATUS_INFORMACJI ?? "";
+  const note = fields.KOM_BIP_OPIS ? squeeze(plainText(fields.KOM_BIP_OPIS)) : "";
+  return [EUREKA_STATUS[code] ? `status: ${EUREKA_STATUS[code]}` : "", note].filter(Boolean);
+}
+
+export const eurekaAdapter: SyncAdapter = {
+  source: "EUREKA",
+  label: "EUREKA — interpretacje i informacje podatkowe",
+  progress: (db) => dayProgress(db.state<DayState>("EUREKA"), EUREKA_FIRST),
+  async run(ctx) {
+    let state = ctx.db.state<DayState>("EUREKA") ?? { phase: "FULL", day: EUREKA_FIRST, page: 0, since: null };
+    const save = () => ctx.db.saveState("EUREKA", state);
+    while (ctx.open) {
+      if (state.day > ctx.today()) {
+        state = { phase: "INCREMENTAL", day: addDays(ctx.today(), -EUREKA_WINDOW_DAYS), page: 0, since: ctx.now().toISOString() };
+        save();
+        return;
+      }
+      // The issue date is filtered by DT_WYD_start/DT_WYD_end (the form of eureka.mf.gov.pl, read
+      // 2026-12-03): with the exact field DT_WYD the search does not answer at all, so the build
+      // stood on its first request with one document (user 2026-12-03). The search pages at most
+      // 10 000 hits: a period of 31 days (2 315 in 2025-03), one day when a period holds more.
+      const span = state.span ?? EUREKA_SPAN_DAYS;
+      const end = [addDays(state.day, span - 1), ctx.today()].sort()[0]!;
+      const body = {
+        filter: { DT_WYD_start: state.day, DT_WYD_end: end },
+        columns: ["ID_INFORMACJI", "SYG", "DT_WYD", "TEZA", "KATEGORIA_INFORMACJI", "STATUS_INFORMACJI"],
+        searchInFullPhrase: false, searchInContent: false, searchInSynonyms: false, warunkiDodatkowe: []
+      };
+      const reply = await ctx.get(`${EUREKA}/wyszukiwarka/informacje/?size=${EUREKA_PAGE}&page=${state.page}&sort=ID_INFORMACJI%2Casc`, {
+        method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body)
+      });
+      const page = (reply ? await reply.json() : {}) as { results?: Array<Record<string, unknown>>; totalHits?: number };
+      if (span > 1 && Number(page.totalHits ?? 0) > EUREKA_MAX_HITS) {
+        state = { ...state, span: 1, page: 0 };
+        save();
+        continue;
+      }
+      const results = page.results ?? [];
+      for (const hit of results) {
+        if (!ctx.open) return save();
+        const id = String(hit.ID_INFORMACJI ?? "");
+        if (!id || ctx.db.has("EUREKA", id)) continue;
+        const document = await ctx.get(`${EUREKA}/informacje/${id}`, { headers: { accept: "application/json" } });
+        if (!document) continue;
+        const { text, fields } = eurekaText((await document.json()) as { dokument?: { fields?: EurekaField[] } });
+        const list = (value: unknown) => (Array.isArray(value) ? value.map(String).join(", ") : value ? String(value) : null);
+        const signature = list(hit.SYG) ?? fields.SYG ?? "";
+        ctx.store(
+          {
+            source: "EUREKA", sourceId: id, court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", division: null,
+            signatures: signature ? [signature] : [], date: (list(hit.DT_WYD) ?? fields.DT_WYD ?? state.day).slice(0, 10), kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
+            legalBases: [], summary: list(hit.TEZA) ? squeeze(plainText(list(hit.TEZA)!)) : null,
+            url: `https://eureka.mf.gov.pl/informacje/podglad/${id}`, modified: list(hit.STATUS_INFORMACJI)
+          },
+          text
+        );
+      }
+      // The next period starts the full width again; a crowded day keeps its own pages.
+      state = results.length === EUREKA_PAGE ? { ...state, page: state.page + 1 } : (({ span: _span, ...rest }) => ({ ...rest, day: addDays(end, 1), page: 0 }))(state);
+      save();
+    }
+  }
+};
+
+// ── UODO (orzeczenia.uodo.gov.pl): decisions of the President of UODO ──
+const UODO = "https://orzeczenia.uodo.gov.pl";
+
+/** "urn:ndoc:gov:pl:uodo:2023:dkn_5131_27" -> "DKN.5131.27.2023". */
+export function uodoSignature(urn: string): string | null {
+  const match = /uodo:(\d{4}):([a-z]+(?:_[a-z0-9]+)*)$/iu.exec(urn);
+  return match ? `${match[2]!.replace(/_/gu, ".").toUpperCase()}.${match[1]}` : null;
+}
+
+type PageState = { phase: "FULL" | "INCREMENTAL"; page: number; since: string | null };
+
+type UodoDate = { date?: string; use?: string; status?: string; refid?: string; text?: string };
+const UODO_USE: Record<string, string> = { repealed: "uchylona przez sąd", defended: "skarga oddalona", trial: "rozpatrzenie przez sąd", validation: "kontrola sądowa" };
+
+/**
+ * The decision's date and the court's review of it. The court's review is only in dates[] of the
+ * API's meta.json: publication.status "final" does not mean the fine stood (ZSPR.421.3.2018: final,
+ * with dates[] "repealed" II SA/Wa 1030/19) and is not updated after the decision becomes final
+ * (jamarpl21/prawo-pl-eli uodo api.md).
+ */
+export function uodoReview(meta: { dates?: UodoDate[]; publication?: { status?: string } }): { date: string | null; keywords: string[] } {
+  const dates = Array.isArray(meta.dates) ? meta.dates : [];
+  const keywords = dates
+    .filter((item) => item.use && UODO_USE[item.use])
+    .map((item) => [UODO_USE[item.use!], item.date, item.status === "final" && item.use === "validation" ? "prawomocna" : "", item.text, item.refid?.replace(/^urn:ndoc:[^:]+:[^:]+:/u, "")].filter(Boolean).join(" "));
+  const status = meta.publication?.status;
+  if (status) keywords.unshift(`status w portalu: ${status === "final" ? "prawomocna" : status === "nonfinal" ? "nieprawomocna" : status === "repealed" ? "uchylona" : status}`);
+  return { date: dates.find((item) => item.use === "announcement")?.date ?? null, keywords };
+}
+
+export const uodoAdapter: SyncAdapter = {
+  source: "UODO",
+  label: "UODO — decyzje Prezesa UODO",
+  progress: (db) => {
+    const state = db.state<PageState>("UODO");
+    if (!state) return "nie rozpoczęto";
+    return state.phase === "FULL" ? `pełne pobieranie: strona ${state.page}` : `pobrane w całości (${state.since?.slice(0, 10) ?? "?"}); dociąganie nowych`;
+  },
+  async run(ctx) {
+    let state = ctx.db.state<PageState>("UODO") ?? { phase: "FULL", page: 1, since: null };
+    const save = () => ctx.db.saveState("UODO", state);
+    while (ctx.open) {
+      const html = (await ctx.html(`${UODO}/search?page=${state.page}`)) ?? "";
+      const urns = [...new Set([...html.matchAll(/\/document\/(urn:[^/"?]+)\/content/gu)].map((match) => match[1]!))];
+      let fresh = 0;
+      for (const urn of urns) {
+        if (!ctx.open) return save();
+        if (ctx.db.has("UODO", urn)) continue;
+        const page = await ctx.html(`${UODO}/document/${urn}/content`);
+        if (!page) continue;
+        const text = squeeze(plainText(page.replace(/<(?:nav|header|footer)\b[\s\S]*?<\/(?:nav|header|footer)>/giu, "")));
+        const signature = uodoSignature(urn);
+        const metaReply = await ctx.get(`${UODO}/api/documents/public/items/${urn}/meta.json`, { headers: { accept: "application/json" } }).catch(() => null);
+        const review = metaReply ? uodoReview((await metaReply.json().catch(() => ({}))) as Parameters<typeof uodoReview>[0]) : { date: null, keywords: [] };
+        if (
+          ctx.store(
+            {
+              source: "UODO", sourceId: urn, court: "Prezes Urzędu Ochrony Danych Osobowych", courtType: "AUTHORITY", division: null,
+              signatures: signature ? [signature] : [], date: review.date ?? polishDate(/Warszawa,?\s+(?:dnia\s+)?\d{1,2}\s+\S+\s+\d{4}/u.exec(text)?.[0] ?? ""), kind: "decyzja", judges: [], keywords: review.keywords, legalBases: [], summary: null,
+              url: `${UODO}/document/${urn}/content`, modified: null
+            },
+            text
+          )
+        )
+          fresh += 1;
+      }
+      const end = urns.length === 0 || (state.phase === "INCREMENTAL" && fresh === 0);
+      state = end ? { phase: "INCREMENTAL", page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
+      save();
+      if (end) return;
+    }
+  }
+};
+
+// ── KIO (orzeczenia.uzp.gov.pl): rulings of the National Appeal Chamber, by number ──
+const KIO = "https://orzeczenia.uzp.gov.pl";
+
+export function kioDetails(html: string): { signature: string | null; date: string | null; kind: string | null } {
+  const text = squeeze(plainText(html));
+  const signature = /Sygnatura akt(?: \/ Sposób rozstrzygnięcia)?\s+(KIO[^/]*?\d+\/\d{2,4})/u.exec(text)?.[1]?.trim() ?? null;
+  const dmy = /Data wydania(?: rozstrzygnięcia)?\s+(\d{2})-(\d{2})-(\d{4})/u.exec(text);
+  const kind = /Rodzaj dokumentu\s+(wyrok|postanowienie|uchwała)/iu.exec(text)?.[1] ?? null;
+  return { signature, date: dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : null, kind };
+}
+
+export const kioAdapter: SyncAdapter = {
+  source: "KIO",
+  label: "KIO — orzeczenia Krajowej Izby Odwoławczej",
+  progress: (db) => numberProgress(db.state<NumberState>("KIO"), skippedProgress(db, "KIO")),
+  async run(ctx) {
+    await numberSequence(
+      ctx,
+      "KIO",
+      async () => {
+        const list = await ctx.html(`${KIO}/Home/GetResults`, {
+          method: "POST",
+          headers: { "content-type": "application/x-www-form-urlencoded", "x-requested-with": "XMLHttpRequest" },
+          body: "Pg=1&CountStats=True&SCnt=1&Fle=1"
+        });
+        const ids = [...(list ?? "").matchAll(/\/Home\/Details\/(\d+)/gu)].map((match) => Number(match[1]));
+        return ids.length ? Math.max(...ids) : null;
+      },
+      async (id) => {
+        if (ctx.db.has("KIO", String(id))) return;
+        const details = await ctx.html(`${KIO}/Home/Details/${id}`);
+        if (!details) return;
+        const meta = kioDetails(details);
+        if (!meta.signature) return;
+        const content = await ctx.html(`${KIO}/Home/ContentHtml/${id}?Kind=KIO`);
+        ctx.store(
+          {
+            source: "KIO", sourceId: String(id), court: "Krajowa Izba Odwoławcza", courtType: "KIO", division: null, signatures: [meta.signature],
+            date: meta.date, kind: meta.kind, judges: [], keywords: [], legalBases: [], summary: null, url: `${KIO}/Home/Details/${id}`, modified: null
+          },
+          content ? squeeze(plainText(content)) : null
+        );
+      }
+    );
+  }
+};
+
+// ── TK (ipo.trybunal.gov.pl): case pages by number, each with its documents ──
+const TK = "https://ipo.trybunal.gov.pl/ipo";
+const TK_RULING = /wyrok|postanowienie|uchwał|orzeczenie|sygnalizacj|rozstrzygnięci/iu;
+
+export function tkDocuments(html: string): { signature: string | null; documents: Array<{ tab: string; title: string; text: string }> } {
+  const titles = new Map<string, string>();
+  for (const match of html.matchAll(/<a\b[^>]*href="#sprawaForm:tabView:dok_(\d+)"[^>]*>([^<]*)/giu)) {
+    if (!titles.has(match[1]!)) titles.set(match[1]!, squeeze(plainText(match[2]!)));
+  }
+  const starts = [...html.matchAll(/<div\b[^>]*\bid="sprawaForm:tabView:dok_(\d+)"/giu)].map((match) => ({ tab: match[1]!, at: match.index! }));
+  const documents = starts.map(({ tab, at }, index) => {
+    let end = index + 1 < starts.length ? starts[index + 1]!.at : html.length;
+    const form = html.indexOf("</form>", at);
+    if (form !== -1) end = Math.min(end, form);
+    return { tab, title: titles.get(tab) ?? "", text: squeeze(plainText(html.slice(at, end))) };
+  });
+  const signature = /Sygnatura\s+((?:K|P|SK|U|Kp|Kpt|Pp|Ts|Tw|S)\s+\d{1,4}\/\d{2,4})/u.exec(squeeze(plainText(html)))?.[1] ?? null;
+  return { signature, documents };
+}
+
+export const tkAdapter: SyncAdapter = {
+  source: "TK",
+  label: "Trybunał Konstytucyjny (IPO)",
+  progress: (db) => numberProgress(db.state<NumberState>("TK"), skippedProgress(db, "TK")),
+  async run(ctx) {
+    await numberSequence(
+      ctx,
+      "TK",
+      async () => {
+        const page = await ctx.html(`${TK}/Szukaj?cid=1`);
+        const ids = [...(page ?? "").matchAll(/sprawa=(\d+)/gu)].map((match) => Number(match[1]));
+        return ids.length ? Math.max(...ids) : null;
+      },
+      async (id) => {
+        if (ctx.db.has("TK", `${id}-0`)) return;
+        const page = await ctx.html(`${TK}/view/sprawa.xhtml?pokaz=dokumenty&sprawa=${id}`);
+        if (!page) return;
+        const { signature, documents } = tkDocuments(page);
+        if (!signature) return;
+        const rulings = documents.filter((document) => TK_RULING.test(document.title));
+        for (const [index, document] of rulings.entries()) {
+          ctx.store(
+            {
+              source: "TK", sourceId: `${id}-${index}`, court: "Trybunał Konstytucyjny", courtType: "CONSTITUTIONAL_TRIBUNAL", division: null,
+              signatures: [signature], date: polishDate(document.title), kind: document.title.split(/\s+z dnia/u)[0] ?? null,
+              judges: [], keywords: [], legalBases: [], summary: null, url: `${TK}/view/sprawa.xhtml?sprawa=${id}`, modified: null
+            },
+            document.text
+          );
+        }
+      }
+    );
+  }
+};
+
+// ── Portal Orzecznictwa Dyscyplinarnego Adwokatury (wsd.adwokatura.pl), by page number ──
+const WSD = "https://wsd.adwokatura.pl";
+const WSD_PROBE_STEP = 20;
+const WSD_PROBE_MISSES = 4;
+
+export function wsdRuling(html: string): { title: string; signature: string | null; text: string } | null {
+  const crumbs = squeeze(plainText(/<(?:ol|ul|div)\b[^>]*(?:breadcrumb|okruszki)[^>]*>([\s\S]*?)<\/(?:ol|ul|div)>/iu.exec(html)?.[1] ?? ""));
+  const article = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? "";
+  const text = squeeze(plainText(article));
+  if (!/Orzecznictwo/u.test(crumbs + " " + text.slice(0, 200))) return null;
+  const title = squeeze(plainText(/<h1\b[^>]*>([\s\S]*?)<\/h1>/u.exec(html)?.[1] ?? ""));
+  const signature = /Sygnatura:\s*([^\n]+?)(?:\s+Tagi\b|$)/u.exec(text)?.[1]?.trim() ?? null;
+  return { title, signature, text };
+}
+
+export const wsdAdapter: SyncAdapter = {
+  source: "WSD",
+  label: "Wyższy Sąd Dyscyplinarny Adwokatury (WSD) i kasacje SN — wsd.adwokatura.pl",
+  progress: (db) => newestFirstProgress(db.state<NumberState | NewestFirstState>("WSD")),
+  async run(ctx) {
+    await newestFirstSequence(
+      ctx,
+      "WSD",
+      async (known) => {
+        // The register's first page lists only the oldest 30 rulings (WKD, numbers up to ~1700);
+        // the WSD rulings of recent years carry higher numbers (user, 2026-11-15: no WSD in the
+        // database). The highest number is found by probing upward until several steps hold nothing.
+        const page = await ctx.html(`${WSD}/rejestry/showMain/orzecznictwo-19`);
+        const ids = [...(page ?? "").matchAll(/rejestry\/show\/[^"#?]*?-(\d+)["#?]/gu)].map((match) => Number(match[1]));
+        let top = Math.max(known, ...ids, 0);
+        if (!top) return null;
+        for (let probe = top + WSD_PROBE_STEP, misses = 0; misses < WSD_PROBE_MISSES && ctx.open; probe += WSD_PROBE_STEP) {
+          const html = await ctx.html(`${WSD}/rejestry/show/${probe}`);
+          // An empty number is a page too, with "Orzecznictwo" in its menu: only a signature is a ruling.
+          if (html && wsdRuling(html)?.signature) {
+            top = probe;
+            misses = 0;
+          } else {
+            misses++;
+          }
+        }
+        return top;
+      },
+      async (id) => {
+        if (ctx.db.has("WSD", String(id))) return true;
+        const html = await ctx.html(`${WSD}/rejestry/show/${id}`);
+        const ruling = html ? wsdRuling(html) : null;
+        if (!ruling || !ruling.signature) return false;
+        ctx.store(
+          {
+            source: "WSD", sourceId: String(id),
+            court: /Sądu Najwyższego/u.test(ruling.title) ? "Sąd Najwyższy" : "Sądownictwo dyscyplinarne adwokatury",
+            courtType: "DISCIPLINARY", division: null, signatures: [ruling.signature], date: polishDate(ruling.title),
+            kind: ruling.title.split(/\s+z dnia/u)[0] ?? null, judges: [], keywords: [], legalBases: [], summary: null,
+            url: `${WSD}/rejestry/show/${id}`, modified: null
+          },
+          ruling.text
+        );
+        return true;
+      },
+      // Numbers past the last hit, below the next probe, may still hold rulings.
+      WSD_PROBE_STEP
+    );
+  }
+};
+
+// ── SN (sn.pl): with the session the user verified in the app's sn.pl window ──
+const SN_FIRST = "1995-01-01";
+const SN_WINDOW_DAYS = 60;
+const SN_PAGE = 25;
+
+/** "Waiting for the user" message when sn.pl asks for its human check. */
+export const SN_WAITING = "czeka na potwierdzenie w oknie sn.pl (przycisk „Zweryfikuj w sn.pl” przy źródle albo czat); potem pobieranie wznowi się samo";
+
+export const snAdapter: SyncAdapter = {
+  source: "SN",
+  label: "Sąd Najwyższy (sn.pl)",
+  progress: (db) => {
+    const waiting = db.state<{ at: string }>("SN:waiting");
+    const base = dayProgress(db.state<DayState>("SN"), SN_FIRST);
+    return waiting ? `${base}; ${SN_WAITING}` : base;
+  },
+  async run(ctx) {
+    let state = ctx.db.state<DayState>("SN") ?? { phase: "FULL", day: SN_FIRST, page: 1, since: null };
+    const save = () => ctx.db.saveState("SN", state);
+    const fetcher = ctx.fetcher as unknown as typeof fetch;
+    try {
+      while (ctx.open) {
+        if (state.day > ctx.today()) {
+          state = { phase: "INCREMENTAL", day: addDays(ctx.today(), -SN_WINDOW_DAYS), page: 1, since: ctx.now().toISOString() };
+          save();
+          return;
+        }
+        // A month at a time (the search pages by 25).
+        const to = monthEnd(state.day);
+        ctx.requests += 1;
+        const hits = await supremeCourtSearch({ data_wydania_od: state.day, data_wydania_do: to < ctx.today() ? to : ctx.today(), strona: state.page, rozmiar_strony: SN_PAGE }, fetcher);
+        for (const hit of hits) {
+          if (!ctx.open) return save();
+          if (ctx.db.has("SN", hit.id)) continue;
+          ctx.requests += 1;
+          const html = await supremeCourtFullTextHtml(hit.cardUrl, fetcher);
+          ctx.store(
+            {
+              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: [hit.signature],
+              date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
+            },
+            html ? squeeze(plainText(html)) : null
+          );
+        }
+        state = hits.length === SN_PAGE ? { ...state, page: state.page + 1 } : { ...state, day: nextMonth(state.day), page: 1 };
+        save();
+      }
+      ctx.db.saveState("SN:waiting", null);
+    } catch (error) {
+      // sn.pl's human check: no way around it; the run waits for the user's window and resumes.
+      if (/403|BOT_PROTECTION|HTTP_4\d\d/u.test(error instanceof Error ? error.message : String(error))) {
+        ctx.waiting = SN_WAITING;
+        ctx.db.saveState("SN:waiting", { at: ctx.now().toISOString() });
+        save();
+        return;
+      }
+      throw error;
+    }
+  }
+};
+
+// ── First-instance disciplinary courts of the bar and the legal advisers' chambers ──
+// Each chamber publishes on its own site, in its own way (a page of PDF files, year pages, articles,
+// posts); the seeds below are the pages found, checked 2026-11-14 (DR-12 mod-ustawa-odpowiedzialnosc-
+// dyscyplinarna-zawodow lists the chambers and which publish). A run reads a chamber's list pages and
+// fetches the rulings not held yet; the next chamber continues in the next run.
+type CrawlSeed = {
+  id: string; body: string; start: string; listing: RegExp | null; item: RegExp;
+  // More start pages (search result pages), hosts the files are served from, the page limit of one pass.
+  starts?: string[]; itemHosts?: string[]; pageLimit?: number;
+  // The item is a page whose first link matching this holds the document (RIO: the article and its attachment).
+  attachment?: RegExp;
+  /** Kind of document stored (default: "orzeczenie" for a disciplinary court, "decyzja" for an authority). */
+  kind?: string;
+};
+type WpSeed = { id: string; body: string; site: string; search: string; title: RegExp };
+export type DisciplinarySeed = CrawlSeed | WpSeed;
+
+export const DISCIPLINARY_SEEDS: DisciplinarySeed[] = [
+  { id: "oirp-lublin", body: "Okręgowy Sąd Dyscyplinarny OIRP w Lublinie", start: "https://oirp.lu/o-izbie/okregowy-sad-dyscyplinarny/orzeczenia-okregowego-sadu-dyscyplinarnego/", listing: null, item: /\/wp-content\/uploads\/.+\.pdf$/iu },
+  { id: "oirp-warszawa", body: "Okręgowy Sąd Dyscyplinarny OIRP w Warszawie", start: "https://www.oirpwarszawa.pl/dla-radcow-prawnych/odpowiedzialnosc-dyscyplinarna/okregowy-sad-dyscyplinarny-oirp-w-warszawie-2/orzeczenia-dyscyplinarne/", listing: /orzeczenia-dyscyplinarne\/\?temidium_page=\d+$/u, item: /\/temidium\/artykul\/(?:orzeczenie|postanowienie|wyrok)/iu },
+  { id: "oirp-szczecin", body: "Okręgowy Sąd Dyscyplinarny OIRP w Szczecinie", start: "https://oirp.szczecin.pl/izba/orzeczenia-postanowienia-sadu-dyscyplinarnego/", listing: /\/orzeczenie_sadu\/\d{4}\/?$/u, item: /\/wp-content\/uploads\/.+OSD[^/]*\.pdf$/iu },
+  { id: "oirp-gdansk", body: "Okręgowy Sąd Dyscyplinarny OIRP w Gdańsku", start: "https://oirp.gda.pl/izba/orzeczenia-okregowego-sadu-dyscyplinarnego/", listing: /\/orzeczenia-okregowego-sadu-dyscyplinarnego\/[^/]+\/?$/u, item: /\/media\/.+\.pdf$/iu },
+  { id: "oirp-wroclaw", body: "Okręgowy Sąd Dyscyplinarny OIRP we Wrocławiu", start: "https://oirp.wroclaw.pl/akty-prawne/orzeczenia-postanowienia-osd", listing: null, item: /\/uploads\/pdf\/.+\.pdf$/iu },
+  { id: "oirp-rzeszow", body: "Okręgowy Sąd Dyscyplinarny OIRP w Rzeszowie", start: "https://www.oirp.rzeszow.pl/radcowie/odpowiedzialnosc-dyscyplinarna", listing: /\/radcowie\/odpowiedzialnosc-dyscyplinarna\/\d{4}$/u, item: /\/item\.php\?id=\d+$/u },
+  { id: "oirp-kielce", body: "Okręgowy Sąd Dyscyplinarny OIRP w Kielcach", start: "https://www.oirpkielce.pl/o-izbie/odpowiedzialnosc-dyscyplinarna/orzeczenia-osd", listing: /\/orzeczenia-osd\/\d{4}[^/]*$/u, item: /\.pdf$/iu },
+  { id: "oirp-katowice", body: "Okręgowy Sąd Dyscyplinarny OIRP w Katowicach", start: "https://www.oirp.katowice.pl/orzeczenia-sadu-dyscyplinarnego/orzeczenia-sadu-dyscyplinarnego.html", listing: /\/orzeczenia-sadu-dyscyplinarnego\/\d{4}-orzeczenia-sadu-dyscyplinarnego\.html$/u, item: /\/add\/vrecord\/.+\.pdf$/iu },
+  { id: "ora-poznan", body: "Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu", site: "https://ora.poznan.pl", search: "orzeczenie sądu dyscyplinarnego", title: /(?:orzeczeni|postanowieni)\w* Sądu Dyscyplinarnego Izby Adwokackiej/iu }
+];
+
+const SIGNATURE_AFTER_SYGN = /sygn(?:atura)?\.?\s*(?:akt)?\s*:?\s*((?:[A-Z]{1,4}\.?\s*){1,2}\d{1,4}\s*\/\s*\d{2,4})/iu;
+const DISCIPLINARY_SIGNATURE = /\b((?:WO|OSD|SD|OS|D|O|SDI|ZK|WSD)(?:[.\s-]*OSD)?[.\s-]*\d{1,4}\s*[/_.\s-]\s*\d{2,4})(?![\d])/u;
+
+/** "OS-1_26-an" -> "OS 1/26", "OSD 32 25" -> "OSD 32/25", "Sygn. akt D 210/19" -> "D 210/19". */
+export function disciplinarySignature(...texts: string[]): string | null {
+  for (const text of texts) {
+    const sygn = SIGNATURE_AFTER_SYGN.exec(text.normalize("NFKC"))?.[1];
+    if (sygn) return squeeze(sygn);
+  }
+  for (const text of texts) {
+    const found = DISCIPLINARY_SIGNATURE.exec(text.normalize("NFKC"))?.[1];
+    if (found) {
+      const match = /^(.*?\D)[.\s-]*(\d{1,4})\s*[/_.\s-]\s*(\d{2,4})$/u.exec(found);
+      return match ? `${squeeze(match[1]!.replace(/[.-]+/gu, " "))} ${match[2]}/${match[3]}` : squeeze(found);
+    }
+  }
+  return null;
+}
+
+/** The ruling's date: "z dnia 14 maja 2024 r." / "dnia 14.05.2024", not the first date of a cited act. */
+/** The date of an authority's document: its place-and-date line ("Warszawa, dnia 3 listopada 2026 r."). */
+export function letterDate(text: string): string | null {
+  const found = /\b\p{Lu}[\p{L}-]+(?: \p{Lu}[\p{L}-]+)?,\s*(?:dnia\s+)?(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(text.slice(0, 1500))?.[1];
+  return found ? polishDate(found) ?? numericDate(found) : null;
+}
+
+export function rulingDate(text: string): string | null {
+  // The header only (up to the bench): a date further on is a cited act's or a party's letter's.
+  const bench = text.search(/w\s+składzie|skład\s+orzekający/iu);
+  const head = text.slice(0, bench > 0 ? bench : 400);
+  const after = /(?:z\s+)?dnia\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
+  if (after) return polishDate(after) ?? numericDate(after);
+  return null;
+}
+
+function numericDate(text: string): string | null {
+  const match = /(\d{1,2})[.-](\d{1,2})[.-](\d{4})\s*r?/u.exec(text);
+  return match ? `${match[3]}-${match[2]!.padStart(2, "0")}-${match[1]!.padStart(2, "0")}` : null;
+}
+
+let pdfExtractor: { extract(data: Uint8Array): Promise<{ text: string; pageTexts?: string[] }> } | null = null;
+const OCR_MAX_PAGES = 60;
+
+/** A PDF's text; pages without a text layer (scans) are read by the local OCR when there is one. */
+async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
+  if (!pdfExtractor) {
+    const { LocalPdfTextExtractor } = await import("./pdf-text-extractor.js");
+    pdfExtractor = new LocalPdfTextExtractor(undefined, { lines: true, allowEmpty: true });
+  }
+  const extracted = await pdfExtractor.extract(data);
+  const pages = extracted.pageTexts ?? [extracted.text];
+  const scanned = pages.flatMap((page, index) => (page.replace(/\s+/gu, "").length < 30 ? [index + 1] : []));
+  if (scanned.length && ctx.ocr && scanned.length <= OCR_MAX_PAGES) {
+    try {
+      for (const result of await ctx.ocr.recognizePages(data, scanned)) {
+        if (result.page >= 1 && result.page <= pages.length) pages[result.page - 1] = result.text;
+      }
+    } catch {
+      // OCR unavailable or failed: the ruling is held with its card and link, without text.
+    }
+  }
+  return squeeze(pages.join("\n"));
+}
+
+/** The text of a published ruling: a PDF file or a page (its article or main part). */
+async function documentText(ctx: SyncContext, url: string): Promise<string | null> {
+  const response = await ctx.get(url);
+  if (!response) return null;
+  const type = response.headers.get("content-type") ?? "";
+  // A PDF is known by its first bytes: some chambers send it as application/octet-stream
+  // (OIRP Rzeszów, item.php?id=N with the file name only in content-disposition).
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.length > 4 && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) return pdfText(ctx, bytes);
+  if (!/html|text/iu.test(type)) return null;
+  const html = new TextDecoder("utf-8").decode(bytes);
+  const main = /<article\b[\s\S]*?<\/article>/u.exec(html)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(html)?.[0] ?? html;
+  return squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, "")));
+}
+
+function storeDisciplinary(ctx: SyncContext, seed: DisciplinarySeed, url: string, label: string, text: string | null, source: CaseLawSource = "OSD"): void {
+  const head = (text ?? "").slice(0, 2000);
+  ctx.store(
+    {
+      source, sourceId: url, court: seed.body, courtType: source === "OSD" ? "DISCIPLINARY" : "AUTHORITY", division: null,
+      signatures: [(source === "OSD" ? disciplinarySignature(label, head, decodeURIComponent(url.split("/").pop() ?? "")) : authoritySignature(label, head)) ?? label.slice(0, 80)].filter(Boolean),
+      date: source === "OSD" ? rulingDate(head) : letterDate(head) ?? rulingDate(head), kind: ("kind" in seed ? seed.kind : undefined) ?? (source === "OSD" ? (/postanowieni/iu.test(head.slice(0, 300)) ? "postanowienie" : "orzeczenie") : "decyzja"),
+      judges: [], keywords: [], legalBases: [], summary: null, url, modified: null
+    },
+    text
+  );
+}
+
+async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD"): Promise<boolean> {
+  const queue = [seed.start, ...(seed.starts ?? [])];
+  const seen = new Set(queue);
+  const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
+  const links = (html: string, page: string) =>
+    [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
+      try {
+        const link = new URL(match[1]!.replace(/&amp;/gu, "&"), page);
+        return hosts.has(link.host) ? [{ href: link.toString(), match }] : [];
+      } catch {
+        return [];
+      }
+    });
+  // Items are stored page by page, so a pass cut by the budget keeps what it downloaded; the next
+  // pass walks the listing again and skips what is held.
+  while (queue.length && ctx.open && seen.size <= (seed.pageLimit ?? 300)) {
+    const page = queue.shift()!;
+    const html = await ctx.html(page);
+    if (!html) continue;
+    const items = new Map<string, string>();
+    for (const { href, match } of links(html, page)) {
+      if (seed.item.test(href)) {
+        // The link's own text, or (a bare "Pobierz") the table row it sits in.
+        let label = squeeze(plainText(match[2]!));
+        if (label.length < 12) {
+          const row = html.lastIndexOf("<tr", match.index);
+          const end = html.indexOf("</tr>", match.index);
+          if (row >= 0 && end > row) label = squeeze(plainText(html.slice(row, end)));
+        }
+        items.set(href, label);
+      } else if (seed.listing?.test(href) && !seen.has(href)) {
+        seen.add(href);
+        queue.push(href);
+      }
+    }
+    for (const [url, label] of items) {
+      if (!ctx.open) return false;
+      if (ctx.db.has(source, url)) continue;
+      let documentUrl = url;
+      let title = label;
+      if (seed.attachment) {
+        const itemPage = (await ctx.html(url)) ?? "";
+        title = squeeze(plainText(/<h1\b[\s\S]*?<\/h1>/u.exec(itemPage)?.[0] ?? "")) || label;
+        const file = links(itemPage, url).find(({ href }) => seed.attachment!.test(href));
+        if (!file) continue;
+        documentUrl = file.href;
+      }
+      const text = await documentText(ctx, documentUrl).catch(() => null);
+      storeDisciplinary(ctx, seed, url, title, text, source);
+    }
+  }
+  return ctx.open;
+}
+
+async function wpSeed(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
+  for (let page = 1; ctx.open; page += 1) {
+    const reply = await ctx.get(`${seed.site}/wp-json/wp/v2/posts?search=${encodeURIComponent(seed.search)}&per_page=50&page=${page}&_fields=link,title,content,date`).catch(() => null);
+    let posts: Array<{ link?: string; title?: { rendered?: string }; content?: { rendered?: string } }> = [];
+    try {
+      posts = reply ? ((await reply.json()) as typeof posts) : [];
+    } catch {
+      return true;
+    }
+    if (!Array.isArray(posts) || !posts.length) return true;
+    for (const post of posts) {
+      const title = squeeze(plainText(post.title?.rendered ?? ""));
+      if (!post.link || !seed.title.test(title) || ctx.db.has("OSD", post.link)) continue;
+      const content = post.content?.rendered ?? "";
+      let text = squeeze(plainText(content));
+      // A post that only links the ruling ("Treść orzeczenia" -> PDF): the PDF is the text.
+      const pdf = /href="([^"]+\.pdf)"/iu.exec(content)?.[1];
+      if (pdf && text.length < 400) text = (await documentText(ctx, new URL(pdf.replace(/^http:/u, "https:"), seed.site).toString()).catch(() => null)) ?? text;
+      storeDisciplinary(ctx, seed, post.link, title, text);
+    }
+    if (posts.length < 50) return true;
+  }
+  return false;
+}
+
+type SeedState = { seed: number; rounds: number; lastRoundAt: string | null };
+
+/**
+ * Chambers without a public archive of first-instance disciplinary rulings (DR-12, table of the
+ * chambers, checked 2026-07-16 and 2026-10-03): shown in the database window beside the chambers
+ * downloaded, so a missing chamber reads as "does not publish", not as a gap of the application.
+ */
+export const DISCIPLINARY_NOT_PUBLISHED: Array<{ body: string; reason: string }> = [
+  ...["w Krakowie", "we Wrocławiu", "w Gdańsku", "w Katowicach", "w Warszawie", "w Lublinie", "w Szczecinie", "w Rzeszowie", "w Bydgoszczy", "w Zielonej Górze", "w Białymstoku", "w Bielsku-Białej", "w Koszalinie", "w Kielcach", "w Łodzi"].map((place) => ({
+    body: `Sąd Dyscyplinarny Izby Adwokackiej ${place}`,
+    reason: "izba nie publikuje orzeczeń (na stronie ORA tylko skład sądu dyscyplinarnego; sprawdzono 2026-11-15)"
+  })),
+  ...["w Częstochowie", "w Olsztynie", "w Opolu", "w Płocku", "w Radomiu", "w Siedlcach", "w Toruniu", "w Wałbrzychu"].map((place) => ({
+    body: `Sąd Dyscyplinarny Izby Adwokackiej ${place}`,
+    reason: "nie znaleziono archiwum orzeczeń na stronie ORA (sprawdzono 2026-11-15)"
+  })),
+  { body: "Okręgowy Sąd Dyscyplinarny OIRP w Krakowie", reason: "izba publikuje tylko statystyki postępowań, bez orzeczeń" },
+  ...["Białymstoku", "Olsztynie", "Zielonej Górze", "Łodzi", "Poznaniu", "Bydgoszczy", "Wałbrzychu", "Koszalinie", "Opolu"].map((city) => ({
+    body: `Okręgowy Sąd Dyscyplinarny OIRP w ${city}`,
+    reason: "nie znaleziono publicznego archiwum orzeczeń na stronie izby"
+  })),
+  { body: "Okręgowy Sąd Dyscyplinarny OIRP w Toruniu", reason: "lista orzeczeń ładowana skryptem (menedżer plików), bez adresów do pobrania" }
+];
+
+/** One chamber's run ("Pobierz teraz" beside the chamber in the database window). */
+export function disciplinarySeedAdapter(id: string): SyncAdapter | null {
+  const seed = DISCIPLINARY_SEEDS.find((item) => item.id === id);
+  if (!seed) return null;
+  return {
+    source: `OSD:${seed.id}` as CaseLawSource,
+    label: seed.body,
+    progress: () => "",
+    async run(ctx) {
+      if ("site" in seed) await wpSeed(ctx, seed);
+      else await crawlSeed(ctx, seed);
+    }
+  };
+}
+
+export const disciplinaryAdapter: SyncAdapter = {
+  source: "OSD",
+  label: "Sądy dyscyplinarne izb adwokackich i izb radców prawnych (I instancja)",
+  progress: (db) => {
+    const state = db.state<SeedState>("OSD");
+    if (!state) return "nie rozpoczęto";
+    const head = state.rounds ? `pełny przegląd izb zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
+    return `${head}izba ${state.seed + 1} z ${DISCIPLINARY_SEEDS.length} (${DISCIPLINARY_SEEDS[state.seed]?.body ?? ""})`;
+  },
+  // The chambers in turn (user 2026-11-30: only Lublin was downloaded): a chamber that fails or
+  // uses the run's budget does not hold the others; the next run starts at the next chamber and a
+  // chamber not finished is taken up again in its turn (what it holds is skipped).
+  async run(ctx) {
+    let state = ctx.db.state<SeedState>("OSD") ?? { seed: 0, rounds: 0, lastRoundAt: null };
+    ctx.db.saveState("OSD", state);
+    for (let turn = 0; turn < DISCIPLINARY_SEEDS.length && ctx.open; turn += 1) {
+      const seed = DISCIPLINARY_SEEDS[state.seed]!;
+      try {
+        if ("site" in seed) await wpSeed(ctx, seed);
+        else await crawlSeed(ctx, seed);
+      } catch {
+        // This chamber's site failed: the others go on; it is tried again in its next turn.
+      }
+      const next = state.seed + 1;
+      state = next >= DISCIPLINARY_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+      ctx.db.saveState("OSD", state);
+    }
+  }
+};
+
+// ── Sejm (api.sejm.gov.pl): prints (bills with their justifications) and legislative processes ──
+// The current term first, then the earlier ones; after the full pass every run re-reads the current
+// term's lists and fetches what changed (changeDate) since the previous run.
+const SEJM = "https://api.sejm.gov.pl/sejm";
+const SEJM_PDF_MAX = 12 * 1024 * 1024;
+
+type SejmPrint = { number: string; title?: string; documentDate?: string; changeDate?: string; attachments?: string[] };
+type SejmProcess = { number: string; title?: string; processStartDate?: string; changeDate?: string; documentType?: string; ELI?: string; passed?: boolean; stages?: Array<{ stageName?: string; date?: string; children?: Array<{ stageName?: string; date?: string }> }> };
+type SejmState = { phase: "FULL" | "INCREMENTAL"; term: number; kind: "prints" | "processes"; index: number; since: string | null; current: number };
+
+async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Promise<void> {
+  const parts: string[] = [];
+  for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
+    if (!ctx.open) break;
+    const reply = await ctx.get(`${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`).catch(() => null);
+    if (!reply) continue;
+    const bytes = new Uint8Array(await reply.arrayBuffer());
+    if (bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes).catch(() => ""));
+  }
+  ctx.store(
+    {
+      source: "SEJM", sourceId: `druk:${term}/${print.number}`, court: "Sejm RP", courtType: "LEGISLATIVE", division: `${term}. kadencja`,
+      signatures: [`druk nr ${print.number} (${term}. kadencja)`], date: print.documentDate ?? null, kind: "druk sejmowy", judges: [], keywords: [],
+      legalBases: [], summary: print.title ?? null, url: `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}`, modified: print.changeDate ?? null
+    },
+    parts.filter(Boolean).join("\n\n") || print.title || null
+  );
+}
+
+async function sejmProcess(ctx: SyncContext, term: number, number: string): Promise<void> {
+  const reply = await ctx.get(`${SEJM}/term${term}/processes/${encodeURIComponent(number)}`, { headers: { accept: "application/json" } });
+  if (!reply) return;
+  const process = (await reply.json()) as SejmProcess;
+  const stages = (process.stages ?? []).flatMap((stage) => [`${stage.date ?? ""} ${stage.stageName ?? ""}`, ...(stage.children ?? []).map((child) => `  ${child.date ?? ""} ${child.stageName ?? ""}`)]);
+  ctx.store(
+    {
+      source: "SEJM", sourceId: `proces:${term}/${number}`, court: "Sejm RP", courtType: "LEGISLATIVE", division: `${term}. kadencja`,
+      signatures: [`proces nr ${number} (${term}. kadencja)`, ...(process.ELI ? [process.ELI] : [])], date: process.processStartDate ?? null,
+      kind: `przebieg procesu legislacyjnego${process.documentType ? ` — ${process.documentType}` : ""}`, judges: [], keywords: [], legalBases: [],
+      summary: process.title ?? null, url: `${SEJM}/term${term}/processes/${encodeURIComponent(number)}`, modified: process.changeDate ?? null
+    },
+    [process.title ?? "", process.passed === undefined ? "" : process.passed ? "uchwalono" : "", ...stages].filter(Boolean).join("\n")
+  );
+}
+
+export const sejmAdapter: SyncAdapter = {
+  source: "SEJM",
+  label: "Sejm — druki i przebieg procesów legislacyjnych",
+  progress: (db) => {
+    const state = db.state<SejmState>("SEJM");
+    if (!state) return "nie rozpoczęto";
+    if (state.phase === "INCREMENTAL") return `pobrane w całości (${state.since?.slice(0, 10) ?? "?"}); dociąganie zmian bieżącej kadencji`;
+    return `pełne pobieranie: ${state.term}. kadencja, ${state.kind === "prints" ? "druki" : "procesy"}, pozycja ${state.index + 1}${skippedProgress(db, "SEJM")}`;
+  },
+  async run(ctx) {
+    const terms = (await (await ctx.get(`${SEJM}/term`, { headers: { accept: "application/json" } }))?.json()) as Array<{ num: number; current?: boolean }> | undefined;
+    const current = terms?.find((term) => term.current)?.num ?? terms?.at(-1)?.num ?? 10;
+    let state = ctx.db.state<SejmState>("SEJM") ?? { phase: "FULL", term: current, kind: "prints", index: 0, since: null, current };
+    const save = () => ctx.db.saveState("SEJM", state);
+    const list = async <T>(term: number, kind: "prints" | "processes"): Promise<T[]> => {
+      const reply = await ctx.get(`${SEJM}/term${term}/${kind}${kind === "processes" ? "?limit=5000" : ""}`, { headers: { accept: "application/json" } }).catch(() => null);
+      return reply ? ((await reply.json()) as T[]) : [];
+    };
+    if (state.phase === "INCREMENTAL") {
+      // The current term's lists, only what changed since the previous run (a new term starts its full pass).
+      const since = state.since ?? "";
+      const startedAt = ctx.now().toISOString();
+      if (current !== state.current) state = { phase: "FULL", term: current, kind: "prints", index: 0, since: null, current };
+      else {
+        for (const print of await list<SejmPrint>(current, "prints")) {
+          if (!ctx.open) return save();
+          if ((print.changeDate ?? "") > since.slice(0, 19)) await guardedItem(ctx, "SEJM", `druk:${current}/${print.number}`, () => sejmPrint(ctx, current, print), undefined);
+        }
+        for (const process of await list<SejmProcess>(current, "processes")) {
+          if (!ctx.open) return save();
+          if ((process.changeDate ?? "") > since.slice(0, 19)) await guardedItem(ctx, "SEJM", `proces:${current}/${process.number}`, () => sejmProcess(ctx, current, process.number), undefined);
+        }
+        state = { ...state, since: startedAt };
+        return save();
+      }
+    }
+    while (ctx.open) {
+      const items = state.kind === "prints" ? await list<SejmPrint>(state.term, "prints") : await list<SejmProcess>(state.term, "processes");
+      for (; state.index < items.length && ctx.open; state.index += 1) {
+        const item = items[state.index]!;
+        const id = `${state.kind === "prints" ? "druk" : "proces"}:${state.term}/${item.number}`;
+        if (!ctx.db.has("SEJM", id)) {
+          // One print or process the API answers with an error (term8/processes/963: HTTP_500, user
+          // 2026-12-03) is skipped, not the end of the build.
+          const term = state.term;
+          await guardedItem(ctx, "SEJM", id, () => (state.kind === "prints" ? sejmPrint(ctx, term, item as SejmPrint) : sejmProcess(ctx, term, item.number)), undefined);
+        }
+        save();
+      }
+      if (state.index < items.length) return save();
+      if (state.kind === "prints") state = { ...state, kind: "processes", index: 0 };
+      else if (state.term > 1) state = { ...state, term: state.term - 1, kind: "prints", index: 0 };
+      else state = { phase: "INCREMENTAL", term: current, kind: "prints", index: 0, since: ctx.now().toISOString(), current };
+      save();
+      if (state.phase === "INCREMENTAL") return;
+    }
+  }
+};
+
+// ── DOCX text (word/document.xml) without a zip library ──
+export function docxText(data: Uint8Array): string {
+  const buffer = Buffer.from(data);
+  // End of central directory: the last "PK\x05\x06".
+  let end = -1;
+  for (let i = buffer.length - 22; i >= Math.max(0, buffer.length - 66_000); i -= 1) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) {
+      end = i;
+      break;
+    }
+  }
+  if (end < 0) return "";
+  const count = buffer.readUInt16LE(end + 10);
+  let at = buffer.readUInt32LE(end + 16);
+  for (let n = 0; n < count && at + 46 <= buffer.length; n += 1) {
+    if (buffer.readUInt32LE(at) !== 0x02014b50) break;
+    const method = buffer.readUInt16LE(at + 10);
+    const size = buffer.readUInt32LE(at + 20);
+    const nameLength = buffer.readUInt16LE(at + 28);
+    const extra = buffer.readUInt16LE(at + 30);
+    const comment = buffer.readUInt16LE(at + 32);
+    const local = buffer.readUInt32LE(at + 42);
+    const name = buffer.toString("utf8", at + 46, at + 46 + nameLength);
+    if (name === "word/document.xml") {
+      const start = local + 30 + buffer.readUInt16LE(local + 26) + buffer.readUInt16LE(local + 28);
+      const raw = buffer.subarray(start, start + size);
+      const xml = (method === 8 ? inflateRawSync(raw) : raw).toString("utf8");
+      return squeeze(plainText(xml.replace(/<\/w:p>/gu, "</p>").replace(/<w:tab\/>/gu, " ")));
+    }
+    at += 46 + nameLength + extra + comment;
+  }
+  return "";
+}
+
+// ── NIL (Portal Orzeczeń Sądowych, SharePoint): on the session the user opened in the application ──
+export const NIL_HOST = "naczelnaizbalekarska.sharepoint.com";
+const NIL_SITE = `https://${NIL_HOST}/sites/POS`;
+const NIL_SHARE_LINK = `https://${NIL_HOST}/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e`;
+const NIL_FOLDERS: Array<[string, string]> = [["NSL", "Naczelny Sąd Lekarski"], ["OSL", "Okręgowe sądy lekarskie"]];
+export const NIL_WAITING = "link do folderu NIL nie odpowiada; otwórz folder w oknie aplikacji (Baza orzeczeń → „Otwórz folder NIL”), pobieranie wznowi się samo na Twojej sesji";
+
+type NilFile = { Name: string; ServerRelativeUrl: string; TimeLastModified?: string; UniqueId?: string };
+// The view-only folder: PDFs still to be read from the viewer, Word files left without text, PDFs read.
+type NilViewOnly = { pending?: string[]; docs?: number; read?: number };
+const NIL_OCR_MAX_PAGES = 150;
+
+/**
+ * The text of a view-only PDF read from NIL's own viewer in the application's window: page by page
+ * as a picture of what the user sees there, then OCR (user 2026-12-02: "rób zrzuty i OCR"). Null
+ * without the desktop window or OCR; the ruling then waits for them.
+ */
+async function nilViewerText(ctx: SyncContext, file: NilFile): Promise<string | null> {
+  const ocr = caseLawImageOcr();
+  if (!ocr || !file.UniqueId || !/\.pdf$/iu.test(file.Name) || !windowPresent(NIL_HOST)) return null;
+  const viewer = `${NIL_SITE}/_layouts/15/embed.aspx?UniqueId=${file.UniqueId}`;
+  const pages: string[] = [];
+  try {
+    for (let page = 1; page <= NIL_OCR_MAX_PAGES; page += 1) {
+      ctx.requests += 1;
+      const shot = await requestWindowPage(NIL_HOST, viewer, 180_000, page);
+      if (shot.status !== 200 || !/^image\/png/u.test(shot.contentType)) break;
+      pages.push((await ocr.recognizeImage(shot.body, "image/png")).text);
+      const total = Number(/pages=(\d+)/u.exec(shot.contentType)?.[1] ?? 0);
+      if (total && page >= total) break;
+    }
+  } catch {
+    // The window was closed or a page did not come: the ruling waits for the next run.
+    return null;
+  }
+  const text = squeeze(pages.join("\n"));
+  return text.length > 40 ? text : null;
+}
+
+export const nilAdapter: SyncAdapter = {
+  source: "NIL",
+  label: "NIL — prawomocne orzeczenia sądów lekarskich",
+  progress: (db) => {
+    const waiting = db.state<{ at: string }>("NIL:waiting");
+    const state = db.state<{ completedAt: string | null }>("NIL");
+    const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
+    const viewOnly = db.state<NilViewOnly>("NIL:VIEWONLY");
+    const pending = viewOnly?.pending?.length ?? 0;
+    const blocked = viewOnly
+      ? `; folder NIL tylko do podglądu (bez pobierania): odczytane z podglądu przez OCR ${viewOnly.read ?? 0}`
+        + (pending ? `, PDF czekające na okno NIL w aplikacji komputerowej ${pending}` : "")
+        + (viewOnly.docs ? `, DOCX/DOC bez treści ${viewOnly.docs} (podgląd Word Online nie daje się odczytać; w bazie nazwa i odnośnik)` : "")
+      : "";
+    return (waiting ? `${base}; ${NIL_WAITING}` : base) + blocked;
+  },
+  async run(ctx) {
+    const wait = () => {
+      ctx.waiting = NIL_WAITING;
+      ctx.db.saveState("NIL:waiting", { at: ctx.now().toISOString() });
+    };
+    // The folder is shared by an "anyone with the link" link: opening the link gives a guest session
+    // (FedAuth cookie, kept in the run's jar) on which the REST API lists and serves the files (live
+    // check 2026-12-02). The user's window is needed only when that link stops answering.
+    // The link first, the window's session only when the link does not answer: the window's cookie
+    // header replaced the link's guest cookie and an expired window session stopped the run.
+    const guest = await ctx.get(NIL_SHARE_LINK).catch(() => null);
+    await guest?.arrayBuffer().catch(() => undefined);
+    const session = guest ? null : lawSourceSessionHeaders(NIL_HOST);
+    if (!guest && !session) return wait();
+    const headers = { ...(session ?? {}), accept: "application/json;odata=nometadata" };
+    const state: NilViewOnly = ctx.db.state<NilViewOnly>("NIL:VIEWONLY") ?? {};
+    const pending = new Set(state.pending ?? []);
+    try {
+      // The whole folders with their subfolders (courts, years): the portal has no search, so the
+      // catalogue is read folder by folder (user 2026-11-30: only the top folders were read).
+      const queue: Array<[string, string, string]> = NIL_FOLDERS.map(([folder, court]) => [`/sites/POS/Shared Documents/PRAWOMOCNE ORZECZENIA/${folder}`, court, folder]);
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        if (!ctx.open) return;
+        const [path, court, folder] = next;
+        const encoded = encodeURIComponent(path).replace(/'/gu, "''");
+        const sub = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Folders?$select=Name,ServerRelativeUrl&$top=5000`, { headers });
+        for (const child of ((sub ? await sub.json() : {}) as { value?: Array<{ Name?: string; ServerRelativeUrl?: string }> }).value ?? []) {
+          if (child.ServerRelativeUrl && child.Name && child.Name !== "Forms") queue.push([child.ServerRelativeUrl, court, `${folder}/${child.Name}`]);
+        }
+        const list = await ctx.get(`${NIL_SITE}/_api/web/GetFolderByServerRelativeUrl('${encoded}')/Files?$select=Name,ServerRelativeUrl,TimeLastModified,UniqueId&$top=5000`, { headers });
+        const files = ((list ? await list.json() : {}) as { value?: NilFile[] }).value ?? [];
+        for (const file of files) {
+          if (!ctx.open) return;
+          const held = ctx.db.has("NIL", file.ServerRelativeUrl);
+          if (held && !pending.has(file.ServerRelativeUrl)) continue;
+          // The folder is shared "view only, block download" (live check 2026-12-02: listing 200, every
+          // download path E_ACCESSDENIED, no OpenItems right). A PDF is read from the viewer in the
+          // application's window (pictures of its pages, OCR); a Word file (Word Online, another site)
+          // is held with its name, date and viewer link.
+          let bytes: Uint8Array | null = null;
+          let viewOnly = held;
+          if (!held) {
+            try {
+              const reply = await ctx.get(`${NIL_SITE}/_api/web/GetFileByServerRelativeUrl('${encodeURIComponent(file.ServerRelativeUrl)}')/$value`, session ? { headers: session } : {});
+              bytes = reply ? new Uint8Array(await reply.arrayBuffer()) : null;
+            } catch (error) {
+              if (!/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) throw error;
+              viewOnly = true;
+            }
+          }
+          const isPdf = !!bytes && bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46;
+          let text = !bytes ? "" : isPdf ? await pdfText(ctx, bytes).catch(() => "") : /\.docx$/iu.test(file.Name) ? docxText(bytes) : "";
+          if (viewOnly) {
+            const read = await nilViewerText(ctx, file);
+            if (read) {
+              text = read;
+              pending.delete(file.ServerRelativeUrl);
+              state.read = (state.read ?? 0) + 1;
+            } else if (/\.pdf$/iu.test(file.Name)) pending.add(file.ServerRelativeUrl);
+            else if (!held) state.docs = (state.docs ?? 0) + 1;
+            ctx.db.saveState("NIL:VIEWONLY", { ...state, pending: [...pending] });
+          }
+          const name = file.Name.replace(/\.(pdf|docx?)$/iu, "");
+          const card: Card = {
+            source: "NIL", sourceId: file.ServerRelativeUrl, court, courtType: "DISCIPLINARY", division: folder,
+            signatures: [disciplinarySignature(text.slice(0, 1500)) ?? name], date: rulingDate(text.slice(0, 3000)), kind: "orzeczenie sądu lekarskiego",
+            judges: [], keywords: [], legalBases: [], summary: null, url: `https://${NIL_HOST}${encodeURI(file.ServerRelativeUrl)}`, modified: file.TimeLastModified ?? null
+          };
+          // A ruling held without text gets its text in place (store() would count it as its own duplicate).
+          if (held) {
+            if (text && ctx.db.upsert(card, text, [])) ctx.stored += 1;
+          } else ctx.store(card, text);
+        }
+      }
+      ctx.db.saveState("NIL", { completedAt: ctx.now().toISOString() });
+      ctx.db.saveState("NIL:waiting", null);
+    } catch (error) {
+      // The session ran out or lacks rights to the files: wait for the user's window again.
+      if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return wait();
+      throw error;
+    }
+  }
+};
+
+// ── Decisions of authorities published as tables of files (URE) ──
+const AUTHORITY_SIGNATURE = /\b([A-ZŁŚŻ]{2,5}(?:[.-][A-Z0-9]{1,6})*[ .-]?\d{1,5}\/\d{4}|[A-ZŁŚŻ][a-ząćęłńóśźż]{2,12} \d{1,5}\/\d{4}|[IVXL]{1,5}\.\d{3,4}(?:\.\d{1,5}){1,3}\.\d{4})\b/u;
+const RESOLUTION_NUMBER = /\b(?:Uchwał[ay]|Rozstrzygnięci[ea]|Postanowieni[ea])[^\n]{0,60}?\bNr\s+([0-9IVXLA-Z][\w./-]*?\d{4})(?:\b|\s)/u;
+const CASE_REFERENCE = /\b([A-Za-z]{2,5}(?:\.[A-Za-z]{2,6})+\.\d{3,4}(?:\.\d{1,5}){1,2}\.\d{4})\b/u;
+export function authoritySignature(...texts: string[]): string | null {
+  for (const text of texts) {
+    const resolution = RESOLUTION_NUMBER.exec(text.normalize("NFKC"))?.[1];
+    if (resolution) return `Nr ${resolution}`;
+    const reference = CASE_REFERENCE.exec(text.normalize("NFKC"))?.[1];
+    if (reference) return reference.toLocaleUpperCase("pl");
+  }
+  for (const text of texts) {
+    const found = AUTHORITY_SIGNATURE.exec(text.normalize("NFKC"))?.[1];
+    if (found) return squeeze(found);
+  }
+  return null;
+}
+
+const URE_START = "https://bip.ure.gov.pl/bip/taryfy-i-inne-decyzje-b";
+export const URE_SEEDS: CrawlSeed[] = ["cieplo", "energia-elektryczna", "inne-decyzje-informacj", "paliwa-ciekle", "paliwa-gazowe", "wodor"].map((part) => ({
+  id: `ure-${part}`,
+  body: "Prezes Urzędu Regulacji Energetyki",
+  start: `${URE_START}/${part}`,
+  listing: new RegExp(`/taryfy-i-inne-decyzje-b/${part}/\\d+,[^/]+\\.html$`, "u"),
+  item: /\/download\/[^?#]+$/u
+}));
+
+export const ureAdapter: SyncAdapter = {
+  source: "URE",
+  label: "URE — decyzje, taryfy i informacje Prezesa URE",
+  progress: (db) => {
+    const state = db.state<SeedState>("URE");
+    if (!state) return "nie rozpoczęto";
+    const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
+    return `${head}dział ${state.seed + 1} z ${URE_SEEDS.length} (${URE_SEEDS[state.seed]?.id.replace("ure-", "") ?? ""})`;
+  },
+  async run(ctx) {
+    let state = ctx.db.state<SeedState>("URE") ?? { seed: 0, rounds: 0, lastRoundAt: null };
+    while (ctx.open) {
+      if (!(await crawlSeed(ctx, URE_SEEDS[state.seed]!, "URE"))) break;
+      const next = state.seed + 1;
+      state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+      ctx.db.saveState("URE", state);
+      if (state.seed === 0) return;
+    }
+    ctx.db.saveState("URE", state);
+  }
+};
+
+// ── RPO (bip.brpo.gov.pl): general submissions, on the session the user opened in the application ──
+export const RPO_HOST = "bip.brpo.gov.pl";
+const RPO_LIST = "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779";
+export const RPO_WAITING = "czeka na okno BIP RPO w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli BIP poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
+const isImpervaPage = (html: string) => /_Incapsula_Resource|Incapsula incident/u.test(html.slice(0, 4000));
+
+export const rpoAdapter: SyncAdapter = {
+  source: "RPO",
+  label: "RPO — wystąpienia generalne Rzecznika Praw Obywatelskich",
+  progress: (db) => {
+    const waiting = db.state<{ at: string }>("RPO:waiting");
+    const state = db.state<{ completedAt: string | null }>("RPO");
+    // "Pobrane w całości" with no document held is a list read without rows (before the window could
+    // hand pages back, user 2026-12-03: RPO 0 documents "pobrane w całości (2026-12-02)").
+    const held = db.count("RPO");
+    const base = state?.completedAt && held > 0 ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state && held > 0 ? "pełne pobieranie w toku" : "nie rozpoczęto";
+    return waiting ? `${base}; ${RPO_WAITING}` : base;
+  },
+  async run(ctx) {
+    // The window reads the pages itself when it is open (law-source-window-pages.ts); its cookies
+    // alone do not pass the check for the server's own requests.
+    const session = lawSourceSessionHeaders(RPO_HOST) ?? (windowPresent(RPO_HOST) ? {} : null);
+    const wait = () => {
+      ctx.waiting = RPO_WAITING;
+      ctx.db.saveState("RPO:waiting", { at: ctx.now().toISOString() });
+    };
+    if (!session) return wait();
+    try {
+      const list = (await ctx.html(RPO_LIST, { headers: session })) ?? "";
+      if (isImpervaPage(list)) return wait();
+      // One row per submission: its link to the case page and the row's text (addressee, reference, date, subject).
+      const rows = list.split(/<tr\b/iu).slice(1).filter((row) => /href="[^"#]+"/u.test(row));
+      // A list without one submission is not the list (another page, an error page): not "complete".
+      if (rows.length === 0) throw new Error(`RPO_LIST_EMPTY: strona listy wystąpień bez pozycji (${list.length} znaków)`);
+      for (const row of rows) {
+        if (!ctx.open) return;
+        const href = /href="([^"#]+)"/u.exec(row)?.[1];
+        if (!href) continue;
+        const url = new URL(href.replace(/&amp;/gu, "&"), RPO_LIST).toString();
+        if (new URL(url).host !== RPO_HOST || url === RPO_LIST || ctx.db.has("RPO", url)) continue;
+        const summary = squeeze(plainText(row.slice(0, row.search(/<\/tr>/iu) > 0 ? row.search(/<\/tr>/iu) : undefined)));
+        const page = await ctx.html(url, { headers: session });
+        if (page && isImpervaPage(page)) return wait();
+        const main = page ? /<article\b[\s\S]*?<\/article>/u.exec(page)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(page)?.[0] ?? page : "";
+        const text = main ? squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, ""))) : null;
+        ctx.store(
+          {
+            source: "RPO", sourceId: url, court: "Rzecznik Praw Obywatelskich", courtType: "AUTHORITY", division: null,
+            signatures: [authoritySignature(summary) ?? summary.slice(0, 80)], date: (/(\d{4}-\d{2}-\d{2})/u.exec(summary)?.[1]) ?? numericDate(summary),
+            kind: "wystąpienie generalne", judges: [], keywords: [], legalBases: [], summary, url, modified: null
+          },
+          text ?? summary
+        );
+      }
+      ctx.db.saveState("RPO", { completedAt: ctx.now().toISOString() });
+      ctx.db.saveState("RPO:waiting", null);
+    } catch (error) {
+      if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return wait();
+      throw error;
+    }
+  }
+};
+
+// ── Seeded crawls of authorities' BIPs: one run walks the seeds in turn and resumes at the next ──
+function seededAdapter(source: CaseLawSource, label: string, seeds: CrawlSeed[]): SyncAdapter {
+  return {
+    source,
+    label,
+    progress: (db) => {
+      const state = db.state<SeedState>(source);
+      if (!state) return "nie rozpoczęto";
+      const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
+      return `${head}część ${state.seed + 1} z ${seeds.length} (${seeds[state.seed]?.id ?? ""})`;
+    },
+    async run(ctx) {
+      let state = ctx.db.state<SeedState>(source) ?? { seed: 0, rounds: 0, lastRoundAt: null };
+      if (state.seed >= seeds.length) state = { ...state, seed: 0 };
+      while (ctx.open) {
+        if (!(await crawlSeed(ctx, seeds[state.seed]!, source))) break;
+        const next = state.seed + 1;
+        state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+        ctx.db.saveState(source, state);
+        if (state.seed === 0) return;
+      }
+      ctx.db.saveState(source, state);
+    }
+  };
+}
+
+// UKE (bip.uke.gov.pl): decisions of the President of UKE by category; month pages hold the PDFs.
+const UKE_CATEGORIES = ["bezplatny-internet/decyzje-o-bezplatnym-internecie", "decyzje-smp", "dostep-do-infrastruktury", "dostep-do-nieruchomosci", "inne", "obowiazki-regulacyjne", "oferty-ramowe", "operator-wyznaczony", "podlaczenie-siecidostep-telekomunikacyjny/decyzje-o-dostepie-telekomunikacyjnym", "podlaczenie-siecidostep-telekomunikacyjny/decyzje-o-polaczeniu-sieci", "rachunkowosc-regulacyjna"];
+export const UKE_SEEDS: CrawlSeed[] = [
+  ...UKE_CATEGORIES.map((part) => ({
+    id: `uke-${part.split("/").pop()}`,
+    body: "Prezes Urzędu Komunikacji Elektronicznej",
+    start: `https://bip.uke.gov.pl/decyzje/${part}/`,
+    listing: new RegExp(`/decyzje/${part}/(?:\\d+,strona|[^/]+,\\d+)\\.html$`, "u"),
+    item: /\/download\/[^?#]+\.(?:pdf|docx)$/iu
+  })),
+  { id: "uke-kary", body: "Prezes Urzędu Komunikacji Elektronicznej", start: "https://bip.uke.gov.pl/kary-pieniezne/", listing: /\/kary-pieniezne\/(?:\d+,strona|[^/]+,\d+)\.html$/u, item: /\/download\/[^?#]+\.(?:pdf|docx)$/iu }
+];
+export const ukeAdapter = seededAdapter("UKE", "UKE — decyzje i kary Prezesa UKE", UKE_SEEDS);
+
+// RIO: the chambers on the common BIP platform; resolutions of the board (uchwały kolegium,
+// rozstrzygnięcia nadzorcze) found by the BIP's search, files on the bip-api host. Plus the
+// positions and resolutions of the National Council of RIO (rio.gov.pl).
+const RIO_CHAMBERS: Array<[string, string]> = [["warszawa", "w Warszawie"], ["bialystok", "w Białymstoku"], ["bydgoszcz", "w Bydgoszczy"], ["gdansk", "w Gdańsku"], ["kielce", "w Kielcach"], ["krakow", "w Krakowie"], ["poznan", "w Poznaniu"], ["szczecin", "w Szczecinie"], ["zielonagora", "w Zielonej Górze"]];
+const RIO_PHRASES = ["uchwała kolegium", "rozstrzygnięcie nadzorcze", "wyjaśnienia"];
+export const RIO_SEEDS: CrawlSeed[] = [
+  ...RIO_CHAMBERS.map(([city, where]) => {
+    const host = `bip.${city}.rio.gov.pl`;
+    const search = (phrase: string, page: number) => `https://${host}/wyszukiwanie?searchPhrase=${encodeURIComponent(phrase)}&size=50&page=${page}&sortBy=0&lang=PL`;
+    const pages = RIO_PHRASES.flatMap((phrase) => Array.from({ length: 20 }, (_, page) => search(phrase, page)));
+    return {
+      id: `rio-${city}`,
+      body: `Regionalna Izba Obrachunkowa ${where}`,
+      start: pages[0]!,
+      starts: pages.slice(1),
+      pageLimit: 1500,
+      listing: null,
+      item: /\/kategorie\/\d+-[^/]+\/artykuly\/\d+-[^/?]*(?:uchwal|rozstrzygn|wyjasn|stanowisk)[^/]*$/u,
+      attachment: /\/api\/attachments\/\d+$/u,
+      itemHosts: [`bip-api.${city}.rio.gov.pl`]
+    };
+  }),
+  { id: "krrio-stanowiska", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/181/stanowiska-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu },
+  { id: "krrio-uchwaly", body: "Krajowa Rada Regionalnych Izb Obrachunkowych", start: "https://rio.gov.pl/180/uchwaly-krrio.html", listing: /rio\.gov\.pl\/\d+\/[^/]*(?:stanowisk|uchwal)[^/]*\.html$/u, item: /\.(?:pdf|docx)$/iu }
+];
+export const rioAdapter = seededAdapter("RIO", "RIO — uchwały kolegiów, rozstrzygnięcia nadzorcze i stanowiska KR RIO", RIO_SEEDS);
+
+// KRRiT (gov.pl/web/krrit): decisions of the Chairman (kary dla nadawców) and positions; the
+// sections are found from the start page by their names, the decisions are gov.pl attachments.
+export const KRRIT_SEEDS: CrawlSeed[] = [
+  { id: "krrit", body: "Przewodniczący Krajowej Rady Radiofonii i Telewizji", start: "https://www.gov.pl/web/krrit", listing: /\/web\/krrit\/[^?#]*(?:decyzj|ukaran|kar[ay]|stanowisk|uchwal|rozstrzygni)[^?#]*(?:\?page=\d+)?$/u, item: /\/attachment\/[0-9a-f-]{36}$/u, pageLimit: 600 }
+];
+export const krritAdapter = seededAdapter("KRRIT", "KRRiT — decyzje Przewodniczącego (kary) i stanowiska", KRRIT_SEEDS);
+
+// KNF: the site search (knf.gov.pl/wyniki_wyszukiwania) returns its documents as JSON inside the
+// page: yearly lists of penalties imposed by KNF, positions (stanowiska) of KNF and UKNF.
+const KNF_QUERIES = ["Wykaz kar nałożonych przez KNF", "stanowisko UKNF", "stanowisko KNF", "komunikat KNF w sprawie"];
+export const knfAdapter: SyncAdapter = {
+  source: "KNF",
+  label: "KNF — wykazy kar i stanowiska KNF/UKNF",
+  progress: (db) => {
+    const state = db.state<{ query: number; page: number; rounds: number; lastRoundAt: string | null }>("KNF");
+    if (!state) return "nie rozpoczęto";
+    const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
+    return `${head}zapytanie ${state.query + 1} z ${KNF_QUERIES.length}, strona ${state.page}`;
+  },
+  async run(ctx) {
+    let state = ctx.db.state<{ query: number; page: number; rounds: number; lastRoundAt: string | null }>("KNF") ?? { query: 0, page: 1, rounds: 0, lastRoundAt: null };
+    while (ctx.open) {
+      const html = (await ctx.html(`https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(KNF_QUERIES[state.query]!)}&perPage=50&page=${state.page}`)) ?? "";
+      const flat = html.replace(/\\"/gu, '"').replace(/\\\\/gu, "\\");
+      const files = new Map<string, string>();
+      for (const match of flat.matchAll(/"title":"([^"]{3,400})","href":"(https?:\/\/(?:www\.)?knf\.gov\.pl\/knf\/pl\/komponenty\/img\/[^"]+\.pdf)"/gu)) files.set(match[2]!, match[1]!);
+      for (const [url, title] of files) {
+        if (!ctx.open) break;
+        // A yearly list of penalties keeps its title while the file name changes with each update.
+        const year = /Wykaz kar nałożonych przez KNF w (\d{4})/u.exec(title)?.[1];
+        const sourceId = year ? `kary-${year}` : url;
+        if (!year && ctx.db.has("KNF", sourceId)) continue;
+        if (year && ctx.db.state<string>(`KNF:kary:${year}`) === url) continue;
+        const text = await documentText(ctx, url).catch(() => null);
+        ctx.store(
+          {
+            source: "KNF", sourceId, court: "Komisja Nadzoru Finansowego", courtType: "AUTHORITY", division: null,
+            signatures: [title.replace(/\s*\(plik PDF\)\s*$/u, "").slice(0, 120)], date: year ? null : rulingDate((text ?? "").slice(0, 2000)) ?? numericDate(title),
+            kind: year ? "wykaz kar" : "stanowisko", judges: [], keywords: [], legalBases: [], summary: title, url, modified: null
+          },
+          text
+        );
+        if (year) ctx.db.saveState(`KNF:kary:${year}`, url);
+      }
+      if (!ctx.open) break;
+      const total = Number(/"totalCount":(\d+)/u.exec(flat)?.[1] ?? 0);
+      if (state.page * 50 < total) state = { ...state, page: state.page + 1 };
+      else if (state.query + 1 < KNF_QUERIES.length) state = { ...state, query: state.query + 1, page: 1 };
+      else {
+        ctx.db.saveState("KNF", { query: 0, page: 1, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() });
+        return;
+      }
+      ctx.db.saveState("KNF", state);
+    }
+    ctx.db.saveState("KNF", state);
+  }
+};
+
+// Rzecznik Finansowy (rf.gov.pl): positions and opinions behind Imperva's check, read on the
+// session the user opened in the application's window (as RPO).
+export const RF_HOST = "rf.gov.pl";
+// The lists moved (user 2026-12-02: the old address opened a 404 page in the window).
+// The current "istotne poglądy" page is one article with examples, not a register (user 2026-12-02):
+// the opinions themselves are in the archive below; RF's motions to the Supreme Court are added.
+export const RF_LISTS = [
+  "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
+  "https://rf.gov.pl/edukacja/baza-wiedzy/analizy-i-raporty/",
+  "https://rf.gov.pl/dla-klientow/wnioski-o-uchwale-sadu-najwyzszego/"
+];
+// The archive (archiwum.rf.gov.pl) is not behind the check: its opinions, analyses and positions
+// (PDF) are read without the user's window, before the current site.
+export const RF_ARCHIVE_SEEDS: CrawlSeed[] = [
+  { id: "rf-archiwum-poglady", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/istotne-poglady/przykladowe-istotne-poglady/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "istotny pogląd" },
+  { id: "rf-archiwum-analizy", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/baza-wiedzy/analizy-i-raporty/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "stanowisko lub analiza" }
+];
+export const RF_WAITING = "czeka na okno Rzecznika Finansowego w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli strona poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
+export const rfAdapter: SyncAdapter = {
+  source: "RF",
+  label: "Rzecznik Finansowy — stanowiska i istotne poglądy",
+  progress: (db) => {
+    const waiting = db.state<{ at: string }>("RF:waiting");
+    const state = db.state<{ completedAt: string | null }>("RF");
+    const base = state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? "pełne pobieranie w toku" : "nie rozpoczęto";
+    return waiting ? `${base}; ${RF_WAITING}` : base;
+  },
+  async run(ctx) {
+    if (!ctx.db.state<{ at: string }>("RF:archive")) {
+      for (const seed of RF_ARCHIVE_SEEDS) if (!(await crawlSeed(ctx, seed, "RF"))) return;
+      ctx.db.saveState("RF:archive", { at: ctx.now().toISOString() });
+    }
+    const session = lawSourceSessionHeaders(RF_HOST) ?? (windowPresent(RF_HOST) ? {} : null);
+    const wait = () => {
+      ctx.waiting = RF_WAITING;
+      ctx.db.saveState("RF:waiting", { at: ctx.now().toISOString() });
+    };
+    if (!session) return wait();
+    try {
+      const queue = [...RF_LISTS];
+      const seen = new Set(queue);
+      while (queue.length && ctx.open && seen.size < 400) {
+        const page = queue.shift()!;
+        const html = (await ctx.html(page, { headers: session })) ?? "";
+        if (isImpervaPage(html)) return wait();
+        for (const match of html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)) {
+          let url: string;
+          try {
+            url = new URL(match[1]!.replace(/&amp;/gu, "&"), page).toString();
+          } catch {
+            continue;
+          }
+          if (new URL(url).host !== RF_HOST) continue;
+          if (/\/(?:istotne-poglady|analizy-i-raporty)[^?#]*\/page\/\d+\/?$/u.test(url) && !seen.has(url)) {
+            seen.add(url);
+            queue.push(url);
+            continue;
+          }
+          if (!/\.(?:pdf|docx)$/iu.test(url) && !/\/(?:istotne-poglady|analizy-i-raporty)\/[^/?#]+\/?$/u.test(url)) continue;
+          if (RF_LISTS.includes(url) || ctx.db.has("RF", url)) continue;
+          const label = squeeze(plainText(match[2]!));
+          const response = await ctx.get(url, { headers: session });
+          if (!response) continue;
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          let text: string | null;
+          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) text = await pdfText(ctx, bytes);
+          else {
+            const body = new TextDecoder("utf-8").decode(bytes);
+            if (isImpervaPage(body)) return wait();
+            const main = /<article\b[\s\S]*?<\/article>/u.exec(body)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(body)?.[0] ?? body;
+            text = squeeze(plainText(main.replace(/<(?:nav|header|footer|aside|script|style)\b[\s\S]*?<\/(?:nav|header|footer|aside|script|style)>/giu, "")));
+          }
+          ctx.store(
+            {
+              source: "RF", sourceId: url, court: "Rzecznik Finansowy", courtType: "AUTHORITY", division: null,
+              signatures: [authoritySignature(label, (text ?? "").slice(0, 1500)) ?? (label || url.split("/").filter(Boolean).pop() || url).slice(0, 120)],
+              date: rulingDate((text ?? "").slice(0, 2000)) ?? numericDate(label), kind: "stanowisko", judges: [], keywords: [], legalBases: [], summary: label || null, url, modified: null
+            },
+            text
+          );
+        }
+      }
+      ctx.db.saveState("RF", { completedAt: ctx.now().toISOString() });
+      ctx.db.saveState("RF:waiting", null);
+    } catch (error) {
+      if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return wait();
+      throw error;
+    }
+  }
+};
+
+// ── Dzienniki urzędowe 16 województw (prawo miejscowe, rozstrzygnięcia nadzorcze) ──
+// Each voivodeship runs its own e-Dziennik with an ELI-compatible API at /api/eli (hosts and the
+// API's traps after the MIT-licensed jamarpl21/prawo-pl-eli, references/api.md of its
+// prawo-pl-edzienniki skill, read 2026-12-02): no search endpoint and server filters ignored, so the
+// year is read page by page; never limit=100000 (a stale copy of the list); some hosts answer in
+// PascalCase; an unknown publisher answers 200 with a default object; the HTML text is usually only
+// the first page, the PDF is the text. edziennik.mazowieckie.pl drops requests without
+// Accept-Language and with a URL in the User-Agent (ours has neither).
+export const VOIVODESHIP_JOURNALS: Array<[code: string, name: string, host: string]> = [
+  ["DS", "dolnośląskie", "edzienniki.duw.pl"], ["KP", "kujawsko-pomorskie", "edzienniki.bydgoszcz.uw.gov.pl"],
+  ["LB", "lubelskie", "edziennik.lublin.uw.gov.pl"], ["LS", "lubuskie", "dzienniki.luw.pl"],
+  ["LD", "łódzkie", "dziennik.lodzkie.eu"], ["MP", "małopolskie", "edziennik.malopolska.uw.gov.pl"],
+  ["MZ", "mazowieckie", "edziennik.mazowieckie.pl"], ["OP", "opolskie", "duwo.opole.uw.gov.pl"],
+  ["PK", "podkarpackie", "edziennik.rzeszow.uw.gov.pl"], ["PL", "podlaskie", "edziennik.bialystok.uw.gov.pl"],
+  ["PM", "pomorskie", "edziennik.gdansk.uw.gov.pl"], ["SL", "śląskie", "dzienniki.slask.eu"],
+  ["SK", "świętokrzyskie", "edziennik.kielce.uw.gov.pl"], ["WM", "warmińsko-mazurskie", "edzienniki.olsztyn.uw.gov.pl"],
+  ["WP", "wielkopolskie", "edziennik.poznan.uw.gov.pl"], ["ZP", "zachodniopomorskie", "e-dziennik.szczecin.uw.gov.pl"]
+];
+const DZU_FIRST_YEAR = 2009;
+const DZU_PAGE = 500;
+// Read with their text (PDF): what decides on a local act's validity. Other acts are held by their
+// card (title, type, status, address) and the text link; the chat reads the PDF when it needs it.
+const DZU_WITH_TEXT = /rozstrzygni|wyrok|orzeczenie/iu;
+
+type DzuItem = { pos: number; type: string; title: string; status: string; promulgation: string; announcementDate: string };
+type DzuState = { year: number; woj: number; offset: number; completedAt: string | null; missed?: string[] };
+
+export function dzuItems(body: unknown): { items: DzuItem[]; total: number } {
+  const lower = (value: unknown): Record<string, unknown> =>
+    Object.fromEntries(Object.entries((value ?? {}) as Record<string, unknown>).map(([key, item]) => [key.toLowerCase(), item]));
+  const page = lower(body);
+  const items = (Array.isArray(page.items) ? page.items : []).map((raw) => {
+    const item = lower(raw);
+    return {
+      pos: Number(item.pos), type: String(item.type ?? ""), title: squeeze(String(item.title ?? "")), status: String(item.status ?? ""),
+      promulgation: String(item.promulgation ?? ""), announcementDate: String(item.announcementdate ?? "")
+    };
+  }).filter((item) => Number.isInteger(item.pos) && item.pos > 0 && item.title);
+  return { items, total: Number(page.totalcount ?? items.length) };
+}
+
+function dzuProgress(state: DzuState | null): string {
+  if (!state) return "nie rozpoczęto (od bieżącego roku wstecz, 16 dzienników)";
+  const where = `rok ${state.year}, ${VOIVODESHIP_JOURNALS[state.woj]?.[1] ?? ""}`;
+  const missed = state.missed?.length ? `; do ponowienia ${state.missed.length} (dziennik bez odpowiedzi)` : "";
+  return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}, pozycja ${state.offset}`) + missed;
+}
+
+export const dzuAdapter: SyncAdapter = {
+  source: "DZU",
+  label: "Dzienniki urzędowe województw — prawo miejscowe i rozstrzygnięcia nadzorcze",
+  progress: (db) => dzuProgress(db.state<DzuState>("DZU")),
+  async run(ctx) {
+    const thisYear = Number(ctx.today().slice(0, 4));
+    let state = ctx.db.state<DzuState>("DZU") ?? { year: thisYear, woj: 0, offset: 0, completedAt: null };
+    const save = () => ctx.db.saveState("DZU", state);
+    // A new year starts the current one again (the full pass walks the years down).
+    if (state.completedAt && state.year < thisYear && state.woj === 0 && state.offset === 0) state = { ...state, year: thisYear };
+    // A journal that did not answer in this run is not asked again in it: each try costs up to three
+    // waits of 90 s (2026-12-03: edzienniki.duw.pl held the whole run).
+    const down = new Set<string>();
+    // One page of a journal's year; null when the journal did not answer (TLS, WAF, timeout, 5xx).
+    const readPage = async (woj: number, year: number, offset: number): Promise<{ items: DzuItem[]; total: number } | null> => {
+      const [code, , host] = VOIVODESHIP_JOURNALS[woj]!;
+      if (down.has(host)) return null;
+      try {
+        const reply = await ctx.get(`https://${host}/api/eli/acts/POL_WOJ_${code}/${year}?limit=${DZU_PAGE}&offset=${offset}`, { headers: { accept: "application/json" } });
+        return reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
+      } catch (error) {
+        if (!transientNetworkError(error) && !/HTTP_5\d\d/u.test(error instanceof Error ? error.message : String(error))) throw error;
+        down.add(host);
+        return null;
+      }
+    };
+    // The page's acts not yet held; the number stored.
+    const storeItems = async (woj: number, year: number, items: DzuItem[]): Promise<number> => {
+      const [code, name, host] = VOIVODESHIP_JOURNALS[woj]!;
+      let fresh = 0;
+      for (const item of items) {
+        if (!ctx.open) break;
+        const sourceId = `${code}/${year}/${item.pos}`;
+        if (ctx.db.has("DZU", sourceId)) continue;
+        fresh += 1;
+        const base = `https://${host}/api/eli/acts/POL_WOJ_${code}/${year}/${item.pos}`;
+        const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
+        ctx.store(
+          {
+            source: "DZU", sourceId, court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
+            signatures: [`Dz. Urz. Woj. ${name} z ${year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
+            kind: item.type.toLocaleLowerCase("pl") || "akt prawa miejscowego", judges: [], keywords: item.status ? [item.status] : [], legalBases: [],
+            summary: item.title, url: `${base}/text.pdf`, modified: null
+          },
+          text ?? `${item.title}${item.status ? ` (status: ${item.status})` : ""}`
+        );
+      }
+      return fresh;
+    };
+    // A journal's year missed while the journal was down is read again first, in a later run; before,
+    // the walk went on and the year was never read (the catch-up after the full pass reads only the
+    // current year).
+    for (const key of [...(state.missed ?? [])]) {
+      if (!ctx.open) return save();
+      const [woj, year] = key.split(":").map(Number) as [number, number];
+      let offset = 0;
+      let done = true;
+      for (;;) {
+        const page = await readPage(woj, year, offset);
+        if (!page) {
+          done = false;
+          break;
+        }
+        await storeItems(woj, year, page.items);
+        if (!ctx.open) {
+          done = false;
+          break;
+        }
+        if (page.items.length === DZU_PAGE && offset + DZU_PAGE < page.total) offset += DZU_PAGE;
+        else break;
+      }
+      if (done) {
+        state = { ...state, missed: (state.missed ?? []).filter((item) => item !== key) };
+        save();
+      }
+    }
+    while (ctx.open) {
+      let page = await readPage(state.woj, state.year, state.offset);
+      if (!page) {
+        const key = `${state.woj}:${state.year}`;
+        state = { ...state, missed: [...new Set([...(state.missed ?? []), key])] };
+        page = { items: [], total: 0 };
+      }
+      const fresh = await storeItems(state.woj, state.year, page.items);
+      if (!ctx.open) return save();
+      const more = page.items.length === DZU_PAGE && state.offset + DZU_PAGE < page.total;
+      // Catching up after the full pass: a page with nothing new ends this journal's year.
+      if (more && !(state.completedAt && fresh === 0)) state = { ...state, offset: state.offset + DZU_PAGE };
+      else if (state.woj + 1 < VOIVODESHIP_JOURNALS.length) state = { ...state, woj: state.woj + 1, offset: 0 };
+      else if (state.completedAt) {
+        state = { ...state, woj: 0, offset: 0, year: thisYear };
+        save();
+        return;
+      } else if (state.year > DZU_FIRST_YEAR) state = { ...state, woj: 0, offset: 0, year: state.year - 1 };
+      else {
+        state = { ...state, year: thisYear, woj: 0, offset: 0, completedAt: ctx.now().toISOString() };
+        save();
+        return;
+      }
+      save();
+    }
+  }
+};
+
+// ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
+export const zusSyncAdapter: SyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
+
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, zusSyncAdapter, dzuAdapter];
+
+// ── schedule and status ──
+
+/** Sources not downloaded as a whole, with the reason shown in the settings window. */
+export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
+  { source: "SAOS", reason: "kopia nieoficjalna — używana tylko do wyszukiwania, bez pobierania i bez zapisu w bazie" },
+  { source: "WSD KIRP", reason: "orzeczenia nie są już publikowane (wsd.kirp.pl przekierowuje na kirp.pl)" },
+  { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
+  { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
+  { source: "UOKiK", reason: "decyzje i rejestr klauzul za weryfikacją przeglądarki; moduł pobierania w przygotowaniu" },
+  { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },
+  { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
+];
+
+type AdapterRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string };
+const runs = new Map<string, AdapterRun>();
+const running = new Set<string>();
+// Sources an administrator asked to build on this installation (no server mode needed).
+const building = new Set<string>();
+let syncActive = false;
+let imageOcrEngine: ImageOcrEngine | null = null;
+/** The picture OCR the sync was started with (case-law-zus.ts reads scans pasted into .doc files). */
+export function caseLawImageOcr(): ImageOcrEngine | null {
+  return imageOcrEngine;
+}
+/** The picture OCR without a running sync (tests; a desktop that reads one source). */
+export function setCaseLawImageOcr(engine: ImageOcrEngine | null): void {
+  imageOcrEngine = engine;
+}
+let syncIntervalMs = 10 * 60 * 1000;
+let lastTickAt = 0;
+// Errors in a row of a build (a network failure): it is tried again with a growing pause (30 s,
+// 1, 2, 4 ... up to 15 min) before it stops; a source down for an hour does not end the build
+// (user 2026-12-02: TK, CBOSA and EUREKA stopped on "brak połączenia ze źródłem").
+const buildErrors = new Map<string, number>();
+const BUILD_ERROR_RETRIES = 10;
+
+export type CaseLawSyncOptions = {
+  isServerMode?: () => boolean;
+  /** OCR of pictures (a scan pasted into a Word file); none: such a document is held without text. */
+  imageOcr?: ImageOcrEngine;
+  /** How long a build waiting for the user's session waits before it tries again. */
+  waitRetryMs?: number;
+  fetcher?: SyncFetch;
+  /** sn.pl requests with the session the user verified in the app's window. */
+  snFetcher?: SyncFetch;
+  intervalMs?: number;
+  budget?: number;
+  gapMs?: number;
+  adapters?: SyncAdapter[];
+  database?: () => CaseLawDatabase;
+  /** Local OCR for scanned rulings (disciplinary courts publish scans). */
+  ocr?: OcrEngine | null;
+};
+
+/** One run of one adapter; its state is saved by the adapter, so an error loses nothing. */
+/** Sources behind a check the server's requests do not pass: read by the open window of the source. */
+export const WINDOW_PAGE_HOSTS: Partial<Record<string, string>> = { RPO: RPO_HOST, RF: RF_HOST };
+
+/**
+ * `diagnose` is given only by the callers that read the real network (the schedule and the builds
+ * with the system fetch): a run on a given fetcher (tests, the package import) never reaches out to
+ * the source's host to explain an error (CI run 47167903963: two real lookups of the KIO host took
+ * the test past its 5 s).
+ */
+export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null): Promise<AdapterRun> {
+  const host = WINDOW_PAGE_HOSTS[adapter.source];
+  const ctx = new SyncContext(database, host ? windowPageFetcher(host, fetcher) : fetcher, budget, gapMs, now, ocr);
+  let error: string | undefined;
+  try {
+    await adapter.run(ctx);
+  } catch (caught) {
+    error = runErrorText(caught);
+    // A network failure says where the connection breaks (user 2026-12-03: every source stood on
+    // "brak połączenia ze źródłem (ECONNRESET)" with no way to tell the source from the computer).
+    if (diagnose && transientNetworkError(caught) && ctx.lastHost && !host) error = `${error} · ${await diagnose(ctx.lastHost)}`.slice(0, 400);
+  }
+  return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
+}
+
+/**
+ * Where the connection to a source breaks: DNS, TCP and TLS each tried once (5 s), in the words the
+ * settings window shows. A TLS handshake that succeeds while the requests are reset points at the
+ * source (or a filter on the way) refusing automatic requests; a failing handshake at a firewall or an
+ * antivirus that inspects HTTPS, or the source's own outage.
+ */
+export async function diagnoseConnection(host: string, timeoutMs = 5_000, port = 443): Promise<string> {
+  const [{ promises: dns }, net, tls] = await Promise.all([import("node:dns"), import("node:net"), import("node:tls")]);
+  const name = host.replace(/:\d+$/u, "");
+  const within = <T>(work: Promise<T>) => Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" })), timeoutMs).unref?.())]);
+  try {
+    await within(dns.lookup(name));
+  } catch (error) {
+    return `diagnoza ${name}: brak adresu (DNS ${(error as { code?: string }).code ?? "błąd"}) — brak sieci albo DNS`;
+  }
+  const tcp = await within(new Promise<void>((resolve, reject) => {
+    const socket = net.connect({ host: name, port }, () => { socket.destroy(); resolve(); });
+    socket.on("error", reject);
+  })).then(() => null, (error: { code?: string }) => error.code ?? "błąd");
+  if (tcp) return `diagnoza ${name}: połączenie TCP odrzucone (${tcp}) — zapora, brak sieci albo awaria źródła`;
+  const handshake = await within(new Promise<void>((resolve, reject) => {
+    const socket = tls.connect({ host: name, port, servername: name }, () => { socket.destroy(); resolve(); });
+    socket.on("error", reject);
+  })).then(() => null, (error: { code?: string }) => error.code ?? "błąd");
+  if (handshake) return `diagnoza ${name}: TCP działa, TLS zerwane (${handshake}) — antywirus lub zapora z kontrolą HTTPS albo blokada źródła`;
+  return `diagnoza ${name}: DNS, TCP i TLS działają — źródło zrywa zapytania (przeciążenie albo blokada zapytań automatycznych)`;
+}
+
+// Builds that run at once (user 2026-12-03: every interrupted build resumed at the start together,
+// some twenty sources, and all of them stood on ECONNRESET). The rest wait for a free place.
+const MAX_PARALLEL_BUILDS = Math.max(1, Number(process.env.LEX_CASE_LAW_PARALLEL_BUILDS) || 4);
+
+/**
+ * Background download of the whole official bases: in server mode (LEX_CASE_LAW_SYNC=1 also on a
+ * desktop; =0 turns it off). Every tick starts each source that is not running, with a request
+ * budget; the sources run side by side (different hosts), each at most one run at a time.
+ */
+let startedWith: CaseLawSyncOptions | null = null;
+
+/**
+ * Starts one source's run now (the window's "Pobierz teraz"), with the options the schedule runs with.
+ * False when the source is unknown, already running, or the download is not switched on here.
+ */
+export function runCaseLawSourceNow(source: string): boolean {
+  const options = startedWith;
+  const adapter = options ? adapterOf(source, options) : undefined;
+  if (!options || !adapter || running.has(adapter.source) || !syncActive) return false;
+  const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+  setSharedCaseLawDatabase(held);
+  const fetcher = options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch);
+  running.add(adapter.source);
+  void runAdapter(adapter, options.database ? options.database() : held, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, options.budget ?? 600, options.gapMs ?? 1_000, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
+    .then((run) => runs.set(adapter.source, run))
+    .finally(() => running.delete(adapter.source));
+  return true;
+}
+
+function adapterOf(source: string, options: CaseLawSyncOptions): SyncAdapter | undefined {
+  return source.startsWith("OSD:") ? (disciplinarySeedAdapter(source.slice(4)) ?? undefined) : (options.adapters ?? CASE_LAW_ADAPTERS).find((item) => item.source === source);
+}
+
+function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
+  if (running.has(adapter.source)) return;
+  if (!building.has(adapter.source)) return;
+  if (running.size >= MAX_PARALLEL_BUILDS) {
+    const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
+    timer.unref?.();
+    return;
+  }
+  const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+  setSharedCaseLawDatabase(held);
+  const budget = options.budget ?? 600;
+  const gapMs = options.gapMs ?? 1_000;
+  const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch));
+  running.add(adapter.source);
+  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
+    .then((run) => {
+      runs.set(adapter.source, run);
+      return run;
+    })
+    .catch(() => null)
+    .then((run) => {
+      running.delete(adapter.source);
+      // The whole budget used: more is waiting at the source. Fewer requests, an error or a
+      // source waiting for the user's session ends the build (the cursor keeps the place).
+      const more = run !== null && !run.error && !run.waiting && run.requests >= budget;
+      // A source waiting for the user's session (sn.pl captcha, a folder to open) keeps the build:
+      // it is tried again until the session is there or the administrator stops it.
+      const waiting = run !== null && Boolean(run.waiting);
+      const errors = run === null || run.error ? (buildErrors.get(adapter.source) ?? 0) + 1 : 0;
+      buildErrors.set(adapter.source, errors);
+      const retry = errors > 0 && errors <= BUILD_ERROR_RETRIES;
+      if ((more || waiting || retry) && building.has(adapter.source)) {
+        const base = options.waitRetryMs ?? 30_000;
+        const pause = waiting ? base : retry ? Math.min(base * 2 ** (errors - 1), 15 * 60_000) : gapMs;
+        const timer = setTimeout(() => buildStep(adapter, options), pause);
+        timer.unref?.();
+      } else if (building.delete(adapter.source)) saveBuilding(options);
+    });
+}
+
+/**
+ * The administrator's "Buduj bazę" (user, 2026-11-20): only on request, on any installation, the
+ * source is downloaded batch after batch until it is caught up, an error or a missing session
+ * stops it, or the administrator stops it. False for an unknown source or before start.
+ */
+export function buildCaseLawSource(source: string): boolean {
+  const options = startedWith;
+  const adapter = options ? adapterOf(source, options) : undefined;
+  if (!options || !adapter) return false;
+  building.add(adapter.source);
+  saveBuilding(options);
+  buildStep(adapter, options);
+  return true;
+}
+
+/** Stops a build after the batch in progress. */
+export function stopCaseLawBuild(source: string): boolean {
+  const stopped = building.delete(source);
+  if (stopped && startedWith) saveBuilding(startedWith);
+  return stopped;
+}
+
+/**
+ * "Resetuj źródło" (user 2026-12-03: after a failure the source has to be built again from the
+ * start): the source's documents, its saved place and its vectors are removed and the build starts
+ * again. A source whose batch is running is stopped first and answers BUSY: its batch would write
+ * into the emptied source; the administrator repeats the reset when the batch has ended.
+ */
+export function resetCaseLawSource(source: string): { status: "RESET"; removed: number } | { status: "BUSY" | "UNKNOWN" } {
+  const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === source);
+  if (!adapter) return { status: "UNKNOWN" };
+  if (running.has(source)) {
+    stopCaseLawBuild(source);
+    return { status: "BUSY" };
+  }
+  const database = startedWith ? databaseOf(startedWith) : (sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir()));
+  const removed = database.resetSource(adapter.source);
+  sharedSemanticIndex()?.forgetSource(adapter.source);
+  runs.delete(adapter.source);
+  for (const key of [...runs.keys()]) if (key.startsWith(`${adapter.source}:`)) runs.delete(key);
+  buildCaseLawSource(adapter.source);
+  return { status: "RESET", removed };
+}
+
+// The builds in progress are kept in the database: closing the application (or a restart of the
+// server) interrupts them, and the next start continues them from the saved cursor.
+const BUILDING_STATE = "BUILD:sources";
+
+function databaseOf(options: CaseLawSyncOptions): CaseLawDatabase {
+  if (options.database) return options.database();
+  const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+  setSharedCaseLawDatabase(held);
+  return held;
+}
+
+function saveBuilding(options: CaseLawSyncOptions): void {
+  try {
+    databaseOf(options).saveState(BUILDING_STATE, building.size ? [...building] : null);
+  } catch {
+    // The list is a convenience; a build runs without it.
+  }
+}
+
+/** Where a source stands, read from its progress: not started, interrupted mid-way, or caught up. */
+/**
+ * A source whose cursor is saved only at the end of a part (URE, KNF, UKE: a whole section of the
+ * BIP) read "nie rozpoczęto" with hundreds of documents held (user 2026-12-02).
+ */
+export function sourceProgress(progress: string, documents: number): string {
+  return documents > 0 && /^nie rozpoczęto/u.test(progress) ? `pierwszy przegląd w toku${progress.replace(/^nie rozpoczęto/u, "")}` : progress;
+}
+
+export function progressPhase(progress: string): "NONE" | "PARTIAL" | "COMPLETE" {
+  if (/^nie rozpoczęto/u.test(progress)) return "NONE";
+  if (/pobrane w całości|przegląd(?: izb)? zakończony/u.test(progress)) return "COMPLETE";
+  return "PARTIAL";
+}
+
+export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
+  startedWith = options;
+  imageOcrEngine = options.imageOcr ?? null;
+  const isServerMode = options.isServerMode ?? (() => false);
+  const fetcher = options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch);
+  const adapters = options.adapters ?? CASE_LAW_ADAPTERS;
+  const budget = options.budget ?? 600;
+  const gapMs = options.gapMs ?? 1_000;
+  const wanted = () => process.env.LEX_CASE_LAW_SYNC === "1" || (process.env.LEX_CASE_LAW_SYNC !== "0" && isServerMode());
+  const database =
+    options.database ??
+    (() => {
+      const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+      setSharedCaseLawDatabase(held);
+      return held;
+    });
+  const tick = () => {
+    syncActive = wanted();
+    if (!syncActive) return;
+    const db = database();
+    for (const adapter of adapters) {
+      if (running.has(adapter.source)) continue;
+      running.add(adapter.source);
+      void runAdapter(adapter, db, adapter.source === "SN" && options.snFetcher ? options.snFetcher : fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
+        .then((run) => runs.set(adapter.source, run))
+        .finally(() => running.delete(adapter.source));
+    }
+  };
+  tick();
+  // Builds interrupted by closing the application go on (not in server mode: its schedule runs all).
+  if (!syncActive) {
+    let saved: string[] = [];
+    try {
+      saved = databaseOf(options).state<string[]>(BUILDING_STATE) ?? [];
+    } catch {
+      saved = [];
+    }
+    for (const source of saved) {
+      const adapter = adapterOf(source, options);
+      if (!adapter) continue;
+      building.add(adapter.source);
+      buildStep(adapter, options);
+    }
+  }
+  syncIntervalMs = options.intervalMs ?? 10 * 60 * 1000;
+  const timer = setInterval(() => {
+    lastTickAt = Date.now();
+    tick();
+  }, syncIntervalMs);
+  lastTickAt = Date.now();
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+export type CaseLawSourceStatus = { source: string; label: string; documents: number; progress: string; phase: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building: boolean; lastRun: AdapterRun | null; bodies?: CaseLawBody[] };
+
+/** What the settings window shows: whether the download runs, and each source's count and place. */
+export type CaseLawBody = {
+  body: string;
+  documents: number;
+  /** The self-government the chamber belongs to: the bar (adwokatura) or the legal advisers (radcowie prawni). */
+  group?: "ADWOKACI" | "RADCOWIE";
+  /** The chamber's own download ("OSD:<seed>") when it publishes; the reason when it does not. */
+  run?: string;
+  running?: boolean;
+  lastRun?: AdapterRun | null;
+  notPublished?: string;
+};
+
+/** The bodies of a source (the chambers of the disciplinary courts; WSD, WKD, SN in the bar's portal). */
+export function sourceBodies(database: CaseLawDatabase, source: "OSD" | "WSD"): CaseLawBody[] {
+  const counted = new Map(database.courts(source).map((row) => [row.court, row.documents]));
+  if (source === "WSD") return [...counted].map(([body, documents]) => ({ body, documents }));
+  const bodies: CaseLawBody[] = DISCIPLINARY_SEEDS.map((seed) => ({
+    body: seed.body,
+    documents: counted.get(seed.body) ?? 0,
+    run: `OSD:${seed.id}`,
+    running: running.has(`OSD:${seed.id}`),
+    lastRun: runs.get(`OSD:${seed.id}`) ?? null
+  }));
+  const known = new Set(bodies.map((item) => item.body));
+  for (const [body, documents] of counted) if (!known.has(body)) bodies.push({ body, documents });
+  for (const item of DISCIPLINARY_NOT_PUBLISHED) bodies.push({ body: item.body, documents: counted.get(item.body) ?? 0, notPublished: item.reason });
+  return bodies.map((item) => ({ ...item, group: /Adwokack/iu.test(item.body) ? "ADWOKACI" : "RADCOWIE" }));
+}
+
+/** A page of the server database's documents of one source (and body): the database window's list. */
+export function caseLawServerDocuments(source: string, court: string | null, offset: number, limit: number) {
+  const database = sharedCaseLawDatabase();
+  const known = CASE_LAW_ADAPTERS.some((adapter) => adapter.source === source);
+  if (!database || !known) return { total: 0, items: [] as Array<{ id: string; court: string; signatures: string[]; date: string | null; kind: string | null; url: string | null }> };
+  const page = database.list(source as CaseLawSource, court, offset, limit);
+  return {
+    total: page.total,
+    items: page.cards.map((card) => ({ id: card.id, court: card.court, signatures: card.signatures, date: card.date, kind: card.kind, url: card.url }))
+  };
+}
+
+export function caseLawSyncStatus(): {
+  active: boolean;
+  schedule: { intervalMinutes: number; nextAt: string | null };
+  sources: CaseLawSourceStatus[];
+  notBulk: typeof CASE_LAW_NOT_BULK;
+} {
+  const database = sharedCaseLawDatabase();
+  return {
+    active: syncActive,
+    // Server mode: every source is read on this schedule, in full first and then only what is new.
+    schedule: {
+      intervalMinutes: Math.round(syncIntervalMs / 60_000),
+      nextAt: syncActive && lastTickAt ? new Date(lastTickAt + syncIntervalMs).toISOString() : null
+    },
+    sources: CASE_LAW_ADAPTERS.map((adapter) => {
+      const documents = database ? database.count(adapter.source) : 0;
+      const progress = sourceProgress(database ? adapter.progress(database) : "nie rozpoczęto", documents);
+      return {
+      source: adapter.source,
+      label: adapter.label,
+      documents,
+      progress,
+      phase: progressPhase(progress),
+      running: running.has(adapter.source),
+      building: building.has(adapter.source),
+      lastRun: runs.get(adapter.source) ?? null,
+      ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
+      };
+    }),
+    notBulk: CASE_LAW_NOT_BULK
+  };
+}
