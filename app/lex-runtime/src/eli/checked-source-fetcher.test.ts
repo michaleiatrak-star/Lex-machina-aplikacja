@@ -77,3 +77,14 @@ describe("RPO za Imperva: obejście jak sn.pl (user 2026-12-08)", () => {
     expect(opened).toEqual([]);
   });
 });
+
+describe("bajty źródła bez zmian", () => {
+  it("PDF i CSV w Windows-1250 przechodzą przez fetcher bez dekodowania jako UTF-8 (2026-12-08)", async () => {
+    const { checkedSourceFetcher } = await import("./checked-source-fetcher.js");
+    const bytes = Uint8Array.from([0x25, 0x50, 0x44, 0x46, 0x2d, 0xe2, 0xe3, 0xcf, 0xd3, 0x53, 0xb9, 0x64]);
+    const fetcher = checkedSourceFetcher({ host: "rf.gov.pl", url: "https://rf.gov.pl/", isCheck: () => false }, async () => new Response(bytes, { headers: { "content-type": "application/pdf" } }));
+    const answer = await fetcher("https://rf.gov.pl/plik.pdf", {});
+    expect(new Uint8Array(await answer.arrayBuffer())).toEqual(bytes);
+    expect(answer.headers.get("content-type")).toBe("application/pdf");
+  });
+});

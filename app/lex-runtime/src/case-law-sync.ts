@@ -1037,7 +1037,9 @@ export const tkAdapter: SyncAdapter = {
             {
               source: "TK", sourceId: `${id}-${index}`, court: "Trybunał Konstytucyjny", courtType: "CONSTITUTIONAL_TRIBUNAL", division: null,
               signatures: [signature], date: polishDate(document.title), kind: document.title.split(/\s+z dnia/u)[0] ?? null,
-              judges: [], keywords: [], legalBases: [], summary: null, url: `${TK}/view/sprawa.xhtml?sprawa=${id}`, modified: null
+              judges: [], keywords: [], legalBases: [], summary: null,
+              // The ruling itself (its tab is its document number), not only the case (as the SIP Leksio cards, 2026-12-08).
+              url: `${TK}/Sprawa?dokument=${document.tab}&sprawa=${id}`, modified: null
             },
             document.text
           );
@@ -1118,12 +1120,22 @@ const SN_FIRST = "1995-01-01";
 const SN_WINDOW_DAYS = 60;
 const SN_PAGE = 25;
 
+/** The chamber named in a ruling's opening, or null. */
+export function snChamber(html: string | null): string | null {
+  if (!html) return null;
+  const text = squeeze(plainText(html.replace(/<style[\s\S]*?<\/style>/giu, ""))).slice(0, 1500);
+  const chamber = /Sąd Najwyższy w Izbie ([\p{L} ]+?)\s+w składzie/u.exec(text)?.[1];
+  // Only the first word is in the locative ("Cywilnej", "Karnej"); "Kontroli Nadzwyczajnej i Spraw
+  // Publicznych", "Pracy i Ubezpieczeń Społecznych" keep theirs.
+  return chamber ? `Izba ${chamber.replace(/^(\p{L}+?)([nw])ej\b/u, "$1$2a")}` : null;
+}
+
 /** "Waiting for the user" message when sn.pl asks for its human check. */
 export const SN_WAITING = "czeka na potwierdzenie w oknie sn.pl (przycisk „Zweryfikuj w sn.pl” przy źródle albo czat); potem pobieranie wznowi się samo";
 
 export const snAdapter: SyncAdapter = {
   source: "SN",
-  label: "Sąd Najwyższy (sn.pl)",
+  label: "Sąd Najwyższy (repozytorium orzeczeń SN; zapasowo sn.pl)",
   progress: (db) => {
     const waiting = db.state<{ at: string }>("SN:waiting");
     const base = dayProgress(db.state<DayState>("SN"), SN_FIRST) + skippedProgress(db, "SN");
@@ -1178,7 +1190,8 @@ export const snAdapter: SyncAdapter = {
           const { html } = held;
           ctx.store(
             {
-              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: [hit.signature],
+              // The chamber from the ruling's opening ("Sąd Najwyższy w Izbie Cywilnej w składzie").
+              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: snChamber(html), signatures: [hit.signature],
               date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
             },
             html ? squeeze(plainText(html)) : null
@@ -2104,8 +2117,8 @@ export const rfAdapter: SyncAdapter = {
 };
 
 // ── UOKiK: the register of unfair clauses (rejestr.uokik.gov.pl) and the President's decisions ──
-// Both behind a check (2026-12-08). The register (list index.php?page=N, 746 pages; one clause per
-// wyszukiwanie.php?details=<id>, ids 1..7477) answers the server's Node requests with a JavaScript
+// Both behind a check (2026-12-08). The register (its CSV export below; else list index.php?page=N,
+// 746 pages, and one clause per wyszukiwanie.php?details=<id>, ids 1..7477) answers the server's Node requests with a JavaScript
 // check ("One moment, please... Please wait while your request is being verified"; curl passed). The
 // decisions (decyzje.uokik.gov.pl, a Lotus Domino base, documents at dec_prez.nsf/<view>/<UNID>?OpenDocument)
 // sit behind F5 BIG-IP ASM: its "Request Rejected" page, also to a headless Chromium from abroad. Both
@@ -2200,6 +2213,91 @@ export function uokikListing(url: URL): boolean {
 
 type UokikDecisionsState = { queue: string[]; seen: string[]; completedAt: string | null; passAt: string | null };
 
+// The register's own export of every clause (checked 2026-12-08: 7463 rows, Windows-1250, ";"; the
+// SIP Leksio cards cite it). One request instead of 7 000 pages, and it has the "Uwagi" column (the
+// appeal's outcome: a clause changed or dismissed on appeal) that the details pages do not show.
+export const UOKIK_REGISTER_CSV = `${UOKIK_REGISTER}/csv-archive/uokik-rejestr-klauzul-niedozwolonych-automat.csv`;
+const UOKIK_CSV_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** Rows of a ";" CSV with quoted fields (quotes doubled inside, line breaks inside quotes). */
+export function semicolonCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]!;
+    if (quoted) {
+      if (char === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field === "") quoted = true;
+    else if (char === ";") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(field);
+      if (row.some((value) => value !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else field += char;
+  }
+  row.push(field);
+  if (row.some((value) => value !== "")) rows.push(row);
+  return rows;
+}
+
+/** The clauses of the register's CSV export; null when the file is not that export (then the pages are read). */
+export function uokikCsvClauses(bytes: Uint8Array): Array<UokikClause & { remarks: string | null }> | null {
+  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4));
+  const text = new TextDecoder(utf8.startsWith("\ufeff") ? "utf-8" : "windows-1250").decode(bytes).replace(/^\ufeff/u, "");
+  const rows = semicolonCsv(text);
+  const head = rows[0]?.map((value) => value.trim()) ?? [];
+  if (head[0] !== "Nr" || !/Sygnatura/u.test(head[2] ?? "") || !/Postanowienie wzorca/u.test(head[6] ?? "") || !/Data dokonania wpisu/u.test(head[7] ?? "")) return null;
+  const date = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : null);
+  const clean = (value: string | undefined) => squeeze(value ?? "") || null;
+  return rows.slice(1).flatMap((row) => {
+    const number = row[0]?.trim() ?? "";
+    const text = clean(row[6]);
+    if (!/^\d+$/u.test(number) || !text) return [];
+    return [{
+      number, signature: clean(row[2]), judgmentDate: date(row[1]), entryDate: date(row[7]), branch: clean(row[9]), issue: null,
+      court: clean(row[3]), status: "Widnieje w rejestrze", text, remarks: clean(row[8])
+    }];
+  });
+}
+
+function storeUokikClause(ctx: SyncContext, clause: UokikClause & { remarks?: string | null }, url: string): void {
+  // No check for a held clause: the upsert skips an unchanged one, and a remark added after an appeal
+  // (the "Uwagi" column) replaces the card on the next daily read.
+  const signatures = [`RKN ${clause.number}`, ...(clause.signature ? [clause.signature] : [])];
+  ctx.store(
+    {
+      source: "UOKIK", sourceId: `RKN:${clause.number}`, court: "UOKiK — rejestr klauzul niedozwolonych", courtType: "AUTHORITY", division: clause.court,
+      // The entry's date, not the judgment's: the judgment itself, held from the courts' portal under
+      // the same signature and date, would make every clause of it a duplicate.
+      signatures, date: clause.entryDate ?? clause.judgmentDate, kind: "klauzula niedozwolona",
+      judges: [], keywords: [clause.branch, clause.issue, clause.status, clause.remarks ? "zmiana w II instancji lub kasacji (uwagi)" : null].filter((value): value is string => Boolean(value)), legalBases: ["art. 479(43) KPC", "art. 385(1) KC"],
+      summary: `Postanowienie nr ${clause.number}${clause.signature ? `, ${clause.signature}` : ""}${clause.judgmentDate ? ` z ${clause.judgmentDate}` : ""}${clause.branch ? ` (${clause.branch})` : ""}: ${clause.text.slice(0, 300)}`,
+      url, modified: null
+    },
+    [
+      clause.text,
+      `Sygnatura akt: ${clause.signature ?? "brak"}; data wyroku: ${clause.judgmentDate ?? "brak"}; data wpisu: ${clause.entryDate ?? "brak"}`,
+      clause.court ? `Sąd: ${clause.court}` : "",
+      clause.issue ? `Zagadnienie: ${clause.issue}` : "",
+      // The appeal's or cassation's outcome: whether the clause still stands as entered.
+      clause.remarks ? `Uwagi (wpisy dodatkowe rejestru): ${clause.remarks}` : "",
+      clause.status ?? ""
+    ].filter(Boolean).join("\n")
+  );
+}
+
+type UokikCsvState = { at: string; clauses: number };
+
 /** Returns false when the register asked for its browser check (the run waits for it). */
 async function uokikRegister(ctx: SyncContext): Promise<boolean> {
   const session = lawSourceSessionHeaders(UOKIK_REGISTER_HOST) ?? {};
@@ -2209,6 +2307,19 @@ async function uokikRegister(ctx: SyncContext): Promise<boolean> {
     return html;
   };
   try {
+    const csv = ctx.db.state<UokikCsvState>("UOKIK:CSV");
+    if (csv && ctx.now().getTime() - Date.parse(csv.at) < UOKIK_CSV_EVERY_MS) return true;
+    if (!ctx.open) return true;
+    const response = await ctx.get(UOKIK_REGISTER_CSV, { headers: session });
+    const bytes = response ? new Uint8Array(await response.arrayBuffer()) : null;
+    const clauses = bytes ? uokikCsvClauses(bytes) : null;
+    if (bytes && !clauses && isUokikRegisterCheck(new TextDecoder("utf-8").decode(bytes.slice(0, 20_000)))) throw new Error(UOKIK_CHECK);
+    if (clauses?.length) {
+      for (const clause of clauses) storeUokikClause(ctx, clause, `${UOKIK_REGISTER_CSV}#postanowienie-${clause.number}`);
+      ctx.db.saveState("UOKIK:CSV", { at: ctx.now().toISOString(), clauses: clauses.length });
+      return true;
+    }
+    // No export (moved, another format): the details pages, newest first.
     await newestFirstSequence(ctx, "UOKIK:RKN", async () => uokikRegisterTop((await read(`${UOKIK_REGISTER}/index.php?page=1&view=`)) ?? ""), (id) => uokikClauseItem(ctx, id, read), 10);
     return true;
   } catch (error) {
@@ -2218,31 +2329,12 @@ async function uokikRegister(ctx: SyncContext): Promise<boolean> {
 }
 
 async function uokikClauseItem(ctx: SyncContext, id: number, read: (url: string) => Promise<string | null>): Promise<boolean> {
-      if (ctx.db.has("UOKIK", `RKN:${id}`)) return true;
-      const url = `${UOKIK_REGISTER}/wyszukiwanie.php?details=${id}`;
-      const html = await read(url);
-      const clause = html ? uokikClause(html) : null;
-      if (!clause) return false;
-      const signatures = [`RKN ${clause.number}`, ...(clause.signature ? [clause.signature] : [])];
-      ctx.store(
-        {
-          source: "UOKIK", sourceId: `RKN:${id}`, court: "UOKiK — rejestr klauzul niedozwolonych", courtType: "AUTHORITY", division: clause.court,
-          // The entry's date, not the judgment's: the judgment itself, held from the courts' portal under
-          // the same signature and date, would make every clause of it a duplicate.
-          signatures, date: clause.entryDate ?? clause.judgmentDate, kind: "klauzula niedozwolona",
-          judges: [], keywords: [clause.branch, clause.issue, clause.status].filter((value): value is string => Boolean(value)), legalBases: ["art. 479(43) KPC", "art. 385(1) KC"],
-          summary: `Postanowienie nr ${clause.number}${clause.signature ? `, ${clause.signature}` : ""}${clause.judgmentDate ? ` z ${clause.judgmentDate}` : ""}${clause.branch ? ` (${clause.branch})` : ""}: ${clause.text.slice(0, 300)}`,
-          url, modified: null
-        },
-        [
-          clause.text,
-          `Sygnatura akt: ${clause.signature ?? "brak"}; data wyroku: ${clause.judgmentDate ?? "brak"}; data wpisu: ${clause.entryDate ?? "brak"}`,
-          clause.court ? `Sąd: ${clause.court}` : "",
-          clause.issue ? `Zagadnienie: ${clause.issue}` : "",
-          clause.status ?? ""
-        ].filter(Boolean).join("\n")
-      );
-      return true;
+  const url = `${UOKIK_REGISTER}/wyszukiwanie.php?details=${id}`;
+  const html = await read(url);
+  const clause = html ? uokikClause(html) : null;
+  if (!clause) return false;
+  storeUokikClause(ctx, clause, url);
+  return true;
 }
 
 /** Returns false when the base asked for its browser check (the run waits for it). */
@@ -2336,7 +2428,8 @@ export const uokikAdapter: SyncAdapter = {
   source: "UOKIK",
   label: "UOKiK — rejestr klauzul niedozwolonych i decyzje Prezesa UOKiK",
   progress: (db) => {
-    const register = `rejestr klauzul: ${newestFirstProgress(db.state<NumberState | NewestFirstState>("UOKIK:RKN"))}`;
+    const csv = db.state<UokikCsvState>("UOKIK:CSV");
+    const register = `rejestr klauzul: ${csv ? `z eksportu CSV rejestru (${csv.clauses} postanowień, ${csv.at.slice(0, 10)}); odświeżanie raz na dobę` : newestFirstProgress(db.state<NumberState | NewestFirstState>("UOKIK:RKN"))}`;
     const state = db.state<UokikDecisionsState>("UOKIK:DEC");
     const decisions = `decyzje: ${state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów)` : "nie rozpoczęto"}`;
     const waiting = db.state<{ at: string; parts?: string[] }>("UOKIK:waiting");

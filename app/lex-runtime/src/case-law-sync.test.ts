@@ -527,6 +527,39 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: nie rozpoczęto.*rejestr klauzul niedozwolonych, baza decyzji/u);
   });
 
+  it("rejestr z eksportu CSV (Windows-1250, „;”): wszystkie postanowienia jednym zapytaniem, z uwagami o apelacji; odświeżenie raz na dobę", async () => {
+    const { uokikAdapter, uokikCsvClauses, semicolonCsv, UOKIK_REGISTER_CSV } = await import("./case-law-sync.js");
+    const header = 'Nr;"Data wydania wyroku";Sygnatura;"Nazwa i siedziba sądu, który wydał wyrok";"Oznaczenie stron oraz informacja o udziale w postępowaniu prokuratora lub organizacji społecznej - POWÓD";"Oznaczenie stron oraz informacja o udziale w postępowaniu prokuratora lub organizacji społecznej - POZWANI";"Postanowienie wzorca umowy uznane za niedozwolone";"Data dokonania wpisu";"Uwagi (wszelkie wpisy dodatkowe)";Branża';
+    const csv = [header,
+      '1;2002-03-11;"XVII Amc 30/01";"Sąd Okręgowy w Warszawie - Sąd Antymonopolowy";"[powód zanonimizowany]";"[pozwany zanonimizowany]";"W przypadku odstąpienia od umowy sprzedający zwróci sumę pomniejszoną o 5% wartości mieszkania";2002-06-11;;NIERUCHOMOŚCI',
+      '5950;2012-06-22;"XVII AmC 5417/11";"Sąd Okręgowy w Warszawie";"[powód zanonimizowany]";"[pozwany zanonimizowany]";"Opłata manipulacyjna ""10%"" nie podlega\nzwrotowi";2015-01-20;"Wyrok Sądu Apelacyjnego w Warszawie z dnia 26 kwietnia 2013 r. sygn. akt VI ACa 1571/12 zmienia zaskarżony wyrok";"TURYSTYKA"'].join("\r\n");
+    // Windows-1250 as the register serves it (Polish letters re-encoded from UTF-8).
+    const encoded = Uint8Array.from([...csv].map((char) => ({ "ą": 0xb9, "ć": 0xe6, "ę": 0xea, "ł": 0xb3, "ń": 0xf1, "ó": 0xf3, "ś": 0x9c, "ź": 0x9f, "ż": 0xbf, "Ą": 0xa5, "Ć": 0xc6, "Ę": 0xca, "Ł": 0xa3, "Ń": 0xd1, "Ó": 0xd3, "Ś": 0x8c, "Ź": 0x8f, "Ż": 0xaf } as Record<string, number>)[char] ?? char.charCodeAt(0)));
+    expect(semicolonCsv('a;"b;""c""";d\r\n1;2;3')).toEqual([["a", 'b;"c"', "d"], ["1", "2", "3"]]);
+    const clauses = uokikCsvClauses(encoded)!;
+    expect(clauses).toHaveLength(2);
+    expect(clauses[1]).toMatchObject({ number: "5950", signature: "XVII AmC 5417/11", judgmentDate: "2012-06-22", entryDate: "2015-01-20", branch: "TURYSTYKA", text: 'Opłata manipulacyjna "10%" nie podlega zwrotowi' });
+    expect(clauses[1]!.remarks).toMatch(/VI ACa 1571\/12 zmienia zaskarżony wyrok/u);
+    expect(uokikCsvClauses(new TextEncoder().encode("<html>Proszę czekać…</html>"))).toBeNull();
+    const db = database();
+    const calls: string[] = [];
+    const fetcher: SyncFetch = async (url) => {
+      calls.push(url);
+      if (url === UOKIK_REGISTER_CSV) return new Response(encoded, { headers: { "content-type": "text/csv" } });
+      return new Response("<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.</body></html>", { headers: { "content-type": "text/html" } });
+    };
+    const ctx = new SyncContext(db, fetcher, 20, 0, now, null);
+    await uokikAdapter.run(ctx);
+    expect(db.count("UOKIK")).toBe(2);
+    expect(calls.filter((url) => url.includes("rejestr.uokik.gov.pl"))).toEqual([UOKIK_REGISTER_CSV]);
+    expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: z eksportu CSV rejestru \(2 postanowień/u);
+    const hit = searchLocalDatabase({ source: "BAZA", query: "VI ACa 1571/12", bases: ["UOKIK"] }, "VI ACa 1571/12", 5, db);
+    expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
+    calls.length = 0;
+    await uokikAdapter.run(new SyncContext(db, fetcher, 20, 0, now, null));
+    expect(calls.some((url) => url.includes("rejestr.uokik.gov.pl"))).toBe(false);
+  });
+
   it("decyzje z wykazu Domino: dokument z tekstem i sygnaturą, następna strona widoku, bez wyszukiwarki", async () => {
     const { uokikAdapter } = await import("./case-law-sync.js");
     const db = database();
