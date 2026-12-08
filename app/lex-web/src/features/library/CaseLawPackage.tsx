@@ -1,7 +1,7 @@
 import { Checkbox, Button, NativeInput } from "../../ui/primitives/controls";
 import { N_, t } from "../../i18n";
 import { useId, useRef, useState } from "react";
-import { ApiError, exportCaseLawPackage, importCaseLawPackage, type CaseLawImportResult, type CaseLawServerStatus } from "../../api.js";
+import { ApiError, chooseSavePath, exportCaseLawPackage, exportCaseLawPackageToFile, importCaseLawPackage, isDesktopShell, type CaseLawImportResult, type CaseLawServerStatus } from "../../api.js";
 import { downloadBlob } from "../../app/services/download-file.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
@@ -48,9 +48,18 @@ export function CaseLawPackage({
     setError("");
     setMessage("");
     try {
+      if (isDesktopShell()) {
+        // The place chosen as for an import; the runtime writes the package straight into it.
+        const filename = `orzeczenia-${new Date().toISOString().slice(0, 10)}.lexcl.gz`;
+        const target = await chooseSavePath(filename, { name: t("Paczka orzeczeń"), extensions: ["gz"] });
+        if (!target) return;
+        const saved = await exportCaseLawPackageToFile([...chosen], target);
+        setMessage(t("Zapisano paczkę: {path}", { path: saved.path }));
+        return;
+      }
       const { blob, filename } = await exportCaseLawPackage([...chosen]);
-      const saved = await downloadBlob(blob, filename);
-      setMessage(saved ? t("Zapisano paczkę: {path}", { path: saved }) : t("Paczka została pobrana."));
+      await downloadBlob(blob, filename);
+      setMessage(t("Paczka została pobrana."));
     } catch (caught) {
       failure(caught);
     } finally {

@@ -2060,13 +2060,13 @@
   },
   {
    "component": "CaseLawPackage",
-   "translatable": 18,
+   "translatable": 19,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 0,
     "da": 0,
     "de": 0,
-    "en": 18,
+    "en": 19,
     "es": 0,
     "et": 0,
     "fi": 0,
@@ -4985,13 +4985,13 @@
   },
   {
    "component": "InvoicesPanel",
-   "translatable": 89,
+   "translatable": 90,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 77,
     "da": 77,
     "de": 77,
-    "en": 89,
+    "en": 90,
     "es": 77,
     "et": 77,
     "fi": 77,
@@ -5765,13 +5765,13 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 631,
+   "translatable": 632,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 540,
     "da": 540,
     "de": 540,
-    "en": 608,
+    "en": 609,
     "es": 540,
     "et": 540,
     "fi": 540,

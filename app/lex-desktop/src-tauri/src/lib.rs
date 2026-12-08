@@ -193,6 +193,48 @@ fn launch_default_handler(target: &Path) -> Result<(), String> {
     }
 }
 
+// "Zapisz jako" (user, 2026-12-08: the place of an export chosen like the place of an import).
+// Only the main window may ask; the dialog runs off the async runtime, as it blocks until closed.
+// None when the user cancels.
+#[tauri::command]
+async fn choose_save_path(
+    app: tauri::AppHandle,
+    webview: tauri::WebviewWindow,
+    filename: String,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    if webview.label() != trust_boundary::MAIN_WEBVIEW_LABEL {
+        return Err("SAVE_DIALOG_NOT_ALLOWED".to_string());
+    }
+    let name: String = filename
+        .chars()
+        .filter(|c| !c.is_control() && !matches!(c, '/' | '\\'))
+        .take(200)
+        .collect();
+    let mut dialog = app.dialog().file().set_parent(&webview).set_file_name(if name.is_empty() { "eksport".to_string() } else { name });
+    let extensions: Vec<String> = extensions
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| !e.is_empty() && e.len() <= 10 && e.chars().all(|c| c.is_ascii_alphanumeric()))
+        .collect();
+    if !extensions.is_empty() {
+        let refs: Vec<&str> = extensions.iter().map(String::as_str).collect();
+        dialog = dialog.add_filter(filter_name.unwrap_or_else(|| "Plik".to_string()), &refs);
+    }
+    let picked = tauri::async_runtime::spawn_blocking(move || dialog.blocking_save_file())
+        .await
+        .map_err(|_| "SAVE_DIALOG_FAILED".to_string())?;
+    match picked {
+        None => Ok(None),
+        Some(path) => path
+            .into_path()
+            .map(|p| Some(p.to_string_lossy().into_owned()))
+            .map_err(|_| "SAVE_DIALOG_PATH_INVALID".to_string()),
+    }
+}
+
 #[tauri::command]
 fn open_external_url(url: String) -> Result<(), String> {
     if !is_allowed_external_url(&url) {
@@ -1110,10 +1152,12 @@ pub fn run() {
     let exit_bridge = Arc::clone(&bridge);
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(status_bridge)
         .invoke_handler(
             tauri::generate_handler![
                 open_external_url,
+                choose_save_path,
                 open_workspace_file,
                 install_application_update,
                 sn_verification_open,

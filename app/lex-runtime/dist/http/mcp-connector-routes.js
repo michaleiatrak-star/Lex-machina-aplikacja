@@ -5,6 +5,10 @@ import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCas
 import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
 import { createInterface } from "node:readline";
+import { createWriteStream } from "node:fs";
+import { rename, stat, unlink } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
+import { validateSaveAsPath } from "../download-save.js";
 import { localBrowserAnswers, setupLocalSearxng } from "../searxng-local.js";
 import { attemptServerBrowserSession, passCheckInServerBrowser } from "../eli/server-browser-session.js";
 import { probeWokandaSession, wokandaRegister } from "../courts/wokanda.js";
@@ -719,31 +723,29 @@ export function registerMcpConnectorRoutes(app, dependencies) {
     // A package of the local rulings (user, 2026-11-20): built where a source answers only a browser
     // (sn.pl behind its check) and loaded on another installation; every ruling keeps the source it
     // came from. gzip JSON lines: a manifest, the database's documents, then the library's copies.
-    app.get("/api/case-law/export", (req, res) => {
-        if (!requireUser(req, res, authService))
-            return;
+    // One package's lines (null when there is nothing to export), shared by the download and by the
+    // desktop's "Zapisz jako", which writes straight to the chosen file.
+    const caseLawPackageLines = (raw) => {
         const database = sharedCaseLawDatabase();
         const repository = caseLawRepository();
-        const sources = typeof req.query.sources === "string" && req.query.sources
-            ? req.query.sources.split(",").filter((item) => CASE_LAW_SOURCES.includes(item))
-            : null;
+        const sources = typeof raw === "string" && raw
+            ? raw.split(",").filter((item) => CASE_LAW_SOURCES.includes(item))
+            : Array.isArray(raw) && raw.length
+                ? raw.filter((item) => CASE_LAW_SOURCES.includes(String(item)))
+                : null;
         const library = repository ? [...repository.exportEntries(sources)] : [];
         const documents = database ? database.documentCounts(sources) : {};
-        if (!library.length && !Object.values(documents).some((count) => count > 0)) {
-            res.status(404).json({ error: "CASE_LAW_DATABASE_EMPTY" });
-            return;
-        }
-        res.setHeader("Content-Type", "application/gzip");
-        res.setHeader("Content-Disposition", `attachment; filename="orzeczenia-${new Date().toISOString().slice(0, 10)}.lexcl.gz"`);
-        const gzip = createGzip();
-        gzip.pipe(res);
-        const lines = (function* () {
+        if (!library.length && !Object.values(documents).some((count) => count > 0))
+            return null;
+        return (function* () {
             yield caseLawPackageManifest(documents, library.length);
             if (database)
                 yield* database.exportLines(sources, false);
             for (const entry of library)
                 yield JSON.stringify({ library: entry });
         })();
+    };
+    const pumpPackage = (lines, gzip) => {
         const pump = () => {
             for (;;) {
                 const next = lines.next();
@@ -758,6 +760,60 @@ export function registerMcpConnectorRoutes(app, dependencies) {
             }
         };
         pump();
+    };
+    app.get("/api/case-law/export", (req, res) => {
+        if (!requireUser(req, res, authService))
+            return;
+        const lines = caseLawPackageLines(req.query.sources);
+        if (!lines) {
+            res.status(404).json({ error: "CASE_LAW_DATABASE_EMPTY" });
+            return;
+        }
+        res.setHeader("Content-Type", "application/gzip");
+        res.setHeader("Content-Disposition", `attachment; filename="orzeczenia-${new Date().toISOString().slice(0, 10)}.lexcl.gz"`);
+        const gzip = createGzip();
+        gzip.pipe(res);
+        pumpPackage(lines, gzip);
+    });
+    // Desktop "Zapisz jako" (user, 2026-12-08): the package goes straight into the file chosen in the
+    // native dialog, so a base of hundreds of thousands of rulings no longer travels through the window
+    // and back. Written to a ".part" file first: a failed export never leaves half a package under the name.
+    app.post("/api/case-law/export-to-file", async (req, res) => {
+        if (!requireUser(req, res, authService))
+            return;
+        if (!process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN?.trim()) {
+            res.status(403).json({ error: "DOWNLOAD_SAVE_AS_DESKTOP_ONLY" });
+            return;
+        }
+        let target;
+        try {
+            target = await validateSaveAsPath(String(req.body?.path ?? ""));
+            if (!target.toLowerCase().endsWith(".gz"))
+                throw new Error("DOWNLOAD_FILE_TYPE_NOT_ALLOWED");
+        }
+        catch (error) {
+            res.status(400).json({ error: error instanceof Error ? error.message : "DOWNLOAD_TARGET_INVALID" });
+            return;
+        }
+        const lines = caseLawPackageLines(req.body?.sources);
+        if (!lines) {
+            res.status(404).json({ error: "CASE_LAW_DATABASE_EMPTY" });
+            return;
+        }
+        const partial = `${target}.part`;
+        const gzip = createGzip();
+        const output = createWriteStream(partial);
+        try {
+            const done = pipeline(gzip, output);
+            pumpPackage(lines, gzip);
+            await done;
+            await rename(partial, target);
+            res.json({ path: target, filename: legiPath.basename(target), bytes: (await stat(target)).size });
+        }
+        catch {
+            await unlink(partial).catch(() => undefined);
+            res.status(500).json({ error: "CASE_LAW_EXPORT_FAILED" });
+        }
     });
     // Loading a package (administrator): streamed, so a base of hundreds of thousands of rulings
     // passes without the JSON body limit; the database is created when this installation has none,

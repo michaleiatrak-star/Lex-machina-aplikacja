@@ -36,10 +36,11 @@ const LOCAL_MODEL_MAINTENANCE_PROXY_READ_TIMEOUT_SECS: u64 = 7_200;
 // OCR, text extraction and local-model PII detection run inside these calls;
 // with a local model on CPU they routinely exceed the 120 s default.
 const DOCUMENT_PROCESSING_PROXY_READ_TIMEOUT_SECS: u64 = 1_200;
+const CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS: u64 = 60 * 60;
 // Every non-safelisted header the web UI sends must be listed here, otherwise
 // the webview preflight fails and fetch() rejects with "Failed to fetch".
 const CORS_ALLOWED_REQUEST_HEADERS: &str =
-    "Accept, Content-Type, Cache-Control, X-Lex-Filename, X-Lex-Case-Id, X-Lex-Execution-Id, X-Lex-Progress, X-Lex-Processing, X-Lex-Keep-Alive, X-Lex-Document-Password, X-Lex-Language";
+    "Accept, Content-Type, Cache-Control, X-Lex-Filename, X-Lex-Target-Path, X-Lex-Case-Id, X-Lex-Execution-Id, X-Lex-Progress, X-Lex-Processing, X-Lex-Keep-Alive, X-Lex-Document-Password, X-Lex-Language";
 const MANAGED_LOGIN: &str = "local-admin";
 const MANAGED_KEYRING_SERVICE: &str = "LexMachina/Desktop";
 const PROVIDER_KEYRING_SERVICE: &str = "LexMachina/ProviderCredential";
@@ -1504,6 +1505,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/sessions/execute"
         | "/api/sessions/document-fit"
         | "/api/downloads/save"
+        | "/api/downloads/save-as"
         | "/api/routes/validate" => method == "POST",
         "/api/cases"
         | "/api/skills"
@@ -1591,6 +1593,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/case-law/library/remove"
         | "/api/case-law/sync/run"
         | "/api/case-law/import"
+        | "/api/case-law/export-to-file"
         | "/api/case-law/build"
         | "/api/case-law/reset" => method == "POST",
         "/api/case-law/server/documents" | "/api/case-law/export" => method == "GET",
@@ -1832,6 +1835,15 @@ fn proxy_read_timeout(request: &Request<Vec<u8>>) -> Duration {
 
     if method == "POST" && path == "/api/update/download" {
         return Duration::from_secs(35 * 60);
+    }
+
+    // Package of the local rulings (os error 10060, user 2026-12-08): hundreds of thousands of rulings
+    // are compressed before the first byte, longer than the default 120 s; loading one is as long.
+    if (method == "GET" && path == "/api/case-law/export")
+        || (method == "POST"
+            && matches!(path, "/api/case-law/export-to-file" | "/api/case-law/import" | "/api/downloads/save-as"))
+    {
+        return Duration::from_secs(CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS);
     }
 
     if method == "POST" && (path == "/api/sessions/execute" || is_document_generation_route(path)) {
@@ -2295,6 +2307,13 @@ mod tests {
         assert!(route_allowed("GET", "/api/case-law/export"));
         assert!(!route_allowed("POST", "/api/case-law/export"));
         assert!(route_allowed("POST", "/api/case-law/import"));
+        assert!(route_allowed("POST", "/api/case-law/export-to-file"));
+        assert!(!route_allowed("GET", "/api/case-law/export-to-file"));
+        assert!(route_allowed("POST", "/api/downloads/save-as"));
+        let export = Request::builder().method("GET").uri("/api/case-law/export").body(Vec::new()).unwrap();
+        assert_eq!(proxy_read_timeout(&export), Duration::from_secs(CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS));
+        let to_file = Request::builder().method("POST").uri("/api/case-law/export-to-file").body(Vec::new()).unwrap();
+        assert_eq!(proxy_read_timeout(&to_file), Duration::from_secs(CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS));
         assert!(!route_allowed("GET", "/api/case-law/import"));
         assert!(route_allowed("POST", "/api/case-law/build"));
         assert!(!route_allowed("GET", "/api/case-law/build"));

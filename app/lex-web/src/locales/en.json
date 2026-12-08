@@ -3759,5 +3759,8 @@
   "Dodaj zdarzenie w dniu {value}": "Add an event on {value}",
   "Zapisuję…": "Saving…",
   "Źródło nie ustawiło jeszcze sesji — dokończ weryfikację w jego oknie.": "The source has not set a session yet — finish the check in its window.",
-  "Nie udało się odczytać sesji z okna źródła — otwórz je ponownie.": "Could not read the session from the source's window — open it again."
+  "Nie udało się odczytać sesji z okna źródła — otwórz je ponownie.": "Could not read the session from the source's window — open it again.",
+  "Zapisano: {path}": "Saved: {path}",
+  "Anulowano zapis.": "Saving cancelled.",
+  "Paczka orzeczeń": "Case-law package"
 }

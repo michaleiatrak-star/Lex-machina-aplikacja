@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 // The desktop WebView ignores <a download> for blob URLs, so a generated document
@@ -50,4 +50,28 @@ export async function saveToDownloads(requestedFilename, data, directory = downl
         }
     }
     throw new Error("DOWNLOAD_NAME_EXHAUSTED");
+}
+// "Zapisz jako" (user, 2026-12-08: the place of an export chosen like the place of an import). The path
+// comes from the desktop's native save dialog; desktop only, because on a shared server it would let a
+// user write anywhere the server may. The dialog already confirmed an overwrite, so the file is replaced.
+const SAVE_AS_EXTENSIONS = new Set([...ALLOWED_EXTENSIONS, "jsonl", "gz"]);
+export async function validateSaveAsPath(requested) {
+    const target = String(requested ?? "").trim();
+    if (!target || !path.isAbsolute(target) || /[\u0000-\u001f]/.test(target))
+        throw new Error("DOWNLOAD_TARGET_INVALID");
+    const extension = path.extname(target).toLowerCase().replace(/^\./, "");
+    if (!SAVE_AS_EXTENSIONS.has(extension))
+        throw new Error("DOWNLOAD_FILE_TYPE_NOT_ALLOWED");
+    const folder = await stat(path.dirname(target)).catch(() => null);
+    if (!folder?.isDirectory())
+        throw new Error("DOWNLOAD_TARGET_FOLDER_MISSING");
+    const existing = await stat(target).catch(() => null);
+    if (existing && !existing.isFile())
+        throw new Error("DOWNLOAD_TARGET_INVALID");
+    return path.normalize(target);
+}
+export async function saveToPath(requested, data) {
+    const target = await validateSaveAsPath(requested);
+    await writeFile(target, data);
+    return { path: target, filename: path.basename(target) };
 }

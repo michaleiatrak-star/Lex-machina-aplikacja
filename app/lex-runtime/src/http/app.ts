@@ -46,7 +46,7 @@ import express, {
   type Response
 } from "express";
 import helmet from "helmet";
-import { saveToDownloads } from "../download-save.js";
+import { saveToDownloads, saveToPath } from "../download-save.js";
 import fs from "node:fs";
 import { LexSkillRegistry } from "../registry.js";
 import { latestUserTurn } from "../execution-engine.js";
@@ -3752,6 +3752,41 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       } catch (error) {
         const code = error instanceof Error ? error.message : "DOWNLOAD_SAVE_FAILED";
         res.status(code === "DOWNLOAD_FILE_TYPE_NOT_ALLOWED" ? 400 : 500).json({
+          error: /^DOWNLOAD_[A-Z_]+$/.test(code) ? code : "DOWNLOAD_SAVE_FAILED"
+        });
+      }
+    }
+  );
+
+  // Desktop "Zapisz jako": the path chosen in the native dialog (X-Lex-Target-Path).
+  app.post(
+    "/api/downloads/save-as",
+    sharedTemplateBody,
+    async (req, res) => {
+      if (!res.locals.lexAuth) {
+        res.status(401).json({ error: "AUTHENTICATION_REQUIRED" });
+        return;
+      }
+      if (!process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN?.trim()) {
+        res.status(403).json({ error: "DOWNLOAD_SAVE_AS_DESKTOP_ONLY" });
+        return;
+      }
+      if (!Buffer.isBuffer(req.body) || req.body.byteLength === 0) {
+        res.status(400).json({ error: "DOWNLOAD_BODY_REQUIRED" });
+        return;
+      }
+      let target: string;
+      try {
+        target = decodeURIComponent(String(req.get("X-Lex-Target-Path") ?? ""));
+      } catch {
+        res.status(400).json({ error: "DOWNLOAD_TARGET_INVALID" });
+        return;
+      }
+      try {
+        res.json(await saveToPath(target, req.body));
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "DOWNLOAD_SAVE_FAILED";
+        res.status(/^DOWNLOAD_(TARGET|FILE_TYPE)/.test(code) ? 400 : 500).json({
           error: /^DOWNLOAD_[A-Z_]+$/.test(code) ? code : "DOWNLOAD_SAVE_FAILED"
         });
       }
