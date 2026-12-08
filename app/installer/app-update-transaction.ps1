@@ -8,6 +8,8 @@
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+# An error that ends the script closes the progress window first (Stop-UpdateProgress), then ends it as before.
+trap { if (Get-Command Stop-UpdateProgress -ErrorAction SilentlyContinue) { Stop-UpdateProgress }; break }
 
 # Paths may arrive in the verbatim form \\?\C:\... (Tauri's resource directory on Windows):
 # Join-Path, Split-Path and Test-Path of Windows PowerShell 5.1 reject it, which stopped the
@@ -53,7 +55,7 @@ $UpdateProgressSteps = @{
 function Start-UpdateProgress([string]$TargetVersion) {
   if ($script:UpdateProgress -or $env:LEX_UPDATE_NO_PROGRESS_WINDOW -eq "1" -or -not [Environment]::UserInteractive) { return }
   try {
-    $sync = [hashtable]::Synchronized(@{ CloseAt = $null; Text = "Przygotowanie aktualizacji…"; Value = 5; Installing = $false; Title = "Aktualizacja Lex Machina do wersji $TargetVersion" })
+    $sync = [hashtable]::Synchronized(@{ CloseAt = $null; Closed = $false; Text = "Przygotowanie aktualizacji…"; Value = 5; Installing = $false; Title = "Aktualizacja Lex Machina do wersji $TargetVersion" })
     $runspace = [runspacefactory]::CreateRunspace()
     $runspace.ApartmentState = "STA"
     $runspace.ThreadOptions = "ReuseThread"
@@ -63,6 +65,10 @@ function Start-UpdateProgress([string]$TargetVersion) {
     $shell.Runspace = $runspace
     [void]$shell.AddScript({
       Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+      # A failure in the window's thread ends the window instead of WinForms' "unhandled exception"
+      # dialog, which kept the process alive with no way to close it but the Task Manager (user
+      # report 2026-12-08, 0.2.31: PipelineStoppedException from the timer after the script's exit).
+      [System.Windows.Forms.Application]::SetUnhandledExceptionMode([System.Windows.Forms.UnhandledExceptionMode]::ThrowException)
       $form = New-Object System.Windows.Forms.Form
       $form.Text = $sync.Title
       $form.Width = 460; $form.Height = 170
@@ -88,14 +94,37 @@ function Start-UpdateProgress([string]$TargetVersion) {
         $bar.Value = [Math]::Max(0, [Math]::Min(100, [int]$sync.Value))
         if ($sync.CloseAt -and [DateTime]::UtcNow -ge $sync.CloseAt) { $timer.Stop(); $form.Close() }
       })
+      $form.Add_FormClosed({ $timer.Stop(); $sync.Closed = $true })
       $timer.Start()
-      [void]$form.ShowDialog()
+      try { [void]$form.ShowDialog() } finally { $sync.Closed = $true }
     })
+    $script:UpdateProgressShell = $shell
+    $script:UpdateProgressRunspace = $runspace
     [void]$shell.BeginInvoke()
     $script:UpdateProgress = $sync
   } catch {
     $script:UpdateProgress = $null
   }
+}
+
+# Before every exit: the window is closed (after the time its final state asked for) and its runspace
+# released. Exiting with the window open stopped its pipeline under the running timer: the next tick
+# threw PipelineStoppedException into WinForms' error dialog (user report 2026-12-08).
+function Stop-UpdateProgress {
+  $sync = $script:UpdateProgress
+  if (-not $sync) { return }
+  $script:UpdateProgress = $null
+  try {
+    $now = [DateTime]::UtcNow
+    if (-not $sync.CloseAt) { $sync.CloseAt = $now }
+    $deadline = ([DateTime]$sync.CloseAt).AddSeconds(3)
+    if ($deadline -gt $now.AddSeconds(15)) { $deadline = $now.AddSeconds(15) }
+    while (-not $sync.Closed -and [DateTime]::UtcNow -lt $deadline) { Start-Sleep -Milliseconds 100 }
+    if ($sync.Closed) {
+      try { $script:UpdateProgressShell.Dispose() } catch { }
+      try { $script:UpdateProgressRunspace.Dispose() } catch { }
+    }
+  } catch { }
 }
 
 function Set-UpdateProgress([string]$State) {
@@ -301,6 +330,7 @@ function Exit-Rejected([string]$Failure, [string]$TargetVersion) {
   } catch { }
   [Console]::Error.WriteLine("LEX_APPLICATION_UPDATE_REJECTED:$Failure")
   try { Stop-Transcript | Out-Null } catch { }
+  Stop-UpdateProgress
   exit 29
 }
 
@@ -453,6 +483,7 @@ try {
   }
   # Write-Error would terminate here ($ErrorActionPreference = Stop) before exit 30.
   [Console]::Error.WriteLine("LEX_APPLICATION_UPDATE_ABORTED:$abortFailure")
+  Stop-UpdateProgress
   exit 30
 }
 
@@ -508,6 +539,7 @@ try {
     Start-Process -FilePath $appExe | Out-Null
   }
   Write-Host "LEX_APPLICATION_UPDATE_COMMITTED:$targetVersion"
+  Stop-UpdateProgress
   exit 0
 } catch {
   $failure = $_.Exception.Message
@@ -536,6 +568,7 @@ try {
       }
       # Write-Error would throw here ($ErrorActionPreference = Stop) and mark the rollback failed.
       [Console]::Error.WriteLine("LEX_APPLICATION_UPDATE_ROLLED_BACK:$failure")
+      Stop-UpdateProgress
       exit 31
     } catch {
       $rollbackFailure = $_.Exception.Message
@@ -543,6 +576,7 @@ try {
       $journalState.rollbackError = $rollbackFailure
       Write-JsonAtomic $journal $journalState
       [Console]::Error.WriteLine("LEX_APPLICATION_UPDATE_ROLLBACK_FAILED:update=$failure rollback=$rollbackFailure")
+      Stop-UpdateProgress
       exit 32
     }
   }

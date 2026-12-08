@@ -215,16 +215,22 @@ const defaultFetchPage: FetchPage = async (url, headers) => {
 };
 
 /** The window's cookies tried on the source's page: kept when the source itself answers. */
-export async function probeLawSourceSession(host: string, cookie: string, userAgent: string, fetchPage: FetchPage = defaultFetchPage): Promise<{ ready: boolean }> {
+/**
+ * keep: the user's "Gotowe" in the source's window (as sn.pl): the window's session is kept even when
+ * the probe does not pass (user 2026-12-08: the Portal Orzeczeń window stayed open with no way to hand
+ * its session over). The build then tries it and waits again if the source still refuses.
+ */
+export async function probeLawSourceSession(host: string, cookie: string, userAgent: string, fetchPage: FetchPage = defaultFetchPage, keep = false): Promise<{ ready: boolean; kept?: boolean }> {
   const source = lawSourceWithCheck(host);
   if (!source) throw new Error("LAW_SOURCE_UNKNOWN");
   if (!cookie.trim()) return { ready: false };
+  let ready = false;
   try {
     const page = await fetchPage(source.url, { cookie, ...(userAgent ? { "user-agent": userAgent } : {}) });
-    const ready = page.status === 200 && !isChallengePage(page.status, page.text);
-    if (ready) setLawSourceSession(source.host, cookie, userAgent);
-    return { ready };
+    ready = page.status === 200 && !isChallengePage(page.status, page.text);
   } catch {
-    return { ready: false };
+    ready = false;
   }
+  if (ready || keep) setLawSourceSession(source.host, cookie, userAgent);
+  return keep ? { ready, kept: true } : { ready };
 }

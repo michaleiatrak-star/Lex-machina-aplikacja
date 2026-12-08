@@ -49,8 +49,8 @@ export async function confirmCheckWindow(host) {
     await item.work;
     return { ready: lawSourceSessionHeaders(host) !== null, open: true };
 }
-function asResponse(status, text, contentType = "text/html; charset=utf-8") {
-    return new Response(status === 204 || status === 304 ? null : text, { status: status === 0 ? 502 : status, headers: { "content-type": contentType } });
+function asResponse(status, body, contentType = "text/html; charset=utf-8") {
+    return new Response(status === 204 || status === 304 ? null : body, { status: status === 0 ? 502 : status, headers: { "content-type": contentType } });
 }
 function headersOf(init) {
     const out = {};
@@ -65,8 +65,11 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
     const passed = (html) => !source.isCheck(html);
     const direct = async (url, init) => {
         const response = await fallback(url, { ...init, headers: { ...headersOf(init), ...(lawSourceSessionHeaders(source.host) ?? {}) } });
-        const text = await response.text();
-        return { status: response.status, text, contentType: response.headers.get("content-type") ?? "text/html" };
+        // The bytes as the source sent them: a PDF or a Windows-1250 CSV read as UTF-8 text and sent on
+        // came out broken (2026-12-08: the UOKiK register's CSV as "Sďż˝d", the same for RF's PDFs).
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const text = new TextDecoder("utf-8").decode(bytes.subarray(0, 200_000));
+        return { status: response.status, text, bytes, contentType: response.headers.get("content-type") ?? "text/html" };
     };
     const keepSession = async (browser) => {
         const { cookie, userAgent } = await browser.session();
@@ -95,7 +98,7 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
         }
         const first = await direct(url, init);
         if (!source.isCheck(first.text))
-            return asResponse(first.status, first.text, first.contentType);
+            return asResponse(first.status, first.bytes, first.contentType);
         // The user is passing the check in the visible window: the run waits for it.
         if (visibleWindows.has(source.host))
             return asResponse(CHECK_WAITING_STATUS, "");
@@ -118,7 +121,7 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
         const again = await direct(url, init);
         if (!source.isCheck(again.text)) {
             await headless.close();
-            return asResponse(again.status, again.text, again.contentType);
+            return asResponse(again.status, again.bytes, again.contentType);
         }
         // The source refuses the server's own requests even with the session: the headless browser reads.
         reader = headless;

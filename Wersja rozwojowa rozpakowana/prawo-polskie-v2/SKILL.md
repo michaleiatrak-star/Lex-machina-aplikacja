@@ -1,6 +1,6 @@
 ---
 name: prawo-polskie-v2
-version: "6.137"
+version: "6.143"
 type: domain-router
 status: production
 compatibility: "live_web_lookup, cross_skill_file_read"
@@ -10,7 +10,13 @@ dependencies:
     - shared
   # 2026-09-27e: jawna zależność (każdy skill systemu korzysta z `shared`); pole czytane przy imporcie z marketplace
 changelog: |
-  Wersja bieżąca: 6.137 (2026-12-08): J9a kod tworzony z AI jako osobny moduł pakietu PL (test wkładu w 3 krokach, klauzule § A–H z wariantami, tabela negocjacyjna, status źródeł) i słownik pojęć umownych JUR:umowy-slownik-pojec (14 haseł) — adaptacja commercial-legal-pl (Apache 2.0); IC.3 art. 385⁵ KC wg brzmienia z ELI (przesłanki, CEIDG, § 1¹ oświadczenie; bez „triggera mikroprzedsiębiorcy”); triage i generator wpięte (Leksio/ELI, EUR-Lex, SN, EUREKA 2026-12-08)
+  Wersja bieżąca: 6.143 (2026-12-08): saos_przepis: orzeczenia powolujace przepis sprawdzone w pelnym tekscie (wzor Leksio get_provision_materials); wybor fragmentow sn/cbosa w dokumentacji
+  6.142 (2026-12-08): sn_pobierz, cbosa_pobierz: sekcja, akapity i frazy z sasiednimi akapitami (wzor Leksio read_document_text)
+  6.141 (2026-12-08): isap_tekst: ustep/punkt/litera (np. 16 ust. 1 pkt 11) z kontekstem rodzicow, wzor Leksio unitPath
+  6.140 (2026-12-08): isap_tekst: brzmienie i wejscie w zycie przepisu z ogloszonej noweli po t.j. (przepis koncowy z wyjatkami), wzor Leksio; jawne 'zadna nowela nie zmienia art.'
+  6.139 (2026-12-08): #180: zrodlo_zastepcze przy eli.gov.pl, komunikat blokady bez obietnicy okna poza aplikacja, na_dzien: nowele ogloszone do dnia (data calej ustawy tylko oznaczona), AMBIGUOUS zamiast falszywego NOT_FOUND
+  6.138 (2026-12-08): ELI: zapasowy host eli.gov.pl/api przy odmowie zapory api.sejm.gov.pl (isap_lookup, isap_tekst, eli_art_extract.py)
+  6.137 (2026-12-08): J9a kod tworzony z AI jako osobny moduł pakietu PL (test wkładu w 3 krokach, klauzule § A–H z wariantami, tabela negocjacyjna, status źródeł) i słownik pojęć umownych JUR:umowy-slownik-pojec (14 haseł) — adaptacja commercial-legal-pl (Apache 2.0); IC.3 art. 385⁵ KC wg brzmienia z ELI (przesłanki, CEIDG, § 1¹ oświadczenie; bez „triggera mikroprzedsiębiorcy”); triage i generator wpięte (Leksio/ELI, EUR-Lex, SN, EUREKA 2026-12-08)
   6.136 (2026-12-08): isap_tekst: indeks górny jak w druku t.j. („§ 1[1].”, „Art. 479[45].”), bez spacji z odczytu wierszy PDF (odpowiednik legal-cite-pl #16 pkt 2)
   6.135 (2026-12-08): isap_tekst: wierność brzmienia t.j. (przypisy „Wejdzie w życie”, łączniki złożeń, pisownia „nie” 2026; zgł. #176)
   6.134 (2026-12-08): isap_tekst: pamięć metryk aktów ELI 10 min (do ~45 zapytań na przepis); seria 40 przepisów KC 39 s → 8 s, wyniki identyczne
@@ -18,12 +24,6 @@ changelog: |
   6.132 (2026-12-08): Zgł. #169-#171: DR-08 pracownicy samorządowi (art. 2, 4, 24, 25, 30, 43, 54 UPS; art. 24h USG, 25c USP, 27c USW; rozp. 2026/246 od 17.03.2026); WT 2026 Dz.U. 2026 poz. 1579 (§ 394-395, nowa numeracja) w DR-09, DR-13, ROUTING-MAP, KATALOG-TJ; art. 126 KPC: macierz FORMAL-CHECK § 2a, SPP zgłoszenie pełnomocnika, blok stron w M4; J9a kod tworzony z AI (ELI/EUR-Lex 2026-12-08)
   6.131 (2026-12-03): Zgł. #168 (błędy merytoryczne 2.0.0, 41 pozycji) zweryfikowane w ELI/EUR-Lex i poprawione: Pzp (art. 140/144, 209/301, 189/297, brak art. 131a — art. 7 pkt 36, art. 108/109, 226 pkt 19, 458, 222, 163, 552, ust. zamiast §, 613, 620-621, 462/464, 449-453, prekluzja KIO od 13.03.2026), fundusze UE (kasacja 14 dni art. 74 UZRFE, de minimis rolnictwo 50 000 EUR 1408/2013), PPP/koncesja t.j., skarga na uchwałę JST bez wezwania (art. 53 § 2a, 54 § 1 PPSA, art. 94 USG), konsul/MSZ art. 52 § 3 zd. 2, UDIP odwołanie, e-Doręczenia art. 155, RODO zawsze SO, KPC próg 100 000 zł, zarzuty miesiąc, ZUS miesiąc, opłata od apelacji, klauzula 50 zł, ryczałt, BIG, interpretacja 30 dni, odsetki maksymalne, NIK art. 62, KSC 2026/20+252 (24 h/72 h/miesiąc); EUR-Lex: tekst pierwotny przy 404 konsolidacji
   6.130 (2026-12-03): Konektory po porównaniu z GitHub (numikel/law-scrapper-mcp, matematicsolutions mcp-isap/saos/nsa/kio, cyanheads/eur-lex-mcp-server): HTTP 429/503 ponawiane po Retry-After; adnotacje MCP tylko-odczyt; ELI: nie-PDF = jawny błąd, bez ponowień 4xx, MP gdy DU puste, nieudane sprawdzenie t.j. oznaczone, zmiany po t.j. z /references bez limitu 15 i bez 15 kolejnych zapytań, próba 8 s; CBOSA: doc_id 404/410 = OUT_OF_SCOPE, strona bez licznika = ERROR; SAOS: przerwa techniczna bez ponowień, cytator: odstępuje/odstąpienie/traci moc/odmiennie niż, zaprzeczenie = aprobata, stanowisko strony bez sygnału; EUR-Lex: akt uchylający, zmiany przyjęte lub wchodzące w życie po konsolidacji, nieudane sprawdzenie konsolidacji oznaczone
-  6.129 (2026-12-02): Konektory: Centralny Rejestr Umów JSFP (umowy_szukaj, umowy_pobierz; kontrakt API za jamarpl21/prawo-pl-eli; JURYSDYKCJA konektory-serwery + umowy); EUR-Lex: pobieranie z Cellar przez HTTPS (także przekierowania 303), Accept z text/html dla starszych aktów, najnowsza konsolidacja z datą nie późniejszą niż dziś (pomiar CRR 2026-12-02); README NBP i SUDOP scalone z mcp-servers/README.md (limit plików).
-  6.128 (2026-12-02): UMFW: nowy t.j. Dz.U. 2026 poz. 1557 (obejmuje 2025/1535 i 2026/516; ELI 2026-12-02)
-  6.127 (2026-12-02): Akty spoza map, plan P1: 36 przepisów wprowadzających (przepisy intertemporalne) w modułach zbiorczych DR-01..DR-13
-  6.126 (2026-12-02): Akty spoza map, plan P1: 27 ustaw z ELI — moduły, MAPA-AKTOW, MAPA-POKRYCIA, ROUTING-MAP, mapa_dzu, KATALOG-TJ
-  6.125 (2026-12-01): Mapa Dz.U.: nowe t.j. FUS 2026/1533 i ustawy o stanie wojennym 2026/1543 (ELI), poprzednie t.j. oznaczone jako zastąpione
-  6.124 (2026-12-01): Nowe teksty jednolite z ELI: ustawa o emeryturach i rentach z FUS Dz.U. 2026 poz. 1533 (stan prawny 27.10.2026, obejmuje 2026/26 i 2026/425; przepisy 2026/26 od 1.01.2027 jako brzmienie przyszłe) i ustawa o stanie wojennym Dz.U. 2026 poz. 1543 (stan prawny 16.11.2026, obejmuje 2026/252)
 ---
 
 > **Universal runtime:** przed wykonaniem zastosuj kanoniczny `shared/UNIVERSAL-RUNTIME-ADAPTER.md` z osobnego skilla `shared`. Lokalna sekcja adaptera poniżej jedynie go doprecyzowuje.

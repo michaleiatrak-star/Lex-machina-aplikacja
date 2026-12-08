@@ -13,6 +13,14 @@ export function supremeCourtCardId(value) {
 }
 const SN_PROXY = "https://sn.pl/index.php";
 const SN_HUMAN = "https://sn.pl/pl/wyszukiwarka-orzeczen";
+/**
+ * The SN's own repository API, which sn.pl's snproxy passes through behind its bot check (checked
+ * 2026-12-08, after the SIP Leksio cards citing repozytorium2.sn.pl): the same ids, fields and filters,
+ * JSON without a check, 209 749 rulings. Read first; sn.pl is the fallback. An unknown filter is
+ * ignored there (the whole base answers), so only the filters of SupremeCourtSearchFilters are sent:
+ * every one was checked to narrow the result.
+ */
+export const SN_REPOSITORY = "https://repozytorium2.sn.pl/api/v1/orzeczenia";
 const SN_BROWSER_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " +
     "AppleWebKit/537.36 (KHTML, like Gecko) " +
     "Chrome/128.0.0.0 Safari/537.36";
@@ -820,6 +828,18 @@ export async function supremeCourtFullTextHtml(sourceUrl, fetcher = globalThis.f
     if (url.protocol !== "https:" || !SN_HOSTS.has(url.hostname.toLowerCase()) || !id || !/^[\w-]{1,80}$/u.test(id)) {
         return null;
     }
+    // The repository's file first (no check); sn.pl's proxy when it does not answer with the text.
+    try {
+        const direct = await fetcher(`${SN_REPOSITORY}/${encodeURIComponent(id)}/plik/html`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        if (direct.ok && /html/iu.test(direct.headers.get("content-type") ?? "")) {
+            const html = await direct.text();
+            if (/<body\b/iu.test(html) && html.replace(/<style[\s\S]*?<\/style>|<[^>]+>|\s+/gu, "").length > 40)
+                return html;
+        }
+    }
+    catch {
+        // sn.pl below.
+    }
     const response = await fetchSn(fetcher, supremeCourtTextUrl(id));
     if (!response.ok)
         throw new Error(`SN_FULL_TEXT_HTTP_${response.status}`);
@@ -862,18 +882,54 @@ export function supremeCourtQueryUrl(filters) {
     params.rozmiar_strony ??= String(MAX_SEARCH_RECORDS);
     return proxyUrl("searchOrzeczenia", params);
 }
+const REPOSITORY_FILTERS = new Set(["tresc", "sygnatura", "forma_orzeczenia", "data_wydania_od", "data_wydania_do", "izba", "sklad_sedziowski", "sedzia_w_skladzie", "przewodniczacy", "sprawozdawca", "wspolsprawozdawca", "autor_uzasadnienia", "strona", "rozmiar_strony"]);
+/** The repository's search address: the filters as they are (the signature with its spaces), or null for a filter it may ignore. */
+export function supremeCourtRepositoryUrl(filters) {
+    const url = new URL(SN_REPOSITORY);
+    for (const [key, value] of Object.entries(filters)) {
+        if (value === undefined || value === null || value === "")
+            continue;
+        if (!REPOSITORY_FILTERS.has(key))
+            return null;
+        url.searchParams.set(key, key === "sygnatura" ? String(value).replace(/\s+/gu, " ").trim() : String(value));
+    }
+    if (!url.searchParams.has("rozmiar_strony"))
+        url.searchParams.set("rozmiar_strony", String(MAX_SEARCH_RECORDS));
+    return url.toString();
+}
+/** The repository's records, or null when it did not answer as the repository (then sn.pl is asked). */
+async function repositoryRecords(filters, fetcher) {
+    const url = supremeCourtRepositoryUrl(filters);
+    if (!url)
+        return null;
+    try {
+        const response = await fetcher(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        if (!response.ok || !/json/iu.test(response.headers.get("content-type") ?? ""))
+            return null;
+        const payload = object(await response.json());
+        if (!payload || typeof payload.liczba_wynikow !== "number" || !Array.isArray(payload.strona_wyniki))
+            return null;
+        return payload.strona_wyniki.map((record) => object(record)).filter((record) => record !== null);
+    }
+    catch {
+        return null;
+    }
+}
 /** The sn.pl search with every form field; hits carry the decision's card. */
 export async function supremeCourtSearch(filters, fetcher = globalThis.fetch.bind(globalThis)) {
-    const response = await fetchSn(fetcher, supremeCourtQueryUrl(filters));
-    if (!response.ok)
-        throw new Error(`SN_SEARCH_HTTP_${response.status}`);
-    const payload = await response.json();
-    const upstream = snUpstreamError(payload);
-    if (upstream)
-        throw new Error("SN_SEARCH_UPSTREAM_ERROR");
-    const records = searchRecords(payload);
-    if (records === null)
-        throw new Error("SN_SEARCH_SCHEMA_DRIFT");
+    let records = await repositoryRecords(filters, fetcher);
+    if (records === null) {
+        const response = await fetchSn(fetcher, supremeCourtQueryUrl(filters));
+        if (!response.ok)
+            throw new Error(`SN_SEARCH_HTTP_${response.status}`);
+        const payload = await response.json();
+        const upstream = snUpstreamError(payload);
+        if (upstream)
+            throw new Error("SN_SEARCH_UPSTREAM_ERROR");
+        records = searchRecords(payload);
+        if (records === null)
+            throw new Error("SN_SEARCH_SCHEMA_DRIFT");
+    }
     return records.flatMap((record) => {
         const id = String(record.id ?? "").trim();
         const signature = typeof record.sygnatura_sprawy === "string" ? record.sygnatura_sprawy.replace(/\s+/g, " ").trim() : "";

@@ -4,6 +4,7 @@ import { superscriptsAsCaret } from "./legal-source-verifier.js";
 import { amendmentTextLine, articleChanges } from "./amendment-instructions.js";
 import { LocalPdfTextExtractor } from "./pdf-text-extractor.js";
 import { AmendmentApplicabilityResolver, partEntryDates } from "./amendment-applicability.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 const ELI_API = "https://api.sejm.gov.pl/eli/acts";
 function text(value) {
     return typeof value === "string" ? value.trim() : "";
@@ -110,7 +111,7 @@ const ELI_REQUEST_TIMEOUT_MS = 15_000;
 // Tekst noweli w PDF bywa duży (cały numer Dz.U.).
 const ELI_PDF_TIMEOUT_MS = 60_000;
 async function json(fetcher, url) {
-    const response = await fetcher(url, {
+    const response = await withEliMirror(fetcher)(url, {
         method: "GET",
         redirect: "error",
         signal: AbortSignal.timeout(ELI_REQUEST_TIMEOUT_MS),
@@ -233,7 +234,7 @@ async function fetchAmendmentBody(fetcher, pdfTextExtractor, eli) {
         let response;
         try {
             response =
-                await fetcher(htmlUrl, {
+                await withEliMirror(fetcher)(htmlUrl, {
                     method: "GET",
                     redirect: "error",
                     signal: AbortSignal.timeout(ELI_REQUEST_TIMEOUT_MS),
@@ -259,7 +260,7 @@ async function fetchAmendmentBody(fetcher, pdfTextExtractor, eli) {
         let response;
         try {
             response =
-                await fetcher(pdfUrl, {
+                await withEliMirror(fetcher)(pdfUrl, {
                     method: "GET",
                     redirect: "error",
                     signal: AbortSignal.timeout(ELI_PDF_TIMEOUT_MS),

@@ -1,5 +1,5 @@
 // Fixture'y: PRAWDZIWE odpowiedzi Sejm ELI z 2026-09-27 (fixtures.json). AUDYT-2026-09-27o.
-import { normalizujOdpowiedzELI, mapujStatusEli } from "./isap-eli-mcp-server.js";
+import { normalizujOdpowiedzELI, mapujStatusEli, eliFetch, eliNaZapasowym, _resetEliZapasowy, ELI_ZAPASOWY_URL } from "./isap-eli-mcp-server.js";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 // Wszystkie fixture'y w jednym pliku fixtures.json (klucz = dawna nazwa pliku; limit plików T41).
@@ -160,3 +160,91 @@ import { dataIso } from "./isap-eli-mcp-server.js";
     { act: { publisher: "DU", year: 2001, pos: 1227, title: "o udostępnianiu informacji" }, date: "2026-07-01" }, { date: "2027-01-01" }]);
   assert.deepStrictEqual(w.map((x) => [x.eli, x.wejscie_zmiany_w_zycie]), [["DU/2001/1227", "2026-07-01"], ["DU/2024/1572", "2027-01-01"]]);
   console.log("OK: akt zmieniający → lista aktów zmienianych z datą wejścia zmiany"); }
+
+// Zapasowy host ELI (eli.gov.pl/api) przy odmowie zapory api.sejm.gov.pl (F5 „Request Rejected”, 2026-12-08).
+{ const odp = (status, typ, tresc = "") => new Response(tresc, { status, headers: { "content-type": typ } });
+  const F5 = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.</body></html>";
+  const G = "https://api.sejm.gov.pl/eli/acts/DU/1964/93";
+  assert.strictEqual(eliNaZapasowym(G), `${ELI_ZAPASOWY_URL}/DU/1964/93`);
+  assert.strictEqual(eliNaZapasowym("https://example.org/x"), null);
+  let t = 1_000_000; const teraz = () => t;
+  const wolane = [];
+  const blokada = async (u) => { wolane.push(u); return u.startsWith("https://api.sejm") ? odp(200, "text/html", F5) : odp(200, "application/json", '{"ELI":"DU/1964/93"}'); };
+  _resetEliZapasowy();
+  const r = await eliFetch(G, 1000, { json: true, fetchFn: blokada, teraz });
+  assert.deepStrictEqual(await r.json(), { ELI: "DU/1964/93" });
+  assert.deepStrictEqual(wolane, [G, `${ELI_ZAPASOWY_URL}/DU/1964/93`]);
+  wolane.length = 0; await eliFetch(G, 1000, { json: true, fetchFn: blokada, teraz });
+  assert.deepStrictEqual(wolane, [`${ELI_ZAPASOWY_URL}/DU/1964/93`], "po odmowie przez 10 min od razu zapasowy");
+  t += 601_000; wolane.length = 0; await eliFetch(G, 1000, { json: true, fetchFn: blokada, teraz });
+  assert.strictEqual(wolane[0], G, "po 10 min znowu najpierw główny");
+  // Wyjątek zapory (BlokadaPrzegladarki z owiniętego fetch) też przechodzi na zapasowy.
+  _resetEliZapasowy(); wolane.length = 0;
+  const rzuca = async (u) => { wolane.push(u); if (u.startsWith("https://api.sejm")) throw new Error("LAW_SOURCE_VERIFICATION_REQUIRED:api.sejm.gov.pl"); return odp(200, "application/pdf", "%PDF-1.7"); };
+  assert.strictEqual(await (await eliFetch(`${G}/text.pdf`, 1000, { fetchFn: rzuca, teraz })).text(), "%PDF-1.7");
+  // 404 głównego = brak aktu, nie odmowa: bez pytania zapasowego.
+  _resetEliZapasowy(); wolane.length = 0;
+  const brak = async (u) => { wolane.push(u); return odp(404, "application/json", "{}"); };
+  assert.strictEqual((await eliFetch(G, 1000, { json: true, fetchFn: brak, teraz })).status, 404);
+  assert.strictEqual(wolane.length, 1);
+  // Oba hosty odmawiają: zwraca ostatnią odpowiedź (warstwa wyżej zgłasza błąd), nie zgaduje treści.
+  _resetEliZapasowy();
+  const oba = async () => odp(503, "text/html", "<html>przerwa</html>");
+  assert.strictEqual((await eliFetch(G, 1000, { json: true, fetchFn: oba, teraz })).status, 503);
+  _resetEliZapasowy();
+  console.log("OK: ELI przy odmowie api.sejm.gov.pl przechodzi na eli.gov.pl/api (lepko 10 min), 404 bez przejścia"); }
+
+// Zgł. #180: jawne pole zrodlo_zastepcze; bez okna weryfikacji komunikat go nie obiecuje.
+{ const { oznaczZastepcze } = await import("./isap-eli-mcp-server.js");
+  const { BlokadaPrzegladarki } = await import("../wspolne/sesja-przegladarki.mjs");
+  assert.strictEqual(oznaczZastepcze({ status: "FOUND" }, true).zrodlo_zastepcze.host, "eli.gov.pl/api");
+  assert.strictEqual(oznaczZastepcze({ status: "FOUND" }, false).zrodlo_zastepcze, undefined);
+  assert.match(new BlokadaPrzegladarki("api.sejm.gov.pl", 200, false).message, /nie obsługuje okna weryfikacji/);
+  assert.doesNotMatch(new BlokadaPrzegladarki("api.sejm.gov.pl", 200, false).message, /Aplikacja otworzy okno/);
+  assert.match(new BlokadaPrzegladarki("api.sejm.gov.pl", 200, true).message, /Aplikacja otworzy okno/);
+  console.log("OK: zrodlo_zastepcze w wyniku; komunikat blokady bez obietnicy okna poza aplikacją"); }
+
+// Brzmienie i wejście w życie pojedynczego przepisu z ogłoszonej noweli (wzór Leksio, 2026-12-08).
+{ const { dataZFormuly, zmianaArtykuluZNoweli, brzmienieZNowel, rdzenTytulu } = await import("./isap-eli-mcp-server.js");
+  assert.strictEqual(dataZFormuly("po upływie 14 dni od dnia ogłoszenia", "2019-05-10"), "2019-05-25");
+  assert.strictEqual(dataZFormuly("z dniem 1 stycznia 2020 r.", "2019-05-10"), "2020-01-01");
+  assert.strictEqual(dataZFormuly("z dniem następującym po dniu ogłoszenia", "2026-02-28"), "2026-03-01");
+  assert.strictEqual(dataZFormuly("po upływie 3 miesięcy od dnia ogłoszenia", "2025-11-30"), "2026-03-01");
+  assert.strictEqual(dataZFormuly("w terminie określonym w odrębnej ustawie", "2026-01-01"), null);
+  assert.strictEqual(rdzenTytulu("Ustawa z dnia 6 czerwca 1997 r. - Kodeks karny."), "Kodeks karny");
+  const NOWELA = `Art. 1. W ustawie z dnia 20 czerwca 1997 r. – Prawo o ruchu drogowym wprowadza się zmiany:
+1) w art. 306a ust. 1 otrzymuje brzmienie: „1. Inna ustawa.”;
+Art. 2. W ustawie z dnia 6 czerwca 1997 r. – Kodeks karny po art. 306 dodaje się art. 306a w brzmieniu:
+„Art. 306a. § 1. Kto zmienia wskazanie drogomierza, podlega karze.
+§ 2. Tej samej karze podlega, kto zleca.”.
+Art. 3. Ustawa wchodzi w życie z dniem 1 stycznia 2020 r., z wyjątkiem art. 2, który wchodzi w życie po upływie 14 dni od dnia ogłoszenia.
+Prezydent Rzeczypospolitej Polskiej: A. Duda`;
+  const kk = zmianaArtykuluZNoweli(NOWELA, "306a", "2019-05-10", "Ustawa z dnia 6 czerwca 1997 r. - Kodeks karny.");
+  assert.deepStrictEqual([kk.artykul_noweli, kk.wejscie_w_zycie, kk.pewnosc], ["2", "2019-05-25", "wyliczona"]);
+  assert.match(kk.brzmienie_nadane, /^Art\. 306a\. § 1\. Kto zmienia wskazanie drogomierza, podlega karze\. § 2\./);
+  const prd = zmianaArtykuluZNoweli(NOWELA, "306a", "2019-05-10", "Ustawa z dnia 20 czerwca 1997 r. - Prawo o ruchu drogowym");
+  assert.deepStrictEqual([prd.artykul_noweli, prd.wejscie_w_zycie, prd.pewnosc, prd.brzmienie_nadane], ["1", "2020-01-01", "do_sprawdzenia", null],
+    "zmiana ustępu bez pełnego brzmienia artykułu: data tak, brzmienie nie");
+  assert.strictEqual(zmianaArtykuluZNoweli(NOWELA, "190a", "2019-05-10", "Kodeks karny"), null);
+  const zakres = NOWELA.replace("z wyjątkiem art. 2,", "z wyjątkiem art. 2 pkt 1,");
+  assert.strictEqual(zmianaArtykuluZNoweli(zakres, "306a", "2019-05-10", "Kodeks karny").wejscie_w_zycie, null, "wyjątek tylko dla części artykułu noweli: bez zgadywania");
+  const b = brzmienieZNowel([{ eli: "DU/2019/870", ...kk }], "2019-06-01");
+  assert.strictEqual(b.ostatnia.eli, "DU/2019/870");
+  assert.strictEqual(brzmienieZNowel([{ eli: "DU/2019/870", ...kk }], "2019-05-20").ostatnia, null);
+  assert.strictEqual(brzmienieZNowel([{ eli: "DU/2019/870", ...kk }, { eli: "X", blad: "HTTP 503" }], "2019-06-01").ostatnia, null, "nieprzeczytana nowela = bez wniosku");
+  console.log("OK: wejście w życie przepisu z przepisu końcowego noweli (wyjątki, terminy), brzmienie nadane, akt zmieniany po tytule"); }
+
+// Jednostka poniżej artykułu (wzór Leksio unitPath, 2026-12-08).
+{ const { parsujPowolanie, jednostkaZArtykulu } = await import("./isap-eli-mcp-server.js");
+  assert.deepStrictEqual(parsujPowolanie("art. 16 ust. 1 pkt 11 lit. a"), { artykul: "16", sciezka: [["ust", "1"], ["pkt", "11"], ["lit", "a"]] });
+  assert.deepStrictEqual(parsujPowolanie("148 § 2 pkt 1"), { artykul: "148", sciezka: [["par", "2"], ["pkt", "1"]] });
+  assert.deepStrictEqual(parsujPowolanie("385^1"), { artykul: "385^1", sciezka: [] });
+  const ART = "Art. 16. 1. Nie uważa się za koszty:\n1) wydatków na:\na) nabycie gruntów,\nb) nabycie środków trwałych\n– wydatki te są jednak kosztem przy zbyciu;\n2) (uchylony)\n11) odsetek od kredytów, w części\nponad limit;\n2. Przepis ust. 1 pkt 11 stosuje się odpowiednio.\n3. Koszty, o których mowa w ust. 1, obejmują\n2018 r. wydatki.";
+  const p11 = jednostkaZArtykulu(ART, [["ust", "1"], ["pkt", "11"]]);
+  assert.strictEqual(p11.tresc, "11) odsetek od kredytów, w części\nponad limit;");
+  assert.deepStrictEqual(p11.kontekst, ["1. Nie uważa się za koszty:"]);
+  assert.strictEqual(jednostkaZArtykulu(ART, [["ust", "1"], ["pkt", "1"], ["lit", "b"]]).tresc, "b) nabycie środków trwałych", "część wspólna nie należy do litery");
+  assert.match(jednostkaZArtykulu(ART, [["ust", "1"], ["pkt", "1"]]).tresc, /– wydatki te są jednak kosztem przy zbyciu;$/);
+  assert.match(jednostkaZArtykulu(ART, [["ust", "3"]]).tresc, /2018 r\. wydatki\.$/, "zawinięty wiersz z liczbą nie jest ustępem");
+  assert.strictEqual(jednostkaZArtykulu(ART, [["ust", "4"]]), null);
+  console.log("OK: ustęp/punkt/litera z kontekstem rodziców; część wspólna przy punkcie; zawinięcia nie tworzą jednostek"); }

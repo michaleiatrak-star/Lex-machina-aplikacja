@@ -27,6 +27,7 @@ export function LawSourceVerification({
   const [quiet, setQuiet] = useState(false);
   const quietRef = useRef(false);
   const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
   const done = useRef(false);
   const onVerifiedRef = useRef(onVerified);
   onVerifiedRef.current = onVerified;
@@ -113,6 +114,34 @@ export function LawSourceVerification({
     }
   }
 
+  // "Gotowe — ponów zapytanie" (as sn.pl): the window's session handed over by the user when the
+  // probe does not see it (user 2026-12-08: the Portal Orzeczeń window stayed open with no button).
+  async function finish(): Promise<void> {
+    if (!invoke || done.current) return;
+    setMessage("");
+    setSaving(true);
+    try {
+      if (!WINDOW_PAGE_SOURCES[verification.host]) {
+        const cookie = String(await invoke("law_source_verification_cookies", { url: verification.url }));
+        if (!cookie) {
+          setMessage(t("Źródło nie ustawiło jeszcze sesji — dokończ weryfikację w jego oknie."));
+          return;
+        }
+        await probeLawSourceSession(verification.host, cookie, navigator.userAgent, true);
+        await invoke("law_source_verification_close").catch(() => undefined);
+      } else {
+        await invoke("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
+      }
+      done.current = true;
+      setOpen(false);
+      onVerifiedRef.current();
+    } catch (failure) {
+      setMessage(t("Nie udało się odczytać sesji z okna źródła — otwórz je ponownie.") + ` (${String(failure)})`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   useEffect(() => {
     if (invoke && autoStart) void start(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -127,9 +156,14 @@ export function LawSourceVerification({
         <>
           <p className="field-help">{t("Otwórz okno źródła i przejdź weryfikację, jeśli się pojawi. Pytanie ponowi się samo; nie zamykaj okna przed wynikiem.")}</p>
           {quiet ? <p className="field-help">{t("Sprawdzam w tle (do ok. 20 s); okno pokaże się, jeśli potrzebna będzie captcha.")}</p> : null}
-          <Button variant="primary" type="button" onClick={() => void start(false)}>
-            {open ? t("Okno źródła otwarte…") : t("Otwórz okno źródła")}
-          </Button>
+          <div className="chat-form-row compact">
+            <Button type="button" onClick={() => void start(false)}>
+              {open ? t("Okno źródła otwarte…") : t("Otwórz okno źródła")}
+            </Button>
+            <Button variant="primary" type="button" disabled={!open || saving} onClick={() => void finish()}>
+              {saving ? t("Zapisuję…") : t("Gotowe — ponów zapytanie")}
+            </Button>
+          </div>
         </>
       ) : (
         <ServerSessionVerification
