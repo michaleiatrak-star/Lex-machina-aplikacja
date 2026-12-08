@@ -39,6 +39,10 @@ export const LAW_SOURCES_WITH_CHECK: readonly VerifiedLawSource[] = [
   // Portal Orzeczeń Sądów Powszechnych: after many requests it answers with a picture code (as sn.pl's
   // captcha); the user types it in the application's window and the build goes on on that session.
   { host: "orzeczenia.ms.gov.pl", code: "SP", url: "https://orzeczenia.ms.gov.pl/search/advanced/$N/$N/$N/$N/$N/$N/$N/2020-01-02/2020-01-02/$N/$N/$N/$N/$N/$N/score/descending/1", label: "Portal Orzeczeń Sądów Powszechnych (na Twojej sesji)" },
+  // UOKiK: decisions of the President (Lotus Domino base) behind F5 BIG-IP ASM, and the register of unfair
+  // clauses behind a JavaScript check; read on the session the system browser holds (source UOKIK).
+  { host: "rejestr.uokik.gov.pl", code: "UOKIK", url: "https://rejestr.uokik.gov.pl/", label: "UOKiK — rejestr klauzul niedozwolonych (na Twojej sesji)" },
+  { host: "decyzje.uokik.gov.pl", code: "UOKIK", url: "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/", label: "UOKiK — decyzje Prezesa UOKiK (na Twojej sesji)" },
   { host: "bip.brpo.gov.pl", code: "RPO", url: "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779", label: "RPO — wystąpienia generalne (na Twojej sesji)" },
   // Not a law source: Startpage search on the user's own session (Ustawienia > Wyszukiwarka
   // internetowa, off by default). The user passes Startpage's check (Anubis) in the window; its
@@ -106,7 +110,7 @@ function keeps(host: string): boolean {
 
 // The check's own page, not the source's (Cloudflare "Just a moment…", DataDome's captcha frame).
 // Google: its "unusual traffic" page (/sorry/, reCAPTCHA) and the consent page before the first search.
-const CHALLENGE = /Just a moment\.\.\.|cf-chl-|challenge-platform|captcha-delivery\.com|geo\.captcha|datadome|Attention Required! \| Cloudflare|google\.com\/sorry\/|unusual traffic from your computer|nietypowy ruch|g-recaptcha|consent\.google\.com|Zanim przejdziesz do Google|Before you continue to Google|\.within\.website\/x\/|Anubis could not load|Making sure you(?:'|&#39;|’)re not a bot|Verifying your request|Dostęp tymczasowo zawieszony|access (?:has been )?temporarily suspended|Twoja możliwość połączenia się ze Startpage|zbyt dużą liczbę zapytań|kod z obrazka/iu;
+const CHALLENGE = /Just a moment\.\.\.|cf-chl-|challenge-platform|captcha-delivery\.com|geo\.captcha|datadome|Attention Required! \| Cloudflare|google\.com\/sorry\/|unusual traffic from your computer|nietypowy ruch|g-recaptcha|consent\.google\.com|Zanim przejdziesz do Google|Before you continue to Google|\.within\.website\/x\/|Anubis could not load|Making sure you(?:'|&#39;|’)re not a bot|Verifying your request|Dostęp tymczasowo zawieszony|access (?:has been )?temporarily suspended|Twoja możliwość połączenia się ze Startpage|zbyt dużą liczbę zapytań|kod z obrazka|Please wait while your request is being verified|Proszę czekać na weryfikację żądania|The requested URL was rejected\. Please consult with your administrator/iu;
 
 // Auxiliary pages (R2B/R3: articles, commentaries, authorities' and chambers' sites) behind a bot
 // check, met while answering: the page the runtime itself tried to read, never one named by the

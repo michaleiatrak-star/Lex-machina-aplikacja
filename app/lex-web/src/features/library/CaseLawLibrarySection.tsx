@@ -80,6 +80,12 @@ const RF_VERIFICATION = {
   label: "Rzecznik Finansowy"
 };
 
+const UOKIK_VERIFICATION = {
+  url: "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/",
+  host: "decyzje.uokik.gov.pl",
+  label: "Decyzje Prezesa UOKiK"
+};
+
 // Portal Orzeczeń: too many requests bring its picture code; typed in the portal's window, the build
 // goes on on that session (as sn.pl).
 const SP_VERIFICATION = {
@@ -94,8 +100,8 @@ const SESSION_SOURCES: Record<string, { verification: typeof RPO_VERIFICATION; b
   NIL: { verification: NIL_VERIFICATION, button: N_("Otwórz folder NIL") }
 };
 
-// Imperva's check passed in the system browser's window (runtime eli/checked-source-fetcher.ts).
-const CHECK_WINDOW_SOURCES: Record<string, string> = { RPO: RPO_VERIFICATION.label, RF: RF_VERIFICATION.label };
+// Imperva's (RPO, RF) or F5's (UOKiK decisions) check passed in the system browser's window (runtime eli/checked-source-fetcher.ts).
+const CHECK_WINDOW_SOURCES: Record<string, string> = { RPO: RPO_VERIFICATION.label, RF: RF_VERIFICATION.label, UOKIK: UOKIK_VERIFICATION.label };
 
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";

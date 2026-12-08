@@ -12,7 +12,7 @@ import type { OcrEngine } from "./document-ingestion.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
-import { checkedSourceFetcher, type CheckedSource } from "./eli/checked-source-fetcher.js";
+import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
@@ -1037,7 +1037,9 @@ export const tkAdapter: SyncAdapter = {
             {
               source: "TK", sourceId: `${id}-${index}`, court: "Trybunał Konstytucyjny", courtType: "CONSTITUTIONAL_TRIBUNAL", division: null,
               signatures: [signature], date: polishDate(document.title), kind: document.title.split(/\s+z dnia/u)[0] ?? null,
-              judges: [], keywords: [], legalBases: [], summary: null, url: `${TK}/view/sprawa.xhtml?sprawa=${id}`, modified: null
+              judges: [], keywords: [], legalBases: [], summary: null,
+              // The ruling itself (its tab is its document number), not only the case (as the SIP Leksio cards, 2026-12-08).
+              url: `${TK}/Sprawa?dokument=${document.tab}&sprawa=${id}`, modified: null
             },
             document.text
           );
@@ -1118,12 +1120,22 @@ const SN_FIRST = "1995-01-01";
 const SN_WINDOW_DAYS = 60;
 const SN_PAGE = 25;
 
+/** The chamber named in a ruling's opening, or null. */
+export function snChamber(html: string | null): string | null {
+  if (!html) return null;
+  const text = squeeze(plainText(html.replace(/<style[\s\S]*?<\/style>/giu, ""))).slice(0, 1500);
+  const chamber = /Sąd Najwyższy w Izbie ([\p{L} ]+?)\s+w składzie/u.exec(text)?.[1];
+  // Only the first word is in the locative ("Cywilnej", "Karnej"); "Kontroli Nadzwyczajnej i Spraw
+  // Publicznych", "Pracy i Ubezpieczeń Społecznych" keep theirs.
+  return chamber ? `Izba ${chamber.replace(/^(\p{L}+?)([nw])ej\b/u, "$1$2a")}` : null;
+}
+
 /** "Waiting for the user" message when sn.pl asks for its human check. */
 export const SN_WAITING = "czeka na potwierdzenie w oknie sn.pl (przycisk „Zweryfikuj w sn.pl” przy źródle albo czat); potem pobieranie wznowi się samo";
 
 export const snAdapter: SyncAdapter = {
   source: "SN",
-  label: "Sąd Najwyższy (sn.pl)",
+  label: "Sąd Najwyższy (repozytorium orzeczeń SN; zapasowo sn.pl)",
   progress: (db) => {
     const waiting = db.state<{ at: string }>("SN:waiting");
     const base = dayProgress(db.state<DayState>("SN"), SN_FIRST) + skippedProgress(db, "SN");
@@ -1178,7 +1190,8 @@ export const snAdapter: SyncAdapter = {
           const { html } = held;
           ctx.store(
             {
-              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: [hit.signature],
+              // The chamber from the ruling's opening ("Sąd Najwyższy w Izbie Cywilnej w składzie").
+              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: snChamber(html), signatures: [hit.signature],
               date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
             },
             html ? squeeze(plainText(html)) : null
@@ -2103,6 +2116,343 @@ export const rfAdapter: SyncAdapter = {
   }
 };
 
+// ── UOKiK: the register of unfair clauses (rejestr.uokik.gov.pl) and the President's decisions ──
+// Both behind a check (2026-12-08). The register (its CSV export below; else list index.php?page=N,
+// 746 pages, and one clause per wyszukiwanie.php?details=<id>, ids 1..7477) answers the server's Node requests with a JavaScript
+// check ("One moment, please... Please wait while your request is being verified"; curl passed). The
+// decisions (decyzje.uokik.gov.pl, a Lotus Domino base, documents at dec_prez.nsf/<view>/<UNID>?OpenDocument)
+// sit behind F5 BIG-IP ASM: its "Request Rejected" page, also to a headless Chromium from abroad. Both
+// are read as RPO and RF: the system browser passes the check headless, else a window for the user
+// (eli/checked-source-fetcher.ts); each part waits on its own while the other goes on.
+export const UOKIK_REGISTER_HOST = "rejestr.uokik.gov.pl";
+export const UOKIK_REGISTER = `https://${UOKIK_REGISTER_HOST}`;
+export const UOKIK_DECISIONS_HOST = "decyzje.uokik.gov.pl";
+export const UOKIK_DECISIONS = `https://${UOKIK_DECISIONS_HOST}/bp/dec_prez.nsf`;
+export const UOKIK_WAITING = "czeka na weryfikację serwisu UOKiK ({part}): przeglądarka bez okna jej nie przeszła, więc otwarto okno przeglądarki (Edge/Chrome); po przejściu weryfikacji okno zamknie się samo, a pobieranie wznowi się samo (ponowienie co 5 minut)";
+const uokikWaiting = (parts: string[]) => UOKIK_WAITING.replace("{part}", parts.join(", "));
+// Listing pages of the decisions walked in one full pass (the views and their "next" pages).
+const UOKIK_LISTING_CAP = 4000;
+
+/** F5 BIG-IP ASM's own page: the rejection, or its bot-defence script page without one link. */
+export const isF5RejectPage = (html: string) =>
+  /<title>\s*Request Rejected\s*<\/title>|The requested URL was rejected\. Please consult with your administrator/u.test(html) ||
+  (/\/TSPD\/[0-9a-f]{20,}/u.test(html) && !/<a\s[^>]*href=/iu.test(html));
+
+/**
+ * The register's JavaScript check, in the language the request asks for ("One moment, please...",
+ * "Proszę czekać…"): its spinner page (outer-container, throbber) and its script probing webdriver.
+ */
+export const isUokikRegisterCheck = (html: string) =>
+  isImpervaPage(html) ||
+  /<title>\s*(?:One moment, please\.\.\.|Proszę czekać…)\s*<\/title>/u.test(html) ||
+  (/id="outer-container"/u.test(html) && /class="throbber"/u.test(html)) ||
+  /webdriverCheck/u.test(html.slice(0, 20_000));
+const UOKIK_CHECK = "HTTP_403 UOKIK_CHECK";
+
+export type UokikClause = {
+  number: string;
+  signature: string | null;
+  judgmentDate: string | null;
+  entryDate: string | null;
+  branch: string | null;
+  issue: string | null;
+  court: string | null;
+  status: string | null;
+  text: string;
+};
+
+/** One clause of the register's details page; null for a page without one (an id never used or removed). */
+export function uokikClause(html: string): UokikClause | null {
+  const at = html.search(/id="details"/u);
+  if (at < 0) return null;
+  const block = html.slice(at);
+  const number = /Numer postanowienia:\s*(\d+)/u.exec(block)?.[1];
+  if (!number) return null;
+  const field = (label: string) => {
+    const value = new RegExp(`${label}:\\s*([^<]*)`, "u").exec(block)?.[1];
+    return value ? squeeze(value) || null : null;
+  };
+  // The grey column's paragraphs: the court is the one paragraph without a label.
+  const small = [...block.matchAll(/<p class="small">([\s\S]*?)<\/p>/gu)].map((match) => squeeze(plainText(match[1]!)));
+  const court = small.find((line) => line && !/^(?:Sygnatura akt|Pozwany|Powód|Uzasadnienie|Widnieje|Wykreśl)/u.test(line) && !/:/u.test(line.slice(0, 20))) ?? null;
+  const status = small.find((line) => /^(?:Widnieje|Wykreśl|Usunię)/u.test(line)) ?? null;
+  const textBlock = /<div class="text">\s*<div class="text">([\s\S]*?)<\/div>/u.exec(block)?.[1] ?? /<div class="text">([\s\S]*?)<\/div>/u.exec(block)?.[1] ?? "";
+  const text = squeeze(plainText(textBlock));
+  if (!text) return null;
+  const date = (value: string | null) => (value && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : null);
+  return {
+    number,
+    signature: field("Sygnatura akt"),
+    judgmentDate: date(field("Data wyroku")),
+    entryDate: date(field("Data wpisu")),
+    branch: field("Branża"),
+    issue: field("Zagadnienie"),
+    court,
+    status,
+    text
+  };
+}
+
+/** The highest clause id on the register's newest list page. */
+export function uokikRegisterTop(html: string): number | null {
+  const ids = [...html.matchAll(/details=(\d+)/gu)].map((match) => Number(match[1]));
+  return ids.length ? Math.max(...ids) : null;
+}
+
+/** A decision's document id (UNID) in a link of the Domino base; null for a view, a form or a file. */
+export function uokikDecisionId(url: string): string | null {
+  return /\/bp\/dec_prez\.nsf\/[^/?#]+\/([0-9A-F]{32})(?:[?#]|$)/iu.exec(url)?.[1]?.toUpperCase() ?? null;
+}
+
+/** A listing page of the base worth walking: a view and its next pages, never a search, login or file. */
+export function uokikListing(url: URL): boolean {
+  if (url.host !== UOKIK_DECISIONS_HOST || !url.pathname.startsWith("/bp/dec_prez.nsf")) return false;
+  if (uokikDecisionId(url.toString()) || /\$FILE|\/\$|SearchView|\?(?:Login|Logout)|&Collapse|OpenForm|CreateDocument|EditDocument/iu.test(url.pathname + url.search)) return false;
+  return true;
+}
+
+type UokikDecisionsState = { queue: string[]; seen: string[]; completedAt: string | null; passAt: string | null };
+
+// The register's own export of every clause (checked 2026-12-08: 7463 rows, Windows-1250, ";"; the
+// SIP Leksio cards cite it). One request instead of 7 000 pages, and it has the "Uwagi" column (the
+// appeal's outcome: a clause changed or dismissed on appeal) that the details pages do not show.
+export const UOKIK_REGISTER_CSV = `${UOKIK_REGISTER}/csv-archive/uokik-rejestr-klauzul-niedozwolonych-automat.csv`;
+const UOKIK_CSV_EVERY_MS = 24 * 60 * 60 * 1000;
+
+/** Rows of a ";" CSV with quoted fields (quotes doubled inside, line breaks inside quotes). */
+export function semicolonCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]!;
+    if (quoted) {
+      if (char === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (char === '"') quoted = false;
+      else field += char;
+    } else if (char === '"' && field === "") quoted = true;
+    else if (char === ";") {
+      row.push(field);
+      field = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(field);
+      if (row.some((value) => value !== "")) rows.push(row);
+      row = [];
+      field = "";
+    } else field += char;
+  }
+  row.push(field);
+  if (row.some((value) => value !== "")) rows.push(row);
+  return rows;
+}
+
+/** The clauses of the register's CSV export; null when the file is not that export (then the pages are read). */
+export function uokikCsvClauses(bytes: Uint8Array): Array<UokikClause & { remarks: string | null }> | null {
+  const utf8 = new TextDecoder("utf-8", { fatal: false }).decode(bytes.slice(0, 4));
+  const text = new TextDecoder(utf8.startsWith("\ufeff") ? "utf-8" : "windows-1250").decode(bytes).replace(/^\ufeff/u, "");
+  const rows = semicolonCsv(text);
+  const head = rows[0]?.map((value) => value.trim()) ?? [];
+  if (head[0] !== "Nr" || !/Sygnatura/u.test(head[2] ?? "") || !/Postanowienie wzorca/u.test(head[6] ?? "") || !/Data dokonania wpisu/u.test(head[7] ?? "")) return null;
+  const date = (value: string | undefined) => (value && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : null);
+  const clean = (value: string | undefined) => squeeze(value ?? "") || null;
+  return rows.slice(1).flatMap((row) => {
+    const number = row[0]?.trim() ?? "";
+    const text = clean(row[6]);
+    if (!/^\d+$/u.test(number) || !text) return [];
+    return [{
+      number, signature: clean(row[2]), judgmentDate: date(row[1]), entryDate: date(row[7]), branch: clean(row[9]), issue: null,
+      court: clean(row[3]), status: "Widnieje w rejestrze", text, remarks: clean(row[8])
+    }];
+  });
+}
+
+function storeUokikClause(ctx: SyncContext, clause: UokikClause & { remarks?: string | null }, url: string): void {
+  // No check for a held clause: the upsert skips an unchanged one, and a remark added after an appeal
+  // (the "Uwagi" column) replaces the card on the next daily read.
+  const signatures = [`RKN ${clause.number}`, ...(clause.signature ? [clause.signature] : [])];
+  ctx.store(
+    {
+      source: "UOKIK", sourceId: `RKN:${clause.number}`, court: "UOKiK — rejestr klauzul niedozwolonych", courtType: "AUTHORITY", division: clause.court,
+      // The entry's date, not the judgment's: the judgment itself, held from the courts' portal under
+      // the same signature and date, would make every clause of it a duplicate.
+      signatures, date: clause.entryDate ?? clause.judgmentDate, kind: "klauzula niedozwolona",
+      judges: [], keywords: [clause.branch, clause.issue, clause.status, clause.remarks ? "zmiana w II instancji lub kasacji (uwagi)" : null].filter((value): value is string => Boolean(value)), legalBases: ["art. 479(43) KPC", "art. 385(1) KC"],
+      summary: `Postanowienie nr ${clause.number}${clause.signature ? `, ${clause.signature}` : ""}${clause.judgmentDate ? ` z ${clause.judgmentDate}` : ""}${clause.branch ? ` (${clause.branch})` : ""}: ${clause.text.slice(0, 300)}`,
+      url, modified: null
+    },
+    [
+      clause.text,
+      `Sygnatura akt: ${clause.signature ?? "brak"}; data wyroku: ${clause.judgmentDate ?? "brak"}; data wpisu: ${clause.entryDate ?? "brak"}`,
+      clause.court ? `Sąd: ${clause.court}` : "",
+      clause.issue ? `Zagadnienie: ${clause.issue}` : "",
+      // The appeal's or cassation's outcome: whether the clause still stands as entered.
+      clause.remarks ? `Uwagi (wpisy dodatkowe rejestru): ${clause.remarks}` : "",
+      clause.status ?? ""
+    ].filter(Boolean).join("\n")
+  );
+}
+
+type UokikCsvState = { at: string; clauses: number };
+
+/** Returns false when the register asked for its browser check (the run waits for it). */
+async function uokikRegister(ctx: SyncContext): Promise<boolean> {
+  const session = lawSourceSessionHeaders(UOKIK_REGISTER_HOST) ?? {};
+  const read = async (url: string) => {
+    const html = await ctx.html(url, { headers: session });
+    if (html && isUokikRegisterCheck(html)) throw new Error(UOKIK_CHECK);
+    return html;
+  };
+  try {
+    const csv = ctx.db.state<UokikCsvState>("UOKIK:CSV");
+    if (csv && ctx.now().getTime() - Date.parse(csv.at) < UOKIK_CSV_EVERY_MS) return true;
+    if (!ctx.open) return true;
+    const response = await ctx.get(UOKIK_REGISTER_CSV, { headers: session });
+    const bytes = response ? new Uint8Array(await response.arrayBuffer()) : null;
+    const clauses = bytes ? uokikCsvClauses(bytes) : null;
+    if (bytes && !clauses && isUokikRegisterCheck(new TextDecoder("utf-8").decode(bytes.slice(0, 20_000)))) throw new Error(UOKIK_CHECK);
+    if (clauses?.length) {
+      for (const clause of clauses) storeUokikClause(ctx, clause, `${UOKIK_REGISTER_CSV}#postanowienie-${clause.number}`);
+      ctx.db.saveState("UOKIK:CSV", { at: ctx.now().toISOString(), clauses: clauses.length });
+      return true;
+    }
+    // No export (moved, another format): the details pages, newest first.
+    await newestFirstSequence(ctx, "UOKIK:RKN", async () => uokikRegisterTop((await read(`${UOKIK_REGISTER}/index.php?page=1&view=`)) ?? ""), (id) => uokikClauseItem(ctx, id, read), 10);
+    return true;
+  } catch (error) {
+    if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return false;
+    throw error;
+  }
+}
+
+async function uokikClauseItem(ctx: SyncContext, id: number, read: (url: string) => Promise<string | null>): Promise<boolean> {
+  const url = `${UOKIK_REGISTER}/wyszukiwanie.php?details=${id}`;
+  const html = await read(url);
+  const clause = html ? uokikClause(html) : null;
+  if (!clause) return false;
+  storeUokikClause(ctx, clause, url);
+  return true;
+}
+
+/** Returns false when the base asked for its browser check (the run waits for it). */
+async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
+  const start = `${UOKIK_DECISIONS}/`;
+  let state = ctx.db.state<UokikDecisionsState>("UOKIK:DEC") ?? { queue: [start], seen: [start], completedAt: null, passAt: null };
+  if (!state.queue.length) state = { ...state, queue: [start], seen: [start], passAt: null };
+  const seen = new Set(state.seen);
+  const save = () => ctx.db.saveState("UOKIK:DEC", { ...state, seen: [...seen] });
+  const session = lawSourceSessionHeaders(UOKIK_DECISIONS_HOST) ?? {};
+  try {
+    while (ctx.open && state.queue.length) {
+      const page = state.queue[0]!;
+      const html = (await ctx.html(page, { headers: session })) ?? "";
+      if (isF5RejectPage(html)) {
+        save();
+        return false;
+      }
+      const queue = state.queue.slice(1);
+      for (const match of html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/giu)) {
+        let url: URL;
+        try {
+          url = new URL(match[1]!.replace(/&amp;/gu, "&"), page);
+        } catch {
+          continue;
+        }
+        url.hash = "";
+        const unid = uokikDecisionId(url.toString());
+        if (unid) {
+          if (!ctx.open) break;
+          if (ctx.db.has("UOKIK", `DEC:${unid}`)) continue;
+          if (!(await uokikDecision(ctx, unid, url.toString(), squeeze(plainText(match[2]!)), session))) {
+            save();
+            return false;
+          }
+          continue;
+        }
+        const key = url.toString();
+        if (uokikListing(url) && !seen.has(key) && seen.size < UOKIK_LISTING_CAP) {
+          seen.add(key);
+          queue.push(key);
+        }
+      }
+      if (!ctx.open) break;
+      state = { ...state, queue };
+      save();
+    }
+    if (!state.queue.length) state = { ...state, completedAt: state.completedAt ?? ctx.now().toISOString(), passAt: ctx.now().toISOString() };
+    save();
+    return true;
+  } catch (error) {
+    save();
+    if (/HTTP_40[13]/u.test(error instanceof Error ? error.message : String(error))) return false;
+    throw error;
+  }
+}
+
+/** One decision: its page's text, and the text of its attached files (PDF, DOCX) when it has any. */
+async function uokikDecision(ctx: SyncContext, unid: string, url: string, label: string, session: Record<string, string>): Promise<boolean> {
+  const html = await ctx.html(url, { headers: session });
+  if (html === null) return true;
+  if (isF5RejectPage(html)) return false;
+  const body = html.replace(/<(?:script|style|nav|header|footer)\b[\s\S]*?<\/(?:script|style|nav|header|footer)>/giu, "");
+  const parts = [squeeze(plainText(body))];
+  const files = [...new Set([...body.matchAll(/href="([^"]*\/\$FILE\/[^"]+\.(?:pdf|docx))"/giu)].map((match) => new URL(match[1]!.replace(/&amp;/gu, "&"), url).toString()))];
+  for (const file of files.slice(0, 3)) {
+    if (!ctx.open) break;
+    const response = await ctx.get(file, { headers: session });
+    if (!response) continue;
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) parts.push(await pdfText(ctx, bytes));
+    else if (bytes[0] === 0x50 && bytes[1] === 0x4b) parts.push(docxText(bytes));
+    else if (isF5RejectPage(new TextDecoder("utf-8").decode(bytes.slice(0, 4096)))) return false;
+  }
+  const text = parts.filter(Boolean).join("\n\n");
+  const title = squeeze(plainText(/<title>([\s\S]*?)<\/title>/iu.exec(html)?.[1] ?? "")) || label;
+  const head = `${title}\n${label}\n${text.slice(0, 3000)}`;
+  ctx.store(
+    {
+      source: "UOKIK", sourceId: `DEC:${unid}`, court: "Prezes Urzędu Ochrony Konkurencji i Konsumentów", courtType: "AUTHORITY", division: null,
+      signatures: [authoritySignature(title, label, text.slice(0, 3000)) ?? (title || unid).slice(0, 120)],
+      date: rulingDate(head) ?? letterDate(head) ?? numericDate(head), kind: /postanowieni/iu.test(title) ? "postanowienie" : "decyzja",
+      judges: [], keywords: [], legalBases: [], summary: label && label !== title ? `${title} — ${label}`.slice(0, 400) : title.slice(0, 400) || null, url, modified: null
+    },
+    text
+  );
+  return true;
+}
+
+export const uokikAdapter: SyncAdapter = {
+  source: "UOKIK",
+  label: "UOKiK — rejestr klauzul niedozwolonych i decyzje Prezesa UOKiK",
+  progress: (db) => {
+    const csv = db.state<UokikCsvState>("UOKIK:CSV");
+    const register = `rejestr klauzul: ${csv ? `z eksportu CSV rejestru (${csv.clauses} postanowień, ${csv.at.slice(0, 10)}); odświeżanie raz na dobę` : newestFirstProgress(db.state<NumberState | NewestFirstState>("UOKIK:RKN"))}`;
+    const state = db.state<UokikDecisionsState>("UOKIK:DEC");
+    const decisions = `decyzje: ${state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów)` : "nie rozpoczęto"}`;
+    const waiting = db.state<{ at: string; parts?: string[] }>("UOKIK:waiting");
+    return `${register}; ${decisions}${skippedProgress(db, "UOKIK:RKN")}${waiting ? `; ${uokikWaiting(waiting.parts ?? ["baza decyzji"])}` : ""}`;
+  },
+  async run(ctx) {
+    // Each run starts with the other part: one part waiting for its check does not stop the other, and
+    // the decisions are not left until the 7 000 clauses are in.
+    const decisionsFirst = ctx.db.state<{ decisionsFirst: boolean }>("UOKIK:turn")?.decisionsFirst ?? true;
+    ctx.db.saveState("UOKIK:turn", { decisionsFirst: !decisionsFirst });
+    let decisions = true;
+    if (decisionsFirst) decisions = await uokikDecisions(ctx);
+    const register = await uokikRegister(ctx);
+    if (!decisionsFirst) decisions = await uokikDecisions(ctx);
+    const parts = [...(register ? [] : ["rejestr klauzul niedozwolonych"]), ...(decisions ? [] : ["baza decyzji"])];
+    if (!parts.length) ctx.db.saveState("UOKIK:waiting", null);
+    else {
+      ctx.db.saveState("UOKIK:waiting", { at: ctx.now().toISOString(), parts });
+      ctx.waiting = uokikWaiting(parts);
+    }
+  }
+};
+
 // ── Dzienniki urzędowe 16 województw (prawo miejscowe, rozstrzygnięcia nadzorcze) ──
 // Each voivodeship runs its own e-Dziennik with an ELI-compatible API at /api/eli (hosts and the
 // API's traps after the MIT-licensed jamarpl21/prawo-pl-eli, references/api.md of its
@@ -2258,7 +2608,7 @@ export const dzuAdapter: SyncAdapter = {
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter: SyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
 
-export const CASE_LAW_ADAPTERS: SyncAdapter[] = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, zusSyncAdapter, dzuAdapter];
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
 
 // ── schedule and status ──
 
@@ -2268,7 +2618,6 @@ export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "WSD KIRP", reason: "orzeczenia nie są już publikowane (wsd.kirp.pl przekierowuje na kirp.pl)" },
   { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
   { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
-  { source: "UOKiK", reason: "decyzje i rejestr klauzul za weryfikacją przeglądarki; moduł pobierania w przygotowaniu" },
   { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },
   { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
@@ -2326,7 +2675,12 @@ export type CaseLawSyncOptions = {
 export const WINDOW_PAGE_HOSTS: Partial<Record<string, string>> = {};
 export const CHECKED_SOURCES: Partial<Record<string, CheckedSource>> = {
   RPO: { host: RPO_HOST, url: RPO_LIST, isCheck: isImpervaPage },
-  RF: { host: RF_HOST, url: RF_LISTS[0]!, isCheck: isImpervaPage }
+  RF: { host: RF_HOST, url: RF_LISTS[0]!, isCheck: isImpervaPage },
+  UOKIK: { host: UOKIK_DECISIONS_HOST, url: `${UOKIK_DECISIONS}/`, isCheck: isF5RejectPage }
+};
+/** More hosts of one source behind a check, each passed the same way (UOKiK: the register of clauses). */
+export const MORE_CHECKED_SOURCES: Partial<Record<string, CheckedSource[]>> = {
+  UOKIK: [{ host: UOKIK_REGISTER_HOST, url: `${UOKIK_REGISTER}/`, isCheck: isUokikRegisterCheck }]
 };
 
 /**
@@ -2339,8 +2693,12 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   const host = WINDOW_PAGE_HOSTS[adapter.source];
   // Only the runs on the real network (diagnose given) start a browser; tests and imports never do.
   const checkedSource = diagnose ? CHECKED_SOURCES[adapter.source] : undefined;
-  const checked = checkedSource ? checkedSourceFetcher(checkedSource, fetcher) : null;
-  const ctx = new SyncContext(database, checked ?? (host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
+  // Each further host behind a check wraps the fetcher in turn: a request goes to the one of its host.
+  const more: CheckedSourceFetcher[] = [];
+  for (const source of (diagnose ? MORE_CHECKED_SOURCES[adapter.source] : undefined) ?? []) more.push(checkedSourceFetcher(source, more.at(-1) ?? fetcher));
+  const chained: SyncFetch = more.at(-1) ?? fetcher;
+  const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained) : null;
+  const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   let error: string | undefined;
   // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.
   let stallTimer: NodeJS.Timeout | undefined;
@@ -2362,6 +2720,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   } finally {
     clearInterval(stallTimer);
     await checked?.close().catch(() => undefined);
+    for (const item of more) await item.close().catch(() => undefined);
   }
   return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
 }

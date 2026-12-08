@@ -88,13 +88,42 @@ describe("sn.pl search form", () => {
       query: "sankcja kredytu darmowego",
       sn: { forma_orzeczenia: "wyrok SN", data_wydania_od: "2026-07-01", data_wydania_do: "2026-07-31", izba: "Izba Cywilna" }
     });
-    const url = new URL(seen[0]!);
+    // The SN repository first, with the same filters (no proxy fields); an answer not in its shape
+    // (here sn.pl's envelope) sends the search to sn.pl's proxy.
+    const repository = new URL(seen[0]!);
+    expect(repository.origin + repository.pathname).toBe("https://repozytorium2.sn.pl/api/v1/orzeczenia");
+    expect(Object.fromEntries(repository.searchParams)).toMatchObject({ tresc: "sankcja kredytu darmowego", forma_orzeczenia: "wyrok SN", izba: "Izba Cywilna" });
+    expect(repository.searchParams.has("q")).toBe(false);
+    const url = new URL(seen[1]!);
     expect(Object.fromEntries(url.searchParams)).toMatchObject({
       task: "searchOrzeczenia", q: "sankcja kredytu darmowego", tresc: "sankcja kredytu darmowego",
       forma_orzeczenia: "wyrok SN", data_wydania_od: "2026-07-01", data_wydania_do: "2026-07-31", izba: "Izba Cywilna"
     });
     expect(result.status).toBe("FOUND");
     expect(result.candidates).toEqual([expect.objectContaining({ caseNumbers: ["II CSKP 89/26"], sourceUrl: "https://sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=AbCdEf123456ghIJ" })]);
+  });
+
+  it("the SN repository answers without sn.pl's check: hits, signature with its spaces, text from its file (2026-12-08)", async () => {
+    const { supremeCourtSearch, supremeCourtFullTextHtml, supremeCourtRepositoryUrl } = await import("../src/case-law-verifier.js");
+    const seen: string[] = [];
+    const fetcher = async (input: string | URL) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.endsWith("/plik/html")) return new Response("<html><head><title>I CSK 2491/26</title></head><body><div>Sąd Najwyższy w Izbie Cywilnej w składzie: SSN Marcin Łochowski odmawia przyjęcia skargi kasacyjnej do rozpoznania</div></body></html>", { status: 200, headers: { "content-type": "text/html; x-version=1" } });
+      return new Response(JSON.stringify({ liczba_wynikow: 1, liczba_stron: 1, strona_wyniki: [{ sygnatura_sprawy: "I CSK 2491/26", data_wydania: "2026-10-21", forma_orzeczenia: "postanowienie SN", id: "XcnwZqEB_7V9HWa_ch6c" }] }), { status: 200, headers: { "content-type": "application/json; charset=utf-8; x-version=1" } });
+    };
+    expect(new URL(supremeCourtRepositoryUrl({ sygnatura: "I  CSK 2491/26" })!).searchParams.get("sygnatura")).toBe("I CSK 2491/26");
+    // A filter the repository was not checked for goes to sn.pl (an unknown filter is ignored there).
+    expect(supremeCourtRepositoryUrl({ nieznany: "x" } as never)).toBeNull();
+    const hits = await supremeCourtSearch({ sygnatura: "I CSK 2491/26" }, fetcher);
+    expect(hits).toEqual([expect.objectContaining({ id: "XcnwZqEB_7V9HWa_ch6c", signature: "I CSK 2491/26", date: "2026-10-21", cardUrl: "https://sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=XcnwZqEB_7V9HWa_ch6c" })]);
+    const html = await supremeCourtFullTextHtml(hits[0]!.cardUrl, fetcher);
+    expect(html).toMatch(/odmawia przyjęcia skargi kasacyjnej/u);
+    expect(seen.every((url) => url.startsWith("https://repozytorium2.sn.pl/"))).toBe(true);
+    const { snChamber } = await import("../src/case-law-sync.js");
+    expect(snChamber(html)).toBe("Izba Cywilna");
+    expect(snChamber("<p>Sąd Najwyższy w Izbie Kontroli Nadzwyczajnej i Spraw Publicznych w składzie:</p>")).toBe("Izba Kontroli Nadzwyczajnej i Spraw Publicznych");
+    expect(snChamber("<p>Sąd Najwyższy w Izbie Karnej w składzie:</p>")).toBe("Izba Karna");
   });
 
   it("the tool accepts SN fields without a phrase", async () => {

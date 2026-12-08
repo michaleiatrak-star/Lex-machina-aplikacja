@@ -464,3 +464,126 @@ describe("lista wystąpień RPO", () => {
     expect(rpoListRows("<p>Brak wyników</p>")).toEqual([]);
   });
 });
+
+describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
+  const clausePage = (id: number, number: number) => `<div id="details"><div class="row"><div class="columns small-12 large-3 gray">
+    <p><b class="brand">Numer postanowienia: ${number}</b></p>
+    <p class="small">Sygnatura akt: XVII AmC 677/16<br />Data wyroku: 2018-09-19<br />Data wpisu: 2023-01-13<br />Branża: NIERUCHOMOŚCI<br />Zagadnienie: </p>
+    <p class="small">Sąd Okręgowy w Warszawie, XVII Wydział Sąd Ochrony Konkurencji i Konsumentów </p>
+    <p class="small">Pozwany: [pozwany zanonimizowany]</p><p class="small">Powód: [powód zanonimizowany]</p>
+    <p class="small">Uzasadnienie: nie<br /></p><p class="small">Widnieje w rejestrze </p></div>
+    <div class="columns small-12 large-8 large-offset-1 text"><div class="text"><p>„Klauzula ${id}: Nabywca traci uprawnienia z rękojmi w zakresie prac dodatkowych"</p><p></p></div></div></div></div>`;
+  const rejected = "<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.<br><br>Your support ID is: &lt;1&gt;</body></html>";
+
+  it("karta klauzuli: numer, sygnatura, daty, sąd, status i treść; pusta strona to brak klauzuli", async () => {
+    const { uokikClause, uokikRegisterTop, uokikDecisionId, isF5RejectPage } = await import("./case-law-sync.js");
+    expect(uokikClause(clausePage(7477, 7786))).toMatchObject({
+      number: "7786", signature: "XVII AmC 677/16", judgmentDate: "2018-09-19", entryDate: "2023-01-13", branch: "NIERUCHOMOŚCI", issue: null,
+      court: "Sąd Okręgowy w Warszawie, XVII Wydział Sąd Ochrony Konkurencji i Konsumentów", status: "Widnieje w rejestrze"
+    });
+    expect(uokikClause(clausePage(7477, 7786))?.text).toMatch(/^„Klauzula 7477: Nabywca traci/u);
+    expect(uokikClause("<div id=\"details\"></div>")).toBeNull();
+    expect(uokikRegisterTop('<tr data-click="wyszukiwanie.php?details=7477#details"></tr><tr data-click="wyszukiwanie.php?details=7476#details"></tr>')).toBe(7477);
+    expect(uokikDecisionId("https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/1/08C9EA76A3B11BACC125848E003F2116?OpenDocument&act=Decyzja")).toBe("08C9EA76A3B11BACC125848E003F2116");
+    expect(uokikDecisionId("https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/Decyzje?OpenView&Start=31")).toBeNull();
+    expect(isF5RejectPage(rejected)).toBe(true);
+    expect(isF5RejectPage("<html><body><a href=\"/bp/dec_prez.nsf/1/x\">Decyzja RŁO-4/2019</a></body></html>")).toBe(false);
+  });
+
+  it("decyzje za F5 czekają na weryfikację, a rejestr pobiera się dalej; klauzula nie jest duplikatem wyroku z Portalu Orzeczeń", async () => {
+    const { uokikAdapter, runAdapter, CASE_LAW_ADAPTERS, CASE_LAW_NOT_BULK, CHECKED_SOURCES } = await import("./case-law-sync.js");
+    const db = database();
+    // The judgment the clauses come from, held from the courts' portal under the same signature and date.
+    db.upsert({ source: "SP", sourceId: "x", court: "Sąd Okręgowy w Warszawie", courtType: "COMMON", division: null, signatures: ["XVII AmC 677/16"], date: "2018-09-19", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, "wyrok ".repeat(20), []);
+    const fetcher: SyncFetch = async (url) => {
+      if (url.startsWith("https://decyzje.uokik.gov.pl/")) return new Response(rejected, { headers: { "content-type": "text/html" } });
+      if (url.includes("index.php?page=1")) return new Response('<tr data-click="wyszukiwanie.php?details=3#details"></tr>', { headers: { "content-type": "text/html" } });
+      const id = Number(/details=(\d+)/u.exec(url)?.[1]);
+      return new Response(id === 2 || id > 3 ? "<div id=\"details\"></div>" : clausePage(id, id + 300), { headers: { "content-type": "text/html" } });
+    };
+    const run = await runAdapter(uokikAdapter, db, fetcher, 50, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(run.waiting).toMatch(/serwisu UOKiK \(baza decyzji\)/u);
+    expect(db.count("UOKIK")).toBe(2);
+    expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: pobrane w całości.*decyzje: pełne pobieranie w toku/u);
+    expect(CASE_LAW_ADAPTERS.map((adapter) => adapter.source)).toContain("UOKIK");
+    expect(CASE_LAW_NOT_BULK.map((item) => item.source)).not.toContain("UOKiK");
+    expect(CHECKED_SOURCES.UOKIK?.host).toBe("decyzje.uokik.gov.pl");
+  });
+
+  it("rejestr za kontrolą JavaScript czeka na weryfikację, zamiast udawać pusty („One moment, please...”, 2026-12-08)", async () => {
+    const { uokikAdapter, runAdapter, isUokikRegisterCheck, MORE_CHECKED_SOURCES } = await import("./case-law-sync.js");
+    const check = '<html><head><title>One moment, please...</title></head><body><div id="text">Please wait while your request is being verified...</div></body></html>';
+    expect(isUokikRegisterCheck(check)).toBe(true);
+    // The same check in Polish (accept-language: pl, as the server's requests), 2026-12-08.
+    expect(isUokikRegisterCheck('<html lang="en"><head><title>Proszę czekać…</title></head><body><div id="outer-container"><div id="container"><div class="throbber"></div><div id="text">Proszę czekać na weryfikację żądania…</div></div></div></body></html>')).toBe(true);
+    expect(isUokikRegisterCheck('<tr data-click="wyszukiwanie.php?details=1#details"><td>1</td></tr>')).toBe(false);
+    expect(MORE_CHECKED_SOURCES.UOKIK?.[0]?.host).toBe("rejestr.uokik.gov.pl");
+    const db = database();
+    const fetcher: SyncFetch = async (url) => new Response(url.startsWith("https://rejestr.uokik.gov.pl/") ? check : rejected, { headers: { "content-type": "text/html" } });
+    const run = await runAdapter(uokikAdapter, db, fetcher, 20, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(run.waiting).toMatch(/serwisu UOKiK \(rejestr klauzul niedozwolonych, baza decyzji\)/u);
+    expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: nie rozpoczęto.*rejestr klauzul niedozwolonych, baza decyzji/u);
+  });
+
+  it("rejestr z eksportu CSV (Windows-1250, „;”): wszystkie postanowienia jednym zapytaniem, z uwagami o apelacji; odświeżenie raz na dobę", async () => {
+    const { uokikAdapter, uokikCsvClauses, semicolonCsv, UOKIK_REGISTER_CSV } = await import("./case-law-sync.js");
+    const header = 'Nr;"Data wydania wyroku";Sygnatura;"Nazwa i siedziba sądu, który wydał wyrok";"Oznaczenie stron oraz informacja o udziale w postępowaniu prokuratora lub organizacji społecznej - POWÓD";"Oznaczenie stron oraz informacja o udziale w postępowaniu prokuratora lub organizacji społecznej - POZWANI";"Postanowienie wzorca umowy uznane za niedozwolone";"Data dokonania wpisu";"Uwagi (wszelkie wpisy dodatkowe)";Branża';
+    const csv = [header,
+      '1;2002-03-11;"XVII Amc 30/01";"Sąd Okręgowy w Warszawie - Sąd Antymonopolowy";"[powód zanonimizowany]";"[pozwany zanonimizowany]";"W przypadku odstąpienia od umowy sprzedający zwróci sumę pomniejszoną o 5% wartości mieszkania";2002-06-11;;NIERUCHOMOŚCI',
+      '5950;2012-06-22;"XVII AmC 5417/11";"Sąd Okręgowy w Warszawie";"[powód zanonimizowany]";"[pozwany zanonimizowany]";"Opłata manipulacyjna ""10%"" nie podlega\nzwrotowi";2015-01-20;"Wyrok Sądu Apelacyjnego w Warszawie z dnia 26 kwietnia 2013 r. sygn. akt VI ACa 1571/12 zmienia zaskarżony wyrok";"TURYSTYKA"'].join("\r\n");
+    // Windows-1250 as the register serves it (Polish letters re-encoded from UTF-8).
+    const encoded = Uint8Array.from([...csv].map((char) => ({ "ą": 0xb9, "ć": 0xe6, "ę": 0xea, "ł": 0xb3, "ń": 0xf1, "ó": 0xf3, "ś": 0x9c, "ź": 0x9f, "ż": 0xbf, "Ą": 0xa5, "Ć": 0xc6, "Ę": 0xca, "Ł": 0xa3, "Ń": 0xd1, "Ó": 0xd3, "Ś": 0x8c, "Ź": 0x8f, "Ż": 0xaf } as Record<string, number>)[char] ?? char.charCodeAt(0)));
+    expect(semicolonCsv('a;"b;""c""";d\r\n1;2;3')).toEqual([["a", 'b;"c"', "d"], ["1", "2", "3"]]);
+    const clauses = uokikCsvClauses(encoded)!;
+    expect(clauses).toHaveLength(2);
+    expect(clauses[1]).toMatchObject({ number: "5950", signature: "XVII AmC 5417/11", judgmentDate: "2012-06-22", entryDate: "2015-01-20", branch: "TURYSTYKA", text: 'Opłata manipulacyjna "10%" nie podlega zwrotowi' });
+    expect(clauses[1]!.remarks).toMatch(/VI ACa 1571\/12 zmienia zaskarżony wyrok/u);
+    expect(uokikCsvClauses(new TextEncoder().encode("<html>Proszę czekać…</html>"))).toBeNull();
+    const db = database();
+    const calls: string[] = [];
+    const fetcher: SyncFetch = async (url) => {
+      calls.push(url);
+      if (url === UOKIK_REGISTER_CSV) return new Response(encoded, { headers: { "content-type": "text/csv" } });
+      return new Response("<html><head><title>Request Rejected</title></head><body>The requested URL was rejected. Please consult with your administrator.</body></html>", { headers: { "content-type": "text/html" } });
+    };
+    const ctx = new SyncContext(db, fetcher, 20, 0, now, null);
+    await uokikAdapter.run(ctx);
+    expect(db.count("UOKIK")).toBe(2);
+    expect(calls.filter((url) => url.includes("rejestr.uokik.gov.pl"))).toEqual([UOKIK_REGISTER_CSV]);
+    expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: z eksportu CSV rejestru \(2 postanowień/u);
+    const hit = searchLocalDatabase({ source: "BAZA", query: "VI ACa 1571/12", bases: ["UOKIK"] }, "VI ACa 1571/12", 5, db);
+    expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
+    calls.length = 0;
+    await uokikAdapter.run(new SyncContext(db, fetcher, 20, 0, now, null));
+    expect(calls.some((url) => url.includes("rejestr.uokik.gov.pl"))).toBe(false);
+  });
+
+  it("decyzje z wykazu Domino: dokument z tekstem i sygnaturą, następna strona widoku, bez wyszukiwarki", async () => {
+    const { uokikAdapter } = await import("./case-law-sync.js");
+    const db = database();
+    db.saveState("UOKIK:turn", { decisionsFirst: true });
+    const unid = "08C9EA76A3B11BACC125848E003F2116";
+    const pages: Record<string, string> = {
+      "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/": '<a href="/bp/dec_prez.nsf/Decyzje?OpenView">Decyzje</a><a href="/bp/dec_prez.nsf/SearchView?SearchView&Query=x">Szukaj</a>',
+      "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/Decyzje?OpenView": `<a href="/bp/dec_prez.nsf/1/${unid}?OpenDocument&amp;act=Decyzja">RŁO-4/2019</a><a href="/bp/dec_prez.nsf/Decyzje?OpenView&amp;Start=31">Następna</a>`,
+      "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/Decyzje?OpenView&Start=31": "<p>koniec</p>",
+      [`https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/1/${unid}?OpenDocument&act=Decyzja`]: "<title>Decyzja Prezesa UOKiK nr RŁO-4/2019</title><body>Łódź, dnia 2 września 2019 r. DECYZJA nr RŁO-4/2019 Prezes Urzędu Ochrony Konkurencji i Konsumentów uznaje praktykę za naruszającą zbiorowe interesy konsumentów.</body>"
+    };
+    const calls: string[] = [];
+    const fetcher: SyncFetch = async (url) => {
+      calls.push(url);
+      if (url.startsWith("https://rejestr.uokik.gov.pl/")) return new Response("<p>brak</p>", { headers: { "content-type": "text/html" } });
+      return pages[url] !== undefined ? new Response(pages[url], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+    };
+    const ctx = new SyncContext(db, fetcher, 30, 0, now, null);
+    await uokikAdapter.run(ctx);
+    expect(ctx.waiting).toBeNull();
+    expect(calls.some((url) => url.includes("SearchView"))).toBe(false);
+    expect(db.count("UOKIK")).toBe(1);
+    const hit = searchLocalDatabase({ source: "BAZA", query: "zbiorowe interesy konsumentów", bases: ["UOKIK"] }, "zbiorowe interesy konsumentów", 5, db);
+    expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
+    expect(uokikAdapter.progress(db)).toMatch(/decyzje: pobrane w całości/u);
+  });
+});
