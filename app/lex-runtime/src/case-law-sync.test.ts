@@ -7,7 +7,7 @@ import { setSnRepositoryRetryDelays } from "./case-law-verifier.js";
 import { searchLocalDatabase } from "./case-law-search.js";
 // The repository is asked again after a failure; no pause in tests.
 setSnRepositoryRetryDelays([0, 0]);
-import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
+import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, knfSearchUrl, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
 
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-")));
 const now = () => new Date("2026-01-03T12:00:00Z");
@@ -588,5 +588,14 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     const hit = searchLocalDatabase({ source: "BAZA", query: "zbiorowe interesy konsumentów", bases: ["UOKIK"] }, "zbiorowe interesy konsumentów", 5, db);
     expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
     expect(uokikAdapter.progress(db)).toMatch(/decyzje: pobrane w całości/u);
+  });
+});
+
+describe("KNF search", () => {
+  it("asks for the full date range, not the site's default last year", () => {
+    const url = new URL(knfSearchUrl("stanowisko UKNF", 3));
+    expect(url.searchParams.get("searchRange")).toBe("allRange");
+    expect(url.searchParams.get("searchText")).toBe("stanowisko UKNF");
+    expect(url.searchParams.get("page")).toBe("3");
   });
 });

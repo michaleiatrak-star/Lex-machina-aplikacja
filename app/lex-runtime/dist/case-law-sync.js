@@ -1925,6 +1925,9 @@ export const krritAdapter = seededAdapter("KRRIT", "KRRiT — decyzje Przewodnic
 // KNF: the site search (knf.gov.pl/wyniki_wyszukiwania) returns its documents as JSON inside the
 // page: yearly lists of penalties imposed by KNF, positions (stanowiska) of KNF and UKNF.
 const KNF_QUERIES = ["Wykaz kar nałożonych przez KNF", "stanowisko UKNF", "stanowisko KNF", "komunikat KNF w sprawie"];
+// The search covers the last year unless asked otherwise (its defaultSearchRange is "lastYearRange":
+// "stanowisko UKNF" gave 167 hits instead of 490, live check 2026-12-08): the full range is asked for.
+export const knfSearchUrl = (query, page) => `https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(query)}&searchRange=allRange&perPage=50&page=${page}`;
 export const knfAdapter = {
     source: "KNF",
     label: "KNF — wykazy kar i stanowiska KNF/UKNF",
@@ -1938,7 +1941,7 @@ export const knfAdapter = {
     async run(ctx) {
         let state = ctx.db.state("KNF") ?? { query: 0, page: 1, rounds: 0, lastRoundAt: null };
         while (ctx.open) {
-            const html = (await ctx.html(`https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(KNF_QUERIES[state.query])}&perPage=50&page=${state.page}`)) ?? "";
+            const html = (await ctx.html(knfSearchUrl(KNF_QUERIES[state.query], state.page))) ?? "";
             const flat = html.replace(/\\"/gu, '"').replace(/\\\\/gu, "\\");
             const files = new Map();
             for (const match of flat.matchAll(/"title":"([^"]{3,400})","href":"(https?:\/\/(?:www\.)?knf\.gov\.pl\/knf\/pl\/komponenty\/img\/[^"]+\.pdf)"/gu))
