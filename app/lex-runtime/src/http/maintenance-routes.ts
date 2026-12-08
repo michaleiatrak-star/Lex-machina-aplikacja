@@ -337,24 +337,27 @@ export function registerMaintenanceRoutes(
 
   // RPO, Rzecznik Finansowy (Imperva): the window of the system browser on the source, opened for the
   // user to pass its check, and the user's "Gotowe" that takes its session and closes it (as sn.pl).
-  app.post("/api/law-sources/check-window/:action", async (req, res) => {
+  const checkWindowSource = (req: { body?: { source?: unknown } }, res: { status(code: number): { json(body: unknown): void } }) => {
     try {
-      authenticated(req, authService);
+      authenticated(req as never, authService);
     } catch (error) {
       if (error instanceof AuthError) {
         res.status(error.httpStatus).json({ error: error.code });
-        return;
+        return null;
       }
       throw error;
     }
     const source = typeof req.body?.source === "string" ? CHECKED_SOURCES[req.body.source] : undefined;
-    if (!source) {
-      res.status(400).json({ error: "LAW_SOURCE_UNKNOWN" });
-      return;
-    }
-    if (req.params.action === "open") res.json({ open: await openCheckWindow(source) });
-    else if (req.params.action === "confirm") res.json(await confirmCheckWindow(source.host));
-    else res.status(404).json({ error: "NOT_FOUND" });
+    if (!source) res.status(400).json({ error: "LAW_SOURCE_UNKNOWN" });
+    return source ?? null;
+  };
+  app.post("/api/law-sources/check-window/open", async (req, res) => {
+    const source = checkWindowSource(req, res);
+    if (source) res.json({ open: await openCheckWindow(source) });
+  });
+  app.post("/api/law-sources/check-window/confirm", async (req, res) => {
+    const source = checkWindowSource(req, res);
+    if (source) res.json(await confirmCheckWindow(source.host));
   });
 
   // OCR on the graphics card (see ocr/ocr-acceleration.ts): downloaded and measured on request.
