@@ -48,7 +48,9 @@ export function transientNetworkError(error: unknown): boolean {
 export function runErrorText(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const cause = (error as { cause?: { code?: string; message?: string } } | null)?.cause;
-  const detail = cause?.code ?? cause?.message;
+  // No answer within the request's time (AbortSignal.timeout): named, not a bare "brak połączenia".
+  const timedOut = (error as { name?: string } | null)?.name === "TimeoutError";
+  const detail = cause?.code ?? cause?.message ?? (timedOut ? "TIMEOUT" : undefined);
   return (detail && !message.includes(detail) ? `${message} (${detail})` : message).slice(0, 200);
 }
 
@@ -613,10 +615,14 @@ const CBOSA_FIRST = "1980-01-01";
 const CBOSA_WINDOW_DAYS = 60;
 // No answer within this time ends the run (renewed after 30 s) instead of hanging until the stall check.
 const CBOSA_TIMEOUT_MS = 90_000;
+// CBOSA is read past ctx.get (its own cookie session): the host is named for the diagnosis of a
+// broken connection (user 2026-12-08: "brak połączenia ze źródłem" with no cause and no diagnosis).
+const CBOSA_HOST = new URL(CBOSA).host;
 
 /** A further page of CBOSA's results; an error page is not an empty page (it skipped its rulings). */
 async function cbosaPage(ctx: SyncContext, page: number, cookies: string[]): Promise<string> {
   ctx.requests += 1;
+  ctx.lastHost = CBOSA_HOST;
   const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, cookies);
   if (!reply.response.ok) throw new Error(`CBOSA_HTTP_${reply.response.status}`);
   return reply.response.text();
@@ -624,6 +630,7 @@ async function cbosaPage(ctx: SyncContext, page: number, cookies: string[]): Pro
 
 async function cbosaSearch(ctx: SyncContext, from: string, to: string): Promise<{ html: string; cookies: string[] }> {
   ctx.requests += 2;
+  ctx.lastHost = CBOSA_HOST;
   const warm = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/query`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, []);
   const form = new URLSearchParams({
     wszystkieSlowa: "", wystepowanie: "gdziekolwiek", odmiana: "on", sygnatura: "", sad: "dowolny", rodzaj: "dowolny",
@@ -661,6 +668,7 @@ export function cbosaFinality(html: string): string | null {
 async function cbosaDocument(ctx: SyncContext, id: string, cookies: string[]): Promise<void> {
   if (ctx.db.has("CBOSA", id)) return;
   ctx.requests += 1;
+  ctx.lastHost = CBOSA_HOST;
   const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/doc/${id}`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, cookies);
   // Only a missing ruling is passed over; an error page of the overloaded server dropped the ruling
   // without a trace (it was never asked for again): it now ends the run and is asked for again.

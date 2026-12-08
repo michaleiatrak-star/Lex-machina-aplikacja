@@ -1,3 +1,4 @@
+import { withEliMirror } from "./eli/eli-mirror.js";
 // Preview of an official legal source page (search results: CBOSA, SAOS, EUREKA,
 // UODO, ISAP/ELI, EUR-Lex, SN; KRS and NBP from their open APIs) inside the app. The desktop CSP forbids framing
 // foreign sites, so the runtime fetches the page from an allow-listed official host
@@ -152,7 +153,7 @@ export function eliActForPreview(url) {
     return null;
 }
 async function getJson(url, fetcher) {
-    const response = await fetcher(url, {
+    const response = await withEliMirror(fetcher)(url, {
         method: "GET",
         redirect: "manual",
         headers: { Accept: "application/json" },

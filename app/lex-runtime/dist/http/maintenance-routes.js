@@ -345,7 +345,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
         const cookie = typeof req.body?.cookie === "string" ? req.body.cookie : "";
         const userAgent = typeof req.body?.userAgent === "string" ? req.body.userAgent : "";
         try {
-            res.json(await probeLawSourceSession(host, cookie, userAgent));
+            res.json(await probeLawSourceSession(host, cookie, userAgent, undefined, req.body?.keep === true));
         }
         catch (error) {
             res.status(400).json({ error: error instanceof Error ? error.message : "LAW_SOURCE_SESSION_INVALID" });

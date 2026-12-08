@@ -1,6 +1,7 @@
 import { resolveActByTitle } from "./core-law-verification.js";
 import { eliLinks } from "./core-law-index.js";
 import { searchStems } from "./core-law-search.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 /**
  * Akt spoza rejestru KC/KPC/KK/KPK jako deskryptor dla weryfikacji w źródle (Sejm ELI):
  * ELI z map DR (lokalna kopia), z "Dz.U. RRRR poz. N" albo z wyszukiwarki ELI po tytule
@@ -12,7 +13,7 @@ const ELI_ACTS = "https://api.sejm.gov.pl/eli/acts";
 const REQUEST_TIMEOUT_MS = 20_000;
 const TITLE_MATCH_MIN = 0.75;
 async function eliJson(fetcher, path) {
-    const response = await fetcher(`${ELI_ACTS}/${path}`, {
+    const response = await withEliMirror(fetcher)(`${ELI_ACTS}/${path}`, {
         headers: {
             Accept: "application/json",
             "User-Agent": "LexMachina-eli-act-descriptor/1.0"

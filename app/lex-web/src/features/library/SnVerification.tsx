@@ -169,7 +169,7 @@ export function SnVerification({
               {stage === "open" ? t("Pokaż okno sn.pl") : t("Zweryfikuj w sn.pl")}
             </Button>
             <Button variant="primary" type="button" disabled={stage !== "open"} onClick={() => void finish()}>
-              {stage === "saving" ? "Zapisuję…" : t("Gotowe — ponów zapytanie")}
+              {stage === "saving" ? t("Zapisuję…") : t("Gotowe — ponów zapytanie")}
             </Button>
           </div>
         </>

@@ -1,6 +1,7 @@
 import { eliLinks } from "./core-law-index.js";
 import { amendmentsAfterTj } from "./eli-catalog.js";
 import { shortActTitle } from "./eli-act-descriptor.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 /**
  * Akt prawny dodawany przez użytkownika do lokalnej kopii (RAG): adres ISAP
  * (WDU20250000383), ELI (DU/2025/383, eli.gov.pl, api.sejm.gov.pl) albo
@@ -54,7 +55,7 @@ function text(value) {
 async function eliJson(fetcher, path) {
     let response;
     try {
-        response = await fetcher(`${ELI_ACTS}/${path}`, {
+        response = await withEliMirror(fetcher)(`${ELI_ACTS}/${path}`, {
             headers: { Accept: "application/json", "User-Agent": "LexMachina-core-law-acts/1.0" },
             signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         });

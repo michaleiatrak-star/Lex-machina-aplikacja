@@ -6,6 +6,7 @@ import { DEFAULT_PDF_MAX_BYTES, LocalPdfTextExtractor, PdfTextExtractionError } 
 import { articleWording, extractPageFootnotes } from "./core-law-footnotes.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { anchoredUrl, htmlUnitFragment, pageFragment, pdfArticlePage } from "./source-anchor.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 // Extracted texts of immutable ELI PDFs (see the fetch below); a few acts, the largest ~2.6 MB of text.
 const PDF_TEXT_CACHE_MAX = 12;
 // A Dz.U. text in ELI (…/DU/<year>/<pos>/text.pdf) never changes once published: its extracted text
@@ -452,7 +453,7 @@ export class OfficialLegalSourceVerifier {
         }
         else
             try {
-                response = await this.fetcher(url, {
+                response = await withEliMirror(this.fetcher)(String(url), {
                     method: "GET",
                     redirect: "error",
                     // A hung official server is an outage (ELI fallback), not a turn waiting forever;

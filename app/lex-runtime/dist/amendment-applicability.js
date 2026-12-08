@@ -1,3 +1,4 @@
+import { withEliMirror } from "./eli/eli-mirror.js";
 function text(value) {
     return typeof value === "string"
         ? value.trim()
@@ -115,7 +116,7 @@ export class AmendmentApplicabilityResolver {
         }
         let metadata;
         try {
-            const response = await this.fetcher(url, {
+            const response = await withEliMirror(this.fetcher)(url, {
                 method: "GET",
                 redirect: "error",
                 // Zawieszone ELI nie blokuje tury na czas domyślnego limitu undici.

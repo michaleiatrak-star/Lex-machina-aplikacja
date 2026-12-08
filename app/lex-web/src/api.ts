@@ -5314,8 +5314,9 @@ export function recheckWokandaCourts(courts?: string[]): Promise<{ courts: Wokan
 /** A source the user has to verify in its window: sn.pl, or an official law source behind a bot check. */
 export type SourceVerification = { source: "sn"; url: string } | { source: "law"; url: string; host: string; label: string };
 
-export function probeLawSourceSession(host: string, cookie: string, userAgent: string): Promise<{ ready: boolean }> {
-  return json("/api/law-sources/session/probe", { method: "POST", body: JSON.stringify({ host, cookie, userAgent }) });
+/** keep: the user's "Gotowe" — the window's session is kept even when the probe does not pass. */
+export function probeLawSourceSession(host: string, cookie: string, userAgent: string, keep = false): Promise<{ ready: boolean; kept?: boolean }> {
+  return json("/api/law-sources/session/probe", { method: "POST", body: JSON.stringify({ host, cookie, userAgent, ...(keep ? { keep: true } : {}) }) });
 }
 
 /**

@@ -23,8 +23,19 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
     });
     it("the run's error keeps the network cause for the window", () => {
         expect(runErrorText(netError("ETIMEDOUT"))).toBe("fetch failed (ETIMEDOUT)");
+        // AbortSignal.timeout: named, so the window says why (CBOSA, user 2026-12-08).
+        const timeout = Object.assign(new Error("The operation was aborted due to timeout"), { name: "TimeoutError" });
+        expect(runErrorText(timeout)).toBe("The operation was aborted due to timeout (TIMEOUT)");
         expect(transientNetworkError(netError("ECONNRESET"))).toBe(true);
         expect(transientNetworkError(new Error("HTTP_404 x"))).toBe(false);
+    });
+    it("CBOSA: a broken connection is diagnosed on its host (read past ctx.get)", async () => {
+        const { cbosaAdapter } = await import("./case-law-sync.js");
+        const hosts = [];
+        const broken = async () => { throw netError("ECONNRESET"); };
+        const run = await runAdapter(cbosaAdapter, database(), broken, 5, 0, now, null, async (host) => { hosts.push(host); return `diagnoza ${host}: test`; });
+        expect(hosts).toEqual(["orzeczenia.nsa.gov.pl"]);
+        expect(run.error).toContain("diagnoza orzeczenia.nsa.gov.pl");
     });
     it("Portal Orzeczeń SP: an empty year costs one request", async () => {
         const asked = [];
@@ -169,6 +180,12 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
         const { probeLawSourceSession } = await import("./eli/law-source-sessions.js");
         expect(await probeLawSourceSession("orzeczenia.ms.gov.pl", "a=1", "", async () => ({ status: 200, text: captcha }))).toEqual({ ready: false });
         expect(await probeLawSourceSession("orzeczenia.ms.gov.pl", "a=1", "", async () => ({ status: 200, text: '<i class="big_number">37</i>' }))).toEqual({ ready: true });
+        // "Gotowe" in the portal's window: its session is kept although the probe still sees the picture code.
+        const { lawSourceSessionHeaders, clearLawSourceSession } = await import("./eli/law-source-sessions.js");
+        clearLawSourceSession("orzeczenia.ms.gov.pl");
+        expect(await probeLawSourceSession("orzeczenia.ms.gov.pl", "b=2", "", async () => ({ status: 200, text: captcha }), true)).toEqual({ ready: false, kept: true });
+        expect(lawSourceSessionHeaders("orzeczenia.ms.gov.pl")).toMatchObject({ cookie: "b=2" });
+        clearLawSourceSession("orzeczenia.ms.gov.pl");
     });
     it("a pass completed before the fix is walked again from the start", async () => {
         const db = database();
