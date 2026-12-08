@@ -4,6 +4,8 @@ import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import { Panel } from "../../ui/layout/Panel";
 import { SettingsWorkspace } from "../settings/SettingsWorkspace";
 import { PageHeader } from "../../ui/layout/PageHeader";
+import { WorkspaceGuide } from "../help/WorkspaceGuide";
+import { guideSignal } from "../help/guide-catalog";
 import { WorkspaceHelp } from "../help/WorkspaceHelp";
 import { WorkspaceFrame, WorkspaceToolbar } from "../../app/WorkspaceFrame";
 import { currentLocale, t, N_ } from "../../i18n";
@@ -1551,6 +1553,7 @@ export default function MatterChatApp({
   // in the chat card); the thread keeps the name given at generation.
   const [artifactNames, setArtifactNames] =
     useState<Record<string, string>>({});
+  const [guidePleadingArtifact, setGuidePleadingArtifact] = useState<{ caseId: string; artifactId: string } | null>(null);
   const [protectedArtifactIds, setProtectedArtifactIds] = useState<ReadonlySet<string>>(new Set());
   const [caseFiles, setCaseFiles] =
     useState<StoredUploadResponse[]>([]);
@@ -1601,6 +1604,9 @@ export default function MatterChatApp({
   }
   const [caseFilePickerOpen, setCaseFilePickerOpen] =
     useState(readFilesPanelOpen);
+  const [pickerTab, setPickerTab] = useState<"case" | "firm">("case");
+  const [showFilesWithoutCase, setShowFilesWithoutCase] = useState(false);
+  const filesPanelVisible = caseFilePickerOpen && (Boolean(caseId) || showFilesWithoutCase);
   const [previewedFile, setPreviewedFile] = useState<StoredUploadResponse | null>(null);
   const [pendingReviewCaseId, setPendingReviewCaseId] = useState<string | null>(null);
   const currentCaseAccess = cases.find((item) => item.caseId === caseId);
@@ -1611,13 +1617,11 @@ export default function MatterChatApp({
   }
   const filePreview = previewedFile?.caseId === caseId && canReadUploadText(previewedFile) ? previewedFile : null;
   useEffect(() => setPreviewedFile(null), [caseId]);
-  // The files panel is hidden or shown by the user and stays so (user 2026-11-17).
   const isReadingCaseDocument = Boolean(filePreview?.processing);
   useEffect(() => {
-    saveFilesPanelOpen(caseFilePickerOpen);
-    document.body.classList.toggle("lex-side-open", caseFilePickerOpen && activeTab === "chat" && !isReadingCaseDocument);
+    document.body.classList.toggle("lex-side-open", filesPanelVisible && activeTab === "chat" && !isReadingCaseDocument);
     return () => document.body.classList.remove("lex-side-open");
-  }, [caseFilePickerOpen, activeTab, isReadingCaseDocument]);
+  }, [filesPanelVisible, activeTab, isReadingCaseDocument]);
   const [generatedDocumentMessage, setGeneratedDocumentMessage] =
     useState("");
   const [pendingFinalDocument, setPendingFinalDocument] =
@@ -1881,7 +1885,6 @@ export default function MatterChatApp({
   );
   // Firm templates (DOCX/ODT) picked for the message, sent as text.
   const [firmTemplateIds, setFirmTemplateIds] = useState<string[]>([]);
-  const [pickerTab, setPickerTab] = useState<"case" | "firm">("case");
   const [pickerNotice, setPickerNotice] = useState("");
   const [firmPickerReload, setFirmPickerReload] = useState(0);
   const [documentFit, setDocumentFit] = useState<DocumentFitResponse | null>(null);
@@ -2008,6 +2011,7 @@ export default function MatterChatApp({
       !chosen.has(pickKey(pick))
     );
     const taken = fresh.slice(0, Math.max(0, documentLimit - selectedFileCount));
+    if (taken.some((pick) => pick.kind === "document") && pickCaseId === caseId) guideSignal("file-attached");
     setPickerNotice(
       taken.length < fresh.length
         ? t("Limit {documentLimit} plików w jednej wiadomości", { documentLimit: documentLimit }) +
@@ -2053,11 +2057,17 @@ export default function MatterChatApp({
     setActiveTab("chat");
   }
 
+  function changeFilesPanelOpen(open: boolean): void {
+    setCaseFilePickerOpen(open);
+    saveFilesPanelOpen(open);
+  }
+
   function openFilePicker(tab: "case" | "firm"): void {
     setPreviewedFile(null);
     if (addMenuRef.current) addMenuRef.current.open = false;
     setPickerTab(tab);
-    setCaseFilePickerOpen(true);
+    setShowFilesWithoutCase(!caseId);
+    changeFilesPanelOpen(true);
     setFirmPickerReload((value) => value + 1);
     // Files added in the case view since the list was read.
     if (caseId) {
@@ -2721,9 +2731,9 @@ export default function MatterChatApp({
   const rememberArtifactName = (artifactId: string, filename: string) =>
     setArtifactNames((current) => ({ ...current, [artifactId]: filename }));
 
-  // A different case closes the file list; a refresh within one case keeps it open.
   useEffect(() => {
-    setCaseFilePickerOpen(false);
+    setPickerTab("case");
+    setShowFilesWithoutCase(false);
   }, [caseId]);
 
   // A different case starts with an unknown list: no files, no retries, no file errors.
@@ -2933,7 +2943,7 @@ export default function MatterChatApp({
     ) {
       const pending = pendingFirstMessage;
       setPendingFirstMessage(null);
-      if (pending.text === query.trim()) void executeMessage(pending.text);
+      if (pending.text === query.trim()) void executeMessage(pending.text, { fromComposer: true });
     }
   }, [pendingFirstMessage, caseId, caseBusy, selectedCase, threadReady, executing, firstMessageFilesPending, query]);
 
@@ -2975,7 +2985,6 @@ export default function MatterChatApp({
     setExecutionError("");
     setGeneratedDocumentMessage("");
     setPendingFinalDocument(null);
-    setCaseFilePickerOpen(false);
     setPreviewedFile(null);
     setDocumentAttachments([]);
     setFirmTemplateIds([]);
@@ -3006,7 +3015,6 @@ export default function MatterChatApp({
     setExecutionError("");
     setGeneratedDocumentMessage("");
     setPendingFinalDocument(null);
-    setCaseFilePickerOpen(false);
     setPreviewedFile(null);
     setDocumentAttachments([]);
     setFirmTemplateIds([]);
@@ -3048,7 +3056,6 @@ export default function MatterChatApp({
       setDocumentStaging(createDocumentStagingState());
       setExecutionError("");
       setGeneratedDocumentMessage("");
-      setCaseFilePickerOpen(false);
       setPreviewedFile(null);
       caseTarget.current = created.caseId;
       setCaseId(created.caseId);
@@ -4304,7 +4311,7 @@ export default function MatterChatApp({
 
   async function executeMessage(
     plain: string,
-    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; switchTo?: { action: DeterministicActionId; label: string } } = {}
+    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
   ): Promise<void> {
     if (sendingMessage.current || creatingCase.current || caseBusy || caseTarget.current !== caseId) return;
     sendingMessage.current = true;
@@ -4317,7 +4324,7 @@ export default function MatterChatApp({
 
   async function executeCaseMessage(
     plain: string,
-    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; switchTo?: { action: DeterministicActionId; label: string } } = {}
+    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
   ): Promise<void> {
     const trimmed =
       plain.trim();
@@ -4419,6 +4426,7 @@ export default function MatterChatApp({
     setContractModeRequest(null);
     setWorkflowRecoveryRequest(null);
 
+    let failedBeforeSending = false;
     try {
       // "daj mi pismo", "wygeneruj to w docx" after an answer that is itself a letter: the file of
       // that answer, mechanically, not a new letter the model would write again.
@@ -4484,6 +4492,7 @@ export default function MatterChatApp({
       const localPreparationError =
         await prepareLocalPrimaryModel();
       if (localPreparationError) {
+        failedBeforeSending = true;
         throw new Error(
           localPreparationError
         );
@@ -4615,6 +4624,10 @@ export default function MatterChatApp({
             activeCaseIdRef.current ===
               executionCaseId
           ) {
+            if (options.finalPleadingExport) {
+              setGuidePleadingArtifact({ caseId: executionCaseId, artifactId: generatedDocument.artifactId });
+              if (savedFinal) guideSignal("pleading-file-downloaded");
+            }
             setPendingFinalDocument(null);
             setMessages(
               (
@@ -4731,6 +4744,7 @@ export default function MatterChatApp({
       }, executionId).finally(
         stopDraftPolling
       ) as ExtendedExecution;
+      if (result.status !== "BLOCKED" && activeCaseIdRef.current === executionCaseId) guideSignal("message-accepted");
       if (sentImages.length) setDirectImages((current) => withoutSentImages(current, sentImages));
       // The answer updated the matter's memory (provisions, summary).
       setMemoryRefresh((value) => value + 1);
@@ -4997,6 +5011,10 @@ export default function MatterChatApp({
                                   )
                                   ? code
                                   : `Nie udało się wykonać sesji: ${code}`);
+      if (options.fromComposer && failedBeforeSending && activeCaseIdRef.current === executionCaseId) {
+        setQuery((current) => current || plain);
+        setMessages((current) => current.filter((message) => message.id !== userMessage.id));
+      }
       // A stop the user asked for is no error to show in red.
       if (code !== "EXECUTION_CANCELLED") setExecutionError(friendly);
       setExecutionDiagnostic({
@@ -5177,7 +5195,7 @@ export default function MatterChatApp({
       }
       return;
     }
-    await executeMessage(plain);
+    await executeMessage(plain, { fromComposer: true });
   }
 
   function updateRenamedMatter(renamed: CaseListItem): void {
@@ -5522,6 +5540,7 @@ export default function MatterChatApp({
               setPrivacyPreviewError("");
               void finalizeCaseDocument(privacyPreview.request.caseId, privacyPreview.request.review.documentId, directives, undefined, true)
                 .then((result) => {
+                  guideSignal("privacy-saved");
                   privacyPreview.resolve(result);
                   setPrivacyPreview(null);
                 })
@@ -5542,12 +5561,28 @@ export default function MatterChatApp({
           setActiveTab(tab);
         }}
         caseName={selectedCase?.displayName}
+        help={<WorkspaceGuide key={user.userId} surface={activeTab} account={user.userId} professional={!individual}
+          firstSteps={{
+            professional: !individual,
+            busy: caseBusy || executing,
+            currentName: canWriteCase(selectedCase) ? selectedCase?.displayName : undefined,
+            access: runtimeState === "loading" || modelCatalogLoading ? "checking"
+              : runtimeOnline && model && canExecutePrimaryModel(providerConfigured, model, accountAuthenticated) ? "configured" : "missing",
+            openConnection: developerAllowed && !serverMode ? openAssistantConnection : undefined,
+            create: async (name) => {
+              if (caseBusy || creatingCase.current || executing || sendingMessage.current) throw new Error("CASE_BUSY");
+              return createLocalCase(name);
+            },
+            openChat: () => setActiveTab("chat"),
+          }}
+          openPleading={activeTab === "chat" && !individual && selectedCase && canWriteCase(selectedCase)
+            ? () => setProcessWorkflowVisible(true) : undefined} />}
         settingsTitle={adminActive ? "Administracja" : "Ustawienia"}
         collapsed={contextCollapsed}
         onToggleSidebar={() => setContextCollapsed(!contextCollapsed)}
         filesOpen={caseFilePickerOpen}
         onToggleFiles={activeTab === "chat" && caseId && !filePreview ? () => {
-          if (caseFilePickerOpen) setCaseFilePickerOpen(false);
+          if (caseFilePickerOpen) changeFilesPanelOpen(false);
           else openFilePicker("case");
         } : undefined}
       />
@@ -5886,7 +5921,7 @@ export default function MatterChatApp({
                   {developerAllowed && runtimeOnline ? (
                     <Button variant="secondary" onClick={openAssistantConnection}>{t("Ustawienia połączenia")}</Button>
                   ) : null}
-                  <Button variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
+                  <Button data-help-target="assistant-unavailable" variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
                     {assistantCheckBusy ? t("Sprawdzam połączenie…") : t("Sprawdź połączenie ponownie")}
                   </Button>
                 </aside>
@@ -5909,7 +5944,7 @@ export default function MatterChatApp({
                     variant="ghost"
                     aria-pressed={caseFilePickerOpen && !filePreview}
                     onClick={() => {
-                      if (caseFilePickerOpen && !filePreview) setCaseFilePickerOpen(false);
+                      if (caseFilePickerOpen && !filePreview) changeFilesPanelOpen(false);
                       else openFilePicker("case");
                     }}
                   >
@@ -6136,10 +6171,12 @@ export default function MatterChatApp({
                   "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem."
                 );
               }}
-              onDownloadDraft={() => {
+              onDownloadDraft={(final) => {
+                setGuidePleadingArtifact(null);
                 void executeMessage(
                   // Kept in Polish: a message the runtime and the model read as an instruction.
-                  "Przygotuj plik docx: pismo procesowe z zapisanego projektu sprawy."
+                  "Przygotuj plik docx: pismo procesowe z zapisanego projektu sprawy.",
+                  { finalPleadingExport: final }
                 );
               }}
             />
@@ -6381,6 +6418,7 @@ export default function MatterChatApp({
                       document={message.generatedDocument}
                       canReidentify={canReadCaseOriginals}
                       canPreview={canReadCaseOriginals || protectedArtifactIds.has(message.generatedDocument.artifactId)}
+                      guideDownload={guidePleadingArtifact?.caseId === caseId && guidePleadingArtifact.artifactId === message.generatedDocument.artifactId}
                       canDownload={canAnalyzeCase && protectedArtifactIds.has(message.generatedDocument.artifactId)}
                       canWrite={canWriteCase(selectedCase)}
                       filename={artifactNames[message.generatedDocument.artifactId]}
@@ -6894,12 +6932,13 @@ export default function MatterChatApp({
               ) : null}
               <div className="chat-composer-actions">
                 <Disclosure ref={addMenuRef} className="chat-menu chat-add-menu">
-                  <DisclosureSummary variant="plain" aria-label={t("Dodaj pliki do wiadomości")} title={t("Dodaj pliki")}>+</DisclosureSummary>
+                  <DisclosureSummary variant="plain" aria-label={t("Dodaj pliki do wiadomości")} title={t("Wybierz, skąd dodać dokument")} data-help-text={t("Wybierz, skąd dodać dokument")}>+</DisclosureSummary>
                   <div className="chat-menu-panel" role="menu" aria-label={t("Dodaj")}>
                     <Button variant="secondary"
                       type="button"
                       role="menuitem"
                       disabled={Boolean(selectedCase?.archivedAt)}
+                      data-help-text={t("Wybierz plik z komputera. Trafi do akt sprawy i do wiadomości.")}
                       onClick={() => {
                         if (addMenuRef.current) addMenuRef.current.open = false;
                         fileInputRef.current?.click();
@@ -6908,11 +6947,11 @@ export default function MatterChatApp({
                       <strong>{t("Pliki z komputera")}</strong>
                       <small>{t("Trafią do akt tej sprawy i do wiadomości.")}</small>
                     </Button>
-                    <Button variant="secondary" type="button" role="menuitem" onClick={() => openFilePicker("case")}>
+                    <Button variant="secondary" type="button" role="menuitem" data-help-target="case-files" data-help-text={t("Wybierz zapisane pliki z akt do tej wiadomości.")} onClick={() => openFilePicker("case")}>
                       <strong>{t("Dokumenty sprawy")}</strong>
                       <small>{t("Wybierz pliki z akt do tej wiadomości.")}</small>
                     </Button>
-                    <Button variant="secondary" type="button" role="menuitem" disabled={!firmCaseId} onClick={() => openFilePicker("firm")}>
+                    <Button variant="secondary" type="button" role="menuitem" data-help-text={firmCaseId ? t("Wybierz wspólny materiał kancelarii do tej wiadomości.") : t("Biblioteka kancelarii nie jest jeszcze utworzona.")} disabled={!firmCaseId} onClick={() => openFilePicker("firm")}>
                       <strong>{t("Wzory i wiedza kancelarii")}</strong>
                       <small>{firmCaseId ? t("Wzory pism i know-how kancelarii.") : t("Biblioteka kancelarii nie jest jeszcze utworzona.")}</small>
                     </Button>
@@ -6949,12 +6988,14 @@ export default function MatterChatApp({
                 <Button variant="primary"
                   type="button"
                   disabled={!canSend}
+                  data-help-target="send"
+                  data-help-text={t("Wyślij pytanie i wybrane załączniki do asystenta.")}
                   onClick={() => void sendMessage()}
                 >
                   {pendingFirstMessage && firstMessageFilesPending ? t("Czeka na pliki…") : executing || pendingFirstMessage ? "Wysyłanie…" : t("Wyślij")}
                 </Button>
               </div>
-              {caseFilePickerOpen ? (
+              {filesPanelVisible ? (
                 <div className="chat-case-file-picker" hidden={Boolean(filePreview)} aria-label={t("Pliki do dołączenia")}>
                   <div className="chat-file-picker-tabs" role="tablist">
                     <Button variant="secondary"
@@ -6978,7 +7019,7 @@ export default function MatterChatApp({
                     <span className="chat-file-picker-count">
                       {selectedFileCount} z {documentLimit} {t("plików")}
                     </span>
-                    <Button variant="secondary" type="button" title={t("Schowaj panel plików")} onClick={() => setCaseFilePickerOpen(false)}>
+                    <Button variant="secondary" type="button" title={t("Schowaj panel plików")} onClick={() => changeFilesPanelOpen(false)}>
                       {t("Ukryj")}
                     </Button>
                   </div>
@@ -7620,7 +7661,6 @@ export default function MatterChatApp({
                 onBack={() => openFilePicker("case")}
                 onClose={() => {
                   setPreviewedFile(null);
-                  setCaseFilePickerOpen(false);
                 }}
                 attached={documentAttachments.some((attachment) =>
                   attachment.caseId === caseId && attachment.documentId === filePreview.processing?.documentId
@@ -8240,6 +8280,7 @@ ${task}` : task, targetCaseId);
               {editingModel || currentSettingsSection === "assistant-connection" ? (
                 <div className="chat-settings-grid">
             <Panel as="article" className="chat-settings-primary">
+              <div data-first-steps-settings />
               <PageHeader
                 as="h2"
                 variant="plain"
@@ -8705,7 +8746,7 @@ ${task}` : task, targetCaseId);
                       </p>
                       <h2>
                         {t("Uprawnienia do sprawy")}
-                        <InfoTip>{t("Role OWNER, EDITOR, ANALYST i VIEWER dotyczą tylko wybranej sprawy.")}</InfoTip>
+                        <InfoTip label={t("Gdzie obowiązuje rola w sprawie?")}>{t("Rola przyznana tutaj określa, co dana osoba może robić w tej sprawie. Jej dostęp do innych spraw pozostaje bez zmian.")}</InfoTip>
                       </h2>
                       <CaseCollaborationPanel
                         caseId={caseId}

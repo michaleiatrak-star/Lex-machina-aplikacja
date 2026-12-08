@@ -6,6 +6,7 @@ import { Button, SelectField, TextArea, TextInput } from "../../ui/primitives/co
 import "../../app/styles/office-panels.css";
 import "../../app/styles/office-calendar-invoices.css";
 import { t } from "../../i18n";
+import { guideSignal } from "../help/guide-catalog";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
@@ -213,7 +214,10 @@ export function CalendarPanel({
     };
     try {
       if (editing) await updateCaseScheduleEvent(editing.caseId, editing.eventId, input);
-      else await addCaseScheduleEvent(draft.caseId, input);
+      else {
+        await addCaseScheduleEvent(draft.caseId, input);
+        guideSignal("calendar-saved");
+      }
       setReload((value) => value + 1);
       onChanged(draft.caseId);
       selectDay(draft.day);
@@ -359,7 +363,7 @@ export function CalendarPanel({
       <PageHeader title={t("Kalendarz")}>
         {writableCases.length > 0 ? (
           <div className="office-control-help">
-            <Button type="button" variant="primary" onClick={() => openAdd(selectedDay)}>
+            <Button type="button" variant="primary" data-help-target="calendar-add" data-help-text={t("Otwórz formularz terminu dla wybranego dnia.")} onClick={() => openAdd(selectedDay)}>
               <span aria-hidden="true">+</span> {t("Dodaj termin")}
             </Button>
             <InfoTip label={t("Jak dodać termin do sprawy?")}>

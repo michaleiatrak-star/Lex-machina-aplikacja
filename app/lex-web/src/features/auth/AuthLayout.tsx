@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { WorkspaceGuide } from "../help/WorkspaceGuide";
 import { t } from "../../i18n";
 import { AuthBrand } from "./AuthBrand";
 
@@ -74,6 +75,7 @@ export function AuthLayout({
       {eyebrow ? <p className="eyebrow">{eyebrow}</p> : sideBrand ? <p className="eyebrow">{t("Bezpieczny dostęp")}</p> : null}
       {title && <h1 id={headingId}>{title}{titleAside}</h1>}
       {children}
+      {!status && <WorkspaceGuide surface="auth" />}
     </section>
   );
 

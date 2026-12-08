@@ -1,3 +1,4 @@
+import { guideSignal } from "../help/guide-catalog";
 import { Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { useEffect, useId, useRef, useState } from "react";
@@ -33,6 +34,7 @@ export function ChatDocumentCard(props: {
   canReidentify: boolean;
   canPreview: boolean;
   canDownload: boolean;
+  guideDownload?: boolean;
   // Current name from the case files; the thread keeps the name from generation.
   filename?: string;
   onRenamed?: (artifactId: string, filename: string) => void;
@@ -133,10 +135,12 @@ export function ChatDocumentCard(props: {
         {props.canDownload ? <Button
           type="button"
           disabled={busy}
+          data-help-target={props.guideDownload ? "pleading-file" : undefined}
           onClick={() =>
             void run(async () => {
               const blob = await downloadGeneratedArtifact(caseId, document.artifactId);
               const saved = await downloadBlob(blob, filename);
+              if (props.guideDownload) guideSignal("pleading-file-downloaded");
               setStatus(saved ? `Zapisano: ${saved}` : t("Pobieranie rozpoczęte."));
             })
           }

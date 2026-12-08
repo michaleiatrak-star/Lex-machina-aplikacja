@@ -27,7 +27,7 @@ describe("co dalej po wyniku: wybór użytkownika", () => {
     expect(html).toContain("Generuj dokument");
     expect(html).toContain("Dalsza analiza: analiza-sadowa-v6");
     expect(html).toContain("nic nie uruchomi się bez Twojej decyzji");
-    expect(html).toContain('aria-label="Więcej informacji"');
+    expect(html).toContain('aria-label="Jak powstanie plik z odpowiedzi?"');
     expect(infoTipText(view)).toContain("HYBRID-VAL");
   });
 

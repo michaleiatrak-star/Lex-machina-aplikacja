@@ -4,6 +4,7 @@ import { PageHeader } from "../../ui/layout/PageHeader";
 import { useRef, useState } from "react";
 import { N_, t } from "../../i18n";
 import { Button, TextArea, TextInput } from "../../ui/primitives/controls";
+import { guides } from "./guide-catalog";
 import "./workspace-help.css";
 
 const topics = [
@@ -110,9 +111,13 @@ export function workspaceHelpProblemTemplate(): string {
 export function WorkspaceHelp({
   professional,
   onBack,
+  onGuide,
+  availableGuides = [],
 }: {
   professional: boolean;
   onBack: () => void;
+  onGuide?: (id: string) => void;
+  availableGuides?: string[];
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -174,6 +179,15 @@ export function WorkspaceHelp({
             </div>
           )}
         </div>
+        {!searching && <Disclosure>
+          <DisclosureSummary>{t("Przewodniki podczas pracy")}</DisclosureSummary>
+          <p>{t("Otwórz odpowiedni ekran i wybierz pytajnik przy jego nagłówku. Lex Machina pokaże przewodniki dostępne w tym miejscu.")}</p>
+          <ul>{guides.filter((guide) => professional || !["calendar", "pleading"].includes(guide.id)).map((guide) => (
+            <li key={guide.id}>{onGuide && availableGuides.includes(guide.id)
+              ? <Button onClick={() => onGuide(guide.id)}>{t(guide.title)}</Button>
+              : t(guide.title)}</li>
+          ))}</ul>
+        </Disclosure>}
         <Disclosure className="workspace-help-report">
           <DisclosureSummary>{t("Opisz problem")}</DisclosureSummary>
           <div className="workspace-help-report-content">

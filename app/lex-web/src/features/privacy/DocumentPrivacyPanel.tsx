@@ -28,6 +28,7 @@ import { progressLabel, progressPercent, trackProgress } from "../chat/processin
 import { documentFailure, type DocumentFailure } from "../documents/document-errors.js";
 import type { DocumentDropOutcome } from "../documents/document-drop-queue.js";
 import { PrivacyPreview } from "./PrivacyPreview.js";
+import { guideSignal } from "../help/guide-catalog";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { keepOpenReview, replaceOcrLine } from "../documents/ocr-line-fix.js";
 
@@ -487,6 +488,7 @@ export function DocumentPrivacyPanel({
     onIncomingFileConsumed?.("READY");
     try {
       const item = await finalizeDraft(draft);
+      if (mode !== "KEEP_CLEAR") guideSignal("privacy-saved");
       setFinalizedBatch((current) => [...current.filter((next) => next.result.documentId !== item.result.documentId), item]);
       setBatchDrafts((current) => current.filter((next) => next.review.documentId !== review.documentId));
       onCaseFilesChange?.();
@@ -563,6 +565,7 @@ export function DocumentPrivacyPanel({
       }
     }
 
+    if (successful.length > 0 && failed.length === 0) guideSignal("privacy-saved");
     setFinalizedBatch((current) => [
       ...current.filter(
         (item) =>
@@ -846,6 +849,7 @@ export function DocumentPrivacyPanel({
             <Button variant="primary"
               type="button"
               disabled={batchFinalizing}
+              data-help-target="privacy-retry"
               onClick={() => void finalizeBatch()}
             >
               {batchFinalizing
