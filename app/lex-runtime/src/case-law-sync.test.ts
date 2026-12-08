@@ -3,7 +3,10 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
+import { setSnRepositoryRetryDelays } from "./case-law-verifier.js";
 import { searchLocalDatabase } from "./case-law-search.js";
+// The repository is asked again after a failure; no pause in tests.
+setSnRepositoryRetryDelays([0, 0]);
 import { DISCIPLINARY_NOT_PUBLISHED, DISCIPLINARY_SEEDS, SyncContext, disciplinarySeedAdapter, runAdapter, snAdapter, sourceBodies, spAdapter, spSearchUrl, wsdAdapter, type SyncFetch } from "./case-law-sync.js";
 
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-")));
