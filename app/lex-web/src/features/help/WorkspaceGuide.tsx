@@ -119,8 +119,39 @@ function position(element?: HTMLElement): CSSProperties {
   return { "--target-x": left + "px", "--target-y": top + "px", "--target-w": width + "px", "--target-h": height + "px" } as CSSProperties;
 }
 
+type Box = { left: number; top: number; right: number; bottom: number };
+const MARGIN = 12;
+const overlaps = (a: Box, b: Box) => a.left < b.right + MARGIN && b.left < a.right + MARGIN && a.top < b.bottom + MARGIN && b.top < a.bottom + MARGIN;
+
+/**
+ * Miejsce karty przewodnika, które nie zasłania wskazanego elementu ani pola, w którym użytkownik
+ * pracuje: z prawej, z lewej, pod, nad; inaczej wolny róg ekranu (najpierw prawy dolny).
+ */
+function placeCard(avoid: Box[], width: number, height: number): CSSProperties {
+  const fits = (box: Box) => box.left >= 8 && box.top >= 8 && box.right <= innerWidth - 8 && box.bottom <= innerHeight - 8;
+  const free = (box: Box) => fits(box) && !avoid.some((other) => overlaps(box, other));
+  const at = (left: number, top: number): Box => ({ left, top, right: left + width, bottom: top + height });
+  const target = avoid[0];
+  const clampX = (x: number) => Math.max(8, Math.min(x, innerWidth - width - 8));
+  const clampY = (y: number) => Math.max(8, Math.min(y, innerHeight - height - 8));
+  // Najpierw z boku: formularz biegnie w dół, więc karta pod polem zasłaniałaby kolejne pola.
+  const candidates: Box[] = target ? [
+    at(target.right + MARGIN, clampY(target.top)),
+    at(target.left - width - MARGIN, clampY(target.top)),
+    at(clampX(target.left), target.bottom + MARGIN),
+    at(clampX(target.left), target.top - height - MARGIN),
+  ] : [];
+  candidates.push(
+    at(innerWidth - width - 8, innerHeight - height - 8),
+    at(8, innerHeight - height - 8),
+    at(innerWidth - width - 8, 8),
+    at(8, 8),
+  );
+  const chosen = candidates.find(free) ?? candidates.find((box) => fits(box) && (!target || !overlaps(box, target))) ?? candidates[candidates.length - 4]!;
+  return { left: chosen.left, top: chosen.top, right: "auto", bottom: "auto" };
+}
+
 function GuideLayer({ run, move, close, explore, back }: { explore: (items: TourItem[]) => void; back: () => void; run: Run; move: (index: number) => void; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
   const viewing = "items" in run;
@@ -131,13 +162,6 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
   const [assistantUnavailable, setAssistantUnavailable] = useState(false);
   const card = useRef<HTMLElement>(null);
   const [cardPosition, setCardPosition] = useState<CSSProperties>({});
-
-  useEffect(() => {
-    const node = dialog.current;
-    if (!node || !viewing) return;
-    node.showModal();
-    return () => node.close();
-  }, [viewing]);
 
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -157,20 +181,17 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
       previous = available;
       setPresent(Boolean(available));
       setAssistantUnavailable(Boolean(find('[data-help-target="assistant-unavailable"]')));
-      const bounds = available?.getBoundingClientRect();
-      if (bounds && card.current) {
+      if (card.current) {
+        // Przewodnik nie blokuje ekranu: karta omija wskazany element i pole, w którym użytkownik pracuje.
+        const avoid: Box[] = [];
+        if (available) avoid.push(available.getBoundingClientRect());
+        const active = document.activeElement;
+        if (active instanceof HTMLElement && active !== document.body && !card.current.contains(active) && active !== available) {
+          avoid.push(active.getBoundingClientRect());
+        }
         const { width, height } = card.current.getBoundingClientRect();
-        const clamp = (value: number, max: number) => Math.max(8, Math.min(value, max - 8));
-        const right = bounds.right + 12;
-        const left = bounds.left - width - 12;
-        const below = bounds.bottom + height + 20 <= innerHeight;
-        const above = bounds.top - height >= 20;
-        const beside = !below && !above && (right + width + 8 <= innerWidth || left >= 8);
-        const x = beside ? (right + width + 8 <= innerWidth ? right : left) : bounds.left;
-        const y = beside ? bounds.top : below ? bounds.bottom + 12 : bounds.top - height - 12;
-        setCardPosition({ left: clamp(x, innerWidth - width), top: clamp(y, innerHeight - height), right: "auto", bottom: "auto" });
-      } else {
-        setCardPosition({});
+        const next = placeCard(avoid, width, height);
+        setCardPosition((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
       }
       setGeometry((old) => {
         const next = position(available);
@@ -188,6 +209,7 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
     if (anchor) resize.observe(anchor);
     window.addEventListener("resize", queue);
     window.addEventListener("scroll", queue, true);
+    document.addEventListener("focusin", queue);
     const observer = new MutationObserver(queue);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["open", "hidden", "class", "aria-expanded"] });
     return () => {
@@ -197,6 +219,7 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
       cancelAnimationFrame(frame);
       window.removeEventListener("resize", queue);
       window.removeEventListener("scroll", queue, true);
+      document.removeEventListener("focusin", queue);
     };
   }, [raw, viewing]);
 
@@ -222,13 +245,13 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
       </div>
     </section>
   </>;
-  return createPortal(viewing ? (
-    <dialog key="tour" ref={dialog} className="lx-guide-layer lx-guide-viewing" data-guide-ui aria-labelledby={id}
-      onCancel={(event) => { event.preventDefault(); close(); }}>{content}</dialog>
-  ) : (
-    <aside key="task" className="lx-guide-layer lx-guide-task" data-guide-ui aria-label={t("Pomoc podczas pracy")}
-      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) close(); }}>{content}</aside>
-  ), document.body);
+  // Oprowadzanie i przewodnik zadania nie blokują ekranu: warstwa przepuszcza kliknięcia, wskazany element
+  // jest oznaczony ramką, a w trakcie można pracować na polach (bez okna modalnego i szarego tła).
+  return createPortal(
+    <aside key={viewing ? "tour" : "task"} className={`lx-guide-layer ${viewing ? "lx-guide-viewing" : "lx-guide-task"}`} data-guide-ui
+      aria-label={viewing ? undefined : t("Pomoc podczas pracy")} aria-labelledby={viewing ? id : undefined}
+      onKeyDown={(event) => { if (event.key === "Escape" && !event.defaultPrevented) close(); }}>{content}</aside>,
+    document.body);
 }
 
 export function WorkspaceGuide({ surface, professional, account, openPleading, firstSteps }: { firstSteps?: FirstStepsActions; surface: string; professional?: boolean; account?: string; openPleading?: () => void }) {

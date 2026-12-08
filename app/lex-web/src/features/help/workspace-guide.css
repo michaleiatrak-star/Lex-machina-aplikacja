@@ -51,7 +51,7 @@
   color: var(--lx-ink);
 }
 .lx-guide-layer::backdrop { background: transparent; }
-.lx-guide-task { pointer-events: none; }
+.lx-guide-task, .lx-guide-viewing { pointer-events: none; }
 .lx-guide-spotlight {
   position: fixed;
   top: var(--target-y);
@@ -62,8 +62,8 @@
   border-radius: var(--lx-radius-control);
   pointer-events: none;
 }
-.lx-guide-viewing .lx-guide-spotlight { box-shadow: 0 0 0 200vmax rgb(0 0 0 / 55%); }
-.lx-guide-viewing:not(:has(.lx-guide-spotlight)) { background: rgb(0 0 0 / 55%); }
+/* Bez przyciemniania ekranu: wskazany element dostaje ramkę i poświatę, reszta zostaje dostępna. */
+.lx-guide-spotlight { box-shadow: 0 0 0 4px color-mix(in srgb, var(--lx-focus) 30%, transparent); }
 .lx-guide-card {
   position: absolute;
   inset-inline-end: 12px;

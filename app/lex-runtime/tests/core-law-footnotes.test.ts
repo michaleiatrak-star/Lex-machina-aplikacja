@@ -7,7 +7,7 @@ import {
   noteDate,
   stripTrailingHeadings
 } from "../src/core-law-footnotes.js";
-import { joinLineItems } from "../src/pdf-text-extractor.js";
+import { documentBodySize, joinLineItems } from "../src/pdf-text-extractor.js";
 
 // Jak KP t.j. 2026/1245, art. 94: pkt 2b w dwóch brzmieniach, pkt 2c dodany, data w odnośniku 6.
 const NOTES = {
@@ -164,5 +164,57 @@ describe("zapis pdf.js 4.x w przypisach i znacznikach", () => {
     };
     const text = "Art. 505. § 1. 5 ) Odpis wyroku nakazowego doręcza się. 6 ) Kopię wyroku nakazowego doręcza się.\n§ 2. Pouczenie.";
     expect(articleWording(text, notes, "2026-10-27").unresolved).toBe(true);
+  });
+
+  it("własna data jednostki po średniku, nie data ustawy zmieniającej (KC t.j. 2026/795, art. 860 § 3–4)", () => {
+    const notes = {
+      "13": "Dodany przez art. 2 ustawy z dnia 13 marca 2026 r. o zmianie ustawy o CEIDG (Dz. U. poz. 507) , która wejdzie w życie z dniem 14 października 2026 r. ; wejdzie w życie z dniem 1 listopada 2028 r."
+    };
+    expect(noteDate(notes["13"], notes)).toBe("2028-11-01");
+    const text = "Art. 860. § 1. Umowa.\n§ 2. Pismo.\n§ 3. 13 ) Wzór umowy.\n§ 4. 13 ) System CEIDG.";
+    const wording = articleWording(text, notes, "2026-12-08");
+    expect(wording.text).not.toContain("§ 3.");
+    expect(wording.pending.map((p) => p.from)).toEqual(["2028-11-01", "2028-11-01"]);
+  });
+
+  it("sam „Wejdzie w życie z dniem …” odkłada jednostkę (KPC t.j. 2026/468, art. 125¹ § 2)", () => {
+    const notes = { "19": "Wejdzie w życie z dniem 1 marca 2027 r." };
+    const text = "Art. 125 [ 1 ] . § 1. Portal.\n§ 2. 19 ) Adwokat wnosi:\n1) zgłoszenie;\n§ 3. Sąd Najwyższy.";
+    const now = articleWording(text, notes, "2026-12-08");
+    expect(now.text).not.toContain("Adwokat");
+    expect(now.text).toContain("§ 3. Sąd Najwyższy.");
+    expect(articleWording(text, notes, "2027-03-01").text).toContain("Adwokat");
+  });
+
+  it("znacznik drugiego brzmienia za „(uchylony)” paruje brzmienia (u.k.s.c. t.j. 2025/1228, art. 103)", () => {
+    const notes = {
+      "3": "W brzmieniu ustalonym przez art. 1 pkt 1 ustawy z dnia 25 lipca 2025 r. (Dz. U. poz. 1157), która wejdzie w życie z dniem 23 września 2025 r.",
+      "8": "W tym brzmieniu obowiązuje do wejścia w życie zmiany, o której mowa w odnośniku 9.",
+      "9": "W brzmieniu ustalonym przez art. 1 pkt 2 lit. a ustawy, o której mowa w odnośniku 3.",
+      "10": "Obowiązuje do wejścia w życie zmiany, o której mowa w odnośniku 11.",
+      "11": "Przez art. 1 pkt 2 lit. b ustawy, o której mowa w odnośniku 3."
+    };
+    const text = "Art. 103. 1. Zwolnienie.\n2. 8 ) Spółka handlowa.\n2. 9 ) Spółka osobowa.\n3. 10 ) Skarb Państwa.\n3. (uchylony) 11 )";
+    const wording = articleWording(text, notes, "2026-12-08");
+    expect(wording.unresolved).toBe(false);
+    expect(wording.text.trim()).toBe("Art. 103. 1. Zwolnienie.\n2. Spółka osobowa.\n3. (uchylony)");
+  });
+
+  it("strona, na której przypis przeważa nad treścią: czcionka treści z dokumentu (KP t.j. 2026/1245 s. 4–5)", () => {
+    const item = (str: string, size: number, eol = true) => ({ str, transform: [size, 0, 0, size, 0, 0], width: 0, hasEOL: eol });
+    const page4 = [item("USTAWA z dnia 26 czerwca 1974 r. Kodeks pracy 1 )", 10), ...Array.from({ length: 6 }, (_, i) => item(`${i ? `${i}) dyrektywy` : "1 ) Niniejsza ustawa"} ${"x".repeat(60)}`, 9))];
+    const page5 = [item(`Art. 3 [ 1 ] . § 1. Za pracodawcę ${"t".repeat(300)}`, 10), ...Array.from({ length: 8 }, (_, i) => item(`${i + 21}) dyrektywy ${"x".repeat(80)}`, 9))];
+    const body = documentBodySize([page4, page5]);
+    expect(body).toBe(9);
+    const doc = documentBodySize([page4, page5, [item("t".repeat(2000), 10)]]);
+    expect(doc).toBe(10);
+    const { pages, footnotes } = extractPageFootnotes([joinLineItems(page4, true, doc), joinLineItems(page5, true, doc)]);
+    expect(pages[1]).not.toContain("dyrektywy");
+    expect(footnotes["1"]).toContain("28) dyrektywy");
+  });
+
+  it("tabela drobnym drukiem bez znacznika odnośnika w treści zostaje (strona głównie małej czcionki)", () => {
+    const { pages } = extractPageFootnotes(["Załącznik nr 2", "\u20631) Pozycja pierwsza", "\u20632) Pozycja druga"].join("\n").split("\n\n"));
+    expect(pages[0]).toContain("1) Pozycja pierwsza");
   });
 });
