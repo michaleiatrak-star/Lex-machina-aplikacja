@@ -2,6 +2,7 @@
 // per-act relations check every day. An act whose own record, consolidated text or amending acts
 // changed is checked now; every act is still checked in full once a week.
 import type { CoreLawFetch } from "./core-law-index.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 const ELI_API = "https://api.sejm.gov.pl/eli";
 const PAGE = 500;
@@ -26,7 +27,7 @@ export async function fetchEliChanges(since: string, fetcher: CoreLawFetch, time
   const items: EliChangedAct[] = [];
   for (let page = 0; page < MAX_PAGES; page += 1) {
     const url = `${ELI_API}/changes/acts?since=${encodeURIComponent(since)}&limit=${PAGE}&offset=${page * PAGE}`;
-    const reply = await fetcher(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
+    const reply = await withEliMirror(fetcher as never)(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(timeoutMs) });
     if (!reply.ok) throw new Error(`ELI_CHANGES_HTTP_${reply.status}`);
     const body = (await reply.json()) as { items?: EliChangedAct[]; totalCount?: number };
     if (!Array.isArray(body.items)) throw new Error("ELI_CHANGES_FORMAT");

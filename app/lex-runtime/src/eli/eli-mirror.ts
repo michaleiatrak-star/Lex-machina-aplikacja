@@ -1,0 +1,63 @@
+// Drugi urzędowy host API ELI (portal eli.gov.pl): ten sam JSON i te same pliki co
+// api.sejm.gov.pl/eli (sprawdzone 2026-12-08: metryka, /references, /search, text.pdf,
+// text.html). api.sejm.gov.pl potrafi odpowiedzieć odmową zapory F5 („Request Rejected”,
+// HTML 200 zamiast JSON). Wtedy to samo zapytanie idzie do eli.gov.pl. Zwykłe zapytanie,
+// bez podszywania się: drugi publikator, nie obejście zapory.
+
+export const ELI_PRIMARY = "https://api.sejm.gov.pl/eli";
+export const ELI_MIRROR = "https://eli.gov.pl/api";
+const STICKY_MS = 600_000;
+const REJECTED = /Request Rejected|The requested URL was rejected|TSPD_101/iu;
+
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+
+// Stan przełączenia osobno dla każdego fetchera (globalny fetch aplikacji ma jeden wspólny).
+const mirrorUntil = new WeakMap<FetchLike, number>();
+
+export function resetEliMirror(fetcher?: FetchLike): void {
+  if (fetcher) mirrorUntil.delete(fetcher);
+}
+
+/** Ta sama ścieżka na zapasowym hoście albo null dla adresu spoza API ELI. */
+export function eliMirrorUrl(url: string): string | null {
+  return url.startsWith(`${ELI_PRIMARY}/`) ? ELI_MIRROR + url.slice(ELI_PRIMARY.length) : null;
+}
+
+/** Odmowa zapory, a nie dane, brak aktu ani zwykła awaria: strona F5 (dowolny status) albo HTML
+ * zamiast JSON. Puste 403/503 obsługuje dalej istniejąca logika (pauza po odmowach). */
+async function rejected(response: Response, url: string): Promise<boolean> {
+  const type = response.headers?.get?.("content-type") ?? "";
+  if (!/text\/html/iu.test(type)) return false;
+  const head = await response.clone().text().then((text) => text.slice(0, 30_000), () => "");
+  if (head.length < 60_000 && REJECTED.test(head)) return true;
+  // HTML pod adresem JSON-owym (metryka, /references, /search, /changes) to strona zapory, nie dane.
+  return response.ok && !/\/text\.(html|pdf)$|\/text\/[A-Z]\//u.test(new URL(url).pathname);
+}
+
+/** fetch po API ELI: najpierw api.sejm.gov.pl, przy odmowie zapory eli.gov.pl (lepko 10 min). */
+export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now): FetchLike {
+  return async (url, init) => {
+    const mirror = eliMirrorUrl(url);
+    if (!mirror) return fetcher(url, init);
+    const order = now() < (mirrorUntil.get(fetcher) ?? 0) ? [mirror, url] : [url, mirror];
+    let failure: unknown = null;
+    let last: Response | null = null;
+    for (const candidate of order) {
+      let response: Response | null = null;
+      try {
+        response = await fetcher(candidate, init);
+      } catch (error) {
+        if (init?.signal?.aborted) throw error;
+        failure = error;
+      }
+      if (response && !(await rejected(response, candidate))) {
+        if (candidate === mirror) mirrorUntil.set(fetcher, now() + STICKY_MS);
+        else if (order[0] === mirror) mirrorUntil.delete(fetcher);
+        return response;
+      }
+      last = response ?? last;
+    }
+    if (last) return last;
+    throw failure;
+  };
+}

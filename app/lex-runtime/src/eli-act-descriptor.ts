@@ -3,6 +3,7 @@ import { resolveActByTitle } from "./core-law-verification.js";
 import { eliLinks } from "./core-law-index.js";
 import { searchStems } from "./core-law-search.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 /**
  * Akt spoza rejestru KC/KPC/KK/KPK jako deskryptor dla weryfikacji w źródle (Sejm ELI):
@@ -19,7 +20,7 @@ const TITLE_MATCH_MIN = 0.75;
 type EliFetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 async function eliJson(fetcher: EliFetch, path: string): Promise<unknown> {
-  const response = await fetcher(`${ELI_ACTS}/${path}`, {
+  const response = await withEliMirror(fetcher)(`${ELI_ACTS}/${path}`, {
     headers: {
       Accept: "application/json",
       "User-Agent": "LexMachina-eli-act-descriptor/1.0"

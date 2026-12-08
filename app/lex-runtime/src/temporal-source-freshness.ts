@@ -14,6 +14,7 @@ import {
 import type {
   LegalActDescriptor
 } from "./legal-act-resolver.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 export type TemporalFreshnessStatus =
   | "CURRENT"
@@ -256,7 +257,7 @@ async function json(
   fetcher: EliFetch,
   url: string
 ): Promise<unknown> {
-  const response = await fetcher(url, {
+  const response = await withEliMirror(fetcher)(url, {
     method: "GET",
     redirect: "error",
     signal: AbortSignal.timeout(ELI_REQUEST_TIMEOUT_MS),
@@ -419,7 +420,7 @@ async function fetchAmendmentBody(
     let response: Response;
     try {
       response =
-        await fetcher(
+        await withEliMirror(fetcher)(
           htmlUrl,
           {
             method: "GET",
@@ -453,7 +454,7 @@ async function fetchAmendmentBody(
     let response: Response;
     try {
       response =
-        await fetcher(
+        await withEliMirror(fetcher)(
           pdfUrl,
           {
             method: "GET",

@@ -8,6 +8,7 @@
 // kept in the catalogue file after every batch.
 import fs from "node:fs";
 import path from "node:path";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 export const ELI_CATALOG_API = "https://api.sejm.gov.pl/eli";
 export const CATALOG_REFRESH_MS = 24 * 60 * 60 * 1000;
@@ -181,7 +182,7 @@ export async function refreshEliCatalog(args: {
     if (gap) await new Promise((resolve) => setTimeout(resolve, gap));
     for (let attempt = 1; ; attempt += 1) {
       try {
-        const response = await fetcher(url, { signal: AbortSignal.timeout(60_000) });
+        const response = await withEliMirror(fetcher as never)(url, { signal: AbortSignal.timeout(60_000) });
         if (response.status === 404) return null;
         if (!response.ok) throw new Error(`ELI_HTTP_${response.status}`);
         return await response.json();
