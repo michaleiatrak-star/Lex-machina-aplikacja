@@ -419,3 +419,20 @@ describe("EUREKA and UODO: the document's fate (jamarpl21/prawo-pl-eli)", () => 
     expect(review.keywords[2]).toMatch(/^skarga oddalona 2023-09-19/u);
   });
 });
+
+describe("odnawianie połączenia co 5 minut (user 2026-12-08)", () => {
+  it("przerwane połączenie i zawieszenie to przebieg do ponowienia; zawieszony przebieg kończy się po limicie", async () => {
+    const { interruptedRun, runAdapter, RUN_STALLED } = await import("./case-law-sync.js");
+    const { CaseLawDatabase } = await import("./case-law-db.js");
+    const os = await import("node:os");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    expect(interruptedRun("fetch failed (UND_ERR_SOCKET)")).toBe(true);
+    expect(interruptedRun(RUN_STALLED)).toBe(true);
+    expect(interruptedRun("RPO_LIST_EMPTY: strona listy")).toBe(false);
+    const db = new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-stall-")));
+    const hung = { source: "TK", label: "test", progress: () => "", run: () => new Promise<void>(() => undefined) } as never;
+    const run = await runAdapter(hung, db, (async () => new Response("")) as never, 10, 0, () => new Date(), null, null, 50);
+    expect(run.error).toMatch(/RUN_STALLED/u);
+  });
+});

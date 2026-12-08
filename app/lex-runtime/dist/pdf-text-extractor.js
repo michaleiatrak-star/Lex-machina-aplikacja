@@ -24,18 +24,35 @@ const SMALL_LINE_RATIO = 0.93;
  * markSmall: wiersze, których największa czcionka jest wyraźnie mniejsza od czcionki treści
  * strony, dostają na początku SMALL_LINE_MARK.
  */
-export function joinLineItems(items, markSmall = false) {
+function sizeWeights(items, into = new Map()) {
+    for (const raw of items) {
+        const item = raw;
+        if (typeof item.str !== "string" || !Array.isArray(item.transform))
+            continue;
+        const size = Math.round(Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0) * 10) / 10;
+        into.set(size, (into.get(size) ?? 0) + item.str.trim().length);
+    }
+    return into;
+}
+const heaviest = (weight) => [...weight.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+/** Czcionka treści całego dokumentu: rozmiar o największej liczbie znaków we wszystkich stronach. */
+export function documentBodySize(pages) {
+    const weight = new Map();
+    for (const items of pages)
+        sizeWeights(items, weight);
+    return heaviest(weight);
+}
+// Strona, na której przypis jest dłuższy od treści (KP DU/2026/1245 s. 5: lista dyrektyw z odnośnika 1
+// 4023 znaki 9 pt wobec 776 znaków treści 10 pt), wzięłaby przypis za treść. Czcionka treści dokumentu
+// obowiązuje na stronie, gdy jest na niej co najmniej tyle znaków tej czcionki (KP s. 4: sam tytuł ustawy,
+// 68 znaków, nad początkiem odnośnika 1); strona bez treści w tej czcionce zachowuje własną. Tabelę
+// złożoną drobniej chroni extractPageFootnotes (odnośnik tylko ze znacznikiem w treści powyżej).
+const DOCUMENT_BODY_MIN_CHARS = 40;
+export function joinLineItems(items, markSmall = false, documentBody = 0) {
     if (markSmall) {
-        // Czcionka treści: rozmiar o największej liczbie znaków na stronie.
-        const weight = new Map();
-        for (const raw of items) {
-            const item = raw;
-            if (typeof item.str !== "string" || !Array.isArray(item.transform))
-                continue;
-            const size = Math.round(Math.hypot(item.transform[2] ?? 0, item.transform[3] ?? 0) * 10) / 10;
-            weight.set(size, (weight.get(size) ?? 0) + item.str.trim().length);
-        }
-        const body = [...weight.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+        // Czcionka treści: rozmiar o największej liczbie znaków na stronie (albo w dokumencie, patrz wyżej).
+        const weight = sizeWeights(items);
+        const body = documentBody > 0 && (weight.get(documentBody) ?? 0) >= DOCUMENT_BODY_MIN_CHARS ? documentBody : heaviest(weight);
         // Największa czcionka każdego wiersza; wiersze dzieli hasEOL, jak przy składaniu tekstu.
         const lines = [0];
         for (const raw of items) {
@@ -144,11 +161,23 @@ export class LocalPdfTextExtractor {
             }
             const chunks = [];
             let textChars = 0;
+            // Przy znaczeniu drobnego druku czcionka treści liczona z całego dokumentu (joinLineItems):
+            // strony czytane raz, przed składaniem wierszy.
+            const markSmall = this.options.lines === true && this.options.markSmallLines === true;
+            const pageContents = [];
+            if (markSmall) {
+                for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
+                    pageContents.push(await (await document.getPage(pageNumber)).getTextContent());
+                }
+            }
+            const documentBody = markSmall ? documentBodySize(pageContents.map((content) => content.items)) : 0;
             for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
                 const page = await document.getPage(pageNumber);
-                const content = await page.getTextContent();
+                const content = markSmall
+                    ? pageContents[pageNumber - 1]
+                    : await page.getTextContent();
                 const pageText = this.options.lines
-                    ? joinLineItems(content.items, this.options.markSmallLines === true)
+                    ? joinLineItems(content.items, markSmall, documentBody)
                         .replace(/[ \t]+/g, " ")
                         .replace(/ *\n */g, "\n")
                         .trim()

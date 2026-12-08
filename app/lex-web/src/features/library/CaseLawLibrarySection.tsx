@@ -16,6 +16,7 @@ import {
   type CaseLawServerStatus, buildCaseLawSource, resetCaseLawSource, runCaseLawSource } from "../../api.js";
 import { CASE_RANGE_PRESETS, rangeForPreset, type CaseRangePreset } from "../cases/CaseAccessAdminPanel.js";
 import { LawSourceVerification } from "./LawSourceVerification.js";
+import { CheckWindowVerification } from "./CheckWindowVerification.js";
 import { SnVerification } from "./SnVerification.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
@@ -90,10 +91,11 @@ const SP_VERIFICATION = {
 
 const SESSION_SOURCES: Record<string, { verification: typeof RPO_VERIFICATION; button: string }> = {
   SP: { verification: SP_VERIFICATION, button: N_("Zweryfikuj w Portalu Orzeczeń") },
-  NIL: { verification: NIL_VERIFICATION, button: N_("Otwórz folder NIL") },
-  RPO: { verification: RPO_VERIFICATION, button: N_("Otwórz BIP RPO") },
-  RF: { verification: RF_VERIFICATION, button: N_("Otwórz stronę RF") }
+  NIL: { verification: NIL_VERIFICATION, button: N_("Otwórz folder NIL") }
 };
+
+// Imperva's check passed in the system browser's window (runtime eli/checked-source-fetcher.ts).
+const CHECK_WINDOW_SOURCES: Record<string, string> = { RPO: RPO_VERIFICATION.label, RF: RF_VERIFICATION.label };
 
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
@@ -147,7 +149,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
   useEffect(() => {
     if (!admin || sessionWindow || !server || server.active) return;
     const blocked = server.sources.find(
-      (item) => item.building && item.lastRun?.waiting && (item.source === "SN" || SESSION_SOURCES[item.source]) && !autoOpened.includes(item.source)
+      (item) => item.building && item.lastRun?.waiting && (item.source === "SN" || SESSION_SOURCES[item.source] || CHECK_WINDOW_SOURCES[item.source]) && !autoOpened.includes(item.source)
     );
     if (!blocked) return;
     setAutoOpened((current) => [...current, blocked.source]);
@@ -550,6 +552,18 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                             {t("Zweryfikuj w sn.pl")}
                           </Button>
                         )
+                      ) : null}
+                      {CHECK_WINDOW_SOURCES[item.source] && admin && !server.active ? (
+                        <CheckWindowVerification
+                          source={item.source}
+                          label={CHECK_WINDOW_SOURCES[item.source]!}
+                          autoStart={autoOpened.includes(item.source)}
+                          onVerified={() => {
+                            setSessionWindow("");
+                            if (item.building) build(item.source, false);
+                            void load(query);
+                          }}
+                        />
                       ) : null}
                       {SESSION_SOURCES[item.source] ? (
                         sessionWindow === item.source ? (

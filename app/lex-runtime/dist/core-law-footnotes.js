@@ -39,6 +39,15 @@ export function extractPageFootnotes(pageTexts) {
         // Mały druk na dole bez numeru odnośnika i bez otwartego przypisu (np. tabela) zostaje w treści.
         if (!block.length || (!numbered && open === null))
             return page.replaceAll(SMALL_LINE_MARK, "");
+        // Strona głównie drobnym drukiem (tytuł ustawy nad długim odnośnikiem 1, KP t.j. 2026/1245 s. 4,
+        // albo tabela): blok jest odnośnikiem, gdy jego numer ma znacznik w treści powyżej („Kodeks pracy 1 )”);
+        // wiersz tabeli „1) Pozycja” bez takiego znacznika zostaje w treści.
+        if (open === null && block.length * 2 > lines.filter((line) => line.trim()).length) {
+            const first = block.map((line) => NOTE_START_SMALL.exec(line)?.[1]).find((number) => number !== undefined);
+            const above = lines.slice(0, start).join("\n").replaceAll(SMALL_LINE_MARK, "");
+            if (first === undefined || !new RegExp(`(?<![\\p{L}\\d])${first} ?\\)`, "u").test(above))
+                return page.replaceAll(SMALL_LINE_MARK, "");
+        }
         let current = NOTE_START_SMALL.test(block[0]) ? null : open;
         for (const line of block) {
             const number = NOTE_START_SMALL.exec(line)?.[1];
@@ -149,12 +158,13 @@ const MONTHS = {
 };
 /** Data z „wejdzie w życie z dniem 28 października 2026 r.” (ISO); null, gdy jej nie ma. */
 export function futureDate(note) {
-    const match = /wejd(?:zie|ą) w życie z dniem (\d{1,2}) (\p{L}+) (\d{4}) r\./u.exec(note);
+    const match = /[Ww]ejd(?:zie|ą) w życie z dniem (\d{1,2}) (\p{L}+) (\d{4}) r\./u.exec(note);
     const month = match ? MONTHS[match[2].toLocaleLowerCase("pl")] : undefined;
     if (!match || !month)
         return null;
     return `${match[3]}-${String(month).padStart(2, "0")}-${match[1].padStart(2, "0")}`;
 }
+const ACT_ENTRY_CLAUSE = /któr[aey] (?:weszł[ay]|wchodzi|wchodzą|wejdzie|wejdą) w życie z dniem \d{1,2} \p{L}+ \d{4} r\./gu;
 /**
  * Data wejścia w życie zmiany z odnośnika; „ustawy, o której mowa w odnośniku 6” prowadzi do
  * daty podanej w odnośniku 6 (najwyżej 3 odesłania).
@@ -166,8 +176,12 @@ export function noteDate(note, footnotes, depth = 0) {
     const act = depth > 0 ? /któr[aey] (?:weszł[ay]|wchodzi|wchodzą|wejdzie|wejdą) w życie z dniem (\d{1,2} \p{L}+ \d{4} r\.)/u.exec(note)?.[1] : undefined;
     if (act)
         return futureDate(`wejdzie w życie z dniem ${act}`);
+    // Własna data jednostki przed datą ustawy zmieniającej: „Dodany przez art. 2 ustawy …, która wejdzie
+    // w życie z dniem 14 października 2026 r.; wejdzie w życie z dniem 1 listopada 2028 r.” (KC t.j.
+    // 2026/795, art. 860 § 3–4) obowiązuje od 1.11.2028, nie od dnia wejścia w życie ustawy.
+    const own = depth === 0 ? futureDate(note.replace(ACT_ENTRY_CLAUSE, "")) : null;
     // „wejdzie w życie z dniem …” (zmiana przyszła w dniu t.j.) albo „weszła w życie z dniem …”.
-    const direct = futureDate(note) ?? futureDate(note.replace(/weszł[ay] w życie/u, "wejdzie w życie"));
+    const direct = own ?? futureDate(note) ?? futureDate(note.replace(/weszł[ay] w życie/u, "wejdzie w życie"));
     if (direct || depth >= 3)
         return direct;
     const next = /o której mowa w odnośniku (\d{1,3})/u.exec(note)?.[1];
@@ -251,7 +265,10 @@ export function articleWording(markedText, footnotes, today) {
         if (until) {
             const next = units.slice(index + 1).find((other) => other.level <= unit.level);
             const from = noteDate(footnotes[until] ?? "", footnotes);
-            if (!from || !next || next.note !== until) {
+            // Znacznik drugiego brzmienia bywa za treścią, nie przy numerze: „3. (uchylony) 11 )” (u.k.s.c.
+            // t.j. 2025/1228, art. 103 ust. 3).
+            const pairs = next !== undefined && (next.note === until || [...(lines[next.start] ?? "").matchAll(NOTE_MARKER)].some((match) => match[1] === until));
+            if (!from || !next || !pairs) {
                 unresolved = true;
                 return;
             }
@@ -264,7 +281,9 @@ export function articleWording(markedText, footnotes, today) {
             void keep;
             return;
         }
-        if (/^Dodan[yaei]\b/u.test(note)) {
+        // „Dodany …, która wejdzie w życie …” i sam „Wejdzie w życie z dniem 1 marca 2027 r.” (KPC t.j.
+        // 2026/468, art. 125¹ § 2): jednostka drukowana z wyprzedzeniem nie należy do brzmienia obowiązującego.
+        if (/^(?:Dodan[yaei]\b|Wejd(?:zie|ą) w życie)/u.test(note)) {
             const from = noteDate(note, footnotes);
             if (from && today < from) {
                 for (let line = unit.start; line < unit.end; line += 1)

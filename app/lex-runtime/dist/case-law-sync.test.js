@@ -309,9 +309,10 @@ describe("NIL: PDF z podglądu przez OCR", () => {
     });
 });
 describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
-    it("RPO bez sesji czeka; sygnatury URE i RPO rozpoznawane", async () => {
+    it("RPO za kontrolą Imperva czeka na weryfikację; sygnatury URE i RPO rozpoznawane", async () => {
         const { rpoAdapter, runAdapter, authoritySignature } = await import("./case-law-sync.js");
-        const run = await runAdapter(rpoAdapter, database(), (async () => { throw new Error("bez sesji nic nie pobieramy"); }), 10, 0, now);
+        const check = '<html><body><iframe src="/_Incapsula_Resource?SWUDNSAI=31">Request unsuccessful. Incapsula incident ID: 1</iframe></body></html>';
+        const run = await runAdapter(rpoAdapter, database(), (async () => new Response(check, { status: 200, headers: { "content-type": "text/html" } })), 10, 0, now);
         expect(run.waiting).toMatch(/BIP RPO/u);
         expect(authoritySignature("(629 KB) Ciepło 289/2026 1 października 2026")).toBe("Ciepło 289/2026");
         expect(authoritySignature("EE 282/2025 23 grudnia 2025")).toBe("EE 282/2025");
@@ -335,6 +336,20 @@ describe("RPO na sesji użytkownika i sygnatury urzędów", () => {
         expect(ctx.waiting).toBeNull();
         expect(db.count("RPO")).toBe(1);
         expect(rpoAdapter.progress(db)).toMatch(/^pobrane w całości/u);
+    });
+    it("lista BIP RPO w blokach div.wynik: każda sprawa z sygnaturą i datą (2026-12-08: 4 z 5084)", async () => {
+        const { rpoListRows, rpoField } = await import("./case-law-sync.js");
+        const block = (n, sig, date) => `<div class="row mb-4 wynik" style="x">
+      <div class="col-md-2 mb-1">Adresat:</div><div class="col-md-10 mb-1"><b>Minister Zdrowia</b></div>
+      <div class="col-md-2 mb-1">Sygnatura:</div><div class="col-md-10 mb-1"><b>${sig}</b></div>
+      <div class="col-md-2 mb-1">Data sprawy:</div><div class="col-md-10 mb-1"><b>${date}</b></div>
+      <div class="col-md-2 mb-1">Opis sprawy:</div><div class="col-md-10 mb-1"><b>Wystąpienie w sprawie dostępu do leczenia.</b></div>
+      <div class="col-md-10 mb-1"><a href="index.php?sprawa=${n}">Zobacz całą sprawę</a></div></div>`;
+        const rows = rpoListRows(`<h3>Ilość odnalezionych wyników: 3</h3>${block(1, "V.7013.58.2014", "2014-10-02")}${block(2, "KMP.570.12.2020", "2026-11-26")}${block(3, "VII.501.1.2025", "2025-01-03")}`);
+        expect(rows).toHaveLength(3);
+        expect(rpoField(rows[1], "Sygnatura")).toBe("KMP.570.12.2020");
+        expect(rpoField(rows[1], "Data sprawy")).toBe("2026-11-26");
+        expect(rows[2]).toMatch(/sprawa=3/u);
     });
     it("RPO bez żadnego dokumentu nie jest „pobrane w całości” (user 2026-12-03)", async () => {
         const { rpoAdapter } = await import("./case-law-sync.js");
@@ -368,11 +383,11 @@ describe("KNF, UKE, RIO, KRRiT, RF: sygnatury i daty urzędów", () => {
         expect(authoritySignature("Garwolin (gmina) Uchwała Kolegium Nr 23.284.2026 z dnia 3 listopada 2026 r.")).toBe("Nr 23.284.2026");
         expect(authoritySignature("dr.wwm.6171.21.2026.91.PDF")).toBe("DR.WWM.6171.21.2026");
         expect(letterDate("PREZES UKE Warszawa, dnia 12 sierpnia 2026 r. DR.WWM.6171.21.2026 DECYZJA ... wniosku z dnia 9 listopada 2023 r.")).toBe("2026-08-12");
-        // The archive answers without the window; rf.gov.pl itself waits for the user's session.
+        // The archive answers directly; rf.gov.pl behind Imperva's check waits for its verification.
         const rfDb = database();
         const archive = (async (url) => {
             if (!url.startsWith("https://archiwum.rf.gov.pl/"))
-                throw new Error("bez sesji nic nie pobieramy z rf.gov.pl");
+                return new Response('<iframe src="/_Incapsula_Resource?SWUDNSAI=31">Request unsuccessful. Incapsula incident ID: 1</iframe>', { headers: { "content-type": "text/html" } });
             if (url.endsWith(".pdf"))
                 return new Response(new Uint8Array([1]), { headers: { "content-type": "application/pdf" } });
             return new Response('<a href="/wp-content/uploads/2023/12/Poglad-1.pdf">Istotny pogląd Rzecznika Finansowego</a>', { headers: { "content-type": "text/html" } });

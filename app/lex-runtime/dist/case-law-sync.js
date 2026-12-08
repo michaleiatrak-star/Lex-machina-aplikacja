@@ -10,6 +10,7 @@ import { zusAdapter } from "./case-law-zus.js";
 import { inflateRawSync } from "node:zlib";
 import { lawSourceSessionHeaders } from "./eli/law-source-sessions.js";
 import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-source-window-pages.js";
+import { checkedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
@@ -54,6 +55,11 @@ async function trustIntermediateOf(host) {
     tls.setDefaultCACertificates([...tls.getCACertificates("default"), pem]);
     return true;
 }
+/** A run that got no answer for this long is stopped and its build renews the connection. */
+export const STALL_MS = 5 * 60_000;
+/** The pause before an interrupted or stalled build connects again (user 2026-12-08: every 5 minutes). */
+export const RECONNECT_MS = 5 * 60_000;
+export const RUN_STALLED = "RUN_STALLED: brak odpowiedzi źródła przez 5 minut (zawieszone połączenie); odnowienie połączenia za 5 minut";
 export class SyncContext {
     db;
     fetcher;
@@ -77,9 +83,13 @@ export class SyncContext {
         this.now = now;
         this.ocr = ocr;
     }
+    /** Set when the run stalled (no answer for STALL_MS): it stops and the build renews the connection. */
+    halted = false;
+    /** When the last request ended or a document was stored (the stall check). */
+    lastActivity = Date.now();
     /** False once the run's request budget is spent: the adapter saves its state and returns. */
     get open() {
-        return this.requests < this.budget && !this.waiting;
+        return this.requests < this.budget && !this.waiting && !this.halted;
     }
     // Cookies per host: some portals (TK's IPO) answer only within a session they set by redirect.
     jars = new Map();
@@ -87,6 +97,8 @@ export class SyncContext {
     async get(url, init = {}) {
         if (this.requests > 0 && this.gapMs)
             await new Promise((resolve) => setTimeout(resolve, this.gapMs));
+        if (this.halted)
+            throw new Error(RUN_STALLED);
         this.requests += 1;
         let target = url;
         let request = init;
@@ -135,6 +147,7 @@ export class SyncContext {
         for (let attempt = 0;; attempt += 1) {
             try {
                 const response = await this.fetcher(target, { ...init, signal: AbortSignal.timeout(90_000) });
+                this.lastActivity = Date.now();
                 if (attempt < 2 && [429, 502, 503, 504].includes(response.status)) {
                     const after = Number(response.headers.get("retry-after"));
                     await new Promise((resolve) => setTimeout(resolve, Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : retryPauseMs(attempt)));
@@ -1689,7 +1702,7 @@ export const ureAdapter = {
 // ── RPO (bip.brpo.gov.pl): general submissions, on the session the user opened in the application ──
 export const RPO_HOST = "bip.brpo.gov.pl";
 const RPO_LIST = "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779";
-export const RPO_WAITING = "czeka na okno BIP RPO w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli BIP poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
+export const RPO_WAITING = "czeka na weryfikację BIP RPO: przeglądarka bez okna jej nie przeszła, więc otwarto okno przeglądarki (Edge/Chrome) z BIP RPO; po przejściu weryfikacji okno zamknie się samo, a pobieranie wznowi się samo (ponowienie co 5 minut)";
 // Imperva's check page. Imperva injects its /_Incapsula_Resource script into every page it protects,
 // the real ones too: that script alone made the passed RPO list a check page and the build waited for
 // the window forever (user 2026-12-05). A check page has the incident text, its SWUDNSAI frame or the
@@ -1702,12 +1715,22 @@ export const isImpervaPage = (html) => /Incapsula incident|_Incapsula_Resource\?
  * the browser renders it, which need not be the server's table).
  */
 export function rpoListRows(list) {
+    // The BIP's list (checked 2026-12-08): one <div class="row mb-4 wynik"> per case, 5084 on one page;
+    // the table and item split found 4 "rows" in it, so nearly all submissions were never read.
+    const cases = list.split(/<div\b[^>]*class="[^"]*\bwynik\b[^"]*"/iu).slice(1).filter((block) => /href="[^"#]*sprawa=\d+/u.test(block));
+    if (cases.length)
+        return cases.map((block) => block.slice(0, block.search(/href="[^"#]*sprawa=\d+[^>]*>[^<]*<\/a>/u) + 200));
     const rows = list.split(/<tr\b/iu).slice(1).filter((row) => /href="[^"#]+"/u.test(row));
     if (rows.length)
         return rows;
     return list.split(/<(?:li|article)\b/iu).slice(1)
         .map((block) => block.slice(0, block.search(/<\/(?:li|article)>/iu) > 0 ? block.search(/<\/(?:li|article)>/iu) : undefined))
         .filter((block) => /href="[^"#]*sprawy-generalne[^"#]*[?&/][^"#]*\d[^"#]*"/u.test(block) && plainText(block).trim().length > 20);
+}
+/** A field of a case in the list ("Sygnatura:", "Data sprawy:"): the bold value after its label. */
+export function rpoField(block, label) {
+    const value = new RegExp(`>\\s*${label}:\\s*</div>\\s*<div[^>]*>\\s*<b>([^<]+)</b>`, "u").exec(block)?.[1]?.trim();
+    return value || null;
 }
 export const rpoAdapter = {
     source: "RPO",
@@ -1722,15 +1745,13 @@ export const rpoAdapter = {
         return waiting ? `${base}; ${RPO_WAITING}` : base;
     },
     async run(ctx) {
-        // The window reads the pages itself when it is open (law-source-window-pages.ts); its cookies
-        // alone do not pass the check for the server's own requests.
-        const session = lawSourceSessionHeaders(RPO_HOST) ?? (windowPresent(RPO_HOST) ? {} : null);
+        // Imperva's check is passed by the system browser (eli/checked-source-fetcher.ts, as sn.pl): the
+        // requests go out on the session held for the source, or plain; the check's page means waiting.
+        const session = lawSourceSessionHeaders(RPO_HOST) ?? {};
         const wait = () => {
             ctx.waiting = RPO_WAITING;
             ctx.db.saveState("RPO:waiting", { at: ctx.now().toISOString() });
         };
-        if (!session)
-            return wait();
         try {
             const list = (await ctx.html(RPO_LIST, { headers: session })) ?? "";
             if (isImpervaPage(list))
@@ -1743,7 +1764,7 @@ export const rpoAdapter = {
             for (const row of rows) {
                 if (!ctx.open)
                     return;
-                const href = /href="([^"#]+)"/u.exec(row)?.[1];
+                const href = /href="([^"#]*sprawa=\d+[^"#]*)"/u.exec(row)?.[1] ?? /href="([^"#]+)"/u.exec(row)?.[1];
                 if (!href)
                     continue;
                 const url = new URL(href.replace(/&amp;/gu, "&"), RPO_LIST).toString();
@@ -1753,11 +1774,12 @@ export const rpoAdapter = {
                 const page = await ctx.html(url, { headers: session });
                 if (page && isImpervaPage(page))
                     return wait();
-                const main = page ? /<article\b[\s\S]*?<\/article>/u.exec(page)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(page)?.[0] ?? page : "";
+                // The case page has its text in <div id="content"> (no article or main element).
+                const main = page ? /<article\b[\s\S]*?<\/article>/u.exec(page)?.[0] ?? /<main\b[\s\S]*?<\/main>/u.exec(page)?.[0] ?? /<div\b[^>]*id="content"[\s\S]*?(?=<footer\b|$)/u.exec(page)?.[0] ?? page : "";
                 const text = main ? squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, ""))) : null;
                 ctx.store({
                     source: "RPO", sourceId: url, court: "Rzecznik Praw Obywatelskich", courtType: "AUTHORITY", division: null,
-                    signatures: [authoritySignature(summary) ?? summary.slice(0, 80)], date: (/(\d{4}-\d{2}-\d{2})/u.exec(summary)?.[1]) ?? numericDate(summary),
+                    signatures: [rpoField(row, "Sygnatura") ?? authoritySignature(summary) ?? summary.slice(0, 80)], date: rpoField(row, "Data sprawy") ?? (/(\d{4}-\d{2}-\d{2})/u.exec(summary)?.[1]) ?? numericDate(summary),
                     kind: "wystąpienie generalne", judges: [], keywords: [], legalBases: [], summary, url, modified: null
                 }, text ?? summary);
             }
@@ -1918,7 +1940,7 @@ export const RF_ARCHIVE_SEEDS = [
     { id: "rf-archiwum-poglady", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/istotne-poglady/przykladowe-istotne-poglady/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "istotny pogląd" },
     { id: "rf-archiwum-analizy", body: "Rzecznik Finansowy", start: "https://archiwum.rf.gov.pl/baza-wiedzy/analizy-i-raporty/", listing: null, item: /archiwum\.rf\.gov\.pl\/wp-content\/uploads\/.+\.pdf$/iu, kind: "stanowisko lub analiza" }
 ];
-export const RF_WAITING = "czeka na okno Rzecznika Finansowego w aplikacji komputerowej: okno otwiera się samo, gdy aplikacja jest uruchomiona; jeśli strona poprosi o potwierdzenie, okno się pokaże, a pobieranie wznowi się samo";
+export const RF_WAITING = "czeka na weryfikację strony Rzecznika Finansowego: przeglądarka bez okna jej nie przeszła, więc otwarto okno przeglądarki (Edge/Chrome); po przejściu weryfikacji okno zamknie się samo, a pobieranie wznowi się samo (ponowienie co 5 minut)";
 export const rfAdapter = {
     source: "RF",
     label: "Rzecznik Finansowy — stanowiska i istotne poglądy",
@@ -1935,13 +1957,11 @@ export const rfAdapter = {
                     return;
             ctx.db.saveState("RF:archive", { at: ctx.now().toISOString() });
         }
-        const session = lawSourceSessionHeaders(RF_HOST) ?? (windowPresent(RF_HOST) ? {} : null);
+        const session = lawSourceSessionHeaders(RF_HOST) ?? {};
         const wait = () => {
             ctx.waiting = RF_WAITING;
             ctx.db.saveState("RF:waiting", { at: ctx.now().toISOString() });
         };
-        if (!session)
-            return wait();
         try {
             const queue = [...RF_LISTS];
             const seen = new Set(queue);
@@ -2193,20 +2213,42 @@ let lastTickAt = 0;
 const buildErrors = new Map();
 const BUILD_ERROR_RETRIES = 10;
 /** One run of one adapter; its state is saved by the adapter, so an error loses nothing. */
-/** Sources behind a check the server's requests do not pass: read by the open window of the source. */
-export const WINDOW_PAGE_HOSTS = { RPO: RPO_HOST, RF: RF_HOST };
+/**
+ * Sources behind Imperva's check: passed by the system browser, headless first, as sn.pl
+ * (eli/checked-source-fetcher.ts). The application's own window no longer reads their pages
+ * (user 2026-12-08: the RPO window stayed open and never closed).
+ */
+export const WINDOW_PAGE_HOSTS = {};
+export const CHECKED_SOURCES = {
+    RPO: { host: RPO_HOST, url: RPO_LIST, isCheck: isImpervaPage },
+    RF: { host: RF_HOST, url: RF_LISTS[0], isCheck: isImpervaPage }
+};
 /**
  * `diagnose` is given only by the callers that read the real network (the schedule and the builds
  * with the system fetch): a run on a given fetcher (tests, the package import) never reaches out to
  * the source's host to explain an error (CI run 47167903963: two real lookups of the KIO host took
  * the test past its 5 s).
  */
-export async function runAdapter(adapter, database, fetcher, budget, gapMs, now = () => new Date(), ocr = null, diagnose = null) {
+export async function runAdapter(adapter, database, fetcher, budget, gapMs, now = () => new Date(), ocr = null, diagnose = null, stallMs = STALL_MS) {
     const host = WINDOW_PAGE_HOSTS[adapter.source];
-    const ctx = new SyncContext(database, host ? windowPageFetcher(host, fetcher) : fetcher, budget, gapMs, now, ocr);
+    // Only the runs on the real network (diagnose given) start a browser; tests and imports never do.
+    const checkedSource = diagnose ? CHECKED_SOURCES[adapter.source] : undefined;
+    const checked = checkedSource ? checkedSourceFetcher(checkedSource, fetcher) : null;
+    const ctx = new SyncContext(database, checked ?? (host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
     let error;
+    // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.
+    let stallTimer;
+    const stalled = new Promise((resolve) => {
+        stallTimer = setInterval(() => {
+            if (Date.now() - ctx.lastActivity < stallMs)
+                return;
+            ctx.halted = true;
+            resolve();
+        }, Math.min(30_000, stallMs));
+        stallTimer.unref?.();
+    });
     try {
-        await adapter.run(ctx);
+        await Promise.race([adapter.run(ctx), stalled.then(() => { throw new Error(RUN_STALLED); })]);
     }
     catch (caught) {
         error = runErrorText(caught);
@@ -2215,7 +2257,15 @@ export async function runAdapter(adapter, database, fetcher, budget, gapMs, now 
         if (diagnose && transientNetworkError(caught) && ctx.lastHost && !host)
             error = `${error} · ${await diagnose(ctx.lastHost)}`.slice(0, 400);
     }
+    finally {
+        clearInterval(stallTimer);
+        await checked?.close().catch(() => undefined);
+    }
     return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
+}
+/** A run ended by a broken or stalled connection (not by the source's content or a bug). */
+export function interruptedRun(error) {
+    return /RUN_STALLED|fetch failed|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|UND_ERR|socket|TimeoutError|timeout|aborted|network|HTTP_(?:429|50[0234])/iu.test(error);
 }
 /**
  * Where the connection to a source breaks: DNS, TCP and TLS each tried once (5 s), in the words the
@@ -2318,12 +2368,18 @@ function buildStep(adapter, options) {
         // A source waiting for the user's session (sn.pl captcha, a folder to open) keeps the build:
         // it is tried again until the session is there or the administrator stops it.
         const waiting = run !== null && Boolean(run.waiting);
-        const errors = run === null || run.error ? (buildErrors.get(adapter.source) ?? 0) + 1 : 0;
+        // An interrupted connection or a stalled run is renewed every 5 minutes for as long as the build
+        // runs (user 2026-12-08), without the limit of other errors.
+        const interrupted = run !== null && Boolean(run.error) && interruptedRun(run.error);
+        const errors = run === null || (run.error && !interrupted) ? (buildErrors.get(adapter.source) ?? 0) + 1 : 0;
         buildErrors.set(adapter.source, errors);
-        const retry = errors > 0 && errors <= BUILD_ERROR_RETRIES;
+        const retry = interrupted || (errors > 0 && errors <= BUILD_ERROR_RETRIES);
         if ((more || waiting || retry) && building.has(adapter.source)) {
             const base = options.waitRetryMs ?? 30_000;
-            const pause = waiting ? base : retry ? Math.min(base * 2 ** (errors - 1), 15 * 60_000) : gapMs;
+            const reconnect = options.reconnectMs ?? RECONNECT_MS;
+            // A source passed in the system browser waits for its window: one attempt per 5 minutes, not a
+            // new browser every 30 s.
+            const pause = waiting ? (CHECKED_SOURCES[adapter.source] ? reconnect : base) : interrupted ? reconnect : retry ? Math.min(base * 2 ** (errors - 1), reconnect) : gapMs;
             const timer = setTimeout(() => buildStep(adapter, options), pause);
             timer.unref?.();
         }
