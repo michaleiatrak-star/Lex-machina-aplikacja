@@ -35,7 +35,13 @@ async function rejected(response: Response, url: string): Promise<boolean> {
 }
 
 /** fetch po API ELI: najpierw api.sejm.gov.pl, przy odmowie zapory eli.gov.pl (lepko 10 min). */
-export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now): FetchLike {
+// Pierwsza próba danych JSON ma własny limit: zawieszone api.sejm (runner CI 2026-12-08) zużywało
+// limit wywołującego i zapasowego hosta nie dało się już zapytać. Pliki (PDF, HTML) bez limitu:
+// duży PDF czyta się dłużej, a api.sejm podaje pliki także tam, gdzie JSON odrzuca.
+const FIRST_ATTEMPT_MS = 8_000;
+const FILE = /\/text\.(html|pdf)$|\/text\/[A-Z]\//u;
+
+export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now, firstAttemptMs = FIRST_ATTEMPT_MS): FetchLike {
   return async (url, init) => {
     const mirror = eliMirrorUrl(url);
     if (!mirror) return fetcher(url, init);
@@ -44,8 +50,10 @@ export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now):
     let last: Response | null = null;
     for (const candidate of order) {
       let response: Response | null = null;
+      const own = candidate === order[0] && !FILE.test(new URL(candidate).pathname) ? AbortSignal.timeout(firstAttemptMs) : null;
+      const signal = own ? (init?.signal ? AbortSignal.any([init.signal, own]) : own) : init?.signal;
       try {
-        response = await fetcher(candidate, init);
+        response = await fetcher(candidate, signal ? { ...init, signal } : init);
       } catch (error) {
         if (init?.signal?.aborted) throw error;
         failure = error;

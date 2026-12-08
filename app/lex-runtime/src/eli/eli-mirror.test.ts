@@ -70,6 +70,19 @@ describe("ELI: zapasowy host eli.gov.pl przy odmowie api.sejm.gov.pl", () => {
     expect((await down(KC)).status).toBe(403);
   });
 
+  it("a hanging primary host gets its own short deadline, then the mirror answers within the caller's time", async () => {
+    const calls: string[] = [];
+    const hang = (url: string, init?: RequestInit) => {
+      calls.push(url);
+      if (!url.startsWith("https://api.sejm")) return Promise.resolve(reply(200, "application/json", '{"ok":true}'));
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+    };
+    const get = withEliMirror(hang, Date.now, 50);
+    const response = await get(KC, { signal: AbortSignal.timeout(5_000) });
+    expect(await response.json()).toEqual({ ok: true });
+    expect(calls).toEqual([KC, `${ELI_MIRROR}/acts/DU/1964/93`]);
+  });
+
   it("network error on the primary host tries the mirror", async () => {
     const get = withEliMirror(async (url) => {
       if (url.startsWith("https://api.sejm")) throw new Error("LAW_SOURCE_VERIFICATION_REQUIRED:api.sejm.gov.pl");
