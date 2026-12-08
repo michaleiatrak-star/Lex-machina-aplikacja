@@ -1762,6 +1762,19 @@ export const isImpervaPage = (html: string) =>
   /Incapsula incident|_Incapsula_Resource\?SWUDNSAI|Request unsuccessful\. Incapsula|Please wait while your request is being verified/u.test(html) ||
   (/_Incapsula_Resource/u.test(html) && !/<a\s[^>]*href=/iu.test(html));
 
+/**
+ * The list's submissions: one table row each; a list laid out without a table (items or articles)
+ * gives its entries that link into the submissions section instead (the window reads the page as
+ * the browser renders it, which need not be the server's table).
+ */
+export function rpoListRows(list: string): string[] {
+  const rows = list.split(/<tr\b/iu).slice(1).filter((row) => /href="[^"#]+"/u.test(row));
+  if (rows.length) return rows;
+  return list.split(/<(?:li|article)\b/iu).slice(1)
+    .map((block) => block.slice(0, block.search(/<\/(?:li|article)>/iu) > 0 ? block.search(/<\/(?:li|article)>/iu) : undefined))
+    .filter((block) => /href="[^"#]*sprawy-generalne[^"#]*[?&/][^"#]*\d[^"#]*"/u.test(block) && plainText(block).trim().length > 20);
+}
+
 export const rpoAdapter: SyncAdapter = {
   source: "RPO",
   label: "RPO — wystąpienia generalne Rzecznika Praw Obywatelskich",
@@ -1787,7 +1800,7 @@ export const rpoAdapter: SyncAdapter = {
       const list = (await ctx.html(RPO_LIST, { headers: session })) ?? "";
       if (isImpervaPage(list)) return wait();
       // One row per submission: its link to the case page and the row's text (addressee, reference, date, subject).
-      const rows = list.split(/<tr\b/iu).slice(1).filter((row) => /href="[^"#]+"/u.test(row));
+      const rows = rpoListRows(list);
       // A list without one submission is not the list (another page, an error page): not "complete".
       if (rows.length === 0) throw new Error(`RPO_LIST_EMPTY: strona listy wystąpień bez pozycji (${list.length} znaków)`);
       for (const row of rows) {

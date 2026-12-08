@@ -118,6 +118,48 @@ describe("strony z okna źródła", () => {
     expect(state.shown).toBe(false);
     expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
   });
+  it("okno pokazuje już stronę, o którą prosi pobieranie: jest brana bez ponownego wejścia (Imperva sprawdzałaby znowu, user 2026-12-07)", async () => {
+    const { serveWindowPages } = await import("./useLawSourceWindowPages.js");
+    sent.length = 0;
+    const calls: string[] = [];
+    const check = { status: 403, contentType: "text/html", body: btoa("<html>Incapsula incident</html>"), error: "" };
+    const list = { status: 200, contentType: "text/html", body: btoa("<html><table><tr><a href=\"/x\">RPO</a></tr></table></html>"), error: "", url: "https://bip.brpo.gov.pl/a#lista" };
+    const invoke = async (command: string) => {
+      calls.push(command);
+      if (command === "law_source_window_fetch" || command === "law_source_window_read") return check;
+      if (command === "law_source_window_current") return list;
+      return undefined;
+    };
+    const state = { openHost: "bip.brpo.gov.pl", shown: true };
+    await serveWindowPages(invoke, state, async () => undefined);
+    expect(calls).toEqual(["law_source_window_fetch", "law_source_window_current", "verification_window_minimize"]);
+    expect(state.shown).toBe(false);
+    expect(sent).toEqual([{ id: 1, page: expect.objectContaining({ status: 200 }) }]);
+  });
+  it("bez próśb o strony przez 90 s okno ukryte w tle jest zamykane; okno czekające na użytkownika zostaje", async () => {
+    const { serveWindowPages, IDLE_CLOSE_MS } = await import("./useLawSourceWindowPages.js");
+    const api = await import("../../api.js");
+    const none = vi.mocked(api.getWindowPageRequests);
+    const calls: string[] = [];
+    const invoke = async (command: string) => void calls.push(command);
+    const shown = { openHost: "bip.brpo.gov.pl", shown: true, lastRequestAt: 0 };
+    none.mockResolvedValueOnce({ requests: [] });
+    await serveWindowPages(invoke, shown, async () => undefined, () => IDLE_CLOSE_MS * 2);
+    expect(calls).toEqual([]);
+    const hidden = { openHost: "bip.brpo.gov.pl", shown: false, lastRequestAt: 0 };
+    none.mockResolvedValueOnce({ requests: [] });
+    await serveWindowPages(invoke, hidden, async () => undefined, () => IDLE_CLOSE_MS - 1);
+    expect(calls).toEqual([]);
+    none.mockResolvedValueOnce({ requests: [] });
+    await serveWindowPages(invoke, hidden, async () => undefined, () => IDLE_CLOSE_MS);
+    expect(calls).toEqual(["law_source_verification_close"]);
+    expect(hidden.openHost).toBeNull();
+  });
+  it("ten sam adres strony mimo kolejności parametrów i kotwicy", async () => {
+    const { samePage } = await import("./useLawSourceWindowPages.js");
+    expect(samePage("https://bip.brpo.gov.pl/s/index.php?b=2&a=1#x", "https://bip.brpo.gov.pl/s/index.php?a=1&amp;b=2")).toBe(true);
+    expect(samePage("https://bip.brpo.gov.pl/s/index.php?a=1", "https://bip.brpo.gov.pl/s/index.php?a=2")).toBe(false);
+  });
   it("strona z wstrzykniętym skryptem Imperva i odnośnikami to nie strona kontroli", async () => {
     const { isCheckHtml } = await import("./useLawSourceWindowPages.js");
     expect(isCheckHtml("<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script><a href=\"/x\">RPO</a></html>")).toBe(false);

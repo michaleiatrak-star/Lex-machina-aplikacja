@@ -44,8 +44,14 @@ export function LawSourceVerification({
         // window stayed in front (user 2026-12-04). It is verified when the window itself reads the page;
         // the window then goes back to the background and stays open for the download.
         if (WINDOW_PAGE_SOURCES[verification.host]) {
-          const page = (await invoke!("law_source_window_fetch", { url: verification.url })) as { status: number; contentType: string; body: string; error: string };
-          if (!page.error && page.status > 0 && page.status < 400 && !isCheckPage(page) && !cancelled && !done.current) {
+          // The page the window shows: Imperva keeps refusing the page's own fetch() after the user
+          // has passed its check, so fetch() alone never verified and the window stayed in front
+          // (user 2026-12-07). The window's document on the source's site, not a check page, is passed.
+          type Page = { status: number; contentType: string; body: string; error: string; url?: string };
+          const shown = (await (invoke!("law_source_window_current") as Promise<Page>).catch(() => null));
+          const onSite = (page: Page | null) => page && !page.error && (!page.url || new URL(page.url).host === verification.host);
+          const page = onSite(shown) && !isCheckPage(shown!) ? shown! : (await invoke!("law_source_window_fetch", { url: verification.url })) as Page;
+          if (!page.error && page.status >= 0 && page.status < 400 && !isCheckPage(page) && !cancelled && !done.current) {
             done.current = true;
             await invoke!("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
             setOpen(false);
