@@ -194,8 +194,8 @@ export function McpConnectorsPanel() {
       </p>
       <h2>
         {t("Konektory MCP Lex Machina")}
-        <InfoTip>
-          {t("Serwery wybranej jurysdykcji (prawo polskie:")} <code>{t("prawo-polskie-v2/mcp-servers")}</code>{t("). Instalacja uruchamia serwer i sprawdza połączenie; zainstalowane źródła są dostępne w czacie.")}
+        <InfoTip label={t("Do czego służą źródła w rozmowie?")}>
+          {t("Podłącz źródła przepisów i orzeczeń, z których ma korzystać asystent. Aplikacja sprawdzi połączenie i pokaże dostępne źródła w rozmowie.")}
         </InfoTip>
       </h2>
 

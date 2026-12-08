@@ -1,3 +1,4 @@
+import { guideSignal } from "../help/guide-catalog";
 import { DocumentComponentsPanel } from "../settings/DocumentComponentsPanel.js";
 import { DataTable } from "../../ui/layout/DataTable";
 import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
@@ -860,6 +861,7 @@ function CaseWorkspaceManager({
         setPreviewError(privacyConfirmFailure(failure));
         return;
       }
+      guideSignal("privacy-saved");
       nextPreview();
       setNotice(
         t("„{filename}”: zatwierdzono po podglądzie · {ocrPages} stron OCR · {findings} anonimizacji · osobny vault/deanonimizator zapisany dla {documentId}.", { filename: pending.item.filename, ocrPages: result.ocrPages, findings: result.privacy.findings, documentId: result.documentId })

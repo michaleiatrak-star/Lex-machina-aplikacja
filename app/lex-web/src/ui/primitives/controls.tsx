@@ -1,3 +1,4 @@
+import { Tooltip } from "@base-ui/react/tooltip";
 import { Button as BaseButton } from "@base-ui/react/button";
 import type { ComponentPropsWithRef } from "react";
 
@@ -5,15 +6,18 @@ type ButtonVariant =
   "primary" | "secondary" | "ghost" | "danger" | "link" | "custom";
 type ButtonProps = ComponentPropsWithRef<"button"> & {
   variant?: ButtonVariant;
+  "data-help-text"?: string;
 };
 
 export function Button({
   variant = "secondary",
   className,
+  "data-help-text": helpText,
   ...props
 }: ButtonProps) {
-  return (
+  const button = (
     <BaseButton
+      data-help-text={helpText}
       type="button"
       {...props}
       className={
@@ -23,6 +27,15 @@ export function Button({
       }
     />
   );
+  if (!helpText || props.disabled) return button;
+  return <Tooltip.Root>
+    <Tooltip.Trigger render={button} delay={350} />
+    <Tooltip.Portal>
+      <Tooltip.Positioner className="lm-info-tip-positioner" sideOffset={8} collisionPadding={8}>
+        <Tooltip.Popup className="lm-info-tip-popup">{helpText}</Tooltip.Popup>
+      </Tooltip.Positioner>
+    </Tooltip.Portal>
+  </Tooltip.Root>;
 }
 
 // File, radio, range and other specialized inputs retain their native semantics.

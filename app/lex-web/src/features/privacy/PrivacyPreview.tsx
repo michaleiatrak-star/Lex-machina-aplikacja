@@ -420,7 +420,7 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
   );
 
   return (
-    <section ref={previewRef} className={scanned ? "privacy-preview is-split" : "privacy-preview"} aria-label={t("Podgląd przed zatwierdzeniem: {fileName}", { fileName: props.fileName })}>
+    <section ref={previewRef} data-help-target="privacy-preview" className={scanned ? "privacy-preview is-split" : "privacy-preview"} aria-label={t("Podgląd przed zatwierdzeniem: {fileName}", { fileName: props.fileName })}>
       <header className="privacy-preview-head">
         <div>
           <strong>{t("Podgląd przed zatwierdzeniem:")} {props.fileName}</strong>
@@ -434,6 +434,8 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
           )}
         </div>
         <div className="privacy-preview-actions">
+          <Button variant="ghost" title={t("Sprawdź skan i ukryj dane")} aria-label={t("Sprawdź skan i ukryj dane")}
+            onClick={() => document.dispatchEvent(new Event("lex-guide-privacy"))}>?</Button>
           {review.pages.length > 1 ? (
             <SelectField
               id="privacy-preview-page-jump"
@@ -467,6 +469,8 @@ export function PrivacyPreview(props: PrivacyPreviewRequest & {
             variant="primary"
             disabled={props.busy || saving}
             title={editing ? t("Zapisze poprawiony tekst strony {page} i zatwierdzi plik", { page: editing.page }) : undefined}
+            data-help-target="privacy-save"
+            data-help-text={t("Zapisz dokument z wybranymi oznaczeniami danych.")}
             onClick={() => void confirm()}
           >
             {props.busy ? t("Zatwierdzam…") : props.confirmLabel ?? t("Zatwierdź")}

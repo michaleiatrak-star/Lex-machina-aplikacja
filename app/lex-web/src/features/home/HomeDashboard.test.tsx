@@ -59,7 +59,7 @@ describe("Start: sprawy od najnowszych", () => {
       <HomeDashboard {...props} conversationDraft={{ task: "Przeanalizuj warunki.", caseId: "", topic: "Rozliczenie robót" }} />
     );
     expect(html).toContain("Przeanalizuj warunki.");
-    expect(html).toContain('<details class="lex-home-composer-context lx-disclosure"><summary class="lx-disclosure-summary lx-button lx-button--secondary lx-disclosure-control">Rozliczenie robót<svg');
+    expect(html).toMatch(/<details class="lex-home-composer-context lx-disclosure"><summary[^>]*>Rozliczenie robót<svg/);
     expect(html).toContain('aria-label="Szukaj sprawy"');
     expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Rozpocznij rozmowę<\/button>/);
     expect(html).toContain('value="Rozliczenie robót"');

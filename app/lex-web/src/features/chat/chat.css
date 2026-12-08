@@ -4744,7 +4744,7 @@ mark.restored {
 @media (min-width: 1280px) {
   .chat-case-file-picker {
     position: fixed;
-    top: var(--lex-top-inset, 0px);
+    top: calc(var(--lex-top-inset, 0px) + var(--lex-location-height, 0px));
     right: 0;
     bottom: 0;
     z-index: 40;

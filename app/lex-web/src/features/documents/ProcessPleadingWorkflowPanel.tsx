@@ -104,7 +104,7 @@ export function ProcessPleadingWorkflowPanel({
   busy: boolean;
   onContinue: () => void;
   // A .docx of the stored pleading (marked PROJEKT – NIE SKŁADAĆ until FINAL).
-  onDownloadDraft?: () => void;
+  onDownloadDraft?: (final: boolean) => void;
 }) {
   const [state, setState] =
     useState<ProcessPleadingWorkflowState | null>(null);
@@ -247,7 +247,7 @@ export function ProcessPleadingWorkflowPanel({
             {t("Edytuj projekt")}
           </Button>
           {onDownloadDraft ? (
-            <Button type="button" disabled={locked} onClick={onDownloadDraft}>
+            <Button type="button" disabled={locked} data-help-target={state.documentStatus === "FINAL" ? "pleading-download" : undefined} onClick={() => onDownloadDraft(state.documentStatus === "FINAL")}>
               {state.documentStatus === "FINAL" ? "Pobierz pismo (.docx)" : "Pobierz szkic (.docx)"}
             </Button>
           ) : null}
@@ -300,7 +300,7 @@ export function ProcessPleadingWorkflowPanel({
   ) : null;
 
   return (
-    <section className="process-workflow-panel">
+    <section className="process-workflow-panel" data-help-target="pleading">
       <div className="process-workflow-heading">
         <div>
           <p className="eyebrow">

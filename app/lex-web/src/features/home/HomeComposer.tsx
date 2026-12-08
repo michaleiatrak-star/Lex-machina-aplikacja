@@ -19,13 +19,14 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
   const canStart = !navigationBusy && Boolean(draft.task.trim() && (targetCaseId || (!draft.caseId && draft.topic.trim())));
 
   return (
-    <form className="lex-home-composer" onSubmit={(event) => {
+    <form className="lex-home-composer" data-help-target="home-task" onSubmit={(event) => {
       event.preventDefault();
       if (!canStart) return;
       onStart({ ...draft, caseId: targetCaseId });
     }}>
       <TextArea variant="custom"
         aria-label={t("Nad czym dziś pracujemy?")}
+        data-help-text={t("Opisz jedno zadanie, na przykład „Podsumuj załączoną umowę”. Szkic będzie można poprawić w rozmowie.")}
         placeholder={t("Nad czym dziś pracujemy?")}
         value={draft.task}
         maxLength={20_000}
@@ -34,11 +35,12 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
       />
       <div className="lex-home-composer-foot">
         <Disclosure className="lex-home-composer-context">
-          <DisclosureSummary>{targetCase?.displayName || draft.topic.trim() || t("Wybierz sprawę lub wpisz temat nowej")}</DisclosureSummary>
+          <DisclosureSummary data-help-text={t("Otwórz wybór sprawy. Możesz też wpisać temat nowej sprawy.")}>{targetCase?.displayName || draft.topic.trim() || t("Wybierz sprawę lub wpisz temat nowej")}</DisclosureSummary>
           <div className="lex-home-composer-row">
             <label>
               {t("Sprawa")}
               <SelectField
+                data-help-text={t("Wskaż sprawę, do której należy pytanie, lub wybierz nową sprawę.")}
                 value={targetCaseId}
                 onChange={(event) => onDraftChange({ ...draft, caseId: event.target.value, topic: "" })}
               >
@@ -52,6 +54,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
               <label>
                 {t("Temat nowej sprawy")}
                 <TextInput
+                  data-help-text={t("Nadaj sprawie krótką nazwę, po której później znajdziesz ją na liście.")}
                   value={draft.topic}
                   maxLength={180}
                   onChange={(event) => onDraftChange({ ...draft, caseId: "", topic: event.target.value })}
@@ -60,7 +63,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
             ) : null}
           </div>
         </Disclosure>
-        <Button type="submit" variant="primary" disabled={!canStart}>
+        <Button data-help-text={navigationBusy ? t("Trwa otwieranie rozmowy.") : !draft.task.trim() ? t("Najpierw wpisz pytanie w polu powyżej.") : !targetCaseId && !draft.topic.trim() ? t("Wybierz sprawę lub wpisz temat nowej, żeby otworzyć rozmowę.") : t("Otwórz rozmowę z tym szkicem. Wiadomość wyślesz w kolejnym kroku.")} type="submit" variant="primary" disabled={!canStart}>
           {t("Rozpocznij rozmowę")}
         </Button>
       </div>

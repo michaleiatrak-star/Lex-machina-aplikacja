@@ -1,3 +1,4 @@
+import { guideSignal } from "../help/guide-catalog";
 import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { TextArea, TextInput, Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
@@ -230,7 +231,7 @@ export function AnonymizedDocumentView(props: {
   }
 
   return (
-    <section className="workspace-preview anonymized-view" aria-label={t("Wersja zanonimizowana")}>
+    <section className="workspace-preview anonymized-view" data-help-target="privacy-reviewed" aria-label={t("Wersja zanonimizowana")}>
       <div className="workspace-preview-head">
         <div>
           <strong>{t("Wersja zanonimizowana:")} {props.filename}</strong>
@@ -304,6 +305,9 @@ export function AnonymizedDocumentView(props: {
               ) : null}
             </>
           ) : null}
+          {version?.reviewed === false && !props.readOnly && <Button variant="ghost"
+            title={t("Sprawdź skan i ukryj dane")} aria-label={t("Sprawdź skan i ukryj dane")}
+            onClick={() => document.dispatchEvent(new Event("lex-guide-privacy"))}>?</Button>}
           <Button type="button" onClick={props.onClose}>{t("Zamknij")}</Button>
         </div>
       </div>
@@ -319,9 +323,14 @@ export function AnonymizedDocumentView(props: {
               <Button variant="primary"
                 type="button"
                 disabled={busy}
+                data-help-target="privacy-approve"
                 onClick={() =>
                   void apply(
-                    () => approveAnonymizedVersion(props.caseId, props.documentId),
+                    async () => {
+                      const next = await approveAnonymizedVersion(props.caseId, props.documentId);
+                      guideSignal("privacy-saved");
+                      return next;
+                    },
                     () => t("Zatwierdzono. Dokument może trafić do wybranego modelu.")
                   )
                 }
