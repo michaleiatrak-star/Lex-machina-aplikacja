@@ -358,7 +358,7 @@ export function htmlToTextWithNotes(html) {
  * joined form anywhere (test konektorów 01.11.2026: "obszarów wodno- błotnych" in art. 17 u.o.p.);
  * a carried-over word the document has whole elsewhere is joined.
  */
-export function joinLineBreakHyphens(text) {
+export function joinLineBreakHyphens(text, documentWords) {
     // Polish typesetting repeats the hyphen of a compound at the start of the next line ("wodno-" /
     // "-błotnych", Dz.U. 2026 poz. 1315); a hyphen set as its own run inside a line comes out as
     // "wodno- błotnych". Both are one compound word (test of connectors 2026-12-01, case E03).
@@ -366,11 +366,20 @@ export function joinLineBreakHyphens(text) {
         .replace(new RegExp(`(\\p{L}+)-[ \\t]*\\n(${SMALL_LINE_MARK}?)[ \\t]*-[ \\t]*(\\p{Ll}+)`, "gu"), "$1-$2$3")
         .replace(/(\p{L}{3,})- (?!(?:i|oraz|lub|albo|czy|a|bądź|ani)(?!\p{L}))(\p{Ll}{3,})/gu, "$1-$2");
     const pattern = new RegExp(`(\\p{L}+)-[ \\t]*\\n(${SMALL_LINE_MARK}?)(\\p{Ll}+)`, "gu");
-    const words = new Set((text.match(/\p{L}+(?:-\p{L}+)*/gu) ?? []).map((word) => word.toLocaleLowerCase("pl")));
+    const words = new Set([...wordsOf(text), ...(documentWords ?? [])]);
     return text.replace(pattern, (_whole, first, mark, second) => {
         const joined = `${first}${second}`.toLocaleLowerCase("pl");
         const compound = `${first}-${second}`.toLocaleLowerCase("pl");
-        const keepHyphen = words.has(compound) || (!words.has(joined) && /o$/iu.test(first) && first.length >= 4 && /(?:ych|ego|emu|ymi|ym|ej|ą|y|a|e|i)$/u.test(second) && COMPOUND_FIRST.test(first));
+        // Dokument pisze złożenie łącznie w innej formie („cywilnoprawnej” obok przeniesionego
+        // „cywilno-/prawnych”, u.r.p. t.j. 2024/499 art. 36²): łącznik był tylko przeniesieniem.
+        const solidElsewhere = () => {
+            const stem = `${first}${second.slice(0, 4)}`.toLocaleLowerCase("pl");
+            for (const word of words)
+                if (word.startsWith(stem))
+                    return true;
+            return false;
+        };
+        const keepHyphen = words.has(compound) || (!words.has(joined) && /o$/iu.test(first) && first.length >= 4 && /(?:ych|ego|emu|ymi|ym|ej|ą|y|a|e|i)$/u.test(second) && COMPOUND_FIRST.test(first) && !solidElsewhere());
         return `${first}${keepHyphen ? "-" : ""}${mark}${second}`;
     });
 }
@@ -379,7 +388,22 @@ export function joinLineBreakHyphens(text) {
 const COMPOUND_FIRST = /(?:wodno|społeczno|gospodarczo|prawno|naukowo|techniczno|organizacyjno|finansowo|administracyjno|ekonomiczno|kulturowo|przyrodniczo|krajobrazowo|rolno|leśno|medyczno|polsko|biało|czerwono|północno|południowo|wschodnio|zachodnio|środkowo|wojskowo|cywilno|karno|dydaktyczno|badawczo|informacyjno|edukacyjno|sanitarno|epidemiologiczno|budowlano|kanalizacyjno|wodociągowo|ciepłowniczo|energetyczno|górniczo|turystyczno|rekreacyjno|sportowo|mieszkaniowo|usługowo|handlowo|przemysłowo|produkcyjno|magazynowo|transportowo|komunikacyjno|drogowo|kolejowo|lotniczo|morsko|rzeczno|śródlądowo|morsko)$/iu;
 // Nagłówek/stopka strony Dz.U. z ISAP ("©Kancelaria Sejmu s. 12/180", data t.j.) przerywa
 // artykuł na granicy stron i psułby porównanie cytatu.
-export function stripPdfPageHeaders(text) {
+/** Słowa tekstu (małymi literami) do rozstrzygania przeniesień; dla całego dokumentu: documentWords. */
+function wordsOf(text) {
+    return (text.match(/\p{L}+(?:-\p{L}+)*/gu) ?? []).map((word) => word.toLocaleLowerCase("pl"));
+}
+/**
+ * Słownik całego dokumentu: przeniesienie na stronie rozstrzyga też forma z innej strony („cywilno-/
+ * prawnych” na stronie bez innej formy, a „cywilnoprawnej” na kilku innych; u.r.p. t.j. 2024/499 art. 36²).
+ */
+export function documentWords(pageTexts) {
+    const words = new Set();
+    for (const page of pageTexts)
+        for (const word of wordsOf(page))
+            words.add(word);
+    return words;
+}
+export function stripPdfPageHeaders(text, words) {
     // Wiersz małą czcionką ma na początku SMALL_LINE_MARK; filtry nagłówków go pomijają.
     const plain = (line) => line.replaceAll(SMALL_LINE_MARK, "");
     return text
@@ -393,12 +417,11 @@ export function stripPdfPageHeaders(text) {
         .filter((line) => !/^\s*Poz\.\s*\d+\s*$/iu.test(plain(line)))
         .join("\n")
         // Przeniesienie wyrazu na granicy wiersza ("zna-\nleziony"), także w przypisie.
-        .replace(/[\s\S]*/u, joinLineBreakHyphens)
-        // Warstwa tekstowa PDF Dz.U. skleja „nie” ze stopniem wyższym („niepóźniej”, „niedłuższy”),
-        // choć wydruk i HTML mają odstęp; te formy piszą się osobno („niemniej” zostaje).
-        .replace(/(?<!\p{L})([Nn]ie)(później|wcześniej|dłużej|dłuższ\p{L}*|krócej|krótsz\p{L}*|wyżej|wyższ\p{L}*|niżej|niższ\p{L}*|większ\p{L}*|mniejsz\p{L}*|więcej|rzadziej|częściej|dawniej|dalej|bliżej|prędzej)(?!\p{L})/gu, "$1 $2")
-        // „niemniej” przed „niż” to „nie mniej niż” („niemniej jednak” zostaje).
-        .replace(/(?<!\p{L})([Nn]ie)(mniej)(?=\s+niż(?!\p{L}))/gu, "$1 $2");
+        // Bez poprawiania pisowni „nie”: tekst urzędowy zostaje, jak jest w Dz.U. Wydruk KP t.j. 2026/1245
+        // art. 180² ma „niewiększą” (sprawdzone obrazem strony 65); dawne rozdzielanie zmieniało brzmienie
+        // przepisu (test różnicowy z legal-cite 2026-12-08). Odstęp widoczny na wydruku zachowuje
+        // joinLineItems (sklejanie tylko przy przerwie < 0,12 em).
+        .replace(/[\s\S]*/u, (whole) => joinLineBreakHyphens(whole, words));
 }
 // PDF Dz.U. z lat ok. 2003-2011 mają czcionki z własnym kodowaniem: pdf.js zwraca
 // "mi´dzy Rzàdem ma∏ego" zamiast "między Rządem małego". Mapowanie małych liter
@@ -1616,7 +1639,9 @@ export class CoreLawIndex {
     async pdfText(eli, bytes) {
         this.progress = { eli, phase: "extract", done: 0, total: 0 };
         const extracted = await this.pdf.extract(bytes);
-        const pageTexts = (extracted.pageTexts ?? [extracted.text]).map((page) => stripPdfPageHeaders(repairDzuPdfEncoding(page)).trim());
+        const repaired = (extracted.pageTexts ?? [extracted.text]).map((page) => repairDzuPdfEncoding(page));
+        const vocabulary = documentWords(repaired);
+        const pageTexts = repaired.map((page) => stripPdfPageHeaders(page, vocabulary).trim());
         const joined = () => pageTexts.filter(Boolean).join("\n");
         const scanned = pageTexts.flatMap((page, index) => page.replace(/\s+/g, "").length < OCR_MIN_PAGE_CHARS ? [index + 1] : []);
         const isScan = scanned.length > 0 &&

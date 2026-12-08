@@ -1484,6 +1484,20 @@ export default function MatterChatApp({
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
+  // Okno aplikacji nie przewija się jako całość: przewijają się panele. Element wychodzący poza okno
+  // albo scrollIntoView przesuwały cały dokument i aplikacja chowała się za ramką okna (2026-12-08).
+  useEffect(() => {
+    const pin = () => {
+      if ((window.scrollX || window.scrollY) && window.matchMedia("(min-width: 901px)").matches) window.scrollTo(0, 0);
+    };
+    pin();
+    window.addEventListener("scroll", pin, { passive: true });
+    window.addEventListener("resize", pin);
+    return () => {
+      window.removeEventListener("scroll", pin);
+      window.removeEventListener("resize", pin);
+    };
+  }, []);
   const lastTab = useRef(activeTab);
   useEffect(() => {
     if (activeTab !== lastTab.current) {

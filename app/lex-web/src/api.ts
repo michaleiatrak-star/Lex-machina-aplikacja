@@ -5318,6 +5318,18 @@ export function probeLawSourceSession(host: string, cookie: string, userAgent: s
   return json("/api/law-sources/session/probe", { method: "POST", body: JSON.stringify({ host, cookie, userAgent }) });
 }
 
+/**
+ * RPO, Rzecznik Finansowy: the window of the system browser on the source (opened by the runtime), and
+ * the user's "Gotowe" that takes its session and closes it.
+ */
+export function openCheckWindow(source: string): Promise<{ open: boolean }> {
+  return json("/api/law-sources/check-window/open", { method: "POST", body: JSON.stringify({ source }) });
+}
+
+export function confirmCheckWindow(source: string): Promise<{ ready: boolean; open: boolean }> {
+  return json("/api/law-sources/check-window/confirm", { method: "POST", body: JSON.stringify({ source }) });
+}
+
 /** Server mode: the server tries the source's bot check in its own headless browser. */
 export function attemptLawSourceSessionOnServer(host: string): Promise<{ ready: boolean; reason?: string }> {
   return json("/api/law-sources/session/server-attempt", { method: "POST", body: JSON.stringify({ host }) });

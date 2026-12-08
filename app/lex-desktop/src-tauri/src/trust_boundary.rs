@@ -1537,6 +1537,8 @@ fn route_allowed(method: &str, path: &str) -> bool {
         "/api/courts/wokanda/session/probe" | "/api/courts/wokanda/session/server-attempt" => method == "POST",
         // A law source behind a bot check passed by the user in the source's window (as for sn.pl).
         "/api/law-sources/session/probe" | "/api/law-sources/session/server-attempt" => method == "POST",
+        // RPO, Rzecznik Finansowy: the system browser's check window opened and its session taken ("Gotowe").
+        "/api/law-sources/check-window/open" | "/api/law-sources/check-window/confirm" => method == "POST",
         "/api/update/download"
         | "/api/local-models/provision"
         | "/api/local-models/repair"
@@ -2441,6 +2443,9 @@ mod tests {
         assert!(route_allowed("POST", "/api/law-sources/session/probe"));
         assert!(route_allowed("POST", "/api/law-sources/session/server-attempt"));
         assert!(!route_allowed("GET", "/api/law-sources/session/probe"));
+        assert!(route_allowed("POST", "/api/law-sources/check-window/open"));
+        assert!(route_allowed("POST", "/api/law-sources/check-window/confirm"));
+        assert!(!route_allowed("POST", "/api/law-sources/check-window/other"));
         assert!(route_allowed("PATCH", "/api/cases/case_1/court"));
         assert!(route_allowed("POST", "/api/cases/case_1/wokanda"));
         assert!(route_allowed("GET", "/api/local-models/transcription-acceleration"));
