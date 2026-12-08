@@ -95,6 +95,8 @@ export class SyncContext {
   halted = false;
   /** When the last request ended or a document was stored (the stall check). */
   lastActivity = Date.now();
+  /** When the last request through get() started (the pause the source is owed). */
+  private lastStart = 0;
 
   /** False once the run's request budget is spent: the adapter saves its state and returns. */
   get open(): boolean {
@@ -106,8 +108,12 @@ export class SyncContext {
 
   /** One request to the source, with the pause the source is owed; null for 404. */
   async get(url: string, init: RequestInit = {}): Promise<Response | null> {
-    if (this.requests > 0 && this.gapMs) await new Promise((resolve) => setTimeout(resolve, this.gapMs));
+    // The pause the source is owed counts from the start of the previous request: a portal that takes
+    // 2 s to answer is not made to wait another full second after it (one request at a time still).
+    const owed = this.gapMs - (Date.now() - this.lastStart);
+    if (this.requests > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
     if (this.halted) throw new Error(RUN_STALLED);
+    this.lastStart = Date.now();
     this.requests += 1;
     let target = url;
     let request = init;
@@ -266,7 +272,7 @@ export function skippedProgress(db: CaseLawDatabase, source: string): string {
   return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła, ostatnio nr ${skipped.last.at(-1)})` : "";
 }
 
-async function guardedItem<T, I extends number | string = number>(ctx: SyncContext, source: string, id: I, one: (id: I) => Promise<T>, skippedValue: T): Promise<T> {
+async function guardedItem<T, I extends number | string = number>(ctx: SyncContext, source: string, id: I, one: (id: I) => Promise<T>, skippedValue: T, skipAnswered = true): Promise<T> {
   const key = `${source}:FAIL`;
   try {
     const result = await one(id);
@@ -277,7 +283,12 @@ async function guardedItem<T, I extends number | string = number>(ctx: SyncConte
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // A wall or a changed answer of the whole source is no one item's failure: it goes up as it is.
-    if (ctx.waiting || /HTTP_40[13]|BOT_PROTECTION|SCHEMA_DRIFT|_CAPTCHA/u.test(message)) throw error;
+    // 429 (too many requests) is the source slowing everyone down, never one item's fault: the run
+    // ends and the next one asks for the same item (user 2026-12-08: SN skipped page after page).
+    if (ctx.waiting || /HTTP_(40[13]|429)|BOT_PROTECTION|SCHEMA_DRIFT|_CAPTCHA/u.test(message)) throw error;
+    // A source whose error pages come from load (sn.pl) passes skipAnswered=false: an error page
+    // ends the run like a connection failure instead of skipping the item at once.
+    if (!skipAnswered && /HTTP_5\d\d|UPSTREAM_ERROR/u.test(message)) throw error;
     const answered = /HTTP_(5\d\d|4\d\d)/u.test(message);
     const failure = ctx.db.state<ItemFailure>(key);
     const count = failure?.id === id ? failure.count + 1 : 1;
@@ -519,7 +530,7 @@ export const spAdapter: SyncAdapter = {
           const html = await ctx.html(spSearchUrl(SP_FIRST, ctx.today(), state.page, "datapublikacji/descending"), spInit());
           const { items } = html === null ? { items: [] } : spResults(html);
           let fresh = 0;
-          for (const item of items) if (ctx.open && (await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false))) fresh += 1;
+          for (const item of items) if (ctx.open && (await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false, false))) fresh += 1;
           if (!ctx.open) return save();
           state = fresh === 0 || items.length === 0 || state.page >= 500 ? { ...state, page: 1, since: ctx.now().toISOString() } : { ...state, page: state.page + 1 };
           save();
@@ -557,7 +568,8 @@ export const spAdapter: SyncAdapter = {
         for (const item of items) {
           if (!ctx.open) return save();
           // One ruling that fails on the connection run after run is skipped after the third (as KIO, SN).
-          await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false);
+          // An error page of the overloaded portal ends the run; the ruling is asked for again (user 2026-12-08).
+          await guardedItem(ctx, "SP", item.id, () => spItem(ctx, item), false, false);
           if (!day.seen.includes(item.id)) day = { ...day, seen: [...day.seen, item.id] };
         }
         const nextDay = () => {
@@ -599,10 +611,20 @@ export const spAdapter: SyncAdapter = {
 const CBOSA = "https://orzeczenia.nsa.gov.pl";
 const CBOSA_FIRST = "1980-01-01";
 const CBOSA_WINDOW_DAYS = 60;
+// No answer within this time ends the run (renewed after 30 s) instead of hanging until the stall check.
+const CBOSA_TIMEOUT_MS = 90_000;
+
+/** A further page of CBOSA's results; an error page is not an empty page (it skipped its rulings). */
+async function cbosaPage(ctx: SyncContext, page: number, cookies: string[]): Promise<string> {
+  ctx.requests += 1;
+  const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, cookies);
+  if (!reply.response.ok) throw new Error(`CBOSA_HTTP_${reply.response.status}`);
+  return reply.response.text();
+}
 
 async function cbosaSearch(ctx: SyncContext, from: string, to: string): Promise<{ html: string; cookies: string[] }> {
   ctx.requests += 2;
-  const warm = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/query`, { method: "GET" }, []);
+  const warm = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/query`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, []);
   const form = new URLSearchParams({
     wszystkieSlowa: "", wystepowanie: "gdziekolwiek", odmiana: "on", sygnatura: "", sad: "dowolny", rodzaj: "dowolny",
     symbole: "", odDaty: from, doDaty: to, sedziowie: "", funkcja: "", submit: "Szukaj"
@@ -610,7 +632,7 @@ async function cbosaSearch(ctx: SyncContext, from: string, to: string): Promise<
   const first = await fetchCbosa(
     ctx.fetcher as CaseLawSearchFetch,
     `${CBOSA}/cbo/search`,
-    { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: CBOSA, Referer: `${CBOSA}/cbo/query` }, body: form.toString() },
+    { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", Origin: CBOSA, Referer: `${CBOSA}/cbo/query` }, body: form.toString(), signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) },
     warm.cookies
   );
   if (!first.response.ok) throw new Error(`CBOSA_HTTP_${first.response.status}`);
@@ -639,8 +661,11 @@ export function cbosaFinality(html: string): string | null {
 async function cbosaDocument(ctx: SyncContext, id: string, cookies: string[]): Promise<void> {
   if (ctx.db.has("CBOSA", id)) return;
   ctx.requests += 1;
-  const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/doc/${id}`, { method: "GET" }, cookies);
-  if (!reply.response.ok) return;
+  const reply = await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/doc/${id}`, { method: "GET", signal: AbortSignal.timeout(CBOSA_TIMEOUT_MS) }, cookies);
+  // Only a missing ruling is passed over; an error page of the overloaded server dropped the ruling
+  // without a trace (it was never asked for again): it now ends the run and is asked for again.
+  if (reply.response.status === 404) return;
+  if (!reply.response.ok) throw new Error(`CBOSA_HTTP_${reply.response.status}`);
   const html = await reply.response.text();
   const signatures = cbosaCaseNumber(html);
   if (!signatures.length) return;
@@ -686,20 +711,18 @@ export const cbosaAdapter: SyncAdapter = {
       let html = search.html;
       while (page < state.page && ctx.open) {
         page += 1;
-        ctx.requests += 1;
-        html = await (await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET" }, search.cookies)).response.text();
+        html = await cbosaPage(ctx, page, search.cookies);
       }
       for (;;) {
         for (const id of cbosaDocIds(html)) {
           if (!ctx.open) return save();
-          await guardedItem(ctx, "CBOSA", id, () => cbosaDocument(ctx, id, search.cookies), undefined);
+          await guardedItem(ctx, "CBOSA", id, () => cbosaDocument(ctx, id, search.cookies), undefined, false);
         }
         if (page * 10 >= total || !ctx.open) break;
         page += 1;
         state = { ...state, page };
         save();
-        ctx.requests += 1;
-        html = await (await fetchCbosa(ctx.fetcher as CaseLawSearchFetch, `${CBOSA}/cbo/find?p=${page}`, { method: "GET" }, search.cookies)).response.text();
+        html = await cbosaPage(ctx, page, search.cookies);
       }
       if (!ctx.open && page * 10 < total) return save();
       state = { ...state, day: addDays(state.day, 1), page: 1 };
@@ -1108,6 +1131,18 @@ export const snAdapter: SyncAdapter = {
   },
   async run(ctx) {
     let state = ctx.db.state<DayState>("SN") ?? { phase: "FULL", day: SN_FIRST, page: 1, since: null };
+    // 0.2.24-0.2.30 skipped whole search pages (25 rulings each) on sn.pl's error pages and slow
+    // answers (user 2026-12-08: 57 000 before, about 300 after a few days). Once, the search is
+    // walked again from the start; rulings already held are not fetched again.
+    if (!ctx.db.state("SN:REWALK1")) {
+      if (ctx.db.state<SkippedItems>("SN:SKIP")?.count) {
+        state = { phase: "FULL", day: SN_FIRST, page: 1, since: null };
+        ctx.db.saveState("SN:SKIP", null);
+        ctx.db.saveState("SN:FAIL", null);
+        ctx.db.saveState("SN", state);
+      }
+      ctx.db.saveState("SN:REWALK1", { at: ctx.now().toISOString() });
+    }
     const save = () => ctx.db.saveState("SN", state);
     const fetcher = ctx.fetcher as unknown as typeof fetch;
     try {
@@ -1120,28 +1155,25 @@ export const snAdapter: SyncAdapter = {
         // A month at a time (the search pages by 25).
         const to = monthEnd(state.day);
         ctx.requests += 1;
-        // One page or one ruling that fails on the connection again and again no longer holds the
-        // build (user 2026-12-04: SN stood on 2016-03, page 28, "brak połączenia ze źródłem", run after
-        // run): tried again in the next runs, skipped after the third (guardedItem, as KIO and TK).
-        const hits = await guardedItem(ctx, "SN", `${state.day} s. ${state.page}`, () => supremeCourtSearch({ data_wydania_od: state.day, data_wydania_do: to < ctx.today() ? to : ctx.today(), strona: state.page, rozmiar_strony: SN_PAGE }, fetcher), null);
-        if (hits === null) {
-          state = { ...state, page: state.page + 1 };
-          save();
-          continue;
-        }
+        // A search page is never skipped (as in 0.2.16): it holds 25 rulings, and sn.pl's error
+        // pages and slow answers come from load. A failure ends the run; the next run (5 minutes
+        // later) asks for the same page (user 2026-12-08: skipped pages left about 300 of 57 000).
+        const hits = await supremeCourtSearch({ data_wydania_od: state.day, data_wydania_do: to < ctx.today() ? to : ctx.today(), strona: state.page, rozmiar_strony: SN_PAGE }, fetcher);
         // The search answered: the session works, "czeka na potwierdzenie" is not shown any longer.
         if (ctx.db.state("SN:waiting")) ctx.db.saveState("SN:waiting", null);
         for (const hit of hits) {
           if (!ctx.open) return save();
           if (ctx.db.has("SN", hit.id)) continue;
           ctx.requests += 1;
-          // A ruling sn.pl lists without its text is held by its card (it ended the whole run before).
+          // A ruling sn.pl lists without its text (or with none at its address) is held by its card.
+          // One ruling whose text fails on the connection run after run is skipped after the third
+          // (user 2026-12-04, SN 2016-03 page 28); error pages and 429 end the run instead.
           const held = await guardedItem(ctx, "SN", hit.signature || hit.id, async () => ({
             html: await supremeCourtFullTextHtml(hit.cardUrl, fetcher).catch((error: unknown) => {
-              if (/SN_FULL_TEXT_UNAVAILABLE/u.test(String(error))) return null;
+              if (/SN_FULL_TEXT_(UNAVAILABLE|HTTP_404)/u.test(String(error))) return null;
               throw error;
             })
-          }), null);
+          }), null, false);
           if (held === null) continue;
           const { html } = held;
           ctx.store(
@@ -2263,6 +2295,7 @@ let lastTickAt = 0;
 // (user 2026-12-02: TK, CBOSA and EUREKA stopped on "brak połączenia ze źródłem").
 const buildErrors = new Map<string, number>();
 const BUILD_ERROR_RETRIES = 10;
+const buildInterruptions = new Map<string, number>();
 
 export type CaseLawSyncOptions = {
   isServerMode?: () => boolean;
@@ -2444,13 +2477,18 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
       const interrupted = run !== null && Boolean(run.error) && interruptedRun(run.error!);
       const errors = run === null || (run.error && !interrupted) ? (buildErrors.get(adapter.source) ?? 0) + 1 : 0;
       buildErrors.set(adapter.source, errors);
+      // Interruptions in a row: the first is renewed after 30 s, then 1, 2, 4 minutes, at most every 5
+      // minutes. A flat 5 minutes after every single dropped answer (0.2.30) made the slow portals
+      // (CBOSA, SP) crawl (user 2026-12-08: "niemiłosiernie wolne").
+      const interruptions = interrupted ? (buildInterruptions.get(adapter.source) ?? 0) + 1 : 0;
+      buildInterruptions.set(adapter.source, interruptions);
       const retry = interrupted || (errors > 0 && errors <= BUILD_ERROR_RETRIES);
       if ((more || waiting || retry) && building.has(adapter.source)) {
         const base = options.waitRetryMs ?? 30_000;
         const reconnect = options.reconnectMs ?? RECONNECT_MS;
         // A source passed in the system browser waits for its window: one attempt per 5 minutes, not a
         // new browser every 30 s.
-        const pause = waiting ? (CHECKED_SOURCES[adapter.source] ? reconnect : base) : interrupted ? reconnect : retry ? Math.min(base * 2 ** (errors - 1), reconnect) : gapMs;
+        const pause = waiting ? (CHECKED_SOURCES[adapter.source] ? reconnect : base) : interrupted ? Math.min(base * 2 ** (interruptions - 1), reconnect) : retry ? Math.min(base * 2 ** (errors - 1), reconnect) : gapMs;
         const timer = setTimeout(() => buildStep(adapter, options), pause);
         timer.unref?.();
       } else if (building.delete(adapter.source)) saveBuilding(options);

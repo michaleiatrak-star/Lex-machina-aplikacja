@@ -152,6 +152,51 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
         expect(snAdapter.progress(db)).toMatch(/pominięto 1/u);
         expect(snAdapter.progress(db)).not.toMatch(/czeka na potwierdzenie/u);
     });
+    it("SN: strona wyszukiwania z błędem sn.pl (5xx, 429, zerwane połączenie) nie jest pomijana; następny przebieg pyta o tę samą (user 2026-12-08)", async () => {
+        for (const failure of [() => new Response("busy", { status: 502 }), () => new Response("slow down", { status: 429 }), () => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } }); }]) {
+            const db = database();
+            db.saveState("SN:REWALK1", { at: "x" });
+            db.saveState("SN", { phase: "FULL", day: "2010-05-01", page: 3, since: null });
+            process.env.LEX_SYNC_RETRY_MS = "0";
+            for (let run = 0; run < 4; run += 1)
+                await runAdapter(snAdapter, db, async () => failure(), 5, 0, now);
+            delete process.env.LEX_SYNC_RETRY_MS;
+            expect(db.state("SN")).toMatchObject({ phase: "FULL", day: "2010-05-01", page: 3 });
+            expect(snAdapter.progress(db)).not.toMatch(/pominięto/u);
+        }
+    });
+    it("SN: treść orzeczenia z 429/5xx kończy przebieg zamiast pomijać orzeczenie", async () => {
+        const db = database();
+        db.saveState("SN:REWALK1", { at: "x" });
+        db.saveState("SN", { phase: "FULL", day: "2016-03-01", page: 1, since: null });
+        const json = (value) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
+        const fetcher = async (url) => {
+            const target = decodeURIComponent(String(url));
+            if (/OrzeczeniePlikHtml/u.test(target))
+                return new Response("", { status: 429 });
+            return json({ data: [{ data: [{ id: "A", sygnatura_sprawy: "I CSK 1/16", data_wydania: "2016-03-10" }] }] });
+        };
+        for (let run = 0; run < 4; run += 1)
+            await runAdapter(snAdapter, db, fetcher, 5, 0, () => new Date("2016-04-15T12:00:00Z"));
+        expect(db.has("SN", "A")).toBe(false);
+        expect(db.state("SN")).toMatchObject({ day: "2016-03-01", page: 1 });
+        expect(snAdapter.progress(db)).not.toMatch(/pominięto/u);
+    });
+    it("SN: po wersji, która pomijała strony, wyszukiwanie przechodzi raz od początku bez ponownego pobierania", async () => {
+        const db = database();
+        db.saveState("SN", { phase: "INCREMENTAL", day: "2026-10-01", page: 1, since: "2026-12-07T00:00:00Z" });
+        db.saveState("SN:SKIP", { count: 40, last: ["2016-03-01 s. 2"] });
+        let calls = 0;
+        await runAdapter(snAdapter, db, async () => { calls += 1; throw new Error("SN_SEARCH_HTTP_502"); }, 5, 0, now);
+        expect(calls).toBeGreaterThan(0);
+        expect(db.state("SN")).toMatchObject({ phase: "FULL", day: "1995-01-01", page: 1 });
+        expect(db.state("SN:SKIP")).toBeNull();
+        // Once only.
+        db.saveState("SN", { phase: "INCREMENTAL", day: "2026-10-01", page: 1, since: "2026-12-08T00:00:00Z" });
+        db.saveState("SN:SKIP", { count: 1, last: ["x"] });
+        await runAdapter(snAdapter, db, async () => new Response("x", { status: 502 }), 5, 0, now);
+        expect(db.state("SN")).toMatchObject({ phase: "INCREMENTAL" });
+    });
     it("wyszukiwanie orzeczeń czyta najpierw bazę serwera", () => {
         const db = database();
         db.upsert({ source: "SP", sourceId: "X", court: "Sąd Okręgowy w Testowie", courtType: "COMMON", division: null, signatures: ["I C 5/25"], date: "2025-03-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://orzeczenia.ms.gov.pl/details/$N/X", modified: null }, "zachowek darowizna doliczenie ".repeat(5), []);
