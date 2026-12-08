@@ -1641,6 +1641,10 @@ fn route_allowed(method: &str, path: &str) -> bool {
         // Where the local RAG lives (Settings, administrator): read, move or point, cancel a move.
         "/api/rag-location" => matches!(method, "GET" | "PUT"),
         "/api/rag-location/pending/caseLaw" | "/api/rag-location/pending/coreLaw" => method == "DELETE",
+        // Choosing the new place of the RAG: directories listed by the runtime (no system dialog).
+        "/api/rag-location/browse" => method == "POST",
+        // Deleting the old directory after a copy, once checked against the place in use.
+        "/api/rag-location/remove-old" => method == "POST",
         "/api/case-law/semantic" => method == "GET",
         // Pages read by the open window of a source behind a check (RPO, Rzecznik Finansowy).
         "/api/case-law/window-pages" => method == "GET",
@@ -2347,6 +2351,10 @@ mod tests {
         assert!(route_allowed("PUT", "/api/rag-location"));
         assert!(route_allowed("DELETE", "/api/rag-location/pending/caseLaw"));
         assert!(!route_allowed("DELETE", "/api/rag-location"));
+        assert!(route_allowed("POST", "/api/rag-location/browse"));
+        assert!(!route_allowed("GET", "/api/rag-location/browse"));
+        assert!(route_allowed("POST", "/api/rag-location/remove-old"));
+        assert!(!route_allowed("DELETE", "/api/rag-location/remove-old"));
         assert!(route_allowed("GET", "/api/developer/bielik-training"));
         assert!(route_allowed("POST", "/api/case-law/semantic/enable"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/start"));

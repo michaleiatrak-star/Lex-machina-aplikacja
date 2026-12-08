@@ -9,12 +9,17 @@ import path from "node:path";
  * "Use" points at a database already there (another disk, a copy from another computer).
  */
 export type RagKind = "caseLaw" | "coreLaw";
-export type RagMove = { kind: RagKind; from: string; to: string };
+// keep: a copy (user 2026-12-08: "przez kopiowanie do miejsca docelowego"): the old directory stays.
+export type RagMove = { kind: RagKind; from: string; to: string; keep?: boolean };
+export type RagLocationMode = "move" | "copy" | "use";
 export type RagLocationFile = {
   caseLawDir?: string;
   coreLawDir?: string;
   pending?: RagMove[];
   lastResult?: { at: string; kind: RagKind; ok: boolean; detail: string };
+  // The old directory left after a copy (or a move that could not delete it), until the user
+  // removes it in Settings (user 2026-12-08: "po sprawdzeniu i walidacji opcja usunięcia starej bazy").
+  kept?: Partial<Record<RagKind, string>>;
 };
 
 const MARKER: Record<RagKind, string> = { caseLaw: "case-law.sqlite", coreLaw: "index.json" };
@@ -70,7 +75,7 @@ const inside = (child: string, parent: string) => {
 };
 
 /** Checks a request; throws RAG_LOCATION_* with the reason. Returns the resolved target. */
-export function validateRagTarget(kind: RagKind, current: string, target: string, mode: "move" | "use"): string {
+export function validateRagTarget(kind: RagKind, current: string, target: string, mode: RagLocationMode): string {
   if (!target.trim() || !path.isAbsolute(target.trim())) throw new Error("RAG_LOCATION_NOT_ABSOLUTE");
   const resolved = path.resolve(target.trim());
   if (resolved === path.resolve(current)) throw new Error("RAG_LOCATION_SAME");
@@ -83,14 +88,17 @@ export function validateRagTarget(kind: RagKind, current: string, target: string
   return resolved;
 }
 
-/** Records the change; a move waits for the next start, "use" switches the path for the next start. */
-export function requestRagLocation(kind: RagKind, current: string, target: string, mode: "move" | "use", env: NodeJS.ProcessEnv = process.env): RagLocationFile {
+/**
+ * Records the change; a move or a copy waits for the next start, "use" switches the path for the
+ * next start. A copy leaves the old directory in place (a backup, or the same base on another disk).
+ */
+export function requestRagLocation(kind: RagKind, current: string, target: string, mode: RagLocationMode, env: NodeJS.ProcessEnv = process.env): RagLocationFile {
   const resolved = validateRagTarget(kind, current, target, mode);
   const state = readRagLocation(env);
   const pending = (state.pending ?? []).filter((move) => move.kind !== kind);
   const next: RagLocationFile = mode === "use"
     ? { ...state, pending, ...(kind === "caseLaw" ? { caseLawDir: resolved } : { coreLawDir: resolved }) }
-    : { ...state, pending: [...pending, { kind, from: path.resolve(current), to: resolved }] };
+    : { ...state, pending: [...pending, { kind, from: path.resolve(current), to: resolved, ...(mode === "copy" ? { keep: true } : {}) }] };
   writeRagLocation(next, env);
   return next;
 }
@@ -127,14 +135,20 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
       const mismatch = [...before].find(([name, size]) => after.get(name) !== size);
       if (mismatch) throw new Error(`RAG_MOVE_VERIFY_FAILED:${mismatch[0]}`);
       next = { ...next, ...(move.kind === "caseLaw" ? { caseLawDir: move.to } : { coreLawDir: move.to }) };
+      next = { ...next, kept: { ...next.kept, [move.kind]: move.from } };
       writeRagLocation(next, env);
       // The new place is already in use: a failure to delete the old copy (for example a
       // write-protected program folder) must not undo the move, only be reported.
-      let leftOld = "";
-      try {
-        fs.rmSync(move.from, { recursive: true, force: true });
-      } catch {
-        leftOld = `; stary katalog nie został usunięty: ${move.from}`;
+      let leftOld = move.keep ? `; kopia: dotychczasowy katalog zachowany (${move.from})` : "";
+      if (!move.keep) {
+        try {
+          fs.rmSync(move.from, { recursive: true, force: true });
+          const kept = { ...next.kept };
+          delete kept[move.kind];
+          next = { ...next, kept };
+        } catch {
+          leftOld = `; stary katalog nie został usunięty: ${move.from}`;
+        }
       }
       const size = directorySize(move.to);
       results.push({ kind: move.kind, ok: true, detail: `${size.files} plików, ${(size.bytes / 1024 ** 2).toFixed(0)} MB${leftOld}` });
@@ -148,4 +162,74 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
   writeRagLocation({ ...next, ...(last ? { lastResult: { at: new Date().toISOString(), ...last } } : {}) }, env);
   for (const result of results) process.stderr.write(`RAG_MOVE:${result.kind}:${result.ok ? "OK" : "FAILED"}:${result.detail.slice(0, 200)}\n`);
   return results;
+}
+
+/**
+ * Checks the old directory before it is deleted. It must not be the place in use and must not hold
+ * or sit in it. The place in use must hold the database marker and every file of the old copy.
+ * Sizes are not compared, because the base in use keeps growing after the copy. The copy itself
+ * was compared file by file when it was made. Throws RAG_OLD_* with the reason.
+ */
+export function checkOldRagCopy(kind: RagKind, current: string, env: NodeJS.ProcessEnv = process.env): { path: string; files: number; bytes: number } {
+  const old = readRagLocation(env).kept?.[kind];
+  if (!old || !fs.existsSync(old)) throw new Error("RAG_OLD_NONE");
+  const resolved = path.resolve(old), inUse = path.resolve(current);
+  if (resolved === inUse) throw new Error("RAG_OLD_IN_USE");
+  if (inside(resolved, inUse) || inside(inUse, resolved)) throw new Error("RAG_OLD_NESTED");
+  if (!fs.existsSync(path.join(inUse, MARKER[kind]))) throw new Error("RAG_OLD_CURRENT_NO_DATABASE");
+  const now = files(inUse);
+  const missing = [...files(resolved).keys()].find((name) => !now.has(name));
+  if (missing) throw new Error(`RAG_OLD_CURRENT_INCOMPLETE:${missing}`);
+  return { path: resolved, ...directorySize(resolved) };
+}
+
+/** Deletes the old directory after checkOldRagCopy and forgets it. */
+export async function removeOldRagCopy(kind: RagKind, current: string, env: NodeJS.ProcessEnv = process.env): Promise<{ path: string; files: number; bytes: number }> {
+  const checked = checkOldRagCopy(kind, current, env);
+  await fs.promises.rm(checked.path, { recursive: true, force: true });
+  const state = readRagLocation(env);
+  const kept = { ...state.kept };
+  delete kept[kind];
+  writeRagLocation({ ...state, kept }, env);
+  return checked;
+}
+
+/** The old directory the user may remove, if one is left (a stale entry is dropped). */
+export function keptRagCopy(kind: RagKind, env: NodeJS.ProcessEnv = process.env): { path: string; files: number; bytes: number } | null {
+  const old = readRagLocation(env).kept?.[kind];
+  if (!old) return null;
+  if (!fs.existsSync(old)) {
+    const state = readRagLocation(env);
+    const kept = { ...state.kept };
+    delete kept[kind];
+    writeRagLocation({ ...state, kept }, env);
+    return null;
+  }
+  return { path: old, ...directorySize(old) };
+}
+
+/**
+ * Directories for choosing a new place in Settings (the app has no system folder dialog, and in
+ * server mode the place is on the server's disks, not the browser's computer): the subdirectories
+ * of `dir`, its parent and the roots (drives on Windows). Hidden and unreadable entries are left out.
+ */
+export type RagDirectoryListing = { path: string; parent: string | null; directories: Array<{ name: string; path: string }>; roots: string[] };
+
+export function listRagDirectories(dir: string | null, platform: NodeJS.Platform = process.platform, exists: (file: string) => boolean = fs.existsSync): RagDirectoryListing {
+  const roots = platform === "win32"
+    ? "CDEFGHIJKLMNOPQRSTUVWXYZ".split("").map((letter) => `${letter}:\\`).filter((root) => exists(root))
+    : ["/", os.homedir()];
+  const start = dir?.trim() && path.isAbsolute(dir.trim()) ? path.resolve(dir.trim()) : roots[0] ?? os.homedir();
+  let directories: Array<{ name: string; path: string }> = [];
+  try {
+    directories = fs.readdirSync(start, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !entry.name.startsWith("$"))
+      .map((entry) => ({ name: entry.name, path: path.join(start, entry.name) }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pl"))
+      .slice(0, 500);
+  } catch {
+    // no access: the user goes up or to another root
+  }
+  const parent = path.dirname(start);
+  return { path: start, parent: parent === start ? null : parent, directories, roots };
 }

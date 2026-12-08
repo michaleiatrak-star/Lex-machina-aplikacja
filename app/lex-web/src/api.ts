@@ -5370,7 +5370,8 @@ export type RagPlace = {
   custom: boolean;
   files: number;
   bytes: number;
-  pending: { kind: RagKind; from: string; to: string } | null;
+  pending: { kind: RagKind; from: string; to: string; keep?: boolean } | null;
+  kept: { path: string; files: number; bytes: number } | null;
 };
 export type RagLocationStatus = {
   caseLaw: RagPlace;
@@ -5380,7 +5381,15 @@ export type RagLocationStatus = {
 export function getRagLocation(): Promise<RagLocationStatus> {
   return json("/api/rag-location");
 }
-export function setRagLocation(kind: RagKind, target: string, mode: "move" | "use"): Promise<{ ok: boolean; restartRequired: boolean }> {
+export type RagLocationMode = "move" | "copy" | "use";
+export type RagDirectoryListing = { path: string; parent: string | null; directories: Array<{ name: string; path: string }>; roots: string[] };
+export function browseRagDirectories(path: string | null): Promise<RagDirectoryListing> {
+  return json("/api/rag-location/browse", { method: "POST", body: JSON.stringify({ path }) });
+}
+export function removeOldRagCopy(kind: RagKind): Promise<{ ok: boolean; removed: { path: string; files: number; bytes: number } }> {
+  return json("/api/rag-location/remove-old", { method: "POST", body: JSON.stringify({ kind }) });
+}
+export function setRagLocation(kind: RagKind, target: string, mode: RagLocationMode): Promise<{ ok: boolean; restartRequired: boolean }> {
   return json("/api/rag-location", { method: "PUT", body: JSON.stringify({ kind, target, mode }) });
 }
 export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
