@@ -190,7 +190,11 @@ process.stdout.write(
       exactArticlePresent:
         /\bArt\.?\s+190a\b/iu.test(
           kkEvidence
-        )
+        ),
+      // Przyczyna odmowy (np. ELI_HTTP_403 albo strona zapory), bez niej log CI nie mówi, co odpowiedziało ELI.
+      ...(kkPayload.error !== undefined
+        ? { error: kkPayload.error, substituteError: kkPayload.substituteError ?? null }
+        : {})
     },
     modelProviderCallExecuted:
       false,
