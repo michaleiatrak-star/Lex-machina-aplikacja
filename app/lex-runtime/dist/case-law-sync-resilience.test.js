@@ -135,6 +135,19 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
         expect(db.count("SP")).toBe(0);
         expect(db.state("SP:FAIL")).toBeNull();
     });
+    it("an error page of the overloaded portal instead of a ruling's text ends the run; the ruling is not skipped (user 2026-12-08)", async () => {
+        process.env.LEX_SYNC_RETRY_MS = "0";
+        const db = database();
+        db.saveState("SP", { phase: "FULL", day: "2020-01-02", page: 1, since: null, v: 2 });
+        const list = '<i class="big_number">1</i><div class="single_result"><h4><a href="/details/$N/155000000001005_I_C_000001_2020_Uz_2020-01-02_001">I C 1/20</a></h4><p>Wyrok</p><p>Sąd Rejonowy</p>Data orzeczenia: 2020-01-02</div>';
+        for (let run = 0; run < 4; run += 1) {
+            const result = await runAdapter(spAdapter, db, async (url) => (String(url).includes("/content/") ? new Response("busy", { status: 502 }) : new Response(list)), 5, 0, now);
+            expect(result.error).toMatch(/502/u);
+        }
+        delete process.env.LEX_SYNC_RETRY_MS;
+        expect(db.state("SP")?.day).toBe("2020-01-02");
+        expect(spAdapter.progress(db)).not.toMatch(/pominięto/u);
+    });
     it("goes on with the session the user opened in the portal's window; the wait ends", async () => {
         const { setLawSourceSession } = await import("./eli/law-source-sessions.js");
         setLawSourceSession("orzeczenia.ms.gov.pl", "JSESSIONID=abc", "Mozilla/5.0 test");
@@ -237,6 +250,23 @@ describe("CBOSA: only the 'nie znaleziono' page is a verified zero (contract aft
         const run = await runAdapter(cbosaAdapter, db, async () => new Response('<div class="warning">Błąd przy szukaniu orzeczeń</div>'), 10, 0, now);
         expect(run.error).toMatch(/CBOSA_PAGE_UNKNOWN/u);
         expect(db.state("CBOSA")?.day).toBe("2024-01-01");
+    });
+    it("an error page instead of a ruling ends the run and the ruling is asked for again, never dropped (user 2026-12-08)", async () => {
+        const { cbosaAdapter } = await import("./case-law-sync.js");
+        const db = database();
+        db.saveState("CBOSA", { phase: "FULL", day: "2024-01-02", page: 1, since: null });
+        const list = '<p>Znaleziono 1 orzeczeń</p><a href="/doc/ABCDEFGHIJ">II FSK 1/24</a>';
+        let busy = true;
+        const fetcher = async (url) => (String(url).includes("/doc/")
+            ? (busy ? new Response("busy", { status: 503 }) : new Response("<title>II FSK 1/24 - Wyrok NSA</title><table><tr><td>Data orzeczenia</td><td>2024-01-02</td></tr><tr><td>Sąd</td><td>Naczelny Sąd Administracyjny</td></tr></table><span class=\"war_header\">II FSK 1/24 - Wyrok NSA z 2024-01-02</span>" + " Uzasadnienie ".repeat(10)))
+            : new Response(list));
+        const first = await runAdapter(cbosaAdapter, db, fetcher, 20, 0, now);
+        expect(first.error).toMatch(/CBOSA_HTTP_503/u);
+        expect(db.state("CBOSA")?.day).toBe("2024-01-02");
+        expect(cbosaAdapter.progress(db)).not.toMatch(/pominięto/u);
+        busy = false;
+        await runAdapter(cbosaAdapter, db, fetcher, 20, 0, now);
+        expect(db.state("CBOSA")?.day).not.toBe("2024-01-02");
     });
 });
 // Compared with jamarpl21/prawo-pl-eli (orzeczenia-ms, api.md): the portal's tie order, its "no hits"
