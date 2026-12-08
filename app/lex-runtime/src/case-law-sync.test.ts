@@ -391,3 +391,15 @@ describe("biblioteka orzeczeń w czacie obejmuje bazę serwera", () => {
     }
   });
 });
+
+describe("lista wystąpień RPO", () => {
+  it("wiersze tabeli, a bez tabeli pozycje listy prowadzące do spraw generalnych", async () => {
+    const { rpoListRows } = await import("./case-law-sync.js");
+    expect(rpoListRows('<table><tr><td><a href="/sprawy-generalne/index.php?id=1">Minister Zdrowia, V.7010.1.2026, 2026-11-02, opieka</a></td></tr></table>')).toHaveLength(1);
+    const items = '<ul><li><a href="/">Strona główna BIP RPO</a></li><li><a href="/sprawy-generalne/index.php?id=77">Minister Sprawiedliwości, II.519.3.2026 z 2026-10-01</a></li></ul>';
+    const rows = rpoListRows(items);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain("id=77");
+    expect(rpoListRows("<p>Brak wyników</p>")).toEqual([]);
+  });
+});
