@@ -129,6 +129,18 @@ const kkSourceUrl =
     ? kkPayload.sourceUrl
     : "";
 
+// Co ELI odpowiada temu komputerowi (runner CI bywa odrzucany inaczej niż przeglądarka): bez treści aktu.
+const eliHosts: Record<string, unknown> = {};
+for (const host of ["https://api.sejm.gov.pl/eli", "https://eli.gov.pl/api"]) {
+  try {
+    const response = await fetchWithTimeout(`${host}/acts/DU/1997/553`, { headers: { Accept: "application/json" } });
+    const body = await response.text();
+    eliHosts[host] = { status: response.status, type: response.headers.get("content-type"), bytes: body.length, head: body.slice(0, 80).replace(/\s+/gu, " ") };
+  } catch (error) {
+    eliHosts[host] = { error: (error instanceof Error ? error.message : String(error)).slice(0, 120) };
+  }
+}
+
 const pass =
   result?.matched === true &&
   result.record.status ===
@@ -190,8 +202,13 @@ process.stdout.write(
       exactArticlePresent:
         /\bArt\.?\s+190a\b/iu.test(
           kkEvidence
-        )
+        ),
+      // Przyczyna odmowy (np. ELI_HTTP_403 albo strona zapory), bez niej log CI nie mówi, co odpowiedziało ELI.
+      ...(kkPayload.error !== undefined
+        ? { error: kkPayload.error, substituteError: kkPayload.substituteError ?? null }
+        : {})
     },
+    eliHosts,
     modelProviderCallExecuted:
       false,
     ...(lastError && !result

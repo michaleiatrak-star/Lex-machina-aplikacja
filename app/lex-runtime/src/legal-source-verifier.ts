@@ -20,6 +20,7 @@ import type {
   VerificationKind,
   VerificationRecord
 } from "./verification-ledger.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 
 // Extracted texts of immutable ELI PDFs (see the fetch below); a few acts, the largest ~2.6 MB of text.
@@ -638,7 +639,7 @@ export class OfficialLegalSourceVerifier {
     if (cachedPdf) {
       response = new Response(null, { status: 200, headers: { "content-type": "application/pdf" } });
     } else try {
-      response = await this.fetcher(url, {
+      response = await withEliMirror(this.fetcher as never)(String(url), {
         method: "GET",
         redirect: "error",
         // A hung official server is an outage (ELI fallback), not a turn waiting forever;

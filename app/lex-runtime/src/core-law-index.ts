@@ -32,6 +32,7 @@ import {
 import { activeJurisdictionPack, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -1916,7 +1917,7 @@ export class CoreLawIndex {
   }
 
   private async get(url: string, accept: string, timeoutMs: number = REQUEST_TIMEOUT_MS): Promise<Response> {
-    const response = await this.fetcher(url, {
+    const response = await withEliMirror(this.fetcher as never)(url, {
       headers: {
         Accept: accept,
         "User-Agent": "LexMachina-core-law-index/1.0"

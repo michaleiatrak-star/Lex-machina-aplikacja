@@ -2,6 +2,7 @@ import type {
   EliFetch,
   TemporalAmendment
 } from "./temporal-source-freshness.js";
+import { withEliMirror } from "./eli/eli-mirror.js";
 
 export type AmendmentApplicabilityStatus =
   | "FUTURE"
@@ -206,7 +207,7 @@ export class AmendmentApplicabilityResolver {
     let metadata: unknown;
     try {
       const response =
-        await this.fetcher(url, {
+        await withEliMirror(this.fetcher as never)(url, {
           method: "GET",
           redirect: "error",
           // Zawieszone ELI nie blokuje tury na czas domyślnego limitu undici.
