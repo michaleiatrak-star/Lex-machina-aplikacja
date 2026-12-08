@@ -10,6 +10,7 @@ Phases, each reported as a BIELIK_TRAIN:... line on stdout:
 
 import argparse
 import glob
+import importlib.util
 import json
 import math
 import os
@@ -36,6 +37,9 @@ def check():
 
         report["cuda"] = bool(torch.cuda.is_available())
         if report["cuda"]:
+            # 4-bit training on the card needs bitsandbytes; the preparation installs it.
+            if importlib.util.find_spec("bitsandbytes") is None:
+                missing.append("bitsandbytes")
             report["gpu"] = round(torch.cuda.get_device_properties(0).total_memory / 1024**3, 1)
     print(json.dumps(report))
     return 0
@@ -109,8 +113,9 @@ def main():
         }
 
     quantized = False
-    load = {"torch_dtype": torch.bfloat16 if cuda else torch.float32}
-    if cuda:
+    load = {"dtype": torch.bfloat16 if cuda else torch.float32}
+    # transformers raises ImportError only inside from_pretrained, so bitsandbytes is checked here.
+    if cuda and importlib.util.find_spec("bitsandbytes") is not None:
         try:
             from transformers import BitsAndBytesConfig
 
@@ -168,7 +173,7 @@ def main():
         torch.cuda.empty_cache()
 
     say("PHASE", phase="MERGING")
-    base = AutoModelForCausalLM.from_pretrained(args.base, torch_dtype=torch.float16 if cuda else torch.float32, low_cpu_mem_usage=True)
+    base = AutoModelForCausalLM.from_pretrained(args.base, dtype=torch.float16 if cuda else torch.float32, low_cpu_mem_usage=True)
     merged = PeftModel.from_pretrained(base, adapter_dir).merge_and_unload()
     merged_dir = os.path.join(args.out, "merged")
     merged.save_pretrained(merged_dir, safe_serialization=True)

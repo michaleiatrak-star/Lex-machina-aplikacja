@@ -1,5 +1,0 @@
-.wokanda-register-content:not([hidden]) {
-  display: grid;
-  gap: var(--lx-space-2-5);
-  min-width: 0;
-}

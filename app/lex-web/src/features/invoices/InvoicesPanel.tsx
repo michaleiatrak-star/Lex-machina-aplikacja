@@ -599,6 +599,7 @@ export function InvoicesPanel({
                 {editing.draft.paymentMethod === "przelew" ? (
                   <>
                     <ChoiceSelect
+                      className="invoice-payment-term"
                       label={t("Termin płatności")}
                       value={String(termDaysOf(editing.draft.issueDate, editing.draft.paymentDueDate) ?? "custom")}
                       onValueChange={(value) => setTerm(value, editing.draft)}
@@ -648,7 +649,7 @@ export function InvoicesPanel({
                 </Disclosure>
               ) : null}
               <div className="chat-form-row">
-                <Button type="button" variant="primary" disabled={busy} onClick={save}>
+                <Button data-help-target="invoice-save-draft" type="button" variant="primary" disabled={busy} onClick={save}>
                   {t("Zapisz szkic")}
                 </Button>
                 <Button type="button" variant="secondary" disabled={busy} onClick={() => setEditing(null)}>

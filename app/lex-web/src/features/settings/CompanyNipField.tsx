@@ -47,6 +47,8 @@ export function CompanyNipField({
         NIP
         <span className="company-nip-row">
           <TextInput
+            aria-label={t("NIP")}
+            data-help-text={t("Wpisz 10 cyfr NIP. Po numerze możesz pobrać nazwę i adres firmy.")}
             inputMode="numeric"
             value={nip}
             onChange={(event) => {
@@ -60,6 +62,7 @@ export function CompanyNipField({
           <Button
             type="button"
             disabled={!valid || state.kind === "busy"}
+            data-help-text={t("Po wpisaniu poprawnego NIP pobierz nazwę i adres firmy. Sprawdź dane przed zapisaniem.")}
             title={t("Nazwa i adres z białej listy VAT, a gdy podmiotu tam nie ma: z CEIDG")}
             onClick={() => void load()}
           >

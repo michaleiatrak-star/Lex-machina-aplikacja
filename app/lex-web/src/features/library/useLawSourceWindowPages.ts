@@ -43,15 +43,43 @@ export function isCheckPage(page: { contentType: string; body: string }): boolea
 }
 
 type Invoke = (command: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+/** The same page, whatever the order of its query or a trailing fragment. */
+export function samePage(a: string, b: string): boolean {
+  try {
+    const left = new URL(a.replace(/&amp;/gu, "&"));
+    const right = new URL(b.replace(/&amp;/gu, "&"));
+    left.searchParams.sort();
+    right.searchParams.sort();
+    return left.host === right.host && left.pathname === right.pathname && left.search === right.search;
+  } catch {
+    return false;
+  }
+}
+
+// The window is closed when no page has been asked for this long and it is not waiting for the user:
+// the download it served is over (user 2026-12-07: the RPO window stayed open after it opened). The
+// runtime asks again every 30 s while a source waits, so an open check keeps its window.
+export const IDLE_CLOSE_MS = 90_000;
 type WindowPage = { status: number; contentType: string; body: string; error: string };
 
 /** One pass over the queued pages; `state.openHost` is the source the window was last opened on. */
 export async function serveWindowPages(
   invoke: Invoke,
-  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean; shown?: boolean },
-  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms))
+  state: { openHost: string | null; openUrl?: string | null; stopped?: boolean; shown?: boolean; lastRequestAt?: number },
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
+  now: () => number = () => Date.now()
 ): Promise<void> {
   const { requests } = await getWindowPageRequests();
+  if (!requests.length) {
+    if (state.openHost && !state.shown && now() - (state.lastRequestAt ?? now()) >= IDLE_CLOSE_MS) {
+      await invoke("law_source_verification_close").catch(() => undefined);
+      state.openHost = null;
+      state.openUrl = null;
+    }
+    return;
+  }
+  state.lastRequestAt = now();
   for (const request of requests) {
     if (state.stopped) break;
     const start = WINDOW_PAGE_SOURCES[request.host];
@@ -103,11 +131,15 @@ export async function serveWindowPages(
       // source's own, so the check is over and the window reads the page asked for itself (user
       // 2026-12-05: the RPO window stayed on the submissions, the application took none, because only
       // fetch() was tried while the window was shown and Imperva keeps refusing it).
+      // The page the window shows is the one asked for (the list it was opened on): it is taken as it
+      // is. Going to it again made Imperva check once more, so the window stayed in front and nothing
+      // was taken (user 2026-12-07: RPO 0 documents, "czeka na okno BIP RPO", the window never closed).
       if (!capture && state.shown && isCheckPage(answer)) {
-        const current = await (invoke("law_source_window_current") as Promise<WindowPage>).catch(() => null);
+        const current = await (invoke("law_source_window_current") as Promise<WindowPage & { url?: string }>).catch(() => null);
         if (current && !current.error && !isCheckPage(current)) {
           state.shown = false;
           await invoke("verification_window_minimize", { kind: "law-source" }).catch(() => undefined);
+          if (current.url && samePage(current.url, request.url)) answer = current;
         }
       }
       // The page's own fetch() got the check page where a navigation passes (user 2026-12-04: RPO at 0

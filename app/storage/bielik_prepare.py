@@ -22,6 +22,8 @@ import urllib.request
 import zipfile
 
 TRAINING = ["transformers", "peft", "datasets", "accelerate", "huggingface_hub", "sentencepiece", "protobuf", "gguf"]
+# 4-bit loading on a CUDA card (user 2026-12-07: TRAIN_FAILED "requires bitsandbytes>=0.46.1"); not needed on CPU.
+TRAINING_CUDA = ["bitsandbytes>=0.46.1"]
 # CUDA builds of torch, tried in order (user 2026-12-02: cu124 has no wheels for Python 3.14+ and stops at
 # torch 2.6, so pip found no version). cu126 serves Python 3.12-3.15 on Windows and Linux and runs on most
 # current NVIDIA drivers; cu130 is the newer line for the latest drivers (checked on the index 2026-12-02).
@@ -97,8 +99,9 @@ def packages(cuda):
         code, output = pip("torch")
         if code != 0:
             return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"
-    say("packages", " ".join(TRAINING))
-    code, output = pip(*TRAINING)
+    wanted = TRAINING + (TRAINING_CUDA if cuda else [])
+    say("packages", " ".join(wanted))
+    code, output = pip(*wanted)
     if code == 0:
         return None
     return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"

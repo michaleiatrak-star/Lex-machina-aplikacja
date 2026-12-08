@@ -61,7 +61,7 @@ describe("długie pismo w częściach: czat", () => {
     });
     const html = renderToStaticMarkup(view);
     expect(html).toContain("Generuj dokument");
-    expect(html).toContain('aria-label="Więcej informacji"');
+    expect(html).toContain('aria-label="Co znajdzie się w gotowym dokumencie?"');
     expect(infoTipText(view)).toContain("jeden plik z 3 części");
   });
 

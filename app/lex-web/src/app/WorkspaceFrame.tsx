@@ -24,6 +24,7 @@ interface ToolbarProps {
   canReturnToCase: (caseId: string) => boolean;
   caseName?: string | null;
   settingsTitle?: string;
+  help?: ReactNode;
   collapsed: boolean;
   onToggleSidebar: () => void;
   filesOpen: boolean;
@@ -31,7 +32,7 @@ interface ToolbarProps {
 }
 
 // Keep the actual case with a conversation or its files. Other sections are shared across cases.
-export function WorkspaceToolbar({ section, onNavigate, caseId, canReturnToCase, caseName, settingsTitle, collapsed, onToggleSidebar, filesOpen, onToggleFiles }: ToolbarProps) {
+export function WorkspaceToolbar({ section, onNavigate, caseId, canReturnToCase, caseName, settingsTitle, help, collapsed, onToggleSidebar, filesOpen, onToggleFiles }: ToolbarProps) {
   const visit: WorkspaceVisit = { section, caseId: section === "case" || section === "chat" ? caseId : undefined };
   const [history, setHistory] = useState({ entries: [visit], index: 0 });
   const current = history.entries[history.index];
@@ -72,9 +73,11 @@ export function WorkspaceToolbar({ section, onNavigate, caseId, canReturnToCase,
       {inCase && <><Symbol><path d="M3 8V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8Z" /></Symbol><strong>{caseName}</strong><span aria-hidden="true">/</span></>}
       <span>{title}</span>
     </div>
+    <div className="workspace-window-controls workspace-window-end">{help}
     {onToggleFiles && <Button variant="ghost" className="workspace-window-files" aria-label={t("Pliki sprawy")} title={t("Pliki sprawy")} aria-expanded={filesOpen} onClick={onToggleFiles}>
       <Symbol><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="M15 5v14" /></Symbol>
     </Button>}
+    </div>
   </header>;
 }
 

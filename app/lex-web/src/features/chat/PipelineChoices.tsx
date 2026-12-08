@@ -89,7 +89,7 @@ export function PipelineChoices({
         <Button variant="primary" type="button" disabled={disabled} onClick={() => onLongDocument(id)}>
           {t("Generuj dokument")}
         </Button>
-        <InfoTip>
+        <InfoTip label={t("Co znajdzie się w gotowym dokumencie?")}>
           {developer
             ? t("Pismo powstało w częściach, każda sprawdzona z planem (numeracja, sekcje, załączniki). Plik .docx powstaje z całości ({reason}) po walidacji HYBRID-VAL.", { reason: longFile.reason })
             : t("Pismo powstało w częściach, każda sprawdzona z planem (numeracja, sekcje, załączniki). Plik .docx powstaje z całości po końcowej kontroli.")}
@@ -106,7 +106,7 @@ export function PipelineChoices({
         <Button variant="primary" type="button" disabled={disabled} onClick={() => onChoose(pipelineChoiceMessage(resume))}>
           {t("Kontynuuj")}
         </Button>
-        <InfoTip>
+        <InfoTip label={t("Co zrobi przycisk Kontynuuj?")}>
           {resumesPart
             ? t("Długie pismo powstaje w częściach ({reason}). „Kontynuuj” prosi o tę część; aplikacja sprawdza ją z planem i poprzednimi częściami.", { reason: resume.reason })
             : t("Odpowiedź zapowiada krok (np. weryfikację przepisów), którego jeszcze nie wykonała. „Kontynuuj” go uruchamia.")}
@@ -128,7 +128,7 @@ export function PipelineChoices({
         {others.length ? (
           <span>
             {t("Dalej możliwe:")} {others.map((choice) => skillLabel(choice.skill, developer)).join(", ")}.
-            <InfoTip>
+            <InfoTip label={t("Jak zmienić tryb pracy?")}>
               {developer
                 ? t("Ten wątek jest przypięty do swojego skilla. Inny skill wybierzesz w nowym wątku tej sprawy; pamięć sprawy przejdzie razem z nim.")
                 : t("Ten wątek jest przypięty do swojego rodzaju pracy. Inną pracę wybierzesz w nowym wątku tej sprawy; pamięć sprawy przejdzie razem z nim.")}
@@ -143,7 +143,7 @@ export function PipelineChoices({
       <span>
         {t("Co dalej? Wybierz jedną opcję; nic nie uruchomi się bez Twojej decyzji.")}
         {choices.some((choice) => choice.kind === "DOCUMENT") ? (
-          <InfoTip>
+          <InfoTip label={t("Jak powstanie plik z odpowiedzi?")}>
             {!developer
               ? t("„Generuj dokument” tworzy plik .docx z tego wyniku po końcowej kontroli pisma.")
               : ownDocument
