@@ -12,6 +12,9 @@
   padding: var(--lx-space-6) var(--lex-content-gutter) var(--lx-space-10);
 }
 @media (min-width: 901px) {
+  /* Panele przewijają się same; dokument okna stoi w miejscu i nie chowa aplikacji za ramką. */
+  html:has(.lex-workspace),
+  html:has(.lex-workspace) body { height: 100%; overflow: hidden; }
   .lex-workspace {
     display: grid;
     grid-template: var(--lex-location-height) minmax(0, 1fr) / var(--lex-nav-width) minmax(0, 1fr);
