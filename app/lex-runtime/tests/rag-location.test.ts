@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyPendingRagMoves, chosenRagDir, readRagLocation, requestRagLocation } from "../src/rag-location.js";
+import { applyPendingRagMoves, checkOldRagCopy, chosenRagDir, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../src/rag-location.js";
 import { defaultCaseLawDbDir } from "../src/case-law-db.js";
 import { defaultCoreLawDir } from "../src/core-law-index.js";
 
@@ -28,6 +28,56 @@ describe("RAG location: move and point (Settings)", () => {
     expect(fs.readFileSync(path.join(target, "texts", "a.txt"), "utf8")).toBe("tekst");
     expect(fs.existsSync(current)).toBe(false);
     expect(readRagLocation(env).pending).toEqual([]);
+  });
+
+  it("copies at the next start: switches to the copy, keeps the old directory until removed after a check", async () => {
+    const { root, env, current } = setup();
+    const target = path.join(root, "drugi-dysk", "kopia");
+    requestRagLocation("caseLaw", current, target, "copy", env);
+    expect(readRagLocation(env).pending?.[0]).toMatchObject({ keep: true });
+    const [result] = applyPendingRagMoves(env);
+    expect(result).toMatchObject({ ok: true });
+    expect(result!.detail).toContain("dotychczasowy katalog zachowany");
+    expect(defaultCaseLawDbDir(env)).toBe(target);
+    expect(fs.readFileSync(path.join(current, "texts", "a.txt"), "utf8")).toBe("tekst");
+    expect(keptRagCopy("caseLaw", env)).toMatchObject({ path: current, files: 2 });
+
+    // The base in use lost a file of the old copy: the old one is not deleted.
+    fs.rmSync(path.join(target, "texts", "a.txt"));
+    expect(() => checkOldRagCopy("caseLaw", target, env)).toThrow("RAG_OLD_CURRENT_INCOMPLETE:");
+    await expect(removeOldRagCopy("caseLaw", target, env)).rejects.toThrow("RAG_OLD_CURRENT_INCOMPLETE");
+    expect(fs.existsSync(current)).toBe(true);
+    // Nor while the old one is the place in use.
+    expect(() => checkOldRagCopy("caseLaw", current, env)).toThrow("RAG_OLD_IN_USE");
+
+    // Restored (and grown since the copy: sizes are not compared): checked and removed.
+    fs.writeFileSync(path.join(target, "texts", "a.txt"), "tekst dłuższy");
+    const removed = await removeOldRagCopy("caseLaw", target, env);
+    expect(removed).toMatchObject({ path: current, files: 2 });
+    expect(fs.existsSync(current)).toBe(false);
+    expect(keptRagCopy("caseLaw", env)).toBeNull();
+    await expect(removeOldRagCopy("caseLaw", target, env)).rejects.toThrow("RAG_OLD_NONE");
+  });
+
+  it("a plain move leaves nothing to remove", () => {
+    const { root, env, current } = setup();
+    requestRagLocation("caseLaw", current, path.join(root, "nowa"), "move", env);
+    applyPendingRagMoves(env);
+    expect(keptRagCopy("caseLaw", env)).toBeNull();
+  });
+
+  it("lists folders to choose from: subdirectories without hidden ones, the parent and the roots", () => {
+    const { root } = setup();
+    fs.mkdirSync(path.join(root, ".ukryty"));
+    fs.mkdirSync(path.join(root, "$RECYCLE.BIN"));
+    fs.writeFileSync(path.join(root, "plik.txt"), "x");
+    const listing = listRagDirectories(root, "linux");
+    expect(listing.path).toBe(root);
+    expect(listing.parent).toBe(path.dirname(root));
+    expect(listing.directories.map((entry) => entry.name)).toEqual(["data"]);
+    expect(listing.roots).toContain("/");
+    expect(listRagDirectories("/", "linux").parent).toBeNull();
+    expect(listRagDirectories(null, "win32", (file) => file === "C:\\" || file === "D:\\").roots).toEqual(["C:\\", "D:\\"]);
   });
 
   it("points at a database already in another place; refuses a directory without one", () => {

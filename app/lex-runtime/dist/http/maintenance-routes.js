@@ -1,7 +1,7 @@
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
 import { BielikTrainer, checkTraining, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
-import { cancelRagMove, directorySize, readRagLocation, requestRagLocation } from "../rag-location.js";
+import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../rag-location.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
 import { confirmCheckWindow, openCheckWindow } from "../eli/checked-source-fetcher.js";
 import { CHECKED_SOURCES } from "../case-law-sync.js";
@@ -66,7 +66,8 @@ export function registerMaintenanceRoutes(app, dependencies) {
         const state = readRagLocation();
         const describe = (kind, current, builtIn) => ({
             kind, path: current, builtIn, custom: current !== builtIn, ...directorySize(current),
-            pending: (state.pending ?? []).find((move) => move.kind === kind) ?? null
+            pending: (state.pending ?? []).find((move) => move.kind === kind) ?? null,
+            kept: keptRagCopy(kind)
         });
         res.json({
             caseLaw: describe("caseLaw", defaultCaseLawDbDir(), builtInCaseLawDbDir()),
@@ -79,7 +80,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
             return;
         const body = (req.body ?? {});
         const kind = body.kind === "caseLaw" || body.kind === "coreLaw" ? body.kind : null;
-        const mode = body.mode === "move" || body.mode === "use" ? body.mode : null;
+        const mode = body.mode === "move" || body.mode === "copy" || body.mode === "use" ? body.mode : null;
         if (!kind || !mode || typeof body.target !== "string") {
             res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
             return;
@@ -87,6 +88,29 @@ export function registerMaintenanceRoutes(app, dependencies) {
         try {
             requestRagLocation(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir(), body.target, mode);
             res.json({ ok: true, restartRequired: true });
+        }
+        catch (error) {
+            res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+        }
+    });
+    // Choosing the new place: the directories on this computer (the server's, in server mode).
+    app.post("/api/rag-location/browse", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const dir = typeof req.body?.path === "string" ? req.body.path.slice(0, 1024) : null;
+        res.json(listRagDirectories(dir));
+    });
+    // The old directory after a copy: checked against the place in use, then deleted.
+    app.post("/api/rag-location/remove-old", async (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const kind = req.body?.kind === "caseLaw" || req.body?.kind === "coreLaw" ? req.body.kind : null;
+        if (!kind) {
+            res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
+            return;
+        }
+        try {
+            res.json({ ok: true, removed: await removeOldRagCopy(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir()) });
         }
         catch (error) {
             res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
