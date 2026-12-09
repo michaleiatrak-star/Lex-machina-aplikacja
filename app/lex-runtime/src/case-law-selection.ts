@@ -357,3 +357,86 @@ export function provisionIndexEntries(text: string, court = ""): ProvisionIndexE
   } else scan(sections.reasoning ?? text, false);
   return [...entries.values()];
 }
+
+// ── Interpretations (tax: EUREKA; ZUS), after Leksio read_document_text sections facts,
+// applicant_position, authority_reasoning: the applicant's position is not the authority's.
+
+export type InterpretationSection = "facts" | "question" | "applicant_position" | "authority_reasoning";
+export const INTERPRETATION_SECTIONS: readonly InterpretationSection[] = ["facts", "question", "applicant_position", "authority_reasoning"];
+const INTERPRETATION_READ = [...INTERPRETATION_SECTIONS, "unattributed"] as const;
+/** The sections read from an interpretation (unattributed: no boundary of the authority's part). */
+export function interpretationSectionName(section: string | undefined, interpretation: boolean): (typeof INTERPRETATION_READ)[number] | null {
+  if (!section) return null;
+  if ((INTERPRETATION_SECTIONS as readonly string[]).includes(section)) return section as InterpretationSection;
+  return interpretation && section === "unattributed" ? "unattributed" : null;
+}
+
+const HEAD = "(?:^|(?<=[.:;!?)\\]”\"]\\s{0,3}|\\n\\s{0,3}))";
+const FACTS = new RegExp(`${HEAD}(?:Treść wniosku dotycząca\\s+)?(?:Opis\\s+)?(?:stan(?:u|ów)?\\s+faktyczn\\p{L}*|zdarze(?:nia|ń|nie)\\s+przysz\\p{L}*)(?:\\s+(?:oraz|i|lub)\\s+(?:stan(?:u|ów)?\\s+faktyczn\\p{L}*|zdarze(?:nia|ń)\\s+przysz\\p{L}*))?\\s*[:.]?`, "iu");
+const FACTS_ALT = new RegExp(`${HEAD}Opis sprawy\\s*[:.]?`, "iu");
+const QUESTION = new RegExp(`${HEAD}Pytani(?:e|a)(?:\\s+(?:w zakresie|dotyczące|zgodnie z)[^.:?]{0,120}?)?\\s*(?:\\(?(?:nr\\s*)?\\d+\\)?\\s*)?[:.]?\\s*(?=\\p{Lu}|\\d|„|$)`, "u");
+const APPLICANT = new RegExp(`${HEAD}(?:(?:Państwa|Pana|Pani|Wnioskodawc\\p{L}*|Spółki|Strony)\\s+stanowisko(?:\\s+w\\s+sprawie)?|Stanowisko\\s+(?:Wnioskodawc\\p{L}*|Państwa|Pana|Pani|Spółki|Strony|Zainteresowan\\p{L}*)(?:\\s+w\\s+sprawie[^.:]{0,80})?)(?![\\p{L}\\d])\\s*[:.]?`, "iu");
+// The authority's part, in this order: "Ocena stanowiska" (KIS and ZUS templates); its other
+// headings; never a bare "Uzasadnienie", which in the KIS template is the applicant's own reasons
+// under its position (EUREKA 643213, 643013: "Uzasadnienie stanowiska Wnioskodawcy").
+const AUTHORITY = new RegExp(`${HEAD}Ocena\\s+stanowiska(?![\\p{L}\\d])`, "iu");
+const AUTHORITY_ALT = new RegExp(`${HEAD}(?:Uzasadnienie\\s+interpretacji(?:\\s+indywidualnej)?|Stanowisko\\s+(?:organu|Dyrektora\\s+Krajowej|Zakładu|ZUS)|Uzasadnienie\\s+rozstrzygnięcia)(?![\\p{L}\\d])`, "iu");
+const VERDICT_SENTENCE = /stanowisk\p{L}*[^]{0,400}?(?:jest|uznaje się za|należy uznać za)\s+(w\s+części\s+prawidłowe|nieprawidłowe|prawidłowe)/iu;
+const INSTRUCTION = new RegExp(`${HEAD}(?:Pouczenie(?:\\s+o\\s+funkcji\\s+ochronnej)?|Dodatkowe\\s+informacje|Informacja\\s+o\\s+zakresie\\s+rozstrzygnięcia|POUCZENIE)(?![\\p{L}\\d])`, "u");
+
+function firstAfter(pattern: RegExp, text: string, from: number): number {
+  if (from < 0) return -1;
+  const at = text.slice(from).search(pattern);
+  return at < 0 ? -1 : from + at;
+}
+
+export type InterpretationParts = Record<InterpretationSection, string | null> & {
+  verdict: "prawidłowe" | "nieprawidłowe" | "w części prawidłowe" | null;
+  /** From the applicant's position on, when the authority's part has no heading (JST, older templates). */
+  unattributed: string | null;
+};
+
+/**
+ * The parts of an interpretation at its headings: the facts (or future event) as the applicant
+ * describes them, the question, the applicant's position and the authority's assessment (from
+ * "Ocena stanowiska"; without that heading, from the sentence that rates the position). A part
+ * without its heading is null: nothing is attributed to the authority by guess.
+ */
+export function interpretationSections(text: string): InterpretationParts {
+  const body = String(text ?? "");
+  let facts = firstAfter(FACTS, body, 0);
+  if (facts < 0) facts = firstAfter(FACTS_ALT, body, 0);
+  const question = firstAfter(QUESTION, body, Math.max(0, facts));
+  const applicant = firstAfter(APPLICANT, body, Math.max(0, question, facts));
+  let authority = firstAfter(AUTHORITY, body, Math.max(0, applicant));
+  if (authority < 0) authority = firstAfter(AUTHORITY_ALT, body, Math.max(0, applicant));
+  if (authority < 0 && applicant >= 0) {
+    const rated = firstAfter(VERDICT_SENTENCE, body, applicant + 40);
+    // The sentence's start: back to the previous sentence end.
+    if (rated >= 0) authority = Math.max(applicant + 40, body.lastIndexOf(". ", rated) + 2);
+  }
+  const end = firstAfter(INSTRUCTION, body, Math.max(0, authority, applicant));
+  const starts = [facts, question, applicant, authority, end].map((value) => (value < 0 ? null : value));
+  const cut = (index: number): string | null => {
+    const from = starts[index];
+    if (from === null || from === undefined) return null;
+    const next = starts.slice(index + 1).find((value): value is number => value !== null && value > from) ?? body.length;
+    return body.slice(from, next).trim() || null;
+  };
+  // The rating in the heading ("Interpretacja indywidualna – stanowisko prawidłowe"), else in the
+  // authority's part only: the applicant's text may rate another position.
+  const authorityText = cut(3);
+  // The heading's part: before the first section (or "UZASADNIENIE"), at most 1 500 characters.
+  const firstPart = [facts, question, applicant, body.search(/(?:^|\s)U\s?Z\s?A\s?S\s?A\s?D\s?N\s?I\s?E\s?N\s?I\s?E(?![\p{L}\d])/u)].filter((value) => value > 0);
+  const header = body.slice(0, Math.min(1_500, ...firstPart));
+  const verdictMatch = /stanowisko\s+(w\s+części\s+prawidłowe|nieprawidłowe|prawidłowe)/iu.exec(header) ?? VERDICT_SENTENCE.exec(header) ?? (authorityText ? VERDICT_SENTENCE.exec(authorityText.slice(0, 2_000)) : null);
+  const verdict = verdictMatch ? (verdictMatch[1]!.toLocaleLowerCase("pl").replace(/\s+/gu, " ") as InterpretationParts["verdict"]) : null;
+  // No boundary of the authority's part: the text from the applicant's position on is not the
+  // applicant's alone (EUREKA 717125, a municipality's interpretation): it is left unattributed.
+  const bounded = authorityText !== null;
+  return { facts: cut(0), question: cut(1), applicant_position: bounded ? cut(2) : null, authority_reasoning: authorityText, verdict, unattributed: bounded ? null : cut(2) };
+}
+
+export const INTERPRETATION_NOTE =
+  "An interpretation answers the applicant's facts and question; applicant_position is the applicant's view, not the authority's (cite it as the authority's only where authority_reasoning adopts it, e.g. verdict prawidłowe). " +
+  "It binds only in the applicant's case and covers only the facts described: check facts before relying on it.";

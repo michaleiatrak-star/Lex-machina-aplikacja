@@ -36,6 +36,9 @@ export type CaseLawCard = {
   modified: string | null;
   fetchedAt: string;
   textSha256: string | null;
+  // Set by searchHybrid only (not stored): all_words = the full-text query matched every word;
+  // by_meaning = found only by the semantic index, an analogy to check (Leksio supplementaryResults).
+  match?: "all_words" | "by_meaning";
 };
 
 export type CaseLawLink = { kind: "CITES_CASE" | "CITES_ACT" | "LOWER_COURT"; target: string; label: string | null };
@@ -61,6 +64,9 @@ export type CaseLawImportResult = { format: string | null; imported: number; ski
 export function normalizeSignature(value: string): string {
   return value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
 }
+
+/** Filters of a search in the database, applied in the query itself. */
+export type SearchFilters = { sources?: readonly CaseLawSource[]; from?: string; to?: string; kind?: string; exclude?: readonly string[]; newest?: boolean };
 
 export type ProvisionQuery = { act?: string; own?: boolean; kinds?: readonly string[]; sources?: readonly CaseLawSource[]; from?: string; to?: string };
 export type ProvisionLine = {
@@ -183,22 +189,40 @@ export class CaseLawDatabase {
    * Buettcher 2009; the default of Elasticsearch and OpenSearch hybrid search). Without semantic ids
    * it is the search by words.
    */
-  searchHybrid(query: string, limit = 20, semanticIds: readonly string[] = []): CaseLawCard[] {
-    const lexical = this.search(query, Math.max(limit, 50));
+  searchHybrid(query: string, limit = 20, semanticIds: readonly string[] = [], filters: SearchFilters = {}): CaseLawCard[] {
+    const lexical = this.search(query, Math.max(limit, 50), filters);
     if (!semanticIds.length) return lexical.slice(0, limit);
     const score = new Map<string, number>();
     lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
     semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
-    const byId = new Map(lexical.map((card) => [card.id, card] as const));
-    const missing = semanticIds.filter((id) => !byId.has(id));
+    const byId = new Map<string, CaseLawCard>(lexical.map((card) => [card.id, { ...card, match: "all_words" }]));
+    let missing = semanticIds.filter((id) => !byId.has(id));
+    // Excluded words apply to the cards found by meaning too (before, such a card came back with the word).
+    const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1);
+    if (missing.length && excluded.length) {
+      const marks = missing.map(() => "?").join(",");
+      const hit = new Set(this.fts
+        ? (this.db.prepare(`SELECT id FROM documents_fts WHERE documents_fts MATCH ? AND id IN (${marks})`).all(excluded.map((term) => `"${term}"`).join(" OR "), ...missing) as Array<{ id: string }>).map((row) => row.id)
+        : (this.db.prepare(`SELECT id, card, text FROM documents WHERE id IN (${marks})`).all(...missing) as Array<{ id: string; card: string; text: string | null }>)
+            .filter((row) => excluded.some((term) => `${row.card} ${row.text ?? ""}`.toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((row) => row.id));
+      missing = missing.filter((id) => !hit.has(id));
+    }
     if (missing.length) {
       const rows = this.db.prepare(`SELECT card FROM documents WHERE id IN (${missing.map(() => "?").join(",")})`).all(...missing) as Array<{ card: string }>;
       for (const row of rows) {
         const card = JSON.parse(row.card) as CaseLawCard;
-        byId.set(card.id, card);
+        byId.set(card.id, { ...card, match: "by_meaning" });
       }
     }
-    return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card): card is CaseLawCard => Boolean(card)).slice(0, limit);
+    // The cards found by meaning pass the same filters (the semantic index does not know them).
+    const passes = (card: CaseLawCard): boolean =>
+      (!filters.sources?.length || filters.sources.includes(card.source)) &&
+      (!filters.from || (card.date ?? "") >= filters.from) &&
+      (!filters.to || (card.date !== null && card.date <= filters.to)) &&
+      (!filters.kind || (card.kind ?? "").toLocaleLowerCase("pl").includes(filters.kind.toLocaleLowerCase("pl")));
+    const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card): card is CaseLawCard => Boolean(card) && passes(card!));
+    if (filters.newest) ranked.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+    return ranked.slice(0, limit);
   }
 
   /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
@@ -327,17 +351,31 @@ export class CaseLawDatabase {
     };
   }
 
-  /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
-  search(query: string, limit = 20): CaseLawCard[] {
+  /**
+   * Full-text search over cards and texts (FTS5; without it, signatures and keywords only). The
+   * filters are part of the query, not applied to its first hits: on a large database the top
+   * hits of one source used to crowd out another asked for (bases=["KIO"] gave nothing while KIO
+   * held hits).
+   */
+  search(query: string, limit = 20, filters: SearchFilters = {}): CaseLawCard[] {
+    const where: string[] = [];
+    const args: Array<string | number> = [];
+    if (filters.sources?.length) { where.push(`d.source IN (${filters.sources.map(() => "?").join(",")})`); args.push(...filters.sources); }
+    if (filters.from) { where.push("d.date >= ?"); args.push(filters.from); }
+    if (filters.to) { where.push("d.date <= ?"); args.push(filters.to); }
+    if (filters.kind) { where.push("lower(json_extract(d.card, '$.kind')) LIKE ?"); args.push(`%${filters.kind.toLocaleLowerCase("pl")}%`); }
+    const order = filters.newest ? "d.date DESC" : "rank";
     if (this.fts) {
       const terms = query.normalize("NFKC").split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => `"${term}"`).join(" ");
       if (!terms) return [];
-      const rows = this.db.prepare("SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? ORDER BY rank LIMIT ?").all(terms, limit) as Array<{ card: string }>;
+      const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1).map((term) => ` NOT "${term}"`).join("");
+      const rows = this.db.prepare(`SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`).all(`${terms}${excluded}`, ...args, limit) as Array<{ card: string }>;
       return rows.map((row) => JSON.parse(row.card) as CaseLawCard);
     }
-    const rows = this.db.prepare("SELECT card FROM documents WHERE card LIKE ? LIMIT ?").all(`%${query}%`, limit) as Array<{ card: string }>;
-    return rows.map((row) => JSON.parse(row.card) as CaseLawCard);
+    const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : ""} LIMIT ?`).all(`%${query}%`, ...args, limit) as Array<{ card: string }>;
+    return rows.map((row) => JSON.parse(row.card) as CaseLawCard).filter((card) => !(filters.exclude ?? []).some((term) => JSON.stringify(card).toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl"))));
   }
+
 
   count(source?: CaseLawSource): number {
     const row = (source ? this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ?").get(source) : this.db.prepare("SELECT COUNT(*) AS n FROM documents").get()) as { n: number };

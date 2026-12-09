@@ -1,5 +1,5 @@
 import { semanticIds } from "./case-law-semantic.js";
-import { sharedCaseLawDatabase, type CaseLawDatabase } from "./case-law-db.js";
+import { sharedCaseLawDatabase, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
 import { supremeCourtSearch, type SupremeCourtSearchFilters } from "./case-law-verifier.js";
 export type CaseLawSearchFetch = (
   input: string | URL,
@@ -23,6 +23,8 @@ export type CaseLawSearchRequest = {
   saos?: { courtType?: string; judgmentType?: string };
   // BAZA only: the databases to search (CaseLawSource codes); all official ones when absent.
   bases?: string[];
+  // The local database (BAZA and the local copies of SAOS/CBOSA/SN): dates, form, words to exclude, newest first.
+  local?: { from?: string; to?: string; kind?: string; exclude?: string[]; newest?: boolean };
 };
 
 export type CaseLawSearchCandidate = {
@@ -35,6 +37,8 @@ export type CaseLawSearchCandidate = {
   sourceUrl: string;
   // BAZA: the database the decision comes from (UODO, KIO, OSD, NIL, ...).
   database?: string;
+  // Local database: ALL_WORDS = every word of the query is in the text; BY_MEANING = found by meaning only (an analogy).
+  match?: "ALL_WORDS" | "BY_MEANING";
   contentScope: "DISCOVERY";
 };
 
@@ -48,6 +52,7 @@ export type CaseLawSearchResult = {
   candidates: CaseLawSearchCandidate[];
   total?: number;
   reason?: string;
+  note?: string;
 };
 
 export const CASE_LAW_SEARCH_HOSTS = [
@@ -630,8 +635,16 @@ export function searchLocalDatabase(
   if (request.source === "SAOS" && request.saos?.courtType && !courtBases) return null;
   const official = courtBases ?? LOCAL_SOURCES[request.source];
   const asked = request.source === "BAZA" && request.bases?.length ? official.filter((base) => request.bases!.includes(base)) : official;
-  const wanted = new Set(asked);
-  const cards = (byMeaning.length ? database.searchHybrid(query, limit * 5, byMeaning) : database.search(query, limit * 5)).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
+  const local = request.local ?? {};
+  const filters = {
+    sources: asked as CaseLawSource[],
+    ...(local.from ? { from: local.from } : {}),
+    ...(local.to ? { to: local.to } : {}),
+    ...(local.kind ? { kind: local.kind } : {}),
+    ...(local.exclude?.length ? { exclude: local.exclude } : {}),
+    ...(local.newest ? { newest: true } : {})
+  };
+  const cards = (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning, filters) : database.search(query, limit * 3, filters)).filter((card) => asked.includes(card.source) && card.url).slice(0, limit);
   if (!cards.length) return null;
   return {
     source: request.source,
@@ -646,11 +659,16 @@ export function searchLocalDatabase(
       ...(card.courtType ? { courtType: card.courtType } : {}),
       sourceUrl: card.url!,
       ...(request.source === "BAZA" ? { database: card.source } : {}),
+      ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" as const : "BY_MEANING" as const } : {}),
       contentScope: "DISCOVERY" as const
     })),
-    reason: "LOCAL_DATABASE"
+    reason: "LOCAL_DATABASE",
+    ...(cards.some((card) => card.match === "by_meaning") ? { note: BY_MEANING_NOTE } : {})
   };
 }
+
+export const BY_MEANING_NOTE = "match BY_MEANING: found by meaning only, the text lacks some words of the query. Treat it as an analogy to check, " +
+  "not as a decision on the same issue: read its text before relying on it and do not carry its conclusion over without the same facts and provision.";
 
 /** Search of the common courts' portal (the "sp" connector), set by the server; none in tests. */
 export type CommonCourtsSearch = (query: string, limit: number) => Promise<CaseLawSearchResult | null>;

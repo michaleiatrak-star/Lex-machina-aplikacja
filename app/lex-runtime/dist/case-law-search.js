@@ -332,8 +332,16 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
         return null;
     const official = courtBases ?? LOCAL_SOURCES[request.source];
     const asked = request.source === "BAZA" && request.bases?.length ? official.filter((base) => request.bases.includes(base)) : official;
-    const wanted = new Set(asked);
-    const cards = (byMeaning.length ? database.searchHybrid(query, limit * 5, byMeaning) : database.search(query, limit * 5)).filter((card) => wanted.has(card.source) && card.url).slice(0, limit);
+    const local = request.local ?? {};
+    const filters = {
+        sources: asked,
+        ...(local.from ? { from: local.from } : {}),
+        ...(local.to ? { to: local.to } : {}),
+        ...(local.kind ? { kind: local.kind } : {}),
+        ...(local.exclude?.length ? { exclude: local.exclude } : {}),
+        ...(local.newest ? { newest: true } : {})
+    };
+    const cards = (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning, filters) : database.search(query, limit * 3, filters)).filter((card) => asked.includes(card.source) && card.url).slice(0, limit);
     if (!cards.length)
         return null;
     return {
@@ -349,11 +357,15 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
             ...(card.courtType ? { courtType: card.courtType } : {}),
             sourceUrl: card.url,
             ...(request.source === "BAZA" ? { database: card.source } : {}),
+            ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" : "BY_MEANING" } : {}),
             contentScope: "DISCOVERY"
         })),
-        reason: "LOCAL_DATABASE"
+        reason: "LOCAL_DATABASE",
+        ...(cards.some((card) => card.match === "by_meaning") ? { note: BY_MEANING_NOTE } : {})
     };
 }
+export const BY_MEANING_NOTE = "match BY_MEANING: found by meaning only, the text lacks some words of the query. Treat it as an analogy to check, " +
+    "not as a decision on the same issue: read its text before relying on it and do not carry its conclusion over without the same facts and provision.";
 let commonCourtsSearch = null;
 export function configureCommonCourtsSearch(search) {
     commonCourtsSearch = search;
