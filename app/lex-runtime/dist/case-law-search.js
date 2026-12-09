@@ -3,6 +3,7 @@ import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { interpretationSubject, taxMatches } from "./interpretation-subject.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch } from "./case-law-verifier.js";
+export const SEARCHED_NOTE = "searched: what each source answered. FAILED means that source could not be asked (no hit there is no proof of absence): say so and repeat or check it directly; NOT_ASKED means an earlier source already answered.";
 // Set by case-law-sync.ts (which imports this module): whether a base's full pass has ended.
 let baseComplete = () => null;
 export function setBaseCompleteness(probe) {
@@ -450,6 +451,17 @@ export function commonCourtsCandidates(reply, query, limit) {
     }));
     return candidates.length ? { source: "SAOS", status: "FOUND", query, candidates, reason: "COMMON_COURTS_PORTAL" } : null;
 }
+/** What one source answered in a search across several sources. */
+function sourceSearched(source, result) {
+    if (!result)
+        return { source, status: "NOT_FOUND", hits: 0 };
+    if (result.status === "FOUND")
+        return { source, status: "FOUND", hits: result.candidates.length };
+    if (result.status === "NOT_FOUND")
+        return { source, status: "NOT_FOUND", hits: 0 };
+    // OUT_OF_SCOPE with a transport or blocking reason: the source was not really searched.
+    return { source, status: "FAILED", hits: 0, ...(result.reason ? { reason: result.reason } : {}) };
+}
 export class CaseLawSearchService {
     fetcher;
     constructor(fetcher = globalThis.fetch.bind(globalThis)) {
@@ -490,19 +502,40 @@ export class CaseLawSearchService {
             const found = (result) => (result?.status === "FOUND" && result.candidates.length ? result : null);
             // Common courts: their own portal (the "sp" connector) before SAOS (user 2026-11-15).
             const portal = courtType === undefined || courtType === "COMMON" ? commonCourtsSearch : null;
+            const searched = [];
+            // Each official source's answer is kept, a failure included (before, a failure read as "nothing").
+            const ask = async (source, run) => {
+                try {
+                    const result = await run();
+                    searched.push(sourceSearched(source, result));
+                    return result;
+                }
+                catch (error) {
+                    searched.push({ source, status: "FAILED", hits: 0, reason: error instanceof Error ? error.message.slice(0, 80) : "SEARCH_FAILED" });
+                    return null;
+                }
+            };
             const [sn, cbosa, common] = await Promise.all([
-                courtType === "SUPREME" ? this.searchSn(query, limit, {}).catch(() => null) : null,
-                courtType === undefined || courtType === "ADMINISTRATIVE" ? this.searchCbosa(query, limit).catch(() => null) : null,
-                portal ? portal(query, limit).catch(() => null) : null
+                courtType === "SUPREME" ? ask("SN", () => this.searchSn(query, limit, {})) : null,
+                courtType === undefined || courtType === "ADMINISTRATIVE" ? ask("CBOSA", () => this.searchCbosa(query, limit)) : null,
+                portal ? ask("SP", () => portal(query, limit)) : null
             ]);
             const official = [found(common), found(sn), found(cbosa)].filter((result) => Boolean(result));
             if (official.length) {
+                searched.push({ source: "SAOS", status: "NOT_ASKED", hits: 0 });
                 return {
                     ...official[0],
                     candidates: official.flatMap((result) => result.candidates).slice(0, limit),
-                    reason: "OFFICIAL_BEFORE_SAOS"
+                    reason: "OFFICIAL_BEFORE_SAOS",
+                    searched,
+                    ...(searched.some((item) => item.status === "FAILED") ? { note: [official[0].note, SEARCHED_NOTE].filter(Boolean).join(" ") } : {})
                 };
             }
+            const saos = await ask("SAOS", () => this.searchSaos(query, limit, request.saos ?? {}));
+            if (!saos)
+                return { source: "SAOS", status: "OUT_OF_SCOPE", query, candidates: [], reason: "SAOS_SEARCH_TRANSPORT_FAILED", searched, note: SEARCHED_NOTE };
+            const failed = searched.some((item) => item.status === "FAILED");
+            return { ...saos, searched, ...(failed ? { note: [saos.note, SEARCHED_NOTE].filter(Boolean).join(" ") } : {}) };
         }
         return request.source === "SAOS"
             ? await this.searchSaos(query, limit, request.saos ?? {})
