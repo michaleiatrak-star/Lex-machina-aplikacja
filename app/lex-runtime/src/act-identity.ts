@@ -47,6 +47,8 @@ const KNOWN: Array<{ key: string; abbreviations: string[]; name: RegExp }> = [
 ];
 
 // Words pointing back to an act named before ("tej ustawy", "powołanej wyżej ustawy", "tego aktu").
+/** "ustawy zmieniającej": the amending act last named, never the statute it amends. */
+const AMENDING = "ustawa zmieniająca";
 const POINTER = /^(?:(?:tej|niniejszej|tejże|tejże|powołan\p{L}*|przywołan\p{L}*|zmieniając\p{L}*|nowelizując\p{L}*|cytowan\p{L}*|cyt\.|ww\.|w\.w\.|w\/w|wyżej|wymienion\p{L}*|omawian\p{L}*|wskazan\p{L}*|wspomnian\p{L}*|przedmiotow\p{L}*|tego|tegoż|niniejszego|tych|powyższ\p{L}*|zmienian\p{L}*|zmienion\p{L}*|now\p{L}*|nowelizowan\p{L}*|obowiązując\p{L}*|dotychczasow\p{L}*|poprzedni\p{L}*|uprzednio)\s+){1,3}(ustaw\p{L}*|aktu|rozporządzeni\p{L}*|kodeksu|dyrektyw\p{L}*|regulacji)(?![\p{L}])/iu;
 // Codes and acts copied without their dots ("art. 444 § 1 kc", "art. 19 § 4 upea", "k p a."), also glued ("kpcoraz").
 const BARE = /^(k[.\s]?k[.\s]?w|k[.\s]?k[.\s]?s|k[.\s]?p[.\s]?c|k[.\s]?p[.\s]?k|k[.\s]?p[.\s]?a|k[.\s]?r[.\s]?i[.\s]?o|k[.\s]?r[.\s]?o|k[.\s]?c|k[.\s]?k|ksh|ppsa|krp|upea|updop|updof|updf|pdop|pdof|uptu|pzp|rodo|tfue|ekpc|twe|tue|o\.?p)\.?(?:(?![\p{L}\d])|(?=poprzez|przez|oraz|w\s|i\s|iart|i\s?art|w\s?zw))/iu;
@@ -134,7 +136,9 @@ export function actIdentity(rest: string): string | null {
     const after = text.slice(pointer[0].length);
     if (/^ustaw/iu.test(pointer[1]!)) {
       const inner = actIdentity(`ustawy${after}`);
-      return inner && !POINTING.has(inner) ? inner : "inna ustawa";
+      if (inner && !POINTING.has(inner)) return inner;
+      // "zmieniającej ustawy", "ustawy nowelizującej": the amending act, never the statute it amends.
+      return /zmieniając|nowelizując/iu.test(pointer[0]) || inner === AMENDING ? AMENDING : "inna ustawa";
     }
     return kindPointer(pointer[1]!) ?? "ten akt";
   }
@@ -152,6 +156,13 @@ export function actIdentity(rest: string): string | null {
   const adjective = /^ustaw\p{L}*\s+(\p{Ll}+(?:owej|nej|skiej|ckiej|ciej|wej))(?![\p{L}])/u.exec(text);
   if (adjective && !/^(?:zmieniając|nowelizując|podatkow|szczególn|wprowadzając|powołan|cytowan|wymienion|omawian|tej)/u.test(adjective[1]!)) return `ustawa ${adjective[1]!.slice(0, 4)}`;
   if (/^ustaw\p{L}*(?![\p{L}])/iu.test(text)) {
+    if (/^ustaw\p{L}*\s+(?:nowelizując|zmieniając)\p{L}*/iu.test(text)) return AMENDING;
+    // "ustawy K.p.a.", "ustawy k.p.c.": the code named right after the word.
+    const code = /^ustaw\p{L}*\s+[-–]?\s*(?=\p{L}{1,6}\.)/u.exec(text);
+    if (code) {
+      const inner = actIdentity(text.slice(code[0].length));
+      if (inner && KNOWN_ACT_KEYS.has(inner)) return inner;
+    }
     const titled = /^ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?(?:[-–]\s*)?(Praw\p{L}*(?:\s+(?:o\s+)?\p{L}+){1,2})/u.exec(text);
     if (titled) return stems(titled[1]!);
     const named = /^ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?o\s+((?:\p{L}+\s*){1,3})/iu.exec(text);
@@ -228,7 +239,7 @@ function kindPointer(word: string): string | null {
 // What the words after a provision may name that is not an act: no act is inferred for it.
 const NOT_AN_ACT = /^(?:(?:tej|tego|tych|niniejszej|niniejszego|powołan\p{L}*|wskazan\p{L}*|ww\.|cyt\.)\s+)?(?:umow\p{L}*|regulamin\p{L}*|statut\p{L}*|uchwał\p{L}*|porozumieni\p{L}*|zaleceń|zaleceni\p{L}*|decyzj\p{L}*|wytycznych|instrukcj\p{L}*|zarządzeni\p{L}*|aneks\p{L}*|SIWZ|specyfikacj\p{L}*|planu|miejscowego|projektu|wniosku|skargi|pozwu|apelacji|przepisów\s+porządkowych|układu\s+zbiorowego)(?![\p{L}])/iu;
 // Words that point back to an act ("tej ustawy", "tego aktu"): the context names it.
-const POINTING = new Set(["inna ustawa", "ten akt", ...KINDS.map(([, pointer]) => pointer)]);
+const POINTING = new Set(["inna ustawa", "ten akt", AMENDING, ...KINDS.map(([, pointer]) => pointer)]);
 
 // Codes, the constitution, EU and international acts: not what "tej ustawy" points back to.
 const NOT_STATUTE = new Set(["konstytucja", "rodo", "kpk", "kpc", "kpa", "kkw", "kks", "kk", "kc", "kp", "kro", "kw", "ksh", "ekpc", "tfue", "tue", "twe", "kpp", "kpw", "kmp", "kwy"]);
@@ -320,8 +331,10 @@ export function resolveActs(text: string, spans: Array<readonly [number, number]
   // The statute last cited by an article: "art. 41 ustawy" in a VAT ruling is the VAT act, not a statute named in passing.
   let citedStatute: string | null = null;
   const lastOf: Record<string, string> = {};
+  let amending: string | null = null;
   const note = (act: string): void => {
     last = act;
+    if (act.startsWith("ustawa o zmia")) amending = act;
     if (isStatute(act)) statute = act;
     for (const [, pointer, belongs] of KINDS) if (belongs(act)) lastOf[pointer] = act;
   };
@@ -335,7 +348,7 @@ export function resolveActs(text: string, spans: Array<readonly [number, number]
     }
     if (blocked[index]) return;
     const kind = KINDS.find(([, pointer]) => pointer === resolved.act);
-    const inherited = resolved.act === "inna ustawa" ? citedStatute ?? statute : kind ? lastOf[kind[1]] ?? null : resolved.act === "ten akt" || !resolved.act ? last : null;
+    const inherited = resolved.act === AMENDING ? amending : resolved.act === "inna ustawa" ? citedStatute ?? statute : kind ? lastOf[kind[1]] ?? null : resolved.act === "ten akt" || !resolved.act ? last : null;
     if (inherited) {
       resolved.source = resolved.act ? "pointer" : "context";
       resolved.act = inherited;
@@ -345,7 +358,7 @@ export function resolveActs(text: string, spans: Array<readonly [number, number]
   own.forEach((resolved, index) => {
     if (!resolved.act || !POINTING.has(resolved.act)) return;
     const kind = KINDS.find(([, pointer]) => pointer === resolved.act);
-    const wanted = (act: string): boolean => !POINTING.has(act) && (resolved.act === "inna ustawa" ? isStatute(act) : kind ? kind[2](act) : true);
+    const wanted = (act: string): boolean => !POINTING.has(act) && (resolved.act === AMENDING ? act.startsWith("ustawa o zmia") : resolved.act === "inna ustawa" ? isStatute(act) : kind ? kind[2](act) : true);
     const ahead = own.slice(index + 1).find((later) => later.source !== "context" && later.act && wanted(later.act))?.act
       ?? mentions.find((mention) => mention.at > spans[index]![1] && wanted(mention.act))?.act;
     if (ahead) {

@@ -37,3 +37,27 @@ describe("akt przepisu bez nazwy w zdaniu omawiającym przepis", () => {
     expect(acts("Zgodnie z art. 1 pkt 40 ustawy z dnia 7 grudnia 2012 r. o zmianie ustawy o podatku od towarów i usług nie stosuje się do podatników, o których mowa w art. 96.").at(-1)).not.toMatch(/\/sentence$/u);
   });
 });
+
+// Cases checked by hand in CBOSA, SP and EUREKA samples (2026-12-09): the act each reference must get.
+describe("akt przepisu: przypadki sprawdzone ręcznie", () => {
+  const last = (text: string) => acts(text).at(-1);
+  it("„ustawy” z kodeksem po nim to ten kodeks", () => {
+    expect(acts("Skarżąca zarzuciła naruszenie przepisów określonych w art 6, art 7 i art 19 ustawy K.p.a. w zw. z art. 59 § 1").slice(0, 3)).toEqual(["kpa/list", "kpa/list", "kpa/named"]);
+    expect(acts("naruszenie art. 233 § 1 ustawy k.p.c.")[0]).toBe("kpc/named");
+  });
+  it("„ustawy nowelizującej” to ustawa zmieniająca, nie zmieniana", () => {
+    const text = "Zgodnie z art. 1 ustawy z dnia 5 marca 2010 r. o zmianie ustawy o gospodarce nieruchomościami oraz art. 145 ustawy o gospodarce nieruchomościami, w zw. z art. 10 pkt 2 w/w ustawy nowelizującej sprawa.";
+    expect(acts(text)).toEqual(["ustawa o zmia usta o/named", "ustawa o gosp nier/named", "ustawa o zmia usta o/pointer"]);
+    expect(last("Na podstawie art. 145 ustawy o gospodarce nieruchomościami oraz art. 10 ustawy zmieniającej.")).not.toBe("ustawa o gosp nier/pointer");
+  });
+  it("zdanie omawiające przepis: akt z jego początku", () => {
+    expect(last("Zgodnie z art. 9 ust. 1 ustawy o podatku dochodowym od osób fizycznych opodatkowaniu podlegają wszelkiego rodzaju dochody, z wyjątkiem dochodów wymienionych w art. 21")).toBe("updof/sentence");
+    expect(last("Jak stanowi art. 88 ust. 4 ustawy o VAT obniżenia kwoty nie stosuje się do podatników, którzy nie są zarejestrowani, zgodnie z art. 96")).toBe("uptu/sentence");
+    expect(last("Zgodnie z art. 23 § 1 Kodeksu celnego wartością celną jest wartość transakcyjna, z uwzględnieniem art. 30")).toBe("kodeks celn/sentence");
+  });
+  it("sklejone SP: kodeks po przepisie", () => {
+    expect(acts(unglue("na mocy art.63§1kkna poczet kary")).at(-1)).toBe("kk/named");
+    expect(acts(unglue("na podstawie art. 805 § 1 kc w zw. z art. 822 kci363 kc.")).slice(0, 2)).toEqual(["kc/named", "kc/named"]);
+  });
+});
+
