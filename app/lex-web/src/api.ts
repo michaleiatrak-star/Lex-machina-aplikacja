@@ -5372,7 +5372,7 @@ export function probeLawSourceSession(host: string, cookie: string, userAgent: s
  * RPO, Rzecznik Finansowy: the window of the system browser on the source (opened by the runtime), and
  * the user's "Gotowe" that takes its session and closes it.
  */
-export function openCheckWindow(source: string): Promise<{ open: boolean }> {
+export function openCheckWindow(source: string): Promise<{ open: boolean; reason?: "NO_BROWSER" | "START_FAILED" }> {
   return json("/api/law-sources/check-window/open", { method: "POST", body: JSON.stringify({ source }) });
 }
 
