@@ -519,6 +519,48 @@ export function mergeIndexEntries(fromText: ProvisionIndexEntry[], fromBases: Pr
 export type OutgoingProvision = { provision: string; act: string | null; actFrom?: Exclude<ActSource, "named" | "context">; kind: ReferenceKind; change?: ReferenceChange; own: boolean; sentence: string };
 // reviewed: the decision under review ("skarga kasacyjna od wyroku WSA ... sygn. akt ...").
 export type RulingStance = "reviewed" | "follows" | "departs" | "cites";
+/**
+ * The outcome the operative part states: the appeal or complaint granted (the decision or
+ * judgment set aside, changed, annulled, the claim awarded), dismissed (dismissed or rejected), or
+ * both (granted in part). Read from the operative part only; null where it says neither (e.g. a
+ * resolution answering a legal question). Different outcomes on one provision are a lead to
+ * opposing positions, not proof of them: who appealed decides what a dismissal means.
+ */
+export type RulingOutcome = "granted" | "dismissed" | "partly";
+
+const GRANTED = /(?<![\p{L}])(?:uchyla|uchylić|zmienia|zmienić|stwierdza\s+nieważność|stwierdzić\s+nieważność|stwierdza\s+(?:wydanie|bezczynność|przewlekłość)|uwzględnia|uwzględnić|zasądza|zasądzić|zobowiązuje|zobowiązać|umarza\s+postępowanie\s+administracyjne|umorzyć\s+postępowanie\s+administracyjne|ustala\s+nieistnienie|przekazuje\s+(?:sprawę|do\s+ponownego))(?![\p{L}])/iu;
+const DISMISSED = /(?<![\p{L}])(?:utrzymuje\s+w\s+mocy|utrzymać\s+w\s+mocy|oddala|oddalić|odrzuca|odrzucić|(?:umarza|umorzyć)(?!\s+postępowanie\s+administracyjne)|nie\s+uwzględnia|pozostawia\s+bez\s+rozpoznania|pozostawić\s+bez\s+rozpoznania)(?![\p{L}])/iu;
+const PARTIAL = /pozostał\p{L}*\s+(?:części|zakresie)|dalej\s+idąc\p{L}*|w\s+części|ponad\s+(?:kwotę|tę)/iu;
+// An order about costs, fees or the court's own expenses: it does not decide the case.
+const COSTS_ORDER = /^[^.;]{0,40}?(?:zasądz|przyzna|nakazuje\s+pobra|zwraca|zwrócić|obciąża|nie\s+obciąża|odstępuje|kosztami)[\s\S]*?(?:koszt\p{L}*|wynagrodzeni\p{L}*|opłat\p{L}*|wpis\p{L}*|wydatk\p{L}*)/iu;
+
+export function rulingOutcome(text: string): RulingOutcome | null {
+  const operative = rulingParts(text).operative;
+  if (!operative) return null;
+  // A first-instance criminal judgment convicts or acquits: no appeal or complaint is decided.
+  if (/uznaje\s+oskarżon\p{L}*[^;]{0,80}?(?:winn|niewinn)|uniewinnia\s+oskarżon/iu.test(operative) && !/(?:apelacj|kasacj|zażaleni)\p{L}*/iu.test(operative.slice(0, 1500))) return null;
+  // Each order of the operative part on its own; orders about costs and fees do not decide the case.
+  // Lines broken mid-order are joined; a numeral glued to its order ("Ioddala") is separated.
+  const flat = operative.slice(0, 3000).replace(/\s+/gu, " ").replace(/(?<![\p{L}])([IVX]{1,4}|\d{1,2})(?=(?:oddala|zasądza|uchyla|zmienia|odrzuca|umarza|nakazuje|ustala|stwierdza|przyznaje|zobowiązuje)(?![\p{L}]))/gu, "$1 ");
+  const orders = flat.split(/(?:;|\s(?=(?:\d{1,2}|[IVX]{1,4})[.)]?\s+\p{L}{3,}))/u).filter((order) => !COSTS_ORDER.test(order.trim().replace(/^(?:\d{1,2}|[IVX]{1,4})\.?\s*/u, "")));
+  let granted = false;
+  let dismissed = false;
+  let rest = false;
+  for (const order of orders) {
+    const g = order.search(GRANTED);
+    const d = order.search(DISMISSED);
+    if (g >= 0 && (d < 0 || g < d)) granted = true;
+    else if (d >= 0) {
+      dismissed = true;
+      // "oddala skargę w pozostałej części", "dalej idącą skargę oddala": granted in part.
+      if (PARTIAL.test(order)) rest = true;
+    }
+  }
+  // A court that sets the judgment aside and dismisses the complaint itself grants the appeal.
+  if (granted && dismissed) return rest ? "partly" : "granted";
+  return granted ? "granted" : dismissed ? "dismissed" : null;
+}
+
 export type OutgoingRuling = { signature: string; court: string; stance: RulingStance; own: boolean; sentence: string };
 export type OutgoingReferences = { provisions: OutgoingProvision[]; acts: Array<{ act: string; provisions: number }>; rulings: OutgoingRuling[]; attributed: boolean; truncated: boolean };
 
@@ -526,7 +568,7 @@ export type OutgoingReferences = { provisions: OutgoingProvision[]; acts: Array<
 const ACT_NAMED = /^\s*(?:(?:ust|pkt|lit|zd|§)\.?\s*[\d\w]{1,4}\s*)*(?:(?:i|oraz|w\s+zw\.\s+z)\s+[^,;]{0,30}?)?(?:((?:\p{Ll}{1,6}\.\s?){2,7})|((?:ustaw\p{L}*|rozporządzeni\p{L}*|Konstytucji|Kodeksu|kodeksu|dyrektyw\p{L}*|Ordynacji)(?:\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.)?(?:\s+(?:o|w\s+sprawie|[-–]|RP|Rzeczypospolitej\s+Polskiej|cywilnego|karnego|pracy|postępowania\s+\p{L}+|podatkow\p{L}*|rodzinnego\s+i\s+opiekuńczego|spółek\s+handlowych|Rady|Parlamentu|\p{Lu}\p{Ll}+)[^,;()]{0,110})?))/u;
 const FOLLOWS = /podziel\p{L}*|(?:zgodnie|w\s+zgodzie)\s+z\s+(?:poglądem|stanowiskiem|wyrok|uchwał|orzecz)|w\s+ślad\s+za|utrwalon\p{L}*|ugruntowan\p{L}*|aprob\p{L}*|trafnie\s+(?:wskazał|przyjął|uznał)|pogląd\p{L}*\s+(?:ten\s+)?(?:przyjęt|wyrażon|prezentowan)\p{L}*\s+(?:w\s+(?:niniejszej\s+)?sprawie|w\s+orzecznictwie|przez\s+(?:Sąd|NSA|SN))|analogiczn\p{L}*|podobnie\s+(?:w|NSA|SN|Sąd)|jak\s+(?:trafnie\s+)?(?:wskazał|przyjął|stwierdził|podkreślił)|(?:por|zob|tak)\.?\s*(?:też|również|:)?\s*(?:wyrok|uchwał|postanowieni)/iu;
 const REVIEWED = /(?:skarg\p{L}*\s+kasacyjn\p{L}*|apelacj\p{L}*|zażaleni\p{L}*|kasacj\p{L}*|odwołani\p{L}*)\s+(?:\S+\s+){0,8}?od\s+(?:wyroku|postanowienia|nakazu|decyzji)|zaskarżon\p{L}*\s+(?:wyrok\p{L}*|postanowieni\p{L}*)/iu;
-const DEPARTS = /nie\s+podziel\p{L}*|odmienn\p{L}*\s+(?:pogląd|stanowisk)|odstąpi\p{L}*\s+od|nie\s+(?:zasługuje|można\s+zgodzić)|krytycz\p{L}*|nie\s+jest\s+(?:trafn|zasadn)|inaczej\s+niż/iu;
+export const DEPARTS = /nie\s+podziel\p{L}*|odmienn\p{L}*\s+(?:pogląd|stanowisk)|odstąpi\p{L}*\s+od|nie\s+(?:zasługuje|można\s+zgodzić)|krytycz\p{L}*|nie\s+jest\s+(?:trafn|zasadn)|inaczej\s+niż/iu;
 
 const provisionLabel = (key: string): string => `art. ${key.trim().replace(/\bpar (\S+)/u, "§ $1").replace(/\bust (\S+)/u, "ust. $1").replace(/\blit (\S+)/u, "lit. $1")}`;
 const actLabel = (named: RegExpExecArray | null): string | null => {

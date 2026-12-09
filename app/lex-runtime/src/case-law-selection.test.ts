@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CaseLawDatabase, setSharedCaseLawDatabase } from "./case-law-db.js";
-import { actKey, decisionScope, provisionIndexEntries, provisionKey, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingSections, select, paragraphs } from "./case-law-selection.js";
+import { actKey, decisionScope, provisionIndexEntries, provisionKey, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingOutcome, rulingSections, select, paragraphs } from "./case-law-selection.js";
 import { caseLawForProvision, caseTextSelection } from "./case-law-texts.js";
 
 const NSA = `WYROK
@@ -60,6 +60,19 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
     expect(select(NSA, { paragraphs: "x-1" }).error).toContain("Malformed");
   });
 
+  it("reads the outcome of the operative part", () => {
+    const outcome = (operative: string) => rulingOutcome(`WYROK\nSąd po rozpoznaniu sprawy ze skargi A. B. na decyzję w przedmiocie podatku ${operative}\nUZASADNIENIE\nSkarżący wniósł skargę.`);
+    expect(outcome("oddala skargę.")).toBe("dismissed");
+    expect(outcome("1. oddala skargę kasacyjną; 2. zasądza od I. K. na rzecz Dyrektora Izby 900 (dziewięćset) złotych tytułem kosztów postępowania kasacyjnego.")).toBe("dismissed");
+    expect(outcome("1. uchyla zaskarżoną decyzję; 2. zasądza od organu na rzecz skarżącego 500 zł tytułem zwrotu kosztów.")).toBe("granted");
+    expect(outcome("1. uchyla zaskarżony wyrok w punktach I, II; 2. oddala skargę.")).toBe("granted");
+    expect(outcome("I. zobowiązuje Koło do rozpoznania wniosku; II. dalej idącą skargę oddala.")).toBe("partly");
+    expect(outcome("Ioddala skargę w całości; IIzasądza od Skarbu Państwa na rzecz spółki 7.217,00 zł tytułem zwrotu kosztów zastępstwa procesowego.")).toBe("dismissed");
+    expect(outcome("I\nPowództwo oddala;\nII\nZasądza od powoda na rzecz pozwanej Biblioteki w\n\nW. kwotę 960 zł tytułem zwrotu kosztów zastępstwa procesowego.")).toBe("dismissed");
+    expect(outcome("postanawia: utrzymać w mocy zaskarżone postanowienie.")).toBe("dismissed");
+    expect(outcome("postanawia: zawiesić postępowanie sądowe.")).toBeNull();
+  });
+
   it("matches provision units exactly and reads the kind of reference", () => {
     const pattern = provisionPattern("art. 16 ust. 1 pkt 4")!;
     expect(pattern.test("art. 16 ust. 1 pkt 4 u.p.d.o.p.")).toBe(true);
@@ -91,6 +104,13 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
     expect(found.status).toBe("FOUND");
     expect(found.hits.map((hit: { signature: string }) => hit.signature)).toEqual(["II FSK 1/23"]);
     expect(found.hits[0]).toMatchObject({ inOwnReasoning: true, kinds: ["interprets"] });
+    expect(found.hits[0].outcome).toBe("dismissed");
+    expect(found).toMatchObject({ outcomes: { dismissed: 1, granted: 0 }, opposing: false });
+    // Another court on the same provision sets the judgment aside: a lead to opposing positions.
+    db.upsert(card("A3", "II FSK 3/23", "2023-07-01"), NSA.replace("oddala skargę kasacyjną", "uchyla zaskarżony wyrok i przekazuje sprawę do ponownego rozpoznania"), []);
+    const both = JSON.parse(caseLawForProvision({ provision: "art. 16 ust. 1 pkt 4", act: "u.p.d.o.p." }));
+    expect(both).toMatchObject({ outcomes: { granted: 1, dismissed: 1 }, opposing: true });
+    expect(JSON.parse(caseLawForProvision({ provision: "art. 16 ust. 1 pkt 4", act: "u.p.d.o.p.", outcomes: ["granted"] })).hits.map((hit: { signature: string }) => hit.signature)).toEqual(["II FSK 3/23"]);
     expect(JSON.parse(caseLawForProvision({ provision: "art. 16 ust. 1 pkt 4", kinds: ["questions"] })).status).toBe("NOT_FOUND");
     expect(JSON.parse(caseLawForProvision({ provision: "16 ust. 1" })).status).toBe("INVALID_PROVISION");
     db.close();
