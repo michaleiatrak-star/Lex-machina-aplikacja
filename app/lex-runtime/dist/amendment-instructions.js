@@ -142,3 +142,104 @@ export function applyArticleChanges(consolidated, changes) {
     }
     return { text, applied };
 }
+const UNIT_LIST = "([0-9a-z^]+(?:\\s*[–-]\\s*\\d+)?(?:\\s*(?:,|\\bi\\b|\\boraz\\b)\\s*(?!§|ust|pkt|lit|art|tiret)[0-9a-z^]+(?:\\s*[–-]\\s*\\d+)?)*)";
+/** "5, 10 i 15", "2–4", "b i c" as numbers; null for a range that is not numeric. */
+function unitNumbers(text) {
+    const out = [];
+    for (const item of text.split(/\s*(?:,|\bi\b|\boraz\b)\s*/u).filter(Boolean)) {
+        const range = /^(\d+)\s*[–-]\s*(\d+)$/u.exec(item);
+        if (range) {
+            for (let at = Number(range[1]); at <= Number(range[2]); at++)
+                out.push(String(at));
+            continue;
+        }
+        if (/[–-]/u.test(item))
+            return null;
+        out.push(item);
+    }
+    return out;
+}
+/** The units the claim names below its article, in order: [["ust","1"],["pkt","11"]]; [] for the whole article. */
+export function claimUnitPath(claim) {
+    const text = claim.replace(/\s+/gu, " ");
+    const article = /\bart\.\s*\d+[a-z^\d]*/iu.exec(text);
+    if (!article)
+        return [];
+    const rest = text.slice(article.index + article[0].length);
+    const path = [];
+    let tail = rest;
+    for (;;) {
+        const step = /^\s*(§|ust\.|pkt|lit\.)\s*(\d+[a-z]{0,3}(?:\^\d+)?|[a-z]{1,2})(?![0-9a-z])/u.exec(tail);
+        if (!step)
+            break;
+        path.push([step[1] === "§" ? "par" : step[1].replace(".", ""), step[2]]);
+        tail = tail.slice(step[0].length);
+    }
+    return path;
+}
+/**
+ * Whether a change's own words (quoted wordings out) reach the unit: true, false, or null when that
+ * cannot be told (another article named, a range of letters).
+ */
+export function changeReachesUnit(words, article, path) {
+    if (!path.length)
+        return true;
+    let text = words.replace(/„[^]*?”/gu, "„…”").replace(new RegExp(`(?:^|\\s)(?:w\\s+)?art\\.\\s*${articleRe(article)}(?![0-9a-z])\\s*:?`, "iu"), " ");
+    if (/\bart\.\s*\d/iu.test(text))
+        return null;
+    // "po pkt 11 dodaje się pkt 11a": the new unit, not pkt 11.
+    text = text.replace(/\bpo\s+(?:§|ust\.|pkt|lit\.)\s*[0-9a-z]+/giu, " ");
+    const levels = {};
+    for (const match of text.matchAll(new RegExp(`(§|ust\\.|pkt|lit\\.)\\s*${UNIT_LIST}`, "gu"))) {
+        const kind = match[1] === "§" ? "par" : match[1].replace(".", "");
+        const numbers = unitNumbers(match[2]);
+        if (!numbers)
+            return null;
+        (levels[kind] ??= []).push(...numbers);
+    }
+    for (const [kind, number] of path)
+        if (levels[kind] && !levels[kind].includes(number))
+            return false;
+    return true;
+}
+// The letters of a point outside quotes: "w art. 16 w ust. 1: a) pkt 4 …, b) pkt 11 …".
+function letterParts(instruction) {
+    const starts = [];
+    let depth = 0;
+    for (let at = 0; at < instruction.length; at++) {
+        const char = instruction[at];
+        if (char === "„" || char === "»")
+            depth++;
+        else if ((char === "”" || char === "«") && depth > 0)
+            depth--;
+        else if (depth === 0 && /^[a-z]{1,2}\)\s/u.test(instruction.slice(at, at + 4)) && (at === 0 || /[:;,]\s*$/u.test(instruction.slice(Math.max(0, at - 3), at))))
+            starts.push(at);
+    }
+    if (!starts.length)
+        return null;
+    return {
+        head: instruction.slice(0, starts[0]).trim(),
+        letters: starts.map((start, index) => instruction.slice(start, starts[index + 1] ?? instruction.length).replace(/[;,]\s*$/u, "").trim())
+    };
+}
+/**
+ * The change narrowed to the claimed unit: the whole article's new wording or repeal stays; a point's
+ * letters that do not reach the unit go. null when the change does not reach the unit at all.
+ */
+export function changeForUnit(change, article, path) {
+    if (!path.length || change.kind !== "CHANGED")
+        return change;
+    const bare = change.instruction.replace(/^\d+[a-z]*\)\s*/u, "").replace(/^Art\.\s*\d+[a-z]*\.\s+/u, "");
+    const parts = letterParts(bare);
+    if (!parts)
+        return changeReachesUnit(bare, article, path) === false ? null : change;
+    const kept = parts.letters.filter((letter) => changeReachesUnit(`${parts.head} ${letter}`, article, path) !== false);
+    if (!kept.length)
+        return null;
+    if (kept.length === parts.letters.length)
+        return change;
+    const instruction = `${parts.head} ${kept.join("; ")}`;
+    const substitutions = [...instruction.matchAll(/wyraz\p{L}*\s+„([^”]+)”\s+zastępuje\s+się\s+wyraz\p{L}*\s+„([^”]+)”/gu)].map((match) => ({ from: match[1], to: match[2] }));
+    const { substitutions: _all, ...rest } = change;
+    return { ...rest, instruction, ...(substitutions.length ? { substitutions } : {}) };
+}

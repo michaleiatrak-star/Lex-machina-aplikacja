@@ -1,7 +1,7 @@
 import { todayWarsaw } from "./warsaw-date.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
 import { superscriptsAsCaret } from "./legal-source-verifier.js";
-import { amendmentTextLine, articleChanges, type ArticleChange } from "./amendment-instructions.js";
+import { amendmentTextLine, articleChanges, changeForUnit, claimUnitPath, type ArticleChange } from "./amendment-instructions.js";
 import {
   LocalPdfTextExtractor,
   type PdfTextExtractor
@@ -68,6 +68,9 @@ export type TemporalFreshnessResult = {
   // Amendments in force after the t.j. that change the article: their points, in order of entry
   // into force. The wording in force is the t.j.'s with these applied.
   articleChanges?: Array<ArticleChange & { eli: string; from?: string }>;
+  // The claim names a unit (ust., pkt, lit.) and the amendments in force change only other units of the
+  // article: their ELI. The consolidated wording of that unit stands (plugin isap_tekst 6.144, Leksio).
+  unitUnchangedBy?: string[];
   // The registry's pinned t.j. was replaced in ELI: the in-force one (currentEli) is used.
   pinnedSuperseded?: boolean;
   // The in-force t.j. is announced but ELI has no text of it yet: the wording comes from the
@@ -1756,10 +1759,17 @@ export class TemporalSourceFreshnessChecker {
       // An amendment in force changed the article after the t.j.: its own points give the wording
       // in force (a new wording, a unit replaced or added, words substituted). Read only when
       // every affecting amendment's points could be read; a repeal leaves nothing to verify.
-      const amended =
+      const wholeArticle =
         impact?.status === "AFFECTED" && impact.changes.every((item) => item.changes !== null)
           ? impact.changes.flatMap((item) => item.changes!.map((change) => ({ eli: item.eli, ...(item.from ? { from: item.from } : {}), ...change })))
           : null;
+      // A claimed unit: only the changes (and a point's letters) that reach it; when none does, the
+      // article's changes stay for the evidence and the unit is told unchanged by them.
+      const unitPath = claim ? claimUnitPath(claim) : [];
+      const article = claim ? articleTokenFromClaim(claim) : null;
+      const forUnit = wholeArticle && article && unitPath.length ? wholeArticle.flatMap((change) => changeForUnit(change, article, unitPath) ?? []) : wholeArticle;
+      const unitUnchangedBy = wholeArticle && forUnit && !forUnit.length ? [...new Set(wholeArticle.map((change) => change.eli))] : [];
+      const amended = forUnit?.length ? forUnit : wholeArticle;
       const lastWhole = amended ? [...amended].reverse().find((change) => change.kind !== "CHANGED") : undefined;
       if (amended && lastWhole?.kind === "REPEALED") {
         return fail("POST_TJ_AMENDMENTS", "POST_TJ_AMENDMENT_REPEALS_REQUESTED_ARTICLE", { ...common, articleChanges: amended });
@@ -1807,6 +1817,7 @@ export class TemporalSourceFreshnessChecker {
           ...(pendingWordingAmendments.length ? { pendingWordingAmendments } : {}),
           ...(notYetForArticle.length ? { notYetForArticle } : {}),
           ...(amended?.length ? { articleChanges: amended } : {}),
+          ...(unitUnchangedBy.length ? { unitUnchangedBy } : {}),
           ...(pinnedSuperseded ? { pinnedSuperseded: true } : {}),
           ...(textPendingEli ? { textPendingEli, textEli } : {}),
           ...(await this.transitionalOf([...notYetForArticle, ...pendingWordingAmendments, ...(amended ?? []).map((change) => change.eli)]).then((found) =>
