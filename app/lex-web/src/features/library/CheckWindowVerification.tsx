@@ -16,9 +16,11 @@ export function CheckWindowVerification({ source, label, autoStart, onVerified }
   const open = async () => {
     setMessage("");
     try {
-      const { open: opened } = await openCheckWindow(source);
+      const { open: opened, reason } = await openCheckWindow(source);
       setState(opened ? "open" : "idle");
-      if (!opened) setMessage(t("Nie znaleziono przeglądarki Edge ani Chrome do weryfikacji."));
+      if (opened) setMessage("");
+      else if (reason === "START_FAILED") setMessage(t("Przeglądarka Edge/Chrome nie uruchomiła się na czas: spróbuj otworzyć okno ponownie."));
+      else setMessage(t("Nie znaleziono przeglądarki Edge ani Chrome do weryfikacji."));
     } catch {
       setMessage(t("Nie udało się otworzyć okna weryfikacji."));
     }

@@ -3,7 +3,7 @@ import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
 import { BielikTrainer, checkTraining, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
 import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../rag-location.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
-import { confirmCheckWindow, openCheckWindow } from "../eli/checked-source-fetcher.js";
+import { confirmCheckWindow, openCheckWindowWithReason } from "../eli/checked-source-fetcher.js";
 import { CHECKED_SOURCES } from "../case-law-sync.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains } from "../courts/wokanda.js";
 import { ChatTurnJournal } from "../chat-turn-journal.js";
@@ -372,7 +372,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.post("/api/law-sources/check-window/open", async (req, res) => {
         const source = checkWindowSource(req, res);
         if (source)
-            res.json({ open: await openCheckWindow(source) });
+            res.json(await openCheckWindowWithReason(source));
     });
     app.post("/api/law-sources/check-window/confirm", async (req, res) => {
         const source = checkWindowSource(req, res);
