@@ -86,22 +86,20 @@ const UOKIK_VERIFICATION = {
   label: "Decyzje Prezesa UOKiK"
 };
 
-// Portal Orzeczeń: too many requests bring its picture code; typed in the portal's window, the build
-// goes on on that session (as sn.pl).
-const SP_VERIFICATION = {
-  url: "https://orzeczenia.ms.gov.pl/search/advanced/$N/$N/$N/$N/$N/$N/$N/2020-01-02/2020-01-02/$N/$N/$N/$N/$N/$N/score/descending/1",
-  host: "orzeczenia.ms.gov.pl",
-  // Kept in Polish: the portal's own name.
-  label: "Portal Orzeczeń Sądów Powszechnych"
-};
-
 const SESSION_SOURCES: Record<string, { verification: typeof RPO_VERIFICATION; button: string }> = {
-  SP: { verification: SP_VERIFICATION, button: N_("Zweryfikuj w Portalu Orzeczeń") },
   NIL: { verification: NIL_VERIFICATION, button: N_("Otwórz folder NIL") }
 };
 
-// Imperva's (RPO, RF) or F5's (UOKiK decisions) check passed in the system browser's window (runtime eli/checked-source-fetcher.ts).
-const CHECK_WINDOW_SOURCES: Record<string, string> = { RPO: RPO_VERIFICATION.label, RF: RF_VERIFICATION.label, UOKIK: UOKIK_VERIFICATION.label };
+// Checks passed in the system browser's window (runtime eli/checked-source-fetcher.ts): Imperva's (RPO,
+// RF), F5's (UOKiK decisions, CBOSA) and the Portal Orzeczeń's picture code (SP, typed by the user;
+// user 2026-12-09). Labels kept in Polish: the sources' own names.
+const CHECK_WINDOW_SOURCES: Record<string, string> = {
+  RPO: RPO_VERIFICATION.label,
+  RF: RF_VERIFICATION.label,
+  UOKIK: UOKIK_VERIFICATION.label,
+  SP: "Portal Orzeczeń Sądów Powszechnych",
+  CBOSA: "CBOSA (orzeczenia NSA i WSA)"
+};
 
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";

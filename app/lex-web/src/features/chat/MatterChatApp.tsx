@@ -4610,7 +4610,7 @@ export default function MatterChatApp({
           let savedFinal: string | null = null;
           if (generated.deanonymized && generated.downloadTicket) {
             const blob = await downloadSensitiveArtifact(generated.downloadTicket.ticketId);
-            savedFinal = (await downloadBlob(blob, generated.artifact.filename)) ?? generated.artifact.filename;
+            savedFinal = (await downloadBlob(blob, generated.artifact.filename, { oneTime: true })) || generated.artifact.filename;
           }
           const downloadedFinal =
             generated
@@ -5167,7 +5167,7 @@ export default function MatterChatApp({
       const blob = await downloadSensitiveArtifact(
         final.downloadTicket.ticketId
       );
-      const savedPath = await downloadBlob(blob, final.artifact.filename);
+      const savedPath = await downloadBlob(blob, final.artifact.filename, { oneTime: true });
       const corrected = Object.keys(finalReview.overrides).length;
       setPendingFinalDocument(null);
       setFinalReview(null);
@@ -7388,6 +7388,8 @@ export default function MatterChatApp({
                           );
                           if (savedPath) {
                             setGeneratedDocumentMessage(`Wersja tokenizowana zapisana: ${savedPath}`);
+                          } else if (savedPath === false) {
+                            setGeneratedDocumentMessage(t("Anulowano zapis."));
                           }
                         } catch (error) {
                           setExecutionError(

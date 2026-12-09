@@ -312,7 +312,8 @@ export function DocumentAuthoringPanel({
         await downloadBlob(
           blob,
           final.artifact
-            .filename
+            .filename,
+          { oneTime: true }
         );
 
       setGenerated(null);

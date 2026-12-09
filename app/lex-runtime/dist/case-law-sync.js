@@ -354,8 +354,13 @@ const SP = `https://${SP_HOST}`;
  * opens, the user types the code there and the build goes on with that window's session (user
  * 2026-12-05: "SP_CAPTCHA … wznowi się samo po przerwie" and it did not).
  */
-export const SP_WAITING = "czeka na przepisanie kodu z obrazka w oknie Portalu Orzeczeń (przycisk „Zweryfikuj w Portalu Orzeczeń” przy źródle); potem pobieranie wznowi się samo";
+export const SP_WAITING = "czeka na przepisanie kodu z obrazka w oknie Portalu Orzeczeń otwartym w przeglądarce (Edge/Chrome); po przejściu okno zamknie się samo, a pobieranie wznowi się samo (ponowienie co 5 minut)";
 const SP_CAPTCHA_PAGE = /zbyt du\u017c\u0105 liczb\u0119 zapyta\u0144|kod z obrazka/iu;
+/**
+ * The portal's check: its picture code, or F5's rejection in front of it. A page with results or one
+ * ruling is not, whatever its text says (user 2026-12-09: the system browser's window, as RPO).
+ */
+export const isSpCheck = (html) => !/big_number|single_result/u.test(html) && (SP_CAPTCHA_PAGE.test(html) || isF5RejectPage(html));
 /** The session the user opened in the portal's window, for every request of the build. */
 const spInit = () => {
     const headers = lawSourceSessionHeaders(SP_HOST);
@@ -555,7 +560,8 @@ export const spAdapter = {
         }
         catch (error) {
             // The picture code: the build waits for the user's window (as sn.pl) instead of failing run after run.
-            if (!/SP_CAPTCHA/u.test(error instanceof Error ? error.message : String(error)))
+            // HTTP_403: the checked fetcher opened the system browser's window for the picture code.
+            if (!/SP_CAPTCHA|HTTP_403/u.test(error instanceof Error ? error.message : String(error)))
                 throw error;
             ctx.waiting = SP_WAITING;
             ctx.db.saveState("SP:waiting", { at: ctx.now().toISOString() });
@@ -577,6 +583,11 @@ const CBOSA_TIMEOUT_MS = 90_000;
 // CBOSA is read past ctx.get (its own cookie session): the host is named for the diagnosis of a
 // broken connection (user 2026-12-08: "brak połączenia ze źródłem" with no cause and no diagnosis).
 const CBOSA_HOST = new URL(CBOSA).host;
+/**
+ * CBOSA drops the server's connections mid-exchange (reset, 502/503; user 2026-12-09: "połączenie bywa
+ * zrywane"): the system browser's tab sends the same requests; a check it does not pass opens its window.
+ */
+export const CBOSA_WAITING = "czeka na CBOSA: serwer zrywa połączenia aplikacji, a przeglądarka bez okna nie przeszła weryfikacji, więc otwarto okno przeglądarki (Edge/Chrome); po przejściu okno zamknie się samo, a pobieranie wznowi się samo (ponowienie co 5 minut)";
 /** A further page of CBOSA's results; an error page is not an empty page (it skipped its rulings). */
 async function cbosaPage(ctx, page, cookies) {
     ctx.requests += 1;
@@ -649,52 +660,63 @@ export const cbosaAdapter = {
     label: "CBOSA — orzeczenia NSA i WSA",
     progress: (db) => dayProgress(db.state("CBOSA"), CBOSA_FIRST) + skippedProgress(db, "CBOSA"),
     async run(ctx) {
-        let state = ctx.db.state("CBOSA") ?? { phase: "FULL", day: CBOSA_FIRST, page: 1, since: null };
-        const save = () => ctx.db.saveState("CBOSA", state);
-        while (ctx.open) {
-            if (state.day > ctx.today()) {
-                // Full pass (or a window of recent days) done: next runs read the last weeks again.
-                state = { phase: "INCREMENTAL", day: addDays(ctx.today(), -CBOSA_WINDOW_DAYS), page: 1, since: ctx.now().toISOString() };
-                save();
-                return;
-            }
-            if (state.page === 1 && state.day.endsWith("-01")) {
-                const month = await cbosaSearch(ctx, state.day, monthEnd(state.day));
-                if (cbosaCount(month.html) === 0) {
-                    state = { ...state, day: nextMonth(state.day) };
-                    save();
-                    continue;
-                }
-            }
-            // A search session per day: its first page comes with the search, the next ones by number.
-            const search = await cbosaSearch(ctx, state.day, state.day);
-            const total = cbosaCount(search.html);
-            let page = 1;
-            let html = search.html;
-            while (page < state.page && ctx.open) {
-                page += 1;
-                html = await cbosaPage(ctx, page, search.cookies);
-            }
-            for (;;) {
-                for (const id of cbosaDocIds(html)) {
-                    if (!ctx.open)
-                        return save();
-                    await guardedItem(ctx, "CBOSA", id, () => cbosaDocument(ctx, id, search.cookies), undefined, false);
-                }
-                if (page * 10 >= total || !ctx.open)
-                    break;
-                page += 1;
-                state = { ...state, page };
-                save();
-                html = await cbosaPage(ctx, page, search.cookies);
-            }
-            if (!ctx.open && page * 10 < total)
-                return save();
-            state = { ...state, day: addDays(state.day, 1), page: 1 };
-            save();
+        try {
+            await cbosaRun(ctx);
+        }
+        catch (error) {
+            // CHECK_WAITING_STATUS of the checked fetcher: the user's window is open; the place is kept.
+            if (!/CBOSA_HTTP_403/u.test(error instanceof Error ? error.message : String(error)))
+                throw error;
+            ctx.waiting = CBOSA_WAITING;
         }
     }
 };
+async function cbosaRun(ctx) {
+    let state = ctx.db.state("CBOSA") ?? { phase: "FULL", day: CBOSA_FIRST, page: 1, since: null };
+    const save = () => ctx.db.saveState("CBOSA", state);
+    while (ctx.open) {
+        if (state.day > ctx.today()) {
+            // Full pass (or a window of recent days) done: next runs read the last weeks again.
+            state = { phase: "INCREMENTAL", day: addDays(ctx.today(), -CBOSA_WINDOW_DAYS), page: 1, since: ctx.now().toISOString() };
+            save();
+            return;
+        }
+        if (state.page === 1 && state.day.endsWith("-01")) {
+            const month = await cbosaSearch(ctx, state.day, monthEnd(state.day));
+            if (cbosaCount(month.html) === 0) {
+                state = { ...state, day: nextMonth(state.day) };
+                save();
+                continue;
+            }
+        }
+        // A search session per day: its first page comes with the search, the next ones by number.
+        const search = await cbosaSearch(ctx, state.day, state.day);
+        const total = cbosaCount(search.html);
+        let page = 1;
+        let html = search.html;
+        while (page < state.page && ctx.open) {
+            page += 1;
+            html = await cbosaPage(ctx, page, search.cookies);
+        }
+        for (;;) {
+            for (const id of cbosaDocIds(html)) {
+                if (!ctx.open)
+                    return save();
+                await guardedItem(ctx, "CBOSA", id, () => cbosaDocument(ctx, id, search.cookies), undefined, false);
+            }
+            if (page * 10 >= total || !ctx.open)
+                break;
+            page += 1;
+            state = { ...state, page };
+            save();
+            html = await cbosaPage(ctx, page, search.cookies);
+        }
+        if (!ctx.open && page * 10 < total)
+            return save();
+        state = { ...state, day: addDays(state.day, 1), page: 1 };
+        save();
+    }
+}
 // ── EUREKA (eureka.mf.gov.pl): tax interpretations and other tax information ──
 const EUREKA = "https://eureka.mf.gov.pl/api/public/v1";
 const EUREKA_FIRST = "2000-01-01";
@@ -1925,6 +1947,9 @@ export const krritAdapter = seededAdapter("KRRIT", "KRRiT — decyzje Przewodnic
 // KNF: the site search (knf.gov.pl/wyniki_wyszukiwania) returns its documents as JSON inside the
 // page: yearly lists of penalties imposed by KNF, positions (stanowiska) of KNF and UKNF.
 const KNF_QUERIES = ["Wykaz kar nałożonych przez KNF", "stanowisko UKNF", "stanowisko KNF", "komunikat KNF w sprawie"];
+// The search covers the last year unless asked otherwise (its defaultSearchRange is "lastYearRange":
+// "stanowisko UKNF" gave 167 hits instead of 490, live check 2026-12-08): the full range is asked for.
+export const knfSearchUrl = (query, page) => `https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(query)}&searchRange=allRange&perPage=50&page=${page}`;
 export const knfAdapter = {
     source: "KNF",
     label: "KNF — wykazy kar i stanowiska KNF/UKNF",
@@ -1938,7 +1963,7 @@ export const knfAdapter = {
     async run(ctx) {
         let state = ctx.db.state("KNF") ?? { query: 0, page: 1, rounds: 0, lastRoundAt: null };
         while (ctx.open) {
-            const html = (await ctx.html(`https://www.knf.gov.pl/wyniki_wyszukiwania?searchText=${encodeURIComponent(KNF_QUERIES[state.query])}&perPage=50&page=${state.page}`)) ?? "";
+            const html = (await ctx.html(knfSearchUrl(KNF_QUERIES[state.query], state.page))) ?? "";
             const flat = html.replace(/\\"/gu, '"').replace(/\\\\/gu, "\\");
             const files = new Map();
             for (const match of flat.matchAll(/"title":"([^"]{3,400})","href":"(https?:\/\/(?:www\.)?knf\.gov\.pl\/knf\/pl\/komponenty\/img\/[^"]+\.pdf)"/gu))
@@ -2618,7 +2643,10 @@ export const WINDOW_PAGE_HOSTS = {};
 export const CHECKED_SOURCES = {
     RPO: { host: RPO_HOST, url: RPO_LIST, isCheck: isImpervaPage },
     RF: { host: RF_HOST, url: RF_LISTS[0], isCheck: isImpervaPage },
-    UOKIK: { host: UOKIK_DECISIONS_HOST, url: `${UOKIK_DECISIONS}/`, isCheck: isF5RejectPage }
+    UOKIK: { host: UOKIK_DECISIONS_HOST, url: `${UOKIK_DECISIONS}/`, isCheck: isF5RejectPage },
+    // The picture code is for a person: the visible window at once, no headless attempt.
+    SP: { host: SP_HOST, url: spSearchUrl("2020-01-02", "2020-01-02", 1), isCheck: isSpCheck, visibleOnly: true },
+    CBOSA: { host: CBOSA_HOST, url: `${CBOSA}/cbo/query`, isCheck: (html) => isF5RejectPage(html) || isImpervaPage(html), refusesServer: true }
 };
 /** More hosts of one source behind a check, each passed the same way (UOKiK: the register of clauses). */
 export const MORE_CHECKED_SOURCES = {

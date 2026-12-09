@@ -89,7 +89,8 @@ export function ArtifactDeanonymize(props: {
             void run(async () => {
               const savedPath = await downloadBlob(
                 await downloadSensitiveArtifact(ticket.ticketId),
-                ticket.filename
+                ticket.filename,
+                { oneTime: true }
               );
               setTicket(null);
               if (savedPath) props.onDone(`Zapisano: ${savedPath}`);

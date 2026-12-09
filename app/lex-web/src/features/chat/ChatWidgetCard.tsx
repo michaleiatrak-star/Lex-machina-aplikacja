@@ -2,7 +2,7 @@ import { Button } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, chatWidgetFrameUrl, registerChatWidget } from "../../api.js";
-import { downloadBlob } from "../../app/services/download-file.js";
+import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import type { ChatWidget } from "../../app/services/workspace-client.js";
 
 type Props = {
@@ -73,7 +73,7 @@ export function ChatWidgetCard({ widget, onPrompt }: Props) {
       if (message.type === "save") {
         const bytes = Uint8Array.from(atob(message.base64), (char) => char.charCodeAt(0));
         void downloadBlob(new Blob([bytes]), message.filename)
-          .then((saved) => setStatus(saved ? `Zapisano: ${saved}` : `Pobrano: ${message.filename}`))
+          .then((saved) => setStatus(savedMessage(saved, `Pobrano: ${message.filename}`)))
           .catch((failure) => setError(t("Nie udało się zapisać pliku ({failure}).", { failure: failure instanceof ApiError ? failure.code : String(failure) })));
       }
     };

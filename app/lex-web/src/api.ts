@@ -3527,6 +3527,41 @@ export async function saveToDownloads(
   return payload as { path: string; filename: string };
 }
 
+// Desktop "Zapisz jako" (user, 2026-12-08): the native save dialog, as an import has its open dialog.
+// null when the user cancels; throws SAVE_DIALOG_UNAVAILABLE outside the desktop shell.
+export async function chooseSavePath(
+  filename: string,
+  filter?: { name: string; extensions: string[] }
+): Promise<string | null> {
+  const invoke = tauriInvoke();
+  if (!invoke) throw new ApiError("SAVE_DIALOG_UNAVAILABLE", 0);
+  const picked = await invoke("choose_save_path", {
+    filename,
+    filterName: filter?.name ?? null,
+    extensions: filter?.extensions ?? null
+  });
+  return typeof picked === "string" && picked ? picked : null;
+}
+
+// The runtime writes the bytes to the path chosen in that dialog.
+export async function saveToPath(blob: Blob, target: string): Promise<{ path: string; filename: string }> {
+  const response = await fetch(`${apiBase()}/api/downloads/save-as`, {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      "Content-Type": "application/octet-stream",
+      ...authorizationHeaders(),
+      "X-Lex-Target-Path": encodeURIComponent(target)
+    },
+    body: await binaryBody(blob)
+  });
+  const payload = (await response.json().catch(() => ({}))) as { path: string; filename: string } | ApiFailure;
+  if (!response.ok) {
+    throw new ApiError((payload as ApiFailure).error || `HTTP_${response.status}`, response.status);
+  }
+  return payload as { path: string; filename: string };
+}
+
 // A File/Blob request body sent as bytes. WKWebView (macOS) hands a Blob body to the
 // lex-api:// scheme handler as an HTTPBodyStream, which the handler can read as 0 bytes
 // (DOCUMENT_BODY_REQUIRED for a non-empty file); an ArrayBuffer goes in HTTPBody.
@@ -4324,6 +4359,20 @@ export async function exportCaseLawPackage(sources: string[]): Promise<{ blob: B
   }
   const filename = /filename="([^"]+)"/.exec(response.headers.get("content-disposition") ?? "")?.[1] ?? "orzeczenia.lexcl.gz";
   return { blob: await response.blob(), filename };
+}
+
+// Desktop: the package goes straight into the chosen file; it never passes through the window.
+export async function exportCaseLawPackageToFile(sources: string[], target: string): Promise<{ path: string; filename: string; bytes: number }> {
+  const response = await fetch(`${apiBase()}/api/case-law/export-to-file`, {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", ...authorizationHeaders() },
+    body: JSON.stringify({ path: target, sources })
+  });
+  const payload = (await response.json().catch(() => ({}))) as { path: string; filename: string; bytes: number } | ApiFailure;
+  if (!response.ok) {
+    throw new ApiError((payload as ApiFailure).error || `HTTP_${response.status}`, response.status);
+  }
+  return payload as { path: string; filename: string; bytes: number };
 }
 
 export type CaseLawImportResult = { format: string | null; imported: number; skipped: number; invalid: number; sources: Record<string, number> };

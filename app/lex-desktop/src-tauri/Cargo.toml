@@ -1,6 +1,6 @@
 [package]
 name = "lex-machina-desktop"
-version = "0.2.32"
+version = "0.2.33"
 description = "Lex Machina secure desktop shell"
 authors = ["Lex Machina"]
 license-file = "../../../LICENSE"
@@ -28,6 +28,8 @@ tauri-build = { version = "=2.6.3", features = [] }
 getrandom = "0.4"
 serde_json = "1.0"
 tauri = { version = "=2.11.5", features = [] }
+# Okno „Zapisz jako” przy eksporcie (wybór miejsca jak przy imporcie).
+tauri-plugin-dialog = "=2.7.0"
 sha2 = "=0.10.9"
 base64 = "=0.22.1"
 ed25519-dalek = "=2.1.1"

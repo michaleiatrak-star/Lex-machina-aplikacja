@@ -1,8 +1,38 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   SupremeCourtCaseVerifier,
-  isSupremeCourtSignature
+  isSupremeCourtSignature,
+  setSnRepositoryRetryDelays,
+  supremeCourtFullTextHtml,
+  supremeCourtSearch
 } from "../src/case-law-verifier.js";
+
+describe("SN repository: a passing failure is asked again before sn.pl (user 2026-12-08)", () => {
+  it("503 and a dropped connection, then the answer: sn.pl is never asked", async () => {
+    setSnRepositoryRetryDelays([0, 0]);
+    const asked: string[] = [];
+    let searches = 0;
+    let texts = 0;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      asked.push(new URL(url).hostname);
+      if (url.includes("/plik/html")) {
+        texts += 1;
+        if (texts === 1) throw new TypeError("fetch failed");
+        return new Response("<html><body>" + "Sąd Najwyższy w Izbie Cywilnej w składzie ".repeat(3) + "</body></html>", { headers: { "content-type": "text/html" } });
+      }
+      searches += 1;
+      if (searches === 1) return new Response("busy", { status: 503 });
+      return new Response(JSON.stringify({ liczba_wynikow: 1, liczba_stron: 1, strona_wyniki: [{ id: "ABC1", sygnatura_sprawy: "I CSK 1/16" }] }), { headers: { "content-type": "application/json" } });
+    });
+    const hits = await supremeCourtSearch({ data_wydania_od: "2016-03-01", data_wydania_do: "2016-03-31", strona: 1 }, fetcher as never);
+    expect(hits.map((hit) => hit.signature)).toEqual(["I CSK 1/16"]);
+    const html = await supremeCourtFullTextHtml(hits[0]!.cardUrl, fetcher as never);
+    expect(html).toContain("Izbie Cywilnej");
+    expect(asked.every((host) => host === "repozytorium2.sn.pl")).toBe(true);
+    setSnRepositoryRetryDelays([2_000, 10_000]);
+  });
+});
 
 function json(value: unknown): Response {
   return new Response(

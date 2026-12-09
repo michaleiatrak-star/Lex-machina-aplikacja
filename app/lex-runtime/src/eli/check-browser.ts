@@ -15,12 +15,21 @@ import { systemBrowserCandidates } from "../system-browser.js";
  * fetch() on the source's own site until the run ends, and is closed with it.
  */
 export type CheckBrowserPage = { status: number; text: string };
+/** A request the tab sends itself: the browser adds its own cookies, Origin and Referer (forbidden headers are not set). */
+export type CheckBrowserRequest = { method?: string; headers?: Record<string, string>; body?: string };
+const FORBIDDEN_IN_PAGE = /^(?:cookie|origin|referer|host|user-agent|content-length|connection|accept-encoding)$/iu;
+/** The request as the tab may send it: method, allowed headers, a text body (a form's fields). */
+export function pageRequest(init: CheckBrowserRequest = {}): { method: string; headers: Record<string, string>; body?: string } {
+  const method = (init.method ?? "GET").toUpperCase();
+  const headers = Object.fromEntries(Object.entries(init.headers ?? {}).filter(([name]) => !FORBIDDEN_IN_PAGE.test(name)));
+  return { method, headers, ...(method !== "GET" && method !== "HEAD" && typeof init.body === "string" ? { body: init.body } : {}) };
+}
 export type CheckBrowser = {
   readonly visible: boolean;
   /** The page the browser shows now. */
   content(): Promise<string>;
-  /** One page of the same site read with the browser's session (fetch() in its tab). */
-  fetchPage(url: string): Promise<CheckBrowserPage>;
+  /** One page of the same site read with the browser's session (fetch() in its tab); a form's POST too (CBOSA). */
+  fetchPage(url: string, init?: CheckBrowserRequest): Promise<CheckBrowserPage>;
   session(): Promise<{ cookie: string; userAgent: string }>;
   /** The session's cookies (a Cookie header) set in the browser for its host. */
   setCookies(cookie: string): Promise<void>;
@@ -132,7 +141,7 @@ class Cdp {
 }
 
 // fetch() in the source's tab; the body as Latin-1 bytes in base64 so any charset survives.
-const FETCH_IN_PAGE = `async (url) => { const r = await fetch(url, { credentials: "include" });
+const FETCH_IN_PAGE = `async (url, init) => { const r = await fetch(url, { ...init, credentials: "include" });
   const b = new Uint8Array(await r.arrayBuffer()); let s = "";
   for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
   return JSON.stringify({ status: r.status, type: r.headers.get("content-type") || "", body: btoa(s) }); }`;
@@ -250,9 +259,9 @@ export async function openCheckBrowser(url: string, host: string, headless: bool
     visible: !headless,
     alive: () => !exited,
     content: () => evaluate<string>("document.documentElement ? document.documentElement.outerHTML : ''").then((html) => html ?? ""),
-    async fetchPage(target) {
+    async fetchPage(target, init) {
       if (!sameSite(target)) throw new Error("CHECK_BROWSER_OTHER_SITE");
-      const raw = await evaluate<string>(`(${FETCH_IN_PAGE})(${JSON.stringify(target)})`);
+      const raw = await evaluate<string>(`(${FETCH_IN_PAGE})(${JSON.stringify(target)}, ${JSON.stringify(pageRequest(init))})`);
       const answer = JSON.parse(raw) as { status: number; type: string; body: string };
       return { status: answer.status, text: decode(Buffer.from(answer.body, "base64"), answer.type) };
     },

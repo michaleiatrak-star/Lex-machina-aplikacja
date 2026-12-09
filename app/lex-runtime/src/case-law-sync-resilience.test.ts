@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
 import { DISCIPLINARY_SEEDS, disciplinaryAdapter, eurekaStatus, eurekaText, kioAdapter, runAdapter, runErrorText, spAdapter, spResults, spSearchUrl, transientNetworkError, uodoReview, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
+// No system browser in the tests: the checked fetcher (SP, CBOSA) never starts one here.
+vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-sync-r-")));
 const now = () => new Date("2026-11-30T12:00:00Z");
 const netError = (code: string) => Object.assign(new TypeError("fetch failed"), { cause: { code } });
@@ -143,7 +145,7 @@ describe("Portal Orzeczeń SP: the picture-code page is not an empty year (live 
     expect(run.error).toBeUndefined();
     expect(run.waiting).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
     expect(db.state<{ day: string }>("SP")?.day).toBe("2020-01-01");
-    expect(spAdapter.progress(db)).toMatch(/Zweryfikuj w Portalu Orzeczeń/u);
+    expect(spAdapter.progress(db)).toMatch(/kodu z obrazka w oknie Portalu Orzeczeń/u);
   });
 
   it("the picture code instead of a ruling's text is not stored and not counted against the ruling", async () => {

@@ -830,7 +830,7 @@ export async function supremeCourtFullTextHtml(sourceUrl, fetcher = globalThis.f
     }
     // The repository's file first (no check); sn.pl's proxy when it does not answer with the text.
     try {
-        const direct = await fetcher(`${SN_REPOSITORY}/${encodeURIComponent(id)}/plik/html`, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const direct = await repositoryFetch(fetcher, `${SN_REPOSITORY}/${encodeURIComponent(id)}/plik/html`, {});
         if (direct.ok && /html/iu.test(direct.headers.get("content-type") ?? "")) {
             const html = await direct.text();
             if (/<body\b/iu.test(html) && html.replace(/<style[\s\S]*?<\/style>|<[^>]+>|\s+/gu, "").length > 40)
@@ -883,6 +883,36 @@ export function supremeCourtQueryUrl(filters) {
     return proxyUrl("searchOrzeczenia", params);
 }
 const REPOSITORY_FILTERS = new Set(["tresc", "sygnatura", "forma_orzeczenia", "data_wydania_od", "data_wydania_do", "izba", "sklad_sedziowski", "sedzia_w_skladzie", "przewodniczacy", "sprawozdawca", "wspolsprawozdawca", "autor_uzasadnienia", "strona", "rozmiar_strony"]);
+/**
+ * A request to the repository, asked again after a dropped connection, a 429 or a 5xx before the
+ * caller turns to sn.pl (user 2026-12-08: "SN po pobraniu kilku zrywa połączenie"): sn.pl answers a
+ * series of requests with its human check, so one passing failure of the repository must not send
+ * the base build there.
+ */
+let SN_REPOSITORY_RETRY_MS = [2_000, 10_000];
+/** Tests: the pauses between the repository's attempts. */
+export function setSnRepositoryRetryDelays(delays) {
+    SN_REPOSITORY_RETRY_MS = delays;
+}
+async function repositoryFetch(fetcher, url, init) {
+    let last;
+    for (let attempt = 0; attempt <= SN_REPOSITORY_RETRY_MS.length; attempt += 1) {
+        if (attempt > 0)
+            await new Promise((resolve) => setTimeout(resolve, SN_REPOSITORY_RETRY_MS[attempt - 1]));
+        try {
+            const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+            if (response.status !== 429 && response.status < 500)
+                return response;
+            last = response;
+        }
+        catch (error) {
+            last = error;
+        }
+    }
+    if (last instanceof Response)
+        return last;
+    throw last;
+}
 /** The repository's search address: the filters as they are (the signature with its spaces), or null for a filter it may ignore. */
 export function supremeCourtRepositoryUrl(filters) {
     const url = new URL(SN_REPOSITORY);
@@ -903,7 +933,7 @@ async function repositoryRecords(filters, fetcher) {
     if (!url)
         return null;
     try {
-        const response = await fetcher(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        const response = await repositoryFetch(fetcher, url, { headers: { accept: "application/json" } });
         if (!response.ok || !/json/iu.test(response.headers.get("content-type") ?? ""))
             return null;
         const payload = object(await response.json());

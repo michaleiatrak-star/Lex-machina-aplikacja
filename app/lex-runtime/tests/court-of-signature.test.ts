@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { caseLinkProblem, courtOfSignature, misroutedSignature, signaturesIn } from "../src/court-of-signature.js";
-import { SupremeCourtCaseVerifier } from "../src/case-law-verifier.js";
+import { SupremeCourtCaseVerifier, setSnRepositoryRetryDelays } from "../src/case-law-verifier.js";
+setSnRepositoryRetryDelays([0, 0]);
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { LegalVerificationToolRuntime } from "../src/verification-tool-runtime.js";
 

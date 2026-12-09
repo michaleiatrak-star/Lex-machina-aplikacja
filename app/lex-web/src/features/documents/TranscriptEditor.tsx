@@ -4,7 +4,7 @@ import { EditorWorkbenchHeader } from "./EditorWorkbenchHeader.js";
 import { t } from "../../i18n";
 import { useMemo, useState } from "react";
 import { InfoTip } from "../../ui/feedback/InfoTip";
-import { downloadBlob } from "../../app/services/download-file.js";
+import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import {
   parseTranscript,
   renameSpeaker,
@@ -74,7 +74,7 @@ export function TranscriptEditor({
     const bytes = transcriptDocx(draft, { fileName, madeAt: new Date(), duration: transcriptDuration(draft) });
     const name = `${fileName.replace(/\.[^.]+$/u, "") || "nagranie"} - transkrypcja.docx`;
     const saved = await downloadBlob(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), name);
-    setMessage(saved ? `Zapisano: ${saved}` : `Pobrano: ${name}`);
+    setMessage(savedMessage(saved, `Pobrano: ${name}`));
   }
 
   const total = draft.reduce((sum, page) => sum + page.turns.length, 0);

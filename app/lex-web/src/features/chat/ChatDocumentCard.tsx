@@ -14,7 +14,7 @@ import {
 import { ArtifactDeanonymize } from "../documents/ArtifactDeanonymize.js";
 import { ArtifactRenameForm } from "../documents/ArtifactRenameForm.js";
 import { DocumentEditor } from "../documents/DocumentEditor.js";
-import { downloadBlob } from "../../app/services/download-file.js";
+import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import { blocksToText } from "../documents/office-editing.js";
 import {
   getEditableItem,
@@ -141,7 +141,7 @@ export function ChatDocumentCard(props: {
               const blob = await downloadGeneratedArtifact(caseId, document.artifactId);
               const saved = await downloadBlob(blob, filename);
               if (props.guideDownload) guideSignal("pleading-file-downloaded");
-              setStatus(saved ? `Zapisano: ${saved}` : t("Pobieranie rozpoczęte."));
+              setStatus(savedMessage(saved, t("Pobieranie rozpoczęte.")));
             })
           }
         >
@@ -174,7 +174,7 @@ export function ChatDocumentCard(props: {
             onClick={() =>
               void run(async () => {
                 const saved = await downloadBlob(edited.blob, edited.filename);
-                setStatus(saved ? `Zapisano: ${saved}` : t("Pobieranie rozpoczęte."));
+                setStatus(savedMessage(saved, t("Pobieranie rozpoczęte.")));
               })
             }
           >

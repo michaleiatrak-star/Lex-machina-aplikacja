@@ -734,12 +734,15 @@ function publicToolResult(
           amendments: amendmentList(freshness),
           ...(freshness.pendingWordingAmendments?.length ? { pendingWordingAmendments: freshness.pendingWordingAmendments } : {}),
           ...(freshness.articleChanges?.length ? { articleChanges: articleChangeList(freshness) } : {}),
+          ...(freshness.unitUnchangedBy?.length ? { unitUnchangedBy: freshness.unitUnchangedBy } : {}),
           ...(freshness.transitionalProvisions?.length ? { transitionalProvisions: freshness.transitionalProvisions } : {})
         }
       : null,
     ...(freshness?.articleChanges?.length && record.status === "VERIFIED"
       ? {
-          amendmentInstruction: (record.evidence ?? "").includes("[Zmiany artykułu wprowadzone po tekście jednolitym")
+          amendmentInstruction: freshness.unitUnchangedBy?.length
+            ? "Amendments in force after the consolidated text change this article, but none of their points reaches the unit the claim names (freshness.unitUnchangedBy; read from their own text). That unit reads as the consolidated text gives it: quote it from there, and say that the amendments named change other units of the article. Apply their transitionalProvisions only where they name this unit."
+            : (record.evidence ?? "").includes("[Zmiany artykułu wprowadzone po tekście jednolitym")
             ? "The consolidated text predates amendments in force that change this article (freshness.articleChanges, from the amending acts' own text). The evidence is the consolidated wording followed by the amending points, which the application could not apply word for word: the article now reads as those points say. Quote a changed unit only from the point's quoted new wording, never the consolidated wording of that unit. Cite the provision 'w brzmieniu nadanym ustawą z … (Dz.U. … poz. …)' naming that amendment, and apply its transitionalProvisions to matters begun before the change."
             : "The consolidated text predates amendments in force that change this article (freshness.articleChanges, from the amending acts' own text). The evidence is the wording after them. Cite the provision 'w brzmieniu nadanym ustawą z … (Dz.U. … poz. …)' naming that amendment, quote only the amended wording, and apply its transitionalProvisions to matters begun before the change."
         }
@@ -2609,6 +2612,8 @@ export class LegalVerificationToolRuntime {
                     .length,
                 amendments: amendmentList(freshness),
                 ...(freshness.articleChanges?.length ? { articleChanges: articleChangeList(freshness) } : {}),
+                ...(freshness.unitUnchangedBy?.length ? { unitUnchangedBy: freshness.unitUnchangedBy } : {}),
+          ...(freshness.unitUnchangedBy?.length ? { unitUnchangedBy: freshness.unitUnchangedBy } : {}),
                 ...(freshness.transitionalProvisions?.length
                   ? {
                       // From the amending act itself: the rule for

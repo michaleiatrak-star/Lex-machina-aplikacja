@@ -1,7 +1,7 @@
 import { todayWarsaw } from "./warsaw-date.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
 import { superscriptsAsCaret } from "./legal-source-verifier.js";
-import { amendmentTextLine, articleChanges, type ArticleChange } from "./amendment-instructions.js";
+import { amendmentTextLine, articleChanges, changeForUnit, changeReachesUnit, claimUnitPath, type ArticleChange } from "./amendment-instructions.js";
 import {
   LocalPdfTextExtractor,
   type PdfTextExtractor
@@ -64,10 +64,13 @@ export type TemporalFreshnessResult = {
   // Amendments in force whose change of this article enters into force later (staged dates).
   notYetForArticle?: string[];
   // Transitional provisions of the amendments touching the article, from their own text.
-  transitionalProvisions?: Array<{ eli: string; text: string }>;
+  transitionalProvisions?: Array<{ eli: string; text: string; provision?: string; scope?: "ACT" | "PROVISION" }>;
   // Amendments in force after the t.j. that change the article: their points, in order of entry
   // into force. The wording in force is the t.j.'s with these applied.
   articleChanges?: Array<ArticleChange & { eli: string; from?: string }>;
+  // The claim names a unit (ust., pkt, lit.) and the amendments in force change only other units of the
+  // article: their ELI. The consolidated wording of that unit stands (plugin isap_tekst 6.144, Leksio).
+  unitUnchangedBy?: string[];
   // The registry's pinned t.j. was replaced in ELI: the in-force one (currentEli) is used.
   pinnedSuperseded?: boolean;
   // The in-force t.j. is announced but ELI has no text of it yet: the wording comes from the
@@ -370,6 +373,72 @@ export function transitionalProvisions(body: string, limit = 3): string[] {
     .filter((unit) => /^art\./iu.test(unit) && !/^art\.\s*\d+[a-z]*\.\s+w\s+ustawie\b/iu.test(unit) && TRANSITIONAL.test(unit.toLocaleLowerCase("pl")))
     .slice(0, limit)
     .map((unit) => unit.replace(/\s+/gu, " ").trim().slice(0, 900));
+}
+
+// ── Application rules (Leksio applicationRules; plugin isap_tekst 6.145, user 2026-12-09) ──
+// Only the amending act's transitional provisions about the act changed in its article that amends this
+// act and, where they name a provision, about the claimed article. Dz.U. 2026 poz. 1585 art. 4 ust. 2
+// pkt 2: art. 16 ust. 1 pkt 4 lit. b i c CIT "stosuje się do dochodów uzyskanych od dnia 1 stycznia
+// 2026 r." - back in time, although in force from 2026-11-30.
+const RULE_WORDS = /stosuje się|mają zastosowanie|ma zastosowanie|zachowuj\p{L}* moc|dotychczasow|tracą moc/iu;
+
+/** "zmienianej w art. 1 i art. 3", "w art. 1–3": whether the text speaks of the act changed in article `amending`. */
+export function aboutAmendingArticle(text: string, amending: string): boolean {
+  for (const match of text.matchAll(/zmienian\p{L}*\s+w\s+(art\.\s*\d+[a-z]*(?:\s*(?:,|\bi\b|\boraz\b|–|-)\s*(?:art\.\s*)?\d+[a-z]*)*)/giu)) {
+    for (const item of match[1]!.replace(/art\.\s*/giu, "").split(/\s*(?:,|\bi\b|\boraz\b)\s*/u)) {
+      const range = /^(\d+)\s*[–-]\s*(\d+)$/u.exec(item.trim());
+      if (range ? Number(amending) >= Number(range[1]) && Number(amending) <= Number(range[2]) : item.trim() === amending) return true;
+    }
+  }
+  return false;
+}
+
+/** The number of the amending act's article that amends the act ("Art. 2. W ustawie … o podatku …"). */
+export function amendingArticleFor(body: string, actTitle: string | undefined): string | null {
+  const part = amendmentPartFor(body, actTitle);
+  return /^\s*art\.\s*(\d+[a-z]*)\.\s+w\s+ustawie\b/iu.exec(part)?.[1] ?? (part === body ? /\bart\.\s*(\d+[a-z]*)\.\s+w\s+ustawie\b/iu.exec(body)?.[1] ?? null : null);
+}
+
+export type ApplicationRule = { article: string; ust: string | null; pkt: string | null; scope: "ACT" | "PROVISION"; text: string };
+
+/** The amending act's transitional provisions about the act changed in its article `amending` and its article `article`. */
+export function applicationRules(body: string, amending: string, article: string): ApplicationRule[] {
+  const named = new RegExp(`art\\.\\s*${article.replace(/\^/gu, "\\^?")}(?![0-9a-z])`, "iu");
+  const out: ApplicationRule[] = [];
+  for (const unit of ownUnits(body)) {
+    const head = /^\s*art\.\s*(\d+[a-z]*)\.\s*/iu.exec(unit);
+    if (!head || head[1] === amending) continue;
+    const own = unit.slice(head[0].length).replace(/\s+/gu, " ").trim();
+    if (/wprowadza się (?:następując|zmian)|wchodzi w życie/iu.test(own.slice(0, 400)) || !aboutAmendingArticle(own, amending)) continue;
+    // Its paragraphs ("1. …", "2. …": a number after a sentence's end, a capital after it) and points ("1) …").
+    const blocks: Array<{ ust: string | null; lead: string; points: Array<{ nr: string; text: string }> }> = [];
+    const paragraphs = own.split(/(?:^|(?<=[.:;]\s))(?=\d+[a-z]*\.\s+\p{Lu})/u).filter((piece) => piece.trim());
+    for (const piece of paragraphs) {
+      const ust = /^(\d+[a-z]*)\.\s+/u.exec(piece);
+      const body = ust ? piece.slice(ust[0].length) : piece;
+      const parts = body.split(/(?<=[:;]\s)(?=\d+[a-z]*\)\s)/u);
+      blocks.push({
+        ust: ust?.[1] ?? null,
+        lead: parts[0]!.trim(),
+        points: parts.slice(1).map((point) => ({ nr: /^(\d+[a-z]*)\)/u.exec(point)![1]!, text: point.replace(/^\d+[a-z]*\)\s*/u, "").replace(/;\s*$/u, "").trim() }))
+      });
+    }
+    for (const block of blocks) {
+      const whole = [block.lead, ...block.points.map((point) => point.text)].join(" ");
+      if (!aboutAmendingArticle(whole, amending) || !(RULE_WORDS.test(whole) || named.test(whole))) continue;
+      const lead = block.lead.slice(0, 700);
+      if (/^Przepis\p{L}*\s+ustaw\p{L}*\s+zmienian/u.test(block.lead) && RULE_WORDS.test(block.lead) && aboutAmendingArticle(block.lead, amending)) {
+        out.push({ article: head[1]!, ust: block.ust, pkt: null, scope: "ACT", text: lead });
+      } else if (named.test(block.lead) && aboutAmendingArticle(block.lead, amending)) {
+        out.push({ article: head[1]!, ust: block.ust, pkt: null, scope: "PROVISION", text: lead });
+      }
+      for (const point of block.points) {
+        if (!named.test(point.text) || !(aboutAmendingArticle(point.text, amending) || (!/zmienian/iu.test(point.text) && aboutAmendingArticle(block.lead, amending)))) continue;
+        out.push({ article: head[1]!, ust: block.ust, pkt: point.nr, scope: "PROVISION", text: `${block.lead} ${point.text}`.slice(0, 900) });
+      }
+    }
+  }
+  return out;
 }
 
 // Tekst noweli z ELI (HTML albo PDF), znormalizowany do porównań; null, gdy niedostępny.
@@ -1107,15 +1176,35 @@ export class TemporalSourceFreshnessChecker {
   }
 
   // Transitional provisions of the amendments that touch the article, for the model to apply.
-  private async transitionalOf(elis: readonly string[]): Promise<Array<{ eli: string; text: string }>> {
+  private async transitionalOf(elis: readonly string[], actTitle?: string, claim?: string): Promise<Array<{ eli: string; text: string; provision?: string; scope?: "ACT" | "PROVISION" }>> {
+    const article = claim ? articleTokenFromClaim(claim) : null;
     const found = await Promise.all(
       [...new Set(elis)].slice(0, 4).map(async (eli) => {
         // The cased text: the provisions are given to be quoted.
         const body = await amendmentText(this.fetcher, this.pdfTextExtractor, eli);
-        return body ? transitionalProvisions(body).map((text) => ({ eli, text })) : [];
+        if (!body) return [];
+        // The rules about this act and article first (Leksio applicationRules); the general ones otherwise.
+        const amending = article ? amendingArticleFor(body, actTitle) : null;
+        const path = claim ? claimUnitPath(claim) : [];
+        // A rule naming another unit of the article (pkt 4 for a pkt 11 claim) is not about the claim.
+        const rules = (amending && article ? applicationRules(body, amending, article) : []).filter((rule) => {
+          if (rule.scope === "ACT" || !path.length) return true;
+          const at = rule.text.search(new RegExp(`art\\.\\s*${article!.replace(/\^/gu, "\\^?")}(?![0-9a-z])`, "iu"));
+          const named = at < 0 ? "" : rule.text.slice(at).split(/\s+ustaw\p{L}*\s|,\s/u)[0]!;
+          return changeReachesUnit(named, article!, path) !== false;
+        });
+        if (rules.length) {
+          return rules.map((rule) => ({
+            eli,
+            text: rule.text,
+            provision: `art. ${rule.article}${rule.ust ? ` ust. ${rule.ust}` : ""}${rule.pkt ? ` pkt ${rule.pkt}` : ""}`,
+            scope: rule.scope
+          }));
+        }
+        return transitionalProvisions(body).map((text) => ({ eli, text }));
       })
     );
-    return found.flat().slice(0, 6);
+    return found.flat().slice(0, 8);
   }
 
   private failure(
@@ -1756,10 +1845,17 @@ export class TemporalSourceFreshnessChecker {
       // An amendment in force changed the article after the t.j.: its own points give the wording
       // in force (a new wording, a unit replaced or added, words substituted). Read only when
       // every affecting amendment's points could be read; a repeal leaves nothing to verify.
-      const amended =
+      const wholeArticle =
         impact?.status === "AFFECTED" && impact.changes.every((item) => item.changes !== null)
           ? impact.changes.flatMap((item) => item.changes!.map((change) => ({ eli: item.eli, ...(item.from ? { from: item.from } : {}), ...change })))
           : null;
+      // A claimed unit: only the changes (and a point's letters) that reach it; when none does, the
+      // article's changes stay for the evidence and the unit is told unchanged by them.
+      const unitPath = claim ? claimUnitPath(claim) : [];
+      const article = claim ? articleTokenFromClaim(claim) : null;
+      const forUnit = wholeArticle && article && unitPath.length ? wholeArticle.flatMap((change) => changeForUnit(change, article, unitPath) ?? []) : wholeArticle;
+      const unitUnchangedBy = wholeArticle && forUnit && !forUnit.length ? [...new Set(wholeArticle.map((change) => change.eli))] : [];
+      const amended = forUnit?.length ? forUnit : wholeArticle;
       const lastWhole = amended ? [...amended].reverse().find((change) => change.kind !== "CHANGED") : undefined;
       if (amended && lastWhole?.kind === "REPEALED") {
         return fail("POST_TJ_AMENDMENTS", "POST_TJ_AMENDMENT_REPEALS_REQUESTED_ARTICLE", { ...common, articleChanges: amended });
@@ -1807,9 +1903,10 @@ export class TemporalSourceFreshnessChecker {
           ...(pendingWordingAmendments.length ? { pendingWordingAmendments } : {}),
           ...(notYetForArticle.length ? { notYetForArticle } : {}),
           ...(amended?.length ? { articleChanges: amended } : {}),
+          ...(unitUnchangedBy.length ? { unitUnchangedBy } : {}),
           ...(pinnedSuperseded ? { pinnedSuperseded: true } : {}),
           ...(textPendingEli ? { textPendingEli, textEli } : {}),
-          ...(await this.transitionalOf([...notYetForArticle, ...pendingWordingAmendments, ...(amended ?? []).map((change) => change.eli)]).then((found) =>
+          ...(await this.transitionalOf([...notYetForArticle, ...pendingWordingAmendments, ...(amended ?? []).map((change) => change.eli)], descriptor.title, claim).then((found) =>
             found.length ? { transitionalProvisions: found } : {}
           )),
           reason: amended?.length
@@ -1820,7 +1917,7 @@ export class TemporalSourceFreshnessChecker {
         };
       }
 
-      const transitional = impact?.status === "AFFECTED" ? await this.transitionalOf(impact.affected) : [];
+      const transitional = impact?.status === "AFFECTED" ? await this.transitionalOf(impact.affected, descriptor.title, claim) : [];
       return fail(
         "POST_TJ_AMENDMENTS",
         impact?.status ===

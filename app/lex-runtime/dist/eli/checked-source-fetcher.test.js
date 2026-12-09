@@ -79,3 +79,42 @@ describe("bajty źródła bez zmian", () => {
         expect(answer.headers.get("content-type")).toBe("application/pdf");
     });
 });
+describe("CBOSA zrywa połączenia serwera, SP z kodem z obrazka (user 2026-12-09)", () => {
+    const CBOSA = "orzeczenia.nsa.gov.pl";
+    const SEARCH = `https://${CBOSA}/cbo/search`;
+    const RESULT = '<span class="info-list-value">Wyrok NSA</span>';
+    const cbosa = { host: CBOSA, url: `https://${CBOSA}/cbo/query`, isCheck: (html) => html.includes("Request Rejected"), refusesServer: true };
+    afterEach(() => clearLawSourceSession(CBOSA));
+    it("zerwane połączenie przy POST formularza: ten sam POST z karty przeglądarki", async () => {
+        const asked = [];
+        const browser = fakeBrowser(false, () => RESULT, []);
+        browser.fetchPage = async (_url, init) => (asked.push({ ...(init?.method ? { method: init.method } : {}), ...(init?.body ? { body: init.body } : {}) }), { status: 200, text: RESULT });
+        const fetcher = checkedSourceFetcher(cbosa, async () => { throw new TypeError("fetch failed: ECONNRESET"); }, { open: async () => browser, headlessMs: 1_000 });
+        const reply = await fetcher(SEARCH, { method: "POST", body: "symbole=6480&submit=Szukaj", headers: { "content-type": "application/x-www-form-urlencoded" } });
+        expect(await reply.text()).toBe(RESULT);
+        expect(asked).toEqual([{ method: "POST", body: "symbole=6480&submit=Szukaj" }]);
+        expect(fetcher.route).toEqual({ direct: 0, browser: 1, refused: 2 });
+    });
+    it("503 od serwera to odmowa, 200 idzie bezpośrednio", async () => {
+        let calls = 0;
+        const fetcher = checkedSourceFetcher(cbosa, async () => new Response(++calls === 1 ? "x" : RESULT, { status: calls === 1 ? 503 : 200 }), { open: async () => fakeBrowser(false, () => RESULT, []), headlessMs: 1_000 });
+        expect(await (await fetcher(SEARCH, { method: "POST", body: "a=1" })).text()).toBe(RESULT);
+        expect(fetcher.route).toEqual({ direct: 1, browser: 0, refused: 1 });
+    });
+    it("źródło bez refusesServer: błąd sieci leci dalej, POST nie trafia do przeglądarki", async () => {
+        const opened = [];
+        const fetcher = checkedSourceFetcher(source, async () => { throw new TypeError("fetch failed"); }, { open: async (_u, _h, headless) => (opened.push(headless), null) });
+        await expect(fetcher(LIST)).rejects.toThrow("fetch failed");
+        await expect(fetcher(LIST, { method: "POST", body: "a" })).rejects.toThrow("fetch failed");
+        expect(opened).toEqual([]);
+    });
+    it("visibleOnly: bez próby headless, od razu widoczne okno dla użytkownika", async () => {
+        const opened = [];
+        const sp = { host: "orzeczenia.ms.gov.pl", url: "https://orzeczenia.ms.gov.pl/search/simple", isCheck: (html) => html.includes("captcha"), visibleOnly: true };
+        const fetcher = checkedSourceFetcher(sp, async () => new Response("<img id='captcha'>"), { open: async (_u, _h, headless) => (opened.push(headless), null), headlessMs: 1_000 });
+        expect((await fetcher(sp.url)).status).toBe(403);
+        await new Promise((r) => setTimeout(r, 0));
+        expect(opened).toEqual([false]);
+        clearLawSourceSession(sp.host);
+    });
+});

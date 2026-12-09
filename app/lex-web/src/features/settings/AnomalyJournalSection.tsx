@@ -14,7 +14,7 @@ import {
   type AnomalySummaryRow,
   type AuthenticatedUser
 } from "../../api.js";
-import { downloadBlob } from "../../app/services/download-file.js";
+import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
 const CODE_TEXT: Record<string, string> = {
@@ -94,7 +94,7 @@ export function AnomalyJournalSection({ user }: { user: AuthenticatedUser }) {
   async function onExport() {
     try {
       const saved = await downloadBlob(await exportAnomalies(), "lex-nieprawidlowosci.jsonl");
-      setMessage(saved ? `Zapisano: ${saved}` : "");
+      setMessage(savedMessage(saved, ""));
     } catch (failure) {
       setMessage(failure instanceof ApiError ? failure.code : String(failure));
     }

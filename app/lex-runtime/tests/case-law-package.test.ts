@@ -117,6 +117,27 @@ describe("package routes", () => {
     expect(JSON.parse(lines[1]!).card).toMatchObject({ source: "SN", signatures: ["III QWE 9/26"] });
   });
 
+  it("desktop: the package goes straight into the file chosen in the save dialog", async () => {
+    const target = path.join(temp("lex-pkg-saveas-"), "orzeczenia.lexcl.gz");
+    const server = await request(app).post("/api/case-law/export-to-file").set("Authorization", "Bearer user").send({ path: target, sources: ["SN"] });
+    expect(server.status).toBe(403);
+    const previousToken = process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN;
+    process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN = "desktop-test";
+    try {
+      const wrongType = await request(app).post("/api/case-law/export-to-file").set("Authorization", "Bearer user").send({ path: target.replace(/\.gz$/, ".txt") });
+      expect(wrongType.body.error).toBe("DOWNLOAD_FILE_TYPE_NOT_ALLOWED");
+      const saved = await request(app).post("/api/case-law/export-to-file").set("Authorization", "Bearer user").send({ path: target, sources: ["SN"] });
+      expect(saved.status).toBe(200);
+      expect(saved.body).toMatchObject({ path: target, filename: "orzeczenia.lexcl.gz" });
+      expect(fs.existsSync(`${target}.part`)).toBe(false);
+      const lines = gunzipSync(fs.readFileSync(target)).toString("utf8").trim().split("\n");
+      expect(JSON.parse(lines[1]!).card).toMatchObject({ source: "SN", signatures: ["III QWE 9/26"] });
+    } finally {
+      if (previousToken === undefined) delete process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN;
+      else process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN = previousToken;
+    }
+  });
+
   it("the library's copies (rulings read in the user's work, e.g. sn.pl through its window) travel too", async () => {
     const cardUrl = "https://www.sn.pl/wyszukiwanie/SitePages/orzeczenia.aspx?orzeczenie=TEST-1";
     configureCaseLawStore(temp("lex-pkg-lib-a-"));

@@ -732,6 +732,7 @@ export function InvoicesPanel({
                     void run(async () => {
                       const exported = await exportInvoicePdf(selected.invoiceId);
                       const saved = await downloadBlob(exported.blob, exported.filename);
+                      if (saved === false) return t("Anulowano zapis.");
                       const where = saved ? `Zapisano: ${saved}.` : `Pobrano ${exported.filename}.`;
                       return exported.logoOmitted
                         ? t("{where} Logo pominięto: obraz w nieobsługiwanym formacie (np. PNG z przeplotem); zapisz logo ponownie jako zwykły PNG lub JPEG.", { where: where })

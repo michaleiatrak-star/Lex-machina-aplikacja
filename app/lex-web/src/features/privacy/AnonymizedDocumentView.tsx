@@ -20,7 +20,7 @@ import {
 } from "../../api.js";
 import { KIND_LABEL, PrivacyKeyTable } from "./PrivacyKeyTable.js";
 import { modelExportFilename, modelExportText } from "../chat/model-export.js";
-import { downloadBlob } from "../../app/services/download-file.js";
+import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 
 const DOCX_ERRORS: Record<string, string> = {
   DOCX_ANONYMIZED_SOURCE_CHANGED: t("Plik przetworzono starszą wersją aplikacji (bez przypisów, nagłówków i komentarzy). Przetwórz go ponownie, potem pobierz .docx."),
@@ -268,7 +268,7 @@ export function AnonymizedDocumentView(props: {
                     modelExportFilename(props.filename)
                   )
                     .then((savedPath) => {
-                      if (savedPath) setStatus(`Zapisano: ${savedPath}`);
+                      if (savedPath !== null) setStatus(savedMessage(savedPath, ""));
                     })
                     .catch((error) =>
                       setStatus(t("Nie udało się zapisać pliku: {error}", { error: error instanceof Error ? error.message : String(error) }))
@@ -291,7 +291,7 @@ export function AnonymizedDocumentView(props: {
                         const media = file.warnings.find((warning) => warning.startsWith("MEDIA_NOT_ANONYMIZED:"));
                         setStatus(
                           [
-                            savedPath ? `Zapisano: ${savedPath}` : "Pobrano zanonimizowany .docx.",
+                            savedMessage(savedPath, "Pobrano zanonimizowany .docx."),
                             media ? t("Uwaga: obrazy i osadzone obiekty ({value}) nie są anonimizowane - sprawdź je przed wysłaniem.", { value: media.split(":")[1] }) : ""
                           ].filter(Boolean).join(" ")
                         );
