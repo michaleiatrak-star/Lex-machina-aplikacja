@@ -13,11 +13,12 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
+import { CaseLawDatabase, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 import { firstWordDate } from "./polish-dates.js";
+import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl } from "./case-law-prawmi.js";
 // A neutral client name: the courts' portals (orzeczenia.*.gov.pl) refuse browser imitations.
 const USER_AGENT = "Lex-Machina/0.1 (serwer bazy orzeczen)";
 /** What an adapter is given for one run. */
@@ -198,6 +199,9 @@ export class SyncContext {
         const kept = this.db.upsert(card, body, []);
         if (kept)
             this.stored += 1;
+        // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
+        if (kept && !SECONDARY_SOURCES.has(card.source))
+            this.db.dropSecondary(card.signatures, card.date);
         return kept;
     }
     today() {
@@ -2598,6 +2602,77 @@ export const dzuAdapter = {
         }
     }
 };
+const PRAWMI_MAX_PAGES = 200;
+function prawmiProgress(db) {
+    const state = db.state("PRAWMI");
+    if (!state)
+        return "nie rozpoczęto (mapa orzeczeń PrawMi, licencja; źródło oficjalne ma pierwszeństwo)";
+    const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
+    return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}`) + skippedProgress(db, "PRAWMI");
+}
+export const prawmiAdapter = {
+    source: "PRAWMI",
+    label: "PrawMi — orzeczenia SN, NSA, WSA i sądów powszechnych (licencja; kopia oficjalna ma pierwszeństwo)",
+    progress: prawmiProgress,
+    async run(ctx) {
+        let state = ctx.db.state("PRAWMI") ?? { page: 1, pages: null, completedAt: null };
+        const handled = new Set();
+        for (let page = 1; page <= (state.pages ?? PRAWMI_MAX_PAGES); page += 1) {
+            const held = ctx.db.state(`PRAWMI:PAGE:${page}`);
+            if (!held && page > state.page)
+                break;
+            for (const slug of held ?? [])
+                handled.add(slug);
+        }
+        while (ctx.open) {
+            const xml = await ctx.html(prawmiSitemapUrl(state.page));
+            const entries = xml ? prawmiSitemap(xml) : [];
+            if (!entries.length) {
+                // Past the last page: the pass is complete; the next run reads the sitemap again from page 1.
+                state = { page: 1, pages: Math.max(1, state.page - 1), completedAt: state.completedAt ?? ctx.now().toISOString() };
+                ctx.db.saveState("PRAWMI", state);
+                return;
+            }
+            const key = `PRAWMI:PAGE:${state.page}`;
+            const done = new Set(ctx.db.state(key) ?? []);
+            let unsaved = 0;
+            const save = () => {
+                ctx.db.saveState(key, [...done]);
+                unsaved = 0;
+            };
+            for (const entry of entries) {
+                if (!ctx.open)
+                    break;
+                if (handled.has(entry.slug) || done.has(entry.slug) || ctx.db.holds("PRAWMI", entry.slug)) {
+                    done.add(entry.slug);
+                    continue;
+                }
+                await guardedItem(ctx, "PRAWMI", entry.slug, async (slug) => {
+                    const html = await ctx.html(prawmiRulingUrl(slug));
+                    const ruling = html ? prawmiRuling(html, slug) : null;
+                    if (ruling) {
+                        const { text, ...card } = ruling;
+                        ctx.store(card, text);
+                    }
+                }, undefined);
+                done.add(entry.slug);
+                handled.add(entry.slug);
+                if (++unsaved >= 20)
+                    save();
+            }
+            save();
+            if (!ctx.open)
+                return;
+            state = { ...state, page: state.page + 1, pages: state.pages !== null ? Math.max(state.pages, state.page + 1) : null };
+            ctx.db.saveState("PRAWMI", state);
+            if (state.page > PRAWMI_MAX_PAGES) {
+                state = { page: 1, pages: PRAWMI_MAX_PAGES, completedAt: state.completedAt ?? ctx.now().toISOString() };
+                ctx.db.saveState("PRAWMI", state);
+                return;
+            }
+        }
+    }
+};
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
 /**
@@ -2629,7 +2704,7 @@ export function withCopy(adapter, set = COPY_SETS[adapter.source]) {
         }
     };
 }
-export const CASE_LAW_ADAPTERS = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
+export const CASE_LAW_ADAPTERS = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
 // ── schedule and status ──
 /** Sources not downloaded as a whole, with the reason shown in the settings window. */
 export const CASE_LAW_NOT_BULK = [

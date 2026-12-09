@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export type CaseLawSource = "SAOS" | "CBOSA" | "SN" | "EUREKA" | "SP" | "TK" | "KIO" | "UODO" | "WSD" | "OSD" | "SEJM" | "NIL" | "URE" | "RPO" | "KNF" | "UKE" | "RIO" | "KRRIT" | "RF" | "UOKIK" | "ZUS" | "DZU";
+export type CaseLawSource = "SAOS" | "CBOSA" | "SN" | "EUREKA" | "SP" | "TK" | "KIO" | "UODO" | "WSD" | "OSD" | "SEJM" | "NIL" | "URE" | "RPO" | "KNF" | "UKE" | "RIO" | "KRRIT" | "RF" | "UOKIK" | "ZUS" | "DZU" | "PRAWMI";
 
 export type CaseLawCard = {
   id: string;
@@ -61,8 +61,11 @@ export function defaultCaseLawDbDir(env: NodeJS.ProcessEnv = process.env): strin
 }
 
 /** "II  K 336/17" -> "II K 336/17"; the form a signature is compared in. */
+/** Bases kept only where no official source holds the ruling (case-law-prawmi.ts). */
+export const SECONDARY_SOURCES: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["PRAWMI"]);
+
 export const CASE_LAW_PACKAGE_FORMAT = "lex-case-law/1";
-export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "KIO", "UODO", "WSD", "OSD", "SEJM", "NIL", "URE", "RPO", "KNF", "UKE", "RIO", "KRRIT", "RF", "UOKIK", "ZUS", "DZU"];
+export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "KIO", "UODO", "WSD", "OSD", "SEJM", "NIL", "URE", "RPO", "KNF", "UKE", "RIO", "KRRIT", "RF", "UOKIK", "ZUS", "DZU", "PRAWMI"];
 export function caseLawPackageManifest(documents: Record<string, number>, library = 0): string {
   return JSON.stringify({ format: CASE_LAW_PACKAGE_FORMAT, exportedAt: new Date().toISOString(), documents, library });
 }
@@ -461,6 +464,27 @@ export class CaseLawDatabase {
     return removed;
   }
 
+  /** Removes one document with its signatures, links, provisions and full-text row; false when not held. */
+  removeDocument(id: string): boolean {
+    if (!this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(id)) return false;
+    this.db.exec("BEGIN");
+    try {
+      for (const table of ["signatures", "links", "provisions", "provisions_done"]) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+      if (this.fts) {
+        const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
+        if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
+        else this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
+      }
+      this.db.prepare("DELETE FROM fts_rows WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM documents WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return true;
+  }
+
   /** Whether a document of this source is held as read from the source itself (a copy does not count: it is read again). */
   has(source: CaseLawSource, sourceId: string): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ? AND json_extract(card, '$.origin') IS NULL").get(`${source}:${sourceId}`));
@@ -488,13 +512,36 @@ export class CaseLawDatabase {
    */
   duplicateOf(source: CaseLawSource, signatures: string[], date: string | null): string | null {
     if (!date) return null;
+    // A secondary base (PrawMi) yields to anything held, a copy of an official base included; an
+    // official source never yields to it.
+    const secondary = SECONDARY_SOURCES.has(source);
     for (const signature of signatures) {
       const row = this.db
-        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1")
+        .prepare(
+          secondary
+            ? "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' LIMIT 1"
+            : "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1"
+        )
         .get(normalizeSignature(signature), date, source) as { id: string } | undefined;
       if (row) return row.id;
     }
     return null;
+  }
+
+  /**
+   * Removes the secondary bases' copies (PrawMi) of a ruling now held from an official source or
+   * from a copy of one (same signature and date); returns how many were removed.
+   */
+  dropSecondary(signatures: string[], date: string | null): number {
+    if (!date) return 0;
+    let removed = 0;
+    for (const signature of signatures) {
+      const rows = this.db
+        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = 'PRAWMI'")
+        .all(normalizeSignature(signature), date) as Array<{ id: string }>;
+      for (const row of rows) removed += this.removeDocument(row.id) ? 1 : 0;
+    }
+    return removed;
   }
 
   /** Any JSON state of a source's synchronisation (its cursor), saved after every unit of work. */

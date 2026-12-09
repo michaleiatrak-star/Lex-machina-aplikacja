@@ -1,0 +1,118 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
+import { CaseLawDatabase } from "./case-law-db.js";
+import { prawmiCourtType, prawmiDate, prawmiRuling, prawmiSitemap } from "./case-law-prawmi.js";
+import { prawmiAdapter, runAdapter, type SyncFetch } from "./case-law-sync.js";
+
+process.env.LEX_SYNC_RETRY_MS = "1";
+vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
+
+const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/prawmi");
+const page = (slug: string) => fs.readFileSync(path.join(fixtures, `${slug}.html`), "utf8");
+const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-prawmi-")));
+const now = () => new Date("2026-12-09T12:00:00Z");
+const sitemap = (...slugs: string[]) =>
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${slugs
+    .map((slug) => `<url><loc>https://prawmi.pl/orzeczenie/${slug}</loc><lastmod>2026-09-03</lastmod><changefreq>yearly</changefreq></url>`)
+    .join("")}</urlset>`;
+
+describe("PrawMi: pages and sitemap", () => {
+  it("reads the sitemap's rulings", () => {
+    expect(prawmiSitemap(sitemap("iv-ko-74-26", "v-kk-356-26"))).toEqual([
+      { slug: "iv-ko-74-26", lastmod: "2026-09-03" },
+      { slug: "v-kk-356-26", lastmod: "2026-09-03" }
+    ]);
+  });
+
+  it("an NSA ruling: fields, glued judges, the official HTML text", () => {
+    const ruling = prawmiRuling(page("ii-fsk-432-23"), "ii-fsk-432-23")!;
+    expect(ruling).toMatchObject({
+      source: "PRAWMI",
+      sourceId: "ii-fsk-432-23",
+      court: "Naczelny Sąd Administracyjny",
+      courtType: "ADMINISTRATIVE",
+      division: null,
+      signatures: ["II FSK 432/23"],
+      date: "2025-12-05",
+      kind: "wyrok",
+      url: "https://prawmi.pl/orzeczenie/ii-fsk-432-23"
+    });
+    expect(ruling.judges).toEqual(["Jan Grzęda", "Paweł Kowalski", "Tomasz Kolanowski"]);
+    expect(ruling.text).toMatch(/^Sentencja\nNaczelny Sąd Administracyjny w składzie/u);
+    expect(ruling.text).not.toMatch(/<|Rozwiń pełny tekst/u);
+  });
+
+  it("an SP ruling: the date is the ruling's, not the publication time; xPart XML as lines", () => {
+    const ruling = prawmiRuling(page("i-aca-1578-22"), "i-aca-1578-22")!;
+    expect(ruling).toMatchObject({ court: "Sąd Apelacyjny w Poznaniu", courtType: "COMMON", signatures: ["I ACa 1578/22"], date: "2024-05-08", legalBases: ["art.385(1) kc"] });
+    expect(ruling.judges).toEqual(["Bogdan Wysocki"]);
+    expect(ruling.keywords).toEqual(["Klauzule niedozwolone", "Kredyt walutowy", "Konsument"]);
+    expect(ruling.text).toMatch(/Sygn\. akt I ACa 1578\/22\n/u);
+    expect(ruling.text).toMatch(/\nUZASADNIENIE\n/u);
+    expect(ruling.text).not.toMatch(/xPart|<\?xml|xText/u);
+  });
+
+  it("an SN ruling: division, judges once", () => {
+    const ruling = prawmiRuling(page("iii-kk-326-26"), "iii-kk-326-26")!;
+    expect(ruling).toMatchObject({ courtType: "SUPREME", division: "Izba Karna Wydział III", date: "2026-09-03", kind: "postanowienie SN" });
+    expect(ruling.judges).toEqual(["SSN Piotr Mirek"]);
+    expect(ruling.text).toMatch(/Mając powyższe na uwadze, Sąd Najwyższy orzekł jak w sentencji\./u);
+  });
+
+  it("dates and court types", () => {
+    expect(prawmiDate("2025-12-05", "")).toBe("2025-12-05");
+    expect(prawmiDate("2024-08-08 19:30:04.0 CEST", "WYROK\nDnia 8 maja 2024 r.\nSąd")).toBe("2024-05-08");
+    expect(prawmiDate("2024-08-08 19:30:04.0 CEST", "bez daty")).toBe("2024-08-08");
+    expect(prawmiCourtType("Wojewódzki Sąd Administracyjny w Gliwicach")).toBe("ADMINISTRATIVE");
+    expect(prawmiCourtType("Sąd Rejonowy w Kielcach")).toBe("COMMON");
+    expect(prawmiRuling("<html><body>Nie znaleziono</body></html>", "x")).toBeNull();
+  });
+});
+
+describe("PrawMi: sync with official sources first", () => {
+  const pages: Record<string, string> = {
+    "ii-fsk-432-23": page("ii-fsk-432-23"),
+    "iii-kk-326-26": page("iii-kk-326-26"),
+    "i-aca-1578-22": page("i-aca-1578-22")
+  };
+  const fetcherFor = (seen: string[]): SyncFetch => async (url) => {
+    const target = String(url);
+    seen.push(target);
+    if (target.endsWith("sitemap-rulings?page=1")) return new Response(sitemap("ii-fsk-432-23", "iii-kk-326-26"));
+    if (target.endsWith("sitemap-rulings?page=2")) return new Response(sitemap("i-aca-1578-22"));
+    if (target.includes("sitemap-rulings")) return new Response(sitemap());
+    const slug = target.split("/orzeczenie/")[1] ?? "";
+    return pages[slug] ? new Response(pages[slug], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
+  };
+
+  it("skips a ruling held from an official source, stores the rest, and completes the pass", async () => {
+    const db = database();
+    db.upsert({ source: "CBOSA", sourceId: "ABC", court: "NSA", courtType: "ADMINISTRATIVE", division: null, signatures: ["II FSK 432/23"], date: "2025-12-05", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, "Tekst urzędowy orzeczenia NSA w sprawie podatkowej.", []);
+    const seen: string[] = [];
+    const run = await runAdapter(prawmiAdapter, db, fetcherFor(seen), 20, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(db.holds("PRAWMI", "ii-fsk-432-23")).toBe(false);
+    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(true);
+    expect(db.holds("PRAWMI", "i-aca-1578-22")).toBe(true);
+    expect(prawmiAdapter.progress(db)).toMatch(/pobrane w całości/u);
+    // A second pass reads the sitemap only: every ruling was handled.
+    const again: string[] = [];
+    await runAdapter(prawmiAdapter, db, fetcherFor(again), 20, 0, now);
+    expect(again.filter((url) => url.includes("/orzeczenie/"))).toEqual([]);
+  });
+
+  it("an official ruling stored later removes PrawMi's copy; an official one is never blocked by it", async () => {
+    const db = database();
+    await runAdapter(prawmiAdapter, db, fetcherFor([]), 20, 0, now);
+    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(true);
+    expect(db.duplicateOf("SN", ["III KK 326/26"], "2026-09-03")).toBeNull();
+    const { SyncContext } = await import("./case-law-sync.js");
+    const ctx = new SyncContext(db, async () => new Response(""), 1, 0, now);
+    expect(ctx.store({ source: "SN", sourceId: "III-KK-326-26", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["III KK 326/26"], date: "2026-09-03", kind: "postanowienie", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, "Postanowienie Sądu Najwyższego, tekst z sn.pl, pełna treść.")).toBe(true);
+    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(false);
+    expect(db.count("PRAWMI")).toBe(2);
+  });
+});
