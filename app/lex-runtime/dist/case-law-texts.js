@@ -1,7 +1,8 @@
 import { signatureKey } from "./signature-key.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { COPY_NOTE } from "./case-law-copies.js";
-import { actKey, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE } from "./case-law-selection.js";
+import { interpretationSubject } from "./interpretation-subject.js";
+import { actKey, outgoingReferences, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
 // rest read in portions by read_case_law_text (user, 2026-11-12: fragments instead of higher
@@ -99,17 +100,27 @@ const COURT_OF_SOURCE = { SN: "Sąd Najwyższy", CBOSA: "Naczelny Sąd Administr
 /** A section, paragraph ranges or phrases of a held ruling, or its decision scope; null without a selection. */
 export function caseTextSelection(signature, input) {
     const find = (input.find ?? []).filter((phrase) => typeof phrase === "string" && phrase.trim().length >= 2).map((phrase) => phrase.trim().slice(0, 200)).slice(0, 8);
-    if (!input.section && !input.paragraphs && !find.length && !input.scope)
+    if (!input.section && !input.paragraphs && !find.length && !input.scope && !input.references)
         return null;
     const entry = heldCaseLawText(signature);
     if (!entry)
         return caseTextPortion(signature, 0);
     const court = entry.court ?? COURT_OF_SOURCE[entry.source] ?? "";
     const interpretation = INTERPRETATION_SOURCES.has(entry.source) || INTERPRETATION_SECTIONS.includes(input.section ?? "");
+    if (input.references) {
+        const signatures = sharedCaseLawDatabase()?.bySignature(entry.signature)[0]?.card.signatures ?? [entry.signature];
+        const outgoing = outgoingReferences(entry.text, interpretation ? "" : court, signatures);
+        return JSON.stringify({
+            status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), ...outgoing,
+            note: "What this text names, each with its sentence. own=true: the deciding court's own text (operative part or own reasoning); own=false: another author's (a party, the lower court, the authority's summary) or no boundary found (attributed=false). " +
+                "kind is read from the sentence (questions, interprets, applies, cites); change marks a sentence saying the provision was amended or repealed. stance of a ruling: reviewed (the decision under review), follows (shares or cites in support), departs (disagrees), cites. " +
+                "A null act means the sentence names no act right after the provision (often the act named earlier as \"ustawa\"): read the sentence. Verify every ruling and provision before citing it."
+        });
+    }
     if (input.scope) {
         if (interpretation) {
             const parts = interpretationSections(entry.text);
-            return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), interpretationScope: { verdict: parts.verdict, question: parts.question?.slice(0, 1_500) ?? null, factsChars: parts.facts?.length ?? 0 }, note: INTERPRETATION_NOTE });
+            return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), interpretationScope: { verdict: parts.verdict, question: parts.question?.slice(0, 1_500) ?? null, factsChars: parts.facts?.length ?? 0, subject: interpretationSubject(entry.text) }, note: INTERPRETATION_NOTE });
         }
         return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), decisionScope: decisionScope(entry.text, court) });
     }
@@ -169,12 +180,13 @@ export function caseLawForProvision(input) {
     const act = typeof input.act === "string" && input.act.trim().length >= 2 ? input.act.trim().slice(0, 120) : undefined;
     const abbreviation = act ? actKey(act) : null;
     const kinds = Array.isArray(input.kinds) ? input.kinds.filter((kind) => ["questions", "interprets", "applies", "cites"].includes(String(kind))) : [];
+    const changes = Array.isArray(input.changes) ? input.changes.filter((change) => change === "amended" || change === "repealed") : [];
     const sources = Array.isArray(input.sources) ? input.sources.map(String).filter((source) => /^[A-Z_]{2,12}$/u.test(source)) : [];
     const date = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : undefined);
     const limit = typeof input.limit === "number" ? Math.max(1, Math.min(20, Math.trunc(input.limit))) : 10;
     const from = date(input.from);
     const to = date(input.to);
-    const filters = { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+    const filters = { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(changes.length ? { changes } : {}) };
     const complete = database.provisionsIndexed();
     // The index first (with the act when it is an abbreviation, then without it); while the index is
     // being built, the full-text search adds the documents not yet indexed.
@@ -191,18 +203,19 @@ export function caseLawForProvision(input) {
         add(database.byProvision(key, { ...filters, act: abbreviation, limit: 120 }));
     add(database.byProvision(key, { ...filters, limit: 120 }));
     if (!complete)
-        add(database.withProvision(provision, { ...filters, limit: 120 }));
+        add(database.withProvision(provision, { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), limit: 120 }));
     const hits = [];
     for (const { card, text } of candidates) {
         if (!text || card.source === "SAOS" || !card.url)
             continue;
-        const references = provisionReferences(text, provision, card.court, act, 4).filter((reference) => !kinds.length || kinds.includes(reference.kind));
+        const references = provisionReferences(text, provision, card.court, act, 4).filter((reference) => (!kinds.length || kinds.includes(reference.kind)) && (!changes.length || (reference.change !== undefined && changes.includes(reference.change))));
         if (!references.length)
             continue;
         hits.push({
             signature: card.signatures[0] ?? "", court: card.court, date: card.date, form: card.kind, database: card.source, cardUrl: card.url,
             ...(card.origin ? { origin: "COPY" } : {}),
             kinds: [...new Set(references.map((reference) => reference.kind))],
+            ...(references.some((reference) => reference.change) ? { changes: [...new Set(references.flatMap((reference) => (reference.change ? [reference.change] : [])))] } : {}),
             inOwnReasoning: references.some((reference) => reference.role === "own_reasoning" || reference.role === "operative"),
             references: references.slice(0, 2)
         });

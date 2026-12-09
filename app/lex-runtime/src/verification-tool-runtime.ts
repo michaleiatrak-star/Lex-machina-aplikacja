@@ -56,6 +56,7 @@ import { SubstituteSourceError, verifySubstituteSources, type ConsolidatedIdenti
 import type { CoreLawUseCheck } from "./core-law-index.js";
 import { describeEliAct } from "./eli-act-descriptor.js";
 import { euAct, verifyEuArticle } from "./eu-law-verifier.js";
+import { TAX_CODES, type Tax } from "./interpretation-subject.js";
 import {
   verificationMarker,
   verificationSourceLink
@@ -305,6 +306,8 @@ const CASE_SEARCH_TOOL_SCHEMA: NormalizedToolSchema = {
         kind: { type: "string", description: "BAZA only: form of the decision as the card names it, e.g. wyrok, postanowienie, uchwała, interpretacja indywidualna." },
         excludeWords: { type: "array", maxItems: 10, items: { type: "string" }, description: "BAZA only: words the document must not contain (e.g. a neighbouring issue)." },
         sort: { type: "string", enum: ["relevance", "newest"], description: "BAZA only: newest first instead of relevance." },
+        offset: { type: "integer", minimum: 0, maximum: 5000, description: "BAZA only: the next page; pass nextOffset of the previous result with the same query and filters." },
+        tax: { type: "string", enum: [...TAX_CODES], description: "BAZA only: tax interpretations (EUREKA) about this tax only, read from each interpretation's own text (rating sentence, scope); one that names no tax is kept. Each EUREKA hit carries tax and applicant (osoba fizyczna, przedsiębiorca, spółka, JST ...): match both to the question before relying on it." },
         chamber: { type: "string", enum: SN_CHAMBERS, description: "SN only: chamber (Izba SN)." },
         panel: { type: "string", description: "SN only: panel, e.g. Skład 7-osobowy." },
         judge: { type: "string", description: "SN only: judge on the panel (surname)." },
@@ -341,7 +344,8 @@ const CASE_TEXT_TOOL_SCHEMA: NormalizedToolSchema = {
         find: { type: "array", maxItems: 8, items: { type: "string" }, description: "Literal phrases; returns the paragraphs with a hit and their neighbours, e.g. [\"art. 16 ust. 1\", \"odwet\"]." },
         findMode: { type: "string", enum: ["exact", "normalized"], description: "normalized ignores spacing, quotes, hyphens, line-end hyphenation and punctuation." },
         context: { type: "number", description: "Neighbouring paragraphs around a hit (0-5, default 1)." },
-        scope: { type: "boolean", description: "The operative part and the limits of review stated in the court's own reasoning." }
+        scope: { type: "boolean", description: "The operative part and the limits of review stated in the court's own reasoning. For an interpretation: its rating, question and subject (tax, applicant, VAT payer) with the words each is read from." },
+        references: { type: "boolean", description: "What the text names: provisions (with act, kind of reference, amended/repealed), acts, and rulings (with stance: reviewed, follows, departs, cites), each with its sentence and whether it is the court's own text." }
       }
     }
   }
@@ -363,6 +367,7 @@ const CASE_PROVISION_TOOL_SCHEMA: NormalizedToolSchema = {
         provision: { type: "string", description: "art. N [ust. N | § N] [pkt N] [lit. x]" },
         act: { type: "string", description: "Name or abbreviation of the act that the sentence naming the provision must contain." },
         kinds: { type: "array", items: { type: "string", enum: ["questions", "interprets", "applies", "cites"] }, description: "Only these kinds of reference." },
+        changes: { type: "array", items: { type: "string", enum: ["amended", "repealed"] }, description: "Only rulings whose sentence says the provision was amended (w brzmieniu nadanym, znowelizowany) or repealed (uchylony, utracił moc)." },
         sources: { type: "array", items: { type: "string" }, description: "Databases, e.g. [\"CBOSA\", \"SN\", \"SP\", \"EUREKA\"]." },
         from: { type: "string", description: "Decisions from this date (YYYY-MM-DD)." },
         to: { type: "string", description: "Decisions until this date (YYYY-MM-DD)." },
@@ -883,7 +888,7 @@ function snSearchFilters(input: Record<string, unknown>): Record<string, string>
 }
 
 // search_case_law source=BAZA: the filters of the local database, applied in its query.
-function localSearchFilters(input: Record<string, unknown>): { from?: string; to?: string; kind?: string; exclude?: string[]; newest?: boolean } {
+function localSearchFilters(input: Record<string, unknown>): { from?: string; to?: string; kind?: string; exclude?: string[]; newest?: boolean; offset?: number; tax?: Tax } {
   const date = (value: unknown) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : "");
   const on = date(input.dateOn);
   const from = on || date(input.dateFrom);
@@ -895,7 +900,9 @@ function localSearchFilters(input: Record<string, unknown>): { from?: string; to
     ...(to ? { to } : {}),
     ...(kind ? { kind } : {}),
     ...(exclude.length ? { exclude } : {}),
-    ...(input.sort === "newest" ? { newest: true } : {})
+    ...(input.sort === "newest" ? { newest: true } : {}),
+    ...(typeof input.offset === "number" && Number.isFinite(input.offset) && input.offset > 0 ? { offset: Math.min(5_000, Math.floor(input.offset)) } : {}),
+    ...(typeof input.tax === "string" && (TAX_CODES as readonly string[]).includes(input.tax) ? { tax: input.tax as Tax } : {})
   };
 }
 
@@ -2400,7 +2407,8 @@ export class LegalVerificationToolRuntime {
           ...(Array.isArray(call.input.find) ? { find: call.input.find.map(String) } : {}),
           ...(typeof call.input.findMode === "string" ? { findMode: call.input.findMode } : {}),
           ...(typeof call.input.context === "number" ? { context: call.input.context } : {}),
-          ...(call.input.scope === true ? { scope: true } : {})
+          ...(call.input.scope === true ? { scope: true } : {}),
+          ...(call.input.references === true ? { references: true } : {})
         });
         results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0)) });
         continue;

@@ -1,5 +1,6 @@
 import { semanticIds } from "./case-law-semantic.js";
-import { sharedCaseLawDatabase, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
+import { sharedCaseLawDatabase, type CaseLawCard, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
+import { interpretationSubject, taxMatches, type Applicant, type InterpretationSubject, type Tax } from "./interpretation-subject.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch, type SupremeCourtSearchFilters } from "./case-law-verifier.js";
 export type CaseLawSearchFetch = (
@@ -25,7 +26,8 @@ export type CaseLawSearchRequest = {
   // BAZA only: the databases to search (CaseLawSource codes); all official ones when absent.
   bases?: string[];
   // The local database (BAZA and the local copies of SAOS/CBOSA/SN): dates, form, words to exclude, newest first.
-  local?: { from?: string; to?: string; kind?: string; exclude?: string[]; newest?: boolean };
+  // offset: the next page (nextOffset of the previous result); tax: tax interpretations (EUREKA) about this tax only.
+  local?: { from?: string; to?: string; kind?: string; exclude?: string[]; newest?: boolean; offset?: number; tax?: Tax };
 };
 
 export type CaseLawSearchCandidate = {
@@ -40,6 +42,9 @@ export type CaseLawSearchCandidate = {
   database?: string;
   // Local database: ALL_WORDS = every word of the query is in the text; BY_MEANING = found by meaning only (an analogy).
   match?: "ALL_WORDS" | "BY_MEANING";
+  // EUREKA: the tax and the applicant read from the interpretation's own text (null: not stated).
+  tax?: Tax[];
+  applicant?: Applicant | null;
   contentScope: "DISCOVERY";
 };
 
@@ -54,6 +59,8 @@ export type CaseLawSearchResult = {
   total?: number;
   reason?: string;
   note?: string;
+  // Local database: where the next page starts (pass it as local.offset); absent on the last page.
+  nextOffset?: number;
 };
 
 export const CASE_LAW_SEARCH_HOSTS = [
@@ -645,7 +652,24 @@ export function searchLocalDatabase(
     ...(local.exclude?.length ? { exclude: local.exclude } : {}),
     ...(local.newest ? { newest: true } : {})
   };
-  const cards = (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning, filters) : database.search(query, limit * 3, filters)).filter((card) => asked.includes(card.source) && card.url).slice(0, limit);
+  const offset = Math.max(0, Math.floor(local.offset ?? 0));
+  const window = limit * 3;
+  const rows = byMeaning.length ? database.searchHybrid(query, window, byMeaning, { ...filters, offset }) : database.search(query, window, { ...filters, offset });
+  // What a tax interpretation is about, from its text; with local.tax an explicit other tax drops it (unknown stays).
+  const subjects = new Map<string, InterpretationSubject>();
+  const eureka = rows.filter((card) => card.source === "EUREKA").map((card) => card.id);
+  if (eureka.length) for (const [id, text] of database.texts(eureka)) subjects.set(id, interpretationSubject(text, rows.find((card) => card.id === id)?.summary ?? ""));
+  const cards: CaseLawCard[] = [];
+  let consumed = 0;
+  for (const card of rows) {
+    if (cards.length >= limit) break;
+    consumed += 1;
+    if (!asked.includes(card.source) || !card.url) continue;
+    const subject = subjects.get(card.id);
+    if (local.tax && subject && !taxMatches(subject, local.tax)) continue;
+    cards.push(card);
+  }
+  const nextOffset = consumed < rows.length || rows.length === window ? offset + consumed : undefined;
   if (!cards.length) return null;
   return {
     source: request.source,
@@ -662,9 +686,11 @@ export function searchLocalDatabase(
       ...(request.source === "BAZA" ? { database: card.source } : {}),
       ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" as const : "BY_MEANING" as const } : {}),
       ...(card.origin ? { origin: "COPY" as const } : {}),
+      ...(subjects.has(card.id) ? { tax: subjects.get(card.id)!.taxes, applicant: subjects.get(card.id)!.applicant } : {}),
       contentScope: "DISCOVERY" as const
     })),
     reason: "LOCAL_DATABASE",
+    ...(nextOffset !== undefined ? { nextOffset } : {}),
     ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
       ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
       : {})

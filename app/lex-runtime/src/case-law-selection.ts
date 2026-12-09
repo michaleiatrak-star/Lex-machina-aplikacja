@@ -7,6 +7,8 @@
 // for the semantic judge and this reader: court-roles.ts.
 
 import { boundaryLine, reasoningRoles, rulingLevel } from "./court-roles.js";
+import { signaturesIn } from "./court-of-signature.js";
+import { signatureKey } from "./signature-key.js";
 
 export { reasoningRoles, type ReasoningRoles } from "./court-roles.js";
 
@@ -219,6 +221,28 @@ const QUESTIONS = /pytani\p{L}*\s+(?:prawn\p{L}*|prejudycjaln\p{L}*)|zagadnieni\
 const INTERPRETS = /wykładni\p{L}*|należy\s+rozumieć|należy\s+interpretować|użyt\p{L}*\s+w\s+(?:tym\s+)?przepisie|pojęci\p{L}*|znaczeni\p{L}*|oznacza\s+(?:to|że)|rozumie\s+się|ratio\s+legis|zakres\p{L}*\s+(?:zastosowania|normy|przepisu)/iu;
 const APPLIES = /na\s+podstawie|w\s+zw\.\s+z|w\s+związku\s+z|stosownie\s+do|zgodnie\s+z|w\s+myśl|przesłank\p{L}*|spełni\p{L}*|naruszeni\p{L}*|narusz\p{L}*|zastosow\p{L}*|orzek\p{L}*|uchyli\p{L}*|oddali\p{L}*|zasądz\p{L}*|skaza\p{L}*/iu;
 
+// Whether the sentence says the provision was changed: repealed ("został uchylony", "utracił moc",
+// "w brzmieniu sprzed uchylenia") or amended ("w brzmieniu nadanym", "znowelizowany", "po zmianie").
+// A court quashing a judgment ("uchylił zaskarżony wyrok") is neither.
+export type ReferenceChange = "amended" | "repealed";
+const REPEALED = /(?:został\p{L}*|zostaje|zostały|zostanie)\s+uchylon\p{L}*|uchylon\p{L}*\s+z\s+dniem|utraci\p{L}*\s+moc|utrat\p{L}*\s+mocy|sprzed\s+(?:jego\s+|ich\s+)?uchyleni\p{L}*|przed\s+(?:jego\s+|ich\s+)?uchyleniem|po\s+(?:jego\s+|ich\s+)?uchyleniu|uchylon\p{L}*\s+(?:już\s+)?(?:art\.|przepis|ust\.|pkt)|(?:art\.|przepis\p{L}*|ust\.\s*\d+\p{L}*|pkt\s*\d+\p{L}*)\s+(?:\S+\s+){0,3}uchylon\p{L}*\s+(?:przez|ustaw|z\s+dniem)|(?:w\s+)?uchylon\p{L}*\s+(?:obecnie\s+)?brzmieni/iu;
+const AMENDED = /w\s+brzmieniu\s+(?:nadanym|obowiązującym\s+(?:do|przed|od|po)|sprzed|przed|po|zmienionym|ustalonym)|znowelizowan\p{L}*|nowelizacj\p{L}*|nowel\p{L}*\s+(?:z\s+dnia|ustaw)|(?:został\p{L}*|zostały|zostanie)\s+zmienion\p{L}*|zmienion\p{L}*\s+(?:z\s+dniem|przez\s+art|ustaw)|po\s+(?:jego\s+|ich\s+)?zmian\p{L}*|przed\s+(?:jego\s+|ich\s+)?zmian\p{L}*|nadan\p{L}*\s+(?:mu|im)\s+(?:nowe\s+)?brzmieni/iu;
+
+/** Whether a sentence says the provision it names was repealed or amended; null otherwise. */
+export function referenceChange(sentence: string): ReferenceChange | null {
+  // A repeal of a law, not of a decision or enforcement step ("czynności egzekucyjne zostały uchylone",
+  // "utrata mocy orzeczenia referendarza"): a law named just before, or "mocy obowiązującej".
+  const repeal = REPEALED.exec(sentence);
+  if (repeal) {
+    const before = sentence.slice(Math.max(0, repeal.index - 90), repeal.index + repeal[0].length);
+    const after = sentence.slice(repeal.index + repeal[0].length, repeal.index + repeal[0].length + 30);
+    const subject = sentence.slice(Math.max(0, repeal.index - 60), repeal.index);
+    if (!/^\s*(?:orzeczeni|postanowieni|decyzj|wyrok|nakaz|zarządzeni)/iu.test(after) && !/(?:czynnoś|decyzj|postanowieni|wyrok|orzeczeni|nakaz|zarządzeni|zabezpieczeni|mandat)\p{L}*\s+(?:\S+\s+){0,2}$/iu.test(subject) && (/(?:art\.|przepis|ustaw|rozporządzeni|§|ust\.|pkt|uchwał|kodeks|planu|plany|planów|regulacj)/iu.test(before) || /^\s*obowiązując/iu.test(after))) return "repealed";
+  }
+  if (AMENDED.test(sentence)) return "amended";
+  return null;
+}
+
 /** The kind of a reference from the sentence that holds it: questions, interprets, applies, or merely cites. */
 export function referenceKind(sentence: string): ReferenceKind {
   if (QUESTIONS.test(sentence)) return "questions";
@@ -239,7 +263,7 @@ export function provisionPattern(provision: string): RegExp | null {
   );
 }
 
-export type ProvisionReference = { kind: ReferenceKind; role: "own_reasoning" | "operative" | "other"; sentence: string };
+export type ProvisionReference = { kind: ReferenceKind; change?: ReferenceChange; role: "own_reasoning" | "operative" | "other"; sentence: string };
 
 /**
  * References to a provision in a ruling, each with its kind and the section that holds it (the
@@ -259,7 +283,8 @@ export function provisionReferences(text: string, provision: string, court = "",
       if (!pattern.test(sentence)) continue;
       // An act named: the sentence (or the next 200 characters after the provision) has to name it.
       if (actProbe && !sentence.toLocaleLowerCase("pl").includes(actProbe)) continue;
-      found.push({ kind: referenceKind(sentence), role, sentence: sentence.slice(0, 600) });
+      const change = referenceChange(sentence);
+      found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600) });
     }
   };
   scan(sections.operative, "operative");
@@ -295,7 +320,7 @@ export function actKey(act: string): string | null {
   return /^(?:\p{Ll}{1,6}\.){2,7}$/u.test(flat) ? flat.replace(/\./gu, "") : null;
 }
 
-export type ProvisionIndexEntry = { key: string; act: string | null; kind: ReferenceKind; own: boolean };
+export type ProvisionIndexEntry = { key: string; act: string | null; kind: ReferenceKind; own: boolean; change?: ReferenceChange };
 
 /** Every provision a ruling names, with its act abbreviation, strongest kind of reference and whether the court's own reasoning names it. */
 export function provisionIndexEntries(text: string, court = ""): ProvisionIndexEntry[] {
@@ -306,16 +331,18 @@ export function provisionIndexEntries(text: string, court = ""): ProvisionIndexE
     for (const sentence of sentences(body.replace(/\s+/gu, " "))) {
       if (!/art\.?\s*\d/iu.test(sentence)) continue;
       const kind = referenceKind(sentence);
+      const change = referenceChange(sentence);
       for (const match of sentence.matchAll(REFERENCE)) {
         const key = keyOf(match);
         const after = ACT_AFTER.exec(sentence.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 60));
         const act = after ? actKey(after[1]!) : null;
         const id = `${key}|${act ?? ""}`;
         const held = entries.get(id);
-        if (!held) entries.set(id, { key, act, kind, own });
+        if (!held) entries.set(id, { key, act, kind, own, ...(change ? { change } : {}) });
         else {
           if (KIND_RANK[kind] > KIND_RANK[held.kind]) held.kind = kind;
           held.own ||= own;
+          if (change && held.change !== "repealed") held.change = change;
         }
         if (entries.size >= 400) return;
       }
@@ -328,6 +355,88 @@ export function provisionIndexEntries(text: string, court = ""): ProvisionIndexE
     scan(sections.rest, false);
   } else scan(sections.reasoning ?? text, false);
   return [...entries.values()];
+}
+
+// ── Outgoing references (after Leksio's related documents of a ruling): the provisions, acts and
+// rulings it names, each with the sentence that names it and whether that is the court's own text.
+
+export type OutgoingProvision = { provision: string; act: string | null; kind: ReferenceKind; change?: ReferenceChange; own: boolean; sentence: string };
+// reviewed: the decision under review ("skarga kasacyjna od wyroku WSA ... sygn. akt ...").
+export type RulingStance = "reviewed" | "follows" | "departs" | "cites";
+export type OutgoingRuling = { signature: string; court: string; stance: RulingStance; own: boolean; sentence: string };
+export type OutgoingReferences = { provisions: OutgoingProvision[]; acts: Array<{ act: string; provisions: number }>; rulings: OutgoingRuling[]; attributed: boolean; truncated: boolean };
+
+// The act after the provision: an abbreviation ("k.c.", "u.p.d.o.p.") or its name ("ustawy z dnia ... o podatku ...", "Konstytucji RP").
+const ACT_NAMED = /^\s*(?:(?:ust|pkt|lit|zd|§)\.?\s*[\d\w]{1,4}\s*)*(?:(?:i|oraz|w\s+zw\.\s+z)\s+[^,;]{0,30}?)?(?:((?:\p{Ll}{1,6}\.\s?){2,7})|((?:ustaw\p{L}*|rozporządzeni\p{L}*|Konstytucji|Kodeksu|kodeksu|dyrektyw\p{L}*|Ordynacji)(?:\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.)?(?:\s+(?:o|w\s+sprawie|[-–]|RP|Rzeczypospolitej\s+Polskiej|cywilnego|karnego|pracy|postępowania\s+\p{L}+|podatkow\p{L}*|rodzinnego\s+i\s+opiekuńczego|spółek\s+handlowych|Rady|Parlamentu|\p{Lu}\p{Ll}+)[^,;()]{0,110})?))/u;
+const FOLLOWS = /podziel\p{L}*|(?:zgodnie|w\s+zgodzie)\s+z\s+(?:poglądem|stanowiskiem|wyrok|uchwał|orzecz)|w\s+ślad\s+za|utrwalon\p{L}*|ugruntowan\p{L}*|aprob\p{L}*|trafnie\s+(?:wskazał|przyjął|uznał)|pogląd\p{L}*\s+(?:ten\s+)?(?:przyjęt|wyrażon|prezentowan)\p{L}*\s+(?:w\s+(?:niniejszej\s+)?sprawie|w\s+orzecznictwie|przez\s+(?:Sąd|NSA|SN))|analogiczn\p{L}*|podobnie\s+(?:w|NSA|SN|Sąd)|jak\s+(?:trafnie\s+)?(?:wskazał|przyjął|stwierdził|podkreślił)|(?:por|zob|tak)\.?\s*(?:też|również|:)?\s*(?:wyrok|uchwał|postanowieni)/iu;
+const REVIEWED = /(?:skarg\p{L}*\s+kasacyjn\p{L}*|apelacj\p{L}*|zażaleni\p{L}*|kasacj\p{L}*|odwołani\p{L}*)\s+(?:\S+\s+){0,8}?od\s+(?:wyroku|postanowienia|nakazu|decyzji)|zaskarżon\p{L}*\s+(?:wyrok\p{L}*|postanowieni\p{L}*)/iu;
+const DEPARTS = /nie\s+podziel\p{L}*|odmienn\p{L}*\s+(?:pogląd|stanowisk)|odstąpi\p{L}*\s+od|nie\s+(?:zasługuje|można\s+zgodzić)|krytycz\p{L}*|nie\s+jest\s+(?:trafn|zasadn)|inaczej\s+niż/iu;
+
+const provisionLabel = (key: string): string => `art. ${key.trim().replace(/\bpar (\S+)/u, "§ $1").replace(/\bust (\S+)/u, "ust. $1").replace(/\blit (\S+)/u, "lit. $1")}`;
+const actLabel = (named: RegExpExecArray | null): string | null => {
+  if (!named) return null;
+  if (named[1]) return named[1].replace(/\s+/gu, "");
+  // The name ends where the sentence goes on ("... o podatku dochodowym od osób prawnych tak, jak ...").
+  const name = named[2]!.replace(/\s+/gu, " ").replace(/\s*\(?Dz\.\s*U\..*$/u, "")
+    .replace(/\s(?:tak|jak|któr\p{L}*|jest|są|ma|mają|należy|nie|w\s+zw\.|w\s+związku|w\s+brzmieniu|stanowi\p{L}*|przewiduj\p{L}*|stosuj\p{L}*|zgodnie|oraz\s+art|i\s+art|dalej|zwan\p{L}*|wskazuj\p{L}*|określ\p{L}*)(?![\p{L}]).*$/u, "")
+    .replace(/[\s,.;–-]+$/u, "").trim();
+  // A bare "ustawy" is the act the ruling named earlier ("dalej: ustawa"): no name to give.
+  return /\s/u.test(name) || /^Konstytucji$/u.test(name) ? name.slice(0, 160) : null;
+};
+
+/** The provisions, acts and rulings a ruling names (other than itself), with their sentences; the court's own text first. */
+export function outgoingReferences(text: string, court = "", ownSignatures: readonly string[] = [], limit = 80): OutgoingReferences {
+  const sections = ownSplit(text, court);
+  const own = new Set(ownSignatures.map(signatureKey));
+  const provisions = new Map<string, OutgoingProvision>();
+  const rulings = new Map<string, OutgoingRuling>();
+  let truncated = false;
+  const scan = (body: string | null, isOwn: boolean): void => {
+    if (!body) return;
+    for (const sentence of sentences(body.replace(/\s+/gu, " "))) {
+      const quote = sentence.slice(0, 500);
+      if (/art\.?\s*\d/iu.test(sentence)) {
+        const kind = referenceKind(sentence);
+        const change = referenceChange(sentence);
+        for (const match of sentence.matchAll(REFERENCE)) {
+          const key = keyOf(match);
+          const end = (match.index ?? 0) + match[0].length;
+          const act = actLabel(ACT_NAMED.exec(sentence.slice(end, end + 200)));
+          const id = `${key}|${act ? (actKey(act) ?? act.toLocaleLowerCase("pl")) : ""}`;
+          const held = provisions.get(id);
+          if (held) {
+            if (KIND_RANK[kind] > KIND_RANK[held.kind]) held.kind = kind;
+            if (change && held.change !== "repealed") held.change = change;
+            continue;
+          }
+          if (provisions.size >= limit) { truncated = true; continue; }
+          provisions.set(id, { provision: provisionLabel(key), act, kind, ...(change ? { change } : {}), own: isOwn, sentence: quote });
+        }
+      }
+      for (const { signature, court: kind } of signaturesIn(sentence)) {
+        const signatureId = signatureKey(signature);
+        if (own.has(signatureId) || rulings.has(signatureId)) continue;
+        if (rulings.size >= limit) { truncated = true; continue; }
+        const stance: RulingStance = REVIEWED.test(sentence) ? "reviewed" : DEPARTS.test(sentence) ? "departs" : FOLLOWS.test(sentence) ? "follows" : "cites";
+        rulings.set(signatureId, { signature, court: kind, stance, own: isOwn, sentence: quote });
+      }
+    }
+  };
+  // The deciding court's own text first, so a reference it shares with a party keeps the court's sentence.
+  if (sections.reasoning) scan(sections.operative, true);
+  if (sections.boundaryParagraph) {
+    scan(sections.own, true);
+    scan(sections.rest, false);
+  } else scan(sections.reasoning ?? text, false);
+  const acts = new Map<string, number>();
+  for (const item of provisions.values()) if (item.act) acts.set(item.act, (acts.get(item.act) ?? 0) + 1);
+  return {
+    provisions: [...provisions.values()],
+    acts: [...acts.entries()].sort((a, b) => b[1] - a[1]).map(([act, count]) => ({ act, provisions: count })),
+    rulings: [...rulings.values()],
+    attributed: sections.boundaryParagraph !== null,
+    truncated
+  };
 }
 
 // ── Interpretations (tax: EUREKA; ZUS), after Leksio read_document_text sections facts,

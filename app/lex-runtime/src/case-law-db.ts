@@ -75,13 +75,16 @@ export const normalizeSignature = signatureKey;
 const formerSignatureKey = (value: string): string => value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
 
 /** Filters of a search in the database, applied in the query itself. */
-export type SearchFilters = { sources?: readonly CaseLawSource[]; from?: string; to?: string; kind?: string; exclude?: readonly string[]; newest?: boolean };
+// offset: the hits to skip (a next page, after Leksio's paging of the local database).
+export type SearchFilters = { sources?: readonly CaseLawSource[]; from?: string; to?: string; kind?: string; exclude?: readonly string[]; newest?: boolean; offset?: number };
 
-export type ProvisionQuery = { act?: string; own?: boolean; kinds?: readonly string[]; sources?: readonly CaseLawSource[]; from?: string; to?: string };
+// changes: only documents saying the provision was amended or repealed (read from the sentence naming it).
+export type ProvisionQuery = { act?: string; own?: boolean; kinds?: readonly string[]; changes?: readonly string[]; sources?: readonly CaseLawSource[]; from?: string; to?: string };
 export type ProvisionLine = {
   total: number;
   inCourtsOwnText: number;
   byKind: Record<string, number>;
+  byChange: Record<string, number>;
   byYear: Record<string, number>;
   byCourt: Array<{ court: string; decisions: number }>;
   mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
@@ -112,6 +115,12 @@ export class CaseLawDatabase {
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
     `);
+    // The index learnt whether a sentence says the provision was amended or repealed (2026-12):
+    // a database indexed before has its provisions indexed again, in parts, by backfillProvisions.
+    const columns = (this.db.prepare("PRAGMA table_info(provisions)").all() as Array<{ name: string }>).map((column) => column.name);
+    if (!columns.includes("change")) {
+      this.db.exec("ALTER TABLE provisions ADD COLUMN change TEXT NOT NULL DEFAULT ''; DELETE FROM provisions_done;");
+    }
     let fts = true;
     try {
       this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(id UNINDEXED, signatures, keywords, summary, text, tokenize = "unicode61 remove_diacritics 2");`);
@@ -202,8 +211,9 @@ export class CaseLawDatabase {
    * it is the search by words.
    */
   searchHybrid(query: string, limit = 20, semanticIds: readonly string[] = [], filters: SearchFilters = {}): CaseLawCard[] {
-    const lexical = this.search(query, Math.max(limit, 50), filters);
-    if (!semanticIds.length) return lexical.slice(0, limit);
+    const skip = Math.max(0, Math.floor(filters.offset ?? 0));
+    if (!semanticIds.length) return this.search(query, limit, filters);
+    const lexical = this.search(query, Math.max(limit + skip, 50), { ...filters, offset: 0 });
     const score = new Map<string, number>();
     lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
     semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
@@ -233,8 +243,8 @@ export class CaseLawDatabase {
       (!filters.to || (card.date !== null && card.date <= filters.to)) &&
       (!filters.kind || (card.kind ?? "").toLocaleLowerCase("pl").includes(filters.kind.toLocaleLowerCase("pl")));
     const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card): card is CaseLawCard => Boolean(card) && passes(card!));
-    if (filters.newest) ranked.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-    return ranked.slice(0, limit);
+    if (filters.newest) ranked.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.id.localeCompare(b.id));
+    return ranked.slice(skip, skip + limit);
   }
 
   /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
@@ -273,8 +283,8 @@ export class CaseLawDatabase {
   /** The provisions a document names (case-law-selection.ts), replacing what was held for it. */
   private indexProvisions(id: string, court: string, text: string | null): void {
     this.db.prepare("DELETE FROM provisions WHERE id = ?").run(id);
-    const insert = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own) VALUES (?, ?, ?, ?, ?)");
-    for (const entry of text ? provisionIndexEntries(text, court) : []) insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0);
+    const insert = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own, change) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const entry of text ? provisionIndexEntries(text, court) : []) insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0, entry.change ?? "");
     this.db.prepare("INSERT OR IGNORE INTO provisions_done (id) VALUES (?)").run(id);
   }
 
@@ -321,6 +331,7 @@ export class CaseLawDatabase {
     if (options.act) { where.push("p.act = ?"); args.push(options.act); }
     if (options.own) where.push("p.own = 1");
     if (options.kinds?.length) { where.push(`p.kind IN (${options.kinds.map(() => "?").join(",")})`); args.push(...options.kinds); }
+    if (options.changes?.length) { where.push(`p.change IN (${options.changes.map(() => "?").join(",")})`); args.push(...options.changes); }
     if (options.sources?.length) { where.push(`d.source IN (${options.sources.map(() => "?").join(",")})`); args.push(...options.sources); }
     if (options.from) { where.push("d.date >= ?"); args.push(options.from); }
     if (options.to) { where.push("d.date <= ?"); args.push(options.to); }
@@ -344,6 +355,7 @@ export class CaseLawDatabase {
     const base = `FROM provisions p JOIN documents d ON d.id = p.id WHERE ${sql}`;
     const totals = this.db.prepare(`SELECT COUNT(DISTINCT p.id) AS total, COUNT(DISTINCT CASE WHEN p.own = 1 THEN p.id END) AS own ${base}`).get(...args) as { total: number; own: number };
     const kinds = this.db.prepare(`SELECT p.kind AS kind, COUNT(DISTINCT p.id) AS n ${base} GROUP BY p.kind`).all(...args) as Array<{ kind: string; n: number }>;
+    const changes = this.db.prepare(`SELECT p.change AS change, COUNT(DISTINCT p.id) AS n ${base} AND p.change <> '' GROUP BY p.change`).all(...args) as Array<{ change: string; n: number }>;
     const years = this.db.prepare(`SELECT substr(d.date, 1, 4) AS year, COUNT(DISTINCT p.id) AS n ${base} AND d.date IS NOT NULL GROUP BY year ORDER BY year DESC LIMIT 15`).all(...args) as Array<{ year: string; n: number }>;
     const courts = this.db.prepare(`SELECT json_extract(d.card, '$.court') AS court, COUNT(DISTINCT p.id) AS n ${base} GROUP BY court ORDER BY n DESC LIMIT 10`).all(...args) as Array<{ court: string; n: number }>;
     const cited = this.db.prepare(
@@ -354,6 +366,7 @@ export class CaseLawDatabase {
       total: totals.total,
       inCourtsOwnText: totals.own,
       byKind: Object.fromEntries(kinds.map((row) => [row.kind, row.n])),
+      byChange: Object.fromEntries(changes.map((row) => [row.change, row.n])),
       byYear: Object.fromEntries(years.map((row) => [row.year, row.n])),
       byCourt: courts.map((row) => ({ court: row.court, decisions: row.n })),
       mostCited: cited.map((row) => {
@@ -376,18 +389,27 @@ export class CaseLawDatabase {
     if (filters.from) { where.push("d.date >= ?"); args.push(filters.from); }
     if (filters.to) { where.push("d.date <= ?"); args.push(filters.to); }
     if (filters.kind) { where.push("lower(json_extract(d.card, '$.kind')) LIKE ?"); args.push(`%${filters.kind.toLocaleLowerCase("pl")}%`); }
-    const order = filters.newest ? "d.date DESC" : "rank";
+    // A stable order, so that the next page continues this one.
+    const order = filters.newest ? "d.date DESC, d.id" : "rank, d.id";
+    const offset = Math.max(0, Math.floor(filters.offset ?? 0));
     if (this.fts) {
       const terms = query.normalize("NFKC").split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => `"${term}"`).join(" ");
       if (!terms) return [];
       const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1).map((term) => ` NOT "${term}"`).join("");
-      const rows = this.db.prepare(`SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`).all(`${terms}${excluded}`, ...args, limit) as Array<{ card: string }>;
+      const rows = this.db.prepare(`SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ? OFFSET ?`).all(`${terms}${excluded}`, ...args, limit, offset) as Array<{ card: string }>;
       return rows.map((row) => JSON.parse(row.card) as CaseLawCard);
     }
-    const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : ""} LIMIT ?`).all(`%${query}%`, ...args, limit) as Array<{ card: string }>;
+    const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : " ORDER BY d.id"} LIMIT ? OFFSET ?`).all(`%${query}%`, ...args, limit, offset) as Array<{ card: string }>;
     return rows.map((row) => JSON.parse(row.card) as CaseLawCard).filter((card) => !(filters.exclude ?? []).some((term) => JSON.stringify(card).toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl"))));
   }
 
+
+  /** The texts of documents by id (for reading what a hit is about without its whole card). */
+  texts(ids: readonly string[]): Map<string, string> {
+    if (!ids.length) return new Map();
+    const rows = this.db.prepare(`SELECT id, text FROM documents WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Array<{ id: string; text: string | null }>;
+    return new Map(rows.filter((row) => row.text).map((row) => [row.id, row.text!]));
+  }
 
   count(source?: CaseLawSource): number {
     const row = (source ? this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ?").get(source) : this.db.prepare("SELECT COUNT(*) AS n FROM documents").get()) as { n: number };
