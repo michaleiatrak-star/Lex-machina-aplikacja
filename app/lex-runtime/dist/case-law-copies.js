@@ -125,6 +125,31 @@ const HF = "https://huggingface.co";
 export const COPY_FREE_BYTES = 20 * 1024 ** 3;
 export const COPY_DISK_WAITING = "kopia wstrzymana: na dysku bazy zostało mniej niż 20 GB wolnego miejsca; zwolnij miejsce albo przenieś bazę (Ustawienia → Baza orzeczeń), pobieranie ze źródła trwa dalej";
 /** A file read over HTTP by ranges (hyparquet reads the footer, then each column chunk it needs). */
+/** How long a copy's download may stay silent before its connection is dropped. */
+export const COPY_IDLE_MS = 90_000;
+/** A reply's body, part by part (each part reported), as one buffer. */
+async function readBody(reply, onPart) {
+    if (!reply.body)
+        return reply.arrayBuffer();
+    const reader = reply.body.getReader();
+    const parts = [];
+    let size = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done)
+            break;
+        parts.push(value);
+        size += value.byteLength;
+        onPart();
+    }
+    const whole = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) {
+        whole.set(part, at);
+        at += part.byteLength;
+    }
+    return whole.buffer;
+}
 export async function remoteFile(url, fetcher, onRead = () => undefined) {
     const head = await fetcher(url, { method: "GET", headers: { range: "bytes=0-0" } });
     const total = Number(/\/(\d+)$/u.exec(head.headers.get("content-range") ?? "")?.[1] ?? NaN);
@@ -135,12 +160,32 @@ export async function remoteFile(url, fetcher, onRead = () => undefined) {
         byteLength: total,
         async slice(start, end) {
             const last = (end ?? total) - 1;
-            const reply = await fetcher(url, { headers: { range: `bytes=${start}-${last}` } });
-            if (reply.status !== 206 && reply.status !== 200)
-                throw new Error(`COPY_HTTP_${reply.status}`);
-            const data = await reply.arrayBuffer();
-            onRead();
-            return reply.status === 200 ? data.slice(start, last + 1) : data;
+            // A column chunk of full texts runs to tens of megabytes: each part that arrives counts as
+            // activity, so a slow but moving download is not taken for a stalled run (user 2026-12-09:
+            // the portal's copy stood on "plik 1/9, 891 dokumentów" with RUN_STALLED run after run, the
+            // read cut after 5 minutes and begun again). A connection silent for COPY_IDLE_MS is dropped.
+            const abort = new AbortController();
+            let idle;
+            const touch = () => {
+                clearTimeout(idle);
+                idle = setTimeout(() => abort.abort(new Error(`COPY_IDLE ${url.slice(0, 120)}`)), COPY_IDLE_MS);
+                idle.unref?.();
+            };
+            touch();
+            try {
+                const reply = await fetcher(url, { headers: { range: `bytes=${start}-${last}` }, signal: abort.signal });
+                if (reply.status !== 206 && reply.status !== 200)
+                    throw new Error(`COPY_HTTP_${reply.status}`);
+                const data = await readBody(reply, () => {
+                    touch();
+                    onRead();
+                });
+                onRead();
+                return reply.status === 200 ? data.slice(start, last + 1) : data;
+            }
+            finally {
+                clearTimeout(idle);
+            }
         }
     };
 }

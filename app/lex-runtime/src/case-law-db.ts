@@ -9,7 +9,7 @@ import { signatureKey } from "./signature-key.js";
 // adapter reads its own pages oldest first; an interrupted run continues from the cursor; after the
 // full pass only changes are read. The source stays the authority: a card says where it came from
 // and when, and the status of a ruling is not promoted by being held here.
-import { provisionIndexEntries } from "./case-law-selection.js";
+import { basisIndexEntries, mergeIndexEntries, provisionIndexEntries, publicationActs, publishedAs } from "./case-law-selection.js";
 import { chosenRagDir } from "./rag-location.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-export type CaseLawSource = "SAOS" | "CBOSA" | "SN" | "EUREKA" | "SP" | "TK" | "KIO" | "UODO" | "WSD" | "OSD" | "SEJM" | "NIL" | "URE" | "RPO" | "KNF" | "UKE" | "RIO" | "KRRIT" | "RF" | "UOKIK" | "ZUS" | "DZU";
+export type CaseLawSource = "SAOS" | "CBOSA" | "SN" | "EUREKA" | "SP" | "TK" | "KIO" | "UODO" | "WSD" | "OSD" | "SEJM" | "NIL" | "URE" | "RPO" | "KNF" | "UKE" | "RIO" | "KRRIT" | "RF" | "UOKIK" | "ZUS" | "DZU" | "PRAWMI";
 
 export type CaseLawCard = {
   id: string;
@@ -61,8 +61,11 @@ export function defaultCaseLawDbDir(env: NodeJS.ProcessEnv = process.env): strin
 }
 
 /** "II  K 336/17" -> "II K 336/17"; the form a signature is compared in. */
+/** Bases kept only where no official source holds the ruling (case-law-prawmi.ts). */
+export const SECONDARY_SOURCES: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["PRAWMI"]);
+
 export const CASE_LAW_PACKAGE_FORMAT = "lex-case-law/1";
-export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "KIO", "UODO", "WSD", "OSD", "SEJM", "NIL", "URE", "RPO", "KNF", "UKE", "RIO", "KRRIT", "RF", "UOKIK", "ZUS", "DZU"];
+export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "KIO", "UODO", "WSD", "OSD", "SEJM", "NIL", "URE", "RPO", "KNF", "UKE", "RIO", "KRRIT", "RF", "UOKIK", "ZUS", "DZU", "PRAWMI"];
 export function caseLawPackageManifest(documents: Record<string, number>, library = 0): string {
   return JSON.stringify({ format: CASE_LAW_PACKAGE_FORMAT, exportedAt: new Date().toISOString(), documents, library });
 }
@@ -90,7 +93,7 @@ export type ProvisionLine = {
   mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
 };
 
-const PROVISION_INDEX_VERSION = 4;
+const PROVISION_INDEX_VERSION = 5;
 
 export class CaseLawDatabase {
   private readonly db: DatabaseSync;
@@ -116,6 +119,7 @@ export class CaseLawDatabase {
       CREATE INDEX IF NOT EXISTS provisions_id ON provisions (id);
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS publication_votes (publication TEXT NOT NULL, id TEXT NOT NULL, act TEXT NOT NULL, PRIMARY KEY (publication, id)) WITHOUT ROWID;
     `);
     // The provision index is rebuilt (in parts, by backfillProvisions) when what it reads changes:
     // 2 = amended/repealed per sentence, 3 = one act key for abbreviation and name (act-identity.ts).
@@ -154,7 +158,7 @@ export class CaseLawDatabase {
       this.db.prepare("DELETE FROM signatures WHERE id = ?").run(id);
       for (const signature of card.signatures) this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)").run(normalizeSignature(signature), id);
       this.db.prepare("DELETE FROM links WHERE id = ?").run(id);
-      this.indexProvisions(id, card.court, text);
+      this.indexProvisions(id, card.court, text, card.legalBases ?? []);
       for (const link of links) this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)").run(id, link.kind, link.target, link.label);
       if (this.fts) {
         // id is UNINDEXED in the full-text table: deleting by it reads the whole table, so each
@@ -283,11 +287,35 @@ export class CaseLawDatabase {
   }
 
   /** The provisions a document names (case-law-selection.ts), replacing what was held for it. */
-  private indexProvisions(id: string, court: string, text: string | null): void {
+  private indexProvisions(id: string, court: string, text: string | null, bases: readonly string[] = []): void {
     this.db.prepare("DELETE FROM provisions WHERE id = ?").run(id);
     const insert = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own, change) VALUES (?, ?, ?, ?, ?, ?)");
-    for (const entry of text ? provisionIndexEntries(text, court) : []) insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0, entry.change ?? "");
+    // The provisions the base itself assigns to the ruling (its legal bases) count with the text's.
+    // A publication ("Dz.U. 2002 nr 153 poz 1270") is the act the rulings' own texts name with it:
+    // each ruling votes once, the act with most votes (two at least) wins.
+    this.db.prepare("DELETE FROM publication_votes WHERE id = ?").run(id);
+    for (const vote of bases.length ? publicationActs(bases, text) : []) this.db.prepare("INSERT OR REPLACE INTO publication_votes (publication, id, act) VALUES (?, ?, ?)").run(vote.publication, id, vote.act);
+    const entries = mergeIndexEntries(text ? provisionIndexEntries(text, court) : [], bases.length ? basisIndexEntries(bases, text, (publication) => this.publicationAct(publication)) : []);
+    for (const entry of entries) insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0, entry.change ?? "");
     this.db.prepare("INSERT OR IGNORE INTO provisions_done (id) VALUES (?)").run(id);
+  }
+
+  /** The act the rulings' texts name with a publication (most votes, two at least); null when unknown. */
+  publicationAct(publication: string): string | null {
+    const row = this.db.prepare("SELECT act, COUNT(*) AS n FROM publication_votes WHERE publication = ? GROUP BY act ORDER BY n DESC LIMIT 1").get(publication) as { act: string; n: number } | undefined;
+    return row && row.n >= 2 ? row.act : publishedAs(publication);
+  }
+
+  /** Index entries still keyed by a publication now known as an act move to the act; returns how many moved. */
+  relinkPublications(): number {
+    const pending = this.db.prepare("SELECT DISTINCT act FROM provisions WHERE act LIKE 'dz.u. %'").all() as Array<{ act: string }>;
+    let moved = 0;
+    for (const { act: publication } of pending) {
+      const act = this.publicationAct(publication);
+      if (!act) continue;
+      moved += Number(this.db.prepare("UPDATE OR REPLACE provisions SET act = ? WHERE act = ?").run(act, publication).changes);
+    }
+    return moved;
   }
 
   /**
@@ -306,12 +334,16 @@ export class CaseLawDatabase {
         return { indexed: 0, remaining: true };
       }
       this.allIndexed = true;
+      this.relinkPublications();
       return { indexed: 0, remaining: false };
     }
     this.backfillFrom = batch.at(-1)!.id;
     this.db.exec("BEGIN");
     try {
-      for (const row of batch) this.indexProvisions(row.id, (JSON.parse(row.card) as CaseLawCard).court, row.text);
+      for (const row of batch) {
+        const card = JSON.parse(row.card) as CaseLawCard;
+        this.indexProvisions(row.id, card.court, row.text, card.legalBases ?? []);
+      }
       this.db.exec("COMMIT");
     } catch (error) {
       this.db.exec("ROLLBACK");
@@ -449,6 +481,7 @@ export class CaseLawDatabase {
       this.db.prepare(`DELETE FROM links WHERE id IN (${ids})`).run(source);
       this.db.prepare(`DELETE FROM provisions WHERE id IN (${ids})`).run(source);
       this.db.prepare(`DELETE FROM provisions_done WHERE id IN (${ids})`).run(source);
+      this.db.prepare(`DELETE FROM publication_votes WHERE id IN (${ids})`).run(source);
       this.db.prepare(`DELETE FROM fts_rows WHERE id IN (${ids})`).run(source);
       if (this.fts) this.db.prepare(`DELETE FROM documents_fts WHERE id IN (${ids})`).run(source);
       this.db.prepare("DELETE FROM documents WHERE source = ?").run(source);
@@ -459,6 +492,27 @@ export class CaseLawDatabase {
       throw error;
     }
     return removed;
+  }
+
+  /** Removes one document with its signatures, links, provisions and full-text row; false when not held. */
+  removeDocument(id: string): boolean {
+    if (!this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(id)) return false;
+    this.db.exec("BEGIN");
+    try {
+      for (const table of ["signatures", "links", "provisions", "provisions_done", "publication_votes"]) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
+      if (this.fts) {
+        const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
+        if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
+        else this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
+      }
+      this.db.prepare("DELETE FROM fts_rows WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM documents WHERE id = ?").run(id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return true;
   }
 
   /** Whether a document of this source is held as read from the source itself (a copy does not count: it is read again). */
@@ -488,13 +542,36 @@ export class CaseLawDatabase {
    */
   duplicateOf(source: CaseLawSource, signatures: string[], date: string | null): string | null {
     if (!date) return null;
+    // A secondary base (PrawMi) yields to anything held, a copy of an official base included; an
+    // official source never yields to it.
+    const secondary = SECONDARY_SOURCES.has(source);
     for (const signature of signatures) {
       const row = this.db
-        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1")
+        .prepare(
+          secondary
+            ? "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' LIMIT 1"
+            : "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1"
+        )
         .get(normalizeSignature(signature), date, source) as { id: string } | undefined;
       if (row) return row.id;
     }
     return null;
+  }
+
+  /**
+   * Removes the secondary bases' copies (PrawMi) of a ruling now held from an official source or
+   * from a copy of one (same signature and date); returns how many were removed.
+   */
+  dropSecondary(signatures: string[], date: string | null): number {
+    if (!date) return 0;
+    let removed = 0;
+    for (const signature of signatures) {
+      const rows = this.db
+        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = 'PRAWMI'")
+        .all(normalizeSignature(signature), date) as Array<{ id: string }>;
+      for (const row of rows) removed += this.removeDocument(row.id) ? 1 : 0;
+    }
+    return removed;
   }
 
   /** Any JSON state of a source's synchronisation (its cursor), saved after every unit of work. */

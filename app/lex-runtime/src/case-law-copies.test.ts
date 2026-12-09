@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { CBOSA_COPY, COPY_DISK_WAITING, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay, type CopyCheck, type CopyFetch, type CopyFile } from "./case-law-copies.js";
+import { CBOSA_COPY, COPY_DISK_WAITING, remoteFile, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay, type CopyCheck, type CopyFetch, type CopyFile } from "./case-law-copies.js";
 import { SyncContext, withCopy, spAdapter, type SyncFetch } from "./case-law-sync.js";
 
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-copy-")));
@@ -158,5 +158,32 @@ describe("open copies of official bases (user 2026-12-09)", () => {
     expect(spCourt("Sąd Apelacyjnywe Wrocławiu")).toBe("Sąd Apelacyjny we Wrocławiu");
     expect(spCourt("Sąd Rejonowyw Golubiu-Dobrzyniu")).toBe("Sąd Rejonowy w Golubiu-Dobrzyniu");
     expect(spCourt("Sąd Okręgowy w Toruniu")).toBe("Sąd Okręgowy w Toruniu");
+  });
+});
+
+describe("a copy's download: moving is not stalled (user 2026-12-09: plik 1/9, RUN_STALLED run after run)", () => {
+  const ranged = (parts: Uint8Array[], gapMs: number): CopyFetch => async (_url, init) => {
+    const range = new Headers(init?.headers).get("range") ?? "";
+    if (range === "bytes=0-0") return new Response(new Uint8Array([0]), { status: 206, headers: { "content-range": "bytes 0-0/6" } });
+    const signal = init?.signal;
+    const body = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        for (const part of parts) {
+          if (gapMs) await new Promise((resolve) => setTimeout(resolve, gapMs));
+          if (signal?.aborted) return controller.error(signal.reason);
+          controller.enqueue(part);
+        }
+        controller.close();
+      }
+    });
+    return new Response(body, { status: 206 });
+  };
+
+  it("each part that arrives counts as activity; the bytes come whole", async () => {
+    let reads = 0;
+    const file = await remoteFile("https://huggingface.co/x.parquet", ranged([new Uint8Array([1, 2]), new Uint8Array([3, 4]), new Uint8Array([5, 6])], 0), () => (reads += 1));
+    const data = new Uint8Array(await file.slice(0, 6));
+    expect([...data]).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(reads).toBeGreaterThanOrEqual(3);
   });
 });
