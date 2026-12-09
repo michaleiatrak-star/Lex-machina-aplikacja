@@ -234,6 +234,84 @@ Prezydent Rzeczypospolitej Polskiej: A. Duda`;
   assert.strictEqual(brzmienieZNowel([{ eli: "DU/2019/870", ...kk }, { eli: "X", blad: "HTTP 503" }], "2019-06-01").ostatnia, null, "nieprzeczytana nowela = bez wniosku");
   console.log("OK: wejście w życie przepisu z przepisu końcowego noweli (wyjątki, terminy), brzmienie nadane, akt zmieniany po tytule"); }
 
+// Punkt/litera noweli z osobnym terminem i zakres jednostki (wzór: Dz.U. 2026 poz. 1585, Leksio 2026-12-08).
+{ const { zmianaArtykuluZNoweli, wyjatkiPrzepisuKoncowego, zmianaDotyczyJednostki } = await import("./isap-eli-mcp-server.js");
+  const N = `Art. 1. W ustawie z dnia 26 lipca 1991 r. o podatku dochodowym od osób fizycznych wprowadza się zmiany:
+1) w art. 16 ust. 1 otrzymuje brzmienie: „1. Inny akt.”;
+Art. 2. W ustawie z dnia 15 lutego 1992 r. o podatku dochodowym od osób prawnych wprowadza się następujące zmiany:
+4) w art. 15 ust. 1 otrzymuje brzmienie:
+„1. Kosztami są koszty, z zastrzeżeniem art. 16.”;
+5) w art. 16:
+a) w ust. 1 w pkt 4 lit. b i c otrzymują brzmienie:
+„b) 150 000 zł – jeżeli emisja,
+c) 100 000 zł – w przypadku innego;”,
+b) po ust. 1c dodaje się ust. 1d i 1e w brzmieniu:
+„1d. Przepis.
+1e. Inny.”;
+6) w art. 16a ust. 2 otrzymuje brzmienie: „2. X.”;
+Art. 3. Ustawa wchodzi w życie z dniem 1 stycznia 2027 r., z wyjątkiem art. 1 pkt 3 lit. a tiret drugie i pkt 5, 10, 15 i 16, art. 2 pkt 5 lit. a i pkt 11 w zakresie dodawanego art. 24ca ust. 14 pkt 5 lit. f, art. 4 ust. 1 pkt 1 i 2, które wchodzą w życie z dniem ogłoszenia.
+Prezydent Rzeczypospolitej Polskiej: K. Nawrocki`;
+  const cit = zmianaArtykuluZNoweli(N, "16", "2026-11-30", "Ustawa z dnia 15 lutego 1992 r. o podatku dochodowym od osób prawnych");
+  assert.strictEqual(cit.artykul_noweli, "2");
+  assert.deepStrictEqual(cit.zmiany.map((z) => [z.pkt, z.lit, z.wejscie_w_zycie]), [["5", "a", "2026-11-30"], ["5", "b", "2027-01-01"]], "każda litera z własnym terminem; cytat i art. 16a pominięte");
+  assert.strictEqual(cit.wejscie_w_zycie, null, "dwie daty: artykuł bez jednej daty");
+  assert.strictEqual(cit.zmiany[0].tekst, "„b) 150 000 zł – jeżeli emisja,\nc) 100 000 zł – w przypadku innego;”,", "tekst nadany przez literę a");
+  assert.strictEqual(cit.zmiany[1].tekst, "„1d. Przepis.\n1e. Inny.”;");
+  const w = wyjatkiPrzepisuKoncowego(cit.przepis_koncowy, "2026-11-30");
+  assert.deepStrictEqual(w.filter((x) => x.art === "2").map((x) => [x.pkt, x.lit, x.czesciowy]), [["5", "a", false], ["11", null, true]]);
+  assert.ok(w.find((x) => x.art === "1" && x.pkt === "3").czesciowy, "tiret = część punktu");
+  assert.deepStrictEqual(w.filter((x) => x.art === "1" && !x.czesciowy).map((x) => x.pkt), ["5", "10", "15", "16"]);
+  assert.ok(w.find((x) => x.art === "4").czesciowy, "wyjątek na poziomie ustępu: bez wyliczania");
+  const s = (u) => cit.zmiany.map((z) => zmianaDotyczyJednostki(z.opis, "16", u));
+  assert.deepStrictEqual(s([["ust", "1"], ["pkt", "11"]]), [false, false]);
+  assert.deepStrictEqual(s([["ust", "1"], ["pkt", "4"], ["lit", "b"]]), [true, false]);
+  assert.deepStrictEqual(s([["ust", "1"], ["pkt", "4"], ["lit", "a"]]), [false, false]);
+  assert.deepStrictEqual(s([["ust", "1e"]]), [false, true]);
+  assert.deepStrictEqual(s([["ust", "1"]]), [true, false], "zmiana wewnątrz ust. 1 dotyczy ust. 1");
+  assert.strictEqual(zmianaDotyczyJednostki("w art. 16 ust. 1 pkt 2–4 otrzymują brzmienie", "16", [["ust", "1"], ["pkt", "3"]]), true);
+  assert.strictEqual(zmianaDotyczyJednostki("w art. 16 ust. 1 pkt 2–4 otrzymują brzmienie", "16", [["ust", "1"], ["pkt", "5"]]), false);
+  assert.strictEqual(zmianaDotyczyJednostki("w art. 16 w ust. 1 wyrazy „art. 15” zastępuje się", "16", [["ust", "2"]]), false);
+  console.log("OK: nowela per punkt/litera (wyjątki przepisu końcowego, tiret, w zakresie), zmiana a jednostka"); }
+
+// Reguły zastosowania (przepisy przejściowe noweli), jednostka dodana nowelą, odesłania (wzór Leksio, 2026-12-08).
+{ const { regulyZastosowania, jednostkaZNowel, zmianaArtykuluZNoweli, zmianaDotyczyJednostki, odeslania } = await import("./isap-eli-mcp-server.js");
+  const N = `Art. 1. W ustawie z dnia 26 lipca 1991 r. o podatku dochodowym od osób fizycznych wprowadza się zmiany:
+1) w art. 23 ust. 1 pkt 4 otrzymuje brzmienie: „4) X;”;
+Art. 2. W ustawie z dnia 15 lutego 1992 r. o podatku dochodowym od osób prawnych wprowadza się następujące zmiany:
+5) w art. 16:
+a) w ust. 1 w pkt 4 lit. b i c otrzymują brzmienie:
+„b) 150 000 zł,
+c) 100 000 zł;”,
+b) po ust. 1c dodaje się ust. 1d i 1e w brzmieniu:
+„1d. Przepisy ust. 1 pkt 13e stosuje się odpowiednio.
+1e. Inny.”;
+Art. 3. 1. Przepisy ustaw zmienianych w art. 1, w brzmieniu nadanym niniejszą ustawą, stosuje się do dochodów uzyskanych od dnia 1 stycznia 2027 r., z wyjątkiem:
+1) art. 23 ust. 1 pkt 4 ustawy zmienianej w art. 1, który stosuje się od dnia 1 stycznia 2026 r.
+2. Przepisy ustawy zmienianej w art. 2, w brzmieniu nadanym niniejszą ustawą, stosuje się do dochodów (przychodów)
+uzyskanych w roku podatkowym rozpoczynającym się po dniu 31 grudnia 2026 r., z wyjątkiem:
+1) art. 11g ust. 1 pkt 1 ustawy zmienianej w art. 2, który stosuje się do transakcji;
+2) art. 16 ust. 1 pkt 4 lit. b i c ustawy zmienianej w art. 2, w brzmieniu nadanym niniejszą ustawą, które stosuje się do
+dochodów (przychodów) uzyskanych od dnia 1 stycznia 2026 r.
+Art. 4. W przypadku podatnika, który przed dniem wejścia w życie niniejszej ustawy wybrał ryczałt na podstawie art. 28j ust. 5 ustawy zmienianej w art. 2, warunek uznaje się za spełniony.
+Art. 5. Ustawa wchodzi w życie z dniem 1 stycznia 2027 r., z wyjątkiem art. 2 pkt 5 lit. a, który wchodzi w życie z dniem ogłoszenia.
+Prezydent Rzeczypospolitej Polskiej: K. Nawrocki`;
+  const r16 = regulyZastosowania(N, "2", "16");
+  assert.deepStrictEqual(r16.map((r) => [r.artykul, r.ust, r.pkt, r.zakres]), [["3", "2", null, "ustawa"], ["3", "2", "2", "przepis"]], "art. 3 ust. 1 dotyczy art. 1 noweli (PIT) — pominięty");
+  assert.strictEqual(r16[1].opis, "art. 16 ust. 1 pkt 4 lit. b i c");
+  assert.match(r16[1].tekst, /od dnia 1 stycznia 2026 r\.$/);
+  assert.strictEqual(zmianaDotyczyJednostki(r16[1].opis, "16", [["ust", "1"], ["pkt", "11"]]), false);
+  assert.deepStrictEqual(regulyZastosowania(N, "2", "28j").map((r) => [r.artykul, r.zakres, r.opis]), [["3", "ustawa", null], ["4", "przepis", "art. 28j ust. 5"]]);
+  assert.deepStrictEqual(regulyZastosowania(N, "1", "16").map((r) => [r.artykul, r.ust, r.zakres]), [["3", "1", "ustawa"]], "art. 16 PIT niewymieniony: tylko reguła ogólna (wołana, gdy nowela zmienia artykuł)");
+  const w = zmianaArtykuluZNoweli(N, "16", "2026-11-30", "o podatku dochodowym od osób prawnych");
+  for (const q of w.zmiany) q.dotyczy_jednostki = zmianaDotyczyJednostki(q.opis, "16", [["ust", "1d"]]);
+  const d = jednostkaZNowel([{ eli: "DU/2026/1585", ...w }], [["ust", "1d"]]);
+  assert.deepStrictEqual([d.eli, d.pkt, d.lit, d.wejscie_w_zycie, d.tresc], ["DU/2026/1585", "5", "b", "2027-01-01", "1d. Przepisy ust. 1 pkt 13e stosuje się odpowiednio."]);
+  const obw = { zalacznik: "Art. 16. 1. Nie uważa się:\n1) wydatków, o których mowa w art. 16g ust. 13 oraz w art. 2 pkt 12 ustawy z dnia 11 stycznia 2018 r., art. 16a – 16m i wydatków, o których mowa w ust. 2;\n2. Inny przepis drugi; dalsze.\nArt. 16g. 1. Wartość początkowa.\n13. Jeżeli środki trwałe uległy ulepszeniu, wartość zwiększa się. Zdanie drugie.\n", przypisy: {} };
+  const o = odeslania("1) wydatków, o których mowa w art. 16g ust. 13 oraz w art. 2 pkt 12 ustawy z dnia 11 stycznia 2018 r., art. 16a – 16m i wydatków, o których mowa w ust. 2;", obw, "16", [["ust", "1"], ["pkt", "1"]], "2026-12-08");
+  assert.deepStrictEqual(o.lista.map((x) => [x.przepis, x.status, x.fragment]), [["art. 16g ust. 13", "znaleziono", "13. Jeżeli środki trwałe uległy ulepszeniu, wartość zwiększa się."], ["art. 16 ust. 2", "znaleziono", "2. Inny przepis drugi; dalsze."]], "inny akt pominięty, odesłanie względne rozwiązane");
+  assert.deepStrictEqual(o.pominiete, ["art. 16a – 16m"]);
+  console.log("OK: reguły zastosowania noweli dla artykułu/jednostki, jednostka dodana nowelą, odesłania w akcie"); }
+
 // Jednostka poniżej artykułu (wzór Leksio unitPath, 2026-12-08).
 { const { parsujPowolanie, jednostkaZArtykulu } = await import("./isap-eli-mcp-server.js");
   assert.deepStrictEqual(parsujPowolanie("art. 16 ust. 1 pkt 11 lit. a"), { artykul: "16", sciezka: [["ust", "1"], ["pkt", "11"], ["lit", "a"]] });
@@ -248,3 +326,29 @@ Prezydent Rzeczypospolitej Polskiej: A. Duda`;
   assert.match(jednostkaZArtykulu(ART, [["ust", "3"]]).tresc, /2018 r\. wydatki\.$/, "zawinięty wiersz z liczbą nie jest ustępem");
   assert.strictEqual(jednostkaZArtykulu(ART, [["ust", "4"]]), null);
   console.log("OK: ustęp/punkt/litera z kontekstem rodziców; część wspólna przy punkcie; zawinięcia nie tworzą jednostek"); }
+
+// Historia zmian artykułu: okresy z dat wejścia w życie (wzór Leksio includeHistory, 2026-12-09).
+{ const { okresyHistorii } = await import("./isap-eli-mcp-server.js");
+  assert.deepStrictEqual(okresyHistorii([{ eli: "DU/2024/2", wejscie_w_zycie: "2024-01-01" }, { eli: "DU/2022/1", wejscie_w_zycie: "2022-05-01" }, { eli: "DU/2026/3", wejscie_w_zycie: null }]),
+    [{ od: "2022-05-01", do_wylacznie: "2024-01-01", eli: "DU/2022/1" }, { od: "2024-01-01", do_wylacznie: null, eli: "DU/2024/2" }], "zmiana bez daty poza okresami");
+  assert.deepStrictEqual(okresyHistorii([{ eli: "A", wejscie_w_zycie: "2025-01-01" }, { eli: "B", wejscie_w_zycie: "2025-01-01" }]).map((o) => o.do_wylacznie), [null, null], "dwie nowele tego samego dnia");
+  console.log("OK: okresy historii zmian artykułu"); }
+
+{ // 2026-12-09: spis aktu i klucze jednostek (wzór Leksio get_document_outline). Układ wierszy jak w t.j. KC i KK.
+  const { spisAktu, kluczeJednostek } = await import("./isap-eli-mcp-server.js");
+  const kc = ["KSIĘGA PIERWSZA", "CZĘŚĆ OGÓLNA", "TYTUŁ I", "Przepisy wstępne", "Art. 1. Kodeks niniejszy reguluje.", "Art. 2. (uchylony)",
+    "TYTUŁ II", "Osoby", "DZIAŁ I", "Osoby fizyczne", "Rozdział I", "Zdolność prawna i zdolność", "do czynności prawnych",
+    "Art. 8. § 1. Każdy człowiek.", "Art. 43 [1] . Przedsiębiorcą jest.", "Art. 5. cytat w odnośniku, nie artykuł",
+    "TYTUŁ IV (zawierający art. 397 – 404 – uchylony)", "KSIĘGA DRUGA", "WŁASNOŚĆ I INNE PRAWA RZECZOWE", "Art. 126. (uchylony)"].join("\n");
+  const s = spisAktu(kc);
+  assert.deepStrictEqual(s.naglowki.map((h) => [h.oznaczenie, h.tytul, h.od_art ?? null, h.do_art ?? null]), [
+    ["KSIĘGA PIERWSZA", "CZĘŚĆ OGÓLNA", "1", "43^1"], ["TYTUŁ I", "Przepisy wstępne", "1", "2"], ["TYTUŁ II", "Osoby", "8", "43^1"],
+    ["DZIAŁ I", "Osoby fizyczne", "8", "43^1"], ["Rozdział I", "Zdolność prawna i zdolność do czynności prawnych", "8", "43^1"],
+    ["TYTUŁ IV", "(zawierający art. 397 – 404 – uchylony)", null, null], ["KSIĘGA DRUGA", "WŁASNOŚĆ I INNE PRAWA RZECZOWE", "126", "126"]]);
+  assert.strictEqual(s.artykulow, 5, "niższy numer dalej w tekście nie jest artykułem");
+  const kk = spisAktu("CZĘŚĆ OGÓLNA\nRozdział I\nZasady odpowiedzialności karnej\nArt. 1. § 1. Odpowiedzialności karnej podlega.\nRozdział 5 stosuje się odpowiednio.\nArt. 2. Tekst.");
+  assert.deepStrictEqual(kk.naglowki.map((h) => [h.oznaczenie, h.tytul]), [["CZĘŚĆ OGÓLNA", null], ["Rozdział I", "Zasady odpowiedzialności karnej"]], "zdanie od „Rozdział 5 stosuje” to nie nagłówek");
+  const art = "Art. 16. 1. Nie uważa się za koszty:\n1) wydatków na:\na) nabycie gruntów,\nb) nabycie środków;\n2) (uchylony)\n2. Przepis ust. 1 stosuje się.";
+  assert.deepStrictEqual(kluczeJednostek(art, "16").map((j) => j.klucz), ["16 ust. 1", "16 ust. 1 pkt 1", "16 ust. 1 pkt 1 lit. a", "16 ust. 1 pkt 1 lit. b", "16 ust. 1 pkt 2", "16 ust. 2"]);
+  assert.deepStrictEqual(kluczeJednostek(art, "16", [["ust", "1"], ["pkt", "1"]]).map((j) => j.klucz), ["16 ust. 1 pkt 1 lit. a", "16 ust. 1 pkt 1 lit. b"]);
+  console.log("OK: spis aktu — tytuł księgi, zakresy artykułów z indeksem górnym, uchylony tytuł, klucze jednostek"); }
