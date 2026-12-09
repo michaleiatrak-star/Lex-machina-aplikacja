@@ -273,7 +273,7 @@ const CASE_PROVISION_TOOL_SCHEMA = {
     function: {
         name: CASE_PROVISION_TOOL_NAME,
         description: "Rulings of the server's database of official sources that name a provision (e.g. art. 16 ust. 1 pkt 4), newest first, each with the kind of reference read from its sentence " +
-            "(questions, interprets, applies, cites) and whether it is in the deciding court's own reasoning; line=true adds counts by kind, year and court and the most cited (whether a view is settled). Works offline. Give act (its name or abbreviation as rulings write it, e.g. 'u.p.d.o.p.', 'k.c.') to exclude the same article of other acts.",
+            "(questions, interprets, applies, cites), whether it is in the deciding court's own reasoning and the outcome (granted, dismissed, partly), with opposing=true when both outcomes or a departing view appear; line=true adds counts by kind, year and court and the most cited (whether a view is settled). Works offline. Give act (its name or abbreviation as rulings write it, e.g. 'u.p.d.o.p.', 'k.c.') to exclude the same article of other acts.",
         parameters: {
             type: "object",
             additionalProperties: false,
@@ -283,6 +283,7 @@ const CASE_PROVISION_TOOL_SCHEMA = {
                 act: { type: "string", description: "Name or abbreviation of the act that the sentence naming the provision must contain." },
                 kinds: { type: "array", items: { type: "string", enum: ["questions", "interprets", "applies", "cites"] }, description: "Only these kinds of reference." },
                 changes: { type: "array", items: { type: "string", enum: ["amended", "repealed"] }, description: "Only rulings whose sentence says the provision was amended (w brzmieniu nadanym, znowelizowany) or repealed (uchylony, utracił moc)." },
+                outcomes: { type: "array", items: { type: "string", enum: ["granted", "dismissed", "partly"] }, description: "Only rulings with this outcome of the operative part, e.g. [\"granted\"] then [\"dismissed\"] to find both lines (opposing positions)." },
                 sources: { type: "array", items: { type: "string" }, description: "Databases, e.g. [\"CBOSA\", \"SN\", \"SP\", \"EUREKA\"]." },
                 from: { type: "string", description: "Decisions from this date (YYYY-MM-DD)." },
                 to: { type: "string", description: "Decisions until this date (YYYY-MM-DD)." },
