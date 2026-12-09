@@ -5,7 +5,7 @@ import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagL
 import type { DocumentComponents } from "../document-components.js";
 import type { SkillAutoUpdater } from "../skill-auto-update.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
-import { confirmCheckWindow, openCheckWindow } from "../eli/checked-source-fetcher.js";
+import { confirmCheckWindow, openCheckWindowWithReason } from "../eli/checked-source-fetcher.js";
 import { CHECKED_SOURCES } from "../case-law-sync.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains, type FetchText } from "../courts/wokanda.js";
 import type { TranscriptionModelManager } from "../transcription.js";
@@ -371,7 +371,7 @@ export function registerMaintenanceRoutes(
   };
   app.post("/api/law-sources/check-window/open", async (req, res) => {
     const source = checkWindowSource(req, res);
-    if (source) res.json({ open: await openCheckWindow(source) });
+    if (source) res.json(await openCheckWindowWithReason(source));
   });
   app.post("/api/law-sources/check-window/confirm", async (req, res) => {
     const source = checkWindowSource(req, res);
