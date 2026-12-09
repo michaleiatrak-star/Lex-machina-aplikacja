@@ -7,6 +7,7 @@ import { caseLawForProvision, caseTextExcerpt, caseTextPortion, caseTextSelectio
 import { MAX_EVIDENCE_CHARS } from "./legal-source-verifier.js";
 import { caseLawRepository } from "./case-law-store.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
+import { COPY_NOTE } from "./case-law-copies.js";
 import { caseLinkProblem, misroutedSignature, signatureRedirect } from "./court-of-signature.js";
 import {
   SupremeCourtCaseVerifier,
@@ -919,12 +920,13 @@ function searchCaseLawLibrary(input: Record<string, unknown>, byMeaning: readonl
   const stored = database && query.length >= 2
     ? (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning) : database.search(query, limit * 3)).filter((card) => card.source !== "SAOS" && card.url).slice(0, limit).map((card) => ({
         cardUrl: card.url!, database: card.source, court: card.court, signature: card.signatures[0] ?? "", date: card.date, form: card.kind,
-        ...(card.match === "by_meaning" ? { match: "BY_MEANING" } : {})
+        ...(card.match === "by_meaning" ? { match: "BY_MEANING" } : {}),
+        ...(card.origin ? { origin: "COPY" } : {})
       }))
     : [];
   if (!repository?.libraryEnabled()) {
     if (stored.length) {
-      return JSON.stringify({ status: "FOUND", query, entries: stored, instruction: `Decisions from the server's database of official sources; the card (cardUrl) is the source to cite; read the text with read_case_law_text (signature). Verify before citing as VERIFIED.${stored.some((entry) => entry.match) ? ` ${BY_MEANING_NOTE}` : ""}` });
+      return JSON.stringify({ status: "FOUND", query, entries: stored, instruction: `Decisions from the server's database of official sources; the card (cardUrl) is the source to cite; read the text with read_case_law_text (signature). Verify before citing as VERIFIED.${stored.some((entry) => entry.match) ? ` ${BY_MEANING_NOTE}` : ""}${stored.some((entry) => entry.origin) ? ` ${COPY_NOTE}` : ""}` });
     }
     return JSON.stringify({ status: "DISABLED", instruction: "The case-law library is off (Settings). Use search_case_law or verify_case_reference." });
   }
@@ -936,7 +938,7 @@ function searchCaseLawLibrary(input: Record<string, unknown>, byMeaning: readonl
     status: entries.length ? "FOUND" : "NOT_FOUND",
     query,
     entries,
-    instruction: `Local copies of official decisions (library and the server's database); the card (cardUrl) is the source to cite; text of a database entry: read_case_law_text (signature). Verify before citing as VERIFIED.${entries.some((entry) => "match" in entry) ? ` ${BY_MEANING_NOTE}` : ""}`
+    instruction: `Local copies of official decisions (library and the server's database); the card (cardUrl) is the source to cite; text of a database entry: read_case_law_text (signature). Verify before citing as VERIFIED.${entries.some((entry) => "match" in entry) ? ` ${BY_MEANING_NOTE}` : ""}${entries.some((entry) => "origin" in entry) ? ` ${COPY_NOTE}` : ""}`
   });
 }
 

@@ -440,7 +440,8 @@ export function localSupremeCourtCopy(signature, cardId) {
     }
     try {
         for (const row of sharedCaseLawDatabase()?.bySignature(signature) ?? []) {
-            if (row.card.source !== "SN" || !row.text || !row.card.url)
+            // A copy (case-law-copies.ts) is never the official text a VERIFIED record rests on.
+            if (row.card.source !== "SN" || row.card.origin || !row.text || !row.card.url)
                 continue;
             const key = supremeCourtCardId(row.card.url) ?? row.card.url;
             if (!found.has(key))

@@ -1,4 +1,5 @@
 import { sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { COPY_NOTE } from "./case-law-copies.js";
 import { actKey, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
@@ -12,7 +13,10 @@ export const CASE_TEXT_PORTION = 15_000;
 const HEAD = 3_000;
 const WINDOW = 1_500;
 
-type Held = { signature: string; source: string; text: string; court?: string };
+type Held = { signature: string; source: string; text: string; court?: string; copy?: boolean };
+
+/** The mark of a text read from an open copy, not yet from the official source (case-law-copies.ts). */
+const copyMark = (entry: Held): Record<string, string> => (entry.copy ? { origin: "COPY", copyNote: COPY_NOTE } : {});
 const held = new Map<string, Held>();
 const key = (signature: string): string => signature.normalize("NFKC").replace(/\./gu, "").replace(/\s+/gu, " ").trim().toLocaleUpperCase("pl");
 
@@ -25,8 +29,10 @@ export function heldCaseLawText(signature: string): Held | null {
   const entry = held.get(key(signature));
   if (entry) return entry;
   // Rulings downloaded into the server's database of official sources (case-law-sync.ts).
-  const stored = sharedCaseLawDatabase()?.bySignature(signature).find((row) => row.text && row.card.source !== "SAOS");
-  return stored?.text ? { signature, source: stored.card.source, text: stored.text, court: stored.card.court } : null;
+  // A document read from the official source comes before one held from an open copy.
+  const rows = (sharedCaseLawDatabase()?.bySignature(signature) ?? []).filter((row) => row.text && row.card.source !== "SAOS");
+  const stored = rows.find((row) => !row.card.origin) ?? rows[0];
+  return stored?.text ? { signature, source: stored.card.source, text: stored.text, court: stored.card.court, ...(stored.card.origin ? { copy: true } : {}) } : null;
 }
 
 const flat = (value: string): string => value.normalize("NFKC").replace(/\s+/gu, " ").toLocaleLowerCase("pl");
@@ -84,7 +90,7 @@ export function caseTextPortion(signature: string, offset: number): string {
   const source = entry.text.normalize("NFKC").replace(/\s+/gu, " ");
   const from = Math.max(0, Math.min(Math.trunc(offset) || 0, source.length));
   const to = Math.min(source.length, from + CASE_TEXT_PORTION);
-  return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, offset: from, nextOffset: to < source.length ? to : null, total: source.length, text: source.slice(from, to) });
+  return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), offset: from, nextOffset: to < source.length ? to : null, total: source.length, text: source.slice(from, to) });
 }
 
 // ── Reading by parts (after Leksio read_document_text: section, paragraphs, find, decisionScope).
@@ -111,9 +117,9 @@ export function caseTextSelection(signature: string, input: CaseTextSelectionInp
   if (input.scope) {
     if (interpretation) {
       const parts = interpretationSections(entry.text);
-      return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, interpretationScope: { verdict: parts.verdict, question: parts.question?.slice(0, 1_500) ?? null, factsChars: parts.facts?.length ?? 0 }, note: INTERPRETATION_NOTE });
+      return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), interpretationScope: { verdict: parts.verdict, question: parts.question?.slice(0, 1_500) ?? null, factsChars: parts.facts?.length ?? 0 }, note: INTERPRETATION_NOTE });
     }
-    return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, decisionScope: decisionScope(entry.text, court) });
+    return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), decisionScope: decisionScope(entry.text, court) });
   }
   let body: string | null;
   let name: string;
@@ -148,7 +154,7 @@ export function caseTextSelection(signature: string, input: CaseTextSelectionInp
     : null;
   const text = selection ? null : body.length > SELECTION_MAX ? body.slice(0, SELECTION_MAX) : body;
   return JSON.stringify({
-    status: "OK", signature: entry.signature, source: entry.source, section: name, ...authorship,
+    status: "OK", signature: entry.signature, source: entry.source, ...copyMark(entry), section: name, ...authorship,
     ...(selection ? { selection } : { text, hasMore: body.length > SELECTION_MAX }),
     note: interpretation ? INTERPRETATION_NOTE : SELECTION_NOTE
   });
@@ -194,6 +200,7 @@ export function caseLawForProvision(input: { provision?: unknown; act?: unknown;
     if (!references.length) continue;
     hits.push({
       signature: card.signatures[0] ?? "", court: card.court, date: card.date, form: card.kind, database: card.source, cardUrl: card.url,
+      ...(card.origin ? { origin: "COPY" } : {}),
       kinds: [...new Set(references.map((reference) => reference.kind))],
       inOwnReasoning: references.some((reference) => reference.role === "own_reasoning" || reference.role === "operative"),
       references: references.slice(0, 2)
@@ -213,6 +220,7 @@ export function caseLawForProvision(input: { provision?: unknown; act?: unknown;
       "Only inOwnReasoning=true references (the court's own reasoning or operative part) are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
       (line ? "line counts decisions from the index (act only when given as an abbreviation such as u.p.d.o.p.): use it to say whether a view is settled, not as a citation; mostCited counts citations by other held decisions only. " : "") +
       (complete ? "" : "The database is still being indexed: counts may be incomplete. ") +
-      "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists."
+      "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists." +
+      (hits.some((hit) => "origin" in hit) ? ` ${COPY_NOTE}` : "")
   });
 }

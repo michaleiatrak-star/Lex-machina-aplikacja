@@ -32,11 +32,13 @@ export function normalizeSignature(value) {
     return value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
 }
 export class CaseLawDatabase {
+    directory;
     db;
     fts;
     allIndexed = false;
     backfillFrom = "";
     constructor(directory = defaultCaseLawDbDir()) {
+        this.directory = directory;
         fs.mkdirSync(directory, { recursive: true });
         this.db = new DatabaseSync(path.join(directory, "case-law.sqlite"), { timeout: 5_000 });
         this.db.exec(`
@@ -71,8 +73,12 @@ export class CaseLawDatabase {
     upsert(card, text, links, fetchedAt = new Date().toISOString()) {
         const id = `${card.source}:${card.sourceId}`;
         const sha = text ? createHash("sha256").update(text).digest("hex") : null;
-        const held = this.db.prepare("SELECT modified, text_sha256 FROM documents WHERE id = ?").get(id);
-        if (held && held.modified === card.modified && held.text_sha256 === sha)
+        const held = this.db.prepare("SELECT modified, text_sha256, json_extract(card, '$.origin') AS origin FROM documents WHERE id = ?").get(id);
+        // A copy read again from the source is replaced even when nothing differs: it becomes the source's own.
+        if (held && held.modified === card.modified && held.text_sha256 === sha && (held.origin ?? null) === (card.origin ?? null))
+            return false;
+        // A copy never replaces what was read from the source itself.
+        if (held && card.origin && held.origin === null)
             return false;
         const full = { ...card, id, fetchedAt, textSha256: sha };
         this.db.exec("BEGIN");
@@ -403,9 +409,22 @@ export class CaseLawDatabase {
         }
         return removed;
     }
-    /** Whether a document of this source is held. */
+    /** Whether a document of this source is held as read from the source itself (a copy does not count: it is read again). */
     has(source, sourceId) {
+        return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ? AND json_extract(card, '$.origin') IS NULL").get(`${source}:${sourceId}`));
+    }
+    /** Whether a document is held at all, from the source or from a copy of it. */
+    holds(source, sourceId) {
         return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(`${source}:${sourceId}`));
+    }
+    /** The held document when it came from a copy (the official read compares itself with it). */
+    heldCopy(id) {
+        const row = this.db.prepare("SELECT card, text FROM documents WHERE id = ? AND json_extract(card, '$.origin') IS NOT NULL").get(id);
+        return row ? { card: JSON.parse(row.card), text: row.text } : null;
+    }
+    /** Documents of a source still held only from a copy (not yet read from the source). */
+    copies(source) {
+        return this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') IS NOT NULL").get(source).n;
     }
     /**
      * The same ruling already held from another official source (same signature and date): the
@@ -416,7 +435,7 @@ export class CaseLawDatabase {
             return null;
         for (const signature of signatures) {
             const row = this.db
-                .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' LIMIT 1")
+                .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1")
                 .get(normalizeSignature(signature), date, source);
             if (row)
                 return row.id;

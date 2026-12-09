@@ -14,6 +14,7 @@ import { checkedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
+import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 // A neutral client name: the courts' portals (orzeczenia.*.gov.pl) refuse browser imitations.
@@ -75,6 +76,8 @@ export class SyncContext {
     waiting = null;
     /** The host of the last request (the diagnosis of a network failure names it). */
     lastHost = null;
+    /** A run on the real network (runAdapter with a diagnosis): only such a run reads the open copies. */
+    live = false;
     constructor(db, fetcher, budget, gapMs, now, 
     // Local OCR for scanned PDF rulings (pages without a text layer); none: such a ruling is held without text.
     ocr = null) {
@@ -186,7 +189,12 @@ export class SyncContext {
             this.duplicates += 1;
             return false;
         }
-        const kept = this.db.upsert(card, text && text.length > 40 ? text : null, []);
+        const body = text && text.length > 40 ? text : null;
+        // A document held from an open copy: the official one replaces it, and where they differ is counted.
+        const copy = card.origin ? null : this.db.heldCopy(`${card.source}:${card.sourceId}`);
+        if (copy)
+            recordCopyCheck(this.db, card.source, copy.card.id, copyDifferences(copy, { card, text: body }));
+        const kept = this.db.upsert(card, body, []);
         if (kept)
             this.stored += 1;
         return kept;
@@ -2600,7 +2608,36 @@ export const dzuAdapter = {
 };
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
-export const CASE_LAW_ADAPTERS = [spAdapter, cbosaAdapter, snAdapter, tkAdapter, kioAdapter, uodoAdapter, eurekaAdapter, wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
+/**
+ * An official source with an open copy of its base (case-law-copies.ts): the copy is read first,
+ * a row group at a time, so the database answers before the source has been read; once it is in,
+ * the source's own run reads every document again and replaces the copy.
+ */
+export function withCopy(adapter, set = COPY_SETS[adapter.source]) {
+    if (!set)
+        return adapter;
+    return {
+        ...adapter,
+        progress: (db) => adapter.progress(db) + copyProgress(db, adapter.source),
+        async run(ctx) {
+            if (ctx.live && !copyState(ctx.db, adapter.source)?.done) {
+                const waiting = await runCopy(set, {
+                    db: ctx.db,
+                    fetcher: ctx.fetcher,
+                    open: () => ctx.open,
+                    activity: () => { ctx.lastActivity = Date.now(); },
+                    spend: () => { ctx.requests += 1; },
+                    freeBytes: () => freeBytesAt(ctx.db.directory)
+                });
+                // A full disk stops the copy only: the source itself is read on.
+                if (!waiting && !copyState(ctx.db, adapter.source)?.done)
+                    return;
+            }
+            await adapter.run(ctx);
+        }
+    };
+}
+export const CASE_LAW_ADAPTERS = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
 // ── schedule and status ──
 /** Sources not downloaded as a whole, with the reason shown in the settings window. */
 export const CASE_LAW_NOT_BULK = [
@@ -2669,6 +2706,7 @@ export async function runAdapter(adapter, database, fetcher, budget, gapMs, now 
     const chained = more.at(-1) ?? fetcher;
     const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained) : null;
     const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
+    ctx.live = Boolean(diagnose);
     let error;
     // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.
     let stallTimer;
