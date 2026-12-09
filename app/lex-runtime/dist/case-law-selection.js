@@ -287,21 +287,27 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
     // "ustawa o podatku dochodowym od osób prawnych"), or its words in the sentence.
     // The act of a reference the text settles elsewhere counts too: "art. 15 ust. 1 i art. 16 u.p.d.o.p.", "(dalej: ustawa)".
     const acts = actWanted ? actResolver(text, REFERENCE) : null;
+    // "named" when the sentence names the act; else how the application settled it; null for another act.
     const namesAct = (sentence) => {
         if (sentence.toLocaleLowerCase("pl").includes(actProbe))
-            return true;
+            return "named";
         if (!actWanted)
-            return false;
+            return null;
         pattern.lastIndex = 0;
+        let inferred = null;
         for (const match of sentence.matchAll(pattern)) {
             if (actAfter(sentence.slice(match.index + match[0].length, match.index + match[0].length + 160)) === actWanted)
-                return true;
+                return "named";
             REFERENCE.lastIndex = 0;
             const at = [...sentence.matchAll(REFERENCE)].find((reference) => reference.index <= match.index && reference.index + reference[0].length >= match.index + match[0].length);
-            if (at && settledAct(acts(sentence, at.index)) === actWanted)
-                return true;
+            const resolved = at ? acts(sentence, at.index) : null;
+            if (resolved && settledAct(resolved) === actWanted) {
+                if (resolved.source === "named")
+                    return "named";
+                inferred ??= resolved.source;
+            }
         }
-        return false;
+        return inferred;
     };
     const found = [];
     const scan = (body, role) => {
@@ -314,10 +320,12 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
             if (!pattern.test(sentence))
                 continue;
             // An act named: the sentence (or the next 200 characters after the provision) has to name it.
-            if (actProbe && !namesAct(sentence))
+            const from = actProbe ? namesAct(sentence) : null;
+            if (actProbe && !from)
                 continue;
             const change = referenceChange(sentence);
-            found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600) });
+            const actFrom = from && from !== "named" && from !== "context" ? from : undefined;
+            found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600), ...(actFrom ? { actFrom } : {}) });
         }
     };
     scan(sections.operative, "operative");
