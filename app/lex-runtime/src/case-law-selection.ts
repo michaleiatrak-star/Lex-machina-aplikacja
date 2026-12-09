@@ -297,3 +297,63 @@ export function provisionReferences(text: string, provision: string, court = "",
   } else scan(sections.reasoning ?? (sections.operative ? null : text), "other");
   return found;
 }
+
+// ── Provision index (held per document in the database: a provision is found by key, not by reading texts).
+
+const KIND_RANK: Record<ReferenceKind, number> = { cites: 0, applies: 1, interprets: 2, questions: 3 };
+const REFERENCE = /(?<![\p{L}\d])art\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d])(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*lit\.?\s*([a-z]{1,2})(?![\p{L}\d]))?/giu;
+// An abbreviated act right after the provision ("k.c.", "p.p.s.a.", "u.p.d.o.p.", "k.p.k.").
+const ACT_AFTER = /^\s*(?:(?:ust|pkt|lit|zd|§)\.?\s*[\d\w]{1,4}\s*)*((?:\p{Ll}{1,6}\.\s?){2,7})/u;
+
+/** The index key of a provision: "art. 16 ust. 1 pkt 4" to "16 ust 1 pkt 4 " (prefix of its sub-units' keys); null when not one. */
+export function provisionKey(provision: string): string | null {
+  const match = /^\s*art\.?\s*(\d+[a-z]{0,3})(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3}))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3}))?(?:\s*lit\.?\s*([a-z]{1,2}))?\s*$/iu.exec(provision);
+  return match ? keyOf(match) : null;
+}
+
+function keyOf(match: RegExpExecArray | RegExpMatchArray): string {
+  const [, article, mark, paragraph, point, letter] = match;
+  const unit = mark?.startsWith("§") ? "par" : "ust";
+  return `${article!.toLowerCase()} ${paragraph ? `${unit} ${paragraph.toLowerCase()} ` : ""}${point ? `pkt ${point.toLowerCase()} ` : ""}${letter ? `lit ${letter.toLowerCase()} ` : ""}`;
+}
+
+/** An act's abbreviation for the index: "u.p.d.o.p." to "updop"; null when not an abbreviation. */
+export function actKey(act: string): string | null {
+  const flat = act.normalize("NFKC").toLocaleLowerCase("pl").replace(/\s+/gu, "");
+  return /^(?:\p{Ll}{1,6}\.){2,7}$/u.test(flat) ? flat.replace(/\./gu, "") : null;
+}
+
+export type ProvisionIndexEntry = { key: string; act: string | null; kind: ReferenceKind; own: boolean };
+
+/** Every provision a ruling names, with its act abbreviation, strongest kind of reference and whether the court's own reasoning names it. */
+export function provisionIndexEntries(text: string, court = ""): ProvisionIndexEntry[] {
+  const sections = rulingSections(text, court);
+  const entries = new Map<string, ProvisionIndexEntry>();
+  const scan = (body: string | null, own: boolean): void => {
+    if (!body) return;
+    for (const sentence of sentences(body.replace(/\s+/gu, " "))) {
+      if (!/art\.?\s*\d/iu.test(sentence)) continue;
+      const kind = referenceKind(sentence);
+      for (const match of sentence.matchAll(REFERENCE)) {
+        const key = keyOf(match);
+        const after = ACT_AFTER.exec(sentence.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 60));
+        const act = after ? actKey(after[1]!) : null;
+        const id = `${key}|${act ?? ""}`;
+        const held = entries.get(id);
+        if (!held) entries.set(id, { key, act, kind, own });
+        else {
+          if (KIND_RANK[kind] > KIND_RANK[held.kind]) held.kind = kind;
+          held.own ||= own;
+        }
+        if (entries.size >= 400) return;
+      }
+    }
+  };
+  // The operative part is the deciding court's own text when the reasoning is apart from it.
+  scan(sections.reasoning ? sections.operative : null, true);
+  if (sections.boundaryParagraph) {
+    scan(sections.own_reasoning, true);
+    scan([sections.lower_court, sections.party_arguments, sections.unattributed].filter(Boolean).join("\n"), false);
+  } else scan(sections.reasoning ?? text, false);
+  return [...entries.values()];
+}

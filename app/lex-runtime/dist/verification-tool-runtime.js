@@ -265,7 +265,7 @@ const CASE_PROVISION_TOOL_SCHEMA = {
     function: {
         name: CASE_PROVISION_TOOL_NAME,
         description: "Rulings of the server's database of official sources that name a provision (e.g. art. 16 ust. 1 pkt 4), newest first, each with the kind of reference read from its sentence " +
-            "(questions, interprets, applies, cites) and whether it is in the deciding court's own reasoning. Works offline. Give act (its name or abbreviation as rulings write it, e.g. 'u.p.d.o.p.', 'k.c.') to exclude the same article of other acts.",
+            "(questions, interprets, applies, cites) and whether it is in the deciding court's own reasoning; line=true adds counts by kind, year and court and the most cited (whether a view is settled). Works offline. Give act (its name or abbreviation as rulings write it, e.g. 'u.p.d.o.p.', 'k.c.') to exclude the same article of other acts.",
         parameters: {
             type: "object",
             additionalProperties: false,
@@ -277,7 +277,8 @@ const CASE_PROVISION_TOOL_SCHEMA = {
                 sources: { type: "array", items: { type: "string" }, description: "Databases, e.g. [\"CBOSA\", \"SN\", \"SP\", \"EUREKA\"]." },
                 from: { type: "string", description: "Decisions from this date (YYYY-MM-DD)." },
                 to: { type: "string", description: "Decisions until this date (YYYY-MM-DD)." },
-                limit: { type: "number", description: "Most rulings (1-20, default 10)." }
+                limit: { type: "number", description: "Most rulings (1-20, default 10)." },
+                line: { type: "boolean", description: "Also the line of decisions from the index: how many name it (in the court's own text), by kind, year and court, and the most cited." }
             }
         }
     }

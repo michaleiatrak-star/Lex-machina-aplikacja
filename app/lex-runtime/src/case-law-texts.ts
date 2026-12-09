@@ -1,5 +1,5 @@
-import { sharedCaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
-import { decisionScope, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
+import { sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { actKey, decisionScope, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
 // rest read in portions by read_case_law_text (user, 2026-11-12: fragments instead of higher
@@ -139,19 +139,32 @@ export function caseTextSelection(signature: string, input: CaseTextSelectionInp
  * (questions, interprets, applies, cites) and whether it is in the court's own reasoning (after
  * Leksio get_provision_materials referenceKinds). Candidates come from the full-text index.
  */
-export function caseLawForProvision(input: { provision?: unknown; act?: unknown; kinds?: unknown; sources?: unknown; from?: unknown; to?: unknown; limit?: unknown }): string {
+export function caseLawForProvision(input: { provision?: unknown; act?: unknown; kinds?: unknown; sources?: unknown; from?: unknown; to?: unknown; limit?: unknown; line?: unknown }): string {
   const provision = typeof input.provision === "string" ? input.provision.trim().slice(0, 80) : "";
-  if (!provisionPattern(provision)) return JSON.stringify({ status: "INVALID_PROVISION", instruction: "Give the provision as art. N [ust. N | § N] [pkt N] [lit. x], e.g. art. 16 ust. 1 pkt 4." });
+  const key = provisionKey(provision);
+  if (!key || !provisionPattern(provision)) return JSON.stringify({ status: "INVALID_PROVISION", instruction: "Give the provision as art. N [ust. N | § N] [pkt N] [lit. x], e.g. art. 16 ust. 1 pkt 4." });
   const database = sharedCaseLawDatabase();
   if (!database) return JSON.stringify({ status: "NO_DATABASE", instruction: "The server's case-law database is not set up; use search_case_law." });
   const act = typeof input.act === "string" && input.act.trim().length >= 2 ? input.act.trim().slice(0, 120) : undefined;
+  const abbreviation = act ? actKey(act) : null;
   const kinds = Array.isArray(input.kinds) ? input.kinds.filter((kind): kind is ReferenceKind => ["questions", "interprets", "applies", "cites"].includes(String(kind))) : [];
   const sources = Array.isArray(input.sources) ? input.sources.map(String).filter((source) => /^[A-Z_]{2,12}$/u.test(source)) as CaseLawSource[] : [];
   const date = (value: unknown): string | undefined => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : undefined);
   const limit = typeof input.limit === "number" ? Math.max(1, Math.min(20, Math.trunc(input.limit))) : 10;
   const from = date(input.from);
   const to = date(input.to);
-  const candidates = database.withProvision(provision, { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), limit: 120 });
+  const filters = { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}) };
+  const complete = database.provisionsIndexed();
+  // The index first (with the act when it is an abbreviation, then without it); while the index is
+  // being built, the full-text search adds the documents not yet indexed.
+  const seen = new Set<string>();
+  const candidates: Array<{ card: CaseLawCard; text: string | null }> = [];
+  const add = (rows: Array<{ card: CaseLawCard; text: string | null }>): void => {
+    for (const row of rows) if (!seen.has(row.card.id)) { seen.add(row.card.id); candidates.push(row); }
+  };
+  if (abbreviation) add(database.byProvision(key, { ...filters, act: abbreviation, limit: 120 }));
+  add(database.byProvision(key, { ...filters, limit: 120 }));
+  if (!complete) add(database.withProvision(provision, { ...filters, limit: 120 }));
   const hits = [];
   for (const { card, text } of candidates) {
     if (!text || card.source === "SAOS" || !card.url) continue;
@@ -160,19 +173,24 @@ export function caseLawForProvision(input: { provision?: unknown; act?: unknown;
     hits.push({
       signature: card.signatures[0] ?? "", court: card.court, date: card.date, form: card.kind, database: card.source, cardUrl: card.url,
       kinds: [...new Set(references.map((reference) => reference.kind))],
-      inOwnReasoning: references.some((reference) => reference.role === "own_reasoning"),
+      inOwnReasoning: references.some((reference) => reference.role === "own_reasoning" || reference.role === "operative"),
       references: references.slice(0, 2)
     });
     if (hits.length >= limit) break;
   }
+  const line = input.line === true ? database.provisionLine(key, { ...filters, ...(abbreviation ? { act: abbreviation } : {}), ...(kinds.length ? { kinds } : {}) }) : undefined;
   return JSON.stringify({
-    status: hits.length ? "FOUND" : "NOT_FOUND",
+    status: hits.length || line?.total ? "FOUND" : "NOT_FOUND",
     provision, ...(act ? { act } : {}),
+    indexComplete: complete,
     candidatesRead: candidates.length,
     hits,
+    ...(line ? { line } : {}),
     instruction:
       "Rulings of the server's database naming this provision, newest first. kinds is read from the sentence that names it: questions (legal or preliminary question), interprets (meaning of the provision), applies (basis of the decision or its premises), cites (mentioned). " +
-      "Only inOwnReasoning=true references are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
+      "Only inOwnReasoning=true references (the court's own reasoning or operative part) are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
+      (line ? "line counts decisions from the index (act only when given as an abbreviation such as u.p.d.o.p.): use it to say whether a view is settled, not as a citation; mostCited counts citations by other held decisions only. " : "") +
+      (complete ? "" : "The database is still being indexed: counts may be incomplete. ") +
       "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists."
   });
 }

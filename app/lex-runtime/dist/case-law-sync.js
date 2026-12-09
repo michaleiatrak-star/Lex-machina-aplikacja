@@ -2963,6 +2963,36 @@ export function startCaseLawSync(options = {}) {
     }, syncIntervalMs);
     lastTickAt = Date.now();
     timer.unref?.();
+    const stopIndexing = startProvisionIndexing();
+    return () => {
+        clearInterval(timer);
+        stopIndexing();
+    };
+}
+/**
+ * Indexes the provisions of documents held before the index existed (case_law_for_provision):
+ * 200 documents every few seconds, so a large database is indexed in the background without
+ * holding up the application; once done, it looks again every ten minutes (imports, older copies).
+ */
+export function startProvisionIndexing(everyMs = 3_000, batch = 200) {
+    let idleTicks = 0;
+    const timer = setInterval(() => {
+        if (idleTicks > 0) {
+            idleTicks -= 1;
+            return;
+        }
+        try {
+            const database = sharedCaseLawDatabase();
+            if (!database)
+                return;
+            if (!database.backfillProvisions(batch).remaining)
+                idleTicks = Math.ceil(600_000 / everyMs);
+        }
+        catch {
+            idleTicks = Math.ceil(60_000 / everyMs);
+        }
+    }, everyMs);
+    timer.unref?.();
     return () => clearInterval(timer);
 }
 /** The bodies of a source (the chambers of the disciplinary courts; WSD, WKD, SN in the bar's portal). */

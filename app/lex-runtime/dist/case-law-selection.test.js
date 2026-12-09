@@ -1,9 +1,10 @@
 import fs from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CaseLawDatabase, setSharedCaseLawDatabase } from "./case-law-db.js";
-import { decisionScope, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingSections, select } from "./case-law-selection.js";
+import { actKey, decisionScope, provisionIndexEntries, provisionKey, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingSections, select } from "./case-law-selection.js";
 import { caseLawForProvision, caseTextSelection } from "./case-law-texts.js";
 const NSA = `WYROK
 Naczelny Sąd Administracyjny po rozpoznaniu skargi kasacyjnej oddala skargę kasacyjną.
@@ -81,6 +82,65 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
         expect(found.hits[0]).toMatchObject({ inOwnReasoning: true, kinds: ["interprets"] });
         expect(JSON.parse(caseLawForProvision({ provision: "art. 16 ust. 1 pkt 4", kinds: ["questions"] })).status).toBe("NOT_FOUND");
         expect(JSON.parse(caseLawForProvision({ provision: "16 ust. 1" })).status).toBe("INVALID_PROVISION");
+        db.close();
+    });
+    it("indexes the provisions a ruling names, with act, kind and the court's own text", () => {
+        expect(provisionKey("art. 16 ust. 1 pkt 4")).toBe("16 ust 1 pkt 4 ");
+        expect(provisionKey("art. 5 § 2")).toBe("5 par 2 ");
+        expect(provisionKey("16 ust. 1")).toBeNull();
+        expect(actKey("u.p.d.o.p.")).toBe("updop");
+        expect(actKey("ustawa o CIT")).toBeNull();
+        const entries = provisionIndexEntries(NSA, COURT);
+        const find = (key, act) => entries.find((entry) => entry.key === key && entry.act === act);
+        expect(find("16 ust 1 pkt 4 ", "updop")).toMatchObject({ kind: "interprets", own: true });
+        expect(find("15 ust 1 ", "updop")).toMatchObject({ own: false });
+        expect(find("183 par 1 ", "ppsa")).toMatchObject({ kind: "applies", own: true });
+    });
+    it("answers by the index on a large database, gives the line and indexes older documents in parts", () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-provisions-"));
+        let db = new CaseLawDatabase(dir);
+        const card = (sourceId, signature, date, court = COURT) => ({
+            source: "CBOSA", sourceId, court, courtType: "ADMINISTRATIVE", division: null, signatures: [signature], date, kind: "Wyrok",
+            judges: [], keywords: [], legalBases: [], summary: null, url: `https://orzeczenia.nsa.gov.pl/doc/${sourceId}`, modified: null
+        });
+        for (let index = 0; index < 5; index += 1)
+            db.upsert(card(`B${index}`, `II FSK ${index + 10}/2${index}`, `202${index}-01-01`), NSA, []);
+        db.upsert(card("C1", "I SA/Gl 1/24", "2024-03-01", "Wojewódzki Sąd Administracyjny w Gliwicach"), NSA.replaceAll("pkt 4", "pkt 5"), []);
+        // A SAOS ruling that cites one of them.
+        db.upsert({ ...card("S1", "I C 1/25", "2025-01-01"), source: "SAOS", url: null }, null, [{ kind: "CITES_CASE", target: "II FSK 12/22", label: null }]);
+        db.close();
+        // The documents stored before the index existed: their index is gone.
+        const raw = new DatabaseSync(path.join(dir, "case-law.sqlite"));
+        raw.exec("DELETE FROM provisions; DELETE FROM provisions_done;");
+        raw.close();
+        db = new CaseLawDatabase(dir);
+        setSharedCaseLawDatabase(db);
+        expect(db.provisionsIndexed()).toBe(false);
+        expect(db.byProvision("16 ust 1 pkt 4 ")).toHaveLength(0);
+        let rounds = 0;
+        while (db.backfillProvisions(2).remaining)
+            rounds += 1;
+        expect(rounds).toBeGreaterThanOrEqual(4);
+        expect(db.provisionsIndexed()).toBe(true);
+        expect(db.byProvision("16 ust 1 pkt 4 ", { act: "updop" }).map((row) => row.card.signatures[0])).toEqual(["II FSK 14/24", "II FSK 13/23", "II FSK 12/22", "II FSK 11/21", "II FSK 10/20"]);
+        // The article level holds its points.
+        expect(db.byProvision("16 ust 1 ").length).toBe(6);
+        const line = db.provisionLine("16 ust 1 pkt 4 ", { act: "updop" });
+        expect(line).toMatchObject({ total: 5, inCourtsOwnText: 5, byKind: { interprets: 5 }, byYear: { 2024: 1, 2020: 1 } });
+        expect(line.mostCited[0]).toMatchObject({ signature: "II FSK 12/22", citedBy: 1 });
+        const answer = JSON.parse(caseLawForProvision({ provision: "art. 16 ust. 1 pkt 4", act: "u.p.d.o.p.", line: true, limit: 2 }));
+        expect(answer).toMatchObject({ status: "FOUND", indexComplete: true, line: { total: 5 } });
+        expect(answer.hits).toHaveLength(2);
+        expect(answer.hits[0]).toMatchObject({ signature: "II FSK 14/24", inOwnReasoning: true });
+        db.close();
+    });
+    it("replaces a held document's full-text entry by its row (no scan of the whole table)", () => {
+        const db = new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-fts-")));
+        const card = { source: "CBOSA", sourceId: "F1", court: COURT, courtType: "ADMINISTRATIVE", division: null, signatures: ["II FSK 9/23"], date: "2023-01-01", kind: "Wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: "https://x/F1", modified: "1" };
+        db.upsert(card, "Pierwotna treść o przedawnieniu zobowiązania podatkowego.", []);
+        db.upsert({ ...card, modified: "2" }, "Nowa treść o zwolnieniu przedmiotowym.", []);
+        expect(db.withPhrase("przedawnieniu zobowiązania", ["CBOSA"])).toHaveLength(0);
+        expect(db.withPhrase("zwolnieniu przedmiotowym", ["CBOSA"])).toHaveLength(1);
         db.close();
     });
 });
