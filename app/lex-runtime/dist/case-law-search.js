@@ -3,6 +3,24 @@ import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { interpretationSubject, taxMatches } from "./interpretation-subject.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch } from "./case-law-verifier.js";
+// Set by case-law-sync.ts (which imports this module): whether a base's full pass has ended.
+let baseComplete = () => null;
+export function setBaseCompleteness(probe) {
+    baseComplete = probe;
+}
+export const COVERAGE_NOTE = "coverage: bases searched; complete=false means the base is still being downloaded, so no hit there is no proof of absence: say so and check the official source.";
+function coverageOf(database, bases, cards) {
+    return bases.map((base) => {
+        let complete = null;
+        try {
+            complete = baseComplete(database, base);
+        }
+        catch {
+            complete = null;
+        }
+        return { base, held: database.count(base), hits: cards.filter((card) => card.source === base).length, complete };
+    });
+}
 export const CASE_LAW_SEARCH_HOSTS = [
     "saos.org.pl",
     "www.saos.org.pl",
@@ -366,8 +384,11 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
         cards.push(card);
     }
     const nextOffset = consumed < rows.length || rows.length === window ? offset + consumed : undefined;
-    if (!cards.length)
-        return null;
+    const coverage = request.source === "BAZA" ? coverageOf(database, asked, cards) : undefined;
+    if (!cards.length) {
+        // BAZA has no other place to look: its empty answer says which bases were searched and how complete they are.
+        return request.source === "BAZA" && coverage ? { source: "BAZA", status: "NOT_FOUND", query, candidates: [], reason: "LOCAL_DATABASE_NO_HITS", coverage, note: COVERAGE_NOTE } : null;
+    }
     return {
         source: request.source,
         status: "FOUND",
@@ -388,8 +409,9 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
         })),
         reason: "LOCAL_DATABASE",
         ...(nextOffset !== undefined ? { nextOffset } : {}),
-        ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
-            ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
+        ...(coverage ? { coverage } : {}),
+        ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin) || coverage?.some((item) => item.complete === false)
+            ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : "", coverage?.some((item) => item.complete === false) ? COVERAGE_NOTE : ""].filter(Boolean).join(" ") }
             : {})
     };
 }

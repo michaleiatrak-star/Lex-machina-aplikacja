@@ -17,7 +17,7 @@ import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
-import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
+import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 import { firstWordDate } from "./polish-dates.js";
 import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl } from "./case-law-prawmi.js";
@@ -2760,6 +2760,14 @@ export function withCopy(adapter: SyncAdapter, set: CopySet | undefined = COPY_S
 }
 
 export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
+// A base is complete when its full pass has ended (its progress says so); one not started is not.
+setBaseCompleteness((database, base) => {
+  const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);
+  if (!adapter) return null;
+  const progress = adapter.progress(database);
+  if (/nie rozpoczęto|w toku|pełne pobieranie:/u.test(progress) && !/pobrane w całości/u.test(progress)) return false;
+  return /pobrane w całości|z eksportu CSV/u.test(progress) ? true : null;
+});
 
 // ── schedule and status ──
 
