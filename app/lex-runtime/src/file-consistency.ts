@@ -1,4 +1,5 @@
 import { stripVerificationMarkers } from "./verification-markers.js";
+import { datesIn } from "./polish-dates.js";
 
 /**
  * FILE CHECK (LEGAL GAUNTLET v3 G99, acceptance test T33): the file built from a stored
@@ -19,13 +20,6 @@ const SUM = new RegExp(
   "giu"
 );
 const TERM = new RegExp(String.raw`([+\-−])\s?(${NUMBER})`, "gu");
-const MONTHS: Record<string, number> = {
-  stycznia: 1, lutego: 2, marca: 3, kwietnia: 4, maja: 5, czerwca: 6, lipca: 7,
-  sierpnia: 8, września: 9, października: 10, listopada: 11, grudnia: 12
-};
-const DATE_DIGITS = /(?<!\d)(\d{1,2})\.(\d{1,2})\.(\d{4})(?!\d)/gu;
-const DATE_WORDS = new RegExp(String.raw`(?<!\d)(\d{1,2})\s+(${Object.keys(MONTHS).join("|")})\s+(\d{4})(?!\d)`, "giu");
-const DATE_ISO = /(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-])/gu;
 const ATTACHMENTS_HEADING = /^\s*(?:\*\*)?\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu;
 const ITEM = /^\s*(?:(\d+)\s*[.)]|[-–•*])\s+(.+?)\s*$/u;
 const REFERENCE = /\bzał(?:ącznik(?:i|u|iem|a)?|\.)\s*(?:nr\.?\s*)?(\d+)/giu;
@@ -56,16 +50,7 @@ function amounts(text: string): Map<bigint, number> {
 }
 
 function dates(text: string): Map<string, number> {
-  const out: string[] = [];
-  const iso = (year: number, month: number, day: number) =>
-    `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  for (const m of text.matchAll(DATE_DIGITS)) {
-    const day = Number(m[1]), month = Number(m[2]);
-    if (day >= 1 && day <= 31 && month >= 1 && month <= 12) out.push(iso(Number(m[3]), month, day));
-  }
-  for (const m of text.matchAll(DATE_WORDS)) out.push(iso(Number(m[3]), MONTHS[m[2]!.toLowerCase()]!, Number(m[1])));
-  for (const m of text.matchAll(DATE_ISO)) out.push(`${m[1]}-${m[2]}-${m[3]}`);
-  return count(out);
+  return count(datesIn(text));
 }
 
 /** Sums written "A + B − C = D" that do not add up: [written, computed, given]. */

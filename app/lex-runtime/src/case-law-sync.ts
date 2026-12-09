@@ -19,6 +19,7 @@ import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCas
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
+import { firstWordDate } from "./polish-dates.js";
 
 export type SyncFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -234,17 +235,9 @@ function monthEnd(day: string): string {
   return addDays(nextMonth(day), -1);
 }
 
-const MONTHS: Record<string, string> = {
-  stycznia: "01", lutego: "02", marca: "03", kwietnia: "04", maja: "05", czerwca: "06",
-  lipca: "07", sierpnia: "08", "września": "09", "października": "10", listopada: "11", grudnia: "12"
-};
 
 /** "z dnia 16 czerwca 2005 r." -> "2005-06-16". */
-export function polishDate(text: string): string | null {
-  const match = /(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(\d{4})/iu.exec(text);
-  if (!match) return null;
-  return `${match[3]}-${MONTHS[match[2]!.toLowerCase()]}-${match[1]!.padStart(2, "0")}`;
-}
+export const polishDate = (text: string): string | null => firstWordDate(text);
 
 const squeeze = (value: string): string => value.replace(/\s+/gu, " ").trim();
 

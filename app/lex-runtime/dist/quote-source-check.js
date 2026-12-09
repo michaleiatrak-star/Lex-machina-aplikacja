@@ -4,6 +4,7 @@
 // (QUOTE_UNSOURCED_MARKER). Both go to the correction round with the source's own words, so the
 // model replaces the quote with the exact wording or drops the quotation marks (user, 2026-11-08:
 // "w przypadku błędu ustawa–cytat ma być korekta w rundzie poprawczej; to samo źródło–cytat").
+import { actIdentity, KNOWN_ACT_KEYS } from "./act-identity.js";
 import { QUOTE_UNSOURCED_MARKER } from "./document-citations.js";
 const QUOTE = /„([^„”\r\n]{12,1500})”|“([^“”\r\n]{12,1500})”/gu;
 const PROVISION = /\bart\.\s*(\d+[a-z]?(?:\^\d+|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?)(?:\s*§\s*(\d+[a-z]?))?(?:\s*ust\.\s*(\d+[a-z]?))?(?:\s*pkt\s*(\d+[a-z]?))?/giu;
@@ -20,36 +21,9 @@ export function normalizedWords(value) {
 }
 // Codes and acts named after a provision: "art. 17 ust. 3 RODO" and "art. 17 § 1 k.p.k." are two
 // provisions, not one (live case: a GDPR quote was compared with the Code of Criminal Procedure).
-const ACT_ALIASES = [
-    [/^(?:rodo|rozporządzeni\p{L}*\s+2016\/679|ogólnego\s+rozporządzenia\s+o\s+ochronie\s+danych)/iu, "rodo"],
-    [/^(?:k\.?\s*p\.?\s*k\b\.?|kodeksu\s+postępowania\s+karnego|kodeks\s+postępowania\s+karnego)/iu, "kpk"],
-    [/^(?:k\.?\s*p\.?\s*c\b\.?|kodeksu\s+postępowania\s+cywilnego|kodeks\s+postępowania\s+cywilnego)/iu, "kpc"],
-    [/^(?:k\.?\s*p\.?\s*a\b\.?|kodeksu\s+postępowania\s+administracyjnego)/iu, "kpa"],
-    [/^(?:k\.?\s*k\.?\s*w\b\.?|kodeksu\s+karnego\s+wykonawczego)/iu, "kkw"],
-    [/^(?:k\.?\s*k\.?\s*s\b\.?|kodeksu\s+karnego\s+skarbowego)/iu, "kks"],
-    [/^(?:k\.?\s*k\b\.?|kodeksu\s+karnego|kodeks\s+karny)/iu, "kk"],
-    [/^(?:k\.?\s*c\b\.?|kodeksu\s+cywilnego|kodeks\s+cywilny)/iu, "kc"],
-    [/^(?:k\.?\s*p\b\.?|kodeksu\s+pracy|kodeks\s+pracy)/iu, "kp"],
-    [/^(?:k\.?\s*r\.?\s*o\b\.?|kodeksu\s+rodzinnego)/iu, "kro"],
-    [/^(?:k\.?\s*w\b\.?|kodeksu\s+wykroczeń)/iu, "kw"],
-    [/^(?:konstytucji|konstytucja)/iu, "konstytucja"]
-];
+// One key for the abbreviation and the name, shared with the provision index (act-identity.ts).
 /** The act named right after a provision, as a comparable key; null when none is named. */
-export function actKey(rest) {
-    const text = rest.replace(/^(?:\s*(?:lit\.\s*[a-z]+|zd(?:anie|\.)\s*\S+|in\s+fine|⚠️\s*\[[^\]]*\]|✅\s*\[[^\]]*\]))*[\s,]*/u, "");
-    for (const [pattern, key] of ACT_ALIASES)
-        if (pattern.test(text))
-            return key;
-    // "tej ustawy", "niniejszej ustawy", "ustawy z 4 września 2026 r.": an act other than any code.
-    if (/^(?:tej|niniejszej|tejże|powołanej|zmieniającej|nowelizującej)\s+ustaw/iu.test(text) || /^ustaw\p{L}*\s+(?:z\s|zmieniaj|o\s)/iu.test(text)) {
-        const named = /^ustaw\p{L}*\s+o\s+((?:\p{L}+\s*){1,3})/iu.exec(text);
-        return named ? `ustawa o ${stems(named[1])}` : "inna ustawa";
-    }
-    // "Prawa o adwokaturze", "Prawo budowlane": compared by the stems of the first words.
-    const named = /^(Praw\p{L}*(?:\s+(?:o\s+)?\p{L}+){1,2})/u.exec(text);
-    return named ? stems(named[1]) : null;
-}
-const stems = (words) => words.toLocaleLowerCase("pl").split(/\s+/u).filter(Boolean).map((word) => word.slice(0, 4)).join(" ");
+export const actKey = (rest) => actIdentity(rest);
 function provisionOf(text, which = "last") {
     let last = null;
     PROVISION.lastIndex = 0;
@@ -100,7 +74,7 @@ function sameProvision(claim, provision) {
     if (provision.act && own.act && provision.act !== own.act)
         return false;
     // "art. 4 ust. 1 tej ustawy" names an act that is no code: never a code's article of that number.
-    if (provision.act === "inna ustawa" && own.act && ACT_ALIASES.some(([, key]) => key === own.act))
+    if (provision.act === "inna ustawa" && own.act && KNOWN_ACT_KEYS.has(own.act))
         return false;
     return true;
 }
