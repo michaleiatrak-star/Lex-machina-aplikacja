@@ -244,7 +244,7 @@ const CASE_TEXT_TOOL_SCHEMA = {
         name: CASE_TEXT_TOOL_NAME,
         description: "Read further portions of a ruling whose text the application fetched in this session (SN after verify_case_reference, SAOS, the WSD portal or a hit of search_case_law source=BAZA), " +
             "when the excerpt you got is shortened ('[… doczytaj read_case_law_text z offset=N …]'). Returns about 15 000 characters from offset and nextOffset. " +
-            "Or read by parts: section (operative, reasoning, dissent; the reasoning by author at an explicit boundary such as 'Sąd Najwyższy zważył': own_reasoning = the deciding court, lower_court, party_arguments, unattributed), " +
+            "Or read by parts: section (operative, reasoning, dissent; the reasoning by author at an explicit boundary such as 'Sąd Najwyższy zważył': own_reasoning = the deciding court, lower_court = the reviewed organ or lower court, party_arguments, unattributed, recalled = paragraphs of own_reasoning that recall a party's or lower body's view), " +
             "paragraphs ('12-20,35') and find (literal phrases with neighbouring paragraphs; excerpts with gapBefore), or scope=true for the operative part and the limits of review the court states (an interpretation: its verdict and question). Cite the court's holding only from own_reasoning and an authority's view only from authority_reasoning.",
         parameters: {
             type: "object",
@@ -253,7 +253,7 @@ const CASE_TEXT_TOOL_SCHEMA = {
             properties: {
                 signature: { type: "string", description: "Signature as in the excerpt, e.g. SDI 9/12." },
                 offset: { type: "number", description: "Character offset to read from (0 = the beginning)." },
-                section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "facts", "question", "applicant_position", "authority_reasoning", "whole"], description: "Only this section. Rulings: operative … unattributed. Interpretations (EUREKA, ZUS): facts, question, applicant_position (the applicant's view), authority_reasoning (the authority's assessment)." },
+                section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "recalled", "facts", "question", "applicant_position", "authority_reasoning", "whole"], description: "Only this section. Rulings: operative … recalled. Interpretations (EUREKA, ZUS): facts, question, applicant_position (the applicant's view), authority_reasoning (the authority's assessment)." },
                 paragraphs: { type: "string", description: "Paragraph ranges of the section, e.g. 12-20,35." },
                 find: { type: "array", maxItems: 8, items: { type: "string" }, description: "Literal phrases; returns the paragraphs with a hit and their neighbours, e.g. [\"art. 16 ust. 1\", \"odwet\"]." },
                 findMode: { type: "string", enum: ["exact", "normalized"], description: "normalized ignores spacing, quotes, hyphens, line-end hyphenation and punctuation." },

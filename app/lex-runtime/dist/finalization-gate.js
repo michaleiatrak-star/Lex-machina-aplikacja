@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
 import { amountMarkerSpans, amountMatches, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
@@ -607,7 +608,7 @@ export function mentionedCaseNumbers(texts) {
 }
 // Rekord orzeczenia nosi brzmienie podane przez model ("uchwała SN, sygn. I KZP 3/24"),
 // a odpowiedź pisze "sygn. I KZP 3/24": rozstrzyga sygnatura znormalizowana przy weryfikacji.
-const caseSignatureKey = (value) => value.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "").replace(/\./g, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pl");
+const caseSignatureKey = signatureKey;
 export function caseSignatureRecord(ledger, reference) {
     if (reference.kind !== "case")
         return undefined;

@@ -25,6 +25,13 @@ describe("whether NSA set aside a WSA judgment", () => {
     expect(classifyCassation("uchyla zaskarżony wyrok i przekazuje sprawę do ponownego rozpoznania")).toBe("UCHYLONY");
     expect(classifyCassation("1. uchyla zaskarżony wyrok i zaskarżoną decyzję")).toBe("UCHYLONY");
     expect(classifyCassation("oddala skargę kasacyjną")).toBe("UTRZYMANY");
+    // An order's infinitives and two complaints (CBOSA, 3000 NSA rulings: ~400 left undetermined before).
+    expect(classifyCassation("postanawia: 1. oddalić skargę kasacyjną; 2. zasądzić")).toBe("UTRZYMANY");
+    expect(classifyCassation("oddala obie skargi kasacyjne")).toBe("UTRZYMANY");
+    expect(classifyCassation("postanawia uchylić zaskarżone postanowienie i przekazać sprawę")).toBe("UCHYLONY");
+    expect(classifyCassation("uchyla zaskarżany wyrok")).toBe("UCHYLONY");
+    expect(classifyCassation("postanawia umorzyć postępowanie kasacyjne")).toBe("UMORZONE");
+    expect(classifyCassation("postanawia podjąć zawieszone postępowanie")).toBe("NIEUSTALONY");
     expect(classifyCassation("postanawia: odrzucić skargę kasacyjną")).toBe("NIEUSTALONY");
     expect(classifyCassation("odrzuca skargę kasacyjną")).toBe("SKARGA_ODRZUCONA");
     expect(operativePart(nsaText("IV SA/Wa 1/22", "oddala skargę kasacyjną."))).not.toContain("sąd pierwszej instancji uchylił");

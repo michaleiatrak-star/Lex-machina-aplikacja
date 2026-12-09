@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { actKey, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE } from "./case-law-selection.js";
@@ -14,7 +15,7 @@ const WINDOW = 1_500;
 /** The mark of a text read from an open copy, not yet from the official source (case-law-copies.ts). */
 const copyMark = (entry) => (entry.copy ? { origin: "COPY", copyNote: COPY_NOTE } : {});
 const held = new Map();
-const key = (signature) => signature.normalize("NFKC").replace(/\./gu, "").replace(/\s+/gu, " ").trim().toLocaleUpperCase("pl");
+const key = signatureKey;
 /** A ruling's full text read in this run (SN, SAOS, WSD portal), for read_case_law_text. */
 export function holdCaseLawText(signature, source, text) {
     if (text)

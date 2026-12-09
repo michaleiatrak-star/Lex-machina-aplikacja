@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { CBOSA_COPY, COPY_DISK_WAITING, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, runCopy, warsawDay } from "./case-law-copies.js";
+import { CBOSA_COPY, COPY_DISK_WAITING, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay } from "./case-law-copies.js";
 import { SyncContext, withCopy, spAdapter } from "./case-law-sync.js";
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-copy-")));
 const now = () => new Date("2026-12-09T12:00:00Z");
@@ -141,5 +141,10 @@ describe("open copies of official bases (user 2026-12-09)", () => {
         const ctx = new SyncContext(db, (async () => new Response('<div class="big_number">0</div>')), 1, 0, now);
         await withCopy(spAdapter).run(ctx).catch(() => undefined);
         expect(db.state("SP:COPY")).toBeNull();
+    });
+    it("separates the court's type from its seat glued by the SP copy", () => {
+        expect(spCourt("Sąd Apelacyjnywe Wrocławiu")).toBe("Sąd Apelacyjny we Wrocławiu");
+        expect(spCourt("Sąd Rejonowyw Golubiu-Dobrzyniu")).toBe("Sąd Rejonowy w Golubiu-Dobrzyniu");
+        expect(spCourt("Sąd Okręgowy w Toruniu")).toBe("Sąd Okręgowy w Toruniu");
     });
 });

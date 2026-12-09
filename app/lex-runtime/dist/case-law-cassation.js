@@ -13,15 +13,18 @@ export function operativePart(text) {
     return (end > 0 ? rest.slice(0, end) : rest).slice(0, 1_200);
 }
 /** The outcome for the judgment under appeal, read from the NSA operative part. */
+// A judgment's verbs ("oddala skargę kasacyjną") and an order's ("postanawia: 1. oddalić skargę
+// kasacyjną", "umorzyć postępowanie kasacyjne", "uchylić zaskarżone postanowienie"), one complaint or two.
 export function classifyCassation(operative) {
-    const text = operative.toLowerCase();
-    if (/uchyla\s+zaskarżony\s+wyrok/u.test(text))
+    const text = operative.toLowerCase().replace(/\s+/gu, " ");
+    if (/uchyl(?:a|ić) zaskarż(?:on|an)(?:y|e) (?:w całości |w części )?(?:wyrok|postanowienie)/u.test(text))
         return "UCHYLONY";
-    if (/oddala\s+skargę\s+kasacyjną/u.test(text))
+    if (/oddal(?:a|ić) (?:obie )?skarg(?:ę|i) kasacyjn(?:ą|e)/u.test(text))
         return "UTRZYMANY";
-    if (/odrzuca\s+skargę\s+kasacyjną/u.test(text))
+    // "postanawia odrzucić skargę kasacyjną" is also a WSA's own order (art. 178 p.p.s.a.): not NSA's.
+    if (/odrzuca (?:obie )?skarg(?:ę|i) kasacyjn(?:ą|e)/u.test(text))
         return "SKARGA_ODRZUCONA";
-    if (/umarza\s+postępowanie\s+kasacyjne/u.test(text))
+    if (/umarz(?:a)? postępowanie (?:kasacyjne|przed naczelnym sądem)|umorzyć postępowanie (?:kasacyjne|przed naczelnym sądem)/u.test(text))
         return "UMORZONE";
     return "NIEUSTALONY";
 }
