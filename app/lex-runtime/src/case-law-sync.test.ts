@@ -593,6 +593,10 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     const hit = searchLocalDatabase({ source: "BAZA", query: "zbiorowe interesy konsumentów", bases: ["UOKIK"] }, "zbiorowe interesy konsumentów", 5, db);
     expect(hit?.candidates[0]).toMatchObject({ database: "UOKIK" });
     expect(uokikAdapter.progress(db)).toMatch(/decyzje: pobrane w całości/u);
+    // A pass cut short shows how many decisions it read and when it last moved (user 2026-12-09).
+    const short = database();
+    await uokikAdapter.run(new SyncContext(short, fetcher, 5, 0, now, null));
+    expect(uokikAdapter.progress(short)).toMatch(/decyzje: pełne pobieranie w toku \(\d+ stron wykazów, 1 decyzji odczytanych; ostatnia odpowiedź \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\)/u);
   });
 });
 
