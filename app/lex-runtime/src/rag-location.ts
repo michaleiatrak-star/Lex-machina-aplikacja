@@ -23,6 +23,10 @@ export type RagLocationFile = {
 };
 
 const MARKER: Record<RagKind, string> = { caseLaw: "case-law.sqlite", coreLaw: "index.json" };
+// A whole drive ("D:\\") is never the directory itself: the base goes to a folder on it (user 2026-12-09:
+// a move to D: failed with "EPERM: operation not permitted, mkdir 'D:\\'").
+const ROOT_SUBDIR: Record<RagKind, string> = { caseLaw: path.join("LexMachina", "case-law-db"), coreLaw: path.join("LexMachina", "core-law") };
+const isRoot = (dir: string) => path.parse(dir).root === dir;
 
 export function ragLocationFile(env: NodeJS.ProcessEnv = process.env): string {
   const base = env.LOCALAPPDATA?.trim();
@@ -77,7 +81,8 @@ const inside = (child: string, parent: string) => {
 /** Checks a request; throws RAG_LOCATION_* with the reason. Returns the resolved target. */
 export function validateRagTarget(kind: RagKind, current: string, target: string, mode: RagLocationMode): string {
   if (!target.trim() || !path.isAbsolute(target.trim())) throw new Error("RAG_LOCATION_NOT_ABSOLUTE");
-  const resolved = path.resolve(target.trim());
+  const chosen = path.resolve(target.trim());
+  const resolved = mode !== "use" && isRoot(chosen) ? path.join(chosen, ROOT_SUBDIR[kind]) : chosen;
   if (resolved === path.resolve(current)) throw new Error("RAG_LOCATION_SAME");
   if (mode === "use") {
     if (!fs.existsSync(path.join(resolved, MARKER[kind]))) throw new Error("RAG_LOCATION_NO_DATABASE");
@@ -121,7 +126,10 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
   if (!state.pending?.length) return results;
   let next: RagLocationFile = { ...state, pending: [] };
   for (const move of state.pending) {
+    // Only what this move created is removed after a failure, never a drive root or a directory that was there.
+    let created = false;
     try {
+      if (isRoot(path.resolve(move.to))) throw new Error("RAG_LOCATION_ROOT");
       if (!fs.existsSync(move.from)) throw new Error("RAG_MOVE_SOURCE_MISSING");
       // An empty target directory (allowed by validateRagTarget) is removed first: cpSync with
       // errorOnExist refuses an existing directory on some Node versions (EEXIST in CI on Node 22).
@@ -129,7 +137,11 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
         if (fs.readdirSync(move.to).length) throw new Error("RAG_LOCATION_NOT_EMPTY");
         fs.rmdirSync(move.to);
       }
-      fs.mkdirSync(path.dirname(move.to), { recursive: true });
+      // The parent is created only when missing: mkdir of an existing drive root fails on Windows with
+      // EPERM (not EEXIST), also with recursive, so a move to "D:\\baza" never started.
+      const parent = path.dirname(move.to);
+      if (!fs.existsSync(parent)) fs.mkdirSync(parent, { recursive: true });
+      created = true;
       fs.cpSync(move.from, move.to, { recursive: true, errorOnExist: true, force: false });
       const before = files(move.from), after = files(move.to);
       const mismatch = [...before].find(([name, size]) => after.get(name) !== size);
@@ -154,7 +166,7 @@ export function applyPendingRagMoves(env: NodeJS.ProcessEnv = process.env): Arra
       results.push({ kind: move.kind, ok: true, detail: `${size.files} plików, ${(size.bytes / 1024 ** 2).toFixed(0)} MB${leftOld}` });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      if (!/RAG_MOVE_SOURCE_MISSING|RAG_LOCATION_NOT_EMPTY/u.test(detail)) fs.rmSync(move.to, { recursive: true, force: true });
+      if (created && !isRoot(path.resolve(move.to))) fs.rmSync(move.to, { recursive: true, force: true });
       results.push({ kind: move.kind, ok: false, detail });
     }
   }

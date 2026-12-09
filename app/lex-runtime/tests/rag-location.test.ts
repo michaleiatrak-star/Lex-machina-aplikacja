@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyPendingRagMoves, checkOldRagCopy, chosenRagDir, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../src/rag-location.js";
 import { defaultCaseLawDbDir } from "../src/case-law-db.js";
 import { defaultCoreLawDir } from "../src/core-law-index.js";
@@ -118,5 +118,43 @@ describe("RAG location: move and point (Settings)", () => {
     requestRagLocation("coreLaw", eli, path.join(root, "eli"), "move", env);
     applyPendingRagMoves(env);
     expect(defaultCoreLawDir(env)).toBe(path.join(root, "eli"));
+  });
+
+  it("a move into an existing folder does not mkdir it (Windows: mkdir 'D:\\' gives EPERM)", () => {
+    const { root, env, current } = setup();
+    const disk = path.join(root, "dysk-d");
+    fs.mkdirSync(disk);
+    const real = fs.mkdirSync;
+    // Windows answers mkdir of an existing drive root with EPERM, even with recursive (user 2026-12-09).
+    const spy = vi.spyOn(fs, "mkdirSync").mockImplementation(((dir: fs.PathLike, options?: fs.MakeDirectoryOptions) => {
+      if (path.resolve(String(dir)) === disk) throw Object.assign(new Error(`EPERM: operation not permitted, mkdir '${disk}'`), { code: "EPERM" });
+      return real(dir, options);
+    }) as typeof fs.mkdirSync);
+    try {
+      requestRagLocation("caseLaw", current, path.join(disk, "baza"), "move", env);
+      const [result] = applyPendingRagMoves(env);
+      expect(result).toMatchObject({ ok: true });
+      expect(defaultCaseLawDbDir(env)).toBe(path.join(disk, "baza"));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a whole drive as the target becomes a LexMachina folder on it; a root move is never run or cleaned up", () => {
+    const { env, current } = setup();
+    const drive = path.parse(current).root;
+    requestRagLocation("caseLaw", current, drive, "move", env);
+    expect(readRagLocation(env).pending?.[0]?.to).toBe(path.join(drive, "LexMachina", "case-law-db"));
+    // A pending root move left by an older version fails before touching anything.
+    fs.writeFileSync(path.join(env.LOCALAPPDATA!, "LexMachina", "rag-location.json"), JSON.stringify({ pending: [{ kind: "caseLaw", from: current, to: drive }] }));
+    const rm = vi.spyOn(fs, "rmSync");
+    try {
+      const [result] = applyPendingRagMoves(env);
+      expect(result).toMatchObject({ ok: false, detail: "RAG_LOCATION_ROOT" });
+      expect(rm).not.toHaveBeenCalled();
+      expect(fs.existsSync(path.join(current, "case-law.sqlite"))).toBe(true);
+    } finally {
+      rm.mockRestore();
+    }
   });
 });
