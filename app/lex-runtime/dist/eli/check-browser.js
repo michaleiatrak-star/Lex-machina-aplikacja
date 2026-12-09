@@ -3,6 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { systemBrowserCandidates } from "../system-browser.js";
+const FORBIDDEN_IN_PAGE = /^(?:cookie|origin|referer|host|user-agent|content-length|connection|accept-encoding)$/iu;
+/** The request as the tab may send it: method, allowed headers, a text body (a form's fields). */
+export function pageRequest(init = {}) {
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = Object.fromEntries(Object.entries(init.headers ?? {}).filter(([name]) => !FORBIDDEN_IN_PAGE.test(name)));
+    return { method, headers, ...(method !== "GET" && method !== "HEAD" && typeof init.body === "string" ? { body: init.body } : {}) };
+}
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 export function findCheckBrowser(exists = fs.existsSync) {
     return systemBrowserCandidates().find((candidate) => exists(candidate)) ?? null;
@@ -99,7 +106,7 @@ class Cdp {
     }
 }
 // fetch() in the source's tab; the body as Latin-1 bytes in base64 so any charset survives.
-const FETCH_IN_PAGE = `async (url) => { const r = await fetch(url, { credentials: "include" });
+const FETCH_IN_PAGE = `async (url, init) => { const r = await fetch(url, { ...init, credentials: "include" });
   const b = new Uint8Array(await r.arrayBuffer()); let s = "";
   for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
   return JSON.stringify({ status: r.status, type: r.headers.get("content-type") || "", body: btoa(s) }); }`;
@@ -224,10 +231,10 @@ export async function openCheckBrowser(url, host, headless, deps = {}) {
         visible: !headless,
         alive: () => !exited,
         content: () => evaluate("document.documentElement ? document.documentElement.outerHTML : ''").then((html) => html ?? ""),
-        async fetchPage(target) {
+        async fetchPage(target, init) {
             if (!sameSite(target))
                 throw new Error("CHECK_BROWSER_OTHER_SITE");
-            const raw = await evaluate(`(${FETCH_IN_PAGE})(${JSON.stringify(target)})`);
+            const raw = await evaluate(`(${FETCH_IN_PAGE})(${JSON.stringify(target)}, ${JSON.stringify(pageRequest(init))})`);
             const answer = JSON.parse(raw);
             return { status: answer.status, text: decode(Buffer.from(answer.body, "base64"), answer.type) };
         },

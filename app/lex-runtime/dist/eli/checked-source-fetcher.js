@@ -1,5 +1,6 @@
 import { openCheckBrowser, waitForCheck } from "./check-browser.js";
 import { lawSourceSessionHeaders, setLawSourceSession } from "./law-source-sessions.js";
+const REFUSED_STATUS = new Set([403, 502, 503]);
 export const CHECK_WAITING_STATUS = 403;
 const HEADLESS_MS = 60_000;
 const VISIBLE_MS = 5 * 60_000;
@@ -52,6 +53,15 @@ export async function confirmCheckWindow(host) {
 function asResponse(status, body, contentType = "text/html; charset=utf-8") {
     return new Response(status === 204 || status === 304 ? null : body, { status: status === 0 ? 502 : status, headers: { "content-type": contentType } });
 }
+/** The request as the browser's tab sends it: a text body only (a form's fields). */
+function browserRequest(init) {
+    const body = init?.body;
+    return {
+        ...(init?.method ? { method: init.method } : {}),
+        headers: headersOf(init),
+        ...(typeof body === "string" ? { body } : body instanceof URLSearchParams ? { body: body.toString() } : {})
+    };
+}
 function headersOf(init) {
     const out = {};
     new Headers(init?.headers).forEach((value, name) => {
@@ -63,13 +73,40 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
     const open = deps.open ?? openCheckBrowser;
     let reader = null;
     const passed = (html) => !source.isCheck(html);
+    const route = { direct: 0, browser: 0, refused: 0 };
+    const refusal = { status: 0, text: "", bytes: new Uint8Array(0), contentType: "text/html", refused: true, error: undefined };
     const direct = async (url, init) => {
-        const response = await fallback(url, { ...init, headers: { ...headersOf(init), ...(lawSourceSessionHeaders(source.host) ?? {}) } });
+        let response;
+        try {
+            response = await fallback(url, { ...init, headers: { ...headersOf(init), ...(lawSourceSessionHeaders(source.host) ?? {}) } });
+        }
+        catch (error) {
+            if (!source.refusesServer)
+                throw error;
+            route.refused += 1;
+            return { ...refusal, error };
+        }
+        if (source.refusesServer && REFUSED_STATUS.has(response.status)) {
+            route.refused += 1;
+            await response.arrayBuffer().catch(() => undefined);
+            return { ...refusal, status: response.status };
+        }
         // The bytes as the source sent them: a PDF or a Windows-1250 CSV read as UTF-8 text and sent on
         // came out broken (2026-12-08: the UOKiK register's CSV as "Sďż˝d", the same for RF's PDFs).
         const bytes = new Uint8Array(await response.arrayBuffer());
         const text = new TextDecoder("utf-8").decode(bytes.subarray(0, 200_000));
-        return { status: response.status, text, bytes, contentType: response.headers.get("content-type") ?? "text/html" };
+        return { status: response.status, text, bytes, contentType: response.headers.get("content-type") ?? "text/html", refused: false, error: undefined };
+    };
+    const blocked = (answer) => answer.refused || source.isCheck(answer.text);
+    const fromDirect = (answer) => {
+        route.direct += 1;
+        return asResponse(answer.status, answer.bytes, answer.contentType);
+    };
+    const viaBrowser = async (browser, url, init) => {
+        const page = await browser.fetchPage(url, browserRequest(init));
+        if (!source.isCheck(page.text))
+            route.browser += 1;
+        return page;
     };
     const keepSession = async (browser) => {
         const { cookie, userAgent } = await browser.session();
@@ -87,22 +124,30 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
         catch {
             return fallback(url, init);
         }
-        if (target.hostname !== source.host || (init?.method && init.method !== "GET"))
+        const method = (init?.method ?? "GET").toUpperCase();
+        // A form's POST goes through the browser only for a source that drops the server's connections (CBOSA's search).
+        if (target.hostname !== source.host || (method !== "GET" && !(source.refusesServer && method === "POST")))
             return fallback(url, init);
         if (reader?.alive()) {
-            const page = await reader.fetchPage(url);
+            const page = await viaBrowser(reader, url, init);
             if (!source.isCheck(page.text))
                 return asResponse(page.status, page.text);
             await reader.close();
             reader = null;
         }
         const first = await direct(url, init);
-        if (!source.isCheck(first.text))
-            return asResponse(first.status, first.bytes, first.contentType);
+        if (!blocked(first))
+            return fromDirect(first);
         // The user is passing the check in the visible window: the run waits for it.
         if (visibleWindows.has(source.host))
             return asResponse(CHECK_WAITING_STATUS, "");
-        const headless = await open(source.url, source.host, true, deps);
+        const headless = source.visibleOnly ? null : await open(source.url, source.host, true, deps);
+        if (!headless && first.refused) {
+            // No system browser: the server's own failure as it was (its diagnosis, its status), no window to wait for.
+            if (first.error !== undefined)
+                throw first.error;
+            return asResponse(first.status, first.bytes, first.contentType);
+        }
         if (!headless) {
             openVisible();
             return asResponse(CHECK_WAITING_STATUS, "");
@@ -119,15 +164,16 @@ export function checkedSourceFetcher(source, fallback, deps = {}) {
         }
         await keepSession(headless).catch(() => undefined);
         const again = await direct(url, init);
-        if (!source.isCheck(again.text)) {
+        if (!blocked(again)) {
             await headless.close();
-            return asResponse(again.status, again.bytes, again.contentType);
+            return fromDirect(again);
         }
         // The source refuses the server's own requests even with the session: the headless browser reads.
         reader = headless;
-        const page = await reader.fetchPage(url);
+        const page = await viaBrowser(reader, url, init);
         return asResponse(source.isCheck(page.text) ? CHECK_WAITING_STATUS : page.status, page.text);
     });
+    fetcher.route = route;
     fetcher.close = async () => {
         const open = reader;
         reader = null;
