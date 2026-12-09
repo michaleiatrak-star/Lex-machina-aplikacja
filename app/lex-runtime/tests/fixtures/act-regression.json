@@ -1,0 +1,906 @@
+[
+ {
+  "id": "CBOSA:D772902932",
+  "text": "Nadto wskazania wymaga, iż sąd orzeka na podstawie akt sprawy (art. 133 § 1 p.p.s.a.) nie będąc związany zarzutami i wnioskami skargi oraz powołaną podstawą prawną (art. 134 § 1 p.p.s.a.). Rozpoznając sprawę w świetle powołanych wyżej kryteriów Sąd doszedł do przekonania, że skarga zasługuje na uwzględnienie, bowiem zaskarżone rozstrzygnięcie zostało podjęte z naruszeniem przepisów prawa, w stopniu mogącym mieć wpływ na wynik sprawy. Przedmiotem skargi w niniejszej sprawie jest postanowienie Samorządowego Kolegium Odwoławczego z dnia \"[...]\", którym to rozstrzygnięciem organ odwoławczy odmówił przywrócenia terminu do wniesienia odwołania od decyzji Burmistrza A z dnia \"[...]\". Zgodnie treścią art. 58 ustawy z dnia 14 czerwca 1960 r. – Kodeks postępowania administracyjnego, kpa (Dz. U. z 2013 r., poz. 267 ), w razie uchybienia terminu należy przywrócić termin na prośbę zainteresowanego, jeżeli uprawdopodobni, że uchybienie nastąpiło bez jego winy (§ 1). Prośbę o przywrócenie terminu należy wnieść w ciągu siedmiu dni od dnia ustania przyczyny uchybienia terminu. Jednocześnie z wniesieniem prośby należy dopełnić czynności, dla której określony był termin (§ 2). W związku z powyższym, przywrócenie terminu do dokonania czynności uzależnione jest od dwóch przesłanek, po pierwsze: od zachowania stosownego terminu do złożenia prośby, po drugie: od uprawdopodobnienia przez wnoszącego prośbę braku winy po jego stronie w uchybieniu terminu.",
+  "expected": [
+   "art. 133 § 1 => ppsa (named)",
+   "art. 134 § 1 => ppsa (named)",
+   "art. 58 => kpa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7729432D5",
+  "text": "Naczelny Sąd Administracyjny zważył co następuje: W myśl art. 221 p.p.s.a. pisma wnoszone przez adwokata lub radcę prawnego, które nie są należycie opłacone pozostawia się bez rozpoznania albo odrzuca bez wezwania o uiszczenie opłaty, jeżeli pismo podlega opłacie stałej. Do dnia 17 marca 2006 r. wpis stały od skargi wnoszonej przez adwokata lub radcę prawnego uiszczało się na wezwanie Sądu, zgodnie z § 5 ust. 2 rozporządzenia. Jednakże w ww. dacie powołany przepis rozporządzenia utracił swoją moc na podstawie wyroku Trybunału Konstytucyjnego z dnia 7 marca 2006 r. o sygn. SK 11/05 (Dz. U. Nr 45, poz. 322), jako niezgodny z art. 221 p.p.s.a. i art. 2 Konstytucji RP. Trybunał Konstytucyjny w tym wyroku potwierdził, że art. 221 p.p.s.a. w jednoznaczny sposób wskazuje na ciążący na adwokatach i radcach prawnych obowiązek opłacania wnoszonych pism, które podlegają opłacie stałej bez konieczności uprzedniego wezwania do uiszczenia opłaty. Obecnie więc żaden przepis nie przewiduje już możliwości wzywania profesjonalnego pełnomocnika do uiszczania wpisu stałego. Zatem skarga podlegająca wpisowi stałemu winna zostać opłacona przy wniesieniu pisma. Ustawodawca, regulując kwestię opłat sądowych, dokonał podziału kategorii spraw na takie, które podlegają wpisowi stosunkowemu, oraz na te, które podlegają opłacie stałej.",
+  "expected": [
+   "art. 221 => ppsa (named)",
+   "art. 221 => ppsa (named)",
+   "art. 2 => konstytucja (named)",
+   "art. 221 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7745FE5C6",
+  "text": "Pełnomocnik Spółki polemizując ze stanowiskiem pełnomocnika Ministra Finansów wyraził pogląd, iż w indywidualnej interpretacji organ powinien wyjaśnić także kwestię opodatkowania przychodu jeżeli uznał, iż zachodzi sytuacja osiągnięcia przychodu przez pracownika w zakresie podatku dochodowego od osób fizycznych. Zdaniem pełnomocnika wymaga tego konieczność udzielenia wyczerpującej odpowiedzi przez organ interpretacyjny. Zdaniem pełnomocnika Ministra Finansów, w szczególnym postępowaniu, jakim jest postępowanie interpretacyjne organ dokonuje tylko oceny stanowiska zaprezentowanego w pisemnej interpretacji. Wojewódzki Sąd Administracyjny zważył, co następuje: 8. Skarga nie zasługuje na uwzględnienie, a analiza procesu interpretacyjnego Ministra Finansów, wyrażona w uzasadnieniu zaskarżonej interpretacji, stanowi w ocenie Sądu pełną i wyczerpującą odpowiedź na sformułowane przez wnioskodawcę pytanie. 8.1. Stosownie do art. 3 § 2 pkt 4a ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. Nr 153, poz. 1270 ze zm.) – dalej w skrócie: P.p.s.a., kontrola działalności administracji publicznej przez sądy administracyjne obejmuje także orzekanie w sprawach skarg na pisemne interpretacje przepisów prawa podatkowego wydawane w indywidualnych sprawach. Postępowanie administracyjne, a następnie sądowoadministracyjne, zainicjowane przez stronę skarżącą, wiąże się właśnie z pisemną interpretacją przepisów prawa podatkowego (art.",
+  "expected": [
+   "art. 3 § 2 pkt 4a => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D776DC572E",
+  "text": "podlega kontroli sądu administracyjnego jedynie w takim przypadku, gdy organ nie podejmuje czynności, czy też nie wydaje orzeczenia, które mogłyby być zaskarżone do sądu administracyjnego. Innymi słowy nie każda bezczynność organu może być przedmiotem skargi. Jeżeli określona aktywność organu nie podlegała kognicji sądu administracyjnego to i kontroli sądowoadministracyjnej nie będzie podlegać bezczynność organu w tym zakresie. \"H.\" Spółdzielnia Socjalna we W., po wpisaniu jej do Krajowego Rejestru Sądowego, na podstawie art. 12 ust. 3a ustawy z dnia 27 kwietnia 2006 r. o spółdzielniach socjalnych (Dz.U. z 2006 Nr 94, poz.651 ze zm.) wniosła o podpisanie umowy o finansowanie ze środków Funduszu Pracy składek od zatrudnianych pracowników. Stosownie do powołanego przepisu art. 12 ust. 3a ustawy o spółdzielniach socjalnych, w stosunku do osób wymienionych w art. 4 ust. 1, zatrudnionych na zasadach, o których mowa w ust. 1, część wynagrodzenia odpowiadająca składce należnej od zatrudnionego na ubezpieczenia emerytalne, rentowe i chorobowe oraz część kosztów osobowych pracodawcy odpowiadająca składce na ubezpieczenia emerytalne, rentowe i wypadkowe za zatrudnionego, na podstawie umowy zawartej między starostą właściwym dla siedziby spółdzielni a spółdzielnią może podlegać finansowaniu ze środków Funduszu Pracy w pełnej wysokości przez okres 24 miesięcy od dnia zatrudnienia oraz w połowie wysokości przez kolejne 12 miesięcy, do wysokości odpowiadającej miesięcznie wysokości składki, której podstawą wymiaru jest kwota minimalnego wynagrodzenia.",
+  "expected": [
+   "art. 12 ust. 3a => ustawa o spół socj (named)",
+   "art. 12 ust. 3a => ustawa o spół socj (named)",
+   "art. 4 ust. 1 => ustawa o spół socj (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77755CC71",
+  "text": "Stanowisko organów podatkowych, że możliwość jednoznacznego ustalenia dat i numerów faktur na podstawie prowadzonej przez skarżącą dokumentacji nie zmienia faktu, iż na dokumentach elektronicznego przelewu brak jest tych danych, jest w ocenie Spółki, przejawem nadmiernego formalizmu prawnego. Ponadto skarżąca podkreśliła, że Trybunał Konstytucyjny w wyroku z dnia 22 maja 2007 r., sygn. akt SK 36/06, orzekł, iż przepis art. 33b ust. 3 ustawy z dnia 8 stycznia 1993 r. o podatku od towarów i usług oraz o podatku akcyzowym (Dz. U. Nr 11, poz. 50 ze zm.) w zakresie, w jakim pozbawia podatnika dokonującego przedpłaty rolnikowi ryczałtowemu za nabywane produkty rolne, jest niezgodny z art. 64 ust. 1 i 3 w związku z art. 21 ust. 1, art. 31 ust. 3, art. 32 ust. 1 i art. 2 Konstytucji RP. Trybunał zauważył, iż art. 116 ust. 6 pkt 3 ustawy z dnia 11 marca 2004 r. zawiera analogiczną regulację prawną w stosunku do art. 33b ust. 3 ustawy z dnia 8 stycznia 1993 r., ale związany granicami skargi konstytucyjnej Trybunał nie mógł orzec w kwestii zgodności przepisów ustawy z dnia 11 marca 2004 r. z Konstytucją RP. Zdaniem Spółki, Trybunał Konstytucyjny uznał, iż ustawodawca przekroczył w tym wypadku konieczny i racjonalny pułap wymagań formalnych stawianych podatnikowi, który pragnie skorzystać z obniżenia kwoty podatku należnego o podatek naliczony.",
+  "expected": [
+   "art. 33b ust. 3 => uptu (named)",
+   "art. 64 ust. 1 => konstytucja (list)",
+   "art. 21 ust. 1 => konstytucja (list)",
+   "art. 31 ust. 3 => konstytucja (list)",
+   "art. 32 ust. 1 => konstytucja (list)",
+   "art. 2 => konstytucja (named)",
+   "art. 116 ust. 6 pkt 3 => ustawa z 2004-03-11 (named)",
+   "art. 33b ust. 3 => ustawa z 1993-01-08 (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7797877BE",
+  "text": "Organ interpretacyjny wskazał, że w przypadku, gdy na fakturze VAT RR dokumentującej nabycie od rolnika ryczałtowego zostaną zamieszczone dane identyfikujące dokument potwierdzający przekazanie częściowych wpłat na rachunek bankowy rolnika, a częściowa zapłata za zakupiony towar nastąpi z zachowaniem warunków określonych w art. 116 ust. 6 pkt 2 u.p.t.u., podatnik ma prawo do powiększenia kwoty podatku naliczonego o zryczałtowany zwrot podatku zawartego w wystawionej fakturze VAT RR oraz prawo do odliczenia od podatku należnego podatku naliczonego w rozliczeniu za okres rozliczeniowy dokonania wpłaty stosownej części należności. Biorąc powyższe pod uwagę, Dyrektor KIS stwierdził, że przepis art. 116 ust. 6 u.p.t.u. nie sprzeciwia się zwiększeniu u nabywcy produktów rolnych kwoty podatku naliczonego, o której mowa w art. 86 ust. 2 u.p.t.u., w odpowiedniej części zryczałtowanego zwrotu podatku w rozliczeniu za okres rozliczeniowy, w którym dokonano częściowej zapłaty należności rolnikowi ryczałtowemu. W rezultacie, jak wskazał organ interpretacyjny, Wnioskodawca może zwiększać kwotę podatku naliczonego, o której mowa w art. 86 ust. 2 u.p.t.u. o wartość zryczałtowanego zwrotu podatku - w odniesieniu do zaliczki - w rozliczeniu za okres rozliczeniowy, w którym dokonano zapłaty tej części należności za usługę rolniczą oraz za okres dokonania ostatniej końcowej płatności na rzecz rolnika ryczałtowego.",
+  "expected": [
+   "art. 116 ust. 6 pkt 2 => uptu (named)",
+   "art. 116 ust. 6 => uptu (named)",
+   "art. 86 ust. 2 => uptu (named)",
+   "art. 86 ust. 2 => uptu (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77A47A5AC",
+  "text": "oraz reguł 1 i 6 Ogólnych Reguł Interpretacji Nomenklatury Scalonej zawartych w załączniku nr 1 do Rozporządzenia Rady (EWG) nr 2658/87 w sprawie nomenklatury taryfowej i statystycznej oraz w sprawie Wspólnej Taryfy Celnej oraz Not Wyjaśniających do tej nomenklatury z dnia 30 maja 2008r. poprzez błędną wykładnię i niewłaściwe zastosowanie skutkujące przyjęciem, że przedmiotowy pojazd jest zasadniczo przeznaczony do przewozu osób (kod CN 8703), przy jednoczesnym nieuwzględnieniu dowodów świadczących o zasadniczym przeznaczeniu samochodu do przewozu towarów przemawiającego za klasyfikacją do CN 8704, co w konsekwencji doprowadziło do niewłaściwego uznania go za wyrób podlegający akcyzie oraz wydania decyzji o określeniu podstawy opodatkowania i zobowiązania podatkowego w podatku akcyzowym oraz 3) art. 122, art. 180, art. 187 § 1 O.p. w świetle art. 2 pkt 1 w zw. z poz. 59 załącznika nr 1 w zw. z art. 80 ust. 3 pkt 3 u.p.a. poprzez błędne ustalenie stanu faktycznego w zakresie koniecznym do zastosowania przepisów prawa materialnego w związku z fragmentaryczną, błędną i nielogiczną, sprzeczną z zasadami doświadczenia życiowego oraz wskazaniami wiedzy fachowej, daleką od obiektywizmu, niespójną i daleką od konsekwencji oceną dowodów zgromadzonych na okoliczność stanu pojazdu w chwili powstania ewentualnego obowiązku podatkowego. W związku z tym, zdaniem strony, należy uznać, że nie doszło do pełnego zebrania i rozpoznania materiału dowodowego, ustalenia faktycznego stanu i właściwości pojazdu oraz udowodnienia istnienia cech pojazdu, co skutkowało nieprawidłowym uznaniem, iż strona nabyła wewnątrzwspólnotowo samochód osobowy, a tym samym wkroczyła w obszar podlegający opodatkowaniu akcyzą.",
+  "expected": [
+   "art. 122 => op (list)",
+   "art. 180 => op (list)",
+   "art. 187 § 1 => op (named)",
+   "art. 2 pkt 1 => op (sentence)",
+   "art. 80 ust. 3 pkt 3 => upa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77B933460",
+  "text": "W związku z tym, że skarżący zarzuca Sądowi I instancji uchybienie w postaci niewłaściwej wykładni przepisów prawa materialnego, stan faktyczny przyjęty przez Sąd I instancji za podstawę rozstrzygnięcia w sprawie jest bezsporny i w rezultacie jest on wiążący dla Naczelnego Sądu Administracyjnego przy rozpoznawaniu skargi kasacyjnej. W ramach zarzutu naruszenia prawa materialnego skarżący podniósł błędną wykładnię, zarówno w znaczeniu językowym, jak i systemowym art. 26b ust. 3 w związku z art. 21 ust. 1 w związku z art. 26a ust. 1 ustawy o rehabilitacji zawodowej, polegającą na przyjęciu przez Sąd I instancji, że odesłanie zawarte w art. 26b ust. 3 ustawy o rehabilitacji do art. 21 ust.1 i 5 oraz art. 28 ust. 3 ustawy, nakazujące odpowiednie stosowanie zasad uregulowanych w odsyłanych przepisach przy ustalaniu zatrudnienia osób niepełnosprawnych i jego wskaźnika, pomija wyjątki uregulowane w ust. 2 do 5 art. 21 ustawy w sytuacji, gdy w art. 21 ust. 1 ustawy zastrzeżono ich zastosowanie na wypadek zaistnienia okoliczności wymienionych w ust. 2 - 5 art. 21 ustawy. Według wykładni przyjętej przez organy i zaakceptowanej przez Sąd I instancji, przy obliczaniu wskaźnika zatrudnienia osób niepełnosprawnych, uprawniającego do otrzymania przez pracodawcę dopłat z tytułu zatrudnienia osób niepełnosprawnych, należy wybiórczo stosować art. 21 ust. 1 i ust. 5 ustawy bez uwzględnienia regulacji zawartej w ust. 4, do których ustawodawca odsyła w ust.",
+  "expected": [
+   "art. 26b ust. 3 => ustawa o reha zawo (list)",
+   "art. 21 ust. 1 => ustawa o reha zawo (list)",
+   "art. 26a ust. 1 => ustawa o reha zawo (named)",
+   "art. 26b ust. 3 => ustawa o reha do art (named)",
+   "art. 21 ust.1 => ustawa o reha do art (pointer)",
+   "art. 28 ust. 3 => ustawa o reha do art (pointer)",
+   "art. 21 => ustawa o reha do art (pointer)",
+   "art. 21 ust. 1 => ustawa o reha do art (pointer)",
+   "art. 21 => ustawa o reha do art (pointer)",
+   "art. 21 ust. 1 => ustawa o reha do art (pointer)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77C9296DA",
+  "text": "ruch pojazdu nienormatywnego jest dozwolony pod warunkiem uzyskania zezwolenia na przejazd pojazdu nienormatywnego odpowiedniej kategorii, wydawanego, w drodze decyzji administracyjnej, przez właściwy organ, a w przypadku pojazdu nienormatywnego należącego do Sił Zbrojnych Rzeczypospolitej Polskiej pod warunkiem uzyskania zezwolenia wojskowego na przejazd drogowy, wydawanego przez właściwy organ wojskowy. Zaś ust. 2 art. 64 p.r.d. zabrania przewozu pojazdem nienormatywnym ładunków innych niż ładunek niepodzielny, z wyłączeniem pojazdów nienormatywnych do poruszania się na podstawie zezwoleń kategorii I lub II. Za przejazd po drogach publicznych pojazdów nienormatywnych bez zezwolenia, o którym mowa w art. 64 ust. 1 pkt 1, lub niezgodnie z warunkami określonymi dla tego zezwolenia, nakłada się karę pieniężną, w drodze decyzji administracyjnej, na podmiot wykonujący przejazd (art. 140aa ust. 1 i ust. 3 pkt 1 p.r.d.). W myśl art. 41 ust. 1 u.d.p. - obowiązującej w dacie dokonywania kontroli pojazdu Skarżącego, po drogach publicznych dopuszcza się ruch pojazdów o dopuszczalnym nacisku pojedynczej osi napędowej do 11,5 t, z zastrzeżeniem ust. 2 i ust. 3. Przy czym stosownie do art. 41 ust. 2 u.d.p. minister właściwy do spraw transportu ustala, w drodze rozporządzenia, wykaz: 1) dróg krajowych oraz dróg wojewódzkich, po których mogą poruszać się pojazdy o dopuszczalnym nacisku pojedynczej osi do 10 t, 2) dróg krajowych, po których mogą poruszać się pojazdy o dopuszczalnym nacisku pojedynczej osi do 8 t - mając na uwadze potrzebę ochrony dróg oraz zapewnienia ruchu tranzytowego.",
+  "expected": [
+   "art. 64 => prd (named)",
+   "art. 64 ust. 1 pkt 1 => prd (context)",
+   "art. 140aa ust. 1 => prd (named)",
+   "art. 41 ust. 1 => udp (named)",
+   "art. 41 ust. 2 => udp (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77CADD27D",
+  "text": "W oparciu o powyższe zarzuty skarżąca domagała się uchylenia zaskarżonego wyroku w całości i przekazania sprawy do ponownego rozpoznania sądowi pierwszej instancji. Dyrektor Izby Administracji Skarbowej w odpowiedzi na skargę kasacyjną wniósł o oddalenie skargi kasacyjnej wskazując, że zarzuty tej skargi są bezprzedmiotowe. Naczelny Sąd Administracyjny zważył, co następuje: Skarga kasacyjna nie zasługuje na uwzględnienie. Zgodnie z art. 183 § 1 p.p.s.a., Naczelny Sąd Administracyjny rozpoznaje sprawę w granicach skargi kasacyjnej, bierze jednak z urzędu pod rozwagę nieważność postępowania. W niniejszej sprawie nie występują przesłanki nieważności postępowania sądowoadministracyjnego enumeratywnie wyliczone w art. 183 § 2 p.p.s.a. W rozpoznawanej sprawie nie zachodzi żadna z przesłanek nieważności postępowania wymienionych w art. 183 § 2 p.p.s.a. Sprawa ta mogła być zatem rozpoznana przez Naczelny Sąd Administracyjny tylko w granicach zakreślonych w skardze kasacyjnej. W skardze kasacyjnej sformułowano zarzuty oparte na obu podstawach kasacyjnych, o których mowa w art. 174 p.p.s.a. Co do zasady w sytuacji, gdy w skardze kasacyjnej zarzucono naruszenie zarówno prawa materialnego, jak i naruszenie przepisów postępowania, w pierwszej kolejności należy ustosunkować się do zarzutów, które dotyczą naruszenia tych ostatnich przepisów.",
+  "expected": [
+   "art. 183 § 1 => ppsa (named)",
+   "art. 183 § 2 => ppsa (named)",
+   "art. 183 § 2 => ppsa (named)",
+   "art. 174 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D77CB1AED2",
+  "text": "Skarga jest bezzasadna i podlega oddaleniu (art.151 p.p.s.a.). IV.2.1. Bezzasadne są zarzuty skargi dotyczące wykładni art. 329a ustawy o cudzoziemcach. Zgodnie z tym przepisem, minister właściwy do spraw wewnętrznych, na wniosek Komendanta Głównego Policji, Szefa Agencji Bezpieczeństwa Wewnętrznego albo Szefa Służby Kontrwywiadu Wojskowego, wydaje decyzję o zobowiązaniu cudzoziemca do powrotu dotyczącą cudzoziemca, co do którego istnieje obawa, że może prowadzić działalność terrorystyczną lub szpiegowską, albo podejrzewanego o popełnienie jednego z tych przestępstw. Zgodnie z ust. 2 powołanego przepisu, decyzja, o której mowa w ust. 1, podlega natychmiastowemu przymusowemu wykonaniu. Należy dodać, że art. 329a u.o.c. został dodany na mocy art. 57 pkt 2 ustawy z dnia 10 czerwca 2016 r. o działaniach antyterrorystycznych (Dz.U z 2016 r., poz. 904). W świetle wykładni językowej, systemowej oraz celowościowej należy przyjąć, że w przepisie tym przewidziano dwie odrębne i niezależne podstawy wydania decyzji o zobowiązaniu cudzoziemca do powrotu. Pierwsza podstawa to istnienie obawy, że cudzoziemiec może prowadzić działalność terrorystyczną lub szpiegowską. Druga przyczyna wydania decyzji zobowiązującej do powrotu to stwierdzenie, że cudzoziemiec jest podejrzewany o popełnienie jednego z tych przestępstw (tj.",
+  "expected": [
+   "art.151 => ppsa (named)",
+   "art. 329a => ustawa o cudz (named)",
+   "art. 329a => uoc (named)",
+   "art. 57 pkt 2 => ustawa o dzia anty (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7828B8AA0",
+  "text": "Z postanowień przywołanego przepisu jednoznacznie wynika, że pod rządami Prawa budowlanego z 1974 roku do nakazania rozbiórki niezbędne było łączne spełnienie dwóch warunków to jest: a) wybudowanie obiektu budowlanego niezgodnie z przepisami, b) sprzeczność z postanowieniami planu zagospodarowania przestrzennego obowiązującego w dacie orzekania przez organy administracji. Oczywiście wybudowanie obiektu budowlanego niezgodnie z przepisami prawa powinno być rozważane szeroko. W każdym przypadku jednak zagadnieniem wstępnym jest ustalenie czy budowa konkretnego obiektu wymagała pozwolenia na budowę. W tym zakresie ustalenia dokonane przez organy administracji należy uznać za wyczerpujące. Ustalono bowiem, że budowa tego typu obiektu wymagała zgodnie z art.28 Prawa budowlanego z 1974 roku pozwolenia na budowę. Brak pozwolenia na budowę był naruszeniem przepisów obowiązujących w trakcie realizacji przedsięwzięcia, dlatego też faktem bezspornym jest, że w rozpatrywanym przypadku została spełniona pierwsza z przedstawionych wyżej przesłanek. Do nakazania rozbiórki obiektu niezbędne jest jednak ustalenie również sprzeczności z postanowieniami planu zagospodarowania przestrzennego obowiązującego w dacie orzekania przez organy administracji. W rozpatrywanym przypadku stwierdzono, że obowiązuje miejscowy ogólny plan zagospodarowania przestrzennego gminy i wsi S.",
+  "expected": [
+   "art.28 => pb (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D782BC2D2D",
+  "text": "– Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. z 2002r. nr 153, poz.1270 ze zm.) przyznanie prawa pomocy osobie fizycznej w zakresie całkowitym następuje gdy wnioskodawca wykaże, że nie jest w stanie ponieść jakichkolwiek kosztów postępowania (pkt 1), a w zakresie częściowym – gdy wykaże, że nie jest w stanie ponieść pełnych kosztów postępowania bez uszczerbku utrzymania koniecznego dla siebie i rodziny (pkt 2). Żądanie zwolnienia od kosztów sądowych i ustanowienia adwokata lub radcy prawnego jest wnioskiem o przyznanie prawa pomocy w zakresie całkowitym (art. 245 § 2 ww. ustawy.) Podkreślić należy, że prawo pomocy jest instytucją wyjątkową, stanowiącą odstępstwo od ogólnej zasadny odpłatności postępowania wyrażonej w art. 199 ww. ustawy. Może być więc przyznane na wniosek osób bardzo ubogich znajdujących się ze względu na różne zdarzenia życiowe w sytuacji, która nie pozwala im na poniesienie jakichkolwiek kosztów postępowania, lub gdy ich poniesienie byłoby związane z poniesieniem uszczerbku koniecznego dla wnioskującego i jego rodziny, tj. uniemożliwiłoby zaspokojenie najbardziej podstawowych potrzeb życiowych. Inicjatywa dowodowa zmierzająca do wykazania, iż zachodzą przesłanki pozytywne dla uwzględnienia wniosku spoczywa na wnioskodawcy.",
+  "expected": [
+   "art. 245 § 2 => ppsa (pointer)",
+   "art. 199 => ppsa (pointer)"
+  ]
+ },
+ {
+  "id": "CBOSA:D786F33FDF",
+  "text": "193 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. z 2012 r., poz. 270 ze zm., dalej jako: \"p.p.s.a.\"). Cofnięcie skargi kasacyjnej wiąże sąd, jednakże uznaje się cofnięcie skargi za niedopuszczalne, jeżeli zmierza ono do obejścia prawa lub spowodowałoby utrzymanie w mocy aktu lub czynności dotkniętych wadą nieważności. W rozpoznawanej sprawie nie wystąpiły okoliczności, które uzasadniałby uznanie cofnięcia skargi kasacyjnej za niedopuszczalne, wobec czego należało uznać powyższą czynność procesową za skuteczną. To z kolei obliguje Naczelny Sąd Administracyjny do umorzenia postępowania kasacyjnego. Naczelny Sąd Administracyjny orzekł jak w sentencji na podstawie art. 60 oraz art. 161 § 1 pkt 1 i § 2 w zw. z art. 193 p.p.s.a. O zwrocie uiszczonego wpisu od skargi kasacyjnej orzeczono na podstawie art. 232 § 1 pkt 1 i § 2 p.p.s.a.",
+  "expected": [
+   "art. 60 => ppsa (list)",
+   "art. 161 § 1 pkt 1 => ppsa (list)",
+   "art. 193 => ppsa (named)",
+   "art. 232 § 1 pkt 1 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7875D08F9",
+  "text": "prowadziłaby nie tylko do sprzeczności z celem ustawy podatkowej, w której opodatkowanie przychodów ze sprzedaży nieruchomości ma dotyczyć częstotliwego (w okresie 5 lat od nabycia) sprzedawania nieruchomości, przy jednoczesnym zwolnieniu przychodów uzyskiwanych z nieruchomości w związku z procesami wywłaszczeniowymi, ale również do godzenia w konstytucyjne zasady państwa prawa i równości wobec, gdyż stawiałaby w gorszej sytuacji od tych właścicieli (użytkowników wieczystych), którzy w procesie wywłaszczenia uzyskali odszkodowanie pieniężne od tych, którzy przyjęli odszkodowanie w formie nieruchomości zamiennej. 4. Skargę kasacyjną od ww. wyroku Wojewódzkiego Sądu Administracyjnego w Warszawie do Naczelnego Sądu Administracyjnego wniósł organ (reprezentowany przez pełnomocnika tj. radcę prawnego), który zaskarżył ten wyrok w całości. Sformułował również wniosek o jego uchylenie w całości i orzeczenie co do istoty sprawy ewentualnie o przekazanie sprawy do ponownego rozpoznania oraz o zasądzenie kosztów postępowania kasacyjnego. Zaskarżonemu wyrokowi zarzucono, że został wydany z naruszeniem prawa w rozumieniu art 174 pkt 1 i 2 p.p.s.a., polegającym na: - błędnej wykładni przepisów prawa materialnego tj. art. 21 ust. 1 pkt 29 u.p.d.o.f. poprzez błędne uznanie, że w stanie faktycznym opisanym we wniosku zwolnieniu od podatku dochodowego określonemu w tym przepisie podlegają przychody uzyskane ze zbycia nieruchomości uzyskanej w zamian za nieruchomość wywłaszczoną choć zbycie nie następuje na cele uzasadniające wywłaszczenie jak również nie następuje zbycie za odszkodowaniem przewidzianym w przepisach u.g.n.; - naruszeniu przepisów postępowania mających istotny wpływ na wynik sprawy tj. art. 146 § 1 w związku z art.",
+  "expected": [
+   "art 174 pkt 1 => ppsa (named)",
+   "art. 21 ust. 1 pkt 29 => updof (named)",
+   "art. 146 § 1 => updof (context)"
+  ]
+ },
+ {
+  "id": "CBOSA:D787DEF769",
+  "text": "Ewentualna konieczność utrzymania się przez pewien czas z minimalnych, określonych przez przepisy, środków, sama w sobie nie może więc uzasadniać wstrzymania wykonania zaskarżonego aktu. Sąd wskazuje, że ustawa z dnia 17 czerwca 1966 r. o postępowaniu egzekucyjnym w administracji (Dz.U. z 2017 r. poz. 1201 ze zm.; dalej: u.p.e.a.) określa zasady, jakie wiążą organ egzekucyjny przy prowadzeniu postępowania egzekucyjnego i dotyczącego zabezpieczenia należności. Wedle jednej z nich, organ egzekucyjny stosuje środki egzekucyjne, które prowadzą bezpośrednio do wykonania obowiązku, a spośród kilku takich środków - środki najmniej uciążliwe dla zobowiązanego (art. 7 § 2 u.p.e.a.). Kolejna zasada wynikająca z art. 8 - 10 u.p.e.a., wprowadza pewne ograniczenia, których celem jest zapewnienie zobowiązanemu określonych środków do egzystencji. Zgodnie z art. 9 § 1 u.p.e.a. wynagrodzenie ze stosunku pracy podlega egzekucji w zakresie określonym w przepisach ustawy z dnia 26 czerwca 1974 r. Kodeks pracy (tekst jednolity: Dz. U. z 2018 r., poz. 917; dalej: K.p.). Zgodnie z art. 87 K.p. egzekucja z wynagrodzenia za pracę będzie prowadzona tylko do wysokości połowy wynagrodzenia, przy czym, według art. 871 § 1 pkt 1 K.p., wolna od potrąceń jest kwota wynagrodzenia za pracę w wysokości minimalnego wynagrodzenia za pracę.",
+  "expected": [
+   "art. 7 § 2 => upea (named)",
+   "art. 8 => upea (named)",
+   "art. 9 § 1 => upea (named)",
+   "art. 87 => kp (named)",
+   "art. 871 § 1 pkt 1 => kp (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D78FBA4273",
+  "text": "Źródłem takiego upoważnienia nie jest natomiast regulamin, jako dokument statuujący powstanie stowarzyszenia zwykłego (por. wyroki Naczelnego Sądu Administracyjnego z 13 marca 2014 r. sygn. akt II OSK 2525/12, z 14 maja 2014 r. sygn. akt II OSK 2966/12, z 4 listopada 2014 r. sygn. akt II OSK 2086/13). W niniejszej sprawie wnoszący skargę kasacyjną pełnomocnik Stowarzyszenia nie załączył do akt sprawy pełnomocnictwa spełniającego powyższe wymogi, wobec czego został wezwany do jego nadesłania, w terminie 7 dni, pod rygorem odrzucenia skargi kasacyjnej. Jak wynika z akt sprawy pełnomocnik wezwanie odebrał 3 czerwca 2015 r. i w zakreślonym terminie braku w zakresie umocowania nie uzupełnił. Z tych względów i na podstawie art. 180 w związku z art. 58 § 1 pkt 5 i § 2 p.p.s.a. w związku z art. 193 p.p.s.a., Naczelny Sąd Administracyjny orzekł jak w sentencji postanowienia. O zwrocie wpisu Naczelny Sąd Administracyjny orzekł na podstawie art. 232 § 1 pkt 1 ustawy p.p.s.a.",
+  "expected": [
+   "art. 180 => ppsa (list)",
+   "art. 58 § 1 pkt 5 => ppsa (named)",
+   "art. 193 => ppsa (named)",
+   "art. 232 § 1 pkt 1 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7902EAD62",
+  "text": "z 2012 r., nr 270 ze zm., powoływanej dalej jako \"p.p.s.a.\") sprawowana jest w oparciu o kryterium zgodności z prawem. W związku z tym, zgodnie z art. 145 § 1 tejże ustawy, aby wyeliminować z obrotu prawnego akt wydany przez organ administracyjny, konieczne jest stwierdzenie, że doszło w nim do naruszenia przepisów prawa materialnego, bądź przepisów postępowania w stopniu mogącym mieć istotny wpływ na wynik sprawy, albo też do naruszenia przepisów prawa dającego podstawę do wznowienia postępowania albo stwierdzenia nieważności orzeczenia. W rozpoznawanej sprawie znajdują zastosowanie przepisy art. 28 ustawy z dnia 13 października 1998 r. o systemie ubezpieczeń społecznych (tekst jednolity: Dz. U. z 2009r., nr 205, poz. 1585 ze zm., powoływanej dalej jako: \"u.s.u.s.\"). Zgodnie z art. 28 ust. 1 u.s.u.s. należności z tytułu składek mogą być umarzane w całości lub w części przez Zakład, z uwzględnieniem ust. 2-4. Na podstawie ust. 2 powołanego przepisu należności z tytułu składek mogą być umarzane tylko w przypadku ich całkowitej nieściągalności, z zastrzeżeniem ust. 3a. Natomiast, w myśl ust. 3a art. 28 u.s.u.s. należności z tytułu składek na ubezpieczenia społeczne ubezpieczonych będących równocześnie płatnikami składek na te ubezpieczenia mogą być w uzasadnionych przypadkach umarzane pomimo braku ich całkowitej nieściągalności.",
+  "expected": [
+   "art. 145 § 1 => ustawa o syst ubez społ (pointer)",
+   "art. 28 => ustawa o syst ubez społ (named)",
+   "art. 28 ust. 1 => usus (named)",
+   "art. 28 => usus (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D791689071",
+  "text": "Wskazać należy, że przepis ten wprowadzony został w życie ustawą z dnia 27 lipca 2001 r. o zmianie ustawy o Policji, ustawy o działalności ubezpieczeniowej, ustawy - Prawo bankowe, ustawy o samorządzie powiatowym oraz ustawy - Przepisy wprowadzające ustawy reformujące administrację publiczną (Dz. U. z 2001 r. Nr 100, poz. 1084) i obowiązywał od dnia 19 października 2001 r. Skutkiem wyroku Trybunału była utrata z dniem 6 listopada 2018 r. (data publikacji w dzienniku urzędowym) mocy obowiązującej art. 115a ustawy o Policji, ale nie \"całego przepisu\", lecz w takim zakresie, w jakim określał on współczynnik ułamkowy 1/30 uposażenia policjanta jako podstawę ustalenia wysokości ekwiwalentu za niewykorzystany urlop. Podkreślić należy, że zgodnie z art. 190 Konstytucji Rzeczypospolitej Polskiej orzeczenia Trybunału Konstytucyjnego mają moc powszechnie obowiązującą i są ostateczne (ust. 1). Orzeczenia Trybunału Konstytucyjnego w sprawach wymienionych w art. 188 podlegają niezwłocznemu ogłoszeniu w organie urzędowym, w którym akt normatywny był ogłoszony. Jeżeli akt nie był ogłoszony, orzeczenie ogłasza się w Dzienniku Urzędowym Rzeczypospolitej Polskiej \"Monitor Polski\" (ust. 2). Orzeczenie Trybunału Konstytucyjnego wchodzi w życie z dniem ogłoszenia, jednak Trybunał Konstytucyjny może określić inny termin utraty mocy obowiązującej aktu normatywnego.",
+  "expected": [
+   "art. 115a => ustawa o poli (named)",
+   "art. 190 => konstytucja (named)",
+   "art. 188 => konstytucja (context)"
+  ]
+ },
+ {
+  "id": "CBOSA:D793B17677",
+  "text": "184 kodeksu postępowania administracyjnego oraz stanowisko orzecznictwa organ stwierdził, że prokurator ma prawo do udziału w każdym stadium postępowania dla zapewniania zgodności z prawem co do przebiegu postępowania i wydanego rozstrzygnięcia. Jeśli więc strona nie jest zainteresowana wniesieniem odwołania od decyzji organu I instancji, to - ze względu na wskazany wyżej cel działania prokuratora - dopuszczalne jest wniesienie odwołania przez niego. Prokurator Okręgowy w Z. złożył skargi na opisane wyżej decyzje organu II instancji wnosząc o ich uchylenie - oraz uchylenie utrzymanych nimi w mocy decyzji organu I instancji - jako wydanych z naruszeniem przepisów art. 120, art. 122, art. 187 § 1, art. 191, art. 208 § 1, art. 210 § 4, art. 233 § 1 Ordynacji podatkowej, przepisów działu 2 i 5 Wspólnej Taryfy Celnej, przepisu art. 6 ust.1 lit. a Rozporządzenia AA/E/ nr 1774/2002 Parlamentu Europejskiego i Rady z 3 października 2002r., przepisu art. 5 ust. 2 ustawy z 27 sierpnia 2003 r. o weterynaryjnej kontroli granicznej i w konsekwencji przyjęciem błędnego stanowiska, iż importowany towar nie nadaje się do spożycia przez ludzi i spełnia wymagania klasyfikacji do kodu 05119990. W uzasadnieniu skargi strona skarżąca podniosła, iż zasadnicze znaczenie w niniejszej sprawie ma kwestia prawidłowości klasyfikacji taryfowej towaru w nawiązaniu do stanu tegoż towaru, a w tym zakresie organy celne nie zebrały pełnego materiału, zaś odnośnie materiału zebranego dokonały wadliwej oceny.",
+  "expected": [
+   "art. 120 => op (list)",
+   "art. 122 => op (list)",
+   "art. 187 § 1 => op (list)",
+   "art. 191 => op (list)",
+   "art. 208 § 1 => op (list)",
+   "art. 210 § 4 => op (list)",
+   "art. 233 § 1 => op (named)",
+   "art. 6 ust.1 lit. a => op (context)",
+   "art. 5 ust. 2 => ustawa o wete kont gran (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D795FB2B38",
+  "text": "wniosła o jej oddalenie, podtrzymując swoje dotychczasowe stanowisko w sprawie. Stanowisko to podtrzymała także w piśmie z dnia 10.03.2012r. Naczelny Sąd Administracyjny zważył, co następuje: Skarga kasacyjna nie ma usprawiedliwionych podstaw i dlatego podlega oddaleniu. 8. Jak wynika z treści art. 215 § 1 O.p., organ podatkowy może, z urzędu lub na żądanie strony, prostować w drodze postanowienia błędy rachunkowe oraz inne oczywiste omyłki w wydanej przez ten organ decyzji. Przepis ten zatem przewiduje możliwość sprostowania błędów rachunkowych oraz oczywistych omyłek w wydanej decyzji, nie określa jednak, podobnie jak inne przepisy O.p., pojęć \"błąd rachunkowy\" i \"oczywista omyłka\". Przyjmuje się, że błędem rachunkowym w rozumieniu art.215 § 1 O.p. jest omyłka w działaniu matematycznym, którą wprowadzono do decyzji, a jednocześnie za błąd taki nie można uznać wadliwych wyliczeń zawartych w dowodach, które przyjęto za podstawę ustaleń faktycznych decyzji /por.: J.Zimmermann \"Ordynacja podatkowa. Komentarz\" s.237; M.Masternak w: B.Brzeziński, M.Kalinowski, M.Masternak, A.Olesińska \"Ordynacja podatkowa. Komentarz\" Toruń 2002, s.713/. Jeśli zaś chodzi o oczywistą omyłką, to mogą nią być w szczególności różnego rodzaju drobne błędy pisarskie, przeoczenia, zły dobór słów.",
+  "expected": [
+   "art. 215 § 1 => op (named)",
+   "art.215 § 1 => op (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D798732F01",
+  "text": "Natomiast trudne do odwrócenia skutki mogą być zarówno prawne, jak i faktyczne. Rodzaj i zakres wystąpienia tych skutków musi być oceniony na podstawie obowiązującego prawa oraz sytuacji faktycznej, w jakiej znalazła się strona obciążona obowiązkami określonymi w decyzji. Dokonując oceny złożonego wniosku w okolicznościach przedmiotowej sprawy Sąd stwierdził, że skarżący nie uprawdopodobnił, że zachodzą ustawowe przesłanki wstrzymania wykonania decyzji. Zatrzymanie prawa jazdy, w świetle przepisów ustawy z dnia 5 stycznia 2011 r. o kierujących pojazdami (Dz. U. z 2015 r. poz. 155), oznacza, że ulegają wprawdzie zawieszeniu uprawnienia do kierowania pojazdami określonej kategorii (zob. art. 3 ust. 1 pkt 1, art. 4 ust. 1 pkt 1, art. 5 ust. 1, art. 6), jednak jest to tylko zwykła konsekwencja takiej decyzji. Samoistnie nie wynikają z niej żadne inne dolegliwości. Zatem skarżący zobligowany był do uprawdopodobnienia, że wykonanie zaskarżonej decyzji wywoła skutki określone w art. 61 § 3 P.p.s.a., co jednak nie zostało uczynione. Jako taki skutek z pewnością nie można potraktować braku możliwości prowadzenia pojazdów kat. B w kraju i za granicą. W takiej sytuacji, wobec braku uprawdopodobnienia możliwości wystąpienia przed zakończeniem postępowania sądowego okoliczności określonych w dyspozycji art.",
+  "expected": [
+   "art. 3 ust. 1 pkt 1 => ustawa o kier poja (context)",
+   "art. 4 ust. 1 pkt 1 => ustawa o kier poja (context)",
+   "art. 5 ust. 1 => ustawa o kier poja (context)",
+   "art. 6 => ustawa o kier poja (context)",
+   "art. 61 § 3 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D79B722FA1",
+  "text": "1 pkt 1 lit. a) w zw. z art. 1a ust. 1 pkt 3 u.p.o.l. wyraźnie wynika, że stawkę podatkową w podatku od nieruchomości dla gruntów związanych z prowadzeniem działalności gospodarczej stosuje się̨ wyłącznie do gruntów związanych z prowadzeniem działalności gospodarczej, przez które - zgodnie z ustawową definicją legalną - rozumie się grunty będące w posiadaniu przedsiębiorcy lub innego podmiotu prowadzącego działalność gospodarczą, a nie grunty zajęte na prowadzenie działalności gospodarczej, o których stanowi art. 2 ust. 2 ustawy o podatkach i opłatach lokalnych, a niebędące w posiadaniu przedsiębiorcy lub innego podmiotu prowadzącego działalność gospodarczą w znaczeniu nadanym posiadaniu w art. 336 Kodeksu cywilnego; e) naruszenie art. 4 ustawy z dnia 25 lipca 2002 r. - Prawo o ustroju sądów administracyjnych (Dz. U. z 2019 r., poz. 2167 ze zm.) nakazującego wydawanie wyroków przez sądy administracyjne na podstawie przepisów Konstytucji RP i ustaw, a także naruszenie art. 84 i art. 217 Konstytucji Rzeczypospolitej Polskiej zezwalających na obciążenie podatnika podatkiem wynikającym wyłącznie z przepisów ustaw, z pominięciem treści art. 1a ust. 1 pkt 3 u.p.o.l.; f) naruszenie art. 2a O.p.",
+  "expected": [
+   "art. 1a ust. 1 pkt 3 => upol (named)",
+   "art. 2 ust. 2 => ustawa o poda i opła (named)",
+   "art. 336 => kc (named)",
+   "art. 4 => praw o ustr sądó (named)",
+   "art. 84 => konstytucja (list)",
+   "art. 217 => konstytucja (named)",
+   "art. 1a ust. 1 pkt 3 => upol (named)",
+   "art. 2a => op (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A296A16D",
+  "text": "Tym samym również suma informacji prostych, w zależności od wiążącej się z ich pozyskaniem wysokości nakładów jakie musi ponieść organ, czasochłonności, liczby zaangażowanych pracowników - może być traktowana jako informacja przetworzona (v. wyroki NSA: z dnia 5 marca 2015 r., sygn. akt I OSK 863/14; z dnia 4 sierpnia 2015 r., sygn. akt I OSK 1645/14; z dnia 9 sierpnia 2011 r., sygn. akt I OSK 977/11; orzeczenia.nsa.gov.pl). Organ wykazał w zaskarżonej decyzji, że żądane informacje w postaci pytań ze wszystkich egzaminów jakie zostały przeprowadzone w sesji zimowej oraz letniej w roku akademickim 2017/2018 w Szkole Głównej Handlowej w [...] na studiach stacjonarnych stanowią informację publiczną przetworzoną w rozumieniu przepisu art. 3 ust. 1 pkt 1 u.d.i.p. Rektor wskazał w decyzji, że pytania przechowywane są w dokumentacji wykładowców, dokumentacja ta jest rozproszona po całym kampusie SGH, a pytania nie są przepisywane do protokołów egzaminacyjnych. Podał nadto, że zestawów pytań na studiach stacjonarnych jest co najmniej kilkaset, a w SGH nie ma stałego zestawu przedmiotów, które musi zrealizować w danym roku akademickim student. Rektor wskazał przy tym, że na ofertę dydaktyczną tylko na studiach pierwszego stopnia składa się około 500 przedmiotów, które kończą się egzaminem pisemnym.",
+  "expected": [
+   "art. 3 ust. 1 pkt 1 => udip (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A342AFC0",
+  "text": "Stosownie zatem do zacytowanej normy przejściowej zawartej w powyższym przepisie, w rozpatrywanej sprawie, w której dług celny powstał w dniu przyjęcia zgłoszenia celnego, tj. [...] sierpnia 2001 r., zastosowanie znajdują przepisy ustawy z 9 stycznia 1997 r. – Kodeks celny (Dz. U. Nr 75 z 2001 r., poz. 802 ze zm.). Podstawę materialno-prawną zaskarżonego orzeczenia stanowi przepis art. 85 § 1 Kodeksu celnego, w myśl którego należności celne przywozowe są wymagalne według stanu towaru i jego wartości celnej w dniu przyjęcia zgłoszenia celnego i według stawek w tym dniu obowiązujących, jak również art. 23 § 1 Kodeksu celnego, zgodnie z którym, wartością celną towarów jest wartość transakcyjna, to znaczy cena faktycznie zapłacona lub należna za towar sprzedany w celu przywozu na polski obszar celny ustalana, o ile jest to konieczne, z uwzględnieniem art. 30 i art. 31 tej ustawy. Jako cenę faktycznie zapłaconą lub należną zdefiniowano w art. 23 § 9 Kodeksu celnego całkowitą kwotę płatności dokonaną lub mającą zostać dokonaną przez kupującego wobec lub na korzyść sprzedawcy za przywożone towary i obejmującą wszystkie płatności dokonane lub mające być dokonane jako warunek sprzedaży towarów kupującemu albo płatności dokonane lub mające być dokonane przez kupującego osobie trzeciej celem spełnienia zobowiązań sprzedawcy. Płatność może zostać dokonana w formie przelewu pieniężnego lub za pomocą innych form zapłaty bezpośrednio lub pośrednio.",
+  "expected": [
+   "art. 85 § 1 => kodeks celn (named)",
+   "art. 23 § 1 => kodeks celn (named)",
+   "art. 30 => kodeks celn (pointer)",
+   "art. 31 => kodeks celn (pointer)",
+   "art. 23 § 9 => kodeks celn (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A546C525",
+  "text": "2b ustawy o utrzymaniu czystości i porządku w gminach należy interpretować następująco: przedsiębiorca, który otrzyma zezwolenie na odbieranie niesegregowanych odpadów komunalnych, zobowiązany jest z mocy prawa odbierać wszystkie selektywnie zebrane odpady komunalne, w tym wymienione w tym przepisie odpady powstające w gospodarstwach domowych. Wniosek o zbadanie opisanych w skardze aktów (\"Planu gospodarki Odpadami dla Gminy P.\" oraz Zarządzenia nr [...] Prezydenta Miasta P. z dnia [...] marca 2006r. w sprawie wymagań, jakie powinien spełniać przedsiębiorca ubiegający się o uzyskanie zezwolenia na świadczenie usług w zakresie odbierania odpadów komunalnych od właścicieli nieruchomości) pod kątem ich zgodności z prawem skarżąca wywiodła z przepisu art. 134 § 1 i 135 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. Nr 153, poz. 1270 ze zm. – dalej Ppsa), żądanie to bowiem mieści się w granicach sprawy. W odpowiedzi na skargę organ wniósł o jej oddalenie podtrzymując stanowisko zawarte w zaskarżonej decyzji oraz wskazując, iż skarżąca nie podniosła żadnych argumentów, które mogłyby wpłynąć na zmianę decyzji. Na rozprawie w dniu 18 listopada 2009 r. pełnomocnik skarżącej podtrzymał skargę oraz oświadczył, iż zaskarżył uchwałę Rady Miasta P.",
+  "expected": [
+   "art. 134 § 1 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A661FB24",
+  "text": "Wojewódzki Sąd Administracyjny w Bydgoszczy odmówił skarżącym przyznania prawa pomocy w zakresie całkowitym. W dniu 21 maja 2015 r. skarżący wnieśli kolejny wniosek o przyznanie prawa pomocy w zakresie całkowitym. Wojewódzki Sąd Administracyjny w Bydgoszczy zważył, co następuje: Zgodnie z art. 243 § 1 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi - zwanej dalej \"p.p.s.a.\", prawo pomocy może być przyznane stronie na jej wniosek złożony przed wszczęciem postępowania lub w toku postępowania. W postanowieniu Naczelnego Sądu Administracyjnego w Warszawie z dnia 17 października 2012 r. sygn. akt I OZ 776/12 wskazano, że \"przez określenie \"tok postępowania\", zawarte w art. 243 § 1 p.p.s.a. należy rozumieć tok postępowania sądowoadministracyjnego od chwili jego wszczęcia do prawomocnego zakończenia. Samo wystąpienie przez stronę z wnioskiem o przyznanie prawa pomocy nie wstrzymuje biegu terminu do wniesienia środka zaskarżenia. Stwierdzenie prawomocności orzeczenia kończącego postępowanie oznacza, że sprawa sądowoadministracyjna nie jest już sprawą rozpoznawaną przez sąd\". Postępowanie z wniosku G. i S. P. o wymierzenie Wojewodzie [...] grzywny zostało prawomocnie zakończone.",
+  "expected": [
+   "art. 243 § 1 => ppsa (named)",
+   "art. 243 § 1 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A802F900",
+  "text": "Zgodnie bowiem z treścią art. 220 § 1 p.p.s.a., sąd nie podejmie żadnej czynności na skutek pisma, od którego nie zostanie uiszczona należna opłata. W myśl z kolei art. 230 p.p.s.a. od pism wszczynających postępowanie przed sądem administracyjnym, w tym od skargi, pobiera się wpis. Skarga, jako pierwsze pismo strony w postępowaniu sądowym powinna nadto spełniać określone wymagania, o których mowa między innymi w art. 47 § 1 p.p.s.a. Przepis ten przewiduje, że do pisma strony należy dołączyć jego odpisy i odpisy załączników dla doręczenia ich stronom. Nieuzupełnienie w wyznaczonym terminie braków formalnych skargi oraz nieuiszczenie wpisu stwarza podstawę do odrzucenia skargi (art. 220 § 3 p.p.s.a. i art. 58 § 1 pkt 3 p.p.s.a. ). Jak wynika ze zwrotnego potwierdzenia odbioru, wskazane wezwania w dniu [...] r. odebrała jako dorosły domownik - żona skarżącego M. S., która zobowiązała się oddać przesyłkę adresatowi. W świetle przepisu art. 72 p.p.s.a. korespondencję sądową należało uznać za skutecznie doręczoną. Oznacza to, że wyznaczony termin do uzupełnienia braków upłynął w dniu [...] r. Skarżący mimo prawidłowego wezwania, z jednoczesnym pouczeniem o konsekwencjach prawnych niedokonania powyższych czynności, należnej opłaty sądowej nie uiścił i nie złożył odpisu skargi.",
+  "expected": [
+   "art. 220 § 1 => ppsa (named)",
+   "art. 230 => ppsa (named)",
+   "art. 47 § 1 => ppsa (named)",
+   "art. 220 § 3 => ppsa (named)",
+   "art. 58 § 1 pkt 3 => ppsa (named)",
+   "art. 72 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A8350EB9",
+  "text": "przesyłką pocztową pod adres wskazany przez niego w skardze. Przesyłka była awizowana w dniu [...] lipca 2004 r. i powtórnie w dniu [...] lipca 2004 r. Zawiadomienie pozostawiono w drzwiach mieszkania adresata. Nie podjęta przesyłka została zwrócona Wojewódzkiemu Sądowi Administracyjnemu w Krakowie w dniu [...] lipca 2004. Stosownie do treści przepisu art. 73 w zw. z art. 65 par. 2 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. Nr 153, poz. 1270) doręczenie zostało prawidłowo dokonane w dniu [...] lipca 2004 r. W wezwaniu zostało zamieszczone pouczenie, iż niewskazanie wartości przedmiotu zaskarżenia w terminie tygodniowym od daty doręczenia pisma spowoduje odrzucenie skargi na podstawie przepisu art. 58 par. 1 pkt 3 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. Nr 153, poz. 1270). Termin do podania wartości przedmiotu zaskarżenia upłynął w dniu [...] lipca 2004 r. Skarżący nie wskazał wartości przedmiotu zaskarżenia. Z tego względu skargę odrzucono na podstawie przepisu art. 58 par. 1 pkt 3 i l par. 3 ustawy z dnia 30 sierpnia 2002 r. Prawo o postępowaniu przed sądami administracyjnymi (Dz. U. Nr 153, poz. 1270).",
+  "expected": [
+   "art. 73 => ppsa (list)",
+   "art. 65 => ppsa (named)",
+   "art. 58 => ppsa (named)",
+   "art. 58 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "CBOSA:D7A93626EF",
+  "text": "Niedostarczenie kopii pisma uniemożliwia Sądowi doręczenie jego uczestnikowi, który posiada uprawnienia do wypowiadania się w sprawie, również na temat stanowiska zajętego przez skarżącego w złożonym piśmie (skardze). Niespełnienie warunku formalnego powoduje zatem niemożność uzyskania stanowiska innych stron, co z kolei łamie zasadę równości stron w postępowaniu przed Sądem. Zgodnie z uchwałą podjętą przez skład siedmiu sędziów Naczelnego Sądu Administracyjnego z dnia 18 grudnia 2013 r., sygn. akt I OPS 13/13, niedołączenie przez skarżącego wymaganej liczby odpisów skargi i odpisów załączników, zgodnie z art. 47 § 1 p.p.s.a., jest brakiem formalnym skargi, o którym mowa w art. 49 § 1 w związku z art. 57 § 1 p.p.s.a., uniemożliwiającym nadanie skardze prawidłowego biegu, który nie może być usunięty przez sporządzenie odpisów skargi przez sąd. Pismami z dnia 19 listopada 2014 r., doręczonymi w dniu 27 listopada 2014 r., przesłano do L. W. odpis zarządzenia Przewodniczącego Wydziału VII o wezwaniu do uiszczenia wpisu sądowego w kwocie 200 zł, w terminie siedmiu dni, pod rygorem odrzucenia skargi oraz wezwano do nadesłania 1 egzemplarza odpisu skargi, poświadczonego za zgodność z oryginałem lub własnoręcznie podpisanego, również zakreślając siedmiodniowy termin, pod rygorem odrzucenia skargi.",
+  "expected": [
+   "art. 47 § 1 => ppsa (named)",
+   "art. 49 § 1 => ppsa (list)",
+   "art. 57 § 1 => ppsa (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_P_000152_2013_Uz_2013-11-28_001",
+  "text": "Porozumieniem można zmienić każdą umowę o pracę, w każdym czasie i każdemu pracownikowi. Aby porozumienie było wiążące, obydwie strony muszą na nie przystać (zgodne oświadczenie woli obu stron). Pracownik musi wyrazić zgodę na zawarcie porozumienia, inaczej nie jest ono skuteczne. Zawarcie porozumienia pogarszającego warunki pracy lub płacy jest wiążące dla obu stron. Dlatego też strony nie mogą swobodnie zmienić zdania i wycofać się z zawartego porozumienia. W szczególności zaś pracownik, który podpisał porozumienie zmieniające, nie ma możliwości dowolnego odwołania swojego oświadczenia. Odwołanie oświadczenia woli, które zostało złożone pracodawcy, może być bowiem skuteczne tylko wówczas, gdy doszło do niego jednocześnie ze złożonym oświadczeniem lub wcześniej (art. 61 KC). W związku z tym późniejsza zmiana stanowiska przez pracownika, który najpierw zgodził się na pogorszenie warunków pracy lub płacy, a następnie uznał, że jest to dla niego niekorzystne, nie jest wiążąca dla pracodawcy. Może on nie zgodzić się na ponowną zmianę warunków pracy lub płacy, uznając, że te określone w porozumieniu zmieniającym pozostają w mocy. Pracownik mógłby jedynie próbować uchylić się od skutków swego oświadczenia przez powołanie się na jego wady. W takim przypadku oceny skuteczności takiego odwołania należy dokonywać na podstawie przepisówkodeksu cywilnegoregulujących wady oświadczenia woli (art.",
+  "expected": [
+   "art. 61 => kc (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_P_000230_2012_Uz_2013-04-10_001",
+  "text": "stan zatrudnienia na 1.09.2012 r. i 31.12. 2012 r. (w tym kopalni wS.) zmian zatrudnienia od 1.09.2012 r. i 31.12.2012 r. (w tym kopalni wS.) ani też nie zaprzeczył prawidłowości danych podanych w tych dokumentach zatem po myśliart. 230 kpcSąd uznał te fakty za przyznane, że pozwana w okresie od 1.09.2012 r. do 31.12.2012 r. rozwiązała stosunki pracy z 7 pracownikami (112-105) Przyjmując liczbę 112 za 100% zatrudnienia, to 10 % tej liczby to 11,2 zatrudnionych. 7 osób to mniej niż 10 % (11,2). Zatem brak podstaw do przyjęcia, iż u strony pozwanej doszło do zwolnień z przyczyn, o których mowa w art. 1 ust. 1 pkt 2 cyt. ustawy z 13.03.2013 r., co skutkowałoby nabyciem przez powoda prawa do odprawy pieniężnej, określonej art. 8 cyt. ustawy z 13.03.2003 r.Co prawda powód w pozwie nie wskazał podstawy prawnej żądania, ale z uzasadnienia pozwu wynika, że swoje roszczenie wywodził z art. 8 ustawy z 13.03.2003 r.( zestawienie zwolnionych pracowników-k. 4).Przy tym okazało się, że powołując się na grupowe zwolnienia powód wskazał niedokładne dane co do zwalnianych osób, co czyni zestawienie – k. 4 za niewiarygodne.Bezsporne w sprawie było, że pismem z 30.08.2012 r. pozwana zawiadomiła powoda o rozwiązaniu umowy o pracę zawartej na czas określony, z zachowaniem dwutygodniowego okresu wypowiedzenia ze skutkiem na 15.09.2012 r.",
+  "expected": [
+   "art. 230 => kpc (named)",
+   "art. 1 ust. 1 pkt 2 => ustawa z 2013-03-13 (named)",
+   "art. 8 => ustawa z 2003-03-13 (named)",
+   "art. 8 => ustawa z 2003-03-13 (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_P_000271_2012_Uz_2013-03-29_001",
+  "text": "300 kp) Mając powyższe na względzie orzeczono jak w sentencji. O kosztach procesu, stanowiących w tym przypadku koszty zastępstwa procesowego, orzeczono na podstawieart. 98 kpc, wysokość kosztów zastępstwa ustalając w oparciu orozporządzenie Ministra Sprawiedliwości z dnia 28 września 2002 roku w sprawie opłat za czynności radców prawnych oraz ponoszenia przez Skarb Państwa kosztów pomocy prawnej udzielonej przez radcę prawnego ustanowionego z urzędu( DZ U z dnia 3 października 2002 roku nr 163, poz. 1349ze zmianami) Koszty sądowe od strony pozwanej zasądzono na podstawieart. 113 ustawy z dnia 28 lipca 2005r. o kosztach sądowych w sprawach cywilnych(Dz. U. Nr 167, poz. 1398 ze zmianami) , wysokość opłaty ustalając na podstawie art. 13 powołanej ustawy o kosztach. Punkt IV wyroku jest wyrazem dyspozycjiart. 4772§1 kpc. 1Art. 45.§ 2. Sąd pracy może nie uwzględnić żądania pracownika uznania wypowiedzenia za bezskuteczne lub przywrócenia do pracy, jeżeli ustali, że uwzględnienie takiego żądania jest niemożliwe lub niecelowe; w takim przypadku sąd pracy orzeka o odszkodowaniu. § 3. Przepisu § 2 nie stosuje się do pracowników, o których mowa w art. 39 i 177, oraz w przepisach szczególnych dotyczących ochrony pracowników przed wypowiedzeniem lub rozwiązaniem umowy o pracę, chyba że uwzględnienie żądania pracownika przywrócenia do pracy jest niemożliwe z przyczyn określonych w art.",
+  "expected": [
+   "art. 98 => kpc (named)",
+   "art. 113 => ustawa o kosz (named)",
+   "art. 13 => ustawa o kosz (named)",
+   "art. 4772 §1 => kpc (named)",
+   "art. 39 => kpc (context)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_U_000304_2013_Uz_2013-09-13_001",
+  "text": "o świadczeniach pieniężnych z ubezpieczenia społecznego w razie choroby i macierzyństwa(tekst jednolity Dz. U. z 2010 r. Nr 77 poz. 512 z p. zm.) – ubezpieczony wykonujący w okresie pobierania świadczenia rehabilitacyjnego pracę zarobkową w sposób niezgodny z celem tego świadczenia traci prawo do świadczenia rehabilitacyjnego za cały okres tego świadczenia.Art. 18 ust. 1 i 2 cyt. ustawy z 25 czerwca 1999 r.stanowi, że świadczenie rehabilitacyjne przysługuje ubezpieczonemu, który po wyczerpaniu zasiłku chorobowego jest nadal niezdolny do pracy a dalsze leczenie lub rehabilitacja lecznicza rokują odzyskanie zdolności do pracy. Świadczenie rehabilitacyjne przysługuje przez okres niezbędny do przywrócenia zdolności do pracy , nie dłużej jednak niż przez 12 miesięcy. Art. 84 ust. 1 ustawy z dnia 13 października 1998 r. o systemie ubezpieczeń społecznych(tekst jednolity Dz. U. z 2009 r. Nr 205 poz. 1585 z p. zm.) stanowi, że osoba która pobrała nienależne świadczenie z ubezpieczeń społecznych, obowiązana jest do jego zwrotu wraz z odsetkami, w wysokości i na zasadach określonych przepisami prawa cywilnego. W zasadzie bezsporne było, że: - powódka, po wyczerpaniu okresu zasiłkowego, złożyła wniosek o przyznanie jej świadczenia rehabilitacyjnego albowiem była nadal niezdolna do pracy z powodu choroby, - organ rentowy uwzględnił wniosek powódki i decyzją z dnia 30 kwietnia 2009 r.",
+  "expected": [
+   "Art. 18 ust. 1 => ustawa z 1999-06-25 (named)",
+   "Art. 84 ust. 1 => ustawa o syst ubez społ (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_U_000394_2012_Uz_2013-01-30_001",
+  "text": "512) - zasiłek chorobowy przysługuje ubezpieczonemu, który stał się niezdolny do pracy z powodu choroby w czasie trwania ubezpieczenia społecznego. Zasiłek chorobowy przysługuje za okres trwania niezdolności do pracy z powodu choroby nie dłużej jednak niż przez 182 dni (art. 8 cyt. ustawy z 25.06.1999r.) Prawidłowość orzekania o czasowej niezdolności do pracy z powodu choroby oraz wystawianie zaświadczeń lekarskich podlega kontroli, którą wykonują lekarze orzecznicy ZUS. Jeżeli po analizie dokumentacji medycznej i po przeprowadzeniu badania ubezpieczonego lekarz orzecznik ZUS określi wcześniejszą datę ustania niezdolności do pracy niż orzeczone w zaświadczeniu lekarskim, za okres od tej daty zaświadczenie lekarskie traci ważność (art. 59 ust. 1 i 7 cyt. ustawy z 25.06.1999r.). Bezsporne w sprawie było, żeJ. W.była niezdolna do pracy. Sporne pozostawało, czy stan jej zdrowia uzasadniał wydanie zaświadczenia lekarskiego na okres od 9.07.2012r. do 31.07.2012r., czy też niezdolność do pracy ustała 24.07.2012r. Lekarz orzecznik ZUS ustalił, że niezdolność do pracy ubezpieczonej ustała z dniem 24.07.2012r. Biegły sądowy specjalista endokrynolog ustalił natomiast, że od 25.07.2012r. do 31.07.2012r. ubezpieczona nie była zdolna do pracy z powodu choroby a lekarz orzecznik ZUS zbyt optymistycznie przyjął krótszy czas niezdolności do pracy po zabiegu operacyjnym i nie dostrzegł wpływu niedoczynności pooperacyjnej tarczycy i przytarczyc na wydłużenie tego okresu.",
+  "expected": [
+   "art. 8 => ustawa z 1999-06-25 (named)",
+   "art. 59 ust. 1 => ustawa z 1999-06-25 (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150002021_IV_U_000533_2012_Uz_2013-05-27_001",
+  "text": "opinia biegłego- pierwotna i uzupełniająca- k. 165. Sąd zważył: Odwołanie jest bezzasadne. Zgodnie zart. 3 ust.1 pkt 1 ustawy z 30.10.2002 r. o ubezpieczeniu społecznym z tytułu wypadków przy pracy i chorób zawodowych(tekst jednolity Dz. U. z 2009 r. nr 167 poz. 1322) z tytułu wypadku przy pracy przysługuje zasiłek chorobowy z ubezpieczenia wypadkowego w wysokości 100 % podstawy wymiaru (art. 9ust, 1 cyt.ustawy z 30.10.2002 r.). Świadczenia z ubezpieczenia wypadkowego nie przysługują ubezpieczonemu, gdy wyłączną przyczyną wypadku było udowodnione naruszenie przez ubezpieczonego przepisów dotyczących ochrony życia i zdrowia, spowodowane przez niego umyślnie lub wskutek rażącego niedbalstwa (art. 21 ust.1 cyt. ustawy z 30.10.2002 r.). Wbrew stanowisku organu rentowego ujętego w karcie wypadku nr(...)z 14.06.2011 r.- zdarzenie z 4.02.2011 r. spełnia ustawowe przesłanki wypadku przy pracy określone w art. 3 ust.3 pkt 8 cyt. ustawy z 30.10.2002 r. Zaistniały łącznie trzy przesłanki: nagłość zdarzenia, przyczyna zewnętrzna powodująca uraz związek z pracą (działalnością gospodarczą). Organ rentowy po myśliart. 6 kcnie wykazał istnienia przyczyny wewnętrzna, tkwiącej w organizmie powoda, która 4.02.2011 r.",
+  "expected": [
+   "art. 3 ust.1 pkt 1 => ustawa o ubez społ z (named)",
+   "art. 9ust => ustawa o ubez społ z (sentence)",
+   "art. 21 ust.1 => ustawa z 2002-10-30 (named)",
+   "art. 3 ust.3 pkt 8 => ustawa z 2002-10-30 (named)",
+   "art. 6 => kc (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000014_2012_Uz_2012-12-20_001",
+  "text": "Opinia ta wskazuje również na szereg zaniedbań w zakresie bezpieczeństwai higieny pracy, w tym w zakresie prowadzonej w(...) S.A.Ż.dokumentacji technicznej i eksploatacyjnej prasyH.nr 13. Wskazać trzeba, że strony nie kwestionowały w niniejszym procesie treści wskazanej opinii, a Sąd nie znalazł podstaw, by czynić to z urzędu. W ocenie Sądu opinia jest jasna, pełna i rzetelna. Z uwagi na powyższe Sąd uznał ją za wiarygodne źródło dowodowe. Zachowaniem swoimoskarżonyI. S.wypełnił znamiona więcej,niż jednego przepisuUstawy z dnia 06 czerwca 1997 roku – Kodeks karny(Dz. U. z dnia 02 sierpnia 1997 roku, Nr 88, poz. 553 ze zm.)– dalej „kk”,stąd też Sąd zgodził się z przyjętą przez oskarżyciela publicznego kumulatywną kwalifikacją prawną zarzucanego oskarżonemuI. S.czynu,tj.art. 220§1 kkw zw. zart. 156§2 kkiart. 11§2 kk. Sąd dokonał jednak zmiany opisu tegoż czynu eliminując z niego część wskazanych tam jako naruszone obowiązkówz zakresu bezpieczeństwa i higieny pracy, które w ocenie Sądu nie sprowadzały się do konkretnego niebezpieczeństwa dla życia i zdrowia pracownika lubz niebezpieczeństwem tym nie mogły być łączone. Nadto Sąd dokonał modyfikacjiw zakresie doznanego przez pokrzywdzonego uszczerbku na zdrowiu, zgodniez treścią sporządzonej w sprawie opinii biegłego z zakresu medycyny pracy–M.",
+  "expected": [
+   "art. 220 §1 => kkw (named)",
+   "art. 156 §2 => kk (named)",
+   "art. 11 §2 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000114_2013_Uz_2013-09-19_001",
+  "text": "Przypisując jednak oskarżonemu popełnienie tego czynu Sąd nieznacznie zmodyfikował jego opis, bowiem ze znajdującego się w aktach sprawy wnioskuo udzielenie kredytu dla ludności z dnia 20 kwietnia 2012 roku wynika,że oskarżony wnioskował o udzielenie kredytu w kwocie 18.000,00 zł, nie zaś jak wskazano w zarzucie aktu oskarżenia – w kwocie 20.871,00 zł. A zatem Sąd przyjął, że oskarżony usiłował doprowadzić bank do niekorzystnego rozporządzenia mieniem w kwocie 18.000,00 zł. Usiłowaniem jest czyn podjęty w zamiarze popełnienia przestępstwa zmierzający bezpośrednio do dokonania, które jednak nie następuje. Brak dokonania oznacza, że zachowanie się sprawcy nie zrealizowało wszystkich znamion czynu zabronionego, w szczególności nie spowodowało skutku,do którego sprawca zmierzał (A. Marek, Komentarz do art. 13 kodeksu karnego [w:] A. Marek, Kodeks karny. Komentarz, Dom Wydawniczy ABC, 2006, wyd. III). Występek zart. 286 § 1 kkjest przestępstwem kierunkowym, jego znamię stanowi cel – osiągnięcie korzyści majątkowej, któremu ma służyć podjęcie przez sprawcę specyficznie określonych zabiegów. Sprawca musi obejmować świadomością i wolą wprowadzenie pokrzywdzonego w błąd, aby w ten sposób doprowadzić do niekorzystnego rozporządzenia mieniem. Jeśli któregoś z tych elementów brak, nie można przypisać oszustwa (uchwała SN z dnia 15 listopada 1973 roku, OSNKW 1/1974, poz.",
+  "expected": [
+   "art. 13 => kk (named)",
+   "art. 286 § 1 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000293_2012_Uz_2013-06-24_001",
+  "text": "oraz poinformowała o konieczności wykorzystania dotychczas przekazanych środków finansowych z EBI w wysokości nie niższej, niż 75%, co miało być warunkiem wypłaty kolejnych transz przyznanych środków. Pismo to RDLP weW.przekazała m.in. NadleśnictwuŚ.z zaleceniem przyśpieszenia procedur. Dowód: ⚫ zeznania świadkaT. N.k. 2130-2130 odw.,(...).,(...).-(...) wyjaśnienia oskarżonegoR. D.k. 796 – 799, 994 – 994 odw.,(...), 2240 odw.,(...).,(...).,(...) pismo RDLP weW.k. 749, 2020, 2024, 2025, 2009- 2053, 2143, pismo DGLP wW.k. 2021 – 2023, 2026- 2028 W tym czasie w NadleśnictwieŚ.nadleśniczym byłoskarżonyR. D.. Na to stanowisko powołany został Decyzją Dyrektora Generalnego Lasów Państwowych wW.z dnia 26 października 1992 roku Na mocy art. 35 ustawy z dnia 21 września 1991 o lasach oraz zarządzenia nr 50 Ministra Ochrony Środowiska, Zasobów Naturalnych i Leśnictwa z dnia 18 maja 1994 rokuR. D.był zobowiązany do samodzielnego prowadzenia gospodarki leśnej w powierzonym mu nadleśnictwie, reprezentowania Skarbu Państwa - Lasów Państwowych w stosunkach cywilnoprawnych, bezpośredniego zarządzania lasami i gruntami położonymi w podległym mu nadleśnictwie, opracowywania planów gospodarczo finansowych, odpowiadał za ich prawidłową realizację.",
+  "expected": [
+   "art. 35 => ustawa o lasa (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000328_2013_Uz_2013-10-28_001",
+  "text": "35 ust. 1 i ust. 2 ustawy z dnia 21 sierpnia 1997 roku o ochronie zwierząt. Nie mógł jednak czynu oskarżonego zakwalifikować również zart. 35 ust. 1a, ato z uwagi na jedną z reguł wyłączania wielości ocen tj. regułę konsumpcji. Działanie oskarżanego ukierunkowane na zabicie psa wypełniło dyspozycje art. 35 ust. 1 powołanej ustawy, jednocześnie ustawa ta definiuje pojęcie znęcania i działania oskarżonego w definicji tej mieszczą się. Jednak dla oddania całej zawartości bezprawnego działania oskarżonego wystarczy powołanie tylko jednego przepisu tj. art. 35 ust. 1. Nie ulega wątpliwości, że zamiarem oskarżonego było zabicie psa, a sposób działania sprawcy takiego czynu może być taki jak opisany w art. 6 ust. 2 pkt 1 i 4 jednak występek z art. 35 ust. 1 jako dalej idący pochłania występek z ust. 1a. Nie może budzić wątpliwości, że oskarżony działał ze szczególnym okrucieństwem o jakim mowa w ust. 2 art. 35 i art. 4 pkt 12 powołanej ustawy. Przez szczególne okrucieństwo rozumie się przedsiębranie przez sprawcę działań charakteryzujących się drastycznością form i metod, a zwłaszcza działanie w sposób wyszukany lub powolny, obliczony z premedytacją na zwiększenie rozmiaru cierpień i czasu ich trwania.",
+  "expected": [
+   "art. 35 ust. 1a => ustawa o ochr zwie (context)",
+   "art. 35 ust. 1 => ustawa o ochr zwie (pointer)",
+   "art. 35 ust. 1 => ustawa o ochr zwie (context)",
+   "art. 6 ust. 2 pkt 1 => ustawa o ochr zwie (context)",
+   "art. 35 ust. 1 => ustawa o ochr zwie (context)",
+   "art. 35 => ustawa o ochr zwie (pointer)",
+   "art. 4 pkt 12 => ustawa o ochr zwie (pointer)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000464_2013_Uz_2013-10-03_001",
+  "text": "S.kary pozbawienia wolności wymierzone w wyrokach Sądu Rejonowego w Świdnicy: - z dnia 27 lutego 2006 roku sygn. akt II K 680/05 i - z dnia 25 lipca 2007 roku sygn. akt VI K 1051/06, a opisanych w pkt 1 i 2 części wstępnej wyroku i wymierzaJ. S.karę łączną 2 (dwóch) lat i 4 (czterech) miesięcy pozbawienia wolności; II na podstawieart. 569§1 k.p.k.,art. 91§2 kkłączy skazanemuJ. S.kary pozbawienia wolności wymierzone w wyrokach Sądu Rejonowego w Świdnicy: - z dnia 14 grudnia 2007 roku sygn. akt II K 849/07, - z dnia 14 maja 2012 roku sygn. akt VI K 205/10 oraz - z dnia 20 lutego 2013 roku sygn. akt VI K 684/12, a opisanych w pkt 3, 7 i 9 części wstępnej wyroku i wymierzaJ. S.karę łączną 4 (czterech) lat pozbawienia wolności; III na podstawieart. 569§1 k.p.k.,art. 91§2 kkłączy skazanemuJ. S.kary pozbawienia wolności wymierzone w wyrokach Sądu Rejonowego w Świdnicy: - z dnia 24 czerwca 2010 roku sygn. akt II K 162/10 oraz - z dnia 28 września 2012 roku sygn. akt VI K 998/10, a opisanych w pkt 4 i 8 części wstępnej wyroku i wymierzaJ. S.karę łączną 2 (dwóch) lat i 10 (dziesięciu) miesięcy pozbawienia wolności; IV na podstawieart. 569§1 k.p.k.,art. 85 kkiart. 86§1 kkłączy skazanemuJ. S.kary pozbawienia wolności wymierzone w wyrokach Sądu Rejonowego w Świdnicy: - z dnia 21 lutego 2011 roku sygn.",
+  "expected": [
+   "art. 569 §1 => kpk (named)",
+   "art. 91 §2 => kk (named)",
+   "art. 569 §1 => kpk (named)",
+   "art. 91 §2 => kk (named)",
+   "art. 569 §1 => kpk (named)",
+   "art. 85 => kk (named)",
+   "art. 86 §1 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000698_2012_Uz_2013-04-15_001",
+  "text": "P.w wyniku badania lekarskiego w dniu 10 listopada 2011 roku stwierdzono: -na palcu III ręki lewej otarcie naskórka (powierzchowna rana) o wymiarach 1x1 cm, -drobne podbiegnięcia krwawe na obu kolanach i w okolicy biodra lewego, -drobne otarcia naskórka na przedramieniu prawym i w okolicy jarzmowej lewej. Dowód: opinia sądowo – lekarska, k. 252-253 D. P.ma 32 lata. Zamieszkuje wspólnie z rodzicami ,z narzeczoną i miesięczną córeczkąA.. Ma średnie wykształcenie, z zawodu jest tokarzem – frezerem. Zatrudniony jest na umowę o pracę wPrzedsiębiorstwie PHU (...)od 08.12.2012r. do 07.09.2014r. za wynagrodzeniem 10zł/h. Podjął II etap terapii odwykowej indywidualnej. Dowód: dane osobo – poznawcze, k. 15-15v, 239 umowa o pracę k405 kwestionariusz wywiadu środowiskowego k.432-433 D. P.był uprzednio wielokrotnie karany sądownie. W tym m.in.: – wyrokiem Sądu Rejonowego w Świdnicy z dnia 18 listopada 2004 roku (sygn. akt II K 631/03) za czyny z art. 46 ust. 1 i 48 ust. 2 ustawy o przeciwdziałaniu narkomanii, na karę łączną roku i 2 miesięcy pozbawienia wolności z warunkowym zwieszeniem jej wykonania na okres próby 4 lat, zarządzoną do wykonania postanowieniem Sądu Rejonowego w Świdnicy z dnia 14 stycznia 2009 roku (sygn. akt II Ko 656/08), – wyrokiem Sądu Rejonowego w Świdnicy z dnia 26 czerwca 2006 roku (sygn. akt II K 331/06) za czyn zart. 158 § 1 kki zart. 157 § 1 kkw zw. zart. 11 § 2 kkna karę10 miesięcy pozbawienia wolnościz warunkowym zawieszeniem jej wykonania na okres próby 3 lat, zarządzoną do wykonania postanowieniem Sądu Rejonowego w Świdnicy z dnia 8 października 2009 roku (sygn.",
+  "expected": [
+   "art. 46 ust. 1 => ustawa o prze nark (named)",
+   "art. 158 § 1 => kk (named)",
+   "art. 157 § 1 => kkw (named)",
+   "art. 11 § 2 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000698_2012_Uz_2013-04-24_001",
+  "text": "P.w wyniku badania lekarskiego w dniu 10 listopada 2011 roku stwierdzono: -na palcu III ręki lewej otarcie naskórka (powierzchowna rana) o wymiarach 1x1 cm, -drobne podbiegnięcia krwawe na obu kolanach i w okolicy biodra lewego, -drobne otarcia naskórka na przedramieniu prawym i w okolicy jarzmowej lewej. Dowód: opinia sądowo – lekarska, k. 252-253 D. P.ma 32 lata. Zamieszkuje wspólnie z rodzicami ,z narzeczoną i miesięczną córeczkąA.. Ma średnie wykształcenie, z zawodu jest tokarzem – frezerem. Zatrudniony jest na umowę o pracę wPrzedsiębiorstwie PHU (...)od(...)za wynagrodzeniem 10zł/h. Podjął II etap terapii odwykowej indywidualnej. Dowód: dane osobo – poznawcze, k. 15-15v, 239 umowa o pracę (...) kwestionariusz wywiadu środowiskowego k.432-433 D. P.był uprzednio wielokrotnie karany sądownie. W tym m.in.: – wyrokiem Sądu Rejonowego w Świdnicy z dnia 18 listopada 2004 roku (sygn. akt II K 631/03) za czyny z art. 46 ust. 1 i 48 ust. 2 ustawy o przeciwdziałaniu narkomanii, na karę łączną roku i 2 miesięcy pozbawienia wolności z warunkowym zwieszeniem jej wykonania na okres próby 4 lat, zarządzoną do wykonania postanowieniem Sądu Rejonowego w Świdnicy z dnia 14 stycznia 2009 roku (sygn. akt II Ko 656/08), – wyrokiem Sądu Rejonowego w Świdnicy z dnia 26 czerwca 2006 roku (sygn. akt II K 331/06) za czyn zart. 158 § 1 kki zart. 157 § 1 kkw zw. zart. 11 § 2 kkna karę10 miesięcy pozbawienia wolnościz warunkowym zawieszeniem jej wykonania na okres próby 3 lat, zarządzoną do wykonania postanowieniem Sądu Rejonowego w Świdnicy z dnia 8 października 2009 roku (sygn.",
+  "expected": [
+   "art. 46 ust. 1 => ustawa o prze nark (named)",
+   "art. 158 § 1 => kk (named)",
+   "art. 157 § 1 => kkw (named)",
+   "art. 11 § 2 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000741_2012_Uz_2013-07-18_001",
+  "text": "33-35, 37 Ustawy o przeciwdziałaniu narkomanii, brał udział w obrocie znaczną ilością substancji psychotropowej w postaci amfetaminy w ten sposób, że nabył ja od wskazanej wyżej osoby w nieustalonej ilości, za kwotę łączną co najmniej 15.000 zł, jednakże nie mniej niż 1 kg, a następnie przekazał odpłatnie innym ustalonym osobom, celem dalszej odsprzedaży. Wyrokiem Sądu Okręgowego z dnia 5 lipca 2012 rokuD. S.za oba czyny skazany został na karę łączną 3 lat i 6 miesięcy pozbawienia wolności. Ponieważ odnośnie jego osoby wyrok ten przez Sąd Apelacyjny został utrzymany w mocy – uprawomocnił się 25 marca 2013 roku. Jednocześnie w niniejszej sprawie równieżD. S.postawiono zarzut popełnienia przestępstwa z art. 56 ust. 3 Ustawy z dnia 29 lica 2005 roku o przeciwdziałaniu narkomanii tj. brania udziału w obrocie znacznej ilości środków odurzających w postaci marihuany i amfetaminy w pokrywającym się z w/w zarzutem okresie tj. od 1 stycznia 2000 roku do dnia 31 grudnia 2004 roku, z tym że wskazano , że tej amfetaminy było nie kilogram ale co najmniej 200 gram i wskazano cenę za jeden gram – kwotę 50 zł. Co do osoby sprawcy to oczywiste, że zachodzi tożsamość osób, a i na pierwszy rzut oka widać także tożsamość przedmiotową.",
+  "expected": [
+   "art. 56 ust. 3 => ustawa o prze nark (pointer)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000860_2011_Uz_2013-04-17_001",
+  "text": "Umowa taka powinna zawierać następujące dane: 1)imię, nazwisko konsumenta i jego adres oraz imię, nazwisko (nazwę) i adres (siedzibę) kredytodawcy, a gdy kredytodawcą jest osoba prawna - także określenie organu, który zarejestrował działalność kredytodawcy, i numer w rejestrze, pod którym kredytodawca został wpisany, 2)wysokość kredytu, 3)zasady i terminy spłaty kredytu, 4)roczną stopę oprocentowania oraz warunki jej zmiany, 5)opłaty i prowizje oraz inne koszty związane z udzieleniem kredytu, w tym opłatę za rozpatrzenie wniosku kredytowego oraz przygotowanie i zawarcie umowy kredytowej, zwaną dalej \"opłatą przygotowawczą\", będące elementem całkowitego kosztu kredytu, oraz warunki ich zmiany, 6)informację o całkowitym koszcie kredytu i rzeczywistej rocznej stopie oprocentowania, o których mowa w art. 7 ust. 1 i 2, 7)sposób zabezpieczenia, jeżeli umowa je przewiduje, oraz opłaty należne kredytodawcy z tego tytułu, 8)informację o pozostałych kosztach, do których zapłaty zobowiązany jest konsument w związku z zawartą umową, 9)informację o łącznej kwocie wszystkich kosztów, opłat i prowizji, do których zapłaty zobowiązany jest konsument, 10)informację o uprawnieniu i skutkach przedterminowej spłaty kredytu przez konsumenta, 11)informację o terminie, sposobie i skutkach wykonania uprawnienia do odstąpienia od umowy przez konsumenta, o którym mowa w art. 11, 12)informację o skutkach uchybienia postanowieniom dotyczącym zasad i terminu spłaty kredytu. W przypadku zaś umowy, o której mowa w art. 2 ust. 2 pkt 6, kredytodawca obowiązany jest podać dodatkowo maksymalny okres oczekiwania na kredyt oraz warunki odstąpienia od umowy wniesienia środków pieniężnych. Analizując treść umowy zawieranej przez(...)należy stwierdzić, że umowa ta zawierały wszystkie wymagane ustawą elementy. W szczególności te wskazane w art. 4 ust. 4 powołanej ustawy. Procedury przyznania pożyczki i maksymalny czas oczekiwania wynikały z § 4,6 i 7 umowy, a możliwość odstąpienia od umowy z § 13.",
+  "expected": [
+   "art. 7 ust. 1 => - (-)",
+   "art. 11 => - (-)",
+   "art. 2 ust. 2 pkt 6 => - (-)",
+   "art. 4 ust. 4 => - (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000877_2012_Uz_2013-09-17_001",
+  "text": "I jeszcze inna, ważna przecież kwestia. Projekty umów były sporządzane właśnie przez Agencję i musiały być zaakceptowane w takiej a nie innej formie przez Wykonawcę, nie sposób jest się więc dopatrzeć gdzież tu miałoby dojść do wprowadzenia w błąd , nie sposób przyjąć, że w realiach niniejszej sprawy którykolwiek z pracowników Agencji ( niewątpliwie chodzi tu oM. W.) miałby tkwić w jakimś błędzie, czy czegoś nie pojmować. Oskarżyciel jakby pominął konieczność zaistnienia w/w przesłanek skupiając się na kosztorysie, który miał nie odzwierciedlać rzeczywistego zakresu robót i miał być zawyżony. W umowie o dzieło (art. 627 kc) wynagrodzenie może być określone bądź kosztorysowo (art. 629 kc), bądź ryczałtowo (art. 632 kc). Umowa z dnia 16.10.2008 roku jasno stanowi w §9, że wynagrodzenie jest ryczałtowe, a więc strony umawiają się na określoną kwotę i „przyjmujący zamówienie nie może żądać podwyższenia wynagrodzenia” –art. 632 kc.Jest ono więc stałe niezależnie od rzeczywistego zakresu robót. To dlatego, że taka była praktyka Agencji żądano od wykonawców kosztorysu powykonawczego, choć oczywistym jest, że z racji postanowień umowy nie od niego zależało wynagrodzenie, które określono z góry. Jak wynika z zeznańM.",
+  "expected": [
+   "art. 627 => kc (named)",
+   "art. 629 => kc (named)",
+   "art. 632 => kc (named)",
+   "art. 632 => kc (named)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_K_000942_2011_Uz_2013-12-02_001",
+  "text": "137,138 7 zaświadczenie k. 139 - 143 OskarżonyA. W. (1)ma wykształcenie średnie, jest żonaty, ma jedno dziecko. Utrzymuje się prowadząc działalność gospodarczą (dochód około 5 tys. zł miesięcznie).A. W. (1)nie był do tej pory karany. Dowód: ⚫ wyjaśnienia oskarżonegoA. W. (1)k. 100- 106, 152- 155, 168, 903-904 odw., informacja z KRK k. 1394 OskarżonyD. W. (1)ma wykształcenie średnie, jest żonaty, ma dwoje dzieci. Zatrudniony jest w prowadzonej przezA. W. (1)myjni samochodowej.D. W. (1)był wcześniej karany wyrokiem Sądu Okręgowego w Świdnicy z dnia 13 czerwca 2007 roku, za czyn popełniony w celu osiągnięcia korzyści majątkowej z art. 56 ust. 3 i 55 ust. 3 ustawy o przeciwdziałaniu narkomanii i za występek z art. 258 §2 na karę łączną 7 pozbawienia wolności, którą odbył od 18 lipca 2004 roku do 22 stycznia 2010 roku, Dowód: ⚫ wyjaśnienia oskarżonegoD. W. (1)k.113-115, 159- 160, 573-574 odw., 904 odw. - 906 odw., wyrok SO w Świdnicy z dnia 13 czerwca 2007 roku k. 491 - 541, wyrok SA we Wrocławiu z dnia 24 czerwca 2008 roku k. 542- 546 informacja z KRK k. 1392 OskarżonyA. W. (1)nie przyznał się do popełnienia zarzucanego mu czynu. W toku postępowania przygotowawczego wyjaśnił, że znaR. M. (1)i jego żonęM.",
+  "expected": [
+   "art. 56 ust. 3 => ustawa o prze nark i (named)",
+   "art. 258 §2 => ustawa o prze nark i (sentence)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000017_2013_Uz_2014-01-10_001",
+  "text": "20-22, 98v., 115-11 5 odw. zgłoszenie kradzieży z dnia 29 października 2012 roku – k. 6, faktura VAT z dnia 21 sierpnia 2012 roku – k. 7-8, faktura VAT z dnia 9 sierpnia 2012 roku – k. 9, faktura VAT z dnia 18 września 2012 roku – k. 10, protokół zatrzymania rzeczy – k. 16-18, protokół oględzin – k. 24-26, dowody wpłat – k. 93, ObwinionaW. S. (1)nie cierpi na chorobę psychiczną w znaczeniu psychozy, na niedorozwój umysłowy, ani na inne krótkotrwałe zaburzenia czynności psychicznych. Nie stwierdzono u niej żadnych zaburzeń depresyjno-lękowych. Tempore criminis obwiniona miała zachowaną zdolność do rozumienia znaczenia czynów, jak i do pokierowania swoim postępowaniem, w stosunku do zarzucanych jej czynów warunki art. 17§1 i 2 kw nie zachodzą. Obwiniona może brać udział w postępowaniu, stawać przed Sądem i składać wyjaśnienia, a ewentualną karę pozbawienia wolności odbywać w zwykłym zakładzie karnym. Dowód: ⚫ opinia sądowo-psychiatryczna z dnia 8 maja 2013 roku – k. 62- 64, opinia uzupełniająca z dnia 26 listopada 2013 roku – k. 107-110. ObwinionaW. S. (1)nie była dotychczas karana sądownie. Obwiniona jest mężatką, obecnie prowadzi działalność gospodarczą – usługi transportowe. Była leczona psychiatrycznie, nie leczona odwykowo, ani neurologicznie.",
+  "expected": [
+   "art. 17 §1 => - (-)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000025_2013_Uz_2013-07-25_001",
+  "text": "akt VI W 25/13 WYROK W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia 25 lipca 2013r. Sąd Rejonowy w Świdnicy w VI Wydziale Karnym w składzie: Przewodniczący SSR Maria Ćwik – Kulczycka Protokolant Katarzyna Możejko po rozpoznaniu dnia 28 maja 2013r. i 25 lipca 2013r. sprawy o wykroczenieA. P. (1) urodzonego (...)wŚ., synaZ.iH.z domuC. obwinionego o to, że: w dniu 02 lipca 2012 roku około godz. 22.11 wŚ., woj.(...), ze złośliwości chcąc wywołać niepotrzebną czynność fałszywą informacją wprowadził w błąd organ policji zgłaszając interwencję w miejscowościP.Plac (...)o zakłóceniu spokoju tj. o wykroczenie z art. 66§1 kw I obwinionegoA. P. (1)uznaje za winnego popełnienia czynu opisanego w części wstępnej wyroku, tj. wykroczenia z art. 66§1 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 1000 (jednego tysiąca) złotych, II na podstawieart. 627 kpkw zw. zart. 119 kpwiart. 118§1 kpwzasądza od obwinionego na rzecz Skarbu Państwa koszty sądowe w łącznej kwocie 200 zł (w tym: - zryczałtowane wydatki postępowania 100 zł, - opłata 100 zł). VI W 25/13 UZASADNIENIE Sąd ustalił następujący stan faktyczny: O godzinie 22.31 w dniu 02 lipca 2012 roku do mieszkaniaP. M. (1)wP.naPlacu (...)zapukali funkcjonariusze PolicjiM.",
+  "expected": [
+   "art. 66 §1 => - (-)",
+   "art. 66 §1 => - (-)",
+   "art. 627 => kpk (named)",
+   "art. 119 => kpk (sentence)",
+   "art. 118 §1 => kpk (sentence)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000031_2013_Uz_2013-05-29_001",
+  "text": "Wynika więc z tego, że świadkowie zdarzenia nie ocenili sytuacji jako groźnej dla obwinionego i nie chcieli angażować się po żadnej ze stron konfliktu. Istotnym dowodem w sprawie było nagranie z monitoringu miejskiego, na którym wyraźnie widać przebieg całego zdarzenia. Ten obiektywny dowód pokrywa się z tym, co wynika z wiarygodnych zeznań świadków. Pomocne w poczynieniu ustaleń faktycznych były również dowody z dokumentów: karta zdarzenia drogowego oraz protokół użycia urządzeniaA.. Ich autentyczność, wiarygodność i wartość dowodowa nie budziły wątpliwości Sądu, bowiem dokumenty te sporządzone zostały przez właściwe organy, w granicach ich kompetencji i w przewidzianej przepisami formie. Biorąc pod uwagę powyższe ustalenia faktyczne, Sąd uznał, że obwinionyR. P.dopuścił się wykroczenia z art. 90 kw. Przepis ten penalizuje zachowanie polegające na tamowaniu lub utrudnianiu ruchu na drodze publicznej, w strefie zamieszkania lub strefie ruchu. Utrudnianie ruchu polega na zakłóceniu jego płynności, gdy ruch ten jest zaburzony, ale możliwy. Polega na zachowaniu dezorientującym innych użytkowników ruchu, zmuszaniu ich do szczególnego natężenia uwagi, może to być na przykład jazda środkiem jezdni uniemożliwiająca wyprzedzenie. Natomiast tamowaniem ruchu jest jego zatrzymanie lub znaczne spowolnienie.",
+  "expected": [
+   "art. 90 => - (-)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000079_2013_Uz_2013-05-20_001",
+  "text": "11.00 wS., woj.(...), będąc właścicielką lokalu przyul. (...), w którym mieścił się sklep z odzieżą używaną, wbrew ciążącemu na niej obowiązkowi, uniemożliwiła czyszczenie komina, tj. wybranie sadzy uprawnionemu kominiarzowi, tj. popełniania wykroczenia z art. 82 § 2 pkt 7 kw i za to na podstawie tego przepisu wymierza jej karę grzywny w kwocie 150 (sto pięćdziesiąt) złotych, II obwinionegoMarinaP.uznaje za winnego tego, że w dniu 28 października 2011r. ok. godz. 11.00 wS., woj.(...), będąc właścicielem lokalu przyul. (...), w którym mieścił się sklep z odzieżą używaną, wbrew ciążącemu na nim obowiązkowi, uniemożliwił czyszczenie komina, tj. wybranie sadzy uprawnionemu kominiarzowi, tj. popełniania wykroczenia z art. 82 § 2 pkt 7 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 150 (sto pięćdziesiąt) złotych, III zwalnia obwinionych od uiszczenia opłaty i od ponoszenia zryczałtowanych wydatków postępowania, zaliczając je na rachunek Skarbu Państwa. UZASADNIENIE W toku przeprowadzonego na rozprawie postępowania dowodowego Sąd ustalił następujący stan faktyczny: M. P. (1)iW. P. (1)prowadzą działalność gospodarczą wS.przyul. (...). Zajmują się sprzedażą odzieży używanej. W lokalu obwinionych – na środku – znajduje się zabudowana toaleta.",
+  "expected": [
+   "art. 82 § 2 pkt 7 => - (-)",
+   "art. 82 § 2 pkt 7 => - (-)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000087_2012_Uz_2013-05-16_001",
+  "text": "Obaj świadkowie podali, że nie zatrzymali się miejscu zdarzenia, aby nie tamować ruchu tylko 400 metrów dalej w zatoczce autobusowej, obaj też podali, co potwierdziłW. S. (1), że zwracali się do obwinionego przez CB radio i prosili żeby się zatrzymał. Mając powyższe na uwadze Sąd nie mógł uznać za wiarygodne zeznańK. P. (2)i wyjaśnień obwinionego, uznając je za przyjętą przezK. P. (1), nieudolną w konsekwencji, linię obrony nastawioną na unikniecie odpowiedzialności za popełnione wykroczenia. Czyn obwinionego był zawiniony. Obwiniony jest osobą dorosłą w pełni poczytalną, nie zachodził również żadne atypowe okoliczności uzasadniające nie danie posłuchu przepisom regulującym zasady poruszania się po drogach. Wykroczenie z art. 86 §1 kw popełnia ten, kto na drodze publicznej, w strefie zamieszkania lub strefie ruchu, nie zachowując należytej ostrożności, powoduje zagrożenie bezpieczeństwa w ruchu drogowym. Nie ulega wątpliwości, ze obwiniony jadąc samochodem ciężarowym, a wiec dużym pojazdem, łukiem wąskiej drogi, mijając inny duży pojazd nie zachował należytej ostrożności i zamiast zjechać do prawej krawędzi jezdni, zjechał (w wyniku poruszenia się z nadmierna prędkością) na przeciwległy pas ruchu i doprowadził do zderzenia się pojazdów.",
+  "expected": [
+   "art. 86 §1 => - (-)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000248_2012_Uz_2013-06-06_001",
+  "text": "Sąd Rejonowy w Świdnicy w VI Wydziale Karnym w składzie: Przewodniczący SSR Maria Ćwik – Kulczycka Protokolant Anna Pawlik przy udziale przedstawiciela Straży Miejskiej wŚ.J. G. po rozpoznaniu dnia 13 grudnia 2012r., 05 marca 2013r., 28 marca 2013r.,6 czerwca 2013 r. sprawy o wykroczenieL. S. urodzonego (...)wZ., synaK.iM.z domu(...) obwinionego o to, że: w dniu 03.08.2012r. około godz. 10.50 naul. (...)wŚ.nie zachował zwykłych i nakazanych środków ostrożności przy trzymaniu psa, który biegał bez opieki poza terenem posesji i stwarzał zagrożenie dla innych ludzi i zwierząt tj. o wykroczenie z art. 77 kw I obwinionegoL. S.uznaje za winnego popełnienia czynu opisanego w części wstępnej wyroku, tj. wykroczenia z art. 77 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 250 złotych, II zasądza od Skarbu Państwa na rzecz adwokataŁ. K.kwotę 354,24 złotych tytułem kosztów nieopłaconej pomocy prawnej udzielonej obwinionemuL. S.z urzędu, III na podstawieart. 627 kpkw zw. zart. 119 kpwiart. 118§1 kpwzasądza od obwinionego na rzecz Skarbu Państwa koszty sądowe w łącznej kwocie 130 (w tym: - zryczałtowane wydatki postępowania 100, - opłata 30). Sygn. akt VI W 248/12 UZASADNIENIE Sąd ustalił następujący stan faktyczny: L.",
+  "expected": [
+   "art. 77 => - (-)",
+   "art. 77 => - (-)",
+   "art. 627 => kpk (named)",
+   "art. 119 => kpk (sentence)",
+   "art. 118 §1 => kpk (sentence)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000265_2012_Uz_2013-03-28_001",
+  "text": "KierowcaN.zajął ten pas po tym jak autobus był w fazie zmiany pasa ruchu.B. N.stwierdził, że nie mógł uniknąć zderzenia z pojazdem pokrzywdzonego ponieważ nie był w stanie ani gwałtownie hamować, ani też zmienić pas ruchu ponieważ miał pasażerów i byłoby to dla nich niebezpieczne. Sąd zważył co następuje: Art. 3 ust.1 Ustawy prawo o ruchu drogowymstanowi m.in., że uczestnik ruchu i inna osoba znajdująca się na drodze są obowiązani zachować ostrożność albo gdy ustawa tego wymaga - szczególną ostrożność, unikać wszelkiego działania, które mogłoby spowodować zagrożenie bezpieczeństwa lub porządku ruchu drogowego, ruch ten utrudnić albo w związku z ruchem zakłócić spokój lub porządek publiczny oraz narazić kogokolwiek na szkodę.. Art. 4 tejże ustawy stanowi natomiast, że uczestnik ruchu i inna osoba znajdująca się na drodze mają prawo liczyć, że inni uczestnicy tego ruchu przestrzegają przepisów ruchu drogowego, chyba że okoliczności wskazują na możliwość odmiennego ich zachowania. Okoliczności ujawnione podczas rozpoznawania niniejszej sprawy w najmniejszym stopniu nie dają podstaw do przyjęcia, że obwiniony jest winny spowodowania kolizji która zaistniała w dniu 11.09.2012 roku, a tym samym winny jest popełnienia zarzucanego mu czynu a wyczerpującego znamiona wykroczenia z art.",
+  "expected": [
+   "Art. 3 ust.1 => praw o ruch drog (pointer)",
+   "Art. 4 => praw o ruch drog (pointer)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000281_2013_Uz_2013-12-09_001",
+  "text": "W momencie, kiedy doszło do kolizji, to obwiniony zaczął wyhamowywać spokojnie. Na ziemi leżało tylko lusterko samochodu osobowego. Przed Sądem ponownie rozpoznającym sprawę obwiniony nie przyznał się do popełnienia zarzucanego mu wykroczenia, podtrzymał swoje wyjaśnienia złożone dotychczas w sprawie, a nadto wyjaśnił, że kiedy zobaczył nissana, to był już częściowo na prawym pasie. Podkreślił, że autobus o 10 m długości i prawie 2,5 metra szerokości, był równolegle do pojazduS., przy czym to było pod lekkim ukosem do osi jezdni. Dowód: - wyjaśnienia obwinionegoB. N.– k. 28-29, 72owd. .-73, 209 odw. . Sąd zważył, ponad to co następuje: W świetle przedstawionych dowodów nie sposób przyjąć, że obwinionyB. N.dopuścił się wykroczenia z art. 86§1 kw polegającego na tym, że w dniu 11 września 2012 roku około godziny 1200wŚ.na skrzyżowaniuulic (...), woj.(...), kierując autobusemmarki J.onr rej. (...)przyczynił się do spowodowania zagrożenia bezpieczeństwa w ruchu drogowym w ten sposób, że nie zachował szczególnej ostrożności i nie udzielił pierwszeństwa, zmieniając zajmowany pas ruchu, pojazdowi markiN.onr rej. (...)kierowanemu przezH.S.jadącemu po pasie ruchu, na który zamierzał wjechać. Sąd nie miał powodów, by kwestionować wyjaśnieniaB.",
+  "expected": [
+   "art. 86 §1 => - (-)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000329_2012_Uz_2013-04-08_001",
+  "text": "86 §1 kw popełnia ten, kto na drodze publicznej, w strefie zamieszkania lub strefie ruchu, nie zachowując należytej ostrożności, powoduje zagrożenie bezpieczeństwa w ruchu drogowym. Ostrożność wymagana w ruchu drogowym określona jest wustawie – Prawo o ruchu drogowym. Najogólniej ostrożność jest zdefiniowana w art. 3 ust. 1 ustawy, który stanowi, że uczestnik ruchu i inna osoba znajdująca się na drodze są obowiązani zachować ostrożność albo gdy ustawa tego wymaga – szczególną ostrożność, unikać wszelkiego działania, które mogłoby spowodować zagrożenie bezpieczeństwa lub porządku ruchu drogowego, ruch ten utrudnić albo w związku z ruchem zakłócić spokój lub porządek publiczny oraz narazić kogokolwiek na szkodę. W sytuacjach związanych z większym niż przeciętne niebezpieczeństwem,Prawo o ruchu drogowymwymaga zachowania szczególnej ostrożności. W myśl art. 2 pkt 22 ustawy szczególna ostrożność to ostrożność polegającą na zwiększeniu uwagi i dostosowaniu zachowania uczestnika ruchu do warunków i sytuacji zmieniających się na drodze, w stopniu umożliwiającym odpowiednio szybkie reagowanie. Zgodnie z art. 22 ustawy kierujący pojazdem może zmienić kierunek jazdy lub zajmowany pas ruchu tylko z zachowaniem szczególnej ostrożności. Kierujący pojazdem,zmieniając zajmowany pas ruchu, jest obowiązany ustąpić pierwszeństwa pojazdowi jadącemu po pasie ruchu, na który zamierza wjechać, oraz pojazdowi wjeżdżającemu na ten pas z prawej strony.",
+  "expected": [
+   "art. 3 ust. 1 => praw o ruch drog (pointer)",
+   "art. 2 pkt 22 => praw o ruch drog (pointer)",
+   "art. 22 => praw o ruch drog (pointer)"
+  ]
+ },
+ {
+  "id": "SP:155020150003006_VI_W_000329_2012_Uz_2013-04-25_001",
+  "text": "86 §1 kw popełnia ten, kto na drodze publicznej, w strefie zamieszkania lub strefie ruchu, nie zachowując należytej ostrożności, powoduje zagrożenie bezpieczeństwa w ruchu drogowym. Ostrożność wymagana w ruchu drogowym określona jest wustawie – Prawo o ruchu drogowym. Najogólniej ostrożność jest zdefiniowana w art. 3 ust. 1 ustawy, który stanowi, że uczestnik ruchu i inna osoba znajdująca się na drodze są obowiązani zachować ostrożność albo gdy ustawa tego wymaga – szczególną ostrożność, unikać wszelkiego działania, które mogłoby spowodować zagrożenie bezpieczeństwa lub porządku ruchu drogowego, ruch ten utrudnić albo w związku z ruchem zakłócić spokój lub porządek publiczny oraz narazić kogokolwiek na szkodę. W sytuacjach związanych z większym niż przeciętne niebezpieczeństwem,Prawo o ruchu drogowymwymaga zachowania szczególnej ostrożności. W myśl art. 2 pkt 22 ustawy szczególna ostrożność to ostrożność polegającą na zwiększeniu uwagi i dostosowaniu zachowania uczestnika ruchu do warunków i sytuacji zmieniających się na drodze, w stopniu umożliwiającym odpowiednio szybkie reagowanie. Zgodnie z art. 22 ustawy kierujący pojazdem może zmienić kierunek jazdy lub zajmowany pas ruchu tylko z zachowaniem szczególnej ostrożności. Kierujący pojazdem,zmieniając zajmowany pas ruchu, jest obowiązany ustąpić pierwszeństwa pojazdowi jadącemu po pasie ruchu, na który zamierza wjechać, oraz pojazdowi wjeżdżającemu na ten pas z prawej strony.",
+  "expected": [
+   "art. 3 ust. 1 => praw o ruch drog (pointer)",
+   "art. 2 pkt 22 => praw o ruch drog (pointer)",
+   "art. 22 => praw o ruch drog (pointer)"
+  ]
+ },
+ {
+  "id": "SP:155020200001506_III_K_000644_2013_Uz_2014-01-15_001",
+  "text": "Oskarżony bowiem , po uprzednim używaniu przemocy ( uderzenie, przewrócenie z roweru, bicie i kopanie po głowie i rękach ) wobec pokrzywdzonegoA. H.dokonał kradzieży opisanych wyżej przedmiotów , a także dowodu osobistego i legitymacji rencisty, co skutkowało przyjęciem do kwalifikacji kumulatywnej równieżart. 275§ 1 k.k.iart. 276 kk. Dodatkowo oskarżony spowodował u pokrzywdzonego obrażenia ciała na czas poniżej siedmiu dni, co skutkowało uzupełnieniem kwalifikacji prawnej o czyn zart. 157 § 2 kk. Całe zachowanie oskarżonego stanowiło jeden czyn kwalifikowany kumulatywnie do którego należało zastosować konstrukcję prawną przewidzianą wart. 11 § 2 kk. i wymierzyć karę na podstawie przepisu najsurowszego tj.art. 280 § 1 kk. Dodatkowo oskarżony swoim zachowaniem z lutego 2013 r. na szkodęJ. G.wypełnił znamiona występku zart. 278 § 1 kk, gdyż dokonał zaboru w celu przywłaszczenia aparatu fotograficznego i pieniędzy, gdzie łączna suma strat wyniosła 700 zł. Z uwagi na to , iż w chwili orzekania szkoda jaką spowodował oskarżony swoim zachowaniem z dnia 20 marca 2013 r. na rzeczG. M.nie przekroczyła progu decydującego o uznaniu , iż jest to już przestępstwo, Sąd zdecydował, iż to zachowanie oskarżonego należy ocenić tylko jako wykroczenie.",
+  "expected": [
+   "art. 275 § 1 => kk (named)",
+   "art. 276 => kk (named)",
+   "art. 157 § 2 => kk (named)",
+   "art. 11 § 2 => kk (named)",
+   "art. 280 § 1 => kk (named)",
+   "art. 278 § 1 => kk (named)"
+  ]
+ },
+ {
+  "id": "SP:155020200001506_III_W_000464_2013_Uz_2014-01-13_001",
+  "text": "ygn. akt III W 464/13 WYROK ZAOCZNY W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia13 stycznia 2014 r. Sąd Rejonowy w Wałbrzychu, III Wydział Karny w składzie: Przewodniczący: S.S.R. Anna Glijerska - Socha Protokolant:Magdalena Borys po rozpoznaniu dnia 13 stycznia 2014r. sprawyA. P. córkiA.iM.zd.G. ur. (...)wW. obwinionej o to, że: w dniu 04.04.2013r. wW.naul. (...)woj.(...)ok. godz. 12.20, przechodziła przez jezdnię poza przejściem dla pieszych, mimo że odległość od przejścia dla pieszych nie przekraczała 100m tj . o popełnienie wykroczenia z art. 97 kw z zw.. z art. 13pkt 2 PRD I. obwinionąA. P.uznaje za winną popełnienia zarzucanego jej czynu stanowiącego wykroczenie z art. 97 kw w zw. z art. 13 pkt. 2 ustawy z dnia20.06.1997prawo o ruchu drogowymi za czyn ten na podstawie art. 97 kw wymierza mu karę grzywny w wysokości 100 zł (sto złotych), II. zwalnia obwinioną od ponoszenia kosztów procesu zaliczając je na rachunek Skarbu Państwa oraz nie wymierza jej opłaty sądowej. UZASADNIENIE Na podstawie przeprowadzonego przewodu sądowego ustalono następujący stan faktyczny: W dniu 4.04.2013r. funkcjonariusze Komendy Miejskiej PolicjiM. B.iM. W.w związku z zorganizowaną akcją pod kryptonimem „ pieszy” wykonywali czynności służbowe kładąc szczególny nacisk na wykroczenia popełnione przez pieszych i wobec pieszych.",
+  "expected": [
+   "art. 97 => - (-)",
+   "art. 13 pkt 2 => - (-)",
+   "art. 97 => - (-)",
+   "art. 13 pkt. 2 => ustawa z 1997-06-20 (named)",
+   "art. 97 => praw o ruch drog (context)"
+  ]
+ },
+ {
+  "id": "SP:155020250001006_II_K_000358_2012_Uz_2013-11-28_001",
+  "text": "Biorąc pod uwagę powyższe Sąd wymierzył temu oskarżonemu kary : - 1 roku i 3 miesięcy pozbawienia wolności (pkt I części dyspozytywnej wyroku), 7 miesięcy pozbawienia wolności (pkt II części dyspozytywnej wyroku), 6 miesięcy pozbawienia wolności (pkt III części dyspozytywnej wyroku), 1 roku i 2 miesięcy pozbawienia wolności (pkt IV części dyspozytywnej wyroku), 1 roku i 2 miesięcy pozbawienia wolności (pkt V części dyspozytywnej wyroku), Kierując się wyżej opisanymi dyrektywami wymiaru kary orzeczono karę łączną 2 lat pozbawienia wolności przy zastosowaniu zasady częściowej absorpcji. Właściwości i warunki osobiste oskarżonego, dotychczasowy sposób życia przemawiają za tym iż zasługują on na dobrodziejstwo warunkowego zawieszenia wykonania orzeczonej kary na maksymalny okres 5 lat próby. Sąd wziął pod uwagę w szczególności to iżM. W.jest młodociany. Nadto nie utrudniał na etapie postępowania przygotowawczego postępowania, przyczynił się do ustalenia innych sprawców. Zatem należało uznać iż zachodzi w jego przypadku pozytywna prognoza mimo dotychczasowej karalności. Na podstawieart. 73§2 kkoddanoM. W.obligatoryjnie pod dozór kuratora sądowego. Kierując się także dyrektywami wymiaru kary opisanymi w art. 33 §1- §4 kw przy uwzględnieniu powyższych okoliczności wymierzonoM. W.za wykroczenie z art. 119§1i §2 kw karę 1 miesiąca ograniczenia wolności ze zobowiązaniem do wykonania nieodpłatnej kontrolowanej pracy na cele społeczne w wymiarze 40 godzin w stosunku miesięcznym. Ustalając wymiar kary wobecZ. S.należało wziąć pod uwagę szkodliwość społeczną czynu a w szczególności okoliczności jego popełnienia, a także rodzaj naruszonych dóbr chronionych prawem, oraz obowiązków, motywację, postać zamiaru, sposób działania sprawcy i rodzaj szkody oraz fakt czy została ona zrekompensowana.",
+  "expected": [
+   "art. 73 §2 => kk (named)",
+   "art. 33 §1 => kk (context)",
+   "art. 119 §1i => kk (context)"
+  ]
+ },
+ {
+  "id": "EUREKA:630102",
+  "text": "Własność nieruchomości rozciąga się na rzecz ruchomą, która została połączona z nieruchomością w taki sposób, że stała się jej częścią składową. W sytuacji, gdy dzierżawca/najemca /użytkownik dokona nakładów na nieruchomość, która nie stanowi jego własności, nakłady te staną się zatem częścią nieruchomości i przypadną właścicielowi. Jak wskazał Sąd Apelacyjny w Katowicach (por. wyrok Sądu Apelacyjnego w Katowicach z 26 kwietnia 2016 r. sygn. I ACa 1126/15): Nakłady nie są rzeczą w rozumieniu art. 45 k.c., nawet jeśli polegają na przyłączeniu jakichś rzeczy (na przykład materiałów budowlanych) z rzeczą inną (na przykład z nieruchomością), przez ich przyłączenie bowiem stają się jej częścią składową, o jakiej mowa w art. 47 § 2 k.c. lub w art. 48 k.c. Oznacza to, że nie jest możliwe nabycie ich własności, jej przedmiotem bowiem być może jedynie rzecz. Dokonanie nakładów na cudzą nieruchomość powoduje powstanie roszczenia o zwrot poniesionych nakładów względem właściciela nieruchomości. Roszczenie to nie stanowi natomiast prawa rzeczowego, a jedynie prawo o charakterze zobowiązaniowym, uprawniające do żądania zwrotu poniesionych nakładów. Tym samym, prawo to nie może stanowić towaru w rozumieniu ustawy o podatku od towarów i usług.",
+  "expected": [
+   "art. 45 => kc (named)",
+   "art. 47 § 2 => kc (named)",
+   "art. 48 => kc (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630123",
+  "text": "198 Kodeksu cywilnego: Każdy ze współwłaścicieli może rozporządzać swoim udziałem bez zgody pozostałych współwłaścicieli. Podkreślić więc należy, że współwłaściciel ma względem swego udziału pozycję wyłącznego właściciela, a rozporządzanie udziałem polega na tym, że współwłaściciel może zbyć swój udział. Wskazać należy, że nie każda czynność stanowiąca dostawę towarów, w rozumieniu art. 7 ustawy, podlega opodatkowaniu podatkiem od towarów i usług, ponieważ aby dana czynność podlegała opodatkowaniu tym podatkiem, musi być wykonana przez podmiot, który w związku z jej wykonaniem jest podatnikiem podatku od towarów i usług. Pojęcia „podatnik” i „działalność gospodarcza”, na potrzeby podatku od towarów i usług, zostały określone w art. 15 ust. 1 i 2 ustawy. Według zapisu art. 15 ust. 1 ustawy: Podatnikami są osoby prawne, jednostki organizacyjne niemające osobowości prawnej oraz osoby fizyczne, wykonujące samodzielnie działalność gospodarczą, o której mowa w ust. 2, bez względu na cel lub rezultat takiej działalności. Zgodnie z art. 15 ust. 2 ustawy: Działalność gospodarcza obejmuje wszelką działalność producentów, handlowców lub usługodawców, w tym podmiotów pozyskujących zasoby naturalne oraz rolników, a także działalność osób wykonujących wolne zawody. Działalność gospodarcza obejmuje w szczególności czynności polegające na wykorzystywaniu towarów lub wartości niematerialnych i prawnych w sposób ciągły dla celów zarobkowych.",
+  "expected": [
+   "art. 7 => - (named)",
+   "art. 15 ust. 1 => - (named)",
+   "art. 15 ust. 1 => - (named)",
+   "art. 15 ust. 2 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630153",
+  "text": "Przejawem zaś takiej aktywności określonej osoby w zakresie obrotu nieruchomościami, która może wskazywać, że jej czynności przybierają formę zorganizowaną może być np.: nabycie terenu przeznaczonego pod zabudowę, jego uzbrojenie, wydzielenie dróg wewnętrznych, działania marketingowe podjęte w celu sprzedaży działek, wykraczające poza zwykłe formy ogłoszenia, uzyskanie decyzji o warunkach zabudowy terenu, czy wystąpienie o opracowanie planu zagospodarowania przestrzennego dla sprzedawanego obszaru, prowadzenie działalności gospodarczej w zakresie usług deweloperskich lub innych tego rodzaju usług o zbliżonym charakterze. Przy czym, na tego rodzaju aktywność „gospodarczą” wskazywać musi ciąg powyżej przytoczonych okoliczności, a nie stwierdzenie jedynie faktu wystąpienia pojedynczych z nich. Zatem w kwestii podlegania opodatkowaniu sprzedaży udziału w działce istotne jest, czy w świetle zaprezentowanego opisu sprawy, w celu dokonania sprzedaży udziału w działce nr 1, podjął Pan aktywne działania w zakresie obrotu nieruchomościami, angażując środki podobne do wykorzystywanych przez producenta, handlowca i usługodawcę w rozumieniu art. 15 ust. 2 ustawy, co skutkuje koniecznością uznania Pana za podmiot prowadzący działalność gospodarczą w rozumieniu tego przepisu, a więc za podatnika podatku od towarów i usług. Dodatkowo należy wskazać, że działalność gospodarcza powinna cechować się stałością, powtarzalnością i niezależnością jej wykonywania, bowiem związana jest z profesjonalnym obrotem gospodarczym. Nie jest natomiast działalnością handlową, a zatem i gospodarczą, sprzedaż majątku osobistego, który nie został nabyty w celu jego odsprzedaży, czy też prowadzenia działalności, ani też w trakcie posiadania nie został wykorzystany do działalności gospodarczej.",
+  "expected": [
+   "art. 15 ust. 2 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630204",
+  "text": "Ad 1 i 2 Wątpliwości Wnioskodawcy dotyczą prawa do odliczenia podatku VAT naliczonego w Polsce w związku z wewnątrzwspólnotowym nabyciem oraz importem kart w Polsce. Przy czym, w przypadku prawa do odliczenia z tytułu importu towarów przedstawione wątpliwości dotyczą przypadku, gdy w dokumentacji celnej jako importer wskazana jest X oraz sytuacji, gdy w dokumencie celnym wskazana jest Agencja celna. Odnosząc się do przedstawionych wątpliwości należy wskazać, że zgodnie z art. 86 ust. 1 ustawy: W zakresie, w jakim towary i usługi są wykorzystywane do wykonywania czynności opodatkowanych, podatnikowi, o którym mowa w art. 15, przysługuje prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego, z zastrzeżeniem art. 114, art. 119 ust. 4, art. 120 ust. 17 i 19 oraz art. 124. Z treści art. 86 ustawy, wynika, że prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego przysługuje wówczas, gdy zostaną spełnione określone warunki, tzn. odliczenia tego dokonuje podatnik podatku od towarów i usług oraz gdy towary i usługi, z których nabyciem podatek został naliczony, są wykorzystywane do wykonywania czynności opodatkowanych. Przedstawiona zasada wyklucza możliwość dokonania obniżenia kwoty podatku należnego o kwotę podatku naliczonego związanego z usługami i towarami, które nie są w ogóle wykorzystywane do czynności opodatkowanych, czyli w przypadku ich wykorzystywania do czynności zwolnionych od podatku VAT oraz niepodlegających temu podatkowi.",
+  "expected": [
+   "art. 86 ust. 1 => - (named)",
+   "art. 15 => - (-)",
+   "art. 114 => - (-)",
+   "art. 119 ust. 4 => - (-)",
+   "art. 120 ust. 17 => - (-)",
+   "art. 124 => - (-)",
+   "art. 86 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630207",
+  "text": "Uznanie, że dany podmiot w odniesieniu do konkretnej czynności działa jako podatnik podatku od towarów i usług, wymaga jednak oceny każdorazowo odnoszącej się do okoliczności faktycznych danej sprawy. Zatem należy przeanalizować całokształt działań, jakie podjęła i podejmie Pani w odniesieniu do działki nr 1, o powierzchni (...) ha, przed jej sprzedażą i ustalić czy spełnia Pani przesłanki do uznania Pani za podatnika podatku od towarów i usług z tytułu tej sprzedaży. W rozpatrywanej sprawie trzeba zwrócić uwagę, że działkę wydzierżawiła Pani odpłatnie Spółce, która ma zamiar ją zakupić. Dzierżawa nie jest opodatkowana, ponieważ korzysta Pani ze zwolnienia podmiotowego. W tym miejscu wyjaśnić należy, że na mocy art. 693 § 1 ustawy z dnia 23 kwietnia 1964 r. Kodeks cywilny (t. j. Dz. U. z 2024 r. poz. 1061 ze zm.), zwanej dalej „Kodeksem cywilnym”: Przez umowę dzierżawy wydzierżawiający zobowiązuje się oddać dzierżawcy rzecz do używania i pobierania pożytków przez czas oznaczony lub nieoznaczony, a dzierżawca zobowiązuje się płacić wydzierżawiającemu umówiony czynsz. Dzierżawa stanowi więc umowę dwustronnie zobowiązującą i wzajemną nakładającą na strony – zarówno wydzierżawiającego jak i dzierżawcę – określone przepisami obowiązki.",
+  "expected": [
+   "art. 693 § 1 => kc (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630208",
+  "text": "1 ustawy o podatku dochodowym od osób fizycznych: Od dochodu z odpłatnego zbycia nieruchomości i praw określonych w art. 10 ust. 1 pkt 8 lit. a)-c) podatek dochodowy wynosi 19% podstawy obliczenia podatku. Stosownie do art. 30e ust. 2 ww. ustawy: Podstawą obliczenia podatku jest dochód stanowiący różnicę pomiędzy przychodem z odpłatnego zbycia nieruchomości lub praw określonym zgodnie z art. 19, a kosztami ustalonymi zgodnie z art. 22 ust. 6c i 6d, powiększoną o sumę odpisów amortyzacyjnych, o których mowa w art. 22h ust. 1 pkt 1, dokonanych od zbywanych nieruchomości lub praw. Stosownie natomiast do art. 30e ust. 4 ww. ustawy: Po zakończeniu roku podatkowego podatnik jest obowiązany w zeznaniu podatkowym, o którym mowa w art. 45 ust. 1a pkt 3, wykazać: 1) dochody uzyskane w roku podatkowym z odpłatnego zbycia nieruchomości i praw majątkowych określonych w art. 10 ust. 1 pkt 8 lit. a)-c) i obliczyć należny podatek dochodowy od dochodu, do którego nie ma zastosowania art. 21 ust. 1 pkt 131, lub 2) dochody, o których mowa w art. 21 ust. 1 pkt 131. W myśl art. 19 ust. 1 ustawy o podatku dochodowym od osób fizycznych: przychodem z odpłatnego zbycia nieruchomości lub praw majątkowych oraz innych rzeczy, o których mowa w art.",
+  "expected": [
+   "art. 10 ust. 1 pkt 8 lit. a => updof (context)",
+   "art. 30e ust. 2 => updof (pointer)",
+   "art. 19 => updof (sentence)",
+   "art. 22 ust. 6c => updof (sentence)",
+   "art. 22h ust. 1 pkt 1 => updof (sentence)",
+   "art. 30e ust. 4 => updof (pointer)",
+   "art. 45 ust. 1a pkt 3 => updof (sentence)",
+   "art. 10 ust. 1 pkt 8 lit. a => updof (sentence)",
+   "art. 21 ust. 1 pkt 131 => updof (sentence)",
+   "art. 21 ust. 1 pkt 131 => updof (sentence)",
+   "art. 19 ust. 1 => updof (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630209",
+  "text": "Nabywcą będzie osoba fizyczna, prowadząca działalność rolniczą i zarejestrowana jako podatnik VAT czynny na zasadach ogólnych (Nabywca), przy czym Nieruchomość jest nabywana do majątku prywatnego tego Nabywcy. Nabywca będzie w dalszym ciągu prowadził na Nieruchomości działalność rolniczą. Na tej Nieruchomości, od dnia jej nabycia nigdy nie była prowadzona działalność inna niż rolnicza. Opisana we wniosku transakcja sprzedaży będzie dotyczyła tylko działki zabudowanej. Nie będzie obejmowała żadnych innych składników materialnych i niematerialnych należących do Spółki. Tym samym w opisanych okolicznościach nie będziemy mieć do czynienia ze zbyciem przedsiębiorstwa w rozumieniu art. 55¹ ustawy Kodeksu cywilnego, ani też ze zorganizowaną częścią przedsiębiorstwa o której mowa w art. 2 pkt 27e ustawy. Nie dojdzie więc do zastosowania wyłączenia z zakresu opodatkowania VAT przewidzianego w art. 6 pkt 1 ustawy. W związku z powyższym w rozpatrywanej sprawie planowana sprzedaż opisanej we wniosku Nieruchomości będzie podlegała opodatkowaniu podatkiem od towarów i usług na podstawie art. 5 ust. 1 pkt 1 ustawy. Państwa wątpliwości dotyczą kwestii czy dostawa Nieruchomości będzie objęta zwolnieniem. Wykonywana czynność, która podlega opodatkowaniu podatkiem od towarów i usług, może być albo opodatkowana właściwą stawką podatku VAT, albo może korzystać ze zwolnienia od tego podatku.",
+  "expected": [
+   "art. 55 => - (-)",
+   "art. 2 pkt 27e => - (named)",
+   "art. 6 pkt 1 => - (named)",
+   "art. 5 ust. 1 pkt 1 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630221",
+  "text": "38eb ust. 6 updop: Podatnik, który zbył środki trwałe lub wartości niematerialne i prawne wymienione w ust. 2 pkt 1 i 2 przed końcem okresu ich amortyzacji, a w przypadku umowy leasingu, o którym mowa w art. 17f - przed końcem podstawowego okresu umowy leasingu, jest obowiązany w zeznaniu składanym za rok podatkowy, w którym nastąpiło to zbycie, do zwiększenia podstawy opodatkowania o kwotę odliczeń uprzednio dokonanych na podstawie ust. 1. Art. 38eb ust. 7 updop stanowi zaś, że: Podatnik korzystający z odliczenia składa w terminie złożenia zeznania, w którym dokonuje tego odliczenia, informację, według ustalonego wzoru, zawierającą wykaz poniesionych kosztów podlegających odliczeniu. Stosownie do art. 38eb ust. 8 updop: W zakresie nieuregulowanym w ust. 1-7 do odliczenia kosztów uzyskania przychodów poniesionych na robotyzację stosuje się odpowiednio przepisy art. 18d ust. 3k, 5, 5a, 6, ust. 8 zdanie pierwsze i drugie. Zgodnie zaś z art. 18d ust. 3k updop: Do kosztów kwalifikowanych stanowiących odpisy amortyzacyjne od środków trwałych i wartości niematerialnych i prawnych przepisu art. 16 ust. 1 pkt 48 nie stosuje się. W myśl art. 18d ust. 5 updop: Koszty kwalifikowane podlegają odliczeniu, jeżeli nie zostały podatnikowi zwrócone w jakiejkolwiek formie lub nie zostały odliczone od podstawy opodatkowania podatkiem dochodowym.",
+  "expected": [
+   "art. 17f => - (-)",
+   "Art. 38eb ust. 7 => updop (named)",
+   "art. 38eb ust. 8 => updop (named)",
+   "art. 18d ust. 3k => updop (sentence)",
+   "art. 18d ust. 3k => updop (named)",
+   "art. 16 ust. 1 pkt 48 => updop (sentence)",
+   "art. 18d ust. 5 => updop (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630247",
+  "text": "Zatem, rejestracji należy dokonać przed dniem wykonania pierwszej czynności określonej w art. 5 ustawy, przy czym przepis nie określa, jak wcześnie rejestracja powinna nastąpić. Natomiast powinna ona nastąpić najpóźniej w dniu poprzedzającym dokonanie pierwszej czynności opodatkowanej. Rejestracja następuje więc w momencie zgłoszenia rejestracyjnego, tj. złożenia w urzędzie skarbowym druku VAT-R. Z tym momentem podmiot uzyskuje formalne znamiona statusu podatnika podatku od towarów i usług. Zgodnie z art. 99 ust. 1 ustawy o VAT: Podatnicy, o których mowa w art. 15, są obowiązani składać w urzędzie skarbowym deklaracje podatkowe za okresy miesięczne w terminie do 25. dnia miesiąca następującego po każdym kolejnym miesiącu, z zastrzeżeniem ust. 2-10, art. 130c, art. 133 i art. 138g ust. 2. Stosownie do art. 99 ust. 2 ustawy o VAT: Mali podatnicy, którzy wybrali metodę kasową, składają w urzędzie skarbowym deklaracje podatkowe za okresy kwartalne w terminie do 25. dnia miesiąca następującego po każdym kolejnym kwartale. W myśl art. 99 ust. 3 ww. ustawy: Deklaracje podatkowe, o których mowa w ust. 2, mogą, po uprzednim zawiadomieniu na piśmie naczelnika urzędu skarbowego, najpóźniej do 25. dnia drugiego miesiąca kwartału, za który będzie po raz pierwszy złożona kwartalna deklaracja podatkowa, składać również: 1) mali podatnicy, którzy nie wybrali metody kasowej; 2) podatnicy podlegający opodatkowaniu ryczałtem od dochodów spółek, o którym mowa w art.",
+  "expected": [
+   "art. 5 => uptu (pointer)",
+   "art. 99 ust. 1 => uptu (named)",
+   "art. 15 => uptu (named)",
+   "art. 130c => uptu (sentence)",
+   "art. 133 => uptu (sentence)",
+   "art. 138g ust. 2 => uptu (sentence)",
+   "art. 99 ust. 2 => uptu (named)",
+   "art. 99 ust. 3 => uptu (pointer)"
+  ]
+ },
+ {
+  "id": "EUREKA:630260",
+  "text": "1 pkt 6, 9, 10 w zakresie realizacji praw wynikających z pochodnych instrumentów finansowych, pkt 11, art. 19, art. 25b, art. 30ca, art. 30da i art. 30f, są otrzymane lub postawione do dyspozycji podatnika w roku kalendarzowym pieniądze i wartości pieniężne oraz wartość otrzymanych świadczeń w naturze i innych nieodpłatnych świadczeń. Z przedstawionych przepisów wynika, że opodatkowaniu podatkiem dochodowym od osób fizycznych podlega – co do zasady – każdy dochód osiągnięty przez osobę fizyczną. Zgodnie natomiast z definicją dochodu jest nim nadwyżka przychodów ze źródła nad kosztami jego uzyskania. Pojęciem pierwotnym dla dochodu jest więc pojęcie przychodu. Ten z kolei definiowany jest przez ustawodawcę, czemu dał wyraz w art. 11 ust. 1 ww. ustawy, jako otrzymane lub postawione do dyspozycji podatnika w roku kalendarzowym pieniądze i wartości pieniężne oraz wartość otrzymanych świadczeń w naturze i innych nieodpłatnych świadczeń. Niemniej jednak z definicji tej wywieść można również, że za przychody podatkowe mogą być uznane tylko takie świadczenia, które są określonym przyrostem majątkowym (zarówno zwiększającym aktywa, jak i zmniejszającym pasywa) o charakterze definitywnym, niemające charakteru zwrotnego. O uzyskaniu przychodu w rozumieniu ustawy o podatku dochodowym do osób fizycznych można więc mówić w każdej sytuacji gdy podatnik – czy to na skutek otrzymania określonych wartości majątkowych (środków pieniężnych, świadczeń w naturze czy też innych nieodpłatnych świadczeń), czy też gdy na skutek określonego zdarzenia powodującego zmniejszenie jego zobowiązań wobec innych podmiotów – uzyskuje określone przysporzenie majątkowe.",
+  "expected": [
+   "art. 19 => - (-)",
+   "art. 25b => - (-)",
+   "art. 30ca => - (-)",
+   "art. 30da => - (-)",
+   "art. 30f => - (-)",
+   "art. 11 ust. 1 => ustawa o poda doch do (pointer)"
+  ]
+ },
+ {
+  "id": "EUREKA:630311",
+  "text": "Wobec powyższego, zdaniem (...) jako Wnioskodawcy, prawo do odliczenia podatku naliczonego określonego w otrzymanych fakturach dokumentujących nabycie towarów i usług związanych z realizacją projektu pn.: „(...)” nie przysługuje. Ocena stanowiska Stanowisko, które przedstawili Państwo we wniosku jest prawidłowe. Uzasadnienie interpretacji indywidualnej Podstawowe zasady dotyczące odliczania podatku naliczonego zostały sformułowane w art. 86 ust. 1 ustawy z dnia 11 marca 2004 r. o podatku od towarów i usług (t. j. Dz. U. z 2024 r. poz. 361 ze zm.), zwanej dalej „ustawą”. W myśl tego przepisu: W zakresie, w jakim towary i usługi są wykorzystywane do wykonywania czynności opodatkowanych, podatnikowi, o którym mowa w art. 15, przysługuje prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego, z zastrzeżeniem art. 114, art. 119 ust. 4, art. 120 ust. 17 i 19 oraz art. 124. Zgodnie z art. 86 ust. 2 pkt 1 ustawy: Kwotę podatku naliczonego stanowi suma kwot podatku wynikających z faktur otrzymanych przez podatnika z tytułu: a) nabycia towarów i usług, b) dokonania całości lub części zapłaty przed nabyciem towaru lub wykonaniem usługi. Z cytowanego wyżej art. 86 ust. 1 ustawy wynika, że prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego przysługuje wówczas, gdy zostaną spełnione określone warunki, tzn.",
+  "expected": [
+   "art. 86 ust. 1 => uptu (named)",
+   "art. 15 => uptu (context)",
+   "art. 114 => uptu (context)",
+   "art. 119 ust. 4 => uptu (context)",
+   "art. 120 ust. 17 => uptu (context)",
+   "art. 124 => uptu (context)",
+   "art. 86 ust. 2 pkt 1 => uptu (pointer)",
+   "art. 86 ust. 1 => uptu (pointer)"
+  ]
+ },
+ {
+  "id": "EUREKA:630314",
+  "text": "2 ustawy, jest uznany za podatnika podatku od towarów i usług. Zatem wykorzystywanie majątku prywatnego stanowi działalność gospodarczą, jeżeli jest dokonywane w sposób ciągły dla celów zarobkowych. Podstawowym kryterium dla opodatkowania sprzedaży nieruchomości jest ustalenie, czy działanie to można uznać za wykorzystywanie majątku w sposób ciągły do celów zarobkowych, czy majątek został nabyty i faktycznie wykorzystany na potrzeby własne, czy też z przeznaczeniem do działalności gospodarczej. W kwestii opodatkowania dostawy nieruchomości istotne jest, czy zbywca w celu dokonania sprzedaży podjął aktywne działania w zakresie obrotu nieruchomościami, angażując środki podobne do wykorzystywanych przez producenta, handlowca i usługodawcę, w rozumieniu art. 15 ust. 2 ustawy, co skutkuje koniecznością uznania go za podmiot prowadzący działalność gospodarczą w rozumieniu tego przepisu, a więc za podatnika podatku od towarów i usług, czy też sprzedaż nastąpiła w ramach zarządu majątkiem prywatnym. W tym miejscu należy zaznaczyć, że co prawda pojęcie „majątku prywatnego” nie występuje na gruncie analizowanych przepisów ustawy o VAT, jednakże wynika ono z wykładni art. 15 ust. 2 ustawy o VAT, dokonanej przez TSUE w sprawie C-291/92 (Finanzamt Uelzen V.",
+  "expected": [
+   "art. 15 ust. 2 => uptu (pointer)",
+   "art. 15 ust. 2 => uptu (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630318",
+  "text": "1 ustawy o planowaniu i zagospodarowaniu przestrzennym: Ustalenie przeznaczenia terenu, rozmieszczenie inwestycji celu publicznego oraz określenie sposobów zagospodarowania i warunków zabudowy terenu następuje w miejscowym planie zagospodarowania przestrzennego. Według art. 4 ust. 2 ustawy o planowaniu i zagospodarowaniu przestrzennym: W przypadku braku miejscowego planu zagospodarowania przestrzennego określenie sposobów zagospodarowania i warunków zabudowy terenu następuje w drodze decyzji o warunkach zabudowy i zagospodarowania terenu, przy czym: 1) lokalizację inwestycji celu publicznego ustala się w drodze decyzji o lokalizacji inwestycji celu publicznego; 2) sposób zagospodarowania terenu i warunki zabudowy dla innych inwestycji ustala się w drodze decyzji o warunkach zabudowy. Na podstawie art. 15 ust. 2 pkt 1, 6 i 9 ustawy o planowaniu i zagospodarowaniu przestrzennym: W planie miejscowym określa się obowiązkowo: 1) przeznaczenie terenów oraz linie rozgraniczające tereny o różnym przeznaczeniu lub różnych zasadach zagospodarowania; 6) zasady kształtowania zabudowy oraz wskaźniki zagospodarowania terenu, maksymalną i minimalną nadziemną intensywność zabudowy, minimalny udział powierzchni biologicznie czynnej, maksymalny udział powierzchni zabudowy, maksymalną wysokość zabudowy, minimalną liczbę i sposób realizacji miejsc do parkowania, w tym miejsc przeznaczonych do parkowania pojazdów zaopatrzonych w kartę parkingową, oraz linie zabudowy i gabaryty obiektów; 9) szczególne warunki zagospodarowania terenów oraz ograniczenia w ich użytkowaniu, w tym zakaz zabudowy.",
+  "expected": [
+   "art. 4 ust. 2 => ustawa o plan i zago (named)",
+   "art. 15 ust. 2 pkt 1 => ustawa o plan i zago (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630333",
+  "text": "w następujących interpretacjach indywidualnych prawa podatkowego dotyczących podziału przez wydzielenie: • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Warszawie z 6 sierpnia 2010 r., Znak: IPPB2/436-214/10-2/AF; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Bydgoszczy z 6 marca 2014 r., Znak: ITPB2/436-238/13/TJ; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Warszawie z 12 marca 2014 r., Znak: IPPB2/436-25/14-2/LS; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Katowicach z 31 grudnia 2014 r., Znak: IBPBII/1/436-305/14/MZ; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Warszawie z 11 września 2015 r., Znak: IPPB2/4514-304/15-2/MG; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Katowicach z 17 listopada 2015 r., Znak: IBPB-2-1/4514-240/15/BD; • interpretacji indywidualnej wydanej przez Dyrektora Izby Skarbowej w Katowicach z 22 marca 2016 r., Znak: IBPB-2-1/4514-110/16/PM; • interpretacji indywidualnej wydanej przez Dyrektora Krajowej Informacji Skarbowej z dnia 11 grudnia 2017 r., Znak: 0114-KDIP3-2.4014.116.2017.2.JG1 oraz • interpretacji indywidualnej wydanej dla Spółki dotyczącej podziału przez wyodrębnienie z dnia 9 września 2024 r., Znak: 0111-KDIB2-2.4014.187.2024.3.KK. Ocena stanowiska Stanowisko, które przedstawili Państwo we wniosku jest prawidłowe. Uzasadnienie interpretacji indywidualnej Przepis art. 1 ust. 1 ustawy z dnia 9 września 2000 r. o podatku od czynności cywilnoprawnych (t.j. Dz. U. z 2024 r. poz. 295) zawiera zamknięty katalog czynności podlegających opodatkowaniu tym podatkiem. Zgodnie z art. 1 ust. 1 pkt 1 lit. k) ustawy o podatku od czynności cywilnoprawnych: Podatkowi podlegają umowy spółki. Stosownie do art. 1 ust. 1 pkt 2 ustawy o podatku od czynności cywilnoprawnych: Podatkowi podlegają zmiany umów wymienionych w pkt 1, jeżeli powodują one podwyższenie podstawy opodatkowania podatkiem od czynności cywilnoprawnych, z zastrzeżeniem ust.",
+  "expected": [
+   "art. 1 ust. 1 => ustawa o poda od czyn (named)",
+   "art. 1 ust. 1 pkt 1 lit. k => ustawa o poda od czyn (named)",
+   "art. 1 ust. 1 pkt 2 => ustawa o poda od czyn (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630357",
+  "text": "Aby ustalić czy w przedmiotowej sprawie sprzedaż przez Panią udziału w lokalu mieszkalnym podlega opodatkowaniu podatkiem dochodowym od osób fizycznych, należy ustalić, od jakiego momentu liczy się bieg pięcioletniego terminu, o którym mowa w powołanym wyżej art. 10 ust. 1 pkt 8 ustawy o podatku dochodowym od osób fizycznych. W myśl art. 922 § 1 ustawy Kodeks cywilny: Prawa i obowiązki majątkowe zmarłego przechodzą z chwilą jego śmierci na jedną lub kilka osób stosownie do przepisów księgi niniejszej. Zgodnie z art. 924 Kodeksu cywilnego: Spadek otwiera się z chwilą śmierci spadkodawcy, natomiast spadkobierca nabywa spadek z chwilą otwarcia spadku (art. 925 Kodeksu cywilnego). Stosownie do art. 1025 § 1 Kodeksu cywilnego: Sąd na wniosek osoby mającej w tym interes stwierdza nabycie spadku przez spadkobiercę. Notariusz na zasadach określonych w przepisach odrębnych sporządza akt poświadczenia dziedziczenia. Prawomocne postanowienie sądu o nabyciu spadku, czy też akt poświadczenia dziedziczenia sporządzony przez notariusza, potwierdza jedynie prawo spadkobiercy do tego spadku od momentu jego otwarcia. Jak wynika z treści wniosku, w latach 1965-1975 A.A. (Pani babcia) i B.A. (Pani dziadek) nabyli nieruchomość w (...).",
+  "expected": [
+   "art. 10 ust. 1 pkt 8 => updof (named)",
+   "art. 922 § 1 => kc (named)",
+   "art. 924 => kc (named)",
+   "art. 925 => kc (named)",
+   "art. 1025 § 1 => kc (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630368",
+  "text": "Zdaniem Spółki, pierwsza zaliczka na podatek dochodowy od osób prawnych powinna zostać zapłacona w terminie płatności zaliczki za miesiąc, w którym upłynie 12 miesięcy od dnia rozpoczęcia prac budowlanych i zaliczka ta powinna obejmować dochód uzyskany przez zakład w okresie od dnia, w którym rozpoczęto prace do końca miesiąca, w którym upłynęło 12 miesięcy od dnia rozpoczęcia tych prac. Ponadto, w opinii Spółki, pierwsze zeznanie roczne w podatku dochodowym od osób prawnych powinno obejmować okres od dnia rozpoczęcia prac budowlanych do ostatniego dnia roku podatkowego, w którym upłynęło 12 miesięcy od dnia rozpoczęcia powyższych prac. Z powyższym nie można się zgodzić. Argumenty Spółki pozostają w sprzeczności z treścią regulacji zawartych w ustawie o CIT. Zauważyć należy, że na podstawie art. 4 ustawy z dnia 29 sierpnia 1997 r. Ordynacja podatkowa (Dz.U. z 2025 r., poz. 111): Obowiązkiem podatkowym jest wynikająca z ustaw podatkowych nieskonkretyzowana powinność przymusowego świadczenia pieniężnego w związku z zaistnieniem zdarzenia określonego w tych ustawach. W myśl art. 5 Ordynacji podatkowej; Zobowiązaniem podatkowym jest wynikające z obowiązku podatkowego zobowiązanie podatnika do zapłacenia na rzecz Skarbu Państwa, województwa, powiatu albo gminy podatku w wysokości, w terminie oraz w miejscu określonych w przepisach prawa podatkowego.",
+  "expected": [
+   "art. 4 => op (named)",
+   "art. 5 => op (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630374",
+  "text": "Kiedy osoba fizyczna dokonuje sprzedaży swojego majątku osobistego, a czynność ta wykonywana jest okazjonalnie i nie zmierza do nadania jej stałego charakteru, nie oznacza to prowadzenia działalności gospodarczej w rozumieniu art. 15 ust. 2 ustawy. Nie jest podatnikiem podatku od towarów i usług ten, kto jako osoba fizyczna dokonuje okazjonalnych transakcji, za które nie jest przewidziana ściśle regularna zapłata oraz nie prowadzi zorganizowanej czy zarejestrowanej działalności gospodarczej. Dokonywanie określonych czynności incydentalnie, poza sferą prowadzonej działalności gospodarczej, nie pozwala na uznanie danego podmiotu za podatnika w zakresie tych czynności. W tym miejscu należy zaznaczyć, że pojęcie „majątku prywatnego” nie występuje na gruncie analizowanych przepisów ustawy, jednakże wynika z wykładni art. 15 ust. 2 ustawy, w której zasadnym jest odwołanie się do treści orzeczenia TSUE w sprawie C-291 /92 (Finanzamt Uelzen v. Dieter Armbrecht), które dotyczyło kwestii opodatkowania sprzedaży przez osobę będącą podatnikiem podatku od wartości dodanej, części majątku niewykorzystywanej do prowadzonej działalności gospodarczej, a służącej jej do celów prywatnych. „Majątek prywatny” to zatem taka część majątku danej osoby fizycznej, która nie jest przez nią przeznaczona ani wykorzystywana dla potrzeb prowadzonej działalności gospodarczej.",
+  "expected": [
+   "art. 15 ust. 2 => - (named)",
+   "art. 15 ust. 2 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630381",
+  "text": "3 pkt 1, jeżeli spełnione są łącznie następujące warunki: 1) wypłacającym dywidendę oraz inne przychody z tytułu udziału w zyskach osób prawnych jest spółka mająca siedzibę lub zarząd na terytorium Rzeczypospolitej Polskiej; 2) uzyskującym dochody (przychody) z dywidend oraz inne przychody z tytułu udziału w zyskach osób prawnych, o których mowa w pkt 1, jest spółka podlegająca w Rzeczypospolitej Polskiej lub w innym niż Rzeczpospolita Polska państwie członkowskim Unii Europejskiej lub w innym państwie należącym do Europejskiego Obszaru Gospodarczego, opodatkowaniu podatkiem dochodowym od całości swoich dochodów, bez względu na miejsce ich osiągania; 3) spółka, o której mowa w pkt 2, posiada bezpośrednio nie mniej niż 10% udziałów (akcji) w kapitale spółki, o której mowa w pkt 1; 4) spółka, o której mowa w pkt 2, nie korzysta ze zwolnienia z opodatkowania podatkiem dochodowym od całości swoich dochodów, bez względu na źródło ich osiągania. Zgodnie z art. 22 ust. 4a ustawy o CIT, zwolnienie, o którym mowa w ust. 4, ma zastosowanie w przypadku, kiedy spółka uzyskująca dochody (przychody) z dywidend oraz inne przychody z tytułu udziału w zyskach osób prawnych mających siedzibę lub zarząd na terytorium Rzeczypospolitej Polskiej posiada udziały (akcje) w spółce wypłacającej te należności w wysokości, o której mowa w ust. 4 pkt 3, nieprzerwanie przez okres dwóch lat. Zgodnie z art. 22 ust. 4d pkt 1 ustawy o CIT, zwolnienie, o którym mowa w ust. 4, stosuje się jeżeli posiadanie udziałów (akcji), o którym mowa w ust.",
+  "expected": [
+   "art. 22 ust. 4a => updop (named)",
+   "art. 22 ust. 4d pkt 1 => updop (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630407",
+  "text": "Z treści powyższego przepisu wynika, że opodatkowaniu podatkiem dochodowym od osób fizycznych podlegają wszelkiego rodzaju dochody uzyskane przez podatnika, z wyjątkiem tych, które zostały enumeratywnie wymienione w katalogu zwolnień przedmiotowych, zawartym w cytowanej ustawie, bądź od których zaniechano poboru podatku. Stosownie do art. 9 ust. 1a ww. ustawy: Jeżeli podatnik uzyskuje dochody z więcej niż jednego źródła, przedmiotem opodatkowania w danym roku podatkowym jest, z zastrzeżeniem art. 25e, art. 29- 30cb, art. 30da-30dh, art. 30e-30g, art. 30j-30p oraz art. 44 ust. 7e i 7f, suma dochodów z wszystkich źródeł przychodów. Stosownie zaś do art. 9 ust. 2 ustawy o podatku dochodowym od osób fizycznych: Dochodem ze źródła przychodów, jeżeli przepisy art. 23o, art. 23u, art. 24-24b, art. 24c, art. 24e, art. 30ca, art. 30da oraz art. 30f nie stanowią inaczej, jest nadwyżka sumy przychodów z tego źródła nad kosztami ich uzyskania osiągnięta w roku podatkowym. Ogólne wyjaśnienie pojęcia przychodu zawiera art. 11 ust. 1 ww. ustawy: Przychodami, z zastrzeżeniem art. 14-15, art. 17 ust. 1 pkt 6, 9, 10 w zakresie realizacji praw wynikających z pochodnych instrumentów finansowych, pkt 11, art. 19 , art. 25b, art. 30ca, art. 30da i art. 30f, są otrzymane lub postawione do dyspozycji podatnika w roku kalendarzowym pieniądze i wartości pieniężne oraz wartość otrzymanych świadczeń w naturze i innych nieodpłatnych świadczeń.",
+  "expected": [
+   "art. 9 ust. 1a => updof (pointer)",
+   "art. 25e => - (-)",
+   "art. 29 => - (-)",
+   "art. 30da => - (-)",
+   "art. 30e => - (-)",
+   "art. 30j => - (-)",
+   "art. 44 ust. 7e => - (-)",
+   "art. 9 ust. 2 => updof (named)",
+   "art. 23o => updof (sentence)",
+   "art. 23u => updof (sentence)",
+   "art. 24 => updof (sentence)",
+   "art. 24c => updof (sentence)",
+   "art. 24e => updof (sentence)",
+   "art. 30ca => updof (sentence)",
+   "art. 30da => updof (sentence)",
+   "art. 30f => updof (sentence)",
+   "art. 11 ust. 1 => updof (pointer)",
+   "art. 14 => updof (sentence)",
+   "art. 17 ust. 1 pkt 6 => updof (sentence)",
+   "art. 19 => updof (sentence)",
+   "art. 25b => updof (sentence)",
+   "art. 30ca => updof (sentence)",
+   "art. 30da => updof (sentence)",
+   "art. 30f => updof (sentence)"
+  ]
+ },
+ {
+  "id": "EUREKA:630411",
+  "text": "1 pkt 9, uważa się w szczególności: kwoty wypłacone po śmierci członka otwartego funduszu emerytalnego wskazanej przez niego osobie lub członkowi jego najbliższej rodziny, w rozumieniu przepisów o organizacji i funkcjonowaniu funduszy emerytalnych, kwoty uzyskane z tytułu zwrotu z indywidualnego konta zabezpieczenia emerytalnego oraz wypłaty z indywidualnego konta zabezpieczenia emerytalnego, w tym także dokonane na rzecz osoby uprawnionej na wypadek śmierci oszczędzającego, zasiłki pieniężne z ubezpieczenia społecznego, alimenty, stypendia, świadczenia otrzymane z tytułu umowy o pomocy przy zbiorach, dotacje (subwencje) inne niż wymienione w art. 14, dopłaty, nagrody i inne nieodpłatne świadczenia nienależące do przychodów określonych w art. 12-14 i art. 17. Użycie w powyższym przepisie sformułowania „w szczególności”, wskazuje, że definicja przychodów z innych źródeł ma charakter otwarty i nie ma przeszkód, aby do tej kategorii zaliczyć również przychody inne niż wymienione wprost w przepisie art. 20 ust. 1 ustawy. O przychodzie podatkowym z innych źródeł będziemy mówić w każdym przypadku, kiedy u podatnika wystąpią realne korzyści majątkowe. Z opisu sprawy wynika, że w 2020 r. wystąpiła Pani wspólnie z mężem do sądu o unieważnienie umowy kredytowej, która została zawarta w 2006 r., a następnie była aneksowana w 2008 r.",
+  "expected": [
+   "art. 14 => - (-)",
+   "art. 12 => - (-)",
+   "art. 17 => - (-)",
+   "art. 20 ust. 1 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630430",
+  "text": "Należy wskazać że, kwestie dotyczące stosunków cywilnoprawnych między podmiotami, w tym kwestie dotyczące przeniesienia własności nieruchomości, reguluje Kodeks cywilny. Zgodnie z ogólnymi zasadami dotyczącymi sprzedaży – art. 535 Kodeksu cywilnego: Przez umowę sprzedaży sprzedawca zobowiązuje się przenieść na kupującego własność rzeczy i wydać mu rzecz, a kupujący zobowiązuje się rzecz odebrać i zapłacić sprzedawcy cenę. Moment przeniesienia własności nieruchomości został określony w art. 155 § 1 Kodeksu cywilnego, w myśl którego: Umowa sprzedaży, zamiany, darowizny, przekazania nieruchomości lub inna umowa zobowiązująca do przeniesienia własności rzeczy co do tożsamości oznaczonej przenosi własność na nabywcę, chyba że przepis szczególny stanowi inaczej albo że strony inaczej postanowiły. Z kolei umowa przedwstępna została uregulowana w art. 389-396 Kodeksu cywilnego. Według art. 389 § 1 Kodeksu cywilnego: Umowa, przez którą jedna ze stron lub obie zobowiązują się do zawarcia oznaczonej umowy (umowa przedwstępna), powinna określać istotne postanowienia umowy przyrzeczonej. Na podstawie art. 389 § 2 Kodeksu cywilnego: Jeżeli termin, w ciągu którego ma być zawarta umowa przyrzeczona, nie został oznaczony, powinna ona być zawarta w odpowiednim terminie wyznaczonym przez stronę uprawnioną do żądania zawarcia umowy przyrzeczonej. Jeżeli obie strony są uprawnione do żądania zawarcia umowy przyrzeczonej i każda z nich wyznaczyła inny termin, strony wiąże termin wyznaczony przez stronę, która wcześniej złożyła stosowne oświadczenie.",
+  "expected": [
+   "art. 535 => kc (named)",
+   "art. 155 § 1 => kc (named)",
+   "art. 389 => kc (named)",
+   "art. 389 § 1 => kc (named)",
+   "art. 389 § 2 => kc (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630476",
+  "text": "W takiej sytuacji uznać należy, że ma miejsce dostawa towarów w zamian za odszkodowanie, zaś odszkodowanie pełni funkcję wynagrodzenia za przeniesienie własności towarów, czyniąc tego rodzaju dostawę faktycznie odpłatną - objętą opodatkowaniem podatkiem od towarów i usług. Jednak nie każda czynność, stanowiąca dostawę towarów w rozumieniu art. 7 ust. 1 ustawy, podlega opodatkowaniu podatkiem od towarów i usług. Aby dana czynność podlegała opodatkowaniu podatkiem od towarów i usług, musi być wykonana przez podmiot, który w związku z jej wykonaniem jest podatnikiem podatku od towarów i usług.. Stosownie do treści art. 15 ust. 1 ustawy: Podatnikami są osoby prawne, jednostki organizacyjne niemające osobowości prawnej oraz osoby fizyczne, wykonujące samodzielnie działalność gospodarczą, o której mowa w ust. 2, bez względu na cel lub rezultat takiej działalności. W myśl art. 15 ust. 2 ustawy: Działalność gospodarcza obejmuje wszelką działalność producentów, handlowców lub usługodawców, w tym podmiotów pozyskujących zasoby naturalne oraz rolników, a także działalność osób wykonujących wolne zawody. Działalność gospodarcza obejmuje w szczególności czynności polegające na wykorzystywaniu towarów lub wartości niematerialnych i prawnych w sposób ciągły dla celów zarobkowych. Na podstawie art. 15 ust. 6 ustawy: Nie uznaje się za podatnika organów władzy publicznej oraz urzędów obsługujących te organy w zakresie realizowanych zadań nałożonych odrębnymi przepisami prawa, dla realizacji których zostały one powołane, z wyłączeniem czynności wykonywanych na podstawie zawartych umów cywilnoprawnych.",
+  "expected": [
+   "art. 7 ust. 1 => - (named)",
+   "art. 15 ust. 1 => - (named)",
+   "art. 15 ust. 2 => - (named)",
+   "art. 15 ust. 6 => - (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:630754",
+  "text": "1 pkt 6 ustawy o samorządzie powiatowym: Powiat wykonuje określone ustawami zadania publiczne o charakterze ponadgminnym w zakresie: (...) 6) transportu zbiorowego i dróg publicznych. Z powołanych wyżej przepisów wynika, że jednostki samorządu terytorialnego są podatnikami podatku od towarów i usług jedynie w zakresie wszelkich czynności, które mają charakter cywilnoprawny, tzn. są przez nie realizowane na podstawie umów cywilnoprawnych. Będą to zatem wszystkie realizowane przez te jednostki (urzędy) czynności w sferze ich aktywności cywilnoprawnej, np. czynności sprzedaży, zamiany (nieruchomości i ruchomości), wynajmu, dzierżawy itp. umów prawa cywilnego (nazwanych i nienazwanych). Tylko w tym zakresie ich czynności mają bowiem charakter działalności gospodarczej w rozumieniu art. 15 ust. 2 ustawy. Oznacza to, że w pozostałym zakresie np. w zakresie zadań własnych nałożonych na powiat na podstawie odrębnych przepisów, jednostki samorządu terytorialnego nie występują jako podatnicy podatku VAT. Natomiast zadania realizowane przez powiat, wskazane w art. 4 ustawy o samorządzie powiatowym, tj. zadania własne nałożone na powiat na podstawie odrębnych przepisów, nie stanowią działalności gospodarczej w rozumieniu art. 15 ust. 2 ustawy o podatku od towarów i usług. Z opisu sprawy wynika, że są Państwo zarejestrowanym czynnym podatnikiem VAT.",
+  "expected": [
+   "art. 15 ust. 2 => praw cywi (pointer)",
+   "art. 4 => ustawa o samo powi (named)",
+   "art. 15 ust. 2 => uptu (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:631032",
+  "text": "a ustawy: Kwotę podatku naliczonego stanowi suma kwot podatku wynikających z faktur otrzymanych przez podatnika z tytułu nabycia towarów i usług. Art. 87 ust. 1 ustawy stanowi: W przypadku, gdy kwota podatku naliczonego, o której mowa w art. 86 ust. 2, jest w okresie rozliczeniowym wyższa od kwoty podatku należnego, podatnik ma prawo do obniżenia o tę różnicę kwoty podatku należnego za następne okresy lub do zwrotu różnicy na rachunek bankowy. Zasady dokonywania zwrotu różnicy podatku na rachunek bankowy podatnika określone zostały w art. 87 ust. 2 - ust. 6 ustawy. W świetle art. 88 ust. 4 ustawy: Obniżenia kwoty lub zwrotu różnicy podatku należnego nie stosuje się również do podatników, którzy nie są zarejestrowani jako podatnicy VAT czynni, zgodnie z art. 96, z wyłączeniem przypadków, o których mowa w art. 86 ust. 2 pkt 7. Stosownie do cytowanych wyżej przepisów prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego przysługuje wówczas, gdy zostaną spełnione określone warunki, tzn. odliczenia tego dokonuje zarejestrowany, czynny podatnik podatku od towarów i usług oraz gdy towary i usługi, z których nabyciem podatek został naliczony, są wykorzystywane do wykonywania czynności opodatkowanych. Warunkiem umożliwiającym podatnikowi skorzystanie z prawa do odliczenia podatku naliczonego jest związek zakupów z wykonywanymi czynnościami opodatkowanymi.",
+  "expected": [
+   "Art. 87 ust. 1 => - (named)",
+   "art. 86 ust. 2 => - (-)",
+   "art. 87 ust. 2 => - (named)",
+   "art. 88 ust. 4 => - (named)",
+   "art. 96 => - (-)",
+   "art. 86 ust. 2 pkt 7 => - (-)"
+  ]
+ },
+ {
+  "id": "EUREKA:631082",
+  "text": "1 ustawy o CIT, zawiera enumeratywną listę wyłączeń z kosztów uzyskania przychodów, co oznacza, że każdy koszt dający się zakwalifikować do którejkolwiek z pozycji wymienionej na tej liście nie będzie mógł być zaliczony do kosztów uzyskania przychodów, nawet jeśli był poniesiony w celu osiągnięcia przychodów. Jednocześnie podkreślić należy, że nieujęcie danego wydatku w katalogu kosztów niepotrącalnych, wymienionych w art. 16 ust. 1 ustawy o CIT, nie oznacza automatycznie, że inne koszty w nim niewymienione, tymi kosztami mogą być. W takim przypadku należy bowiem badać, czy dany koszt poniesiony został w celu uzyskania przychodu (zachowania albo zabezpieczenia źródła przychodu). Katalog wydatków wyłączonych z kategorii kosztów podatkowych mocą art. 16 ust. 1 ustawy o CIT, ma charakter zamknięty. Należy wskazać, że wśród wydatków nieuznawanych za koszty uzyskania przychodów ustawodawca wymienił m.in. - w pkt 28 tego przepisu - koszty reprezentacji. Zgodnie bowiem z art. 16 ust. 1 pkt 28 ustawy o CIT: nie uważa się za koszty uzyskania przychodów kosztów reprezentacji, w szczególności poniesionych na usługi gastronomiczne, zakup żywności oraz napojów, w tym alkoholowych. Nadmienić należy, że za koszty reprezentacji uważa się wydatki ponoszone na budowanie określonego wizerunku Spółki w oczach jej potencjalnych lub obecnych kontrahentów. Wskazać należy, że uznanie danego wydatku za koszt uzyskania przychodów jest możliwe tylko wtedy, gdy z prawidłowo i rzetelnie udokumentowanych zdarzeń wynika ponad wszelką wątpliwość, że jest to wydatek celowy i racjonalnie uzasadniony.",
+  "expected": [
+   "art. 16 ust. 1 => updop (named)",
+   "art. 16 ust. 1 => updop (named)",
+   "art. 16 ust. 1 pkt 28 => updop (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:631245",
+  "text": "W konsekwencji nie jest Pani zobowiązana do zapłaty podatku dochodowego od osób fizycznych w Polsce od otrzymanej jednorazowo kwoty z programów emerytalnych z Wielkiej Brytanii i wykazywania jej w zeznaniu podatkowym. Pani stanowisko, zgodnie z którym powinna Pani otrzymane środki uwzględnić w rocznym rozliczeniu podatkowym jako przychód z innych źródeł (w PIT-37) za rok 2024 i jednocześnie je odliczyć od przychodu w PIT/O, jest zatem nieprawidłowe. Dodatkowe informacje Informacja o zakresie rozstrzygnięcia Interpretacja dotyczy zdarzenia przyszłego, które Pani przedstawiła i stanu prawnego, który obowiązuje w dniu wydania interpretacji. Pouczenie o funkcji ochronnej interpretacji · Funkcję ochronną interpretacji indywidualnych określają przepisy art. 14k-14nb ustawy z dnia 29 sierpnia 1997 r. – Ordynacja podatkowa (t. j. Dz. U. z 2025 r. poz. 111). Interpretacja będzie mogła pełnić funkcję ochronną, jeśli Pani sytuacja będzie zgodna (tożsama) z opisem stanu faktycznego lub zdarzenia przyszłego i zastosuje się Pani do interpretacji. · Zgodnie z art. 14na § 1 Ordynacji podatkowej: Przepisów art. 14k-14n Ordynacji podatkowej nie stosuje się, jeśli stan faktyczny lub zdarzenie przyszłe będące przedmiotem interpretacji indywidualnej jest elementem czynności, które są przedmiotem decyzji wydanej: 1) z zastosowaniem art.",
+  "expected": [
+   "art. 14k => op (named)",
+   "art. 14na § 1 => op (named)",
+   "art. 14k => op (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:631256",
+  "text": "1 pkt 2 tej ustawy, źródłem przychodów jest działalność wykonywana osobiście. W myśl art. 13 pkt 7 ustawy o podatku dochodowym od osób fizycznych: Za przychody z działalności wykonywanej osobiście, o której mowa w art. 10 ust. 1 pkt 2, uważa się przychody otrzymywane przez osoby, niezależnie od sposobu ich powoływania, należące do składu zarządów, rad nadzorczych, komisji lub innych organów stanowiących osób prawnych. Stosownie natomiast do art. 41 ust. 1 ww. ustawy Osoby fizyczne prowadzące działalność gospodarczą, osoby prawne i ich jednostki organizacyjne oraz jednostki organizacyjne niemające osobowości prawnej, które dokonują świadczeń z tytułu działalności, o której mowa w art. 13 pkt 2 i 4-9 oraz art. 18, osobom określonym w art. 3 ust. 1, są obowiązane jako płatnicy pobierać, z zastrzeżeniem ust. 4, zaliczki na podatek dochodowy, stosując do dokonywanego świadczenia, pomniejszonego o miesięczne koszty uzyskania przychodów w wysokości określonej w art. 22 ust. 9 oraz o potrącone przez płatnika w danym miesiącu składki, o których mowa w art. 26 ust. 1 pkt 2 lit. b, najniższą stawkę podatkową określoną w skali, o której mowa w art. 27 ust. 1. Na mocy art. 42 ust. 1 ustawy o podatku dochodowym od osób fizycznych: Płatnicy, o których mowa w art.",
+  "expected": [
+   "art. 13 pkt 7 => updof (named)",
+   "art. 10 ust. 1 pkt 2 => updof (sentence)",
+   "art. 41 ust. 1 => updof (pointer)",
+   "art. 13 pkt 2 => updof (sentence)",
+   "art. 18 => updof (sentence)",
+   "art. 3 ust. 1 => updof (sentence)",
+   "art. 22 ust. 9 => updof (sentence)",
+   "art. 26 ust. 1 pkt 2 lit. b => updof (sentence)",
+   "art. 27 ust. 1 => updof (sentence)",
+   "art. 42 ust. 1 => updof (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:631276",
+  "text": "2 pkt 10, i inkasentów należności publicznoprawnych, a także przychody z tytułu udziału w komisjach powoływanych przez organy władzy lub administracji państwowej albo samorządowej, z wyjątkiem przychodów, o których mowa w pkt 9; 7) przychody otrzymywane przez osoby, niezależnie od sposobu ich powoływania, należące do składu zarządów, rad nadzorczych, komisji lub innych organów stanowiących osób prawnych; 7a) przychody otrzymywane przez członków Rady Mediów Narodowych; 8) przychody z tytułu wykonywania usług, na podstawie umowy zlecenia lub umowy o dzieło, uzyskiwane wyłącznie od: a) osoby fizycznej prowadzącej działalność gospodarczą, osoby prawnej i jej jednostki organizacyjnej oraz jednostki organizacyjnej niemającej osobowości prawnej, b) właściciela (posiadacza) nieruchomości, w której lokale są wynajmowane, lub działającego w jego imieniu zarządcy albo administratora - jeżeli podatnik wykonuje te usługi wyłącznie dla potrzeb związanych z tą nieruchomością, c) przedsiębiorstwa w spadku - z wyjątkiem przychodów uzyskanych na podstawie umów zawieranych w ramach prowadzonej przez podatnika pozarolniczej działalności gospodarczej oraz przychodów, o których mowa w pkt 9; 9) przychody uzyskane na podstawie umów o zarządzanie przedsiębiorstwem, kontraktów menedżerskich lub umów o podobnym charakterze, w tym przychody z tego rodzaju umów zawieranych w ramach prowadzonej przez podatnika pozarolniczej działalności gospodarczej - z wyjątkiem przychodów, o których mowa w pkt 7. W opisie sprawy wskazał Pan, że wynagrodzenie za wykonywanie usług nieodpłatnej pomocy prawnej i nieodpłatnego doradztwa obywatelskiego na podstawie umów zawartych z organizacjami pozarządowymi stanowi przychód, o którym mowa w art. 13 pkt 8 lit. a ustawy o podatku dochodowym od osób fizycznych. Z powołanego przepisu art. 15 ust. 3 pkt 3 ustawy o podatku od towarów i usług wynika, że dla uznania, że określone czynności wykonywane przez osobę fizyczną nie stanowią samodzielnie wykonywanej działalności gospodarczej i tym samym pozostają poza regulacjami ustawy, istotne jest łączne spełnienie wszystkich elementów wymienionych w tym przepisie, tj. związanie zleceniobiorcy ze zlecającym wykonanie tych czynności prawnymi więzami tworzącymi stosunek prawny pomiędzy zlecającym a wykonującym zlecane czynności co do warunków: · wykonywania tych czynności, · wynagrodzenia, oraz · odpowiedzialności zlecającego wykonanie tych czynności wobec osób trzecich.",
+  "expected": [
+   "art. 13 pkt 8 lit. a => updof (named)",
+   "art. 15 ust. 3 pkt 3 => uptu (named)"
+  ]
+ },
+ {
+  "id": "EUREKA:631439",
+  "text": "Zaplanował Pan stworzenie programów komputerowych opisanych w uzupełnieniu. Efektem prowadzonych przez Pana prac jest stworzenie programów komputerowych. Realizuje Pan swoje przedsięwzięcie w sposób zaplanowany, systematyczny i uporządkowany zgodnie z wewnętrznymi harmonogramami. Zatem, powyższe pozwala uznać, że wykorzystuje Pan istniejące zasoby wiedzy w celu tworzenia nowych zastosowań. Kluczowe jest zawarte w definicji działalności badawczo-rozwojowej rozróżnienie, które wskazuje, że taka działalność obejmuje dwa rodzaje aktywności, tj.: · badania podstawowe i badania aplikacyjne zdefiniowane w art. 4 ust. 2 pkt 1 i 2 ustawy Prawo o szkolnictwie wyższym i nauce oraz · prace rozwojowe, o których mowa w art. 4 ust. 3 ww. ustawy. Prace rozwojowe polegają na nabywaniu, łączeniu, kształtowaniu i wykorzystywaniu dostępnej aktualnie wiedzy i umiejętności – przy czym użyty przez ustawodawcę spójnik „i” wskazuje, że aby uznać działania za prace rozwojowe konieczne jest zaistnienie wszystkich tych czynności, tj.: · nabycia dostępnej aktualnie wiedzy i umiejętności; · łączenia dostępnej aktualnie wiedzy i umiejętności; · kształtowania dostępnej aktualnie wiedzy i umiejętności; · wykorzystania dostępnej aktualnie wiedzy i umiejętności.",
+  "expected": [
+   "art. 4 ust. 2 pkt 1 => praw o szko wyżs (named)",
+   "art. 4 ust. 3 => praw o szko wyżs (pointer)"
+  ]
+ },
+ {
+  "id": "EUREKA:631573",
+  "text": "Realizacja obowiązku naprawienia szkody wyrządzonej przestępstwem sprowadza się, do zwrotu środków finansowych wyłudzonych z rachunku bankowego klienta, tj. wysokości która odpowiada rekompensacie wypłaconej przez Bank na rzecz klienta Banku. W wyżej opisanej sytuacji strony tj. Bank oraz klient Banku, mogą podpisać: a) porozumienie, w którym Bank wypłaca rekompensatę a klient Banku zobowiązuje się zwrócić Bankowi te środki finansowe, gdy sprawca przestępstwa bądź osoba trzecia naprawi szkodę klienta i dokona mu zwrotu przywłaszczonych środków finansowych albo wynik prowadzonego postępowania karnego wykaże, że to klient dokonał kwestionowanych transakcji lub b) umowę przelewu wierzytelności, obejmującą zasądzony przez sąd od skazanego obowiązek naprawienia szkody wyrządzonej przestępstwem, zgodnie z art. 46 § 1 ustawy Kodeks karny. W przedstawionej przez Państwa sprawie dochodzi w istocie do straty w środkach obrotowych. Są Państwo zobowiązani do zwrotu kwot w istocie skradzionych klientom, a więc w Państwa przypadku powstaje strata w środkach obrotowych dokonana na skutek oszustwa czy kradzieży, pomimo, że to nie Państwo są bezpośrednio ofiarą oszustów. Państwa wątpliwości w pierwszej kolejności dotyczą możliwości zaliczenia do kosztów uzyskania przychodów strat w środkach finansowych poniesionych przez Bank, będących następstwem dokonywanych przez Bank na rzecz klientów zwrotów kwot utraconych w wyniku nieautoryzowanych transakcji płatniczych.",
+  "expected": [
+   "art. 46 § 1 => kk (named)"
+  ]
+ }
+]

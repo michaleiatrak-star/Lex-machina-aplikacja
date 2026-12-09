@@ -331,7 +331,7 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
 }
 // ── Provision index (held per document in the database: a provision is found by key, not by reading texts).
 const KIND_RANK = { cites: 0, applies: 1, interprets: 2, questions: 3 };
-const REFERENCE = /(?<![\p{L}\d])art\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d])(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*lit\.?\s*([a-z]{1,2})(?![\p{L}\d]))?/giu;
+export const REFERENCE = /(?<![\p{L}\d])art\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d])(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*lit\.?\s*([a-z]{1,2})(?![\p{L}\d]))?/giu;
 /** The index key of a provision: "art. 16 ust. 1 pkt 4" to "16 ust 1 pkt 4 " (prefix of its sub-units' keys); null when not one. */
 export function provisionKey(provision) {
     const match = /^\s*art\.?\s*(\d+[a-z]{0,3})(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3}))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3}))?(?:\s*lit\.?\s*([a-z]{1,2}))?\s*$/iu.exec(provision);
