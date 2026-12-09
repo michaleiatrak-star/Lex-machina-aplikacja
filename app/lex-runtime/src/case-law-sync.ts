@@ -2442,9 +2442,14 @@ async function uokikDecision(ctx: SyncContext, unid: string, url: string, label:
     const response = await ctx.get(file, { headers: session });
     if (!response) continue;
     const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) parts.push(await pdfText(ctx, bytes));
-    else if (bytes[0] === 0x50 && bytes[1] === 0x4b) parts.push(docxText(bytes));
-    else if (isF5RejectPage(new TextDecoder("utf-8").decode(bytes.slice(0, 4096)))) return false;
+    // A file read through the browser comes as text and may be broken: the decision keeps its page's text.
+    try {
+      if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) parts.push(await pdfText(ctx, bytes));
+      else if (bytes[0] === 0x50 && bytes[1] === 0x4b) parts.push(docxText(bytes));
+    } catch {
+      continue;
+    }
+    if (isF5RejectPage(new TextDecoder("utf-8").decode(bytes.slice(0, 4096)))) return false;
   }
   const text = parts.filter(Boolean).join("\n\n");
   const title = squeeze(plainText(/<title>([\s\S]*?)<\/title>/iu.exec(html)?.[1] ?? "")) || label;
@@ -2473,10 +2478,13 @@ export const uokikAdapter: SyncAdapter = {
     return `${register}; ${decisions}${skippedProgress(db, "UOKIK:RKN")}${waiting ? `; ${uokikWaiting(waiting.parts ?? ["baza decyzji"])}` : ""}`;
   },
   async run(ctx) {
-    // Each run starts with the other part: one part waiting for its check does not stop the other, and
-    // the decisions are not left until the 7 000 clauses are in.
-    const decisionsFirst = ctx.db.state<{ decisionsFirst: boolean }>("UOKIK:turn")?.decisionsFirst ?? true;
-    ctx.db.saveState("UOKIK:turn", { decisionsFirst: !decisionsFirst });
+    // The register first, every run: its CSV export is one request and passes no check, so the clauses
+    // are in before the decisions' base, behind F5, waits for its window or reads page by page through
+    // the browser (user 2026-12-09: "dokumentów: 0", the register "nie rozpoczęto" while the decisions'
+    // first run went on). Only while the register is read page by page (no export) do the parts take turns.
+    const paged = !ctx.db.state("UOKIK:CSV") && Boolean(ctx.db.state("UOKIK:RKN"));
+    const decisionsFirst = paged && (ctx.db.state<{ decisionsFirst: boolean }>("UOKIK:turn")?.decisionsFirst ?? true);
+    if (paged) ctx.db.saveState("UOKIK:turn", { decisionsFirst: !decisionsFirst });
     let decisions = true;
     if (decisionsFirst) decisions = await uokikDecisions(ctx);
     const register = await uokikRegister(ctx);

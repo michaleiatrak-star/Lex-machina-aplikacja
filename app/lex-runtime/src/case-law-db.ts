@@ -93,7 +93,7 @@ export type ProvisionLine = {
   mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
 };
 
-const PROVISION_INDEX_VERSION = 5;
+const PROVISION_INDEX_VERSION = 6;
 
 export class CaseLawDatabase {
   private readonly db: DatabaseSync;
