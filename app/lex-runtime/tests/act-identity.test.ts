@@ -31,7 +31,11 @@ describe("actIdentity: one key for an act's abbreviation and name", () => {
     expect(actIdentity(" k.k. w zw. z art. 12 k.k.")).toBe("kk");
     expect(actIdentity(" k.p. a także")).toBe("kp");
     expect(actIdentity(" k.p.c.iart. 5")).toBe("kpc");
-    expect(actIdentity(" kkw zw. zart. 58")).toBe("kkw");
+    // "kk w zw." with the space lost, as copies lose it; "k.k.w." keeps its dots or a word after it.
+    expect(actIdentity(" kkw zw. zart. 58")).toBe("kk");
+    expect(actIdentity(" kk w zw. z art. 286")).toBe("kk");
+    expect(actIdentity(" k.k.w. w zw. z art. 1")).toBe("kkw");
+    expect(actIdentity(" kkw. Skazany")).toBe("kkw");
     expect(actIdentity(" w zw. z art. 5")).toBeNull();
   });
 
@@ -142,5 +146,48 @@ describe("the act settled by the text is used by the index and the filter", () =
   it("finds a provision of a list by the act asked", () => {
     const text = "UZASADNIENIE\nNaczelny Sąd Administracyjny zważył, co następuje. Organ naruszył art. 7, art. 77 § 1 i art. 80 k.p.a.";
     expect(provisionReferences(text, "art. 7", "Naczelny Sąd Administracyjny", "kodeks postępowania administracyjnego")).toHaveLength(1);
+  });
+});
+
+describe("resolveActs: the act of a reference the text does not name at it", () => {
+  const acts = (text: string): string[] => {
+    const refs = [...text.matchAll(/[Aa]rt\.\s*\d+[a-z]{0,3}(?:\s*(?:ust\.|§)\s*\d+[a-z]{0,3})?(?:\s*pkt\s*\d+)?/gu)];
+    return resolveActs(text, refs.map((match) => [match.index, match.index + match[0].length] as const)).map((act) => `${act.act}/${act.source}`);
+  };
+
+  it("takes a quoted provision's own act for the references inside the quote", () => {
+    expect(acts("Zgodnie z art. 7 ust. 1 ustawy o VAT: „Przez dostawę towarów, dokonywaną przez podatnika na terytorium kraju w ramach jego działalności gospodarczej, o której mowa w art. 5 ust. 1 pkt 1, rozumie się przeniesienie prawa”."))
+      .toEqual(["uptu/named", "uptu/sentence"]);
+  });
+
+  it("takes the act last cited for a statute's idiom, a list after it included", () => {
+    expect(acts("Na mocy art. 41 ust. 1 ustawy o VAT, stawka wynosi 22%. Stawka dotyczy towarów, z zastrzeżeniem art. 83, art. 119 ust. 7 oraz art. 129 ust. 1."))
+      .toEqual(["uptu/named", "uptu/sentence", "uptu/sentence", "uptu/sentence"]);
+  });
+
+  it("does not take it across another act named between", () => {
+    expect(acts("Zgodnie z art. 41 ust. 1 ustawy o VAT stawka wynosi 22%. Kodeks cywilny stanowi o rzeczach. Rzeczy, o których mowa w art. 45, są przedmiotami."))
+      .toEqual(["uptu/named", "kc/context"]);
+  });
+
+  it("takes the act a provision was cited with when it is cited again", () => {
+    expect(acts("Zgodnie z art. 19 ust. 4 ustawy o podatku dochodowym od osób prawnych. W ocenie organu art. 19 ust. 4 ma zastosowanie."))
+      .toEqual(["updop/named", "updop/sentence"]);
+  });
+
+  it("keys a tax treaty by the other state and points back to it, not to a contract", () => {
+    expect(actIdentity(" umowy między Rządem Rzeczypospolitej Polskiej a Rządem Republiki Malty")).toBe("upo malt");
+    expect(actIdentity(" umowy polsko-kanadyjskiej")).toBe("upo kana");
+    expect(actIdentity(" Umowy z Cyprem")).toBe("upo cypr");
+    expect(actIdentity(" umowy z Wnioskodawcą")).toBeNull();
+    expect(acts("Zgodnie z art. 7 umowy między Polską a Maltą zyski podlegają. Zgodnie z art. 10 ust. 1 ww. Umowy dywidendy. Strony zawarły umowę najmu. Zgodnie z art. 3 umowy czynsz."))
+      .toEqual(["upo malt/named", "upo malt/pointer", "null/null"]);
+  });
+
+  it("reads codes run into the next word or the number in copies", () => {
+    expect(actIdentity(" kroi135 § 1 kro")).toBe("kro");
+    expect(actIdentity(" Kcbieg przedawnienia")).toBe("kc");
+    expect(actIdentity(" kw I uniewinnia")).toBe("kw");
+    expect(acts("minimalne honorarium określone w art. 7091k.c.Omawiany przepis")).toEqual(["kc/named"]);
   });
 });
