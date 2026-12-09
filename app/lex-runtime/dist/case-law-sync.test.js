@@ -99,7 +99,9 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
         await runAdapter(wsdAdapter, legacy, fetcher, 500, 0, now);
         expect(asked.filter((n) => n < 30)).toEqual([]);
         expect(legacy.count("WSD")).toBe(18);
-    });
+        // Eight runs and a few hundred database writes: 0.2 s here, 5.3 s on a loaded CI runner
+        // (publish of 0.2.35, 2026-12-09), past the default 5 s.
+    }, 30_000);
     it("izby: każda izba z liczbą orzeczeń, izby bez publikacji z powodem, strona orzeczeń jednej izby", () => {
         const db = database();
         const ctx = new SyncContext(db, (async () => new Response("")), 10, 0, now);
