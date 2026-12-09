@@ -1,5 +1,6 @@
 import { semanticIds } from "./case-law-semantic.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
+import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch } from "./case-law-verifier.js";
 export const CASE_LAW_SEARCH_HOSTS = [
     "saos.org.pl",
@@ -358,10 +359,13 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
             sourceUrl: card.url,
             ...(request.source === "BAZA" ? { database: card.source } : {}),
             ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" : "BY_MEANING" } : {}),
+            ...(card.origin ? { origin: "COPY" } : {}),
             contentScope: "DISCOVERY"
         })),
         reason: "LOCAL_DATABASE",
-        ...(cards.some((card) => card.match === "by_meaning") ? { note: BY_MEANING_NOTE } : {})
+        ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
+            ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
+            : {})
     };
 }
 export const BY_MEANING_NOTE = "match BY_MEANING: found by meaning only, the text lacks some words of the query. Treat it as an analogy to check, " +

@@ -1,5 +1,6 @@
 import { semanticIds } from "./case-law-semantic.js";
 import { sharedCaseLawDatabase, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
+import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch, type SupremeCourtSearchFilters } from "./case-law-verifier.js";
 export type CaseLawSearchFetch = (
   input: string | URL,
@@ -660,10 +661,13 @@ export function searchLocalDatabase(
       sourceUrl: card.url!,
       ...(request.source === "BAZA" ? { database: card.source } : {}),
       ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" as const : "BY_MEANING" as const } : {}),
+      ...(card.origin ? { origin: "COPY" as const } : {}),
       contentScope: "DISCOVERY" as const
     })),
     reason: "LOCAL_DATABASE",
-    ...(cards.some((card) => card.match === "by_meaning") ? { note: BY_MEANING_NOTE } : {})
+    ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
+      ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
+      : {})
   };
 }
 

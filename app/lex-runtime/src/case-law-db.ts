@@ -36,6 +36,12 @@ export type CaseLawCard = {
   modified: string | null;
   fetchedAt: string;
   textSha256: string | null;
+  /**
+   * Set only on a document taken from an open copy of the official base (user 2026-12-09: copies
+   * speed up the build, the official source decides): "hf:<dataset>@<revision>". The official
+   * source's own run reads such a document again and replaces it (has() does not count it).
+   */
+  origin?: string;
   // Set by searchHybrid only (not stored): all_words = the full-text query matched every word;
   // by_meaning = found only by the semantic index, an analogy to check (Leksio supplementaryResults).
   match?: "all_words" | "by_meaning";
@@ -84,7 +90,7 @@ export class CaseLawDatabase {
   private allIndexed = false;
   private backfillFrom = "";
 
-  constructor(directory: string = defaultCaseLawDbDir()) {
+  constructor(readonly directory: string = defaultCaseLawDbDir()) {
     fs.mkdirSync(directory, { recursive: true });
     this.db = new DatabaseSync(path.join(directory, "case-law.sqlite"), { timeout: 5_000 });
     this.db.exec(`
@@ -120,8 +126,11 @@ export class CaseLawDatabase {
   upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString()): boolean {
     const id = `${card.source}:${card.sourceId}`;
     const sha = text ? createHash("sha256").update(text).digest("hex") : null;
-    const held = this.db.prepare("SELECT modified, text_sha256 FROM documents WHERE id = ?").get(id) as { modified: string | null; text_sha256: string | null } | undefined;
-    if (held && held.modified === card.modified && held.text_sha256 === sha) return false;
+    const held = this.db.prepare("SELECT modified, text_sha256, json_extract(card, '$.origin') AS origin FROM documents WHERE id = ?").get(id) as { modified: string | null; text_sha256: string | null; origin: string | null } | undefined;
+    // A copy read again from the source is replaced even when nothing differs: it becomes the source's own.
+    if (held && held.modified === card.modified && held.text_sha256 === sha && (held.origin ?? null) === (card.origin ?? null)) return false;
+    // A copy never replaces what was read from the source itself.
+    if (held && card.origin && held.origin === null) return false;
     const full: CaseLawCard = { ...card, id, fetchedAt, textSha256: sha };
     this.db.exec("BEGIN");
     try {
@@ -425,9 +434,25 @@ export class CaseLawDatabase {
     return removed;
   }
 
-  /** Whether a document of this source is held. */
+  /** Whether a document of this source is held as read from the source itself (a copy does not count: it is read again). */
   has(source: CaseLawSource, sourceId: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ? AND json_extract(card, '$.origin') IS NULL").get(`${source}:${sourceId}`));
+  }
+
+  /** Whether a document is held at all, from the source or from a copy of it. */
+  holds(source: CaseLawSource, sourceId: string): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(`${source}:${sourceId}`));
+  }
+
+  /** The held document when it came from a copy (the official read compares itself with it). */
+  heldCopy(id: string): { card: CaseLawCard; text: string | null } | null {
+    const row = this.db.prepare("SELECT card, text FROM documents WHERE id = ? AND json_extract(card, '$.origin') IS NOT NULL").get(id) as { card: string; text: string | null } | undefined;
+    return row ? { card: JSON.parse(row.card) as CaseLawCard, text: row.text } : null;
+  }
+
+  /** Documents of a source still held only from a copy (not yet read from the source). */
+  copies(source: CaseLawSource): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') IS NOT NULL").get(source) as { n: number }).n;
   }
 
   /**
@@ -438,7 +463,7 @@ export class CaseLawDatabase {
     if (!date) return null;
     for (const signature of signatures) {
       const row = this.db
-        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' LIMIT 1")
+        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1")
         .get(normalizeSignature(signature), date, source) as { id: string } | undefined;
       if (row) return row.id;
     }

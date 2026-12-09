@@ -776,7 +776,8 @@ export function localSupremeCourtCopy(signature: string, cardId: string | null |
   }
   try {
     for (const row of sharedCaseLawDatabase()?.bySignature(signature) ?? []) {
-      if (row.card.source !== "SN" || !row.text || !row.card.url) continue;
+      // A copy (case-law-copies.ts) is never the official text a VERIFIED record rests on.
+      if (row.card.source !== "SN" || row.card.origin || !row.text || !row.card.url) continue;
       const key = supremeCourtCardId(row.card.url) ?? row.card.url;
       if (!found.has(key)) found.set(key, { cardUrl: row.card.url, text: row.text, fetchedAt: row.card.modified ?? new Date(0).toISOString(), ...(row.card.date ? { date: row.card.date } : {}), ...(row.card.kind ? { form: row.card.kind } : {}) });
     }
