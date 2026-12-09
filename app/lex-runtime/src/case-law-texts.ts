@@ -1,5 +1,5 @@
 import { sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
-import { actKey, decisionScope, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
+import { actKey, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
 // rest read in portions by read_case_law_text (user, 2026-11-12: fragments instead of higher
@@ -107,17 +107,37 @@ export function caseTextSelection(signature: string, input: CaseTextSelectionInp
   const entry = heldCaseLawText(signature);
   if (!entry) return caseTextPortion(signature, 0);
   const court = entry.court ?? COURT_OF_SOURCE[entry.source] ?? "";
+  const interpretation = INTERPRETATION_SOURCES.has(entry.source) || (INTERPRETATION_SECTIONS as readonly string[]).includes(input.section ?? "");
   if (input.scope) {
+    if (interpretation) {
+      const parts = interpretationSections(entry.text);
+      return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, interpretationScope: { verdict: parts.verdict, question: parts.question?.slice(0, 1_500) ?? null, factsChars: parts.facts?.length ?? 0 }, note: INTERPRETATION_NOTE });
+    }
     return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, decisionScope: decisionScope(entry.text, court) });
   }
-  const sections = rulingSections(entry.text, court);
-  const name = (RULING_SECTIONS as readonly string[]).includes(input.section ?? "") ? (input.section as RulingSection) : "whole";
-  const body = sections[name];
-  const authorship = { boundaryParagraph: sections.boundaryParagraph, attributed: sections.boundaryParagraph !== null };
+  let body: string | null;
+  let name: string;
+  let authorship: Record<string, unknown>;
+  const interpretationSection = interpretationSectionName(input.section, interpretation);
+  if (interpretationSection) {
+    const parts = interpretationSections(entry.text);
+    name = interpretationSection;
+    body = parts[interpretationSection];
+    authorship = { verdict: parts.verdict, found: [...INTERPRETATION_SECTIONS, "unattributed" as const].filter((section) => parts[section]), authorityBounded: parts.authority_reasoning !== null };
+  } else {
+    const sections = rulingSections(entry.text, court);
+    name = (RULING_SECTIONS as readonly string[]).includes(input.section ?? "") ? (input.section as RulingSection) : "whole";
+    body = sections[name as RulingSection];
+    authorship = { boundaryParagraph: sections.boundaryParagraph, attributed: sections.boundaryParagraph !== null };
+  }
   if (!body) {
     return JSON.stringify({
       status: "NO_SECTION", signature: entry.signature, section: name, ...authorship,
-      instruction: name === "own_reasoning" && sections.reasoning
+      instruction: interpretation
+        ? (authorship.authorityBounded === false && interpretationSection !== "facts" && interpretationSection !== "question"
+          ? "The authority's part has no heading here: the text from the applicant's position on is in section=unattributed (both the applicant's and the authority's); read it and say whose each passage is."
+          : "The interpretation has no such heading: read section=whole or by phrases; do not attribute the applicant's text to the authority.")
+        : name === "own_reasoning" && authorship.attributed === false
         ? "The reasoning has no explicit boundary of the court's own considerations: everything is in section=unattributed; do not present any of it as the court's holding without reading it."
         : "The text has no such section (no heading); read section=whole or by phrases."
     });
@@ -130,9 +150,11 @@ export function caseTextSelection(signature: string, input: CaseTextSelectionInp
   return JSON.stringify({
     status: "OK", signature: entry.signature, source: entry.source, section: name, ...authorship,
     ...(selection ? { selection } : { text, hasMore: body.length > SELECTION_MAX }),
-    note: SELECTION_NOTE
+    note: interpretation ? INTERPRETATION_NOTE : SELECTION_NOTE
   });
 }
+
+const INTERPRETATION_SOURCES = new Set(["EUREKA", "ZUS"]);
 
 /**
  * Rulings of the server's database that name a provision, each with the kind of reference

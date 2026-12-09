@@ -219,8 +219,11 @@ const CASE_SEARCH_TOOL_SCHEMA = {
                 signature: { type: "string", description: "SN only: case signature, e.g. II CSKP 89/26." },
                 form: { type: "string", enum: SN_FORMS, description: "SN only: form of the decision." },
                 dateOn: { type: "string", description: "SN only: issued on YYYY-MM-DD." },
-                dateFrom: { type: "string", description: "SN only: issued from YYYY-MM-DD." },
-                dateTo: { type: "string", description: "SN only: issued until YYYY-MM-DD." },
+                dateFrom: { type: "string", description: "SN and BAZA: issued from YYYY-MM-DD." },
+                dateTo: { type: "string", description: "SN and BAZA: issued until YYYY-MM-DD." },
+                kind: { type: "string", description: "BAZA only: form of the decision as the card names it, e.g. wyrok, postanowienie, uchwała, interpretacja indywidualna." },
+                excludeWords: { type: "array", maxItems: 10, items: { type: "string" }, description: "BAZA only: words the document must not contain (e.g. a neighbouring issue)." },
+                sort: { type: "string", enum: ["relevance", "newest"], description: "BAZA only: newest first instead of relevance." },
                 chamber: { type: "string", enum: SN_CHAMBERS, description: "SN only: chamber (Izba SN)." },
                 panel: { type: "string", description: "SN only: panel, e.g. Skład 7-osobowy." },
                 judge: { type: "string", description: "SN only: judge on the panel (surname)." },
@@ -241,7 +244,7 @@ const CASE_TEXT_TOOL_SCHEMA = {
         description: "Read further portions of a ruling whose text the application fetched in this session (SN after verify_case_reference, SAOS, the WSD portal or a hit of search_case_law source=BAZA), " +
             "when the excerpt you got is shortened ('[… doczytaj read_case_law_text z offset=N …]'). Returns about 15 000 characters from offset and nextOffset. " +
             "Or read by parts: section (operative, reasoning, dissent; the reasoning by author at an explicit boundary such as 'Sąd Najwyższy zważył': own_reasoning = the deciding court, lower_court, party_arguments, unattributed), " +
-            "paragraphs ('12-20,35') and find (literal phrases with neighbouring paragraphs; excerpts with gapBefore), or scope=true for the operative part and the limits of review the court states. Cite the court's holding only from own_reasoning.",
+            "paragraphs ('12-20,35') and find (literal phrases with neighbouring paragraphs; excerpts with gapBefore), or scope=true for the operative part and the limits of review the court states (an interpretation: its verdict and question). Cite the court's holding only from own_reasoning and an authority's view only from authority_reasoning.",
         parameters: {
             type: "object",
             additionalProperties: false,
@@ -249,7 +252,7 @@ const CASE_TEXT_TOOL_SCHEMA = {
             properties: {
                 signature: { type: "string", description: "Signature as in the excerpt, e.g. SDI 9/12." },
                 offset: { type: "number", description: "Character offset to read from (0 = the beginning)." },
-                section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "whole"], description: "Only this section of the ruling." },
+                section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "facts", "question", "applicant_position", "authority_reasoning", "whole"], description: "Only this section. Rulings: operative … unattributed. Interpretations (EUREKA, ZUS): facts, question, applicant_position (the applicant's view), authority_reasoning (the authority's assessment)." },
                 paragraphs: { type: "string", description: "Paragraph ranges of the section, e.g. 12-20,35." },
                 find: { type: "array", maxItems: 8, items: { type: "string" }, description: "Literal phrases; returns the paragraphs with a hit and their neighbours, e.g. [\"art. 16 ust. 1\", \"odwet\"]." },
                 findMode: { type: "string", enum: ["exact", "normalized"], description: "normalized ignores spacing, quotes, hyphens, line-end hyphenation and punctuation." },
@@ -676,6 +679,22 @@ function snSearchFilters(input) {
     };
     return Object.fromEntries(Object.entries(fields).filter(([, value]) => value));
 }
+// search_case_law source=BAZA: the filters of the local database, applied in its query.
+function localSearchFilters(input) {
+    const date = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value.trim()) ? value.trim() : "");
+    const on = date(input.dateOn);
+    const from = on || date(input.dateFrom);
+    const to = on || date(input.dateTo);
+    const kind = typeof input.kind === "string" && input.kind.trim().length >= 3 ? input.kind.trim().slice(0, 60) : "";
+    const exclude = Array.isArray(input.excludeWords) ? input.excludeWords.map(String).map((word) => word.trim()).filter((word) => word.length >= 2 && word.length <= 40).slice(0, 10) : [];
+    return {
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+        ...(kind ? { kind } : {}),
+        ...(exclude.length ? { exclude } : {}),
+        ...(input.sort === "newest" ? { newest: true } : {})
+    };
+}
 // search_case_law source=SAOS: court type and form of the decision.
 function saosSearchFilters(input) {
     const courtType = typeof input.courtType === "string" && SAOS_COURT_TYPES.includes(input.courtType) ? input.courtType : undefined;
@@ -823,6 +842,7 @@ export class LegalVerificationToolRuntime {
                     ...(Object.keys(sn).length ? { sn } : {}),
                     ...(source === "SAOS" ? { saos: saosSearchFilters(input) } : {}),
                     ...(source === "BAZA" && Array.isArray(input.bases) ? { bases: input.bases.map(String) } : {}),
+                    ...(source === "BAZA" && input.local && typeof input.local === "object" ? { local: input.local } : {}),
                     source: source,
                     ...(limit !== undefined
                         ? { limit }
@@ -1747,6 +1767,7 @@ export class LegalVerificationToolRuntime {
                             : {}),
                         ...(Object.keys(snFilters).length ? { sn: snFilters } : {}),
                         ...(source === "BAZA" && Array.isArray(call.input.bases) ? { bases: call.input.bases } : {}),
+                        ...(source === "BAZA" ? { local: localSearchFilters(call.input) } : {}),
                         ...(source === "SAOS" ? { courtType: call.input.courtType, judgmentType: call.input.judgmentType } : {}),
                         url: caseLawSearchEntryUrl(typedSource)
                     }

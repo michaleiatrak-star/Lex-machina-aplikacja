@@ -141,8 +141,8 @@ export class CaseLawDatabase {
      * Buettcher 2009; the default of Elasticsearch and OpenSearch hybrid search). Without semantic ids
      * it is the search by words.
      */
-    searchHybrid(query, limit = 20, semanticIds = []) {
-        const lexical = this.search(query, Math.max(limit, 50));
+    searchHybrid(query, limit = 20, semanticIds = [], filters = {}) {
+        const lexical = this.search(query, Math.max(limit, 50), filters);
         if (!semanticIds.length)
             return lexical.slice(0, limit);
         const score = new Map();
@@ -157,7 +157,15 @@ export class CaseLawDatabase {
                 byId.set(card.id, card);
             }
         }
-        return [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card) => Boolean(card)).slice(0, limit);
+        // The cards found by meaning pass the same filters (the semantic index does not know them).
+        const passes = (card) => (!filters.sources?.length || filters.sources.includes(card.source)) &&
+            (!filters.from || (card.date ?? "") >= filters.from) &&
+            (!filters.to || (card.date !== null && card.date <= filters.to)) &&
+            (!filters.kind || (card.kind ?? "").toLocaleLowerCase("pl").includes(filters.kind.toLocaleLowerCase("pl")));
+        const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card) => Boolean(card) && passes(card));
+        if (filters.newest)
+            ranked.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+        return ranked.slice(0, limit);
     }
     /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
     *passages(after = "") {
@@ -302,17 +310,42 @@ export class CaseLawDatabase {
             })
         };
     }
-    /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
-    search(query, limit = 20) {
+    /**
+     * Full-text search over cards and texts (FTS5; without it, signatures and keywords only). The
+     * filters are part of the query, not applied to its first hits: on a large database the top
+     * hits of one source used to crowd out another asked for (bases=["KIO"] gave nothing while KIO
+     * held hits).
+     */
+    search(query, limit = 20, filters = {}) {
+        const where = [];
+        const args = [];
+        if (filters.sources?.length) {
+            where.push(`d.source IN (${filters.sources.map(() => "?").join(",")})`);
+            args.push(...filters.sources);
+        }
+        if (filters.from) {
+            where.push("d.date >= ?");
+            args.push(filters.from);
+        }
+        if (filters.to) {
+            where.push("d.date <= ?");
+            args.push(filters.to);
+        }
+        if (filters.kind) {
+            where.push("lower(json_extract(d.card, '$.kind')) LIKE ?");
+            args.push(`%${filters.kind.toLocaleLowerCase("pl")}%`);
+        }
+        const order = filters.newest ? "d.date DESC" : "rank";
         if (this.fts) {
             const terms = query.normalize("NFKC").split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => `"${term}"`).join(" ");
             if (!terms)
                 return [];
-            const rows = this.db.prepare("SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? ORDER BY rank LIMIT ?").all(terms, limit);
+            const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1).map((term) => ` NOT "${term}"`).join("");
+            const rows = this.db.prepare(`SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ?`).all(`${terms}${excluded}`, ...args, limit);
             return rows.map((row) => JSON.parse(row.card));
         }
-        const rows = this.db.prepare("SELECT card FROM documents WHERE card LIKE ? LIMIT ?").all(`%${query}%`, limit);
-        return rows.map((row) => JSON.parse(row.card));
+        const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : ""} LIMIT ?`).all(`%${query}%`, ...args, limit);
+        return rows.map((row) => JSON.parse(row.card)).filter((card) => !(filters.exclude ?? []).some((term) => JSON.stringify(card).toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl"))));
     }
     count(source) {
         const row = (source ? this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ?").get(source) : this.db.prepare("SELECT COUNT(*) AS n FROM documents").get());
