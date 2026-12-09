@@ -42,6 +42,8 @@ export function warsawDay(value) {
 }
 const SP_FORMS = { SENTENCE: "Wyrok", DECISION: "Postanowienie", RESOLUTION: "Uchwała", REGULATION: "Zarządzenie", REASON: "Uzasadnienie" };
 /** JuDDGES/pl-court-raw: the common courts' portal (orzeczenia.ms.gov.pl), its identifiers kept. */
+/** The copy glues the seat to the court's type ("Sąd Apelacyjnywe Wrocławiu", "Sąd Okręgowyw Toruniu"). */
+export const spCourt = (court) => String(court ?? "").replace(/(Apelacyjny|Okręgowy|Rejonowy)(we?)(?=\s|\p{Lu})/gu, "$1 $2 ").replace(/\s+/gu, " ").trim();
 export const SP_COPY = {
     source: "SP",
     dataset: "JuDDGES/pl-court-raw",
@@ -56,7 +58,7 @@ export const SP_COPY = {
         const form = str(row.judgment_type)?.split(",")[0]?.trim() ?? "";
         return {
             card: {
-                source: "SP", sourceId: id, court: str(row.court_name) ?? "", courtType: "COMMON", division: str(row.department_name), signatures: [signature],
+                source: "SP", sourceId: id, court: spCourt(str(row.court_name)), courtType: "COMMON", division: str(row.department_name), signatures: [signature],
                 date: warsawDay(row.judgment_date), kind: SP_FORMS[form] ?? (form || null), judges: list(row.judges), keywords: list(row.keywords), legalBases: list(row.legal_bases),
                 summary: str(row.thesis), url: `https://orzeczenia.ms.gov.pl/details/$N/${id}`, modified: warsawDay(row.publication_date), origin
             },

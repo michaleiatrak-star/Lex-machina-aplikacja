@@ -7,23 +7,29 @@ export const SN_REPERTORIES = new Set([
     // Izba Kontroli Nadzwyczajnej i Spraw Publicznych (I NSNc 5/21, I NSNk 2/22, II NSNp 3/23, I NO 1/20).
     "NSNK", "NSNP", "NSK", "NO", "NW", "NWW", "NZP",
     // Izba Karna, Wojskowa, Odpowiedzialności Zawodowej (II KZ 1/22, III KS 2/21, WZ 1/20, ZO 5/22).
-    "KZ", "KS", "WZ", "WK", "ZO", "ZZ", "ZP"
+    "KZ", "KS", "WZ", "WK", "ZO", "ZZ", "ZP",
+    // Former Izba Administracyjna, Pracy i Ubezpieczeń Społecznych (III RN 71/00, III ARN 44/94, III AZP 3/82).
+    "RN", "ARN", "AZP"
 ]);
 // Izba Kontroli Nadzwyczajnej writes its repertories in mixed case ("I NSNc 5/21").
 const SN_MIXED_CASE = /^NSN(?:c|k|p|u|zp)$/u;
-const NSA = new Set(["OSK", "FSK", "GSK", "OZ", "FZ", "GZ", "OPS", "FPS", "GPS", "OW", "FW", "GW", "OPK", "FPK", "GPK"]);
+// With legal aid (OPP, FPP, GPP) and resumption (ONP, FNP, GNP) found in CBOSA.
+const NSA = new Set(["OSK", "FSK", "GSK", "OZ", "FZ", "GZ", "OPS", "FPS", "GPS", "OW", "FW", "GW", "OPK", "FPK", "GPK", "OPP", "FPP", "GPP", "ONP", "FNP", "GNP"]);
 const COMMON = new Set([
     "C", "Ca", "ACa", "ACz", "Cz", "Ns", "Nc", "Co", "Cps", "Nkd", "Nsm", "RC", "RCa", "RCz",
     "GC", "GCo", "GNc", "GNs", "Ga", "Gz", "AGa", "AGz", "GU", "Gzt",
     "K", "Ka", "Kz", "Kp", "Ko", "AKa", "AKz", "AKo", "W", "Wz", "Kop", "Kow",
-    "P", "Pa", "Pz", "Po", "APa", "APz", "U", "Ua", "Uz", "AUa", "AUz", "Nmo"
+    "P", "Pa", "Pz", "Po", "APa", "APz", "U", "Ua", "Uz", "AUa", "AUz", "Nmo",
+    // SOKiK (XVII AmC 45/03, AmA, AmE, AmT, Amz), penitentiary (II AKzw 170/05, X Kzw 17/13), complaints
+    // about length of proceedings (I S 7/07), and II APo, XXII GWo, III Ko-o found in the SP database.
+    "AmC", "AmA", "AmE", "AmT", "Amz", "AmG", "AmK", "AKzw", "Kzw", "Ks", "S", "APo", "GWo", "GWzt", "GWwp", "ACo", "RCo", "Ko-o", "P-upr"
 ]);
 const TK = new Set(["K", "P", "SK", "U", "Kp", "Kpt", "Pp", "Ts", "Tw", "S"]);
 // "II CSKP 89/26", "I SA/Wa 123/20", "KIO 512/25", "SK 3/20", "V ACa 12/2024".
-const SIGNATURE = /(?<![\p{L}\d])((?:[IVXL]{1,5}\s+)?([A-Z][A-Za-z]{0,5})(?:\/([A-Z][a-z]{1,2}))?\s+\d{1,6}\/\d{2,4})(?![\p{L}\d])/gu;
+const SIGNATURE = /(?<![\p{L}\d])((?:[IVXL]{1,5}\s+)?([A-Z][A-Za-z]{0,5}(?:-[a-z]{1,3})?)(?:\/(\p{Lu}\p{Ll}{1,2}))?\s+\d{1,6}\/\d{2,4})(?![\p{L}\d])/gu;
 export function courtOfSignature(value) {
     const text = value.normalize("NFKC").replace(/\./g, "").replace(/\s+/g, " ").trim();
-    const match = /^(?:([IVXL]{1,5})\s+)?([A-Z][A-Za-z]{0,5})(?:\/([A-Z][a-z]{1,2}))?\s+\d{1,6}\/\d{2,4}$/u.exec(text);
+    const match = /^(?:([IVXL]{1,5})\s+)?([A-Z][A-Za-z]{0,5}(?:-[a-z]{1,3})?)(?:\/(\p{Lu}\p{Ll}{1,2}))?\s+\d{1,6}\/\d{2,4}$/u.exec(text);
     if (!match)
         return null;
     const [, roman, repertory, seat] = match;
@@ -32,8 +38,12 @@ export function courtOfSignature(value) {
     // Wyższy Sąd Dyscyplinarny Adwokatury ("WSD 113/22"): its own portal, not sn.pl or SAOS.
     if (!roman && repertory === "WSD")
         return "DYSCYPLINARNY";
+    // WSA: SA, SAB (inaction), SO (objection to a decision), SPP (legal aid); a seat with a Polish letter ("I SA/Łd 312/11").
     if (seat)
-        return /^SAB?$/.test(repertory) ? "NSA_WSA" : null;
+        return /^(?:SAB?|SO|SPP)$/.test(repertory) ? "NSA_WSA" : null;
+    // NSA before 2004 (ośrodki zamiejscowe) wrote no seat: "II SA 2825/95", "IV SA 2027/02".
+    if (roman && /^SAB?$/.test(repertory))
+        return "NSA_WSA";
     if (NSA.has(repertory))
         return "NSA_WSA";
     if ((repertory === repertory.toUpperCase() || SN_MIXED_CASE.test(repertory)) && SN_REPERTORIES.has(repertory.toUpperCase()))

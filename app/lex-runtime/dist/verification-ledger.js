@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import { compactActAbbreviations } from "./legal-act-abbreviations.js";
 import { assertVerificationTierPolicy } from "./legal-source-policy.js";
 // Najstarsze sprawdzenie aktualności t.j. w ELI, które jeszcze potwierdza brzmienie
@@ -173,4 +174,4 @@ export class VerificationLedger {
         return [...this.factAmounts];
     }
 }
-export const caseFileKey = (value) => value.replace(/^sygn\.?\s*(?:akt\s*)?:?\s*/iu, "").replace(/\./g, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pl");
+export const caseFileKey = signatureKey;

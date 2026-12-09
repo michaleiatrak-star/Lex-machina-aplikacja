@@ -82,7 +82,7 @@ describe("who speaks: the authority answering a ground is not the party", () => 
       "Sąd Okręgowy trafnie uznał jednak, że wniosek był spóźniony."
     ].join("\n"));
     expect(role(roles, "oddala")).toBe("ROZSTRZYGNIĘCIE");
-    expect(role(roles, "Sąd Okręgowy uznał")).toBe("OCENA SĄDU NIŻSZEJ INSTANCJI");
+    expect(role(roles, "Sąd Okręgowy uznał")).toBe("OCENA ORGANU LUB SĄDU NIŻSZEJ INSTANCJI");
     expect(role(roles, "Nakazuje on")).toBe("OCENA ORGANU ORZEKAJĄCEGO");
     expect(role(roles, "Sąd Okręgowy trafnie")).toBe("OCENA ORGANU ORZEKAJĄCEGO");
   });

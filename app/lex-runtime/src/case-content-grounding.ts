@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { canonicalInterpretationSignature, interpretationSignaturesInLine } from "./interpretation-verifier.js";
 
@@ -60,7 +61,6 @@ export function caseSignaturesIn(text: string): string[] {
 const fold = (value: string): string =>
   value.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLocaleLowerCase("pl");
 
-const signatureKey = (value: string): string => value.replace(/\./g, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pl");
 
 // Words of the request, the court and the search itself, not of the topic.
 const NON_TOPIC = [

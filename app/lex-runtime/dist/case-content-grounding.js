@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { canonicalInterpretationSignature, interpretationSignaturesInLine } from "./interpretation-verifier.js";
 // I KZP 3/24, III CZP 25/11, II SAB/Po 175/26, II SA/Wa 123/24, I OSK 12/24, XXV C 123/20.
@@ -49,7 +50,6 @@ export function caseSignaturesIn(text) {
     return [...text.matchAll(SIGNATURE)].map((match) => match[0].replace(/\s+/g, " "));
 }
 const fold = (value) => value.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/Ł/g, "L").toLocaleLowerCase("pl");
-const signatureKey = (value) => value.replace(/\./g, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pl");
 // Words of the request, the court and the search itself, not of the topic.
 const NON_TOPIC = [
     "znajd", "wyszu", "szuka", "poszu", "wyrok", "orzec", "uchwa", "posta", "sadu", "sadow", "sadzi", "najwy", "admin", "dotyc",

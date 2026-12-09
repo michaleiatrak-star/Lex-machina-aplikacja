@@ -3,9 +3,13 @@
 // reasoning split by author at an explicit boundary ("Sąd Najwyższy zważył", "Skarga kasacyjna nie
 // zasługuje na uwzględnienie"), phrases with neighbouring paragraphs, and the limits of review the
 // court states. A selection is not a summary: the result says which phrases matched and where the
-// gaps are. Without a boundary nothing is attributed to the court.
+// gaps are. Without a boundary nothing is attributed to the court. Who says what is one mechanism
+// for the semantic judge and this reader: court-roles.ts.
+import { boundaryLine, reasoningRoles, rulingLevel } from "./court-roles.js";
+export { reasoningRoles } from "./court-roles.js";
 export const SELECTION_MAX = 15_000;
-export const RULING_SECTIONS = ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "whole"];
+const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+export const RULING_SECTIONS = ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "recalled", "whole"];
 /** Paragraphs numbered from 1: non-empty lines; a long text held on one line is split at sentence ends. */
 export function paragraphs(text) {
     const lines = String(text ?? "").replace(/\r/gu, "").split(/\n+/u).map((line) => line.trim()).filter(Boolean);
@@ -119,47 +123,10 @@ export function rulingParts(text) {
         dissent: dissentAt >= 0 ? cut(dissentAt, lines.length) : null
     };
 }
-const PARTIES = "Skarżąc\\p{L}*|Powod\\p{L}*|Powód|Powódk\\p{L}*|Pozwan\\p{L}*|Wnioskodawc\\p{L}*|Uczestni\\p{L}*|Pełnomocni\\p{L}*|Obrońc\\p{L}*|Prokurator\\p{L}*|Oskarżyciel\\p{L}*|Oskarżon\\p{L}*|Skazan\\p{L}*|Kasator\\p{L}*|Odwołując\\p{L}*|Wnosząc\\p{L}*|Strona skarżąca|Autor\\p{L}* (?:skargi|kasacji|zażalenia|apelacji)";
-const PLEADINGS = "skardze kasacyjnej|skardze|kasacji|zażaleniu|apelacji|odwołaniu|odpowiedzi na (?:skargę kasacyjną|skargę|kasację|apelację|zażalenie)|piśmie procesowym|wniosku";
-const OTHER_BODIES = "Sąd(?:u|em)? (?:Rejonow\\p{L}*|Okręgow\\p{L}*|Apelacyjn\\p{L}*|pierwszej instancji|drugiej instancji|I instancji|II instancji|odwoławcz\\p{L}*|meriti)|Wojewódzki\\p{L}* Sąd\\p{L}* Administracyjn\\p{L}*|WSA|Organ\\p{L}* (?:pierwszej|I|drugiej|II|odwoławcz\\p{L}*)|organ\\p{L}*|Samorządow\\p{L}* Kolegi\\p{L}* Odwoławcz\\p{L}*|Dyrektor\\p{L}* (?:Izby|Krajowej)|Prezes\\p{L}* (?:UOKiK|URE|UKE|UODO)|Krajow\\p{L}* Izb\\p{L}* Odwoławcz\\p{L}*|Izb\\p{L}* (?:pierwszej instancji|I instancji)";
-/** The deciding court's name without its seat ("Wojewódzki Sąd Administracyjny w Gliwicach" to "Wojewódzki Sąd Administracyjny"). */
-const courtName = (court) => String(court ?? "").split(/\s+w\s+/u)[0].trim();
-const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-function ownReasoningBoundary(court) {
-    const name = escape(courtName(court));
-    return new RegExp(`(?:^|\\.\\s)(?:${name ? `${name}|` : ""}Sąd Najwyższy|Naczelny Sąd Administracyjny|Krajowa Izba Odwoławcza|Izba|Sąd)(?:\\s+w składzie[^.]{0,80}?)?\\s+(?:zważył\\p{L}*|rozważył\\p{L}*)(?![\\p{L}\\d])` +
-        "|^(?:Skarga kasacyjna|Kasacja|Zażalenie|Apelacja|Skarga|Odwołanie|Wniosek|Środek odwoławczy)\\s+(?:nie\\s+)?(?:zasługuj\\p{L}*|jest\\s+(?:zasadn|bezzasadn|niezasadn|oczywiście|pozbawion|nieuzasadnion|uzasadnion)|okazał\\p{L}*\\s+się|ma\\s+uzasadnion|nie\\s+ma\\s+uzasadnion|podlega\\p{L}*\\s+(?:oddaleniu|odrzuceniu|uwzględnieniu))", "iu");
-}
-const PARTY_LINE = new RegExp(`^(?:W\\s+(?:${PLEADINGS})(?![\\p{L}\\d])|(?:${PARTIES})(?![\\p{L}\\d])[^.]{0,200}?(?<![\\p{L}\\d])(?:zarzuc|wni(?:ósł|osł|esie)|wnosi|podn(?:iósł|iosł|osi)|domaga|twierdzi|wskaza|wskazuje|argument|zakwestionow|kwestionuje)|(?:W ocenie|Zdaniem|Według)\\s+(?:${PARTIES}|skarżąc|autora))`, "iu");
-const LOWER_COURT_LINE = new RegExp(`^(?:(?:${OTHER_BODIES})(?![\\p{L}\\d])|(?:W\\s+)?uzasadnieni\\p{L}*\\s+(?:zaskarżon|wyroku|postanowienia|decyzji|uchwały)|Zaskarżon\\p{L}*\\s+(?:wyrokiem|postanowieniem|decyzją)|(?:Wyrokiem|Postanowieniem|Decyzją)\\s+z\\s+(?:dnia\\s+)?\\d|(?:W ocenie|Zdaniem|Według)\\s+(?:${OTHER_BODIES}))`, "iu");
-/** The reasoning's paragraphs by author at explicit boundaries; without a boundary all is unattributed. */
-export function reasoningRoles(reasoning, court = "") {
-    const all = paragraphs(reasoning);
-    const boundary = ownReasoningBoundary(court);
-    const at = all.findIndex((paragraph, index) => index > 0 && boundary.test(paragraph));
-    const roles = { own_reasoning: [], lower_court: [], party_arguments: [], unattributed: [] };
-    let previous = null;
-    all.forEach((paragraph, index) => {
-        // A line broken mid-paragraph (the previous without a sentence end, this one lower-case) keeps its paragraph's role.
-        const continued = index > 0 && previous !== null && !/[.:;]\s*$/u.test(all[index - 1]) && /^[\p{Ll}\d(„]/u.test(paragraph);
-        const role = at >= 0 && index >= at ? "own_reasoning" : at < 0 ? "unattributed" : continued ? previous
-            : PARTY_LINE.test(paragraph) ? "party_arguments" : LOWER_COURT_LINE.test(paragraph) ? "lower_court" : "unattributed";
-        roles[role].push(paragraph);
-        previous = role;
-    });
-    const join = (items) => (items.length ? items.join("\n") : null);
-    return {
-        own_reasoning: join(roles.own_reasoning),
-        lower_court: join(roles.lower_court),
-        party_arguments: join(roles.party_arguments),
-        unattributed: join(roles.unattributed),
-        boundaryParagraph: at >= 0 ? at + 1 : null
-    };
-}
 /** All sections of a ruling's text, the reasoning's roles included. */
 export function rulingSections(text, court = "") {
     const parts = rulingParts(text);
-    const roles = parts.reasoning ? reasoningRoles(parts.reasoning, court) : null;
+    const roles = parts.reasoning ? reasoningRoles(paragraphs(parts.reasoning), court) : null;
     return {
         whole: text || null,
         operative: parts.operative,
@@ -169,7 +136,24 @@ export function rulingSections(text, court = "") {
         lower_court: roles?.lower_court ?? null,
         party_arguments: roles?.party_arguments ?? null,
         unattributed: roles?.unattributed ?? null,
+        recalled: roles?.recalled ?? null,
         boundaryParagraph: roles?.boundaryParagraph ?? null
+    };
+}
+/** The operative part and the reasoning split at the boundary of the court's own considerations
+ * only (no sentence roles): the provision index reads every document with it. */
+function ownSplit(text, court) {
+    const parts = rulingParts(text);
+    if (!parts.reasoning)
+        return { operative: parts.operative, reasoning: null, own: null, rest: null, boundaryParagraph: null };
+    const all = paragraphs(parts.reasoning);
+    const at = boundaryLine(all, court, rulingLevel(court, text));
+    return {
+        operative: parts.operative,
+        reasoning: parts.reasoning,
+        own: at >= 0 ? all.slice(at).join("\n") : null,
+        rest: at >= 0 ? all.slice(0, at).join("\n") || null : null,
+        boundaryParagraph: at >= 0 ? at + 1 : null
     };
 }
 const LIMITS = /w\s+granicach\s+(?:skargi|zaskarżenia|podstaw|kasacji|zażalenia|apelacji|wniosku|odwołania)|granic\p{L}*\s+(?:skargi kasacyjnej|zaskarżenia|rozpoznania)|związan\p{L}*\s+(?:podstawami|granicami|zarzutami)|z\s+urzędu\s+bierze\s+pod\s+uwagę|poza\s+(?:zakresem|granicami)\s+(?:rozpoznania|zaskarżenia|kontroli|sprawy|niniejszego)|nie\s+(?:był|jest|było|była)\s+(?:przedmiotem|uprawnion\p{L}*\s+do)|nie\s+(?:podlega|podlegał\p{L}*)\s+(?:ocenie|kontroli|badaniu)|pozostaj\p{L}*\s+poza|nie\s+(?:rozpoznawał|badał|oceniał|odniósł\s+się)|art\.\s*183\s*§\s*1\s*(?:p\.p\.s\.a|ustawy)|art\.\s*398\^?\s*13|art\.\s*536\s*k\.p\.k|art\.\s*378\s*§\s*1\s*k\.p\.c|art\.\s*433\s*§\s*1\s*k\.p\.k|art\.\s*555\s*(?:ust\.\s*1\s*)?(?:p\.z\.p|ustawy)/iu;
@@ -190,7 +174,7 @@ export function sentences(text) {
 export function decisionScope(text, court = "") {
     const parts = rulingParts(text);
     const reasoning = parts.reasoning ?? "";
-    const { boundaryParagraph } = reasoningRoles(reasoning, court);
+    const { boundaryParagraph } = reasoningRoles(paragraphs(reasoning), court);
     const all = paragraphs(reasoning);
     // Logical paragraphs: lines broken mid-sentence joined (numbered by the first line).
     const logical = [];
@@ -250,7 +234,7 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
     const pattern = provisionPattern(provision);
     if (!pattern)
         return [];
-    const sections = rulingSections(text, court);
+    const sections = ownSplit(text, court);
     const actProbe = act ? act.toLocaleLowerCase("pl").replace(/\s+/gu, " ").trim() : "";
     const found = [];
     const scan = (body, role) => {
@@ -270,8 +254,8 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
     };
     scan(sections.operative, "operative");
     if (sections.boundaryParagraph) {
-        scan(sections.own_reasoning, "own_reasoning");
-        scan([sections.lower_court, sections.party_arguments, sections.unattributed].filter(Boolean).join("\n"), "other");
+        scan(sections.own, "own_reasoning");
+        scan(sections.rest, "other");
     }
     else
         scan(sections.reasoning ?? (sections.operative ? null : text), "other");
@@ -299,7 +283,7 @@ export function actKey(act) {
 }
 /** Every provision a ruling names, with its act abbreviation, strongest kind of reference and whether the court's own reasoning names it. */
 export function provisionIndexEntries(text, court = "") {
-    const sections = rulingSections(text, court);
+    const sections = ownSplit(text, court);
     const entries = new Map();
     const scan = (body, own) => {
         if (!body)
@@ -329,8 +313,8 @@ export function provisionIndexEntries(text, court = "") {
     // The operative part is the deciding court's own text when the reasoning is apart from it.
     scan(sections.reasoning ? sections.operative : null, true);
     if (sections.boundaryParagraph) {
-        scan(sections.own_reasoning, true);
-        scan([sections.lower_court, sections.party_arguments, sections.unattributed].filter(Boolean).join("\n"), false);
+        scan(sections.own, true);
+        scan(sections.rest, false);
     }
     else
         scan(sections.reasoning ?? text, false);

@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CaseLawDatabase, setSharedCaseLawDatabase } from "./case-law-db.js";
-import { actKey, decisionScope, provisionIndexEntries, provisionKey, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingSections, select } from "./case-law-selection.js";
+import { actKey, decisionScope, provisionIndexEntries, provisionKey, provisionPattern, provisionReferences, reasoningRoles, referenceKind, rulingSections, select, paragraphs } from "./case-law-selection.js";
 import { caseLawForProvision, caseTextSelection } from "./case-law-texts.js";
 
 const NSA = `WYROK
@@ -35,9 +35,11 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
   });
 
   it("attributes nothing to the court without a boundary", () => {
-    const roles = reasoningRoles("UZASADNIENIE\nSkarżący zarzucił naruszenie prawa.\nSąd uznał zarzut za trafny.", "Sąd Okręgowy w Krakowie");
+    const roles = reasoningRoles(paragraphs("UZASADNIENIE\nSkarżący zarzucił naruszenie prawa.\nSąd uznał zarzut za trafny."), "Sąd Okręgowy w Krakowie");
     expect(roles.own_reasoning).toBeNull();
     expect(roles.unattributed).toContain("Sąd uznał");
+    // A party's report is attributed by its own marker, boundary or not.
+    expect(roles.party_arguments).toBe("Skarżący zarzucił naruszenie prawa.");
   });
 
   it("states the limits of review from the court's own reasoning only", () => {

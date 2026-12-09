@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 // Local database of court rulings and interpretations (user, 2026-11-13: "serwer bazy wyroków z
 // CBOSA, SN, pozostałych wyroków z bazy i interpretacji … w przypadku przerwania kontynuowany od
 // najstarszych dokumentów aż do najnowszych z okresowym sprawdzaniem … odczyt i przeszukiwanie ma
@@ -28,9 +29,10 @@ export const CASE_LAW_SOURCES = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "K
 export function caseLawPackageManifest(documents, library = 0) {
     return JSON.stringify({ format: CASE_LAW_PACKAGE_FORMAT, exportedAt: new Date().toISOString(), documents, library });
 }
-export function normalizeSignature(value) {
-    return value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
-}
+/** The database's key of a signature: the one key of signature-key.ts. */
+export const normalizeSignature = signatureKey;
+/** The key a database built before 0.2.36 stored (dots and a "sygn." prefix kept). */
+const formerSignatureKey = (value) => value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
 export class CaseLawDatabase {
     directory;
     db;
@@ -116,7 +118,7 @@ export class CaseLawDatabase {
     }
     /** The documents held under a signature (exact, after normalisation). */
     bySignature(signature) {
-        const rows = this.db.prepare("SELECT d.card, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ?").all(normalizeSignature(signature));
+        const rows = this.db.prepare("SELECT DISTINCT d.id, d.card, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature IN (?, ?)").all(normalizeSignature(signature), formerSignatureKey(signature));
         return rows.map((row) => ({ card: JSON.parse(row.card), text: row.text }));
     }
     /** What a document cites, and which held documents cite it (by any of its signatures). */

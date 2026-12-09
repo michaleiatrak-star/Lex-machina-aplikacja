@@ -1,3 +1,4 @@
+import { signatureKey } from "./signature-key.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
 import { compactActAbbreviations } from "./legal-act-abbreviations.js";
 import {
@@ -291,5 +292,4 @@ export class VerificationLedger {
   }
 }
 
-export const caseFileKey = (value: string): string =>
-  value.replace(/^sygn\.?\s*(?:akt\s*)?:?\s*/iu, "").replace(/\./g, "").replace(/\s+/g, " ").trim().toLocaleUpperCase("pl");
+export const caseFileKey = signatureKey;
