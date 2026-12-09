@@ -8,6 +8,7 @@
 // adapter reads its own pages oldest first; an interrupted run continues from the cursor; after the
 // full pass only changes are read. The source stays the authority: a card says where it came from
 // and when, and the status of a ruling is not promoted by being held here.
+import { provisionIndexEntries } from "./case-law-selection.js";
 import { chosenRagDir } from "./rag-location.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -61,9 +62,21 @@ export function normalizeSignature(value: string): string {
   return value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
 }
 
+export type ProvisionQuery = { act?: string; own?: boolean; kinds?: readonly string[]; sources?: readonly CaseLawSource[]; from?: string; to?: string };
+export type ProvisionLine = {
+  total: number;
+  inCourtsOwnText: number;
+  byKind: Record<string, number>;
+  byYear: Record<string, number>;
+  byCourt: Array<{ court: string; decisions: number }>;
+  mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
+};
+
 export class CaseLawDatabase {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
+  private allIndexed = false;
+  private backfillFrom = "";
 
   constructor(directory: string = defaultCaseLawDbDir()) {
     fs.mkdirSync(directory, { recursive: true });
@@ -77,7 +90,12 @@ export class CaseLawDatabase {
       CREATE TABLE IF NOT EXISTS signatures (signature TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (signature, id));
       CREATE TABLE IF NOT EXISTS links (id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, label TEXT, PRIMARY KEY (id, kind, target));
       CREATE INDEX IF NOT EXISTS links_target ON links (target);
+      CREATE INDEX IF NOT EXISTS signatures_id ON signatures (id);
       CREATE TABLE IF NOT EXISTS sync_state (source TEXT PRIMARY KEY, cursor TEXT NOT NULL, updated_at TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS provisions (id TEXT NOT NULL, key TEXT NOT NULL, act TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, own INTEGER NOT NULL, PRIMARY KEY (key, act, id)) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS provisions_id ON provisions (id);
+      CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
     `);
     let fts = true;
     try {
@@ -107,10 +125,20 @@ export class CaseLawDatabase {
       this.db.prepare("DELETE FROM signatures WHERE id = ?").run(id);
       for (const signature of card.signatures) this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)").run(normalizeSignature(signature), id);
       this.db.prepare("DELETE FROM links WHERE id = ?").run(id);
+      this.indexProvisions(id, card.court, text);
       for (const link of links) this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)").run(id, link.kind, link.target, link.label);
       if (this.fts) {
-        this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
-        this.db.prepare("INSERT INTO documents_fts (id, signatures, keywords, summary, text) VALUES (?, ?, ?, ?, ?)").run(id, card.signatures.join(" "), card.keywords.join(" "), card.summary ?? "", text ?? "");
+        // id is UNINDEXED in the full-text table: deleting by it reads the whole table, so each
+        // write slowed with the size of the database (6 000 documents: 26 ms a write, growing).
+        // A new document has nothing to delete; a held one is deleted by its row number, kept in
+        // fts_rows (by id only for one stored before fts_rows existed).
+        if (held) {
+          const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
+          if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
+          else this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
+        }
+        const inserted = this.db.prepare("INSERT INTO documents_fts (id, signatures, keywords, summary, text) VALUES (?, ?, ?, ?, ?)").run(id, card.signatures.join(" "), card.keywords.join(" "), card.summary ?? "", text ?? "");
+        this.db.prepare("INSERT OR REPLACE INTO fts_rows (id, fts_rowid) VALUES (?, ?)").run(id, Number(inserted.lastInsertRowid));
       }
       this.db.exec("COMMIT");
     } catch (error) {
@@ -184,6 +212,121 @@ export class CaseLawDatabase {
     }
   }
 
+  /**
+   * Documents whose text names a provision ("art. 16 ust. 1 pkt 4"), newest first: an FTS5 phrase
+   * on the text column (indexed, so it answers on a large database), at most `limit` with their text.
+   */
+  withProvision(provision: string, options: { sources?: readonly CaseLawSource[]; from?: string; to?: string; limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
+    const tokens = provision.normalize("NFKC").toLocaleLowerCase("pl").replace(/[^\p{L}\d]+/gu, " ").trim();
+    if (!/^art \d/u.test(tokens)) return [];
+    const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+    const where: string[] = ["d.text IS NOT NULL"];
+    const args: Array<string | number> = [];
+    if (options.sources?.length) {
+      where.push(`d.source IN (${options.sources.map(() => "?").join(",")})`);
+      args.push(...options.sources);
+    }
+    if (options.from) { where.push("d.date >= ?"); args.push(options.from); }
+    if (options.to) { where.push("d.date <= ?"); args.push(options.to); }
+    const rows = this.fts
+      ? (this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`text : "${tokens}"`, ...args, limit) as Array<{ card: string; text: string | null }>)
+      : (this.db.prepare(`SELECT d.card, d.text FROM documents d WHERE d.text LIKE ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`%art. ${tokens.split(" ")[1]}%`, ...args, limit) as Array<{ card: string; text: string | null }>);
+    return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
+  }
+
+  /** The provisions a document names (case-law-selection.ts), replacing what was held for it. */
+  private indexProvisions(id: string, court: string, text: string | null): void {
+    this.db.prepare("DELETE FROM provisions WHERE id = ?").run(id);
+    const insert = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own) VALUES (?, ?, ?, ?, ?)");
+    for (const entry of text ? provisionIndexEntries(text, court) : []) insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0);
+    this.db.prepare("INSERT OR IGNORE INTO provisions_done (id) VALUES (?)").run(id);
+  }
+
+  /**
+   * Indexes the provisions of documents held before the index existed, at most `limit` per call
+   * (the sync calls it after each run, so a large database is indexed in parts); returns how many
+   * were indexed and whether any remain.
+   */
+  backfillProvisions(limit = 500): { indexed: number; remaining: boolean } {
+    // From where the last call stopped (by id), so a large database is not scanned again each time;
+    // at the end one more pass from the start catches documents stored meanwhile without an index.
+    const rows = this.db.prepare("SELECT d.id, d.card, d.text FROM documents d WHERE d.id > ? AND NOT EXISTS (SELECT 1 FROM provisions_done p WHERE p.id = d.id) ORDER BY d.id LIMIT ?").all(this.backfillFrom, limit + 1) as Array<{ id: string; card: string; text: string | null }>;
+    const batch = rows.slice(0, limit);
+    if (!batch.length) {
+      if (this.backfillFrom) {
+        this.backfillFrom = "";
+        return { indexed: 0, remaining: true };
+      }
+      this.allIndexed = true;
+      return { indexed: 0, remaining: false };
+    }
+    this.backfillFrom = batch.at(-1)!.id;
+    this.db.exec("BEGIN");
+    try {
+      for (const row of batch) this.indexProvisions(row.id, (JSON.parse(row.card) as CaseLawCard).court, row.text);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return { indexed: batch.length, remaining: true };
+  }
+
+  /** Whether every held document has its provisions indexed (once true it stays: upsert indexes what it stores). */
+  provisionsIndexed(): boolean {
+    if (!this.allIndexed) this.allIndexed = !this.db.prepare("SELECT 1 FROM documents d LEFT JOIN provisions_done p ON p.id = d.id WHERE p.id IS NULL LIMIT 1").get();
+    return this.allIndexed;
+  }
+
+  private provisionWhere(key: string, options: ProvisionQuery): { sql: string; args: Array<string | number> } {
+    // The key is the prefix of its sub-units' keys ("16 ust 1 " holds "16 ust 1 pkt 4 "): an index range.
+    const where = ["p.key >= ?", "p.key < ?"];
+    const args: Array<string | number> = [key, `${key}\uffff`];
+    if (options.act) { where.push("p.act = ?"); args.push(options.act); }
+    if (options.own) where.push("p.own = 1");
+    if (options.kinds?.length) { where.push(`p.kind IN (${options.kinds.map(() => "?").join(",")})`); args.push(...options.kinds); }
+    if (options.sources?.length) { where.push(`d.source IN (${options.sources.map(() => "?").join(",")})`); args.push(...options.sources); }
+    if (options.from) { where.push("d.date >= ?"); args.push(options.from); }
+    if (options.to) { where.push("d.date <= ?"); args.push(options.to); }
+    return { sql: where.join(" AND "), args };
+  }
+
+  /** Documents that name a provision (by its index key, provisionKey()), newest first, with their text. */
+  byProvision(key: string, options: ProvisionQuery & { limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
+    const { sql, args } = this.provisionWhere(key, options);
+    const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+    const rows = this.db.prepare(`SELECT d.card, d.text FROM documents d WHERE d.id IN (SELECT DISTINCT p.id FROM provisions p JOIN documents d ON d.id = p.id WHERE ${sql}) ORDER BY d.date DESC LIMIT ?`).all(...args, limit) as Array<{ card: string; text: string | null }>;
+    return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
+  }
+
+  /**
+   * The line of decisions on a provision, from the index alone: how many name it and in the court's
+   * own text, by kind of reference, by year and by court, and those most cited by other held decisions.
+   */
+  provisionLine(key: string, options: ProvisionQuery = {}): ProvisionLine {
+    const { sql, args } = this.provisionWhere(key, options);
+    const base = `FROM provisions p JOIN documents d ON d.id = p.id WHERE ${sql}`;
+    const totals = this.db.prepare(`SELECT COUNT(DISTINCT p.id) AS total, COUNT(DISTINCT CASE WHEN p.own = 1 THEN p.id END) AS own ${base}`).get(...args) as { total: number; own: number };
+    const kinds = this.db.prepare(`SELECT p.kind AS kind, COUNT(DISTINCT p.id) AS n ${base} GROUP BY p.kind`).all(...args) as Array<{ kind: string; n: number }>;
+    const years = this.db.prepare(`SELECT substr(d.date, 1, 4) AS year, COUNT(DISTINCT p.id) AS n ${base} AND d.date IS NOT NULL GROUP BY year ORDER BY year DESC LIMIT 15`).all(...args) as Array<{ year: string; n: number }>;
+    const courts = this.db.prepare(`SELECT json_extract(d.card, '$.court') AS court, COUNT(DISTINCT p.id) AS n ${base} GROUP BY court ORDER BY n DESC LIMIT 10`).all(...args) as Array<{ court: string; n: number }>;
+    const cited = this.db.prepare(
+      `SELECT d.id AS id, d.card AS card, (SELECT COUNT(DISTINCT l.id) FROM signatures s JOIN links l ON l.target = s.signature AND l.kind IN ('CITES_CASE', 'LOWER_COURT') WHERE s.id = d.id) AS citedBy
+       FROM documents d WHERE d.id IN (SELECT p.id ${base} AND p.own = 1) AND d.source <> 'SAOS' ORDER BY citedBy DESC, d.date DESC LIMIT 5`
+    ).all(...args) as Array<{ id: string; card: string; citedBy: number }>;
+    return {
+      total: totals.total,
+      inCourtsOwnText: totals.own,
+      byKind: Object.fromEntries(kinds.map((row) => [row.kind, row.n])),
+      byYear: Object.fromEntries(years.map((row) => [row.year, row.n])),
+      byCourt: courts.map((row) => ({ court: row.court, decisions: row.n })),
+      mostCited: cited.map((row) => {
+        const card = JSON.parse(row.card) as CaseLawCard;
+        return { signature: card.signatures[0] ?? "", court: card.court, date: card.date, cardUrl: card.url, citedBy: row.citedBy };
+      })
+    };
+  }
+
   /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
   search(query: string, limit = 20): CaseLawCard[] {
     if (this.fts) {
@@ -230,6 +373,9 @@ export class CaseLawDatabase {
     try {
       this.db.prepare(`DELETE FROM signatures WHERE id IN (${ids})`).run(source);
       this.db.prepare(`DELETE FROM links WHERE id IN (${ids})`).run(source);
+      this.db.prepare(`DELETE FROM provisions WHERE id IN (${ids})`).run(source);
+      this.db.prepare(`DELETE FROM provisions_done WHERE id IN (${ids})`).run(source);
+      this.db.prepare(`DELETE FROM fts_rows WHERE id IN (${ids})`).run(source);
       if (this.fts) this.db.prepare(`DELETE FROM documents_fts WHERE id IN (${ids})`).run(source);
       this.db.prepare("DELETE FROM documents WHERE source = ?").run(source);
       this.db.prepare("DELETE FROM sync_state WHERE source = ? OR substr(source, 1, length(?) + 1) = ? || ':'").run(source, source, source);
