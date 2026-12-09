@@ -1,5 +1,5 @@
 import { semanticIds } from "./case-law-semantic.js";
-import { sharedCaseLawDatabase, type CaseLawCard, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
+import { SECONDARY_ORIGIN, sharedCaseLawDatabase, type CaseLawCard, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
 import { interpretationSubject, taxMatches, type Applicant, type InterpretationSubject, type Tax } from "./interpretation-subject.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { signatureRedirect } from "./court-of-signature.js";
@@ -718,8 +718,8 @@ export function searchLocalDatabase(
       sourceUrl: card.url!,
       ...(request.source === "BAZA" ? { database: card.source } : {}),
       ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" as const : "BY_MEANING" as const } : {}),
-      ...(card.origin ? { origin: "COPY" as const } : {}),
-      ...(card.source === "PRAWMI" ? { origin: "SECONDARY" as const } : {}),
+      ...(card.origin && card.origin !== SECONDARY_ORIGIN ? { origin: "COPY" as const } : {}),
+      ...(secondaryCard(card) ? { origin: "SECONDARY" as const } : {}),
       ...(card.origin || card.source === "PRAWMI" ? officialCheck(card) : {}),
       ...(subjects.has(card.id) ? { tax: subjects.get(card.id)!.taxes, applicant: subjects.get(card.id)!.applicant } : {}),
       contentScope: "DISCOVERY" as const
@@ -728,10 +728,12 @@ export function searchLocalDatabase(
     ...(nextOffset !== undefined ? { nextOffset } : {}),
     ...(coverage ? { coverage } : {}),
     ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin || card.source === "PRAWMI") || coverage?.some((item) => item.complete === false)
-      ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : "", cards.some((card) => card.source === "PRAWMI") ? SECONDARY_NOTE : "", coverage?.some((item) => item.complete === false) ? COVERAGE_NOTE : ""].filter(Boolean).join(" ") }
+      ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin && card.origin !== SECONDARY_ORIGIN) ? COPY_NOTE : "", cards.some(secondaryCard) ? SECONDARY_NOTE : "", coverage?.some((item) => item.complete === false) ? COVERAGE_NOTE : ""].filter(Boolean).join(" ") }
       : {})
   };
 }
+
+const secondaryCard = (card: { source: string; origin?: string }): boolean => card.source === "PRAWMI" || card.origin === SECONDARY_ORIGIN;
 
 export const SECONDARY_NOTE = "origin SECONDARY: a ruling held from PrawMi, a licensed non-official base, because no official source the application reads holds it yet. " +
   "Its text may differ from the court's publication: confirm the signature, date and quoted passage in the official base named in verifyWith (officialSearch) before citing it; until then it stays unverified.";

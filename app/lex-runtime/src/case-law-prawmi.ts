@@ -32,6 +32,23 @@ export function prawmiSitemap(xml: string): PrawmiEntry[] {
 
 export type PrawmiRuling = Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256"> & { text: string };
 
+// Repertories whose base the address alone tells ("ii-fsk-432-23", "iii-kk-326-26", "i-aca-1578-22");
+// one used by more than one court ("Cz": SN and a regional court) is left to the page.
+const ADMINISTRATIVE_REPERTORY = new Set(["sa", "sab", "fsk", "osk", "gsk", "ops", "fps", "gps", "fsp", "osp", "gsp"]);
+const SUPREME_REPERTORY = new Set(["kk", "kzp", "ksp", "csk", "cskp", "czp", "cnp", "cnpp", "pk", "pzp", "psk", "pskp", "uk", "uzp", "usk", "unp", "nsnk", "nsnp", "nsnz", "nsnc", "nsk", "nzp", "nsp", "kio"]);
+const COMMON_REPERTORY = new Set(["aca", "acz", "aga", "agz", "apa", "apz", "aua", "auz", "aka", "akz", "ca", "ga", "pa", "ua", "ka", "nc", "ns", "c", "gc", "gns", "gnc", "u", "p", "k", "w", "rc", "rca", "rcz", "nkp", "gu", "gup", "gr", "gzp"]);
+
+/** The official base of a ruling by its address on PrawMi, when the repertory tells it; null otherwise. */
+export function prawmiSourceOf(slug: string): "SN" | "CBOSA" | "SP" | null {
+  const tokens = slug.toLowerCase().split("-").filter((token) => /^\p{L}+$/u.test(token) && !/^[ivx]+$/u.test(token));
+  if (tokens.some((token) => ADMINISTRATIVE_REPERTORY.has(token))) return "CBOSA";
+  const repertory = tokens[0];
+  if (!repertory || repertory === "kio") return null;
+  if (SUPREME_REPERTORY.has(repertory)) return "SN";
+  if (COMMON_REPERTORY.has(repertory)) return "SP";
+  return null;
+}
+
 /** "Naczelny Sąd Administracyjny" -> "ADMINISTRATIVE": the court types the official sources use. */
 export function prawmiCourtType(court: string): string {
   if (/^Sąd Najwyższy/iu.test(court)) return "SUPREME";

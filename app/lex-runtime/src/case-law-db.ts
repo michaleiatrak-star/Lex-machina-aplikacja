@@ -64,6 +64,8 @@ export function defaultCaseLawDbDir(env: NodeJS.ProcessEnv = process.env): strin
 /** "II  K 336/17" -> "II K 336/17"; the form a signature is compared in. */
 /** Bases kept only where no official source holds the ruling (case-law-prawmi.ts). */
 export const SECONDARY_SOURCES: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["PRAWMI"]);
+/** The origin of a ruling held from PrawMi in the base of its court (before 0.2.37: source PRAWMI). */
+export const SECONDARY_ORIGIN = "prawmi";
 
 export const CASE_LAW_PACKAGE_FORMAT = "lex-case-law/1";
 export const CASE_LAW_SOURCES: readonly CaseLawSource[] = ["SAOS", "CBOSA", "SN", "EUREKA", "SP", "TK", "KIO", "UODO", "WSD", "OSD", "SEJM", "NIL", "URE", "RPO", "KNF", "UKE", "RIO", "KRRIT", "RF", "UOKIK", "ZUS", "DZU", "PRAWMI"];
@@ -548,28 +550,33 @@ export class CaseLawDatabase {
     return row ? { card: JSON.parse(row.card) as CaseLawCard, text: row.text } : null;
   }
 
+  /** Rulings of a base held only from PrawMi (no official source holds them yet). */
+  secondaryCount(source: CaseLawSource): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') = 'prawmi'").get(source) as { n: number }).n;
+  }
+
   /** Documents of a source still held only from a copy (not yet read from the source). */
   copies(source: CaseLawSource): number {
-    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') IS NOT NULL").get(source) as { n: number }).n;
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') IS NOT NULL AND json_extract(card, '$.origin') <> 'prawmi'").get(source) as { n: number }).n;
   }
 
   /**
    * The same ruling already held from another official source (same signature and date): the
    * database keeps one copy, e.g. a WSA ruling from CBOSA is not stored again from another base.
    */
-  duplicateOf(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null): string | null {
+  duplicateOf(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, secondaryOrigin = false): string | null {
     if (!date) return null;
-    // A secondary base (PrawMi) yields to anything held, a copy of an official base included; an
-    // official source never yields to it.
-    const secondary = SECONDARY_SOURCES.has(source);
+    // A secondary base (PrawMi) yields to anything held, a copy of an official base included, in
+    // its own court's base too; an official source never yields to it.
+    const secondary = secondaryOrigin || SECONDARY_SOURCES.has(source);
     for (const signature of signatures) {
       const rows = this.db
         .prepare(
           secondary
-            ? "SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS'"
+            ? "SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND (d.source <> ? OR ? = 1) AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND COALESCE(json_extract(d.card, '$.origin'), '') <> 'prawmi'"
             : "SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NULL"
         )
-        .all(normalizeSignature(signature), date, source) as Array<{ id: string; kind: string | null; text: string | null }>;
+        .all(...(secondary ? [normalizeSignature(signature), date, source, secondaryOrigin ? 1 : 0] : [normalizeSignature(signature), date, source])) as Array<{ id: string; kind: string | null; text: string | null }>;
       for (const row of rows) {
         if (!sameRulingKind(row.kind, kind)) continue;
         // One signature is used by many courts (I ACa 101/13 in every court of appeal): the texts decide.
@@ -609,7 +616,7 @@ export class CaseLawDatabase {
     let removed = 0;
     for (const signature of signatures) {
       const rows = this.db
-        .prepare("SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = 'PRAWMI'")
+        .prepare("SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND (d.source = 'PRAWMI' OR json_extract(d.card, '$.origin') = 'prawmi')")
         .all(normalizeSignature(signature), date) as Array<{ id: string; kind: string | null; text: string | null }>;
       for (const row of rows) {
         if (sameRulingKind(row.kind, kind) && this.sameDocument(kept, text, row.id, row.text)) removed += this.removeDocument(row.id) ? 1 : 0;
