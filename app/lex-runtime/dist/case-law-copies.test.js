@@ -116,10 +116,20 @@ describe("open copies of official bases (user 2026-12-09)", () => {
     it("a copy does not take the place of a ruling held from another official base", async () => {
         const db = database();
         const { origin: _copy, ...card } = SP_COPY.record(SP_ROW, "x").card;
-        db.upsert({ ...card, source: "SN", sourceId: "sn-1" }, long("tekst SN"), []);
+        db.upsert({ ...card, source: "SN", sourceId: "sn-1" }, SP_ROW.full_text.replace("Dnia", "\nDnia"), []);
         const { fetcher, open } = copySource([[SP_ROW]]);
         await runCopy(SP_COPY, step(db, fetcher), open);
         expect(db.count("SP")).toBe(0);
+        expect(db.state("DUPLICATE_CHECK")).toMatchObject({ checked: 1, identical: 1, different: 0 });
+    });
+    it("one signature and date with another text is another ruling (I ACa 101/13 is used by every court of appeal)", async () => {
+        const db = database();
+        const { origin: _copy, ...card } = SP_COPY.record(SP_ROW, "x").card;
+        db.upsert({ ...card, source: "SN", sourceId: "sn-1" }, long("Sygn. akt II AKa 72/99 POSTANOWIENIE Sąd Najwyższy w sprawie zupełnie innej oddala kasację"), []);
+        const { fetcher, open } = copySource([[SP_ROW]]);
+        await runCopy(SP_COPY, step(db, fetcher), open);
+        expect(db.count("SP")).toBe(1);
+        expect(db.state("DUPLICATE_CHECK")).toMatchObject({ checked: 1, different: 1 });
     });
     it("stops with a message when the disk of the database runs low; the source is read on", async () => {
         const db = database();

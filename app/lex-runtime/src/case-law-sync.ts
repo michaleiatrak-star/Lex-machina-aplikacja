@@ -16,6 +16,7 @@ import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } f
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
 import { CaseLawDatabase, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { duplicateProgress, type DuplicateCheck } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
@@ -195,7 +196,7 @@ export class SyncContext {
 
   /** Stores a document unless the same ruling is already held from another official source. */
   store(card: Card, text: string | null): boolean {
-    if (this.db.duplicateOf(card.source, card.signatures, card.date)) {
+    if (this.db.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, text && text.length > 40 ? text : null)) {
       this.duplicates += 1;
       return false;
     }
@@ -206,7 +207,7 @@ export class SyncContext {
     const kept = this.db.upsert(card, body, []);
     if (kept) this.stored += 1;
     // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
-    if (kept && !SECONDARY_SOURCES.has(card.source)) this.db.dropSecondary(card.signatures, card.date);
+    if (kept && !SECONDARY_SOURCES.has(card.source)) this.db.dropSecondary(card.signatures, card.date, card.kind ?? null, body, `${card.source}:${card.sourceId}`);
     return kept;
   }
 
@@ -2683,7 +2684,7 @@ function prawmiProgress(db: CaseLawDatabase): string {
 export const prawmiAdapter: SyncAdapter = {
   source: "PRAWMI",
   label: "PrawMi — orzeczenia SN, NSA, WSA i sądów powszechnych (licencja; kopia oficjalna ma pierwszeństwo)",
-  progress: prawmiProgress,
+  progress: (db) => prawmiProgress(db) + duplicateProgress(db.state<DuplicateCheck>("DUPLICATE_CHECK")),
   async run(ctx) {
     let state = ctx.db.state<PrawmiState>("PRAWMI") ?? { page: 1, pages: null, completedAt: null };
     const handled = new Set<string>();
