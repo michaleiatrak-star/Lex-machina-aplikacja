@@ -61,7 +61,29 @@ export type CaseLawSearchResult = {
   note?: string;
   // Local database: where the next page starts (pass it as local.offset); absent on the last page.
   nextOffset?: number;
+  // BAZA: each base searched, with its documents held, its hits on this page and whether it is fully
+  // downloaded (Leksio researchCoverage). A base not complete is no proof that a ruling does not exist.
+  coverage?: BaseCoverage[];
 };
+
+export type BaseCoverage = { base: string; held: number; hits: number; complete: boolean | null };
+// Set by case-law-sync.ts (which imports this module): whether a base's full pass has ended.
+let baseComplete: (database: CaseLawDatabase, base: string) => boolean | null = () => null;
+export function setBaseCompleteness(probe: (database: CaseLawDatabase, base: string) => boolean | null): void {
+  baseComplete = probe;
+}
+export const COVERAGE_NOTE = "coverage: bases searched; complete=false means the base is still being downloaded, so no hit there is no proof of absence: say so and check the official source.";
+function coverageOf(database: CaseLawDatabase, bases: readonly string[], cards: readonly CaseLawCard[]): BaseCoverage[] {
+  return bases.map((base) => {
+    let complete: boolean | null = null;
+    try {
+      complete = baseComplete(database, base);
+    } catch {
+      complete = null;
+    }
+    return { base, held: database.count(base as CaseLawSource), hits: cards.filter((card) => card.source === base).length, complete };
+  });
+}
 
 export const CASE_LAW_SEARCH_HOSTS = [
   "saos.org.pl",
@@ -670,7 +692,11 @@ export function searchLocalDatabase(
     cards.push(card);
   }
   const nextOffset = consumed < rows.length || rows.length === window ? offset + consumed : undefined;
-  if (!cards.length) return null;
+  const coverage = request.source === "BAZA" ? coverageOf(database, asked, cards) : undefined;
+  if (!cards.length) {
+    // BAZA has no other place to look: its empty answer says which bases were searched and how complete they are.
+    return request.source === "BAZA" && coverage ? { source: "BAZA", status: "NOT_FOUND", query, candidates: [], reason: "LOCAL_DATABASE_NO_HITS", coverage, note: COVERAGE_NOTE } : null;
+  }
   return {
     source: request.source,
     status: "FOUND",
@@ -691,8 +717,9 @@ export function searchLocalDatabase(
     })),
     reason: "LOCAL_DATABASE",
     ...(nextOffset !== undefined ? { nextOffset } : {}),
-    ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
-      ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
+    ...(coverage ? { coverage } : {}),
+    ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin) || coverage?.some((item) => item.complete === false)
+      ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : "", coverage?.some((item) => item.complete === false) ? COVERAGE_NOTE : ""].filter(Boolean).join(" ") }
       : {})
   };
 }
