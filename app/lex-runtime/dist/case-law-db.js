@@ -9,7 +9,7 @@ import { signatureKey } from "./signature-key.js";
 // adapter reads its own pages oldest first; an interrupted run continues from the cursor; after the
 // full pass only changes are read. The source stays the authority: a card says where it came from
 // and when, and the status of a ruling is not promoted by being held here.
-import { provisionIndexEntries } from "./case-law-selection.js";
+import { basisIndexEntries, mergeIndexEntries, provisionIndexEntries, publicationActs, publishedAs } from "./case-law-selection.js";
 import { chosenRagDir } from "./rag-location.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -35,7 +35,7 @@ export function caseLawPackageManifest(documents, library = 0) {
 export const normalizeSignature = signatureKey;
 /** The key a database built before 0.2.36 stored (dots and a "sygn." prefix kept). */
 const formerSignatureKey = (value) => value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
-const PROVISION_INDEX_VERSION = 4;
+const PROVISION_INDEX_VERSION = 5;
 export class CaseLawDatabase {
     directory;
     db;
@@ -61,6 +61,7 @@ export class CaseLawDatabase {
       CREATE INDEX IF NOT EXISTS provisions_id ON provisions (id);
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS publication_votes (publication TEXT NOT NULL, id TEXT NOT NULL, act TEXT NOT NULL, PRIMARY KEY (publication, id)) WITHOUT ROWID;
     `);
         // The provision index is rebuilt (in parts, by backfillProvisions) when what it reads changes:
         // 2 = amended/repealed per sentence, 3 = one act key for abbreviation and name (act-identity.ts).
@@ -101,7 +102,7 @@ export class CaseLawDatabase {
             for (const signature of card.signatures)
                 this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)").run(normalizeSignature(signature), id);
             this.db.prepare("DELETE FROM links WHERE id = ?").run(id);
-            this.indexProvisions(id, card.court, text);
+            this.indexProvisions(id, card.court, text, card.legalBases ?? []);
             for (const link of links)
                 this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)").run(id, link.kind, link.target, link.label);
             if (this.fts) {
@@ -236,12 +237,36 @@ export class CaseLawDatabase {
         return rows.map((row) => ({ card: JSON.parse(row.card), text: row.text }));
     }
     /** The provisions a document names (case-law-selection.ts), replacing what was held for it. */
-    indexProvisions(id, court, text) {
+    indexProvisions(id, court, text, bases = []) {
         this.db.prepare("DELETE FROM provisions WHERE id = ?").run(id);
         const insert = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own, change) VALUES (?, ?, ?, ?, ?, ?)");
-        for (const entry of text ? provisionIndexEntries(text, court) : [])
+        // The provisions the base itself assigns to the ruling (its legal bases) count with the text's.
+        // A publication ("Dz.U. 2002 nr 153 poz 1270") is the act the rulings' own texts name with it:
+        // each ruling votes once, the act with most votes (two at least) wins.
+        this.db.prepare("DELETE FROM publication_votes WHERE id = ?").run(id);
+        for (const vote of bases.length ? publicationActs(bases, text) : [])
+            this.db.prepare("INSERT OR REPLACE INTO publication_votes (publication, id, act) VALUES (?, ?, ?)").run(vote.publication, id, vote.act);
+        const entries = mergeIndexEntries(text ? provisionIndexEntries(text, court) : [], bases.length ? basisIndexEntries(bases, text, (publication) => this.publicationAct(publication)) : []);
+        for (const entry of entries)
             insert.run(id, entry.key, entry.act ?? "", entry.kind, entry.own ? 1 : 0, entry.change ?? "");
         this.db.prepare("INSERT OR IGNORE INTO provisions_done (id) VALUES (?)").run(id);
+    }
+    /** The act the rulings' texts name with a publication (most votes, two at least); null when unknown. */
+    publicationAct(publication) {
+        const row = this.db.prepare("SELECT act, COUNT(*) AS n FROM publication_votes WHERE publication = ? GROUP BY act ORDER BY n DESC LIMIT 1").get(publication);
+        return row && row.n >= 2 ? row.act : publishedAs(publication);
+    }
+    /** Index entries still keyed by a publication now known as an act move to the act; returns how many moved. */
+    relinkPublications() {
+        const pending = this.db.prepare("SELECT DISTINCT act FROM provisions WHERE act LIKE 'dz.u. %'").all();
+        let moved = 0;
+        for (const { act: publication } of pending) {
+            const act = this.publicationAct(publication);
+            if (!act)
+                continue;
+            moved += Number(this.db.prepare("UPDATE OR REPLACE provisions SET act = ? WHERE act = ?").run(act, publication).changes);
+        }
+        return moved;
     }
     /**
      * Indexes the provisions of documents held before the index existed, at most `limit` per call
@@ -259,13 +284,16 @@ export class CaseLawDatabase {
                 return { indexed: 0, remaining: true };
             }
             this.allIndexed = true;
+            this.relinkPublications();
             return { indexed: 0, remaining: false };
         }
         this.backfillFrom = batch.at(-1).id;
         this.db.exec("BEGIN");
         try {
-            for (const row of batch)
-                this.indexProvisions(row.id, JSON.parse(row.card).court, row.text);
+            for (const row of batch) {
+                const card = JSON.parse(row.card);
+                this.indexProvisions(row.id, card.court, row.text, card.legalBases ?? []);
+            }
             this.db.exec("COMMIT");
         }
         catch (error) {
@@ -425,6 +453,7 @@ export class CaseLawDatabase {
             this.db.prepare(`DELETE FROM links WHERE id IN (${ids})`).run(source);
             this.db.prepare(`DELETE FROM provisions WHERE id IN (${ids})`).run(source);
             this.db.prepare(`DELETE FROM provisions_done WHERE id IN (${ids})`).run(source);
+            this.db.prepare(`DELETE FROM publication_votes WHERE id IN (${ids})`).run(source);
             this.db.prepare(`DELETE FROM fts_rows WHERE id IN (${ids})`).run(source);
             if (this.fts)
                 this.db.prepare(`DELETE FROM documents_fts WHERE id IN (${ids})`).run(source);
@@ -444,7 +473,7 @@ export class CaseLawDatabase {
             return false;
         this.db.exec("BEGIN");
         try {
-            for (const table of ["signatures", "links", "provisions", "provisions_done"])
+            for (const table of ["signatures", "links", "provisions", "provisions_done", "publication_votes"])
                 this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
             if (this.fts) {
                 const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id);

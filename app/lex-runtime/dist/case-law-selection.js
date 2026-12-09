@@ -6,7 +6,7 @@
 // gaps are. Without a boundary nothing is attributed to the court. Who says what is one mechanism
 // for the semantic judge and this reader: court-roles.ts.
 import { boundaryLine, reasoningRoles, rulingLevel } from "./court-roles.js";
-import { actIdentity, actQueryKey, actResolver, settledAct } from "./act-identity.js";
+import { actIdentity, actMentions, actQueryKey, actResolver, settledAct } from "./act-identity.js";
 import { signaturesIn } from "./court-of-signature.js";
 import { signatureKey } from "./signature-key.js";
 export { reasoningRoles } from "./court-roles.js";
@@ -365,6 +365,117 @@ export function provisionIndexEntries(text, court = "") {
     else
         scan(sections.reasoning ?? text, false);
     return [...entries.values()];
+}
+// ── Provisions a base assigns to a ruling (user 2026-12-09: where a base links rulings to an act and
+// a provision, make the link): CBOSA's "powołane przepisy" ("Dz.U. 2018 poz 1302 art. 61 par. 3"),
+// the common courts' and PrawMi's "podstawy prawne" ("art. 444 par. 1 i 2 kc"). The base states the
+// act, so the link is settled: the court applied the provision.
+const PUBLICATION = /^\s*Dz\.?\s*U\.?\s*(?:z\s*)?(\d{4})\s*(?:r\.?)?\s*,?\s*(?:nr\s*(\d+)\s*,?\s*)?poz\.?\s*(\d+)/iu;
+/** The act a publication designation stands for in the ruling's own text ("... Kodeks postępowania administracyjnego (Dz. U. z 2018 r. poz. 2096)"). */
+export function actOfPublication(text, year, position, number) {
+    const flat = text.replace(/\s+/gu, " ");
+    const where = new RegExp(`Dz\\.?\\s?U\\.?\\s*(?:z\\s*)?${year}\\s*(?:r\\.?)?\\s*,?\\s*(?:(?:nr|Nr)\\s*${number ?? "\\d+"}\\s*,?\\s*)?poz\\.?\\s*${position}(?!\\d)`, "gu");
+    const votes = new Map();
+    for (const found of flat.matchAll(where)) {
+        const at = found.index ?? 0;
+        const window = flat.slice(Math.max(0, at - 260), at);
+        const act = actMentions(window).at(-1)?.act;
+        if (act)
+            votes.set(act, (votes.get(act) ?? 0) + 1);
+    }
+    return [...votes.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+/** "art. 141 par 4, 145 par 1 pkt 1 lit c i a" -> "art. 141 § 4, art. 145 § 1 pkt 1 lit c, art. 145 § 1 pkt 1 lit a". */
+export function expandBasis(basis) {
+    let text = basis.replace(/\bpar\.?\s*(?=\d)/giu, "§ ").replace(/\bart\s+(?=\d)/giu, "art. ");
+    // A bare number after a comma or "i" inside a list of articles is the next article.
+    text = text.replace(/([,;]|\s\.)\s*(?=\d+[a-z]{0,3}\s*(?:§|ust|pkt|,|;|$|\s+i\s|\s+(?:k\.|kc|kk|kp|kpc|kpk|kpa|ustaw)))/giu, "$1 art. ");
+    // "art. 210 - 212 kc": both ends of the range (what lies between is not named).
+    text = text.replace(/art\.\s*(\d+[a-z]{0,3})\s*[-–]\s*(\d+[a-z]{0,3})(?![\p{L}\d])/giu, "art. $1, art. $2");
+    // "§ 1 i 2", "ust. 1-2": every unit of the list.
+    for (let round = 0; round < 4; round += 1) {
+        const before = text;
+        text = text.replace(/art\.\s*(\d+[a-z]{0,3})\s*(§|ust\.?)\s*(\d+[a-z]{0,3})\s*(?:i|oraz|-|–)\s*(\d+[a-z]{0,3})(?![\p{L}\d])/giu, "art. $1 $2 $3, art. $1 $2 $4");
+        text = text.replace(/art\.\s*(\d+[a-z]{0,3})((?:\s*(?:§|ust\.?)\s*\d+[a-z]{0,3})?\s*pkt\.?\s*\d+[a-z]{0,3})\s*lit\.?\s*([a-z])\s*(?:i|oraz|,)\s*([a-z])(?![\p{L}\d])/giu, "art. $1$2 lit. $3, art. $1$2 lit. $4");
+        if (text === before)
+            break;
+    }
+    return text.replace(/\blit\s+(?=[a-z]\b)/giu, "lit. ");
+}
+/** "Dz.U. 2002 nr 153 poz 1270 art. 58" -> "dz.u. 2002 nr 153 poz. 1270": the key of a publication; null when the basis names none. */
+// A position of the Journal of Laws is numbered through the whole year, so the issue number ("nr 153")
+// is left out of the key: "Dz.U. 2002 nr 153 poz 1270" and "Dz.U. 2002 poz. 1270" are one act.
+export function publicationKey(basis) {
+    const publication = PUBLICATION.exec(basis);
+    return publication ? `dz.u. ${publication[1]} poz. ${publication[3]}` : null;
+}
+// The original publications of the codes and of acts rulings cite by them, checked in ELI on
+// 2026-12-09 (api.sejm.gov.pl/eli/acts/DU/<year>/<position>): a publication no ruling's text names.
+const PUBLISHED_AS = {
+    "dz.u. 1964 poz. 93": "kc", "dz.u. 1960 poz. 168": "kpa", "dz.u. 1964 poz. 296": "kpc", "dz.u. 1997 poz. 553": "kk",
+    "dz.u. 1997 poz. 555": "kpk", "dz.u. 1974 poz. 141": "kp", "dz.u. 2002 poz. 1270": "ppsa", "dz.u. 1997 poz. 926": "op",
+    "dz.u. 1997 poz. 483": "konstytucja", "dz.u. 1999 poz. 930": "kks", "dz.u. 1964 poz. 59": "kro", "dz.u. 2000 poz. 1037": "ksh",
+    "dz.u. 1971 poz. 114": "kw", "dz.u. 1997 poz. 557": "kkw", "dz.u. 1966 poz. 151": "upea", "dz.u. 1991 poz. 350": "updof",
+    "dz.u. 2004 poz. 535": "uptu"
+};
+export const publishedAs = (publication) => PUBLISHED_AS[publication] ?? null;
+/** The publications of a ruling's bases that its own text names together with the act. */
+export function publicationActs(bases, text) {
+    const found = [];
+    if (!text)
+        return found;
+    for (const basis of bases.slice(0, 60)) {
+        const publication = PUBLICATION.exec(basis);
+        if (!publication)
+            continue;
+        const act = actOfPublication(text, publication[1], publication[3], publication[2]);
+        if (act)
+            found.push({ publication: publicationKey(basis), act });
+    }
+    return found;
+}
+/**
+ * The provisions of a ruling's legal bases, with their act (settled) and as the court's own applied
+ * ones. A publication its text does not name goes to `known` (what other rulings' texts say it is),
+ * else it stays the publication itself ("dz.u. 2002 nr 153 poz. 1270").
+ */
+export function basisIndexEntries(bases, text, known = () => null) {
+    const entries = new Map();
+    for (const basis of bases.slice(0, 60)) {
+        const publication = PUBLICATION.exec(basis);
+        const body = expandBasis(publication ? basis.slice(publication[0].length) : basis);
+        const pub = publication ? publicationKey(basis) : null;
+        const fromPublication = publication
+            ? (text ? actOfPublication(text, publication[1], publication[3], publication[2]) : null) ?? known(pub) ?? publishedAs(pub) ?? pub
+            : null;
+        const acts = fromPublication ? null : actResolver(body, REFERENCE);
+        for (const match of body.matchAll(REFERENCE)) {
+            const at = match.index ?? 0;
+            const act = fromPublication ?? settledAct(acts(body, at)) ?? actAfter(body.slice(at + match[0].length, at + match[0].length + 160));
+            if (!act || act === "ustawy")
+                continue;
+            const key = keyOf(match);
+            entries.set(`${key}|${act}`, { key, act, kind: "applies", own: true });
+            if (entries.size >= 200)
+                return [...entries.values()];
+        }
+    }
+    return [...entries.values()];
+}
+/** The text's entries with the bases' ones: a provision in both keeps the stronger kind and is the court's own. */
+export function mergeIndexEntries(fromText, fromBases) {
+    const merged = new Map(fromText.map((entry) => [`${entry.key}|${entry.act ?? ""}`, { ...entry }]));
+    for (const entry of fromBases) {
+        const held = merged.get(`${entry.key}|${entry.act}`);
+        if (!held)
+            merged.set(`${entry.key}|${entry.act}`, entry);
+        else {
+            held.own = true;
+            if (KIND_RANK[entry.kind] > KIND_RANK[held.kind])
+                held.kind = entry.kind;
+        }
+    }
+    return [...merged.values()];
 }
 // The act after the provision: an abbreviation ("k.c.", "u.p.d.o.p.") or its name ("ustawy z dnia ... o podatku ...", "Konstytucji RP").
 const ACT_NAMED = /^\s*(?:(?:ust|pkt|lit|zd|§)\.?\s*[\d\w]{1,4}\s*)*(?:(?:i|oraz|w\s+zw\.\s+z)\s+[^,;]{0,30}?)?(?:((?:\p{Ll}{1,6}\.\s?){2,7})|((?:ustaw\p{L}*|rozporządzeni\p{L}*|Konstytucji|Kodeksu|kodeksu|dyrektyw\p{L}*|Ordynacji)(?:\s+z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.)?(?:\s+(?:o|w\s+sprawie|[-–]|RP|Rzeczypospolitej\s+Polskiej|cywilnego|karnego|pracy|postępowania\s+\p{L}+|podatkow\p{L}*|rodzinnego\s+i\s+opiekuńczego|spółek\s+handlowych|Rady|Parlamentu|\p{Lu}\p{Ll}+)[^,;()]{0,110})?))/u;

@@ -75,7 +75,7 @@ const stems = (words) => {
 };
 // "ustawy z dnia 14 czerwca 1960 r. – Kodeks ...", "ustawy z 30 sierpnia 2002r. - Prawo ...", "ustawy z dnia 29.07.2005 r. o ...":
 // the date goes, the title stays ("ustawy o ..." keeps its word).
-const STATUTE_DATE = new RegExp(String.raw `^(ustaw\p{L}*)\s+(?:za?\s+)?(?:dnia\s+)?(?:(\d{1,2})\s+(${MONTH_WORDS})\s+(\d{4})|(\d{1,2})\.(\d{1,2})\.(\d{4}))\s*(?:r\.|roku|r(?![\p{L}]))?\s*(?:\([^)]{0,120}\)\s*)?,?\s*(?:[-–]\s*)?`, "iu");
+const STATUTE_DATE = new RegExp(String.raw `^(ustaw\p{L}*)\s+(?:za?\s+)?(?:(?:dnia|dn\.)\s*)?(?:(\d{1,2})\s+(${MONTH_WORDS})\s+(\d{4})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4}))\s*(?:r\.|roku|r(?![\p{L}]))?\s*(?:\([^)]{0,120}\)\s*)?,?\s*(?:[-–]\s*)?`, "iu");
 // A statute named by its date alone ("ustawy z 5 lipca 2018 r. zawiera ..."): "ustawa z 2018-07-05".
 const TITLED = /^(?:Kodeks\p{L}*|Praw[oa]|Ordynacj\p{L}*|Przepisy\s+wprowadzające|Kart\p{L}*)(?![\p{L}])/u;
 const TITLE_AFTER_STATUTE = new RegExp(String.raw `^ustaw\p{L}*\s+(?:[-–]\s*)?(?=${TITLED.source.slice(1)})`, "u");
