@@ -15,11 +15,12 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { CaseLawDatabase, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, type CaseLawSearchFetch } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 import { firstWordDate } from "./polish-dates.js";
+import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl } from "./case-law-prawmi.js";
 
 export type SyncFetch = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -202,6 +203,8 @@ export class SyncContext {
     if (copy) recordCopyCheck(this.db, card.source, copy.card.id, copyDifferences(copy, { card, text: body }));
     const kept = this.db.upsert(card, body, []);
     if (kept) this.stored += 1;
+    // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
+    if (kept && !SECONDARY_SOURCES.has(card.source)) this.db.dropSecondary(card.signatures, card.date);
     return kept;
   }
 
@@ -2639,6 +2642,84 @@ export const dzuAdapter: SyncAdapter = {
   }
 };
 
+// PrawMi (case-law-prawmi.ts): the rulings its sitemap lists, page by page; a ruling handled once
+// (stored, held from an official source, or skipped) is not asked again. Each page's handled
+// rulings are kept under "PRAWMI:PAGE:<n>"; a full pass reads the sitemap again for new ones.
+type PrawmiState = { page: number; pages: number | null; completedAt: string | null; stored?: number };
+const PRAWMI_MAX_PAGES = 200;
+
+function prawmiProgress(db: CaseLawDatabase): string {
+  const state = db.state<PrawmiState>("PRAWMI");
+  if (!state) return "nie rozpoczęto (mapa orzeczeń PrawMi, licencja; źródło oficjalne ma pierwszeństwo)";
+  const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
+  return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}`) + skippedProgress(db, "PRAWMI");
+}
+
+export const prawmiAdapter: SyncAdapter = {
+  source: "PRAWMI",
+  label: "PrawMi — orzeczenia SN, NSA, WSA i sądów powszechnych (licencja; kopia oficjalna ma pierwszeństwo)",
+  progress: prawmiProgress,
+  async run(ctx) {
+    let state = ctx.db.state<PrawmiState>("PRAWMI") ?? { page: 1, pages: null, completedAt: null };
+    const handled = new Set<string>();
+    for (let page = 1; page <= (state.pages ?? PRAWMI_MAX_PAGES); page += 1) {
+      const held = ctx.db.state<string[]>(`PRAWMI:PAGE:${page}`);
+      if (!held && page > state.page) break;
+      for (const slug of held ?? []) handled.add(slug);
+    }
+    while (ctx.open) {
+      const xml = await ctx.html(prawmiSitemapUrl(state.page));
+      const entries = xml ? prawmiSitemap(xml) : [];
+      if (!entries.length) {
+        // Past the last page: the pass is complete; the next run reads the sitemap again from page 1.
+        state = { page: 1, pages: Math.max(1, state.page - 1), completedAt: state.completedAt ?? ctx.now().toISOString() };
+        ctx.db.saveState("PRAWMI", state);
+        return;
+      }
+      const key = `PRAWMI:PAGE:${state.page}`;
+      const done = new Set(ctx.db.state<string[]>(key) ?? []);
+      let unsaved = 0;
+      const save = () => {
+        ctx.db.saveState(key, [...done]);
+        unsaved = 0;
+      };
+      for (const entry of entries) {
+        if (!ctx.open) break;
+        if (handled.has(entry.slug) || done.has(entry.slug) || ctx.db.holds("PRAWMI", entry.slug)) {
+          done.add(entry.slug);
+          continue;
+        }
+        await guardedItem(
+          ctx,
+          "PRAWMI",
+          entry.slug,
+          async (slug) => {
+            const html = await ctx.html(prawmiRulingUrl(slug));
+            const ruling = html ? prawmiRuling(html, slug) : null;
+            if (ruling) {
+              const { text, ...card } = ruling;
+              ctx.store(card, text);
+            }
+          },
+          undefined
+        );
+        done.add(entry.slug);
+        handled.add(entry.slug);
+        if (++unsaved >= 20) save();
+      }
+      save();
+      if (!ctx.open) return;
+      state = { ...state, page: state.page + 1, pages: state.pages !== null ? Math.max(state.pages, state.page + 1) : null };
+      ctx.db.saveState("PRAWMI", state);
+      if (state.page > PRAWMI_MAX_PAGES) {
+        state = { page: 1, pages: PRAWMI_MAX_PAGES, completedAt: state.completedAt ?? ctx.now().toISOString() };
+        ctx.db.saveState("PRAWMI", state);
+        return;
+      }
+    }
+  }
+};
+
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter: SyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
 
@@ -2670,7 +2751,7 @@ export function withCopy(adapter: SyncAdapter, set: CopySet | undefined = COPY_S
   };
 }
 
-export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
 
 // ── schedule and status ──
 
