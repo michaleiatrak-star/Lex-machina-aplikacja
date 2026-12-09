@@ -299,7 +299,7 @@ export async function runCopy(set: CopySet, step: CopyStep, open: CopyOpener = p
       for (const row of await file.read(state.row, to)) {
         const record = set.record(row, origin);
         // Held already (read from the source, or this copy before) or held from another official base.
-        if (!record || step.db.holds(set.source, record.card.sourceId) || step.db.duplicateOf(set.source, record.card.signatures, record.card.date)) {
+        if (!record || step.db.holds(set.source, record.card.sourceId) || step.db.duplicateOf(set.source, record.card.signatures, record.card.date, record.card.kind ?? null)) {
           state.skipped += 1;
           continue;
         }

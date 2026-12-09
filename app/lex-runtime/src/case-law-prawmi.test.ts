@@ -115,4 +115,19 @@ describe("PrawMi: sync with official sources first", () => {
     expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(false);
     expect(db.count("PRAWMI")).toBe(2);
   });
+
+  it("a judgment and a decision of one case on the same day are not copies of each other", async () => {
+    const db = database();
+    const card = (source: "SP" | "PRAWMI", sourceId: string, kind: string | null) => ({ source, sourceId, court: "Sąd Apelacyjny w Gdańsku", courtType: "COMMON" as const, division: null, signatures: ["I ACa 1164/06"], date: "2007-04-20", kind, judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null });
+    db.upsert(card("PRAWMI", "i-aca-1164-06-p", "Postanowienie"), "Postanowienie, kopia PrawMi, pełna treść dokumentu.", []);
+    db.upsert(card("PRAWMI", "i-aca-1164-06-w", "Wyrok"), "Wyrok, kopia PrawMi, pełna treść dokumentu.", []);
+    const { SyncContext } = await import("./case-law-sync.js");
+    const ctx = new SyncContext(db, async () => new Response(""), 1, 0, now);
+    expect(ctx.store(card("SP", "I-ACa-1164-06-001", "Wyrok"), "Wyrok Sądu Apelacyjnego, tekst z portalu orzeczeń, pełna treść.")).toBe(true);
+    expect(db.holds("PRAWMI", "i-aca-1164-06-w")).toBe(false);
+    expect(db.holds("PRAWMI", "i-aca-1164-06-p")).toBe(true);
+    expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", "Postanowienie")).toBeNull();
+    expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", "Wyrok")).toBe("SP:I-ACa-1164-06-001");
+    expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", null)).toBe("SP:I-ACa-1164-06-001");
+  });
 });

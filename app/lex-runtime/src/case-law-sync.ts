@@ -193,7 +193,7 @@ export class SyncContext {
 
   /** Stores a document unless the same ruling is already held from another official source. */
   store(card: Card, text: string | null): boolean {
-    if (this.db.duplicateOf(card.source, card.signatures, card.date)) {
+    if (this.db.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null)) {
       this.duplicates += 1;
       return false;
     }
@@ -204,7 +204,7 @@ export class SyncContext {
     const kept = this.db.upsert(card, body, []);
     if (kept) this.stored += 1;
     // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
-    if (kept && !SECONDARY_SOURCES.has(card.source)) this.db.dropSecondary(card.signatures, card.date);
+    if (kept && !SECONDARY_SOURCES.has(card.source)) this.db.dropSecondary(card.signatures, card.date, card.kind ?? null);
     return kept;
   }
 

@@ -95,6 +95,22 @@ export type ProvisionLine = {
 
 const PROVISION_INDEX_VERSION = 6;
 
+/**
+ * The kind of ruling (wyrok, postanowienie, uchwała, zarządzenie) when a card names it. One case
+ * can have a judgment and a decision on the same day; documents of different kinds are not copies
+ * of each other. A missing or other label (uzasadnienie, orzeczenie) matches any kind.
+ */
+export function rulingKind(kind: string | null | undefined): string | null {
+  const word = (kind ?? "").trim().toLowerCase().match(/^(wyrok|postanowienie|uchwała|zarządzenie)/u);
+  return word?.[1] ?? null;
+}
+
+export function sameRulingKind(a: string | null | undefined, b: string | null | undefined): boolean {
+  const left = rulingKind(a);
+  const right = rulingKind(b);
+  return !left || !right || left === right;
+}
+
 export class CaseLawDatabase {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
@@ -540,19 +556,20 @@ export class CaseLawDatabase {
    * The same ruling already held from another official source (same signature and date): the
    * database keeps one copy, e.g. a WSA ruling from CBOSA is not stored again from another base.
    */
-  duplicateOf(source: CaseLawSource, signatures: string[], date: string | null): string | null {
+  duplicateOf(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null): string | null {
     if (!date) return null;
     // A secondary base (PrawMi) yields to anything held, a copy of an official base included; an
     // official source never yields to it.
     const secondary = SECONDARY_SOURCES.has(source);
     for (const signature of signatures) {
-      const row = this.db
+      const rows = this.db
         .prepare(
           secondary
-            ? "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' LIMIT 1"
-            : "SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NULL LIMIT 1"
+            ? "SELECT d.id, json_extract(d.card, '$.kind') AS kind FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS'"
+            : "SELECT d.id, json_extract(d.card, '$.kind') AS kind FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NULL"
         )
-        .get(normalizeSignature(signature), date, source) as { id: string } | undefined;
+        .all(normalizeSignature(signature), date, source) as Array<{ id: string; kind: string | null }>;
+      const row = rows.find((held) => sameRulingKind(held.kind, kind));
       if (row) return row.id;
     }
     return null;
@@ -562,14 +579,14 @@ export class CaseLawDatabase {
    * Removes the secondary bases' copies (PrawMi) of a ruling now held from an official source or
    * from a copy of one (same signature and date); returns how many were removed.
    */
-  dropSecondary(signatures: string[], date: string | null): number {
+  dropSecondary(signatures: string[], date: string | null, kind: string | null = null): number {
     if (!date) return 0;
     let removed = 0;
     for (const signature of signatures) {
       const rows = this.db
-        .prepare("SELECT d.id FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = 'PRAWMI'")
-        .all(normalizeSignature(signature), date) as Array<{ id: string }>;
-      for (const row of rows) removed += this.removeDocument(row.id) ? 1 : 0;
+        .prepare("SELECT d.id, json_extract(d.card, '$.kind') AS kind FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = 'PRAWMI'")
+        .all(normalizeSignature(signature), date) as Array<{ id: string; kind: string | null }>;
+      for (const row of rows) if (sameRulingKind(row.kind, kind)) removed += this.removeDocument(row.id) ? 1 : 0;
     }
     return removed;
   }
@@ -647,7 +664,7 @@ export class CaseLawDatabase {
       return;
     }
     const { id: _id, fetchedAt, textSha256: _sha, ...rest } = card;
-    if (this.duplicateOf(card.source, card.signatures, card.date)) {
+    if (this.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null)) {
       result.skipped += 1;
       return;
     }
