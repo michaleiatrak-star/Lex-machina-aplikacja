@@ -37,6 +37,8 @@ export type CaseLawSearchCandidate = {
   sourceUrl: string;
   // BAZA: the database the decision comes from (UODO, KIO, OSD, NIL, ...).
   database?: string;
+  // Local database: ALL_WORDS = every word of the query is in the text; BY_MEANING = found by meaning only (an analogy).
+  match?: "ALL_WORDS" | "BY_MEANING";
   contentScope: "DISCOVERY";
 };
 
@@ -50,6 +52,7 @@ export type CaseLawSearchResult = {
   candidates: CaseLawSearchCandidate[];
   total?: number;
   reason?: string;
+  note?: string;
 };
 
 export const CASE_LAW_SEARCH_HOSTS = [
@@ -656,11 +659,16 @@ export function searchLocalDatabase(
       ...(card.courtType ? { courtType: card.courtType } : {}),
       sourceUrl: card.url!,
       ...(request.source === "BAZA" ? { database: card.source } : {}),
+      ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" as const : "BY_MEANING" as const } : {}),
       contentScope: "DISCOVERY" as const
     })),
-    reason: "LOCAL_DATABASE"
+    reason: "LOCAL_DATABASE",
+    ...(cards.some((card) => card.match === "by_meaning") ? { note: BY_MEANING_NOTE } : {})
   };
 }
+
+export const BY_MEANING_NOTE = "match BY_MEANING: found by meaning only, the text lacks some words of the query. Treat it as an analogy to check, " +
+  "not as a decision on the same issue: read its text before relying on it and do not carry its conclusion over without the same facts and provision.";
 
 /** Search of the common courts' portal (the "sp" connector), set by the server; none in tests. */
 export type CommonCourtsSearch = (query: string, limit: number) => Promise<CaseLawSearchResult | null>;

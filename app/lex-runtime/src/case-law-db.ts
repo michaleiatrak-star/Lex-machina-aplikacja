@@ -36,6 +36,9 @@ export type CaseLawCard = {
   modified: string | null;
   fetchedAt: string;
   textSha256: string | null;
+  // Set by searchHybrid only (not stored): all_words = the full-text query matched every word;
+  // by_meaning = found only by the semantic index, an analogy to check (Leksio supplementaryResults).
+  match?: "all_words" | "by_meaning";
 };
 
 export type CaseLawLink = { kind: "CITES_CASE" | "CITES_ACT" | "LOWER_COURT"; target: string; label: string | null };
@@ -192,13 +195,23 @@ export class CaseLawDatabase {
     const score = new Map<string, number>();
     lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
     semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
-    const byId = new Map(lexical.map((card) => [card.id, card] as const));
-    const missing = semanticIds.filter((id) => !byId.has(id));
+    const byId = new Map<string, CaseLawCard>(lexical.map((card) => [card.id, { ...card, match: "all_words" }]));
+    let missing = semanticIds.filter((id) => !byId.has(id));
+    // Excluded words apply to the cards found by meaning too (before, such a card came back with the word).
+    const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1);
+    if (missing.length && excluded.length) {
+      const marks = missing.map(() => "?").join(",");
+      const hit = new Set(this.fts
+        ? (this.db.prepare(`SELECT id FROM documents_fts WHERE documents_fts MATCH ? AND id IN (${marks})`).all(excluded.map((term) => `"${term}"`).join(" OR "), ...missing) as Array<{ id: string }>).map((row) => row.id)
+        : (this.db.prepare(`SELECT id, card, text FROM documents WHERE id IN (${marks})`).all(...missing) as Array<{ id: string; card: string; text: string | null }>)
+            .filter((row) => excluded.some((term) => `${row.card} ${row.text ?? ""}`.toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((row) => row.id));
+      missing = missing.filter((id) => !hit.has(id));
+    }
     if (missing.length) {
       const rows = this.db.prepare(`SELECT card FROM documents WHERE id IN (${missing.map(() => "?").join(",")})`).all(...missing) as Array<{ card: string }>;
       for (const row of rows) {
         const card = JSON.parse(row.card) as CaseLawCard;
-        byId.set(card.id, card);
+        byId.set(card.id, { ...card, match: "by_meaning" });
       }
     }
     // The cards found by meaning pass the same filters (the semantic index does not know them).

@@ -29,3 +29,22 @@ describe("local database search: filters in the query (Leksio search_legal)", ()
     db.close();
   });
 });
+
+describe("local database search: analogies found by meaning (Leksio supplementaryResults)", () => {
+  it("labels hits by all words and by meaning only; excluded words drop the cards found by meaning too", () => {
+    const db = new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-analogy-")));
+    db.upsert(card("KIO", "1", "2023-05-01", "Wyrok"), "kara umowna w zamówieniu publicznym", []);
+    db.upsert(card("KIO", "2", "2024-05-01", "Wyrok"), "odszkodowanie za zwłokę wykonawcy", []);
+    db.upsert(card("KIO", "3", "2024-06-01", "Wyrok"), "zastrzeżona sankcja za opóźnienie, odrzucenie oferty", []);
+    // The semantic index (not running in tests) returns 2 and 3 as close in meaning.
+    const ids = db.search("odszkodowanie", 5).concat(db.search("sankcja", 5)).map((hit) => hit.id);
+    const result = searchLocalDatabase({ source: "BAZA", query: "kara umowna", bases: ["KIO"], local: {} }, "kara umowna", 5, db, ids);
+    expect(result?.candidates.map((hit) => [hit.caseNumbers[0], hit.match])).toEqual([["KIO 1", "ALL_WORDS"], ["KIO 2", "BY_MEANING"], ["KIO 3", "BY_MEANING"]]);
+    expect(result?.note).toMatch(/analogy to check/u);
+    const excluded = searchLocalDatabase({ source: "BAZA", query: "kara umowna", bases: ["KIO"], local: { exclude: ["odrzucenie"] } }, "kara umowna", 5, db, ids);
+    expect(excluded?.candidates.map((hit) => hit.caseNumbers[0])).toEqual(["KIO 1", "KIO 2"]);
+    const lexicalOnly = searchLocalDatabase({ source: "BAZA", query: "kara umowna", bases: ["KIO"], local: {} }, "kara umowna", 5, db, []);
+    expect(lexicalOnly?.note).toBeUndefined();
+    db.close();
+  });
+});

@@ -148,13 +148,23 @@ export class CaseLawDatabase {
         const score = new Map();
         lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
         semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
-        const byId = new Map(lexical.map((card) => [card.id, card]));
-        const missing = semanticIds.filter((id) => !byId.has(id));
+        const byId = new Map(lexical.map((card) => [card.id, { ...card, match: "all_words" }]));
+        let missing = semanticIds.filter((id) => !byId.has(id));
+        // Excluded words apply to the cards found by meaning too (before, such a card came back with the word).
+        const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1);
+        if (missing.length && excluded.length) {
+            const marks = missing.map(() => "?").join(",");
+            const hit = new Set(this.fts
+                ? this.db.prepare(`SELECT id FROM documents_fts WHERE documents_fts MATCH ? AND id IN (${marks})`).all(excluded.map((term) => `"${term}"`).join(" OR "), ...missing).map((row) => row.id)
+                : this.db.prepare(`SELECT id, card, text FROM documents WHERE id IN (${marks})`).all(...missing)
+                    .filter((row) => excluded.some((term) => `${row.card} ${row.text ?? ""}`.toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((row) => row.id));
+            missing = missing.filter((id) => !hit.has(id));
+        }
         if (missing.length) {
             const rows = this.db.prepare(`SELECT card FROM documents WHERE id IN (${missing.map(() => "?").join(",")})`).all(...missing);
             for (const row of rows) {
                 const card = JSON.parse(row.card);
-                byId.set(card.id, card);
+                byId.set(card.id, { ...card, match: "by_meaning" });
             }
         }
         // The cards found by meaning pass the same filters (the semantic index does not know them).
