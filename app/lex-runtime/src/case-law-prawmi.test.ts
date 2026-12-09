@@ -90,7 +90,7 @@ describe("PrawMi: sync with official sources first", () => {
 
   it("skips a ruling held from an official source, stores the rest, and completes the pass", async () => {
     const db = database();
-    db.upsert({ source: "CBOSA", sourceId: "ABC", court: "NSA", courtType: "ADMINISTRATIVE", division: null, signatures: ["II FSK 432/23"], date: "2025-12-05", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, "Tekst urzędowy orzeczenia NSA w sprawie podatkowej.", []);
+    db.upsert({ source: "CBOSA", sourceId: "ABC", court: "NSA", courtType: "ADMINISTRATIVE", division: null, signatures: ["II FSK 432/23"], date: "2025-12-05", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, prawmiRuling(page("ii-fsk-432-23"), "ii-fsk-432-23")!.text!.replace(/\s+/gu, " "), []);
     const seen: string[] = [];
     const run = await runAdapter(prawmiAdapter, db, fetcherFor(seen), 20, 0, now);
     expect(run.error).toBeUndefined();
@@ -111,23 +111,38 @@ describe("PrawMi: sync with official sources first", () => {
     expect(db.duplicateOf("SN", ["III KK 326/26"], "2026-09-03")).toBeNull();
     const { SyncContext } = await import("./case-law-sync.js");
     const ctx = new SyncContext(db, async () => new Response(""), 1, 0, now);
-    expect(ctx.store({ source: "SN", sourceId: "III-KK-326-26", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["III KK 326/26"], date: "2026-09-03", kind: "postanowienie", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, "Postanowienie Sądu Najwyższego, tekst z sn.pl, pełna treść.")).toBe(true);
+    expect(ctx.store({ source: "SN", sourceId: "III-KK-326-26", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["III KK 326/26"], date: "2026-09-03", kind: "postanowienie", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, `Strona 1 z 2\n${prawmiRuling(page("iii-kk-326-26"), "iii-kk-326-26")!.text}`)).toBe(true);
     expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(false);
+    expect(prawmiAdapter.progress(db)).toMatch(/porównanie z innymi bazami .*: 1, tekst zgodny 0, różnice tylko w zapisie \(odstępy, anonimizacja, OCR\) 1, inne dokumenty 0/u);
     expect(db.count("PRAWMI")).toBe(2);
   });
 
   it("a judgment and a decision of one case on the same day are not copies of each other", async () => {
     const db = database();
     const card = (source: "SP" | "PRAWMI", sourceId: string, kind: string | null) => ({ source, sourceId, court: "Sąd Apelacyjny w Gdańsku", courtType: "COMMON" as const, division: null, signatures: ["I ACa 1164/06"], date: "2007-04-20", kind, judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null });
-    db.upsert(card("PRAWMI", "i-aca-1164-06-p", "Postanowienie"), "Postanowienie, kopia PrawMi, pełna treść dokumentu.", []);
-    db.upsert(card("PRAWMI", "i-aca-1164-06-w", "Wyrok"), "Wyrok, kopia PrawMi, pełna treść dokumentu.", []);
+    const judgment = "Sygn. akt I ACa 1164/06 WYROK W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia 20 kwietnia 2007 r. Sąd Apelacyjny w Gdańsku oddala apelację i zasądza od powoda na rzecz pozwanego kwotę tytułem kosztów postępowania apelacyjnego.";
+    db.upsert(card("PRAWMI", "i-aca-1164-06-p", "Postanowienie"), "Sygn. akt I ACa 1164/06 POSTANOWIENIE Dnia 20 kwietnia 2007 r. Sąd Apelacyjny w Gdańsku sprostowuje oczywistą omyłkę pisarską w wyroku.", []);
+    db.upsert(card("PRAWMI", "i-aca-1164-06-w", "Wyrok"), judgment.replace("WYROK", "W Y R O K"), []);
     const { SyncContext } = await import("./case-law-sync.js");
     const ctx = new SyncContext(db, async () => new Response(""), 1, 0, now);
-    expect(ctx.store(card("SP", "I-ACa-1164-06-001", "Wyrok"), "Wyrok Sądu Apelacyjnego, tekst z portalu orzeczeń, pełna treść.")).toBe(true);
+    expect(ctx.store(card("SP", "I-ACa-1164-06-001", "Wyrok"), judgment)).toBe(true);
     expect(db.holds("PRAWMI", "i-aca-1164-06-w")).toBe(false);
     expect(db.holds("PRAWMI", "i-aca-1164-06-p")).toBe(true);
     expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", "Postanowienie")).toBeNull();
     expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", "Wyrok")).toBe("SP:I-ACa-1164-06-001");
     expect(db.duplicateOf("PRAWMI", ["I ACa 1164/06"], "2007-04-20", null)).toBe("SP:I-ACa-1164-06-001");
+  });
+});
+
+describe("agreement of two texts of one ruling", () => {
+  it("ignores spacing glued or split by a copy; two rulings with one signature stay apart", async () => {
+    const { textAgreement, SAME_DOCUMENT_CONTAIN } = await import("./case-law-agreement.js");
+    const official = "Przewodniczący SSR Marta Kowalska Protokolant Jan Nowak po rozpoznaniu sprawy z powództwa Spółdzielni przeciwko J. K. o zapłatę zasądza od pozwanego kwotę 59 zł z odsetkami.";
+    const copy = "Przewodniczący:SSR Marta Kowalska Protokolant:Jan Nowak po rozpoznaniu sprawy z powództwaSpółdzielni przeciwkoJ. K. o zapłatę zasądza od pozwanego kwotę 59zł z odsetkami.";
+    expect(textAgreement(official, copy)).toMatchObject({ identical: true, contain: 1 });
+    const other = "Przewodniczący SSO Anna Nowak po rozpoznaniu apelacji oskarżonego od wyroku Sądu Rejonowego utrzymuje zaskarżony wyrok w mocy i zwalnia oskarżonego od kosztów.";
+    expect(textAgreement(official, other).contain).toBeLessThan(SAME_DOCUMENT_CONTAIN);
+    const coApplicant = `${"Wojewódzki Sąd Administracyjny po rozpoznaniu wniosku skarżącego o przyznanie prawa pomocy odmawia przyznania prawa pomocy w zakresie całkowitym. ".repeat(3)}`;
+    expect(textAgreement(`D. K. ${coApplicant}`, `T. K. ${coApplicant}`).contain).toBeGreaterThan(0.9);
   });
 });
