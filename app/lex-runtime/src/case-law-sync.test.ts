@@ -556,6 +556,8 @@ describe("UOKiK: rejestr klauzul bez weryfikacji, decyzje za F5", () => {
     const ctx = new SyncContext(db, fetcher, 20, 0, now, null);
     await uokikAdapter.run(ctx);
     expect(db.count("UOKIK")).toBe(2);
+    // The register before the decisions, on the first run too (user 2026-12-09: 0 documents while the decisions' first run went on).
+    expect(calls[0]).toBe(UOKIK_REGISTER_CSV);
     expect(calls.filter((url) => url.includes("rejestr.uokik.gov.pl"))).toEqual([UOKIK_REGISTER_CSV]);
     expect(uokikAdapter.progress(db)).toMatch(/rejestr klauzul: z eksportu CSV rejestru \(2 postanowień/u);
     const hit = searchLocalDatabase({ source: "BAZA", query: "VI ACa 1571/12", bases: ["UOKIK"] }, "VI ACa 1571/12", 5, db);

@@ -23,7 +23,7 @@ const KNOWN: Array<{ key: string; abbreviations: string[]; name: RegExp }> = [
   { key: "kk", abbreviations: ["kk"], name: /^kodeks\p{L}*\s+karn\p{L}*(?!\s+(?:wykonawcz|skarbow))/iu },
   { key: "kc", abbreviations: ["kc"], name: /^kodeks\p{L}*\s+cywiln/iu },
   { key: "kp", abbreviations: ["kp"], name: /^kodeks\p{L}*\s+pracy/iu },
-  { key: "kro", abbreviations: ["kro"], name: /^kodeks\p{L}*\s+rodzinn/iu },
+  { key: "kro", abbreviations: ["kro", "krio"], name: /^kodeks\p{L}*\s+rodzinn/iu },
   { key: "kw", abbreviations: ["kw"], name: /^kodeks\p{L}*\s+wykroczeń/iu },
   { key: "ksh", abbreviations: ["ksh"], name: /^kodeks\p{L}*\s+spółek\s+handlowych/iu },
   { key: "op", abbreviations: ["op", "ordpod"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+29\s+sierpnia\s+1997\s*r\.\s*)?[-–]?\s*)?ordynacj\p{L}*[\s-]+podatkow/iu },
@@ -49,7 +49,7 @@ const KNOWN: Array<{ key: string; abbreviations: string[]; name: RegExp }> = [
 // Words pointing back to an act named before ("tej ustawy", "powołanej wyżej ustawy", "tego aktu").
 const POINTER = /^(?:(?:tej|niniejszej|tejże|tejże|powołan\p{L}*|przywołan\p{L}*|zmieniając\p{L}*|nowelizując\p{L}*|cytowan\p{L}*|cyt\.|ww\.|w\.w\.|w\/w|wyżej|wymienion\p{L}*|omawian\p{L}*|wskazan\p{L}*|wspomnian\p{L}*|przedmiotow\p{L}*|tego|tegoż|niniejszego|tych|powyższ\p{L}*|zmienian\p{L}*|zmienion\p{L}*|now\p{L}*|nowelizowan\p{L}*|obowiązując\p{L}*|dotychczasow\p{L}*|poprzedni\p{L}*|uprzednio)\s+){1,3}(ustaw\p{L}*|aktu|rozporządzeni\p{L}*|kodeksu|dyrektyw\p{L}*|regulacji)(?![\p{L}])/iu;
 // Codes and acts copied without their dots ("art. 444 § 1 kc", "art. 19 § 4 upea", "k p a."), also glued ("kpcoraz").
-const BARE = /^(k[.\s]?k[.\s]?w|k[.\s]?k[.\s]?s|k[.\s]?p[.\s]?c|k[.\s]?p[.\s]?k|k[.\s]?p[.\s]?a|k[.\s]?r[.\s]?o|k[.\s]?c|k[.\s]?k|ksh|ppsa|krp|upea|updop|updof|updf|pdop|pdof|uptu|pzp|rodo|tfue|ekpc|twe|tue|o\.?p)\.?(?:(?![\p{L}\d])|(?=poprzez|przez|oraz|w\s|i\s|iart|i\s?art|w\s?zw))/iu;
+const BARE = /^(k[.\s]?k[.\s]?w|k[.\s]?k[.\s]?s|k[.\s]?p[.\s]?c|k[.\s]?p[.\s]?k|k[.\s]?p[.\s]?a|k[.\s]?r[.\s]?i[.\s]?o|k[.\s]?r[.\s]?o|k[.\s]?c|k[.\s]?k|ksh|ppsa|krp|upea|updop|updof|updf|pdop|pdof|uptu|pzp|rodo|tfue|ekpc|twe|tue|o\.?p)\.?(?:(?![\p{L}\d])|(?=poprzez|przez|oraz|w\s|i\s|iart|i\s?art|w\s?zw))/iu;
 // Glued to the next word in some copies ("kpcpoprzez", "kpawymierzył"): the codes no Polish word begins with.
 // "kkwymierzono" is "k.k." and "wymierzono"; "kkw" only when nothing follows it.
 const GLUED = /^(kpc|kpk|kpa|ppsa|upea|kc|kk(?!w(?![\p{L}])))(?=\p{Ll}{3,})/u;
@@ -201,7 +201,7 @@ export function actQueryKey(act: string): string | null {
  * part of, by a word pointing back ("tej ustawy": the statute last named), or by the context
  * alone (no word: the act last named before; inferred, the least sure).
  */
-export type ActSource = "named" | "alias" | "list" | "pointer" | "context";
+export type ActSource = "named" | "alias" | "list" | "pointer" | "sentence" | "context";
 export type ResolvedAct = { act: string | null; source: ActSource | null };
 
 const ACT_HEAD = /(?<![\p{L}])(?:ustaw|kodeks|rozporządzeni|praw[oaem]\s|ordynacj|konstytucj|dyrektyw|traktat|konwencj|kart\p{L}*\s+praw)/giu;
@@ -266,6 +266,11 @@ export function actAliases(text: string): Array<{ alias: string[]; act: string; 
   }
   return aliases;
 }
+
+const SENTENCE_BREAK = /(?<![\s(](?:Dz|U|r|nr|Nr|poz|zm|późn|ust|pkt|art|lit|tj|ww|cyt|tzw|ok|m\.in|j\.t|t\.j|ze zm))[.;]\s+(?:\p{Lu}\p{Ll}|\d+\.\s)/u;
+const LIST_TAIL = /^(?:[\s,)]*(?:(?:i|oraz|lub|albo|w\s+zw\.\s*z|w\s+związku\s+z|[-–])\s*)?(?:art\.?\s*)?\d+[a-z]{0,3}(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*\d*[a-z]?\)?)*)*[\s,)]*(?:i\s+n(?:ast)?\.\s*)?/iu;
+const DOCUMENT_AFTER = /^(?:umow|konwencj|dyrektyw|rozporządze|regulamin|statut|uchwał|traktat|porozumie|ordynacj|konstytucj|kodeks|ustaw|załącznik|karty|decyzj)\p{L}*/iu;
+const SAME_PROVISION = /[.;]\s+(?:W\s+myśl\s+(?:tego|powołanego|cytowanego|ww\.)|Zgodnie\s+z\s+(?:tym|powołanym|cytowanym)|Stosownie\s+do\s+(?:tego|powołanego)|Na\s+mocy\s+(?:tego|powołanego)|(?:Przepis|Artykuł)\s+ten)(?![\p{L}])/gu;
 
 /**
  * The act of each provision reference of a text, given the references' [start, end) in it, in
@@ -347,6 +352,30 @@ export function resolveActs(text: string, spans: Array<readonly [number, number]
       resolved.act = ahead;
       resolved.source = "pointer";
     } else resolved.act = null;
+  });
+  // A sentence ends at a full stop or semicolon before a capitalised word, not after an abbreviation
+  // ("Dz. U. z 2012 r. Nr 177", "z późn. zm.)"); the next sentence that points back at the provision
+  // ("W myśl tego artykułu", "Zgodnie z tym przepisem") continues it.
+  // A sentence that paraphrases a cited provision ("Zgodnie z art. 41 ust. 1 ustawy o VAT stawka wynosi 22%,
+  // z zastrzeżeniem art. 83, art. 119 ust. 7") names the act's own articles without it: the act of the
+  // reference before them in that sentence, not the one last named anywhere. An amending act quotes
+  // the provisions of the act it amends, so it is no anchor.
+  own.forEach((resolved, index) => {
+    if (resolved.source !== "context") return;
+    for (let before = index - 1; before >= 0; before--) {
+      const gap = text.slice(spans[before]![1], spans[index]![0]);
+      if (gap.length > 400 || /[„”"]/u.test(gap) || SENTENCE_BREAK.test(gap.replace(SAME_PROVISION, ""))) return;
+      const anchor = own[before]!;
+      if (!anchor.act || anchor.source === "context" || anchor.source === null || POINTING.has(anchor.act)) continue;
+      if (/^ustawa o zmia/u.test(anchor.act)) return;
+      // Another act named between them ("art. 6 K.p.a., ale w Konstytucji RP (art. 7)"), or right after
+      // the reference and its list ("z art. 1, art. 2 i art. 3 umowy"), is the act meant.
+      if (mentions.some((mention) => mention.at > spans[before]![1] && mention.at < spans[index]![0] && mention.act !== anchor.act)) return;
+      if (DOCUMENT_AFTER.test(text.slice(spans[index]![1], spans[index]![1] + 200).replace(LIST_TAIL, ""))) return;
+      resolved.act = anchor.act;
+      resolved.source = "sentence";
+      return;
+    }
   });
   // One key per statute in a text: "ustawa o służ więz post" (a title run into the sentence) is "ustawa o służ więz".
   const titles = [...new Set(own.map((resolved) => resolved.act).filter((act): act is string => !!act && act.startsWith("ustawa o ")))];

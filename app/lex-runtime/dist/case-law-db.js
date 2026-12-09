@@ -35,7 +35,7 @@ export function caseLawPackageManifest(documents, library = 0) {
 export const normalizeSignature = signatureKey;
 /** The key a database built before 0.2.36 stored (dots and a "sygn." prefix kept). */
 const formerSignatureKey = (value) => value.normalize("NFKC").replace(/\s+/gu, " ").replace(/\s*\/\s*/gu, "/").trim().toLocaleUpperCase("pl");
-const PROVISION_INDEX_VERSION = 5;
+const PROVISION_INDEX_VERSION = 6;
 export class CaseLawDatabase {
     directory;
     db;
