@@ -1,5 +1,5 @@
 import type { SyncFetch } from "../case-law-sync.js";
-import { openCheckBrowser, waitForCheck, type CheckBrowser, type CheckBrowserDeps } from "./check-browser.js";
+import { findCheckBrowser, openCheckBrowser, waitForCheck, type CheckBrowser, type CheckBrowserDeps } from "./check-browser.js";
 import { lawSourceSessionHeaders, setLawSourceSession } from "./law-source-sessions.js";
 
 /**
@@ -42,48 +42,106 @@ type Deps = CheckBrowserDeps & { open?: typeof openCheckBrowser; headlessMs?: nu
 // One visible window per source at a time; it outlives the run that opened it.
 type VisibleWindow = { work: Promise<void>; confirm: () => void };
 const visibleWindows = new Map<string, VisibleWindow>();
+// Opening in progress: the run and the settings screen ask for the window at the same moment (user
+// 2026-12-09: the window opened and the second request reported "no Edge or Chrome found").
+const openingWindows = new Map<string, Promise<CheckWindowOpening>>();
+// Hosts that dropped the server's own connections in this run of the application: once the user
+// passes the check, the window stays open and its tab reads the pages (a session cookie alone does
+// not help a source that resets the server's connections).
+const refusingHosts = new Set<string>();
+type KeptReader = { browser: CheckBrowser; timer: NodeJS.Timeout };
+const keptReaders = new Map<string, KeptReader>();
+const KEPT_MS = 30 * 60_000;
 
 export function visibleCheckWindowOpen(host: string): boolean {
   return visibleWindows.has(host);
 }
 
+/** A connection the source dropped (reset, closed mid-exchange), not a missing network or name. */
+export function droppedConnection(error: unknown): boolean {
+  const codes: string[] = [];
+  for (let item: unknown = error, depth = 0; item && depth < 4; item = (item as { cause?: unknown }).cause, depth += 1) {
+    const value = item as { code?: unknown; message?: unknown };
+    codes.push(String(value.code ?? ""), String(value.message ?? ""));
+  }
+  return /ECONNRESET|EPIPE|UND_ERR_SOCKET|other side closed|socket hang up|ECONNABORTED/iu.test(codes.join(" "));
+}
+
+function keepReader(host: string, browser: CheckBrowser): void {
+  const held = keptReaders.get(host);
+  if (held) clearTimeout(held.timer);
+  const timer = setTimeout(() => {
+    keptReaders.delete(host);
+    void browser.close().catch(() => undefined);
+  }, KEPT_MS);
+  timer.unref?.();
+  keptReaders.set(host, { browser, timer });
+}
+
+function takeReader(host: string): CheckBrowser | null {
+  const held = keptReaders.get(host);
+  if (!held) return null;
+  keptReaders.delete(host);
+  clearTimeout(held.timer);
+  return held.browser.alive() ? held.browser : null;
+}
+
+/** Why no window: no Edge or Chrome on the computer, or the browser did not start in time. */
+export type CheckWindowOpening = { open: boolean; reason?: "NO_BROWSER" | "START_FAILED" };
+
 /**
  * The visible window of the system browser on the source, for the user to pass its check: closed by
  * itself once the source answers, or when the user confirms with "Gotowe" in the application, which
- * takes the window's session as it is (as sn.pl's window). False when no browser could start.
+ * takes the window's session as it is (as sn.pl's window). For a source that drops the server's own
+ * connections the window stays open after the check and reads the pages.
  */
+export async function openCheckWindowWithReason(source: CheckedSource, deps: Deps = {}): Promise<CheckWindowOpening> {
+  if (visibleWindows.has(source.host)) return { open: true };
+  const pending = openingWindows.get(source.host);
+  if (pending) return pending;
+  const opening = startCheckWindow(source, deps).finally(() => openingWindows.delete(source.host));
+  openingWindows.set(source.host, opening);
+  return opening;
+}
+
+/** As openCheckWindowWithReason: whether the window is open. */
 export async function openCheckWindow(source: CheckedSource, deps: Deps = {}): Promise<boolean> {
-  if (visibleWindows.has(source.host)) return true;
+  return (await openCheckWindowWithReason(source, deps)).open;
+}
+
+async function startCheckWindow(source: CheckedSource, deps: Deps): Promise<CheckWindowOpening> {
   const browser = await (deps.open ?? openCheckBrowser)(source.url, source.host, false, deps);
-  if (!browser) return false;
-  if (visibleWindows.has(source.host)) {
-    await browser.close();
-    return true;
+  if (!browser) {
+    const executable = deps.executable === undefined ? findCheckBrowser() : deps.executable;
+    return { open: false, reason: executable ? "START_FAILED" : "NO_BROWSER" };
   }
   let confirmed = false;
   const work = (async () => {
+    let keep = false;
     try {
       if (await waitForCheck(browser, (html) => !source.isCheck(html), deps.visibleMs ?? VISIBLE_MS, 3_000, () => confirmed)) {
         const { cookie, userAgent } = await browser.session();
         if (cookie) setLawSourceSession(source.host, cookie, userAgent);
+        keep = refusingHosts.has(source.host) && browser.alive();
       }
     } finally {
-      await browser.close();
+      if (keep) keepReader(source.host, browser);
+      else await browser.close();
     }
   })()
     .catch(() => undefined)
     .finally(() => visibleWindows.delete(source.host));
   visibleWindows.set(source.host, { work, confirm: () => (confirmed = true) });
-  return true;
+  return { open: true };
 }
 
-/** "Gotowe": the open window's session taken and the window closed; whether a session is now held. */
+/** "Gotowe": the open window's session taken (the window closed, or kept to read); whether a session is now held. */
 export async function confirmCheckWindow(host: string): Promise<{ ready: boolean; open: boolean }> {
   const item = visibleWindows.get(host);
-  if (!item) return { ready: lawSourceSessionHeaders(host) !== null, open: false };
+  if (!item) return { ready: lawSourceSessionHeaders(host) !== null || keptReaders.has(host), open: false };
   item.confirm();
   await item.work;
-  return { ready: lawSourceSessionHeaders(host) !== null, open: true };
+  return { ready: lawSourceSessionHeaders(host) !== null || keptReaders.has(host), open: true };
 }
 
 function asResponse(status: number, body: string | Uint8Array<ArrayBuffer>, contentType = "text/html; charset=utf-8"): Response {
@@ -120,12 +178,15 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
     try {
       response = await fallback(url, { ...init, headers: { ...headersOf(init), ...(lawSourceSessionHeaders(source.host) ?? {}) } });
     } catch (error) {
-      if (!source.refusesServer) throw error;
+      // A dropped connection is the source refusing the server (F5, Imperva), for every checked source.
+      if (!source.refusesServer && !droppedConnection(error)) throw error;
       route.refused += 1;
+      refusingHosts.add(source.host);
       return { ...refusal, error };
     }
     if (source.refusesServer && REFUSED_STATUS.has(response.status)) {
       route.refused += 1;
+      refusingHosts.add(source.host);
       await response.arrayBuffer().catch(() => undefined);
       return { ...refusal, status: response.status };
     }
@@ -152,7 +213,7 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
   };
 
   const openVisible = () => {
-    void openCheckWindow(source, deps).catch(() => false);
+    void openCheckWindowWithReason(source, deps).catch(() => undefined);
   };
 
   const fetcher = (async (url: string, init?: RequestInit) => {
@@ -165,6 +226,8 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
     const method = (init?.method ?? "GET").toUpperCase();
     // A form's POST goes through the browser only for a source that drops the server's connections (CBOSA's search).
     if (target.hostname !== source.host || (method !== "GET" && !(source.refusesServer && method === "POST"))) return fallback(url, init);
+    // The window the user passed the check in, kept to read for a source that drops the server's connections.
+    if (!reader?.alive()) reader = takeReader(source.host) ?? reader;
     if (reader?.alive()) {
       const page = await viaBrowser(reader, url, init);
       if (!source.isCheck(page.text)) return asResponse(page.status, page.text);
@@ -176,7 +239,7 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
     // The user is passing the check in the visible window: the run waits for it.
     if (visibleWindows.has(source.host)) return asResponse(CHECK_WAITING_STATUS, "");
     const headless = source.visibleOnly ? null : await open(source.url, source.host, true, deps);
-    if (!headless && first.refused) {
+    if (!headless && first.refused && !source.visibleOnly) {
       // No system browser: the server's own failure as it was (its diagnosis, its status), no window to wait for.
       if (first.error !== undefined) throw first.error;
       return asResponse(first.status, first.bytes, first.contentType);
@@ -210,7 +273,9 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
   fetcher.close = async () => {
     const open = reader;
     reader = null;
-    await open?.close();
+    // A visible window stays for the next run (closed after KEPT_MS unused); a headless one closes.
+    if (open?.visible && open.alive()) keepReader(source.host, open);
+    else await open?.close();
   };
   return fetcher;
 }

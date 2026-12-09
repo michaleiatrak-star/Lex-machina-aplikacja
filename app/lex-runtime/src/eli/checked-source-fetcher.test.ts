@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { checkedSourceFetcher, confirmCheckWindow, openCheckWindow, type CheckedSource } from "./checked-source-fetcher.js";
+import { checkedSourceFetcher, confirmCheckWindow, openCheckWindow, openCheckWindowWithReason, type CheckedSource } from "./checked-source-fetcher.js";
 import type { CheckBrowser } from "./check-browser.js";
 import { clearLawSourceSession, lawSourceSessionHeaders } from "./law-source-sessions.js";
 
@@ -131,4 +131,64 @@ describe("CBOSA zrywa połączenia serwera, SP z kodem z obrazka (user 2026-12-0
     expect(opened).toEqual([false]);
     clearLawSourceSession(sp.host);
   });
+
+  it("okno otwierane naraz przez przebieg i ekran ustawień: jedna przeglądarka, oba dostają okno (2026-12-09)", async () => {
+    const log: string[] = [];
+    let launches = 0;
+    const host = "concurrent.example";
+    const src: CheckedSource = { host, url: `https://${host}/`, isCheck: (html) => html.includes("Incapsula incident") };
+    const deps = {
+      open: async (_u: string, _h: string, headless: boolean) => {
+        launches += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        return launches > 1 ? null : fakeBrowser(!headless, () => CHECK, log);
+      },
+      visibleMs: 60_000
+    };
+    const [a, b] = await Promise.all([openCheckWindow(src, deps), openCheckWindow(src, deps)]);
+    expect([a, b, launches]).toEqual([true, true, 1]);
+    await confirmCheckWindow(host);
+  });
+
+  it("brak przeglądarki a przeglądarka, która nie wystartowała: różne powody", async () => {
+    const src = (host: string): CheckedSource => ({ host, url: `https://${host}/`, isCheck: () => true });
+    expect(await openCheckWindowWithReason(src("none.example"), { open: async () => null, executable: null })).toEqual({ open: false, reason: "NO_BROWSER" });
+    expect(await openCheckWindowWithReason(src("slow.example"), { open: async () => null, executable: "msedge.exe" })).toEqual({ open: false, reason: "START_FAILED" });
+  });
+
+  it("zerwane połączenie (ECONNRESET) to odmowa każdego źródła: okno; po weryfikacji okno zostaje i czyta strony (SP 2026-12-09)", async () => {
+    const log: string[] = [];
+    const sp: CheckedSource = { host: "orzeczenia.ms.gov.pl", url: "https://orzeczenia.ms.gov.pl/search/simple", isCheck: (html) => html.includes("captcha"), visibleOnly: true };
+    let direct = 0;
+    const reset = async () => {
+      direct += 1;
+      throw new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
+    };
+    const deps = { open: async (_u: string, _h: string, headless: boolean) => fakeBrowser(!headless, () => PAGE, log), visibleMs: 60_000 };
+    const fetcher = checkedSourceFetcher(sp, reset, deps);
+    expect((await fetcher(sp.url)).status).toBe(403);
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await confirmCheckWindow(sp.host)).toMatchObject({ ready: true });
+    // The window was kept: it reads the pages, the server's own request is not tried again.
+    expect(log).toEqual([]);
+    expect(await (await fetcher(`${sp.url}?page=2`)).text()).toBe(PAGE);
+    expect(direct).toBe(1);
+    await fetcher.close();
+    expect(log).toEqual([]);
+    // The next run takes the same window.
+    const next = checkedSourceFetcher(sp, reset, deps);
+    expect(await (await next(sp.url)).text()).toBe(PAGE);
+    expect(direct).toBe(1);
+    clearLawSourceSession(sp.host);
+  });
+
+  it("brak sieci (DNS) nie jest odmową: błąd leci dalej, bez okna", async () => {
+    const opened: boolean[] = [];
+    const dns = async () => { throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }) }); };
+    const fetcher = checkedSourceFetcher({ ...source, host: "dns.example", url: "https://dns.example/" }, dns, { open: async (_u, _h, headless) => (opened.push(headless), null) });
+    await expect(fetcher("https://dns.example/")).rejects.toThrow("fetch failed");
+    expect(opened).toEqual([]);
+  });
 });
+
