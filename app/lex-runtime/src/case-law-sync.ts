@@ -88,6 +88,8 @@ export class SyncContext {
   lastHost: string | null = null;
   /** A run on the real network (runAdapter with a diagnosis): only such a run reads the open copies. */
   live = false;
+  /** The checked source's routes so far (pages read directly, through the browser, refused). */
+  route: { direct: number; browser: number; refused: number } | null = null;
 
   constructor(
     readonly db: CaseLawDatabase,
@@ -2249,7 +2251,10 @@ export function uokikListing(url: URL): boolean {
   return true;
 }
 
-type UokikDecisionsState = { queue: string[]; seen: string[]; completedAt: string | null; passAt: string | null };
+type UokikDecisionsState = { queue: string[]; seen: string[]; completedAt: string | null; passAt: string | null; read?: number; at?: string; via?: "browser" | "direct" };
+// One run reads the decisions for at most this long, then the next run goes on from the saved page
+// (user 2026-12-09: the first run stayed on "1 stron wykazów" with no sign of what it was doing).
+export const UOKIK_DECISIONS_RUN_MS = 20 * 60_000;
 
 // The register's own export of every clause (checked 2026-12-08: 7463 rows, Windows-1250, ";"; the
 // SIP Leksio cards cite it). One request instead of 7 000 pages, and it has the "Uwagi" column (the
@@ -2381,7 +2386,11 @@ async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
   let state = ctx.db.state<UokikDecisionsState>("UOKIK:DEC") ?? { queue: [start], seen: [start], completedAt: null, passAt: null };
   if (!state.queue.length) state = { ...state, queue: [start], seen: [start], passAt: null };
   const seen = new Set(state.seen);
-  const save = () => ctx.db.saveState("UOKIK:DEC", { ...state, seen: [...seen] });
+  const started = Date.now();
+  const save = () => {
+    const via = ctx.route ? (ctx.route.browser > 0 ? "browser" : "direct") : state.via;
+    ctx.db.saveState("UOKIK:DEC", { ...state, seen: [...seen], at: ctx.now().toISOString(), ...(via ? { via } : {}) });
+  };
   const session = lawSourceSessionHeaders(UOKIK_DECISIONS_HOST) ?? {};
   try {
     while (ctx.open && state.queue.length) {
@@ -2407,6 +2416,13 @@ async function uokikDecisions(ctx: SyncContext): Promise<boolean> {
           if (!(await uokikDecision(ctx, unid, url.toString(), squeeze(plainText(match[2]!)), session))) {
             save();
             return false;
+          }
+          state = { ...state, read: (state.read ?? 0) + 1 };
+          if ((state.read ?? 0) % 10 === 0) save();
+          // The time of this run is up: the page is read again next run (the decisions held are skipped).
+          if (Date.now() - started > UOKIK_DECISIONS_RUN_MS) {
+            save();
+            return true;
           }
           continue;
         }
@@ -2474,7 +2490,8 @@ export const uokikAdapter: SyncAdapter = {
     const csv = db.state<UokikCsvState>("UOKIK:CSV");
     const register = `rejestr klauzul: ${csv ? `z eksportu CSV rejestru (${csv.clauses} postanowień, ${csv.at.slice(0, 10)}); odświeżanie raz na dobę` : newestFirstProgress(db.state<NumberState | NewestFirstState>("UOKIK:RKN"))}`;
     const state = db.state<UokikDecisionsState>("UOKIK:DEC");
-    const decisions = `decyzje: ${state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów)` : "nie rozpoczęto"}`;
+    const last = state?.at ? `; ostatnia odpowiedź ${state.at.slice(0, 16).replace("T", " ")} UTC${state.via === "browser" ? ", przez przeglądarkę" : state.via === "direct" ? ", bezpośrednio" : ""}` : "";
+    const decisions = `decyzje: ${state?.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych` : state ? `pełne pobieranie w toku (${state.seen.length} stron wykazów, ${state.read ?? 0} decyzji odczytanych${last})` : "nie rozpoczęto"}`;
     const waiting = db.state<{ at: string; parts?: string[] }>("UOKIK:waiting");
     return `${register}; ${decisions}${skippedProgress(db, "UOKIK:RKN")}${waiting ? `; ${uokikWaiting(waiting.parts ?? ["baza decyzji"])}` : ""}`;
   },
@@ -2863,6 +2880,7 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained) : null;
   const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   ctx.live = Boolean(diagnose);
+  ctx.route = checked?.route ?? null;
   let error: string | undefined;
   // A stalled run (no request ended for STALL_MS) is stopped: the build connects again later.
   let stallTimer: NodeJS.Timeout | undefined;
