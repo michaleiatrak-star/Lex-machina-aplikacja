@@ -90,7 +90,7 @@
   "text": "ruch pojazdu nienormatywnego jest dozwolony pod warunkiem uzyskania zezwolenia na przejazd pojazdu nienormatywnego odpowiedniej kategorii, wydawanego, w drodze decyzji administracyjnej, przez właściwy organ, a w przypadku pojazdu nienormatywnego należącego do Sił Zbrojnych Rzeczypospolitej Polskiej pod warunkiem uzyskania zezwolenia wojskowego na przejazd drogowy, wydawanego przez właściwy organ wojskowy. Zaś ust. 2 art. 64 p.r.d. zabrania przewozu pojazdem nienormatywnym ładunków innych niż ładunek niepodzielny, z wyłączeniem pojazdów nienormatywnych do poruszania się na podstawie zezwoleń kategorii I lub II. Za przejazd po drogach publicznych pojazdów nienormatywnych bez zezwolenia, o którym mowa w art. 64 ust. 1 pkt 1, lub niezgodnie z warunkami określonymi dla tego zezwolenia, nakłada się karę pieniężną, w drodze decyzji administracyjnej, na podmiot wykonujący przejazd (art. 140aa ust. 1 i ust. 3 pkt 1 p.r.d.). W myśl art. 41 ust. 1 u.d.p. - obowiązującej w dacie dokonywania kontroli pojazdu Skarżącego, po drogach publicznych dopuszcza się ruch pojazdów o dopuszczalnym nacisku pojedynczej osi napędowej do 11,5 t, z zastrzeżeniem ust. 2 i ust. 3. Przy czym stosownie do art. 41 ust. 2 u.d.p. minister właściwy do spraw transportu ustala, w drodze rozporządzenia, wykaz: 1) dróg krajowych oraz dróg wojewódzkich, po których mogą poruszać się pojazdy o dopuszczalnym nacisku pojedynczej osi do 10 t, 2) dróg krajowych, po których mogą poruszać się pojazdy o dopuszczalnym nacisku pojedynczej osi do 8 t - mając na uwadze potrzebę ochrony dróg oraz zapewnienia ruchu tranzytowego.",
   "expected": [
    "art. 64 => prd (named)",
-   "art. 64 ust. 1 pkt 1 => prd (context)",
+   "art. 64 ust. 1 pkt 1 => prd (sentence)",
    "art. 140aa ust. 1 => prd (named)",
    "art. 41 ust. 1 => udp (named)",
    "art. 41 ust. 2 => udp (named)"
@@ -187,7 +187,7 @@
   "expected": [
    "art. 115a => ustawa o poli (named)",
    "art. 190 => konstytucja (named)",
-   "art. 188 => konstytucja (context)"
+   "art. 188 => konstytucja (sentence)"
   ]
  },
  {
@@ -327,7 +327,7 @@
    "art. 113 => ustawa o kosz (named)",
    "art. 13 => ustawa o kosz (named)",
    "art. 4772 §1 => kpc (named)",
-   "art. 39 => kpc (context)"
+   "art. 39 => kpc (sentence)"
   ]
  },
  {
@@ -361,7 +361,7 @@
   "id": "SP:155020150003006_VI_K_000014_2012_Uz_2012-12-20_001",
   "text": "Opinia ta wskazuje również na szereg zaniedbań w zakresie bezpieczeństwai higieny pracy, w tym w zakresie prowadzonej w(...) S.A.Ż.dokumentacji technicznej i eksploatacyjnej prasyH.nr 13. Wskazać trzeba, że strony nie kwestionowały w niniejszym procesie treści wskazanej opinii, a Sąd nie znalazł podstaw, by czynić to z urzędu. W ocenie Sądu opinia jest jasna, pełna i rzetelna. Z uwagi na powyższe Sąd uznał ją za wiarygodne źródło dowodowe. Zachowaniem swoimoskarżonyI. S.wypełnił znamiona więcej,niż jednego przepisuUstawy z dnia 06 czerwca 1997 roku – Kodeks karny(Dz. U. z dnia 02 sierpnia 1997 roku, Nr 88, poz. 553 ze zm.)– dalej „kk”,stąd też Sąd zgodził się z przyjętą przez oskarżyciela publicznego kumulatywną kwalifikacją prawną zarzucanego oskarżonemuI. S.czynu,tj.art. 220§1 kkw zw. zart. 156§2 kkiart. 11§2 kk. Sąd dokonał jednak zmiany opisu tegoż czynu eliminując z niego część wskazanych tam jako naruszone obowiązkówz zakresu bezpieczeństwa i higieny pracy, które w ocenie Sądu nie sprowadzały się do konkretnego niebezpieczeństwa dla życia i zdrowia pracownika lubz niebezpieczeństwem tym nie mogły być łączone. Nadto Sąd dokonał modyfikacjiw zakresie doznanego przez pokrzywdzonego uszczerbku na zdrowiu, zgodniez treścią sporządzonej w sprawie opinii biegłego z zakresu medycyny pracy–M.",
   "expected": [
-   "art. 220 §1 => kkw (named)",
+   "art. 220 §1 => kk (named)",
    "art. 156 §2 => kk (named)",
    "art. 11 §2 => kk (named)"
   ]
@@ -387,9 +387,9 @@
   "expected": [
    "art. 35 ust. 1a => ustawa o ochr zwie (context)",
    "art. 35 ust. 1 => ustawa o ochr zwie (pointer)",
-   "art. 35 ust. 1 => ustawa o ochr zwie (context)",
+   "art. 35 ust. 1 => ustawa o ochr zwie (sentence)",
    "art. 6 ust. 2 pkt 1 => ustawa o ochr zwie (context)",
-   "art. 35 ust. 1 => ustawa o ochr zwie (context)",
+   "art. 35 ust. 1 => ustawa o ochr zwie (sentence)",
    "art. 35 => ustawa o ochr zwie (pointer)",
    "art. 4 pkt 12 => ustawa o ochr zwie (pointer)"
   ]
@@ -413,7 +413,7 @@
   "expected": [
    "art. 46 ust. 1 => ustawa o prze nark (named)",
    "art. 158 § 1 => kk (named)",
-   "art. 157 § 1 => kkw (named)",
+   "art. 157 § 1 => kk (named)",
    "art. 11 § 2 => kk (named)"
   ]
  },
@@ -423,7 +423,7 @@
   "expected": [
    "art. 46 ust. 1 => ustawa o prze nark (named)",
    "art. 158 § 1 => kk (named)",
-   "art. 157 § 1 => kkw (named)",
+   "art. 157 § 1 => kk (named)",
    "art. 11 § 2 => kk (named)"
   ]
  },
@@ -466,51 +466,51 @@
   "id": "SP:155020150003006_VI_W_000017_2013_Uz_2014-01-10_001",
   "text": "20-22, 98v., 115-11 5 odw. zgłoszenie kradzieży z dnia 29 października 2012 roku – k. 6, faktura VAT z dnia 21 sierpnia 2012 roku – k. 7-8, faktura VAT z dnia 9 sierpnia 2012 roku – k. 9, faktura VAT z dnia 18 września 2012 roku – k. 10, protokół zatrzymania rzeczy – k. 16-18, protokół oględzin – k. 24-26, dowody wpłat – k. 93, ObwinionaW. S. (1)nie cierpi na chorobę psychiczną w znaczeniu psychozy, na niedorozwój umysłowy, ani na inne krótkotrwałe zaburzenia czynności psychicznych. Nie stwierdzono u niej żadnych zaburzeń depresyjno-lękowych. Tempore criminis obwiniona miała zachowaną zdolność do rozumienia znaczenia czynów, jak i do pokierowania swoim postępowaniem, w stosunku do zarzucanych jej czynów warunki art. 17§1 i 2 kw nie zachodzą. Obwiniona może brać udział w postępowaniu, stawać przed Sądem i składać wyjaśnienia, a ewentualną karę pozbawienia wolności odbywać w zwykłym zakładzie karnym. Dowód: ⚫ opinia sądowo-psychiatryczna z dnia 8 maja 2013 roku – k. 62- 64, opinia uzupełniająca z dnia 26 listopada 2013 roku – k. 107-110. ObwinionaW. S. (1)nie była dotychczas karana sądownie. Obwiniona jest mężatką, obecnie prowadzi działalność gospodarczą – usługi transportowe. Była leczona psychiatrycznie, nie leczona odwykowo, ani neurologicznie.",
   "expected": [
-   "art. 17 §1 => - (-)"
+   "art. 17 §1 => kw (named)"
   ]
  },
  {
   "id": "SP:155020150003006_VI_W_000025_2013_Uz_2013-07-25_001",
   "text": "akt VI W 25/13 WYROK W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia 25 lipca 2013r. Sąd Rejonowy w Świdnicy w VI Wydziale Karnym w składzie: Przewodniczący SSR Maria Ćwik – Kulczycka Protokolant Katarzyna Możejko po rozpoznaniu dnia 28 maja 2013r. i 25 lipca 2013r. sprawy o wykroczenieA. P. (1) urodzonego (...)wŚ., synaZ.iH.z domuC. obwinionego o to, że: w dniu 02 lipca 2012 roku około godz. 22.11 wŚ., woj.(...), ze złośliwości chcąc wywołać niepotrzebną czynność fałszywą informacją wprowadził w błąd organ policji zgłaszając interwencję w miejscowościP.Plac (...)o zakłóceniu spokoju tj. o wykroczenie z art. 66§1 kw I obwinionegoA. P. (1)uznaje za winnego popełnienia czynu opisanego w części wstępnej wyroku, tj. wykroczenia z art. 66§1 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 1000 (jednego tysiąca) złotych, II na podstawieart. 627 kpkw zw. zart. 119 kpwiart. 118§1 kpwzasądza od obwinionego na rzecz Skarbu Państwa koszty sądowe w łącznej kwocie 200 zł (w tym: - zryczałtowane wydatki postępowania 100 zł, - opłata 100 zł). VI W 25/13 UZASADNIENIE Sąd ustalił następujący stan faktyczny: O godzinie 22.31 w dniu 02 lipca 2012 roku do mieszkaniaP. M. (1)wP.naPlacu (...)zapukali funkcjonariusze PolicjiM.",
   "expected": [
-   "art. 66 §1 => - (-)",
-   "art. 66 §1 => - (-)",
+   "art. 66 §1 => kw (named)",
+   "art. 66 §1 => kw (named)",
    "art. 627 => kpk (named)",
-   "art. 119 => kpk (sentence)",
-   "art. 118 §1 => kpk (sentence)"
+   "art. 119 => kpw (named)",
+   "art. 118 §1 => kpw (named)"
   ]
  },
  {
   "id": "SP:155020150003006_VI_W_000031_2013_Uz_2013-05-29_001",
   "text": "Wynika więc z tego, że świadkowie zdarzenia nie ocenili sytuacji jako groźnej dla obwinionego i nie chcieli angażować się po żadnej ze stron konfliktu. Istotnym dowodem w sprawie było nagranie z monitoringu miejskiego, na którym wyraźnie widać przebieg całego zdarzenia. Ten obiektywny dowód pokrywa się z tym, co wynika z wiarygodnych zeznań świadków. Pomocne w poczynieniu ustaleń faktycznych były również dowody z dokumentów: karta zdarzenia drogowego oraz protokół użycia urządzeniaA.. Ich autentyczność, wiarygodność i wartość dowodowa nie budziły wątpliwości Sądu, bowiem dokumenty te sporządzone zostały przez właściwe organy, w granicach ich kompetencji i w przewidzianej przepisami formie. Biorąc pod uwagę powyższe ustalenia faktyczne, Sąd uznał, że obwinionyR. P.dopuścił się wykroczenia z art. 90 kw. Przepis ten penalizuje zachowanie polegające na tamowaniu lub utrudnianiu ruchu na drodze publicznej, w strefie zamieszkania lub strefie ruchu. Utrudnianie ruchu polega na zakłóceniu jego płynności, gdy ruch ten jest zaburzony, ale możliwy. Polega na zachowaniu dezorientującym innych użytkowników ruchu, zmuszaniu ich do szczególnego natężenia uwagi, może to być na przykład jazda środkiem jezdni uniemożliwiająca wyprzedzenie. Natomiast tamowaniem ruchu jest jego zatrzymanie lub znaczne spowolnienie.",
   "expected": [
-   "art. 90 => - (-)"
+   "art. 90 => kw (named)"
   ]
  },
  {
   "id": "SP:155020150003006_VI_W_000079_2013_Uz_2013-05-20_001",
   "text": "11.00 wS., woj.(...), będąc właścicielką lokalu przyul. (...), w którym mieścił się sklep z odzieżą używaną, wbrew ciążącemu na niej obowiązkowi, uniemożliwiła czyszczenie komina, tj. wybranie sadzy uprawnionemu kominiarzowi, tj. popełniania wykroczenia z art. 82 § 2 pkt 7 kw i za to na podstawie tego przepisu wymierza jej karę grzywny w kwocie 150 (sto pięćdziesiąt) złotych, II obwinionegoMarinaP.uznaje za winnego tego, że w dniu 28 października 2011r. ok. godz. 11.00 wS., woj.(...), będąc właścicielem lokalu przyul. (...), w którym mieścił się sklep z odzieżą używaną, wbrew ciążącemu na nim obowiązkowi, uniemożliwił czyszczenie komina, tj. wybranie sadzy uprawnionemu kominiarzowi, tj. popełniania wykroczenia z art. 82 § 2 pkt 7 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 150 (sto pięćdziesiąt) złotych, III zwalnia obwinionych od uiszczenia opłaty i od ponoszenia zryczałtowanych wydatków postępowania, zaliczając je na rachunek Skarbu Państwa. UZASADNIENIE W toku przeprowadzonego na rozprawie postępowania dowodowego Sąd ustalił następujący stan faktyczny: M. P. (1)iW. P. (1)prowadzą działalność gospodarczą wS.przyul. (...). Zajmują się sprzedażą odzieży używanej. W lokalu obwinionych – na środku – znajduje się zabudowana toaleta.",
   "expected": [
-   "art. 82 § 2 pkt 7 => - (-)",
-   "art. 82 § 2 pkt 7 => - (-)"
+   "art. 82 § 2 pkt 7 => kw (named)",
+   "art. 82 § 2 pkt 7 => kw (named)"
   ]
  },
  {
   "id": "SP:155020150003006_VI_W_000087_2012_Uz_2013-05-16_001",
   "text": "Obaj świadkowie podali, że nie zatrzymali się miejscu zdarzenia, aby nie tamować ruchu tylko 400 metrów dalej w zatoczce autobusowej, obaj też podali, co potwierdziłW. S. (1), że zwracali się do obwinionego przez CB radio i prosili żeby się zatrzymał. Mając powyższe na uwadze Sąd nie mógł uznać za wiarygodne zeznańK. P. (2)i wyjaśnień obwinionego, uznając je za przyjętą przezK. P. (1), nieudolną w konsekwencji, linię obrony nastawioną na unikniecie odpowiedzialności za popełnione wykroczenia. Czyn obwinionego był zawiniony. Obwiniony jest osobą dorosłą w pełni poczytalną, nie zachodził również żadne atypowe okoliczności uzasadniające nie danie posłuchu przepisom regulującym zasady poruszania się po drogach. Wykroczenie z art. 86 §1 kw popełnia ten, kto na drodze publicznej, w strefie zamieszkania lub strefie ruchu, nie zachowując należytej ostrożności, powoduje zagrożenie bezpieczeństwa w ruchu drogowym. Nie ulega wątpliwości, ze obwiniony jadąc samochodem ciężarowym, a wiec dużym pojazdem, łukiem wąskiej drogi, mijając inny duży pojazd nie zachował należytej ostrożności i zamiast zjechać do prawej krawędzi jezdni, zjechał (w wyniku poruszenia się z nadmierna prędkością) na przeciwległy pas ruchu i doprowadził do zderzenia się pojazdów.",
   "expected": [
-   "art. 86 §1 => - (-)"
+   "art. 86 §1 => kw (named)"
   ]
  },
  {
   "id": "SP:155020150003006_VI_W_000248_2012_Uz_2013-06-06_001",
   "text": "Sąd Rejonowy w Świdnicy w VI Wydziale Karnym w składzie: Przewodniczący SSR Maria Ćwik – Kulczycka Protokolant Anna Pawlik przy udziale przedstawiciela Straży Miejskiej wŚ.J. G. po rozpoznaniu dnia 13 grudnia 2012r., 05 marca 2013r., 28 marca 2013r.,6 czerwca 2013 r. sprawy o wykroczenieL. S. urodzonego (...)wZ., synaK.iM.z domu(...) obwinionego o to, że: w dniu 03.08.2012r. około godz. 10.50 naul. (...)wŚ.nie zachował zwykłych i nakazanych środków ostrożności przy trzymaniu psa, który biegał bez opieki poza terenem posesji i stwarzał zagrożenie dla innych ludzi i zwierząt tj. o wykroczenie z art. 77 kw I obwinionegoL. S.uznaje za winnego popełnienia czynu opisanego w części wstępnej wyroku, tj. wykroczenia z art. 77 kw i za to na podstawie tego przepisu wymierza mu karę grzywny w kwocie 250 złotych, II zasądza od Skarbu Państwa na rzecz adwokataŁ. K.kwotę 354,24 złotych tytułem kosztów nieopłaconej pomocy prawnej udzielonej obwinionemuL. S.z urzędu, III na podstawieart. 627 kpkw zw. zart. 119 kpwiart. 118§1 kpwzasądza od obwinionego na rzecz Skarbu Państwa koszty sądowe w łącznej kwocie 130 (w tym: - zryczałtowane wydatki postępowania 100, - opłata 30). Sygn. akt VI W 248/12 UZASADNIENIE Sąd ustalił następujący stan faktyczny: L.",
   "expected": [
-   "art. 77 => - (-)",
-   "art. 77 => - (-)",
+   "art. 77 => kw (named)",
+   "art. 77 => kw (named)",
    "art. 627 => kpk (named)",
-   "art. 119 => kpk (sentence)",
-   "art. 118 §1 => kpk (sentence)"
+   "art. 119 => kpw (named)",
+   "art. 118 §1 => kpw (named)"
   ]
  },
  {
@@ -525,7 +525,7 @@
   "id": "SP:155020150003006_VI_W_000281_2013_Uz_2013-12-09_001",
   "text": "W momencie, kiedy doszło do kolizji, to obwiniony zaczął wyhamowywać spokojnie. Na ziemi leżało tylko lusterko samochodu osobowego. Przed Sądem ponownie rozpoznającym sprawę obwiniony nie przyznał się do popełnienia zarzucanego mu wykroczenia, podtrzymał swoje wyjaśnienia złożone dotychczas w sprawie, a nadto wyjaśnił, że kiedy zobaczył nissana, to był już częściowo na prawym pasie. Podkreślił, że autobus o 10 m długości i prawie 2,5 metra szerokości, był równolegle do pojazduS., przy czym to było pod lekkim ukosem do osi jezdni. Dowód: - wyjaśnienia obwinionegoB. N.– k. 28-29, 72owd. .-73, 209 odw. . Sąd zważył, ponad to co następuje: W świetle przedstawionych dowodów nie sposób przyjąć, że obwinionyB. N.dopuścił się wykroczenia z art. 86§1 kw polegającego na tym, że w dniu 11 września 2012 roku około godziny 1200wŚ.na skrzyżowaniuulic (...), woj.(...), kierując autobusemmarki J.onr rej. (...)przyczynił się do spowodowania zagrożenia bezpieczeństwa w ruchu drogowym w ten sposób, że nie zachował szczególnej ostrożności i nie udzielił pierwszeństwa, zmieniając zajmowany pas ruchu, pojazdowi markiN.onr rej. (...)kierowanemu przezH.S.jadącemu po pasie ruchu, na który zamierzał wjechać. Sąd nie miał powodów, by kwestionować wyjaśnieniaB.",
   "expected": [
-   "art. 86 §1 => - (-)"
+   "art. 86 §1 => kw (named)"
   ]
  },
  {
@@ -562,11 +562,11 @@
   "id": "SP:155020200001506_III_W_000464_2013_Uz_2014-01-13_001",
   "text": "ygn. akt III W 464/13 WYROK ZAOCZNY W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia13 stycznia 2014 r. Sąd Rejonowy w Wałbrzychu, III Wydział Karny w składzie: Przewodniczący: S.S.R. Anna Glijerska - Socha Protokolant:Magdalena Borys po rozpoznaniu dnia 13 stycznia 2014r. sprawyA. P. córkiA.iM.zd.G. ur. (...)wW. obwinionej o to, że: w dniu 04.04.2013r. wW.naul. (...)woj.(...)ok. godz. 12.20, przechodziła przez jezdnię poza przejściem dla pieszych, mimo że odległość od przejścia dla pieszych nie przekraczała 100m tj . o popełnienie wykroczenia z art. 97 kw z zw.. z art. 13pkt 2 PRD I. obwinionąA. P.uznaje za winną popełnienia zarzucanego jej czynu stanowiącego wykroczenie z art. 97 kw w zw. z art. 13 pkt. 2 ustawy z dnia20.06.1997prawo o ruchu drogowymi za czyn ten na podstawie art. 97 kw wymierza mu karę grzywny w wysokości 100 zł (sto złotych), II. zwalnia obwinioną od ponoszenia kosztów procesu zaliczając je na rachunek Skarbu Państwa oraz nie wymierza jej opłaty sądowej. UZASADNIENIE Na podstawie przeprowadzonego przewodu sądowego ustalono następujący stan faktyczny: W dniu 4.04.2013r. funkcjonariusze Komendy Miejskiej PolicjiM. B.iM. W.w związku z zorganizowaną akcją pod kryptonimem „ pieszy” wykonywali czynności służbowe kładąc szczególny nacisk na wykroczenia popełnione przez pieszych i wobec pieszych.",
   "expected": [
-   "art. 97 => - (-)",
-   "art. 13 pkt 2 => - (-)",
-   "art. 97 => - (-)",
+   "art. 97 => kw (named)",
+   "art. 13 pkt 2 => kw (sentence)",
+   "art. 97 => kw (named)",
    "art. 13 pkt. 2 => ustawa z 1997-06-20 (named)",
-   "art. 97 => praw o ruch drog (context)"
+   "art. 97 => kw (named)"
   ]
  },
  {
@@ -574,8 +574,8 @@
   "text": "Biorąc pod uwagę powyższe Sąd wymierzył temu oskarżonemu kary : - 1 roku i 3 miesięcy pozbawienia wolności (pkt I części dyspozytywnej wyroku), 7 miesięcy pozbawienia wolności (pkt II części dyspozytywnej wyroku), 6 miesięcy pozbawienia wolności (pkt III części dyspozytywnej wyroku), 1 roku i 2 miesięcy pozbawienia wolności (pkt IV części dyspozytywnej wyroku), 1 roku i 2 miesięcy pozbawienia wolności (pkt V części dyspozytywnej wyroku), Kierując się wyżej opisanymi dyrektywami wymiaru kary orzeczono karę łączną 2 lat pozbawienia wolności przy zastosowaniu zasady częściowej absorpcji. Właściwości i warunki osobiste oskarżonego, dotychczasowy sposób życia przemawiają za tym iż zasługują on na dobrodziejstwo warunkowego zawieszenia wykonania orzeczonej kary na maksymalny okres 5 lat próby. Sąd wziął pod uwagę w szczególności to iżM. W.jest młodociany. Nadto nie utrudniał na etapie postępowania przygotowawczego postępowania, przyczynił się do ustalenia innych sprawców. Zatem należało uznać iż zachodzi w jego przypadku pozytywna prognoza mimo dotychczasowej karalności. Na podstawieart. 73§2 kkoddanoM. W.obligatoryjnie pod dozór kuratora sądowego. Kierując się także dyrektywami wymiaru kary opisanymi w art. 33 §1- §4 kw przy uwzględnieniu powyższych okoliczności wymierzonoM. W.za wykroczenie z art. 119§1i §2 kw karę 1 miesiąca ograniczenia wolności ze zobowiązaniem do wykonania nieodpłatnej kontrolowanej pracy na cele społeczne w wymiarze 40 godzin w stosunku miesięcznym. Ustalając wymiar kary wobecZ. S.należało wziąć pod uwagę szkodliwość społeczną czynu a w szczególności okoliczności jego popełnienia, a także rodzaj naruszonych dóbr chronionych prawem, oraz obowiązków, motywację, postać zamiaru, sposób działania sprawcy i rodzaj szkody oraz fakt czy została ona zrekompensowana.",
   "expected": [
    "art. 73 §2 => kk (named)",
-   "art. 33 §1 => kk (context)",
-   "art. 119 §1i => kk (context)"
+   "art. 33 §1 => kw (named)",
+   "art. 119 §1i => kw (named)"
   ]
  },
  {
@@ -645,7 +645,7 @@
   "id": "EUREKA:630209",
   "text": "Nabywcą będzie osoba fizyczna, prowadząca działalność rolniczą i zarejestrowana jako podatnik VAT czynny na zasadach ogólnych (Nabywca), przy czym Nieruchomość jest nabywana do majątku prywatnego tego Nabywcy. Nabywca będzie w dalszym ciągu prowadził na Nieruchomości działalność rolniczą. Na tej Nieruchomości, od dnia jej nabycia nigdy nie była prowadzona działalność inna niż rolnicza. Opisana we wniosku transakcja sprzedaży będzie dotyczyła tylko działki zabudowanej. Nie będzie obejmowała żadnych innych składników materialnych i niematerialnych należących do Spółki. Tym samym w opisanych okolicznościach nie będziemy mieć do czynienia ze zbyciem przedsiębiorstwa w rozumieniu art. 55¹ ustawy Kodeksu cywilnego, ani też ze zorganizowaną częścią przedsiębiorstwa o której mowa w art. 2 pkt 27e ustawy. Nie dojdzie więc do zastosowania wyłączenia z zakresu opodatkowania VAT przewidzianego w art. 6 pkt 1 ustawy. W związku z powyższym w rozpatrywanej sprawie planowana sprzedaż opisanej we wniosku Nieruchomości będzie podlegała opodatkowaniu podatkiem od towarów i usług na podstawie art. 5 ust. 1 pkt 1 ustawy. Państwa wątpliwości dotyczą kwestii czy dostawa Nieruchomości będzie objęta zwolnieniem. Wykonywana czynność, która podlega opodatkowaniu podatkiem od towarów i usług, może być albo opodatkowana właściwą stawką podatku VAT, albo może korzystać ze zwolnienia od tego podatku.",
   "expected": [
-   "art. 55 => - (-)",
+   "art. 55 => kc (named)",
    "art. 2 pkt 27e => - (named)",
    "art. 6 pkt 1 => - (named)",
    "art. 5 ust. 1 pkt 1 => - (named)"
@@ -695,11 +695,11 @@
   "text": "Wobec powyższego, zdaniem (...) jako Wnioskodawcy, prawo do odliczenia podatku naliczonego określonego w otrzymanych fakturach dokumentujących nabycie towarów i usług związanych z realizacją projektu pn.: „(...)” nie przysługuje. Ocena stanowiska Stanowisko, które przedstawili Państwo we wniosku jest prawidłowe. Uzasadnienie interpretacji indywidualnej Podstawowe zasady dotyczące odliczania podatku naliczonego zostały sformułowane w art. 86 ust. 1 ustawy z dnia 11 marca 2004 r. o podatku od towarów i usług (t. j. Dz. U. z 2024 r. poz. 361 ze zm.), zwanej dalej „ustawą”. W myśl tego przepisu: W zakresie, w jakim towary i usługi są wykorzystywane do wykonywania czynności opodatkowanych, podatnikowi, o którym mowa w art. 15, przysługuje prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego, z zastrzeżeniem art. 114, art. 119 ust. 4, art. 120 ust. 17 i 19 oraz art. 124. Zgodnie z art. 86 ust. 2 pkt 1 ustawy: Kwotę podatku naliczonego stanowi suma kwot podatku wynikających z faktur otrzymanych przez podatnika z tytułu: a) nabycia towarów i usług, b) dokonania całości lub części zapłaty przed nabyciem towaru lub wykonaniem usługi. Z cytowanego wyżej art. 86 ust. 1 ustawy wynika, że prawo do obniżenia kwoty podatku należnego o kwotę podatku naliczonego przysługuje wówczas, gdy zostaną spełnione określone warunki, tzn.",
   "expected": [
    "art. 86 ust. 1 => uptu (named)",
-   "art. 15 => uptu (context)",
-   "art. 114 => uptu (context)",
-   "art. 119 ust. 4 => uptu (context)",
-   "art. 120 ust. 17 => uptu (context)",
-   "art. 124 => uptu (context)",
+   "art. 15 => uptu (sentence)",
+   "art. 114 => uptu (sentence)",
+   "art. 119 ust. 4 => uptu (sentence)",
+   "art. 120 ust. 17 => uptu (sentence)",
+   "art. 124 => uptu (sentence)",
    "art. 86 ust. 2 pkt 1 => uptu (pointer)",
    "art. 86 ust. 1 => uptu (pointer)"
   ]
@@ -769,12 +769,12 @@
   "text": "Z treści powyższego przepisu wynika, że opodatkowaniu podatkiem dochodowym od osób fizycznych podlegają wszelkiego rodzaju dochody uzyskane przez podatnika, z wyjątkiem tych, które zostały enumeratywnie wymienione w katalogu zwolnień przedmiotowych, zawartym w cytowanej ustawie, bądź od których zaniechano poboru podatku. Stosownie do art. 9 ust. 1a ww. ustawy: Jeżeli podatnik uzyskuje dochody z więcej niż jednego źródła, przedmiotem opodatkowania w danym roku podatkowym jest, z zastrzeżeniem art. 25e, art. 29- 30cb, art. 30da-30dh, art. 30e-30g, art. 30j-30p oraz art. 44 ust. 7e i 7f, suma dochodów z wszystkich źródeł przychodów. Stosownie zaś do art. 9 ust. 2 ustawy o podatku dochodowym od osób fizycznych: Dochodem ze źródła przychodów, jeżeli przepisy art. 23o, art. 23u, art. 24-24b, art. 24c, art. 24e, art. 30ca, art. 30da oraz art. 30f nie stanowią inaczej, jest nadwyżka sumy przychodów z tego źródła nad kosztami ich uzyskania osiągnięta w roku podatkowym. Ogólne wyjaśnienie pojęcia przychodu zawiera art. 11 ust. 1 ww. ustawy: Przychodami, z zastrzeżeniem art. 14-15, art. 17 ust. 1 pkt 6, 9, 10 w zakresie realizacji praw wynikających z pochodnych instrumentów finansowych, pkt 11, art. 19 , art. 25b, art. 30ca, art. 30da i art. 30f, są otrzymane lub postawione do dyspozycji podatnika w roku kalendarzowym pieniądze i wartości pieniężne oraz wartość otrzymanych świadczeń w naturze i innych nieodpłatnych świadczeń.",
   "expected": [
    "art. 9 ust. 1a => updof (pointer)",
-   "art. 25e => - (-)",
-   "art. 29 => - (-)",
-   "art. 30da => - (-)",
-   "art. 30e => - (-)",
-   "art. 30j => - (-)",
-   "art. 44 ust. 7e => - (-)",
+   "art. 25e => updof (sentence)",
+   "art. 29 => updof (sentence)",
+   "art. 30da => updof (sentence)",
+   "art. 30e => updof (sentence)",
+   "art. 30j => updof (sentence)",
+   "art. 44 ust. 7e => updof (sentence)",
    "art. 9 ust. 2 => updof (named)",
    "art. 23o => updof (sentence)",
    "art. 23u => updof (sentence)",
