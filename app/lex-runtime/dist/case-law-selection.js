@@ -6,6 +6,7 @@
 // gaps are. Without a boundary nothing is attributed to the court. Who says what is one mechanism
 // for the semantic judge and this reader: court-roles.ts.
 import { boundaryLine, reasoningRoles, rulingLevel } from "./court-roles.js";
+import { actIdentity, actQueryKey, actResolver, settledAct } from "./act-identity.js";
 import { signaturesIn } from "./court-of-signature.js";
 import { signatureKey } from "./signature-key.js";
 export { reasoningRoles } from "./court-roles.js";
@@ -256,6 +257,27 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
         return [];
     const sections = ownSplit(text, court);
     const actProbe = act ? act.toLocaleLowerCase("pl").replace(/\s+/gu, " ").trim() : "";
+    const actWanted = act ? actQueryKey(act) : null;
+    // The act asked: the one named right after the provision in the sentence ("u.p.d.o.p." for
+    // "ustawa o podatku dochodowym od osób prawnych"), or its words in the sentence.
+    // The act of a reference the text settles elsewhere counts too: "art. 15 ust. 1 i art. 16 u.p.d.o.p.", "(dalej: ustawa)".
+    const acts = actWanted ? actResolver(text, REFERENCE) : null;
+    const namesAct = (sentence) => {
+        if (sentence.toLocaleLowerCase("pl").includes(actProbe))
+            return true;
+        if (!actWanted)
+            return false;
+        pattern.lastIndex = 0;
+        for (const match of sentence.matchAll(pattern)) {
+            if (actAfter(sentence.slice(match.index + match[0].length, match.index + match[0].length + 160)) === actWanted)
+                return true;
+            REFERENCE.lastIndex = 0;
+            const at = [...sentence.matchAll(REFERENCE)].find((reference) => reference.index <= match.index && reference.index + reference[0].length >= match.index + match[0].length);
+            if (at && settledAct(acts(sentence, at.index)) === actWanted)
+                return true;
+        }
+        return false;
+    };
     const found = [];
     const scan = (body, role) => {
         if (!body)
@@ -267,7 +289,7 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
             if (!pattern.test(sentence))
                 continue;
             // An act named: the sentence (or the next 200 characters after the provision) has to name it.
-            if (actProbe && !sentence.toLocaleLowerCase("pl").includes(actProbe))
+            if (actProbe && !namesAct(sentence))
                 continue;
             const change = referenceChange(sentence);
             found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600) });
@@ -285,8 +307,6 @@ export function provisionReferences(text, provision, court = "", act, limit = 3)
 // ── Provision index (held per document in the database: a provision is found by key, not by reading texts).
 const KIND_RANK = { cites: 0, applies: 1, interprets: 2, questions: 3 };
 const REFERENCE = /(?<![\p{L}\d])art\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d])(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3})(?![\p{L}\d]))?(?:\s*lit\.?\s*([a-z]{1,2})(?![\p{L}\d]))?/giu;
-// An abbreviated act right after the provision ("k.c.", "p.p.s.a.", "u.p.d.o.p.", "k.p.k.").
-const ACT_AFTER = /^\s*(?:(?:ust|pkt|lit|zd|§)\.?\s*[\d\w]{1,4}\s*)*((?:\p{Ll}{1,6}\.\s?){2,7})/u;
 /** The index key of a provision: "art. 16 ust. 1 pkt 4" to "16 ust 1 pkt 4 " (prefix of its sub-units' keys); null when not one. */
 export function provisionKey(provision) {
     const match = /^\s*art\.?\s*(\d+[a-z]{0,3})(?:\s*(ust\.?|§)\s*(\d+[a-z]{0,3}))?(?:\s*pkt\.?\s*(\d+[a-z]{0,3}))?(?:\s*lit\.?\s*([a-z]{1,2}))?\s*$/iu.exec(provision);
@@ -297,14 +317,17 @@ function keyOf(match) {
     const unit = mark?.startsWith("§") ? "par" : "ust";
     return `${article.toLowerCase()} ${paragraph ? `${unit} ${paragraph.toLowerCase()} ` : ""}${point ? `pkt ${point.toLowerCase()} ` : ""}${letter ? `lit ${letter.toLowerCase()} ` : ""}`;
 }
-/** An act's abbreviation for the index: "u.p.d.o.p." to "updop"; null when not an abbreviation. */
-export function actKey(act) {
-    const flat = act.normalize("NFKC").toLocaleLowerCase("pl").replace(/\s+/gu, "");
-    return /^(?:\p{Ll}{1,6}\.){2,7}$/u.test(flat) ? flat.replace(/\./gu, "") : null;
-}
+/** The index key of an act a person names: "u.p.d.o.p." and "ustawa o podatku dochodowym od osób prawnych" to "updop"; null when not one. */
+export const actKey = (act) => actQueryKey(act);
+/** The index key of the act right after a provision in a ruling; null for none or "tej ustawy". */
+const actAfter = (rest) => {
+    const key = actIdentity(rest);
+    return key === "inna ustawa" ? null : key;
+};
 /** Every provision a ruling names, with its act abbreviation, strongest kind of reference and whether the court's own reasoning names it. */
 export function provisionIndexEntries(text, court = "") {
     const sections = ownSplit(text, court);
+    const acts = actResolver(text, REFERENCE);
     const entries = new Map();
     const scan = (body, own) => {
         if (!body)
@@ -316,8 +339,7 @@ export function provisionIndexEntries(text, court = "") {
             const change = referenceChange(sentence);
             for (const match of sentence.matchAll(REFERENCE)) {
                 const key = keyOf(match);
-                const after = ACT_AFTER.exec(sentence.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 60));
-                const act = after ? actKey(after[1]) : null;
+                const act = settledAct(acts(sentence, match.index ?? 0)) ?? actAfter(sentence.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 160));
                 const id = `${key}|${act ?? ""}`;
                 const held = entries.get(id);
                 if (!held)
@@ -365,6 +387,10 @@ const actLabel = (named) => {
 /** The provisions, acts and rulings a ruling names (other than itself), with their sentences; the court's own text first. */
 export function outgoingReferences(text, court = "", ownSignatures = [], limit = 80) {
     const sections = ownSplit(text, court);
+    const resolve = actResolver(text, REFERENCE);
+    // An act's name as the ruling writes it, for the provisions whose act the text settles elsewhere.
+    const nameOf = new Map();
+    const settledKeys = new Map();
     const own = new Set(ownSignatures.map(signatureKey));
     const provisions = new Map();
     const rulings = new Map();
@@ -380,8 +406,17 @@ export function outgoingReferences(text, court = "", ownSignatures = [], limit =
                 for (const match of sentence.matchAll(REFERENCE)) {
                     const key = keyOf(match);
                     const end = (match.index ?? 0) + match[0].length;
-                    const act = actLabel(ACT_NAMED.exec(sentence.slice(end, end + 200)));
-                    const id = `${key}|${act ? (actKey(act) ?? act.toLocaleLowerCase("pl")) : ""}`;
+                    const resolved = resolve(sentence, match.index ?? 0);
+                    const settled = settledAct(resolved);
+                    const named = actLabel(ACT_NAMED.exec(sentence.slice(end, end + 200)));
+                    // Not named at it: the act the text settles (a list's, an alias's, "tej ustawy"'s), by its key.
+                    const act = named ?? settled;
+                    const source = resolved?.source;
+                    const actFrom = !named && settled && (source === "alias" || source === "list" || source === "pointer") ? source : undefined;
+                    const id = `${key}|${settled ?? actAfter(sentence.slice(end, end + 160)) ?? named?.toLocaleLowerCase("pl") ?? ""}`;
+                    // The fullest name the ruling gives the act ("ustawy z dnia ... Prawo o ..." over "p.s.a.").
+                    if (named && settled && named.length > (nameOf.get(settled)?.length ?? 0))
+                        nameOf.set(settled, named);
                     const held = provisions.get(id);
                     if (held) {
                         if (KIND_RANK[kind] > KIND_RANK[held.kind])
@@ -394,7 +429,10 @@ export function outgoingReferences(text, court = "", ownSignatures = [], limit =
                         truncated = true;
                         continue;
                     }
-                    provisions.set(id, { provision: provisionLabel(key), act, kind, ...(change ? { change } : {}), own: isOwn, sentence: quote });
+                    const item = { provision: provisionLabel(key), act, ...(actFrom ? { actFrom } : {}), kind, ...(change ? { change } : {}), own: isOwn, sentence: quote };
+                    if (!named && settled)
+                        settledKeys.set(item, settled);
+                    provisions.set(id, item);
                 }
             }
             for (const { signature, court: kind } of signaturesIn(sentence)) {
@@ -419,10 +457,17 @@ export function outgoingReferences(text, court = "", ownSignatures = [], limit =
     }
     else
         scan(sections.reasoning ?? text, false);
+    for (const [item, settled] of settledKeys)
+        item.act = nameOf.get(settled) ?? item.act;
+    // One entry per act, under its fullest name, whichever way each provision writes it.
     const acts = new Map();
-    for (const item of provisions.values())
-        if (item.act)
-            acts.set(item.act, (acts.get(item.act) ?? 0) + 1);
+    for (const item of provisions.values()) {
+        if (!item.act)
+            continue;
+        const settled = actQueryKey(item.act);
+        const name = (settled && nameOf.get(settled)) || item.act;
+        acts.set(name, (acts.get(name) ?? 0) + 1);
+    }
     return {
         provisions: [...provisions.values()],
         acts: [...acts.entries()].sort((a, b) => b[1] - a[1]).map(([act, count]) => ({ act, provisions: count })),

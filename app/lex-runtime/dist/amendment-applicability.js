@@ -1,4 +1,5 @@
 import { withEliMirror } from "./eli/eli-mirror.js";
+import { isoDate, monthNumber } from "./polish-dates.js";
 function text(value) {
     return typeof value === "string"
         ? value.trim()
@@ -41,10 +42,6 @@ function earliest(values) {
         .filter(Boolean)
         .sort()[0];
 }
-const MONTHS = {
-    stycznia: "01", lutego: "02", marca: "03", kwietnia: "04", maja: "05", czerwca: "06",
-    lipca: "07", sierpnia: "08", września: "09", października: "10", listopada: "11", grudnia: "12"
-};
 /**
  * The staged entry into force ELI writes in an act's comments: one item per date, the units
  * it names ("1) art. 1 pkt 2 lit. a, pkt 46 i 53 … wchodzą w życie z dniem 21 kwietnia 2026 r.;").
@@ -56,10 +53,10 @@ export function entryStages(comments) {
     const stages = [];
     const item = /(?:^|\n|;)\s*(?:\d{1,2}\)\s*)?([^;\n]*?)\s+wchodz\p{L}*\s+w\s+życie\s+z\s+dniem\s+(\d{1,2})\s+(\p{L}+)\s+(\d{4})/gu;
     for (const match of value.matchAll(item)) {
-        const month = MONTHS[match[3].toLocaleLowerCase("pl")];
-        if (!month || !/\bart\./u.test(match[1]))
+        const date = isoDate(match[4], monthNumber(match[3]) ?? 0, match[2]);
+        if (!date || !/\bart\./u.test(match[1]))
             continue;
-        stages.push({ date: `${match[4]}-${month}-${match[2].padStart(2, "0")}`, units: match[1].trim() });
+        stages.push({ date, units: match[1].trim() });
     }
     return stages;
 }

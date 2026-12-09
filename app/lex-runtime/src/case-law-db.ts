@@ -90,6 +90,8 @@ export type ProvisionLine = {
   mostCited: Array<{ signature: string; court: string; date: string | null; cardUrl: string | null; citedBy: number }>;
 };
 
+const PROVISION_INDEX_VERSION = 4;
+
 export class CaseLawDatabase {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
@@ -115,12 +117,12 @@ export class CaseLawDatabase {
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
     `);
-    // The index learnt whether a sentence says the provision was amended or repealed (2026-12):
-    // a database indexed before has its provisions indexed again, in parts, by backfillProvisions.
+    // The provision index is rebuilt (in parts, by backfillProvisions) when what it reads changes:
+    // 2 = amended/repealed per sentence, 3 = one act key for abbreviation and name (act-identity.ts).
     const columns = (this.db.prepare("PRAGMA table_info(provisions)").all() as Array<{ name: string }>).map((column) => column.name);
-    if (!columns.includes("change")) {
-      this.db.exec("ALTER TABLE provisions ADD COLUMN change TEXT NOT NULL DEFAULT ''; DELETE FROM provisions_done;");
-    }
+    if (!columns.includes("change")) this.db.exec("ALTER TABLE provisions ADD COLUMN change TEXT NOT NULL DEFAULT ''");
+    const version = (this.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
+    if (version < PROVISION_INDEX_VERSION) this.db.exec(`DELETE FROM provisions_done; PRAGMA user_version = ${PROVISION_INDEX_VERSION};`);
     let fts = true;
     try {
       this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(id UNINDEXED, signatures, keywords, summary, text, tokenize = "unicode61 remove_diacritics 2");`);

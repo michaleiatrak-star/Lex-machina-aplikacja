@@ -1,40 +1,25 @@
 import type { NormalizedToolCall, NormalizedToolResult } from "./providers/types.js";
 import type { VerificationRecord } from "./verification-ledger.js";
+import { isoDate, monthNumber } from "./polish-dates.js";
 
 // PRAWO-HARDGATE KROK 4: „Sprawdź datę »stan na dzień« — czy obowiązuje w dacie zdarzenia?”
 // Przepisy zweryfikowane w brzmieniu aktualnym aplikacja sprawdza także na dzień
 // zdarzenia z pytania (Sejm ELI, asOf) i porównuje brzmienie. Wynik trafia do rejestru
 // ścieżki obowiązkowej; znaczniki w odpowiedzi się nie zmieniają (hierarchia zamknięta).
 
-const MONTHS: Record<string, string> = {
-  stycznia: "01",
-  lutego: "02",
-  marca: "03",
-  kwietnia: "04",
-  maja: "05",
-  czerwca: "06",
-  lipca: "07",
-  sierpnia: "08",
-  września: "09",
-  października: "10",
-  listopada: "11",
-  grudnia: "12"
-};
 const DATE =
-  /\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4})|(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(\d{4}))\b/giu;
+  /\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})[./](\d{1,2})[./](\d{4})|(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrze[sś]nia|pa[zź]dziernika|listopada|grudnia)\s+(\d{4}))\b/giu;
 // Ta sama data jako fragment innego wzorca (bez grup przechwytujących).
 export const POLISH_DATE_SOURCE =
-  "\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}\\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\\s+\\d{4}";
+  "\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[./]\\d{1,2}[./]\\d{4}|\\d{1,2}\\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrze[sś]nia|pa[zź]dziernika|listopada|grudnia)\\s+\\d{4}";
 
 function isoFromMatch(match: RegExpMatchArray): string | null {
   const [year, month, day] = match[1]
     ? [match[1], match[2]!, match[3]!]
     : match[6]
       ? [match[6], match[5]!, match[4]!]
-      : [match[9]!, MONTHS[match[8]!.toLocaleLowerCase("pl")]!, match[7]!];
-  const iso = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-  const parsed = new Date(`${iso}T00:00:00Z`);
-  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== iso ? null : iso;
+      : [match[9]!, String(monthNumber(match[8]!) ?? 0), match[7]!];
+  return isoDate(year, month, day);
 }
 
 /** "2023-05-01", "01.05.2023", "1 maja 2023" -> "2023-05-01"; inna wartość albo zła data: null. */

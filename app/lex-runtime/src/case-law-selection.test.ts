@@ -101,7 +101,9 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
     expect(provisionKey("art. 5 § 2")).toBe("5 par 2 ");
     expect(provisionKey("16 ust. 1")).toBeNull();
     expect(actKey("u.p.d.o.p.")).toBe("updop");
-    expect(actKey("ustawa o CIT")).toBeNull();
+    // One key for the abbreviation and the name (act-identity.ts).
+    expect(actKey("ustawa o CIT")).toBe("updop");
+    expect(actKey("tej ustawy")).toBeNull();
     const entries = provisionIndexEntries(NSA, COURT);
     const find = (key: string, act: string | null) => entries.find((entry) => entry.key === key && entry.act === act);
     expect(find("16 ust 1 pkt 4 ", "updop")).toMatchObject({ kind: "interprets", own: true });

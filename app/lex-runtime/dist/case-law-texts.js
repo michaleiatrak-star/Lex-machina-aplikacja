@@ -232,7 +232,7 @@ export function caseLawForProvision(input) {
         ...(line ? { line } : {}),
         instruction: "Rulings of the server's database naming this provision, newest first. kinds is read from the sentence that names it: questions (legal or preliminary question), interprets (meaning of the provision), applies (basis of the decision or its premises), cites (mentioned). " +
             "Only inOwnReasoning=true references (the court's own reasoning or operative part) are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
-            (line ? "line counts decisions from the index (act only when given as an abbreviation such as u.p.d.o.p.): use it to say whether a view is settled, not as a citation; mostCited counts citations by other held decisions only. " : "") +
+            (line ? "line counts decisions from the index (act given by its abbreviation or name, e.g. u.p.d.o.p. or ustawa o podatku dochodowym od osób prawnych): use it to say whether a view is settled, not as a citation; mostCited counts citations by other held decisions only. " : "") +
             (complete ? "" : "The database is still being indexed: counts may be incomplete. ") +
             "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists." +
             (hits.some((hit) => "origin" in hit) ? ` ${COPY_NOTE}` : "")

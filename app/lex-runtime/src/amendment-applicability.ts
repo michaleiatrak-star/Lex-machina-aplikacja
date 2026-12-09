@@ -3,6 +3,7 @@ import type {
   TemporalAmendment
 } from "./temporal-source-freshness.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
+import { isoDate, monthNumber } from "./polish-dates.js";
 
 export type AmendmentApplicabilityStatus =
   | "FUTURE"
@@ -107,10 +108,6 @@ function earliest(
 }
 
 
-const MONTHS: Record<string, string> = {
-  stycznia: "01", lutego: "02", marca: "03", kwietnia: "04", maja: "05", czerwca: "06",
-  lipca: "07", sierpnia: "08", września: "09", października: "10", listopada: "11", grudnia: "12"
-};
 
 /**
  * The staged entry into force ELI writes in an act's comments: one item per date, the units
@@ -122,9 +119,9 @@ export function entryStages(comments: unknown): EntryStage[] {
   const stages: EntryStage[] = [];
   const item = /(?:^|\n|;)\s*(?:\d{1,2}\)\s*)?([^;\n]*?)\s+wchodz\p{L}*\s+w\s+życie\s+z\s+dniem\s+(\d{1,2})\s+(\p{L}+)\s+(\d{4})/gu;
   for (const match of value.matchAll(item)) {
-    const month = MONTHS[match[3]!.toLocaleLowerCase("pl")];
-    if (!month || !/\bart\./u.test(match[1]!)) continue;
-    stages.push({ date: `${match[4]}-${month}-${match[2]!.padStart(2, "0")}`, units: match[1]!.trim() });
+    const date = isoDate(match[4]!, monthNumber(match[3]!) ?? 0, match[2]!);
+    if (!date || !/\bart\./u.test(match[1]!)) continue;
+    stages.push({ date, units: match[1]!.trim() });
   }
   return stages;
 }

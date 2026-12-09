@@ -7,6 +7,7 @@
 // ([PII:PERSON:0001]) are the same in every turn, so the register never names a person and never
 // mixes two people up. Each entry keeps its document and chunk, and a chunk read again replaces
 // what it gave before (a document read in parts fills the register part by part).
+import { datesIn as allDates } from "./polish-dates.js";
 export const REGISTER_LIMITS = { documents: 200, participants: 200, events: 400, facts: 600, text: 320 };
 const fold = (text) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ł/gu, "l");
 const TOKEN = /\[PII:(PERSON|FIRM|ORG|ORGANIZATION|COMPANY|INSTITUTION):(\d{4})(?:\|[A-Z]{2,4})?\]/gu;
@@ -66,40 +67,9 @@ function rolesNear(text, at, end) {
     return [...found];
 }
 // Dates in the forms the documents use: 15 marca 2025 r., 15.03.2025, 2025-03-15; a month and a year.
-const MONTHS = {
-    styczni: 1, stycz: 1, lut: 2, marc: 3, kwietni: 4, maj: 5, czerw: 6, lip: 7, sierpni: 8, wrzesni: 9, pazdziernik: 10, listopad: 11, grudni: 12
-};
-const WORD_DATE = /(?<!\d)(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrzesnia|września|pazdziernika|października|listopada|grudnia)\s+(\d{4})/giu;
-const NUMERIC_DATE = /(?<![\d.])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\d])/gu;
-const ISO_DATE = /(?<!\d)(\d{4})-(\d{2})-(\d{2})(?!\d)/gu;
-function monthOf(word) {
-    const folded = fold(word);
-    for (const [stem, value] of Object.entries(MONTHS))
-        if (folded.startsWith(stem))
-            return value;
-    return null;
-}
-const iso = (year, month, day) => month >= 1 && month <= 12 && day >= 1 && day <= 31 && year >= 1900 && year <= 2100
-    ? `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
-    : null;
+/** The dates of a sentence (yyyy-mm-dd, 1900-2100), in the order written. */
 export function datesIn(sentence) {
-    const dates = new Set();
-    for (const match of sentence.matchAll(WORD_DATE)) {
-        const value = iso(Number(match[3]), monthOf(match[2]) ?? 0, Number(match[1]));
-        if (value)
-            dates.add(value);
-    }
-    for (const match of sentence.matchAll(NUMERIC_DATE)) {
-        const value = iso(Number(match[3]), Number(match[2]), Number(match[1]));
-        if (value)
-            dates.add(value);
-    }
-    for (const match of sentence.matchAll(ISO_DATE)) {
-        const value = iso(Number(match[1]), Number(match[2]), Number(match[3]));
-        if (value)
-            dates.add(value);
-    }
-    return [...dates];
+    return [...new Set(allDates(sentence).filter((date) => date >= "1900" && date < "2101"))];
 }
 // A sentence that only carries the document's date or a signature line is no event of the case.
 const NO_EVENT = /^(?:sygn\.|dnia\s+\d|warszawa|krakow|lodz|poznan|wroclaw|gdansk|\[strona|dziennik ustaw)|wyrok w imieniu|protokol rozprawy z dnia\s+\d+\s+\w+\s+\d{4}\s*r?\.?$/u;

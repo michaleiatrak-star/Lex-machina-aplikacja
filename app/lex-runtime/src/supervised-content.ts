@@ -1,6 +1,7 @@
 // What the application checks in the answer itself, besides the gates: the causal method on a
 // causal question, and the case's timeline (given to the model before the conversation: an API
 // model keeps nothing between calls) when the request concerns the course of events.
+import { datesIn } from "./polish-dates.js";
 
 export const CAUSAL_RESOURCE = "shared/MOD-GRAF-PRZYCZYNOWY.md";
 
@@ -16,24 +17,9 @@ const CAUSAL_METHOD =
 const TEMPORAL_REQUEST =
   /(?<![\p{L}])(?:kiedy|termin\p{L}*|przedawni\p{L}*|chronolog\p{L}*|oś\s+czasu|osi\s+czasu|kolejnoś\p{L}*|przebieg\p{L}*|zdarze\p{L}*|przeanalizuj|analiz\p{L}*|pozew|pozw\p{L}*|odpowied\p{L}*|apelacj\p{L}*|pism\p{L}*|szans\p{L}*)(?![\p{L}])/iu;
 
-const MONTHS: Record<string, number> = {
-  stycznia: 1, lutego: 2, marca: 3, kwietnia: 4, maja: 5, czerwca: 6, lipca: 7, sierpnia: 8,
-  wrzesnia: 9, września: 9, pazdziernika: 10, października: 10, listopada: 11, grudnia: 12
-};
 
 /** Dates in a text as yyyy-mm-dd (numeric d.m.yyyy, ISO and Polish month names). */
-export function isoDates(text: string): Set<string> {
-  const found = new Set<string>();
-  const add = (year: number, month: number, day: number) => {
-    if (month >= 1 && month <= 12 && day >= 1 && day <= 31) found.add(`${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
-  };
-  for (const match of text.matchAll(/(?<!\d)(\d{1,2})[.\/-](\d{1,2})[.\/-]((?:19|20)\d{2})(?!\d)/g)) add(Number(match[3]), Number(match[2]), Number(match[1]));
-  for (const match of text.matchAll(/(?<!\d)((?:19|20)\d{2})-(\d{2})-(\d{2})(?!\d)/g)) add(Number(match[1]), Number(match[2]), Number(match[3]));
-  for (const match of text.matchAll(/(?<!\d)(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|wrze[sś]nia|pa[zź]dziernika|listopada|grudnia)\s+((?:19|20)\d{2})/giu)) {
-    add(Number(match[3]), MONTHS[match[2]!.toLowerCase()] ?? 0, Number(match[1]));
-  }
-  return found;
-}
+export const isoDates = (text: string): Set<string> => new Set(datesIn(text));
 
 export type SupervisedTurn = {
   query: string;

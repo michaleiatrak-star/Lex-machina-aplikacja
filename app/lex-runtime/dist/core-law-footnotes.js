@@ -1,4 +1,5 @@
 import { SMALL_LINE_MARK } from "./pdf-text-extractor.js";
+import { isoDate, monthNumber } from "./polish-dates.js";
 // Przypisy (odnośniki) tekstu jednolitego z PDF Dz.U. i brzmienia jednostek drukowane dwa razy.
 //
 // W PDF treść odnośnika stoi na dole strony („25) W tym brzmieniu obowiązuje do wejścia w życie
@@ -152,17 +153,10 @@ export function articleFootnotes(text, footnotes) {
         .replace(LABEL_MARKER, (marker, number) => NOTE_VOCABULARY.test(footnotes[number] ?? "") ? strip(marker, number) : marker);
     return { text: cleaned.replace(/[ \t]{2,}/g, " ").replace(/ +\n/g, "\n"), notes };
 }
-const MONTHS = {
-    stycznia: 1, lutego: 2, marca: 3, kwietnia: 4, maja: 5, czerwca: 6,
-    lipca: 7, sierpnia: 8, września: 9, października: 10, listopada: 11, grudnia: 12
-};
 /** Data z „wejdzie w życie z dniem 28 października 2026 r.” (ISO); null, gdy jej nie ma. */
 export function futureDate(note) {
     const match = /[Ww]ejd(?:zie|ą) w życie z dniem (\d{1,2}) (\p{L}+) (\d{4}) r\./u.exec(note);
-    const month = match ? MONTHS[match[2].toLocaleLowerCase("pl")] : undefined;
-    if (!match || !month)
-        return null;
-    return `${match[3]}-${String(month).padStart(2, "0")}-${match[1].padStart(2, "0")}`;
+    return match ? isoDate(match[3], monthNumber(match[2]) ?? 0, match[1]) : null;
 }
 const ACT_ENTRY_CLAUSE = /któr[aey] (?:weszł[ay]|wchodzi|wchodzą|wejdzie|wejdą) w życie z dniem \d{1,2} \p{L}+ \d{4} r\./gu;
 /**
