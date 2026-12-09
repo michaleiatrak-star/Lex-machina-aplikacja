@@ -416,7 +416,8 @@ describe("czat czyta bazę serwera: źródło BAZA i pełny tekst", () => {
         db.upsert({ source: "OSD", sourceId: "K1", court: "Okręgowy Sąd Dyscyplinarny OIRP w Kielcach", courtType: "DISCIPLINARY", division: null, signatures: ["OSD 40/22"], date: "2022-11-10", kind: "orzeczenie", judges: [], keywords: [], legalBases: [], summary: null, url: "https://www.oirpkielce.pl/x/OSD_40-XI-22.pdf", modified: null }, "tajemnica zawodowa radcy prawnego naruszenie ".repeat(5), []);
         const baza = searchLocalDatabase({ source: "BAZA", query: "tajemnica zawodowa" }, "tajemnica zawodowa", 5, db);
         expect(baza?.candidates[0]).toMatchObject({ database: "OSD", sourceUrl: "https://www.oirpkielce.pl/x/OSD_40-XI-22.pdf" });
-        expect(searchLocalDatabase({ source: "BAZA", query: "tajemnica zawodowa", bases: ["NIL"] }, "tajemnica zawodowa", 5, db)).toBeNull();
+        // No hit in the base asked: NOT_FOUND with the base searched and how much of it is held (not null).
+        expect(searchLocalDatabase({ source: "BAZA", query: "tajemnica zawodowa", bases: ["NIL"] }, "tajemnica zawodowa", 5, db)).toMatchObject({ status: "NOT_FOUND", candidates: [], coverage: [{ base: "NIL", held: 0, hits: 0 }] });
         expect(searchLocalDatabase({ source: "SAOS", query: "tajemnica zawodowa" }, "tajemnica zawodowa", 5, db)).toBeNull();
         setSharedCaseLawDatabase(db);
         try {
