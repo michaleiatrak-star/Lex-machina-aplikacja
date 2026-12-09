@@ -191,3 +191,42 @@ describe("resolveActs: the act of a reference the text does not name at it", () 
     expect(acts("minimalne honorarium określone w art. 7091k.c.Omawiany przepis")).toEqual(["kc/named"]);
   });
 });
+
+describe("inferred acts: the forms and guards measured on CBOSA", () => {
+  const acts = (text: string): string[] => {
+    const refs = [...text.matchAll(/[Aa]rt\.\s*\d+[a-z]{0,3}(?:\s*(?:ust\.|§)\s*\d+[a-z]{0,3})?(?:\s*pkt\s*\d+)?/gu)];
+    return resolveActs(text, refs.map((match) => [match.index, match.index + match[0].length] as const)).map((act) => `${act.act}/${act.source}`);
+  };
+
+  it.each([
+    [" cyt. k.p.a.", "kpa"],
+    [" cytowanej Ordynacji podatkowej", "op"],
+    [" powołanego Kodeksu postępowania administracyjnego", "kpa"],
+    [" Ordynacji, a także", "op"],
+    [" Ordynacji wyborczej", null],
+    [" P.w.", "praw wodn"],
+    [" ustawy Prawo wodne", "praw wodn"],
+    [" u.P.b.", "pb"],
+    [" u.p.p.s.a.", "ppsa"],
+    [" ab inito Karty Nauczyciela", "kn"],
+    [" I Dyrektywy Rady z dnia 11 kwietnia 1967", "dyrektywa 67/227"],
+    [" ustawy z dnia [...] r. o nabywaniu nieruchomości przez cudzoziemców", "ustawa o naby nier"],
+    [" wspomnianego rozporządzenia z dnia 4 lutego 2014 r.", "rozporządzenie z 2014-02-04"],
+    [" dyrektywy horyzontalnej", "dyrektywa hory"]
+  ])("%s", (rest, key) => {
+    expect(actIdentity(rest)).toBe(key);
+  });
+
+  it("does not infer an act for a provision the words right after it give to another act", () => {
+    expect(acts("Zgodnie z art. 149 § 2 p.p.s.a. sąd orzeka o grzywnie. Organ naruszył art. 2 updr oraz art. 5 ustawy o VAT."))
+      .toEqual(["ppsa/named", "ppsa/context", "uptu/named"]);
+    expect(acts("Zgodnie z art. 90 § 1 K.k.s. zachodzi przesłanka do zastosowania art. 221 ust. 4 WKC. Dalej organ."))
+      .toEqual(["kks/named", "kks/context"]);
+  });
+
+  it("takes for a bare \"ustawy\" the statute the ruling keeps naming, not the court's statute cited in passing", () => {
+    const text = "Zgodnie z art. 2 ust. 4 ustawy - Prawo ochrony środowiska oraz art. 288 ust. 1 ustawy - Prawo ochrony środowiska, a także art. 281 ust. 1 ustawy - Prawo ochrony środowiska. "
+      + "Sąd działa na podstawie art. 1 § 1 ustawy z dnia 25 lipca 2002 r. - Prawo o ustroju sądów administracyjnych. Zgodnie z art. 284 ust. 1 ustawy podmiot wnosi opłatę.";
+    expect(acts(text).at(-1)).toBe("praw ochr środ/pointer");
+  });
+});
