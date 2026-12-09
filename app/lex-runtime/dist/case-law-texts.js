@@ -2,7 +2,7 @@ import { signatureKey } from "./signature-key.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { interpretationSubject } from "./interpretation-subject.js";
-import { actKey, outgoingReferences, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE } from "./case-law-selection.js";
+import { actKey, DEPARTS, rulingOutcome, outgoingReferences, decisionScope, INTERPRETATION_NOTE, INTERPRETATION_SECTIONS, interpretationSectionName, interpretationSections, provisionKey, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
 // rest read in portions by read_case_law_text (user, 2026-11-12: fragments instead of higher
@@ -181,6 +181,7 @@ export function caseLawForProvision(input) {
     const abbreviation = act ? actKey(act) : null;
     const kinds = Array.isArray(input.kinds) ? input.kinds.filter((kind) => ["questions", "interprets", "applies", "cites"].includes(String(kind))) : [];
     const changes = Array.isArray(input.changes) ? input.changes.filter((change) => change === "amended" || change === "repealed") : [];
+    const wanted = Array.isArray(input.outcomes) ? input.outcomes.filter((outcome) => outcome === "granted" || outcome === "dismissed" || outcome === "partly") : [];
     const sources = Array.isArray(input.sources) ? input.sources.map(String).filter((source) => /^[A-Z_]{2,12}$/u.test(source)) : [];
     const date = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : undefined);
     const limit = typeof input.limit === "number" ? Math.max(1, Math.min(20, Math.trunc(input.limit))) : 10;
@@ -211,17 +212,28 @@ export function caseLawForProvision(input) {
         const references = provisionReferences(text, provision, card.court, act, 4).filter((reference) => (!kinds.length || kinds.includes(reference.kind)) && (!changes.length || (reference.change !== undefined && changes.includes(reference.change))));
         if (!references.length)
             continue;
+        const outcome = INTERPRETATION_SOURCES.has(card.source) ? null : rulingOutcome(text);
+        if (wanted.length && (!outcome || !wanted.includes(outcome)))
+            continue;
+        // The court's own sentence on the provision says it departs from another view ("nie podziela poglądu").
+        const departs = references.some((reference) => reference.role === "own_reasoning" && DEPARTS.test(reference.sentence));
         hits.push({
             signature: card.signatures[0] ?? "", court: card.court, date: card.date, form: card.kind, database: card.source, cardUrl: card.url,
             ...(card.origin ? { origin: "COPY" } : {}),
             kinds: [...new Set(references.map((reference) => reference.kind))],
             ...(references.some((reference) => reference.change) ? { changes: [...new Set(references.flatMap((reference) => (reference.change ? [reference.change] : [])))] } : {}),
             inOwnReasoning: references.some((reference) => reference.role === "own_reasoning" || reference.role === "operative"),
+            ...(outcome ? { outcome } : {}),
+            ...(departs ? { departs: true } : {}),
             references: references.slice(0, 2)
         });
         if (hits.length >= limit)
             break;
     }
+    const outcomes = { granted: 0, dismissed: 0, partly: 0, unknown: 0 };
+    for (const hit of hits)
+        outcomes[hit.outcome ?? "unknown"] += 1;
+    const opposing = outcomes.granted + outcomes.partly > 0 && outcomes.dismissed > 0 || hits.some((hit) => "departs" in hit);
     const line = input.line === true ? database.provisionLine(key, { ...filters, ...(abbreviation ? { act: abbreviation } : {}), ...(kinds.length ? { kinds } : {}) }) : undefined;
     return JSON.stringify({
         status: hits.length || line?.total ? "FOUND" : "NOT_FOUND",
@@ -229,6 +241,7 @@ export function caseLawForProvision(input) {
         indexComplete: complete,
         candidatesRead: candidates.length,
         hits,
+        ...(hits.length ? { outcomes, opposing } : {}),
         ...(line ? { line } : {}),
         instruction: "Rulings of the server's database naming this provision, newest first. kinds is read from the sentence that names it: questions (legal or preliminary question), interprets (meaning of the provision), applies (basis of the decision or its premises), cites (mentioned). " +
             "Only inOwnReasoning=true references (the court's own reasoning or operative part) are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
