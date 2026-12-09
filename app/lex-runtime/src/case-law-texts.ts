@@ -1,4 +1,5 @@
-import { sharedCaseLawDatabase } from "./case-law-db.js";
+import { sharedCaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
+import { decisionScope, provisionPattern, provisionReferences, rulingSections, RULING_SECTIONS, select, SELECTION_MAX, SELECTION_NOTE, type ReferenceKind, type RulingSection } from "./case-law-selection.js";
 // Long rulings for the model, as the chat reads them: the beginning (court, composition,
 // operative part) and the passages around what the case file quotes from that ruling, with the
 // rest read in portions by read_case_law_text (user, 2026-11-12: fragments instead of higher
@@ -11,7 +12,7 @@ export const CASE_TEXT_PORTION = 15_000;
 const HEAD = 3_000;
 const WINDOW = 1_500;
 
-type Held = { signature: string; source: string; text: string };
+type Held = { signature: string; source: string; text: string; court?: string };
 const held = new Map<string, Held>();
 const key = (signature: string): string => signature.normalize("NFKC").replace(/\./gu, "").replace(/\s+/gu, " ").trim().toLocaleUpperCase("pl");
 
@@ -25,7 +26,7 @@ export function heldCaseLawText(signature: string): Held | null {
   if (entry) return entry;
   // Rulings downloaded into the server's database of official sources (case-law-sync.ts).
   const stored = sharedCaseLawDatabase()?.bySignature(signature).find((row) => row.text && row.card.source !== "SAOS");
-  return stored?.text ? { signature, source: stored.card.source, text: stored.text } : null;
+  return stored?.text ? { signature, source: stored.card.source, text: stored.text, court: stored.card.court } : null;
 }
 
 const flat = (value: string): string => value.normalize("NFKC").replace(/\s+/gu, " ").toLocaleLowerCase("pl");
@@ -84,4 +85,94 @@ export function caseTextPortion(signature: string, offset: number): string {
   const from = Math.max(0, Math.min(Math.trunc(offset) || 0, source.length));
   const to = Math.min(source.length, from + CASE_TEXT_PORTION);
   return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, offset: from, nextOffset: to < source.length ? to : null, total: source.length, text: source.slice(from, to) });
+}
+
+// ── Reading by parts (after Leksio read_document_text: section, paragraphs, find, decisionScope).
+
+const COURT_OF_SOURCE: Record<string, string> = { SN: "Sąd Najwyższy", CBOSA: "Naczelny Sąd Administracyjny", TK: "Trybunał Konstytucyjny", KIO: "Krajowa Izba Odwoławcza" };
+
+export type CaseTextSelectionInput = {
+  section?: string;
+  paragraphs?: string;
+  find?: readonly string[];
+  findMode?: string;
+  context?: number;
+  scope?: boolean;
+};
+
+/** A section, paragraph ranges or phrases of a held ruling, or its decision scope; null without a selection. */
+export function caseTextSelection(signature: string, input: CaseTextSelectionInput): string | null {
+  const find = (input.find ?? []).filter((phrase) => typeof phrase === "string" && phrase.trim().length >= 2).map((phrase) => phrase.trim().slice(0, 200)).slice(0, 8);
+  if (!input.section && !input.paragraphs && !find.length && !input.scope) return null;
+  const entry = heldCaseLawText(signature);
+  if (!entry) return caseTextPortion(signature, 0);
+  const court = entry.court ?? COURT_OF_SOURCE[entry.source] ?? "";
+  if (input.scope) {
+    return JSON.stringify({ status: "OK", signature: entry.signature, source: entry.source, decisionScope: decisionScope(entry.text, court) });
+  }
+  const sections = rulingSections(entry.text, court);
+  const name = (RULING_SECTIONS as readonly string[]).includes(input.section ?? "") ? (input.section as RulingSection) : "whole";
+  const body = sections[name];
+  const authorship = { boundaryParagraph: sections.boundaryParagraph, attributed: sections.boundaryParagraph !== null };
+  if (!body) {
+    return JSON.stringify({
+      status: "NO_SECTION", signature: entry.signature, section: name, ...authorship,
+      instruction: name === "own_reasoning" && sections.reasoning
+        ? "The reasoning has no explicit boundary of the court's own considerations: everything is in section=unattributed; do not present any of it as the court's holding without reading it."
+        : "The text has no such section (no heading); read section=whole or by phrases."
+    });
+  }
+  const mode = input.findMode === "normalized" ? "normalized" : "exact";
+  const selection = input.paragraphs || find.length
+    ? select(body, { ...(input.paragraphs ? { paragraphs: input.paragraphs } : {}), find, findMode: mode, ...(typeof input.context === "number" ? { context: input.context } : {}) })
+    : null;
+  const text = selection ? null : body.length > SELECTION_MAX ? body.slice(0, SELECTION_MAX) : body;
+  return JSON.stringify({
+    status: "OK", signature: entry.signature, source: entry.source, section: name, ...authorship,
+    ...(selection ? { selection } : { text, hasMore: body.length > SELECTION_MAX }),
+    note: SELECTION_NOTE
+  });
+}
+
+/**
+ * Rulings of the server's database that name a provision, each with the kind of reference
+ * (questions, interprets, applies, cites) and whether it is in the court's own reasoning (after
+ * Leksio get_provision_materials referenceKinds). Candidates come from the full-text index.
+ */
+export function caseLawForProvision(input: { provision?: unknown; act?: unknown; kinds?: unknown; sources?: unknown; from?: unknown; to?: unknown; limit?: unknown }): string {
+  const provision = typeof input.provision === "string" ? input.provision.trim().slice(0, 80) : "";
+  if (!provisionPattern(provision)) return JSON.stringify({ status: "INVALID_PROVISION", instruction: "Give the provision as art. N [ust. N | § N] [pkt N] [lit. x], e.g. art. 16 ust. 1 pkt 4." });
+  const database = sharedCaseLawDatabase();
+  if (!database) return JSON.stringify({ status: "NO_DATABASE", instruction: "The server's case-law database is not set up; use search_case_law." });
+  const act = typeof input.act === "string" && input.act.trim().length >= 2 ? input.act.trim().slice(0, 120) : undefined;
+  const kinds = Array.isArray(input.kinds) ? input.kinds.filter((kind): kind is ReferenceKind => ["questions", "interprets", "applies", "cites"].includes(String(kind))) : [];
+  const sources = Array.isArray(input.sources) ? input.sources.map(String).filter((source) => /^[A-Z_]{2,12}$/u.test(source)) as CaseLawSource[] : [];
+  const date = (value: unknown): string | undefined => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) ? value : undefined);
+  const limit = typeof input.limit === "number" ? Math.max(1, Math.min(20, Math.trunc(input.limit))) : 10;
+  const from = date(input.from);
+  const to = date(input.to);
+  const candidates = database.withProvision(provision, { ...(sources.length ? { sources } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), limit: 120 });
+  const hits = [];
+  for (const { card, text } of candidates) {
+    if (!text || card.source === "SAOS" || !card.url) continue;
+    const references = provisionReferences(text, provision, card.court, act, 4).filter((reference) => !kinds.length || kinds.includes(reference.kind));
+    if (!references.length) continue;
+    hits.push({
+      signature: card.signatures[0] ?? "", court: card.court, date: card.date, form: card.kind, database: card.source, cardUrl: card.url,
+      kinds: [...new Set(references.map((reference) => reference.kind))],
+      inOwnReasoning: references.some((reference) => reference.role === "own_reasoning"),
+      references: references.slice(0, 2)
+    });
+    if (hits.length >= limit) break;
+  }
+  return JSON.stringify({
+    status: hits.length ? "FOUND" : "NOT_FOUND",
+    provision, ...(act ? { act } : {}),
+    candidatesRead: candidates.length,
+    hits,
+    instruction:
+      "Rulings of the server's database naming this provision, newest first. kinds is read from the sentence that names it: questions (legal or preliminary question), interprets (meaning of the provision), applies (basis of the decision or its premises), cites (mentioned). " +
+      "Only inOwnReasoning=true references are the deciding court's position; others may be a party's or lower court's view. Without act, the same article number of another act may match: check the act in the sentence. " +
+      "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists."
+  });
 }

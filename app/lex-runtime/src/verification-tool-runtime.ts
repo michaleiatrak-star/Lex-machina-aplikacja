@@ -3,7 +3,7 @@ import { semanticIds } from "./case-law-semantic.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
-import { caseTextExcerpt, caseTextPortion, holdCaseLawText } from "./case-law-texts.js";
+import { caseLawForProvision, caseTextExcerpt, caseTextPortion, caseTextSelection, holdCaseLawText } from "./case-law-texts.js";
 import { MAX_EVIDENCE_CHARS } from "./legal-source-verifier.js";
 import { caseLawRepository } from "./case-law-store.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
@@ -320,14 +320,47 @@ const CASE_TEXT_TOOL_SCHEMA: NormalizedToolSchema = {
     name: CASE_TEXT_TOOL_NAME,
     description:
       "Read further portions of a ruling whose text the application fetched in this session (SN after verify_case_reference, SAOS, the WSD portal or a hit of search_case_law source=BAZA), " +
-      "when the excerpt you got is shortened ('[… doczytaj read_case_law_text z offset=N …]'). Returns about 15 000 characters from offset and nextOffset.",
+      "when the excerpt you got is shortened ('[… doczytaj read_case_law_text z offset=N …]'). Returns about 15 000 characters from offset and nextOffset. " +
+      "Or read by parts: section (operative, reasoning, dissent; the reasoning by author at an explicit boundary such as 'Sąd Najwyższy zważył': own_reasoning = the deciding court, lower_court, party_arguments, unattributed), " +
+      "paragraphs ('12-20,35') and find (literal phrases with neighbouring paragraphs; excerpts with gapBefore), or scope=true for the operative part and the limits of review the court states. Cite the court's holding only from own_reasoning.",
     parameters: {
       type: "object",
       additionalProperties: false,
       required: ["signature"],
       properties: {
         signature: { type: "string", description: "Signature as in the excerpt, e.g. SDI 9/12." },
-        offset: { type: "number", description: "Character offset to read from (0 = the beginning)." }
+        offset: { type: "number", description: "Character offset to read from (0 = the beginning)." },
+        section: { type: "string", enum: ["operative", "reasoning", "dissent", "own_reasoning", "lower_court", "party_arguments", "unattributed", "whole"], description: "Only this section of the ruling." },
+        paragraphs: { type: "string", description: "Paragraph ranges of the section, e.g. 12-20,35." },
+        find: { type: "array", maxItems: 8, items: { type: "string" }, description: "Literal phrases; returns the paragraphs with a hit and their neighbours, e.g. [\"art. 16 ust. 1\", \"odwet\"]." },
+        findMode: { type: "string", enum: ["exact", "normalized"], description: "normalized ignores spacing, quotes, hyphens, line-end hyphenation and punctuation." },
+        context: { type: "number", description: "Neighbouring paragraphs around a hit (0-5, default 1)." },
+        scope: { type: "boolean", description: "The operative part and the limits of review stated in the court's own reasoning." }
+      }
+    }
+  }
+};
+
+const CASE_PROVISION_TOOL_NAME = "case_law_for_provision";
+const CASE_PROVISION_TOOL_SCHEMA: NormalizedToolSchema = {
+  type: "function",
+  function: {
+    name: CASE_PROVISION_TOOL_NAME,
+    description:
+      "Rulings of the server's database of official sources that name a provision (e.g. art. 16 ust. 1 pkt 4), newest first, each with the kind of reference read from its sentence " +
+      "(questions, interprets, applies, cites) and whether it is in the deciding court's own reasoning. Works offline. Give act (its name or abbreviation as rulings write it, e.g. 'u.p.d.o.p.', 'k.c.') to exclude the same article of other acts.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      required: ["provision"],
+      properties: {
+        provision: { type: "string", description: "art. N [ust. N | § N] [pkt N] [lit. x]" },
+        act: { type: "string", description: "Name or abbreviation of the act that the sentence naming the provision must contain." },
+        kinds: { type: "array", items: { type: "string", enum: ["questions", "interprets", "applies", "cites"] }, description: "Only these kinds of reference." },
+        sources: { type: "array", items: { type: "string" }, description: "Databases, e.g. [\"CBOSA\", \"SN\", \"SP\", \"EUREKA\"]." },
+        from: { type: "string", description: "Decisions from this date (YYYY-MM-DD)." },
+        to: { type: "string", description: "Decisions until this date (YYYY-MM-DD)." },
+        limit: { type: "number", description: "Most rulings (1-20, default 10)." }
       }
     }
   }
@@ -1631,7 +1664,7 @@ export class LegalVerificationToolRuntime {
   }
 
   schemas(): NormalizedToolSchema[] {
-    if (this.offline) return [TOOL_SCHEMA, CASE_LIBRARY_TOOL_SCHEMA, CASE_TEXT_TOOL_SCHEMA];
+    if (this.offline) return [TOOL_SCHEMA, CASE_LIBRARY_TOOL_SCHEMA, CASE_TEXT_TOOL_SCHEMA, CASE_PROVISION_TOOL_SCHEMA];
     return [
       TOOL_SCHEMA,
       INTERPRETATION_TOOL_SCHEMA,
@@ -1641,6 +1674,7 @@ export class LegalVerificationToolRuntime {
       CASE_QUOTE_TOOL_SCHEMA,
       CASE_PROPOSITION_TOOL_SCHEMA,
       CASE_TEXT_TOOL_SCHEMA,
+      CASE_PROVISION_TOOL_SCHEMA,
       CURRENCY_TOOL_SCHEMA
     ];
   }
@@ -2056,7 +2090,7 @@ export class LegalVerificationToolRuntime {
     // one after another: 3 provisions took 34–48 s.
     const ran = new Map((await runConcurrently(fresh, VERIFICATION_CONCURRENCY, (call) => this.timedFresh(call))).flat().map((result) => [result.tool_use_id, result.content] as const));
     const now = new Map<string, string>();
-    const caseLawTools = new Set([CASE_SEARCH_TOOL_NAME, CASE_LIBRARY_TOOL_NAME, CASE_TEXT_TOOL_NAME, CASE_TOOL_NAME]);
+    const caseLawTools = new Set([CASE_SEARCH_TOOL_NAME, CASE_LIBRARY_TOOL_NAME, CASE_TEXT_TOOL_NAME, CASE_TOOL_NAME, CASE_PROVISION_TOOL_NAME]);
     for (const call of fresh) {
       const raw = ran.get(call.id) ?? "";
       // A WSA judgment found anywhere carries what NSA did with it (local CBOSA database).
@@ -2079,7 +2113,7 @@ export class LegalVerificationToolRuntime {
     const results: NormalizedToolResult[] = [];
 
     for (const call of calls) {
-      if (this.offline && call.name !== CASE_LIBRARY_TOOL_NAME && call.name !== TOOL_NAME && call.name !== CASE_TEXT_TOOL_NAME) {
+      if (this.offline && call.name !== CASE_LIBRARY_TOOL_NAME && call.name !== TOOL_NAME && call.name !== CASE_TEXT_TOOL_NAME && call.name !== CASE_PROVISION_TOOL_NAME) {
         this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: call.name, capability: "network", decision: "DENY", reason: "OFFLINE_MODE" });
         results.push({ tool_use_id: call.id, content: JSON.stringify({ status: "OUT_OF_SCOPE", error: "OFFLINE_MODE", note: OFFLINE_NOTE }) });
         continue;
@@ -2331,7 +2365,20 @@ export class LegalVerificationToolRuntime {
       }
 
       if (call.name === CASE_TEXT_TOOL_NAME) {
-        results.push({ tool_use_id: call.id, content: caseTextPortion(String(call.input.signature ?? ""), Number(call.input.offset ?? 0)) });
+        const signature = String(call.input.signature ?? "");
+        const selection = caseTextSelection(signature, {
+          ...(typeof call.input.section === "string" ? { section: call.input.section } : {}),
+          ...(typeof call.input.paragraphs === "string" ? { paragraphs: call.input.paragraphs } : {}),
+          ...(Array.isArray(call.input.find) ? { find: call.input.find.map(String) } : {}),
+          ...(typeof call.input.findMode === "string" ? { findMode: call.input.findMode } : {}),
+          ...(typeof call.input.context === "number" ? { context: call.input.context } : {}),
+          ...(call.input.scope === true ? { scope: true } : {})
+        });
+        results.push({ tool_use_id: call.id, content: selection ?? caseTextPortion(signature, Number(call.input.offset ?? 0)) });
+        continue;
+      }
+      if (call.name === CASE_PROVISION_TOOL_NAME) {
+        results.push({ tool_use_id: call.id, content: caseLawForProvision(call.input) });
         continue;
       }
       if (call.name === CASE_TOOL_NAME) {

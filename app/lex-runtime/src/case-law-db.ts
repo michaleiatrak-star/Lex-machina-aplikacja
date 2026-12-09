@@ -184,6 +184,28 @@ export class CaseLawDatabase {
     }
   }
 
+  /**
+   * Documents whose text names a provision ("art. 16 ust. 1 pkt 4"), newest first: an FTS5 phrase
+   * on the text column (indexed, so it answers on a large database), at most `limit` with their text.
+   */
+  withProvision(provision: string, options: { sources?: readonly CaseLawSource[]; from?: string; to?: string; limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
+    const tokens = provision.normalize("NFKC").toLocaleLowerCase("pl").replace(/[^\p{L}\d]+/gu, " ").trim();
+    if (!/^art \d/u.test(tokens)) return [];
+    const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+    const where: string[] = ["d.text IS NOT NULL"];
+    const args: Array<string | number> = [];
+    if (options.sources?.length) {
+      where.push(`d.source IN (${options.sources.map(() => "?").join(",")})`);
+      args.push(...options.sources);
+    }
+    if (options.from) { where.push("d.date >= ?"); args.push(options.from); }
+    if (options.to) { where.push("d.date <= ?"); args.push(options.to); }
+    const rows = this.fts
+      ? (this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`text : "${tokens}"`, ...args, limit) as Array<{ card: string; text: string | null }>)
+      : (this.db.prepare(`SELECT d.card, d.text FROM documents d WHERE d.text LIKE ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`%art. ${tokens.split(" ")[1]}%`, ...args, limit) as Array<{ card: string; text: string | null }>);
+    return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
+  }
+
   /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
   search(query: string, limit = 20): CaseLawCard[] {
     if (this.fts) {

@@ -149,6 +149,34 @@ export class CaseLawDatabase {
             yield { id: row.id, passage: Array.from(passage.replace(/\s+/gu, " ")).slice(0, 2000).join("") };
         }
     }
+    /**
+     * Documents whose text names a provision ("art. 16 ust. 1 pkt 4"), newest first: an FTS5 phrase
+     * on the text column (indexed, so it answers on a large database), at most `limit` with their text.
+     */
+    withProvision(provision, options = {}) {
+        const tokens = provision.normalize("NFKC").toLocaleLowerCase("pl").replace(/[^\p{L}\d]+/gu, " ").trim();
+        if (!/^art \d/u.test(tokens))
+            return [];
+        const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+        const where = ["d.text IS NOT NULL"];
+        const args = [];
+        if (options.sources?.length) {
+            where.push(`d.source IN (${options.sources.map(() => "?").join(",")})`);
+            args.push(...options.sources);
+        }
+        if (options.from) {
+            where.push("d.date >= ?");
+            args.push(options.from);
+        }
+        if (options.to) {
+            where.push("d.date <= ?");
+            args.push(options.to);
+        }
+        const rows = this.fts
+            ? this.db.prepare(`SELECT d.card, d.text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`text : "${tokens}"`, ...args, limit)
+            : this.db.prepare(`SELECT d.card, d.text FROM documents d WHERE d.text LIKE ? AND ${where.join(" AND ")} ORDER BY d.date DESC LIMIT ?`).all(`%art. ${tokens.split(" ")[1]}%`, ...args, limit);
+        return rows.map((row) => ({ card: JSON.parse(row.card), text: row.text }));
+    }
     /** Full-text search over cards and texts (FTS5; without it, signatures and keywords only). */
     search(query, limit = 20) {
         if (this.fts) {
