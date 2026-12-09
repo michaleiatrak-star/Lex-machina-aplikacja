@@ -1,5 +1,6 @@
 import { semanticIds } from "./case-law-semantic.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
+import { interpretationSubject, taxMatches } from "./interpretation-subject.js";
 import { COPY_NOTE } from "./case-law-copies.js";
 import { supremeCourtSearch } from "./case-law-verifier.js";
 export const CASE_LAW_SEARCH_HOSTS = [
@@ -342,7 +343,29 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
         ...(local.exclude?.length ? { exclude: local.exclude } : {}),
         ...(local.newest ? { newest: true } : {})
     };
-    const cards = (byMeaning.length ? database.searchHybrid(query, limit * 3, byMeaning, filters) : database.search(query, limit * 3, filters)).filter((card) => asked.includes(card.source) && card.url).slice(0, limit);
+    const offset = Math.max(0, Math.floor(local.offset ?? 0));
+    const window = limit * 3;
+    const rows = byMeaning.length ? database.searchHybrid(query, window, byMeaning, { ...filters, offset }) : database.search(query, window, { ...filters, offset });
+    // What a tax interpretation is about, from its text; with local.tax an explicit other tax drops it (unknown stays).
+    const subjects = new Map();
+    const eureka = rows.filter((card) => card.source === "EUREKA").map((card) => card.id);
+    if (eureka.length)
+        for (const [id, text] of database.texts(eureka))
+            subjects.set(id, interpretationSubject(text, rows.find((card) => card.id === id)?.summary ?? ""));
+    const cards = [];
+    let consumed = 0;
+    for (const card of rows) {
+        if (cards.length >= limit)
+            break;
+        consumed += 1;
+        if (!asked.includes(card.source) || !card.url)
+            continue;
+        const subject = subjects.get(card.id);
+        if (local.tax && subject && !taxMatches(subject, local.tax))
+            continue;
+        cards.push(card);
+    }
+    const nextOffset = consumed < rows.length || rows.length === window ? offset + consumed : undefined;
     if (!cards.length)
         return null;
     return {
@@ -360,9 +383,11 @@ export function searchLocalDatabase(request, query, limit, database = sharedCase
             ...(request.source === "BAZA" ? { database: card.source } : {}),
             ...(card.match ? { match: card.match === "all_words" ? "ALL_WORDS" : "BY_MEANING" } : {}),
             ...(card.origin ? { origin: "COPY" } : {}),
+            ...(subjects.has(card.id) ? { tax: subjects.get(card.id).taxes, applicant: subjects.get(card.id).applicant } : {}),
             contentScope: "DISCOVERY"
         })),
         reason: "LOCAL_DATABASE",
+        ...(nextOffset !== undefined ? { nextOffset } : {}),
         ...(cards.some((card) => card.match === "by_meaning") || cards.some((card) => card.origin)
             ? { note: [cards.some((card) => card.match === "by_meaning") ? BY_MEANING_NOTE : "", cards.some((card) => card.origin) ? COPY_NOTE : ""].filter(Boolean).join(" ") }
             : {})
