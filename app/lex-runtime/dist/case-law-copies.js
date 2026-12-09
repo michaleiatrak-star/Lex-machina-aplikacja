@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import { parquetMetadataAsync, parquetReadObjects } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
+import { isoDate, monthNumber } from "./polish-dates.js";
 const str = (value) => (typeof value === "string" && value.trim() ? value.trim() : null);
 /** A text field that the copy sometimes holds as a JSON list ('["teza"]', EUREKA copy 2026-12-09). */
 const textOf = (value) => {
@@ -119,7 +120,48 @@ export const EUREKA_COPY = {
         };
     }
 };
-export const COPY_SETS = { SP: SP_COPY, CBOSA: CBOSA_COPY, EUREKA: EUREKA_COPY };
+const KIO_KINDS = /^(wyrok|postanowienie|uchwała)/iu;
+/** "z dnia 16 grudnia 2015 r." at the head of a ruling (the copy's card has no date for about 5% of them). */
+function headDate(text) {
+    const head = /z\s+dnia\s+(\d{1,2})\s+(\p{L}+)\s+(\d{4})/u.exec((text ?? "").slice(0, 600));
+    const month = head ? monthNumber(head[2]) : null;
+    return head && month ? isoDate(head[3], month, head[1]) : null;
+}
+/**
+ * PiotrSty/uzp-orzeczenia-pl: the UZP search service (orzeczenia.uzp.gov.pl), the base the KIO
+ * source reads. Its rows carry no identifier; artifacts/attribution.jsonl gives each one the
+ * service's document number (doc_id = /Home/Details/<n>), signature and date. Only KIO rulings:
+ * the court rulings of that service (SO, SA, SN) are not read by the KIO source, which would never
+ * confirm them. Official documents (art. 4 pkt 2 of the Copyright Act); the copy's text comes from
+ * the PDFs with contacts and identifiers masked, so the source's own text replaces it.
+ */
+export const KIO_COPY = {
+    source: "KIO",
+    dataset: "PiotrSty/uzp-orzeczenia-pl",
+    label: "PiotrSty/uzp-orzeczenia-pl (dokumenty urzędowe, kopia wyszukiwarki orzeczeń UZP)",
+    folder: "data",
+    columns: ["id", "text"],
+    sidecar: { path: "artifacts/attribution.jsonl", key: "id" },
+    record(row, origin) {
+        if (str(row.kind) !== "KIO")
+            return null;
+        const id = row.doc_id == null ? null : String(row.doc_id);
+        const signature = str(row.signature);
+        if (!id || !/^\d+$/u.test(id) || !signature || !/^KIO\b/u.test(signature))
+            return null;
+        const dmy = /^(\d{2})-(\d{2})-(\d{4})$/u.exec(str(row.issued) ?? "");
+        const text = str(row.text);
+        return {
+            card: {
+                source: "KIO", sourceId: id, court: "Krajowa Izba Odwoławcza", courtType: "KIO", division: null, signatures: [signature],
+                date: (dmy ? isoDate(dmy[3], dmy[2], dmy[1]) : null) ?? headDate(text), kind: KIO_KINDS.exec(str(row.doc_type) ?? "")?.[1]?.toLocaleLowerCase("pl") ?? null,
+                judges: [], keywords: [], legalBases: [], summary: null, url: `https://orzeczenia.uzp.gov.pl/Home/Details/${id}`, modified: null, origin
+            },
+            text
+        };
+    }
+};
+export const COPY_SETS = { SP: SP_COPY, CBOSA: CBOSA_COPY, EUREKA: EUREKA_COPY, KIO: KIO_COPY };
 const HF = "https://huggingface.co";
 /** Free space kept on the database's disk: the copy stops below it (the sets take tens of GB). */
 export const COPY_FREE_BYTES = 20 * 1024 ** 3;
@@ -222,6 +264,34 @@ export function parquetOpener(set, fetcher, onRead) {
         };
     };
 }
+const sidecars = new Map();
+/** The set's sidecar file by its key column, read once per revision. */
+export async function copySidecar(set, revision, fetcher) {
+    const at = `${set.dataset}@${revision}`;
+    const held = sidecars.get(at);
+    if (held)
+        return held;
+    const reply = await fetcher(`${HF}/datasets/${set.dataset}/resolve/${revision}/${set.sidecar.path}`);
+    if (!reply.ok)
+        throw new Error(`COPY_SIDECAR_HTTP_${reply.status} ${set.dataset}`);
+    const rows = new Map();
+    for (const line of (await reply.text()).split("\n")) {
+        if (!line.trim())
+            continue;
+        try {
+            const row = JSON.parse(line);
+            const key = row[set.sidecar.key];
+            if (key != null)
+                rows.set(String(key), row);
+        }
+        catch {
+            // A broken line joins nothing: its row is skipped as one without an identifier.
+        }
+    }
+    sidecars.clear();
+    sidecars.set(at, rows);
+    return rows;
+}
 /**
  * Reads the copy a slice of rows at a time and stores what the database
  * does not hold yet; returns "waiting" text when the disk is too full, null otherwise.
@@ -237,6 +307,7 @@ export async function runCopy(set, step, open = parquetOpener(set, step.fetcher,
         step.db.saveState(key, state);
     }
     const origin = `hf:${set.dataset}@${state.revision.slice(0, 12)}`;
+    const joined = set.sidecar ? await copySidecar(set, state.revision, step.fetcher) : null;
     while (step.open() && state.file < state.files.length) {
         const free = step.freeBytes?.() ?? null;
         if (free !== null && free < COPY_FREE_BYTES)
@@ -246,7 +317,7 @@ export async function runCopy(set, step, open = parquetOpener(set, step.fetcher,
             step.spend();
             const to = Math.min(file.rows, state.row + (step.slice ?? COPY_SLICE));
             for (const row of await file.read(state.row, to)) {
-                const record = set.record(row, origin);
+                const record = set.record(joined ? { ...row, ...joined.get(String(row[set.sidecar.key] ?? "")) } : row, origin);
                 // Held already (read from the source, or this copy before) or held from another official base.
                 if (!record || step.db.holds(set.source, record.card.sourceId) || step.db.duplicateOf(set.source, record.card.signatures, record.card.date, record.card.kind ?? null, record.text && record.text.length > 40 ? record.text : null)) {
                     state.skipped += 1;

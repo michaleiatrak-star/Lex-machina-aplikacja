@@ -2777,7 +2777,7 @@ export function withCopy(adapter: SyncAdapter, set: CopySet | undefined = COPY_S
   };
 }
 
-export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, withCopy(kioAdapter), uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
 // A base is complete when its full pass has ended (its progress says so); one not started is not.
 setBaseCompleteness((database, base) => {
   const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);
