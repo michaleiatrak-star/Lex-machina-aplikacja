@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { CBOSA_COPY, COPY_DISK_WAITING, remoteFile, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay } from "./case-law-copies.js";
+import { CBOSA_COPY, KIO_COPY, COPY_DISK_WAITING, remoteFile, COPY_FREE_BYTES, EUREKA_COPY, SP_COPY, copyProgress, spCourt, runCopy, warsawDay } from "./case-law-copies.js";
 import { SyncContext, withCopy, spAdapter } from "./case-law-sync.js";
 const database = () => new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-copy-")));
 const now = () => new Date("2026-12-09T12:00:00Z");
@@ -184,5 +184,52 @@ describe("a copy's download: moving is not stalled (user 2026-12-09: plik 1/9, R
         const data = new Uint8Array(await file.slice(0, 6));
         expect([...data]).toEqual([1, 2, 3, 4, 5, 6]);
         expect(reads).toBeGreaterThanOrEqual(3);
+    });
+});
+describe("the UZP copy: KIO rulings joined to the service's document number (attribution.jsonl)", () => {
+    // Rows of PiotrSty/uzp-orzeczenia-pl (read 2026-12-09, texts shortened).
+    const attribution = [
+        { id: "uzp_orzeczenia_pl_1", doc_id: 1, kind: "KIO", doc_type: "wyrok", issued: "-", signature: "KIO 2650/15" },
+        { id: "uzp_orzeczenia_pl_27", doc_id: 27, kind: "KIO", doc_type: "wyrok", issued: "11-02-2016", signature: "KIO 111/16" },
+        { id: "uzp_orzeczenia_pl_7722", doc_id: 7722, kind: "SO", doc_type: "postanowienie", issued: "27-11-2013", signature: "II Ca 1/13" }
+    ];
+    const rows = [
+        { id: "uzp_orzeczenia_pl_1", text: long("Sygn. akt: KIO 2650/15\nWYROK z dnia\n\n16 grudnia 2015 r.\nKrajowa Izba Odwoławcza") },
+        { id: "uzp_orzeczenia_pl_27", text: long("Sygn. akt: KIO 111/16 WYROK z dnia 11 lutego 2016 r.") },
+        { id: "uzp_orzeczenia_pl_7722", text: long("Sygn. akt II Ca 1/13 POSTANOWIENIE") },
+        { id: "uzp_orzeczenia_pl_9", text: long("bez wpisu w attribution") }
+    ];
+    it("takes the KIO rows with the official number, signature and date; leaves the courts' rulings and rows without a record", async () => {
+        const db = database();
+        const { open } = copySource([rows]);
+        const served = [];
+        const base = copySource([rows]).fetcher;
+        const fetcher = async (url, init) => {
+            if (url.endsWith("/artifacts/attribution.jsonl")) {
+                served.push(url);
+                return new Response(attribution.map((row) => JSON.stringify(row)).join("\n") + "\n{broken");
+            }
+            return base(url, init);
+        };
+        await runCopy(KIO_COPY, step(db, fetcher), open);
+        expect(served).toEqual(["https://huggingface.co/datasets/PiotrSty/uzp-orzeczenia-pl/resolve/abcdef0123456789/artifacts/attribution.jsonl"]);
+        expect(db.count("KIO")).toBe(2);
+        const first = db.bySignature("KIO 2650/15")[0].card;
+        // The card has no date: the ruling's head gives it.
+        expect(first).toMatchObject({ source: "KIO", date: "2015-12-16", kind: "wyrok", url: "https://orzeczenia.uzp.gov.pl/Home/Details/1" });
+        expect(db.bySignature("KIO 111/16")[0].card).toMatchObject({ date: "2016-02-11", url: "https://orzeczenia.uzp.gov.pl/Home/Details/27" });
+        expect(db.bySignature("II Ca 1/13")).toHaveLength(0);
+        // Held from the copy only: the KIO source reads it again and replaces it.
+        expect(db.has("KIO", "1")).toBe(false);
+        expect(db.state("KIO:COPY")).toMatchObject({ stored: 2, skipped: 2 });
+    });
+});
+describe("where a ruling held from a copy or from PrawMi is confirmed", () => {
+    it("names the official base of its court and the tool that reads it", async () => {
+        const { officialCheck } = await import("./case-law-search.js");
+        expect(officialCheck({ source: "PRAWMI", signatures: ["II CSKP 89/26"] })).toMatchObject({ verifyWith: expect.stringMatching(/courtFamily=SN/u), officialSearch: expect.stringContaining("sn.pl") });
+        expect(officialCheck({ source: "PRAWMI", signatures: ["II SA/Op 8/05"] }).verifyWith).toMatch(/cbosa_sprawdz_sygnature/u);
+        expect(officialCheck({ source: "KIO", signatures: ["KIO 111/16"], origin: "hf:x" }).verifyWith).toMatch(/kio_sprawdz_sygnature/u);
+        expect(officialCheck({ source: "EUREKA", signatures: ["0114-KDIP4-2.4012.597.2024.2.MC"], origin: "hf:x" }).verifyWith).toMatch(/eureka_sprawdz_sygnature/u);
     });
 });

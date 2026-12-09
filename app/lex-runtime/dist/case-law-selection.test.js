@@ -76,6 +76,12 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
         const references = provisionReferences(NSA, "art. 16 ust. 1 pkt 4", COURT, "u.p.d.o.p.");
         expect(references.map((reference) => [reference.role, reference.kind])).toEqual([["own_reasoning", "interprets"], ["other", "interprets"]]);
     });
+    it("marks a reference whose act the application settled without the sentence naming it", () => {
+        const text = "Skarżąca powołała art. 15 ust. 1 ustawy o podatku dochodowym od osób prawnych. Zgodnie z art. 16 ust. 1 pkt 4 tej ustawy nie uważa się za koszty wydatków na nabycie gruntów. " +
+            "Art. 16 ust. 1 pkt 4 u.p.d.o.p. wyłącza te wydatki.";
+        const references = provisionReferences(text, "art. 16 ust. 1 pkt 4", COURT, "u.p.d.o.p.");
+        expect(references.map((reference) => reference.actFrom ?? "named")).toEqual(["pointer", "named"]);
+    });
     it("reads sections and provision references from the server's database", () => {
         const db = new CaseLawDatabase(fs.mkdtempSync(path.join(os.tmpdir(), "lex-selection-")));
         setSharedCaseLawDatabase(db);

@@ -288,7 +288,12 @@ export function unglue(text: string): string {
   return out;
 }
 
-export type ProvisionReference = { kind: ReferenceKind; change?: ReferenceChange; role: "own_reasoning" | "operative" | "other"; sentence: string };
+/**
+ * actFrom: how the application settled the act asked for when the sentence does not name it (an
+ * alias, a list, a pointer word, the sentence about the provision): its own reading, wrong for some
+ * references (measured 2026-12-09: about 86-95% right for "sentence"), to be confirmed in the text.
+ */
+export type ProvisionReference = { kind: ReferenceKind; change?: ReferenceChange; role: "own_reasoning" | "operative" | "other"; sentence: string; actFrom?: Exclude<ActSource, "named" | "context"> };
 
 /**
  * References to a provision in a ruling, each with its kind and the section that holds it (the
@@ -305,17 +310,23 @@ export function provisionReferences(text: string, provision: string, court = "",
   // "ustawa o podatku dochodowym od osób prawnych"), or its words in the sentence.
   // The act of a reference the text settles elsewhere counts too: "art. 15 ust. 1 i art. 16 u.p.d.o.p.", "(dalej: ustawa)".
   const acts = actWanted ? actResolver(text, REFERENCE) : null;
-  const namesAct = (sentence: string): boolean => {
-    if (sentence.toLocaleLowerCase("pl").includes(actProbe)) return true;
-    if (!actWanted) return false;
+  // "named" when the sentence names the act; else how the application settled it; null for another act.
+  const namesAct = (sentence: string): ActSource | null => {
+    if (sentence.toLocaleLowerCase("pl").includes(actProbe)) return "named";
+    if (!actWanted) return null;
     pattern.lastIndex = 0;
+    let inferred: ActSource | null = null;
     for (const match of sentence.matchAll(pattern)) {
-      if (actAfter(sentence.slice(match.index + match[0].length, match.index + match[0].length + 160)) === actWanted) return true;
+      if (actAfter(sentence.slice(match.index + match[0].length, match.index + match[0].length + 160)) === actWanted) return "named";
       REFERENCE.lastIndex = 0;
       const at = [...sentence.matchAll(REFERENCE)].find((reference) => reference.index! <= match.index! && reference.index! + reference[0].length >= match.index! + match[0].length);
-      if (at && settledAct(acts!(sentence, at.index!)) === actWanted) return true;
+      const resolved = at ? acts!(sentence, at.index!) : null;
+      if (resolved && settledAct(resolved) === actWanted) {
+        if (resolved.source === "named") return "named";
+        inferred ??= resolved.source;
+      }
     }
-    return false;
+    return inferred;
   };
   const found: ProvisionReference[] = [];
   const scan = (body: string | null, role: ProvisionReference["role"]): void => {
@@ -325,9 +336,11 @@ export function provisionReferences(text: string, provision: string, court = "",
       pattern.lastIndex = 0;
       if (!pattern.test(sentence)) continue;
       // An act named: the sentence (or the next 200 characters after the provision) has to name it.
-      if (actProbe && !namesAct(sentence)) continue;
+      const from = actProbe ? namesAct(sentence) : null;
+      if (actProbe && !from) continue;
       const change = referenceChange(sentence);
-      found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600) });
+      const actFrom = from && from !== "named" && from !== "context" ? from : undefined;
+      found.push({ kind: referenceKind(sentence), ...(change ? { change } : {}), role, sentence: sentence.slice(0, 600), ...(actFrom ? { actFrom } : {}) });
     }
   };
   scan(sections.operative, "operative");

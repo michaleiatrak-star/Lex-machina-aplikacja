@@ -351,7 +351,7 @@
   "text": "opinia biegłego- pierwotna i uzupełniająca- k. 165. Sąd zważył: Odwołanie jest bezzasadne. Zgodnie zart. 3 ust.1 pkt 1 ustawy z 30.10.2002 r. o ubezpieczeniu społecznym z tytułu wypadków przy pracy i chorób zawodowych(tekst jednolity Dz. U. z 2009 r. nr 167 poz. 1322) z tytułu wypadku przy pracy przysługuje zasiłek chorobowy z ubezpieczenia wypadkowego w wysokości 100 % podstawy wymiaru (art. 9ust, 1 cyt.ustawy z 30.10.2002 r.). Świadczenia z ubezpieczenia wypadkowego nie przysługują ubezpieczonemu, gdy wyłączną przyczyną wypadku było udowodnione naruszenie przez ubezpieczonego przepisów dotyczących ochrony życia i zdrowia, spowodowane przez niego umyślnie lub wskutek rażącego niedbalstwa (art. 21 ust.1 cyt. ustawy z 30.10.2002 r.). Wbrew stanowisku organu rentowego ujętego w karcie wypadku nr(...)z 14.06.2011 r.- zdarzenie z 4.02.2011 r. spełnia ustawowe przesłanki wypadku przy pracy określone w art. 3 ust.3 pkt 8 cyt. ustawy z 30.10.2002 r. Zaistniały łącznie trzy przesłanki: nagłość zdarzenia, przyczyna zewnętrzna powodująca uraz związek z pracą (działalnością gospodarczą). Organ rentowy po myśliart. 6 kcnie wykazał istnienia przyczyny wewnętrzna, tkwiącej w organizmie powoda, która 4.02.2011 r.",
   "expected": [
    "art. 3 ust.1 pkt 1 => ustawa o ubez społ z (named)",
-   "art. 9ust => ustawa o ubez społ z (sentence)",
+   "art. 9ust => ustawa z 2002-10-30 (named)",
    "art. 21 ust.1 => ustawa z 2002-10-30 (named)",
    "art. 3 ust.3 pkt 8 => ustawa z 2002-10-30 (named)",
    "art. 6 => kc (named)"
@@ -563,7 +563,7 @@
   "text": "ygn. akt III W 464/13 WYROK ZAOCZNY W IMIENIU RZECZYPOSPOLITEJ POLSKIEJ Dnia13 stycznia 2014 r. Sąd Rejonowy w Wałbrzychu, III Wydział Karny w składzie: Przewodniczący: S.S.R. Anna Glijerska - Socha Protokolant:Magdalena Borys po rozpoznaniu dnia 13 stycznia 2014r. sprawyA. P. córkiA.iM.zd.G. ur. (...)wW. obwinionej o to, że: w dniu 04.04.2013r. wW.naul. (...)woj.(...)ok. godz. 12.20, przechodziła przez jezdnię poza przejściem dla pieszych, mimo że odległość od przejścia dla pieszych nie przekraczała 100m tj . o popełnienie wykroczenia z art. 97 kw z zw.. z art. 13pkt 2 PRD I. obwinionąA. P.uznaje za winną popełnienia zarzucanego jej czynu stanowiącego wykroczenie z art. 97 kw w zw. z art. 13 pkt. 2 ustawy z dnia20.06.1997prawo o ruchu drogowymi za czyn ten na podstawie art. 97 kw wymierza mu karę grzywny w wysokości 100 zł (sto złotych), II. zwalnia obwinioną od ponoszenia kosztów procesu zaliczając je na rachunek Skarbu Państwa oraz nie wymierza jej opłaty sądowej. UZASADNIENIE Na podstawie przeprowadzonego przewodu sądowego ustalono następujący stan faktyczny: W dniu 4.04.2013r. funkcjonariusze Komendy Miejskiej PolicjiM. B.iM. W.w związku z zorganizowaną akcją pod kryptonimem „ pieszy” wykonywali czynności służbowe kładąc szczególny nacisk na wykroczenia popełnione przez pieszych i wobec pieszych.",
   "expected": [
    "art. 97 => kw (named)",
-   "art. 13 pkt 2 => kw (sentence)",
+   "art. 13 pkt 2 => kw (context)",
    "art. 97 => kw (named)",
    "art. 13 pkt. 2 => ustawa z 1997-06-20 (named)",
    "art. 97 => kw (named)"

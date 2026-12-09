@@ -27,13 +27,13 @@ const KNOWN = [
     { key: "kw", abbreviations: ["kw"], name: /^kodeks\p{L}*\s+wykroczeń/iu },
     { key: "ksh", abbreviations: ["ksh"], name: /^kodeks\p{L}*\s+spółek\s+handlowych/iu },
     { key: "op", abbreviations: ["op", "ordpod"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+29\s+sierpnia\s+1997\s*r\.\s*)?[-–]?\s*)?ordynacj\p{L}*[\s-]+podatkow/iu },
-    { key: "ppsa", abbreviations: ["ppsa", "psa"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+30\s+sierpnia\s+2002\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+o?\s*postępowani\p{L}*\s+przed\s+sądami\s+administracyjnymi/iu },
+    { key: "ppsa", abbreviations: ["ppsa", "psa", "uppsa"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+30\s+sierpnia\s+2002\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+o?\s*postępowani\p{L}*\s+przed\s+sądami\s+administracyjnymi/iu },
     { key: "updop", abbreviations: ["pdopru", "updop", "updp", "pdop", "updop", "upodop"], name: /^ustaw\p{L}*\s+(?:z\s+dnia\s+15\s+lutego\s+1992\s*r\.\s*)?o\s+(?:podatku\s+dochodowym\s+od\s+osób\s+prawnych|CIT)(?![\p{L}])/iu },
     { key: "updof", abbreviations: ["pdofizu", "updof", "pdof", "updf", "upodof"], name: /^ustaw\p{L}*\s+(?:z\s+dnia\s+26\s+lipca\s+1991\s*r\.\s*)?o\s+(?:podatku\s+dochodowym\s+od\s+osób\s+fizycznych|PIT)(?![\p{L}])/iu },
     { key: "uptu", abbreviations: ["uptu", "uptiu", "uvat", "ptu"], name: /^ustaw\p{L}*\s+(?:z\s+dnia\s+11\s+marca\s+2004\s*r\.\s*)?o\s+(?:podatku\s+od\s+towarów\s+i\s+usług|VAT)(?![\p{L}])/iu },
     { key: "upea", abbreviations: ["upea", "upeia"], name: /^ustaw\p{L}*\s+(?:z\s+dnia\s+17\s+czerwca\s+1966\s*r\.\s*)?o\s+postępowaniu\s+egzekucyjnym\s+w\s+administracji/iu },
     { key: "pzp", abbreviations: ["pzp", "upzp"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+zamówień\s+publicznych/iu },
-    { key: "pb", abbreviations: ["pb", "prbud"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+7\s+lipca\s+1994\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+budowlan/iu },
+    { key: "pb", abbreviations: ["pb", "prbud", "upb"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+7\s+lipca\s+1994\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+budowlan/iu },
     { key: "ekpc", abbreviations: ["ekpc"], name: /^(?:(?:europejsk\p{L}*\s+)?konwencj\p{L}*\s+o\s+ochronie\s+praw\p{L}*\s+człowieka|europejsk\p{L}*\s+(?:konwencj|komisj)\p{L}*\s+praw\s+człowiek|ekpcz)/iu },
     { key: "tfue", abbreviations: ["tfue"], name: /^traktat\p{L}*\s+o\s+funkcjonowaniu\s+unii\s+europejskiej/iu },
     { key: "tue", abbreviations: ["tue"], name: /^traktat\p{L}*\s+o\s+unii\s+europejskiej/iu },
@@ -42,6 +42,7 @@ const KNOWN = [
     { key: "kpw", abbreviations: ["kpw", "kpsw"], name: /^kodeks\p{L}*\s+postępowania\s+w\s+sprawach\s+o\s+wykroczenia/iu },
     { key: "kmp", abbreviations: ["kmp"], name: /^kodeks\p{L}*\s+morsk/iu },
     { key: "kwy", abbreviations: ["kwy"], name: /^kodeks\p{L}*\s+wyborcz/iu },
+    { key: "praw wodn", abbreviations: ["pw", "prwod"], name: /^(?:ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?[-–]?\s*)?praw\p{L}*\s+wodn/iu },
     { key: "kn", abbreviations: ["kn"], name: /^kart\p{L}*\s+nauczyciela/iu },
     { key: "układ europejski", abbreviations: [], name: /^układ\p{L}*\s+europejsk/iu }
 ];
@@ -49,6 +50,8 @@ const KNOWN = [
 /** "ustawy zmieniającej": the amending act last named, never the statute it amends. */
 const AMENDING = "ustawa zmieniająca";
 const POINTER = /^(?:(?:tej|niniejszej|tejże|samej|powyżej|wcześniej|przytoczon\p{L}*|powoływan\p{L}*|znowelizowan\p{L}*|pow\.|powołan\p{L}*|przywołan\p{L}*|zmieniając\p{L}*|nowelizując\p{L}*|cytowan\p{L}*|cyt\.|ww\.|w\.w\.|w\/w|wyżej|wymienion\p{L}*|omawian\p{L}*|wskazan\p{L}*|wspomnian\p{L}*|przedmiotow\p{L}*|tego|tegoż|niniejszego|tych|powyższ\p{L}*|zmienian\p{L}*|zmienion\p{L}*|now\p{L}*|nowelizowan\p{L}*|obowiązując\p{L}*|aktualn\p{L}*|obecn\p{L}*|już|dotychczasow\p{L}*|poprzedni\p{L}*|uprzednio)\s+){1,3}(ustaw\p{L}*|aktu|rozporządzeni\p{L}*|kodeksu|dyrektyw\p{L}*|regulacji)(?![\p{L}])/iu;
+// Pointer words before an act's name or abbreviation ("cyt. k.p.a.", "powołanej Ordynacji").
+const LEADING_POINTER = /^(?:(?:cyt\.|cytowan\p{L}*|powołan\p{L}*|przywołan\p{L}*|wskazan\p{L}*|wymienion\p{L}*|ww\.|w\.w\.|w\/w|powyższ\p{L}*|przytoczon\p{L}*|omawian\p{L}*|wspomnian\p{L}*|powoływan\p{L}*)\s*)+(?=\S)/iu;
 // Codes and acts copied without their dots ("art. 444 § 1 kc", "art. 19 § 4 upea", "k p a."), also glued ("kpcoraz").
 const BARE = /^(d[.\s]?k[.\s]?k|k[.\s]?p[.\s]?s[.\s]?w|k[.\s]?k[.\s]?w(?!\s+(?:zw|zb|związ|w\s))|k[.\s]?w(?=\.?(?![\p{L}\d]))|k[.\s]?k[.\s]?s|k[.\s]?p[.\s]?c|k[.\s]?p[.\s]?k|k[.\s]?p[.\s]?a|k[.\s]?r[.\s]?i[.\s]?o|k[.\s]?r[.\s]?o|k[.\s]?c|k[.\s]?k|k[.\s]?p(?![.\s]?[ackwr](?![\p{L}]))|ksh|ppsa|krp|upea|updop|updof|updf|pdop|pdof|uptu|pzp|rodo|tfue|ekpc|twe|tue|o\.?p)\.?(?:(?![\p{L}\d])|(?=poprzez|przez|oraz|w\s|i\s|iart|i\s?art|w\s?zw))/iu;
 // Glued to the next word in some copies ("kpcpoprzez", "kpawymierzył"): the codes no Polish word begins with.
@@ -63,7 +66,7 @@ export const KNOWN_ACT_KEYS = new Set(KNOWN.map((act) => act.key));
 const UNIT_VALUE = String.raw `(?:(?:\d+\p{Ll}{0,2}|l\p{Ll}?|["„“']?\p{Ll}["”“']?)(?![\p{L}\d])|\d+(?=\p{Lu}\p{Ll})|(?:\d+|l\p{Ll}?)(?=ustaw|kodeks|przepis|k\.|u\.|kp[ack]|kk|kc|cytowan|powołan|przywołan|wspomnian|wymienion|przedmiotow|wskazan|aktualn|obecn|tej\s|ww\.))\)?`;
 // A unit's letters written apart ("art. 39 a ustawy", "art. 14 b § 1", "art. 15 zzs4 ust. 3"), when a unit or an act follows.
 const SPLIT_SUFFIX = String.raw `(?:\s?(?!(?:kk|kc|kw|kp|kr)(?![\p{L}]))(?:[a-z]{1,2}|[a-z]{1,4}\d{1,2})(?=\s+(?:ust|§|pkt|ustaw|kodeks|\p{Lu}|\p{L}{1,5}\.\s?\p{L}|o\.?p|tej|w\/w|ww)))?(?:\s\d{1,2}(?=\s+(?:kodeks|ustaw|§|pkt|\p{L}{1,4}\.\s?\p{L}{1,4}\.)))?`;
-const LEAD = new RegExp(String.raw `^${SPLIT_SUFFIX}(?:[\s,]*(?:in\s+fine|\(\s*\d{1,3}\s*\)|\(\d+\p{Ll}{0,2}(?:\s*(?:ust\.?|§)\s*\d+\p{Ll}{0,2})?\)|,?\s*(?:dodan\p{L}*|wprowadzon\p{L}*)\s+do\s+(?=ustaw)|(?:(?:w\s+)?zw\.?\s*z|w\s+związku\s+z|w\s+powiązaniu\s+z)\s*(?:(?:(?:ust|pkt|lit)\.?\s*|§\s*|artykuł\p{L}*\s*)\d+\p{Ll}{0,2}|\d+\p{Ll}{0,2})(?![\p{L}\d])\)?|(?:litera|punkt|pokt)\s*\.?\s*[\d\p{Ll}]{1,4}(?![\p{L}\d])\)?|\((?:zdanie|zd\.)\s*\p{L}*\)|\((?:jeden|dwa|trzy|cztery|pięć|sześć)\)|i\s+(?:następn\p{L}*|dalsz\p{L}*|nast\.?|n\.)\)?|(?:następn\p{L}*|nast\.)(?=\s)|do\s+\d+\p{Ll}{0,2}(?![\p{L}\d])|\.\d{1,3}\p{Ll}{0,2}(?![\p{L}\d])|(?:ust|pkt)\.?(?=\s*\.\d)|[a-z]\)(?=[\s,;])|(?:i|oraz|lub|albo|,)\s*lit\.?\s*\p{Ll}{1,2}(?![\p{L}\d])\)?|część\s+\p{Lu}(?![\p{L}])|(?:ust|pkt)\.(?=\s*(?:pkt|lit)\.?\s*\d)|\.(?=\s+(?:ustaw|kodeks|rozporządzeni)|\s*(?:ust|pkt|lit|§)\.?\s*\d|\s+(?:kpc|kpk|kpa|kk|kc|kp|kw|ksh|ppsa)(?:(?![\p{L}])|(?=[wiz]\s)))|(?:(?:ust|pkt|ppkt|lit|zd)(?![\p{L}])[.,]?(?:\s*ust\.)?|zdanie|(?:§\s*)+\.?|par\.?(?=\s*\d)|p\.(?=\s*\d))\s*${UNIT_VALUE}|zd\.?\s*(?:pierwsz|drug|trzec|czwart|ostatni)\p{L}*|§(?=\s+(?:\p{Lu}|\p{L}{1,4}\.))|tiret\s+(?:\d+|pierwsz\p{L}*|drug\p{L}*|trzec\p{L}*|czwart\p{L}*)|in\s+princ\p{L}*\.?|(?:i|oraz|lub|,)\s*["„]?[b-hj-np-tv-y]["”]?\)?(?![\p{L}\d])|[-–]\s*["„]?[a-z]["”]?\)?(?![\p{L}\d])|akapit\p{L}*\s+(?:\d+|pierwsz\p{L}*|drug\p{L}*|trzec\p{L}*|czwart\p{L}*|piąt\p{L}*|ostatni\p{L}*)|(?:i|oraz|lub|albo|[-–]|,)\s*(?:(?:ust|pkt|lit|zd)(?![\p{L}])\.?\s*|§\s*)?\d+\p{Ll}{0,2}(?![\p{L}\d])\)?|(?:i|oraz|lub|albo|[-–]|,)\s*\d+\p{Ll}{0,2}(?=ustaw|kodeks|przepis)|przepisów\s*(?=ustaw)|in\s+fine|zdanie\s+(?:pierwsze|drugie|trzecie|czwarte|ostatnie)|(?:ust|pkt|lit)\.?\s*(?=\p{L}{1,4}\.\p{L})|⚠️\s*\[[^\]]*\]|✅\s*\[[^\]]*\]|[)/]))*[\s,]*`, "u");
+const LEAD = new RegExp(String.raw `^${SPLIT_SUFFIX}(?:[\s,]*(?:in\s+fine|ab\s+ini(?:ti?)o|\(\s*\d{1,3}\s*\)|\(\d+\p{Ll}{0,2}(?:\s*(?:ust\.?|§)\s*\d+\p{Ll}{0,2})?\)|,?\s*(?:dodan\p{L}*|wprowadzon\p{L}*)\s+do\s+(?=ustaw)|(?:(?:w\s+)?zw\.?\s*z|w\s+związku\s+z|w\s+powiązaniu\s+z)\s*(?:(?:(?:ust|pkt|lit)\.?\s*|§\s*|artykuł\p{L}*\s*)\d+\p{Ll}{0,2}|\d+\p{Ll}{0,2})(?![\p{L}\d])\)?|(?:litera|punkt|pokt)\s*\.?\s*[\d\p{Ll}]{1,4}(?![\p{L}\d])\)?|\((?:zdanie|zd\.)\s*\p{L}*\)|\((?:jeden|dwa|trzy|cztery|pięć|sześć)\)|i\s+(?:następn\p{L}*|dalsz\p{L}*|nast\.?|n\.)\)?|(?:następn\p{L}*|nast\.)(?=\s)|do\s+\d+\p{Ll}{0,2}(?![\p{L}\d])|\.\d{1,3}\p{Ll}{0,2}(?![\p{L}\d])|(?:ust|pkt)\.?(?=\s*\.\d)|[a-z]\)(?=[\s,;])|(?:i|oraz|lub|albo|,)\s*lit\.?\s*\p{Ll}{1,2}(?![\p{L}\d])\)?|część\s+\p{Lu}(?![\p{L}])|(?:ust|pkt)\.(?=\s*(?:pkt|lit)\.?\s*\d)|\.(?=\s+(?:ustaw|kodeks|rozporządzeni)|\s*(?:ust|pkt|lit|§)\.?\s*\d|\s+(?:kpc|kpk|kpa|kk|kc|kp|kw|ksh|ppsa)(?:(?![\p{L}])|(?=[wiz]\s)))|(?:(?:ust|pkt|ppkt|lit|zd)(?![\p{L}])[.,]?(?:\s*ust\.)?|zdanie|(?:§\s*)+\.?|par\.?(?=\s*\d)|p\.(?=\s*\d))\s*${UNIT_VALUE}|zd\.?\s*(?:pierwsz|drug|trzec|czwart|ostatni)\p{L}*|§(?=\s+(?:\p{Lu}|\p{L}{1,4}\.))|tiret\s+(?:\d+|pierwsz\p{L}*|drug\p{L}*|trzec\p{L}*|czwart\p{L}*)|in\s+princ\p{L}*\.?|(?:i|oraz|lub|,)\s*["„]?[b-hj-np-tv-y]["”]?\)?(?![\p{L}\d])|[-–]\s*["„]?[a-z]["”]?\)?(?![\p{L}\d])|akapit\p{L}*\s+(?:\d+|pierwsz\p{L}*|drug\p{L}*|trzec\p{L}*|czwart\p{L}*|piąt\p{L}*|ostatni\p{L}*)|(?:i|oraz|lub|albo|[-–]|,)\s*(?:(?:ust|pkt|lit|zd)(?![\p{L}])\.?\s*|§\s*)?\d+\p{Ll}{0,2}(?![\p{L}\d])\)?|(?:i|oraz|lub|albo|[-–]|,)\s*\d+\p{Ll}{0,2}(?=ustaw|kodeks|przepis)|przepisów\s*(?=ustaw)|in\s+fine|zdanie\s+(?:pierwsze|drugie|trzecie|czwarte|ostatnie)|(?:ust|pkt|lit)\.?\s*(?=\p{L}{1,4}\.\p{L})|⚠️\s*\[[^\]]*\]|✅\s*\[[^\]]*\]|[)/]))*[\s,]*`, "u");
 // An abbreviation: two to seven letter groups each closed by a dot ("k.p.c.", "u.p.d.o.p.", "P.p.s.a.", "O.p.").
 const ABBREVIATION = /^((?:\p{L}{1,6}\.\s?){2,7})/u;
 // Words that are not part of an act's abbreviation when glued after it in a copy ("k.p.c.iart.", "k.c.zw.").
@@ -134,6 +137,14 @@ export function actIdentity(rest) {
     if (plain.key)
         return plain.key;
     const text = plain.text;
+    // A pointer word before a named act ("cyt. k.p.a.", "cytowanej Ordynacji podatkowej", "powołanej
+    // u.p.d.o.f."): the act named after it. A pointer before a kind word is read below (POINTER).
+    const lead = LEADING_POINTER.exec(text);
+    if (lead && !POINTER.test(text)) {
+        const inner = actIdentity(text.slice(lead[0].length));
+        if (inner && !POINTING.has(inner))
+            return inner;
+    }
     const abbreviation = ABBREVIATION.exec(text);
     if (abbreviation) {
         const tokens = abbreviation[1].split(".").map((token) => token.trim().toLocaleLowerCase("pl")).filter(Boolean);
@@ -182,6 +193,17 @@ export function actIdentity(rest) {
             // "zmieniającej ustawy", "ustawy nowelizującej": the amending act, never the statute it amends.
             return /zmieniając|nowelizując/iu.test(pointer[0]) || inner === AMENDING ? AMENDING : "inna ustawa";
         }
+        // "wspomnianego rozporządzenia z dnia 4 lutego 2014 r.": a dated or numbered act is that act, not the last of its kind.
+        if (/^\s*(?:z\s+dnia|\(?(?:UE|WE|EWG|EU)\)?\s*(?:nr|\d)|nr\s*\d|\d+\/\d+)/u.test(after) && !/^(?:ustaw|kodeks)/iu.test(pointer[1])) {
+            const inner = actIdentity(`${pointer[1]}${after}`);
+            return inner && !POINTING.has(inner) ? inner : null;
+        }
+        // "powołanego Kodeksu postępowania administracyjnego": the code named after the pointer.
+        if (/^kodeks/iu.test(pointer[1])) {
+            const inner = actIdentity(`Kodeksu${after}`);
+            if (inner && !POINTING.has(inner))
+                return inner;
+        }
         return kindPointer(pointer[1]) ?? "ten akt";
     }
     const treaty = treatyKey(text);
@@ -190,11 +212,20 @@ export function actIdentity(rest) {
     // A bare kind word ("art. 16 ust. 3 Rozporządzenia", "art. 30 Konwencji"): the last act of that kind.
     if (/^(?:VI|szóst\p{L}*)\s+[Dd]yrektyw/u.test(text))
         return "dyrektywa 77/388";
+    if (/^(?:I|[Pp]ierwsz\p{L}*)\s+[Dd]yrektyw\p{L}*\s+Rady(?:\s+(?:z\s+dnia\s+)?11\s+kwietnia\s+1967|\s*\(?67\/227|(?=[\s,.;)]))/u.test(text))
+        return "dyrektywa 67/227";
     if (/^Akt(?:u|em)?(?![\p{L}])/u.test(text))
         return "ten akt";
     const kind = /^([Rr]ozporządzeni\p{L}*|[Dd]yrektyw\p{L}*|[Kk]onwencj\p{L}*|[Tt]raktat\p{L}*|[Kk]art\p{L}*|[Uu]kład\p{L}*|[Pp]rotokoł\p{L}*|[Dd]ekret\p{L}*|DEKRET\p{Lu}*)(?=\s*(?:[,.;:)]|$|\s+(?![A-ZĄĆĘŁŃÓŚŹŻ(]|nr\s|\d|z\s+dnia|Parlament|Rady|Komisji|w\s+sprawie|o\s|praw|nauczyciel)))/u.exec(text);
+    // "dyrektywy horyzontalnej", "dyrektywy energetycznej": one directive by its name, not the last one cited.
+    const byName = /^[Dd]yrektyw\p{L}*\s+(?!tej|tejże|niniejszej)(\p{Ll}{4,}(?:ej|iej))(?![\p{L}])/u.exec(text);
+    if (byName)
+        return `dyrektywa ${byName[1].slice(0, 4)}`;
     if (kind)
         return kindPointer(kind[1]);
+    // "art. 121, art. 180 cyt. Ordynacji,": the tax ordinance (Ordynacja podatkowa) named alone.
+    if (/^[Oo]rdynacj\p{L}*(?![\p{L}])(?!\s+(?:wyborcz|samorząd|do\s|sejm|senat|prezydent|gmin|powiat|wojew|rad|europ|celn|emerytal|kościel|szlachec))/u.test(text))
+        return "op";
     // "art. 555 Kodeksu, do przekształcenia ...": the code last named.
     if (/^[Kk]odeks(?:u|em|ie|owi)?(?=\s*[,.;:)]|\s*$|\s+(?:w\s|i\s|oraz\s|stanowi|przewiduj|wedle|według|do\s|z\s(?!dnia)|na\s|nie\s|jest\s|określ))/u.test(text))
         return "ten kodeks";
@@ -224,10 +255,10 @@ export function actIdentity(rest) {
             if (inner && KNOWN_ACT_KEYS.has(inner))
                 return inner;
         }
-        const titled = /^ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?(?:[-–]\s*)?(Praw\p{L}*(?:\s+(?:o\s+)?\p{L}+){1,2})/u.exec(text);
+        const titled = /^ustaw\p{L}*\s+(?:z\s+dnia\s+(?:\d{1,2}\s+\p{L}+\s+\d{4}|\[[^\]]{0,16}\]|\(\.\.\.\)|\.\.\.|…)\s*r\.\s*)?(?:[-–]\s*)?(Praw\p{L}*(?:\s+(?:o\s+)?\p{L}+){1,2})/u.exec(text);
         if (titled)
             return stems(titled[1]);
-        const named = /^ustaw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.\s*)?o\s+((?:\p{L}+\s*){1,3})/iu.exec(text);
+        const named = /^ustaw\p{L}*\s+(?:z\s+dnia\s+(?:\d{1,2}\s+\p{L}+\s+\d{4}|\[[^\]]{0,16}\]|\(\.\.\.\)|\.\.\.|…)\s*r\.\s*)?o\s+((?:\p{L}+\s*){1,3})/iu.exec(text);
         return named ? `ustawa o ${stems(named[1])}` : "inna ustawa";
     }
     // "Prawo budowlane", "prawa o notariacie", "Prawa przedsiębiorców"; not "Prawo do odliczenia" or "prawa strony".
@@ -273,6 +304,8 @@ export function actQueryKey(act) {
     const key = actIdentity(text);
     return key && !POINTING.has(key) ? key : null;
 }
+/** Which rule gave a "sentence" act (sentence, quote, idiom, repeat): for measurement only. */
+export const ACT_RULE = new WeakMap();
 const ACT_HEAD = /(?<![\p{L}])(?:ustaw|kodeks|rozporządzeni|praw[oaem]\s|ordynacj|konstytucj|dyrektyw|traktat|konwencj|kart\p{L}*\s+praw)/giu;
 const ALIAS = /\((?:[^()]{0,160}?[;,]\s*)?(?:dalej(?:\s+(?:jako|też|również|zwan\p{L}*|w\s+skrócie|cyt\.?|powoływan\p{L}*))?|zwan\p{L}*\s+dalej|w\s+skrócie|dalej\s+w\s+skrócie)\s*(?:jako|też)?\s*[:\-–]?\s*[„"“']?([^()„”"“]{1,50}?)[”"“']?\s*\)/giu;
 // Between the references of one list: a comma, "i", "oraz", "lub", "w zw. z", "w związku z", "a także".
@@ -300,7 +333,25 @@ const NOT_AN_ACT = /^(?:(?:tej|tego|tych|niniejszej|niniejszego|powołan\p{L}*|w
 const POINTING = new Set(["inna ustawa", "ten akt", AMENDING, ...KINDS.map(([, pointer]) => pointer)]);
 // Codes, the constitution, EU and international acts: not what "tej ustawy" points back to.
 const NOT_STATUTE = new Set(["konstytucja", "rodo", "kpk", "kpc", "kpa", "kkw", "kks", "kk", "kc", "kp", "kro", "kw", "ksh", "ekpc", "tfue", "tue", "twe", "kpp", "kpw", "kmp", "kwy"]);
+const COURT_STATUTE = /^(?:praw o ustr sąd|przepisy wprowadzające \(\.\.\. po)/u;
 const isStatute = (act) => !NOT_STATUTE.has(act) && !/^(?:rozporządzenie|dyrektywa|upo)(?:\s|$)/u.test(act);
+/** One act under two keys: a title cut at another word ("ustawa o tran drog", "ustawa o tran dro"). */
+const sameAct = (a, b) => a === b || ((a.startsWith("ustawa o ") || a.startsWith("praw o ")) && (a.startsWith(b) || b.startsWith(a) || a.slice(0, 14) === b.slice(0, 14)));
+const KNOWN_KEYS = new Set(KNOWN.map((act) => act.key));
+/**
+ * Whether an act named after a reference is surely another act than the one inferred: a known act or
+ * code, a statute named in words ("ustawy o ochronie przyrody", "Prawo o ustroju"), an EU act; an
+ * unknown abbreviation ("uztwn", "u.t.d.") only against a known act, since it may be the inferred
+ * statute's own abbreviation. Not a date alone ("ustawy z dnia 29 sierpnia 1997 r.") or a phrase
+ * read as a law ("prawa majątkowego").
+ */
+const distinctAct = (other, act) => {
+    if (/^(?:ustawa|rozporządzenie) z \d/u.test(other) || other.startsWith("ustawa o zmia") || other === AMENDING)
+        return false;
+    if (KNOWN_KEYS.has(other) || /^(?:ustawa o |praw o |dyrektywa |rozporządzenie |upo |konstytucja)/u.test(other))
+        return true;
+    return /^[\p{Ll}]{2,8}$/u.test(other) && KNOWN_KEYS.has(act);
+};
 /** Every act a text names, at the place it names it ("na podstawie ustawy z dnia ... o ...", "Kodeksu cywilnego"). */
 export function actMentions(text) {
     const mentions = [];
@@ -448,7 +499,11 @@ export function resolveActs(text, spans) {
     let citedStatute = null;
     const lastOf = {};
     let amending = null;
-    const note = (act) => {
+    const named = {};
+    const seenAt = {};
+    const note = (act, at) => {
+        seenAt[act] = at;
+        named[act] = (named[act] ?? 0) + 1;
         last = act;
         if (act.startsWith("ustawa o zmia"))
             amending = act;
@@ -460,10 +515,12 @@ export function resolveActs(text, spans) {
     };
     let cursor = 0;
     own.forEach((resolved, index) => {
-        while (cursor < mentions.length && mentions[cursor].at < spans[index][0])
-            note(mentions[cursor++].act);
+        while (cursor < mentions.length && mentions[cursor].at < spans[index][0]) {
+            note(mentions[cursor].act, mentions[cursor].at);
+            cursor++;
+        }
         if (resolved.act && !POINTING.has(resolved.act)) {
-            note(resolved.act);
+            note(resolved.act, spans[index][0]);
             if (isStatute(resolved.act))
                 citedStatute = resolved.act;
             return;
@@ -471,7 +528,23 @@ export function resolveActs(text, spans) {
         if (blocked[index])
             return;
         const kind = KINDS.find(([, pointer]) => pointer === resolved.act);
-        const inherited = resolved.act === AMENDING ? amending : resolved.act === "inna ustawa" ? citedStatute ?? statute : kind ? lastOf[kind[1]] ?? null : resolved.act === "ten akt" || !resolved.act ? last : null;
+        // A bare "ustawy" after the provision is the substantive statute of the case: never the court
+        // procedure ("art. 33 ust. 2 ustawy" where the p.p.s.a. was cited last).
+        const bare = resolved.act === "inna ustawa" && /^\s*ustaw/iu.test(text.slice(spans[index][1], spans[index][1] + 12));
+        const statuteOf = (act) => (bare && act === "ppsa" ? null : act);
+        // The court's own statutes cited in passing ("art. 1 § 1 ustawy - Prawo o ustroju sądów administracyjnych"),
+        // or a statute named once beside one the ruling keeps naming: "ustawy" is the one it keeps naming, or open.
+        const mainStatute = (act) => {
+            if (!act)
+                return act;
+            const top = Object.entries(named).filter(([key]) => isStatute(key) && !COURT_STATUTE.test(key)).sort((a, b) => b[1] - a[1])[0];
+            // The p.p.s.a. named far back is the court's procedure, not what "ww. ustawy" here points to.
+            const far = act === "ppsa" && spans[index][0] - (seenAt[act] ?? 0) > 400;
+            if (COURT_STATUTE.test(act) || far)
+                return top && top[1] >= 2 ? top[0] : far ? act : null;
+            return (named[act] ?? 0) <= 1 && top && top[0] !== act && top[1] >= 3 ? null : act;
+        };
+        const inherited = resolved.act === AMENDING ? amending : resolved.act === "inna ustawa" ? mainStatute(statuteOf(citedStatute) ?? statuteOf(statute)) : kind ? lastOf[kind[1]] ?? null : resolved.act === "ten akt" || !resolved.act ? last : null;
         if (inherited) {
             resolved.source = resolved.act ? "pointer" : "context";
             resolved.act = inherited;
@@ -494,6 +567,40 @@ export function resolveActs(text, spans) {
     });
     // Not settled by the text: a guess from the context, or nothing named before it (and not a contract's).
     const unsettled = (resolved, index) => resolved.source === "context" || (!resolved.act && !blocked[index]);
+    // An act named right after the reference, in its sentence, that differs from the one inferred
+    // ("art. 16 ust. 2 uztwn", "art. 1 § 1 i 2 z dnia 25 lipca 2002 r. Prawo o ustroju", "art. 154 ut. 1
+    // cyt. ustawy Prawo własności przemysłowej"): a typo kept the list from reading it, the inference
+    // would give the act of the sentence before. CBOSA 2026-12-09: 5 of 7 errors of the sentence rule.
+    const namedAhead = (index, act) => {
+        // Past the reference and the list it heads ("art. 33 i 34, art. 62 ust. 1 i 2, art. 66 ust. 1"):
+        // the first words after it, in its sentence.
+        let last = index;
+        while (last + 1 < spans.length && spans[last + 1][0] - spans[last][1] <= 40 && LIST_GAP.test(text.slice(spans[last][1], spans[last + 1][0])))
+            last++;
+        // Bare numbers continuing the list ("art. 120, 121 § 1, 122, 124 ... Ordynacji") belong to it too.
+        let window = text.slice(spans[last][1], spans[last][1] + 400)
+            .replace(/^(?:[\s,;–-]*(?:i|oraz|lub|albo|w\s+zw\.?\s*z)?\s*(?:§\s*)?\d+\p{Ll}{0,2}(?:\s*(?:§|ust\.?|pkt\.?|lit\.?|zd\.?)\s*[\d\p{Ll}]{1,4}(?![\p{L}]))*)+(?=[\s,;])/u, "")
+            .slice(0, 90);
+        // To the sentence's end or the next reference, whose act is its own.
+        const stop = window.search(/[.;]\s+(?=\p{Lu})|[„“”"]|(?<![\p{L}])art\.?\s*\d/iu);
+        if (stop >= 0)
+            window = window.slice(0, stop + 1);
+        // An acronym in capitals right after it that is no act this text knows ("art. 221 ust. 3 WKC").
+        if (/^[\s,]*(?!(?:[IVX]{1,4}|RP|UE|WE|EWG|EU|NSA|WSA|SN|TK|ETS|TSUE|ZUS|KRUS|VAT|PIT|CIT)(?![\p{L}]))\p{Lu}{2,6}(?![\p{L}\d])(?!\.\p{L})/u.test(window) && !actIdentity(` ${window}`))
+            return true;
+        // The same for an abbreviation in lower case built like a statute's ("art. 2 updr").
+        if (/^[\s,]*u(?!st)[b-df-hj-np-tv-zł]{2}\p{Ll}{0,3}(?![\p{L}\d.])/u.test(window) && !actIdentity(` ${window}`))
+            return true;
+        for (const start of window.matchAll(/(?:^|[\s,(\]])(?=[\p{L}])/gu)) {
+            if (start.index > 25)
+                break;
+            const other = actIdentity(` ${window.slice(start.index + start[0].length)}`);
+            if (!other || POINTING.has(other) || sameAct(other, act) || !distinctAct(other, act))
+                continue;
+            return true;
+        }
+        return false;
+    };
     // A sentence ends at a full stop or semicolon before a capitalised word, not after an abbreviation
     // ("Dz. U. z 2012 r. Nr 177", "z późn. zm.)"); the next sentence that points back at the provision
     // ("W myśl tego artykułu", "Zgodnie z tym przepisem") continues it.
@@ -509,9 +616,14 @@ export function resolveActs(text, spans) {
             if (gap.length > 400 || /[„”"]/u.test(gap) || SENTENCE_BREAK.test(gap.replace(SAME_PROVISION, "")))
                 return;
             const anchor = own[before];
-            if (!anchor.act || anchor.source === "context" || anchor.source === null || POINTING.has(anchor.act))
+            // A nearer reference whose act is not settled ("art. 41 ust. 4 ustawy z 2004 r.") may be the
+            // one meant: no older anchor is taken past it. A list member without an act is passed over.
+            if (!anchor.act || anchor.source === "context" || anchor.source === null || POINTING.has(anchor.act)) {
+                if (!LIST_GAP.test(text.slice(spans[before][1], spans[before + 1][0])))
+                    return;
                 continue;
-            if (/^ustawa o zmia/u.test(anchor.act))
+            }
+            if (/^ustawa o zmia/u.test(anchor.act) || /^(?:ustawa|rozporządzenie) z \d/u.test(anchor.act))
                 return;
             // Another act named between them ("art. 6 K.p.a., ale w Konstytucji RP (art. 7)"), or right after
             // the reference and its list ("z art. 1, art. 2 i art. 3 umowy"), is the act meant.
@@ -519,8 +631,11 @@ export function resolveActs(text, spans) {
                 return;
             if (DOCUMENT_AFTER.test(text.slice(spans[index][1], spans[index][1] + 200).replace(LIST_TAIL, "")))
                 return;
+            if (namedAhead(index, anchor.act))
+                return;
             resolved.act = anchor.act;
             resolved.source = "sentence";
+            ACT_RULE.set(resolved, "sentence");
             return;
         }
     });
@@ -548,8 +663,11 @@ export function resolveActs(text, spans) {
             return;
         if (DOCUMENT_AFTER.test(text.slice(spans[index][1], spans[index][1] + 200).replace(LIST_TAIL, "")))
             return;
+        if (namedAhead(index, anchor.act))
+            return;
         resolved.act = anchor.act;
         resolved.source = "sentence";
+        ACT_RULE.set(resolved, "quote");
     });
     // A provision copied out without quotation marks refers to its own act's articles in the drafting
     // idioms of a statute ("o którym mowa w art. 86 ust. 2", "wymienionych w art. 21", "z zastrzeżeniem
@@ -578,8 +696,11 @@ export function resolveActs(text, spans) {
             return;
         if (DOCUMENT_AFTER.test(text.slice(spans[index][1], spans[index][1] + 200).replace(LIST_TAIL, "")))
             return;
+        if (namedAhead(index, act))
+            return;
         resolved.act = act;
         resolved.source = "sentence";
+        ACT_RULE.set(resolved, "idiom");
     });
     // The same provision cited again ("art. 19 ust. 4 ustawy o podatku dochodowym od osób prawnych. Zgodnie
     // z art. 19 ust. 4 jeżeli ..."): the act it was cited with, with no other act named between.
@@ -593,8 +714,11 @@ export function resolveActs(text, spans) {
                 continue;
             if (mentions.some((mention) => mention.at > spans[before][1] && mention.at < spans[index][0] && mention.act !== anchor.act))
                 return;
+            if (namedAhead(index, anchor.act))
+                return;
             resolved.act = anchor.act;
             resolved.source = "sentence";
+            ACT_RULE.set(resolved, "repeat");
             return;
         }
     });

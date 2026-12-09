@@ -248,6 +248,10 @@ export function caseLawForProvision(input) {
             (line ? "line counts decisions from the index (act given by its abbreviation or name, e.g. u.p.d.o.p. or ustawa o podatku dochodowym od osób prawnych): use it to say whether a view is settled, not as a citation; mostCited counts citations by other held decisions only. " : "") +
             (complete ? "" : "The database is still being indexed: counts may be incomplete. ") +
             "Read the passage with read_case_law_text (signature, find=[the provision]) before citing; NOT_FOUND means the database holds no such ruling, not that none exists." +
+            (hits.some((hit) => hit.references.some((reference) => reference.actFrom))
+                ? " A reference with actFrom does not name the act in its sentence: the application settled the act from an alias (alias), a list (list), a pointer word such as 'tej ustawy' (pointer) or the sentences around it (sentence), and is wrong for some of them. " +
+                    "Treat such a ruling as a candidate: confirm in its text which act the court means before citing it for this act, and drop it when the text points to another act."
+                : "") +
             (hits.some((hit) => "origin" in hit) ? ` ${COPY_NOTE}` : "")
     });
 }

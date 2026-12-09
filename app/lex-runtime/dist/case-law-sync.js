@@ -13,13 +13,13 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
+import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "./case-law-db.js";
 import { duplicateProgress } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness } from "./case-law-search.js";
 import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
 import { firstWordDate } from "./polish-dates.js";
-import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl } from "./case-law-prawmi.js";
+import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl, prawmiSourceOf } from "./case-law-prawmi.js";
 // A neutral client name: the courts' portals (orzeczenia.*.gov.pl) refuse browser imitations.
 const USER_AGENT = "Lex-Machina/0.1 (serwer bazy orzeczen)";
 /** What an adapter is given for one run. */
@@ -190,7 +190,7 @@ export class SyncContext {
     }
     /** Stores a document unless the same ruling is already held from another official source. */
     store(card, text) {
-        if (this.db.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, text && text.length > 40 ? text : null)) {
+        if (this.db.duplicateOf(card.source, card.signatures, card.date, card.kind ?? null, text && text.length > 40 ? text : null, card.origin === SECONDARY_ORIGIN)) {
             this.duplicates += 1;
             return false;
         }
@@ -203,7 +203,7 @@ export class SyncContext {
         if (kept)
             this.stored += 1;
         // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
-        if (kept && !SECONDARY_SOURCES.has(card.source))
+        if (kept && !SECONDARY_SOURCES.has(card.source) && card.origin !== SECONDARY_ORIGIN)
             this.db.dropSecondary(card.signatures, card.date, card.kind ?? null, body, `${card.source}:${card.sourceId}`);
         return kept;
     }
@@ -2632,76 +2632,106 @@ export const dzuAdapter = {
     }
 };
 const PRAWMI_MAX_PAGES = 200;
-function prawmiProgress(db) {
-    const state = db.state("PRAWMI");
+export const PRAWMI_TARGETS = new Set(["SN", "CBOSA", "SP"]);
+function prawmiProgress(db, target) {
+    const state = db.state(`PRAWMI:${target}`);
+    const held = db.secondaryCount(target);
     if (!state)
-        return "nie rozpoczęto (mapa orzeczeń PrawMi, licencja; źródło oficjalne ma pierwszeństwo)";
+        return "; uzupełnienie z PrawMi (licencja, źródło wtórne): ruszy po pobraniu źródła oficjalnego";
     const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
-    return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}`) + skippedProgress(db, "PRAWMI");
+    return `; uzupełnienie z PrawMi (licencja, źródło wtórne, ${held} orzeczeń bez kopii oficjalnej): ` +
+        (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `przeglądanie: ${where}`) + skippedProgress(db, "PRAWMI");
 }
-export const prawmiAdapter = {
-    source: "PRAWMI",
-    label: "PrawMi — orzeczenia SN, NSA, WSA i sądów powszechnych (licencja; kopia oficjalna ma pierwszeństwo)",
-    progress: (db) => prawmiProgress(db) + duplicateProgress(db.state("DUPLICATE_CHECK")),
-    async run(ctx) {
-        let state = ctx.db.state("PRAWMI") ?? { page: 1, pages: null, completedAt: null };
-        const handled = new Set();
-        for (let page = 1; page <= (state.pages ?? PRAWMI_MAX_PAGES); page += 1) {
-            const held = ctx.db.state(`PRAWMI:PAGE:${page}`);
-            if (!held && page > state.page)
-                break;
-            for (const slug of held ?? [])
-                handled.add(slug);
+/** The pass of PrawMi's sitemap for one base: its rulings, and those whose court the address does not tell. */
+async function prawmiPass(ctx, target) {
+    const cursor = `PRAWMI:${target}`;
+    let state = ctx.db.state(cursor) ?? { page: 1, pages: null, completedAt: null };
+    while (ctx.open) {
+        const xml = await ctx.html(prawmiSitemapUrl(state.page));
+        const entries = xml ? prawmiSitemap(xml) : [];
+        if (!entries.length) {
+            // Past the last page: the pass is complete; the next run reads the sitemap again from page 1.
+            state = { page: 1, pages: Math.max(1, state.page - 1), completedAt: state.completedAt ?? ctx.now().toISOString() };
+            ctx.db.saveState(cursor, state);
+            return;
         }
-        while (ctx.open) {
-            const xml = await ctx.html(prawmiSitemapUrl(state.page));
-            const entries = xml ? prawmiSitemap(xml) : [];
-            if (!entries.length) {
-                // Past the last page: the pass is complete; the next run reads the sitemap again from page 1.
-                state = { page: 1, pages: Math.max(1, state.page - 1), completedAt: state.completedAt ?? ctx.now().toISOString() };
-                ctx.db.saveState("PRAWMI", state);
-                return;
-            }
-            const key = `PRAWMI:PAGE:${state.page}`;
-            const done = new Set(ctx.db.state(key) ?? []);
-            let unsaved = 0;
-            const save = () => {
-                ctx.db.saveState(key, [...done]);
-                unsaved = 0;
-            };
-            for (const entry of entries) {
-                if (!ctx.open)
-                    break;
-                if (handled.has(entry.slug) || done.has(entry.slug) || ctx.db.holds("PRAWMI", entry.slug)) {
-                    done.add(entry.slug);
-                    continue;
-                }
-                await guardedItem(ctx, "PRAWMI", entry.slug, async (slug) => {
-                    const html = await ctx.html(prawmiRulingUrl(slug));
-                    const ruling = html ? prawmiRuling(html, slug) : null;
-                    if (ruling) {
-                        const { text, ...card } = ruling;
-                        ctx.store(card, text);
-                    }
-                }, undefined);
-                done.add(entry.slug);
-                handled.add(entry.slug);
-                if (++unsaved >= 20)
-                    save();
-            }
-            save();
+        const key = `PRAWMI:PAGE:${state.page}`;
+        const done = new Set(ctx.db.state(key) ?? []);
+        let unsaved = 0;
+        const save = () => {
+            ctx.db.saveState(key, [...new Set([...(ctx.db.state(key) ?? []), ...done])]);
+            unsaved = 0;
+        };
+        for (const entry of entries) {
             if (!ctx.open)
-                return;
-            state = { ...state, page: state.page + 1, pages: state.pages !== null ? Math.max(state.pages, state.page + 1) : null };
-            ctx.db.saveState("PRAWMI", state);
-            if (state.page > PRAWMI_MAX_PAGES) {
-                state = { page: 1, pages: PRAWMI_MAX_PAGES, completedAt: state.completedAt ?? ctx.now().toISOString() };
-                ctx.db.saveState("PRAWMI", state);
-                return;
+                break;
+            if (done.has(entry.slug))
+                continue;
+            const court = prawmiSourceOf(entry.slug);
+            if (court && court !== target)
+                continue;
+            if (ctx.db.holds(court ?? target, `prawmi-${entry.slug}`)) {
+                done.add(entry.slug);
+                continue;
             }
+            await guardedItem(ctx, "PRAWMI", entry.slug, async (slug) => {
+                const html = await ctx.html(prawmiRulingUrl(slug));
+                const ruling = html ? prawmiRuling(html, slug) : null;
+                if (ruling) {
+                    const { text, ...card } = ruling;
+                    ctx.store({ ...card, source: prawmiCourtSource(card.courtType, court ?? target), sourceId: `prawmi-${slug}`, origin: SECONDARY_ORIGIN }, text);
+                }
+            }, undefined);
+            done.add(entry.slug);
+            if (++unsaved >= 20)
+                save();
+        }
+        save();
+        if (!ctx.open)
+            return;
+        state = { ...state, page: state.page + 1, pages: state.pages !== null ? Math.max(state.pages, state.page + 1) : null };
+        ctx.db.saveState(cursor, state);
+        if (state.page > PRAWMI_MAX_PAGES) {
+            ctx.db.saveState(cursor, { page: 1, pages: PRAWMI_MAX_PAGES, completedAt: state.completedAt ?? ctx.now().toISOString() });
+            return;
         }
     }
-};
+}
+/** The base a PrawMi ruling belongs to: its court's (from the page), else the base whose pass read it. */
+function prawmiCourtSource(courtType, fallback) {
+    if (courtType === "SUPREME")
+        return "SN";
+    if (courtType === "ADMINISTRATIVE")
+        return "CBOSA";
+    if (courtType === "COMMON")
+        return "SP";
+    if (courtType === "CONSTITUTIONAL_TRIBUNAL")
+        return "TK";
+    if (courtType === "KIO")
+        return "KIO";
+    return fallback;
+}
+/**
+ * An official base built with PrawMi as its second stage: the official source first; when it is
+ * read up to date (the run ended with time left), PrawMi's rulings of its courts that it lacks.
+ */
+export function withSecondary(adapter) {
+    if (!PRAWMI_TARGETS.has(adapter.source))
+        return adapter;
+    return {
+        ...adapter,
+        progress: (db) => adapter.progress(db) + prawmiProgress(db, adapter.source),
+        async run(ctx) {
+            await adapter.run(ctx);
+            if (ctx.live && ctx.open)
+                await prawmiPass(ctx, adapter.source);
+        }
+    };
+}
+/** The PrawMi stage of one base alone (tests, diagnosis). */
+export function prawmiStage(target) {
+    return { source: target, label: `PrawMi → ${target}`, progress: (db) => prawmiProgress(db, target) + duplicateProgress(db.state("DUPLICATE_CHECK")), run: (ctx) => prawmiPass(ctx, target) };
+}
 // ZUS written interpretations: the BIP list (PDF decisions) and the RAR archives (case-law-zus.ts).
 export const zusSyncAdapter = zusAdapter({ pdf: pdfText, imageOcr: () => caseLawImageOcr() }, rulingDate);
 /**
@@ -2733,7 +2763,7 @@ export function withCopy(adapter, set = COPY_SETS[adapter.source]) {
         }
     };
 }
-export const CASE_LAW_ADAPTERS = [withCopy(spAdapter), withCopy(cbosaAdapter), snAdapter, tkAdapter, kioAdapter, uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter, prawmiAdapter];
+export const CASE_LAW_ADAPTERS = [withSecondary(withCopy(spAdapter)), withSecondary(withCopy(cbosaAdapter)), withSecondary(snAdapter), tkAdapter, withCopy(kioAdapter), uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
 // A base is complete when its full pass has ended (its progress says so); one not started is not.
 setBaseCompleteness((database, base) => {
     const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);

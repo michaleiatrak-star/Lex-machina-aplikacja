@@ -4,8 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
-import { prawmiCourtType, prawmiDate, prawmiRuling, prawmiSitemap } from "./case-law-prawmi.js";
-import { prawmiAdapter, runAdapter, type SyncFetch } from "./case-law-sync.js";
+import { prawmiCourtType, prawmiDate, prawmiRuling, prawmiSitemap, prawmiSourceOf } from "./case-law-prawmi.js";
+import { CASE_LAW_ADAPTERS, prawmiStage, runAdapter, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -88,33 +88,52 @@ describe("PrawMi: sync with official sources first", () => {
     return pages[slug] ? new Response(pages[slug], { headers: { "content-type": "text/html" } }) : new Response("", { status: 404 });
   };
 
-  it("skips a ruling held from an official source, stores the rest, and completes the pass", async () => {
+  const stages = async (db: CaseLawDatabase, seen: string[]) => {
+    for (const target of ["CBOSA", "SN", "SP"] as const) {
+      const run = await runAdapter(prawmiStage(target), db, fetcherFor(seen), 20, 0, now);
+      expect(run.error).toBeUndefined();
+    }
+  };
+
+  it("is no base of its own: a stage of the SN, CBOSA and SP builds", () => {
+    expect(CASE_LAW_ADAPTERS.map((adapter) => adapter.source)).not.toContain("PRAWMI");
+    expect(prawmiSourceOf("ii-fsk-432-23")).toBe("CBOSA");
+    expect(prawmiSourceOf("i-sa-wa-1234-21")).toBe("CBOSA");
+    expect(prawmiSourceOf("iii-kk-326-26")).toBe("SN");
+    expect(prawmiSourceOf("i-aca-1578-22")).toBe("SP");
+    expect(prawmiSourceOf("ii-cz-12-20")).toBeNull();
+  });
+
+  it("stores each ruling in its court's base as secondary, skips one held officially, and completes the pass", async () => {
     const db = database();
     db.upsert({ source: "CBOSA", sourceId: "ABC", court: "NSA", courtType: "ADMINISTRATIVE", division: null, signatures: ["II FSK 432/23"], date: "2025-12-05", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, prawmiRuling(page("ii-fsk-432-23"), "ii-fsk-432-23")!.text!.replace(/\s+/gu, " "), []);
     const seen: string[] = [];
-    const run = await runAdapter(prawmiAdapter, db, fetcherFor(seen), 20, 0, now);
-    expect(run.error).toBeUndefined();
-    expect(db.holds("PRAWMI", "ii-fsk-432-23")).toBe(false);
-    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(true);
-    expect(db.holds("PRAWMI", "i-aca-1578-22")).toBe(true);
-    expect(prawmiAdapter.progress(db)).toMatch(/pobrane w całości/u);
+    await stages(db, seen);
+    expect(db.holds("CBOSA", "prawmi-ii-fsk-432-23")).toBe(false);
+    expect(db.holds("SN", "prawmi-iii-kk-326-26")).toBe(true);
+    expect(db.holds("SP", "prawmi-i-aca-1578-22")).toBe(true);
+    expect(db.secondaryCount("SN")).toBe(1);
+    expect(db.copies("SN")).toBe(0);
+    expect(prawmiStage("SN").progress(db)).toMatch(/przejrzane w całości/u);
+    // Each ruling is asked once, by the base its address names.
+    expect(seen.filter((url) => url.includes("/orzeczenie/")).length).toBe(3);
     // A second pass reads the sitemap only: every ruling was handled.
     const again: string[] = [];
-    await runAdapter(prawmiAdapter, db, fetcherFor(again), 20, 0, now);
+    await stages(db, again);
     expect(again.filter((url) => url.includes("/orzeczenie/"))).toEqual([]);
   });
 
   it("an official ruling stored later removes PrawMi's copy; an official one is never blocked by it", async () => {
     const db = database();
-    await runAdapter(prawmiAdapter, db, fetcherFor([]), 20, 0, now);
-    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(true);
+    await runAdapter(prawmiStage("SN"), db, fetcherFor([]), 20, 0, now);
+    expect(db.holds("SN", "prawmi-iii-kk-326-26")).toBe(true);
     expect(db.duplicateOf("SN", ["III KK 326/26"], "2026-09-03")).toBeNull();
     const { SyncContext } = await import("./case-law-sync.js");
     const ctx = new SyncContext(db, async () => new Response(""), 1, 0, now);
     expect(ctx.store({ source: "SN", sourceId: "III-KK-326-26", court: "Sąd Najwyższy", courtType: "SUPREME", division: null, signatures: ["III KK 326/26"], date: "2026-09-03", kind: "postanowienie", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null }, `Strona 1 z 2\n${prawmiRuling(page("iii-kk-326-26"), "iii-kk-326-26")!.text}`)).toBe(true);
-    expect(db.holds("PRAWMI", "iii-kk-326-26")).toBe(false);
-    expect(prawmiAdapter.progress(db)).toMatch(/porównanie z innymi bazami .*: 1, tekst zgodny 0, różnice tylko w zapisie \(odstępy, anonimizacja, OCR\) 1, inne dokumenty 0/u);
-    expect(db.count("PRAWMI")).toBe(2);
+    expect(db.holds("SN", "prawmi-iii-kk-326-26")).toBe(false);
+    expect(db.secondaryCount("SN")).toBe(0);
+    expect(prawmiStage("SN").progress(db)).toMatch(/porównanie z innymi bazami .*: 1, tekst zgodny 0, różnice tylko w zapisie \(odstępy, anonimizacja, OCR\) 1, inne dokumenty 0/u);
   });
 
   it("a judgment and a decision of one case on the same day are not copies of each other", async () => {
