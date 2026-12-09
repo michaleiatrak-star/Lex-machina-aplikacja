@@ -264,6 +264,30 @@ export function provisionPattern(provision: string): RegExp | null {
   );
 }
 
+// Glued spellings in published texts (lost spaces after OCR or HTML cleanup): "w zw.zart. 140",
+// "§ 1w zw.", "art. 228kpc", "kcw zw.", "podstawieart.", "k.r.i o.". Spaces restored so the
+// provision and act patterns see separate words.
+const GLUED_CODE = "kpc|kpk|kpa|kkw|kks|kk|kc|kp|kro|krio|kw|ksh|ppsa|op";
+const GLUED: Array<[RegExp, string]> = [
+  [/(?<![\p{L}])(w|z|i|oraz|lub|na|do|wg|tj\.|a|zw\.)(art)(?=\s?\d)/giu, "$1 $2"],
+  [/(\p{Ll}|\.)(art\.)(?=\s?\d)/gu, "$1 $2"],
+  [/(\d[a-z]?)(w\s?z[wb]\.)/gu, "$1 $2"],
+  [new RegExp(`(\\d)(${GLUED_CODE})(?![\\p{L}])`, "gu"), "$1 $2"],
+  [/(\d)(ust\.|pkt|§)/gu, "$1 $2"],
+  [new RegExp(`(?<![\\p{L}])(${GLUED_CODE})(w\\s?z[wb]\\.|poprzez|oraz|i\\s)`, "gu"), "$1 $2"],
+  [/\bk\.\s?r\.\s?i\s?o\./gu, "k.r.o."],
+  // A code glued to the next word after a provision ("§ 1 kkna karę", "art. 253 kpcsą", "kci363"); "kkw zw."
+  // and "kpw związku" are "kk"/"kp" before "w zw.", not the executive or misdemeanour procedure codes.
+  [/(\d[a-z]?\s?)(kk|kp)w\s?(zw\.?|zb\.?|związku)(?![\p{L}])/gu, "$1$2 w $3"],
+  [/(\d[a-z]?)\s?(kpc|kpk|ksh|kc|kk(?![wsk.])|kp(?![acwk.]))(?=\p{L}|i\d)/gu, "$1 $2 "],
+  [/(\d|(?<![\p{L}\d]))i(\d)/gu, "$1 i $2"],
+];
+export function unglue(text: string): string {
+  let out = text;
+  for (const [pattern, replacement] of GLUED) out = out.replace(pattern, replacement);
+  return out;
+}
+
 export type ProvisionReference = { kind: ReferenceKind; change?: ReferenceChange; role: "own_reasoning" | "operative" | "other"; sentence: string };
 
 /**
@@ -271,6 +295,7 @@ export type ProvisionReference = { kind: ReferenceKind; change?: ReferenceChange
  * court's own reasoning, the operative part, or another author's text), at most `limit`.
  */
 export function provisionReferences(text: string, provision: string, court = "", act?: string, limit = 3): ProvisionReference[] {
+  text = unglue(text);
   const pattern = provisionPattern(provision);
   if (!pattern) return [];
   const sections = ownSplit(text, court);
@@ -342,6 +367,7 @@ export type ProvisionIndexEntry = { key: string; act: string | null; kind: Refer
 
 /** Every provision a ruling names, with its act abbreviation, strongest kind of reference and whether the court's own reasoning names it. */
 export function provisionIndexEntries(text: string, court = ""): ProvisionIndexEntry[] {
+  text = unglue(text);
   const sections = ownSplit(text, court);
   const acts = actResolver(text, REFERENCE);
   const entries = new Map<string, ProvisionIndexEntry>();
@@ -516,6 +542,7 @@ const actLabel = (named: RegExpExecArray | null): string | null => {
 
 /** The provisions, acts and rulings a ruling names (other than itself), with their sentences; the court's own text first. */
 export function outgoingReferences(text: string, court = "", ownSignatures: readonly string[] = [], limit = 80): OutgoingReferences {
+  text = unglue(text);
   const sections = ownSplit(text, court);
   const resolve = actResolver(text, REFERENCE);
   // An act's name as the ruling writes it, for the provisions whose act the text settles elsewhere.
@@ -541,7 +568,7 @@ export function outgoingReferences(text: string, court = "", ownSignatures: read
           // Not named at it: the act the text settles (a list's, an alias's, "tej ustawy"'s), by its key.
           const act = named ?? settled;
           const source = resolved?.source;
-          const actFrom = !named && settled && (source === "alias" || source === "list" || source === "pointer") ? source : undefined;
+          const actFrom = !named && settled && (source === "alias" || source === "list" || source === "pointer" || source === "sentence") ? source : undefined;
           const id = `${key}|${settled ?? actAfter(sentence.slice(end, end + 160)) ?? named?.toLocaleLowerCase("pl") ?? ""}`;
           // The fullest name the ruling gives the act ("ustawy z dnia ... Prawo o ..." over "p.s.a.").
           if (named && settled && named.length > (nameOf.get(settled)?.length ?? 0)) nameOf.set(settled, named);
