@@ -334,7 +334,7 @@ import {
   type OrderedCaseWorkflowState
 } from "../ordered-case-workflow-state.js";
 import { activeJurisdictionPack, isDomainSkill } from "../jurisdiction.js";
-import { continuesPipeline, isCourtPleading } from "../pleading-standard.js";
+import { continuesPipeline, staysInProcess, isCourtPleading } from "../pleading-standard.js";
 
 // A local model's share of the case memory (register, overview, timeline) and the thread text
 // it summarizes in one call: its window is 32k tokens and every character costs time on a CPU.
@@ -11533,7 +11533,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (
         keywordPlan.id !== "PROCESS_PLEADING_V1" &&
         pleadingCase &&
-        continuesPipeline(turnMessage) &&
+        staysInProcess(turnMessage) &&
         options.caseAccessService &&
         options.processWorkflowStore &&
         options.registry.get("pisma-procesowe-v3")
@@ -11548,7 +11548,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             const started = await options.caseAccessService.withCaseDataKey(actor, continuedCaseId, "READ", (caseDataKey) =>
               options.processWorkflowStore!.getProcessPleadingState({ caseId: continuedCaseId, caseDataKey, keyVersion: view.keyVersion })
             );
-            pleadingContinued = Boolean(started && started.stage !== "FINAL" && started.stage !== "CG_ACCEPTANCE");
+            // The start's acceptance too: "tak" to the offer starts the pipeline (it went the general path).
+            pleadingContinued = Boolean(started && started.stage !== "FINAL");
           } catch {
             pleadingContinued = false;
           }
@@ -11562,7 +11563,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         !pleadingContinued &&
         keywordPlan.id !== "CONTRACT_ANALYSIS_V1" &&
         pleadingCase &&
-        continuesPipeline(turnMessage) &&
+        staysInProcess(turnMessage) &&
         options.caseAccessService &&
         options.contractWorkflowStore &&
         options.registry.get("analizator-umow-v1")

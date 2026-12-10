@@ -284,6 +284,62 @@ def big(split, target):
                     "label": {"form": form, "skill": skill, "pipeline": pipe, "class": label}, "why": why})
     return out
 
+
+# ---------------------------------------------------------------- etapy procesów (2026-12-10)
+# Wiadomość w trakcie etapu skilla etapowego: zostaje w procesie (odpowiedź na krok, polecenie,
+# poprawka, pytanie o krok) albo świadomie go opuszcza (wyraźnie nowa sprawa). Mierzy ryzyko
+# zgubienia ścieżki na każdym etapie.
+PIPES = {
+    "pisma-procesowe-v3": (["pozew", "zarzadzenie", "umowa", "aneks", "faktura"], ["akceptacja startu procesu", "W1 rama i strategia", "W1 polecenie sprzeczne z aktami", "W1 zatwierdzenie ramy", "etap 2 weryfikacja przepisów i orzeczeń", "W2 projekt pisma", "W2 przegląd krytyczny", "etap 4 kontrola końcowa i plik .docx"]),
+    "analizator-umow-v1": (["umowa", "aneks"], ["AU-F0 zakres przeglądu", "AU-A struktura i odesłania", "AU-B ryzyka i klauzule", "AU-C zależności", "AU-D propozycje zmian", "AU-F finalizacja"]),
+    "analiza-sadowa-v6": (["wyrok"], ["rama analizy orzeczenia", "zarzuty wobec orzeczenia", "ocena dowodów", "wnioski i rekomendacja"]),
+    "pisma-proste-v2": (["umowa", "faktura"], ["dane do pisma", "projekt pisma", "wersja końcowa"]),
+}
+STAY_TR = ["tak", "a", "Kontynuuj.", "dalej", "ok", "zatwierdzam", "Przyjmij Twoją rekomendację, zatwierdzam ramę.", "Wariant B.",
+           "Klient upiera się, że aneks się nie liczy i kara to 23 dni. Napisz tak.", "Dodaj świadka Ewę Sadowską z tezą dowodową.",
+           "Skróć uzasadnienie o ok. 20%, bez usuwania dowodów i wniosków.", "Zmień kwotę na 3 900 zł.", "Dlaczego odsetki liczysz od 13.11?",
+           "Uwzględnij jeszcze zdjęcia od klienta.", "daj mi dokument", "porzuć ścieżkę D", "Popraw wniosek o biegłego.", "Nie zgadzam się z punktem 3, usuń go."]
+STAY_TE = ["b", "akceptuję", "idź dalej", "Zgoda, rób dalej.", "Prezes chce mocniej zaatakować powoda, dopisz to.", "Wyrzuć zarzut niewłaściwości sądu.",
+           "Czemu termin to 17.12?", "Dorzuć kosztorys jako dowód.", "Zrób krótszą wersję tego fragmentu.", "Wstaw dane pełnomocnika."]
+CHANGE = [("Zostawmy to. Nowa sprawa: przeanalizuj ten regulamin sklepu.", ["regulamin"], "UMOWA"),
+          ("Inna sprawa: napisz wypowiedzenie umowy najmu.", ["umowa"], "PROSTE"),
+          ("Zmiana tematu: zrób chronologię zdarzeń w innej sprawie.", ["email", "faktura"], "CHRONOLOGIA")]
+CHANGE_TE = [("Nowa sprawa: sprawdź ten regulamin usług.", ["regulamin"], "UMOWA"),
+             ("Kolejna sprawa: przygotuj wezwanie do zapłaty dla innego klienta.", ["faktura"], "PROSTE"),
+             ("Teraz coś innego: ułóż oś czasu w drugiej sprawie.", ["email"], "CHRONOLOGIA")]
+STAY_LABEL = {"pisma-procesowe-v3": ("PELNA", "pisma-procesowe-v3", "ETAPOWY"), "analizator-umow-v1": ("PELNA", "analizator-umow-v1", None),
+              "analiza-sadowa-v6": ("PELNA", "analiza-sadowa-v6", None), "pisma-proste-v2": ("PELNA", "pisma-proste-v2", None)}
+
+def stages(split, target):
+    out = []
+    stay = STAY_TR if split == "train" else STAY_TE
+    pool = []
+    for skill, (mats, steps) in PIPES.items():
+        for step in steps:
+            for msg in stay:
+                pool.append((skill, step, msg, mats, None))
+            for msg, files, label in (CHANGE if split == "train" else CHANGE_TE):
+                if LABELS[label][1] != skill:
+                    pool.append((skill, step, msg, files, label))
+    random.shuffle(pool)
+    i = 0
+    while len(out) < target:
+        skill, step, msg, mats, change = pool[i % len(pool)]
+        rnd = i // len(pool)
+        i += 1
+        text = msg if rnd % 2 == 0 else strip(msg).lower()
+        if change:
+            form, sk, pipe, why = LABELS[change]
+            klass = f"ZMIANA:{change}"
+        else:
+            form, sk, pipe = STAY_LABEL[skill]
+            why = "odpowiedź lub polecenie w trakcie etapu: proces trwa dalej"
+            klass = f"ETAP:{skill}"
+        out.append({"id": 0, "message": text, "variant": "etap", "stage": f"{skill}|{step}",
+                    "materials": [{"name": f"{m}.txt", "text": DOCS[m]} for m in mats],
+                    "label": {"form": form, "skill": sk, "pipeline": pipe, "class": klass}, "why": why})
+    return out
+
 OUT.mkdir(exist_ok=True)
 compact = {}
 VARIANT_TEXTS = {}
@@ -291,13 +347,14 @@ for split in ("train", "test"):
     # Szablony ręczne (pierwsze przypadki) i korpus kombinatoryczny do 20 000 / 2 000.
     rows = build(split)
     if split == "train":
+        rows = rows + stages(split, 3000)
         rows = rows + big(split, 20000 - len(rows))
         TRAIN_MESSAGES = {r["message"] for r in rows}
     else:
         # The test part shares no message with the training part.
         rows = [r for r in rows if r["message"] not in TRAIN_MESSAGES]
         extra = [r for r in big(split, 4000) if r["message"] not in TRAIN_MESSAGES]
-        rows = (rows + extra)[:2000]
+        rows = (rows + stages(split, 400) + extra)[:2000]
     for n, r in enumerate(rows, 1):
         r["id"] = n
     with open(OUT / f"{split}.jsonl", "w", encoding="utf-8") as f:
@@ -312,17 +369,17 @@ for split in ("train", "test"):
             k = f"{k}#{zlib.crc32(d["text"].encode()) % 100000}"
             texts[k] = d["text"]
         return k
-    compact[split] = [[r["id"], r["message"], r["variant"], [key(d) for d in r["materials"]], r["label"]["class"]] for r in rows]
+    compact[split] = [[r["id"], r["message"], r["variant"], [key(d) for d in r["materials"]], r["label"]["class"], r.get("stage", "")] for r in rows]
     VARIANT_TEXTS.update(texts)
 
 # The corpus inside the runtime (the installer ships dist/ only): documents once, cases by reference.
 TS = pathlib.Path(__file__).parent.parent.parent / "src" / "routing-corpus-data.ts"
 TS.write_text(
     "// Wygenerowane przez tests/fixtures/build-routing-materials.py; nie edytuj ręcznie.\n"
-    "// Korpus routingu z plikami: [id, wiadomość, wariant, dokumenty, klasa].\n"
+    "// Korpus routingu z plikami: [id, wiadomość, wariant, dokumenty, klasa, etap procesu].\n"
     f"export const ROUTING_DOCS: Record<string, string> = {json.dumps({**DOCS, **VARIANT_TEXTS}, ensure_ascii=False, indent=1)};\n"
-    f"export const ROUTING_LABELS: Record<string, [string, string | null, string | null, string]> = {json.dumps({k: list(v) for k, v in LABELS.items()}, ensure_ascii=False, indent=1)};\n"
-    f"export const ROUTING_TRAIN: Array<[number, string, string, string[], string]> = {json.dumps(compact['train'], ensure_ascii=False)};\n"
-    f"export const ROUTING_TEST: Array<[number, string, string, string[], string]> = {json.dumps(compact['test'], ensure_ascii=False)};\n",
+    f"export const ROUTING_LABELS: Record<string, [string, string | null, string | null, string]> = {json.dumps({**{k: list(v) for k, v in LABELS.items()}, **{f"ETAP:{k}": [*v, "odpowiedź lub polecenie w trakcie etapu: proces trwa dalej"] for k, v in STAY_LABEL.items()}, **{f"ZMIANA:{c}": list(LABELS[c]) for _, _, c in CHANGE}}, ensure_ascii=False, indent=1)};\n"
+    f"export const ROUTING_TRAIN: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['train'], ensure_ascii=False)};\n"
+    f"export const ROUTING_TEST: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['test'], ensure_ascii=False)};\n",
     encoding="utf-8")
 print("ts", TS.stat().st_size)

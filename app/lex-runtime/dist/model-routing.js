@@ -42,12 +42,14 @@ export function saveRoutingSettings(settings, env = process.env) {
     fs.writeFileSync(settingsFile(env), JSON.stringify({ mode: settings.mode === "BIELIK" ? "BIELIK" : "PATTERNS" }));
 }
 /** The user message the model routes: the request and what each delivered file is, with its opening. */
-export function routingPrompt(message, materials) {
+export function routingPrompt(message, materials, stage) {
     const files = materials.slice(0, 12).map((item, index) => {
         const kind = classifyDocument({ text: item.text });
         return `${index + 1}. ${item.name ?? "plik"} (${kind.label}): ${item.text.replace(/\s+/gu, " ").slice(0, 160)}`;
     });
-    return `Prośba użytkownika:\n${message.slice(0, 1_500)}${files.length ? `\n\nPliki w sprawie:\n${files.join("\n")}` : "\n\nPliki w sprawie: brak"}`;
+    const [stageSkill, stageStep] = stage ? stage.split("|") : [];
+    const running = stageSkill ? `Trwający proces: ${stageSkill}, etap: ${stageStep}. Odpowiedź na krok, polecenie lub poprawka w tym procesie zostaje w nim; inny skill tylko przy wyraźnie nowej sprawie.\n\n` : "";
+    return `${running}Prośba użytkownika:\n${message.slice(0, 1_500)}${files.length ? `\n\nPliki w sprawie:\n${files.join("\n")}` : "\n\nPliki w sprawie: brak"}`;
 }
 export function parseModelRoute(text) {
     const json = /\{[\s\S]*\}/u.exec(text)?.[0];
@@ -78,7 +80,7 @@ export async function modelRoute(gateway, message, materials, options = {}) {
     const model = options.model ?? routingModel();
     if (!model)
         return { route: null, model: null, error: "ROUTING_LOCAL_MODEL_MISSING" };
-    const prompt = routingPrompt(message, materials);
+    const prompt = routingPrompt(message, materials, options.stage);
     const key = createHash("sha256").update(`${model}\u0000${prompt}`).digest("hex");
     const held = cache.get(key);
     if (held)
@@ -107,10 +109,10 @@ export async function modelRoute(gateway, message, materials, options = {}) {
 }
 /** The labeled corpus shipped with the runtime (routing-corpus-data.ts, built from tests/fixtures). */
 export function routingCorpus(split) {
-    return (split === "train" ? ROUTING_TRAIN : ROUTING_TEST).map(([id, message, variant, docs, label]) => {
+    return (split === "train" ? ROUTING_TRAIN : ROUTING_TEST).map(([id, message, variant, docs, label, stage]) => {
         const [form, skill, pipeline, why] = ROUTING_LABELS[label];
         return {
-            id, message, variant,
+            id, message, variant, ...(stage ? { stage } : {}),
             materials: docs.map((name) => ({ name: `${name}.txt`, text: ROUTING_DOCS[name] ?? "" })),
             label: { form: form, skill, pipeline: pipeline, class: label },
             why
@@ -124,7 +126,7 @@ export function* routingExamples() {
         yield [`routing#${item.id}`, {
                 messages: [
                     { role: "system", content: ROUTING_SYSTEM },
-                    { role: "user", content: routingPrompt(item.message, item.materials) },
+                    { role: "user", content: routingPrompt(item.message, item.materials, item.stage) },
                     { role: "assistant", content: JSON.stringify({ form, skill, pipeline }) }
                 ]
             }];

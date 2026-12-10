@@ -1,4 +1,5 @@
 import { classifyDocument } from "./document-kind.js";
+import { continuesPipeline, staysInProcess } from "./pleading-standard.js";
 import { opinionAsked, simpleFormQuestion } from "./matter-complexity.js";
 import { asksToDraft } from "./skill-schema-catalog.js";
 
@@ -12,6 +13,8 @@ export type MaterialsCase = {
   id: number;
   message: string;
   variant: string;
+  /** A staged skill already running: "skill|etap" (the message answers its step or leaves it). */
+  stage?: string;
   materials: Array<{ name: string; text: string }>;
   label: MaterialsRoute & { class: string };
   why: string;
@@ -38,8 +41,17 @@ export function draftsCourtPleading(message: string): boolean {
 export function patternMaterialsRoute(
   message: string,
   materials: Array<{ text: string }>,
-  decide: (message: string, materials: ReturnType<typeof classifyDocument>[]) => { primary: string } | null
+  decide: (message: string, materials: ReturnType<typeof classifyDocument>[]) => { primary: string } | null,
+  stage?: string
 ): MaterialsRoute {
+  // A staged skill running: the patterns keep it only for a continuation word ("tak", "kontynuuj",
+  // "zatwierdzam …"); any other message is routed anew (the risk of losing the path, measured per stage).
+  if (stage) {
+    const skill = stage.split("|")[0]!;
+    // The pleading and the contract analysis keep their process unless a new matter starts (app.ts).
+    const stays = skill === "pisma-procesowe-v3" || skill === "analizator-umow-v1" ? staysInProcess(message) : continuesPipeline(message);
+    if (stays) return { form: "PELNA", skill, pipeline: skill === "pisma-procesowe-v3" ? "ETAPOWY" : null };
+  }
   const kinds = materials.map((item) => classifyDocument({ text: item.text }));
   const decided = decide(message, kinds)?.primary ?? null;
   if (decided === "pisma-procesowe-v3" && kinds.some((kind) => PLEADING_KINDS.has(kind.kind)) && REDACTION_WORDS.test(message)) {

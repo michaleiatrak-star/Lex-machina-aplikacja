@@ -12,7 +12,7 @@ const decide = (message: string, kinds: Parameters<typeof decideTask>[3]) => dec
 
 describe("routing z plikami: korpus testowy (2026-12-10)", () => {
   const cases = read("test");
-  const results = cases.map((item) => ({ item, got: patternMaterialsRoute(item.message, item.materials, decide) }));
+  const results = cases.map((item) => ({ item, got: patternMaterialsRoute(item.message, item.materials, decide, item.stage) }));
   const ok = results.filter(({ item, got }) => sameRoute(item.label, got));
   const failures = results.filter(({ item, got }) => !sameRoute(item.label, got));
 
@@ -24,6 +24,15 @@ describe("routing z plikami: korpus testowy (2026-12-10)", () => {
       if (sameRoute(item.label, got)) bucket.ok += 1;
       byClass.set(item.label.class, bucket);
     }
+    const stageRisk = new Map<string, { total: number; lost: number }>();
+    for (const { item, got } of results) {
+      if (!item.stage || !item.label.class.startsWith("ETAP:")) continue;
+      const bucket = stageRisk.get(item.stage) ?? { total: 0, lost: 0 };
+      bucket.total += 1;
+      if (!sameRoute(item.label, got)) bucket.lost += 1;
+      stageRisk.set(item.stage, bucket);
+    }
+    for (const [stage, bucket] of stageRisk) console.log("STAGE_RISK", stage, `${bucket.lost}/${bucket.total}`);
     console.log(`ROUTING_MATERIALS ${ok.length}/${cases.length}`, JSON.stringify(Object.fromEntries(byClass)));
     for (const { item, got } of failures.slice(0, 40)) console.log("MISS", item.label.class, JSON.stringify(got), "|", item.message.slice(0, 90), "|", item.materials.map((m) => m.name).join(","));
     expect(cases.length).toBe(2000);

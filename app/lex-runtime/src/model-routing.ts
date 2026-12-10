@@ -57,12 +57,14 @@ export function saveRoutingSettings(settings: RoutingSettings, env: NodeJS.Proce
 }
 
 /** The user message the model routes: the request and what each delivered file is, with its opening. */
-export function routingPrompt(message: string, materials: Array<{ name?: string; text: string }>): string {
+export function routingPrompt(message: string, materials: Array<{ name?: string; text: string }>, stage?: string): string {
   const files = materials.slice(0, 12).map((item, index) => {
     const kind = classifyDocument({ text: item.text });
     return `${index + 1}. ${item.name ?? "plik"} (${kind.label}): ${item.text.replace(/\s+/gu, " ").slice(0, 160)}`;
   });
-  return `Prośba użytkownika:\n${message.slice(0, 1_500)}${files.length ? `\n\nPliki w sprawie:\n${files.join("\n")}` : "\n\nPliki w sprawie: brak"}`;
+  const [stageSkill, stageStep] = stage ? stage.split("|") : [];
+  const running = stageSkill ? `Trwający proces: ${stageSkill}, etap: ${stageStep}. Odpowiedź na krok, polecenie lub poprawka w tym procesie zostaje w nim; inny skill tylko przy wyraźnie nowej sprawie.\n\n` : "";
+  return `${running}Prośba użytkownika:\n${message.slice(0, 1_500)}${files.length ? `\n\nPliki w sprawie:\n${files.join("\n")}` : "\n\nPliki w sprawie: brak"}`;
 }
 
 export function parseModelRoute(text: string): MaterialsRoute | null {
@@ -88,13 +90,13 @@ export async function modelRoute(
   gateway: Pick<ProviderGateway, "stream">,
   message: string,
   materials: Array<{ name?: string; text: string }>,
-  options: { settings?: RoutingSettings; model?: string | null; timeoutMs?: number } = {}
+  options: { settings?: RoutingSettings; model?: string | null; timeoutMs?: number; stage?: string } = {}
 ): Promise<{ route: MaterialsRoute | null; model: string | null; error: string | null }> {
   const settings = options.settings ?? readRoutingSettings();
   if (settings.mode !== "BIELIK") return { route: null, model: null, error: null };
   const model = options.model ?? routingModel();
   if (!model) return { route: null, model: null, error: "ROUTING_LOCAL_MODEL_MISSING" };
-  const prompt = routingPrompt(message, materials);
+  const prompt = routingPrompt(message, materials, options.stage);
   const key = createHash("sha256").update(`${model}\u0000${prompt}`).digest("hex");
   const held = cache.get(key);
   if (held) return { route: held, model, error: null };
@@ -121,10 +123,10 @@ export async function modelRoute(
 
 /** The labeled corpus shipped with the runtime (routing-corpus-data.ts, built from tests/fixtures). */
 export function routingCorpus(split: "train" | "test"): MaterialsCase[] {
-  return (split === "train" ? ROUTING_TRAIN : ROUTING_TEST).map(([id, message, variant, docs, label]) => {
+  return (split === "train" ? ROUTING_TRAIN : ROUTING_TEST).map(([id, message, variant, docs, label, stage]) => {
     const [form, skill, pipeline, why] = ROUTING_LABELS[label]!;
     return {
-      id, message, variant,
+      id, message, variant, ...(stage ? { stage } : {}),
       materials: docs.map((name) => ({ name: `${name}.txt`, text: ROUTING_DOCS[name] ?? "" })),
       label: { form: form as MaterialsRoute["form"], skill, pipeline: pipeline as MaterialsRoute["pipeline"], class: label },
       why
@@ -139,7 +141,7 @@ export function* routingExamples(): Generator<[string, TrainingExample]> {
     yield [`routing#${item.id}`, {
       messages: [
         { role: "system", content: ROUTING_SYSTEM },
-        { role: "user", content: routingPrompt(item.message, item.materials) },
+        { role: "user", content: routingPrompt(item.message, item.materials, item.stage) },
         { role: "assistant", content: JSON.stringify({ form, skill, pipeline }) }
       ]
     }];

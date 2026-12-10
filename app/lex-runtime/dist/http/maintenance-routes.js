@@ -171,7 +171,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
                 res.status(503).json({ error: "ROUTING_PATTERNS_UNAVAILABLE" });
                 return;
             }
-            const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials) }), cases);
+            const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials, item.stage) }), cases);
             saveRoutingScore(score);
             res.json(score);
             return;
@@ -182,7 +182,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
             res.status(409).json({ error: "ROUTING_LOCAL_MODEL_MISSING" });
             return;
         }
-        const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model }), cases);
+        const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases);
         saveRoutingScore(score);
         res.json(score);
     });

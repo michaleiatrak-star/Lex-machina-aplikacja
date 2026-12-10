@@ -127,7 +127,8 @@ export async function buildTrainingDataset(options) {
     const hash = { train: createHash("sha256"), valid: createHash("sha256") };
     const count = { train: 0, valid: 0 };
     try {
-        const scope = options.scope ?? "BOTH";
+        // Called directly (tests, the export) the dataset is the law; the trainer passes the chosen scope.
+        const scope = options.scope ?? "LAW";
         const all = [
             ...(scope === "ROUTING" ? [] : [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
                 caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]),

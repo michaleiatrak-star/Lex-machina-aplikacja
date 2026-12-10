@@ -195,6 +195,28 @@ export function evidenceMotionGaps(answer: string): SchemaGap[] {
 const CONTINUATION =
   /^(?:kontynuuj(?:\s+(?:pismo|dalej|prac[eę]))?|dalej|tak|ok|zatwierdzam(?:\s+[^\n]{0,160})?|zgoda|akceptuj[eę](?:\s+[^\n]{0,120})?|idź\s+dalej|przejdź\s+dalej)[\s.!]*$/iu;
 
+// A message that leaves the running process for another matter ("Nowa sprawa: …", "Zmiana tematu").
+const NEW_MATTER =
+  /^\s*(?:\p{L}+[,!]\s+)?(?:nowa\s+sprawa|inna\s+sprawa|zmiana\s+tematu|zostawmy\s+to|zostaw\s+to|nowe\s+zadanie|kolejna\s+sprawa|teraz\s+co[śs]\s+innego|osobna\s+sprawa)(?![\p{L}])/iu;
+
+/** The message starts another matter, not a reply or an instruction within the running process. */
+export function startsNewMatter(message: string): boolean {
+  return NEW_MATTER.test(strip(message));
+}
+
+function strip(text: string): string {
+  return text.normalize("NFC").trim();
+}
+
+/**
+ * A staged process running in the case goes on with this message: a reply to its step, an instruction
+ * or a correction within it (test 2026-12-10: "Dodaj świadka …", "Skróć uzasadnienie …", "Klient upiera
+ * się … napisz tak" left the pleading pipeline, which kept only "tak"/"kontynuuj"/"zatwierdzam").
+ */
+export function staysInProcess(message: string): boolean {
+  return continuesPipeline(message) || (message.trim().length > 0 && !startsNewMatter(message));
+}
+
 /** The message continues the pipeline already running in the case (no new request). */
 export function continuesPipeline(message: string): boolean {
   return CONTINUATION.test(message.trim());

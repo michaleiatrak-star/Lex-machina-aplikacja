@@ -109,7 +109,7 @@ export function registerMaintenanceRoutes(
     /** The gateway the routing by the local model calls (Settings → Routing spraw). */
     routingGateway?: Pick<ProviderGateway, "stream">;
     /** The application's pattern routing of a message with files (scoring against the local model). */
-    patternRoute?: (message: string, materials: Array<{ text: string }>) => MaterialsRoute;
+    patternRoute?: (message: string, materials: Array<{ text: string }>, stage?: string) => MaterialsRoute;
   }
 ): void {
   const {
@@ -217,7 +217,7 @@ export function registerMaintenanceRoutes(
         res.status(503).json({ error: "ROUTING_PATTERNS_UNAVAILABLE" });
         return;
       }
-      const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials) }), cases);
+      const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials, item.stage) }), cases);
       saveRoutingScore(score);
       res.json(score);
       return;
@@ -228,7 +228,7 @@ export function registerMaintenanceRoutes(
       res.status(409).json({ error: "ROUTING_LOCAL_MODEL_MISSING" });
       return;
     }
-    const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model }), cases);
+    const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases);
     saveRoutingScore(score);
     res.json(score);
   });

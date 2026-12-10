@@ -753,10 +753,10 @@ export async function startLocalServer(options) {
         transcriptionAcceleration,
         routingGateway: providerGateway,
         // The patterns' route as the session applies it: the routing table's task decision for the files.
-        patternRoute: (message, materials) => patternMaterialsRoute(message, materials, (text) => {
+        patternRoute: (message, materials, stage) => patternMaterialsRoute(message, materials, (text) => {
             const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
             return skills[0] ? { primary: skills[0] } : null;
-        })
+        }, stage)
     });
     registerCoreLawRoutes(app, {
         authService,
