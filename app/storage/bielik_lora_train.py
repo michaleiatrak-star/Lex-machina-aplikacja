@@ -92,6 +92,13 @@ def main():
         say("RESUME", stage="CONVERTING")
         return convert_stage(args, merged_dir, f16, final, mark)
 
+    # Weights from an interrupted download: said before torch loads anything, with the missing files.
+    missing = missing_weights(args.base)
+    if missing:
+        print("Brak plików modelu bazowego: " + ", ".join(missing[:6]), flush=True)
+        say("ERROR", code="TRAIN_BASE_MODEL_INCOMPLETE")
+        return 4
+
     import torch
     from datasets import load_dataset
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
@@ -215,6 +222,21 @@ def main():
         torch.cuda.empty_cache()
     merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
     return convert_stage(args, merged_dir, f16, final, mark)
+
+
+def missing_weights(target):
+    def present(name):
+        path = os.path.join(target, name)
+        return os.path.isfile(path) and os.path.getsize(path) > 0
+
+    if not present("config.json"):
+        return ["config.json"]
+    try:
+        with open(os.path.join(target, "model.safetensors.index.json"), encoding="utf-8") as handle:
+            shards = sorted(set(json.load(handle).get("weight_map", {}).values()))
+    except (OSError, ValueError):
+        shards = ["model.safetensors"]
+    return [name for name in shards + ["tokenizer_config.json"] if not present(name)]
 
 
 def last_checkpoint(folder):

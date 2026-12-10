@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
@@ -76,7 +76,7 @@ echo "BIELIK_TRAIN:PHASE:phase=CONVERTING"
 printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
 `, { mode: 0o755 });
     const base = path.join(root, "base"), llama = path.join(root, "llama");
-    fs.mkdirSync(base); fs.writeFileSync(path.join(base, "config.json"), "{}");
+    fs.mkdirSync(base); for (const file of ["config.json", "tokenizer_config.json", "model.safetensors"]) fs.writeFileSync(path.join(base, file), "{}");
     fs.mkdirSync(llama); fs.writeFileSync(path.join(llama, "convert_hf_to_gguf.py"), "");
     const trainer = new BielikTrainer(() => ({ coreLawDir: eli, caseLawDir: caseLaw }), path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: fake });
     await trainer.start({ baseModelDir: base, llamaCppDir: llama, epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" });
@@ -129,6 +129,29 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
     expect(steps[0]).toContain("--cuda");
     expect(steps[1]).toContain(LLAMA_CPP_WINDOWS_BIN.sha256);
     expect(steps[2]).toEqual(["model", "M", "speakleash/Bielik-11B-v3.0-Instruct"]);
+  });
+
+  it("weights from an interrupted download are incomplete: config.json alone is not enough (user 2026-12-10)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-weights-"));
+    expect(missingWeights(dir)).toEqual(["config.json"]);
+    fs.writeFileSync(path.join(dir, "config.json"), "{}");
+    fs.writeFileSync(path.join(dir, "tokenizer_config.json"), "{}");
+    fs.writeFileSync(path.join(dir, "model.safetensors.index.json"), JSON.stringify({ weight_map: { a: "model-00001-of-00002.safetensors", b: "model-00002-of-00002.safetensors", c: "model-00002-of-00002.safetensors" } }));
+    fs.writeFileSync(path.join(dir, "model-00002-of-00002.safetensors"), "x");
+    fs.writeFileSync(path.join(dir, "model-00001-of-00002.safetensors"), "");
+    expect(missingWeights(dir)).toEqual(["model-00001-of-00002.safetensors"]);
+    fs.writeFileSync(path.join(dir, "model-00001-of-00002.safetensors"), "x");
+    expect(missingWeights(dir)).toEqual([]);
+
+    // An incomplete download in the training folder: the preparation continues it there.
+    const incomplete = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-incomplete-"));
+    fs.writeFileSync(path.join(incomplete, "config.json"), "{}");
+    expect(defaultTrainingPaths({ baseModelDir: incomplete, llamaCppDir: "" }, incomplete, { HF_HOME: path.join(incomplete, "none") }).baseModelDir).toBe(incomplete);
+    const check = {
+      python: "py", pythonVersion: "3.12.4", torch: true, cuda: true, gpu: null, gpuMemoryGb: 12, packages: [], baseModel: false, llamaCpp: true,
+      settings: { baseModelDir: incomplete, llamaCppDir: "L" }, problems: ["TRAIN_BASE_MODEL_INCOMPLETE"]
+    } satisfies TrainingCheck;
+    expect(preparationSteps(check, "win32")).toEqual([["model", incomplete, "speakleash/Bielik-11B-v3.0-Instruct"]]);
   });
 
   it("the llama.cpp build is the one the Windows installer pins", () => {

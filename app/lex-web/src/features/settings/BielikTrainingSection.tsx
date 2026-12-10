@@ -39,6 +39,7 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_NO_GPU: N_("Nie wykryto karty NVIDIA: trening modelu 11B na procesorze trwałby tygodnie."),
   TRAIN_TORCH_WITHOUT_CUDA: N_("Zainstalowany torch nie obsługuje karty graficznej; aplikacja doinstaluje wersję z CUDA."),
   TRAIN_BASE_MODEL_MISSING: N_("Brak wag Bielika (speakleash/Bielik-11B-v3.0-Instruct, ok. 22 GB); aplikacja je pobierze."),
+  TRAIN_BASE_MODEL_INCOMPLETE: N_("Wagi Bielika są niekompletne (przerwane pobieranie): brakuje {packages}. „Uzupełnij brakujące” dokończy pobieranie bez pobierania ponownie gotowych plików."),
   TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
   PREP_PIP_FAILED: N_("Instalacja pakietów Pythona nie powiodła się. Szczegóły w dzienniku poniżej."),
   PREP_PIP_NO_PERMISSION: N_("Brak prawa zapisu w folderze Pythona, także przy instalacji dla bieżącego użytkownika. Uruchom aplikację jako administrator albo zainstaluj Pythona tylko dla siebie i spróbuj ponownie."),
@@ -75,7 +76,7 @@ function problemText(code: string, packages: string[] = []): string {
 
 type EditableKey = "baseModelDir" | "llamaCppDir" | "epochs" | "learningRate" | "loraRank" | "targetDir" | "publishUrl" | "hfToken";
 
-const PREPARABLE = ["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"];
+const PREPARABLE = ["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_BASE_MODEL_INCOMPLETE", "TRAIN_LLAMA_CPP_MISSING"];
 const PREP_STEPS: Record<string, string> = {
   packages: N_("instalacja pakietów Pythona"),
   llama: N_("pobieranie llama.cpp"),
@@ -344,7 +345,13 @@ export function BielikTrainingSection() {
             {check.problems.includes("TRAIN_TORCH_WITHOUT_CUDA") ? ` ${problemText("TRAIN_TORCH_WITHOUT_CUDA")}` : ""}
           </li>
           <li>{check.packages.length ? problemText("TRAIN_PACKAGES_MISSING", check.packages) : t("Pakiety Pythona: zainstalowane")}</li>
-          <li>{check.baseModel ? t("Model bazowy: znaleziony") : problemText("TRAIN_BASE_MODEL_MISSING")}</li>
+          <li>
+            {check.baseModel
+              ? t("Model bazowy: kompletny")
+              : check.problems.includes("TRAIN_BASE_MODEL_INCOMPLETE")
+                ? problemText("TRAIN_BASE_MODEL_INCOMPLETE", check.baseModelMissing ?? [])
+                : problemText("TRAIN_BASE_MODEL_MISSING")}
+          </li>
           <li>{check.llamaCpp ? t("llama.cpp: znaleziony") : problemText("TRAIN_LLAMA_CPP_MISSING")}</li>
         </ul>
       ) : (

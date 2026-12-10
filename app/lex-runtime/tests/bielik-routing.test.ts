@@ -146,7 +146,7 @@ echo "BIELIK_TRAIN:PHASE:phase=CONVERTING"
 printf 'GGUF' > "$OUT/bielik-lex.Q4_K_M.gguf"
 `, { mode: 0o755 });
     const base = path.join(root, "base"), llama = path.join(root, "llama");
-    fs.mkdirSync(base); fs.writeFileSync(path.join(base, "config.json"), "{}");
+    fs.mkdirSync(base); for (const file of ["config.json", "tokenizer_config.json", "model.safetensors"]) fs.writeFileSync(path.join(base, file), "{}");
     fs.mkdirSync(llama); fs.writeFileSync(path.join(llama, "convert_hf_to_gguf.py"), "");
     const routingExamples = () => [["routing:1", { messages: [{ role: "system" as const, content: "S" }, { role: "user" as const, content: "q" }, { role: "assistant" as const, content: "{}" }] }] as [string, { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> }]];
     const sources = () => ({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), routingExamples });

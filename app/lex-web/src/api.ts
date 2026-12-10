@@ -5469,6 +5469,7 @@ export type BielikTrainingCheck = {
   gpuMemoryGb: number | null;
   packages: string[];
   baseModel: boolean;
+  baseModelMissing?: string[];
   llamaCpp: boolean;
   settings: Pick<BielikTrainingSettings, "baseModelDir" | "llamaCppDir">;
   problems: string[];

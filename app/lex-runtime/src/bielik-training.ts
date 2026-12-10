@@ -250,6 +250,8 @@ export type TrainingCheck = {
   gpuMemoryGb: number | null;
   packages: string[];
   baseModel: boolean;
+  // The weights' files missing from an interrupted download (config.json is there).
+  baseModelMissing?: string[];
   llamaCpp: boolean;
   /** The settings with the missing paths filled in by default (saved by the caller). */
   settings: Pick<TrainingSettings, "baseModelDir" | "llamaCppDir">;
@@ -351,6 +353,32 @@ export async function detectNvidiaGpu(run: (command: string, args: string[]) => 
 }
 
 const hasConfig = (dir: string) => Boolean(dir) && fs.existsSync(path.join(dir, "config.json"));
+
+/**
+ * The weights' files that are not there (empty: complete). The download writes the small .json
+ * files first, so config.json alone is no sign of the weights (user 2026-12-10: training stopped on
+ * a missing model-00001-of-00005.safetensors after an interrupted download).
+ */
+export function missingWeights(dir: string): string[] {
+  if (!hasConfig(dir)) return ["config.json"];
+  const present = (name: string) => {
+    try {
+      return fs.statSync(path.join(dir, name)).size > 0;
+    } catch {
+      return false;
+    }
+  };
+  let index: { weight_map?: Record<string, string> } | null = null;
+  try {
+    index = JSON.parse(fs.readFileSync(path.join(dir, "model.safetensors.index.json"), "utf8")) as { weight_map?: Record<string, string> };
+  } catch {
+    index = null;
+  }
+  const shards = index?.weight_map ? [...new Set(Object.values(index.weight_map))].sort() : ["model.safetensors"];
+  return [...shards, "tokenizer_config.json"].filter((name) => !present(name));
+}
+
+const weightsComplete = (dir: string) => missingWeights(dir).length === 0;
 const hasConvert = (dir: string) => Boolean(dir) && fs.existsSync(path.join(dir, "convert_hf_to_gguf.py"));
 
 /**
@@ -360,15 +388,18 @@ const hasConvert = (dir: string) => Boolean(dir) && fs.existsSync(path.join(dir,
  */
 export function defaultTrainingPaths(settings: Pick<TrainingSettings, "baseModelDir" | "llamaCppDir">, root: string, env: NodeJS.ProcessEnv = process.env): Pick<TrainingSettings, "baseModelDir" | "llamaCppDir"> {
   let baseModelDir = settings.baseModelDir;
-  if (!hasConfig(baseModelDir)) {
+  if (!weightsComplete(baseModelDir)) {
     const hub = path.join(env.HF_HOME?.trim() || path.join(os.homedir(), ".cache", "huggingface"), "hub", `models--${BIELIK_REPO.replace("/", "--")}`, "snapshots");
     let cached: string | null = null;
     try {
-      cached = fs.readdirSync(hub).map((name) => path.join(hub, name)).find(hasConfig) ?? null;
+      const snapshots = fs.readdirSync(hub).map((name) => path.join(hub, name));
+      cached = snapshots.find(weightsComplete) ?? snapshots.find(hasConfig) ?? null;
     } catch {
       cached = null;
     }
-    baseModelDir = cached ?? (baseModelDir || path.join(root, "models", BIELIK_REPO.split("/")[1]!));
+    // A complete copy in the cache wins over an incomplete folder; otherwise the folder set stays
+    // (the preparation completes the download there).
+    baseModelDir = (cached && (weightsComplete(cached) || !hasConfig(baseModelDir)) ? cached : null) ?? (baseModelDir || path.join(root, "models", BIELIK_REPO.split("/")[1]!));
   }
   const llamaCppDir = hasConvert(settings.llamaCppDir) ? settings.llamaCppDir : settings.llamaCppDir || path.join(root, `llama.cpp-${LLAMA_CPP_TAG}`);
   return { baseModelDir, llamaCppDir };
@@ -400,18 +431,19 @@ export async function checkTraining(settings: Pick<TrainingSettings, "baseModelD
   // the preparation installs the CUDA build.
   if (!gpu && !report.cuda) problems.push("TRAIN_NO_GPU");
   else if (python && report.torch && !report.cuda) problems.push("TRAIN_TORCH_WITHOUT_CUDA");
-  const baseModel = hasConfig(paths.baseModelDir);
-  if (!baseModel) problems.push("TRAIN_BASE_MODEL_MISSING");
+  const missing = missingWeights(paths.baseModelDir);
+  const baseModel = missing.length === 0;
+  if (!baseModel) problems.push(hasConfig(paths.baseModelDir) ? "TRAIN_BASE_MODEL_INCOMPLETE" : "TRAIN_BASE_MODEL_MISSING");
   const llamaCpp = hasConvert(paths.llamaCppDir);
   if (!llamaCpp) problems.push("TRAIN_LLAMA_CPP_MISSING");
   return {
     python, pythonVersion: report.version ?? null, torch: Boolean(report.torch), cuda: Boolean(report.cuda), gpu,
-    gpuMemoryGb: report.gpu ?? gpu?.memoryGb ?? null, packages, baseModel, llamaCpp, settings: paths, problems
+    gpuMemoryGb: report.gpu ?? gpu?.memoryGb ?? null, packages, baseModel, ...(missing.length && hasConfig(paths.baseModelDir) ? { baseModelMissing: missing } : {}), llamaCpp, settings: paths, problems
   };
 }
 
 /** Problems the preparation fills in by itself. */
-export const PREPARABLE = new Set(["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"]);
+export const PREPARABLE = new Set(["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_BASE_MODEL_INCOMPLETE", "TRAIN_LLAMA_CPP_MISSING"]);
 
 export type PreparationStatus = { running: boolean; step: string | null; log: string[]; error: string | null; finishedAt: string | null };
 
@@ -427,7 +459,8 @@ export function preparationSteps(check: TrainingCheck, platform: NodeJS.Platform
     const bin = platform === "win32" ? LLAMA_CPP_WINDOWS_BIN : null;
     steps.push(["llama", check.settings.llamaCppDir, LLAMA_CPP_SOURCES, bin?.url ?? "-", bin?.sha256 ?? "-"]);
   }
-  if (check.problems.includes("TRAIN_BASE_MODEL_MISSING")) steps.push(["model", check.settings.baseModelDir, BIELIK_REPO]);
+  // An interrupted download continues: the files already there are not downloaded again.
+  if (check.problems.includes("TRAIN_BASE_MODEL_MISSING") || check.problems.includes("TRAIN_BASE_MODEL_INCOMPLETE")) steps.push(["model", check.settings.baseModelDir, BIELIK_REPO]);
   return steps;
 }
 
