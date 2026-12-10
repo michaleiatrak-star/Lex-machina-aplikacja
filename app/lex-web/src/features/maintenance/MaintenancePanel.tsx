@@ -28,6 +28,7 @@ import {
   useFloatingPanelDrag
 } from "../../ui/primitives/use-floating-panel.js";
 import { DomainFallbackSection } from "../settings/DomainFallbackSection.js";
+import { SkillRoutingSection } from "../settings/SkillRoutingSection.js";
 import { JurisdictionSection } from "../settings/JurisdictionSection.js";
 import { LegiIndexSection } from "../settings/LegiIndexSection.js";
 import { CoreLawUpdatesSection } from "../settings/CoreLawUpdatesSection.js";
@@ -470,6 +471,7 @@ export function MaintenancePanel({
         <JurisdictionSection />
         <LegiIndexSection />
         <DomainFallbackSection />
+        <SkillRoutingSection admin={developer && user.appRole === "ADMIN"} />
 
         {developer ? <AnomalyJournalSection user={user} /> : null}
 

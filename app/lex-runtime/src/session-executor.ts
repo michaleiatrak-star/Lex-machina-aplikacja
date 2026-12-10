@@ -1733,7 +1733,8 @@ export const THREAD_SUMMARY_PROMPT = [
 
 export interface SessionExecutor {
   resolveAutoRouting?(
-    request: SessionExecutionRequest
+    request: SessionExecutionRequest,
+    routingTarget?: { provider: ProviderId; model: string }
   ): Promise<ModelAutoRoutingResult>;
   execute(request: SessionExecutionRequest): Promise<SessionExecutionResponse>;
   // Structured summary of older thread messages (pseudonymized for the model).
@@ -2065,7 +2066,9 @@ export class SafeSessionExecutor implements SessionExecutor {
   }
 
   async resolveAutoRouting(
-    request: SessionExecutionRequest
+    request: SessionExecutionRequest,
+    // Another model makes the routing pass (Settings: Bielik routes, the chat's model answers).
+    routingTarget?: { provider: ProviderId; model: string }
   ): Promise<ModelAutoRoutingResult> {
     request = nfcRequest(request);
     const vault =
@@ -2098,9 +2101,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           query:
             protectedQuery,
           provider:
-            request.provider,
+            routingTarget?.provider ?? request.provider,
           model:
-            request.model,
+            routingTarget?.model ?? request.model,
           ...(request.matterComplexity
             ? { matterComplexity: request.matterComplexity }
             : {})

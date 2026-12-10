@@ -1,4 +1,4 @@
-import { Button } from "../../ui/primitives/controls";
+import { Button, Checkbox } from "../../ui/primitives/controls";
 import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { N_, t } from "../../i18n";
@@ -11,6 +11,8 @@ import {
   prepareBielikTraining,
   exportBielikTraining,
   getBielikTraining,
+  installTrainedBielik,
+  resumeBielikTraining,
   startBielikTraining,
   type BielikTrainingCheck,
   type BielikTrainingPreparation,
@@ -54,8 +56,17 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_NOTHING_TO_EXPORT: N_("Nie ma gotowego modelu do eksportu."),
   TRAIN_EXPORT_NOT_ABSOLUTE: N_("Podaj pełną ścieżkę katalogu eksportu."),
   TRAIN_EXPORT_URL_INVALID: N_("Adres publikacji musi zaczynać się od https:// i kończyć na .gguf."),
-  TRAIN_EXPORT_VERIFY_FAILED: N_("Kopia modelu różni się od oryginału (suma SHA-256): eksport przerwany.")
+  TRAIN_EXPORT_VERIFY_FAILED: N_("Kopia modelu różni się od oryginału (suma SHA-256): eksport przerwany."),
+  TRAIN_NOTHING_TO_RESUME: N_("Nie ma przerwanego treningu do wznowienia."),
+  LOCAL_MODEL_TRAINED_HASH_MISMATCH: N_("Kopia modelu w folderze modeli różni się od wyniku treningu (SHA-256): instalacja przerwana."),
+  LOCAL_MODEL_PROVISIONING_IN_PROGRESS: N_("Trwa instalacja innego modelu lokalnego: spróbuj po jej zakończeniu.")
 };
+
+function duration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.max(1, Math.round((seconds % 3600) / 60));
+  return hours ? t("{hours} h {minutes} min", { hours, minutes }) : t("{minutes} min", { minutes });
+}
 
 function problemText(code: string, packages: string[] = []): string {
   const text = PROBLEMS[code];
@@ -83,6 +94,7 @@ export function BielikTrainingSection() {
   const [editing, setEditing] = useState<EditableKey | null>(null);
   const [target, setTarget] = useState({ targetDir: "", publishUrl: "" });
   const [exported, setExported] = useState<string[]>([]);
+  const [installed, setInstalled] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preparation, setPreparation] = useState<BielikTrainingPreparation | null>(null);
@@ -202,6 +214,30 @@ export function BielikTrainingSection() {
     }
   }
 
+  async function resume(): Promise<void> {
+    setError("");
+    setBusy(true);
+    try {
+      setStatus(await resumeBielikTraining());
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function installLocally(): Promise<void> {
+    setError("");
+    setBusy(true);
+    try {
+      setInstalled((await installTrainedBielik()).model.displayName);
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportModel(): Promise<void> {
     setError("");
     setBusy(true);
@@ -263,6 +299,23 @@ export function BielikTrainingSection() {
         />
       </div>
 
+      <div className="rag-location-row">
+        <span className="rag-location-label">
+          {t("Czego uczyć")}
+          <InfoTip>
+            {t("Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Model wytrenowany na routingu można zainstalować lokalnie i wybrać jako router w ustawieniach.")}
+          </InfoTip>
+        </span>
+        <span className="rag-location-value">
+          <label>
+            <Checkbox checked={settings.rag !== false} disabled={running} onChange={(event) => setSettings({ ...settings, rag: event.currentTarget.checked })} /> {t("prawo z bazy RAG")}
+          </label>{" "}
+          <label>
+            <Checkbox checked={settings.routing !== false} disabled={running} onChange={(event) => setSettings({ ...settings, routing: event.currentTarget.checked })} /> {t("routing spraw i dobór skilli")}
+          </label>
+        </span>
+      </div>
+
       <div className="bielik-training-actions">
         <Button type="button" disabled={busy || running || Boolean(preparation?.running)} onClick={() => void runCheck()}>{t("Sprawdź wymagania")}</Button>
         {check?.python && check.problems.some((problem) => PREPARABLE.includes(problem)) && !preparation?.running ? (
@@ -271,6 +324,12 @@ export function BielikTrainingSection() {
         {preparation?.running ? <Button type="button" onClick={() => void cancelBielikPreparation().then(setPreparation)}>{t("Przerwij uzupełnianie")}</Button> : null}
         <Button type="button" disabled={busy || running || !ready} onClick={() => void start()}>{t("Rozpocznij trening")}</Button>
         {running ? <Button type="button" onClick={() => void cancelBielikTraining().then(setStatus)}>{t("Przerwij")}</Button> : null}
+        {!running && status?.resumable ? (
+          <Button type="button" disabled={busy || Boolean(preparation?.running)} onClick={() => void resume()}>
+            {t("Wznów od etapu: {phase}", { phase: t(PHASES[status.resumable.phase]) })}
+            {status.resumable.totalSteps ? ` (${t("krok {step} z {total}", { step: status.resumable.step, total: status.resumable.totalSteps })})` : ""}
+          </Button>
+        ) : null}
       </div>
 
       {check ? (
@@ -314,6 +373,17 @@ export function BielikTrainingSection() {
             {status.loss !== null ? ` · ${t("strata {loss}", { loss: status.loss })}` : ""}
             {status.validLoss !== null ? ` · ${t("strata na zbiorze kontrolnym {loss}", { loss: status.validLoss })}` : ""}
           </p>
+          {status.progress && status.progress.percent !== null && status.phase !== "FAILED" && status.phase !== "CANCELLED" ? (
+            <div className="local-ai-progress">
+              <progress max={100} value={status.progress.percent} />
+              <small>
+                {t("etap {stage} z {stages}", { stage: status.progress.stage, stages: status.progress.stages })}
+                {` · ${status.progress.percent}%`}
+                {status.progress.etaSeconds !== null ? ` · ${t("pozostało ok. {time}", { time: duration(status.progress.etaSeconds) })}` : ""}
+                {status.resumedFrom ? ` · ${t("wznowiono od: {from}", { from: status.resumedFrom })}` : ""}
+              </small>
+            </div>
+          ) : null}
           {status.dataset ? (
             <p className="rag-location-size">
               {t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}), {rulings} orzeczeń.", {
@@ -324,6 +394,7 @@ export function BielikTrainingSection() {
                 date: status.dataset.sources.newestEliCopy ?? "-",
                 rulings: status.dataset.sources.caseLaw
               })}
+              {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
             </p>
           ) : null}
           {status.error ? <p className="field-error">{problemText(status.error)}</p> : null}
@@ -336,7 +407,13 @@ export function BielikTrainingSection() {
           <p>{t("Model gotowy: {size} GB, SHA-256 {sha}", { size: (status.gguf.bytes / 1024 ** 3).toFixed(1), sha: status.gguf.sha256.slice(0, 16) })}</p>
           {row("targetDir", t("Katalog eksportu"), target.targetDir, "D:\\LexMachina\\wydanie")}
           {row("publishUrl", t("Adres publikacji pliku (opcjonalnie)"), target.publishUrl, "https://github.com/.../Bielik-11B-v3.0-Lex.Q4_K_M.gguf")}
-          <Button type="button" disabled={busy || !target.targetDir} onClick={() => void exportModel()}>{t("Eksportuj model do wydania")}</Button>
+          <Button type="button" disabled={busy || !target.targetDir} onClick={() => void exportModel()}>{t("Eksportuj model do wydania")}</Button>{" "}
+          <Button type="button" disabled={busy} onClick={() => void installLocally()}>{t("Zainstaluj lokalnie")}</Button>
+          {installed ? (
+            <p className="rag-location-message">
+              {t("Zainstalowano: {name}. Wybierz go jako router w sekcji „Routing spraw i dobór skilli” albo jako model w ustawieniach lokalnej AI.", { name: installed })}
+            </p>
+          ) : null}
           {exported.length ? (
             <p className="rag-location-message">
               {t("Zapisano: {files}. Plik release-source.json dołącza model do paczki modeli podpisywanej przy wydaniu.", { files: exported.join(", ") })}

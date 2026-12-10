@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { provisionLocalAiMacos } from "./local-ai-provision-macos.js";
 import { writeNativeAgentMacos } from "./llama-native-macos.js";
+import { BIELIK_BASE_ID, bielikVersionOfId, compareBielik, discoverBielikInstances, validBielikInstance, BIELIK_TRAINED_SOURCE, TRAINED_URL } from "./bielik-instances.js";
 import { compareVersions, CURRENT_APPLICATION_VERSION } from "./update-discovery.js";
 import { installedVisionModel, installVisionModel, visionModelFromManifest } from "./ocr-vision.js";
 const PROGRESS_PREFIX = "LEX_LOCAL_AI_PROGRESS:";
@@ -174,6 +176,12 @@ function usableAcceleratorName(name) {
     ].some((needle) => name
         .toLocaleLowerCase("en")
         .includes(needle));
+}
+async function sha256OfFile(file) {
+    const hash = createHash("sha256");
+    for await (const chunk of fs.createReadStream(file))
+        hash.update(chunk);
+    return hash.digest("hex");
 }
 function normalizeModelId(id) {
     return LEGACY_MODEL_ALIASES[id] ?? id;
@@ -823,6 +831,17 @@ export class LocalModelRuntime {
             throw new Error("LOCAL_MODEL_BACKEND_INVALID");
         }
         const selectedBackend = this.resolveBackend(backendPreference);
+        // A newer Bielik is not in the release manifest: the provisioner gets one naming it.
+        const instance = sourceOverride ? null : validBielikInstance(model);
+        if (instance) {
+            const manifestPath = this.stageInstanceManifest(instance);
+            try {
+                return await this.provision(modelId, contextTokens, { model, manifestPath }, backendPreference);
+            }
+            finally {
+                fs.rmSync(manifestPath, { force: true });
+            }
+        }
         await this.stop();
         this.recoverInterruptedProvision();
         fs.mkdirSync(this.rootDir, { recursive: true });
@@ -2031,11 +2050,145 @@ export class LocalModelRuntime {
     manifest() {
         return readJson(this.manifestPath()) ?? {};
     }
-    models() {
+    releaseModels() {
         const models = this.manifest().models?.localLlm;
         return Array.isArray(models) && models.length > 0
             ? models
             : FALLBACK_MODELS;
+    }
+    models() {
+        const release = this.releaseModels();
+        const known = new Set(release.map((item) => normalizeModelId(item.id)));
+        return [...release, ...this.bielikInstances().filter((item) => !known.has(item.id))];
+    }
+    bielikInstancesPath() {
+        return path.join(this.rootDir, "model-instances.json");
+    }
+    /** Newer Bielik versions found earlier (model-instances.json); an entry not as checked is dropped. */
+    bielikInstances() {
+        const saved = readJson(this.bielikInstancesPath());
+        if (saved?.schemaVersion !== 1 || !Array.isArray(saved.models))
+            return [];
+        return saved.models.map(validBielikInstance).filter((item) => item !== null);
+    }
+    /**
+     * Asks the publisher's repositories for Bielik versions newer than the release's and keeps them
+     * as installable models. Nothing is downloaded here; installing one is "provision" of its id.
+     */
+    async checkBielikInstances(fetchImpl) {
+        if (this.external)
+            throw new Error("LOCAL_MODEL_ENDPOINT_EXTERNAL");
+        const base = this.releaseModels().find((item) => normalizeModelId(item.id) === BIELIK_BASE_ID);
+        if (!base)
+            throw new Error("BIELIK_BASE_MODEL_MISSING");
+        const discovery = await discoverBielikInstances({
+            ...(fetchImpl ? { fetchImpl } : {}),
+            quantization: base.quantization,
+            base: { minimumContext: base.minimumContext, maximumRuntimeContext: base.maximumRuntimeContext }
+        });
+        // Versions already kept stay (an install may depend on them); a found one replaces its old entry.
+        const found = new Map(discovery.instances.map((item) => [item.id, item]));
+        const kept = this.bielikInstances().filter((item) => !found.has(item.id));
+        const models = [...kept, ...discovery.instances].sort((a, b) => compareBielik(bielikVersionOfId(b.id) ?? [0, 0], bielikVersionOfId(a.id) ?? [0, 0]));
+        this.writeBielikInstances(models);
+        const config = this.readConfig();
+        return {
+            ...discovery,
+            models: models.map((item) => this.publicDescriptor(item, config))
+        };
+    }
+    writeBielikInstances(models) {
+        fs.mkdirSync(this.rootDir, { recursive: true });
+        const file = this.bielikInstancesPath();
+        const temporary = `${file}.${process.pid}.tmp`;
+        fs.writeFileSync(temporary, `${JSON.stringify({ schemaVersion: 1, models }, null, 2)}\n`, "utf8");
+        fs.renameSync(temporary, file);
+    }
+    /**
+     * A Bielik trained here (developer training) as a local model: its GGUF copied into models/ and
+     * checked by hash, kept in model-instances.json. Started like any model (its profile on first use).
+     */
+    async installTrainedBielik(args) {
+        if (this.external)
+            throw new Error("LOCAL_MODEL_ENDPOINT_EXTERNAL");
+        if (this.provisioning)
+            throw new Error("LOCAL_MODEL_PROVISIONING_IN_PROGRESS");
+        const base = this.releaseModels().find((item) => normalizeModelId(item.id) === BIELIK_BASE_ID);
+        const sha256 = args.sha256.toLowerCase();
+        const sizeBytes = fs.statSync(args.ggufPath).size;
+        const entry = validBielikInstance({
+            id: args.id,
+            displayName: args.displayName,
+            sourceModel: "speakleash/Bielik-11B-v3.0-Instruct",
+            filename: args.filename,
+            sha256,
+            url: `${TRAINED_URL}/${args.filename}`,
+            quantization: args.quantization,
+            nativeContext: base?.nativeContext ?? 32_768,
+            ...(base?.minimumContext ? { minimumContext: base.minimumContext } : {}),
+            ...(base?.maximumRuntimeContext ? { maximumRuntimeContext: base.maximumRuntimeContext } : {}),
+            license: "apache-2.0",
+            instanceSource: BIELIK_TRAINED_SOURCE,
+            repository: "lex-machina/trained",
+            revision: sha256.slice(0, 40),
+            sizeBytes,
+            version: "3.0"
+        });
+        if (!entry)
+            throw new Error("LOCAL_MODEL_TRAINED_ENTRY_INVALID");
+        const target = path.join(this.rootDir, "models", entry.filename);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        const temporary = `${target}.tmp`;
+        await fs.promises.copyFile(args.ggufPath, temporary);
+        if ((await sha256OfFile(temporary)) !== sha256) {
+            fs.rmSync(temporary, { force: true });
+            throw new Error("LOCAL_MODEL_TRAINED_HASH_MISMATCH");
+        }
+        fs.renameSync(temporary, target);
+        this.writeBielikInstances([...this.bielikInstances().filter((item) => item.id !== entry.id), entry]);
+        return this.publicDescriptor(entry, this.readConfig());
+    }
+    /**
+     * The Bielik to use where a setting names the release's Bielik (domain fallback): the active
+     * Bielik if one is configured, else the newest installed one, else the id as given.
+     */
+    bielikFamilyMember(id) {
+        const canonical = normalizeModelId(id);
+        if (!bielikVersionOfId(canonical))
+            return canonical;
+        const active = this.readConfig()?.model.id;
+        if (active && bielikVersionOfId(normalizeModelId(active)))
+            return normalizeModelId(active);
+        const installed = this.models()
+            .filter((item) => bielikVersionOfId(normalizeModelId(item.id)))
+            .filter((item) => fs.existsSync(path.join(this.rootDir, "models", item.filename)))
+            .sort((a, b) => compareBielik(bielikVersionOfId(normalizeModelId(b.id)), bielikVersionOfId(normalizeModelId(a.id))));
+        return installed[0] ? normalizeModelId(installed[0].id) : canonical;
+    }
+    /** A release manifest whose only local model is the instance, for the provisioner. */
+    stageInstanceManifest(instance) {
+        const raw = readJson(this.manifestPath());
+        if (!raw)
+            throw new Error("LOCAL_MODEL_RELEASE_MANIFEST_MISSING");
+        const models = raw.models && typeof raw.models === "object" && !Array.isArray(raw.models) ? raw.models : {};
+        const stagingRoot = path.join(this.rootDir, "staging");
+        fs.mkdirSync(stagingRoot, { recursive: true });
+        const manifestPath = path.join(stagingRoot, `model-instance-${Date.now()}-${process.pid}.json`);
+        const entry = {
+            id: instance.id,
+            displayName: instance.displayName,
+            sourceModel: instance.sourceModel,
+            filename: instance.filename,
+            url: instance.url,
+            sha256: instance.sha256,
+            quantization: instance.quantization,
+            nativeContext: instance.nativeContext,
+            ...(instance.minimumContext ? { minimumContext: instance.minimumContext } : {}),
+            ...(instance.maximumRuntimeContext ? { maximumRuntimeContext: instance.maximumRuntimeContext } : {}),
+            license: instance.license
+        };
+        fs.writeFileSync(manifestPath, `${JSON.stringify({ ...raw, models: { ...models, localLlm: [entry] } }, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
+        return manifestPath;
     }
     modelSpec(id) {
         return this.models().find((item) => normalizeModelId(item.id) === id);
@@ -2193,6 +2346,7 @@ export class LocalModelRuntime {
     }
     publicDescriptor(model, config) {
         const canonical = normalizeModelId(model.id);
+        const instance = validBielikInstance(model);
         const selected = config && normalizeModelId(config.model.id) === canonical
             ? config
             : null;
@@ -2233,7 +2387,10 @@ export class LocalModelRuntime {
             localOnly: true,
             installed: this.external
                 ? this.external.modelId === canonical
-                : fs.existsSync(path.join(this.rootDir, "models", model.filename))
+                : fs.existsSync(path.join(this.rootDir, "models", model.filename)),
+            ...(instance
+                ? { instance: { origin: instance.instanceSource, repository: instance.repository, revision: instance.revision, sizeBytes: instance.sizeBytes } }
+                : {})
         };
     }
     externalStatus(external) {

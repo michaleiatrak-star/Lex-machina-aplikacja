@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { configureSkillRouting, setSkillRouter } from "../src/skill-routing-settings.js";
 import os from "node:os";
 import path from "node:path";
 import request from "supertest";
@@ -668,6 +669,31 @@ describe("AUTO skill selection", () => {
     expect(response.body.error).toBe("AUTH_CONTEXT_MISSING");
     // The document pipeline needs its domain before it starts.
     expect(setup.resolveAutoRouting).toHaveBeenCalledTimes(1);
+  });
+
+  it("Settings: the local Bielik routes and the account model answers with its selection", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-skill-routing-"));
+    configureSkillRouting(dir);
+    setSkillRouter("bielik");
+    try {
+      const setup = app();
+      await request(setup.app)
+        .post("/api/sessions/execute")
+        .send({ query: envelope("Sąsiad nie oddaje pożyczki."), provider: "anthropic", model: "account/claude", primarySkill: "AUTO", mode: "PRAWNIK" });
+      expect(setup.resolveAutoRouting).toHaveBeenCalledWith(expect.anything(), { provider: "openai", model: "local/bielik-11b-v3-q4km" });
+      expect(setup.execute).toHaveBeenCalledWith(expect.objectContaining({ primarySkill: DR, model: "account/claude" }));
+      expect(setup.execute).toHaveBeenCalledWith(expect.not.objectContaining({ modelSelectsSkills: true }));
+
+      // Bielik not running: the account model picks the skills as without the setting.
+      const failing = app();
+      failing.resolveAutoRouting.mockRejectedValueOnce(new Error("LOCAL_MODEL_PROFILE_NOT_CONFIGURED:local/bielik-11b-v3-q4km"));
+      await request(failing.app)
+        .post("/api/sessions/execute")
+        .send({ query: envelope("Sąsiad nie oddaje pożyczki."), provider: "anthropic", model: "account/claude", primarySkill: "AUTO", mode: "PRAWNIK" });
+      expect(failing.execute).toHaveBeenCalledWith(expect.objectContaining({ modelSelectsSkills: true }));
+    } finally {
+      configureSkillRouting(null);
+    }
   });
 
   it("keeps the routing pass for local models", async () => {

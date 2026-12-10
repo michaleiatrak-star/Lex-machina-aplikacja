@@ -120,17 +120,29 @@ export async function buildTrainingDataset(options) {
     const hash = { train: createHash("sha256"), valid: createHash("sha256") };
     const count = { train: 0, valid: 0 };
     try {
+        const rag = options.rag !== false;
+        const routing = options.routing === true && options.routingExamples ? options.routingExamples() : [];
+        if (routing.length)
+            stats.routing = routing.length;
+        const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? 3)) : 1;
         const all = [
-            eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
-            caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)
+            ...(rag
+                ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+                : []),
+            routing
         ];
         for (const source of all) {
             for (const [key, example] of source) {
                 const line = `${JSON.stringify(example)}\n`;
-                const part = inValid(key, share) ? "valid" : "train";
-                fs.writeSync(part === "valid" ? valid : train, line);
-                hash[part].update(line);
-                count[part] += 1;
+                // Routing cases are few: a tenth of them for validation, the rest repeated in train.
+                const routingCase = key.startsWith("routing:");
+                const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
+                const copies = part === "train" && routingCase ? repeat : 1;
+                for (let copy = 0; copy < copies; copy += 1) {
+                    fs.writeSync(part === "valid" ? valid : train, line);
+                    hash[part].update(line);
+                    count[part] += 1;
+                }
                 // Let the server answer between batches: the whole copy is ~100 000 examples.
                 if ((count.train + count.valid) % 2_000 === 0)
                     await new Promise((resolve) => setImmediate(resolve));
@@ -151,7 +163,7 @@ export async function buildTrainingDataset(options) {
     fs.writeFileSync(path.join(options.outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
     return manifest;
 }
-export const DEFAULT_TRAINING_SETTINGS = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" };
+export const DEFAULT_TRAINING_SETTINGS = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", rag: true, routing: true };
 export function readTrainingSettings(env = process.env) {
     try {
         return { ...DEFAULT_TRAINING_SETTINGS, ...JSON.parse(fs.readFileSync(path.join(trainingRoot(env), "settings.json"), "utf8")) };
@@ -163,6 +175,32 @@ export function readTrainingSettings(env = process.env) {
 export function saveTrainingSettings(settings, env = process.env) {
     fs.mkdirSync(trainingRoot(env), { recursive: true });
     fs.writeFileSync(path.join(trainingRoot(env), "settings.json"), JSON.stringify(settings, null, 1));
+}
+// Stages of a run, in order, for "etap 2 z 5" and the overall percent.
+const STAGES = ["DATASET", "TRAINING", "MERGING", "CONVERTING", "DONE"];
+// Training is most of the time; the other stages share the rest.
+const STAGE_WEIGHT = {
+    DATASET: [0, 3],
+    TRAINING: [3, 85],
+    MERGING: [88, 5],
+    CONVERTING: [93, 7],
+    DONE: [100, 0]
+};
+/** Overall progress and time left (exported for tests). */
+export function trainingProgress(status, pace, now = Date.now()) {
+    const stage = STAGES.indexOf(status.phase);
+    const weight = STAGE_WEIGHT[status.phase];
+    if (stage < 0 || !weight)
+        return { stage: 0, stages: STAGES.length - 1, percent: null, etaSeconds: null };
+    const within = status.phase === "TRAINING" && status.totalSteps > 0 ? Math.min(1, status.step / status.totalSteps) : 0;
+    const percent = Math.round((weight[0] + weight[1] * within) * 10) / 10;
+    let etaSeconds = null;
+    if (status.phase === "TRAINING" && pace && status.step > pace.step && status.totalSteps > status.step) {
+        const perStep = (now - pace.at) / 1000 / (status.step - pace.step);
+        // The stages after training take about as long as a tenth of it.
+        etaSeconds = Math.round(perStep * (status.totalSteps - status.step) + perStep * status.totalSteps * 0.1);
+    }
+    return { stage: Math.min(stage + 1, STAGES.length - 1), stages: STAGES.length - 1, percent, etaSeconds };
 }
 export function trainingRoot(env = process.env) {
     const base = env.LOCALAPPDATA?.trim();
@@ -306,6 +344,11 @@ export function applyTrainingLine(status, line) {
             if (fields.loss)
                 status.validLoss = Number(fields.loss);
             break;
+        case "RESUME":
+            status.resumedFrom = [fields.stage, fields.checkpoint].filter(Boolean).join(" ") || null;
+            if (fields.stage && fields.stage !== "QUANTIZING")
+                status.phase = fields.stage;
+            break;
         case "ERROR":
             status.phase = "FAILED";
             status.error = fields.code ?? "TRAIN_FAILED";
@@ -334,8 +377,55 @@ export class BielikTrainer {
         this.root = root;
         this.env = env;
     }
+    // Pace of the steps since this process started training (for the time left).
+    pace = null;
     status() {
-        return { ...this.state, log: [...this.state.log] };
+        return {
+            ...this.state,
+            log: [...this.state.log],
+            progress: trainingProgress(this.state, this.pace),
+            resumable: this.running() ? null : this.resumableRun()
+        };
+    }
+    saveState(settings) {
+        const runDir = this.state.runDir;
+        if (!runDir || !fs.existsSync(runDir))
+            return;
+        const file = path.join(runDir, "state.json");
+        let saved = {};
+        try {
+            saved = JSON.parse(fs.readFileSync(file, "utf8"));
+        }
+        catch {
+            saved = {};
+        }
+        const { log: _log, progress: _progress, resumable: _resumable, ...state } = this.state;
+        const temporary = `${file}.tmp`;
+        fs.writeFileSync(temporary, JSON.stringify({ ...state, settings: settings ?? saved.settings, savedAt: new Date().toISOString() }, null, 1));
+        fs.renameSync(temporary, file);
+    }
+    /** The newest run that stopped before DONE (cancelled, failed or cut off with the application). */
+    resumableRun() {
+        if (!fs.existsSync(this.root))
+            return null;
+        const runs = fs
+            .readdirSync(this.root, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(this.root, entry.name, "state.json")))
+            .map((entry) => entry.name)
+            .sort()
+            .reverse();
+        for (const name of runs.slice(0, 1)) {
+            try {
+                const saved = JSON.parse(fs.readFileSync(path.join(this.root, name, "state.json"), "utf8"));
+                if (saved.phase === "DONE" || !saved.settings)
+                    return null;
+                return { runDir: path.join(this.root, name), phase: saved.phase, step: saved.step ?? 0, totalSteps: saved.totalSteps ?? 0, savedAt: saved.savedAt ?? "" };
+            }
+            catch {
+                return null;
+            }
+        }
+        return null;
     }
     running() {
         return this.child !== null || this.state.phase === "DATASET";
@@ -419,21 +509,80 @@ export class BielikTrainer {
         if (blocking.length)
             throw new Error(blocking[0]);
         const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
-        this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [] };
+        fs.mkdirSync(runDir, { recursive: true });
+        this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null };
+        this.pace = null;
+        this.saveState(settings);
+        await this.datasetAndLaunch(check, settings, runDir, false);
+    }
+    /**
+     * Continues the last run that did not finish, in its folder, from the stage it reached: the
+     * dataset is kept, training goes on from its last checkpoint, a finished training is not repeated.
+     */
+    async resume(options = {}) {
+        if (this.running() || this.checking)
+            throw new Error("TRAIN_ALREADY_RUNNING");
+        const run = this.resumableRun();
+        if (!run)
+            throw new Error("TRAIN_NOTHING_TO_RESUME");
+        const saved = JSON.parse(fs.readFileSync(path.join(run.runDir, "state.json"), "utf8"));
+        this.checking = true;
+        let check;
         try {
-            this.state.dataset = await buildTrainingDataset({ ...this.sources(), outDir: path.join(runDir, "dataset") });
+            check = await checkTraining(saved.settings, this.env, this.root);
         }
-        catch (error) {
-            this.state.phase = "FAILED";
-            this.state.error = error instanceof Error ? error.message : String(error);
-            return;
+        finally {
+            this.checking = false;
+        }
+        const settings = { ...saved.settings, ...check.settings };
+        const blocking = check.problems.filter((problem) => !(options.allowCpu && problem === "TRAIN_NO_GPU"));
+        if (blocking.length)
+            throw new Error(blocking[0]);
+        this.state = {
+            phase: saved.dataset ? "TRAINING" : "DATASET",
+            startedAt: saved.startedAt ?? new Date().toISOString(),
+            step: saved.step ?? 0,
+            totalSteps: saved.totalSteps ?? 0,
+            loss: saved.loss ?? null,
+            validLoss: saved.validLoss ?? null,
+            dataset: saved.dataset ?? null,
+            gguf: null,
+            error: null,
+            log: [],
+            runDir: run.runDir,
+            resumedFrom: run.phase
+        };
+        this.pace = null;
+        this.saveState(settings);
+        await this.datasetAndLaunch(check, settings, run.runDir, true);
+    }
+    async datasetAndLaunch(check, settings, runDir, resume) {
+        const manifestFile = path.join(runDir, "dataset", "manifest.json");
+        if (!(resume && this.state.dataset && fs.existsSync(manifestFile))) {
+            this.state.phase = "DATASET";
+            try {
+                this.state.dataset = await buildTrainingDataset({
+                    ...this.sources(),
+                    outDir: path.join(runDir, "dataset"),
+                    rag: settings.rag !== false,
+                    routing: settings.routing !== false
+                });
+            }
+            catch (error) {
+                this.state.phase = "FAILED";
+                this.state.error = error instanceof Error ? error.message : String(error);
+                this.saveState();
+                return;
+            }
         }
         if (!this.state.dataset.train) {
             this.state.phase = "FAILED";
             this.state.error = "TRAIN_DATASET_EMPTY";
+            this.saveState();
             return;
         }
         this.state.phase = "TRAINING";
+        this.saveState();
         const child = spawn(check.python, [
             trainingScript(),
             "--base", settings.baseModelDir,
@@ -443,7 +592,10 @@ export class BielikTrainer {
             "--epochs", String(settings.epochs),
             "--lr", String(settings.learningRate),
             "--rank", String(settings.loraRank),
-            "--quant", settings.quantization
+            "--quant", settings.quantization,
+            // The router's prompt carries the whole skill catalog (~2 000 tokens) before a long matter.
+            "--max-length", settings.routing !== false && this.state.dataset.sources.routing ? "4096" : "2048",
+            ...(resume ? ["--resume"] : [])
         ], { windowsHide: true, env: { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1" } });
         this.child = child;
         // One buffer per stream: interleaved stdout and stderr chunks would cut each other's lines.
@@ -453,17 +605,26 @@ export class BielikTrainer {
                 buffer += chunk.toString("utf8");
                 const lines = buffer.split(/[\r\n]+/u);
                 buffer = lines.pop() ?? "";
-                for (const line of lines)
+                for (const line of lines) {
+                    const before = `${this.state.phase}:${this.state.step}`;
                     applyTrainingLine(this.state, line);
+                    if (this.state.phase === "TRAINING" && this.state.step > 0 && (!this.pace || this.state.step < this.pace.step)) {
+                        this.pace = { step: this.state.step, at: Date.now() };
+                    }
+                    if (`${this.state.phase}:${this.state.step}` !== before)
+                        this.saveState();
+                }
             };
         };
         child.stdout?.on("data", reader());
         child.stderr?.on("data", reader());
         child.on("close", async (code) => {
             this.child = null;
-            if (this.state.phase === "CANCELLED")
+            if (this.state.phase === "CANCELLED") {
+                this.saveState();
                 return;
-            const gguf = fs.existsSync(runDir) ? fs.readdirSync(runDir).find((name) => name.endsWith(".gguf")) : undefined;
+            }
+            const gguf = fs.existsSync(runDir) ? fs.readdirSync(runDir).find((name) => name.startsWith("bielik-lex.") && name.endsWith(".gguf")) : undefined;
             if (code === 0 && gguf) {
                 const file = path.join(runDir, gguf);
                 try {
@@ -479,6 +640,7 @@ export class BielikTrainer {
                 this.state.phase = "FAILED";
                 this.state.error = `TRAIN_EXIT_${code ?? "SIGNAL"}`;
             }
+            this.saveState();
         });
     }
     cancel() {
@@ -487,6 +649,26 @@ export class BielikTrainer {
         this.state.phase = "CANCELLED";
         this.child.kill();
         this.child = null;
+        this.saveState();
+    }
+    /** The finished run's GGUF as a local model (Ustawienia: zainstaluj lokalnie, np. jako router). */
+    trainedModel() {
+        const gguf = this.state.gguf;
+        if (this.state.phase !== "DONE" || !gguf)
+            throw new Error("TRAIN_NOTHING_TO_EXPORT");
+        const stamp = (this.state.dataset?.sources.newestEliCopy ?? new Date().toISOString().slice(0, 10)).replace(/-/g, "");
+        // Two runs on one copy of the law are two models: the run's time tells them apart.
+        const run = (this.state.startedAt ?? new Date().toISOString()).slice(11, 19).replace(/:/g, "");
+        const quantization = /\.(Q\d_K_M|Q8_0)\.gguf$/u.exec(gguf.path)?.[1] ?? "Q4_K_M";
+        const what = this.state.dataset?.sources.routing ? (this.state.dataset.sources.eliArticles ? "prawo i routing" : "routing") : "prawo";
+        return {
+            ggufPath: gguf.path,
+            sha256: gguf.sha256,
+            filename: `Bielik-11B-v3.0-Lex-${stamp}-${run}.${quantization}.gguf`,
+            id: `local/bielik-11b-v3-lex-${stamp}-${run}-${quantization.toLowerCase().replace(/_/g, "")}`,
+            displayName: `Bielik 11B v3 Lex (${what}, ${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6)} ${run.slice(0, 2)}:${run.slice(2, 4)}) ${quantization}`,
+            quantization
+        };
     }
     /**
      * Copies the trained GGUF to targetDir with a release-source.json entry for

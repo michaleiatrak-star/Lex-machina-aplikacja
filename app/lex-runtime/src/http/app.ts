@@ -1,4 +1,5 @@
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
+import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
 import { readLetterLogo, readLetterSender } from "../letter-sender.js";
 import { usageOwner, usageSummary } from "../usage-log.js";
@@ -2327,6 +2328,34 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               request.query
             )
           : null;
+      // Settings "Routing spraw: Bielik": the local Bielik makes the routing pass (domain, skills,
+      // workflow) on the pseudonymized question and the chat's model answers with that selection.
+      // Bielik missing or failing: the chat's model routes as without the setting.
+      if (
+        autoEnvelope?.automatic &&
+        skillRouter() === "bielik" &&
+        !request.model.startsWith("local/") &&
+        options.sessionExecutor?.resolveAutoRouting
+      ) {
+        const routingModel = bielikRoutingModel();
+        try {
+          const routed = await options.sessionExecutor.resolveAutoRouting(request, { provider: "openai", model: routingModel });
+          request.primarySkill = routed.decision.primarySkill;
+          request.query = routed.query;
+          if (routed.decision.legal === false && attachmentCount === 0 && allowConversational) {
+            request.conversationalOnly = true;
+          }
+          process.stderr.write(`BIELIK_ROUTING:${routingModel}:${routed.decision.primarySkill}:${routed.decision.executionSkills.join(",") || "-"}\n`);
+          return true;
+        } catch (error) {
+          if (error instanceof Error && error.message === "CHAT_PRIVACY_GATE_FAILED") {
+            res.status(503).json({ error: "CHAT_PRIVACY_GATE_FAILED", ...privacyGateReason(error) });
+            return false;
+          }
+          const cause = error instanceof ProviderGatewayError && error.causeValue instanceof Error ? error.causeValue.message : error instanceof Error ? error.message : String(error);
+          process.stderr.write(`BIELIK_ROUTING_FALLBACK:${routingModel}:${cause.split(":", 1)[0]?.slice(0, 80) ?? ""}\n`);
+        }
+      }
       const modelSelectsSkills =
         allowModelSelection &&
         autoEnvelope !== null &&
