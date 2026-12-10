@@ -1661,7 +1661,15 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/developer/bielik-training/cancel"
         | "/api/developer/bielik-training/prepare"
         | "/api/developer/bielik-training/prepare/cancel"
-        | "/api/developer/bielik-training/export" => method == "POST",
+        | "/api/developer/bielik-training/export"
+        | "/api/developer/bielik-training/resume"
+        | "/api/developer/bielik-training/install-local" => method == "POST",
+        // Bielik routing of matters and skills: measurement (developer) and the choice (Settings).
+        "/api/developer/bielik-routing" => method == "GET",
+        "/api/developer/bielik-routing/evaluate" | "/api/developer/bielik-routing/cancel" => method == "POST",
+        "/api/settings/skill-routing" => matches!(method, "GET" | "PUT"),
+        // Looking for newer Bielik instances published by SpeakLeash.
+        "/api/local-models/bielik/check" => method == "POST",
         // Case teams (groups assigned to a case): list for all, change by the case owner.
         "/api/case-team-assignments" => method == "GET",
         _ if is_case_team_assignment_route(path) => matches!(method, "PUT" | "DELETE"),
