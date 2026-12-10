@@ -1180,7 +1180,9 @@ export class SafeSessionExecutor {
             }
         };
     }
-    async resolveAutoRouting(request) {
+    async resolveAutoRouting(request, 
+    // Another model makes the routing pass (Settings: Bielik routes, the chat's model answers).
+    routingTarget) {
         request = nfcRequest(request);
         const vault = new PseudonymizationVault(request.privacySeed);
         const pseudonymizer = new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
@@ -1196,8 +1198,8 @@ export class SafeSessionExecutor {
         const routed = await this.autoRouter
             .resolve({
             query: protectedQuery,
-            provider: request.provider,
-            model: request.model,
+            provider: routingTarget?.provider ?? request.provider,
+            model: routingTarget?.model ?? request.model,
             ...(request.matterComplexity
                 ? { matterComplexity: request.matterComplexity }
                 : {})

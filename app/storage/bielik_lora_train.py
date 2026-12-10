@@ -68,17 +68,50 @@ def main():
     parser.add_argument("--max-length", type=int, default=2048)
     parser.add_argument("--batch", type=int, default=1)
     parser.add_argument("--accumulate", type=int, default=16)
+    # Continue an interrupted run in its folder: from the last finished stage, and within training
+    # from the last checkpoint (saved every few percent of the steps).
+    parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
     if args.check:
         return check()
+
+    adapter_dir = os.path.join(args.out, "lora")
+    merged_dir = os.path.join(args.out, "merged")
+    f16 = os.path.join(args.out, "model-f16.gguf")
+    final = os.path.join(args.out, f"bielik-lex.{args.quant}.gguf")
+    done = lambda path: os.path.exists(path + ".complete")
+    mark = lambda path: open(path + ".complete", "w").close()
+    if args.resume and done(final):
+        say("RESUME", stage="DONE")
+        say("PHASE", phase="DONE")
+        return 0
+    if args.resume and done(f16):
+        say("RESUME", stage="QUANTIZING")
+        return quantize_stage(args, f16, final, mark)
+    if args.resume and done(merged_dir):
+        say("RESUME", stage="CONVERTING")
+        return convert_stage(args, merged_dir, f16, final, mark)
+
+    # Weights from an interrupted download: said before torch loads anything, with the missing files.
+    missing = missing_weights(args.base)
+    if missing:
+        print("Brak plików modelu bazowego: " + ", ".join(missing[:6]), flush=True)
+        say("ERROR", code="TRAIN_BASE_MODEL_INCOMPLETE")
+        return 4
 
     import torch
     from datasets import load_dataset
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments
 
-    say("PHASE", phase="TRAINING")
     cuda = torch.cuda.is_available()
+    if args.resume and done(adapter_dir):
+        say("RESUME", stage="MERGING")
+        tokenizer = AutoTokenizer.from_pretrained(args.base)
+        merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
+        return convert_stage(args, merged_dir, f16, final, mark)
+
+    say("PHASE", phase="TRAINING")
     tokenizer = AutoTokenizer.from_pretrained(args.base)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
@@ -92,9 +125,13 @@ def main():
         answer = messages[-1]["content"] + (tokenizer.eos_token or "")
         prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
         answer_ids = tokenizer(answer, add_special_tokens=False)["input_ids"]
-        ids = (prompt_ids + answer_ids)[: args.max_length]
+        # An example longer than max_length would lose its answer (the end) and teach nothing: it is
+        # left out (the routing prompt with the skill catalog is long), and counted.
+        if len(prompt_ids) + len(answer_ids) > args.max_length:
+            return {"input_ids": [], "attention_mask": [], "labels": []}
+        ids = prompt_ids + answer_ids
         # Loss only on the answer: the model learns to answer, not to repeat the question.
-        labels = ([-100] * len(prompt_ids) + answer_ids)[: args.max_length]
+        labels = [-100] * len(prompt_ids) + answer_ids
         return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
 
     files = {"train": os.path.join(args.data, "train.jsonl")}
@@ -102,6 +139,11 @@ def main():
         files["validation"] = os.path.join(args.data, "valid.jsonl")
     raw = load_dataset("json", data_files=files)
     data = raw.map(encode, remove_columns=raw["train"].column_names)
+    before = {name: len(part) for name, part in data.items()}
+    data = data.filter(lambda item: len(item["input_ids"]) > 0)
+    for name, part in data.items():
+        if before[name] != len(part):
+            print(f"BIELIK_TRAIN:SKIPPED_TOO_LONG:{name}:{before[name] - len(part)}", flush=True)
 
     def collate(batch):
         width = max(len(item["input_ids"]) for item in batch)
@@ -141,11 +183,11 @@ def main():
             if "eval_loss" in logs:
                 say("EVAL", loss=round(logs["eval_loss"], 4))
 
-    adapter_dir = os.path.join(args.out, "lora")
+    checkpoints = os.path.join(args.out, "checkpoints")
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
-            output_dir=os.path.join(args.out, "checkpoints"),
+            output_dir=checkpoints,
             per_device_train_batch_size=args.batch,
             gradient_accumulation_steps=args.accumulate,
             num_train_epochs=args.epochs,
@@ -154,7 +196,10 @@ def main():
             warmup_steps=max(1, int(total * 0.03)),
             logging_steps=1,
             eval_strategy="epoch" if "validation" in data else "no",
-            save_strategy="no",
+            # A LoRA checkpoint is small: about every 5% of the steps, the last two kept.
+            save_strategy="steps",
+            save_steps=max(10, total // 20),
+            save_total_limit=2,
             bf16=cuda,
             gradient_checkpointing=cuda,
             report_to=[],
@@ -165,32 +210,75 @@ def main():
         data_collator=collate,
         callbacks=[Progress()],
     )
+    last = last_checkpoint(checkpoints) if args.resume else None
+    if last:
+        say("RESUME", stage="TRAINING", checkpoint=os.path.basename(last))
     say("STEP", step=0, total=total)
-    trainer.train()
+    trainer.train(resume_from_checkpoint=last)
     model.save_pretrained(adapter_dir)
+    mark(adapter_dir)
     del trainer, model
     if cuda:
         torch.cuda.empty_cache()
+    merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
+    return convert_stage(args, merged_dir, f16, final, mark)
+
+
+def missing_weights(target):
+    def present(name):
+        path = os.path.join(target, name)
+        return os.path.isfile(path) and os.path.getsize(path) > 0
+
+    if not present("config.json"):
+        return ["config.json"]
+    try:
+        with open(os.path.join(target, "model.safetensors.index.json"), encoding="utf-8") as handle:
+            shards = sorted(set(json.load(handle).get("weight_map", {}).values()))
+    except (OSError, ValueError):
+        shards = ["model.safetensors"]
+    return [name for name in shards + ["tokenizer_config.json"] if not present(name)]
+
+
+def last_checkpoint(folder):
+    if not os.path.isdir(folder):
+        return None
+    found = [(int(name.split("-")[1]), os.path.join(folder, name)) for name in os.listdir(folder) if name.startswith("checkpoint-") and name.split("-")[1].isdigit()]
+    return max(found)[1] if found else None
+
+
+def merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark):
+    from peft import PeftModel
+    from transformers import AutoModelForCausalLM
 
     say("PHASE", phase="MERGING")
     base = AutoModelForCausalLM.from_pretrained(args.base, dtype=torch.float16 if cuda else torch.float32, low_cpu_mem_usage=True)
     merged = PeftModel.from_pretrained(base, adapter_dir).merge_and_unload()
-    merged_dir = os.path.join(args.out, "merged")
     merged.save_pretrained(merged_dir, safe_serialization=True)
     tokenizer.save_pretrained(merged_dir)
+    mark(merged_dir)
     del merged, base
 
+
+def convert_stage(args, merged_dir, f16, final, mark):
     say("PHASE", phase="CONVERTING")
-    f16 = os.path.join(args.out, "model-f16.gguf")
     subprocess.run([sys.executable, os.path.join(args.llama_cpp, "convert_hf_to_gguf.py"), merged_dir, "--outfile", f16, "--outtype", "f16"], check=True)
+    mark(f16)
+    return quantize_stage(args, f16, final, mark)
+
+
+def quantize_stage(args, f16, final, mark):
+    say("PHASE", phase="CONVERTING")
     quantize = find_tool(args.llama_cpp, "llama-quantize")
-    final = os.path.join(args.out, f"bielik-lex.{args.quant}.gguf")
     if not quantize:
         say("ERROR", code="TRAIN_QUANTIZE_MISSING")
         return 3
     subprocess.run([quantize, f16, final, args.quant], check=True)
+    mark(final)
     os.remove(f16)
-    shutil.rmtree(merged_dir, ignore_errors=True)
+    for leftover in (f16 + ".complete",):
+        if os.path.exists(leftover):
+            os.remove(leftover)
+    shutil.rmtree(os.path.join(args.out, "merged"), ignore_errors=True)
     say("PHASE", phase="DONE")
     return 0
 

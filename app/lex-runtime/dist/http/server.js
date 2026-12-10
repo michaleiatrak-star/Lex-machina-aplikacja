@@ -70,7 +70,10 @@ import { MaintenanceService, commitSkillOverlayRuntimeHealth, recoverSkillOverla
 import { LocalModelRuntime } from "../local-model-runtime.js";
 import { SafeSessionExecutor } from "../session-executor.js";
 import { LegalVerificationToolRuntime } from "../verification-tool-runtime.js";
-import { configureDomainFallback } from "../domain-fallback.js";
+import { configureDomainFallback, setDomainFallbackLocalResolver } from "../domain-fallback.js";
+import { configureSkillRouting, setBielikRoutingResolver } from "../skill-routing-settings.js";
+import { BielikRoutingEvaluator, readRoutingCases } from "../bielik-routing-eval.js";
+import { ModelAutoRouter, routingTrainingExamples } from "../model-auto-routing.js";
 import { configureLocalOfflineMode } from "../local-offline-mode.js";
 import { configureGeminiSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
 import { autostartLocalSearxng, firstRunLocalSearch, hideDockerDashboardOnStart, LOCAL_SEARXNG_URL } from "../searxng-local.js";
@@ -380,6 +383,9 @@ export async function startLocalServer(options) {
     const localModels = new LocalModelRuntime();
     // Routing by the local model (Settings → Routing spraw): the installed model routes the turns.
     setRoutingModel(() => localModels.configuredModelId());
+    setDomainFallbackLocalResolver((id) => localModels.bielikFamilyMember(id));
+    setBielikRoutingResolver(() => localModels.bielikFamilyMember("local/bielik-11b-v3-q4km"));
+    configureSkillRouting(path.join(caseFileStore.rootDir, "settings"));
     const transcriptionModel = new TranscriptionModelManager(path.join(localModels.rootDir, "transcription"));
     const ocrAcceleration = new OcrAccelerationManager(path.join(localModels.rootDir, "ocr-acceleration"));
     const transcriptionAcceleration = new TranscriptionAccelerationManager(path.join(localModels.rootDir, "transcription-acceleration"));
@@ -756,7 +762,9 @@ export async function startLocalServer(options) {
         patternRoute: (message, materials, stage) => patternMaterialsRoute(message, materials, (text) => {
             const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
             return skills[0] ? { primary: skills[0] } : null;
-        }, stage)
+        }, stage),
+        routingTrainingExamples: () => routingTrainingExamples(registry, readRoutingCases().filter((item) => !item.holdout)),
+        routingEvaluator: new BielikRoutingEvaluator(async (query, model) => (await new ModelAutoRouter(registry, providerGateway).resolve({ query, provider: "openai", model })).decision)
     });
     registerCoreLawRoutes(app, {
         authService,

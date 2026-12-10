@@ -255,7 +255,7 @@ export function withAnomalyJournal(
   };
   return {
     execute,
-    ...(inner.resolveAutoRouting ? { resolveAutoRouting: (request) => inner.resolveAutoRouting!(request) } : {}),
+    ...(inner.resolveAutoRouting ? { resolveAutoRouting: (request, routingTarget) => inner.resolveAutoRouting!(request, routingTarget) } : {}),
     ...(inner.summarizeThread ? { summarizeThread: (request) => inner.summarizeThread!(request) } : {}),
     ...(inner.executiveSkillFor ? { executiveSkillFor: (message) => inner.executiveSkillFor!(message) } : {}),
     // Without these the server (always wrapped) routed a turn with delivered files by one

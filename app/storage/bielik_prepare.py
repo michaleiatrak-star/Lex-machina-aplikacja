@@ -10,6 +10,7 @@
 Progress lines: BIELIK_PREP:<step>:<text>; the last line is BIELIK_PREP:DONE or BIELIK_PREP:FAILED:<code>.
 """
 
+import json
 import hashlib
 import os
 import re
@@ -123,7 +124,27 @@ def model(target, repo):
     except Exception as error:  # network, disk
         say("model", f"{type(error).__name__}: {error}"[:200])
         return "PREP_MODEL_DOWNLOAD_FAILED"
-    return None if os.path.isfile(os.path.join(target, "config.json")) else "PREP_MODEL_DOWNLOAD_FAILED"
+    missing = missing_weights(target)
+    if missing:
+        say("model", "brak plików: " + ", ".join(missing[:6]))
+        return "PREP_MODEL_DOWNLOAD_FAILED"
+    return None
+
+
+def missing_weights(target):
+    """The weights' files not there: config.json alone (written first) is no sign of the weights."""
+    def present(name):
+        path = os.path.join(target, name)
+        return os.path.isfile(path) and os.path.getsize(path) > 0
+
+    if not present("config.json"):
+        return ["config.json"]
+    try:
+        with open(os.path.join(target, "model.safetensors.index.json"), encoding="utf-8") as handle:
+            shards = sorted(set(json.load(handle).get("weight_map", {}).values()))
+    except (OSError, ValueError):
+        shards = ["model.safetensors"]
+    return [name for name in shards + ["tokenizer_config.json"] if not present(name)]
 
 
 def fetch(url, file):

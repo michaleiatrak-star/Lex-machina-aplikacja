@@ -13,6 +13,7 @@ import { startGuardedPolling } from "../../app/services/guarded-polling.js";
 import {
   apiBase,
   authorizationHeaders,
+  checkBielikInstances,
   isDesktopShell,
   type AuthenticatedUser
 } from "../../api.js";
@@ -39,6 +40,7 @@ type LocalModel = {
   source: string;
   localOnly: true;
   installed: boolean;
+  instance?: { origin: "HF_SPEAKLEASH" | "LEX_TRAINED"; repository: string; revision: string; sizeBytes: number };
 };
 
 type BackendPreference =
@@ -1391,6 +1393,35 @@ export function LocalAiSetupPanel({
     }
   }
 
+  // Newer Bielik versions from the publisher (Hugging Face, speakleash): they join the model list and
+  // install with "Zmień model…" next to the installed one, which stays until removed.
+  async function checkNewerBielik(): Promise<void> {
+    if (user.appRole !== "ADMIN" || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const found = await checkBielikInstances();
+      await refresh();
+      const newest = found.instances[0];
+      if (newest) setModelId(newest.id);
+      setMessage(
+        newest
+          ? t("Nowsze wersje Bielika: {list}. Wybrano {name}; zainstaluj przyciskiem „Zmień model, kontekst lub sposób obliczeń”. Obecny model zostaje do czasu usunięcia. Plik pochodzi z repozytorium wydawcy (Hugging Face, speakleash), przypięty do rewizji i sprawdzany sumą SHA-256; Lex Machina go nie podpisuje.", {
+              list: found.instances.map((item) => item.displayName).join(", "),
+              name: newest.displayName
+            })
+          : t("Brak nowszej wersji Bielika niż dostarczona z aplikacją.")
+      );
+      if (found.skipped.length) {
+        setError(found.skipped.map((item) => `${item.repository}: ${item.reason}`).join("; "));
+      }
+    } catch (problem) {
+      setError(problem instanceof Error ? problem.message : String(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function removeSelected(): Promise<void> {
     if (
       user.appRole !== "ADMIN" ||
@@ -1672,6 +1703,13 @@ export function LocalAiSetupPanel({
                               : `zablokowany bezpiecznie: ${modelPackBlockLabel(modelUpdate.blockedReason)}`}
                     </span>
                   ) : null}
+                  {selected.instance ? (
+                    <span>
+                      {selected.instance.origin === "LEX_TRAINED"
+                        ? t("Źródło: model wytrenowany w tej aplikacji (SHA-256 {sha})", { sha: selected.instance.revision.slice(0, 12) })
+                        : t("Źródło: {repository}, rewizja {revision} (wydawca, bez podpisu Lex Machina; plik sprawdzany sumą SHA-256)", { repository: selected.instance.repository, revision: selected.instance.revision.slice(0, 10) })}
+                    </span>
+                  ) : null}
                 </div>
 
                 {modelUpdate?.signatureMode === "UNSIGNED_ALLOWED" ? (
@@ -1769,6 +1807,13 @@ export function LocalAiSetupPanel({
                       onClick={() => void applyModelUpdate()}
                     >
                       {t("Aktualizuj model")}
+                    </Button>
+                    <Button
+                      type="button"
+                      disabled={busy || data.runtime.provisioning}
+                      onClick={() => void checkNewerBielik()}
+                    >
+                      {t("Sprawdź nowsze wersje Bielika")}
                     </Button>
                     <Button variant="custom"
                       type="button"

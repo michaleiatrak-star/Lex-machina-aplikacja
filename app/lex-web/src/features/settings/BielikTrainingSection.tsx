@@ -11,6 +11,8 @@ import {
   prepareBielikTraining,
   exportBielikTraining,
   getBielikTraining,
+  installTrainedBielik,
+  resumeBielikTraining,
   startBielikTraining,
   type BielikTrainingCheck,
   type BielikTrainingPreparation,
@@ -34,15 +36,16 @@ const PHASES: Record<BielikTrainingStatus["phase"], string> = {
 const PROBLEMS: Record<string, string> = {
   TRAIN_PYTHON_MISSING: N_("Brak Pythona (ustaw LEX_TRAIN_PYTHON albo zainstaluj Python 3.10+)."),
   TRAIN_PACKAGES_MISSING: N_("Brak pakietów Pythona: {packages}."),
-  TRAIN_NO_GPU: N_("Nie wykryto karty NVIDIA: trening modelu 11B na procesorze trwałby tygodnie."),
+  TRAIN_NO_GPU: N_("Nie wykryto karty NVIDIA: trening modelu 11–12B na procesorze trwałby tygodnie."),
   TRAIN_TORCH_WITHOUT_CUDA: N_("Zainstalowany torch nie obsługuje karty graficznej; aplikacja doinstaluje wersję z CUDA."),
-  TRAIN_BASE_MODEL_MISSING: N_("Brak wag Bielika (speakleash/Bielik-11B-v3.0-Instruct, ok. 22 GB); aplikacja je pobierze."),
+  TRAIN_BASE_MODEL_MISSING: N_("Brak wag modelu bazowego ({repo}, ok. {size} GB); aplikacja je pobierze."),
+  TRAIN_BASE_MODEL_INCOMPLETE: N_("Wagi modelu bazowego są niekompletne (przerwane pobieranie): brakuje {packages}. „Uzupełnij brakujące” dokończy pobieranie bez pobierania ponownie gotowych plików."),
   TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
   PREP_PIP_FAILED: N_("Instalacja pakietów Pythona nie powiodła się. Szczegóły w dzienniku poniżej."),
   PREP_PIP_NO_PERMISSION: N_("Brak prawa zapisu w folderze Pythona, także przy instalacji dla bieżącego użytkownika. Uruchom aplikację jako administrator albo zainstaluj Pythona tylko dla siebie i spróbuj ponownie."),
   PREP_TORCH_UNAVAILABLE: N_("Dla tej wersji Pythona nie ma pakietu PyTorch z obsługą karty NVIDIA. Zainstaluj 64-bitowy Python 3.12 lub 3.13 i spróbuj ponownie."),
-  PREP_MODEL_GATED: N_("Hugging Face wymaga akceptacji warunków modelu: zaloguj się na huggingface.co, zaakceptuj warunki na stronie speakleash/Bielik-11B-v3.0-Instruct i wklej token dostępu (zaczyna się od hf_)."),
-  PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag Bielika nie powiodło się (połączenie albo miejsce na dysku). Spróbuj ponownie."),
+  PREP_MODEL_GATED: N_("Hugging Face wymaga akceptacji warunków modelu: zaloguj się na huggingface.co, zaakceptuj warunki na stronie {repo} i wklej token dostępu (zaczyna się od hf_)."),
+  PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag modelu bazowego nie powiodło się (połączenie albo miejsce na dysku). Spróbuj ponownie."),
   PREP_HF_HUB_MISSING: N_("Brak pakietu huggingface_hub: najpierw uzupełnij pakiety Pythona."),
   PREP_LLAMA_SHA256_MISMATCH: N_("Pobrany plik llama.cpp ma inną sumę SHA-256 niż oczekiwana: instalacja przerwana."),
   PREP_LLAMA_FAILED: N_("Pobieranie llama.cpp nie powiodło się."),
@@ -54,21 +57,40 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_NOTHING_TO_EXPORT: N_("Nie ma gotowego modelu do eksportu."),
   TRAIN_EXPORT_NOT_ABSOLUTE: N_("Podaj pełną ścieżkę katalogu eksportu."),
   TRAIN_EXPORT_URL_INVALID: N_("Adres publikacji musi zaczynać się od https:// i kończyć na .gguf."),
-  TRAIN_EXPORT_VERIFY_FAILED: N_("Kopia modelu różni się od oryginału (suma SHA-256): eksport przerwany.")
+  TRAIN_EXPORT_VERIFY_FAILED: N_("Kopia modelu różni się od oryginału (suma SHA-256): eksport przerwany."),
+  TRAIN_NOTHING_TO_RESUME: N_("Nie ma przerwanego treningu do wznowienia."),
+  LOCAL_MODEL_TRAINED_HASH_MISMATCH: N_("Kopia modelu w folderze modeli różni się od wyniku treningu (SHA-256): instalacja przerwana."),
+  LOCAL_MODEL_PROVISIONING_IN_PROGRESS: N_("Trwa instalacja innego modelu lokalnego: spróbuj po jej zakończeniu.")
 };
 
-function problemText(code: string, packages: string[] = []): string {
+function duration(seconds: number): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.max(1, Math.round((seconds % 3600) / 60));
+  return hours ? t("{hours} h {minutes} min", { hours, minutes }) : t("{minutes} min", { minutes });
+}
+
+// The trainable bases (bielik-training.ts TRAINING_BASES): repository and size of the weights.
+const BASES = {
+  BIELIK: { repo: "speakleash/Bielik-11B-v3.0-Instruct", size: 22, folder: "D:\\modele\\Bielik-11B-v3.0-Instruct" },
+  MISTRAL: { repo: "mistralai/Mistral-Nemo-Instruct-2407", size: 25, folder: "D:\\modele\\Mistral-Nemo-Instruct-2407" }
+} as const;
+
+function baseOf(settings: Pick<BielikTrainingSettings, "baseFamily"> | null) {
+  return BASES[settings?.baseFamily === "MISTRAL" ? "MISTRAL" : "BIELIK"];
+}
+
+function problemText(code: string, packages: string[] = [], base: (typeof BASES)[keyof typeof BASES] = BASES.BIELIK): string {
   const text = PROBLEMS[code];
-  return text ? t(text, { packages: packages.join(", ") }) : code;
+  return text ? t(text, { packages: packages.join(", "), repo: base.repo, size: base.size }) : code;
 }
 
 type EditableKey = "baseModelDir" | "llamaCppDir" | "epochs" | "learningRate" | "loraRank" | "targetDir" | "publishUrl" | "hfToken";
 
-const PREPARABLE = ["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_LLAMA_CPP_MISSING"];
+const PREPARABLE = ["TRAIN_PACKAGES_MISSING", "TRAIN_TORCH_WITHOUT_CUDA", "TRAIN_BASE_MODEL_MISSING", "TRAIN_BASE_MODEL_INCOMPLETE", "TRAIN_LLAMA_CPP_MISSING"];
 const PREP_STEPS: Record<string, string> = {
   packages: N_("instalacja pakietów Pythona"),
   llama: N_("pobieranie llama.cpp"),
-  model: N_("pobieranie wag Bielika")
+  model: N_("pobieranie wag modelu bazowego")
 };
 
 /**
@@ -83,13 +105,15 @@ export function BielikTrainingSection() {
   const [editing, setEditing] = useState<EditableKey | null>(null);
   const [target, setTarget] = useState({ targetDir: "", publishUrl: "" });
   const [exported, setExported] = useState<string[]>([]);
+  const [installed, setInstalled] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [preparation, setPreparation] = useState<BielikTrainingPreparation | null>(null);
+  const problem = (code: string, packages: string[] = []) => problemText(code, packages, baseOf(settings));
   const [hfToken, setHfToken] = useState("");
   const autoPrepared = useRef(false);
 
-  const fail = (failure: unknown) => setError(problemText(failure instanceof ApiError ? failure.code : String(failure)));
+  const fail = (failure: unknown) => setError(problem(failure instanceof ApiError ? failure.code : String(failure)));
   // Opened: the requirements are checked at once and the defaults filled in (user 2026-12-02).
   useEffect(() => {
     void getBielikTraining()
@@ -202,6 +226,30 @@ export function BielikTrainingSection() {
     }
   }
 
+  async function resume(): Promise<void> {
+    setError("");
+    setBusy(true);
+    try {
+      setStatus(await resumeBielikTraining());
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function installLocally(): Promise<void> {
+    setError("");
+    setBusy(true);
+    try {
+      setInstalled((await installTrainedBielik()).model.displayName);
+    } catch (failure) {
+      fail(failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function exportModel(): Promise<void> {
     setError("");
     setBusy(true);
@@ -236,20 +284,44 @@ export function BielikTrainingSection() {
       <div className="maintenance-heading">
         <div>
           <strong>
-            {t("Trening Bielika na bazie RAG")}
+            {t("Trening modelu lokalnego (Bielik, Mistral) na bazie RAG")}
             <InfoTip>
-              {t("Zbiór uczący powstaje z kopii aktów ELI (brzmienie artykułów z adresem ELI i datą kopii) i z bazy orzeczeń (tezy z sądem, datą i sygnaturą). Trening LoRA wymaga karty NVIDIA z CUDA (sprawdzenie wymagań pokazuje jej pamięć), wag Bielika z Hugging Face i llama.cpp. Wytrenowany model nie zastępuje źródeł: aplikacja nadal sprawdza każdy przepis w ELI.")}
+              {t("Zbiór uczący powstaje z kopii aktów ELI (brzmienie artykułów z adresem ELI i datą kopii) i z bazy orzeczeń (tezy z sądem, datą i sygnaturą). Trening LoRA wymaga karty NVIDIA z CUDA (sprawdzenie wymagań pokazuje jej pamięć), wag modelu bazowego (Bielik 11B v3 albo Mistral NeMo 12B) z Hugging Face i llama.cpp. Wytrenowany model nie zastępuje źródeł: aplikacja nadal sprawdza każdy przepis w ELI.")}
             </InfoTip>
           </strong>
         </div>
       </div>
-      {row("baseModelDir", t("Model bazowy (wagi z Hugging Face)"), settings.baseModelDir, "D:\\modele\\Bielik-11B-v3.0-Instruct")}
+      <div className="rag-location-row">
+        <span className="rag-location-label">{t("Model do treningu")}</span>
+        <ChoiceSelect
+          label={t("Model do treningu")}
+          hideLabel
+          value={settings.baseFamily ?? "BIELIK"}
+          onValueChange={(next) => {
+            const baseFamily = next === "MISTRAL" ? "MISTRAL" : "BIELIK";
+            if (baseFamily === (settings.baseFamily ?? "BIELIK")) return;
+            // The other model's weights live elsewhere: the folder is chosen again by the check.
+            setSettings({ ...settings, baseFamily, baseModelDir: "" });
+            setCheck(null);
+          }}
+          options={[
+            { value: "BIELIK", label: t("Bielik 11B v3 (speakleash)") },
+            { value: "MISTRAL", label: t("Mistral NeMo 12B (mistralai)") }
+          ]}
+        />
+      </div>
+      {row("baseModelDir", t("Model bazowy (wagi z Hugging Face)"), settings.baseModelDir, baseOf(settings).folder)}
       {row("llamaCppDir", t("llama.cpp (konwersja do GGUF)"), settings.llamaCppDir, "D:\\llama.cpp")}
       {row("epochs", t("Liczba epok"), String(settings.epochs))}
       {row("learningRate", t("Współczynnik uczenia"), String(settings.learningRate))}
       {row("loraRank", t("Rząd LoRA"), String(settings.loraRank))}
       <div className="rag-location-row">
-        <span className="rag-location-label">{t("Czego uczyć")}</span>
+        <span className="rag-location-label">
+          {t("Czego uczyć")}
+          <InfoTip>
+            {t("Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Model wytrenowany na routingu można zainstalować lokalnie i wybrać jako router w ustawieniach.")}
+          </InfoTip>
+        </span>
         <ChoiceSelect
           label={t("Czego uczyć")}
           hideLabel
@@ -270,7 +342,7 @@ export function BielikTrainingSection() {
           value={settings.quantization}
           onValueChange={(next) => setSettings({ ...settings, quantization: next === "Q5_K_M" || next === "Q8_0" ? next : "Q4_K_M" })}
           options={[
-            { value: "Q4_K_M", label: t("Q4_K_M (jak obecny Bielik)") },
+            { value: "Q4_K_M", label: t("Q4_K_M (jak obecne modele lokalne)") },
             { value: "Q5_K_M", label: t("Q5_K_M (dokładniejszy, większy plik)") },
             { value: "Q8_0", label: t("Q8_0 (najdokładniejszy, największy plik)") }
           ]}
@@ -285,22 +357,34 @@ export function BielikTrainingSection() {
         {preparation?.running ? <Button type="button" onClick={() => void cancelBielikPreparation().then(setPreparation)}>{t("Przerwij uzupełnianie")}</Button> : null}
         <Button type="button" disabled={busy || running || !ready} onClick={() => void start()}>{t("Rozpocznij trening")}</Button>
         {running ? <Button type="button" onClick={() => void cancelBielikTraining().then(setStatus)}>{t("Przerwij")}</Button> : null}
+        {!running && status?.resumable ? (
+          <Button type="button" disabled={busy || Boolean(preparation?.running)} onClick={() => void resume()}>
+            {t("Wznów od etapu: {phase}", { phase: t(PHASES[status.resumable.phase]) })}
+            {status.resumable.totalSteps ? ` (${t("krok {step} z {total}", { step: status.resumable.step, total: status.resumable.totalSteps })})` : ""}
+          </Button>
+        ) : null}
       </div>
 
       {check ? (
         <ul className="bielik-training-check">
-          <li>{check.python ? t("Python {version} (polecenie {python})", { version: check.pythonVersion ?? "?", python: check.python }) : problemText("TRAIN_PYTHON_MISSING")}</li>
+          <li>{check.python ? t("Python {version} (polecenie {python})", { version: check.pythonVersion ?? "?", python: check.python }) : problem("TRAIN_PYTHON_MISSING")}</li>
           <li>
             {check.gpu
               ? t("Karta graficzna: {name}, {gb} GB pamięci", { name: check.gpu.name, gb: check.gpu.memoryGb })
               : check.cuda
                 ? t("Karta NVIDIA: {gb} GB pamięci", { gb: check.gpuMemoryGb ?? "?" })
-                : problemText("TRAIN_NO_GPU")}
-            {check.problems.includes("TRAIN_TORCH_WITHOUT_CUDA") ? ` ${problemText("TRAIN_TORCH_WITHOUT_CUDA")}` : ""}
+                : problem("TRAIN_NO_GPU")}
+            {check.problems.includes("TRAIN_TORCH_WITHOUT_CUDA") ? ` ${problem("TRAIN_TORCH_WITHOUT_CUDA")}` : ""}
           </li>
-          <li>{check.packages.length ? problemText("TRAIN_PACKAGES_MISSING", check.packages) : t("Pakiety Pythona: zainstalowane")}</li>
-          <li>{check.baseModel ? t("Model bazowy: znaleziony") : problemText("TRAIN_BASE_MODEL_MISSING")}</li>
-          <li>{check.llamaCpp ? t("llama.cpp: znaleziony") : problemText("TRAIN_LLAMA_CPP_MISSING")}</li>
+          <li>{check.packages.length ? problem("TRAIN_PACKAGES_MISSING", check.packages) : t("Pakiety Pythona: zainstalowane")}</li>
+          <li>
+            {check.baseModel
+              ? t("Model bazowy: kompletny")
+              : check.problems.includes("TRAIN_BASE_MODEL_INCOMPLETE")
+                ? problem("TRAIN_BASE_MODEL_INCOMPLETE", check.baseModelMissing ?? [])
+                : problem("TRAIN_BASE_MODEL_MISSING")}
+          </li>
+          <li>{check.llamaCpp ? t("llama.cpp: znaleziony") : problem("TRAIN_LLAMA_CPP_MISSING")}</li>
         </ul>
       ) : (
         <p className="field-help">{t("Sprawdzam wymagania…")}</p>
@@ -312,7 +396,7 @@ export function BielikTrainingSection() {
             <strong>
               {preparation.running
                 ? t("Uzupełnianie: {step}", { step: t(PREP_STEPS[preparation.step ?? ""] ?? N_("przygotowanie")) })
-                : problemText(preparation.error ?? "PREP_FAILED")}
+                : problem(preparation.error ?? "PREP_FAILED")}
             </strong>
           </p>
           {preparation.error === "PREP_MODEL_GATED" ? row("hfToken", t("Token Hugging Face"), hfToken ? "hf_…" : "", "hf_...") : null}
@@ -328,6 +412,17 @@ export function BielikTrainingSection() {
             {status.loss !== null ? ` · ${t("strata {loss}", { loss: status.loss })}` : ""}
             {status.validLoss !== null ? ` · ${t("strata na zbiorze kontrolnym {loss}", { loss: status.validLoss })}` : ""}
           </p>
+          {status.progress && status.progress.percent !== null && status.phase !== "FAILED" && status.phase !== "CANCELLED" ? (
+            <div className="local-ai-progress">
+              <progress max={100} value={status.progress.percent} />
+              <small>
+                {t("etap {stage} z {stages}", { stage: status.progress.stage, stages: status.progress.stages })}
+                {` · ${status.progress.percent}%`}
+                {status.progress.etaSeconds !== null ? ` · ${t("pozostało ok. {time}", { time: duration(status.progress.etaSeconds) })}` : ""}
+                {status.resumedFrom ? ` · ${t("wznowiono od: {from}", { from: status.resumedFrom })}` : ""}
+              </small>
+            </div>
+          ) : null}
           {status.dataset ? (
             <p className="rag-location-size">
               {t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}), {rulings} orzeczeń.", {
@@ -338,9 +433,10 @@ export function BielikTrainingSection() {
                 date: status.dataset.sources.newestEliCopy ?? "-",
                 rulings: status.dataset.sources.caseLaw
               })}
+              {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
             </p>
           ) : null}
-          {status.error ? <p className="field-error">{problemText(status.error)}</p> : null}
+          {status.error ? <p className="field-error">{problem(status.error)}</p> : null}
           {status.phase === "FAILED" && status.log.length ? <pre className="bielik-training-log">{status.log.slice(-8).join("\n")}</pre> : null}
         </div>
       ) : null}
@@ -350,7 +446,13 @@ export function BielikTrainingSection() {
           <p>{t("Model gotowy: {size} GB, SHA-256 {sha}", { size: (status.gguf.bytes / 1024 ** 3).toFixed(1), sha: status.gguf.sha256.slice(0, 16) })}</p>
           {row("targetDir", t("Katalog eksportu"), target.targetDir, "D:\\LexMachina\\wydanie")}
           {row("publishUrl", t("Adres publikacji pliku (opcjonalnie)"), target.publishUrl, "https://github.com/.../Bielik-11B-v3.0-Lex.Q4_K_M.gguf")}
-          <Button type="button" disabled={busy || !target.targetDir} onClick={() => void exportModel()}>{t("Eksportuj model do wydania")}</Button>
+          <Button type="button" disabled={busy || !target.targetDir} onClick={() => void exportModel()}>{t("Eksportuj model do wydania")}</Button>{" "}
+          <Button type="button" disabled={busy} onClick={() => void installLocally()}>{t("Zainstaluj lokalnie")}</Button>
+          {installed ? (
+            <p className="rag-location-message">
+              {t("Zainstalowano: {name}. Wybierz go jako router w sekcji „Routing spraw i dobór skilli” albo jako model w ustawieniach lokalnej AI.", { name: installed })}
+            </p>
+          ) : null}
           {exported.length ? (
             <p className="rag-location-message">
               {t("Zapisano: {files}. Plik release-source.json dołącza model do paczki modeli podpisywanej przy wydaniu.", { files: exported.join(", ") })}

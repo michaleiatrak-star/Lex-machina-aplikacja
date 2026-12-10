@@ -3,7 +3,9 @@ import type { MaterialsRoute } from "../routing-materials.js";
 import type { ProviderGateway } from "../providers/gateway.js";
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
-import { BielikTrainer, checkTraining, readTrainingSettings, saveTrainingSettings, type TrainingSettings } from "../bielik-training.js";
+import { BielikTrainer, baseFamily, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings, type TrainingExample, type TrainingSettings } from "../bielik-training.js";
+import { readRoutingCases, type BielikRoutingEvaluator } from "../bielik-routing-eval.js";
+import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation, type RagKind } from "../rag-location.js";
 import type { DocumentComponents } from "../document-components.js";
 import type { SkillAutoUpdater } from "../skill-auto-update.js";
@@ -110,6 +112,9 @@ export function registerMaintenanceRoutes(
     routingGateway?: Pick<ProviderGateway, "stream">;
     /** The application's pattern routing of a message with files (scoring against the local model). */
     patternRoute?: (message: string, materials: Array<{ text: string }>, stage?: string) => MaterialsRoute;
+    // Bielik as the router: its routing examples for training and the measurement on held-out cases.
+    routingTrainingExamples?: () => Array<[string, TrainingExample]>;
+    routingEvaluator?: BielikRoutingEvaluator;
   }
 ): void {
   const {
@@ -177,7 +182,11 @@ export function registerMaintenanceRoutes(
   });
 
   // Developer mode: Bielik trained on the local RAG, exported as a GGUF for a future release.
-  const trainer = new BielikTrainer(() => ({ coreLawDir: defaultCoreLawDir(), caseLawDir: defaultCaseLawDbDir() }));
+  const trainer = new BielikTrainer(() => ({
+    coreLawDir: defaultCoreLawDir(),
+    caseLawDir: defaultCaseLawDbDir(),
+    ...(dependencies.routingTrainingExamples ? { routingExamples: dependencies.routingTrainingExamples } : {})
+  }));
   const trainingSettings = (body: unknown): TrainingSettings => {
     const input = (body ?? {}) as Partial<Record<keyof TrainingSettings, unknown>>;
     const saved = readTrainingSettings();
@@ -191,7 +200,14 @@ export function registerMaintenanceRoutes(
       learningRate: number(input.learningRate, saved.learningRate, 1e-6, 1e-2),
       loraRank: Math.round(number(input.loraRank, saved.loraRank, 4, 128)),
       quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization,
-      scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" ? input.scope : (saved.scope ?? "BOTH")
+      // One choice of what is trained: the scope, else the two switches older panels send.
+      scope:
+        input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH"
+          ? input.scope
+          : typeof input.rag === "boolean" || typeof input.routing === "boolean"
+            ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
+            : trainingScope(saved),
+      baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved)
     };
   };
   // Routing spraw: the patterns or the local model (Bielik), and its measure on the labeled corpus.
@@ -272,6 +288,16 @@ export function registerMaintenanceRoutes(
       res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
     }
   });
+  // An interrupted run (cancelled, failed, the application closed) continues from its last stage.
+  app.post("/api/developer/bielik-training/resume", async (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    try {
+      await trainer.resume();
+      res.status(202).json(trainer.status());
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
   app.post("/api/developer/bielik-training/cancel", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
     trainer.cancel();
@@ -285,6 +311,47 @@ export function registerMaintenanceRoutes(
     } catch (error) {
       res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
     }
+  });
+
+  app.post("/api/developer/bielik-training/install-local", async (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    try {
+      res.json({ model: await localModels.installTrainedBielik(trainer.trainedModel()) });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
+  // Bielik routing matters and skills: measured on the labelled cases kept out of training.
+  app.get("/api/developer/bielik-routing", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const cases = readRoutingCases();
+    res.json({
+      router: skillRouter(),
+      model: bielikRoutingModel(),
+      cases: { total: cases.length, holdout: cases.filter((item) => item.holdout).length },
+      evaluation: dependencies.routingEvaluator?.status() ?? null
+    });
+  });
+  app.post("/api/developer/bielik-routing/evaluate", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    if (!dependencies.routingEvaluator) {
+      res.status(503).json({ error: "ROUTING_EVAL_UNAVAILABLE" });
+      return;
+    }
+    const body = (req.body ?? {}) as { limit?: unknown; model?: unknown };
+    const limit = typeof body.limit === "number" && Number.isInteger(body.limit) ? body.limit : 60;
+    const model = typeof body.model === "string" && /^local\/bielik-11b-v[\d.]+-[a-z0-9]+$/u.test(body.model) ? body.model : bielikRoutingModel();
+    try {
+      res.status(202).json(dependencies.routingEvaluator.start(model, limit));
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  app.post("/api/developer/bielik-routing/cancel", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    dependencies.routingEvaluator?.cancel();
+    res.json(dependencies.routingEvaluator?.status() ?? null);
   });
 
   app.get("/api/document-components", (req, res) => {
@@ -846,6 +913,20 @@ export function registerMaintenanceRoutes(
           });
           return;
         }
+        sendMaintenanceError(res, error);
+      }
+    }
+  );
+
+  // Newer Bielik versions from the publisher's repository (Hugging Face, speakleash): found here,
+  // installed by /api/local-models/provision with their id, next to the installed one.
+  app.post(
+    "/api/local-models/bielik/check",
+    async (req, res) => {
+      if (!requireAdmin(req, res, authService)) return;
+      try {
+        res.json(await localModels.checkBielikInstances());
+      } catch (error) {
         sendMaintenanceError(res, error);
       }
     }

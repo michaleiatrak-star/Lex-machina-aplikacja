@@ -1,4 +1,5 @@
 import { enableSemanticSearch, semanticStatus } from "../case-law-semantic.js";
+import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKILL_ROUTERS, validBielikRouterModel, type SkillRouter } from "../skill-routing-settings.js";
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
@@ -656,6 +657,23 @@ export function registerMcpConnectorRoutes(
     }
     setDomainFallbackChoice(choice as DomainFallbackChoice);
     res.json({ choice: domainFallbackChoice() });
+  });
+
+  // Routing spraw i dobór skilli w AUTO (Ustawienia): model sesji albo lokalny Bielik.
+  app.get("/api/settings/skill-routing", (req, res) => {
+    if (!requireUser(req, res, authService)) return;
+    res.json({ router: skillRouter(), routers: SKILL_ROUTERS, model: skillRouterModel(), bielikModel: bielikRoutingModel() });
+  });
+  app.put("/api/settings/skill-routing", (req, res) => {
+    if (!requireUser(req, res, authService)) return;
+    const router = req.body?.router;
+    const model = req.body?.model;
+    if (typeof router !== "string" || !SKILL_ROUTERS.includes(router as SkillRouter) || (model !== undefined && model !== null && !validBielikRouterModel(model))) {
+      res.status(400).json({ error: "SKILL_ROUTING_INVALID" });
+      return;
+    }
+    setSkillRouter(router as SkillRouter, model === undefined ? skillRouterModel() : (model as string | null));
+    res.json({ router: skillRouter(), model: skillRouterModel(), bielikModel: bielikRoutingModel() });
   });
 
   // Tryb offline modelu lokalnego (Ustawienia, domyślnie wyłączony): bez źródeł zewnętrznych.

@@ -27,13 +27,25 @@ export function setDomainFallbackChoice(choice) {
     fs.writeFileSync(temporary, JSON.stringify({ choice }), "utf8");
     fs.renameSync(temporary, settingsFile);
 }
+// "Bielik" names the family: the installed newer version (v3.1, v3.2, ...) serves it when there is one.
+let localResolver = null;
+export function setDomainFallbackLocalResolver(resolver) {
+    localResolver = resolver;
+}
 /** The model of the choice: the turn's own model, or a local one (served as openai "local/…"). */
 export function domainFallbackTarget(choice, turn) {
     if (choice === "off")
         return null;
     if (choice === "session")
         return turn;
-    return { provider: "openai", model: choice };
+    let model = choice;
+    try {
+        model = localResolver?.(choice) ?? choice;
+    }
+    catch {
+        model = choice;
+    }
+    return { provider: "openai", model };
 }
 function catalog(registry) {
     return [...registry.skills.values()]

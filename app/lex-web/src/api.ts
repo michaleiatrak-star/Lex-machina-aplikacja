@@ -777,6 +777,8 @@ export type LocalModelDescriptor = {
   source: string;
   localOnly: true;
   installed: boolean;
+  // A newer Bielik from the publisher's repository, or one trained here.
+  instance?: { origin: "HF_SPEAKLEASH" | "LEX_TRAINED"; repository: string; revision: string; sizeBytes: number };
 };
 
 export type LocalModelsResponse = {
@@ -5455,6 +5457,8 @@ export type BielikTrainingSettings = {
   learningRate: number;
   loraRank: number;
   quantization: "Q4_K_M" | "Q5_K_M" | "Q8_0";
+  // The model trained: Bielik 11B v3 or Mistral NeMo 12B.
+  baseFamily?: "BIELIK" | "MISTRAL";
 };
 export type BielikTrainingCheck = {
   python: string | null;
@@ -5465,6 +5469,7 @@ export type BielikTrainingCheck = {
   gpuMemoryGb: number | null;
   packages: string[];
   baseModel: boolean;
+  baseModelMissing?: string[];
   llamaCpp: boolean;
   settings: Pick<BielikTrainingSettings, "baseModelDir" | "llamaCppDir">;
   problems: string[];
@@ -5477,10 +5482,14 @@ export type BielikTrainingStatus = {
   totalSteps: number;
   loss: number | null;
   validLoss: number | null;
-  dataset: { train: number; valid: number; sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null } } | null;
+  dataset: { train: number; valid: number; sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number } } | null;
   gguf: { path: string; bytes: number; sha256: string } | null;
   error: string | null;
   log: string[];
+  runDir?: string | null;
+  resumedFrom?: string | null;
+  progress?: { stage: number; stages: number; percent: number | null; etaSeconds: number | null };
+  resumable?: { runDir: string; phase: BielikTrainingStatus["phase"]; step: number; totalSteps: number; savedAt: string } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";
@@ -5495,6 +5504,46 @@ export function saveRouting(mode: RoutingMode): Promise<{ settings: { mode: Rout
 }
 export function benchmarkRouting(router: "PATTERNS" | "LOCAL"): Promise<RoutingBenchmark> {
   return json("/api/developer/routing/benchmark", { method: "POST", body: JSON.stringify({ router }) });
+}
+export function resumeBielikTraining(): Promise<BielikTrainingStatus> {
+  return json("/api/developer/bielik-training/resume", { method: "POST", body: "{}" });
+}
+export function installTrainedBielik(): Promise<{ model: { id: string; displayName: string } }> {
+  return json("/api/developer/bielik-training/install-local", { method: "POST", body: "{}" });
+}
+// Bielik as the router of matters and skills (Settings) and its measurement on held-out cases.
+export type SkillRoutingSettings = { router: "session" | "bielik"; routers?: string[]; model: string | null; bielikModel: string };
+export function getSkillRouting(): Promise<SkillRoutingSettings> {
+  return json("/api/settings/skill-routing");
+}
+export function setSkillRouting(router: "session" | "bielik", model: string | null): Promise<SkillRoutingSettings> {
+  return json("/api/settings/skill-routing", { method: "PUT", body: JSON.stringify({ router, model }) });
+}
+type Tally = { ok: number; total: number };
+export type BielikRoutingEvaluation = {
+  running: boolean;
+  done: number;
+  total: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+  result: { model: string; cases: number; legalGate: Tally; primaryDomain: Tally; executionSkill: Tally; failed: number; msPerCase: number; misses: Array<{ id: string; expected: string; got: string }> } | null;
+};
+export function getBielikRouting(): Promise<{ router: string; model: string; cases: { total: number; holdout: number }; evaluation: BielikRoutingEvaluation | null }> {
+  return json("/api/developer/bielik-routing");
+}
+export function evaluateBielikRouting(limit: number, model?: string): Promise<BielikRoutingEvaluation> {
+  return json("/api/developer/bielik-routing/evaluate", { method: "POST", body: JSON.stringify({ limit, ...(model ? { model } : {}) }) });
+}
+export function cancelBielikRoutingEvaluation(): Promise<BielikRoutingEvaluation | null> {
+  return json("/api/developer/bielik-routing/cancel", { method: "POST", body: "{}" });
+}
+// Newer Bielik versions from the publisher's repository (local-model-runtime checkBielikInstances).
+export function getLocalModelList(): Promise<{ models: Array<{ id: string; displayName: string; installed: boolean }> }> {
+  return json("/api/local-models");
+}
+export function checkBielikInstances(): Promise<{ instances: Array<{ id: string; displayName: string; repository: string; revision: string; sizeBytes: number }>; skipped: Array<{ repository: string; reason: string }>; checkedAt: string }> {
+  return json("/api/local-models/bielik/check", { method: "POST", body: "{}" });
 }
 export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation }> {
   return json("/api/developer/bielik-training");
