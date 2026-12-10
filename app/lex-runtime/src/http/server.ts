@@ -1,3 +1,5 @@
+import { setRoutingModel } from "../model-routing.js";
+import { patternMaterialsRoute } from "../routing-materials.js";
 import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
@@ -636,6 +638,8 @@ export async function startLocalServer(options?: {
   if (!process.env.VITEST && process.env.LEX_SKILL_AUTO_UPDATE !== "off") skillAutoUpdate.start();
   const localModels =
     new LocalModelRuntime();
+  // Routing by the local model (Settings → Routing spraw): the installed model routes the turns.
+  setRoutingModel(() => localModels.configuredModelId());
   const transcriptionModel = new TranscriptionModelManager(path.join(localModels.rootDir, "transcription"));
   const ocrAcceleration = new OcrAccelerationManager(path.join(localModels.rootDir, "ocr-acceleration"));
   const transcriptionAcceleration = new TranscriptionAccelerationManager(path.join(localModels.rootDir, "transcription-acceleration"));
@@ -1122,7 +1126,14 @@ export async function startLocalServer(options?: {
       anomalyJournal,
       transcriptionModel,
       ocrAcceleration,
-      transcriptionAcceleration
+      transcriptionAcceleration,
+      routingGateway: providerGateway,
+      // The patterns' route as the session applies it: the routing table's task decision for the files.
+      patternRoute: (message, materials) =>
+        patternMaterialsRoute(message, materials, (text) => {
+          const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
+          return skills[0] ? { primary: skills[0] } : null;
+        })
     }
   );
   registerCoreLawRoutes(app, {

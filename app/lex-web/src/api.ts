@@ -5448,6 +5448,7 @@ export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
 
 // Developer mode: Bielik trained on the local RAG (bielik-training.ts in the runtime).
 export type BielikTrainingSettings = {
+  scope?: "LAW" | "ROUTING" | "BOTH";
   baseModelDir: string;
   llamaCppDir: string;
   epochs: number;
@@ -5481,6 +5482,20 @@ export type BielikTrainingStatus = {
   error: string | null;
   log: string[];
 };
+// Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
+export type RoutingMode = "PATTERNS" | "BIELIK";
+export type RoutingScore = { at: string; router: "PATTERNS" | "LOCAL"; model: string | null; total: number; ok: number; unanswered: number; accuracy: number; msPerCase: number; byClass: Record<string, { total: number; ok: number }> };
+export type RoutingInfo = { settings: { mode: RoutingMode }; model: string | null; corpus: { train: number; test: number }; history: RoutingScore[] };
+export type RoutingBenchmark = RoutingScore & { misses: Array<{ id: number; class: string; message: string; expected: unknown; got: unknown }> };
+export function getRouting(): Promise<RoutingInfo> {
+  return json("/api/developer/routing");
+}
+export function saveRouting(mode: RoutingMode): Promise<{ settings: { mode: RoutingMode } }> {
+  return json("/api/developer/routing", { method: "PUT", body: JSON.stringify({ mode }) });
+}
+export function benchmarkRouting(router: "PATTERNS" | "LOCAL"): Promise<RoutingBenchmark> {
+  return json("/api/developer/routing/benchmark", { method: "POST", body: JSON.stringify({ router }) });
+}
 export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation }> {
   return json("/api/developer/bielik-training");
 }

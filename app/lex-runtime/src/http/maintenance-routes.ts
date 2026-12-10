@@ -1,3 +1,6 @@
+import { modelRoute, readRoutingSettings, routingCorpus, routingHistory, saveRoutingScore, saveRoutingSettings, scoreRouting } from "../model-routing.js";
+import type { MaterialsRoute } from "../routing-materials.js";
+import type { ProviderGateway } from "../providers/gateway.js";
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
 import { BielikTrainer, checkTraining, readTrainingSettings, saveTrainingSettings, type TrainingSettings } from "../bielik-training.js";
@@ -103,6 +106,10 @@ export function registerMaintenanceRoutes(
     transcriptionAcceleration?: TranscriptionAccelerationManager;
     // Tests: the court sites of the wokanda re-check.
     wokandaFetch?: FetchText;
+    /** The gateway the routing by the local model calls (Settings → Routing spraw). */
+    routingGateway?: Pick<ProviderGateway, "stream">;
+    /** The application's pattern routing of a message with files (scoring against the local model). */
+    patternRoute?: (message: string, materials: Array<{ text: string }>) => MaterialsRoute;
   }
 ): void {
   const {
@@ -183,9 +190,48 @@ export function registerMaintenanceRoutes(
       epochs: number(input.epochs, saved.epochs, 0.1, 10),
       learningRate: number(input.learningRate, saved.learningRate, 1e-6, 1e-2),
       loraRank: Math.round(number(input.loraRank, saved.loraRank, 4, 128)),
-      quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization
+      quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization,
+      scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" ? input.scope : (saved.scope ?? "BOTH")
     };
   };
+  // Routing spraw: the patterns or the local model (Bielik), and its measure on the labeled corpus.
+  app.get("/api/developer/routing", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    res.json({ settings: readRoutingSettings(), model: dependencies.localModels.configuredModelId(), corpus: { train: routingCorpus("train").length, test: routingCorpus("test").length }, history: routingHistory() });
+  });
+  app.put("/api/developer/routing", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const mode = req.body?.mode === "BIELIK" ? "BIELIK" : "PATTERNS";
+    saveRoutingSettings({ mode });
+    res.json({ settings: readRoutingSettings() });
+  });
+  // Scoring of a router on the corpus' test part: the patterns, or the installed local model
+  // (Bielik or Mistral: switch the model in Lokalna AI and measure again to compare versions).
+  app.post("/api/developer/routing/benchmark", async (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const limit = Math.max(1, Math.min(Number(req.body?.limit) || 400, 400));
+    const cases = routingCorpus("test").slice(0, limit);
+    if (req.body?.router === "PATTERNS") {
+      const patterns = dependencies.patternRoute;
+      if (!patterns) {
+        res.status(503).json({ error: "ROUTING_PATTERNS_UNAVAILABLE" });
+        return;
+      }
+      const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials) }), cases);
+      saveRoutingScore(score);
+      res.json(score);
+      return;
+    }
+    const gateway = dependencies.routingGateway;
+    const model = dependencies.localModels.configuredModelId();
+    if (!gateway || !model) {
+      res.status(409).json({ error: "ROUTING_LOCAL_MODEL_MISSING" });
+      return;
+    }
+    const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model }), cases);
+    saveRoutingScore(score);
+    res.json(score);
+  });
   app.get("/api/developer/bielik-training", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
     res.json({ settings: readTrainingSettings(), status: trainer.status(), preparation: trainer.preparation() });

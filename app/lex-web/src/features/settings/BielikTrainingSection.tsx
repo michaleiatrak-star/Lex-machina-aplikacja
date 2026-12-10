@@ -249,6 +249,20 @@ export function BielikTrainingSection() {
       {row("learningRate", t("Współczynnik uczenia"), String(settings.learningRate))}
       {row("loraRank", t("Rząd LoRA"), String(settings.loraRank))}
       <div className="rag-location-row">
+        <span className="rag-location-label">{t("Czego uczyć")}</span>
+        <ChoiceSelect
+          label={t("Czego uczyć")}
+          hideLabel
+          value={settings.scope ?? "BOTH"}
+          onValueChange={(next) => setSettings({ ...settings, scope: next === "LAW" || next === "ROUTING" ? next : "BOTH" })}
+          options={[
+            { value: "BOTH", label: t("Prawo i routing spraw") },
+            { value: "LAW", label: t("Tylko prawo (ELI, orzeczenia)") },
+            { value: "ROUTING", label: t("Tylko routing spraw (korpus z oznaczeniami)") }
+          ]}
+        />
+      </div>
+      <div className="rag-location-row">
         <span className="rag-location-label">{t("Kwantyzacja wyniku")}</span>
         <ChoiceSelect
           label={t("Kwantyzacja wyniku")}

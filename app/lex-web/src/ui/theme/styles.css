@@ -2920,3 +2920,23 @@ textarea:focus {
 .ocr-low-page-consent-actions button {
   width: auto;
 }
+
+/* Routing spraw: scoring of the routers on the labeled corpus. */
+.routing-scores {
+  overflow-x: auto;
+  margin-top: 8px;
+}
+.routing-scores table {
+  border-collapse: collapse;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.routing-scores th,
+.routing-scores td {
+  border-bottom: 1px solid var(--lm-l1);
+  padding: 4px 8px;
+  text-align: left;
+}
+.routing-scores th {
+  font-weight: 600;
+}

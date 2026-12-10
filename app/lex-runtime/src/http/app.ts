@@ -22,6 +22,7 @@ import { aheadSectionVerdict, checkpointSections, evaluateCheckpointOutput, proc
 import { PROCESS_PLEADING_CHECKPOINTS, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
+import { draftsCourtPleading } from "../routing-materials.js";
 import {
   PERSON_CASES,
   type NameFormCorrection,
@@ -11518,7 +11519,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         !pleadingRedaction &&
         pleadingCase &&
         Boolean(options.registry.get("pisma-procesowe-v3")) &&
-        (materialSkills[0] ?? routerExecutive) === "pisma-procesowe-v3" &&
+        ((materialSkills[0] ?? routerExecutive) === "pisma-procesowe-v3" ||
+          // The pleading is the matrix's next stage after the analysis of a delivered pozew, and the
+          // message asks for the pleading itself (test 2026-12-10: "Przygotuj odpowiedź na pozew"
+          // with the case files went the general path, wrote the whole draft at once and skipped the
+          // staged pipeline with its checkpoints).
+          (materialSkills.includes("pisma-procesowe-v3") && draftsCourtPleading(turnMessage))) &&
         isCourtPleading(turnMessage);
       // A continuation of the pleading the case has started goes on in its pipeline, whatever
       // the attached files' kinds suggest (XI P 27/26, 2026-11-25: after the AUTO batch limit
@@ -11581,7 +11587,27 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // pins it there too, or the engine ran the general workflow with the contract state bound
       // (422 G39I_CONTRACT_STATE_BINDING, live test 2026-11-26).
       if (contractContinued) request.query = withEnvelopeWorkflow(request.query, "analizator-umow-v1");
-      const previewPlan = pleadingRouted || pleadingContinued
+      // The message asks for a court pleading and the keywords chose its pipeline: the delivered
+      // pozew's classification (analiza-sadowa-v6) does not take it to the general path (test
+      // 2026-12-10, IX GC 1187/26: "Przygotuj odpowiedź na pozew" wrote the whole draft at once,
+      // with no staged pipeline and no checkpoints).
+      // Routing by the local model (Settings → Routing spraw: Bielik): its route of the turn decides
+      // the pleading pipeline here and the executive skill in the session; without an answer the
+      // patterns below decide as before.
+      const routedByModel =
+        request.modelSelectsSkills && !pleadingContinued && !contractContinued && options.sessionExecutor?.modelRouteFor
+          ? await options.sessionExecutor.modelRouteFor(turnMessage, sessionAttachments).catch(() => null)
+          : null;
+      request.modelRoute = routedByModel;
+      const pleadingRequested =
+        routedByModel
+          ? routedByModel.skill === "pisma-procesowe-v3" && routedByModel.pipeline === "ETAPOWY" && pleadingCase && Boolean(options.registry.get("pisma-procesowe-v3"))
+          : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
+      const previewPlan = pleadingRequested
+        ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
+        : routedByModel && !pleadingContinued && !contractContinued
+          ? createDeterministicWorkflowPlan(options.registry, null)
+        : pleadingRouted || pleadingContinued
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
         : contractContinued
         ? createDeterministicWorkflowPlan(options.registry, "analizator-umow-v1")

@@ -1,3 +1,4 @@
+import { routingExamples } from "./model-routing.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -30,6 +31,8 @@ export type DatasetOptions = {
   outDir: string;
   maxArticleChars?: number;
   maxCaseLaw?: number;
+  /** What the model learns: the law (ELI, case law), the routing of requests, or both. */
+  scope?: TrainingScope;
   validShare?: number;
 };
 
@@ -37,7 +40,7 @@ export type DatasetManifest = {
   createdAt: string;
   train: number;
   valid: number;
-  sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null };
+  sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; newestEliCopy: string | null };
   sha256: { train: string; valid: string };
 };
 
@@ -150,6 +153,13 @@ function* caseLawExamples(dir: string, limit: number, stats: DatasetManifest["so
 }
 
 /** Writes train.jsonl, valid.jsonl and manifest.json to outDir. */
+function* countRouting(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+  for (const item of source) {
+    stats.routing = (stats.routing ?? 0) + 1;
+    yield item;
+  }
+}
+
 export async function buildTrainingDataset(options: DatasetOptions): Promise<DatasetManifest> {
   fs.mkdirSync(options.outDir, { recursive: true });
   const share = options.validShare ?? 0.02;
@@ -161,9 +171,12 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   const hash = { train: createHash("sha256"), valid: createHash("sha256") };
   const count = { train: 0, valid: 0 };
   try {
+    const scope = options.scope ?? "BOTH";
     const all = [
-      eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
-      caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)
+      ...(scope === "ROUTING" ? [] : [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
+      caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]),
+      // The routing corpus (model-routing.ts): which skill and pipeline a request with files goes to.
+      ...(scope === "LAW" ? [] : [countRouting(routingExamples(), stats)])
     ];
     for (const source of all) {
       for (const [key, example] of source) {
@@ -193,6 +206,8 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
 
 // ---------------------------------------------------------------- training job
 
+export type TrainingScope = "LAW" | "ROUTING" | "BOTH";
+
 export type TrainingSettings = {
   baseModelDir: string;
   llamaCppDir: string;
@@ -200,6 +215,8 @@ export type TrainingSettings = {
   learningRate: number;
   loraRank: number;
   quantization: "Q4_K_M" | "Q5_K_M" | "Q8_0";
+  /** Prawo (ELI, orzeczenia), routing spraw, albo oba w jednym treningu. */
+  scope?: TrainingScope;
 };
 
 export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" };
@@ -508,7 +525,7 @@ export class BielikTrainer {
     const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
     this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [] };
     try {
-      this.state.dataset = await buildTrainingDataset({ ...this.sources(), outDir: path.join(runDir, "dataset") });
+      this.state.dataset = await buildTrainingDataset({ ...this.sources(), outDir: path.join(runDir, "dataset"), scope: settings.scope ?? "BOTH" });
     } catch (error) {
       this.state.phase = "FAILED";
       this.state.error = error instanceof Error ? error.message : String(error);

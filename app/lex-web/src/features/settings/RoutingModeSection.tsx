@@ -1,0 +1,124 @@
+import { Button } from "../../ui/primitives/controls";
+import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
+import { InfoTip } from "../../ui/feedback/InfoTip";
+import { t } from "../../i18n";
+import { useEffect, useState } from "react";
+import { benchmarkRouting, getRouting, saveRouting, type RoutingBenchmark, type RoutingInfo, type RoutingMode } from "../../api.js";
+
+const CLASSES: Record<string, string> = {
+  PISMO: "pismo etapowe", REDAKCJA: "redakcja pisma", PROSTE: "pismo proste", ANALIZA: "analiza orzeczenia/pozwu", UMOWA: "umowa", DOWODY: "dowody",
+  SWIADEK: "świadek", ORZECZNICTWO: "orzecznictwo", PRZEPISY: "przepisy", CHRONOLOGIA: "chronologia", RAPORT_KLIENTA: "raport klienta",
+  RAPORT_SYT: "raport sytuacyjny", PYTANIE: "pytanie"
+};
+
+/** Routing spraw: the application's patterns or the local model (Bielik) choose the skill and the pipeline. */
+export function RoutingModeSection() {
+  const [info, setInfo] = useState<RoutingInfo | null>(null);
+  const [result, setResult] = useState<RoutingBenchmark | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    void getRouting().then(setInfo).catch(() => setInfo(null));
+  }, []);
+
+  async function choose(mode: RoutingMode): Promise<void> {
+    setMessage("");
+    try {
+      const saved = await saveRouting(mode);
+      setInfo((current) => (current ? { ...current, settings: saved.settings } : current));
+    } catch {
+      setMessage(t("Nie udało się zapisać ustawienia routingu."));
+    }
+  }
+
+  async function measure(router: "PATTERNS" | "LOCAL"): Promise<void> {
+    setBusy(true);
+    setMessage("");
+    setResult(null);
+    try {
+      const score = await benchmarkRouting(router);
+      setResult(score);
+      setInfo(await getRouting());
+    } catch {
+      setMessage(router === "LOCAL" ? t("Pomiar wymaga zainstalowanego i uruchomionego modelu lokalnego.") : t("Pomiar routingu programowego nie powiódł się."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!info) return null;
+  return (
+    <section className="core-law-updates rag-location">
+      <div className="maintenance-heading">
+        <div>
+          <strong>
+            {t("Routing spraw")}
+            <InfoTip>
+              {t("Wybór skilla i toru pracy (pismo etapowe, analiza, pytanie) dla każdej wiadomości. Routing programowy korzysta ze wzorców słów i rodzajów plików. Routing przez Bielika pyta lokalny model; gdy model nie odpowie, decydują wzorce. Model uczy się na korpusie z oznaczonymi przypadkami (trening Bielika).")}
+            </InfoTip>
+          </strong>
+        </div>
+      </div>
+      <div className="rag-location-row">
+        <span className="rag-location-label">{t("Kto kieruje sprawy")}</span>
+        <ChoiceSelect
+          label={t("Kto kieruje sprawy")}
+          hideLabel
+          value={info.settings.mode}
+          onValueChange={(next) => void choose(next === "BIELIK" ? "BIELIK" : "PATTERNS")}
+          options={[
+            { value: "PATTERNS", label: t("Routing programowy (wzorce)") },
+            { value: "BIELIK", label: t("Bielik (model lokalny)") }
+          ]}
+        />
+      </div>
+      <p className="field-help">
+        {info.model ? t("Model lokalny: {model}", { model: info.model }) : t("Brak zainstalowanego modelu lokalnego: routing przez Bielika nie zadziała, decydują wzorce.")}{" "}
+        {t("Korpus routingu: {train} przypadków uczących, {test} testowych.", { train: info.corpus.train, test: info.corpus.test })}
+      </p>
+      <div className="bielik-training-actions">
+        <Button type="button" disabled={busy} onClick={() => void measure("PATTERNS")}>
+          {t("Zmierz routing programowy")}
+        </Button>
+        <Button type="button" disabled={busy || !info.model} onClick={() => void measure("LOCAL")}>
+          {busy ? t("Trwa pomiar…") : t("Zmierz model lokalny")}
+        </Button>
+      </div>
+      <p className="field-help">{t("Aby porównać Bielika z Mistralem albo nową wersję modelu ze starą, zmień model w Lokalnej AI (albo zaktualizuj go) i zmierz ponownie: wyniki zostają w tabeli.")}</p>
+      {result ? (
+        <p className="field-help">
+          {t("Trafność: {ok} z {total} ({percent}%), bez odpowiedzi: {unanswered}, średnio {ms} ms na sprawę.", { ok: result.ok, total: result.total, percent: Math.round(result.accuracy * 100), unanswered: result.unanswered, ms: result.msPerCase })}
+        </p>
+      ) : null}
+      {info.history.length ? (
+        <div className="routing-scores">
+          <table>
+            <thead>
+              <tr>
+                <th>{t("Data")}</th>
+                <th>{t("Router")}</th>
+                <th>{t("Trafność")}</th>
+                {Object.keys(CLASSES).map((key) => <th key={key}>{t(CLASSES[key]!)}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {info.history.slice(0, 10).map((row) => (
+                <tr key={row.at}>
+                  <td>{row.at.slice(0, 16).replace("T", " ")}</td>
+                  <td>{row.router === "PATTERNS" ? t("programowy") : row.model ?? t("model lokalny")}</td>
+                  <td>{Math.round(row.accuracy * 100)}%</td>
+                  {Object.keys(CLASSES).map((key) => {
+                    const bucket = row.byClass[key];
+                    return <td key={key}>{bucket ? `${bucket.ok}/${bucket.total}` : "–"}</td>;
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {message ? <p className="field-help">{message}</p> : null}
+    </section>
+  );
+}

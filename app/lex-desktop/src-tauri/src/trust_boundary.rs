@@ -1656,6 +1656,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
             && path.len() > "/api/case-law/window-pages/".len() => method == "POST",
         "/api/case-law/semantic/enable" => method == "POST",
         "/api/developer/bielik-training" => method == "GET",
+        // Routing spraw: patterns or the local model (Bielik), and its measure on the corpus.
+        "/api/developer/routing" => method == "GET" || method == "PUT",
+        "/api/developer/routing/benchmark" => method == "POST",
         "/api/developer/bielik-training/check"
         | "/api/developer/bielik-training/start"
         | "/api/developer/bielik-training/cancel"

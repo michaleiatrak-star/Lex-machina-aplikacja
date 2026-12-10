@@ -1,3 +1,4 @@
+import { routingExamples } from "./model-routing.js";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -109,6 +110,12 @@ function* caseLawExamples(dir, limit, stats) {
     }
 }
 /** Writes train.jsonl, valid.jsonl and manifest.json to outDir. */
+function* countRouting(source, stats) {
+    for (const item of source) {
+        stats.routing = (stats.routing ?? 0) + 1;
+        yield item;
+    }
+}
 export async function buildTrainingDataset(options) {
     fs.mkdirSync(options.outDir, { recursive: true });
     const share = options.validShare ?? 0.02;
@@ -120,9 +127,12 @@ export async function buildTrainingDataset(options) {
     const hash = { train: createHash("sha256"), valid: createHash("sha256") };
     const count = { train: 0, valid: 0 };
     try {
+        const scope = options.scope ?? "BOTH";
         const all = [
-            eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
-            caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)
+            ...(scope === "ROUTING" ? [] : [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats),
+                caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]),
+            // The routing corpus (model-routing.ts): which skill and pipeline a request with files goes to.
+            ...(scope === "LAW" ? [] : [countRouting(routingExamples(), stats)])
         ];
         for (const source of all) {
             for (const [key, example] of source) {
@@ -421,7 +431,7 @@ export class BielikTrainer {
         const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
         this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [] };
         try {
-            this.state.dataset = await buildTrainingDataset({ ...this.sources(), outDir: path.join(runDir, "dataset") });
+            this.state.dataset = await buildTrainingDataset({ ...this.sources(), outDir: path.join(runDir, "dataset"), scope: settings.scope ?? "BOTH" });
         }
         catch (error) {
             this.state.phase = "FAILED";

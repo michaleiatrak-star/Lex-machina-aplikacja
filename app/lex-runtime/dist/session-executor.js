@@ -1,3 +1,4 @@
+import { modelRoute } from "./model-routing.js";
 import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { recordTurnUsage } from "./usage-log.js";
@@ -983,6 +984,13 @@ export class SafeSessionExecutor {
             entries: schemaCatalog(this.registry, "pisma-proste-v2")
         });
         return routed?.primary === workflowSkill ? routed.then ?? null : null;
+    }
+    async modelRouteFor(message, attachments) {
+        const materials = attachments
+            .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
+            .map((attachment) => ({ ...(attachment.fileName ? { name: attachment.fileName } : {}), text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 2_000) }));
+        const result = await modelRoute(this.providers, message, materials);
+        return result.route;
     }
     executiveSkillsWithMaterials(message, attachments) {
         const query = /[ąćęłńóśźż]/iu.test(message) ? message : restoreAccents(message, this.accentMap());
@@ -2951,7 +2959,22 @@ export class SafeSessionExecutor {
             // Ambiguous by the patterns (a pleading named without a drafting verb, material and words
             // pointing to different skills, a short question at an executive skill): one short call of
             // the turn's model decides (task 05); a local model or a failure keeps the patterns.
-            if (!request.model.startsWith("local/") && !taskRoute?.reason.startsWith("kontynuacja")) {
+            // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
+            if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
+                const byModel = request.modelRoute;
+                audit.record("gate", "ROUTING_MODEL", "OK", { detail: `model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
+                if (byModel.form === "PROSTA") {
+                    if (taskRoute)
+                        step("SKILLS", `routing Bielika: pytanie w prostej formie (wzorce: ${taskRoute.primary})`);
+                    taskRoute = null;
+                }
+                else if (byModel.skill && this.registry.get(byModel.skill)) {
+                    if (byModel.skill !== taskRoute?.primary)
+                        step("SKILLS", `routing Bielika: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
+                    taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: "routing modelu lokalnego (Bielik)" };
+                }
+            }
+            else if (!request.model.startsWith("local/") && !taskRoute?.reason.startsWith("kontynuacja")) {
                 // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
                 // świadka", "napisz pozew"); a vague question ("co mam zrobić?") names no skill.
                 const wordsOnly = materials.length ? (requestIntent(taskQuery, (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;
