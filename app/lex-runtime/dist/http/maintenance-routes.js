@@ -151,6 +151,11 @@ export function registerMaintenanceRoutes(app, dependencies) {
             return am - bm || an - bn;
         });
     };
+    // The version trained when none was chosen: the newest installed (v3.2 is the base since 2026-12-11).
+    const savedBielikVersion = (saved, installed = trainableBielikVersions()) => {
+        const chosen = saved.bielikVersion ? bielikVersion(saved) : null;
+        return chosen && installed.includes(chosen) ? chosen : installed[installed.length - 1] ?? "3.0";
+    };
     const trainingSettings = (body) => {
         const input = (body ?? {});
         const saved = readTrainingSettings();
@@ -170,11 +175,12 @@ export function registerMaintenanceRoutes(app, dependencies) {
                     ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
                     : trainingScope(saved),
             baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved),
-            // Only a version installed here (or v3.0); otherwise the one saved, still installed, or v3.0.
+            // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
             bielikVersion: (() => {
                 const installed = trainableBielikVersions();
-                const wanted = typeof input.bielikVersion === "string" ? input.bielikVersion : bielikVersion(saved);
-                return installed.includes(wanted) ? wanted : installed.includes(bielikVersion(saved)) ? bielikVersion(saved) : "3.0";
+                const kept = savedBielikVersion(saved, installed);
+                const wanted = typeof input.bielikVersion === "string" ? input.bielikVersion : kept;
+                return installed.includes(wanted) ? wanted : kept;
             })()
         };
     };
@@ -223,7 +229,9 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.get("/api/developer/bielik-training", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        res.json({ settings: readTrainingSettings(), status: trainer.status(), preparation: trainer.preparation(), bielikVersions: trainableBielikVersions() });
+        const saved = readTrainingSettings();
+        const versions = trainableBielikVersions();
+        res.json({ settings: { ...saved, bielikVersion: savedBielikVersion(saved, versions) }, status: trainer.status(), preparation: trainer.preparation(), bielikVersions: versions });
     });
     app.post("/api/developer/bielik-training/check", async (req, res) => {
         if (!requireAdmin(req, res, authService))
