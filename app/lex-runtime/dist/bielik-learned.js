@@ -5,6 +5,14 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+/**
+ * The ledger of one learning track on a base model (user 2026-12-11: acts and routing learned apart,
+ * case law from the RAG). The law (with or without routing) keeps the base's own ledger, as before;
+ * routing alone has its own, so neither run continues from the other's adapter.
+ */
+export function trainingLedger(base, scope) {
+    return scope === "ROUTING" ? `${base}@routing` : base;
+}
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */
 export function contentFingerprint(key, answer) {
     return createHash("sha256").update(key).update("\n").update(answer.split("\n\nŹródło:")[0]).digest("hex").slice(0, 16);
@@ -23,6 +31,11 @@ export function exampleFingerprint(key, line) {
 export function exampleKind(key) {
     if (key.startsWith("routing:") || key.startsWith("routing#"))
         return "routing";
+    // The canon of rulings is learned on purpose; "caseLaw" are the rulings of the former full set.
+    if (key.startsWith("canon:"))
+        return "canon";
+    if (key.startsWith("rag:"))
+        return "rag";
     if (key.endsWith("#nowelizacje-po-tj") || key.endsWith("#status"))
         return "amendments";
     return key.includes("#") ? "article" : "caseLaw";
@@ -39,7 +52,9 @@ function readMeta(root, base) {
 export function learnedSummary(root, base) {
     const meta = readMeta(root, base);
     const adapterDir = meta.adapterDir && fs.existsSync(`${meta.adapterDir}.complete`) ? meta.adapterDir : null;
-    return { ...meta.counts, base, runs: meta.runs.length, lastAt: meta.runs.at(-1)?.at ?? null, adapterDir };
+    const lastRebuild = meta.runs.map((run, index) => (run.rebuild || index === 0 ? index : -1)).reduce((a, b) => Math.max(a, b), -1);
+    const runsSinceRebuild = lastRebuild < 0 ? 0 : meta.runs.length - 1 - lastRebuild;
+    return { ...meta.counts, base, runs: meta.runs.length, runsSinceRebuild, lastAt: meta.runs.at(-1)?.at ?? null, adapterDir };
 }
 /** The fingerprints learned on this base (empty: nothing yet). */
 export function learnedFingerprints(root, base) {
@@ -105,6 +120,12 @@ export function recordLearned(root, base, runDir, adapterDir, at = new Date().to
         const kind = exampleKind(key);
         if (kind === "routing")
             meta.counts.routing += 1;
+        else if (kind === "rag")
+            meta.counts.rag = (meta.counts.rag ?? 0) + 1;
+        else if (kind === "canon") {
+            if (!key.includes("#"))
+                meta.counts.canon = (meta.counts.canon ?? 0) + 1;
+        }
         else if (kind === "caseLaw")
             meta.counts.caseLaw += 1;
         else if (kind === "amendments")
@@ -118,7 +139,7 @@ export function recordLearned(root, base, runDir, adapterDir, at = new Date().to
         fs.appendFileSync(files.keys, `${added.join("\n")}\n`);
     meta.acts = [...acts].sort();
     meta.counts.acts = meta.acts.length;
-    meta.runs.push({ runDir, at, added: added.length });
+    meta.runs.push({ runDir, at, added: added.length, ...(rebuild ? { rebuild: true } : {}) });
     meta.adapterDir = adapterDir;
     const temporary = `${files.meta}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify(meta));

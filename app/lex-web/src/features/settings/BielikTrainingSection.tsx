@@ -23,6 +23,7 @@ import {
   type BielikTrainingStatus
 } from "../../api.js";
 import { InlineEdit } from "../documents/InlineEdit";
+import { trainingPreset, type TrainingScope } from "./training-presets";
 import { PencilIcon } from "../cases/CaseAccessAdminPanel";
 
 const PHASES: Record<BielikTrainingStatus["phase"], string> = {
@@ -52,7 +53,6 @@ function resumedText(from: string): string {
 // Training at this pace for over two weeks: something is wrong with where the model sits.
 const SLOW_ETA_SECONDS = 14 * 24 * 3600;
 
-const CASE_LAW_LIMITS = ["200000", "50000", "20000", "0"];
 
 const PROBLEMS: Record<string, string> = {
   TRAIN_PYTHON_MISSING: N_("Brak Pythona (ustaw LEX_TRAIN_PYTHON albo zainstaluj Python 3.10+)."),
@@ -206,6 +206,21 @@ export function BielikTrainingSection() {
   }, [running]);
 
   if (!settings) return null;
+  const scope: TrainingScope = settings.scope ?? "BOTH";
+  // The learned line and the presets follow the chosen track: law and routing learn on separate adapters.
+  const track = status?.tracks ? (scope === "ROUTING" ? status.tracks.routing : status.tracks.law) : status?.learned ?? null;
+  const continuing = (settings.trainingMode ?? "NEW_ONLY") === "NEW_ONLY" && Boolean(track?.adapterDir);
+  const presetNote = continuing
+    ? t("Nauka dalej: współczynnik uczenia 0,00005 (połowa zwykłego), aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
+    : scope === "ROUTING"
+      ? t("Zalecane dla routingu: 2 epoki, współczynnik 0,0001, rząd 16.")
+      : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
+  // A choice of set or mode puts in the recommended values at once; each can still be changed.
+  const choose = (nextScope: TrainingScope, mode: "NEW_ONLY" | "REBUILD") => {
+    const nextTrack = status?.tracks ? (nextScope === "ROUTING" ? status.tracks.routing : status.tracks.law) : status?.learned ?? null;
+    const preset = trainingPreset(nextScope, mode === "NEW_ONLY" && Boolean(nextTrack?.adapterDir));
+    setSettings({ ...settings, scope: nextScope, trainingMode: mode, epochs: preset.epochs, learningRate: preset.learningRate, ...(preset.loraRank ? { loraRank: preset.loraRank } : {}) });
+  };
 
   async function prepare(token = hfToken): Promise<void> {
     setError("");
@@ -419,17 +434,17 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Czego uczyć")}
           <InfoTip>
-            {t("Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Model wytrenowany na routingu można zainstalować lokalnie i wybrać jako router w ustawieniach.")}
+            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Prawo i routing mają osobne ścieżki nauki: nauka jednego nie jest dalszym ciągiem drugiego.")}
           </InfoTip>
         </span>
         <ChoiceSelect
           label={t("Czego uczyć")}
           hideLabel
           value={settings.scope ?? "BOTH"}
-          onValueChange={(next) => setSettings({ ...settings, scope: next === "LAW" || next === "ROUTING" ? next : "BOTH" })}
+          onValueChange={(next) => choose(next === "LAW" || next === "ROUTING" ? next : "BOTH", settings.trainingMode ?? "NEW_ONLY")}
           options={[
             { value: "BOTH", label: t("Prawo i routing spraw") },
-            { value: "LAW", label: t("Tylko prawo (ELI, orzeczenia)") },
+            { value: "LAW", label: t("Tylko prawo (teksty jednolite i nowelizacje z ELI)") },
             { value: "ROUTING", label: t("Tylko routing spraw (korpus z oznaczeniami)") }
           ]}
         />
@@ -445,46 +460,70 @@ export function BielikTrainingSection() {
           label={t("Tryb nauki")}
           hideLabel
           value={settings.trainingMode ?? "NEW_ONLY"}
-          onValueChange={(next) => setSettings({ ...settings, trainingMode: next === "REBUILD" ? "REBUILD" : "NEW_ONLY" })}
+          onValueChange={(next) => choose(scope, next === "REBUILD" ? "REBUILD" : "NEW_ONLY")}
           options={[
             { value: "NEW_ONLY", label: t("Tylko nowe (dalej od poprzedniego wyniku)") },
             { value: "REBUILD", label: t("Przebudowa od nowa (cały zbiór z nowymi elementami)") }
           ]}
         />
       </div>
+      {scope !== "ROUTING" ? (
+        <div className="rag-location-row">
+          <span className="rag-location-label">
+            {t("Nauka korzystania z RAG")}
+            <InfoTip>
+              {t("Przykłady w formacie, w jakim aplikacja podaje modelowi znalezione fragmenty: pytanie, kilka fragmentów (właściwy wśród podobnych) i odpowiedź, która cytuje właściwy fragment z adresem ELI albo sygnaturą, datą i ostrzeżeniem, a gdy żaden nie pasuje, mówi to i wskazuje, jak szukać dalej. Podstawowa: tylko teksty jednolite. Pełna: także orzeczenia, uchwały i interpretacje z bazy. Po 20 000 przykładów na rodzaj.")}
+            </InfoTip>
+          </span>
+          <ChoiceSelect
+            label={t("Nauka korzystania z RAG")}
+            hideLabel
+            value={settings.ragUse ?? "ALL"}
+            onValueChange={(next) => setSettings({ ...settings, ragUse: next === "ACTS" || next === "OFF" ? next : "ALL" })}
+            options={[
+              { value: "ALL", label: t("Pełna: teksty jednolite, orzeczenia, uchwały i interpretacje (zalecane)") },
+              { value: "ACTS", label: t("Podstawowa: tylko teksty jednolite") },
+              { value: "OFF", label: t("Bez nauki korzystania z RAG") }
+            ]}
+          />
+        </div>
+      ) : null}
       <div className="rag-location-row">
         <span className="rag-location-label">
-          {t("Orzeczenia w zbiorze")}
+          {t("Zapominanie nieaktualnych przepisów")}
           <InfoTip>
-            {t("Orzeczenia to największa część zbioru i większość czasu treningu. Mniej orzeczeń skraca trening proporcjonalnie; akty prawne zostają w całości.")}
+            {t("Nauka dalej wypiera stare brzmienie, ale go nie usuwa; przebudowa od wag bazowych usuwa je na pewno. Automatycznie: zamiast nauki dalej aplikacja robi przebudowę, gdy zmienione i uchylone artykuły to co najmniej 3% nauczonych (najmniej 25), po 6 przebiegach dalej od ostatniej przebudowy, albo gdy model zna jeszcze orzeczenia z dawnego zbioru (teraz bierze je z RAG).")}
           </InfoTip>
         </span>
         <ChoiceSelect
-          label={t("Orzeczenia w zbiorze")}
+          label={t("Zapominanie nieaktualnych przepisów")}
           hideLabel
-          value={String(settings.caseLawLimit ?? 200000)}
-          onValueChange={(next) => setSettings({ ...settings, caseLawLimit: CASE_LAW_LIMITS.includes(next) ? Number(next) : 200000 })}
+          value={settings.forgetting ?? "AUTO"}
+          onValueChange={(next) => setSettings({ ...settings, forgetting: next === "OFF" ? "OFF" : "AUTO" })}
           options={[
-            { value: "200000", label: t("200 000 (pełny zbiór)") },
-            { value: "50000", label: t("50 000") },
-            { value: "20000", label: t("20 000") },
-            { value: "0", label: t("bez orzeczeń (tylko akty)") }
+            { value: "AUTO", label: t("Automatycznie: przebudowa, gdy przybyło nieaktualnych (zalecane)") },
+            { value: "OFF", label: t("Tylko gdy wybiorę przebudowę") }
           ]}
         />
       </div>
-      {status?.learned ? (
+      {presetNote ? <p className="rag-location-size">{presetNote}</p> : null}
+      {track ? (
         <p className="rag-location-size">
-          {status.learned.examples
-            ? t("Nauczone dotąd: {examples} przykładów ({articles} artykułów z {acts} aktów, {rulings} orzeczeń, {routing} kazusów routingu); przebiegów: {runs}, ostatni {date}.", {
-                examples: status.learned.examples,
-                articles: status.learned.articles,
-                acts: status.learned.acts,
-                rulings: status.learned.caseLaw,
-                routing: status.learned.routing,
-                runs: status.learned.runs,
-                date: status.learned.lastAt?.slice(0, 10) ?? "-"
-              })
-            : t("Ten model bazowy nie był jeszcze uczony: pierwszy trening obejmie cały zbiór.")}
+          {track.examples
+            ? scope === "ROUTING"
+              ? t("Routing nauczony dotąd: {routing} kazusów; przebiegów: {runs}, ostatni {date}.", { routing: track.routing, runs: track.runs, date: track.lastAt?.slice(0, 10) ?? "-" })
+              : t("Prawo nauczone dotąd: {articles} artykułów z {acts} aktów, {canon} orzeczeń z kanonu, {rag} przykładów korzystania z RAG, {routing} kazusów routingu; przebiegów: {runs}, ostatni {date}.", {
+                  articles: track.articles,
+                  acts: track.acts,
+                  canon: track.canon ?? 0,
+                  rag: track.rag ?? 0,
+                  routing: track.routing,
+                  runs: track.runs,
+                  date: track.lastAt?.slice(0, 10) ?? "-"
+                })
+            : t("Ta ścieżka nauki nie była jeszcze trenowana na tym modelu: pierwszy trening obejmie cały zbiór od wag bazowych.")}
+          {track.caseLaw && scope !== "ROUTING" ? ` ${t("Model zna jeszcze {count} orzeczeń z dawnego zbioru: przy zapominaniu automatycznym najbliższy trening będzie przebudową bez nich.", { count: track.caseLaw })}` : ""}
+          {continuing ? ` ${t("Nauka dalej zachowuje rząd LoRA poprzedniego wyniku ({rank} nie zostanie użyty).", { rank: settings.loraRank })}` : ""}
         </p>
       ) : null}
       <div className="rag-location-row">
@@ -559,7 +598,10 @@ export function BielikTrainingSection() {
                   size: (item.sizeBytes / 1024 ** 3).toFixed(1),
                   where: item.location === "MODELS" ? t("folder aplikacji") : t("pamięć podręczna Hugging Face")
                 })}
-                {item.complete ? "" : ` ${t("(niekompletne)")}`}{" "}
+                {item.complete ? "" : item.parts ? ` ${t("(niekompletne: {done} z {total} plików wag)", { done: item.parts.done, total: item.parts.total })}` : ` ${t("(niekompletne)")}`}
+                {(item.partialBytes ?? 0) >= 0.05 * 1024 ** 3
+                  ? ` ${t("+ {size} GB części w trakcie pobierania albo pozostałych po przerwanym (usuwane po pobraniu całości)", { size: ((item.partialBytes ?? 0) / 1024 ** 3).toFixed(1) })}`
+                  : ""}{" "}
                 <Button type="button" aria-label={t("Usuń wagi {repo}", { repo: item.repo })} disabled={busy || running || Boolean(preparation?.running)} onClick={() => void removeWeights(item)}>
                   {t("Usuń")}
                 </Button>
@@ -632,20 +674,30 @@ export function BielikTrainingSection() {
                     ? t("Część modelu jest poza kartą i każdy krok przechodzi przez pamięć RAM. Do 4-bitowego Bielika 11B potrzeba co najmniej 12 GB, wygodnie 16 do 24 GB pamięci karty; zamknij inne programy używające karty.")
                     : t("Sprawdź, czy kartą nie dzieli się inny program (lokalny model, gra, przeglądarka z akceleracją, LM Studio, Ollama).") + " "
                       + t("Najczęstsza przyczyna w Windows: sterownik NVIDIA przenosi brakującą pamięć karty do RAM (ustawienie \u201eCUDA - zasady rezerwy pamięci systemowej\u201d w Panelu sterowania NVIDIA). Ustaw \u201eWolę bez rezerwy pamięci systemowej\u201d dla Pythona; jeśli trening przerwie się brakiem pamięci, karta jest za mała.")}{" "}
-              {t("Czas skracają też: mniej orzeczeń w zbiorze (ustawienie \u201eOrzeczenia w zbiorze\u201d) oraz tryb \u201eTylko nowe\u201d przy kolejnych treningach.")}
+              {t("Czas skraca też tryb \u201eTylko nowe\u201d przy kolejnych treningach.")}
             </p>
           ) : null}
           {status.dataset ? (
             <p className="rag-location-size">
-              {t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}), {rulings} orzeczeń.", {
+              {t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}).", {
                 train: status.dataset.train,
                 valid: status.dataset.valid,
                 articles: status.dataset.sources.eliArticles,
                 acts: status.dataset.sources.eliActs,
                 date: status.dataset.sources.newestEliCopy ?? "-",
-                rulings: status.dataset.sources.caseLaw
               })}
               {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
+              {status.dataset.sources.canon ? ` ${t("Kanon orzeczeń (uczony zawsze): {count}.", { count: status.dataset.sources.canon })}` : ""}
+              {status.dataset.sources.rag ? ` ${t("Przykłady korzystania z RAG: {count}.", { count: status.dataset.sources.rag })}` : ""}
+              {status.forgot
+                ? ` ${
+                    status.forgot === "CASE_LAW_TO_RAG"
+                      ? t("Przebudowa od wag bazowych: model znał orzeczenia z dawnego zbioru, teraz bierze je z RAG.")
+                      : status.forgot === "MANY_RUNS"
+                        ? t("Przebudowa od wag bazowych: 6 przebiegów nauki dalej od ostatniej przebudowy.")
+                        : t("Przebudowa od wag bazowych: przybyło nieaktualnych przepisów (zmienione i uchylone artykuły ponad próg).")
+                  }`
+                : ""}
               {status.dataset.incremental
                 ? ` ${t("Nowe do nauki: {fresh} (zmienione brzmienia: {changed}, uchylone: {repealed}, nowe źródło: {resourced}); powtórka znanych: {replayed}.", {
                     fresh: status.dataset.fresh ?? 0,

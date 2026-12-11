@@ -36,7 +36,7 @@ function fixture() {
 describe("Bielik training from the local RAG (developer mode)", () => {
   it("builds chat examples from current articles and case-law theses only", async () => {
     const { root, eli, caseLaw } = fixture();
-    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "out"), validShare: 0 });
+    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "out"), validShare: 0, canonLimit: 0 });
     // Art. 1 only (repealed unit, garbled scan text, suspect extraction left out); the repealed act only
     // as not in force (no wording of it); one ruling with a thesis.
     expect(manifest.sources).toMatchObject({ eliActs: 1, eliArticles: 1, caseLaw: 1, newestEliCopy: "2026-11-30" });
@@ -50,6 +50,15 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(lines[1].messages[2].content).toContain("sygn. III CZP 1/26");
     expect(lines[1].messages[2].content).toContain("Podstawa prawna: art. 5 k.c.");
     expect(manifest.sha256.train).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("the canon of rulings: the SN resolution learned whole in every run, also when known", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "canon"), validShare: 0.5, maxCaseLaw: 0, citationCache: path.join(root, "citations.sqlite") });
+    expect(manifest.sources.canon).toBe(1);
+    const train = fs.readFileSync(path.join(root, "canon", "train.jsonl"), "utf8");
+    expect(train.match(/sygn\. III CZP 1\/26/gu)?.length).toBe(2);
+    expect(fs.readFileSync(path.join(root, "canon", "valid.jsonl"), "utf8")).not.toContain("III CZP 1/26");
   });
 
   it("tells text broken into letters from ordinary legal text", () => {
@@ -192,6 +201,19 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
       ["MODELS:Bielik-11B-v3.0-Instruct", "speakleash/Bielik-11B-v3.0-Instruct", "MODELS"]
     ]);
     expect(listed.find((item) => item.location === "MODELS")?.sizeBytes).toBe(102);
+    // A download in progress: its parts in .cache are shown apart, with the weight files present.
+    const v32 = path.join(root, "models", "Bielik-11B-v3.2-Instruct");
+    fs.mkdirSync(path.join(v32, ".cache", "huggingface", "download"), { recursive: true });
+    fs.writeFileSync(path.join(v32, "config.json"), "{}");
+    fs.writeFileSync(path.join(v32, "model.safetensors.index.json"), JSON.stringify({ weight_map: { a: "model-00001-of-00002.safetensors", b: "model-00002-of-00002.safetensors" } }));
+    fs.writeFileSync(path.join(v32, "model-00001-of-00002.safetensors"), "w".repeat(200));
+    fs.writeFileSync(path.join(v32, ".cache", "huggingface", "download", "x.incomplete"), "p".repeat(300));
+    const loading = trainer.weights().find((item) => item.id === "MODELS:Bielik-11B-v3.2-Instruct")!;
+    expect(loading.complete).toBe(false);
+    expect(loading.parts).toEqual({ done: 1, total: 2 });
+    expect(loading.partialBytes).toBe(300);
+    expect(loading.sizeBytes).toBeLessThan(300);
+    fs.rmSync(v32, { recursive: true });
     expect(() => trainer.removeWeights("MODELS:moje-wagi")).toThrow("TRAIN_WEIGHTS_NOT_FOUND");
     expect(() => trainer.removeWeights(typed)).toThrow("TRAIN_WEIGHTS_NOT_FOUND");
     expect(trainer.removeWeights("MODELS:Bielik-11B-v3.0-Instruct").map((item) => item.id)).toEqual(["HF_CACHE:models--mistralai--Mistral-Nemo-Instruct-2407"]);

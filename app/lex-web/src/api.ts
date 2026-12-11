@@ -5466,9 +5466,12 @@ export type BielikTrainingSettings = {
   bielikVersion?: string;
   // NEW_ONLY: from the last run's adapter, only what it has not learned; REBUILD: a new adapter on the whole set.
   trainingMode?: "NEW_ONLY" | "REBUILD";
-  // Rulings in the set (default 200 000); fewer: a shorter training.
-  caseLawLimit?: number;
+  // AUTO: a rebuild in place of continuing when outdated articles, runs or rulings in the adapter call for it.
+  forgetting?: "AUTO" | "OFF";
+  // Examples of answering from RAG passages: OFF, ACTS (uniform texts) or ALL (also rulings, resolutions, interpretations).
+  ragUse?: "OFF" | "ACTS" | "ALL";
 };
+export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
 export type BielikTrainingCheck = {
   python: string | null;
   pythonVersion: string | null;
@@ -5494,7 +5497,7 @@ export type BielikTrainingStatus = {
   dataset: {
     train: number;
     valid: number;
-    sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number };
+    sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number; rag?: number; canon?: number };
     fresh?: number;
     replayed?: number;
     incremental?: boolean;
@@ -5511,7 +5514,11 @@ export type BielikTrainingStatus = {
   resumable?: { runDir: string; phase: BielikTrainingStatus["phase"]; step: number; totalSteps: number; savedAt: string } | null;
   continuesFrom?: string | null;
   // What the chosen base model already learned in finished runs.
-  learned?: { examples: number; articles: number; acts: number; caseLaw: number; routing: number; runs: number; lastAt: string | null; adapterDir: string | null };
+  learned?: BielikLearned;
+  // Law and routing learn on separate adapters.
+  tracks?: { law: BielikLearned; routing: BielikLearned };
+  // Why this run was a rebuild in place of continuing.
+  forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | null;
   // Where the model was loaded: a card too small moves parts of it to RAM.
   // Training while the application's local model runs on the same card.
   gpuShared?: boolean;
@@ -5574,7 +5581,7 @@ export function checkBielikInstances(): Promise<{ instances: Array<{ id: string;
 export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation; bielikVersions?: string[]; trainingRoot?: string; localAiRoot?: string }> {
   return json("/api/developer/bielik-training");
 }
-export type BielikTrainingWeights = { id: string; repo: string; path: string; sizeBytes: number; location: "MODELS" | "HF_CACHE"; complete: boolean };
+export type BielikTrainingWeights = { id: string; repo: string; path: string; sizeBytes: number; location: "MODELS" | "HF_CACHE"; complete: boolean; partialBytes?: number; parts?: { done: number; total: number } };
 export function getBielikTrainingWeights(): Promise<{ weights: BielikTrainingWeights[] }> {
   return json("/api/developer/bielik-training/weights");
 }

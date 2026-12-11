@@ -1,5 +1,7 @@
 import { chosenRagDir } from "./rag-location.js";
-import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, type LearnedSummary } from "./bielik-learned.js";
+import { ragExamples, type RagUse } from "./bielik-rag-examples.js";
+import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
+import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger, type LearnedSummary } from "./bielik-learned.js";
 import { routingExamples } from "./model-routing.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -44,6 +46,14 @@ export type DatasetOptions = {
   materialsRouting?: boolean;
   maxArticleChars?: number;
   maxCaseLaw?: number;
+  // The canon of rulings learned in every run (bielik-case-law-canon.ts); 0: none.
+  canonLimit?: number;
+  // Where the citation counts read from the rulings' texts are kept between builds (none: links only).
+  citationCache?: string;
+  log?: (line: string) => void;
+  // Learning to use the RAG (bielik-rag-examples.ts): off, on the acts, or on all its data.
+  ragUse?: RagUse;
+  ragExamplesPerKind?: number;
   /** What the model learns: the law (ELI, case law), the routing of requests, or both. */
   scope?: TrainingScope;
   validShare?: number;
@@ -57,7 +67,7 @@ export type DatasetManifest = {
   createdAt: string;
   train: number;
   valid: number;
-  sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; newestEliCopy: string | null };
+  sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; rag?: number; canon?: number; newestEliCopy: string | null };
   sha256: { train: string; valid: string };
   // Training examples not learned before on this base, and the learned ones repeated with them.
   fresh?: number;
@@ -281,6 +291,20 @@ function* countRouting(source: Generator<[string, TrainingExample]>, stats: Data
   }
 }
 
+function* countCanon(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+  for (const item of source) {
+    if (!item[0].includes("#")) stats.canon = (stats.canon ?? 0) + 1;
+    yield item;
+  }
+}
+
+function* countRag(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+  for (const item of source) {
+    stats.rag = (stats.rag ?? 0) + 1;
+    yield item;
+  }
+}
+
 const CHANGED_COPIES = 3;
 
 export async function buildTrainingDataset(options: DatasetOptions): Promise<DatasetManifest> {
@@ -312,10 +336,15 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
     const routing = withRouting && options.routingExamples ? options.routingExamples() : [];
     if (routing.length) stats.routing = (stats.routing ?? 0) + routing.length;
     const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? 3)) : 1;
+    const canonLimit = options.canonLimit ?? CANON_LIMIT;
+    if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite"))) await citationCounts(options.caseLawDir, options.citationCache, options.log);
+    const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
     const all: Array<Iterable<[string, TrainingExample]>> = [
       ...(rag
         ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
         : []),
+      ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
+      ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
       ...(withRouting && options.materialsRouting !== false ? [countRouting(routingExamples(), stats)] : []),
       routing
     ];
@@ -324,12 +353,14 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         const line = `${JSON.stringify(example)}\n`;
         // Routing cases are few: a tenth of them for validation, the rest repeated in train.
         const routingCase = key.startsWith("routing:");
-        const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
+        // The canon is learned whole in every run: none held out, none skipped as known.
+        const canon = key.startsWith("canon:");
+        const part = !canon && inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
         if (part === "train") {
           const fingerprint = exampleFingerprint(key, line);
           if (learned?.fingerprints.has(fingerprint)) {
             // Learned before: a replay share only (by its key, the same examples each run).
-            if (!inValid(`replay:${key}`, replayShare)) continue;
+            if (!canon && !inValid(`replay:${key}`, replayShare)) continue;
             replayed += 1;
           } else {
             fresh += 1;
@@ -453,11 +484,38 @@ export type TrainingSettings = {
    */
   trainingMode?: "NEW_ONLY" | "REBUILD";
   /**
-   * Rulings in the set (the largest part of it; default 200 000). Fewer: a much shorter training, the
-   * acts are all kept.
+   * AUTO (default): "tylko nowe" becomes a rebuild from the base weights when the adapter holds too
+   * much that is no longer true (see forgettingDue). OFF: only when REBUILD is chosen.
    */
-  caseLawLimit?: number;
+  forgetting?: "AUTO" | "OFF";
+  /**
+   * Learning to use the RAG with the law (bielik-rag-examples.ts): ACTS (default) on the consolidated
+   * texts, ALL also on rulings, resolutions and interpretations, OFF none.
+   */
+  ragUse?: RagUse;
 };
+
+// Automatic forgetting (user 2026-12-11: "opcje zapominania przedawnionych faktow"). Training on top
+// of an adapter pushes an old wording out but does not erase it; a rebuild does. A rebuild is due when
+// the amended and repealed articles reach this share of those learned, after this many runs on top of
+// one another, or when the adapter still holds rulings (case law now comes from the RAG only).
+export const FORGET_OUTDATED_SHARE = 0.03;
+export const FORGET_OUTDATED_MIN = 25;
+export const FORGET_AFTER_RUNS = 6;
+export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED";
+
+/** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
+export function forgettingDue(learned: Pick<LearnedSummary, "caseLaw" | "runsSinceRebuild">, scope: TrainingScope): ForgetReason | null {
+  if (scope !== "ROUTING" && learned.caseLaw > 0) return "CASE_LAW_TO_RAG";
+  if (learned.runsSinceRebuild + 1 >= FORGET_AFTER_RUNS) return "MANY_RUNS";
+  return null;
+}
+
+/** Whether the outdated articles found while building the set call for a rebuild (exported for tests). */
+export function outdatedDue(dataset: Pick<DatasetManifest, "changed" | "repealed">, learnedArticles: number): boolean {
+  const outdated = (dataset.changed ?? 0) + (dataset.repealed ?? 0);
+  return outdated >= Math.max(FORGET_OUTDATED_MIN, Math.ceil(learnedArticles * FORGET_OUTDATED_SHARE));
+}
 
 export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
 
@@ -526,6 +584,10 @@ export type TrainingStatus = {
   learned?: LearnedSummary;
   // Where the model was loaded (DEVICE line of the script): a card too small moves layers to RAM.
   device?: TrainingDevice | null;
+  // A "tylko nowe" run turned into a rebuild by the automatic forgetting, and why.
+  forgot?: ForgetReason | null;
+  // What each learning track already learned on this base: the acts, and routing alone.
+  tracks?: { law: LearnedSummary; routing: LearnedSummary };
 };
 
 export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; bf16: boolean | null; offloaded: number; layers: number };
@@ -636,9 +698,33 @@ export function missingWeights(dir: string): string[] {
 const weightsComplete = (dir: string) => missingWeights(dir).length === 0;
 
 /** Weights of a trainable base downloaded by the application (models/ or the Hugging Face cache). */
-export type DownloadedWeights = { id: string; repo: string; path: string; sizeBytes: number; location: "MODELS" | "HF_CACHE"; complete: boolean };
+export type DownloadedWeights = {
+  id: string;
+  repo: string;
+  path: string;
+  sizeBytes: number;
+  location: "MODELS" | "HF_CACHE";
+  complete: boolean;
+  // Parts of a download in progress or left by an interrupted one (models/<name>/.cache), not weights.
+  partialBytes?: number;
+  // Weight files (shards) present of those the index names.
+  parts?: { done: number; total: number };
+};
 
-function folderSize(dir: string): number {
+/** The shards the index names and how many are there (model.safetensors alone without an index). */
+function weightParts(dir: string): { done: number; total: number } {
+  const missing = missingWeights(dir);
+  let shards: string[] = ["model.safetensors"];
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(dir, "model.safetensors.index.json"), "utf8")) as { weight_map?: Record<string, string> };
+    if (index.weight_map) shards = [...new Set(Object.values(index.weight_map))];
+  } catch {
+    // no index yet: one file
+  }
+  return { done: shards.filter((name) => !missing.includes(name)).length, total: shards.length };
+}
+
+function folderSize(dir: string, skip: string | null = null): number {
   let total = 0;
   const stack = [dir];
   while (stack.length) {
@@ -652,7 +738,10 @@ function folderSize(dir: string): number {
     for (const entry of entries) {
       const full = path.join(current, entry.name);
       // The cache's snapshots are links to blobs/: counted once, there; a link is never followed.
-      if (entry.isDirectory()) stack.push(full);
+      if (entry.isDirectory()) {
+        if (current === dir && entry.name === skip) continue;
+        stack.push(full);
+      }
       else if (entry.isFile()) total += fs.lstatSync(full).size;
     }
   }
@@ -679,7 +768,19 @@ export function downloadedWeights(root: string, env: NodeJS.ProcessEnv = process
     if (!BASE_FOLDER.test(entry.name)) continue;
     const dir = path.join(models, entry.name);
     const owner = entry.name.startsWith("Mistral") ? "mistralai" : "speakleash";
-    found.push({ id: `MODELS:${entry.name}`, repo: `${owner}/${entry.name}`, path: dir, sizeBytes: folderSize(dir), location: "MODELS", complete: weightsComplete(dir) });
+    // snapshot_download with local_dir keeps the parts being downloaded in .cache/huggingface/download
+    // (user 2026-12-11: "27.1 GB, niekompletne" for weights of 20.8 GB): shown apart, not as weights.
+    const complete = weightsComplete(dir);
+    found.push({
+      id: `MODELS:${entry.name}`,
+      repo: `${owner}/${entry.name}`,
+      path: dir,
+      sizeBytes: folderSize(dir, ".cache"),
+      location: "MODELS",
+      complete,
+      partialBytes: folderSize(path.join(dir, ".cache")),
+      ...(complete ? {} : { parts: weightParts(dir) })
+    });
   }
   for (const entry of list(hubRoot)) {
     if (!BASE_CACHE.test(entry.name)) continue;
@@ -881,7 +982,12 @@ export class BielikTrainer {
       log: [...this.state.log],
       progress: trainingProgress(this.state, this.pace),
       resumable: this.running() ? null : this.resumableRun(),
-      learned: learnedSummary(this.root, trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : readTrainingSettings(this.env)).repo)
+      ...(() => {
+        const saved = readTrainingSettings(this.env);
+        const base = trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : saved).repo;
+        const tracks = { law: learnedSummary(this.root, trainingLedger(base, "LAW")), routing: learnedSummary(this.root, trainingLedger(base, "ROUTING")) };
+        return { learned: trainingScope(saved) === "ROUTING" ? tracks.routing : tracks.law, tracks };
+      })()
     };
   }
 
@@ -1073,18 +1179,38 @@ export class BielikTrainer {
     const manifestFile = path.join(runDir, "dataset", "manifest.json");
     if (!(resume && this.state.dataset && fs.existsSync(manifestFile))) {
       this.state.phase = "DATASET";
-      // "Tylko nowe": from the adapter of the last finished run on this base, the examples it has not learned.
-      const base = trainingBase(settings).repo;
-      const from = settings.trainingMode !== "REBUILD" ? learnedSummary(this.root, base).adapterDir : null;
-      this.state.continuesFrom = from;
+      // "Tylko nowe": from the adapter of the last finished run of this track, the examples it has not learned.
+      const scope = trainingScope(settings);
+      const ledger = trainingLedger(trainingBase(settings).repo, scope);
+      const summary = learnedSummary(this.root, ledger);
+      const auto = settings.forgetting !== "OFF";
+      let forgot: ForgetReason | null = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope) : null;
+      let from = settings.trainingMode !== "REBUILD" && !forgot ? summary.adapterDir : null;
+      // Acts only (current consolidated texts, amendments after them, repeals): rulings, interpretations
+      // and resolutions are not learned, the model reads them from the RAG with their signature and date.
+      const build = (continuing: string | null) => buildTrainingDataset({
+        ...this.sources(),
+        outDir: path.join(runDir, "dataset"),
+        scope,
+        maxCaseLaw: 0,
+        ragUse: settings.ragUse ?? "ALL",
+        citationCache: path.join(this.root, "citations.sqlite"),
+        log: (line) => {
+          this.state.log = [...this.state.log, line].slice(-40);
+          this.saveState();
+        },
+        ...(continuing ? { learned: { fingerprints: learnedFingerprints(this.root, ledger), keys: learnedKeys(this.root, ledger), contents: learnedContents(this.root, ledger) } } : {})
+      });
       try {
-        this.state.dataset = await buildTrainingDataset({
-          ...this.sources(),
-          outDir: path.join(runDir, "dataset"),
-          scope: trainingScope(settings),
-          ...(settings.caseLawLimit !== undefined ? { maxCaseLaw: settings.caseLawLimit } : {}),
-          ...(from ? { learned: { fingerprints: learnedFingerprints(this.root, base), keys: learnedKeys(this.root, base), contents: learnedContents(this.root, base) } } : {})
-        });
+        this.state.dataset = await build(from);
+        if (from && auto && scope !== "ROUTING" && outdatedDue(this.state.dataset, summary.articles)) {
+          forgot = "OUTDATED";
+          from = null;
+          fs.rmSync(path.join(runDir, "dataset"), { recursive: true, force: true });
+          this.state.dataset = await build(null);
+        }
+        this.state.continuesFrom = from;
+        this.state.forgot = forgot;
       } catch (error) {
         this.state.phase = "FAILED";
         this.state.error = error instanceof Error ? error.message : String(error);
@@ -1118,7 +1244,8 @@ export class BielikTrainer {
       "--rank", String(settings.loraRank),
       "--quant", settings.quantization,
       // The router's prompt carries the whole skill catalog (~2 000 tokens) before a long matter.
-      "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset!.sources.routing ? "4096" : "2048",
+      // The RAG examples carry ~4 000 characters of passages (~1 500 tokens) before the question.
+      "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset!.sources.routing ? "4096" : this.state.dataset!.sources.rag ? "3072" : "2048",
       ...(resume ? ["--resume"] : []),
       ...(this.state.continuesFrom ? ["--init-adapter", this.state.continuesFrom] : [])
       // USE_HUB_KERNELS=NO: transformers 5 with the "kernels" package fetches kernels-community/rotary
@@ -1158,7 +1285,7 @@ export class BielikTrainer {
           this.state.phase = "DONE";
           // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
           // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
-          recordLearned(this.root, trainingBase(settings).repo, runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
+          recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
         } catch (error) {
           this.state.phase = "FAILED";
           this.state.error = error instanceof Error ? error.message : String(error);

@@ -239,8 +239,10 @@ export function registerMaintenanceRoutes(
             : trainingScope(saved),
       baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved),
       trainingMode: input.trainingMode === "REBUILD" || input.trainingMode === "NEW_ONLY" ? input.trainingMode : saved.trainingMode ?? "NEW_ONLY",
-      // Rulings in the set: 0 to 200 000 (the default when not given).
-      caseLawLimit: typeof input.caseLawLimit === "number" && Number.isFinite(input.caseLawLimit) ? Math.max(0, Math.min(200_000, Math.round(input.caseLawLimit))) : saved.caseLawLimit ?? 200_000,
+      // Automatic forgetting of what is no longer true (bielik-training.ts forgettingDue): on unless turned off.
+      forgetting: input.forgetting === "OFF" || input.forgetting === "AUTO" ? input.forgetting : saved.forgetting ?? "AUTO",
+      // Learning to use the RAG: on the acts (default), on all its data, or off.
+      ragUse: input.ragUse === "OFF" || input.ragUse === "ACTS" || input.ragUse === "ALL" ? input.ragUse : saved.ragUse ?? "ALL",
       // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
       bielikVersion: (() => {
         const installed = trainableBielikVersions();

@@ -6,17 +6,28 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export type LearnedCounts = { examples: number; articles: number; acts: number; caseLaw: number; routing: number };
+export type LearnedCounts = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number };
 
 export type LearnedSummary = LearnedCounts & {
   base: string;
   runs: number;
+  // Finished runs since the last one trained from the base weights (a rebuild, or the first run).
+  runsSinceRebuild: number;
   lastAt: string | null;
   // The adapter of the last finished run: the next "tylko nowe" run continues from it.
   adapterDir: string | null;
 };
 
-type LedgerMeta = { base: string; counts: LearnedCounts; acts: string[]; runs: Array<{ runDir: string; at: string; added: number }>; adapterDir: string | null };
+type LedgerMeta = { base: string; counts: LearnedCounts; acts: string[]; runs: Array<{ runDir: string; at: string; added: number; rebuild?: boolean }>; adapterDir: string | null };
+
+/**
+ * The ledger of one learning track on a base model (user 2026-12-11: acts and routing learned apart,
+ * case law from the RAG). The law (with or without routing) keeps the base's own ledger, as before;
+ * routing alone has its own, so neither run continues from the other's adapter.
+ */
+export function trainingLedger(base: string, scope: "LAW" | "ROUTING" | "BOTH"): string {
+  return scope === "ROUTING" ? `${base}@routing` : base;
+}
 
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */
 export function contentFingerprint(key: string, answer: string): string {
@@ -37,8 +48,11 @@ export function exampleFingerprint(key: string, line: string): string {
 }
 
 /** What an example teaches: routing, an article of an act ("eli#art"), or a ruling. */
-export function exampleKind(key: string): "routing" | "article" | "amendments" | "caseLaw" {
+export function exampleKind(key: string): "routing" | "article" | "amendments" | "caseLaw" | "rag" | "canon" {
   if (key.startsWith("routing:") || key.startsWith("routing#")) return "routing";
+  // The canon of rulings is learned on purpose; "caseLaw" are the rulings of the former full set.
+  if (key.startsWith("canon:")) return "canon";
+  if (key.startsWith("rag:")) return "rag";
   if (key.endsWith("#nowelizacje-po-tj") || key.endsWith("#status")) return "amendments";
   return key.includes("#") ? "article" : "caseLaw";
 }
@@ -56,7 +70,9 @@ function readMeta(root: string, base: string): LedgerMeta {
 export function learnedSummary(root: string, base: string): LearnedSummary {
   const meta = readMeta(root, base);
   const adapterDir = meta.adapterDir && fs.existsSync(`${meta.adapterDir}.complete`) ? meta.adapterDir : null;
-  return { ...meta.counts, base, runs: meta.runs.length, lastAt: meta.runs.at(-1)?.at ?? null, adapterDir };
+  const lastRebuild = meta.runs.map((run, index) => (run.rebuild || index === 0 ? index : -1)).reduce((a, b) => Math.max(a, b), -1);
+  const runsSinceRebuild = lastRebuild < 0 ? 0 : meta.runs.length - 1 - lastRebuild;
+  return { ...meta.counts, base, runs: meta.runs.length, runsSinceRebuild, lastAt: meta.runs.at(-1)?.at ?? null, adapterDir };
 }
 
 /** The fingerprints learned on this base (empty: nothing yet). */
@@ -122,6 +138,10 @@ export function recordLearned(root: string, base: string, runDir: string, adapte
     knownKeys.add(hashed);
     const kind = exampleKind(key);
     if (kind === "routing") meta.counts.routing += 1;
+    else if (kind === "rag") meta.counts.rag = (meta.counts.rag ?? 0) + 1;
+    else if (kind === "canon") {
+      if (!key.includes("#")) meta.counts.canon = (meta.counts.canon ?? 0) + 1;
+    }
     else if (kind === "caseLaw") meta.counts.caseLaw += 1;
     else if (kind === "amendments") acts.add(key.slice(0, key.indexOf("#")));
     else {
@@ -132,7 +152,7 @@ export function recordLearned(root: string, base: string, runDir: string, adapte
   if (added.length) fs.appendFileSync(files.keys, `${added.join("\n")}\n`);
   meta.acts = [...acts].sort();
   meta.counts.acts = meta.acts.length;
-  meta.runs.push({ runDir, at, added: added.length });
+  meta.runs.push({ runDir, at, added: added.length, ...(rebuild ? { rebuild: true } : {}) });
   meta.adapterDir = adapterDir;
   const temporary = `${files.meta}.tmp`;
   fs.writeFileSync(temporary, JSON.stringify(meta));

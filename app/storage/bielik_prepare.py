@@ -115,6 +115,7 @@ def model(target, repo):
     except ImportError:
         return "PREP_HF_HUB_MISSING"
     say("model", repo)
+    remove_partial_downloads(target, orphans_only=True)
     try:
         snapshot_download(repo_id=repo, local_dir=target, allow_patterns=["*.json", "*.safetensors", "tokenizer*", "*.model"])
     except GatedRepoError:
@@ -128,7 +129,31 @@ def model(target, repo):
     if missing:
         say("model", "brak plików: " + ", ".join(missing[:6]))
         return "PREP_MODEL_DOWNLOAD_FAILED"
+    remove_partial_downloads(target)
     return None
+
+
+# huggingface_hub 1.x+ downloads each file to "<name>.<8 hex>.incomplete", unique per attempt: it
+# never resumes one (an interrupted file starts from zero) and deletes it on an error, but not when the
+# process is killed (the application closed, "Przerwij uzupełnianie", a restart). Those stay for good.
+ORPHAN = re.compile(r"\.[0-9a-f]{8}\.incomplete$")
+
+
+def remove_partial_downloads(target, orphans_only=False):
+    """Parts of interrupted downloads: the orphans before a download, all of them once it is complete."""
+    folder = os.path.join(target, ".cache", "huggingface", "download")
+    freed = 0
+    for current, _dirs, files in os.walk(folder):
+        for name in files:
+            if name.endswith(".incomplete") and (not orphans_only or ORPHAN.search(name)):
+                path = os.path.join(current, name)
+                try:
+                    freed += os.path.getsize(path)
+                    os.remove(path)
+                except OSError:
+                    pass
+    if freed:
+        say("model", f"usunięto pozostałości przerwanego pobierania: {freed / 1024 ** 3:.1f} GB")
 
 
 def missing_weights(target):

@@ -1,5 +1,7 @@
 import { chosenRagDir } from "./rag-location.js";
-import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned } from "./bielik-learned.js";
+import { ragExamples } from "./bielik-rag-examples.js";
+import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
+import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger } from "./bielik-learned.js";
 import { routingExamples } from "./model-routing.js";
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -197,6 +199,19 @@ function* countRouting(source, stats) {
         yield item;
     }
 }
+function* countCanon(source, stats) {
+    for (const item of source) {
+        if (!item[0].includes("#"))
+            stats.canon = (stats.canon ?? 0) + 1;
+        yield item;
+    }
+}
+function* countRag(source, stats) {
+    for (const item of source) {
+        stats.rag = (stats.rag ?? 0) + 1;
+        yield item;
+    }
+}
 const CHANGED_COPIES = 3;
 export async function buildTrainingDataset(options) {
     fs.mkdirSync(options.outDir, { recursive: true });
@@ -228,10 +243,16 @@ export async function buildTrainingDataset(options) {
         if (routing.length)
             stats.routing = (stats.routing ?? 0) + routing.length;
         const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? 3)) : 1;
+        const canonLimit = options.canonLimit ?? CANON_LIMIT;
+        if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite")))
+            await citationCounts(options.caseLawDir, options.citationCache, options.log);
+        const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
         const all = [
             ...(rag
                 ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
                 : []),
+            ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
+            ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
             ...(withRouting && options.materialsRouting !== false ? [countRouting(routingExamples(), stats)] : []),
             routing
         ];
@@ -240,12 +261,14 @@ export async function buildTrainingDataset(options) {
                 const line = `${JSON.stringify(example)}\n`;
                 // Routing cases are few: a tenth of them for validation, the rest repeated in train.
                 const routingCase = key.startsWith("routing:");
-                const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
+                // The canon is learned whole in every run: none held out, none skipped as known.
+                const canon = key.startsWith("canon:");
+                const part = !canon && inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
                 if (part === "train") {
                     const fingerprint = exampleFingerprint(key, line);
                     if (learned?.fingerprints.has(fingerprint)) {
                         // Learned before: a replay share only (by its key, the same examples each run).
-                        if (!inValid(`replay:${key}`, replayShare))
+                        if (!canon && !inValid(`replay:${key}`, replayShare))
                             continue;
                         replayed += 1;
                     }
@@ -343,6 +366,26 @@ export function trainingBase(settings) {
 // The folders the preparation fills in by default for any base (a models/ folder or the HF cache).
 const BASE_FOLDER = /^(?:Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|Mistral-Nemo-Instruct-2407)$/u;
 const BASE_CACHE = /^models--(?:speakleash--Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|mistralai--Mistral-Nemo-Instruct-2407)$/u;
+// Automatic forgetting (user 2026-12-11: "opcje zapominania przedawnionych faktow"). Training on top
+// of an adapter pushes an old wording out but does not erase it; a rebuild does. A rebuild is due when
+// the amended and repealed articles reach this share of those learned, after this many runs on top of
+// one another, or when the adapter still holds rulings (case law now comes from the RAG only).
+export const FORGET_OUTDATED_SHARE = 0.03;
+export const FORGET_OUTDATED_MIN = 25;
+export const FORGET_AFTER_RUNS = 6;
+/** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
+export function forgettingDue(learned, scope) {
+    if (scope !== "ROUTING" && learned.caseLaw > 0)
+        return "CASE_LAW_TO_RAG";
+    if (learned.runsSinceRebuild + 1 >= FORGET_AFTER_RUNS)
+        return "MANY_RUNS";
+    return null;
+}
+/** Whether the outdated articles found while building the set call for a rebuild (exported for tests). */
+export function outdatedDue(dataset, learnedArticles) {
+    const outdated = (dataset.changed ?? 0) + (dataset.repealed ?? 0);
+    return outdated >= Math.max(FORGET_OUTDATED_MIN, Math.ceil(learnedArticles * FORGET_OUTDATED_SHARE));
+}
 export const DEFAULT_TRAINING_SETTINGS = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
 export function readTrainingSettings(env = process.env) {
     try {
@@ -450,7 +493,21 @@ export function missingWeights(dir) {
     return [...shards, "tokenizer_config.json"].filter((name) => !present(name));
 }
 const weightsComplete = (dir) => missingWeights(dir).length === 0;
-function folderSize(dir) {
+/** The shards the index names and how many are there (model.safetensors alone without an index). */
+function weightParts(dir) {
+    const missing = missingWeights(dir);
+    let shards = ["model.safetensors"];
+    try {
+        const index = JSON.parse(fs.readFileSync(path.join(dir, "model.safetensors.index.json"), "utf8"));
+        if (index.weight_map)
+            shards = [...new Set(Object.values(index.weight_map))];
+    }
+    catch {
+        // no index yet: one file
+    }
+    return { done: shards.filter((name) => !missing.includes(name)).length, total: shards.length };
+}
+function folderSize(dir, skip = null) {
     let total = 0;
     const stack = [dir];
     while (stack.length) {
@@ -465,8 +522,11 @@ function folderSize(dir) {
         for (const entry of entries) {
             const full = path.join(current, entry.name);
             // The cache's snapshots are links to blobs/: counted once, there; a link is never followed.
-            if (entry.isDirectory())
+            if (entry.isDirectory()) {
+                if (current === dir && entry.name === skip)
+                    continue;
                 stack.push(full);
+            }
             else if (entry.isFile())
                 total += fs.lstatSync(full).size;
         }
@@ -495,7 +555,19 @@ export function downloadedWeights(root, env = process.env) {
             continue;
         const dir = path.join(models, entry.name);
         const owner = entry.name.startsWith("Mistral") ? "mistralai" : "speakleash";
-        found.push({ id: `MODELS:${entry.name}`, repo: `${owner}/${entry.name}`, path: dir, sizeBytes: folderSize(dir), location: "MODELS", complete: weightsComplete(dir) });
+        // snapshot_download with local_dir keeps the parts being downloaded in .cache/huggingface/download
+        // (user 2026-12-11: "27.1 GB, niekompletne" for weights of 20.8 GB): shown apart, not as weights.
+        const complete = weightsComplete(dir);
+        found.push({
+            id: `MODELS:${entry.name}`,
+            repo: `${owner}/${entry.name}`,
+            path: dir,
+            sizeBytes: folderSize(dir, ".cache"),
+            location: "MODELS",
+            complete,
+            partialBytes: folderSize(path.join(dir, ".cache")),
+            ...(complete ? {} : { parts: weightParts(dir) })
+        });
     }
     for (const entry of list(hubRoot)) {
         if (!BASE_CACHE.test(entry.name))
@@ -704,7 +776,12 @@ export class BielikTrainer {
             log: [...this.state.log],
             progress: trainingProgress(this.state, this.pace),
             resumable: this.running() ? null : this.resumableRun(),
-            learned: learnedSummary(this.root, trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : readTrainingSettings(this.env)).repo)
+            ...(() => {
+                const saved = readTrainingSettings(this.env);
+                const base = trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : saved).repo;
+                const tracks = { law: learnedSummary(this.root, trainingLedger(base, "LAW")), routing: learnedSummary(this.root, trainingLedger(base, "ROUTING")) };
+                return { learned: trainingScope(saved) === "ROUTING" ? tracks.routing : tracks.law, tracks };
+            })()
         };
     }
     saveState(settings) {
@@ -901,18 +978,38 @@ export class BielikTrainer {
         const manifestFile = path.join(runDir, "dataset", "manifest.json");
         if (!(resume && this.state.dataset && fs.existsSync(manifestFile))) {
             this.state.phase = "DATASET";
-            // "Tylko nowe": from the adapter of the last finished run on this base, the examples it has not learned.
-            const base = trainingBase(settings).repo;
-            const from = settings.trainingMode !== "REBUILD" ? learnedSummary(this.root, base).adapterDir : null;
-            this.state.continuesFrom = from;
+            // "Tylko nowe": from the adapter of the last finished run of this track, the examples it has not learned.
+            const scope = trainingScope(settings);
+            const ledger = trainingLedger(trainingBase(settings).repo, scope);
+            const summary = learnedSummary(this.root, ledger);
+            const auto = settings.forgetting !== "OFF";
+            let forgot = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope) : null;
+            let from = settings.trainingMode !== "REBUILD" && !forgot ? summary.adapterDir : null;
+            // Acts only (current consolidated texts, amendments after them, repeals): rulings, interpretations
+            // and resolutions are not learned, the model reads them from the RAG with their signature and date.
+            const build = (continuing) => buildTrainingDataset({
+                ...this.sources(),
+                outDir: path.join(runDir, "dataset"),
+                scope,
+                maxCaseLaw: 0,
+                ragUse: settings.ragUse ?? "ALL",
+                citationCache: path.join(this.root, "citations.sqlite"),
+                log: (line) => {
+                    this.state.log = [...this.state.log, line].slice(-40);
+                    this.saveState();
+                },
+                ...(continuing ? { learned: { fingerprints: learnedFingerprints(this.root, ledger), keys: learnedKeys(this.root, ledger), contents: learnedContents(this.root, ledger) } } : {})
+            });
             try {
-                this.state.dataset = await buildTrainingDataset({
-                    ...this.sources(),
-                    outDir: path.join(runDir, "dataset"),
-                    scope: trainingScope(settings),
-                    ...(settings.caseLawLimit !== undefined ? { maxCaseLaw: settings.caseLawLimit } : {}),
-                    ...(from ? { learned: { fingerprints: learnedFingerprints(this.root, base), keys: learnedKeys(this.root, base), contents: learnedContents(this.root, base) } } : {})
-                });
+                this.state.dataset = await build(from);
+                if (from && auto && scope !== "ROUTING" && outdatedDue(this.state.dataset, summary.articles)) {
+                    forgot = "OUTDATED";
+                    from = null;
+                    fs.rmSync(path.join(runDir, "dataset"), { recursive: true, force: true });
+                    this.state.dataset = await build(null);
+                }
+                this.state.continuesFrom = from;
+                this.state.forgot = forgot;
             }
             catch (error) {
                 this.state.phase = "FAILED";
@@ -947,7 +1044,8 @@ export class BielikTrainer {
             "--rank", String(settings.loraRank),
             "--quant", settings.quantization,
             // The router's prompt carries the whole skill catalog (~2 000 tokens) before a long matter.
-            "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset.sources.routing ? "4096" : "2048",
+            // The RAG examples carry ~4 000 characters of passages (~1 500 tokens) before the question.
+            "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset.sources.routing ? "4096" : this.state.dataset.sources.rag ? "3072" : "2048",
             ...(resume ? ["--resume"] : []),
             ...(this.state.continuesFrom ? ["--init-adapter", this.state.continuesFrom] : [])
             // USE_HUB_KERNELS=NO: transformers 5 with the "kernels" package fetches kernels-community/rotary
@@ -988,7 +1086,7 @@ export class BielikTrainer {
                     this.state.phase = "DONE";
                     // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
                     // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
-                    recordLearned(this.root, trainingBase(settings).repo, runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
+                    recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
                 }
                 catch (error) {
                     this.state.phase = "FAILED";
