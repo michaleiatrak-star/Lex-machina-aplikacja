@@ -229,12 +229,23 @@ export function registerMaintenanceRoutes(app, dependencies) {
         saveRoutingScore(score);
         res.json(score);
     });
+    // The local model of the application (llama.cpp) on the same card takes several GB of its memory:
+    // training then spills into RAM and slows down many times. It is stopped when training starts or
+    // resumes; started again by the user during training, the panel says so (gpuShared).
+    const freeGpuForTraining = async () => {
+        if (localModels.status().state !== "STOPPED")
+            await localModels.stop();
+    };
+    const trainingStatus = () => {
+        const status = trainer.status();
+        return { ...status, gpuShared: status.phase === "TRAINING" && localModels.status().state !== "STOPPED" };
+    };
     app.get("/api/developer/bielik-training", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
         const saved = readTrainingSettings();
         const versions = trainableBielikVersions();
-        res.json({ settings: { ...saved, bielikVersion: savedBielikVersion(saved, versions) }, status: trainer.status(), preparation: trainer.preparation(), bielikVersions: versions });
+        res.json({ settings: { ...saved, bielikVersion: savedBielikVersion(saved, versions) }, status: trainingStatus(), preparation: trainer.preparation(), bielikVersions: versions });
     });
     app.post("/api/developer/bielik-training/check", async (req, res) => {
         if (!requireAdmin(req, res, authService))
@@ -289,8 +300,9 @@ export function registerMaintenanceRoutes(app, dependencies) {
         const settings = trainingSettings(req.body);
         saveTrainingSettings(settings);
         try {
+            await freeGpuForTraining();
             await trainer.start(settings);
-            res.status(202).json(trainer.status());
+            res.status(202).json(trainingStatus());
         }
         catch (error) {
             res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
@@ -301,8 +313,9 @@ export function registerMaintenanceRoutes(app, dependencies) {
         if (!requireAdmin(req, res, authService))
             return;
         try {
+            await freeGpuForTraining();
             await trainer.resume();
-            res.status(202).json(trainer.status());
+            res.status(202).json(trainingStatus());
         }
         catch (error) {
             res.status(409).json({ error: error instanceof Error ? error.message : String(error) });

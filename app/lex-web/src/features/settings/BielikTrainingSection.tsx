@@ -605,6 +605,12 @@ export function BielikTrainingSection() {
               {status.device.offloaded ? ` ${t("Na karcie nie zmieściło się {count} z {layers} części modelu: są w pamięci RAM lub na dysku.", { count: status.device.offloaded, layers: status.device.layers })}` : ""}
             </p>
           ) : null}
+          {status.phase === "TRAINING" && status.gpuShared ? (
+            <p className="bielik-training-warning" role="status">
+              <strong>{t("Lokalny model aplikacji działa na tej samej karcie.")}</strong>{" "}
+              {t("Zajmuje kilka GB jej pamięci, więc trening przenosi resztę do RAM i zwalnia wielokrotnie. Aplikacja zatrzymuje go przy starcie treningu; uruchomił się ponownie, bo użyto lokalnej AI. Na czas treningu korzystaj z modeli w chmurze.")}
+            </p>
+          ) : null}
           {status.phase === "TRAINING" && ((status.device && (!status.device.cuda || !status.device.quantized || status.device.offloaded > 0)) || (status.progress?.etaSeconds ?? 0) > SLOW_ETA_SECONDS) ? (
             <p className="bielik-training-warning" role="status">
               <strong>{t("Trening idzie bardzo wolno.")}</strong>{" "}
@@ -614,7 +620,8 @@ export function BielikTrainingSection() {
                   ? t("Model nie jest 4-bitowy (brak pakietu bitsandbytes), więc nie mieści się na karcie: użyj \u201eUzupełnij brakujące\u201d i wznów.")
                   : status.device && status.device.offloaded > 0
                     ? t("Część modelu jest poza kartą i każdy krok przechodzi przez pamięć RAM. Do 4-bitowego Bielika 11B potrzeba co najmniej 12 GB, wygodnie 16 do 24 GB pamięci karty; zamknij inne programy używające karty.")
-                    : t("Najczęstsza przyczyna w Windows: sterownik NVIDIA przenosi brakującą pamięć karty do RAM (ustawienie \u201eCUDA - zasady rezerwy pamięci systemowej\u201d w Panelu sterowania NVIDIA). Ustaw \u201eWolę bez rezerwy pamięci systemowej\u201d dla Pythona; jeśli trening przerwie się brakiem pamięci, karta jest za mała.")}{" "}
+                    : t("Sprawdź, czy kartą nie dzieli się inny program (lokalny model, gra, przeglądarka z akceleracją, LM Studio, Ollama).") + " "
+                      + t("Najczęstsza przyczyna w Windows: sterownik NVIDIA przenosi brakującą pamięć karty do RAM (ustawienie \u201eCUDA - zasady rezerwy pamięci systemowej\u201d w Panelu sterowania NVIDIA). Ustaw \u201eWolę bez rezerwy pamięci systemowej\u201d dla Pythona; jeśli trening przerwie się brakiem pamięci, karta jest za mała.")}{" "}
               {t("Czas skracają też: mniej orzeczeń w zbiorze (ustawienie \u201eOrzeczenia w zbiorze\u201d) oraz tryb \u201eTylko nowe\u201d przy kolejnych treningach.")}
             </p>
           ) : null}
