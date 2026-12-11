@@ -1,6 +1,6 @@
 [package]
 name = "lex-machina-desktop"
-version = "0.2.39"
+version = "0.2.40"
 description = "Lex Machina secure desktop shell"
 authors = ["Lex Machina"]
 license-file = "../../../LICENSE"
