@@ -1666,7 +1666,9 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/developer/bielik-training/prepare/cancel"
         | "/api/developer/bielik-training/export"
         | "/api/developer/bielik-training/resume"
-        | "/api/developer/bielik-training/install-local" => method == "POST",
+        | "/api/developer/bielik-training/install-local"
+        | "/api/developer/bielik-training/weights/remove" => method == "POST",
+        "/api/developer/bielik-training/weights" => method == "GET",
         // Bielik routing of matters and skills: measurement (developer) and the choice (Settings).
         "/api/developer/bielik-routing" => method == "GET",
         "/api/developer/bielik-routing/evaluate" | "/api/developer/bielik-routing/cancel" => method == "POST",
@@ -2386,6 +2388,9 @@ mod tests {
         assert!(route_allowed("POST", "/api/rag-location/remove-old"));
         assert!(!route_allowed("DELETE", "/api/rag-location/remove-old"));
         assert!(route_allowed("GET", "/api/developer/bielik-training"));
+        assert!(route_allowed("GET", "/api/developer/bielik-training/weights"));
+        assert!(route_allowed("POST", "/api/developer/bielik-training/weights/remove"));
+        assert!(!route_allowed("DELETE", "/api/developer/bielik-training/weights/remove"));
         assert!(route_allowed("POST", "/api/case-law/semantic/enable"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/start"));
         assert!(!route_allowed("GET", "/api/developer/bielik-training/start"));

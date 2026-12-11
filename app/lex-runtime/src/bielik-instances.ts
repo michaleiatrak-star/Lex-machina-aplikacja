@@ -15,8 +15,18 @@ export const BIELIK_INSTANCE_SOURCE = "HF_SPEAKLEASH";
 // the file is copied into models/ and checked by its hash, so the address is never downloaded.
 export const BIELIK_TRAINED_SOURCE = "LEX_TRAINED";
 export const TRAINED_URL = "https://lex-machina.invalid/trained";
-const TRAINED_ID = /^local\/bielik-11b-v3-lex-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
-const TRAINED_FILE = /^Bielik-11B-v3\.0-Lex-\d{8}(?:-\d{6})?\.(?:Q4_K_M|Q5_K_M|Q8_0)\.gguf$/u;
+// v3.0 keeps its first names (bielik-11b-v3-lex); a newer version trained here names itself (v3.1).
+const TRAINED_ID = /^local\/bielik-11b-v(\d{1,2})(?:\.(\d{1,2}))?-lex-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
+const TRAINED_FILE = /^Bielik-11B-v(\d{1,2})\.(\d{1,2})-Lex-\d{8}(?:-\d{6})?\.(?:Q4_K_M|Q5_K_M|Q8_0)\.gguf$/u;
+
+/** The Bielik version of a model trained here ("3.0", "3.1"); null for anything else. */
+export function trainedBielikVersion(id: string): string | null {
+  const match = TRAINED_ID.exec(id);
+  if (!match) return null;
+  const version = `${Number(match[1])}.${Number(match[2] ?? 0)}`;
+  // One name per version: v3.0 only as bielik-11b-v3-lex, the others with their minor number.
+  return (version === "3.0") === (match[2] === undefined) ? version : null;
+}
 // A Mistral NeMo trained by the application: kept with the trained models, never a Bielik.
 const TRAINED_MISTRAL_ID = /^local\/mistral-nemo-12b-lex-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
 const TRAINED_MISTRAL_FILE = /^Mistral-Nemo-12B-Lex-\d{8}(?:-\d{6})?\.(?:Q4_K_M|Q5_K_M|Q8_0)\.gguf$/u;
@@ -70,7 +80,8 @@ export function bielikModelId(version: BielikVersion, quantization = "Q4_K_M"): 
 }
 
 export function bielikVersionOfId(id: string): BielikVersion | null {
-  if (TRAINED_ID.test(id)) return [3, 0];
+  const trained = trainedBielikVersion(id);
+  if (trained) return trained.split(".").map(Number) as unknown as BielikVersion;
   const match = /^local\/bielik-11b-v(\d{1,2})(?:\.(\d{1,2}))?-[a-z0-9]+$/u.exec(id);
   return match ? [Number(match[1]), Number(match[2] ?? 0)] : null;
 }
@@ -97,8 +108,13 @@ export function validBielikInstance(value: unknown): BielikInstance | null {
     const filename = typeof item.filename === "string" ? item.filename : "";
     const sha256 = typeof item.sha256 === "string" ? item.sha256 : "";
     const mistral = typeof item.id === "string" && TRAINED_MISTRAL_ID.test(item.id);
+    const fileVersion = TRAINED_FILE.exec(filename);
+    const version = mistral ? TRAINED_MISTRAL_VERSION : typeof item.id === "string" ? trainedBielikVersion(item.id) : null;
     return typeof item.id === "string" &&
-      (mistral ? TRAINED_MISTRAL_FILE.test(filename) : TRAINED_ID.test(item.id) && TRAINED_FILE.test(filename)) &&
+      version !== null &&
+      (mistral
+        ? TRAINED_MISTRAL_FILE.test(filename)
+        : fileVersion !== null && `${Number(fileVersion[1])}.${Number(fileVersion[2])}` === version && item.sourceModel === `speakleash/Bielik-11B-v${version}-Instruct`) &&
       SHA256.test(sha256) &&
       item.url === `${TRAINED_URL}/${filename}` &&
       item.repository === "lex-machina/trained" &&
@@ -111,7 +127,7 @@ export function validBielikInstance(value: unknown): BielikInstance | null {
       (item.nativeContext as number) >= 4_096 &&
       Number.isInteger(item.sizeBytes) &&
       (item.sizeBytes as number) > 0 &&
-      item.version === (mistral ? TRAINED_MISTRAL_VERSION : "3.0")
+      item.version === version
       ? (item as unknown as BielikInstance)
       : null;
   }

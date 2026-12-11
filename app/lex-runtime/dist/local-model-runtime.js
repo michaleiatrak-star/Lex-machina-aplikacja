@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { provisionLocalAiMacos } from "./local-ai-provision-macos.js";
 import { writeNativeAgentMacos } from "./llama-native-macos.js";
-import { BIELIK_BASE_ID, bielikVersionOfId, compareBielik, discoverBielikInstances, validBielikInstance, BIELIK_TRAINED_SOURCE, TRAINED_URL, TRAINED_MISTRAL_VERSION } from "./bielik-instances.js";
+import { BIELIK_BASE_ID, bielikVersionOfId, compareBielik, discoverBielikInstances, validBielikInstance, BIELIK_TRAINED_SOURCE, TRAINED_URL, TRAINED_MISTRAL_VERSION, trainedBielikVersion } from "./bielik-instances.js";
 import { compareVersions, CURRENT_APPLICATION_VERSION } from "./update-discovery.js";
 import { installedVisionModel, installVisionModel, visionModelFromManifest } from "./ocr-vision.js";
 const PROGRESS_PREFIX = "LEX_LOCAL_AI_PROGRESS:";
@@ -2113,14 +2113,17 @@ export class LocalModelRuntime {
             throw new Error("LOCAL_MODEL_ENDPOINT_EXTERNAL");
         if (this.provisioning)
             throw new Error("LOCAL_MODEL_PROVISIONING_IN_PROGRESS");
-        const base = this.releaseModels().find((item) => normalizeModelId(item.id) === BIELIK_BASE_ID);
         const sha256 = args.sha256.toLowerCase();
         const sizeBytes = fs.statSync(args.ggufPath).size;
         const mistral = args.id.startsWith("local/mistral-nemo-12b-lex-");
+        const version = mistral ? TRAINED_MISTRAL_VERSION : trainedBielikVersion(args.id) ?? "3.0";
+        // The context of the version trained: its installed instance, else the release's Bielik.
+        const base = this.bielikInstances().find((item) => item.instanceSource !== BIELIK_TRAINED_SOURCE && item.version === version) ??
+            this.releaseModels().find((item) => normalizeModelId(item.id) === BIELIK_BASE_ID);
         const entry = validBielikInstance({
             id: args.id,
             displayName: args.displayName,
-            sourceModel: mistral ? "mistralai/Mistral-Nemo-Instruct-2407" : "speakleash/Bielik-11B-v3.0-Instruct",
+            sourceModel: mistral ? "mistralai/Mistral-Nemo-Instruct-2407" : `speakleash/Bielik-11B-v${version}-Instruct`,
             filename: args.filename,
             sha256,
             url: `${TRAINED_URL}/${args.filename}`,
@@ -2133,7 +2136,7 @@ export class LocalModelRuntime {
             repository: "lex-machina/trained",
             revision: sha256.slice(0, 40),
             sizeBytes,
-            version: mistral ? TRAINED_MISTRAL_VERSION : "3.0"
+            version
         });
         if (!entry)
             throw new Error("LOCAL_MODEL_TRAINED_ENTRY_INVALID");

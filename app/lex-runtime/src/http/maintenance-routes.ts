@@ -3,7 +3,7 @@ import type { MaterialsRoute } from "../routing-materials.js";
 import type { ProviderGateway } from "../providers/gateway.js";
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
-import { BielikTrainer, baseFamily, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings, type TrainingExample, type TrainingSettings } from "../bielik-training.js";
+import { BielikTrainer, baseFamily, bielikVersion, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings, type TrainingExample, type TrainingSettings } from "../bielik-training.js";
 import { readRoutingCases, type BielikRoutingEvaluator } from "../bielik-routing-eval.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation, type RagKind } from "../rag-location.js";
@@ -187,6 +187,20 @@ export function registerMaintenanceRoutes(
     caseLawDir: defaultCaseLawDbDir(),
     ...(dependencies.routingTrainingExamples ? { routingExamples: dependencies.routingTrainingExamples } : {})
   }));
+  // The Bielik versions that can be trained: v3.0 and every newer one installed (its GGUF names the
+  // repository of its full weights, which the preparation downloads).
+  const trainableBielikVersions = (): string[] => {
+    const versions = new Set(["3.0"]);
+    for (const model of localModels.listModels()) {
+      const match = /^local\/bielik-11b-v(\d{1,2})(?:\.(\d{1,2}))?-(?:q4km|q5km|q80|q8)$/u.exec(model.id);
+      if (match && model.installed) versions.add(`${Number(match[1])}.${Number(match[2] ?? 0)}`);
+    }
+    return [...versions].sort((a, b) => {
+      const [am, an] = a.split(".").map(Number);
+      const [bm, bn] = b.split(".").map(Number);
+      return am! - bm! || an! - bn!;
+    });
+  };
   const trainingSettings = (body: unknown): TrainingSettings => {
     const input = (body ?? {}) as Partial<Record<keyof TrainingSettings, unknown>>;
     const saved = readTrainingSettings();
@@ -207,7 +221,13 @@ export function registerMaintenanceRoutes(
           : typeof input.rag === "boolean" || typeof input.routing === "boolean"
             ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
             : trainingScope(saved),
-      baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved)
+      baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved),
+      // Only a version installed here (or v3.0); otherwise the one saved, still installed, or v3.0.
+      bielikVersion: (() => {
+        const installed = trainableBielikVersions();
+        const wanted = typeof input.bielikVersion === "string" ? input.bielikVersion : bielikVersion(saved);
+        return installed.includes(wanted) ? wanted : installed.includes(bielikVersion(saved)) ? bielikVersion(saved) : "3.0";
+      })()
     };
   };
   // Routing spraw: the patterns or the local model (Bielik), and its measure on the labeled corpus.
@@ -250,7 +270,7 @@ export function registerMaintenanceRoutes(
   });
   app.get("/api/developer/bielik-training", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
-    res.json({ settings: readTrainingSettings(), status: trainer.status(), preparation: trainer.preparation() });
+    res.json({ settings: readTrainingSettings(), status: trainer.status(), preparation: trainer.preparation(), bielikVersions: trainableBielikVersions() });
   });
   app.post("/api/developer/bielik-training/check", async (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
@@ -270,6 +290,21 @@ export function registerMaintenanceRoutes(
       res.status(202).json({ check, preparation: trainer.preparation() });
     } catch (error) {
       res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  // The downloaded base weights: listed with their size, removed one by one (user 2026-12-11).
+  app.get("/api/developer/bielik-training/weights", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    res.json({ weights: trainer.weights() });
+  });
+  app.post("/api/developer/bielik-training/weights/remove", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const id = typeof (req.body as { id?: unknown } | undefined)?.id === "string" ? (req.body as { id: string }).id : "";
+    try {
+      res.json({ weights: trainer.removeWeights(id) });
+    } catch (error) {
+      const code = error instanceof Error ? error.message : String(error);
+      res.status(code === "TRAIN_WEIGHTS_NOT_FOUND" ? 404 : 409).json({ error: code });
     }
   });
   app.post("/api/developer/bielik-training/prepare/cancel", (req, res) => {

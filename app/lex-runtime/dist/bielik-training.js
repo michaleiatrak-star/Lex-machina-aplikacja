@@ -192,6 +192,33 @@ export const TRAINING_BASES = {
 export function baseFamily(settings) {
     return settings?.baseFamily === "MISTRAL" ? "MISTRAL" : "BIELIK";
 }
+/** The Bielik version trained ("3.0" unless a newer installed one is chosen). */
+export function bielikVersion(settings) {
+    return typeof settings?.bielikVersion === "string" && /^\d{1,2}\.\d{1,2}$/u.test(settings.bielikVersion) ? settings.bielikVersion : "3.0";
+}
+/**
+ * The base of a run: Mistral NeMo, or the chosen Bielik version (its full weights in
+ * speakleash/Bielik-11B-vX.Y-Instruct, the repository the installed GGUF names as its source).
+ * v3.0 keeps the names of the trained models before versions could be chosen.
+ */
+export function trainingBase(settings) {
+    if (baseFamily(settings) === "MISTRAL")
+        return { ...TRAINING_BASES.MISTRAL, version: TRAINING_BASES.MISTRAL.repo.slice(-4) };
+    const version = bielikVersion(settings);
+    if (version === "3.0")
+        return { ...TRAINING_BASES.BIELIK, version };
+    return {
+        ...TRAINING_BASES.BIELIK,
+        repo: `speakleash/Bielik-11B-v${version}-Instruct`,
+        fileStem: `Bielik-11B-v${version}-Lex`,
+        idStem: `local/bielik-11b-v${version}-lex`,
+        displayName: `Bielik 11B v${version} Lex`,
+        version
+    };
+}
+// The folders the preparation fills in by default for any base (a models/ folder or the HF cache).
+const BASE_FOLDER = /^(?:Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|Mistral-Nemo-Instruct-2407)$/u;
+const BASE_CACHE = /^models--(?:speakleash--Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|mistralai--Mistral-Nemo-Instruct-2407)$/u;
 export const DEFAULT_TRAINING_SETTINGS = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
 export function readTrainingSettings(env = process.env) {
     try {
@@ -294,6 +321,69 @@ export function missingWeights(dir) {
     return [...shards, "tokenizer_config.json"].filter((name) => !present(name));
 }
 const weightsComplete = (dir) => missingWeights(dir).length === 0;
+function folderSize(dir) {
+    let total = 0;
+    const stack = [dir];
+    while (stack.length) {
+        const current = stack.pop();
+        let entries;
+        try {
+            entries = fs.readdirSync(current, { withFileTypes: true });
+        }
+        catch {
+            continue;
+        }
+        for (const entry of entries) {
+            const full = path.join(current, entry.name);
+            // The cache's snapshots are links to blobs/: counted once, there; a link is never followed.
+            if (entry.isDirectory())
+                stack.push(full);
+            else if (entry.isFile())
+                total += fs.lstatSync(full).size;
+        }
+    }
+    return total;
+}
+/**
+ * The base weights the application downloads and may remove (user 2026-12-11: "opcje usunięcia
+ * wag"): only folders named for a known base, in its models/ folder or the Hugging Face cache. A
+ * folder the user typed elsewhere is never listed, so never removed.
+ */
+export function downloadedWeights(root, env = process.env) {
+    const found = [];
+    const models = path.join(root, "models");
+    const hubRoot = path.join(env.HF_HOME?.trim() || path.join(os.homedir(), ".cache", "huggingface"), "hub");
+    const list = (dir) => {
+        try {
+            return fs.readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.isSymbolicLink());
+        }
+        catch {
+            return [];
+        }
+    };
+    for (const entry of list(models)) {
+        if (!BASE_FOLDER.test(entry.name))
+            continue;
+        const dir = path.join(models, entry.name);
+        const owner = entry.name.startsWith("Mistral") ? "mistralai" : "speakleash";
+        found.push({ id: `MODELS:${entry.name}`, repo: `${owner}/${entry.name}`, path: dir, sizeBytes: folderSize(dir), location: "MODELS", complete: weightsComplete(dir) });
+    }
+    for (const entry of list(hubRoot)) {
+        if (!BASE_CACHE.test(entry.name))
+            continue;
+        const dir = path.join(hubRoot, entry.name);
+        const snapshots = list(path.join(dir, "snapshots")).map((item) => path.join(dir, "snapshots", item.name));
+        found.push({
+            id: `HF_CACHE:${entry.name}`,
+            repo: entry.name.slice("models--".length).replace("--", "/"),
+            path: dir,
+            sizeBytes: folderSize(dir),
+            location: "HF_CACHE",
+            complete: snapshots.some(weightsComplete)
+        });
+    }
+    return found.sort((a, b) => a.repo.localeCompare(b.repo) || a.location.localeCompare(b.location));
+}
 const hasConvert = (dir) => Boolean(dir) && fs.existsSync(path.join(dir, "convert_hf_to_gguf.py"));
 /**
  * The paths training uses when none is set (user 2026-12-02: "ustawione zgodnie z domyślnymi, a
@@ -301,15 +391,21 @@ const hasConvert = (dir) => Boolean(dir) && fs.existsSync(path.join(dir, "conver
  * the preparation downloads them to; llama.cpp in the training folder.
  */
 export function defaultTrainingPaths(settings, root, env = process.env) {
-    const repo = TRAINING_BASES[baseFamily(settings)].repo;
+    const repo = trainingBase(settings).repo;
     const hubRoot = path.join(env.HF_HOME?.trim() || path.join(os.homedir(), ".cache", "huggingface"), "hub");
-    // A folder filled in by default for the other model is not this model's: it is chosen again.
-    const otherDefault = Object.values(TRAINING_BASES)
-        .filter((base) => base.repo !== repo)
-        .some((base) => {
-        const dir = path.resolve(settings.baseModelDir || ".");
-        return dir === path.resolve(root, "models", base.repo.split("/")[1]) || dir.startsWith(path.resolve(hubRoot, `models--${base.repo.replace("/", "--")}`));
-    });
+    // A folder filled in by default for another model or another Bielik version is not this one's:
+    // it is chosen again. A folder the user typed stays.
+    const otherDefault = (() => {
+        if (!settings.baseModelDir)
+            return false;
+        const dir = path.resolve(settings.baseModelDir);
+        const models = path.resolve(root, "models");
+        if (path.dirname(dir) === models && BASE_FOLDER.test(path.basename(dir)))
+            return path.basename(dir) !== repo.split("/")[1];
+        const relative = path.relative(path.resolve(hubRoot), dir);
+        const cache = relative.startsWith("..") || path.isAbsolute(relative) ? "" : relative.split(path.sep)[0];
+        return BASE_CACHE.test(cache) && cache !== `models--${repo.replace("/", "--")}`;
+    })();
     let baseModelDir = settings.baseModelDir && !otherDefault ? settings.baseModelDir : "";
     if (!weightsComplete(baseModelDir)) {
         const hub = path.join(hubRoot, `models--${repo.replace("/", "--")}`, "snapshots");
@@ -369,7 +465,7 @@ export async function checkTraining(settings, env = process.env, root = training
     return {
         python, pythonVersion: report.version ?? null, torch: Boolean(report.torch), cuda: Boolean(report.cuda), gpu,
         gpuMemoryGb: report.gpu ?? gpu?.memoryGb ?? null, packages, baseModel, ...(missing.length && hasConfig(paths.baseModelDir) ? { baseModelMissing: missing } : {}), llamaCpp, settings: paths,
-        baseFamily: baseFamily(settings), baseRepo: TRAINING_BASES[baseFamily(settings)].repo, problems
+        baseFamily: baseFamily(settings), baseRepo: trainingBase(settings).repo, problems
     };
 }
 /** Problems the preparation fills in by itself. */
@@ -506,6 +602,23 @@ export class BielikTrainer {
     preparation() {
         return { ...this.prep, log: [...this.prep.log] };
     }
+    /** The downloaded base weights (Settings: remove what is no longer needed). */
+    weights() {
+        return downloadedWeights(this.root, this.env);
+    }
+    /**
+     * Removes downloaded weights by their id from the listing (no path from the request). Not while
+     * the preparation or a run uses them; an interrupted run that needs them downloads them again.
+     */
+    removeWeights(id) {
+        if (this.prep.running || this.running() || this.checking)
+            throw new Error("TRAIN_ALREADY_RUNNING");
+        const item = this.weights().find((entry) => entry.id === id);
+        if (!item)
+            throw new Error("TRAIN_WEIGHTS_NOT_FOUND");
+        fs.rmSync(item.path, { recursive: true, force: true });
+        return this.weights();
+    }
     /**
      * Fills in what is missing (user 2026-12-02): the Python packages (torch with CUDA when the card is
      * there), llama.cpp and the weights of Bielik, one step after another in the background.
@@ -581,7 +694,7 @@ export class BielikTrainer {
             throw new Error(blocking[0]);
         const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
         fs.mkdirSync(runDir, { recursive: true });
-        this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings) };
+        this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings) };
         this.pace = null;
         this.saveState(settings);
         await this.datasetAndLaunch(check, settings, runDir, false);
@@ -622,7 +735,8 @@ export class BielikTrainer {
             log: [],
             runDir: run.runDir,
             resumedFrom: run.phase,
-            baseFamily: saved.baseFamily ?? baseFamily(saved.settings)
+            baseFamily: saved.baseFamily ?? baseFamily(saved.settings),
+            bielikVersion: saved.bielikVersion ?? bielikVersion(saved.settings)
         };
         this.pace = null;
         this.saveState(settings);
@@ -732,7 +846,7 @@ export class BielikTrainer {
         const run = (this.state.startedAt ?? new Date().toISOString()).slice(11, 19).replace(/:/g, "");
         const quantization = /\.(Q\d_K_M|Q8_0)\.gguf$/u.exec(gguf.path)?.[1] ?? "Q4_K_M";
         const what = this.state.dataset?.sources.routing ? (this.state.dataset.sources.eliArticles ? "prawo i routing" : "routing") : "prawo";
-        const base = TRAINING_BASES[baseFamily(this.state)];
+        const base = trainingBase(this.state);
         return {
             ggufPath: gguf.path,
             sha256: gguf.sha256,
@@ -758,7 +872,7 @@ export class BielikTrainer {
         fs.mkdirSync(targetDir, { recursive: true });
         const stamp = (this.state.dataset?.sources.newestEliCopy ?? new Date().toISOString().slice(0, 10)).replace(/-/g, "");
         const quant = /\.(Q\d_K_M|Q8_0)\.gguf$/u.exec(gguf.path)?.[1] ?? "Q4_K_M";
-        const base = TRAINING_BASES[baseFamily(this.state)];
+        const base = trainingBase(this.state);
         const filename = `${base.fileStem}-${stamp}.${quant}.gguf`;
         const target = path.join(targetDir, filename);
         await fs.promises.copyFile(gguf.path, target);

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
@@ -132,6 +132,51 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
       settings: { baseModelDir: "M", llamaCppDir: "L" }, baseFamily: "MISTRAL", baseRepo: TRAINING_BASES.MISTRAL.repo, problems: ["TRAIN_BASE_MODEL_MISSING"]
     } satisfies TrainingCheck;
     expect(preparationSteps(check, "linux")).toEqual([["model", "M", "mistralai/Mistral-Nemo-Instruct-2407"]]);
+  });
+
+  it("a newer installed Bielik is trained from its own full weights and named by its version", () => {
+    expect(trainingBase({})).toMatchObject({ repo: "speakleash/Bielik-11B-v3.0-Instruct", idStem: "local/bielik-11b-v3-lex", fileStem: "Bielik-11B-v3.0-Lex", version: "3.0" });
+    expect(trainingBase({ bielikVersion: "3.1" })).toMatchObject({
+      repo: "speakleash/Bielik-11B-v3.1-Instruct", idStem: "local/bielik-11b-v3.1-lex", fileStem: "Bielik-11B-v3.1-Lex", displayName: "Bielik 11B v3.1 Lex", updateFamily: "BIELIK"
+    });
+    expect(trainingBase({ bielikVersion: "../x" }).repo).toBe("speakleash/Bielik-11B-v3.0-Instruct");
+    expect(trainingBase({ baseFamily: "MISTRAL", bielikVersion: "3.1" }).repo).toBe("mistralai/Mistral-Nemo-Instruct-2407");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-v31-"));
+    const hf = path.join(root, "hf");
+    // The folder filled in for v3.0 (models/ or the HF cache) is not v3.1's; a typed one stays.
+    const v31 = path.join(root, "models", "Bielik-11B-v3.1-Instruct");
+    expect(defaultTrainingPaths({ baseModelDir: path.join(root, "models", "Bielik-11B-v3.0-Instruct"), llamaCppDir: "", bielikVersion: "3.1" }, root, { HF_HOME: hf }).baseModelDir).toBe(v31);
+    const cached30 = path.join(hf, "hub", "models--speakleash--Bielik-11B-v3.0-Instruct", "snapshots", "abc");
+    expect(defaultTrainingPaths({ baseModelDir: cached30, llamaCppDir: "", bielikVersion: "3.1" }, root, { HF_HOME: hf }).baseModelDir).toBe(v31);
+    const custom = path.join(root, "moje-wagi");
+    expect(defaultTrainingPaths({ baseModelDir: custom, llamaCppDir: "", bielikVersion: "3.1" }, root, { HF_HOME: hf }).baseModelDir).toBe(custom);
+  });
+
+  it("downloaded weights: listed with their size, removed by id only, a typed folder never", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-weights-"));
+    const hf = path.join(root, "hf");
+    const v30 = path.join(root, "models", "Bielik-11B-v3.0-Instruct");
+    fs.mkdirSync(v30, { recursive: true });
+    fs.writeFileSync(path.join(v30, "config.json"), "{}");
+    fs.writeFileSync(path.join(v30, "model-00001-of-00001.safetensors"), "x".repeat(100));
+    const cache = path.join(hf, "hub", "models--mistralai--Mistral-Nemo-Instruct-2407");
+    fs.mkdirSync(path.join(cache, "blobs"), { recursive: true });
+    fs.writeFileSync(path.join(cache, "blobs", "abc"), "y".repeat(50));
+    const typed = path.join(root, "models", "moje-wagi");
+    fs.mkdirSync(typed, { recursive: true });
+    fs.mkdirSync(path.join(hf, "hub", "models--other--model"), { recursive: true });
+    const trainer = new BielikTrainer(() => ({ coreLawDir: root, caseLawDir: root }), root, { HF_HOME: hf });
+    const listed = trainer.weights();
+    expect(listed.map((item) => [item.id, item.repo, item.location])).toEqual([
+      ["HF_CACHE:models--mistralai--Mistral-Nemo-Instruct-2407", "mistralai/Mistral-Nemo-Instruct-2407", "HF_CACHE"],
+      ["MODELS:Bielik-11B-v3.0-Instruct", "speakleash/Bielik-11B-v3.0-Instruct", "MODELS"]
+    ]);
+    expect(listed.find((item) => item.location === "MODELS")?.sizeBytes).toBe(102);
+    expect(() => trainer.removeWeights("MODELS:moje-wagi")).toThrow("TRAIN_WEIGHTS_NOT_FOUND");
+    expect(() => trainer.removeWeights(typed)).toThrow("TRAIN_WEIGHTS_NOT_FOUND");
+    expect(trainer.removeWeights("MODELS:Bielik-11B-v3.0-Instruct").map((item) => item.id)).toEqual(["HF_CACHE:models--mistralai--Mistral-Nemo-Instruct-2407"]);
+    expect(fs.existsSync(v30)).toBe(false);
+    expect(fs.existsSync(typed)).toBe(true);
   });
 
   it("what is trained: one scope, also read from the two switches of older settings", () => {

@@ -184,6 +184,28 @@ describe("a newer Bielik in the local AI", () => {
     expect(models.listModels().map((item) => item.id)).toContain("local/bielik-11b-v3-lex-20261130-101500-q4km");
   });
 
+  it("a newer Bielik trained here keeps its version: source, name and context", async () => {
+    const { root, models } = runtime();
+    const gguf = path.join(root, "bielik-v31-lex.Q4_K_M.gguf");
+    fs.writeFileSync(gguf, "GGUF-v31");
+    const sha256 = (await import("node:crypto")).createHash("sha256").update("GGUF-v31").digest("hex");
+    const id = "local/bielik-11b-v3.1-lex-20261211-070000-q4km";
+    const installed = await models.installTrainedBielik({ ggufPath: gguf, sha256, filename: "Bielik-11B-v3.1-Lex-20261211-070000.Q4_K_M.gguf", id, displayName: "Bielik 11B v3.1 Lex", quantization: "Q4_K_M" });
+    expect(installed).toMatchObject({ id, installed: true, instance: { origin: "LEX_TRAINED" } });
+    expect(models.bielikInstances().find((item) => item.id === id)).toMatchObject({ version: "3.1", sourceModel: "speakleash/Bielik-11B-v3.1-Instruct" });
+    // The file and the id must name the same version.
+    await expect(models.installTrainedBielik({ ggufPath: gguf, sha256, filename: "Bielik-11B-v3.0-Lex-20261211-070000.Q4_K_M.gguf", id, displayName: "x", quantization: "Q4_K_M" })).rejects.toThrow("LOCAL_MODEL_TRAINED_ENTRY_INVALID");
+  });
+
+  it("trained names: one per version", async () => {
+    const { trainedBielikVersion, bielikVersionOfId } = await import("../src/bielik-instances.js");
+    expect(trainedBielikVersion("local/bielik-11b-v3-lex-20261130-101500-q4km")).toBe("3.0");
+    expect(trainedBielikVersion("local/bielik-11b-v3.1-lex-20261211-q4km")).toBe("3.1");
+    expect(trainedBielikVersion("local/bielik-11b-v3.0-lex-20261211-q4km")).toBeNull();
+    expect(trainedBielikVersion("local/bielik-11b-v3.1-q4km")).toBeNull();
+    expect(bielikVersionOfId("local/bielik-11b-v3.2-lex-20261211-q4km")).toEqual([3, 2]);
+  });
+
   it("a Mistral NeMo trained here is installed too, and is not taken for a Bielik", async () => {
     const { root, models } = runtime();
     const gguf = path.join(root, "bielik-lex.Q4_K_M.gguf");

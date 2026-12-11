@@ -5459,6 +5459,8 @@ export type BielikTrainingSettings = {
   quantization: "Q4_K_M" | "Q5_K_M" | "Q8_0";
   // The model trained: Bielik 11B v3 or Mistral NeMo 12B.
   baseFamily?: "BIELIK" | "MISTRAL";
+  // The Bielik version trained: "3.0" or a newer one installed here.
+  bielikVersion?: string;
 };
 export type BielikTrainingCheck = {
   python: string | null;
@@ -5545,8 +5547,15 @@ export function getLocalModelList(): Promise<{ models: Array<{ id: string; displ
 export function checkBielikInstances(): Promise<{ instances: Array<{ id: string; displayName: string; repository: string; revision: string; sizeBytes: number }>; skipped: Array<{ repository: string; reason: string }>; checkedAt: string }> {
   return json("/api/local-models/bielik/check", { method: "POST", body: "{}" });
 }
-export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation }> {
+export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation; bielikVersions?: string[] }> {
   return json("/api/developer/bielik-training");
+}
+export type BielikTrainingWeights = { id: string; repo: string; path: string; sizeBytes: number; location: "MODELS" | "HF_CACHE"; complete: boolean };
+export function getBielikTrainingWeights(): Promise<{ weights: BielikTrainingWeights[] }> {
+  return json("/api/developer/bielik-training/weights");
+}
+export function removeBielikTrainingWeights(id: string): Promise<{ weights: BielikTrainingWeights[] }> {
+  return json("/api/developer/bielik-training/weights/remove", { method: "POST", body: JSON.stringify({ id }) });
 }
 export function checkBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingCheck> {
   return json("/api/developer/bielik-training/check", { method: "POST", body: JSON.stringify(settings) });

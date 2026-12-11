@@ -11,6 +11,9 @@ import {
   prepareBielikTraining,
   exportBielikTraining,
   getBielikTraining,
+  getBielikTrainingWeights,
+  removeBielikTrainingWeights,
+  type BielikTrainingWeights,
   installTrainedBielik,
   resumeBielikTraining,
   startBielikTraining,
@@ -38,6 +41,7 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_PACKAGES_MISSING: N_("Brak pakietów Pythona: {packages}."),
   TRAIN_NO_GPU: N_("Nie wykryto karty NVIDIA: trening modelu 11–12B na procesorze trwałby tygodnie."),
   TRAIN_TORCH_WITHOUT_CUDA: N_("Zainstalowany torch nie obsługuje karty graficznej; aplikacja doinstaluje wersję z CUDA."),
+  TRAIN_WEIGHTS_NOT_FOUND: N_("Tych wag już nie ma na dysku; lista została odświeżona."),
   TRAIN_BASE_MODEL_MISSING: N_("Brak wag modelu bazowego ({repo}, ok. {size} GB); aplikacja je pobierze."),
   TRAIN_BASE_MODEL_INCOMPLETE: N_("Wagi modelu bazowego są niekompletne (przerwane pobieranie): brakuje {packages}. „Uzupełnij brakujące” dokończy pobieranie bez pobierania ponownie gotowych plików."),
   TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
@@ -75,11 +79,16 @@ const BASES = {
   MISTRAL: { repo: "mistralai/Mistral-Nemo-Instruct-2407", size: 25, folder: "D:\\modele\\Mistral-Nemo-Instruct-2407" }
 } as const;
 
-function baseOf(settings: Pick<BielikTrainingSettings, "baseFamily"> | null) {
-  return BASES[settings?.baseFamily === "MISTRAL" ? "MISTRAL" : "BIELIK"];
+function baseOf(settings: Pick<BielikTrainingSettings, "baseFamily" | "bielikVersion"> | null) {
+  if (settings?.baseFamily === "MISTRAL") return BASES.MISTRAL;
+  const version = settings?.bielikVersion && /^\d{1,2}\.\d{1,2}$/u.test(settings.bielikVersion) ? settings.bielikVersion : "3.0";
+  // A newer Bielik: the full weights of the installed version (bielik-training.ts trainingBase).
+  return version === "3.0"
+    ? BASES.BIELIK
+    : { repo: `speakleash/Bielik-11B-v${version}-Instruct`, size: BASES.BIELIK.size, folder: `D:\\modele\\Bielik-11B-v${version}-Instruct` };
 }
 
-function problemText(code: string, packages: string[] = [], base: (typeof BASES)[keyof typeof BASES] = BASES.BIELIK): string {
+function problemText(code: string, packages: string[] = [], base: { repo: string; size: number } = BASES.BIELIK): string {
   const text = PROBLEMS[code];
   return text ? t(text, { packages: packages.join(", "), repo: base.repo, size: base.size }) : code;
 }
@@ -110,16 +119,33 @@ export function BielikTrainingSection() {
   const [error, setError] = useState("");
   const [preparation, setPreparation] = useState<BielikTrainingPreparation | null>(null);
   const problem = (code: string, packages: string[] = []) => problemText(code, packages, baseOf(settings));
+  const [bielikVersions, setBielikVersions] = useState<string[]>(["3.0"]);
+  const [weights, setWeights] = useState<BielikTrainingWeights[] | null>(null);
+  const loadWeights = () => void getBielikTrainingWeights().then((next) => setWeights(next.weights)).catch(() => undefined);
   const [hfToken, setHfToken] = useState("");
   const autoPrepared = useRef(false);
 
   const fail = (failure: unknown) => setError(problem(failure instanceof ApiError ? failure.code : String(failure)));
+  // Another model or version: its weights live elsewhere, so the folder is chosen again by the check.
+  const rebase = (next: BielikTrainingSettings) => {
+    const cleared = { ...next, baseModelDir: "" };
+    setSettings(cleared);
+    setCheck(null);
+    void checkBielikTraining(cleared)
+      .then((checked) => {
+        setSettings({ ...cleared, ...checked.settings });
+        setCheck(checked);
+      })
+      .catch(fail);
+  };
   // Opened: the requirements are checked at once and the defaults filled in (user 2026-12-02).
   useEffect(() => {
     void getBielikTraining()
       .then(async (next) => {
         setStatus(next.status);
         setPreparation(next.preparation ?? null);
+        if (next.bielikVersions?.length) setBielikVersions(next.bielikVersions);
+        loadWeights();
         const checked = await checkBielikTraining(next.settings);
         setSettings({ ...next.settings, ...checked.settings });
         setCheck(checked);
@@ -141,6 +167,7 @@ export function BielikTrainingSection() {
         .then(async (next) => {
           setPreparation(next.preparation ?? null);
           if (next.preparation && !next.preparation.running) {
+            loadWeights();
             const checked = await checkBielikTraining({ ...next.settings });
             setSettings({ ...next.settings, ...checked.settings });
             setCheck(checked);
@@ -198,6 +225,27 @@ export function BielikTrainingSection() {
     setEditing(null);
     setCheck(null);
     return true;
+  }
+
+  // Downloaded weights removed one by one, after a confirmation (user 2026-12-11).
+  async function removeWeights(item: BielikTrainingWeights): Promise<void> {
+    const size = (item.sizeBytes / 1024 ** 3).toFixed(1);
+    if (!window.confirm(t("Usunąć wagi {repo} ({size} GB) z dysku? Trening tego modelu pobierze je ponownie.", { repo: item.repo, size }))) return;
+    setBusy(true);
+    setError("");
+    try {
+      setWeights((await removeBielikTrainingWeights(item.id)).weights);
+      if (settings) {
+        const checked = await checkBielikTraining(settings);
+        setSettings({ ...settings, ...checked.settings });
+        setCheck(checked);
+      }
+    } catch (failure) {
+      fail(failure);
+      loadWeights();
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function runCheck(): Promise<void> {
@@ -296,20 +344,43 @@ export function BielikTrainingSection() {
         <ChoiceSelect
           label={t("Model do treningu")}
           hideLabel
+          disabled={running || Boolean(preparation?.running)}
           value={settings.baseFamily ?? "BIELIK"}
           onValueChange={(next) => {
             const baseFamily = next === "MISTRAL" ? "MISTRAL" : "BIELIK";
             if (baseFamily === (settings.baseFamily ?? "BIELIK")) return;
-            // The other model's weights live elsewhere: the folder is chosen again by the check.
-            setSettings({ ...settings, baseFamily, baseModelDir: "" });
-            setCheck(null);
+            rebase({ ...settings, baseFamily });
           }}
           options={[
-            { value: "BIELIK", label: t("Bielik 11B v3 (speakleash)") },
+            { value: "BIELIK", label: t("Bielik 11B (speakleash)") },
             { value: "MISTRAL", label: t("Mistral NeMo 12B (mistralai)") }
           ]}
         />
       </div>
+      {(settings.baseFamily ?? "BIELIK") === "BIELIK" ? (
+        <div className="rag-location-row">
+          <span className="rag-location-label">
+            {t("Wersja Bielika")}
+            <InfoTip>
+              {t("Do wyboru wersja 3.0 i każda nowsza zainstalowana w aplikacji. Trening pobiera pełne wagi wybranej wersji z Hugging Face (plik GGUF nie nadaje się do treningu).")}
+            </InfoTip>
+          </span>
+          <ChoiceSelect
+            label={t("Wersja Bielika")}
+            hideLabel
+            disabled={running || Boolean(preparation?.running)}
+            value={bielikVersions.includes(settings.bielikVersion ?? "3.0") ? (settings.bielikVersion ?? "3.0") : "3.0"}
+            onValueChange={(next) => {
+              if (next === (settings.bielikVersion ?? "3.0")) return;
+              rebase({ ...settings, bielikVersion: next });
+            }}
+            options={bielikVersions.map((version) => ({
+              value: version,
+              label: version === "3.0" ? t("v3.0 (dostarczana z aplikacją)") : t("v{version} (zainstalowana)", { version })
+            }))}
+          />
+        </div>
+      ) : null}
       {row("baseModelDir", t("Model bazowy (wagi z Hugging Face)"), settings.baseModelDir, baseOf(settings).folder)}
       {row("llamaCppDir", t("llama.cpp (konwersja do GGUF)"), settings.llamaCppDir, "D:\\llama.cpp")}
       {row("epochs", t("Liczba epok"), String(settings.epochs))}
@@ -389,6 +460,32 @@ export function BielikTrainingSection() {
       ) : (
         <p className="field-help">{t("Sprawdzam wymagania…")}</p>
       )}
+
+      {weights && weights.length ? (
+        <div className="bielik-training-weights">
+          <p>
+            <strong>{t("Pobrane wagi modeli bazowych ({count})", { count: weights.length })}</strong>
+            <InfoTip>
+              {t("Wagi pobrane przez aplikację do treningu (folder aplikacji albo pamięć podręczna Hugging Face). Folder wskazany ręcznie nie jest tu pokazywany i nie zostanie usunięty.")}
+            </InfoTip>
+          </p>
+          <ul className="bielik-training-check">
+            {weights.map((item) => (
+              <li key={item.id}>
+                {t("{repo}: {size} GB, {where}", {
+                  repo: item.repo,
+                  size: (item.sizeBytes / 1024 ** 3).toFixed(1),
+                  where: item.location === "MODELS" ? t("folder aplikacji") : t("pamięć podręczna Hugging Face")
+                })}
+                {item.complete ? "" : ` ${t("(niekompletne)")}`}{" "}
+                <Button type="button" aria-label={t("Usuń wagi {repo}", { repo: item.repo })} disabled={busy || running || Boolean(preparation?.running)} onClick={() => void removeWeights(item)}>
+                  {t("Usuń")}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {preparation && (preparation.running || preparation.error) ? (
         <div className="bielik-training-status">
