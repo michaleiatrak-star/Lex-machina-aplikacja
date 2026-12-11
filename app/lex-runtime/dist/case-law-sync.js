@@ -2637,7 +2637,7 @@ function prawmiProgress(db, target) {
     const state = db.state(`PRAWMI:${target}`);
     const held = db.secondaryCount(target);
     if (!state)
-        return "; uzupełnienie z PrawMi (licencja, źródło wtórne): ruszy po pobraniu źródła oficjalnego";
+        return "; uzupełnienie z PrawMi (licencja, źródło wtórne): ruszy po pobraniu źródła oficjalnego albo po zerwaniu z nim połączenia";
     const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
     return `; uzupełnienie z PrawMi (licencja, źródło wtórne, ${held} orzeczeń bez kopii oficjalnej): ` +
         (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `przeglądanie: ${where}`) + skippedProgress(db, "PRAWMI");
@@ -2714,6 +2714,9 @@ function prawmiCourtSource(courtType, fallback) {
 /**
  * An official base built with PrawMi as its second stage: the official source first; when it is
  * read up to date (the run ended with time left), PrawMi's rulings of its courts that it lacks.
+ * When the official source breaks off (user 2026-12-10: "czy nie powinien być uruchamiany po
+ * zerwaniu połączenia z oficjalnymi portami"), runAdapter runs the PrawMi stage on a fresh
+ * connection in the same run (secondary): an official ruling stored later still takes its place.
  */
 export function withSecondary(adapter) {
     if (!PRAWMI_TARGETS.has(adapter.source))
@@ -2725,7 +2728,8 @@ export function withSecondary(adapter) {
             await adapter.run(ctx);
             if (ctx.live && ctx.open)
                 await prawmiPass(ctx, adapter.source);
-        }
+        },
+        secondary: (ctx) => prawmiPass(ctx, adapter.source)
     };
 }
 /** The PrawMi stage of one base alone (tests, diagnosis). */
@@ -2872,7 +2876,38 @@ export async function runAdapter(adapter, database, fetcher, budget, gapMs, now 
         for (const item of more)
             await item.close().catch(() => undefined);
     }
-    return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}) };
+    // The official source broke off or waits for the user's check: its secondary source (another host)
+    // is read now on a fresh connection, not only once the official download is complete.
+    let secondary;
+    if (diagnose && adapter.secondary && ((error && interruptedRun(error)) || ctx.waiting)) {
+        const second = new SyncContext(database, fetcher, budget, gapMs, now, ocr);
+        second.live = true;
+        let secondError;
+        let secondTimer;
+        const secondStalled = new Promise((resolve) => {
+            secondTimer = setInterval(() => {
+                if (Date.now() - second.lastActivity < stallMs)
+                    return;
+                second.halted = true;
+                resolve();
+            }, Math.min(30_000, stallMs));
+            secondTimer.unref?.();
+        });
+        try {
+            await Promise.race([adapter.secondary(second), secondStalled.then(() => { throw new Error(RUN_STALLED); })]);
+        }
+        catch (caught) {
+            secondError = runErrorText(caught);
+        }
+        finally {
+            clearInterval(secondTimer);
+        }
+        secondary = { stored: second.stored, ...(secondError ? { error: secondError } : {}) };
+        ctx.requests += second.requests;
+        ctx.stored += second.stored;
+        ctx.duplicates += second.duplicates;
+    }
+    return { at: now().toISOString(), requests: ctx.requests, stored: ctx.stored, duplicates: ctx.duplicates, ...(error ? { error } : {}), ...(ctx.waiting ? { waiting: ctx.waiting } : {}), ...(secondary ? { secondary } : {}) };
 }
 /** A run ended by a broken or stalled connection (not by the source's content or a bug). */
 export function interruptedRun(error) {

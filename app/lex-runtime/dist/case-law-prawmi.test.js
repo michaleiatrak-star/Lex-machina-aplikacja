@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase } from "./case-law-db.js";
 import { prawmiCourtType, prawmiDate, prawmiRuling, prawmiSitemap, prawmiSourceOf } from "./case-law-prawmi.js";
-import { CASE_LAW_ADAPTERS, prawmiStage, runAdapter } from "./case-law-sync.js";
+import { CASE_LAW_ADAPTERS, prawmiStage, runAdapter, withSecondary } from "./case-law-sync.js";
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original()), openCheckBrowser: async () => null }));
 const fixtures = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/prawmi");
@@ -87,6 +87,38 @@ describe("PrawMi: sync with official sources first", () => {
             expect(run.error).toBeUndefined();
         }
     };
+    it("runs when the official source breaks off, not only after its whole download (user 2026-12-10)", async () => {
+        const official = (run) => withSecondary({ source: "SN", label: "SN", progress: () => "", run });
+        const diagnose = async () => "diagnoza";
+        // The official portal resets the connection: PrawMi is read in the same run, on its own connection.
+        const db = database();
+        const broken = await runAdapter(official(async () => {
+            throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNRESET" } });
+        }), db, fetcherFor([]), 20, 0, now, null, diagnose);
+        expect(broken.error).toMatch(/ECONNRESET|fetch failed/u);
+        expect(broken.secondary?.error).toBeUndefined();
+        expect(db.holds("SN", "prawmi-iii-kk-326-26")).toBe(true);
+        // The portal waits for the user's check: PrawMi too.
+        const waitingDb = database();
+        const waiting = await runAdapter(official(async (ctx) => {
+            ctx.waiting = "czeka na sn.pl";
+        }), waitingDb, fetcherFor([]), 20, 0, now, null, diagnose);
+        expect(waiting.secondary).toBeDefined();
+        expect(waitingDb.holds("SN", "prawmi-iii-kk-326-26")).toBe(true);
+        // A run that only spent its budget on the official download: PrawMi waits as before.
+        const busyDb = database();
+        const busy = await runAdapter(official(async (ctx) => {
+            ctx.requests = ctx.budget;
+        }), busyDb, fetcherFor([]), 20, 0, now, null, diagnose);
+        expect(busy.secondary).toBeUndefined();
+        expect(busyDb.holds("SN", "prawmi-iii-kk-326-26")).toBe(false);
+        // A failure of the content (not of the connection) does not start it either.
+        const bugDb = database();
+        const bug = await runAdapter(official(async () => {
+            throw new Error("SN_PARSE_FAILED");
+        }), bugDb, fetcherFor([]), 20, 0, now, null, diagnose);
+        expect(bug.secondary).toBeUndefined();
+    });
     it("is no base of its own: a stage of the SN, CBOSA and SP builds", () => {
         expect(CASE_LAW_ADAPTERS.map((adapter) => adapter.source)).not.toContain("PRAWMI");
         expect(prawmiSourceOf("ii-fsk-432-23")).toBe("CBOSA");
