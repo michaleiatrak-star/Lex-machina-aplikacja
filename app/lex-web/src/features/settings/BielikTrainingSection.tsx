@@ -36,6 +36,24 @@ const PHASES: Record<BielikTrainingStatus["phase"], string> = {
   CANCELLED: N_("anulowane")
 };
 
+// A run stopped by an error or a cancel continues in training (or in building the set).
+function resumeStage(phase: BielikTrainingStatus["phase"]): BielikTrainingStatus["phase"] {
+  return phase === "FAILED" || phase === "CANCELLED" || phase === "IDLE" || phase === "DONE" ? "TRAINING" : phase;
+}
+
+// "TRAINING checkpoint-120" from the runtime, shown in Polish.
+function resumedText(from: string): string {
+  const [stage, checkpoint] = from.split(" ");
+  const phase = (stage && stage in PHASES ? stage : "TRAINING") as BielikTrainingStatus["phase"];
+  const step = /checkpoint-(\d+)/u.exec(checkpoint ?? "")?.[1];
+  return t(PHASES[resumeStage(phase)]) + (step ? `, ${t("zapis z kroku {step}", { step })}` : phase === "TRAINING" ? `, ${t("od początku (brak zapisu)")}` : "");
+}
+
+// Training at this pace for over two weeks: something is wrong with where the model sits.
+const SLOW_ETA_SECONDS = 14 * 24 * 3600;
+
+const CASE_LAW_LIMITS = ["200000", "50000", "20000", "0"];
+
 const PROBLEMS: Record<string, string> = {
   TRAIN_PYTHON_MISSING: N_("Brak Pythona (ustaw LEX_TRAIN_PYTHON albo zainstaluj Python 3.10+)."),
   TRAIN_PACKAGES_MISSING: N_("Brak pakietów Pythona: {packages}."),
@@ -424,6 +442,26 @@ export function BielikTrainingSection() {
           ]}
         />
       </div>
+      <div className="rag-location-row">
+        <span className="rag-location-label">
+          {t("Orzeczenia w zbiorze")}
+          <InfoTip>
+            {t("Orzeczenia to największa część zbioru i większość czasu treningu. Mniej orzeczeń skraca trening proporcjonalnie; akty prawne zostają w całości.")}
+          </InfoTip>
+        </span>
+        <ChoiceSelect
+          label={t("Orzeczenia w zbiorze")}
+          hideLabel
+          value={String(settings.caseLawLimit ?? 200000)}
+          onValueChange={(next) => setSettings({ ...settings, caseLawLimit: CASE_LAW_LIMITS.includes(next) ? Number(next) : 200000 })}
+          options={[
+            { value: "200000", label: t("200 000 (pełny zbiór)") },
+            { value: "50000", label: t("50 000") },
+            { value: "20000", label: t("20 000") },
+            { value: "0", label: t("bez orzeczeń (tylko akty)") }
+          ]}
+        />
+      </div>
       {status?.learned ? (
         <p className="rag-location-size">
           {status.learned.examples
@@ -464,7 +502,7 @@ export function BielikTrainingSection() {
         {running ? <Button type="button" onClick={() => void cancelBielikTraining().then(setStatus)}>{t("Przerwij")}</Button> : null}
         {!running && status?.resumable ? (
           <Button type="button" disabled={busy || Boolean(preparation?.running)} onClick={() => void resume()}>
-            {t("Wznów od etapu: {phase}", { phase: t(PHASES[status.resumable.phase]) })}
+            {t("Wznów od etapu: {phase}", { phase: t(PHASES[resumeStage(status.resumable.phase)]) })}
             {status.resumable.totalSteps ? ` (${t("krok {step} z {total}", { step: status.resumable.step, total: status.resumable.totalSteps })})` : ""}
           </Button>
         ) : null}
@@ -550,9 +588,35 @@ export function BielikTrainingSection() {
                 {t("etap {stage} z {stages}", { stage: status.progress.stage, stages: status.progress.stages })}
                 {` · ${status.progress.percent}%`}
                 {status.progress.etaSeconds !== null ? ` · ${t("pozostało ok. {time}", { time: duration(status.progress.etaSeconds) })}` : ""}
-                {status.resumedFrom ? ` · ${t("wznowiono od: {from}", { from: status.resumedFrom })}` : ""}
+                {status.resumedFrom ? ` · ${t("wznowiono od: {from}", { from: resumedText(status.resumedFrom) })}` : ""}
               </small>
             </div>
+          ) : null}
+          {status.device ? (
+            <p className="rag-location-size">
+              {status.device.cuda
+                ? t("Karta graficzna: {gpu}, {vram} GB pamięci (wolne przy starcie: {free} GB); model {mode}.", {
+                    gpu: status.device.gpu ?? "?",
+                    vram: status.device.vramGb ?? "?",
+                    free: status.device.freeGb ?? "?",
+                    mode: status.device.quantized ? t("4-bitowy") : t("w pełnej precyzji (bez 4-bitów)")
+                  })
+                : t("Trening na procesorze: nie wykryto karty z CUDA.")}
+              {status.device.offloaded ? ` ${t("Na karcie nie zmieściło się {count} z {layers} części modelu: są w pamięci RAM lub na dysku.", { count: status.device.offloaded, layers: status.device.layers })}` : ""}
+            </p>
+          ) : null}
+          {status.phase === "TRAINING" && ((status.device && (!status.device.cuda || !status.device.quantized || status.device.offloaded > 0)) || (status.progress?.etaSeconds ?? 0) > SLOW_ETA_SECONDS) ? (
+            <p className="bielik-training-warning" role="status">
+              <strong>{t("Trening idzie bardzo wolno.")}</strong>{" "}
+              {status.device && !status.device.cuda
+                ? t("Model 11B na procesorze uczy się miesiącami: potrzebna karta NVIDIA z CUDA.")
+                : status.device && !status.device.quantized
+                  ? t("Model nie jest 4-bitowy (brak pakietu bitsandbytes), więc nie mieści się na karcie: użyj \u201eUzupełnij brakujące\u201d i wznów.")
+                  : status.device && status.device.offloaded > 0
+                    ? t("Część modelu jest poza kartą i każdy krok przechodzi przez pamięć RAM. Do 4-bitowego Bielika 11B potrzeba co najmniej 12 GB, wygodnie 16 do 24 GB pamięci karty; zamknij inne programy używające karty.")
+                    : t("Najczęstsza przyczyna w Windows: sterownik NVIDIA przenosi brakującą pamięć karty do RAM (ustawienie \u201eCUDA - zasady rezerwy pamięci systemowej\u201d w Panelu sterowania NVIDIA). Ustaw \u201eWolę bez rezerwy pamięci systemowej\u201d dla Pythona; jeśli trening przerwie się brakiem pamięci, karta jest za mała.")}{" "}
+              {t("Czas skracają też: mniej orzeczeń w zbiorze (ustawienie \u201eOrzeczenia w zbiorze\u201d) oraz tryb \u201eTylko nowe\u201d przy kolejnych treningach.")}
+            </p>
           ) : null}
           {status.dataset ? (
             <p className="rag-location-size">

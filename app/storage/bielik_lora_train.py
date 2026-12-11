@@ -17,10 +17,13 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 
 # Offline training: transformers 5 with "kernels" installed would fetch kernels-community/rotary from the
 # Hub in from_pretrained (Bielik 3.2: ValueError, not in the local cache). torch's own rotary is used.
 os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
+SAVE_EVERY_SECONDS = 20 * 60
 
 REQUIRED = ["torch", "transformers", "peft", "datasets", "accelerate"]
 
@@ -162,18 +165,25 @@ def main():
         }
 
     quantized = False
-    load = {"dtype": torch.bfloat16 if cuda else torch.float32}
+    # Cards older than Ampere (RTX 20xx, T4) have no bf16: fp16 there.
+    half = torch.bfloat16 if cuda and torch.cuda.is_bf16_supported() else torch.float16
+    load = {"dtype": half if cuda else torch.float32}
     # transformers raises ImportError only inside from_pretrained, so bitsandbytes is checked here.
     if cuda and importlib.util.find_spec("bitsandbytes") is not None:
         try:
             from transformers import BitsAndBytesConfig
 
-            load["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
+            load["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=half)
             load["device_map"] = "auto"
             quantized = True
         except Exception:
             quantized = False
+    if cuda:
+        # TF32 matmuls on Ampere and newer: faster, the LoRA result is the same in practice.
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
     model = AutoModelForCausalLM.from_pretrained(args.base, **load)
+    report_device(torch, cuda, quantized, model)
     if quantized:
         model = prepare_model_for_kbit_training(model)
     targets = [name for name in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj") if any(n.endswith(name) for n, _ in model.named_modules())]
@@ -195,6 +205,20 @@ def main():
             if "eval_loss" in logs:
                 say("EVAL", loss=round(logs["eval_loss"], 4))
 
+    class SaveByTime(TrainerCallback):
+        # Every few percent of the steps can be days on a slow card: a checkpoint also every 20 minutes,
+        # so an interrupted run loses at most that much.
+        def __init__(self):
+            self.last = time.monotonic()
+
+        def on_step_end(self, _args, _state, control, **_kwargs):
+            if time.monotonic() - self.last >= SAVE_EVERY_SECONDS:
+                control.should_save = True
+            return control
+
+        def on_save(self, _args, _state, _control, **_kwargs):
+            self.last = time.monotonic()
+
     checkpoints = os.path.join(args.out, "checkpoints")
     trainer = Trainer(
         model=model,
@@ -212,7 +236,8 @@ def main():
             save_strategy="steps",
             save_steps=max(10, total // 20),
             save_total_limit=2,
-            bf16=cuda,
+            bf16=cuda and half == torch.bfloat16,
+            fp16=cuda and half == torch.float16,
             gradient_checkpointing=cuda,
             report_to=[],
             disable_tqdm=True,
@@ -220,7 +245,7 @@ def main():
         train_dataset=data["train"],
         eval_dataset=data.get("validation"),
         data_collator=collate,
-        callbacks=[Progress()],
+        callbacks=[Progress(), SaveByTime()],
     )
     last = last_checkpoint(checkpoints) if args.resume else None
     if last:
@@ -234,6 +259,26 @@ def main():
         torch.cuda.empty_cache()
     merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
     return convert_stage(args, merged_dir, f16, final, mark)
+
+
+def report_device(torch, cuda, quantized, model):
+    """One DEVICE line: where the model sits, so the panel can say why training is slow."""
+    fields = {"cuda": int(bool(cuda)), "quantized": int(bool(quantized))}
+    if cuda:
+        props = torch.cuda.get_device_properties(0)
+        fields["gpu"] = props.name.replace(";", " ").replace("=", " ")
+        fields["vram"] = round(props.total_memory / 1024**3, 1)
+        try:
+            free, _total = torch.cuda.mem_get_info(0)
+            fields["free"] = round(free / 1024**3, 1)
+        except Exception:
+            pass
+        fields["bf16"] = int(bool(torch.cuda.is_bf16_supported()))
+    placement = getattr(model, "hf_device_map", None) or {}
+    # Layers that did not fit on the card: device_map "auto" puts them in RAM (cpu) or on disk.
+    fields["offloaded"] = sum(1 for where in placement.values() if str(where) in ("cpu", "disk"))
+    fields["layers"] = len(placement)
+    say("DEVICE", **fields)
 
 
 def missing_weights(target):

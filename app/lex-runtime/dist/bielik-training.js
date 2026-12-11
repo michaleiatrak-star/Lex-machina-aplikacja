@@ -615,6 +615,12 @@ export function preparationSteps(check, platform = process.platform) {
         steps.push(["model", check.settings.baseModelDir, check.baseRepo ?? BIELIK_REPO]);
     return steps;
 }
+/** Where a resumed run continues: the stage it stopped in, or training when it stopped by failing (exported for tests). */
+export function resumeLabel(phase, dataset) {
+    if (phase === "MERGING" || phase === "CONVERTING" || phase === "TRAINING" || phase === "DATASET")
+        return phase;
+    return dataset ? "TRAINING" : "DATASET";
+}
 const PROGRESS = /^BIELIK_TRAIN:(\w+)(?::(.*))?$/u;
 /** Reads one line of the training script into the status (exported for tests). */
 export function applyTrainingLine(status, line) {
@@ -643,6 +649,18 @@ export function applyTrainingLine(status, line) {
             status.resumedFrom = [fields.stage, fields.checkpoint].filter(Boolean).join(" ") || null;
             if (fields.stage && fields.stage !== "QUANTIZING")
                 status.phase = fields.stage;
+            break;
+        case "DEVICE":
+            status.device = {
+                cuda: fields.cuda === "1",
+                quantized: fields.quantized === "1",
+                gpu: fields.gpu ?? null,
+                vramGb: fields.vram ? Number(fields.vram) : null,
+                freeGb: fields.free ? Number(fields.free) : null,
+                bf16: fields.bf16 === undefined ? null : fields.bf16 === "1",
+                offloaded: Number(fields.offloaded ?? 0),
+                layers: Number(fields.layers ?? 0)
+            };
             break;
         case "ERROR":
             status.phase = "FAILED";
@@ -863,7 +881,8 @@ export class BielikTrainer {
             error: null,
             log: [],
             runDir: run.runDir,
-            resumedFrom: run.phase,
+            // Where it continues (the script names the checkpoint when it finds one), not "FAILED".
+            resumedFrom: resumeLabel(run.phase, saved.dataset),
             continuesFrom: saved.continuesFrom ?? null,
             baseFamily: saved.baseFamily ?? baseFamily(saved.settings),
             bielikVersion: saved.bielikVersion ?? bielikVersion(saved.settings)
@@ -885,6 +904,7 @@ export class BielikTrainer {
                     ...this.sources(),
                     outDir: path.join(runDir, "dataset"),
                     scope: trainingScope(settings),
+                    ...(settings.caseLawLimit !== undefined ? { maxCaseLaw: settings.caseLawLimit } : {}),
                     ...(from ? { learned: { fingerprints: learnedFingerprints(this.root, base), keys: learnedKeys(this.root, base), contents: learnedContents(this.root, base) } } : {})
                 });
             }

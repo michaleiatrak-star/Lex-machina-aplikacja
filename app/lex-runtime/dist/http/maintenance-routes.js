@@ -176,6 +176,8 @@ export function registerMaintenanceRoutes(app, dependencies) {
                     : trainingScope(saved),
             baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved),
             trainingMode: input.trainingMode === "REBUILD" || input.trainingMode === "NEW_ONLY" ? input.trainingMode : saved.trainingMode ?? "NEW_ONLY",
+            // Rulings in the set: 0 to 200 000 (the default when not given).
+            caseLawLimit: typeof input.caseLawLimit === "number" && Number.isFinite(input.caseLawLimit) ? Math.max(0, Math.min(200_000, Math.round(input.caseLawLimit))) : saved.caseLawLimit ?? 200_000,
             // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
             bielikVersion: (() => {
                 const installed = trainableBielikVersions();

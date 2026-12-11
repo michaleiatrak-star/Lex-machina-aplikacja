@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
@@ -66,6 +66,18 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(status).toMatchObject({ phase: "MERGING", step: 3, totalSteps: 15, loss: 2.8885, validLoss: 2.6654 });
     applyTrainingLine(status, "BIELIK_TRAIN:ERROR:code=TRAIN_QUANTIZE_MISSING");
     expect(status).toMatchObject({ phase: "FAILED", error: "TRAIN_QUANTIZE_MISSING" });
+  });
+
+  it("reads where the model was loaded and names the stage a failed run resumes in", () => {
+    const status = { phase: "TRAINING", step: 0, totalSteps: 0, loss: null, validLoss: null, log: [] } as unknown as TrainingStatus;
+    applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=1;quantized=1;gpu=NVIDIA GeForce RTX 3060;vram=12.0;free=10.9;bf16=1;offloaded=7;layers=44");
+    expect(status.device).toEqual({ cuda: true, quantized: true, gpu: "NVIDIA GeForce RTX 3060", vramGb: 12, freeGb: 10.9, bf16: true, offloaded: 7, layers: 44 });
+    applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=0;quantized=0;offloaded=0;layers=0");
+    expect(status.device).toMatchObject({ cuda: false, quantized: false, gpu: null, vramGb: null, bf16: null });
+    const dataset = { train: 1 } as never;
+    expect(resumeLabel("FAILED", dataset)).toBe("TRAINING");
+    expect(resumeLabel("CANCELLED", null)).toBe("DATASET");
+    expect(resumeLabel("MERGING", dataset)).toBe("MERGING");
   });
 
   it.skipIf(process.platform === "win32")("runs the training script, then exports the GGUF with a model-pack entry", async () => {

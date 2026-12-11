@@ -5463,6 +5463,8 @@ export type BielikTrainingSettings = {
   bielikVersion?: string;
   // NEW_ONLY: from the last run's adapter, only what it has not learned; REBUILD: a new adapter on the whole set.
   trainingMode?: "NEW_ONLY" | "REBUILD";
+  // Rulings in the set (default 200 000); fewer: a shorter training.
+  caseLawLimit?: number;
 };
 export type BielikTrainingCheck = {
   python: string | null;
@@ -5507,6 +5509,8 @@ export type BielikTrainingStatus = {
   continuesFrom?: string | null;
   // What the chosen base model already learned in finished runs.
   learned?: { examples: number; articles: number; acts: number; caseLaw: number; routing: number; runs: number; lastAt: string | null; adapterDir: string | null };
+  // Where the model was loaded: a card too small moves parts of it to RAM.
+  device?: { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; bf16: boolean | null; offloaded: number; layers: number } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";

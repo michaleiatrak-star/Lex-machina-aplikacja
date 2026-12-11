@@ -731,3 +731,4 @@ li.anomaly-error > strong {
 .bielik-training-status p,
 .bielik-training-export p { margin: 0.5rem 0 0; }
 .bielik-training-log { max-width: 100%; overflow-x: auto; font-size: 0.75rem; white-space: pre-wrap; }
+.bielik-training-status .bielik-training-warning { padding: 0.5rem 0.75rem; border: 1px solid var(--lm-l14); border-radius: var(--lx-radius-panel); background: var(--lm-s5); color: var(--lm-t14); font-size: var(--lx-text-meta); }
