@@ -29,6 +29,7 @@
     "validate:g19-live": "tsx src/validate-g19-live.ts",
     "test": "vitest run",
     "benchmark:session": "tsx src/benchmark-session-quality.ts",
+    "train:routing": "python3 -I tests/fixtures/build-routing-materials-50k.py && tsx src/train-routing-classifier.ts",
     "benchmark:chat-paths": "LEX_CHAT_BENCH=1 vitest run tests/chat-paths.test.ts",
     "validate:g20": "tsx src/validate-g20.ts",
     "validate:g20-live": "tsx src/validate-g20-live.ts",

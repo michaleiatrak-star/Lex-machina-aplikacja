@@ -340,46 +340,67 @@ def stages(split, target):
                     "label": {"form": form, "skill": sk, "pipeline": pipe, "class": klass}, "why": why})
     return out
 
-OUT.mkdir(exist_ok=True)
-compact = {}
-VARIANT_TEXTS = {}
-for split in ("train", "test"):
-    # Szablony ręczne (pierwsze przypadki) i korpus kombinatoryczny do 20 000 / 2 000.
-    rows = build(split)
-    if split == "train":
-        rows = rows + stages(split, 3000)
-        rows = rows + big(split, 20000 - len(rows))
-        TRAIN_MESSAGES = {r["message"] for r in rows}
-    else:
-        # The test part shares no message with the training part.
-        rows = [r for r in rows if r["message"] not in TRAIN_MESSAGES]
-        extra = [r for r in big(split, 4000) if r["message"] not in TRAIN_MESSAGES]
-        rows = (rows + stages(split, 400) + extra)[:2000]
-    for n, r in enumerate(rows, 1):
-        r["id"] = n
-    with open(OUT / f"{split}.jsonl", "w", encoding="utf-8") as f:
-        for r in rows:
-            f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    print(split, len(rows))
-    names = {d["name"]: d["text"] for r in rows for d in r["materials"]}
-    texts = {}
-    def key(d):
-        k = d["name"][:-4]
-        if d["text"] != DOCS[k]:
-            k = f"{k}#{zlib.crc32(d["text"].encode()) % 100000}"
-            texts[k] = d["text"]
-        return k
-    compact[split] = [[r["id"], r["message"], r["variant"], [key(d) for d in r["materials"]], r["label"]["class"], r.get("stage", "")] for r in rows]
-    VARIANT_TEXTS.update(texts)
+def corpus_v1():
+    """Korpus v1 (20 000 / 2 000) w tej samej kolejności losowania co zapis poniżej."""
+    random.seed(20261210)
+    out = {}
+    for split in ("train", "test"):
+        rows = build(split)
+        if split == "train":
+            rows = rows + stages(split, 3000)
+            rows = rows + big(split, 20000 - len(rows))
+            train_messages = {r["message"] for r in rows}
+        else:
+            rows = [r for r in rows if r["message"] not in train_messages]
+            extra = [r for r in big(split, 4000) if r["message"] not in train_messages]
+            rows = (rows + stages(split, 400) + extra)[:2000]
+        for n, r in enumerate(rows, 1):
+            r["id"] = n
+        out[split] = rows
+    return out
 
-# The corpus inside the runtime (the installer ships dist/ only): documents once, cases by reference.
-TS = pathlib.Path(__file__).parent.parent.parent / "src" / "routing-corpus-data.ts"
-TS.write_text(
-    "// Wygenerowane przez tests/fixtures/build-routing-materials.py; nie edytuj ręcznie.\n"
-    "// Korpus routingu z plikami: [id, wiadomość, wariant, dokumenty, klasa, etap procesu].\n"
-    f"export const ROUTING_DOCS: Record<string, string> = {json.dumps({**DOCS, **VARIANT_TEXTS}, ensure_ascii=False, indent=1)};\n"
-    f"export const ROUTING_LABELS: Record<string, [string, string | null, string | null, string]> = {json.dumps({**{k: list(v) for k, v in LABELS.items()}, **{f"ETAP:{k}": [*v, "odpowiedź lub polecenie w trakcie etapu: proces trwa dalej"] for k, v in STAY_LABEL.items()}, **{f"ZMIANA:{c}": list(LABELS[c]) for _, _, c in CHANGE}}, ensure_ascii=False, indent=1)};\n"
-    f"export const ROUTING_TRAIN: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['train'], ensure_ascii=False)};\n"
-    f"export const ROUTING_TEST: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['test'], ensure_ascii=False)};\n",
-    encoding="utf-8")
-print("ts", TS.stat().st_size)
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    compact = {}
+    VARIANT_TEXTS = {}
+    for split in ("train", "test"):
+        # Szablony ręczne (pierwsze przypadki) i korpus kombinatoryczny do 20 000 / 2 000.
+        rows = build(split)
+        if split == "train":
+            rows = rows + stages(split, 3000)
+            rows = rows + big(split, 20000 - len(rows))
+            TRAIN_MESSAGES = {r["message"] for r in rows}
+        else:
+            # The test part shares no message with the training part.
+            rows = [r for r in rows if r["message"] not in TRAIN_MESSAGES]
+            extra = [r for r in big(split, 4000) if r["message"] not in TRAIN_MESSAGES]
+            rows = (rows + stages(split, 400) + extra)[:2000]
+        for n, r in enumerate(rows, 1):
+            r["id"] = n
+        with open(OUT / f"{split}.jsonl", "w", encoding="utf-8") as f:
+            for r in rows:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        print(split, len(rows))
+        names = {d["name"]: d["text"] for r in rows for d in r["materials"]}
+        texts = {}
+        def key(d):
+            k = d["name"][:-4]
+            if d["text"] != DOCS[k]:
+                k = f"{k}#{zlib.crc32(d["text"].encode()) % 100000}"
+                texts[k] = d["text"]
+            return k
+        compact[split] = [[r["id"], r["message"], r["variant"], [key(d) for d in r["materials"]], r["label"]["class"], r.get("stage", "")] for r in rows]
+        VARIANT_TEXTS.update(texts)
+
+    # The corpus inside the runtime (the installer ships dist/ only): documents once, cases by reference.
+    TS = pathlib.Path(__file__).parent.parent.parent / "src" / "routing-corpus-data.ts"
+    TS.write_text(
+        "// Wygenerowane przez tests/fixtures/build-routing-materials.py; nie edytuj ręcznie.\n"
+        "// Korpus routingu z plikami: [id, wiadomość, wariant, dokumenty, klasa, etap procesu].\n"
+        f"export const ROUTING_DOCS: Record<string, string> = {json.dumps({**DOCS, **VARIANT_TEXTS}, ensure_ascii=False, indent=1)};\n"
+        f"export const ROUTING_LABELS: Record<string, [string, string | null, string | null, string]> = {json.dumps({**{k: list(v) for k, v in LABELS.items()}, **{f"ETAP:{k}": [*v, "odpowiedź lub polecenie w trakcie etapu: proces trwa dalej"] for k, v in STAY_LABEL.items()}, **{f"ZMIANA:{c}": list(LABELS[c]) for _, _, c in CHANGE}}, ensure_ascii=False, indent=1)};\n"
+        f"export const ROUTING_TRAIN: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['train'], ensure_ascii=False)};\n"
+        f"export const ROUTING_TEST: Array<[number, string, string, string[], string, string]> = {json.dumps(compact['test'], ensure_ascii=False)};\n",
+        encoding="utf-8")
+    print("ts", TS.stat().st_size)

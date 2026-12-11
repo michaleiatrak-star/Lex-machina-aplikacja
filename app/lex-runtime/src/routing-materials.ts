@@ -8,7 +8,13 @@ import { asksToDraft } from "./skill-schema-catalog.js";
  * the form (a question answered plainly or work led by a skill), the executive skill and the
  * pipeline of a court pleading (staged, or the redaction of a finished one).
  */
-export type MaterialsRoute = { form: "PROSTA" | "PELNA"; skill: string | null; pipeline: "ETAPOWY" | "REDAKCJA" | null };
+export type MaterialsRoute = {
+  form: "PROSTA" | "PELNA";
+  skill: string | null;
+  pipeline: "ETAPOWY" | "REDAKCJA" | null;
+  /** Who changed the patterns' route of a live turn: the local model or the learned classifier. */
+  by?: "BIELIK" | "UCZONY";
+};
 export type MaterialsCase = {
   id: number;
   message: string;

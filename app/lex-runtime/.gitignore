@@ -1,1 +1,2 @@
 tests/fixtures/routing-materials/*.jsonl
+tests/fixtures/routing-materials-v2/*.jsonl

@@ -1,4 +1,6 @@
-import { modelRoute } from "./model-routing.js";
+import { modelRoute, readRoutingSettings } from "./model-routing.js";
+import { patternMaterialsRoute } from "./routing-materials.js";
+import { learnedRoute } from "./routing-learned.js";
 import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
 import { recordTurnUsage } from "./usage-log.js";
@@ -989,8 +991,19 @@ export class SafeSessionExecutor {
         const materials = attachments
             .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
             .map((attachment) => ({ ...(attachment.fileName ? { name: attachment.fileName } : {}), text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 2_000) }));
-        const result = await modelRoute(this.providers, message, materials);
-        return result.route;
+        if (readRoutingSettings().mode === "BIELIK") {
+            const result = await modelRoute(this.providers, message, materials);
+            if (result.route)
+                return { ...result.route, by: "BIELIK" };
+        }
+        // Programmatic routing: the patterns' route with the files, corrected by the learned classifier
+        // where it is sure and the turn is within what it learned from (short request, not a kazus).
+        const patterns = patternMaterialsRoute(message, materials, (text) => {
+            const skills = this.executiveSkillsWithMaterials(text, attachments);
+            return skills[0] ? { primary: skills[0] } : null;
+        });
+        const learned = learnedRoute(message, materials, patterns);
+        return learned?.changed ? { ...learned.route, by: "UCZONY" } : null;
     }
     executiveSkillsWithMaterials(message, attachments) {
         const query = /[ąćęłńóśźż]/iu.test(message) ? message : restoreAccents(message, this.accentMap());
@@ -2964,16 +2977,17 @@ export class SafeSessionExecutor {
             // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
             if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
                 const byModel = request.modelRoute;
-                audit.record("gate", "ROUTING_MODEL", "OK", { detail: `model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
+                const who = byModel.by === "UCZONY" ? "routing programowy (uczony)" : "routing Bielika";
+                audit.record("gate", "ROUTING_MODEL", "OK", { detail: `by=${byModel.by ?? "BIELIK"};model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
                 if (byModel.form === "PROSTA") {
                     if (taskRoute)
-                        step("SKILLS", `routing Bielika: pytanie w prostej formie (wzorce: ${taskRoute.primary})`);
+                        step("SKILLS", `${who}: pytanie w prostej formie (wzorce: ${taskRoute.primary})`);
                     taskRoute = null;
                 }
                 else if (byModel.skill && this.registry.get(byModel.skill)) {
                     if (byModel.skill !== taskRoute?.primary)
-                        step("SKILLS", `routing Bielika: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
-                    taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: "routing modelu lokalnego (Bielik)" };
+                        step("SKILLS", `${who}: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
+                    taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: byModel.by === "UCZONY" ? "routing programowy (klasyfikator uczony)" : "routing modelu lokalnego (Bielik)" };
                 }
             }
             else if (!request.model.startsWith("local/") && !taskRoute?.reason.startsWith("kontynuacja")) {

@@ -196,7 +196,8 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.post("/api/developer/routing/benchmark", async (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        const limit = Math.max(1, Math.min(Number(req.body?.limit) || 400, 400));
+        // The whole test part (1 000) for the patterns; the local model 400 by default (a call per case).
+        const limit = Math.max(1, Math.min(Number(req.body?.limit) || (req.body?.router === "PATTERNS" ? 1000 : 400), 1000));
         const cases = sampleEvenly(routingCorpus("test"), limit);
         if (req.body?.router === "PATTERNS") {
             const patterns = dependencies.patternRoute;

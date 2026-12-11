@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { trainingRoot, type TrainingExample } from "./bielik-training.js";
 import { classifyDocument } from "./document-kind.js";
-import { ROUTING_DOCS, ROUTING_LABELS, ROUTING_TEST, ROUTING_TRAIN } from "./routing-corpus-data.js";
+import { ROUTING_DOCS, ROUTING_LABELS, ROUTING_TEST } from "./routing-corpus-data.js";
+import { ROUTING_TRAIN_PACKED } from "./routing-corpus-train.js";
 import type { ProviderGateway } from "./providers/gateway.js";
 import { sameRoute, type MaterialsCase, type MaterialsRoute } from "./routing-materials.js";
 
@@ -121,13 +123,25 @@ export async function modelRoute(
   }
 }
 
-/** The labeled corpus shipped with the runtime (routing-corpus-data.ts, built from tests/fixtures). */
-export function routingCorpus(split: "train" | "test"): MaterialsCase[] {
-  return (split === "train" ? ROUTING_TRAIN : ROUTING_TEST).map(([id, message, variant, docs, label, stage]) => {
+type CompactCase = [number, string, string, string[], string, string];
+let unpacked: { train: CompactCase[]; testV1: CompactCase[] } | null = null;
+/** The training part (70 000) and the former test v1, unpacked on first use (training, not server start). */
+function packedCorpus(): { train: CompactCase[]; testV1: CompactCase[] } {
+  unpacked ??= JSON.parse(gunzipSync(Buffer.from(ROUTING_TRAIN_PACKED, "base64")).toString("utf8")) as { train: CompactCase[]; testV1: CompactCase[] };
+  return unpacked;
+}
+
+/**
+ * The labeled corpus shipped with the runtime (build-routing-materials-50k.py): "train" 70 000,
+ * "test" 1 000 new requests and matters with documents, "testV1" the former 2 000 test (the patterns
+ * were tuned on it, so a regression check, not a measure).
+ */
+export function routingCorpus(split: "train" | "test" | "testV1"): MaterialsCase[] {
+  return (split === "train" ? packedCorpus().train : split === "testV1" ? packedCorpus().testV1 : (ROUTING_TEST as CompactCase[])).map(([id, message, variant, docs, label, stage]) => {
     const [form, skill, pipeline, why] = ROUTING_LABELS[label]!;
     return {
       id, message, variant, ...(stage ? { stage } : {}),
-      materials: docs.map((name) => ({ name: `${name}.txt`, text: ROUTING_DOCS[name] ?? "" })),
+      materials: docs.map((name) => ({ name: `${name.split("#")[0]}.txt`, text: ROUTING_DOCS[name] ?? "" })),
       label: { form: form as MaterialsRoute["form"], skill, pipeline: pipeline as MaterialsRoute["pipeline"], class: label },
       why
     };

@@ -56,7 +56,7 @@ describe("Bielik routing matters and skills: training data", () => {
     // By default routing also brings the corpus of requests with files (model-routing.ts).
     const both = await buildTrainingDataset({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), outDir: path.join(root, "d"), rag: false, routing: true, routingExamples });
     expect(both.sources.routing).toBeGreaterThan(40);
-  });
+  }, 60_000); // the whole dataset: 70 000 routing examples with files (2026-12-11)
 });
 
 describe("Bielik routing: measurement on held-out cases", () => {
@@ -175,5 +175,5 @@ printf 'GGUF' > "$OUT/bielik-lex.Q4_K_M.gguf"
     expect(lines[1]).toContain(`--out ${runDir}`);
     expect(lines[1]).toContain("--max-length 4096");
     await expect(again.resume()).rejects.toThrow("TRAIN_NOTHING_TO_RESUME");
-  });
+  }, 60_000); // the whole dataset: 70 000 routing examples with files (2026-12-11)
 });

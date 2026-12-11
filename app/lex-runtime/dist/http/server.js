@@ -1,5 +1,6 @@
 import { setRoutingModel } from "../model-routing.js";
 import { patternMaterialsRoute } from "../routing-materials.js";
+import { learnedRoute } from "../routing-learned.js";
 import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
@@ -758,11 +759,15 @@ export async function startLocalServer(options) {
         ocrAcceleration,
         transcriptionAcceleration,
         routingGateway: providerGateway,
-        // The patterns' route as the session applies it: the routing table's task decision for the files.
-        patternRoute: (message, materials, stage) => patternMaterialsRoute(message, materials, (text) => {
-            const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
-            return skills[0] ? { primary: skills[0] } : null;
-        }, stage),
+        // The programmatic route as the session applies it: the routing table's task decision for the
+        // files, corrected by the learned classifier (routing-learned.ts).
+        patternRoute: (message, materials, stage) => {
+            const patterns = patternMaterialsRoute(message, materials, (text) => {
+                const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
+                return skills[0] ? { primary: skills[0] } : null;
+            }, stage);
+            return learnedRoute(message, materials, patterns, stage)?.route ?? patterns;
+        },
         routingTrainingExamples: () => routingTrainingExamples(registry, readRoutingCases().filter((item) => !item.holdout)),
         routingEvaluator: new BielikRoutingEvaluator(async (query, model) => (await new ModelAutoRouter(registry, providerGateway).resolve({ query, provider: "openai", model })).decision)
     });

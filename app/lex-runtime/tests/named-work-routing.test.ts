@@ -27,6 +27,6 @@ describe("polecenie ważniejsze niż rodzaj plików (2026-12-11)", () => {
     const all = routingCorpus("test");
     const sample = sampleEvenly(all, 400);
     expect(sample).toHaveLength(400);
-    expect(sample.at(-1)!.id).toBeGreaterThan(all[1900]!.id);
+    expect(sample.at(-1)!.id).toBeGreaterThan(all[900]!.id);
   });
 });
