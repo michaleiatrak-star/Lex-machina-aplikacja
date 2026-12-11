@@ -332,6 +332,19 @@ export function registerMaintenanceRoutes(
     if (!requireAdmin(req, res, authService)) return;
     res.json({ weights: trainer.weights() });
   });
+  // Old training runs: what removing them frees, and the removal (user 2026-12-11).
+  app.get("/api/developer/bielik-training/old-runs", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    res.json(trainer.oldRuns());
+  });
+  app.post("/api/developer/bielik-training/old-runs/remove", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    try {
+      res.json({ removed: trainer.removeOldRuns(), left: trainer.oldRuns() });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
   app.post("/api/developer/bielik-training/weights/remove", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
     const id = typeof (req.body as { id?: unknown } | undefined)?.id === "string" ? (req.body as { id: string }).id : "";

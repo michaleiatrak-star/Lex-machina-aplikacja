@@ -270,3 +270,31 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
     expect(pinned).toMatchObject({ version: LLAMA_CPP_TAG, url: LLAMA_CPP_WINDOWS_BIN.url, sha256: LLAMA_CPP_WINDOWS_BIN.sha256 });
   });
 });
+
+describe("old training runs (user 2026-12-11)", () => {
+  it("keeps the newest run whole and, of older ones, only the adapters a ledger continues from", async () => {
+    const { oldRuns } = await import("../src/bielik-training.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-runs-"));
+    const run = (name: string, files: string[]) => {
+      for (const file of ["state.json", ...files]) {
+        fs.mkdirSync(path.dirname(path.join(root, name, file)), { recursive: true });
+        fs.writeFileSync(path.join(root, name, file), "x".repeat(10));
+      }
+    };
+    run("2026-12-01T10-00-00-000Z", ["dataset/train.jsonl", "merged/model.safetensors", "lora/adapter.safetensors", "bielik-lex.Q4_K_M.gguf"]);
+    run("2026-12-02T10-00-00-000Z", ["dataset/train.jsonl", "checkpoints/checkpoint-5/a", "lora/adapter.safetensors", "lora.complete"]);
+    run("2026-12-03T10-00-00-000Z", ["dataset/train.jsonl", "bielik-lex.Q4_K_M.gguf"]);
+    fs.mkdirSync(path.join(root, "learned"));
+    fs.writeFileSync(path.join(root, "learned", "law.json"), JSON.stringify({ adapterDir: path.join(root, "2026-12-02T10-00-00-000Z", "lora") }));
+    fs.mkdirSync(path.join(root, "models", "Bielik-11B-v3.2-Instruct"), { recursive: true });
+    const found = oldRuns(root);
+    expect(found.runs).toBe(2);
+    expect(found.bytes).toBe(5 * 10 + 2 * 10); // the first whole (with its state), of the second its set and checkpoint
+    for (const item of found.paths) fs.rmSync(item, { recursive: true, force: true });
+    expect(fs.existsSync(path.join(root, "2026-12-01T10-00-00-000Z"))).toBe(false);
+    expect(fs.readdirSync(path.join(root, "2026-12-02T10-00-00-000Z")).sort()).toEqual(["lora", "lora.complete", "state.json"]);
+    expect(fs.readdirSync(path.join(root, "2026-12-03T10-00-00-000Z")).sort()).toEqual(["bielik-lex.Q4_K_M.gguf", "dataset", "state.json"]);
+    expect(fs.existsSync(path.join(root, "models", "Bielik-11B-v3.2-Instruct"))).toBe(true);
+    expect(oldRuns(root).runs).toBe(0);
+  });
+});

@@ -3839,5 +3839,9 @@
  "Przebudowa od wag bazowych: przybyło nieaktualnych przepisów (zmienione i uchylone artykuły ponad próg).": "Rebuild from the base weights: outdated provisions piled up (changed and repealed articles above the threshold).",
  "Kanon orzeczeń (uczony zawsze): {count}.": "Canon of rulings (always learned): {count}.",
  "(niekompletne: {done} z {total} plików wag)": "(incomplete: {done} of {total} weight files)",
- "+ {size} GB części w trakcie pobierania albo pozostałych po przerwanym (usuwane po pobraniu całości)": "+ {size} GB of parts being downloaded or left by an interrupted download (removed once all is downloaded)"
+ "+ {size} GB części w trakcie pobierania albo pozostałych po przerwanym (usuwane po pobraniu całości)": "+ {size} GB of parts being downloaded or left by an interrupted download (removed once all is downloaded)",
+ "Usunąć stare przebiegi treningu ({runs}, {size} GB)? Zostaje najnowszy przebieg i wyniki, od których trening idzie dalej.": "Remove old training runs ({runs}, {size} GB)? The newest run and the results training continues from are kept.",
+ "Stare przebiegi treningu: {runs}, {size} GB (zbiory uczące, zapisy postępu, poprzednie modele).": "Old training runs: {runs}, {size} GB (training sets, saved progress, previous models).",
+ "Po każdym ukończonym treningu aplikacja sama usuwa starsze przebiegi. Zostaje najnowszy przebieg (jego model albo etap do wznowienia) i z wcześniejszych tylko wynik, od którego trening idzie dalej w trybie „Tylko nowe”.": "After each finished training the application removes older runs itself. The newest run (its model or the stage to resume) is kept, and of earlier ones only the result training continues from in the “New only” mode.",
+ "Usuń stare przebiegi": "Remove old runs"
 }

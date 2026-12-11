@@ -493,6 +493,45 @@ export function missingWeights(dir) {
     return [...shards, "tokenizer_config.json"].filter((name) => !present(name));
 }
 const weightsComplete = (dir) => missingWeights(dir).length === 0;
+export function oldRuns(root) {
+    const out = { runs: 0, bytes: 0, paths: [] };
+    let names;
+    try {
+        names = fs
+            .readdirSync(root, { withFileTypes: true })
+            .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "state.json")))
+            .map((entry) => entry.name)
+            .sort();
+    }
+    catch {
+        return out;
+    }
+    const adapters = new Set();
+    try {
+        for (const file of fs.readdirSync(path.join(root, "learned")).filter((name) => name.endsWith(".json"))) {
+            const meta = JSON.parse(fs.readFileSync(path.join(root, "learned", file), "utf8"));
+            if (meta.adapterDir)
+                adapters.add(path.resolve(meta.adapterDir));
+        }
+    }
+    catch {
+        // no ledger yet: nothing continues from an older run
+    }
+    for (const name of names.slice(0, -1)) {
+        const run = path.join(root, name);
+        const kept = [...adapters].filter((dir) => path.dirname(dir) === path.resolve(run)).map((dir) => path.basename(dir));
+        const keep = new Set(["state.json", ...kept, ...kept.map((dir) => `${dir}.complete`)]);
+        const doomed = kept.length ? fs.readdirSync(run).filter((entry) => !keep.has(entry)).map((entry) => path.join(run, entry)) : [run];
+        if (!doomed.length)
+            continue;
+        out.runs += 1;
+        for (const item of doomed) {
+            out.bytes += fs.statSync(item).isDirectory() ? folderSize(item) : fs.statSync(item).size;
+            out.paths.push(item);
+        }
+    }
+    return out;
+}
 /** The shards the index names and how many are there (model.safetensors alone without an index). */
 function weightParts(dir) {
     const missing = missingWeights(dir);
@@ -832,6 +871,20 @@ export class BielikTrainer {
     preparation() {
         return { ...this.prep, log: [...this.prep.log] };
     }
+    /** What removing the old runs would free (Settings shows it before the button). */
+    oldRuns() {
+        const found = oldRuns(this.root);
+        return { runs: found.runs, bytes: found.bytes };
+    }
+    /** Removes the old runs but the adapters training continues from; not while anything runs. */
+    removeOldRuns() {
+        if (this.prep.running || this.running() || this.checking)
+            throw new Error("TRAIN_ALREADY_RUNNING");
+        const found = oldRuns(this.root);
+        for (const item of found.paths)
+            fs.rmSync(item, { recursive: true, force: true });
+        return { runs: found.runs, bytes: found.bytes };
+    }
     /** The downloaded base weights (Settings: remove what is no longer needed). */
     weights() {
         return downloadedWeights(this.root, this.env);
@@ -1087,6 +1140,17 @@ export class BielikTrainer {
                     // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
                     // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
                     recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
+                    // A finished run: the older ones are no longer needed but for the adapters training continues from.
+                    try {
+                        const freed = oldRuns(this.root);
+                        for (const item of freed.paths)
+                            fs.rmSync(item, { recursive: true, force: true });
+                        if (freed.runs)
+                            this.state.log = [...this.state.log, `Usunięto stare przebiegi: ${freed.runs}, zwolniono ${(freed.bytes / 1024 ** 3).toFixed(1)} GB.`].slice(-40);
+                    }
+                    catch {
+                        // a file in use: the next finished run or the button removes it
+                    }
                 }
                 catch (error) {
                     this.state.phase = "FAILED";

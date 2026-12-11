@@ -5585,6 +5585,13 @@ export type BielikTrainingWeights = { id: string; repo: string; path: string; si
 export function getBielikTrainingWeights(): Promise<{ weights: BielikTrainingWeights[] }> {
   return json("/api/developer/bielik-training/weights");
 }
+export type BielikOldRuns = { runs: number; bytes: number };
+export function getBielikOldRuns(): Promise<BielikOldRuns> {
+  return json("/api/developer/bielik-training/old-runs");
+}
+export function removeBielikOldRuns(): Promise<{ removed: BielikOldRuns; left: BielikOldRuns }> {
+  return json("/api/developer/bielik-training/old-runs/remove", { method: "POST", body: "{}" });
+}
 export function removeBielikTrainingWeights(id: string): Promise<{ weights: BielikTrainingWeights[] }> {
   return json("/api/developer/bielik-training/weights/remove", { method: "POST", body: JSON.stringify({ id }) });
 }

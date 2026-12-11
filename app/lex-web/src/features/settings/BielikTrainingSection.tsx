@@ -12,6 +12,9 @@ import {
   exportBielikTraining,
   getBielikTraining,
   getBielikTrainingWeights,
+  getBielikOldRuns,
+  removeBielikOldRuns,
+  type BielikOldRuns,
   removeBielikTrainingWeights,
   type BielikTrainingWeights,
   installTrainedBielik,
@@ -140,7 +143,11 @@ export function BielikTrainingSection() {
   const problem = (code: string, packages: string[] = []) => problemText(code, packages, baseOf(settings));
   const [bielikVersions, setBielikVersions] = useState<string[]>(["3.0"]);
   const [weights, setWeights] = useState<BielikTrainingWeights[] | null>(null);
-  const loadWeights = () => void getBielikTrainingWeights().then((next) => setWeights(next.weights)).catch(() => undefined);
+  const [oldRuns, setOldRuns] = useState<BielikOldRuns | null>(null);
+  const loadWeights = () => {
+    void getBielikTrainingWeights().then((next) => setWeights(next.weights)).catch(() => undefined);
+    void getBielikOldRuns().then(setOldRuns).catch(() => undefined);
+  };
   const [hfToken, setHfToken] = useState("");
   const autoPrepared = useRef(false);
 
@@ -261,6 +268,23 @@ export function BielikTrainingSection() {
     setEditing(null);
     setCheck(null);
     return true;
+  }
+
+  // Old runs removed, but the adapters training continues from, after a confirmation (user 2026-12-11).
+  async function removeOldRuns(): Promise<void> {
+    if (!oldRuns) return;
+    const size = (oldRuns.bytes / 1024 ** 3).toFixed(1);
+    if (!window.confirm(t("Usunąć stare przebiegi treningu ({runs}, {size} GB)? Zostaje najnowszy przebieg i wyniki, od których trening idzie dalej.", { runs: oldRuns.runs, size }))) return;
+    setBusy(true);
+    setError("");
+    try {
+      setOldRuns((await removeBielikOldRuns()).left);
+    } catch (failure) {
+      fail(failure);
+      loadWeights();
+    } finally {
+      setBusy(false);
+    }
   }
 
   // Downloaded weights removed one by one, after a confirmation (user 2026-12-11).
@@ -609,6 +633,17 @@ export function BielikTrainingSection() {
             ))}
           </ul>
         </div>
+      ) : null}
+      {oldRuns && oldRuns.runs > 0 ? (
+        <p className="rag-location-size">
+          {t("Stare przebiegi treningu: {runs}, {size} GB (zbiory uczące, zapisy postępu, poprzednie modele).", { runs: oldRuns.runs, size: (oldRuns.bytes / 1024 ** 3).toFixed(1) })}
+          <InfoTip>
+            {t("Po każdym ukończonym treningu aplikacja sama usuwa starsze przebiegi. Zostaje najnowszy przebieg (jego model albo etap do wznowienia) i z wcześniejszych tylko wynik, od którego trening idzie dalej w trybie „Tylko nowe”.")}
+          </InfoTip>{" "}
+          <Button type="button" disabled={busy || running || Boolean(preparation?.running)} onClick={() => void removeOldRuns()}>
+            {t("Usuń stare przebiegi")}
+          </Button>
+        </p>
       ) : null}
 
       {preparation && (preparation.running || preparation.error) ? (

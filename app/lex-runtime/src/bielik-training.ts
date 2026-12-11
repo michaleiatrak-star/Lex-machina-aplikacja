@@ -697,6 +697,50 @@ export function missingWeights(dir: string): string[] {
 
 const weightsComplete = (dir: string) => missingWeights(dir).length === 0;
 
+/**
+ * Old training runs (user 2026-12-11: "aplikacja nie usuwa starych przebiegow ... zrob to"): every run
+ * keeps its set, checkpoints, a GGUF and, when cut off while merging, a full-size merged model. Kept:
+ * the newest run whole (its model, or the stage it resumes from) and in older runs only the adapters
+ * the ledgers name (where "tylko nowe" continues, one per base and track). The rest goes.
+ */
+export type RunsCleanup = { runs: number; bytes: number; paths: string[] };
+
+export function oldRuns(root: string): RunsCleanup {
+  const out: RunsCleanup = { runs: 0, bytes: 0, paths: [] };
+  let names: string[];
+  try {
+    names = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, "state.json")))
+      .map((entry) => entry.name)
+      .sort();
+  } catch {
+    return out;
+  }
+  const adapters = new Set<string>();
+  try {
+    for (const file of fs.readdirSync(path.join(root, "learned")).filter((name) => name.endsWith(".json"))) {
+      const meta = JSON.parse(fs.readFileSync(path.join(root, "learned", file), "utf8")) as { adapterDir?: string | null };
+      if (meta.adapterDir) adapters.add(path.resolve(meta.adapterDir));
+    }
+  } catch {
+    // no ledger yet: nothing continues from an older run
+  }
+  for (const name of names.slice(0, -1)) {
+    const run = path.join(root, name);
+    const kept = [...adapters].filter((dir) => path.dirname(dir) === path.resolve(run)).map((dir) => path.basename(dir));
+    const keep = new Set(["state.json", ...kept, ...kept.map((dir) => `${dir}.complete`)]);
+    const doomed = kept.length ? fs.readdirSync(run).filter((entry) => !keep.has(entry)).map((entry) => path.join(run, entry)) : [run];
+    if (!doomed.length) continue;
+    out.runs += 1;
+    for (const item of doomed) {
+      out.bytes += fs.statSync(item).isDirectory() ? folderSize(item) : fs.statSync(item).size;
+      out.paths.push(item);
+    }
+  }
+  return out;
+}
+
 /** Weights of a trainable base downloaded by the application (models/ or the Hugging Face cache). */
 export type DownloadedWeights = {
   id: string;
@@ -1039,6 +1083,20 @@ export class BielikTrainer {
     return { ...this.prep, log: [...this.prep.log] };
   }
 
+  /** What removing the old runs would free (Settings shows it before the button). */
+  oldRuns(): { runs: number; bytes: number } {
+    const found = oldRuns(this.root);
+    return { runs: found.runs, bytes: found.bytes };
+  }
+
+  /** Removes the old runs but the adapters training continues from; not while anything runs. */
+  removeOldRuns(): { runs: number; bytes: number } {
+    if (this.prep.running || this.running() || this.checking) throw new Error("TRAIN_ALREADY_RUNNING");
+    const found = oldRuns(this.root);
+    for (const item of found.paths) fs.rmSync(item, { recursive: true, force: true });
+    return { runs: found.runs, bytes: found.bytes };
+  }
+
   /** The downloaded base weights (Settings: remove what is no longer needed). */
   weights(): DownloadedWeights[] {
     return downloadedWeights(this.root, this.env);
@@ -1286,6 +1344,14 @@ export class BielikTrainer {
           // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
           // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
           recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
+          // A finished run: the older ones are no longer needed but for the adapters training continues from.
+          try {
+            const freed = oldRuns(this.root);
+            for (const item of freed.paths) fs.rmSync(item, { recursive: true, force: true });
+            if (freed.runs) this.state.log = [...this.state.log, `Usunięto stare przebiegi: ${freed.runs}, zwolniono ${(freed.bytes / 1024 ** 3).toFixed(1)} GB.`].slice(-40);
+          } catch {
+            // a file in use: the next finished run or the button removes it
+          }
         } catch (error) {
           this.state.phase = "FAILED";
           this.state.error = error instanceof Error ? error.message : String(error);
