@@ -190,7 +190,7 @@ export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "t
 
 export type CoreLawChange = {
   at: string;
-  kind: "CONSOLIDATED" | "AMENDMENT" | "ADDED" | "REMOVED";
+  kind: "CONSOLIDATED" | "AMENDMENT" | "ADDED" | "REMOVED" | "REPEALED";
   actEli: string;
   eli: string;
   title: string | null;
@@ -781,7 +781,30 @@ type ActState = {
   retryAt?: string | null;
   // Trwały brak tekstu w ELI (nie awaria): opis przyczyny.
   unavailable?: string | null;
+  // The act's history in ELI from its promulgation (relations of the act itself, not of its t.j.):
+  // every amending act, every consolidated text, the acts that repealed it (user 2026-12-11).
+  history?: ActHistory;
+  // Repealed in ELI ("Akty uchylające"): by which act and from when; a newer act under another name.
+  repealedBy?: Array<{ eli: string; title: string | null; date: string | null }>;
 };
+
+export type ActHistory = {
+  checkedAt: string;
+  amendments: Array<{ eli: string; title: string | null; date: string | null; promulgation: string | null }>;
+  consolidated: Array<{ eli: string; promulgation: string | null }>;
+  repealedBy: Array<{ eli: string; title: string | null; date: string | null }>;
+};
+
+/** The history of an act from its own ELI references (exported for tests). */
+export function actHistory(references: unknown, at: string): ActHistory {
+  const byOrder = <T extends { eli: string }>(items: T[]) => items.sort((a, b) => { const [ay, ap] = eliOrder(a.eli); const [by, bp] = eliOrder(b.eli); return ay - by || ap - bp; });
+  return {
+    checkedAt: at,
+    amendments: byOrder(eliLinks(references, (key) => /^Akty zmieniające$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, date: link.date, promulgation: link.promulgation }))),
+    consolidated: byOrder(eliLinks(references, (key) => /^Inf\. o tekście jednolitym$/i.test(key)).map((link) => ({ eli: link.eli, promulgation: link.promulgation }))),
+    repealedBy: byOrder(eliLinks(references, (key) => /^Akty uchylające$/i.test(key)).map((link) => ({ eli: link.eli, title: link.title, date: link.date })))
+  };
+}
 
 type RefreshOptions = {
   // Check every consolidated text now, not only those due (daily).
@@ -1352,6 +1375,13 @@ export class CoreLawIndex {
     return [...byCurrent.values()];
   }
 
+  /** The act's history in ELI (amendments, consolidated texts, repeal) as last checked; null: not yet checked. */
+  history(eli: string): { history: ActHistory | null; repealedBy: NonNullable<ActState["repealedBy"]>; title: string | null; currentEli: string } | null {
+    const state = this.state.acts[eli];
+    if (!state) return null;
+    return { history: state.history ?? null, repealedBy: state.repealedBy ?? [], title: state.title, currentEli: state.currentEli ?? eli };
+  }
+
   /** The text to serve for a map act: its newest downloaded t.j. */
   currentRecord(eli: string): CoreActRecord | null {
     const current = this.state.acts[eli]?.currentEli ?? eli;
@@ -1670,6 +1700,8 @@ export class CoreLawIndex {
 
     let newer: CoreAmendment | null = null;
     const base = eliLinks(references, (key) => /jednolit\S* dla/i.test(key))[0];
+    // The act's own references (the base act's when the served text is a t.j.): its whole history.
+    let ownReferences: unknown = references;
     if (!base) {
       // Tekst aktu, nie t.j.: każdy t.j. jest nowszy, a do czasu jego ogłoszenia
       // nowelizacjami są akty zmieniające (inaczej kopia uchodziłaby za aktualną).
@@ -1696,6 +1728,7 @@ export class CoreLawIndex {
       const baseReferences = await (
         await this.get(`${ELI_API}/acts/${base.eli}/references`, "application/json", timeoutMs)
       ).json();
+      ownReferences = baseReferences;
       // ELI's "Nowelizacje po tekście jednolitym" (read above) is not kept in step with the base act's
       // "Akty zmieniające" (k.p.c. DU/2026/468: 2 of 5, jamarpl21/prawo-pl-eli api.md): the base act's
       // amending acts published after the served t.j. are added.
@@ -1734,6 +1767,26 @@ export class CoreLawIndex {
             .map((link) => ({ eli: link.eli, title: link.title, from: link.date! }))
         : [];
     }
+
+    // History and repeal: a repealed act is no law in force, its successor (often under another name)
+    // goes to the copy, and training teaches the old act's provisions as repealed (bielik-training.ts).
+    state.history = actHistory(ownReferences, new Date(this.now()).toISOString());
+    const repeals = state.history.repealedBy;
+    const today0 = todayWarsaw(this.now());
+    const inForce = repeals.filter((item) => !item.date || item.date <= today0);
+    if (repeals.length && JSON.stringify(state.repealedBy ?? []) !== JSON.stringify(repeals)) {
+      const known0 = new Set((state.repealedBy ?? []).map((item) => item.eli));
+      state.repealedBy = repeals;
+      for (const item of repeals) {
+        if (known0.has(item.eli)) continue;
+        this.logChange({ kind: "REPEALED", actEli: ref.eli, eli: item.eli, title: item.title });
+        if (apply && !this.record(item.eli)) {
+          await this.pause();
+          await this.store(item.eli).catch(() => undefined);
+        }
+      }
+    }
+    if (inForce.length && !/uchyl|nieobowi|wygas/i.test(state.status ?? "")) state.status = `uchylony (${inForce.map((item) => `${item.eli}${item.date ? ` z dniem ${item.date}` : ""}`).join("; ")})`;
 
     // The amending acts in vacatio legis: their text in the copy too, as for the amendments
     // after the t.j., so a provision none of them touches is verified from the copy

@@ -3762,5 +3762,16 @@
   "Nie udało się odczytać sesji z okna źródła — otwórz je ponownie.": "Could not read the session from the source's window — open it again.",
   "Zapisano: {path}": "Saved: {path}",
   "Anulowano zapis.": "Saving cancelled.",
-  "Paczka orzeczeń": "Case-law package"
+  "Paczka orzeczeń": "Case-law package",
+  "Nic nowego do nauki: model zna już wszystkie przykłady zbioru. Gdy pojawią się nowe akty lub zmiany przepisów, trening obejmie tylko je.": "Nothing new to learn: the model already knows every example in the set. When new acts or changes to provisions appear, training will cover only them.",
+  "Tryb nauki": "Training mode",
+  "Tylko nowe: model uczy się dalej od poprzedniego wyniku, tylko przykładów, których jeszcze nie zna (nowe akty, zmienione brzmienia, uchylenia), z krótką powtórką znanych. Zmienione i uchylone przepisy są uczone w nowym stanie, co wypiera stare brzmienie, ale nie gwarantuje jego całkowitego zapomnienia. Przebudowa: nowa nauka od wag bazowych na całym zbiorze; stare brzmienia znikają na pewno, trwa jak pierwszy trening.": "New only: the model continues from the previous result and learns only the examples it does not know yet (new acts, changed wording, repeals), with a short review of known ones. Changed and repealed provisions are taught in their new state, which pushes out the old wording but does not guarantee it is fully forgotten. Rebuild: training starts again from the base weights on the whole set; old wordings are certainly gone, and it takes as long as the first training.",
+  "Tylko nowe (dalej od poprzedniego wyniku)": "New only (continue from the previous result)",
+  "Przebudowa od nowa (cały zbiór z nowymi elementami)": "Rebuild from scratch (the whole set with the new items)",
+  "Nauczone dotąd: {examples} przykładów ({articles} artykułów z {acts} aktów, {rulings} orzeczeń, {routing} kazusów routingu); przebiegów: {runs}, ostatni {date}.": "Learned so far: {examples} examples ({articles} articles from {acts} acts, {rulings} rulings, {routing} routing cases); runs: {runs}, last on {date}.",
+  "Ten model bazowy nie był jeszcze uczony: pierwszy trening obejmie cały zbiór.": "This base model has not been trained yet: the first training will cover the whole set.",
+  "Nowe do nauki: {fresh} (zmienione brzmienia: {changed}, uchylone: {repealed}, nowe źródło: {resourced}); powtórka znanych: {replayed}.": "New to learn: {fresh} (changed wording: {changed}, repealed: {repealed}, new source: {resourced}); review of known: {replayed}.",
+  "Nauczone w tym przebiegu: {done} z {total} przykładów ({percent}%).": "Learned in this run: {done} of {total} examples ({percent}%).",
+  "Ciąg dalszy poprzedniego wyniku.": "Continues the previous result.",
+  "uchylony przez": "repealed by"
 }

@@ -51,7 +51,8 @@ const CHANGE_LABEL: Record<CoreLawStatus["recent"][number]["kind"], string> = {
   CONSOLIDATED: "nowy tekst jednolity",
   AMENDMENT: "dodana nowelizacja",
   ADDED: "dodany akt",
-  REMOVED: t("usunięty akt")
+  REMOVED: t("usunięty akt"),
+  REPEALED: t("uchylony przez")
 };
 
 export function coreLawActErrorText(code: string): string {

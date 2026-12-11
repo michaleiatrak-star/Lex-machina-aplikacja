@@ -75,6 +75,9 @@ def main():
     # Continue an interrupted run in its folder: from the last finished stage, and within training
     # from the last checkpoint (saved every few percent of the steps).
     parser.add_argument("--resume", action="store_true")
+    # "Tylko nowe" (bielik-training.ts): the LoRA of the last finished run on this base goes on
+    # learning the new examples; without it a new adapter starts from the base weights (rebuild).
+    parser.add_argument("--init-adapter")
     args = parser.parse_args()
     if args.check:
         return check()
@@ -174,7 +177,12 @@ def main():
     if quantized:
         model = prepare_model_for_kbit_training(model)
     targets = [name for name in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj") if any(n.endswith(name) for n, _ in model.named_modules())]
-    model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=args.rank * 2, lora_dropout=0.05, target_modules=targets, task_type="CAUSAL_LM"))
+    if args.init_adapter:
+        # The earlier adapter's rank and target modules are kept (its config); --rank does not apply.
+        say("CONTINUES", adapter=os.path.basename(os.path.dirname(args.init_adapter)))
+        model = PeftModel.from_pretrained(model, args.init_adapter, is_trainable=True)
+    else:
+        model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=args.rank * 2, lora_dropout=0.05, target_modules=targets, task_type="CAUSAL_LM"))
 
     steps_per_epoch = max(1, math.ceil(len(data["train"]) / (args.batch * args.accumulate)))
     total = max(1, math.ceil(steps_per_epoch * args.epochs))

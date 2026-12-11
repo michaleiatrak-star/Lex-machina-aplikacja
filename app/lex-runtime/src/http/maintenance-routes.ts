@@ -227,6 +227,7 @@ export function registerMaintenanceRoutes(
             ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
             : trainingScope(saved),
       baseFamily: input.baseFamily === "MISTRAL" || input.baseFamily === "BIELIK" ? input.baseFamily : baseFamily(saved),
+      trainingMode: input.trainingMode === "REBUILD" || input.trainingMode === "NEW_ONLY" ? input.trainingMode : saved.trainingMode ?? "NEW_ONLY",
       // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
       bielikVersion: (() => {
         const installed = trainableBielikVersions();

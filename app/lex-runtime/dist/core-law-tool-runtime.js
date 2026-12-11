@@ -8,6 +8,7 @@ import { todayWarsaw } from "./warsaw-date.js";
 const LIST_TOOL = "list_core_law_acts";
 const SEARCH_TOOL = "search_core_law";
 const READ_TOOL = "read_core_law_article";
+const HISTORY_TOOL = "core_law_act_history";
 const MAX_ARTICLE_CHARS = 20_000;
 const MAX_SEARCH_HITS = 12;
 const SNIPPET_CHARS = 320;
@@ -76,8 +77,47 @@ const SCHEMAS = [
                 }
             }
         }
+    },
+    {
+        type: "function",
+        function: {
+            name: HISTORY_TOOL,
+            description: "History of a Polish act in ELI from its promulgation: every amending act with the day it took effect, every consolidated text (t.j.), and the acts that repealed it (a successor often under another name). With a date (an event of past years): which t.j. and amendments were in force that day, which came later and must not be applied, and whether the act was already repealed. Use it for the state of the law on the day of the event; read the wording in ELI for that state.",
+            parameters: {
+                type: "object",
+                additionalProperties: false,
+                required: ["act"],
+                properties: {
+                    act: {
+                        type: "string",
+                        description: "ELI (DU/2025/383), 'Dz.U. 2025 poz. 383' or abbreviation/title (KK, KC, KSH)."
+                    },
+                    date: {
+                        type: "string",
+                        description: "Optional day of the event, YYYY-MM-DD."
+                    }
+                }
+            }
+        }
     }
 ];
+/** What was in force on a day, from an act's ELI history (exported for tests). */
+export function stateOnDate(history, repealedBy, date) {
+    const day = (value) => (value ?? "").slice(0, 10);
+    const consolidated = history.consolidated.filter((item) => item.promulgation && day(item.promulgation) <= date).at(-1) ?? null;
+    const since = consolidated ? day(consolidated.promulgation) : "";
+    const inForce = (item) => Boolean(item.date) && day(item.date) <= date;
+    return {
+        date,
+        consolidatedText: consolidated,
+        // In force that day and not yet in the t.j. above (published after it).
+        amendmentsSinceConsolidatedText: history.amendments.filter((item) => inForce(item) && day(item.promulgation ?? item.date) > since),
+        // Took effect after that day: the wording they gave did not apply to the event.
+        laterAmendments: history.amendments.filter((item) => !inForce(item)),
+        repealed: repealedBy.filter((item) => item.date && day(item.date) <= date),
+        repealedLater: repealedBy.filter((item) => !item.date || day(item.date) > date)
+    };
+}
 /** The part of an article around the first query term it contains. */
 export function articleSnippet(body, query, chars = SNIPPET_CHARS) {
     const normalized = normalizeForSearch(body);
@@ -216,7 +256,7 @@ export class CoreLawToolRuntime {
         return SCHEMAS;
     }
     handles(name) {
-        return name === LIST_TOOL || name === SEARCH_TOOL || name === READ_TOOL;
+        return name === LIST_TOOL || name === SEARCH_TOOL || name === READ_TOOL || name === HISTORY_TOOL;
     }
     systemPromptAppendix() {
         const withText = this.index.summaries().filter((act) => act.articleCount > 0);
@@ -329,6 +369,40 @@ export class CoreLawToolRuntime {
             });
             return JSON.stringify({ status: "OK", acts });
         }
+        if (call.name === HISTORY_TOOL) {
+            const resolved = await this.resolveAct(call.input.act);
+            if ("result" in resolved)
+                return resolved.result;
+            const { ref } = resolved;
+            const known = this.index.history(ref.eli);
+            const date = String(call.input.date ?? "").trim();
+            if (date && !/^\d{4}-\d{2}-\d{2}$/u.test(date))
+                throw new Error("CORE_LAW_DATE_INVALID");
+            this.events.push({ tool: call.name, target: `${ref.eli}${date ? `@${date}` : ""}`, decision: "ALLOW" });
+            if (!known?.history) {
+                return JSON.stringify({
+                    status: "NO_HISTORY",
+                    eli: ref.eli,
+                    notice: "Historii zmian tego aktu nie pobrano jeszcze z ELI (Ustawienia: sprawdzenie aktów). Stan prawny na dzień zdarzenia sprawdź w ELI (relacje aktu), nie z pamięci."
+                });
+            }
+            return JSON.stringify({
+                status: "OK",
+                eli: ref.eli,
+                title: known.title,
+                currentEli: known.currentEli,
+                checkedAt: known.history.checkedAt,
+                consolidatedTexts: known.history.consolidated,
+                amendments: known.history.amendments,
+                repealedBy: known.repealedBy,
+                ...(date
+                    ? {
+                        onDate: stateOnDate(known.history, known.repealedBy, date),
+                        instruction: "Na dzień zdarzenia stosuj brzmienie z tekstu jednolitego onDate.consolidatedText z uwzględnieniem onDate.amendmentsSinceConsolidatedText; zmian z laterAmendments nie stosuj (weszły później, chyba że ich przepisy przejściowe stanowią inaczej). Brzmienie tamtej wersji sprawdź w ELI, nie z pamięci."
+                    }
+                    : {})
+            });
+        }
         if (call.name === READ_TOOL) {
             const article = normalizeArticleId(String(call.input.article ?? "").trim());
             if (!article)
@@ -412,6 +486,12 @@ export class CoreLawToolRuntime {
                     ? { wordingNotice: "Tekst jednolity drukuje kilka brzmień jednostki, a daty wejścia w życie nie da się odczytać z odnośnika: podany tekst zawiera wszystkie brzmienia, nie przedstawiaj go jako jednego obowiązującego." }
                     : {}),
                 mapNotes: ref.notes,
+                ...((this.index.history(ref.eli)?.repealedBy.length ?? 0) > 0
+                    ? {
+                        repealedBy: this.index.history(ref.eli).repealedBy,
+                        repealNotice: "Akt uchylony w ELI (repealedBy): to brzmienie nie obowiązuje od daty uchylenia; dla zdarzeń późniejszych stosuj akt uchylający (często pod inną nazwą) i jego przepisy przejściowe."
+                    }
+                    : {}),
                 ...(pendingUpdate
                     ? {
                         pendingUpdate: {

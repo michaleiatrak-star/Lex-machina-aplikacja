@@ -2265,7 +2265,7 @@ export type CoreLawStatus = {
   pending: { consolidated: number; amendments: number };
   recent: Array<{
     at: string;
-    kind: "CONSOLIDATED" | "AMENDMENT" | "ADDED" | "REMOVED";
+    kind: "CONSOLIDATED" | "AMENDMENT" | "ADDED" | "REMOVED" | "REPEALED";
     actEli: string;
     eli: string;
     title: string | null;
@@ -5461,6 +5461,8 @@ export type BielikTrainingSettings = {
   baseFamily?: "BIELIK" | "MISTRAL";
   // The Bielik version trained: "3.0" or a newer one installed here.
   bielikVersion?: string;
+  // NEW_ONLY: from the last run's adapter, only what it has not learned; REBUILD: a new adapter on the whole set.
+  trainingMode?: "NEW_ONLY" | "REBUILD";
 };
 export type BielikTrainingCheck = {
   python: string | null;
@@ -5484,7 +5486,17 @@ export type BielikTrainingStatus = {
   totalSteps: number;
   loss: number | null;
   validLoss: number | null;
-  dataset: { train: number; valid: number; sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number } } | null;
+  dataset: {
+    train: number;
+    valid: number;
+    sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number };
+    fresh?: number;
+    replayed?: number;
+    incremental?: boolean;
+    changed?: number;
+    repealed?: number;
+    resourced?: number;
+  } | null;
   gguf: { path: string; bytes: number; sha256: string } | null;
   error: string | null;
   log: string[];
@@ -5492,6 +5504,9 @@ export type BielikTrainingStatus = {
   resumedFrom?: string | null;
   progress?: { stage: number; stages: number; percent: number | null; etaSeconds: number | null };
   resumable?: { runDir: string; phase: BielikTrainingStatus["phase"]; step: number; totalSteps: number; savedAt: string } | null;
+  continuesFrom?: string | null;
+  // What the chosen base model already learned in finished runs.
+  learned?: { examples: number; articles: number; acts: number; caseLaw: number; routing: number; runs: number; lastAt: string | null; adapterDir: string | null };
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";

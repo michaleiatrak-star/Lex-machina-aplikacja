@@ -56,6 +56,7 @@ const PROBLEMS: Record<string, string> = {
   PREP_CANCELLED: N_("Uzupełnianie przerwane."),
   PREP_FAILED: N_("Uzupełnianie nie powiodło się. Szczegóły w dzienniku poniżej."),
   TRAIN_ALREADY_RUNNING: N_("Trening już trwa."),
+  TRAIN_NOTHING_NEW: N_("Nic nowego do nauki: model zna już wszystkie przykłady zbioru. Gdy pojawią się nowe akty lub zmiany przepisów, trening obejmie tylko je."),
   TRAIN_DATASET_EMPTY: N_("Baza RAG nie dała żadnego przykładu: pobierz kopię aktów albo bazę orzeczeń."),
   TRAIN_QUANTIZE_MISSING: N_("Nie znaleziono llama-quantize w katalogu llama.cpp."),
   TRAIN_NOTHING_TO_EXPORT: N_("Nie ma gotowego modelu do eksportu."),
@@ -406,6 +407,39 @@ export function BielikTrainingSection() {
         />
       </div>
       <div className="rag-location-row">
+        <span className="rag-location-label">
+          {t("Tryb nauki")}
+          <InfoTip>
+            {t("Tylko nowe: model uczy się dalej od poprzedniego wyniku, tylko przykładów, których jeszcze nie zna (nowe akty, zmienione brzmienia, uchylenia), z krótką powtórką znanych. Zmienione i uchylone przepisy są uczone w nowym stanie, co wypiera stare brzmienie, ale nie gwarantuje jego całkowitego zapomnienia. Przebudowa: nowa nauka od wag bazowych na całym zbiorze; stare brzmienia znikają na pewno, trwa jak pierwszy trening.")}
+          </InfoTip>
+        </span>
+        <ChoiceSelect
+          label={t("Tryb nauki")}
+          hideLabel
+          value={settings.trainingMode ?? "NEW_ONLY"}
+          onValueChange={(next) => setSettings({ ...settings, trainingMode: next === "REBUILD" ? "REBUILD" : "NEW_ONLY" })}
+          options={[
+            { value: "NEW_ONLY", label: t("Tylko nowe (dalej od poprzedniego wyniku)") },
+            { value: "REBUILD", label: t("Przebudowa od nowa (cały zbiór z nowymi elementami)") }
+          ]}
+        />
+      </div>
+      {status?.learned ? (
+        <p className="rag-location-size">
+          {status.learned.examples
+            ? t("Nauczone dotąd: {examples} przykładów ({articles} artykułów z {acts} aktów, {rulings} orzeczeń, {routing} kazusów routingu); przebiegów: {runs}, ostatni {date}.", {
+                examples: status.learned.examples,
+                articles: status.learned.articles,
+                acts: status.learned.acts,
+                rulings: status.learned.caseLaw,
+                routing: status.learned.routing,
+                runs: status.learned.runs,
+                date: status.learned.lastAt?.slice(0, 10) ?? "-"
+              })
+            : t("Ten model bazowy nie był jeszcze uczony: pierwszy trening obejmie cały zbiór.")}
+        </p>
+      ) : null}
+      <div className="rag-location-row">
         <span className="rag-location-label">{t("Kwantyzacja wyniku")}</span>
         <ChoiceSelect
           label={t("Kwantyzacja wyniku")}
@@ -531,6 +565,25 @@ export function BielikTrainingSection() {
                 rulings: status.dataset.sources.caseLaw
               })}
               {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
+              {status.dataset.incremental
+                ? ` ${t("Nowe do nauki: {fresh} (zmienione brzmienia: {changed}, uchylone: {repealed}, nowe źródło: {resourced}); powtórka znanych: {replayed}.", {
+                    fresh: status.dataset.fresh ?? 0,
+                    changed: status.dataset.changed ?? 0,
+                    repealed: status.dataset.repealed ?? 0,
+                    resourced: status.dataset.resourced ?? 0,
+                    replayed: status.dataset.replayed ?? 0
+                  })}`
+                : ""}
+            </p>
+          ) : null}
+          {status.dataset && status.totalSteps > 0 && (status.phase === "TRAINING" || status.phase === "MERGING" || status.phase === "CONVERTING" || status.phase === "DONE") ? (
+            <p className="rag-location-size">
+              {t("Nauczone w tym przebiegu: {done} z {total} przykładów ({percent}%).", {
+                done: Math.round((status.dataset.train * Math.min(status.step, status.totalSteps)) / status.totalSteps),
+                total: status.dataset.train,
+                percent: Math.round((100 * Math.min(status.step, status.totalSteps)) / status.totalSteps)
+              })}
+              {status.continuesFrom ? ` ${t("Ciąg dalszy poprzedniego wyniku.")}` : ""}
             </p>
           ) : null}
           {status.error ? <p className="field-error">{problem(status.error)}</p> : null}

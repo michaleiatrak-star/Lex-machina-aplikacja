@@ -37,10 +37,14 @@ describe("Bielik training from the local RAG (developer mode)", () => {
   it("builds chat examples from current articles and case-law theses only", async () => {
     const { root, eli, caseLaw } = fixture();
     const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "out"), validShare: 0 });
-    // Art. 1 only (repealed unit, garbled scan text, suspect extraction and the repealed act left out); one ruling with a thesis.
+    // Art. 1 only (repealed unit, garbled scan text, suspect extraction left out); the repealed act only
+    // as not in force (no wording of it); one ruling with a thesis.
     expect(manifest.sources).toMatchObject({ eliActs: 1, eliArticles: 1, caseLaw: 1, newestEliCopy: "2026-11-30" });
-    const lines = fs.readFileSync(path.join(root, "out", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
-    expect(lines).toHaveLength(2);
+    const all = fs.readFileSync(path.join(root, "out", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+    expect(all).toHaveLength(3);
+    expect(all[0].messages[2].content).toMatch(/^Akt .* nie obowiązuje \(status: uchylony\)\./u);
+    expect(all.some((line) => line.messages[2].content.includes("Przepis uchylonego aktu"))).toBe(false);
+    const lines = all.slice(1);
     expect(lines[0].messages[1].content).toBe("Jakie jest brzmienie art. 1 aktu: Ustawa z dnia 1 lipca 2026 r. o próbie?");
     expect(lines[0].messages[2].content).toContain("Źródło: DU/2026/1 (ELI), tekst z kopii aktu pobranej 2026-11-30");
     expect(lines[1].messages[2].content).toContain("sygn. III CZP 1/26");

@@ -1,3 +1,4 @@
+import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, type LearnedSummary } from "./bielik-learned.js";
 import { routingExamples } from "./model-routing.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -45,6 +46,10 @@ export type DatasetOptions = {
   /** What the model learns: the law (ELI, case law), the routing of requests, or both. */
   scope?: TrainingScope;
   validShare?: number;
+  // "Tylko nowe": examples already learned on this base (bielik-learned.ts) are left out, but for a
+  // replay share kept so the model does not forget them; the validation part stays whole.
+  // keys: the hashed keys learned (an article learned in another wording, or since repealed).
+  learned?: { fingerprints: ReadonlySet<string>; keys?: ReadonlySet<string>; contents?: ReadonlySet<string>; replayShare?: number };
 };
 
 export type DatasetManifest = {
@@ -53,6 +58,16 @@ export type DatasetManifest = {
   valid: number;
   sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; newestEliCopy: string | null };
   sha256: { train: string; valid: string };
+  // Training examples not learned before on this base, and the learned ones repeated with them.
+  fresh?: number;
+  replayed?: number;
+  incremental?: boolean;
+  // Learned articles whose wording changed (taught in several copies) and learned ones now
+  // repealed (taught as repealed): the old wording is pushed out, not kept alongside.
+  changed?: number;
+  repealed?: number;
+  // Learned wording from a new source (a new t.j. of the same text): learned once more, for the source.
+  resourced?: number;
 };
 
 const SYSTEM = "Jesteś asystentem prawnym Lex Machina. Odpowiadasz po polsku, podajesz źródło (adres ELI albo sygnaturę i sąd) i datę stanu prawnego. Brzmienie przepisu sprawdza się zawsze w źródle urzędowym.";
@@ -99,8 +114,61 @@ export function looksGarbled(text: string): boolean {
   return bad / tokens.length > 0.04;
 }
 
-function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+// The model learned this article before (incremental run): a repealed one is taught as repealed.
+type LearnedKey = (key: string) => boolean;
+
+const repealedExample = (key: string, title: string, article: string, note: string, date: string | null, eli: string = key.slice(0, key.indexOf("#"))): [string, TrainingExample] => [
+  key,
+  {
+    messages: [
+      { role: "system", content: SYSTEM },
+      { role: "user", content: `Jakie jest brzmienie art. ${article} aktu: ${title.replace(/[.\s]+$/u, "")}?` },
+      { role: "assistant", content: `${note} Wcześniejsze brzmienie nie obowiązuje i nie należy go powoływać.\n\nŹródło: ${eli} (ELI), kopia aktu pobrana ${date ?? "bez daty"}. Stan na dzień zdarzenia sprawdź w źródle urzędowym.` }
+    ]
+  }
+];
+
+/**
+ * The act an ELI copy is the text of (index.json of the copy): a newer consolidated text (t.j.) keeps
+ * the act's key, so its articles are the act's articles in a new wording, not a new act (user
+ * 2026-12-11: amendments, a new t.j.: the old wording forgotten). A superseded t.j. still on disk is
+ * no text to learn. Amendments after the t.j. go with the act.
+ */
+type ActIdentity = {
+  byEli: Map<string, string>;
+  superseded: Set<string>;
+  amendments: Map<string, Array<{ eli: string; title: string | null; promulgation: string | null }>>;
+  // Repealed in ELI (core-law-index.ts: "Akty uchylające"), with the acts that repealed it.
+  repealed: Map<string, Array<{ eli: string; title: string | null; date: string | null }>>;
+};
+
+export function actIdentity(dir: string): ActIdentity {
+  const identity: ActIdentity = { byEli: new Map(), superseded: new Set(), amendments: new Map(), repealed: new Map() };
+  let state: {
+    acts?: Record<string, { currentEli?: string; status?: string | null; amendmentsAfter?: Array<{ eli: string; title: string | null; promulgation: string | null }>; repealedBy?: Array<{ eli: string; title: string | null; date: string | null }> }>;
+    adopted?: Array<{ eli: string; baseEli?: string }>;
+  } = {};
+  try {
+    state = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8")) as typeof state;
+  } catch {
+    return identity;
+  }
+  for (const [eli, act] of Object.entries(state.acts ?? {})) {
+    const current = act.currentEli ?? eli;
+    identity.byEli.set(current, eli);
+    if (current !== eli) identity.superseded.add(eli);
+    if (act.amendmentsAfter?.length) identity.amendments.set(eli, act.amendmentsAfter);
+    const today = new Date().toISOString().slice(0, 10);
+    const by = (act.repealedBy ?? []).filter((item) => !item.date || item.date <= today);
+    if (by.length) identity.repealed.set(eli, by);
+  }
+  for (const adopted of state.adopted ?? []) if (adopted.baseEli && !identity.byEli.has(adopted.eli)) identity.byEli.set(adopted.eli, adopted.baseEli);
+  return identity;
+}
+
+function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null): Generator<[string, TrainingExample]> {
   if (!fs.existsSync(dir)) return;
+  const identity = actIdentity(dir);
   for (const name of fs.readdirSync(dir).sort()) {
     if (!name.endsWith(".json") || name === "index.json") continue;
     let record: CoreRecordLike;
@@ -110,21 +178,62 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
       continue;
     }
     if (!record.eli || !record.title || !record.articles || record.textSource === "none") continue;
-    if (record.status && REPEALED.test(record.status)) continue;
-    const suspect = new Set(record.extractionCheck?.suspectArticles ?? []);
+    // An older t.j. of an act whose newer one is in the copy: not learned (its wording is past).
+    if (identity.superseded.has(record.eli)) continue;
+    const act = identity.byEli.get(record.eli) ?? record.eli;
     const date = record.fetchedAt?.slice(0, 10) ?? null;
+    const repealedBy = identity.repealed.get(act) ?? [];
+    if ((record.status && REPEALED.test(record.status)) || repealedBy.length) {
+      const name = record.title.replace(/[.\s]+$/u, "");
+      const successors = repealedBy.map((item) => `${item.title ?? item.eli} (${item.eli}${item.date ? `, z dniem ${item.date}` : ""})`).join("; ");
+      const note = successors ? `Akt ${name} nie obowiązuje: uchylił go ${successors}.` : `Akt ${name} nie obowiązuje (status: ${record.status}).`;
+      // The act's status, learned by every model: the successor often bears another name.
+      yield [`${act}#status`, {
+        messages: [
+          { role: "system", content: SYSTEM },
+          { role: "user", content: `Czy ${name} obowiązuje?` },
+          { role: "assistant", content: `${note}${successors ? " Stosuj przepisy aktu, który go uchylił, z uwzględnieniem jego przepisów przejściowych." : ""}\n\nŹródło: relacje aktu ${record.eli} w ELI. Stan na dzień zdarzenia sprawdź w źródle urzędowym.` }
+        ]
+      }];
+      // A repealed act the model learned: each learned article taught as no longer in force.
+      if (learnedKey) {
+        for (const article of record.articleOrder ?? Object.keys(record.articles)) {
+          const key = `${act}#${article}`;
+          if (learnedKey(key)) yield repealedExample(key, record.title, article, note, date, record.eli);
+        }
+      }
+      continue;
+    }
+    const suspect = new Set(record.extractionCheck?.suspectArticles ?? []);
     if (date && (!stats.newestEliCopy || date > stats.newestEliCopy)) stats.newestEliCopy = date;
     stats.eliActs += 1;
     for (const article of record.articleOrder ?? Object.keys(record.articles)) {
       const text = record.articles[article]?.trim();
+      // A repealed article the model learned in force: taught as repealed (its old wording forgotten).
+      if (text && learnedKey && /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, "")) && learnedKey(`${act}#${article}`)) {
+        yield repealedExample(`${act}#${article}`, record.title, article, `Art. ${article} został uchylony.`, date, record.eli);
+        continue;
+      }
       // Articles whose extraction is in doubt and repealed units do not teach the wording.
       if (!text || suspect.has(article) || text.length > maxChars || looksGarbled(text) || /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, ""))) continue;
       stats.eliArticles += 1;
-      yield [`${record.eli}#${article}`, {
+      yield [`${act}#${article}`, {
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content: `Jakie jest brzmienie art. ${article} aktu: ${record.title.replace(/[.\s]+$/u, "")}?` },
           { role: "assistant", content: `${text}\n\nŹródło: ${record.eli} (ELI), tekst z kopii aktu pobranej ${date ?? "bez daty"}. Przed powołaniem sprawdź brzmienie na dzień zdarzenia.` }
+        ]
+      }];
+    }
+    // Amended after its t.j.: the model learns that the t.j. wording may no longer be the one in
+    // force (the example changes with each new amendment, so it is learned again).
+    const amendments = identity.amendments.get(act);
+    if (amendments?.length) {
+      yield [`${act}#nowelizacje-po-tj`, {
+        messages: [
+          { role: "system", content: SYSTEM },
+          { role: "user", content: `Czy ${record.title.replace(/[.\s]+$/u, "")} był zmieniany po ogłoszeniu tekstu jednolitego?` },
+          { role: "assistant", content: `Tak. Po tekście jednolitym ${record.eli} akt zmieniły: ${amendments.map((item) => `${item.title ?? item.eli} (${item.eli}${item.promulgation ? `, ogłoszony ${item.promulgation}` : ""})`).join("; ")}. Brzmienie artykułów sprzed tych zmian może już nie obowiązywać: sprawdź je w ELI na dzień zdarzenia.` }
         ]
       }];
     }
@@ -171,6 +280,8 @@ function* countRouting(source: Generator<[string, TrainingExample]>, stats: Data
   }
 }
 
+const CHANGED_COPIES = 3;
+
 export async function buildTrainingDataset(options: DatasetOptions): Promise<DatasetManifest> {
   fs.mkdirSync(options.outDir, { recursive: true });
   const share = options.validShare ?? 0.02;
@@ -181,6 +292,15 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   const valid = fs.openSync(validPath, "w");
   const hash = { train: createHash("sha256"), valid: createHash("sha256") };
   const count = { train: 0, valid: 0 };
+  const keys = fs.openSync(path.join(options.outDir, KEYS_FILE), "w");
+  const learned = options.learned;
+  const replayShare = learned?.replayShare ?? 0.05;
+  let fresh = 0;
+  let replayed = 0;
+  let changed = 0;
+  let repealed = 0;
+  let resourced = 0;
+  const learnedKey: LearnedKey | null = learned?.keys ? (key) => learned.keys!.has(keyHash(key)) : null;
   try {
     // The scope wins; without it (tests, the export) rag defaults on and routing off: the law only.
     const scope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
@@ -193,7 +313,7 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
     const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? 3)) : 1;
     const all: Array<Iterable<[string, TrainingExample]>> = [
       ...(rag
-        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
         : []),
       ...(withRouting && options.materialsRouting !== false ? [countRouting(routingExamples(), stats)] : []),
       routing
@@ -204,8 +324,28 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         // Routing cases are few: a tenth of them for validation, the rest repeated in train.
         const routingCase = key.startsWith("routing:");
         const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
+        if (part === "train") {
+          const fingerprint = exampleFingerprint(key, line);
+          if (learned?.fingerprints.has(fingerprint)) {
+            // Learned before: a replay share only (by its key, the same examples each run).
+            if (!inValid(`replay:${key}`, replayShare)) continue;
+            replayed += 1;
+          } else {
+            fresh += 1;
+            fs.writeSync(keys, `${fingerprint}\t${key}\t${contentFingerprint(key, example.messages.at(-1)?.content ?? "")}\n`);
+          }
+        }
+        // Learned before in another wording (amended, or now repealed): CHANGED_COPIES copies, so the
+        // new state outweighs the old the adapter still holds.
+        const sameContent = part === "train" && Boolean(learned?.contents?.has(contentFingerprint(key, example.messages.at(-1)?.content ?? "")));
+        const relearned = part === "train" && !sameContent && Boolean(learnedKey?.(key)) && !learned!.fingerprints.has(exampleFingerprint(key, line));
+        if (sameContent && !learned!.fingerprints.has(exampleFingerprint(key, line))) resourced += 1;
+        if (relearned) {
+          if (/został uchylony|nie obowiązuje[ :(]/u.test(example.messages[2]?.content ?? "")) repealed += 1;
+          else changed += 1;
+        }
         // The DR pack ("routing:drp-…", 32 000) is many already: once, the hand cases repeated.
-        const copies = part === "train" && routingCase && !key.startsWith("routing:drp-") ? repeat : 1;
+        const copies = relearned ? CHANGED_COPIES : part === "train" && routingCase && !key.startsWith("routing:drp-") ? repeat : 1;
         for (let copy = 0; copy < copies; copy += 1) {
           fs.writeSync(part === "valid" ? valid : train, line);
           hash[part].update(line);
@@ -218,13 +358,20 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   } finally {
     fs.closeSync(train);
     fs.closeSync(valid);
+    fs.closeSync(keys);
   }
   const manifest: DatasetManifest = {
     createdAt: new Date().toISOString(),
     train: count.train,
     valid: count.valid,
     sources: stats,
-    sha256: { train: hash.train.digest("hex"), valid: hash.valid.digest("hex") }
+    sha256: { train: hash.train.digest("hex"), valid: hash.valid.digest("hex") },
+    fresh,
+    replayed,
+    incremental: Boolean(learned),
+    changed,
+    repealed,
+    resourced
   };
   fs.writeFileSync(path.join(options.outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
   return manifest;
@@ -298,6 +445,12 @@ export type TrainingSettings = {
   baseFamily?: BaseFamily;
   /** The Bielik version trained: "3.0" or a newer installed one ("3.1"). */
   bielikVersion?: string;
+  /**
+   * NEW_ONLY (default): from the last finished run's adapter, only what it has not learned (an amended
+   * or repealed article pushes its old wording out). REBUILD: a new adapter from the base weights on
+   * the whole set with the new elements; the old wording is gone for certain.
+   */
+  trainingMode?: "NEW_ONLY" | "REBUILD";
 };
 
 export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
@@ -361,6 +514,10 @@ export type TrainingStatus = {
   progress?: { stage: number; stages: number; percent: number | null; etaSeconds: number | null };
   // Idle: the last run that did not finish, with where it stopped.
   resumable?: { runDir: string; phase: TrainingPhase; step: number; totalSteps: number; savedAt: string } | null;
+  // The adapter this run continues from ("tylko nowe"); null: from the base weights.
+  continuesFrom?: string | null;
+  // What the chosen base already learned in finished runs (bielik-learned.ts).
+  learned?: LearnedSummary;
 };
 
 // Stages of a run, in order, for "etap 2 z 5" and the overall percent.
@@ -689,7 +846,8 @@ export class BielikTrainer {
       ...this.state,
       log: [...this.state.log],
       progress: trainingProgress(this.state, this.pace),
-      resumable: this.running() ? null : this.resumableRun()
+      resumable: this.running() ? null : this.resumableRun(),
+      learned: learnedSummary(this.root, trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : readTrainingSettings(this.env)).repo)
     };
   }
 
@@ -703,7 +861,7 @@ export class BielikTrainer {
     } catch {
       saved = {};
     }
-    const { log: _log, progress: _progress, resumable: _resumable, ...state } = this.state;
+    const { log: _log, progress: _progress, resumable: _resumable, learned: _learned, ...state } = this.state;
     const temporary = `${file}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify({ ...state, settings: settings ?? saved.settings, savedAt: new Date().toISOString() }, null, 1));
     fs.renameSync(temporary, file);
@@ -867,6 +1025,7 @@ export class BielikTrainer {
       log: [],
       runDir: run.runDir,
       resumedFrom: run.phase,
+      continuesFrom: saved.continuesFrom ?? null,
       baseFamily: saved.baseFamily ?? baseFamily(saved.settings),
       bielikVersion: saved.bielikVersion ?? bielikVersion(saved.settings)
     };
@@ -879,11 +1038,16 @@ export class BielikTrainer {
     const manifestFile = path.join(runDir, "dataset", "manifest.json");
     if (!(resume && this.state.dataset && fs.existsSync(manifestFile))) {
       this.state.phase = "DATASET";
+      // "Tylko nowe": from the adapter of the last finished run on this base, the examples it has not learned.
+      const base = trainingBase(settings).repo;
+      const from = settings.trainingMode !== "REBUILD" ? learnedSummary(this.root, base).adapterDir : null;
+      this.state.continuesFrom = from;
       try {
         this.state.dataset = await buildTrainingDataset({
           ...this.sources(),
           outDir: path.join(runDir, "dataset"),
-          scope: trainingScope(settings)
+          scope: trainingScope(settings),
+          ...(from ? { learned: { fingerprints: learnedFingerprints(this.root, base), keys: learnedKeys(this.root, base), contents: learnedContents(this.root, base) } } : {})
         });
       } catch (error) {
         this.state.phase = "FAILED";
@@ -891,6 +1055,13 @@ export class BielikTrainer {
         this.saveState();
         return;
       }
+    }
+    if (this.state.dataset!.incremental && !this.state.dataset!.fresh) {
+      // Nothing new since the last run: no training (the replay alone would teach nothing new).
+      this.state.phase = "FAILED";
+      this.state.error = "TRAIN_NOTHING_NEW";
+      this.saveState();
+      return;
     }
     if (!this.state.dataset!.train) {
       this.state.phase = "FAILED";
@@ -912,7 +1083,8 @@ export class BielikTrainer {
       "--quant", settings.quantization,
       // The router's prompt carries the whole skill catalog (~2 000 tokens) before a long matter.
       "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset!.sources.routing ? "4096" : "2048",
-      ...(resume ? ["--resume"] : [])
+      ...(resume ? ["--resume"] : []),
+      ...(this.state.continuesFrom ? ["--init-adapter", this.state.continuesFrom] : [])
       // USE_HUB_KERNELS=NO: transformers 5 with the "kernels" package fetches kernels-community/rotary
       // from the Hub in from_pretrained, which fails offline (Bielik 3.2, 2026-12-11); torch's own is used.
     ], { windowsHide: true, env: { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1", USE_HUB_KERNELS: "NO" } });
@@ -948,6 +1120,9 @@ export class BielikTrainer {
         try {
           this.state.gguf = { path: file, bytes: fs.statSync(file).size, sha256: await sha256File(file) };
           this.state.phase = "DONE";
+          // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
+          // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
+          recordLearned(this.root, trainingBase(settings).repo, runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
         } catch (error) {
           this.state.phase = "FAILED";
           this.state.error = error instanceof Error ? error.message : String(error);
