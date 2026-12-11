@@ -69,3 +69,43 @@ export function domainSkillForModel(text: string, domain: string, caseText: stri
   lines.splice(lastEntry + 1, 0, note);
   return { text: lines.join("\n"), omitted: left };
 }
+
+// The jurisdiction facade (prawo-polskie-v2/SKILL.md) as the model gets it with the prompt, user
+// 2026-12-11. Its only per-case content is the phrase table (Routing błyskawiczny) that picks the DR;
+// the modules come from the chosen DR's own index. With the domain settled by the application (its
+// act modules preloaded) the table is a pointer: the model reads the file with the tool only when the
+// case names another domain. On doubt it stays whole: the model settles the domain with it. The
+// sections on keeping the skill itself (its audit decision, the DR -> map -> audit protocol) never
+// concern a case and go as a one-line note.
+const FACADE_UPKEEP = [/^## ⛔ DECYZJA ZAPISANA — ZAKRES /u, /^## Protokół integracji DR /u];
+const FACADE_ROUTING = /^## Routing błyskawiczny\s*$/u;
+
+export function facadeForModel(text: string, settled: boolean): string {
+  if (process.env.LEX_DR_ON_DEMAND === "0") return text;
+  const out: string[] = [];
+  let skipping: "upkeep" | "routing" | null = null;
+  let fence = false;
+  for (const line of text.split("\n")) {
+    if (/^```/u.test(line)) fence = !fence;
+    const heading = !fence && /^## /u.test(line);
+    if (heading) {
+      skipping = null;
+      if (FACADE_UPKEEP.some((pattern) => pattern.test(line))) {
+        skipping = "upkeep";
+        out.push(`${line}\n\n[sekcja utrzymania skilla (audyt, synchronizacja map) — nie dotyczy sprawy, pominięta]\n`);
+        continue;
+      }
+      if (settled && FACADE_ROUTING.test(line)) {
+        skipping = "routing";
+        out.push(
+          `${line}\n\n[tabela fraz wykonana przez aplikację na tej sprawie — dziedzina i jej moduły w sekcji „DZIEDZINA I MODUŁ AKTU”. ` +
+            "Gdy treść sprawy wskazuje inną lub dodatkową dziedzinę, wczytaj ten plik narzędziem read_legal_resource " +
+            "(skill prawo-polskie-v2, SKILL.md) i wybierz z pełnej tabeli.]\n"
+        );
+        continue;
+      }
+    }
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n");
+}

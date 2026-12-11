@@ -1,3 +1,4 @@
+import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
 import { learnedRoute } from "./routing-learned.js";
@@ -2717,6 +2718,8 @@ export class SafeSessionExecutor {
                 step("PREPARE", `moduły aktów z mapy (mechanicznie): ${acts.modules.map((item) => path.basename(item.resource, ".md")).join(", ") || "brak"}`);
             }
         }
+        // The domain the application settled (strong: its act modules preloaded); the facade's phrase table is then a pointer.
+        let domainSettled = false;
         if (mandatoryModel && legalTurn && request.modelSelectsSkills) {
             // A follow-up naming no domain of its own keeps the domain of the thread.
             // The question's domains, and the matter the documents' headings state (court, division, subject
@@ -2758,6 +2761,7 @@ export class SafeSessionExecutor {
                     detail: domains.map((domain) => `${domain.skill}:${domain.modules.map((module) => module.resource).join(",")}`).join(";")
                 });
                 const primaryDomain = domains[0];
+                domainSettled = primaryDomain.strong;
                 const primary = primaryDomain.strong
                     ? loadActModules(this.registry, 
                     // An index module with the part of its package the case needs (module-parts.ts).
@@ -2768,6 +2772,21 @@ export class SafeSessionExecutor {
                     audit.record("resource_read", item.resource, "OK", { detail: "runtime-preload;domain-hint;primary-domain" });
                 }
                 pathSections.push(domainHintPrompt(domains, new Set(primary.loaded.map((item) => item.resource))));
+                // The settled domain's SKILL.md (its module index, domain-register.ts) goes with the prompt:
+                // the model read it every time, one whole round more (user 2026-12-11: ~70 000 tokens a round
+                // against ~4 000 for the index). On doubt the model reads the domain it settles itself.
+                const domainRecord = primaryDomain.strong && process.env.LEX_DR_ON_DEMAND !== "0" && process.env.LEX_COMPACT_INSTRUCTIONS !== "0"
+                    ? this.registry.get(primaryDomain.skill)
+                    : undefined;
+                const domainEntry = domainRecord ? `${path.basename(domainRecord.directory)}/SKILL.md` : "";
+                if (domainRecord && fs.existsSync(domainRecord.skillFile) && !contextResources.has(domainEntry)) {
+                    const view = domainSkillForModel(fs.readFileSync(domainRecord.skillFile, "utf8"), domainRecord.name, caseText);
+                    corpusTools.recordPreloaded(domainEntry);
+                    contextResources.add(domainEntry);
+                    audit.record("resource_read", domainEntry, "OK", { detail: "runtime-preload;domain-settled" });
+                    pathSections.push(`# SKILL DZIEDZINY SPRAWY: ${domainEntry} (dziedzina ustalona przez aplikację; wczytany za ciebie — nie czytaj go ponownie)\n\n${view.text}`);
+                    step("PREPARE", `SKILL.md dziedziny wczytany: ${domainRecord.name}`);
+                }
                 if (primary.loaded.length) {
                     pathSections.push([
                         "# MODUŁY AKTU DZIEDZINY SPRAWY (wskazane przez aplikację i wczytane za ciebie — nie czytaj ich ponownie)",
@@ -3261,6 +3280,7 @@ export class SafeSessionExecutor {
         const execution = await this.engine.executePolishLegalQuery({
             ...(fixedAnswer ? { fixedAnswer } : {}),
             instructionCompaction: { inactive: [...inactiveComponents], stages: [...stages], optIn: [...optInComponents] },
+            domainSettled,
             ...(this.coreLawIndex
                 ? {
                     coreLaw: this.coreLawIndex.distinctSummaries().map((act) => ({

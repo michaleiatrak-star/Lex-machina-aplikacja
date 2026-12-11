@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { domainHintPrompt } from "../src/domain-module-map.js";
-import { domainSkillForModel } from "../src/domain-register.js";
+import { domainHintPrompt, parseFlashRouting, rankDomains } from "../src/domain-module-map.js";
+import { domainSkillForModel, facadeForModel } from "../src/domain-register.js";
 import { partFor, withParts } from "../src/module-parts.js";
 import { LexSkillRegistry } from "../src/registry.js";
 
@@ -65,5 +65,27 @@ describe("a doubtful domain", () => {
     const prompt = domainHintPrompt([{ skill: DR02, matched: ["klasyfikator dziedzin (pewność 62%)"], modules: [], strong: false }]);
     expect(prompt).toContain("Dziedzina niepewna");
     expect(domainHintPrompt([{ skill: DR02, matched: ["umowa o dzieło"], modules: [], strong: true }])).not.toContain("Dziedzina niepewna");
+  });
+});
+
+describe("the facade with the domain settled", () => {
+  const facade = skillText("prawo-polskie-v2");
+  it("keeps the phrase table only on doubt; the sections on keeping the skill never go", () => {
+    const settled = facadeForModel(facade, true);
+    const doubtful = facadeForModel(facade, false);
+    expect(settled).not.toContain("| Fraza / temat sprawy |");
+    expect(settled).toContain("tabela fraz wykonana przez aplikację");
+    expect(settled).toContain("## Jak wywołać DR-skill");
+    expect(doubtful).toContain("| Fraza / temat sprawy |");
+    for (const text of [settled, doubtful]) {
+      expect(text).not.toContain("### Jak zaktualizować po zmianie w DR-skill");
+      expect(text).not.toContain("Wyzwalacz zmiany decyzji");
+    }
+    expect(settled.length).toBeLessThan(facade.length * 0.4);
+  });
+
+  it("one phrase the classifier confirms settles the domain", () => {
+    const rows = parseFlashRouting(facade);
+    expect(rankDomains(registry, rows, "Ojciec dziecka nie płaci alimentów od pół roku. Jak podwyższyć alimenty?")[0]).toMatchObject({ skill: DR02, strong: true });
   });
 });

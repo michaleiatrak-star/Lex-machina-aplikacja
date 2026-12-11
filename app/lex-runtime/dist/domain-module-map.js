@@ -451,7 +451,13 @@ function withLearnedDomain(registry, text, ranked) {
         // whole prompt again (2026-12-11: ~70 000 tokens per round of a criminal matter).
         const top = ranked[0];
         const confidence = top ? learnedConfidenceOf(text, ranked, top.skill.slice(0, 5)) : null;
-        return top && confidence !== null && confidence < LEARNED_DOUBT ? [{ ...top, doubt: true }, ...ranked.slice(1)] : ranked;
+        if (top && confidence !== null && confidence < LEARNED_DOUBT)
+            return [{ ...top, doubt: true }, ...ranked.slice(1)];
+        // One phrase the classifier confirms at LEARNED_STRONG settles the domain like two phrases
+        // (2026-12-11, r10000: settled 99.6% right at 71% of cases against 99.7% at 61%).
+        if (top && confidence !== null && confidence >= LEARNED_STRONG && top.weight < 2)
+            return [{ ...top, weight: 2 }, ...ranked.slice(1)];
+        return ranked;
     }
     const skill = [...registry.skills.keys()].find((name) => name.startsWith(`${got.code}-`));
     if (!skill)

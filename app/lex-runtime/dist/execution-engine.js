@@ -1,3 +1,4 @@
+import { facadeForModel } from "./domain-register.js";
 import { orderedFindingsPrompt } from "./ordered-case-workflow-state.js";
 import { fitInstructions } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
@@ -1649,6 +1650,12 @@ export class LexExecutionEngine {
                 const compact = compactForModel(fs.readFileSync(file, "utf8"));
                 if (compact.compacted.length) {
                     emit("gate", "SECTIONS_EXECUTED_BY_APP", "OK", `${relative}:${compact.compacted.map((item) => `${item.component}:${item.heading}`).join("|")}`);
+                }
+                if (name === activeJurisdictionPack() && process.env.LEX_COMPACT_INSTRUCTIONS !== "0") {
+                    const text = facadeForModel(compact.text, args.domainSettled === true);
+                    if (text !== compact.text)
+                        emit("gate", "FACADE_FOR_MODEL", "OK", `${relative}:${args.domainSettled ? "dziedzina ustalona" : "pełna tabela"}:${compact.text.length}->${text.length}`);
+                    return [{ name, relative, text }];
                 }
                 return [{ name, relative, text: compact.text }];
             })

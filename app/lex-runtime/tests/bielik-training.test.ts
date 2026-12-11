@@ -165,6 +165,10 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
     const typed = path.join(root, "models", "moje-wagi");
     fs.mkdirSync(typed, { recursive: true });
     fs.mkdirSync(path.join(hf, "hub", "models--other--model"), { recursive: true });
+    // What a download into models/ leaves in the cache: refs/main and nothing of the weights.
+    const stub = path.join(hf, "hub", "models--speakleash--Bielik-11B-v3.2-Instruct", "refs");
+    fs.mkdirSync(stub, { recursive: true });
+    fs.writeFileSync(path.join(stub, "main"), "0123456789abcdef");
     const trainer = new BielikTrainer(() => ({ coreLawDir: root, caseLawDir: root }), root, { HF_HOME: hf });
     const listed = trainer.weights();
     expect(listed.map((item) => [item.id, item.repo, item.location])).toEqual([

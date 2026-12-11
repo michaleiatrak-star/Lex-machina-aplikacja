@@ -374,6 +374,11 @@ export function downloadedWeights(root, env = process.env) {
             continue;
         const dir = path.join(hubRoot, entry.name);
         const snapshots = list(path.join(dir, "snapshots")).map((item) => path.join(dir, "snapshots", item.name));
+        // No weights there: the download into models/ (snapshot_download with local_dir) leaves only
+        // refs/main in the cache (user 2026-12-11: "0.0 GB, pamięć podręczna (niekompletne)" next to the
+        // complete copy training used). Not a copy of the weights: not listed.
+        if (!snapshots.length && folderSize(path.join(dir, "blobs")) === 0)
+            continue;
         found.push({
             id: `HF_CACHE:${entry.name}`,
             repo: entry.name.slice("models--".length).replace("--", "/"),

@@ -1,3 +1,4 @@
+import { facadeForModel } from "./domain-register.js";
 import { orderedFindingsPrompt } from "./ordered-case-workflow-state.js";
 import { fitInstructions } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
@@ -473,6 +474,8 @@ export class LexExecutionEngine {
     // How the turn compacts skill text (sections the application executes, stages
     // reached); the executive SKILL.md of a mechanical turn is compacted the same way.
     instructionCompaction?: { inactive: string[]; stages: string[]; optIn?: string[] };
+    /** The application settled the case's domain (its act modules preloaded): the facade's phrase table goes as a pointer. */
+    domainSettled?: boolean;
     // The turn's own part of the tool appendix (documents, act modules, cited articles); the
     // stable part is toolSystemPromptAppendix.
     toolSystemPromptTurn?: string;
@@ -2747,6 +2750,11 @@ export class LexExecutionEngine {
           const compact = compactForModel(fs.readFileSync(file, "utf8"));
           if (compact.compacted.length) {
             emit("gate", "SECTIONS_EXECUTED_BY_APP", "OK", `${relative}:${compact.compacted.map((item) => `${item.component}:${item.heading}`).join("|")}`);
+          }
+          if (name === activeJurisdictionPack() && process.env.LEX_COMPACT_INSTRUCTIONS !== "0") {
+            const text = facadeForModel(compact.text, args.domainSettled === true);
+            if (text !== compact.text) emit("gate", "FACADE_FOR_MODEL", "OK", `${relative}:${args.domainSettled ? "dziedzina ustalona" : "pełna tabela"}:${compact.text.length}->${text.length}`);
+            return [{ name, relative, text }];
           }
           return [{ name, relative, text: compact.text }];
         })
