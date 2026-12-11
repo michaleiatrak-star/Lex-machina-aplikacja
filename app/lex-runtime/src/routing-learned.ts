@@ -149,7 +149,9 @@ export function learnedRoute(
   const klass = model.classes[best] as LearnedClass;
   const confidence = probabilities[best]!;
   const minimum = model.minConfidence ?? 0.5;
-  if (klass === patternClass || confidence < minimum) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
+  // A letter of the pisma-proste-v2 catalogue the patterns chose ("zarzuty od nakazu", one defence)
+  // is not raised to a full pleading: the catalogue decides its escalation (reply-evidence-http).
+  if (klass === patternClass || confidence < minimum || (patternClass === "PROSTE" && klass === "PISMO")) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
   const route = routeOfClass(klass, stage);
   if (!route) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
   return { route, klass, confidence, patterns: patternClass, changed: true };
