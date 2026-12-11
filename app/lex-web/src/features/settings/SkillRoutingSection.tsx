@@ -29,6 +29,7 @@ export function SkillRoutingSection({ admin }: { admin: boolean }) {
   const [bieliks, setBieliks] = useState<LocalModel[]>([]);
   const [evaluation, setEvaluation] = useState<BielikRoutingEvaluation | null>(null);
   const [holdout, setHoldout] = useState(0);
+  const [foreign, setForeign] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fail = (failure: unknown) => setError(failure instanceof ApiError ? failure.code : String(failure));
@@ -43,6 +44,7 @@ export function SkillRoutingSection({ admin }: { admin: boolean }) {
         .then((data) => {
           setEvaluation(data.evaluation);
           setHoldout(data.cases.holdout);
+          setForeign(data.cases.foreign ?? 0);
         })
         .catch(() => undefined);
     }
@@ -68,10 +70,10 @@ export function SkillRoutingSection({ admin }: { admin: boolean }) {
     }
   }
 
-  async function evaluate(limit: number): Promise<void> {
+  async function evaluate(limit: number, sample: "HOLDOUT" | "FOREIGN" = "HOLDOUT"): Promise<void> {
     setError("");
     try {
-      setEvaluation(await evaluateBielikRouting(limit));
+      setEvaluation(await evaluateBielikRouting(limit, undefined, sample));
     } catch (failure) {
       fail(failure);
     }
@@ -125,6 +127,17 @@ export function SkillRoutingSection({ admin }: { admin: boolean }) {
             <Button type="button" disabled={Boolean(evaluation?.running)} onClick={() => void evaluate(holdout || 209)}>{t("Zmierz (wszystkie)")}</Button>
             {evaluation?.running ? <Button type="button" onClick={() => void cancelBielikRoutingEvaluation().then(setEvaluation)}>{t("Przerwij")}</Button> : null}
           </div>
+          {foreign ? (
+            <>
+              <p>
+                {t("Obca próbka ({count}): zadania napisane poza korpusami, w innych ujęciach (mail, notatka, bez polskich znaków, pilne). Nigdy nie trafia do treningu, więc pokazuje, jak model radzi sobie z nowymi wiadomościami.", { count: foreign })}
+              </p>
+              <div className="bielik-training-actions">
+                <Button type="button" disabled={Boolean(evaluation?.running)} onClick={() => void evaluate(100, "FOREIGN")}>{t("Zmierz na obcej próbce (100)")}</Button>
+                <Button type="button" disabled={Boolean(evaluation?.running)} onClick={() => void evaluate(foreign, "FOREIGN")}>{t("Zmierz na obcej próbce (wszystkie)")}</Button>
+              </div>
+            </>
+          ) : null}
           {evaluation?.running ? (
             <div className="local-ai-progress">
               <progress max={evaluation.total || 1} value={evaluation.done} />
@@ -133,7 +146,8 @@ export function SkillRoutingSection({ admin }: { admin: boolean }) {
           ) : null}
           {result ? (
             <p className="rag-location-size">
-              {t("{model}: bramka {gate} · dziedzina {domain} · skill {skill} · błędy modelu {failed} · {ms} ms na kazus", {
+              {t("{sample} · {model}: bramka {gate} · dziedzina {domain} · skill {skill} · błędy modelu {failed} · {ms} ms na kazus", {
+                sample: evaluation?.sample === "FOREIGN" ? t("Obca próbka") : t("Kazusy odłożone"),
                 model: result.model,
                 gate: pct(result.legalGate),
                 domain: pct(result.primaryDomain),

@@ -215,16 +215,20 @@ export function BielikTrainingSection() {
   if (!settings) return null;
   const scope: TrainingScope = settings.scope ?? "BOTH";
   // The learned line and the presets follow the chosen track: law and routing learn on separate adapters.
-  const track = status?.tracks ? (scope === "ROUTING" ? status.tracks.routing : status.tracks.law) : status?.learned ?? null;
+  const trackOf = (of: TrainingScope) =>
+    status?.tracks ? (of === "ROUTING" ? status.tracks.routing : of === "MECHANICS" ? status.tracks.mechanics ?? null : status.tracks.law) : status?.learned ?? null;
+  const track = trackOf(scope);
   const continuing = (settings.trainingMode ?? "NEW_ONLY") === "NEW_ONLY" && Boolean(track?.adapterDir);
   const presetNote = continuing
     ? t("Nauka dalej: współczynnik uczenia 0,00005 (połowa zwykłego), aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
     : scope === "ROUTING"
       ? t("Zalecane dla routingu: 2 epoki, współczynnik 0,0001, rząd 16.")
+      : scope === "MECHANICS"
+        ? t("Zalecane dla mechaniki pracy: 3 epoki, współczynnik 0,0001, rząd 16 (około 6000 krótkich odpowiedzi o stałym kształcie).")
       : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
   // A choice of set or mode puts in the recommended values at once; each can still be changed.
   const choose = (nextScope: TrainingScope, mode: "NEW_ONLY" | "REBUILD") => {
-    const nextTrack = status?.tracks ? (nextScope === "ROUTING" ? status.tracks.routing : status.tracks.law) : status?.learned ?? null;
+    const nextTrack = trackOf(nextScope);
     const preset = trainingPreset(nextScope, mode === "NEW_ONLY" && Boolean(nextTrack?.adapterDir));
     setSettings({ ...settings, scope: nextScope, trainingMode: mode, epochs: preset.epochs, learningRate: preset.learningRate, ...(preset.loraRank ? { loraRank: preset.loraRank } : {}) });
   };
@@ -458,18 +462,19 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Czego uczyć")}
           <InfoTip>
-            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Prawo i routing mają osobne ścieżki nauki: nauka jednego nie jest dalszym ciągiem drugiego.")}
+            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Mechanika pracy: zachowania wymagane przez zasady obowiązkowe skilli: zakaz podawania przepisów i sygnatur z pamięci, kontrakt weryfikacji orzeczeń (potwierdzone, inna data, poza zakresem bazy, kopia indeksu NSA i WSA bez awansu) i kolejność kroków pisma procesowego (krok obowiązkowy nie jest pomijany, pismo z otwartymi krokami pozostaje projektem). Model nie uczy się tekstu skilli, bo aplikacja podaje go w każdej rozmowie, a wyuczona kopia starzałaby się z każdą wersją. Prawo, routing i mechanika mają osobne ścieżki nauki: nauka jednej nie jest dalszym ciągiem drugiej.")}
           </InfoTip>
         </span>
         <ChoiceSelect
           label={t("Czego uczyć")}
           hideLabel
           value={settings.scope ?? "BOTH"}
-          onValueChange={(next) => choose(next === "LAW" || next === "ROUTING" ? next : "BOTH", settings.trainingMode ?? "NEW_ONLY")}
+          onValueChange={(next) => choose(next === "LAW" || next === "ROUTING" || next === "MECHANICS" ? next : "BOTH", settings.trainingMode ?? "NEW_ONLY")}
           options={[
-            { value: "BOTH", label: t("Prawo i routing spraw") },
+            { value: "BOTH", label: t("Prawo, routing spraw i mechanika pracy") },
             { value: "LAW", label: t("Tylko prawo (teksty jednolite i nowelizacje z ELI)") },
-            { value: "ROUTING", label: t("Tylko routing spraw (korpus z oznaczeniami)") }
+            { value: "ROUTING", label: t("Tylko routing spraw (korpus z oznaczeniami)") },
+            { value: "MECHANICS", label: t("Tylko mechanika pracy (zasady obowiązkowe i kroki pisma)") }
           ]}
         />
       </div>
@@ -491,7 +496,7 @@ export function BielikTrainingSection() {
           ]}
         />
       </div>
-      {scope !== "ROUTING" ? (
+      {scope === "LAW" || scope === "BOTH" ? (
         <div className="rag-location-row">
           <span className="rag-location-label">
             {t("Nauka korzystania z RAG")}
@@ -536,6 +541,8 @@ export function BielikTrainingSection() {
           {track.examples
             ? scope === "ROUTING"
               ? t("Routing nauczony dotąd: {routing} kazusów; przebiegów: {runs}, ostatni {date}.", { routing: track.routing, runs: track.runs, date: track.lastAt?.slice(0, 10) ?? "-" })
+              : scope === "MECHANICS"
+                ? t("Mechanika pracy nauczona dotąd: {count} przykładów; przebiegów: {runs}, ostatni {date}.", { count: track.mechanics ?? 0, runs: track.runs, date: track.lastAt?.slice(0, 10) ?? "-" })
               : t("Prawo nauczone dotąd: {articles} artykułów z {acts} aktów, {canon} orzeczeń z kanonu, {rag} przykładów korzystania z RAG, {routing} kazusów routingu; przebiegów: {runs}, ostatni {date}.", {
                   articles: track.articles,
                   acts: track.acts,
@@ -546,7 +553,7 @@ export function BielikTrainingSection() {
                   date: track.lastAt?.slice(0, 10) ?? "-"
                 })
             : t("Ta ścieżka nauki nie była jeszcze trenowana na tym modelu: pierwszy trening obejmie cały zbiór od wag bazowych.")}
-          {track.caseLaw && scope !== "ROUTING" ? ` ${t("Model zna jeszcze {count} orzeczeń z dawnego zbioru: przy zapominaniu automatycznym najbliższy trening będzie przebudową bez nich.", { count: track.caseLaw })}` : ""}
+          {track.caseLaw && (scope === "LAW" || scope === "BOTH") ? ` ${t("Model zna jeszcze {count} orzeczeń z dawnego zbioru: przy zapominaniu automatycznym najbliższy trening będzie przebudową bez nich.", { count: track.caseLaw })}` : ""}
           {continuing ? ` ${t("Nauka dalej zachowuje rząd LoRA poprzedniego wyniku ({rank} nie zostanie użyty).", { rank: settings.loraRank })}` : ""}
         </p>
       ) : null}
@@ -724,6 +731,7 @@ export function BielikTrainingSection() {
               {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
               {status.dataset.sources.canon ? ` ${t("Kanon orzeczeń (uczony zawsze): {count}.", { count: status.dataset.sources.canon })}` : ""}
               {status.dataset.sources.rag ? ` ${t("Przykłady korzystania z RAG: {count}.", { count: status.dataset.sources.rag })}` : ""}
+              {status.dataset.sources.mechanics ? ` ${t("Przykłady mechaniki pracy: {count}.", { count: status.dataset.sources.mechanics })}` : ""}
               {status.forgot
                 ? ` ${
                     status.forgot === "CASE_LAW_TO_RAG"

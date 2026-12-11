@@ -73,6 +73,37 @@ describe("Learning to use the RAG", () => {
     expect(nsa?.[1].messages[1]!.content).toContain("(kopia z CBOSA)");
     expect([...ragExamples("OFF", core, caseLaw)]).toEqual([]);
   });
+
+  it("asks also by the card's topics (not the thesis' words) and cites an interpretation with its limits and state", () => {
+    const { core, caseLaw } = fixture();
+    const db = new DatabaseSync(path.join(caseLaw, "case-law.sqlite"));
+    const insert = db.prepare("INSERT INTO documents VALUES (?, ?)");
+    for (let n = 1; n <= 60; n += 1) {
+      insert.run(`e${n}`, JSON.stringify({
+        source: "EUREKA", court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", date: "2024-02-01", signatures: [`0111-KDIB3-1.4012.${n}.2024.1.IO`],
+        kind: "Interpretacja indywidualna",
+        keywords: n % 2 ? ["status: aktualna"] : ["status: nieaktualna / zmieniona / wygaszona", "uchylona wyrokiem WSA"],
+        summary: `Teza ${n}. Wnioskodawca prowadzący sklep internetowy nie ma obowiązku stosowania kasy rejestrującej przy sprzedaży numer ${n}, gdy zapłata następuje przelewem.`
+      }));
+      insert.run(`k${n}`, JSON.stringify({
+        court: "Sąd Najwyższy", date: "2022-03-03", signatures: [`III CZP ${n}/22`], kind: "uchwała",
+        keywords: ["zasiedzenie", "służebność przesyłu"], legalBases: ["art. 172 Kodeksu cywilnego"],
+        summary: `Teza ${n}. Posiadacz służebności przesyłu w złej wierze nabywa ją przez zasiedzenie numer ${n} po upływie trzydziestu lat od objęcia urządzeń.`
+      }));
+    }
+    db.close();
+    const examples = [...ragExamples("ALL", core, caseLaw, 200)];
+    const interpretations = examples.filter(([, example]) => example.messages[2]!.content.startsWith("Takie stanowisko zajął organ w interpretacji"));
+    expect(interpretations.length).toBeGreaterThan(3);
+    for (const [, example] of interpretations) {
+      expect(example.messages[2]!.content).toContain("chroni tylko wnioskodawcę");
+      expect(example.messages[2]!.content).not.toContain("verify_case_reference");
+    }
+    expect(interpretations.some(([, example]) => example.messages[2]!.content.includes("nie jest aktualna"))).toBe(true);
+    // Questions by topic and provision: none of the thesis' own words is needed to find it.
+    const bySubject = examples.filter(([, example]) => /zasiedzenie, służebność przesyłu \(art\. 172 Kodeksu cywilnego\)/u.test(example.messages[1]!.content));
+    expect(bySubject.length).toBeGreaterThan(3);
+  });
 });
 
 describe("Automatic forgetting and learning tracks", () => {
@@ -107,5 +138,7 @@ describe("Automatic forgetting and learning tracks", () => {
     run("r4", true);
     expect(learnedSummary(root, base).runsSinceRebuild).toBe(0);
     expect(learnedSummary(root, trainingLedger(base, "ROUTING")).runs).toBe(0);
+    expect(trainingLedger(base, "MECHANICS")).not.toBe(trainingLedger(base, "ROUTING"));
+    expect(forgettingDue({ caseLaw: 5, runsSinceRebuild: 0 }, "MECHANICS")).toBeNull();
   });
 });

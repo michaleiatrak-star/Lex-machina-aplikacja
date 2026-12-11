@@ -2,7 +2,7 @@ import { modelRoute, readRoutingSettings, routingCorpus, sampleEvenly, routingHi
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
 import { BielikTrainer, baseFamily, builtInTrainingRoot, trainingRoot, bielikVersion, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
-import { readRoutingCases } from "../bielik-routing-eval.js";
+import { readRoutingCases, routingForeignFile } from "../bielik-routing-eval.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { cancelRagMove, directorySize, isRagKind, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../rag-location.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
@@ -180,7 +180,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
             loraRank: Math.round(number(input.loraRank, saved.loraRank, 4, 128)),
             quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization,
             // One choice of what is trained: the scope, else the two switches older panels send.
-            scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH"
+            scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" || input.scope === "MECHANICS"
                 ? input.scope
                 : typeof input.rag === "boolean" || typeof input.routing === "boolean"
                     ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
@@ -385,7 +385,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
         res.json({
             router: skillRouter(),
             model: bielikRoutingModel(),
-            cases: { total: cases.length, holdout: cases.filter((item) => item.holdout).length },
+            cases: { total: cases.length, holdout: cases.filter((item) => item.holdout).length, foreign: readRoutingCases(routingForeignFile()).length },
             evaluation: dependencies.routingEvaluator?.status() ?? null
         });
     });
@@ -398,9 +398,10 @@ export function registerMaintenanceRoutes(app, dependencies) {
         }
         const body = (req.body ?? {});
         const limit = typeof body.limit === "number" && Number.isInteger(body.limit) ? body.limit : 60;
+        const sample = body.sample === "FOREIGN" ? "FOREIGN" : "HOLDOUT";
         const model = typeof body.model === "string" && /^local\/bielik-11b-v[\d.]+-[a-z0-9]+$/u.test(body.model) ? body.model : bielikRoutingModel();
         try {
-            res.status(202).json(dependencies.routingEvaluator.start(model, limit));
+            res.status(202).json(dependencies.routingEvaluator.start(model, limit, sample));
         }
         catch (error) {
             res.status(409).json({ error: error instanceof Error ? error.message : String(error) });

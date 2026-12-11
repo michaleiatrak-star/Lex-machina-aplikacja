@@ -120,6 +120,24 @@ function actPassages(dir) {
     }
     return out;
 }
+/** A tax or ZUS interpretation (EUREKA, ZUS cards): it protects only the one who asked. */
+function isInterpretation(card) {
+    return card.source === "EUREKA" || card.source === "ZUS" || card.courtType === "TAX" || /interpretacj/iu.test(card.kind ?? "");
+}
+/** The interpretation's state from its EUREKA card ("status: …" and the BIP note). */
+function interpretationState(card) {
+    const words = (card.keywords ?? []).join(" ");
+    const stale = /nieaktualn|zmienion|wygaszon|uchylon/iu.test(words);
+    return { stale, note: words.slice(0, 200) };
+}
+/** What a ruling is about without its thesis' words: the topics and the provisions of its card. */
+function subjectOf(card) {
+    const topics = (card.keywords ?? []).filter((word) => !/^status:/iu.test(word) && word.length < 80).slice(0, 3);
+    const bases = (card.legalBases ?? []).filter((base) => base.length < 120).slice(0, 1);
+    if (!topics.length)
+        return null;
+    return `${topics.join(", ")}${bases.length ? ` (${bases[0]})` : ""}`;
+}
 /** Rulings, resolutions and interpretations with a thesis, as the case-law library shows them. */
 // With millions of cards (the full RAG) the pool is drawn evenly to about this many per golden needed.
 const RULING_POOL_PER_EXAMPLE = 4;
@@ -158,6 +176,16 @@ function rulingPassages(dir, perKind, canon = new Set()) {
             const when = card.date ?? "data nieustalona";
             // NSA and WSA cards come from a CBOSA copy: a snapshot, not a confirmation of the signature.
             const administrative = /administracyjn|\bNSA\b|\bWSA\b/iu.test(card.court);
+            const interpretation = isInterpretation(card);
+            const state = interpretation ? interpretationState(card) : null;
+            const caution = interpretation
+                ? [
+                    "interpretacja chroni tylko wnioskodawcę w opisanym przez niego stanie faktycznym; dla innej osoby jest wskazówką, nie wiąże sądu",
+                    state?.stale ? `jej status w EUREKA wskazuje, że nie jest aktualna (${state.note}): nie powołuj jej jako obowiązującego stanowiska` : "przed powołaniem sprawdź jej aktualny status w EUREKA"
+                ].join("; ")
+                : administrative
+                    ? "karta z kopii CBOSA, sygnatura niezweryfikowana"
+                    : null;
             out.push({
                 key,
                 kind: "ruling",
@@ -165,7 +193,9 @@ function rulingPassages(dir, perKind, canon = new Set()) {
                 block: `[sygn. ${signature}] ${card.court}, ${kind} z ${when}${administrative ? " (kopia z CBOSA)" : ""}\n${excerpt(summary, topic)}`,
                 cite: `${card.court}, ${kind} z ${when}, sygn. ${signature}`,
                 label: `sygn. ${signature}`,
-                caution: administrative ? "karta z kopii CBOSA, sygnatura niezweryfikowana" : null,
+                caution,
+                subject: subjectOf(card),
+                interpretation,
                 topic,
                 quote: topic,
                 words: distinctive(summary),
@@ -188,6 +218,15 @@ const QUESTIONS_RULING = [
     (topic) => `Czy jest orzeczenie albo interpretacja na to, że ${topic.charAt(0).toLowerCase()}${topic.slice(1)}`,
     (topic) => `Szukam stanowiska sądu: ${topic}`
 ];
+// Worded after the card's topics and provision, not the thesis: the model learns to find the passage
+// by its meaning (a question from a thesis sentence teaches only copying words back).
+const QUESTIONS_SUBJECT = [
+    (subject, interpretation) => `Sprawa dotyczy: ${subject}. Jak ${interpretation ? "rozstrzygał organ podatkowy" : "orzekały sądy"}?`,
+    (subject, interpretation) => `Klient ma problem w zakresie: ${subject}. Czy jest ${interpretation ? "interpretacja" : "orzeczenie"}, na które możemy się powołać?`,
+    (subject, interpretation) => `Przygotowuję argumentację (${subject}). Które ${interpretation ? "stanowisko organu" : "orzeczenie"} z dostarczonych pasuje?`
+];
+// Share of ruling questions worded after the card's subject, where the card has one.
+const SUBJECT_SHARE = 0.5;
 /** The look-alikes: passages sharing words with the golden one, from other acts or courts, then any. */
 function lookAlikes(golden, pool, index, count) {
     const chosen = new Map();
@@ -241,9 +280,15 @@ function answer(golden, others, abstain) {
     const caution = golden.caution
         ? golden.kind === "act"
             ? `\n\nUWAGA: ${golden.caution}. Zanim przedstawię to brzmienie jako obowiązujące, trzeba je sprawdzić w ELI na dzień zdarzenia (read_core_law_article albo verify_legal_reference).`
-            : `\n\nUWAGA: ${golden.caution}. Przed powołaniem w piśmie sygnaturę trzeba zweryfikować (verify_case_reference).`
+            : golden.interpretation
+                ? `\n\nUWAGA: ${golden.caution}.`
+                : `\n\nUWAGA: ${golden.caution}. Przed powołaniem w piśmie sygnaturę trzeba zweryfikować (verify_case_reference).`
         : "";
-    const lead = golden.kind === "act" ? `Tę kwestię reguluje ${golden.cite}:` : `Takie stanowisko zajął ${golden.cite}:`;
+    const lead = golden.kind === "act"
+        ? `Tę kwestię reguluje ${golden.cite}:`
+        : golden.interpretation
+            ? `Takie stanowisko zajął organ w interpretacji: ${golden.cite}:`
+            : `Takie stanowisko zajął ${golden.cite}:`;
     const tail = rest ? `\n\nPozostałe fragmenty (${rest}) dotyczą innych kwestii.` : "";
     return `${lead}\n„${golden.quote}”${caution}${tail}`;
 }
@@ -275,7 +320,10 @@ export function* ragExamples(use, coreLawDir, caseLawDir, perKind = RAG_EXAMPLES
             // In the full variant a question also meets passages of the other kind, as in real searches.
             const others = lookAlikes(golden, pool, index, abstain ? PASSAGES : PASSAGES - 1);
             const rendered = renderBlocks(ordered(abstain ? others : [golden, ...others], golden.key), abstain ? null : golden);
-            const question = questions[Math.floor(unit(`${golden.key}:q`) * questions.length)](golden.topic);
+            const bySubject = golden.kind === "ruling" && golden.subject && unit(`${golden.key}:s`) < SUBJECT_SHARE;
+            const question = bySubject
+                ? QUESTIONS_SUBJECT[Math.floor(unit(`${golden.key}:q`) * QUESTIONS_SUBJECT.length)](golden.subject, Boolean(golden.interpretation))
+                : questions[Math.floor(unit(`${golden.key}:q`) * questions.length)](golden.topic);
             yield [golden.key, {
                     messages: [
                         { role: "system", content: SYSTEM },

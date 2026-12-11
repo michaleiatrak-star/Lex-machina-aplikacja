@@ -4,7 +4,9 @@ const SIMPLE_MAX_SENTENCES = 3;
 const SIMPLE_MAX_QUESTIONS = 2;
 const QUESTION_START = /^(?:czy|jak[a-ząćęłńóśźż]*|ile|kiedy|kto|komu|kogo|co|gdzie|dlaczego|czemu|jaki[a-ząćęłńóśźż]*|kt[oó]r[a-ząćęłńóśźż]*|w jakim|na jakiej|od kiedy|do kiedy|po ilu|czym|z jakiego|a je[sś]li|a gdyby)(?!\p{L})/u;
 // A request for a work product needs execution skills and workflows.
-const WORK_PRODUCT = /(?<!\p{L})(?:napisz|sporz[aą]d[zź]|przygotuj|zredaguj|popraw|przeanalizuj|oce[nń] (?:umow|pism|dokument|akt)|sprawd[zź] (?:umow|pism|dokument|akt)|raport|chronologi|dokument|za[lł][aą]cznik|akt[ay] sprawy|strategi|przes[lł]uchani|[sś]wiadk|\.docx)/iu;
+// A work product of an executive skill (foreign sample 2026-12-11: "kalendarium", "oś czasu",
+// "oceń dowody" were short questions and lost their skill on a local model).
+const WORK_PRODUCT = /(?<!\p{L})(?:napisz|sporz[aą]d[zź]|przygotuj|zredaguj|popraw|przeanalizuj|oce[nń] (?:umow|pism|dokument|akt)|sprawd[zź] (?:umow|pism|dokument|akt)|raport|chronologi|dokument|za[lł][aą]cznik|akt[ay] sprawy|strategi|przes[lł]uchani|[sś]wiadk|\.docx|kalendari|o[sś] czasu|zdarzenia (?:wed[lł]ug|wg) dat|oce[nń]\p{L}* dowod|materia[lł]\p{L}* dowodow|analiz|wyk[lł]adni|klauzul|plan\p{L}* dzia[lł]ania|[sś]cie[zż]k\p{L}* post[eę]powania)/iu;
 // Case-law research is a skill of its own (orzeczenia-sadowe-v2).
 const CASE_LAW = /(?<!\p{L})(?:orzecze[nń]|orzecznictw|wyrok[ai]? (?:sn|nsa|wsa|tk|s[aą]du)|uchwa[lł][aęy] (?:sn|nsa)|sygnatur|linia orzecznicza|judykatur)/iu;
 const AMOUNT = /(?<![\p{L}\d])\d[\d\s.,]*\s?(?:z[lł]|pln|euro|eur|\$|tys\.?|mln)(?!\p{L})/giu;

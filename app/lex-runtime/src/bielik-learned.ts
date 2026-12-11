@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-export type LearnedCounts = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number };
+export type LearnedCounts = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; mechanics?: number };
 
 export type LearnedSummary = LearnedCounts & {
   base: string;
@@ -25,8 +25,8 @@ type LedgerMeta = { base: string; counts: LearnedCounts; acts: string[]; runs: A
  * case law from the RAG). The law (with or without routing) keeps the base's own ledger, as before;
  * routing alone has its own, so neither run continues from the other's adapter.
  */
-export function trainingLedger(base: string, scope: "LAW" | "ROUTING" | "BOTH"): string {
-  return scope === "ROUTING" ? `${base}@routing` : base;
+export function trainingLedger(base: string, scope: "LAW" | "ROUTING" | "BOTH" | "MECHANICS"): string {
+  return scope === "ROUTING" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
 }
 
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */
@@ -48,7 +48,9 @@ export function exampleFingerprint(key: string, line: string): string {
 }
 
 /** What an example teaches: routing, an article of an act ("eli#art"), or a ruling. */
-export function exampleKind(key: string): "routing" | "article" | "amendments" | "caseLaw" | "rag" | "canon" {
+export function exampleKind(key: string): "routing" | "article" | "amendments" | "caseLaw" | "rag" | "canon" | "mechanics" {
+  // The mechanics of work (bielik-mechanics.ts): no law, no rulings learned.
+  if (key.startsWith("mech:")) return "mechanics";
   if (key.startsWith("routing:") || key.startsWith("routing#")) return "routing";
   // The canon of rulings is learned on purpose; "caseLaw" are the rulings of the former full set.
   if (key.startsWith("canon:")) return "canon";
@@ -139,6 +141,7 @@ export function recordLearned(root: string, base: string, runDir: string, adapte
     const kind = exampleKind(key);
     if (kind === "routing") meta.counts.routing += 1;
     else if (kind === "rag") meta.counts.rag = (meta.counts.rag ?? 0) + 1;
+    else if (kind === "mechanics") meta.counts.mechanics = (meta.counts.mechanics ?? 0) + 1;
     else if (kind === "canon") {
       if (!key.includes("#")) meta.counts.canon = (meta.counts.canon ?? 0) + 1;
     }

@@ -2,6 +2,7 @@ import { chosenRagDir } from "./rag-location.js";
 import { ragExamples, type RagUse } from "./bielik-rag-examples.js";
 import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
 import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger, type LearnedSummary } from "./bielik-learned.js";
+import { mechanicsExamples } from "./bielik-mechanics.js";
 import { routingExamples } from "./model-routing.js";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -42,6 +43,8 @@ export type DatasetOptions = {
   // With the RAG's ~100 000 examples the ~1 700 hand-labelled routing ones are repeated in train so
   // they are not lost; the DR pack (32 000, ids "drp-") goes once.
   routingRepeat?: number;
+  // Mechanics examples per family (bielik-mechanics.ts MECHANICS_COUNTS); tests pass fewer.
+  mechanicsCounts?: { hardgate: number; verify: number; steps: number };
   // The corpus of requests with files (model-routing.ts, 20 000 cases); on with routing unless false.
   materialsRouting?: boolean;
   maxArticleChars?: number;
@@ -67,7 +70,7 @@ export type DatasetManifest = {
   createdAt: string;
   train: number;
   valid: number;
-  sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; rag?: number; canon?: number; newestEliCopy: string | null };
+  sources: { eliActs: number; eliArticles: number; caseLaw: number; routing?: number; rag?: number; canon?: number; mechanics?: number; newestEliCopy: string | null };
   sha256: { train: string; valid: string };
   // Training examples not learned before on this base, and the learned ones repeated with them.
   fresh?: number;
@@ -298,6 +301,13 @@ function* countCanon(source: Generator<[string, TrainingExample]>, stats: Datase
   }
 }
 
+function* countMechanics(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+  for (const item of source) {
+    stats.mechanics = (stats.mechanics ?? 0) + 1;
+    yield item;
+  }
+}
+
 function* countRag(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
   for (const item of source) {
     stats.rag = (stats.rag ?? 0) + 1;
@@ -329,8 +339,9 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   try {
     // The scope wins; without it (tests, the export) rag defaults on and routing off: the law only.
     const scope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
-    const rag = scope !== "ROUTING";
-    const withRouting = scope !== "LAW";
+    const rag = scope === "LAW" || scope === "BOTH";
+    const withRouting = scope === "ROUTING" || scope === "BOTH";
+    const withMechanics = scope === "MECHANICS" || scope === "BOTH";
     // Two routing sources: the corpus of requests with files (model-routing.ts: skill and pipeline)
     // and the labelled matters for the router of matters and skills (without the held-out cases).
     const routing = withRouting && options.routingExamples ? options.routingExamples() : [];
@@ -346,7 +357,8 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
       ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
       ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
       ...(withRouting && options.materialsRouting !== false ? [countRouting(routingExamples(), stats)] : []),
-      routing
+      routing,
+      ...(withMechanics ? [countMechanics(mechanicsExamples(options.caseLawDir, options.mechanicsCounts), stats)] : [])
     ];
     for (const source of all) {
       for (const [key, example] of source) {
@@ -411,11 +423,13 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
 
 // ---------------------------------------------------------------- training job
 
-export type TrainingScope = "LAW" | "ROUTING" | "BOTH";
+// MECHANICS: the mechanics of work (bielik-mechanics.ts: hard gate, verification contract, the
+// steps of a pleading); BOTH has it too.
+export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
 
 /** The scope of a run: the scope set, else the two switches of older settings (both on: BOTH). */
 export function trainingScope(settings: { scope?: TrainingScope | undefined; rag?: boolean | undefined; routing?: boolean | undefined }): TrainingScope {
-  if (settings.scope === "LAW" || settings.scope === "ROUTING" || settings.scope === "BOTH") return settings.scope;
+  if (settings.scope === "LAW" || settings.scope === "ROUTING" || settings.scope === "BOTH" || settings.scope === "MECHANICS") return settings.scope;
   const rag = settings.rag !== false;
   const routing = settings.routing !== false;
   return rag && routing ? "BOTH" : routing ? "ROUTING" : "LAW";
@@ -506,7 +520,7 @@ export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED";
 
 /** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
 export function forgettingDue(learned: Pick<LearnedSummary, "caseLaw" | "runsSinceRebuild">, scope: TrainingScope): ForgetReason | null {
-  if (scope !== "ROUTING" && learned.caseLaw > 0) return "CASE_LAW_TO_RAG";
+  if ((scope === "LAW" || scope === "BOTH") && learned.caseLaw > 0) return "CASE_LAW_TO_RAG";
   if (learned.runsSinceRebuild + 1 >= FORGET_AFTER_RUNS) return "MANY_RUNS";
   return null;
 }
@@ -587,7 +601,7 @@ export type TrainingStatus = {
   // A "tylko nowe" run turned into a rebuild by the automatic forgetting, and why.
   forgot?: ForgetReason | null;
   // What each learning track already learned on this base: the acts, and routing alone.
-  tracks?: { law: LearnedSummary; routing: LearnedSummary };
+  tracks?: { law: LearnedSummary; routing: LearnedSummary; mechanics?: LearnedSummary };
 };
 
 export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; bf16: boolean | null; offloaded: number; layers: number };
@@ -1029,8 +1043,13 @@ export class BielikTrainer {
       ...(() => {
         const saved = readTrainingSettings(this.env);
         const base = trainingBase(this.running() && this.state.baseFamily ? { baseFamily: this.state.baseFamily, bielikVersion: this.state.bielikVersion } : saved).repo;
-        const tracks = { law: learnedSummary(this.root, trainingLedger(base, "LAW")), routing: learnedSummary(this.root, trainingLedger(base, "ROUTING")) };
-        return { learned: trainingScope(saved) === "ROUTING" ? tracks.routing : tracks.law, tracks };
+        const tracks = {
+          law: learnedSummary(this.root, trainingLedger(base, "LAW")),
+          routing: learnedSummary(this.root, trainingLedger(base, "ROUTING")),
+          mechanics: learnedSummary(this.root, trainingLedger(base, "MECHANICS"))
+        };
+        const scope = trainingScope(saved);
+        return { learned: scope === "ROUTING" ? tracks.routing : scope === "MECHANICS" ? tracks.mechanics : tracks.law, tracks };
       })()
     };
   }
@@ -1261,7 +1280,7 @@ export class BielikTrainer {
       });
       try {
         this.state.dataset = await build(from);
-        if (from && auto && scope !== "ROUTING" && outdatedDue(this.state.dataset, summary.articles)) {
+        if (from && auto && (scope === "LAW" || scope === "BOTH") && outdatedDue(this.state.dataset, summary.articles)) {
           forgot = "OUTDATED";
           from = null;
           fs.rmSync(path.join(runDir, "dataset"), { recursive: true, force: true });

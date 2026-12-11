@@ -34,6 +34,16 @@ function fixture() {
 }
 
 describe("Bielik training from the local RAG (developer mode)", () => {
+  it("MECHANICS: only the mechanics of work, counted apart, no law and no routing", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "mech"), validShare: 0, scope: "MECHANICS", mechanicsCounts: { hardgate: 10, verify: 10, steps: 20 } });
+    expect(manifest.sources.mechanics).toBeGreaterThan(20);
+    expect(manifest.sources.eliArticles).toBe(0);
+    expect(manifest.sources.routing ?? 0).toBe(0);
+    const keys = fs.readFileSync(path.join(root, "mech", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]!);
+    expect(keys.every((key) => key.startsWith("mech:"))).toBe(true);
+  });
+
   it("builds chat examples from current articles and case-law theses only", async () => {
     const { root, eli, caseLaw } = fixture();
     const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "out"), validShare: 0, canonLimit: 0 });

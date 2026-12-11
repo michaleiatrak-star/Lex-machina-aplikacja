@@ -11,7 +11,7 @@ import path from "node:path";
  * routing alone has its own, so neither run continues from the other's adapter.
  */
 export function trainingLedger(base, scope) {
-    return scope === "ROUTING" ? `${base}@routing` : base;
+    return scope === "ROUTING" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
 }
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */
 export function contentFingerprint(key, answer) {
@@ -29,6 +29,9 @@ export function exampleFingerprint(key, line) {
 }
 /** What an example teaches: routing, an article of an act ("eli#art"), or a ruling. */
 export function exampleKind(key) {
+    // The mechanics of work (bielik-mechanics.ts): no law, no rulings learned.
+    if (key.startsWith("mech:"))
+        return "mechanics";
     if (key.startsWith("routing:") || key.startsWith("routing#"))
         return "routing";
     // The canon of rulings is learned on purpose; "caseLaw" are the rulings of the former full set.
@@ -122,6 +125,8 @@ export function recordLearned(root, base, runDir, adapterDir, at = new Date().to
             meta.counts.routing += 1;
         else if (kind === "rag")
             meta.counts.rag = (meta.counts.rag ?? 0) + 1;
+        else if (kind === "mechanics")
+            meta.counts.mechanics = (meta.counts.mechanics ?? 0) + 1;
         else if (kind === "canon") {
             if (!key.includes("#"))
                 meta.counts.canon = (meta.counts.canon ?? 0) + 1;

@@ -75,6 +75,7 @@ import { configureDomainFallback, setDomainFallbackLocalResolver } from "../doma
 import { configureSkillRouting, setBielikRoutingResolver } from "../skill-routing-settings.js";
 import { BielikRoutingEvaluator, readRoutingCases, routingPackFile } from "../bielik-routing-eval.js";
 import { ModelAutoRouter, routingTrainingExamples } from "../model-auto-routing.js";
+import { augmentRoutingCases } from "../routing-augment.js";
 import { configureLocalOfflineMode } from "../local-offline-mode.js";
 import { configureGeminiSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
 import { autostartLocalSearxng, firstRunLocalSearch, hideDockerDashboardOnStart, LOCAL_SEARXNG_URL } from "../searxng-local.js";
@@ -769,7 +770,11 @@ export async function startLocalServer(options) {
             return learnedRoute(message, materials, patterns, stage)?.route ?? patterns;
         },
         // The hand-labelled cases without their holdout, and the DR pack (32 000, routing-training-cases-dr.json).
-        routingTrainingExamples: () => routingTrainingExamples(registry, [...readRoutingCases().filter((item) => !item.holdout), ...readRoutingCases(routingPackFile())]),
+        // Plus their framings and the request compositions per skill (routing-augment.ts).
+        routingTrainingExamples: () => {
+            const cases = [...readRoutingCases().filter((item) => !item.holdout), ...readRoutingCases(routingPackFile())];
+            return routingTrainingExamples(registry, [...cases, ...augmentRoutingCases(cases)]);
+        },
         routingEvaluator: new BielikRoutingEvaluator(async (query, model) => (await new ModelAutoRouter(registry, providerGateway).resolve({ query, provider: "openai", model })).decision)
     });
     registerCoreLawRoutes(app, {

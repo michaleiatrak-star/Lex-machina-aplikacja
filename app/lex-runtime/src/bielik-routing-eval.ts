@@ -20,6 +20,16 @@ export function routingPackFile(): string {
   return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-training-cases-dr.json");
 }
 
+/**
+ * The foreign sample (1 000 tasks written apart from the corpora, 2026-12-11): only for evaluation,
+ * never read by training. Its frames and wording differ from the holdout, which shares the corpus' style.
+ */
+export function routingForeignFile(): string {
+  return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-foreign-cases.json");
+}
+
+export type RoutingEvalSample = "HOLDOUT" | "FOREIGN";
+
 export function readRoutingCases(file: string = routingCasesFile()): RoutingCase[] {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { schemaVersion?: number; cases?: unknown };
@@ -54,6 +64,8 @@ export type RoutingEvalStatus = {
   finishedAt: string | null;
   error: string | null;
   result: RoutingEvalResult | null;
+  // Which cases the run uses (absent in a status from before the foreign sample: the holdout).
+  sample?: RoutingEvalSample;
 };
 
 const code = (skill: string | null | undefined) => (skill ? /^dr-\d{2}/u.exec(skill)?.[0] ?? skill : null);
@@ -86,7 +98,7 @@ export class BielikRoutingEvaluator {
 
   constructor(
     private readonly route: (query: string, model: string) => Promise<ModelAutoRoutingDecision>,
-    private readonly cases: () => RoutingCase[] = () => readRoutingCases()
+    private readonly cases: (sample: RoutingEvalSample) => RoutingCase[] = (sample) => readRoutingCases(sample === "FOREIGN" ? routingForeignFile() : routingCasesFile())
   ) {}
 
   status(): RoutingEvalStatus {
@@ -98,12 +110,12 @@ export class BielikRoutingEvaluator {
   }
 
   /** Starts in the background; the result comes in status(). */
-  start(model: string, limit: number): RoutingEvalStatus {
+  start(model: string, limit: number, which: RoutingEvalSample = "HOLDOUT"): RoutingEvalStatus {
     if (this.state.running) throw new Error("ROUTING_EVAL_ALREADY_RUNNING");
-    const sample = evaluationSample(this.cases(), Math.max(1, Math.min(limit, 500)));
+    const sample = evaluationSample(this.cases(which), Math.max(1, Math.min(limit, which === "FOREIGN" ? 1000 : 500)));
     if (!sample.length) throw new Error("ROUTING_EVAL_CASES_MISSING");
     this.cancelled = false;
-    this.state = { running: true, done: 0, total: sample.length, startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null };
+    this.state = { running: true, done: 0, total: sample.length, startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null, sample: which };
     void this.run(model, sample);
     return this.status();
   }

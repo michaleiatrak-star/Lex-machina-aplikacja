@@ -49,8 +49,11 @@ describe("Bielik routing matters and skills: training data", () => {
     expect(onlyRouting.sources.routing).toBe(40);
     expect(onlyRouting.train + onlyRouting.valid).toBe(40);
     expect(onlyRouting.valid).toBeGreaterThan(0);
-    const mixed = await buildTrainingDataset({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), outDir: path.join(root, "b"), rag: true, routing: true, routingExamples, materialsRouting: false });
+    const mixed = await buildTrainingDataset({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), outDir: path.join(root, "b"), rag: true, routing: true, routingExamples, materialsRouting: false, mechanicsCounts: { hardgate: 0, verify: 0, steps: 0 } });
     expect(mixed.train).toBe(onlyRouting.train * 3);
+    // BOTH also brings the mechanics of work (bielik-mechanics.ts).
+    const withMechanics = await buildTrainingDataset({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), outDir: path.join(root, "e"), rag: true, routing: true, routingExamples, materialsRouting: false, mechanicsCounts: { hardgate: 5, verify: 5, steps: 5 } });
+    expect(withMechanics.sources.mechanics).toBeGreaterThanOrEqual(5);
     const off = await buildTrainingDataset({ coreLawDir: path.join(root, "none"), caseLawDir: path.join(root, "none2"), outDir: path.join(root, "c"), rag: false, routing: false, routingExamples });
     expect(off.train + off.valid).toBe(0);
     // By default routing also brings the corpus of requests with files (model-routing.ts).

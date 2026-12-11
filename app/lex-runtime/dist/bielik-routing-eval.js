@@ -8,6 +8,13 @@ export function routingCasesFile() {
 export function routingPackFile() {
     return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-training-cases-dr.json");
 }
+/**
+ * The foreign sample (1 000 tasks written apart from the corpora, 2026-12-11): only for evaluation,
+ * never read by training. Its frames and wording differ from the holdout, which shares the corpus' style.
+ */
+export function routingForeignFile() {
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-foreign-cases.json");
+}
 export function readRoutingCases(file = routingCasesFile()) {
     try {
         const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -45,7 +52,7 @@ export class BielikRoutingEvaluator {
     cases;
     state = { running: false, done: 0, total: 0, startedAt: null, finishedAt: null, error: null, result: null };
     cancelled = false;
-    constructor(route, cases = () => readRoutingCases()) {
+    constructor(route, cases = (sample) => readRoutingCases(sample === "FOREIGN" ? routingForeignFile() : routingCasesFile())) {
         this.route = route;
         this.cases = cases;
     }
@@ -56,14 +63,14 @@ export class BielikRoutingEvaluator {
         this.cancelled = true;
     }
     /** Starts in the background; the result comes in status(). */
-    start(model, limit) {
+    start(model, limit, which = "HOLDOUT") {
         if (this.state.running)
             throw new Error("ROUTING_EVAL_ALREADY_RUNNING");
-        const sample = evaluationSample(this.cases(), Math.max(1, Math.min(limit, 500)));
+        const sample = evaluationSample(this.cases(which), Math.max(1, Math.min(limit, which === "FOREIGN" ? 1000 : 500)));
         if (!sample.length)
             throw new Error("ROUTING_EVAL_CASES_MISSING");
         this.cancelled = false;
-        this.state = { running: true, done: 0, total: sample.length, startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null };
+        this.state = { running: true, done: 0, total: sample.length, startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null, sample: which };
         void this.run(model, sample);
         return this.status();
     }

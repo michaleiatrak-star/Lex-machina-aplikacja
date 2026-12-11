@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { readRoutingCases, routingCasesFile, routingPackFile } from "../src/bielik-routing-eval.js";
+import { readRoutingCases, routingCasesFile, routingForeignFile, routingPackFile } from "../src/bielik-routing-eval.js";
+import { augmentRoutingCases } from "../src/routing-augment.js";
 import { runRoutingBenchmark, TurnRouter, type RoutingCase } from "../src/routing-benchmark.js";
 import { ROUTING_TRAIN_PACKED } from "../src/routing-corpus-train.js";
 import { learnedRoute } from "../src/routing-learned.js";
@@ -13,7 +14,8 @@ import { patternMaterialsRoute } from "../src/routing-materials.js";
 // urgent). Part DR: 40 per module; part WYKONAWCZY: 30 per executive skill.
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 type ForeignCase = RoutingCase & { part: "DR" | "WYKONAWCZY" };
-const cases = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", "routing-foreign-1000.json"), "utf8")) as ForeignCase[];
+// storage/routing-foreign-cases.json: also the "obca próbka" of the Bielik routing evaluation.
+const cases = readRoutingCases(routingForeignFile()) as unknown as ForeignCase[];
 const router = new TurnRouter(CORPUS);
 const norm = (text: string) => text.toLowerCase().replace(/\W+/gu, " ").trim();
 
@@ -24,6 +26,9 @@ describe("routing of a foreign sample of 1 000 tasks", () => {
     // The 100 000 cases of the learned classifier: [id, message, ...].
     const packed = JSON.parse(gunzipSync(Buffer.from(ROUTING_TRAIN_PACKED, "base64")).toString("utf8")) as { train: Array<[number, string]>; testV1: Array<[number, string]> };
     for (const item of [...packed.train, ...packed.testV1]) trained.add(norm(item[1]));
+    // Bielik's extra cases (framings, compositions per skill) are training too.
+    const base = [...readRoutingCases(routingCasesFile()).filter((item) => !item.holdout), ...readRoutingCases(routingPackFile())];
+    for (const item of augmentRoutingCases(base)) trained.add(norm(item.q));
     expect(trained.size).toBeGreaterThan(100_000);
     expect(cases).toHaveLength(1000);
     expect(cases.filter((item) => trained.has(norm(item.q))).map((item) => item.q)).toEqual([]);

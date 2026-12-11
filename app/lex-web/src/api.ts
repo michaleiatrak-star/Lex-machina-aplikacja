@@ -5453,7 +5453,7 @@ export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
 
 // Developer mode: Bielik trained on the local RAG (bielik-training.ts in the runtime).
 export type BielikTrainingSettings = {
-  scope?: "LAW" | "ROUTING" | "BOTH";
+  scope?: "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
   baseModelDir: string;
   llamaCppDir: string;
   epochs: number;
@@ -5471,7 +5471,7 @@ export type BielikTrainingSettings = {
   // Examples of answering from RAG passages: OFF, ACTS (uniform texts) or ALL (also rulings, resolutions, interpretations).
   ragUse?: "OFF" | "ACTS" | "ALL";
 };
-export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
+export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; mechanics?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
 export type BielikTrainingCheck = {
   python: string | null;
   pythonVersion: string | null;
@@ -5497,7 +5497,7 @@ export type BielikTrainingStatus = {
   dataset: {
     train: number;
     valid: number;
-    sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number; rag?: number; canon?: number };
+    sources: { eliActs: number; eliArticles: number; caseLaw: number; newestEliCopy: string | null; routing?: number; rag?: number; canon?: number; mechanics?: number };
     fresh?: number;
     replayed?: number;
     incremental?: boolean;
@@ -5516,7 +5516,7 @@ export type BielikTrainingStatus = {
   // What the chosen base model already learned in finished runs.
   learned?: BielikLearned;
   // Law and routing learn on separate adapters.
-  tracks?: { law: BielikLearned; routing: BielikLearned };
+  tracks?: { law: BielikLearned; routing: BielikLearned; mechanics?: BielikLearned };
   // Why this run was a rebuild in place of continuing.
   forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | null;
   // Where the model was loaded: a card too small moves parts of it to RAM.
@@ -5560,13 +5560,14 @@ export type BielikRoutingEvaluation = {
   startedAt: string | null;
   finishedAt: string | null;
   error: string | null;
+  sample?: "HOLDOUT" | "FOREIGN";
   result: { model: string; cases: number; legalGate: Tally; primaryDomain: Tally; executionSkill: Tally; failed: number; msPerCase: number; misses: Array<{ id: string; expected: string; got: string }> } | null;
 };
-export function getBielikRouting(): Promise<{ router: string; model: string; cases: { total: number; holdout: number }; evaluation: BielikRoutingEvaluation | null }> {
+export function getBielikRouting(): Promise<{ router: string; model: string; cases: { total: number; holdout: number; foreign?: number }; evaluation: BielikRoutingEvaluation | null }> {
   return json("/api/developer/bielik-routing");
 }
-export function evaluateBielikRouting(limit: number, model?: string): Promise<BielikRoutingEvaluation> {
-  return json("/api/developer/bielik-routing/evaluate", { method: "POST", body: JSON.stringify({ limit, ...(model ? { model } : {}) }) });
+export function evaluateBielikRouting(limit: number, model?: string, sample: "HOLDOUT" | "FOREIGN" = "HOLDOUT"): Promise<BielikRoutingEvaluation> {
+  return json("/api/developer/bielik-routing/evaluate", { method: "POST", body: JSON.stringify({ limit, sample, ...(model ? { model } : {}) }) });
 }
 export function cancelBielikRoutingEvaluation(): Promise<BielikRoutingEvaluation | null> {
   return json("/api/developer/bielik-routing/cancel", { method: "POST", body: "{}" });
