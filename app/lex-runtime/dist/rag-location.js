@@ -1,10 +1,28 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-const MARKER = { caseLaw: "case-law.sqlite", coreLaw: "index.json" };
+export const RAG_KINDS = ["caseLaw", "coreLaw", "training", "localAi"];
+export const isRagKind = (value) => typeof value === "string" && RAG_KINDS.includes(value);
+// What shows the data is there (any one of the names).
+const MARKER = {
+    caseLaw: ["case-law.sqlite"],
+    coreLaw: ["index.json"],
+    training: ["settings.json", "runs", "models", "learned"],
+    localAi: ["config.json", "models"]
+};
+const DIR_KEY = { caseLaw: "caseLawDir", coreLaw: "coreLawDir", training: "trainingDir", localAi: "localAiDir" };
+// Models and training data can start in a new, empty place: what is downloaded or trained later goes there.
+const FRESH_ALLOWED = ["training", "localAi"];
+const hasData = (dir, kind) => MARKER[kind].some((name) => fs.existsSync(path.join(dir, name)));
+const isEmptyDir = (dir) => !fs.existsSync(dir) || (fs.statSync(dir).isDirectory() && fs.readdirSync(dir).length === 0);
 // A whole drive ("D:\\") is never the directory itself: the base goes to a folder on it (user 2026-12-09:
 // a move to D: failed with "EPERM: operation not permitted, mkdir 'D:\\'").
-const ROOT_SUBDIR = { caseLaw: path.join("LexMachina", "case-law-db"), coreLaw: path.join("LexMachina", "core-law") };
+const ROOT_SUBDIR = {
+    caseLaw: path.join("LexMachina", "case-law-db"),
+    coreLaw: path.join("LexMachina", "core-law"),
+    training: path.join("LexMachina", "bielik-training"),
+    localAi: path.join("LexMachina", "local-ai")
+};
 const isRoot = (dir) => path.parse(dir).root === dir;
 export function ragLocationFile(env = process.env) {
     const base = env.LOCALAPPDATA?.trim();
@@ -26,7 +44,7 @@ function writeRagLocation(next, env = process.env) {
 }
 /** The chosen directory of one kind, when the user set one (an environment variable still wins). */
 export function chosenRagDir(kind, env = process.env) {
-    const value = kind === "caseLaw" ? readRagLocation(env).caseLawDir : readRagLocation(env).coreLawDir;
+    const value = readRagLocation(env)[DIR_KEY[kind]];
     return value?.trim() ? path.resolve(value) : null;
 }
 function files(root) {
@@ -58,13 +76,18 @@ export function validateRagTarget(kind, current, target, mode) {
     if (!target.trim() || !path.isAbsolute(target.trim()))
         throw new Error("RAG_LOCATION_NOT_ABSOLUTE");
     const chosen = path.resolve(target.trim());
-    const resolved = mode !== "use" && isRoot(chosen) ? path.join(chosen, ROOT_SUBDIR[kind]) : chosen;
+    const fresh = FRESH_ALLOWED.includes(kind);
+    const resolved = (mode !== "use" || fresh) && isRoot(chosen) ? path.join(chosen, ROOT_SUBDIR[kind]) : chosen;
     if (resolved === path.resolve(current))
         throw new Error("RAG_LOCATION_SAME");
     if (mode === "use") {
-        if (!fs.existsSync(path.join(resolved, MARKER[kind])))
-            throw new Error("RAG_LOCATION_NO_DATABASE");
-        return resolved;
+        // Training data and local models may also start in an empty folder (installation elsewhere).
+        if (hasData(resolved, kind) || (fresh && isEmptyDir(resolved))) {
+            if (inside(resolved, current) || inside(current, resolved))
+                throw new Error("RAG_LOCATION_NESTED");
+            return resolved;
+        }
+        throw new Error(fresh ? "RAG_LOCATION_NOT_EMPTY" : "RAG_LOCATION_NO_DATABASE");
     }
     if (inside(resolved, current) || inside(current, resolved))
         throw new Error("RAG_LOCATION_NESTED");
@@ -81,7 +104,7 @@ export function requestRagLocation(kind, current, target, mode, env = process.en
     const state = readRagLocation(env);
     const pending = (state.pending ?? []).filter((move) => move.kind !== kind);
     const next = mode === "use"
-        ? { ...state, pending, ...(kind === "caseLaw" ? { caseLawDir: resolved } : { coreLawDir: resolved }) }
+        ? { ...state, pending, [DIR_KEY[kind]]: resolved }
         : { ...state, pending: [...pending, { kind, from: path.resolve(current), to: resolved, ...(mode === "copy" ? { keep: true } : {}) }] };
     writeRagLocation(next, env);
     return next;
@@ -129,7 +152,11 @@ export function applyPendingRagMoves(env = process.env) {
             const mismatch = [...before].find(([name, size]) => after.get(name) !== size);
             if (mismatch)
                 throw new Error(`RAG_MOVE_VERIFY_FAILED:${mismatch[0]}`);
-            next = { ...next, ...(move.kind === "caseLaw" ? { caseLawDir: move.to } : { coreLawDir: move.to }) };
+            // Training and local AI keep absolute paths in their JSON files (the base weights folder, the
+            // adapter a "tylko nowe" run continues from, the model files): they now point at the new place.
+            if (FRESH_ALLOWED.includes(move.kind))
+                rewritePaths(move.to, move.from);
+            next = { ...next, [DIR_KEY[move.kind]]: move.to };
             next = { ...next, kept: { ...next.kept, [move.kind]: move.from } };
             writeRagLocation(next, env);
             // The new place is already in use: a failure to delete the old copy (for example a
@@ -162,6 +189,34 @@ export function applyPendingRagMoves(env = process.env) {
         process.stderr.write(`RAG_MOVE:${result.kind}:${result.ok ? "OK" : "FAILED"}:${result.detail.slice(0, 200)}\n`);
     return results;
 }
+/** In every JSON file under `root` (skipping model weights), the old directory becomes the new one. */
+export function rewritePaths(root, from) {
+    const to = path.resolve(root), old = path.resolve(from);
+    // As written in JSON: backslashes doubled on Windows.
+    const pairs = [[JSON.stringify(old).slice(1, -1), JSON.stringify(to).slice(1, -1)]];
+    if (old.includes("\\"))
+        pairs.push([old.replaceAll("\\", "/"), to.replaceAll("\\", "/")]);
+    let changed = 0;
+    const walk = (dir) => {
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+            const full = path.join(dir, entry.name);
+            if (entry.isDirectory())
+                walk(full);
+            else if (entry.isFile() && /\.json$/iu.test(entry.name) && fs.statSync(full).size < 64 * 1024 ** 2) {
+                const text = fs.readFileSync(full, "utf8");
+                let next = text;
+                for (const [a, b] of pairs)
+                    next = next.split(a).join(b);
+                if (next !== text) {
+                    fs.writeFileSync(full, next);
+                    changed += 1;
+                }
+            }
+        }
+    };
+    walk(to);
+    return changed;
+}
 /**
  * Checks the old directory before it is deleted. It must not be the place in use and must not hold
  * or sit in it. The place in use must hold the database marker and every file of the old copy.
@@ -177,7 +232,7 @@ export function checkOldRagCopy(kind, current, env = process.env) {
         throw new Error("RAG_OLD_IN_USE");
     if (inside(resolved, inUse) || inside(inUse, resolved))
         throw new Error("RAG_OLD_NESTED");
-    if (!fs.existsSync(path.join(inUse, MARKER[kind])))
+    if (!hasData(inUse, kind))
         throw new Error("RAG_OLD_CURRENT_NO_DATABASE");
     const now = files(inUse);
     const missing = [...files(resolved).keys()].find((name) => !now.has(name));

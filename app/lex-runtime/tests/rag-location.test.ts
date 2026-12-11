@@ -158,3 +158,42 @@ describe("RAG location: move and point (Settings)", () => {
     }
   });
 });
+
+describe("Training folder and local AI models: move and install elsewhere (Settings)", () => {
+  it("moves the training folder at the next start and points its saved paths at the new place", async () => {
+    const { trainingRoot } = await import("../src/bielik-training.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-loc-"));
+    const env = { LOCALAPPDATA: path.join(root, "app") } as NodeJS.ProcessEnv;
+    const current = trainingRoot(env);
+    const weights = path.join(current, "models", "Bielik-11B-v3.2-Instruct");
+    fs.mkdirSync(weights, { recursive: true });
+    fs.writeFileSync(path.join(weights, "model-00001-of-00005.safetensors"), "wagi");
+    fs.writeFileSync(path.join(current, "settings.json"), JSON.stringify({ baseModelDir: weights }));
+    fs.mkdirSync(path.join(current, "learned"));
+    fs.writeFileSync(path.join(current, "learned", "speakleash--Bielik.json"), JSON.stringify({ adapterDir: path.join(current, "runs", "r1", "lora") }));
+    const target = path.join(root, "D", "trening");
+    requestRagLocation("training", current, target, "move", env);
+    expect(trainingRoot(env)).toBe(current);
+    const [result] = applyPendingRagMoves(env);
+    expect(result).toMatchObject({ kind: "training", ok: true });
+    expect(trainingRoot(env)).toBe(target);
+    expect(fs.existsSync(current)).toBe(false);
+    expect(JSON.parse(fs.readFileSync(path.join(target, "settings.json"), "utf8")).baseModelDir).toBe(path.join(target, "models", "Bielik-11B-v3.2-Instruct"));
+    expect(JSON.parse(fs.readFileSync(path.join(target, "learned", "speakleash--Bielik.json"), "utf8")).adapterDir).toBe(path.join(target, "runs", "r1", "lora"));
+  });
+
+  it("points the local AI at an empty folder (installation elsewhere), not at a folder with other files", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-ai-loc-"));
+    const env = { LOCALAPPDATA: path.join(root, "app") } as NodeJS.ProcessEnv;
+    const current = path.join(root, "app", "LexMachina", "local-ai");
+    const fresh = path.join(root, "E", "modele");
+    requestRagLocation("localAi", current, fresh, "use", env);
+    expect(chosenRagDir("localAi", env)).toBe(fresh);
+    const other = path.join(root, "E", "inne");
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, "zdjecie.jpg"), "x");
+    expect(() => requestRagLocation("localAi", fresh, other, "use", env)).toThrow("RAG_LOCATION_NOT_EMPTY");
+    // The case-law base still needs its database to be pointed at.
+    expect(() => requestRagLocation("caseLaw", path.join(root, "c"), path.join(root, "pusty"), "use", env)).toThrow("RAG_LOCATION_NO_DATABASE");
+  });
+});

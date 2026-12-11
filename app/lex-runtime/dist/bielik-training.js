@@ -1,3 +1,4 @@
+import { chosenRagDir } from "./rag-location.js";
 import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned } from "./bielik-learned.js";
 import { routingExamples } from "./model-routing.js";
 import { execFile, spawn } from "node:child_process";
@@ -381,9 +382,14 @@ export function trainingProgress(status, pace, now = Date.now()) {
     }
     return { stage: Math.min(stage + 1, STAGES.length - 1), stages: STAGES.length - 1, percent, etaSeconds };
 }
-export function trainingRoot(env = process.env) {
+/** The default folder of training (weights, runs, the trained model), before the user moves it. */
+export function builtInTrainingRoot(env = process.env) {
     const base = env.LOCALAPPDATA?.trim();
     return base ? path.join(base, "LexMachina", "bielik-training") : path.join(os.homedir(), ".lex-machina", "bielik-training");
+}
+/** The folder of training: the one chosen in Settings (rag-location.ts), else the default. */
+export function trainingRoot(env = process.env) {
+    return chosenRagDir("training", env) ?? builtInTrainingRoot(env);
 }
 export function trainingScript() {
     return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/bielik_lora_train.py");

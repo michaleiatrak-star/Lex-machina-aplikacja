@@ -27,8 +27,13 @@ const ERRORS: Record<string, string> = {
   RAG_OLD_IN_USE: N_("Stary katalog jest obecnie używany - nie można go usunąć."),
   RAG_OLD_NESTED: N_("Stary katalog leży w obecnym albo go zawiera - nie można go usunąć."),
   RAG_OLD_CURRENT_NO_DATABASE: N_("W obecnej lokalizacji nie ma bazy - stara baza nie zostanie usunięta."),
-  RAG_OLD_CURRENT_INCOMPLETE: N_("Obecnej bazie brakuje pliku ze starej ({file}) - stara baza nie zostanie usunięta.")
+  RAG_OLD_CURRENT_INCOMPLETE: N_("Obecnej bazie brakuje pliku ze starej ({file}) - stara baza nie zostanie usunięta."),
+  RAG_LOCATION_TRAINING_RUNNING: N_("Trening trwa: folder treningu można zmienić po jego zakończeniu albo przerwaniu."),
+  RAG_MOVE_SOURCE_MISSING: N_("Obecnego katalogu nie ma na dysku - wybierz „Wskaż katalog”, aby zacząć w nowym miejscu.")
 };
+
+// Models and training: data that can also start in an empty folder (installation elsewhere).
+const isModels = (kind: RagKind) => kind === "training" || kind === "localAi";
 
 function errorText(failure: unknown): string {
   const code = failure instanceof ApiError ? failure.code : String(failure);
@@ -95,7 +100,7 @@ function FolderPicker({ start, onPick, onClose }: { start: string; onPick: (path
  * open. After a copy the old directory stays until the user removes it here, once it is checked
  * against the place in use.
  */
-export function RagLocationSection() {
+export function RagLocationSection({ developer = false }: { developer?: boolean }) {
   const [status, setStatus] = useState<RagLocationStatus | null>(null);
   const [editing, setEditing] = useState<RagKind | null>(null);
   const [mode, setMode] = useState<RagLocationMode>("move");
@@ -133,7 +138,9 @@ export function RagLocationSection() {
       setMessage(mode === "move"
         ? t("Przeniesienie zaplanowane: dane zostaną skopiowane, sprawdzone i usunięte ze starego miejsca przy następnym uruchomieniu aplikacji.")
         : mode === "copy"
-          ? t("Kopiowanie zaplanowane: przy następnym uruchomieniu dane zostaną skopiowane i sprawdzone, aplikacja przejdzie na nową lokalizację, a stara baza zostanie. Usuniesz ją tutaj, gdy zechcesz.")
+          ? isModels(kind)
+            ? t("Kopiowanie zaplanowane: przy następnym uruchomieniu dane zostaną skopiowane i sprawdzone, aplikacja przejdzie na nową lokalizację, a stare dane zostaną. Usuniesz je tutaj, gdy zechcesz.")
+            : t("Kopiowanie zaplanowane: przy następnym uruchomieniu dane zostaną skopiowane i sprawdzone, aplikacja przejdzie na nową lokalizację, a stara baza zostanie. Usuniesz ją tutaj, gdy zechcesz.")
           : t("Nowa lokalizacja zapisana: aplikacja użyje jej po ponownym uruchomieniu."));
       await refresh();
     } catch (failure) {
@@ -154,7 +161,8 @@ export function RagLocationSection() {
     setBusy(true);
     try {
       const { removed } = await removeOldRagCopy(kind);
-      setMessage(t("Stara baza sprawdzona i usunięta: {path} ({files} plików, {size}).", { path: removed.path, files: removed.files, size: size(removed.bytes) }));
+      const summary = { path: removed.path, files: removed.files, size: size(removed.bytes) };
+      setMessage(isModels(kind) ? t("Stare dane sprawdzone i usunięte: {path} ({files} plików, {size}).", summary) : t("Stara baza sprawdzona i usunięta: {path} ({files} plików, {size}).", summary));
       await refresh();
     } catch (failure) {
       setError(errorText(failure));
@@ -166,7 +174,10 @@ export function RagLocationSection() {
 
   const rows: Array<{ kind: RagKind; label: string }> = [
     { kind: "caseLaw", label: t("Baza orzeczeń i interpretacji") },
-    { kind: "coreLaw", label: t("Kopia aktów prawnych (ELI)") }
+    { kind: "coreLaw", label: t("Kopia aktów prawnych (ELI)") },
+    { kind: "localAi", label: t("Modele lokalnej AI (pliki GGUF, llama.cpp)") },
+    // The training folder: downloaded base weights, runs with their saves, the trained model.
+    ...(developer ? [{ kind: "training" as const, label: t("Trening modelu: wagi bazowe, przebiegi, wytrenowany model") }] : [])
   ];
 
   return (
@@ -174,15 +185,17 @@ export function RagLocationSection() {
       <div className="maintenance-heading">
         <div>
           <strong>
-            {t("Lokalizacja bazy RAG")}
+            {t("Lokalizacja bazy RAG i modeli")}
             <InfoTip>
-              {t("Baza orzeczeń i kopia aktów mogą zajmować wiele gigabajtów. Możesz je przenieść albo skopiować na inny dysk, albo wskazać kopię, która już tam jest. Zmiana wykonuje się przy następnym uruchomieniu aplikacji: dane są kopiowane i porównywane plik po pliku. Przy przeniesieniu stara baza jest wtedy usuwana. Przy kopiowaniu zostaje, a usuniesz ją tutaj po sprawdzeniu nowej.")}
+              {t("Baza orzeczeń i kopia aktów mogą zajmować wiele gigabajtów. Możesz je przenieść albo skopiować na inny dysk, albo wskazać kopię, która już tam jest. Zmiana wykonuje się przy następnym uruchomieniu aplikacji: dane są kopiowane i porównywane plik po pliku. Przy przeniesieniu stara baza jest wtedy usuwana. Przy kopiowaniu zostaje, a usuniesz ją tutaj po sprawdzeniu nowej.")}{" "}
+              {t("Modele lokalnej AI i folder treningu (wagi bazowe ok. 21 GB, przebiegi, wytrenowany model) przenosisz tak samo; możesz też wskazać pusty folder na innym dysku, a kolejne pobrania i treningi trafią tam.")}
             </InfoTip>
           </strong>
         </div>
       </div>
       {status ? rows.map(({ kind, label }) => {
         const place = status[kind];
+        if (!place) return null;
         return (
           <div key={kind} className="rag-location-row">
             <span className="rag-location-label">{label}</span>
@@ -195,8 +208,8 @@ export function RagLocationSection() {
                   onValueChange={(next) => setMode(next === "use" ? "use" : next === "copy" ? "copy" : "move")}
                   options={[
                     { value: "move", label: t("Przenieś dane do nowego katalogu") },
-                    { value: "copy", label: t("Skopiuj dane do nowego katalogu (stara baza zostaje)") },
-                    { value: "use", label: t("Wskaż katalog z istniejącą bazą") }
+                    { value: "copy", label: isModels(kind) ? t("Skopiuj dane do nowego katalogu (stare zostają)") : t("Skopiuj dane do nowego katalogu (stara baza zostaje)") },
+                    { value: "use", label: isModels(kind) ? t("Wskaż katalog z danymi albo pusty (nowe pobrania trafią tam)") : t("Wskaż katalog z istniejącą bazą") }
                   ]}
                 />
                 <span className="rag-location-edit">
@@ -249,15 +262,17 @@ export function RagLocationSection() {
             ) : null}
             {place.kept ? (
               <p className="rag-location-pending">
-                {t("Stara baza: {path} ({files} plików, {size}).", { path: place.kept.path, files: place.kept.files, size: size(place.kept.bytes) })}{" "}
+                {isModels(kind)
+                  ? t("Stare dane: {path} ({files} plików, {size}).", { path: place.kept.path, files: place.kept.files, size: size(place.kept.bytes) })
+                  : t("Stara baza: {path} ({files} plików, {size}).", { path: place.kept.path, files: place.kept.files, size: size(place.kept.bytes) })}{" "}
                 {confirmRemove === kind ? (
                   <>
-                    {t("Przed usunięciem aplikacja sprawdzi, że obecna baza ma wszystkie jej pliki.")}{" "}
+                    {isModels(kind) ? t("Przed usunięciem aplikacja sprawdzi, że obecny katalog ma wszystkie ich pliki.") : t("Przed usunięciem aplikacja sprawdzi, że obecna baza ma wszystkie jej pliki.")}{" "}
                     <Button type="button" variant="danger" disabled={busy} onClick={() => void removeOld(kind)}>{t("Sprawdź i usuń")}</Button>{" "}
                     <Button type="button" disabled={busy} onClick={() => setConfirmRemove(null)}>{t("Anuluj")}</Button>
                   </>
                 ) : (
-                  <Button type="button" disabled={busy} onClick={() => setConfirmRemove(kind)}>{t("Usuń starą bazę")}</Button>
+                  <Button type="button" disabled={busy} onClick={() => setConfirmRemove(kind)}>{isModels(kind) ? t("Usuń stare dane") : t("Usuń starą bazę")}</Button>
                 )}
               </p>
             ) : null}
@@ -268,7 +283,9 @@ export function RagLocationSection() {
         <p className={status.lastResult.ok ? "rag-location-done" : "field-error"}>
           {status.lastResult.ok
             ? t("Ostatnia zmiana lokalizacji ({date}) zakończona: {detail}.", { date: status.lastResult.at.slice(0, 10), detail: status.lastResult.detail })
-            : t("Ostatnia zmiana lokalizacji ({date}) nie powiodła się, baza została w starym miejscu: {detail}.", { date: status.lastResult.at.slice(0, 10), detail: status.lastResult.detail })}
+            : isModels(status.lastResult.kind)
+              ? t("Ostatnia zmiana lokalizacji ({date}) nie powiodła się, dane zostały w starym miejscu: {detail}.", { date: status.lastResult.at.slice(0, 10), detail: status.lastResult.detail })
+              : t("Ostatnia zmiana lokalizacji ({date}) nie powiodła się, baza została w starym miejscu: {detail}.", { date: status.lastResult.at.slice(0, 10), detail: status.lastResult.detail })}
         </p>
       ) : null}
       {message ? <p className="rag-location-message">{message}</p> : null}

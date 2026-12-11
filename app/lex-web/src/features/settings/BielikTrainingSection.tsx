@@ -163,6 +163,7 @@ export function BielikTrainingSection() {
       .then(async (next) => {
         setStatus(next.status);
         setPreparation(next.preparation ?? null);
+        setTrainingRoot(next.trainingRoot ?? null);
         if (next.bielikVersions?.length) setBielikVersions(next.bielikVersions);
         loadWeights();
         const checked = await checkBielikTraining(next.settings);
@@ -197,6 +198,7 @@ export function BielikTrainingSection() {
     return () => window.clearInterval(timer);
   }, [preparation?.running]);
   const running = status ? ["DATASET", "TRAINING", "MERGING", "CONVERTING"].includes(status.phase) : false;
+  const [trainingRoot, setTrainingRoot] = useState<string | null>(null);
   useEffect(() => {
     if (!running) return undefined;
     const timer = window.setInterval(() => void getBielikTraining().then((next) => setStatus(next.status)).catch(() => undefined), 3000);
@@ -400,7 +402,15 @@ export function BielikTrainingSection() {
           />
         </div>
       ) : null}
+      {trainingRoot ? (
+        <p className="rag-location-size">
+          {t("Folder treningu: {path}. Tu trafiają pobrane wagi (gdy nie wskażesz innego folderu niżej), przebiegi z zapisami postępu i wytrenowany model. Przeniesiesz go w sekcji „Lokalizacja bazy RAG i modeli”.", { path: trainingRoot })}
+        </p>
+      ) : null}
       {row("baseModelDir", t("Model bazowy (wagi z Hugging Face)"), settings.baseModelDir, baseOf(settings).folder)}
+      <p className="rag-location-size">
+        {t("Aby pobrać wagi w inne miejsce (np. na inny dysk), wpisz tu nowy folder przed „Uzupełnij brakujące”; wagi już pobrane przeniesiesz razem z folderem treningu.")}
+      </p>
       {row("llamaCppDir", t("llama.cpp (konwersja do GGUF)"), settings.llamaCppDir, "D:\\llama.cpp")}
       {row("epochs", t("Liczba epok"), String(settings.epochs))}
       {row("learningRate", t("Współczynnik uczenia"), String(settings.learningRate))}

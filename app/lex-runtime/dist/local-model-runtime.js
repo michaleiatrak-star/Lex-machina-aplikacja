@@ -1,3 +1,4 @@
+import { chosenRagDir } from "./rag-location.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -114,10 +115,21 @@ const FALLBACK_MODELS = [
         license: "Apache-2.0"
     }
 ];
-function localAppDataRoot() {
+/** The default folder of the local AI, before the user moves it. */
+export function builtInLocalAiRoot() {
+    const local = process.env.LOCALAPPDATA?.trim();
+    if (local)
+        return path.resolve(local, "LexMachina", "local-ai");
+    return path.resolve(os.homedir(), ".lex-machina", "local-ai");
+}
+/** The folder of the local AI: LEX_LOCAL_LLM_ROOT, else the one chosen in Settings, else the default. */
+export function localAppDataRoot() {
     const configured = process.env.LEX_LOCAL_LLM_ROOT?.trim();
     if (configured)
         return path.resolve(configured);
+    const chosen = chosenRagDir("localAi");
+    if (chosen)
+        return chosen;
     const local = process.env.LOCALAPPDATA?.trim();
     if (local)
         return path.resolve(local, "LexMachina", "local-ai");

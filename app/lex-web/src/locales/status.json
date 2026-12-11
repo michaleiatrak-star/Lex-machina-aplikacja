@@ -1280,13 +1280,13 @@
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 136,
+   "translatable": 138,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 1,
     "da": 1,
     "de": 1,
-    "en": 32,
+    "en": 34,
     "es": 1,
     "et": 1,
     "fi": 1,
@@ -6805,13 +6805,13 @@
   },
   {
    "component": "RagLocationSection",
-   "translatable": 47,
+   "translatable": 60,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 3,
     "da": 3,
     "de": 3,
-    "en": 3,
+    "en": 17,
     "es": 3,
     "et": 3,
     "fi": 3,

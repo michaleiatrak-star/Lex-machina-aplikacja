@@ -3795,5 +3795,21 @@
   "Czas skracają też: mniej orzeczeń w zbiorze (ustawienie „Orzeczenia w zbiorze”) oraz tryb „Tylko nowe” przy kolejnych treningach.": "Also shorter: fewer rulings in the set (the “Rulings in the set” setting) and the “New only” mode for later trainings.",
   "Lokalny model aplikacji działa na tej samej karcie.": "The application's local model runs on the same card.",
   "Zajmuje kilka GB jej pamięci, więc trening przenosi resztę do RAM i zwalnia wielokrotnie. Aplikacja zatrzymuje go przy starcie treningu; uruchomił się ponownie, bo użyto lokalnej AI. Na czas treningu korzystaj z modeli w chmurze.": "It takes several GB of the card's memory, so training moves the rest to RAM and slows down many times. The application stops it when training starts; it started again because local AI was used. Use cloud models while training.",
-  "Sprawdź, czy kartą nie dzieli się inny program (lokalny model, gra, przeglądarka z akceleracją, LM Studio, Ollama).": "Check that no other program shares the card (a local model, a game, a browser with hardware acceleration, LM Studio, Ollama)."
+  "Sprawdź, czy kartą nie dzieli się inny program (lokalny model, gra, przeglądarka z akceleracją, LM Studio, Ollama).": "Check that no other program shares the card (a local model, a game, a browser with hardware acceleration, LM Studio, Ollama).",
+  "Trening trwa: folder treningu można zmienić po jego zakończeniu albo przerwaniu.": "Training is running: the training folder can be changed once it finishes or is stopped.",
+  "Obecnego katalogu nie ma na dysku - wybierz „Wskaż katalog”, aby zacząć w nowym miejscu.": "The current folder is not on disk - choose “Point to a folder” to start in the new place.",
+  "Kopiowanie zaplanowane: przy następnym uruchomieniu dane zostaną skopiowane i sprawdzone, aplikacja przejdzie na nową lokalizację, a stare dane zostaną. Usuniesz je tutaj, gdy zechcesz.": "Copy scheduled: at the next start the data will be copied and checked, the application will switch to the new location, and the old data will stay. Remove it here when you want.",
+  "Stare dane sprawdzone i usunięte: {path} ({files} plików, {size}).": "Old data checked and removed: {path} ({files} files, {size}).",
+  "Modele lokalnej AI (pliki GGUF, llama.cpp)": "Local AI models (GGUF files, llama.cpp)",
+  "Trening modelu: wagi bazowe, przebiegi, wytrenowany model": "Model training: base weights, runs, trained model",
+  "Lokalizacja bazy RAG i modeli": "Location of the RAG base and models",
+  "Modele lokalnej AI i folder treningu (wagi bazowe ok. 21 GB, przebiegi, wytrenowany model) przenosisz tak samo; możesz też wskazać pusty folder na innym dysku, a kolejne pobrania i treningi trafią tam.": "Local AI models and the training folder (base weights about 21 GB, runs, trained model) are moved the same way; you can also point to an empty folder on another disk, and later downloads and trainings go there.",
+  "Skopiuj dane do nowego katalogu (stare zostają)": "Copy the data to a new folder (the old data stays)",
+  "Wskaż katalog z danymi albo pusty (nowe pobrania trafią tam)": "Point to a folder with the data or an empty one (new downloads go there)",
+  "Stare dane: {path} ({files} plików, {size}).": "Old data: {path} ({files} files, {size}).",
+  "Przed usunięciem aplikacja sprawdzi, że obecny katalog ma wszystkie ich pliki.": "Before removing, the application checks that the current folder has all their files.",
+  "Usuń stare dane": "Remove old data",
+  "Ostatnia zmiana lokalizacji ({date}) nie powiodła się, dane zostały w starym miejscu: {detail}.": "The last location change ({date}) failed, the data stayed in the old place: {detail}.",
+  "Folder treningu: {path}. Tu trafiają pobrane wagi (gdy nie wskażesz innego folderu niżej), przebiegi z zapisami postępu i wytrenowany model. Przeniesiesz go w sekcji „Lokalizacja bazy RAG i modeli”.": "Training folder: {path}. Downloaded weights (unless you set another folder below), runs with their progress saves and the trained model go here. Move it in the “Location of the RAG base and models” section.",
+  "Aby pobrać wagi w inne miejsce (np. na inny dysk), wpisz tu nowy folder przed „Uzupełnij brakujące”; wagi już pobrane przeniesiesz razem z folderem treningu.": "To download the weights elsewhere (e.g. another disk), enter a new folder here before “Install missing”; weights already downloaded move with the training folder."
 }

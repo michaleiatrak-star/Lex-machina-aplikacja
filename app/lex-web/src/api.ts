@@ -5414,7 +5414,7 @@ export async function restartAfterDocumentComponents(): Promise<void> {
 }
 
 // Where the local RAG lives (Settings > Konserwacja): a move runs at the next start of the app.
-export type RagKind = "caseLaw" | "coreLaw";
+export type RagKind = "caseLaw" | "coreLaw" | "training" | "localAi";
 export type RagPlace = {
   kind: RagKind;
   path: string;
@@ -5428,6 +5428,9 @@ export type RagPlace = {
 export type RagLocationStatus = {
   caseLaw: RagPlace;
   coreLaw: RagPlace;
+  // The local AI models and the Bielik training folder (older runtimes do not send them).
+  localAi?: RagPlace;
+  training?: RagPlace;
   lastResult: { at: string; kind: RagKind; ok: boolean; detail: string } | null;
 };
 export function getRagLocation(): Promise<RagLocationStatus> {
@@ -5568,7 +5571,7 @@ export function getLocalModelList(): Promise<{ models: Array<{ id: string; displ
 export function checkBielikInstances(): Promise<{ instances: Array<{ id: string; displayName: string; repository: string; revision: string; sizeBytes: number }>; skipped: Array<{ repository: string; reason: string }>; checkedAt: string }> {
   return json("/api/local-models/bielik/check", { method: "POST", body: "{}" });
 }
-export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation; bielikVersions?: string[] }> {
+export function getBielikTraining(): Promise<{ settings: BielikTrainingSettings; status: BielikTrainingStatus; preparation?: BielikTrainingPreparation; bielikVersions?: string[]; trainingRoot?: string; localAiRoot?: string }> {
   return json("/api/developer/bielik-training");
 }
 export type BielikTrainingWeights = { id: string; repo: string; path: string; sizeBytes: number; location: "MODELS" | "HF_CACHE"; complete: boolean };

@@ -466,7 +466,7 @@ export function MaintenancePanel({
 
         <CoreLawUpdatesSection user={user} />
 
-        {user.appRole === "ADMIN" ? <RagLocationSection /> : null}
+        {user.appRole === "ADMIN" ? <RagLocationSection developer={developer} /> : null}
         {user.appRole === "ADMIN" ? <RoutingModeSection /> : null}
         {developer && user.appRole === "ADMIN" ? <BielikTrainingSection /> : null}
 

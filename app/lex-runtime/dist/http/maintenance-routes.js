@@ -1,16 +1,17 @@
 import { modelRoute, readRoutingSettings, routingCorpus, sampleEvenly, routingHistory, saveRoutingScore, saveRoutingSettings, scoreRouting } from "../model-routing.js";
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
-import { BielikTrainer, baseFamily, bielikVersion, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
+import { BielikTrainer, baseFamily, builtInTrainingRoot, trainingRoot, bielikVersion, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
 import { readRoutingCases } from "../bielik-routing-eval.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
-import { cancelRagMove, directorySize, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../rag-location.js";
+import { cancelRagMove, directorySize, isRagKind, keptRagCopy, listRagDirectories, readRagLocation, removeOldRagCopy, requestRagLocation } from "../rag-location.js";
 import { probeLawSourceSession } from "../eli/law-source-sessions.js";
 import { confirmCheckWindow, openCheckWindowWithReason } from "../eli/checked-source-fetcher.js";
 import { CHECKED_SOURCES } from "../case-law-sync.js";
 import { probeWokandaSession, recheckWokandaCourts, wokandaCourtsView, wokandaRegister, wokandaSessionDomains } from "../courts/wokanda.js";
 import { ChatTurnJournal } from "../chat-turn-journal.js";
 import { AuthError } from "../auth/service.js";
+import { builtInLocalAiRoot, localAppDataRoot } from "../local-model-runtime.js";
 import { skillChannelFrom } from "../skill-channel.js";
 function authenticated(req, authService) {
     return authService.authenticateAuthorization(req.get("authorization"));
@@ -62,7 +63,12 @@ function sendMaintenanceError(res, error) {
 }
 export function registerMaintenanceRoutes(app, dependencies) {
     const { authService, localModels, maintenance, skillAutoUpdate, anomalyJournal, transcriptionModel, ocrAcceleration, transcriptionAcceleration } = dependencies;
-    // Where the local RAG lives (case-law database, ELI copy): a move runs at the next start.
+    // Where the local RAG lives (case-law database, ELI copy), and the training folder and the local AI
+    // models: a move runs at the next start.
+    const placeOf = (kind) => kind === "caseLaw" ? { current: defaultCaseLawDbDir(), builtIn: builtInCaseLawDbDir() }
+        : kind === "coreLaw" ? { current: defaultCoreLawDir(), builtIn: builtInCoreLawDir() }
+            : kind === "training" ? { current: trainingRoot(), builtIn: builtInTrainingRoot() }
+                : { current: localAppDataRoot(), builtIn: builtInLocalAiRoot() };
     app.get("/api/rag-location", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
@@ -75,6 +81,8 @@ export function registerMaintenanceRoutes(app, dependencies) {
         res.json({
             caseLaw: describe("caseLaw", defaultCaseLawDbDir(), builtInCaseLawDbDir()),
             coreLaw: describe("coreLaw", defaultCoreLawDir(), builtInCoreLawDir()),
+            training: describe("training", placeOf("training").current, placeOf("training").builtIn),
+            localAi: describe("localAi", placeOf("localAi").current, placeOf("localAi").builtIn),
             lastResult: state.lastResult ?? null
         });
     });
@@ -82,14 +90,17 @@ export function registerMaintenanceRoutes(app, dependencies) {
         if (!requireAdmin(req, res, authService))
             return;
         const body = (req.body ?? {});
-        const kind = body.kind === "caseLaw" || body.kind === "coreLaw" ? body.kind : null;
+        const kind = isRagKind(body.kind) ? body.kind : null;
         const mode = body.mode === "move" || body.mode === "copy" || body.mode === "use" ? body.mode : null;
         if (!kind || !mode || typeof body.target !== "string") {
             res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
             return;
         }
         try {
-            requestRagLocation(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir(), body.target, mode);
+            // Not while training runs: its files are open and being written.
+            if (kind === "training" && trainer.running())
+                throw new Error("RAG_LOCATION_TRAINING_RUNNING");
+            requestRagLocation(kind, placeOf(kind).current, body.target, mode);
             res.json({ ok: true, restartRequired: true });
         }
         catch (error) {
@@ -107,13 +118,13 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.post("/api/rag-location/remove-old", async (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        const kind = req.body?.kind === "caseLaw" || req.body?.kind === "coreLaw" ? req.body.kind : null;
+        const kind = isRagKind(req.body?.kind) ? req.body.kind : null;
         if (!kind) {
             res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
             return;
         }
         try {
-            res.json({ ok: true, removed: await removeOldRagCopy(kind, kind === "caseLaw" ? defaultCaseLawDbDir() : defaultCoreLawDir()) });
+            res.json({ ok: true, removed: await removeOldRagCopy(kind, placeOf(kind).current) });
         }
         catch (error) {
             res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
@@ -122,7 +133,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
     app.delete("/api/rag-location/pending/:kind", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        const kind = req.params.kind === "caseLaw" || req.params.kind === "coreLaw" ? req.params.kind : null;
+        const kind = isRagKind(req.params.kind) ? req.params.kind : null;
         if (!kind) {
             res.status(400).json({ error: "RAG_LOCATION_INVALID_REQUEST" });
             return;
@@ -245,7 +256,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
             return;
         const saved = readTrainingSettings();
         const versions = trainableBielikVersions();
-        res.json({ settings: { ...saved, bielikVersion: savedBielikVersion(saved, versions) }, status: trainingStatus(), preparation: trainer.preparation(), bielikVersions: versions });
+        res.json({ settings: { ...saved, bielikVersion: savedBielikVersion(saved, versions) }, status: trainingStatus(), preparation: trainer.preparation(), bielikVersions: versions, trainingRoot: trainingRoot(), localAiRoot: localAppDataRoot() });
     });
     app.post("/api/developer/bielik-training/check", async (req, res) => {
         if (!requireAdmin(req, res, authService))
