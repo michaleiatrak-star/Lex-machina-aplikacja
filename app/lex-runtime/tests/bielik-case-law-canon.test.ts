@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { canonExamples, canonRulings, citationCounts, citedIn, thesisOf } from "../src/bielik-case-law-canon.js";
+import { canonExamples, canonRulings, CANON_TOPICS, citationCounts, citedIn, thesisOf } from "../src/bielik-case-law-canon.js";
 import { exampleKind } from "../src/bielik-learned.js";
 
 function library() {
@@ -72,5 +72,35 @@ describe("The canon of rulings learned for good", () => {
   it("thesis: the summary, else the operative part of a resolution", () => {
     expect(thesisOf({ summary: null }, null)).toBeNull();
     expect(thesisOf({ summary: null }, "Sąd orzeka: " + "x".repeat(70) + " UZASADNIENIE y")).toBe("x".repeat(70));
+  });
+  it("adds the rulings of matters of great weight (Swiss franc loans and others) found in the library, resolutions first", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-canon-topic-"));
+    const db = new DatabaseSync(path.join(dir, "case-law.sqlite"));
+    db.exec(`CREATE TABLE documents (id TEXT PRIMARY KEY, source TEXT, card TEXT NOT NULL, text TEXT);
+      CREATE TABLE signatures (signature TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY (signature, id));
+      CREATE TABLE links (id TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, label TEXT, PRIMARY KEY (id, kind, target));
+      CREATE VIRTUAL TABLE documents_fts USING fts5(id UNINDEXED, signatures, keywords, summary, text, tokenize = "unicode61 remove_diacritics 2");`);
+    const add = (id: string, court: string, signature: string, kind: string, keywords: string[], summary: string, date: string) => {
+      db.prepare("INSERT INTO documents VALUES (?, 'X', ?, NULL)").run(id, JSON.stringify({ court, signatures: [signature], date, kind, keywords, summary }));
+      db.prepare("INSERT INTO signatures VALUES (?, ?)").run(signature, id);
+      db.prepare("INSERT INTO documents_fts (id, signatures, keywords, summary, text) VALUES (?, ?, ?, ?, '')").run(id, signature, keywords.join(" "), summary);
+    };
+    add("chf1", "Sąd Apelacyjny w Warszawie", "I ACa 7/23", "wyrok", ["kredyt indeksowany"], "Klauzula indeksacyjna do franka szwajcarskiego w umowie kredytu nie wiąże konsumenta, a umowa bez niej nie może być wykonywana.", "2023-04-01");
+    add("chf2", "Sąd Najwyższy", "III CZP 99/23", "uchwała", ["kredyt"], "Bank może żądać zwrotu kwoty kredytu we frankach CHF wypłaconej konsumentowi po upadku umowy, a przedawnienie biegnie od jej upadku.", "2022-01-01");
+    add("other", "Sąd Okręgowy w Łodzi", "II C 1/23", "wyrok", ["najem"], "Wynajmujący może żądać zapłaty czynszu za okres, w którym najemca korzystał z lokalu bez umowy w sposób niezgodny z przeznaczeniem.", "2023-01-01");
+    add("text-only", "Sąd Rejonowy w Lublinie", "I C 3/23", "wyrok", ["odsetki"], "Odsetki za opóźnienie należą się od dnia wymagalności roszczenia, gdy dłużnik nie spełnił świadczenia w terminie wyznaczonym w wezwaniu.", "2023-02-01");
+    db.prepare("UPDATE documents_fts SET text = 'frank CHF' WHERE id = 'text-only'").run();
+    db.close();
+    // Without the general canon the matter's rulings rank resolutions first.
+    const franc = canonRulings(dir, 0, null, 5).filter((item) => item.why.includes(CANON_TOPICS[0]!.name));
+    expect(franc.map((item) => item.id)).toEqual(["chf2", "chf1"]);
+    expect(franc[0]!.why).toContain("uchwała Sądu Najwyższego");
+    // With it, the resolution is already in the canon and not learned twice.
+    const canon = canonRulings(dir, 1, null, 5);
+    expect(canon.map((item) => item.id).sort()).toEqual(["chf1", "chf2"]);
+    expect(canon.map((item) => item.id)).not.toContain("other");
+    // A word in the full text alone does not make a ruling about the matter.
+    expect(canon.map((item) => item.id)).not.toContain("text-only");
+    expect(canonRulings(dir, 1, null, 0).every((item) => !item.why.startsWith("ważna sprawa"))).toBe(true);
   });
 });

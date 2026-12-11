@@ -8,10 +8,24 @@ $form.Text = "Instalacja Lex Machina"
 $form.ClientSize = New-Object Drawing.Size(540, 220)
 $form.StartPosition = "CenterScreen"
 $form.FormBorderStyle = "FixedDialog"
-$form.ControlBox = $false
-# Above the installer's window, which stays in front otherwise.
+# Minimize only (report 2026-12-11: the window stayed above every other application during the
+# whole stage). Closing it does not stop the installation, so the close button only minimizes.
+$form.ControlBox = $true
+$form.MinimizeBox = $true
+$form.MaximizeBox = $false
+# Above the installer's window when it appears, which stays in front otherwise; then an ordinary
+# window the user can put behind others.
 $form.TopMost = $true
 $form.ShowInTaskbar = $true
+$script:shownAt = $null
+$script:allowClose = $false
+$form.Add_FormClosing({
+  param($sender, $e)
+  if (-not $script:allowClose -and $e.CloseReason -eq [Windows.Forms.CloseReason]::UserClosing) {
+    $e.Cancel = $true
+    $form.WindowState = [Windows.Forms.FormWindowState]::Minimized
+  }
+})
 # The installer starts this process hidden; Windows applies that to the process's first ShowWindow,
 # which would leave the form invisible. Consume it before the form shows, then keep it visible.
 $native = $null
@@ -29,7 +43,7 @@ function Show-ProgressWindow {
     [void]$native::SetForegroundWindow($form.Handle)
   }
 }
-$form.Add_Shown({ Show-ProgressWindow; $form.Activate() })
+$form.Add_Shown({ Show-ProgressWindow; $form.Activate(); $script:shownAt = [DateTime]::UtcNow })
 $stage = New-Object Windows.Forms.Label
 $stage.SetBounds(24, 16, 490, 26)
 $stage.Font = New-Object Drawing.Font("Segoe UI", 12, [Drawing.FontStyle]::Bold)
@@ -49,13 +63,14 @@ $form.Controls.AddRange(@($stage, $label, $bar, $hint))
 $timer = New-Object Windows.Forms.Timer
 $timer.Interval = 300
 $timer.Add_Tick({
-  if (-not (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue)) { $form.Close(); return }
+  if (-not (Get-Process -Id $OwnerPid -ErrorAction SilentlyContinue)) { $script:allowClose = $true; $form.Close(); return }
   Show-ProgressWindow
+  if ($form.TopMost -and $script:shownAt -and ([DateTime]::UtcNow - $script:shownAt).TotalSeconds -ge 3) { $form.TopMost = $false }
   try {
     $state = Get-Content -Raw -Encoding UTF8 -LiteralPath $StatusPath | ConvertFrom-Json
     $label.Text = $state.text
     if ($state.stage) { $stage.Text = $state.stage }
-    if ($state.done) { $form.Close(); return }
+    if ($state.done) { $script:allowClose = $true; $form.Close(); return }
     if ($state.percent -ne $null -and $state.percent -ge 0) {
       # A stage with known shares: the bar shows the stage's whole progress.
       $bar.Style = "Continuous"

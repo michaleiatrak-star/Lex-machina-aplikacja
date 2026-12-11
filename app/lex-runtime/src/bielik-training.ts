@@ -531,7 +531,8 @@ export function outdatedDue(dataset: Pick<DatasetManifest, "changed" | "repealed
   return outdated >= Math.max(FORGET_OUTDATED_MIN, Math.ceil(learnedArticles * FORGET_OUTDATED_SHARE));
 }
 
-export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
+// The preset of BOTH (lex-web training-presets.ts): 1 epoch, 0.0001, rank 32.
+export const DEFAULT_TRAINING_SETTINGS: TrainingSettings = { baseModelDir: "", llamaCppDir: "", epochs: 1, learningRate: 1e-4, loraRank: 32, quantization: "Q4_K_M", scope: "BOTH", baseFamily: "BIELIK" };
 
 export function readTrainingSettings(env: NodeJS.ProcessEnv = process.env): TrainingSettings {
   try {

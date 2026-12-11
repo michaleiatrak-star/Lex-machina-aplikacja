@@ -24,6 +24,8 @@ import time
 os.environ.setdefault("USE_HUB_KERNELS", "NO")
 
 SAVE_EVERY_SECONDS = 20 * 60
+# Validation examples used in each evaluation during a run.
+EVAL_EXAMPLES = 400
 
 REQUIRED = ["torch", "transformers", "peft", "datasets", "accelerate"]
 
@@ -145,6 +147,8 @@ def main():
         return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
 
     files = {"train": os.path.join(args.data, "train.jsonl")}
+    # Evaluated several times per run on at most this many validation examples (a full 2% of the RAG
+    # set is thousands, hours on a slow card for each evaluation).
     if os.path.getsize(os.path.join(args.data, "valid.jsonl")) > 0:
         files["validation"] = os.path.join(args.data, "valid.jsonl")
     raw = load_dataset("json", data_files=files)
@@ -154,6 +158,8 @@ def main():
     for name, part in data.items():
         if before[name] != len(part):
             print(f"BIELIK_TRAIN:SKIPPED_TOO_LONG:{name}:{before[name] - len(part)}", flush=True)
+    if "validation" in data and len(data["validation"]) > EVAL_EXAMPLES:
+        data["validation"] = data["validation"].shuffle(seed=7).select(range(EVAL_EXAMPLES))
 
     def collate(batch):
         width = max(len(item["input_ids"]) for item in batch)
@@ -220,6 +226,12 @@ def main():
             self.last = time.monotonic()
 
     checkpoints = os.path.join(args.out, "checkpoints")
+    # Expert practice (QLoRA, Biderman et al. 2024 "LoRA Learns Less and Forgets Less", Unsloth's
+    # guide): watch the validation loss during the run, not only at its end, and keep the best
+    # checkpoint, so an overfitted end (more epochs, a small set) does not become the adapter.
+    save_steps = max(10, total // 20)
+    evaluate = "validation" in data
+    eval_steps = save_steps * 4
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
@@ -230,11 +242,19 @@ def main():
             learning_rate=args.lr,
             lr_scheduler_type="cosine",
             warmup_steps=max(1, int(total * 0.03)),
+            # A small decay against overfitting (Unsloth: 0.01), the usual clipping.
+            weight_decay=0.01,
+            max_grad_norm=1.0,
             logging_steps=1,
-            eval_strategy="epoch" if "validation" in data else "no",
-            # A LoRA checkpoint is small: about every 5% of the steps, the last two kept.
+            # About every 20% of the steps (a multiple of the checkpoint interval, as the best one is kept).
+            eval_strategy="steps" if evaluate else "no",
+            eval_steps=eval_steps,
+            load_best_model_at_end=evaluate,
+            metric_for_best_model="eval_loss",
+            greater_is_better=False,
+            # A LoRA checkpoint is small: about every 5% of the steps, the last two (and the best) kept.
             save_strategy="steps",
-            save_steps=max(10, total // 20),
+            save_steps=save_steps,
             save_total_limit=2,
             bf16=cuda and half == torch.bfloat16,
             fp16=cuda and half == torch.float16,

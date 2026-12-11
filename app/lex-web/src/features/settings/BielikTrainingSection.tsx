@@ -220,11 +220,11 @@ export function BielikTrainingSection() {
   const track = trackOf(scope);
   const continuing = (settings.trainingMode ?? "NEW_ONLY") === "NEW_ONLY" && Boolean(track?.adapterDir);
   const presetNote = continuing
-    ? t("Nauka dalej: współczynnik uczenia 0,00005 (połowa zwykłego), aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
+    ? t("Nauka dalej: połowa zwykłego współczynnika uczenia, aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
     : scope === "ROUTING"
-      ? t("Zalecane dla routingu: 2 epoki, współczynnik 0,0001, rząd 16.")
+      ? t("Zalecane dla routingu: 2 epoki, współczynnik 0,0002, rząd 16.")
       : scope === "MECHANICS"
-        ? t("Zalecane dla mechaniki pracy: 3 epoki, współczynnik 0,0001, rząd 16 (około 6000 krótkich odpowiedzi o stałym kształcie).")
+        ? t("Zalecane dla mechaniki pracy: 3 epoki, współczynnik 0,0002, rząd 16 (około 6000 krótkich odpowiedzi o stałym kształcie).")
       : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
   // A choice of set or mode puts in the recommended values at once; each can still be changed.
   const choose = (nextScope: TrainingScope, mode: "NEW_ONLY" | "REBUILD") => {

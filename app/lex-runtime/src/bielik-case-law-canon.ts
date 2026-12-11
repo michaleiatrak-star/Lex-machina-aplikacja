@@ -20,6 +20,35 @@ const WEIGHT: Array<[RegExp, number, string]> = [
   [/ (?:OPS|FPS|GPS) \d/u, 25, "uchwała Naczelnego Sądu Administracyjnego"],
   [/^(?:K|SK|P|U|KP|PP) \d/u, 20, "orzeczenie Trybunału Konstytucyjnego"]
 ];
+/**
+ * Matters of great weight (user 2026-12-11: "wyroki w istotnych sprawach jak ... kredyt frankowy itd.
+ * jako część korpusu do nauki"): for each, the rulings of the library about it, found by its full-text
+ * index in the card's topics and thesis, ranked as the canon (resolutions first, then the most cited).
+ * Only what the library holds: no signature is named here.
+ */
+export const CANON_TOPICS: ReadonlyArray<{ name: string; query: string }> = [
+  { name: "kredyty frankowe i indeksowane do walut obcych", query: 'frank* OR CHF OR "kredyt indeksowany" OR "kredytu indeksowanego" OR "kredyt denominowany" OR "kredytu denominowanego" OR "klauzula indeksacyjna" OR "klauzuli indeksacyjnej"' },
+  { name: "wskaźnik WIBOR w umowach kredytu", query: 'WIBOR OR "wskaźnik referencyjny" OR "wskaźnika referencyjnego"' },
+  { name: "sankcja kredytu darmowego", query: '"sankcja kredytu darmowego" OR "sankcji kredytu darmowego"' },
+  { name: "klauzule niedozwolone w umowach z konsumentami", query: 'abuzywn* OR "klauzula niedozwolona" OR "klauzule niedozwolone" OR "postanowienie niedozwolone" OR "niedozwolone postanowienie" OR "niedozwolonych postanowień"' },
+  { name: "odszkodowanie z ubezpieczenia OC sprawcy", query: '"pojazd zastępczy" OR "pojazdu zastępczego" OR "szkoda całkowita" OR "szkody całkowitej" OR "ubezpieczenia OC" OR "ubezpieczenie OC"' },
+  { name: "zadośćuczynienie i ochrona dóbr osobistych", query: 'zadośćuczynien* OR "dobra osobiste" OR "dóbr osobistych"' },
+  { name: "zachowek i spadki", query: 'zachowek OR zachowku OR "stwierdzenie nabycia spadku" OR "dział spadku" OR "działu spadku"' },
+  { name: "alimenty", query: 'alimenty OR alimentów OR alimentacyjn*' },
+  { name: "mobbing i dyskryminacja w pracy", query: 'mobbing* OR dyskryminacj*' },
+  { name: "wypowiedzenie i rozwiązanie umowy o pracę", query: '"wypowiedzenie umowy o pracę" OR "wypowiedzenia umowy o pracę" OR "rozwiązanie umowy o pracę bez wypowiedzenia" OR "rozwiązania umowy o pracę bez wypowiedzenia"' },
+  { name: "upadłość konsumencka", query: '"upadłość konsumencka" OR "upadłości konsumenckiej" OR "upadłość osoby fizycznej" OR "upadłości osoby fizycznej"' },
+  { name: "zasiedzenie i służebność przesyłu", query: 'zasiedzeni* OR "służebność przesyłu" OR "służebności przesyłu"' },
+  { name: "eksmisja i lokal socjalny", query: 'eksmisj* OR "lokal socjalny" OR "lokalu socjalnego"' },
+  { name: "umowy deweloperskie i rękojmia", query: 'deweloper* OR rękojmi*' },
+  { name: "odliczenie VAT i puste faktury", query: '"pustych faktur" OR "puste faktury" OR "podatku naliczonego" OR "oszustwo podatkowe" OR "oszustwa podatkowego"' },
+  { name: "ochrona danych osobowych (RODO)", query: 'RODO OR "danych osobowych"' }
+];
+// Rulings per matter (over the canon itself): ~2 400 more rulings, ~4 800 examples.
+export const CANON_PER_TOPIC = 150;
+// Candidates read per matter from the full-text index before ranking.
+const TOPIC_CANDIDATES = 3_000;
+
 const LANDMARK_GLOBS = ["* CZP *", "* KZP *", "* PZP *", "* UZP *", "* NZP *", "* OPS *", "* FPS *", "* GPS *", "K [0-9]*", "SK [0-9]*", "P [0-9]*", "U [0-9]*", "KP [0-9]*", "PP [0-9]*"];
 
 type Card = { court?: string; date?: string | null; signatures?: string[]; summary?: string | null; kind?: string | null; url?: string | null; legalBases?: string[]; source?: string };
@@ -111,9 +140,9 @@ export async function citationCounts(caseLawDir: string, cacheFile: string, log:
 }
 
 /** The canon, most important first (exported for tests and the dataset). */
-export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile: string | null = null): CanonRuling[] {
+export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile: string | null = null, perTopic = CANON_PER_TOPIC): CanonRuling[] {
   const file = path.join(caseLawDir, "case-law.sqlite");
-  if (!fs.existsSync(file) || limit <= 0) return [];
+  if (!fs.existsSync(file) || (limit <= 0 && perTopic <= 0)) return [];
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     const score = new Map<string, { cited: number; weight: number; why: string | null }>();
@@ -178,10 +207,67 @@ export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile:
       seen.add(best.id);
       out.push(best);
     }
+    if (perTopic > 0) out.push(...topicRulings(db, score, seen, perTopic));
     return out;
   } finally {
     db.close();
   }
+}
+
+/** The rulings of each matter in CANON_TOPICS, ranked as the canon; none already in it. */
+function topicRulings(db: DatabaseSync, score: Map<string, { cited: number; weight: number; why: string | null }>, seen: Set<string>, perTopic: number): CanonRuling[] {
+  const indexed = db.prepare("SELECT name FROM sqlite_master WHERE name = 'documents_fts'").get();
+  if (!indexed) return [];
+  const out: CanonRuling[] = [];
+  const find = db.prepare("SELECT d.id AS id, d.card AS card, d.text AS text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? LIMIT ?");
+  for (const topic of CANON_TOPICS) {
+    let rows: Array<{ id: string; card: string; text: string | null }>;
+    try {
+      // In the card's topics and thesis: a word in a long text alone is not what a ruling is about.
+      rows = find.all(`{keywords summary}: (${topic.query})`, TOPIC_CANDIDATES) as typeof rows;
+    } catch {
+      continue;
+    }
+    const candidates: Array<{ ruling: CanonRuling; rank: number }> = [];
+    for (const row of rows) {
+      if (seen.has(row.id)) continue;
+      let card: Card;
+      try {
+        card = JSON.parse(row.card) as Card;
+      } catch {
+        continue;
+      }
+      const signature = card.signatures?.[0];
+      const thesis = thesisOf(card, row.text);
+      if (!signature || !thesis || !card.court) continue;
+      const entry = score.get(signature);
+      const rule = WEIGHT.find(([pattern]) => pattern.test(signature));
+      const cited = entry?.cited ?? 0;
+      candidates.push({
+        rank: cited + (rule?.[1] ?? 0),
+        ruling: {
+          id: row.id,
+          signature,
+          court: card.court,
+          kind: card.kind ?? (rule?.[2].startsWith("uchwała") ? "uchwała" : "orzeczenie"),
+          date: card.date ?? null,
+          thesis,
+          url: card.url ?? null,
+          legalBases: card.legalBases ?? [],
+          citedBy: cited,
+          why: [`ważna sprawa: ${topic.name}`, rule?.[2] ?? null, cited ? `cytowane w ${cited} orzeczeniach z biblioteki` : null].filter(Boolean).join("; "),
+          administrative: /administracyjn|\bNSA\b|\bWSA\b/iu.test(card.court)
+        }
+      });
+    }
+    // Ties (no citation counted): the newer ruling first, the newest line of case law.
+    candidates.sort((a, b) => b.rank - a.rank || (b.ruling.date ?? "").localeCompare(a.ruling.date ?? "") || a.ruling.signature.localeCompare(b.ruling.signature));
+    for (const { ruling } of candidates.slice(0, perTopic)) {
+      seen.add(ruling.id);
+      out.push(ruling);
+    }
+  }
+  return out;
 }
 
 const SYSTEM =

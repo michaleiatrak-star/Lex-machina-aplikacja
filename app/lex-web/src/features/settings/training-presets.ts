@@ -5,14 +5,19 @@ export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
 export type TrainingPreset = { epochs: number; learningRate: number; loraRank?: number };
 
 /**
- * Routing is a choice from a list with short answers: 2 epochs, rank 16. The acts are a wide body of
- * text: 1 epoch (more fixes old wordings), rank 32. Continuing an adapter: a half learning rate so the
- * new examples do not wash out what it knows; its rank is kept (the adapter's own), so none is set.
- * Mechanics are ~6 000 short answers of a fixed shape (rules of behaviour, not knowledge): 3 epochs to
- * fix the shape, rank 16 as for routing.
+ * After expert guidance (QLoRA; Biderman et al. 2024 "LoRA Learns Less and Forgets Less"; Thinking
+ * Machines "LoRA Without Regret"; Unsloth's LoRA guide): LoRA on all linear layers, alpha = 2 x rank,
+ * a rate about 10x that of full fine-tuning (Unsloth starts at 0.0002), 1 to 3 epochs.
+ * Routing and the mechanics are short answers of a fixed shape: 0.0002, rank 16; routing 2 epochs,
+ * the mechanics (~6 000 examples) 3. The acts are a wide body of facts, where a higher rate learns
+ * more and forgets more of the base: 0.0001, rank 32, 1 epoch (more fixes old wordings).
+ * Continuing an adapter: half the rate, so the new examples do not wash out what it knows; its rank
+ * is kept (the adapter's own), so none is set.
  */
 export function trainingPreset(scope: TrainingScope, continuing: boolean): TrainingPreset {
   const epochs = scope === "MECHANICS" ? 3 : scope === "ROUTING" ? 2 : 1;
-  if (continuing) return { epochs, learningRate: 5e-5 };
-  return { epochs, learningRate: 1e-4, loraRank: scope === "ROUTING" || scope === "MECHANICS" ? 16 : 32 };
+  const shape = scope === "ROUTING" || scope === "MECHANICS";
+  const learningRate = shape ? 2e-4 : 1e-4;
+  if (continuing) return { epochs, learningRate: learningRate / 2 };
+  return { epochs, learningRate, loraRank: shape ? 16 : 32 };
 }

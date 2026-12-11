@@ -74,8 +74,12 @@ function Start-UpdateProgress([string]$TargetVersion) {
       $form.Width = 460; $form.Height = 170
       $form.StartPosition = "CenterScreen"
       $form.FormBorderStyle = "FixedDialog"
-      $form.ControlBox = $false
-      $form.TopMost = $true
+      # Minimize only, not above other applications (report 2026-12-11: the window did not hide).
+      $form.ControlBox = $true
+      $form.MinimizeBox = $true
+      $form.MaximizeBox = $false
+      $form.TopMost = $false
+      $form.ShowInTaskbar = $true
       $label = New-Object System.Windows.Forms.Label
       $label.Left = 20; $label.Top = 20; $label.Width = 410; $label.Height = 40
       $label.Text = $sync.Text
@@ -89,11 +93,12 @@ function Start-UpdateProgress([string]$TargetVersion) {
       $timer = New-Object System.Windows.Forms.Timer
       $timer.Interval = 300
       $timer.Add_Tick({
-        $form.TopMost = -not $sync.Installing
         $label.Text = $sync.Text
         $bar.Value = [Math]::Max(0, [Math]::Min(100, [int]$sync.Value))
         if ($sync.CloseAt -and [DateTime]::UtcNow -ge $sync.CloseAt) { $timer.Stop(); $form.Close() }
       })
+      # The close button minimizes: the update goes on either way; the window closes itself at the end.
+      $form.Add_FormClosing({ param($sender, $e) if ($e.CloseReason -eq [System.Windows.Forms.CloseReason]::UserClosing -and -not $sync.CloseAt) { $e.Cancel = $true; $form.WindowState = [System.Windows.Forms.FormWindowState]::Minimized } })
       $form.Add_FormClosed({ $timer.Stop(); $sync.Closed = $true })
       $timer.Start()
       try { [void]$form.ShowDialog() } finally { $sync.Closed = $true }
