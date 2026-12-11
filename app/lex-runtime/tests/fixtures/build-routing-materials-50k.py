@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paczka routingu z plikami v2 (2026-12-11): 70 000 do nauki (20 000 z v1 + 50 000 nowych), 1 000 do testu.
+"""Paczka routingu z plikami v2 (2026-12-11): 100 000 do nauki (20 000 z v1 + 50 000 + 30 000 nowych), 1 000 do testu.
 
 Wiadomość + wgrane dokumenty (+ etap trwającego procesu) -> forma, skill, tor. Etykiety z zasad
 routingu (prawny-router-v3, ACTIVATION-MATRIX), nie z wyniku routera aplikacji.
@@ -442,7 +442,7 @@ def stage_pool(split):
 SHARE = {"PISMO": 0.12, "REDAKCJA": 0.06, "PROSTE": 0.06, "ANALIZA": 0.06, "UMOWA": 0.07, "DOWODY": 0.05, "SWIADEK": 0.04, "ORZECZNICTWO": 0.05,
          "PRZEPISY": 0.04, "CHRONOLOGIA": 0.04, "RAPORT_KLIENTA": 0.04, "RAPORT_SYT": 0.04, "PYTANIE": 0.15, "ETAP": 0.12, "ZMIANA": 0.06}
 
-def build(split, total, seen=frozenset()):
+def build(split, total, seen=frozenset(), fresh=frozenset()):
     r = random.Random(f"{split}-{total}")
     tasks = task_pool(split) + question_pool(split)
     by_class = {}
@@ -483,6 +483,9 @@ def build(split, total, seen=frozenset()):
             key = (row["message"], tuple(m["name"] for m in row["materials"]), row.get("stage", ""))
             # Nauka: najwyżej 3 kopie tej samej wiadomości; test: każda raz i nigdy z nauki.
             if row["message"] in seen or (split == "test" and key in messages):
+                continue
+            # Dokładka nauki: zdania nowe, poza kontynuacją etapu (jej pula zdań jest mała; inne pliki i etap).
+            if row["message"] in fresh and klass != "ETAP":
                 continue
             if split == "train" and key in messages and r.random() < 0.7:
                 continue
@@ -546,6 +549,12 @@ if __name__ == "__main__":
         row["id"] = n
     seen = frozenset(r["message"] for r in train + old["test"])
     test = build("test", 1000, seen)
+    # Dokładka 30 000 (2026-12-11): po teście, więc 70 000 i test zostają jak były; bez zdań obu testów.
+    tests = frozenset(r["message"] for r in test + old["test"])
+    extra = build("train", 30000, tests, fresh=frozenset(r["message"] for r in train))
+    train = train + extra
+    for n, row in enumerate(train, 1):
+        row["id"] = n
     for name, rows in (("train", train), ("test", test)):
         with open(OUT / f"{name}.jsonl", "w", encoding="utf-8") as f:
             for row in rows:

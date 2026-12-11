@@ -89,7 +89,7 @@ printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
     const entry = JSON.parse(fs.readFileSync(files[1]!, "utf8")).models.localLlm[0];
     expect(entry).toMatchObject({ id: "local/bielik-11b-v3-lex-20261130-q4km", updateFamily: "BIELIK", quantization: "Q4_K_M", license: "Apache-2.0" });
     expect(entry.sha256).toMatch(/^[a-f0-9]{64}$/);
-  }, 60_000); // the whole dataset: 70 000 routing examples with files (2026-12-11)
+  }, 60_000); // the whole dataset: 100 000 routing examples with files (2026-12-11)
 
   it("refuses to start without a CUDA card (an 11B model would train for weeks)", async () => {
     const { root, eli, caseLaw } = fixture();

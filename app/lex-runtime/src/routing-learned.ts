@@ -1,6 +1,6 @@
 // Learned programmatic routing (2026-12-11): a linear classifier over the words of the request, the
 // kinds of the delivered files, the running stage and the patterns' own decision. Trained on the
-// 70 000 labeled cases (train-routing-classifier.ts), no model call, well under a millisecond. The
+// 100 000 labeled cases (train-routing-classifier.ts), no model call, well under a millisecond. The
 // patterns stay the first opinion; the classifier corrects them where the training data shows they
 // are wrong (an infinitive frame "Czy możesz przeanalizować…", a new verb, extra files).
 import { classifyDocument } from "./document-kind.js";

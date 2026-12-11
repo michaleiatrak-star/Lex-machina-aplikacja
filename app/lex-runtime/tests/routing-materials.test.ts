@@ -53,10 +53,10 @@ describe("routing z plikami: korpus testowy v2 (2026-12-11, 1 000 nowych pytań 
     expect(old.filter((item) => sameRoute(item.label, programmatic(item))).length / old.length).toBeGreaterThanOrEqual(0.97);
   });
 
-  it("korpus treningowy: 70 000 oznaczonych spraw (20 000 v1 + 50 000 nowych), rozłączny z testami, w formacie treningu Bielika", () => {
+  it("korpus treningowy: 100 000 oznaczonych spraw (20 000 v1 + 50 000 + 30 000 nowych), rozłączny z testami, w formacie treningu Bielika", () => {
     const train = read("train");
-    expect(train).toHaveLength(70000);
-    expect(train.filter((item) => item.materials.length > 0).length).toBeGreaterThan(55000);
+    expect(train).toHaveLength(100000);
+    expect(train.filter((item) => item.materials.length > 0).length).toBeGreaterThan(85000);
     const testMessages = new Set([...cases, ...read("testV1")].map((item) => item.message));
     expect(train.filter((item) => testMessages.has(item.message)).length).toBe(0);
     const [, first] = routingExamples().next().value!;

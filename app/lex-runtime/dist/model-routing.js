@@ -110,13 +110,13 @@ export async function modelRoute(gateway, message, materials, options = {}) {
     }
 }
 let unpacked = null;
-/** The training part (70 000) and the former test v1, unpacked on first use (training, not server start). */
+/** The training part (100 000) and the former test v1, unpacked on first use (training, not server start). */
 function packedCorpus() {
     unpacked ??= JSON.parse(gunzipSync(Buffer.from(ROUTING_TRAIN_PACKED, "base64")).toString("utf8"));
     return unpacked;
 }
 /**
- * The labeled corpus shipped with the runtime (build-routing-materials-50k.py): "train" 70 000,
+ * The labeled corpus shipped with the runtime (build-routing-materials-50k.py): "train" 100 000,
  * "test" 1 000 new requests and matters with documents, "testV1" the former 2 000 test (the patterns
  * were tuned on it, so a regression check, not a measure).
  */
