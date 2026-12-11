@@ -31,8 +31,11 @@ export const CANON_TOPICS = [
     { name: "klauzule niedozwolone w umowach z konsumentami", query: 'abuzywn* OR "klauzula niedozwolona" OR "klauzule niedozwolone" OR "postanowienie niedozwolone" OR "niedozwolone postanowienie" OR "niedozwolonych postanowień"' },
     { name: "odszkodowanie z ubezpieczenia OC sprawcy", query: '"pojazd zastępczy" OR "pojazdu zastępczego" OR "szkoda całkowita" OR "szkody całkowitej" OR "ubezpieczenia OC" OR "ubezpieczenie OC"' },
     { name: "zadośćuczynienie i ochrona dóbr osobistych", query: 'zadośćuczynien* OR "dobra osobiste" OR "dóbr osobistych"' },
-    { name: "zachowek i spadki", query: 'zachowek OR zachowku OR "stwierdzenie nabycia spadku" OR "dział spadku" OR "działu spadku"' },
+    // Common family matters (user 2026-12-11: "alimenty, spadki, rozwody, to powszechne tematy").
+    { name: "zachowek", query: 'zachowek OR zachowku OR "zapis windykacyjny" OR "zapisu windykacyjnego"' },
+    { name: "spadki i dziedziczenie", query: 'spadk* OR dziedzicz* OR testament*' },
     { name: "alimenty", query: 'alimenty OR alimentów OR alimentacyjn*' },
+    { name: "rozwody, separacja i władza rodzicielska", query: 'rozwod* OR rozwód OR separacj* OR "władza rodzicielska" OR "władzy rodzicielskiej" OR "kontakty z dzieckiem" OR "kontaktów z dzieckiem" OR "podział majątku wspólnego" OR "podziału majątku wspólnego"' },
     { name: "mobbing i dyskryminacja w pracy", query: 'mobbing* OR dyskryminacj*' },
     { name: "wypowiedzenie i rozwiązanie umowy o pracę", query: '"wypowiedzenie umowy o pracę" OR "wypowiedzenia umowy o pracę" OR "rozwiązanie umowy o pracę bez wypowiedzenia" OR "rozwiązania umowy o pracę bez wypowiedzenia"' },
     { name: "upadłość konsumencka", query: '"upadłość konsumencka" OR "upadłości konsumenckiej" OR "upadłość osoby fizycznej" OR "upadłości osoby fizycznej"' },
@@ -42,7 +45,7 @@ export const CANON_TOPICS = [
     { name: "odliczenie VAT i puste faktury", query: '"pustych faktur" OR "puste faktury" OR "podatku naliczonego" OR "oszustwo podatkowe" OR "oszustwa podatkowego"' },
     { name: "ochrona danych osobowych (RODO)", query: 'RODO OR "danych osobowych"' }
 ];
-// Rulings per matter (over the canon itself): ~2 400 more rulings, ~4 800 examples.
+// Rulings per matter (over the canon itself): ~2 700 more rulings, ~5 400 examples.
 export const CANON_PER_TOPIC = 150;
 // Candidates read per matter from the full-text index before ranking.
 const TOPIC_CANDIDATES = 3_000;

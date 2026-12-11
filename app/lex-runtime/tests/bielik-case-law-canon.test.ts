@@ -101,6 +101,7 @@ describe("The canon of rulings learned for good", () => {
     expect(canon.map((item) => item.id)).not.toContain("other");
     // A word in the full text alone does not make a ruling about the matter.
     expect(canon.map((item) => item.id)).not.toContain("text-only");
+    expect(CANON_TOPICS.map((topic) => topic.name)).toEqual(expect.arrayContaining(["alimenty", "spadki i dziedziczenie", "zachowek", "rozwody, separacja i władza rodzicielska"]));
     expect(canonRulings(dir, 1, null, 0).every((item) => !item.why.startsWith("ważna sprawa"))).toBe(true);
   });
 });
