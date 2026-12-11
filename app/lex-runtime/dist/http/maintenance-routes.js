@@ -1,4 +1,4 @@
-import { modelRoute, readRoutingSettings, routingCorpus, routingHistory, saveRoutingScore, saveRoutingSettings, scoreRouting } from "../model-routing.js";
+import { modelRoute, readRoutingSettings, routingCorpus, sampleEvenly, routingHistory, saveRoutingScore, saveRoutingSettings, scoreRouting } from "../model-routing.js";
 import { builtInCaseLawDbDir, defaultCaseLawDbDir } from "../case-law-db.js";
 import { builtInCoreLawDir, defaultCoreLawDir } from "../core-law-index.js";
 import { BielikTrainer, baseFamily, bielikVersion, checkTraining, trainingScope, readTrainingSettings, saveTrainingSettings } from "../bielik-training.js";
@@ -197,7 +197,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
         if (!requireAdmin(req, res, authService))
             return;
         const limit = Math.max(1, Math.min(Number(req.body?.limit) || 400, 400));
-        const cases = routingCorpus("test").slice(0, limit);
+        const cases = sampleEvenly(routingCorpus("test"), limit);
         if (req.body?.router === "PATTERNS") {
             const patterns = dependencies.patternRoute;
             if (!patterns) {

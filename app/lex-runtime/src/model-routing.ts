@@ -161,6 +161,12 @@ export type RoutingScore = {
   misses: Array<{ id: number; class: string; message: string; expected: MaterialsRoute; got: MaterialsRoute | string | null }>;
 };
 
+/** A sample spread over the whole list: the first 400 test cases overstated some classes (contracts 30/30, 78/163 in full). */
+export function sampleEvenly<T>(items: T[], limit: number): T[] {
+  if (items.length <= limit) return items;
+  return Array.from({ length: limit }, (_, index) => items[Math.floor((index * items.length) / limit)]!);
+}
+
 /** Scoring of one router on the corpus' test part: accuracy, per class, the misses. */
 export async function scoreRouting(
   router: RoutingScore["router"],

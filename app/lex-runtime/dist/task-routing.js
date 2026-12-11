@@ -343,7 +343,39 @@ export function decideTask(routes, matrix, rawQuestion, materials = [], redactio
     const known = (skill) => routes.some((route) => route.primary === skill) || matrix.some((rule) => rule.primary === skill || rule.then === skill);
     const request = requestOf(withoutRoutingMarkers(rawQuestion));
     const simple = simpleLetterFirst(evidenceAnalysisFirst(decision, request, known), request, materials, simpleLetters);
-    return contractEditFirst(lawQuestionFirst(pleadingFirst(simple, request, known), request, materials, known), request, known);
+    const decided = contractEditFirst(lawQuestionFirst(pleadingFirst(simple, request, known), request, materials, known), request, known);
+    return namedWorkFirst(decided, request, materials, known, redaction);
+}
+// The work the message itself names wins over what the delivered files suggest (routing benchmark
+// 2026-12-11: "uporządkuj formę tej apelacji" -> court analysis, "oceń tę umowę" with an e-mail
+// attached -> evidence, "znajdź orzeczenia" with the pozew -> court analysis).
+const FORM_ONLY = /(?<![\p{L}])(?:uporz[aą]dkuj\s+form|wyg[lł]ad[zź]|popraw\p{L}*\s+(?:\p{L}+\s+)?(?:styl|j[eę]zyk|redakc|interpunkc|liter[oó]wk)|przeredaguj|skr[oó][cć](?![\p{L}])|redakcyjn)/iu;
+const OTHER_OBJECT = /(?<![\p{L}])(?:raport|umow|aneks|regulamin|chronologi|streszczeni)/iu;
+const CASE_LAW_SEARCH = /(?<![\p{L}])(?:(?:znajd[zź]|wyszukaj|poszukaj)\s+(?:\p{L}+\s+){0,2}(?:orzecz|orzeczni|wyrok[oó]w|judykat)|jakie\s+(?:s[aą]|jest)\s+(?:\p{L}+\s+){0,2}(?:orzeczeni|orzecznictw))/iu;
+const CLIENT_REPORT = /(?<![\p{L}])raport\p{L}*\s+dla\s+(?:\p{L}+\s+){0,2}klient/iu;
+const STATUTE_ANALYSIS = /(?<![\p{L}])(?:analiz\p{L}*|przeanalizuj)\s+przepis/iu;
+const NAMED_SIMPLE_LETTER = /(?<![\p{L}])(?:napisz|przygotuj|sporz[aą]d[zź]|zredaguj|opracuj)\s+(?:(?:mi|nam|prosz[eę])\s+)?(?:(?:przeds[aą]dowe|ostateczne)\s+)?(?:wezwanie\s+do\s+(?:zap[lł]aty|usuni[eę]cia|wykonania|zaprzestania)|(?:o[sś]wiadczenie\s+o\s+)?(?:wypowiedzeni|odst[aą]pieni)|reklamacj)/iu;
+const CONTRACT_REVIEW = /(?<![\p{L}])(?:oce[nń]|zweryfikuj|sprawd[zź]|przejrzyj|przeanalizuj|zaopiniuj)\s+(?:\p{L}+\s+){0,2}(?:umow[eęy]|aneks|regulamin)(?![\p{L}]*\s+dowod)/iu;
+export function namedWorkFirst(decision, question, materials, known, redaction) {
+    const to = (primary, reason, modules) => decision?.primary === primary && !modules
+        ? decision
+        : known(primary)
+            ? { source: decision?.source ?? "ROUTER", primary, then: null, reason: `prośba użytkownika: ${reason}`, ...(modules ? { modules } : {}) }
+            : decision;
+    if (redaction && FORM_ONLY.test(question) && !OTHER_OBJECT.test(question) && !NEW_SUBSTANCE.test(question) && materials.some((material) => material.category === "PISMO_PROCESOWE")) {
+        return to(redaction.skill, "redakcja formy gotowego pisma", [redaction.module]);
+    }
+    if (CASE_LAW_SEARCH.test(question) && !asksToDraft(question))
+        return to("orzeczenia-sadowe-v2", "wyszukanie orzecznictwa");
+    if (CLIENT_REPORT.test(question))
+        return to("raport-klienta-v1", "raport dla klienta");
+    if (STATUTE_ANALYSIS.test(question) && !materials.length)
+        return to("analizator-przepisow-v2", "analiza przepisów");
+    if (NAMED_SIMPLE_LETTER.test(question) && defenceCount(question) < 2)
+        return to("pisma-proste-v2", "pismo proste nazwane w poleceniu");
+    if (CONTRACT_REVIEW.test(question) && !asksToDraft(question))
+        return to("analizator-umow-v1", "przegląd umowy");
+    return decision;
 }
 // Asked to assess the evidence ("przeanalizuj materiał dowodowy", "które dowody wspierają powoda",
 // "jakie są luki dowodowe"): the evidence skill, not the court analysis the delivered files point to

@@ -150,7 +150,7 @@ const OPINION =
 // The work products and analyses an executive skill exists for ("przeanalizuj", "oceń zeznania",
 // "szanse i ryzyka"): never the short form.
 const ANALYSIS_ASKED =
-  /(?<!\p{L})(?:przeanalizuj|zanalizuj|analiz\p{L}*|oce[nń](?!ia(?:sz|cie))|zbadaj|szans\p{L}*|ryzyk\p{L}*|kompleksow\p{L}*|ca[lł]o[sś]ciow\p{L}*|szczeg[oó][lł]ow\p{L}*)/iu;
+  /(?<!\p{L})(?:przeanalizuj|zanalizuj|analiz\p{L}*|oce[nń](?!ia(?:sz|cie))|zbadaj|szans\p{L}*|ryzyk\p{L}*|kompleksow\p{L}*|ca[lł]o[sś]ciow\p{L}*|szczeg[oó][lł]ow\p{L}*|por[oó]wnaj\s+(?:\p{L}+\s+){0,2}(?:zezna|opini|dokument|dow[oó]d)\p{L}*|roz[lł][oó][zż]\s+(?:\p{L}+\s+){0,2}na\s+(?:cz[eę][sś]ci|czynniki))/iu;
 
 /**
  * A question in the simple form, also in a matter with files: one short legal question (the

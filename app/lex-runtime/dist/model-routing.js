@@ -132,6 +132,12 @@ export function* routingExamples() {
             }];
     }
 }
+/** A sample spread over the whole list: the first 400 test cases overstated some classes (contracts 30/30, 78/163 in full). */
+export function sampleEvenly(items, limit) {
+    if (items.length <= limit)
+        return items;
+    return Array.from({ length: limit }, (_, index) => items[Math.floor((index * items.length) / limit)]);
+}
 /** Scoring of one router on the corpus' test part: accuracy, per class, the misses. */
 export async function scoreRouting(router, model, route, cases = routingCorpus("test")) {
     const started = Date.now();
