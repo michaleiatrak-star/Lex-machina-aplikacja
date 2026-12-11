@@ -1,4 +1,4 @@
-export const CURRENT_APPLICATION_VERSION = "0.2.40";
+export const CURRENT_APPLICATION_VERSION = "0.2.41";
 function parseSemver(value) {
     const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(value);
     if (!match)
