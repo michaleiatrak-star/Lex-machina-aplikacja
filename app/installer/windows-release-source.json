@@ -117,6 +117,29 @@
     ],
     "localLlm": [
       {
+        "id": "local/bielik-11b-v3.2-q4km",
+        "updateFamily": "BIELIK",
+        "displayName": "Bielik 11B v3.2 Instruct Q4_K_M",
+        "sourceModel": "speakleash/Bielik-11B-v3.2-Instruct",
+        "ggufRepository": "speakleash/Bielik-11B-v3.2-Instruct-GGUF",
+        "ggufRevision": "7efdc5ab7b166405cda3519b3377235a2a095b8d",
+        "filename": "Bielik-11B-v3.2-Instruct.Q4_K_M.gguf",
+        "url": "https://huggingface.co/speakleash/Bielik-11B-v3.2-Instruct-GGUF/resolve/7efdc5ab7b166405cda3519b3377235a2a095b8d/Bielik-11B-v3.2-Instruct.Q4_K_M.gguf?download=true",
+        "sha256": "e416b191328c0ef938e5e64ba8deb006f8cd95530041fab8d6266279883e0d2c",
+        "sizeBytes": 6724115232,
+        "quantization": "Q4_K_M",
+        "nativeContext": 32768,
+        "minimumContext": 32000,
+        "maximumRuntimeContext": 200000,
+        "contextExtension": {
+          "enabled": true,
+          "mode": "YARN",
+          "requiresExplicitUserChoiceAboveNative": true
+        },
+        "delivery": "ON_DEMAND_AFTER_INSTALL",
+        "license": "Apache-2.0"
+      },
+      {
         "id": "local/mistral-nemo-12b-q4km",
         "updateFamily": "MISTRAL",
         "displayName": "Mistral NeMo 12B Instruct Q4_K_M",

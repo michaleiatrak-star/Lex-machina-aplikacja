@@ -163,6 +163,7 @@ jobs:
               raise SystemExit("MODEL_PACK_RELEASE_MODELS_MISSING")
           ids = {item.get("id") for item in models if isinstance(item, dict)}
           required = {
+              "local/bielik-11b-v3.2-q4km",
               "local/bielik-11b-v3-q4km",
               "local/mistral-nemo-12b-q4km",
           }

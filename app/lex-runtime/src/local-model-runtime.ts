@@ -370,7 +370,21 @@ const LEGACY_MODEL_ALIASES: Readonly<Record<string, string>> = {
   "local/bielik-11b-v3-q4km-64k-yarn": "local/bielik-11b-v3-q4km"
 };
 
+// The first is the default for a new installation: Bielik 11B v3.2 (base model since 2026-12-11);
+// v3.0 stays for the installations that use it.
 const FALLBACK_MODELS: readonly ReleaseLocalModel[] = [
+  {
+    id: "local/bielik-11b-v3.2-q4km",
+    displayName: "Bielik 11B v3.2 Instruct Q4_K_M",
+    sourceModel: "speakleash/Bielik-11B-v3.2-Instruct",
+    filename: "Bielik-11B-v3.2-Instruct.Q4_K_M.gguf",
+    sha256: "",
+    quantization: "Q4_K_M",
+    nativeContext: 32_768,
+    minimumContext: 32_000,
+    maximumRuntimeContext: 200_000,
+    license: "Apache-2.0"
+  },
   {
     id: "local/mistral-nemo-12b-q4km",
     displayName: "Mistral NeMo 12B Instruct Q4_K_M",
@@ -3925,8 +3939,14 @@ export class LocalModelRuntime {
     if (this.external) throw new Error("LOCAL_MODEL_ENDPOINT_EXTERNAL");
     const base = this.releaseModels().find((item) => normalizeModelId(item.id) === BIELIK_BASE_ID);
     if (!base) throw new Error("BIELIK_BASE_MODEL_MISSING");
+    // Newer than the newest Bielik the release ships (v3.2), not only than v3.0.
+    const shipped = this.releaseModels()
+      .map((item) => bielikVersionOfId(normalizeModelId(item.id)))
+      .filter((version): version is [number, number] => version !== null)
+      .sort((a, b) => compareBielik(b, a))[0];
     const discovery = await discoverBielikInstances({
       ...(fetchImpl ? { fetchImpl } : {}),
+      ...(shipped ? { newerThan: shipped } : {}),
       quantization: base.quantization,
       base: { minimumContext: base.minimumContext, maximumRuntimeContext: base.maximumRuntimeContext }
     });

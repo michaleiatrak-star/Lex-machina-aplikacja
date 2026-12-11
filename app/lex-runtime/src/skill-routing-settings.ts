@@ -66,8 +66,8 @@ export function bielikRoutingModel(): string {
   const chosen = skillRouterModel();
   if (chosen) return chosen;
   try {
-    return bielikResolver?.() ?? "local/bielik-11b-v3-q4km";
+    return bielikResolver?.() ?? "local/bielik-11b-v3.2-q4km";
   } catch {
-    return "local/bielik-11b-v3-q4km";
+    return "local/bielik-11b-v3.2-q4km";
   }
 }

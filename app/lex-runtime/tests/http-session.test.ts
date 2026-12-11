@@ -680,13 +680,13 @@ describe("AUTO skill selection", () => {
       await request(setup.app)
         .post("/api/sessions/execute")
         .send({ query: envelope("Sąsiad nie oddaje pożyczki."), provider: "anthropic", model: "account/claude", primarySkill: "AUTO", mode: "PRAWNIK" });
-      expect(setup.resolveAutoRouting).toHaveBeenCalledWith(expect.anything(), { provider: "openai", model: "local/bielik-11b-v3-q4km" });
+      expect(setup.resolveAutoRouting).toHaveBeenCalledWith(expect.anything(), { provider: "openai", model: "local/bielik-11b-v3.2-q4km" });
       expect(setup.execute).toHaveBeenCalledWith(expect.objectContaining({ primarySkill: DR, model: "account/claude" }));
       expect(setup.execute).toHaveBeenCalledWith(expect.not.objectContaining({ modelSelectsSkills: true }));
 
       // Bielik not running: the account model picks the skills as without the setting.
       const failing = app();
-      failing.resolveAutoRouting.mockRejectedValueOnce(new Error("LOCAL_MODEL_PROFILE_NOT_CONFIGURED:local/bielik-11b-v3-q4km"));
+      failing.resolveAutoRouting.mockRejectedValueOnce(new Error("LOCAL_MODEL_PROFILE_NOT_CONFIGURED:local/bielik-11b-v3.2-q4km"));
       await request(failing.app)
         .post("/api/sessions/execute")
         .send({ query: envelope("Sąsiad nie oddaje pożyczki."), provider: "anthropic", model: "account/claude", primarySkill: "AUTO", mode: "PRAWNIK" });

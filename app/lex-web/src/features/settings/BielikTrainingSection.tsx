@@ -376,7 +376,7 @@ export function BielikTrainingSection() {
             }}
             options={bielikVersions.map((version) => ({
               value: version,
-              label: version === "3.0" ? t("v3.0 (dostarczana z aplikacją)") : t("v{version} (zainstalowana)", { version })
+              label: version === "3.0" ? t("v3.0 (poprzednia wersja podstawowa)") : t("v{version} (zainstalowana)", { version })
             }))}
           />
         </div>

@@ -645,7 +645,7 @@ export async function startLocalServer(options?: {
   // Routing by the local model (Settings → Routing spraw): the installed model routes the turns.
   setRoutingModel(() => localModels.configuredModelId());
   setDomainFallbackLocalResolver((id) => localModels.bielikFamilyMember(id));
-  setBielikRoutingResolver(() => localModels.bielikFamilyMember("local/bielik-11b-v3-q4km"));
+  setBielikRoutingResolver(() => localModels.bielikFamilyMember("local/bielik-11b-v3.2-q4km"));
   configureSkillRouting(path.join(caseFileStore.rootDir, "settings"));
   const transcriptionModel = new TranscriptionModelManager(path.join(localModels.rootDir, "transcription"));
   const ocrAcceleration = new OcrAccelerationManager(path.join(localModels.rootDir, "ocr-acceleration"));
