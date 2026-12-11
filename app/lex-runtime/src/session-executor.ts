@@ -16,6 +16,7 @@ import { detectHealthData } from "./privacy/health-data.js";
 import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer, type SkillSwitchOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
+import { withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading } from "./process-checkpoint-contract.js";
@@ -3813,7 +3814,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         rejected: [...ofQuestion.rejected, ...ofDocuments.rejected.filter((item) => !ofQuestion.rejected.some((other) => other.resource === item.resource))]
       };
       if (acts.modules.length || acts.rejected.length) {
-        const loaded = loadActModules(this.registry, acts.modules, contextResources);
+        const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources);
         for (const item of loaded.loaded) {
           contextResources.add(item.resource);
           audit.record("resource_read", item.resource, "OK", { detail: `runtime-preload;act-map;${item.rule}` });
@@ -3883,7 +3884,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         const primary = primaryDomain.strong
           ? loadActModules(
               this.registry,
-              primaryDomain.modules.map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why })),
+              // An index module with the part of its package the case needs (module-parts.ts).
+              withParts(
+                this.registry,
+                primaryDomain.modules.map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why })),
+                caseText
+              ),
               contextResources,
               PRIMARY_DOMAIN_MODULES_BUDGET_CHARS
             )
@@ -3910,7 +3916,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           domains
             .slice(1)
             .filter((domain) => domain.strong && domain.modules[0])
-            .map((domain) => ({ skill: domain.skill, resource: domain.modules[0]!.resource, rule: "NAZWA" as const, why: domain.modules[0]!.why })),
+            .flatMap((domain) =>
+              withParts(this.registry, [{ skill: domain.skill, resource: domain.modules[0]!.resource, rule: "NAZWA" as const, why: domain.modules[0]!.why }], caseText)
+            ),
           contextResources,
           SECONDARY_DOMAIN_MODULES_BUDGET_CHARS
         );

@@ -65,7 +65,18 @@ describe("AUTO: the matter is identified from the question, not from a placehold
 });
 
 describe("AUTO: a skill counts as read only when its SKILL.md was read to the end", () => {
-  async function run(parts: number) {
+  async function run(parts: number, whole = false) {
+    const previous = process.env.LEX_DR_ON_DEMAND;
+    if (whole) process.env.LEX_DR_ON_DEMAND = "0";
+    try {
+      return await runWith(parts);
+    } finally {
+      if (previous === undefined) delete process.env.LEX_DR_ON_DEMAND;
+      else process.env.LEX_DR_ON_DEMAND = previous;
+    }
+  }
+
+  async function runWith(parts: number) {
     const registry = new LexSkillRegistry(CORPUS);
     registry.scan();
     const providers = new ProviderRegistry();
@@ -102,7 +113,8 @@ describe("AUTO: a skill counts as read only when its SKILL.md was read to the en
   }
 
   it("a first part only: the register says so and the model is told to read on", async () => {
-    const { result, results } = await run(1);
+    // Full DR-02 SKILL.md (on-demand register view off) does not fit one read.
+    const { result, results } = await run(1, true);
     expect(String(results[0]!.instruction)).toContain("does not count as read");
     expect(result.mandatoryPath!.steps.find((step) => step.id === "SKILL:dr-02-prawo-cywilne-rodzinne-gospodarcze")).toMatchObject({
       status: "MISSING",
@@ -117,5 +129,11 @@ describe("AUTO: a skill counts as read only when its SKILL.md was read to the en
     expect(steps.find((step) => step.id === "SKILL:dr-02-prawo-cywilne-rodzinne-gospodarcze")).toMatchObject({ status: "MET", by: "MODEL" });
     expect(steps.find((step) => step.id === "SKILL:prawo-polskie-v2")).toMatchObject({ status: "MET", by: "APLIKACJA" });
     expect(result.mandatoryPath!.routingTrace).toContain("PRIMARY: dr-02-prawo-cywilne-rodzinne-gospodarcze — ROUTER-WCZYTANY: TAK");
+  }, 60_000);
+
+  it("the register as an index: one read covers the domain skill", async () => {
+    const { result, results } = await run(1);
+    expect(results[0]!.nextOffset ?? null).toBeNull();
+    expect(result.mandatoryPath!.steps.find((step) => step.id === "SKILL:dr-02-prawo-cywilne-rodzinne-gospodarcze")).toMatchObject({ status: "MET", by: "MODEL" });
   }, 60_000);
 });

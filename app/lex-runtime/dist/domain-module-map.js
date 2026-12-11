@@ -3,6 +3,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import { isDomainSkill } from "./jurisdiction.js";
+import { learnedConfidenceOf, learnedDomainFirst } from "./domain-learned.js";
 // Lowercase without diacritics: module names are ASCII ("zasilek-pogrzebowy").
 export function fold(text) {
     return text
@@ -415,7 +416,7 @@ export function rankDomains(registry, rows, text, limit = 2) {
 function rankDomainsOnce(registry, rows, text, limit) {
     // A domain the case adds by its kind (criminal, foreign element) is one more, not one
     // instead of the matter's second domain ("monitoring w pracy" stays with "co grozi").
-    const phrased = rankByPhrases(registry, rows, text, limit);
+    const phrased = withLearnedDomain(registry, text, rankByPhrases(registry, rows, text, limit));
     const ranked = withForeignElement(registry, text, phrased, limit);
     const room = (list) => limit + (list.some((row) => !phrased.some((own) => own.skill === row.skill)) ? 1 : 0);
     // A criminal matter (the application already requires the qualifier): DR-03 first,
@@ -430,11 +431,55 @@ function rankDomainsOnce(registry, rows, text, limit) {
     const order = (others[0]?.weight ?? 0) >= 2 ? [others[0], marked, ...others.slice(1)] : [marked, ...others];
     return order.slice(0, room(order)).map(withStrength);
 }
+/** The phrases' own ranking, without the learned domain (the classifier's features, train-domain-classifier.ts). */
+export function phraseDomains(registry, rows, text, limit = 2) {
+    return rankByPhrases(registry, rows, text, limit);
+}
+// The learned domain (domain-learned.ts) first where the classifier is confident and the phrases put
+// another first or none; the phrases' own domains follow. Strong (its act modules preloaded) only
+// from 90% confidence; below that it is a hint and the model confirms the domain and pulls the
+// modules itself (user 2026-12-11: on doubt the target model fetches what it needs).
+const LEARNED_STRONG = 0.9;
+// Below 0.3 the phrases' domain is a doubt. 0.5 marked as many again with no gain in precision
+// (2026-12-11, r10000: preloaded 99.7% right at 61% of cases against 99.8% at 57%).
+const LEARNED_DOUBT = 0.3;
+function withLearnedDomain(registry, text, ranked) {
+    const got = learnedDomainFirst(text, ranked);
+    if (!got) {
+        // The phrases' domain the classifier contradicts (below LEARNED_DOUBT) is a doubt: nothing
+        // preloaded, the model confirms it. Not lower: each round the model then spends costs the
+        // whole prompt again (2026-12-11: ~70 000 tokens per round of a criminal matter).
+        const top = ranked[0];
+        const confidence = top ? learnedConfidenceOf(text, ranked, top.skill.slice(0, 5)) : null;
+        return top && confidence !== null && confidence < LEARNED_DOUBT ? [{ ...top, doubt: true }, ...ranked.slice(1)] : ranked;
+    }
+    const skill = [...registry.skills.keys()].find((name) => name.startsWith(`${got.code}-`));
+    if (!skill)
+        return ranked;
+    const own = ranked.find((row) => row.skill === skill);
+    // The phrases' domain named the same thing more precisely ("skarga na czynność komornika"
+    // over "komornik"): the longer phrase decides, not the classifier.
+    const top = ranked[0];
+    const lower = (phrase) => phrase.toLowerCase();
+    if (own &&
+        top &&
+        own.matched.length > 0 &&
+        own.matched.every((phrase) => top.matched.some((longer) => lower(longer) !== lower(phrase) && lower(longer).includes(lower(phrase)))))
+        return ranked;
+    const row = own ?? { skill, matched: [], modules: suggestDomainModules(registry, skill, domainSubject(text)), weight: 0 };
+    const marked = {
+        ...row,
+        matched: [`klasyfikator dziedzin (pewność ${Math.round(got.confidence * 100)}%)`, ...row.matched],
+        weight: Math.max(row.weight, ranked[0]?.weight ?? 0, got.confidence >= LEARNED_STRONG ? 2 : 0),
+        ...(got.confidence < LEARNED_STRONG ? { doubt: true } : {})
+    };
+    return [marked, ...ranked.filter((other) => other !== own)];
+}
 // A domain named by the kind of the case (criminal, foreign element) or by a phrase of two
 // words and more; one word ("umowa", "sąd", "sąsiad") names a domain only possibly involved.
 const MARKER = /^(?:sprawa karna \(kwalifikator\)|element zagraniczny)/u;
-function withStrength({ weight, ...row }) {
-    return { ...row, strong: weight >= 2 || MARKER.test(row.matched[0] ?? "") };
+function withStrength({ weight, doubt, ...row }) {
+    return { ...row, strong: !doubt && (weight >= 2 || MARKER.test(row.matched[0] ?? "")) };
 }
 // DR-14 named for a foreign element of a legal matter: second after the matter's own
 // domain. Alone only when its act map names a module of the case ("firma z Czech nie
@@ -612,6 +657,12 @@ export function domainHintPrompt(domains, loaded = new Set()) {
             : []),
         ...(possible.length
             ? [`Dziedzina możliwa (jedno wspólne słowo): ${possible.join(", ")} — wczytaj ją tylko, gdy pytanie dotyczy jej części sprawy.`]
+            : []),
+        // Doubt about the domain itself: nothing preloaded, the model decides and pulls what it needs.
+        ...(domains[0].strong === false
+            ? [
+                `Dziedzina niepewna: aplikacja nie wczytała modułów ${domains[0].skill}. Ustal dziedzinę z treści sprawy, wczytaj SKILL.md właściwej dziedziny i z jej indeksu modułów tylko moduły potrzebne do tej sprawy (pozostałe pomiń).`
+            ]
             : [])
     ].join("\n");
 }

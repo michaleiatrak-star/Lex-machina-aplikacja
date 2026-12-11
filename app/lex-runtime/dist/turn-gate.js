@@ -55,6 +55,10 @@ const LEGAL_STEMS = [
     "zasiedz", "niewaznos", "bezskutecz", "czynnos\\w* prawn", "osob\\w* prawn", "zdolnos\\w* (?:prawn|do czynnos|sadow|procesow)", "pozorn", "oswiadczeni\\w* woli",
     "potracen", "kompensat", "solidarn", "subrogac", "przejeci\\w* dlugu", "nienalezn", "bezpodstawn\\w* wzbogac", "naruszeni\\w* posiadani", "posiadani", "dobra osobist",
     "usun\\w* (?:moje |moj )?(?:zdjec|zdjeci|wpis|komentarz|dane)\\w* z (?:internet|sieci|portal|forum|google|facebook|serwis|strony)",
+    // A request for case law, a registration, a civil-status record, a contracting authority, a consent
+    // asked about (DR pack test 2026-12-11: "Podaj orzecznictwo dotyczące hodowli zwierząt" went the
+    // conversational lane: "orzeczeni" is not "orzecznictwo").
+    "orzeczni", "zarejestr", "transkrypc", "akt\\w* (?:urodzeni|malzenstw|zgonu|stanu cywiln)", "zamawiaj", "potrzebn\\w* (?:jest |byla |bedzie )?zgod",
 ];
 const LEGAL_LEXICON = new RegExp(`(?<![a-z0-9])(?:${LEGAL_STEMS.join("|")})`, "u");
 // Questions about rights and duties, whatever the topic.

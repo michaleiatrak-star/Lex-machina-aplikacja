@@ -14,6 +14,7 @@ import { detectHealthData } from "./privacy/health-data.js";
 import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
+import { withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import { checkpointOwned, checkpointsReading } from "./process-checkpoint-contract.js";
 import { FinalizationGate, expectedVerificationMarker, addMissingVerificationMarkers, verifiedLedgerMarkers, markUnverifiedReferences, refreshVerMarkerDates, softenRemainingBlockers, tidyMarkerLayout } from "./finalization-gate.js";
@@ -2692,7 +2693,7 @@ export class SafeSessionExecutor {
                 rejected: [...ofQuestion.rejected, ...ofDocuments.rejected.filter((item) => !ofQuestion.rejected.some((other) => other.resource === item.resource))]
             };
             if (acts.modules.length || acts.rejected.length) {
-                const loaded = loadActModules(this.registry, acts.modules, contextResources);
+                const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources);
                 for (const item of loaded.loaded) {
                     contextResources.add(item.resource);
                     audit.record("resource_read", item.resource, "OK", { detail: `runtime-preload;act-map;${item.rule}` });
@@ -2758,7 +2759,9 @@ export class SafeSessionExecutor {
                 });
                 const primaryDomain = domains[0];
                 const primary = primaryDomain.strong
-                    ? loadActModules(this.registry, primaryDomain.modules.map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA", why: module.why })), contextResources, PRIMARY_DOMAIN_MODULES_BUDGET_CHARS)
+                    ? loadActModules(this.registry, 
+                    // An index module with the part of its package the case needs (module-parts.ts).
+                    withParts(this.registry, primaryDomain.modules.map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA", why: module.why })), caseText), contextResources, PRIMARY_DOMAIN_MODULES_BUDGET_CHARS)
                     : { loaded: [], toRead: [] };
                 for (const item of primary.loaded) {
                     contextResources.add(item.resource);
@@ -2778,7 +2781,7 @@ export class SafeSessionExecutor {
                 const secondary = loadActModules(this.registry, domains
                     .slice(1)
                     .filter((domain) => domain.strong && domain.modules[0])
-                    .map((domain) => ({ skill: domain.skill, resource: domain.modules[0].resource, rule: "NAZWA", why: domain.modules[0].why })), contextResources, SECONDARY_DOMAIN_MODULES_BUDGET_CHARS);
+                    .flatMap((domain) => withParts(this.registry, [{ skill: domain.skill, resource: domain.modules[0].resource, rule: "NAZWA", why: domain.modules[0].why }], caseText)), contextResources, SECONDARY_DOMAIN_MODULES_BUDGET_CHARS);
                 for (const item of secondary.loaded) {
                     contextResources.add(item.resource);
                     audit.record("resource_read", item.resource, "OK", { detail: "runtime-preload;domain-hint;secondary-domain" });

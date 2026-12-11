@@ -150,7 +150,8 @@ export async function buildTrainingDataset(options) {
                 // Routing cases are few: a tenth of them for validation, the rest repeated in train.
                 const routingCase = key.startsWith("routing:");
                 const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
-                const copies = part === "train" && routingCase ? repeat : 1;
+                // The DR pack ("routing:drp-…", 32 000) is many already: once, the hand cases repeated.
+                const copies = part === "train" && routingCase && !key.startsWith("routing:drp-") ? repeat : 1;
                 for (let copy = 0; copy < copies; copy += 1) {
                     fs.writeSync(part === "valid" ? valid : train, line);
                     hash[part].update(line);

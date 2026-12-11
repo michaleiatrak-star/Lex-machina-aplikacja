@@ -1,3 +1,5 @@
+import { domainSkillForModel } from "./domain-register.js";
+import { partFor } from "./module-parts.js";
 import { suggestDomainModules } from "./domain-module-map.js";
 import fs from "node:fs";
 import path from "node:path";
@@ -662,7 +664,15 @@ export class LegalCorpusToolRuntime {
                     }
                 });
             }
-            const text = textFile(resolved);
+            // A domain's SKILL.md: its module register as an index for this matter (domain-register.ts);
+            // the modules are pulled with this tool. LEX_COMPACT_INSTRUCTIONS=0 sends it whole.
+            const domainEntry = targetSkill !== null &&
+                isDomainSkill(targetSkill) &&
+                resolvedPath.split("/").length === 2 &&
+                resolvedPath.endsWith("/SKILL.md") &&
+                process.env.LEX_COMPACT_INSTRUCTIONS !== "0";
+            const view = domainEntry ? domainSkillForModel(textFile(resolved), targetSkill, this.caseText) : null;
+            const text = view ? view.text : textFile(resolved);
             const offset = Number.isInteger(call.input.offset)
                 ? Number(call.input.offset)
                 : 0;
@@ -700,6 +710,11 @@ export class LegalCorpusToolRuntime {
             const domainModules = isSkillEntry && offset === 0 && isDomainSkill(targetSkill) && this.caseText.trim()
                 ? suggestDomainModules(this.registry, targetSkill, this.caseText)
                 : [];
+            // An index module of a package of parts ("mod-KRO-rodzinne.md" -> "kro-rodzinne/czesc-04-…"):
+            // the part the case needs, so the model does not spend a round on finding it (module-parts.ts).
+            const indexPart = targetSkill !== null && offset === 0 && this.caseText.trim() && /^[^/]+\/modules\/mod-[^/]+\.md$/u.test(resolvedPath)
+                ? partFor(this.registry, targetSkill, resolvedPath.split("/").slice(1).join("/"), this.caseText)
+                : null;
             // A criminal-law matter always goes through the qualifier: it is
             // delivered with the first DR-03 skill entry, not left to the model.
             let requiredModule;
@@ -767,10 +782,22 @@ export class LegalCorpusToolRuntime {
                         }
                     }
                     : {}),
+                ...(indexPart
+                    ? {
+                        suggestedPart: {
+                            path: `${targetSkill}/${indexPart.resource}`,
+                            why: indexPart.why,
+                            instruction: "This module is an index of a package of parts; the application matched the case to this part. Read it (not every part); read another part only if the case needs it, saying why."
+                        }
+                    }
+                    : {}),
                 ...(domainModules.length
                     ? {
                         domainModules: {
-                            suggested: domainModules.map((module) => ({ path: module.resource, why: module.why })),
+                            suggested: domainModules.map((module) => {
+                                const part = partFor(this.registry, targetSkill, module.resource, this.caseText);
+                                return { path: module.resource, why: module.why, ...(part ? { part: part.resource } : {}) };
+                            }),
                             instruction: "Act modules of this domain's MAPA-AKTOW that the case points to (application suggestion). Read the one that governs the case before applying the domain; if the case is governed by another module of the map, read that one and say why."
                         }
                     }

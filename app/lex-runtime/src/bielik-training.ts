@@ -35,7 +35,8 @@ export type DatasetOptions = {
   // Routing examples (model-auto-routing routingTrainingExamples): the router's own prompt and the
   // expected JSON decision of a labelled case; the holdout cases are never among them.
   routingExamples?: () => Array<[string, TrainingExample]>;
-  // With the RAG's ~100 000 examples the ~1 700 routing ones are repeated in train so they are not lost.
+  // With the RAG's ~100 000 examples the ~1 700 hand-labelled routing ones are repeated in train so
+  // they are not lost; the DR pack (32 000, ids "drp-") goes once.
   routingRepeat?: number;
   // The corpus of requests with files (model-routing.ts, 20 000 cases); on with routing unless false.
   materialsRouting?: boolean;
@@ -203,7 +204,8 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         // Routing cases are few: a tenth of them for validation, the rest repeated in train.
         const routingCase = key.startsWith("routing:");
         const part = inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
-        const copies = part === "train" && routingCase ? repeat : 1;
+        // The DR pack ("routing:drp-…", 32 000) is many already: once, the hand cases repeated.
+        const copies = part === "train" && routingCase && !key.startsWith("routing:drp-") ? repeat : 1;
         for (let copy = 0; copy < copies; copy += 1) {
           fs.writeSync(part === "valid" ? valid : train, line);
           hash[part].update(line);

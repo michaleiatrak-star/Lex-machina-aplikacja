@@ -4,6 +4,10 @@ import { fileURLToPath } from "node:url";
 export function routingCasesFile() {
     return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-training-cases.json");
 }
+/** The DR pack (tests/fixtures/build-dr-pack.py): 2 000 kazusów per DR module, all for training. */
+export function routingPackFile() {
+    return path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/routing-training-cases-dr.json");
+}
 export function readRoutingCases(file = routingCasesFile()) {
     try {
         const parsed = JSON.parse(fs.readFileSync(file, "utf8"));
