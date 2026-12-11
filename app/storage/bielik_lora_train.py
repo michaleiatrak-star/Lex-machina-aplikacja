@@ -18,6 +18,10 @@ import shutil
 import subprocess
 import sys
 
+# Offline training: transformers 5 with "kernels" installed would fetch kernels-community/rotary from the
+# Hub in from_pretrained (Bielik 3.2: ValueError, not in the local cache). torch's own rotary is used.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
 REQUIRED = ["torch", "transformers", "peft", "datasets", "accelerate"]
 
 

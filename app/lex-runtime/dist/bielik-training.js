@@ -781,7 +781,9 @@ export class BielikTrainer {
             // The router's prompt carries the whole skill catalog (~2 000 tokens) before a long matter.
             "--max-length", trainingScope(settings) !== "LAW" && this.state.dataset.sources.routing ? "4096" : "2048",
             ...(resume ? ["--resume"] : [])
-        ], { windowsHide: true, env: { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1" } });
+            // USE_HUB_KERNELS=NO: transformers 5 with the "kernels" package fetches kernels-community/rotary
+            // from the Hub in from_pretrained, which fails offline (Bielik 3.2, 2026-12-11); torch's own is used.
+        ], { windowsHide: true, env: { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1", USE_HUB_KERNELS: "NO" } });
         this.child = child;
         // One buffer per stream: interleaved stdout and stderr chunks would cut each other's lines.
         const reader = () => {

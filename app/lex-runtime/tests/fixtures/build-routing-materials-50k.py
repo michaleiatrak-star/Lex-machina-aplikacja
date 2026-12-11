@@ -343,8 +343,23 @@ def task_pool(split):
                             out.append((klass, core, mats, nofiles))
     return out
 
-def question_pool(split):
+# Pytania o wgrany dokument (dokładka 30 000): w nauce po kilka na pozew i nakaz wobec tysięcy pism z tymi
+# plikami, więc "pozew + pytanie" uczyło się jako pismo. Słownictwo nauki, bez słów pytań testu.
+Q_EXTRA_TR = {
+ "pozew": ["Czy muszę coś zrobić z tym pozwem?", "Co grozi, jeśli nie zareaguję na ten pozew?", "Ile mam dni na reakcję na ten pozew?",
+           "Czy ten pozew jest zasadny, w skrócie?", "Kto ponosi koszty, jeśli przegram ten proces?", "Czy powód dobrze policzył kwotę w tym pozwie?",
+           "Czy mogę zawrzeć ugodę po tym pozwie?"],
+ "nakaz": ["Czy ten nakaz trzeba zapłacić od razu?", "Co mi grozi, jeśli zignoruję ten nakaz?", "Ile kosztuje sprzeciw od tego nakazu?",
+           "Czy komornik może wejść po tym nakazie?", "Kiedy ten nakaz staje się wykonalny?"],
+ "wyrok": ["Czy muszę płacić zasądzoną kwotę już teraz?", "Kiedy mogę złożyć apelację od tego wyroku?", "Czy ten wyrok można wykonać od razu?",
+           "Czy warto iść z tym wyrokiem dalej?", "Kto zapłaci koszty z tego wyroku?"],
+ "umowa": ["Czy ta umowa mnie wiąże?", "Czy mogę odstąpić od tej umowy?", "Czy ten zapis o karze jest ważny?"],
+}
+
+def question_pool(split, extra=None):
     out = []
+    for doc, qs in (extra or {}).items():
+        out += [("PYTANIE", clean(q), [[doc]], True) for q in qs if split == "train"]
     for doc, (tr, te) in Q.items():
         for q in tr + te:
             is_test = test_only(q) or held(q)
@@ -425,9 +440,17 @@ OPEN_TR = ["Zostawmy to.", "Inna sprawa:", "Zmiana tematu:", "Odłóżmy to pism
            "Zostawmy to na razie.", "Wracając do innej teczki:", "Teraz zupełnie co innego:", "Pauza w tym procesie.", "Druga sprawa:"]
 OPEN_TE = ["Kolejna sprawa:", "Teraz coś innego:", "Na bok z tym.", "Odkładamy ten proces.", "Przełączmy się na inną sprawę:", "Inny temat:"]
 
-def stage_pool(split):
+# Pytania o wynik etapu w trakcie procesu (dokładka 30 000): nauka miała ich trzy, więc krótkie pytanie
+# z etapem uczyła się jak zwykłe pytanie. Tylko słownictwo nauki (bez "czemu", "skąd" z testu).
+STAY_QUESTIONS_TR = ["Dlaczego przyjąłeś tę kwotę?", "Na jakiej podstawie liczysz ten termin?", "Co oznacza zarzut w punkcie 4?",
+                     "Dlaczego wybrałeś wariant B?", "Jak doszedłeś do tej daty?", "Po co ten wniosek dowodowy?", "Wyjaśnij punkt 3.",
+                     "Dlaczego termin liczysz od doręczenia?", "A co z odsetkami za opóźnienie?", "A co z aneksem z marca?",
+                     "Dlaczego nie ma tu świadka?", "Jaki termin przyjąłeś dla zapłaty?", "Na czym opierasz ocenę faktury?",
+                     "Dlaczego ta data, a nie 2.11?", "Dlaczego kara wynosi 23 dni?", "Co znaczy ten zapis o potrąceniu?"]
+
+def stage_pool(split, extra=()):
     pool = []
-    stay = STAY_TR if split == "train" else STAY_TE
+    stay = (STAY_TR if split == "train" else STAY_TE) + list(extra)
     for skill, (mats, steps) in PIPES.items():
         for step in steps:
             for msg in stay:
@@ -442,13 +465,13 @@ def stage_pool(split):
 SHARE = {"PISMO": 0.12, "REDAKCJA": 0.06, "PROSTE": 0.06, "ANALIZA": 0.06, "UMOWA": 0.07, "DOWODY": 0.05, "SWIADEK": 0.04, "ORZECZNICTWO": 0.05,
          "PRZEPISY": 0.04, "CHRONOLOGIA": 0.04, "RAPORT_KLIENTA": 0.04, "RAPORT_SYT": 0.04, "PYTANIE": 0.15, "ETAP": 0.12, "ZMIANA": 0.06}
 
-def build(split, total, seen=frozenset(), fresh=frozenset()):
+def build(split, total, seen=frozenset(), fresh=frozenset(), extra_stay=(), extra_questions=None):
     r = random.Random(f"{split}-{total}")
-    tasks = task_pool(split) + question_pool(split)
+    tasks = task_pool(split) + question_pool(split, extra_questions)
     by_class = {}
     for t in tasks:
         by_class.setdefault(t[0], []).append(t)
-    stages = stage_pool(split)
+    stages = stage_pool(split, extra_stay)
     stage_by = {"ETAP": [s for s in stages if s[0].startswith("ETAP:")], "ZMIANA": [s for s in stages if s[0].startswith("ZMIANA:")]}
     rows, messages = [], set()
     for klass, share in SHARE.items():
@@ -484,8 +507,9 @@ def build(split, total, seen=frozenset(), fresh=frozenset()):
             # Nauka: najwyżej 3 kopie tej samej wiadomości; test: każda raz i nigdy z nauki.
             if row["message"] in seen or (split == "test" and key in messages):
                 continue
-            # Dokładka nauki: zdania nowe, poza kontynuacją etapu (jej pula zdań jest mała; inne pliki i etap).
-            if row["message"] in fresh and klass != "ETAP":
+            # Dokładka nauki: zdania nowe, poza kontynuacją etapu i pytaniami (ich pule zdań są małe: inne
+            # pliki i etap). Wymóg nowych pytań dał 47% literówek (11% w 50 000) i spadek pytań w teście.
+            if row["message"] in fresh and klass not in ("ETAP", "PYTANIE"):
                 continue
             if split == "train" and key in messages and r.random() < 0.7:
                 continue
@@ -551,7 +575,7 @@ if __name__ == "__main__":
     test = build("test", 1000, seen)
     # Dokładka 30 000 (2026-12-11): po teście, więc 70 000 i test zostają jak były; bez zdań obu testów.
     tests = frozenset(r["message"] for r in test + old["test"])
-    extra = build("train", 30000, tests, fresh=frozenset(r["message"] for r in train))
+    extra = build("train", 30000, tests, fresh=frozenset(r["message"] for r in train), extra_stay=STAY_QUESTIONS_TR, extra_questions=Q_EXTRA_TR)
     train = train + extra
     for n, row in enumerate(train, 1):
         row["id"] = n

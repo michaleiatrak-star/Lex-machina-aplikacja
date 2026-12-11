@@ -143,7 +143,10 @@ export function learnedRoute(message, materials, patterns, stage, model = ROUTIN
     const minimum = model.minConfidence ?? 0.5;
     // A letter of the pisma-proste-v2 catalogue the patterns chose ("zarzuty od nakazu", one defence)
     // is not raised to a full pleading: the catalogue decides its escalation (reply-evidence-http).
-    if (klass === patternClass || confidence < minimum || (patternClass === "PROSTE" && klass === "PISMO"))
+    // No files, no stage: a skill the patterns chose is not turned into a plain answer (a kazus asking
+    // "czy warto…", "sprawdź, czy…" is the analysis; cases-s3: 9 of 12 changes worse without this).
+    const toAnswer = klass === "PYTANIE" && patternClass !== "PYTANIE" && materials.length === 0 && !stage;
+    if (klass === patternClass || confidence < minimum || toAnswer || (patternClass === "PROSTE" && klass === "PISMO"))
         return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
     const route = routeOfClass(klass, stage);
     if (!route)
