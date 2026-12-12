@@ -375,6 +375,14 @@ export function BielikTrainingSection() {
     }
   }
 
+  async function refreshStatus(): Promise<void> {
+    try {
+      setStatus((await getBielikTraining()).status);
+    } catch {
+      // the error shown already says what failed
+    }
+  }
+
   async function start(): Promise<void> {
     setError("");
     setBusy(true);
@@ -382,6 +390,9 @@ export function BielikTrainingSection() {
       setStatus(await startBielikTraining(settings!));
     } catch (failure) {
       fail(failure);
+      // The run may be going on anyway (the answer came late, or another window started it): the panel
+      // reads it again and follows it (user 2026-12-12: "Trening już trwa." with every button active).
+      await refreshStatus();
     } finally {
       setBusy(false);
     }
@@ -394,6 +405,9 @@ export function BielikTrainingSection() {
       setStatus(await resumeBielikTraining());
     } catch (failure) {
       fail(failure);
+      // The run may be going on anyway (the answer came late, or another window started it): the panel
+      // reads it again and follows it (user 2026-12-12: "Trening już trwa." with every button active).
+      await refreshStatus();
     } finally {
       setBusy(false);
     }
