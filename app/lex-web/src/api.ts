@@ -5552,6 +5552,8 @@ export type BielikTrainingStatus = {
   gpuShared?: boolean;
   device?: { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; freeBeforeGb?: number | null; bf16: boolean | null; offloaded: number; layers: number } | null;
   // How the examples go through the card: version 1 is a run started before 0.2.51 (kept on resume).
+  // The parts of the set (Szybki 10, Średni 3): learned in this run, and by the model once it is done.
+  datasetParts?: { count: number; include: number[]; learned: number[] } | null;
   batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).

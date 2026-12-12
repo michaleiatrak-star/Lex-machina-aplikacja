@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { adapterCatalog, applyTrainingLine, BielikTrainer, DATASET_SIZES, drawn, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { adapterCatalog, applyTrainingLine, BielikTrainer, DATASET_SIZES, datasetPart, forgettingDue, nextDatasetParts, adapterParts, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
-import { trainingLedger } from "../src/bielik-learned.js";
+import { exampleFingerprint, keyHash, trainingLedger } from "../src/bielik-learned.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
   return { eli, title: "Ustawa z dnia 1 lipca 2026 r. o próbie.", status: "obowiązujący", textSource: "html", fetchedAt: "2026-11-30T10:00:00Z", ...extra };
@@ -57,7 +57,7 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(both.sources.mechanics).toBe(alone.sources.mechanics);
   });
 
-  it("a smaller set: the codes whole, a share of the other acts and of the DR pack, the hand cases once; another draw after each run", async () => {
+  it("the set in disjoint parts: the codes whole, one part of the rest a run, all parts learned after a cycle", async () => {
     const { root, caseLaw } = fixture();
     const eli = path.join(root, "eli-size");
     fs.mkdirSync(eli);
@@ -67,33 +67,68 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     fs.writeFileSync(path.join(eli, "DU_2026_5.json"), JSON.stringify(act("DU/2026/5", { articles: articles(2000) })));
     const example = (key: string): [string, { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> }] => [key, { messages: [{ role: "system", content: "K" }, { role: "user", content: key }, { role: "assistant", content: "{}" }] }];
     const routingExamples = () => [...Array.from({ length: 50 }, (_, index) => example(`routing:h${index}`)), ...Array.from({ length: 1000 }, (_, index) => example(`routing:drp-${index}`))];
-    const build = (dir: string, size: "FAST" | "FULL", sizeSalt = 0) =>
-      buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "BOTH", canonLimit: 0, ragUse: "OFF", materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 0, verify: 0, steps: 0 }, size, sizeSalt });
-    const full = await build("full", "FULL");
-    const fast = await build("fast", "FAST");
+    const build = (dir: string, size: "FAST" | "FULL", include: number[] = [0]) =>
+      buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "BOTH", canonLimit: 0, ragUse: "OFF", materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 0, verify: 0, steps: 0 }, size, parts: { count: DATASET_SIZES[size].parts, include } });
     // Train and validation together: a tenth of the routing cases is held out for validation.
     const read = (dir: string, part: string) => fs.readFileSync(path.join(root, dir, `${part}.jsonl`), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).messages[1].content as string);
     const keys = (dir: string) => [...read(dir, "train"), ...read(dir, "valid")];
+    const full = await build("full", "FULL");
     expect(full.sources.eliArticles).toBe(2200);
-    // The code whole, about a tenth of the other act.
-    expect(fast.sources.eliArticles - 200).toBeGreaterThan(130);
-    expect(fast.sources.eliArticles - 200).toBeLessThan(270);
-    const fastKeys = keys("fast");
-    expect(fastKeys.filter((key) => key.endsWith("Kodeks cywilny?")).length).toBe(200);
-    // Hand cases whole and once (no law repeat in the fast set), about a fifth of the pack.
-    expect(fastKeys.filter((key) => /^routing:h\d+$/u.test(key))).toHaveLength(50);
-    const pack = fastKeys.filter((key) => key.startsWith("routing:drp-")).length;
-    expect(pack).toBeGreaterThan(150);
-    expect(pack).toBeLessThan(250);
+    const runs = await Promise.all(Array.from({ length: 10 }, (_, part) => build(`fast${part}`, "FAST", [part])));
+    // Each run: the code whole and about a tenth of the other act; the ten parts are disjoint and whole.
+    const other = runs.map((manifest) => manifest.sources.eliArticles - 200);
+    expect(Math.min(...other)).toBeGreaterThan(130);
+    expect(Math.max(...other)).toBeLessThan(270);
+    expect(other.reduce((sum, count) => sum + count, 0)).toBe(2000);
+    const packs = runs.map((_, part) => keys(`fast${part}`).filter((key) => key.startsWith("routing:drp-")));
+    expect(new Set(packs.flat()).size).toBe(1000);
+    expect(packs.flat()).toHaveLength(1000);
+    const first = keys("fast0");
+    expect(first.filter((key) => key.endsWith("Kodeks cywilny?")).length).toBe(200);
+    // Hand cases whole and once (no law repeat in the fast set), three times in the full set.
+    expect(first.filter((key) => /^routing:h\d+$/u.test(key))).toHaveLength(50);
+    expect(new Set(read("fast0", "train").filter((key) => /^routing:h\d+$/u.test(key))).size).toBe(read("fast0", "train").filter((key) => /^routing:h\d+$/u.test(key)).length);
     const repeated = read("full", "train").find((key) => /^routing:h\d+$/u.test(key))!;
     expect(read("full", "train").filter((key) => key === repeated)).toHaveLength(DATASET_SIZES.FULL.routingRepeat);
-    expect(new Set(read("fast", "train").filter((key) => /^routing:h\d+$/u.test(key))).size).toBe(read("fast", "train").filter((key) => /^routing:h\d+$/u.test(key)).length);
-    // The same salt draws the same; the next run's salt draws others.
-    expect(Array.from({ length: 2000 }, (_, index) => drawn(`k${index}`, 0.1, 0))).toEqual(Array.from({ length: 2000 }, (_, index) => drawn(`k${index}`, 0.1, 0)));
-    const next = await build("next", "FAST", 1);
-    const again = new Set(keys("next").filter((key) => key.startsWith("routing:drp-")));
-    expect(fastKeys.filter((key) => key.startsWith("routing:drp-") && again.has(key)).length).toBeLessThan(pack / 2);
-    expect(next.sources.eliArticles).toBeGreaterThan(200);
+    expect(datasetPart("routing:drp-1", 10)).toBe(datasetPart("routing:drp-1", 10));
+
+    // The next run ("tylko nowe", part 1): part 0 learned comes back only as the replay share, part 1 whole.
+    const lines = fs.readFileSync(path.join(root, "fast0", "train.jsonl"), "utf8").trim().split("\n");
+    const learnedKeys = lines.map((line) => JSON.parse(line).messages[1].content as string);
+    // The example keys of the learned lines (the article's ELI and number, the routing case's id).
+    const keyOf = (question: string) => question.startsWith("routing:") ? question : `DU/${question.includes("Kodeks") ? "1964/93" : "2026/5"}#${/art\. (\d+)/u.exec(question)?.[1] ?? question}`;
+    const next = await buildTrainingDataset({
+      coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "next"), validShare: 0, scope: "BOTH", canonLimit: 0, ragUse: "OFF", materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 0, verify: 0, steps: 0 }, size: "FAST", parts: { count: 10, include: [1] },
+      learned: { fingerprints: new Set(lines.map((line, index) => exampleFingerprint(keyOf(learnedKeys[index]!), `${line}\n`))), keys: new Set(learnedKeys.map((question) => keyHash(keyOf(question)))) }
+    });
+    const nextKeys = read("next", "train");
+    const part1 = keys("fast1").filter((key) => key.startsWith("routing:drp-"));
+    expect(part1.every((key) => nextKeys.includes(key) || read("next", "valid").includes(key))).toBe(true);
+    const replayedPack = nextKeys.filter((key) => key.startsWith("routing:drp-") && first.includes(key)).length;
+    const firstPack = first.filter((key) => key.startsWith("routing:drp-")).length;
+    expect(replayedPack).toBeGreaterThan(0);
+    expect(replayedPack).toBeLessThan(firstPack * 0.25);
+    expect(next.replayed).toBeGreaterThan(0);
+    expect(next.fresh).toBeGreaterThan(part1.length * 0.8);
+  });
+
+  it("the next part of the set: the first not learned, a new cycle after the last, every learned part on an automatic rebuild", () => {
+    expect(nextDatasetParts("FAST", null, "FRESH")).toEqual({ parts: { count: 10, include: [0] }, learned: [0] });
+    expect(nextDatasetParts("FAST", { count: 10, learned: [0, 1, 2] }, "CONTINUE")).toEqual({ parts: { count: 10, include: [3] }, learned: [0, 1, 2, 3] });
+    expect(nextDatasetParts("FAST", { count: 10, learned: [0, 1, 2] }, "AUTO_REBUILD")).toEqual({ parts: { count: 10, include: [0, 1, 2, 3] }, learned: [0, 1, 2, 3] });
+    expect(nextDatasetParts("FAST", { count: 10, learned: [0, 1, 2] }, "FRESH").parts.include).toEqual([0]);
+    expect(nextDatasetParts("FAST", { count: 10, learned: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] }, "CONTINUE")).toEqual({ parts: { count: 10, include: [0] }, learned: [0] });
+    // Another size: its own parts from the first.
+    expect(nextDatasetParts("MEDIUM", { count: 10, learned: [0, 1] }, "CONTINUE")).toEqual({ parts: { count: 3, include: [0] }, learned: [0] });
+    expect(nextDatasetParts("FULL", null, "CONTINUE")).toEqual({ parts: { count: 1, include: [0] }, learned: [0] });
+    // The rebuild after 6 runs only with the whole set; in parts it would fall inside a cycle.
+    expect(forgettingDue({ caseLaw: 0, runsSinceRebuild: 5 }, "BOTH", "FULL")).toBe("MANY_RUNS");
+    expect(forgettingDue({ caseLaw: 0, runsSinceRebuild: 5 }, "BOTH", "FAST")).toBeNull();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-parts-"));
+    fs.mkdirSync(path.join(root, "run", "lora"), { recursive: true });
+    fs.writeFileSync(path.join(root, "run", "state.json"), JSON.stringify({ datasetParts: { count: 10, include: [2], learned: [0, 1, 2] } }));
+    expect(adapterParts(path.join(root, "run", "lora"))).toEqual({ count: 10, learned: [0, 1, 2] });
+    expect(adapterParts(path.join(root, "none", "lora"))).toBeNull();
   });
 
   it("knows the skill catalog an adapter learned routing with (FULL for runs before the choice)", () => {

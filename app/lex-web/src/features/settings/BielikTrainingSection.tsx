@@ -564,7 +564,7 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Wielkość zbioru w jednym treningu")}
           <InfoTip>
-            {t("Pełny zbiór to ok. 280 000 przykładów: na karcie z 12 GB pamięci kilka tygodni nauki. Szybki uczy w jednym przebiegu kodeksy i Konstytucję w całości, ok. 10% artykułów pozostałych aktów, wszystkie ręcznie opisane kazusy routingu, piątą część pakietu kazusów, 15% routingu materiałów, 2 500 przykładów RAG na rodzaj oraz cały kanon orzeczeń i mechanikę pracy. Średni: 30% artykułów spoza kodeksów, połowa pakietu kazusów, 40% routingu materiałów, 7 500 przykładów RAG na rodzaj. Każdy kolejny trening w trybie „Tylko nowe” losuje inną część, więc z czasem model poznaje całość.")}
+            {t("Pełny zbiór to ok. 280 000 przykładów: na karcie z 12 GB pamięci kilka tygodni nauki. Szybki dzieli artykuły spoza kodeksów, pakiet kazusów routingu, routing materiałów i przykłady RAG na 10 rozłącznych części, średni na 3. Każdy trening w trybie „Tylko nowe” uczy następnej części i powtarza fragment poprzednich, żeby ich nie zapomnieć. Kodeksy, Konstytucja, ręcznie opisane kazusy routingu, kanon orzeczeń i mechanika są w każdej części. Po wszystkich częściach model zna cały zbiór; takie douczanie z powtórką daje wynik porównywalny z nauką całości naraz (Ibrahim i in., 2024).")}
           </InfoTip>
         </span>
         <ChoiceSelect
@@ -573,8 +573,8 @@ export function BielikTrainingSection() {
           value={settings.datasetSize ?? "FULL"}
           onValueChange={(next) => setSettings({ ...settings, datasetSize: next === "FAST" || next === "MEDIUM" ? next : "FULL" })}
           options={[
-            { value: "FAST", label: t("Szybki: ok. jedna czwarta przykładów (zalecany na start)") },
-            { value: "MEDIUM", label: t("Średni: ok. połowa przykładów") },
+            { value: "FAST", label: t("Szybki: 10 części, jedna na trening (zalecany)") },
+            { value: "MEDIUM", label: t("Średni: 3 części, jedna na trening") },
             { value: "FULL", label: t("Pełny: cały zbiór") }
           ]}
         />
@@ -624,7 +624,7 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Zapominanie nieaktualnych przepisów")}
           <InfoTip>
-            {t("Nauka dalej wypiera stare brzmienie, ale go nie usuwa; przebudowa od wag bazowych usuwa je na pewno. Automatycznie: zamiast nauki dalej aplikacja robi przebudowę, gdy zmienione i uchylone artykuły to co najmniej 3% nauczonych (najmniej 25), po 6 przebiegach dalej od ostatniej przebudowy, albo gdy model zna jeszcze orzeczenia z dawnego zbioru (teraz bierze je z RAG).")}
+            {t("Nauka dalej wypiera stare brzmienie, ale go nie usuwa; przebudowa od wag bazowych usuwa je na pewno. Automatycznie: zamiast nauki dalej aplikacja robi przebudowę, gdy zmienione i uchylone artykuły to co najmniej 3% nauczonych (najmniej 25), po 6 przebiegach dalej od ostatniej przebudowy (tylko przy pełnym zbiorze; przy zbiorze w częściach douczanie z powtórką nie wymaga okresowej przebudowy), albo gdy model zna jeszcze orzeczenia z dawnego zbioru (teraz bierze je z RAG).")}
           </InfoTip>
         </span>
         <ChoiceSelect
@@ -856,12 +856,17 @@ export function BielikTrainingSection() {
               {status.dataset.sources.canon ? ` ${t("Kanon orzeczeń (uczony zawsze): {count}.", { count: status.dataset.sources.canon })}` : ""}
               {status.dataset.sources.rag ? ` ${t("Przykłady korzystania z RAG: {count}.", { count: status.dataset.sources.rag })}` : ""}
               {status.dataset.sources.mechanics ? ` ${t("Przykłady mechaniki pracy: {count}.", { count: status.dataset.sources.mechanics })}` : ""}
+              {status.datasetParts && status.datasetParts.count > 1
+                ? ` ${t("Część zbioru: {parts} z {count}; po tym treningu poznane części: {learned} z {count}.", { parts: status.datasetParts.include.map((part) => part + 1).join(", "), count: status.datasetParts.count, learned: status.datasetParts.learned.length })}`
+                : ""}
               {status.forgot
                 ? ` ${
                     status.forgot === "CASE_LAW_TO_RAG"
                       ? t("Przebudowa od wag bazowych: model znał orzeczenia z dawnego zbioru, teraz bierze je z RAG.")
                       : status.forgot === "MANY_RUNS"
                         ? t("Przebudowa od wag bazowych: 6 przebiegów nauki dalej od ostatniej przebudowy.")
+                        : status.forgot === "OUTDATED" && status.datasetParts && status.datasetParts.include.length > 1
+                          ? t("Przebudowa od wag bazowych: przybyło nieaktualnych przepisów; uczy wszystkich części zbioru poznanych dotąd, w obecnym brzmieniu.")
                         : status.forgot === "CATALOG"
                           ? t("Przebudowa od wag bazowych: poprzedni model uczył się routingu z innym katalogiem umiejętności.")
                         : t("Przebudowa od wag bazowych: przybyło nieaktualnych przepisów (zmienione i uchylone artykuły ponad próg).")

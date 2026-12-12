@@ -1,6 +1,6 @@
 import { holdGpu, releaseGpu } from "./gpu-reservation.js";
 import { chosenRagDir } from "./rag-location.js";
-import { RAG_EXAMPLES_PER_KIND, ragExamples } from "./bielik-rag-examples.js";
+import { ragExamples } from "./bielik-rag-examples.js";
 import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
 import { exportKnowledge, importKnowledge, inspectKnowledge, unusedImports } from "./bielik-knowledge.js";
 import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger } from "./bielik-learned.js";
@@ -136,7 +136,7 @@ function* eliExamples(dir, maxChars, stats, learnedKey = null, keep = () => true
             // Articles whose extraction is in doubt and repealed units do not teach the wording.
             if (!text || suspect.has(article) || text.length > maxChars || looksGarbled(text) || /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, "")))
                 continue;
-            // Not in this run's draw (DATASET_SIZES): a later run learns it.
+            // In another part of the set (DATASET_SIZES): a later run learns it.
             if (!keep(record.title, `${act}#${article}`))
                 continue;
             stats.eliArticles += 1;
@@ -256,10 +256,10 @@ export async function buildTrainingDataset(options) {
         // Two routing sources: the corpus of requests with files (model-routing.ts: skill and pipeline)
         // and the labelled matters for the router of matters and skills (without the held-out cases).
         const size = DATASET_SIZES[options.size ?? "FULL"];
-        const salt = options.sizeSalt ?? 0;
-        // The hand cases whole (they are few and teach the skills), the DR pack drawn.
+        const parts = options.parts ?? null;
+        // The hand cases whole (they are few and teach the skills), the DR pack split into parts.
         const routing = withRouting && options.routingExamples
-            ? [...sampled(options.routingExamples(options.shortCatalog === true), size.matterPack, salt, (key) => !key.startsWith("routing:drp-"))]
+            ? [...partOf(options.routingExamples(options.shortCatalog === true), parts, learnedKey, (key) => !key.startsWith("routing:drp-"))]
             : [];
         if (routing.length)
             stats.routing = (stats.routing ?? 0) + routing.length;
@@ -270,11 +270,11 @@ export async function buildTrainingDataset(options) {
         const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
         const all = [
             ...(rag
-                ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (title, key) => WHOLE_ACT.test(title) || drawn(key, size.articles, salt)), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+                ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (title, key) => WHOLE_ACT.test(title) || inParts(key, parts, learnedKey)), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
                 : []),
             ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
-            ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind ?? size.ragPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
-            ...(withRouting && options.materialsRouting !== false ? [countRouting(sampled(routingExamples(), size.materials, salt), stats)] : []),
+            ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(partOf(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), parts, learnedKey), stats)] : []),
+            ...(withRouting && options.materialsRouting !== false ? [countRouting(partOf(routingExamples(), parts, learnedKey), stats)] : []),
             routing,
             ...(withMechanics ? [countMechanics(mechanicsExamples(options.caseLawDir, options.mechanicsCounts), stats)] : [])
         ];
@@ -351,6 +351,17 @@ export async function buildTrainingDataset(options) {
     fs.writeFileSync(path.join(options.outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
     return manifest;
 }
+/** The parts of the set an adapter's runs learned (its run's state.json; null before 0.2.54: none recorded). */
+export function adapterParts(adapterDir) {
+    try {
+        const saved = JSON.parse(fs.readFileSync(path.join(path.dirname(adapterDir), "state.json"), "utf8"));
+        const parts = saved.datasetParts;
+        return parts && typeof parts.count === "number" && Array.isArray(parts.learned) ? { count: parts.count, learned: parts.learned.filter((part) => Number.isInteger(part)) } : null;
+    }
+    catch {
+        return null;
+    }
+}
 /** The skill catalog an adapter's run learned routing with (its state.json; FULL before 0.2.53). */
 export function adapterCatalog(adapterDir) {
     try {
@@ -409,31 +420,52 @@ export function trainingBase(settings) {
 const BASE_FOLDER = /^(?:Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|Mistral-Nemo-Instruct-2407)$/u;
 const BASE_CACHE = /^models--(?:speakleash--Bielik-11B-v\d{1,2}\.\d{1,2}-Instruct|mistralai--Mistral-Nemo-Instruct-2407)$/u;
 /**
- * What one run learns of each part (user 2026-12-12: 283 000 examples, ~240 M tokens, weeks on an RTX
- * 4070). articles: share of the articles outside the codes and the Constitution (learned whole);
- * matterPack: share of the DR pack of routing cases ("routing:drp-"), the hand cases kept whole and
- * repeated routingRepeat times; materials: share of the routing of requests with files; ragPerKind:
- * examples of answering from the RAG per kind. Which part is drawn changes with each finished run
- * (sizeSalt), so "tylko nowe" runs go through the rest. The canon and the mechanics are always whole.
+ * The set split into disjoint parts, one learned per run (user 2026-12-12: 283 000 examples, ~240 M
+ * tokens, weeks on an RTX 4070). Split: the articles outside the codes and the Constitution, the DR pack
+ * of routing cases, the routing of requests with files, the RAG examples. Whole in every part: the codes
+ * and the Constitution, the hand-labelled routing cases (repeated routingRepeat times with the law), the
+ * canon, the mechanics. "Tylko nowe" runs take the next part not learned and replay the learned ones
+ * (their replay share): continual training with replay of earlier data matches training on all of it
+ * at once (Ibrahim et al. 2024, TMLR, "Simple and Scalable Strategies to Continually Pre-train LLMs").
+ * After the last part a new cycle starts from the first.
  */
 export const DATASET_SIZES = {
-    FAST: { articles: 0.1, matterPack: 0.2, routingRepeat: 1, materials: 0.15, ragPerKind: 2_500 },
-    MEDIUM: { articles: 0.3, matterPack: 0.5, routingRepeat: 2, materials: 0.4, ragPerKind: 7_500 },
-    FULL: { articles: 1, matterPack: 1, routingRepeat: 3, materials: 1, ragPerKind: RAG_EXAMPLES_PER_KIND }
+    FAST: { parts: 10, routingRepeat: 1 },
+    MEDIUM: { parts: 3, routingRepeat: 2 },
+    FULL: { parts: 1, routingRepeat: 3 }
 };
 /** Acts learned whole at every size: the codes and the Constitution. */
 const WHOLE_ACT = /^(Kodeks|Konstytucja)/u;
-/** Whether an example is in this run's draw of a part kept at share (the same key and salt: the same answer). */
-export function drawn(key, share, salt) {
-    if (share >= 1)
-        return true;
-    const value = createHash("sha256").update(`size:${salt}:${key}`).digest().readUInt32BE(0);
-    return value / 2 ** 32 < share;
+/** The part of the set an example belongs to (stable: the same key, the same part, in every run). */
+export function datasetPart(key, parts) {
+    if (parts <= 1)
+        return 0;
+    return Math.min(parts - 1, Math.floor((createHash("sha256").update(`part:${key}`).digest().readUInt32BE(0) / 2 ** 32) * parts));
 }
-function* sampled(source, share, salt, always = () => false) {
+function inParts(key, parts, learnedKey) {
+    if (!parts || parts.count <= 1)
+        return true;
+    return parts.include.includes(datasetPart(key, parts.count)) || Boolean(learnedKey?.(key));
+}
+function* partOf(source, parts, learnedKey, always = () => false) {
     for (const item of source)
-        if (always(item[0]) || drawn(item[0], share, salt))
+        if (always(item[0]) || inParts(item[0], parts, learnedKey))
             yield item;
+}
+/**
+ * The parts of the next run. continuing: the parts the adapter's runs learned (its run's state.json);
+ * the next is the first not learned, after the last a new cycle. rebuild (automatic, from the base
+ * weights): every part learned so far and the next, so the rebuild drops outdated wording and keeps the
+ * rest. A first run or a rebuild asked for: the first part.
+ */
+export function nextDatasetParts(size, previous, mode) {
+    const count = DATASET_SIZES[size].parts;
+    const known = mode !== "FRESH" && previous && previous.count === count ? [...new Set(previous.learned)].filter((part) => part >= 0 && part < count).sort((a, b) => a - b) : [];
+    const cycleDone = known.length >= count;
+    const before = cycleDone ? [] : known;
+    const next = Array.from({ length: count }, (_, part) => part).find((part) => !before.includes(part)) ?? 0;
+    const learned = [...before, next].sort((a, b) => a - b);
+    return { parts: { count, include: mode === "AUTO_REBUILD" ? learned : [next] }, learned };
 }
 // Automatic forgetting (user 2026-12-11: "opcje zapominania przedawnionych faktow"). Training on top
 // of an adapter pushes an old wording out but does not erase it; a rebuild does. A rebuild is due when
@@ -443,10 +475,13 @@ export const FORGET_OUTDATED_SHARE = 0.03;
 export const FORGET_OUTDATED_MIN = 25;
 export const FORGET_AFTER_RUNS = 6;
 /** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
-export function forgettingDue(learned, scope) {
+export function forgettingDue(learned, scope, size = "FULL") {
     if ((scope === "LAW" || scope === "BOTH") && learned.caseLaw > 0)
         return "CASE_LAW_TO_RAG";
-    if (learned.runsSinceRebuild + 1 >= FORGET_AFTER_RUNS)
+    // Not with the set in parts: runs on top of one another with replay match training on everything at
+    // once (Ibrahim et al. 2024), and a rebuild after 6 runs would fall inside a cycle of 10 parts (user
+    // 2026-12-12). Outdated wording still makes a rebuild (OUTDATED), with every part learned.
+    if (size === "FULL" && learned.runsSinceRebuild + 1 >= FORGET_AFTER_RUNS)
         return "MANY_RUNS";
     return null;
 }
@@ -1208,7 +1243,8 @@ export class BielikTrainer {
             const ledger = trainingLedger(trainingBase(settings).repo, scope);
             const summary = learnedSummary(this.root, ledger);
             const auto = settings.forgetting !== "OFF";
-            let forgot = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope) : null;
+            const size = settings.datasetSize ?? "FULL";
+            let forgot = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope, size) : null;
             // An adapter that learned routing with the other skill catalog would route by neither: a rebuild,
             // forgetting on or off (its model would be given a catalog it did not learn).
             const withRoutingCases = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
@@ -1217,15 +1253,18 @@ export class BielikTrainer {
             let from = settings.trainingMode !== "REBUILD" && !forgot ? summary.adapterDir : null;
             // Acts only (current consolidated texts, amendments after them, repeals): rulings, interpretations
             // and resolutions are not learned, the model reads them from the RAG with their signature and date.
+            // The parts of the set this run learns (DATASET_SIZES): the next one, or with an automatic rebuild
+            // every part learned so far and the next (a rebuild that kept only the new part would lose the rest).
+            const previousParts = summary.adapterDir ? adapterParts(summary.adapterDir) : null;
+            const partsFor = (continuing) => nextDatasetParts(size, previousParts, continuing ? "CONTINUE" : summary.adapterDir && settings.trainingMode !== "REBUILD" ? "AUTO_REBUILD" : "FRESH");
             const build = (continuing) => buildTrainingDataset({
                 ...this.sources(),
                 outDir: path.join(runDir, "dataset"),
                 scope,
                 maxCaseLaw: 0,
                 ragUse: settings.ragUse ?? "ALL",
-                size: settings.datasetSize ?? "FULL",
-                // Another draw after each finished run on this track: "tylko nowe" goes through the rest.
-                sizeSalt: summary.runs,
+                size,
+                parts: partsFor(continuing).parts,
                 shortCatalog: settings.routingCatalog === "SHORT",
                 citationCache: path.join(this.root, "citations.sqlite"),
                 log: (line) => {
@@ -1244,6 +1283,8 @@ export class BielikTrainer {
                 }
                 this.state.continuesFrom = from;
                 this.state.forgot = forgot;
+                const chosen = partsFor(from);
+                this.state.datasetParts = { count: chosen.parts.count, include: chosen.parts.include, learned: chosen.learned };
             }
             catch (error) {
                 this.state.phase = "FAILED";
