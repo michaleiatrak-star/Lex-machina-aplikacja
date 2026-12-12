@@ -159,10 +159,26 @@ lex_docker_install:
     !insertmacro LEX_BAR_MARQUEE 0
     Pop $0
     Pop $1
-    ${If} $0 == 1
-      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop nie zainstalował się. Aplikacja działa bez niego; Docker można doinstalować później w Ustawieniach (Wyszukiwarka internetowa). Szczegóły: $LOCALAPPDATA\LexMachina\container-engine-install.log" /SD IDOK
-    ${Else}
-      DetailPrint "Lex Machina: Docker Desktop zainstalowany; wyszukiwarka i przeglądarka Chromium zostaną przygotowane przy pierwszym uruchomieniu aplikacji (po ewentualnym ponownym uruchomieniu komputera)."
+    ; The script's exit code says why (install-container-engine.ps1); every failure leaves the application working.
+    StrCpy $2 "Aplikacja działa bez niego; Docker można doinstalować później w Ustawieniach (Wyszukiwarka internetowa). Szczegóły: $LOCALAPPDATA\LexMachina\container-engine-install.log"
+    ${If} $0 == 0
+      DetailPrint "Lex Machina: Docker Desktop zainstalowany; wyszukiwarka i przeglądarka Chromium zostaną przygotowane przy pierwszym uruchomieniu aplikacji."
+    ${ElseIf} $0 == 2
+      MessageBox MB_ICONINFORMATION|MB_OK "Lex Machina: Docker Desktop zainstalowany. Uruchom ponownie komputer, aby dokończyć jego instalację (WSL 2); wyszukiwarka i przeglądarka Chromium zostaną przygotowane przy pierwszym uruchomieniu aplikacji po restarcie." /SD IDOK
+    ${ElseIf} $0 == 3
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop nie zainstalował się, bo nie udzielono zgody administratora (okno Kontrola konta użytkownika) albo instalację anulowano. $2" /SD IDOK
+    ${ElseIf} $0 == 4
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop nie zainstalował się: wirtualizacja procesora jest wyłączona w ustawieniach BIOS/UEFI komputera (Intel VT-x albo AMD-V/SVM). Po jej włączeniu Docker można doinstalować. $2" /SD IDOK
+    ${ElseIf} $0 == 5
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop nie zainstalował się: nie udało się pobrać instalatora (połączenie z internetem albo zapora sieciowa). $2" /SD IDOK
+    ${ElseIf} $0 == 6
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop wymaga Windows 10 w wersji 22H2 (kompilacja 19045) albo Windows 11; ten system jest starszy. Po aktualizacji Windows Docker można doinstalować. $2" /SD IDOK
+    ${ElseIf} $0 == 7
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: instalację Docker Desktop zablokowały zasady organizacji na tym komputerze; potrzebny jest administrator IT. $2" /SD IDOK
+    ${ElseIf} $0 == 8
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Windows wymaga ponownego uruchomienia komputera przed instalacją Docker Desktop. Po restarcie zainstaluj go w Ustawieniach (Wyszukiwarka internetowa). Szczegóły: $LOCALAPPDATA\LexMachina\container-engine-install.log" /SD IDOK
+    ${ElseIf} $0 != 10
+      MessageBox MB_ICONEXCLAMATION|MB_OK "Lex Machina: Docker Desktop nie zainstalował się (kod $0). $2" /SD IDOK
     ${EndIf}
 lex_docker_done:
   ${EndIf}

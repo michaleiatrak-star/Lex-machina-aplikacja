@@ -135,12 +135,15 @@ export async function installDockerDesktop(run: Runner, cwd: string, platform = 
     if ((await run("winget", ["--version"], cwd, 30_000)).code !== 0) return { ok: false, error: "INSTALLER_MISSING:winget" };
     const done = await run(
       "winget",
-      ["install", "--exact", "--id", "Docker.DockerDesktop", "--accept-package-agreements", "--accept-source-agreements", "--silent"],
+      // Its own source: a failing Microsoft Store source must not stop it (user 2026-12-12).
+      ["install", "--exact", "--id", "Docker.DockerDesktop", "--source", "winget", "--accept-package-agreements", "--accept-source-agreements", "--silent"],
       cwd,
       45 * 60_000
     );
-    // winget: 0 installed; -1978335189 (0x8A15002B) "no applicable upgrade" when it is already there.
-    return done.code === 0 || /already installed|bereits installiert|już zainstalowan/iu.test(done.output)
+    // winget: 0 installed; -1978335189 (0x8A15002B) "no applicable upgrade" when it is already there;
+    // -1978334967 (0x8A150109) installed, a restart finishes it (WSL 2): the caller then says so
+    // (INSTALLED_RESTART_NEEDED, docker compose not answering yet).
+    return done.code === 0 || done.code === -1978335189 || done.code === -1978334967 || /already installed|bereits installiert|już zainstalowan/iu.test(done.output)
       ? { ok: true }
       : { ok: false, error: `INSTALL_FAILED: ${done.output.trim().split("\n").slice(-2).join(" ").slice(0, 300)}` };
   }

@@ -21,6 +21,7 @@ on:
       - "app/installer/sign-windows-artifact-selftest.ps1"
       - "app/installer/polish-nsis-language-selftest.ps1"
       - "app/installer/nsis-hook-contract-selftest.ps1"
+      - "app/installer/install-container-engine-selftest.ps1"
       - "app/lex-desktop/src-tauri/windows/Polish.nsh"
       - "app/lex-desktop/src-tauri/tauri.offline.conf.json"
       - "app/lex-desktop/src-tauri/tauri.conf.json"
@@ -101,6 +102,10 @@ jobs:
       - name: G39J Authenticode fail-closed policy
         shell: pwsh
         run: ./app/installer/sign-windows-artifact-selftest.ps1
+
+      - name: Docker Desktop install outcomes and installer signature (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./app/installer/install-container-engine-selftest.ps1
 
       - name: NSIS PREINSTALL output-directory contract
         shell: pwsh

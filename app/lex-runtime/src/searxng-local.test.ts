@@ -123,6 +123,7 @@ describe("local SearXNG (Ustawienia > Wyszukiwarka internetowa)", () => {
     expect(calls[1]).toContain("winget install --exact --id Docker.DockerDesktop");
     expect(await installDockerDesktop(ok, ".", "darwin")).toEqual({ ok: true });
     expect(calls.at(-1)).toBe("brew install --cask docker");
+    expect(await installDockerDesktop(async (_command, args) => ({ code: args[0] === "--version" ? 0 : -1978334967, output: "" }), ".", "win32")).toEqual({ ok: true });
     expect(await installDockerDesktop(async () => ({ code: 1, output: "" }), ".", "win32")).toEqual({ ok: false, error: "INSTALLER_MISSING:winget" });
     expect((await installDockerDesktop(async () => ({ code: 1, output: "" }), ".", "linux")).error).toBe("INSTALLER_MISSING:linux");
   });
