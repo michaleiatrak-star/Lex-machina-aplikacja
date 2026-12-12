@@ -188,8 +188,16 @@ def main():
         # TF32 matmuls on Ampere and newer: faster, the LoRA result is the same in practice.
         torch.backends.cuda.matmul.allow_tf32 = True
         torch.backends.cudnn.allow_tf32 = True
+    # Free memory of the card before the model is loaded: what other programs left (user 2026-12-12: the
+    # "free at start" read after loading, 4.5 GB of 12, looked like another program holding the card).
+    free_before = None
+    if cuda:
+        try:
+            free_before = torch.cuda.mem_get_info(0)[0]
+        except Exception:
+            pass
     model = AutoModelForCausalLM.from_pretrained(args.base, **load)
-    report_device(torch, cuda, quantized, model)
+    report_device(torch, cuda, quantized, model, free_before)
     if quantized:
         model = prepare_model_for_kbit_training(model)
     targets = [name for name in ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj") if any(n.endswith(name) for n, _ in model.named_modules())]
@@ -294,7 +302,7 @@ def checkpoint_steps(total, evaluate):
     return every * 4, every * 4
 
 
-def report_device(torch, cuda, quantized, model):
+def report_device(torch, cuda, quantized, model, free_before=None):
     """One DEVICE line: where the model sits, so the panel can say why training is slow."""
     fields = {"cuda": int(bool(cuda)), "quantized": int(bool(quantized))}
     if cuda:
@@ -306,6 +314,8 @@ def report_device(torch, cuda, quantized, model):
             fields["free"] = round(free / 1024**3, 1)
         except Exception:
             pass
+        if free_before is not None:
+            fields["freeBefore"] = round(free_before / 1024**3, 1)
         fields["bf16"] = int(bool(torch.cuda.is_bf16_supported()))
     placement = getattr(model, "hf_device_map", None) or {}
     # Layers that did not fit on the card: device_map "auto" puts them in RAM (cpu) or on disk.

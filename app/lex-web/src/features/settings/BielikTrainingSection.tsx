@@ -713,13 +713,24 @@ export function BielikTrainingSection() {
           {status.device ? (
             <p className="rag-location-size">
               {status.device.cuda
-                ? t("Karta graficzna: {gpu}, {vram} GB pamięci (wolne przy starcie: {free} GB); model {mode}.", {
-                    gpu: status.device.gpu ?? "?",
-                    vram: status.device.vramGb ?? "?",
-                    free: status.device.freeGb ?? "?",
-                    mode: status.device.quantized ? t("4-bitowy") : t("w pełnej precyzji (bez 4-bitów)")
-                  })
+                ? typeof status.device.freeBeforeGb === "number"
+                  ? t("Karta graficzna: {gpu}, {vram} GB pamięci; wolne przed wczytaniem modelu {before} GB, po wczytaniu {free} GB; model {mode}.", {
+                      gpu: status.device.gpu ?? "?",
+                      vram: status.device.vramGb ?? "?",
+                      before: status.device.freeBeforeGb,
+                      free: status.device.freeGb ?? "?",
+                      mode: status.device.quantized ? t("4-bitowy") : t("w pełnej precyzji (bez 4-bitów)")
+                    })
+                  : t("Karta graficzna: {gpu}, {vram} GB pamięci (wolne po wczytaniu modelu: {free} GB); model {mode}.", {
+                      gpu: status.device.gpu ?? "?",
+                      vram: status.device.vramGb ?? "?",
+                      free: status.device.freeGb ?? "?",
+                      mode: status.device.quantized ? t("4-bitowy") : t("w pełnej precyzji (bez 4-bitów)")
+                    })
                 : t("Trening na procesorze: nie wykryto karty z CUDA.")}
+              {status.device.cuda && typeof status.device.freeBeforeGb === "number" && status.device.vramGb && status.device.vramGb - status.device.freeBeforeGb > 1.5
+                ? ` ${t("Inne programy zajmowały {used} GB pamięci karty przed startem; zamknięcie ich przyspieszy trening.", { used: (status.device.vramGb - status.device.freeBeforeGb).toFixed(1) })}`
+                : ""}
               {status.device.offloaded ? ` ${t("Na karcie nie zmieściło się {count} z {layers} części modelu: są w pamięci RAM lub na dysku.", { count: status.device.offloaded, layers: status.device.layers })}` : ""}
             </p>
           ) : null}

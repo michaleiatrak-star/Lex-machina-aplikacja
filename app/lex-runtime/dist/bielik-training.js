@@ -812,6 +812,8 @@ export function applyTrainingLine(status, line) {
                 gpu: fields.gpu ?? null,
                 vramGb: fields.vram ? Number(fields.vram) : null,
                 freeGb: fields.free ? Number(fields.free) : null,
+                // Before the model was loaded: what other programs left on the card (freeGb is after loading).
+                freeBeforeGb: fields.freeBefore ? Number(fields.freeBefore) : null,
                 bf16: fields.bf16 === undefined ? null : fields.bf16 === "1",
                 offloaded: Number(fields.offloaded ?? 0),
                 layers: Number(fields.layers ?? 0)

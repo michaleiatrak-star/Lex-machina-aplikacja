@@ -3782,7 +3782,6 @@
   "50 000": "50,000",
   "20 000": "20,000",
   "bez orzeczeń (tylko akty)": "no rulings (acts only)",
-  "Karta graficzna: {gpu}, {vram} GB pamięci (wolne przy starcie: {free} GB); model {mode}.": "Graphics card: {gpu}, {vram} GB memory (free at start: {free} GB); model {mode}.",
   "4-bitowy": "4-bit",
   "w pełnej precyzji (bez 4-bitów)": "in full precision (not 4-bit)",
   "Trening na procesorze: nie wykryto karty z CUDA.": "Training on the processor: no CUDA card detected.",
@@ -3922,5 +3921,8 @@
  "Za mało miejsca na dysku na wagi modelu bazowego. Zwolnij miejsce albo wskaż folder modelu na innym dysku; pobrane pliki zostają.": "Not enough disk space for the base model weights. Free some space or choose a model folder on another drive; downloaded files are kept.",
  "Usunąć zapamiętany token Hugging Face z tego komputera? Przestanie działać także dla polecenia hf w wierszu poleceń.": "Remove the saved Hugging Face token from this computer? It will also stop working for the hf command line tool.",
  "Token Hugging Face: zapamiętany na tym komputerze": "Hugging Face token: saved on this computer",
- "Token wpisany raz jest zapisywany po tym, jak Hugging Face go przyjmie, w tym samym miejscu co po poleceniu hf auth login. Nie trzeba go wpisywać ponownie.": "A token typed once is saved after Hugging Face accepts it, in the same place as after hf auth login. There is no need to type it again."
+ "Token wpisany raz jest zapisywany po tym, jak Hugging Face go przyjmie, w tym samym miejscu co po poleceniu hf auth login. Nie trzeba go wpisywać ponownie.": "A token typed once is saved after Hugging Face accepts it, in the same place as after hf auth login. There is no need to type it again.",
+ "Karta graficzna: {gpu}, {vram} GB pamięci; wolne przed wczytaniem modelu {before} GB, po wczytaniu {free} GB; model {mode}.": "Graphics card: {gpu}, {vram} GB of memory; free before loading the model {before} GB, after loading {free} GB; {mode} model.",
+ "Karta graficzna: {gpu}, {vram} GB pamięci (wolne po wczytaniu modelu: {free} GB); model {mode}.": "Graphics card: {gpu}, {vram} GB of memory (free after loading the model: {free} GB); {mode} model.",
+ "Inne programy zajmowały {used} GB pamięci karty przed startem; zamknięcie ich przyspieszy trening.": "Other programs held {used} GB of the card's memory before the start; closing them will speed up training."
 }

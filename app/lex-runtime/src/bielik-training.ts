@@ -630,7 +630,7 @@ export type TrainingStatus = {
   tracks?: { law: LearnedSummary; routing: LearnedSummary; mechanics?: LearnedSummary };
 };
 
-export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; bf16: boolean | null; offloaded: number; layers: number };
+export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; freeBeforeGb?: number | null; bf16: boolean | null; offloaded: number; layers: number };
 
 // Stages of a run, in order, for "etap 2 z 5" and the overall percent.
 const STAGES: TrainingPhase[] = ["DATASET", "TRAINING", "MERGING", "CONVERTING", "DONE"];
@@ -1029,6 +1029,8 @@ export function applyTrainingLine(status: TrainingStatus, line: string): Trainin
         gpu: fields.gpu ?? null,
         vramGb: fields.vram ? Number(fields.vram) : null,
         freeGb: fields.free ? Number(fields.free) : null,
+        // Before the model was loaded: what other programs left on the card (freeGb is after loading).
+        freeBeforeGb: fields.freeBefore ? Number(fields.freeBefore) : null,
         bf16: fields.bf16 === undefined ? null : fields.bf16 === "1",
         offloaded: Number(fields.offloaded ?? 0),
         layers: Number(fields.layers ?? 0)

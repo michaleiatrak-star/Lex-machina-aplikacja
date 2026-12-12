@@ -90,10 +90,10 @@ describe("Bielik training from the local RAG (developer mode)", () => {
 
   it("reads where the model was loaded and names the stage a failed run resumes in", () => {
     const status = { phase: "TRAINING", step: 0, totalSteps: 0, loss: null, validLoss: null, log: [] } as unknown as TrainingStatus;
-    applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=1;quantized=1;gpu=NVIDIA GeForce RTX 3060;vram=12.0;free=10.9;bf16=1;offloaded=7;layers=44");
-    expect(status.device).toEqual({ cuda: true, quantized: true, gpu: "NVIDIA GeForce RTX 3060", vramGb: 12, freeGb: 10.9, bf16: true, offloaded: 7, layers: 44 });
+    applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=1;quantized=1;gpu=NVIDIA GeForce RTX 3060;vram=12.0;free=4.5;freeBefore=11.4;bf16=1;offloaded=7;layers=44");
+    expect(status.device).toEqual({ cuda: true, quantized: true, gpu: "NVIDIA GeForce RTX 3060", vramGb: 12, freeGb: 4.5, freeBeforeGb: 11.4, bf16: true, offloaded: 7, layers: 44 });
     applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=0;quantized=0;offloaded=0;layers=0");
-    expect(status.device).toMatchObject({ cuda: false, quantized: false, gpu: null, vramGb: null, bf16: null });
+    expect(status.device).toMatchObject({ cuda: false, quantized: false, gpu: null, vramGb: null, freeBeforeGb: null, bf16: null });
     const dataset = { train: 1 } as never;
     expect(resumeLabel("FAILED", dataset)).toBe("TRAINING");
     expect(resumeLabel("CANCELLED", null)).toBe("DATASET");
