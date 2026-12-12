@@ -127,6 +127,9 @@ if ($winget) {
   $arguments = @("install", "--exact", "--id", "Docker.DockerDesktop", "--source", "winget", "--silent", "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity")
   # PowerShell 5.1 turns a native program's stderr into errors under "Stop": "Continue" around the call.
   $ErrorActionPreference = "Continue"
+  # winget writes UTF-8; read as the console's code page its Polish messages came out broken in the log
+  # (user 2026-12-12). Without a console (started hidden by the installer) the setting may be refused.
+  try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
   $version = & $winget.Source --version 2>&1 | Out-String
   $output = & $winget.Source @arguments 2>&1 | Out-String
   $code = $LASTEXITCODE

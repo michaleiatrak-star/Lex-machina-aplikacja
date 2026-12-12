@@ -21,6 +21,8 @@ Assert-Equal (Get-WingetOutcome -1978335226 "Instalator nie powiódł się, kod 
 # The Microsoft Store source, a download or anything else: Docker's own installer is tried.
 Assert-Equal (Get-WingetOutcome -1978335163 "Failed to open the source.") "fallback" "source"
 Assert-Equal (Get-WingetOutcome -1978335224 "") "fallback" "download"
+# The log of 2026-12-12 10:29 (no DNS for msstore, winget asked for --source): Docker's own installer.
+Assert-Equal (Get-WingetOutcome -2147012889 "Failed when searching source: msstore`r`nWinHttpSendRequest: 12007`r`nPlease specify one of them using the --source option to proceed.") "fallback" "msstore-dns"
 Assert-Equal (Get-WingetOutcome -1978335226 "Installer failed with exit code: 1") "fallback" "other"
 
 Assert-Equal (Get-InstallerOutcome 0) 0 "docker-ok"
