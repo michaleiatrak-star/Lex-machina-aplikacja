@@ -152,11 +152,13 @@ def main():
         # An example longer than max_length would lose its answer (the end) and teach nothing: it is
         # left out (the routing prompt with the skill catalog is long), and counted.
         if len(prompt_ids) + len(answer_ids) > args.max_length:
-            return {"input_ids": [], "attention_mask": [], "labels": []}
+            return {"input_ids": [], "attention_mask": [], "labels": [], "length": 0, "answer": 0}
         ids = prompt_ids + answer_ids
         # Loss only on the answer: the model learns to answer, not to repeat the question.
         labels = [-100] * len(prompt_ids) + answer_ids
-        return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
+        # The lengths kept apart: reading them from input_ids made every token of 277 000 examples a
+        # Python object, ~15 GB of RAM and many minutes at 100% CPU with the card idle (user 2026-12-12).
+        return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels, "length": len(ids), "answer": len(answer_ids)}
 
     files = {"train": os.path.join(args.data, "train.jsonl")}
     # Evaluated several times per run on at most this many validation examples (a full 2% of the RAG
@@ -166,7 +168,7 @@ def main():
     raw = load_dataset("json", data_files=files)
     data = raw.map(encode, remove_columns=raw["train"].column_names)
     before = {name: len(part) for name, part in data.items()}
-    data = data.filter(lambda item: len(item["input_ids"]) > 0)
+    data = data.filter(lambda length: length > 0, input_columns=["length"])
     for name, part in data.items():
         if before[name] != len(part):
             print(f"BIELIK_TRAIN:SKIPPED_TOO_LONG:{name}:{before[name] - len(part)}", flush=True)
@@ -236,8 +238,8 @@ def main():
     if options.get("fit"):
         # A new run: as many tokens in one pass as the card holds without spilling into RAM, measured
         # once and kept in the run folder (a resumed run must make the same rows).
-        lengths = [len(ids) for ids in examples["input_ids"]]
-        answers = sum(sum(1 for label in labels if label != -100) for labels in examples["labels"])
+        lengths = list(examples["length"])
+        answers = sum(examples["answer"])
         options["tokenBudget"] = fit_token_budget(torch, model, args.max_length, options["optim"], lengths, answers / max(1, sum(lengths)))
         options["fit"] = False
         options["fitted"] = True
@@ -246,7 +248,7 @@ def main():
         # Several short examples in one forward pass, up to the budget of padded tokens (no more than
         # one example of the longest allowed length): a 4-bit model unpacks every layer's weights on
         # each pass, which one short example at a time pays again and again.
-        rows = pack_rows([len(ids) for ids in examples["input_ids"]], options["tokenBudget"], per_step, seed=7)
+        rows = pack_rows(list(examples["length"]), options["tokenBudget"], per_step, seed=7)
         data["train"] = Dataset.from_dict({"rows": rows})
         batch = 1
         # About as many examples a step as before (per_step), so the rate and the steps keep their meaning.
