@@ -5,12 +5,16 @@ import {
 const service =
   new CaseLawSearchService();
 
+// SAOS itself: a plain "SAOS" search asks the official sources first and skips SAOS when one of
+// them answers (OFFICIAL_BEFORE_SAOS); the release run of 0.2.48 failed on that, not on SAOS.
+// A judgment-type filter goes to SAOS directly.
 const saos =
   await service.search({
     source: "SAOS",
     query:
       "bezpodstawne wzbogacenie",
-    limit: 1
+    limit: 1,
+    saos: { judgmentType: "SENTENCE" }
   });
 
 const cbosa =
