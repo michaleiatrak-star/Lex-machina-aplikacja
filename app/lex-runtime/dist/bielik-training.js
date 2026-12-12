@@ -410,6 +410,27 @@ export function saveTrainingSettings(settings, env = process.env) {
     fs.mkdirSync(trainingRoot(env), { recursive: true });
     fs.writeFileSync(path.join(trainingRoot(env), "settings.json"), JSON.stringify(settings, null, 1));
 }
+/**
+ * Where huggingface_hub keeps the token (HF_TOKEN_PATH, else HF_HOME/token, else
+ * ~/.cache/huggingface/token): the place `hf auth login` writes to, read by the preparation and the CLI.
+ */
+export function hfTokenPath(env = process.env) {
+    const own = env.HF_TOKEN_PATH?.trim();
+    if (own)
+        return path.resolve(own);
+    const home = env.HF_HOME?.trim() || path.join(env.XDG_CACHE_HOME?.trim() || path.join(os.homedir(), ".cache"), "huggingface");
+    return path.join(home, "token");
+}
+export function hfTokenStored(env = process.env) {
+    try {
+        return fs.readFileSync(hfTokenPath(env), "utf8").trim().length > 0;
+    }
+    catch {
+        return false;
+    }
+}
+/** The line the preparation writes once Hugging Face has accepted the token (storage/bielik_prepare.py). */
+export const HF_ACCESS_CONFIRMED = "BIELIK_PREP:model:dostęp do modelu potwierdzony";
 // Stages of a run, in order, for "etap 2 z 5" and the overall percent.
 const STAGES = ["DATASET", "TRAINING", "MERGING", "CONVERTING", "DONE"];
 // Training is most of the time; the other stages share the rest.
@@ -727,7 +748,7 @@ export async function checkTraining(settings, env = process.env, root = training
     return {
         python, pythonVersion: report.version ?? null, torch: Boolean(report.torch), cuda: Boolean(report.cuda), gpu,
         gpuMemoryGb: report.gpu ?? gpu?.memoryGb ?? null, packages, baseModel, ...(missing.length && hasConfig(paths.baseModelDir) ? { baseModelMissing: missing } : {}), llamaCpp, settings: paths,
-        baseFamily: baseFamily(settings), baseRepo: trainingBase(settings).repo, problems
+        baseFamily: baseFamily(settings), baseRepo: trainingBase(settings).repo, hfTokenStored: hfTokenStored(env), problems
     };
 }
 /** Problems the preparation fills in by itself. */
@@ -951,6 +972,9 @@ export class BielikTrainer {
                     const failed = /^BIELIK_PREP:FAILED:(\w+)/u.exec(line)?.[1];
                     if (failed)
                         failure = failed;
+                    // The token typed once is kept (user 2026-12-12: "aby nie wpisywał go za każdym razem").
+                    if (line === HF_ACCESS_CONFIRMED && hfToken)
+                        this.saveHfToken(hfToken);
                     this.prep.log = [...this.prep.log, line.slice(0, 300)].slice(-40);
                 }
             };
@@ -975,6 +999,25 @@ export class BielikTrainer {
             this.prep = { ...this.prep, running: false, step: null, finishedAt: new Date().toISOString() };
         })();
         return check;
+    }
+    /** Saved where huggingface_hub reads it, readable by this user only. */
+    saveHfToken(token) {
+        try {
+            const file = hfTokenPath(this.env);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, token, { mode: 0o600 });
+            fs.chmodSync(file, 0o600);
+        }
+        catch {
+            // not saved: asked for again next time
+        }
+    }
+    /** Removes the saved token (also the one of `hf auth login`: the same file). */
+    forgetHfToken() {
+        if (this.prep.running)
+            throw new Error("TRAIN_ALREADY_RUNNING");
+        fs.rmSync(hfTokenPath(this.env), { force: true });
+        return hfTokenStored(this.env);
     }
     cancelPreparation() {
         this.prep = { ...this.prep, running: false, error: "PREP_CANCELLED", finishedAt: new Date().toISOString() };

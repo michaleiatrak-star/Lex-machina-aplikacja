@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, HF_ACCESS_CONFIRMED, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
@@ -306,5 +306,47 @@ describe("old training runs (user 2026-12-11)", () => {
     expect(fs.readdirSync(path.join(root, "2026-12-03T10-00-00-000Z")).sort()).toEqual(["bielik-lex.Q4_K_M.gguf", "dataset", "state.json"]);
     expect(fs.existsSync(path.join(root, "models", "Bielik-11B-v3.2-Instruct"))).toBe(true);
     expect(oldRuns(root).runs).toBe(0);
+  });
+});
+
+describe("Hugging Face token (user 2026-12-12: kept once typed)", () => {
+  async function prepared(answer: string, token: string | null) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-token-"));
+    const fake = path.join(root, "python");
+    fs.writeFileSync(fake, `#!/bin/sh
+if [ "$2" = "--check" ]; then echo '{"torch":true,"cuda":true,"gpu":24,"missing":[]}'; exit 0; fi
+${answer}
+`, { mode: 0o755 });
+    const llama = path.join(root, "llama");
+    fs.mkdirSync(llama); fs.writeFileSync(path.join(llama, "convert_hf_to_gguf.py"), "");
+    const env = { PATH: process.env.PATH, LEX_TRAIN_PYTHON: fake, HF_HOME: path.join(root, "hf") };
+    const trainer = new BielikTrainer(() => ({ coreLawDir: root, caseLawDir: root }), path.join(root, "runs"), env);
+    await trainer.prepare({ baseModelDir: path.join(root, "base"), llamaCppDir: llama }, token);
+    for (let i = 0; i < 100 && trainer.preparation().running; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    return { trainer, env };
+  }
+  const token = "hf_abcdefghijklmnopqrstuvwxyz";
+
+  it("is saved where huggingface_hub reads it once Hugging Face accepted it, and can be removed", async () => {
+    const { trainer, env } = await prepared(`echo "${HF_ACCESS_CONFIRMED}"; echo "BIELIK_PREP:FAILED:PREP_MODEL_DOWNLOAD_FAILED"; exit 1`, token);
+    expect(trainer.preparation().error).toBe("PREP_MODEL_DOWNLOAD_FAILED");
+    expect(hfTokenPath(env)).toBe(path.join(env.HF_HOME, "token"));
+    expect(fs.readFileSync(hfTokenPath(env), "utf8")).toBe(token);
+    if (process.platform !== "win32") expect(fs.statSync(hfTokenPath(env)).mode & 0o777).toBe(0o600);
+    expect(hfTokenStored(env)).toBe(true);
+    expect(trainer.forgetHfToken()).toBe(false);
+    expect(fs.existsSync(hfTokenPath(env))).toBe(false);
+  });
+
+  it("is not saved when Hugging Face refused it", async () => {
+    const { trainer, env } = await prepared(`echo "BIELIK_PREP:FAILED:PREP_MODEL_GATED"; exit 1`, token);
+    expect(trainer.preparation().error).toBe("PREP_MODEL_GATED");
+    expect(hfTokenStored(env)).toBe(false);
+  });
+
+  it("the preparation script writes the line the application waits for", () => {
+    const script = fs.readFileSync(path.resolve(__dirname, "../../storage/bielik_prepare.py"), "utf8");
+    expect(script).toContain(`ACCESS_CONFIRMED = "${HF_ACCESS_CONFIRMED.slice("BIELIK_PREP:model:".length)}"`);
+    expect(script).toContain('say("model", ACCESS_CONFIRMED)');
   });
 });

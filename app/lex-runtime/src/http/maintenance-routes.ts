@@ -327,6 +327,15 @@ export function registerMaintenanceRoutes(
       res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
     }
   });
+  // The saved Hugging Face token: removed on request (user 2026-12-12: the token is kept once accepted).
+  app.post("/api/developer/bielik-training/hf-token/forget", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    try {
+      res.json({ hfTokenStored: trainer.forgetHfToken() });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
   // The downloaded base weights: listed with their size, removed one by one (user 2026-12-11).
   app.get("/api/developer/bielik-training/weights", (req, res) => {
     if (!requireAdmin(req, res, authService)) return;

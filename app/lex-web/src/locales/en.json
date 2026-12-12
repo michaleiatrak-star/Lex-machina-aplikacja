@@ -3917,5 +3917,10 @@
  "Konto admin z pierwszym hasłem można zabezpieczyć tylko na serwerze: administrator ustawia hasło poleceniem create-admin, potem logowanie działa stąd.": "The admin account with its first password can only be secured on the server: the administrator sets the password with the create-admin command, then signing in works from here.",
  "Pierwsze konto zakłada się na samym serwerze (polecenie create-admin), nie przez internet.": "The first account is created on the server itself (the create-admin command), not over the internet.",
  "Dostęp jest ustalony w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE) i nie można go zmienić tutaj.": "Access is fixed in the server configuration (LEX_NETWORK_ACCESS_FORCE variable) and cannot be changed here.",
- "Dostęp ustalono w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE).": "Access is fixed in the server configuration (LEX_NETWORK_ACCESS_FORCE variable)."
+ "Dostęp ustalono w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE).": "Access is fixed in the server configuration (LEX_NETWORK_ACCESS_FORCE variable).",
+ "Pobieranie wag modelu bazowego przerwało się (połączenie). Pobrane pliki i części zostają: ponowne uzupełnianie dokończy pobieranie od miejsca przerwania.": "The base model weights download was interrupted (connection). Downloaded files and parts are kept: preparing again finishes the download where it stopped.",
+ "Za mało miejsca na dysku na wagi modelu bazowego. Zwolnij miejsce albo wskaż folder modelu na innym dysku; pobrane pliki zostają.": "Not enough disk space for the base model weights. Free some space or choose a model folder on another drive; downloaded files are kept.",
+ "Usunąć zapamiętany token Hugging Face z tego komputera? Przestanie działać także dla polecenia hf w wierszu poleceń.": "Remove the saved Hugging Face token from this computer? It will also stop working for the hf command line tool.",
+ "Token Hugging Face: zapamiętany na tym komputerze": "Hugging Face token: saved on this computer",
+ "Token wpisany raz jest zapisywany po tym, jak Hugging Face go przyjmie, w tym samym miejscu co po poleceniu hf auth login. Nie trzeba go wpisywać ponownie.": "A token typed once is saved after Hugging Face accepts it, in the same place as after hf auth login. There is no need to type it again."
 }

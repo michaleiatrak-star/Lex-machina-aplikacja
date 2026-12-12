@@ -19,6 +19,7 @@ import subprocess
 import sys
 import sysconfig
 import tempfile
+import urllib.parse
 import urllib.request
 import zipfile
 
@@ -108,23 +109,190 @@ def packages(cuda):
     return "PREP_PIP_NO_PERMISSION" if NO_PERMISSION.search(output) else "PREP_PIP_FAILED"
 
 
+# The files of the weights the training reads (the same patterns snapshot_download was given).
+MODEL_PATTERNS = ["*.json", "*.safetensors", "tokenizer*", "*.model"]
+CHUNK = 8 << 20
+REPORT_EVERY = 512 << 20
+ATTEMPTS = 6
+
+
+ACCESS_CONFIRMED = "dostęp do modelu potwierdzony"
+
+
+class Gated(Exception):
+    pass
+
+
+class NoSpace(Exception):
+    pass
+
+
+def lfs_sha256(sibling):
+    lfs = getattr(sibling, "lfs", None)
+    if lfs is None:
+        return None
+    return lfs.get("sha256") if isinstance(lfs, dict) else getattr(lfs, "sha256", None)
+
+
+def amount(size):
+    return f"{size / 1024 ** 3:.1f} GB" if size >= 1 << 30 else f"{size / 1024 ** 2:.0f} MB"
+
+
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(CHUNK), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class KeepTokenOnHub(urllib.request.HTTPRedirectHandler):
+    """The token goes to huggingface.co only: the file servers it redirects to take a signed address, and a
+    signed address with an Authorization header too is refused."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            new.remove_header("Authorization")
+        return new
+
+
+OPENER = urllib.request.build_opener(KeepTokenOnHub)
+
+
+def download_file(url, headers, part, size, name):
+    """Downloads url into part, continuing from the bytes already there (HTTP Range); retries a lost connection."""
+    import time
+    import urllib.error
+
+    attempt = 0
+    while True:
+        have = before = os.path.getsize(part) if os.path.isfile(part) else 0
+        if size is not None and have >= size:
+            return
+        request = urllib.request.Request(url, headers={**headers, **({"Range": f"bytes={have}-"} if have else {})})
+        try:
+            with OPENER.open(request, timeout=60) as response:
+                # A server that ignores Range sends the whole file again: start the part anew.
+                if have and response.status != 206:
+                    have = 0
+                if have:
+                    say("model", f"{name}: wznowienie od {amount(have)}")
+                reported = have
+                with open(part, "ab" if have else "wb") as out:
+                    for block in iter(lambda: response.read(CHUNK), b""):
+                        out.write(block)
+                        have += len(block)
+                        if size and have - reported >= REPORT_EVERY:
+                            reported = have
+                            say("model", f"{name}: {amount(have)} z {amount(size)}")
+            if size is None or os.path.getsize(part) >= size:
+                return
+            raise ConnectionError("połączenie przerwane przed końcem pliku")
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403):
+                raise Gated() from error
+            if error.code == 416 and size is not None and have >= size:
+                return
+            if error.code < 500 and error.code != 429:
+                raise
+            failure = error
+        except OSError as error:
+            import errno
+            if getattr(error, "errno", None) == errno.ENOSPC:
+                raise NoSpace() from error
+            failure = error
+        # Attempts that brought nothing in a row: a connection that keeps breaking but moves on keeps going.
+        attempt = 1 if os.path.isfile(part) and os.path.getsize(part) > before else attempt + 1
+        if attempt >= ATTEMPTS:
+            raise failure
+        say("model", f"{name}: {type(failure).__name__}: {failure}"[:160] + f", ponowna próba {attempt} z {ATTEMPTS - 1}")
+        time.sleep(min(60, 5 * attempt))
+
+
 def model(target, repo):
+    """
+    The weights file after file, each one continued where it stopped (user 2026-12-12: "Miałem ponad
+    5 GB danych i po przerwaniu pobiera się wszystko od nowa"). snapshot_download downloads up to 8
+    files at once to "<name>.<8 hex>.incomplete" names unique per attempt and never resumes one: an
+    interruption after 5 GB spread over five shards left no shard complete and nothing to continue.
+    Here a part keeps one name (<name>.incomplete) until it is complete and verified by SHA-256.
+    """
+    import fnmatch
+
     try:
-        from huggingface_hub import snapshot_download
-        from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError
+        from huggingface_hub import HfApi, hf_hub_url
+        from huggingface_hub.utils import GatedRepoError, RepositoryNotFoundError, build_hf_headers
     except ImportError:
         return "PREP_HF_HUB_MISSING"
     say("model", repo)
     remove_partial_downloads(target, orphans_only=True)
     try:
-        snapshot_download(repo_id=repo, local_dir=target, allow_patterns=["*.json", "*.safetensors", "tokenizer*", "*.model"])
-    except GatedRepoError:
+        info = HfApi().model_info(repo, files_metadata=True)
+    except (GatedRepoError, RepositoryNotFoundError):
         return "PREP_MODEL_GATED"
-    except RepositoryNotFoundError:
-        return "PREP_MODEL_GATED"
-    except Exception as error:  # network, disk
+    except Exception as error:  # network
         say("model", f"{type(error).__name__}: {error}"[:200])
         return "PREP_MODEL_DOWNLOAD_FAILED"
+    # The application keeps the token the user typed once Hugging Face has accepted it.
+    say("model", ACCESS_CONFIRMED)
+    files = sorted(
+        (item for item in info.siblings or [] if any(fnmatch.fnmatch(item.rfilename, pattern) for pattern in MODEL_PATTERNS)),
+        # The small files first: the index tells which parts of the weights are still missing.
+        key=lambda item: (item.rfilename.endswith(".safetensors"), item.rfilename),
+    )
+    if not files:
+        say("model", "brak plików wag w repozytorium")
+        return "PREP_MODEL_DOWNLOAD_FAILED"
+    parts = os.path.join(target, ".cache", "huggingface", "download")
+    os.makedirs(parts, exist_ok=True)
+
+    def done(item):
+        path = os.path.join(target, item.rfilename)
+        return os.path.isfile(path) and (item.size is None or os.path.getsize(path) == item.size)
+
+    def part_of(item):
+        return os.path.join(parts, item.rfilename + ".incomplete")
+
+    waiting = [item for item in files if not done(item)]
+    if len(waiting) < len(files):
+        say("model", f"pobrane wcześniej: {len(files) - len(waiting)} z {len(files)} plików")
+    remaining = sum(max(0, (item.size or 0) - (os.path.getsize(part_of(item)) if os.path.isfile(part_of(item)) else 0)) for item in waiting)
+    free = shutil.disk_usage(target).free
+    if remaining > free:
+        say("model", f"potrzeba jeszcze {amount(remaining)}, wolne {amount(free)}")
+        return "PREP_MODEL_NO_SPACE"
+    headers = build_hf_headers()
+    for number, item in enumerate(waiting, 1):
+        name = item.rfilename
+        destination = os.path.join(target, name)
+        part = part_of(item)
+        os.makedirs(os.path.dirname(part), exist_ok=True)
+        os.makedirs(os.path.dirname(destination), exist_ok=True)
+        size_text = f" ({amount(item.size)})" if item.size and item.size >= 1 << 20 else ""
+        say("model", f"plik {number} z {len(waiting)}: {name}{size_text}")
+        try:
+            download_file(hf_hub_url(repo, name, revision=info.sha), headers, part, item.size, name)
+        except Gated:
+            return "PREP_MODEL_GATED"
+        except NoSpace:
+            return "PREP_MODEL_NO_SPACE"
+        except Exception as error:  # network
+            say("model", f"{name}: {type(error).__name__}: {error}"[:200])
+            say("model", "pobrane części zostają; następne uzupełnianie dokończy pobieranie")
+            return "PREP_MODEL_DOWNLOAD_FAILED"
+        if item.size is not None and os.path.getsize(part) != item.size:
+            os.remove(part)
+            say("model", f"{name}: zły rozmiar pliku, zostanie pobrany od nowa")
+            return "PREP_MODEL_DOWNLOAD_FAILED"
+        expected = lfs_sha256(item)
+        if expected:
+            say("model", f"{name}: sprawdzanie sumy kontrolnej")
+            if file_sha256(part) != expected:
+                os.remove(part)
+                say("model", f"{name}: suma kontrolna się nie zgadza, plik zostanie pobrany od nowa")
+                return "PREP_MODEL_DOWNLOAD_FAILED"
+        os.replace(part, destination)
     missing = missing_weights(target)
     if missing:
         say("model", "brak plików: " + ", ".join(missing[:6]))
@@ -133,9 +301,9 @@ def model(target, repo):
     return None
 
 
-# huggingface_hub 1.x+ downloads each file to "<name>.<8 hex>.incomplete", unique per attempt: it
-# never resumes one (an interrupted file starts from zero) and deletes it on an error, but not when the
-# process is killed (the application closed, "Przerwij uzupełnianie", a restart). Those stay for good.
+# huggingface_hub 1.x+ (2.7.0 checked 2026-12-12) downloads each file to "<name>.<8 hex>.incomplete",
+# unique per attempt: it never resumes one and leaves it when the process is killed. Those are of no use
+# (left by versions that downloaded with snapshot_download); "<name>.incomplete" of model() is kept.
 ORPHAN = re.compile(r"\.[0-9a-f]{8}\.incomplete$")
 
 

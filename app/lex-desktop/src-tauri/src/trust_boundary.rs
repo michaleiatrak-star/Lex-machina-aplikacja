@@ -1668,6 +1668,7 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/developer/bielik-training/resume"
         | "/api/developer/bielik-training/install-local"
         | "/api/developer/bielik-training/weights/remove"
+        | "/api/developer/bielik-training/hf-token/forget"
         | "/api/developer/bielik-training/old-runs/remove"
         // What the model learned, saved to and loaded from a package (bielik-knowledge.ts).
         | "/api/developer/bielik-training/knowledge/export"
@@ -2396,6 +2397,8 @@ mod tests {
         assert!(route_allowed("GET", "/api/developer/bielik-training"));
         assert!(route_allowed("GET", "/api/developer/bielik-training/weights"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/weights/remove"));
+        assert!(route_allowed("POST", "/api/developer/bielik-training/hf-token/forget"));
+        assert!(!route_allowed("GET", "/api/developer/bielik-training/hf-token/forget"));
         assert!(!route_allowed("DELETE", "/api/developer/bielik-training/weights/remove"));
         assert!(route_allowed("GET", "/api/developer/bielik-training/old-runs"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/old-runs/remove"));

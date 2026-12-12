@@ -16,6 +16,7 @@ import {
   removeBielikOldRuns,
   type BielikOldRuns,
   removeBielikTrainingWeights,
+  forgetBielikHfToken,
   type BielikTrainingWeights,
   installTrainedBielik,
   resumeBielikTraining,
@@ -71,7 +72,8 @@ const PROBLEMS: Record<string, string> = {
   PREP_PIP_NO_PERMISSION: N_("Brak prawa zapisu w folderze Pythona, także przy instalacji dla bieżącego użytkownika. Uruchom aplikację jako administrator albo zainstaluj Pythona tylko dla siebie i spróbuj ponownie."),
   PREP_TORCH_UNAVAILABLE: N_("Dla tej wersji Pythona nie ma pakietu PyTorch z obsługą karty NVIDIA. Zainstaluj 64-bitowy Python 3.12 lub 3.13 i spróbuj ponownie."),
   PREP_MODEL_GATED: N_("Hugging Face wymaga akceptacji warunków modelu: zaloguj się na huggingface.co, zaakceptuj warunki na stronie {repo} i wklej token dostępu (zaczyna się od hf_)."),
-  PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag modelu bazowego nie powiodło się (połączenie albo miejsce na dysku). Spróbuj ponownie."),
+  PREP_MODEL_DOWNLOAD_FAILED: N_("Pobieranie wag modelu bazowego przerwało się (połączenie). Pobrane pliki i części zostają: ponowne uzupełnianie dokończy pobieranie od miejsca przerwania."),
+  PREP_MODEL_NO_SPACE: N_("Za mało miejsca na dysku na wagi modelu bazowego. Zwolnij miejsce albo wskaż folder modelu na innym dysku; pobrane pliki zostają."),
   PREP_HF_HUB_MISSING: N_("Brak pakietu huggingface_hub: najpierw uzupełnij pakiety Pythona."),
   PREP_LLAMA_SHA256_MISMATCH: N_("Pobrany plik llama.cpp ma inną sumę SHA-256 niż oczekiwana: instalacja przerwana."),
   PREP_LLAMA_FAILED: N_("Pobieranie llama.cpp nie powiodło się."),
@@ -293,6 +295,18 @@ export function BielikTrainingSection() {
   }
 
   // Downloaded weights removed one by one, after a confirmation (user 2026-12-11).
+  async function forgetToken(): Promise<void> {
+    if (!window.confirm(t("Usunąć zapamiętany token Hugging Face z tego komputera? Przestanie działać także dla polecenia hf w wierszu poleceń."))) return;
+    setError("");
+    try {
+      const { hfTokenStored } = await forgetBielikHfToken();
+      setHfToken("");
+      if (check) setCheck({ ...check, hfTokenStored });
+    } catch (failure) {
+      fail(failure);
+    }
+  }
+
   async function removeWeights(item: BielikTrainingWeights): Promise<void> {
     const size = (item.sizeBytes / 1024 ** 3).toFixed(1);
     if (!window.confirm(t("Usunąć wagi {repo} ({size} GB) z dysku? Trening tego modelu pobierze je ponownie.", { repo: item.repo, size }))) return;
@@ -609,6 +623,15 @@ export function BielikTrainingSection() {
                 : problem("TRAIN_BASE_MODEL_MISSING")}
           </li>
           <li>{check.llamaCpp ? t("llama.cpp: znaleziony") : problem("TRAIN_LLAMA_CPP_MISSING")}</li>
+          {check.hfTokenStored ? (
+            <li>
+              {t("Token Hugging Face: zapamiętany na tym komputerze")}
+              <InfoTip>{t("Token wpisany raz jest zapisywany po tym, jak Hugging Face go przyjmie, w tym samym miejscu co po poleceniu hf auth login. Nie trzeba go wpisywać ponownie.")}</InfoTip>{" "}
+              <Button type="button" disabled={busy || Boolean(preparation?.running)} onClick={() => void forgetToken()}>
+                {t("Usuń token")}
+              </Button>
+            </li>
+          ) : null}
         </ul>
       ) : (
         <p className="field-help">{t("Sprawdzam wymagania…")}</p>

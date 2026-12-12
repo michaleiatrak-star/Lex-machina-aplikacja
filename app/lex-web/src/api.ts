@@ -5508,6 +5508,7 @@ export type BielikTrainingCheck = {
   baseModelMissing?: string[];
   llamaCpp: boolean;
   settings: Pick<BielikTrainingSettings, "baseModelDir" | "llamaCppDir">;
+  hfTokenStored?: boolean;
   problems: string[];
 };
 export type BielikTrainingPreparation = { running: boolean; step: string | null; log: string[]; error: string | null; finishedAt: string | null };
@@ -5619,6 +5620,9 @@ export function removeBielikOldRuns(): Promise<{ removed: BielikOldRuns; left: B
 }
 export function removeBielikTrainingWeights(id: string): Promise<{ weights: BielikTrainingWeights[] }> {
   return json("/api/developer/bielik-training/weights/remove", { method: "POST", body: JSON.stringify({ id }) });
+}
+export function forgetBielikHfToken(): Promise<{ hfTokenStored: boolean }> {
+  return json("/api/developer/bielik-training/hf-token/forget", { method: "POST", body: "{}" });
 }
 export function checkBielikTraining(settings: BielikTrainingSettings): Promise<BielikTrainingCheck> {
   return json("/api/developer/bielik-training/check", { method: "POST", body: JSON.stringify(settings) });
