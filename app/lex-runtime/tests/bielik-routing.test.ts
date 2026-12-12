@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BielikRoutingEvaluator, evaluationSample, readRoutingCases, scoreRoutingCase, type RoutingCase } from "../src/bielik-routing-eval.js";
 import { BielikTrainer, applyTrainingLine, buildTrainingDataset, trainingProgress, type TrainingStatus } from "../src/bielik-training.js";
-import { routingTrainingExamples } from "../src/model-auto-routing.js";
+import { routingTrainingExamples, shortCatalogModel } from "../src/model-auto-routing.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { bielikRoutingModel, configureSkillRouting, setBielikRoutingResolver, setSkillRouter, skillRouter, skillRouterModel } from "../src/skill-routing-settings.js";
 
@@ -16,6 +16,22 @@ describe("Bielik routing matters and skills: training data", () => {
     expect(cases.length).toBeGreaterThan(1_500);
     expect(cases.filter((item) => item.holdout).length).toBeGreaterThan(150);
     expect(new Set(cases.map((item) => item.id)).size).toBe(cases.length);
+  });
+
+  it("the short catalog: the skill names alone, and the model trained on it is routed with it", () => {
+    const registry = new LexSkillRegistry(CORPUS);
+    registry.scan();
+    const cases: RoutingCase[] = [{ id: "a", q: "Pracodawca zwolnił mnie dyscyplinarnie bez podania przyczyny, a ja mam umowę na czas nieokreślony od 2019 r. Chcę napisać odwołanie do sądu pracy.", legal: true, dr: "dr-04", dr2: null, skill: "pisma-procesowe-v3" }];
+    const [[, full]] = routingTrainingExamples(registry, cases) as unknown as [[string, { messages: Array<{ content: string }> }]];
+    const [[, short]] = routingTrainingExamples(registry, cases, { shortCatalog: true }) as unknown as [[string, { messages: Array<{ content: string }> }]];
+    expect(short.messages[0]!.content).toContain("- dr-04-prawo-pracy-zus-swiadczenia\n");
+    expect(short.messages[0]!.content).toContain("pisma-procesowe-v3");
+    expect(short.messages[0]!.content).not.toContain(" :: ");
+    expect(short.messages[0]!.content.length).toBeLessThan(full.messages[0]!.content.length * 0.6);
+    expect(short.messages[2]).toEqual(full.messages[2]);
+    expect(shortCatalogModel("local/bielik-11b-v3.2-lex-ks-20261211-101500-q4km")).toBe(true);
+    expect(shortCatalogModel("local/bielik-11b-v3.2-lex-20261211-101500-q4km")).toBe(false);
+    expect(bielikRoutingModel).toBeTypeOf("function");
   });
 
   it("an example is the router's own prompt and the expected JSON decision", () => {

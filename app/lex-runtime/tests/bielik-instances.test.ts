@@ -201,6 +201,8 @@ describe("a newer Bielik in the local AI", () => {
     const { trainedBielikVersion, bielikVersionOfId } = await import("../src/bielik-instances.js");
     expect(trainedBielikVersion("local/bielik-11b-v3-lex-20261130-101500-q4km")).toBe("3.0");
     expect(trainedBielikVersion("local/bielik-11b-v3.1-lex-20261211-q4km")).toBe("3.1");
+    // Trained on the short skill catalog (bielik-training.ts catalogMarker).
+    expect(trainedBielikVersion("local/bielik-11b-v3.2-lex-ks-20261211-101500-q4km")).toBe("3.2");
     expect(trainedBielikVersion("local/bielik-11b-v3.0-lex-20261211-q4km")).toBeNull();
     expect(trainedBielikVersion("local/bielik-11b-v3.1-q4km")).toBeNull();
     expect(bielikVersionOfId("local/bielik-11b-v3.2-lex-20261211-q4km")).toEqual([3, 2]);

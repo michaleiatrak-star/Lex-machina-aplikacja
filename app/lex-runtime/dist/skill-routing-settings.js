@@ -7,7 +7,7 @@ export function configureSkillRouting(dir) {
 }
 // A Bielik named by the user (e.g. one trained for routing); null: the installed Bielik (newest).
 // The local router: a Bielik, or a Mistral NeMo (the release's or one trained by the application).
-const BIELIK_ID = /^local\/(?:bielik-11b-v[\d.]+|mistral-nemo-12b)(?:-lex-\d{8}(?:-\d{6})?)?-[a-z0-9]+$/u;
+const BIELIK_ID = /^local\/(?:bielik-11b-v[\d.]+|mistral-nemo-12b)(?:-lex(?:-ks)?-\d{8}(?:-\d{6})?)?-[a-z0-9]+$/u;
 function read() {
     if (!settingsFile)
         return { router: "session", model: null };

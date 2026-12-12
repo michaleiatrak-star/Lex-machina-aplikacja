@@ -1,6 +1,6 @@
 import { holdGpu, releaseGpu } from "./gpu-reservation.js";
 import { chosenRagDir } from "./rag-location.js";
-import { ragExamples, type RagUse } from "./bielik-rag-examples.js";
+import { RAG_EXAMPLES_PER_KIND, ragExamples, type RagUse } from "./bielik-rag-examples.js";
 import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
 import { exportKnowledge, importKnowledge, inspectKnowledge, unusedImports, type ImportedKnowledge, type KnowledgeManifest } from "./bielik-knowledge.js";
 import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger, type LearnedSummary } from "./bielik-learned.js";
@@ -41,7 +41,12 @@ export type DatasetOptions = {
   routing?: boolean;
   // Routing examples (model-auto-routing routingTrainingExamples): the router's own prompt and the
   // expected JSON decision of a labelled case; the holdout cases are never among them.
-  routingExamples?: () => Array<[string, TrainingExample]>;
+  routingExamples?: (shortCatalog?: boolean) => Array<[string, TrainingExample]>;
+  // The routing cases with the skill names alone (routingCatalog SHORT).
+  shortCatalog?: boolean;
+  // DATASET_SIZES: the parts drawn for this run; sizeSalt changes the draw (the runs finished on this base).
+  size?: DatasetSize;
+  sizeSalt?: number;
   // With the RAG's ~100 000 examples the ~1 700 hand-labelled routing ones are repeated in train so
   // they are not lost; the DR pack (32 000, ids "drp-") goes once.
   routingRepeat?: number;
@@ -182,7 +187,7 @@ export function actIdentity(dir: string): ActIdentity {
   return identity;
 }
 
-function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null): Generator<[string, TrainingExample]> {
+function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null, keep: (title: string, key: string) => boolean = () => true): Generator<[string, TrainingExample]> {
   if (!fs.existsSync(dir)) return;
   const identity = actIdentity(dir);
   for (const name of fs.readdirSync(dir).sort()) {
@@ -232,6 +237,8 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
       }
       // Articles whose extraction is in doubt and repealed units do not teach the wording.
       if (!text || suspect.has(article) || text.length > maxChars || looksGarbled(text) || /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, ""))) continue;
+      // Not in this run's draw (DATASET_SIZES): a later run learns it.
+      if (!keep(record.title, `${act}#${article}`)) continue;
       stats.eliArticles += 1;
       yield [`${act}#${article}`, {
         messages: [
@@ -289,7 +296,7 @@ function* caseLawExamples(dir: string, limit: number, stats: DatasetManifest["so
 }
 
 /** Writes train.jsonl, valid.jsonl and manifest.json to outDir. */
-function* countRouting(source: Generator<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
+function* countRouting(source: Iterable<[string, TrainingExample]>, stats: DatasetManifest["sources"]): Generator<[string, TrainingExample]> {
   for (const item of source) {
     stats.routing = (stats.routing ?? 0) + 1;
     yield item;
@@ -349,19 +356,24 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
     const mechanicsCopies = scope === "BOTH" ? MECHANICS_COPIES_WITH_LAW : 1;
     // Two routing sources: the corpus of requests with files (model-routing.ts: skill and pipeline)
     // and the labelled matters for the router of matters and skills (without the held-out cases).
-    const routing = withRouting && options.routingExamples ? options.routingExamples() : [];
+    const size = DATASET_SIZES[options.size ?? "FULL"];
+    const salt = options.sizeSalt ?? 0;
+    // The hand cases whole (they are few and teach the skills), the DR pack drawn.
+    const routing = withRouting && options.routingExamples
+      ? [...sampled(options.routingExamples(options.shortCatalog === true), size.matterPack, salt, (key) => !key.startsWith("routing:drp-"))]
+      : [];
     if (routing.length) stats.routing = (stats.routing ?? 0) + routing.length;
-    const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? 3)) : 1;
+    const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? size.routingRepeat)) : 1;
     const canonLimit = options.canonLimit ?? CANON_LIMIT;
     if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite"))) await citationCounts(options.caseLawDir, options.citationCache, options.log);
     const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
     const all: Array<Iterable<[string, TrainingExample]>> = [
       ...(rag
-        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (title, key) => WHOLE_ACT.test(title) || drawn(key, size.articles, salt)), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
         : []),
       ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
-      ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
-      ...(withRouting && options.materialsRouting !== false ? [countRouting(routingExamples(), stats)] : []),
+      ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind ?? size.ragPerKind, new Set(canon.map((item) => item.id))), stats)] : []),
+      ...(withRouting && options.materialsRouting !== false ? [countRouting(sampled(routingExamples(), size.materials, salt), stats)] : []),
       routing,
       ...(withMechanics ? [countMechanics(mechanicsExamples(options.caseLawDir, options.mechanicsCounts), stats)] : [])
     ];
@@ -430,6 +442,16 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   };
   fs.writeFileSync(path.join(options.outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
   return manifest;
+}
+
+/** The skill catalog an adapter's run learned routing with (its state.json; FULL before 0.2.53). */
+export function adapterCatalog(adapterDir: string): "SHORT" | "FULL" {
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(path.dirname(adapterDir), "state.json"), "utf8")) as { routingCatalog?: string };
+    return saved.routingCatalog === "SHORT" ? "SHORT" : "FULL";
+  } catch {
+    return "FULL";
+  }
 }
 
 // ---------------------------------------------------------------- training job
@@ -525,7 +547,44 @@ export type TrainingSettings = {
    * texts, ALL also on rulings, resolutions and interpretations, OFF none.
    */
   ragUse?: RagUse;
+  /** How much of the set one run learns (DATASET_SIZES); FULL when not set (runs before 0.2.53). */
+  datasetSize?: DatasetSize;
+  /**
+   * The skill catalog in the routing examples: FULL as a local model is routed (name and description),
+   * SHORT names only. A model trained on SHORT is routed with SHORT (its id carries the marker).
+   */
+  routingCatalog?: "SHORT" | "FULL";
 };
+
+export type DatasetSize = "FAST" | "MEDIUM" | "FULL";
+
+/**
+ * What one run learns of each part (user 2026-12-12: 283 000 examples, ~240 M tokens, weeks on an RTX
+ * 4070). articles: share of the articles outside the codes and the Constitution (learned whole);
+ * matterPack: share of the DR pack of routing cases ("routing:drp-"), the hand cases kept whole and
+ * repeated routingRepeat times; materials: share of the routing of requests with files; ragPerKind:
+ * examples of answering from the RAG per kind. Which part is drawn changes with each finished run
+ * (sizeSalt), so "tylko nowe" runs go through the rest. The canon and the mechanics are always whole.
+ */
+export const DATASET_SIZES: Record<DatasetSize, { articles: number; matterPack: number; routingRepeat: number; materials: number; ragPerKind: number }> = {
+  FAST: { articles: 0.1, matterPack: 0.2, routingRepeat: 1, materials: 0.15, ragPerKind: 2_500 },
+  MEDIUM: { articles: 0.3, matterPack: 0.5, routingRepeat: 2, materials: 0.4, ragPerKind: 7_500 },
+  FULL: { articles: 1, matterPack: 1, routingRepeat: 3, materials: 1, ragPerKind: RAG_EXAMPLES_PER_KIND }
+};
+
+/** Acts learned whole at every size: the codes and the Constitution. */
+const WHOLE_ACT = /^(Kodeks|Konstytucja)/u;
+
+/** Whether an example is in this run's draw of a part kept at share (the same key and salt: the same answer). */
+export function drawn(key: string, share: number, salt: number): boolean {
+  if (share >= 1) return true;
+  const value = createHash("sha256").update(`size:${salt}:${key}`).digest().readUInt32BE(0);
+  return value / 2 ** 32 < share;
+}
+
+function* sampled(source: Iterable<[string, TrainingExample]>, share: number, salt: number, always: (key: string) => boolean = () => false): Generator<[string, TrainingExample]> {
+  for (const item of source) if (always(item[0]) || drawn(item[0], share, salt)) yield item;
+}
 
 // Automatic forgetting (user 2026-12-11: "opcje zapominania przedawnionych faktow"). Training on top
 // of an adapter pushes an old wording out but does not erase it; a rebuild does. A rebuild is due when
@@ -534,7 +593,8 @@ export type TrainingSettings = {
 export const FORGET_OUTDATED_SHARE = 0.03;
 export const FORGET_OUTDATED_MIN = 25;
 export const FORGET_AFTER_RUNS = 6;
-export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED";
+// CATALOG: the adapter learned routing with the other skill catalog (routingCatalog).
+export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG";
 
 /** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
 export function forgettingDue(learned: Pick<LearnedSummary, "caseLaw" | "runsSinceRebuild">, scope: TrainingScope): ForgetReason | null {
@@ -615,6 +675,9 @@ export type TrainingPhase = "IDLE" | "DATASET" | "TRAINING" | "MERGING" | "CONVE
 
 export type TrainingStatus = {
   phase: TrainingPhase;
+  // The skill catalog the routing cases were learned with, and how much of the set this run learns.
+  routingCatalog?: "SHORT" | "FULL";
+  datasetSize?: DatasetSize;
   startedAt: string | null;
   step: number;
   totalSteps: number;
@@ -1310,7 +1373,7 @@ export class BielikTrainer {
     if (blocking.length) throw new Error(blocking[0]!);
     const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
     fs.mkdirSync(runDir, { recursive: true });
-    this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings) };
+    this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings), routingCatalog: settings.routingCatalog ?? "FULL", datasetSize: settings.datasetSize ?? "FULL" };
     this.pace = null;
     this.saveState(settings);
     this.launch(check, settings, runDir, false);
@@ -1351,7 +1414,9 @@ export class BielikTrainer {
       resumedFrom: resumeLabel(run.phase, saved.dataset),
       continuesFrom: saved.continuesFrom ?? null,
       baseFamily: saved.baseFamily ?? baseFamily(saved.settings),
-      bielikVersion: saved.bielikVersion ?? bielikVersion(saved.settings)
+      bielikVersion: saved.bielikVersion ?? bielikVersion(saved.settings),
+      routingCatalog: saved.routingCatalog ?? "FULL",
+      datasetSize: saved.datasetSize ?? "FULL"
     };
     this.pace = null;
     this.saveState(settings);
@@ -1386,6 +1451,10 @@ export class BielikTrainer {
       const summary = learnedSummary(this.root, ledger);
       const auto = settings.forgetting !== "OFF";
       let forgot: ForgetReason | null = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope) : null;
+      // An adapter that learned routing with the other skill catalog would route by neither: a rebuild,
+      // forgetting on or off (its model would be given a catalog it did not learn).
+      const withRoutingCases = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
+      if (!forgot && settings.trainingMode !== "REBUILD" && summary.adapterDir && withRoutingCases && adapterCatalog(summary.adapterDir) !== (settings.routingCatalog ?? "FULL")) forgot = "CATALOG";
       let from = settings.trainingMode !== "REBUILD" && !forgot ? summary.adapterDir : null;
       // Acts only (current consolidated texts, amendments after them, repeals): rulings, interpretations
       // and resolutions are not learned, the model reads them from the RAG with their signature and date.
@@ -1395,6 +1464,10 @@ export class BielikTrainer {
         scope,
         maxCaseLaw: 0,
         ragUse: settings.ragUse ?? "ALL",
+        size: settings.datasetSize ?? "FULL",
+        // Another draw after each finished run on this track: "tylko nowe" goes through the rest.
+        sizeSalt: summary.runs,
+        shortCatalog: settings.routingCatalog === "SHORT",
         citationCache: path.join(this.root, "citations.sqlite"),
         log: (line) => {
           this.state.log = [...this.state.log, line].slice(-40);
@@ -1518,6 +1591,14 @@ export class BielikTrainer {
     this.saveState();
   }
 
+  /**
+   * "-ks" in the model id of a run that learned routing on the short catalog: the router gives that model
+   * the names alone (model-auto-routing.ts SHORT_CATALOG_MODEL_MARKER, "-lex-ks-").
+   */
+  private catalogMarker(): string {
+    return this.state.routingCatalog === "SHORT" && this.state.dataset?.sources.routing ? "-ks" : "";
+  }
+
   /** The finished run's GGUF as a local model (Ustawienia: zainstaluj lokalnie, np. jako router). */
   trainedModel(): { ggufPath: string; sha256: string; filename: string; id: string; displayName: string; quantization: string } {
     const gguf = this.state.gguf;
@@ -1532,7 +1613,7 @@ export class BielikTrainer {
       ggufPath: gguf.path,
       sha256: gguf.sha256,
       filename: `${base.fileStem}-${stamp}-${run}.${quantization}.gguf`,
-      id: `${base.idStem}-${stamp}-${run}-${quantization.toLowerCase().replace(/_/g, "")}`,
+      id: `${base.idStem}${this.catalogMarker()}-${stamp}-${run}-${quantization.toLowerCase().replace(/_/g, "")}`,
       displayName: `${base.displayName} (${what}, ${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6)} ${run.slice(0, 2)}:${run.slice(2, 4)}) ${quantization}`,
       quantization
     };
@@ -1582,7 +1663,7 @@ export class BielikTrainer {
       throw new Error("TRAIN_EXPORT_VERIFY_FAILED");
     }
     const entry = {
-      id: `${base.idStem}-${stamp}-${quant.toLowerCase().replace(/_/g, "")}`,
+      id: `${base.idStem}${this.catalogMarker()}-${stamp}-${quant.toLowerCase().replace(/_/g, "")}`,
       displayName: `${base.displayName} (prawo na ${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6)}) ${quant}`,
       updateFamily: base.updateFamily,
       sourceModel: base.repo,

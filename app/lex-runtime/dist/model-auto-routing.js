@@ -151,6 +151,14 @@ const LOCAL_CATALOG_DESCRIPTION_CHARS = 220;
 // A short legal question on a local model is answered in the quick lane
 // (domain + provisions), so the router only has to name the domain.
 const LOCAL_QUICK_CATALOG_DESCRIPTION_CHARS = 140;
+// A Bielik trained on the short catalog (bielik-training.ts, routingCatalog SHORT) routes from the names
+// alone, as it learned: ~2 500 characters of prompt in place of ~6 800 (user 2026-12-12: the catalog was
+// ~97% of each routing example and most of the training time). Its model id carries this marker.
+export const SHORT_CATALOG_MODEL_MARKER = "-lex-ks-";
+/** A local model trained on the short catalog (names only): it is routed with the same catalog. */
+export function shortCatalogModel(model) {
+    return model.startsWith("local/") && model.includes(SHORT_CATALOG_MODEL_MARKER);
+}
 // Zawieszony dostawca nie blokuje tury na czas domyślnego limitu undici (ok. 300 s);
 // model lokalny na CPU czyta katalog i mapę routingu dłużej.
 const ROUTING_TIMEOUT_MS = 60_000;
@@ -172,6 +180,9 @@ const LOCAL_ROUTING_TIMEOUT_MS = 180_000;
 function catalogLine(skill, maxDescriptionChars) {
     const text = description(skill) ||
         "(brak opisu)";
+    // 0: the name alone (the short catalog of a trained Bielik).
+    if (maxDescriptionChars === 0)
+        return skill.name;
     return [
         skill.name,
         maxDescriptionChars &&
@@ -224,13 +235,13 @@ export function routerSystemPrompt(args) {
  * Chat examples teaching the local router: the compact local catalog (as a local model routes)
  * and the JSON decision the case expects. Cases naming a skill or domain the registry lacks are left out.
  */
-export function routingTrainingExamples(registry, cases) {
+export function routingTrainingExamples(registry, cases, options = {}) {
     const domains = allowedDomains(registry, [], false);
     const executions = allowedExecutionSkills(registry, [], false);
     // As resolve() routes with a local model: a short (SIMPLE) question gets the quick catalog and no
     // execution skills, any other the full local catalog.
     const prompt = (quickLocal) => {
-        const limit = quickLocal ? LOCAL_QUICK_CATALOG_DESCRIPTION_CHARS : LOCAL_CATALOG_DESCRIPTION_CHARS;
+        const limit = options.shortCatalog ? 0 : quickLocal ? LOCAL_QUICK_CATALOG_DESCRIPTION_CHARS : LOCAL_CATALOG_DESCRIPTION_CHARS;
         return routerSystemPrompt({
             primaryOnlyDomains: false,
             quickLocal,
@@ -342,11 +353,13 @@ export class ModelAutoRouter {
         const quickLocal = localModel &&
             (args.matterComplexity ??
                 assessMatterComplexity({ query: envelope.query })).level === "SIMPLE";
-        const catalogLimit = quickLocal
-            ? LOCAL_QUICK_CATALOG_DESCRIPTION_CHARS
-            : localModel
-                ? LOCAL_CATALOG_DESCRIPTION_CHARS
-                : undefined;
+        const catalogLimit = shortCatalogModel(args.model)
+            ? 0
+            : quickLocal
+                ? LOCAL_QUICK_CATALOG_DESCRIPTION_CHARS
+                : localModel
+                    ? LOCAL_CATALOG_DESCRIPTION_CHARS
+                    : undefined;
         const domainCatalog = domains.map((name) => {
             const skill = this.registry.get(name);
             return skill

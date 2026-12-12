@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { adapterCatalog, applyTrainingLine, BielikTrainer, DATASET_SIZES, drawn, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 import { trainingLedger } from "../src/bielik-learned.js";
 
@@ -55,6 +55,56 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     const mechanics = (dir: string) => lines(dir).filter((line) => alone.train && lines("m1").includes(line)).length;
     expect(mechanics("m3")).toBe(alone.train * MECHANICS_COPIES_WITH_LAW);
     expect(both.sources.mechanics).toBe(alone.sources.mechanics);
+  });
+
+  it("a smaller set: the codes whole, a share of the other acts and of the DR pack, the hand cases once; another draw after each run", async () => {
+    const { root, caseLaw } = fixture();
+    const eli = path.join(root, "eli-size");
+    fs.mkdirSync(eli);
+    fs.writeFileSync(path.join(eli, "index.json"), "{}");
+    const articles = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), `Art. ${index + 1}. Przepis numer ${index + 1} określa obowiązki stron w sprawie.`]));
+    fs.writeFileSync(path.join(eli, "DU_1964_93.json"), JSON.stringify(act("DU/1964/93", { title: "Kodeks cywilny.", articles: articles(200) })));
+    fs.writeFileSync(path.join(eli, "DU_2026_5.json"), JSON.stringify(act("DU/2026/5", { articles: articles(2000) })));
+    const example = (key: string): [string, { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> }] => [key, { messages: [{ role: "system", content: "K" }, { role: "user", content: key }, { role: "assistant", content: "{}" }] }];
+    const routingExamples = () => [...Array.from({ length: 50 }, (_, index) => example(`routing:h${index}`)), ...Array.from({ length: 1000 }, (_, index) => example(`routing:drp-${index}`))];
+    const build = (dir: string, size: "FAST" | "FULL", sizeSalt = 0) =>
+      buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "BOTH", canonLimit: 0, ragUse: "OFF", materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 0, verify: 0, steps: 0 }, size, sizeSalt });
+    const full = await build("full", "FULL");
+    const fast = await build("fast", "FAST");
+    // Train and validation together: a tenth of the routing cases is held out for validation.
+    const read = (dir: string, part: string) => fs.readFileSync(path.join(root, dir, `${part}.jsonl`), "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line).messages[1].content as string);
+    const keys = (dir: string) => [...read(dir, "train"), ...read(dir, "valid")];
+    expect(full.sources.eliArticles).toBe(2200);
+    // The code whole, about a tenth of the other act.
+    expect(fast.sources.eliArticles - 200).toBeGreaterThan(130);
+    expect(fast.sources.eliArticles - 200).toBeLessThan(270);
+    const fastKeys = keys("fast");
+    expect(fastKeys.filter((key) => key.endsWith("Kodeks cywilny?")).length).toBe(200);
+    // Hand cases whole and once (no law repeat in the fast set), about a fifth of the pack.
+    expect(fastKeys.filter((key) => /^routing:h\d+$/u.test(key))).toHaveLength(50);
+    const pack = fastKeys.filter((key) => key.startsWith("routing:drp-")).length;
+    expect(pack).toBeGreaterThan(150);
+    expect(pack).toBeLessThan(250);
+    const repeated = read("full", "train").find((key) => /^routing:h\d+$/u.test(key))!;
+    expect(read("full", "train").filter((key) => key === repeated)).toHaveLength(DATASET_SIZES.FULL.routingRepeat);
+    expect(new Set(read("fast", "train").filter((key) => /^routing:h\d+$/u.test(key))).size).toBe(read("fast", "train").filter((key) => /^routing:h\d+$/u.test(key)).length);
+    // The same salt draws the same; the next run's salt draws others.
+    expect(Array.from({ length: 2000 }, (_, index) => drawn(`k${index}`, 0.1, 0))).toEqual(Array.from({ length: 2000 }, (_, index) => drawn(`k${index}`, 0.1, 0)));
+    const next = await build("next", "FAST", 1);
+    const again = new Set(keys("next").filter((key) => key.startsWith("routing:drp-")));
+    expect(fastKeys.filter((key) => key.startsWith("routing:drp-") && again.has(key)).length).toBeLessThan(pack / 2);
+    expect(next.sources.eliArticles).toBeGreaterThan(200);
+  });
+
+  it("knows the skill catalog an adapter learned routing with (FULL for runs before the choice)", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-catalog-"));
+    fs.mkdirSync(path.join(root, "short", "lora"), { recursive: true });
+    fs.writeFileSync(path.join(root, "short", "state.json"), JSON.stringify({ routingCatalog: "SHORT" }));
+    fs.mkdirSync(path.join(root, "old", "lora"), { recursive: true });
+    fs.writeFileSync(path.join(root, "old", "state.json"), JSON.stringify({}));
+    expect(adapterCatalog(path.join(root, "short", "lora"))).toBe("SHORT");
+    expect(adapterCatalog(path.join(root, "old", "lora"))).toBe("FULL");
+    expect(adapterCatalog(path.join(root, "none", "lora"))).toBe("FULL");
   });
 
   it("ROUTING_MECHANICS: routing and the mechanics, no law, on the routing track", async () => {

@@ -16,7 +16,7 @@ export const BIELIK_INSTANCE_SOURCE = "HF_SPEAKLEASH";
 export const BIELIK_TRAINED_SOURCE = "LEX_TRAINED";
 export const TRAINED_URL = "https://lex-machina.invalid/trained";
 // v3.0 keeps its first names (bielik-11b-v3-lex); a newer version trained here names itself (v3.1).
-const TRAINED_ID = /^local\/bielik-11b-v(\d{1,2})(?:\.(\d{1,2}))?-lex-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
+const TRAINED_ID = /^local\/bielik-11b-v(\d{1,2})(?:\.(\d{1,2}))?-lex(?:-ks)?-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
 const TRAINED_FILE = /^Bielik-11B-v(\d{1,2})\.(\d{1,2})-Lex-\d{8}(?:-\d{6})?\.(?:Q4_K_M|Q5_K_M|Q8_0)\.gguf$/u;
 
 /** The Bielik version of a model trained here ("3.0", "3.1"); null for anything else. */
@@ -28,7 +28,7 @@ export function trainedBielikVersion(id: string): string | null {
   return (version === "3.0") === (match[2] === undefined) ? version : null;
 }
 // A Mistral NeMo trained by the application: kept with the trained models, never a Bielik.
-const TRAINED_MISTRAL_ID = /^local\/mistral-nemo-12b-lex-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
+const TRAINED_MISTRAL_ID = /^local\/mistral-nemo-12b-lex(?:-ks)?-\d{8}(?:-\d{6})?-(?:q4km|q5km|q80)$/u;
 const TRAINED_MISTRAL_FILE = /^Mistral-Nemo-12B-Lex-\d{8}(?:-\d{6})?\.(?:Q4_K_M|Q5_K_M|Q8_0)\.gguf$/u;
 export const TRAINED_MISTRAL_VERSION = "2407";
 

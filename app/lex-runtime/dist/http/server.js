@@ -777,9 +777,9 @@ export async function startLocalServer(options) {
         },
         // The hand-labelled cases without their holdout, and the DR pack (32 000, routing-training-cases-dr.json).
         // Plus their framings and the request compositions per skill (routing-augment.ts).
-        routingTrainingExamples: () => {
+        routingTrainingExamples: (shortCatalog = false) => {
             const cases = [...readRoutingCases().filter((item) => !item.holdout), ...readRoutingCases(routingPackFile())];
-            return routingTrainingExamples(registry, [...cases, ...augmentRoutingCases(cases)]);
+            return routingTrainingExamples(registry, [...cases, ...augmentRoutingCases(cases)], { shortCatalog });
         },
         routingEvaluator: new BielikRoutingEvaluator(async (query, model) => (await new ModelAutoRouter(registry, providerGateway).resolve({ query, provider: "openai", model })).decision)
     });

@@ -191,6 +191,9 @@ export function registerMaintenanceRoutes(app, dependencies) {
             forgetting: input.forgetting === "OFF" || input.forgetting === "AUTO" ? input.forgetting : saved.forgetting ?? "AUTO",
             // Learning to use the RAG: on the acts (default), on all its data, or off.
             ragUse: input.ragUse === "OFF" || input.ragUse === "ACTS" || input.ragUse === "ALL" ? input.ragUse : saved.ragUse ?? "ALL",
+            // How much of the set one run learns (bielik-training.ts DATASET_SIZES), and the router's catalog.
+            datasetSize: input.datasetSize === "FAST" || input.datasetSize === "MEDIUM" || input.datasetSize === "FULL" ? input.datasetSize : saved.datasetSize ?? "FULL",
+            routingCatalog: input.routingCatalog === "SHORT" || input.routingCatalog === "FULL" ? input.routingCatalog : saved.routingCatalog ?? "FULL",
             // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
             bielikVersion: (() => {
                 const installed = trainableBielikVersions();

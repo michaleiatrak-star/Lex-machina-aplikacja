@@ -5494,6 +5494,9 @@ export type BielikTrainingSettings = {
   forgetting?: "AUTO" | "OFF";
   // Examples of answering from RAG passages: OFF, ACTS (uniform texts) or ALL (also rulings, resolutions, interpretations).
   ragUse?: "OFF" | "ACTS" | "ALL";
+  // How much of the set one run learns, and the skill catalog of the routing cases (names only: SHORT).
+  datasetSize?: "FAST" | "MEDIUM" | "FULL";
+  routingCatalog?: "SHORT" | "FULL";
 };
 export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; mechanics?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
 export type BielikTrainingCheck = {
@@ -5543,7 +5546,7 @@ export type BielikTrainingStatus = {
   // Law and routing learn on separate adapters.
   tracks?: { law: BielikLearned; routing: BielikLearned; mechanics?: BielikLearned };
   // Why this run was a rebuild in place of continuing.
-  forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | null;
+  forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG" | null;
   // Where the model was loaded: a card too small moves parts of it to RAM.
   // Training while the application's local model runs on the same card.
   gpuShared?: boolean;

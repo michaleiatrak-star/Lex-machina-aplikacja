@@ -560,6 +560,45 @@ export function BielikTrainingSection() {
           ]}
         />
       </div>
+      <div className="rag-location-row">
+        <span className="rag-location-label">
+          {t("Wielkość zbioru w jednym treningu")}
+          <InfoTip>
+            {t("Pełny zbiór to ok. 280 000 przykładów: na karcie z 12 GB pamięci kilka tygodni nauki. Szybki uczy w jednym przebiegu kodeksy i Konstytucję w całości, ok. 10% artykułów pozostałych aktów, wszystkie ręcznie opisane kazusy routingu, piątą część pakietu kazusów, 15% routingu materiałów, 2 500 przykładów RAG na rodzaj oraz cały kanon orzeczeń i mechanikę pracy. Średni: 30% artykułów spoza kodeksów, połowa pakietu kazusów, 40% routingu materiałów, 7 500 przykładów RAG na rodzaj. Każdy kolejny trening w trybie „Tylko nowe” losuje inną część, więc z czasem model poznaje całość.")}
+          </InfoTip>
+        </span>
+        <ChoiceSelect
+          label={t("Wielkość zbioru w jednym treningu")}
+          hideLabel
+          value={settings.datasetSize ?? "FULL"}
+          onValueChange={(next) => setSettings({ ...settings, datasetSize: next === "FAST" || next === "MEDIUM" ? next : "FULL" })}
+          options={[
+            { value: "FAST", label: t("Szybki: ok. jedna czwarta przykładów (zalecany na start)") },
+            { value: "MEDIUM", label: t("Średni: ok. połowa przykładów") },
+            { value: "FULL", label: t("Pełny: cały zbiór") }
+          ]}
+        />
+      </div>
+      {scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS" ? (
+        <div className="rag-location-row">
+          <span className="rag-location-label">
+            {t("Katalog umiejętności w nauce routingu")}
+            <InfoTip>
+              {t("Każdy kazus routingu zawiera katalog umiejętności, z którego model wybiera. Pełny katalog (nazwa i opis) to ok. 6 800 znaków, prawie cały przykład. Skrócony podaje same nazwy, ok. 2 500 znaków, więc nauka routingu trwa mniej więcej o połowę krócej. Model uczony skróconym katalogiem dostaje w pracy ten sam skrócony katalog. Po dodaniu nowej umiejętności trzeba go douczyć, bo opisu nowej nazwy nie zna. Zmiana katalogu przy nauce dalej oznacza przebudowę od wag bazowych.")}
+            </InfoTip>
+          </span>
+          <ChoiceSelect
+            label={t("Katalog umiejętności w nauce routingu")}
+            hideLabel
+            value={settings.routingCatalog ?? "FULL"}
+            onValueChange={(next) => setSettings({ ...settings, routingCatalog: next === "SHORT" ? "SHORT" : "FULL" })}
+            options={[
+              { value: "SHORT", label: t("Skrócony: same nazwy umiejętności (szybciej)") },
+              { value: "FULL", label: t("Pełny: nazwy i opisy") }
+            ]}
+          />
+        </div>
+      ) : null}
       {scope === "LAW" || scope === "BOTH" ? (
         <div className="rag-location-row">
           <span className="rag-location-label">
@@ -823,6 +862,8 @@ export function BielikTrainingSection() {
                       ? t("Przebudowa od wag bazowych: model znał orzeczenia z dawnego zbioru, teraz bierze je z RAG.")
                       : status.forgot === "MANY_RUNS"
                         ? t("Przebudowa od wag bazowych: 6 przebiegów nauki dalej od ostatniej przebudowy.")
+                        : status.forgot === "CATALOG"
+                          ? t("Przebudowa od wag bazowych: poprzedni model uczył się routingu z innym katalogiem umiejętności.")
                         : t("Przebudowa od wag bazowych: przybyło nieaktualnych przepisów (zmienione i uchylone artykuły ponad próg).")
                   }`
                 : ""}
