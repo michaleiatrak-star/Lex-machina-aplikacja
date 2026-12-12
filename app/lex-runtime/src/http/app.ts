@@ -2332,7 +2332,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             )
           : null;
       // Settings "Routing spraw: Bielik": the local Bielik makes the routing pass (domain, skills,
-      // workflow) on the pseudonymized question and the chat's model answers with that selection.
+      // workflow) on the question as typed (it runs on this computer) and the chat's model answers with
+      // that selection, pseudonymized on its own way out.
       // Bielik missing or failing: the chat's model routes as without the setting.
       if (
         autoEnvelope?.automatic &&

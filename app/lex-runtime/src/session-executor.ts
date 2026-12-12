@@ -2105,28 +2105,34 @@ export class SafeSessionExecutor implements SessionExecutor {
     routingTarget?: { provider: ProviderId; model: string }
   ): Promise<ModelAutoRoutingResult> {
     request = nfcRequest(request);
-    const vault =
-      new PseudonymizationVault(request.privacySeed);
-    const pseudonymizer =
-      new LocalPolishPseudonymizer(
-        vault,
-        this.chatRecognizerFor(
-          request.model
-        ),
-        this.personMorphology,
-        this.registryForms(request.model)
-      );
-    let protectedQuery: string;
-    try {
-      protectedQuery =
-        (
-          await pseudonymizer
-            .pseudonymize(
-              request.query
-            )
-        ).text;
-    } catch (error) {
-      throw privacyGateFailure(error);
+    // A local router (Bielik on this computer) reads the question as typed: nothing leaves the computer,
+    // and it learned routing on plain questions (user 2026-12-12: "do pracy lokalnej anonimizacja jest
+    // wręcz zbędna"). A cloud router gets it pseudonymized.
+    const localRouter = (routingTarget?.model ?? request.model).startsWith("local/");
+    let protectedQuery: string = request.query;
+    if (!localRouter) {
+      const vault =
+        new PseudonymizationVault(request.privacySeed);
+      const pseudonymizer =
+        new LocalPolishPseudonymizer(
+          vault,
+          this.chatRecognizerFor(
+            request.model
+          ),
+          this.personMorphology,
+          this.registryForms(request.model)
+        );
+      try {
+        protectedQuery =
+          (
+            await pseudonymizer
+              .pseudonymize(
+                request.query
+              )
+          ).text;
+      } catch (error) {
+        throw privacyGateFailure(error);
+      }
     }
 
     const routed =
