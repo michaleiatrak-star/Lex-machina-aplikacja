@@ -3913,5 +3913,9 @@
  "Wczytaj wiedzę": "Load knowledge",
  "Ten komputer ma już własną wiedzę tego modelu. Wczytanie paczki ją zastąpi (obecne pliki zostaną zachowane w katalogu wczytanej paczki, w folderze „poprzedni”).": "This computer already has its own knowledge of this model. Loading the package will replace it (the current files are kept in the loaded package's folder, under \"poprzedni\").",
  "Zastąp obecną wiedzę": "Replace current knowledge",
- "Trwa kopiowanie i sprawdzanie plików…": "Copying and checking files…"
+ "Trwa kopiowanie i sprawdzanie plików…": "Copying and checking files…",
+ "Konto admin z pierwszym hasłem można zabezpieczyć tylko na serwerze: administrator ustawia hasło poleceniem create-admin, potem logowanie działa stąd.": "The admin account with its first password can only be secured on the server: the administrator sets the password with the create-admin command, then signing in works from here.",
+ "Pierwsze konto zakłada się na samym serwerze (polecenie create-admin), nie przez internet.": "The first account is created on the server itself (the create-admin command), not over the internet.",
+ "Dostęp jest ustalony w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE) i nie można go zmienić tutaj.": "Access is fixed in the server configuration (LEX_NETWORK_ACCESS_FORCE variable) and cannot be changed here.",
+ "Dostęp ustalono w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE).": "Access is fixed in the server configuration (LEX_NETWORK_ACCESS_FORCE variable)."
 }

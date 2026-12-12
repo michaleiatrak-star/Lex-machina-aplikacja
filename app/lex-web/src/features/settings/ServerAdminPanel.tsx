@@ -54,6 +54,7 @@ function failureText(failure: unknown): string {
   const known: Record<string, string> = {
     AUTHORIZATION_DENIED: t("Brak uprawnień administratora."),
     SERVER_MODE_FORCED: t("Tryb jest ustalony zmienną LEX_SERVER_MODE_FORCE i nie można go zmienić tutaj."),
+    NETWORK_ACCESS_FORCED: t("Dostęp jest ustalony w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE) i nie można go zmienić tutaj."),
     INVALID_SMTP_SETTINGS: t("Nieprawidłowe ustawienia SMTP."),
     INVALID_PUBLIC_BASE_URL: t("Nieprawidłowy adres aplikacji (https://…)."),
     MAIL_NOT_CONFIGURED: t("Uzupełnij serwer SMTP, nadawcę i adres aplikacji."),
@@ -201,6 +202,7 @@ export function ServerAdminPanel({ onModeChanged, currentUserId = "" }: { onMode
         </p>
         <fieldset className="server-access-group" disabled={busy || settings.browser?.state !== "LISTENING"}>
           <legend>{t("Skąd można się łączyć")}</legend>
+          {settings.networkForced ? <p className="rag-location-size">{t("Dostęp ustalono w konfiguracji serwera (zmienna LEX_NETWORK_ACCESS_FORCE).")}</p> : null}
           {(
             [
               ["LOCAL", t("Lokalny (domyślny)"), t("Tylko z tego komputera (127.0.0.1). Połączenia z sieci są odrzucane.")],
@@ -213,7 +215,8 @@ export function ServerAdminPanel({ onModeChanged, currentUserId = "" }: { onMode
                 "PROXY",
                 t("Z internetu (przez serwer pośredniczący)"),
                 t("Dla usługi w internecie: serwer pośredniczący na tym komputerze (np. Caddy albo nginx) ma certyfikat dla adresu aplikacji i przekazuje ruch na {address} z nagłówkami Host, X-Forwarded-For i X-Forwarded-Proto. Aplikacja odpowiada tylko pod adresem aplikacji, bez funkcji komputera serwera, z limitem logowań dla każdej osoby. Wymaga trybu serwerowego i adresu aplikacji https://.", {
-                  address: `${settings.browser?.protocol ?? "http"}://127.0.0.1:${settings.browser?.port ?? 4317}`
+                  // Plain HTTP on this computer also when the page is HTTPS: the server in front holds the certificate.
+                  address: `http://127.0.0.1:${settings.browser?.port ?? 4317}`
                 })
               ]
             ] as Array<[NetworkAccess, string, string]>
@@ -223,7 +226,7 @@ export function ServerAdminPanel({ onModeChanged, currentUserId = "" }: { onMode
                 type="radio"
                 name="lex-network-access"
                 checked={settings.networkAccess === mode}
-                disabled={mode !== "LOCAL" && !settings.serverMode}
+                disabled={Boolean(settings.networkForced) || (mode !== "LOCAL" && !settings.serverMode)}
                 onChange={() => {
                   void run(async () => {
                     await setServerNetworkAccess(mode);

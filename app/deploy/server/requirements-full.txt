@@ -1,0 +1,9 @@
+# OCR, pseudonymization with stanza NER and transcription, CPU only (torch from the CPU index).
+paddleocr==3.7.0
+paddlepaddle==3.2.2
+stanza==1.14.0
+torch==2.14.0
+faster-whisper==1.2.1
+ctranslate2==4.8.5
+av==19.0.2
+huggingface_hub==2.4.0

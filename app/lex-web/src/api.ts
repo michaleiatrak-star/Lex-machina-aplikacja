@@ -5110,6 +5110,8 @@ export type BrowserProtocol = "HTTPS" | "HTTP";
 export type ServerSettings = {
   serverMode: boolean;
   forced: boolean;
+  // LEX_NETWORK_ACCESS_FORCE: the access is fixed by the server's configuration.
+  networkForced?: boolean;
   networkAccess: NetworkAccess;
   browserProtocol: BrowserProtocol;
   browser: {

@@ -89,6 +89,8 @@ export type BrowserProtocol = "HTTPS" | "HTTP";
 export type ServerSettingsView = {
   serverMode: boolean;
   forced: boolean;
+  // LEX_NETWORK_ACCESS_FORCE: the access is fixed by the server's configuration.
+  networkForced: boolean;
   networkAccess: NetworkAccess;
   browserProtocol: BrowserProtocol;
   publicBaseUrl: string;
@@ -138,6 +140,12 @@ function requireAdmin(actor: AuthenticatedContext): void {
   if (actor.user.appRole !== "ADMIN") throw new ServerModeError("AUTHORIZATION_DENIED", 403);
 }
 
+/** LEX_NETWORK_ACCESS_FORCE (a container): the access fixed for the server, not changed in the panel. */
+function forcedNetwork(value: string | undefined): NetworkAccess | null {
+  const raw = value?.trim().toUpperCase() ?? "";
+  return raw === "LOCAL" || raw === "NETWORK" || raw === "PROXY" ? raw : null;
+}
+
 function forcedMode(value: string | undefined): boolean | null {
   const raw = value?.trim().toLowerCase() ?? "";
   if (/^(on|1|true)$/.test(raw)) return true;
@@ -155,6 +163,7 @@ function forcedMode(value: string | undefined): boolean | null {
 export class ServerModeService implements ModelCallGuard {
   readonly liveTurns: LiveTurnRegistry;
   private readonly forced: boolean | null;
+  private readonly forcedNetwork: NetworkAccess | null;
 
   constructor(
     private readonly store: ServerModeStore,
@@ -165,9 +174,11 @@ export class ServerModeService implements ModelCallGuard {
       // Tests: a transport instead of SMTP.
       mailTransport?: (settings: SmtpSettings) => MailTransport;
       forceEnv?: string | undefined;
+      networkForceEnv?: string | undefined;
     } = {}
   ) {
     this.forced = forcedMode(options.forceEnv);
+    this.forcedNetwork = forcedNetwork(options.networkForceEnv);
     this.liveTurns = new LiveTurnRegistry(() => this.now());
   }
 
@@ -189,8 +200,10 @@ export class ServerModeService implements ModelCallGuard {
   }
 
   networkAccess(): NetworkAccess {
-    const stored = this.store.getSetting("network_access");
-    return this.isEnabled() && (stored === "NETWORK" || stored === "PROXY") ? stored : "LOCAL";
+    const stored = this.forcedNetwork ?? this.store.getSetting("network_access");
+    if (!this.isEnabled() || (stored !== "NETWORK" && stored !== "PROXY")) return "LOCAL";
+    // Behind the server in front only with the public https:// name: without it nobody is let in.
+    return stored === "PROXY" && !/^https:\/\/[^/\s]+$/u.test(this.publicBaseUrl()) ? "LOCAL" : stored;
   }
 
   browserProtocol(): BrowserProtocol {
@@ -205,6 +218,7 @@ export class ServerModeService implements ModelCallGuard {
 
   setNetworkAccess(actor: AuthenticatedContext, mode: NetworkAccess): ServerSettingsView {
     requireAdmin(actor);
+    if (this.forcedNetwork !== null) throw new ServerModeError("NETWORK_ACCESS_FORCED", 409);
     if (mode !== "LOCAL" && !this.isEnabled()) throw new ServerModeError("SERVER_MODE_REQUIRED", 409);
     // Behind the server in front the application answers only to its public https:// name.
     if (mode === "PROXY" && !/^https:\/\/[^/\s]+$/u.test(this.publicBaseUrl())) throw new ServerModeError("PUBLIC_URL_REQUIRED", 409);
@@ -240,6 +254,7 @@ export class ServerModeService implements ModelCallGuard {
     return {
       serverMode: this.isEnabled(),
       forced: this.forced !== null,
+      networkForced: this.forcedNetwork !== null,
       networkAccess: this.networkAccess(),
       browserProtocol: this.browserProtocol(),
       publicBaseUrl: this.publicBaseUrl(),

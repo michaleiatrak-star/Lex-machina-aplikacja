@@ -1,4 +1,5 @@
 import { AuthError } from "../auth/service.js";
+import { normalizeLoginName } from "../auth/crypto.js";
 import { runInAccountScope } from "./account-scope.js";
 import { PROVIDERS, ServerModeError, accountPolicyResponse } from "./service.js";
 import { forwardedClientIp, fromThisComputer } from "../http/browser-access.js";
@@ -16,6 +17,9 @@ const LOCAL_ONLY = [
     { path: /^\/api\/update(?:\/|$)/ },
     { path: /^\/api\/downloads\/save$/ },
     { path: /^\/api\/auth\/bootstrap-managed$/ },
+    // The first administrator only from the server's own computer (the desktop window, or create-admin in
+    // a container): on a server open to the network the first visitor would otherwise take it.
+    { path: /^\/api\/auth\/bootstrap$/, when: (req) => !fromThisComputer(req) },
     { method: "POST", path: /^\/api\/cases\/[^/]+\/workspace\/items\/[^/]+\/open$/ },
     { method: "POST", path: /^\/api\/admin\/mcp-connectors\/[^/]+\/(?:install|uninstall)$/, when: (req) => req.body?.desktop === true }
 ];
@@ -110,6 +114,13 @@ export function registerServerModeRoutes(app, dependencies) {
         }
         void handle(async () => {
             serverMode.limitLogin(clientIp(req));
+            // The account "admin" with its first password ("admin", made at the first start) is set up on the
+            // server itself only: from the network anyone could take it (a container opened by
+            // LEX_NETWORK_ACCESS_FORCE, where the panel's own check does not run).
+            const loginName = typeof req.body?.loginName === "string" ? req.body.loginName : "";
+            if (!fromThisComputer(req) && normalizeLoginName(loginName) === "admin" && authService.status?.().temporaryAdminCredentialsActive) {
+                throw new ServerModeError("TEMPORARY_ADMIN_LOCAL_ONLY", 403);
+            }
             const result = await authService.login({
                 loginName: typeof req.body?.loginName === "string" ? req.body.loginName : "",
                 password: typeof req.body?.password === "string" ? req.body.password : ""

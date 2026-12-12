@@ -1085,13 +1085,13 @@
   },
   {
    "component": "AuthApp",
-   "translatable": 40,
+   "translatable": 42,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 36,
     "da": 36,
     "de": 36,
-    "en": 37,
+    "en": 39,
     "es": 36,
     "et": 36,
     "fi": 36,
@@ -7325,13 +7325,13 @@
   },
   {
    "component": "ServerAdminPanel",
-   "translatable": 116,
+   "translatable": 118,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 109,
     "da": 109,
     "de": 109,
-    "en": 116,
+    "en": 118,
     "es": 109,
     "et": 109,
     "fi": 109,

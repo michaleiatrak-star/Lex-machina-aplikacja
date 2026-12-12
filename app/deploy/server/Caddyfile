@@ -1,0 +1,36 @@
+# Caddy in front of Lex Machina: the certificate for LEX_DOMAIN (Let's Encrypt, renewed by itself),
+# HTTP to HTTPS, and the traffic to the application on 127.0.0.1:4317. Caddy sets Host,
+# X-Forwarded-For (the person's address, for the login limit), X-Forwarded-Proto and
+# X-Forwarded-Host itself and drops those a client sent (no trusted_proxies set).
+{
+	email {$ACME_EMAIL}
+}
+
+{$LEX_DOMAIN} {
+	encode zstd gzip
+
+	# Case files are uploaded in large parts.
+	request_body {
+		max_size 2GB
+	}
+
+	header {
+		-Server
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+	}
+
+	reverse_proxy 127.0.0.1:4317 {
+		# Answers are streamed (chat, progress): passed on at once.
+		flush_interval -1
+		transport http {
+			read_timeout 30m
+			write_timeout 30m
+		}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

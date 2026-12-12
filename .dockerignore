@@ -1,0 +1,12 @@
+# The server image (app/deploy/server/Dockerfile) is built from the repository root.
+.git
+**/node_modules
+**/__pycache__
+app/lex-web/dist
+release
+benchmark
+docs
+tools
+WERSJA ROZWOJOWA
+app/deploy/server/.env
+app/deploy/server/backups

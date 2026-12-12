@@ -1,0 +1,55 @@
+# Lex Machina as an internet service: the application and Caddy (automatic Let's Encrypt certificate)
+# in front of it. Caddy shares the application's network (network_mode: service:app), so it reaches
+# the application at 127.0.0.1:4317 and the application itself never listens beyond its container.
+#
+# First start, on a server whose DNS name (LEX_DOMAIN) points at it, ports 80 and 443 open:
+#   cp app/deploy/server/.env.example app/deploy/server/.env   (fill it in)
+#   docker compose -f app/deploy/server/docker-compose.yml up -d --build
+#   docker compose -f app/deploy/server/docker-compose.yml exec app node app/lex-runtime/dist/create-admin.js --login admin --name "Imię Nazwisko"
+# Then sign in at https://LEX_DOMAIN, set e-mail (SMTP), plans and the models' keys in the admin panel.
+# Backups: app/deploy/server/backup.sh (the /data volume, keys included).
+name: lex-machina
+
+services:
+  app:
+    build:
+      context: ../../..
+      dockerfile: app/deploy/server/Dockerfile
+      args:
+        PYTHON_TOOLS: ${PYTHON_TOOLS:-full}
+    image: lex-machina-server:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # The application answers only under this name, only through Caddy (PROXY access, fixed).
+      LEX_PUBLIC_BASE_URL: https://${LEX_DOMAIN:?set LEX_DOMAIN in .env}
+      LEX_SERVER_MODE_FORCE: "on"
+      LEX_NETWORK_ACCESS_FORCE: PROXY
+    volumes:
+      - lex-data:/data
+    # Caddy's ports: it lives in this service's network.
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    stop_grace_period: 30s
+
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    network_mode: service:app
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      LEX_DOMAIN: ${LEX_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  lex-data:
+  caddy-data:
+  caddy-config:

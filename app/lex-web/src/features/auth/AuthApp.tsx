@@ -207,6 +207,24 @@ function AuthPanel({
         setError(
           t("Sprawdź login, nazwę użytkownika i hasło. Nowe hasło musi mieć co najmniej 10 znaków.")
         );
+      } else if (
+        failure instanceof ApiError &&
+        failure.code ===
+          "TEMPORARY_ADMIN_LOCAL_ONLY"
+      ) {
+        // A server open to the internet: the first password of "admin" is replaced on the server itself.
+        setError(
+          t("Konto admin z pierwszym hasłem można zabezpieczyć tylko na serwerze: administrator ustawia hasło poleceniem create-admin, potem logowanie działa stąd.")
+        );
+      } else if (
+        failure instanceof ApiError &&
+        failure.code ===
+          "NOT_AVAILABLE_IN_BROWSER" &&
+        phase === "bootstrap"
+      ) {
+        setError(
+          t("Pierwsze konto zakłada się na samym serwerze (polecenie create-admin), nie przez internet.")
+        );
       } else if (!(failure instanceof ApiError)) {
         // The request never reached the runtime (zgłoszenie 2026-10-09, macOS: this
         // showed as a wrong password).

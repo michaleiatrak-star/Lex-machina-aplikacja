@@ -46,7 +46,7 @@ function registry(): LexSkillRegistry {
   return result;
 }
 
-async function fixture() {
+async function fixture(force: { forceEnv?: string; networkForceEnv?: string } = {}) {
   const root = tempDir("lex-browser-data-");
   const auth = new LocalAuthService(new LocalAuthStore({ rootDir: root }), {
     sessionManager: new AuthSessionManager({ scheduleExpiryTimers: false }),
@@ -56,7 +56,8 @@ async function fixture() {
   const serverMode = new ServerModeService(
     new ServerModeStore(path.join(root, "server")),
     new ServerSecretBox({ keyPath: path.join(root, "server", "secret.key") }),
-    auth
+    auth,
+    force
   );
   const environment = new StaticCredentialResolver({});
   const credentials = new ServerModeCredentialResolver(new MemoryOverlayCredentialResolver(environment), environment, serverMode);
@@ -82,8 +83,8 @@ async function fixture() {
   registerWebApp(app, web);
   app.use(coreApp);
   app.use(jsonErrorHandler);
-  await access.start();
-  return { access, serverMode };
+  await access.start(serverMode.networkAccess());
+  return { access, serverMode, auth };
 }
 
 function call(
@@ -281,6 +282,67 @@ describe("dostęp z internetu przez serwer pośredniczący (SaaS)", () => {
     expect(JSON.parse(serverComputer.body).error).toBe("NOT_AVAILABLE_IN_BROWSER");
     // The admin on the server computer itself still reaches it (no proxy in between).
     expect((await call(port, "/", {})).status).toBe(200);
+  });
+});
+
+describe("serwer w kontenerze (dostęp ustalony zmiennymi)", () => {
+  it("PROXY od startu; pierwszy administrator tylko z tego komputera; dostępu nie zmienia panel", async () => {
+    const before = process.env.LEX_PUBLIC_BASE_URL;
+    process.env.LEX_PUBLIC_BASE_URL = "https://lex.kancelaria.example";
+    try {
+      const { access, serverMode } = await fixture({ forceEnv: "on", networkForceEnv: "proxy" });
+      expect(access.networkAccess).toBe("PROXY");
+      const port = access.listeningPort;
+      const body = { loginName: "admin", displayName: "Admin", password: ADMIN_PASSWORD };
+      // The first visitor through the server in front cannot take the administrator's account.
+      const stranger = await call(port, "/api/auth/bootstrap", { method: "POST", host: "lex.kancelaria.example", headers: { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" }, body });
+      expect(stranger.status).toBe(403);
+      expect(JSON.parse(stranger.body).error).toBe("NOT_AVAILABLE_IN_BROWSER");
+      const token = await adminToken(port);
+      const changed = await call(port, "/api/server-mode/network", { method: "PUT", headers: { authorization: `Bearer ${token}` }, body: { mode: "LOCAL" } });
+      expect(JSON.parse(changed.body).error).toBe("NETWORK_ACCESS_FORCED");
+      expect(serverMode.networkAccess()).toBe("PROXY");
+    } finally {
+      if (before === undefined) delete process.env.LEX_PUBLIC_BASE_URL;
+      else process.env.LEX_PUBLIC_BASE_URL = before;
+    }
+  });
+
+  it("konto admin z pierwszym hasłem (admin) tylko z tego komputera", async () => {
+    const before = process.env.LEX_PUBLIC_BASE_URL;
+    process.env.LEX_PUBLIC_BASE_URL = "https://lex.kancelaria.example";
+    try {
+      const { access, auth } = await fixture({ forceEnv: "on", networkForceEnv: "PROXY" });
+      // As at the first start (http/server.ts): the account admin/admin waiting for its own password.
+      await auth.bootstrap({ loginName: "admin", displayName: "Administrator", password: "admin", passwordSetupPending: true });
+      const port = access.listeningPort;
+      const body = { loginName: " Admin ", password: "admin" };
+      const stranger = await call(port, "/api/auth/login", { method: "POST", host: "lex.kancelaria.example", headers: { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" }, body });
+      expect(stranger.status).toBe(403);
+      expect(JSON.parse(stranger.body).error).toBe("TEMPORARY_ADMIN_LOCAL_ONLY");
+      const here = await call(port, "/api/auth/login", { method: "POST", body });
+      expect(here.status).toBe(200);
+      const token = String(JSON.parse(here.body).sessionToken);
+      const changed = await call(port, "/api/auth/password", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: { currentPassword: "admin", newPassword: ADMIN_PASSWORD } });
+      expect(changed.status).toBe(200);
+      // Its own password set: the administrator signs in from the internet as anyone else.
+      const later = await call(port, "/api/auth/login", { method: "POST", host: "lex.kancelaria.example", headers: { "x-forwarded-for": "203.0.113.9", "x-forwarded-proto": "https" }, body: { loginName: "admin", password: ADMIN_PASSWORD } });
+      expect(later.status).toBe(200);
+    } finally {
+      if (before === undefined) delete process.env.LEX_PUBLIC_BASE_URL;
+      else process.env.LEX_PUBLIC_BASE_URL = before;
+    }
+  });
+
+  it("PROXY bez publicznego adresu https: nikt z zewnątrz nie wchodzi", async () => {
+    const before = process.env.LEX_PUBLIC_BASE_URL;
+    delete process.env.LEX_PUBLIC_BASE_URL;
+    try {
+      const { access } = await fixture({ forceEnv: "on", networkForceEnv: "PROXY" });
+      expect(access.networkAccess).toBe("LOCAL");
+    } finally {
+      if (before !== undefined) process.env.LEX_PUBLIC_BASE_URL = before;
+    }
   });
 });
 

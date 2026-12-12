@@ -394,7 +394,11 @@ export async function startLocalServer(options) {
     transcriptionAcceleration.modelInstalled = () => transcriptionModel.installed();
     // Server mode (off by default; LEX_SERVER_MODE_FORCE=on|off fixes it for a container).
     const serverModeDir = path.join(caseFileStore.rootDir, "server");
-    const serverMode = new ServerModeService(new ServerModeStore(serverModeDir), new ServerSecretBox({ keyPath: path.join(serverModeDir, "secret.key"), envKey: process.env.LEX_SERVER_SECRET_KEY }), authService, { forceEnv: process.env.LEX_SERVER_MODE_FORCE });
+    const serverMode = new ServerModeService(new ServerModeStore(serverModeDir), new ServerSecretBox({ keyPath: path.join(serverModeDir, "secret.key"), envKey: process.env.LEX_SERVER_SECRET_KEY }), authService, { forceEnv: process.env.LEX_SERVER_MODE_FORCE, networkForceEnv: process.env.LEX_NETWORK_ACCESS_FORCE });
+    // A container fixed to PROXY without its public https:// name: nobody is let in from outside, said at start.
+    if (process.env.LEX_NETWORK_ACCESS_FORCE?.trim().toUpperCase() === "PROXY" && serverMode.networkAccess() !== "PROXY") {
+        process.stderr.write("LEX_NETWORK_ACCESS_FORCE:PROXY_INACTIVE: server mode off or LEX_PUBLIC_BASE_URL not https://name\n");
+    }
     // Server mode: the admin's global API keys for every account.
     // RAG of the acts (core law): the chosen jurisdiction on a desktop, every jurisdiction in server mode.
     setCoreLawScope(() => (serverMode.isEnabled() ? "all" : "active"));
