@@ -4,7 +4,7 @@ import { fitInstructions } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
 import { createHash } from "node:crypto";
 import { checkpointFindingsPrompt, draftPrompt, FINDINGS_MESSAGE_OPEN } from "./process-pleading-draft.js";
-import { rewriteRejection } from "./answer-corrections.js";
+import { applySupplement, rewriteRejection, SUPPLEMENT_FORM } from "./answer-corrections.js";
 import { PROCESS_PLEADING_CHECKPOINTS } from "./process-pleading-state.js";
 import { WAIT_FOR_USER_CHECKPOINT_INSTRUCTION, WAIT_FOR_USER_INSTRUCTION, WAIT_FOR_USER_MARKER, waitsForUser } from "./workflow-wait.js";
 import { CHRONOLOGY_CHECKPOINT_SECTIONS, CONTRACT_CHECKPOINT_EXCERPTS, CONTRACT_CHECKPOINT_SECTIONS, COURT_CHECKPOINT_SECTIONS, ORDERED_CHECKPOINT_SECTIONS, markdownSection } from "./checkpoint-skill-sections.js";
@@ -21,7 +21,7 @@ import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
 import { CHECKPOINT_BUDGET_CHARS } from "./process-checkpoint-contract.js";
-import { CHECKPOINT_CORRECTION_ROUNDS, checkpointCorrectionPrompt, checkpointModuleNames, courtCheckpointGaps, witnessTestimonyCase, checkpointOwned, checkpointPrompt, evaluateCheckpointOutput, loadCheckpointResources } from "./process-checkpoint-contract.js";
+import { CHECKPOINT_CORRECTION_ROUNDS, checkpointCorrectionPrompt, correctableMissing, checkpointModuleNames, courtCheckpointGaps, witnessTestimonyCase, checkpointOwned, checkpointPrompt, evaluateCheckpointOutput, loadCheckpointResources } from "./process-checkpoint-contract.js";
 import path from "node:path";
 import { knowledgeMapPrompt } from "./knowledge-map.js";
 import { CORE_LEGAL_RESOURCES, LegalSession } from "./legal-session.js";
@@ -1476,7 +1476,7 @@ export class LexExecutionEngine {
                 let remaining = first.missing;
                 // Up to CHECKPOINT_CORRECTION_ROUNDS rounds, each on the best answer so far; a round is taken
                 // only when it shortens the list (one round left the step open in live runs).
-                for (let round = 0; round < CHECKPOINT_CORRECTION_ROUNDS && remaining.length; round++) {
+                for (let round = 0; round < CHECKPOINT_CORRECTION_ROUNDS && correctableMissing(remaining).length; round++) {
                     try {
                         const corrected = await this.providers.stream(args.provider, {
                             model: args.model,
@@ -1487,17 +1487,20 @@ export class LexExecutionEngine {
                                 ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
                                 { role: "user", content: effectiveQuery },
                                 { role: "assistant", content: output },
-                                { role: "user", content: checkpointCorrectionPrompt(checkpoint, remaining) }
+                                { role: "user", content: checkpointCorrectionPrompt(checkpoint, correctableMissing(remaining)) }
                             ],
                             accountEffort: "medium",
                             reasoning: "none"
                         });
-                        const text = corrected.fullText.trim();
-                        if (!text)
+                        const reply = corrected.fullText.trim();
+                        if (!reply)
                             continue;
+                        // Only the missing parts and point edits come back; the application puts them in place.
+                        const supplemented = applySupplement(output, reply);
+                        const text = supplemented.text;
                         const next = evaluateCheckpointOutput(checkpoint, text, caseFacts);
-                        // A rewrite that lost the report (a preamble, a shortened text) is not taken (answer-corrections.ts).
-                        if (next.missing.length < remaining.length && !rewriteRejection(output, text)) {
+                        // A full rewrite (the form ignored) that lost the report is not taken (answer-corrections.ts).
+                        if (next.missing.length < remaining.length && !(supplemented.rewritten && rewriteRejection(output, text))) {
                             output = text;
                             remaining = next.missing;
                         }
@@ -1529,15 +1532,17 @@ export class LexExecutionEngine {
                                 role: "user",
                                 content: [
                                     `Wiadomość kroku ${checkpoint} nie zawiera elementów, których wymaga skill analiza-sadowa-v6 (aplikacja): ${gaps.join("; ")}.`,
-                                    "Podaj pełną wiadomość ponownie, z tą samą treścią, uzupełnioną o brakujące elementy w formacie skilla. Nie przechodź do następnego przejścia."
+                                    `Dopisz tylko brakujące elementy w formacie skilla.\n${SUPPLEMENT_FORM}\nNie przechodź do następnego przejścia.`
                                 ].join("\n")
                             }
                         ],
                         accountEffort: "medium",
                         reasoning: "none"
                     });
-                    const text = corrected.fullText.trim();
-                    if (text && !rewriteRejection(output, text)) {
+                    const reply = corrected.fullText.trim();
+                    const supplemented = reply ? applySupplement(output, reply) : null;
+                    const text = supplemented?.text ?? "";
+                    if (supplemented && !(supplemented.rewritten && rewriteRejection(output, text))) {
                         const after = courtCheckpointGaps(checkpoint, text);
                         if (after.length < gaps.length) {
                             output = text;
@@ -1573,15 +1578,17 @@ export class LexExecutionEngine {
                                 role: "user",
                                 content: [
                                     `Wiadomość kroku ${checkpoint} nie zawiera elementów, których wymaga skill ${skill} (aplikacja): ${gaps.join("; ")}.`,
-                                    "Podaj pełną wiadomość ponownie, z tą samą treścią, uzupełnioną o brakujące elementy w formacie skilla. Nie przechodź do następnego kroku."
+                                    `Dopisz tylko brakujące elementy w formacie skilla.\n${SUPPLEMENT_FORM}\nNie przechodź do następnego kroku.`
                                 ].join("\n")
                             }
                         ],
                         accountEffort: "medium",
                         reasoning: "none"
                     });
-                    const text = corrected.fullText.trim();
-                    if (text && !rewriteRejection(output, text)) {
+                    const reply = corrected.fullText.trim();
+                    const supplemented = reply ? applySupplement(output, reply) : null;
+                    const text = supplemented?.text ?? "";
+                    if (supplemented && !(supplemented.rewritten && rewriteRejection(output, text))) {
                         const after = orderedCheckpointGaps(workflowId, checkpoint, text);
                         if (after.length < gaps.length) {
                             output = text;

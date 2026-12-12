@@ -98,3 +98,29 @@ describe("a checkpoint left open: the notice for the user", () => {
     expect(checkpointBlockedNotice("CP-1a", [])).toContain("nie przeszła kontroli struktury etapu");
   });
 });
+
+describe("a completing round sends only what is missing", () => {
+  it("asks for point edits and a supplement, not the answer again; a user's decision is not asked", async () => {
+    const { checkpointCorrectionPrompt, correctableMissing } = await import("../src/process-checkpoint-contract.js");
+    const prompt = checkpointCorrectionPrompt("CP-ATAK", ["W2_IZOLACJA_DZ.U.", "RAPORT_D_W2.4"]);
+    expect(prompt).toContain("NIE przepisuj odpowiedzi");
+    expect(prompt).toMatch(/Do zmiany w tym, co już jest \(wiersze JSON\):\n- W2_IZOLACJA_DZ\.U\./);
+    expect(prompt).toMatch(/Do dopisania \(pod === DOPISEK ===\):\n- RAPORT_D_W2\.4/);
+    expect(prompt).not.toContain("Podaj pełną odpowiedź");
+    expect(correctableMissing(["PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA", "RAPORT_CP-PRE-W2"])).toEqual(["RAPORT_CP-PRE-W2"]);
+  });
+
+  it("puts the reply in place: edits applied, the supplement appended, a full rewrite recognised", async () => {
+    const { applySupplement } = await import("../src/answer-corrections.js");
+    const answer = "RAPORT A: atak strony przeciwnej, art. 6 KC (Dz.U. 2024 poz. 1061).\nWniosek: przygotować obronę.";
+    const reply = '{"bylo": " (Dz.U. 2024 poz. 1061)", "ma_byc": ""}\n=== DOPISEK ===\nRAPORT D: przewidywane zarzuty.';
+    const done = applySupplement(answer, reply);
+    expect(done).toMatchObject({ rewritten: false, applied: 1, added: true });
+    expect(done.text).not.toContain("Dz.U.");
+    expect(done.text.endsWith("RAPORT D: przewidywane zarzuty.")).toBe(true);
+    expect(done.text).toContain("Wniosek: przygotować obronę.");
+    expect(applySupplement(answer, "RAPORT D: krótko.").text).toBe(`${answer}\n\nRAPORT D: krótko.`);
+    const rewrite = `${answer}\nRAPORT D: zarzuty.`;
+    expect(applySupplement(answer, rewrite)).toMatchObject({ rewritten: true, text: rewrite });
+  });
+});

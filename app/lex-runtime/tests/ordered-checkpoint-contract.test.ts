@@ -56,9 +56,10 @@ describe("the step messages of the evidence and witness skills (task 03)", () =>
     expect(gate?.status).toBe("OK");
   }, 120_000);
 
-  it("a shortened rewrite is not taken: the first message stays", async () => {
+  it("a short reply is the supplement: the first message stays whole and the missing parts are added", async () => {
     const { result, gate } = await run([partial, "LUKI DOWODOWE. CHRONOLOGIA."]);
     expect(result.answer).toContain("Świadek koordynował pracę zespołu od marca");
-    expect(gate?.status).toBe("BLOCKED");
+    expect(result.answer).toContain("LUKI DOWODOWE. CHRONOLOGIA.");
+    expect(gate?.status).toBe("OK");
   }, 120_000);
 });

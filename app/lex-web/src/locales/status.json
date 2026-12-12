@@ -7260,13 +7260,13 @@
   },
   {
    "component": "ServerAdminPanel",
-   "translatable": 111,
+   "translatable": 116,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 109,
     "da": 109,
     "de": 109,
-    "en": 111,
+    "en": 116,
     "es": 109,
     "et": 109,
     "fi": 109,

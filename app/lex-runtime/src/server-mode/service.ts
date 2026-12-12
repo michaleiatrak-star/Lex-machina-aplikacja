@@ -80,7 +80,9 @@ export type SmtpSettingsView = {
 
 // Dostęp przez przeglądarkę: LOCAL — tylko z tego komputera (127.0.0.1, domyślnie),
 // NETWORK — także z sieci, z zabezpieczeniami (tylko w trybie serwerowym).
-export type NetworkAccess = "LOCAL" | "NETWORK";
+// PROXY: from the internet through a server in front on this computer (reverse proxy with the
+// firm's certificate); the application listens on 127.0.0.1 only.
+export type NetworkAccess = "LOCAL" | "NETWORK" | "PROXY";
 // Strona w przeglądarce: HTTPS (domyślnie) albo HTTP.
 export type BrowserProtocol = "HTTPS" | "HTTP";
 
@@ -187,7 +189,8 @@ export class ServerModeService implements ModelCallGuard {
   }
 
   networkAccess(): NetworkAccess {
-    return this.isEnabled() && this.store.getSetting("network_access") === "NETWORK" ? "NETWORK" : "LOCAL";
+    const stored = this.store.getSetting("network_access");
+    return this.isEnabled() && (stored === "NETWORK" || stored === "PROXY") ? stored : "LOCAL";
   }
 
   browserProtocol(): BrowserProtocol {
@@ -202,7 +205,9 @@ export class ServerModeService implements ModelCallGuard {
 
   setNetworkAccess(actor: AuthenticatedContext, mode: NetworkAccess): ServerSettingsView {
     requireAdmin(actor);
-    if (mode === "NETWORK" && !this.isEnabled()) throw new ServerModeError("SERVER_MODE_REQUIRED", 409);
+    if (mode !== "LOCAL" && !this.isEnabled()) throw new ServerModeError("SERVER_MODE_REQUIRED", 409);
+    // Behind the server in front the application answers only to its public https:// name.
+    if (mode === "PROXY" && !/^https:\/\/[^/\s]+$/u.test(this.publicBaseUrl())) throw new ServerModeError("PUBLIC_URL_REQUIRED", 409);
     this.store.setSetting("network_access", mode);
     return this.settings(actor);
   }
@@ -216,6 +221,11 @@ export class ServerModeService implements ModelCallGuard {
 
   private publicBaseUrl(): string {
     return this.store.getSetting("public_base_url") ?? process.env.LEX_PUBLIC_BASE_URL?.trim() ?? "";
+  }
+
+  /** The application's public address (the admin's setting, else LEX_PUBLIC_BASE_URL): its name is allowed from the network. */
+  publicAddress(): string {
+    return this.publicBaseUrl();
   }
 
   mailConfigured(): boolean {

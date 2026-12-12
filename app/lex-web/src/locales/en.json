@@ -3877,5 +3877,10 @@
  "Temat": "Topic",
  "Cecha": "Attribute",
  "(różnica)": "(difference)",
- "Uzupełnia się przy każdej pracy na dokumentach sprawy.": "Filled in with every piece of work on the case documents."
+ "Uzupełnia się przy każdej pracy na dokumentach sprawy.": "Filled in with every piece of work on the case documents.",
+ "Dostęp z internetu wymaga adresu aplikacji zaczynającego się od https:// (pole „Adres aplikacji” niżej).": "Internet access needs an application address starting with https:// (the “Application address” field below).",
+ "W dostępie z internetu strona działa tylko przez serwer pośredniczący, pod adresem aplikacji.": "With internet access the page works only through the reverse proxy, at the application address.",
+ "Z internetu (przez serwer pośredniczący)": "From the internet (through a reverse proxy)",
+ "Dla usługi w internecie: serwer pośredniczący na tym komputerze (np. Caddy albo nginx) ma certyfikat dla adresu aplikacji i przekazuje ruch na {address} z nagłówkami Host, X-Forwarded-For i X-Forwarded-Proto. Aplikacja odpowiada tylko pod adresem aplikacji, bez funkcji komputera serwera, z limitem logowań dla każdej osoby. Wymaga trybu serwerowego i adresu aplikacji https://.": "For an internet service: a reverse proxy on this computer (e.g. Caddy or nginx) holds the certificate for the application address and forwards traffic to {address} with the Host, X-Forwarded-For and X-Forwarded-Proto headers. The application answers only at the application address, without the server computer's functions, with a login limit per person. Requires server mode and an https:// application address.",
+ "Dostęp z internetu przez serwer pośredniczący włączony.": "Internet access through the reverse proxy enabled."
 }

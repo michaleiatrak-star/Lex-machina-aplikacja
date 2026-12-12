@@ -111,7 +111,8 @@ export class ServerModeService {
         return this.settings(actor);
     }
     networkAccess() {
-        return this.isEnabled() && this.store.getSetting("network_access") === "NETWORK" ? "NETWORK" : "LOCAL";
+        const stored = this.store.getSetting("network_access");
+        return this.isEnabled() && (stored === "NETWORK" || stored === "PROXY") ? stored : "LOCAL";
     }
     browserProtocol() {
         return this.store.getSetting("browser_protocol") === "HTTP" ? "HTTP" : "HTTPS";
@@ -123,8 +124,11 @@ export class ServerModeService {
     }
     setNetworkAccess(actor, mode) {
         requireAdmin(actor);
-        if (mode === "NETWORK" && !this.isEnabled())
+        if (mode !== "LOCAL" && !this.isEnabled())
             throw new ServerModeError("SERVER_MODE_REQUIRED", 409);
+        // Behind the server in front the application answers only to its public https:// name.
+        if (mode === "PROXY" && !/^https:\/\/[^/\s]+$/u.test(this.publicBaseUrl()))
+            throw new ServerModeError("PUBLIC_URL_REQUIRED", 409);
         this.store.setSetting("network_access", mode);
         return this.settings(actor);
     }
@@ -135,6 +139,10 @@ export class ServerModeService {
     }
     publicBaseUrl() {
         return this.store.getSetting("public_base_url") ?? process.env.LEX_PUBLIC_BASE_URL?.trim() ?? "";
+    }
+    /** The application's public address (the admin's setting, else LEX_PUBLIC_BASE_URL): its name is allowed from the network. */
+    publicAddress() {
+        return this.publicBaseUrl();
     }
     mailConfigured() {
         const smtp = this.storedSmtp();

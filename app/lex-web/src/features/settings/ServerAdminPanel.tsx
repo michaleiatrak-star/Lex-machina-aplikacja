@@ -69,6 +69,8 @@ function failureText(failure: unknown): string {
     NETWORK_CHANGE_LOCAL_ONLY: t("Dostęp z sieci zmienia się tylko na komputerze serwera (http://127.0.0.1)."),
     HTTPS_REQUIRED_FOR_NETWORK: t("Dostęp z sieci działa tylko z HTTPS."),
     TEMPORARY_ADMIN_PASSWORD: t("Najpierw zmień tymczasowe hasło administratora (admin/admin)."),
+    PUBLIC_URL_REQUIRED: t("Dostęp z internetu wymaga adresu aplikacji zaczynającego się od https:// (pole „Adres aplikacji” niżej)."),
+    PROXY_REQUIRED: t("W dostępie z internetu strona działa tylko przez serwer pośredniczący, pod adresem aplikacji."),
     BROWSER_ACCESS_UNAVAILABLE: t("Strona aplikacji nie nasłuchuje (port zajęty albo wyłączony).")
   };
   return known[failure.code] ?? failure.code;
@@ -206,6 +208,13 @@ export function ServerAdminPanel({ onModeChanged, currentUserId = "" }: { onMode
                 "NETWORK",
                 t("Z sieci"),
                 t("Także z innych komputerów, tylko przez HTTPS: adresy IP serwera i nazwy wskazane przez administratora, ta sama strona, bez funkcji komputera serwera, limit logowań. Wymaga trybu serwerowego.")
+              ],
+              [
+                "PROXY",
+                t("Z internetu (przez serwer pośredniczący)"),
+                t("Dla usługi w internecie: serwer pośredniczący na tym komputerze (np. Caddy albo nginx) ma certyfikat dla adresu aplikacji i przekazuje ruch na {address} z nagłówkami Host, X-Forwarded-For i X-Forwarded-Proto. Aplikacja odpowiada tylko pod adresem aplikacji, bez funkcji komputera serwera, z limitem logowań dla każdej osoby. Wymaga trybu serwerowego i adresu aplikacji https://.", {
+                  address: `${settings.browser?.protocol ?? "http"}://127.0.0.1:${settings.browser?.port ?? 4317}`
+                })
               ]
             ] as Array<[NetworkAccess, string, string]>
           ).map(([mode, label, help]) => (
@@ -214,13 +223,13 @@ export function ServerAdminPanel({ onModeChanged, currentUserId = "" }: { onMode
                 type="radio"
                 name="lex-network-access"
                 checked={settings.networkAccess === mode}
-                disabled={mode === "NETWORK" && !settings.serverMode}
+                disabled={mode !== "LOCAL" && !settings.serverMode}
                 onChange={() => {
                   void run(async () => {
                     await setServerNetworkAccess(mode);
                     // Serwer nasłuchuje od nowa; chwila na zamknięcie połączeń.
                     await new Promise((resolve) => window.setTimeout(resolve, 600));
-                  }, mode === "NETWORK" ? t("Dostęp z sieci włączony.") : t("Dostęp tylko z tego komputera."));
+                  }, mode === "NETWORK" ? t("Dostęp z sieci włączony.") : mode === "PROXY" ? t("Dostęp z internetu przez serwer pośredniczący włączony.") : t("Dostęp tylko z tego komputera."));
                 }}
               />
               <span>

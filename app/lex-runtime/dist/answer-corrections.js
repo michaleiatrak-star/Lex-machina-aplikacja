@@ -180,6 +180,41 @@ export const POINT_EDITS_FORM = [
     '{"bylo": "fragment odpowiedzi skopiowany dosłownie, z jednego akapitu, tak krótki, jak się da, ale jednoznaczny", "ma_byc": "nowe brzmienie tego fragmentu (pusty tekst = usunięcie)"}',
     "Jeden obiekt na każde miejsce do poprawy; nic poza wierszami JSON."
 ].join("\n");
+// A checkpoint's completing round (2026-12-12, user: "nie tracić zbytnio tokenów na rundy poprawcze"):
+// the model sends only what is missing and point edits, never the whole answer again (CP-1a ran
+// 30k characters, two rounds rewrote it twice). The application puts the parts in place.
+export const SUPPLEMENT_MARKER = "=== DOPISEK ===";
+export const SUPPLEMENT_FORM = [
+    "FORMA: NIE przepisuj odpowiedzi. Zwróć WYŁĄCZNIE:",
+    '1. tylko gdy trzeba zmienić lub usunąć coś, co już jest w odpowiedzi: wiersze JSON, jeden obiekt w wierszu: {"bylo": "fragment skopiowany dosłownie, krótki, ale jednoznaczny", "ma_byc": "nowe brzmienie (pusty tekst = usunięcie)"};',
+    `2. potem wiersz ${SUPPLEMENT_MARKER} i pod nim tylko brakujące elementy, jako nowe sekcje w formacie skilla.`,
+    "Nic poza tym: bez powtarzania treści, która już jest, bez wstępu i podsumowania."
+].join("\n");
+/**
+ * The answer with a completing round's reply put in place: point edits applied, the supplement
+ * appended. A reply that ignored the form and wrote the answer again is taken as a rewrite
+ * (`rewritten`: the caller checks it as before).
+ */
+export function applySupplement(answer, reply) {
+    const trimmed = reply.trim();
+    const at = trimmed.indexOf(SUPPLEMENT_MARKER);
+    const editsPart = at >= 0 ? trimmed.slice(0, at) : trimmed;
+    const addition = at >= 0 ? trimmed.slice(at + SUPPLEMENT_MARKER.length).trim() : "";
+    const jsonLines = editsPart.split("\n").some((line) => /^\s*[-*]?\s*\{.*"bylo"/u.test(line));
+    if (at < 0 && !jsonLines) {
+        // No form: a long reply is the answer written again; a short one is the supplement alone.
+        if (trimmed.length >= answer.length * 0.6)
+            return { text: trimmed, rewritten: true, applied: 0, added: false };
+        return { text: trimmed ? `${answer.trimEnd()}\n\n${trimmed}` : answer, rewritten: false, applied: 0, added: Boolean(trimmed) };
+    }
+    const edited = jsonLines ? applyPointEdits(answer, editsPart) : { text: answer, applied: 0, skipped: 0 };
+    return {
+        text: addition ? `${edited.text.trimEnd()}\n\n${addition}` : edited.text,
+        rewritten: false,
+        applied: edited.applied,
+        added: Boolean(addition)
+    };
+}
 /** The answer with the model's point edits applied; edits whose fragment is not found once are skipped. */
 export function applyPointEdits(answer, reply) {
     let text = answer;

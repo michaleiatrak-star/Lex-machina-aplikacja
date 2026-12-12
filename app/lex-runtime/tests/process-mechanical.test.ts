@@ -352,8 +352,9 @@ describe("a checkpoint answer missing its contract elements", () => {
     const corrections: string[] = [];
     const providers = new ProviderRegistry();
     const first = "Rama faktów: strony, roszczenie 48 000 zł, wezwanie do zapłaty z 2 marca 2026.";
-    const second = "[CP-1a] Rama faktów: strony, roszczenie 48 000 zł, wezwanie do zapłaty z 2 marca 2026.";
-    const third = `${second}\nRaport ET-4: zatwierdzone: zapłata 48 000 zł; wyeliminowane: brak.`;
+    // Only the missing parts come back (no rewrite of the answer): the application appends them.
+    const second = "=== DOPISEK ===\n[CP-1a] Raport etapu: rama faktów zakończona.";
+    const third = "=== DOPISEK ===\nRaport ET-4: zatwierdzone: zapłata 48 000 zł; wyeliminowane: brak.";
     providers.register({
       id: "openai",
       label: "mechanical",
@@ -381,6 +382,11 @@ describe("a checkpoint answer missing its contract elements", () => {
     // The second round asks only for what the first left out.
     expect(corrections[1]).not.toContain("RAPORT_CP-1a");
     expect(corrections[1]).toContain("ET-4");
-    expect(result.answer ?? "").toContain("Raport ET-4");
+    expect(corrections[0]).toContain("NIE przepisuj odpowiedzi");
+    const answer = result.answer ?? "";
+    expect(answer).toContain(first);
+    expect(answer).toContain("[CP-1a] Raport etapu: rama faktów zakończona.");
+    expect(answer).toContain("Raport ET-4");
+    expect(answer).not.toContain("=== DOPISEK ===");
   }, 120_000);
 });

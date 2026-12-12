@@ -22,6 +22,29 @@ export function isLoopbackAddress(address) {
     const plain = address.startsWith("::ffff:") ? address.slice(7) : address;
     return plain === "::1" || /^127\./.test(plain);
 }
+/**
+ * An HTTP message passed on by a server in front (reverse proxy) on this computer: it comes from
+ * 127.0.0.1, but from a person on the network or the internet. Such a message is never "from this
+ * computer" (before: a proxy's message counted as local and opened the server computer's functions).
+ */
+export function forwardedMessage(req) {
+    if (!isLoopbackAddress(req.socket.remoteAddress))
+        return false;
+    const headers = req.headers ?? {};
+    if (headers["x-forwarded-for"] || headers["x-forwarded-host"] || headers["x-forwarded-proto"] || headers.forwarded)
+        return true;
+    const host = hostName(typeof headers.host === "string" ? headers.host : undefined);
+    return Boolean(host) && !LOOPBACK_HOSTS.has(host);
+}
+/** From this computer itself: the loopback address and no server in front. */
+export function fromThisComputer(req) {
+    return isLoopbackAddress(req.socket.remoteAddress) && !forwardedMessage(req);
+}
+const FORWARDED_CLIENT = Symbol.for("lex.forwardedClient");
+/** The person's address given by the server in front (PROXY access only): for the login limit. */
+export function forwardedClientIp(req) {
+    return req[FORWARDED_CLIENT];
+}
 function hostName(hostHeader) {
     if (!hostHeader)
         return "";
@@ -135,6 +158,11 @@ export class BrowserAccess {
         return (req, res) => {
             const pathname = (req.url ?? "/").split("?")[0] ?? "/";
             const local = isLoopbackAddress(req.socket.remoteAddress);
+            // Behind the server in front the connection to the person is HTTPS already (its certificate).
+            if (local && this.mode === "PROXY" && forwardedMessage(req) && String(req.headers["x-forwarded-proto"] ?? "").split(",")[0]?.trim() === "https") {
+                serve(req, res);
+                return;
+            }
             if (local && (pathname === "/health" || pathname.startsWith("/api/") || pathname.startsWith("/oauth/"))) {
                 serve(req, res);
                 return;
@@ -198,13 +226,14 @@ export class BrowserAccess {
     }
     async start(mode = "LOCAL") {
         try {
+            // PROXY: only the server in front on this computer reaches the port.
             this.server = await this.listen(mode === "NETWORK" ? "0.0.0.0" : this.localHost);
             this.mode = mode;
             this.state = "LISTENING";
             this.error = undefined;
         }
         catch (error) {
-            if (mode === "NETWORK") {
+            if (mode !== "LOCAL") {
                 await this.start("LOCAL");
                 return;
             }
@@ -232,6 +261,9 @@ export class BrowserAccess {
             return [];
         const loopback = this.localHost.includes(":") ? `[${this.localHost}]` : this.localHost;
         const list = [`${this.protocol}://${loopback}:${this.port}`];
+        const base = this.publicBaseUrl().trim();
+        if (this.mode === "PROXY" && base)
+            list.push(base);
         if (this.mode === "NETWORK") {
             for (const entries of Object.values(os.networkInterfaces())) {
                 for (const entry of entries ?? []) {
@@ -254,14 +286,19 @@ export class BrowserAccess {
                 next();
                 return;
             }
-            const local = isLoopbackAddress(req.socket.remoteAddress);
+            const forwarded = forwardedMessage(req);
+            const local = isLoopbackAddress(req.socket.remoteAddress) && !forwarded;
             const host = hostName(req.get("host"));
-            if (!local && this.mode !== "NETWORK") {
-                res.status(403).json({ error: "NETWORK_ACCESS_DISABLED" });
+            // From the network: directly (NETWORK) or through the server in front on this computer (PROXY).
+            const reachable = local || this.mode === "NETWORK" || (this.mode === "PROXY" && forwarded);
+            if (!reachable) {
+                res.status(403).json({ error: this.mode === "PROXY" ? "PROXY_REQUIRED" : "NETWORK_ACCESS_DISABLED" });
                 return;
             }
-            const hostAllowed = LOOPBACK_HOSTS.has(host) ||
-                (this.mode === "NETWORK" && (isIpLiteral(host) || allowedHostNames(this.publicBaseUrl).has(host)));
+            const hostAllowed = (local && LOOPBACK_HOSTS.has(host)) ||
+                (this.mode === "NETWORK" && (LOOPBACK_HOSTS.has(host) || isIpLiteral(host) || allowedHostNames(this.publicBaseUrl).has(host))) ||
+                // Behind the server in front: only the application's public name (and LEX_ALLOWED_HOSTS).
+                (this.mode === "PROXY" && forwarded && allowedHostNames(this.publicBaseUrl).has(host));
             if (!hostAllowed) {
                 res.status(403).json({ error: "HOST_NOT_ALLOWED" });
                 return;
@@ -269,6 +306,14 @@ export class BrowserAccess {
             if (DESKTOP_WINDOW_ONLY.some((rule) => rule.test(req.path)) || (!local && localOnlyRoute(req))) {
                 res.status(403).json({ error: "NOT_AVAILABLE_IN_BROWSER" });
                 return;
+            }
+            if (this.mode === "PROXY" && forwarded) {
+                const client = req.get("x-forwarded-for")?.split(",")[0]?.trim();
+                if (client)
+                    req[FORWARDED_CLIENT] = client;
+                // The browser keeps to HTTPS for this name (the server in front holds the certificate).
+                if (String(req.get("x-forwarded-proto") ?? "").split(",")[0]?.trim() === "https")
+                    res.set("Strict-Transport-Security", "max-age=31536000");
             }
             const origin = req.get("origin");
             if (origin) {

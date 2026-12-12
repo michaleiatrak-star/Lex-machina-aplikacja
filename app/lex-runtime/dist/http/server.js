@@ -679,7 +679,9 @@ export async function startLocalServer(options) {
     // 0 wyłącza); bez aplikacji desktop główny nasłuch serwera.
     const desktop = Boolean(process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN?.trim());
     const browserPortSetting = Number(process.env.LEX_BROWSER_PORT ?? DEFAULT_BROWSER_PORT);
-    const browserAccess = new BrowserAccess(app, desktop ? (Number.isInteger(browserPortSetting) && browserPortSetting > 0 && browserPortSetting <= 65535 ? browserPortSetting : 0) : port, () => process.env.LEX_PUBLIC_BASE_URL?.trim() ?? "", host, () => {
+    const browserAccess = new BrowserAccess(app, desktop ? (Number.isInteger(browserPortSetting) && browserPortSetting > 0 && browserPortSetting <= 65535 ? browserPortSetting : 0) : port, 
+    // The admin's "Adres aplikacji" (before: only LEX_PUBLIC_BASE_URL, so the setting did not open the name).
+    () => serverMode.publicAddress(), host, () => {
         if (serverMode.browserProtocol() !== "HTTPS")
             return undefined;
         const extra = (process.env.LEX_ALLOWED_HOSTS ?? "").split(",");

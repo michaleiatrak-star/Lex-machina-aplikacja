@@ -74,7 +74,7 @@ async function fixture() {
   fs.writeFileSync(path.join(web, "app.js"), "console.log('lex')");
 
   const app = express();
-  const access = new BrowserAccess(app, 0);
+  const access = new BrowserAccess(app, 0, () => serverMode.publicAddress());
   accesses.push(access);
   app.use(access.guard(localOnlyRoute));
   app.use(express.json());
@@ -151,7 +151,8 @@ describe("aplikacja w przeglądarce", () => {
     for (const host of ["zly.example:80", `10.9.8.7:${access.listeningPort}`]) {
       const response = await call(access.listeningPort, "/", { host });
       expect(response.status).toBe(403);
-      expect(JSON.parse(response.body).error).toBe("HOST_NOT_ALLOWED");
+      // A foreign name on the loopback address is a message passed on from the network: refused as such.
+      expect(JSON.parse(response.body).error).toBe("NETWORK_ACCESS_DISABLED");
     }
     const managed = await call(access.listeningPort, "/api/auth/bootstrap-managed", { method: "POST", body: {} });
     expect(JSON.parse(managed.body).error).toBe("NOT_AVAILABLE_IN_BROWSER");
@@ -172,7 +173,9 @@ describe("aplikacja w przeglądarce", () => {
       headers: { ...auth, "x-forwarded-for": "203.0.113.5" },
       body: { mode: "NETWORK" }
     });
-    expect(JSON.parse(proxied.body).error).toBe("NETWORK_CHANGE_LOCAL_ONLY");
+    // Passed on by a server in front: not this computer (refused before the route in local access).
+    expect(proxied.status).toBe(403);
+    expect(["NETWORK_ACCESS_DISABLED", "NETWORK_CHANGE_LOCAL_ONLY"]).toContain(JSON.parse(proxied.body).error);
 
     const opened = await call(port, "/api/server-mode/network", { method: "PUT", headers: auth, body: { mode: "NETWORK" } });
     expect(opened.status).toBe(200);
@@ -231,6 +234,53 @@ describe("aplikacja w przeglądarce", () => {
     expect(run("/api/provider-accounts/status").body).toEqual({ error: "NOT_AVAILABLE_IN_BROWSER" });
     expect(isLoopbackAddress("::ffff:127.0.0.1")).toBe(true);
     expect(isLoopbackAddress("192.168.1.20")).toBe(false);
+  });
+});
+
+describe("dostęp z internetu przez serwer pośredniczący (SaaS)", () => {
+  it("wiadomość przekazana przez serwer na tym komputerze nigdy nie jest lokalna, także w trybie lokalnym", async () => {
+    const { access } = await fixture();
+    const port = access.listeningPort;
+    // Before: a proxy on this computer passing a person's request counted as "this computer".
+    const proxied = await call(port, "/api/provider-accounts/status", { headers: { "x-forwarded-for": "203.0.113.9" } });
+    expect(proxied.status).toBe(403);
+    expect(JSON.parse(proxied.body).error).toBe("NETWORK_ACCESS_DISABLED");
+  });
+
+  it("tryb PROXY: adres publiczny https wymagany, tylko jego nazwa, bez funkcji komputera serwera, HSTS, adres osoby do limitu logowań", async () => {
+    const { access } = await fixture();
+    const port = access.listeningPort;
+    const token = await adminToken(port);
+    const auth = { authorization: `Bearer ${token}` };
+    expect((await call(port, "/api/server-mode/enabled", { method: "PUT", headers: auth, body: { enabled: true } })).status).toBe(200);
+
+    const withoutAddress = await call(port, "/api/server-mode/network", { method: "PUT", headers: auth, body: { mode: "PROXY" } });
+    expect(JSON.parse(withoutAddress.body).error).toBe("PUBLIC_URL_REQUIRED");
+    expect((await call(port, "/api/server-mode/settings", { method: "PUT", headers: auth, body: { publicBaseUrl: "https://lex.kancelaria.example" } })).status).toBe(200);
+
+    const throughProxy = await call(port, "/api/server-mode/network", {
+      method: "PUT",
+      host: "lex.kancelaria.example",
+      headers: { ...auth, "x-forwarded-for": "203.0.113.5", "x-forwarded-proto": "https" },
+      body: { mode: "PROXY" }
+    });
+    expect(throughProxy.status).toBe(403);
+
+    const opened = await call(port, "/api/server-mode/network", { method: "PUT", headers: auth, body: { mode: "PROXY" } });
+    expect(opened.status).toBe(200);
+    await until(() => access.networkAccess === "PROXY" && access.state === "LISTENING");
+    expect(access.addresses()).toContain("https://lex.kancelaria.example");
+
+    const person = { "x-forwarded-for": "203.0.113.5", "x-forwarded-proto": "https" };
+    const page = await call(port, "/sprawy", { host: "lex.kancelaria.example", headers: person });
+    expect(page.status).toBe(200);
+    expect(page.headers["strict-transport-security"]).toBe("max-age=31536000");
+    const otherName = await call(port, "/", { host: "zly.example", headers: person });
+    expect(JSON.parse(otherName.body).error).toBe("HOST_NOT_ALLOWED");
+    const serverComputer = await call(port, "/api/provider-accounts/status", { host: "lex.kancelaria.example", headers: person });
+    expect(JSON.parse(serverComputer.body).error).toBe("NOT_AVAILABLE_IN_BROWSER");
+    // The admin on the server computer itself still reaches it (no proxy in between).
+    expect((await call(port, "/", {})).status).toBe(200);
   });
 });
 

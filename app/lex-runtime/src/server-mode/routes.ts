@@ -5,7 +5,7 @@ import type { ExecutionPhase } from "../execution-steps.js";
 import type { ProviderId } from "../providers/types.js";
 import { runInAccountScope, type AccountScope } from "./account-scope.js";
 import { PROVIDERS, ServerModeError, accountPolicyResponse, type BrowserProtocol, type NetworkAccess, type ServerModeService } from "./service.js";
-import { isLoopbackAddress, type BrowserAccess } from "../http/browser-access.js";
+import { forwardedClientIp, fromThisComputer, type BrowserAccess } from "../http/browser-access.js";
 
 /**
  * Local-only features refused in server mode: they act on the machine the
@@ -37,6 +37,9 @@ export function localOnlyRoute(req: Request): boolean {
 const MODEL_ROUTES = [/^\/api\/sessions\/execute$/, /^\/api\/cases\/[^/]+\/artifacts\/generate$/];
 
 function clientIp(req: Request): string {
+  // PROXY access: the person's address the server in front gave (each person has their own login limit).
+  const forwarded = forwardedClientIp(req);
+  if (forwarded) return forwarded;
   // Behind the firm's reverse proxy (LEX_TRUST_PROXY=1) the first X-Forwarded-For address.
   if (process.env.LEX_TRUST_PROXY?.trim() === "1") {
     const forwarded = req.get("x-forwarded-for")?.split(",")[0]?.trim();
@@ -215,8 +218,6 @@ export function registerServerModeRoutes(
     res.send(certificate.cert);
   });
 
-  const fromThisComputer = (req: Request): boolean => isLoopbackAddress(req.socket.remoteAddress) && !req.get("x-forwarded-for");
-
   // HTTPS albo HTTP strony: administrator, tylko z tego komputera.
   app.put("/api/server-mode/browser-protocol", handle(async (req, res) => {
     const context = admin(req);
@@ -237,12 +238,12 @@ export function registerServerModeRoutes(
   app.put("/api/server-mode/network", handle(async (req, res) => {
     const context = admin(req);
     const mode = req.body?.mode as NetworkAccess | undefined;
-    if (mode !== "LOCAL" && mode !== "NETWORK") throw new ServerModeError("INVALID_REQUEST", 400);
+    if (mode !== "LOCAL" && mode !== "NETWORK" && mode !== "PROXY") throw new ServerModeError("INVALID_REQUEST", 400);
     if (!fromThisComputer(req)) throw new ServerModeError("NETWORK_CHANGE_LOCAL_ONLY", 403);
     if (!browserAccess || browserAccess.state === "OFF") throw new ServerModeError("BROWSER_ACCESS_UNAVAILABLE", 409);
     if (mode === "NETWORK" && serverMode.browserProtocol() === "HTTP") throw new ServerModeError("HTTPS_REQUIRED_FOR_NETWORK", 409);
     // Hasło tymczasowe admin/admin nie może być dostępne z sieci.
-    if (mode === "NETWORK" && authService.status?.().temporaryAdminCredentialsActive) {
+    if (mode !== "LOCAL" && authService.status?.().temporaryAdminCredentialsActive) {
       throw new ServerModeError("TEMPORARY_ADMIN_PASSWORD", 409);
     }
     const settings = serverMode.setNetworkAccess(context, mode);

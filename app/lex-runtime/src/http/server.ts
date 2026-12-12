@@ -1050,7 +1050,8 @@ export async function startLocalServer(options?: {
   const browserAccess = new BrowserAccess(
     app,
     desktop ? (Number.isInteger(browserPortSetting) && browserPortSetting > 0 && browserPortSetting <= 65535 ? browserPortSetting : 0) : port,
-    () => process.env.LEX_PUBLIC_BASE_URL?.trim() ?? "",
+    // The admin's "Adres aplikacji" (before: only LEX_PUBLIC_BASE_URL, so the setting did not open the name).
+    () => serverMode.publicAddress(),
     host,
     () => {
       if (serverMode.browserProtocol() !== "HTTPS") return undefined;

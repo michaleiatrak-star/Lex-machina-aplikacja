@@ -5102,8 +5102,9 @@ export type ServerModeStatus = {
   registration: boolean;
 };
 
-// Dostęp przez przeglądarkę: LOCAL — tylko ten komputer (127.0.0.1), NETWORK — także z sieci.
-export type NetworkAccess = "LOCAL" | "NETWORK";
+// Dostęp przez przeglądarkę: LOCAL — tylko ten komputer (127.0.0.1), NETWORK — także z sieci,
+// PROXY — z internetu przez serwer pośredniczący na tym komputerze (adres publiczny https://).
+export type NetworkAccess = "LOCAL" | "NETWORK" | "PROXY";
 export type BrowserProtocol = "HTTPS" | "HTTP";
 
 export type ServerSettings = {

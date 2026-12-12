@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
 import type { ProcessPleadingCheckpoint } from "./process-pleading-state.js";
+import { SUPPLEMENT_FORM, SUPPLEMENT_MARKER } from "./answer-corrections.js";
 
 /**
  * pisma-procesowe-v3, one checkpoint per turn: the files that checkpoint runs on
@@ -316,11 +317,24 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   return { result: missing.length ? "BLOCKED" : "PASS", missing, notApplicable };
 }
 
+// Missing elements fixed by changing what the answer has (a point edit), not by adding a section.
+const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|^W2_IZOLACJA_|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
+// Only the user can give it: no completing round asks the model for it.
+const USER_ONLY = /^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u;
+
+/** What a completing round can fix (a user's decision is not asked of the model). */
+export function correctableMissing(missing: readonly string[]): string[] {
+  return missing.filter((item) => !USER_ONLY.test(item));
+}
+
 export function checkpointCorrectionPrompt(checkpoint: ProcessPleadingCheckpoint, missing: string[]): string {
+  const change = missing.filter((item) => CHANGES_WHAT_IS_THERE.test(item));
+  const add = missing.filter((item) => !CHANGES_WHAT_IS_THERE.test(item));
   return [
     `Odpowiedź dla ${checkpoint} nie spełnia kontraktu checkpointu (aplikacja): ${missing.join(", ")}.`,
-    "Podaj pełną odpowiedź ponownie, z tą samą treścią merytoryczną, uzupełnioną o brakujące elementy:",
-    ...missing.map((item) => `- ${item}`),
+    ...(change.length ? ["Do zmiany w tym, co już jest (wiersze JSON):", ...change.map((item) => `- ${item}`)] : []),
+    ...(add.length ? [`Do dopisania (pod ${SUPPLEMENT_MARKER}):`, ...add.map((item) => `- ${item}`)] : []),
+    SUPPLEMENT_FORM,
     "Nie przechodź do następnego checkpointu."
   ].join("\n");
 }
