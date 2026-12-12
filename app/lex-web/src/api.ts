@@ -5477,7 +5477,8 @@ export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
 
 // Developer mode: Bielik trained on the local RAG (bielik-training.ts in the runtime).
 export type BielikTrainingSettings = {
-  scope?: "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
+  // ROUTING and MECHANICS: saved by older versions, trained as ROUTING_MECHANICS.
+  scope?: "LAW" | "BOTH" | "ROUTING_MECHANICS" | "LAW_ON_ROUTING" | "ROUTING" | "MECHANICS";
   baseModelDir: string;
   llamaCppDir: string;
   epochs: number;
@@ -5497,6 +5498,8 @@ export type BielikTrainingSettings = {
   // How much of the set one run learns, and the skill catalog of the routing cases (names only: SHORT).
   datasetSize?: "FAST" | "MEDIUM" | "FULL";
   routingCatalog?: "SHORT" | "FULL";
+  // CORE_RAFT: the core acts by heart (three questions each), the rest from the RAG; ALL_WORDING: every act's wording.
+  lawKnowledge?: "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY";
 };
 export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; mechanics?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
 export type BielikTrainingCheck = {
@@ -5544,9 +5547,9 @@ export type BielikTrainingStatus = {
   // What the chosen base model already learned in finished runs.
   learned?: BielikLearned;
   // Law and routing learn on separate adapters.
-  tracks?: { law: BielikLearned; routing: BielikLearned; mechanics?: BielikLearned };
+  tracks?: { law: BielikLearned; routing: BielikLearned; mechanics?: BielikLearned; staged?: BielikLearned };
   // Why this run was a rebuild in place of continuing.
-  forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG" | null;
+  forgot?: "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG" | "STAGE_BASE" | null;
   // Where the model was loaded: a card too small moves parts of it to RAM.
   // Training while the application's local model runs on the same card.
   gpuShared?: boolean;
@@ -5663,7 +5666,7 @@ export function cancelBielikTraining(): Promise<BielikTrainingStatus> {
   return json("/api/developer/bielik-training/cancel", { method: "POST", body: "{}" });
 }
 // What the model learned, as a package for another computer (bielik-knowledge.ts in the runtime).
-export type BielikKnowledgeTrack = "LAW" | "ROUTING" | "MECHANICS";
+export type BielikKnowledgeTrack = "LAW" | "ROUTING" | "MECHANICS" | "STAGED";
 export type BielikKnowledgeManifest = {
   createdAt: string;
   base: string;

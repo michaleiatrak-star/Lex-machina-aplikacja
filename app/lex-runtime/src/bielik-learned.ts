@@ -26,7 +26,9 @@ type LedgerMeta = { base: string; counts: LearnedCounts; acts: string[]; runs: A
  * routing alone has its own, so neither run continues from the other's adapter.
  */
 // Routing with the mechanics continues the routing track (its adapter, its package folder "routing").
-export function trainingLedger(base: string, scope: "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS"): string {
+export function trainingLedger(base: string, scope: "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS" | "LAW_ON_ROUTING" | "STAGED"): string {
+  // LAW_ON_ROUTING (STAGED as a track): the law learned on top of the routing adapter, its own ledger.
+  if (scope === "LAW_ON_ROUTING" || scope === "STAGED") return `${base}@staged`;
   return scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
 }
 

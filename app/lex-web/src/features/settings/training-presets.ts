@@ -1,6 +1,13 @@
 // Recommended training values, set as soon as the set is chosen (user 2026-12-11: "dla obu zbiorow
 // ustaw optymalne wartosci ... od razu po wyborze zbioru"). The user may still change each value.
-export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
+// LAW_ON_ROUTING: stage 2, the law on the stage-1 adapter (ROUTING_MECHANICS).
+export type TrainingScope = "LAW" | "BOTH" | "ROUTING_MECHANICS" | "LAW_ON_ROUTING";
+
+/** The scope shown: ROUTING and MECHANICS alone, saved by older versions, are trained as ROUTING_MECHANICS. */
+export function shownScope(scope: string | undefined): TrainingScope {
+  if (scope === "LAW" || scope === "ROUTING_MECHANICS" || scope === "LAW_ON_ROUTING") return scope;
+  return scope === "ROUTING" || scope === "MECHANICS" ? "ROUTING_MECHANICS" : "BOTH";
+}
 
 export type TrainingPreset = { epochs: number; learningRate: number; loraRank?: number };
 
@@ -16,9 +23,12 @@ export type TrainingPreset = { epochs: number; learningRate: number; loraRank?: 
  */
 export function trainingPreset(scope: TrainingScope, continuing: boolean): TrainingPreset {
   // Routing with the mechanics: 2 epochs, as routing (its ~140 000 cases outweigh the ~3 300 of the mechanics).
-  const epochs = scope === "MECHANICS" ? 3 : scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? 2 : 1;
-  const shape = scope === "ROUTING" || scope === "MECHANICS" || scope === "ROUTING_MECHANICS";
+  const epochs = scope === "ROUTING_MECHANICS" ? 2 : 1;
+  const shape = scope === "ROUTING_MECHANICS";
   const learningRate = shape ? 2e-4 : 1e-4;
   if (continuing) return { epochs, learningRate: learningRate / 2 };
+  // Stage 2 grows on the stage-1 adapter (its rank kept) with the law's full rate: a new kind of data
+  // needs the rate warmed up again, not the halved rate of more of the same (Ibrahim et al. 2024).
+  if (scope === "LAW_ON_ROUTING") return { epochs, learningRate };
   return { epochs, learningRate, loraRank: shape ? 16 : 32 };
 }

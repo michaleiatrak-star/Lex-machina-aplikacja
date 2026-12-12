@@ -65,7 +65,10 @@ export type DatasetOptions = {
   ragUse?: RagUse;
   ragExamplesPerKind?: number;
   /** What the model learns: the law (ELI, case law), the routing of requests, or both. */
-  scope?: TrainingScope;
+  scope?: DatasetScope;
+  // CORE_RAFT: the wording of the core acts only, each asked in ARTICLE_VARIANTS ways; ALL_WORDING (the
+  // default here, as before 0.2.55): every act's wording once. LawKnowledge says why.
+  lawKnowledge?: LawKnowledge;
   validShare?: number;
   // "Tylko nowe": examples already learned on this base (bielik-learned.ts) are left out, but for a
   // replay share kept so the model does not forget them; the validation part stays whole.
@@ -187,7 +190,7 @@ export function actIdentity(dir: string): ActIdentity {
   return identity;
 }
 
-function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null, keep: (title: string, key: string) => boolean = () => true): Generator<[string, TrainingExample]> {
+function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null, keep: (title: string, key: string) => boolean = () => true, knowledge: LawKnowledge = "ALL_WORDING"): Generator<[string, TrainingExample]> {
   if (!fs.existsSync(dir)) return;
   const identity = actIdentity(dir);
   for (const name of fs.readdirSync(dir).sort()) {
@@ -237,16 +240,21 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
       }
       // Articles whose extraction is in doubt and repealed units do not teach the wording.
       if (!text || suspect.has(article) || text.length > maxChars || looksGarbled(text) || /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, ""))) continue;
-      // In another part of the set (DATASET_SIZES): a later run learns it.
-      if (!keep(record.title, `${act}#${article}`)) continue;
-      stats.eliArticles += 1;
-      yield [`${act}#${article}`, {
-        messages: [
-          { role: "system", content: SYSTEM },
-          { role: "user", content: `Jakie jest brzmienie art. ${article} aktu: ${record.title.replace(/[.\s]+$/u, "")}?` },
-          { role: "assistant", content: `${text}\n\nŹródło: ${record.eli} (ELI), tekst z kopii aktu pobranej ${date ?? "bez daty"}. Przed powołaniem sprawdź brzmienie na dzień zdarzenia.` }
-        ]
-      }];
+      // CORE_RAFT: the wording of the core acts only; the others the model reads from the RAG.
+      const name = actName(record.title);
+      if (knowledge === "RAG_ONLY" || (knowledge === "CORE_RAFT" && !CORE_ACT.test(name))) continue;
+      const answer = `${text}\n\nŹródło: ${record.eli} (ELI), tekst z kopii aktu pobranej ${date ?? "bez daty"}. Przed powołaniem sprawdź brzmienie na dzień zdarzenia.`;
+      const questions = knowledge === "CORE_RAFT" ? ARTICLE_VARIANTS.map((ask) => ask(article, name)) : [ARTICLE_VARIANTS[0]!(article, name)];
+      let counted = false;
+      for (const [n, question] of questions.entries()) {
+        // Each wording of the question its own key (and its own part of the set): ~2, ~3.
+        const key = n ? `${act}#${article}~${n + 1}` : `${act}#${article}`;
+        // In another part of the set (DATASET_SIZES): a later run learns it.
+        if (!keep(name, key)) continue;
+        if (!counted) stats.eliArticles += 1;
+        counted = true;
+        yield [key, { messages: [{ role: "system", content: SYSTEM }, { role: "user", content: question }, { role: "assistant", content: answer }] }];
+      }
     }
     // Amended after its t.j.: the model learns that the t.j. wording may no longer be the one in
     // force (the example changes with each new amendment, so it is learned again).
@@ -347,10 +355,12 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   const learnedKey: LearnedKey | null = learned?.keys ? (key) => learned.keys!.has(keyHash(key)) : null;
   try {
     // The scope wins; without it (tests, the export) rag defaults on and routing off: the law only.
-    const scope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
-    const rag = scope === "LAW" || scope === "BOTH";
-    const withRouting = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
-    const withMechanics = scope === "MECHANICS" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
+    const scope: DatasetScope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
+    const rag = scope === "LAW" || scope === "BOTH" || scope === "LAW_ON_ROUTING";
+    // LAW_ON_ROUTING: the routing and the mechanics as a replay only (STAGE_REPLAY_SHARE of the set).
+    const stage = scope === "LAW_ON_ROUTING";
+    const withRouting = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS" || stage;
+    const withMechanics = scope === "MECHANICS" || scope === "BOTH" || scope === "ROUTING_MECHANICS" || stage;
     // With the law (1 epoch) the mechanics' few examples would be learned once where alone they get 3
     // epochs (training-presets.ts): 3 copies (user 2026-12-12: the parts evened out in one run).
     const mechanicsCopies = scope === "BOTH" ? MECHANICS_COPIES_WITH_LAW : 1;
@@ -360,23 +370,46 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
     const parts = options.parts ?? null;
     // The hand cases whole (they are few and teach the skills), the DR pack split into parts.
     const routing = withRouting && options.routingExamples
-      ? [...partOf(options.routingExamples(options.shortCatalog === true), parts, learnedKey, (key) => !key.startsWith("routing:drp-"))]
+      ? stage
+        ? options.routingExamples(options.shortCatalog === true)
+        : [...partOf(options.routingExamples(options.shortCatalog === true), parts, learnedKey, (key) => !key.startsWith("routing:drp-"))]
       : [];
     if (routing.length) stats.routing = (stats.routing ?? 0) + routing.length;
-    const repeat = rag ? Math.max(1, Math.round(options.routingRepeat ?? size.routingRepeat)) : 1;
-    const canonLimit = options.canonLimit ?? CANON_LIMIT;
+    const repeat = rag && !stage ? Math.max(1, Math.round(options.routingRepeat ?? size.routingRepeat)) : 1;
+    const canonLimit = options.lawKnowledge === "RAG_ONLY" ? 0 : options.canonLimit ?? CANON_LIMIT;
     if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite"))) await citationCounts(options.caseLawDir, options.citationCache, options.log);
     const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
     const all: Array<Iterable<[string, TrainingExample]>> = [
       ...(rag
-        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (title, key) => WHOLE_ACT.test(title) || inParts(key, parts, learnedKey)), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (name, key) => WHOLE_ACT.test(name) || inParts(key, parts, learnedKey), options.lawKnowledge ?? "ALL_WORDING"), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
         : []),
       ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
       ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(partOf(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), parts, learnedKey), stats)] : []),
-      ...(withRouting && options.materialsRouting !== false ? [countRouting(partOf(routingExamples(), parts, learnedKey), stats)] : []),
-      routing,
-      ...(withMechanics ? [countMechanics(mechanicsExamples(options.caseLawDir, options.mechanicsCounts), stats)] : [])
+      ...(stage ? [] : [
+        ...(withRouting && options.materialsRouting !== false ? [countRouting(partOf(routingExamples(), parts, learnedKey), stats)] : []),
+        routing,
+        ...(withMechanics ? [countMechanics(mechanicsExamples(options.caseLawDir, options.mechanicsCounts), stats)] : [])
+      ])
     ];
+    if (stage) {
+      // The replay drawn once the law is written: STAGE_REPLAY_SHARE of the whole training part, a new
+      // draw each run (salted by the part learned), the same examples for the same part.
+      const materials = options.materialsRouting !== false ? [...routingExamples()] : [];
+      const mechanics = [...mechanicsExamples(options.caseLawDir, options.mechanicsCounts)];
+      const pool = materials.length + routing.length + mechanics.length;
+      const salt = parts ? parts.include.join(",") : "0";
+      let rate: number | null = null;
+      const draw = function* (source: Iterable<[string, TrainingExample]>): Generator<[string, TrainingExample]> {
+        rate ??= pool ? Math.min(1, (count.train * STAGE_REPLAY_SHARE) / (1 - STAGE_REPLAY_SHARE) / pool) : 0;
+        for (const item of source) if (unitOf(`stage:${salt}:${item[0]}`) < rate) yield item;
+      };
+      all.push(countRouting(draw(materials), stats), (function* () {
+        for (const item of draw(routing)) {
+          stats.routing = (stats.routing ?? 0) + 1;
+          yield item;
+        }
+      })(), countMechanics(draw(mechanics), stats));
+    }
     for (const source of all) {
       for (const [key, example] of source) {
         const line = `${JSON.stringify(example)}\n`;
@@ -385,7 +418,10 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         // The canon is learned whole in every run: none held out, none skipped as known.
         const canon = key.startsWith("canon:");
         const part = !canon && inValid(key, routingCase ? Math.max(share, 0.1) : share) ? "valid" : "train";
-        if (part === "train") {
+        // The routing and the mechanics of a staged run: a replay of stage 1, never in its ledger.
+        const stageReplay = stage && STAGE_REPLAY_KEY.test(key);
+        if (part === "train" && stageReplay) replayed += 1;
+        else if (part === "train") {
           const fingerprint = exampleFingerprint(key, line);
           if (learned?.fingerprints.has(fingerprint)) {
             // Learned before: a replay share only (by its key, the same examples each run).
@@ -398,8 +434,8 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         }
         // Learned before in another wording (amended, or now repealed): CHANGED_COPIES copies, so the
         // new state outweighs the old the adapter still holds.
-        const sameContent = part === "train" && Boolean(learned?.contents?.has(contentFingerprint(key, example.messages.at(-1)?.content ?? "")));
-        const relearned = part === "train" && !sameContent && Boolean(learnedKey?.(key)) && !learned!.fingerprints.has(exampleFingerprint(key, line));
+        const sameContent = part === "train" && !stageReplay && Boolean(learned?.contents?.has(contentFingerprint(key, example.messages.at(-1)?.content ?? "")));
+        const relearned = part === "train" && !stageReplay && !sameContent && Boolean(learnedKey?.(key)) && !learned!.fingerprints.has(exampleFingerprint(key, line));
         if (sameContent && !learned!.fingerprints.has(exampleFingerprint(key, line))) resourced += 1;
         if (relearned) {
           if (/został uchylony|nie obowiązuje[ :(]/u.test(example.messages[2]?.content ?? "")) repealed += 1;
@@ -408,9 +444,9 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
         // The DR pack ("routing:drp-…", 32 000) is many already: once, the hand cases repeated.
         const copies = relearned
           ? CHANGED_COPIES
-          : part === "train" && routingCase && !key.startsWith("routing:drp-")
+          : part === "train" && routingCase && !stageReplay && !key.startsWith("routing:drp-")
             ? repeat
-            : part === "train" && key.startsWith("mech:")
+            : part === "train" && key.startsWith("mech:") && !stageReplay
               ? mechanicsCopies
               : 1;
         for (let copy = 0; copy < copies; copy += 1) {
@@ -455,6 +491,37 @@ export function adapterParts(adapterDir: string): { count: number; learned: numb
   }
 }
 
+/**
+ * A stamp of an adapter's weights: their size and the first and last MiB. Stable when the adapter is
+ * copied (export, import), unlike its path; changes with each run.
+ */
+export function adapterStamp(adapterDir: string): string | null {
+  const file = ["adapter_model.safetensors", "adapter_model.bin"].map((name) => path.join(adapterDir, name)).find((item) => fs.existsSync(item));
+  if (!file) return null;
+  const size = fs.statSync(file).size;
+  const span = Math.min(size, 1024 ** 2);
+  const fd = fs.openSync(file, "r");
+  try {
+    const head = Buffer.alloc(span);
+    const tail = Buffer.alloc(span);
+    fs.readSync(fd, head, 0, span, 0);
+    fs.readSync(fd, tail, 0, span, size - span);
+    return createHash("sha256").update(String(size)).update(head).update(tail).digest("hex").slice(0, 24);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** The stage-1 adapter a staged run's adapter grew on (its state.json stageBase). */
+export function adapterStageBase(adapterDir: string): string | null {
+  try {
+    const saved = JSON.parse(fs.readFileSync(path.join(path.dirname(adapterDir), "state.json"), "utf8")) as { stageBase?: string | null };
+    return typeof saved.stageBase === "string" ? saved.stageBase : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The skill catalog an adapter's run learned routing with (its state.json; FULL before 0.2.53). */
 export function adapterCatalog(adapterDir: string): "SHORT" | "FULL" {
   try {
@@ -476,15 +543,76 @@ export const MECHANICS_COPIES_WITH_LAW = 3;
 // routing track (user 2026-12-12: "mechanika i routing nie powinny być połączone").
 // MECHANICS: the mechanics of work (bielik-mechanics.ts: hard gate, verification contract, the
 // steps of a pleading); BOTH has it too.
-export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
+// LAW_ON_ROUTING (stage 2): the law learned on top of the ROUTING_MECHANICS adapter (stage 1), with a
+// replay of stage 1 (user 2026-12-12: "wytrenować na jednym zbiorze routing i skile a później prawo").
+// ROUTING and MECHANICS alone are no longer offered (user 2026-12-12: "wywal osobny routing i naukę
+// mechaniki"): saved settings with them run ROUTING_MECHANICS; the dataset builder still knows them.
+export type TrainingScope = "LAW" | "BOTH" | "ROUTING_MECHANICS" | "LAW_ON_ROUTING";
+export type DatasetScope = TrainingScope | "ROUTING" | "MECHANICS";
+
+/**
+ * The share of a staged run (LAW_ON_ROUTING) that replays stage 1. Continual training under a strong
+ * shift of the data needs ~25% replay of the earlier data to match training on both at once; 5% was
+ * enough only under a weak shift (Ibrahim et al. 2024, TMLR, "Simple and Scalable Strategies to
+ * Continually Pre-train Large Language Models"). Law after routing is a strong shift.
+ */
+export const STAGE_REPLAY_SHARE = 0.25;
+const STAGE_REPLAY_KEY = /^(?:routing[:#]|mech:)/u;
+
+function unitOf(text: string): number {
+  return createHash("sha256").update(text).digest().readUInt32BE(0) / 2 ** 32;
+}
 
 /** The scope of a run: the scope set, else the two switches of older settings (both on: BOTH). */
-export function trainingScope(settings: { scope?: TrainingScope | undefined; rag?: boolean | undefined; routing?: boolean | undefined }): TrainingScope {
-  if (settings.scope === "LAW" || settings.scope === "ROUTING" || settings.scope === "BOTH" || settings.scope === "MECHANICS" || settings.scope === "ROUTING_MECHANICS") return settings.scope;
+export function trainingScope(settings: { scope?: string | undefined; rag?: boolean | undefined; routing?: boolean | undefined }): TrainingScope {
+  if (settings.scope === "LAW" || settings.scope === "BOTH" || settings.scope === "ROUTING_MECHANICS" || settings.scope === "LAW_ON_ROUTING") return settings.scope;
+  if (settings.scope === "ROUTING" || settings.scope === "MECHANICS") return "ROUTING_MECHANICS";
   const rag = settings.rag !== false;
   const routing = settings.routing !== false;
-  return rag && routing ? "BOTH" : routing ? "ROUTING" : "LAW";
+  return rag && routing ? "BOTH" : routing ? "ROUTING_MECHANICS" : "LAW";
 }
+
+/**
+ * How the law is learned. CORE_RAFT (default from 0.2.55): the wording of the core acts only (CORE_ACT),
+ * each article asked in ARTICLE_VARIANTS ways, and the RAG examples (passages with distractors, the
+ * answer citing the passage) for every act. Fine-tuning injects new facts poorly next to the RAG (Ovadia
+ * et al., EMNLP 2024), new facts are learned slowly and raise hallucination (Gekhman et al., EMNLP 2024),
+ * a fact is extractable only when seen in varied wording (Allen-Zhu & Li, ICML 2024), and training on
+ * passages with distractors teaches using the context (RAFT, Zhang et al. 2024). ALL_WORDING: every
+ * act's wording, one question each (before 0.2.55).
+ */
+// RAG_ONLY: no wording and no canon by heart: the use of the RAG and the acts' status only (the
+// wording always comes from ELI; user 2026-12-12: "czy prawo ma najmniejsze znaczenie skoro i tak jest
+// pobierane z eli?").
+export type LawKnowledge = "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY";
+
+/**
+ * The core acts (their name, actName): the codes, the Constitution and the acts most used in practice.
+ * Edit this list to change what is learned by heart; the rest comes from the RAG.
+ */
+export const CORE_ACT = new RegExp(
+  "^(?:Kodeks |Konstytucja|Ordynacja podatkowa|Prawo (?:upadłościowe|restrukturyzacyjne|o postępowaniu przed sądami administracyjnymi|zamówień publicznych|budowlane|przedsiębiorców|o ustroju sądów powszechnych)" +
+    "|ustawa o (?:podatku dochodowym od osób (?:fizycznych|prawnych)|podatku od towarów i usług|kosztach sądowych w sprawach cywilnych|systemie ubezpieczeń społecznych|emeryturach i rentach z Funduszu Ubezpieczeń Społecznych" +
+    "|ochronie praw lokatorów|księgach wieczystych i hipotece|gospodarce nieruchomościami|ochronie danych osobowych$|własności lokali|komornikach sądowych|postępowaniu egzekucyjnym w administracji" +
+    "|prawach konsumenta|ochronie konkurencji i konsumentów|zwalczaniu nieuczciwej konkurencji|prawie autorskim i prawach pokrewnych|przeciwdziałaniu przemocy domowej|Krajowym Rejestrze Sądowym))",
+  "u"
+);
+
+/** An act's name as people say it: the t.j. notice and the "Ustawa z dnia" left out ("Kodeks cywilny", "ustawa o ..."). */
+export function actName(title: string): string {
+  let name = title.replace(/\s+/gu, " ").trim().replace(/[.\s]+$/u, "");
+  name = name.replace(/^Obwieszczenie .*? w sprawie ogłoszenia jednolitego tekstu\s+/iu, "");
+  name = name.replace(/^(?:ustawy|Ustawa z dnia \d{1,2} \S+ \d{4} r\.)\s+-\s+/u, "");
+  name = name.replace(/^(?:ustawy|Ustawa z dnia \d{1,2} \S+ \d{4} r\.)\s+(?=o |z dnia|zmieniaj)/u, "ustawa ");
+  return name.replace(/^Konstytucja Rzeczypospolitej Polskiej.*$/u, "Konstytucja Rzeczypospolitej Polskiej");
+}
+
+/** The ways an article's wording is asked for (CORE_RAFT: all; ALL_WORDING: the first). */
+export const ARTICLE_VARIANTS: Array<(article: string, name: string) => string> = [
+  (article, name) => `Jakie jest brzmienie art. ${article} aktu: ${name}?`,
+  (article, name) => `Przytocz dosłownie art. ${article} (${name}).`,
+  (article, name) => `${name}, art. ${article}: co stanowi ten przepis? Podaj jego treść.`
+];
 
 export type BaseFamily = "BIELIK" | "MISTRAL";
 
@@ -565,6 +693,8 @@ export type TrainingSettings = {
    * SHORT names only. A model trained on SHORT is routed with SHORT (its id carries the marker).
    */
   routingCatalog?: "SHORT" | "FULL";
+  /** How the law is learned (LawKnowledge); CORE_RAFT when not set. */
+  lawKnowledge?: LawKnowledge;
 };
 
 export type DatasetSize = "FAST" | "MEDIUM" | "FULL";
@@ -585,8 +715,12 @@ export const DATASET_SIZES: Record<DatasetSize, { parts: number; routingRepeat: 
   FULL: { parts: 1, routingRepeat: 3 }
 };
 
-/** Acts learned whole at every size: the codes and the Constitution. */
-const WHOLE_ACT = /^(Kodeks|Konstytucja)/u;
+/**
+ * Acts learned whole at every size: the codes and the Constitution, by their name (actName). Before
+ * 0.2.55 this was tested on the ELI title, which for a t.j. begins "Obwieszczenie Marszałka Sejmu": the
+ * codes went into parts like any act.
+ */
+const WHOLE_ACT = /^(Kodeks |Konstytucja)/u;
 
 /** The part of the set an example belongs to (stable: the same key, the same part, in every run). */
 export function datasetPart(key: string, parts: number): number {
@@ -634,11 +768,12 @@ export const FORGET_OUTDATED_SHARE = 0.03;
 export const FORGET_OUTDATED_MIN = 25;
 export const FORGET_AFTER_RUNS = 6;
 // CATALOG: the adapter learned routing with the other skill catalog (routingCatalog).
-export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG";
+// STAGE_BASE: a staged run's adapter grew on a stage-1 adapter that has since been trained again.
+export type ForgetReason = "CASE_LAW_TO_RAG" | "MANY_RUNS" | "OUTDATED" | "CATALOG" | "STAGE_BASE";
 
 /** Why "tylko nowe" should be a rebuild now, before the set is built (exported for tests). */
 export function forgettingDue(learned: Pick<LearnedSummary, "caseLaw" | "runsSinceRebuild">, scope: TrainingScope, size: DatasetSize = "FULL"): ForgetReason | null {
-  if ((scope === "LAW" || scope === "BOTH") && learned.caseLaw > 0) return "CASE_LAW_TO_RAG";
+  if ((scope === "LAW" || scope === "BOTH" || scope === "LAW_ON_ROUTING") && learned.caseLaw > 0) return "CASE_LAW_TO_RAG";
   // Not with the set in parts: runs on top of one another with replay match training on everything at
   // once (Ibrahim et al. 2024), and a rebuild after 6 runs would fall inside a cycle of 10 parts (user
   // 2026-12-12). Outdated wording still makes a rebuild (OUTDATED), with every part learned.
@@ -723,6 +858,10 @@ export type TrainingStatus = {
   datasetSize?: DatasetSize;
   // The parts of the set (DATASET_SIZES): learned in this run (include) and by the adapter once it is done (learned).
   datasetParts?: { count: number; include: number[]; learned: number[] } | null;
+  // A staged run (LAW_ON_ROUTING): the stamp of the stage-1 adapter it grew on (adapterStamp).
+  stageBase?: string | null;
+  // How the law was learned (LawKnowledge).
+  lawKnowledge?: LawKnowledge;
   startedAt: string | null;
   step: number;
   totalSteps: number;
@@ -754,7 +893,7 @@ export type TrainingStatus = {
   // A "tylko nowe" run turned into a rebuild by the automatic forgetting, and why.
   forgot?: ForgetReason | null;
   // What each learning track already learned on this base: the acts, and routing alone.
-  tracks?: { law: LearnedSummary; routing: LearnedSummary; mechanics?: LearnedSummary };
+  tracks?: { law: LearnedSummary; routing: LearnedSummary; mechanics?: LearnedSummary; staged?: LearnedSummary };
 };
 
 // version 1: a run started before 0.2.51 (one example a pass, kept when it resumes); fitted: the budget
@@ -1239,10 +1378,11 @@ export class BielikTrainer {
         const tracks = {
           law: learnedSummary(this.root, trainingLedger(base, "LAW")),
           routing: learnedSummary(this.root, trainingLedger(base, "ROUTING")),
-          mechanics: learnedSummary(this.root, trainingLedger(base, "MECHANICS"))
+          mechanics: learnedSummary(this.root, trainingLedger(base, "MECHANICS")),
+          staged: learnedSummary(this.root, trainingLedger(base, "LAW_ON_ROUTING"))
         };
         const scope = trainingScope(saved);
-        return { learned: scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? tracks.routing : scope === "MECHANICS" ? tracks.mechanics : tracks.law, tracks };
+        return { learned: scope === "ROUTING_MECHANICS" ? tracks.routing : scope === "LAW_ON_ROUTING" ? tracks.staged : tracks.law, tracks };
       })()
     };
   }
@@ -1492,50 +1632,73 @@ export class BielikTrainer {
       this.state.phase = "DATASET";
       // "Tylko nowe": from the adapter of the last finished run of this track, the examples it has not learned.
       const scope = trainingScope(settings);
-      const ledger = trainingLedger(trainingBase(settings).repo, scope);
+      const base = trainingBase(settings).repo;
+      const ledger = trainingLedger(base, scope);
       const summary = learnedSummary(this.root, ledger);
       const auto = settings.forgetting !== "OFF";
       const size = settings.datasetSize ?? "FULL";
+      const knowledge = settings.lawKnowledge ?? "CORE_RAFT";
+      // A staged run grows on the stage-1 adapter (routing and mechanics): without one, nothing to grow on.
+      const staged = scope === "LAW_ON_ROUTING";
+      const stageOne = staged ? learnedSummary(this.root, trainingLedger(base, "ROUTING_MECHANICS")).adapterDir : null;
+      if (staged && (!stageOne || !fs.existsSync(stageOne))) {
+        this.state.phase = "FAILED";
+        this.state.error = "TRAIN_ROUTING_FIRST";
+        this.saveState();
+        return;
+      }
+      const stageStamp = stageOne ? adapterStamp(stageOne) : null;
       let forgot: ForgetReason | null = settings.trainingMode !== "REBUILD" && summary.adapterDir && auto ? forgettingDue(summary, scope, size) : null;
+      // The staged adapter grew on an older stage 1: rebuilt on the new one (forgetting on or off: the
+      // new routing would otherwise be lost under the old).
+      if (!forgot && staged && settings.trainingMode !== "REBUILD" && summary.adapterDir && adapterStageBase(summary.adapterDir) !== stageStamp) forgot = "STAGE_BASE";
+      // The routing catalog: a staged run keeps stage 1's (its model is routed with it).
+      const catalog = staged ? adapterCatalog(stageOne!) : settings.routingCatalog ?? "FULL";
+      this.state.routingCatalog = catalog;
+      this.state.stageBase = stageStamp;
+      this.state.lawKnowledge = knowledge;
       // An adapter that learned routing with the other skill catalog would route by neither: a rebuild,
       // forgetting on or off (its model would be given a catalog it did not learn).
-      const withRoutingCases = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
-      if (!forgot && settings.trainingMode !== "REBUILD" && summary.adapterDir && withRoutingCases && adapterCatalog(summary.adapterDir) !== (settings.routingCatalog ?? "FULL")) forgot = "CATALOG";
-      let from = settings.trainingMode !== "REBUILD" && !forgot ? summary.adapterDir : null;
+      const withRoutingCases = scope === "BOTH" || scope === "ROUTING_MECHANICS";
+      if (!forgot && settings.trainingMode !== "REBUILD" && summary.adapterDir && withRoutingCases && adapterCatalog(summary.adapterDir) !== catalog) forgot = "CATALOG";
+      let continuing = settings.trainingMode !== "REBUILD" && !forgot && Boolean(summary.adapterDir);
       // Acts only (current consolidated texts, amendments after them, repeals): rulings, interpretations
       // and resolutions are not learned, the model reads them from the RAG with their signature and date.
       // The parts of the set this run learns (DATASET_SIZES): the next one, or with an automatic rebuild
       // every part learned so far and the next (a rebuild that kept only the new part would lose the rest).
       const previousParts = summary.adapterDir ? adapterParts(summary.adapterDir) : null;
-      const partsFor = (continuing: string | null) =>
-        nextDatasetParts(size, previousParts, continuing ? "CONTINUE" : summary.adapterDir && settings.trainingMode !== "REBUILD" ? "AUTO_REBUILD" : "FRESH");
-      const build = (continuing: string | null) => buildTrainingDataset({
+      const partsFor = (going: boolean) =>
+        nextDatasetParts(size, previousParts, going ? "CONTINUE" : summary.adapterDir && settings.trainingMode !== "REBUILD" ? "AUTO_REBUILD" : "FRESH");
+      const build = (going: boolean) => buildTrainingDataset({
         ...this.sources(),
         outDir: path.join(runDir, "dataset"),
         scope,
+        lawKnowledge: knowledge,
         maxCaseLaw: 0,
-        ragUse: settings.ragUse ?? "ALL",
+        // Without wording, the use of the RAG is all the law there is: never off.
+        ragUse: knowledge === "RAG_ONLY" && settings.ragUse === "OFF" ? "ALL" : settings.ragUse ?? "ALL",
         size,
-        parts: partsFor(continuing).parts,
-        shortCatalog: settings.routingCatalog === "SHORT",
+        parts: partsFor(going).parts,
+        shortCatalog: catalog === "SHORT",
         citationCache: path.join(this.root, "citations.sqlite"),
         log: (line) => {
           this.state.log = [...this.state.log, line].slice(-40);
           this.saveState();
         },
-        ...(continuing ? { learned: { fingerprints: learnedFingerprints(this.root, ledger), keys: learnedKeys(this.root, ledger), contents: learnedContents(this.root, ledger) } } : {})
+        ...(going ? { learned: { fingerprints: learnedFingerprints(this.root, ledger), keys: learnedKeys(this.root, ledger), contents: learnedContents(this.root, ledger) } } : {})
       });
       try {
-        this.state.dataset = await build(from);
-        if (from && auto && (scope === "LAW" || scope === "BOTH") && outdatedDue(this.state.dataset, summary.articles)) {
+        this.state.dataset = await build(continuing);
+        if (continuing && auto && (scope === "LAW" || scope === "BOTH" || staged) && outdatedDue(this.state.dataset, summary.articles)) {
           forgot = "OUTDATED";
-          from = null;
+          continuing = false;
           fs.rmSync(path.join(runDir, "dataset"), { recursive: true, force: true });
-          this.state.dataset = await build(null);
+          this.state.dataset = await build(false);
         }
-        this.state.continuesFrom = from;
+        // Where the weights start: this track's adapter, else (a staged run) stage 1's, else the base.
+        this.state.continuesFrom = continuing ? summary.adapterDir : stageOne;
         this.state.forgot = forgot;
-        const chosen = partsFor(from);
+        const chosen = partsFor(continuing);
         this.state.datasetParts = { count: chosen.parts.count, include: chosen.parts.include, learned: chosen.learned };
       } catch (error) {
         this.state.phase = "FAILED";
@@ -1614,7 +1777,9 @@ export class BielikTrainer {
           this.state.phase = "DONE";
           // Its examples are learned now; its adapter is where the next "tylko nowe" run starts.
           // A run from the base weights (a rebuild, or the first) replaces what the ledger held.
-          recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, !this.state.continuesFrom);
+          // A staged run that started on stage 1's adapter begins its own ledger anew.
+          const fresh = !this.state.continuesFrom || (trainingScope(settings) === "LAW_ON_ROUTING" && !this.state.dataset?.incremental);
+          recordLearned(this.root, trainingLedger(trainingBase(settings).repo, trainingScope(settings)), runDir, path.join(runDir, "lora"), undefined, fresh);
           // A finished run: the older ones are no longer needed but for the adapters training continues from.
           try {
             const freed = oldRuns(this.root);

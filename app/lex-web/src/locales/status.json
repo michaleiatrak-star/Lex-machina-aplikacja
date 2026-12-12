@@ -1280,13 +1280,13 @@
   },
   {
    "component": "BielikKnowledgeSection",
-   "translatable": 30,
+   "translatable": 31,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 1,
     "da": 1,
     "de": 1,
-    "en": 30,
+    "en": 31,
     "es": 1,
     "et": 1,
     "fi": 1,
@@ -1345,13 +1345,13 @@
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 192,
+   "translatable": 198,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 2,
     "da": 2,
     "de": 2,
-    "en": 95,
+    "en": 102,
     "es": 2,
     "et": 2,
     "fi": 2,

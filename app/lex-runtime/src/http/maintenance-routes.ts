@@ -232,8 +232,8 @@ export function registerMaintenanceRoutes(
       quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization,
       // One choice of what is trained: the scope, else the two switches older panels send.
       scope:
-        input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" || input.scope === "MECHANICS" || input.scope === "ROUTING_MECHANICS"
-          ? input.scope
+        typeof input.scope === "string" && input.scope
+          ? trainingScope({ scope: input.scope })
           : typeof input.rag === "boolean" || typeof input.routing === "boolean"
             ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })
             : trainingScope(saved),
@@ -246,6 +246,8 @@ export function registerMaintenanceRoutes(
       // How much of the set one run learns (bielik-training.ts DATASET_SIZES), and the router's catalog.
       datasetSize: input.datasetSize === "FAST" || input.datasetSize === "MEDIUM" || input.datasetSize === "FULL" ? input.datasetSize : saved.datasetSize ?? "FULL",
       routingCatalog: input.routingCatalog === "SHORT" || input.routingCatalog === "FULL" ? input.routingCatalog : saved.routingCatalog ?? "FULL",
+      // How the law is learned (bielik-training.ts LawKnowledge): the core acts with the RAG, or every act's wording.
+      lawKnowledge: input.lawKnowledge === "ALL_WORDING" || input.lawKnowledge === "CORE_RAFT" || input.lawKnowledge === "RAG_ONLY" ? input.lawKnowledge : saved.lawKnowledge ?? "CORE_RAFT",
       // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
       bielikVersion: (() => {
         const installed = trainableBielikVersions();

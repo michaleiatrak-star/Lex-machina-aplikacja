@@ -12,6 +12,9 @@ import path from "node:path";
  */
 // Routing with the mechanics continues the routing track (its adapter, its package folder "routing").
 export function trainingLedger(base, scope) {
+    // LAW_ON_ROUTING (STAGED as a track): the law learned on top of the routing adapter, its own ledger.
+    if (scope === "LAW_ON_ROUTING" || scope === "STAGED")
+        return `${base}@staged`;
     return scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
 }
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */

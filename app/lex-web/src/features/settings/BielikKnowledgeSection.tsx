@@ -17,7 +17,8 @@ import { PencilIcon } from "../cases/CaseAccessAdminPanel";
 const TRACK_NAMES: Record<BielikKnowledgeTrack, string> = {
   LAW: N_("prawo"),
   ROUTING: N_("routing spraw"),
-  MECHANICS: N_("zasady pracy")
+  MECHANICS: N_("zasady pracy"),
+  STAGED: N_("prawo na modelu z etapu 1")
 };
 
 const KNOWLEDGE_PROBLEMS: Record<string, string> = {

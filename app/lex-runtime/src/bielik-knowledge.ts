@@ -11,9 +11,10 @@ import { learnedSummary, ledgerFiles, trainingLedger, type LearnedSummary } from
 export const KNOWLEDGE_FORMAT = "lex-machina/bielik-knowledge";
 export const KNOWLEDGE_MANIFEST = "manifest.json";
 
-export type KnowledgeTrack = "LAW" | "ROUTING" | "MECHANICS";
-const TRACKS: KnowledgeTrack[] = ["LAW", "ROUTING", "MECHANICS"];
-const TRACK_DIR: Record<KnowledgeTrack, string> = { LAW: "prawo", ROUTING: "routing", MECHANICS: "mechanika" };
+export type KnowledgeTrack = "LAW" | "ROUTING" | "MECHANICS" | "STAGED";
+const TRACKS: KnowledgeTrack[] = ["LAW", "ROUTING", "MECHANICS", "STAGED"];
+// STAGED: the law learned on the routing adapter (scope LAW_ON_ROUTING).
+const TRACK_DIR: Record<KnowledgeTrack, string> = { LAW: "prawo", ROUTING: "routing", MECHANICS: "mechanika", STAGED: "prawo-na-routingu" };
 
 export type KnowledgeModel = { filename: string; id: string; displayName: string; quantization: string; sha256: string };
 type PackedFile = { path: string; bytes: number; sha256: string };

@@ -3,9 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { adapterCatalog, applyTrainingLine, BielikTrainer, DATASET_SIZES, datasetPart, forgettingDue, nextDatasetParts, adapterParts, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { actName, adapterCatalog, adapterStamp, applyTrainingLine, CORE_ACT, STAGE_REPLAY_SHARE, BielikTrainer, DATASET_SIZES, datasetPart, forgettingDue, nextDatasetParts, adapterParts, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
-import { exampleFingerprint, keyHash, trainingLedger } from "../src/bielik-learned.js";
+import { exampleFingerprint, keyHash, recordLearned, trainingLedger } from "../src/bielik-learned.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
   return { eli, title: "Ustawa z dnia 1 lipca 2026 r. o próbie.", status: "obowiązujący", textSource: "html", fetchedAt: "2026-11-30T10:00:00Z", ...extra };
@@ -63,7 +63,7 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     fs.mkdirSync(eli);
     fs.writeFileSync(path.join(eli, "index.json"), "{}");
     const articles = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), `Art. ${index + 1}. Przepis numer ${index + 1} określa obowiązki stron w sprawie.`]));
-    fs.writeFileSync(path.join(eli, "DU_1964_93.json"), JSON.stringify(act("DU/1964/93", { title: "Kodeks cywilny.", articles: articles(200) })));
+    fs.writeFileSync(path.join(eli, "DU_1964_93.json"), JSON.stringify(act("DU/1964/93", { title: "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 18 maja 2024 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks cywilny", articles: articles(200) })));
     fs.writeFileSync(path.join(eli, "DU_2026_5.json"), JSON.stringify(act("DU/2026/5", { articles: articles(2000) })));
     const example = (key: string): [string, { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> }] => [key, { messages: [{ role: "system", content: "K" }, { role: "user", content: key }, { role: "assistant", content: "{}" }] }];
     const routingExamples = () => [...Array.from({ length: 50 }, (_, index) => example(`routing:h${index}`)), ...Array.from({ length: 1000 }, (_, index) => example(`routing:drp-${index}`))];
@@ -110,6 +110,89 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(replayedPack).toBeLessThan(firstPack * 0.25);
     expect(next.replayed).toBeGreaterThan(0);
     expect(next.fresh).toBeGreaterThan(part1.length * 0.8);
+  });
+
+  it("names acts as people say them and picks the core acts by name (the ELI title of a t.j. is a notice)", () => {
+    expect(actName("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 6 marca 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks karny")).toBe("Kodeks karny");
+    expect(actName("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 1 września 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy o kosztach sądowych w sprawach cywilnych")).toBe("ustawa o kosztach sądowych w sprawach cywilnych");
+    expect(actName("Ustawa z dnia 10 maja 2018 r. o ochronie danych osobowych")).toBe("ustawa o ochronie danych osobowych");
+    expect(actName("Konstytucja Rzeczypospolitej Polskiej z dnia 2 kwietnia 1997 r.")).toBe("Konstytucja Rzeczypospolitej Polskiej");
+    const core = (title: string) => CORE_ACT.test(actName(title));
+    expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 7 listopada 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks postępowania administracyjnego")).toBe(true);
+    expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 7 listopada 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy o emeryturach i rentach z Funduszu Ubezpieczeń Społecznych")).toBe(true);
+    expect(core("Ustawa z dnia 26 lipca 1991 r. - Ordynacja podatkowa")).toBe(true);
+    // Acts amending a code, and acts close to a core one by name, are not core.
+    expect(core("Ustawa z dnia 7 lipca 2022 r. o zmianie ustawy - Kodeks karny oraz niektórych innych ustaw")).toBe(false);
+    expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 11 maja 2023 r. w sprawie ogłoszenia jednolitego tekstu ustawy o ochronie danych osobowych przetwarzanych w związku z zapobieganiem i zwalczaniem przestępczości")).toBe(false);
+    expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 13 kwietnia 2018 r. w sprawie ogłoszenia jednolitego tekstu ustawy o emeryturach kapitałowych")).toBe(false);
+  });
+
+  it("CORE_RAFT: the wording of the core acts only, each article asked three ways", async () => {
+    const { root, caseLaw } = fixture();
+    const eli = path.join(root, "eli-core");
+    fs.mkdirSync(eli);
+    fs.writeFileSync(path.join(eli, "index.json"), "{}");
+    const articles = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), `Art. ${index + 1}. Przepis numer ${index + 1} określa obowiązki stron w sprawie.`]));
+    fs.writeFileSync(path.join(eli, "DU_2025_383.json"), JSON.stringify(act("DU/2025/383", { title: "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 6 marca 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks karny", articles: articles(3) })));
+    fs.writeFileSync(path.join(eli, "DU_2026_5.json"), JSON.stringify(act("DU/2026/5", { articles: articles(2) })));
+    fs.writeFileSync(path.join(eli, "DU_2022_2600.json"), JSON.stringify(act("DU/2022/2600", { title: "Ustawa z dnia 7 lipca 2022 r. o zmianie ustawy - Kodeks karny oraz niektórych innych ustaw", articles: articles(1) })));
+    const build = (dir: string, lawKnowledge?: "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY") =>
+      buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "LAW", canonLimit: 0, ragUse: "OFF", maxCaseLaw: 0, ...(lawKnowledge ? { lawKnowledge } : {}) });
+    const core = await build("core", "CORE_RAFT");
+    expect(core.sources.eliArticles).toBe(3);
+    const questions = fs.readFileSync(path.join(root, "core", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).messages[1].content as string);
+    expect(questions).toHaveLength(9);
+    expect(questions.every((question) => question.includes("Kodeks karny"))).toBe(true);
+    expect(new Set(questions).size).toBe(9);
+    const keys = fs.readFileSync(path.join(root, "core", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]);
+    expect(keys).toEqual(expect.arrayContaining(["DU/2025/383#1", "DU/2025/383#1~2", "DU/2025/383#1~3"]));
+    // Every act's wording once (before 0.2.55, and still the dataset builder's default).
+    expect((await build("all")).sources.eliArticles).toBe(6);
+    // RAG_ONLY: no wording at all (the acts' status stays).
+    const none = await build("none", "RAG_ONLY");
+    expect(none.sources.eliArticles).toBe(0);
+    expect(none.train).toBe(0);
+  });
+
+  it("LAW_ON_ROUTING: the law with a quarter of the set replaying routing and the mechanics, never in its ledger", async () => {
+    const { root, caseLaw } = fixture();
+    const eli = path.join(root, "eli-stage");
+    fs.mkdirSync(eli);
+    fs.writeFileSync(path.join(eli, "index.json"), "{}");
+    const articles = (count: number) => Object.fromEntries(Array.from({ length: count }, (_, index) => [String(index + 1), `Art. ${index + 1}. Przepis numer ${index + 1} określa obowiązki stron w sprawie.`]));
+    fs.writeFileSync(path.join(eli, "DU_2025_383.json"), JSON.stringify(act("DU/2025/383", { title: "Ustawa z dnia 6 czerwca 1997 r. - Kodeks karny", articles: articles(400) })));
+    const example = (key: string): [string, { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> }] => [key, { messages: [{ role: "system", content: "K" }, { role: "user", content: key }, { role: "assistant", content: "{}" }] }];
+    const routingExamples = () => [...Array.from({ length: 500 }, (_, index) => example(`routing:h${index}`)), ...Array.from({ length: 5000 }, (_, index) => example(`routing:drp-${index}`))];
+    const build = (dir: string, include: number[]) =>
+      buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "LAW_ON_ROUTING", lawKnowledge: "CORE_RAFT", canonLimit: 0, ragUse: "OFF", maxCaseLaw: 0, materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 20, verify: 0, steps: 20 }, size: "FAST", parts: { count: 10, include } });
+    const manifest = await build("stage", [0]);
+    const train = fs.readFileSync(path.join(root, "stage", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).messages[1].content as string);
+    const law = train.filter((question) => question.includes("Kodeks karny")).length;
+    expect(law).toBe(1200);
+    const replay = manifest.train - law;
+    expect(replay / manifest.train).toBeGreaterThan(STAGE_REPLAY_SHARE - 0.05);
+    expect(replay / manifest.train).toBeLessThan(STAGE_REPLAY_SHARE + 0.05);
+    expect(manifest.replayed).toBe(replay);
+    // The hand cases are not repeated in the replay; nothing of it goes to the run's ledger.
+    expect(new Set(train.filter((question) => question.startsWith("routing:h"))).size).toBe(train.filter((question) => question.startsWith("routing:h")).length);
+    const keys = fs.readFileSync(path.join(root, "stage", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]!);
+    expect(keys.some((key) => key.startsWith("routing") || key.startsWith("mech:"))).toBe(false);
+    // Another part, another draw of the replay.
+    await build("stage1", [1]);
+    const other = fs.readFileSync(path.join(root, "stage1", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).messages[1].content as string).filter((question) => question.startsWith("routing:"));
+    expect(other.filter((question) => train.includes(question)).length).toBeLessThan(other.length * 0.5);
+  });
+
+  it("adapter stamps: the same weights copied keep theirs, other weights have another", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-stamp-"));
+    const write = (dir: string, fill: number) => {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+      fs.writeFileSync(path.join(root, dir, "adapter_model.safetensors"), Buffer.alloc(3 * 1024 ** 2, fill));
+      return path.join(root, dir);
+    };
+    expect(adapterStamp(write("a", 1))).toBe(adapterStamp(write("copy", 1)));
+    expect(adapterStamp(write("b", 2))).not.toBe(adapterStamp(path.join(root, "a")));
+    expect(adapterStamp(path.join(root, "none"))).toBeNull();
   });
 
   it("the next part of the set: the first not learned, a new cycle after the last, every learned part on an automatic rebuild", () => {
@@ -163,7 +246,7 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(all[0].messages[2].content).toMatch(/^Akt .* nie obowiązuje \(status: uchylony\)\./u);
     expect(all.some((line) => line.messages[2].content.includes("Przepis uchylonego aktu"))).toBe(false);
     const lines = all.slice(1);
-    expect(lines[0].messages[1].content).toBe("Jakie jest brzmienie art. 1 aktu: Ustawa z dnia 1 lipca 2026 r. o próbie?");
+    expect(lines[0].messages[1].content).toBe("Jakie jest brzmienie art. 1 aktu: ustawa o próbie?");
     expect(lines[0].messages[2].content).toContain("Źródło: DU/2026/1 (ELI), tekst z kopii aktu pobranej 2026-11-30");
     expect(lines[1].messages[2].content).toContain("sygn. III CZP 1/26");
     expect(lines[1].messages[2].content).toContain("Podstawa prawna: art. 5 k.c.");
@@ -246,6 +329,40 @@ printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
     expect(entry).toMatchObject({ id: "local/bielik-11b-v3-lex-20261130-q4km", updateFamily: "BIELIK", quantization: "Q4_K_M", license: "Apache-2.0" });
     expect(entry.sha256).toMatch(/^[a-f0-9]{64}$/);
   }, 60_000); // the whole dataset: 100 000 routing examples with files (2026-12-11)
+
+  it.skipIf(process.platform === "win32")("stage 2 (law on routing) refuses to start before stage 1 has an adapter", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const fake = path.join(root, "python");
+    fs.writeFileSync(fake, `#!/bin/sh
+if [ "$2" = "--check" ]; then echo '{"torch":true,"cuda":true,"gpu":24,"missing":[]}'; exit 0; fi
+exit 1
+`, { mode: 0o755 });
+    const base = path.join(root, "base"), llama = path.join(root, "llama");
+    fs.mkdirSync(base); for (const file of ["config.json", "tokenizer_config.json", "model.safetensors"]) fs.writeFileSync(path.join(base, file), "{}");
+    fs.mkdirSync(llama); fs.writeFileSync(path.join(llama, "convert_hf_to_gguf.py"), "");
+    const trainer = new BielikTrainer(() => ({ coreLawDir: eli, caseLawDir: caseLaw }), path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: fake });
+    await trainer.start({ baseModelDir: base, llamaCppDir: llama, epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "LAW_ON_ROUTING" });
+    await trainer.launched();
+    expect(trainer.status()).toMatchObject({ phase: "FAILED", error: "TRAIN_ROUTING_FIRST" });
+
+    // Stage 1 done (short catalog): stage 2 starts on its adapter, with its catalog, in a ledger of its own.
+    const runs = path.join(root, "runs");
+    const one = path.join(runs, "stage-one");
+    fs.mkdirSync(path.join(one, "dataset"), { recursive: true });
+    fs.writeFileSync(path.join(one, "dataset", "learned-keys.tsv"), "f1\trouting:h1\tc1\n");
+    fs.mkdirSync(path.join(one, "lora"));
+    fs.writeFileSync(path.join(one, "lora", "adapter_model.safetensors"), "weights-1");
+    fs.writeFileSync(path.join(one, "lora.complete"), "");
+    fs.writeFileSync(path.join(one, "state.json"), JSON.stringify({ routingCatalog: "SHORT" }));
+    const repo = trainingBase({}).repo;
+    recordLearned(runs, trainingLedger(repo, "ROUTING_MECHANICS"), one, path.join(one, "lora"), undefined, true);
+    await trainer.start({ baseModelDir: base, llamaCppDir: llama, epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M", scope: "LAW_ON_ROUTING", routingCatalog: "FULL", datasetSize: "FAST" });
+    await trainer.launched();
+    for (let i = 0; i < 100 && trainer.status().phase !== "FAILED"; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(trainer.status()).toMatchObject({ continuesFrom: path.join(one, "lora"), routingCatalog: "SHORT", lawKnowledge: "CORE_RAFT", stageBase: adapterStamp(path.join(one, "lora")) });
+    expect(trainer.status().dataset!.incremental).toBe(false);
+    expect(trainer.status().dataset!.replayed).toBeGreaterThan(0);
+  }, 60_000);
 
   it("refuses to start without a CUDA card (an 11B model would train for weeks)", async () => {
     const { root, eli, caseLaw } = fixture();
@@ -355,7 +472,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
   it("what is trained: one scope, also read from the two switches of older settings", () => {
     expect(trainingScope({})).toBe("BOTH");
     expect(trainingScope({ scope: "LAW", routing: true })).toBe("LAW");
-    expect(trainingScope({ rag: false })).toBe("ROUTING");
+    expect(trainingScope({ rag: false })).toBe("ROUTING_MECHANICS");
     expect(trainingScope({ routing: false })).toBe("LAW");
   });
 

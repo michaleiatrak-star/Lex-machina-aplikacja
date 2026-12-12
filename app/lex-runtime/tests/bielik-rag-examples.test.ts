@@ -109,7 +109,7 @@ describe("Learning to use the RAG", () => {
 describe("Automatic forgetting and learning tracks", () => {
   it("rebuilds when the adapter holds rulings, after many runs, or with many outdated articles", () => {
     expect(forgettingDue({ caseLaw: 200000, runsSinceRebuild: 0 }, "LAW")).toBe("CASE_LAW_TO_RAG");
-    expect(forgettingDue({ caseLaw: 200000, runsSinceRebuild: 0 }, "ROUTING")).toBeNull();
+    expect(forgettingDue({ caseLaw: 200000, runsSinceRebuild: 0 }, "ROUTING_MECHANICS")).toBeNull();
     expect(forgettingDue({ caseLaw: 0, runsSinceRebuild: 5 }, "LAW")).toBe("MANY_RUNS");
     expect(forgettingDue({ caseLaw: 0, runsSinceRebuild: 2 }, "BOTH")).toBeNull();
     expect(outdatedDue({ changed: 2000, repealed: 1100 }, 100000)).toBe(true);
@@ -139,6 +139,8 @@ describe("Automatic forgetting and learning tracks", () => {
     expect(learnedSummary(root, base).runsSinceRebuild).toBe(0);
     expect(learnedSummary(root, trainingLedger(base, "ROUTING")).runs).toBe(0);
     expect(trainingLedger(base, "MECHANICS")).not.toBe(trainingLedger(base, "ROUTING"));
-    expect(forgettingDue({ caseLaw: 5, runsSinceRebuild: 0 }, "MECHANICS")).toBeNull();
+    expect(forgettingDue({ caseLaw: 5, runsSinceRebuild: 0 }, "ROUTING_MECHANICS")).toBeNull();
+    expect(trainingLedger(base, "LAW_ON_ROUTING")).toBe(`${base}@staged`);
+    expect(forgettingDue({ caseLaw: 5, runsSinceRebuild: 0 }, "LAW_ON_ROUTING")).toBe("CASE_LAW_TO_RAG");
   });
 });

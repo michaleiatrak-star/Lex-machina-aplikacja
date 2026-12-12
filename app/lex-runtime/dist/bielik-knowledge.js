@@ -9,8 +9,9 @@ import path from "node:path";
 import { learnedSummary, ledgerFiles, trainingLedger } from "./bielik-learned.js";
 export const KNOWLEDGE_FORMAT = "lex-machina/bielik-knowledge";
 export const KNOWLEDGE_MANIFEST = "manifest.json";
-const TRACKS = ["LAW", "ROUTING", "MECHANICS"];
-const TRACK_DIR = { LAW: "prawo", ROUTING: "routing", MECHANICS: "mechanika" };
+const TRACKS = ["LAW", "ROUTING", "MECHANICS", "STAGED"];
+// STAGED: the law learned on the routing adapter (scope LAW_ON_ROUTING).
+const TRACK_DIR = { LAW: "prawo", ROUTING: "routing", MECHANICS: "mechanika", STAGED: "prawo-na-routingu" };
 function sha256File(file) {
     return new Promise((resolve, reject) => {
         const hash = createHash("sha256");
