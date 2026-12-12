@@ -247,7 +247,7 @@ export function registerMaintenanceRoutes(
       datasetSize: input.datasetSize === "FAST" || input.datasetSize === "MEDIUM" || input.datasetSize === "FULL" ? input.datasetSize : saved.datasetSize ?? "FULL",
       routingCatalog: input.routingCatalog === "SHORT" || input.routingCatalog === "FULL" ? input.routingCatalog : saved.routingCatalog ?? "FULL",
       // How the law is learned (bielik-training.ts LawKnowledge): the core acts with the RAG, or every act's wording.
-      lawKnowledge: input.lawKnowledge === "ALL_WORDING" || input.lawKnowledge === "CORE_RAFT" || input.lawKnowledge === "RAG_ONLY" ? input.lawKnowledge : saved.lawKnowledge ?? "CORE_RAFT",
+      lawKnowledge: input.lawKnowledge === "ALL_WORDING" || input.lawKnowledge === "CORE_RAFT" ? input.lawKnowledge : saved.lawKnowledge ?? "CORE_RAFT",
       // Only a version installed here (or v3.0); otherwise the one saved, still installed, or the newest.
       bielikVersion: (() => {
         const installed = trainableBielikVersions();

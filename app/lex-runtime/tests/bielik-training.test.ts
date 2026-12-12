@@ -136,7 +136,7 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     fs.writeFileSync(path.join(eli, "DU_2025_383.json"), JSON.stringify(act("DU/2025/383", { title: "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 6 marca 2025 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Kodeks karny", articles: articles(3) })));
     fs.writeFileSync(path.join(eli, "DU_2026_5.json"), JSON.stringify(act("DU/2026/5", { articles: articles(2) })));
     fs.writeFileSync(path.join(eli, "DU_2022_2600.json"), JSON.stringify(act("DU/2022/2600", { title: "Ustawa z dnia 7 lipca 2022 r. o zmianie ustawy - Kodeks karny oraz niektórych innych ustaw", articles: articles(1) })));
-    const build = (dir: string, lawKnowledge?: "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY") =>
+    const build = (dir: string, lawKnowledge?: "CORE_RAFT" | "ALL_WORDING") =>
       buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, dir), validShare: 0, scope: "LAW", canonLimit: 0, ragUse: "OFF", maxCaseLaw: 0, ...(lawKnowledge ? { lawKnowledge } : {}) });
     const core = await build("core", "CORE_RAFT");
     expect(core.sources.eliArticles).toBe(3);
@@ -148,10 +148,19 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(keys).toEqual(expect.arrayContaining(["DU/2025/383#1", "DU/2025/383#1~2", "DU/2025/383#1~3"]));
     // Every act's wording once (before 0.2.55, and still the dataset builder's default).
     expect((await build("all")).sources.eliArticles).toBe(6);
-    // RAG_ONLY: no wording at all (the acts' status stays).
-    const none = await build("none", "RAG_ONLY");
-    expect(none.sources.eliArticles).toBe(0);
-    expect(none.train).toBe(0);
+  });
+
+  it("stage 1 (ROUTING_MECHANICS): the skills of work with the use of the RAG and the acts' status, no wording", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const long = Object.fromEntries(Array.from({ length: 60 }, (_, index) => [String(index + 1), `Art. ${index + 1}. Strona umowy obowiązana jest do naprawienia szkody wyrządzonej niewykonaniem zobowiązania w terminie numer ${index + 1}. Odpowiedzialność ta obejmuje także utracone korzyści drugiej strony.`]));
+    fs.writeFileSync(path.join(eli, "DU_2026_7.json"), JSON.stringify(act("DU/2026/7", { articles: long })));
+    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "one"), validShare: 0, scope: "ROUTING_MECHANICS", ragUse: "ACTS", ragExamplesPerKind: 5, canonLimit: 0, materialsRouting: false, routingExamples: () => [], mechanicsCounts: { hardgate: 5, verify: 0, steps: 5 } });
+    const keys = fs.readFileSync(path.join(root, "one", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]!);
+    expect(keys).toContain("DU/1990/2#status");
+    expect(keys.some((key) => key.startsWith("rag:"))).toBe(true);
+    expect(keys.some((key) => key.startsWith("mech:"))).toBe(true);
+    expect(manifest.sources.eliArticles).toBe(0);
+    expect(manifest.sources.canon ?? 0).toBe(0);
   });
 
   it("LAW_ON_ROUTING: the law with a quarter of the set replaying routing and the mechanics, never in its ledger", async () => {
@@ -173,6 +182,14 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(replay / manifest.train).toBeGreaterThan(STAGE_REPLAY_SHARE - 0.05);
     expect(replay / manifest.train).toBeLessThan(STAGE_REPLAY_SHARE + 0.05);
     expect(manifest.replayed).toBe(replay);
+    // The mechanics whole in the replay (a share of them would keep a handful).
+    expect(train.filter((question) => !question.startsWith("routing") && !question.includes("Kodeks karny")).length).toBe(manifest.sources.mechanics);
+    expect(manifest.sources.mechanics).toBeGreaterThan(30);
+    // Only what stage 1 learned is replayed: its parts (here the first of ten).
+    await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "stage-parts"), validShare: 0, scope: "LAW_ON_ROUTING", lawKnowledge: "CORE_RAFT", canonLimit: 0, ragUse: "OFF", maxCaseLaw: 0, materialsRouting: false, routingExamples, mechanicsCounts: { hardgate: 20, verify: 0, steps: 20 }, size: "FAST", parts: { count: 10, include: [0] }, replayParts: { count: 10, include: [0] } });
+    const packed = fs.readFileSync(path.join(root, "stage-parts", "train.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line).messages[1].content as string).filter((question) => question.startsWith("routing:drp-"));
+    expect(packed.length).toBeGreaterThan(0);
+    expect(packed.every((key) => datasetPart(key, 10) === 0)).toBe(true);
     // The hand cases are not repeated in the replay; nothing of it goes to the run's ledger.
     expect(new Set(train.filter((question) => question.startsWith("routing:h"))).size).toBe(train.filter((question) => question.startsWith("routing:h")).length);
     const keys = fs.readFileSync(path.join(root, "stage", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]!);

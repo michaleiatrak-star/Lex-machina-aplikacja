@@ -258,9 +258,9 @@ export function BielikTrainingSection() {
   const presetNote = continuing
     ? t("Nauka dalej: połowa zwykłego współczynnika uczenia, aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
     : scope === "ROUTING_MECHANICS"
-      ? t("Zalecane dla routingu z mechaniką pracy: 2 epoki, współczynnik 0,0002, rząd 16 (krótkie odpowiedzi o stałym kształcie).")
+      ? t("Zalecane dla etapu 1: 2 epoki, współczynnik 0,0002, rząd 16 (umiejętności pracy, odpowiedzi o stałym kształcie).")
       : scope === "LAW_ON_ROUTING"
-        ? t("Zalecane dla etapu 2: 1 epoka, współczynnik 0,0001 (pełny, bo to nowy rodzaj danych); rząd LoRA zostaje z etapu 1. Jedna czwarta zbioru to powtórka routingu i mechaniki z etapu 1, aby ich nie zapomnieć.")
+        ? t("Zalecane dla etapu 2: 1 epoka, współczynnik 0,0001 (pełny, bo to nowy rodzaj danych); rząd LoRA zostaje z etapu 1. Jedna czwarta zbioru to powtórka etapu 1: cała mechanika pracy i część routingu, korzystania z RAG i aktualności aktów, aby ich nie zapomnieć.")
       : scope === "BOTH"
         ? t("Zalecane dla nauki całości: 1 epoka, współczynnik 0,0001, rząd 32; przykłady mechaniki pracy są powielane 3 razy, a ręczne kazusy routingu 3 razy, aby każda część dostała tyle powtórzeń, ile osobno.")
         : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
@@ -526,7 +526,7 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Czego uczyć")}
           <InfoTip>
-            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Mechanika pracy: zachowania wymagane przez zasady obowiązkowe skilli: zakaz podawania przepisów i sygnatur z pamięci, kontrakt weryfikacji orzeczeń (potwierdzone, inna data, poza zakresem bazy, kopia indeksu NSA i WSA bez awansu) i kolejność kroków pisma procesowego (krok obowiązkowy nie jest pomijany, pismo z otwartymi krokami pozostaje projektem). Model nie uczy się tekstu skilli, bo aplikacja podaje go w każdej rozmowie, a wyuczona kopia starzałaby się z każdą wersją. Zalecana kolejność: etap 1 uczy routingu i mechaniki, etap 2 uczy prawa na wyniku etapu 1 i powtarza przy tym jedną czwartą routingu i mechaniki, aby ich nie zapomnieć (Ibrahim i in., 2024). Wynik etapu 2 to jeden kompletny model do codziennej pracy. „Naraz” uczy wszystkiego w jednym treningu; „Tylko prawo” daje osobny model bez routingu. Każdy wybór ma własną ścieżkę nauki: modele z różnych ścieżek nie łączą się same. Orzecznictwo działa z bazy RAG niezależnie od tego wyboru.")}
+            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Mechanika pracy: zachowania wymagane przez zasady obowiązkowe skilli: zakaz podawania przepisów i sygnatur z pamięci, kontrakt weryfikacji orzeczeń (potwierdzone, inna data, poza zakresem bazy, kopia indeksu NSA i WSA bez awansu) i kolejność kroków pisma procesowego (krok obowiązkowy nie jest pomijany, pismo z otwartymi krokami pozostaje projektem). Model nie uczy się tekstu skilli, bo aplikacja podaje go w każdej rozmowie, a wyuczona kopia starzałaby się z każdą wersją. Zalecana kolejność: etap 1 uczy umiejętności pracy: routingu, mechaniki, korzystania z fragmentów RAG (wybór właściwego spośród podsuniętych, cytowanie z adresem ELI i datą, „brak w źródłach”) i aktualności aktów (akt nie obowiązuje, zmiany po tekście jednolitym). Model po etapie 1 nadaje się już do pracy, bo brzmienie przepisów i tak pochodzi z ELI. Etap 2 dodaje wiedzę: brzmienie przepisów i kanon orzeczeń, na wyniku etapu 1, z powtórką jednej czwartej etapu 1, w tym całej mechaniki, aby jej nie zapomnieć (Ibrahim i in., 2024). Wynik etapu 2 to jeden kompletny model do codziennej pracy. „Naraz” uczy wszystkiego w jednym treningu; „Tylko prawo” daje osobny model bez routingu. Każdy wybór ma własną ścieżkę nauki: modele z różnych ścieżek nie łączą się same. Orzecznictwo działa z bazy RAG niezależnie od tego wyboru.")}
           </InfoTip>
         </span>
         <ChoiceSelect
@@ -535,7 +535,7 @@ export function BielikTrainingSection() {
           value={scope}
           onValueChange={(next) => choose(shownScope(next), settings.trainingMode ?? "NEW_ONLY")}
           options={[
-            { value: "ROUTING_MECHANICS", label: t("Etap 1: routing spraw i mechanika pracy (zalecany początek)") },
+            { value: "ROUTING_MECHANICS", label: t("Etap 1: routing, mechanika pracy, korzystanie z RAG i aktualność aktów (zalecany początek)") },
             { value: "LAW_ON_ROUTING", label: t("Etap 2: prawo na modelu z etapu 1") },
             { value: "BOTH", label: t("Prawo, routing i mechanika naraz w jednym treningu") },
             { value: "LAW", label: t("Tylko prawo (osobny model, bez routingu)") }
@@ -550,17 +550,16 @@ export function BielikTrainingSection() {
           <span className="rag-location-label">
             {t("Sposób nauki prawa")}
             <InfoTip>
-              {t("Rdzeń z RAG: model uczy się na pamięć brzmienia tylko najczęściej stosowanych aktów (kodeksy, Konstytucja, Ordynacja podatkowa, ustawy o podatkach dochodowych i VAT, prawo upadłościowe i restrukturyzacyjne, postępowanie przed sądami administracyjnymi, zamówienia publiczne, koszty sądowe, ubezpieczenia społeczne i emerytury, lokatorzy, księgi wieczyste, nieruchomości, prawo budowlane, dane osobowe i kilka innych). Każdy artykuł dostaje trzy różnie sformułowane pytania. Pozostałe akty model czyta z bazy RAG; przykłady korzystania z RAG zawierają też fragmenty niezwiązane z pytaniem, aby model uczył się wybierać właściwy i go cytować. Tak zalecają badania: dotrenowanie słabo wprowadza nowe fakty w porównaniu z RAG (Ovadia i in., 2024), nowe fakty uczone na siłę zwiększają zmyślanie (Gekhman i in., 2024), fakt jest dostępny dla modelu, gdy widział go w różnych sformułowaniach (Allen-Zhu i Li, 2024), a nauka na fragmentach z zakłócaczami uczy korzystania z kontekstu (RAFT, Zhang i in., 2024). Bez brzmienia: model nie uczy się tekstu żadnego przepisu ani kanonu orzeczeń, tylko korzystania z fragmentów RAG oraz tego, które akty nie obowiązują lub były zmieniane po tekście jednolitym; brzmienie zawsze pochodzi z ELI. Trening jest wtedy kilkakrotnie krótszy, ale model słabiej wie, którego artykułu szukać. Wszystkie akty: brzmienie każdego artykułu każdego aktu, jedno pytanie na artykuł (sposób sprzed wersji 0.2.55).")}
+              {t("Rdzeń z RAG: model uczy się na pamięć brzmienia tylko najczęściej stosowanych aktów (kodeksy, Konstytucja, Ordynacja podatkowa, ustawy o podatkach dochodowych i VAT, prawo upadłościowe i restrukturyzacyjne, postępowanie przed sądami administracyjnymi, zamówienia publiczne, koszty sądowe, ubezpieczenia społeczne i emerytury, lokatorzy, księgi wieczyste, nieruchomości, prawo budowlane, dane osobowe i kilka innych). Każdy artykuł dostaje trzy różnie sformułowane pytania. Pozostałe akty model czyta z bazy RAG; korzystania z RAG (fragmenty niezwiązane z pytaniem obok właściwego, cytowanie, „brak w źródłach”) uczy etap 1. Tak zalecają badania: dotrenowanie słabo wprowadza nowe fakty w porównaniu z RAG (Ovadia i in., 2024), nowe fakty uczone na siłę zwiększają zmyślanie (Gekhman i in., 2024), fakt jest dostępny dla modelu, gdy widział go w różnych sformułowaniach (Allen-Zhu i Li, 2024), a nauka na fragmentach z zakłócaczami uczy korzystania z kontekstu (RAFT, Zhang i in., 2024). Model bez nauki brzmienia to model po samym etapie 1: korzystania z RAG i aktualności aktów uczy już etap 1. Wszystkie akty: brzmienie każdego artykułu każdego aktu, jedno pytanie na artykuł (sposób sprzed wersji 0.2.55).")}
             </InfoTip>
           </span>
           <ChoiceSelect
             label={t("Sposób nauki prawa")}
             hideLabel
             value={settings.lawKnowledge ?? "CORE_RAFT"}
-            onValueChange={(next) => setSettings({ ...settings, lawKnowledge: next === "ALL_WORDING" || next === "RAG_ONLY" ? next : "CORE_RAFT" })}
+            onValueChange={(next) => setSettings({ ...settings, lawKnowledge: next === "ALL_WORDING" ? "ALL_WORDING" : "CORE_RAFT" })}
             options={[
               { value: "CORE_RAFT", label: t("Rdzeń aktów na pamięć, reszta z RAG (zalecane)") },
-              { value: "RAG_ONLY", label: t("Bez brzmienia: tylko korzystanie z RAG i aktualność aktów (najszybciej)") },
               { value: "ALL_WORDING", label: t("Brzmienie wszystkich aktów (dawny sposób)") }
             ]}
           />
@@ -624,7 +623,7 @@ export function BielikTrainingSection() {
           />
         </div>
       ) : null}
-      {scope === "LAW" || scope === "BOTH" ? (
+      {scope === "LAW" || scope === "BOTH" || scope === "ROUTING_MECHANICS" ? (
         <div className="rag-location-row">
           <span className="rag-location-label">
             {t("Nauka korzystania z RAG")}

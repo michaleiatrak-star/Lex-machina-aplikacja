@@ -47,6 +47,8 @@ export type DatasetOptions = {
   // DATASET_SIZES: the repeat of the hand cases; parts: what of the split parts this run learns.
   size?: DatasetSize;
   parts?: DatasetParts;
+  // Stage 2: the parts of the set stage 1 learned (its adapter's), the pool of the replay.
+  replayParts?: DatasetParts | null;
   // With the RAG's ~100 000 examples the ~1 700 hand-labelled routing ones are repeated in train so
   // they are not lost; the DR pack (32 000, ids "drp-") goes once.
   routingRepeat?: number;
@@ -190,7 +192,7 @@ export function actIdentity(dir: string): ActIdentity {
   return identity;
 }
 
-function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null, keep: (title: string, key: string) => boolean = () => true, knowledge: LawKnowledge = "ALL_WORDING"): Generator<[string, TrainingExample]> {
+function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sources"], learnedKey: LearnedKey | null = null, keep: (title: string, key: string) => boolean = () => true, knowledge: LawKnowledge | "NONE" = "ALL_WORDING", status = true): Generator<[string, TrainingExample]> {
   if (!fs.existsSync(dir)) return;
   const identity = actIdentity(dir);
   for (const name of fs.readdirSync(dir).sort()) {
@@ -212,7 +214,7 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
       const successors = repealedBy.map((item) => `${item.title ?? item.eli} (${item.eli}${item.date ? `, z dniem ${item.date}` : ""})`).join("; ");
       const note = successors ? `Akt ${name} nie obowiązuje: uchylił go ${successors}.` : `Akt ${name} nie obowiązuje (status: ${record.status}).`;
       // The act's status, learned by every model: the successor often bears another name.
-      yield [`${act}#status`, {
+      if (status) yield [`${act}#status`, {
         messages: [
           { role: "system", content: SYSTEM },
           { role: "user", content: `Czy ${name} obowiązuje?` },
@@ -242,7 +244,7 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
       if (!text || suspect.has(article) || text.length > maxChars || looksGarbled(text) || /^\(?uchylony\)?\.?$/iu.test(text.replace(/^Art\.\s*\S+\s*/u, ""))) continue;
       // CORE_RAFT: the wording of the core acts only; the others the model reads from the RAG.
       const name = actName(record.title);
-      if (knowledge === "RAG_ONLY" || (knowledge === "CORE_RAFT" && !CORE_ACT.test(name))) continue;
+      if (knowledge === "NONE" || (knowledge === "CORE_RAFT" && !CORE_ACT.test(name))) continue;
       const answer = `${text}\n\nŹródło: ${record.eli} (ELI), tekst z kopii aktu pobranej ${date ?? "bez daty"}. Przed powołaniem sprawdź brzmienie na dzień zdarzenia.`;
       const questions = knowledge === "CORE_RAFT" ? ARTICLE_VARIANTS.map((ask) => ask(article, name)) : [ARTICLE_VARIANTS[0]!(article, name)];
       let counted = false;
@@ -259,7 +261,7 @@ function* eliExamples(dir: string, maxChars: number, stats: DatasetManifest["sou
     // Amended after its t.j.: the model learns that the t.j. wording may no longer be the one in
     // force (the example changes with each new amendment, so it is learned again).
     const amendments = identity.amendments.get(act);
-    if (amendments?.length) {
+    if (status && amendments?.length) {
       yield [`${act}#nowelizacje-po-tj`, {
         messages: [
           { role: "system", content: SYSTEM },
@@ -356,9 +358,12 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
   try {
     // The scope wins; without it (tests, the export) rag defaults on and routing off: the law only.
     const scope: DatasetScope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
+    // rag: the law's knowledge (wording, canon); stage 1 (ROUTING_MECHANICS) has the skills of work:
+    // routing, the mechanics, the use of the RAG and the acts' status (user 2026-12-12: "dodaj ten etap
+    // do 1"); stage 2 (LAW_ON_ROUTING) the knowledge, with stage 1 as a replay (STAGE_REPLAY_SHARE).
     const rag = scope === "LAW" || scope === "BOTH" || scope === "LAW_ON_ROUTING";
-    // LAW_ON_ROUTING: the routing and the mechanics as a replay only (STAGE_REPLAY_SHARE of the set).
     const stage = scope === "LAW_ON_ROUTING";
+    const skills = scope === "ROUTING_MECHANICS";
     const withRouting = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS" || stage;
     const withMechanics = scope === "MECHANICS" || scope === "BOTH" || scope === "ROUTING_MECHANICS" || stage;
     // With the law (1 epoch) the mechanics' few examples would be learned once where alone they get 3
@@ -376,15 +381,17 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
       : [];
     if (routing.length) stats.routing = (stats.routing ?? 0) + routing.length;
     const repeat = rag && !stage ? Math.max(1, Math.round(options.routingRepeat ?? size.routingRepeat)) : 1;
-    const canonLimit = options.lawKnowledge === "RAG_ONLY" ? 0 : options.canonLimit ?? CANON_LIMIT;
+    const canonLimit = options.canonLimit ?? CANON_LIMIT;
     if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite"))) await citationCounts(options.caseLawDir, options.citationCache, options.log);
     const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
     const all: Array<Iterable<[string, TrainingExample]>> = [
       ...(rag
-        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (name, key) => WHOLE_ACT.test(name) || inParts(key, parts, learnedKey), options.lawKnowledge ?? "ALL_WORDING"), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
-        : []),
+        ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, (name, key) => WHOLE_ACT.test(name) || inParts(key, parts, learnedKey), options.lawKnowledge ?? "ALL_WORDING", !stage), caseLawExamples(options.caseLawDir, options.maxCaseLaw ?? 200_000, stats)]
+        : skills
+          ? [eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, stats, learnedKey, () => true, "NONE", true)]
+          : []),
       ...(canon.length ? [countCanon(canonExamples(canon), stats)] : []),
-      ...(rag && options.ragUse && options.ragUse !== "OFF" ? [countRag(partOf(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), parts, learnedKey), stats)] : []),
+      ...((rag || skills) && !stage && options.ragUse && options.ragUse !== "OFF" ? [countRag(partOf(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind, new Set(canon.map((item) => item.id))), parts, learnedKey), stats)] : []),
       ...(stage ? [] : [
         ...(withRouting && options.materialsRouting !== false ? [countRouting(partOf(routingExamples(), parts, learnedKey), stats)] : []),
         routing,
@@ -392,23 +399,44 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
       ])
     ];
     if (stage) {
-      // The replay drawn once the law is written: STAGE_REPLAY_SHARE of the whole training part, a new
-      // draw each run (salted by the part learned), the same examples for the same part.
-      const materials = options.materialsRouting !== false ? [...routingExamples()] : [];
+      // The replay of stage 1, drawn once the law is written: STAGE_REPLAY_SHARE of the training part.
+      // The mechanics whole (a few thousand rules of work, a share drawn from ~170 000 would keep a few
+      // hundred); the rest drawn evenly from what stage 1 learned (its parts), a new draw each run
+      // (salted by the part learned), the same examples for the same part.
+      const learnedOne = options.replayParts ?? null;
+      const whole = (key: string) => !key.startsWith("routing:drp-") && !key.startsWith("rag:") && !key.startsWith("routing#");
+      const fromStageOne = (source: Iterable<[string, TrainingExample]>) => partOf(source, learnedOne, null, whole);
+      const sources = (): Array<Iterable<[string, TrainingExample]>> => [
+        ...(options.materialsRouting !== false ? [fromStageOne(routingExamples())] : []),
+        fromStageOne(routing),
+        ...(options.ragUse && options.ragUse !== "OFF" ? [fromStageOne(ragExamples(options.ragUse, options.coreLawDir, options.caseLawDir, options.ragExamplesPerKind))] : []),
+        eliExamples(options.coreLawDir, options.maxArticleChars ?? 6_000, { eliActs: 0, eliArticles: 0, caseLaw: 0, newestEliCopy: null }, null, () => true, "NONE", true)
+      ];
       const mechanics = [...mechanicsExamples(options.caseLawDir, options.mechanicsCounts)];
-      const pool = materials.length + routing.length + mechanics.length;
       const salt = parts ? parts.include.join(",") : "0";
       let rate: number | null = null;
-      const draw = function* (source: Iterable<[string, TrainingExample]>): Generator<[string, TrainingExample]> {
-        rate ??= pool ? Math.min(1, (count.train * STAGE_REPLAY_SHARE) / (1 - STAGE_REPLAY_SHARE) / pool) : 0;
-        for (const item of source) if (unitOf(`stage:${salt}:${item[0]}`) < rate) yield item;
+      // The pool counted by a pass over it (the RAG examples are too many to hold).
+      const size = () => {
+        let total = 0;
+        for (const source of sources()) for (const _ of source) total += 1;
+        return total;
       };
-      all.push(countRouting(draw(materials), stats), (function* () {
-        for (const item of draw(routing)) {
-          stats.routing = (stats.routing ?? 0) + 1;
-          yield item;
+      const drawn = function* (): Generator<[string, TrainingExample]> {
+        const target = (count.train * STAGE_REPLAY_SHARE) / (1 - STAGE_REPLAY_SHARE);
+        const pool = size();
+        rate ??= pool ? Math.min(1, Math.max(0, target - mechanics.length) / pool) : 0;
+        for (const source of sources()) {
+          for (const item of source) {
+            if (unitOf(`stage:${salt}:${item[0]}`) >= rate) continue;
+            if (item[0].startsWith("rag:")) stats.rag = (stats.rag ?? 0) + 1;
+            else if (item[0].startsWith("routing")) stats.routing = (stats.routing ?? 0) + 1;
+            yield item;
+          }
         }
-      })(), countMechanics(draw(mechanics), stats));
+      };
+      all.push(countMechanics((function* () {
+        yield* mechanics;
+      })(), stats), drawn());
     }
     for (const source of all) {
       for (const [key, example] of source) {
@@ -557,7 +585,7 @@ export type DatasetScope = TrainingScope | "ROUTING" | "MECHANICS";
  * Continually Pre-train Large Language Models"). Law after routing is a strong shift.
  */
 export const STAGE_REPLAY_SHARE = 0.25;
-const STAGE_REPLAY_KEY = /^(?:routing[:#]|mech:)/u;
+const STAGE_REPLAY_KEY = /^(?:routing[:#]|mech:|rag:)|#(?:status|nowelizacje-po-tj)$/u;
 
 function unitOf(text: string): number {
   return createHash("sha256").update(text).digest().readUInt32BE(0) / 2 ** 32;
@@ -581,10 +609,9 @@ export function trainingScope(settings: { scope?: string | undefined; rag?: bool
  * passages with distractors teaches using the context (RAFT, Zhang et al. 2024). ALL_WORDING: every
  * act's wording, one question each (before 0.2.55).
  */
-// RAG_ONLY: no wording and no canon by heart: the use of the RAG and the acts' status only (the
-// wording always comes from ELI; user 2026-12-12: "czy prawo ma najmniejsze znaczenie skoro i tak jest
-// pobierane z eli?").
-export type LawKnowledge = "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY";
+// Without any wording: stage 1 alone (it learns the use of the RAG and the acts' status; user
+// 2026-12-12: "czy prawo ma najmniejsze znaczenie skoro i tak jest pobierane z eli?").
+export type LawKnowledge = "CORE_RAFT" | "ALL_WORDING";
 
 /**
  * The core acts (their name, actName): the codes, the Constitution and the acts most used in practice.
@@ -1675,11 +1702,14 @@ export class BielikTrainer {
         scope,
         lawKnowledge: knowledge,
         maxCaseLaw: 0,
-        // Without wording, the use of the RAG is all the law there is: never off.
-        ragUse: knowledge === "RAG_ONLY" && settings.ragUse === "OFF" ? "ALL" : settings.ragUse ?? "ALL",
+        ragUse: settings.ragUse ?? "ALL",
         size,
         parts: partsFor(going).parts,
         shortCatalog: catalog === "SHORT",
+        ...(stageOne ? { replayParts: (() => {
+          const one = adapterParts(stageOne);
+          return one ? { count: one.count, include: one.learned } : null;
+        })() } : {}),
         citationCache: path.join(this.root, "citations.sqlite"),
         log: (line) => {
           this.state.log = [...this.state.log, line].slice(-40);

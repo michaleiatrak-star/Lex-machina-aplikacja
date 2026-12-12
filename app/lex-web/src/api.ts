@@ -5499,7 +5499,7 @@ export type BielikTrainingSettings = {
   datasetSize?: "FAST" | "MEDIUM" | "FULL";
   routingCatalog?: "SHORT" | "FULL";
   // CORE_RAFT: the core acts by heart (three questions each), the rest from the RAG; ALL_WORDING: every act's wording.
-  lawKnowledge?: "CORE_RAFT" | "ALL_WORDING" | "RAG_ONLY";
+  lawKnowledge?: "CORE_RAFT" | "ALL_WORDING";
 };
 export type BielikLearned = { examples: number; articles: number; acts: number; caseLaw: number; routing: number; rag?: number; canon?: number; mechanics?: number; runs: number; runsSinceRebuild?: number; lastAt: string | null; adapterDir: string | null };
 export type BielikTrainingCheck = {
