@@ -1,3 +1,4 @@
+import { gpuHeld } from "../gpu-reservation.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -222,7 +223,8 @@ export class OcrAccelerationManager {
 
   /** The worker environment while the card is on (installed and measured faster here). */
   environment(): OcrAccelEnvironment | null {
-    if (!this.installed()) return null;
+    // The card held by Bielik training: OCR on the processor meanwhile.
+    if (gpuHeld() || !this.installed()) return null;
     const benchmark = this.record()?.benchmark;
     return benchmark?.accepted && this.currentBenchmark(benchmark) ? this.environmentFor() : null;
   }

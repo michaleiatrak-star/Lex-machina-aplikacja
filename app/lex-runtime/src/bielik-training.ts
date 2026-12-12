@@ -1,3 +1,4 @@
+import { holdGpu, releaseGpu } from "./gpu-reservation.js";
 import { chosenRagDir } from "./rag-location.js";
 import { ragExamples, type RagUse } from "./bielik-rag-examples.js";
 import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
@@ -341,8 +342,11 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
     // The scope wins; without it (tests, the export) rag defaults on and routing off: the law only.
     const scope = options.scope ?? (options.rag === false ? (options.routing === true ? "ROUTING" : "LAW") : options.routing === true ? "BOTH" : "LAW");
     const rag = scope === "LAW" || scope === "BOTH";
-    const withRouting = scope === "ROUTING" || scope === "BOTH";
-    const withMechanics = scope === "MECHANICS" || scope === "BOTH";
+    const withRouting = scope === "ROUTING" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
+    const withMechanics = scope === "MECHANICS" || scope === "BOTH" || scope === "ROUTING_MECHANICS";
+    // With the law (1 epoch) the mechanics' few examples would be learned once where alone they get 3
+    // epochs (training-presets.ts): 3 copies (user 2026-12-12: the parts evened out in one run).
+    const mechanicsCopies = scope === "BOTH" ? MECHANICS_COPIES_WITH_LAW : 1;
     // Two routing sources: the corpus of requests with files (model-routing.ts: skill and pipeline)
     // and the labelled matters for the router of matters and skills (without the held-out cases).
     const routing = withRouting && options.routingExamples ? options.routingExamples() : [];
@@ -390,7 +394,13 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
           else changed += 1;
         }
         // The DR pack ("routing:drp-…", 32 000) is many already: once, the hand cases repeated.
-        const copies = relearned ? CHANGED_COPIES : part === "train" && routingCase && !key.startsWith("routing:drp-") ? repeat : 1;
+        const copies = relearned
+          ? CHANGED_COPIES
+          : part === "train" && routingCase && !key.startsWith("routing:drp-")
+            ? repeat
+            : part === "train" && key.startsWith("mech:")
+              ? mechanicsCopies
+              : 1;
         for (let copy = 0; copy < copies; copy += 1) {
           fs.writeSync(part === "valid" ? valid : train, line);
           hash[part].update(line);
@@ -424,13 +434,20 @@ export async function buildTrainingDataset(options: DatasetOptions): Promise<Dat
 
 // ---------------------------------------------------------------- training job
 
+const GPU_OWNER = "bielik-training";
+
+/** Copies of each mechanics example when it is learned with the law in one run (scope BOTH). */
+export const MECHANICS_COPIES_WITH_LAW = 3;
+
+// ROUTING_MECHANICS: routing and the mechanics together, both short answers of a fixed shape, on the
+// routing track (user 2026-12-12: "mechanika i routing nie powinny być połączone").
 // MECHANICS: the mechanics of work (bielik-mechanics.ts: hard gate, verification contract, the
 // steps of a pleading); BOTH has it too.
-export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
+export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
 
 /** The scope of a run: the scope set, else the two switches of older settings (both on: BOTH). */
 export function trainingScope(settings: { scope?: TrainingScope | undefined; rag?: boolean | undefined; routing?: boolean | undefined }): TrainingScope {
-  if (settings.scope === "LAW" || settings.scope === "ROUTING" || settings.scope === "BOTH" || settings.scope === "MECHANICS") return settings.scope;
+  if (settings.scope === "LAW" || settings.scope === "ROUTING" || settings.scope === "BOTH" || settings.scope === "MECHANICS" || settings.scope === "ROUTING_MECHANICS") return settings.scope;
   const rag = settings.rag !== false;
   const routing = settings.routing !== false;
   return rag && routing ? "BOTH" : routing ? "ROUTING" : "LAW";
@@ -1083,7 +1100,7 @@ export class BielikTrainer {
           mechanics: learnedSummary(this.root, trainingLedger(base, "MECHANICS"))
         };
         const scope = trainingScope(saved);
-        return { learned: scope === "ROUTING" ? tracks.routing : scope === "MECHANICS" ? tracks.mechanics : tracks.law, tracks };
+        return { learned: scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? tracks.routing : scope === "MECHANICS" ? tracks.mechanics : tracks.law, tracks };
       })()
     };
   }
@@ -1365,6 +1382,7 @@ export class BielikTrainer {
     }
     this.state.phase = "TRAINING";
     this.saveState();
+    holdGpu(GPU_OWNER);
     const child = spawn(check.python!, [
       trainingScript(),
       "--base", settings.baseModelDir,
@@ -1403,7 +1421,9 @@ export class BielikTrainer {
     };
     child.stdout?.on("data", reader());
     child.stderr?.on("data", reader());
+    child.on("error", () => releaseGpu(GPU_OWNER));
     child.on("close", async (code) => {
+      releaseGpu(GPU_OWNER);
       this.child = null;
       if (this.state.phase === "CANCELLED") {
         this.saveState();

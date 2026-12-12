@@ -180,7 +180,7 @@ export function registerMaintenanceRoutes(app, dependencies) {
             loraRank: Math.round(number(input.loraRank, saved.loraRank, 4, 128)),
             quantization: input.quantization === "Q5_K_M" || input.quantization === "Q8_0" || input.quantization === "Q4_K_M" ? input.quantization : saved.quantization,
             // One choice of what is trained: the scope, else the two switches older panels send.
-            scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" || input.scope === "MECHANICS"
+            scope: input.scope === "LAW" || input.scope === "ROUTING" || input.scope === "BOTH" || input.scope === "MECHANICS" || input.scope === "ROUTING_MECHANICS"
                 ? input.scope
                 : typeof input.rag === "boolean" || typeof input.routing === "boolean"
                     ? trainingScope({ rag: typeof input.rag === "boolean" ? input.rag : saved.rag, routing: typeof input.routing === "boolean" ? input.routing : saved.routing })

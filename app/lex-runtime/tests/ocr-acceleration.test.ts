@@ -1,3 +1,4 @@
+import { holdGpu, releaseGpu } from "../src/gpu-reservation.js";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -82,6 +83,11 @@ describe("OCR na karcie graficznej: instalacja i pomiar", () => {
     expect(calls[1]!.env).toMatchObject({ LEX_OCR_ACCEL: "coreml", LEX_OCR_ONNX_DIR: path.join(dir, "accel", "models") });
     expect(manager.status()).toMatchObject({ installed: true, active: true, state: "IDLE", benchmark: { accepted: true, cpuSeconds: 60, accelSeconds: 20 } });
     expect(manager.environment()!.maxWorkers).toBe(1);
+    // Bielik training holds the card: OCR on the processor meanwhile (user 2026-12-12).
+    holdGpu("test");
+    expect(manager.environment()).toBeNull();
+    releaseGpu("test");
+    expect(manager.environment()).not.toBeNull();
     expect(manager.status().benchmark?.engineRevision).toBe(OCR_COREML_ENGINE_REVISION);
 
     // Neither an old acceptance nor an old rejection describes the new backend.

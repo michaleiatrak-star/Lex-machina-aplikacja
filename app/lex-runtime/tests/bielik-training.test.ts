@@ -3,8 +3,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyTrainingLine, BielikTrainer, HF_ACCESS_CONFIRMED, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
+import { applyTrainingLine, BielikTrainer, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
+import { trainingLedger } from "../src/bielik-learned.js";
 
 function act(eli: string, extra: Record<string, unknown>) {
   return { eli, title: "Ustawa z dnia 1 lipca 2026 r. o próbie.", status: "obowiązujący", textSource: "html", fetchedAt: "2026-11-30T10:00:00Z", ...extra };
@@ -43,6 +44,27 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(manifest.sources.routing ?? 0).toBe(0);
     const keys = fs.readFileSync(path.join(root, "mech", "learned-keys.tsv"), "utf8").trim().split("\n").map((line) => line.split("\t")[1]!);
     expect(keys.every((key) => key.startsWith("mech:"))).toBe(true);
+  });
+
+  it("BOTH: the mechanics' examples three times (alone they get 3 epochs, with the law 1)", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const counts = { hardgate: 10, verify: 10, steps: 20 };
+    const alone = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "m1"), validShare: 0, scope: "MECHANICS", mechanicsCounts: counts });
+    const both = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "m3"), validShare: 0, scope: "BOTH", canonLimit: 0, ragUse: "OFF", materialsRouting: false, mechanicsCounts: counts });
+    const lines = (dir: string) => fs.readFileSync(path.join(root, dir, "train.jsonl"), "utf8").trim().split("\n");
+    const mechanics = (dir: string) => lines(dir).filter((line) => alone.train && lines("m1").includes(line)).length;
+    expect(mechanics("m3")).toBe(alone.train * MECHANICS_COPIES_WITH_LAW);
+    expect(both.sources.mechanics).toBe(alone.sources.mechanics);
+  });
+
+  it("ROUTING_MECHANICS: routing and the mechanics, no law, on the routing track", async () => {
+    const { root, eli, caseLaw } = fixture();
+    const manifest = await buildTrainingDataset({ coreLawDir: eli, caseLawDir: caseLaw, outDir: path.join(root, "rm"), validShare: 0, scope: "ROUTING_MECHANICS", materialsRouting: false, routingExamples: () => [["routing:t1", { messages: [{ role: "system", content: "Kieruj sprawy." }, { role: "user", content: "Zwolnienie z pracy" }, { role: "assistant", content: JSON.stringify({ legal: true }) }] }]], mechanicsCounts: { hardgate: 10, verify: 10, steps: 20 } });
+    expect(manifest.sources.mechanics).toBeGreaterThan(20);
+    expect(manifest.sources.routing ?? 0).toBeGreaterThan(0);
+    expect(manifest.sources.eliArticles).toBe(0);
+    expect(trainingLedger("speakleash/Bielik-11B-v3.2-Instruct", "ROUTING_MECHANICS")).toBe(trainingLedger("speakleash/Bielik-11B-v3.2-Instruct", "ROUTING"));
+    expect(trainingScope({ scope: "ROUTING_MECHANICS" })).toBe("ROUTING_MECHANICS");
   });
 
   it("builds chat examples from current articles and case-law theses only", async () => {
@@ -366,5 +388,54 @@ print(json.dumps([[t, *m.checkpoint_steps(t, True)] for t in (1, 50, 199, 16983,
       expect(save! % evaluate!, `total ${total}`).toBe(0);
       expect(evaluate).toBeLessThanOrEqual(Math.max(40, total!));
     }
+  });
+});
+
+describe("batches of the training script (user 2026-12-12: 1621 h for 277 530 examples)", () => {
+  const python = process.env.LEX_STORAGE_PYTHON ?? "python3";
+  const available = spawnSync(python, ["-c", "pass"]).status === 0;
+  const script = path.resolve(__dirname, "../../storage/bielik_lora_train.py");
+  const run = (code: string, ...args: string[]) => {
+    const result = spawnSync(python, ["-I", "-c", `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("t", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+${code}`, script, ...args], { encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    return JSON.parse(result.stdout);
+  };
+
+  it.skipIf(!available)("packs short examples together within the token budget, the same rows for a resumed run", () => {
+    const { rows, again, lengths } = run(`lengths = [10, 500, 2000, 4000, 30, 30, 30, 3000] * 50
+rows = m.pack_rows(lengths, 4096, 16, 7)
+print(json.dumps({"rows": rows, "again": m.pack_rows(lengths, 4096, 16, 7), "lengths": lengths}))`) as { rows: number[][]; again: number[][]; lengths: number[] };
+    expect(rows.flat().sort((a, b) => a - b)).toEqual(lengths.map((_, index) => index));
+    for (const row of rows) {
+      expect(row.length).toBeLessThanOrEqual(16);
+      if (row.length > 1) expect(Math.max(...row.map((index) => lengths[index]!)) * row.length).toBeLessThanOrEqual(4096);
+    }
+    expect(rows.length).toBeLessThan(lengths.length / 2);
+    expect(again).toEqual(rows);
+  });
+
+  it.skipIf(!available)("a resumed run keeps the options it was started with; one started before them keeps the old ones", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-options-"));
+    const result = run(`import os, types
+out = sys.argv[2]
+checkpoints = os.path.join(out, "checkpoints")
+fresh = m.run_options(types.SimpleNamespace(out=out, resume=False, max_length=4096), True, checkpoints)
+os.makedirs(os.path.join(checkpoints, "checkpoint-5"))
+kept = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=2048), False, checkpoints)
+os.remove(os.path.join(out, m.OPTIONS_FILE))
+legacy = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=4096), True, checkpoints)
+print(json.dumps({"fresh": fresh, "kept": kept, "legacy": legacy}))`, root);
+    expect(result.fresh).toMatchObject({ doubleQuant: true, optim: "adamw_bnb_8bit", tokenBudget: 4096 });
+    expect(result.kept).toEqual(result.fresh);
+    expect(result.legacy).toMatchObject({ doubleQuant: false, optim: "adamw_torch", tokenBudget: 0 });
+  });
+
+  it("evaluates one example at a time and loads with nested quantization", () => {
+    const text = fs.readFileSync(script, "utf8");
+    expect(text).toContain("per_device_eval_batch_size=1");
+    expect(text).toContain('bnb_4bit_use_double_quant=options["doubleQuant"]');
+    expect(text).toContain("logits_to_keep=keep");
   });
 });

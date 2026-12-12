@@ -10,8 +10,9 @@ import path from "node:path";
  * case law from the RAG). The law (with or without routing) keeps the base's own ledger, as before;
  * routing alone has its own, so neither run continues from the other's adapter.
  */
+// Routing with the mechanics continues the routing track (its adapter, its package folder "routing").
 export function trainingLedger(base, scope) {
-    return scope === "ROUTING" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
+    return scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? `${base}@routing` : scope === "MECHANICS" ? `${base}@mechanics` : base;
 }
 /** What an example says, its source line aside: the same wording from a new t.j. is no new content. */
 export function contentFingerprint(key, answer) {

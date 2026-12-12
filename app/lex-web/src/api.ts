@@ -5477,7 +5477,7 @@ export function cancelRagMove(kind: RagKind): Promise<{ ok: boolean }> {
 
 // Developer mode: Bielik trained on the local RAG (bielik-training.ts in the runtime).
 export type BielikTrainingSettings = {
-  scope?: "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
+  scope?: "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
   baseModelDir: string;
   llamaCppDir: string;
   epochs: number;

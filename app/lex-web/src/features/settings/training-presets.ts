@@ -1,6 +1,6 @@
 // Recommended training values, set as soon as the set is chosen (user 2026-12-11: "dla obu zbiorow
 // ustaw optymalne wartosci ... od razu po wyborze zbioru"). The user may still change each value.
-export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS";
+export type TrainingScope = "LAW" | "ROUTING" | "BOTH" | "MECHANICS" | "ROUTING_MECHANICS";
 
 export type TrainingPreset = { epochs: number; learningRate: number; loraRank?: number };
 
@@ -15,8 +15,9 @@ export type TrainingPreset = { epochs: number; learningRate: number; loraRank?: 
  * is kept (the adapter's own), so none is set.
  */
 export function trainingPreset(scope: TrainingScope, continuing: boolean): TrainingPreset {
-  const epochs = scope === "MECHANICS" ? 3 : scope === "ROUTING" ? 2 : 1;
-  const shape = scope === "ROUTING" || scope === "MECHANICS";
+  // Routing with the mechanics: 2 epochs, as routing (its ~140 000 cases outweigh the ~3 300 of the mechanics).
+  const epochs = scope === "MECHANICS" ? 3 : scope === "ROUTING" || scope === "ROUTING_MECHANICS" ? 2 : 1;
+  const shape = scope === "ROUTING" || scope === "MECHANICS" || scope === "ROUTING_MECHANICS";
   const learningRate = shape ? 2e-4 : 1e-4;
   if (continuing) return { epochs, learningRate: learningRate / 2 };
   return { epochs, learningRate, loraRank: shape ? 16 : 32 };

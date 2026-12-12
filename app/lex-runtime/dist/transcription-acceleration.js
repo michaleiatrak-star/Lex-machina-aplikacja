@@ -1,3 +1,4 @@
+import { gpuHeld } from "./gpu-reservation.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -160,7 +161,8 @@ export class TranscriptionAccelerationManager {
     }
     /** The worker environment while the card is on (installed and measured faster here). */
     environment() {
-        if (!this.installed())
+        // The card held by Bielik training: transcription on the processor meanwhile.
+        if (gpuHeld() || !this.installed())
             return null;
         return this.record()?.benchmark?.accepted ? this.environmentFor() : null;
     }

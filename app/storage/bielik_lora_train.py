@@ -24,6 +24,11 @@ import time
 os.environ.setdefault("USE_HUB_KERNELS", "NO")
 
 SAVE_EVERY_SECONDS = 20 * 60
+# The options a run was started with (run folder): a resumed run keeps them, as its checkpoints hold
+# the optimizer's state and the order of its batches.
+OPTIONS_FILE = "lex-train-options.json"
+# Runs started before these options existed (0.2.50 and older): one example per step, 32-bit AdamW.
+LEGACY_OPTIONS = {"version": 1, "doubleQuant": False, "optim": "adamw_torch", "tokenBudget": 0}
 # Validation examples used in each evaluation during a run.
 EVAL_EXAMPLES = 400
 
@@ -112,9 +117,11 @@ def main():
         return 4
 
     import torch
-    from datasets import load_dataset
+    from datasets import Dataset, load_dataset
     from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
     from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainerCallback, TrainingArguments
+
+    AnswerLossTrainer = answer_loss_trainer(Trainer, torch)
 
     cuda = torch.cuda.is_available()
     if args.resume and done(adapter_dir):
@@ -162,6 +169,9 @@ def main():
         data["validation"] = data["validation"].shuffle(seed=7).select(range(EVAL_EXAMPLES))
 
     def collate(batch):
+        # A packed row names its examples by index (pack_rows); the validation set is not packed.
+        if "rows" in batch[0]:
+            batch = [examples[index] for item in batch for index in item["rows"]]
         width = max(len(item["input_ids"]) for item in batch)
         pad = tokenizer.pad_token_id
         return {
@@ -170,6 +180,8 @@ def main():
             "labels": torch.tensor([item["labels"] + [-100] * (width - len(item["labels"])) for item in batch]),
         }
 
+    checkpoints = os.path.join(args.out, "checkpoints")
+    options = run_options(args, cuda and importlib.util.find_spec("bitsandbytes") is not None, checkpoints)
     quantized = False
     # Cards older than Ampere (RTX 20xx, T4) have no bf16: fp16 there.
     half = torch.bfloat16 if cuda and torch.cuda.is_bf16_supported() else torch.float16
@@ -179,7 +191,11 @@ def main():
         try:
             from transformers import BitsAndBytesConfig
 
-            load["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=half)
+            # Nested quantization: 0.4 bit a parameter less (transformers' bitsandbytes guide), ~0.55 GB
+            # for 11B, at no cost in quality.
+            load["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=half, bnb_4bit_use_double_quant=options["doubleQuant"]
+            )
             load["device_map"] = "auto"
             quantized = True
         except Exception:
@@ -208,7 +224,20 @@ def main():
     else:
         model = get_peft_model(model, LoraConfig(r=args.rank, lora_alpha=args.rank * 2, lora_dropout=0.05, target_modules=targets, task_type="CAUSAL_LM"))
 
-    steps_per_epoch = max(1, math.ceil(len(data["train"]) / (args.batch * args.accumulate)))
+    examples = data["train"]
+    per_step = args.batch * args.accumulate
+    batch, accumulate = args.batch, args.accumulate
+    if options["tokenBudget"]:
+        # Several short examples in one forward pass, up to the budget of padded tokens (no more than
+        # one example of the longest allowed length): a 4-bit model unpacks every layer's weights on
+        # each pass, which one short example at a time pays again and again.
+        rows = pack_rows([len(ids) for ids in examples["input_ids"]], options["tokenBudget"], per_step, seed=7)
+        data["train"] = Dataset.from_dict({"rows": rows})
+        batch = 1
+        # About as many examples a step as before (per_step), so the rate and the steps keep their meaning.
+        accumulate = max(1, round(per_step * len(rows) / max(1, len(examples))))
+        say("BATCHES", rows=len(rows), examples=len(examples), accumulate=accumulate)
+    steps_per_epoch = max(1, math.ceil(len(data["train"]) / (batch * accumulate)))
     total = max(1, math.ceil(steps_per_epoch * args.epochs))
 
     class Progress(TrainerCallback):
@@ -233,18 +262,23 @@ def main():
         def on_save(self, _args, _state, _control, **_kwargs):
             self.last = time.monotonic()
 
-    checkpoints = os.path.join(args.out, "checkpoints")
     # Expert practice (QLoRA, Biderman et al. 2024 "LoRA Learns Less and Forgets Less", Unsloth's
     # guide): watch the validation loss during the run, not only at its end, and keep the best
     # checkpoint, so an overfitted end (more epochs, a small set) does not become the adapter.
     evaluate = "validation" in data
     save_steps, eval_steps = checkpoint_steps(total, evaluate)
-    trainer = Trainer(
+    trainer = AnswerLossTrainer(
         model=model,
         args=TrainingArguments(
             output_dir=checkpoints,
-            per_device_train_batch_size=args.batch,
-            gradient_accumulation_steps=args.accumulate,
+            per_device_train_batch_size=batch,
+            gradient_accumulation_steps=accumulate,
+            # One example at a time: 8 (the default) of the long routing prompts would need GBs of logits.
+            per_device_eval_batch_size=1,
+            # The packed rows ("rows") are not arguments of the model's forward.
+            remove_unused_columns=False,
+            # 8-bit AdamW of bitsandbytes for the LoRA weights' optimizer state (a quarter of 32-bit).
+            optim=options["optim"],
             num_train_epochs=args.epochs,
             learning_rate=args.lr,
             lr_scheduler_type="cosine",
@@ -286,6 +320,93 @@ def main():
         torch.cuda.empty_cache()
     merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
     return convert_stage(args, merged_dir, f16, final, mark)
+
+
+def run_options(args, bnb, checkpoints):
+    """
+    The options of this run: those it was started with when it resumes from a checkpoint (the legacy
+    ones for a run started before they existed), else the current ones, written to the run folder.
+    """
+    path = os.path.join(args.out, OPTIONS_FILE)
+    if args.resume and last_checkpoint(checkpoints):
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return {**LEGACY_OPTIONS, **json.load(handle)}
+        except (OSError, ValueError):
+            return dict(LEGACY_OPTIONS)
+    options = {"version": 2, "doubleQuant": True, "optim": "adamw_bnb_8bit" if bnb else "adamw_torch", "tokenBudget": args.max_length}
+    os.makedirs(args.out, exist_ok=True)
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(options, handle)
+    return options
+
+
+def pack_rows(lengths, budget, cap, seed):
+    """
+    Indices of examples grouped into rows of similar length: a row's padded size (its longest example
+    times its count) stays within budget, at most cap examples. Sorted within chunks of a shuffled
+    order (as transformers' LengthGroupedSampler), so a row is not always the same lengths; the rows
+    are shuffled again by the Trainer each epoch. The same seed gives the same rows (a resumed run).
+    """
+    import random
+
+    rng = random.Random(seed)
+    order = list(range(len(lengths)))
+    rng.shuffle(order)
+    rows = []
+    for start in range(0, len(order), 4096):
+        row, width = [], 0
+        for index in sorted(order[start:start + 4096], key=lambda item: lengths[item]):
+            wider = max(width, lengths[index])
+            if row and (wider * (len(row) + 1) > budget or len(row) >= cap):
+                rows.append(row)
+                row, wider = [], lengths[index]
+            row.append(index)
+            width = wider
+        if row:
+            rows.append(row)
+    rng.shuffle(rows)
+    return rows
+
+
+def answer_loss_trainer(Trainer, torch):
+    """
+    A Trainer whose loss projects onto the vocabulary only the positions that predict an answer token.
+    The loss was on the answer alone already (labels -100 on the prompt), but the model computed
+    logits for every position: a routing prompt of ~2 000 tokens with a 60-token answer made ~2 000 x
+    32 000 values in full precision, with their gradient, for nothing. Same loss, far less memory.
+    """
+    import torch.nn.functional as F
+
+    class AnswerLossTrainer(Trainer):
+        answer_only = True
+
+        def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+            if not self.answer_only or "labels" not in inputs:
+                return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
+            labels = inputs["labels"]
+            # Logits at position p predict the token at p + 1.
+            targets = labels[:, 1:]
+            keep = (targets != -100).any(dim=0).nonzero().squeeze(-1)
+            if keep.numel() == 0:
+                keep = torch.tensor([targets.shape[1] - 1], device=labels.device)
+            try:
+                outputs = model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"], logits_to_keep=keep)
+            except TypeError:
+                # transformers without logits_to_keep: the usual loss on all positions.
+                AnswerLossTrainer.answer_only = False
+                return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
+            logits = outputs.logits
+            if logits.shape[1] != keep.numel():
+                AnswerLossTrainer.answer_only = False
+                return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
+            wanted = targets[:, keep]
+            loss = F.cross_entropy(logits.float().reshape(-1, logits.shape[-1]), wanted.reshape(-1), ignore_index=-100, reduction="sum")
+            count = num_items_in_batch if num_items_in_batch is not None else (wanted != -100).sum()
+            loss = loss / count
+            return (loss, outputs) if return_outputs else loss
+
+    return AnswerLossTrainer
 
 
 def checkpoint_steps(total, evaluate):

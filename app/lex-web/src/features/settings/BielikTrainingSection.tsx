@@ -219,16 +219,20 @@ export function BielikTrainingSection() {
   const scope: TrainingScope = settings.scope ?? "BOTH";
   // The learned line and the presets follow the chosen track: law and routing learn on separate adapters.
   const trackOf = (of: TrainingScope) =>
-    status?.tracks ? (of === "ROUTING" ? status.tracks.routing : of === "MECHANICS" ? status.tracks.mechanics ?? null : status.tracks.law) : status?.learned ?? null;
+    status?.tracks ? (of === "ROUTING" || of === "ROUTING_MECHANICS" ? status.tracks.routing : of === "MECHANICS" ? status.tracks.mechanics ?? null : status.tracks.law) : status?.learned ?? null;
   const track = trackOf(scope);
   const continuing = (settings.trainingMode ?? "NEW_ONLY") === "NEW_ONLY" && Boolean(track?.adapterDir);
   const presetNote = continuing
     ? t("Nauka dalej: połowa zwykłego współczynnika uczenia, aby nowe przykłady nie wypłukały tego, czego model już się nauczył.")
     : scope === "ROUTING"
       ? t("Zalecane dla routingu: 2 epoki, współczynnik 0,0002, rząd 16.")
+      : scope === "ROUTING_MECHANICS"
+        ? t("Zalecane dla routingu z mechaniką pracy: 2 epoki, współczynnik 0,0002, rząd 16 (krótkie odpowiedzi o stałym kształcie).")
       : scope === "MECHANICS"
         ? t("Zalecane dla mechaniki pracy: 3 epoki, współczynnik 0,0002, rząd 16 (około 6000 krótkich odpowiedzi o stałym kształcie).")
-      : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
+      : scope === "BOTH"
+        ? t("Zalecane dla nauki całości: 1 epoka, współczynnik 0,0001, rząd 32; przykłady mechaniki pracy są powielane 3 razy, a ręczne kazusy routingu 3 razy, aby każda część dostała tyle powtórzeń, ile osobno.")
+        : t("Zalecane dla prawa: 1 epoka, współczynnik 0,0001, rząd 32 (więcej epok utrwala stare brzmienia).");
   // A choice of set or mode puts in the recommended values at once; each can still be changed.
   const choose = (nextScope: TrainingScope, mode: "NEW_ONLY" | "REBUILD") => {
     const nextTrack = trackOf(nextScope);
@@ -477,16 +481,17 @@ export function BielikTrainingSection() {
         <span className="rag-location-label">
           {t("Czego uczyć")}
           <InfoTip>
-            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Mechanika pracy: zachowania wymagane przez zasady obowiązkowe skilli: zakaz podawania przepisów i sygnatur z pamięci, kontrakt weryfikacji orzeczeń (potwierdzone, inna data, poza zakresem bazy, kopia indeksu NSA i WSA bez awansu) i kolejność kroków pisma procesowego (krok obowiązkowy nie jest pomijany, pismo z otwartymi krokami pozostaje projektem). Model nie uczy się tekstu skilli, bo aplikacja podaje go w każdej rozmowie, a wyuczona kopia starzałaby się z każdą wersją. Prawo, routing i mechanika mają osobne ścieżki nauki: nauka jednej nie jest dalszym ciągiem drugiej.")}
+            {t("Prawo: aktualne teksty jednolite z ELI, nowelizacje ogłoszone po nich i uchylenia oraz kanon orzeczeń: do 5000 najważniejszych (uchwały SN i NSA, orzeczenia TK, orzeczenia cytowane w co najmniej 3 innych z biblioteki), uczony w każdym przebiegu. Pozostałe orzeczenia, uchwały i interpretacje model bierze z bazy RAG w chwili pytania, z sygnaturą i datą. Routing: kazusy z oznaczoną dziedziną i skillem (bez próbki odłożonej do pomiaru), w tym samym prompcie, którym aplikacja kieruje sprawy. Mechanika pracy: zachowania wymagane przez zasady obowiązkowe skilli: zakaz podawania przepisów i sygnatur z pamięci, kontrakt weryfikacji orzeczeń (potwierdzone, inna data, poza zakresem bazy, kopia indeksu NSA i WSA bez awansu) i kolejność kroków pisma procesowego (krok obowiązkowy nie jest pomijany, pismo z otwartymi krokami pozostaje projektem). Model nie uczy się tekstu skilli, bo aplikacja podaje go w każdej rozmowie, a wyuczona kopia starzałaby się z każdą wersją. Prawo, routing i mechanika mają osobne ścieżki nauki: nauka jednej nie jest dalszym ciągiem drugiej; routing z mechaniką idzie ścieżką routingu. Do codziennej pracy służy model uczony całością: każdy trening daje jeden kompletny model, a modele z osobnych ścieżek nie łączą się same. Orzecznictwo działa z bazy RAG niezależnie od tego wyboru.")}
           </InfoTip>
         </span>
         <ChoiceSelect
           label={t("Czego uczyć")}
           hideLabel
           value={settings.scope ?? "BOTH"}
-          onValueChange={(next) => choose(next === "LAW" || next === "ROUTING" || next === "MECHANICS" ? next : "BOTH", settings.trainingMode ?? "NEW_ONLY")}
+          onValueChange={(next) => choose(next === "LAW" || next === "ROUTING" || next === "MECHANICS" || next === "ROUTING_MECHANICS" ? next : "BOTH", settings.trainingMode ?? "NEW_ONLY")}
           options={[
-            { value: "BOTH", label: t("Prawo, routing spraw i mechanika pracy") },
+            { value: "BOTH", label: t("Prawo, routing spraw i mechanika pracy (zalecane do pracy)") },
+            { value: "ROUTING_MECHANICS", label: t("Routing spraw i mechanika pracy (bez prawa)") },
             { value: "LAW", label: t("Tylko prawo (teksty jednolite i nowelizacje z ELI)") },
             { value: "ROUTING", label: t("Tylko routing spraw (korpus z oznaczeniami)") },
             { value: "MECHANICS", label: t("Tylko mechanika pracy (zasady obowiązkowe i kroki pisma)") }
@@ -554,7 +559,7 @@ export function BielikTrainingSection() {
       {track ? (
         <p className="rag-location-size">
           {track.examples
-            ? scope === "ROUTING"
+            ? scope === "ROUTING" || scope === "ROUTING_MECHANICS"
               ? t("Routing nauczony dotąd: {routing} kazusów; przebiegów: {runs}, ostatni {date}.", { routing: track.routing, runs: track.runs, date: track.lastAt?.slice(0, 10) ?? "-" })
               : scope === "MECHANICS"
                 ? t("Mechanika pracy nauczona dotąd: {count} przykładów; przebiegów: {runs}, ostatni {date}.", { count: track.mechanics ?? 0, runs: track.runs, date: track.lastAt?.slice(0, 10) ?? "-" })
