@@ -79,3 +79,22 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     expect(processStepDone({ result: "PASS" }, "CP-PEER")).toBe(true);
   });
 });
+
+describe("a checkpoint left open: the notice for the user", () => {
+  it("names what is missing in plain words and what to do next", async () => {
+    const { blockedStepMissing, checkpointBlockedNotice, missingInWords } = await import("../src/process-checkpoint-contract.js");
+    expect(missingInWords("RAPORT_CP-1a")).toBe("raport z etapu CP-1a");
+    expect(missingInWords("CP-1a_NA_NIEDOZWOLONE")).toBe("etap CP-1a jest obowiązkowy, nie można go oznaczyć jako „nie dotyczy”");
+    expect(missingInWords("W1.2a-POST_RAPORT_ET-4 (lista eliminacji żądań)")).toBe("lista eliminacji żądań");
+    const missing = blockedStepMissing("CP-ATAK", "Atak: art. 6 KC, Dz.U. 2024 poz. 1061.\nSTATUS PISMA: GOTOWE DO ZŁOŻENIA");
+    expect(missing).toContain("CP-PEER_REQUIRED_FOR_FINAL_STATUS");
+    expect(missing).toContain("RAPORT_D_W2.4");
+    const notice = checkpointBlockedNotice("CP-ATAK", missing);
+    expect(notice).toContain("Etap CP-ATAK nie został zamknięty");
+    expect(notice).toContain("raport D z etapu W2.4");
+    expect(notice).toContain("nie wolno jeszcze powoływać przepisów");
+    expect(notice).toContain("napisz „Kontynuuj”");
+    expect(notice).not.toMatch(/RAPORT_|_W2\.4|CP-PEER_REQUIRED/);
+    expect(checkpointBlockedNotice("CP-1a", [])).toContain("nie przeszła kontroli struktury etapu");
+  });
+});

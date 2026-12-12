@@ -346,3 +346,41 @@ describe("AUTO pleading: a step that asks the user ends the server's batch", () 
     expect(call).toBe(2);
   });
 });
+
+describe("a checkpoint answer missing its contract elements", () => {
+  it("gets up to two correction rounds, each taken when it shortens the list", async () => {
+    const corrections: string[] = [];
+    const providers = new ProviderRegistry();
+    const first = "Rama faktów: strony, roszczenie 48 000 zł, wezwanie do zapłaty z 2 marca 2026.";
+    const second = "[CP-1a] Rama faktów: strony, roszczenie 48 000 zł, wezwanie do zapłaty z 2 marca 2026.";
+    const third = `${second}\nRaport ET-4: zatwierdzone: zapłata 48 000 zł; wyeliminowane: brak.`;
+    providers.register({
+      id: "openai",
+      label: "mechanical",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(received) {
+        const last = received.messages.at(-1)?.content;
+        if (typeof last === "string" && last.includes("nie spełnia kontraktu checkpointu")) {
+          corrections.push(last);
+          return { fullText: corrections.length === 1 ? second : third };
+        }
+        return { fullText: first };
+      }
+    });
+    const envelope = { auto: false, manual: ["pisma-procesowe-v3"], caseType: ["pisma-procesowe-v3"] };
+    const result = await new SafeSessionExecutor(registry, new ProviderGateway(providers), undefined, verification).execute({
+      query: `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify(envelope)}\n${CASE}`,
+      provider: "openai",
+      model: "account/openai/default",
+      primarySkill: "dr-02-prawo-cywilne-rodzinne-gospodarcze",
+      mode: "PRAWNIK",
+      processWorkflowContext: { stage: "W1", checkpoint: "CP-1a", mode: "CHECKPOINT" }
+    } as never);
+    expect(corrections).toHaveLength(2);
+    expect(corrections[0]).toContain("RAPORT_CP-1a");
+    // The second round asks only for what the first left out.
+    expect(corrections[1]).not.toContain("RAPORT_CP-1a");
+    expect(corrections[1]).toContain("ET-4");
+    expect(result.answer ?? "").toContain("Raport ET-4");
+  }, 120_000);
+});

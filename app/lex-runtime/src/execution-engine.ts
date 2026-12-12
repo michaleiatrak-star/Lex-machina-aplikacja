@@ -30,7 +30,7 @@ import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
 import { CHECKPOINT_BUDGET_CHARS } from "./process-checkpoint-contract.js";
-import { checkpointCorrectionPrompt, checkpointModuleNames, courtCheckpointGaps, witnessTestimonyCase, checkpointOwned, checkpointPrompt, evaluateCheckpointOutput, loadCheckpointResources, readAtOtherCheckpoint } from "./process-checkpoint-contract.js";
+import { CHECKPOINT_CORRECTION_ROUNDS, checkpointCorrectionPrompt, checkpointModuleNames, courtCheckpointGaps, witnessTestimonyCase, checkpointOwned, checkpointPrompt, evaluateCheckpointOutput, loadCheckpointResources, readAtOtherCheckpoint } from "./process-checkpoint-contract.js";
 import path from "node:path";
 import { knowledgeMapPrompt, type KnowledgeMapAct } from "./knowledge-map.js";
 import { CORE_LEGAL_RESOURCES, LegalSession } from "./legal-session.js";
@@ -2546,32 +2546,35 @@ export class LexExecutionEngine {
         emit("gate", "PROCESS_CHECKPOINT_WAITING_FOR_USER", "OK", `checkpoint=${checkpoint}`);
       } else if (first.result === "BLOCKED") {
         let remaining = first.missing;
-        try {
-          const corrected = await this.providers.stream(args.provider, {
-            model: args.model,
-            systemPrompt,
-            ...promptCache,
-            messages: [
-              // The main call's stage modules, case files and findings (the same cached part).
-              ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
-              { role: "user", content: effectiveQuery },
-              { role: "assistant", content: output },
-              { role: "user", content: checkpointCorrectionPrompt(checkpoint, first.missing) }
-            ],
-            accountEffort: "medium",
-            reasoning: "none"
-          });
-          const text = corrected.fullText.trim();
-          if (text) {
-            const second = evaluateCheckpointOutput(checkpoint, text, caseFacts);
+        // Up to CHECKPOINT_CORRECTION_ROUNDS rounds, each on the best answer so far; a round is taken
+        // only when it shortens the list (one round left the step open in live runs).
+        for (let round = 0; round < CHECKPOINT_CORRECTION_ROUNDS && remaining.length; round++) {
+          try {
+            const corrected = await this.providers.stream(args.provider, {
+              model: args.model,
+              systemPrompt,
+              ...promptCache,
+              messages: [
+                // The main call's stage modules, case files and findings (the same cached part).
+                ...workflowMessages.slice(0, -1).filter((message) => !message.images?.length),
+                { role: "user", content: effectiveQuery },
+                { role: "assistant", content: output },
+                { role: "user", content: checkpointCorrectionPrompt(checkpoint, remaining) }
+              ],
+              accountEffort: "medium",
+              reasoning: "none"
+            });
+            const text = corrected.fullText.trim();
+            if (!text) continue;
+            const next = evaluateCheckpointOutput(checkpoint, text, caseFacts);
             // A rewrite that lost the report (a preamble, a shortened text) is not taken (answer-corrections.ts).
-            if (second.missing.length < first.missing.length && !rewriteRejection(output, text)) {
+            if (next.missing.length < remaining.length && !rewriteRejection(output, text)) {
               output = text;
-              remaining = second.missing;
+              remaining = next.missing;
             }
+          } catch {
+            break;
           }
-        } catch {
-          remaining = first.missing;
         }
         emit(
           "gate",

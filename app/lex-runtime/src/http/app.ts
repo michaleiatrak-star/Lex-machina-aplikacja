@@ -1,4 +1,6 @@
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
+import { caseRecordView } from "../case-record-view.js";
+import { PseudonymizationVault } from "../privacy/pseudonymizer.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
 import { readLetterLogo, readLetterSender } from "../letter-sender.js";
@@ -19,8 +21,8 @@ import { answerDocumentMarkup, answerValidationContext } from "../answer-documen
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
-import { aheadSectionVerdict, checkpointSections, evaluateCheckpointOutput, processStepDone } from "../process-checkpoint-contract.js";
-import { PROCESS_PLEADING_CHECKPOINTS, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
+import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, processStepDone } from "../process-checkpoint-contract.js";
+import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
 import { draftsCourtPleading } from "../routing-materials.js";
@@ -4281,6 +4283,44 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       work({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
     );
   };
+
+  // The case's findings for the case file preview (case-record-view.ts): parties, facts, events,
+  // chronology, fact matrices and the court, from the case memory. Names come back only for an
+  // account that may re-identify the case, by the case's shared key; otherwise the symbols stay.
+  app.get("/api/cases/:caseId/record", async (req, res) => {
+    if (!options.caseMemoryStore || !options.caseAccessService) {
+      res.status(503).json({ error: "CASE_MEMORY_UNAVAILABLE" });
+      return;
+    }
+    try {
+      const caseId = String(req.params.caseId ?? "");
+      const canReidentify = options.caseAccessService.openCase(responseAuthContext(res), caseId).canReidentify === true;
+      const { memory, vault } = await withCaseMemory(res, caseId, "ANALYZE", async (key) => {
+        const memory = await options.caseMemoryStore!.getCaseMemory(key);
+        let vault: PseudonymizationVault | null = null;
+        if (canReidentify && options.documentService?.sharedKeyState) {
+          try {
+            const shared = await options.documentService.sharedKeyState(key);
+            if (shared) vault = new PseudonymizationVault(shared.snapshot);
+          } catch {
+            vault = null;
+          }
+        }
+        return { memory, vault };
+      });
+      const restore = (_documentId: string, text: string) => {
+        if (!vault) return text;
+        try {
+          return vault.deanonymize(text);
+        } catch {
+          return text;
+        }
+      };
+      res.json(caseRecordView(memory, restore, vault !== null));
+    } catch (error) {
+      if (!sendCaseAccessError(res, error)) res.status(500).json({ error: "CASE_RECORD_READ_FAILED" });
+    }
+  });
 
   app.get("/api/cases/:caseId/memory", async (req, res) => {
     if (!options.caseMemoryStore || !options.caseAccessService) {
@@ -12802,10 +12842,19 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           auto.waitingResult?.answer?.trim() && answeredSteps.length > 0 && !answeredSteps.some((step) => step.result === auto.waitingResult)
             ? auto.waitingResult
             : null;
+        // The step that stayed open: its text is kept (before: dropped after the closed steps) with what it lacks.
+        const blockedAnswer = auto.stopped === "NODE_BLOCKED" ? auto.blockedResult?.answer?.trim() : undefined;
+        const blockedCheckpoint = auto.stopped === "NODE_BLOCKED" ? nextRequiredProcessCheckpoint(auto.state) : null;
+        const blockedNotice =
+          blockedCheckpoint && auto.blockedResult?.status === "DRAFT_PRESENTABLE"
+            ? checkpointBlockedNotice(blockedCheckpoint, blockedStepMissing(blockedCheckpoint, blockedAnswer ?? ""))
+            : null;
+        const blockedJoined = blockedNotice && blockedAnswer && answeredSteps.length > 0 ? auto.blockedResult! : null;
         // One numbering of the links over all the steps, with every step's citations.
         const joinedCitations = joinStepCitations([
           ...answeredSteps.map((step) => ({ text: step.result.answer!.trim(), citations: step.result.documentCitations ?? [] })),
-          ...(waitingAnswer ? [{ text: waitingAnswer.answer!.trim(), citations: waitingAnswer.documentCitations ?? [] }] : [])
+          ...(waitingAnswer ? [{ text: waitingAnswer.answer!.trim(), citations: waitingAnswer.documentCitations ?? [] }] : []),
+          ...(blockedJoined ? [{ text: blockedAnswer!, citations: blockedJoined.documentCitations ?? [] }] : [])
         ]);
         // The register and the disclaimers once, after the last step, not after each.
         const stepParts = withSingleStepFooter(joinedCitations.texts);
@@ -12815,7 +12864,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         // Usage of the whole sequence, not of its last step (live run 2026-11-21: five checkpoints
         // reported as one model call with no cache reads).
-        const stepUsages = [...auto.steps.map((step) => step.result.usage), ...(auto.waitingResult && !auto.steps.some((step) => step.result === auto.waitingResult) ? [auto.waitingResult.usage] : [])].filter(
+        const stepUsages = [...auto.steps.map((step) => step.result.usage), ...(auto.waitingResult && !auto.steps.some((step) => step.result === auto.waitingResult) ? [auto.waitingResult.usage] : []), ...(auto.blockedResult ? [auto.blockedResult.usage] : [])].filter(
           (usage): usage is NonNullable<typeof usage> => Boolean(usage)
         );
         if (stepUsages.length > 1 && response.usage) {
@@ -12828,6 +12877,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // The checkpoint that asked the user closes the answer: its questions are last.
         if (waitingAnswer) {
           successfulAnswers.push(`## ${auto.state.pendingCheckpoint ?? "PYTANIA"}\n\n${stepParts.bodies.at(-1)!}`);
+        }
+        if (blockedNotice && successfulAnswers.length > 0) {
+          successfulAnswers.push([`## ${blockedCheckpoint}`, ...(blockedJoined ? [stepParts.bodies.at(-1)!] : []), blockedNotice].join("\n\n"));
         }
         if (stepParts.footer && successfulAnswers.length > 0) successfulAnswers.push(stepParts.footer);
         if (
@@ -12842,6 +12894,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           );
           if (joinedCitations.citations.length > 0) response.documentCitations = joinedCitations.citations;
         }
+
+        if (blockedNotice && successfulAnswers.length === 0) response.answer = `${response.answer ?? ""}\n\n${blockedNotice}`.trimStart();
 
         // Task 10B: who read which module in every AUTO step, not only in the last one.
         response.audit = {
@@ -13723,6 +13777,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               draftProblems
             )) ?? pleadingDraftWritten;
           if (draftProblems.length) result.answer = `${result.answer ?? ""}\n\n${pleadingDraftNotice(processContext.permit.checkpoint, draftProblems)}`;
+        }
+
+        // The step stayed open (the contract after its correction rounds): the user is told what is missing.
+        if (
+          result.status === "DRAFT_PRESENTABLE" &&
+          result.workflow?.id === "PROCESS_PLEADING_V1" &&
+          !processStepDone(result.workflow, processContext.permit.checkpoint) &&
+          result.waitingForUser !== true
+        ) {
+          const checkpoint = processContext.permit.checkpoint;
+          result.answer = `${result.answer ?? ""}\n\n${checkpointBlockedNotice(checkpoint, blockedStepMissing(checkpoint, result.answer ?? ""))}`.trimStart();
         }
 
         if (pleadingReplyNote) result.answer = `${pleadingReplyNote}\n\n${result.answer ?? ""}`.trimEnd();

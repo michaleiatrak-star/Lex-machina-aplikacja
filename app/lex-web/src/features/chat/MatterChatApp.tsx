@@ -52,6 +52,7 @@ import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
 import { PipelineChoices } from "./PipelineChoices";
 export { PipelineChoices, documentChoiceLabel, pipelineChoiceMessage, stepSummaryText } from "./PipelineChoices";
 import { CaseMemoryCard } from "../cases/CaseMemoryCard.js";
+import { CaseRecordCard } from "../cases/CaseRecordCard.js";
 import { CompactSettingRow } from "../settings/CompactSettingRow";
 import { CaseDocumentPreview } from "../documents/CaseDocumentPreview";
 import { Button, Checkbox, SelectField, TextArea, TextInput, NativeInput } from "../../ui/primitives/controls";
@@ -289,6 +290,7 @@ const caseDestinations = [
   ["documents", N_("Dokumenty")],
   ["people", N_("Kontakty i terminy")],
   ["court", N_("Sąd i sygnatura")],
+  ["record", N_("Ustalenia sprawy")],
   ["memory", N_("Pamięć sprawy")],
   ["manage", N_("Ustawienia sprawy")]
 ] as const;
@@ -8082,6 +8084,13 @@ ${task}` : task, targetCaseId);
                 canWrite={canWriteCase(selectedCase)}
                 onScheduleChanged={() => setScheduleRefresh((count) => count + 1)}
               />
+            ) : null}
+
+            </div>
+
+            <div className="case-section-body" hidden={caseSection !== "record"}>
+            {selectedCase && caseSection === "record" ? (
+              <CaseRecordCard caseId={caseId} refreshToken={memoryRefresh} />
             ) : null}
 
             </div>

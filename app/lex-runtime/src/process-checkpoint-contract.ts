@@ -325,6 +325,52 @@ export function checkpointCorrectionPrompt(checkpoint: ProcessPleadingCheckpoint
   ].join("\n");
 }
 
+/** Correction rounds for a checkpoint answer missing contract elements (each must shorten the list). */
+export const CHECKPOINT_CORRECTION_ROUNDS = 2;
+
+// The contract's codes in plain words for the user (the codes stay in the audit).
+const MISSING_IN_WORDS: ReadonlyArray<[RegExp, string]> = [
+  [/^RAPORT_D_W2\.4$/u, "raport D z etapu W2.4 (przewidywane ataki strony przeciwnej)"],
+  [/^RAPORT_(CP-[\w.-]+)$/u, "raport z etapu $1"],
+  [/^(CP-[\w.-]+)_NA_NIEDOZWOLONE$/u, "etap $1 jest obowiązkowy, nie można go oznaczyć jako „nie dotyczy”"],
+  [/^PRE-W2_STATUS_BRAMKI$/u, "status bramki przed etapem W2 (GATE-OK, GATE-WARN albo GATE-STOP)"],
+  [/^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u, "bramka zatrzymała pracę (GATE-STOP): potrzebna Twoja decyzja"],
+  [/^W2_IZOLACJA_DZ\.U\.$/u, "na etapie ataku nie wolno jeszcze powoływać przepisów (Dz.U.)"],
+  [/^W2_IZOLACJA_SYGNATURA_ORZECZENIA$/u, "na etapie ataku nie wolno jeszcze powoływać sygnatur orzeczeń"],
+  [/^ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH$/u, "przy pominiętych krokach pismo musi mieć status projektu (DRAFT)"],
+  [/^ST-FINAL_INFORMACJA_WARUNKOWA$/u, "informacja warunkowa o pominiętych krokach"],
+  [/^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u, "status „gotowe do złożenia” przed recenzją końcową (CP-PEER)"]
+];
+
+export function missingInWords(code: string): string {
+  const described = /\(([^)]+)\)\s*$/u.exec(code);
+  if (described) return described[1]!;
+  for (const [pattern, words] of MISSING_IN_WORDS) if (pattern.test(code)) return code.replace(pattern, words);
+  return code;
+}
+
+/**
+ * The step stayed open after the correction rounds: the user is told what is missing and what
+ * comes next (before: the answer came without a word and, in AUTO, the step's text was dropped).
+ */
+export function checkpointBlockedNotice(checkpoint: ProcessPleadingCheckpoint, missing: readonly string[]): string {
+  const items = [...new Set(missing.map(missingInWords))];
+  return [
+    `**Etap ${checkpoint} nie został zamknięty.** Pismo nie przejdzie do następnego etapu, dopóki ten nie zostanie uzupełniony.`,
+    ...(items.length
+      ? ["Brakuje:", ...items.map((item) => `- ${item}`)]
+      : ["Odpowiedź nie przeszła kontroli struktury etapu."]),
+    "Co dalej: napisz „Kontynuuj”, a ten sam etap zostanie wykonany ponownie. Jeśli brak wynika z braku informacji, dopisz je w odpowiedzi."
+  ].join("\n");
+}
+
+/** What keeps the step open, read from its answer (the contract and a premature final status). */
+export function blockedStepMissing(checkpoint: ProcessPleadingCheckpoint, text: string): string[] {
+  const premature =
+    checkpoint !== "CP-PEER" && /STATUS\s+PISMA\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u.test(text);
+  return [...(premature ? ["CP-PEER_REQUIRED_FOR_FINAL_STATUS"] : []), ...evaluateCheckpointOutput(checkpoint, text).missing];
+}
+
 // W3 verifies the citations (CP-QUALITY: W3.1 ELI, W3.2 orzeczenia; then the audit and peer review).
 const VERIFYING_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set(["CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
 

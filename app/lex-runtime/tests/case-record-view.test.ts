@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { caseRecordView } from "../src/case-record-view.js";
+import { updateRegister } from "../src/case-register.js";
+import { PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
+
+describe("case findings for the case file preview", () => {
+  const register = {
+    schemaVersion: 1 as const,
+    updatedAt: "2026-12-11T10:00:00.000Z",
+    documents: { doc_a: { label: "D01 Pozew", chunks: [0] } },
+    participants: [{ symbol: "[PII:PERSON:0001]", kind: "OSOBA" as const, roles: ["powód"], sources: [{ documentId: "doc_a", chunkIndex: 0 }] }],
+    events: [{ documentId: "doc_a", chunkIndex: 0, date: "2026-03-02", text: "[PII:PERSON:0001] wezwał do zapłaty 48 000 zł." }],
+    facts: [{ documentId: "doc_a", chunkIndex: 0, kind: "KWOTA" as const, speaker: "[PII:PERSON:0001]", text: "Żąda zapłaty 48 000 zł." }]
+  };
+  const matrix = {
+    facts: [
+      { topic: "wezwanie", attribute: "data", value: "2 marca", record: "Protokół 1", quote: "w marcu wezwał", documentId: "doc_a", chunkIndex: 0 },
+      { topic: "wezwanie", attribute: "data", value: "kwiecień", record: "Protokół 2", quote: "w kwietniu wezwał", documentId: "doc_b", chunkIndex: 0 }
+    ],
+    failures: []
+  };
+  const memory = {
+    register,
+    factMatrices: { "witness:m:abc": { at: "2026-12-11T11:00:00.000Z", value: matrix } },
+    chronology: { text: "2026-03-02 — wezwanie przez [PII:PERSON:0001]", updatedAt: "2026-12-11T09:00:00.000Z" },
+    court: { nazwa: "Sąd Rejonowy w Lublinie", wydzial: "I Wydział Cywilny", sygnatura: "I C 12/26", zrodlo: "AKTA" as const, at: "2026-12-11T08:00:00.000Z" }
+  };
+
+  it("keeps the symbols for an account that may not re-identify", () => {
+    const view = caseRecordView(memory, (_id, text) => text, false);
+    expect(view.reidentified).toBe(false);
+    expect(view.parties).toEqual([{ name: "[PII:PERSON:0001]", kind: "OSOBA", roles: ["powód"], sources: [{ documentId: "doc_a", label: "D01 Pozew" }] }]);
+    expect(view.court).toEqual({ name: "Sąd Rejonowy w Lublinie", department: "I Wydział Cywilny", signature: "I C 12/26", source: "AKTA" });
+    expect(view.events[0]).toMatchObject({ date: "2026-03-02", source: { label: "D01 Pozew" } });
+    expect(view.facts[0]).toMatchObject({ kind: "KWOTA", text: "Żąda zapłaty 48 000 zł." });
+    expect(view.matrices).toHaveLength(1);
+    expect(view.matrices[0]!.kind).toBe("ZEZNANIA");
+    expect(view.matrices[0]!.rows[0]).toMatchObject({ topic: "wezwanie", attribute: "data", differs: true });
+    expect(view.matrices[0]!.rows[0]!.cells.map((cell) => cell.values[0])).toEqual(["2 marca", "kwiecień"]);
+  });
+
+  it("puts the names back by the case's shared key", () => {
+    const snapshot = {
+      counters: { PERSON: 1 },
+      tokens: [{ token: "[PII:PERSON:0001]", kind: "PERSON" as const, value: "Jan Kowalski", createdAt: "2026-12-11T08:00:00.000Z" }]
+    };
+    const shared = new PseudonymizationVault(snapshot as never);
+    const view = caseRecordView(memory, (_id, text) => shared.deanonymize(text), true);
+    expect(view.parties[0]!.name).toBe("Jan Kowalski");
+    expect(view.events[0]!.text).toBe("Jan Kowalski wezwał do zapłaty 48 000 zł.");
+    expect(view.chronology!.text).toContain("Jan Kowalski");
+  });
+
+  it("an empty case memory gives empty lists", () => {
+    const view = caseRecordView({}, (_id, text) => text, false);
+    expect(view).toMatchObject({ updatedAt: null, court: null, parties: [], facts: [], events: [], chronology: null, matrices: [] });
+    expect(updateRegister(null, []).participants).toEqual([]);
+  });
+});

@@ -785,6 +785,49 @@ describe(
       expect(String(response.body.answer)).toContain("Podaj datę doręczenia nakazu.");
     });
 
+    it("AUTO keeps a step left open after its corrections and tells the user what it lacks", async () => {
+      const current = fixture();
+      const base = current.execute.getMockImplementation()!;
+      current.execute.mockImplementation(async (input) => {
+        const result = await base(input);
+        return input.processWorkflowContext?.checkpoint === "CP-1b"
+          ? { ...result, answer: "Strategia: powództwo o zapłatę 48 000 zł.", workflow: { ...result.workflow!, result: "BLOCKED" as const } }
+          : result;
+      });
+      const bootstrap = await request(current.app)
+        .post("/api/auth/bootstrap")
+        .send({ loginName: "owner-open", displayName: "Owner Open", password: "G39I open strong password 2026" })
+        .expect(201);
+      const authorization = `Bearer ${String(bootstrap.body.sessionToken)}`;
+      const createdCase = await request(current.app).post("/api/cases").set("Authorization", authorization).send({ displayName: "AUTO open" }).expect(201);
+      const caseId = String(createdCase.body.caseId);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "AUTO" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      const response = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send({
+          query: "Przygotuj pismo procesowe w trybie automatycznym.",
+          provider: "openai",
+          model: "gpt-test",
+          primarySkill: DR,
+          mode: "PRAWNIK",
+          knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+        })
+        .expect(200);
+      expect(response.body.processAuto.stopped).toBe("NODE_BLOCKED");
+      expect(response.body.processWorkflow.checkpoints["CP-1a"]).toBe("CLOSED");
+      expect(response.body.processWorkflow.checkpoints["CP-1b"]).not.toBe("CLOSED");
+      const answer = String(response.body.answer);
+      expect(answer).toContain("## CP-1a");
+      // Before: the open step's text was dropped after the closed one, with no word why.
+      expect(answer).toContain("## CP-1b");
+      expect(answer).toContain("Strategia: powództwo o zapłatę 48 000 zł.");
+      expect(answer).toContain("Etap CP-1b nie został zamknięty");
+      expect(answer).toContain("raport z etapu CP-1b");
+      expect(answer).toContain("napisz „Kontynuuj”");
+    });
+
     it(
       "runs at most four AUTO semantic checkpoints while preserving deterministic applicability and encrypted state",
       async () => {

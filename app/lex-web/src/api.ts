@@ -2026,6 +2026,27 @@ export function getCaseMemory(caseId: string): Promise<CaseMemory> {
   return json<CaseMemory>(`/api/cases/${caseId}/memory`);
 }
 
+// The case's findings for the case file preview: parties, facts, events, chronology, fact matrices.
+export type CaseRecordSource = { documentId: string; label: string };
+export type CaseRecordView = {
+  updatedAt: string | null;
+  court: { name: string; department: string | null; signature: string | null; source: "AKTA" | "PISMO" | "UZYTKOWNIK" } | null;
+  parties: Array<{ name: string; kind: "OSOBA" | "PODMIOT"; roles: string[]; sources: CaseRecordSource[] }>;
+  facts: Array<{ kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE"; speaker: string; text: string; source: CaseRecordSource }>;
+  events: Array<{ date: string; text: string; source: CaseRecordSource }>;
+  chronology: { updatedAt: string; text: string } | null;
+  matrices: Array<{
+    kind: "ZEZNANIA" | "DOKUMENTY";
+    at: string;
+    rows: Array<{ topic: string; attribute: string; differs: boolean; cells: Array<{ record: string; values: string[] }> }>;
+  }>;
+  reidentified: boolean;
+};
+
+export function getCaseRecord(caseId: string): Promise<CaseRecordView> {
+  return json<CaseRecordView>(`/api/cases/${caseId}/record`);
+}
+
 export function updateCaseSummary(caseId: string, text: string): Promise<{ summary: CaseThreadSummary }> {
   return json(`/api/cases/${caseId}/memory/summary`, {
     method: "PATCH",
