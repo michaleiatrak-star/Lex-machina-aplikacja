@@ -55,6 +55,36 @@ function resumedText(from: string): string {
   return t(PHASES[resumeStage(phase)]) + (step ? `, ${t("zapis z kroku {step}", { step })}` : phase === "TRAINING" ? `, ${t("od początku (brak zapisu)")}` : "");
 }
 
+function TrainingBatchingNote({ batching }: { batching: NonNullable<BielikTrainingStatus["batching"]> }) {
+  if (batching.version < 2) {
+    return (
+      <p className="bielik-training-warning" role="status">
+        <strong>{t("Ten przebieg działa na ustawieniach sprzed wersji 0.2.51.")}</strong>{" "}
+        {t("Wznowienie zachowuje ustawienia, z którymi trening ruszył: jeden przykład naraz, bez oszczędzania pamięci karty. Nowe ustawienia obejmą dopiero nowy trening rozpoczęty od zera.")}
+      </p>
+    );
+  }
+  const packed = batching.rows !== null && batching.examples ? ` ${t("{examples} przykładów w {rows} porcjach.", { examples: batching.examples, rows: batching.rows })}` : "";
+  return (
+    <>
+      <p className="rag-location-size">
+        {batching.fitted
+          ? t("Porcja danych na jeden przebieg: do {budget} tokenów, dobrana do wolnej pamięci karty ({free} GB).", { budget: batching.budget, free: batching.freeGb ?? "?" })
+          : batching.failed
+            ? t("Porcja danych na jeden przebieg: do {budget} tokenów (nie udało się zmierzyć pamięci karty, przyjęto stałą wartość).", { budget: batching.budget })
+            : t("Porcja danych na jeden przebieg: do {budget} tokenów.", { budget: batching.budget })}
+        {packed}
+        <InfoTip>{t("Krótkie przykłady przechodzą przez model razem, do tej liczby tokenów naraz. Przy starcie nowego treningu aplikacja mierzy, ile pamięci karty zajmuje jeden token, i dobiera porcję tak, żeby trening nie przenosił danych do pamięci RAM. Wznowienie zachowuje porcję z początku przebiegu.")}</InfoTip>
+      </p>
+      {batching.longer > 0 ? (
+        <p className="bielik-training-warning" role="status">
+          {t("{count} najdłuższych przykładów nie mieści się naraz w wolnej pamięci karty; przy nich trening użyje pamięci RAM i chwilowo zwolni. Zamknięcie programów korzystających z karty przed startem zwiększy porcję.", { count: batching.longer })}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
 // Training at this pace for over two weeks: something is wrong with where the model sits.
 const SLOW_ETA_SECONDS = 14 * 24 * 3600;
 
@@ -739,6 +769,7 @@ export function BielikTrainingSection() {
               {status.device.offloaded ? ` ${t("Na karcie nie zmieściło się {count} z {layers} części modelu: są w pamięci RAM lub na dysku.", { count: status.device.offloaded, layers: status.device.layers })}` : ""}
             </p>
           ) : null}
+          {status.batching ? <TrainingBatchingNote batching={status.batching} /> : null}
           {status.phase === "TRAINING" && status.gpuShared ? (
             <p className="bielik-training-warning" role="status">
               <strong>{t("Lokalny model aplikacji działa na tej samej karcie.")}</strong>{" "}

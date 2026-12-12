@@ -29,6 +29,11 @@ SAVE_EVERY_SECONDS = 20 * 60
 OPTIONS_FILE = "lex-train-options.json"
 # Runs started before these options existed (0.2.50 and older): one example per step, 32-bit AdamW.
 LEGACY_OPTIONS = {"version": 1, "doubleQuant": False, "optim": "adamw_torch", "tokenBudget": 0}
+# What fitting the batch to the card leaves free: the allocator's fragmentation, the evaluation, cuBLAS
+# workspaces. A Windows driver does not fail past the card's memory, it moves the rest to RAM (shared
+# GPU memory) and training slows several times (user 2026-12-12: 2.6 GB shared, the card idle).
+FIT_RESERVE_BYTES = 0.7 * 1024**3
+FIT_RESERVE_SHARE = 0.06
 # Validation examples used in each evaluation during a run.
 EVAL_EXAMPLES = 400
 
@@ -227,6 +232,16 @@ def main():
     examples = data["train"]
     per_step = args.batch * args.accumulate
     batch, accumulate = args.batch, args.accumulate
+    say("OPTIONS", version=options["version"], budget=options["tokenBudget"], fitted=int(bool(options.get("fitted"))))
+    if options.get("fit"):
+        # A new run: as many tokens in one pass as the card holds without spilling into RAM, measured
+        # once and kept in the run folder (a resumed run must make the same rows).
+        lengths = [len(ids) for ids in examples["input_ids"]]
+        answers = sum(sum(1 for label in labels if label != -100) for labels in examples["labels"])
+        options["tokenBudget"] = fit_token_budget(torch, model, args.max_length, options["optim"], lengths, answers / max(1, sum(lengths)))
+        options["fit"] = False
+        options["fitted"] = True
+        save_options(args, options)
     if options["tokenBudget"]:
         # Several short examples in one forward pass, up to the budget of padded tokens (no more than
         # one example of the longest allowed length): a 4-bit model unpacks every layer's weights on
@@ -311,7 +326,8 @@ def main():
     last = last_checkpoint(checkpoints) if args.resume else None
     if last:
         say("RESUME", stage="TRAINING", checkpoint=os.path.basename(last))
-    say("STEP", step=0, total=total)
+    # The step of the checkpoint until the first new one is logged (it read "step 0" after a resume).
+    say("STEP", step=int(os.path.basename(last).split("-")[1]) if last else 0, total=total)
     trainer.train(resume_from_checkpoint=last)
     model.save_pretrained(adapter_dir)
     mark(adapter_dir)
@@ -334,11 +350,88 @@ def run_options(args, bnb, checkpoints):
                 return {**LEGACY_OPTIONS, **json.load(handle)}
         except (OSError, ValueError):
             return dict(LEGACY_OPTIONS)
-    options = {"version": 2, "doubleQuant": True, "optim": "adamw_bnb_8bit" if bnb else "adamw_torch", "tokenBudget": args.max_length}
-    os.makedirs(args.out, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(options, handle)
+    # "fit": the budget is measured on the card once the model is loaded (fit_token_budget).
+    options = {"version": 3, "doubleQuant": True, "optim": "adamw_bnb_8bit" if bnb else "adamw_torch", "tokenBudget": args.max_length, "fit": bnb, "fitted": False}
+    save_options(args, options)
     return options
+
+
+def save_options(args, options):
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, OPTIONS_FILE), "w", encoding="utf-8") as handle:
+        json.dump(options, handle)
+
+
+def budget_from_probe(small, large, free, total, state, max_length, extra_per_token=0.0):
+    """
+    Tokens of one pass that fit in the card's free memory. small and large are (tokens, peak bytes) of
+    two measured passes: memory grows about linearly with the tokens (gradient checkpointing keeps one
+    layer's activations, and each layer's input), so the slope is the cost of a token and the rest is
+    fixed (the LoRA gradients, the dequantized layer). state: the optimizer's moments, made at the first
+    step. extra_per_token: what the probe does not see, the logits of the answers of several examples
+    in one pass. Rounded down to 64; at least 256 tokens, at most four of the longest examples.
+    """
+    per_token = max(1.0, (large[1] - small[1]) / max(1, large[0] - small[0])) + extra_per_token
+    fixed = max(0.0, small[1] - per_token * small[0])
+    room = free - max(FIT_RESERVE_BYTES, total * FIT_RESERVE_SHARE) - state - fixed
+    budget = int(room / per_token) // 64 * 64
+    return max(256, min(4 * max_length, budget)), per_token
+
+
+def fit_token_budget(torch, model, max_length, optim, lengths, answer_share):
+    """
+    The token budget of a packed pass for this card: two passes (forward and backward, as in training)
+    of 512 and 1024 tokens measure what a token costs; the budget is what the free memory holds. On any
+    failure the longest example's length (the 0.2.51 budget). answer_share: the answer's share of the
+    tokens; each answer position of each packed example has logits over the vocabulary (bf16, their
+    float copy and its gradient, ~10 bytes a value), counted twice as the positions of a row's examples
+    do not line up.
+    """
+    try:
+        device = model.get_input_embeddings().weight.device
+        if device.type != "cuda":
+            return max_length
+        trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
+        # Two moments per weight: 1 byte each in 8-bit AdamW, 4 in 32-bit.
+        state = trainable * (2 if "8bit" in optim else 8)
+        vocab = int(getattr(model.config, "vocab_size", 32000))
+        model.train()
+
+        def peak(tokens):
+            model.zero_grad(set_to_none=True)
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats(device)
+            start = torch.cuda.memory_allocated(device)
+            ids = torch.randint(100, vocab - 1, (1, tokens), device=device)
+            # The answer's positions: the logits of 256 of them (answer_loss_trainer).
+            keep = torch.arange(tokens - 257, tokens - 1, device=device)
+            try:
+                logits = model(input_ids=ids, attention_mask=torch.ones_like(ids), logits_to_keep=keep).logits
+            except TypeError:
+                logits = model(input_ids=ids, attention_mask=torch.ones_like(ids)).logits
+            logits.float().logsumexp(-1).mean().backward()
+            used = torch.cuda.max_memory_allocated(device) - start
+            del logits
+            model.zero_grad(set_to_none=True)
+            return used
+
+        small, large = (512, peak(512)), (1024, peak(1024))
+        torch.cuda.empty_cache()
+        free, total = torch.cuda.mem_get_info(device)
+        budget, per_token = budget_from_probe(small, large, free, total, state, max_length, answer_share * vocab * 10 * 2)
+        longer = sum(1 for length in lengths if length > budget)
+        say("FIT", budget=budget, free=round(free / 1024**3, 1), token=round(per_token / 1024), longer=longer)
+        return budget
+    except Exception as error:
+        print(f"Dopasowanie porcji do karty nie powiodło się: {type(error).__name__}: {error}", flush=True)
+        say("FIT", budget=max_length, failed=1)
+        return max_length
+    finally:
+        try:
+            model.zero_grad(set_to_none=True)
+            torch.cuda.empty_cache()
+        except Exception:
+            pass
 
 
 def pack_rows(lengths, budget, cap, seed):

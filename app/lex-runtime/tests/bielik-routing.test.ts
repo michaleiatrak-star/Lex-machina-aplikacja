@@ -161,6 +161,7 @@ printf 'GGUF' > "$OUT/bielik-lex.Q4_K_M.gguf"
     const trainer = new BielikTrainer(sources, path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: fake });
     const settings = { baseModelDir: base, llamaCppDir: llama, epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" as const, rag: false, routing: true };
     await trainer.start(settings);
+    await trainer.launched();
     for (let i = 0; i < 100 && trainer.status().step < 2; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(trainer.status()).toMatchObject({ phase: "TRAINING", step: 2, totalSteps: 4, progress: { stage: 2, percent: 45.5 } });
     trainer.cancel();
@@ -170,6 +171,7 @@ printf 'GGUF' > "$OUT/bielik-lex.Q4_K_M.gguf"
     const again = new BielikTrainer(sources, path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: fake });
     const runDir = again.status().resumable!.runDir;
     await again.resume();
+    await again.launched();
     for (let i = 0; i < 100 && again.status().phase !== "DONE" && again.status().phase !== "FAILED"; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(again.status()).toMatchObject({ phase: "DONE", runDir, resumedFrom: "TRAINING checkpoint-2", resumable: null });
     const lines = fs.readFileSync(calls, "utf8").trim().split("\n");

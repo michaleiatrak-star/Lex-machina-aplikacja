@@ -833,6 +833,33 @@ export function applyTrainingLine(status, line) {
                 layers: Number(fields.layers ?? 0)
             };
             break;
+        case "OPTIONS":
+            status.batching = {
+                version: Number(fields.version ?? 1),
+                budget: Number(fields.budget ?? 0),
+                fitted: fields.fitted === "1",
+                failed: false,
+                freeGb: null,
+                longer: 0,
+                rows: null,
+                examples: null
+            };
+            break;
+        case "FIT":
+            if (status.batching) {
+                status.batching.budget = Number(fields.budget ?? status.batching.budget);
+                status.batching.fitted = fields.failed !== "1";
+                status.batching.failed = fields.failed === "1";
+                status.batching.freeGb = fields.free ? Number(fields.free) : null;
+                status.batching.longer = Number(fields.longer ?? 0);
+            }
+            break;
+        case "BATCHES":
+            if (status.batching) {
+                status.batching.rows = Number(fields.rows ?? 0);
+                status.batching.examples = Number(fields.examples ?? 0);
+            }
+            break;
         case "ERROR":
             status.phase = "FAILED";
             status.error = fields.code ?? "TRAIN_FAILED";
@@ -863,6 +890,7 @@ export class BielikTrainer {
     }
     // Pace of the steps since this process started training (for the time left).
     pace = null;
+    work = Promise.resolve();
     status() {
         return {
             ...this.state,
@@ -1061,7 +1089,7 @@ export class BielikTrainer {
         this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings) };
         this.pace = null;
         this.saveState(settings);
-        await this.datasetAndLaunch(check, settings, runDir, false);
+        this.launch(check, settings, runDir, false);
     }
     /**
      * Continues the last run that did not finish, in its folder, from the stage it reached: the
@@ -1106,7 +1134,23 @@ export class BielikTrainer {
         };
         this.pace = null;
         this.saveState(settings);
-        await this.datasetAndLaunch(check, settings, run.runDir, true);
+        this.launch(check, settings, run.runDir, true);
+    }
+    /**
+     * The dataset is built and the script started after the request has its answer: building 277 000
+     * examples takes minutes, and the panel, waiting for the answer, showed nothing and did not refresh
+     * (user 2026-12-12: "Rozpocznij trening nic nie daje"). The panel follows it through the status.
+     */
+    launch(check, settings, runDir, resume) {
+        this.work = this.datasetAndLaunch(check, settings, runDir, resume).catch((error) => {
+            this.state.phase = "FAILED";
+            this.state.error = error instanceof Error ? error.message : String(error);
+            this.saveState();
+        });
+    }
+    /** Settles once the run's dataset is built and its script started (or it failed): for tests. */
+    launched() {
+        return this.work;
     }
     async datasetAndLaunch(check, settings, runDir, resume) {
         const manifestFile = path.join(runDir, "dataset", "manifest.json");

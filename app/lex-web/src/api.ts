@@ -5548,6 +5548,8 @@ export type BielikTrainingStatus = {
   // Training while the application's local model runs on the same card.
   gpuShared?: boolean;
   device?: { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; freeBeforeGb?: number | null; bf16: boolean | null; offloaded: number; layers: number } | null;
+  // How the examples go through the card: version 1 is a run started before 0.2.51 (kept on resume).
+  batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";

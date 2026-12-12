@@ -641,11 +641,17 @@ export type TrainingStatus = {
   learned?: LearnedSummary;
   // Where the model was loaded (DEVICE line of the script): a card too small moves layers to RAM.
   device?: TrainingDevice | null;
+  // How the examples go through the card (OPTIONS, FIT and BATCHES lines of the script).
+  batching?: TrainingBatching | null;
   // A "tylko nowe" run turned into a rebuild by the automatic forgetting, and why.
   forgot?: ForgetReason | null;
   // What each learning track already learned on this base: the acts, and routing alone.
   tracks?: { law: LearnedSummary; routing: LearnedSummary; mechanics?: LearnedSummary };
 };
+
+// version 1: a run started before 0.2.51 (one example a pass, kept when it resumes); fitted: the budget
+// was measured on the card (0.2.52); longer: examples over the budget, which still spill into RAM.
+export type TrainingBatching = { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null };
 
 export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; freeBeforeGb?: number | null; bf16: boolean | null; offloaded: number; layers: number };
 
@@ -1053,6 +1059,33 @@ export function applyTrainingLine(status: TrainingStatus, line: string): Trainin
         layers: Number(fields.layers ?? 0)
       };
       break;
+    case "OPTIONS":
+      status.batching = {
+        version: Number(fields.version ?? 1),
+        budget: Number(fields.budget ?? 0),
+        fitted: fields.fitted === "1",
+        failed: false,
+        freeGb: null,
+        longer: 0,
+        rows: null,
+        examples: null
+      };
+      break;
+    case "FIT":
+      if (status.batching) {
+        status.batching.budget = Number(fields.budget ?? status.batching.budget);
+        status.batching.fitted = fields.failed !== "1";
+        status.batching.failed = fields.failed === "1";
+        status.batching.freeGb = fields.free ? Number(fields.free) : null;
+        status.batching.longer = Number(fields.longer ?? 0);
+      }
+      break;
+    case "BATCHES":
+      if (status.batching) {
+        status.batching.rows = Number(fields.rows ?? 0);
+        status.batching.examples = Number(fields.examples ?? 0);
+      }
+      break;
     case "ERROR":
       status.phase = "FAILED";
       status.error = fields.code ?? "TRAIN_FAILED";
@@ -1084,6 +1117,7 @@ export class BielikTrainer {
 
   // Pace of the steps since this process started training (for the time left).
   private pace: { step: number; at: number } | null = null;
+  private work: Promise<void> = Promise.resolve();
 
   status(): TrainingStatus {
     return {
@@ -1279,7 +1313,7 @@ export class BielikTrainer {
     this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings) };
     this.pace = null;
     this.saveState(settings);
-    await this.datasetAndLaunch(check, settings, runDir, false);
+    this.launch(check, settings, runDir, false);
   }
 
   /**
@@ -1321,7 +1355,25 @@ export class BielikTrainer {
     };
     this.pace = null;
     this.saveState(settings);
-    await this.datasetAndLaunch(check, settings, run.runDir, true);
+    this.launch(check, settings, run.runDir, true);
+  }
+
+  /**
+   * The dataset is built and the script started after the request has its answer: building 277 000
+   * examples takes minutes, and the panel, waiting for the answer, showed nothing and did not refresh
+   * (user 2026-12-12: "Rozpocznij trening nic nie daje"). The panel follows it through the status.
+   */
+  private launch(check: TrainingCheck, settings: TrainingSettings, runDir: string, resume: boolean): void {
+    this.work = this.datasetAndLaunch(check, settings, runDir, resume).catch((error: unknown) => {
+      this.state.phase = "FAILED";
+      this.state.error = error instanceof Error ? error.message : String(error);
+      this.saveState();
+    });
+  }
+
+  /** Settles once the run's dataset is built and its script started (or it failed): for tests. */
+  launched(): Promise<void> {
+    return this.work;
   }
 
   private async datasetAndLaunch(check: TrainingCheck, settings: TrainingSettings, runDir: string, resume: boolean): Promise<void> {

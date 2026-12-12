@@ -110,6 +110,18 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(status).toMatchObject({ phase: "FAILED", error: "TRAIN_QUANTIZE_MISSING" });
   });
 
+  it("reads how the examples go through the card: the old settings of a resumed run, the fitted budget", () => {
+    const status = { phase: "TRAINING", step: 0, totalSteps: 0, loss: null, validLoss: null, log: [] } as unknown as TrainingStatus;
+    applyTrainingLine(status, "BIELIK_TRAIN:OPTIONS:version=1;budget=0;fitted=0");
+    expect(status.batching).toMatchObject({ version: 1, budget: 0, fitted: false });
+    applyTrainingLine(status, "BIELIK_TRAIN:OPTIONS:version=3;budget=4096;fitted=0");
+    applyTrainingLine(status, "BIELIK_TRAIN:FIT:budget=6080;free=5.1;token=600;longer=12");
+    applyTrainingLine(status, "BIELIK_TRAIN:BATCHES:rows=40000;examples=277530;accumulate=2");
+    expect(status.batching).toEqual({ version: 3, budget: 6080, fitted: true, failed: false, freeGb: 5.1, longer: 12, rows: 40000, examples: 277530 });
+    applyTrainingLine(status, "BIELIK_TRAIN:FIT:budget=4096;failed=1");
+    expect(status.batching).toMatchObject({ budget: 4096, fitted: false, failed: true });
+  });
+
   it("reads where the model was loaded and names the stage a failed run resumes in", () => {
     const status = { phase: "TRAINING", step: 0, totalSteps: 0, loss: null, validLoss: null, log: [] } as unknown as TrainingStatus;
     applyTrainingLine(status, "BIELIK_TRAIN:DEVICE:cuda=1;quantized=1;gpu=NVIDIA GeForce RTX 3060;vram=12.0;free=4.5;freeBefore=11.4;bf16=1;offloaded=7;layers=44");
@@ -138,6 +150,7 @@ printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
     fs.mkdirSync(llama); fs.writeFileSync(path.join(llama, "convert_hf_to_gguf.py"), "");
     const trainer = new BielikTrainer(() => ({ coreLawDir: eli, caseLawDir: caseLaw }), path.join(root, "runs"), { ...process.env, LEX_TRAIN_PYTHON: fake });
     await trainer.start({ baseModelDir: base, llamaCppDir: llama, epochs: 1, learningRate: 1e-4, loraRank: 16, quantization: "Q4_K_M" });
+    await trainer.launched();
     for (let i = 0; i < 100 && trainer.status().phase !== "DONE" && trainer.status().phase !== "FAILED"; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(trainer.status()).toMatchObject({ phase: "DONE", loss: 1.5, gguf: { bytes: 9 } });
 
@@ -427,9 +440,30 @@ kept = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=2048
 os.remove(os.path.join(out, m.OPTIONS_FILE))
 legacy = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=4096), True, checkpoints)
 print(json.dumps({"fresh": fresh, "kept": kept, "legacy": legacy}))`, root);
-    expect(result.fresh).toMatchObject({ doubleQuant: true, optim: "adamw_bnb_8bit", tokenBudget: 4096 });
+    expect(result.fresh).toMatchObject({ version: 3, doubleQuant: true, optim: "adamw_bnb_8bit", tokenBudget: 4096, fit: true });
     expect(result.kept).toEqual(result.fresh);
     expect(result.legacy).toMatchObject({ doubleQuant: false, optim: "adamw_torch", tokenBudget: 0 });
+  });
+
+  it.skipIf(!available)("fits the token budget to the card's free memory, within its bounds", () => {
+    const GB = 1024 ** 3;
+    const result = run(`GB = 1024 ** 3
+probe = ((512, 0.8 * GB), (1024, 1.1 * GB))
+print(json.dumps({
+  "fits": m.budget_from_probe(*probe, 5 * GB, 12 * GB, 0.2 * GB, 4096),
+  "more": m.budget_from_probe(*probe, 7 * GB, 12 * GB, 0.2 * GB, 4096)[0],
+  "answers": m.budget_from_probe(*probe, 5 * GB, 12 * GB, 0.2 * GB, 4096, 50000)[0],
+  "none": m.budget_from_probe(*probe, 1 * GB, 12 * GB, 0.2 * GB, 4096)[0],
+  "plenty": m.budget_from_probe(*probe, 40 * GB, 48 * GB, 0.2 * GB, 4096)[0]}))`) as { fits: [number, number]; more: number; answers: number; none: number; plenty: number };
+    const [budget, perToken] = result.fits;
+    expect(budget % 64).toBe(0);
+    // What the budget's tokens cost, with the fixed part and the optimizer, stays within the free memory less the reserve.
+    expect(budget * perToken + (0.8 * GB - perToken * 512) + 0.2 * GB).toBeLessThanOrEqual(5 * GB - 0.72 * GB);
+    expect(budget).toBeGreaterThan(4096);
+    expect(result.more).toBeGreaterThan(budget);
+    expect(result.answers).toBeLessThan(budget);
+    expect(result.none).toBe(256);
+    expect(result.plenty).toBe(4 * 4096);
   });
 
   it("evaluates one example at a time and loads with nested quantization", () => {
