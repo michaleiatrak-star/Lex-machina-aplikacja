@@ -5649,6 +5649,28 @@ export function cancelBielikPreparation(): Promise<BielikTrainingPreparation> {
 export function cancelBielikTraining(): Promise<BielikTrainingStatus> {
   return json("/api/developer/bielik-training/cancel", { method: "POST", body: "{}" });
 }
+// What the model learned, as a package for another computer (bielik-knowledge.ts in the runtime).
+export type BielikKnowledgeTrack = "LAW" | "ROUTING" | "MECHANICS";
+export type BielikKnowledgeManifest = {
+  createdAt: string;
+  base: string;
+  tracks: Partial<Record<BielikKnowledgeTrack, Omit<BielikLearned, "adapterDir"> & { adapter: boolean }>>;
+  model?: { filename: string; displayName: string; quantization: string };
+  files: Array<{ path: string; bytes: number }>;
+};
+export function exportBielikKnowledge(targetDir: string, withModel: boolean): Promise<{ dir: string; manifest: BielikKnowledgeManifest }> {
+  return json("/api/developer/bielik-training/knowledge/export", { method: "POST", body: JSON.stringify({ targetDir, withModel }) });
+}
+export function inspectBielikKnowledge(source: string): Promise<{ manifest: BielikKnowledgeManifest }> {
+  return json("/api/developer/bielik-training/knowledge/inspect", { method: "POST", body: JSON.stringify({ source }) });
+}
+export function importBielikKnowledge(
+  source: string,
+  replace: boolean,
+  installModel: boolean
+): Promise<{ imported: { base: string; tracks: BielikKnowledgeTrack[]; replaced: BielikKnowledgeTrack[] }; installed: { displayName: string } | null; installError: string | null; status: BielikTrainingStatus }> {
+  return json("/api/developer/bielik-training/knowledge/import", { method: "POST", body: JSON.stringify({ source, replace, installModel }) });
+}
 export function exportBielikTraining(targetDir: string, publishUrl: string): Promise<{ files: string[] }> {
   return json("/api/developer/bielik-training/export", { method: "POST", body: JSON.stringify({ targetDir, publishUrl }) });
 }

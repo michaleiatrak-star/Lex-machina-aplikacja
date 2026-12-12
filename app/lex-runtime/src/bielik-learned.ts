@@ -35,7 +35,7 @@ export function contentFingerprint(key: string, answer: string): string {
 }
 
 /** The base model's ledger: its id is the weights' repository ("speakleash/Bielik-11B-v3.2-Instruct"). */
-function ledgerFiles(root: string, base: string) {
+export function ledgerFiles(root: string, base: string) {
   const name = base.replace(/[^\w.-]+/gu, "--");
   return { meta: path.join(root, "learned", `${name}.json`), keys: path.join(root, "learned", `${name}.keys`) };
 }

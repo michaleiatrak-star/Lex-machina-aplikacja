@@ -1,6 +1,7 @@
 import { chosenRagDir } from "./rag-location.js";
 import { ragExamples, type RagUse } from "./bielik-rag-examples.js";
 import { CANON_LIMIT, canonExamples, canonRulings, citationCounts } from "./bielik-case-law-canon.js";
+import { exportKnowledge, importKnowledge, inspectKnowledge, unusedImports, type ImportedKnowledge, type KnowledgeManifest } from "./bielik-knowledge.js";
 import { contentFingerprint, exampleFingerprint, keyHash, KEYS_FILE, learnedContents, learnedFingerprints, learnedKeys, learnedSummary, recordLearned, trainingLedger, type LearnedSummary } from "./bielik-learned.js";
 import { mechanicsExamples } from "./bielik-mechanics.js";
 import { routingExamples } from "./model-routing.js";
@@ -741,6 +742,12 @@ export function oldRuns(root: string): RunsCleanup {
   } catch {
     // no ledger yet: nothing continues from an older run
   }
+  // Imported packages (bielik-knowledge.ts) a later run no longer continues from.
+  for (const dir of unusedImports(root, adapters)) {
+    out.runs += 1;
+    out.bytes += folderSize(dir);
+    out.paths.push(dir);
+  }
   for (const name of names.slice(0, -1)) {
     const run = path.join(root, name);
     const kept = [...adapters].filter((dir) => path.dirname(dir) === path.resolve(run)).map((dir) => path.basename(dir));
@@ -1417,6 +1424,28 @@ export class BielikTrainer {
    * build-model-pack-release (the pack is signed in the release, not here) and the
    * dataset manifest (what the model learned from, and as of when).
    */
+  /**
+   * The package of what the current base learned (bielik-knowledge.ts): the adapters and ledgers of
+   * its tracks and, after a finished run on that base, its GGUF when withModel.
+   */
+  async exportKnowledge(targetDir: string, withModel: boolean): Promise<{ dir: string; manifest: KnowledgeManifest }> {
+    if (this.prep.running || this.running()) throw new Error("TRAIN_ALREADY_RUNNING");
+    const base = trainingBase(readTrainingSettings(this.env)).repo;
+    const done = this.state.phase === "DONE" && this.state.gguf && trainingBase(this.state).repo === base;
+    const model = withModel && done ? (({ ggufPath, sha256, filename, id, displayName, quantization }) => ({ ggufPath, sha256, filename, id, displayName, quantization }))(this.trainedModel()) : null;
+    return exportKnowledge({ root: this.root, base, targetDir, model });
+  }
+
+  inspectKnowledge(source: string): KnowledgeManifest {
+    return inspectKnowledge(source);
+  }
+
+  /** A package imported: the next "tylko nowe" run on its base continues from it. */
+  async importKnowledge(source: string, replace: boolean): Promise<ImportedKnowledge> {
+    if (this.prep.running || this.running()) throw new Error("TRAIN_ALREADY_RUNNING");
+    return importKnowledge({ root: this.root, source, replace });
+  }
+
   async export(targetDir: string, publishUrl: string | null): Promise<{ files: string[] }> {
     const gguf = this.state.gguf;
     if (this.state.phase !== "DONE" || !gguf) throw new Error("TRAIN_NOTHING_TO_EXPORT");

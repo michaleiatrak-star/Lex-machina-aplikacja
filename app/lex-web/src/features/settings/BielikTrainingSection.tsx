@@ -28,6 +28,7 @@ import {
 import { InlineEdit } from "../documents/InlineEdit";
 import { trainingPreset, type TrainingScope } from "./training-presets";
 import { PencilIcon } from "../cases/CaseAccessAdminPanel";
+import { BielikKnowledgeSection } from "./BielikKnowledgeSection";
 
 const PHASES: Record<BielikTrainingStatus["phase"], string> = {
   IDLE: N_("nie uruchomiono"),
@@ -786,6 +787,7 @@ export function BielikTrainingSection() {
           ) : null}
         </div>
       ) : null}
+      <BielikKnowledgeSection running={running} base={baseOf(settings).repo} hasModel={status?.phase === "DONE" && Boolean(status.gguf)} problem={problem} onImported={setStatus} />
       {error ? <p className="field-error">{error}</p> : null}
     </section>
   );

@@ -398,6 +398,46 @@ export function registerMaintenanceRoutes(
     }
   });
 
+  // What the model learned, carried to another computer or kept aside (bielik-knowledge.ts).
+  app.post("/api/developer/bielik-training/knowledge/export", async (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const body = (req.body ?? {}) as { targetDir?: unknown; withModel?: unknown };
+    try {
+      res.json(await trainer.exportKnowledge(typeof body.targetDir === "string" ? body.targetDir.trim() : "", body.withModel === true));
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  app.post("/api/developer/bielik-training/knowledge/inspect", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const source = (req.body as { source?: unknown } | undefined)?.source;
+    try {
+      res.json({ manifest: trainer.inspectKnowledge(typeof source === "string" ? source.trim() : "") });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  app.post("/api/developer/bielik-training/knowledge/import", async (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    const body = (req.body ?? {}) as { source?: unknown; replace?: unknown; installModel?: unknown };
+    try {
+      const imported = await trainer.importKnowledge(typeof body.source === "string" ? body.source.trim() : "", body.replace === true);
+      // The package's finished model: installed as a local model when asked (no training needed to use it).
+      let installed: unknown = null;
+      let installError: string | null = null;
+      if (imported.model && body.installModel === true) {
+        try {
+          installed = await localModels.installTrainedBielik(imported.model);
+        } catch (error) {
+          installError = error instanceof Error ? error.message : String(error);
+        }
+      }
+      res.json({ imported, installed, installError, status: trainingStatus() });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+
   app.post("/api/developer/bielik-training/install-local", async (req, res) => {
     if (!requireAdmin(req, res, authService)) return;
     try {
