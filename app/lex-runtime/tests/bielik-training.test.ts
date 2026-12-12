@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -348,5 +349,22 @@ ${answer}
     const script = fs.readFileSync(path.resolve(__dirname, "../../storage/bielik_prepare.py"), "utf8");
     expect(script).toContain(`ACCESS_CONFIRMED = "${HF_ACCESS_CONFIRMED.slice("BIELIK_PREP:model:".length)}"`);
     expect(script).toContain('say("model", ACCESS_CONFIRMED)');
+  });
+});
+
+describe("checkpoints of the training script (user 2026-12-12: TRAIN_FAILED \"849 is not a round multiple of 3396\")", () => {
+  const python = process.env.LEX_STORAGE_PYTHON ?? "python3";
+  const available = spawnSync(python, ["-c", "pass"]).status === 0;
+  it.skipIf(!available)("saves at a multiple of the evaluation steps whenever the best checkpoint is kept", () => {
+    const script = path.resolve(__dirname, "../../storage/bielik_lora_train.py");
+    const code = `import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("t", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(json.dumps([[t, *m.checkpoint_steps(t, True)] for t in (1, 50, 199, 16983, 100000)]))`;
+    const run = spawnSync(python, ["-I", "-c", code, script], { encoding: "utf8" });
+    expect(run.status, run.stderr).toBe(0);
+    for (const [total, save, evaluate] of JSON.parse(run.stdout) as number[][]) {
+      expect(save! % evaluate!, `total ${total}`).toBe(0);
+      expect(evaluate).toBeLessThanOrEqual(Math.max(40, total!));
+    }
   });
 });

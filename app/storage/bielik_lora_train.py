@@ -229,9 +229,8 @@ def main():
     # Expert practice (QLoRA, Biderman et al. 2024 "LoRA Learns Less and Forgets Less", Unsloth's
     # guide): watch the validation loss during the run, not only at its end, and keep the best
     # checkpoint, so an overfitted end (more epochs, a small set) does not become the adapter.
-    save_steps = max(10, total // 20)
     evaluate = "validation" in data
-    eval_steps = save_steps * 4
+    save_steps, eval_steps = checkpoint_steps(total, evaluate)
     trainer = Trainer(
         model=model,
         args=TrainingArguments(
@@ -246,13 +245,13 @@ def main():
             weight_decay=0.01,
             max_grad_norm=1.0,
             logging_steps=1,
-            # About every 20% of the steps (a multiple of the checkpoint interval, as the best one is kept).
+            # About every 20% of the steps; a checkpoint at each, so the best one can be kept.
             eval_strategy="steps" if evaluate else "no",
             eval_steps=eval_steps,
             load_best_model_at_end=evaluate,
             metric_for_best_model="eval_loss",
             greater_is_better=False,
-            # A LoRA checkpoint is small: about every 5% of the steps, the last two (and the best) kept.
+            # The last two checkpoints (and the best) kept; also one every 20 minutes (SaveByTime).
             save_strategy="steps",
             save_steps=save_steps,
             save_total_limit=2,
@@ -279,6 +278,20 @@ def main():
         torch.cuda.empty_cache()
     merge_stage(args, torch, cuda, tokenizer, adapter_dir, merged_dir, mark)
     return convert_stage(args, merged_dir, f16, final, mark)
+
+
+def checkpoint_steps(total, evaluate):
+    """
+    (save_steps, eval_steps). With the best checkpoint kept (load_best_model_at_end) transformers wants
+    save_steps a multiple of eval_steps (user 2026-12-12: "found 849, which is not a round multiple of
+    3396": the evaluation was set to every 4 checkpoints, the reverse). Evaluating the validation set is
+    long, so about every 20% of the steps, a checkpoint with each; without it, a checkpoint every 5%.
+    A checkpoint by time (SaveByTime) in between is allowed: the rule is checked on these two only.
+    """
+    every = max(10, total // 20)
+    if not evaluate:
+        return every, every * 4
+    return every * 4, every * 4
 
 
 def report_device(torch, cuda, quantized, model):
