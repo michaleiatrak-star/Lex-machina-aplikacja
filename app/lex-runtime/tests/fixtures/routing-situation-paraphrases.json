@@ -1,0 +1,6917 @@
+{
+"opis": "Parafrazy sytuacji DR (dr_situations.py, pierwsze 36 na moduł, po 2): ta sama sprawa innymi słowami, napisane 2026-12-13. Wiersze indeksu routingu po znaczeniu (build-semantic-rows.py); nie testowe.",
+"cases": [
+{
+"id": "par-01-01-1",
+"q": "Uważam, że nowe prawo traktuje ludzi nierówno. Czy jako zwykły obywatel mogę to gdzieś zaskarżyć?",
+"dr": "dr-01",
+"situation": "dr-01/01"
+},
+{
+"id": "par-01-01-2",
+"q": "nowa ustawa dyskryminuje część obywateli, gdzie się na to poskarżyć",
+"dr": "dr-01",
+"situation": "dr-01/01"
+},
+{
+"id": "par-01-02-1",
+"q": "Głowa państwa nie podpisała ustawy, tylko wysłała ją do sprawdzenia. Co teraz z tym prawem?",
+"dr": "dr-01",
+"situation": "dr-01/02"
+},
+{
+"id": "par-01-02-2",
+"q": "prezydent zamiast podpisać wysłał ustawę do trybunału i co dalej",
+"dr": "dr-01",
+"situation": "dr-01/02"
+},
+{
+"id": "par-01-03-1",
+"q": "Z sąsiadami chcemy sami zaproponować Sejmowi nowe prawo. Ile osób musi się podpisać?",
+"dr": "dr-01",
+"situation": "dr-01/03"
+},
+{
+"id": "par-01-03-2",
+"q": "ile podpisów trzeba zebrać, żeby obywatele złożyli własny projekt ustawy",
+"dr": "dr-01",
+"situation": "dr-01/03"
+},
+{
+"id": "par-01-04-1",
+"q": "Nasz poseł jednocześnie siedzi w radzie nadzorczej państwowej firmy. Czy tak można?",
+"dr": "dr-01",
+"situation": "dr-01/04"
+},
+{
+"id": "par-01-04-2",
+"q": "posel w radzie nadzorczej spolki skarbu panstwa czy to legalne",
+"dr": "dr-01",
+"situation": "dr-01/04"
+},
+{
+"id": "par-01-05-1",
+"q": "W telewizji mówią, że w kilku powiatach ogłoszą stan wyjątkowy. Co mogą nam wtedy zabrać?",
+"dr": "dr-01",
+"situation": "dr-01/05"
+},
+{
+"id": "par-01-05-2",
+"q": "jakie wolności mogą ograniczyć w stanie wyjątkowym",
+"dr": "dr-01",
+"situation": "dr-01/05"
+},
+{
+"id": "par-01-06-1",
+"q": "Minister wydał przepis, który idzie dalej, niż pozwala mu ustawa. Czy muszę się do niego stosować?",
+"dr": "dr-01",
+"situation": "dr-01/06"
+},
+{
+"id": "par-01-06-2",
+"q": "rozporządzenie wykracza poza ustawę czy jest ważne",
+"dr": "dr-01",
+"situation": "dr-01/06"
+},
+{
+"id": "par-01-07-1",
+"q": "Z kolegami chcemy założyć własną partię. Gdzie i jak się ją rejestruje?",
+"dr": "dr-01",
+"situation": "dr-01/07"
+},
+{
+"id": "par-01-07-2",
+"q": "rejestracja nowej partii krok po kroku",
+"dr": "dr-01",
+"situation": "dr-01/07"
+},
+{
+"id": "par-01-08-1",
+"q": "Będzie ogólnopolskie głosowanie w sprawie szkół. Kiedy jego wynik naprawdę coś przesądza?",
+"dr": "dr-01",
+"situation": "dr-01/08"
+},
+{
+"id": "par-01-08-2",
+"q": "ile osób musi pójść na referendum, żeby było ważne",
+"dr": "dr-01",
+"situation": "dr-01/08"
+},
+{
+"id": "par-01-09-1",
+"q": "Przepis, przez który przegrałem sprawę, został uznany za sprzeczny z najwyższym prawem. Czy mogę wrócić do swojej sprawy?",
+"dr": "dr-01",
+"situation": "dr-01/09"
+},
+{
+"id": "par-01-09-2",
+"q": "trybunal uznal przepis za niezgodny a ja przez niego przegralem, co moge zrobic",
+"dr": "dr-01",
+"situation": "dr-01/09"
+},
+{
+"id": "par-01-10-1",
+"q": "Nowe prawo zaczęło obowiązywać następnego dnia po publikacji, nikt nie zdążył się przygotować. Czy tak wolno?",
+"dr": "dr-01",
+"situation": "dr-01/10"
+},
+{
+"id": "par-01-10-2",
+"q": "ustawa bez okresu przejściowego weszła z dnia na dzień",
+"dr": "dr-01",
+"situation": "dr-01/10"
+},
+{
+"id": "par-01-11-1",
+"q": "Senat zmienił ustawę, a posłowie te zmiany odrzucili. Co dzieje się dalej z tą ustawą?",
+"dr": "dr-01",
+"situation": "dr-01/11"
+},
+{
+"id": "par-01-11-2",
+"q": "co po odrzuceniu poprawek senatu",
+"dr": "dr-01",
+"situation": "dr-01/11"
+},
+{
+"id": "par-01-12-1",
+"q": "Premier zwolnił ministra bez słowa wyjaśnienia. Kto tak naprawdę decyduje, kto jest w rządzie?",
+"dr": "dr-01",
+"situation": "dr-01/12"
+},
+{
+"id": "par-01-12-2",
+"q": "czy premier moze odwolac ministra bez powodu",
+"dr": "dr-01",
+"situation": "dr-01/12"
+},
+{
+"id": "par-01-13-1",
+"q": "Opozycja chce obalić rząd w Sejmie. Jak to działa, że trzeba od razu wskazać nowego premiera?",
+"dr": "dr-01",
+"situation": "dr-01/13"
+},
+{
+"id": "par-01-13-2",
+"q": "na czym polega obalenie rządu przez sejm",
+"dr": "dr-01",
+"situation": "dr-01/13"
+},
+{
+"id": "par-01-14-1",
+"q": "Zmiana przepisów odebrała mi coś, co już miałem przyznane. Czy państwo może tak robić?",
+"dr": "dr-01",
+"situation": "dr-01/14"
+},
+{
+"id": "par-01-14-2",
+"q": "nowelizacja zabrała mi przyznane wcześniej uprawnienie",
+"dr": "dr-01",
+"situation": "dr-01/14"
+},
+{
+"id": "par-01-15-1",
+"q": "Prokuratura chce oskarżyć posła. Czy on jest chroniony przed ściganiem?",
+"dr": "dr-01",
+"situation": "dr-01/15"
+},
+{
+"id": "par-01-15-2",
+"q": "czy posła można postawić przed sądem bez zgody sejmu",
+"dr": "dr-01",
+"situation": "dr-01/15"
+},
+{
+"id": "par-01-16-1",
+"q": "Napisałem do urzędu oficjalną prośbę obywatelską i od pół roku cisza. Co przysługuje mi z samej Konstytucji?",
+"dr": "dr-01",
+"situation": "dr-01/16"
+},
+{
+"id": "par-01-16-2",
+"q": "urzad ignoruje moja petycje od pol roku",
+"dr": "dr-01",
+"situation": "dr-01/16"
+},
+{
+"id": "par-01-17-1",
+"q": "Minister w czasie urzędowania złamał Konstytucję. Czy ktoś może go za to rozliczyć?",
+"dr": "dr-01",
+"situation": "dr-01/17"
+},
+{
+"id": "par-01-17-2",
+"q": "kto sądzi ministrów za łamanie konstytucji",
+"dr": "dr-01",
+"situation": "dr-01/17"
+},
+{
+"id": "par-01-18-1",
+"q": "Ustawę przegłosowali w nocy, z pominięciem normalnych prac w komisjach. Czy to w ogóle ważne?",
+"dr": "dr-01",
+"situation": "dr-01/18"
+},
+{
+"id": "par-01-18-2",
+"q": "sejm uchwalil ustawe w pospiechu z pominieciem procedury",
+"dr": "dr-01",
+"situation": "dr-01/18"
+},
+{
+"id": "par-01-19-1",
+"q": "Specjalna ustawa dla jednej inwestycji wyłącza zwykłe przepisy. Które prawo wtedy wygrywa?",
+"dr": "dr-01",
+"situation": "dr-01/19"
+},
+{
+"id": "par-01-19-2",
+"q": "specustawa a zwykla ustawa co ma pierwszenstwo",
+"dr": "dr-01",
+"situation": "dr-01/19"
+},
+{
+"id": "par-01-20-1",
+"q": "Umowa z innym państwem mówi co innego niż nasza ustawa. Czego się trzymać?",
+"dr": "dr-01",
+"situation": "dr-01/20"
+},
+{
+"id": "par-01-20-2",
+"q": "kolizja traktatu z polską ustawą",
+"dr": "dr-01",
+"situation": "dr-01/20"
+},
+{
+"id": "par-01-21-1",
+"q": "Wojewoda zakazał wszelkich demonstracji w regionie. Czy urzędnik może zakazać zgromadzeń?",
+"dr": "dr-01",
+"situation": "dr-01/21"
+},
+{
+"id": "par-01-21-2",
+"q": "zakaz zgromadzen wydany przez wojewode czy legalny",
+"dr": "dr-01",
+"situation": "dr-01/21"
+},
+{
+"id": "par-01-22-1",
+"q": "Startuję na prezydenta, ale komisja odmówiła rejestracji, bo zabrakło podpisów. Czy mogę się odwołać?",
+"dr": "dr-01",
+"situation": "dr-01/22"
+},
+{
+"id": "par-01-22-2",
+"q": "odmowa rejestracji kandydata na prezydenta odwołanie",
+"dr": "dr-01",
+"situation": "dr-01/22"
+},
+{
+"id": "par-01-23-1",
+"q": "Podatek wprowadzono w połowie roku, ale liczą go od stycznia. Czy prawo może działać wstecz?",
+"dr": "dr-01",
+"situation": "dr-01/23"
+},
+{
+"id": "par-01-23-2",
+"q": "nowy podatek z moca wsteczna czy to dozwolone",
+"dr": "dr-01",
+"situation": "dr-01/23"
+},
+{
+"id": "par-01-24-1",
+"q": "Prezydent ułaskawił kogoś, zanim zapadł prawomocny wyrok. Czy tak się da?",
+"dr": "dr-01",
+"situation": "dr-01/24"
+},
+{
+"id": "par-01-24-2",
+"q": "ulaskawienie przed prawomocnym wyrokiem",
+"dr": "dr-01",
+"situation": "dr-01/24"
+},
+{
+"id": "par-01-25-1",
+"q": "Rządowy projekt w ogóle nie trafił do konsultacji. Czy przez to ustawa jest nieważna?",
+"dr": "dr-01",
+"situation": "dr-01/25"
+},
+{
+"id": "par-01-25-2",
+"q": "brak konsultacji spolecznych a waznosc ustawy",
+"dr": "dr-01",
+"situation": "dr-01/25"
+},
+{
+"id": "par-01-26-1",
+"q": "Nasz projekt obywatelski od roku leży u marszałka i nic się nie dzieje. Czy ma na to jakiś termin?",
+"dr": "dr-01",
+"situation": "dr-01/26"
+},
+{
+"id": "par-01-26-2",
+"q": "marszałek sejmu nie zajmuje się projektem obywatelskim od roku",
+"dr": "dr-01",
+"situation": "dr-01/26"
+},
+{
+"id": "par-01-27-1",
+"q": "Prezydent nie chce powołać sędziego, którego zgłoszono. Czy ma takie prawo?",
+"dr": "dr-01",
+"situation": "dr-01/27"
+},
+{
+"id": "par-01-27-2",
+"q": "odmowa powolania sedziego przez prezydenta",
+"dr": "dr-01",
+"situation": "dr-01/27"
+},
+{
+"id": "par-01-28-1",
+"q": "Posłowie chcą wcześniej zakończyć kadencję i rozpisać nowe wybory. Ilu musi być za?",
+"dr": "dr-01",
+"situation": "dr-01/28"
+},
+{
+"id": "par-01-28-2",
+"q": "samorozwiązanie sejmu jaka większość",
+"dr": "dr-01",
+"situation": "dr-01/28"
+},
+{
+"id": "par-01-29-1",
+"q": "Budżet nie został uchwalony na czas. Co w takiej sytuacji może zrobić prezydent?",
+"dr": "dr-01",
+"situation": "dr-01/29"
+},
+{
+"id": "par-01-29-2",
+"q": "brak budżetu w terminie a rozwiązanie sejmu",
+"dr": "dr-01",
+"situation": "dr-01/29"
+},
+{
+"id": "par-01-30-1",
+"q": "Nasze stowarzyszenie chce, żeby trybunał sprawdził pewną uchwałę. Kto w ogóle może o to wystąpić?",
+"dr": "dr-01",
+"situation": "dr-01/30"
+},
+{
+"id": "par-01-30-2",
+"q": "kto moze zlozyc wniosek do trybunalu konstytucyjnego",
+"dr": "dr-01",
+"situation": "dr-01/30"
+},
+{
+"id": "par-01-31-1",
+"q": "Rząd przyjął uchwałę, która nakłada obowiązki na zwykłych ludzi. Czy to mnie wiąże?",
+"dr": "dr-01",
+"situation": "dr-01/31"
+},
+{
+"id": "par-01-31-2",
+"q": "czy uchwała rady ministrów jest obowiązkowa dla obywateli",
+"dr": "dr-01",
+"situation": "dr-01/31"
+},
+{
+"id": "par-01-32-1",
+"q": "Senator chce zrezygnować przed końcem kadencji. Jak to się formalnie odbywa?",
+"dr": "dr-01",
+"situation": "dr-01/32"
+},
+{
+"id": "par-01-32-2",
+"q": "rezygnacja senatora z mandatu",
+"dr": "dr-01",
+"situation": "dr-01/32"
+},
+{
+"id": "par-01-33-1",
+"q": "Trzy miesiące przed wyborami zmieniają zasady głosowania. Czy wolno tak późno?",
+"dr": "dr-01",
+"situation": "dr-01/33"
+},
+{
+"id": "par-01-33-2",
+"q": "zmiana prawa wyborczego tuz przed wyborami",
+"dr": "dr-01",
+"situation": "dr-01/33"
+},
+{
+"id": "par-01-34-1",
+"q": "Sędzia stwierdził, że ustawa jest sprzeczna z Konstytucją, i jej nie zastosował. Czy sędzia może tak sam?",
+"dr": "dr-01",
+"situation": "dr-01/34"
+},
+{
+"id": "par-01-34-2",
+"q": "czy sad moze pominac niekonstytucyjna ustawe",
+"dr": "dr-01",
+"situation": "dr-01/34"
+},
+{
+"id": "par-01-35-1",
+"q": "Prezydent podpisał akt, ale premier się pod nim nie podpisał. Czy to coś znaczy dla ważności?",
+"dr": "dr-01",
+"situation": "dr-01/35"
+},
+{
+"id": "par-01-35-2",
+"q": "akt prezydenta bez podpisu premiera",
+"dr": "dr-01",
+"situation": "dr-01/35"
+},
+{
+"id": "par-01-36-1",
+"q": "Posłowie i senatorowie mają obradować razem z okazji wystąpienia prezydenta. Kiedy tak się zbierają?",
+"dr": "dr-01",
+"situation": "dr-01/36"
+},
+{
+"id": "par-01-36-2",
+"q": "kiedy zbiera się zgromadzenie narodowe",
+"dr": "dr-01",
+"situation": "dr-01/36"
+},
+{
+"id": "par-02-01-1",
+"q": "Woda z mieszkania nade mną zniszczyła mi sufit i podłogi, a sąsiad udaje, że to nie jego sprawa. Kto mi za to zapłaci?",
+"dr": "dr-02",
+"situation": "dr-02/01"
+},
+{
+"id": "par-02-01-2",
+"q": "zalanie od sąsiada z góry, kto pokryje remont",
+"dr": "dr-02",
+"situation": "dr-02/01"
+},
+{
+"id": "par-02-02-1",
+"q": "Auto z drugiej ręki miało przekręcony przebieg, wyszło po tygodniu. Czy mogę je oddać i odzyskać pieniądze?",
+"dr": "dr-02",
+"situation": "dr-02/02"
+},
+{
+"id": "par-02-02-2",
+"q": "kupilem auto z cofnietym licznikiem chce oddac",
+"dr": "dr-02",
+"situation": "dr-02/02"
+},
+{
+"id": "par-02-03-1",
+"q": "Tata zmarł, testamentu nie ma, a oprócz mieszkania zostały długi. Opłaca się w ogóle brać to dziedzictwo?",
+"dr": "dr-02",
+"situation": "dr-02/03"
+},
+{
+"id": "par-02-03-2",
+"q": "czy brać spadek po ojcu, skoro miał długi",
+"dr": "dr-02",
+"situation": "dr-02/03"
+},
+{
+"id": "par-02-04-1",
+"q": "Babcia wszystko zostawiła wnuczce, mnie nic. Czy mogę się domagać jakiejś części?",
+"dr": "dr-02",
+"situation": "dr-02/04"
+},
+{
+"id": "par-02-04-2",
+"q": "zostałem pominięty w testamencie babci, czy coś mi się należy",
+"dr": "dr-02",
+"situation": "dr-02/04"
+},
+{
+"id": "par-02-05-1",
+"q": "Klient od czterech miesięcy nie płaci za wykonaną usługę. Jak wyciągnąć od niego pieniądze?",
+"dr": "dr-02",
+"situation": "dr-02/05"
+},
+{
+"id": "par-02-05-2",
+"q": "firma nie placi faktury od 4 miesiecy co robic",
+"dr": "dr-02",
+"situation": "dr-02/05"
+},
+{
+"id": "par-02-06-1",
+"q": "Mam hipotekę we frankach od 2007 roku i rata wciąż rośnie. Czy da się z tego wyplątać przez sąd?",
+"dr": "dr-02",
+"situation": "dr-02/06"
+},
+{
+"id": "par-02-06-2",
+"q": "kredyt frankowy z 2007 czy da sie go podwazyc",
+"dr": "dr-02",
+"situation": "dr-02/06"
+},
+{
+"id": "par-02-07-1",
+"q": "Żona chce rozwodu i twierdzi, że to wszystko moja wina. Co będzie z naszym domem i oszczędnościami?",
+"dr": "dr-02",
+"situation": "dr-02/07"
+},
+{
+"id": "par-02-07-2",
+"q": "rozwód z winy, jak dzielimy majątek",
+"dr": "dr-02",
+"situation": "dr-02/07"
+},
+{
+"id": "par-02-08-1",
+"q": "Były partner od pół roku nie daje ani grosza na dziecko. Jak go zmusić do płacenia?",
+"dr": "dr-02",
+"situation": "dr-02/08"
+},
+{
+"id": "par-02-08-2",
+"q": "ojciec nie płaci na dziecko od pół roku",
+"dr": "dr-02",
+"situation": "dr-02/08"
+},
+{
+"id": "par-02-09-1",
+"q": "Drugi udziałowiec w naszej spółce przelewa pieniądze do swojej prywatnej firmy. Jak mam się bronić, skoro mam mniej udziałów?",
+"dr": "dr-02",
+"situation": "dr-02/09"
+},
+{
+"id": "par-02-09-2",
+"q": "wspolnik wyprowadza kase ze spolki, mam mniejszosc",
+"dr": "dr-02",
+"situation": "dr-02/09"
+},
+{
+"id": "par-02-10-1",
+"q": "Firma tonie w długach i nie ma z czego płacić. Czy powinienem ogłosić bankructwo?",
+"dr": "dr-02",
+"situation": "dr-02/10"
+},
+{
+"id": "par-02-10-2",
+"q": "firma nie spłaca długów, czy zgłaszać upadłość",
+"dr": "dr-02",
+"situation": "dr-02/10"
+},
+{
+"id": "par-02-11-1",
+"q": "Od ćwierć wieku używam kawałka gruntu sąsiada, jakby był mój. Czy mogę go przejąć na własność?",
+"dr": "dr-02",
+"situation": "dr-02/11"
+},
+{
+"id": "par-02-11-2",
+"q": "uzywam dzialki sasiada od 25 lat czy moge ja przejac",
+"dr": "dr-02",
+"situation": "dr-02/11"
+},
+{
+"id": "par-02-12-1",
+"q": "Pies sąsiadów rzucił się na moje dziecko na podwórku. Kto ponosi odpowiedzialność?",
+"dr": "dr-02",
+"situation": "dr-02/12"
+},
+{
+"id": "par-02-12-2",
+"q": "pogryzienie dziecka przez psa sąsiada, kto płaci",
+"dr": "dr-02",
+"situation": "dr-02/12"
+},
+{
+"id": "par-02-13-1",
+"q": "Lokator od trzech miesięcy nic nie płaci za mieszkanie, które mu wynajmuję. Jak go wypowiedzieć?",
+"dr": "dr-02",
+"situation": "dr-02/13"
+},
+{
+"id": "par-02-13-2",
+"q": "najemca nie placi czynszu 3 miesiace jak sie go pozbyc",
+"dr": "dr-02",
+"situation": "dr-02/13"
+},
+{
+"id": "par-02-14-1",
+"q": "Deweloper już rok spóźnia się z oddaniem mieszkania. Czy należą mi się jakieś pieniądze za opóźnienie?",
+"dr": "dr-02",
+"situation": "dr-02/14"
+},
+{
+"id": "par-02-14-2",
+"q": "opóźnienie dewelopera o rok, rekompensata",
+"dr": "dr-02",
+"situation": "dr-02/14"
+},
+{
+"id": "par-02-15-1",
+"q": "Po stłuczce ubezpieczalnia wyceniła szkodę na śmieszne grosze. Jak wywalczyć więcej?",
+"dr": "dr-02",
+"situation": "dr-02/15"
+},
+{
+"id": "par-02-15-2",
+"q": "zanizone odszkodowanie z oc co dalej",
+"dr": "dr-02",
+"situation": "dr-02/15"
+},
+{
+"id": "par-02-16-1",
+"q": "Po rozstaniu były mąż nie pozwala mi widywać syna. Jak to ustawić formalnie?",
+"dr": "dr-02",
+"situation": "dr-02/16"
+},
+{
+"id": "par-02-16-2",
+"q": "były mąż utrudnia widzenia z dzieckiem",
+"dr": "dr-02",
+"situation": "dr-02/16"
+},
+{
+"id": "par-02-17-1",
+"q": "Brat nie chce się podzielić domem po rodzicach. Jak to rozwiązać?",
+"dr": "dr-02",
+"situation": "dr-02/17"
+},
+{
+"id": "par-02-17-2",
+"q": "podział domu po rodzicach z bratem, który się nie zgadza",
+"dr": "dr-02",
+"situation": "dr-02/17"
+},
+{
+"id": "par-02-18-1",
+"q": "Sklep online nie chce przyjąć zwrotu, choć minęło dopiero kilka dni. Czy mogą odmówić?",
+"dr": "dr-02",
+"situation": "dr-02/18"
+},
+{
+"id": "par-02-18-2",
+"q": "sklep internetowy nie przyjmuje zwrotu w 14 dni",
+"dr": "dr-02",
+"situation": "dr-02/18"
+},
+{
+"id": "par-02-19-1",
+"q": "Pożyczyłem koledze 20 tysięcy, mam tylko SMS-y. Czy to coś da w sądzie?",
+"dr": "dr-02",
+"situation": "dr-02/19"
+},
+{
+"id": "par-02-19-2",
+"q": "pożyczka bez umowy tylko smsy, czy odzyskam",
+"dr": "dr-02",
+"situation": "dr-02/19"
+},
+{
+"id": "par-02-20-1",
+"q": "Komornik ściągnął mi pieniądze z konta za długi, które nie są moje. Jak to zatrzymać?",
+"dr": "dr-02",
+"situation": "dr-02/20"
+},
+{
+"id": "par-02-20-2",
+"q": "komornik zajal konto za cudzy dlug",
+"dr": "dr-02",
+"situation": "dr-02/20"
+},
+{
+"id": "par-02-21-1",
+"q": "Kontrahent mówi, że jest już za późno na upominanie się o zapłatę za towar. Po jakim czasie to przepada?",
+"dr": "dr-02",
+"situation": "dr-02/21"
+},
+{
+"id": "par-02-21-2",
+"q": "po ilu latach przepada roszczenie miedzy firmami",
+"dr": "dr-02",
+"situation": "dr-02/21"
+},
+{
+"id": "par-02-22-1",
+"q": "Dałem pieniądze na poczet zakupu domu, a sprzedawca się rozmyślił. Czy mogę żądać dwa razy tyle?",
+"dr": "dr-02",
+"situation": "dr-02/22"
+},
+{
+"id": "par-02-22-2",
+"q": "sprzedajacy sie wycofal, zwrot podwojnej kwoty wplaconej",
+"dr": "dr-02",
+"situation": "dr-02/22"
+},
+{
+"id": "par-02-23-1",
+"q": "Mama ma demencję i podpisuje każdą umowę, jaką jej podsuną. Jak ją przed tym chronić prawnie?",
+"dr": "dr-02",
+"situation": "dr-02/23"
+},
+{
+"id": "par-02-23-2",
+"q": "mama z demencją podpisuje niekorzystne umowy, co zrobić",
+"dr": "dr-02",
+"situation": "dr-02/23"
+},
+{
+"id": "par-02-24-1",
+"q": "Chcemy, żeby mąż został prawnym rodzicem mojego dziecka z poprzedniego związku. Jak to przeprowadzić?",
+"dr": "dr-02",
+"situation": "dr-02/24"
+},
+{
+"id": "par-02-24-2",
+"q": "adopcja dziecka partnerki przez meza",
+"dr": "dr-02",
+"situation": "dr-02/24"
+},
+{
+"id": "par-02-25-1",
+"q": "Działam jako jednoosobowa firma i chcę zrobić z niej spółkę. Od czego zacząć?",
+"dr": "dr-02",
+"situation": "dr-02/25"
+},
+{
+"id": "par-02-25-2",
+"q": "przekształcenie działalności gospodarczej w spółkę",
+"dr": "dr-02",
+"situation": "dr-02/25"
+},
+{
+"id": "par-02-26-1",
+"q": "Zarząd od dawna nie zwołuje zebrania akcjonariuszy. Co możemy zrobić?",
+"dr": "dr-02",
+"situation": "dr-02/26"
+},
+{
+"id": "par-02-26-2",
+"q": "zarzad nie zwoluje walnego, co moga akcjonariusze",
+"dr": "dr-02",
+"situation": "dr-02/26"
+},
+{
+"id": "par-02-27-1",
+"q": "Fachowiec wziął zaliczkę na remont łazienki, zostawił bałagan i przestał odbierać. Jak odzyskać pieniądze?",
+"dr": "dr-02",
+"situation": "dr-02/27"
+},
+{
+"id": "par-02-27-2",
+"q": "wykonawca uciekł z zaliczką, nie skończył remontu",
+"dr": "dr-02",
+"situation": "dr-02/27"
+},
+{
+"id": "par-02-28-1",
+"q": "Wspólnota przegłosowała ogromne dopłaty na remont budynku. Czy da się to podważyć?",
+"dr": "dr-02",
+"situation": "dr-02/28"
+},
+{
+"id": "par-02-28-2",
+"q": "zaskarżenie uchwały wspólnoty o funduszu remontowym",
+"dr": "dr-02",
+"situation": "dr-02/28"
+},
+{
+"id": "par-02-29-1",
+"q": "Mąż wziął kredyt za moimi plecami. Czy ja też będę go spłacać?",
+"dr": "dr-02",
+"situation": "dr-02/29"
+},
+{
+"id": "par-02-29-2",
+"q": "maz wzial kredyt bez mojej zgody czy odpowiadam",
+"dr": "dr-02",
+"situation": "dr-02/29"
+},
+{
+"id": "par-02-30-1",
+"q": "Dałem synowi mieszkanie, a on wyrzucił mnie na bruk. Czy mogę je odebrać?",
+"dr": "dr-02",
+"situation": "dr-02/30"
+},
+{
+"id": "par-02-30-2",
+"q": "syn wyrzucił mnie z mieszkania, które mu podarowałem",
+"dr": "dr-02",
+"situation": "dr-02/30"
+},
+{
+"id": "par-02-31-1",
+"q": "Bank zerwał umowę kredytu po jednej spóźnionej racie. Czy mógł tak zrobić?",
+"dr": "dr-02",
+"situation": "dr-02/31"
+},
+{
+"id": "par-02-31-2",
+"q": "wypowiedzenie kredytu po jednej racie",
+"dr": "dr-02",
+"situation": "dr-02/31"
+},
+{
+"id": "par-02-32-1",
+"q": "Prywatna klinika wzięła pieniądze za zabieg, którego nie zrobiła. Jak je odzyskać?",
+"dr": "dr-02",
+"situation": "dr-02/32"
+},
+{
+"id": "par-02-32-2",
+"q": "przychodnia prywatna nie wykonała usługi a pobrała opłatę",
+"dr": "dr-02",
+"situation": "dr-02/32"
+},
+{
+"id": "par-02-33-1",
+"q": "Sąsiad przesunął płot i zabrał mi kawałek działki. Jak go odzyskać?",
+"dr": "dr-02",
+"situation": "dr-02/33"
+},
+{
+"id": "par-02-33-2",
+"q": "płot sąsiada wchodzi na moją działkę",
+"dr": "dr-02",
+"situation": "dr-02/33"
+},
+{
+"id": "par-02-34-1",
+"q": "Dłużnik przepisał dom na żonę, żeby nie oddać długu. Czy można to odkręcić?",
+"dr": "dr-02",
+"situation": "dr-02/34"
+},
+{
+"id": "par-02-34-2",
+"q": "dluznik przepisal majatek na zone zeby nie placic",
+"dr": "dr-02",
+"situation": "dr-02/34"
+},
+{
+"id": "par-02-35-1",
+"q": "Spółka jawna nie płaci, ale jej wspólnicy są bogaci. Czy mogę ściągnąć dług z ich prywatnego majątku?",
+"dr": "dr-02",
+"situation": "dr-02/35"
+},
+{
+"id": "par-02-35-2",
+"q": "długi spółki jawnej a majątek wspólników",
+"dr": "dr-02",
+"situation": "dr-02/35"
+},
+{
+"id": "par-02-36-1",
+"q": "Po tacie został testament wydrukowany z komputera. Czy coś takiego jest w ogóle ważne?",
+"dr": "dr-02",
+"situation": "dr-02/36"
+},
+{
+"id": "par-02-36-2",
+"q": "testament napisany na komputerze czy wazny",
+"dr": "dr-02",
+"situation": "dr-02/36"
+},
+{
+"id": "par-03-01-1",
+"q": "Wracałem autem z urodzin, drogówka dała mi dmuchać i wyszło ponad pół promila. Co teraz będzie?",
+"dr": "dr-03",
+"situation": "dr-03/01"
+},
+{
+"id": "par-03-01-2",
+"q": "zlapali mnie po alkoholu za kolkiem 0,6 promila jaka kara",
+"dr": "dr-03",
+"situation": "dr-03/01"
+},
+{
+"id": "par-03-02-1",
+"q": "Znajomy rzucił się na mnie przed Żabką i złamał mi nos. Gdzie mam to zgłosić?",
+"dr": "dr-03",
+"situation": "dr-03/02"
+},
+{
+"id": "par-03-02-2",
+"q": "pobicie zlamany nos jak zglosic na policje",
+"dr": "dr-03",
+"situation": "dr-03/02"
+},
+{
+"id": "par-03-03-1",
+"q": "Mój ex ciągle do mnie pisze i wystaje pod biurem, nie odpuszcza od pół roku. Czy to już przestępstwo?",
+"dr": "dr-03",
+"situation": "dr-03/03"
+},
+{
+"id": "par-03-03-2",
+"q": "byly chlopak mnie nachodzi i pisze non stop czy to stalking",
+"dr": "dr-03",
+"situation": "dr-03/03"
+},
+{
+"id": "par-03-04-1",
+"q": "Mąż mnie bije i wyzywa, dzieci to widzą. Jak mogę się przed nim zabezpieczyć?",
+"dr": "dr-03",
+"situation": "dr-03/04"
+},
+{
+"id": "par-03-04-2",
+"q": "przemoc domowa maz bije jak sie chronic niebieska karta",
+"dr": "dr-03",
+"situation": "dr-03/04"
+},
+{
+"id": "par-03-05-1",
+"q": "Zniknął mi rower spod schodów w bloku. To przestępstwo czy tylko wykroczenie?",
+"dr": "dr-03",
+"situation": "dr-03/05"
+},
+{
+"id": "par-03-05-2",
+"q": "kradziez roweru z klatki wykroczenie czy przestepstwo",
+"dr": "dr-03",
+"situation": "dr-03/05"
+},
+{
+"id": "par-03-06-1",
+"q": "Wezwali mnie na komendę jako podejrzanego o oszustwo. Muszę im cokolwiek mówić?",
+"dr": "dr-03",
+"situation": "dr-03/06"
+},
+{
+"id": "par-03-06-2",
+"q": "wezwanie jako podejrzany czy musze zeznawac",
+"dr": "dr-03",
+"situation": "dr-03/06"
+},
+{
+"id": "par-03-07-1",
+"q": "Ktoś przejął moją bankowość internetową i wyczyścił konto. Jak to zgłosić policji?",
+"dr": "dr-03",
+"situation": "dr-03/07"
+},
+{
+"id": "par-03-07-2",
+"q": "wlamanie na konto bankowe ukradli pieniadze zgloszenie",
+"dr": "dr-03",
+"situation": "dr-03/07"
+},
+{
+"id": "par-03-08-1",
+"q": "Sąsiad przy wszystkich na zebraniu powiedział, że kradnę. Mogę go sam oskarżyć?",
+"dr": "dr-03",
+"situation": "dr-03/08"
+},
+{
+"id": "par-03-08-2",
+"q": "sasiad publicznie nazwal mnie zlodziejem prywatny akt oskarzenia",
+"dr": "dr-03",
+"situation": "dr-03/08"
+},
+{
+"id": "par-03-09-1",
+"q": "Prokuratura oskarżyła mnie, że wziąłem pieniądze firmy dla siebie. Ile mogę dostać?",
+"dr": "dr-03",
+"situation": "dr-03/09"
+},
+{
+"id": "par-03-09-2",
+"q": "akt oskarzenia przywlaszczenie pieniedzy pracodawcy kara",
+"dr": "dr-03",
+"situation": "dr-03/09"
+},
+{
+"id": "par-03-10-1",
+"q": "Mój 16-letni syn ukradł coś w markecie. Będzie sądzony jak dorosły?",
+"dr": "dr-03",
+"situation": "dr-03/10"
+},
+{
+"id": "par-03-10-2",
+"q": "nieletni 16 lat kradziez w sklepie sad rodzinny czy karny",
+"dr": "dr-03",
+"situation": "dr-03/10"
+},
+{
+"id": "par-03-11-1",
+"q": "Mam wyrok w zawiasach, a teraz dostałem mandat drogowy. Czy mogą mi odwiesić?",
+"dr": "dr-03",
+"situation": "dr-03/11"
+},
+{
+"id": "par-03-11-2",
+"q": "wyrok w zawieszeniu i wykroczenie czy odwiesza kare",
+"dr": "dr-03",
+"situation": "dr-03/11"
+},
+{
+"id": "par-03-12-1",
+"q": "Dostałem odsiadkę, ale wolałbym nosić bransoletkę zamiast iść do więzienia. Jak o to wystąpić?",
+"dr": "dr-03",
+"situation": "dr-03/12"
+},
+{
+"id": "par-03-12-2",
+"q": "wniosek o dozor elektroniczny zamiast wiezienia",
+"dr": "dr-03",
+"situation": "dr-03/12"
+},
+{
+"id": "par-03-13-1",
+"q": "Policjanci weszli i przetrząsnęli mi mieszkanie, nie pokazali żadnego nakazu. Mogli tak?",
+"dr": "dr-03",
+"situation": "dr-03/13"
+},
+{
+"id": "par-03-13-2",
+"q": "przeszukanie mieszkania bez nakazu czy legalne",
+"dr": "dr-03",
+"situation": "dr-03/13"
+},
+{
+"id": "par-03-14-1",
+"q": "Sąd dał mi trzy miesiące aresztu. Jak to zaskarżyć?",
+"dr": "dr-03",
+"situation": "dr-03/14"
+},
+{
+"id": "par-03-14-2",
+"q": "tymczasowe aresztowanie zazalenie jak napisac",
+"dr": "dr-03",
+"situation": "dr-03/14"
+},
+{
+"id": "par-03-15-1",
+"q": "Skłamałem jako świadek w sprawie cywilnej i żałuję. Czy jak się przyznam, uniknę kary?",
+"dr": "dr-03",
+"situation": "dr-03/15"
+},
+{
+"id": "par-03-15-2",
+"q": "falszywe zeznania chce odwolac czy uniknę kary",
+"dr": "dr-03",
+"situation": "dr-03/15"
+},
+{
+"id": "par-03-16-1",
+"q": "Prezes działał na korzyść konkurencji i firma straciła pieniądze. Czy to przestępstwo?",
+"dr": "dr-03",
+"situation": "dr-03/16"
+},
+{
+"id": "par-03-16-2",
+"q": "prezes szkodzi spolce dziala dla konkurencji naduzycie zaufania",
+"dr": "dr-03",
+"situation": "dr-03/16"
+},
+{
+"id": "par-03-17-1",
+"q": "Urzędnik powiedział, że za łapówkę szybciej dostanę pozwolenie. Komu to zgłosić?",
+"dr": "dr-03",
+"situation": "dr-03/17"
+},
+{
+"id": "par-03-17-2",
+"q": "urzednik chce lapowki gdzie zglosic korupcje",
+"dr": "dr-03",
+"situation": "dr-03/17"
+},
+{
+"id": "par-03-18-1",
+"q": "Kupiłem telefon z ogłoszenia, a okazało się, że był kradziony. Mogę mieć kłopoty?",
+"dr": "dr-03",
+"situation": "dr-03/18"
+},
+{
+"id": "par-03-18-2",
+"q": "kupilem kradziony telefon czy to paserstwo",
+"dr": "dr-03",
+"situation": "dr-03/18"
+},
+{
+"id": "par-03-19-1",
+"q": "Przez pół roku nie wpłacałem VAT-u w swojej firmie. Grozi mi za to sprawa karna?",
+"dr": "dr-03",
+"situation": "dr-03/19"
+},
+{
+"id": "par-03-19-2",
+"q": "nie zaplacilem vat dwa kwartaly kks odpowiedzialnosc",
+"dr": "dr-03",
+"situation": "dr-03/19"
+},
+{
+"id": "par-03-20-1",
+"q": "Podczas interwencji policjant uznał, że go obraziłem. Co mi za to grozi?",
+"dr": "dr-03",
+"situation": "dr-03/20"
+},
+{
+"id": "par-03-20-2",
+"q": "znieważenie policjanta podczas interwencji kara",
+"dr": "dr-03",
+"situation": "dr-03/20"
+},
+{
+"id": "par-03-21-1",
+"q": "Ktoś sfałszował mój podpis pod umową leasingową. Gdzie mam to zgłosić?",
+"dr": "dr-03",
+"situation": "dr-03/21"
+},
+{
+"id": "par-03-21-2",
+"q": "podrobiony podpis na umowie leasingu zgloszenie",
+"dr": "dr-03",
+"situation": "dr-03/21"
+},
+{
+"id": "par-03-22-1",
+"q": "Odmówiłem przyjęcia mandatu za jazdę 40 km/h za szybko. Co się teraz stanie?",
+"dr": "dr-03",
+"situation": "dr-03/22"
+},
+{
+"id": "par-03-22-2",
+"q": "nie przyjalem mandatu za predkosc co dalej sad",
+"dr": "dr-03",
+"situation": "dr-03/22"
+},
+{
+"id": "par-03-23-1",
+"q": "Mam trzy lata zakazu jazdy. Da się to skrócić?",
+"dr": "dr-03",
+"situation": "dr-03/23"
+},
+{
+"id": "par-03-23-2",
+"q": "zakaz prowadzenia pojazdow 3 lata skrocenie",
+"dr": "dr-03",
+"situation": "dr-03/23"
+},
+{
+"id": "par-03-24-1",
+"q": "Zrobiłem coś nielegalnego 12 lat temu i dopiero teraz mnie ścigają. Czy to się nie przedawniło?",
+"dr": "dr-03",
+"situation": "dr-03/24"
+},
+{
+"id": "par-03-24-2",
+"q": "przestepstwo sprzed 12 lat przedawnienie karalnosci",
+"dr": "dr-03",
+"situation": "dr-03/24"
+},
+{
+"id": "par-03-25-1",
+"q": "Przyznaję się do kradzieży i chcę od razu przyjąć karę bez procesu. Jak to działa?",
+"dr": "dr-03",
+"situation": "dr-03/25"
+},
+{
+"id": "par-03-25-2",
+"q": "dobrowolne poddanie sie karze kradziez jak to wyglada",
+"dr": "dr-03",
+"situation": "dr-03/25"
+},
+{
+"id": "par-03-26-1",
+"q": "Kierowca potrącił mamę na pasach i odjechał. Za co odpowie?",
+"dr": "dr-03",
+"situation": "dr-03/26"
+},
+{
+"id": "par-03-26-2",
+"q": "potracenie na przejsciu ucieczka z miejsca wypadku przestepstwo",
+"dr": "dr-03",
+"situation": "dr-03/26"
+},
+{
+"id": "par-03-27-1",
+"q": "Pożyczyłem koledze auto, a on po narkotykach zrobił wypadek. Czy ja też odpowiadam?",
+"dr": "dr-03",
+"situation": "dr-03/27"
+},
+{
+"id": "par-03-27-2",
+"q": "pozyczylem auto kolega pod wplywem narkotykow wypadek czy odpowiadam",
+"dr": "dr-03",
+"situation": "dr-03/27"
+},
+{
+"id": "par-03-28-1",
+"q": "Mam wyrok skazujący i chciałbym mieć czysty rejestr jak najszybciej. Kiedy to następuje?",
+"dr": "dr-03",
+"situation": "dr-03/28"
+},
+{
+"id": "par-03-28-2",
+"q": "zatarcie skazania kiedy czysta kartoteka",
+"dr": "dr-03",
+"situation": "dr-03/28"
+},
+{
+"id": "par-03-29-1",
+"q": "Ktoś w sieci napisał, że mnie zabije. Czy mogę to zgłosić jako przestępstwo?",
+"dr": "dr-03",
+"situation": "dr-03/29"
+},
+{
+"id": "par-03-29-2",
+"q": "grozby smierci w internecie grozba karalna",
+"dr": "dr-03",
+"situation": "dr-03/29"
+},
+{
+"id": "par-03-30-1",
+"q": "Widziałem napad i boję się zemsty, jeśli zeznam. Mogę zeznawać tak, żeby nie znali moich danych?",
+"dr": "dr-03",
+"situation": "dr-03/30"
+},
+{
+"id": "par-03-30-2",
+"q": "swiadek anonimowy boje sie zeznawac",
+"dr": "dr-03",
+"situation": "dr-03/30"
+},
+{
+"id": "par-03-31-1",
+"q": "Prokurator umorzył sprawę o oszustwo, w którym straciłem pieniądze. Jak to zaskarżyć?",
+"dr": "dr-03",
+"situation": "dr-03/31"
+},
+{
+"id": "par-03-31-2",
+"q": "zazalenie na umorzenie postepowania oszustwo",
+"dr": "dr-03",
+"situation": "dr-03/31"
+},
+{
+"id": "par-03-32-1",
+"q": "Woziłem pistolet po dziadku bez pozwolenia. Ile za to grozi?",
+"dr": "dr-03",
+"situation": "dr-03/32"
+},
+{
+"id": "par-03-32-2",
+"q": "bron bez pozwolenia po dziadku kara",
+"dr": "dr-03",
+"situation": "dr-03/32"
+},
+{
+"id": "par-03-33-1",
+"q": "Siedzę w więzieniu i chcę wyjść wcześniej na warunkowe. Od kiedy mogę się starać?",
+"dr": "dr-03",
+"situation": "dr-03/33"
+},
+{
+"id": "par-03-33-2",
+"q": "warunkowe przedterminowe zwolnienie kiedy wniosek",
+"dr": "dr-03",
+"situation": "dr-03/33"
+},
+{
+"id": "par-03-34-1",
+"q": "Okazało się, że moja firma była wykorzystana w karuzeli VAT, nic o tym nie wiedziałem. Czy odpowiadam karnie?",
+"dr": "dr-03",
+"situation": "dr-03/34"
+},
+{
+"id": "par-03-34-2",
+"q": "firma slup w karuzeli vat nie wiedzialem odpowiedzialnosc karna",
+"dr": "dr-03",
+"situation": "dr-03/34"
+},
+{
+"id": "par-03-35-1",
+"q": "Ochroniarz w sklepie mnie zatrzymał i zajrzał do torby. Miał takie prawo?",
+"dr": "dr-03",
+"situation": "dr-03/35"
+},
+{
+"id": "par-03-35-2",
+"q": "ochrona sklepu przeszukala torbe czy mogla",
+"dr": "dr-03",
+"situation": "dr-03/35"
+},
+{
+"id": "par-03-36-1",
+"q": "Dostałem wyrok nakazowy, ale dowiedziałem się o nim za późno. Mogę jeszcze coś zrobić?",
+"dr": "dr-03",
+"situation": "dr-03/36"
+},
+{
+"id": "par-03-36-2",
+"q": "wyrok nakazowy po terminie sprzeciw przywrocenie terminu",
+"dr": "dr-03",
+"situation": "dr-03/36"
+},
+{
+"id": "par-04-01-1",
+"q": "Po ośmiu latach wywalili mnie dyscyplinarką za jedno spóźnienie. Mogę to podważyć?",
+"dr": "dr-04",
+"situation": "dr-04/01"
+},
+{
+"id": "par-04-01-2",
+"q": "zwolnienie dyscyplinarne za spoznienie odwolanie do sadu pracy",
+"dr": "dr-04",
+"situation": "dr-04/01"
+},
+{
+"id": "par-04-02-1",
+"q": "Od pół roku robię nadgodziny i nikt mi za nie nie płaci. Jak odzyskać te pieniądze?",
+"dr": "dr-04",
+"situation": "dr-04/02"
+},
+{
+"id": "par-04-02-2",
+"q": "nieplatne nadgodziny jak odzyskac",
+"dr": "dr-04",
+"situation": "dr-04/02"
+},
+{
+"id": "par-04-03-1",
+"q": "Przełożona od miesięcy upokarza mnie przy wszystkich. Czy to już mobbing?",
+"dr": "dr-04",
+"situation": "dr-04/03"
+},
+{
+"id": "par-04-03-2",
+"q": "szefowa ponizza mnie przy zespole mobbing",
+"dr": "dr-04",
+"situation": "dr-04/03"
+},
+{
+"id": "par-04-04-1",
+"q": "Jestem w ciąży, a firma wręczyła mi wypowiedzenie. Czy to w ogóle ważne?",
+"dr": "dr-04",
+"situation": "dr-04/04"
+},
+{
+"id": "par-04-04-2",
+"q": "wypowiedzenie w ciazy umowa na czas nieokreslony",
+"dr": "dr-04",
+"situation": "dr-04/04"
+},
+{
+"id": "par-04-05-1",
+"q": "Pracuję z domu, a firma nie dokłada ani grosza do prądu i internetu. Powinna?",
+"dr": "dr-04",
+"situation": "dr-04/05"
+},
+{
+"id": "par-04-05-2",
+"q": "praca zdalna zwrot kosztow pradu internetu",
+"dr": "dr-04",
+"situation": "dr-04/05"
+},
+{
+"id": "par-04-06-1",
+"q": "Zostało mi sporo urlopu z zeszłego roku. Do kiedy muszę go wziąć?",
+"dr": "dr-04",
+"situation": "dr-04/06"
+},
+{
+"id": "par-04-06-2",
+"q": "zalegly urlop z zeszlego roku do kiedy",
+"dr": "dr-04",
+"situation": "dr-04/06"
+},
+{
+"id": "par-04-07-1",
+"q": "Spadłem z rusztowania na budowie, w pracy. Co mi się należy?",
+"dr": "dr-04",
+"situation": "dr-04/07"
+},
+{
+"id": "par-04-07-2",
+"q": "wypadek przy pracy upadek z rusztowania swiadczenia",
+"dr": "dr-04",
+"situation": "dr-04/07"
+},
+{
+"id": "par-04-08-1",
+"q": "ZUS nie chce mi wypłacić chorobowego. Jak się od tego odwołać?",
+"dr": "dr-04",
+"situation": "dr-04/08"
+},
+{
+"id": "par-04-08-2",
+"q": "zus odmowil zasilku chorobowego odwolanie",
+"dr": "dr-04",
+"situation": "dr-04/08"
+},
+{
+"id": "par-04-09-1",
+"q": "Idę na emeryturę, ale ZUS nie liczy mi lat przepracowanych za granicą. Co z tym zrobić?",
+"dr": "dr-04",
+"situation": "dr-04/09"
+},
+{
+"id": "par-04-09-2",
+"q": "emerytura praca za granica staz zus nie uwzglednia",
+"dr": "dr-04",
+"situation": "dr-04/09"
+},
+{
+"id": "par-04-10-1",
+"q": "Mam zlecenie, ale siedzę w biurze od 8 do 16 jak etatowiec. Czy to nie powinna być umowa o pracę?",
+"dr": "dr-04",
+"situation": "dr-04/10"
+},
+{
+"id": "par-04-10-2",
+"q": "umowa zlecenie a faktycznie etat ustalenie stosunku pracy",
+"dr": "dr-04",
+"situation": "dr-04/10"
+},
+{
+"id": "par-04-11-1",
+"q": "Firma ma zwolnić 40 osób przy reorganizacji. Dostanę odprawę?",
+"dr": "dr-04",
+"situation": "dr-04/11"
+},
+{
+"id": "par-04-11-2",
+"q": "zwolnienia grupowe odprawa ile",
+"dr": "dr-04",
+"situation": "dr-04/11"
+},
+{
+"id": "par-04-12-1",
+"q": "Szef chce, żebym zapłacił za wózek widłowy, który się zepsuł. Muszę?",
+"dr": "dr-04",
+"situation": "dr-04/12"
+},
+{
+"id": "par-04-12-2",
+"q": "pracodawca kaze placic za zepsuty wozek odpowiedzialnosc materialna",
+"dr": "dr-04",
+"situation": "dr-04/12"
+},
+{
+"id": "par-04-13-1",
+"q": "Dostałem naganę, a nikt mnie nawet nie wysłuchał. Mogę się sprzeciwić?",
+"dr": "dr-04",
+"situation": "dr-04/13"
+},
+{
+"id": "par-04-13-2",
+"q": "kara nagany bez wysluchania sprzeciw",
+"dr": "dr-04",
+"situation": "dr-04/13"
+},
+{
+"id": "par-04-14-1",
+"q": "Po macierzyńskim dali mi inne stanowisko. Czy pracodawca mógł tak zrobić?",
+"dr": "dr-04",
+"situation": "dr-04/14"
+},
+{
+"id": "par-04-14-2",
+"q": "powrot z macierzynskiego zmiana stanowiska",
+"dr": "dr-04",
+"situation": "dr-04/14"
+},
+{
+"id": "par-04-15-1",
+"q": "Zimą na hali jest 12 stopni i marzniemy. Jakie powinny być warunki?",
+"dr": "dr-04",
+"situation": "dr-04/15"
+},
+{
+"id": "par-04-15-2",
+"q": "zimno na hali produkcyjnej bhp temperatura",
+"dr": "dr-04",
+"situation": "dr-04/15"
+},
+{
+"id": "par-04-16-1",
+"q": "Na pełny etat dostaję mniej niż najniższa krajowa. Czy to legalne?",
+"dr": "dr-04",
+"situation": "dr-04/16"
+},
+{
+"id": "par-04-16-2",
+"q": "pensja ponizej minimalnej pelny etat",
+"dr": "dr-04",
+"situation": "dr-04/16"
+},
+{
+"id": "par-04-17-1",
+"q": "Agencja trzyma mnie u jednego klienta już 20 miesięcy. Czy to nie za długo?",
+"dr": "dr-04",
+"situation": "dr-04/17"
+},
+{
+"id": "par-04-17-2",
+"q": "praca tymczasowa 20 miesiecy limit",
+"dr": "dr-04",
+"situation": "dr-04/17"
+},
+{
+"id": "par-04-18-1",
+"q": "Podpisuję już piątą umowę na czas określony z tą samą firmą. Wolno tak?",
+"dr": "dr-04",
+"situation": "dr-04/18"
+},
+{
+"id": "par-04-18-2",
+"q": "piata umowa na czas okreslony czy legalne",
+"dr": "dr-04",
+"situation": "dr-04/18"
+},
+{
+"id": "par-04-19-1",
+"q": "Dostałem wypowiedzenie zmieniające z niższą pensją. Co, jeśli nie podpiszę?",
+"dr": "dr-04",
+"situation": "dr-04/19"
+},
+{
+"id": "par-04-19-2",
+"q": "wypowiedzenie zmieniajace obnizka pensji nie przyjme",
+"dr": "dr-04",
+"situation": "dr-04/19"
+},
+{
+"id": "par-04-20-1",
+"q": "Z funduszu socjalnego korzystają tylko kierownicy. Czy tak można?",
+"dr": "dr-04",
+"situation": "dr-04/20"
+},
+{
+"id": "par-04-20-2",
+"q": "zfss tylko dla kierownikow czy legalne",
+"dr": "dr-04",
+"situation": "dr-04/20"
+},
+{
+"id": "par-04-21-1",
+"q": "Nasz związek chce zrobić strajk. Jak to przeprowadzić zgodnie z prawem?",
+"dr": "dr-04",
+"situation": "dr-04/21"
+},
+{
+"id": "par-04-21-2",
+"q": "strajk spor zbiorowy procedura zwiazek zawodowy",
+"dr": "dr-04",
+"situation": "dr-04/21"
+},
+{
+"id": "par-04-22-1",
+"q": "Uczę w szkole, a dyrektor nie chce mi dać urlopu dla poratowania zdrowia. Należy mi się?",
+"dr": "dr-04",
+"situation": "dr-04/22"
+},
+{
+"id": "par-04-22-2",
+"q": "nauczyciel urlop dla poratowania zdrowia odmowa",
+"dr": "dr-04",
+"situation": "dr-04/22"
+},
+{
+"id": "par-04-23-1",
+"q": "Zwolnili mnie i idę do pośredniaka. Dostanę zasiłek?",
+"dr": "dr-04",
+"situation": "dr-04/23"
+},
+{
+"id": "par-04-23-2",
+"q": "zasilek dla bezrobotnych rejestracja urzad pracy",
+"dr": "dr-04",
+"situation": "dr-04/23"
+},
+{
+"id": "par-04-24-1",
+"q": "Mam orzeczenie o niepełnosprawności, a stanowisko nie jest do mnie dostosowane. Co mi przysługuje?",
+"dr": "dr-04",
+"situation": "dr-04/24"
+},
+{
+"id": "par-04-24-2",
+"q": "niepelnosprawnosc pracodawca nie dostosowal stanowiska",
+"dr": "dr-04",
+"situation": "dr-04/24"
+},
+{
+"id": "par-04-25-1",
+"q": "ZUS uznał moją firmę za fikcyjną i zabrał macierzyński. Jak z tym walczyć?",
+"dr": "dr-04",
+"situation": "dr-04/25"
+},
+{
+"id": "par-04-25-2",
+"q": "zus pozorna dzialalnosc zabral macierzynski",
+"dr": "dr-04",
+"situation": "dr-04/25"
+},
+{
+"id": "par-04-26-1",
+"q": "Prowadzę gospodarstwo i chcę przejść z ZUS do KRUS. Co muszę spełnić?",
+"dr": "dr-04",
+"situation": "dr-04/26"
+},
+{
+"id": "par-04-26-2",
+"q": "przejscie z zus do krus warunki rolnik",
+"dr": "dr-04",
+"situation": "dr-04/26"
+},
+{
+"id": "par-04-27-1",
+"q": "Nie dostałem renty, ZUS odmówił. Jak się odwołać?",
+"dr": "dr-04",
+"situation": "dr-04/27"
+},
+{
+"id": "par-04-27-2",
+"q": "odmowa renty z tytulu niezdolnosci do pracy odwolanie",
+"dr": "dr-04",
+"situation": "dr-04/27"
+},
+{
+"id": "par-04-28-1",
+"q": "Skończyła mi się umowa, a szef nie dał świadectwa pracy. Jak je dostać?",
+"dr": "dr-04",
+"situation": "dr-04/28"
+},
+{
+"id": "par-04-28-2",
+"q": "brak swiadectwa pracy jak uzyskac",
+"dr": "dr-04",
+"situation": "dr-04/28"
+},
+{
+"id": "par-04-29-1",
+"q": "Kobiety u nas zarabiają mniej niż faceci na tym samym stanowisku. To dyskryminacja?",
+"dr": "dr-04",
+"situation": "dr-04/29"
+},
+{
+"id": "par-04-29-2",
+"q": "nierowne wynagrodzenie kobiet i mezczyzn dyskryminacja",
+"dr": "dr-04",
+"situation": "dr-04/29"
+},
+{
+"id": "par-04-30-1",
+"q": "Była u nas inspekcja pracy i firma dostała mandat. Co może inspektor?",
+"dr": "dr-04",
+"situation": "dr-04/30"
+},
+{
+"id": "par-04-30-2",
+"q": "kontrola pip uprawnienia inspektora mandat",
+"dr": "dr-04",
+"situation": "dr-04/30"
+},
+{
+"id": "par-04-31-1",
+"q": "Lekarz wykrył u mnie chorobę płuc z pracy. Na co mogę liczyć?",
+"dr": "dr-04",
+"situation": "dr-04/31"
+},
+{
+"id": "par-04-31-2",
+"q": "choroba zawodowa pluc swiadczenia",
+"dr": "dr-04",
+"situation": "dr-04/31"
+},
+{
+"id": "par-04-32-1",
+"q": "Każą mi pracować w niedziele i nie dają wolnego w zamian. Czy to zgodne z prawem?",
+"dr": "dr-04",
+"situation": "dr-04/32"
+},
+{
+"id": "par-04-32-2",
+"q": "praca w niedziele bez dnia wolnego czas pracy",
+"dr": "dr-04",
+"situation": "dr-04/32"
+},
+{
+"id": "par-04-33-1",
+"q": "Mama wymaga opieki, chcę wziąć wolne z pracy. Ile dni mogę dostać?",
+"dr": "dr-04",
+"situation": "dr-04/33"
+},
+{
+"id": "par-04-33-2",
+"q": "zwolnienie na opieke nad rodzicem ile dni",
+"dr": "dr-04",
+"situation": "dr-04/33"
+},
+{
+"id": "par-04-34-1",
+"q": "ZUS chce, żebym oddał opiekuńcze za trzy lata. Czy może?",
+"dr": "dr-04",
+"situation": "dr-04/34"
+},
+{
+"id": "par-04-34-2",
+"q": "zus zada zwrotu zasilku opiekunczego za 3 lata",
+"dr": "dr-04",
+"situation": "dr-04/34"
+},
+{
+"id": "par-04-35-1",
+"q": "Zwolnili mnie na chwilę przed emeryturą. Czy nie byłem chroniony?",
+"dr": "dr-04",
+"situation": "dr-04/35"
+},
+{
+"id": "par-04-35-2",
+"q": "ochrona przedemerytalna wypowiedzenie",
+"dr": "dr-04",
+"situation": "dr-04/35"
+},
+{
+"id": "par-04-36-1",
+"q": "Mam w umowie zakaz konkurencji, ale firma nie płaci mi odszkodowania. Dalej obowiązuje?",
+"dr": "dr-04",
+"situation": "dr-04/36"
+},
+{
+"id": "par-04-36-2",
+"q": "zakaz konkurencji bez odszkodowania czy wiaze",
+"dr": "dr-04",
+"situation": "dr-04/36"
+},
+{
+"id": "par-05-01-1",
+"q": "Pięć miesięcy czekam na decyzję z urzędu i nic. Jak ich ruszyć?",
+"dr": "dr-05",
+"situation": "dr-05/01"
+},
+{
+"id": "par-05-01-2",
+"q": "urzad nie wydaje decyzji bezczynnosc ponaglenie",
+"dr": "dr-05",
+"situation": "dr-05/01"
+},
+{
+"id": "par-05-02-1",
+"q": "Starosta mi odmówił, a z decyzji nic nie rozumiem. Jak się odwołać?",
+"dr": "dr-05",
+"situation": "dr-05/02"
+},
+{
+"id": "par-05-02-2",
+"q": "odwolanie od decyzji starosty jak napisac",
+"dr": "dr-05",
+"situation": "dr-05/02"
+},
+{
+"id": "par-05-03-1",
+"q": "Kolegium odwoławcze podtrzymało odmowę. Mogę iść do sądu administracyjnego?",
+"dr": "dr-05",
+"situation": "dr-05/03"
+},
+{
+"id": "par-05-03-2",
+"q": "sko utrzymalo decyzje skarga do wsa",
+"dr": "dr-05",
+"situation": "dr-05/03"
+},
+{
+"id": "par-05-04-1",
+"q": "Gmina nie chce mi pokazać umów, które podpisała. Mam prawo je zobaczyć?",
+"dr": "dr-05",
+"situation": "dr-05/04"
+},
+{
+"id": "par-05-04-2",
+"q": "gmina odmawia dostepu do umow informacja publiczna",
+"dr": "dr-05",
+"situation": "dr-05/04"
+},
+{
+"id": "par-05-05-1",
+"q": "Wojewoda nie przedłużył mi pobytu czasowego. Jak to zaskarżyć?",
+"dr": "dr-05",
+"situation": "dr-05/05"
+},
+{
+"id": "par-05-05-2",
+"q": "odmowa przedluzenia pobytu czasowego odwolanie",
+"dr": "dr-05",
+"situation": "dr-05/05"
+},
+{
+"id": "par-05-06-1",
+"q": "Chcę zatrudnić kogoś z Filipin. Jak załatwić mu pozwolenie na pracę?",
+"dr": "dr-05",
+"situation": "dr-05/06"
+},
+{
+"id": "par-05-06-2",
+"q": "zezwolenie na prace dla cudzoziemca z filipin",
+"dr": "dr-05",
+"situation": "dr-05/06"
+},
+{
+"id": "par-05-07-1",
+"q": "Ściągają ode mnie opłatę, o której nigdy nie dostałem pisma. Jak się bronić?",
+"dr": "dr-05",
+"situation": "dr-05/07"
+},
+{
+"id": "par-05-07-2",
+"q": "egzekucja administracyjna zarzuty nie dostalem decyzji",
+"dr": "dr-05",
+"situation": "dr-05/07"
+},
+{
+"id": "par-05-08-1",
+"q": "Decyzja sprzed dziesięciu lat była wydana z rażącym naruszeniem prawa. Można ją unieważnić?",
+"dr": "dr-05",
+"situation": "dr-05/08"
+},
+{
+"id": "par-05-08-2",
+"q": "stwierdzenie niewaznosci decyzji sprzed 10 lat",
+"dr": "dr-05",
+"situation": "dr-05/08"
+},
+{
+"id": "par-05-09-1",
+"q": "Sąd administracyjny oddalił moją skargę. Jak iść wyżej do NSA?",
+"dr": "dr-05",
+"situation": "dr-05/09"
+},
+{
+"id": "par-05-09-2",
+"q": "skarga kasacyjna do nsa po oddaleniu przez wsa",
+"dr": "dr-05",
+"situation": "dr-05/09"
+},
+{
+"id": "par-05-10-1",
+"q": "Urząd nie chce mnie uznać za stronę w sprawie pozwolenia dla sąsiada. Czy mam do tego prawo?",
+"dr": "dr-05",
+"situation": "dr-05/10"
+},
+{
+"id": "par-05-10-2",
+"q": "status strony interes prawny pozwolenie sasiada",
+"dr": "dr-05",
+"situation": "dr-05/10"
+},
+{
+"id": "par-05-11-1",
+"q": "Moja sprawa w urzędzie ciągnie się od dwóch lat. Mogę złożyć skargę na przewlekłość?",
+"dr": "dr-05",
+"situation": "dr-05/11"
+},
+{
+"id": "par-05-11-2",
+"q": "przewleklosc postepowania administracyjnego skarga",
+"dr": "dr-05",
+"situation": "dr-05/11"
+},
+{
+"id": "par-05-12-1",
+"q": "Nie stać mnie na wpis do sądu administracyjnego. Jak się zwolnić z kosztów?",
+"dr": "dr-05",
+"situation": "dr-05/12"
+},
+{
+"id": "par-05-12-2",
+"q": "prawo pomocy zwolnienie z wpisu wsa",
+"dr": "dr-05",
+"situation": "dr-05/12"
+},
+{
+"id": "par-05-13-1",
+"q": "Przyjechałam z Ukrainy i mam UKR. Co się zmieniło w przepisach o ochronie?",
+"dr": "dr-05",
+"situation": "dr-05/13"
+},
+{
+"id": "par-05-13-2",
+"q": "status ukr zmiany ochrona czasowa ukrainka",
+"dr": "dr-05",
+"situation": "dr-05/13"
+},
+{
+"id": "par-05-14-1",
+"q": "Chcę się starać o azyl w Polsce. Gdzie złożyć wniosek?",
+"dr": "dr-05",
+"situation": "dr-05/14"
+},
+{
+"id": "par-05-14-2",
+"q": "wniosek o status uchodzcy w polsce",
+"dr": "dr-05",
+"situation": "dr-05/14"
+},
+{
+"id": "par-05-15-1",
+"q": "Urząd wysłał decyzję na stary adres i przegapiłem termin. Da się go przywrócić?",
+"dr": "dr-05",
+"situation": "dr-05/15"
+},
+{
+"id": "par-05-15-2",
+"q": "przywrocenie terminu decyzja na stary adres",
+"dr": "dr-05",
+"situation": "dr-05/15"
+},
+{
+"id": "par-05-16-1",
+"q": "Złożyłem petycję do marszałka i cisza. Ile mają czasu na odpowiedź?",
+"dr": "dr-05",
+"situation": "dr-05/16"
+},
+{
+"id": "par-05-16-2",
+"q": "petycja termin rozpatrzenia brak odpowiedzi",
+"dr": "dr-05",
+"situation": "dr-05/16"
+},
+{
+"id": "par-05-17-1",
+"q": "Chcę poprosić Rzecznika Praw Obywatelskich o pomoc w sprawie z urzędem. Jak to zrobić?",
+"dr": "dr-05",
+"situation": "dr-05/17"
+},
+{
+"id": "par-05-17-2",
+"q": "jak napisac do rpo skarga na urzad",
+"dr": "dr-05",
+"situation": "dr-05/17"
+},
+{
+"id": "par-05-18-1",
+"q": "Urząd zawiesił moje postępowanie i nawet nie napisał dlaczego. Mogę to zaskarżyć?",
+"dr": "dr-05",
+"situation": "dr-05/18"
+},
+{
+"id": "par-05-18-2",
+"q": "zawieszenie postepowania bez uzasadnienia zazalenie",
+"dr": "dr-05",
+"situation": "dr-05/18"
+},
+{
+"id": "par-05-19-1",
+"q": "Urzędnicy każą mi przynieść zaświadczenia, które sami mają w systemie. Mogą tak?",
+"dr": "dr-05",
+"situation": "dr-05/19"
+},
+{
+"id": "par-05-19-2",
+"q": "urzad zada zaswiadczen ktore sam posiada",
+"dr": "dr-05",
+"situation": "dr-05/19"
+},
+{
+"id": "par-05-20-1",
+"q": "Decyzję wydano na podstawie podrobionego dokumentu. Czy sprawę da się otworzyć na nowo?",
+"dr": "dr-05",
+"situation": "dr-05/20"
+},
+{
+"id": "par-05-20-2",
+"q": "wznowienie postepowania sfalszowany dokument",
+"dr": "dr-05",
+"situation": "dr-05/20"
+},
+{
+"id": "par-05-21-1",
+"q": "Urząd nie chce przeprowadzić rozprawy, choć prosiłem. Kiedy musi ją zrobić?",
+"dr": "dr-05",
+"situation": "dr-05/21"
+},
+{
+"id": "par-05-21-2",
+"q": "rozprawa administracyjna kiedy obowiazkowa",
+"dr": "dr-05",
+"situation": "dr-05/21"
+},
+{
+"id": "par-05-22-1",
+"q": "Wycofałem skargę i sąd umorzył sprawę. Mogę to jeszcze odkręcić?",
+"dr": "dr-05",
+"situation": "dr-05/22"
+},
+{
+"id": "par-05-22-2",
+"q": "umorzenie przez wsa po cofnieciu skargi czy mozna cofnac",
+"dr": "dr-05",
+"situation": "dr-05/22"
+},
+{
+"id": "par-05-23-1",
+"q": "W urzędzie nie ma tłumacza migowego. Czy powinni go zapewnić?",
+"dr": "dr-05",
+"situation": "dr-05/23"
+},
+{
+"id": "par-05-23-2",
+"q": "urzad nie zapewnia tlumacza jezyka migowego dostepnosc",
+"dr": "dr-05",
+"situation": "dr-05/23"
+},
+{
+"id": "par-05-24-1",
+"q": "Kurator oświaty zdecydował o naszym dziecku i w ogóle nas nie wysłuchał. Czy to zgodne z prawem?",
+"dr": "dr-05",
+"situation": "dr-05/24"
+},
+{
+"id": "par-05-24-2",
+"q": "kurator oswiaty decyzja bez wysluchania czynny udzial strony",
+"dr": "dr-05",
+"situation": "dr-05/24"
+},
+{
+"id": "par-05-25-1",
+"q": "Odwołałem się, a urząd zmienił decyzję na jeszcze gorszą dla mnie. Wolno mu?",
+"dr": "dr-05",
+"situation": "dr-05/25"
+},
+{
+"id": "par-05-25-2",
+"q": "zakaz pogarszania sytuacji odwolujacego reformationis in peius",
+"dr": "dr-05",
+"situation": "dr-05/25"
+},
+{
+"id": "par-05-26-1",
+"q": "Przyszło upomnienie ze skarbówki o opłatę administracyjną. Co będzie dalej?",
+"dr": "dr-05",
+"situation": "dr-05/26"
+},
+{
+"id": "par-05-26-2",
+"q": "upomnienie urzad skarbowy egzekucja oplaty",
+"dr": "dr-05",
+"situation": "dr-05/26"
+},
+{
+"id": "par-05-27-1",
+"q": "Mój wniosek o kartę pobytu zostawili bez rozpatrzenia. Mogę się odwołać?",
+"dr": "dr-05",
+"situation": "dr-05/27"
+},
+{
+"id": "par-05-27-2",
+"q": "karta pobytu pozostawienie bez rozpoznania odwolanie",
+"dr": "dr-05",
+"situation": "dr-05/27"
+},
+{
+"id": "par-05-28-1",
+"q": "Nieruchomość zabrał dekret, a decyzja reprywatyzacyjna jest wadliwa. Co mogę zrobić?",
+"dr": "dr-05",
+"situation": "dr-05/28"
+},
+{
+"id": "par-05-28-2",
+"q": "dekret bieruta reprywatyzacja wadliwa decyzja",
+"dr": "dr-05",
+"situation": "dr-05/28"
+},
+{
+"id": "par-05-29-1",
+"q": "Dostałem karę administracyjną sześć lat po naruszeniu. Czy to się nie przedawniło?",
+"dr": "dr-05",
+"situation": "dr-05/29"
+},
+{
+"id": "par-05-29-2",
+"q": "kara administracyjna po 6 latach przedawnienie",
+"dr": "dr-05",
+"situation": "dr-05/29"
+},
+{
+"id": "par-05-30-1",
+"q": "Decyzję podpisała osoba bez upoważnienia. Czy w ogóle jest ważna?",
+"dr": "dr-05",
+"situation": "dr-05/30"
+},
+{
+"id": "par-05-30-2",
+"q": "decyzja bez podpisu upowaznionego urzednika waznosc",
+"dr": "dr-05",
+"situation": "dr-05/30"
+},
+{
+"id": "par-05-31-1",
+"q": "Sąd uchylił decyzję, a urząd wydał drugą taką samą. Jak ich zmusić do wykonania wyroku?",
+"dr": "dr-05",
+"situation": "dr-05/31"
+},
+{
+"id": "par-05-31-2",
+"q": "organ wydal ta sama decyzje po wyroku wsa wykonanie",
+"dr": "dr-05",
+"situation": "dr-05/31"
+},
+{
+"id": "par-05-32-1",
+"q": "Złożyłem skargę na urzędnika do jego szefa. Jak to będzie rozpatrywane?",
+"dr": "dr-05",
+"situation": "dr-05/32"
+},
+{
+"id": "par-05-32-2",
+"q": "skarga na urzednika do kierownika tryb skarg i wnioskow",
+"dr": "dr-05",
+"situation": "dr-05/32"
+},
+{
+"id": "par-05-33-1",
+"q": "Nie chcą mi wydać zaświadczenia, że nie zalegam. Co mogę zrobić?",
+"dr": "dr-05",
+"situation": "dr-05/33"
+},
+{
+"id": "par-05-33-2",
+"q": "odmowa wydania zaswiadczenia o niezaleganiu",
+"dr": "dr-05",
+"situation": "dr-05/33"
+},
+{
+"id": "par-05-34-1",
+"q": "Obcokrajowiec dostał nakaz powrotu do kraju. Czy może się odwołać i zostać?",
+"dr": "dr-05",
+"situation": "dr-05/34"
+},
+{
+"id": "par-05-34-2",
+"q": "zobowiazanie do powrotu cudzoziemiec odwolanie",
+"dr": "dr-05",
+"situation": "dr-05/34"
+},
+{
+"id": "par-05-35-1",
+"q": "Chcę wykorzystać dane urzędu do swojego projektu. Na jakich zasadach mi je dadzą?",
+"dr": "dr-05",
+"situation": "dr-05/35"
+},
+{
+"id": "par-05-35-2",
+"q": "ponowne wykorzystywanie informacji sektora publicznego warunki",
+"dr": "dr-05",
+"situation": "dr-05/35"
+},
+{
+"id": "par-05-36-1",
+"q": "Organ odwoławczy cofnął sprawę do ponownego rozpatrzenia. Da się to zaskarżyć?",
+"dr": "dr-05",
+"situation": "dr-05/36"
+},
+{
+"id": "par-05-36-2",
+"q": "decyzja kasatoryjna sprzeciw do wsa",
+"dr": "dr-05",
+"situation": "dr-05/36"
+},
+{
+"id": "par-06-01-1",
+"q": "Sprzedałem mieszkanie trzy lata po tym, jak je kupiłem. Muszę coś oddać skarbówce?",
+"dr": "dr-06",
+"situation": "dr-06/01"
+},
+{
+"id": "par-06-01-2",
+"q": "sprzedaz mieszkania po 3 latach podatek pit",
+"dr": "dr-06",
+"situation": "dr-06/01"
+},
+{
+"id": "par-06-02-1",
+"q": "Skarbówka przyszła do mnie na kontrolę VAT. Co mi wolno w trakcie?",
+"dr": "dr-06",
+"situation": "dr-06/02"
+},
+{
+"id": "par-06-02-2",
+"q": "kontrola vat urzad skarbowy prawa podatnika",
+"dr": "dr-06",
+"situation": "dr-06/02"
+},
+{
+"id": "par-06-03-1",
+"q": "Urząd nie uznał mi VAT-u z faktur od jednego dostawcy. Jak z tym walczyć?",
+"dr": "dr-06",
+"situation": "dr-06/03"
+},
+{
+"id": "par-06-03-2",
+"q": "zakwestionowane odliczenie vat od faktur kontrahenta",
+"dr": "dr-06",
+"situation": "dr-06/03"
+},
+{
+"id": "par-06-04-1",
+"q": "Mam firmę i myślę o ryczałcie. Co mi się bardziej opłaci?",
+"dr": "dr-06",
+"situation": "dr-06/04"
+},
+{
+"id": "par-06-04-2",
+"q": "ryczalt czy liniowy co sie oplaca",
+"dr": "dr-06",
+"situation": "dr-06/04"
+},
+{
+"id": "par-06-05-1",
+"q": "Kupiłem osobówkę na firmę, ale jeżdżę nią też prywatnie. Ile VAT-u odliczę?",
+"dr": "dr-06",
+"situation": "dr-06/05"
+},
+{
+"id": "par-06-05-2",
+"q": "auto firmowe uzywane prywatnie odliczenie vat 50 procent",
+"dr": "dr-06",
+"situation": "dr-06/05"
+},
+{
+"id": "par-06-06-1",
+"q": "Wujek zostawił mi dom w spadku. Zapłacę od tego podatek?",
+"dr": "dr-06",
+"situation": "dr-06/06"
+},
+{
+"id": "par-06-06-2",
+"q": "podatek od spadku dom po wujku",
+"dr": "dr-06",
+"situation": "dr-06/06"
+},
+{
+"id": "par-06-07-1",
+"q": "Nasza spółka z o.o. wypłaca wspólnikom zysk. Jak to się opodatkowuje?",
+"dr": "dr-06",
+"situation": "dr-06/07"
+},
+{
+"id": "par-06-07-2",
+"q": "opodatkowanie dywidendy spolka z oo",
+"dr": "dr-06",
+"situation": "dr-06/07"
+},
+{
+"id": "par-06-08-1",
+"q": "Chcę, żeby fiskus potwierdził mi ulgę B+R na piśmie. Jak o to wystąpić?",
+"dr": "dr-06",
+"situation": "dr-06/08"
+},
+{
+"id": "par-06-08-2",
+"q": "wniosek o interpretacje indywidualna ulga b+r",
+"dr": "dr-06",
+"situation": "dr-06/08"
+},
+{
+"id": "par-06-09-1",
+"q": "Dostałem decyzję, że zalegam z podatkiem. Jak się odwołać?",
+"dr": "dr-06",
+"situation": "dr-06/09"
+},
+{
+"id": "par-06-09-2",
+"q": "odwolanie od decyzji okreslajacej zaleglosc podatkowa",
+"dr": "dr-06",
+"situation": "dr-06/09"
+},
+{
+"id": "par-06-10-1",
+"q": "Nie dam rady zapłacić zaległego podatku na czas. Da się to rozłożyć?",
+"dr": "dr-06",
+"situation": "dr-06/10"
+},
+{
+"id": "par-06-10-2",
+"q": "rozlozenie zaleglosci podatkowej na raty",
+"dr": "dr-06",
+"situation": "dr-06/10"
+},
+{
+"id": "par-06-11-1",
+"q": "Sprowadzam towar z Chin. Jak rozliczyć VAT przy imporcie?",
+"dr": "dr-06",
+"situation": "dr-06/11"
+},
+{
+"id": "par-06-11-2",
+"q": "vat z importu towarow z chin rozliczenie",
+"dr": "dr-06",
+"situation": "dr-06/11"
+},
+{
+"id": "par-06-12-1",
+"q": "Kupiłem udziały i zapłaciłem PCC. Dobrze zrobiłem?",
+"dr": "dr-06",
+"situation": "dr-06/12"
+},
+{
+"id": "par-06-12-2",
+"q": "pcc od zakupu udzialow czy trzeba",
+"dr": "dr-06",
+"situation": "dr-06/12"
+},
+{
+"id": "par-06-13-1",
+"q": "Kontrahent podał numer konta, którego nie ma na białej liście. Czym grozi przelew?",
+"dr": "dr-06",
+"situation": "dr-06/13"
+},
+{
+"id": "par-06-13-2",
+"q": "rachunek spoza bialej listy skutki przelewu",
+"dr": "dr-06",
+"situation": "dr-06/13"
+},
+{
+"id": "par-06-14-1",
+"q": "Mam sklep i sprzedaję alkohol. Co muszę robić w sprawie akcyzy?",
+"dr": "dr-06",
+"situation": "dr-06/14"
+},
+{
+"id": "par-06-14-2",
+"q": "sprzedaz alkoholu obowiazki akcyzowe",
+"dr": "dr-06",
+"situation": "dr-06/14"
+},
+{
+"id": "par-06-15-1",
+"q": "Urząd uznał moje faktury za fikcyjne i dowalił sankcję VAT. Da się to podważyć?",
+"dr": "dr-06",
+"situation": "dr-06/15"
+},
+{
+"id": "par-06-15-2",
+"q": "puste faktury sankcja vat odwolanie",
+"dr": "dr-06",
+"situation": "dr-06/15"
+},
+{
+"id": "par-06-16-1",
+"q": "Wynajmuję swoje mieszkanie. Jak płacić od tego podatek?",
+"dr": "dr-06",
+"situation": "dr-06/16"
+},
+{
+"id": "par-06-16-2",
+"q": "najem prywatny opodatkowanie ryczalt",
+"dr": "dr-06",
+"situation": "dr-06/16"
+},
+{
+"id": "par-06-17-1",
+"q": "Mieszkam w Polsce, a pracuję zdalnie dla Niemców. W którym kraju płacę podatek?",
+"dr": "dr-06",
+"situation": "dr-06/17"
+},
+{
+"id": "par-06-17-2",
+"q": "praca zdalna dla firmy z niemiec gdzie podatek",
+"dr": "dr-06",
+"situation": "dr-06/17"
+},
+{
+"id": "par-06-18-1",
+"q": "Spółka miała stratę kilka lat temu i chce ją teraz odliczyć. Ile może?",
+"dr": "dr-06",
+"situation": "dr-06/18"
+},
+{
+"id": "par-06-18-2",
+"q": "rozliczenie straty z lat ubieglych limit cit",
+"dr": "dr-06",
+"situation": "dr-06/18"
+},
+{
+"id": "par-06-19-1",
+"q": "Urząd robi u mnie czynności sprawdzające. Czym to się różni od kontroli?",
+"dr": "dr-06",
+"situation": "dr-06/19"
+},
+{
+"id": "par-06-19-2",
+"q": "czynnosci sprawdzajace a kontrola podatkowa",
+"dr": "dr-06",
+"situation": "dr-06/19"
+},
+{
+"id": "par-06-20-1",
+"q": "Jestem w zarządzie spółki, która nie ma z czego zapłacić podatków. Czy ja za to odpowiem?",
+"dr": "dr-06",
+"situation": "dr-06/20"
+},
+{
+"id": "par-06-20-2",
+"q": "odpowiedzialnosc czlonka zarzadu za zaleglosci podatkowe spolki",
+"dr": "dr-06",
+"situation": "dr-06/20"
+},
+{
+"id": "par-06-21-1",
+"q": "Świadczę usługi dla klientów spoza Unii. Gdzie się rozlicza VAT?",
+"dr": "dr-06",
+"situation": "dr-06/21"
+},
+{
+"id": "par-06-21-2",
+"q": "miejsce swiadczenia uslug poza ue vat",
+"dr": "dr-06",
+"situation": "dr-06/21"
+},
+{
+"id": "par-06-22-1",
+"q": "Wystawiłem fakturę ze złą stawką VAT. Jak to poprawić?",
+"dr": "dr-06",
+"situation": "dr-06/22"
+},
+{
+"id": "par-06-22-2",
+"q": "korekta faktury bledna stawka vat",
+"dr": "dr-06",
+"situation": "dr-06/22"
+},
+{
+"id": "par-06-23-1",
+"q": "Urząd twierdzi, że moja transakcja była sztuczna i stosuje klauzulę. Jak się bronić?",
+"dr": "dr-06",
+"situation": "dr-06/23"
+},
+{
+"id": "par-06-23-2",
+"q": "klauzula przeciwko unikaniu opodatkowania gaar obrona",
+"dr": "dr-06",
+"situation": "dr-06/23"
+},
+{
+"id": "par-06-24-1",
+"q": "Sprzedałem kryptowaluty z zyskiem. Jak to rozliczyć?",
+"dr": "dr-06",
+"situation": "dr-06/24"
+},
+{
+"id": "par-06-24-2",
+"q": "podatek od kryptowalut zysk pit-38",
+"dr": "dr-06",
+"situation": "dr-06/24"
+},
+{
+"id": "par-06-25-1",
+"q": "Gmina nie dała mi ulgi w podatku od nieruchomości. Mogę się odwołać?",
+"dr": "dr-06",
+"situation": "dr-06/25"
+},
+{
+"id": "par-06-25-2",
+"q": "odmowa ulgi w podatku od nieruchomosci odwolanie",
+"dr": "dr-06",
+"situation": "dr-06/25"
+},
+{
+"id": "par-06-26-1",
+"q": "Chcę odliczyć ulgę na dzieci w zeznaniu. Co trzeba spełnić?",
+"dr": "dr-06",
+"situation": "dr-06/26"
+},
+{
+"id": "par-06-26-2",
+"q": "ulga na dzieci pit warunki",
+"dr": "dr-06",
+"situation": "dr-06/26"
+},
+{
+"id": "par-06-27-1",
+"q": "Płacimy firmie z Cypru za doradztwo. Trzeba pobrać podatek u źródła?",
+"dr": "dr-06",
+"situation": "dr-06/27"
+},
+{
+"id": "par-06-27-2",
+"q": "podatek u zrodla uslugi doradcze cypr",
+"dr": "dr-06",
+"situation": "dr-06/27"
+},
+{
+"id": "par-06-28-1",
+"q": "Klient zapłacił mi 20 tysięcy gotówką. Czy to nie za dużo?",
+"dr": "dr-06",
+"situation": "dr-06/28"
+},
+{
+"id": "par-06-28-2",
+"q": "limit platnosci gotowkowych 20 tys",
+"dr": "dr-06",
+"situation": "dr-06/28"
+},
+{
+"id": "par-06-29-1",
+"q": "Celnicy zatrzymali towar, bo podobno źle go sklasyfikowałem. Jak to wyjaśnić?",
+"dr": "dr-06",
+"situation": "dr-06/29"
+},
+{
+"id": "par-06-29-2",
+"q": "zatrzymanie towaru przez urzad celny klasyfikacja taryfowa",
+"dr": "dr-06",
+"situation": "dr-06/29"
+},
+{
+"id": "par-06-30-1",
+"q": "Nasza fundacja chce być zwolniona z CIT. Co musi spełnić?",
+"dr": "dr-06",
+"situation": "dr-06/30"
+},
+{
+"id": "par-06-30-2",
+"q": "zwolnienie fundacji z cit warunki",
+"dr": "dr-06",
+"situation": "dr-06/30"
+},
+{
+"id": "par-06-31-1",
+"q": "Przelałem synowi pieniądze na mieszkanie. Musi to gdzieś zgłosić?",
+"dr": "dr-06",
+"situation": "dr-06/31"
+},
+{
+"id": "par-06-31-2",
+"q": "darowizna dla syna zgloszenie sd-z2",
+"dr": "dr-06",
+"situation": "dr-06/31"
+},
+{
+"id": "par-06-32-1",
+"q": "Pracuję z domu na jednoosobowej firmie. Co z tego wrzucę w koszty?",
+"dr": "dr-06",
+"situation": "dr-06/32"
+},
+{
+"id": "par-06-32-2",
+"q": "home office koszty jdg",
+"dr": "dr-06",
+"situation": "dr-06/32"
+},
+{
+"id": "par-06-33-1",
+"q": "Spółka przekroczyła limit zwolnienia z VAT. Od kiedy musimy go płacić?",
+"dr": "dr-06",
+"situation": "dr-06/33"
+},
+{
+"id": "par-06-33-2",
+"q": "przekroczenie limitu zwolnienia z vat od kiedy",
+"dr": "dr-06",
+"situation": "dr-06/33"
+},
+{
+"id": "par-06-34-1",
+"q": "Urząd zabezpieczył mi majątek, zanim jeszcze wydał decyzję o podatku. Mogę to zaskarżyć?",
+"dr": "dr-06",
+"situation": "dr-06/34"
+},
+{
+"id": "par-06-34-2",
+"q": "decyzja o zabezpieczeniu przed decyzja wymiarowa zazalenie",
+"dr": "dr-06",
+"situation": "dr-06/34"
+},
+{
+"id": "par-06-35-1",
+"q": "Sprzedałem działkę rolną z mojego gospodarstwa. Czy to idzie z VAT?",
+"dr": "dr-06",
+"situation": "dr-06/35"
+},
+{
+"id": "par-06-35-2",
+"q": "sprzedaz dzialki rolnej rolnik vat",
+"dr": "dr-06",
+"situation": "dr-06/35"
+},
+{
+"id": "par-06-36-1",
+"q": "Urząd zaczął sprawę po pięciu latach od końca roku. Czy to się nie przedawniło?",
+"dr": "dr-06",
+"situation": "dr-06/36"
+},
+{
+"id": "par-06-36-2",
+"q": "przedawnienie zobowiazania podatkowego 5 lat",
+"dr": "dr-06",
+"situation": "dr-06/36"
+},
+{
+"id": "par-07-01-1",
+"q": "Odrzucili naszą ofertę w przetargu, bo niby cena jest rażąco niska. Jak się odwołać do KIO?",
+"dr": "dr-07",
+"situation": "dr-07/01"
+},
+{
+"id": "par-07-01-2",
+"q": "odwolanie do kio razaco niska cena",
+"dr": "dr-07",
+"situation": "dr-07/01"
+},
+{
+"id": "par-07-02-1",
+"q": "Chcemy startować w przetargu na drogę, ale nie mamy referencji. Możemy pożyczyć doświadczenie od innej firmy?",
+"dr": "dr-07",
+"situation": "dr-07/02"
+},
+{
+"id": "par-07-02-2",
+"q": "poleganie na zasobach innego podmiotu doswiadczenie przetarg",
+"dr": "dr-07",
+"situation": "dr-07/02"
+},
+{
+"id": "par-07-03-1",
+"q": "Gmina chce zamówić sprzątanie za 120 tysięcy euro. Jaki tryb wybrać?",
+"dr": "dr-07",
+"situation": "dr-07/03"
+},
+{
+"id": "par-07-03-2",
+"q": "tryb zamowienia uslugi sprzatania 120 tys euro",
+"dr": "dr-07",
+"situation": "dr-07/03"
+},
+{
+"id": "par-07-04-1",
+"q": "Zamawiający unieważnił przetarg po otwarciu ofert. Czy mógł?",
+"dr": "dr-07",
+"situation": "dr-07/04"
+},
+{
+"id": "par-07-04-2",
+"q": "uniewaznienie przetargu po otwarciu ofert podstawy",
+"dr": "dr-07",
+"situation": "dr-07/04"
+},
+{
+"id": "par-07-05-1",
+"q": "Wygraliśmy przetarg, a teraz chcą zmieniać umowę bez aneksu. Wolno tak?",
+"dr": "dr-07",
+"situation": "dr-07/05"
+},
+{
+"id": "par-07-05-2",
+"q": "zmiana umowy o zamowienie publiczne warunki",
+"dr": "dr-07",
+"situation": "dr-07/05"
+},
+{
+"id": "par-07-06-1",
+"q": "Zamawiający naliczył nam karę za opóźnienie. Czy nie jest za wysoka?",
+"dr": "dr-07",
+"situation": "dr-07/06"
+},
+{
+"id": "par-07-06-2",
+"q": "kara umowna za opoznienie pzp miarkowanie",
+"dr": "dr-07",
+"situation": "dr-07/06"
+},
+{
+"id": "par-07-07-1",
+"q": "Konkurencja wpisała nieprawdę w JEDZ. Czy powinni ich wykluczyć?",
+"dr": "dr-07",
+"situation": "dr-07/07"
+},
+{
+"id": "par-07-07-2",
+"q": "nieprawdziwe informacje w jedz wykluczenie wykonawcy",
+"dr": "dr-07",
+"situation": "dr-07/07"
+},
+{
+"id": "par-07-08-1",
+"q": "Dostaliśmy unijne dofinansowanie projektu. Jakie zasady zakupów nas obowiązują?",
+"dr": "dr-07",
+"situation": "dr-07/08"
+},
+{
+"id": "par-07-08-2",
+"q": "zamowienia w projekcie unijnym zasada konkurencyjnosci",
+"dr": "dr-07",
+"situation": "dr-07/08"
+},
+{
+"id": "par-07-09-1",
+"q": "Instytucja uznała część naszych wydatków za niekwalifikowalne. Jak to zaskarżyć?",
+"dr": "dr-07",
+"situation": "dr-07/09"
+},
+{
+"id": "par-07-09-2",
+"q": "wydatki niekwalifikowalne odwolanie dotacja ue",
+"dr": "dr-07",
+"situation": "dr-07/09"
+},
+{
+"id": "par-07-10-1",
+"q": "Jako podwykonawca nie dostałem pieniędzy od generalnego wykonawcy. Czy zamawiający musi mi zapłacić?",
+"dr": "dr-07",
+"situation": "dr-07/10"
+},
+{
+"id": "par-07-10-2",
+"q": "podwykonawca bezposrednia zaplata przez zamawiajacego pzp",
+"dr": "dr-07",
+"situation": "dr-07/10"
+},
+{
+"id": "par-07-11-1",
+"q": "W opisie zamówienia podali konkretną markę. Czy to dozwolone?",
+"dr": "dr-07",
+"situation": "dr-07/11"
+},
+{
+"id": "par-07-11-2",
+"q": "opis przedmiotu zamowienia wskazanie marki",
+"dr": "dr-07",
+"situation": "dr-07/11"
+},
+{
+"id": "par-07-12-1",
+"q": "Jedynym kryterium jest cena, sto procent. Czy tak można?",
+"dr": "dr-07",
+"situation": "dr-07/12"
+},
+{
+"id": "par-07-12-2",
+"q": "kryterium ceny 100 procent pzp",
+"dr": "dr-07",
+"situation": "dr-07/12"
+},
+{
+"id": "par-07-13-1",
+"q": "Nie wpłaciliśmy wadium na czas. Odrzucą nas?",
+"dr": "dr-07",
+"situation": "dr-07/13"
+},
+{
+"id": "par-07-13-2",
+"q": "wadium wniesione po terminie odrzucenie oferty",
+"dr": "dr-07",
+"situation": "dr-07/13"
+},
+{
+"id": "par-07-14-1",
+"q": "KIO oddaliła nasze odwołanie. Jak iść do sądu?",
+"dr": "dr-07",
+"situation": "dr-07/14"
+},
+{
+"id": "par-07-14-2",
+"q": "skarga na wyrok kio sad zamowien publicznych",
+"dr": "dr-07",
+"situation": "dr-07/14"
+},
+{
+"id": "par-07-15-1",
+"q": "Szkoła kupuje komputery za 80 tysięcy złotych. Musi robić przetarg?",
+"dr": "dr-07",
+"situation": "dr-07/15"
+},
+{
+"id": "par-07-15-2",
+"q": "zakup sprzetu 80 tys zl czy pzp",
+"dr": "dr-07",
+"situation": "dr-07/15"
+},
+{
+"id": "par-07-16-1",
+"q": "Zamawiający prosi nas o wyjaśnienia oferty. Możemy coś w niej dopisać?",
+"dr": "dr-07",
+"situation": "dr-07/16"
+},
+{
+"id": "par-07-16-2",
+"q": "wyjasnienia tresci oferty uzupelnienie",
+"dr": "dr-07",
+"situation": "dr-07/16"
+},
+{
+"id": "par-07-17-1",
+"q": "Chcemy złożyć ofertę razem z inną firmą. Jak wtedy odpowiadamy?",
+"dr": "dr-07",
+"situation": "dr-07/17"
+},
+{
+"id": "par-07-17-2",
+"q": "konsorcjum oferta wspolna odpowiedzialnosc solidarna",
+"dr": "dr-07",
+"situation": "dr-07/17"
+},
+{
+"id": "par-07-18-1",
+"q": "Zamawiający ma umowę ramową z trzema firmami. Jak zleca konkretne zamówienia?",
+"dr": "dr-07",
+"situation": "dr-07/18"
+},
+{
+"id": "par-07-18-2",
+"q": "umowa ramowa zamowienia wykonawcze",
+"dr": "dr-07",
+"situation": "dr-07/18"
+},
+{
+"id": "par-07-19-1",
+"q": "Szpital chce kupować leki bez przetargu, z wolnej ręki. Kiedy wolno?",
+"dr": "dr-07",
+"situation": "dr-07/19"
+},
+{
+"id": "par-07-19-2",
+"q": "zamowienie z wolnej reki leki szpital",
+"dr": "dr-07",
+"situation": "dr-07/19"
+},
+{
+"id": "par-07-20-1",
+"q": "Gmina chce zbudować basen z prywatnym partnerem. Jak to przygotować?",
+"dr": "dr-07",
+"situation": "dr-07/20"
+},
+{
+"id": "par-07-20-2",
+"q": "partnerstwo publiczno prywatne basen projekt",
+"dr": "dr-07",
+"situation": "dr-07/20"
+},
+{
+"id": "par-07-21-1",
+"q": "NIK wykryła nieprawidłowości w zamówieniach urzędu. Co z tego wynika?",
+"dr": "dr-07",
+"situation": "dr-07/21"
+},
+{
+"id": "par-07-21-2",
+"q": "wystapienie pokontrolne nik zamowienia skutki",
+"dr": "dr-07",
+"situation": "dr-07/21"
+},
+{
+"id": "par-07-22-1",
+"q": "Skarbnik wypłacił pieniądze niezgodnie z planem finansowym. Czy poniesie konsekwencje?",
+"dr": "dr-07",
+"situation": "dr-07/22"
+},
+{
+"id": "par-07-22-2",
+"q": "naruszenie dyscypliny finansow publicznych skarbnik",
+"dr": "dr-07",
+"situation": "dr-07/22"
+},
+{
+"id": "par-07-23-1",
+"q": "Ceny materiałów skoczyły, a zamawiający nie podniósł wynagrodzenia. Czy musiał mieć klauzulę waloryzacyjną?",
+"dr": "dr-07",
+"situation": "dr-07/23"
+},
+{
+"id": "par-07-23-2",
+"q": "waloryzacja wynagrodzenia pzp obowiazkowa klauzula",
+"dr": "dr-07",
+"situation": "dr-07/23"
+},
+{
+"id": "par-07-24-1",
+"q": "Platforma przetargowa padła i złożyliśmy ofertę za późno. Czy ją rozpatrzą?",
+"dr": "dr-07",
+"situation": "dr-07/24"
+},
+{
+"id": "par-07-24-2",
+"q": "oferta po terminie awaria platformy",
+"dr": "dr-07",
+"situation": "dr-07/24"
+},
+{
+"id": "par-07-25-1",
+"q": "Zamawiający nie oddaje nam zabezpieczenia należytego wykonania umowy. Kiedy musi je zwrócić?",
+"dr": "dr-07",
+"situation": "dr-07/25"
+},
+{
+"id": "par-07-25-2",
+"q": "zwrot zabezpieczenia nalezytego wykonania umowy termin",
+"dr": "dr-07",
+"situation": "dr-07/25"
+},
+{
+"id": "par-07-26-1",
+"q": "Chcemy zaskarżyć zapisy SWZ jeszcze przed złożeniem ofert. Ile mamy czasu?",
+"dr": "dr-07",
+"situation": "dr-07/26"
+},
+{
+"id": "par-07-26-2",
+"q": "odwolanie na tresc swz termin",
+"dr": "dr-07",
+"situation": "dr-07/26"
+},
+{
+"id": "par-07-27-1",
+"q": "Wykluczyli nas z przetargów za źle wykonaną wcześniejszą umowę. Da się to naprawić?",
+"dr": "dr-07",
+"situation": "dr-07/27"
+},
+{
+"id": "par-07-27-2",
+"q": "self cleaning wykluczenie nienalezyte wykonanie",
+"dr": "dr-07",
+"situation": "dr-07/27"
+},
+{
+"id": "par-07-28-1",
+"q": "Spółka energetyczna jako zamawiający sektorowy robi zamówienie. Jakie przepisy stosuje?",
+"dr": "dr-07",
+"situation": "dr-07/28"
+},
+{
+"id": "par-07-28-2",
+"q": "zamowienia sektorowe energetyka przepisy",
+"dr": "dr-07",
+"situation": "dr-07/28"
+},
+{
+"id": "par-07-29-1",
+"q": "Prezes UZP ukarał zamawiającego karą pieniężną. Jak się odwołać?",
+"dr": "dr-07",
+"situation": "dr-07/29"
+},
+{
+"id": "par-07-29-2",
+"q": "kara pieniezna prezesa uzp odwolanie",
+"dr": "dr-07",
+"situation": "dr-07/29"
+},
+{
+"id": "par-07-30-1",
+"q": "Zamawiający podzielił zamówienie, żeby nie przekroczyć progu unijnego. Czy to legalne?",
+"dr": "dr-07",
+"situation": "dr-07/30"
+},
+{
+"id": "par-07-30-2",
+"q": "dzielenie zamowienia prog unijny",
+"dr": "dr-07",
+"situation": "dr-07/30"
+},
+{
+"id": "par-07-31-1",
+"q": "Fundacja ma projekt z EFS+ i kupuje drobne rzeczy. Jak to rozliczyć?",
+"dr": "dr-07",
+"situation": "dr-07/31"
+},
+{
+"id": "par-07-31-2",
+"q": "efs plus zakupy ponizej progu rozliczenie",
+"dr": "dr-07",
+"situation": "dr-07/31"
+},
+{
+"id": "par-07-32-1",
+"q": "Wybrali firmę, która nie spełnia warunków udziału. Jak się odwołać?",
+"dr": "dr-07",
+"situation": "dr-07/32"
+},
+{
+"id": "par-07-32-2",
+"q": "wybor oferty niespelniajacej warunkow odwolanie kio",
+"dr": "dr-07",
+"situation": "dr-07/32"
+},
+{
+"id": "par-07-33-1",
+"q": "Chcemy zrobić konkurs architektoniczny na ratusz. Jakie są zasady?",
+"dr": "dr-07",
+"situation": "dr-07/33"
+},
+{
+"id": "par-07-33-2",
+"q": "konkurs architektoniczny pzp zasady",
+"dr": "dr-07",
+"situation": "dr-07/33"
+},
+{
+"id": "par-07-34-1",
+"q": "Rozwiązali z nami umowę o dofinansowanie. Jak uniknąć zwrotu dotacji?",
+"dr": "dr-07",
+"situation": "dr-07/34"
+},
+{
+"id": "par-07-34-2",
+"q": "rozwiazanie umowy o dofinansowanie zwrot dotacji",
+"dr": "dr-07",
+"situation": "dr-07/34"
+},
+{
+"id": "par-07-35-1",
+"q": "Firma chce certyfikat potwierdzający kwalifikacje do przetargów. Jak to działa?",
+"dr": "dr-07",
+"situation": "dr-07/35"
+},
+{
+"id": "par-07-35-2",
+"q": "certyfikacja wykonawcow pzp",
+"dr": "dr-07",
+"situation": "dr-07/35"
+},
+{
+"id": "par-07-36-1",
+"q": "Zamawiający prosi o przedłużenie terminu związania ofertą. Muszę się zgodzić?",
+"dr": "dr-07",
+"situation": "dr-07/36"
+},
+{
+"id": "par-07-36-2",
+"q": "przedluzenie terminu zwiazania oferta zgoda",
+"dr": "dr-07",
+"situation": "dr-07/36"
+},
+{
+"id": "par-08-01-1",
+"q": "Rada gminy zakazała sprzedaży alkoholu nocą. Mogę zaskarżyć tę uchwałę?",
+"dr": "dr-08",
+"situation": "dr-08/01"
+},
+{
+"id": "par-08-01-2",
+"q": "uchwala nocna prohibicja skarga",
+"dr": "dr-08",
+"situation": "dr-08/01"
+},
+{
+"id": "par-08-02-1",
+"q": "Wójt zgodził się na fermę zaraz obok mojego domu. Jak się odwołać od warunków zabudowy?",
+"dr": "dr-08",
+"situation": "dr-08/02"
+},
+{
+"id": "par-08-02-2",
+"q": "warunki zabudowy ferma obok domu odwolanie",
+"dr": "dr-08",
+"situation": "dr-08/02"
+},
+{
+"id": "par-08-03-1",
+"q": "Plan miejscowy przeznaczył moją działkę pod drogę. Należy mi się odszkodowanie?",
+"dr": "dr-08",
+"situation": "dr-08/03"
+},
+{
+"id": "par-08-03-2",
+"q": "plan miejscowy dzialka pod droge odszkodowanie",
+"dr": "dr-08",
+"situation": "dr-08/03"
+},
+{
+"id": "par-08-04-1",
+"q": "Miasto podniosło opłatę za śmieci o 60%. Da się to podważyć?",
+"dr": "dr-08",
+"situation": "dr-08/04"
+},
+{
+"id": "par-08-04-2",
+"q": "podwyzka oplaty za smieci uchwala zaskarzenie",
+"dr": "dr-08",
+"situation": "dr-08/04"
+},
+{
+"id": "par-08-05-1",
+"q": "Wojewoda unieważnił uchwałę rady powiatu. Czy powiat może się odwołać?",
+"dr": "dr-08",
+"situation": "dr-08/05"
+},
+{
+"id": "par-08-05-2",
+"q": "rozstrzygniecie nadzorcze wojewody skarga powiatu",
+"dr": "dr-08",
+"situation": "dr-08/05"
+},
+{
+"id": "par-08-06-1",
+"q": "Chcemy odwołać burmistrza w referendum. Ile podpisów trzeba?",
+"dr": "dr-08",
+"situation": "dr-08/06"
+},
+{
+"id": "par-08-06-2",
+"q": "referendum odwolanie burmistrza podpisy",
+"dr": "dr-08",
+"situation": "dr-08/06"
+},
+{
+"id": "par-08-07-1",
+"q": "Od tygodnia nikt nie odbiera śmieci. Co gmina powinna zrobić?",
+"dr": "dr-08",
+"situation": "dr-08/07"
+},
+{
+"id": "par-08-07-2",
+"q": "gmina nie odbiera smieci obowiazki",
+"dr": "dr-08",
+"situation": "dr-08/07"
+},
+{
+"id": "par-08-08-1",
+"q": "Wodociągi zakręciły mi wodę za długi. Mogły?",
+"dr": "dr-08",
+"situation": "dr-08/08"
+},
+{
+"id": "par-08-08-2",
+"q": "odciecie wody za zaleglosci wodociagi",
+"dr": "dr-08",
+"situation": "dr-08/08"
+},
+{
+"id": "par-08-09-1",
+"q": "Radny głosował w sprawie działki swojej żony. Czy mógł?",
+"dr": "dr-08",
+"situation": "dr-08/09"
+},
+{
+"id": "par-08-09-2",
+"q": "radny glosowal w sprawie zony konflikt interesow",
+"dr": "dr-08",
+"situation": "dr-08/09"
+},
+{
+"id": "par-08-10-1",
+"q": "Burmistrz nie odpowiada na interpelacje radnych. Ile ma czasu?",
+"dr": "dr-08",
+"situation": "dr-08/10"
+},
+{
+"id": "par-08-10-2",
+"q": "termin odpowiedzi na interpelacje radnego",
+"dr": "dr-08",
+"situation": "dr-08/10"
+},
+{
+"id": "par-08-11-1",
+"q": "Gmina chce zrobić płatne parkowanie w centrum. Jak to się wprowadza?",
+"dr": "dr-08",
+"situation": "dr-08/11"
+},
+{
+"id": "par-08-11-2",
+"q": "strefa platnego parkowania procedura",
+"dr": "dr-08",
+"situation": "dr-08/11"
+},
+{
+"id": "par-08-12-1",
+"q": "Dostałem opłatę dodatkową za brak biletu parkingowego. Mogę się odwołać?",
+"dr": "dr-08",
+"situation": "dr-08/12"
+},
+{
+"id": "par-08-12-2",
+"q": "oplata dodatkowa za parkowanie odwolanie",
+"dr": "dr-08",
+"situation": "dr-08/12"
+},
+{
+"id": "par-08-13-1",
+"q": "Gmina chce sprzedać działkę z placem zabaw. Kto o tym decyduje?",
+"dr": "dr-08",
+"situation": "dr-08/13"
+},
+{
+"id": "par-08-13-2",
+"q": "sprzedaz dzialki gminnej plac zabaw kompetencja rady",
+"dr": "dr-08",
+"situation": "dr-08/13"
+},
+{
+"id": "par-08-14-1",
+"q": "Moją kamienicę wpisali do rejestru zabytków. Co teraz muszę?",
+"dr": "dr-08",
+"situation": "dr-08/14"
+},
+{
+"id": "par-08-14-2",
+"q": "wpis do rejestru zabytkow obowiazki wlasciciela",
+"dr": "dr-08",
+"situation": "dr-08/14"
+},
+{
+"id": "par-08-15-1",
+"q": "Gmina chce zlikwidować cmentarz pod inwestycję. Jak to wygląda?",
+"dr": "dr-08",
+"situation": "dr-08/15"
+},
+{
+"id": "par-08-15-2",
+"q": "likwidacja cmentarza zasady",
+"dr": "dr-08",
+"situation": "dr-08/15"
+},
+{
+"id": "par-08-16-1",
+"q": "Starosta nie dał zezwolenia na lokalny przewóz. Kto odpowiada za komunikację publiczną?",
+"dr": "dr-08",
+"situation": "dr-08/16"
+},
+{
+"id": "par-08-16-2",
+"q": "organizator transportu publicznego zezwolenie starosty",
+"dr": "dr-08",
+"situation": "dr-08/16"
+},
+{
+"id": "par-08-17-1",
+"q": "Rada nie uchwaliła budżetu na czas. Kto go teraz ustali?",
+"dr": "dr-08",
+"situation": "dr-08/17"
+},
+{
+"id": "par-08-17-2",
+"q": "brak budzetu gminy w terminie rio",
+"dr": "dr-08",
+"situation": "dr-08/17"
+},
+{
+"id": "par-08-18-1",
+"q": "Statut sołectwa nie przewiduje zebrania wiejskiego. Jak to zmienić?",
+"dr": "dr-08",
+"situation": "dr-08/18"
+},
+{
+"id": "par-08-18-2",
+"q": "zmiana statutu solectwa zebranie wiejskie",
+"dr": "dr-08",
+"situation": "dr-08/18"
+},
+{
+"id": "par-08-19-1",
+"q": "Zatrudnili kogoś w gminie bez konkursu. Czy nie powinien być nabór?",
+"dr": "dr-08",
+"situation": "dr-08/19"
+},
+{
+"id": "par-08-19-2",
+"q": "nabor na stanowisko urzednicze w gminie",
+"dr": "dr-08",
+"situation": "dr-08/19"
+},
+{
+"id": "par-08-20-1",
+"q": "Burmistrz w czasie powodzi wydał zarządzenie porządkowe. Czy musimy go słuchać?",
+"dr": "dr-08",
+"situation": "dr-08/20"
+},
+{
+"id": "par-08-20-2",
+"q": "zarzadzenie porzadkowe burmistrza powodz moc",
+"dr": "dr-08",
+"situation": "dr-08/20"
+},
+{
+"id": "par-08-21-1",
+"q": "Moja nieruchomość weszła w obszar rewitalizacji. Co to dla mnie oznacza?",
+"dr": "dr-08",
+"situation": "dr-08/21"
+},
+{
+"id": "par-08-21-2",
+"q": "obszar rewitalizacji skutki dla wlasciciela",
+"dr": "dr-08",
+"situation": "dr-08/21"
+},
+{
+"id": "par-08-22-1",
+"q": "Sejmik zakazał starych pieców. Muszę wymienić kocioł?",
+"dr": "dr-08",
+"situation": "dr-08/22"
+},
+{
+"id": "par-08-22-2",
+"q": "uchwala antysmogowa wymiana kotla",
+"dr": "dr-08",
+"situation": "dr-08/22"
+},
+{
+"id": "par-08-23-1",
+"q": "Uchwała gminy nie została ogłoszona w dzienniku urzędowym. Czy w ogóle obowiązuje?",
+"dr": "dr-08",
+"situation": "dr-08/23"
+},
+{
+"id": "par-08-23-2",
+"q": "nieopublikowana uchwala gminy obowiazuje",
+"dr": "dr-08",
+"situation": "dr-08/23"
+},
+{
+"id": "par-08-24-1",
+"q": "Gmina nie zatrudniła asystenta rodziny, a powinna. Za co gmina odpowiada?",
+"dr": "dr-08",
+"situation": "dr-08/24"
+},
+{
+"id": "par-08-24-2",
+"q": "zadania wlasne gminy asystent rodziny",
+"dr": "dr-08",
+"situation": "dr-08/24"
+},
+{
+"id": "par-08-25-1",
+"q": "Powiat chce zamknąć szpital. Kto o tym decyduje?",
+"dr": "dr-08",
+"situation": "dr-08/25"
+},
+{
+"id": "par-08-25-2",
+"q": "likwidacja szpitala powiatowego decyzja",
+"dr": "dr-08",
+"situation": "dr-08/25"
+},
+{
+"id": "par-08-26-1",
+"q": "Wojewoda nie zatwierdził gminnego planu kryzysowego. Kto za to odpowiada?",
+"dr": "dr-08",
+"situation": "dr-08/26"
+},
+{
+"id": "par-08-26-2",
+"q": "zarzadzanie kryzysowe w gminie odpowiedzialnosc",
+"dr": "dr-08",
+"situation": "dr-08/26"
+},
+{
+"id": "par-08-27-1",
+"q": "Gmina podniosła podatek od nieruchomości do maksimum. Miała prawo?",
+"dr": "dr-08",
+"situation": "dr-08/27"
+},
+{
+"id": "par-08-27-2",
+"q": "podatek od nieruchomosci stawka maksymalna uchwala",
+"dr": "dr-08",
+"situation": "dr-08/27"
+},
+{
+"id": "par-08-28-1",
+"q": "Rada gminy nie publikuje nagrań z sesji. Czy sesje nie są jawne?",
+"dr": "dr-08",
+"situation": "dr-08/28"
+},
+{
+"id": "par-08-28-2",
+"q": "jawnosc sesji rady gminy nagrania",
+"dr": "dr-08",
+"situation": "dr-08/28"
+},
+{
+"id": "par-08-29-1",
+"q": "Mieszkańcy chcą zgłosić własny projekt uchwały. Jakie są wymagania?",
+"dr": "dr-08",
+"situation": "dr-08/29"
+},
+{
+"id": "par-08-29-2",
+"q": "obywatelska inicjatywa uchwalodawcza wymogi",
+"dr": "dr-08",
+"situation": "dr-08/29"
+},
+{
+"id": "par-08-30-1",
+"q": "Nasza gmina chce się połączyć z sąsiednią. Jak to się robi?",
+"dr": "dr-08",
+"situation": "dr-08/30"
+},
+{
+"id": "par-08-30-2",
+"q": "polaczenie gmin procedura",
+"dr": "dr-08",
+"situation": "dr-08/30"
+},
+{
+"id": "par-08-31-1",
+"q": "Wójt nie wykonuje uchwał rady. Co rada może zrobić?",
+"dr": "dr-08",
+"situation": "dr-08/31"
+},
+{
+"id": "par-08-31-2",
+"q": "wojt nie wykonuje uchwal rady",
+"dr": "dr-08",
+"situation": "dr-08/31"
+},
+{
+"id": "par-08-32-1",
+"q": "Gmina chce oddać szkołę stowarzyszeniu. Może?",
+"dr": "dr-08",
+"situation": "dr-08/32"
+},
+{
+"id": "par-08-32-2",
+"q": "przekazanie szkoly stowarzyszeniu przez gmine",
+"dr": "dr-08",
+"situation": "dr-08/32"
+},
+{
+"id": "par-08-33-1",
+"q": "Gmina pobiera opłatę miejscową od turystów. Kto musi ją płacić?",
+"dr": "dr-08",
+"situation": "dr-08/33"
+},
+{
+"id": "par-08-33-2",
+"q": "oplata miejscowa kto placi",
+"dr": "dr-08",
+"situation": "dr-08/33"
+},
+{
+"id": "par-08-34-1",
+"q": "Burmistrz dostał prawomocny wyrok za przestępstwo umyślne. Traci stanowisko?",
+"dr": "dr-08",
+"situation": "dr-08/34"
+},
+{
+"id": "par-08-34-2",
+"q": "wygasniecie mandatu burmistrza skazanie",
+"dr": "dr-08",
+"situation": "dr-08/34"
+},
+{
+"id": "par-08-35-1",
+"q": "Związek metropolitalny chce przejąć komunikację. Co może?",
+"dr": "dr-08",
+"situation": "dr-08/35"
+},
+{
+"id": "par-08-35-2",
+"q": "zwiazek metropolitalny kompetencje komunikacja",
+"dr": "dr-08",
+"situation": "dr-08/35"
+},
+{
+"id": "par-08-36-1",
+"q": "Gmina wydała decyzję lokalizacyjną dla inwestycji publicznej. Mogę ją zaskarżyć?",
+"dr": "dr-08",
+"situation": "dr-08/36"
+},
+{
+"id": "par-08-36-2",
+"q": "decyzja o lokalizacji inwestycji celu publicznego odwolanie",
+"dr": "dr-08",
+"situation": "dr-08/36"
+},
+{
+"id": "par-09-01-1",
+"q": "Sąsiad stawia dom bez pozwolenia. Jak to zgłosić do nadzoru?",
+"dr": "dr-09",
+"situation": "dr-09/01"
+},
+{
+"id": "par-09-01-2",
+"q": "samowola budowlana sasiad zgloszenie do pinb",
+"dr": "dr-09",
+"situation": "dr-09/01"
+},
+{
+"id": "par-09-02-1",
+"q": "Chcę postawić altankę 30 metrów na działce. Wystarczy zgłoszenie?",
+"dr": "dr-09",
+"situation": "dr-09/02"
+},
+{
+"id": "par-09-02-2",
+"q": "altana 30 m2 zgloszenie czy pozwolenie",
+"dr": "dr-09",
+"situation": "dr-09/02"
+},
+{
+"id": "par-09-03-1",
+"q": "Chcę przerobić strych na mieszkanie. Jak to zalegalizować?",
+"dr": "dr-09",
+"situation": "dr-09/03"
+},
+{
+"id": "par-09-03-2",
+"q": "zmiana sposobu uzytkowania strychu",
+"dr": "dr-09",
+"situation": "dr-09/03"
+},
+{
+"id": "par-09-04-1",
+"q": "Starosta pozwolił postawić maszt telekomunikacyjny przy szkole. Mogę się odwołać?",
+"dr": "dr-09",
+"situation": "dr-09/04"
+},
+{
+"id": "par-09-04-2",
+"q": "pozwolenie na budowe masztu przy szkole odwolanie",
+"dr": "dr-09",
+"situation": "dr-09/04"
+},
+{
+"id": "par-09-05-1",
+"q": "Chcą postawić wiatraki 500 metrów od mojego domu. Jaka musi być odległość?",
+"dr": "dr-09",
+"situation": "dr-09/05"
+},
+{
+"id": "par-09-05-2",
+"q": "farma wiatrowa odleglosc od domu",
+"dr": "dr-09",
+"situation": "dr-09/05"
+},
+{
+"id": "par-09-06-1",
+"q": "Fabryka obok hałasuje ponad normy. Jak to ukrócić?",
+"dr": "dr-09",
+"situation": "dr-09/06"
+},
+{
+"id": "par-09-06-2",
+"q": "halas z zakladu ponad normy ochrona srodowiska",
+"dr": "dr-09",
+"situation": "dr-09/06"
+},
+{
+"id": "par-09-07-1",
+"q": "Wójt wydał decyzję środowiskową dla żwirowni bez oceny oddziaływania. Czy to w porządku?",
+"dr": "dr-09",
+"situation": "dr-09/07"
+},
+{
+"id": "par-09-07-2",
+"q": "decyzja srodowiskowa zwirownia bez oos",
+"dr": "dr-09",
+"situation": "dr-09/07"
+},
+{
+"id": "par-09-08-1",
+"q": "Sąsiad zwala na działkę gruz z budowy. Kto ma to usunąć?",
+"dr": "dr-09",
+"situation": "dr-09/08"
+},
+{
+"id": "par-09-08-2",
+"q": "skladowanie odpadow budowlanych na dzialce obowiazek usuniecia",
+"dr": "dr-09",
+"situation": "dr-09/08"
+},
+{
+"id": "par-09-09-1",
+"q": "Chcę panele na dachu i sprzedawać nadwyżkę prądu. Jak się rozliczać?",
+"dr": "dr-09",
+"situation": "dr-09/09"
+},
+{
+"id": "par-09-09-2",
+"q": "fotowoltaika rozliczenie z operatorem net billing",
+"dr": "dr-09",
+"situation": "dr-09/09"
+},
+{
+"id": "par-09-10-1",
+"q": "Odcięli mi prąd, twierdząc, że kradnę energię. Jak się bronić?",
+"dr": "dr-09",
+"situation": "dr-09/10"
+},
+{
+"id": "par-09-10-2",
+"q": "odciecie pradu za nielegalny pobor energii",
+"dr": "dr-09",
+"situation": "dr-09/10"
+},
+{
+"id": "par-09-11-1",
+"q": "Wywłaszczają mi działkę pod drogę krajową. Ile dostanę?",
+"dr": "dr-09",
+"situation": "dr-09/11"
+},
+{
+"id": "par-09-11-2",
+"q": "wywlaszczenie pod droge odszkodowanie",
+"dr": "dr-09",
+"situation": "dr-09/11"
+},
+{
+"id": "par-09-12-1",
+"q": "Mam wieczyste użytkowanie pod domem. Jak zostać właścicielem?",
+"dr": "dr-09",
+"situation": "dr-09/12"
+},
+{
+"id": "par-09-12-2",
+"q": "przeksztalcenie uzytkowania wieczystego we wlasnosc",
+"dr": "dr-09",
+"situation": "dr-09/12"
+},
+{
+"id": "par-09-13-1",
+"q": "Chcę wywiercić studnię głębinową. Potrzebne pozwolenie wodnoprawne?",
+"dr": "dr-09",
+"situation": "dr-09/13"
+},
+{
+"id": "par-09-13-2",
+"q": "studnia glebinowa pozwolenie wodnoprawne",
+"dr": "dr-09",
+"situation": "dr-09/13"
+},
+{
+"id": "par-09-14-1",
+"q": "Przewoźnik zgubił paczkę z towarem. Jak złożyć reklamację?",
+"dr": "dr-09",
+"situation": "dr-09/14"
+},
+{
+"id": "par-09-14-2",
+"q": "reklamacja zagubiona przesylka przewoznik",
+"dr": "dr-09",
+"situation": "dr-09/14"
+},
+{
+"id": "par-09-15-1",
+"q": "Linia lotnicza odwołała lot i nie chce płacić. Ile mi się należy?",
+"dr": "dr-09",
+"situation": "dr-09/15"
+},
+{
+"id": "par-09-15-2",
+"q": "odwolany lot odszkodowanie 261/2004",
+"dr": "dr-09",
+"situation": "dr-09/15"
+},
+{
+"id": "par-09-16-1",
+"q": "Inspekcja ukarała moją firmę transportową za czas pracy kierowcy. Jak się odwołać?",
+"dr": "dr-09",
+"situation": "dr-09/16"
+},
+{
+"id": "par-09-16-2",
+"q": "kara itd czas pracy kierowcy odwolanie",
+"dr": "dr-09",
+"situation": "dr-09/16"
+},
+{
+"id": "par-09-17-1",
+"q": "Notariusz chce świadectwa energetycznego przy sprzedaży domu. Musi być?",
+"dr": "dr-09",
+"situation": "dr-09/17"
+},
+{
+"id": "par-09-17-2",
+"q": "swiadectwo charakterystyki energetycznej sprzedaz domu",
+"dr": "dr-09",
+"situation": "dr-09/17"
+},
+{
+"id": "par-09-18-1",
+"q": "Wymieniam piec i muszę złożyć deklarację do CEEB. Ile mam czasu?",
+"dr": "dr-09",
+"situation": "dr-09/18"
+},
+{
+"id": "par-09-18-2",
+"q": "deklaracja ceeb termin wymiana pieca",
+"dr": "dr-09",
+"situation": "dr-09/18"
+},
+{
+"id": "par-09-19-1",
+"q": "Geodeta wyznaczył granicę inaczej niż na mapie. Jak przeprowadzić rozgraniczenie?",
+"dr": "dr-09",
+"situation": "dr-09/19"
+},
+{
+"id": "par-09-19-2",
+"q": "rozgraniczenie nieruchomosci spor o granice",
+"dr": "dr-09",
+"situation": "dr-09/19"
+},
+{
+"id": "par-09-20-1",
+"q": "Kopalnia chce rozszerzyć wydobycie na moje pola. Jak działa koncesja?",
+"dr": "dr-09",
+"situation": "dr-09/20"
+},
+{
+"id": "par-09-20-2",
+"q": "koncesja na wydobycie kopalnia odkrywkowa grunty",
+"dr": "dr-09",
+"situation": "dr-09/20"
+},
+{
+"id": "par-09-21-1",
+"q": "Nadzór kazał rozebrać mój budynek gospodarczy. Da się go zalegalizować?",
+"dr": "dr-09",
+"situation": "dr-09/21"
+},
+{
+"id": "par-09-21-2",
+"q": "nakaz rozbiorki legalizacja budynku gospodarczego",
+"dr": "dr-09",
+"situation": "dr-09/21"
+},
+{
+"id": "par-09-22-1",
+"q": "Kierownik budowy nie wpisał odbioru do dziennika. Co powinien?",
+"dr": "dr-09",
+"situation": "dr-09/22"
+},
+{
+"id": "par-09-22-2",
+"q": "obowiazki kierownika budowy dziennik budowy",
+"dr": "dr-09",
+"situation": "dr-09/22"
+},
+{
+"id": "par-09-23-1",
+"q": "Deweloper buduje osiedle, które zabierze mi światło. Czy łamie warunki techniczne?",
+"dr": "dr-09",
+"situation": "dr-09/23"
+},
+{
+"id": "par-09-23-2",
+"q": "zacienienie przez nowe osiedle warunki techniczne",
+"dr": "dr-09",
+"situation": "dr-09/23"
+},
+{
+"id": "par-09-24-1",
+"q": "Chcemy ładowarkę do elektryków w garażu wspólnoty. Jakie są wymagania?",
+"dr": "dr-09",
+"situation": "dr-09/24"
+},
+{
+"id": "par-09-24-2",
+"q": "stacja ladowania w garazu podziemnym wspolnoty",
+"dr": "dr-09",
+"situation": "dr-09/24"
+},
+{
+"id": "par-09-25-1",
+"q": "Gazownia nie chce przyłączyć mojego domu. Może odmówić?",
+"dr": "dr-09",
+"situation": "dr-09/25"
+},
+{
+"id": "par-09-25-2",
+"q": "odmowa przylaczenia do sieci gazowej",
+"dr": "dr-09",
+"situation": "dr-09/25"
+},
+{
+"id": "par-09-26-1",
+"q": "Moja działka leży w Naturze 2000. Mogę coś tam zbudować?",
+"dr": "dr-09",
+"situation": "dr-09/26"
+},
+{
+"id": "par-09-26-2",
+"q": "budowa na terenie natura 2000",
+"dr": "dr-09",
+"situation": "dr-09/26"
+},
+{
+"id": "par-09-27-1",
+"q": "Zakład zatruł rzekę i padły ryby. Kto za to odpowiada?",
+"dr": "dr-09",
+"situation": "dr-09/27"
+},
+{
+"id": "par-09-27-2",
+"q": "szkoda w srodowisku zanieczyszczenie rzeki odpowiedzialnosc",
+"dr": "dr-09",
+"situation": "dr-09/27"
+},
+{
+"id": "par-09-28-1",
+"q": "Plan ogólny gminy zmienia przeznaczenie mojej działki. Co z tego wynika?",
+"dr": "dr-09",
+"situation": "dr-09/28"
+},
+{
+"id": "par-09-28-2",
+"q": "plan ogolny gminy zmiana przeznaczenia dzialki",
+"dr": "dr-09",
+"situation": "dr-09/28"
+},
+{
+"id": "par-09-29-1",
+"q": "Starosta nie zatwierdził projektu budowlanego. Jak się odwołać?",
+"dr": "dr-09",
+"situation": "dr-09/29"
+},
+{
+"id": "par-09-29-2",
+"q": "odmowa zatwierdzenia projektu budowlanego odwolanie",
+"dr": "dr-09",
+"situation": "dr-09/29"
+},
+{
+"id": "par-09-30-1",
+"q": "Ciepłownia podniosła ceny o 40%. Kto zatwierdza taryfy?",
+"dr": "dr-09",
+"situation": "dr-09/30"
+},
+{
+"id": "par-09-30-2",
+"q": "taryfa za cieplo podwyzka ure",
+"dr": "dr-09",
+"situation": "dr-09/30"
+},
+{
+"id": "par-09-31-1",
+"q": "Przez naszą wieś ma iść nowa linia kolejowa. Jakie mam prawa?",
+"dr": "dr-09",
+"situation": "dr-09/31"
+},
+{
+"id": "par-09-31-2",
+"q": "budowa linii kolejowej prawa wlasciciela",
+"dr": "dr-09",
+"situation": "dr-09/31"
+},
+{
+"id": "par-09-32-1",
+"q": "Złożyłem wniosek o premię termomodernizacyjną. Jakie są warunki?",
+"dr": "dr-09",
+"situation": "dr-09/32"
+},
+{
+"id": "par-09-32-2",
+"q": "premia termomodernizacyjna bgk warunki",
+"dr": "dr-09",
+"situation": "dr-09/32"
+},
+{
+"id": "par-09-33-1",
+"q": "Nadzór nakazał remont mojego zniszczonego budynku. Muszę go zrobić?",
+"dr": "dr-09",
+"situation": "dr-09/33"
+},
+{
+"id": "par-09-33-2",
+"q": "nakaz remontu zly stan techniczny budynku",
+"dr": "dr-09",
+"situation": "dr-09/33"
+},
+{
+"id": "par-09-34-1",
+"q": "Chcę wyciąć drzewa na swojej działce. Potrzebuję zgody?",
+"dr": "dr-09",
+"situation": "dr-09/34"
+},
+{
+"id": "par-09-34-2",
+"q": "wycinka drzew na wlasnej dzialce zezwolenie",
+"dr": "dr-09",
+"situation": "dr-09/34"
+},
+{
+"id": "par-09-35-1",
+"q": "Kurier uszkodził paczkę za granicą. Ile mi zapłacą według CMR?",
+"dr": "dr-09",
+"situation": "dr-09/35"
+},
+{
+"id": "par-09-35-2",
+"q": "uszkodzona przesylka miedzynarodowa limit cmr",
+"dr": "dr-09",
+"situation": "dr-09/35"
+},
+{
+"id": "par-09-36-1",
+"q": "Prom spóźnił się pięć godzin. Należy mi się rekompensata?",
+"dr": "dr-09",
+"situation": "dr-09/36"
+},
+{
+"id": "par-09-36-2",
+"q": "opoznienie promu rekompensata",
+"dr": "dr-09",
+"situation": "dr-09/36"
+},
+{
+"id": "par-10-01-1",
+"q": "Tata zmarł w szpitalu, a oni nie chcą mi dać jego dokumentacji. Należy mi się?",
+"dr": "dr-10",
+"situation": "dr-10/01"
+},
+{
+"id": "par-10-01-2",
+"q": "dokumentacja medyczna zmarlego ojca dostep",
+"dr": "dr-10",
+"situation": "dr-10/01"
+},
+{
+"id": "par-10-02-1",
+"q": "Nikt mi nie powiedział, czym grozi operacja. Czy lekarz złamał prawa pacjenta?",
+"dr": "dr-10",
+"situation": "dr-10/02"
+},
+{
+"id": "par-10-02-2",
+"q": "brak informacji o ryzyku zabiegu prawa pacjenta",
+"dr": "dr-10",
+"situation": "dr-10/02"
+},
+{
+"id": "par-10-03-1",
+"q": "NFZ nie chce refundować leku na moją rzadką chorobę. Co mogę zrobić?",
+"dr": "dr-10",
+"situation": "dr-10/03"
+},
+{
+"id": "par-10-03-2",
+"q": "odmowa refundacji leku rzadka choroba",
+"dr": "dr-10",
+"situation": "dr-10/03"
+},
+{
+"id": "par-10-04-1",
+"q": "Chcę otworzyć prywatny gabinet lekarski. Co muszę spełnić?",
+"dr": "dr-10",
+"situation": "dr-10/04"
+},
+{
+"id": "par-10-04-2",
+"q": "zalozenie przychodni wymagania podmiot leczniczy",
+"dr": "dr-10",
+"situation": "dr-10/04"
+},
+{
+"id": "par-10-05-1",
+"q": "W aptece sprzedali mi bez recepty lek, który powinien być na receptę. Kto za to odpowiada?",
+"dr": "dr-10",
+"situation": "dr-10/05"
+},
+{
+"id": "par-10-05-2",
+"q": "apteka sprzedala lek na recepte bez recepty",
+"dr": "dr-10",
+"situation": "dr-10/05"
+},
+{
+"id": "par-10-06-1",
+"q": "Sanepid zamknął mi knajpę po kontroli. Jak się odwołać?",
+"dr": "dr-10",
+"situation": "dr-10/06"
+},
+{
+"id": "par-10-06-2",
+"q": "sanepid zamknal restauracje odwolanie",
+"dr": "dr-10",
+"situation": "dr-10/06"
+},
+{
+"id": "par-10-07-1",
+"q": "Mamę zabrali do psychiatryka bez jej zgody. Czy mogli?",
+"dr": "dr-10",
+"situation": "dr-10/07"
+},
+{
+"id": "par-10-07-2",
+"q": "przyjecie do szpitala psychiatrycznego bez zgody",
+"dr": "dr-10",
+"situation": "dr-10/07"
+},
+{
+"id": "par-10-08-1",
+"q": "Na zabieg z NFZ czekam już trzy lata. Da się to przyspieszyć?",
+"dr": "dr-10",
+"situation": "dr-10/08"
+},
+{
+"id": "par-10-08-2",
+"q": "kolejka na zabieg nfz jak przyspieszyc",
+"dr": "dr-10",
+"situation": "dr-10/08"
+},
+{
+"id": "par-10-09-1",
+"q": "Suplement jest reklamowany, jakby leczył. Czy to legalne?",
+"dr": "dr-10",
+"situation": "dr-10/09"
+},
+{
+"id": "par-10-09-2",
+"q": "reklama suplementu jako leku",
+"dr": "dr-10",
+"situation": "dr-10/09"
+},
+{
+"id": "par-10-10-1",
+"q": "Po operacji złapałem zakażenie i mam trwałe skutki. Mogę wystąpić do funduszu kompensacyjnego?",
+"dr": "dr-10",
+"situation": "dr-10/10"
+},
+{
+"id": "par-10-10-2",
+"q": "zakazenie szpitalne fundusz kompensacyjny zdarzen medycznych",
+"dr": "dr-10",
+"situation": "dr-10/10"
+},
+{
+"id": "par-10-11-1",
+"q": "Dziecko nie dostało się do publicznego przedszkola. Gmina musi znaleźć miejsce?",
+"dr": "dr-10",
+"situation": "dr-10/11"
+},
+{
+"id": "par-10-11-2",
+"q": "brak miejsca w przedszkolu obowiazek gminy",
+"dr": "dr-10",
+"situation": "dr-10/11"
+},
+{
+"id": "par-10-12-1",
+"q": "Szkoła nie chce dziecku zapewnić nauczania indywidualnego mimo orzeczenia. Jakie ma prawa?",
+"dr": "dr-10",
+"situation": "dr-10/12"
+},
+{
+"id": "par-10-12-2",
+"q": "nauczanie indywidualne orzeczenie odmowa szkoly",
+"dr": "dr-10",
+"situation": "dr-10/12"
+},
+{
+"id": "par-10-13-1",
+"q": "Uczelnia wyrzuciła mnie ze studiów. Jak się odwołać?",
+"dr": "dr-10",
+"situation": "dr-10/13"
+},
+{
+"id": "par-10-13-2",
+"q": "skreslenie z listy studentow odwolanie",
+"dr": "dr-10",
+"situation": "dr-10/13"
+},
+{
+"id": "par-10-14-1",
+"q": "ARiMR nie dała mi dopłat do gospodarstwa. Jak to zaskarżyć?",
+"dr": "dr-10",
+"situation": "dr-10/14"
+},
+{
+"id": "par-10-14-2",
+"q": "odmowa doplat bezposrednich arimr odwolanie",
+"dr": "dr-10",
+"situation": "dr-10/14"
+},
+{
+"id": "par-10-15-1",
+"q": "U moich świń wykryli ASF i kazali je ubić. Dostanę odszkodowanie?",
+"dr": "dr-10",
+"situation": "dr-10/15"
+},
+{
+"id": "par-10-15-2",
+"q": "asf uboj swin odszkodowanie",
+"dr": "dr-10",
+"situation": "dr-10/15"
+},
+{
+"id": "par-10-16-1",
+"q": "Sąsiad trzyma psa na krótkim łańcuchu bez budy. To znęcanie?",
+"dr": "dr-10",
+"situation": "dr-10/16"
+},
+{
+"id": "par-10-16-2",
+"q": "pies na lancuchu bez budy znecanie",
+"dr": "dr-10",
+"situation": "dr-10/16"
+},
+{
+"id": "par-10-17-1",
+"q": "Biuro podróży odwołało wycieczkę i nie oddaje kasy. Jak odzyskać?",
+"dr": "dr-10",
+"situation": "dr-10/17"
+},
+{
+"id": "par-10-17-2",
+"q": "odwolana wycieczka zwrot pieniedzy biuro podrozy",
+"dr": "dr-10",
+"situation": "dr-10/17"
+},
+{
+"id": "par-10-18-1",
+"q": "Robię koncert na 2000 osób. Czy to już impreza masowa?",
+"dr": "dr-10",
+"situation": "dr-10/18"
+},
+{
+"id": "par-10-18-2",
+"q": "koncert 2000 osob impreza masowa",
+"dr": "dr-10",
+"situation": "dr-10/18"
+},
+{
+"id": "par-10-19-1",
+"q": "Klub nie płaci mi pieniędzy z kontraktu zawodnika. Gdzie dochodzić?",
+"dr": "dr-10",
+"situation": "dr-10/19"
+},
+{
+"id": "par-10-19-2",
+"q": "klub sportowy nie placi kontraktu zawodnika",
+"dr": "dr-10",
+"situation": "dr-10/19"
+},
+{
+"id": "par-10-20-1",
+"q": "Sąd lekarski ukarał lekarza. Jak się odwołać?",
+"dr": "dr-10",
+"situation": "dr-10/20"
+},
+{
+"id": "par-10-20-2",
+"q": "kara sadu lekarskiego odwolanie",
+"dr": "dr-10",
+"situation": "dr-10/20"
+},
+{
+"id": "par-10-21-1",
+"q": "Pielęgniarka wraca do zawodu po sześciu latach. Musi przejść szkolenie?",
+"dr": "dr-10",
+"situation": "dr-10/21"
+},
+{
+"id": "par-10-21-2",
+"q": "pielegniarka przerwa 6 lat przeszkolenie",
+"dr": "dr-10",
+"situation": "dr-10/21"
+},
+{
+"id": "par-10-22-1",
+"q": "Produkuję kosmetyki, a sanepid przyczepił się do etykiety. Co musi być na etykiecie?",
+"dr": "dr-10",
+"situation": "dr-10/22"
+},
+{
+"id": "par-10-22-2",
+"q": "etykieta kosmetyku wymogi sanepid",
+"dr": "dr-10",
+"situation": "dr-10/22"
+},
+{
+"id": "par-10-23-1",
+"q": "Sprzedaję w internecie jedzenie robione w domu. Potrzebuję zgody sanepidu?",
+"dr": "dr-10",
+"situation": "dr-10/23"
+},
+{
+"id": "par-10-23-2",
+"q": "sprzedaz zywnosci z domowej kuchni zatwierdzenie sanepid",
+"dr": "dr-10",
+"situation": "dr-10/23"
+},
+{
+"id": "par-10-24-1",
+"q": "Inspekcja handlowa zakwestionowała miód z mojej pasieki. Jak się bronić?",
+"dr": "dr-10",
+"situation": "dr-10/24"
+},
+{
+"id": "par-10-24-2",
+"q": "inspekcja jakosci handlowej miod",
+"dr": "dr-10",
+"situation": "dr-10/24"
+},
+{
+"id": "par-10-25-1",
+"q": "Chcę trzymać egzotyczne węże i jaszczurki. Potrzebne zezwolenie?",
+"dr": "dr-10",
+"situation": "dr-10/25"
+},
+{
+"id": "par-10-25-2",
+"q": "hodowla gadow egzotycznych zezwolenie",
+"dr": "dr-10",
+"situation": "dr-10/25"
+},
+{
+"id": "par-10-26-1",
+"q": "Przychodnia nie chce mnie przyjąć, bo mieszkam w innym rejonie. Mogą odmówić?",
+"dr": "dr-10",
+"situation": "dr-10/26"
+},
+{
+"id": "par-10-26-2",
+"q": "przychodnia odmowa poza rejonem",
+"dr": "dr-10",
+"situation": "dr-10/26"
+},
+{
+"id": "par-10-27-1",
+"q": "Rzecznik Praw Pacjenta stwierdził, że szpital naruszył zbiorowe prawa pacjentów. Co grozi szpitalowi?",
+"dr": "dr-10",
+"situation": "dr-10/27"
+},
+{
+"id": "par-10-27-2",
+"q": "naruszenie zbiorowych praw pacjentow skutki",
+"dr": "dr-10",
+"situation": "dr-10/27"
+},
+{
+"id": "par-10-28-1",
+"q": "Producent sprzętu medycznego nie zgłosił incydentu. Co powinien był zrobić?",
+"dr": "dr-10",
+"situation": "dr-10/28"
+},
+{
+"id": "par-10-28-2",
+"q": "wyrob medyczny zgloszenie incydentu obowiazki",
+"dr": "dr-10",
+"situation": "dr-10/28"
+},
+{
+"id": "par-10-29-1",
+"q": "Prywatna szkoła nie chce wydać świadectwa, bo nie zapłaciliśmy czesnego. Może tak?",
+"dr": "dr-10",
+"situation": "dr-10/29"
+},
+{
+"id": "par-10-29-2",
+"q": "szkola niepubliczna nie wydaje swiadectwa czesne",
+"dr": "dr-10",
+"situation": "dr-10/29"
+},
+{
+"id": "par-10-30-1",
+"q": "Dyrektor zawiesił mojego syna w prawach ucznia na miesiąc. Czy statut na to pozwala?",
+"dr": "dr-10",
+"situation": "dr-10/30"
+},
+{
+"id": "par-10-30-2",
+"q": "zawieszenie ucznia w prawach ucznia statut",
+"dr": "dr-10",
+"situation": "dr-10/30"
+},
+{
+"id": "par-10-31-1",
+"q": "Laboratorium pomyliło wyniki moich badań. Kto za to odpowiada?",
+"dr": "dr-10",
+"situation": "dr-10/31"
+},
+{
+"id": "par-10-31-2",
+"q": "laboratorium pomylilo wyniki odpowiedzialnosc",
+"dr": "dr-10",
+"situation": "dr-10/31"
+},
+{
+"id": "par-10-32-1",
+"q": "Hurtownia wywiozła za granicę leki z listy antywywozowej. Co im grozi?",
+"dr": "dr-10",
+"situation": "dr-10/32"
+},
+{
+"id": "par-10-32-2",
+"q": "eksport lekow z listy antywywozowej sankcje",
+"dr": "dr-10",
+"situation": "dr-10/32"
+},
+{
+"id": "par-10-33-1",
+"q": "Mam środek ochrony roślin, który wycofano. Mogę go jeszcze zużyć?",
+"dr": "dr-10",
+"situation": "dr-10/33"
+},
+{
+"id": "par-10-33-2",
+"q": "wycofany srodek ochrony roslin zuzycie",
+"dr": "dr-10",
+"situation": "dr-10/33"
+},
+{
+"id": "par-10-34-1",
+"q": "Kupiłem gospodarstwo, a KOWR wykorzystał prawo pierwokupu. Czy mógł?",
+"dr": "dr-10",
+"situation": "dr-10/34"
+},
+{
+"id": "par-10-34-2",
+"q": "kowr prawo pierwokupu gospodarstwa",
+"dr": "dr-10",
+"situation": "dr-10/34"
+},
+{
+"id": "par-10-35-1",
+"q": "Szpital chce pieniędzy za poród rodzinny. Czy może?",
+"dr": "dr-10",
+"situation": "dr-10/35"
+},
+{
+"id": "par-10-35-2",
+"q": "oplata za porod rodzinny szpital",
+"dr": "dr-10",
+"situation": "dr-10/35"
+},
+{
+"id": "par-10-36-1",
+"q": "Lekarz nie wypisał recepty, zasłaniając się klauzulą sumienia. Co powinien zrobić?",
+"dr": "dr-10",
+"situation": "dr-10/36"
+},
+{
+"id": "par-10-36-2",
+"q": "klauzula sumienia odmowa recepty obowiazki lekarza",
+"dr": "dr-10",
+"situation": "dr-10/36"
+},
+{
+"id": "par-11-01-1",
+"q": "Firma zaczęła mi przysyłać newslettery, choć się na nie nie zapisywałem. Czy to zgodne z RODO?",
+"dr": "dr-11",
+"situation": "dr-11/01"
+},
+{
+"id": "par-11-01-2",
+"q": "newsletter bez zgody rodo",
+"dr": "dr-11",
+"situation": "dr-11/01"
+},
+{
+"id": "par-11-02-1",
+"q": "Szef czyta moją służbową skrzynkę mailową. Wolno mu?",
+"dr": "dr-11",
+"situation": "dr-11/02"
+},
+{
+"id": "par-11-02-2",
+"q": "monitoring sluzbowej poczty pracownika",
+"dr": "dr-11",
+"situation": "dr-11/02"
+},
+{
+"id": "par-11-03-1",
+"q": "Wyciekła baza klientów z naszego sklepu. Trzeba to zgłaszać do UODO?",
+"dr": "dr-11",
+"situation": "dr-11/03"
+},
+{
+"id": "par-11-03-2",
+"q": "wyciek danych sklep internetowy zgloszenie uodo",
+"dr": "dr-11",
+"situation": "dr-11/03"
+},
+{
+"id": "par-11-04-1",
+"q": "Zamknąłem konto w banku i chcę, żeby skasowali moje dane. Mogę tego żądać?",
+"dr": "dr-11",
+"situation": "dr-11/04"
+},
+{
+"id": "par-11-04-2",
+"q": "prawo do bycia zapomnianym bank usuniecie danych",
+"dr": "dr-11",
+"situation": "dr-11/04"
+},
+{
+"id": "par-11-05-1",
+"q": "Ktoś bierze zdjęcia z mojego bloga i sprzedaje jako swoje. Jak się bronić?",
+"dr": "dr-11",
+"situation": "dr-11/05"
+},
+{
+"id": "par-11-05-2",
+"q": "kradziez zdjec z bloga prawa autorskie",
+"dr": "dr-11",
+"situation": "dr-11/05"
+},
+{
+"id": "par-11-06-1",
+"q": "Mam zarejestrowany znak towarowy, a konkurencja używa bardzo podobnego. Co mogę zrobić?",
+"dr": "dr-11",
+"situation": "dr-11/06"
+},
+{
+"id": "par-11-06-2",
+"q": "naruszenie znaku towarowego podobny znak",
+"dr": "dr-11",
+"situation": "dr-11/06"
+},
+{
+"id": "par-11-07-1",
+"q": "Chcemy, żeby AI oceniała kandydatów do pracy. Co musimy spełnić wg AI Act?",
+"dr": "dr-11",
+"situation": "dr-11/07"
+},
+{
+"id": "par-11-07-2",
+"q": "ai act rekrutacja system wysokiego ryzyka",
+"dr": "dr-11",
+"situation": "dr-11/07"
+},
+{
+"id": "par-11-08-1",
+"q": "Jako szpital musimy wdrożyć NIS2. Jakie mamy obowiązki?",
+"dr": "dr-11",
+"situation": "dr-11/08"
+},
+{
+"id": "par-11-08-2",
+"q": "nis2 szpital obowiazki cyberbezpieczenstwo",
+"dr": "dr-11",
+"situation": "dr-11/08"
+},
+{
+"id": "par-11-09-1",
+"q": "Platforma skasowała mi konto bez słowa wyjaśnienia. Co daje mi DSA?",
+"dr": "dr-11",
+"situation": "dr-11/09"
+},
+{
+"id": "par-11-09-2",
+"q": "usuniecie konta przez platforme dsa",
+"dr": "dr-11",
+"situation": "dr-11/09"
+},
+{
+"id": "par-11-10-1",
+"q": "Prowadzę giełdę kryptowalut. Potrzebuję licencji MiCA?",
+"dr": "dr-11",
+"situation": "dr-11/10"
+},
+{
+"id": "par-11-10-2",
+"q": "mica licencja gielda kryptowalut",
+"dr": "dr-11",
+"situation": "dr-11/10"
+},
+{
+"id": "par-11-11-1",
+"q": "Operator przeniósł mój numer do innej sieci bez mojej zgody. Gdzie się poskarżyć?",
+"dr": "dr-11",
+"situation": "dr-11/11"
+},
+{
+"id": "par-11-11-2",
+"q": "przeniesienie numeru bez zgody skarga uke",
+"dr": "dr-11",
+"situation": "dr-11/11"
+},
+{
+"id": "par-11-12-1",
+"q": "Zamawiamy aplikację u software house'u i chcemy mieć prawa do kodu. Jak to zapisać?",
+"dr": "dr-11",
+"situation": "dr-11/12"
+},
+{
+"id": "par-11-12-2",
+"q": "przeniesienie autorskich praw majatkowych do kodu",
+"dr": "dr-11",
+"situation": "dr-11/12"
+},
+{
+"id": "par-11-13-1",
+"q": "Wymyśliłem nowy mechanizm. Jak go opatentować?",
+"dr": "dr-11",
+"situation": "dr-11/13"
+},
+{
+"id": "par-11-13-2",
+"q": "jak uzyskac patent na wynalazek",
+"dr": "dr-11",
+"situation": "dr-11/13"
+},
+{
+"id": "par-11-14-1",
+"q": "Nasz e-sklep nie ma regulaminu. Czy musi go mieć?",
+"dr": "dr-11",
+"situation": "dr-11/14"
+},
+{
+"id": "par-11-14-2",
+"q": "regulamin sklepu internetowego obowiazek",
+"dr": "dr-11",
+"situation": "dr-11/14"
+},
+{
+"id": "par-11-15-1",
+"q": "Przetwarzamy dane dla klienta. Co ma być w umowie powierzenia?",
+"dr": "dr-11",
+"situation": "dr-11/15"
+},
+{
+"id": "par-11-15-2",
+"q": "umowa powierzenia przetwarzania danych elementy",
+"dr": "dr-11",
+"situation": "dr-11/15"
+},
+{
+"id": "par-11-16-1",
+"q": "Chcę wiedzieć, jakie dane trzyma o mnie operator komórkowy. Jak o to poprosić?",
+"dr": "dr-11",
+"situation": "dr-11/16"
+},
+{
+"id": "par-11-16-2",
+"q": "zadanie dostepu do danych operator komorkowy",
+"dr": "dr-11",
+"situation": "dr-11/16"
+},
+{
+"id": "par-11-17-1",
+"q": "Chcemy rozpoznawanie twarzy w sklepie. Trzeba robić ocenę skutków?",
+"dr": "dr-11",
+"situation": "dr-11/17"
+},
+{
+"id": "par-11-17-2",
+"q": "rozpoznawanie twarzy w sklepie dpia",
+"dr": "dr-11",
+"situation": "dr-11/17"
+},
+{
+"id": "par-11-18-1",
+"q": "Bank wdraża DORA wobec dostawców IT. Jakie są obowiązki?",
+"dr": "dr-11",
+"situation": "dr-11/18"
+},
+{
+"id": "par-11-18-2",
+"q": "dora dostawcy ict obowiazki banku",
+"dr": "dr-11",
+"situation": "dr-11/18"
+},
+{
+"id": "par-11-19-1",
+"q": "Chcę podpisywać umowy podpisem kwalifikowanym. Czy to ważne jak odręczny?",
+"dr": "dr-11",
+"situation": "dr-11/19"
+},
+{
+"id": "par-11-19-2",
+"q": "podpis kwalifikowany moc prawna",
+"dr": "dr-11",
+"situation": "dr-11/19"
+},
+{
+"id": "par-11-20-1",
+"q": "Influencer wrzucił mój wizerunek do reklamy bez pytania. Co mogę zrobić?",
+"dr": "dr-11",
+"situation": "dr-11/20"
+},
+{
+"id": "par-11-20-2",
+"q": "wizerunek w reklamie bez zgody influencer",
+"dr": "dr-11",
+"situation": "dr-11/20"
+},
+{
+"id": "par-11-21-1",
+"q": "Konkurent zarejestrował wzór identyczny z naszym produktem. Jak go unieważnić?",
+"dr": "dr-11",
+"situation": "dr-11/21"
+},
+{
+"id": "par-11-21-2",
+"q": "uniewaznienie wzoru przemyslowego",
+"dr": "dr-11",
+"situation": "dr-11/21"
+},
+{
+"id": "par-11-22-1",
+"q": "Duża platforma promuje swoje produkty wyżej w wynikach. Czy to narusza DMA?",
+"dr": "dr-11",
+"situation": "dr-11/22"
+},
+{
+"id": "par-11-22-2",
+"q": "dma faworyzowanie wlasnych produktow",
+"dr": "dr-11",
+"situation": "dr-11/22"
+},
+{
+"id": "par-11-23-1",
+"q": "Produkujemy urządzenia IoT. Jakie obowiązki daje CRA?",
+"dr": "dr-11",
+"situation": "dr-11/23"
+},
+{
+"id": "par-11-23-2",
+"q": "cyber resilience act obowiazki producenta iot",
+"dr": "dr-11",
+"situation": "dr-11/23"
+},
+{
+"id": "par-11-24-1",
+"q": "Musimy wystawiać faktury w KSeF. Od kiedy i jak?",
+"dr": "dr-11",
+"situation": "dr-11/24"
+},
+{
+"id": "par-11-24-2",
+"q": "ksef od kiedy obowiazek",
+"dr": "dr-11",
+"situation": "dr-11/24"
+},
+{
+"id": "par-11-25-1",
+"q": "Szkoła wrzuca zdjęcia dzieci na Facebooka. Czy potrzebuje zgody rodziców?",
+"dr": "dr-11",
+"situation": "dr-11/25"
+},
+{
+"id": "par-11-25-2",
+"q": "zdjecia uczniow na facebooku zgoda rodzicow",
+"dr": "dr-11",
+"situation": "dr-11/25"
+},
+{
+"id": "par-11-26-1",
+"q": "Klient chce przenieść swoje dane do konkurencji. Musimy mu to umożliwić?",
+"dr": "dr-11",
+"situation": "dr-11/26"
+},
+{
+"id": "par-11-26-2",
+"q": "prawo do przenoszenia danych",
+"dr": "dr-11",
+"situation": "dr-11/26"
+},
+{
+"id": "par-11-27-1",
+"q": "UODO ukarał nas za brak inspektora danych. Jak się odwołać?",
+"dr": "dr-11",
+"situation": "dr-11/27"
+},
+{
+"id": "par-11-27-2",
+"q": "kara uodo brak iod odwolanie",
+"dr": "dr-11",
+"situation": "dr-11/27"
+},
+{
+"id": "par-11-28-1",
+"q": "Fotograf chce pieniędzy za zdjęcie ze stocku na naszej stronie. Czy licencja nie wystarczała?",
+"dr": "dr-11",
+"situation": "dr-11/28"
+},
+{
+"id": "par-11-28-2",
+"q": "zdjecie ze stocku licencja zadanie zaplaty",
+"dr": "dr-11",
+"situation": "dr-11/28"
+},
+{
+"id": "par-11-29-1",
+"q": "Używam w programie bibliotek open source. Co muszę spełnić?",
+"dr": "dr-11",
+"situation": "dr-11/29"
+},
+{
+"id": "par-11-29-2",
+"q": "licencje open source obowiazki",
+"dr": "dr-11",
+"situation": "dr-11/29"
+},
+{
+"id": "par-11-30-1",
+"q": "Dziennikarz opublikował moje dane z publicznego rejestru. Mógł?",
+"dr": "dr-11",
+"situation": "dr-11/30"
+},
+{
+"id": "par-11-30-2",
+"q": "publikacja danych z rejestru publicznego dziennikarz",
+"dr": "dr-11",
+"situation": "dr-11/30"
+},
+{
+"id": "par-11-31-1",
+"q": "Urząd wdraża nowy system informatyczny. Jakie wymogi interoperacyjności obowiązują?",
+"dr": "dr-11",
+"situation": "dr-11/31"
+},
+{
+"id": "par-11-31-2",
+"q": "krajowe ramy interoperacyjnosci system urzedu",
+"dr": "dr-11",
+"situation": "dr-11/31"
+},
+{
+"id": "par-11-32-1",
+"q": "Nasz chatbot pisze teksty. Trzeba oznaczać, że to AI?",
+"dr": "dr-11",
+"situation": "dr-11/32"
+},
+{
+"id": "par-11-32-2",
+"q": "oznaczanie tresci wygenerowanych przez ai",
+"dr": "dr-11",
+"situation": "dr-11/32"
+},
+{
+"id": "par-11-33-1",
+"q": "Ktoś zajął domenę z nazwą naszej firmy. Jak ją odzyskać?",
+"dr": "dr-11",
+"situation": "dr-11/33"
+},
+{
+"id": "par-11-33-2",
+"q": "cybersquatting odzyskanie domeny",
+"dr": "dr-11",
+"situation": "dr-11/33"
+},
+{
+"id": "par-11-34-1",
+"q": "Pracownik wyniósł bazę klientów do konkurencji. Czy to naruszenie tajemnicy i RODO?",
+"dr": "dr-11",
+"situation": "dr-11/34"
+},
+{
+"id": "par-11-34-2",
+"q": "pracownik wyniosl baze klientow tajemnica przedsiebiorstwa",
+"dr": "dr-11",
+"situation": "dr-11/34"
+},
+{
+"id": "par-11-35-1",
+"q": "Chcemy trzymać dane w chmurze w USA. Na jakiej podstawie możemy je przekazać?",
+"dr": "dr-11",
+"situation": "dr-11/35"
+},
+{
+"id": "par-11-35-2",
+"q": "transfer danych do usa chmura podstawa",
+"dr": "dr-11",
+"situation": "dr-11/35"
+},
+{
+"id": "par-11-36-1",
+"q": "Autor piosenek chce tantiem za muzykę w moim lokalu. Muszę płacić ZAiKS-owi?",
+"dr": "dr-11",
+"situation": "dr-11/36"
+},
+{
+"id": "par-11-36-2",
+"q": "tantiemy za muzyke w lokalu ozz",
+"dr": "dr-11",
+"situation": "dr-11/36"
+},
+{
+"id": "par-12-01-1",
+"q": "Komornik ściągnął pieniądze od dłużnika i od miesięcy mi ich nie oddaje. Gdzie się poskarżyć?",
+"dr": "dr-12",
+"situation": "dr-12/01"
+},
+{
+"id": "par-12-01-2",
+"q": "komornik nie przekazuje wyegzekwowanych pieniedzy skarga",
+"dr": "dr-12",
+"situation": "dr-12/01"
+},
+{
+"id": "par-12-02-1",
+"q": "Mój adwokat zgubił papiery i przegapił termin. Mogę go zgłosić do rady adwokackiej?",
+"dr": "dr-12",
+"situation": "dr-12/02"
+},
+{
+"id": "par-12-02-2",
+"q": "skarga na adwokata przegapil termin",
+"dr": "dr-12",
+"situation": "dr-12/02"
+},
+{
+"id": "par-12-03-1",
+"q": "Radca prawny opowiedział o mojej sprawie komuś obcemu. Czy złamał tajemnicę?",
+"dr": "dr-12",
+"situation": "dr-12/03"
+},
+{
+"id": "par-12-03-2",
+"q": "radca prawny naruszyl tajemnice zawodowa",
+"dr": "dr-12",
+"situation": "dr-12/03"
+},
+{
+"id": "par-12-04-1",
+"q": "Notariusz wziął więcej niż maksymalna taksa. Jak to zakwestionować?",
+"dr": "dr-12",
+"situation": "dr-12/04"
+},
+{
+"id": "par-12-04-2",
+"q": "notariusz zawyzona taksa",
+"dr": "dr-12",
+"situation": "dr-12/04"
+},
+{
+"id": "par-12-05-1",
+"q": "Biegły napisał opinię z błędami i nie odnosi się do zarzutów. Jak dostać innego biegłego?",
+"dr": "dr-12",
+"situation": "dr-12/05"
+},
+{
+"id": "par-12-05-2",
+"q": "opinia bieglego bledy wniosek o innego bieglego",
+"dr": "dr-12",
+"situation": "dr-12/05"
+},
+{
+"id": "par-12-06-1",
+"q": "Sąd każe mi zapłacić dużą opłatę od pozwu. Mogę się z niej zwolnić?",
+"dr": "dr-12",
+"situation": "dr-12/06"
+},
+{
+"id": "par-12-06-2",
+"q": "zwolnienie od kosztow sadowych oplata od pozwu",
+"dr": "dr-12",
+"situation": "dr-12/06"
+},
+{
+"id": "par-12-07-1",
+"q": "Prokurator w mojej sprawie zna się z drugą stroną. Jak go wyłączyć?",
+"dr": "dr-12",
+"situation": "dr-12/07"
+},
+{
+"id": "par-12-07-2",
+"q": "wylaczenie prokuratora znajomy strony",
+"dr": "dr-12",
+"situation": "dr-12/07"
+},
+{
+"id": "par-12-08-1",
+"q": "Chcę iść na aplikację radcowską. Jak wygląda egzamin?",
+"dr": "dr-12",
+"situation": "dr-12/08"
+},
+{
+"id": "par-12-08-2",
+"q": "egzamin na aplikacje radcowska",
+"dr": "dr-12",
+"situation": "dr-12/08"
+},
+{
+"id": "par-12-09-1",
+"q": "Kurator sądowy nie przychodzi na umówione wizyty. Gdzie to zgłosić?",
+"dr": "dr-12",
+"situation": "dr-12/09"
+},
+{
+"id": "par-12-09-2",
+"q": "skarga na kuratora sadowego",
+"dr": "dr-12",
+"situation": "dr-12/09"
+},
+{
+"id": "par-12-10-1",
+"q": "Chcemy spróbować mediacji przed sądem. Jak to wygląda i ile kosztuje?",
+"dr": "dr-12",
+"situation": "dr-12/10"
+},
+{
+"id": "par-12-10-2",
+"q": "mediacja przed procesem koszty",
+"dr": "dr-12",
+"situation": "dr-12/10"
+},
+{
+"id": "par-12-11-1",
+"q": "Mamy w umowie sąd polubowny. Czy jego wyrok da się wyegzekwować?",
+"dr": "dr-12",
+"situation": "dr-12/11"
+},
+{
+"id": "par-12-11-2",
+"q": "wyrok sadu polubownego wykonalnosc",
+"dr": "dr-12",
+"situation": "dr-12/11"
+},
+{
+"id": "par-12-12-1",
+"q": "Referendarz wydał nakaz zapłaty z błędem. Co on w ogóle może?",
+"dr": "dr-12",
+"situation": "dr-12/12"
+},
+{
+"id": "par-12-12-2",
+"q": "kompetencje referendarza sadowego",
+"dr": "dr-12",
+"situation": "dr-12/12"
+},
+{
+"id": "par-12-13-1",
+"q": "Komornik policzył za dużo za egzekucję. Jak to podważyć?",
+"dr": "dr-12",
+"situation": "dr-12/13"
+},
+{
+"id": "par-12-13-2",
+"q": "zawyzona oplata egzekucyjna komornik",
+"dr": "dr-12",
+"situation": "dr-12/13"
+},
+{
+"id": "par-12-14-1",
+"q": "Rzecznik patentowy nie złożył wniosku na czas. Kto zapłaci za szkodę?",
+"dr": "dr-12",
+"situation": "dr-12/14"
+},
+{
+"id": "par-12-14-2",
+"q": "rzecznik patentowy przegapil termin odpowiedzialnosc",
+"dr": "dr-12",
+"situation": "dr-12/14"
+},
+{
+"id": "par-12-15-1",
+"q": "Doradca podatkowy źle rozliczył moją firmę. Mogę złożyć na niego skargę?",
+"dr": "dr-12",
+"situation": "dr-12/15"
+},
+{
+"id": "par-12-15-2",
+"q": "skarga na doradce podatkowego",
+"dr": "dr-12",
+"situation": "dr-12/15"
+},
+{
+"id": "par-12-16-1",
+"q": "Biegły rewident podpisał sprawozdanie z błędami. Co mu grozi?",
+"dr": "dr-12",
+"situation": "dr-12/16"
+},
+{
+"id": "par-12-16-2",
+"q": "bieglly rewident odpowiedzialnosc dyscyplinarna",
+"dr": "dr-12",
+"situation": "dr-12/16"
+},
+{
+"id": "par-12-17-1",
+"q": "Sędzia z mojej sprawy wypowiadał się o niej w mediach. Czy to przewinienie dyscyplinarne?",
+"dr": "dr-12",
+"situation": "dr-12/17"
+},
+{
+"id": "par-12-17-2",
+"q": "sedzia komentuje sprawe w mediach delikt dyscyplinarny",
+"dr": "dr-12",
+"situation": "dr-12/17"
+},
+{
+"id": "par-12-18-1",
+"q": "Pracowałem latami jako prawnik w firmie i chcę zostać adwokatem. Jakie są warunki?",
+"dr": "dr-12",
+"situation": "dr-12/18"
+},
+{
+"id": "par-12-18-2",
+"q": "wpis na liste adwokatow bez aplikacji",
+"dr": "dr-12",
+"situation": "dr-12/18"
+},
+{
+"id": "par-12-19-1",
+"q": "Komornik prowadzi egzekucję poza swoim rewirem. Może tak?",
+"dr": "dr-12",
+"situation": "dr-12/19"
+},
+{
+"id": "par-12-19-2",
+"q": "komornik egzekucja poza rewirem",
+"dr": "dr-12",
+"situation": "dr-12/19"
+},
+{
+"id": "par-12-20-1",
+"q": "Prokurator odmówił wszczęcia sprawy bez żadnych czynności. Kto go kontroluje?",
+"dr": "dr-12",
+"situation": "dr-12/20"
+},
+{
+"id": "par-12-20-2",
+"q": "nadzor nad prokuratorem odmowa wszczecia",
+"dr": "dr-12",
+"situation": "dr-12/20"
+},
+{
+"id": "par-12-21-1",
+"q": "Sprawa trafiła do złego sądu. Który sąd jest właściwy dla mojej miejscowości?",
+"dr": "dr-12",
+"situation": "dr-12/21"
+},
+{
+"id": "par-12-21-2",
+"q": "wlasciwosc miejscowa sadu dla miejscowosci",
+"dr": "dr-12",
+"situation": "dr-12/21"
+},
+{
+"id": "par-12-22-1",
+"q": "Kancelaria chce wyższej premii za sukces niż w umowie. Czy to etyczne?",
+"dr": "dr-12",
+"situation": "dr-12/22"
+},
+{
+"id": "par-12-22-2",
+"q": "success fee wyzsze niz w umowie etyka adwokacka",
+"dr": "dr-12",
+"situation": "dr-12/22"
+},
+{
+"id": "par-12-23-1",
+"q": "Notariusz nie chce sporządzić aktu. Jak się odwołać?",
+"dr": "dr-12",
+"situation": "dr-12/23"
+},
+{
+"id": "par-12-23-2",
+"q": "odmowa dokonania czynnosci notarialnej zazalenie",
+"dr": "dr-12",
+"situation": "dr-12/23"
+},
+{
+"id": "par-12-24-1",
+"q": "Wygrałem, a sąd przyznał tylko minimalne koszty zastępstwa. Mogę żądać więcej?",
+"dr": "dr-12",
+"situation": "dr-12/24"
+},
+{
+"id": "par-12-24-2",
+"q": "koszty zastepstwa procesowego ponad stawke minimalna",
+"dr": "dr-12",
+"situation": "dr-12/24"
+},
+{
+"id": "par-12-25-1",
+"q": "UOKiK prowadzi postępowanie przeciwko mojej firmie. Co może Prezes UOKiK?",
+"dr": "dr-12",
+"situation": "dr-12/25"
+},
+{
+"id": "par-12-25-2",
+"q": "postepowanie przed prezesem uokik uprawnienia",
+"dr": "dr-12",
+"situation": "dr-12/25"
+},
+{
+"id": "par-12-26-1",
+"q": "KNF ukarała towarzystwo funduszy. Jak się odwołać?",
+"dr": "dr-12",
+"situation": "dr-12/26"
+},
+{
+"id": "par-12-26-2",
+"q": "kara knf tfi odwolanie",
+"dr": "dr-12",
+"situation": "dr-12/26"
+},
+{
+"id": "par-12-27-1",
+"q": "Kto może wystawić zaświadczenie, że nie mogę stawić się w sądzie?",
+"dr": "dr-12",
+"situation": "dr-12/27"
+},
+{
+"id": "par-12-27-2",
+"q": "lekarz sadowy zaswiadczenie niemoznosc stawiennictwa",
+"dr": "dr-12",
+"situation": "dr-12/27"
+},
+{
+"id": "par-12-28-1",
+"q": "Moja sprawa sądowa trwa już cztery lata. Mogę złożyć skargę na przewlekłość?",
+"dr": "dr-12",
+"situation": "dr-12/28"
+},
+{
+"id": "par-12-28-2",
+"q": "skarga na przewleklosc postepowania sadowego",
+"dr": "dr-12",
+"situation": "dr-12/28"
+},
+{
+"id": "par-12-29-1",
+"q": "Prokuratura Krajowa zabrała sprawę z rejonówki. Na jakiej podstawie?",
+"dr": "dr-12",
+"situation": "dr-12/29"
+},
+{
+"id": "par-12-29-2",
+"q": "przejecie sprawy przez prokurature krajowa",
+"dr": "dr-12",
+"situation": "dr-12/29"
+},
+{
+"id": "par-12-30-1",
+"q": "Sąd wezwał mnie na mediację, a ja nie chcę. Muszę przyjść?",
+"dr": "dr-12",
+"situation": "dr-12/30"
+},
+{
+"id": "par-12-30-2",
+"q": "posiedzenie mediacyjne obowiazek stawiennictwa",
+"dr": "dr-12",
+"situation": "dr-12/30"
+},
+{
+"id": "par-12-31-1",
+"q": "Komornik mnie obrażał i groził w trakcie czynności. Może być ukarany dyscyplinarnie?",
+"dr": "dr-12",
+"situation": "dr-12/31"
+},
+{
+"id": "par-12-31-2",
+"q": "komornik obrazal grozil odpowiedzialnosc dyscyplinarna",
+"dr": "dr-12",
+"situation": "dr-12/31"
+},
+{
+"id": "par-12-32-1",
+"q": "Kancelaria wypowiedziała pełnomocnictwo tuż przed rozprawą. Jak długo muszą mnie jeszcze reprezentować?",
+"dr": "dr-12",
+"situation": "dr-12/32"
+},
+{
+"id": "par-12-32-2",
+"q": "wypowiedzenie pelnomocnictwa przez adwokata 2 tygodnie",
+"dr": "dr-12",
+"situation": "dr-12/32"
+},
+{
+"id": "par-12-33-1",
+"q": "Diagnosta wydał wynik bez uprawnień. Czym to grozi?",
+"dr": "dr-12",
+"situation": "dr-12/33"
+},
+{
+"id": "par-12-33-2",
+"q": "diagnosta laboratoryjny bez uprawnien konsekwencje",
+"dr": "dr-12",
+"situation": "dr-12/33"
+},
+{
+"id": "par-12-34-1",
+"q": "Chcę zostać komornikiem. Co muszę spełnić?",
+"dr": "dr-12",
+"situation": "dr-12/34"
+},
+{
+"id": "par-12-34-2",
+"q": "wymagania na komornika",
+"dr": "dr-12",
+"situation": "dr-12/34"
+},
+{
+"id": "par-12-35-1",
+"q": "Dostałem adwokata z urzędu, ale chcę innego. Mogę zmienić?",
+"dr": "dr-12",
+"situation": "dr-12/35"
+},
+{
+"id": "par-12-35-2",
+"q": "zmiana pelnomocnika z urzedu",
+"dr": "dr-12",
+"situation": "dr-12/35"
+},
+{
+"id": "par-12-36-1",
+"q": "Sąd aptekarski ukarał farmaceutę. Jak się odwołać?",
+"dr": "dr-12",
+"situation": "dr-12/36"
+},
+{
+"id": "par-12-36-2",
+"q": "kara sadu aptekarskiego odwolanie",
+"dr": "dr-12",
+"situation": "dr-12/36"
+},
+{
+"id": "par-13-01-1",
+"q": "Przy legitymowaniu policjant potraktował mnie paralizatorem. Czy miał prawo?",
+"dr": "dr-13",
+"situation": "dr-13/01"
+},
+{
+"id": "par-13-01-2",
+"q": "policjant uzyl paralizatora przy legitymowaniu",
+"dr": "dr-13",
+"situation": "dr-13/01"
+},
+{
+"id": "par-13-02-1",
+"q": "Wyrzucili mnie z policji po dyscyplinarce. Jak się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/02"
+},
+{
+"id": "par-13-02-2",
+"q": "zwolnienie ze sluzby w policji po postepowaniu dyscyplinarnym",
+"dr": "dr-13",
+"situation": "dr-13/02"
+},
+{
+"id": "par-13-03-1",
+"q": "Przyszła do mnie karta mobilizacyjna. Co muszę zrobić?",
+"dr": "dr-13",
+"situation": "dr-13/03"
+},
+{
+"id": "par-13-03-2",
+"q": "karta mobilizacyjna obowiazki",
+"dr": "dr-13",
+"situation": "dr-13/03"
+},
+{
+"id": "par-13-04-1",
+"q": "Zabrali mi poświadczenie bezpieczeństwa do informacji tajnych. Jak to zaskarżyć?",
+"dr": "dr-13",
+"situation": "dr-13/04"
+},
+{
+"id": "par-13-04-2",
+"q": "cofniecie poswiadczenia bezpieczenstwa odwolanie",
+"dr": "dr-13",
+"situation": "dr-13/04"
+},
+{
+"id": "par-13-05-1",
+"q": "Chcę mieć pozwolenie na broń sportową. Co trzeba spełnić?",
+"dr": "dr-13",
+"situation": "dr-13/05"
+},
+{
+"id": "par-13-05-2",
+"q": "pozwolenie na bron sportowa wymagania",
+"dr": "dr-13",
+"situation": "dr-13/05"
+},
+{
+"id": "par-13-06-1",
+"q": "Policja nie dała mi pozwolenia na broń przez zdrowie. Mogę się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/06"
+},
+{
+"id": "par-13-06-2",
+"q": "odmowa pozwolenia na bron stan zdrowia",
+"dr": "dr-13",
+"situation": "dr-13/06"
+},
+{
+"id": "par-13-07-1",
+"q": "Funkcjonariusza Straży Granicznej zwolniono w służbie przygotowawczej. Czy zgodnie z prawem?",
+"dr": "dr-13",
+"situation": "dr-13/07"
+},
+{
+"id": "par-13-07-2",
+"q": "zwolnienie funkcjonariusza sg w sluzbie przygotowawczej",
+"dr": "dr-13",
+"situation": "dr-13/07"
+},
+{
+"id": "par-13-08-1",
+"q": "Wydaje mi się, że służby mnie podsłuchują. Jak to działa i kto to kontroluje?",
+"dr": "dr-13",
+"situation": "dr-13/08"
+},
+{
+"id": "par-13-08-2",
+"q": "podsluch kontrola operacyjna zgoda sadu",
+"dr": "dr-13",
+"situation": "dr-13/08"
+},
+{
+"id": "par-13-09-1",
+"q": "Operator dał policji moje bilingi. Na jakiej podstawie?",
+"dr": "dr-13",
+"situation": "dr-13/09"
+},
+{
+"id": "par-13-09-2",
+"q": "udostepnienie bilingow policji podstawa",
+"dr": "dr-13",
+"situation": "dr-13/09"
+},
+{
+"id": "par-13-10-1",
+"q": "Strażak ochotnik miał wypadek w czasie akcji. Co mu przysługuje?",
+"dr": "dr-13",
+"situation": "dr-13/10"
+},
+{
+"id": "par-13-10-2",
+"q": "wypadek strazaka ochotnika swiadczenia",
+"dr": "dr-13",
+"situation": "dr-13/10"
+},
+{
+"id": "par-13-11-1",
+"q": "Komendant straży pożarnej kazał nam usunąć nieprawidłowości ppoż. Jak się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/11"
+},
+{
+"id": "par-13-11-2",
+"q": "decyzja komendanta psp nieprawidlowosci ppoz odwolanie",
+"dr": "dr-13",
+"situation": "dr-13/11"
+},
+{
+"id": "par-13-12-1",
+"q": "Żołnierz zawodowy chce odejść przed końcem kontraktu. Jak to wygląda?",
+"dr": "dr-13",
+"situation": "dr-13/12"
+},
+{
+"id": "par-13-12-2",
+"q": "zolnierz zawodowy odejscie przed koncem kontraktu",
+"dr": "dr-13",
+"situation": "dr-13/12"
+},
+{
+"id": "par-13-13-1",
+"q": "Wojsko wzięło mój samochód na ćwiczenia. Należy mi się odszkodowanie?",
+"dr": "dr-13",
+"situation": "dr-13/13"
+},
+{
+"id": "par-13-13-2",
+"q": "swiadczenia na rzecz obrony samochod odszkodowanie",
+"dr": "dr-13",
+"situation": "dr-13/13"
+},
+{
+"id": "par-13-14-1",
+"q": "Powołali mnie na ćwiczenia wojskowe, a jestem na studiach. Mogę to przesunąć?",
+"dr": "dr-13",
+"situation": "dr-13/14"
+},
+{
+"id": "par-13-14-2",
+"q": "cwiczenia wojskowe student odroczenie",
+"dr": "dr-13",
+"situation": "dr-13/14"
+},
+{
+"id": "par-13-15-1",
+"q": "CBA kontroluje oświadczenia majątkowe w naszym urzędzie. Co może CBA?",
+"dr": "dr-13",
+"situation": "dr-13/15"
+},
+{
+"id": "par-13-15-2",
+"q": "kontrola cba oswiadczenia majatkowe uprawnienia",
+"dr": "dr-13",
+"situation": "dr-13/15"
+},
+{
+"id": "par-13-16-1",
+"q": "ABW zatrzymała kogoś podejrzanego o szpiegostwo. Jakie ABW ma uprawnienia?",
+"dr": "dr-13",
+"situation": "dr-13/16"
+},
+{
+"id": "par-13-16-2",
+"q": "kompetencje abw szpiegostwo",
+"dr": "dr-13",
+"situation": "dr-13/16"
+},
+{
+"id": "par-13-17-1",
+"q": "Policjant przesadził przy zatrzymaniu. Gdzie złożyć skargę?",
+"dr": "dr-13",
+"situation": "dr-13/17"
+},
+{
+"id": "par-13-17-2",
+"q": "skarga na policjanta przekroczenie uprawnien",
+"dr": "dr-13",
+"situation": "dr-13/17"
+},
+{
+"id": "par-13-18-1",
+"q": "Dokument w urzędzie ma klauzulę zastrzeżone. Kto może go zobaczyć?",
+"dr": "dr-13",
+"situation": "dr-13/18"
+},
+{
+"id": "par-13-18-2",
+"q": "klauzula zastrzezone dostep do dokumentu",
+"dr": "dr-13",
+"situation": "dr-13/18"
+},
+{
+"id": "par-13-19-1",
+"q": "Firma chce robić kontrakt dla wojska z dostępem do tajemnic. Potrzebne świadectwo bezpieczeństwa przemysłowego?",
+"dr": "dr-13",
+"situation": "dr-13/19"
+},
+{
+"id": "par-13-19-2",
+"q": "swiadectwo bezpieczenstwa przemyslowego kontrakt wojskowy",
+"dr": "dr-13",
+"situation": "dr-13/19"
+},
+{
+"id": "par-13-20-1",
+"q": "Nasza gmina buduje schron. Co wynika z ustawy o ochronie ludności?",
+"dr": "dr-13",
+"situation": "dr-13/20"
+},
+{
+"id": "par-13-20-2",
+"q": "ochrona ludnosci schron obowiazki gminy",
+"dr": "dr-13",
+"situation": "dr-13/20"
+},
+{
+"id": "par-13-21-1",
+"q": "Żandarmeria przesłuchała mnie, choć jestem cywilem. Mogła?",
+"dr": "dr-13",
+"situation": "dr-13/21"
+},
+{
+"id": "par-13-21-2",
+"q": "zandarmeria wojskowa przesluchanie cywila wlasciwosc",
+"dr": "dr-13",
+"situation": "dr-13/21"
+},
+{
+"id": "par-13-22-1",
+"q": "Po odbyciu kary osobę z zaburzeniami psychicznymi umieszczono w ośrodku. Na jakiej podstawie?",
+"dr": "dr-13",
+"situation": "dr-13/22"
+},
+{
+"id": "par-13-22-2",
+"q": "osrodek zapobiegania zachowaniom dyssocjalnym podstawy",
+"dr": "dr-13",
+"situation": "dr-13/22"
+},
+{
+"id": "par-13-23-1",
+"q": "Funkcjonariusz SOP nie wpuścił mnie do budynku rządowego. Co mu wolno?",
+"dr": "dr-13",
+"situation": "dr-13/23"
+},
+{
+"id": "par-13-23-2",
+"q": "uprawnienia sop odmowa wejscia",
+"dr": "dr-13",
+"situation": "dr-13/23"
+},
+{
+"id": "par-13-24-1",
+"q": "Policjant nie dostał nagrody rocznej po zmianie szefa. Jak dochodzić?",
+"dr": "dr-13",
+"situation": "dr-13/24"
+},
+{
+"id": "par-13-24-2",
+"q": "nagroda roczna policjanta jak dochodzic",
+"dr": "dr-13",
+"situation": "dr-13/24"
+},
+{
+"id": "par-13-25-1",
+"q": "Chcemy, żeby nasi ochroniarze nosili broń. Co trzeba spełnić?",
+"dr": "dr-13",
+"situation": "dr-13/25"
+},
+{
+"id": "par-13-25-2",
+"q": "firma ochroniarska bron pracownikow wymagania",
+"dr": "dr-13",
+"situation": "dr-13/25"
+},
+{
+"id": "par-13-26-1",
+"q": "SKW zrobiła postępowanie sprawdzające wobec oficera. Jak się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/26"
+},
+{
+"id": "par-13-26-2",
+"q": "postepowanie sprawdzajace skw odwolanie",
+"dr": "dr-13",
+"situation": "dr-13/26"
+},
+{
+"id": "par-13-27-1",
+"q": "Policja zabrała mi dowód rejestracyjny przy kontroli. Na jakiej podstawie?",
+"dr": "dr-13",
+"situation": "dr-13/27"
+},
+{
+"id": "par-13-27-2",
+"q": "zatrzymanie dowodu rejestracyjnego podstawa",
+"dr": "dr-13",
+"situation": "dr-13/27"
+},
+{
+"id": "par-13-28-1",
+"q": "Kandydat do policji oblał test psychologiczny. Może się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/28"
+},
+{
+"id": "par-13-28-2",
+"q": "test psychologiczny kandydat do policji odwolanie",
+"dr": "dr-13",
+"situation": "dr-13/28"
+},
+{
+"id": "par-13-29-1",
+"q": "Policja mnie wylegitymowała i nie powiedziała dlaczego. Muszą podać powód?",
+"dr": "dr-13",
+"situation": "dr-13/29"
+},
+{
+"id": "par-13-29-2",
+"q": "legitymowanie bez podania przyczyny",
+"dr": "dr-13",
+"situation": "dr-13/29"
+},
+{
+"id": "par-13-30-1",
+"q": "Strażaka przeniesiono do innej jednostki wbrew jego woli. Może się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/30"
+},
+{
+"id": "par-13-30-2",
+"q": "przeniesienie strazaka psp wbrew woli",
+"dr": "dr-13",
+"situation": "dr-13/30"
+},
+{
+"id": "par-13-31-1",
+"q": "Kupiłem replikę broni i chcę ją wozić. Potrzebne zezwolenie?",
+"dr": "dr-13",
+"situation": "dr-13/31"
+},
+{
+"id": "par-13-31-2",
+"q": "replika broni przewoz zezwolenie",
+"dr": "dr-13",
+"situation": "dr-13/31"
+},
+{
+"id": "par-13-32-1",
+"q": "Wojewoda ogłosił alarm i ewakuację w naszej miejscowości. Co muszę zrobić?",
+"dr": "dr-13",
+"situation": "dr-13/32"
+},
+{
+"id": "par-13-32-2",
+"q": "ewakuacja alarm obowiazki mieszkancow",
+"dr": "dr-13",
+"situation": "dr-13/32"
+},
+{
+"id": "par-13-33-1",
+"q": "Kandydat do WOT był karany. Czy go przyjmą?",
+"dr": "dr-13",
+"situation": "dr-13/33"
+},
+{
+"id": "par-13-33-2",
+"q": "wot kandydat karalnosc przyjecie",
+"dr": "dr-13",
+"situation": "dr-13/33"
+},
+{
+"id": "par-13-34-1",
+"q": "CBA złamało procedury przy prowokacji. Czy dowód z niej jest ważny?",
+"dr": "dr-13",
+"situation": "dr-13/34"
+},
+{
+"id": "par-13-34-2",
+"q": "prowokacja cba naruszenie procedur dowod",
+"dr": "dr-13",
+"situation": "dr-13/34"
+},
+{
+"id": "par-13-35-1",
+"q": "Emerytowanemu policjantowi obcięli emeryturę ustawą dezubekizacyjną. Jak się odwołać?",
+"dr": "dr-13",
+"situation": "dr-13/35"
+},
+{
+"id": "par-13-35-2",
+"q": "ustawa dezubekizacyjna emerytura policjanta odwolanie",
+"dr": "dr-13",
+"situation": "dr-13/35"
+},
+{
+"id": "par-13-36-1",
+"q": "Na lotnisku zabrali mi gaz pieprzowy. Jakie są przepisy?",
+"dr": "dr-13",
+"situation": "dr-13/36"
+},
+{
+"id": "par-13-36-2",
+"q": "gaz pieprzowy w samolocie przepisy",
+"dr": "dr-13",
+"situation": "dr-13/36"
+},
+{
+"id": "par-14-01-1",
+"q": "Uważam, że polski sąd nie dał mi uczciwego procesu. Mogę iść do Strasburga?",
+"dr": "dr-14",
+"situation": "dr-14/01"
+},
+{
+"id": "par-14-01-2",
+"q": "skarga do etpc prawo do rzetelnego procesu",
+"dr": "dr-14",
+"situation": "dr-14/01"
+},
+{
+"id": "par-14-02-1",
+"q": "Niemiecki sąd zasądził ode mnie pieniądze. Czy to wyegzekwują w Polsce?",
+"dr": "dr-14",
+"situation": "dr-14/02"
+},
+{
+"id": "par-14-02-2",
+"q": "wykonanie wyroku niemieckiego sadu w polsce",
+"dr": "dr-14",
+"situation": "dr-14/02"
+},
+{
+"id": "par-14-03-1",
+"q": "Mąż zabrał dziecko do Holandii bez mojej zgody. Jak je odzyskać?",
+"dr": "dr-14",
+"situation": "dr-14/03"
+},
+{
+"id": "par-14-03-2",
+"q": "uprowadzenie dziecka do holandii konwencja haska",
+"dr": "dr-14",
+"situation": "dr-14/03"
+},
+{
+"id": "par-14-04-1",
+"q": "Ojciec dziecka mieszka w Irlandii i nie płaci alimentów. Jak je ściągnąć?",
+"dr": "dr-14",
+"situation": "dr-14/04"
+},
+{
+"id": "par-14-04-2",
+"q": "egzekucja alimentow z irlandii",
+"dr": "dr-14",
+"situation": "dr-14/04"
+},
+{
+"id": "par-14-05-1",
+"q": "Ciocia mieszkała we Francji i tam zostawiła majątek. Według jakiego prawa dziedziczymy?",
+"dr": "dr-14",
+"situation": "dr-14/05"
+},
+{
+"id": "par-14-05-2",
+"q": "spadek po ciotce we francji prawo wlasciwe",
+"dr": "dr-14",
+"situation": "dr-14/05"
+},
+{
+"id": "par-14-06-1",
+"q": "Mam umowę z włoską firmą, nie wybraliśmy prawa. Które obowiązuje?",
+"dr": "dr-14",
+"situation": "dr-14/06"
+},
+{
+"id": "par-14-06-2",
+"q": "umowa z firma z wloch prawo wlasciwe rzym i",
+"dr": "dr-14",
+"situation": "dr-14/06"
+},
+{
+"id": "par-14-07-1",
+"q": "Miałem stłuczkę w Czechach z Austriakiem. Według jakiego prawa odszkodowanie?",
+"dr": "dr-14",
+"situation": "dr-14/07"
+},
+{
+"id": "par-14-07-2",
+"q": "wypadek w czechach prawo wlasciwe odszkodowanie",
+"dr": "dr-14",
+"situation": "dr-14/07"
+},
+{
+"id": "par-14-08-1",
+"q": "Polski przepis jest sprzeczny z unijną dyrektywą. Mogę się na nią powołać?",
+"dr": "dr-14",
+"situation": "dr-14/08"
+},
+{
+"id": "par-14-08-2",
+"q": "bezposredni skutek dyrektywy",
+"dr": "dr-14",
+"situation": "dr-14/08"
+},
+{
+"id": "par-14-09-1",
+"q": "Sąd nie chce zadać pytania do TSUE. Kiedy musi?",
+"dr": "dr-14",
+"situation": "dr-14/09"
+},
+{
+"id": "par-14-09-2",
+"q": "obowiazek zadania pytania prejudycjalnego",
+"dr": "dr-14",
+"situation": "dr-14/09"
+},
+{
+"id": "par-14-10-1",
+"q": "Państwo w mojej sprawie złamało Kartę Praw Podstawowych. Jak się na nią powołać?",
+"dr": "dr-14",
+"situation": "dr-14/10"
+},
+{
+"id": "par-14-10-2",
+"q": "karta praw podstawowych ue powolanie",
+"dr": "dr-14",
+"situation": "dr-14/10"
+},
+{
+"id": "par-14-11-1",
+"q": "Biorę ślub z Amerykaninem w Polsce. Które prawo się stosuje?",
+"dr": "dr-14",
+"situation": "dr-14/11"
+},
+{
+"id": "par-14-11-2",
+"q": "slub z obywatelem usa w polsce prawo wlasciwe",
+"dr": "dr-14",
+"situation": "dr-14/11"
+},
+{
+"id": "par-14-12-1",
+"q": "Jesteśmy Polakami, mieszkamy w Hiszpanii i się rozwodzimy. Który sąd?",
+"dr": "dr-14",
+"situation": "dr-14/12"
+},
+{
+"id": "par-14-12-2",
+"q": "rozwod polakow mieszkajacych w hiszpanii jurysdykcja",
+"dr": "dr-14",
+"situation": "dr-14/12"
+},
+{
+"id": "par-14-13-1",
+"q": "Zagraniczny inwestor chce kupić strategiczną polską spółkę. Potrzebna zgoda?",
+"dr": "dr-14",
+"situation": "dr-14/13"
+},
+{
+"id": "par-14-13-2",
+"q": "kontrola inwestycji zagranicznych zgoda",
+"dr": "dr-14",
+"situation": "dr-14/13"
+},
+{
+"id": "par-14-14-1",
+"q": "Inwestor z zagranicy chce pozwać Polskę do arbitrażu. Czy BIT na to pozwala?",
+"dr": "dr-14",
+"situation": "dr-14/14"
+},
+{
+"id": "par-14-14-2",
+"q": "arbitraz inwestycyjny bit przeciwko polsce",
+"dr": "dr-14",
+"situation": "dr-14/14"
+},
+{
+"id": "par-14-15-1",
+"q": "Dyplomata spowodował wypadek i zasłania się immunitetem. Da się go pociągnąć do odpowiedzialności?",
+"dr": "dr-14",
+"situation": "dr-14/15"
+},
+{
+"id": "par-14-15-2",
+"q": "immunitet dyplomatyczny wypadek",
+"dr": "dr-14",
+"situation": "dr-14/15"
+},
+{
+"id": "par-14-16-1",
+"q": "Konsul nie chciał mi pomóc za granicą. Co powinien był zrobić?",
+"dr": "dr-14",
+"situation": "dr-14/16"
+},
+{
+"id": "par-14-16-2",
+"q": "obowiazki konsula pomoc za granica",
+"dr": "dr-14",
+"situation": "dr-14/16"
+},
+{
+"id": "par-14-17-1",
+"q": "Uchodźca z Afganistanu powołuje się na zakaz odsyłania. Jak chroni go konwencja genewska?",
+"dr": "dr-14",
+"situation": "dr-14/17"
+},
+{
+"id": "par-14-17-2",
+"q": "non refoulement konwencja genewska",
+"dr": "dr-14",
+"situation": "dr-14/17"
+},
+{
+"id": "par-14-18-1",
+"q": "Mieszkam w strefie małego ruchu granicznego z Ukrainą. Ile mogę być po drugiej stronie?",
+"dr": "dr-14",
+"situation": "dr-14/18"
+},
+{
+"id": "par-14-18-2",
+"q": "maly ruch graniczny ukraina jak dlugo",
+"dr": "dr-14",
+"situation": "dr-14/18"
+},
+{
+"id": "par-14-19-1",
+"q": "Wojska NATO zrobiły szkodę w naszej miejscowości. Kto za to zapłaci?",
+"dr": "dr-14",
+"situation": "dr-14/19"
+},
+{
+"id": "par-14-19-2",
+"q": "szkoda wyrzadzona przez wojska nato sofa",
+"dr": "dr-14",
+"situation": "dr-14/19"
+},
+{
+"id": "par-14-20-1",
+"q": "Jako osoba z niepełnosprawnością czuję, że łamane są moje prawa. Mogę powołać się na konwencję ONZ?",
+"dr": "dr-14",
+"situation": "dr-14/20"
+},
+{
+"id": "par-14-20-2",
+"q": "konwencja onz o prawach osob niepelnosprawnych",
+"dr": "dr-14",
+"situation": "dr-14/20"
+},
+{
+"id": "par-14-21-1",
+"q": "W więzieniu nie pozwolono mi praktykować religii. Czy pakt praw obywatelskich mnie chroni?",
+"dr": "dr-14",
+"situation": "dr-14/21"
+},
+{
+"id": "par-14-21-2",
+"q": "wolnosc wyznania w wiezieniu pakt praw obywatelskich",
+"dr": "dr-14",
+"situation": "dr-14/21"
+},
+{
+"id": "par-14-22-1",
+"q": "Komisja Europejska wszczęła postępowanie przeciw Polsce. Jak to przebiega?",
+"dr": "dr-14",
+"situation": "dr-14/22"
+},
+{
+"id": "par-14-22-2",
+"q": "skarga komisji o naruszenie traktatow",
+"dr": "dr-14",
+"situation": "dr-14/22"
+},
+{
+"id": "par-14-23-1",
+"q": "Chcę odszkodowania od państwa za złamanie prawa UE. Na jakich zasadach?",
+"dr": "dr-14",
+"situation": "dr-14/23"
+},
+{
+"id": "par-14-23-2",
+"q": "odpowiedzialnosc panstwa za naruszenie prawa ue",
+"dr": "dr-14",
+"situation": "dr-14/23"
+},
+{
+"id": "par-14-24-1",
+"q": "Belgijski sąd wydał nakaz zapłaty, chcę go wykonać w Polsce. Potrzebne exequatur?",
+"dr": "dr-14",
+"situation": "dr-14/24"
+},
+{
+"id": "par-14-24-2",
+"q": "europejski nakaz zaplaty belgia wykonanie exequatur",
+"dr": "dr-14",
+"situation": "dr-14/24"
+},
+{
+"id": "par-14-25-1",
+"q": "Dziecko mieszka z mamą w Szwecji, ja w Polsce. Który sąd ustali kontakty?",
+"dr": "dr-14",
+"situation": "dr-14/25"
+},
+{
+"id": "par-14-25-2",
+"q": "kontakty z dzieckiem w szwecji jurysdykcja",
+"dr": "dr-14",
+"situation": "dr-14/25"
+},
+{
+"id": "par-14-26-1",
+"q": "Pracownik delegowany do Francji ma polską umowę. Jakie prawo pracy go obowiązuje?",
+"dr": "dr-14",
+"situation": "dr-14/26"
+},
+{
+"id": "par-14-26-2",
+"q": "pracownik delegowany do francji prawo wlasciwe",
+"dr": "dr-14",
+"situation": "dr-14/26"
+},
+{
+"id": "par-14-27-1",
+"q": "Kupiłem mieszkanie w Hiszpanii umową podpisaną w Polsce. Jakie prawo reguluje własność?",
+"dr": "dr-14",
+"situation": "dr-14/27"
+},
+{
+"id": "par-14-27-2",
+"q": "nieruchomosc w hiszpanii umowa w polsce prawo rzeczowe",
+"dr": "dr-14",
+"situation": "dr-14/27"
+},
+{
+"id": "par-14-28-1",
+"q": "Wygrałem w Strasburgu. Mogę wznowić sprawę w Polsce?",
+"dr": "dr-14",
+"situation": "dr-14/28"
+},
+{
+"id": "par-14-28-2",
+"q": "wznowienie postepowania po wyroku etpc",
+"dr": "dr-14",
+"situation": "dr-14/28"
+},
+{
+"id": "par-14-29-1",
+"q": "Polska nie wdrożyła dyrektywy na czas. Co z tego wynika?",
+"dr": "dr-14",
+"situation": "dr-14/29"
+},
+{
+"id": "par-14-29-2",
+"q": "niewdrozenie dyrektywy w terminie skutki",
+"dr": "dr-14",
+"situation": "dr-14/29"
+},
+{
+"id": "par-14-30-1",
+"q": "Brytyjska firma wygrała z nami w Londynie. Czy po brexicie Polska uzna wyrok?",
+"dr": "dr-14",
+"situation": "dr-14/30"
+},
+{
+"id": "par-14-30-2",
+"q": "uznanie wyroku sadu w londynie po brexicie",
+"dr": "dr-14",
+"situation": "dr-14/30"
+},
+{
+"id": "par-14-31-1",
+"q": "Białorusin chce wjechać na podstawie MRG. Czy ta umowa jeszcze działa?",
+"dr": "dr-14",
+"situation": "dr-14/31"
+},
+{
+"id": "par-14-31-2",
+"q": "mrg bialorus czy obowiazuje",
+"dr": "dr-14",
+"situation": "dr-14/31"
+},
+{
+"id": "par-14-32-1",
+"q": "Zatrzymali mnie w Niemczech na ENA. Jak wygląda przekazanie?",
+"dr": "dr-14",
+"situation": "dr-14/32"
+},
+{
+"id": "par-14-32-2",
+"q": "europejski nakaz aresztowania przekazanie",
+"dr": "dr-14",
+"situation": "dr-14/32"
+},
+{
+"id": "par-14-33-1",
+"q": "Szkoła ogranicza mojemu dziecku prawo do nauki. Czy chroni mnie pakt praw gospodarczych?",
+"dr": "dr-14",
+"situation": "dr-14/33"
+},
+{
+"id": "par-14-33-2",
+"q": "prawo do nauki pakt praw gospodarczych spolecznych",
+"dr": "dr-14",
+"situation": "dr-14/33"
+},
+{
+"id": "par-14-34-1",
+"q": "Mój bliski jest obywatelem UE i chcę z nim mieszkać w Polsce. Jakie mam prawo pobytu?",
+"dr": "dr-14",
+"situation": "dr-14/34"
+},
+{
+"id": "par-14-34-2",
+"q": "prawo pobytu czlonka rodziny obywatela ue",
+"dr": "dr-14",
+"situation": "dr-14/34"
+},
+{
+"id": "par-14-35-1",
+"q": "Sąd orzekł na podstawie ustawy sprzecznej z traktatem. Czy prawo UE jest ważniejsze?",
+"dr": "dr-14",
+"situation": "dr-14/35"
+},
+{
+"id": "par-14-35-2",
+"q": "pierwszenstwo prawa ue przed ustawa",
+"dr": "dr-14",
+"situation": "dr-14/35"
+},
+{
+"id": "par-14-36-1",
+"q": "Eksportujemy do Kanady. Jak działa umowa handlowa UE–Kanada?",
+"dr": "dr-14",
+"situation": "dr-14/36"
+},
+{
+"id": "par-14-36-2",
+"q": "ceta eksport do kanady",
+"dr": "dr-14",
+"situation": "dr-14/36"
+},
+{
+"id": "par-15-01-1",
+"q": "Wprowadzamy w spółce system compliance według ISO 37301. Od czego zacząć?",
+"dr": "dr-15",
+"situation": "dr-15/01"
+},
+{
+"id": "par-15-01-2",
+"q": "wdrozenie iso 37301 od czego zaczac",
+"dr": "dr-15",
+"situation": "dr-15/01"
+},
+{
+"id": "par-15-02-1",
+"q": "Chcemy certyfikat ISO 37001 antykorupcyjny. Czego wymaga norma?",
+"dr": "dr-15",
+"situation": "dr-15/02"
+},
+{
+"id": "par-15-02-2",
+"q": "iso 37001 wymagania certyfikat",
+"dr": "dr-15",
+"situation": "dr-15/02"
+},
+{
+"id": "par-15-03-1",
+"q": "Software house wdraża ISO 27001. Jakie zabezpieczenia trzeba mieć?",
+"dr": "dr-15",
+"situation": "dr-15/03"
+},
+{
+"id": "par-15-03-2",
+"q": "iso 27001 zabezpieczenia wymagane",
+"dr": "dr-15",
+"situation": "dr-15/03"
+},
+{
+"id": "par-15-04-1",
+"q": "Rozwijamy AI i chcemy certyfikatu ISO 42001. Co obejmuje?",
+"dr": "dr-15",
+"situation": "dr-15/04"
+},
+{
+"id": "par-15-04-2",
+"q": "iso 42001 zakres normy",
+"dr": "dr-15",
+"situation": "dr-15/04"
+},
+{
+"id": "par-15-05-1",
+"q": "Zarząd chce kodeksu etyki i zasad przyjmowania prezentów. Co tam wpisać?",
+"dr": "dr-15",
+"situation": "dr-15/05"
+},
+{
+"id": "par-15-05-2",
+"q": "kodeks etyki polityka prezentow zawartosc",
+"dr": "dr-15",
+"situation": "dr-15/05"
+},
+{
+"id": "par-15-06-1",
+"q": "Bank musi zarządzać ryzykiem ICT pod DORA. Jak zorganizować compliance?",
+"dr": "dr-15",
+"situation": "dr-15/06"
+},
+{
+"id": "par-15-06-2",
+"q": "dora funkcja compliance bank",
+"dr": "dr-15",
+"situation": "dr-15/06"
+},
+{
+"id": "par-15-07-1",
+"q": "Nasz e-sklep ma spełniać wymogi dostępności od 2025. Co musimy zrobić?",
+"dr": "dr-15",
+"situation": "dr-15/07"
+},
+{
+"id": "par-15-07-2",
+"q": "europejski akt o dostepnosci sklep internetowy",
+"dr": "dr-15",
+"situation": "dr-15/07"
+},
+{
+"id": "par-15-08-1",
+"q": "Burmistrz siedzi w zarządzie prywatnej spółki. Czy to nie łamie ustawy antykorupcyjnej?",
+"dr": "dr-15",
+"situation": "dr-15/08"
+},
+{
+"id": "par-15-08-2",
+"q": "burmistrz w zarzadzie spolki ustawa antykorupcyjna",
+"dr": "dr-15",
+"situation": "dr-15/08"
+},
+{
+"id": "par-15-09-1",
+"q": "Audyt wykrył konflikt interesów u szefa zakupów. Jak to wyjaśnić wewnętrznie?",
+"dr": "dr-15",
+"situation": "dr-15/09"
+},
+{
+"id": "par-15-09-2",
+"q": "konflikt interesow postepowanie wyjasniajace",
+"dr": "dr-15",
+"situation": "dr-15/09"
+},
+{
+"id": "par-15-10-1",
+"q": "Chcemy sprawdzić zgodność naszych dostawców. Jak ocenić ryzyko kontrahentów?",
+"dr": "dr-15",
+"situation": "dr-15/10"
+},
+{
+"id": "par-15-10-2",
+"q": "audyt dostawcow ocena ryzyka kontrahentow",
+"dr": "dr-15",
+"situation": "dr-15/10"
+},
+{
+"id": "par-15-11-1",
+"q": "Spółka giełdowa wprowadza ład korporacyjny. Jakie dobre praktyki obowiązują?",
+"dr": "dr-15",
+"situation": "dr-15/11"
+},
+{
+"id": "par-15-11-2",
+"q": "dobre praktyki spolek gpw",
+"dr": "dr-15",
+"situation": "dr-15/11"
+},
+{
+"id": "par-15-12-1",
+"q": "Musimy raportować ESG. Jakie są obowiązki?",
+"dr": "dr-15",
+"situation": "dr-15/12"
+},
+{
+"id": "par-15-12-2",
+"q": "raportowanie esg csrd obowiazki",
+"dr": "dr-15",
+"situation": "dr-15/12"
+},
+{
+"id": "par-15-13-1",
+"q": "Szykujemy się do audytu certyfikującego. Jak przygotować dokumenty?",
+"dr": "dr-15",
+"situation": "dr-15/13"
+},
+{
+"id": "par-15-13-2",
+"q": "przygotowanie dokumentacji do audytu certyfikujacego",
+"dr": "dr-15",
+"situation": "dr-15/13"
+},
+{
+"id": "par-15-14-1",
+"q": "Compliance chce rejestru ryzyk prawnych. Jak go zbudować?",
+"dr": "dr-15",
+"situation": "dr-15/14"
+},
+{
+"id": "par-15-14-2",
+"q": "rejestr ryzyk prawnych jak zbudowac",
+"dr": "dr-15",
+"situation": "dr-15/14"
+},
+{
+"id": "par-15-15-1",
+"q": "Uczelnia ma obowiązki compliance wobec wykładowców. Jakie procedury wprowadzić?",
+"dr": "dr-15",
+"situation": "dr-15/15"
+},
+{
+"id": "par-15-15-2",
+"q": "compliance na uczelni procedury",
+"dr": "dr-15",
+"situation": "dr-15/15"
+},
+{
+"id": "par-15-16-1",
+"q": "Musimy wyznaczyć osobę od AML w strukturze. Jak zorganizować nadzór?",
+"dr": "dr-15",
+"situation": "dr-15/16"
+},
+{
+"id": "par-15-16-2",
+"q": "osoba odpowiedzialna za aml nadzor wewnetrzny",
+"dr": "dr-15",
+"situation": "dr-15/16"
+},
+{
+"id": "par-15-17-1",
+"q": "Robimy szkolenia z etyki. Jak wykazać, że działają?",
+"dr": "dr-15",
+"situation": "dr-15/17"
+},
+{
+"id": "par-15-17-2",
+"q": "skutecznosc szkolen z etyki dokumentowanie",
+"dr": "dr-15",
+"situation": "dr-15/17"
+},
+{
+"id": "par-15-18-1",
+"q": "Prezes dostał od kontrahenta drogi prezent. Jak to ocenić?",
+"dr": "dr-15",
+"situation": "dr-15/18"
+},
+{
+"id": "par-15-18-2",
+"q": "drogi prezent od kontrahenta polityka antykorupcyjna",
+"dr": "dr-15",
+"situation": "dr-15/18"
+},
+{
+"id": "par-15-19-1",
+"q": "Rada nadzorcza chce ocenić kontrolę wewnętrzną. Według jakich standardów?",
+"dr": "dr-15",
+"situation": "dr-15/19"
+},
+{
+"id": "par-15-19-2",
+"q": "ocena skutecznosci kontroli wewnetrznej standardy",
+"dr": "dr-15",
+"situation": "dr-15/19"
+},
+{
+"id": "par-15-20-1",
+"q": "Firma zbrojeniowa realizuje zamówienia dla obronności. Jakie wymogi compliance?",
+"dr": "dr-15",
+"situation": "dr-15/20"
+},
+{
+"id": "par-15-20-2",
+"q": "compliance przemysl zbrojeniowy wymogi",
+"dr": "dr-15",
+"situation": "dr-15/20"
+},
+{
+"id": "par-15-21-1",
+"q": "Chcemy zatrudnić Chief Compliance Officera. Jakie kompetencje powinien mieć?",
+"dr": "dr-15",
+"situation": "dr-15/21"
+},
+{
+"id": "par-15-21-2",
+"q": "chief compliance officer kompetencje",
+"dr": "dr-15",
+"situation": "dr-15/21"
+},
+{
+"id": "par-15-22-1",
+"q": "Audytor wykazał niezgodności z ISO 27001. Jak przygotować działania korygujące?",
+"dr": "dr-15",
+"situation": "dr-15/22"
+},
+{
+"id": "par-15-22-2",
+"q": "niezgodnosci iso 27001 plan dzialan korygujacych",
+"dr": "dr-15",
+"situation": "dr-15/22"
+},
+{
+"id": "par-15-23-1",
+"q": "Grupa kapitałowa chce wspólnych polityk w spółkach zależnych. Jak zbudować compliance grupy?",
+"dr": "dr-15",
+"situation": "dr-15/23"
+},
+{
+"id": "par-15-23-2",
+"q": "compliance w grupie kapitalowej",
+"dr": "dr-15",
+"situation": "dr-15/23"
+},
+{
+"id": "par-15-24-1",
+"q": "Pracownik dał łapówkę urzędnikowi za granicą. Jak przeprowadzić dochodzenie wewnętrzne?",
+"dr": "dr-15",
+"situation": "dr-15/24"
+},
+{
+"id": "par-15-24-2",
+"q": "lapowka zagraniczny urzednik dochodzenie wewnetrzne",
+"dr": "dr-15",
+"situation": "dr-15/24"
+},
+{
+"id": "par-15-25-1",
+"q": "Chcemy system ciągłości działania. Jaką normę wybrać?",
+"dr": "dr-15",
+"situation": "dr-15/25"
+},
+{
+"id": "par-15-25-2",
+"q": "ciaglosc dzialania iso 22301",
+"dr": "dr-15",
+"situation": "dr-15/25"
+},
+{
+"id": "par-15-26-1",
+"q": "Zarząd odpowiada za ryzyko cyber w spółce. Czego się od niego oczekuje?",
+"dr": "dr-15",
+"situation": "dr-15/26"
+},
+{
+"id": "par-15-26-2",
+"q": "odpowiedzialnosc zarzadu za cyberbezpieczenstwo",
+"dr": "dr-15",
+"situation": "dr-15/26"
+},
+{
+"id": "par-15-27-1",
+"q": "Wdrażamy ISO 9001. Jak to połączyć z compliance?",
+"dr": "dr-15",
+"situation": "dr-15/27"
+},
+{
+"id": "par-15-27-2",
+"q": "iso 9001 a compliance",
+"dr": "dr-15",
+"situation": "dr-15/27"
+},
+{
+"id": "par-15-28-1",
+"q": "Kontrahent chce oświadczenia, że spełniamy jego kodeks dostawcy. Co sprawdzić?",
+"dr": "dr-15",
+"situation": "dr-15/28"
+},
+{
+"id": "par-15-28-2",
+"q": "kodeks dostawcy oswiadczenie o zgodnosci",
+"dr": "dr-15",
+"situation": "dr-15/28"
+},
+{
+"id": "par-15-29-1",
+"q": "Planujemy przejęcie firmy. Jak zrobić compliance due diligence?",
+"dr": "dr-15",
+"situation": "dr-15/29"
+},
+{
+"id": "par-15-29-2",
+"q": "compliance due diligence przejecie",
+"dr": "dr-15",
+"situation": "dr-15/29"
+},
+{
+"id": "par-15-30-1",
+"q": "Fintech musi zgłaszać poważne incydenty ICT do KNF. Jak to zorganizować?",
+"dr": "dr-15",
+"situation": "dr-15/30"
+},
+{
+"id": "par-15-30-2",
+"q": "raportowanie incydentow ict do knf",
+"dr": "dr-15",
+"situation": "dr-15/30"
+},
+{
+"id": "par-15-31-1",
+"q": "Organ nadzoru sprawdza dostępność naszych produktów. Jakie kary grożą?",
+"dr": "dr-15",
+"situation": "dr-15/31"
+},
+{
+"id": "par-15-31-2",
+"q": "kary za brak dostepnosci produktow",
+"dr": "dr-15",
+"situation": "dr-15/31"
+},
+{
+"id": "par-15-32-1",
+"q": "Pracownik zgłasza, że jego szef fałszuje raporty sprzedaży. Jak obsłużyć zgłoszenie?",
+"dr": "dr-15",
+"situation": "dr-15/32"
+},
+{
+"id": "par-15-32-2",
+"q": "zgloszenie falszowania raportow obsluga compliance",
+"dr": "dr-15",
+"situation": "dr-15/32"
+},
+{
+"id": "par-15-33-1",
+"q": "Zarząd chce matrycy uprawnień do podpisywania umów. Jak ograniczyć nadużycia?",
+"dr": "dr-15",
+"situation": "dr-15/33"
+},
+{
+"id": "par-15-33-2",
+"q": "matryca uprawnien do zawierania umow",
+"dr": "dr-15",
+"situation": "dr-15/33"
+},
+{
+"id": "par-15-34-1",
+"q": "Firma doradcza proponuje audyt RODO i ISO. Jak ocenić zakres?",
+"dr": "dr-15",
+"situation": "dr-15/34"
+},
+{
+"id": "par-15-34-2",
+"q": "zakres audytu rodo iso ocena oferty",
+"dr": "dr-15",
+"situation": "dr-15/34"
+},
+{
+"id": "par-15-35-1",
+"q": "Spółka publiczna musi ujawniać wynagrodzenia zarządu. Jak przygotować politykę?",
+"dr": "dr-15",
+"situation": "dr-15/35"
+},
+{
+"id": "par-15-35-2",
+"q": "polityka wynagrodzen zarzadu spolka publiczna",
+"dr": "dr-15",
+"situation": "dr-15/35"
+},
+{
+"id": "par-15-36-1",
+"q": "Chcemy zrobić analizę luk przed ISO 42001. Jak ją zaplanować?",
+"dr": "dr-15",
+"situation": "dr-15/36"
+},
+{
+"id": "par-15-36-2",
+"q": "analiza luk iso 42001",
+"dr": "dr-15",
+"situation": "dr-15/36"
+},
+{
+"id": "par-16-01-1",
+"q": "Druga strona cytuje wyrok SN, którego sygnatury nigdzie nie mogę znaleźć. Czy on istnieje?",
+"dr": "dr-16",
+"situation": "dr-16/01"
+},
+{
+"id": "par-16-01-2",
+"q": "nie moge znalezc wyroku sn po sygnaturze",
+"dr": "dr-16",
+"situation": "dr-16/01"
+},
+{
+"id": "par-16-02-1",
+"q": "Mój świadek mieszka za granicą. Jak go przesłuchać w sprawie?",
+"dr": "dr-16",
+"situation": "dr-16/02"
+},
+{
+"id": "par-16-02-2",
+"q": "przesluchanie swiadka za granica",
+"dr": "dr-16",
+"situation": "dr-16/02"
+},
+{
+"id": "par-16-03-1",
+"q": "Sąd przysyła mi pisma przez portal. Od kiedy liczy się termin?",
+"dr": "dr-16",
+"situation": "dr-16/03"
+},
+{
+"id": "par-16-03-2",
+"q": "doreczenie przez portal informacyjny termin",
+"dr": "dr-16",
+"situation": "dr-16/03"
+},
+{
+"id": "par-16-04-1",
+"q": "Akta mojej sprawy spłonęły w archiwum. Jak je odtworzyć?",
+"dr": "dr-16",
+"situation": "dr-16/04"
+},
+{
+"id": "par-16-04-2",
+"q": "odtworzenie zaginionych akt",
+"dr": "dr-16",
+"situation": "dr-16/04"
+},
+{
+"id": "par-16-05-1",
+"q": "Gazeta napisała o mnie nieprawdę. Jak żądać sprostowania?",
+"dr": "dr-16",
+"situation": "dr-16/05"
+},
+{
+"id": "par-16-05-2",
+"q": "sprostowanie prasowe nieprawdziwy artykul",
+"dr": "dr-16",
+"situation": "dr-16/05"
+},
+{
+"id": "par-16-06-1",
+"q": "Chcę zmienić nazwisko dziecka w akcie urodzenia. Gdzie złożyć wniosek?",
+"dr": "dr-16",
+"situation": "dr-16/06"
+},
+{
+"id": "par-16-06-2",
+"q": "zmiana nazwiska dziecka akt urodzenia",
+"dr": "dr-16",
+"situation": "dr-16/06"
+},
+{
+"id": "par-16-07-1",
+"q": "Dziadek był Polakiem przed wojną. Mogę dostać potwierdzenie obywatelstwa?",
+"dr": "dr-16",
+"situation": "dr-16/07"
+},
+{
+"id": "par-16-07-2",
+"q": "potwierdzenie obywatelstwa polskiego po dziadku",
+"dr": "dr-16",
+"situation": "dr-16/07"
+},
+{
+"id": "par-16-08-1",
+"q": "Paszport dziecka wygasł, a drugi rodzic nie daje zgody na nowy. Co zrobić?",
+"dr": "dr-16",
+"situation": "dr-16/08"
+},
+{
+"id": "par-16-08-2",
+"q": "paszport dziecka brak zgody drugiego rodzica",
+"dr": "dr-16",
+"situation": "dr-16/08"
+},
+{
+"id": "par-16-09-1",
+"q": "Chcę się zameldować na stałe u partnera. Właściciel musi iść ze mną do urzędu?",
+"dr": "dr-16",
+"situation": "dr-16/09"
+},
+{
+"id": "par-16-09-2",
+"q": "zameldowanie na pobyt staly obecnosc wlasciciela",
+"dr": "dr-16",
+"situation": "dr-16/09"
+},
+{
+"id": "par-16-10-1",
+"q": "Wyrok doręczono mi w święto. Kiedy kończy się termin na apelację?",
+"dr": "dr-16",
+"situation": "dr-16/10"
+},
+{
+"id": "par-16-10-2",
+"q": "termin na apelacje doreczenie w swieto",
+"dr": "dr-16",
+"situation": "dr-16/10"
+},
+{
+"id": "par-16-11-1",
+"q": "Mam rozprawę i nie wiem, jaką przyjąć strategię. Jak ułożyć kolejność dowodów?",
+"dr": "dr-16",
+"situation": "dr-16/11"
+},
+{
+"id": "par-16-11-2",
+"q": "strategia procesowa kolejnosc dowodow",
+"dr": "dr-16",
+"situation": "dr-16/11"
+},
+{
+"id": "par-16-12-1",
+"q": "Nagrałem rozmowę z kontrahentem bez jego wiedzy. Mogę to dać do sądu?",
+"dr": "dr-16",
+"situation": "dr-16/12"
+},
+{
+"id": "par-16-12-2",
+"q": "nagranie bez wiedzy rozmowcy dowod w sadzie",
+"dr": "dr-16",
+"situation": "dr-16/12"
+},
+{
+"id": "par-16-13-1",
+"q": "Potrzebuję wzoru wniosku o przywrócenie terminu. Jak go napisać?",
+"dr": "dr-16",
+"situation": "dr-16/13"
+},
+{
+"id": "par-16-13-2",
+"q": "wzor wniosku o przywrocenie terminu",
+"dr": "dr-16",
+"situation": "dr-16/13"
+},
+{
+"id": "par-16-14-1",
+"q": "Chcę policzyć opłatę od pozwu i odsetki od faktury. Jak to zrobić?",
+"dr": "dr-16",
+"situation": "dr-16/14"
+},
+{
+"id": "par-16-14-2",
+"q": "oblicz oplate od pozwu i odsetki ustawowe",
+"dr": "dr-16",
+"situation": "dr-16/14"
+},
+{
+"id": "par-16-15-1",
+"q": "Mój spór dotyczy przepisu niezgodnego z prawem UE. Jak wnieść o pytanie do TSUE w trakcie procesu?",
+"dr": "dr-16",
+"situation": "dr-16/15"
+},
+{
+"id": "par-16-15-2",
+"q": "wniosek o pytanie prejudycjalne w toku procesu",
+"dr": "dr-16",
+"situation": "dr-16/15"
+},
+{
+"id": "par-16-16-1",
+"q": "Klub ukarał zawodnika dyscyplinarnie. Jak odwołać się do trybunału przy związku?",
+"dr": "dr-16",
+"situation": "dr-16/16"
+},
+{
+"id": "par-16-16-2",
+"q": "odwolanie do trybunalu arbitrazowego zwiazku sportowego",
+"dr": "dr-16",
+"situation": "dr-16/16"
+},
+{
+"id": "par-16-17-1",
+"q": "Archiwum państwowe nie chce mi pokazać akt dziadka. Mam do nich prawo?",
+"dr": "dr-16",
+"situation": "dr-16/17"
+},
+{
+"id": "par-16-17-2",
+"q": "dostep do akt w archiwum panstwowym",
+"dr": "dr-16",
+"situation": "dr-16/17"
+},
+{
+"id": "par-16-18-1",
+"q": "Zgubiłem dowód za granicą. Jak dostać dokument tymczasowy?",
+"dr": "dr-16",
+"situation": "dr-16/18"
+},
+{
+"id": "par-16-18-2",
+"q": "zgubiony dowod za granica dokument tymczasowy",
+"dr": "dr-16",
+"situation": "dr-16/18"
+},
+{
+"id": "par-16-19-1",
+"q": "Sąd odrzucił mój wniosek dowodowy jako spóźniony. Jak zgłosić zastrzeżenie do protokołu?",
+"dr": "dr-16",
+"situation": "dr-16/19"
+},
+{
+"id": "par-16-19-2",
+"q": "zastrzezenie do protokolu wniosek dowodowy pominiety",
+"dr": "dr-16",
+"situation": "dr-16/19"
+},
+{
+"id": "par-16-20-1",
+"q": "Chcę sprawdzić, czy moje pismo ma wszystkie elementy formalne. Co musi zawierać?",
+"dr": "dr-16",
+"situation": "dr-16/20"
+},
+{
+"id": "par-16-20-2",
+"q": "wymogi formalne pisma procesowego",
+"dr": "dr-16",
+"situation": "dr-16/20"
+},
+{
+"id": "par-16-21-1",
+"q": "Druga strona dała prywatną opinię rzeczoznawcy. Ile ona jest warta jako dowód?",
+"dr": "dr-16",
+"situation": "dr-16/21"
+},
+{
+"id": "par-16-21-2",
+"q": "prywatna opinia rzeczoznawcy moc dowodowa",
+"dr": "dr-16",
+"situation": "dr-16/21"
+},
+{
+"id": "par-16-22-1",
+"q": "Świadek wyjeżdża i chcę zabezpieczyć jego zeznania przed procesem. Jak to zrobić?",
+"dr": "dr-16",
+"situation": "dr-16/22"
+},
+{
+"id": "par-16-22-2",
+"q": "zabezpieczenie dowodu przed procesem swiadek wyjezdza",
+"dr": "dr-16",
+"situation": "dr-16/22"
+},
+{
+"id": "par-16-23-1",
+"q": "Dziennikarz chce wydrukować wywiad bez mojej autoryzacji. Musi mi go dać?",
+"dr": "dr-16",
+"situation": "dr-16/23"
+},
+{
+"id": "par-16-23-2",
+"q": "autoryzacja wywiadu obowiazek",
+"dr": "dr-16",
+"situation": "dr-16/23"
+},
+{
+"id": "par-16-24-1",
+"q": "Szukam orzeczeń o przedawnieniu roszczeń z leasingu. Jak zrobić przegląd orzecznictwa?",
+"dr": "dr-16",
+"situation": "dr-16/24"
+},
+{
+"id": "par-16-24-2",
+"q": "przeglad orzecznictwa przedawnienie leasing",
+"dr": "dr-16",
+"situation": "dr-16/24"
+},
+{
+"id": "par-16-25-1",
+"q": "Sąd w uzasadnieniu pominął moje argumenty. Jak napisać skuteczne zażalenie?",
+"dr": "dr-16",
+"situation": "dr-16/25"
+},
+{
+"id": "par-16-25-2",
+"q": "zazalenie uzasadnienie pomija argumenty",
+"dr": "dr-16",
+"situation": "dr-16/25"
+},
+{
+"id": "par-16-26-1",
+"q": "Umowę zawarłem ustnie przy świadkach. Jak udowodnić jej treść?",
+"dr": "dr-16",
+"situation": "dr-16/26"
+},
+{
+"id": "par-16-26-2",
+"q": "dowod ustnej umowy swiadkowie",
+"dr": "dr-16",
+"situation": "dr-16/26"
+},
+{
+"id": "par-16-27-1",
+"q": "Mam sprzeczne wyroki sądów apelacyjnych. Które powołać w piśmie?",
+"dr": "dr-16",
+"situation": "dr-16/27"
+},
+{
+"id": "par-16-27-2",
+"q": "sprzeczne orzeczenia sadow apelacyjnych ktore powolac",
+"dr": "dr-16",
+"situation": "dr-16/27"
+},
+{
+"id": "par-16-28-1",
+"q": "Cudzoziemiec chce, żeby prezydent nadał mu obywatelstwo. Jak złożyć wniosek?",
+"dr": "dr-16",
+"situation": "dr-16/28"
+},
+{
+"id": "par-16-28-2",
+"q": "nadanie obywatelstwa przez prezydenta wniosek",
+"dr": "dr-16",
+"situation": "dr-16/28"
+},
+{
+"id": "par-16-29-1",
+"q": "Mam błędne dane w PESEL. Jak je poprawić?",
+"dr": "dr-16",
+"situation": "dr-16/29"
+},
+{
+"id": "par-16-29-2",
+"q": "sprostowanie danych w rejestrze pesel",
+"dr": "dr-16",
+"situation": "dr-16/29"
+},
+{
+"id": "par-16-30-1",
+"q": "Druga strona złożyła pismo po terminie od sądu. Sąd powinien je pominąć?",
+"dr": "dr-16",
+"situation": "dr-16/30"
+},
+{
+"id": "par-16-30-2",
+"q": "pismo po terminie pominiecie przez sad",
+"dr": "dr-16",
+"situation": "dr-16/30"
+},
+{
+"id": "par-16-31-1",
+"q": "Szykuję się do przesłuchania stron. Jak to wygląda?",
+"dr": "dr-16",
+"situation": "dr-16/31"
+},
+{
+"id": "par-16-31-2",
+"q": "dowod z przesluchania stron",
+"dr": "dr-16",
+"situation": "dr-16/31"
+},
+{
+"id": "par-16-32-1",
+"q": "Sąd dał mi 7 dni na uzupełnienie braków. Jak liczyć ten termin?",
+"dr": "dr-16",
+"situation": "dr-16/32"
+},
+{
+"id": "par-16-32-2",
+"q": "termin 7 dni na uzupelnienie brakow jak liczyc",
+"dr": "dr-16",
+"situation": "dr-16/32"
+},
+{
+"id": "par-16-33-1",
+"q": "Gazeta nie chce wydrukować mojej odpowiedzi. Jak to wymusić w sądzie?",
+"dr": "dr-16",
+"situation": "dr-16/33"
+},
+{
+"id": "par-16-33-2",
+"q": "odmowa publikacji odpowiedzi prasa sad",
+"dr": "dr-16",
+"situation": "dr-16/33"
+},
+{
+"id": "par-16-34-1",
+"q": "Złożyłem pismo przez portal, a wyskoczył błąd. Czy pismo jest złożone?",
+"dr": "dr-16",
+"situation": "dr-16/34"
+},
+{
+"id": "par-16-34-2",
+"q": "blad portalu skutecznosc wniesienia pisma",
+"dr": "dr-16",
+"situation": "dr-16/34"
+},
+{
+"id": "par-16-35-1",
+"q": "Chcę ugody, a druga strona woli proces. Jak ocenić ryzyko procesu?",
+"dr": "dr-16",
+"situation": "dr-16/35"
+},
+{
+"id": "par-16-35-2",
+"q": "ocena ryzyka procesu ugoda",
+"dr": "dr-16",
+"situation": "dr-16/35"
+},
+{
+"id": "par-16-36-1",
+"q": "Sąd przyjął kserówkę prywatnego dokumentu. Mogę żądać oryginału?",
+"dr": "dr-16",
+"situation": "dr-16/36"
+},
+{
+"id": "par-16-36-2",
+"q": "dowod z kopii dokumentu zadanie oryginalu",
+"dr": "dr-16",
+"situation": "dr-16/36"
+}
+]
+}

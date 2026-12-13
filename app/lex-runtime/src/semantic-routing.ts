@@ -1,22 +1,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { E5_FILES, semanticModelInstalled, WorkerEmbedder, type Embedder } from "./case-law-semantic.js";
+import type { Embedder } from "./case-law-semantic.js";
+import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelInstalled } from "./routing-model.js";
 
 /**
- * Domain routing by meaning: the training cases most like the question (k nearest by the e5
- * vectors, multilingual-e5-small, the model of the case-law search) vote for a domain, which the
- * classifier weighs with them (domain-module-map.ts). A question worded unlike the routing phrases
- * ("babcia zostawiła kartkę, że dom ma dostać wnuczka") still finds its domain. Measured 2026-12-13:
- * 100 matters in everyday words 53% -> 80% first, a fresh 60 written after the choice 72% -> 90%,
- * routing-10000 93.0% -> 93.2%, DR pack test 72.3% -> 78.4%.
+ * Domain routing by meaning: the training cases most like the question (k nearest by the vectors of
+ * mmlw-roberta-base, routing-model.ts) vote for a domain, which the classifier weighs with them
+ * (domain-module-map.ts). A question worded unlike the routing phrases ("babcia zostawiła kartkę, że
+ * dom ma dostać wnuczka") still finds its domain. Measured 2026-12-13, first domain, without the vote
+ * -> e5 -> mmlw: 100 matters in everyday words 53% -> 80% -> 85%, a fresh 60 72% -> 90% -> 90%,
+ * routing-10000 93.0% -> 93.2% -> 94.2%, DR pack test 72.3% -> 78.4% -> 80.9%.
  *
  * Not for the executive skill: the same vote over the routing corpus turned plain questions into
  * tasks ("sąd od dwóch lat nie wyznaczył rozprawy" -> witness questioning; DR pack 35 changes, all
  * wrong, also at 0.9 and only for requests without a question mark).
  *
  * The vectors of the training cases ship in storage (routing-semantic-index.*, built by
- * build-semantic-routing.ts); only the question is embedded here. Without the model on this computer,
+ * build-semantic-routing.ts: the hand-labelled cases, 36 situations per domain of the DR pack and
+ * their paraphrases); only the question is embedded here. Without the model on this computer,
  * after a failure or past the time limit the routing is the phrases' and the classifier's as before.
  */
 
@@ -90,20 +92,20 @@ const MAX_CHARS = 2_000;
 
 let embedder: Embedder | null = null;
 let loaded: SemanticIndexData | null | undefined;
-let modelReady: () => boolean = () => semanticModelInstalled();
+let modelReady: () => boolean = () => routingModelInstalled();
 const cache = new Map<string, SemanticRouting>();
 
 export function semanticRoutingAvailable(): boolean {
   if (process.env.LEX_SEMANTIC_ROUTING === "0") return false;
   if (loaded === undefined) loaded = readSemanticIndex();
-  return Boolean(loaded && loaded.model === E5_FILES[0]!.sha256 && modelReady());
+  return Boolean(loaded && loaded.model === ROUTING_MODEL_FILES[0]!.sha256 && modelReady());
 }
 
 /** For tests: the index, the embedder and the model check to use (no arguments: the defaults). */
 export function setSemanticRouting(options: { index?: SemanticIndexData | null; embedder?: Embedder | null; modelReady?: () => boolean } = {}): void {
   loaded = "index" in options ? options.index : undefined;
   embedder = options.embedder ?? null;
-  modelReady = options.modelReady ?? (() => semanticModelInstalled());
+  modelReady = options.modelReady ?? (() => routingModelInstalled());
   cache.clear();
 }
 
@@ -113,7 +115,7 @@ export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): P
   if (!query || !semanticRoutingAvailable()) return null;
   const known = cache.get(query);
   if (known) return known;
-  embedder ??= new WorkerEmbedder();
+  embedder ??= routingEmbedder();
   let timer: NodeJS.Timeout | undefined;
   try {
     const vectors = await Promise.race([
@@ -134,8 +136,13 @@ export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): P
   }
 }
 
-/** Starts the worker and loads the model in the background, so the first question does not wait. */
+/**
+ * Downloads the model when missing, then starts the worker and loads it in the background, so the
+ * first question does not wait.
+ */
 export function warmSemanticRouting(): void {
-  if (!semanticRoutingAvailable()) return;
-  void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
+  if (process.env.LEX_SEMANTIC_ROUTING === "0") return;
+  void ensureRoutingModel().then((ready) => {
+    if (ready && semanticRoutingAvailable()) void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
+  });
 }

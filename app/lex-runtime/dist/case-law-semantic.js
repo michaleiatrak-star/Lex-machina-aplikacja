@@ -38,20 +38,24 @@ export class WorkerEmbedder {
     modelDir;
     python;
     worker;
+    options;
     child = null;
     ready = null;
     queue = [];
     buffer = "";
-    constructor(modelDir = semanticModelDir(), python = process.env.LEX_STORAGE_PYTHON ?? (process.platform === "win32" ? "python" : "python3"), worker = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/embed_worker.py")) {
+    constructor(modelDir = semanticModelDir(), python = process.env.LEX_STORAGE_PYTHON ?? (process.platform === "win32" ? "python" : "python3"), worker = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/embed_worker.py"), 
+    /** Worker options after the model directory (pooling, prefixes; embed_worker.py). */
+    options = []) {
         this.modelDir = modelDir;
         this.python = python;
         this.worker = worker;
+        this.options = options;
     }
     start() {
         if (this.ready)
             return this.ready;
         this.ready = new Promise((resolve, reject) => {
-            const child = spawn(this.python, ["-I", this.worker, this.modelDir], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+            const child = spawn(this.python, ["-I", this.worker, this.modelDir, ...this.options], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
             this.child = child;
             let started = false;
             child.stdout.on("data", (chunk) => {

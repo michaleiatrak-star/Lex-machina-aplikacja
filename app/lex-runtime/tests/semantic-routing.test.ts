@@ -1,12 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { E5_FILES, type Embedder } from "../src/case-law-semantic.js";
+import type { Embedder } from "../src/case-law-semantic.js";
 import { rankDomains, parseFlashRouting } from "../src/domain-module-map.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { TurnRouter } from "../src/routing-benchmark.js";
+import { ROUTING_MODEL_DIMENSIONS, ROUTING_MODEL_FILES } from "../src/routing-model.js";
 import { readSemanticIndex, semanticRouting, semanticVote, setSemanticRouting, type SemanticIndexData } from "../src/semantic-routing.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 
@@ -30,14 +31,14 @@ const stub = (respond: (texts: string[]) => Promise<Float32Array[]>): Embedder =
 describe("domain routing by meaning", () => {
   afterEach(() => setSemanticRouting());
 
-  it("ships the index of the training cases for the e5 model the application downloads", () => {
+  it("ships the index of the training cases for the routing model the application downloads", () => {
     expect(index).not.toBeNull();
-    expect(index.model).toBe(E5_FILES[0]!.sha256);
-    expect(index.dimensions).toBe(384);
+    expect(index.model).toBe(ROUTING_MODEL_FILES[0]!.sha256);
+    expect(index.dimensions).toBe(ROUTING_MODEL_DIMENSIONS);
     expect(index.scales.length).toBe(index.domain.length);
     expect(index.domainClasses).toHaveLength(16);
     // A training case finds its own domain first.
-    for (const row of [0, 1234, 9999]) {
+    for (const row of [0, 1234, 3000]) {
       const vote = semanticVote(index, rowVector(index, row));
       const first = Object.entries(vote.domains).sort((a, b) => b[1] - a[1])[0]![0];
       expect(first).toBe(index.domainClasses[index.domain[row]!]);
@@ -82,8 +83,8 @@ describe("domain routing by meaning", () => {
   });
 
   // 2026-12-13: p1 is the sample the variant was chosen on, p2 was written after the choice.
-  // Without the vote: p1 53% / 59%, p2 72% / 73%.
-  it("routes matters worded unlike the phrases (the question's e5 vector stored in the fixture)", () => {
+  // Without the vote: p1 53% / 59%, p2 72% / 73%; e5: p1 80% / 88%, p2 90% / 90%; mmlw: p1 85% / 93%, p2 92% / 95%.
+  it("routes matters worded unlike the phrases (the question's vector stored in the fixture)", () => {
     const router = new TurnRouter(CORPUS);
     const score = (part: string) => {
       const cases = paraphrases.filter((item) => item.variant.startsWith(part));
@@ -100,10 +101,10 @@ describe("domain routing by meaning", () => {
     const p2 = score("p2");
     expect(p1.total).toBe(100);
     expect(p2.total).toBe(60);
-    expect(p1.first).toBeGreaterThanOrEqual(0.78);
-    expect(p1.two).toBeGreaterThanOrEqual(0.86);
-    expect(p2.first).toBeGreaterThanOrEqual(0.85);
-    expect(p2.two).toBeGreaterThanOrEqual(0.85);
+    expect(p1.first).toBeGreaterThanOrEqual(0.84);
+    expect(p1.two).toBeGreaterThanOrEqual(0.92);
+    expect(p2.first).toBeGreaterThanOrEqual(0.9);
+    expect(p2.two).toBeGreaterThanOrEqual(0.93);
   }, 60_000);
 
   // The executive skill stays with the routing table (the vote turned plain questions into tasks).

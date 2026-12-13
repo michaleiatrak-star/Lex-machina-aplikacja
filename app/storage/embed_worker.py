@@ -6,6 +6,10 @@ states under the attention mask, L2-normalised (as in the model card).
 
 Protocol: one JSON object per line on stdin, {"kind": "query"|"passage", "texts": [...]}; one line on
 stdout, {"vectors": [base64 float32 ...]} or {"error": "..."}. The model loads once.
+
+Options after the model directory, for other models: --pooling mean|cls, --query-prefix TEXT,
+--passage-prefix TEXT. Domain routing uses sdadas/mmlw-roberta-base (Apache-2.0, 768 dimensions):
+--pooling cls --query-prefix "zapytanie: " --passage-prefix "" (as in its model card).
 """
 
 import base64
@@ -36,8 +40,8 @@ def clean(text):
     return str(text).encode("utf-8", "replace").decode("utf-8", "replace").replace("\x00", " ")
 
 
-def embed(tokenizer, session, texts, kind):
-    prefix = "query: " if kind == "query" else "passage: "
+def embed(tokenizer, session, texts, kind, pooling="mean", prefixes=("query: ", "passage: ")):
+    prefix = prefixes[0] if kind == "query" else prefixes[1]
     texts = [clean(t) for t in texts]
     encoded = tokenizer.encode_batch([prefix + t for t in texts])
     ids = np.array([e.ids for e in encoded], dtype=np.int64)
@@ -46,14 +50,29 @@ def embed(tokenizer, session, texts, kind):
     if any(i.name == "token_type_ids" for i in session.get_inputs()):
         feeds["token_type_ids"] = np.zeros_like(ids)
     states = session.run(None, feeds)[0]
-    weights = mask[..., None].astype(np.float32)
-    pooled = (states * weights).sum(axis=1) / np.maximum(weights.sum(axis=1), 1e-9)
+    if pooling == "cls":
+        pooled = states[:, 0, :].astype(np.float32)
+    else:
+        weights = mask[..., None].astype(np.float32)
+        pooled = (states * weights).sum(axis=1) / np.maximum(weights.sum(axis=1), 1e-9)
     pooled /= np.maximum(np.linalg.norm(pooled, axis=1, keepdims=True), 1e-12)
     return [base64.b64encode(v.astype(np.float32).tobytes()).decode("ascii") for v in pooled]
 
 
+def options(args):
+    found = {"--pooling": "mean", "--query-prefix": "query: ", "--passage-prefix": "passage: "}
+    for name, value in zip(args[::2], args[1::2]):
+        if name not in found:
+            raise SystemExit(f"unknown option {name}")
+        found[name] = value
+    if found["--pooling"] not in ("mean", "cls"):
+        raise SystemExit("--pooling must be mean or cls")
+    return found["--pooling"], (found["--query-prefix"], found["--passage-prefix"])
+
+
 def main():
     model_dir = sys.argv[1]
+    pooling, prefixes = options(sys.argv[2:])
     tokenizer, session = load(model_dir)
     print(json.dumps({"ready": True, "dimensions": int(session.get_outputs()[0].shape[-1] or 384)}), flush=True)
     for line in sys.stdin:
@@ -63,7 +82,7 @@ def main():
         try:
             request = json.loads(line)
             texts = [str(t)[:4000] for t in request.get("texts", [])][:64]
-            print(json.dumps({"vectors": embed(tokenizer, session, texts, request.get("kind", "passage"))}), flush=True)
+            print(json.dumps({"vectors": embed(tokenizer, session, texts, request.get("kind", "passage"), pooling, prefixes)}), flush=True)
         except Exception as error:  # reported to the runtime, which falls back to search by words
             print(json.dumps({"error": f"{type(error).__name__}: {error}"}), flush=True)
 

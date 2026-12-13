@@ -54,13 +54,15 @@ export class WorkerEmbedder implements Embedder {
   constructor(
     private readonly modelDir = semanticModelDir(),
     private readonly python = process.env.LEX_STORAGE_PYTHON ?? (process.platform === "win32" ? "python" : "python3"),
-    private readonly worker = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/embed_worker.py")
+    private readonly worker = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../storage/embed_worker.py"),
+    /** Worker options after the model directory (pooling, prefixes; embed_worker.py). */
+    private readonly options: string[] = []
   ) {}
 
   private start(): Promise<void> {
     if (this.ready) return this.ready;
     this.ready = new Promise((resolve, reject) => {
-      const child = spawn(this.python, ["-I", this.worker, this.modelDir], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+      const child = spawn(this.python, ["-I", this.worker, this.modelDir, ...this.options], { windowsHide: true, env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
       this.child = child;
       let started = false;
       child.stdout.on("data", (chunk: Buffer) => {

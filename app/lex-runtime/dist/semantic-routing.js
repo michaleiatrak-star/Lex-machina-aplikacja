@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { E5_FILES, semanticModelInstalled, WorkerEmbedder } from "./case-law-semantic.js";
+import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelInstalled } from "./routing-model.js";
 const SHARPNESS = 20;
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SEMANTIC_INDEX_BASE = path.resolve(here, "../../storage/routing-semantic-index");
@@ -59,20 +59,20 @@ const QUERY_LIMIT_MS = 1_500;
 const MAX_CHARS = 2_000;
 let embedder = null;
 let loaded;
-let modelReady = () => semanticModelInstalled();
+let modelReady = () => routingModelInstalled();
 const cache = new Map();
 export function semanticRoutingAvailable() {
     if (process.env.LEX_SEMANTIC_ROUTING === "0")
         return false;
     if (loaded === undefined)
         loaded = readSemanticIndex();
-    return Boolean(loaded && loaded.model === E5_FILES[0].sha256 && modelReady());
+    return Boolean(loaded && loaded.model === ROUTING_MODEL_FILES[0].sha256 && modelReady());
 }
 /** For tests: the index, the embedder and the model check to use (no arguments: the defaults). */
 export function setSemanticRouting(options = {}) {
     loaded = "index" in options ? options.index : undefined;
     embedder = options.embedder ?? null;
-    modelReady = options.modelReady ?? (() => semanticModelInstalled());
+    modelReady = options.modelReady ?? (() => routingModelInstalled());
     cache.clear();
 }
 /** The neighbours' vote for one question; null without the model, on failure or past the limit. */
@@ -83,7 +83,7 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
     const known = cache.get(query);
     if (known)
         return known;
-    embedder ??= new WorkerEmbedder();
+    embedder ??= routingEmbedder();
     let timer;
     try {
         const vectors = await Promise.race([
@@ -108,9 +108,15 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
             clearTimeout(timer);
     }
 }
-/** Starts the worker and loads the model in the background, so the first question does not wait. */
+/**
+ * Downloads the model when missing, then starts the worker and loads it in the background, so the
+ * first question does not wait.
+ */
 export function warmSemanticRouting() {
-    if (!semanticRoutingAvailable())
+    if (process.env.LEX_SEMANTIC_ROUTING === "0")
         return;
-    void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
+    void ensureRoutingModel().then((ready) => {
+        if (ready && semanticRoutingAvailable())
+            void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
+    });
 }
