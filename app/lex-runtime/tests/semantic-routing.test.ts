@@ -65,14 +65,22 @@ describe("domain routing by meaning", () => {
     expect(ranked.some((row) => row.skill.startsWith("dr-03-"))).toBe(true);
   });
 
-  it("goes without the vote when the model is missing, the worker fails or answers too late", async () => {
-    setSemanticRouting({ index, modelReady: () => false, embedder: stub(async () => [rowVector(index, 0)]) });
+  it("goes without the vote when the model is missing, the worker fails or answers too late, or another country's law is chosen", async () => {
+    let installs = 0;
+    setSemanticRouting({ index, modelReady: () => false, installModel: () => void installs++, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
+    expect(installs).toBe(1);
+    setSemanticRouting({ index, modelReady: () => false, polishLaw: () => false, installModel: () => void installs++, embedder: stub(async () => [rowVector(index, 0)]) });
+    expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
+    expect(installs).toBe(1);
     setSemanticRouting({ index, modelReady: () => true, embedder: stub(async () => Promise.reject(new Error("SEMANTIC_WORKER_EXITED"))) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     setSemanticRouting({ index, modelReady: () => true, embedder: stub(() => new Promise((resolve) => setTimeout(() => resolve([rowVector(index, 0)]), 200))) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.", 20)).toBeNull();
     setSemanticRouting({ index: null, modelReady: () => true, embedder: stub(async () => [rowVector(index, 0)]) });
+    expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
+    // Another country's law chosen in Settings: the index names Polish modules, so no vote.
+    setSemanticRouting({ index, modelReady: () => true, polishLaw: () => false, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     let calls = 0;
     setSemanticRouting({ index, modelReady: () => true, embedder: stub(async () => (calls++, [rowVector(index, 0)])) });

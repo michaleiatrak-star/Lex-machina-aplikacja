@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { activeCountry } from "./jurisdiction.js";
 import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelInstalled } from "./routing-model.js";
 const SHARPNESS = 20;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -60,9 +61,13 @@ const MAX_CHARS = 2_000;
 let embedder = null;
 let loaded;
 let modelReady = () => routingModelInstalled();
+let polishLaw = () => activeCountry() === "PL";
+// Polish law chosen after start (from another country's): the model is fetched at the first question.
+const fetchModel = () => void ensureRoutingModel();
+let installModel = fetchModel;
 const cache = new Map();
 export function semanticRoutingAvailable() {
-    if (process.env.LEX_SEMANTIC_ROUTING === "0")
+    if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw())
         return false;
     if (loaded === undefined)
         loaded = readSemanticIndex();
@@ -73,13 +78,20 @@ export function setSemanticRouting(options = {}) {
     loaded = "index" in options ? options.index : undefined;
     embedder = options.embedder ?? null;
     modelReady = options.modelReady ?? (() => routingModelInstalled());
+    polishLaw = options.polishLaw ?? (() => activeCountry() === "PL");
+    installModel = options.installModel ?? (Object.keys(options).length ? () => undefined : fetchModel);
     cache.clear();
 }
 /** The neighbours' vote for one question; null without the model, on failure or past the limit. */
 export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
     const query = text.trim().slice(0, MAX_CHARS);
-    if (!query || !semanticRoutingAvailable())
+    if (!query)
         return null;
+    if (!semanticRoutingAvailable()) {
+        if (process.env.LEX_SEMANTIC_ROUTING !== "0" && polishLaw() && !modelReady())
+            installModel();
+        return null;
+    }
     const known = cache.get(query);
     if (known)
         return known;
@@ -113,7 +125,7 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
  * first question does not wait.
  */
 export function warmSemanticRouting() {
-    if (process.env.LEX_SEMANTIC_ROUTING === "0")
+    if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw())
         return;
     void ensureRoutingModel().then((ready) => {
         if (ready && semanticRoutingAvailable())
