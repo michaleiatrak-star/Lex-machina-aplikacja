@@ -496,8 +496,9 @@ EXECUTIVE = [
     ("Jaki jest aktualny status sprawy o zachowek?", "dr-02", "raport-sytuacyjny-v2"),
     ("Stan sprawy przed kolejną rozprawą w sądzie pracy.", "dr-04", "raport-sytuacyjny-v2"),
     ("Dostałem nakaz zapłaty i nie rozumiem pisma, co to znaczy?", "dr-02", None),
-    ("Mam spór z pracodawcą o zaległe wynagrodzenie, od czego zacząć?", "dr-04", "przewodnik-prawny-v2"),
-    ("Sąsiad zalewa mi mieszkanie, co mam zrobić?", "dr-02", "przewodnik-prawny-v2"),
+    # przewodnik-prawny-v2 tylko na wywolanie uzytkownika (2026-12-13), stad None.
+    ("Mam spór z pracodawcą o zaległe wynagrodzenie, od czego zacząć?", "dr-04", None),
+    ("Sąsiad zalewa mi mieszkanie, co mam zrobić?", "dr-02", None),
 ]
 
 # Messages with no legal matter: they must not load legal skills.

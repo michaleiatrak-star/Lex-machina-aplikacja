@@ -78,7 +78,7 @@
   "dr": "dr-01",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -626,7 +626,7 @@
   "dr": "dr-03",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": true,
   "intent": "L",
   "holdout": true
@@ -878,7 +878,7 @@
   "dr": "dr-04",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -1102,7 +1102,7 @@
   "dr": "dr-05",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -1312,7 +1312,7 @@
   "dr": "dr-06",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -1522,7 +1522,7 @@
   "dr": "dr-07",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -1734,7 +1734,7 @@
   "dr": "dr-08",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -1974,7 +1974,7 @@
   "dr": "dr-09",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -2202,7 +2202,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -2654,7 +2654,7 @@
   "dr": "dr-12",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -2880,7 +2880,7 @@
   "dr": "dr-13",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -3096,7 +3096,7 @@
   "dr": "dr-14",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -3516,7 +3516,7 @@
   "dr": "dr-16",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -3684,7 +3684,7 @@
   "dr": "dr-01",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -4146,7 +4146,7 @@
   "dr": "dr-03",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": true,
   "intent": "L",
   "holdout": true
@@ -4356,7 +4356,7 @@
   "dr": "dr-04",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -4580,7 +4580,7 @@
   "dr": "dr-05",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -4846,7 +4846,7 @@
   "dr": "dr-06",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -5042,7 +5042,7 @@
   "dr": "dr-07",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -5196,7 +5196,7 @@
   "dr": "dr-08",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -5490,7 +5490,7 @@
   "dr": "dr-09",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -5716,7 +5716,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -6164,7 +6164,7 @@
   "dr": "dr-12",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -6388,7 +6388,7 @@
   "dr": "dr-13",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -6602,7 +6602,7 @@
   "dr": "dr-14",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -6812,7 +6812,7 @@
   "dr": "dr-15",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -7040,7 +7040,7 @@
    "dr-02"
   ],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -7306,7 +7306,7 @@
   "dr": "dr-13",
   "alt": [],
   "dr2": "dr-05",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -7376,7 +7376,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": "dr-02",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -7586,7 +7586,7 @@
   "dr": "dr-02",
   "alt": [],
   "dr2": "dr-04",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -7698,7 +7698,7 @@
   "dr": "dr-14",
   "alt": [],
   "dr2": "dr-02",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -7936,7 +7936,7 @@
   "dr": "dr-05",
   "alt": [],
   "dr2": "dr-08",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -8202,7 +8202,7 @@
   "dr": "dr-04",
   "alt": [],
   "dr2": "dr-02",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -8524,7 +8524,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": "dr-05",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -8958,7 +8958,7 @@
    "dr-02"
   ],
   "dr2": "dr-02",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -9158,7 +9158,7 @@
    "dr-08"
   ],
   "dr2": "dr-08",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -9296,7 +9296,7 @@
    "dr-13"
   ],
   "dr2": "dr-13",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": true,
   "intent": "M",
   "holdout": false
@@ -9566,7 +9566,7 @@
    "dr-14"
   ],
   "dr2": "dr-14",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -9612,7 +9612,7 @@
   "dr": "dr-07",
   "alt": [],
   "dr2": "dr-15",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -9748,7 +9748,7 @@
    "dr-08"
   ],
   "dr2": "dr-08",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -9898,7 +9898,7 @@
    "dr-02"
   ],
   "dr2": "dr-02",
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "M",
   "holdout": false
@@ -10211,7 +10211,7 @@
    "dr-03"
   ],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": true,
   "intent": "L",
   "holdout": true
@@ -10631,7 +10631,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -10729,7 +10729,7 @@
   "dr": "dr-01",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -11153,7 +11153,7 @@
   "dr": "dr-05",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -11479,7 +11479,7 @@
   "dr": "dr-08",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": true
@@ -11739,7 +11739,7 @@
   "dr": "dr-10",
   "alt": [],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -11957,7 +11957,7 @@
    "dr-02"
   ],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -12193,7 +12193,7 @@
    "dr-02"
   ],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false
@@ -12425,7 +12425,7 @@
    "dr-05"
   ],
   "dr2": null,
-  "skill": "przewodnik-prawny-v2",
+  "skill": null,
   "criminal": false,
   "intent": "L",
   "holdout": false

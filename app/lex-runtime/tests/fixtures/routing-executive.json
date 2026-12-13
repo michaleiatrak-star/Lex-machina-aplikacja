@@ -60,10 +60,7 @@
     "Rozbij zeznania świadka, szukam sprzeczności"
   ],
   "przewodnik-prawny-v2": [
-    "Od czego zacząć, dostałem jakieś pismo z sądu i nic nie rozumiem",
-    "Co mam zrobić, nie wiem jak się do tego zabrać",
-    "Dostałem wezwanie do zapłaty, czy muszę płacić?",
-    "Firma wyciekła moje dane osobowe, czy mogę złożyć skargę do UODO?"
+    "Włącz przewodnik prawny, dostałem pismo z sądu i nic nie rozumiem"
   ],
   "chronologia-sprawy-v1": [
     "Zrób chronologię zdarzeń w mojej sprawie",
@@ -73,6 +70,10 @@
     "Przygotuj raport dla klienta o stanie sprawy"
   ],
   "-": [
+    "Od czego zacząć, dostałem jakieś pismo z sądu i nic nie rozumiem",
+    "Co mam zrobić, nie wiem jak się do tego zabrać",
+    "Dostałem wezwanie do zapłaty, czy muszę płacić?",
+    "Firma wyciekła moje dane osobowe, czy mogę złożyć skargę do UODO?",
     "Mobbing w pracy, szef mnie poniża, jakie mam prawa?",
     "Pracodawca zainstalował monitoring wizyjny w szatni, czy to legalne?",
     "Alimenty na dziecko, ojciec nie płaci od pół roku",

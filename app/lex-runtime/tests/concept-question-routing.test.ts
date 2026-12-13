@@ -29,8 +29,8 @@ describe("questions explaining legal notions and their differences", () => {
     expect(routed.executive).toBe("analizator-przepisow-v2");
   });
 
-  it("one notion explained follows the corpus: a bare \"co to znaczy\" to the guide, \"wyjaśnij\" and \"co oznacza pojęcie\" to the statute skill", () => {
-    expect(router.route("Co to znaczy przedawnienie?").executive).toBe("przewodnik-prawny-v2");
+  it("one notion explained: a bare \"co to znaczy\" answered plainly (the guide only when called), \"wyjaśnij\" and \"co oznacza pojęcie\" to the statute skill", () => {
+    expect(router.route("Co to znaczy przedawnienie?").executive).toBeNull();
     for (const question of ["Wyjaśnij, co to jest przedawnienie roszczeń", "Co oznacza pojęcie siły wyższej w prawie polskim?"]) {
       const routed = router.route(question);
       expect(routed.legal, question).toBe(true);

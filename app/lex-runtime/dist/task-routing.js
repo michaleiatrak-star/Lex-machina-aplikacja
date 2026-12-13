@@ -337,6 +337,31 @@ const NAMED_OUTPUTS = new Set([
     "przesluchanie-swiadkow-v2-min90"
 ]);
 export function decideTask(routes, matrix, rawQuestion, materials = [], redaction = null, simpleLetters = null) {
+    const decision = guideOnlyOnRequest(decideTaskOnce(routes, matrix, rawQuestion, materials, redaction, simpleLetters), rawQuestion);
+    const guideKnown = routes.some((route) => route.primary === GUIDE) || matrix.some((rule) => rule.primary === GUIDE || rule.then === GUIDE);
+    if (!GUIDE_CALLED.test(rawQuestion) || !guideKnown || decision?.primary === GUIDE)
+        return decision;
+    // The user called the guide by name: it leads, the skill the task picked follows.
+    return { source: "ROUTER", primary: GUIDE, then: decision?.primary ?? null, reason: "użytkownik wywołał przewodnik prawny" };
+}
+// przewodnik-prawny-v2 only when the user calls it (user 2026-12-13: "Przewodnik prawny to tylko na
+// wywołanie użytkownika, nic więcej"): pinned in the mechanical mode or named in the message. A row
+// that would lead with it gives way to its next step ("co to znaczy" -> analizator-przepisow-v2), else
+// to the plain answer of the domain.
+const GUIDE = "przewodnik-prawny-v2";
+const GUIDE_NAMED = /przewodnik/iu;
+const GUIDE_CALLED = /przewodnik\p{L}*\s+prawn/iu;
+function guideOnlyOnRequest(decision, rawQuestion) {
+    if (!decision || GUIDE_NAMED.test(rawQuestion))
+        return decision;
+    const rest = decision.auxiliary ? { ...decision, auxiliary: decision.auxiliary.filter((skill) => skill !== GUIDE) } : decision;
+    if (decision.primary !== GUIDE)
+        return decision.then === GUIDE ? { ...rest, then: null } : rest;
+    if (!decision.then || decision.then === GUIDE)
+        return null;
+    return { ...rest, primary: decision.then, then: null, reason: `${decision.reason}; ${GUIDE} tylko na wywołanie użytkownika` };
+}
+function decideTaskOnce(routes, matrix, rawQuestion, materials = [], redaction = null, simpleLetters = null) {
     const decision = decideTaskByRows(routes, matrix, rawQuestion, materials, redaction, simpleLetters);
     if (explicitHandoff(rawQuestion, () => true))
         return decision;

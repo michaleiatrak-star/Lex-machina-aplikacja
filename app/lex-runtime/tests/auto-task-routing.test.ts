@@ -215,7 +215,9 @@ describe("coverage of executive skills (documents and tasks)", () => {
   it("the matrix rows said in other words, without materials", () => {
     expect(pick("Zrób całościową analizę sprawy")).toBe("analiza-sadowa-v6");
     expect(pick("Przygotuj klienta do przesłuchania jako strony")).toBe("przesluchanie-swiadkow-v2-min90");
-    expect(pick("Co to znaczy przedawnienie?")).toBe("przewodnik-prawny-v2");
+    // przewodnik-prawny-v2 only when the user calls it (user 2026-12-13).
+    expect(pick("Co to znaczy przedawnienie?")).toBeNull();
+    expect(pick("Co to znaczy przedawnienie? Wyjaśnij przez przewodnik prawny.")).toBe("przewodnik-prawny-v2");
   });
 });
 

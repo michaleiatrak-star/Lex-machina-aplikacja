@@ -90,8 +90,10 @@ describe("drafting a letter vs analysing one", () => {
     ["Napisz wezwanie do zapłaty", [], "pisma-proste-v2 | SPC-SPD-SPE.md"],
     ["Przeanalizuj to wezwanie do zapłaty", [demand], "analizator-umow-v1"],
     ["Oceń, czy to wezwanie do zapłaty jest zasadne", [demand], "analizator-umow-v1"],
-    ["Dostałem wezwanie do zapłaty, co mam zrobić?", [demand], "przewodnik-prawny-v2"],
-    ["Czy muszę zapłacić? Dostałem wezwanie do zapłaty", [], "przewodnik-prawny-v2"],
+    // przewodnik-prawny-v2 only when the user calls it (user 2026-12-13).
+    ["Dostałem wezwanie do zapłaty, co mam zrobić?", [demand], ""],
+    ["Czy muszę zapłacić? Dostałem wezwanie do zapłaty", [], ""],
+    ["Dostałem wezwanie do zapłaty. Poprowadź mnie przewodnikiem prawnym.", [], "przewodnik-prawny-v2"],
     ["Odpowiedz na to wezwanie do zapłaty", [demand], "analizator-umow-v1 | pisma-proste-v2"],
     // ACTIVATION-MATRIX "Dokument + wezwanie": the demand between the parties in any words.
     ["Odpowiedz na ten dokument.", [demand], "analizator-umow-v1 | pisma-proste-v2"],

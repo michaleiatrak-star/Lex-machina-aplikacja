@@ -53,7 +53,7 @@ describe("out-of-court documents to analizator-umow-v1", () => {
     const { UMOWA, WEZWANIE } = OUT_OF_COURT;
     expect(route("Napisz wypowiedzenie tej umowy.", UMOWA!)).toEqual(["pisma-proste-v2"]);
     expect(route("Znajdź orzeczenia dotyczące kar umownych w tej umowie.", UMOWA!)[0]).toBe("orzeczenia-sadowe-v2");
-    expect(route("Co mam zrobić?", UMOWA!)[0]).toBe("przewodnik-prawny-v2");
+    expect(route("Co mam zrobić?", UMOWA!)).not.toContain("przewodnik-prawny-v2");
     expect(route("Jakie mam szanse w sądzie?", UMOWA!)[0]).toBe("analiza-sadowa-v6");
     expect(route("Czy to może być dowodem?", OUT_OF_COURT.STATUT!)[0]).toBe("analizator-dowodow-v3");
     expect(route("Wyjaśnij art. 484 § 2 KC.", WEZWANIE!)[0]).toBe("analizator-przepisow-v2");

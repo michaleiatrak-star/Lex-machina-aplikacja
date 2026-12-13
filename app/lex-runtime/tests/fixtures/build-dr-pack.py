@@ -1,7 +1,7 @@
 """Paczka kazusów DR (2026-12-11): 2 000 na moduł do nauki (16 x 2 000 = 32 000) i test 100 na moduł.
 
 Kazus = otwarcie + stan faktyczny + kontekst + prośba. Prośba wyznacza skill wykonawczy (null,
-analizator-przepisow-v2, orzeczenia-sadowe-v2, przewodnik-prawny-v2). Test jest rozłączny z nauką:
+analizator-przepisow-v2, orzeczenia-sadowe-v2; przewodnik-prawny-v2 tylko na wywolanie). Test jest rozłączny z nauką:
 ostatnie 6 sytuacji modułu, osobne otwarcia, konteksty i ramy prośby.
 
 python3 tests/fixtures/build-dr-pack.py
@@ -43,14 +43,15 @@ ASK_TR = [
     ("Znajdź orzecznictwo w sprawie {t}.", "orzeczenia-sadowe-v2"),
     ("Wyszukaj wyroki dotyczące {t}.", "orzeczenia-sadowe-v2"),
     ("{q} Znajdź też orzeczenia sądów w sprawie {t}.", "orzeczenia-sadowe-v2"),
-    ("{q} Co mogę zrobić krok po kroku?", "przewodnik-prawny-v2"),
-    ("Od czego mam zacząć i do kogo się zwrócić?", "przewodnik-prawny-v2"),
+    # przewodnik-prawny-v2 tylko na wywolanie uzytkownika (2026-12-13): prosba "krok po kroku" bez skilla.
+    ("{q} Co mogę zrobić krok po kroku?", None),
+    ("Od czego mam zacząć i do kogo się zwrócić?", None),
 ]
 ASK_TE = [
     ("{q}", None), ("{q}", None), ("{q} Odpowiedz w kilku zdaniach.", None),
     ("Omów przepisy w zakresie {t}.", "analizator-przepisow-v2"),
     ("Podaj orzecznictwo dotyczące {t}.", "orzeczenia-sadowe-v2"),
-    ("{q} Powiedz mi krok po kroku, co mam teraz robić.", "przewodnik-prawny-v2"),
+    ("{q} Powiedz mi krok po kroku, co mam teraz robić.", None),
 ]
 
 

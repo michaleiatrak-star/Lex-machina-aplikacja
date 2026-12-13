@@ -37226,7 +37226,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37253,7 +37253,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37388,7 +37388,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37442,7 +37442,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37622,7 +37622,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37658,7 +37658,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37667,7 +37667,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -37730,7 +37730,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -37757,7 +37757,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38036,7 +38036,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38216,7 +38216,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38351,7 +38351,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38450,7 +38450,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38765,7 +38765,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38855,7 +38855,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -38972,7 +38972,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39026,7 +39026,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39071,7 +39071,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39170,7 +39170,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39440,7 +39440,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39476,7 +39476,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39512,7 +39512,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -39593,7 +39593,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40070,7 +40070,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -40088,7 +40088,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40115,7 +40115,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40223,7 +40223,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40250,7 +40250,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40385,7 +40385,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40412,7 +40412,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -40457,7 +40457,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -40808,7 +40808,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -41096,7 +41096,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -41384,7 +41384,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -41564,7 +41564,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -41897,7 +41897,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -41969,7 +41969,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42041,7 +42041,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42194,7 +42194,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42464,7 +42464,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42518,7 +42518,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42626,7 +42626,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -42689,7 +42689,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42707,7 +42707,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42725,7 +42725,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42842,7 +42842,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42896,7 +42896,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -42968,7 +42968,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43103,7 +43103,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43247,7 +43247,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43463,7 +43463,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43481,7 +43481,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -43625,7 +43625,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43697,7 +43697,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -43724,7 +43724,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -43922,7 +43922,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -44138,7 +44138,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44219,7 +44219,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44255,7 +44255,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44318,7 +44318,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44597,7 +44597,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44714,7 +44714,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44732,7 +44732,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44759,7 +44759,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44840,7 +44840,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -44912,7 +44912,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -45074,7 +45074,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -45182,7 +45182,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -45605,7 +45605,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -45659,7 +45659,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -45965,7 +45965,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46190,7 +46190,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46217,7 +46217,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46262,7 +46262,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -46289,7 +46289,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46388,7 +46388,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46514,7 +46514,7 @@
 "legal": true,
 "dr": "dr-10",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46613,7 +46613,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -46658,7 +46658,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -46757,7 +46757,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46865,7 +46865,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -46892,7 +46892,7 @@
 "legal": true,
 "dr": "dr-05",
 "variant": "zadanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {

@@ -3877,7 +3877,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "fixture-500",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -3886,7 +3886,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "fixture-500",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -3895,7 +3895,7 @@
 "legal": true,
 "dr": "dr-11",
 "variant": "fixture-500",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -3904,7 +3904,7 @@
 "legal": true,
 "dr": "dr-03",
 "variant": "fixture-500",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": true
 },
 {
@@ -23086,7 +23086,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "oryginal",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23095,7 +23095,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "bez-polskich-znakow",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23104,7 +23104,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "male-litery",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23113,7 +23113,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "powitanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23122,7 +23122,7 @@
 "legal": true,
 "dr": "dr-04",
 "variant": "prosba",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23131,7 +23131,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "oryginal",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23140,7 +23140,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "bez-polskich-znakow",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23149,7 +23149,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "male-litery",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23158,7 +23158,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "powitanie",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {
@@ -23167,7 +23167,7 @@
 "legal": true,
 "dr": "dr-02",
 "variant": "prosba",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "criminal": false
 },
 {

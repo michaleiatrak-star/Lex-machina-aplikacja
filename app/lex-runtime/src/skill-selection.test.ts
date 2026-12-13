@@ -596,7 +596,8 @@ describe("skill selection", () => {
     expect(selected.workflowExecutionSkill).toBeNull();
   });
 
-  it("uses the general legal guide when automatic mode has no semantic match", () => {
+  // przewodnik-prawny-v2 only when the user calls it (user 2026-12-13), no longer the fallback.
+  it("names no executive skill when automatic mode has no semantic match", () => {
     const registry = registryWithSkills();
     const selected = resolveAdditionalSkills(
       registry,
@@ -608,9 +609,7 @@ describe("skill selection", () => {
 
     expect(
       selected.executionSkills
-    ).toEqual([
-      "przewodnik-prawny-v2"
-    ]);
+    ).toEqual([]);
     expect(
       selected.workflowExecutionSkill
     ).toBeNull();

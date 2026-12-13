@@ -157,7 +157,8 @@ TASKS = [
     ("Przygotuj pytania do świadka w sprawie: {m}.", "przesluchanie-swiadkow-v2-min90"),
     ("Zrób chronologię sprawy: {m}.", "chronologia-sprawy-v1"), ("Oś czasu zdarzeń: {m}.", "chronologia-sprawy-v1"),
     ("Raport dla klienta w sprawie: {m}.", "raport-klienta-v1"), ("Jaki jest stan sprawy? {M}.", "raport-sytuacyjny-v2"),
-    ("Oceń moje dowody w sprawie: {m}.", "analizator-dowodow-v3"), ("Od czego zacząć? {M}.", "przewodnik-prawny-v2"),
+    # przewodnik-prawny-v2 tylko na wywolanie uzytkownika (2026-12-13), stad None.
+    ("Oceń moje dowody w sprawie: {m}.", "analizator-dowodow-v3"), ("Od czego zacząć? {M}.", None),
 ]
 TASK_DOMAINS = ["dr-02", "dr-03", "dr-04", "dr-05", "dr-10", "dr-11"]
 

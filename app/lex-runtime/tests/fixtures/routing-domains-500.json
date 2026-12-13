@@ -2000,22 +2000,22 @@
  {
   "q": "Od czego zacząć, dostałem pozew o zapłatę od banku",
   "dr": "dr-02",
-  "skill": "przewodnik-prawny-v2"
+  "skill": null
  },
  {
   "q": "Co mam zrobić, pracodawca dał mi wypowiedzenie",
   "dr": "dr-04",
-  "skill": "przewodnik-prawny-v2"
+  "skill": null
  },
  {
   "q": "Firma ujawniła moje dane, czy mogę złożyć skargę do UODO?",
   "dr": "dr-11",
-  "skill": "przewodnik-prawny-v2"
+  "skill": null
  },
  {
   "q": "Co mam zrobić, dostałem wezwanie na policję jako podejrzany o kradzież",
   "dr": "dr-03",
-  "skill": "przewodnik-prawny-v2"
+  "skill": null
  },
  {
   "q": "Zrób chronologię zdarzeń w sprawie o mobbing",

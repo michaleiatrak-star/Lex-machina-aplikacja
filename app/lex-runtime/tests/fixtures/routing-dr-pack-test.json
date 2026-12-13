@@ -28,7 +28,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -172,7 +172,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -244,7 +244,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -292,7 +292,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -324,7 +324,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -372,7 +372,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -420,7 +420,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -428,7 +428,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -516,7 +516,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -604,7 +604,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -692,7 +692,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -756,7 +756,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -780,7 +780,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -788,7 +788,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-01",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -812,7 +812,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -820,7 +820,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -828,7 +828,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -844,7 +844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -868,7 +868,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -876,7 +876,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1012,7 +1012,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1020,7 +1020,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1084,7 +1084,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -1092,7 +1092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -1116,7 +1116,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1156,7 +1156,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -1260,7 +1260,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1364,7 +1364,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1436,7 +1436,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -1484,7 +1484,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1540,7 +1540,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1572,7 +1572,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-02",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1628,7 +1628,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1644,7 +1644,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1772,7 +1772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1780,7 +1780,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1804,7 +1804,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1812,7 +1812,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1844,7 +1844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1860,7 +1860,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1916,7 +1916,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -1924,7 +1924,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -1980,7 +1980,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -1988,7 +1988,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2004,7 +2004,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -2036,7 +2036,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2052,7 +2052,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2060,7 +2060,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2076,7 +2076,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2108,7 +2108,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2116,7 +2116,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2212,7 +2212,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2236,7 +2236,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2244,7 +2244,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2292,7 +2292,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2300,7 +2300,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2332,7 +2332,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2348,7 +2348,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-03",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2404,7 +2404,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2452,7 +2452,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2476,7 +2476,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2548,7 +2548,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2588,7 +2588,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2596,7 +2596,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2620,7 +2620,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2636,7 +2636,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -2676,7 +2676,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2740,7 +2740,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2908,7 +2908,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2916,7 +2916,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2924,7 +2924,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -2948,7 +2948,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3012,7 +3012,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3076,7 +3076,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3092,7 +3092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3100,7 +3100,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3124,7 +3124,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -3196,7 +3196,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-04",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3276,7 +3276,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3292,7 +3292,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3364,7 +3364,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -3460,7 +3460,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -3468,7 +3468,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3492,7 +3492,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3556,7 +3556,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -3564,7 +3564,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3572,7 +3572,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -3612,7 +3612,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3628,7 +3628,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3660,7 +3660,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3828,7 +3828,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3844,7 +3844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3884,7 +3884,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -3916,7 +3916,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -3980,7 +3980,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-05",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4004,7 +4004,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4252,7 +4252,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4276,7 +4276,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4324,7 +4324,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4340,7 +4340,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4420,7 +4420,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4500,7 +4500,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4508,7 +4508,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4516,7 +4516,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -4588,7 +4588,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4652,7 +4652,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4668,7 +4668,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4772,7 +4772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4788,7 +4788,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-06",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4844,7 +4844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4860,7 +4860,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4876,7 +4876,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4932,7 +4932,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -4972,7 +4972,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -5060,7 +5060,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5084,7 +5084,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -5124,7 +5124,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5164,7 +5164,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5180,7 +5180,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5196,7 +5196,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -5300,7 +5300,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5388,7 +5388,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -5396,7 +5396,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5404,7 +5404,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5468,7 +5468,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5500,7 +5500,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5516,7 +5516,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5540,7 +5540,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5556,7 +5556,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5564,7 +5564,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5572,7 +5572,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5596,7 +5596,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-07",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5636,7 +5636,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5644,7 +5644,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5676,7 +5676,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5700,7 +5700,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5732,7 +5732,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -5756,7 +5756,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5796,7 +5796,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5860,7 +5860,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5932,7 +5932,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -5996,7 +5996,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6012,7 +6012,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6060,7 +6060,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6156,7 +6156,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6164,7 +6164,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6236,7 +6236,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6252,7 +6252,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6284,7 +6284,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6308,7 +6308,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6332,7 +6332,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6348,7 +6348,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6364,7 +6364,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-08",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6476,7 +6476,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6508,7 +6508,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6644,7 +6644,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6732,7 +6732,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6772,7 +6772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6836,7 +6836,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6852,7 +6852,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6932,7 +6932,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6980,7 +6980,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -6988,7 +6988,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7004,7 +7004,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7012,7 +7012,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7084,7 +7084,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7092,7 +7092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -7180,7 +7180,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-09",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7316,7 +7316,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -7396,7 +7396,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7452,7 +7452,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -7476,7 +7476,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7508,7 +7508,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7532,7 +7532,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -7556,7 +7556,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7620,7 +7620,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7644,7 +7644,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -7668,7 +7668,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7676,7 +7676,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7844,7 +7844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7916,7 +7916,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -7924,7 +7924,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7972,7 +7972,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7980,7 +7980,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -7988,7 +7988,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-10",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8020,7 +8020,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8052,7 +8052,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8060,7 +8060,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8068,7 +8068,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8084,7 +8084,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8108,7 +8108,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8124,7 +8124,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8132,7 +8132,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8172,7 +8172,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8284,7 +8284,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -8340,7 +8340,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8356,7 +8356,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8476,7 +8476,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8484,7 +8484,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8556,7 +8556,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8572,7 +8572,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -8596,7 +8596,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8684,7 +8684,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8732,7 +8732,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8748,7 +8748,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -8772,7 +8772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-11",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -8828,7 +8828,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -8844,7 +8844,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8884,7 +8884,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8916,7 +8916,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8924,7 +8924,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8932,7 +8932,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -8964,7 +8964,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9004,7 +9004,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9012,7 +9012,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9060,7 +9060,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -9068,7 +9068,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9092,7 +9092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9156,7 +9156,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9220,7 +9220,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9292,7 +9292,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9324,7 +9324,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9396,7 +9396,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -9428,7 +9428,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9460,7 +9460,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9484,7 +9484,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9564,7 +9564,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-12",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -9620,7 +9620,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9652,7 +9652,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9692,7 +9692,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9716,7 +9716,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9772,7 +9772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9780,7 +9780,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9860,7 +9860,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9884,7 +9884,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -9908,7 +9908,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -9948,7 +9948,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10068,7 +10068,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10092,7 +10092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10100,7 +10100,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10156,7 +10156,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10252,7 +10252,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -10268,7 +10268,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10308,7 +10308,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10388,7 +10388,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10396,7 +10396,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-13",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10404,7 +10404,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10460,7 +10460,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -10476,7 +10476,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10508,7 +10508,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10516,7 +10516,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10556,7 +10556,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10572,7 +10572,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10612,7 +10612,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10700,7 +10700,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -10796,7 +10796,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10812,7 +10812,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10828,7 +10828,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -10956,7 +10956,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -10964,7 +10964,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -11004,7 +11004,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11084,7 +11084,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11092,7 +11092,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11108,7 +11108,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11172,7 +11172,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11180,7 +11180,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-14",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11244,7 +11244,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11284,7 +11284,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11324,7 +11324,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11340,7 +11340,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11348,7 +11348,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11380,7 +11380,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11524,7 +11524,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -11588,7 +11588,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11604,7 +11604,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11724,7 +11724,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -11772,7 +11772,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11780,7 +11780,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11900,7 +11900,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11924,7 +11924,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11972,7 +11972,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -11996,7 +11996,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-15",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12036,7 +12036,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12108,7 +12108,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12252,7 +12252,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12268,7 +12268,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -12284,7 +12284,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -12340,7 +12340,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12364,7 +12364,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -12380,7 +12380,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12412,7 +12412,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12460,7 +12460,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "małe-litery"
 },
 {
@@ -12492,7 +12492,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12508,7 +12508,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -12524,7 +12524,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "bez-ogonków"
 },
 {
@@ -12596,7 +12596,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12660,7 +12660,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12692,7 +12692,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 },
 {
@@ -12796,7 +12796,7 @@
 "kind": "dr-pack",
 "legal": true,
 "dr": "dr-16",
-"skill": "przewodnik-prawny-v2",
+"skill": null,
 "variant": "pełny"
 }
 ]

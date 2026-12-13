@@ -391,12 +391,9 @@ const EXPLICIT_EXECUTION_RULES: readonly ExplicitExecutionRule[] = [
     ]
   },
   {
+    // Only when the user calls it (user 2026-12-13): named, not inferred from "co mam zrobić".
     skill: "przewodnik-prawny-v2",
-    patterns: [
-      /\bco mam zrobic\b/,
-      /\bod czego zaczac\b/,
-      /\bwyjasn[a-z]* wynik[a-z]*\b/
-    ]
+    patterns: [/\bprzewodnik[a-z]*\b/]
   }
 ];
 
@@ -746,32 +743,8 @@ export function resolveAdditionalSkills(
       matchingExecution.length === 0 &&
       executionSkills.size === 0
     ) {
-      // Keep trivial/non-semantic chat turns free of stateful legal workflows.
-      // A genuinely vague legal question can still use the general guide, but
-      // a command such as "napisz ok" has too little legal signal to do so.
-      if (
-        executionTokens.size >= 2
-      ) {
-        const fallback =
-          executionCandidates.find(
-            (skill) =>
-              skill.name ===
-              "przewodnik-prawny-v2"
-          );
-        if (fallback) {
-          usedFallbackExecution =
-            true;
-          executionSkills.add(
-            fallback.name
-          );
-          selected.add(
-            fallback.name
-          );
-          // The general guide is conversational fallback only. It must not
-          // pin a deterministic workflow or fan out through references merely
-          // because its SKILL.md documents optional next-step integrations.
-        }
-      }
+      // No executive skill named: none. przewodnik-prawny-v2, once the fallback here, only when the
+      // user calls it (user 2026-12-13).
     } else {
       for (const item of matchingExecution) {
         executionSkills.add(item.skill.name);
