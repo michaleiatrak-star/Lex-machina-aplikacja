@@ -3,7 +3,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import type { LexSkillRegistry } from "./registry.js";
-import { isDomainSkill } from "./jurisdiction.js";
+import { domainSkillPrefix, isDomainSkill } from "./jurisdiction.js";
 import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 
 /**
@@ -470,7 +470,8 @@ function withSemanticDomains(
   limit: number
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   if (ranked[0]?.strong || !Object.keys(semantic).length) return ranked;
-  const learned = learnedDistribution(text, rankByPhrases(registry, rows, text, limit));
+  // The classifier knows the Polish domains only ("dr-NN"): with another country's law the vote decides alone.
+  const learned = domainSkillPrefix() === "dr" ? learnedDistribution(text, rankByPhrases(registry, rows, text, limit)) : null;
   const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
   const mixed = [...codes]
     .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0] as const)

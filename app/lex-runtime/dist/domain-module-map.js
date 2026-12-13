@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
-import { isDomainSkill } from "./jurisdiction.js";
+import { domainSkillPrefix, isDomainSkill } from "./jurisdiction.js";
 import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 // Lowercase without diacritics: module names are ASCII ("zasilek-pogrzebowy").
 export function fold(text) {
@@ -415,7 +415,8 @@ export function rankDomains(registry, rows, text, limit = 2, semantic) {
 function withSemanticDomains(registry, rows, text, ranked, semantic, limit) {
     if (ranked[0]?.strong || !Object.keys(semantic).length)
         return ranked;
-    const learned = learnedDistribution(text, rankByPhrases(registry, rows, text, limit));
+    // The classifier knows the Polish domains only ("dr-NN"): with another country's law the vote decides alone.
+    const learned = domainSkillPrefix() === "dr" ? learnedDistribution(text, rankByPhrases(registry, rows, text, limit)) : null;
     const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
     const mixed = [...codes]
         .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0])

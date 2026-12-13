@@ -1,8 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { activeCountry } from "./jurisdiction.js";
-import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelInstalled } from "./routing-model.js";
+import { activeCountry, activeJurisdictionPack, jurisdictionCorpus } from "./jurisdiction.js";
+import { embedderFor, ensureModel, modelInstalled, routingModelFor } from "./routing-model.js";
 const SHARPNESS = 20;
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const SEMANTIC_INDEX_BASE = path.resolve(here, "../../storage/routing-semantic-index");
@@ -58,28 +58,57 @@ export function semanticVote(index, query) {
 // warmSemanticRouting); a warm question takes ~20 ms. Past the limit the turn goes on without it.
 const QUERY_LIMIT_MS = 1_500;
 const MAX_CHARS = 2_000;
-let embedder = null;
-let loaded;
-let modelReady = () => routingModelInstalled();
-let polishLaw = () => activeCountry() === "PL";
-// Polish law chosen after start (from another country's): the model is fetched at the first question.
-const fetchModel = () => void ensureRoutingModel();
-let installModel = fetchModel;
-const cache = new Map();
-export function semanticRoutingAvailable() {
-    if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw())
-        return false;
-    if (loaded === undefined)
-        loaded = readSemanticIndex();
-    return Boolean(loaded && loaded.model === ROUTING_MODEL_FILES[0].sha256 && modelReady());
+const embedders = new Map();
+const indexes = new Map();
+/** Where the chosen jurisdiction's index is: storage for Polish law, the pack's routing/ for another country's. */
+export function jurisdictionIndexBase() {
+    if (activeCountry() === "PL")
+        return SEMANTIC_INDEX_BASE;
+    const root = jurisdictionCorpus();
+    const pack = activeJurisdictionPack();
+    return root && pack ? path.join(root, pack, "routing", "semantic-index") : null;
 }
-/** For tests: the index, the embedder and the model check to use (no arguments: the defaults). */
+const defaults = {
+    base: jurisdictionIndexBase,
+    modelReady: (model) => modelInstalled(model),
+    // Polish law chosen after start, or a pack with its index installed: the model is fetched at the first question.
+    installModel: (model) => void ensureModel(model)
+};
+let testIndex = null;
+let testEmbedder = null;
+let indexBase = defaults.base;
+let modelReady = defaults.modelReady;
+let installModel = defaults.installModel;
+const cache = new Map();
+/** The index of the chosen jurisdiction and the model it was built on; null where there is none. */
+function current() {
+    if (process.env.LEX_SEMANTIC_ROUTING === "0")
+        return null;
+    const base = indexBase();
+    if (!base)
+        return null;
+    let index = testIndex ? testIndex.index : indexes.get(base);
+    if (index === undefined) {
+        index = readSemanticIndex(base);
+        indexes.set(base, index);
+    }
+    const model = index ? routingModelFor(index.model) : null;
+    return index && model && model.dimensions === index.dimensions ? { base, index, model } : null;
+}
+export function semanticRoutingAvailable() {
+    const found = current();
+    return Boolean(found && modelReady(found.model));
+}
+/** For tests: the index, the embedder, the model check and fetch to use (no arguments: the defaults). */
 export function setSemanticRouting(options = {}) {
-    loaded = "index" in options ? options.index : undefined;
-    embedder = options.embedder ?? null;
-    modelReady = options.modelReady ?? (() => routingModelInstalled());
-    polishLaw = options.polishLaw ?? (() => activeCountry() === "PL");
-    installModel = options.installModel ?? (Object.keys(options).length ? () => undefined : fetchModel);
+    const testing = Object.keys(options).length > 0;
+    testIndex = "index" in options ? { index: options.index ?? null } : null;
+    testEmbedder = options.embedder ?? null;
+    indexBase = options.indexBase ?? (testing ? () => SEMANTIC_INDEX_BASE : defaults.base);
+    modelReady = options.modelReady ? () => options.modelReady() : defaults.modelReady;
+    installModel = options.installModel ? () => options.installModel() : testing ? () => undefined : defaults.installModel;
+    embedders.clear();
+    indexes.clear();
     cache.clear();
 }
 /** The neighbours' vote for one question; null without the model, on failure or past the limit. */
@@ -87,15 +116,22 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
     const query = text.trim().slice(0, MAX_CHARS);
     if (!query)
         return null;
-    if (!semanticRoutingAvailable()) {
-        if (process.env.LEX_SEMANTIC_ROUTING !== "0" && polishLaw() && !modelReady())
-            installModel();
+    const found = current();
+    if (!found)
+        return null;
+    if (!modelReady(found.model)) {
+        installModel(found.model);
         return null;
     }
-    const known = cache.get(query);
+    const key = `${found.base}\n${query}`;
+    const known = cache.get(key);
     if (known)
         return known;
-    embedder ??= routingEmbedder();
+    let embedder = testEmbedder ?? embedders.get(found.model.key);
+    if (!embedder) {
+        embedder = embedderFor(found.model);
+        embedders.set(found.model.key, embedder);
+    }
     let timer;
     try {
         const vectors = await Promise.race([
@@ -104,12 +140,12 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
                 timer = setTimeout(() => resolve(null), limitMs);
             })
         ]);
-        if (!vectors?.[0] || vectors[0].length !== loaded.dimensions)
+        if (!vectors?.[0] || vectors[0].length !== found.index.dimensions)
             return null;
-        const vote = semanticVote(loaded, vectors[0]);
+        const vote = semanticVote(found.index, vectors[0]);
         if (cache.size > 200)
             cache.clear();
-        cache.set(query, vote);
+        cache.set(key, vote);
         return vote;
     }
     catch {
@@ -121,13 +157,14 @@ export async function semanticRouting(text, limitMs = QUERY_LIMIT_MS) {
     }
 }
 /**
- * Downloads the model when missing, then starts the worker and loads it in the background, so the
- * first question does not wait.
+ * Downloads the model of the chosen jurisdiction's index when missing, then starts the worker and
+ * loads it in the background, so the first question does not wait.
  */
 export function warmSemanticRouting() {
-    if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw())
+    const found = current();
+    if (!found)
         return;
-    void ensureRoutingModel().then((ready) => {
+    void ensureModel(found.model).then((ready) => {
         if (ready && semanticRoutingAvailable())
             void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
     });

@@ -268,6 +268,10 @@ let corpusRoot = null;
 export function registerJurisdictionCorpus(root) {
     corpusRoot = root;
 }
+/** The corpus the registry scanned last (null before the first scan). */
+export function jurisdictionCorpus() {
+    return corpusRoot;
+}
 /** Prefix of the chosen jurisdiction's domain skills ("dr" for Polish law). */
 export function domainSkillPrefix(root = corpusRoot) {
     return (root ? activeJurisdiction(root)?.domainPrefix : null) || "dr";
