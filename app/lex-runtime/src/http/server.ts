@@ -65,6 +65,7 @@ import {
 } from "../lex-mcp-connectors.js";
 import { LexSkillRegistry } from "../registry.js";
 import { warmChatPaths } from "../chat-warmup.js";
+import { warmSemanticRouting } from "../semantic-routing.js";
 import { DynamicModelCatalog } from "../providers/model-catalog.js";
 import {
   EnvironmentCredentialResolver,
@@ -1281,6 +1282,7 @@ export async function startLocalServer(options?: {
         setTimeout(() => {
           const ms = warmChatPaths(registry);
           process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
+          warmSemanticRouting();
         }, 3_000).unref();
       }
 

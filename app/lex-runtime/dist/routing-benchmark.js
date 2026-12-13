@@ -30,14 +30,19 @@ export class TurnRouter {
         this.simple = { skill: "pisma-proste-v2", entries: schemaCatalog(this.registry, "pisma-proste-v2") };
         this.accents = buildAccentMap(executiveSkillTexts(this.registry));
     }
-    route(query) {
+    /** One turn; `semantic` is the domain vote by meaning of the latest turn (semantic-routing.ts), as the executor applies it. */
+    route(query, semantic = null) {
         const latest = latestUserTurn(query);
         const trivial = isTrivialChatCommand(query);
         const legal = !trivial && !isNonLegalMessage(query, this.flash);
         if (!legal)
             return { legal, trivial, domains: [], criminal: false, executive: null };
         const own = rankDomains(this.registry, this.flash, latest);
-        const domains = (own.length || !laterTurn(query) ? own : rankDomains(this.registry, this.flash, [threadUserText(query), latest].join("\n"))).map((domain) => domain.skill);
+        const domains = (own.length || !laterTurn(query)
+            ? semantic
+                ? rankDomains(this.registry, this.flash, latest, 2, semantic.domains)
+                : own
+            : rankDomains(this.registry, this.flash, [threadUserText(query), latest].join("\n"))).map((domain) => domain.skill);
         const criminal = criminalMatter(latest) || criminalMatter(threadUserText(query));
         const executive = decideTask(this.routes, this.matrix, restoreAccents(latest, this.accents), [], this.redaction, this.simple)?.primary ?? null;
         return { legal, trivial, domains, criminal, executive };

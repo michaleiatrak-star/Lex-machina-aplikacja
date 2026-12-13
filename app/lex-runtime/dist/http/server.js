@@ -58,6 +58,7 @@ import { EncryptedInvoiceStore } from "../invoice-store.js";
 import { LexMcpConnectorStore, lexMcpPackagePath } from "../lex-mcp-connectors.js";
 import { LexSkillRegistry } from "../registry.js";
 import { warmChatPaths } from "../chat-warmup.js";
+import { warmSemanticRouting } from "../semantic-routing.js";
 import { DynamicModelCatalog } from "../providers/model-catalog.js";
 import { EnvironmentCredentialResolver, MemoryOverlayCredentialResolver } from "../providers/credentials.js";
 import { createLiveProviderRegistry } from "../providers/ai-sdk-adapter.js";
@@ -882,6 +883,7 @@ export async function startLocalServer(options) {
                 setTimeout(() => {
                     const ms = warmChatPaths(registry);
                     process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
+                    warmSemanticRouting();
                 }, 3_000).unref();
             }
             resolve({

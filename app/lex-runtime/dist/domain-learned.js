@@ -43,6 +43,13 @@ export function learnedDomain(text, rule, model = DOMAIN_CLASSIFIER) {
     });
     return { code: model.classes[best], confidence: probabilities[best] };
 }
+/** The classifier's probability of every domain ("dr-NN"); null when no classifier ships. */
+export function learnedDistribution(text, rule, model = DOMAIN_CLASSIFIER) {
+    if (!model.classes.length)
+        return null;
+    const probabilities = scoreClasses(model, domainFeatures(text, rule));
+    return Object.fromEntries(model.classes.map((code, index) => [code, probabilities[index]]));
+}
 /** The classifier's probability of one domain ("dr-NN"); null when no classifier ships. */
 export function learnedConfidenceOf(text, rule, code, model = DOMAIN_CLASSIFIER) {
     if (!model.classes.length)

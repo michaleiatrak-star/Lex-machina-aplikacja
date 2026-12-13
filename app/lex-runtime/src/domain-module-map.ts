@@ -4,7 +4,7 @@ import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import type { LexSkillRegistry } from "./registry.js";
 import { isDomainSkill } from "./jurisdiction.js";
-import { learnedConfidenceOf, learnedDomainFirst } from "./domain-learned.js";
+import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 
 /**
  * prawo-polskie-v2: "DR-skill właściwy -> moduł aktu prawnego". The domain comes
@@ -448,7 +448,51 @@ export function rankDomains(
   registry: LexSkillRegistry,
   rows: FlashRoute[],
   text: string,
-  limit = 2
+  limit = 2,
+  semantic?: Record<string, number> | null
+): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
+  const ranked = rankDomainsFirst(registry, rows, text, limit);
+  return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit) : ranked;
+}
+
+// Routing by meaning (semantic-routing.ts): where no strong phrase settles the domain, the classifier
+// and the vote of the most similar training cases decide together, at equal weight; a domain the
+// case adds by its kind (criminal, foreign element) stays. Never strong: the model confirms the
+// domain and pulls its modules (at 0.9 the vote was right in 94-100%, the strong bar is 99.6%).
+// Measured 2026-12-13: 100 matters in everyday words 53% -> 82% first, routing-10000 93.0% -> 92.8%
+// first and 95.2% -> 95.8% in the first two, DR pack test 72.2% -> 78.9%.
+function withSemanticDomains(
+  registry: LexSkillRegistry,
+  rows: FlashRoute[],
+  text: string,
+  ranked: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }>,
+  semantic: Record<string, number>,
+  limit: number
+): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
+  if (ranked[0]?.strong || !Object.keys(semantic).length) return ranked;
+  const learned = learnedDistribution(text, rankByPhrases(registry, rows, text, limit));
+  const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
+  const mixed = [...codes]
+    .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0] as const)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit);
+  const subject = domainSubject(text);
+  const chosen = mixed.flatMap(([code, confidence]) => {
+    const skill = [...registry.skills.keys()].find((name) => name.startsWith(`${code}-`));
+    if (!skill) return [];
+    const own = ranked.find((row) => row.skill === skill);
+    const label = `podobne sprawy (pewność ${Math.round(confidence * 100)}%)`;
+    return [{ skill, matched: [label, ...(own?.matched ?? [])], modules: own?.modules ?? suggestDomainModules(registry, skill, subject), strong: false }];
+  });
+  const kinds = ranked.filter((row) => MARKER.test(row.matched[0] ?? "") && !chosen.some((other) => other.skill === row.skill));
+  return [...chosen, ...kinds];
+}
+
+function rankDomainsFirst(
+  registry: LexSkillRegistry,
+  rows: FlashRoute[],
+  text: string,
+  limit: number
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   const ranked = rankDomainsOnce(registry, rows, text, limit);
   // A foreign element first: a domain named only by a word of the procedure ("przed którym

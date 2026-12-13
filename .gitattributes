@@ -5,3 +5,5 @@ Wersja?rozwojowa?rozpakowana/** -text
 # Bazy anonimizacji (PESEL, TERYT) czytane bajtowo: na Windows CRLF dawal "\r" w ostatnim
 # polu wiersza i gazetteer padal (ValueError w address_base.py) - bez zmian koncow linii.
 app/privacy/*.tsv -text
+# Wektory routingu po znaczeniu (semantic-routing.ts): bajty int8, bez zmian koncow linii.
+app/storage/*.bin binary

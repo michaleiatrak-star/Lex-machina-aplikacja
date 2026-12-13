@@ -3,7 +3,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import { isDomainSkill } from "./jurisdiction.js";
-import { learnedConfidenceOf, learnedDomainFirst } from "./domain-learned.js";
+import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 // Lowercase without diacritics: module names are ASCII ("zasilek-pogrzebowy").
 export function fold(text) {
     return text
@@ -402,7 +402,38 @@ const STAYS_ABROAD = /(?<![a-z])(?:jest|byl|byla|bylem|bylam|bedzie|przebywa\w*|
 export function foreignElement(text) {
     return FOREIGN_ELEMENT.test(fold(text).replace(STAYS_ABROAD, " ")) || DENMARK_FORMS.test(text) || DENMARK_NAME.test(text);
 }
-export function rankDomains(registry, rows, text, limit = 2) {
+export function rankDomains(registry, rows, text, limit = 2, semantic) {
+    const ranked = rankDomainsFirst(registry, rows, text, limit);
+    return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit) : ranked;
+}
+// Routing by meaning (semantic-routing.ts): where no strong phrase settles the domain, the classifier
+// and the vote of the most similar training cases decide together, at equal weight; a domain the
+// case adds by its kind (criminal, foreign element) stays. Never strong: the model confirms the
+// domain and pulls its modules (at 0.9 the vote was right in 94-100%, the strong bar is 99.6%).
+// Measured 2026-12-13: 100 matters in everyday words 53% -> 82% first, routing-10000 93.0% -> 92.8%
+// first and 95.2% -> 95.8% in the first two, DR pack test 72.2% -> 78.9%.
+function withSemanticDomains(registry, rows, text, ranked, semantic, limit) {
+    if (ranked[0]?.strong || !Object.keys(semantic).length)
+        return ranked;
+    const learned = learnedDistribution(text, rankByPhrases(registry, rows, text, limit));
+    const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
+    const mixed = [...codes]
+        .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0])
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, limit);
+    const subject = domainSubject(text);
+    const chosen = mixed.flatMap(([code, confidence]) => {
+        const skill = [...registry.skills.keys()].find((name) => name.startsWith(`${code}-`));
+        if (!skill)
+            return [];
+        const own = ranked.find((row) => row.skill === skill);
+        const label = `podobne sprawy (pewność ${Math.round(confidence * 100)}%)`;
+        return [{ skill, matched: [label, ...(own?.matched ?? [])], modules: own?.modules ?? suggestDomainModules(registry, skill, subject), strong: false }];
+    });
+    const kinds = ranked.filter((row) => MARKER.test(row.matched[0] ?? "") && !chosen.some((other) => other.skill === row.skill));
+    return [...chosen, ...kinds];
+}
+function rankDomainsFirst(registry, rows, text, limit) {
     const ranked = rankDomainsOnce(registry, rows, text, limit);
     // A foreign element first: a domain named only by a word of the procedure ("przed którym
     // sądem") is the conflict question itself, not a second matter.

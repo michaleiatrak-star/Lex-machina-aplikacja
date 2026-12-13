@@ -338,6 +338,7 @@ import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
 import { activeJurisdictionPack, domainSkillPrefix, familyModuleActive } from "./jurisdiction.js";
+import { semanticRouting } from "./semantic-routing.js";
 import {
   buildEvidenceInventory,
   EVIDENCE_MAP_INSTRUCTION,
@@ -3854,7 +3855,13 @@ export class SafeSessionExecutor implements SessionExecutor {
       // of the case: "Wydział Pracy … o wynagrodzenie" is labour law whatever the question's words).
       const headingText = documentHeadings(attachments);
       const headingDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
-      const questionDomains = rankDomains(this.registry, this.flashRoutes(), caseText);
+      const plainQuestion = rankDomains(this.registry, this.flashRoutes(), caseText);
+      // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
+      // naming no domain keeps the thread's (below), not the domain of its own few words.
+      const followUp = !plainQuestion.length && !headingDomains.length && !request.auxiliaryText && laterTurn(request.query);
+      const meaning = plainQuestion[0]?.strong || followUp ? null : await semanticRouting(caseText);
+      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), caseText, 2, meaning.domains) : plainQuestion;
+      if (meaning) audit.record("gate", "SEMANTIC_ROUTING", "OK", { detail: Object.entries(meaning.domains).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code, value]) => `${code}:${value.toFixed(2)}`).join(";") });
       // With the documents naming the matter, a domain the question names only through an act map's
       // word ("rozprawa", "dowody" -> KPA, "protokół" -> KW) is no second matter (live test
       // 2026-11-27: a civil construction case listed administrative and petty-offence law).

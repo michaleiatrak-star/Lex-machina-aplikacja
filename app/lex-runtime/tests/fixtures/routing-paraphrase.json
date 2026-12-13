@@ -1,0 +1,1429 @@
+{
+"opis": "Pytania sformułowane inaczej niż wzorce routingu (mowa potoczna, literówki, bez polskich znaków). p1: próbka, na której wybrano wariant (2026-12-13); p2: napisana po wyborze. vec: wektor e5 pytania (int8 + skala float32, base64).",
+"cases": [
+{
+"q": "Czy posłowie mogą sami sobie przedłużyć siedzenie w parlamencie o rok, bo tak im wygodnie?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "IP3qwGPFMAkEIC72N+vvIF2i+c4M3bUfPyy/JyXAxuMWBT8Woe0xBdcdJjBnRtE4u/bYNzgpH8PWqsw8GPAS5gMy0iPLweUd3MkbNUvlGBrXwO4huC83xzLfNzi3zcm62QL19CHaNPPcVCnASNUVLD0uuxvOuCbkT97vtc3OODEhRDAbCvU6Ut0N2/LkF9QDOzFV2CXIUaVTJBvsmuMvSbXFniDtpxce9bWcFcRU9jzrUDoTGAT50e7jyzkOD8pb1ZzJNswjICfpyhUsIRLOGNoLG8XXPAkCFj6//DjoLoTjBhTw9Tv42uSX6ZfHGDXFsdxb4lzR/R7N8hSXy8zyGSpWvh0n5mUgGN+8Geb96ENZ38/tHEzR1DcVKE4H7xMn89X+xU+5YGEANuIeD9YYLt497RgSOUAv26lFRPw66wHv1NvNNArt3y3pKNnaJK7ey2LF3S8XwkL01eabqEgigf065Ty7+SAixuUQYDMl3c087OAwrwjy2L4o6cg5C+4b8ZKEOg=="
+},
+{
+"q": "Minister wydał przepis wykonawczy, który idzie dalej niż ustawa pozwala. Co z tym można zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "H+zJ1l3jAxgZJCUeUdnxNE2uBdM449cROAa3FTfg1eE36Q8c0OcnxuU1JUBINNE0x9+4My4XWczir8EFVuYLFi0TDCq74PINAeb9CCjTKL7P4OovqCsbzz36SFzMwKHQ1/Qe8ijfQN2/KgnpHd/zUTX9q/TR3U6BFe/lnMjcCjcNDBQUNB9QW9vs3d3aEMsNQR0vxVHbNsYgIDbMwccpO+fetfjjyypb36v2QNseF2QFJ1QVCuLk1unVqQ8B6v8k2ZXLN7odJSoR5zsZKyQBKdYVIt+7ThLs+Ebd9C3sF4fvBynF60L3yAGX04reJiHDzuAt1UfP0iPxEA+mtf7PSTk91jQA9lIzNPqwEeEfsCxj9PraIDXg0k84LkX7zyFU87AByz3eMioBFNvuC8YZOZ4k+vwgWTAw5cT4Hvwb4OLRxvzbPwsZ2PHaJfLTXNHV+CzoyjIX/TL2w+PF4CQAq+0nyUmC8QJEtQYQGjIyFs8RDygv5CUY3NEl4eYhLOUdWnGLOg=="
+},
+{
+"q": "Prezydent nie chce podpisać ustawy i trzyma ją w szufladzie. Ile może tak zwlekać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "JAKes0frGRQjSikOSfT2LU63MPfx4aEmKSfnEE23098w2Sspue4h46tOKF9XWNkc2eTGHR4zPbrsvdoGRcz6GSNHATGh3+cKBtQYGBXfMdTW19dN0TQP2V7OQj6tsbbMwCIsMjLPS8fpNx7mJsj7OiYqxOvG5SuCOwjotd4GW1frICL6H0M1Yvv9wOfTJOoOZk44vjfJP7E8BBHGyepDL8vE0PbKnitX1bzpC789BWTX82MX+fHstwfLwA0l+tUa9ajOFcwhDSchvU4kEQXcMNgqK8/GOsrPEzvgB0DwGpMB8y/czhO4w+agyZbnHkW5jeBJ0Euv3zrxECWQwMfbISdvzy0ZE18lGQmsJ84Cs0J5vvGrA2DJ22YxUDH5sBw/A6/r2G7EPS4n7sQKMrk1StUaBvMuS0E1xLECD+RC07+50uy4QvoE9AT9NubWS6gGBja01zYs0SkUy73UqCkLgfUr4j/D5BAywNYfNT4eDc0q9/1U7jgey9kt3NItHuAnF4d8Og=="
+},
+{
+"q": "Uważam, że przepis, na podstawie którego mnie ukarano, jest sprzeczny z najwyższym aktem w państwie. Gdzie mogę to zaskarżyć po przegranej we wszystkich instancjach?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "JgHMuVfkIhcZByQVZu/KJGKwAuMm2cYsOwfZKgvAwugt9UA1qMg336MeP2hAaNdy4+u3PyIZJrXHsMEFOeAM9B41HR/N2dYjGPD8MTbBMsvhvcM6n2MSwWHPOVbe2tvK2EIfFVkKHg3lNAjyL8kFSC4XsAPYwz2dSevosuDvJSorBSMVBDk/RtQQ48HEL9kUIjY50EvXB9cYOxC4wNDvJbrjr+vE5Rdd7M4SO+8q9WG1FEow5eHi3QWwuh0Q5Po624HBKr4cJExC3VQZRiqdE9snLdeGUNzlEDy/5EHoJqb7JxnpzCra2+2l3qUAJRPO1cky0jzcwhf1OzWUw9PIOzwpti/yBG8vXenQ4c4GvzRTxwj7L1zc0EMaST0k2CNH2hX2tUuhMUv2Qej8A882UJcbDgEHQjksyLv97x0ov73A3c/FRwjSzgrg8/DIPqLXwRnPxjsUzSvw2wjOyBhEkvFPy0am5fowpdAVQzhI9OgRBTJGyB0e1Kr85sIiL8s602h+Og=="
+},
+{
+"q": "Czy rząd może ogłosić, że przez miesiąc nie wolno wychodzić z domu, bez zgody Sejmu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "P//NzUX3ShAAIDcZScjVKy6eK8wL96IbRh6zJi+v3tEM2D8hs9v+7s0hKVlMXsRS3Mm7Lyg0SrnO47QIHO8RAQo37CTc1dUgI8sMIgzLKs3lzeIgzFosxi7US0jCrNLDoDIc5ijkJMjqKT7DMOMIHh5Xsw3RxjuNR/rTsr/gEAwwFwv9Mg5FTdIDx9zNDd3zZR5zz13QR4FWHh/Qz8MXOLzKxebn0C0/uuDGOfJbDV/WLzwuDO/cxd3iulMd99lC0YMAQqtsPyUE2TtLRgnS6tccJNq3PgXhE1KtFw2+C4TVAA3UBSzh/QeH74HWEUq+nuwzylyuyAT2AhanwMPZQVthuy8eB00+G//DCvcUwDBUzeLRGFzZ2SsjRkoDwQtc4uP7tEe1N0HsQtTxBckOWrlVMPcgYRMa1YZGQxg95QSwxdvDMwP1CRzlFtm3X77q1TjN1CQC1zIJsQO9tUwQqDZM/VO56iQtyPIMPEc67d9M+f9XhTUC8bZD3aUNF6wkayB1Og=="
+},
+{
+"q": "Jak zebrać podpisy, żeby obywatele sami zgłosili projekt nowego prawa do Sejmu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p1",
+"vec": "INAImDXmMSLxAkwMV7b1EnHDCcgB+ecOTSDFGxjP1Mw+11gv0ecv364jFEJ1VuBZwerIJzcfGL3QqLlCH+AE9BcmBCS+6ejzAfDeFSjOQ+Wp7/0zuks12VbUNDHLybe4xE8UAhf1R6qIM/28S9H2Oiwvo+7Eq064UBvewMbuIyzvAvclK1FWTuTe67fVC9T3XkxX+xbhIMso+ybh7PIhGt6/1RjYyhRk0I/PQstL/GjfUVMXHgK4weHqyRYv89A1oY+ZCLguREvtoh9KFwi7JMsgMei5WPPSAknaED7lPYHs6xG74UDV6LeX0YbTOEi7o9tJwEm021D5KzWWwOLoIS5UuCYX51okDxCPPO7Y1Shu0RGnFE3b40ojN1ASzB9RB/b4unrOQTsBPtMbIrcrQKo48RwgPTc48sArCfE4meGw0gTHVffrAS3S8LLIRMDL0zva4CT+0R0Qze+75h5EjQ078HCv2yVF4cgKRzFE/gJN4gM0wxTvvsQr4+JMErguF4dzOg=="
+},
+{
+"q": "Sąsiad od lat jeździ przez moje podwórko do swojej działki, a teraz twierdzi, że ma do tego prawo na zawsze. Czy to możliwe?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "IvHUy0jIIPofHRkbP/bfJGXHFd8r/rMTGiiwOkS7xvUh4TUay7ww7sg2L0I5N89X0MvKNS1YLqy/w9A1NvAeAjVCBxnV3+4jFggFEDDaEu7T6/Q+s1AUsTTeRVPpx7i2yhQK8kvmD8vVEzfpHuADIR4SkfLh1yPWPeLqutLkIhscHf8UHxxHWOIHydzfDd4vOh8v21PVQrM4JSHlq7zpUMbP0gu2yiRG3cPtGf4hDTvYGFPwCNnFyu7SvjEG/vcQ3IOvG9YvGyMUsRo7GfzgJucVFtGYOwHiIU/ECTTfGZzuCBnN2B3U5Mia+4fgIEy7t+Mg1Vje0hDzICu8x7XuKTcmqDQS1X8cFhTB9uT+ziYvuw3vNC/x3CdHMUAayiso7fbv1TukMTMCStcf+9QJOM0r8vwCSjY+ucsrKwEfxNv4yhXSOh31BQj1K+SxLs766Ub24DITvTDyohjqqR81nwpm4lrT6AI5wewcFV4/BPsH5ARC2yYKu8UK5OAnQwAjDZWKOg=="
+},
+{
+"q": "Babcia zmarła, a w szufladzie znaleźliśmy kartkę napisaną jej ręką, że dom ma dostać wnuczka. Ciotki mówią, że to nieważne.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "KPfAnWLrIwMpM0AiTMO6B0qYA+4FGdkPK/7jRyTBm8QPq1v+oNUXvLIHJ0ZhKe9fru7KQ+FJV7QLls/zNfrTGitA9SXEw/MYFOT7GQvYIdb95Ns21mgnui3YS1W+ysinrScczCfWH9fsKw7FPcnfGCsVkgEIqB6rHQTZ4+zsZwcXIzcaDwkfc/kG78vjJNQtRgM6yV+1GtJGIxuqu8UTVZ/mqQ/UoUBm9s3iI9UyF0POH3QSAunCz/OsxjU66e418YHOOL5pFCQ7sEIgJAa9Na8sOa/hHrvkDlrnKjsBIL/i9UTstRDf4LGw26bZSDOuwNQ23PfU4TTZEBjG9K0AOUBKrR8uBWdFUSK1As/xvClTsPGfC2LeDyMLO1E24QE9CvPeqEzMIiv+Sdwx7ccLKrwO0f44NFtpxvNI9fsU4O61vtroM/D+9hgeEsflQa7x2xqpzy0vylcVwC2/0TQegSde/VLUDSMztQYDRB0i+fQw5i5DvwoZ5eExmbhJBxRWnwd4Og=="
+},
+{
+"q": "Pożyczyłem koledze 20 tysięcy na słowo, minęły trzy lata, a on udaje, że nic nie wie. Da się to jeszcze odzyskać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "LxjV1GjO5fI1Iy8BT/bWND+n1ecWFrM/KDq9MSS02eEjwRgFzfIWycIvBk1HM9845+bqSP5fHMbUo7o0Ge/6GDA5/QDN4eseDNEoFCvBPdzP77gy1DQeqDjjRVroqZnawQ8O5jbmFOzmQAsONcnlMB4bq/rRsEG6TPfht9EeRzApGSQXCy5EVvYK0+LwCPcdMCUl3BWePcY2HxnpsMUSO73YvPqulyJA597eOdkuC1zbHmcc8//J1gLYrykg9+JS3JjJ/c01RDMX3yz+JgqkTOgJJbzMPNy3El7pLB3lJuXqDDje1DPG7+WlvYHhNDvKuuoy0jXcrD3pHiWeurHSPDsxxCww71FAGjPI/dsbtfxU0/XaEFTB6jg9LxI72RU779f6w0HFIB8hNcoZIPIgQuA79CcNNEA+09I2GvgU4dq7wti/PP/mCRoMDcjdKKI87THIySoz4jfawjzXrzMgivFE3FGz+N8pueIMOGBJF8ov8xw4pxjhu9Qa8dgZEgYViXiFOg=="
+},
+{
+"q": "Facet, z którym się rozstaję, nie chce dokładać się do jedzenia i ubrań dla naszego syna. Jak go zmusić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "ROSZunTtFukoKioBTfzcDyel4N8G/dBAICWwKBy0x8sP61AI3fAXtN5UMlpQN8RDFAGwGxhXW4Kr4cQbPMsN4h5HERbF1ecPJQ0HDyPkOODb784lqTM2nhYLUT3rsNjOvB4h5hz4CrXDMw4XIbHjJkcyrvjOzyS/M9LAv/DwCSEeNFEbAyZEfN8Jy9TNQ94pTgBO8VbOKb1XMxbZyuIENNOz0+DanghTvcvHNulD/FzrUFMuF+zF2uy6sy8q4AAg4KLBIs4uEzgavSIUQgPLLr4xLuWBONfiUyLJESvhW4jaBjz2CS/RCOO9uZL4ITumk+Jc3EG3rzzVJySNz83STU5EsigQJHg2HSCnBfb4xjhsyf7RLV7Y1TL+FmEg7hBH2hT2sVnBMSrjG9gfCt0Zb5tDDAQnTEZh16EN+AURwOiy68/POhnA+wMPIqbqQa05x1PJrgkC7TXiyyHF4yf2g+UXJjy/2f0RswMWBEshDuMYBSI3sBQI9rMi0tk6GRUbzYZ5Og=="
+},
+{
+"q": "Firma remontowa wzięła zaliczkę na łazienkę, płytki odpadają po miesiącu, a szef nie odbiera telefonu.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "EQW+tXsN+Ps7KhkHNObTQlSm370N8bEYHxzNIhu7pbQTwycrzOILvoEo+1s3MMNWxdfEPAwuQNXmu60NKvgGHlw1IwOptekYDursHw2oGNH9wsgrwEAethwBSVT9v6e3tyg03DHgE8vYUST3XL29J0YGtwYfuCbJMfm/ws7zFiDnFQAOICJARPsHx9/WIhciHDJRu16+KbphFiiup7vxIsW4j/LeuS9Kvu3OMdcsCGLR9lUr6QPD1dmwuRQl9uBWBKTTMsw0KiDr2i0oHQ+2Mdc6GM/UKcHNGTrrLSXgSL8O+TvVxD/bAOG2yab3Ul7k4cg3qkK/1jfiEiKu7bXvTkVOs+tIDTU2OvnUE9zlv0BXu9HDBkLxBh0caFoexyNRCujS1ym8HxLiKv/3A94bO+RNHDkQYiIw1bROFhER2d3snNzbAwIC9iMPIbHpR7gl1zLq6D4g7kLsvC/vxUY2n+4o/la9+gI90s33UE0kBwVA6DU3ygLsyfkuy9tAFPskL5KBOg=="
+},
+{
+"q": "Wspólnik w naszej spółce z o.o. wyprowadza pieniądze na swoją drugą firmę. Jak go odsunąć od zarządzania?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "N/2k3DPpCwkOIzH+QxHBJx7J58L8+NQLGCzO6Si+5uMgxBwaz8E1ubokKSEYLuIm2ubOPDZCJ7rXmcwcFP37DiYgEg++2dfwHPEoQyKvOtizyac60iUbyhcAOFTEstDJzwQ27zzTLOrUHdkd9cHgLUEFsgXyz0TEN73YuubrJv8U++YXAh00QgIlwhfMDik7IP4/6inmPtdVHybevuf3QMzoshnjyDo8xsDyCPMxClTnHVFJ9Ony5d7YwQ0R69g77J7FOtEwNjYEuzYuSCrxOuASH//FFP7UElEC+ynoO5Pz9i7L4yDQ6uir06j9Qz+3x8AY1TzS1jToAQTG0uIANUA1wRoQDDM0HijMBvj2wDV/3gDn6WDB4j0pQE0s+PNN+eD1uzLTPRMMMdUaGNYGNcYgAQMSWk4t97kp9BYn6drY1/7SRwgQAxkR9artK8EZ8iTj+EQd7Bn+0h7C3Rg4pvYv7lXP8O8fu8T2JVUy/OA2yQsgtyb637cO4eQ6EQMekA2SOg=="
+},
+{
+"q": "Mąż chce się rozstać, mamy wspólne mieszkanie na kredyt i dwójkę dzieci. Od czego zacząć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1",
+"vec": "LeubqmXDJws0M0QIJf3SLT6By+MYCNX9NyfwNEC+0wAvzmAG/c83ur1GQz1rStMvzOqbQA5ldqexvssYTNke8y8zCfvL4un8Hd7/DgmnNc3b3cs2nGEhnDruOWHSsp27rSctxT8dKbfcONoQOa3WPDIjpvzDqUTfLduurfkDQhz0PiULNi84YvIWpt7mMuI+RzxA5z3NO/QmHTC/5N33Xce11BXhkh5kzNm9OeI2/VLhTUw4/9G8ys3knR8azd05w5DvI+oZSRzvmRweBB3EOMUqQMLIKQjrHWDjFyvvVs3vGjjI4izB9uPLzoLRKUqrx9NJtU29yuvXFhyxp83iHUs5wiEc50RBKA/WLeYcrBt+ygimEl/f9kUWCGwYwiQh7t7XtWvIKBv8O8cvCOkHTcY1BAYaUDpd1J4wDRgIwP6u1+65QwPW6ywUFbPYJM4Q6DTI0QYb6h7zz/+72DgdiNUhCDbZ4/Qyq/ENC2E7C9ow+C9MqRL00t1Az7kGNBJAshN1Og=="
+},
+{
+"q": "Ktoś założył na moje dane konto w aplikacji z chwilówkami i wypłacił pieniądze. Policja mówi, że to sprawa cywilna. Czy na pewno?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "B/jKnlzhIjEx/zQOS+zOHVrN/9wmAccMHQnAHzbcnQAd1lIozNlXzaMTMWJVS/JK6AboSylCNsTbxa/5H+kT/TUtICO37McVEOAZBBLHGerh5dpFyCUS0Dr3U0niura70DUn1VnfFtTmJhrSDsjwNUoIgfrjuUm4UO7cxdz5FzIh/CcjHRQhLwEn5L3wOvsqJCsf3iiqKOA0Ex/YtLvvCcfhuhHcyC080cX3M9k8BWPRGUMM4unJ4RDrsgYe9tgx6am3F7kpNz400iMgAw6eK8UrN+G+DOLMLTTS9jHeHbjaES3N0B7A8vDHz6XwKyXsteIi5T3JygHbFiSaBdLyMQJPvyQY7mc9QO6zDerbvRxD0erSMyzOzlb7OUFA7yI56uX92CyWIRkvIOIKE8sRKdAU/f8gOBhP1c4QE/IGyPPa29/nHArb7h4T//rnMNcC8jS77yos1zT6vhva0SY6nRoYx1u4A/400/MMMiE69vww8xEpvgoM0eEj4NVAAw490reOOg=="
+},
+{
+"q": "Syn po imprezie wsiadł za kółko, zatrzymali go, miał w wydychanym powietrzu prawie promil. Co mu grozi?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p1",
+"vec": "ORvDwXTU8PsXCS8RWQDsFUWmAusmwcw3NxjcMTbX+sAczDcZscg70tkJLGphTLoUDuu+QRBIcanvtKczGc0UF0JYBCvLyN3qDeQHICPIJurl16A/s04/nWnxTmO+mr7amBMj2DfiLNXsQWf/H8vrHTIAkfX0xzfWPObUv+jzKBUWKTUuGiM+VuPzw+HcIeAnERhI4k/LTMo/KTiwqMQkCcHEuQbamP89sNHWIg87DlW/VlAS9RDlyfjonCQ72ekZ2bejLM85Gh0YxCktLwjNMN4tRaiDM7PZOCOoEQ/ZJtHwDEfvBSHG5tnNxqwXLCzDmMs9xVLSxCbbLAGB2cXYIkZYvjgbF2VPMg+kHN4V0kQ/4hncVTbJ+DkiOR8v1PdH1Qr91E+qCzMFPcgDGao1LrAVE/46TEY65J4i99kYtebWrMWxPfL70A4ZGd/pIbofulbgzy1DswoHzwvEnDsCnQNI2xvP+xEOi/sNDjJBFdot1RM01h3ZA/YjD7AxIxwFj0V7Og=="
+},
+{
+"q": "Komornik zajął mi całe konto, z którego płacę rachunki, choć dług jest męża sprzed ślubu.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "AvvMsVvWCiRcFEz6eeHRGGSM+MARHrksFCDYEBGvvvsi3DQ2zNhl4LEcNTxIPeFC2O7JKhFFQreqsbIeKfr+6TFYPy/T4dcTBdnsOkmjEdDlzNMmtF8/ly/+cUrlu8W/wCQ81EXhGt20Jv/rPtj+Hz8mlPH1ukG+WuO/vtr/NBAt9R4eDi4mSfH81ODjJ/geHAM24EOSINs0Ni3Zus/qE62/rg/VqyFU08URLvMnMna1MkU15OKr0vHgsxYU9tU47pGwUM8jHVAI8DQaFA2RTcUiLcelQMvrJTTSITDiHs3YMjPPvwyuzeK4u6DmIjDH4+crx0LvvwXOMhuNAsn0FSdQshUPD2NLMRLjAN3vyjpI5djRDDHfDzwwOjJF4gFI9vfwvzmXODQPQMUaBdovTroh3egoLTVAzrUbFh7szt/qwfe+JiIKvzfoBsrwMMwZ/TLp1yREzhbwzyjCyDhsgQs28izD6PQ7oMMAPGwu7gkc8yc4svgEy8UW8tAzE+lECw1/Og=="
+},
+{
+"q": "W bójce pod barem kolega złamał komuś nos. Teraz prokuratura wzywa go na przesłuchanie. Jak się przygotować?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p1",
+"vec": "SriZwmP44vQEHywDVdTvLEaszvQV3N1DWUTmGTfb3Og4wDkdvOEL98kmJHhgZLk6//ieZhVNWI7HgY4MPfLm3z9tJArQ993oCNMMEELdRfTW47pZqV4bvWsPPlbyk5+any0D9jXDHbPaRS3ZNZXCV1ohg9TDtF2qTvztu+X9LzYbHBEQSRdaXc0G9InOIP4CKxNJllu6LNRDGfm1u7Le98Wtkv+dpjI60L/nLAE+/nTuKF0+8wH28OKvvCNIzPo26JXCRLxHP1bgvTUyCUTTHsoVDazSXQH2GUC2STfgFbTw61XoCjTi3r6VusQbKD+cn78z6Du/wUXAQB6J4cS3PlM7yxwwFXJPMgyLB74LySVUz9+gW1r03looSUw6BglVC+PolnuSQSQZQ+AL2tAjTqA8Hu1CODpT4Los0+0owg2WuNbCSQ/hyAz86cvUPMsr3Evc7DgM1z7VwP2u7xMShvkvzCSf7w48v9sFGUgy5LQ1EyQ/sQkh7uoQ6udiCEgNe5FhOg=="
+},
+{
+"q": "Dostałem pocztą mandat z fotoradaru, ale autem jeździ głównie żona. Czy muszę mówić, kto prowadził?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"alt": [
+"dr-05"
+],
+"variant": "p1",
+"vec": "I+2ryi3eFwMI/iv/MPrsClbID9UP8KwfLym1GyeqxeYX8h0Vz9U13ts+HjE0MtRO0uzUOSIPKqLTt8krDecIBzAeGiPF5OgQG+3+IDvTL+r/A+YnzzgatSMAJzjNzbrS4ggr+xzsB/DPEATvKcwNIyETgR3czyrbLArexf7rHkIsBvEv/xQDPPAex/HJP9EeIQJC8VXZKM8aESv4wrf4Jt/N7hLMwRkrxMnuIrcxJl/gEkUb8NjU7uzOzx0j+tNA1oG3GsIcFE0EvkIoJwfeJsAlJMXeJfnmEDjyHD/mILDwCw/u2zHY5MK206n7GkfrvtZL1jvguBffICi/7O3SIiQyyiUSAFI5FyO8/N781ilf1hK9HlDUATcRHUsZyyo46eTqsVCrNBQQJ+8iE/kMEsb5AwwfN0REtd0sD+8Y7erRyeTGOBTuExsKIM3XPNLwyETc7ykvzhoOzQrbsCJFphhQAUTU9eowsuAbMERXAvcY9w8x2xDr08Yj2MITAhAkORmXOg=="
+},
+{
+"q": "Brat siedzi w zakładzie karnym i chce wyjść wcześniej za dobre sprawowanie. Kiedy może złożyć prośbę?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p1",
+"vec": "HevDt1PWC90WADoTU+7sD0i13eUr3dpDJB3QT1DPzu8csSIft7s047cyGFM0Vsko7O2sRCIpQdnZqqkcOPQH9xw4Gh6f19z+H+3/MEHqT97d4N0atiYQzTjnOHr4stqhow0dCAvTF9fsDhj0N87gPTwogRbcqEjTWgTe1M30Fx8Y+ggEAxgtS88KxOGeDPMdNAcyyWOrILxGLQbBtOrr/bfJkODW3hUOxtbRIPY98kf1HCMg7Pbx3+vR1y4I6+JH1K3gKLokPkD5yRk5KynfEMgjIe2lMAnuHVzGHDLIM77w9xbPAQrv1N+ts677KUGopfYtv0DP0A/8Iw+W0N67QjZK5CAbBWMVLCW/CPr8yCp32erQNWDi50MKPE4T7iI34RgG1HLULi9ALtsYO8QQOtQfDe0PMjMZyrciBAU3yPTT9t2zMiTZxATUB8HQRM0R0z/n8EQk3Fno4xq65VIrifs++0mUCAUqyen8GD0cFPYz9CpCuxL+Acsf7PMoMfMliaSHOg=="
+},
+{
+"q": "Szef powiedział mi w piątek, że od poniedziałku mam nie przychodzić, bez żadnego papieru. Co teraz?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "JeC8sX3M6CIvOQUFScTXNWKn4vMEF40gLTHbKDCi4OUDwCweucw6788nOVNRa71r4/fRSAdXLabIxrIPLN355kRaDh+1x875F8rtACv1NevP2cUmu0sxuljqUWbPuJi8rhYP4iX9OdrKK+3xM+3pTj4TlfD2x0OMHvbby7sPJiwRIw4P/AZCaOMH4NriKuQkUDdAuETGJrc0HgfdpdgINdfAwhHA2hEZ2OvLRtM3AG7Z+Csi483T7PCptRcN/ulJ3Z7NM84YLBHhs0hHNgDrGNkGWr66RNfnNFD4LDnLIOHR8hKx6ibH2OOh1ZIcOk7Tv+040lW+xyLvGT+RurThRSxWrzD7I2QfOA2zMeP/qEJr3P/aDXK93E8NFFwQwgFY/PQbuV/GQ0H5IukJE8MMO5gdBPsUWjJSxqJC8gwB5O24we+wRRnI2RD1A8kGYuDa3zIN4iE63UX/rizhvRongRpDCV3W9PoYtvIUM3M6/u807BxGvg7gxcwj6LYuItw1Rd13Og=="
+},
+{
+"q": "Od pół roku przełożony wyzywa mnie przy wszystkich i daje zadania nie do wykonania. Mam tego dość.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "CxHXw1jU6wMzDB8IRgbrED6vzd0rA8U4Iii3MiCeyNwd8jwmt/Qi084mF1k6J+Au1u/pNikxIKy/ocU3Lur29ytJDxja1fgNEOz5BjXULO3s1NIzrTwjtEPqP0bbrZvbwy0w+TbvHcLdNAgHHMn/KB8QywLJ0yfLP8rG1Of/HiMdKConBg8dRf0Y6dDhI9YZFCMt3jjiL8hGGwjLnNUMRbfQtuvYwAI//N3vOLUuFmbIGjYT5vDH6+nKxCIPFvIw6ZjhHOcbLSAo3yMvDwbQKd8CMtC5JOzkFTPj/EHnKrHbEzv24SjR8u2W0oH7IyHbz9055j/S0SPXDS+o3LTWPjdAqQkXC0MnJw7OFOkf2yQv2/3cJjjI2jUlACgq9BZHAPcM2DXOOR0BLNUdF9wkP7koAQASJkNB06cgJRry8tzl1cXVMR7h8goHLfzzS7QP2Ejq6RMI/Db5uxe7xCseqfkw7FG1C+Y0x+MON1oU9/oj+h4ixeP20tEf8LUtExUnsgyUOg=="
+},
+{
+"q": "Lekarz orzecznik uznał, że mogę pracować, choć ledwo chodzę po wypadku. Odebrali mi pieniądze z chorobowego.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "FRKyw3j27ikrG0QUX+zOIFePwtUd+NApAybGLPzF4df/4TkSyepo45cRIXQvNcJO18jDUCdBD5nQvZgGGdL/DFc7VgrC0tEKK/DnOTW/KNnmxN00w14Wtif8YmDPzqiiuChLCTTnJ/vTLeQBKMH6MUMUkO/UymSpTRHewtn7IxI3DCEFHUUtUBMD5u7rCsQBHPkv3VGtRsVXJiPuzbEAMqznmg/HrjMp0ckWOeku+E7IGy8S4sWw1NPMrgk75/lC2JfEAZwjRjse2j9GWCW3GsNCG7KPS8wGL0i2B0XbH9EEIDvNuQrG3OuSqIHcJTzsuaUb4jS/zhbXIias2cHmDTRAyAwoCEVbUg6g/+8WzBU7vPbcH0fm2EwzLzI+4BMwxfn48ySyTSMSQ8ASDNE5Q8YK6PUMFSYM2rou7v0l2OXwu+fSKigN4yXgHdnYbLr34yb76E0x0Tjvtk7o4jNXnPw5AzzM+SI2rdn6KlgX/QgnCCco0xvo3dAg7NJGMAkV+xd+Og=="
+},
+{
+"q": "Ile lat trzeba przepracować, żeby od państwa dostać najniższe świadczenie na starość?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "CwPAukL6DvVE/iAcE8//Im2z48QT2ZQsGgbTTCEIqrww3D81ofg7p7EvQTkhQORO4M6jNT1JF5TIqtADCBAw9vUQ/xLV2PkR//nlOEKdG9jK4fUnilAuvFDKQT/HAdTW0jsJFifWL9q7UgLtOurtLj0trRL6vUSYaPzdxO/uJSH8RQsYLholRMoR4b/kEMcJMUpnsziORM02QE/Y4sYRLsrgvfb0rStJ0ZkNNsRAADzZMkUW3srK2ruUnikUt/k14qgJH8M7FS0x/k85MgTpKOA4HtLRIfrECmXlDjHyBIwLHwDX0hzW1veby4zYQxnLycUczgW38wPuFyagp7jsLjE1xTU6FUs2FQ7JINwMnAJm1tjM9Ub1wzo2Q1ft3TcJ798p7EvnaT8MO7USJNlCVfAw6QYDMUYd09AlGhZMyv2t4Pi6Z/LTABnhAM7nb9jo2Bzf4Cct8CcWvRutyxQYgf0n3UauHPYtz7YGP19O+MZD4iQxsgsL2pxN1dwbO/UkuwJ+Og=="
+},
+{
+"q": "Pracowałem na umowie zlecenie, ale w praktyce wyglądało to jak etat: osiem godzin, biurko, przełożony. Czy mogę coś z tym zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "Nteo2XDJ5hksISENV/XoJ0mxydEJ6NgfKSvIOS6pyboY3yoStsAjycUULyk6VcNL2NHFRDAtGb3JsbEkONP99FFJEBC26eIjA+UQKyapCunR2cg3umsRoCn/QDvNvIGl0isu8TDAH9z4OBryBsgELiQO0P7QxFO8NPjqzdXgCTEn8xk2GCsyRfwO4M/NSt4JPTAn1zCqH+tOHBPJv+b6NdPXuxXVy/44wO/3Rb5YB0nUGzovBe3t2tTfyR8Y4QRH4423Hcw/Ly363kMgPSXXGMw2K86xN87nNVPoDlDoMqjTDkex6hy57OCX05PZKyD14swkAErP1iDkICy/otbuPE01wQodAmdEPvq2Ds7nsChY1RbZXFvkxyIfSVk75R9HFeH360jCXi4LJ8wbAdUhNswP5yIsODsi19cgEx4O3ejc3/fLESHN3grzC/DVVMcW4UHe3TYH0SHutQTf2UY9oBcmzF6l8fYvxuD4KklGB9cX7wxCt/oCpc4D4Lo2HgQmw0qFOg=="
+},
+{
+"q": "Firma od trzech miesięcy nie przelewa mi wypłaty, mówi że nie ma pieniędzy.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1",
+"vec": "AhO5uX8YEg0xEifzN+3SPT+c49cWCckTJj3IHxek1ucN2TEazwRK07A8FlM4Mu84yvvfNA08Mtrcpr0wIN8T+DZLMxbRvukIDvj0AA7IJsy+2s8hxEAPxSL3NW72yrm6ygI1AizWE+fiFwj1L8nXHlAMrysIzzbHPs7QzevvIBXvGv8AAxY6RAn60+jy+tIjLAY24ijINrhIDhm/v9DfN67r0ejuzCg0x93fNNQ5Ely+D0sP5tnJzNiwzB8RFd8+8ayyNak8VC0P8EgWPxnNJN4kN9ThE+nSFUIIHTLdLbD7/ynM0y234d6jvpvxPk/W194k4zbC0CzwDjGl0tDvXyo3sQou+jIcLAfADMLyyEhG497//Tfe4ksPIB8/3hJA5O4F3TC6LhIoDNgXGNEWRtAa//sKSC4958Eg6BYa5ODht+vMMgLV8xIBBNUJQN8G4CD7+xwR6yT72i3Lykw7tAEc5WLNzuNCv8T+PkMf7wU87R05vg3u4rAk7uUuJgE0Hm6QOg=="
+},
+{
+"q": "Urząd od pół roku nie odpowiada na mój wniosek o pozwolenie, a na piśmie mieli miesiąc. Jak ich ponaglić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p1",
+"vec": "CvTcn1LbGjo8IjMALvTWN1eZ9eQP2souOgu5Mgu4vskf6BcdudM+5scnNktDM8BC0OzNSCgsP7X8o8YROe4c/Ao0ORa13OH6EfPc9i3WFeXh9tsjvjUtzSrqQGTV3rXA3CEYGjXlJ8DTMwXaO+j5IzASsQLV0CWoQwzc0vDuCxHlEO4sAyUoMeof7OL2Dd8FODtM4z7DUOYrKBDQwcv8Mdnq2QPYtgQpzsHsQvVSElvPJVsk9+Dq0+q15yIF8rxI0afeIcUuFywYyFQYKCTTG9IlKtDHLhjxClHNFkbkQaPfBSfP8RbG2u6o153jL0T4oOND5UPC3A3cERyW8+DVMj1TtjEf6F4uIvi3DwXnzhxSwfHXC0Xk5UUXExMQ6RlW4Mn83jPKTxIGJ9cZ+9z5KcIoBhIgYjYl18AEEA4i6vbow8/dEhP/9hnkFeDhRbr30kvk8i4b8x4FzhrCxEQdgfwhz2uvxwU2rcUXSioj7+5B6BNVu/YVy5cg3csiIdw+/oGMOg=="
+},
+{
+"q": "Wojewoda odmówił mi zgody na pobyt dla żony z Ukrainy. Mamy 14 dni. Co dalej?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"alt": [
+"dr-14"
+],
+"variant": "p1",
+"vec": "IQ7ApFz1QQ8SEkIQNdfEDDqr7N4B/8QcSCfVMU6q0cAZ8B4b49hDq6klDzNSYMhA5eawKxFAP6O8tbvpQfQI4DRZBhTi7QP4IuncMyK4R8/F1PQxlW8RulvoUmjQu7u0nQ8s+CTiO7PEN+nXErAePi4ble3TwzmoSP/G4ejkSeozLwsU+istYe3/7f7gJ8kcKzpN0WHSGL0cDf7bv94SJNPYxBHG0iA9ue37TcJZGHj/H08DBsDdte/FoRM0/upM66LnMLEsFzMUyysWJ/vVO9kmWsi1Uv3rJVTRORfIKpPhDBvF7iPj4PKzypUKRUfGztVpv0n7qCDcIhmpvKPJMy9axQoyFmotIBm7C98CwytguQ26DWPC4kgYLzM5xQhKztwK5FLROCP3IM0V8O4QNdcrERMxSDwbwb8kCiEEwMOw1+jXPxEE5xsJDvTQMs8S4iPaAxgH0yjttgrfyzkdigxf6Vaw2wQkoe4WK39JDcghAhpMqPnbs90t1cElN+ggiCN9Og=="
+},
+{
+"q": "Dostałem decyzję, z którą się nie zgadzam, a odwołanie też przegrałem. Czy mogę iść z tym dalej do sądu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p1",
+"vec": "NBPLs0TLHiH7+gotWAzOHU6gFtcw9LQtHjm0Zz/GxqMq4y0mzsQu77ZOInlPU8NZ3+HHWyArS46/sLc1Lu3r6T5MCQufz9gUKefaIx2pQdin1rtbskcfs0DrKmTqvqzJrhwmEjDw99nWVvPpGKYBYhsogfSzpUKkQeS/sNb+PiJOAPgVHixHSdsX07rWEN4nLSVLzl++IM1BMg/joszMNs7GmPe6mSlOzunhQe40C0rALlwp8+jdyBS/tUku9ABBv4rHOrATP2c20EQPSROqMdUYM9qCYNX9EDPLEEnoJa7T+DLD7yvWiPmLyKDbPWjCk8U60Vjckmnt/Uac3PDTM0FFuU777F84Ruy2INUGtz5Qxw7aTlmuz2MAMEYO4PdR2gQE00fAWDMQJtEq7K8sepQx2QQNZD4z2LMPEhMmwfHFv97LLDHGywrREePAXL0A/l7k5DsE2TTtrCvjsSlLo/pE2WG/9hFOqM4fOzlEDuk83BcSqiDl7pwf8uA5O8AjdWhlOg=="
+},
+{
+"q": "Starosta zabrał mi prawo jazdy za punkty, ale część z nich powinna już wygasnąć.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p1",
+"vec": "CvXjxVW+//9aH0ASQ/rLJ1nR79ch49QrVBWqNyqzw8ow50cdy7s20tIoLHpiJMVN29rCNCM+H4PM2r4eOuAHFC09HR3Z1NcvD9fiMlbkKejb4P0xslgVsD/kW0PKrpPYuSg03zHxNvrHMQb7K/v4Cz8ggv3rwT6KNvvJp8P7GDQk7f4RChQmY97ZCcr1M8sJIjcy607PPL8WDDvbutsyKamivPe8rBopA7oAOb0nDV7dDjsm/+DAyfPQsQ4oGeYP24G4FuQ7Rin65iBDISG0Nco7Kre9Vd36CWDVJmbuQ7rfGCvJ3S2yBc2SkZv/ETfJqe47v1zCyRLY+zKv9OD+JFAu0DsM3l5KKfDUB9X7rzE1yhDLMVvt20MdODwbzBBcEvgF0DyYNwAhMs4dHb1JK8wRCBIKSFU2wrInIwEG4brOwM/BRxH/2/LlLs72GJ31zUMC2Q5c2iP01Ay7vDxCguox50LA4SRAstIFUmVZB/woBBYXyQMPq6UXzvA0KPExNZ17Og=="
+},
+{
+"q": "Urzędnik nie chce mi pokazać dokumentów, na podstawie których odmówiono mi zasiłku. Czy mam prawo je zobaczyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p1",
+"vec": "Lt/BrVHsHQoL+i4ZPPbjJUq74ej+7uIfLxLEOi3Hwdok4DYmzdwt6cA2IlAzStRR4+DBGPI/E5XzubMnPb4B6xgCKxOo1tYKDfHpIxvNHNf95d1JsFsa1x/gTVXRosLBsUkU9xXcPOLELB30KOoDMEMdqArP3jCkQAoPz+IQIykYG/wlACxCUvEVzs/HKPMIOg8yziLPKb8qHArpzLnwF7zdu//MwBsmz93nJNxfAW7lAzwYG+DCuvStxA4G+cwt3Y69ErIhMR8RzkxONAWqFsVANNWyM/XlFVbHKTr+MKXmCBnL4jTwsgGry4HmKzDJwuc5xF7DwiLbDUWg3dneXSoq4CMF4XIvMQyvGeHMwBZL2QPKP0Hs4DcQHSY88C0/5N8Q1i62FS4AItkPEtQNSNAfBOgGNEkl+tQeB/ErzODs2OvNIx4IBgb+Icn2aroT0DD19R4t5y0bxB3k2CFGoik7BTrB6Akxx9EpRD9OJdYe8RAQyPvvzIko8NMsKOZM1fqJOg=="
+},
+{
+"q": "Chcę się dowiedzieć od gminy, ile wydała na nowy ratusz, ale udają, że to tajemnica.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"alt": [
+"dr-08"
+],
+"variant": "p1",
+"vec": "FwrcslYTEhw2KDX0XvTPJVm+A9IS8bk8OQrfOTS3xOs83CMUt9JV56AtESomU/JWteHLL/sLPsoAn7smFf0DEjw5LxfN9u0M+vELFUK0JNnG5Ncv0jcQsRn8TUDY2pavyiUZ/1ruPcvdQP/ILsb/HSkotR/griyxUxrXvdfsPjs0AiMaHSUkVvD09c3mMN8QRzIo8i2nLdP+JxXUtM3tMM3W0OO+oh1F9avlJc5M91jgFlAaAAPCzBG0wwIh9tND5qjJQboxKy8p1xoaIRaxKcgoDsjOLerc+1jtDT3nMZnyCRHP0Cyw58m3o6TzNz7WoOZYqyfbyEjsLh6f3bMRD0hAui452n9qGR6+7cf3rQ93w/bLA1TYAjslJiAwzQpYI8nwwDGsKysAQ80t39IARqsfBgwQUERButsjF/0muNHb397MSfTK6B8GH9fMUc7m6ybn1UMnAB8Kv/rIrjEhh/5WCjqrtQdLtOQPXTtCA9tMDApAtfMFzvk9wa0JJvlLN46BOg=="
+},
+{
+"q": "Sprzedałem mieszkanie po czterech latach od kupna. Czy muszę się dzielić zyskiem ze skarbówką?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1",
+"vec": "ERS2oTPMHiYz/0QLJ+faGTKY1rIRL8Uu4xGtHErixv0j3Eso2NYU/54tKS4wQrJXw93HSzVHMr7AptYrBf8S9hk3/xnYw+DoGhn9TiefH9my5d1Kq28gsCfzSHPjy9S53/kjAjriGffnMCf9MeD2LjQnjvrknlK8PP3Uu9n6GiL6Bv4KGTIuSvUqufC+HuwoE/suxzTcPt07+h68rtjvP7DfxinNmUBLtuDYQflA1UfUPEk02u2/zO7koA4QBt4lzZiwH9hKIFknziElQwawUdoeQszEMuXtJDL1/zTXL4ESByjW6THB3+2du6LSQUbI2N8v1iOawPzLBzS+28/uL0UjvhEt1DhCDgG/8u4DlCBfzQXOCj6utFYuIUs5rwEz9ecQzi6rZywXQOE1CczvV8EwASAfX0s1y+VFDCMA1QjJ7PThPiUS9RrOKsPdKtsv6Tvu3xAixx//vx/gyz04nORe3DWxzu5OxLgnRFhO/NIoFi9AtATZuM878847O+8+4HmAOg=="
+},
+{
+"q": "Dostałem pismo z urzędu, że w moim zeznaniu za 2022 coś się nie zgadza i chcą przyjść na kontrolę do firmy.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1",
+"vec": "FO/nqmD8JTI8JQ0KW+zbHzuo5NAn/bk7MyihKRzB2csuzjcoy+UlAa4OMF1eYs4+vNe4RQwyEsXZrLVEY+b5AjsWFga3zdwPHeHEHh/GMt3M1vclsE1GrSchLGj2yKqm1SZC+y/XHsPPP+noItPzCz85pvPTuDmbPu7OstAJFjFI2AsNKCMmWO8O69ThF+YCIiZN50yxD8c8GjzYutX/ELHMrPfB7hlLxe7RPuE3D2vEBVE/0OfA2/ypriMn7rs28Z6pN74sPiMmx0EXHwrIHNcuKNS1OOzlC0vp8kHeQLDiADqu0z2v3vGayYH2K2/dq9s5ukHcyyvmGBOa3a7gREslwSMR52ImO/rUJNjuuR478hfhClLDE0cRNDZB6gVx5fwR4li6TiH7G9EsHLYtQcEjEg/2PDxK68YK/hcD8cnmvcvaLx3pygkCD7jkM8rw9jTk0B40+j724wfBw0U5o/NX5lyr4+kqxAAKQk1BGgI/5BsoxfD4x7MD5c8GKuc4Wv+AOg=="
+},
+{
+"q": "Czy na faktury za usługi dla klienta z Niemiec doliczam 23 procent, czy nie?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1",
+"vec": "Hu+m20b3KUlOETwoVMTJ8TLUG70P55IDLiS7CwytqvVBwD0dn/dFw7BRSFQ/RPpeze/QWTYSPLbciMMLMOUNGCdX5DGIx+f6/hsFIw/PP9DC0QEitkwFxyb2Ni7Ry6yV0AkmIFHCAeDmIhauTsvTNloalPAWwTieTsj60tD7Khj76xQdPiw9Vt8p0877DAA4Sk5JwEq4R+EoFS/Wndz8DKvroQDWyiAwy+MMUPUqBkC2JVIT3vuf0+/fxEEsAvVFwIHlG8RIbzUwkDUvR/fVR9QrJfPcPw3uHCT4IkTMYonrDR2+wDGgzO2tpYXmJirr08w5qlPA1i4IFTDC0sDpGzgkrA8s7UB6NRPS9sriuyBr5wHyMCT8w2DyJF86uTNPvt374S28KUk3Nsz5Bdf/U8we/fYTMBUpp9MgAvsZtMGry9XlTxjVAADtFbDQYuYC6z297BQk5BYFtwrpzzY1sSc74lHD4AMh0J4eG2JE/vAW2TlNuQwGq8km6dkGQ+s25Pt2Og=="
+},
+{
+"q": "Bank zablokował mi przelew i pyta, skąd mam pieniądze ze sprzedaży działki. Czy muszę im to tłumaczyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1",
+"vec": "J/TRvz3uHBgnDjb0UPbXIU/A9eoYDasVBBy8KzHN1gYs3kgQz9833LovKEgiXsc+zunfOjU0SsXQr8sjJPwD50JYGAvV5dcVKfM0FgKnO+vNvbs5vUYbuCQGL1jp2sW+8gQs0EXOKPneL/7ASunyI0QPvfvZwCHMNgrOzNkIIi8dAgUO4TYnL+kbxODZIAX3JCsU8zPaStIoMRrNycfjRLDayx3dykouybz8NtUhCFPfKkkbDOPiyd615g00CtxGyIG0I8gfNDchxTUrGCGxKuUNLdvPH9LlDlDzETbSM8QKC0Xn9im08NDJ5Zz1KzbOvtgpzTfixQvTJzS3zs/8RSgqrQ8Z00I9FxrMDuPdvik51gD37zbj+lLuHh0x/QYy5dnkvx7VQSIRLeAkC6wGOskJ8/YIM0NLtc0iA/oIs+Xey/r1Givo2C3u/tH3PN0KzSXO7RQcxz73tRjdzlA5uARN9kS81wE1tMkDMi1AA/Et+R8zz/zozMwS1uoJN/kgpHGROg=="
+},
+{
+"q": "Dostałem w spadku dom po wujku. Czy coś trzeba zgłosić do fiskusa i ile zapłacę?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "GOXKnSDa+i4+GzE/HfTiIDKbBMAS4MYBEyLFMEzJxcIj3mYMzbk8DcAUOUdYKJ020PO/IRRIZ8bEgaMDBP4W0yJCBPiY+tMBLNsVPQyjQOHe1LpAxHY5tj3lV3Hfvqmx4xdC9lzTJ9rmKBzMWtn/ODk+nALUqS+vMgi/wPAWFg3/+iHoDUJDZQQ47t7cWNcjUhBR4FW1L/dCFhG5qcDsLrbPsBXHvDBUneHjR+4/+VLXGmYp2u65x9q2ySYR69lc2YzLJOA+QT4U3GgJSwqhKuMkJ6+5TfL9F1D0Fjm0O6UADg2qzia9x+LFtITgQky7xMk+1h/fuA/cGCebyMnqRy45sg9H8FdLIP3IFu8OpxB1s/e1DXzm7T0pSkY4xC9C8v4N5EShTzkiMdccELrdNLpR6wZXcFA24rwuCP8yzOy00+HDO/vm6hvQBNTKSeYEAj7ZzSU/xDD6t9DUzEY2k/Ip1Ui6tes/stIQNURP+N4z+hVC3QcBxMBGtLUCLrxOc0BvOg=="
+},
+{
+"q": "Jako jednoosobowa firma zapomniałem zapłacić zaliczki przez dwa miesiące. Jak to naprawić, żeby nie było kary?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1",
+"vec": "N9eoyDb0CRA0QC8HUe/fFTuWvdEH6+YONzD6Ly7bwc0IzygbxdU+0qEmD0k+M6JVztnXNhZZSMWilMYZPeUJC0s/PBS+2OwcI/v1KhSrDtzTz9Us10P7sDX9R0v6upSl2DAs9UHeIdXQPvHqJOvmLT0eixXnx1ynO8bd5+zoEiXh7ALwA1E7VwoX1+T2KgsfGRlF21upPNZfE/qsx+L/Kr/bsAfKwClG6MHcK/oPBUvZLU89CdfFwtS7wRIdzflI0rHeMMA4OjAcziIvUxaxRa0lI/zlTuT0Alj6AlDTOqr6Cyy30jet68iawY/cSEzezdkas07fySHOGjehvsrmURw/zx0e/2IVD/3DHuLcqQ1r09vbQzvR+lY9TkEq1jRl7NQZ1TG3GRXnLvIEA+AcOMwqAx4tN0U21KcdARUo1fLd392fFRj65CEACsjVLNEB1h256DwPvi7z1BTxukEuhAkpyH+62OlMztMXJSZZCvww5CM7vRPp37kf3O9EJtg5RkGBOg=="
+},
+{
+"q": "Gmina ogłosiła przetarg na odśnieżanie, ale warunki są ustawione pod jedną firmę. Jak to podważyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p1",
+"vec": "GfSkwyQnJRQJXj0EOurkKTS+9cMdzeIHNze8BTb+xMc4zCQn3dokwJJADUYGTLlU09iuPhkUMLEAqtY9LukdAVBUMgfi8eEOCvnjCB+3Tcn12thc1yH9sRnVLjC3wrTP2y4a40zUONXaOxfMHs7qJTIPq/Pd7zesJ/7Cv83aEBQhEwgONiUsXeEQ/tjgJeA3NyA/wCrZNtc3CwrgtdUFKbbRrN3cyzMjwMrYKshI+TzZC1wQH/HznNjXuB8dz8Q797PAQcwtKkMR1ypBNBbcOccgA7/UNQTxBzPeHCbnNpcN7B/M9T7U3uWGwqr6K0zNzspTuEbN8RjXG+rF1eXkQT82tUMdAWwXIOvNEN3q3yZZ2SHPIGrQ7z4rOEMB2xNSAs/I4zTMOicGZtwPH70OF9YHCCctVD0t4Lom/ysP1MvWsejIZBcZ8ersCeL/MMIQ+1n76DcBDA8CvOi82kAWgQc15Sqvzxo0u/QAJ1UuCNI/2yw+zDLr2r8i38EzDuhC6ROIOg=="
+},
+{
+"q": "Nasza oferta była najtańsza, a wygrała droższa, bo rzekomo mamy za mało doświadczenia. Mamy 10 dni.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p1",
+"vec": "8v3B4GXZFOs5Li8iNsu+GQuwpuAA4eMUQhnNCBmBzcwg4zAv3ttDxrv7DFJYVgZUxeW/PQJdG7nLrtkcJ+D49iJIDRSb4xcf9vTpHRzBLNXPyLkuyUk4qy3aPnDqypSnxyEX3jobP93SIx0DQMLhGkEUohDyxFC/ZLDewsfjPgAHFCYlHRAaOwYW5tjuI9EQPC5B40jBIr0bGgPGtuUKO9n41evxozlVxOzoT9k0AVXSHk4J2O3K0LXgvAM4xgtBC8TdKsYSKwohzEYLHf6yPaolH8jQMcz9CEjuISnfNqz2+TC16UK939GQ0JHcJCbJps80xzPU5CbvRBWivZ7kHz5MrjJU6z42JQbEDdb3xQ41wP7BOXDT+VsPMUgl2eVI5d/V60TYRCjoSOEx1u1GSbgH8SUzUDY+xMREFu0Q2MzS5OnjUir22CHmKdbiHsj0vEnH7DIZ6UnYxwn23DMgmRBB60jF8gZAmcwwS2E8Afko4kFJ4REGvOgXzsFaPB5CvZOBOg=="
+},
+{
+"q": "Dostaliśmy dofinansowanie z Unii na maszyny, a teraz urząd marszałkowski chce zwrotu, bo coś źle opisaliśmy.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p1",
+"vec": "KfDgyUgVJvs7NTcBNevnIh69/goK8sojPx6rDxKt69Ay7wYd1dgi3NEmG1dPKso9ydvXNQBDHMrTutgWFxj5CCsmCA+mzNv31/T1KyffMd3b5d88s1cNrz36EjnOtMilyx8X+l7WJODMLtyyFr34HDoVvQQGzDy/OArb3dLjHDQqAhMZFSAnWgXlyPTfLfUIRTVO2jClOtAHGTnCs80tJ9nw0PXkmzVV/fHTR8wc+mHM5l4b+fDA096t3xgd1ugM5JnVP9YhIyEt5SkSNjPTI8dGHcjWGNDy8mP8EUQCH7H0Kx7bwyjQ/N2ruIHrKBLX0MtEtFHU2xrjJTSg3tYKMSw9wyIw9mBALxHUFM7lsTFK3yfNGlPQAVsDOkUZ2vha67vv9lPPSirxAs80Cs4iLLYQG/IUPSYnzMoXEP0J19q+x93bJhcY7hb+CeHSKu/690Hc6AAr2TsI0ObruzwujvI4902n2vwuxeP2Rz8kHOki5SEkxQ7+8cYd29I5Af4lpVqOOg=="
+},
+{
+"q": "Szpital kupuje sprzęt bez ogłaszania czegokolwiek, od zaprzyjaźnionego dostawcy. Czy wolno tak?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p1",
+"vec": "GRCz6Dv0ChL4GBcYSuDzKizM6tQG68QsGRzKMhTaxNQM0ysaz8wSCtIP+WcgOt0x3dnDQRohAL/Muc/5HOv0EygfCALW5tkC+vUQEQ/RONXm3usrzBwM0hL6JDnGxcTF4hAh7jH+9PYBOSzgIMbkHk4JsgYC7hi/MhTc5MUBMzQzJRcPBCEQPu4z1unSIvkcOBY/rjreUdAxOyD64cs4A8rlrwvx2xIzzd/SMwRI+UHjHDER9vrYxdrxuCcL+M8O8qLEINwlIhoM7BgXOADAScktIgXQM+D0FjrxFhP+PbTwBB/W4DzV+e64xIHQFDbQvOkg7gzZ3Q/rMRi25dnmOi0yyws/8xcyKSzSAtns2TZM0O7EFDXTwjQRQUQowAo41+z9yUXJGTkJKe8U89MMGdYHCfsPXA5M6cc0Ax0m493JyObkRwEH7RfhHcEDTu4A6jLzvAv/8Coc2B3M9CElxQU5BxjL5gYu6csMHEcbBM449yEr0vMA4d8a4+AuCvEbdBWjOg=="
+},
+{
+"q": "Zamawiający chce naliczyć nam kary za opóźnienie budowy drogi, choć to przez jego zmiany w projekcie.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "CN7JskkcMxobFjUDO/nxKEPJ7c0LzQAHGifMFirfuc8lAg4qzt0m27gcGGM/N8lIxN/WMDUfGszTqeEyJCT9CztB/xfP4ucQDfXzJTPHMeTw4dYqtDH50TDgPmTT0bKm0iUg+h3jMuTeGeLvKNvuDzsXufvhuzCpQhTqydrqNvwLASEsEQhMTObxvOntEPQMExoqxDzLI7koJyTq1cf8OsHos+7swSY218vXOuQmGETvBkwgGubXztLd2/gW+vYw3rXAQNAdNRc8zDQiCxnpNbAXMNq0KeUQ5TrkOFDQKYn3Czu3/CDV3u+v5pAMFzPGo/gpr0j36innA0q096bZCxohzywC+FM8KefbA9j7sipU3wu8FC6/8WgYM0Ei0hwd3PTez0+1MSb9JtE6Fc0uTNsUBQcUTi4U2fYMKdYdwsv11dXPbP7u9xnGD8jGQM8I5CEE5BMr+D36zAD82Sc/gRAp+Ean0BU4tv74Mj07Lwsa7Rsa2fj52uU82dcHGPMtSkiSOg=="
+},
+{
+"q": "Jak firma budowlana może się zgłosić do budowy szkoły dla miasta? Jakie papiery są potrzebne?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p1",
+"vec": "7+u3oFLcGjIiHBr8N9vTKk+369MPxao9GAe+Hz3S0OZa6VYby9Mytb0qPjwiZOMt0wjQPT4KTr/os78YNMQPBTFLNxq4xcMiAtvf7BjGSufKEMMkwDUb9ELCRD+tq6qg1BAD4BTFJN3WKBHFWdTcOC0So9rbt0LODxrSuLT/Dfv4AhcHMihXPtbr5d7aMfAQPwxL2TPKIvAGKxHB7d0IbObRzt/c0jkgs8vsPOZV8F/n6lcqKuK5zLDRGiMv6eQ23au4RcQ4QR715lMYRhXMSNYnH9PZDhrOBjrdIEPsQYrd+S/IDBfUy9iG2qnhQDTVs+RRqDPK6x7hKjajzNXoKzc4tj0p6lj7NgrGJuHuuwZ/4zi/AFjxzDM4WFvr1f5IH+/OvGTIUCsDN9smKdDrSs8b/P0rNB8vy78dDgcguvHc0eDhTfsH+jLjCpnbJt756zcXwyYw5iMzwwO99Do7ixNLzSqazRck1P8NTSosDt1kEyM6zADxusc42N8HJf8mm7qCOg=="
+},
+{
+"q": "Rada miasta przegłosowała zakaz sprzedaży alkoholu w nocy. Czy mogli to zrobić bez konsultacji?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p1",
+"vec": "LPvFyC7//w8EJ0X7Td/EHDK36ekM6sguNBbQGTzC2NottCsI2c0g+MYhKE1GTcFJ3e6mOAcsN6vYy6s0JPTc7kY8BxW+4N0mCuMWGwTSIwPN29Q01kD+wB0MMz/C36/cvQ8S4hm6L/j3JzTMMbriFR8eqh/gz0WjJwHaycL1FjEkBgweAwIjW8j16fDfMNseWjYo2DXtL5IUNCvl4NkICtfSyQb110NEwLznRu5dJlHuIUssAgThzuPTsxgv+M0pvoXlJskuOFUPvC43OgTdKbk+CN29Rwn98SbqGzD0QYHhDwfmCSO6A/Kzw8sD/xTDoesV7Ve31BTXRy+93dPxIitM1Sgl01UKDOOWCu8BqBtZ3vrvG1nHzEAwSkTf2Nk++d3+4VrSIT0WO/MBCdf0JqYhAQUeLyJA79kkKvML8f7duO/gT+7y3OXqIdzeMb382R3owSkJ+yP14wXP6zIVrhFY00ir2wBU0O0ENkBQH9Iu9SZkxxUWy7Yk6N8mEuMviFSNOg=="
+},
+{
+"q": "Burmistrz zatrudnił w urzędzie swojego szwagra. Czy radni mogą coś z tym zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p1",
+"vec": "Sva8zknpMAomNEojO+bSRHep+tc159NENhGsMkPQotYL9xwbn80MzLk2JS4DQMRJ+NOvKBwNSJ/1p9MtMvQO3hsdITio67Mh98QCHz/eLezvAsVN0hoezh7nREzdtrHB2Csq9jnXKNXYQCLcNqjuGC8LsgnTxFWmMxLprtH2ChMlCxkTJwJCVRLyzd3hJPQUZxo+vkPML8wnNR7SyrUHO/HKyfm/30Mz1Jb3McpF+GHW+io77PnZw/SsvhsV5tw84YjNKMhLAToi3EArAxnqLeFdLsi/JgL6M0CrHSj1QYES3xvk8iO1396y1pLuAzS+p+xNviuc5AzKCCGL+vAGQB82uyQxC1YvOw6aFd3sxSJzuyXMMF/qxEAhKWQN9xE89svn8mu4NxT5AugHDLgAMMZQ9gISUlQp+ckQCgco37r7vt/PIg351fnrItrSSaX07x4b7DQD/jv5v/bTvBowlvYw8kqgBNpD0/b4I08XGO80+0RVyAz9yckJ4sRbB/8O+DqDOg=="
+},
+{
+"q": "Mieszkańcy chcą odwołać wójta przed końcem kadencji. Ile podpisów potrzeba?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p1",
+"vec": "ENnroykFAgslGCP/RsHREEW9B9P88OQoBSmdHyi2ybVL8kIPzccY4J41DExqTdcp0f3ILBgFOqvuxcg1F+T/7QM2IOa99rwFCuzuEDLnIf7e2fsUsT401yUCNV3Qv5i4sh8hBDDMQrfGJN/1RdrZNzYOr/HBwSuqOSLen+rTIjj2ISwPLDdRNP3k1/HIEcoATE1gxRfRLMEqFhH7udEJMOev5/C8xzNK2afmJqZfAVPoKU4A8v7T0u3C5g8v/s1TvKHwFdImNkoDxQUt9A3ZU9s+F7/AUCDpFkvQImUOP6wOJRfZxCbmywK66JzmQVWnzPFDs0zezSviJS6l++HkGiNUsyos6zkTHQ63GefkzSRltQqt/E3f8DQdF1Ljxwg7/Ojc3VW7NS4fQeoHKMkLQMEw8xwgOzUi/eEVFO0x9tnAxvbNZRL88hntI7rlJMXZ8Bby0hEl9ikG4QDAwEckgQ8D8TjZ2SY33/z6OjhXEuo96hpIwAnu4scm6+8h+/ctP4aIOg=="
+},
+{
+"q": "Gmina podniosła opłatę za śmieci o połowę. Czy da się zaskarżyć tę uchwałę?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p1",
+"vec": "SSDdjigZChoJI1vuHwvjPFTaJN0b2c0aHxWSEEDasbQs0yMzt9c367RAHEQuXMA2u9DXORcUSsAMvsghFdn8+jRZPPjI5dcNGvYKIfykKc8a5dhVr0XsohvoOkvSp9DN6TUH92n2KgUJLy67RcEJMy4Tuw2/tymzOxbH2tnlKTMlHf3oICk6NNjo8eIEEfgyRSVJ7xfFBdFAFRvkvsIKQNnxwP/CvCJM5KnOScc6zk3WH08BCwW42fzGyAgD89g01aDmK7chQTlG3xIwLBXJMaQ6I92zPe4NCT3dFh7OPo8WEBTg2zCwzPKz0qD+JCi2xcZQ20XNziDHDwatDd3sISIsiUJC8n9lJgfH3tjQ0C9k1hPmCE/TzTsPVkQGxRRQ4L/x5kiwSUAGMNvvHroSL8kr9+32ViEnz8omFQMP9NPw2M64ROYL8BXFG7fXJ6MM+zvT1VUj/jHoqOnKpDo6hgg15j6zufohmdcWHjon7/sLCxhmvREi7cBNz+1VHO5UqJSCOg=="
+},
+{
+"q": "Sołtys rozdziela pieniądze z funduszu dla wsi tylko na swoją ulicę. Kto to kontroluje?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p1",
+"vec": "OvXsnDUQDAILG1XXOdbULFe/A7EJ4c8VIRahFj/V3NElzfcpt+sw59Q+J0UxT64w1evMMzAZR+fYqcvyNSHs9yQdMgLW0a4XJN4cCDTCIwLo0tpB3TwepifwPSTlu6mx7yQm7ym+NQLVQzrDPNnjLiUjuCjX0CPIIf+/l9vmBAEo8hcEExYoSuf11Ab2H+YXJQdBzBLVPLMZJTHY0MUaMd/5wSO+uSVd/q7XM9NM/3+8IHscC/HNv+jI6QsT58pD0ZjoPqscLTsRtCAn/gvWWO5VI+rbFvjKCTkADBjWM5oRB0Xlzyme4umv3aEFEx/R1OYb0SXJ8/ffGwCx4c7xFxFHwj0T81Q2EAq0Fs8P5D9M5PSxB1fX/lwSWTUb7A9P5uDkrzqtKhYdQRRAGakfR7g9BfggO19Iycb6C/EP8PXc0fXqNPoC5/j3JdnnUZb57iQB0Rgm4TcP3erNsBwmjgEi5U3D4g0rssP3H1RZFuI44SYgoP4K0u1R2egZGf4uVwWKOg=="
+},
+{
+"q": "Plan miejscowy przewiduje drogę przez środek mojej działki. Jak się sprzeciwić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"alt": [
+"dr-09"
+],
+"variant": "p1",
+"vec": "Kerdw0j3QRX4Fy78K/reOzHQ48ow49Q1ABzCJS3d1esuCSgaxtYv5MEsM1NUVLgex/rFMBkZRMnkpd4QNcn24So5AB7L09cJFvL8/DHLUNjny8o4ojcbvTLlIlnQydPL+g0u4S8KPuPxNhn0MdD5Oi8Tj/fP0gLhLdfM1drVMBT2FA4l+wgvOe3wwcfdG/QMFvgn0jQCKuUjRBrN0sn2R+6w3/vQyUM5177nIPQk8VL5E1MmEOD65uvJ2QH58t0sybnjH+s5GzYV2BwbEDj0DNsRG9DPTO/hCzbbFUnYOoEXDjvZ+xvK5eq27ZTrM0bHsd031Srx4gzaDj3As9/tOC0RqgwCA0YbDOS5+dL6vRw+0hjBSjHZ9mEfLS8P5yYt5gXzrC/IKiERRO0cG7n7Q9U9A+3kPDo4z+kgGAIDss3O8ezYWhPr6hvrA+DlJ7Hp6STu0ysL3kAMug/u0xo3quda70zryg8szu8UHSdDHgX79TAj4SMJzrgK69czP+8o1naWOg=="
+},
+{
+"q": "Sąsiad stawia garaż półtora metra od mojego płotu i nie ma żadnych papierów. Co mogę zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "MgDI1H3LFBQdCij1Pv3YMmjH7ekc/KYmQivBGRzCvuZRA08a1cU94cgqME1TOq1Ny77BTBo+VZXNtMQnIcMM+ztSIDW8suksDNblATTXEPrK861ArU0htyzUSErwy6uytB0J/SnRDczeRiDQFsoEKSUez/vVz0mdGuvRp+DxNz72Lf4lDzlOQOQ1wt3bM+c7YjpW00DsR8NLFgm1mMT4ZMbMyg3Hvg8u56/oKNFUCUbMO1AUHPOV0vaq2gwX7MYjv4HJOOAFRzERsiBEHAbuNcoRVcTJVej4DlH+KEXqJ57d5iPT3CjR9pyZ1oLeTGC9u/hD8Ti9syi+KjqxzcrXUho/szcs3mH5LACmC/nyw0NS3wWrFTzX4Eg+QTsmxCY/HQTwvE+3Pz3yKvoQEccJKcwkCw0dYT5Ky7kdMCgHyebUwfTWRwUAAQARGsnVHPLq2T7v2DMP3DT4mgi93hZLjepB2kCnuvUpnv4LGi04+/sv9xkT2vbnv8Ix3bQmRN8Sz5x6Og=="
+},
+{
+"q": "Chcę postawić dom na działce rolnej po rodzicach. Od czego zacząć załatwianie formalności?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "FuTJmSjtFy5CBU0eNfXQJHSR8PEm4ucfEwXZRTyy3O8g1G8Nz7IK0L8pYDkwYKUznNGwShg4X6zotdAWQuEb3w4+8/2nyND9JfrxAjXga+W/0e1dqV8dwknMMUrcoqyx1hkl5hMBHKLTRA3TVdXjHUAumunSpjS2NOfrmcr+BxztJftHHyBBPN0L2931MeUtQQNVxEvBTAckFy7OxcXwX8rOyPfRzUREwtr4MM9PFz7tN08z5uDaycTpxC0R8fQvzJbHGeo+7jsHx04uEx64NuQXJ+mjJhTqIVTXDzHPf6jkBTzN6zbS8dan5obpOUqlp+NK0k7J4BPJJByV5P3gQkQwnzYY+Fw+BweyE9oBm/hy2QbBMk7y+0UiGXUW7BcX/urr2V7DRiMOOPItELwJPr0f6foCVT9J1MAfGwwOw+XR5PHCTx3r8yLSG87gLePr9iPPySkk3TARqfbB3DsgpwhS9lq5vOsso+wqG0km89spDiMwwO361dclztL0PuYZA8Z8Og=="
+},
+{
+"q": "Obok mojego domu ma powstać ferma kur na 100 tysięcy sztuk. Jak mogę zablokować inwestycję?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "JenhwUTYLCMkFTYRXtfMFDSB5tcTAN4mLTLFHj/bvfgU3WAY2OgmzNArLU4xM7EkztfGQCEjU7i8rdJINvIK50pIEhHC3O4tF+Qu9CjDQszM07w/wVQWtDToSEHXwsy+5Q4B7DDxQqXuLhXpMc/QDxMX5/b21k++Rgzvse34HjDWCxkk9i0xGefvz7rvMeYrTlVdzDPXZccwIQnBt9XuMMfnqPvM0Bk0v8L+T/A8HFbqLGVC/dzSzMfTyicR9PBT0Ii+PtMOCCgms1kQJyTKPtMSP869PeL7B0PSHz/CMY8BACzL8ie/6Oqr25biLVPHuM8yz1DFywLvNTCry9zkRjQg4yMy6DEhGgm9AeQYqgxZ/AvTDSrX700mVx4Qwv5L+tjduUHfOycTLOoo+ahJPugb1vEOUlNJydH8GQHloN27zgnFHhvz+SL9Gs7oM8H37irptwcArzP+0fDezSEwphg3+DC2pvs3sNoIKzsoE+Y9BB8a8OwPsMtB3LcKUuo39dmFOg=="
+},
+{
+"q": "Operator sieci nie chce podłączyć moich paneli na dachu, bo rzekomo sieć jest przeciążona.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "A/bp3WTnFRgmHwPtRevDJ0S+1toaAbsjIDzBJwu11cgU8Dkhydgq2cwxJn9ZKNsz4+7SOAcuF9u2tsQ4IfAO305MAhPSyNQi+NLxAh7eSAIN0do/qlEyqxfzOTjc0sC/wg8c3zsDIN7WSRDnDdzuBSIUrOQS2gncDubgwcjsJxX9FvhBJSA7UN8KwdDXJdsZPR5LzEvML6hL/x7anucPKtPFvgnaqQ4g79f3K+s6+DTaHFUp7vrCt+qstSwc+uwe+p3eM9g+NDMN7Qw0DyvaI8EJEtXcNd/+EyH3FUDYOY/kFTDT4iDK+teVzJ/tOy3EtfcrzjbZ4DDbDja/3uveRTo/sCweDTsjJQbF5+X4zCsa4ffdGjjv9VEAPkEszQBK5/zh4R+7QDELRN0yGtYfR8ci5AfuPjRO2MUhOP4L28r21srwLRLq6AIMFs3aO8sNxkfp2BoP6Tfwzxfm3Ro2rwcn+T7c4Ro2sOL+Kz0v6xcc1Eog5AX2v9Mh7t8kFwcqffOSOg=="
+},
+{
+"q": "Firma przewozowa ciągle dostaje kary za za długą jazdę kierowców ciężarówek bez przerwy. Jak to ograniczyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "G/mltkT2DOkmRAgPSefVDCnLAdMLzMkgOyWpRTPjv+Dy4xsTsMQywsIxM2AVL8gw2eHKKyokJsLXw8sSQOANC0FQEhnDzdQa7en2Dy/aLNPW09423ioAz0DPOkrN4cSr5AwUEizjQ+b9TA7yH9zwIDIXhPgI1jrIJerQtP3mDBrzAxchIv8sS9gX0ufYHu03KzBFy0nVM78rGCjFtNL+O8PiiwcAtwcfwajoDvIhJ1roQ1gV88vh0dvnuRcg6P0j08azSMc8TgAjvSxlNSHqVMEjN8qnM/PoETX3Dj3HH4H1/iPQ4wzS6sOkvJ4QIyfxkAMit3jCzA/9UiHFweDcNh0pv0Qb7Tn0TA/+8trqsDFN6+jYCEnh8QsVQkEs1ihA09XOzjnPIhr2PdILGdYaHNcc/OslPkpH5cwdEhEkz+v90NuvZ/fn1wTtAPMDI6sF00D4xkIc6CkU0/vk0Sshpwgj91m65A4/tO0MNFJXFQE0CxdEuBEE7uMk+tU4OtMu3WuLOg=="
+},
+{
+"q": "Inspektor kazał rozebrać taras, który dobudowałem bez zgłoszenia. Czy da się to zalegalizować?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p1",
+"vec": "HRHLuS/TCSn2+hMzUOP3HVi98Nz+0uI7ICKwJTTOwugn8Ckp2qkC9KIRDWQ2U6dP5RbGRRAmMZ+7ncRCMtoM9yknHBHHyOYOGvcEIBPbIuEKx6dV4lMRtTDqNlLm1afSxg4H3E7YJ+jBMi/AP9/+PCPwpuTA0zHpPPfXo7wfEBkP9vsMEi9ZTfYL8uXZHtMjPDM2t1zWI7pVLzvjyrsEFdzMyPzeyCMWxsEII+Iu7VjjCGwvHejD4PfJweslFfZA1qTvH8sGNSg6xxoRHw68HaUZGtS4S8fvFVbePV3QQ6wK8jbW1j7S7/C+z5X8DSzqvuQrvDzCqQnVLyyKBPjnRjcy0Cgj5TcyCwaxGNgG0ThH2g60K0fa6lg8UDYp1ydCAxr+2D2mNCgfLdkUDtUgQqAoBPMtZS0YwswfFc75tOvazdbQLPb25f3rDuLbRaoxykzl/zER1DH91hS6riM4syI21jaB1uk40/UIK0AoCvtD5xg63wb/2NM3usweK9cuh/2GOg=="
+},
+{
+"q": "Po operacji kolana mam zakażenie, którego nie było. Szpital mówi, że to normalne ryzyko. Czy mogę żądać odszkodowania?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "IO+3w0zsIB0cHRUiO8XfNWWM5dIN/qwnBh3SMzf627oc5SIcuK5G+8AKI38rQc9q78XeYDMkQ8m6vboI/+j8D0ZBExqo18QOA/fbLQ/bENLUx7o0uVckuijNTDPR25quuSsc7UYQDPv5RRXaBcPnQVwopwnozSOvN+mwt8/bEyz7CjH8Hk4VSbsC3NPlE/gfMgYU6V++SdVJFii/tr0FHcTauwHEvkAxw7ruHhRK32DtEk0sAQHSxebJpBcv5fE/9rzdKroLPBIn1UFERu+4JLYgGriKbOcAExzcFDbfKL3+JiDI5Ujr2P2ntIX/K0jtwbYs1zvxxkLFHRmY2tDgJlIwwR9L+ENfGxG48+IW1hc/sgfLXFCszEQWVjogwgs9vxMw6zrCPjQmR+AJEr0YPMYN9RoTUDdl5bwN8vtX0sbN1eS/MRH0+CQBLJrnO9b/5zrf1jQXsx7oyyD67ytLrABE4kCvyTQ7vekoPj9UEdYl9B4urvb4+7wq4rwuJ+j5W96AOg=="
+},
+{
+"q": "Przychodnia nie chce mi wydać kopii mojej historii leczenia, żąda opłaty i pisemnego uzasadnienia.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p1",
+"vec": "FvDPwWAXGTMj9Q4TTNzZMEK6At4i+KwjEBuzPx+00sIO3TARzNQ8+7cwJH82PdRU2OTUPxUpFsPHuskUIMILDi4oGBHL1MMaAPbkFRnaKsvg8d4jwD8ZyhjmN0vly6CqySwUBi/vKtP2MvDmGdfoFi4Org3qvTPGHwjnzbwCNS8dIC0OBSIGVO0O9dHwFPAKFAg+7EO2Mek/Ix7q5d32Fr7VvwXbuQ0yy8T0T85F/WTHKysS7uHruxS4yhwJ8QQ7563Y/OkzLiQ05SsRJwe4NsYtGu++JtD2KC/fHzj9LZ/X/SvX0xLx5P2lx5oANjDDudQR1ir+zEfwKijDB+jjNzwf4xkl5TlBJA3PD9XpzA0Qzwu3AzPK2TYHLCQb1fJN0g0M1iG/SB0aHPYe/tkcQbsC/f4kPTs15cYI+xkd5uDi0ejmNw3P5yHVH78FWvkI0iHy3CgQ+0QAuw/d8ik7pfdB40ve4Q02wOAaLjYT/P0R5BsbxfoI67sv7PQlJ+kq8BKYOg=="
+},
+{
+"q": "Apteka sprzedała mi inny lek niż przepisał lekarz, bo był tańszy. Czy tak można?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p1",
+"vec": "LACksELy9QwfIzQtZuDJIlGp87EDALkZIx7PHibgxdor0zkN4MJb/t33LkhPQNNf7uC3PAxZMKDJsLH+H8AL7FIkHwm1+O9FCeIlHySqDtHKueZF0T0GuAPjWmjR0Kaz5SH/DjL+Iu0EJiTUKb70PDn6lh/j02yqN9jkvb/5Kz8wBiMr8kUVXQIUws3RBrEPMCUbxlTHQMoRGRPsnuQILtD7tA7azSZWz7LkU/ExBn+zKRga9ePDrOLooww03u4m34q5Dc4xLVA82i8oOhOmP8gXCvDJUK/iKDziBU8GL5MECzbSxEy78PqVzJjK+jm4troT6DK99AzoGAq47+nbPlE44h06wkVOOyam/tYYxT502RPqMk3NwUs4IlMl0xc09uD8vi3ISDwNV7j9B9A1R6wM+gMRODdNtrwDCgAr88vnu9jJNRLY0wHHIcn0Q+/8+S3byywH2zAGuirX2SIwqfdN3T3N5flCu9cuPkshBdMa8ixN6Tgb5cYm5NxNPOonO6WAOg=="
+},
+{
+"q": "Sanepid zamknął moją piekarnię po kontroli, bo rzekomo jest brudno. Jak się odwołać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p1",
+"vec": "SOrewl/eKgA2KQwbXNfeVUqr+8YJvNogOQCnIxqttbkx4yMfxMxJ1sxCLmNzOMNO8eaxHvM0P7GUzckla9z/+1tpGw2vyL0DHgPj+guzNvH3zcMv5ForoAsASFXMqNOYszQY40DvJ9TlQ+UCLsfCDj4DovnqEju4RMbD2srmLzkDCewK6k4jP9kD4PzkJeMQLw9yyTzXRshdKyXFnNrhLZatogvDtSVFq9//UOE03m8BEHMk5cbBte241hYx0gBG2JnqV6wlPkEas1pHShXbT6dXE7uQPNACGlbwXFHWPa7p7B+n40XBtsKt6rIUQEa1wfhEuk7Frlf7LByv1e/RZT9aslIT4E8rIyerC9rF1EJG2hfbMz672UEtYy0kufQ59uQC8EzFMT7pYtAYGp4UZKEoHhQdVTl/96YZBOTy5NG5yev1NzX2zQcp96btTa7h5wXiySnky0vbuvXnwhQgkQwo0ULH6AFOpKkTMlEaCNpByTAk1yIH38gMuNVtD9Qk3itrOg=="
+},
+{
+"q": "Agencja rolna odmówiła mi dopłat do hektarów, bo zdjęcie z satelity pokazało nieuprawiane pole.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p1",
+"vec": "L9b5um0KIDApES70OuG5OV/K0Oj7DcocGB7QNgq2xsIl2DQj5ugp2qMhHmA9OeRfo8euS/QuL6DWs8lBHPn09UtOJRzAvsb3EPT19jPJNeLzwslJjjkSvVncPFHOuqm/0Bgz0ifTRwXYQkWeQ/wLD1Qgp97YyjLPXMLY0ckENx0g+/8t9zgtTwrw3sbsMNb1TAw/9zjXOp0pQkXArqYDPb3LvOvQnhhFxeniM8tKEWLyE2cl39K0zd2vxBoEBcta6ZezOuE1PzE74EkyMRfPKKgSQdjcK8T99mvKEnDbZJr6Kj2iwzzV8NOPxoHnKjPQ07wuyEL33Cb6KjyM4MbcQh84oB4a9XhILP/U/tvOpDsp7xG1GVPxAVj+WyBRz+tw5OHc9jGOSSAeSsow9MQ7Pq0QDu8INzw729YiJAfuxt3pverSIyn2xQ78Ia3rMMv53Tq15yA46VEivDDZsC9TlwhYzk25vPdRlfMtJFAm/uNB5C0t6gvt3skP78kQNOUao150Og=="
+},
+{
+"q": "Chcę sprzedawać przez internet suplement z ziołami. Jakie zgody muszę mieć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p1",
+"vec": "IO+21xjJRxntFkEISOPxJTG967L7/60nLDvTGh/S0c0XzDsa1OpIANQgMj4yLthF1AbYOCMvJbLowd7/GOIc8kIo+wPE79wZHuMYIgnDRc+609E+0T0Jx0XVR1DmsrrC0w7/ByQBHtv2OQ/YNrflNj0WvQbY2iylOPjGrvDXGA3y/f8n/EIEX9EB5b/kGukaOSYl1TzrLPH6GzDX8dUbINrb0ArN3jYoutPuLwY7DVbwRC4r6s/vzdvayxr/z+EWyMXGG8wnL0Ya7zgpLAisScMP/PK+LejoIznXK0jvIbP8ERvgzznS1+SB16DnEj/SpugvzDbr4yr+LQeQB/HTQV0w2Bc25VYgGhXWIvbzxBVk3CPRGFDZ2mAMPjo42OlL5OoDzzbJIBYEJ+wWEb7/NdMVyREcCyBKxMYXGhMM6vrL+AG7SgLn3xD0HNcFJvb4+iO55BL31QgTxSXJ8j0prQxc4STgzAwdvhITJz1KAuA1AhQ1vA7rwLEg3OsTKywPMH6UOg=="
+},
+{
+"q": "Ktoś wrzucił do sieci moje zdjęcia bez zgody i podpisał je nazwiskiem. Jak to usunąć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p1",
+"vec": "RejMuizj/hL04CcQZ+LZNVTk79YZDMcCJyXLHia4vvkd3kQj8Ooh06g0J1ZIMs9l1AH2LBgnLIvPndghBL7t6ShIEwzF7eIRFdb1FgjIH938AsVcxSUgu0cERkbIr8PRzSj85R/vIsbVUA7gGeXROCERg/Hk1DSsPN7O3cLpKiAFDgI9/1I1X9Qg2dnLLNkdMSo/4ETbHLdlDTnhzgD4I6qz3yHA0SowyKLzBucsOl/oO1UZ9AO21AvLuRYv3cEe/4HJDekeLzsC6yk+MxnKPNIXF77TU9zNLETjMjvcPZvEAyzi4x/R+euq2435LWXawO80wC/j8zsLNTOl78n8TD5GpyQGAEYODxSgCOnhyB9G3Q6vFUv75ScsSTQq7wZQ9AANwUW/BhwFJOwlIsIfR7U3A/0pJkUv7MwC+e0DtOTG2vTuJgHH7Pzd7swDNNz14kDe6SQK3zUL3TDIuxQskyVB50O47/M5kgAOJC4+/v5Q9ARKuBDG/sMd2807BtkPmAiJOg=="
+},
+{
+"q": "Sklep internetowy zgubił bazę klientów, w tym mój numer dowodu. Czy powinni mnie o tym powiadomić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p1",
+"vec": "I/3JwifNERgZGCcPS87sHVW96+gmCs0bDSvQRiOv4Os22iAyt9FG97pNFHQrO+1O6fADQiNLO7ziprsZCQT05DQzCC+l5+gfQdD9Hwi8Acvrouwx2kwXyB8GPlzXmty94xo1/EjnPPL4IvbDMdjSMlgegf3qvwifQPDt3cj/RA39EQI/DywjSOAGzOPPKfotVwYy1TXiLu01JifMwOj1IbvSruylvSk4x7rlIOQoElPqFFQu3eDJyPzCsysD7t0n2Ze7EeJIQ0FAxEQtQAuiMpwWH9LcUeXyHijcKE3yJLXSHQPH20DC3gCRxKPuWGCqteRGsVb+zCrSNyeozuPTSR00uwcw0mQiPf26A/DdsiM8yxvWLUDW1T/lQVpD1RNjEtz3yC7RNRoMFub1E8cCNLcP9B8tPB5h3MwmIOkN0MbJ1OzmNgXc2UIHBNrpJcAD5xui9BElxxUbvwO7th8flw1Q30u+w/cDzdQQYTk6FOEz7ClTtRzk36wI8+hFHgQimmKEOg=="
+},
+{
+"q": "Programista, którego zatrudniliśmy na umowę o dzieło, twierdzi, że kod jest jego i chce go sprzedać konkurencji.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "Idex+zfiLwgpLywKf8kELEXP5tog/98bEx/MESK62e/27DAW1ewY1cka/UMzOfc63QXjPR4lG9XHtN8qHfwBDkcg+Sir5PT5++AOMQXFLMHx5Ms9sjYPsjf6TkLkzau22AET/iLnDu3bHvnWJMTdEUz3ugILpyrCJP/DwsfoLQsTDvEVESUWSwnyvdbuHeQNJAcayyS2It0YGSDT0MIdIef82ADJ4C9D2+D5P84Y/TviCT0Y7OCx4P7E2g8W7Pgj57SuFecpMy8Q4RkeFSHEO9kTE9XKL9jpIBfeIzH0J8DtBU7D5yOv5t+g2rcEIyKvx8Yn0VDL6yoIAjmi2sr0SDRFxwAh9T8+IRjB+d3nwzY2/BzLJ0Lb6T8URFFY5/802ujbxirKQg0PM/AcNNYaNcAO9RIJNTMw8dwpBvH/0N3S0+3kIQbrCyn8IMr2McgDADny6DIj1SIA0hDbzT1Qofcy+DG9IA0qwNoMMGAnCeox8Dw8zgEIzc0V+bMuJCMdJvmZOg=="
+},
+{
+"q": "Chcemy wdrożyć w firmie system, który ocenia kandydatów do pracy na podstawie nagrań. Co musimy spełnić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p1",
+"vec": "HM+ywE3yMAcfKf8Qf834MSHQ59z88M0KRRjIHgHQvuMT4zMNve5C0L0ANic3P81P1+evQi4hNL3mw8QaMNoSEDtECQihugb4+eYIODa7Qunx9OMv5RMsyzvnJibGtpCu2CUG/C3cJxzYO/rZLtXYGkIkrwTJxyzMTwPkwsbXLBYfAPYWLU4pW+UPyubaLPYpNyE1tS3vLOowCznS1PH6KNHBpfn3zD9IxMXVNNk6Gjz4D0obzd/f3cqv2hkmzA860b6cR+wWMCbc4UUuIhbFP7UuEbbPLw75+kYBDzvxH7j5BS/P+BXZx+6nvLX9ITfVrMM1vEjC6yULHSOt2sm/OiQvrjYq2SkLM/DgGNv8zRMt3he5Ml/n5UT2KEkt5v5G8tnp80ffXDkMF+otLRQbFs1F5AMZNx4158UaBA8S4/q21uuvICHp/hLk9NrXJ7fsBzfn7Dgu2TAB4hfJ1AkhnwQu4jipCAVA0ssbKTgo89cq/0sluu7y2uwY+N80CR4dEXWQOg=="
+},
+{
+"q": "Konkurent używa nazwy łudząco podobnej do naszej marki. Jak to zablokować?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "PNy7yVa7IgQAIC4hf9fjJy/I1tcq/b0gOSa6Bhzh6gUj7kgQ0tAcybdGG0pUJQA3zPrTFSsMRrS4uuQaMNwGHVQZAg6O7PwcL/MBGiafRM7x364m0DcMuR0HJmPMuLKo8RQM5S/lGt74N/rrDMHRPUcTrRTi5R7SVfbuwtQGEy36Ew0bIEsYId73yc31NdwiJSAzzjDxQM5JO0Dbtg37H7jZzALZwhxN45jaD+QqEF/pOEUj3ffIve3p5AEqygYpqqjJT/E2Cy/4xDAzKQ64KdQXJui9Mtb+NibsIi7MHYX97S3w/jKq5dLD7ZL/NzbIxO0SuFfg6T70Hyyt4dD2QSFQ0fUn3DkAJRfW9e3dyUZM+hLWAT/c5lICLS0u3PtA5dbrjCXbRA0GOucUAs8kHMIaCAAhL0JH3OwXCOQSz8zf1PTjIxDO3yj64tf6KpsO3TDVxiEFqD8L6he9tzg4pgpB3zKt3/Y3qcknSEUtG+km6DJE+wL43czo/NNbLSEs/mWMOg=="
+},
+{
+"q": "Pracodawca czyta naszą prywatną pocztę na służbowych komputerach. Czy wolno mu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"alt": [
+"dr-04"
+],
+"variant": "p1",
+"vec": "OO2cyjXSBSMpHgkZae/VO0DU/gMF954UMBC/QB3Urwf4z0cVpNI8z78aGj5EWbll6ezEJiUqLNXCtLT9F70e+Sc09A6k2NQRKuIQMCC0NMTb8sk1szsLzi/tNzrcp7ipsRsC7TLnIPTlMwT2O9HqGjf7hQYEqCDASfL31d/hJUIfJv4jJRomNvUVxc3YJdEkVRFJs0vOOqxfGDrJycgIRMC9xzjEyAxAydPrD+VWB1D2JDQS9eq13eistykX5tZQ4qGiR9c0Iyjk3jg4NBSuDuUgONfGSwfcG0ndMCz+9LD6BhzN5yXJ4t2duoHrFjrWmvk2vGTU9RjhAim21OjiMDhFwCEx5TlSMx2o99zR3iRY3OibHz8C5SQfXTA9yxVL4dUJqWe/OxYlGtADLO0PMtMjCPQaaC0sz8E0DgEU6Ne65v7BNvD//A8SJ8v1asn+3kjc+B8GyjIOvwbc2jU1oRJT8V21Bjc32szpPzkkGBBKxDRE3On8y9Md1eJK7Aghc0+EOg=="
+},
+{
+"q": "Mój pełnomocnik zawalił termin na apelację i nic mi nie powiedział. Jak go rozliczyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "ANrUtk3V70AtEUDxSOzXJ0Gt8u8m+6kdIBvBPCO82uwK1koO0OZa4qgyOFJNUrZWFertPSE3SJbDrrcRJOIN3jcrGRGjy+vwQ/zpKCDAI9He1tMkwzsauw/5T1D916DMwysRABzPJMnVOxkANufcNTshxQvIwC6RMvnZ1M0tKyIKRxgLEEk3Wusc87LdF+8lIx41yz3gKdhWMgrXnrfhAc2s3Qq+lRwi1MwJark+BVPYOT0R7dkCzfvSpC0v5egp37bHD9gNKR4PxzURXSi7EsQsKOeqQwALL0jyGC3YOqvPDkDy3im87/i+z47nHWrBo9g/2jm6uCnjMjCe79HDIjFq1Eb1C001Mv2VEsoDsmBQrdDOPlXS2WQNLRIj/hsp29cAzEPALTYJNPkMEdMaTY9ACgoEQEZB9bofDwFFytjc6N7aMhW99hvn5tzmVeD63UPvyR8fvzL+tym7vTZRge9BzlvG1+1BzOUnJi8r0twa1hdbzxsA0aAlsd42L94j9aKAOg=="
+},
+{
+"q": "Sędzia w mojej sprawie jest kolegą męża strony przeciwnej. Jak go wyłączyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-16"
+],
+"variant": "p1",
+"vec": "HOS46zjhIhP1ERsQR/39LTi4BeQU36QZEii9OSu02vYo2RcX4c9DyaQiBmpbQ6hV7gDETTw7N5rBsrodJNQE7wEmDCvG3t8MH9n1Kju0U8jE3Iogo20yvEAHU0DQu8vCpvkd+/jgF7zUKRj5IcAANQsJjAnElFLXWunSvesZNxsgRgIwFRM1X8z5y9+9IPwfPBJwyzHZG9g7LBbvxgTiMsyhywi5uCwltZ0UG+UeHTnVUD0bCgrk1wXpxSoF+9pX7IjQMc0sFz3kuhQ1JRnQD78PKtO7Rsz7OlSnNyfZNK7kHVDu5zfUv9/MuKX1LFe0ktEr2GTJtUXYEBCa7eLbPClM1Bfm8VAfIB+tCe1BzUl/8ezREVDr3lArNUcZ7Awk/uX1iFC0QB4aU70g+MIuPcRIBu0QZTRB3b4P/uwJ4BDKztLrPwq73wEW7s/EP7r33Tbbwh0CwBcuyi7KxzJaseM8Em/h3+kYls4oFVcr09Qr0/IcxCcM4rZJFQhfMAg2Ysx9Og=="
+},
+{
+"q": "Sprawa w sądzie rejonowym toczy się już czwarty rok i nic się nie dzieje. Czy mogę się poskarżyć na przewlekłość?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"variant": "p1",
+"vec": "LBrEqF7WHwcUCjAxOfbuKV2V/98b68k3EUjRWFXXwOIdC1Ueo8I45LsSIVo5b7k41Oe8RS9KJMHA3LoFPvIJ+UhGERen1+oeAB/CTyTWL97IyO9Hs0oGsTnLLU/Is9ChyDUpBjT3Hr7vISTmOML5Yj0smhzQsS/RQgrRp9XgQjwSHBP6IREnQcUautnLMM0TPgdcwWTtKe1NGh/LgePWM+bTqfDhrRMs1cXeRdxI9TLjLE8h7frg7fq1qDc3BPZj7ru5J6A/O1AbmTbpRAW5CMwkKM+VXer+Jk3VIjrO8YvvChsF+0Oy0+CMrr3rKEvGuOUy7DzStyzXFRuSwKzPMzE/nCkN5lQ1StvCBNEnwTFozt39LknC0Gv/NR8O4wEn0NMHwUOUMiYKHtkP7MQQbro08fv/LD8v3I8YCQBS3tLo1ezbRg/o+vjQIwDEb54DxxPZAUQszzgFkxu+u0McmedKx2+n1hNDuMAYNEBH5eY+BBIkyf4C8Lgo5+c6Ovk+ELh0Og=="
+},
+{
+"q": "Notariusz pomylił się w akcie i przez to straciłem na sprzedaży działki. Kto za to odpowiada?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "NfrGph75ABczE0r+QvTTFVGw9OcaG8EX/xy+MEDEzQgRxzsywbI8+5wlDV03Pc1I5PPVTxcvVrWvkewlA9oK2jE+IBu+8tcJKQQKFB/DD9Lt6tRGt0YcyhX9YF747MLC8/wvDEvQ9gj3BSPKMdgNMkIJpOPfpx2+HvzGts4KJBkMERD8AkAzKfQByvHcMvIjNDIo0UTVMd4/DB/H17bvHMzG3xDUoSUo3coMMccXA3/SDk0R5fHU4tnKtysWCtsw6KGyB9wWEy5G1yopHhjDR+UVJ+HVRcz2EEvSKDHCRqYYBkvi8Sa1xvyh76kGLVO/nMQ12y/J0ybvNRqe6drXPipQticV+kNAKfjLFeAVuTVFxfnzFj7m7G03HS8t7Q4g4vPt00a8Eh0eNQ4oE7sQLMwYGP/uQygxw7wZBPPy19jWxPHjUBvIyi73/cLeObMF9iXa+ysm1xYMwTHTwzczivFg3E3C1+Elpc8iGBI2/OAfEx4r8vb278oD4d5HHfcNrwSMOg=="
+},
+{
+"q": "Ile kosztuje dostanie się na aplikację radcowską i jak wygląda egzamin?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"variant": "p1",
+"vec": "Ed2/vTa/Fys4+EJAJdEGKknT5vQ03dchIPXc8CXexb8k+C8cwPksyKMMQDdFTvgstAq9EBsYNL/Mo7/SJsrn3hhSExmZ4woPGPXTDULAIeLG9w0d4kYhqUXpVVGywMCg7yX1DDbvPsupMS4EP7HHIEAdpNjok0nQUeW7rL70Ki0TGxoTT0E8Qs3/3OD7Mc8HcCFwtSK1QfYcIS6trdXtO97P8eO9slMkwp/WbtBPO0T7UD8t+t/uuMvDtvoWzu5SzYnjLKkwIyXh0S8xOSWsE8QxAt26QD8GLDXWLUHOVK/pJUG6ACOJ8sKm4JHxPyHLkMoi0k7CyggLHCqM3MjmPvZTukE7+kFBLvfMFtz+kS5Y2AOONn/P2kQVOAID7yc29PT8wCraWTUuQdsWI/EOR7c3Au4yRVRPrrMv8xND+9jC5NTKWwT97i72DsvGMvnKAhXSzikq3vQZvPDf0BUXlR5JsTqk9QM0scg5ID5UIcMy9j834h8q0c4x0L0uLxYrQ3t4Og=="
+},
+{
+"q": "Prokurator umorzył moją sprawę o oszustwo po dwóch tygodniach, nikogo nie przesłuchał. Co mogę zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-03"
+],
+"variant": "p1",
+"vec": "We3E3mDZFRIJEiMBYvDXGj6L19hD3r0nNUm8Ex3M7doV4DgWy+BU9KZFDGhSY8la3PLOOAZKL53Dtr8pKdrb0ilNCxvO8tv9DfTwHjreL+XR1rRUxDUKzFX4HFnkuq7N2CEQ6kPpGMfZNwT2GsXFR0ssq/ne3DGWNvbjud7/MQwtJfP2AixUYfYm2r7KE/vpDygy1D/nRMlwKfnGrc7uO83TzgjFvBA+4K/7N+tIGVu/KUkz9+ji6QmtqTdJ2wNU54zMHcM9LSEbxSYzJxTXKrceGtSsTub/TWDlNTTtGKDhC/rM+hzT2POgw7UCOVzJtukxzDTDvFC9ITmQ09PLSUsqyxQl8GsqHRCBANAA1BJK3MbWOFXa3lU0KCkY/SRI4//2rz21ORToGusRA9siP6I2/g4lREch2aAN7fMpr+Lb1+HVHjfe0vH5/d3cZMQUvSzd5EgD1VjXzCK10v0XlxUj3FLB2/Aok9MTFTg7DfA53g8szgr+5tAT9tM8Pggsk8qAOg=="
+},
+{
+"q": "Policjant przy zatrzymaniu skuł mnie i uderzył, choć się nie stawiałem. Gdzie to zgłosić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"alt": [
+"dr-03"
+],
+"variant": "p1",
+"vec": "KPTNyETD6g8oECcYSQ3nJDm+3/UZ074oUA62SijW0f4P6lAqzNJP4skeJn9mQ9I2/gHGSAg3TaHYzJ4aCdzq7k4/IAvJ0Mz1M/oKFxvaJvbp1bdNwTkf3Sr5O3LntrW+ux0c7zTfC9/hNybbJOb8Jx09jvLgyiytSAa7ytgMChMV5iMLFyQdPOIg+LbZUuD2RCQa5zfrHsIuIQrgz8/sKtGS1/7AwzAhrtsRHeVGDFu+ID0f5wLG4BS/qQ4nyvM91JjXItUoLVD11SgPLBTRBdUlN8ysT83aNzjOCzDtTt7gAzL24DO96OrIzZjiNkrpntUo7zfpwzbNHxSI59rXQiZPzBEd6UYsNPCT+Or11DFNrwnwP2LN80QeMigX6hdUySXu2kW5Xy8IG94e/cj9QYgZA/wjQToO1b0U+9YC1uy50tC+IxDe4yMA+93aPMcB0l3n0i4l5DD/2CvPxjIoivo7/FKX0/Iute0LEzk+FN4x/RUn3xAK3qwp6/o7E/sTSwWIOg=="
+},
+{
+"q": "Chcę pracować w firmie, która wymaga dostępu do dokumentów oznaczonych jako tajne. Jak wygląda sprawdzenie?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"variant": "p1",
+"vec": "Ks6CnyS1LTMuNwYNfuXkOkfH2t/32sQmGjPpPx/Qxe0Ntj8fmNBJvqIjGC8Wf91GuwDBOvkIRdfJsLwdR68JIF9THiCc4+7/OebhHTaqKre1rdsey0MGvz7ZPT7wrZew3igbCSjkScTVUw7oF9zpK3AJrgq8xTzFRe7yvN7wFUgfC/YRKSk9TvQr0cPiTfUPKyBHvia5KfVNGSneuM7wFLrEqu3R/yg1oa4PUPdV8mD7EFUozdDDueSv1RoW5uw+3JKWU9s8QivxzztOGAK+B7MvI9itTAr7DFrrGT7hEqbf9iGwzCW3nvqNw5HyT0PXi9g3nmvX6DblMDGVxubjazFZsC0Y31cVJSWoEOvqxBld9QK5OHD320fhVVM+8AZJHPYB0Ve8SE4TTd4PH+0mWbj6/v3yPlBWwbY65gATwq/kv/HOSRn74xXq79TiHc0GyB3l6jswwS4fzS7N/Ew3lxVu3ESB2BsuzLsNOTE/7M1J91I6rP7yscwx4sQ5IiFMOtRuOg=="
+},
+{
+"q": "Czy służby mogą podsłuchiwać mój telefon bez wiedzy sądu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"variant": "p1",
+"vec": "OQbQwSLVKC7z9CYfXu3XOVXFGAMf85k6JwqiLCD80/0q0ygg2eBO3L0tEmc6W9RO4ePXPCpDGcD4zKkXC+n6zTFFER2i0fo4M9//HRPhJAjb58c1wSgWwznZNTPJrLPCti0m4g/5N8TsMjn1JdHnUFUXodXf2iHNNdfvo976LvggHe4QKR9RIOIU4MHbLv4QRwJBuzDrP79HJAcBqertTNLjwfe+zCQss63kK+ktKCrMKwMH8v/j0w+4sC0U8stL1ZXSHMYiDzLvySkLJvrG9MEDBAHWTP3fGy7cDhzoCJH1AxDh3C7F8vzJobbWJCzjgQYly1Tb3B3DFAeg8fXrRxpHvDou2lMdNAyuCujd3iZA09bZGED8/kENVjAWzxw0688Au0zCLS0tENYHGeb8QMUyBwwUSxsp4ckXEu80zuLJ6+niIe3UCQgCE9vuVNMOwTfS1CEa0UUGwzHQywkqsh9T5ljBDRE93MwcOidG8ew06wcn1Rr69swk8O8nP/cabbKOOg=="
+},
+{
+"q": "Dostałem wezwanie na ćwiczenia wojskowe, a mam wtedy ważny kontrakt za granicą. Czy mogę odmówić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"variant": "p1",
+"vec": "FPXGnhPMJDoqATEYIvjUJj+5/uAF87wIJQrAQhLSx9gm5xYh1Msx1c5DOj1NZexo9eO4KyE6H4rEoMMnJ/Tq8Cc+GQud3+IsHtUFGiysRujF2No9nVAVtSrqJFLR1sKyqDMf0ybtDdzUJfTgHPD4Kk4PjNfZ4ka7SeTb39v3PxAkHiIF+kEmPOQG6eDjDNYEOyox61fHJMg9MwYIrNn1Ub3ex+C1zDIlv+MNVNE3BlfpGkb88xvq1uLgqQA83tZR3YG9Hb4gLjYw2l0dMwLHOe8RH7OqU87TQCfaCUT2KbC9/yPX/CLE3AWpyoETKkHpotg6ukrdwBbsDBa2ytHXWD0vtDcn7lZTLR21EOTywyhEvSzSOke28EwMR0ZA0wFV2wDawFPLTC0aKsUD/9sOQOwcBRYqWDU9zK4nEA4x2tfK39zkMRfx9fAIEOj1McoM3z7mzSUYxiEEwCm/5ixXrSVdIEml+fYM08AXJkFN/N1R3TEFyPfjtrYb48sbKNMffzaEOg=="
+},
+{
+"q": "Straż graniczna zatrzymała mnie na lotnisku i przeszukała telefon. Czy mieli prawo?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"alt": [
+"dr-14"
+],
+"variant": "p1",
+"vec": "GO3axkXCORkT9SodSwXPNDfP9gcg2LEcOyrcZhHyyfIp7TAcu75H17k652tTW9Jf58qZMDRPQ7vYqZ8TFs4E4y1GIgW13uoKKNIOISbSHNLRw942rj0VyjnzOTHqs8vbyRYl4SYdJvPvRy74I/ECM0wGjProziehP+XOvav4IRg9FgoTIDM2LvoJ3MLXINX+KDYw7mDeJ6QqIzrs0vLuCMjXyP7uxyU3y7/7KuQpDkzHPjMp8PS54OvDoRNM78sp2qLrDKQxQB8WtSonGia3FbouKNWxY+fwKCjPEyjYNL7v30je4yTQ1t3V34X+OT7tgcY0z1Lrwgv1EimvztbtXkhSzTMkzFdAPwa1+9LqzSlIsR3aNzX1DksGLxgN0vwyx/XL3kG4BUkJI9/8++MIMtAjHfYXQhYsBtQ49PwHvOjK59XRRST00wULAezkONoR0Sfb1iI/ujYHwh/bsRgsnw9P2UWeFvsYq8kVJSwzA+k+JPs0zhjPxr0m2+FKRsE5PQmHOg=="
+},
+{
+"q": "Jak zostać ochroniarzem z bronią? Jakie licencje są potrzebne?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"variant": "p1",
+"vec": "CLenz0XEFhb/DEMNRb3aPE28xOoy8ZwVICHxDjfuzuE5wVMZ29sx0NsKPlQ7S7M7wteyVTweU6LhwOPyVMAP3DRTPgOW0LkjFN7eIDK4VNi98MVNnjPuszzBPCvZorHI5Pc++yXoNsCgVP/gPAbxN1wqn772/U2vZMbrrOzP+goiAgo8ME9GPq8j0p/5MuUEPAlgoDS3UPImMybt9s5AH76jjerfAiA4j6v8Qucz8D78JDgY/v7x58jOz+8/8RJPzcrhJdopFhb+5CY3S+SzOOoqEcepOijNQADDHC/uG7jtKkDt8Da50tKkqY/kM0/XgbFbz3jkHivmKCuf1NvIPDBCvz9I3jc+BzCnKRIBtAJxniO7LknM1zccWzg5t/48D8Tu0iG8Ok4KNPIRH9I7Vc0i+eERNSQpxLkm+v5BtPGzzfH5Ribd2ydDCbHjKuUH9xPzyj4IsiMTuCqI3zgPlhAk2SGc3AQpuK8eIEpT6/lUID8qlfr6zvMtvthmYjASoXpyOg=="
+},
+{
+"q": "Polska przegrała ze mną wszystko, co się dało. Czy mogę się poskarżyć do sądu w Strasburgu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"variant": "p1",
+"vec": "SArWxE7cPgMP9CQjVwkHDzm9Gf0u4q1NLTW7LSTb0PI49SU5uL0/78M1Imc4XuJTs+3dRykyKqLAra//Fd7s1hBAGA2s1vjoKwb5QR+5Jca4sNJDmU9HnWTiJVrR07a21DMPGWf/OQj4Rf3dLb72XAQslBfswh6lP9Pky+71QTpHBwTjDzFQK/IE682+LecCMiAy5WPWGOI6OBDUmt76Ms3GoAzYuh4d7tcETcsw91OsQT8p3/vW7fW90Sdl+g1T1JH7KrQoLV0RvTUESw2rQ9gwL9KkdMwZDki/QjjDIabv/hL3yiXezcWXz7jdMS+gxts1vCrPjzPWKx+V0cfoNTA9ux40+Gk6QejX+98XvBJHwwPYSVnZvXIgMyAcuARRr9kEzVekPioiGNoH9Nkebcg0BPH9RTArvrIh8ycXt+HR5+C5QP3pywLbEuq4UpMe0yHq6jQzmjXRqCXKyQE1geIo3kSb+95Gp7AZMiRP6fVEJwcm2gz1z7gl79JACNFBhL11Og=="
+},
+{
+"q": "Były mąż, Holender, zabrał dzieci na wakacje do siebie i nie chce oddać.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "KAOk3X/3ARkyLQoVRdO1Kka5zgQkALMiMgrCDB+28eIbvjEj0dwS17w5K0JJLLpNzPm1VeNIW4eonZRFRPoBBi1k9TTfAto8L+z6JizPL9ryqbEQojgw0BXiMle7uIbqwPlA0zDqFuDNRwD7Qa/OMFM0iu76xAzKMc6f3fn8KA8gTh4I4SEtVukHo9PnEe1QOClY4nHcU7lPI0n9x+ARNLGX0AMKjAdE8+DmNtQx91+5Yl4gBuew2fmrthBFAdw29KXaO9cGRCsn4jU+NeusNshBTLK0IrDBSi6zPi3FJ6bR9ibY2y7Jxv6GxoEMHUOtrK8bx2Hq2BHKGTSW46nOLmlhrAsZB19ENiTWDuYC5TVa4v3MH0T7/EE5F1xE4gYspfjxqHmk9jf5OctGKMQ0McQlGOMlLz4s8qVKEgcR0dDcq9LYPe/m3iXwQ8nZRK433Gbs4QQH3RMGuR3Rv0Aji+8h61Th1Q4ptej2J3ZLEd49yiBPsiXz1bAszLcPFe8+BDhuOg=="
+},
+{
+"q": "Kupiłem auto w Niemczech, a sprzedawca zataił wypadek. Przed którym sądem mam go pozwać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "QP2ywTLaAvcMAjQLQO7cDDPB/goX59YqHgupQQXKx/AW3TIj0+RD/LkXG38yNdg32PXWQBQ/LpXet8gkIeEgAisxJBrK2eUiKv3xLyKwDduz7eVAvSoGvTruO3DU4dm+1B0jETXUCPXzCg3mL8v/Nls1hQP9uhO8O/jo4PEDKyMK7A8F+zIuI+EX2eXfMe8bKwEczkLcKuU5ADTpuN/bIte/tALIpA8Lyd0sIPgT/k3GMjAp/fja5QXV3iMA9NUczrjME7UXNjodvyMrSSDWI9ooANTFa+4BHyrLHC/TNdHsAfro4S3S6Nyevrz+KUbSk8AxuUfkzyrVKi2t6tzXJB5SzkIT6VgoGfSyGO4TvEBiwwz9Lyrs41QeHzkS0xQwzv7/t0OvIR8OQdUABMczMdkX+vMAMRg/yM0YCvM70u/W0dDYPhbk6vL3IMffSM/v3UTJ7CQcuCABxh/l0Ewno/1C7yrW0wUkqtH+HjQ1B+4QFhk1/RH17bsRAdU4RvooNwiTOg=="
+},
+{
+"q": "Unijne przepisy o lotach mówią, że należy mi się odszkodowanie za opóźnienie, a linia odmawia.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "LdjKmVIGKSwoMT0HP+DYTUmZ4PYw374eKUXNReTiy6oh1yIX3MlNu7hCFGtqR81UydHgTh9bILHLh6Y/JuvgBjpCDS22upk3HuXXEVLJ79vmwtdEkFwGvWXFRE7ixqGvziRkCyP+N+flUe79LNMVBmAxn/DryB+hSM+rvuzcMeoRAgoMPDsbTsv4ycLbK94KEjFb22fPNaRPI0Ddt8UMBrDNlAzVpRJU58QDR9kS7DzE/1UZDuy42+LJtQgr1tcz0Ki+K7pHOCw34Uw2Nx2xScESEL6xXeHf9j7FKV6pSJy4JTPJ5EHV4uykno7xRUHWlbY/wFwMx1/VIVHHy8TnOzs8rRAz8nA9M/qq9b/YpTNUxxPsPGnX+lv2aFsyxwFZxfLs92PoOEL6S9cCI8k0MbkGDwkERC5W+LIdOOI8xLfbwcCuTQzm6BgAFK3aNb89vUrcrg8rtFkA3ije5DdEgSsl1UikCzsfqscBUW4nDOgq9SQSvwrO3bIu4tQuUOo6lBtnOg=="
+},
+{
+"q": "Czy polski sąd musi stosować orzeczenie trybunału w Luksemburgu, jeśli jest sprzeczne z naszą ustawą?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-01"
+],
+"variant": "p1",
+"vec": "G/C44kcWVgobDzoYPNnjSETMBwQoz8AuDOy8FDfi9+c7DCUlsOZb9MERCVY0at1Vyf2wLzoTLtDamN8qJtIf/xQr3xiY7Q4aEfvzLzjJKeK+3I9Gvlgg2FDUJEu62c7AzTsUDVnpFhndNOr3LNj5a0IqkAH0zBOWX+vpvgHxOh09EBoMKCdRH9wByAHrKvcIHDBm0z6+L+BNECW3uMQhMrjYnQTIyzFJ2MsHKgYw8FrcGFEZAQXyzgO4uxUE9wRI7IwEBLsdFUULuzQtRijAGcobFvGcStgAIC+3IiLLKqMM9zcB8AvOAQLCuMHXLkDLjcY/vSrQ20zhHxic1dv4Ch1AwiQn4FA+KOO73dL43SFB4P4RADPdxUbwMjsNzwBI0eL5xTrFSDAbErsEArEOU7gwDtoFFgQk37wVJw4Zqtnpzt7hTP7v3g/VENzXWLrTriDG7j7+p0jf2xHC4BMxgQUg7EK46T8+vb71QR9l2s8C5QQkygwY5LYm79k/QdsaQtqFOg=="
+},
+{
+"q": "Wyrok rozwodowy dostałam w Anglii. Czy w Polsce jest ważny bez dodatkowych formalności?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "8PbBvz+/JCM09TgUSPzuK1CvDAXtxL0l/gHXQwHNshUs2y8Xw79d16X3LlExRexyDs3MRB4+IZ3RurYOM/oIAgNC++u60e8O/fgBKiHBLNCR3ukdq2Qxsk3SH0jFtbqr2iYg+SL2E+TgCfrVQP/fNmUpnffE0i6wS8rmstQVQjsYFhoWMg5bOuYA/tDQQ+QrNv9PtlXNLvgZRBj3rL76LLbWzfvcwkFI0vT8IthKHzvGLjgMAtzk287csiwywOJB5ozREcIPEQQTvUgxRhujGuBCMMikTfrvJE7CKkTFLbDgDE3q2Ti/6Oeu2ZvJJVe6trkry1TQ7gzMKh+j277ZSDkyyiU9zVU3I/jMGcMQuSlt0BPSL1Ti3F0qJjsI4v8++wsBz1OaFkQpJtALGt4FM80HBfEQBDNT/r9WKPMT2s/i7drMSxz1ARPYA9LGXtQEySHezwEb0CkMz/29ySk4iQ9K1X+8AQtBqrMvPVQp7t9M6zQw1gni6r4+zdQqLNA+6MuAOg=="
+},
+{
+"q": "Pracownik zgłosił mi anonimowo, że kierownik bierze łapówki od dostawców. Co mam teraz zrobić jako firma?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p1",
+"vec": "IOqko2HT/xgMRRcLZ+r1ETKu1L0E/ssuQwyuIR/LzNMV3ywVsusQybEsIkI6LtlX2wzUIQgoJtLOnrQjOesN7UUzIful7N77Le/5DTLKQ9XT3tAvxCzuwTHPWFriwK+y3yEq8yvcKuX4SQvaEdfRFTPyrej13Uu9Sunf29P4Ghv38wwX+iQ+O/kC5drSGQIrFiRA5TXZK+ZgIAbiq9P8J8O8qBTdsh46yuHmKNtGBnTsKi0H7rrD3ebTywMe3vUk2aKnObc2Qz4K4g4qSw3LS+MePOXiPPT3DDzsAzzsMrPt9huy2R3g7MCV1YEJPzjixNcn1Fi+vTjuLCyj1OD5Ri0ytiUQ6EUQRCjXEPfouCVc7BbEAkHU5kUNO1k+6yZQ7NcE1kjBTzgGRuAFBuMfNtQhCxweSypA3sAVDCYd5NfFvem9Lwzx9yAc6cb9Qs4O8TXu2vzt/icUxxXPyRQipPw46EDS7g1Fx+8VGkEsCPg79TE6wQPotPET78gpEP8WyYiMOg=="
+},
+{
+"q": "Zarząd chce wprowadzić system zarządzania bezpieczeństwem informacji zgodny z normą. Od czego zacząć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p1",
+"vec": "IdW60TjDREAXSRgfctHkW0mtANv90qAEZizfHiK/0O0sr0crvt4gys0dCFVFT8AguNy6YDQ0TLnrp8AMRe0D9zESDhq77Oj7MLYDIBvrONzB2ddQ3UMenEbZOyW4h6a7wC0ExCoSTMXMSufxLqTMOlUqq/7v1UOwUvgAhLOnPiYS6O4tNCc6ZdEIxPLiQeBXUB48gTa5JeFG+1zR084ZJqXHlBO4zRtSqafFScUm7moNBUwpv/LuytbMxCb6xPstyL6+XOE7ITj60y8tDyroHa8GFb3RMBjWCT3NHjD6Q6fp6jCrCFXQ6uiit4QUSDPHmMQZxEPr30DoS+adtNfIO0g8pDIP/0I0IRG9LejQng9d+SfBM3DbvV7/OToqzQBBGdb0r1/ELTLeJO4WHe0MQsUTE/wCZxs76bM5HSUS0t+2y+7OeAfXBS/9E/PaD9T681XPxx5BvC4b1Pey7SkanxBT3k7C4xpg6vvcMyJQ+v08FyQnniEX698Y0f4nLAtKd7dyOg=="
+},
+{
+"q": "Biuro rachunkowe pyta, jak sprawdzać klientów, żeby nie wpaść w pranie pieniędzy przez ich przelewy.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"alt": [
+"dr-06"
+],
+"variant": "p1",
+"vec": "I9yau1P8EhVNCiwGe+rTHC3Q09b0/cUP8EzjBSvAx9lL1EgTmQkz0uIsFjpDT/w7pv28QQMrYNfooroyQ+kZ30VNGiOB5Lgi6eMoOw29UOnNss0i010Zyy7pOUzb0q+a1xst4h/PE+K0Ngj1Tu7LKWQrlSgOt0C2cc7hp8LYETgA6RUV+UQyQd43q/38FP4YSxR74inGO80qEzvGtuEFR5PrqB/m1TMw2qf1PeQoBETgRlNK/ObprMmowiwU8tc8066fK69AQ0IgyjA6Fwq8Erw0K7jcVvfSBTcZ+yPj/pX08RfS1SnN4tGkxY7xVCPIy9Uizj7v7DPQFhS3ye/rTSgxpycs2FUINALKGdfKwRNOBKf9GlvL/zXjODsu/iFPBtYAvkW/GTUGRPMbKucBT9cUAgLzYyhZ27oY4wMawhDpwP7USwjx5ivQA8XkHbkKyCfL9yse4ynsz+jJ1kYhov4b1VmG0x402N8LSlhV6vMd0jFBlx7ky6kd79w0JvUwfdJ9Og=="
+},
+{
+"q": "Potrzebujemy wewnętrznej procedury, która ochroni osoby zgłaszające nieprawidłowości przed zwolnieniem.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p1",
+"vec": "KM3C1EH5JRkwFSMeXNvuMjDC+uH5380iMRzJJgvbzPUS1TYowtspxOgYCjUqR9o/0wPXNi0gDtrVucIrFiUJHhw/Di68wtoaEAT1KRTKPeD14NUd5zYO6yrfISzRzrKvyRMs7w3ILs7aL/LaRuDEE1IkwwPu4Sq9PtvwwtrjHwgn4u0RKhUiUNsF6czwFQ8YEyZT0TTnJfpBEzDe39T4Drq0tgzq2AlE08jnIN5F8DLYA18Z+Pvv6srdzwok3fYj5aXaULwvHBsO6TU8K/fQB74yKMXxO+jgCTzfAzkEKLz2GjDc7yPw1vi+0LEYHzPbsL8arzH6zTXtJP2g6OzxQ09SxSIY1zv+GwDAJd7n0AI16MTYHVjZ5CnzSFQO3AlK4/sP3D3ZOjL9Ld4N/e4QTbD3E+omPxgz/Kv2DA0W7f7ExvfSRf3e3yPVBOnPEp/twyvn8Swt/0cQ6Bex2DMrgRYh50Sz7iEj1fELIUMj6wE26xFDxt387tEg6vFNHNweUVSZOg=="
+},
+{
+"q": "Rada nadzorcza chce audytu, czy zarząd przestrzega zasad ładu korporacyjnego. Jak go zaplanować?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p1",
+"vec": "Jfqz0jnhJisjIjb1UPXVFTvf/9oC68MuNSTuIQDI5ukG3CYCoff+7NYzICxANeAN4M20Lw4YPcq0qsIcIff2CDQYGD3O9tr7CfgDIDjiQczSFNIm2UQhuh/8UznLzNHBzS0QBSX0KNX/JPz5PcPtHSgSzP7hxEPlVPXrp7/UD/rnFPYUGhwoLu8AzhbOJOo1GRkc0ULmLrE6GSLb48z7Gd7iyQPe2RIo3tXgOc0x/Trq91RaxePk2M/JzxIA7/ItxLe4M70y+0Pzx0IcKyfyNd4k++TpPvXU9DTj/yDlO6H33gTKHiLl29TC4KHuKDWmrsYm1T/c5DDoJCCy9u7rJCsY1Q4Z9CYFF/LmKNfnvhFa5ALgJ3/V3DsAPjohBBlF+8f0wjbWOioDEdkNFeICIdwWAgf0REgt9+kzDhMqw9jV6gXPUPMI2yETHcLkNNb85B3d2DYi7R4B8wnT8BsTpe0q10Kt3gky4uIYPCVaGtAR6TU0yxQI4dwE+esvIPdJV7icOg=="
+},
+{
+"q": "Jakie ryzyka prawne powinien mieć w swoim rejestrze średni producent mebli?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p1",
+"vec": "PAG5xSrcMhMUAikQS80CLSK25s0S/NQ8JP/LDg3e0eM87E8jxtEd4MAIBE84IwFM0dGwTjIHNrPop+ITBNYwEzc1BiKs1tn0HPTzLBu/N8/GurhCsX8V6BHLPUDixdnm+R4T9hjvKe/UEQXsQdX8KUkN+PgQwxPoOt/Ts9HmIh4TIQQvLTQfF7gG0dfd5gckMxlbwE7oH/xIHTC508oH/+LcpBHM2z86ocziH/M88ljcJlJA2/L/1dnfmyEQ6985y+CwO7k1Du0EtBg2PBPWSsk6FMrIM+4c+yv8FkG9GKAIDkbN5CPA4vCtzZTRDUbHz+kk1zevzhncIB+0wADQLVFFzEsw5S4rDgvcDtAWmDtY5Af3KU3bwkooRzkQyCkvFe/5yF+WHDHfL/HvGtEhKtscDeIGLxkh9ssLAvgxt9DK1+y8bQzu4yXwG7jnKunW8gXf4kAhuh8i4fHQ/CwzygI63h3U6B4nvt0jPDA44dEzA/ZH2hME3dQg8cguPflKa6KOOg=="
+},
+{
+"q": "Mam kilkanaście maili i SMS-ów od kontrahenta. Pomóż ocenić, które z nich coś udowodnią w sądzie.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"variant": "p1",
+"vec": "KwfSuy3gOx0nBy8NZOzNITS1/PASFsYgOzKkLRy+yAYu1jUM07k74b03O0w3QeFXzr/pbylNS9LTqccLG/n8Aj9OOCaZ0OUJGPjgMUClH93BwM4fy0QRvzP5WlvVypKBsD1A9SrbFcXYLwH5M9PQLUsTsP/CyjasOvy6r9gYQB4hEQsiDjczV+EZy8C8HuoLGi9F6UsIH/lDAwPoj771ObnK1yq5oCI929cSG+E5IFu2CFYp3eeouP3ZwxMP4t4X4K+zOLI5MTMl1TE2NQCqOcYjFs7NV+3cJ0DREEbTF8zAGDHRvwrC3OuevJ3vHTPAteolvFXcnkXlOAiR2NfpLzg5rTAj9HQqORbaHur5xwlHvBHtFmLhGTz4OEo37x9IBta0mCSzHCDxJOQSC9coM9o7DA8GOzc0ybYp+BUA2eDIud/SMfng8yXyEbrlIbHyxz/Xxxwn0jgg6iLV1Tw9mgIy9FuW+DI2w+IDU1xV5P5b5SopwP3z29AE09QjKws2SjSAOg=="
+},
+{
+"q": "Znajdź mi wyroki Sądu Najwyższego o tym, kiedy kredyt frankowy jest nieważny.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "NtK/qUvZPTFsGTUNfc7KE1DK7+MWKOhFTAPKEwrhxvhTu0AhyuQ3zqUgIVJXSM5lzOKvUPFGQbPJscYrOBX58y5hHg2j0dZEExfiPO2WHbfb0dwfn2QgsUHqUlO1p/KrqDZLDkL2IfepCgbUV+/oN1s7ofTxp0K6dMnSgboCVx0YI+0YMyM7Z7YKzKm1OdMGHvtb1DvPPchAPjC/ucL9PqzVqem8rDFP2K//PeUiEm6mPlcq3c3awM3IwhQW695HyJSYNLA9R/07zzgdPSamNr8WILrGUcnoFTTHHTHFFIXRBDLWqzu+rdClvIrgR1i11N0itT3awjPqHji2/tjuTzwkvEMi32lAVxvpDbX7qUU5zM/zIlK3yU71YTg73vRIzO/9rVGKQycBVJtEC85CaakW/AEeaD8+348IBPA3odjVx+S/URXi0BLlH7DIT+f5miXb4i8r3Gn62hLK10xQiftd6FikyCBBg94PYz1o1Q5Z2EoStBno79U328RCbM1K56ddOg=="
+},
+{
+"q": "Policz, ile wyniosą odsetki od 15 tysięcy od marca 2023 do dziś.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "IP/BylUU5A0+9VAe/tjdMh2m0fok+cE9LhKozzDqlOkezCkSy+Yx2YwNOW5wF6tMuvW/Vjw2O5rhuMECSu4TLj9OHwzp5u//LPUBEDHBFrOM7eA8rlYezTMBN0jJw+6twRAxAU/xMKTgRjDnN9vSBl8ToSPswSajVuTN1OvsMAwBCiIdIVE6XNr5qMX2BNIdOTZXukimYKI0LAPWt8gWQr6yvPzV5UZW1aPFFcZqEnDqLXEYvhrNwtGixSMQ0NNB1p7HMd82JDUfvzIbPBfRRtUta+erQfLvFFLQHkTKVMzmOTbM00i407CrrqjrPUq8vfoDtEWkyjXSEi2545jqBCMUmSQ751ZiKRLd68rutyNX1bffA161z0AWVBhCwhZi4aD03WPWOyoCOLjgIsEXO8tC8RM1NmErp9Y09g0+59/HsqLQfxwF/hMhvLDjQKXs/kCw1SEtAyUetEXi5Rv/hgA35D6vuyM5wu5HOUwvzRFJ5ikuyREnttttwLNDNAoKYH1rOg=="
+},
+{
+"q": "Przygotuj pytania do świadka, który widział zdarzenie z balkonu.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"variant": "p1",
+"vec": "L/fQxErUEyUd/i4rJeL3GkKu0Nog7ss9JSrIFDXP0OUs7kQm2PFC17QnMzIRN8BA4tC1LCX3Zq77hroxEuzr7RREMCvVwcQJJtzoEe/DQPvtztkvrz4jujj2U1vQzdra2ww00yXwJ8/XHiLZKN76IzERm/7zzUXAQOXM3+DzLzYILi0A/jk7X9oe2cjAIfoTODlRzzv0IuINHzDIzqPgRsWryP/MvSgy28YCROhKHTX6Jz4HAunvy+G8zxInFOQo7qfVNLwSHEob1SQ8CQjQBr8cELbELN74LDn8NiLvMbHuBEfX0QPPvdyu568DGCi0rs4qpBXAwknRHiSy4OXxSClO5Rc6+VpAFzSBEdgYvw/8uOTVPkf58mgRREEu1Po92OoFvT2/QEMWPt0A9cz5QboV4/wVTTlK3dZC4dQPsuHnyN+oUSHa4AcUCrjUWMHwtzzQ1BkrwiQfwiDO5BozmhBP5g/H4AsbvhQqNAxKCthF7CxOyvfy6uk34wAzJCwQ8EKJOg=="
+},
+{
+"q": "Ułóż mi strategię na rozprawę: co mówić najpierw, czego unikać.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"variant": "p1",
+"vec": "PO3R7n/i9vr4MTDpU/D2JyTbvegL8+1KJCPFMw/QweEsyywe4+ZP0sAwHEJ+SchLmuC7PCVGQKPCpaIIOuH99S5fH/LctuUXEgEWGTHPRNjRyMM3p0YSmibUJFS8zbbPyiov+zcGN7HSHsUSJ9HyIysO1vDE3Cq2S9bLxMf4K1AEHjYHAyY2Yu4aEOrELOYeMSUi8zvWHvM2RjHkouH/I8/Cww62sDMvz7i2KcAO6jbXRkw98OT/2sHiwSYm4xQf0KbcObs6LSXq4iopTf7lF90mI8nIMtXSGkTwITO7ObziDiTH8hbf37bI5KH1Fx60rfE1rD/n2znqOiGk4enwJ1NSyR/35VMOOynXI93ouRoo2/LEUGK8wzz8/FgZ2ARK/uvriDbbEzQWNf8bGuYmUcgnGQTwTzdRvdg0G+7q3ue/0+nIZC/R5CLxC9vqGL/44DG/vP8PxT8fyR2/3BgtgwFJBj6t6QsrtOQcMkMf+98t/DFBnRIF4aI82/kSUyg+qY6EOg=="
+},
+{
+"q": "Do kiedy mam czas na odwołanie, jeśli wyrok doręczono mi w piątek przed długim weekendem?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-02"
+],
+"variant": "p1",
+"vec": "FsPVu2XMFRtFETIVJs7TKzuj/u0U+sYuBRvFIiq0383w1ioR0so5Bc0pG0FHaKh6BvndPx4UMMmzqb4ZSPz3zUlM7Q+rwsMNL+LnDV65NOvYxcgurkI2wzbSWH/b2cOixBg6A0jtD7/SAvT/VvTtQkQGlPW/qS+vX8/VxcDsOgMeLxX7JCs9JLIH0er3FQTxIi1P0jrSJuNDOPHon8bkHr2ksvbMwSQ2y8jmNQAoCVrGI0Yu4eMJxN7Jqh0K2v8u3bztO9UuMRIWq2Y8RxvDKbQbJceTPO3lMEnrFTfPOa/QIgLM8Q3hqQzL4tDyPErHoOwb1nW+wRrfBDqqss/dORhduj0C810rOvPaGc/psjdHzODwOGbav00ZQSsJoPY+6O72w2nALDj/Tboe57csMI0j9A1FOTs72qwWKPk32gi3yuXDQhSz0wjmFOH8ad/xyC/130Qa10L70RbfsTokpBw971PnAg8tsOYkS1BH+Ocq8h5WzhsA/7Apx+IiOehcDA18Og=="
+},
+{
+"q": "Sasiad zalal mi mieszkanie, a ubezpieczyciel wycenil szkode na grosze. Co moge zrobic?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p1-bez-ogonków",
+"vec": "VvOvr2TPAgIF/EIZUdHbC0KX7twe4q1IJxrIGzreyN4e0EcW2uIx9agvDmg9KYwm2Nu7Qv9LZ7SLq9QTKt8X3zgvORa/z+IDI8z8NwjA+ezrzM48sF8iozUAYVrrs9++pykTDivdDOsCOzfsIbPfQFIDwA3Ju0q5O9jgtfINODDk5goYFSdYf/sDyeDGHeQpKxs902vNS+d2Hiyusan+VMXg1CnRrRxE2LbiOco+6mXZPmQXDem8yQfMrwM05+RDy5G7H7YwLjo6yCgyHA3VP8wqCtKsRsH6G1vbIVvROLv84CywxyG8wv20643xQErEvdgaw0HG5DfMEzOhwrfKKzdGuB8k518nLA6eBeT2tjJKwBe+O0/ts0ckOzYdzhsr9QHv1kC1WSkPU/If/88bRcZAA+j5Y0FE7LvsD/Qi2OLP1/XoJyUOy/oQIbCtM8b28Erb7zEZ2DTqohTVvTYtrSFA7ymw0vA3tc0BGztFAeAv/xEhxCHn+Mk28MonSPxMAYF4Og=="
+},
+{
+"q": "Zona dostala wypowiedzenie w ciazy. Czy pracodawca mogl tak zrobic?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p1-bez-ogonków",
+"vec": "Tfi3tEACHQj5FRApMPjeHDe54skB2tMpOB37Nz26zq4A9i0sswwe2YEs/TYvO68/9vrOEjMQOa22uM4XDfkS0jgqBADy9AgZMuvtDgu9GOft588/x1I6tzLfNkjkt7fNyxAU7AbtM/z0OSXpENb6SkcJr/zVtii1UfbXsej+KwAN+w8A6RY4Ws/00ei7NdgkJwM+tEewLtlUFB7cv+/wHLy0vgHjt04UwebxFuI7CD/uGigM8+rRx9qr2Agi8tcu55/lK+MZQTwQ5zo2MxTaNcQx+M65GeHjIiHMPEjvJM7+Ch/g9zPhydqz7pb9Jz7dp8ke2mKr3i0IDCWu0Mb7QjRc1RE4IzA1Hv+lCc/40DEu8v7WCDTg1iYXLTsl3BA88+Df5D/QJyEQMOQDEeknG8kb9gL0SDgp3L0h8Sog1fng1/DLMhXpBw4D8+DKYKL/Azzm6Uz0BBf1wirQ4jI7rQhlBErJFfQu5vT+HxwXC+40+AwszRz36+Ao4NY6DwMD+IWTOg=="
+},
+{
+"q": "Urzad skarbowy naliczyl mi odsetki za VAT, ktory zaplacilem tylko dzien po terminie.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p1-bez-ogonków",
+"vec": "KgXru0n80zR/I0gwGN+lJj+Vo7ks4c4aEirQBR2Zrdoftw0dwdJJ7rAyW0hEOrlX4sXKGhEyHMilwMoMaejpJkllRjmhCrAkEOQgWU27/b/tzNZEyDFpn2f1L0nwxKPBvypO+0zWNLrROiXGVOMIIDMRxdz6tii3M+fLt8gT7Qkv4RMd8UktdBgNB/zXRu8hFwk48zSxFME9ADm/ru5CLLPjtwCj4zU5u/sCE9hi+m/DIkFA39nAvtDS2AI17PNTBqrdLctdJSErCTMuPQirLc4wTNS2VLbxCE7+EkvHPLqvHUaa1TfBvMmdtr7qLynvyOYcwTXbn+LZFSvM4NnBMSQ11REb3l9XQAfP2LrMoUwJ1qLuBVfoyjZGKDIz5/w8w/ff0CztOi//XAr/EbAqGsMg4k8EMVMu0vo5QvYRz8bi3OjDHXj+0BjcHd3KKbft/zu82hQktyjMsFS/2xRNkiIgyz/TwhRGq+UKPUZG1g8J3EAm1v/w9cM3oZ8oUcRfnAlyOg=="
+},
+{
+"q": "czy sejm moze uchwalic ustawe ktora dziala wstecz i karze za cos co bylo legalne?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"alt": [
+"dr-03"
+],
+"variant": "p2-literówki",
+"vec": "SwbKyyP1NAY/E1gjZLLuF0WzEdch4/wfODHNADq74/A/1AEjwM87+MMkQEs6Tqgl5MTJMxg8K8q+qs3yQtspHUJBDTKfBaY1+sQjLwW/DOnw7uFN7D8ixGbMQiTS0crM6UUt5CXIL73lEC+6SNgHTCAbyNKz5Bm6MQXjwMbiFkU78B8t8j1Nf8rZ4eXDEg4vRDRNGk2nD/EYJyfSvdgWHb7iuOnAzgtLstzNJfFPBErILzI2BfXjucDi3hon7tYr1pLZELQ+SyQs4z4xMObCMt4rM8K/MMz1HjGo8ELmQsXBEhbr2DfTssjRt6TrHBG2h+UT6zfRrDDsND2+1svdGh1M0EUO9lhVLgPEyKvlzhshybcK+CjtyzY/FjQU8Awi3sjMgy66TkAAQtUED7wfLcQpAioPOzUmwwMYQ9In27+x0PC5GEMfzRr/MOyjWaQQ/jW6py4cuDLxwiW24v5Kmxsktjue+TYuzv8cSB1F5xUh1yUq+w0U8Nkg5c4uL+E1cS+COg=="
+},
+{
+"q": "Rozporządzenie wprowadziło opłatę, o której ustawa w ogóle nie wspomina. Czy to zgodne z zasadą, że daniny nakłada się tylko ustawą?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"alt": [
+"dr-06"
+],
+"variant": "p2",
+"vec": "Ffq9mDTLIB9FNkgBQ+jbM1GwStIyxMoYKAbXNjq2rdAn5hAunc9Cz58sRVBbNbBbysXHKTo1S6rZnpn8R9n57yhIGiil2/wL8es+GD3FObH8Cf5UszIkpDPvTSvUwqi83BArBFrcJd/3GRG3NLPsQCEagfr/wEeVS/cMsK3gLi4Y/ycnDE0kS+pC8QPkK+kjFSlG2R6eJK05LyLTyaovHrD4tSXglS9Ju9/lPtNLCGPS+FgOFuTNlOKjzREJ1O8o1ZfCPLslGTcu4z4rH/rRR50eO+exOtXLFCTk+UXbMYjCKlLA+i3J596/y53KPy+um9dB11LD0B0LLRe23NvGJj1IyzM7AXRDVtzS/8bjtldgywnXKkvX6lAHTTAfxxo/0bf6ylm9Qk8DQLgbKKkGTpwe7gwQVDlev+UcPv0pxtbq2fPAQvz50yLjH9a7StMW6TrRy0MT5T4Pn/zB1D86pCpNzkWU0PNNxeAFWzVc7dX/9SY/sD0H6a5Vr6crDN8nBxJuOg=="
+},
+{
+"q": "Kto może wystąpić do trybunału o sprawdzenie, czy nowa ustawa o zgromadzeniach nie łamie wolności obywatelskich?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p2",
+"vec": "GOfLxRoBPBcfDUsaTtn7GzvFK+4OxslFLgffHirj9wM8yDIkwtgbCcgwB0INZt5f7tm3NSEOL87bwMowIPII4CIfEi2vCe0UFOj2DiLLMtnt6fdV6jUW2kjjLEe1zNvW0SMSGzTXG825OgzgNM0AQj4Srwb4xT6UUBzevtb1ICImHvUAGB49QqcI0LbNGeb+JSxM4kLEJdAdEiwC2sQbFrzIzwHf3SBF17jsIPpD6k/PI0IO6gMD2P/bugH//elH5ajSLLwhLDX/wxNGFe7U/eMQMNOrPujxJz7wDxrZJIsECicD9wjfxAeovrQAIEStgfZDzjTZzz/aEjCQBtkOCB1Ww0UO4kgsKACtFbr53Sxf3+3nNz7mwzzjO0gh8+I6B+sH0EfFPz8KGscAFNstOaMdA/8UJCMz4ZgNDeonwNDa3dPYSf7w2RrV7tG5RMfR4ybd6y0uuSkU3vmZ0w4Elhw26S2c7SRGz9wLLiVc7Ngq8gwUxBcZ1rkjwO9pSusnUKCNOg=="
+},
+{
+"q": "Referendum ogólnokrajowe - kiedy wynik jest wiążący?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-01",
+"variant": "p2-krótkie",
+"vec": "EtDSuizhTQ0q+iwf/9vhJzLB9uIc9NU3NP/cLCLn8dsb/UoWzdYt0rEq+So9Jtk88N/FLjwdR9fbgbYfHAIMGAkoGxbE9esL//LuGTXMEdnh3eEIt1c111kEIkmlv+vvuvEZBFHzPfOsNAb1PtzqMRMdhgPdwiW3awfzitrULS8OKTT3A0A2TdEM3/PVELcVQSJJ0wrnOsJJCSrb5uocOtLrzQTKtEcw6LLTJwpKAlLEAEL33tMG0d++6RUT9Ogs06TkKtQ4MC0BsygtLA/gEepDG8bSPR3uA0XHQBLlFbLZ8Df56yjUyNyw6KjARivOxdUs1jm00x7UIi2ezc7uFSs01Tft528fEQC8A7fixSVx0vzdOyTDz3PjKhEW8fBICOwCrjm8HSEVEsr2C8sTJaoPCR4NGD4hy9ImPNAuyNLF6erCWgjp6RHcDtfMYPa24i3rxCcG4Uz0wiXD0yAsnxNTAzvHJz0V3NIqMFEx/Kgg5CIs4jkq1dEt7Q9CPPswgpSMOg=="
+},
+{
+"q": "Teść przepisał nam działkę, a teraz po kłótni chce ją odebrać, bo mówi, że jesteśmy niewdzięczni. Czy może?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p2",
+"vec": "OwjHp0jZCwINJU0IPdzdHE7CEfMc/q0eCTmKP1C67O4x1DkEyMcK4KAxElZXcu9X4uvSPhk+SqG5xMEjLf737zld8Re82ecBDP8XBR6sMNDE1cYsoU4sryL1U1bRyqq8wwIp0VHfNODcGzDgM8L5ITr6jf/Ktx6mQfDix9TkPAw2PP8VCSw7WO7+2erCCeRBKg4w21G6OsNGPOjVpLr1QfO6yvfrqD88AN/yMd8vFWrNInMXE+a/xvuvxSke6fRP0KPZL8pKEwpL1jtOJA26Kss0Ose4Q53oE1vIBEHlWpQOHkHq2SHPztvC24HLL2CwoNI6uzLL3S3sHTCtvZLnQlBUqB8vCDxbIg2w/ccOwSlqxQzHFULR6EoyL10j5PxA3wjzqTqeWzH/OeES5psRT7sr/voxaTA1rLkUIPDat/3FvPLENxHpzSLo8ObdN50m90XX5TcK10TtoifzvDQyg/9Q2061/AwqwPoPR04wD+orxjM6x/YEz+Ek5OI6G9ElzEF1Og=="
+},
+{
+"q": "spadek z długami po ojcu, ile mam czasu zeby go nie przyjac",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p2-literówki",
+"vec": "Adzlvlvx+Rg/DDUPJ+rXOEOe4rn+GdQ1FjblFjKk1tod1jse0MBi7qsyIEM7IL9D6+LMGhdVZqbOr7r2KdIK8QhDGivr3+75JOrvVRHMFM/H1MwxuVM+qybUaU/Xxt+9yxxOJkn0M7rrDT0VSMoKLCIzovnirjfGV9jKztkPKvMVLzPs8RtEQ+YDvNy2HOQKIwEmwlGzStVgBgfXi/QKM6Sqzwndtvg8xp3oSvcMIUvSZV8z6N/T5vvFtiIUD/o58rjOLeFOHzER1U8cNgKyJ9YbRdmvMufjLD7fDirATsbfQyC/xRTDzLHix4HkJkLVr+8b1CTY5xfTKDKhvLPqICtNzwBLGTcpHwe/C8gVvP5lusHfBkvL8FA9FjI51gcg7QT70la/OjwnK78OJMgYLsw65PoaRV4P4sco+fgp0efS3Om0SBfV9TvkAcf7YMv76DzL2yUb0ifkuyfJ1hYghg8w91PEut8ovtYfQ0NB8O8q8jIn9h8J6Jkw2dURQOkuFZCCOg=="
+},
+{
+"q": "Kupiłam używaną pralkę od osoby prywatnej przez portal ogłoszeniowy, po tygodniu przestała wirować. Sprzedawca twierdzi, że sprzedał jako sprawną i nic go to nie obchodzi. Mam zdjęcia ogłoszenia, rozmowę na komunikatorze i potwierdzenie przelewu. Czy mogę żądać zwrotu pieniędzy?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p2-długi kazus",
+"vec": "LA/f0kDtFAYXAyT0SufoMCbE5+gH+rwLJTXHGwG8yfUX5zQW0us677EPD180LvlD4uXgThEYJc/dq9csK+z77UU9Bwmx9K8RAPQiIRC8KdzV1uA3zzcisEftNmTw1Ne35w4D81zFBc7wLg/DMsbeIycRgRT22za/OOzQ5Lv2LjkREQYG8ignUBMSxeznEQIGIgcv/zPdXtc3HRbEzsP+Jcj30wvQzyAuxvXjH/xDIzbXEjUUAcrzx+Xi2DoD5uAr6KbEDboqUz0w5CQ2OhO/M8k2K8XIIt7kNyLiEEDmHrrrFBni5SfU3tyly5jzJzDZzeRO50XX2QT5JiKs3eP/QyERnwks518yOAy/DczexCdI7g/gHjbT6DkGNDEY1gtE5frmvDe5EDPvJusPCNEAPsYS7PnvOixV6ckTAQ4a5uDj6ffHOB/nBA7yCd3uONsN+TzYEiMPzS3ywCPI1B0mwgM/1UCo2icjuOYWMEYg8t8r8xIjxwDe1KsV2s45GAoTkguYOg=="
+},
+{
+"q": "Spółka jawna z kolegą przestała przynosić zysk, chcemy ją zamknąć. Jak to przeprowadzić formalnie?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p2",
+"vec": "Kg6owUADLfkrI0AYR+jdGxGz6sT89dw0Lj2lRD271dYCsSoGyNM3vZMsJzk9Q8td3NrGXR43Ps+7n7MfPxAULUo39AK119/xBfgGCy7TSMfI5ck0r0AfuzcHSEnOtbWvwxv35D/jXvDhNPTqHqbKN1MfsRjmuVeyYM/2v/IUGiD8+PgbFDY0W+ob6gXCIAYnHP1awzTKKtpJ+0aysv0DPObWufXR3jRKusL0NeRHN1bUKTgx0OIKtdbSnAU67uof5JevM8ck/yAZzjUqODrLOcstJ7zHJOnTCCjqHS7NMqvx5EDs1jj24tSruZTRPVC8zcIgy1m94CTuCRnNsejLOiQ3yh4bCEkvDu7XAN4CvA97B/XSCWfPAkIiSDwr9Qc139LM21jyThEBPN4i//j8Pc0J+xUDUFZCCdEq+jAcysvO0fvWPQYV/S/jBcrQJboC7VMCvhMY2SXk0gC4wzE1gQVV7mO18+skpbYCGCJA78oj5RVEsv/szMNBB+FXRQYQlbuCOg=="
+},
+{
+"q": "Najemca nie płaci od czterech miesięcy i nie chce się wyprowadzić z mojego mieszkania.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-02",
+"variant": "p2",
+"vec": "Dw60p2DyCfo+BCcaNvfdFEWw4MYKFsMwJjXeMzmjzvMi9T4F6tsvu4knGFlKN9BF3/CfSSFISpXEta8wHwD58Sk5Iw3twPEEJ+LfDRqpK7zf998zm2AwoBztTH/nws+qwAoh7RjVKNbFKQHwL8XvFTwtqBbsyz/IR/bW08vyShsMTR0L/BgufAYBx9nV69g8HRFZ40HQPaxfLDO2p+XGQ7C2wOTXuhFdxfjXPcpQ6lffHzsqE+fJ0AfOlg4X+sw236TVG9I5Kz0z9R4fNgPUK/IgJMfMQPHkPknvOCHFF6vZBjLD4S652OeRl4HmW2O8y/Mw7irBvQTl/Tu95sHoRlNZvxcm9EUbI/a1+tn6tyhkxfLvClu/7D0ZGEJAwQ1A1hQBoUGYWxQRGt4HHtQuVshJHP0qZjU51ZYZ+yImxsLu19nUTfbUAiv4AKroZcAX60PA9zAU/yb9uB6/xVMwpwg3A1jKuQg8kOkfRUcs6vEx8kwipwLGtaAj1dceUNxEqAt4Og=="
+},
+{
+"q": "Ktoś na forum napisał, że jestem złodziejem i oszustem, podając moje nazwisko. Mogę go ścigać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"alt": [
+"dr-02",
+"dr-11"
+],
+"variant": "p2",
+"vec": "LPmt0kKe+Q4BECfoa+nlB13VDO4TFJ4oJSikGT7A0u0MyjAP2eoy3eguL0JNPuE6/ezdRCJIO6HZua5HD9jZ8D1CHwuq2eUQEeYMMAbFJ+PF8dNVyyUbqCnlUTDYv7DEzT4m/EbkE+vVPh/lC6jXMBpElhDCwDKpM/vft8jiLS0mDSAfBh5JVPkAzMfKKs0mKyQp+WvCILY+GjXFw9vtM8nh1QO3sgZG17nxJ+k78WLJKU82A/PNxwH0ogIy//Un35nFGdwfPTMvyD5DGyapD9QWJr+BTdnwQB7iHFnhNKvgFhXT5ijZ28+Tt5/zIEDPoNc56T/Y2SbNK0WryNX2HT03uh058FgqBx6a/uQpyhtbvg3cQFz83lgiMEZE6hEb5RINsymuVS4gK9wJDbQyFr8EBQ8OPFE65q4S/NUp1MXV0svJNBHG7zQHB6brRbMR4EnI3jgfszXkvCrlwDEqpxY8AWLX9vw1s+sKSDA1FQg9+xgyrwbyvs4U0tUmJg4wqdWCOg=="
+},
+{
+"q": "Kierowca uciekł z miejsca po potrąceniu rowerzysty, mam nagranie z kamerki. Co się stanie z nim po zgłoszeniu?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p2",
+"vec": "IOTGvEXf+AcVBxINPun3EjjL6+EX+NoXNRq9HBnUu/EZ6DoM7dZAy70FD2o6Rd8g89fAHxYnQrfQ1N8hJMr+80dBC/TnzMv8A/3wHirkIen2BNtB6RoFxTcWLEPk07/R1h0c9ifkBwDwByz1ENzSKS0Zgefx7h3RLBfZxcj6AQAaBx0UDD0sM7wP0dLoH+UGSfkm5UPoLcIfGTrWyNjpHsXa8iPeuRYoxNQC+PomGzX2DTUfFOvI4PTd0Bsh6/wvurXVHtQqQSru6BknFSrpE9EeH6zATur+HTXqJkDvKtb7FTfU3RH87NfK1bsKCDPxr+kx1Ebj4h7sJSTA9MLiKxs6yBn+5D8vI/i4At4U6iEt1xjWOjgD6D8hKhY04yAs6gr70iulES4HJPMQDekXMaoL9BIfLygz9dISAvEW0Pfp1PK9Kg3t+gTt+QDxKLT85lXn5Q8n3xj24xzlshgVlvc27C7G0PY0pxIcCzUhBusTFAkky/Dt8fMV7f00AgglyYqnOg=="
+},
+{
+"q": "wezwanie na komende w charakterze podejrzanego o przywlaszczenie, czy musze isc",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p2-literówki",
+"vec": "Ru7XszP5Kw8LDj8YHAr0LGGU8dId8NMtISW2DR7E268y4hoC1dRGw8oCJWpkLbI29/DCTCMiQqLco7tGOtn0BzRcLP64z937G9caDBLAWLIN7cYhrlYLtBrXPEK34uinohMq21roE9r9URTZLK7jLTtEuPm7xSf5TrXEw7LqKhFLHi8PDjseZd/x1cTUMcMlKvh/3Um+PeM2KSvkvOvtDKmZ4P27xx5GwrATSQNFE0XVOC1B4+PZx+7Hnxgp785f64nAUOUpKCwa2lEWHw6wGbxJKK3pW77UQg+zHEm6Ms/nAlDy1/+gsAC1oKUqExPSxOcjq3LC8DrgE/Or3uQKJSMq1Rs5+34uIf7F7tHwyxhLztXbQUu+2lfzIUUj5d9G/QvwtVSeRj0eJeDu+MsgUco06ABIYWcU9t8fJvMlzM7h6cPZRQy+3PvuRM/sS9vx0lDu0xws0y/v3xi5tFTwjDlc2BSw3yIM0dIWNSU67cY01k0d4ykj3L0Y79MrMyMtT157Og=="
+},
+{
+"q": "Sąd orzekł grzywnę w dziennych stawkach, nie stać mnie na zapłatę całości. Czy można to rozłożyć albo zamienić na prace?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-03",
+"variant": "p2",
+"vec": "GQfEuz7vCxcfFFIJVf7eK0O+CNwXx94PECPFNji9weYH3TgarddFzrUZLE84MZ9o+tDJQCpLDbOsw40bHOgbACNgJ92cyr4xHd8WLVKi+8Lu1Ls7vkw8oDLoPkDEs7aHxkwRGWXuNeTrQiPBOs38RScV1QOurEanTNoAxLT5CD0i8jsH9jVIYvgY3tQFKNQgGg9G6FXLOt5cLAbKuMntIbO3ow3kpShfvtr3OuIoA07L+U0rBtLa1+rlli0j3eE584a1KeANLCo0xThONyG9NLouJMSUT8XsIifdKkH2JrPP/UbT0hO63ey13pfVIUrUstgk4FWnqB74ICaBv+3eLzAzrRIi51ZGNNzcEPIOpCFd0t7PK2HgzzYYUE8vsztc6dj710mrRjYrSpTtFboQQ6Q76/BCP1VRvpwfIiky2+TS+N3KHibf4hH9BMPHVMTq9jcI0D8f6Tb3nhLf2lNOuRMq9mSh5eg9x9oBFk4f6vci8isryB4W1sI/v7kxWuMpx5VzOg=="
+},
+{
+"q": "Pracuję na nocki w magazynie, a szef nie płaci dodatku. Jak to policzyć i jak się upomnieć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p2",
+"vec": "EvaPpE/m+hY/NyL/Nuv3Gj6b4eUA+uhAORDwMEPGuMLpmSsFst9C5I8NI1Y4IcVJ8fTNKwMdJ5/PoJwePuTS2X9qJfS/ytcEKc7sKDG+K9bu4bQ5uDcQuxgBUTvQvau8/h0ECCTtK+rJTQsBP8vsJTAho83yyDSQVfO94PMBDiPlJQ4GAx4uO/ka2trRPd02YC1KrFXCMftQIQ2zntMFCtWfo+bkoxsn5NzwKsM4+mTmGFQf1ePK5+S0wxMLzNss1sqhL9RBSxr1z0tbZwDJPtM7M+q2PQwE/VbvIErcPp3bCSfT4Ryn6OmQ2KPyMDnNu78d5EW6ty//KECUx7LWSypOoAQlCl9OKxngBd/1rzFW19rFInDuyhrlMWFD2B9K6uXywT/eUz75MN0OEMURPsg4/RcMWk065NE1DxQn0vPAqNPVPxXu1h4b68cEScM59lvt5kYO9xX71gjPwykkrh08FFbO/f4+1LMdKkJI2s9H/T9F2iP2ud4g7qwrC/siAlx8Og=="
+},
+{
+"q": "Po urodzeniu dziecka chcę wrócić na pół etatu. Czy pracodawca musi się zgodzić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p2",
+"vec": "EvWLolnTNCsvQwkcP9DmZmuh48UnzbpYKxjufx7mtO0c3DwWsM5JuKM7Ik0tRdt3vc2UKTZCTKmnl7wYH8IoFBlbGzDH4eQGF9cKDxKOALrm+bBCvGE1pFCxTk3Kh8yg0BwtBDvPEcvXQuoANrf+JVn1jhHsvmOfa+feoePYGfYxJ90WRR8cXbMEwNzjF8ElQw5hsT6FRMtnMEytCMv7Tra4rDDCkClSuOCnItdFDF7rJ1ocBuO5x92ovTYL1fgk1Za7NrsoOjUysVdpOw7PHrVaPaymOxb/CijQG0u/O6H5/y3SGUbf4f2HqonsQWS4q7xQtGTBtyLOAFakw9juF1RTlEZYKF0YYfqnD9XXiwFc1y+tQjrjqBoBInsg5QZJF+wEDXjLSEIBHpggLdICPagW5B0KQ1Q+z8EXHyQx1xTexralSB223RbzDaXzQrMi51jWyU0z5AwBvTXD2Ss4ixtk1FOq3wgzseQLE1NK+NBFACdguhQD5oJI0sUsIg8XyClaOg=="
+},
+{
+"q": "KRUS odmówił mi renty, bo podobno nie jestem całkowicie niezdolny do pracy w gospodarstwie.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p2",
+"vec": "D/XMx2/uGSI2H0MMRNO2MkuezcYhHMw3Qx3bOiugtt4V1zolsNga6LQkNGkxMclzx8ajL/9EFpq8rLEvEP4l50BRLCLL1r4gHecBCjrXNdzSy8w0oyk1yjnEVTLawLi6tiQ2BETtRf/BQxvLLt/T+DpDq97ntlTAY9/urNoJIwApERMs9R8ZbwT2y77rD8sbRBNw4ka8NZ9TLSHAocniMqXWtfu43CYhsAkSW6tAC2rbEEY038Wr3u3HxS073N9v34HMM8IYKx8b5VcoSfeNNccdOsarNtr0FmbgJUHPOKDdGjDD0yKY0/ihoZTsNki+zNpU5hbewQ/jGz2r5KfTLzMhuFU25UNZQSWj78DwoyBC4fbwMTLrC00DRFE5sgln7w/s/mqtUh4dLaMfDqMkVL0nB/YKSTZCy7IcAwoJxtb+4QTNNyz7z/X0G93nLrAA5kHe6hgc3SUIwBDSuz5MiBNSAUCm9fkkscX+MXcPFwoy8Dgi0PvLzrUw47ouS/40ilFwOg=="
+},
+{
+"q": "Zostałem zwolniony dyscyplinarnie za rzekome picie w pracy, nikt mnie nie badał alkomatem.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p2",
+"vec": "KQXE02ry6SI5JhMeXPjNPUGq1u8H+co2KAXaGR+UxcsL4ykcxdMv77MIC1NeKaxo6c21Kw5WGKzGrpZKGuj/6C9nIBPOvvMlGuvdFB69MNTgvNYw8zoXrED3UCXL0YypuiZL5yHsL+XfKBf3ENPtHS0nm90K+lizQtPF3OH1PC43ARY4+SsTRs4cBrnGHrcNPi5ozTTDOcc5ISnVp+AHC62unf/B1BtTyez4NNEhEn/PE1ga29vS8QCtuR1H4v032JXNLeYoLxcp2itRTxup+s9AJsWrOc3y9EHxEjfSMrL1CSb13jWn4O6n1YzrKjbGwOT9yj3dwTfkQTSnFMHaP2ZMxDcM5zw2RRiyG9795x0uvgC/DUKx9T4dWjITye9b/fkb6V3FUi4fTdYHC8wtSqIa7+IUCSlEz4wS8Ard7NbpwNPgKRjx1CcGDqoDTbH00i3j2Bct9UTUvTXQwzUllRtC5E/R8gE5xMAJN1gcFQ5G7DJU2g0D1LMc1a9BJvtAx2F/Og=="
+},
+{
+"q": "Mama ma niską emeryturę i potrzebuje opieki. Jakie wsparcie z pomocy społecznej jej przysługuje?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-04",
+"variant": "p2",
+"vec": "F/LCyXrtOu0qRyXzH8bUPTaPAdcK89ZAMvsPKDTj6uAgoT4VvclbvLFERWEtQNdIw9LDSh5KT8fMzczYDgQQ/Sso9wnk2+b8DQkAIDHKSefG0eEinlIavTXjOyvRprfPszUb0PjqFNzEFhPmFsTeGTpFuP76wzeLTfy92d3OIwEEPAgWJwNIYe8TwNTaRew7YBBO2gzyQfUGHyi93s8ML8Wznw7PskRFyqr1Pr5QFmm2LVgJENTP6cCNwPw0vOkn/Y0SM61bEhIw9RZGHvrMTbI8MurGLOfSLkq+/E73JsT2GAjW9w2/6OWx0YXFIFyy19QfwAXC3xr3MSrBwML8MBZMqilB61hZ9geoG+f/6A1Z9/S/D0vZ3yf/HF8p30E2+vT01zbdHUALGsoI5/0tTNVAFhEjLkY80cUo/RomzRet1/zPTfTfGx3LG6b7bd4Kxij53zggwgkYxh+W6igYgfwXz1TG1fAyocogDkIm/c0kCDA8yAfn0dk42B9CIQAoLdiBOg=="
+},
+{
+"q": "Urząd wydał decyzję, ale doręczył ją na stary adres i minął termin. Co teraz?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p2",
+"vec": "E+/i4TgA/iIyHiYbIuzJLU3q4uch+rIhPA/JU0zW3Mkk8Bwhvt8t6q02JFA3MddA2uC+OBQmNMLopcoSPdgD9x8eBRTM2eP1KuXdFBPA/Nbi7sIrvS0eySX9I1sCucSz4gcC/TD5KvHSN/3iUtnWLC4Mge76xRWlNRa3wOfkIhonEgIEKSQvPu7x2ub0MeAmIBEf4kawLLoaNhnT3OkYJsvV1R/QyDpAy77mRtU1/FrvF0MT+ObXw+Gp2A4N8fU3BKjbHsoXJSUE9isqEBjSH88tDubAPuHTGVDgLjn3R7rJ7BbC7zbew+uq76MJNjbWsepU3DXRzSoDGw/BwOTpGCFW5SUK/19ENuHEINvsukFZ1Ra+OFzd41AsOiwP8Aw58s7b7kzWKCb8GeEZ/q37IqUdARYmThwb5wsWE90P3tPc5+v1LAvk6+roGPTqTOHg/A/s3hsp1xP40ALRzjUhl/dO5lC22wIXveUMKkMjFOAe8hAtyf8U3cs11uAyEucuEoqVOg=="
+},
+{
+"q": "Mąż jest z Gruzji, ma wizę do marca. Jak załatwić mu pobyt na stałe, żeby nie musiał wyjeżdżać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"alt": [
+"dr-14"
+],
+"variant": "p2",
+"vec": "EuKctF30DgUAG0EGHuXkUUum+Ncd+MQEJQfqKjyvtuMY5S4Xxug5xMY0DjZBNa8s8+DIPhkqQbi9zcvtKOMT4RQwHi3i5OMEE8nwREbZLr3mu/UQpV1AviPZRFPiubHPrDEf4RnZL7XJPh/4UencFjpKjBLiq1KRH+fUv/vz/y4QPyomHSE0Yfzr4eATD94uJSVsvm3MVtIWKyLN88bzZN3BzuTWzCoin9H6H95CE1/TPFEYEdXW1uvLwh8T59k2xIjMQ9AXICH07iUvG/ayIesjGN/DJgv1TmS9GC3VLqC47zLZ5QvF4t2s1oEMQlG/weIz0E/h3P7T8QWxydXpR1k7sjYP9WkuIxW8A+IRuiBj7//BFkLj4DMALUcesCFj5uQQ3V/FFSgEQcb9+sQZPLo/Gws7O1df4dIt/xsTtALr4NXCMBkY2RnqFdLZJ/IX0DXU3CMHvij0pvvbyEYXlwBNEknQ7xYBt9EPEnMuANsizzhEqxzx0rob6MIzNdAlcKaCOg=="
+},
+{
+"q": "Wnoszę o wyjaśnienie, czy organ pierwszej instancji mógł umorzyć postępowanie bez wysłuchania strony.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"variant": "p2-urzędowy",
+"vec": "N9TZ1l8IPBY9HysiSPrEJD7B3uAy3/UpIDbRGSK9yfc22jsWydcx4LUYEUMke6psztHFMi02Gq7hsLlOGNbj3hMn8Qne7OUX8/oWEULRO+fL2d8zyUENzVrjL1S9v6ehwjEt5yfrOv3PHgLdOtzsG0QpsvnUzzaZMQPMlNvxLxJPCxIIGTAxV9Mx++TQJwEGNBU4xkXMOp4/NhHts9voLKfaw/mw1DQu1s4KYeNUFzXDCUE7+vPtw+rMzhMOBfRL/I/TMuYwIzgZ6yMePyDZ66EiI+HSPuf8EE7A9DT0IYHhDyPN3gvR6Pabx6frKR6atdMr30XJyT/dMQWS8PTRVDxBui0e2mYmKhuUFckM3j1CAbvXRVniz1sQMT4O3g0m5O0FszSsJBTwMNgR++o7MqMHEhkXWi0/0a8PFvMr1u/axLriMDrY9uz1EtfhRNLssCy7xk476y33zA606jE3nfpO6Eu07wEk1d0SMUE5+udH4BgfvSkE9Mka4dkgQew7oL2EOg=="
+},
+{
+"q": "Egzekucja administracyjna zajęła mi samochód za mandaty, które dawno zapłaciłem.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-05",
+"alt": [
+"dr-03"
+],
+"variant": "p2",
+"vec": "Jc/Mz1DdGkVMEjsORPrRHGawAdIZ7MlFN/zALQ7N4rUc0RskqcFc4JYaOGRKL8phuuLFQAYrM5u9qqE0Su/wGTIgSxLL0+EiD+zFLSmwMNng1u8uvDMZvDwKRl3pu6+93RkoAB3yDxfDJvXYP8wzCkkPgxLRvS20Q+mitPEWGihG2Q0tCAYYXxEU+c7pPckNMiBE9DXkP9AeCzDPpc8GIcPYx/67pxQr3tILVscbCGvLGS0Z2t25++LiziwE9+Ir54G4KM1EJEQZ6jopVRSwQr4pD9HNOdPkGEftLEfLIcP/JRO2xiWwye2Yq5jiLjvcntE4zFDvqxnmCCiU5+npMjojtSIz7WdbMQjRAN7O0icxy/vVOFna/G05Rz4RwAo93/kH0y7APigKP7cI/+9BKLsE7fH3djkavsIfAPIW6cTy3dHcPxf33O7sHL/YPMLY3DfuwjFMvzgA3R7Zn0BeiBxi10Wn2wtMtsQQOUQyDOEcGCst3Pj60+Uezt9ENeND521+Og=="
+},
+{
+"q": "Ulga na dzieci w zeznaniu rocznym, gdy rodzice są po rozwodzie: kto ją może odliczyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p2",
+"vec": "Fu6rtkMKDkdNE1ECHt75FiyqFucm+qlHDAzHOzvkv7kX5DojueM947gzGiBEKNBY4MrSAQpBX4Hnx9LzQOINChU9/ue+3eQBJfzxHi6oKd/p/+ZNzSA8vTHXPTfHsdvC7gwh1hnZBtXtGwHhXN32VEEdpfHRqxSoYNC6uOYJAwUxJQAaGVI+TdDwy+nRC+4aOgpYvzS9RcoZPx/i4+YDEabW1P7ZlA022LPOMeQ6+lzTSUQ4/OHExdiq3EEJ1OFLGpfdRrkaIxE2x1QcMQurE701K+K+JgDnPU3XCSjcUJzqDifa9RH41vvO8ZDFL0y/xuQrtzK86ynbDvm46LT0KRZV6iIW91syIBDREQPu6QlP3fjjLibi7zXtIyMp5icW+N3X8FTUHkIFWb4aFeH8VLwfCCLvHDop7s4SG/s1xN/K8tbWOhPV6kj1Jr7RNLP62k/R3xQj2igczRnK0B0qjQA/wz3b8w0h3cUQHDY8FcxK6RcyxBH7+ak358A3IQBLeuaIOg=="
+},
+{
+"q": "Wynajmuję mieszkanie turystom na doby. Jak się z tego rozliczać z fiskusem?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p2",
+"vec": "Mfq0rzjyDAM/FjbtJujEITiV3d0B+7knKPTTGy/Oy9sluUkLzbIj0awrLj4uZrdY1OOQNgkiVMKig8wBS/Ud4zxLFyDCzs4JN9YMQCy6Spzy0NM3yDszsgzua0vut9q57AYSHFawNuvnTQ7kPczdM0EolAvcvkasMOz1pgPxGAv0JB4ZMz0kXPIs7AT/PPUwLhR3u0DGMOI6OyzCutr2Ms3M1h/p6DhWwL/3HOFT9GPIVUclA9cHrNvFrQEr7cxX54rXMNdGJEsO4j0xUxW/IsU1BeC+SBrmJFjxOTixJIjf5kCw6irM6gu0voHoJzfCyeIWr0ex0g4EBR/GuODTBUE47RcR5U1VNdTS5MHuyhllwsbG82D+5CLxNVsqtUBW1skN00HAbzkqKe8DD9vnPbw8FA1AY0A00rkYDSHwwQXWwufxRvoa2ijlFbvXUukF3TrL1zIZuhcAs9jUozgmogou3ybRr/0fsP0SGklV3rQS3ikyqhXstfFNwqErOOdQ6EB4Og=="
+},
+{
+"q": "Kontrahent okazał się fikcyjną firmą, a urząd odmawia mi odliczenia podatku z jego faktur.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p2",
+"vec": "HwjEu0kiKEdXJDkGWfDTJym6Cbko76UwISO2EgSz08IH5yolx9og4MY4PFJRNdtV0Mi7O+waJMLLk7oZLuX3AjpKPyWs4Mz0CAvcHCvOK8vQ4+hKxi0Q1y78VV/v1qm1txU7BzzUItXJI/jdI9ULFz0PpP3VxjeiR97qwuH4Hxo8+gkSFyQgUBEcydnNIwYXEBJG4kTFHds5HybSmdj5H8voywq+yhNNz/kLNd887X+9G1QT8uizwwPNtiUT7e0x9qm1Kco+PCEt3jz9Rhy7JtgzGMbEM9DxHSHgJiH4K6Hf+hfFzA6s1fGdrJj4HSzQ5cT+rUvT1TPyGiGw4cDuLkAczSQY8UU/WBLjDNbl0RlC6BfrBzrT+0I0PjAo5Rla0+bv3zO3NBcEL+cqE9QJPasbBg8tP0Mc6r8F8ewE39bixfXbGwz+2ALuJsb3N+IF+z3xwSVAzDf70BHjx0BCnggu7zbG2e8uzMkFSDQ35gBI5C4h4/H4y9UV7tEqHfpFvUeLOg=="
+},
+{
+"q": "akcyza od sprowadzonego auta z niemiec ile i kiedy",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-06",
+"variant": "p2-krótkie",
+"vec": "Id3HvFHY5RQk7GQ1B+DTDyXA8coCCNAUM/nY8BvPx8EXvxMWuOdN4YMwA006A9Yw28mxUCcuTrHWsNceJNL1FRpKDCfKxeAhLd0BHAPDE+PZ4+s5tyszslb2RV2uB9Sk2hcgFxzSFL3rQTjLQLfwOldHoxn92BTPQdbRy+fdJAMLKCgL+DcyV7bz4+LgMtEdNDdY50DGTdMnDkHOpMv/Lci1yQfrvxwlwcv2K/5D5WzSKj8y3BHYAtPo0zog9AYpvrgHQts1NAQm1UxEURXhP/86H9+9Qv7iIDjKLSOvEbLvKAjAywfF3LrLrL3uFSHiut1BxjvS1vDtHw3J1r8FHiRQrTASAGIFKg3M+ewYvA5dudH1Kl3z1lU1EistvwEY3sf8yk/tLCAWSsnpE9kbR8gM7wD5RiA5lfJH5f8+x8PeAezDdxHK+wva8c0OMP3N8R8D4yEbyw7/z1rFqjADgRpP6iXa3ARNqtlHNh88+u8qByg45hf+x8km3c8wSfwXEuWHOg=="
+},
+{
+"q": "Zamawiający unieważnił postępowanie po otwarciu ofert, bo rzekomo zabrakło mu pieniędzy. Czy można to zaskarżyć?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p2",
+"vec": "HhDlyFkEHCETLDoLSP3nKUrB5d0Uy+0POTG7AzLQyNEm6Csa3d8S37oeDVg0UfJN6du4UgM7Nb3Rs9USDfTw2zZALRKo6M0U9tgKICHPI+ftt9k3zV8SpgEAG2faz9q32CEK+l3pJ/bqBhMGHMjoVD8fuOnqvT27MuTXuuIILQf98QfnBRBDPu0W5Pby9/fmHyFI2C27NtVOLR3itc7xHcb6x/bewSg6ycbSedUm6U3mHF4oA/K5sOzFwvgm7+cp+rnqJqIQNzY82i//PyG+Pbc3I7G7XMgPH0DxGDvwGZwIGhnx4zLU0OqQ1YzwFieUvuQYylrDxRrYOkKB9s/qVjEvoSIp+1ZaLACm/dUJzyxz3xfCKUy402QdQy8L0hw4vtn20zCeHif9K8EIF8UeUqcYGf4gWykx5rcQCd4bx+Pgy+TeMPUO6wnYIbbROLsCAjrj+SYp0zXV3QTu0DQkjwdI1Uya6/g8oMn+JEgd9fIw9CxSABYX+dEt2eAvLeRAkfKGOg=="
+},
+{
+"q": "Jesteśmy małą firmą, chcemy startować z większym partnerem w konsorcjum do dostaw dla szpitala. Na co uważać?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p2",
+"vec": "BweQwUPtKxMVRTUMRuPlK0Oow6sA5KcdSjW+QRHO0+Me00oWxNRE1uQZMV03T9M/3s6xTxk2K8POgdsXP+DuFjk5KQ+l5QQX9O4fCzDCY8HV3tU3qk0atknXRSHAwrWHxikg4joZTO73PQDsGLvuH0f2sw/q0mXCOcnIwNXgRhcTDCrzJhgQWdkUvubrQgQ3JCxPoF28Odc7Kz2+ycgNNtTgohDIvi1D09m5Pd1j430GEFk0xdTJrN3ftQwRvwMZvr3MQKQ0LywntitLKwy8QbgvFsrROBQJATbNBDoGULcU9T3W4ze38c2cxJ3nNjHOuOQkyDPT2xPoMfq0vpvSOiUzwh5CBjo1QzbID+MDohVqygGxIliw5Ur2K3Mt1QE4/tfjr1LGRV4OH+VJ7ugYINgc7hYKWhNIwqQa7/kS1d+ru9GxQBXU9RMCFq3+KODq4CXcoD8qySAT3Aq+/DVCsuBKF0TV1xUzyOIINFUIHNAy8EJKwOkT5sge7eUlGQg1oHN7Og=="
+},
+{
+"q": "Projekt unijny skończył się, a kontrola po czasie zakwestionowała część wydatków na szkolenia.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-07",
+"variant": "p2",
+"vec": "FvT+x0D+Dxl/HFQfKdrRJi6528AF2fcuNATC5AWny909xhU9yekm1b4lBF1QV8wd1OHpNitBF73jtLM6MgD4ITlKHDHl8Koo89L6GSbbC+Xn5N49uk4ctz3yGFHiuZa2ziRS8iPtXdPBMPnZFtLYIUE2rOUMtkCsKuDbvejjMgkv7f8UFyIOVen57O74DggPIwwp5EOjKvZAIDHa0uk6D9DuyO3O2AdL+vXTKdkoBU/VDGQP6ObtzNWhtg4i9+I2/KPwUt0pMCkm8jkZEiXTNsw4FL/jI+7m50XvJzQIJajdEDbB9k3E5OCKwJ3fMg63xMYYxE/f4B/PMCGs5cncKzNFtScl/Cc3PxbE+bH5rhkg9hPPF2jS+zAsUDIe/s1I29/f6DztJwjQQ/Yw/sdJR60Q7wIoHx480MEcIO8b4L/PxOHjBhoA3yb9PeHlLZz+5zv/1AhD7Sbr3wrRxjJRkxom41Gnzx8nwLcIIFY8B90S1iUg0xoGwtgryNI5IQI+97CKOg=="
+},
+{
+"q": "Czy rada gminy może nadać ulicy imię żyjącej osoby?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p2",
+"vec": "SP3O5TDQIysHC0MjI9bsDWrZG9MtELovSha9RGHsu/oj+DYcoNkxz5kNNRsnDu9Y4++fGCsAParyw94XEroF8wQYEzGq89oGCt3zEyzGJ+jrEsZJwQcP2UjuQEPH0OfC1Q4p3CDlJ8/hIB/OM8ALSQscnxvc4hKgJSfvp8HSBgIlJhMnJwooN8nq9fPsKsIkQPdTvAz9QM8WIyTo1MrxBunuxvbUvC4y3ojmUuJB9k3TC0UeE/zcwQvIzhYU3f0/45HnK9o6GkQK0RwtERTf9b42+NjrK+nnI0vgEEzkO4HaBC3TDh/GA+bX3p/VLUizvO8vrAm07jD3BA3TGer+LA0rySMk6lg2BO275+Hs3/xs9P7NKEfP6RgkLzEa5Q8+99XrvCu+DxULM+gaBNgHOt4cEv4dFjU29/gZLQYq177a4ALbSu/36DTjJtjpQcvo1Bfw0kAu2x4hzgjHthIopg4+1UTI5vYt7eUMRjgtFdoQFxc4wPL8z6QMAdg5DQw+uraTOg=="
+},
+{
+"q": "Wojewoda uchylił uchwałę naszej rady w sprawie dopłat do wody. Jak gmina może się bronić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p2",
+"vec": "Jum3rE78KDELHlUEPOHUCE63H9gNxsoUMxKrCE7Kz9RF3B0huQ4r66EjDy05MKc20tfHKhcvV63p0rQFMQ7p+CZSDgW/6uUlHM/xFiPWReb2wOQz3DoAzjbxU0+0orGs0jUv90PjLuTcEyjOJJsWOyENtgXP5Se0MQHV58rVE/wbCxkgEBRLRucD4tjoI+YIeC400zH2MpwtQAXtxN4QHtDn3OvNuCVLw7PRQcxHBEYCC2MQEfvJr8XV6ggcAPFiz6bCKrIvBEAv0hofLiXWI+hNIcfNNQjvCxzbBD++LoHvABTu1hXL+9vrw670JzmqvMRXuDL33x3LHiLA+czPGCk5uz8g6FA7K/vIDvXTvSpXtx73FkzZ5EwNNRwf6vlm4si310OwUEj7I/seB9DyPtss9PQXVjgP2d79DwMT2sfF5dnaRvQC1CUHKOvhOb0e9AnN4DIS7B8S0uLGtCEbiwY+9i6mwe9FrPEHJT1OIO4z7SY90AY03c0q6tRNJBM6DTqJOg=="
+},
+{
+"q": "Budżet obywatelski: mieszkańcy wybrali park, a prezydent miasta realizuje inny projekt.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"variant": "p2",
+"vec": "IPng3WMQGxQGMzYCL+rCHnbP3tX//fQYJgLCERjn6OhI/E0f0/MKyLMfF0YqRM8ivPauPyEmYNrYxKchOPf/9xoUMSzJ8cwc6eDhFArYP83f3ugrwBEzxjbtIDfJxKDXxyUn4ji/QduyHBDmVs/+KhYTk/W7yDW0MiLAv/D1PD793ScXThZCY+rX7O3yHeUrFEIY0iDbSbsFIijN2tAyPenk8ePQoUI9CLu5RORE9F7ZEEIHNfO0zN8AyhYHCvtD0azTLb00EUMazBIUIh79Oq4xI9joIuXmBUroLEb9GJbvBR/Y5hPx5smcyqHtGR3Fwec/wyPR6zLLDTO31MD15SY4xhH/zjdFKACkEdTjwigsyym0GDnJ2k4WOjjxvh5TGeTP1mDHLxcnHORNFf4cQcgr/S0lQjsVvbUzGe/pz8zXxvjZVPET/CbSErHSQMzj3kcD1hQXCg0Y4vCryik5gREb+kKb0zkv5PnvJVwpGeI22iMw5CYJuvJA0NQmCQArOv+LOg=="
+},
+{
+"q": "Powiat nie odśnieża drogi dojazdowej do naszej wsi, kto za to odpowiada?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-08",
+"alt": [
+"dr-09"
+],
+"variant": "p2",
+"vec": "QeTexxcfFfbvGikaDdjiDDLWKskm4rIOIyTGETrI2c9A8/ovu7w34bQxKkIaMMpO0+3YOBwqM9HiudoWG+sUDxIpE/3l3ukjLvYH7i3FUuID2Ngzw0YHzzHYLhDB2ebKuBot1iP3I//WFATMLO3/ITw8mg7f0hO9JwTRuuu/CwI2FBEWEvwrLdcI5gPkKdgzQCRGrSbSWsArEhvfwbsjLdfN1u6+tzIs37rlJb8tEkjhFWccDBLLtNjI4SYUANZD1bzQNMQ9KCsbsTo9AQvxIeAWPcDWLBDX+CrhIDjBKIH2EBTx3g/S3vud2LwN/D3Ns+pGuj/X3xLZHSrn79HoDwUq2UAW8V44HuC78v364SY/zvjvA0nX5EQJJT3xyw9L6NAC2TqsJSwQPeogDsYKEsAQDRwwTDUpzcEVJun35NTo68zFZv389QL7COLzR7vvzFbv3iIaBBcpuPHQ1RczlQox40HfyQAtxQYKES0uNwIp9jo+7RoN0sg2++Yp//sdZdGWOg=="
+},
+{
+"q": "Chcę wyciąć dwa stare dęby na własnej posesji. Potrzebuję na to zgody?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p2",
+"vec": "DvTfpSTQMPv4/BAnQ+z6IGKoC7YZBMMWLCSoSzDa48008kUbvOQc67RVV0syRM9YuNrDQhhKROHOrLtMPQD/8BQ6+BfNw98DE87rDCbNUsi32blKtFAQqEPMOz/L27nB0yA51mbjIePHIxLOVcznFig5ow3fwinIVvu6r8PtPAH/KikxNTwnXOoz9gLlK+UQJxM3yEnELfQ8Fjqry9HrPKy7yBa42TJKxrrtQecx8BLuHEg3IfbXzAvrthzwBvcr2crPGdIyKTAS1iZiJRXdOLwdGcXCReIKO0TDNlzkW4j8FCHOzBfh2viB2rTTOnCltcxAkFLLvDjmBP2q3bzTQF0YuxlB3F4MHBa3+AkMouxn3A/ONjPV+zg2S0UTzxk/A/7vxEDGOiMeQ88h9dMHJMsc8xAVU1NWrrkiFwXt2+np5Bq0PN7Q7Qr17tLgQNonyCrL8CPf3w0FwwnQ0Dc9gRpC2ji/n+QpvuwULkxZANlf7gxUrSj5o7hEwcwDIwcFY1B+Og=="
+},
+{
+"q": "Sąsiedni zakład emituje hałas w nocy ponad wszelkie normy, wiosną dzieci nie mogą spać.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p2",
+"vec": "AufdwXf/Fg4vRzESRtK8Lj/nAeQH1ug/Rgf8JyS45NIdzksxv7kZwqYqFVdBM8421dabRQsqLorMuMFJNAYCGkJ1/gTM49AfNvHfFSDtO+EYy8gpylIcmirMMCHR1r7JzgUvzA/pMNHjWEXyOaTRHjA0qt8TzCTEKtfbscHWHwX2OSgeICUoUd0Bz/DHIM5SOQtLu1DzO75GKDnMte8XJbvSo+nuuwRS1eT0Hglp6V3eOD4k4Q277+u4wfpg3dUc8rrHU9UdRSAOzyw0K9fbHrgTKcDIGvvf8yXeLEjiKZL2DyHkAEnW7PSN6KPiGj+tyOUKtTyj5DXURCq70LbzD1hV2ghAxX0fGf3LC9/yp0Es2dLsGUv24yH5Tj0WvPc03PPP62StFEjsReBSHLZFHOgeC+MiN0Io17paFwob5PPVocrfPNbZ5PvgPbbjO8P+u2P8vCkZAiQJzhC27TwhgSBF9j3E6AoqswjvHT9X5N85ADI/rSX3yc4OxrcoOgYwGDKBOg=="
+},
+{
+"q": "warunki zabudowy odmowa bo brak sasiedztwa zabudowy co dalej",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"variant": "p2-literówki",
+"vec": "Auz8yUD5KAU4IDYLA9PiGEi899v4798rDR3ZJDbIws8m5kUzztQc76EzD0sTDdMZ6MHBMhYgOa7lyLo9QO/wHBZNMBTr4+gbHOrlIwXpDejt2842u0YgxiHOH0DYydrmuhsy7jPsTpzWHQTbEN/wEigRw+fy5iXGJ+3e0ub3M/AcKCED/xIvUNXy3hiyEu4QGBpG2Ei/KNI8GCPos9UjQ9PXsubZyS41u97aNvo/+UXhIlAj+ATtzNrWzRcG+vJD0rz1UNcqNCoU4ysVHQ/mLOkmLtnPH+7iF0PrIzzeVrjVEjSv6z3TxcTK0IEHMju52/kRyUDQ6y3uOD6y17zbND9Q1hoi8zMhHfPm97/zvDEpz/fUEE/Tz0QcIjIgywIW/fDUwz6qMhT/MuwjLcQbQMsf/e8FNykzz9UoNuYl8tLw1Pz5QiEA6QD4IMjSKs/z6SPp2hMP3iQGvw7b6io/mB4t8x6bzAgx1/cRKQ8l8+Qa6BQc8wrU1ds35M8nMu4blk+ZOg=="
+},
+{
+"q": "Gmina chce wywłaszczyć część mojego pola pod obwodnicę, oferuje grosze.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-09",
+"alt": [
+"dr-05"
+],
+"variant": "p2",
+"vec": "B+n6yGICIQceGEX1TPvEAU3D/9Ai4cMXIxa0GRrT0PUvyzYZ7fExyqcnGFscJsMkyvHeSP8bNLDEr8ksIg3vCDVOLxXa9u8UFNkUCiDZUdXv4NkutzUgrSrqOmS7urvOyQwl20TvHej4DCfjIOniDygGzA/o3TnROva3t9r2HwQj9Sw+IiIsWufZ9c7yJ9/xMC00BTbiH8ojHhjavcb7J8fEtuPVzSgu6bXlK7gj2T/jAk0b7eHR5ujoxfcI5fMvy4HHMvAiJjEt4vkYCybRS+ksGs/ZKM3yDTfnID/kQr3kAzTYzkjV4v29wagaEjfJyedB1iXn5B3d/hjK1bAILyopmjEJ6FNTPhS/+dfX2R4y1xjfDUPV2j0ZKC8e3P5V9urY20nBSCktJNoqH88fKOoe6hEVMkA46bASGAsJ5tjZ3+3YOfwX5gfqF9TsKr/62E3Z5is1AR4NsxzatzVEjgA9CzLVyfEprN0QFFAi9BMoBSkk6wv4r8wr2eYeJPku6P2UOg=="
+},
+{
+"q": "Lekarz rodzinny odmawia mi skierowania do specjalisty, choć od miesięcy mam bóle.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p2",
+"vec": "CAuywVnpJShJJxwMUMjSFUiB4a8M/a0kGx7eEwiO6sgE+VQfvKZK8comKF8xN75Wuta9Lg9MKMO+na0BFOT2DiYsIRTO4s8tHhTpKTXQQe34zOgpnlcSuCfXWV7BxaDDnBQ6BicYILviMwQLIPHeKjollyDUvDvEXe6/2Nj2GhESNjwCDiIEfvbp4tTeC9cLGxpH1kfOPdgrMzLkjrr+RbjdzfrtlDQt28PyJ78f+WXXQDov7N3kxe3KrhYe2QY0+o/MJr05QTgh7CYjIf27/dgcPszXUdngGkXYESXoNLfqH16/0Brq2eaDwqbyJ1Pex+AmzhLu3jDMJBup3L32NU850CMz+EVLPh28E9viuwkyu/TeLVnh9DguHzgw7fs18QUY2jPUMikAP+v7B8M2IMMt+f0CGC87x7Au9ggUzLPmzvLGIiDN7yDsE8EIWq0IxU7b5P0I0jIKzz284Uk0g/xHFEjy5f4bxPItM10WCgkL7SsqwREM7rcd6+waBBs1hKuEOg=="
+},
+{
+"q": "Pies sąsiada nie ma szczepień na wściekliznę i biega luzem. Kto to sprawdza?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"alt": [
+"dr-08"
+],
+"variant": "p2",
+"vec": "FgXCnC37BuL8KxQdPbXrM2Wg2dH7x6EHQSO+Jkve08Ij6DEdneM4298SIT41V7UtzdHBVxRBV7r6o9YQO9v59SkkCx++06ANTAkNDP2xK9oVvcI210IcwT/MOi6529ey1CAS5ybp+soJPEvYIdHhME8rlhfa7SCtINPGsArbJzsTHxUQATQvVskRxe7oJtAuUvV2tGK8SqclHnvpo7kSOLfB1RPRsw1M2+IDF9ZF+GvXIUMOBubPwAOrxOUk2M8IzJHbK9ZRNVIUtCU9BvTuDd9DFrzKTc3j8E7AGDb8IKoR8jzf5UvA7PK07JIMG1HIlehGyy638ib0JA+37tDhPiJO4Sol3UsnOj+tF94I9D9B09fCLlb2418bSBUZyfdIC//iqmSBEDwCR8giC8xJLNIyCPQJO0Jsy8cz2MUq69PTovjFPQ7wyArkKNPmTrzZxyrb1DcO4SQL3uzSzRMkowhJ5Dy+yvFPqtQlJllCCNc29zQ+0RYN4spe8rosEDcvGuJ9Og=="
+},
+{
+"q": "Prowadzę gabinet kosmetyczny i chcę robić zabiegi z kwasami. Czy potrzebuję jakichś zezwoleń sanitarnych?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-10",
+"variant": "p2",
+"vec": "C/bEnEXQGwsrFhr2RuTbK1O0FNQE0L0dGRvZKSS2vMk6+h0kyck55N84Kj4zOq4/z9SwSyUjMKDsydESGwIlAy5MFgDE2uopMNn2FBnjRcTZ5vQd0zYt0DLvPijjucar1Ske5037CMDnNSXgGuHkETwdxubV9yu4JPHb5sn7HzcIAxA5HDEfOMAf9ujrIOgoUyZN5TQMTO4zDzXs1s79HMbcvfXKzwstser2SgRM4E/GAkcX//Lr1tLT1goY2ucM6IHuMcgjRzAK1iRUMv23O78nGfaqJ+vpCTTXIzPkNcPsCi3B5DTW4O7LzIL3JkDUuMk70TTnyizzCyGb2+7JQEgmshs06VQsIBfEDP/YsAgw6RvsJEq+yikLPjwArB89IOjs1zfQNzn4K+ULAuMSYd8Z0gcXOzE5v7MQAQYl68fMxvrgKf7q2wnr/7fbNt/szRnR0xIFBB4XwPC8AjQhvgkj6SnIwgQ91+ENTl5DFtoy/iw7qu36yME27MAtNxMeF7GQOg=="
+},
+{
+"q": "Mój wizerunek pojawił się w reklamie firmy, w której pracowałem dwa lata temu.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"alt": [
+"dr-02"
+],
+"variant": "p2",
+"vec": "F/fOz3rqGy4VHBP4cPjrHS3E0dEeCfUYKhHsEwHLzN0f5zAqvt86tscfI0I/KQdhxvLDPBM5HsbeoMIkM/v4EzUZFBjD3PUNCcfh7CanPNzr69YeyC8YwSX0O2vWzKfLwho3/yzuDgLPKvkMPez4HDcnmPf0vj7DXOHF2OvjOjcy+QMnFSEBKfH87srlLdkcLwAt5ikBJMMvFy+7v+TzLLTJvSja3yxI1eHjL+Ek8F7EHSwo1+6/1MXCrCYY2/tK1Ki7I8wrP0IF1jZIMAjMEs0oFcfIFODVCVz8DljgLrz8ETXI8R3F2vuByKf6K0r77rEJqzHQvTMGByy12bPrLDYdtA83A1wuJvm/D+O3yS8d6wbPGVPh7ToiNlAo1vE+/eQE8TTCOxUJNcsW/ucOMrcm/BYJMFAu1Mw68/H628v+zee4Lg/I4gAIFNXkKdDk7Cr16h9C5SUI5jnLvD9Cqwtj8VHM5+kmrdn3UlEc9vI+6T9FrBsBw8MD3eYzHiQWz0GOOg=="
+},
+{
+"q": "Sklep internetowy dzwoni do mnie z ofertami, choć nigdy nie zgadzałem się na kontakt telefoniczny.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p2",
+"vec": "8ezBy0vGIRcqGA4EUubIMzXIvK0iH8oCGCS+XhmY9+Uk2lEv2+JBA7tAHl9PJg1Ps+jqPxtXOMXet88sOu76BT8tJSuo6tY1GvjtFRCzNb7ouMZSsTE2pCMJU1rhxaK7tRA0+EIVAwXcRhAPDsbIEh0ygtgMvym/VdLL9LsQQwgHFyE1CyINUQkS3rT6P9gQMQE910/sKM4kLxfeve8WKMDVowHB3Soyve7kR+obH1bIGSwPyveWw9+/gRUN4twU6p+lDLlEMSf9yysiLgqTHL8KHe/NT8zmOyX5DibgPNe1Ih7I5kSP8teeuYvpOk/prOY7qy735SnVFx6C1sz3GD4/rCU54WUiPhvLCNbFnCkyuxTqK2HlAj0OS1IWxPpoA/vzwUm1HSbrPvo0H+AXOMkS1wQaHwFLr886Igz37eXn3t7YQArpzj3KEc8LN8IJzErWzRsD3Cj8vC671EdPpBxTBFHF1QYMxcYiYWczBARK6kFAwxz0r8gS3dUULBsdqIqAOg=="
+},
+{
+"q": "Nasz serwis padł po ataku hakerskim i wyciekły hasła klientów. Komu i w jakim terminie musimy to zgłosić?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p2",
+"vec": "Dd/QzE/EDRMkGDwSPa2+JiPf9NIo8MQOXyrZLjfM4+kX6j0r3Po0ws0aNVFIS9U3twTaSSETPby+kcYnAfAG5igeDzKk4foCKPL2NxrLK/PzzrEgwTkPxT7gWE7aubyV2vgZ6ksEEd/pQgrgT8nTOUEUgfj6qCOXU/PXxbzqISkAG+v8JGQ3ONga1cvYU+gWRU0x2zvoO9lCACvLyef4EdXMvynL2S40wJ7tRss9Al/jMGEo2+u2w9u22B8n9uIt18/TG9IoRzYW3lUqEfunErEHML7AS/j4EjbmEETVPKn5ASfKAkDHx9ec6KkDNj7Zh+gI1E4B2kDwGRWV1dPkHVJsuy0p5j0/NfO+Cc7ssQ1LzBO0GWDm2U8ZSERP2eQv0+gg2wSvIS72K9sKAPf9J8H3FhwfR0Ii3soeH+IgytKn1vDbLhXM2Qnm5+LdGsP+9ETK5RkLy1no4hbQ1C0gk/8nzV3A0QQys+MbTWAzCug+3xNEvwbj5dUZC+hSCwtDksCEOg=="
+},
+{
+"q": "Ktoś skopiował moje zdjęcia z bloga i sprzedaje je jako swoje na platformie z grafikami.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-11",
+"variant": "p2",
+"vec": "AvfKymXoFhMj8iwIf77RIErV3ssQLOsUEjS7BRmiwO4d600m4vA3xswMMklIQ+VYwuvoOhA6IrvTiLswE9sM+1FIFyPo498vB+P+ICjUI9zj0tVJxSsev0DcTTrOyq2/0BIo8Tb0KObZPh7GF9/UEEUXkfzjsi2+SOC+39n1G0MnEhMzClYoSwwD3tLyR/QYOgo8A03kQ9ofD0bUs9EPJrTjuSCvzB4w0cHYEuI5/GfTMjsPCPjRxvbTxwYF49Ar/pa6GOomKDwU2CwrGBKDTdccJd3SLsjRD03mKUXpRKPJJTTR4iCm5L6HvavvMS/SzMkbziMB0RnYJj6u1cMKIy88uDIp3Eg/OAnI9+/RuCAR3SLMNlUc3kMgO1U/5ftX29DstT/AEzALQvMzFMMrI6Ek8hcTGVQ4vr8i8PPw3t7Uxd/WGQjk4hXvJ7fuLMQA2EHN/R0WwTv72hLC1CtgmQ025SLP++48wvADTEsfAvIr7ik+5vbsscsQzsI7N/wlv+iHOg=="
+},
+{
+"q": "Komornik zachowuje się arogancko i nie odpowiada na pisma. Gdzie złożyć na niego skargę dyscyplinarną?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-03"
+],
+"variant": "p2",
+"vec": "LfSivVT0CQ0jE0UXUu7iMVO/69Dz2Ms6KhTeKxzm5PMU5y8zpMYr6sg4IH8xVLM67PDJSCEVNsS4u9UtQ94V4yZALCytzcEEJBHkHEfXLLYV0bclzzQXtQrwK1bvu7m0vi35+w8BHdTlOhkNE9PeLDIevt/XzErJXBzVvOf4DB8EAf0BCx0pKOQaxfPNC+EONAM90S7QGdhNTCnb1ubcJcSmwfHS0zQ6v9DtLu0iBlHSHWAX8/7l0/yu1wT74/Q1t7rAH9gDBkYQ4TczMg/ZFOspR8SVZfXGFjHTLU7qLpoD+zgK8Aiz2N+f1KoSIzDPqOMTxkzrwj/VRDSJAd7dQzxWtjMtCk0gMgDMFvH420Bw1/3FEFza+0AUMjpG3AlU1QQZuD6pGDL+GPkQFr0aPKU4EwH2IR0s05sM+PkJ8PPJz925KwDT1xnzArjqJbT24x/1ziQK5D7yzP+owCs+mPIv8VK4DRQpwtH3DEIM/Bk8ACRRy+8Q87gs3uhECuNGSluJOg=="
+},
+{
+"q": "Adwokat wziął honorarium z góry, a potem przestał się kontaktować i nie przyszedł na rozprawę.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"variant": "p2",
+"vec": "+uLn20Lj/B46DzEaNxrACVXb1t4I29I0ITfGOyDG09sUwjQp3uQq+6QWCnJjRbU/5uy4SAJQNZbTurdGAgYT+kA+LRe/7M4XEtDRECDVI9LyydUuuTMYwyMKNkUGtqTUwjZG7jPIGtDXHggLK9PjLzYvg+3+1k26SN7PvssIWR8kICX9HRQsZNEZ7dfrGPMFQAco21y4F7xIJyPEzNENCc+zzunVrSlB+uftPMkRFTnBQ0Uv5fvP29itljca4vo8DaSzDuIjJh0m+xcNMSbMDdUnHLnRKMnqNzbCGjDoMpCvDyPk2CTZ3PmWw4H0RVK4pNUM1FrO503yNyWe977CLE5kzTEW+E80RBH0HMAB0lFY19vBJ07qBFIvLBA58/E+zwDowEqbGxoBM/UhIsdINaYHB/sFLS4MCMA5A/QN2cPYy+bgFw7I4ArjKrntSKkgyUntwgks5iX5sCC0zS9ZoQQx9WCt7PckuNoVE0Y9BgIp2Bw+5/j84MsnxfJdJuYpnHWEOg=="
+},
+{
+"q": "Ile wynosi opłata od pozwu o 40 tysięcy i czy mogę się z niej zwolnić, bo mało zarabiam?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-12",
+"alt": [
+"dr-02",
+"dr-16"
+],
+"variant": "p2",
+"vec": "JQyitGHc9RxPCjYHFefjAji9DeUw17wF9RTUGCm9wucp1Sctxds65b8eKURNNc1R4OfFOgU4OKLdsboWHOoP9gtUO/uv1PELPQ39Ez2KG+LD+tM/vCkCxiD+RFrn07+76TopGy3iN9XeFz7zDMTbNTEpwgHsli+7NAbdvsX1PRnt+ioQHzU/Recn0qvnHOcWRS5g1zeuP8xDFv7pm9TgDdWzrgK/myE+yLHxJ8E+B0rfElUm8+7F8eywvSQO4shW1JHcJq4QNiwV8SxAQRLQSLgsXuSbNhULLUj2GjbNEa7bL/fX+RjHy8upwZTMOD7PotQZv0DQ2yYNJzKB6sjPKkVWxCwb6ENJQRDQ5univjB85tziA0fy3zr2VSgWzhQ26NL9wFzIWT0nH977CNgUQcoVAewZQDU90Lkj8AxC0P+87dDXNR/nAyT+C8a3Xt0D9U3K4SQ96zEGoBa/yyRWlA80xE7S2A8iycIMRUhE9uMf+hJR1iMWz5Yxu+RHKNAsjJqBOg=="
+},
+{
+"q": "Detektyw wynajęty przez byłą żonę śledzi mnie i robi zdjęcia. Czy to legalne?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"alt": [
+"dr-11"
+],
+"variant": "p2",
+"vec": "BfmsvCbgGfQT8D0dRQrgGlfVA/YBAMoWKxngNDKv1/Ed2TgL9tQx37AmDz5kR/NrBuCaSvkyF7vRqMEOJfDyBihbDgvOxdgZENoJNA68NsDp9s9DyzMVxCntTzPa0b/Q2QcW/RfzLPzgLC/hJNTvN0Eei+jLzCTvR+7b2OoBMQhEEPozDzAoQeUi49zTOcc2HgFB1US9BswsHS7lx93iC9DLqALFyBg4w73tIe5HDmDTJDIeJtrI0h3RpRISA8wx643XGNcnEEYHyhAzNRG+M9okMdPCR9LRKjvLNULYP8D9GzvJ1hrT3uvJpIHlGkTsueA78UHYwST+Ch6z0sDuUEI02zMV7EZQJgqcBOQC3BVUyuq+OSvs9zwoQyI03Boh4ebVukWoFTIXKtUKAcsVPuYeCdc8OjEl1NYF/An61ePyv+bMI+zp7AX//fXhStoc20XbCiQKqjn+zQb+tzEoqhc75ivN4gUmp/QYLkAzAPpD9/4tydwI2tEr0NQ4BPUvUKePOg=="
+},
+{
+"q": "Chcę kupić broń do strzelectwa sportowego. Jak wygląda procedura na pozwolenie?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"variant": "p2",
+"vec": "Dr27tUrXHBkiJTIIO+PmKymu7N0f7McmdR7QIiyn0+NBwzYk39VL79wfIip1R7QoxfDFN0IdPrkEs7YYTuj6ARo2OBiN1bcdHf3xEiW0Vs+37s4/pAcBxUvlKnXG0J3R1vYHAUfzJtPTKy7TCN/VHk8upO/W3Sb0Zuq2zeLo7icd/vM9JF0tNuXo6r3XPNoHThU0uyfOVMMPNS7iy+UjKNnYxfzG0T0soq3wSt9p+EvvN0EX+/z+2sv1wBcZ+NUt4qLIOeslBzP9ySMlKCTAP9kwHcixLAPiOSzRMDwLMLX7Hhb47iHP3eaQuYX/NDO3hwVi3lL00/4EJyyBydHGX0E9tEAo0FtAGPu8GAjivTpc3iTKL0zqyWcKZRcgvgEv7NfrwUPFWSU4F9cUE7wnLbjzCPYaRSpPr8oe/REp2/jA9OMFbPr3xP/8/9roM94S/jTX2iP/1iQcsxqh6jsfnugRz0+Euw8lk8IhBExPBM4y3RM1zRwM2K0a09JARQok1FSAOg=="
+},
+{
+"q": "Żandarmeria wezwała mnie jako świadka w sprawie żołnierza z mojej jednostki.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-13",
+"alt": [
+"dr-03"
+],
+"variant": "p2",
+"vec": "FMvgxUXjQjQhJAUXR+fJK1LD7csJAulAOxi9Mg/I390000klwPtNw9M1PVMrPtZg1NG5OQ0hSZrsp6Q5F/Lc7hBJHTDP1OQNEfTqOzLLNvP50d5OuSAZxC76VEvTsrPT3v833UD1IurNJdvgFL8CJicUqPrYw0i/UNjX3NDsIAVJGP0s4iUNcPbqALfaKNofMilH32TLLsMhETbvx9X4KcK11gDJ1x4zydQYH7xK8VbFHBoR2Pry6efSoB8uF+UoDKLiILQhEDQl+S0uK//NJ7oiIJ/hK7blJETiKizOFqnbHRjo0R272PSBz5MBOk7ErNUqtjznzjHhIBC2+8jCNDwqyTEvG1FlLGuwC9Hv4wsmrebjKnDo01sQVjg3yepM1PwW4iC+PS8DI+QWCNELIdIb7PccQCggqrFF7fbo4cXI4dbPPgLk2hoo7vLRM97c6FLr7DMwykko7DO53iU0kCJu6zmg/wYaxtQZJjkyDPEdAh82qvP2z8sBtvYwKgcVupqGOg=="
+},
+{
+"q": "Wyjechałam do pracy w Irlandii, a pracodawca nie zapłacił za ostatni miesiąc. Który sąd i które prawo?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-04"
+],
+"variant": "p2",
+"vec": "N/mpu1j0KBYu/SgYNN/aJ16uBe8T2bcYLRXwRye7r/EKzkEhk8pE6pb+F2UjTMF7+NK1TzxTL8u6y8ESTt8q6RY7IfKrzdEdFObaOyOnGrCp0MUjvF4JpTXZNWgJhb6zxSU7AfreSuraKP3yUuUQV1Ifs+38tCKoW/Ddv7Lj/AbqIggHGjVNW+sJ88DnGMkqOCJkxVmvNM5SEyzaytLRLtXSwwSnoyc7u/kAN+duFWLXNAsO99vJ2LiQryEUA+lS0ZDRQLA0MhIg5Eo0WB+wLZ5bG96nQPLoHFCwKUy3MbLm8CXCAkamsta1urHNLkXViKwX3UrDvTDqCz2q3Kb2SDxS0A4fAFkaQcnXGt7+qy9/5s3lMELz5GgFPy0cAAhZwuYCw1qfEDIrOLPnAbMfTcc38ucXRT5H6c489wEsrtfdwcKxOSIG4A77IM7vd9rq1jf16mQI8TAGuhL1z1BtmRVP5G2fHQpNt6wBN15F77Y4ziExvQ7t1Jw96JlNbeY6buFoOg=="
+},
+{
+"q": "Czy zakaz noszenia symboli religijnych w urzędzie nie narusza konwencji o prawach człowieka?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-01"
+],
+"variant": "p2",
+"vec": "SAW9vCDXSSQYB04cR+fhO0vWEdYZ6Nc+MhrSLjrNuOok0yclttAE+tgcGUwqK75R9f7PLRv/FbTixtNLQun08CZGKTGT7uH3COD5DCbfUev/89lPpiAjxyH4Jz3bwNyYulRH/yrLL/i7MhcHP9kIIjk11fnXxyaZNu7anu76KQhBGx0kFhFCOL3x+ufiG8MSSA1cxUvKLcwsEynm3e4l/sATsgfgthtG7bjyK+9CAmPjIBok2xHRt+280x8L3sYZ87zpL8QiUAr6zBVALPbXBclWFcKsPuzzIxauCx/SJ4oCBxTkGRjR7xfM5YH4+jnDruomujub8zTuBhWm6cb5BDEwvxv95VsyPfW17d7v3CFM/RTeIlrA6zAgQSD95wth6s4OyQ69BCUDHvACEbokLLUC8fEqKh4h/cIjIfoQwwLJ4dLYWhHx9An3LsXTQa/o0Rvz+A0y1yMm0RbR2wYorRtE0RqlCf818cYMWiM6Dtoj8RdDqDIe06gb7tcm/tENd4KOOg=="
+},
+{
+"q": "Spadek po babci, która mieszkała ostatnie lata w Hiszpanii. Prawo którego kraju się stosuje?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-14",
+"alt": [
+"dr-02"
+],
+"variant": "p2",
+"vec": "IA+slz/wGAA7ETTvJfu8IkPkChEg8c8HJOr5Iknbye8wzkcxrtgz4tYMAkc9LdNS3dyxTTQ7Qsm/tdUIH/sKEg0i9xHhAvwMBubvGxuxMazU1Oclx1sgyTLhXloLwOPa4ioj+RruHNfPHxbiLdEYMS08gekZpwu1Uejb4cbaKh8jGAoBAiwvTun72brNAMspOB89xlu8DNkaHyDJuu71LK3YzgjYtixI8cnyDPFJ/XDyPUcQCtHU5+6xtgsQ7+Yp5ZnsN9JZLDYY1i85RxbYO50ZJce/U+HIF0XfEi3vVKv8/x3D4i7d/cG15qXiEh3T0r4x3Rzc2DrDECHWyLv3Vz1CyBwc6k0zI/HC6+YD4RhHz/3GBDYM+UkXKj8M4v8bx/wCw0+9GTUtPOz8/MAKNM08DwIaJixC3Nw0CfwTzvTJwd3QQAzo9AvmOLz0QeLn0hHGuiMpujIUuADU3Ccghz0r5j/CABdQxLMPNh8w8chC+AcU4xIH0rE/s8ofPfUt8aOMOg=="
+},
+{
+"q": "Kodeks etyki i szkolenia antykorupcyjne dla handlowców. Jak to ułożyć w firmie z 200 osobami?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p2",
+"vec": "MOWdxDzN/zQxEiQkXM8DFTHX9vv43uo/PTTZJRHMsQYdohwhz94VuscVMztAS/4p2OnJRg8wPr3SrMorLtUOHFA7GDu859QMF+UGLy7QNsSsEMZE7T8n2kjraDPYssjI8/Qi+QfDHcLYM/P8LMjYFi0MwhDdzUDBPM4M29jgJQj8/e0jJTM0LbkO3M/gGOQmOSVMtQfvKgYj+xvQ4+n9OLzXzC7bxikxy7L8MeJF/lXYOD1LyubY1drm4h8soRMnz6G0K7AQNDnOtygcKTi0L9AqE+X7IPnUKTraDF/jQo7/ADDK9TDq6NWorargQyWjocYj40Tb3BT/PRC11u71NS5SnxRA6yAANCnb8vXwze1/4PjbC3POB1YHd0gvxBZC890D0yzQSv8SRuceKOkeM734+hQaHi0+67clCRP+4/LD4gDqTe7o7AUZC76zHKMI8Ubc4jEg9ywPxxq40RUAggY+qFOk+AcSwLUfMkk6/rw5+AJdpfgY0MoQ/N03IAcbnKiIOg=="
+},
+{
+"q": "Audytor wewnętrzny wykrył, że księgowa przelewała drobne kwoty na swoje konto. Jak przeprowadzić postępowanie wyjaśniające?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"alt": [
+"dr-04",
+"dr-03"
+],
+"variant": "p2",
+"vec": "JtbEn1AcEhg3DyEaT/fWK0+pzNMX5MYlCTmxHCPYyvAZ2jsPvtBd3qghF0MxTdVH2Q7zY+klTs3TpL8cPfz91zMgGx7Ly80B8fL9H0bRF8nhxr8s0U440iL5JmLzqaS10CwW7kPYN+fVF/TcPbXJO1AtpvztmVDKXOnOy8ryFx4S8AQGEi81PPEvCPLzFPYNPSY42UbVKgRIGgvQ0NrlK8rn0Rnk6CIp9tztMt4S+jLWK0w68OvPw87guRoN/d4/4I2zM6s/MSwc0zoIOjnGMeItD+TnTvXkFEfbLALo+KLk3hPC4Afh1QiRzqvqMCvCp7Yw1WLJ4zTQMfaB5ODuOQ4tyBwd1F4aHhnSGO/avzpHI93HHkjN8TjzOic36zEd6NQJwhreQCkhJ+zxFNcSUcUOBPkDUjI6+cUi+/0sseLF2PXXQjL+7BHuBcvtOtHs5Tb07SI63R0O2f/X0hAknRUmyG2t+h41u9MGKjw/9vEfwTIX2fUF7vkt+tREG+ggZTSMOg=="
+},
+{
+"q": "Jak przygotować firmę do certyfikacji systemu zarządzania jakością?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-15",
+"variant": "p2",
+"vec": "Lbek3xfgMTgZQRr1RszCQR3I488M2tM1Ph3MDh3H0dcxxjMPwuMbyrxGIT0mTNwpvumeWSceWbLXl9YDNsET+T0JDiPIrcnjIejUFzzPNP233eAnvDky3BvJKhvbza+X6B0Q9inuGsXINfPjILK0K1obwPzU9jrPLMoFsO/LGRoPAtAIPiMvW8w48u3KGt83OyFMqy3eKAhCBjfVztwiMeDnufjo3RszkLDtdOQ66jkHKzs8yeEBy87Wxg8ZryQmzr2WQscsTxPvvFA2SzCwI8QiIPQFKC7MATMCLDb3OJ/x3ze85Ebvp+CpwJb8RE2jycIkzVrqwyz9HhCuvA2vcighsxkmHkf9DBHIIcoOvC5VGCKzLVz5qjQAfz8Y0RZEHOAHxErzVxsGI/MaINcSSMYf7fjzMztO0Lkd2Agd6MjOpt3UZA3z8S7vA+DZKf3F7Tfs0DUoxAcl2AXX/jANxfdstFHL9B0vxrsaTDFK38Mp7jAwvwMP1eEhBAckMhhOCyaDOg=="
+},
+{
+"q": "Zbierz mi argumenty do mowy końcowej w sprawie o zapłatę za dostawy.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-02"
+],
+"variant": "p2",
+"vec": "He7dvGD3EDhhQz4LUdvhKz6v9bIN69IlFzrKIhe3wsUp4FQgwtc37ZA1RUA5G8dVsNWqRCUgKJ/UkpcPR/IBM0RjLQDK4+MnJ/j1Nx6WPdLh4bUhpXArnToARmrFoLGyyQxHCE73KvTMOPjFSdAeHGBB5/3wtCKVUeK339oBBx0Y9yz0Bwwvb94e7MiGO+UrPzZi7lPYQ+IxJRzLvc36EcbonOqsuxdbz9TYQOoo/EHgQFow2vHd0rC7yB8B7exNxaihN7pHOCIgzUYrOButR7wWMsSzKs7kLFHvJlm+WpC/MCW41Q+OvsqzppjnKS+DydYzyCrZ0C3mICOB1MzPLUspsTRA31ZMSCDT6r3RviojxOnyPW7k50bWOVk04QpV0rrtlVK3PV0jUr4UELUOOKgj6fYKaAxsvskz/fAcyMnbus26dC7U+xX99rPYQ9rS50uxwyMZ2BEQzxPdAElQjBNP3iCp9QMxueYnTEczC+dZ/Cw60wgK2Mk3wQAjVg8tZ/FoOg=="
+},
+{
+"q": "Oblicz termin na skargę kasacyjną, jeśli odpis wyroku z uzasadnieniem dostałem 3 grudnia.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-05"
+],
+"variant": "p2",
+"vec": "De3Bq1YEHFA5E0ohNsbyXkmo7eYD28Q3EyraEyC0281I6koNuLxH7YQ1FEZ3ULBc4dTTbSArHKqzhbwsWfEa9FhMQe6M4uIBRDfRGGelH83T0708zlU/sRXSM3zd0M6bnvsqEkbNB83UFAANUOy4Lz8prQ63hA+iZ7DU5/fkHwUdCD0YG01OaaIaEMTpG/URHi9Zxz7uQcBkSCzXxs7yRaLAsN3OxDhLvMT/Qdo963ORPlcU1+eut+nwyQohEA1FyoK9MsAeWDhIxVwpXCeyDcERStiFUs74LFjDS0fbOIjX9hzQvwbxmu2Bz6AEUF2muNUBvGzLm0jVDy2UvbvKRixAtlME5V40T/ujA97VpzwtuMj0X1veq1XxRiou1xhnwvgE0FqoSjb1RNPt7b4GYJg26A0KPjMc8aNEJQxNztTLywHXQDjX7f/PEsXdIdfxxDTj5jIcz1HUqDW73SxLmwZisEWN4v9kuM4YYkQq6/ww/hscq/bp6LNG7dscU+RS9bhcOg=="
+},
+{
+"q": "Które dokumenty z mojej teczki najlepiej udowodnią, że umowa była ustna?",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"alt": [
+"dr-02"
+],
+"variant": "p2",
+"vec": "Ode+yUKvJCkfLycnOPHkGy7F9vYZ6O8TJibAESfrpdM53zkbxNUm3aVDLBw/WNVWytjpOhUlN7XVrMH6VMjR7DxNMQTC1dwiHP/oO0G0KtHa17E9s14l1EH0Kn+z0q276xkqFibrHd3RJiDcVuDzK0UNsRvktzGXGtHLrMnmHi1MJQoqEjsFRMU4597pKNflHBJYtFm7HwoiOfzp2NIWKtXkzgfiyy41suH8Re9HC1PDQEkv/vq80tmnzCQd7tg7z5OcAMVAFjAB6ysxKkCcSccmR8PSKPTlEijsHFbMQrP4DySwvRKqwMTKxoKoPljZuPJK1yy+1Fr6HjmN2fLYNy5Cty4HEFFFAxHQ+uPA3ww37+XZSmHQ4k4MCVAh4u8kAdTauGTAKT3+Itzd/cYeXMcS5QoTRSsfwvAr7dsKyd+vyf7VRDQI7Ar7A6XkU+r02UbAzkIZwQAt4SL040o+iCN2wFXP8SAvpcU9G0U5Au466DEXqBLv9qssvc0nCNNSr4h/Og=="
+},
+{
+"q": "Przeanalizuj, jak druga strona może zaatakować moje dowody na rozprawie.",
+"kind": "parafraza",
+"legal": true,
+"dr": "dr-16",
+"variant": "p2",
+"vec": "OvHNuFbpMysrDDMCa+/kJkXDzLEK7/lPN0fB+BSuve0w4S04vsZi5LQ/J2pyQsRP2cvKMARJRrqljIohcNXfBTBKKAKh9qgkFNPvMF29IcHNuME0r1sivDbJWlS9nLGlvzU9BDT7OLG5HwHOM7fsQzMGzea2wjKua/TX0b7rHTs+IFEvBEYdcMkTAc65PAUfRS5G9F34IvY7KA/TkOMRNrDnqPuO3Tk7qZnrA/Ak/zrAUF481fLnvdbwyS8YEek73IjIL7ZDSToAulwjOBa3NMA7OayuQQ8EKEu9B2S7RZWa/07Bvh7jo7TV4JrfHUiJotI0nk/dziTYJxyMuubMKW83yyQBzXAjMgCo5q7v00cguvXYOFn6zzshHkxB6Ac+6OfWhR+fO2ImTcARIrkfWcAyAxHlN1RRvLEgO+Mj18fX6eSsOGvhyxsbBgHNUo4D/wqUvCpIoRUdoSjW2vl/jiIyylWX5gU+uucpUzIy/v9K5Ug4/DIG2KoYxLtIXwElPpNeOg=="
+}
+]
+}

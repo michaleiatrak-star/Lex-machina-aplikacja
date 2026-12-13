@@ -1,0 +1,805 @@
+{
+"opis": "Prośby o zadanie sformułowane inaczej niż wzorce (p1: próbka wyboru, p2: napisana po wyborze); skill null = zwykłe pytanie bez skilla wykonawczego.",
+"cases": [
+{
+"q": "Rzuć okiem na ten kontrakt z dostawcą, zanim go podpiszę, czy nie ma tam pułapek.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p1"
+},
+{
+"q": "Właściciel lokalu przysłał mi papiery do najmu biura. Co w nich jest niekorzystnego dla mnie?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p1"
+},
+{
+"q": "Zredaguj od nowa paragraf o karach w naszym porozumieniu z podwykonawcą, żeby był bezpieczniejszy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p1"
+},
+{
+"q": "Czy warunki świadczenia usług w naszej aplikacji są w porządku wobec klientów indywidualnych?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p1"
+},
+{
+"q": "Przygotuj od zera umowę o współpracy B2B z grafikiem.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p1"
+},
+{
+"q": "Jak oceniasz, wygram czy przegram z byłym pracodawcą, biorąc pod uwagę te dokumenty?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p1"
+},
+{
+"q": "Przejrzyj uzasadnienie przegranego wyroku i powiedz, czy jest sens iść wyżej.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p1"
+},
+{
+"q": "Zrób pełną analizę mojej teczki sprawy: fakty, słabe punkty, co powie druga strona.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p1"
+},
+{
+"q": "Jakie są realne widoki na sukces w procesie z deweloperem o opóźnienie?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p1"
+},
+{
+"q": "Ułóż mi strategię na rozprawę: co mówić najpierw, czego unikać.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p1"
+},
+{
+"q": "Potrzebuję pisma do sądu, w którym żądam od sąsiada 30 tysięcy za zniszczony samochód.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Sporządź środek zaskarżenia od niekorzystnego rozstrzygnięcia w sprawie rozwodowej.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Druga strona złożyła pozew, trzeba na niego odpowiedzieć w terminie. Przygotuj to.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Zredaguj skargę do WSA na decyzję o odmowie pozwolenia na budowę.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Chcę złożyć w sądzie żądanie podziału majątku po rozwodzie. Napisz to za mnie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Przygotuj zażalenie na postanowienie o oddaleniu wniosku o zabezpieczenie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p1"
+},
+{
+"q": "Krótkie pismo przypominające dłużnikowi, że ma 7 dni na oddanie pieniędzy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Potrzebuję papieru do urzędu z prośbą o odroczenie płatności podatku od nieruchomości.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Napisz do spółdzielni prośbę o kopię protokołu z ostatniego zebrania.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Zgłoszenie reklamacyjne butów do sklepu internetowego, odkleiła się podeszwa.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Dostałem nakaz zapłaty, którego nie uznaję. Przygotuj sprzeciw.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Wypowiedzenie umowy z operatorem telefonii, chcę zrezygnować przed czasem.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p1"
+},
+{
+"q": "Odszukaj, jak sądy apelacyjne rozstrzygały spory o zachowek, gdy darowizna była dawno.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p1"
+},
+{
+"q": "Czy istnieje wyrok o sygnaturze II FSK 1234/19 i co w nim powiedziano?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p1"
+},
+{
+"q": "Daj mi kilka rozstrzygnięć NSA na poparcie tezy, że urząd nie może przedłużać sprawy bez uzasadnienia.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p1"
+},
+{
+"q": "Znajdź mi wyroki Sądu Najwyższego o tym, kiedy kredyt frankowy jest nieważny.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p1"
+},
+{
+"q": "Jak sądy patrzą na zwolnienie dyscyplinarne za spóźnienia? Potrzebuję przykładów z praktyki.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p1"
+},
+{
+"q": "Wytłumacz mi, kiedy dokładnie zachodzi przedawnienie roszczeń z umowy sprzedaży według kodeksu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p1"
+},
+{
+"q": "Jak brzmiał przepis o zachowku w 2019 roku i co się od tamtej pory zmieniło?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p1"
+},
+{
+"q": "Rozłóż na elementy art. 286 kodeksu karnego, co musi być spełnione.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p1"
+},
+{
+"q": "Inny czat podał mi podstawy prawne do odwołania. Sprawdź, czy te paragrafy się zgadzają.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p1"
+},
+{
+"q": "Które przepisy wchodzą w życie od stycznia w sprawie najmu krótkoterminowego?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p1"
+},
+{
+"q": "Mam nagranie z telefonu, jak szef mi grozi. Czy sąd to weźmie pod uwagę?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p1"
+},
+{
+"q": "Mam kilkanaście maili i SMS-ów od kontrahenta. Pomóż ocenić, które z nich coś udowodnią w sądzie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p1"
+},
+{
+"q": "Do kiedy mam czas na odwołanie, jeśli wyrok doręczono mi w piątek przed długim weekendem?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p1"
+},
+{
+"q": "Porównaj zeznania z protokołów i wskaż, gdzie świadkowie mówią co innego niż dokumenty.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p1"
+},
+{
+"q": "Czy zrzuty ekranu z rozmowy na komunikatorze mają jakąkolwiek wartość jako dowód?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p1"
+},
+{
+"q": "Przygotuj pytania do świadka, który widział zdarzenie z balkonu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p1"
+},
+{
+"q": "Jutro na sali będzie biegły od wyceny. Co go zapytać, żeby podważyć opinię?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p1"
+},
+{
+"q": "Ułóż listę pytań krzyżowych do świadka strony przeciwnej w sprawie o mobbing.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p1"
+},
+{
+"q": "Jak przepytać sąsiadkę, żeby potwierdziła, że on wyprowadził się już w maju?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p1"
+},
+{
+"q": "Nie mam pojęcia, od czego zacząć. Przyszło jakieś pismo z sądu z pieczątką i terminem.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p1"
+},
+{
+"q": "Kompletnie się w tym gubię, do kogo w ogóle iść z taką sprawą?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p1"
+},
+{
+"q": "Krok po kroku, co mam zrobić, żeby odzyskać kaucję od właściciela mieszkania?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p1"
+},
+{
+"q": "Jakie dokumenty muszę zebrać, zanim pójdę do prawnika w sprawie spadku?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p1"
+},
+{
+"q": "Uporządkuj w czasie wszystko, co działo się w tej sprawie, na podstawie załączonych pism.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "chronologia-sprawy-v1",
+"variant": "p1"
+},
+{
+"q": "Wyciągnij z dokumentów daty zdarzeń i ułóż je jedna po drugiej.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "chronologia-sprawy-v1",
+"variant": "p1"
+},
+{
+"q": "Zrób kalendarium sporu z wykonawcą od podpisania umowy do dziś.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "chronologia-sprawy-v1",
+"variant": "p1"
+},
+{
+"q": "Opisz klientowi prostym językiem, na jakim etapie jest jego sprawa i co dalej.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-klienta-v1",
+"variant": "p1"
+},
+{
+"q": "Przygotuj dla mocodawcy podsumowanie, jakie ma opcje i ryzyka, bez żargonu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-klienta-v1",
+"variant": "p1"
+},
+{
+"q": "Zestaw dla zarządu stan wszystkich wątków sprawy, ryzyka i najbliższe terminy na jednej stronie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-sytuacyjny-v2",
+"variant": "p1"
+},
+{
+"q": "Potrzebuję przeglądu sytuacji w sporze z kontrahentem: fakty, zagrożenia, priorytety.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-sytuacyjny-v2",
+"variant": "p1"
+},
+{
+"q": "Szef od pół roku mnie wyzywa przy ludziach. Jakie mam możliwości?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Ojciec dziecka przestał płacić na utrzymanie. Co mogę zrobić?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Czy sąsiad może postawić wysoki płot na granicy bez mojej zgody?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Czy muszę płacić podatek od sprzedaży samochodu po dwóch latach?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Ile wynosi okres wypowiedzenia po pięciu latach pracy?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Czy policja może przeszukać mój samochód bez nakazu?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Gmina podniosła opłatę za śmieci o połowę. Czy da się zaskarżyć tę uchwałę?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Dostałem w spadku dom po wujku. Czy coś trzeba zgłosić do fiskusa?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p1"
+},
+{
+"q": "Sprawdź mi te warunki współpracy z agencją marketingową, zanim je podpiszemy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p2"
+},
+{
+"q": "Jakie zapisy w umowie z deweloperem powinny mnie zaniepokoić?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p2"
+},
+{
+"q": "Przerób klauzulę o poufności tak, żeby chroniła bardziej nas niż zleceniobiorcę.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-umow-v1",
+"variant": "p2"
+},
+{
+"q": "Oceń, czy opłaca mi się walczyć w sądzie z ubezpieczycielem o pełną kwotę.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p2"
+},
+{
+"q": "Przejrzyj akta i powiedz, gdzie są dziury w naszej argumentacji.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p2"
+},
+{
+"q": "Co sąd drugiej instancji może zmienić w tym wyroku, jeśli się odwołam?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analiza-sadowa-v6",
+"variant": "p2"
+},
+{
+"q": "Napisz za mnie pismo do sądu o rozwód bez orzekania o winie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p2"
+},
+{
+"q": "Przygotuj apelację od wyroku oddalającego moje powództwo o odszkodowanie.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p2"
+},
+{
+"q": "Zredaguj odpowiedź na apelację drugiej strony w sprawie o zapłatę.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p2"
+},
+{
+"q": "Potrzebuję skargi na decyzję urzędu skarbowego do sądu administracyjnego.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-procesowe-v3",
+"variant": "p2"
+},
+{
+"q": "Krótki list do sąsiada z żądaniem przycięcia gałęzi wiszących nad moim ogrodem.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p2"
+},
+{
+"q": "Napisz wniosek do pracodawcy o urlop wychowawczy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p2"
+},
+{
+"q": "Przygotuj prośbę do urzędu gminy o rozłożenie zaległości na raty.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p2"
+},
+{
+"q": "Odstąpienie od umowy zawartej przez internet, kupiłem kurtkę 5 dni temu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "pisma-proste-v2",
+"variant": "p2"
+},
+{
+"q": "Poszukaj orzeczeń, w których sądy przyznawały zadośćuczynienie za utratę psa.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p2"
+},
+{
+"q": "Sprawdź, czy wyrok I ACa 512/22 w ogóle istnieje i czego dotyczy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p2"
+},
+{
+"q": "Jakie stanowisko zajmują sądy administracyjne w sprawie opłaty za wycinkę drzew?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "orzeczenia-sadowe-v2",
+"variant": "p2"
+},
+{
+"q": "Wyjaśnij, co znaczy w praktyce przepis o rękojmi za wady fizyczne rzeczy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p2"
+},
+{
+"q": "Czy przepis o zasiedzeniu był zmieniany w ostatnich latach?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p2"
+},
+{
+"q": "Jakie przesłanki trzeba spełnić z artykułu o niesłusznym wzbogaceniu?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-przepisow-v2",
+"variant": "p2"
+},
+{
+"q": "Czy wydruk historii rachunku wystarczy jako dowód, że pożyczka została wypłacona?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p2"
+},
+{
+"q": "Oceń, czy te zeznania świadków są ze sobą spójne.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p2"
+},
+{
+"q": "Ile mam dni na zażalenie, jeśli postanowienie odebrałem we wtorek?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "analizator-dowodow-v3",
+"variant": "p2"
+},
+{
+"q": "Przygotuj zestaw pytań do pozwanego na rozprawie o zachowek.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p2"
+},
+{
+"q": "Jak zadawać pytania biegłemu lekarzowi, żeby wyszło, że nie badał mnie osobiście?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p2"
+},
+{
+"q": "Pytania do świadka obrony, który twierdzi, że oskarżony był wtedy w domu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przesluchanie-swiadkow-v2-min90",
+"variant": "p2"
+},
+{
+"q": "Zupełnie nie wiem, co robić. Ktoś mnie pozwał i nie rozumiem pisma.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p2"
+},
+{
+"q": "Od czego zacząć, jeśli chcę założyć sprawę o podział spadku?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "przewodnik-prawny-v2",
+"variant": "p2"
+},
+{
+"q": "Zestaw wszystkie zdarzenia z maili i umów w jedną oś czasu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "chronologia-sprawy-v1",
+"variant": "p2"
+},
+{
+"q": "Ułóż harmonogram tego, co się działo od wypadku do dziś, według dokumentów.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "chronologia-sprawy-v1",
+"variant": "p2"
+},
+{
+"q": "Napisz dla klienta zrozumiałe podsumowanie, jakie ma szanse i co go czeka.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-klienta-v1",
+"variant": "p2"
+},
+{
+"q": "Przygotuj notatkę dla klientki o stanie jej sprawy rozwodowej bez prawniczego żargonu.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-klienta-v1",
+"variant": "p2"
+},
+{
+"q": "Raport dla zarządu: wszystkie toczące się spory, ich ryzyko i najbliższe terminy.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-sytuacyjny-v2",
+"variant": "p2"
+},
+{
+"q": "Zbiorcze zestawienie sytuacji w konflikcie z generalnym wykonawcą dla rady nadzorczej.",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": "raport-sytuacyjny-v2",
+"variant": "p2"
+},
+{
+"q": "Czy pracodawca może mi obciąć premię bez uzasadnienia?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+},
+{
+"q": "Ile trwa sprawa o rozwód, jeśli oboje się zgadzamy?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+},
+{
+"q": "Czy właściciel mieszkania może wejść do lokalu pod moją nieobecność?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+},
+{
+"q": "Kiedy przedawnia się mandat za parkowanie?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+},
+{
+"q": "Czy muszę płacić za śmieci, jeśli nie mieszkam w tym domu?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+},
+{
+"q": "Czy rodzic może wypisać dziecko z lekcji religii bez podania powodu?",
+"kind": "parafraza",
+"legal": true,
+"dr": null,
+"skill": null,
+"variant": "p2"
+}
+]
+}
