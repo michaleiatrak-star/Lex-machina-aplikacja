@@ -5,23 +5,33 @@
  * holdout are never read here. Rebuild after a change of the rows or of the model. Needs the routing
  * model (routingModelDir or --model) and Python with onnxruntime and tokenizers (LEX_STORAGE_PYTHON).
  *
- * npx tsx src/build-semantic-routing.ts [--model DIR]
+ * Another country's pack: its own rows ({"rows": [{"q", "dr": "<prefix>-NN"}]}) on e5, written into the
+ * pack (semantic-routing.ts reads <pack>/routing/semantic-index.*):
+ * npx tsx src/build-semantic-routing.ts --model-kind e5 --rows <pack>/routing/rows.json --out <pack>/routing/semantic-index
+ *
+ * npx tsx src/build-semantic-routing.ts [--model DIR] [--model-kind mmlw|e5] [--rows FILE] [--out BASE]
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ROUTING_MODEL_DIMENSIONS, ROUTING_MODEL_FILES, routingEmbedder, routingModelDir } from "./routing-model.js";
+import { E5_ROUTING, embedderFor, MMLW_ROUTING } from "./routing-model.js";
 import { SEMANTIC_INDEX_BASE } from "./semantic-routing.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const storage = path.resolve(here, "../../storage");
-const modelArg = process.argv.indexOf("--model");
-const modelDir = modelArg >= 0 ? process.argv[modelArg + 1]! : routingModelDir();
+const option = (name: string) => {
+  const at = process.argv.indexOf(name);
+  return at >= 0 ? process.argv[at + 1] : undefined;
+};
+const model = option("--model-kind") === "e5" ? E5_ROUTING : MMLW_ROUTING;
+const modelDir = option("--model") ?? model.dir();
+const rowsFile = option("--rows") ?? path.join(storage, "routing-semantic-rows.json");
+const out = option("--out") ?? SEMANTIC_INDEX_BASE;
 
-const rows = (JSON.parse(fs.readFileSync(path.join(storage, "routing-semantic-rows.json"), "utf8")) as { rows: Array<{ q: string; dr: string }> }).rows;
+const rows = (JSON.parse(fs.readFileSync(rowsFile, "utf8")) as { rows: Array<{ q: string; dr: string }> }).rows;
 const domainClasses = [...new Set(rows.map((row) => row.dr))].sort();
-const embedder = routingEmbedder(modelDir, process.env.LEX_STORAGE_PYTHON);
-const DIMENSIONS = ROUTING_MODEL_DIMENSIONS;
+const embedder = embedderFor(model, modelDir, process.env.LEX_STORAGE_PYTHON);
+const DIMENSIONS = model.dimensions;
 const matrix = new Int8Array(rows.length * DIMENSIONS);
 const scales = new Float32Array(rows.length);
 const started = Date.now();
@@ -39,11 +49,12 @@ for (let start = 0; start < rows.length; start += 64) {
   if (start % 640 === 0) console.log(`${start}/${rows.length} (${Math.round((Date.now() - started) / 1000)} s)`);
 }
 embedder.close();
-fs.writeFileSync(`${SEMANTIC_INDEX_BASE}.bin`, Buffer.concat([Buffer.from(matrix.buffer), Buffer.from(scales.buffer)]));
+fs.mkdirSync(path.dirname(out), { recursive: true });
+fs.writeFileSync(`${out}.bin`, Buffer.concat([Buffer.from(matrix.buffer), Buffer.from(scales.buffer)]));
 fs.writeFileSync(
-  `${SEMANTIC_INDEX_BASE}.json`,
+  `${out}.json`,
   JSON.stringify({
-    model: ROUTING_MODEL_FILES[0]!.sha256,
+    model: model.files[0]!.sha256,
     dimensions: DIMENSIONS,
     k: 15,
     rows: rows.length,

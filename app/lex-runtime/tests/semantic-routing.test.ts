@@ -8,8 +8,11 @@ import type { ProviderStreamParams } from "../src/providers/types.js";
 import { borderlineCandidates } from "../src/domain-fallback.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { TurnRouter } from "../src/routing-benchmark.js";
-import { ROUTING_MODEL_DIMENSIONS, ROUTING_MODEL_FILES } from "../src/routing-model.js";
-import { readSemanticIndex, semanticRouting, semanticVote, setSemanticRouting, type SemanticIndexData } from "../src/semantic-routing.js";
+import { routingModelFor, ROUTING_MODEL_DIMENSIONS, ROUTING_MODEL_FILES } from "../src/routing-model.js";
+import { jurisdictionIndexBase, readSemanticIndex, semanticRouting, semanticVote, setSemanticRouting, type SemanticIndexData } from "../src/semantic-routing.js";
+import { E5_FILES } from "../src/case-law-semantic.js";
+import { registerJurisdictionCorpus } from "../src/jurisdiction.js";
+import os from "node:os";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
@@ -47,6 +50,42 @@ describe("domain routing by meaning", () => {
     }
   });
 
+  it("routes Polish law on the storage index and mmlw, another country's law only on its pack's own index and e5", async () => {
+    expect(routingModelFor(ROUTING_MODEL_FILES[0]!.sha256)?.key).toBe("mmlw");
+    expect(routingModelFor(E5_FILES[0]!.sha256)?.key).toBe("e5");
+    expect(routingModelFor("unknown")).toBeNull();
+    const saved = { country: process.env.LEX_JURISDICTION_COUNTRY, pack: process.env.LEX_JURISDICTION_PACK };
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-routing-pack-"));
+    try {
+      registerJurisdictionCorpus(root);
+      process.env.LEX_JURISDICTION_COUNTRY = "PL";
+      expect(jurisdictionIndexBase()).toMatch(/storage[\\/]routing-semantic-index$/);
+      process.env.LEX_JURISDICTION_COUNTRY = "FR";
+      process.env.LEX_JURISDICTION_PACK = "prawo-francuskie";
+      const base = path.join(root, "prawo-francuskie", "routing", "semantic-index");
+      expect(jurisdictionIndexBase()).toBe(base);
+      // No index in the pack yet: no vote (the Polish index would name a Polish module).
+      setSemanticRouting({ indexBase: jurisdictionIndexBase, modelReady: () => true, embedder: stub(async () => [new Float32Array(384)]) });
+      expect(await semanticRouting("Mon voisin a inondé mon appartement.")).toBeNull();
+      // The pack ships an e5 index with its own domains: the vote names them.
+      fs.mkdirSync(path.dirname(base), { recursive: true });
+      const row = new Int8Array(384);
+      row[0] = 127;
+      fs.writeFileSync(`${base}.bin`, Buffer.concat([Buffer.from(row.buffer), Buffer.from(new Float32Array([1 / 127]).buffer)]));
+      fs.writeFileSync(`${base}.json`, JSON.stringify({ model: E5_FILES[0]!.sha256, dimensions: 384, k: 15, rows: 1, domainClasses: ["fr-02"], domain: [0] }));
+      const query = new Float32Array(384);
+      query[0] = 1;
+      setSemanticRouting({ indexBase: jurisdictionIndexBase, modelReady: () => true, embedder: stub(async () => [query]) });
+      expect((await semanticRouting("Mon voisin a inondé mon appartement."))?.domains).toEqual({ "fr-02": 1 });
+    } finally {
+      if (saved.country === undefined) delete process.env.LEX_JURISDICTION_COUNTRY;
+      else process.env.LEX_JURISDICTION_COUNTRY = saved.country;
+      if (saved.pack === undefined) delete process.env.LEX_JURISDICTION_PACK;
+      else process.env.LEX_JURISDICTION_PACK = saved.pack;
+      registerJurisdictionCorpus(CORPUS);
+    }
+  });
+
   it("leaves a domain a strong phrase settled; weighs the vote with the classifier otherwise, keeping the criminal qualifier", () => {
     const strong = "Chcę rozwodu z orzeczeniem o winie męża i alimentów na dzieci.";
     const plain = rankDomains(registry, flash, strong);
@@ -71,7 +110,7 @@ describe("domain routing by meaning", () => {
     setSemanticRouting({ index, modelReady: () => false, installModel: () => void installs++, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     expect(installs).toBe(1);
-    setSemanticRouting({ index, modelReady: () => false, polishLaw: () => false, installModel: () => void installs++, embedder: stub(async () => [rowVector(index, 0)]) });
+    setSemanticRouting({ index, modelReady: () => false, indexBase: () => null, installModel: () => void installs++, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     expect(installs).toBe(1);
     setSemanticRouting({ index, modelReady: () => true, embedder: stub(async () => Promise.reject(new Error("SEMANTIC_WORKER_EXITED"))) });
@@ -81,7 +120,7 @@ describe("domain routing by meaning", () => {
     setSemanticRouting({ index: null, modelReady: () => true, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     // Another country's law chosen in Settings: the index names Polish modules, so no vote.
-    setSemanticRouting({ index, modelReady: () => true, polishLaw: () => false, embedder: stub(async () => [rowVector(index, 0)]) });
+    setSemanticRouting({ index, modelReady: () => true, indexBase: () => null, embedder: stub(async () => [rowVector(index, 0)]) });
     expect(await semanticRouting("Sąsiad zalał mi mieszkanie.")).toBeNull();
     let calls = 0;
     setSemanticRouting({ index, modelReady: () => true, embedder: stub(async () => (calls++, [rowVector(index, 0)])) });
