@@ -17,7 +17,7 @@ import { downloadVerified, sizeOf } from "./verified-download.js";
  */
 const RELEASE = "https://github.com/michaleiatrak-star/Lex-machina-aplikacja/releases/download/routing-model-mmlw-1";
 export const ROUTING_MODEL_FILES = [
-    { filename: "model.onnx", url: `${RELEASE}/model.onnx`, sha256: "e2857eaf334dc12bf213dd2ae56614b03e54b0bb7b03b06e86f979851128ec99", bytes: 125_064_776 },
+    { filename: "model.onnx", url: `${RELEASE}/model.onnx`, sha256: "ab56951d1727656d15086e41a8c9bc8946ba4cc7122cb543ee5cb831f38cdda7", bytes: 125_089_422 },
     { filename: "tokenizer.json", url: `${RELEASE}/tokenizer.json`, sha256: "c3b158a9b77c286c6a9257b9d7a9c309d0e459bff96696d5d6552aa2918040a2", bytes: 3_355_789 }
 ];
 export const ROUTING_MODEL_DIMENSIONS = 768;
