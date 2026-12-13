@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Embedder } from "./case-law-semantic.js";
+import { activeCountry } from "./jurisdiction.js";
 import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelInstalled } from "./routing-model.js";
 
 /**
@@ -20,6 +21,10 @@ import { ensureRoutingModel, ROUTING_MODEL_FILES, routingEmbedder, routingModelI
  * build-semantic-routing.ts: the hand-labelled cases, 36 situations per domain of the DR pack and
  * their paraphrases); only the question is embedded here. Without the model on this computer,
  * after a failure or past the time limit the routing is the phrases' and the classifier's as before.
+ *
+ * Polish law only: the index holds matters labelled with the Polish domain modules (DR-01..DR-16) and
+ * the model is trained for Polish. With another country's law chosen in Settings the vote would name a
+ * Polish module, so it is off and the model is not downloaded; that country's facade routes by phrases.
  */
 
 export type SemanticIndexData = {
@@ -93,26 +98,36 @@ const MAX_CHARS = 2_000;
 let embedder: Embedder | null = null;
 let loaded: SemanticIndexData | null | undefined;
 let modelReady: () => boolean = () => routingModelInstalled();
+let polishLaw: () => boolean = () => activeCountry() === "PL";
+// Polish law chosen after start (from another country's): the model is fetched at the first question.
+const fetchModel = () => void ensureRoutingModel();
+let installModel: () => void = fetchModel;
 const cache = new Map<string, SemanticRouting>();
 
 export function semanticRoutingAvailable(): boolean {
-  if (process.env.LEX_SEMANTIC_ROUTING === "0") return false;
+  if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw()) return false;
   if (loaded === undefined) loaded = readSemanticIndex();
   return Boolean(loaded && loaded.model === ROUTING_MODEL_FILES[0]!.sha256 && modelReady());
 }
 
 /** For tests: the index, the embedder and the model check to use (no arguments: the defaults). */
-export function setSemanticRouting(options: { index?: SemanticIndexData | null; embedder?: Embedder | null; modelReady?: () => boolean } = {}): void {
+export function setSemanticRouting(options: { index?: SemanticIndexData | null; embedder?: Embedder | null; modelReady?: () => boolean; polishLaw?: () => boolean; installModel?: () => void } = {}): void {
   loaded = "index" in options ? options.index : undefined;
   embedder = options.embedder ?? null;
   modelReady = options.modelReady ?? (() => routingModelInstalled());
+  polishLaw = options.polishLaw ?? (() => activeCountry() === "PL");
+  installModel = options.installModel ?? (Object.keys(options).length ? () => undefined : fetchModel);
   cache.clear();
 }
 
 /** The neighbours' vote for one question; null without the model, on failure or past the limit. */
 export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): Promise<SemanticRouting | null> {
   const query = text.trim().slice(0, MAX_CHARS);
-  if (!query || !semanticRoutingAvailable()) return null;
+  if (!query) return null;
+  if (!semanticRoutingAvailable()) {
+    if (process.env.LEX_SEMANTIC_ROUTING !== "0" && polishLaw() && !modelReady()) installModel();
+    return null;
+  }
   const known = cache.get(query);
   if (known) return known;
   embedder ??= routingEmbedder();
@@ -141,7 +156,7 @@ export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): P
  * first question does not wait.
  */
 export function warmSemanticRouting(): void {
-  if (process.env.LEX_SEMANTIC_ROUTING === "0") return;
+  if (process.env.LEX_SEMANTIC_ROUTING === "0" || !polishLaw()) return;
   void ensureRoutingModel().then((ready) => {
     if (ready && semanticRoutingAvailable()) void semanticRouting("Sąsiad zalał mi mieszkanie.", 60_000);
   });
