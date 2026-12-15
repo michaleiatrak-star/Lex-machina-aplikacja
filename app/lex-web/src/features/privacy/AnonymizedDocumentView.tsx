@@ -27,12 +27,21 @@ const DOCX_ERRORS: Record<string, string> = {
   DOCX_ANONYMIZED_ALIGNMENT_FAILED: t("Wersji zanonimizowanej nie da się dopasować do pliku. Przetwórz plik ponownie."),
   DOCX_ANONYMIZED_TEXT_MISMATCH: t("Kontrola zgodności nie przeszła - plik nie został wydany."),
   DOCX_ANONYMIZED_LEAK: t("Kontrola szczelności znalazła dane poza tekstem (pole, łącze, właściwości) - plik nie został wydany."),
-  DOCX_ANONYMIZED_UNSUPPORTED: t("Ten dokument nie ma jednej strony tekstu Word - .docx niedostępny.")
+  DOCX_ANONYMIZED_UNSUPPORTED: t("Ten dokument nie ma jednej strony tekstu Word - .docx niedostępny."),
+  OFFICE_ANONYMIZED_LEAK: t("Kontrola szczelności znalazła w pliku niezastąpioną daną (np. nazwisko podzielone formatowaniem) - plik nie został wydany. Użyj „Pobierz .txt dla modelu”.")
+};
+
+// The office files whose anonymized copy is saved in their own format (user 2026-12-15); a .doc
+// (Word 97-2003) cannot be rewritten safely: its anonymized text comes as a .docx.
+const OFFICE_COPY = /\.(docx|doc|odt|xlsx|xlsm)$/i;
+const officeCopyLabel = (filename: string): string => {
+  const extension = OFFICE_COPY.exec(filename)?.[1]?.toLowerCase() ?? "docx";
+  return extension === "doc" ? t("Zapisz zanonimizowany .docx (z .doc)") : t("Zapisz zanonimizowany .{extension}", { extension });
 };
 
 function docxErrorText(error: unknown): string {
   const code = error instanceof ApiError ? error.code : error instanceof Error ? error.message : String(error);
-  return DOCX_ERRORS[code] ?? `Nie udało się utworzyć .docx: ${code}`;
+  return DOCX_ERRORS[code] ?? t("Nie udało się utworzyć zanonimizowanego pliku: {code}", { code });
 }
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
@@ -277,10 +286,16 @@ export function AnonymizedDocumentView(props: {
               >
                 {t("Pobierz .txt dla modelu")}
               </Button>
-              {props.uploadId && /\.docx$/i.test(props.filename) ? (
+              {props.uploadId && OFFICE_COPY.test(props.filename) ? (
                 <Button
                   type="button"
-                  title={t("Oryginalny plik Word z symbolami zamiast danych: formatowanie, przypisy, komentarze, nagłówki i stopki zachowane; autorzy i metadane usunięte")}
+                  title={
+                    /\.docx$/i.test(props.filename)
+                      ? t("Oryginalny plik Word z symbolami zamiast danych: formatowanie, przypisy, komentarze, nagłówki i stopki zachowane; autorzy i metadane usunięte")
+                      : /\.doc$/i.test(props.filename)
+                        ? t("Plik Word 97-2003 nie daje się bezpiecznie przepisać: zapisywany jest .docx z tekstem zanonimizowanym (bez formatowania)")
+                        : t("Oryginalny plik z symbolami zamiast danych: układ i formatowanie zachowane; autorzy i metadane usunięte")
+                  }
                   disabled={busy}
                   onClick={() => {
                     setBusy(true);
@@ -291,7 +306,7 @@ export function AnonymizedDocumentView(props: {
                         const media = file.warnings.find((warning) => warning.startsWith("MEDIA_NOT_ANONYMIZED:"));
                         setStatus(
                           [
-                            savedMessage(savedPath, "Pobrano zanonimizowany .docx."),
+                            savedMessage(savedPath, t("Pobrano zanonimizowany plik.")),
                             media ? t("Uwaga: obrazy i osadzone obiekty ({value}) nie są anonimizowane - sprawdź je przed wysłaniem.", { value: media.split(":")[1] }) : ""
                           ].filter(Boolean).join(" ")
                         );
@@ -300,7 +315,7 @@ export function AnonymizedDocumentView(props: {
                       .finally(() => setBusy(false));
                   }}
                 >
-                  {t("Pobierz zanonimizowany .docx")}
+                  {officeCopyLabel(props.filename)}
                 </Button>
               ) : null}
             </>

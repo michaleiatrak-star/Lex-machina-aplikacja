@@ -7155,6 +7155,37 @@ export default function MatterChatApp({
                       </small>
                     </div>
                   ) : null}
+                  {(() => {
+                    // Bulk selection of the files shown (after the search): ready ones only; the limit
+                    // of files per message is kept by pickFiles (user 2026-12-15: "masowe zaznaczanie plików").
+                    if (caseFiles.length < 2) return null;
+                    const shown = caseFileListing(caseFiles, caseFileQuery, caseFileSort);
+                    const picks = shown
+                      .filter((item) => canReadUploadText(item) && item.processing && item.processing.chunkIndices.length > 0)
+                      .map((item) => ({ kind: "document" as const, documentId: item.processing!.documentId, chunkIndices: item.processing!.chunkIndices }));
+                    const picked = picks.filter((pick) => documentAttachments.some((attachment) => attachment.documentId === pick.documentId));
+                    if (!picks.length) return null;
+                    return (
+                      <div className="chat-case-file-bulk">
+                        <Button variant="secondary"
+                          type="button"
+                          disabled={picked.length === picks.length}
+                          onClick={() => pickFiles(picks, true, caseId)}
+                        >
+                          {caseFileQuery.trim()
+                            ? t("Zaznacz wyszukane gotowe ({count})", { count: String(picks.length) })
+                            : t("Zaznacz wszystkie gotowe ({count})", { count: String(picks.length) })}
+                        </Button>
+                        <Button variant="secondary"
+                          type="button"
+                          disabled={picked.length === 0}
+                          onClick={() => pickFiles(picked, false, caseId)}
+                        >
+                          {t("Odznacz wszystkie ({count})", { count: String(picked.length) })}
+                        </Button>
+                      </div>
+                    );
+                  })()}
                   {caseFiles.length > 0 && caseFileQuery.trim() && caseFileListing(caseFiles, caseFileQuery, caseFileSort).length === 0 ? (
                     <small>{t("Żaden plik sprawy nie pasuje do wyszukiwania.")}</small>
                   ) : null}

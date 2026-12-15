@@ -34,11 +34,11 @@ function discoveryResult(
   signatureBytes: Uint8Array
 ): UpdateDiscoveryResult {
   return {
-    currentVersion: "0.2.58",
+    currentVersion: "0.2.59",
     status: "AVAILABLE",
     checkedAt:
       "2026-09-18T09:00:00.000Z",
-    latestVersion: "0.2.59",
+    latestVersion: "0.2.60",
     skillsBundle: {
       name:
         "LexMachina-Skills-0.2.4.zip",
@@ -87,7 +87,7 @@ function verifiedIndex(args?: {
         "LEX_MACHINA_SKILLS_INDEX",
       version:
         args?.version ??
-        "0.2.59",
+        "0.2.60",
       bundle: {
         filename:
           "LexMachina-Skills-0.2.4.zip",
@@ -98,7 +98,7 @@ function verifiedIndex(args?: {
       compatibility: {
         minAppVersion:
           args?.minAppVersion ??
-          "0.2.58",
+          "0.2.59",
         ...(args?.maxAppVersion
           ? {
               maxAppVersion:
@@ -307,7 +307,7 @@ describe(
         } = service(
           verifiedIndex({
             version:
-              "0.2.60"
+              "0.2.61"
           })
         );
 

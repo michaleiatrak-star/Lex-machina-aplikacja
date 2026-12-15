@@ -139,7 +139,7 @@ describe("reading a ruling by parts (Leksio read_document_text)", () => {
         db.upsert({ ...card("S1", "I C 1/25", "2025-01-01"), source: "SAOS", url: null }, null, [{ kind: "CITES_CASE", target: "II FSK 12/22", label: null }]);
         db.close();
         // The documents stored before the index existed: their index is gone.
-        const raw = new DatabaseSync(path.join(dir, "case-law.sqlite"));
+        const raw = new DatabaseSync(path.join(dir, "case-law-orzeczenia.sqlite"));
         raw.exec("DELETE FROM provisions; DELETE FROM provisions_done;");
         raw.close();
         db = new CaseLawDatabase(dir);

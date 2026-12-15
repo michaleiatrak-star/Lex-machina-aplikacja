@@ -15,7 +15,7 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource } from "./case-law-db.js";
+import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { duplicateProgress, type DuplicateCheck } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
@@ -3315,10 +3315,13 @@ export function caseLawSyncStatus(): {
   schedule: { intervalMinutes: number; nextAt: string | null };
   sources: CaseLawSourceStatus[];
   notBulk: typeof CASE_LAW_NOT_BULK;
+  split: SplitStatus | null;
 } {
   const database = sharedCaseLawDatabase();
   return {
     active: syncActive,
+    // The move of the documents stored before the split into the files of each kind (case-law-db.ts).
+    split: database ? database.splitStatus() : null,
     // Server mode: every source is read on this schedule, in full first and then only what is new.
     schedule: {
       intervalMinutes: Math.round(syncIntervalMs / 60_000),

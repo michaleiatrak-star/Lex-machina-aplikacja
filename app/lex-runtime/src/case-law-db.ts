@@ -114,15 +114,31 @@ export function sameRulingKind(a: string | null | undefined, b: string | null | 
   return !left || !right || left === right;
 }
 
-export class CaseLawDatabase {
+/**
+ * One SQLite file of the database: the catalogue (case-law.sqlite: synchronisation state, and the
+ * documents stored before the split until they are moved) or one kind of documents (CASE_LAW_FILES).
+ */
+/**
+ * The documents of the semantic index's base scope: rulings of the Supreme Court, the
+ * Constitutional Tribunal and the Supreme Administrative Court. Every other document is found by
+ * words (FTS, the base RAG): vectors for all the bases (millions of documents) took days of CPU
+ * and gigabytes of disk and memory (user 2026-12-14).
+ */
+export const SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
+
+export class CaseLawFile {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
   private allIndexed = false;
   private backfillFrom = "";
+  /** The file that keeps the synchronisation state (the catalogue); null: this one. */
+  stateOwner: CaseLawFile | null = null;
+  /** The act of a publication by the votes of every file; null: this file's votes. */
+  actResolver: ((publication: string) => string | null) | null = null;
 
-  constructor(readonly directory: string = defaultCaseLawDbDir()) {
-    fs.mkdirSync(directory, { recursive: true });
-    this.db = new DatabaseSync(path.join(directory, "case-law.sqlite"), { timeout: 5_000 });
+  constructor(readonly file: string) {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    this.db = new DatabaseSync(file, { timeout: 5_000 });
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS documents (
@@ -188,7 +204,7 @@ export class CaseLawDatabase {
       this.db.prepare("DELETE FROM signatures WHERE id = ?").run(id);
       for (const signature of card.signatures) this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)").run(normalizeSignature(signature), id);
       this.db.prepare("DELETE FROM links WHERE id = ?").run(id);
-      this.db.prepare(`INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${CaseLawDatabase.SEMANTIC_BASE_SQL} FROM documents WHERE id = ?`).run(id);
+      this.db.prepare(`INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${SEMANTIC_BASE_SQL} FROM documents WHERE id = ?`).run(id);
       this.indexProvisions(id, card.court, text, card.legalBases ?? []);
       for (const link of links) this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)").run(id, link.kind, link.target, link.label);
       if (this.fts) {
@@ -218,18 +234,6 @@ export class CaseLawDatabase {
     return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
   }
 
-  /** What a document cites, and which held documents cite it (by any of its signatures). */
-  related(id: string): { cites: CaseLawLink[]; citedBy: Array<{ id: string; signatures: string[] }> } {
-    const cites = (this.db.prepare("SELECT kind, target, label FROM links WHERE id = ?").all(id) as Array<{ kind: CaseLawLink["kind"]; target: string; label: string | null }>);
-    const card = this.db.prepare("SELECT card FROM documents WHERE id = ?").get(id) as { card: string } | undefined;
-    const own = card ? (JSON.parse(card.card) as CaseLawCard).signatures.map(normalizeSignature) : [];
-    const citedBy = own.length
-      ? (this.db.prepare(`SELECT DISTINCT l.id, d.card FROM links l JOIN documents d ON d.id = l.id WHERE l.kind IN ('CITES_CASE', 'LOWER_COURT') AND l.target IN (${own.map(() => "?").join(",")})`).all(...own) as Array<{ id: string; card: string }>)
-          .map((row) => ({ id: row.id, signatures: (JSON.parse(row.card) as CaseLawCard).signatures }))
-      : [];
-    return { cites, citedBy };
-  }
-
   /** Documents of the given sources whose text holds the exact phrase (FTS5 phrase query), with their text. */
   withPhrase(phrase: string, sources: readonly CaseLawSource[], limit = 20): Array<{ card: CaseLawCard; text: string | null }> {
     const clean = phrase.normalize("NFKC").replace(/["*^():]/gu, " ").replace(/\s+/gu, " ").trim();
@@ -240,58 +244,6 @@ export class CaseLawDatabase {
       : (this.db.prepare(`SELECT card, text FROM documents WHERE text LIKE ? AND source IN (${marks}) LIMIT ?`).all(`%${clean}%`, ...sources, limit) as Array<{ card: string; text: string | null }>);
     return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
   }
-
-  /**
-   * Search by words fused with search by meaning (ids ranked by the semantic index, best first):
-   * Reciprocal Rank Fusion, score = sum of 1 / (60 + rank) over both lists (Cormack, Clarke and
-   * Buettcher 2009; the default of Elasticsearch and OpenSearch hybrid search). Without semantic ids
-   * it is the search by words.
-   */
-  searchHybrid(query: string, limit = 20, semanticIds: readonly string[] = [], filters: SearchFilters = {}): CaseLawCard[] {
-    const skip = Math.max(0, Math.floor(filters.offset ?? 0));
-    if (!semanticIds.length) return this.search(query, limit, filters);
-    const lexical = this.search(query, Math.max(limit + skip, 50), { ...filters, offset: 0 });
-    const score = new Map<string, number>();
-    lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
-    semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
-    const byId = new Map<string, CaseLawCard>(lexical.map((card) => [card.id, { ...card, match: "all_words" }]));
-    let missing = semanticIds.filter((id) => !byId.has(id));
-    // Excluded words apply to the cards found by meaning too (before, such a card came back with the word).
-    const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1);
-    if (missing.length && excluded.length) {
-      const marks = missing.map(() => "?").join(",");
-      const hit = new Set(this.fts
-        ? (this.db.prepare(`SELECT id FROM documents_fts WHERE documents_fts MATCH ? AND id IN (${marks})`).all(excluded.map((term) => `"${term}"`).join(" OR "), ...missing) as Array<{ id: string }>).map((row) => row.id)
-        : (this.db.prepare(`SELECT id, card, text FROM documents WHERE id IN (${marks})`).all(...missing) as Array<{ id: string; card: string; text: string | null }>)
-            .filter((row) => excluded.some((term) => `${row.card} ${row.text ?? ""}`.toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((row) => row.id));
-      missing = missing.filter((id) => !hit.has(id));
-    }
-    if (missing.length) {
-      const rows = this.db.prepare(`SELECT card FROM documents WHERE id IN (${missing.map(() => "?").join(",")})`).all(...missing) as Array<{ card: string }>;
-      for (const row of rows) {
-        const card = JSON.parse(row.card) as CaseLawCard;
-        byId.set(card.id, { ...card, match: "by_meaning" });
-      }
-    }
-    // The cards found by meaning pass the same filters (the semantic index does not know them).
-    const passes = (card: CaseLawCard): boolean =>
-      (!filters.sources?.length || filters.sources.includes(card.source)) &&
-      (!filters.from || (card.date ?? "") >= filters.from) &&
-      (!filters.to || (card.date !== null && card.date <= filters.to)) &&
-      (!filters.kind || (card.kind ?? "").toLocaleLowerCase("pl").includes(filters.kind.toLocaleLowerCase("pl")));
-    const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card): card is CaseLawCard => Boolean(card) && passes(card!));
-    if (filters.newest) ranked.sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "") || a.id.localeCompare(b.id));
-    return ranked.slice(skip, skip + limit);
-  }
-
-  /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
-  /**
-   * The documents of the semantic index's base scope: rulings of the Supreme Court, the
-   * Constitutional Tribunal and the Supreme Administrative Court. Every other document is found by
-   * words (FTS, the base RAG): vectors for all the bases (millions of documents) took days of CPU
-   * and gigabytes of disk and memory (user 2026-12-14).
-   */
-  static readonly SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
 
   // Facts of every document (source, court, origin, date, base scope) in doc_facts, kept on every
   // write: counting and listing by them read the cards of every ruling (JSON) and, on a database of
@@ -317,7 +269,7 @@ export class CaseLawDatabase {
     const last = (this.db.prepare("SELECT id FROM documents WHERE id > ? ORDER BY id LIMIT 1 OFFSET ?").get(after, limit - 1) as { id: string } | undefined)?.id;
     this.db.exec("BEGIN");
     try {
-      const insert = `INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${CaseLawDatabase.SEMANTIC_BASE_SQL} FROM documents`;
+      const insert = `INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${SEMANTIC_BASE_SQL} FROM documents`;
       if (last) {
         this.db.prepare(`${insert} WHERE id > ? AND id <= ?`).run(after, last);
         this.setMeta("facts_after", last);
@@ -396,8 +348,14 @@ export class CaseLawDatabase {
 
   /** The act the rulings' texts name with a publication (most votes, two at least); null when unknown. */
   publicationAct(publication: string): string | null {
+    if (this.actResolver) return this.actResolver(publication);
     const row = this.db.prepare("SELECT act, COUNT(*) AS n FROM publication_votes WHERE publication = ? GROUP BY act ORDER BY n DESC LIMIT 1").get(publication) as { act: string; n: number } | undefined;
     return row && row.n >= 2 ? row.act : publishedAs(publication);
+  }
+
+  /** This file's votes for the act of a publication. */
+  publicationVotes(publication: string): Array<{ act: string; n: number }> {
+    return (this.db.prepare("SELECT act, COUNT(*) AS n FROM publication_votes WHERE publication = ? GROUP BY act").all(publication) as Array<{ act: string; n: number }>).map((row) => ({ act: row.act, n: Number(row.n) }));
   }
 
   /** Index entries still keyed by a publication now known as an act move to the act; returns how many moved. */
@@ -475,42 +433,12 @@ export class CaseLawDatabase {
   }
 
   /**
-   * The line of decisions on a provision, from the index alone: how many name it and in the court's
-   * own text, by kind of reference, by year and by court, and those most cited by other held decisions.
-   */
-  provisionLine(key: string, options: ProvisionQuery = {}): ProvisionLine {
-    const { sql, args } = this.provisionWhere(key, options);
-    const base = `FROM provisions p JOIN documents d ON d.id = p.id WHERE ${sql}`;
-    const totals = this.db.prepare(`SELECT COUNT(DISTINCT p.id) AS total, COUNT(DISTINCT CASE WHEN p.own = 1 THEN p.id END) AS own ${base}`).get(...args) as { total: number; own: number };
-    const kinds = this.db.prepare(`SELECT p.kind AS kind, COUNT(DISTINCT p.id) AS n ${base} GROUP BY p.kind`).all(...args) as Array<{ kind: string; n: number }>;
-    const changes = this.db.prepare(`SELECT p.change AS change, COUNT(DISTINCT p.id) AS n ${base} AND p.change <> '' GROUP BY p.change`).all(...args) as Array<{ change: string; n: number }>;
-    const years = this.db.prepare(`SELECT substr(d.date, 1, 4) AS year, COUNT(DISTINCT p.id) AS n ${base} AND d.date IS NOT NULL GROUP BY year ORDER BY year DESC LIMIT 15`).all(...args) as Array<{ year: string; n: number }>;
-    const courts = this.db.prepare(`SELECT json_extract(d.card, '$.court') AS court, COUNT(DISTINCT p.id) AS n ${base} GROUP BY court ORDER BY n DESC LIMIT 10`).all(...args) as Array<{ court: string; n: number }>;
-    const cited = this.db.prepare(
-      `SELECT d.id AS id, d.card AS card, (SELECT COUNT(DISTINCT l.id) FROM signatures s JOIN links l ON l.target = s.signature AND l.kind IN ('CITES_CASE', 'LOWER_COURT') WHERE s.id = d.id) AS citedBy
-       FROM documents d WHERE d.id IN (SELECT p.id ${base} AND p.own = 1) AND d.source <> 'SAOS' ORDER BY citedBy DESC, d.date DESC LIMIT 5`
-    ).all(...args) as Array<{ id: string; card: string; citedBy: number }>;
-    return {
-      total: totals.total,
-      inCourtsOwnText: totals.own,
-      byKind: Object.fromEntries(kinds.map((row) => [row.kind, row.n])),
-      byChange: Object.fromEntries(changes.map((row) => [row.change, row.n])),
-      byYear: Object.fromEntries(years.map((row) => [row.year, row.n])),
-      byCourt: courts.map((row) => ({ court: row.court, decisions: row.n })),
-      mostCited: cited.map((row) => {
-        const card = JSON.parse(row.card) as CaseLawCard;
-        return { signature: card.signatures[0] ?? "", court: card.court, date: card.date, cardUrl: card.url, citedBy: row.citedBy };
-      })
-    };
-  }
-
-  /**
    * Full-text search over cards and texts (FTS5; without it, signatures and keywords only). The
    * filters are part of the query, not applied to its first hits: on a large database the top
    * hits of one source used to crowd out another asked for (bases=["KIO"] gave nothing while KIO
    * held hits).
    */
-  search(query: string, limit = 20, filters: SearchFilters = {}): CaseLawCard[] {
+  searchRanked(query: string, limit = 20, filters: SearchFilters = {}): Array<{ card: CaseLawCard; rank: number }> {
     const where: string[] = [];
     const args: Array<string | number> = [];
     if (filters.sources?.length) { where.push(`d.source IN (${filters.sources.map(() => "?").join(",")})`); args.push(...filters.sources); }
@@ -524,11 +452,212 @@ export class CaseLawDatabase {
       const terms = query.normalize("NFKC").split(/\s+/u).map((term) => term.replace(/["*^():]/gu, "")).filter((term) => term.length > 1).map((term) => `"${term}"`).join(" ");
       if (!terms) return [];
       const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1).map((term) => ` NOT "${term}"`).join("");
-      const rows = this.db.prepare(`SELECT d.card FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ? OFFSET ?`).all(`${terms}${excluded}`, ...args, limit, offset) as Array<{ card: string }>;
-      return rows.map((row) => JSON.parse(row.card) as CaseLawCard);
+      const rows = this.db.prepare(`SELECT d.card, f.rank AS r FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ?${where.length ? ` AND ${where.join(" AND ")}` : ""} ORDER BY ${order} LIMIT ? OFFSET ?`).all(`${terms}${excluded}`, ...args, limit, offset) as Array<{ card: string; r: number }>;
+      return rows.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, rank: Number(row.r) }));
     }
     const rows = this.db.prepare(`SELECT d.card FROM documents d WHERE d.card LIKE ?${where.length ? ` AND ${where.join(" AND ")}` : ""}${filters.newest ? ` ORDER BY ${order}` : " ORDER BY d.id"} LIMIT ? OFFSET ?`).all(`%${query}%`, ...args, limit, offset) as Array<{ card: string }>;
-    return rows.map((row) => JSON.parse(row.card) as CaseLawCard).filter((card) => !(filters.exclude ?? []).some((term) => JSON.stringify(card).toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl"))));
+    return rows.map((row) => JSON.parse(row.card) as CaseLawCard).filter((card) => !(filters.exclude ?? []).some((term) => JSON.stringify(card).toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((card) => ({ card, rank: 0 }));
+  }
+
+  /** The cards of documents by id (those this file holds). */
+  cards(ids: readonly string[]): CaseLawCard[] {
+    if (!ids.length) return [];
+    return (this.db.prepare(`SELECT card FROM documents WHERE id IN (${ids.map(() => "?").join(",")})`).all(...ids) as Array<{ card: string }>).map((row) => JSON.parse(row.card) as CaseLawCard);
+  }
+
+  /** Of the given ids, those whose card or text holds any of the words (the excluded words of a search). */
+  holdingAny(terms: readonly string[], ids: readonly string[]): string[] {
+    if (!terms.length || !ids.length) return [];
+    const marks = ids.map(() => "?").join(",");
+    return this.fts
+      ? (this.db.prepare(`SELECT id FROM documents_fts WHERE documents_fts MATCH ? AND id IN (${marks})`).all(terms.map((term) => `"${term}"`).join(" OR "), ...ids) as Array<{ id: string }>).map((row) => row.id)
+      : (this.db.prepare(`SELECT id, card, text FROM documents WHERE id IN (${marks})`).all(...ids) as Array<{ id: string; card: string; text: string | null }>)
+          .filter((row) => terms.some((term) => `${row.card} ${row.text ?? ""}`.toLocaleLowerCase("pl").includes(term.toLocaleLowerCase("pl")))).map((row) => row.id);
+  }
+
+  /** What a held document cites, and its own signatures (normalised); null when not held here. */
+  linksOf(id: string): { cites: CaseLawLink[]; signatures: string[] } | null {
+    const card = this.db.prepare("SELECT card FROM documents WHERE id = ?").get(id) as { card: string } | undefined;
+    if (!card) return null;
+    const cites = this.db.prepare("SELECT kind, target, label FROM links WHERE id = ?").all(id) as Array<{ kind: CaseLawLink["kind"]; target: string; label: string | null }>;
+    return { cites, signatures: (JSON.parse(card.card) as CaseLawCard).signatures.map(normalizeSignature) };
+  }
+
+  /** The held documents citing any of the signatures (case citations and the lower court's ruling). */
+  citing(targets: readonly string[]): Array<{ id: string; signatures: string[] }> {
+    if (!targets.length) return [];
+    return (this.db.prepare(`SELECT DISTINCT l.id, d.card FROM links l JOIN documents d ON d.id = l.id WHERE l.kind IN ('CITES_CASE', 'LOWER_COURT') AND l.target IN (${targets.map(() => "?").join(",")})`).all(...targets) as Array<{ id: string; card: string }>)
+      .map((row) => ({ id: row.id, signatures: (JSON.parse(row.card) as CaseLawCard).signatures }));
+  }
+
+  /** Whether the file holds any document. */
+  holdsAny(): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM documents LIMIT 1").get());
+  }
+
+  /** Whether the file holds a document by id. */
+  holdsId(id: string): boolean {
+    return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(id));
+  }
+
+  /** The first ids of a source (a portion to move to its own file). */
+  idsOf(source: string, limit: number): string[] {
+    return (this.db.prepare("SELECT id FROM documents WHERE id >= ? AND id < ? ORDER BY id LIMIT ?").all(`${source}:`, `${source};`, limit) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** The sources of the documents held (by their stored column; a source no longer known included). */
+  heldSources(): string[] {
+    const found: string[] = [];
+    let after = "";
+    // One index probe per source (the id starts with the source), not a scan of every row.
+    for (;;) {
+      const row = this.db.prepare("SELECT id FROM documents WHERE id > ? ORDER BY id LIMIT 1").get(after) as { id: string } | undefined;
+      if (!row) return found;
+      const source = row.id.slice(0, Math.max(0, row.id.indexOf(":")));
+      found.push(source);
+      after = `${source};`;
+    }
+  }
+
+  /** The stored rows of documents, to move them to another file (moveInto). */
+  rows(ids: readonly string[]): CaseLawRows[] {
+    const doc = this.db.prepare("SELECT id, source, source_id, card, text, text_sha256, modified, date, fetched_at FROM documents WHERE id = ?");
+    const signatures = this.db.prepare("SELECT signature FROM signatures WHERE id = ?");
+    const links = this.db.prepare("SELECT kind, target, label FROM links WHERE id = ?");
+    const provisions = this.db.prepare("SELECT key, act, kind, own, change FROM provisions WHERE id = ?");
+    const done = this.db.prepare("SELECT 1 FROM provisions_done WHERE id = ?");
+    const votes = this.db.prepare("SELECT publication, act FROM publication_votes WHERE id = ?");
+    const out: CaseLawRows[] = [];
+    for (const id of ids) {
+      const row = doc.get(id) as CaseLawRows["document"] | undefined;
+      if (!row) continue;
+      out.push({
+        document: { ...row },
+        signatures: (signatures.all(id) as Array<{ signature: string }>).map((item) => item.signature),
+        links: (links.all(id) as CaseLawRows["links"]).map((item) => ({ ...item })),
+        provisions: (provisions.all(id) as CaseLawRows["provisions"]).map((item) => ({ ...item })),
+        indexed: Boolean(done.get(id)),
+        votes: (votes.all(id) as CaseLawRows["votes"]).map((item) => ({ ...item }))
+      });
+    }
+    return out;
+  }
+
+  /** Stores moved rows as they were (a document already held here is kept: it is the newer one). */
+  putRows(rows: readonly CaseLawRows[]): void {
+    const has = this.db.prepare("SELECT 1 FROM documents WHERE id = ?");
+    const doc = this.db.prepare("INSERT INTO documents (id, source, source_id, card, text, text_sha256, modified, date, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    const signature = this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)");
+    const link = this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)");
+    const provision = this.db.prepare("INSERT OR REPLACE INTO provisions (id, key, act, kind, own, change) VALUES (?, ?, ?, ?, ?, ?)");
+    const done = this.db.prepare("INSERT OR IGNORE INTO provisions_done (id) VALUES (?)");
+    const vote = this.db.prepare("INSERT OR REPLACE INTO publication_votes (publication, id, act) VALUES (?, ?, ?)");
+    const facts = this.db.prepare(`INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${SEMANTIC_BASE_SQL} FROM documents WHERE id = ?`);
+    const fts = this.fts ? this.db.prepare("INSERT INTO documents_fts (id, signatures, keywords, summary, text) VALUES (?, ?, ?, ?, ?)") : null;
+    const ftsRow = this.db.prepare("INSERT OR REPLACE INTO fts_rows (id, fts_rowid) VALUES (?, ?)");
+    this.db.exec("BEGIN");
+    try {
+      for (const row of rows) {
+        const d = row.document;
+        if (has.get(d.id)) continue;
+        doc.run(d.id, d.source, d.source_id, d.card, d.text, d.text_sha256, d.modified, d.date, d.fetched_at);
+        for (const item of row.signatures) signature.run(item, d.id);
+        for (const item of row.links) link.run(d.id, item.kind, item.target, item.label);
+        for (const item of row.provisions) provision.run(d.id, item.key, item.act, item.kind, item.own, item.change);
+        if (row.indexed) done.run(d.id);
+        for (const item of row.votes) vote.run(item.publication, d.id, item.act);
+        facts.run(d.id);
+        if (fts) {
+          const card = JSON.parse(d.card) as CaseLawCard;
+          const inserted = fts.run(d.id, (card.signatures ?? []).join(" "), (card.keywords ?? []).join(" "), card.summary ?? "", d.text ?? "");
+          ftsRow.run(d.id, Number(inserted.lastInsertRowid));
+        }
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /**
+   * Deletes moved documents from the old catalogue. Their full-text rows stay (a search joins the
+   * documents, so they are not found): the whole old file is replaced once empty (splitStep).
+   */
+  deleteRows(ids: readonly string[]): void {
+    const deletes = ["signatures", "links", "provisions", "provisions_done", "publication_votes", "doc_facts", "fts_rows", "documents"].map((table) => this.db.prepare(`DELETE FROM ${table} WHERE id = ?`));
+    this.db.exec("BEGIN");
+    try {
+      for (const id of ids) for (const statement of deletes) statement.run(id);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  /** The synchronisation state rows as stored (to carry them to a new catalogue). */
+  stateRows(): Array<{ source: string; cursor: string; updated_at: string }> {
+    return (this.db.prepare("SELECT source, cursor, updated_at FROM sync_state").all() as Array<{ source: string; cursor: string; updated_at: string }>).map((row) => ({ ...row }));
+  }
+
+  putStateRows(rows: ReadonlyArray<{ source: string; cursor: string; updated_at: string }>): void {
+    const put = this.db.prepare("INSERT OR REPLACE INTO sync_state (source, cursor, updated_at) VALUES (?, ?, ?)");
+    for (const row of rows) put.run(row.source, row.cursor, row.updated_at);
+  }
+
+  /** A meta value of the file (case_law_meta). */
+  metaValue(key: string): string | null {
+    return this.meta(key);
+  }
+
+  setMetaValue(key: string, value: string): void {
+    this.setMeta(key, value);
+  }
+
+  /** The candidates for the most cited of a provision line: this file's own most cited (by its links). */
+  provisionStats(key: string, options: ProvisionQuery = {}): ProvisionStats {
+    const { sql, args } = this.provisionWhere(key, options);
+    const base = `FROM provisions p JOIN documents d ON d.id = p.id WHERE ${sql}`;
+    const totals = this.db.prepare(`SELECT COUNT(DISTINCT p.id) AS total, COUNT(DISTINCT CASE WHEN p.own = 1 THEN p.id END) AS own ${base}`).get(...args) as { total: number; own: number };
+    const kinds = this.db.prepare(`SELECT p.kind AS kind, COUNT(DISTINCT p.id) AS n ${base} GROUP BY p.kind`).all(...args) as Array<{ kind: string; n: number }>;
+    const changes = this.db.prepare(`SELECT p.change AS change, COUNT(DISTINCT p.id) AS n ${base} AND p.change <> '' GROUP BY p.change`).all(...args) as Array<{ change: string; n: number }>;
+    const years = this.db.prepare(`SELECT substr(d.date, 1, 4) AS year, COUNT(DISTINCT p.id) AS n ${base} AND d.date IS NOT NULL GROUP BY year`).all(...args) as Array<{ year: string; n: number }>;
+    const courts = this.db.prepare(`SELECT json_extract(d.card, '$.court') AS court, COUNT(DISTINCT p.id) AS n ${base} GROUP BY court`).all(...args) as Array<{ court: string; n: number }>;
+    const cited = this.db.prepare(
+      `SELECT d.id AS id, d.card AS card, (SELECT COUNT(DISTINCT l.id) FROM signatures s JOIN links l ON l.target = s.signature AND l.kind IN ('CITES_CASE', 'LOWER_COURT') WHERE s.id = d.id) AS citedBy
+       FROM documents d WHERE d.id IN (SELECT p.id ${base} AND p.own = 1) AND d.source <> 'SAOS' ORDER BY citedBy DESC, d.date DESC LIMIT 5`
+    ).all(...args) as Array<{ id: string; card: string; citedBy: number }>;
+    return {
+      total: Number(totals.total),
+      own: Number(totals.own),
+      kinds: kinds.map((row) => [row.kind, Number(row.n)] as const),
+      changes: changes.map((row) => [row.change, Number(row.n)] as const),
+      years: years.map((row) => [row.year, Number(row.n)] as const),
+      courts: courts.map((row) => [String(row.court ?? ""), Number(row.n)] as const),
+      cited: cited.map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, citedBy: Number(row.citedBy) }))
+    };
+  }
+
+  /** The ids of held documents citing any of the signatures (to count citations across the files). */
+  citingIds(targets: readonly string[]): string[] {
+    if (!targets.length) return [];
+    return (this.db.prepare(`SELECT DISTINCT id FROM links WHERE kind IN ('CITES_CASE', 'LOWER_COURT') AND target IN (${targets.map(() => "?").join(",")})`).all(...targets) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** Package lines of the file's documents, by id. */
+  *documentLines(sources: readonly CaseLawSource[] | null): Generator<{ id: string; line: string }> {
+    const where = sources ? `WHERE source IN (${sources.map(() => "?").join(",")})` : "";
+    const rows = this.db.prepare(`SELECT id, card, text FROM documents ${where} ORDER BY id`).iterate(...(sources ?? []));
+    const links = this.db.prepare("SELECT kind, target, label FROM links WHERE id = ?");
+    for (const row of rows as Iterable<{ id: string; card: string; text: string | null }>) {
+      yield { id: row.id, line: JSON.stringify({ card: JSON.parse(row.card), text: row.text, links: links.all(row.id) }) };
+    }
+  }
+
+  /** Every synchronisation state held in this file. */
+  states(): Array<{ source: string; cursor: string }> {
+    return this.db.prepare("SELECT source, cursor FROM sync_state").all() as Array<{ source: string; cursor: string }>;
   }
 
 
@@ -748,17 +877,585 @@ export class CaseLawDatabase {
 
   /** Any JSON state of a source's synchronisation (its cursor), saved after every unit of work. */
   state<T>(source: string): T | null {
+    if (this.stateOwner) return this.stateOwner.state<T>(source);
     const row = this.db.prepare("SELECT cursor FROM sync_state WHERE source = ?").get(source) as { cursor: string } | undefined;
     return row ? (JSON.parse(row.cursor) as T) : null;
   }
 
   saveState(source: string, state: unknown): void {
+    if (this.stateOwner) return this.stateOwner.saveState(source, state);
     this.db.prepare("INSERT OR REPLACE INTO sync_state (source, cursor, updated_at) VALUES (?, ?, ?)").run(source, JSON.stringify(state), new Date().toISOString());
   }
 
   cursor(source: CaseLawSource): SyncCursor | null {
+    if (this.stateOwner) return this.stateOwner.cursor(source);
     const row = this.db.prepare("SELECT cursor FROM sync_state WHERE source = ?").get(source) as { cursor: string } | undefined;
     return row ? (JSON.parse(row.cursor) as SyncCursor) : null;
+  }
+
+  saveCursor(source: CaseLawSource, cursor: SyncCursor): void {
+    if (this.stateOwner) return this.stateOwner.saveCursor(source, cursor);
+    this.db.prepare("INSERT OR REPLACE INTO sync_state (source, cursor, updated_at) VALUES (?, ?, ?)").run(source, JSON.stringify(cursor), new Date().toISOString());
+  }
+}
+
+// ── The database split by kind of document (user 2026-12-15: "podział bazy orzecznictwa i
+// interpretacji"): one file of 2.2 million documents made every count, list and reset of the
+// whole slow (os error 10060). Each kind is its own SQLite file; the catalogue (case-law.sqlite)
+// keeps the synchronisation state and, until they are moved in portions (splitStep), the
+// documents stored before the split. A read asks only the files of the sources it wants.
+
+export type CaseLawRows = {
+  document: { id: string; source: string; source_id: string; card: string; text: string | null; text_sha256: string | null; modified: string | null; date: string | null; fetched_at: string };
+  signatures: string[];
+  links: Array<{ kind: string; target: string; label: string | null }>;
+  provisions: Array<{ key: string; act: string; kind: string; own: number; change: string }>;
+  indexed: boolean;
+  votes: Array<{ publication: string; act: string }>;
+};
+
+export type ProvisionStats = {
+  total: number;
+  own: number;
+  kinds: Array<readonly [string, number]>;
+  changes: Array<readonly [string, number]>;
+  years: Array<readonly [string, number]>;
+  courts: Array<readonly [string, number]>;
+  cited: Array<{ card: CaseLawCard; citedBy: number }>;
+};
+
+export type CaseLawGroup = "orzeczenia" | "interpretacje" | "prawo-miejscowe" | "organy" | "sejm";
+
+/** The file of each kind of document. */
+export const CASE_LAW_GROUPS: Record<CaseLawGroup, readonly CaseLawSource[]> = {
+  orzeczenia: ["SN", "TK", "CBOSA", "SP", "SAOS", "KIO", "WSD", "OSD", "NIL", "PRAWMI"],
+  interpretacje: ["EUREKA", "ZUS", "KNF", "RF"],
+  "prawo-miejscowe": ["DZU"],
+  organy: ["UODO", "UOKIK", "UKE", "URE", "RIO", "KRRIT", "RPO"],
+  sejm: ["SEJM"]
+};
+
+export const CASE_LAW_CATALOG_FILE = "case-law.sqlite";
+
+export function caseLawGroupOf(source: string): CaseLawGroup {
+  for (const [group, sources] of Object.entries(CASE_LAW_GROUPS) as Array<[CaseLawGroup, readonly CaseLawSource[]]>) {
+    if (sources.includes(source as CaseLawSource)) return group;
+  }
+  return "orzeczenia";
+}
+
+export const caseLawGroupFile = (group: CaseLawGroup): string => `case-law-${group}.sqlite`;
+
+/** The database's files in a directory that exist (the catalogue first). */
+export function caseLawFiles(directory: string): string[] {
+  return [CASE_LAW_CATALOG_FILE, ...(Object.keys(CASE_LAW_GROUPS) as CaseLawGroup[]).map(caseLawGroupFile)]
+    .map((name) => path.join(directory, name))
+    .filter((file) => fs.existsSync(file));
+}
+
+/** Whether a directory holds the database (any of its files). */
+export const hasCaseLawDatabase = (directory: string): boolean => caseLawFiles(directory).length > 0;
+
+/** Rows of several files, each sorted by id, as one sequence sorted by id. */
+export function* mergedById<T extends { id: string }>(sources: Iterable<T>[]): Generator<T> {
+  const iterators = sources.map((source) => source[Symbol.iterator]());
+  const heads = iterators.map((iterator) => iterator.next());
+  try {
+    for (;;) {
+      let best = -1;
+      for (let index = 0; index < heads.length; index += 1) {
+        const head = heads[index]!;
+        if (head.done) continue;
+        if (best < 0 || head.value.id < (heads[best]!.value as T).id) best = index;
+      }
+      if (best < 0) return;
+      yield heads[best]!.value as T;
+      heads[best] = iterators[best]!.next();
+    }
+  } finally {
+    for (const iterator of iterators) iterator.return?.();
+  }
+}
+
+/** Rows of every file of the database in a directory, by id (the query orders by id), read-only. */
+export function* readCaseLawRows<T extends { id: string }>(directory: string, sql: string, ...params: Array<string | number>): Generator<T> {
+  const dbs = caseLawFiles(directory).map((file) => new DatabaseSync(file, { readOnly: true }));
+  try {
+    yield* mergedById(dbs.map((db) => db.prepare(sql).iterate(...params) as Iterable<T>));
+  } finally {
+    for (const db of dbs) db.close();
+  }
+}
+
+/** The number of documents in every file of the database in a directory. */
+export function caseLawDocumentTotal(directory: string): number {
+  let total = 0;
+  for (const file of caseLawFiles(directory)) {
+    const db = new DatabaseSync(file, { readOnly: true });
+    try {
+      total += Number((db.prepare("SELECT COUNT(*) AS n FROM documents").get() as { n: number }).n);
+    } finally {
+      db.close();
+    }
+  }
+  return total;
+}
+
+const byDateDesc = (a: CaseLawCard, b: CaseLawCard): number => (b.date ?? "").localeCompare(a.date ?? "") || a.id.localeCompare(b.id);
+
+export type SplitStatus = { done: boolean; remaining: number; blocked: { source: string; neededBytes: number; freeBytes: number } | null };
+
+const freeBytes = (directory: string): number | null => {
+  try {
+    const stats = fs.statfsSync(directory);
+    return Number(stats.bavail) * Number(stats.bsize);
+  } catch {
+    return null;
+  }
+};
+
+export class CaseLawDatabase {
+  static readonly SEMANTIC_BASE_SQL = SEMANTIC_BASE_SQL;
+  private catalog: CaseLawFile;
+  private readonly parts = new Map<CaseLawGroup, CaseLawFile>();
+  /** Whether the catalogue still holds documents stored before the split. */
+  private legacy: boolean;
+  private bytesPerDocument: number | null = null;
+  private blocked: SplitStatus["blocked"] = null;
+  private splitQueue: Array<{ source: string; n: number }> | null = null;
+  private remaining: number | null = null;
+  /** Readings that span awaits (passages, exportLines) still open. */
+  private reading = 0;
+  readonly fts: boolean;
+
+  constructor(readonly directory: string = defaultCaseLawDbDir()) {
+    // A replacement of the catalogue cut short (replaceCatalog): the new one is used when the old
+    // one is gone, else it is made again.
+    const next = path.join(directory, `${CASE_LAW_CATALOG_FILE}.next`);
+    if (fs.existsSync(next)) {
+      if (fs.existsSync(path.join(directory, CASE_LAW_CATALOG_FILE))) fs.rmSync(next, { force: true });
+      else fs.renameSync(next, path.join(directory, CASE_LAW_CATALOG_FILE));
+    }
+    fs.mkdirSync(directory, { recursive: true });
+    this.catalog = new CaseLawFile(path.join(directory, CASE_LAW_CATALOG_FILE));
+    this.catalog.actResolver = (publication) => this.publicationAct(publication);
+    this.fts = this.catalog.fts;
+    for (const group of Object.keys(CASE_LAW_GROUPS) as CaseLawGroup[]) {
+      if (fs.existsSync(path.join(directory, caseLawGroupFile(group)))) this.part(group);
+    }
+    this.legacy = this.catalog.holdsAny();
+  }
+
+  private part(group: CaseLawGroup): CaseLawFile {
+    let file = this.parts.get(group);
+    if (!file) {
+      file = new CaseLawFile(path.join(this.directory, caseLawGroupFile(group)));
+      file.stateOwner = this.catalog;
+      file.actResolver = (publication) => this.publicationAct(publication);
+      this.parts.set(group, file);
+    }
+    return file;
+  }
+
+  /** The files holding documents (of the given sources; every one without them). */
+  private files(sources?: readonly string[] | null): CaseLawFile[] {
+    const groups = sources?.length ? new Set(sources.map(caseLawGroupOf)) : null;
+    const parts = [...this.parts.entries()].filter(([group]) => !groups || groups.has(group)).map(([, file]) => file);
+    return this.legacy ? [this.catalog, ...parts] : parts;
+  }
+
+  private holder(id: string): CaseLawFile | null {
+    const own = this.parts.get(caseLawGroupOf(id.slice(0, Math.max(0, id.indexOf(":")))));
+    if (own?.holdsId(id)) return own;
+    if (this.legacy && this.catalog.holdsId(id)) return this.catalog;
+    return null;
+  }
+
+  private closed = false;
+
+  close(): void {
+    this.closed = true;
+    this.catalog.close();
+    for (const file of this.parts.values()) file.close();
+  }
+
+  upsert(card: Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">, text: string | null, links: CaseLawLink[], fetchedAt = new Date().toISOString()): boolean {
+    const id = `${card.source}:${card.sourceId}`;
+    // A document stored before the split moves to its file first: the version check compares with it.
+    if (this.legacy && this.catalog.holdsId(id)) {
+      this.move(caseLawGroupOf(card.source), [id]);
+      if (this.remaining !== null) this.remaining -= 1;
+    }
+    return this.part(caseLawGroupOf(card.source)).upsert(card, text, links, fetchedAt);
+  }
+
+  private move(group: CaseLawGroup, ids: readonly string[]): void {
+    const rows = this.catalog.rows(ids);
+    this.part(group).putRows(rows);
+    this.catalog.deleteRows(ids);
+  }
+
+  /**
+   * Moves a portion of the documents stored before the split to their files (smallest source
+   * first, so that the sources split even when the disk lacks room for the largest); returns
+   * whether any remain. The old file gives its space back only once empty (VACUUM): until then
+   * the disk holds the moved documents twice, so a source is moved only when the disk has room.
+   */
+  splitStep(limit = 200): boolean {
+    if (!this.legacy || this.closed) return false;
+    // The order is counted once: counting the old file's sources at every portion read millions of index entries.
+    this.splitQueue ??= this.catalog.heldSources().map((source) => ({ source, n: this.catalog.count(source as CaseLawSource) })).sort((a, b) => a.n - b.n);
+    while (this.splitQueue.length) {
+      const next = this.splitQueue[0]!;
+      const ids = this.catalog.idsOf(next.source, limit);
+      if (!ids.length) {
+        this.splitQueue.shift();
+        continue;
+      }
+      if (this.catalog.metaValue("split_source") !== next.source) {
+        this.bytesPerDocument ??= fs.statSync(path.join(this.directory, CASE_LAW_CATALOG_FILE)).size / Math.max(1, this.splitQueue.reduce((sum, item) => sum + item.n, 0));
+        const needed = Math.ceil(next.n * this.bytesPerDocument * 1.2);
+        const free = freeBytes(this.directory);
+        if (free !== null && free < needed) {
+          this.blocked = { source: next.source, neededBytes: needed, freeBytes: free };
+          return true;
+        }
+        this.catalog.setMetaValue("split_source", next.source);
+      }
+      this.blocked = null;
+      this.move(caseLawGroupOf(next.source), ids);
+      if (this.remaining !== null) this.remaining = Math.max(0, this.remaining - ids.length);
+      return true;
+    }
+    // Every source moved: a document left (a source read meanwhile by an older copy) starts the order again.
+    this.splitQueue = null;
+    // A reading still open on the old file (search by meaning, a package being exported) ends first.
+    if (this.catalog.holdsAny() || this.reading > 0) return true;
+    this.replaceCatalog();
+    this.legacy = false;
+    this.blocked = null;
+    this.remaining = 0;
+    return false;
+  }
+
+  /**
+   * The emptied old catalogue is replaced by a new one holding only the synchronisation state:
+   * dropping its tables or VACUUM read the gigabytes the documents left, for minutes, while the
+   * runtime answered nothing. Another process holding the old file open (Windows refuses to delete
+   * it) keeps it until the next attempt.
+   */
+  private replaceCatalog(): void {
+    const target = path.join(this.directory, CASE_LAW_CATALOG_FILE);
+    const next = `${target}.next`;
+    fs.rmSync(next, { force: true });
+    const fresh = new CaseLawFile(next);
+    fresh.putStateRows(this.catalog.stateRows());
+    fresh.close();
+    this.catalog.close();
+    try {
+      for (const suffix of ["-wal", "-shm", ""]) fs.rmSync(`${target}${suffix}`, { force: true });
+      fs.renameSync(next, target);
+    } finally {
+      // The old file when it could not be deleted, else the new one.
+      this.catalog = new CaseLawFile(fs.existsSync(target) ? target : next);
+      this.catalog.actResolver = (publication) => this.publicationAct(publication);
+      for (const part of this.parts.values()) part.stateOwner = this.catalog;
+    }
+  }
+
+  /** Whether documents stored before the split remain to be moved. */
+  splitPending(): boolean {
+    return this.legacy && !this.closed;
+  }
+
+  /** Whether the move waits for room on the disk (cheap: no counting). */
+  splitBlocked(): boolean {
+    return this.blocked !== null;
+  }
+
+  splitStatus(): SplitStatus {
+    if (!this.legacy || this.closed) return { done: true, remaining: 0, blocked: null };
+    this.remaining ??= this.catalog.count();
+    return { done: false, remaining: this.remaining, blocked: this.blocked };
+  }
+
+  bySignature(signature: string): Array<{ card: CaseLawCard; text: string | null }> {
+    const seen = new Set<string>();
+    return this.files().flatMap((file) => file.bySignature(signature)).filter((item) => !seen.has(item.card.id) && seen.add(item.card.id));
+  }
+
+  /** What a document cites, and which held documents cite it (by any of its signatures). */
+  related(id: string): { cites: CaseLawLink[]; citedBy: Array<{ id: string; signatures: string[] }> } {
+    const own = this.holder(id)?.linksOf(id) ?? null;
+    if (!own) return { cites: [], citedBy: [] };
+    const seen = new Set<string>();
+    const citedBy = own.signatures.length ? this.files().flatMap((file) => file.citing(own.signatures)).filter((item) => !seen.has(item.id) && seen.add(item.id)) : [];
+    return { cites: own.cites, citedBy };
+  }
+
+  withPhrase(phrase: string, sources: readonly CaseLawSource[], limit = 20): Array<{ card: CaseLawCard; text: string | null }> {
+    const out: Array<{ card: CaseLawCard; text: string | null }> = [];
+    for (const file of this.files(sources)) {
+      if (out.length >= limit) break;
+      out.push(...file.withPhrase(phrase, sources, limit - out.length));
+    }
+    return out;
+  }
+
+  /**
+   * Search by words fused with search by meaning (ids ranked by the semantic index, best first):
+   * Reciprocal Rank Fusion, score = sum of 1 / (60 + rank) over both lists (Cormack, Clarke and
+   * Buettcher 2009; the default of Elasticsearch and OpenSearch hybrid search). Without semantic ids
+   * it is the search by words.
+   */
+  searchHybrid(query: string, limit = 20, semanticIds: readonly string[] = [], filters: SearchFilters = {}): CaseLawCard[] {
+    const skip = Math.max(0, Math.floor(filters.offset ?? 0));
+    if (!semanticIds.length) return this.search(query, limit, filters);
+    const lexical = this.search(query, Math.max(limit + skip, 50), { ...filters, offset: 0 });
+    const score = new Map<string, number>();
+    lexical.forEach((card, rank) => score.set(card.id, (score.get(card.id) ?? 0) + 1 / (60 + rank + 1)));
+    semanticIds.forEach((id, rank) => score.set(id, (score.get(id) ?? 0) + 1 / (60 + rank + 1)));
+    const byId = new Map<string, CaseLawCard>(lexical.map((card) => [card.id, { ...card, match: "all_words" }]));
+    let missing = semanticIds.filter((id) => !byId.has(id));
+    // Excluded words apply to the cards found by meaning too (before, such a card came back with the word).
+    const excluded = (filters.exclude ?? []).map((term) => term.normalize("NFKC").replace(/["*^():\s]/gu, "")).filter((term) => term.length > 1);
+    if (missing.length && excluded.length) {
+      const hit = new Set(this.files().flatMap((file) => file.holdingAny(excluded, missing)));
+      missing = missing.filter((id) => !hit.has(id));
+    }
+    for (const card of this.files().flatMap((file) => file.cards(missing))) byId.set(card.id, { ...card, match: "by_meaning" });
+    // The cards found by meaning pass the same filters (the semantic index does not know them).
+    const passes = (card: CaseLawCard): boolean =>
+      (!filters.sources?.length || filters.sources.includes(card.source)) &&
+      (!filters.from || (card.date ?? "") >= filters.from) &&
+      (!filters.to || (card.date !== null && card.date <= filters.to)) &&
+      (!filters.kind || (card.kind ?? "").toLocaleLowerCase("pl").includes(filters.kind.toLocaleLowerCase("pl")));
+    const ranked = [...score.entries()].sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(id)).filter((card): card is CaseLawCard => Boolean(card) && passes(card!));
+    if (filters.newest) ranked.sort(byDateDesc);
+    return ranked.slice(skip, skip + limit);
+  }
+
+  /**
+   * Full-text search over the files of the wanted sources: each file's first hits (to the page's
+   * end), merged by rank (BM25) or, for the newest, by date.
+   */
+  search(query: string, limit = 20, filters: SearchFilters = {}): CaseLawCard[] {
+    const offset = Math.max(0, Math.floor(filters.offset ?? 0));
+    const files = this.files(filters.sources);
+    if (files.length === 1) return files[0]!.searchRanked(query, limit, filters).map((item) => item.card);
+    const hits = files.flatMap((file) => file.searchRanked(query, limit + offset, { ...filters, offset: 0 }));
+    hits.sort(filters.newest ? (a, b) => byDateDesc(a.card, b.card) : (a, b) => a.rank - b.rank || a.card.id.localeCompare(b.card.id));
+    return hits.slice(offset, offset + limit).map((item) => item.card);
+  }
+
+  texts(ids: readonly string[]): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const file of this.files()) for (const [id, text] of file.texts(ids)) out.set(id, text);
+    return out;
+  }
+
+  factsReady(): boolean {
+    return [this.catalog, ...this.parts.values()].every((file) => file.factsReady());
+  }
+
+  backfillFacts(limit = 2_000): boolean {
+    const file = [this.catalog, ...this.parts.values()].find((item) => !item.factsReady());
+    if (!file) return false;
+    file.backfillFacts(limit);
+    return !this.factsReady();
+  }
+
+  semanticBaseIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const file of this.files(["SN", "TK", "CBOSA"])) for (const id of file.semanticBaseIds()) ids.add(id);
+    return ids;
+  }
+
+  semanticCount(scope: "BASE" | "FULL" = "BASE"): number {
+    return this.files(scope === "BASE" ? ["SN", "TK", "CBOSA"] : null).reduce((sum, file) => sum + file.semanticCount(scope), 0);
+  }
+
+  *passages(after = "", scope: "BASE" | "FULL" = "FULL"): Generator<{ id: string; passage: string }> {
+    this.reading += 1;
+    try {
+      yield* mergedById(this.files(scope === "BASE" ? ["SN", "TK", "CBOSA"] : null).map((file) => file.passages(after, scope)));
+    } finally {
+      this.reading -= 1;
+    }
+  }
+
+  withProvision(provision: string, options: { sources?: readonly CaseLawSource[]; from?: string; to?: string; limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
+    const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+    return this.files(options.sources).flatMap((file) => file.withProvision(provision, options)).sort((a, b) => byDateDesc(a.card, b.card)).slice(0, limit);
+  }
+
+  /** The act of a publication by the votes of every file (most votes, two at least); else its known act. */
+  publicationAct(publication: string): string | null {
+    const votes = new Map<string, number>();
+    for (const file of [this.catalog, ...this.parts.values()]) for (const row of file.publicationVotes(publication)) votes.set(row.act, (votes.get(row.act) ?? 0) + row.n);
+    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] >= 2 ? best[0] : publishedAs(publication);
+  }
+
+  relinkPublications(): number {
+    return this.files().reduce((sum, file) => sum + file.relinkPublications(), 0);
+  }
+
+  backfillProvisions(limit = 500): { indexed: number; remaining: boolean } {
+    for (const file of this.files()) {
+      if (file.provisionsIndexed()) continue;
+      const result = file.backfillProvisions(limit);
+      if (result.indexed || result.remaining) return { indexed: result.indexed, remaining: true };
+    }
+    return { indexed: 0, remaining: false };
+  }
+
+  provisionsIndexed(): boolean {
+    return this.files().every((file) => file.provisionsIndexed());
+  }
+
+  byProvision(key: string, options: ProvisionQuery & { limit?: number } = {}): Array<{ card: CaseLawCard; text: string | null }> {
+    const limit = Math.max(1, Math.min(200, options.limit ?? 60));
+    return this.files(options.sources).flatMap((file) => file.byProvision(key, options)).sort((a, b) => byDateDesc(a.card, b.card)).slice(0, limit);
+  }
+
+  /**
+   * The line of decisions on a provision, from the index alone: how many name it and in the court's
+   * own text, by kind of reference, by year and by court, and those most cited by other held decisions.
+   */
+  provisionLine(key: string, options: ProvisionQuery = {}): ProvisionLine {
+    const files = this.files(options.sources);
+    const stats = files.map((file) => file.provisionStats(key, options));
+    const sum = (pick: (item: ProvisionStats) => Array<readonly [string, number]>): Map<string, number> => {
+      const out = new Map<string, number>();
+      for (const item of stats) for (const [name, n] of pick(item)) out.set(name, (out.get(name) ?? 0) + n);
+      return out;
+    };
+    // The citations of a candidate are counted in every file (an interpretation cites an NSA ruling).
+    const all = this.files();
+    const cited = stats.flatMap((item) => item.cited).map((item) => {
+      const targets = item.card.signatures.map(normalizeSignature);
+      const citing = new Set(all.flatMap((file) => file.citingIds(targets)));
+      return { card: item.card, citedBy: citing.size };
+    });
+    cited.sort((a, b) => b.citedBy - a.citedBy || byDateDesc(a.card, b.card));
+    return {
+      total: stats.reduce((n, item) => n + item.total, 0),
+      inCourtsOwnText: stats.reduce((n, item) => n + item.own, 0),
+      byKind: Object.fromEntries(sum((item) => item.kinds)),
+      byChange: Object.fromEntries(sum((item) => item.changes)),
+      byYear: Object.fromEntries([...sum((item) => item.years).entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 15)),
+      byCourt: [...sum((item) => item.courts).entries()].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([court, decisions]) => ({ court, decisions })),
+      mostCited: cited.slice(0, 5).map(({ card, citedBy }) => ({ signature: card.signatures[0] ?? "", court: card.court, date: card.date, cardUrl: card.url, citedBy }))
+    };
+  }
+
+  count(source?: CaseLawSource): number {
+    return this.files(source ? [source] : null).reduce((sum, file) => sum + file.count(source), 0);
+  }
+
+  courts(source: CaseLawSource): Array<{ court: string; documents: number }> {
+    const out = new Map<string, number>();
+    for (const file of this.files([source])) for (const row of file.courts(source)) out.set(row.court, (out.get(row.court) ?? 0) + row.documents);
+    return [...out.entries()].map(([court, documents]) => ({ court, documents })).sort((a, b) => b.documents - a.documents);
+  }
+
+  list(source: CaseLawSource, court: string | null, offset: number, limit: number): { total: number; cards: CaseLawCard[] } {
+    const files = this.files([source]).filter((file) => file.count(source) > 0);
+    if (!files.length) return { total: 0, cards: [] };
+    if (files.length === 1) return files[0]!.list(source, court, offset, limit);
+    const pages = files.map((file) => file.list(source, court, 0, offset + limit));
+    return { total: pages.reduce((n, page) => n + page.total, 0), cards: pages.flatMap((page) => page.cards).sort(byDateDesc).slice(offset, offset + limit) };
+  }
+
+  /**
+   * Removes a source's documents from every file, and its synchronisation state: the next build
+   * starts from the beginning. Returns the number of documents removed.
+   */
+  resetSource(source: CaseLawSource): number {
+    let removed = 0;
+    for (const file of this.files([source])) if (file !== this.catalog) removed += file.resetSource(source);
+    // The catalogue: its documents of the source (before the split) and the source's state.
+    removed += this.catalog.resetSource(source);
+    // Counted again; an emptied old file is given back by splitStep.
+    this.remaining = null;
+    return removed;
+  }
+
+  removeDocument(id: string): boolean {
+    const holder = this.holder(id);
+    if (holder === this.catalog) this.remaining = null;
+    return holder?.removeDocument(id) ?? false;
+  }
+
+  has(source: CaseLawSource, sourceId: string): boolean {
+    return this.files([source]).some((file) => file.has(source, sourceId));
+  }
+
+  holds(source: CaseLawSource, sourceId: string): boolean {
+    return this.files([source]).some((file) => file.holds(source, sourceId));
+  }
+
+  heldCopy(id: string): { card: CaseLawCard; text: string | null } | null {
+    for (const file of this.files()) {
+      const copy = file.heldCopy(id);
+      if (copy) return copy;
+    }
+    return null;
+  }
+
+  secondaryCount(source: CaseLawSource): number {
+    return this.files([source]).reduce((sum, file) => sum + file.secondaryCount(source), 0);
+  }
+
+  copies(source: CaseLawSource): number {
+    return this.files([source]).reduce((sum, file) => sum + file.copies(source), 0);
+  }
+
+  duplicateOf(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, secondaryOrigin = false): string | null {
+    for (const file of this.files()) {
+      const found = file.duplicateOf(source, signatures, date, kind, text, secondaryOrigin);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  sameDocument(kept: string, keptText: string | null, other: string, otherText: string | null): boolean {
+    return this.catalog.sameDocument(kept, keptText, other, otherText);
+  }
+
+  dropSecondary(signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, kept = "(urzędowy)"): number {
+    return this.files().reduce((sum, file) => sum + file.dropSecondary(signatures, date, kind, text, kept), 0);
+  }
+
+  otherCopies(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, kept = `${source}:(nowy)`): string[] {
+    return [...new Set(this.files().flatMap((file) => file.otherCopies(source, signatures, date, kind, text, kept)))];
+  }
+
+  dropOtherCopies(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null, text: string | null, kept: string): number {
+    return this.files().reduce((sum, file) => sum + file.dropOtherCopies(source, signatures, date, kind, text, kept), 0);
+  }
+
+  state<T>(source: string): T | null {
+    return this.catalog.state<T>(source);
+  }
+
+  saveState(source: string, state: unknown): void {
+    this.catalog.saveState(source, state);
+  }
+
+  cursor(source: CaseLawSource): SyncCursor | null {
+    return this.catalog.cursor(source);
+  }
+
+  saveCursor(source: CaseLawSource, cursor: SyncCursor): void {
+    this.catalog.saveCursor(source, cursor);
+  }
+
+  documentCounts(sources: readonly CaseLawSource[] | null = null): Record<string, number> {
+    return sources?.length
+      ? Object.fromEntries(sources.map((source) => [source, this.count(source)]))
+      : Object.fromEntries(CASE_LAW_SOURCES.map((source) => [source, this.count(source)] as const).filter(([, n]) => n > 0));
   }
 
   /**
@@ -767,23 +1464,16 @@ export class CaseLawDatabase {
    * with its card (the source it came from), text and links, then each source's synchronisation
    * state, so the next run there continues where this one stopped. Only the given sources.
    */
-  documentCounts(sources: readonly CaseLawSource[] | null = null): Record<string, number> {
-    return sources?.length
-      ? Object.fromEntries(sources.map((source) => [source, this.count(source)]))
-      : Object.fromEntries(CASE_LAW_SOURCES.map((source) => [source, this.count(source)] as const).filter(([, n]) => n > 0));
-  }
-
   *exportLines(sources: readonly CaseLawSource[] | null = null, withManifest = true): Generator<string> {
     const wanted = sources?.length ? sources : null;
     if (withManifest) yield caseLawPackageManifest(this.documentCounts(wanted));
-    const where = wanted ? `WHERE source IN (${wanted.map(() => "?").join(",")})` : "";
-    const rows = this.db.prepare(`SELECT id, card, text FROM documents ${where} ORDER BY id`).iterate(...(wanted ?? []));
-    const links = this.db.prepare("SELECT kind, target, label FROM links WHERE id = ?");
-    for (const row of rows as Iterable<{ id: string; card: string; text: string | null }>) {
-      yield JSON.stringify({ card: JSON.parse(row.card), text: row.text, links: links.all(row.id) });
+    this.reading += 1;
+    try {
+      for (const item of mergedById(this.files(wanted).map((file) => file.documentLines(wanted)))) yield item.line;
+    } finally {
+      this.reading -= 1;
     }
-    const states = this.db.prepare("SELECT source, cursor FROM sync_state").all() as Array<{ source: string; cursor: string }>;
-    for (const state of states) {
+    for (const state of this.catalog.states()) {
       const source = state.source.split(":")[0]!;
       if (!wanted || wanted.includes(source as CaseLawSource)) yield JSON.stringify({ state: state.source, cursor: JSON.parse(state.cursor) });
     }
@@ -829,10 +1519,6 @@ export class CaseLawDatabase {
       result.imported += 1;
       result.sources[card.source] = (result.sources[card.source] ?? 0) + 1;
     } else result.skipped += 1;
-  }
-
-  saveCursor(source: CaseLawSource, cursor: SyncCursor): void {
-    this.db.prepare("INSERT OR REPLACE INTO sync_state (source, cursor, updated_at) VALUES (?, ?, ?)").run(source, JSON.stringify(cursor), new Date().toISOString());
   }
 }
 
@@ -990,14 +1676,45 @@ let shared: CaseLawDatabase | null | undefined;
 export function sharedCaseLawDatabase(): CaseLawDatabase | null {
   if (shared !== undefined) return shared;
   const directory = defaultCaseLawDbDir();
-  shared = process.env.VITEST || !fs.existsSync(path.join(directory, "case-law.sqlite")) ? null : new CaseLawDatabase(directory);
+  shared = process.env.VITEST || !hasCaseLawDatabase(directory) ? null : new CaseLawDatabase(directory);
   return shared;
 }
 
 /** The synchronisation's database becomes the installation's shared one. */
 export function setSharedCaseLawDatabase(database: CaseLawDatabase | null): void {
   shared = database;
-  if (database) fillFacts(database);
+  if (database) {
+    fillFacts(database);
+    splitInBackground(database);
+  }
+}
+
+const splitting = new WeakSet<CaseLawDatabase>();
+
+/**
+ * Moves the documents stored before the split to their files (splitStep) in slices of at most
+ * ~250 ms, so requests are answered in between; when the disk lacks room it tries again later.
+ */
+export function splitInBackground(database: CaseLawDatabase, sliceMs = 250, pauseMs = 50, retryMs = 600_000): void {
+  if (splitting.has(database) || !database.splitPending()) return;
+  splitting.add(database);
+  const step = () => {
+    let more = false;
+    let wait = pauseMs;
+    try {
+      const started = Date.now();
+      do more = database.splitStep(200);
+      while (more && !database.splitBlocked() && Date.now() - started < sliceMs);
+      if (database.splitBlocked()) wait = retryMs;
+    } catch {
+      // A busy file or a statement still open (VACUUM): the next slice tries again.
+      more = database.splitPending();
+      wait = 60_000;
+    }
+    if (more) setTimeout(step, wait).unref?.();
+    else splitting.delete(database);
+  };
+  setTimeout(step, 0).unref?.();
 }
 
 const filling = new WeakSet<CaseLawDatabase>();

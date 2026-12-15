@@ -1042,6 +1042,13 @@
   font-size: var(--lx-text-caption);
 }
 
+.chat-case-file-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--lx-space-1-5);
+  margin: var(--lx-space-1) 0;
+}
+
 .chat-case-file-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

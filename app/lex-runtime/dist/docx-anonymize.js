@@ -58,12 +58,26 @@ function defaultWorkerPath() {
     const here = path.dirname(fileURLToPath(import.meta.url));
     return path.resolve(here, "../../storage/office_extract_worker.py");
 }
+export const OFFICE_ANONYMIZED_TYPES = {
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    odt: "application/vnd.oasis.opendocument.text",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    xlsm: "application/vnd.ms-excel.sheet.macroenabled.12",
+    doc: "application/msword"
+};
 export async function anonymizeDocx(data, plan, options = {}) {
+    return anonymizeOffice(OFFICE_ANONYMIZED_TYPES.docx, { data: Buffer.from(data).toString("base64"), ...plan }, options);
+}
+/**
+ * The anonymized copy of an office file by the worker: .docx by the alignment of the text (format
+ * kept), .odt/.xlsx/.xlsm by the values in every XML part, .doc as a .docx of the anonymized text.
+ */
+export async function anonymizeOffice(mediaType, request, options = {}) {
     const python = options.python ?? process.env.LEX_STORAGE_PYTHON ?? "python3";
     const worker = options.workerPath ?? process.env.LEX_OFFICE_EXTRACT_WORKER ?? defaultWorkerPath();
-    const input = Buffer.from(JSON.stringify({ data: Buffer.from(data).toString("base64"), ...plan }), "utf8");
+    const input = Buffer.from(JSON.stringify(request), "utf8");
     const output = await new Promise((resolve, reject) => {
-        const child = spawn(python, ["-X", "utf8", worker, "--media-type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "--anonymize"], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+        const child = spawn(python, ["-X", "utf8", worker, "--media-type", mediaType, "--anonymize"], { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
         const chunks = [];
         let stderr = "";
         const timer = setTimeout(() => {
@@ -83,7 +97,7 @@ export async function anonymizeDocx(data, plan, options = {}) {
             if (code === 0)
                 resolve(Buffer.concat(chunks));
             else
-                reject(new Error(/(?:DOCX_ANONYMIZED|OFFICE_DOCUMENT)_[A-Z_]+(?::[\w/.\-]+)?/u.exec(stderr)?.[0] ?? `DOCX_ANONYMIZED_FAILED:${code}`));
+                reject(new Error(/(?:DOCX_ANONYMIZED|OFFICE_ANONYMIZED|OFFICE_DOCUMENT)_[A-Z_]+(?::[\w/.\-]+)?/u.exec(stderr)?.[0] ?? `DOCX_ANONYMIZED_FAILED:${code}`));
         });
         // EPIPE of a worker that exited early: its exit code rejects; unhandled, it stopped the runtime.
         child.stdin.on("error", () => undefined);
@@ -92,4 +106,14 @@ export async function anonymizeDocx(data, plan, options = {}) {
     input.fill(0);
     const parsed = JSON.parse(output.toString("utf8"));
     return { data: Buffer.from(parsed.data, "base64"), warnings: parsed.warnings };
+}
+/** Which anonymized office copy a stored file gets, by its media type or extension; null: none. */
+export function officeAnonymizedKind(mediaType, filename) {
+    const type = mediaType.split(";")[0].trim().toLowerCase();
+    for (const [kind, known] of Object.entries(OFFICE_ANONYMIZED_TYPES)) {
+        if (type === known)
+            return kind;
+    }
+    const extension = /\.([a-z]+)$/i.exec(filename)?.[1]?.toLowerCase() ?? "";
+    return extension in OFFICE_ANONYMIZED_TYPES ? extension : null;
 }

@@ -482,6 +482,8 @@ export interface DocumentService {
   anonymizedVersion?(documentId: string): AnonymizedVersion;
   protectedTextVersion?(documentId: string): AnonymizedVersion;
   anonymizedDocxPlan?(documentId: string): DocxAnonymizationPlan;
+  /** The values with their tokens (each form of a name) and, for one page, the anonymized text: other office formats. */
+  anonymizedOfficePlan?(documentId: string): { expected: string | null; values: Array<[string, string]> };
   addProtection?(
     documentId: string,
     text: string,
@@ -2093,6 +2095,20 @@ implements DocumentService {
       source,
       expected,
       replacements: alignProtected(source, expected, surfaces),
+      values: vault.snapshot().tokens.flatMap((item) => surfaces(item.token).map((value): [string, string] => [value, item.token]))
+    };
+  }
+
+  anonymizedOfficePlan(documentId: string): { expected: string | null; values: Array<[string, string]> } {
+    const record = this.editableRecord(documentId);
+    const vault = record.vault;
+    const surfaces = (token: string): string[] => {
+      const entity = vault.entity(token);
+      const value = vault.hasToken(token) ? vault.restore(token, null).text : "";
+      return [...new Set([value, ...(entity ? PERSON_CASES.map((personCase) => entity.forms[personCase].text) : [])])].filter(Boolean);
+    };
+    return {
+      expected: record.source.pages.length === 1 ? protectedPageText(record.protectedIngestion.chunks) : null,
       values: vault.snapshot().tokens.flatMap((item) => surfaces(item.token).map((value): [string, string] => [value, item.token]))
     };
   }

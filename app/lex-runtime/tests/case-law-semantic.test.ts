@@ -118,7 +118,7 @@ describe("semantic index scope (user 2026-12-14: base RAG, not vectors of every 
     db.upsert({ ...common, source: "CBOSA" as const, sourceId: "wsa1", court: "Wojewódzki Sąd Administracyjny w Opolu", signatures: ["II SA/Op 1/21"] }, "Pozwolenie na budowę domu.", []);
     db.close();
     // As a database made before the list: documents, no list, no mark.
-    const raw = new DatabaseSync(path.join(dir, "case-law.sqlite"));
+    const raw = new DatabaseSync(path.join(dir, "case-law-orzeczenia.sqlite"));
     raw.exec("DELETE FROM doc_facts; DELETE FROM case_law_meta;");
     raw.close();
     const old = new CaseLawDatabase(dir);
