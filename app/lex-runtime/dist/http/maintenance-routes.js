@@ -205,11 +205,14 @@ export function registerMaintenanceRoutes(app, dependencies) {
             })()
         };
     };
+    // The local model's measure runs in the background (400 calls take tens of minutes; one request was
+    // cut by the proxy and the panel showed nothing, user 2026-12-15): progress and result in GET.
+    let routingJob = null;
     // Routing spraw: the patterns or the local model (Bielik), and its measure on the labeled corpus.
     app.get("/api/developer/routing", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        res.json({ settings: readRoutingSettings(), model: dependencies.localModels.configuredModelId(), corpus: { train: routingCorpus("train").length, test: routingCorpus("test").length }, history: routingHistory() });
+        res.json({ settings: readRoutingSettings(), model: dependencies.localModels.configuredModelId(), corpus: { train: routingCorpus("train").length, test: routingCorpus("test").length }, history: routingHistory(), job: routingJob });
     });
     app.put("/api/developer/routing", (req, res) => {
         if (!requireAdmin(req, res, authService))
@@ -256,14 +259,25 @@ export function registerMaintenanceRoutes(app, dependencies) {
             res.status(409).json({ error: "ROUTING_LOCAL_MODEL_MISSING" });
             return;
         }
-        try {
-            const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases);
+        if (routingJob?.running) {
+            res.status(409).json({ error: "ROUTING_BENCHMARK_RUNNING", job: routingJob });
+            return;
+        }
+        const job = { router: "LOCAL", model, running: true, done: 0, total: cases.length, startedAt: new Date().toISOString(), finishedAt: null, error: null, result: null };
+        routingJob = job;
+        void scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases, (done) => { job.done = done; })
+            .then((score) => {
             saveRoutingScore(score);
-            res.json(score);
-        }
-        catch (error) {
-            res.status(500).json({ error: "ROUTING_BENCHMARK_FAILED", description: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
-        }
+            job.result = score;
+        })
+            .catch((error) => {
+            job.error = `ROUTING_BENCHMARK_FAILED: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300);
+        })
+            .finally(() => {
+            job.running = false;
+            job.finishedAt = new Date().toISOString();
+        });
+        res.status(202).json({ job });
     });
     // The local model of the application (llama.cpp) on the same card takes several GB of its memory:
     // training then spills into RAM and slows down many times. It is stopped when training starts or

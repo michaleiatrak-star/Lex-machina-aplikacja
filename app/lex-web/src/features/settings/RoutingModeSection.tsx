@@ -2,7 +2,7 @@ import { Button } from "../../ui/primitives/controls";
 import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { t } from "../../i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ApiError, benchmarkRouting, getRouting, saveRouting, type RoutingBenchmark, type RoutingInfo, type RoutingMode } from "../../api.js";
 
 const CLASSES: Record<string, string> = {
@@ -18,9 +18,28 @@ export function RoutingModeSection() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
+  const seenJob = useRef<string | null>(null);
+
   useEffect(() => {
     void getRouting().then(setInfo).catch(() => setInfo(null));
   }, []);
+
+  // The local model's measure runs in the server's background: its progress is polled, and its
+  // result shown when it ends, also after the settings were closed and opened again.
+  const job = info?.job ?? null;
+  useEffect(() => {
+    if (!job) return;
+    if (!job.running) {
+      const key = `${job.startedAt}`;
+      if (seenJob.current === key || !job.finishedAt) return;
+      seenJob.current = key;
+      if (job.result) setResult(job.result);
+      if (job.error) setMessage(t("Pomiar modelu lokalnego nie powiódł się: {code}", { code: job.error }));
+      return;
+    }
+    const timer = window.setTimeout(() => void getRouting().then(setInfo).catch(() => undefined), 3000);
+    return () => window.clearTimeout(timer);
+  }, [job]);
 
   async function choose(mode: RoutingMode): Promise<void> {
     setMessage("");
@@ -37,8 +56,12 @@ export function RoutingModeSection() {
     setMessage("");
     setResult(null);
     try {
-      const score = await benchmarkRouting(router);
-      setResult(score);
+      if (router === "LOCAL") {
+        await benchmarkRouting("LOCAL");
+        seenJob.current = null;
+      } else {
+        setResult(await benchmarkRouting("PATTERNS"));
+      }
       setInfo(await getRouting());
     } catch (failure) {
       // The code and detail of the failure are shown: "nie powiódł się" alone said nothing (user 2026-12-14).
@@ -47,6 +70,8 @@ export function RoutingModeSection() {
       setMessage(
         code === "ROUTING_LOCAL_MODEL_MISSING"
           ? t("Pomiar wymaga zainstalowanego i uruchomionego modelu lokalnego.")
+          : code === "ROUTING_BENCHMARK_RUNNING"
+            ? t("Pomiar modelu lokalnego już trwa.")
           : router === "LOCAL"
             ? t("Pomiar modelu lokalnego nie powiódł się: {code}", { code: code + detail })
             : t("Pomiar routingu programowego nie powiódł się: {code}", { code: code + detail })
@@ -87,13 +112,18 @@ export function RoutingModeSection() {
         {t("Korpus routingu: {train} przypadków uczących, {test} testowych.", { train: info.corpus.train, test: info.corpus.test })}
       </p>
       <div className="bielik-training-actions">
-        <Button type="button" disabled={busy} onClick={() => void measure("PATTERNS")}>
+        <Button type="button" disabled={busy || Boolean(job?.running)} onClick={() => void measure("PATTERNS")}>
           {t("Zmierz routing programowy")}
         </Button>
-        <Button type="button" disabled={busy || !info.model} onClick={() => void measure("LOCAL")}>
-          {busy ? t("Trwa pomiar…") : t("Zmierz model lokalny")}
+        <Button type="button" disabled={busy || Boolean(job?.running) || !info.model} onClick={() => void measure("LOCAL")}>
+          {busy || job?.running ? t("Trwa pomiar…") : t("Zmierz model lokalny")}
         </Button>
       </div>
+      {job?.running ? (
+        <p className="field-help">
+          {t("Pomiar modelu {model}: {done} z {total} spraw. Trwa w tle, można zamknąć ustawienia; wynik trafi do tabeli.", { model: job.model, done: job.done, total: job.total })}
+        </p>
+      ) : null}
       <p className="field-help">{t("Aby porównać Bielika z Mistralem albo nową wersję modelu ze starą, zmień model w Lokalnej AI (albo zaktualizuj go) i zmierz ponownie: wyniki zostają w tabeli.")}</p>
       {result ? (
         <p className="field-help">

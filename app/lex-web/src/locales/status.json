@@ -7260,13 +7260,13 @@
   },
   {
    "component": "RoutingModeSection",
-   "translatable": 22,
+   "translatable": 24,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 2,
     "da": 2,
     "de": 2,
-    "en": 2,
+    "en": 4,
     "es": 2,
     "et": 2,
     "fi": 2,
