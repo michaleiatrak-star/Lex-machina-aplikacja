@@ -79,6 +79,18 @@ def default_base() -> SurnameBase:
     return SurnameBase()
 
 
+@lru_cache(maxsize=1)
+def eu_base() -> SurnameBase:
+    """Surnames of other countries' official lists (build_eu_name_base.py); a list
+    without sex counts its bearers for both."""
+    return SurnameBase(Path(__file__).with_name("surnames_eu.tsv"), env="LEX_SURNAME_BASE_EU")
+
+
+def in_any_register(word: str) -> bool:
+    """A surname of PESEL or of another country's official list."""
+    return bool(default_base().counts(word) or eu_base().counts(word))
+
+
 from foreign_surnames import origin  # noqa: E402  (re-exported)
 
 

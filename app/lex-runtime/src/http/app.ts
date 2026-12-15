@@ -2720,6 +2720,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             })
         );
       } catch (error) {
+        // In the runtime log (never the password): a failure that is not a wrong password.
+        if (!(error instanceof AuthError) || error.code !== "INVALID_CREDENTIALS") {
+          process.stderr.write(
+            `AUTH_LOGIN_FAILED:${error instanceof AuthError ? error.code : error instanceof Error ? `${error.name}:${error.message}`.slice(0, 300) : "unknown"}\n`
+          );
+        }
         if (
           !sendAuthError(
             res,

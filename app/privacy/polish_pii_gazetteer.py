@@ -497,7 +497,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                 # A PESEL surname that is also a common noun or a place right
                 # after a given name ("Anna Ląg", "Jan Piastun", "Barbara Kock")
                 # is the surname: left out, it stayed readable next to a masked name.
-                in_register = not is_generic(words[nxt][2]) and bool(surname_base.default_base().counts(words[nxt][2]))
+                in_register = not is_generic(words[nxt][2]) and surname_base.in_any_register(words[nxt][2])
                 if s or u or (not c and not geo) or ADJECTIVAL.match(words[nxt][2]) or in_register:
                     last = nxt
                     # Two-word surnames written with a space (Duran Perez,
@@ -505,7 +505,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                     while last - nxt < 2 and cap(last + 1) and linked(last, last + 1):
                         g2, s2, u2, c2, geo2, _ = cls(last + 1)
                         word2 = words[last + 1][2]
-                        in_pesel = bool(surname_base.default_base().counts(word2))
+                        in_pesel = surname_base.in_any_register(word2)
                         if g2 or geo2 or is_generic(word2) or not (s2 or u2 or in_pesel):
                             break
                         if c2 and not s2 and not u2:

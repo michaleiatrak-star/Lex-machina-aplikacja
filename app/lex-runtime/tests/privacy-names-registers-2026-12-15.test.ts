@@ -112,3 +112,31 @@ describe.skipIf(!fullStack)("full local stack: registers, foreigners, spouses", 
     expect((await run("Pozwany zamieszkały w Stanach Zjednoczonych i w Polsce.")).text).not.toMatch(/PII:ADDRESS/u);
   }, 300_000);
 });
+
+describe("other countries' name lists and the person's country (2026-12-15)", () => {
+  it("passes the words naming the origin or residence to the morphology", async () => {
+    const { originContext } = await import("../src/privacy/pseudonymizer.js");
+    expect(originContext("Jean Murphy, obywatelka Irlandii, wniosła pozew.", "Jean Murphy")).toContain("Irlandii");
+    expect(originContext("Jan Kowalski wniósł pozew.", "Jan Kowalski")).toBeUndefined();
+  });
+
+  it.runIf(fullStack)("reads the sex from the country's list and declines foreign names by the PWN norm", async () => {
+    const morphology = new LocalPersonMorphology();
+    const [jeanIe, jeanFr, kelli, toomas, navratilova, ineza] = await morphology.analyze(
+      ["Jean Murphy", "Jean Murphy", "Kelli Saar", "Toomasa Kaska", "Eva Navrátilová", "Inezy Uwase"],
+      [
+        { contextHint: ", obywatelka Irlandii, zamieszkała w Dublinie" },
+        { contextHint: ", obywatel Francji" },
+        undefined, undefined, undefined, undefined
+      ]
+    );
+    expect(jeanIe?.gender).toBe("f");
+    expect(jeanFr?.gender).toBe("m1");
+    expect(kelli?.canonical).toBe("Kelli Saar");
+    expect(toomas?.canonical).toBe("Toomas Kask");
+    expect(navratilova?.forms.GEN.text).toBe("Evy Navrátilovej");
+    expect(ineza?.canonical).toBe("Ineza Uwase");
+    expect(ineza?.gender).toBe("f");
+    morphology.close();
+  }, 120_000);
+});

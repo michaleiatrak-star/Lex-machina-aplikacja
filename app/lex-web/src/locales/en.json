@@ -4006,5 +4006,7 @@
   "Dodano „{filename}”. Sprawa nie ma jeszcze zanonimizowanych dokumentów z kluczem, więc nie ma czym przywrócić danych.": "Added “{filename}”. The case has no anonymized documents with a key yet, so there is nothing to restore the data from.",
   "Dodano zanonimizowane pismo „{filename}”. Wybierz klucz i kliknij „Deanonimizuj”: powstanie kopia z przywróconymi danymi.": "Added the anonymized letter “{filename}”. Choose the key and click “Deanonymize”: a copy with the data restored will be created.",
   "Pismo z symbolami [PII:…] przygotowane poza aplikacją (np. w Claude): dane wrócą z klucza sprawy": "A letter with [PII:…] symbols prepared outside the app (e.g. in Claude): the data comes back from the case key",
-  "+ Dodaj zanonimizowane pismo": "+ Add anonymized letter"
+  "+ Dodaj zanonimizowane pismo": "+ Add anonymized letter",
+ "Silnik Lex Machina jest teraz zajęty i nie sprawdził hasła. Spróbuj ponownie za chwilę.": "The Lex Machina engine is busy and did not check the password. Try again in a moment.",
+ "Logowanie nie zostało sprawdzone: błąd silnika Lex Machina ({code}, HTTP {status}). Hasło nie zostało odrzucone. Spróbuj ponownie; jeśli to się powtarza, uruchom aplikację ponownie i dołącz plik runtime.log do zgłoszenia.": "The sign-in was not checked: Lex Machina engine error ({code}, HTTP {status}). The password was not rejected. Try again; if it keeps happening, restart the application and attach runtime.log to the report."
 }

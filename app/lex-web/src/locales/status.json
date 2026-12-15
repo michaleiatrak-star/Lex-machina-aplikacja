@@ -1085,13 +1085,13 @@
   },
   {
    "component": "AuthApp",
-   "translatable": 42,
+   "translatable": 44,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 36,
     "da": 36,
     "de": 36,
-    "en": 39,
+    "en": 41,
     "es": 36,
     "et": 36,
     "fi": 36,

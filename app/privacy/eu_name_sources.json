@@ -1,0 +1,145 @@
+[
+ {
+  "country": "LV",
+  "what": "imiona z płcią (rejestr osób, PMLP)",
+  "url": "https://data.gov.lv/dati/dataset/personu-vardi",
+  "licence": "CC0 1.0",
+  "new_given": 6314,
+  "new_surnames": 0
+ },
+ {
+  "country": "SE",
+  "what": "imiona z płcią (≥10 osób, SCB TAB4140, 2020)",
+  "url": "https://api.scb.se/OV0104/v1/doris/en/ssd/BE/BE0001/BE0001G/BE0001TNamn10",
+  "licence": "CC0 1.0",
+  "new_given": 23648,
+  "new_surnames": 0
+ },
+ {
+  "country": "SE",
+  "what": "nazwiska (≥10 osób, SCB TAB614, 2020)",
+  "url": "https://api.scb.se/OV0104/v1/doris/en/ssd/BE/BE0001/BE0001G/BE0001ENamn10",
+  "licence": "CC0 1.0",
+  "new_given": 0,
+  "new_surnames": 96149
+ },
+ {
+  "country": "ES",
+  "what": "imiona z płcią (≥20 osób, INE 1.01.2025)",
+  "url": "https://www.ine.es/daco/daco42/nombyapel/nombres_por_edad_media.xlsx",
+  "licence": "INE: ponowne wykorzystanie ze wskazaniem źródła",
+  "new_given": 11774,
+  "new_surnames": 0
+ },
+ {
+  "country": "ES",
+  "what": "nazwiska (≥20 osób, INE 1.01.2025)",
+  "url": "https://www.ine.es/daco/daco42/nombyapel/apellidos_frecuencia.xls",
+  "licence": "INE: ponowne wykorzystanie ze wskazaniem źródła",
+  "new_given": 0,
+  "new_surnames": 74080
+ },
+ {
+  "country": "FR",
+  "what": "imiona z płcią (urodzenia 1900–2025, INSEE)",
+  "url": "https://www.insee.fr/fr/statistiques/8595130",
+  "licence": "Licence Ouverte 2.0",
+  "new_given": 34612,
+  "new_surnames": 0
+ },
+ {
+  "country": "FR",
+  "what": "nazwiska (urodzenia 1891–2000, ≥30 osób, INSEE)",
+  "url": "https://www.insee.fr/fr/statistiques/3536630",
+  "licence": "Licence Ouverte 2.0",
+  "new_given": 0,
+  "new_surnames": 186649
+ },
+ {
+  "country": "AT",
+  "what": "imiona z płcią (urodzenia od 1984, Statistik Austria)",
+  "url": "https://data.statistik.gv.at/web/meta.jsp?dataset=OGDEXT_VORNAMEN_1",
+  "licence": "CC BY 4.0",
+  "new_given": 8515,
+  "new_surnames": 0
+ },
+ {
+  "country": "SI",
+  "what": "imiona męskie i żeńskie (SURS 05X1005S, 05X1010S)",
+  "url": "https://podatki.gov.si/dataset/surs05x1005s",
+  "licence": "CC BY 4.0",
+  "new_given": 2327,
+  "new_surnames": 0
+ },
+ {
+  "country": "SI",
+  "what": "nazwiska (SURS 05X1015S–05X1018S)",
+  "url": "https://www.stat.si/statweb/Field/Index/17/51",
+  "licence": "CC BY 4.0",
+  "new_given": 0,
+  "new_surnames": 25289
+ },
+ {
+  "country": "IE",
+  "what": "imiona noworodków z płcią (CSO VSA50/VSA60, 1964–2025)",
+  "url": "https://www.cso.ie/en/statistics/birthsdeathsandmarriages/irishbabiesnames/",
+  "licence": "CC BY 4.0",
+  "new_given": 1648,
+  "new_surnames": 0
+ },
+ {
+  "country": "FI",
+  "what": "imiona (pierwsze, z płcią) i nazwiska (DVV, rejestr ludności)",
+  "url": "https://avoindata.suomi.fi/data/en/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a",
+  "licence": "CC BY 4.0",
+  "error": "HTTPError: HTTP Error 403: Forbidden"
+ },
+ {
+  "country": "DK",
+  "what": "imiona kobiet, mężczyzn i nazwiska całej ludności (DST/CPR, 1.01.2020)",
+  "url": "https://www.dst.dk/da/Statistik/emner/borgere/navne/hvor-mange-hedder",
+  "licence": "Danmarks Statistik: ponowne wykorzystanie ze wskazaniem źródła",
+  "error": "URLError: <urlopen error [Errno 104] Connection reset by peer>"
+ },
+ {
+  "country": "HU",
+  "what": "nazwiska (Belügyminisztérium, 2020)",
+  "url": "https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx",
+  "licence": "Dane publiczne (közérdekű adat)",
+  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+ },
+ {
+  "country": "HU",
+  "what": "imiona noworodków z płcią (Belügyminisztérium, 2022)",
+  "url": "https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx",
+  "licence": "Dane publiczne (közérdekű adat)",
+  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+ },
+ {
+  "country": "EE",
+  "what": "imiona z rejestru ludności; płeć z tabel Statistikaamet oraz słowników imion (PESEL, UE)",
+  "url": "https://andmed.eesti.ee/datasets/rahvastikuregistris-leiduvad-nimed",
+  "licence": "otwarte dane (Siseministeerium); Statistikaamet: ze wskazaniem źródła",
+  "official_top": 200,
+  "register_names_with_sex": 25310,
+  "register_names_without_sex": 522290
+ },
+ {
+  "country": "RW",
+  "what": "imiona noworodków z płcią (NISR CRVS 2025, top 20) oraz imiona i nazwiska osób z obywatelstwem Rwandy z płcią (Wikidata)",
+  "url": "https://statistics.gov.rw/statistical-publications/vital-statistics/rwanda-vital-statistics-report-2025",
+  "licence": "NISR: ze wskazaniem źródła; Wikidata: CC0 1.0",
+  "official_top": 80,
+  "wikidata_people": 1848,
+  "given_words": 1764,
+  "kinyarwanda_words": 2289
+ },
+ {
+  "country": "UE",
+  "what": "miejscowości UE (GeoNames cities500) i główne miasta świata (cities15000), z nazwami polskimi",
+  "url": "https://download.geonames.org/export/dump/",
+  "licence": "CC BY 4.0 (GeoNames)",
+  "places": 119473,
+  "polish_names": 1629
+ }
+]

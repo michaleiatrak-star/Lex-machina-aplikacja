@@ -231,6 +231,24 @@ function AuthPanel({
         setError(
           t("Brak połączenia z lokalnym silnikiem Lex Machina — logowanie nie zostało sprawdzone. Uruchom aplikację ponownie; jeśli to się powtarza, zgłoś błąd.")
         );
+      } else if (
+        failure instanceof ApiError &&
+        failure.code === "AUTH_BUSY"
+      ) {
+        setError(
+          t("Silnik Lex Machina jest teraz zajęty i nie sprawdził hasła. Spróbuj ponownie za chwilę.")
+        );
+      } else if (
+        phase !== "bootstrap" &&
+        failure instanceof ApiError &&
+        failure.code !== "INVALID_CREDENTIALS" &&
+        failure.status !== 401
+      ) {
+        // A failure of the runtime is not a wrong password (zgłoszenie 2026-12-15: after a long
+        // wait the correct password showed as wrong).
+        setError(
+          t("Logowanie nie zostało sprawdzone: błąd silnika Lex Machina ({code}, HTTP {status}). Hasło nie zostało odrzucone. Spróbuj ponownie; jeśli to się powtarza, uruchom aplikację ponownie i dołącz plik runtime.log do zgłoszenia.", { code: failure.code, status: String(failure.status) })
+        );
       } else {
         setError(
           phase === "bootstrap"

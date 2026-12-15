@@ -151,6 +151,19 @@ const FEMININE_ROLE = new Set(["powódka", "pozwana", "pani", "wnioskodawczyni",
 const MASCULINE_ROLE = new Set(["powód", "pozwany", "pan", "oskarżony", "pokrzywdzony", "obwiniony", "skazany", "podejrzany", "skarżący", "odwołujący"]);
 
 /** "f" or "m1" when every role word before the name and past-tense verb after it agree, else undefined. */
+// Words that say where a person comes from or lives (privacy/person_country.py reads the country).
+const ORIGIN_CUE = /(?:obywatel|narodowości|pochodz|zamieszka|zameldowan|mieszka|urodzon|\bur\.|\bzam\.|przyby|wyjecha|cudzoziem)/iu;
+
+/** The text after the first mentions of a person that names their origin or residence, or undefined. */
+export function originContext(text: string, surface: string): string | undefined {
+  const windows: string[] = [];
+  for (let at = text.indexOf(surface); at >= 0 && windows.length < 3; at = text.indexOf(surface, at + surface.length)) {
+    const window = text.slice(at + surface.length, at + surface.length + 120);
+    if (ORIGIN_CUE.test(window)) windows.push(window);
+  }
+  return windows.length ? windows.join(" | ") : undefined;
+}
+
 export function roleGender(text: string, surface: string): "f" | "m1" | undefined {
   const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const found = new Set<"f" | "m1">();
@@ -1519,7 +1532,8 @@ export class LocalPolishPseudonymizer {
         morphology.analyze(surfaces, surfaces.map((surface) => {
           if (plural.has(surface)) return { numberHint: "pl" as const };
           const gender = roleGender(text, surface);
-          return gender ? { genderHint: gender } : undefined;
+          const contextHint = originContext(text, surface);
+          return gender || contextHint ? { ...(gender ? { genderHint: gender } : {}), ...(contextHint ? { contextHint } : {}) } : undefined;
         }))
       );
       await analyse(
