@@ -27,8 +27,15 @@ let routingModel = () => null;
 export function setRoutingModel(source) {
     routingModel = source;
 }
+// Beside the training directory; inside it when that sits at a drive's root (user 2026-12-15: training
+// moved to D:, the benchmark failed with "EPERM: operation not permitted, mkdir 'D:\\'").
+export function routingStateDir(env = process.env) {
+    const root = trainingRoot(env);
+    const parent = path.dirname(root);
+    return parent === path.parse(parent).root ? root : parent;
+}
 function settingsFile(env = process.env) {
-    return path.join(path.dirname(trainingRoot(env)), "routing.json");
+    return path.join(routingStateDir(env), "routing.json");
 }
 export function readRoutingSettings(env = process.env) {
     try {
@@ -177,7 +184,7 @@ export async function scoreRouting(router, model, route, cases = routingCorpus("
     };
 }
 function historyFile(env = process.env) {
-    return path.join(path.dirname(trainingRoot(env)), "routing-scores.json");
+    return path.join(routingStateDir(env), "routing-scores.json");
 }
 /** The scores measured so far (newest first, without the misses), to compare routers and model versions. */
 export function routingHistory(env = process.env) {

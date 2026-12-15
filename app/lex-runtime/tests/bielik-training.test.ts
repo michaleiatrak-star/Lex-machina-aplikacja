@@ -305,6 +305,9 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(status.batching).toEqual({ version: 3, budget: 6080, fitted: true, failed: false, freeGb: 5.1, longer: 12, rows: 40000, examples: 277530 });
     applyTrainingLine(status, "BIELIK_TRAIN:FIT:budget=4096;failed=1");
     expect(status.batching).toMatchObject({ budget: 4096, fitted: false, failed: true });
+    applyTrainingLine(status, "BIELIK_TRAIN:OOM_SPLIT:count=3;examples=8");
+    applyTrainingLine(status, "BIELIK_TRAIN:OOM_SKIPPED:count=1;tokens=2176");
+    expect(status.batching).toMatchObject({ oomSplit: 3, oomSkipped: 1 });
   });
 
   it("reads where the model was loaded and names the stage a failed run resumes in", () => {
@@ -702,37 +705,74 @@ print(json.dumps({"plain": m.pack_rows(lengths, 2176, 8, 7), "exact": m.pack_row
     expect(exact.flat().sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  it.skipIf(!available)("a pass that runs out of card memory is left out and training goes on, until too many", () => {
-    const result = run(`import types
-class OOM(RuntimeError):
-    pass
-torch = types.ModuleType("torch")
-torch.cuda = types.SimpleNamespace(OutOfMemoryError=OOM, empty_cache=lambda: None)
-torch.tensor = lambda value, device=None: value
-torch.nn = types.ModuleType("torch.nn")
-torch.nn.functional = types.ModuleType("torch.nn.functional")
-sys.modules.update({"torch": torch, "torch.nn": torch.nn, "torch.nn.functional": torch.nn.functional})
+  const torchAvailable = available && spawnSync(python, ["-c", "import torch"]).status === 0;
+
+  it.skipIf(!torchAvailable)("a pass that runs out of card memory is retried in halves down to single examples, with the same gradient (user 2026-12-15: 69 passes left out)", () => {
+    const result = run(`import torch
+torch.manual_seed(0)
 class Trainer:
-    def __init__(self):
-        self.calls = 0
-    def training_step(self, model, inputs, *args, **kwargs):
-        self.calls += 1
-        if inputs.get("big"):
-            raise OOM("CUDA out of memory")
-        return 1.5
-Model = types.SimpleNamespace(zero_grad=lambda set_to_none=True: None)
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        mask = inputs["attention_mask"]
+        # A card that holds at most 6 tokens a pass; a row of more than 6 real tokens never fits.
+        if inputs["input_ids"].numel() > 6:
+            # Half a backward done before the memory runs out: partial gradients left behind.
+            (model.weight.sum() * 0.5).backward()
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+        out = model(inputs["input_ids"].float().unsqueeze(-1)).squeeze(-1)
+        loss = ((out - inputs["labels"].float()) ** 2 * mask).sum() / num_items_in_batch
+        loss.backward()
+        return loss.detach()
 Answer = m.answer_loss_trainer(Trainer, torch)
-trainer = Answer()
-Answer.oom_limit = 2
-losses = [trainer.training_step(Model, {"big": big}) for big in (False, True, False, True)]
+ids = torch.tensor([[1, 2, 0, 0], [3, 4, 5, 0], [6, 7, 0, 0], [8, 9, 10, 11]])
+mask = (ids > 0).long()
+inputs = {"input_ids": ids, "attention_mask": mask, "labels": ids * 2}
+def grad(trainer_class, inputs):
+    torch.manual_seed(0)
+    model = torch.nn.Linear(1, 1)
+    loss = trainer_class().training_step(model, inputs, num_items_in_batch=int(mask.sum()))
+    return float(loss), [float(model.weight.grad), float(model.bias.grad)]
+class Whole(Trainer):
+    pass
+def whole_step(self, model, inputs, num_items_in_batch=None):
+    out = model(inputs["input_ids"].float().unsqueeze(-1)).squeeze(-1)
+    loss = ((out - inputs["labels"].float()) ** 2 * inputs["attention_mask"]).sum() / num_items_in_batch
+    loss.backward()
+    return loss.detach()
+Whole.training_step = whole_step
+expected = grad(Whole, inputs)
+got = grad(Answer, inputs)
+print(json.dumps({"expected": expected, "got": got, "split": Answer.oom_split, "skipped": Answer.oom_skipped}))`, "--last-line") as { expected: [number, number[]]; got: [number, number[]]; split: number; skipped: number };
+    // Equal up to float32 rounding (the parts are summed in another order).
+    const close = (a: number, b: number) => expect(Math.abs(a - b)).toBeLessThan(1e-6 * Math.max(1, Math.abs(b)));
+    close(result.got[0], result.expected[0]);
+    close(result.got[1][0]!, result.expected[1][0]!);
+    close(result.got[1][1]!, result.expected[1][1]!);
+    expect(result.split).toBe(1);
+    expect(result.skipped).toBe(0);
+  });
+
+  it.skipIf(!torchAvailable)("only an example that does not fit even alone is left out, and too many of them stop the run", () => {
+    const result = run(`import torch
+class Trainer:
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        if int(inputs["attention_mask"].sum(dim=1).max()) > 3:
+            raise torch.cuda.OutOfMemoryError("CUDA out of memory")
+        return torch.tensor(1.0)
+Answer = m.answer_loss_trainer(Trainer, torch)
+model = torch.nn.Linear(1, 1)
+ids = torch.tensor([[1, 2, 0, 0], [3, 4, 5, 6], [7, 0, 0, 0], [8, 9, 10, 0]])
+inputs = {"input_ids": ids, "attention_mask": (ids > 0).long(), "labels": ids}
+Answer.oom_limit = 1
+loss = float(Answer().training_step(model, inputs))
 try:
-    trainer.training_step(Model, {"big": True})
+    Answer().training_step(model, inputs)
     stopped = False
-except OOM:
+except torch.cuda.OutOfMemoryError:
     stopped = True
-print(json.dumps({"losses": losses, "skipped": Answer.oom_skipped, "stopped": stopped}))`, "--last-line") as { losses: number[]; skipped: number; stopped: boolean };
-    expect(result.losses).toEqual([1.5, 0, 1.5, 0]);
-    expect(result.skipped).toBe(3);
+print(json.dumps({"loss": loss, "skipped": Answer.oom_skipped, "stopped": stopped}))`, "--last-line") as { loss: number; skipped: number; stopped: boolean };
+    // The example of four tokens left out; the first alone (1.0) and the last two together (1.0) learned.
+    expect(result.loss).toBe(2);
+    expect(result.skipped).toBe(2);
     expect(result.stopped).toBe(true);
   });
 
