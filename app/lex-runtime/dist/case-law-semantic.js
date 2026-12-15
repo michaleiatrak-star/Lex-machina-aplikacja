@@ -310,7 +310,7 @@ export class SemanticIndex {
         if (this.matrixTimer)
             clearTimeout(this.matrixTimer);
         this.cache = null;
-        this.embedder.close();
+        this.embedder.close?.();
         this.db.close();
     }
 }

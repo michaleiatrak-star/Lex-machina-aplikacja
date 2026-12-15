@@ -1,5 +1,5 @@
 export const CURRENT_APPLICATION_VERSION =
-  "0.2.56";
+  "0.2.57";
 
 export type UpdateAvailability =
   | "NO_RELEASE"
