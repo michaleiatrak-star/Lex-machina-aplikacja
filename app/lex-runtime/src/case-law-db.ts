@@ -625,6 +625,37 @@ export class CaseLawDatabase {
     return removed;
   }
 
+  /**
+   * Copies (open datasets) of another base holding the same ruling (signature, date, kind, text).
+   * The database keeps one text of a ruling: a copy yields to an earlier copy of another base, and
+   * an original read from a source removes the other bases' copies of it (user 2026-12-14: "tylko
+   * oryginały ... a w przypadku kopii by była tylko jedna kopia"). The copy of the same base is
+   * replaced by its original under the same id (upsert).
+   */
+  otherCopies(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, kept = `${source}:(nowy)`): string[] {
+    if (!date) return [];
+    const found = new Set<string>();
+    for (const signature of signatures) {
+      const rows = this.db
+        .prepare("SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NOT NULL AND json_extract(d.card, '$.origin') <> 'prawmi'")
+        .all(normalizeSignature(signature), date, source) as Array<{ id: string; kind: string | null; text: string | null }>;
+      for (const row of rows) {
+        if (found.has(row.id) || !sameRulingKind(row.kind, kind)) continue;
+        // Without both texts two bases' copies are not taken as one: a signature is shared by many courts.
+        if (!text || !row.text) continue;
+        if (this.sameDocument(kept, text, row.id, row.text)) found.add(row.id);
+      }
+    }
+    return [...found];
+  }
+
+  /** Removes the other bases' copies of an original just stored; returns how many were removed. */
+  dropOtherCopies(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null, text: string | null, kept: string): number {
+    let removed = 0;
+    for (const id of this.otherCopies(source, signatures, date, kind, text, kept)) removed += this.removeDocument(id) ? 1 : 0;
+    return removed;
+  }
+
   /** Any JSON state of a source's synchronisation (its cursor), saved after every unit of work. */
   state<T>(source: string): T | null {
     const row = this.db.prepare("SELECT cursor FROM sync_state WHERE source = ?").get(source) as { cursor: string } | undefined;

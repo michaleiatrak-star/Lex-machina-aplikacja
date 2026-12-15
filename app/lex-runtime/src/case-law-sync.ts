@@ -208,6 +208,8 @@ export class SyncContext {
     if (kept) this.stored += 1;
     // An official ruling (or a copy of an official base) takes the place of PrawMi's copy of it.
     if (kept && !SECONDARY_SOURCES.has(card.source) && card.origin !== SECONDARY_ORIGIN) this.db.dropSecondary(card.signatures, card.date, card.kind ?? null, body, `${card.source}:${card.sourceId}`);
+    // An original read from its source removes the other bases' open copies of the same ruling.
+    if (kept && !card.origin && !SECONDARY_SOURCES.has(card.source)) this.db.dropOtherCopies(card.source, card.signatures, card.date, card.kind ?? null, body, `${card.source}:${card.sourceId}`);
     return kept;
   }
 
