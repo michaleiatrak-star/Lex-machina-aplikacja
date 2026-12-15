@@ -3,7 +3,7 @@ import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { t } from "../../i18n";
 import { useEffect, useState } from "react";
-import { benchmarkRouting, getRouting, saveRouting, type RoutingBenchmark, type RoutingInfo, type RoutingMode } from "../../api.js";
+import { ApiError, benchmarkRouting, getRouting, saveRouting, type RoutingBenchmark, type RoutingInfo, type RoutingMode } from "../../api.js";
 
 const CLASSES: Record<string, string> = {
   PISMO: "pismo etapowe", REDAKCJA: "redakcja pisma", PROSTE: "pismo proste", ANALIZA: "analiza orzeczenia/pozwu", UMOWA: "umowa", DOWODY: "dowody",
@@ -40,8 +40,17 @@ export function RoutingModeSection() {
       const score = await benchmarkRouting(router);
       setResult(score);
       setInfo(await getRouting());
-    } catch {
-      setMessage(router === "LOCAL" ? t("Pomiar wymaga zainstalowanego i uruchomionego modelu lokalnego.") : t("Pomiar routingu programowego nie powiódł się."));
+    } catch (failure) {
+      // The code and detail of the failure are shown: "nie powiódł się" alone said nothing (user 2026-12-14).
+      const code = failure instanceof ApiError ? failure.code : failure instanceof Error ? failure.message : String(failure);
+      const detail = failure instanceof ApiError && failure.description ? ` (${failure.description})` : "";
+      setMessage(
+        code === "ROUTING_LOCAL_MODEL_MISSING"
+          ? t("Pomiar wymaga zainstalowanego i uruchomionego modelu lokalnego.")
+          : router === "LOCAL"
+            ? t("Pomiar modelu lokalnego nie powiódł się: {code}", { code: code + detail })
+            : t("Pomiar routingu programowego nie powiódł się: {code}", { code: code + detail })
+      );
     } finally {
       setBusy(false);
     }

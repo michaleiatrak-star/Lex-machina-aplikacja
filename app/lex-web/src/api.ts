@@ -5557,7 +5557,7 @@ export type BielikTrainingStatus = {
   // How the examples go through the card: version 1 is a run started before 0.2.51 (kept on resume).
   // The parts of the set (Szybki 10, Średni 3): learned in this run, and by the model once it is done.
   datasetParts?: { count: number; include: number[]; learned: number[] } | null;
-  batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null } | null;
+  batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null; skipped?: number; oomSkipped?: number } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";

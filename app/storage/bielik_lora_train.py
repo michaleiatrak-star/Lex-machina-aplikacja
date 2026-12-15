@@ -30,10 +30,17 @@ OPTIONS_FILE = "lex-train-options.json"
 # Runs started before these options existed (0.2.50 and older): one example per step, 32-bit AdamW.
 LEGACY_OPTIONS = {"version": 1, "doubleQuant": False, "optim": "adamw_torch", "tokenBudget": 0}
 # What fitting the batch to the card leaves free: the allocator's fragmentation, the evaluation, cuBLAS
-# workspaces. A Windows driver does not fail past the card's memory, it moves the rest to RAM (shared
-# GPU memory) and training slows several times (user 2026-12-12: 2.6 GB shared, the card idle).
-FIT_RESERVE_BYTES = 0.7 * 1024**3
-FIT_RESERVE_SHARE = 0.06
+# workspaces. A Windows driver may move what does not fit to RAM (shared GPU memory, several times
+# slower; user 2026-12-12), but with the driver's sysmem fallback off, or its share used up, it fails
+# with CUDA out of memory instead (user 2026-12-14: step 1891 of 16932, 903 MB reserved but unallocated,
+# 10.3 GB allocated on 12 GB). 0.7 GB did not cover that fragmentation.
+FIT_RESERVE_BYTES = 1.1 * 1024**3
+FIT_RESERVE_SHARE = 0.09
+# A logit position of an answer (vocabulary values in bf16, their float copy, its gradient and the
+# softmax): about 14 bytes per vocabulary entry.
+LOGIT_BYTES_PER_VALUE = 14
+# Passes that ran out of card memory and were left out before the run is stopped as failed.
+OOM_SKIP_SHARE = 0.01
 # Validation examples used in each evaluation during a run.
 EVAL_EXAMPLES = 400
 
@@ -234,21 +241,42 @@ def main():
     examples = data["train"]
     per_step = args.batch * args.accumulate
     batch, accumulate = args.batch, args.accumulate
-    say("OPTIONS", version=options["version"], budget=options["tokenBudget"], fitted=int(bool(options.get("fitted"))))
+    # A resumed run does not measure the card again: the free memory of its start is shown (it read "? GB").
+    say("OPTIONS", version=options["version"], budget=options["tokenBudget"], fitted=int(bool(options.get("fitted"))), **({"free": options["fitFree"]} if options.get("fitFree") else {}))
     if options.get("fit"):
         # A new run: as many tokens in one pass as the card holds without spilling into RAM, measured
         # once and kept in the run folder (a resumed run must make the same rows).
         lengths = list(examples["length"])
         answers = sum(examples["answer"])
-        options["tokenBudget"] = fit_token_budget(torch, model, args.max_length, options["optim"], lengths, answers / max(1, sum(lengths)))
+        if options["version"] >= 4:
+            options["tokenBudget"], options["logitCost"], options["fitFree"] = fit_token_budget(torch, model, args.max_length, options["optim"], lengths, 0.0, exact_logits=True)
+        else:
+            options["tokenBudget"] = fit_token_budget(torch, model, args.max_length, options["optim"], lengths, answers / max(1, sum(lengths)))
         options["fit"] = False
         options["fitted"] = True
         save_options(args, options)
+    if options["tokenBudget"] and options["version"] >= 4:
+        # An example longer than the budget cannot go to the card at all: it ran out of memory there
+        # (0.2.56 assumed the driver would move it to RAM). Left out and counted, validation too.
+        budget = options["tokenBudget"]
+        for name in list(data.keys()):
+            before_count = len(data[name])
+            data[name] = data[name].filter(lambda length: length <= budget, input_columns=["length"])
+            if len(data[name]) != before_count:
+                say("SKIPPED_OVER_BUDGET", part=name, count=before_count - len(data[name]), budget=budget)
+        examples = data["train"]
     if options["tokenBudget"]:
         # Several short examples in one forward pass, up to the budget of padded tokens (no more than
         # one example of the longest allowed length): a 4-bit model unpacks every layer's weights on
         # each pass, which one short example at a time pays again and again.
-        rows = pack_rows(list(examples["length"]), options["tokenBudget"], per_step, seed=7)
+        rows = pack_rows(
+            list(examples["length"]),
+            options["tokenBudget"],
+            per_step,
+            seed=7,
+            answers=list(examples["answer"]) if options.get("logitCost") else None,
+            logit_cost=float(options.get("logitCost") or 0.0),
+        )
         data["train"] = Dataset.from_dict({"rows": rows})
         batch = 1
         # About as many examples a step as before (per_step), so the rate and the steps keep their meaning.
@@ -325,6 +353,7 @@ def main():
         data_collator=collate,
         callbacks=[Progress(), SaveByTime()],
     )
+    type(trainer).oom_limit = max(20, int(len(data["train"]) * args.epochs * OOM_SKIP_SHARE))
     last = last_checkpoint(checkpoints) if args.resume else None
     if last:
         say("RESUME", stage="TRAINING", checkpoint=os.path.basename(last))
@@ -353,7 +382,9 @@ def run_options(args, bnb, checkpoints):
         except (OSError, ValueError):
             return dict(LEGACY_OPTIONS)
     # "fit": the budget is measured on the card once the model is loaded (fit_token_budget).
-    options = {"version": 3, "doubleQuant": True, "optim": "adamw_bnb_8bit" if bnb else "adamw_torch", "tokenBudget": args.max_length, "fit": bnb, "fitted": False}
+    # Version 4: examples longer than the budget are left out (not sent to the card whole) and a row's
+    # answer logits are counted exactly (pack_rows).
+    options = {"version": 4, "doubleQuant": True, "optim": "adamw_bnb_8bit" if bnb else "adamw_torch", "tokenBudget": args.max_length, "fit": bnb, "fitted": False}
     save_options(args, options)
     return options
 
@@ -380,7 +411,7 @@ def budget_from_probe(small, large, free, total, state, max_length, extra_per_to
     return max(256, min(4 * max_length, budget)), per_token
 
 
-def fit_token_budget(torch, model, max_length, optim, lengths, answer_share):
+def fit_token_budget(torch, model, max_length, optim, lengths, answer_share, exact_logits=False):
     """
     The token budget of a packed pass for this card: two passes (forward and backward, as in training)
     of 512 and 1024 tokens measure what a token costs; the budget is what the free memory holds. On any
@@ -420,14 +451,17 @@ def fit_token_budget(torch, model, max_length, optim, lengths, answer_share):
         small, large = (512, peak(512)), (1024, peak(1024))
         torch.cuda.empty_cache()
         free, total = torch.cuda.mem_get_info(device)
-        budget, per_token = budget_from_probe(small, large, free, total, state, max_length, answer_share * vocab * 10 * 2)
+        budget, per_token = budget_from_probe(small, large, free, total, state, max_length, 0.0 if exact_logits else answer_share * vocab * 10 * 2)
         longer = sum(1 for length in lengths if length > budget)
         say("FIT", budget=budget, free=round(free / 1024**3, 1), token=round(per_token / 1024), longer=longer)
+        if exact_logits:
+            # One answer position's logits in tokens of the budget (pack_rows counts them per row).
+            return budget, vocab * LOGIT_BYTES_PER_VALUE / per_token, round(free / 1024**3, 1)
         return budget
     except Exception as error:
         print(f"Dopasowanie porcji do karty nie powiodło się: {type(error).__name__}: {error}", flush=True)
         say("FIT", budget=max_length, failed=1)
-        return max_length
+        return (max_length, 0.0, None) if exact_logits else max_length
     finally:
         try:
             model.zero_grad(set_to_none=True)
@@ -436,10 +470,13 @@ def fit_token_budget(torch, model, max_length, optim, lengths, answer_share):
             pass
 
 
-def pack_rows(lengths, budget, cap, seed):
+def pack_rows(lengths, budget, cap, seed, answers=None, logit_cost=0.0):
     """
     Indices of examples grouped into rows of similar length: a row's padded size (its longest example
-    times its count) stays within budget, at most cap examples. Sorted within chunks of a shuffled
+    times its count) stays within budget, at most cap examples. With answers and logit_cost the row's
+    answer logits count too: the loss keeps every position where any example of the row has an answer
+    (answer_loss_trainer), for each example, so a row of n examples padded to width w whose answers
+    start no earlier than s keeps n * (w - s) positions, each costing logit_cost tokens. Sorted within chunks of a shuffled
     order (as transformers' LengthGroupedSampler), so a row is not always the same lengths; the rows
     are shuffled again by the Trainer each epoch. The same seed gives the same rows (a resumed run).
     """
@@ -450,14 +487,20 @@ def pack_rows(lengths, budget, cap, seed):
     rng.shuffle(order)
     rows = []
     for start in range(0, len(order), 4096):
-        row, width = [], 0
+        row, width, first = [], 0, 0
+
+        def cost(count, wide, answer_start):
+            return wide * count + (logit_cost * count * (wide - answer_start) if logit_cost else 0)
+
         for index in sorted(order[start:start + 4096], key=lambda item: lengths[item]):
             wider = max(width, lengths[index])
-            if row and (wider * (len(row) + 1) > budget or len(row) >= cap):
+            begins = lengths[index] - (answers[index] if answers else 0)
+            earliest = min(first, begins) if row else begins
+            if row and (cost(len(row) + 1, wider, earliest) > budget or len(row) >= cap):
                 rows.append(row)
-                row, wider = [], lengths[index]
+                row, wider, earliest = [], lengths[index], begins
             row.append(index)
-            width = wider
+            width, first = wider, earliest
         if row:
             rows.append(row)
     rng.shuffle(rows)
@@ -475,6 +518,27 @@ def answer_loss_trainer(Trainer, torch):
 
     class AnswerLossTrainer(Trainer):
         answer_only = True
+        oom_skipped = 0
+        oom_limit = None
+
+        def training_step(self, model, inputs, *args, **kwargs):
+            # A pass that runs out of card memory (a row the fit could not foresee, another program
+            # taking the card) is left out instead of failing the run after hours: its gradients are
+            # dropped, memory freed, and training goes on. Too many of them stop the run as before.
+            try:
+                return super().training_step(model, inputs, *args, **kwargs)
+            except torch.cuda.OutOfMemoryError:
+                import gc
+
+                model.zero_grad(set_to_none=True)
+                gc.collect()
+                torch.cuda.empty_cache()
+                AnswerLossTrainer.oom_skipped += 1
+                tokens = int(inputs["input_ids"].numel()) if "input_ids" in inputs else 0
+                print(f"BIELIK_TRAIN:OOM_SKIPPED:count={AnswerLossTrainer.oom_skipped};tokens={tokens}", flush=True)
+                if AnswerLossTrainer.oom_limit is not None and AnswerLossTrainer.oom_skipped > AnswerLossTrainer.oom_limit:
+                    raise
+                return torch.tensor(0.0, device=inputs["input_ids"].device if "input_ids" in inputs else "cpu")
 
         def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
             if not self.answer_only or "labels" not in inputs:
@@ -604,5 +668,6 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception as error:  # reported to the app, which shows it in the panel
         print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
-        say("ERROR", code="TRAIN_FAILED")
+        # The card's memory named apart: the panel says what to do (the run resumes where it stopped).
+        say("ERROR", code="TRAIN_GPU_MEMORY" if type(error).__name__ == "OutOfMemoryError" else "TRAIN_FAILED")
         sys.exit(2)

@@ -632,7 +632,8 @@ describe("batches of the training script (user 2026-12-12: 1621 h for 277 530 ex
 spec = importlib.util.spec_from_file_location("t", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 ${code}`, script, ...args], { encoding: "utf8" });
     expect(result.status, result.stderr).toBe(0);
-    return JSON.parse(result.stdout);
+    // The script's own progress lines (BIELIK_TRAIN:...) come before the JSON.
+    return JSON.parse(args.includes("--last-line") ? result.stdout.trim().split("\n").at(-1)! : result.stdout);
   };
 
   it.skipIf(!available)("packs short examples together within the token budget, the same rows for a resumed run", () => {
@@ -659,7 +660,7 @@ kept = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=2048
 os.remove(os.path.join(out, m.OPTIONS_FILE))
 legacy = m.run_options(types.SimpleNamespace(out=out, resume=True, max_length=4096), True, checkpoints)
 print(json.dumps({"fresh": fresh, "kept": kept, "legacy": legacy}))`, root);
-    expect(result.fresh).toMatchObject({ version: 3, doubleQuant: true, optim: "adamw_bnb_8bit", tokenBudget: 4096, fit: true });
+    expect(result.fresh).toMatchObject({ version: 4, doubleQuant: true, optim: "adamw_bnb_8bit", tokenBudget: 4096, fit: true });
     expect(result.kept).toEqual(result.fresh);
     expect(result.legacy).toMatchObject({ doubleQuant: false, optim: "adamw_torch", tokenBudget: 0 });
   });
@@ -683,6 +684,62 @@ print(json.dumps({
     expect(result.answers).toBeLessThan(budget);
     expect(result.none).toBe(256);
     expect(result.plenty).toBe(4 * 4096);
+  });
+
+  it.skipIf(!available)("counts a row's answer logits, so a row of short examples with long answers is split (user 2026-12-14: CUDA out of memory at step 1891)", () => {
+    const { plain, exact } = run(`lengths = [300, 310, 320, 900, 1000, 2000]
+answers = [60, 10, 200, 40, 40, 40]
+print(json.dumps({"plain": m.pack_rows(lengths, 2176, 8, 7), "exact": m.pack_rows(lengths, 2176, 8, 7, answers=answers, logit_cost=1.5)}))`) as { plain: number[][]; exact: number[][] };
+    const lengths = [300, 310, 320, 900, 1000, 2000];
+    const answers = [60, 10, 200, 40, 40, 40];
+    // Without the logits the two longer examples share a row of 2000 tokens.
+    expect(plain.some((row) => row.length === 2 && row.includes(3) && row.includes(4))).toBe(true);
+    for (const row of exact) {
+      const width = Math.max(...row.map((index) => lengths[index]!));
+      const start = Math.min(...row.map((index) => lengths[index]! - answers[index]!));
+      if (row.length > 1) expect(width * row.length + 1.5 * row.length * (width - start)).toBeLessThanOrEqual(2176);
+    }
+    expect(exact.flat().sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it.skipIf(!available)("a pass that runs out of card memory is left out and training goes on, until too many", () => {
+    const result = run(`import types
+class OOM(RuntimeError):
+    pass
+torch = types.ModuleType("torch")
+torch.cuda = types.SimpleNamespace(OutOfMemoryError=OOM, empty_cache=lambda: None)
+torch.tensor = lambda value, device=None: value
+torch.nn = types.ModuleType("torch.nn")
+torch.nn.functional = types.ModuleType("torch.nn.functional")
+sys.modules.update({"torch": torch, "torch.nn": torch.nn, "torch.nn.functional": torch.nn.functional})
+class Trainer:
+    def __init__(self):
+        self.calls = 0
+    def training_step(self, model, inputs, *args, **kwargs):
+        self.calls += 1
+        if inputs.get("big"):
+            raise OOM("CUDA out of memory")
+        return 1.5
+Model = types.SimpleNamespace(zero_grad=lambda set_to_none=True: None)
+Answer = m.answer_loss_trainer(Trainer, torch)
+trainer = Answer()
+Answer.oom_limit = 2
+losses = [trainer.training_step(Model, {"big": big}) for big in (False, True, False, True)]
+try:
+    trainer.training_step(Model, {"big": True})
+    stopped = False
+except OOM:
+    stopped = True
+print(json.dumps({"losses": losses, "skipped": Answer.oom_skipped, "stopped": stopped}))`, "--last-line") as { losses: number[]; skipped: number; stopped: boolean };
+    expect(result.losses).toEqual([1.5, 0, 1.5, 0]);
+    expect(result.skipped).toBe(3);
+    expect(result.stopped).toBe(true);
+  });
+
+  it("leaves out examples longer than the budget instead of sending them to the card whole", () => {
+    const text = fs.readFileSync(script, "utf8");
+    expect(text).toContain('say("SKIPPED_OVER_BUDGET"');
+    expect(text).toContain("FIT_RESERVE_BYTES = 1.1 * 1024**3");
   });
 
   it("evaluates one example at a time and loads with nested quantization", () => {

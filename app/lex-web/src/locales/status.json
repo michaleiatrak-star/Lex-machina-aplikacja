@@ -1345,13 +1345,13 @@
   },
   {
    "component": "BielikTrainingSection",
-   "translatable": 197,
+   "translatable": 200,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 2,
     "da": 2,
     "de": 2,
-    "en": 101,
+    "en": 100,
     "es": 2,
     "et": 2,
     "fi": 2,
@@ -7195,7 +7195,7 @@
   },
   {
    "component": "RoutingModeSection",
-   "translatable": 21,
+   "translatable": 22,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 2,
