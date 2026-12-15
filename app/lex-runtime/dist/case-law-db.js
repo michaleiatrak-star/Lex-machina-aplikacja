@@ -79,7 +79,19 @@ export class CaseLawDatabase {
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS publication_votes (publication TEXT NOT NULL, id TEXT NOT NULL, act TEXT NOT NULL, PRIMARY KEY (publication, id)) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS doc_facts (
+        id TEXT PRIMARY KEY, source TEXT NOT NULL, court TEXT, origin TEXT, date_key TEXT NOT NULL, base INTEGER NOT NULL
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS doc_facts_list ON doc_facts (source, date_key DESC, id);
+      CREATE INDEX IF NOT EXISTS doc_facts_court ON doc_facts (source, court, date_key DESC, id);
+      CREATE INDEX IF NOT EXISTS doc_facts_origin ON doc_facts (source, origin);
+      CREATE INDEX IF NOT EXISTS doc_facts_base ON doc_facts (base) WHERE base = 1;
+      CREATE TABLE IF NOT EXISTS case_law_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
     `);
+        // A database with no facts table filled yet (made before it, or a package from an older
+        // version): an empty one is complete at once, a filled one is read by backfillFacts.
+        if (!this.meta("facts_done") && !this.db.prepare("SELECT 1 FROM documents LIMIT 1").get())
+            this.setMeta("facts_done", "1");
         // The provision index is rebuilt (in parts, by backfillProvisions) when what it reads changes:
         // 2 = amended/repealed per sentence, 3 = one act key for abbreviation and name (act-identity.ts).
         const columns = this.db.prepare("PRAGMA table_info(provisions)").all().map((column) => column.name);
@@ -119,6 +131,7 @@ export class CaseLawDatabase {
             for (const signature of card.signatures)
                 this.db.prepare("INSERT OR IGNORE INTO signatures (signature, id) VALUES (?, ?)").run(normalizeSignature(signature), id);
             this.db.prepare("DELETE FROM links WHERE id = ?").run(id);
+            this.db.prepare(`INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${CaseLawDatabase.SEMANTIC_BASE_SQL} FROM documents WHERE id = ?`).run(id);
             this.indexProvisions(id, card.court, text, card.legalBases ?? []);
             for (const link of links)
                 this.db.prepare("INSERT OR IGNORE INTO links (id, kind, target, label) VALUES (?, ?, ?, ?)").run(id, link.kind, link.target, link.label);
@@ -223,17 +236,59 @@ export class CaseLawDatabase {
      * and gigabytes of disk and memory (user 2026-12-14).
      */
     static SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
+    // Facts of every document (source, court, origin, date, base scope) in doc_facts, kept on every
+    // write: counting and listing by them read the cards of every ruling (JSON) and, on a database of
+    // millions of documents, outlasted the desktop proxy's 120 s and blocked the runtime meanwhile (user
+    // 2026-12-15: os error 10060 on the reset of the semantic index, the MCP connectors and the search).
+    meta(key) {
+        return this.db.prepare("SELECT value FROM case_law_meta WHERE key = ?").get(key)?.value ?? null;
+    }
+    setMeta(key, value) {
+        this.db.prepare("INSERT OR REPLACE INTO case_law_meta (key, value) VALUES (?, ?)").run(key, value);
+    }
+    /** Whether doc_facts covers the whole database (else backfillFacts goes on, and the old reads stand in). */
+    factsReady() {
+        return this.meta("facts_done") === "1";
+    }
+    /** Reads the facts of the next `limit` documents (by id); true while some remain. */
+    backfillFacts(limit = 2_000) {
+        if (this.factsReady())
+            return false;
+        const after = this.meta("facts_after") ?? "";
+        const last = this.db.prepare("SELECT id FROM documents WHERE id > ? ORDER BY id LIMIT 1 OFFSET ?").get(after, limit - 1)?.id;
+        this.db.exec("BEGIN");
+        try {
+            const insert = `INSERT OR REPLACE INTO doc_facts (id, source, court, origin, date_key, base) SELECT id, source, json_extract(card, '$.court'), json_extract(card, '$.origin'), COALESCE(date, ''), ${CaseLawDatabase.SEMANTIC_BASE_SQL} FROM documents`;
+            if (last) {
+                this.db.prepare(`${insert} WHERE id > ? AND id <= ?`).run(after, last);
+                this.setMeta("facts_after", last);
+            }
+            else {
+                this.db.prepare(`${insert} WHERE id > ?`).run(after);
+                this.db.prepare("DELETE FROM case_law_meta WHERE key = 'facts_after'").run();
+                this.setMeta("facts_done", "1");
+            }
+            this.db.exec("COMMIT");
+        }
+        catch (error) {
+            this.db.exec("ROLLBACK");
+            throw error;
+        }
+        return !this.factsReady();
+    }
     semanticBaseIds() {
         const ids = new Set();
-        for (const row of this.db.prepare(`SELECT id FROM documents WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}`).iterate())
+        for (const row of this.db.prepare("SELECT id FROM doc_facts WHERE base = 1").iterate())
             ids.add(row.id);
         return ids;
     }
     semanticCount(scope = "BASE") {
-        return this.db.prepare(`SELECT COUNT(*) AS n FROM documents${scope === "BASE" ? ` WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""}`).get().n;
+        return this.db.prepare(scope === "BASE" ? "SELECT COUNT(*) AS n FROM doc_facts WHERE base = 1" : "SELECT COUNT(*) AS n FROM documents").get().n;
     }
     *passages(after = "", scope = "FULL") {
-        const rows = this.db.prepare(`SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ?${scope === "BASE" ? ` AND ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""} ORDER BY id`).iterate(after);
+        const rows = this.db.prepare(scope === "BASE"
+            ? "SELECT d.id, d.card, substr(d.text, 1, 1500) AS head FROM doc_facts f JOIN documents d ON d.id = f.id WHERE f.base = 1 AND f.id > ? ORDER BY f.id"
+            : "SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ? ORDER BY id").iterate(after);
         for (const row of rows) {
             const card = JSON.parse(row.card);
             const passage = [card.court, card.signatures.join(", "), card.kind, card.keywords.join(", "), card.summary, row.head].filter(Boolean).join(". ");
@@ -454,18 +509,30 @@ export class CaseLawDatabase {
         return new Map(rows.filter((row) => row.text).map((row) => [row.id, row.text]));
     }
     count(source) {
-        const row = (source ? this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ?").get(source) : this.db.prepare("SELECT COUNT(*) AS n FROM documents").get());
+        // By the id's prefix ("SN:..."): a range of the primary key, not a scan of every row.
+        const row = (source ? this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE id >= ? AND id < ?").get(`${source}:`, `${source};`) : this.db.prepare("SELECT COUNT(*) AS n FROM documents").get());
         return row.n;
     }
     /** Documents per issuing body (court, chamber) of a source, most first. */
     courts(source) {
         return this.db
-            .prepare("SELECT json_extract(card, '$.court') AS court, COUNT(*) AS documents FROM documents WHERE source = ? GROUP BY court ORDER BY documents DESC")
+            .prepare(this.factsReady()
+            ? "SELECT court, COUNT(*) AS documents FROM doc_facts WHERE source = ? GROUP BY court ORDER BY documents DESC"
+            : "SELECT json_extract(card, '$.court') AS court, COUNT(*) AS documents FROM documents WHERE source = ? GROUP BY court ORDER BY documents DESC")
             .all(source)
             .map((row) => ({ court: String(row.court ?? ""), documents: Number(row.documents) }));
     }
     /** A page of a source's documents (optionally one body's), newest first. */
     list(source, court, offset, limit) {
+        if (this.factsReady()) {
+            const where = court ? "source = ? AND court = ?" : "source = ?";
+            const args = court ? [source, court] : [source];
+            const total = Number(this.db.prepare(`SELECT COUNT(*) AS n FROM doc_facts WHERE ${where}`).get(...args).n);
+            const ids = this.db.prepare(`SELECT id FROM doc_facts WHERE ${where} ORDER BY date_key DESC, id LIMIT ? OFFSET ?`).all(...args, limit, offset).map((row) => row.id);
+            const card = this.db.prepare("SELECT card FROM documents WHERE id = ?");
+            const cards = ids.map((id) => card.get(id)?.card).filter((text) => Boolean(text));
+            return { total, cards: cards.map((text) => JSON.parse(text)) };
+        }
         const where = court ? "source = ? AND json_extract(card, '$.court') = ?" : "source = ?";
         const args = court ? [source, court] : [source];
         const total = Number(this.db.prepare(`SELECT COUNT(*) AS n FROM documents WHERE ${where}`).get(...args).n);
@@ -488,6 +555,7 @@ export class CaseLawDatabase {
             this.db.prepare(`DELETE FROM provisions_done WHERE id IN (${ids})`).run(source);
             this.db.prepare(`DELETE FROM publication_votes WHERE id IN (${ids})`).run(source);
             this.db.prepare(`DELETE FROM fts_rows WHERE id IN (${ids})`).run(source);
+            this.db.prepare("DELETE FROM doc_facts WHERE source = ?").run(source);
             if (this.fts)
                 this.db.prepare(`DELETE FROM documents_fts WHERE id IN (${ids})`).run(source);
             this.db.prepare("DELETE FROM documents WHERE source = ?").run(source);
@@ -506,7 +574,7 @@ export class CaseLawDatabase {
             return false;
         this.db.exec("BEGIN");
         try {
-            for (const table of ["signatures", "links", "provisions", "provisions_done", "publication_votes"])
+            for (const table of ["signatures", "links", "provisions", "provisions_done", "publication_votes", "doc_facts"])
                 this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
             if (this.fts) {
                 const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id);
@@ -540,10 +608,14 @@ export class CaseLawDatabase {
     }
     /** Rulings of a base held only from PrawMi (no official source holds them yet). */
     secondaryCount(source) {
+        if (this.factsReady())
+            return this.db.prepare("SELECT COUNT(*) AS n FROM doc_facts WHERE source = ? AND origin = 'prawmi'").get(source).n;
         return this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') = 'prawmi'").get(source).n;
     }
     /** Documents of a source still held only from a copy (not yet read from the source). */
     copies(source) {
+        if (this.factsReady())
+            return this.db.prepare("SELECT COUNT(*) AS n FROM doc_facts WHERE source = ? AND origin IS NOT NULL AND origin <> 'prawmi'").get(source).n;
         return this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE source = ? AND json_extract(card, '$.origin') IS NOT NULL AND json_extract(card, '$.origin') <> 'prawmi'").get(source).n;
     }
     /**
@@ -667,7 +739,7 @@ export class CaseLawDatabase {
     documentCounts(sources = null) {
         return sources?.length
             ? Object.fromEntries(sources.map((source) => [source, this.count(source)]))
-            : Object.fromEntries(this.db.prepare("SELECT source, COUNT(*) AS n FROM documents GROUP BY source").all().map((row) => [row.source, row.n]));
+            : Object.fromEntries(CASE_LAW_SOURCES.map((source) => [source, this.count(source)]).filter(([, n]) => n > 0));
     }
     *exportLines(sources = null, withManifest = true) {
         const wanted = sources?.length ? sources : null;
@@ -878,4 +950,33 @@ export function sharedCaseLawDatabase() {
 /** The synchronisation's database becomes the installation's shared one. */
 export function setSharedCaseLawDatabase(database) {
     shared = database;
+    if (database)
+        fillFacts(database);
+}
+const filling = new WeakSet();
+/**
+ * Fills doc_facts of a database made before it (backfillFacts) in slices of at most ~250 ms, so
+ * requests are answered in between; once, then kept on every write.
+ */
+export function fillFacts(database, sliceMs = 250, pauseMs = 50) {
+    if (filling.has(database) || database.factsReady())
+        return;
+    filling.add(database);
+    const step = () => {
+        let more = false;
+        try {
+            const started = Date.now();
+            do
+                more = database.backfillFacts(2_000);
+            while (more && Date.now() - started < sliceMs);
+        }
+        catch {
+            more = false;
+        }
+        if (more)
+            setTimeout(step, pauseMs).unref?.();
+        else
+            filling.delete(database);
+    };
+    setTimeout(step, 0).unref?.();
 }

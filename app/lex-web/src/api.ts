@@ -5699,6 +5699,7 @@ export type CaseLawSemanticStatus = {
   progress: { file: string; received: number; total: number } | null;
   indexed: number;
   documents: number;
+  preparing?: boolean;
   error: string | null;
 };
 export function getCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
