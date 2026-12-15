@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { fillFacts } from "./case-law-db.js";
 import { downloadVerified, sizeOf } from "./verified-download.js";
 /**
  * Search by meaning in the local case-law database (raport 29.11.2026: "wyszukiwanie hybrydowe po
@@ -351,17 +352,23 @@ export function startSemanticSearch(database, directory) {
         if (!shared)
             setSharedSemanticIndex(new SemanticIndex(directory(), new WorkerEmbedder()));
         state.indexing = true;
+        const index = shared;
         try {
-            await shared.indexNext(db, 256);
+            await index.indexNext(db, 256);
             state.error = null;
         }
         catch (error) {
-            state.error = error instanceof Error ? error.message.slice(0, 200) : String(error);
+            // An index reset while its portion was being embedded is closed, not broken.
+            if (shared === index)
+                state.error = error instanceof Error ? error.message.slice(0, 200) : String(error);
         }
         finally {
             state.indexing = false;
         }
     };
+    const held = database();
+    if (held)
+        fillFacts(held);
     state.timer = setInterval(() => void tick(), 20_000);
     state.timer.unref?.();
     void tick();
@@ -394,6 +401,7 @@ export function semanticStatus(database) {
         installed: semanticModelInstalled(),
         indexed: shared?.count() ?? 0,
         documents: database ? database.semanticCount(scope) : 0,
+        preparing: scope === "BASE" && Boolean(database && !database.factsReady()),
         error: state.error
     };
 }
@@ -427,7 +435,15 @@ export function setSemanticScope(scope, database, directory) {
     if (!shared)
         setSharedSemanticIndex(new SemanticIndex(directory(), new WorkerEmbedder()));
     const db = database();
-    const base = db ? db.semanticBaseIds() : null;
+    // Before the base scope is listed whole, pruning would drop vectors of base documents not listed yet.
+    const base = db && db.factsReady() ? db.semanticBaseIds() : null;
+    // An index far larger than the base scope (built in FULL): removing it is faster than deleting
+    // row by row and VACUUM, which held the runtime for minutes.
+    if (scope === "BASE" && base && shared.count() > 2 * Math.max(1, base.size)) {
+        shared.setScope("BASE");
+        resetSemanticIndex(database, directory, semanticModelInstalled());
+        return;
+    }
     shared.setScope(scope, base ? (id) => base.has(id) : undefined);
     if (semanticModelInstalled())
         startSemanticSearch(database, directory);

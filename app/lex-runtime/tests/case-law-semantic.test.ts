@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { DatabaseSync } from "node:sqlite";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 import { SemanticIndex, type Embedder } from "../src/case-law-semantic.js";
 
@@ -110,6 +111,43 @@ describe("search by meaning fused with search by words", () => {
 });
 
 describe("semantic index scope (user 2026-12-14: base RAG, not vectors of every document)", () => {
+  it("fills the facts of an older database in portions (counts, courts, list, base scope) and keeps the list on every write (user 2026-12-15: 10060 on reset)", async () => {
+    const { dir, db } = setup();
+    const common = { courtType: "COMMON", division: null, date: "2021-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null };
+    for (let i = 0; i < 5; i += 1) db.upsert({ ...common, source: "CBOSA" as const, sourceId: `nsa${i}`, court: "Naczelny Sąd Administracyjny", signatures: [`II OSK ${i}/21`] }, "Pozwolenie na budowę.", []);
+    db.upsert({ ...common, source: "CBOSA" as const, sourceId: "wsa1", court: "Wojewódzki Sąd Administracyjny w Opolu", signatures: ["II SA/Op 1/21"] }, "Pozwolenie na budowę domu.", []);
+    db.close();
+    // As a database made before the list: documents, no list, no mark.
+    const raw = new DatabaseSync(path.join(dir, "case-law.sqlite"));
+    raw.exec("DELETE FROM doc_facts; DELETE FROM case_law_meta;");
+    raw.close();
+    const old = new CaseLawDatabase(dir);
+    expect(old.factsReady()).toBe(false);
+    // The old reads stand in meanwhile.
+    expect(old.courts("CBOSA").map((row) => row.documents).sort()).toEqual([1, 5]);
+    const rounds: number[] = [];
+    while (old.backfillFacts(3)) rounds.push(old.semanticCount("BASE"));
+    expect(rounds.length).toBeGreaterThan(1);
+    expect(old.factsReady()).toBe(true);
+    expect(old.courts("CBOSA")).toEqual([{ court: "Naczelny Sąd Administracyjny", documents: 5 }, { court: "Wojewódzki Sąd Administracyjny w Opolu", documents: 1 }]);
+    expect(old.list("CBOSA", "Naczelny Sąd Administracyjny", 0, 2)).toMatchObject({ total: 5 });
+    expect(old.list("CBOSA", null, 0, 10).cards).toHaveLength(6);
+    expect(old.count("CBOSA")).toBe(6);
+    expect(old.documentCounts()).toEqual({ CBOSA: 6, SN: 3 });
+    // 3 SN + 5 NSA; the WSA ruling is not in the base scope.
+    expect(old.semanticCount("BASE")).toBe(8);
+    expect(old.semanticCount("FULL")).toBe(9);
+    expect([...old.passages("", "BASE")].map((item) => item.id)).not.toContain("CBOSA:wsa1");
+    // Kept on writes: a ruling moved out of NSA, a removed one, a reset source.
+    old.upsert({ ...common, source: "CBOSA" as const, sourceId: "nsa0", court: "Wojewódzki Sąd Administracyjny w Opolu", signatures: ["II SA/Op 9/21"] }, "Inny sąd.", []);
+    expect(old.semanticBaseIds().has("CBOSA:nsa0")).toBe(false);
+    old.removeDocument("CBOSA:nsa1");
+    expect(old.semanticCount("BASE")).toBe(6);
+    old.resetSource("SN");
+    expect(old.semanticCount("BASE")).toBe(3);
+    old.close();
+  });
+
   it("BASE indexes SN, TK and NSA only; switching from FULL drops the rest", async () => {
     const { dir, db } = setup();
     const common = { courtType: "COMMON", division: null, date: "2021-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null };
