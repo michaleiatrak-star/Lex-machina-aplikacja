@@ -1,0 +1,4808 @@
+[
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Lechosław",
+"surname": "Gagacki",
+"forms": {
+"nom": [
+"Lechosław",
+"Gagacki"
+],
+"gen": [
+"Lechosława",
+"Gagackiego"
+],
+"dat": [
+"Lechosławowi",
+"Gagackiemu"
+],
+"inst": [
+"Lechosławem",
+"Gagackim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Nicole",
+"surname": "Kordalska",
+"forms": {
+"nom": [
+"Nicole",
+"Kordalska"
+],
+"gen": [
+"Nicole",
+"Kordalskiej"
+],
+"dat": [
+"Nicole",
+"Kordalskiej"
+],
+"inst": [
+"Nicole",
+"Kordalską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Pavel",
+"surname": "Wollnik",
+"forms": {
+"nom": [
+"Pavel",
+"Wollnik"
+],
+"gen": [
+"Pavela",
+"Wollnika"
+],
+"dat": [
+"Pavelowi",
+"Wollnikowi"
+],
+"inst": [
+"Pavelem",
+"Wollnikiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Renata",
+"surname": "Kościelska",
+"forms": {
+"nom": [
+"Renata",
+"Kościelska"
+],
+"gen": [
+"Renaty",
+"Kościelskiej"
+],
+"dat": [
+"Renacie",
+"Kościelskiej"
+],
+"inst": [
+"Renatą",
+"Kościelską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Zygmunt",
+"surname": "Zorzański",
+"forms": {
+"nom": [
+"Zygmunt",
+"Zorzański"
+],
+"gen": [
+"Zygmunta",
+"Zorzańskiego"
+],
+"dat": [
+"Zygmuntowi",
+"Zorzańskiemu"
+],
+"inst": [
+"Zygmuntem",
+"Zorzańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Bohdana",
+"surname": "Wamberska",
+"forms": {
+"nom": [
+"Bohdana",
+"Wamberska"
+],
+"gen": [
+"Bohdany",
+"Wamberskiej"
+],
+"dat": [
+"Bohdanie",
+"Wamberskiej"
+],
+"inst": [
+"Bohdaną",
+"Wamberską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Radosław",
+"surname": "Sapok",
+"forms": {
+"nom": [
+"Radosław",
+"Sapok"
+],
+"gen": [
+"Radosława",
+"Sapoka"
+],
+"dat": [
+"Radosławowi",
+"Sapokowi"
+],
+"inst": [
+"Radosławem",
+"Sapokiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Elena",
+"surname": "Piskulska",
+"forms": {
+"nom": [
+"Elena",
+"Piskulska"
+],
+"gen": [
+"Eleny",
+"Piskulskiej"
+],
+"dat": [
+"Elenie",
+"Piskulskiej"
+],
+"inst": [
+"Eleną",
+"Piskulską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Klemens",
+"surname": "Matoblewski",
+"forms": {
+"nom": [
+"Klemens",
+"Matoblewski"
+],
+"gen": [
+"Klemensa",
+"Matoblewskiego"
+],
+"dat": [
+"Klemensowi",
+"Matoblewskiemu"
+],
+"inst": [
+"Klemensem",
+"Matoblewskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Angelina",
+"surname": "Sapalska",
+"forms": {
+"nom": [
+"Angelina",
+"Sapalska"
+],
+"gen": [
+"Angeliny",
+"Sapalskiej"
+],
+"dat": [
+"Angelinie",
+"Sapalskiej"
+],
+"inst": [
+"Angeliną",
+"Sapalską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Anton",
+"surname": "Kapeliński",
+"forms": {
+"nom": [
+"Anton",
+"Kapeliński"
+],
+"gen": [
+"Antona",
+"Kapelińskiego"
+],
+"dat": [
+"Antonowi",
+"Kapelińskiemu"
+],
+"inst": [
+"Antonem",
+"Kapelińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Jagoda",
+"surname": "Zbrzeska",
+"forms": {
+"nom": [
+"Jagoda",
+"Zbrzeska"
+],
+"gen": [
+"Jagody",
+"Zbrzeskiej"
+],
+"dat": [
+"Jagodzie",
+"Zbrzeskiej"
+],
+"inst": [
+"Jagodą",
+"Zbrzeską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Nataniel",
+"surname": "Rejduchowski",
+"forms": {
+"nom": [
+"Nataniel",
+"Rejduchowski"
+],
+"gen": [
+"Nataniela",
+"Rejduchowskiego"
+],
+"dat": [
+"Natanielowi",
+"Rejduchowskiemu"
+],
+"inst": [
+"Natanielem",
+"Rejduchowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Sophie",
+"surname": "Pietruska",
+"forms": {
+"nom": [
+"Sophie",
+"Pietruska"
+],
+"gen": [
+"Sophie",
+"Pietruskiej"
+],
+"dat": [
+"Sophie",
+"Pietruskiej"
+],
+"inst": [
+"Sophie",
+"Pietruską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Leonid",
+"surname": "Dorczak",
+"forms": {
+"nom": [
+"Leonid",
+"Dorczak"
+],
+"gen": [
+"Leonida",
+"Dorczaka"
+],
+"dat": [
+"Leonidowi",
+"Dorczakowi"
+],
+"inst": [
+"Leonidem",
+"Dorczakiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Irina",
+"surname": "Sieraszewska",
+"forms": {
+"nom": [
+"Irina",
+"Sieraszewska"
+],
+"gen": [
+"Iriny",
+"Sieraszewskiej"
+],
+"dat": [
+"Irinie",
+"Sieraszewskiej"
+],
+"inst": [
+"Iriną",
+"Sieraszewską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Helmut",
+"surname": "Krzemirski",
+"forms": {
+"nom": [
+"Helmut",
+"Krzemirski"
+],
+"gen": [
+"Helmuta",
+"Krzemirskiego"
+],
+"dat": [
+"Helmutowi",
+"Krzemirskiemu"
+],
+"inst": [
+"Helmutem",
+"Krzemirskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Franciszka",
+"surname": "Kwiecińska",
+"forms": {
+"nom": [
+"Franciszka",
+"Kwiecińska"
+],
+"gen": [
+"Franciszki",
+"Kwiecińskiej"
+],
+"dat": [
+"Franciszce",
+"Kwiecińskiej"
+],
+"inst": [
+"Franciszką",
+"Kwiecińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Oliver",
+"surname": "Tuwalski",
+"forms": {
+"nom": [
+"Oliver",
+"Tuwalski"
+],
+"gen": [
+"Olivera",
+"Tuwalskiego"
+],
+"dat": [
+"Oliverowi",
+"Tuwalskiemu"
+],
+"inst": [
+"Oliverem",
+"Tuwalskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Bożenna",
+"surname": "Wargacka",
+"forms": {
+"nom": [
+"Bożenna",
+"Wargacka"
+],
+"gen": [
+"Bożenny",
+"Wargackiej"
+],
+"dat": [
+"Bożennie",
+"Wargackiej"
+],
+"inst": [
+"Bożenną",
+"Wargacką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Olaf",
+"surname": "Czekan",
+"forms": {
+"nom": [
+"Olaf",
+"Czekan"
+],
+"gen": [
+"Olafa",
+"Czekana"
+],
+"dat": [
+"Olafowi",
+"Czekanowi"
+],
+"inst": [
+"Olafem",
+"Czekanem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Eleonora",
+"surname": "Wiesławska",
+"forms": {
+"nom": [
+"Eleonora",
+"Wiesławska"
+],
+"gen": [
+"Eleonory",
+"Wiesławskiej"
+],
+"dat": [
+"Eleonorze",
+"Wiesławskiej"
+],
+"inst": [
+"Eleonorą",
+"Wiesławską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Ksawery",
+"surname": "Machiński",
+"forms": {
+"nom": [
+"Ksawery",
+"Machiński"
+],
+"gen": [
+"Ksawerego",
+"Machińskiego"
+],
+"dat": [
+"Ksaweremu",
+"Machińskiemu"
+],
+"inst": [
+"Ksawerym",
+"Machińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Joanna",
+"surname": "Cybińska",
+"forms": {
+"nom": [
+"Joanna",
+"Cybińska"
+],
+"gen": [
+"Joanny",
+"Cybińskiej"
+],
+"dat": [
+"Joannie",
+"Cybińskiej"
+],
+"inst": [
+"Joanną",
+"Cybińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Olgierd",
+"surname": "Mnitowski",
+"forms": {
+"nom": [
+"Olgierd",
+"Mnitowski"
+],
+"gen": [
+"Olgierda",
+"Mnitowskiego"
+],
+"dat": [
+"Olgierdowi",
+"Mnitowskiemu"
+],
+"inst": [
+"Olgierdem",
+"Mnitowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Marta",
+"surname": "Ejankowska",
+"forms": {
+"nom": [
+"Marta",
+"Ejankowska"
+],
+"gen": [
+"Marty",
+"Ejankowskiej"
+],
+"dat": [
+"Marcie",
+"Ejankowskiej"
+],
+"inst": [
+"Martą",
+"Ejankowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Anton",
+"surname": "Sabliński",
+"forms": {
+"nom": [
+"Anton",
+"Sabliński"
+],
+"gen": [
+"Antona",
+"Sablińskiego"
+],
+"dat": [
+"Antonowi",
+"Sablińskiemu"
+],
+"inst": [
+"Antonem",
+"Sablińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Tatiana",
+"surname": "Waberska",
+"forms": {
+"nom": [
+"Tatiana",
+"Waberska"
+],
+"gen": [
+"Tatiany",
+"Waberskiej"
+],
+"dat": [
+"Tatianie",
+"Waberskiej"
+],
+"inst": [
+"Tatianą",
+"Waberską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Peter",
+"surname": "Obst",
+"forms": {
+"nom": [
+"Peter",
+"Obst"
+],
+"gen": [
+"Petera",
+"Obsta"
+],
+"dat": [
+"Peterowi",
+"Obstowi"
+],
+"inst": [
+"Peterem",
+"Obstem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Józefa",
+"surname": "Gronalewska",
+"forms": {
+"nom": [
+"Józefa",
+"Gronalewska"
+],
+"gen": [
+"Józefy",
+"Gronalewskiej"
+],
+"dat": [
+"Józefie",
+"Gronalewskiej"
+],
+"inst": [
+"Józefą",
+"Gronalewską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Milan",
+"surname": "Masliuk",
+"forms": {
+"nom": [
+"Milan",
+"Masliuk"
+],
+"gen": [
+"Milana",
+"Masliuka"
+],
+"dat": [
+"Milanowi",
+"Masliukowi"
+],
+"inst": [
+"Milanem",
+"Masliukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Liubov",
+"surname": "Iwińska",
+"forms": {
+"nom": [
+"Liubov",
+"Iwińska"
+],
+"gen": [
+"Liubov",
+"Iwińskiej"
+],
+"dat": [
+"Liubov",
+"Iwińskiej"
+],
+"inst": [
+"Liubov",
+"Iwińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Kacper",
+"surname": "Druzic",
+"forms": {
+"nom": [
+"Kacper",
+"Druzic"
+],
+"gen": [
+"Kacpra",
+"Druzica"
+],
+"dat": [
+"Kacprowi",
+"Druzicowi"
+],
+"inst": [
+"Kacprem",
+"Druzicem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Amanda",
+"surname": "Tuczkowska",
+"forms": {
+"nom": [
+"Amanda",
+"Tuczkowska"
+],
+"gen": [
+"Amandy",
+"Tuczkowskiej"
+],
+"dat": [
+"Amandzie",
+"Tuczkowskiej"
+],
+"inst": [
+"Amandą",
+"Tuczkowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Zygmunt",
+"surname": "Merwicki",
+"forms": {
+"nom": [
+"Zygmunt",
+"Merwicki"
+],
+"gen": [
+"Zygmunta",
+"Merwickiego"
+],
+"dat": [
+"Zygmuntowi",
+"Merwickiemu"
+],
+"inst": [
+"Zygmuntem",
+"Merwickim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Diana",
+"surname": "Wilmańska",
+"forms": {
+"nom": [
+"Diana",
+"Wilmańska"
+],
+"gen": [
+"Diany",
+"Wilmańskiej"
+],
+"dat": [
+"Dianie",
+"Wilmańskiej"
+],
+"inst": [
+"Dianą",
+"Wilmańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Mikhail",
+"surname": "Podsadecki",
+"forms": {
+"nom": [
+"Mikhail",
+"Podsadecki"
+],
+"gen": [
+"Mikhaila",
+"Podsadeckiego"
+],
+"dat": [
+"Mikhailowi",
+"Podsadeckiemu"
+],
+"inst": [
+"Mikhailem",
+"Podsadeckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Tatiana",
+"surname": "Ałaszewska",
+"forms": {
+"nom": [
+"Tatiana",
+"Ałaszewska"
+],
+"gen": [
+"Tatiany",
+"Ałaszewskiej"
+],
+"dat": [
+"Tatianie",
+"Ałaszewskiej"
+],
+"inst": [
+"Tatianą",
+"Ałaszewską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Mikhail",
+"surname": "Butkiewicz",
+"forms": {
+"nom": [
+"Mikhail",
+"Butkiewicz"
+],
+"gen": [
+"Mikhaila",
+"Butkiewicza"
+],
+"dat": [
+"Mikhailowi",
+"Butkiewiczowi"
+],
+"inst": [
+"Mikhailem",
+"Butkiewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Hildegarda",
+"surname": "Zaslavska",
+"forms": {
+"nom": [
+"Hildegarda",
+"Zaslavska"
+],
+"gen": [
+"Hildegardy",
+"Zaslavskiej"
+],
+"dat": [
+"Hildegardzie",
+"Zaslavskiej"
+],
+"inst": [
+"Hildegardą",
+"Zaslavską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Walter",
+"surname": "Kurecki",
+"forms": {
+"nom": [
+"Walter",
+"Kurecki"
+],
+"gen": [
+"Waltera",
+"Kureckiego"
+],
+"dat": [
+"Walterowi",
+"Kureckiemu"
+],
+"inst": [
+"Walterem",
+"Kureckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Emily",
+"surname": "Nahorska",
+"forms": {
+"nom": [
+"Emily",
+"Nahorska"
+],
+"gen": [
+"Emily",
+"Nahorskiej"
+],
+"dat": [
+"Emily",
+"Nahorskiej"
+],
+"inst": [
+"Emily",
+"Nahorską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Kryspin",
+"surname": "Szczęk",
+"forms": {
+"nom": [
+"Kryspin",
+"Szczęk"
+],
+"gen": [
+"Kryspina",
+"Szczęka"
+],
+"dat": [
+"Kryspinowi",
+"Szczękowi"
+],
+"inst": [
+"Kryspinem",
+"Szczękiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Zofia",
+"surname": "Daniszewska",
+"forms": {
+"nom": [
+"Zofia",
+"Daniszewska"
+],
+"gen": [
+"Zofii",
+"Daniszewskiej"
+],
+"dat": [
+"Zofii",
+"Daniszewskiej"
+],
+"inst": [
+"Zofią",
+"Daniszewską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Bartłomiej",
+"surname": "Radomiak",
+"forms": {
+"nom": [
+"Bartłomiej",
+"Radomiak"
+],
+"gen": [
+"Bartłomieja",
+"Radomiaka"
+],
+"dat": [
+"Bartłomiejowi",
+"Radomiakowi"
+],
+"inst": [
+"Bartłomiejem",
+"Radomiakiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Elena",
+"surname": "Szafranowska",
+"forms": {
+"nom": [
+"Elena",
+"Szafranowska"
+],
+"gen": [
+"Eleny",
+"Szafranowskiej"
+],
+"dat": [
+"Elenie",
+"Szafranowskiej"
+],
+"inst": [
+"Eleną",
+"Szafranowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Krystian",
+"surname": "Białaszek",
+"forms": {
+"nom": [
+"Krystian",
+"Białaszek"
+],
+"gen": [
+"Krystiana",
+"Białaszeka"
+],
+"dat": [
+"Krystianowi",
+"Białaszekowi"
+],
+"inst": [
+"Krystianem",
+"Białaszekiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Jadwiga",
+"surname": "Konopelska",
+"forms": {
+"nom": [
+"Jadwiga",
+"Konopelska"
+],
+"gen": [
+"Jadwigi",
+"Konopelskiej"
+],
+"dat": [
+"Jadwidze",
+"Konopelskiej"
+],
+"inst": [
+"Jadwigą",
+"Konopelską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Dominik",
+"surname": "Radziun",
+"forms": {
+"nom": [
+"Dominik",
+"Radziun"
+],
+"gen": [
+"Dominika",
+"Radziuna"
+],
+"dat": [
+"Dominikowi",
+"Radziunowi"
+],
+"inst": [
+"Dominikiem",
+"Radziunem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Ryszarda",
+"surname": "Orlovska",
+"forms": {
+"nom": [
+"Ryszarda",
+"Orlovska"
+],
+"gen": [
+"Ryszardy",
+"Orlovskiej"
+],
+"dat": [
+"Ryszardzie",
+"Orlovskiej"
+],
+"inst": [
+"Ryszardą",
+"Orlovską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Vladimir",
+"surname": "Taras",
+"forms": {
+"nom": [
+"Vladimir",
+"Taras"
+],
+"gen": [
+"Vladimira",
+"Tarasa"
+],
+"dat": [
+"Vladimirowi",
+"Tarasowi"
+],
+"inst": [
+"Vladimirem",
+"Tarasem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Patrycja",
+"surname": "Manelska",
+"forms": {
+"nom": [
+"Patrycja",
+"Manelska"
+],
+"gen": [
+"Patrycji",
+"Manelskiej"
+],
+"dat": [
+"Patrycji",
+"Manelskiej"
+],
+"inst": [
+"Patrycją",
+"Manelską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Florian",
+"surname": "Pionkowski",
+"forms": {
+"nom": [
+"Florian",
+"Pionkowski"
+],
+"gen": [
+"Floriana",
+"Pionkowskiego"
+],
+"dat": [
+"Florianowi",
+"Pionkowskiemu"
+],
+"inst": [
+"Florianem",
+"Pionkowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Miriam",
+"surname": "Bandrowska",
+"forms": {
+"nom": [
+"Miriam",
+"Bandrowska"
+],
+"gen": [
+"Miriam",
+"Bandrowskiej"
+],
+"dat": [
+"Miriam",
+"Bandrowskiej"
+],
+"inst": [
+"Miriam",
+"Bandrowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Bazyli",
+"surname": "Wolert",
+"forms": {
+"nom": [
+"Bazyli",
+"Wolert"
+],
+"gen": [
+"Bazylego",
+"Wolerta"
+],
+"dat": [
+"Bazylemu",
+"Wolertowi"
+],
+"inst": [
+"Bazylim",
+"Wolertem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Ewa",
+"surname": "Zajchowska",
+"forms": {
+"nom": [
+"Ewa",
+"Zajchowska"
+],
+"gen": [
+"Ewy",
+"Zajchowskiej"
+],
+"dat": [
+"Ewie",
+"Zajchowskiej"
+],
+"inst": [
+"Ewą",
+"Zajchowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Bohdan",
+"surname": "Bieniowski",
+"forms": {
+"nom": [
+"Bohdan",
+"Bieniowski"
+],
+"gen": [
+"Bohdana",
+"Bieniowskiego"
+],
+"dat": [
+"Bohdanowi",
+"Bieniowskiemu"
+],
+"inst": [
+"Bohdanem",
+"Bieniowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Amelia",
+"surname": "Kornalewska",
+"forms": {
+"nom": [
+"Amelia",
+"Kornalewska"
+],
+"gen": [
+"Amelii",
+"Kornalewskiej"
+],
+"dat": [
+"Amelii",
+"Kornalewskiej"
+],
+"inst": [
+"Amelią",
+"Kornalewską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Daniil",
+"surname": "Reznikov",
+"forms": {
+"nom": [
+"Daniil",
+"Reznikov"
+],
+"gen": [
+"Daniila",
+"Reznikova"
+],
+"dat": [
+"Daniilowi",
+"Reznikovowi"
+],
+"inst": [
+"Daniilem",
+"Reznikovem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Ada",
+"surname": "Plesińska",
+"forms": {
+"nom": [
+"Ada",
+"Plesińska"
+],
+"gen": [
+"Ady",
+"Plesińskiej"
+],
+"dat": [
+"Adzie",
+"Plesińskiej"
+],
+"inst": [
+"Adą",
+"Plesińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Remigiusz",
+"surname": "Patrzałek",
+"forms": {
+"nom": [
+"Remigiusz",
+"Patrzałek"
+],
+"gen": [
+"Remigiusza",
+"Patrzałeka"
+],
+"dat": [
+"Remigiuszowi",
+"Patrzałekowi"
+],
+"inst": [
+"Remigiuszem",
+"Patrzałekiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Oktawia",
+"surname": "Cepowska",
+"forms": {
+"nom": [
+"Oktawia",
+"Cepowska"
+],
+"gen": [
+"Oktawii",
+"Cepowskiej"
+],
+"dat": [
+"Oktawii",
+"Cepowskiej"
+],
+"inst": [
+"Oktawią",
+"Cepowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Artem",
+"surname": "Węgiełek",
+"forms": {
+"nom": [
+"Artem",
+"Węgiełek"
+],
+"gen": [
+"Artema",
+"Węgiełeka"
+],
+"dat": [
+"Artemowi",
+"Węgiełekowi"
+],
+"inst": [
+"Artemem",
+"Węgiełekiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Walentyna",
+"surname": "Czoska",
+"forms": {
+"nom": [
+"Walentyna",
+"Czoska"
+],
+"gen": [
+"Walentyny",
+"Czoskiej"
+],
+"dat": [
+"Walentynie",
+"Czoskiej"
+],
+"inst": [
+"Walentyną",
+"Czoską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "John",
+"surname": "Frycz",
+"forms": {
+"nom": [
+"John",
+"Frycz"
+],
+"gen": [
+"Johna",
+"Frycza"
+],
+"dat": [
+"Johnowi",
+"Fryczowi"
+],
+"inst": [
+"Johnem",
+"Fryczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Aniela",
+"surname": "Łańcucka",
+"forms": {
+"nom": [
+"Aniela",
+"Łańcucka"
+],
+"gen": [
+"Anieli",
+"Łańcuckiej"
+],
+"dat": [
+"Anieli",
+"Łańcuckiej"
+],
+"inst": [
+"Anielą",
+"Łańcucką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Kevin",
+"surname": "Plekaniec",
+"forms": {
+"nom": [
+"Kevin",
+"Plekaniec"
+],
+"gen": [
+"Kevina",
+"Plekanieca"
+],
+"dat": [
+"Kevinowi",
+"Plekaniecowi"
+],
+"inst": [
+"Kevinem",
+"Plekaniecem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Luiza",
+"surname": "Kumanowska",
+"forms": {
+"nom": [
+"Luiza",
+"Kumanowska"
+],
+"gen": [
+"Luizy",
+"Kumanowskiej"
+],
+"dat": [
+"Luizie",
+"Kumanowskiej"
+],
+"inst": [
+"Luizą",
+"Kumanowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Kordian",
+"surname": "Radziwiłłowicz",
+"forms": {
+"nom": [
+"Kordian",
+"Radziwiłłowicz"
+],
+"gen": [
+"Kordiana",
+"Radziwiłłowicza"
+],
+"dat": [
+"Kordianowi",
+"Radziwiłłowiczowi"
+],
+"inst": [
+"Kordianem",
+"Radziwiłłowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Olga",
+"surname": "Chojowska",
+"forms": {
+"nom": [
+"Olga",
+"Chojowska"
+],
+"gen": [
+"Olgi",
+"Chojowskiej"
+],
+"dat": [
+"Oldze",
+"Chojowskiej"
+],
+"inst": [
+"Olgą",
+"Chojowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Mirosław",
+"surname": "Kallas",
+"forms": {
+"nom": [
+"Mirosław",
+"Kallas"
+],
+"gen": [
+"Mirosława",
+"Kallasa"
+],
+"dat": [
+"Mirosławowi",
+"Kallasowi"
+],
+"inst": [
+"Mirosławem",
+"Kallasem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Paulina",
+"surname": "Lelińska",
+"forms": {
+"nom": [
+"Paulina",
+"Lelińska"
+],
+"gen": [
+"Pauliny",
+"Lelińskiej"
+],
+"dat": [
+"Paulinie",
+"Lelińskiej"
+],
+"inst": [
+"Pauliną",
+"Lelińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Edwin",
+"surname": "Bilnski",
+"forms": {
+"nom": [
+"Edwin",
+"Bilnski"
+],
+"gen": [
+"Edwina",
+"Bilnskiego"
+],
+"dat": [
+"Edwinowi",
+"Bilnskiemu"
+],
+"inst": [
+"Edwinem",
+"Bilnskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Ryszarda",
+"surname": "Brzustowska",
+"forms": {
+"nom": [
+"Ryszarda",
+"Brzustowska"
+],
+"gen": [
+"Ryszardy",
+"Brzustowskiej"
+],
+"dat": [
+"Ryszardzie",
+"Brzustowskiej"
+],
+"inst": [
+"Ryszardą",
+"Brzustowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Edwin",
+"surname": "Ciempiński",
+"forms": {
+"nom": [
+"Edwin",
+"Ciempiński"
+],
+"gen": [
+"Edwina",
+"Ciempińskiego"
+],
+"dat": [
+"Edwinowi",
+"Ciempińskiemu"
+],
+"inst": [
+"Edwinem",
+"Ciempińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Leokadia",
+"surname": "Stelęgowska",
+"forms": {
+"nom": [
+"Leokadia",
+"Stelęgowska"
+],
+"gen": [
+"Leokadii",
+"Stelęgowskiej"
+],
+"dat": [
+"Leokadii",
+"Stelęgowskiej"
+],
+"inst": [
+"Leokadią",
+"Stelęgowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Hipolit",
+"surname": "Michalczyński",
+"forms": {
+"nom": [
+"Hipolit",
+"Michalczyński"
+],
+"gen": [
+"Hipolita",
+"Michalczyńskiego"
+],
+"dat": [
+"Hipolitowi",
+"Michalczyńskiemu"
+],
+"inst": [
+"Hipolitem",
+"Michalczyńskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Mirosława",
+"surname": "Mlekicka",
+"forms": {
+"nom": [
+"Mirosława",
+"Mlekicka"
+],
+"gen": [
+"Mirosławy",
+"Mlekickiej"
+],
+"dat": [
+"Mirosławie",
+"Mlekickiej"
+],
+"inst": [
+"Mirosławą",
+"Mlekicką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": false,
+"given": "Bolesław",
+"surname": "Wróbelski",
+"forms": {
+"nom": [
+"Bolesław",
+"Wróbelski"
+],
+"gen": [
+"Bolesława",
+"Wróbelskiego"
+],
+"dat": [
+"Bolesławowi",
+"Wróbelskiemu"
+],
+"inst": [
+"Bolesławem",
+"Wróbelskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "A_slownik",
+"origin": "",
+"fem": true,
+"given": "Lucyna",
+"surname": "Rohovska",
+"forms": {
+"nom": [
+"Lucyna",
+"Rohovska"
+],
+"gen": [
+"Lucyny",
+"Rohovskiej"
+],
+"dat": [
+"Lucynie",
+"Rohovskiej"
+],
+"inst": [
+"Lucyną",
+"Rohovską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Artsiom",
+"surname": "Grzmotański",
+"forms": {
+"nom": [
+"Artsiom",
+"Grzmotański"
+],
+"gen": [
+"Artsioma",
+"Grzmotańskiego"
+],
+"dat": [
+"Artsiomowi",
+"Grzmotańskiemu"
+],
+"inst": [
+"Artsiomem",
+"Grzmotańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Kazimierz",
+"surname": "Żmudzkowski",
+"forms": {
+"nom": [
+"Kazimierz",
+"Żmudzkowski"
+],
+"gen": [
+"Kazimierza",
+"Żmudzkowskiego"
+],
+"dat": [
+"Kazimierzowi",
+"Żmudzkowskiemu"
+],
+"inst": [
+"Kazimierzem",
+"Żmudzkowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Ziemowit",
+"surname": "Chrząszcziński",
+"forms": {
+"nom": [
+"Ziemowit",
+"Chrząszcziński"
+],
+"gen": [
+"Ziemowita",
+"Chrząszczińskiego"
+],
+"dat": [
+"Ziemowitowi",
+"Chrząszczińskiemu"
+],
+"inst": [
+"Ziemowitem",
+"Chrząszczińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Nicolas",
+"surname": "Pstrągecki",
+"forms": {
+"nom": [
+"Nicolas",
+"Pstrągecki"
+],
+"gen": [
+"Nicolasa",
+"Pstrągeckiego"
+],
+"dat": [
+"Nicolasowi",
+"Pstrągeckiemu"
+],
+"inst": [
+"Nicolasem",
+"Pstrągeckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Bogumił",
+"surname": "Zgrzytuk",
+"forms": {
+"nom": [
+"Bogumił",
+"Zgrzytuk"
+],
+"gen": [
+"Bogumiła",
+"Zgrzytuka"
+],
+"dat": [
+"Bogumiłowi",
+"Zgrzytukowi"
+],
+"inst": [
+"Bogumiłem",
+"Zgrzytukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Feliks",
+"surname": "Chrząszczewicz",
+"forms": {
+"nom": [
+"Feliks",
+"Chrząszczewicz"
+],
+"gen": [
+"Feliksa",
+"Chrząszczewicza"
+],
+"dat": [
+"Feliksowi",
+"Chrząszczewiczowi"
+],
+"inst": [
+"Feliksem",
+"Chrząszczewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Eugeniusz",
+"surname": "Ćwiklański",
+"forms": {
+"nom": [
+"Eugeniusz",
+"Ćwiklański"
+],
+"gen": [
+"Eugeniusza",
+"Ćwiklańskiego"
+],
+"dat": [
+"Eugeniuszowi",
+"Ćwiklańskiemu"
+],
+"inst": [
+"Eugeniuszem",
+"Ćwiklańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Mark",
+"surname": "Ścieboruk",
+"forms": {
+"nom": [
+"Mark",
+"Ścieboruk"
+],
+"gen": [
+"Marka",
+"Ścieboruka"
+],
+"dat": [
+"Markowi",
+"Ścieborukowi"
+],
+"inst": [
+"Markiem",
+"Ścieborukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Ihar",
+"surname": "Pękałański",
+"forms": {
+"nom": [
+"Ihar",
+"Pękałański"
+],
+"gen": [
+"Ihara",
+"Pękałańskiego"
+],
+"dat": [
+"Iharowi",
+"Pękałańskiemu"
+],
+"inst": [
+"Iharem",
+"Pękałańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Artsiom",
+"surname": "Żmudzkuk",
+"forms": {
+"nom": [
+"Artsiom",
+"Żmudzkuk"
+],
+"gen": [
+"Artsioma",
+"Żmudzkuka"
+],
+"dat": [
+"Artsiomowi",
+"Żmudzkukowi"
+],
+"inst": [
+"Artsiomem",
+"Żmudzkukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Alojzy",
+"surname": "Skrzydełik",
+"forms": {
+"nom": [
+"Alojzy",
+"Skrzydełik"
+],
+"gen": [
+"Alojzego",
+"Skrzydełika"
+],
+"dat": [
+"Alojzemu",
+"Skrzydełikowi"
+],
+"inst": [
+"Alojzym",
+"Skrzydełikiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Włodzimierz",
+"surname": "Grzmotowicz",
+"forms": {
+"nom": [
+"Włodzimierz",
+"Grzmotowicz"
+],
+"gen": [
+"Włodzimierza",
+"Grzmotowicza"
+],
+"dat": [
+"Włodzimierzowi",
+"Grzmotowiczowi"
+],
+"inst": [
+"Włodzimierzem",
+"Grzmotowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Miłosz",
+"surname": "Pstrągik",
+"forms": {
+"nom": [
+"Miłosz",
+"Pstrągik"
+],
+"gen": [
+"Miłosza",
+"Pstrągika"
+],
+"dat": [
+"Miłoszowi",
+"Pstrągikowi"
+],
+"inst": [
+"Miłoszem",
+"Pstrągikiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Martin",
+"surname": "Chrząszczowicz",
+"forms": {
+"nom": [
+"Martin",
+"Chrząszczowicz"
+],
+"gen": [
+"Martina",
+"Chrząszczowicza"
+],
+"dat": [
+"Martinowi",
+"Chrząszczowiczowi"
+],
+"inst": [
+"Martinem",
+"Chrząszczowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Brunon",
+"surname": "Szczypiorecki",
+"forms": {
+"nom": [
+"Brunon",
+"Szczypiorecki"
+],
+"gen": [
+"Brunona",
+"Szczypioreckiego"
+],
+"dat": [
+"Brunonowi",
+"Szczypioreckiemu"
+],
+"inst": [
+"Brunonem",
+"Szczypioreckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Anton",
+"surname": "Pękałowski",
+"forms": {
+"nom": [
+"Anton",
+"Pękałowski"
+],
+"gen": [
+"Antona",
+"Pękałowskiego"
+],
+"dat": [
+"Antonowi",
+"Pękałowskiemu"
+],
+"inst": [
+"Antonem",
+"Pękałowskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Vadym",
+"surname": "Wierzbołański",
+"forms": {
+"nom": [
+"Vadym",
+"Wierzbołański"
+],
+"gen": [
+"Vadyma",
+"Wierzbołańskiego"
+],
+"dat": [
+"Vadymowi",
+"Wierzbołańskiemu"
+],
+"inst": [
+"Vadymem",
+"Wierzbołańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Davyd",
+"surname": "Gwizdałowicz",
+"forms": {
+"nom": [
+"Davyd",
+"Gwizdałowicz"
+],
+"gen": [
+"Davyda",
+"Gwizdałowicza"
+],
+"dat": [
+"Davydowi",
+"Gwizdałowiczowi"
+],
+"inst": [
+"Davydem",
+"Gwizdałowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Olivier",
+"surname": "Ćwiklecki",
+"forms": {
+"nom": [
+"Olivier",
+"Ćwiklecki"
+],
+"gen": [
+"Oliviera",
+"Ćwikleckiego"
+],
+"dat": [
+"Olivierowi",
+"Ćwikleckiemu"
+],
+"inst": [
+"Olivierem",
+"Ćwikleckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Ireneusz",
+"surname": "Trzaskolański",
+"forms": {
+"nom": [
+"Ireneusz",
+"Trzaskolański"
+],
+"gen": [
+"Ireneusza",
+"Trzaskolańskiego"
+],
+"dat": [
+"Ireneuszowi",
+"Trzaskolańskiemu"
+],
+"inst": [
+"Ireneuszem",
+"Trzaskolańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Lucjan",
+"surname": "Zgrzytecki",
+"forms": {
+"nom": [
+"Lucjan",
+"Zgrzytecki"
+],
+"gen": [
+"Lucjana",
+"Zgrzyteckiego"
+],
+"dat": [
+"Lucjanowi",
+"Zgrzyteckiemu"
+],
+"inst": [
+"Lucjanem",
+"Zgrzyteckim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Roland",
+"surname": "Wierzbołik",
+"forms": {
+"nom": [
+"Roland",
+"Wierzbołik"
+],
+"gen": [
+"Rolanda",
+"Wierzbołika"
+],
+"dat": [
+"Rolandowi",
+"Wierzbołikowi"
+],
+"inst": [
+"Rolandem",
+"Wierzbołikiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Helmut",
+"surname": "Wyrzykański",
+"forms": {
+"nom": [
+"Helmut",
+"Wyrzykański"
+],
+"gen": [
+"Helmuta",
+"Wyrzykańskiego"
+],
+"dat": [
+"Helmutowi",
+"Wyrzykańskiemu"
+],
+"inst": [
+"Helmutem",
+"Wyrzykańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Denis",
+"surname": "Pękałiński",
+"forms": {
+"nom": [
+"Denis",
+"Pękałiński"
+],
+"gen": [
+"Denisa",
+"Pękałińskiego"
+],
+"dat": [
+"Denisowi",
+"Pękałińskiemu"
+],
+"inst": [
+"Denisem",
+"Pękałińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Maciej",
+"surname": "Bździuchewicz",
+"forms": {
+"nom": [
+"Maciej",
+"Bździuchewicz"
+],
+"gen": [
+"Macieja",
+"Bździuchewicza"
+],
+"dat": [
+"Maciejowi",
+"Bździuchewiczowi"
+],
+"inst": [
+"Maciejem",
+"Bździuchewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Marian",
+"surname": "Kłębuchewicz",
+"forms": {
+"nom": [
+"Marian",
+"Kłębuchewicz"
+],
+"gen": [
+"Mariana",
+"Kłębuchewicza"
+],
+"dat": [
+"Marianowi",
+"Kłębuchewiczowi"
+],
+"inst": [
+"Marianem",
+"Kłębuchewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Oliver",
+"surname": "Kłębuchański",
+"forms": {
+"nom": [
+"Oliver",
+"Kłębuchański"
+],
+"gen": [
+"Olivera",
+"Kłębuchańskiego"
+],
+"dat": [
+"Oliverowi",
+"Kłębuchańskiemu"
+],
+"inst": [
+"Oliverem",
+"Kłębuchańskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Ryszard",
+"surname": "Pękałik",
+"forms": {
+"nom": [
+"Ryszard",
+"Pękałik"
+],
+"gen": [
+"Ryszarda",
+"Pękałika"
+],
+"dat": [
+"Ryszardowi",
+"Pękałikowi"
+],
+"inst": [
+"Ryszardem",
+"Pękałikiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Bogdan",
+"surname": "Ścieborowicz",
+"forms": {
+"nom": [
+"Bogdan",
+"Ścieborowicz"
+],
+"gen": [
+"Bogdana",
+"Ścieborowicza"
+],
+"dat": [
+"Bogdanowi",
+"Ścieborowiczowi"
+],
+"inst": [
+"Bogdanem",
+"Ścieborowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Alojzy",
+"surname": "Brzękewicz",
+"forms": {
+"nom": [
+"Alojzy",
+"Brzękewicz"
+],
+"gen": [
+"Alojzego",
+"Brzękewicza"
+],
+"dat": [
+"Alojzemu",
+"Brzękewiczowi"
+],
+"inst": [
+"Alojzym",
+"Brzękewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Dymitr",
+"surname": "Ścieboriński",
+"forms": {
+"nom": [
+"Dymitr",
+"Ścieboriński"
+],
+"gen": [
+"Dymitra",
+"Ścieborińskiego"
+],
+"dat": [
+"Dymitrowi",
+"Ścieborińskiemu"
+],
+"inst": [
+"Dymitrem",
+"Ścieborińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Kostiantyn",
+"surname": "Skrzydełiński",
+"forms": {
+"nom": [
+"Kostiantyn",
+"Skrzydełiński"
+],
+"gen": [
+"Kostiantyna",
+"Skrzydełińskiego"
+],
+"dat": [
+"Kostiantynowi",
+"Skrzydełińskiemu"
+],
+"inst": [
+"Kostiantynem",
+"Skrzydełińskim"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Artem",
+"surname": "Ścieborewicz",
+"forms": {
+"nom": [
+"Artem",
+"Ścieborewicz"
+],
+"gen": [
+"Artema",
+"Ścieborewicza"
+],
+"dat": [
+"Artemowi",
+"Ścieborewiczowi"
+],
+"inst": [
+"Artemem",
+"Ścieborewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Anton",
+"surname": "Żmudzkewicz",
+"forms": {
+"nom": [
+"Anton",
+"Żmudzkewicz"
+],
+"gen": [
+"Antona",
+"Żmudzkewicza"
+],
+"dat": [
+"Antonowi",
+"Żmudzkewiczowi"
+],
+"inst": [
+"Antonem",
+"Żmudzkewiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": false,
+"given": "Zakhar",
+"surname": "Mrówczowicz",
+"forms": {
+"nom": [
+"Zakhar",
+"Mrówczowicz"
+],
+"gen": [
+"Zakhara",
+"Mrówczowicza"
+],
+"dat": [
+"Zakharowi",
+"Mrówczowiczowi"
+],
+"inst": [
+"Zakharem",
+"Mrówczowiczem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Lilla",
+"surname": "Gwizdałańska",
+"forms": {
+"nom": [
+"Lilla",
+"Gwizdałańska"
+],
+"gen": [
+"Lilli",
+"Gwizdałańskiej"
+],
+"dat": [
+"Lilli",
+"Gwizdałańskiej"
+],
+"inst": [
+"Lillą",
+"Gwizdałańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Sandra",
+"surname": "Żmudzkowska",
+"forms": {
+"nom": [
+"Sandra",
+"Żmudzkowska"
+],
+"gen": [
+"Sandry",
+"Żmudzkowskiej"
+],
+"dat": [
+"Sandrze",
+"Żmudzkowskiej"
+],
+"inst": [
+"Sandrą",
+"Żmudzkowską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Nadzieja",
+"surname": "Chrząszczińska",
+"forms": {
+"nom": [
+"Nadzieja",
+"Chrząszczińska"
+],
+"gen": [
+"Nadziei",
+"Chrząszczińskiej"
+],
+"dat": [
+"Nadziei",
+"Chrząszczińskiej"
+],
+"inst": [
+"Nadzieją",
+"Chrząszczińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Dagmara",
+"surname": "Pstrągecka",
+"forms": {
+"nom": [
+"Dagmara",
+"Pstrągecka"
+],
+"gen": [
+"Dagmary",
+"Pstrągeckiej"
+],
+"dat": [
+"Dagmarze",
+"Pstrągeckiej"
+],
+"inst": [
+"Dagmarą",
+"Pstrągecką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Marianna",
+"surname": "Ćwiklańska",
+"forms": {
+"nom": [
+"Marianna",
+"Ćwiklańska"
+],
+"gen": [
+"Marianny",
+"Ćwiklańskiej"
+],
+"dat": [
+"Mariannie",
+"Ćwiklańskiej"
+],
+"inst": [
+"Marianną",
+"Ćwiklańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Magdalena",
+"surname": "Pękałańska",
+"forms": {
+"nom": [
+"Magdalena",
+"Pękałańska"
+],
+"gen": [
+"Magdaleny",
+"Pękałańskiej"
+],
+"dat": [
+"Magdalenie",
+"Pękałańskiej"
+],
+"inst": [
+"Magdaleną",
+"Pękałańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Adela",
+"surname": "Szczypiorecka",
+"forms": {
+"nom": [
+"Adela",
+"Szczypiorecka"
+],
+"gen": [
+"Adeli",
+"Szczypioreckiej"
+],
+"dat": [
+"Adeli",
+"Szczypioreckiej"
+],
+"inst": [
+"Adelą",
+"Szczypiorecką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Zuzanna",
+"surname": "Ćwiklecka",
+"forms": {
+"nom": [
+"Zuzanna",
+"Ćwiklecka"
+],
+"gen": [
+"Zuzanny",
+"Ćwikleckiej"
+],
+"dat": [
+"Zuzannie",
+"Ćwikleckiej"
+],
+"inst": [
+"Zuzanną",
+"Ćwiklecką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Larysa",
+"surname": "Trzaskolańska",
+"forms": {
+"nom": [
+"Larysa",
+"Trzaskolańska"
+],
+"gen": [
+"Larysy",
+"Trzaskolańskiej"
+],
+"dat": [
+"Larysie",
+"Trzaskolańskiej"
+],
+"inst": [
+"Larysą",
+"Trzaskolańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Liliana",
+"surname": "Zgrzytecka",
+"forms": {
+"nom": [
+"Liliana",
+"Zgrzytecka"
+],
+"gen": [
+"Liliany",
+"Zgrzyteckiej"
+],
+"dat": [
+"Lilianie",
+"Zgrzyteckiej"
+],
+"inst": [
+"Lilianą",
+"Zgrzytecką"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Pola",
+"surname": "Kłębuchańska",
+"forms": {
+"nom": [
+"Pola",
+"Kłębuchańska"
+],
+"gen": [
+"Poli",
+"Kłębuchańskiej"
+],
+"dat": [
+"Poli",
+"Kłębuchańskiej"
+],
+"inst": [
+"Polą",
+"Kłębuchańską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Natalia",
+"surname": "Ścieborińska",
+"forms": {
+"nom": [
+"Natalia",
+"Ścieborińska"
+],
+"gen": [
+"Natalii",
+"Ścieborińskiej"
+],
+"dat": [
+"Natalii",
+"Ścieborińskiej"
+],
+"inst": [
+"Natalią",
+"Ścieborińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "B_spoza_slownika",
+"origin": "",
+"fem": true,
+"given": "Irina",
+"surname": "Skrzydełińska",
+"forms": {
+"nom": [
+"Irina",
+"Skrzydełińska"
+],
+"gen": [
+"Iriny",
+"Skrzydełińskiej"
+],
+"dat": [
+"Irinie",
+"Skrzydełińskiej"
+],
+"inst": [
+"Iriną",
+"Skrzydełińską"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": false,
+"given": "Ołeksandr",
+"surname": "Kowalenko",
+"forms": {
+"nom": [
+"Ołeksandr",
+"Kowalenko"
+],
+"gen": [
+"Ołeksandra",
+"Kowalenko"
+],
+"dat": [
+"Ołeksandrowi",
+"Kowalenko"
+],
+"inst": [
+"Ołeksandrem",
+"Kowalenko"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": false,
+"given": "Dmytro",
+"surname": "Szewczuk",
+"forms": {
+"nom": [
+"Dmytro",
+"Szewczuk"
+],
+"gen": [
+"Dmytro",
+"Szewczuka"
+],
+"dat": [
+"Dmytro",
+"Szewczukowi"
+],
+"inst": [
+"Dmytro",
+"Szewczukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": true,
+"given": "Olena",
+"surname": "Bondarenko",
+"forms": {
+"nom": [
+"Olena",
+"Bondarenko"
+],
+"gen": [
+"Oleny",
+"Bondarenko"
+],
+"dat": [
+"Olena",
+"Bondarenko"
+],
+"inst": [
+"Oleną",
+"Bondarenko"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": true,
+"given": "Oksana",
+"surname": "Tkaczuk",
+"forms": {
+"nom": [
+"Oksana",
+"Tkaczuk"
+],
+"gen": [
+"Oksany",
+"Tkaczuk"
+],
+"dat": [
+"Oksana",
+"Tkaczuk"
+],
+"inst": [
+"Oksaną",
+"Tkaczuk"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": false,
+"given": "Wołodymyr",
+"surname": "Hnatiuk",
+"forms": {
+"nom": [
+"Wołodymyr",
+"Hnatiuk"
+],
+"gen": [
+"Wołodymyra",
+"Hnatiuka"
+],
+"dat": [
+"Wołodymyrowi",
+"Hnatiukowi"
+],
+"inst": [
+"Wołodymyrem",
+"Hnatiukiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "by",
+"fem": false,
+"given": "Siarhiej",
+"surname": "Łukaszonak",
+"forms": {
+"nom": [
+"Siarhiej",
+"Łukaszonak"
+],
+"gen": [
+"Siarhieja",
+"Łukaszonaka"
+],
+"dat": [
+"Siarhiejowi",
+"Łukaszonakowi"
+],
+"inst": [
+"Siarhiejem",
+"Łukaszonakiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ru",
+"fem": false,
+"given": "Igor",
+"surname": "Smirnow",
+"forms": {
+"nom": [
+"Igor",
+"Smirnow"
+],
+"gen": [
+"Igora",
+"Smirnowa"
+],
+"dat": [
+"Igorowi",
+"Smirnowowi"
+],
+"inst": [
+"Igorem",
+"Smirnowem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ru",
+"fem": true,
+"given": "Tatiana",
+"surname": "Iwanowa",
+"forms": {
+"nom": [
+"Tatiana",
+"Iwanowa"
+],
+"gen": [
+"Tatiany",
+"Iwanowa"
+],
+"dat": [
+"Tatianie",
+"Iwanowa"
+],
+"inst": [
+"Tatianą",
+"Iwanowa"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "vn",
+"fem": false,
+"given": "Nguyen",
+"surname": "Van Thanh",
+"forms": {
+"nom": [
+"Nguyen",
+"Van Thanh"
+],
+"gen": [
+"Nguyena",
+"Van Thanh"
+],
+"dat": [
+"Nguyenowi",
+"Van Thanh"
+],
+"inst": [
+"Nguyenem",
+"Van Thanh"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "vn",
+"fem": true,
+"given": "Thi Huong",
+"surname": "Tran",
+"forms": {
+"nom": [
+"Thi Huong",
+"Tran"
+],
+"gen": [
+"Thi Huong",
+"Tran"
+],
+"dat": [
+"Thi Huong",
+"Tran"
+],
+"inst": [
+"Thi Huong",
+"Tran"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "kr",
+"fem": true,
+"given": "Juneyoung",
+"surname": "Park",
+"forms": {
+"nom": [
+"Juneyoung",
+"Park"
+],
+"gen": [
+"Juneyoung",
+"Park"
+],
+"dat": [
+"Juneyoung",
+"Park"
+],
+"inst": [
+"Juneyoung",
+"Park"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "kr",
+"fem": false,
+"given": "Minho",
+"surname": "Kim",
+"forms": {
+"nom": [
+"Minho",
+"Kim"
+],
+"gen": [
+"Minho",
+"Kima"
+],
+"dat": [
+"Minho",
+"Kimowi"
+],
+"inst": [
+"Minho",
+"Kimem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "cn",
+"fem": false,
+"given": "Wei",
+"surname": "Zhang",
+"forms": {
+"nom": [
+"Wei",
+"Zhang"
+],
+"gen": [
+"Wei",
+"Zhanga"
+],
+"dat": [
+"Wei",
+"Zhangowi"
+],
+"inst": [
+"Wei",
+"Zhangiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "jp",
+"fem": false,
+"given": "Haruto",
+"surname": "Tanaka",
+"forms": {
+"nom": [
+"Haruto",
+"Tanaka"
+],
+"gen": [
+"Haruto",
+"Tanaka"
+],
+"dat": [
+"Haruto",
+"Tanaka"
+],
+"inst": [
+"Haruto",
+"Tanaka"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ar",
+"fem": false,
+"given": "Mohammed",
+"surname": "Al-Rashid",
+"forms": {
+"nom": [
+"Mohammed",
+"Al-Rashid"
+],
+"gen": [
+"Mohammeda",
+"Al-Rashid"
+],
+"dat": [
+"Mohammedowi",
+"Al-Rashid"
+],
+"inst": [
+"Mohammedem",
+"Al-Rashid"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ar",
+"fem": false,
+"given": "Ahmad",
+"surname": "Haddad",
+"forms": {
+"nom": [
+"Ahmad",
+"Haddad"
+],
+"gen": [
+"Ahmada",
+"Haddada"
+],
+"dat": [
+"Ahmadowi",
+"Haddadowi"
+],
+"inst": [
+"Ahmadem",
+"Haddadem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "tr",
+"fem": false,
+"given": "Mehmet",
+"surname": "Yılmaz",
+"forms": {
+"nom": [
+"Mehmet",
+"Yılmaz"
+],
+"gen": [
+"Mehmeta",
+"Yılmaza"
+],
+"dat": [
+"Mehmetowi",
+"Yılmazowi"
+],
+"inst": [
+"Mehmetem",
+"Yılmazem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "in",
+"fem": false,
+"given": "Rajesh",
+"surname": "Kumar",
+"forms": {
+"nom": [
+"Rajesh",
+"Kumar"
+],
+"gen": [
+"Rajesha",
+"Kumara"
+],
+"dat": [
+"Rajeshowi",
+"Kumarowi"
+],
+"inst": [
+"Rajeshem",
+"Kumarem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "in",
+"fem": true,
+"given": "Priya",
+"surname": "Sharma",
+"forms": {
+"nom": [
+"Priya",
+"Sharma"
+],
+"gen": [
+"Priyy",
+"Sharma"
+],
+"dat": [
+"Priya",
+"Sharma"
+],
+"inst": [
+"Priyą",
+"Sharma"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "de",
+"fem": false,
+"given": "Jürgen",
+"surname": "Müller",
+"forms": {
+"nom": [
+"Jürgen",
+"Müller"
+],
+"gen": [
+"Jürgena",
+"Müllera"
+],
+"dat": [
+"Jürgenowi",
+"Müllerowi"
+],
+"inst": [
+"Jürgenem",
+"Müllerem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "de",
+"fem": true,
+"given": "Ingrid",
+"surname": "Schäfer",
+"forms": {
+"nom": [
+"Ingrid",
+"Schäfer"
+],
+"gen": [
+"Ingrid",
+"Schäfer"
+],
+"dat": [
+"Ingrid",
+"Schäfer"
+],
+"inst": [
+"Ingrid",
+"Schäfer"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "fr",
+"fem": false,
+"given": "Jean-Pierre",
+"surname": "Dubois",
+"forms": {
+"nom": [
+"Jean-Pierre",
+"Dubois"
+],
+"gen": [
+"Jean-Pierre",
+"Duboisa"
+],
+"dat": [
+"Jean-Pierre",
+"Duboisowi"
+],
+"inst": [
+"Jean-Pierre",
+"Duboisem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "es",
+"fem": false,
+"given": "Alejandro",
+"surname": "García",
+"forms": {
+"nom": [
+"Alejandro",
+"García"
+],
+"gen": [
+"Alejandro",
+"García"
+],
+"dat": [
+"Alejandro",
+"García"
+],
+"inst": [
+"Alejandro",
+"García"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "it",
+"fem": false,
+"given": "Giuseppe",
+"surname": "Bianchi",
+"forms": {
+"nom": [
+"Giuseppe",
+"Bianchi"
+],
+"gen": [
+"Giuseppe",
+"Bianchi"
+],
+"dat": [
+"Giuseppe",
+"Bianchi"
+],
+"inst": [
+"Giuseppe",
+"Bianchi"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "en",
+"fem": false,
+"given": "Oliver",
+"surname": "Thompson",
+"forms": {
+"nom": [
+"Oliver",
+"Thompson"
+],
+"gen": [
+"Olivera",
+"Thompsona"
+],
+"dat": [
+"Oliverowi",
+"Thompsonowi"
+],
+"inst": [
+"Oliverem",
+"Thompsonem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "en",
+"fem": true,
+"given": "Emily",
+"surname": "Watson",
+"forms": {
+"nom": [
+"Emily",
+"Watson"
+],
+"gen": [
+"Emily",
+"Watson"
+],
+"dat": [
+"Emily",
+"Watson"
+],
+"inst": [
+"Emily",
+"Watson"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ng",
+"fem": false,
+"given": "Chukwuemeka",
+"surname": "Okonkwo",
+"forms": {
+"nom": [
+"Chukwuemeka",
+"Okonkwo"
+],
+"gen": [
+"Chukwuemeka",
+"Okonkwo"
+],
+"dat": [
+"Chukwuemeka",
+"Okonkwo"
+],
+"inst": [
+"Chukwuemeka",
+"Okonkwo"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ge",
+"fem": false,
+"given": "Giorgi",
+"surname": "Beridze",
+"forms": {
+"nom": [
+"Giorgi",
+"Beridze"
+],
+"gen": [
+"Giorgi",
+"Beridze"
+],
+"dat": [
+"Giorgi",
+"Beridze"
+],
+"inst": [
+"Giorgi",
+"Beridze"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "am",
+"fem": false,
+"given": "Armen",
+"surname": "Grigorian",
+"forms": {
+"nom": [
+"Armen",
+"Grigorian"
+],
+"gen": [
+"Armena",
+"Grigoriana"
+],
+"dat": [
+"Armenowi",
+"Grigorianowi"
+],
+"inst": [
+"Armenem",
+"Grigorianem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "lt",
+"fem": false,
+"given": "Mindaugas",
+"surname": "Kazlauskas",
+"forms": {
+"nom": [
+"Mindaugas",
+"Kazlauskas"
+],
+"gen": [
+"Mindaugasa",
+"Kazlauskasa"
+],
+"dat": [
+"Mindaugasowi",
+"Kazlauskasowi"
+],
+"inst": [
+"Mindaugasem",
+"Kazlauskasem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ph",
+"fem": false,
+"given": "Jose",
+"surname": "Santos",
+"forms": {
+"nom": [
+"Jose",
+"Santos"
+],
+"gen": [
+"Jose",
+"Santosa"
+],
+"dat": [
+"Jose",
+"Santosowi"
+],
+"inst": [
+"Jose",
+"Santosem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "np",
+"fem": false,
+"given": "Bishnu",
+"surname": "Thapa",
+"forms": {
+"nom": [
+"Bishnu",
+"Thapa"
+],
+"gen": [
+"Bishnu",
+"Thapa"
+],
+"dat": [
+"Bishnu",
+"Thapa"
+],
+"inst": [
+"Bishnu",
+"Thapa"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "co",
+"fem": true,
+"given": "Valentina",
+"surname": "Rodríguez",
+"forms": {
+"nom": [
+"Valentina",
+"Rodríguez"
+],
+"gen": [
+"Valentiny",
+"Rodríguez"
+],
+"dat": [
+"Valentina",
+"Rodríguez"
+],
+"inst": [
+"Valentiną",
+"Rodríguez"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "kz",
+"fem": false,
+"given": "Nurlan",
+"surname": "Abenov",
+"forms": {
+"nom": [
+"Nurlan",
+"Abenov"
+],
+"gen": [
+"Nurlana",
+"Abenova"
+],
+"dat": [
+"Nurlanowi",
+"Abenovowi"
+],
+"inst": [
+"Nurlanem",
+"Abenovem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "br",
+"fem": true,
+"given": "Ana",
+"surname": "Oliveira",
+"forms": {
+"nom": [
+"Ana",
+"Oliveira"
+],
+"gen": [
+"Any",
+"Oliveira"
+],
+"dat": [
+"Ana",
+"Oliveira"
+],
+"inst": [
+"Aną",
+"Oliveira"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "mn",
+"fem": true,
+"given": "Bolormaa",
+"surname": "Enkhtuvshin",
+"forms": {
+"nom": [
+"Bolormaa",
+"Enkhtuvshin"
+],
+"gen": [
+"Bolormay",
+"Enkhtuvshin"
+],
+"dat": [
+"Bolormaa",
+"Enkhtuvshin"
+],
+"inst": [
+"Bolormaą",
+"Enkhtuvshin"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "mn",
+"fem": false,
+"given": "Batbayar",
+"surname": "Ganzorig",
+"forms": {
+"nom": [
+"Batbayar",
+"Ganzorig"
+],
+"gen": [
+"Batbayara",
+"Ganzoriga"
+],
+"dat": [
+"Batbayarowi",
+"Ganzorigowi"
+],
+"inst": [
+"Batbayarem",
+"Ganzorigiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "za",
+"fem": true,
+"given": "Thandiwe",
+"surname": "Mabuzane",
+"forms": {
+"nom": [
+"Thandiwe",
+"Mabuzane"
+],
+"gen": [
+"Thandiwe",
+"Mabuzane"
+],
+"dat": [
+"Thandiwe",
+"Mabuzane"
+],
+"inst": [
+"Thandiwe",
+"Mabuzane"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "kz",
+"fem": true,
+"given": "Aigerim",
+"surname": "Zhaksylykova",
+"forms": {
+"nom": [
+"Aigerim",
+"Zhaksylykova"
+],
+"gen": [
+"Aigerim",
+"Zhaksylykova"
+],
+"dat": [
+"Aigerim",
+"Zhaksylykova"
+],
+"inst": [
+"Aigerim",
+"Zhaksylykova"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "gh",
+"fem": false,
+"given": "Kwabena",
+"surname": "Asamoah",
+"forms": {
+"nom": [
+"Kwabena",
+"Asamoah"
+],
+"gen": [
+"Kwabena",
+"Asamoaha"
+],
+"dat": [
+"Kwabena",
+"Asamoahowi"
+],
+"inst": [
+"Kwabena",
+"Asamoahem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "et",
+"fem": false,
+"given": "Tesfaye",
+"surname": "Gebremariam",
+"forms": {
+"nom": [
+"Tesfaye",
+"Gebremariam"
+],
+"gen": [
+"Tesfaye",
+"Gebremariama"
+],
+"dat": [
+"Tesfaye",
+"Gebremariamowi"
+],
+"inst": [
+"Tesfaye",
+"Gebremariamem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "lk",
+"fem": false,
+"given": "Chaminda",
+"surname": "Wickramasinghe",
+"forms": {
+"nom": [
+"Chaminda",
+"Wickramasinghe"
+],
+"gen": [
+"Chaminda",
+"Wickramasinghe"
+],
+"dat": [
+"Chaminda",
+"Wickramasinghe"
+],
+"inst": [
+"Chaminda",
+"Wickramasinghe"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ir",
+"fem": false,
+"given": "Farhad",
+"surname": "Ghorbanzadeh",
+"forms": {
+"nom": [
+"Farhad",
+"Ghorbanzadeh"
+],
+"gen": [
+"Farhada",
+"Ghorbanzadeha"
+],
+"dat": [
+"Farhadowi",
+"Ghorbanzadehowi"
+],
+"inst": [
+"Farhadem",
+"Ghorbanzadehem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "kr",
+"fem": false,
+"given": "Seungwoo",
+"surname": "Baek",
+"forms": {
+"nom": [
+"Seungwoo",
+"Baek"
+],
+"gen": [
+"Seungwoo",
+"Baeka"
+],
+"dat": [
+"Seungwoo",
+"Baekowi"
+],
+"inst": [
+"Seungwoo",
+"Baekiem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "vn",
+"fem": true,
+"given": "Ngoc Anh",
+"surname": "Phung",
+"forms": {
+"nom": [
+"Ngoc Anh",
+"Phung"
+],
+"gen": [
+"Ngoc Anh",
+"Phung"
+],
+"dat": [
+"Ngoc Anh",
+"Phung"
+],
+"inst": [
+"Ngoc Anh",
+"Phung"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ua",
+"fem": false,
+"given": "Taras",
+"surname": "Pidhirnyj",
+"forms": {
+"nom": [
+"Taras",
+"Pidhirnyj"
+],
+"gen": [
+"Tarasa",
+"Pidhirnyja"
+],
+"dat": [
+"Tarasowi",
+"Pidhirnyjowi"
+],
+"inst": [
+"Tarasem",
+"Pidhirnyjem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ge",
+"fem": true,
+"given": "Nino",
+"surname": "Tsiklauri",
+"forms": {
+"nom": [
+"Nino",
+"Tsiklauri"
+],
+"gen": [
+"Nino",
+"Tsiklauri"
+],
+"dat": [
+"Nino",
+"Tsiklauri"
+],
+"inst": [
+"Nino",
+"Tsiklauri"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "uz",
+"fem": false,
+"given": "Jasurbek",
+"surname": "Tursunaliev",
+"forms": {
+"nom": [
+"Jasurbek",
+"Tursunaliev"
+],
+"gen": [
+"Jasurbeka",
+"Tursunalieva"
+],
+"dat": [
+"Jasurbekowi",
+"Tursunalievowi"
+],
+"inst": [
+"Jasurbekiem",
+"Tursunalievem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "bd",
+"fem": false,
+"given": "Rafiqul",
+"surname": "Chowdhurynn",
+"forms": {
+"nom": [
+"Rafiqul",
+"Chowdhurynn"
+],
+"gen": [
+"Rafiqula",
+"Chowdhurynna"
+],
+"dat": [
+"Rafiqulowi",
+"Chowdhurynnowi"
+],
+"inst": [
+"Rafiqulem",
+"Chowdhurynnem"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": false
+},
+{
+"group": "C_cudzoziemcy",
+"origin": "ph",
+"fem": true,
+"given": "Maricel",
+"surname": "Dimaculangan",
+"forms": {
+"nom": [
+"Maricel",
+"Dimaculangan"
+],
+"gen": [
+"Maricel",
+"Dimaculangan"
+],
+"dat": [
+"Maricel",
+"Dimaculangan"
+],
+"inst": [
+"Maricel",
+"Dimaculangan"
+]
+},
+"in_dict_given": true,
+"in_dict_surname": true
+}
+]
