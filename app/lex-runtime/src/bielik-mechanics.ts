@@ -14,9 +14,7 @@
 // Every answer of STEPS passes the application's own check of that step (evaluateCheckpointOutput),
 // so what the model learns is what the application accepts.
 import { createHash } from "node:crypto";
-import fs from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { caseLawDocumentTotal, hasCaseLawDatabase, readCaseLawRows } from "./case-law-db.js";
 import { CONDITIONAL_CHECKPOINTS, checkpointPrompt, evaluateCheckpointOutput } from "./process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, type ProcessPleadingCheckpoint } from "./process-pleading-state.js";
 
@@ -96,31 +94,25 @@ export function courtGenitive(court: string): string | null {
 }
 
 function rulingsFrom(caseLawDir: string, wanted: number): Ruling[] {
-  const file = path.join(caseLawDir, "case-law.sqlite");
-  if (!fs.existsSync(file)) return [];
+  if (!hasCaseLawDatabase(caseLawDir)) return [];
   const out: Ruling[] = [];
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    const total = Number((db.prepare("SELECT COUNT(*) AS n FROM documents").get() as { n: number }).n) || 1;
-    const share = Math.min(1, (wanted * 4) / total);
-    for (const row of db.prepare("SELECT id, card FROM documents ORDER BY id").iterate() as Iterable<{ id: string; card: string }>) {
-      if (unit(`mech:card:${row.id}`) >= share) continue;
-      let card: Card;
-      try {
-        card = JSON.parse(row.card) as Card;
-      } catch {
-        continue;
-      }
-      const signature = card.signatures?.[0];
-      const kind = (card.kind ?? "").toLowerCase();
-      const thesis = card.summary?.replace(/\s+/gu, " ").trim();
-      if (!signature || !card.court || !card.date || !/^\d{4}-\d{2}-\d{2}$/u.test(card.date) || !thesis || thesis.length < 60) continue;
-      if (!/^(?:wyrok|postanowienie|uchwała)$/u.test(kind) || !courtGenitive(card.court)) continue;
-      out.push({ signature, court: card.court, kind, date: card.date, thesis: thesis.slice(0, 400), url: card.url ?? null, administrative: /administracyjn/iu.test(card.court) });
-      if (out.length >= wanted) break;
+  const total = caseLawDocumentTotal(caseLawDir) || 1;
+  const share = Math.min(1, (wanted * 4) / total);
+  for (const row of readCaseLawRows<{ id: string; card: string }>(caseLawDir, "SELECT id, card FROM documents ORDER BY id")) {
+    if (unit(`mech:card:${row.id}`) >= share) continue;
+    let card: Card;
+    try {
+      card = JSON.parse(row.card) as Card;
+    } catch {
+      continue;
     }
-  } finally {
-    db.close();
+    const signature = card.signatures?.[0];
+    const kind = (card.kind ?? "").toLowerCase();
+    const thesis = card.summary?.replace(/\s+/gu, " ").trim();
+    if (!signature || !card.court || !card.date || !/^\d{4}-\d{2}-\d{2}$/u.test(card.date) || !thesis || thesis.length < 60) continue;
+    if (!/^(?:wyrok|postanowienie|uchwała)$/u.test(kind) || !courtGenitive(card.court)) continue;
+    out.push({ signature, court: card.court, kind, date: card.date, thesis: thesis.slice(0, 400), url: card.url ?? null, administrative: /administracyjn/iu.test(card.court) });
+    if (out.length >= wanted) break;
   }
   return out;
 }

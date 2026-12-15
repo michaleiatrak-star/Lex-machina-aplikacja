@@ -7,7 +7,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { caseLawDocumentTotal, hasCaseLawDatabase, readCaseLawRows } from "./case-law-db.js";
 
 export type RagUse = "OFF" | "ACTS" | "ALL";
 export type RagExample = { messages: Array<{ role: "system" | "user" | "assistant"; content: string }> };
@@ -178,63 +178,57 @@ function subjectOf(card: Card): string | null {
 const RULING_POOL_PER_EXAMPLE = 4;
 
 function rulingPassages(dir: string, perKind: number, canon: ReadonlySet<string> = new Set()): Passage[] {
-  const file = path.join(dir, "case-law.sqlite");
-  if (!fs.existsSync(file)) return [];
+  if (!hasCaseLawDatabase(dir)) return [];
   const out: Passage[] = [];
-  const db = new DatabaseSync(file, { readOnly: true });
-  try {
-    const total = Number((db.prepare("SELECT COUNT(*) AS n FROM documents").get() as { n: number }).n) || 1;
-    const share = Math.min(POOL_SHARE, (perKind * RULING_POOL_PER_EXAMPLE) / total);
-    for (const row of db.prepare("SELECT id, card FROM documents ORDER BY id").iterate() as Iterable<{ id: string; card: string }>) {
-      const key = `rag:case:${row.id}`;
-      // The canon (bielik-case-law-canon.ts) is always in the pool and drawn first as the golden one.
-      const inCanon = canon.has(row.id);
-      const score = inCanon ? 0 : unit(key);
-      if (!inCanon && score >= share) continue;
-      let card: Card;
-      try {
-        card = JSON.parse(row.card) as Card;
-      } catch {
-        continue;
-      }
-      const summary = card.summary?.trim();
-      const signature = card.signatures?.[0];
-      if (!summary || !signature || !card.court || summary.length < 80) continue;
-      const candidates = sentences(summary);
-      if (!candidates.length) continue;
-      const topic = candidates[Math.floor(unit(`${key}:s`) * candidates.length)]!;
-      const kind = card.kind ?? "orzeczenie";
-      const when = card.date ?? "data nieustalona";
-      // NSA and WSA cards come from a CBOSA copy: a snapshot, not a confirmation of the signature.
-      const administrative = /administracyjn|\bNSA\b|\bWSA\b/iu.test(card.court);
-      const interpretation = isInterpretation(card);
-      const state = interpretation ? interpretationState(card) : null;
-      const caution = interpretation
-        ? [
-            "interpretacja chroni tylko wnioskodawcę w opisanym przez niego stanie faktycznym; dla innej osoby jest wskazówką, nie wiąże sądu",
-            state?.stale ? `jej status w EUREKA wskazuje, że nie jest aktualna (${state.note}): nie powołuj jej jako obowiązującego stanowiska` : "przed powołaniem sprawdź jej aktualny status w EUREKA"
-          ].join("; ")
-        : administrative
-          ? "karta z kopii CBOSA, sygnatura niezweryfikowana"
-          : null;
-      out.push({
-        key,
-        kind: "ruling",
-        group: card.court,
-        block: `[sygn. ${signature}] ${card.court}, ${kind} z ${when}${administrative ? " (kopia z CBOSA)" : ""}\n${excerpt(summary, topic)}`,
-        cite: `${card.court}, ${kind} z ${when}, sygn. ${signature}`,
-        label: `sygn. ${signature}`,
-        caution,
-        subject: subjectOf(card),
-        interpretation,
-        topic,
-        quote: topic,
-        words: distinctive(summary),
-        score: inCanon ? 0 : score / share
-      });
+  const total = caseLawDocumentTotal(dir) || 1;
+  const share = Math.min(POOL_SHARE, (perKind * RULING_POOL_PER_EXAMPLE) / total);
+  for (const row of readCaseLawRows<{ id: string; card: string }>(dir, "SELECT id, card FROM documents ORDER BY id")) {
+    const key = `rag:case:${row.id}`;
+    // The canon (bielik-case-law-canon.ts) is always in the pool and drawn first as the golden one.
+    const inCanon = canon.has(row.id);
+    const score = inCanon ? 0 : unit(key);
+    if (!inCanon && score >= share) continue;
+    let card: Card;
+    try {
+      card = JSON.parse(row.card) as Card;
+    } catch {
+      continue;
     }
-  } finally {
-    db.close();
+    const summary = card.summary?.trim();
+    const signature = card.signatures?.[0];
+    if (!summary || !signature || !card.court || summary.length < 80) continue;
+    const candidates = sentences(summary);
+    if (!candidates.length) continue;
+    const topic = candidates[Math.floor(unit(`${key}:s`) * candidates.length)]!;
+    const kind = card.kind ?? "orzeczenie";
+    const when = card.date ?? "data nieustalona";
+    // NSA and WSA cards come from a CBOSA copy: a snapshot, not a confirmation of the signature.
+    const administrative = /administracyjn|\bNSA\b|\bWSA\b/iu.test(card.court);
+    const interpretation = isInterpretation(card);
+    const state = interpretation ? interpretationState(card) : null;
+    const caution = interpretation
+      ? [
+          "interpretacja chroni tylko wnioskodawcę w opisanym przez niego stanie faktycznym; dla innej osoby jest wskazówką, nie wiąże sądu",
+          state?.stale ? `jej status w EUREKA wskazuje, że nie jest aktualna (${state.note}): nie powołuj jej jako obowiązującego stanowiska` : "przed powołaniem sprawdź jej aktualny status w EUREKA"
+        ].join("; ")
+      : administrative
+        ? "karta z kopii CBOSA, sygnatura niezweryfikowana"
+        : null;
+    out.push({
+      key,
+      kind: "ruling",
+      group: card.court,
+      block: `[sygn. ${signature}] ${card.court}, ${kind} z ${when}${administrative ? " (kopia z CBOSA)" : ""}\n${excerpt(summary, topic)}`,
+      cite: `${card.court}, ${kind} z ${when}, sygn. ${signature}`,
+      label: `sygn. ${signature}`,
+      caution,
+      subject: subjectOf(card),
+      interpretation,
+      topic,
+      quote: topic,
+      words: distinctive(summary),
+      score: inCanon ? 0 : score / share
+    });
   }
   return out;
 }

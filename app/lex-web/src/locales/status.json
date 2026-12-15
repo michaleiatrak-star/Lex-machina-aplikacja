@@ -2060,13 +2060,13 @@
   },
   {
    "component": "CaseLawLibrarySection",
-   "translatable": 65,
+   "translatable": 67,
    "notYetTranslatable": 2,
    "translated": {
     "ca": 51,
     "da": 51,
     "de": 51,
-    "en": 60,
+    "en": 62,
     "es": 51,
     "et": 51,
     "fi": 51,

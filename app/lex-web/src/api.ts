@@ -4348,6 +4348,7 @@ export type CaseLawServerStatus = {
   schedule?: { intervalMinutes: number; nextAt: string | null };
   sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
   notBulk: Array<{ source: string; reason: string }>;
+  split?: { done: boolean; remaining: number; blocked: { source: string; neededBytes: number; freeBytes: number } | null } | null;
 };
 
 export function getCaseLawLibrary(query = ""): Promise<{ enabled: boolean; available: boolean; entries: CaseLawCatalogEntry[]; server?: CaseLawServerStatus }> {

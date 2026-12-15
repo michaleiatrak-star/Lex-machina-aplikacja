@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { CASE_LAW_CATALOG_FILE, caseLawFiles } from "./case-law-db.js";
 import { signatureKey } from "./signature-key.js";
 
 // About 10 000 examples (two per ruling): a few per cent of the set, learned in every run.
@@ -101,56 +102,77 @@ export function citedIn(text: string, own: string[]): Set<string> {
  * kept in cacheFile and each build reads only the documents added since the last one.
  */
 export async function citationCounts(caseLawDir: string, cacheFile: string, log: (line: string) => void = () => {}): Promise<void> {
-  const library = new DatabaseSync(path.join(caseLawDir, "case-law.sqlite"), { readOnly: true });
+  const files = caseLawFiles(caseLawDir);
+  if (!files.length) return;
   fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
   const cache = new DatabaseSync(cacheFile);
+  const libraries = files.map((file) => ({ name: path.basename(file), db: new DatabaseSync(file, { readOnly: true }) }));
   try {
-    cache.exec("CREATE TABLE IF NOT EXISTS cited (target TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS done (k TEXT PRIMARY KEY, v INTEGER NOT NULL);");
-    let last = Number((cache.prepare("SELECT v FROM done WHERE k = 'rowid'").get() as { v: number } | undefined)?.v ?? 0);
-    const total = Number((library.prepare("SELECT COUNT(*) AS n FROM documents WHERE rowid > ?").get(last) as { n: number }).n);
-    if (!total) return;
-    log(`Cytowania w treści orzeczeń: do przeczytania ${total} dokumentów.`);
-    const batch = library.prepare("SELECT rowid AS r, card, text FROM documents WHERE rowid > ? ORDER BY rowid LIMIT 2000");
+    cache.exec("CREATE TABLE IF NOT EXISTS cited (target TEXT PRIMARY KEY, n INTEGER NOT NULL) WITHOUT ROWID; CREATE TABLE IF NOT EXISTS done (k TEXT PRIMARY KEY, v INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS layout (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;");
+    // The counts are kept per file by its row numbers. While the documents stored before the split
+    // move to their files (case-law-db.ts) a moved document gets a new row number: the counts start
+    // again, as they do when the files change.
+    const catalog = libraries.find((item) => item.name === CASE_LAW_CATALOG_FILE);
+    const moving = libraries.length > 1 && Boolean(catalog?.db.prepare("SELECT 1 FROM documents LIMIT 1").get());
+    const layout = moving ? "moving" : libraries.map((item) => item.name).join(",");
+    const held = (cache.prepare("SELECT v FROM layout WHERE k = 'files'").get() as { v: string } | undefined)?.v;
+    if (held === undefined && layout === CASE_LAW_CATALOG_FILE) cache.exec(`UPDATE done SET k = 'rowid:${CASE_LAW_CATALOG_FILE}' WHERE k = 'rowid'`);
+    else if (held !== layout || moving) cache.exec("DELETE FROM cited; DELETE FROM done;");
+    cache.prepare("INSERT OR REPLACE INTO layout (k, v) VALUES ('files', ?)").run(layout);
     const bump = cache.prepare("INSERT INTO cited (target, n) VALUES (?, 1) ON CONFLICT(target) DO UPDATE SET n = n + 1");
-    const mark = cache.prepare("INSERT INTO done (k, v) VALUES ('rowid', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v");
-    let read = 0;
-    for (;;) {
-      const rows = batch.all(last) as Array<{ r: number; card: string; text: string | null }>;
-      if (!rows.length) break;
-      cache.exec("BEGIN");
-      for (const row of rows) {
-        last = Number(row.r);
-        if (!row.text) continue;
-        let own: string[] = [];
-        try {
-          own = (JSON.parse(row.card) as Card).signatures ?? [];
-        } catch {
-          // a broken card: its text is still read
+    const mark = cache.prepare("INSERT INTO done (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v");
+    for (const library of libraries) {
+      const key = `rowid:${library.name}`;
+      let last = Number((cache.prepare("SELECT v FROM done WHERE k = ?").get(key) as { v: number } | undefined)?.v ?? 0);
+      const total = Number((library.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE rowid > ?").get(last) as { n: number }).n);
+      if (!total) continue;
+      log(`Cytowania w treści orzeczeń (${library.name}): do przeczytania ${total} dokumentów.`);
+      const batch = library.db.prepare("SELECT rowid AS r, card, text FROM documents WHERE rowid > ? ORDER BY rowid LIMIT 2000");
+      let read = 0;
+      for (;;) {
+        const rows = batch.all(last) as Array<{ r: number; card: string; text: string | null }>;
+        if (!rows.length) break;
+        cache.exec("BEGIN");
+        for (const row of rows) {
+          last = Number(row.r);
+          if (!row.text) continue;
+          let own: string[] = [];
+          try {
+            own = (JSON.parse(row.card) as Card).signatures ?? [];
+          } catch {
+            // a broken card: its text is still read
+          }
+          for (const target of citedIn(row.text, own)) bump.run(target);
         }
-        for (const target of citedIn(row.text, own)) bump.run(target);
+        mark.run(key, last);
+        cache.exec("COMMIT");
+        read += rows.length;
+        // Millions of texts: the server keeps answering between batches.
+        await new Promise((resolve) => setImmediate(resolve));
+        if (read % 100_000 < rows.length) log(`Cytowania w treści orzeczeń (${library.name}): ${read} z ${total}.`);
       }
-      mark.run(last);
-      cache.exec("COMMIT");
-      read += rows.length;
-      // Millions of texts: the server keeps answering between batches.
-      await new Promise((resolve) => setImmediate(resolve));
-      if (read % 100_000 < rows.length) log(`Cytowania w treści orzeczeń: ${read} z ${total}.`);
     }
   } finally {
     cache.close();
-    library.close();
+    for (const library of libraries) library.db.close();
   }
 }
 
 /** The canon, most important first (exported for tests and the dataset). */
 export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile: string | null = null, perTopic = CANON_PER_TOPIC): CanonRuling[] {
-  const file = path.join(caseLawDir, "case-law.sqlite");
-  if (!fs.existsSync(file) || (limit <= 0 && perTopic <= 0)) return [];
-  const db = new DatabaseSync(file, { readOnly: true });
+  const files = caseLawFiles(caseLawDir);
+  if (!files.length || (limit <= 0 && perTopic <= 0)) return [];
+  const dbs = files.map((file) => new DatabaseSync(file, { readOnly: true }));
   try {
     const score = new Map<string, { cited: number; weight: number; why: string | null }>();
-    const cited = db.prepare("SELECT target, COUNT(DISTINCT id) AS n FROM links WHERE kind = 'CITES_CASE' GROUP BY target HAVING n >= ?").all(CANON_MIN_CITED) as Array<{ target: string; n: number }>;
-    for (const row of cited) score.set(row.target, { cited: Number(row.n), weight: 0, why: null });
+    // Each document is in one file: the citing documents of a signature add up across the files.
+    const citing = new Map<string, number>();
+    for (const db of dbs) {
+      for (const row of db.prepare("SELECT target, COUNT(DISTINCT id) AS n FROM links WHERE kind = 'CITES_CASE' GROUP BY target" + (dbs.length > 1 ? "" : " HAVING n >= ?")).iterate(...(dbs.length > 1 ? [] : [CANON_MIN_CITED])) as Iterable<{ target: string; n: number }>) {
+        citing.set(row.target, (citing.get(row.target) ?? 0) + Number(row.n));
+      }
+    }
+    for (const [target, n] of citing) if (n >= CANON_MIN_CITED) score.set(target, { cited: n, weight: 0, why: null });
     // Counted in the texts: the larger count wins (the SAOS links and the text mostly name the same rulings).
     if (cacheFile && fs.existsSync(cacheFile)) {
       const cache = new DatabaseSync(cacheFile, { readOnly: true });
@@ -164,7 +186,7 @@ export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile:
         cache.close();
       }
     }
-    const landmarks = db.prepare(`SELECT DISTINCT signature FROM signatures WHERE ${LANDMARK_GLOBS.map(() => "signature GLOB ?").join(" OR ")}`).all(...LANDMARK_GLOBS) as Array<{ signature: string }>;
+    const landmarks = dbs.flatMap((db) => db.prepare(`SELECT DISTINCT signature FROM signatures WHERE ${LANDMARK_GLOBS.map(() => "signature GLOB ?").join(" OR ")}`).all(...LANDMARK_GLOBS) as Array<{ signature: string }>);
     for (const { signature } of landmarks) {
       const entry = score.get(signature) ?? { cited: 0, weight: 0, why: null };
       score.set(signature, entry);
@@ -174,14 +196,14 @@ export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile:
       if (rule) [entry.weight, entry.why] = [rule[1], rule[2]];
     }
     const ranked = [...score].sort((a, b) => b[1].cited + b[1].weight - (a[1].cited + a[1].weight) || a[0].localeCompare(b[0]));
-    const documents = db.prepare("SELECT d.id AS id, d.card AS card, d.text AS text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ?");
+    const documents = dbs.map((db) => db.prepare("SELECT d.id AS id, d.card AS card, d.text AS text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ?"));
     const out: CanonRuling[] = [];
     const seen = new Set<string>();
     for (const [signature, entry] of ranked) {
       if (out.length >= limit) break;
       // Several sources may hold one ruling: the card with the longest thesis.
       let best: CanonRuling | null = null;
-      for (const row of documents.all(signature) as Array<{ id: string; card: string; text: string | null }>) {
+      for (const row of documents.flatMap((statement) => statement.all(signature) as Array<{ id: string; card: string; text: string | null }>)) {
         if (seen.has(row.id)) continue;
         let card: Card;
         try {
@@ -210,26 +232,29 @@ export function canonRulings(caseLawDir: string, limit = CANON_LIMIT, cacheFile:
       seen.add(best.id);
       out.push(best);
     }
-    if (perTopic > 0) out.push(...topicRulings(db, score, seen, perTopic));
+    if (perTopic > 0) out.push(...topicRulings(dbs, score, seen, perTopic));
     return out;
   } finally {
-    db.close();
+    for (const db of dbs) db.close();
   }
 }
 
 /** The rulings of each matter in CANON_TOPICS, ranked as the canon; none already in it. */
-function topicRulings(db: DatabaseSync, score: Map<string, { cited: number; weight: number; why: string | null }>, seen: Set<string>, perTopic: number): CanonRuling[] {
-  const indexed = db.prepare("SELECT name FROM sqlite_master WHERE name = 'documents_fts'").get();
-  if (!indexed) return [];
+function topicRulings(dbs: DatabaseSync[], score: Map<string, { cited: number; weight: number; why: string | null }>, seen: Set<string>, perTopic: number): CanonRuling[] {
+  const finds = dbs
+    .filter((db) => db.prepare("SELECT name FROM sqlite_master WHERE name = 'documents_fts'").get())
+    .map((db) => db.prepare("SELECT d.id AS id, d.card AS card, d.text AS text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? LIMIT ?"));
+  if (!finds.length) return [];
   const out: CanonRuling[] = [];
-  const find = db.prepare("SELECT d.id AS id, d.card AS card, d.text AS text FROM documents_fts f JOIN documents d ON d.id = f.id WHERE documents_fts MATCH ? LIMIT ?");
   for (const topic of CANON_TOPICS) {
-    let rows: Array<{ id: string; card: string; text: string | null }>;
-    try {
-      // In the card's topics and thesis: a word in a long text alone is not what a ruling is about.
-      rows = find.all(`{keywords summary}: (${topic.query})`, TOPIC_CANDIDATES) as typeof rows;
-    } catch {
-      continue;
+    const rows: Array<{ id: string; card: string; text: string | null }> = [];
+    for (const find of finds) {
+      try {
+        // In the card's topics and thesis: a word in a long text alone is not what a ruling is about.
+        rows.push(...(find.all(`{keywords summary}: (${topic.query})`, TOPIC_CANDIDATES) as typeof rows));
+      } catch {
+        // a query this file's index rejects
+      }
     }
     const candidates: Array<{ ruling: CanonRuling; rank: number }> = [];
     for (const row of rows) {

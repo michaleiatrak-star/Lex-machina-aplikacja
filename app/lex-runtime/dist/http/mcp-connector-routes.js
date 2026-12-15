@@ -3,7 +3,7 @@ import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKIL
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
-import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
+import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
 import { createInterface } from "node:readline";
 import { createWriteStream } from "node:fs";
@@ -29,7 +29,7 @@ import { isLexMcpServerId } from "../lex-mcp-connectors.js";
 import { fetchSourcePreview } from "../source-preview.js";
 import { CaseAccessError } from "../case-access.js";
 import { buildLegiIndex, defaultLegiIndexDir, latestLegiDump } from "../eli/fr-legi.js";
-import { existsSync, promises as legiFs } from "node:fs";
+import { promises as legiFs } from "node:fs";
 import legiPath from "node:path";
 import { activeCountry, activeJurisdictionPack, COMPONENT_LABELS, jurisdictionStatus, listJurisdictions, setActiveCountry, setActiveJurisdictionPack } from "../jurisdiction.js";
 import { ELI_COUNTRIES, LEGAL_FAMILY_LABELS } from "../eli/eli-countries.js";
@@ -723,7 +723,7 @@ export function registerMcpConnectorRoutes(app, dependencies) {
     app.post("/api/case-law/semantic/enable", (req, res) => {
         if (!requireAdmin(req, res, authService))
             return;
-        const database = () => sharedCaseLawDatabase() ?? (existsSync(legiPath.join(defaultCaseLawDbDir(), "case-law.sqlite")) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
+        const database = () => sharedCaseLawDatabase() ?? (hasCaseLawDatabase(defaultCaseLawDbDir()) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
         enableSemanticSearch(() => {
             const held = sharedCaseLawDatabase() ?? database();
             if (held && !sharedCaseLawDatabase())
@@ -735,7 +735,7 @@ export function registerMcpConnectorRoutes(app, dependencies) {
     // Reset of the semantic index (semantic.sqlite removed; search by words stays), optionally built
     // again; and its scope: BASE (SN, TK, NSA by meaning) or FULL (every document).
     const semanticDatabase = () => {
-        const held = sharedCaseLawDatabase() ?? (existsSync(legiPath.join(defaultCaseLawDbDir(), "case-law.sqlite")) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
+        const held = sharedCaseLawDatabase() ?? (hasCaseLawDatabase(defaultCaseLawDbDir()) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
         if (held && !sharedCaseLawDatabase())
             setSharedCaseLawDatabase(held);
         return held;

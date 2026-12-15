@@ -3244,6 +3244,8 @@ export function caseLawSyncStatus() {
     const database = sharedCaseLawDatabase();
     return {
         active: syncActive,
+        // The move of the documents stored before the split into the files of each kind (case-law-db.ts).
+        split: database ? database.splitStatus() : null,
         // Server mode: every source is read on this schedule, in full first and then only what is new.
         schedule: {
             intervalMinutes: Math.round(syncIntervalMs / 60_000),

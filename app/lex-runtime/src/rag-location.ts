@@ -32,7 +32,8 @@ export type RagLocationFile = {
 
 // What shows the data is there (any one of the names).
 const MARKER: Record<RagKind, string[]> = {
-  caseLaw: ["case-law.sqlite"],
+  // The catalogue and the files of each kind of document (case-law-db.ts CASE_LAW_GROUPS).
+  caseLaw: ["case-law.sqlite", "case-law-orzeczenia.sqlite", "case-law-interpretacje.sqlite", "case-law-prawo-miejscowe.sqlite", "case-law-organy.sqlite", "case-law-sejm.sqlite"],
   coreLaw: ["index.json"],
   training: ["settings.json", "runs", "models", "learned"],
   localAi: ["config.json", "models"]

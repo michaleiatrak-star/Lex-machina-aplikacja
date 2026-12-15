@@ -473,6 +473,17 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                 ) : (
                   <p className="field-help">{t("Pobieranie działa w trybie serwerowym albo na żądanie administratora.")}</p>
                 )}
+                {server.split && !server.split.done ? (
+                  <p className="field-help">
+                    {server.split.blocked
+                      ? t("Podział bazy na pliki według rodzaju dokumentów wstrzymany: brak miejsca na dysku dla źródła {source} (potrzeba {needed} GB, wolne {free} GB). Zwolnij miejsce; podział wznowi się sam.", {
+                          source: server.split.blocked.source,
+                          needed: (server.split.blocked.neededBytes / 1e9).toFixed(1),
+                          free: (server.split.blocked.freeBytes / 1e9).toFixed(1)
+                        })
+                      : t("Podział bazy na pliki według rodzaju dokumentów trwa w tle: do przeniesienia {count} dokumentów. Wyszukiwanie działa dalej.", { count: server.split.remaining })}
+                  </p>
+                ) : null}
                 <ul>
                   {server.sources.map((item) => (
                     <li key={item.source}>

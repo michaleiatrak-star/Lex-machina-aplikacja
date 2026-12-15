@@ -3986,5 +3986,7 @@
   "Katalog umiejętności w powtórce routingu: taki sam jak w etapie 1.": "Skill catalog in the routing replay: the same as in stage 1.",
   "Etap 2 nie był jeszcze trenowany: pierwszy trening zacznie od wyniku etapu 1.": "Stage 2 has not been trained yet: the first training starts from the stage 1 result.",
   "Etap 2 od nowa na nowym wyniku etapu 1: etap 1 był trenowany ponownie.": "Stage 2 anew on the new stage 1 result: stage 1 was trained again.",
-  "prawo na modelu z etapu 1": "law on the stage 1 model"
+  "prawo na modelu z etapu 1": "law on the stage 1 model",
+  "Podział bazy na pliki według rodzaju dokumentów wstrzymany: brak miejsca na dysku dla źródła {source} (potrzeba {needed} GB, wolne {free} GB). Zwolnij miejsce; podział wznowi się sam.": "Splitting the database into files by document type is paused: not enough disk space for source {source} (needed {needed} GB, free {free} GB). Free up space; the split resumes on its own.",
+  "Podział bazy na pliki według rodzaju dokumentów trwa w tle: do przeniesienia {count} dokumentów. Wyszukiwanie działa dalej.": "The database is being split into files by document type in the background: {count} documents left to move. Search keeps working."
 }

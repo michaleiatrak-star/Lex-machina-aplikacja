@@ -12,7 +12,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DatabaseSync } from "node:sqlite";
+import { hasCaseLawDatabase, readCaseLawRows } from "./case-law-db.js";
 const SYSTEM = "Jesteś asystentem prawnym Lex Machina. Odpowiadasz po polsku, podajesz źródło (adres ELI albo sygnaturę i sąd) i datę stanu prawnego. Brzmienie przepisu sprawdza się zawsze w źródle urzędowym.";
 const REPEALED = /uchylon|wygasł|nieobowiązując/iu;
 function inValid(key, share) {
@@ -171,12 +171,10 @@ function* eliExamples(dir, maxChars, stats, learnedKey = null, keep = () => true
     }
 }
 function* caseLawExamples(dir, limit, stats) {
-    const file = path.join(dir, "case-law.sqlite");
-    if (!fs.existsSync(file))
+    if (!hasCaseLawDatabase(dir))
         return;
-    const db = new DatabaseSync(file, { readOnly: true });
+    const rows = readCaseLawRows(dir, "SELECT id, card FROM documents ORDER BY id");
     try {
-        const rows = db.prepare("SELECT id, card FROM documents ORDER BY id").iterate();
         for (const row of rows) {
             if (stats.caseLaw >= limit)
                 break;
@@ -203,7 +201,7 @@ function* caseLawExamples(dir, limit, stats) {
         }
     }
     finally {
-        db.close();
+        rows.return(undefined);
     }
 }
 /** Writes train.jsonl, valid.jsonl and manifest.json to outDir. */
@@ -280,7 +278,7 @@ export async function buildTrainingDataset(options) {
             stats.routing = (stats.routing ?? 0) + routing.length;
         const repeat = rag && !stage ? Math.max(1, Math.round(options.routingRepeat ?? size.routingRepeat)) : 1;
         const canonLimit = options.canonLimit ?? CANON_LIMIT;
-        if (rag && canonLimit > 0 && options.citationCache && fs.existsSync(path.join(options.caseLawDir, "case-law.sqlite")))
+        if (rag && canonLimit > 0 && options.citationCache && hasCaseLawDatabase(options.caseLawDir))
             await citationCounts(options.caseLawDir, options.citationCache, options.log);
         const canon = rag && canonLimit > 0 ? canonRulings(options.caseLawDir, canonLimit, options.citationCache ?? null) : [];
         const all = [
