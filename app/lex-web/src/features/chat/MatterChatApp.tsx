@@ -1758,6 +1758,16 @@ export default function MatterChatApp({
   const [providerKeyMessage, setProviderKeyMessage] = useState("");
   const [models, setModels] = useState<ModelDescriptor[]>([]);
   const [model, setModel] = useState(rememberedModel?.model ?? "");
+  // A provider chosen in the settings is remembered at once, not only with the first message sent:
+  // a reload kept "Asystent nie jest gotowy" with the local default (X P 19/26 test, 2026-12-15).
+  const providerChosen = useRef(false);
+  useEffect(() => {
+    if (!providerChosen.current) {
+      providerChosen.current = true;
+      return;
+    }
+    saveLastUsedModel(user.userId, { provider, model });
+  }, [provider]);
   const localAutoStartTried = useRef(false);
   const [modelError, setModelError] = useState("");
   // The chosen model disappeared from its source and another one was picked: said, not silent.
@@ -2672,6 +2682,20 @@ export default function MatterChatApp({
     setProcessWorkflowVisible(false);
     setProcessWorkflowRefresh((value) => value + 1);
   }, [caseId]);
+
+  // A conversation opened again whose last notice sends the user to the pleading panel ("Uruchom go
+  // poniżej") shows that panel: without it the notice led nowhere (X P 19/26 test, 2026-12-15).
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (!last || last.role === "user" || processWorkflowVisible) return;
+    const pointsToPanel = [
+      t("Pismo procesowe powstaje w procesie etapowym sprawy (etapy, HYBRID-VAL przed plikiem .docx). Uruchom go poniżej — wiadomość zostanie wysłana ponownie."),
+      t("Proces przygotowania pisma procesowego czeka na Twoją akceptację startu. Zaakceptuj go poniżej — wiadomość zostanie wysłana ponownie."),
+      t("Pismo czeka na potwierdzenie bieżącego etapu: napisz „tak” albo co poprawić, albo użyj przycisku w panelu pisma. Plik powstaje po zamknięciu wszystkich etapów."),
+      t("Pismo procesowe tej sprawy ma już wersję końcową (FINAL). Możesz rozpocząć nowe pismo poniżej — wiadomość zostanie wysłana ponownie.")
+    ].some((notice) => last.content.startsWith(notice));
+    if (pointsToPanel) setProcessWorkflowVisible(true);
+  }, [messages, processWorkflowVisible]);
 
   useEffect(() => {
     let cancelled = false;
@@ -6196,6 +6220,17 @@ export default function MatterChatApp({
                   // Kept in Polish: a message the runtime and the model read as an instruction.
                   "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem."
                 );
+              }}
+              onStartAccepted={() => {
+                // The notice promised that the request is sent again once the pleading starts; after
+                // the conversation is opened again only the panel is left to keep that promise
+                // (X P 19/26 test, 2026-12-15).
+                const index = messages.length - 1;
+                const notice = messages[index];
+                const request = messages[index - 1];
+                if (notice && notice.role !== "user" && request?.role === "user" && request.content.trim()) {
+                  void executeMessage(request.content);
+                }
               }}
               onDownloadDraft={(final) => {
                 setGuidePleadingArtifact(null);
