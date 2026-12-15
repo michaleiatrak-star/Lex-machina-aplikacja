@@ -13,11 +13,12 @@ interface ChatFileDecisionsProps {
   caseFileErrors: Readonly<Record<string, string>>;
   pickerAnonymizing: string | null;
   onProcess: (file: ChatFileDecision, keepClear: boolean) => void;
+  onProcessAll: (files: readonly ChatFileDecision[], keepClear: boolean) => void;
   onPostpone: (uploadId: string) => void;
 }
 
 export function ChatFileDecisions({
-  waiting, documentProgress, caseFileErrors, pickerAnonymizing, onProcess, onPostpone,
+  waiting, documentProgress, caseFileErrors, pickerAnonymizing, onProcess, onProcessAll, onPostpone,
 }: ChatFileDecisionsProps) {
   if (!waiting.length) return null;
   return (
@@ -25,6 +26,16 @@ export function ChatFileDecisions({
       <p className="chat-file-decisions-head">
         <strong>{t("Dodane pliki: zdecyduj o anonimizacji")}</strong>
         <small>{t("Odczyt (OCR tylko dla skanów) trwa w tle; plik trafi do rozmowy po Twoim wyborze.")}</small>
+        {waiting.length > 1 ? (
+          <span className="chat-file-decisions-all">
+            <Button variant="primary" type="button" disabled={pickerAnonymizing !== null} title={t("Pliki po kolei; każdy otworzy podgląd anonimizacji do zatwierdzenia")} onClick={() => onProcessAll(waiting, false)}>
+              {t("Anonimizuj i dołącz wszystkie ({count})", { count: waiting.length })}
+            </Button>
+            <Button type="button" disabled={pickerAnonymizing !== null} onClick={() => onProcessAll(waiting, true)}>
+              {t("Wszystkie bez anonimizacji")}
+            </Button>
+          </span>
+        ) : null}
       </p>
       <ul>
         {waiting.map((entry) => {

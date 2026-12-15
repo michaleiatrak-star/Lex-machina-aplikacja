@@ -5404,13 +5404,13 @@ export default function MatterChatApp({
 
   // A stored file of the case processed for the conversation: anonymized (preview) or, after a
   // confirmation, in clear; then attached to the next message.
-  function processCaseFileForChat(item: { uploadId: string; filename: string }, keepClear: boolean): void {
-    if (!canReadCaseOriginals) return;
-    if (keepClear && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }))) return;
+  function processCaseFileForChat(item: { uploadId: string; filename: string }, keepClear: boolean, confirmed = false): Promise<void> {
+    if (!canReadCaseOriginals) return Promise.resolve();
+    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }))) return Promise.resolve();
     setPickerAnonymizing(item.uploadId);
     setCaseFileErrors(({ [item.uploadId]: _cleared, ...rest }) => rest);
     // Without anonymization only the text is read: no personal-data recognizer runs.
-    void withDocumentProgress(item.uploadId, caseId, (progressId) =>
+    return withDocumentProgress(item.uploadId, caseId, (progressId) =>
       processStoredCaseFile(caseId, item.uploadId, undefined, progressId, keepClear ? { detect: false } : undefined)
     )
       .then((review) => previewThenFinalize(caseId, review, item.filename, keepClear))
@@ -5422,6 +5422,15 @@ export default function MatterChatApp({
       })
       .catch((error) => setCaseFileErrors((current) => ({ ...current, [item.uploadId]: documentFailure(error).message })))
       .finally(() => setPickerAnonymizing(null));
+  }
+
+  // All files waiting in the conversation, one after another: each still opens its own preview
+  // for approval, but the user no longer clicks file by file (user 2026-12-14: "w czacie nie ma
+  // możliwości przetworzenia całości"). One at a time, so the case vault is written in order.
+  async function processAllCaseFilesForChat(items: readonly { uploadId: string; filename: string }[], keepClear: boolean): Promise<void> {
+    if (!items.length) return;
+    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }))) return;
+    for (const item of items) await processCaseFileForChat(item, keepClear, true);
   }
 
   // Files waiting for a decision (images: read them or send as an image): shown where the user
@@ -6776,7 +6785,8 @@ export default function MatterChatApp({
               documentProgress={documentProgress}
               caseFileErrors={caseFileErrors}
               pickerAnonymizing={pickerAnonymizing}
-              onProcess={processCaseFileForChat}
+              onProcess={(file, keepClear) => void processCaseFileForChat(file, keepClear)}
+              onProcessAll={(files, keepClear) => void processAllCaseFilesForChat(files, keepClear)}
               onPostpone={(uploadId) => setChatAddedFiles((current) => current.filter((entry) => entry.uploadId !== uploadId))}
             />
             <div className="chat-composer">

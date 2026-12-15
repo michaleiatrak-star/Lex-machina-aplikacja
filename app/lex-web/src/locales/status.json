@@ -2905,13 +2905,13 @@
   },
   {
    "component": "ChatFileDecisions",
-   "translatable": 10,
+   "translatable": 13,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 2,
     "da": 2,
     "de": 2,
-    "en": 10,
+    "en": 13,
     "es": 2,
     "et": 2,
     "fi": 2,
@@ -5895,13 +5895,13 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 633,
+   "translatable": 634,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 540,
     "da": 540,
     "de": 540,
-    "en": 610,
+    "en": 611,
     "es": 540,
     "et": 540,
     "fi": 540,

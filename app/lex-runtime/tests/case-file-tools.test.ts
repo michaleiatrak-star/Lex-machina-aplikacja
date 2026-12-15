@@ -118,6 +118,22 @@ describe("case file tools", () => {
     ]);
   });
 
+  it("names files waiting for the user's anonymization approval, without their names", async () => {
+    const tools = new CaseFileToolRuntime({ ...access(), withheldCount: async () => 2 }, {
+      inContext: new Map(),
+      prefixFor: () => "D01",
+      namespace: namespaceChunkTokens,
+      markPages
+    });
+    const [result] = await tools.runTools([{ id: "1", name: "list_case_files", input: {} }]);
+    const body = parse(result!.content);
+    expect(body.withheld).toBe(2);
+    expect(body.withheldNote).toMatch(/czeka na zatwierdzenie anonimizacji/u);
+    expect(body.withheldNote).toMatch(/BRAK-DOK/u);
+    const [plain] = await runtime().runTools([{ id: "2", name: "list_case_files", input: {} }]);
+    expect(parse(plain!.content).withheld).toBeUndefined();
+  });
+
   it("searches the whole files and keeps the documents' symbols apart", async () => {
     const aliases = new DocumentAliasRegistry();
     aliases.prefixFor(IN_CONTEXT);
