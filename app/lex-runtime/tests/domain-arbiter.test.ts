@@ -41,9 +41,11 @@ const gateway = (answer: string | Error, calls: ProviderStreamParams[] = []) => 
 describe("arbiter of borderline domains", () => {
   afterEach(() => configureDomainFallback(null));
 
-  it("names up to three candidates only when the two best are within the margin", () => {
+  it("names up to three candidates when the two best are within the margin or the vote and the rules disagree", () => {
     expect(borderlineCandidates({ "dr-16": 0.45, "dr-14": 0.4, "dr-05": 0.15 }, ["dr-16-pisma"])).toEqual(["dr-16", "dr-14", "dr-05"]);
     expect(borderlineCandidates({ "dr-03": 0.8, "dr-02": 0.2 }, ["dr-03-karne"])).toBeNull();
+    // A clear vote for another domain than the rules' first: both, the rules' first.
+    expect(borderlineCandidates({ "dr-11": 0.7, "dr-04": 0.2, "dr-10": 0.1 }, ["dr-04-prawo-pracy"])).toEqual(["dr-04", "dr-11", "dr-10"]);
     expect(borderlineCandidates({}, [])).toBeNull();
   });
 

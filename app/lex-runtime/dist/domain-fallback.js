@@ -103,10 +103,20 @@ export async function fallbackDomains(gateway, registry, target, text, timeoutMs
  * jurisdiction's own domains, so no module moves between domains.
  */
 export const BORDERLINE_MARGIN = 0.2;
-/** Up to three candidates when the vote is borderline, else null. */
+/**
+ * Up to three candidates when the vote is borderline or names another first domain than the rules,
+ * else null. The second trigger (2026-12-15, same 657 questions): with a clear vote the rules and the
+ * vote disagreed on 50, the router right on 58% of them, the right domain among the first two on 92%;
+ * where they agree (417) the router is right on 94% and is left alone. Trusting the vote over the
+ * rules instead gains nothing (82.2-83.4% against 83.4%): each is right about as often.
+ */
 export function borderlineCandidates(vote, ranked) {
     const best = Object.entries(vote).sort((a, b) => b[1] - a[1]);
-    if (!best.length || (best[0][1] - (best[1]?.[1] ?? 0)) >= BORDERLINE_MARGIN)
+    if (!best.length)
+        return null;
+    const borderline = best[0][1] - (best[1]?.[1] ?? 0) < BORDERLINE_MARGIN;
+    const disagree = ranked.length > 0 && ranked[0].slice(0, 5) !== best[0][0];
+    if (!borderline && !disagree)
         return null;
     const codes = [...new Set([...ranked.map((name) => name.slice(0, 5)), ...best.map(([code]) => code)])].slice(0, 3);
     return codes.length > 1 ? codes : null;
