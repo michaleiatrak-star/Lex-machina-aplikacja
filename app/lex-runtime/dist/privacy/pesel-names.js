@@ -82,13 +82,21 @@ export function usePeselRegisters(given, surnames, givenEu, surnamesEu) {
         surnamesEu: surnamesEu ? new SortedTsv(surnamesEu) : null
     };
 }
-const bestOf = (primary, other, word) => Math.max(best(primary, word), other?.available ? best(other, word) : 0);
+// Other countries' lists are read only in the form written: their names are not Polish
+// nouns, and guessing a nominative ("Enie" from "postanowIENIE") made words out of headings.
+const exactCount = (base, word) => {
+    if (!base?.available)
+        return 0;
+    const counts = base.counts(word);
+    return counts ? Math.max(counts.men, counts.women) : 0;
+};
+const bestOf = (primary, other, word) => Math.max(best(primary, word), exactCount(other, word));
 // A given name only other countries' lists have counts from 500 bearers on there: rarer ones
 // ("Lumen", 93 in Spain) are words of firm names more often than persons ("Lumen Park").
 const EU_GIVEN_MIN = 500;
 const bestGiven = (word) => {
     const pesel = best(registers().given, word);
-    const eu = registers().givenEu?.available ? best(registers().givenEu, word) : 0;
+    const eu = exactCount(registers().givenEu, word);
     return Math.max(pesel, eu >= EU_GIVEN_MIN ? eu : 0);
 };
 const bestSurname = (word) => bestOf(registers().surnames, registers().surnamesEu, word);
