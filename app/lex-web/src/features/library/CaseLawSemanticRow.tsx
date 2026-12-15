@@ -16,7 +16,7 @@ export function CaseLawSemanticRow({ admin }: { admin: boolean }) {
   useEffect(() => {
     void refresh();
   }, []);
-  const busy = Boolean(status && (status.installing || (status.installed && status.indexed < status.documents)));
+  const busy = Boolean(status && (status.installing || status.preparing || (status.installed && status.indexed < status.documents)));
   useEffect(() => {
     if (!busy) return undefined;
     const timer = window.setInterval(() => void refresh(), 5000);
@@ -38,7 +38,9 @@ export function CaseLawSemanticRow({ admin }: { admin: boolean }) {
         </p>
       ) : status.installed ? (
         <p className="field-help">
-          {status.indexed >= status.documents
+          {status.preparing
+            ? t("Włączone: jednorazowe przygotowanie listy orzeczeń SN, TK i NSA w tle ({documents} dotąd); wyszukiwanie działa dalej.", { documents: status.documents })
+            : status.indexed >= status.documents
             ? t("Włączone: {indexed} orzeczeń w indeksie.", { indexed: status.indexed })
             : t("Włączone: indeksowanie w tle, {indexed} z {documents} orzeczeń.", { indexed: status.indexed, documents: status.documents })}
         </p>

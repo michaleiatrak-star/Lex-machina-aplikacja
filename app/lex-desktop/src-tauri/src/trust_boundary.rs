@@ -37,6 +37,7 @@ const LOCAL_MODEL_MAINTENANCE_PROXY_READ_TIMEOUT_SECS: u64 = 7_200;
 // with a local model on CPU they routinely exceed the 120 s default.
 const DOCUMENT_PROCESSING_PROXY_READ_TIMEOUT_SECS: u64 = 1_200;
 const CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS: u64 = 60 * 60;
+const CASE_LAW_SCREEN_PROXY_READ_TIMEOUT_SECS: u64 = 10 * 60;
 // Every non-safelisted header the web UI sends must be listed here, otherwise
 // the webview preflight fails and fetch() rejects with "Failed to fetch".
 const CORS_ALLOWED_REQUEST_HEADERS: &str =
@@ -1868,6 +1869,16 @@ fn proxy_read_timeout(request: &Request<Vec<u8>>) -> Duration {
         return Duration::from_secs(CASE_LAW_PACKAGE_PROXY_READ_TIMEOUT_SECS);
     }
 
+    // The local case-law base's own screens (semantic index, library, reset of a source): on a base of
+    // millions of documents a count or a reset ran past the default 120 s (os error 10060, user
+    // 2026-12-15: reset of the semantic index, MCP connectors). The runtime reads them from doc_facts
+    // now; this keeps a large base usable while that table is filled once after the update.
+    if path.starts_with("/api/case-law/semantic")
+        || matches!(path, "/api/case-law/library" | "/api/case-law/library/remove" | "/api/case-law/server/documents" | "/api/case-law/reset")
+    {
+        return Duration::from_secs(CASE_LAW_SCREEN_PROXY_READ_TIMEOUT_SECS);
+    }
+
     if method == "POST" && (path == "/api/sessions/execute" || is_document_generation_route(path)) {
         return Duration::from_secs(AI_SESSION_PROXY_READ_TIMEOUT_SECS);
     }
@@ -2383,6 +2394,10 @@ mod tests {
         assert!(!route_allowed("POST", "/api/update/progress"));
         let download = Request::builder().method("POST").uri("/api/update/download").body(Vec::new()).unwrap();
         assert_eq!(proxy_read_timeout(&download), Duration::from_secs(35 * 60));
+        for (method, uri) in [("POST", "/api/case-law/semantic/reset"), ("GET", "/api/case-law/semantic"), ("GET", "/api/case-law/library")] {
+            let screen = Request::builder().method(method).uri(uri).body(Vec::new()).unwrap();
+            assert_eq!(proxy_read_timeout(&screen), Duration::from_secs(CASE_LAW_SCREEN_PROXY_READ_TIMEOUT_SECS));
+        }
         assert!(route_allowed("GET", "/api/local-models"));
         assert!(route_allowed("GET", "/api/provider-accounts"));
         assert!(route_allowed("POST", "/api/provider-accounts/openai/logout"));
