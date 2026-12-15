@@ -133,9 +133,18 @@ export class CaseFileToolRuntime {
         const input = call.input ?? {};
         if (call.name === LIST_TOOL) {
             const documents = await this.access.listDocuments();
-            this.events.push({ tool: call.name, target: this.access.caseId, decision: "ALLOW", detail: { documents: documents.length } });
+            const withheld = (await this.access.withheldCount?.().catch(() => 0)) ?? 0;
+            this.events.push({ tool: call.name, target: this.access.caseId, decision: "ALLOW", detail: { documents: documents.length, withheld } });
             return this.result(call, {
                 status: "OK",
+                // A file the user added but has not approved is not "missing": the model says it waits for
+                // the user's decision (user 2026-12-14: the pleading said the files were not on disk).
+                ...(withheld
+                    ? {
+                        withheld,
+                        withheldNote: `${withheld} dokument(y) w aktach czeka na zatwierdzenie anonimizacji przez użytkownika i nie są dostępne dla modelu. Nie pisz, że ich brak w aktach ani na dysku: napisz, że czekają na zatwierdzenie (panel nad polem wiadomości albo akta sprawy), i oznacz oparte na nich ustalenia BRAK-DOK z tą przyczyną.`
+                    }
+                    : {}),
                 documents: documents.map((document) => {
                     const inContext = this.options.inContext.get(document.documentId);
                     return {

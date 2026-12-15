@@ -1058,7 +1058,7 @@ export function applyTrainingLine(status, line) {
                 budget: Number(fields.budget ?? 0),
                 fitted: fields.fitted === "1",
                 failed: false,
-                freeGb: null,
+                freeGb: fields.free ? Number(fields.free) : null,
                 longer: 0,
                 rows: null,
                 examples: null
@@ -1078,6 +1078,14 @@ export function applyTrainingLine(status, line) {
                 status.batching.rows = Number(fields.rows ?? 0);
                 status.batching.examples = Number(fields.examples ?? 0);
             }
+            break;
+        case "SKIPPED_OVER_BUDGET":
+            if (status.batching && fields.part === "train")
+                status.batching.skipped = Number(fields.count ?? 0);
+            break;
+        case "OOM_SKIPPED":
+            if (status.batching)
+                status.batching.oomSkipped = Number(fields.count ?? 0);
             break;
         case "ERROR":
             status.phase = "FAILED";

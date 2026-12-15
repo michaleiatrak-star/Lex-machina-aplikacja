@@ -5557,7 +5557,7 @@ export type BielikTrainingStatus = {
   // How the examples go through the card: version 1 is a run started before 0.2.51 (kept on resume).
   // The parts of the set (Szybki 10, Średni 3): learned in this run, and by the model once it is done.
   datasetParts?: { count: number; include: number[]; learned: number[] } | null;
-  batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null } | null;
+  batching?: { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null; skipped?: number; oomSkipped?: number } | null;
 };
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";
@@ -5693,6 +5693,7 @@ export function exportBielikTraining(targetDir: string, publishUrl: string): Pro
 
 // Search by meaning in the database of rulings (case-law-semantic.ts in the runtime).
 export type CaseLawSemanticStatus = {
+  scope?: "BASE" | "FULL";
   installed: boolean;
   installing: boolean;
   progress: { file: string; received: number; total: number } | null;
@@ -5705,4 +5706,10 @@ export function getCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
 }
 export function enableCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
   return json("/api/case-law/semantic/enable", { method: "POST", body: "{}" });
+}
+export function resetCaseLawSemantic(restart: boolean): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic/reset", { method: "POST", body: JSON.stringify({ restart }) });
+}
+export function setCaseLawSemanticScope(scope: "BASE" | "FULL"): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic/scope", { method: "PUT", body: JSON.stringify({ scope }) });
 }

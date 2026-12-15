@@ -108,3 +108,32 @@ describe("search by meaning fused with search by words", () => {
     db.close();
   });
 });
+
+describe("semantic index scope (user 2026-12-14: base RAG, not vectors of every document)", () => {
+  it("BASE indexes SN, TK and NSA only; switching from FULL drops the rest", async () => {
+    const { dir, db } = setup();
+    const common = { courtType: "COMMON", division: null, date: "2021-01-01", kind: "wyrok", judges: [], keywords: [], legalBases: [], summary: null, url: null, modified: null };
+    db.upsert({ ...common, source: "SP" as const, sourceId: "sp1", court: "Sąd Rejonowy w Opolu", signatures: ["I C 1/21"] }, "Przedawnienie roszczenia z umowy sprzedaży.", []);
+    db.upsert({ ...common, source: "CBOSA" as const, sourceId: "nsa1", court: "Naczelny Sąd Administracyjny", signatures: ["II OSK 1/21"] }, "Pozwolenie na budowę i jego wygaśnięcie.", []);
+    db.upsert({ ...common, source: "CBOSA" as const, sourceId: "wsa1", court: "Wojewódzki Sąd Administracyjny w Opolu", signatures: ["II SA/Op 1/21"] }, "Pozwolenie na budowę domu.", []);
+    expect(db.semanticCount("BASE")).toBe(4);
+    expect(db.semanticCount("FULL")).toBe(6);
+
+    const base = new SemanticIndex(dir, fake);
+    expect(base.scope()).toBe("BASE");
+    await base.indexNext(db, 100);
+    expect(base.count()).toBe(4);
+
+    base.setScope("FULL");
+    await base.indexNext(db, 100);
+    expect(base.count()).toBe(6);
+    const ids = db.semanticBaseIds();
+    expect(base.setScope("BASE", (id) => ids.has(id))).toBe(2);
+    expect(base.count()).toBe(4);
+    const found = await base.search("budowa", 5);
+    expect(found).toContain("CBOSA:nsa1");
+    expect(found).not.toContain("CBOSA:wsa1");
+    base.close();
+    db.close();
+  });
+});

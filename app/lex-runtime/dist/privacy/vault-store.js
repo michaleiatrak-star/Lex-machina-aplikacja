@@ -332,9 +332,12 @@ export function pruneSnapshot(snapshot, texts) {
         tokens: snapshot.tokens.filter((token) => used.has(token.token.replace(/\]$/, "")))
     };
 }
+// One write queue per case directory for the whole process: two store instances over the same
+// root (a route and a document job) must not interleave their vault/meta renames.
+const VAULT_QUEUES = new Map();
 export class EncryptedPrivacyVaultStore {
     rootDir;
-    queues = new Map();
+    queues = VAULT_QUEUES;
     constructor(options = {}) {
         this.rootDir =
             path.resolve(options.rootDir ??
@@ -355,22 +358,23 @@ export class EncryptedPrivacyVaultStore {
         return path.join(this.privacyDir(caseId), "vault.lmv");
     }
     async withCaseQueue(caseId, operation) {
-        const previous = this.queues.get(caseId) ??
+        const queueKey = this.vaultPath(caseId);
+        const previous = this.queues.get(queueKey) ??
             Promise.resolve();
         let release;
         const current = new Promise((resolve) => {
             release = resolve;
         });
         const chain = previous.then(() => current);
-        this.queues.set(caseId, chain);
+        this.queues.set(queueKey, chain);
         await previous;
         try {
             return await operation();
         }
         finally {
             release?.();
-            if (this.queues.get(caseId) === chain) {
-                this.queues.delete(caseId);
+            if (this.queues.get(queueKey) === chain) {
+                this.queues.delete(queueKey);
             }
         }
     }
@@ -392,7 +396,7 @@ export class EncryptedPrivacyVaultStore {
             }
             throw error;
         }
-        const payload = decodeEnvelope({
+        let payload = decodeEnvelope({
             data,
             caseId,
             caseDataKey,
@@ -405,23 +409,64 @@ export class EncryptedPrivacyVaultStore {
         catch {
             throw new Error("PRIVACY_VAULT_META_MISSING_OR_INVALID");
         }
-        const hash = createHash("sha256")
-            .update(data)
-            .digest("hex");
-        if (meta.schemaVersion !== 1 ||
-            meta.cipherSuite !==
-                "AES-256-GCM" ||
-            meta.generation !==
-                payload.generation ||
-            meta.keyVersion !==
-                keyVersion ||
-            meta.encryptedBytes !==
-                data.byteLength ||
-            meta.ciphertextSha256 !==
-                hash) {
-            throw new Error("PRIVACY_VAULT_META_MISMATCH");
+        const matches = (candidate, bytes, generation) => candidate.schemaVersion === 1 &&
+            candidate.cipherSuite === "AES-256-GCM" &&
+            candidate.generation === generation &&
+            candidate.keyVersion === keyVersion &&
+            candidate.encryptedBytes === bytes.byteLength &&
+            candidate.ciphertextSha256 === createHash("sha256").update(bytes).digest("hex");
+        // A save renames the vault, then its meta. A read outside the case's queue (getGeneration,
+        // loadDocumentVault, sharedState) between the two saw the new vault with the old meta: with several
+        // files of a case processed at once the approval of a file failed with PRIVACY_VAULT_META_MISMATCH
+        // (user 2026-12-14). Read again, a moment later, before calling it a mismatch.
+        for (let attempt = 0; attempt < 4 && !matches(meta, data, payload.generation); attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 25 * (attempt + 1)));
+            try {
+                data = await readFile(this.vaultPath(caseId));
+                payload = decodeEnvelope({ data, caseId, caseDataKey, expectedKeyVersion: keyVersion });
+                meta = JSON.parse(await readFile(path.join(this.privacyDir(caseId), "vault-meta.json"), "utf8"));
+            }
+            catch {
+                // a file between its partial and its rename: the next attempt reads it
+            }
+        }
+        if (!matches(meta, data, payload.generation)) {
+            // The application stopped between the two renames: the vault one generation ahead of its meta.
+            // The vault authenticated with the case's key (AES-GCM) and is newer, so it is no rollback:
+            // the meta is written again for it. Any other difference (an older vault, another key) stays an error.
+            const interruptedSave = meta.schemaVersion === 1 &&
+                meta.cipherSuite === "AES-256-GCM" &&
+                meta.keyVersion === keyVersion &&
+                payload.generation === meta.generation + 1;
+            if (!interruptedSave) {
+                throw new Error("PRIVACY_VAULT_META_MISMATCH");
+            }
+            await this.writeMeta(caseId, data, payload.generation, keyVersion, `.repair-${process.pid}-${Date.now()}`);
         }
         return payload;
+    }
+    async writeMeta(caseId, data, generation, keyVersion, suffix = ".partial") {
+        const meta = {
+            schemaVersion: 1,
+            cipherSuite: "AES-256-GCM",
+            generation,
+            keyVersion,
+            encryptedBytes: data.byteLength,
+            ciphertextSha256: createHash("sha256").update(data).digest("hex"),
+            modifiedAt: new Date().toISOString()
+        };
+        const metaPath = path.join(this.privacyDir(caseId), "vault-meta.json");
+        const metaPartial = metaPath + suffix;
+        await rm(metaPartial, { force: true });
+        const metaHandle = await open(metaPartial, "wx", 0o600);
+        try {
+            await metaHandle.writeFile(JSON.stringify(meta, null, 2), { encoding: "utf8" });
+            await metaHandle.sync();
+        }
+        finally {
+            await metaHandle.close();
+        }
+        await rename(metaPartial, metaPath);
     }
     async writePayload(caseId, caseDataKey, keyVersion, payload) {
         const dir = this.privacyDir(caseId);

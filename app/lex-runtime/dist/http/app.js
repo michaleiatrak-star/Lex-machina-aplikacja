@@ -1277,6 +1277,11 @@ function createCaseFileAccess(args) {
     return {
         caseId: args.caseId,
         listDocuments: () => withKey((caseDataKey, keyVersion) => args.caseKnowledgeSearch.listDocuments({ caseId: args.caseId, caseDataKey, keyVersion, reviewedOnly: true })),
+        withheldCount: () => withKey(async (caseDataKey, keyVersion) => {
+            const all = await args.caseKnowledgeSearch.listDocuments({ caseId: args.caseId, caseDataKey, keyVersion });
+            const reviewed = await args.caseKnowledgeSearch.listDocuments({ caseId: args.caseId, caseDataKey, keyVersion, reviewedOnly: true });
+            return Math.max(0, all.length - reviewed.length);
+        }),
         search: (query, limit) => withKey(async (caseDataKey, keyVersion) => {
             const hits = await args.caseKnowledgeSearch.search({ caseId: args.caseId, caseDataKey, keyVersion, query, limit, reviewedOnly: true });
             // Snippets carry the documents' symbols too.

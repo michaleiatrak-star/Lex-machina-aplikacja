@@ -169,6 +169,8 @@ export const COPY_DISK_WAITING = "kopia wstrzymana: na dysku bazy zostało mniej
 /** A file read over HTTP by ranges (hyparquet reads the footer, then each column chunk it needs). */
 /** How long a copy's download may stay silent before its connection is dropped. */
 export const COPY_IDLE_MS = 90_000;
+/** Times a dropped range is asked again from the byte it reached, before the run reports it. */
+export const COPY_RESUME_ATTEMPTS = 3;
 /** A reply's body, part by part (each part reported), as one buffer. */
 async function readBody(reply, onPart) {
     if (!reply.body)
@@ -205,29 +207,75 @@ export async function remoteFile(url, fetcher, onRead = () => undefined) {
             // A column chunk of full texts runs to tens of megabytes: each part that arrives counts as
             // activity, so a slow but moving download is not taken for a stalled run (user 2026-12-09:
             // the portal's copy stood on "plik 1/9, 891 dokumentów" with RUN_STALLED run after run, the
-            // read cut after 5 minutes and begun again). A connection silent for COPY_IDLE_MS is dropped.
-            const abort = new AbortController();
-            let idle;
-            const touch = () => {
-                clearTimeout(idle);
-                idle = setTimeout(() => abort.abort(new Error(`COPY_IDLE ${url.slice(0, 120)}`)), COPY_IDLE_MS);
-                idle.unref?.();
-            };
-            touch();
-            try {
-                const reply = await fetcher(url, { headers: { range: `bytes=${start}-${last}` }, signal: abort.signal });
-                if (reply.status !== 206 && reply.status !== 200)
-                    throw new Error(`COPY_HTTP_${reply.status}`);
-                const data = await readBody(reply, () => {
-                    touch();
+            // read cut after 5 minutes and begun again). A connection silent for COPY_IDLE_MS is dropped
+            // and the range is asked again from the byte it reached: one silent connection of the CDN
+            // ended the whole run with COPY_IDLE (user 2026-12-14: pl-court-raw train_06_of_9, pl-nsa
+            // data_4.parquet), the next run reading the same tens of megabytes from the start.
+            const parts = [];
+            let got = 0;
+            const wanted = last - start + 1;
+            for (let attempt = 0;; attempt += 1) {
+                const abort = new AbortController();
+                let idle;
+                const touch = () => {
+                    clearTimeout(idle);
+                    idle = setTimeout(() => abort.abort(new Error(`COPY_IDLE ${url.slice(0, 120)}`)), COPY_IDLE_MS);
+                    idle.unref?.();
+                };
+                touch();
+                try {
+                    const from = start + got;
+                    const reply = await fetcher(url, { headers: { range: `bytes=${from}-${last}` }, signal: abort.signal });
+                    if (reply.status !== 206 && reply.status !== 200)
+                        throw new Error(`COPY_HTTP_${reply.status}`);
+                    if (reply.status === 200) {
+                        // The whole file (no range support): cut the range out, nothing to resume.
+                        const data = await readBody(reply, () => { touch(); onRead(); });
+                        onRead();
+                        return data.slice(start, last + 1);
+                    }
+                    if (!reply.body) {
+                        const data = new Uint8Array(await reply.arrayBuffer());
+                        parts.push(data);
+                        got += data.byteLength;
+                    }
+                    else {
+                        const reader = reply.body.getReader();
+                        for (;;) {
+                            const { done, value } = await reader.read();
+                            if (done)
+                                break;
+                            parts.push(value);
+                            got += value.byteLength;
+                            touch();
+                            onRead();
+                        }
+                    }
                     onRead();
-                });
-                onRead();
-                return reply.status === 200 ? data.slice(start, last + 1) : data;
+                    if (got >= wanted)
+                        break;
+                    throw new Error(`COPY_SHORT ${url.slice(0, 120)}`);
+                }
+                catch (error) {
+                    const message = error instanceof Error ? error.message : String(error);
+                    const resumable = /COPY_IDLE|COPY_SHORT|ECONNRESET|ETIMEDOUT|socket|terminated|fetch failed|aborted/iu.test(message) || abort.signal.aborted;
+                    if (!resumable || attempt >= COPY_RESUME_ATTEMPTS)
+                        throw error;
+                }
+                finally {
+                    clearTimeout(idle);
+                }
             }
-            finally {
-                clearTimeout(idle);
+            const whole = new Uint8Array(wanted);
+            let at = 0;
+            for (const part of parts) {
+                const take = Math.min(part.byteLength, wanted - at);
+                whole.set(part.subarray(0, take), at);
+                at += take;
+                if (at >= wanted)
+                    break;
             }
+            return whole.buffer;
         }
     };
 }
@@ -319,7 +367,9 @@ export async function runCopy(set, step, open = parquetOpener(set, step.fetcher,
             for (const row of await file.read(state.row, to)) {
                 const record = set.record(joined ? { ...row, ...joined.get(String(row[set.sidecar.key] ?? "")) } : row, origin);
                 // Held already (read from the source, or this copy before) or held from another official base.
-                if (!record || step.db.holds(set.source, record.card.sourceId) || step.db.duplicateOf(set.source, record.card.signatures, record.card.date, record.card.kind ?? null, record.text && record.text.length > 40 ? record.text : null)) {
+                const body = record?.text && record.text.length > 40 ? record.text : null;
+                // ...or held from another base's copy: one copy of a ruling, not the same text twice.
+                if (!record || step.db.holds(set.source, record.card.sourceId) || step.db.duplicateOf(set.source, record.card.signatures, record.card.date, record.card.kind ?? null, body) || step.db.otherCopies(set.source, record.card.signatures, record.card.date, record.card.kind ?? null, body).length) {
                     state.skipped += 1;
                     continue;
                 }

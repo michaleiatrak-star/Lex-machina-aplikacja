@@ -216,8 +216,24 @@ export class CaseLawDatabase {
         return ranked.slice(skip, skip + limit);
     }
     /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
-    *passages(after = "") {
-        const rows = this.db.prepare("SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ? ORDER BY id").iterate(after);
+    /**
+     * The documents of the semantic index's base scope: rulings of the Supreme Court, the
+     * Constitutional Tribunal and the Supreme Administrative Court. Every other document is found by
+     * words (FTS, the base RAG): vectors for all the bases (millions of documents) took days of CPU
+     * and gigabytes of disk and memory (user 2026-12-14).
+     */
+    static SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
+    semanticBaseIds() {
+        const ids = new Set();
+        for (const row of this.db.prepare(`SELECT id FROM documents WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}`).iterate())
+            ids.add(row.id);
+        return ids;
+    }
+    semanticCount(scope = "BASE") {
+        return this.db.prepare(`SELECT COUNT(*) AS n FROM documents${scope === "BASE" ? ` WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""}`).get().n;
+    }
+    *passages(after = "", scope = "FULL") {
+        const rows = this.db.prepare(`SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ?${scope === "BASE" ? ` AND ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""} ORDER BY id`).iterate(after);
         for (const row of rows) {
             const card = JSON.parse(row.card);
             const passage = [card.court, card.signatures.join(", "), card.kind, card.keywords.join(", "), card.summary, row.head].filter(Boolean).join(". ");
@@ -594,6 +610,40 @@ export class CaseLawDatabase {
                     removed += this.removeDocument(row.id) ? 1 : 0;
             }
         }
+        return removed;
+    }
+    /**
+     * Copies (open datasets) of another base holding the same ruling (signature, date, kind, text).
+     * The database keeps one text of a ruling: a copy yields to an earlier copy of another base, and
+     * an original read from a source removes the other bases' copies of it (user 2026-12-14: "tylko
+     * oryginały ... a w przypadku kopii by była tylko jedna kopia"). The copy of the same base is
+     * replaced by its original under the same id (upsert).
+     */
+    otherCopies(source, signatures, date, kind = null, text = null, kept = `${source}:(nowy)`) {
+        if (!date)
+            return [];
+        const found = new Set();
+        for (const signature of signatures) {
+            const rows = this.db
+                .prepare("SELECT d.id, json_extract(d.card, '$.kind') AS kind, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source <> ? AND d.source <> 'SAOS' AND d.source <> 'PRAWMI' AND json_extract(d.card, '$.origin') IS NOT NULL AND json_extract(d.card, '$.origin') <> 'prawmi'")
+                .all(normalizeSignature(signature), date, source);
+            for (const row of rows) {
+                if (found.has(row.id) || !sameRulingKind(row.kind, kind))
+                    continue;
+                // Without both texts two bases' copies are not taken as one: a signature is shared by many courts.
+                if (!text || !row.text)
+                    continue;
+                if (this.sameDocument(kept, text, row.id, row.text))
+                    found.add(row.id);
+            }
+        }
+        return [...found];
+    }
+    /** Removes the other bases' copies of an original just stored; returns how many were removed. */
+    dropOtherCopies(source, signatures, date, kind, text, kept) {
+        let removed = 0;
+        for (const id of this.otherCopies(source, signatures, date, kind, text, kept))
+            removed += this.removeDocument(id) ? 1 : 0;
         return removed;
     }
     /** Any JSON state of a source's synchronisation (its cursor), saved after every unit of work. */

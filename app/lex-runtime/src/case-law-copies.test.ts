@@ -197,6 +197,34 @@ describe("a copy's download: moving is not stalled (user 2026-12-09: plik 1/9, R
     expect([...data]).toEqual([1, 2, 3, 4, 5, 6]);
     expect(reads).toBeGreaterThanOrEqual(3);
   });
+
+  it("a connection dropped midway is asked again from the byte it reached (user 2026-12-14: COPY_IDLE)", async () => {
+    const asked: string[] = [];
+    const bytes = [10, 11, 12, 13, 14, 15];
+    let first = true;
+    const flaky: CopyFetch = async (_url, init) => {
+      const range = new Headers(init?.headers).get("range") ?? "";
+      if (range === "bytes=0-0") return new Response(new Uint8Array([0]), { status: 206, headers: { "content-range": "bytes 0-0/6" } });
+      asked.push(range);
+      const [from, to] = range.replace("bytes=", "").split("-").map(Number) as [number, number];
+      const drop = first;
+      first = false;
+      let sent = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(new Uint8Array(bytes.slice(from, drop ? from + 2 : to + 1)));
+          } else if (drop) controller.error(new TypeError("terminated"));
+          else controller.close();
+        }
+      }, { highWaterMark: 0 });
+      return new Response(body, { status: 206 });
+    };
+    const file = await remoteFile("https://huggingface.co/x.parquet", flaky);
+    expect([...new Uint8Array(await file.slice(0, 6))]).toEqual(bytes);
+    expect(asked).toEqual(["bytes=0-5", "bytes=2-5"]);
+  });
 });
 
 describe("the UZP copy: KIO rulings joined to the service's document number (attribution.jsonl)", () => {

@@ -1,12 +1,17 @@
 import { useEffect, useState } from "react";
-import { Button } from "../../ui/primitives/controls";
+import { Button, SelectField } from "../../ui/primitives/controls";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { t } from "../../i18n";
-import { enableCaseLawSemantic, getCaseLawSemantic, type CaseLawSemanticStatus } from "../../api.js";
+import { enableCaseLawSemantic, getCaseLawSemantic, resetCaseLawSemantic, setCaseLawSemanticScope, type CaseLawSemanticStatus } from "../../api.js";
 
 /** Search by meaning in the database: status and, for the administrator, switching it on. */
 export function CaseLawSemanticRow({ admin }: { admin: boolean }) {
   const [status, setStatus] = useState<CaseLawSemanticStatus | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const act = (work: () => Promise<CaseLawSemanticStatus>) => {
+    setFailure(null);
+    void work().then(setStatus).catch((error: unknown) => setFailure(error instanceof Error ? error.message : String(error)));
+  };
   const refresh = () => getCaseLawSemantic().then(setStatus).catch(() => undefined);
   useEffect(() => {
     void refresh();
@@ -42,6 +47,24 @@ export function CaseLawSemanticRow({ admin }: { admin: boolean }) {
       ) : (
         <p className="field-help">{t("Wyłączone. Włącza administrator.")}</p>
       )}
+      {status.installed && admin ? (
+        <div className="case-law-semantic-actions">
+          <label>
+            {t("Zakres")}{" "}
+            <SelectField value={status.scope ?? "BASE"} onChange={(event) => act(() => setCaseLawSemanticScope(event.target.value === "FULL" ? "FULL" : "BASE"))}>
+              <option value="BASE">{t("Podstawowy: SN, TK i NSA po znaczeniu, reszta po słowach")}</option>
+              <option value="FULL">{t("Pełny: wszystkie orzeczenia (dni pracy procesora, GB na dysku)")}</option>
+            </SelectField>
+          </label>
+          <Button type="button" onClick={() => {
+            if (window.confirm(t("Usunąć indeks wyszukiwania po znaczeniu? Wyszukiwanie po słowach działa dalej.")))
+              act(() => resetCaseLawSemantic(window.confirm(t("Zbudować indeks od nowa w wybranym zakresie?"))));
+          }}>
+            {t("Resetuj bazę semantyczną")}
+          </Button>
+        </div>
+      ) : null}
+      {failure ? <p className="field-error">{failure}</p> : null}
       {status.error ? <p className="field-error">{t("Wyszukiwanie po znaczeniu nie działa: {error}. Wyszukiwanie po słowach działa dalej.", { error: status.error })}</p> : null}
     </div>
   );

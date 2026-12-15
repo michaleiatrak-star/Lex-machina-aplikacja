@@ -76,9 +76,18 @@ function TrainingBatchingNote({ batching }: { batching: NonNullable<BielikTraini
         {packed}
         <InfoTip>{t("Krótkie przykłady przechodzą przez model razem, do tej liczby tokenów naraz. Przy starcie nowego treningu aplikacja mierzy, ile pamięci karty zajmuje jeden token, i dobiera porcję tak, żeby trening nie przenosił danych do pamięci RAM. Wznowienie zachowuje porcję z początku przebiegu.")}</InfoTip>
       </p>
-      {batching.longer > 0 ? (
+      {batching.version >= 4 && (batching.skipped ?? 0) > 0 ? (
         <p className="bielik-training-warning" role="status">
-          {t("{count} najdłuższych przykładów nie mieści się naraz w wolnej pamięci karty; przy nich trening użyje pamięci RAM i chwilowo zwolni. Zamknięcie programów korzystających z karty przed startem zwiększy porcję.", { count: batching.longer })}
+          {t("{count} najdłuższych przykładów nie mieści się w wolnej pamięci karty i zostało pominiętych. Zamknięcie programów korzystających z karty przed startem nowego treningu zwiększy porcję.", { count: batching.skipped })}
+        </p>
+      ) : batching.version < 4 && batching.longer > 0 ? (
+        <p className="bielik-training-warning" role="status">
+          {t("{count} najdłuższych przykładów nie mieści się naraz w wolnej pamięci karty. Ten przebieg ruszył w wersji, która wysyłała je na kartę w całości; jeśli zabraknie pamięci, aplikacja pominie taką porcję i trening pójdzie dalej.", { count: batching.longer })}
+        </p>
+      ) : null}
+      {(batching.oomSkipped ?? 0) > 0 ? (
+        <p className="bielik-training-warning" role="status">
+          {t("Pominięte porcje z powodu braku pamięci karty: {count}. Trening trwa dalej; przy wielu takich porcjach zamknij inne programy korzystające z karty.", { count: batching.oomSkipped })}
         </p>
       ) : null}
     </>
@@ -96,6 +105,7 @@ const PROBLEMS: Record<string, string> = {
   TRAIN_TORCH_WITHOUT_CUDA: N_("Zainstalowany torch nie obsługuje karty graficznej; aplikacja doinstaluje wersję z CUDA."),
   TRAIN_WEIGHTS_NOT_FOUND: N_("Tych wag już nie ma na dysku; lista została odświeżona."),
   TRAIN_BASE_MODEL_MISSING: N_("Brak wag modelu bazowego ({repo}, ok. {size} GB); aplikacja je pobierze."),
+  TRAIN_GPU_MEMORY: N_("Zabrakło pamięci karty graficznej (CUDA out of memory). Zamknij programy korzystające z karty (przeglądarka z akceleracją, gry, inne modele AI) i kliknij „Wznów od etapu”: trening ruszy od ostatniego zapisu, a porcja, która nie zmieści się na karcie, zostanie pominięta zamiast przerywać trening."),
   TRAIN_BASE_MODEL_INCOMPLETE: N_("Wagi modelu bazowego są niekompletne (przerwane pobieranie): brakuje {packages}. „Uzupełnij brakujące” dokończy pobieranie bez pobierania ponownie gotowych plików."),
   TRAIN_LLAMA_CPP_MISSING: N_("Brak llama.cpp do konwersji modelu; aplikacja go pobierze."),
   PREP_PIP_FAILED: N_("Instalacja pakietów Pythona nie powiodła się. Szczegóły w dzienniku poniżej."),

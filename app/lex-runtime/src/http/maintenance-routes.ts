@@ -281,9 +281,20 @@ export function registerMaintenanceRoutes(
         res.status(503).json({ error: "ROUTING_PATTERNS_UNAVAILABLE" });
         return;
       }
-      const score = await scoreRouting("PATTERNS", null, async (item) => ({ route: patterns(item.message, item.materials, item.stage) }), cases);
-      saveRoutingScore(score);
-      res.json(score);
+      try {
+        // One case that throws is counted unanswered with its error (it showed only "nie powiódł się").
+        const score = await scoreRouting("PATTERNS", null, async (item) => {
+          try {
+            return { route: patterns(item.message, item.materials, item.stage) };
+          } catch (error) {
+            return { route: null, error: `ROUTING_PATTERNS_ERROR: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300) };
+          }
+        }, cases);
+        saveRoutingScore(score);
+        res.json(score);
+      } catch (error) {
+        res.status(500).json({ error: "ROUTING_BENCHMARK_FAILED", description: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
+      }
       return;
     }
     const gateway = dependencies.routingGateway;
@@ -292,9 +303,13 @@ export function registerMaintenanceRoutes(
       res.status(409).json({ error: "ROUTING_LOCAL_MODEL_MISSING" });
       return;
     }
-    const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases);
-    saveRoutingScore(score);
-    res.json(score);
+    try {
+      const score = await scoreRouting("LOCAL", model, (item) => modelRoute(gateway, item.message, item.materials, { settings: { mode: "BIELIK" }, model, ...(item.stage ? { stage: item.stage } : {}) }), cases);
+      saveRoutingScore(score);
+      res.json(score);
+    } catch (error) {
+      res.status(500).json({ error: "ROUTING_BENCHMARK_FAILED", description: (error instanceof Error ? error.message : String(error)).slice(0, 300) });
+    }
   });
   // The local model of the application (llama.cpp) on the same card takes several GB of its memory:
   // training then spills into RAM and slows down many times. It is stopped when training starts or
