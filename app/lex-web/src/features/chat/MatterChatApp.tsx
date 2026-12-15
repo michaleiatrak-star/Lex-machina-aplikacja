@@ -23,6 +23,7 @@ import type { JurisdictionSettings } from "../../api";
 import { AppearanceSettings } from "../settings/AppearanceSettings";
 import { CaseRecordsHeader } from "../cases/CaseRecordsHeader";
 import { ChatFileDecisions } from "./ChatFileDecisions";
+import { LegalGuideTutorial } from "./LegalGuideTutorial";
 import { applyChatTextSize, readChatTextSize, readTheme, saveChatTextSize, saveTheme, type ChatTextSize, type Theme } from "../settings/text-size";
 import { ReplyChoices } from "./ReplyChoices";
 import {
@@ -6868,6 +6869,7 @@ export default function MatterChatApp({
                   <strong>{selectedDeterministicAction.question}</strong> {t("Wynik:")} {selectedDeterministicAction.result}
                 </p>
               ) : null}
+              {workMode === "MECHANICAL" && selectedDeterministicAction?.id === "LEGAL_GUIDE" && conversationIsNew ? <LegalGuideTutorial /> : null}
               <UnfinishedAnalysis
                 items={unfinishedDocuments(messages)}
                 label={(item) => fileLabel(item.documentId, item.title)}

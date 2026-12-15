@@ -17,7 +17,9 @@ export const DETERMINISTIC_PIPELINE_SKILLS = [
   "orzeczenia-sadowe-v2",
   "przesluchanie-swiadkow-v2-min90",
   "raport-sytuacyjny-v2",
-  "raport-klienta-v1"
+  "raport-klienta-v1",
+  // Only on the user's call (not chosen by Auto): offered here, with its tutorial (user 2026-12-14).
+  "przewodnik-prawny-v2"
 ] as const;
 
 export const DETERMINISTIC_ACTION_META_PREFIX =
@@ -156,6 +158,18 @@ export const DETERMINISTIC_ACTIONS = [
     result: "Zrozumiały raport dla klienta do sprawdzenia przez prawnika.",
     skills: [
       "raport-klienta-v1"
+    ]
+  },
+  {
+    id: "LEGAL_GUIDE",
+    group: "Podsumowania",
+    label: "Przewodnik prawny",
+    description:
+      "Na żądanie: od opisu problemu do ścieżki działania, dokumentów i właściwego skilla.",
+    question: "Opisz problem własnymi słowami: co się stało, kiedy i czego oczekujesz?",
+    result: "Rozpoznanie problemu, ścieżka postępowania, potrzebne dokumenty i terminy, następny skill.",
+    skills: [
+      "przewodnik-prawny-v2"
     ]
   }
 ] as const;
