@@ -1087,6 +1087,10 @@ export function applyTrainingLine(status, line) {
             if (status.batching)
                 status.batching.oomSkipped = Number(fields.count ?? 0);
             break;
+        case "OOM_SPLIT":
+            if (status.batching)
+                status.batching.oomSplit = Number(fields.count ?? 0);
+            break;
         case "ERROR":
             status.phase = "FAILED";
             status.error = fields.code ?? "TRAIN_FAILED";

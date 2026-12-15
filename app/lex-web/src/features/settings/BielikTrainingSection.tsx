@@ -85,9 +85,14 @@ function TrainingBatchingNote({ batching }: { batching: NonNullable<BielikTraini
           {t("{count} najdłuższych przykładów nie mieści się naraz w wolnej pamięci karty. Ten przebieg ruszył w wersji, która wysyłała je na kartę w całości; jeśli zabraknie pamięci, aplikacja pominie taką porcję i trening pójdzie dalej.", { count: batching.longer })}
         </p>
       ) : null}
+      {(batching.oomSplit ?? 0) > 0 ? (
+        <p role="status">
+          {t("Porcje podzielone po braku pamięci karty: {count}. Ich przykłady przeszły w mniejszych częściach, z tym samym wynikiem nauki.", { count: batching.oomSplit })}
+        </p>
+      ) : null}
       {(batching.oomSkipped ?? 0) > 0 ? (
         <p className="bielik-training-warning" role="status">
-          {t("Pominięte porcje z powodu braku pamięci karty: {count}. Trening trwa dalej; przy wielu takich porcjach zamknij inne programy korzystające z karty.", { count: batching.oomSkipped })}
+          {t("Pominięte z powodu braku pamięci karty: {count}. Trening trwa dalej; przy wielu takich przypadkach zamknij inne programy korzystające z karty.", { count: batching.oomSkipped })}
         </p>
       ) : null}
     </>

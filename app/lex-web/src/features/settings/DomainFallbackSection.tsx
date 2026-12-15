@@ -50,7 +50,7 @@ export function DomainFallbackSection() {
           <strong>
             {t("Model zapasowy routingu dziedzin")}
             <InfoTip>
-              {t("Gdy reguły nie wskażą dziedziny prawa (ok. 1–3% pytań), wybrany model dostaje krótkie zapytanie. Pytanie idzie po pseudonimizacji; model lokalny zostaje na tym komputerze.")}
+              {t("Gdy reguły nie wskażą dziedziny prawa (ok. 1–3% pytań) albo sprawa leży na granicy dwóch dziedzin, wybrany model dostaje krótkie zapytanie i wybiera spośród kandydatów na podstawie ich opisów i map aktów. Pytanie idzie po pseudonimizacji; model lokalny zostaje na tym komputerze.")}
             </InfoTip>
           </strong>
         </div>

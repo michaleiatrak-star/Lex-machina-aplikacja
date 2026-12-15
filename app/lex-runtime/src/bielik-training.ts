@@ -925,8 +925,8 @@ export type TrainingStatus = {
 
 // version 1: a run started before 0.2.51 (one example a pass, kept when it resumes); fitted: the budget
 // was measured on the card (0.2.52); longer: examples over the budget, which still spill into RAM.
-// skipped: examples over the budget left out (version 4); oomSkipped: passes that ran out of card memory and were left out.
-export type TrainingBatching = { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null; skipped?: number; oomSkipped?: number };
+// skipped: examples over the budget left out (version 4); oomSkipped: examples that ran out of card memory even alone and were left out (passes before 0.2.58); oomSplit: passes retried in parts after running out of card memory.
+export type TrainingBatching = { version: number; budget: number; fitted: boolean; failed: boolean; freeGb: number | null; longer: number; rows: number | null; examples: number | null; skipped?: number; oomSkipped?: number; oomSplit?: number };
 
 export type TrainingDevice = { cuda: boolean; quantized: boolean; gpu: string | null; vramGb: number | null; freeGb: number | null; freeBeforeGb?: number | null; bf16: boolean | null; offloaded: number; layers: number };
 
@@ -1366,6 +1366,9 @@ export function applyTrainingLine(status: TrainingStatus, line: string): Trainin
       break;
     case "OOM_SKIPPED":
       if (status.batching) status.batching.oomSkipped = Number(fields.count ?? 0);
+      break;
+    case "OOM_SPLIT":
+      if (status.batching) status.batching.oomSplit = Number(fields.count ?? 0);
       break;
     case "ERROR":
       status.phase = "FAILED";

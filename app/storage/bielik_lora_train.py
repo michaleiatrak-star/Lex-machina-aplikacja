@@ -519,26 +519,86 @@ def answer_loss_trainer(Trainer, torch):
     class AnswerLossTrainer(Trainer):
         answer_only = True
         oom_skipped = 0
+        oom_split = 0
         oom_limit = None
 
         def training_step(self, model, inputs, *args, **kwargs):
             # A pass that runs out of card memory (a row the fit could not foresee, another program
-            # taking the card) is left out instead of failing the run after hours: its gradients are
-            # dropped, memory freed, and training goes on. Too many of them stop the run as before.
+            # taking the card) is retried in halves down to single examples, each trimmed to its own
+            # length, instead of being left out: num_items_in_batch stays the whole pass's, so the
+            # parts' losses add up to the pass's loss. Only an example that does not fit even alone is
+            # left out (OOM_SKIPPED counts examples); too many of them stop the run as before.
             try:
                 return super().training_step(model, inputs, *args, **kwargs)
             except torch.cuda.OutOfMemoryError:
-                import gc
+                self._free(model)
+            rows = AnswerLossTrainer._rows(inputs)
+            if rows > 1:
+                AnswerLossTrainer.oom_split += 1
+                print(f"BIELIK_TRAIN:OOM_SPLIT:count={AnswerLossTrainer.oom_split};examples={rows}", flush=True)
+            return self._parts(model, inputs, rows, args, kwargs)
 
-                model.zero_grad(set_to_none=True)
-                gc.collect()
-                torch.cuda.empty_cache()
+        @staticmethod
+        def _rows(inputs):
+            ids = inputs.get("input_ids")
+            return int(ids.shape[0]) if ids is not None and hasattr(ids, "shape") else 1
+
+        @staticmethod
+        def _free(model):
+            import gc
+
+            # The gradients of a failed whole pass may be partial: dropped with the accumulated ones
+            # (no copy is kept on the usual path, which would cost every step).
+            model.zero_grad(set_to_none=True)
+            gc.collect()
+            torch.cuda.empty_cache()
+
+        @staticmethod
+        def _keep(model):
+            # The LoRA gradients accumulated so far (the parts already done), on the CPU: a part that
+            # fails in its backward leaves partial gradients, which are replaced by these.
+            return [(param, None if param.grad is None else param.grad.detach().to("cpu", copy=True)) for param in model.parameters() if param.requires_grad]
+
+        @staticmethod
+        def _restore(kept):
+            import gc
+
+            for param, grad in kept:
+                param.grad = None if grad is None else grad.to(param.device)
+            gc.collect()
+            torch.cuda.empty_cache()
+
+        @staticmethod
+        def _slice(inputs, start, stop):
+            part = {key: value[start:stop] if hasattr(value, "shape") and len(value.shape) else value for key, value in inputs.items()}
+            mask = part.get("attention_mask")
+            if mask is not None and hasattr(mask, "sum") and len(mask.shape) == 2:
+                # Padding is on the right (collate): a part is cut to its longest example.
+                width = max(1, int(mask.sum(dim=1).max()))
+                part = {key: value[:, :width] if hasattr(value, "shape") and len(value.shape) == 2 else value for key, value in part.items()}
+            return part
+
+        def _parts(self, model, inputs, rows, args, kwargs):
+            if rows <= 1:
                 AnswerLossTrainer.oom_skipped += 1
-                tokens = int(inputs["input_ids"].numel()) if "input_ids" in inputs else 0
+                tokens = int(inputs["input_ids"].numel()) if "input_ids" in inputs and hasattr(inputs["input_ids"], "numel") else 0
                 print(f"BIELIK_TRAIN:OOM_SKIPPED:count={AnswerLossTrainer.oom_skipped};tokens={tokens}", flush=True)
                 if AnswerLossTrainer.oom_limit is not None and AnswerLossTrainer.oom_skipped > AnswerLossTrainer.oom_limit:
-                    raise
-                return torch.tensor(0.0, device=inputs["input_ids"].device if "input_ids" in inputs else "cpu")
+                    raise torch.cuda.OutOfMemoryError("too many examples do not fit the card even alone")
+                device = inputs["input_ids"].device if "input_ids" in inputs and hasattr(inputs["input_ids"], "device") else "cpu"
+                return torch.tensor(0.0, device=device)
+            half = rows // 2
+            total = 0
+            for start, stop in ((0, half), (half, rows)):
+                part = AnswerLossTrainer._slice(inputs, start, stop)
+                kept = AnswerLossTrainer._keep(model)
+                try:
+                    loss = super().training_step(model, part, *args, **kwargs)
+                except torch.cuda.OutOfMemoryError:
+                    AnswerLossTrainer._restore(kept)
+                    loss = self._parts(model, part, stop - start, args, kwargs)
+                total = total + (loss.detach() if hasattr(loss, "detach") else loss)
+            return total
 
         def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
             if not self.answer_only or "labels" not in inputs:

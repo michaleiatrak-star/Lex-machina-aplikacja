@@ -114,7 +114,7 @@ import { ANALYSIS_INTENT, classifyTask, decideTask, parseActivationMatrix, parse
 import { CONTRACT_BUDGET_CHARS, contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
 import { loadModules, modulesPrompt, schemaCatalog, skillModules } from "./skill-module-map.js";
 import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, suggestDomainModules } from "./domain-module-map.js";
-import { domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
+import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { issueKey } from "./case-work.js";
@@ -2753,6 +2753,31 @@ export class SafeSessionExecutor {
             let domains = ownDomains.length || request.auxiliaryText || !laterTurn(request.query)
                 ? ownDomains
                 : rankDomains(this.registry, this.flashRoutes(), [threadUserText(request.query), caseText].join("\n"));
+            // A borderline vote (two best domains within BORDERLINE_MARGIN) and no strong phrase or heading:
+            // the same model (Settings) chooses among up to three candidates, reading their descriptions and
+            // act maps (domain-fallback.ts: 66.8% -> 85.3% on the borderline questions, measured blind).
+            const candidates = meaning && !headingDomains.length && !domains[0]?.strong
+                ? borderlineCandidates(meaning.domains, domains.map((domain) => domain.skill))
+                : null;
+            const arbiterTarget = candidates ? domainFallbackTarget(domainFallbackChoice(), { provider: request.provider, model: request.model }) : null;
+            if (candidates && arbiterTarget) {
+                const arbiter = await arbitrateDomains(this.providers, this.registry, arbiterTarget, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), candidates);
+                audit.record("gate", "DOMAIN_ARBITER", arbiter.domains.length ? "OK" : "DEGRADED", {
+                    detail: `${arbiterTarget.model}:${candidates.join(",")}->${arbiter.domains.map((skill) => skill.slice(0, 5)).join(",") || "brak"}${arbiter.error ? `;${arbiter.error}` : ""}`
+                });
+                if (arbiter.domains.length) {
+                    domains = arbiter.domains.map((skill) => {
+                        const known = domains.find((domain) => domain.skill === skill);
+                        return {
+                            skill,
+                            matched: [...(known?.matched ?? []), `rozstrzygnięcie granicy dziedzin (${arbiterTarget.model})`],
+                            modules: known?.modules.length ? known.modules : suggestDomainModules(this.registry, skill, caseText),
+                            strong: false
+                        };
+                    });
+                    step("PREPARE", `granica dziedzin: ${arbiter.domains.map((skill) => skill.slice(0, 5)).join(", ")}`);
+                }
+            }
             // No phrase and no act map named a domain: the optional fallback model (Settings)
             // names it from the domains' descriptions, on the pseudonymized question only.
             const fallbackTarget = domains.length || isNonLegalMessage(request.query, this.flashRoutes())

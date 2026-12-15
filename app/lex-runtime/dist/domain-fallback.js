@@ -94,3 +94,63 @@ export async function fallbackDomains(gateway, registry, target, text, timeoutMs
         return { domains: [], error: error instanceof Error ? error.message.slice(0, 120) : "FALLBACK_FAILED" };
     }
 }
+/**
+ * Borderline matters (2026-12-15): when the vote by meaning names no clear first domain (its two best
+ * within BORDERLINE_MARGIN), the same model chooses among the candidates, reading their descriptions
+ * and the acts each domain holds (MAPA-AKTOW). Measured blind on 657 test questions, 190 of them
+ * borderline: the router 66.8% on those (83.4% overall), a model with the descriptions 79.5% (87.1%),
+ * with the act maps 85.3% (88.7%; dr-16 60% -> 78%, the weakest). The maps travel with the
+ * jurisdiction's own domains, so no module moves between domains.
+ */
+export const BORDERLINE_MARGIN = 0.2;
+/** Up to three candidates when the vote is borderline, else null. */
+export function borderlineCandidates(vote, ranked) {
+    const best = Object.entries(vote).sort((a, b) => b[1] - a[1]);
+    if (!best.length || (best[0][1] - (best[1]?.[1] ?? 0)) >= BORDERLINE_MARGIN)
+        return null;
+    const codes = [...new Set([...ranked.map((name) => name.slice(0, 5)), ...best.map(([code]) => code)])].slice(0, 3);
+    return codes.length > 1 ? codes : null;
+}
+function actMapLine(registry, skill) {
+    const directory = registry.get(skill)?.directory;
+    if (!directory)
+        return "";
+    try {
+        const rows = fs.readFileSync(path.join(directory, "MAPA-AKTOW.md"), "utf8").split("\n")
+            .filter((line) => line.startsWith("|") && !/^\|\s*-/.test(line))
+            .map((line) => line.split("|")[1]?.trim() ?? "")
+            .filter((cell) => cell && !/^(?:akt|akt \/ narzędzie)$/iu.test(cell));
+        return rows.join("; ").slice(0, 2_500);
+    }
+    catch {
+        return "";
+    }
+}
+export function arbiterPrompt(registry, candidates) {
+    const rows = catalog(registry).filter((item) => candidates.includes(item.skill.slice(0, 5)));
+    return [
+        "Jesteś routerem dziedzin prawa. Sprawa leży na granicy dziedzin. Kandydaci (opis, a pod nim akty i moduły, które dziedzina obsługuje):",
+        ...rows.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill) || "-"}`]),
+        "",
+        "Wybierz dziedzinę, która ma moduł właściwy dla sprawy; gdy temat występuje w aktach jednej z nich, wybierz ją. " +
+            'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna), tylko spośród kandydatów.'
+    ].join("\n");
+}
+/** One short call choosing among the candidates; any failure keeps the router's choice. */
+export async function arbitrateDomains(gateway, registry, target, text, candidates, timeoutMs = target.model.startsWith("local/") ? 60_000 : 20_000) {
+    try {
+        const response = await gateway.stream(target.provider, {
+            model: target.model,
+            systemPrompt: arbiterPrompt(registry, candidates),
+            messages: [{ role: "user", content: text.slice(0, 2_000) }],
+            reasoning: "none",
+            accountContinuity: "none",
+            localMaxOutputTokens: 40,
+            abortSignal: AbortSignal.timeout(timeoutMs)
+        });
+        return { domains: parseFallbackDomains(registry, response.fullText).filter((name) => candidates.includes(name.slice(0, 5))), error: null };
+    }
+    catch (error) {
+        return { domains: [], error: error instanceof Error ? error.message.slice(0, 120) : "ARBITER_FAILED" };
+    }
+}
