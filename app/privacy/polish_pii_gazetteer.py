@@ -292,6 +292,57 @@ def locality_at(text: str, start: int, country: bool = False) -> tuple[int, int]
     return None
 
 
+# Only where a text says someone lives or was born there: a place the register does not
+# know (Lwów, Wilno, Berlin) after these is still the person's address.
+HOME_CUE_RE = re.compile(
+    r"(?:zamieszka[łn]\w*|zameldowan\w*|mieszka\w*|zamieszkuj\w*|urodzi\w*\s+się|urodzon\w*|ur\.|zam\.|"
+    r"wyprowadzi\w*\s+się|przeprowadzi\w*\s+się|przeni(?:ósł|osł\w*|esie\w*)\s+się|"
+    r"miejsce\s+zamieszkania|adres\s+zamieszkania)",
+    re.IGNORECASE,
+)
+# A place where someone stays is not their home town: "zamieszkały w Domu Pomocy Społecznej w ...".
+INSTITUTION_WORD_RE = re.compile(
+    r"(?:Aresz|Zakład|Szpital|Ośrod|Dom[uy]?\b|Placówk|Schronis|Hostel|Hotel|Internat|Akademik|Burs|Klinik|Zgromadzen|Klasztor|Parafi)",
+)
+COUNTRY_LEMMAS = COUNTRIES | frozenset("""Brytania USA Szwecja Holandia Irlandia Białoruś Kanada Chiny
+Emiraty Arabia Luksemburg Monako Cypr Malta Albania Macedonia Czarnogóra Bośnia Kosowo
+Tunezja Maroko Algieria Nigeria Kenia Indonezja Tajlandia Filipiny Pakistan Iran Irak Syria Liban Jordania
+Afganistan Uzbekistan Kirgistan Tadżykistan Turkmenistan Azerbejdżan Mongolia Nepal Bangladesz Sri Lanka
+Kolumbia Wenezuela Peru Chile Kuba Ekwador Boliwia Urugwaj Paragwaj Zelandia""".split())
+
+
+def country_word(word: str) -> bool:
+    return any(item[2][1].split(":")[0] in COUNTRY_LEMMAS for item in ANALYZER.analyse(word))
+
+
+def home_place_at(text: str, start: int) -> tuple[int, int] | None:
+    """A place outside the register where a text says someone lives: one to three
+    capitalized words ("Lwowie", "Nowym Jorku", "Frankfurcie nad Menem")."""
+    words: list[tuple[int, int]] = []
+    position = start
+    while len(words) < 4:
+        match = LOCALITY_WORD_RE.match(text, position)
+        if not match or (not words and not match.group()[:1].isupper()):
+            break
+        words.append((match.start(), match.end()))
+        if text[match.end():match.end() + 1] not in (" ", "-") or not text[match.end() + 1:match.end() + 2].strip():
+            break
+        position = match.end() + 1
+    while words and text[words[-1][0]:words[-1][1]] in LOCALITY_LINKS:
+        words.pop()
+    if not words:
+        return None
+    first = text[words[0][0]:words[0][1]]
+    name = text[start:words[-1][1]]
+    if INSTITUTION_WORD_RE.match(first):
+        return None
+    if re.match(r"Stan\w*\s+Zjednoczon|Zjednoczon\w*\s+Królestw", name) or any(
+            country_word(part) for part in re.split(r"[\s-]+", name) if part[:1].isupper()):
+        # A country, also where a village shares the name of its first word ("Stanach").
+        return start, -1
+    return start, words[-1][1]
+
+
 def find_localities(text: str, taken: list[tuple[int, int]]) -> list[tuple[int, int]]:
     if not address_base.default_base().available:
         return []
@@ -323,6 +374,16 @@ def find_localities(text: str, taken: list[tuple[int, int]]) -> list[tuple[int, 
         if any(s <= start < e for s, e in taken + spans):
             continue
         found = locality_at(text, start, country=start in after_street)
+        if start not in after_street:
+            cue = text[max(0, start - 60):start]
+            last = cue.rstrip().rsplit(None, 1)[-1].lower() if cue.strip() else ""
+            if (last in ("w", "we") and HOME_CUE_RE.search(cue[-45:])) or re.search(r"(?:zam\.|zamieszkania\s*:?)\s*$", cue, re.IGNORECASE):
+                # Also a register name that is only the start of the place ("Nowym" of "Nowym Jorku").
+                home = home_place_at(text, start)
+                if home and home[1] < 0:
+                    found = None
+                elif home and (not found or home[1] > found[1]):
+                    found = home
         if not found:
             continue
         s, e = found
@@ -436,7 +497,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                 # A PESEL surname that is also a common noun or a place right
                 # after a given name ("Anna Ląg", "Jan Piastun", "Barbara Kock")
                 # is the surname: left out, it stayed readable next to a masked name.
-                in_register = not is_generic(words[nxt][2]) and bool(surname_base.default_base().counts(words[nxt][2]))
+                in_register = not is_generic(words[nxt][2]) and surname_base.in_any_register(words[nxt][2])
                 if s or u or (not c and not geo) or ADJECTIVAL.match(words[nxt][2]) or in_register:
                     last = nxt
                     # Two-word surnames written with a space (Duran Perez,
@@ -444,7 +505,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                     while last - nxt < 2 and cap(last + 1) and linked(last, last + 1):
                         g2, s2, u2, c2, geo2, _ = cls(last + 1)
                         word2 = words[last + 1][2]
-                        in_pesel = bool(surname_base.default_base().counts(word2))
+                        in_pesel = surname_base.in_any_register(word2)
                         if g2 or geo2 or is_generic(word2) or not (s2 or u2 or in_pesel):
                             break
                         if c2 and not s2 and not u2:

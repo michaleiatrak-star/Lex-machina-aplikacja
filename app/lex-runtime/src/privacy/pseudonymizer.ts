@@ -151,6 +151,19 @@ const FEMININE_ROLE = new Set(["powódka", "pozwana", "pani", "wnioskodawczyni",
 const MASCULINE_ROLE = new Set(["powód", "pozwany", "pan", "oskarżony", "pokrzywdzony", "obwiniony", "skazany", "podejrzany", "skarżący", "odwołujący"]);
 
 /** "f" or "m1" when every role word before the name and past-tense verb after it agree, else undefined. */
+// Words that say where a person comes from or lives (privacy/person_country.py reads the country).
+const ORIGIN_CUE = /(?:obywatel|narodowości|pochodz|zamieszka|zameldowan|mieszka|urodzon|\bur\.|\bzam\.|przyby|wyjecha|cudzoziem)/iu;
+
+/** The text after the first mentions of a person that names their origin or residence, or undefined. */
+export function originContext(text: string, surface: string): string | undefined {
+  const windows: string[] = [];
+  for (let at = text.indexOf(surface); at >= 0 && windows.length < 3; at = text.indexOf(surface, at + surface.length)) {
+    const window = text.slice(at + surface.length, at + surface.length + 120);
+    if (ORIGIN_CUE.test(window)) windows.push(window);
+  }
+  return windows.length ? windows.join(" | ") : undefined;
+}
+
 export function roleGender(text: string, surface: string): "f" | "m1" | undefined {
   const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const found = new Set<"f" | "m1">();
@@ -1003,11 +1016,16 @@ export class PseudonymizationVault {
   ): string {
     return text.replace(
       PII_TOKEN_WITH_CASE,
-      (_match, kind: string, sequence: string, requestedCase?: string) =>
-        this.restore(
-          `[PII:${kind}:${sequence}]`,
-          requestedCase ?? null
-        ).text
+      (_match, kind: string, sequence: string, requestedCase: string | undefined, offset: number) => {
+        const token = `[PII:${kind}:${sequence}]`;
+        // A bare place token: the case its preposition requires ("w [miejsce]" → "w Tarnowie").
+        const inferred = !requestedCase && kind === "ADDRESS" ? placeCase(text.slice(Math.max(0, offset - 24), offset)) : undefined;
+        if (inferred) {
+          const restored = this.restore(token, inferred);
+          if (restored.status === "ok") return restored.text;
+        }
+        return this.restore(token, requestedCase ?? null).text;
+      }
     );
   }
 
@@ -1015,6 +1033,19 @@ export class PseudonymizationVault {
     return this.tokenToValue
       .size;
   }
+}
+
+// After these a place name stands in one case: "w Tarnowie", "przy ul. Długiej 5", "do Tarnowa".
+// Not for persons: "z Janem" is the instrumental. "na", "za", "pod" take two cases.
+const PLACE_PREPOSITION_CASE: Record<string, string> = {
+  w: "LOC", we: "LOC", przy: "LOC", po: "LOC",
+  do: "GEN", z: "GEN", ze: "GEN", od: "GEN", ode: "GEN", u: "GEN", koło: "GEN", obok: "GEN",
+  spod: "GEN", sprzed: "GEN", zza: "GEN", niedaleko: "GEN", wokół: "GEN", naprzeciw: "GEN", naprzeciwko: "GEN", k: "GEN"
+};
+
+export function placeCase(before: string): string | undefined {
+  const word = /(?<![\p{L}])(\p{L}+)\.?\s+$/u.exec(before)?.[1]?.toLocaleLowerCase("pl");
+  return word ? PLACE_PREPOSITION_CASE[word] : undefined;
 }
 
 /** A line naming a role or an office ("Radców Prawnych", "Kancelaria Adwokatów"), not a person. */
@@ -1501,7 +1532,8 @@ export class LocalPolishPseudonymizer {
         morphology.analyze(surfaces, surfaces.map((surface) => {
           if (plural.has(surface)) return { numberHint: "pl" as const };
           const gender = roleGender(text, surface);
-          return gender ? { genderHint: gender } : undefined;
+          const contextHint = originContext(text, surface);
+          return gender || contextHint ? { ...(gender ? { genderHint: gender } : {}), ...(contextHint ? { contextHint } : {}) } : undefined;
         }))
       );
       await analyse(

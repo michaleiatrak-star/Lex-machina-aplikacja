@@ -169,7 +169,9 @@ export class LocalPersonMorphology {
         // The cache key carries the hints: "Kowalskim" alone and after "państwu" differ.
         const keys = surfaces.map((surface, index) => {
             const hint = hints[index];
-            return hint?.genderHint || hint?.numberHint ? `${surface}\u0000${hint.genderHint ?? ""}\u0000${hint.numberHint ?? ""}` : surface;
+            return hint?.genderHint || hint?.numberHint || hint?.contextHint
+                ? `${surface}\u0000${hint.genderHint ?? ""}\u0000${hint.numberHint ?? ""}\u0000${hint.contextHint ?? ""}`
+                : surface;
         });
         const hintByKey = new Map(keys.map((key, index) => [key, hints[index]]));
         return this.cached(keys, this.cache, (missing) => this.run(missing.map((key) => ({ surface: key.split("\u0000")[0], ...(hintByKey.get(key) ?? {}) })), []).then((r) => r.persons));

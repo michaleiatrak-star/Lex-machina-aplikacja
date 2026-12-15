@@ -272,6 +272,21 @@ class PersonMorphology:
                 penalty = 0.25 if nominative.lower() == word.lower() else 0.35
                 found.append(Candidate(f"pesel:{nominative}", _match_case(word, nominative), {gender},
                                        cases & set(CASES), "surname", penalty))
+        # Given names of PESEL and of the other countries' lists SGJP does not know
+        # ("Toomasa" is the genitive of Toomas, "Kai" of Kaja): borne by at least 20 persons
+        # of that sex, in the cases their noun paradigm gives.
+        if word[:1].isupper() and not any(c.role == "given" for c in found):
+            for gender in GENDERS:
+                for base in (given_name_base.default_base(), given_name_base.eu_base()):
+                    for nominative, cases, _persons in surname_base.nominatives(word, gender, base):
+                        men, women = given_name_base.exact_counts(nominative)
+                        if (men if gender == "m1" else women) < 20 or any(
+                            c.role == "given" and gender in c.genders and c.lemma.lower() == nominative.lower() for c in found
+                        ):
+                            continue
+                        penalty = 0.25 if nominative.lower() == word.lower() else 0.3
+                        found.append(Candidate(f"pesel:{nominative}", _match_case(word, nominative), {gender},
+                                               cases & set(CASES), "given", penalty))
         # Adjectival surnames SGJP does not know (Dziewulinski, Kępińarska) are
         # fully regular: any case form gives the nominative and the gender.
         if not dictionary_surname:
@@ -377,8 +392,11 @@ class PersonMorphology:
             "number": "pl",
         }
 
-    def analyze(self, surface: str, gender_hint: str | None = None, number_hint: str | None = None) -> dict[str, Any]:
-        """Canonical form, gender and paradigm for one person mention (or a family named together)."""
+    def analyze(self, surface: str, gender_hint: str | None = None, number_hint: str | None = None,
+                country_hint: str | None = None) -> dict[str, Any]:
+        """Canonical form, gender and paradigm for one person mention (or a family named together).
+        `country_hint`: the person's country (person_country), whose name list tells the sex."""
+        self._country = country_hint
         tokens = re.findall(r"\S+", surface)
         name_tokens = [t for t in tokens if not FROZEN.match(t) and t not in PARTICLES and LETTER.search(t)]
         if name_tokens and "-" not in name_tokens[-1]:
@@ -466,6 +484,24 @@ class PersonMorphology:
             for index, part in enumerate(flat)
         ]
 
+        unfrozen = [plan for plan in plans if not plan.frozen]
+        first_name = unfrozen[0] if len(unfrozen) > 1 else None
+        country = getattr(self, "_country", None)
+
+        def register_nominative(plan: WordPlan, gender: str) -> bool:
+            if any(c.role == "given" and not c.lemma_id.startswith("pesel:") for c in plan.candidates):
+                return False
+            men, women = given_name_base.exact_counts(plan.surface)
+            return (men if gender == "m1" else women) >= 20
+
+        # The name list of the person's country, when it is all but unanimous, outweighs SGJP's
+        # reading of the given name (Jean: a man's name in SGJP, a woman's in Ireland).
+        decisive = None
+        if country and first_name is not None:
+            men, women = given_name_base.country_counts(first_name.surface, country)
+            if men + women >= 50 and max(men, women) >= 0.95 * (men + women):
+                decisive = "m1" if men > women else "f"
+
         def reading(gender: str, case: str) -> tuple[float, list[Candidate | None]]:
             score = 0.0
             chosen: list[Candidate | None] = []
@@ -474,6 +510,12 @@ class PersonMorphology:
                     chosen.append(None)
                     continue
                 matching = [c for c in plan.candidates if gender in c.genders and case in c.cases]
+                if (case == "nom" and plan is first_name and register_nominative(plan, gender)
+                        and not any(c.lemma == plan.surface for c in matching)):
+                    # A first name a register has in this very form for this sex, read by SGJP or
+                    # PESEL only as some other word ("Kelli": not a case of the surname "Kello").
+                    chosen.append(None)
+                    continue
                 if matching:
                     pick = min(matching, key=lambda c: (c.penalty, c.role != "given"))
                     score += pick.penalty
@@ -495,14 +537,17 @@ class PersonMorphology:
             # (A register surname reading, "Sarah" in PESEL, does not make it known.)
             if name_words and not [c for c in name_words[0].candidates if not c.lemma_id.startswith("pesel:")]:
                 first = name_words[0].surface.lower()
-                # The PESEL register says which sex bears the name (Nikita, Luca: men).
-                men, women = given_name_base.counts(name_words[0].surface)
+                # The register of the person's country, PESEL or another country's list says
+                # which sex bears the name (Nikita, Luca: men; Andrea in Spain: a woman).
+                men, women = given_name_base.sex_counts(name_words[0].surface, getattr(self, "_country", None))
                 if men or women:
                     looks_female = women > men
                 else:
                     looks_female = first.endswith(("a", "ah")) or first in FOREIGN_FEMALE_GIVEN
                 if (gender == "f") != looks_female:
                     score += 0.3
+            if decisive and gender != decisive:
+                score += 2.0
             # Nominative is the most frequent reading of an ambiguous mention.
             # A vocative is next to never the mention in a legal text: "Nino" is a name of its own
             # (Georgian), not the vocative of Nina.
@@ -716,8 +761,11 @@ def main() -> None:
 
 
 def answer(requests: dict, engine: "PersonMorphology", address_engine) -> dict:
+    from person_country import person_country
+
     results = [
-        engine.analyze(item["surface"], item.get("genderHint"), item.get("numberHint"))
+        engine.analyze(item["surface"], item.get("genderHint"), item.get("numberHint"),
+                       person_country(item.get("contextHint"), engine.engine))
         for item in requests.get("persons", [])
     ]
     surfaces = tuple(item["surface"] for item in requests.get("addresses", []))

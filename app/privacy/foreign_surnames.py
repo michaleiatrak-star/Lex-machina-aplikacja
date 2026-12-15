@@ -222,6 +222,9 @@ def feminine(nominative: str, men_count) -> tuple[dict[str, str], float, str] | 
         return None
     if re.search(r"(ska|cka|dzka)$", low):
         return adjective_feminine(nominative), 0.9, "adj-ska"
+    if low.endswith("ová") and len(low) > 4:
+        # Czech and Slovak -ová like the Polish -owa (PWN: Navrátilová - Navrátilovej, Navrátilovą).
+        return adjective_feminine(nominative), 0.85, "-ová"
     if not low.endswith("a"):
         if re.search(r"(ski|cki|dzki)$", low):
             return None  # a man's form registered for a woman: left for review

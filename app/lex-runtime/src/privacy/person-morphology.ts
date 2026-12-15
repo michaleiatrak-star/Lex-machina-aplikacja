@@ -57,7 +57,9 @@ export type PersonEntity = {
 
 // Per mention: the gender or number the surrounding words make certain
 // ("państwo Kowalscy" is a family, "Kowalskim" alone may be one person).
-export type PersonHints = { genderHint?: "m1" | "f"; numberHint?: "pl" | "sg" };
+// contextHint: the words after the mentions that say where the person comes from or lives
+// ("obywatelka Irlandii", "zamieszkały w Kigali"): that country's name list tells the sex.
+export type PersonHints = { genderHint?: "m1" | "f"; numberHint?: "pl" | "sg"; contextHint?: string };
 
 export interface PersonMorphology {
   analyze(surfaces: string[], hints?: Array<PersonHints | undefined>): Promise<Array<PersonEntity | null>>;
@@ -239,7 +241,9 @@ export class LocalPersonMorphology implements PersonMorphology {
     // The cache key carries the hints: "Kowalskim" alone and after "państwu" differ.
     const keys = surfaces.map((surface, index) => {
       const hint = hints[index];
-      return hint?.genderHint || hint?.numberHint ? `${surface}\u0000${hint.genderHint ?? ""}\u0000${hint.numberHint ?? ""}` : surface;
+      return hint?.genderHint || hint?.numberHint || hint?.contextHint
+        ? `${surface}\u0000${hint.genderHint ?? ""}\u0000${hint.numberHint ?? ""}\u0000${hint.contextHint ?? ""}`
+        : surface;
     });
     const hintByKey = new Map(keys.map((key, index) => [key, hints[index]]));
     return this.cached(keys, this.cache, (missing) =>

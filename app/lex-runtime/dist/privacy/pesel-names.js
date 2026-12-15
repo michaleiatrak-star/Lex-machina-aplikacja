@@ -66,14 +66,40 @@ let bases = null;
 function registers() {
     bases ??= {
         given: new SortedTsv(process.env.LEX_GIVEN_NAME_BASE || path.join(privacyDir(), "given_names_pesel.tsv")),
-        surnames: new SortedTsv(process.env.LEX_SURNAME_BASE || path.join(privacyDir(), "surnames_pesel.tsv"))
+        surnames: new SortedTsv(process.env.LEX_SURNAME_BASE || path.join(privacyDir(), "surnames_pesel.tsv")),
+        // Official name lists of other countries (privacy/build_eu_name_base.py): a name PESEL lacks.
+        givenEu: new SortedTsv(process.env.LEX_GIVEN_NAME_BASE_EU || path.join(privacyDir(), "given_names_eu.tsv")),
+        surnamesEu: new SortedTsv(process.env.LEX_SURNAME_BASE_EU || path.join(privacyDir(), "surnames_eu.tsv"))
     };
     return bases;
 }
-/** Test seam: other register files. */
-export function usePeselRegisters(given, surnames) {
-    bases = { given: new SortedTsv(given), surnames: new SortedTsv(surnames) };
+/** Test seam: other register files (and, optionally, other countries' lists). */
+export function usePeselRegisters(given, surnames, givenEu, surnamesEu) {
+    bases = {
+        given: new SortedTsv(given),
+        surnames: new SortedTsv(surnames),
+        givenEu: givenEu ? new SortedTsv(givenEu) : null,
+        surnamesEu: surnamesEu ? new SortedTsv(surnamesEu) : null
+    };
 }
+// Other countries' lists are read only in the form written: their names are not Polish
+// nouns, and guessing a nominative ("Enie" from "postanowIENIE") made words out of headings.
+const exactCount = (base, word) => {
+    if (!base?.available)
+        return 0;
+    const counts = base.counts(word);
+    return counts ? Math.max(counts.men, counts.women) : 0;
+};
+const bestOf = (primary, other, word) => Math.max(best(primary, word), exactCount(other, word));
+// A given name only other countries' lists have counts from 500 bearers on there: rarer ones
+// ("Lumen", 93 in Spain) are words of firm names more often than persons ("Lumen Park").
+const EU_GIVEN_MIN = 500;
+const bestGiven = (word) => {
+    const pesel = best(registers().given, word);
+    const eu = exactCount(registers().givenEu, word);
+    return Math.max(pesel, eu >= EU_GIVEN_MIN ? eu : 0);
+};
+const bestSurname = (word) => bestOf(registers().surnames, registers().surnamesEu, word);
 const PALATAL_LOC = [["strze", "str"], ["ście", "st"], ["ździe", "zd"], ["śle", "sł"], ["rze", "r"],
     ["cie", "t"], ["dzie", "d"], ["nie", "n"], ["sie", "s"], ["zie", "z"], ["le", "ł"], ["mie", "m"], ["pie", "p"], ["bie", "b"], ["wie", "w"]];
 const FEM_DAT_REVERSE = [["ce", "ka"], ["dze", "ga"], ["sze", "cha"], ["rze", "ra"], ["cie", "ta"],
@@ -155,8 +181,7 @@ const NOT_A_PERSON_BEFORE = /(?:\bim\.|\bimienia|\bul\.|\bulic\p{L}*|\bal\.|\bpl
 export function mayBePersonName(word) {
     if (!peselRegistersAvailable())
         return true;
-    const { given, surnames } = registers();
-    return best(given, word) >= GIVEN_MIN || best(surnames, word) >= GIVEN_MIN;
+    return bestGiven(word) >= GIVEN_MIN || bestSurname(word) >= GIVEN_MIN;
 }
 export function peselRegistersAvailable() {
     const { given, surnames } = registers();
@@ -167,20 +192,18 @@ export function peselRegistersAvailable() {
 export function peselNameKind(word) {
     if (!peselRegistersAvailable() || word.length < 2)
         return { given: false, surname: false };
-    const { given, surnames } = registers();
     const title = word.charAt(0).toLocaleUpperCase("pl") + word.slice(1).toLocaleLowerCase("pl");
-    const g = best(given, title), s = best(surnames, title);
-    return { given: g >= GIVEN_MIN && g >= s, surname: title.split("-").every((part) => best(surnames, part) > 0) };
+    const g = bestGiven(title), s = bestSurname(title);
+    return { given: g >= GIVEN_MIN && g >= s, surname: title.split("-").every((part) => bestSurname(part) > 0) };
 }
 export function detectPeselNames(text) {
     if (!peselRegistersAvailable())
         return [];
-    const { given, surnames } = registers();
     const isGiven = (word) => {
-        const count = best(given, word);
-        return count >= GIVEN_MIN && count >= best(surnames, word);
+        const count = bestGiven(word);
+        return count >= GIVEN_MIN && count >= bestSurname(word);
     };
-    const isSurname = (word) => word.split("-").every((part) => best(surnames, part) > 0);
+    const isSurname = (word) => word.split("-").every((part) => bestSurname(part) > 0);
     const spans = [];
     const pair = new RegExp(`(${NAME.source})[ \\t]+(${NAME.source})`, "gu");
     for (let match = pair.exec(text); match; match = pair.exec(text)) {
