@@ -1,4 +1,4 @@
-import { enableSemanticSearch, semanticStatus } from "../case-law-semantic.js";
+import { enableSemanticSearch, resetSemanticIndex, semanticStatus, setSemanticScope } from "../case-law-semantic.js";
 import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKILL_ROUTERS, validBielikRouterModel } from "../skill-routing-settings.js";
 import express from "express";
 import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
@@ -731,6 +731,41 @@ export function registerMcpConnectorRoutes(app, dependencies) {
             return held;
         }, () => defaultCaseLawDbDir());
         res.status(202).json(semanticStatus(sharedCaseLawDatabase()));
+    });
+    // Reset of the semantic index (semantic.sqlite removed; search by words stays), optionally built
+    // again; and its scope: BASE (SN, TK, NSA by meaning) or FULL (every document).
+    const semanticDatabase = () => {
+        const held = sharedCaseLawDatabase() ?? (existsSync(legiPath.join(defaultCaseLawDbDir(), "case-law.sqlite")) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
+        if (held && !sharedCaseLawDatabase())
+            setSharedCaseLawDatabase(held);
+        return held;
+    };
+    app.post("/api/case-law/semantic/reset", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        try {
+            resetSemanticIndex(semanticDatabase, () => defaultCaseLawDbDir(), req.body?.restart === true);
+            res.json(semanticStatus(sharedCaseLawDatabase()));
+        }
+        catch (error) {
+            res.status(500).json({ error: "SEMANTIC_RESET_FAILED", description: error instanceof Error ? error.message.slice(0, 200) : String(error) });
+        }
+    });
+    app.put("/api/case-law/semantic/scope", (req, res) => {
+        if (!requireAdmin(req, res, authService))
+            return;
+        const scope = req.body?.scope;
+        if (scope !== "BASE" && scope !== "FULL") {
+            res.status(400).json({ error: "SEMANTIC_SCOPE_INVALID" });
+            return;
+        }
+        try {
+            setSemanticScope(scope, semanticDatabase, () => defaultCaseLawDbDir());
+            res.json(semanticStatus(sharedCaseLawDatabase()));
+        }
+        catch (error) {
+            res.status(500).json({ error: "SEMANTIC_SCOPE_FAILED", description: error instanceof Error ? error.message.slice(0, 200) : String(error) });
+        }
     });
     // "Pobierz teraz" in the window: one source's run at once (administrator; server mode).
     app.post("/api/case-law/sync/run", (req, res) => {

@@ -5693,6 +5693,7 @@ export function exportBielikTraining(targetDir: string, publishUrl: string): Pro
 
 // Search by meaning in the database of rulings (case-law-semantic.ts in the runtime).
 export type CaseLawSemanticStatus = {
+  scope?: "BASE" | "FULL";
   installed: boolean;
   installing: boolean;
   progress: { file: string; received: number; total: number } | null;
@@ -5705,4 +5706,10 @@ export function getCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
 }
 export function enableCaseLawSemantic(): Promise<CaseLawSemanticStatus> {
   return json("/api/case-law/semantic/enable", { method: "POST", body: "{}" });
+}
+export function resetCaseLawSemantic(restart: boolean): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic/reset", { method: "POST", body: JSON.stringify({ restart }) });
+}
+export function setCaseLawSemanticScope(scope: "BASE" | "FULL"): Promise<CaseLawSemanticStatus> {
+  return json("/api/case-law/semantic/scope", { method: "PUT", body: JSON.stringify({ scope }) });
 }

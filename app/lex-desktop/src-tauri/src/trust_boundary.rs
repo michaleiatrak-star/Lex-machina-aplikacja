@@ -1655,6 +1655,8 @@ fn route_allowed(method: &str, path: &str) -> bool {
             && path["/api/case-law/window-pages/".len()..].bytes().all(|byte| byte.is_ascii_alphanumeric())
             && path.len() > "/api/case-law/window-pages/".len() => method == "POST",
         "/api/case-law/semantic/enable" => method == "POST",
+        "/api/case-law/semantic/reset" => method == "POST",
+        "/api/case-law/semantic/scope" => method == "PUT",
         "/api/developer/bielik-training" => method == "GET",
         // Routing spraw: patterns or the local model (Bielik), and its measure on the corpus.
         "/api/developer/routing" => method == "GET" || method == "PUT",
@@ -2408,6 +2410,8 @@ mod tests {
         assert!(route_allowed("POST", "/api/developer/bielik-training/knowledge/import"));
         assert!(!route_allowed("GET", "/api/developer/bielik-training/knowledge/import"));
         assert!(route_allowed("POST", "/api/case-law/semantic/enable"));
+        assert!(route_allowed("POST", "/api/case-law/semantic/reset"));
+        assert!(route_allowed("PUT", "/api/case-law/semantic/scope"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/start"));
         assert!(!route_allowed("GET", "/api/developer/bielik-training/start"));
         assert!(route_allowed("GET", "/api/case-team-assignments"));

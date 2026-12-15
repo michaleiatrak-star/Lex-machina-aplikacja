@@ -273,8 +273,26 @@ export class CaseLawDatabase {
   }
 
   /** Documents for the semantic index: id and a passage (signatures, court, thesis, start of the text). */
-  *passages(after = ""): Generator<{ id: string; passage: string }> {
-    const rows = this.db.prepare("SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ? ORDER BY id").iterate(after) as Iterable<{ id: string; card: string; head: string | null }>;
+  /**
+   * The documents of the semantic index's base scope: rulings of the Supreme Court, the
+   * Constitutional Tribunal and the Supreme Administrative Court. Every other document is found by
+   * words (FTS, the base RAG): vectors for all the bases (millions of documents) took days of CPU
+   * and gigabytes of disk and memory (user 2026-12-14).
+   */
+  static readonly SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
+
+  semanticBaseIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const row of this.db.prepare(`SELECT id FROM documents WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}`).iterate() as Iterable<{ id: string }>) ids.add(row.id);
+    return ids;
+  }
+
+  semanticCount(scope: "BASE" | "FULL" = "BASE"): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS n FROM documents${scope === "BASE" ? ` WHERE ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""}`).get() as { n: number }).n;
+  }
+
+  *passages(after = "", scope: "BASE" | "FULL" = "FULL"): Generator<{ id: string; passage: string }> {
+    const rows = this.db.prepare(`SELECT id, card, substr(text, 1, 1500) AS head FROM documents WHERE id > ?${scope === "BASE" ? ` AND ${CaseLawDatabase.SEMANTIC_BASE_SQL}` : ""} ORDER BY id`).iterate(after) as Iterable<{ id: string; card: string; head: string | null }>;
     for (const row of rows) {
       const card = JSON.parse(row.card) as CaseLawCard;
       const passage = [card.court, card.signatures.join(", "), card.kind, card.keywords.join(", "), card.summary, row.head].filter(Boolean).join(". ");
