@@ -194,3 +194,10 @@ export function detectPeselNames(text: string): PiiSpan[] {
   }
   return spans;
 }
+
+/** A given name of its own in the PESEL register, as written ("Jana" is one, "Oleny" is not). */
+export function peselGivenNameAsIs(word: string): boolean {
+  if (!peselRegistersAvailable() || word.length < 2) return false;
+  const counts = registers().given.counts(word);
+  return Boolean(counts && counts.men + counts.women >= GIVEN_MIN);
+}

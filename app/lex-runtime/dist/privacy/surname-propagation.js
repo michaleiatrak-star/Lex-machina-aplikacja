@@ -5,6 +5,7 @@
 // given to either; at the start of a sentence or in capitals the word may be a common noun
 // ("Wilk zaatakował owce"): masked (privacy first) and marked ambiguous, so the local AI can
 // suggest and the preview lets the user unmask it with one click.
+import { samePerson } from "./person-identity.js";
 // Words before a surname that make it a person: honorifics, roles of the proceedings, titles.
 const PERSON_CONTEXT = new Set([
     "pan", "pana", "panu", "panem", "panie", "pani", "panią", "panią", "państwo", "państwa",
@@ -30,6 +31,35 @@ function persons(entities) {
     }
     return [...seen.values()];
 }
+/**
+ * An oblique mention read as a person of its own ("Bogumiła Zgrzytuka" read as a woman's name,
+ * while it is the genitive of "Bogumił Zgrzytuk"; "Minho Kima" of "Minho Kim") is the same
+ * person, not a second owner of the surname: it would make every lone surname ambiguous and leave
+ * it under its own token. Readings joined by samePerson (person-identity.ts, which keeps "Jan Nowak"
+ * and "Jana Nowak" apart); the first reading of a group stands for it.
+ */
+function readingsJoined(people) {
+    const head = new Map(people.map((person) => [person, person]));
+    const find = (person) => {
+        let root = person;
+        while (head.get(root) !== root)
+            root = head.get(root);
+        return root;
+    };
+    people.forEach((reading, index) => {
+        for (const person of people.slice(0, index)) {
+            if (samePerson(reading.canonical, reading, [person]) || samePerson(person.canonical, person, [reading])) {
+                const [a, b] = [find(person), find(reading)];
+                if (a !== b)
+                    head.set(people.indexOf(a) < people.indexOf(b) ? b : a, people.indexOf(a) < people.indexOf(b) ? a : b);
+            }
+        }
+    });
+    return people.filter((person) => find(person) === person).map((root) => ({
+        person: root,
+        forms: people.filter((person) => find(person) === root).flatMap((person) => Object.values(person.forms).map((form) => form.text))
+    }));
+}
 function sentenceStart(text, at) {
     const before = text.slice(Math.max(0, at - 40), at).replace(/\s+$/u, "");
     return before === "" || /[.!?:;\n–—-]$/u.test(before) || /\n\s*$/u.test(text.slice(Math.max(0, at - 40), at));
@@ -39,13 +69,15 @@ function previousWord(text, at) {
 }
 /** Mentions of known persons by surname alone or surname first, not yet covered. */
 export function surnameMentions(text, entities, taken) {
-    const people = persons(entities);
+    const people = readingsJoined(persons(entities));
     // Surname form -> the persons who have it (unique ones only are used).
     const owners = new Map();
     const reversed = new Map();
-    for (const person of people) {
-        for (const form of Object.values(person.forms)) {
-            const parts = words(form.text);
+    // The surname as written ("Al-Rashid", "Van Thanh"): its capitals are not only the first letter.
+    const written = new Map();
+    for (const { person, forms } of people) {
+        for (const form of forms) {
+            const parts = words(form);
             if (parts.length < 2)
                 continue;
             const surname = parts.at(-1);
@@ -53,6 +85,7 @@ export function surnameMentions(text, entities, taken) {
                 continue;
             const key = surname.toLocaleLowerCase("pl");
             owners.set(key, (owners.get(key) ?? new Set()).add(person));
+            written.set(key, surname);
             reversed.set(`${surname} ${parts.slice(0, -1).join(" ")}`, person);
         }
     }
@@ -76,7 +109,7 @@ export function surnameMentions(text, entities, taken) {
         if (set.size !== 1)
             continue;
         const person = [...set][0];
-        const capital = key.charAt(0).toLocaleUpperCase("pl") + key.slice(1);
+        const capital = written.get(key) ?? key.charAt(0).toLocaleUpperCase("pl") + key.slice(1);
         const upper = key.toLocaleUpperCase("pl");
         for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}-])(?:${escape(capital)}|${escape(upper)})(?![\\p{L}\\p{N}-])`, "gu"))) {
             const at = match.index;

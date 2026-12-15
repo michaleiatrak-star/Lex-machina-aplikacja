@@ -1,4 +1,5 @@
 import { nameStem, transliterated } from "./identity-legend.js";
+import { peselGivenNameAsIs } from "./pesel-names.js";
 import type { PersonEntity } from "./person-morphology.js";
 
 // The same person written another way in one document: by OCR (a mark lost, a space lost, a
@@ -19,6 +20,24 @@ function loose(text: string): string {
 
 const words = (text: string) => text.split(/\s+/u).filter(Boolean);
 
+// Case endings of a name declined after the Polish pattern (nouns and -ski adjectives).
+const CASE_ENDINGS = new Set(["a", "u", "owi", "em", "iem", "ie", "y", "i", "e", "ę", "ą", "ej", "ego", "emu", "m", "o"]);
+
+/**
+ * How word b is a case form of word a: "same", "one" (a + ending: kim -> kima, kimowi),
+ * "both" (a common stem of 3+ letters, an ending on each side: minho / minha) or null.
+ */
+function caseRelation(a: string, b: string): "same" | "one" | "both" | null {
+  if (a === b) return "same";
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  if (short.length >= 3 && long.startsWith(short) && CASE_ENDINGS.has(long.slice(short.length))) return "one";
+  for (let cut = 1; cut <= 3; cut += 1) {
+    const stem = a.slice(0, a.length - cut);
+    if (stem.length >= 3 && b.startsWith(stem) && CASE_ENDINGS.has(a.slice(stem.length)) && CASE_ENDINGS.has(b.slice(stem.length))) return "both";
+  }
+  return null;
+}
+
 function distance(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 1) return 2;
   const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
@@ -30,6 +49,20 @@ function distance(a: string, b: string): number {
     previous.splice(0, previous.length, ...current);
   }
   return previous[b.length]!;
+}
+
+/**
+ * "Jan Nowak" and "Jana Nowak" (a woman, her surname undeclined; X P 19/26 test 2026-12-15):
+ * the surname as written, the given name another given name of the PESEL register as written.
+ * Two persons, not a case form ("Jana" is the genitive of Jan only beside "Nowaka").
+ */
+export function anotherGivenName(value: string, person: PersonEntity): boolean {
+  const mine = words(value);
+  const theirs = words(person.canonical);
+  if (mine.length !== theirs.length || mine.length < 2) return false;
+  if (loose(mine.at(-1)!) !== loose(theirs.at(-1)!)) return false;
+  return mine.slice(0, -1).some((word, place) =>
+    loose(word) !== loose(theirs[place]!) && peselGivenNameAsIs(word) && peselGivenNameAsIs(theirs[place]!));
 }
 
 /**
@@ -57,7 +90,8 @@ export function samePerson(
       if (formWords.length !== parts.length) continue;
       formWords.forEach((word, place) => (byPlace[place] ??= new Set()).add(word));
     }
-    if (parts.length >= 2 && byPlace.length === parts.length && parts.every((word, place) => byPlace[place]!.has(word))) {
+    if (parts.length >= 2 && byPlace.length === parts.length && parts.every((word, place) => byPlace[place]!.has(word)) &&
+        !anotherGivenName(value, person)) {
       return { entity: person };
     }
   }
@@ -76,6 +110,24 @@ export function samePerson(
       const theirs = transliterated(nameStem(loose(words(bearers[0]!.canonical)[0]!)));
       const mine = transliterated(nameStem(given));
       if (mine === theirs || (given.length === 1 && theirs.startsWith(transliterated(given)))) return { entity: bearers[0]! };
+    }
+  }
+  // A foreign name the morphology does not decline (2026-12-15 test on PESEL, TERYT and foreign
+  // names: "Minho Kim" / "Minho Kima" / "Minho Kimowi", "Jasurbek Tursunaliev" /
+  // "Jasurbeka Tursunalieva"): every word the person's word with a case ending, also a short stem.
+  // Both words declined alike: the same person. Only one declined ("Oleny Bondarenko") or endings on
+  // both sides ("Minho" / "Minha"): joined, but marked for the user ("Jan Nowak" / "Jana Nowak").
+  if (parts.length >= 2) {
+    for (const person of known) {
+      if (person === own || person.type === "organization") continue;
+      const theirs = words(person.canonical).map(loose);
+      if (theirs.length !== parts.length) continue;
+      const relations = parts.map((word, place) => caseRelation(theirs[place]!, word));
+      if (relations.some((relation) => relation === null) || relations.at(-1) === "both") continue;
+      if (relations.every((relation) => relation === "same")) return { entity: person };
+      if (anotherGivenName(value, person)) continue;
+      const certain = relations.every((relation) => relation === "one");
+      return certain ? { entity: person } : { entity: person, uncertain: `inna forma odmiany? Ta sama osoba co ${person.canonical}` };
     }
   }
   // OCR: one letter off in a long name, the same number of words.
