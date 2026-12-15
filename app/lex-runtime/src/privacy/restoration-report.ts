@@ -1,5 +1,6 @@
 import {
   PII_TOKEN_WITH_CASE,
+  placeCase,
   type PiiKind,
   type PseudonymizationVault
 } from "./pseudonymizer.js";
@@ -24,6 +25,9 @@ export type Restoration = {
   gender?: "m1" | "f";
   // The model wrote a person/address token without a case; NOM was assumed.
   caseMissing?: boolean;
+  // An address token without a case: read from the preposition before it ("w", "przy" →
+  // LOC; "do", "z", "od" → GEN), which a place name follows in one case only.
+  caseInferred?: boolean;
   // A verb or role word next to the token disagrees with the key's gender or
   // number ("[osoba żeńska] wniósł", "[rodzina] wniosła"): checked by a person.
   agreement?: string;
@@ -134,7 +138,9 @@ export function restoreWithReport(
       output += token;
       continue;
     }
-    const restored = vault.restore(base, requestedCase ?? null);
+    const inferredCase = !requestedCase && kind === "ADDRESS" ? placeCase(output.slice(-24)) : undefined;
+    let restored = vault.restore(base, requestedCase ?? inferredCase ?? null);
+    if (inferredCase && restored.status !== "ok") restored = vault.restore(base, null);
     const entity = vault.entity(base);
     const start = output.length;
     output += restored.text;
@@ -143,7 +149,11 @@ export function restoreWithReport(
       end: output.length,
       token: base,
       kind: restored.kind,
-      ...(requestedCase ? { case: requestedCase } : entity ? { case: "NOM", caseMissing: true } : {}),
+      ...(requestedCase
+        ? { case: requestedCase }
+        : inferredCase && restored.status === "ok"
+          ? { case: inferredCase, caseInferred: true }
+          : entity ? { case: "NOM", caseMissing: true } : {}),
       text: restored.text,
       source: entity ? restored.source : "vault",
       confidence: restored.confidence,
@@ -152,7 +162,7 @@ export function restoreWithReport(
           ? entity.status
           : restored.status === "unknown_token"
             ? "no_forms"
-            : restored.status === "ok" && entity && (!requestedCase || agreement.has(match.index!))
+            : restored.status === "ok" && entity && ((!requestedCase && !inferredCase) || agreement.has(match.index!))
               // No case (the nominative is a guess, hard gate) or a verb that
               // disagrees with the key: a person checks it.
               ? "needs_review"

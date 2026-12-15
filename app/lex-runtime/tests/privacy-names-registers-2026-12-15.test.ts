@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { CompositeRecognizer, LocalGazetteerRecognizer } from "../src/privacy/gazetteer-ner.js";
 import { samePerson } from "../src/privacy/person-identity.js";
 import { LocalPersonMorphology, type PersonEntity } from "../src/privacy/person-morphology.js";
-import { LocalPolishPseudonymizer, PseudonymizationVault, roleGender, sealResidualValues } from "../src/privacy/pseudonymizer.js";
+import { LocalPolishPseudonymizer, PseudonymizationVault, placeCase, roleGender, sealResidualValues } from "../src/privacy/pseudonymizer.js";
+import { restoreWithReport } from "../src/privacy/restoration-report.js";
 import { LocalStanzaNamedEntityRecognizer } from "../src/privacy/stanza-ner.js";
 import { surnameMentions } from "../src/privacy/surname-propagation.js";
 
@@ -71,13 +72,22 @@ describe("a town of an address that also seats an institution", () => {
   });
 });
 
+describe("a place token without a case", () => {
+  it("takes the case its preposition requires, never for a person", () => {
+    expect(placeCase("zamieszkały w ")).toBe("LOC");
+    expect(placeCase("przeprowadził się do ")).toBe("GEN");
+    expect(placeCase("koło ")).toBe("GEN");
+    expect(placeCase("pojechał na ")).toBeUndefined();
+  });
+});
+
 const fullStack = Boolean(process.env.LEX_NER_PYTHON && process.env.STANZA_RESOURCES_DIR);
 describe.skipIf(!fullStack)("full local stack: registers, foreigners, spouses", () => {
   const run = async (text: string) => {
     const vault = new PseudonymizationVault();
     const recognizer = new CompositeRecognizer([new LocalStanzaNamedEntityRecognizer(), new LocalGazetteerRecognizer()]);
     const out = await new LocalPolishPseudonymizer(vault, recognizer, new LocalPersonMorphology()).pseudonymize(text);
-    return { text: out.text, persons: [...new Set(out.text.match(/\[PII:PERSON:\d{4}\]/gu) ?? [])], vault };
+    return { text: out.text, findings: out.findings, persons: [...new Set(out.text.match(/\[PII:PERSON:\d{4}\]/gu) ?? [])], vault };
   };
   it("one token for a surname outside PESEL in all its forms and alone", async () => {
     const out = await run("Powód Bogumił Zgrzytuk wniósł pozew. Pełnomocnik Bogumiła Zgrzytuka złożył replikę. Pozwany zaprzecza twierdzeniom Zgrzytuka.");
@@ -88,5 +98,17 @@ describe.skipIf(!fullStack)("full local stack: registers, foreigners, spouses", 
     expect((await run("Powód Jan Nowak i jego żona Jana Nowak wnieśli pozew.")).persons).toHaveLength(2);
     const park = await run("Powódka Juneyoung Park wniosła pozew.");
     expect(park.vault.restore(park.persons[0]!, "GEN").text).toBe("Juneyoung Park");
+  }, 300_000);
+  it("masks a home town outside TERYT and puts every place back in its case (Poufnik test, E5/R5)", async () => {
+    const lwow = "Prokuratura Rejonowa w Lwowie wszczęła postępowanie. Świadek zamieszkały w Lwowie przy ul. Długiej 5 zeznał. Spotkanie odbyło się w Lwowie.";
+    const out = await run(lwow);
+    expect(out.text).toMatch(/^Prokuratura Rejonowa w Lwowie /u);
+    expect(out.text).toMatch(/zamieszkały w \[PII:ADDRESS:\d{4}\]/u);
+    expect(sealResidualValues(lwow, out.text, out.findings).text).not.toMatch(/odbyło się w Lwowie/u);
+    const tarnow = "Świadek zamieszkały w Tarnowie przy ul. Długiej 5 zeznał. Pozwany przyjechał do Tarnowa.";
+    const masked = await run(tarnow);
+    expect(masked.vault.deanonymize(masked.text)).toBe(tarnow);
+    expect(restoreWithReport(masked.text, masked.vault).restorations.every((item) => item.status === "ok")).toBe(true);
+    expect((await run("Pozwany zamieszkały w Stanach Zjednoczonych i w Polsce.")).text).not.toMatch(/PII:ADDRESS/u);
   }, 300_000);
 });
