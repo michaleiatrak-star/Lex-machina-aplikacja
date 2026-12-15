@@ -6,6 +6,7 @@ import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectFirmNames, wholeFirmName } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
+import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
 import { detectIdentifiers } from "./identifiers.js";
 import { findNameApproximately } from "./fuzzy-names.js";
 import { PERSON_CASES } from "./person-morphology.js";
@@ -698,6 +699,17 @@ export class LocalPolishPseudonymizer {
         // Private firms ([FIRMA]): a name before a legal form or after a business prefix,
         // and its later mentions; one organization token per name.
         const firms = detectFirmNames(text);
+        // The same data split by a line break ("440514⏎01359", "Janów⏎Lubelski", "jan.kowal⏎ski@...").
+        autoSpans.push(...spansAcrossLines(text, detectIdentifiers));
+        autoSpans.push(...spansAcrossLines(text, detectIdentifiers, "glued", new Set(["EMAIL"])));
+        // A town's second word on the next line ("Janów⏎Lubelski,") but not the next sentence's first
+        // word ("40-001 Katowice⏎Katowice to siedziba."): without a digit after the break the line
+        // must end with the address.
+        autoSpans.push(...spansAcrossLines(text, detectStreetAddresses).filter((span) => /\d/u.test(span.value.slice(span.value.lastIndexOf("\n"))) || !/^[ \t\u00a0]+[\p{L}\p{N}]/u.test(text.slice(span.end))));
+        for (const firm of spansAcrossLines(text, detectFirmNames)) {
+            if (!firms.some((other) => other.start === firm.start && other.end === firm.end))
+                firms.push(firm);
+        }
         autoSpans.push(...firms);
         // Register data of firms named by NIP/KRS: their names, addresses and people are
         // protected even where no legal form or prefix marks them ("umowę z Transkomem").
@@ -867,6 +879,21 @@ export class LocalPolishPseudonymizer {
         }
         if (this.namedEntities) {
             const named = await this.namedEntities.recognize(text);
+            // A name hyphenated at a line end ("Kowal-⏎skiego"): read once more with the word whole;
+            // only a name across such a break is taken from that reading.
+            if (/\p{L}-[ \t]*\r?\n[ \t]*\p{Ll}/u.test(text)) {
+                const view = joinLines(text, "spaced");
+                if (view) {
+                    for (const recognized of await this.namedEntities.recognize(view.text)) {
+                        if (recognized.kind !== "PERSON")
+                            continue;
+                        const range = originalRange(view, text, recognized.start, recognized.end);
+                        if (!range || !/\p{L}-[ \t]*\r?\n[ \t]*\p{Ll}/u.test(text.slice(range.start, range.end)))
+                            continue;
+                        autoSpans.push({ ...recognized, ...range, value: text.slice(range.start, range.end), source: "AUTO" });
+                    }
+                }
+            }
             for (const recognized of named) {
                 // A name never runs over a line: "Paweł Kania⏎os. Kosmonautów 86/9" (a heading
                 // and the address under it) is the name; the address is found on its own.
