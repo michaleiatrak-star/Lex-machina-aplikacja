@@ -122,6 +122,9 @@ const FOLDER_PURPOSE_LABEL: Record<WorkspaceFolderPurpose, string> = {
   RULES: N_("zasady")
 };
 
+
+// The deanonymize choice "every key of the case": each symbol finds the key that authenticates it.
+const ALL_CASE_KEYS = "__all_case_keys__";
 export function previewKind(
   mediaType: string,
   filename: string
@@ -509,6 +512,15 @@ function CaseWorkspaceManager({
     });
   }
 
+  // One key per case (user 2026-12-15): documents anonymized before the case key are joined to
+  // it on their own; their former keys still deanonymize letters written with old symbols.
+  const autoJoined = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canProcess || ownKeyDocuments.length === 0 || autoJoined.current.has(caseId)) return;
+    autoJoined.current.add(caseId);
+    void joinAllKeys();
+  }, [caseId, canProcess, ownKeyDocuments.length]);
+
   function processingFor(
     item: WorkspaceItem
   ): StoredUploadResponse["processing"] | undefined {
@@ -586,6 +598,25 @@ function CaseWorkspaceManager({
           ? t("Dodano {count} plik(ów) do akt sprawy i do kolejki przetwarzania.", { count: files.length })
           : t("Dodano {count} plik(ów) do akt sprawy. Odczyt rusza sam (OCR tylko dla skanów i obrazów); potem wybierz sposób i „Przetwórz”.", { count: files.length })
       );
+    });
+  }
+
+  // A letter written outside the app (e.g. in Claude) with the case's symbols: stored without
+  // reading or anonymization, and its deanonymization offered at once (user 2026-12-15).
+  async function addAnonymizedLetter(files: FileList | null): Promise<void> {
+    const file = files?.[0];
+    if (!file) return;
+    await run(async () => {
+      const stored = await uploadCaseFile(caseId, file);
+      autoRead.current.add(stored.uploadId);
+      if (selectedFolder) await moveWorkspaceItem(caseId, stored.uploadId, selectedFolder);
+      await refresh();
+      if (processedDocuments.length === 0) {
+        setNotice(t("Dodano „{filename}”. Sprawa nie ma jeszcze zanonimizowanych dokumentów z kluczem, więc nie ma czym przywrócić danych.", { filename: file.name }));
+        return;
+      }
+      setFileDeanonymize({ itemId: stored.uploadId, documentId: processedDocuments.length > 1 ? ALL_CASE_KEYS : processedDocuments[0]!.documentId });
+      setNotice(t("Dodano zanonimizowane pismo „{filename}”. Wybierz klucz i kliknij „Deanonimizuj”: powstanie kopia z przywróconymi danymi.", { filename: file.name }));
     });
   }
 
@@ -1350,6 +1381,7 @@ function CaseWorkspaceManager({
       >
         {!canReidentify ? <small>{t("Wersje źródłowe wymagają uprawnienia do danych oryginalnych.")}</small> : null}
         {canWrite ? (
+          <>
           <label className="workspace-file-upload workspace-add-files">
             {t("+ Dodaj pliki")}
             <NativeInput
@@ -1365,6 +1397,22 @@ function CaseWorkspaceManager({
               }}
             />
           </label>
+          {canProcess ? (
+            <label className="workspace-file-upload workspace-add-files" title={t("Pismo z symbolami [PII:…] przygotowane poza aplikacją (np. w Claude): dane wrócą z klucza sprawy")}>
+              {t("+ Dodaj zanonimizowane pismo")}
+              <NativeInput
+                type="file"
+                accept=".docx,.odt,.txt,.md,.xlsx"
+                className="sr-only"
+                disabled={busy}
+                onChange={(event) => {
+                  void addAnonymizedLetter(event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+          ) : null}
+          </>
         ) : null}
       </PageHeader>
       <div className="workspace-documents-tools">
@@ -1991,16 +2039,18 @@ function CaseWorkspaceManager({
                             ) : null}
                             {canProcess &&
                             item.kind === "UPLOAD" &&
-                            !processingFor(item) &&
+                            // A file read without anonymization (a letter written in Claude with the
+                            // case's symbols) can still be deanonymized.
+                            (!processingFor(item) || processingFor(item)!.anonymized === false) &&
                             processedDocuments.length > 0 &&
                             /\.(txt|md|markdown|csv|tsv|docx|odt|xlsx|xlsm)$/i.test(item.filename) ? (
                               <Button variant="secondary"
                                 type="button"
                                 data-closes="1"
                                 disabled={busy}
-                                title={t("Plik z symbolami (np. odpowiedź zewnętrznego modelu): podstawia dane z klucza wybranego dokumentu")}
+                                title={t("Plik z symbolami (np. pismo przygotowane w Claude): podstawia dane z kluczy dokumentów sprawy")}
                                 onClick={() =>
-                                  setFileDeanonymize({ itemId: item.itemId, documentId: processedDocuments[0]!.documentId })
+                                  setFileDeanonymize({ itemId: item.itemId, documentId: processedDocuments.length > 1 ? ALL_CASE_KEYS : processedDocuments[0]!.documentId })
                                 }
                               >
                                 {t("Deanonimizuj plik")}
@@ -2146,6 +2196,9 @@ function CaseWorkspaceManager({
                                     setFileDeanonymize({ itemId: item.itemId, documentId: event.target.value })
                                   }
                                 >
+                                  {processedDocuments.length > 1 ? (
+                                    <option value={ALL_CASE_KEYS}>{t("Wszystkie klucze sprawy (automatycznie)")}</option>
+                                  ) : null}
                                   {processedDocuments.map((entry) => (
                                     <option key={entry.documentId} value={entry.documentId}>{entry.filename}</option>
                                   ))}
@@ -2158,7 +2211,13 @@ function CaseWorkspaceManager({
                                   void run(async () => {
                                     let result;
                                     try {
-                                      result = await deanonymizeUpload(caseId, item.itemId, fileDeanonymize.documentId);
+                                      result = await deanonymizeUpload(
+                                        caseId,
+                                        item.itemId,
+                                        fileDeanonymize.documentId === ALL_CASE_KEYS
+                                          ? processedDocuments.map((entry) => entry.documentId)
+                                          : fileDeanonymize.documentId
+                                      );
                                     } catch (error) {
                                       const code = error instanceof Error ? error.message : String(error);
                                       if (code === "FILE_DEANONYMIZATION_SCOPE_MISSING") {

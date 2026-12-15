@@ -32,6 +32,9 @@ import given_name_base
 import surname_base
 
 CASES = ("nom", "gen", "dat", "acc", "inst", "loc", "voc")
+# Particles of foreign names, not inflected before the name's last word.
+NAME_PARTICLES = {"al", "el", "ul", "bin", "ibn", "abu", "bint", "van", "von", "de", "da", "di", "du", "la", "le",
+                  "del", "della", "der", "den", "ter", "ten", "dos", "das", "do", "mac", "mc", "o'"}
 GENDERS = ("m1", "f")
 LETTER = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿĄĆĘŁŃÓŚŹŻąćęłńóśźż]")
 # Kept as written: academic titles, initials.
@@ -455,7 +458,13 @@ class PersonMorphology:
             words.append(token.split("-"))
         flat = [part for word in words for part in word]
         # "Kowalska-" or "--": an empty part stays as written.
-        plans = [(self._plan(part) or [WordPlan(part, frozen=True)])[0] for part in flat]
+        # Name particles stay as written: "Al-Rashida", not "Ala-Rashida"; "Van Thanha".
+        plans = [
+            WordPlan(part, frozen=True)
+            if index < len(flat) - 1 and part.lower() in NAME_PARTICLES
+            else (self._plan(part) or [WordPlan(part, frozen=True)])[0]
+            for index, part in enumerate(flat)
+        ]
 
         def reading(gender: str, case: str) -> tuple[float, list[Candidate | None]]:
             score = 0.0
@@ -495,7 +504,9 @@ class PersonMorphology:
                 if (gender == "f") != looks_female:
                     score += 0.3
             # Nominative is the most frequent reading of an ambiguous mention.
-            score += 0.0 if case == "nom" else 0.05
+            # A vocative is next to never the mention in a legal text: "Nino" is a name of its own
+            # (Georgian), not the vocative of Nina.
+            score += 0.0 if case == "nom" else (2.0 if case == "voc" else 0.05)
             return score, chosen
 
         best: tuple[float, str, str, list[Candidate | None]] | None = None

@@ -54,7 +54,9 @@ export function caseFileStatusText(
   item: Pick<StoredUploadResponse, "processing">,
   state: { busy?: boolean; progress?: ProcessingProgress; error?: string } = {}
 ): string {
-  if (state.progress) {
+  // A finished file drops a progress left over from its run (X P 19/26 test, 2026-12-15: the line
+  // kept "Anonimizacja w toku…" after the preview was confirmed).
+  if (state.progress && (!item.processing || state.busy)) {
     const detail = progressLabel(state.progress);
     return state.progress.stage === "READING" || state.progress.stage === "OCR"
       ? `W trakcie odczytu (OCR)… ${detail}`

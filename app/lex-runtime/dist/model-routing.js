@@ -158,7 +158,7 @@ export function sampleEvenly(items, limit) {
     return Array.from({ length: limit }, (_, index) => items[Math.floor((index * items.length) / limit)]);
 }
 /** Scoring of one router on the corpus' test part: accuracy, per class, the misses. */
-export async function scoreRouting(router, model, route, cases = routingCorpus("test")) {
+export async function scoreRouting(router, model, route, cases = routingCorpus("test"), onProgress) {
     const started = Date.now();
     const byClass = {};
     const misses = [];
@@ -166,6 +166,7 @@ export async function scoreRouting(router, model, route, cases = routingCorpus("
     let unanswered = 0;
     for (const item of cases) {
         const result = await route(item);
+        onProgress?.(cases.indexOf(item) + 1, cases.length);
         const bucket = (byClass[item.label.class] ??= { total: 0, ok: 0 });
         bucket.total += 1;
         if (!result.route)

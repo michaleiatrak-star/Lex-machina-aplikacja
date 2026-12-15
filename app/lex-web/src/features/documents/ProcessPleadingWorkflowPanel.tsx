@@ -95,7 +95,8 @@ export function ProcessPleadingWorkflowPanel({
   canWrite,
   busy,
   onContinue,
-  onDownloadDraft
+  onDownloadDraft,
+  onStartAccepted
 }: {
   caseId: string;
   forceVisible: boolean;
@@ -105,6 +106,8 @@ export function ProcessPleadingWorkflowPanel({
   onContinue: () => void;
   // A .docx of the stored pleading (marked PROJEKT – NIE SKŁADAĆ until FINAL).
   onDownloadDraft?: (final: boolean) => void;
+  // After the start is accepted here: the conversation sends again the request that waited for it.
+  onStartAccepted?: () => void;
 }) {
   const [state, setState] =
     useState<ProcessPleadingWorkflowState | null>(null);
@@ -368,11 +371,11 @@ export function ProcessPleadingWorkflowPanel({
             type="button"
             disabled={locked}
             onClick={() =>
-              void run(() =>
-                acceptProcessPleadingWorkflowStart(
-                  caseId
-                )
-              )
+              void run(async () => {
+                const result = await acceptProcessPleadingWorkflowStart(caseId);
+                onStartAccepted?.();
+                return result;
+              })
             }
           >
             {developer ? t("Akceptuję warunki i rozpoczynam W1") : t("Akceptuję warunki i rozpoczynam")}

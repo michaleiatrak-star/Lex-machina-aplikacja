@@ -469,6 +469,10 @@ export interface DocumentService {
   ): string;
   privacyKey?(documentId: string, includeUnused?: boolean): PrivacyKeyEntry[];
   restoreText?(documentId: string, text: string): { text: string; count: number; unresolved: string[] };
+  formerPrivacyKey?(
+    documentId: string,
+    security: DocumentSecurityContext
+  ): Promise<{ entries: PrivacyKeyEntry[]; restore: (text: string) => { text: string; count: number; unresolved: string[] } } | null>;
   usesSharedKey?(documentId: string): boolean;
   joinSharedKey?(
     documentId: string,
@@ -1964,7 +1968,38 @@ implements DocumentService {
         counts.set(token, (counts.get(token) ?? 0) + 1);
       }
     }
-    return record.vault
+    return this.keyEntries(record.vault, counts)
+      // A shared key also holds the case's other documents' entries.
+      .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
+  }
+
+  /**
+   * The document's own key from before it joined the case key (user 2026-12-15: one key per case,
+   * and a letter written earlier with its old symbols still deanonymizes). Null for a document
+   * that never had its own key.
+   */
+  async formerPrivacyKey(
+    documentId: string,
+    security: DocumentSecurityContext
+  ): Promise<{ entries: PrivacyKeyEntry[]; restore: (text: string) => { text: string; count: number; unresolved: string[] } } | null> {
+    const record = this.documents.get(documentId);
+    const store = this.privacyVaultStore;
+    if (!record?.sharedKey || !record.caseId || !store || !security.caseDataKey || !security.keyVersion) return null;
+    const vault = await store.loadDocumentVault({
+      caseId: record.caseId, documentId, caseDataKey: security.caseDataKey, keyVersion: security.keyVersion
+    });
+    if (vault.snapshot().tokens.length === 0) return null;
+    return {
+      entries: this.keyEntries(vault, new Map()),
+      restore: (text) => {
+        const result = restoreWithReport(text, vault);
+        return { text: result.text, count: result.restorations.length, unresolved: result.unresolved };
+      }
+    };
+  }
+
+  private keyEntries(vault: PseudonymizationVault, counts: Map<string, number>): PrivacyKeyEntry[] {
+    return vault
       .snapshot()
       .tokens.sort((a, b) => a.token.localeCompare(b.token, "en"))
       .map((item) => {
@@ -1977,7 +2012,7 @@ implements DocumentService {
           kind: item.kind,
           value: entity?.canonical ?? item.value,
           ...(forms ? { forms } : {}),
-          ...(item.kind === "PERSON" ? { gender: genderOf(record.vault, item.token) } : {}),
+          ...(item.kind === "PERSON" ? { gender: genderOf(vault, item.token) } : {}),
           ...(item.kind === "PERSON" && entity
             ? {
                 entity: entity.type === "organization" ? "organization" as const : entity.number === "pl" ? "group" as const : "person" as const,
@@ -1986,9 +2021,7 @@ implements DocumentService {
             : {}),
           occurrences: counts.get(item.token) ?? 0
         };
-      })
-      // A shared key also holds the case's other documents' entries.
-      .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
+      });
   }
 
   private editableRecord(documentId: string): PrivateDocumentRecord & {

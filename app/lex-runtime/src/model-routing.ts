@@ -193,7 +193,8 @@ export async function scoreRouting(
   router: RoutingScore["router"],
   model: string | null,
   route: (item: MaterialsCase) => Promise<{ route: MaterialsRoute | null; error?: string | null }>,
-  cases: MaterialsCase[] = routingCorpus("test")
+  cases: MaterialsCase[] = routingCorpus("test"),
+  onProgress?: (done: number, total: number) => void
 ): Promise<RoutingScore> {
   const started = Date.now();
   const byClass: RoutingScore["byClass"] = {};
@@ -202,6 +203,7 @@ export async function scoreRouting(
   let unanswered = 0;
   for (const item of cases) {
     const result = await route(item);
+    onProgress?.(cases.indexOf(item) + 1, cases.length);
     const bucket = (byClass[item.label.class] ??= { total: 0, ok: 0 });
     bucket.total += 1;
     if (!result.route) unanswered += 1;

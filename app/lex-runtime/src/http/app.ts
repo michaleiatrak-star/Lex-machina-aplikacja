@@ -36,7 +36,7 @@ import type { PiiKind } from "../privacy/pseudonymizer.js";
 import { FORMAT_MEDIA_TYPE, LocalOfficeEditor, editableMediaType } from "../office-edit.js";
 import { anonymizeDocx, anonymizeOffice, OFFICE_ANONYMIZED_TYPES, officeAnonymizedKind } from "../docx-anonymize.js";
 import { deanonymizeModel } from "../deanonymize-file.js";
-import { portableDocumentTokens } from "../portable-document-tokens.js";
+import { portableDocumentTokens, restoreWithPortableKeys } from "../portable-document-tokens.js";
 import { decodePlainText } from "../document-service.js";
 import {
   ProcessingProgressRegistry,
@@ -6278,7 +6278,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     async (req, res) => {
       const caseId = String(req.params.caseId ?? "").trim();
       const uploadId = String(req.params.uploadId ?? "").trim();
-      const documentId = String(req.body?.documentId ?? "").trim();
+      // One key (documentId) or several (documentIds): a letter written outside the app (e.g. in
+      // Claude) can carry symbols of several case documents; each symbol is restored with the key
+      // that authenticates it (user 2026-12-15).
+      const documentIds = [
+        ...new Set(
+          (Array.isArray(req.body?.documentIds) ? req.body.documentIds : [req.body?.documentId])
+            .map((value: unknown) => String(value ?? "").trim())
+        )
+      ] as string[];
       const service = options.documentService;
       if (!service?.restoreDocument || !service.restoreText || !service.privacyKey || !options.caseAccessService || !options.secureCaseUploadStore) {
         res.status(503).json({ error: "FILE_DEANONYMIZATION_UNAVAILABLE" });
@@ -6287,7 +6295,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (
         !/^case_[a-f0-9]{32}$/.test(caseId) ||
         !/^upload_[a-f0-9]{32}$/.test(uploadId) ||
-        !/^doc_[a-f0-9]{24}$/.test(documentId)
+        documentIds.length === 0 ||
+        documentIds.length > 200 ||
+        !documentIds.every((id) => /^doc_[a-f0-9]{24}$/.test(id))
       ) {
         res.status(400).json({ error: "INVALID_FILE_DEANONYMIZATION_REQUEST" });
         return;
@@ -6309,11 +6319,18 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
             if (!upload) throw new Error("STORED_UPLOAD_NOT_FOUND");
             const mediaType = upload.mediaType.split(";")[0]!.trim().toLowerCase();
-            await service.restoreDocument!({ caseId, documentId, caseDataKey, keyVersion });
-            const currentRestorer = () => {
-              const tokens = portableDocumentTokens(caseDataKey, caseId, documentId, service.privacyKey!(documentId, true));
-              return (text: string) => service.restoreText!(documentId, tokens.unbind(text));
-            };
+            const keys: Parameters<typeof restoreWithPortableKeys>[0][number][] = [];
+            for (const documentId of documentIds) {
+              await service.restoreDocument!({ caseId, documentId, caseDataKey, keyVersion });
+              keys.push({
+                tokens: portableDocumentTokens(caseDataKey, caseId, documentId, service.privacyKey!(documentId, true)),
+                restore: (text) => service.restoreText!(documentId, text)
+              });
+              // A document joined to the case key: symbols written with its key from before still restore.
+              const former = await service.formerPrivacyKey?.(documentId, { caseId, caseDataKey, keyVersion });
+              if (former) keys.push({ tokens: portableDocumentTokens(caseDataKey, caseId, documentId, former.entries), restore: former.restore });
+            }
+            const currentRestorer = () => restoreWithPortableKeys(keys);
             const data = await store.readUploadPayload({
               caseId,
               uploadId,
@@ -6345,6 +6362,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               data.fill(0);
             }
             if (count === 0 && unresolved.length === 0) throw new Error("FILE_DEANONYMIZATION_NO_PLACEHOLDERS");
+            if (count === 0) {
+              throw new Error(
+                unresolved.some((token) => token.includes("~"))
+                  ? "FILE_DEANONYMIZATION_SCOPE_MISMATCH"
+                  : "FILE_DEANONYMIZATION_SCOPE_MISSING"
+              );
+            }
             const dot = upload.filename.lastIndexOf(".");
             const filename =
               (dot > 0 ? upload.filename.slice(0, dot) : upload.filename) +

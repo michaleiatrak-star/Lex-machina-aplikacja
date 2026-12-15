@@ -725,3 +725,11 @@ describe("Grok ACP failures", () => {
     expect(isTransientRateLimit(new Error("ACCOUNT_SESSION_CAPACITY:openai:1:You've hit your usage limit"))).toBe(false);
   });
 });
+
+describe("lex MCP server path", () => {
+  it("points at a file that exists, also when run from sources", async () => {
+    const { lexToolsMcpServerPath } = await import("./account-session.js");
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(lexToolsMcpServerPath())).toBe(true);
+  });
+});

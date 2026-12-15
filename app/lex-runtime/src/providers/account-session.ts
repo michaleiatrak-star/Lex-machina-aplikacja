@@ -1618,7 +1618,11 @@ export function corpusRelativePath(root: string, filePath: unknown): string | nu
 }
 
 export function lexToolsMcpServerPath(): string {
-  return fileURLToPath(new URL("./lex-tools-mcp.js", import.meta.url));
+  const built = fileURLToPath(new URL("./lex-tools-mcp.js", import.meta.url));
+  if (existsSync(built)) return built;
+  // Run from sources (tsx): the server has only built-in imports, so Node runs the .ts directly.
+  const source = fileURLToPath(new URL("./lex-tools-mcp.ts", import.meta.url));
+  return existsSync(source) ? source : built;
 }
 
 export function sanitizeAccountCliFailureDetail(

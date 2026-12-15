@@ -8,7 +8,8 @@ export type HealthMention = { start: number; end: number; value: string };
 // Terms with the words that name the condition after them ("złamania kości udowej",
 // "zaburzenia lękowe"): up to two lower-case words.
 const WITH_OBJECT = [
-  "złamani\\p{L}*", "uraz\\p{L}* (?:głowy|kręgosłupa|kolana|barku|ręki|nogi|ciała|mózgu|oka|wielonarządow\\p{L}*|psychiczn\\p{L}*|czaszkowo\\p{L}*)", "wstrząśnieni\\p{L}*", "stłuczeni\\p{L}*", "oparzeni\\p{L}*", "zwichnięci\\p{L}*",
+  // Not a breach: "złamania porozumienia / umowy / zakazu / przepisów" (X P 19/26 test, 2026-12-15).
+  "złamani\\p{L}*(?!\\s+(?:umow|porozumie|zakaz|przepis|praw|regulamin|zasad|obowiąz|tajemnic|słow|zobowiąz|postanowie|warunk|procedur|kodeks|reguł|dyscyplin|embarg|blokad|zabezpiecze|hasł|szyfr|ugod|kontrakt|klauzul|statut|norm|etyk|przyrzecze|obietnic|ustaw|rozporządze|nakaz|ciszy|solidarnoś|monopol|tabu|konwencj|przysięg|lojalnoś|poufnoś)\\p{L}*)", "uraz\\p{L}* (?:głowy|kręgosłupa|kolana|barku|ręki|nogi|ciała|mózgu|oka|wielonarządow\\p{L}*|psychiczn\\p{L}*|czaszkowo\\p{L}*)", "wstrząśnieni\\p{L}*", "stłuczeni\\p{L}*", "oparzeni\\p{L}*", "zwichnięci\\p{L}*",
   "zaburzeni\\p{L}* (?:psychiczn|lękow|osobowości|depresyjn|odżywiania|nastroju)\\p{L}*", "uszkodzeni\\p{L}* (?:ciała|mózgu|rdzenia|kręgosłupa|nerwu)\\p{L}*",
   "chorob\\p{L}* (?:afektywn|psychiczn|nowotworow|przewlekł|zawodow|Alzheimera|Parkinsona)\\p{L}*", "niewydolnoś\\p{L}*", "amputacj\\p{L}*",
   "porażeni\\p{L}*", "leczeni\\p{L}* (?:psychiatryczn|onkologiczn|odwykow|szpitaln)\\p{L}*", "choruje na", "cierpi na", "zdiagnozowan\\p{L}*"

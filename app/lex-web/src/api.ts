@@ -3955,11 +3955,12 @@ export async function renameCaseArtifact(
 export function deanonymizeUpload(
   caseId: string,
   uploadId: string,
-  documentId: string
+  // One document's key, or several: each symbol is restored with the key that authenticates it.
+  documentId: string | readonly string[]
 ): Promise<{ upload: StoredUploadResponse; restored: number; unresolved: string[] }> {
   return json(`/api/cases/${caseId}/files/${uploadId}/deanonymize`, {
     method: "POST",
-    body: JSON.stringify({ documentId })
+    body: JSON.stringify(typeof documentId === "string" ? { documentId } : { documentIds: documentId })
   });
 }
 
@@ -5563,15 +5564,19 @@ export type BielikTrainingStatus = {
 // Routing spraw (model-routing.ts in the runtime): the patterns or the local model (Bielik).
 export type RoutingMode = "PATTERNS" | "BIELIK";
 export type RoutingScore = { at: string; router: "PATTERNS" | "LOCAL"; model: string | null; total: number; ok: number; unanswered: number; accuracy: number; msPerCase: number; byClass: Record<string, { total: number; ok: number }> };
-export type RoutingInfo = { settings: { mode: RoutingMode }; model: string | null; corpus: { train: number; test: number }; history: RoutingScore[] };
 export type RoutingBenchmark = RoutingScore & { misses: Array<{ id: number; class: string; message: string; expected: unknown; got: unknown }> };
+/** The local model's measure in the background: progress, then the result or the error. */
+export type RoutingJob = { router: "LOCAL"; model: string; running: boolean; done: number; total: number; startedAt: string; finishedAt: string | null; error: string | null; result: RoutingBenchmark | null };
+export type RoutingInfo = { settings: { mode: RoutingMode }; model: string | null; corpus: { train: number; test: number }; history: RoutingScore[]; job?: RoutingJob | null };
 export function getRouting(): Promise<RoutingInfo> {
   return json("/api/developer/routing");
 }
 export function saveRouting(mode: RoutingMode): Promise<{ settings: { mode: RoutingMode } }> {
   return json("/api/developer/routing", { method: "PUT", body: JSON.stringify({ mode }) });
 }
-export function benchmarkRouting(router: "PATTERNS" | "LOCAL"): Promise<RoutingBenchmark> {
+export function benchmarkRouting(router: "PATTERNS"): Promise<RoutingBenchmark>;
+export function benchmarkRouting(router: "LOCAL"): Promise<{ job: RoutingJob }>;
+export function benchmarkRouting(router: "PATTERNS" | "LOCAL"): Promise<RoutingBenchmark | { job: RoutingJob }> {
   return json("/api/developer/routing/benchmark", { method: "POST", body: JSON.stringify({ router }) });
 }
 export function resumeBielikTraining(): Promise<BielikTrainingStatus> {

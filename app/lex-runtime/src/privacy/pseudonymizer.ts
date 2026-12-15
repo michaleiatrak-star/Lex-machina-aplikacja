@@ -1,11 +1,12 @@
 import { surnameMentions } from "./surname-propagation.js";
-import { samePerson } from "./person-identity.js";
+import { anotherGivenName, samePerson } from "./person-identity.js";
 import { degradedRecognizers } from "./gazetteer-ner.js";
 import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
 import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectFirmNames, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
+import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
 import { detectIdentifiers } from "./identifiers.js";
 import { findNameApproximately } from "./fuzzy-names.js";
 import type { RegistryFormsProvider } from "./registry-enrichment.js";
@@ -140,6 +141,37 @@ function calmEntity(entity: PersonEntity): PersonEntity {
 const ENTITY_KINDS = new Set<PiiKind>(["PERSON", "ADDRESS"]);
 // Numbers that identify a person or a firm wherever they appear (no context word needed).
 const IDENTIFIER_KINDS = new Set<PiiKind>(["PESEL", "NIP", "REGON", "KRS", "IBAN", "ID_CARD", "PASSPORT", "PAYMENT_CARD", "EMAIL", "PHONE", "BAR_NUMBER", "LAND_REGISTRY"]);
+
+// The role before a name tells a foreign name's gender, which the morphology can only guess
+// ("Powódka Juneyoung Park" is a woman: her name is not declined; 2026-12-15 test).
+// Only roles that stand in apposition to the same person ("Powódka Juneyoung Park"); kinship and
+// "pełnomocnik" take the genitive of another person ("żona Jana Kowalskiego"), so they say nothing.
+const FEMININE_ROLE = new Set(["powódka", "pozwana", "pani", "wnioskodawczyni", "uczestniczka", "oskarżona", "pokrzywdzona", "obwiniona",
+  "skazana", "podejrzana", "świadkini", "skarżąca", "odwołująca"]);
+const MASCULINE_ROLE = new Set(["powód", "pozwany", "pan", "oskarżony", "pokrzywdzony", "obwiniony", "skazany", "podejrzany", "skarżący", "odwołujący"]);
+
+/** "f" or "m1" when every role word before the name and past-tense verb after it agree, else undefined. */
+export function roleGender(text: string, surface: string): "f" | "m1" | undefined {
+  const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const found = new Set<"f" | "m1">();
+  for (const match of text.matchAll(new RegExp(`(\\p{L}+)\\s+${escaped}(?![\\p{L}])`, "gu"))) {
+    const role = match[1]!.toLocaleLowerCase("pl");
+    if (FEMININE_ROLE.has(role)) found.add("f");
+    else if (MASCULINE_ROLE.has(role)) found.add("m1");
+  }
+  // The verb after the name agrees with it in the past tense: "X wniosła" (a woman), "X wniósł" (a man).
+  // Plural verbs say nothing of one name ("Jan Kowalski i Anna Nowak wnieśli").
+  // Only where the name is the subject: at the start of a sentence or after such a role
+  // ("Pełnomocnik Walentyny Czoskiej złożył" agrees with the attorney, not with her).
+  for (const match of text.matchAll(new RegExp(`(?:^|[.!?;:\\n]\\s*|(\\p{L}+)\\s+)${escaped}\\s+(?:się\\s+|nie\\s+)?(\\p{Ll}{3,})(?![\\p{L}])`, "gu"))) {
+    const before = match[1]?.toLocaleLowerCase("pl");
+    if (before && !FEMININE_ROLE.has(before) && !MASCULINE_ROLE.has(before)) continue;
+    const verb = match[2]!;
+    if (/(?:ła|łam|łaby)$/u.test(verb)) found.add("f");
+    else if (/[^aeiouyąęó]ł$|(?:ał|ył|ił|ął|ół|ął|eł|ółby|ałby)$/u.test(verb)) found.add("m1");
+  }
+  return found.size === 1 ? [...found][0] : undefined;
+}
 
 function personEntityKey(entity: PersonEntity, kind: PiiKind = "PERSON"): string {
   return `${kind}\u0000entity\u0000${entity.canonical.toLocaleLowerCase("pl")}\u0000${entity.gender}\u0000${entity.type ?? ""}${entity.number ?? ""}`;
@@ -639,6 +671,8 @@ export class PseudonymizationVault {
       if (otherForms.has(lower(value))) return token;
       const surfaces = this.tokenSurfaces.get(token);
       if (surfaces && [...surfaces].some((surface) => forms.has(lower(surface)))) return token;
+      // "Jan Nowak" and "Jana Nowak" share only "Janie Nowaku": two given names, two persons.
+      if (anotherGivenName(value, other) || anotherGivenName(other.canonical, entity)) continue;
       if (other.gender === entity.gender && [...otherForms].some((text) => forms.has(text))) return token;
     }
     return undefined;
@@ -853,6 +887,11 @@ export class PseudonymizationVault {
     // Never a reading with fewer words ("MICHAŁKOWALCZYK" read without its space).
     const current = this.tokenEntities.get(token) ?? known;
     const wordCount = (entity: PersonEntity) => entity.canonical.split(/\s+/u).filter(Boolean).length;
+    // An oblique form of the person ("Marka Ścieboruka" of "Mark Ścieboruk", read as a nominative of
+    // its own) never becomes the paradigm: the answer would restore "Marki Ścieboruki".
+    const lower = (text: string) => text.toLocaleLowerCase("pl");
+    const oblique = Object.entries(current.forms).some(([grammaticalCase, form]) => grammaticalCase !== "NOM" && lower(form.text) === lower(reading.canonical) && lower(form.text) !== lower(current.canonical));
+    if (oblique) return true;
     const fuller = wordCount(reading) >= Math.max(2, wordCount(current));
     const clearer = current.status !== "ok" && reading.status === "ok";
     const calmer = isShouting(current.canonical) && !isShouting(reading.canonical);
@@ -1041,6 +1080,20 @@ export class LocalPolishPseudonymizer {
     // Private firms ([FIRMA]): a name before a legal form or after a business prefix,
     // and its later mentions; one organization token per name.
     const firms = detectFirmNames(text);
+    // The same data split by a line break ("440514⏎01359", "Janów⏎Lubelski", "jan.kowal⏎ski@...").
+    autoSpans.push(...spansAcrossLines(text, detectIdentifiers));
+    autoSpans.push(...spansAcrossLines(text, detectIdentifiers, "glued", new Set(["EMAIL"])));
+    // A town's second word on the next line ("Janów⏎Lubelski,") but not the next sentence's first
+    // word ("40-001 Katowice⏎Katowice to siedziba."): without a digit after the break the line
+    // must end with the address.
+    autoSpans.push(
+      ...spansAcrossLines(text, detectStreetAddresses).filter(
+        (span) => /\d/u.test(span.value.slice(span.value.lastIndexOf("\n"))) || !/^[ \t\u00a0]+[\p{L}\p{N}]/u.test(text.slice(span.end))
+      )
+    );
+    for (const firm of spansAcrossLines(text, detectFirmNames)) {
+      if (!firms.some((other) => other.start === firm.start && other.end === firm.end)) firms.push(firm);
+    }
     autoSpans.push(...firms);
 
     // Register data of firms named by NIP/KRS: their names, addresses and people are
@@ -1202,6 +1255,19 @@ export class LocalPolishPseudonymizer {
     if (this.namedEntities) {
       const named =
         await this.namedEntities.recognize(text);
+      // A name hyphenated at a line end ("Kowal-⏎skiego"): read once more with the word whole;
+      // only a name across such a break is taken from that reading.
+      if (/\p{L}-[ \t]*\r?\n[ \t]*\p{Ll}/u.test(text)) {
+        const view = joinLines(text, "spaced");
+        if (view) {
+          for (const recognized of await this.namedEntities.recognize(view.text)) {
+            if (recognized.kind !== "PERSON") continue;
+            const range = originalRange(view, text, recognized.start, recognized.end);
+            if (!range || !/\p{L}-[ \t]*\r?\n[ \t]*\p{Ll}/u.test(text.slice(range.start, range.end))) continue;
+            autoSpans.push({ ...recognized, ...range, value: text.slice(range.start, range.end), source: "AUTO" });
+          }
+        }
+      }
       for (const recognized of named) {
         // A name never runs over a line: "Paweł Kania⏎os. Kosmonautów 86/9" (a heading
         // and the address under it) is the name; the address is found on its own.
@@ -1432,7 +1498,11 @@ export class LocalPolishPseudonymizer {
     if (this.morphology) {
       const morphology = this.morphology;
       await analyse("PERSON", (surfaces) =>
-        morphology.analyze(surfaces, surfaces.map((surface) => (plural.has(surface) ? { numberHint: "pl" as const } : undefined)))
+        morphology.analyze(surfaces, surfaces.map((surface) => {
+          if (plural.has(surface)) return { numberHint: "pl" as const };
+          const gender = roleGender(text, surface);
+          return gender ? { genderHint: gender } : undefined;
+        }))
       );
       await analyse(
         "ADDRESS",
@@ -1697,6 +1767,9 @@ export class LocalPolishPseudonymizer {
  * replaced by the same token, so the answer still restores it. Values shorter
  * than 3 characters are skipped (they also occur inside ordinary words).
  */
+const INSTITUTION_SEAT =
+  /(?:Sąd\p{L}*|Prokuratur\p{L}*|Urz[ąę]d\p{L}*|Komend\p{L}*|Izb\p{L}*|Trybunał\p{L}*|Starost\p{L}*|Inspektorat\p{L}*|Zakład\p{L}*\s+Ubezpiecze\p{L}*|Okręgow\p{L}*\s+Rad\p{L}*|Rad\p{L}*\s+(?:Adwokack|Radc)\p{L}*)(?:\s+[\p{L}.]+){0,4}?\s+(?:w|we)\s+$/u;
+
 export function sealResidualValues(
   original: string,
   protectedText: string,
@@ -1713,7 +1786,11 @@ export function sealResidualValues(
   for (const [value, token] of [...byValue.entries()].sort((a, b) => b[0].length - a[0].length)) {
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const pattern = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "gu");
-    text = text.replace(pattern, () => {
+    const place = token.startsWith("[PII:ADDRESS:");
+    text = text.replace(pattern, (match, offset: number, whole: string) => {
+      // A town of an address also names courts and offices ("Prokuratura Rejonowa w Tarnowie"):
+      // the institution's seat stays readable (2026-12-15 TERYT test).
+      if (place && INSTITUTION_SEAT.test(whole.slice(Math.max(0, offset - 80), offset))) return match;
       sealed += 1;
       return token;
     });
