@@ -20,6 +20,8 @@ ODT = "application/vnd.oasis.opendocument.text"
 EML = "message/rfc822"
 RTF = "application/rtf"
 DOC = "application/msword"
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+XLSM = "application/vnd.ms-excel.sheet.macroenabled.12"
 
 W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 TEXT_NS = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
@@ -432,6 +434,101 @@ def docx_anonymize(data: bytes, source: str, expected: str, replacements: list, 
     return {"data": base64.b64encode(result).decode("ascii"), "warnings": warnings}
 
 
+# Other formats than .docx (user 2026-12-15: anonymized .doc, .docx, Excel and LibreOffice files
+# saved where the user chooses). ODT, XLSX and XLSM: each anonymized value (and each form of a
+# person's name the key holds) is replaced by its token in the text and attribute values of every
+# XML part; authors and document properties are cleared; the copy is refused when a value is still
+# readable in it (a value split between two formatting runs, for one). A spreadsheet's number cell
+# holding a value becomes a text cell with the token.
+ODF_PERSON_RE = re.compile(r"(<(?:dc:creator|meta:initial-creator|meta:printed-by)>)[^<]*(</)")
+XLSX_AUTHOR_RE = re.compile(r"(<author>)[^<]*(</author>)")
+XLSX_PERSON_RE = re.compile(r'(\sdisplayName=")[^"]*(")')
+CELL_RE = re.compile(r"<c\b([^>]*?)(?:/>|>(.*?)</c>)", re.S)
+VALUE_RE = re.compile(r"<v>([^<]*)</v>")
+TYPE_RE = re.compile(r'\st="([^"]*)"')
+
+
+def number_cells(text: str, values: list) -> str:
+    def cell(match):
+        attrs, body = match.group(1), match.group(2)
+        if body is None:
+            return match.group(0)
+        kind = TYPE_RE.search(attrs)
+        if kind and kind.group(1) not in ("n",):
+            return match.group(0)
+        value = VALUE_RE.search(body)
+        if not value or replace_values(value.group(1), values) == value.group(1):
+            return match.group(0)
+        token = replace_values(value.group(1), values)
+        attrs = TYPE_RE.sub("", attrs)
+        return "<c" + attrs + ' t="inlineStr"><is><t xml:space="preserve">' + xml_escape(token) + "</t></is></c>"
+    return CELL_RE.sub(cell, text)
+
+
+def readable_text(body: str) -> str:
+    import html
+    return html.unescape(re.sub(r"<[^>]*>", "", body))
+
+
+def zip_values_anonymize(data: bytes, media_type: str, values: list) -> dict:
+    values = sorted({(v, t) for v, t in values if len(v) >= 3}, key=lambda item: -len(item[0]))
+    escaped = [(xml_escape(v), xml_escape(t)) for v, t in values]
+    spreadsheet = media_type in (XLSX, XLSM)
+    media = 0
+    output = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
+        validate_archive(zf)
+        with zipfile.ZipFile(output, "w") as out:
+            for info in zf.infolist():
+                raw = read_member(zf, info.filename)
+                name = info.filename
+                if name.endswith(".xml") or name.endswith(".rels"):
+                    text = raw.decode("utf-8")
+                    if spreadsheet and name.startswith("xl/worksheets/"):
+                        text = number_cells(text, escaped)
+                    text = scrub_xml(text.encode("utf-8"), values).decode("utf-8")
+                    text = ODF_PERSON_RE.sub(lambda m: m.group(1) + m.group(2), text)
+                    text = XLSX_AUTHOR_RE.sub(lambda m: m.group(1) + "Autor" + m.group(2), text)
+                    if name.startswith("xl/persons/"):
+                        text = XLSX_PERSON_RE.sub(lambda m: m.group(1) + "Autor" + m.group(2), text)
+                    if name in ("docProps/core.xml", "docProps/app.xml"):
+                        text = CORE_CLEAR_RE.sub(lambda m: m.group(1) + m.group(2), text)
+                    raw = authors_out(text.encode("utf-8"))
+                elif name.startswith(("xl/media/", "xl/embeddings/", "Pictures/", "Objects")):
+                    media += 1
+                out.writestr(info, raw)
+    result = output.getvalue()
+    with zipfile.ZipFile(io.BytesIO(result), "r") as check:
+        for info in check.infolist():
+            if not (info.filename.endswith(".xml") or info.filename.endswith(".rels")):
+                continue
+            body = check.read(info).decode("utf-8", "replace")
+            # The text as read (tags out, so a value split between runs shows) and the raw part (attributes).
+            readable = readable_text(body)
+            for value, _ in values:
+                if value in readable or xml_escape(value) in body:
+                    fail("OFFICE_ANONYMIZED_LEAK:" + info.filename)
+    return {"data": base64.b64encode(result).decode("ascii"), "warnings": ["MEDIA_NOT_ANONYMIZED:" + str(media)] if media else []}
+
+
+def text_docx(text: str) -> dict:
+    """A Word file holding the anonymized text, a paragraph per line (a .doc cannot be rewritten safely)."""
+    paragraphs = "".join(
+        '<w:p><w:r><w:t xml:space="preserve">' + xml_escape(line) + "</w:t></w:r></w:p>" if line else "<w:p/>"
+        for line in text.split("\n")
+    )
+    parts = {
+        "[Content_Types].xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+        "_rels/.rels": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+        "word/document.xml": '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="' + W_NS + '"><w:body>' + paragraphs + "</w:body></w:document>",
+    }
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as out:
+        for name, body in parts.items():
+            out.writestr(name, body.encode("utf-8"))
+    return {"data": base64.b64encode(output.getvalue()).decode("ascii"), "warnings": ["DOC_AS_DOCX"]}
+
+
 def odt_text(data: bytes) -> str:
     with zipfile.ZipFile(io.BytesIO(data), "r") as zf:
         validate_archive(zf)
@@ -804,6 +901,16 @@ def main() -> None:
     if args.anonymize:
         # stdin: {"data": base64, "source", "expected", "replacements": [[start, end, token]], "values": [[value, token]]}
         request = json.loads(sys.stdin.buffer.read(4 * MAX_INPUT_BYTES).decode("utf-8"))
+        if args.media_type == DOC:
+            sys.stdout.write(json.dumps(text_docx(str(request["expected"]))))
+            return
+        if args.media_type in (ODT, XLSX, XLSM):
+            try:
+                result = zip_values_anonymize(base64.b64decode(request["data"]), args.media_type, [(str(v), str(t)) for v, t in request["values"]])
+            except zipfile.BadZipFile:
+                fail("OFFICE_DOCUMENT_ARCHIVE_INVALID")
+            sys.stdout.write(json.dumps(result))
+            return
         if args.media_type != DOCX:
             fail("OFFICE_DOCUMENT_MEDIA_TYPE_UNSUPPORTED")
         try:

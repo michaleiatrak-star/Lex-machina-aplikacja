@@ -25,8 +25,8 @@ import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint } from "../
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
 import { draftsCourtPleading } from "../routing-materials.js";
 import { PERSON_CASES } from "../privacy/person-morphology.js";
-import { FORMAT_MEDIA_TYPE, LocalOfficeEditor, editableMediaType } from "../office-edit.js";
-import { anonymizeDocx } from "../docx-anonymize.js";
+import { LocalOfficeEditor, editableMediaType } from "../office-edit.js";
+import { anonymizeDocx, anonymizeOffice, OFFICE_ANONYMIZED_TYPES, officeAnonymizedKind } from "../docx-anonymize.js";
 import { deanonymizeModel } from "../deanonymize-file.js";
 import { portableDocumentTokens } from "../portable-document-tokens.js";
 import { decodePlainText } from "../document-service.js";
@@ -3979,9 +3979,10 @@ export function createLexHttpApp(options) {
             res.status(500).json({ error: "FILE_DEANONYMIZATION_FAILED" });
         }
     });
-    // The anonymized version of a .docx as a .docx: formatting, footnotes, comments,
-    // headers and footers kept, values replaced by tokens (docx-anonymize.ts). Downloaded,
-    // not stored in the case.
+    // The anonymized version of an office file in its own format (user 2026-12-15: .doc, .docx,
+    // Excel and LibreOffice): .docx with formatting, footnotes, comments, headers and footers kept,
+    // .odt/.xlsx/.xlsm with each value replaced in every part, .doc as a .docx of the anonymized
+    // text (docx-anonymize.ts). Downloaded, not stored in the case.
     app.post("/api/cases/:caseId/files/:uploadId/anonymized-docx", async (req, res) => {
         const caseId = String(req.params.caseId ?? "").trim();
         const uploadId = String(req.params.uploadId ?? "").trim();
@@ -4006,11 +4007,42 @@ export function createLexHttpApp(options) {
                 const upload = (await store.listUploads({ caseId, caseDataKey, keyVersion })).find((item) => item.uploadId === uploadId);
                 if (!upload)
                     throw new Error("STORED_UPLOAD_NOT_FOUND");
-                if (editableMediaType(upload.mediaType, upload.filename) !== FORMAT_MEDIA_TYPE.docx)
+                const kind = officeAnonymizedKind(upload.mediaType, upload.filename);
+                if (!kind)
                     throw new Error("DOCX_ANONYMIZED_MEDIA_UNSUPPORTED");
                 await service.restoreDocument({ caseId, documentId, caseDataKey, keyVersion });
-                const plan = service.anonymizedDocxPlan(documentId);
                 const tokens = portableDocumentTokens(caseDataKey, caseId, documentId, service.privacyKey(documentId, true));
+                const dot = upload.filename.lastIndexOf(".");
+                const stem = dot > 0 ? upload.filename.slice(0, dot) : upload.filename;
+                // A .doc (Word 97-2003) cannot be rewritten safely: its anonymized text is saved as a .docx.
+                const outputKind = kind === "doc" ? "docx" : kind;
+                const named = (output) => ({
+                    filename: `${stem} (zanonimizowany).${outputKind}`,
+                    mediaType: OFFICE_ANONYMIZED_TYPES[outputKind],
+                    data: output.data.toString("base64"),
+                    warnings: output.warnings
+                });
+                if (kind !== "docx") {
+                    if (!service.anonymizedOfficePlan)
+                        throw new Error("DOCX_ANONYMIZED_UNAVAILABLE");
+                    const plan = service.anonymizedOfficePlan(documentId);
+                    if (kind === "doc") {
+                        if (plan.expected === null)
+                            throw new Error("DOCX_ANONYMIZED_UNSUPPORTED");
+                        return named(await anonymizeOffice(OFFICE_ANONYMIZED_TYPES.doc, { expected: tokens.bind(plan.expected) }));
+                    }
+                    const data = await store.readUploadPayload({ caseId, uploadId, caseDataKey, keyVersion, maxBytes: 64 * 1024 * 1024 });
+                    try {
+                        return named(await anonymizeOffice(OFFICE_ANONYMIZED_TYPES[kind], {
+                            data: Buffer.from(data).toString("base64"),
+                            values: plan.values.map(([value, token]) => [value, tokens.bind(token)])
+                        }));
+                    }
+                    finally {
+                        data.fill(0);
+                    }
+                }
+                const plan = service.anonymizedDocxPlan(documentId);
                 const portablePlan = {
                     ...plan,
                     expected: tokens.bind(plan.expected),
@@ -4019,14 +4051,7 @@ export function createLexHttpApp(options) {
                 };
                 const data = await store.readUploadPayload({ caseId, uploadId, caseDataKey, keyVersion, maxBytes: 64 * 1024 * 1024 });
                 try {
-                    const output = await anonymizeDocx(data, portablePlan);
-                    const dot = upload.filename.lastIndexOf(".");
-                    return {
-                        filename: `${dot > 0 ? upload.filename.slice(0, dot) : upload.filename} (zanonimizowany).docx`,
-                        mediaType: FORMAT_MEDIA_TYPE.docx,
-                        data: output.data.toString("base64"),
-                        warnings: output.warnings
-                    };
+                    return named(await anonymizeDocx(data, portablePlan));
                 }
                 finally {
                     data.fill(0);
@@ -4043,7 +4068,7 @@ export function createLexHttpApp(options) {
                 res.status(404).json({ error: code === "ENOENT" ? "DOCUMENT_NOT_FOUND" : code });
                 return;
             }
-            if (code.startsWith("DOCX_ANONYMIZED_") || code.startsWith("OFFICE_DOCUMENT_")) {
+            if (code.startsWith("DOCX_ANONYMIZED_") || code.startsWith("OFFICE_ANONYMIZED_") || code.startsWith("OFFICE_DOCUMENT_")) {
                 res.status(422).json({ error: /^[A-Z_]+/.exec(code)[0] });
                 return;
             }

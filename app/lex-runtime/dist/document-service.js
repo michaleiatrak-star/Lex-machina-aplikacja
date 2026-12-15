@@ -1357,6 +1357,19 @@ export class LocalPrivateDocumentService {
             values: vault.snapshot().tokens.flatMap((item) => surfaces(item.token).map((value) => [value, item.token]))
         };
     }
+    anonymizedOfficePlan(documentId) {
+        const record = this.editableRecord(documentId);
+        const vault = record.vault;
+        const surfaces = (token) => {
+            const entity = vault.entity(token);
+            const value = vault.hasToken(token) ? vault.restore(token, null).text : "";
+            return [...new Set([value, ...(entity ? PERSON_CASES.map((personCase) => entity.forms[personCase].text) : [])])].filter(Boolean);
+        };
+        return {
+            expected: record.source.pages.length === 1 ? protectedPageText(record.protectedIngestion.chunks) : null,
+            values: vault.snapshot().tokens.flatMap((item) => surfaces(item.token).map((value) => [value, item.token]))
+        };
+    }
     /** The user's confirmation of the anonymized version after its preview. */
     async markReviewed(documentId, security) {
         const record = this.editableRecord(documentId);
