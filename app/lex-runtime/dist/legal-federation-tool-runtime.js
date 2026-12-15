@@ -1,3 +1,4 @@
+import { currentSourceScope } from "./domain-sources.js";
 import { US_JURISDICTIONS } from "./eli/us-states.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
 import { VAQUILL_SNAPSHOT, VAQUILL_STATUTES, vaquillUrl } from "./eli/us-vaquill.js";
@@ -1181,6 +1182,7 @@ export class LegalFederationToolRuntime {
                 });
             }
             const installed = new Set(this.client.installed());
+            const scope = currentSourceScope();
             return JSON.stringify({
                 status: "OK",
                 connectorPackage: CONNECTOR_PACKAGE,
@@ -1193,8 +1195,12 @@ export class LegalFederationToolRuntime {
                         ? {
                             requiresKey: server.requiresKey
                         }
-                        : {})
-                }))
+                        : {}),
+                    // The sources of the matter's domains (domain-sources.ts); the others stay available
+                    // for a signature or a matter of another field.
+                    ...(scope ? { forThisMatter: scope.connectors.includes(server.id) } : {})
+                })),
+                ...(scope ? { matterDomains: scope.domains, note: "Szukaj najpierw w źródłach z forThisMatter: true; inne tylko dla sygnatury lub zagadnienia z innej dziedziny." } : {})
             });
         }
         if (call.name === NATIONAL_LAW_TOOL) {

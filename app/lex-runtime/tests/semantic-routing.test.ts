@@ -107,6 +107,23 @@ describe("domain routing by meaning", () => {
     expect(p2.two).toBeGreaterThanOrEqual(0.93);
   }, 60_000);
 
+  // 2026-12-15: legal-language situations (dr-situations-legal.txt), the third never put in the index;
+  // one variant each with the pack's test frames. Old index 81.3% / 90.3%, new 82.3% / 91.1%.
+  it("routes the held-out legal-language situations", () => {
+    const router = new TurnRouter(CORPUS);
+    const legal = (JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/routing-legal-test.json"), "utf8")) as { cases: Paraphrase[] }).cases;
+    let first = 0;
+    let two = 0;
+    for (const item of legal) {
+      const domains = router.route(item.q, semanticVote(index, vector(item.vec))).domains.map((name) => name.slice(0, 5));
+      if (domains[0] === item.dr) first += 1;
+      if (domains.slice(0, 2).includes(item.dr)) two += 1;
+    }
+    expect(legal).toHaveLength(497);
+    expect(first / legal.length).toBeGreaterThanOrEqual(0.81);
+    expect(two / legal.length).toBeGreaterThanOrEqual(0.9);
+  }, 60_000);
+
   // The executive skill stays with the routing table (the vote turned plain questions into tasks).
   // Measured as it is, so a change of the table is seen: 2026-12-13 62 of 100.
   it("keeps the executive skill of requests worded unlike the table at its measured level", () => {

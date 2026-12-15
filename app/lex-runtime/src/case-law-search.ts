@@ -1,3 +1,4 @@
+import { currentSourceScope } from "./domain-sources.js";
 import { semanticIds } from "./case-law-semantic.js";
 import { SECONDARY_ORIGIN, sharedCaseLawDatabase, type CaseLawCard, type CaseLawDatabase, type CaseLawSource } from "./case-law-db.js";
 import { interpretationSubject, taxMatches, type Applicant, type InterpretationSubject, type Tax } from "./interpretation-subject.js";
@@ -68,6 +69,9 @@ export type CaseLawSearchResult = {
   // A search across several live sources (SAOS asked: CBOSA, sn.pl, the common courts' portal, then
   // SAOS): what each answered, so a failed source is not taken as "nothing there".
   searched?: SourceSearched[];
+  // BAZA with no bases named: the bases of the matter's domains (domain-sources.ts); widened = they had
+  // nothing, so every base was searched.
+  scope?: { domains: string[]; bases: string[]; widened: boolean };
 };
 
 export type SourceSearched = { source: string; status: "FOUND" | "NOT_FOUND" | "FAILED" | "NOT_ASKED"; hits: number; reason?: string };
@@ -828,7 +832,16 @@ export class CaseLawSearchService {
       clampLimit(request.limit);
 
     // The server's database of official rulings (case-law-sync.ts) is read before the source.
-    const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), await semanticIds(query));
+    const byMeaning = await semanticIds(query);
+    // BAZA with no bases named: the bases of the matter's domains first (domain-sources.ts), all of
+    // them when those have nothing.
+    const scope = request.source === "BAZA" && !request.bases?.length ? currentSourceScope() : null;
+    if (scope) {
+      const scoped = searchLocalDatabase({ ...request, bases: scope.bases }, query, limit, sharedCaseLawDatabase(), byMeaning);
+      if (scoped?.status === "FOUND") return { ...scoped, scope: { domains: scope.domains, bases: scope.bases, widened: false } };
+    }
+    const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), byMeaning);
+    if (local && scope) return { ...local, scope: { domains: scope.domains, bases: scope.bases, widened: true } };
     if (local) return local;
     if (request.source === "BAZA") {
       return { source: "BAZA", status: "NOT_FOUND", query, candidates: [], reason: sharedCaseLawDatabase() ? "LOCAL_DATABASE_NO_HITS" : "LOCAL_DATABASE_UNAVAILABLE" };

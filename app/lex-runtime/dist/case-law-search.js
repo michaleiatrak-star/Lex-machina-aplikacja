@@ -1,3 +1,4 @@
+import { currentSourceScope } from "./domain-sources.js";
 import { semanticIds } from "./case-law-semantic.js";
 import { SECONDARY_ORIGIN, sharedCaseLawDatabase } from "./case-law-db.js";
 import { interpretationSubject, taxMatches } from "./interpretation-subject.js";
@@ -494,7 +495,18 @@ export class CaseLawSearchService {
             .trim();
         const limit = clampLimit(request.limit);
         // The server's database of official rulings (case-law-sync.ts) is read before the source.
-        const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), await semanticIds(query));
+        const byMeaning = await semanticIds(query);
+        // BAZA with no bases named: the bases of the matter's domains first (domain-sources.ts), all of
+        // them when those have nothing.
+        const scope = request.source === "BAZA" && !request.bases?.length ? currentSourceScope() : null;
+        if (scope) {
+            const scoped = searchLocalDatabase({ ...request, bases: scope.bases }, query, limit, sharedCaseLawDatabase(), byMeaning);
+            if (scoped?.status === "FOUND")
+                return { ...scoped, scope: { domains: scope.domains, bases: scope.bases, widened: false } };
+        }
+        const local = searchLocalDatabase(request, query, limit, sharedCaseLawDatabase(), byMeaning);
+        if (local && scope)
+            return { ...local, scope: { domains: scope.domains, bases: scope.bases, widened: true } };
         if (local)
             return local;
         if (request.source === "BAZA") {

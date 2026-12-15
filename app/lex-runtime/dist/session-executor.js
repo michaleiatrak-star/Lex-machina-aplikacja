@@ -1,3 +1,4 @@
+import { enterSourceScope } from "./domain-sources.js";
 import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
@@ -2770,6 +2771,8 @@ export class SafeSessionExecutor {
                 }));
                 step("PREPARE", `model zapasowy routingu: ${fallback.domains.join(", ") || "brak dziedziny"}`);
             }
+            // The case-law bases of these domains first (domain-sources.ts); no domain: all of them.
+            enterSourceScope(domains.map((domain) => domain.skill));
             if (domains.length) {
                 audit.record("gate", "DOMAIN_HINT", "OK", {
                     detail: domains.map((domain) => `${domain.skill}:${domain.modules.map((module) => module.resource).join(",")}`).join(";")

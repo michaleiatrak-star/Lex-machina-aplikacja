@@ -58,7 +58,9 @@ const LEGAL_STEMS = [
     // A request for case law, a registration, a civil-status record, a contracting authority, a consent
     // asked about (DR pack test 2026-12-11: "Podaj orzecznictwo dotyczące hodowli zwierząt" went the
     // conversational lane: "orzeczeni" is not "orzecznictwo").
-    "orzeczni", "zarejestr", "transkrypc", "akt\\w* (?:urodzeni|malzenstw|zgonu|stanu cywiln)", "zamawiaj", "potrzebn\\w* (?:jest |byla |bedzie )?zgod",
+    "orzeczni", "zarejestr", "transkrypc",
+    // Legal-register matters with no other legal word (legal-language situations 2026-12-15).
+    "uslug\\w* zaufania", "wymog", "stop(?:ien|ni\\w*) alarmow", "odpornos\\w* (?:cyfrow|operacyjn)", "akt\\w* (?:urodzeni|malzenstw|zgonu|stanu cywiln)", "zamawiaj", "potrzebn\\w* (?:jest |byla |bedzie )?zgod",
 ];
 const LEGAL_LEXICON = new RegExp(`(?<![a-z0-9])(?:${LEGAL_STEMS.join("|")})`, "u");
 // Questions about rights and duties, whatever the topic.
@@ -90,6 +92,7 @@ const STRONG_LEGAL_STEMS = [
     "sad\\w* (?:rejonow|okregow|apelacyjn|najwyzsz|administracyjn|pracy|rodzinn|powszechn)", "w sadzie", "do sadu", "przed sadem", "sprawa sadow", "wsa", "nsa", "uodo", "uokik", "kio",
     "plan\\w* miejscow", "gmin", "oplat", "przepis\\w* (?:tu )?obowiazuj", "antykorupc", "pogryz", "ugryz", "baner", "zgod", "petycj", "formaln", "samowol",
     "tablic\\w* budowy", "przybudow", "opakowani", "plagiat", "prac\\w* dyplomow", "dyscyplinar", "ukaral", "w reklamie", "fundusz\\w* (?:europejsk|unijn)", "rolnicz\\w* handl", "ochron\\w* (?:prawn|przed)", "mam ochron", "uporczyw", "nekan",
+    "orzecznictw", "odpowiad\\w* za szkod", "domaga\\w* sie (?:zwrotu|zaplaty|odszkod|zadoscuczyn)", "pism\\w* procesow", "powolan\\w* przepis",
     "przedsiebiorc", "zazadal", "zadal\\w* zwrotu", "niejawn", "wspolnik", "zabezpiecz\\w* (?:te |tych )?dowod", "nie wyplac", "inspekc"
 ];
 const STRONG_LEGAL = new RegExp(`(?<![a-z0-9])(?:${STRONG_LEGAL_STEMS.join("|")})`, "u");
