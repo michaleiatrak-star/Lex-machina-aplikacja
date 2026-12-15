@@ -510,3 +510,75 @@ describe("encrypted privacy vault store", () => {
     nextKey.fill(0);
   });
 });
+
+describe("vault meta after an interrupted or concurrent save", () => {
+  const metaPathOf = (dir: string) =>
+    path.join(dir, "cases", CASE_ID, "private", "privacy", "vault-meta.json");
+
+  async function twoGenerations(dir: string, key: Buffer) {
+    const store = new EncryptedPrivacyVaultStore({ rootDir: dir });
+    const first = new PseudonymizationVault();
+    first.getOrCreate("PERSON", "Anna Kowalska");
+    await store.saveDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, vault: first, caseDataKey: key, keyVersion: 1 });
+    const oldMeta = fs.readFileSync(metaPathOf(dir), "utf8");
+    const second = new PseudonymizationVault();
+    second.getOrCreate("PERSON", "Jan Nowak");
+    await store.saveDocumentVault({ caseId: CASE_ID, documentId: "doc_0123456789abcdef01234568", vault: second, caseDataKey: key, keyVersion: 1 });
+    return { store, oldMeta };
+  }
+
+  it("repairs the meta when the vault is one generation ahead of it", async () => {
+    const dir = root();
+    const key = randomBytes(32);
+    const { store, oldMeta } = await twoGenerations(dir, key);
+    const newMeta = JSON.parse(fs.readFileSync(metaPathOf(dir), "utf8")) as { generation: number };
+    fs.writeFileSync(metaPathOf(dir), oldMeta);
+
+    const loaded = await store.loadDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, caseDataKey: key, keyVersion: 1 });
+    expect(loaded).toBeTruthy();
+    const repaired = JSON.parse(fs.readFileSync(metaPathOf(dir), "utf8")) as { generation: number };
+    expect(repaired.generation).toBe(newMeta.generation);
+    key.fill(0);
+  });
+
+  it("still refuses a vault two generations ahead or under another key version", async () => {
+    const dir = root();
+    const key = randomBytes(32);
+    const { store, oldMeta } = await twoGenerations(dir, key);
+    const stale = JSON.parse(oldMeta) as { generation: number; keyVersion: number };
+    stale.generation -= 1;
+    fs.writeFileSync(metaPathOf(dir), JSON.stringify(stale));
+    await expect(
+      store.loadDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, caseDataKey: key, keyVersion: 1 })
+    ).rejects.toThrow("PRIVACY_VAULT_META_MISMATCH");
+
+    const otherKey = JSON.parse(oldMeta) as { keyVersion: number };
+    otherKey.keyVersion = 2;
+    fs.writeFileSync(metaPathOf(dir), JSON.stringify(otherKey));
+    await expect(
+      store.loadDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, caseDataKey: key, keyVersion: 1 })
+    ).rejects.toThrow("PRIVACY_VAULT_META_MISMATCH");
+    key.fill(0);
+  });
+
+  it("reads while several documents of the case are saved at once", async () => {
+    const dir = root();
+    const key = randomBytes(32);
+    const store = new EncryptedPrivacyVaultStore({ rootDir: dir });
+    const seed = new PseudonymizationVault();
+    seed.getOrCreate("PERSON", "Anna Kowalska");
+    await store.saveDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, vault: seed, caseDataKey: key, keyVersion: 1 });
+
+    const work: Promise<unknown>[] = [];
+    for (let index = 0; index < 12; index += 1) {
+      const vault = new PseudonymizationVault();
+      vault.getOrCreate("PERSON", `Osoba ${index}`);
+      const documentId = `doc_0123456789abcdef0123${String(index).padStart(4, "0")}`;
+      work.push(store.saveDocumentVault({ caseId: CASE_ID, documentId, vault, caseDataKey: key, keyVersion: 1 }));
+      work.push(store.loadDocumentVault({ caseId: CASE_ID, documentId: DOC_ID, caseDataKey: key, keyVersion: 1 }));
+      work.push(store.getGeneration({ caseId: CASE_ID, caseDataKey: key, keyVersion: 1 }));
+    }
+    await expect(Promise.all(work)).resolves.toBeTruthy();
+    key.fill(0);
+  });
+});
