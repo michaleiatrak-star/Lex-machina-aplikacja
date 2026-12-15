@@ -84,7 +84,16 @@ export function samePerson(
       if (person === own || person.type === "organization") continue;
       const canonical = loose(person.canonical);
       if (words(person.canonical).length === parts.length && distance(surface, canonical) === 1) {
-        return { entity: person, uncertain: `odczyt zniekształcony przez OCR? Ta sama osoba co ${person.canonical}` };
+        // "Maria Koroleva" beside "Marii Koroleva" in a digital text is a case form, not OCR
+        // (X P 19/26 test, 2026-12-15): the same stems name the form, the user still decides.
+        const theirs = words(person.canonical).map(loose);
+        const inflected = parts.every((word, place) => nameStem(word) === nameStem(theirs[place]!));
+        return {
+          entity: person,
+          uncertain: inflected
+            ? `inna forma odmiany? Ta sama osoba co ${person.canonical}`
+            : `odczyt zniekształcony przez OCR? Ta sama osoba co ${person.canonical}`
+        };
       }
     }
   }

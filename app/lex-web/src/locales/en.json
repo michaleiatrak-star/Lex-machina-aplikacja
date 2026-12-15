@@ -4000,5 +4000,11 @@
   "Podział bazy na pliki według rodzaju dokumentów wstrzymany: brak miejsca na dysku dla źródła {source} (potrzeba {needed} GB, wolne {free} GB). Zwolnij miejsce; podział wznowi się sam.": "Splitting the database into files by document type is paused: not enough disk space for source {source} (needed {needed} GB, free {free} GB). Free up space; the split resumes on its own.",
   "Podział bazy na pliki według rodzaju dokumentów trwa w tle: do przeniesienia {count} dokumentów. Wyszukiwanie działa dalej.": "The database is being split into files by document type in the background: {count} documents left to move. Search keeps working.",
   "Pomiar modelu lokalnego już trwa.": "The local model measurement is already running.",
-  "Pomiar modelu {model}: {done} z {total} spraw. Trwa w tle, można zamknąć ustawienia; wynik trafi do tabeli.": "Measuring {model}: {done} of {total} cases. It runs in the background, you can close the settings; the result will go to the table."
+  "Pomiar modelu {model}: {done} z {total} spraw. Trwa w tle, można zamknąć ustawienia; wynik trafi do tabeli.": "Measuring {model}: {done} of {total} cases. It runs in the background, you can close the settings; the result will go to the table.",
+  "Wszystkie klucze sprawy (automatycznie)": "All case keys (automatic)",
+  "Plik z symbolami (np. pismo przygotowane w Claude): podstawia dane z kluczy dokumentów sprawy": "File with symbols (e.g. a letter prepared in Claude): restores data from the keys of the case documents",
+  "Dodano „{filename}”. Sprawa nie ma jeszcze zanonimizowanych dokumentów z kluczem, więc nie ma czym przywrócić danych.": "Added “{filename}”. The case has no anonymized documents with a key yet, so there is nothing to restore the data from.",
+  "Dodano zanonimizowane pismo „{filename}”. Wybierz klucz i kliknij „Deanonimizuj”: powstanie kopia z przywróconymi danymi.": "Added the anonymized letter “{filename}”. Choose the key and click “Deanonymize”: a copy with the data restored will be created.",
+  "Pismo z symbolami [PII:…] przygotowane poza aplikacją (np. w Claude): dane wrócą z klucza sprawy": "A letter with [PII:…] symbols prepared outside the app (e.g. in Claude): the data comes back from the case key",
+  "+ Dodaj zanonimizowane pismo": "+ Add anonymized letter"
 }

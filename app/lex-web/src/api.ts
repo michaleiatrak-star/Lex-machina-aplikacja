@@ -3955,11 +3955,12 @@ export async function renameCaseArtifact(
 export function deanonymizeUpload(
   caseId: string,
   uploadId: string,
-  documentId: string
+  // One document's key, or several: each symbol is restored with the key that authenticates it.
+  documentId: string | readonly string[]
 ): Promise<{ upload: StoredUploadResponse; restored: number; unresolved: string[] }> {
   return json(`/api/cases/${caseId}/files/${uploadId}/deanonymize`, {
     method: "POST",
-    body: JSON.stringify({ documentId })
+    body: JSON.stringify(typeof documentId === "string" ? { documentId } : { documentIds: documentId })
   });
 }
 

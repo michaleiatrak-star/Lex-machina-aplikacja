@@ -53,6 +53,9 @@ describe("health data (art. 9 RODO)", () => {
       "uraz głowy"
     ]);
     expect(detectHealthData("Umowa najmu lokalu. Uraz do kierownika.")).toEqual([]);
+    // A breach is not an injury (X P 19/26, 2026-12-15).
+    expect(detectHealthData("Wskutek złamania porozumienia, złamania zakazu konkurencji i złamania przepisów KP.")).toEqual([]);
+    expect(detectHealthData("doznał złamania ręki").map((item) => item.value)).toEqual(["złamania ręki"]);
   });
 });
 

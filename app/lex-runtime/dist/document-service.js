@@ -1235,7 +1235,35 @@ export class LocalPrivateDocumentService {
                 counts.set(token, (counts.get(token) ?? 0) + 1);
             }
         }
-        return record.vault
+        return this.keyEntries(record.vault, counts)
+            // A shared key also holds the case's other documents' entries.
+            .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
+    }
+    /**
+     * The document's own key from before it joined the case key (user 2026-12-15: one key per case,
+     * and a letter written earlier with its old symbols still deanonymizes). Null for a document
+     * that never had its own key.
+     */
+    async formerPrivacyKey(documentId, security) {
+        const record = this.documents.get(documentId);
+        const store = this.privacyVaultStore;
+        if (!record?.sharedKey || !record.caseId || !store || !security.caseDataKey || !security.keyVersion)
+            return null;
+        const vault = await store.loadDocumentVault({
+            caseId: record.caseId, documentId, caseDataKey: security.caseDataKey, keyVersion: security.keyVersion
+        });
+        if (vault.snapshot().tokens.length === 0)
+            return null;
+        return {
+            entries: this.keyEntries(vault, new Map()),
+            restore: (text) => {
+                const result = restoreWithReport(text, vault);
+                return { text: result.text, count: result.restorations.length, unresolved: result.unresolved };
+            }
+        };
+    }
+    keyEntries(vault, counts) {
+        return vault
             .snapshot()
             .tokens.sort((a, b) => a.token.localeCompare(b.token, "en"))
             .map((item) => {
@@ -1248,7 +1276,7 @@ export class LocalPrivateDocumentService {
                 kind: item.kind,
                 value: entity?.canonical ?? item.value,
                 ...(forms ? { forms } : {}),
-                ...(item.kind === "PERSON" ? { gender: genderOf(record.vault, item.token) } : {}),
+                ...(item.kind === "PERSON" ? { gender: genderOf(vault, item.token) } : {}),
                 ...(item.kind === "PERSON" && entity
                     ? {
                         entity: entity.type === "organization" ? "organization" : entity.number === "pl" ? "group" : "person",
@@ -1257,9 +1285,7 @@ export class LocalPrivateDocumentService {
                     : {}),
                 occurrences: counts.get(item.token) ?? 0
             };
-        })
-            // A shared key also holds the case's other documents' entries.
-            .filter((entry) => includeUnused || !record.sharedKey || entry.occurrences > 0);
+        });
     }
     editableRecord(documentId) {
         const record = this.documents.get(documentId);
