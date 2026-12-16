@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CompositeRecognizer, LocalGazetteerRecognizer } from "../src/privacy/gazetteer-ner.js";
 import { samePerson } from "../src/privacy/person-identity.js";
@@ -89,6 +91,14 @@ describe.skipIf(!fullStack)("full local stack: registers, foreigners, spouses", 
     const out = await new LocalPolishPseudonymizer(vault, recognizer, new LocalPersonMorphology()).pseudonymize(text);
     return { text: out.text, findings: out.findings, persons: [...new Set(out.text.match(/\[PII:PERSON:\d{4}\]/gu) ?? [])], vault };
   };
+  it("keeps the seats of prosecutors, courts and offices readable, also towns named like surnames", async () => {
+    const text =
+      "Zawiadomienie złożono do Prokuratury Rejonowej Katowice-Zachód w Katowicach. Prokuratura Rejonowa w Pszczynie, Sąd Rejonowy w Kole " +
+      "i Prokuratura Rejonowa w Bochni przesłuchały świadka Jana Kowalskiego. Komenda Miejska Policji w Rybniku.";
+    const out = await run(text);
+    expect(out.persons).toHaveLength(1);
+    for (const seat of ["Katowice-Zachód w Katowicach", "w Pszczynie", "w Kole", "w Bochni", "w Rybniku"]) expect(out.text).toContain(seat);
+  }, 300_000);
   it("one token for a surname outside PESEL in all its forms and alone", async () => {
     const out = await run("Powód Bogumił Zgrzytuk wniósł pozew. Pełnomocnik Bogumiła Zgrzytuka złożył replikę. Pozwany zaprzecza twierdzeniom Zgrzytuka.");
     expect(out.persons).toHaveLength(1);
@@ -139,4 +149,35 @@ describe("other countries' name lists and the person's country (2026-12-15)", ()
     expect(ineza?.gender).toBe("f");
     morphology.close();
   }, 120_000);
+
+  it.runIf(fullStack)("knows Finnish and Hungarian given names with their sex (DVV, Belügyminisztérium)", async () => {
+    const morphology = new LocalPersonMorphology();
+    const [tuula, juha, zsofia] = await morphology.analyze(
+      ["Tuula Korhonen", "Juha Virtanen", "Zsófia Lőrincz"],
+      [{ contextHint: ", obywatelka Finlandii" }, { contextHint: ", obywatel Finlandii" }, { contextHint: ", obywatelka Węgier" }]
+    );
+    expect(tuula?.gender).toBe("f");
+    expect(juha?.gender).toBe("m1");
+    expect(zsofia?.gender).toBe("f");
+    morphology.close();
+  }, 120_000);
+});
+
+describe("country of a person from the place named after a residence cue", () => {
+  const privacy = fileURLToPath(new URL("../../privacy/", import.meta.url));
+  const country = (context: string) =>
+    execFileSync(process.env.LEX_NER_PYTHON ?? "python3", ["-c", "import sys; from person_country import person_country; print(person_country(sys.argv[1], None))", context], { cwd: privacy, encoding: "utf-8" }).trim();
+
+  it("reads a small municipality from the official register (Statistik Austria), not only GeoNames", () => {
+    expect(country(", zamieszkała w Aflenz")).toBe("AT");
+  });
+
+  it("reads an Estonian village from the EHAK register (Maa- ja Ruumiamet)", () => {
+    expect(country(", zamieszkała w Andineeme")).toBe("EE");
+  });
+
+  it("keeps a Polish town Polish when a small foreign village has its name (Lipno)", () => {
+    expect(country(", zamieszkały w Lipno")).toBe("None");
+    expect(country(", zamieszkały w Berlin")).toBe("DE");
+  });
 });

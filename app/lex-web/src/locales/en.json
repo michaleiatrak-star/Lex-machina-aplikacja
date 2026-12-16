@@ -4009,5 +4009,10 @@
   "+ Dodaj zanonimizowane pismo": "+ Add anonymized letter",
  "Silnik Lex Machina jest teraz zajęty i nie sprawdził hasła. Spróbuj ponownie za chwilę.": "The Lex Machina engine is busy and did not check the password. Try again in a moment.",
  "Logowanie nie zostało sprawdzone: błąd silnika Lex Machina ({code}, HTTP {status}). Hasło nie zostało odrzucone. Spróbuj ponownie; jeśli to się powtarza, uruchom aplikację ponownie i dołącz plik runtime.log do zgłoszenia.": "The sign-in was not checked: Lex Machina engine error ({code}, HTTP {status}). The password was not rejected. Try again; if it keeps happening, restart the application and attach runtime.log to the report.",
- "Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.": "Once processed, the file also enters the case knowledge: later answers in this case may use its plain text."
+ "Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.": "Once processed, the file also enters the case knowledge: later answers in this case may use its plain text.",
+  "Adres IP / MAC": "IP / MAC address",
+  "Współrzędne GPS": "GPS coordinates",
+  "Klucz API / hasło": "API key / password",
+  "Zbiór: {train} przykładów do nauki, {valid} kontrolnych; ten zbiór uczy routingu i mechaniki pracy, nie brzmienia przepisów.": "Set: {train} training examples, {valid} for validation; this set teaches routing and the mechanics of work, not the wording of provisions.",
+  "Status obowiązywania {acts} aktów (kopia z {date}).": "In-force status of {acts} acts (copy of {date})."
 }

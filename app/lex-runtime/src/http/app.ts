@@ -368,6 +368,7 @@ const DOCUMENT_MEDIA_TYPES =
     "image/png",
     "image/webp",
     "image/tiff",
+    "image/heic",
     "text/plain",
     "text/markdown",
     "text/csv",
@@ -400,7 +401,8 @@ function isImageDocumentMediaType(
     "image/jpeg",
     "image/png",
     "image/webp",
-    "image/tiff"
+    "image/tiff",
+    "image/heic"
   ].includes(value);
 }
 
@@ -486,6 +488,9 @@ const PRIVACY_KINDS = new Set([
   "VEHICLE_PLATE",
   "BAR_NUMBER",
   "PAYMENT_CARD",
+  "NETWORK_ID",
+  "GEO_POSITION",
+  "SECRET",
   "CUSTOM",
   // The user's mark of a firm name (a firm token, see ManualPrivacyDirective).
   "FIRM"
@@ -6185,7 +6190,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
   const EDITABLE_PII_KINDS = new Set<string>([
     "PERSON", "ADDRESS", "PESEL", "NIP", "REGON", "IBAN", "EMAIL", "PHONE", "ID_CARD",
-    "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "CUSTOM"
+    "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "NETWORK_ID", "GEO_POSITION", "SECRET", "CUSTOM"
   ]);
 
   app.get("/api/cases/:caseId/documents/:documentId/anonymized", (req, res) =>
@@ -7341,6 +7346,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       "image/png",
       "image/webp",
       "image/tiff",
+      "image/heic",
       "text/plain",
       "text/markdown",
       "text/csv",
@@ -10800,10 +10806,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           steps: new ExecutionSteps()
         }
       );
-      request.onStep = (phase, detail) => {
+      request.onStep = (phase, detail, options) => {
         const entry = executionDrafts.get(executionId);
         if (entry && entry.owner === owner) {
-          entry.steps.report(phase, detail);
+          entry.steps.report(phase, detail, options);
           entry.updatedAt = Date.now();
         }
       };
@@ -10830,9 +10836,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     const observeTurn = res.locals.lexTurnObserver as ((phase: ExecutionPhase, skill: string) => void) | undefined;
     if (observeTurn) {
       const reportStep = request.onStep;
-      request.onStep = (phase, detail) => {
-        observeTurn(phase, request.primarySkill);
-        reportStep?.(phase, detail);
+      request.onStep = (phase, detail, options) => {
+        if (options?.advance !== false) observeTurn(phase, request.primarySkill);
+        reportStep?.(phase, detail, options);
       };
     }
 
@@ -11540,7 +11546,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           );
           request.mode = decision.mode;
           request.modeDecision = decision;
-          request.onStep?.("ROUTING", `tryb ${decision.mode} (${decision.decision.toLowerCase().replaceAll("_", " ")})`);
+          request.onStep?.("ROUTING", `tryb ${decision.mode} (${decision.decision.toLowerCase().replaceAll("_", " ")})`, { advance: false });
         }
       }
 

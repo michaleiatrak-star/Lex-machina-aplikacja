@@ -216,6 +216,7 @@ export function checkpointPrompt(checkpoint, resources, register) {
 }
 const DZU = /\bDz\.\s?U\.\s*(?:z\s*)?\d{4}\b/u;
 const JUDGMENT_SIGNATURE = /(?<![\p{L}])(?:wyrok\p{L}*|uchwał\p{L}*|postanowieni\p{L}*)\b[^\n]{0,120}?\b(?:SN|NSA|WSA|TK|SA|Sądu\s+Najwyższego|Naczelnego\s+Sądu|Trybunału)\b[^\n]{0,120}?\b[IVX]{1,4}\s+[A-Z][A-Za-z]{0,4}\s+\d{1,5}\/\d{2,4}\b/u;
+const APP_VERIFICATION_MARKER = /(?:✅|⚠️|🟨|🟧)?\s*\[(?:VER|KOTWICA-URZĘDOWA|NIEWERYFIKOWANE|ŹRÓDŁO)\b[^\]\n]*\]/gu;
 const NOT_APPLICABLE = /\bN\/A\b|nie\s+dotyczy|nie\s+ma\s+zastosowania|nieaktywn\p{L}*|nie\s+zachodzi/iu;
 // The checkpoint's own status: "[CP-1c-skan] — N/A (…)", "CP-PD: nie dotyczy", "CHECKPOINT … status: nieaktywny".
 // A finding inside the report ("dowód nr 3 nie dotyczy przesłanki", "anomalia nie zachodzi") is not.
@@ -275,9 +276,12 @@ export function evaluateCheckpointOutput(checkpoint, text, facts = {}) {
     if (checkpoint === "CP-ATAK") {
         if (!/RAPORT\s+D\b/u.test(text))
             missing.push("RAPORT_D_W2.4");
-        if (DZU.test(text))
+        // The application's verification markers ("✅ [VER: Dz.U. 2026 poz. 795, s. 33, ...]") are its
+        // evidence of the read, not the draft's text: the isolation is about what the draft cites (D16).
+        const draft = text.replace(APP_VERIFICATION_MARKER, "");
+        if (DZU.test(draft))
             missing.push("W2_IZOLACJA_DZ.U.");
-        if (JUDGMENT_SIGNATURE.test(text))
+        if (JUDGMENT_SIGNATURE.test(draft))
             missing.push("W2_IZOLACJA_SYGNATURA_ORZECZENIA");
     }
     if (checkpoint === "CP-PEER") {

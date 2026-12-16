@@ -21,6 +21,7 @@ const SUPPORTED = new Set([
     "image/png",
     "image/webp",
     "image/tiff",
+    "image/heic",
     ...[...ZIP_TYPES, ...TEXT_TYPES],
     "message/rfc822",
     "application/rtf",
@@ -74,6 +75,12 @@ export function hasStoredDocumentSignature(data, mediaType) {
         "image/tiff") {
         return (startsWithBytes(data, [0x49, 0x49, 0x2a, 0x00]) ||
             startsWithBytes(data, [0x4d, 0x4d, 0x00, 0x2a]));
+    }
+    // HEIC (iPhone photos): an ISO BMFF "ftyp" box with a HEIF brand.
+    if (mediaType === "image/heic") {
+        return (data.byteLength >= 12 &&
+            Buffer.from(data.subarray(4, 8)).toString("ascii") === "ftyp" &&
+            /^(?:heic|heix|hevc|hevx|heim|heis|mif1|msf1)$/u.test(Buffer.from(data.subarray(8, 12)).toString("ascii")));
     }
     if (ZIP_TYPES.has(mediaType)) {
         return startsWithBytes(data, [0x50, 0x4b, 0x03, 0x04]);

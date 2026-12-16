@@ -92,7 +92,8 @@
   "what": "imiona (pierwsze, z płcią) i nazwiska (DVV, rejestr ludności)",
   "url": "https://avoindata.suomi.fi/data/en/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a",
   "licence": "CC BY 4.0",
-  "error": "HTTPError: HTTP Error 403: Forbidden"
+  "new_given": 8793,
+  "new_surnames": 14247
  },
  {
   "country": "DK",
@@ -103,17 +104,107 @@
  },
  {
   "country": "HU",
-  "what": "nazwiska (Belügyminisztérium, 2020)",
-  "url": "https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx",
+  "what": "nazwiska, 100 najczęstszych (Belügyminisztérium, 1.01.2026)",
+  "url": "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok",
   "licence": "Dane publiczne (közérdekű adat)",
-  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+  "new_given": 0,
+  "new_surnames": 20
  },
  {
   "country": "HU",
-  "what": "imiona noworodków z płcią (Belügyminisztérium, 2022)",
-  "url": "https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx",
+  "what": "imiona z płcią: ludność i urodzeni w 2025, po 100 najczęstszych (Belügyminisztérium, 1.01.2026)",
+  "url": "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok",
   "licence": "Dane publiczne (közérdekű adat)",
-  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+  "new_given": 36,
+  "new_surnames": 0
+ },
+ {
+  "country": "DE",
+  "what": "imiona noworodków z płcią (München, 2017–2025)",
+  "url": "https://opendata.muenchen.de/dataset/vornamen-von-neugeborenen",
+  "licence": "Datenlizenz Deutschland – Namensnennung 2.0",
+  "new_given": 1,
+  "new_surnames": 0
+ },
+ {
+  "country": "CZ",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 230,
+  "new_surnames": 0
+ },
+ {
+  "country": "LT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 214,
+  "new_surnames": 0
+ },
+ {
+  "country": "BG",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 416,
+  "new_surnames": 0
+ },
+ {
+  "country": "NL",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 609,
+  "new_surnames": 0
+ },
+ {
+  "country": "IT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 1799,
+  "new_surnames": 0
+ },
+ {
+  "country": "SK",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 26,
+  "new_surnames": 0
+ },
+ {
+  "country": "HR",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 29,
+  "new_surnames": 0
+ },
+ {
+  "country": "RO",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 156,
+  "new_surnames": 0
+ },
+ {
+  "country": "PT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 284,
+  "new_surnames": 0
+ },
+ {
+  "country": "DK",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 72,
+  "new_surnames": 0
  },
  {
   "country": "EE",
@@ -121,8 +212,8 @@
   "url": "https://andmed.eesti.ee/datasets/rahvastikuregistris-leiduvad-nimed",
   "licence": "otwarte dane (Siseministeerium); Statistikaamet: ze wskazaniem źródła",
   "official_top": 200,
-  "register_names_with_sex": 25310,
-  "register_names_without_sex": 522290
+  "register_names_with_sex": 27279,
+  "register_names_without_sex": 520321
  },
  {
   "country": "RW",
@@ -131,15 +222,82 @@
   "licence": "NISR: ze wskazaniem źródła; Wikidata: CC0 1.0",
   "official_top": 80,
   "wikidata_people": 1848,
-  "given_words": 1764,
-  "kinyarwanda_words": 2289
+  "given_words": 1809,
+  "kinyarwanda_words": 2244
+ },
+ {
+  "country": "LU",
+  "what": "100 najczęściej nadawanych imion z płcią (RNPP, 2020)",
+  "url": "https://data.public.lu/fr/datasets/prenoms-les-plus-donnes-au-luxembourg/",
+  "licence": "CC0 1.0",
+  "new_given": 0,
+  "new_surnames": 0
  },
  {
   "country": "UE",
-  "what": "miejscowości UE (GeoNames cities500) i główne miasta świata (cities15000), z nazwami polskimi",
+  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK, EE) oraz główne miasta świata (cities15000), z nazwami polskimi",
   "url": "https://download.geonames.org/export/dump/",
+  "registers": {
+   "FR": {
+    "what": "INSEE, Code officiel géographique 2025 (communes)",
+    "url": "https://www.insee.fr/fr/statistiques/fichier/8377162/v_commune_2025.csv",
+    "licence": "Licence Ouverte / Open Licence 2.0"
+   },
+   "IT": {
+    "what": "ISTAT, Elenco dei comuni italiani",
+    "url": "https://www.istat.it/storage/codici-unita-amministrative/Elenco-comuni-italiani.csv",
+    "licence": "CC BY 4.0"
+   },
+   "DE": {
+    "what": "Destatis, Gemeindeverzeichnis-Informationssystem GV-ISys (Gemeinden)",
+    "url": "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV4QAktuell.xlsx?__blob=publicationFile",
+    "licence": "Datenlizenz Deutschland – Namensnennung 2.0"
+   },
+   "AT": {
+    "what": "Statistik Austria, Gemeindeliste",
+    "url": "https://www.statistik.at/verzeichnis/reglisten/gemliste_knz.csv",
+    "licence": "CC BY 4.0"
+   },
+   "ES": {
+    "what": "INE, Relación de municipios y sus códigos",
+    "url": "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx",
+    "licence": "INE, uso libre con cita de la fuente"
+   },
+   "CZ": {
+    "what": "ČSÚ, číselník obcí (CISOB 43)",
+    "url": "https://apl.czso.cz/iSMS/do_cis_export?kodcis=43&typdat=0&cisjaz=203&format=2&separator=%2C",
+    "licence": "ČSÚ, otevřená data s uvedením zdroje"
+   },
+   "NL": {
+    "what": "Kadaster, Basisregistratie Adressen en Gebouwen (woonplaatsen, PDOK)",
+    "url": "https://service.pdok.nl/lv/bag/wfs/v2_0?service=WFS&version=2.0.0&request=GetFeature&typeNames=bag:woonplaats&outputFormat=application/json&propertyName=woonplaats",
+    "licence": "CC0 1.0"
+   },
+   "DK": {
+    "what": "Danmarks Statistik, BY1 (byområder)",
+    "url": "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON",
+    "licence": "CC BY 4.0"
+   },
+   "EE": {
+    "what": "Maa- ja Ruumiamet, EHAK asustusüksused",
+    "url": "https://s3.pilw.io/rp-kemit-kataster/EHAK/asustusyksus_shp.zip",
+    "licence": "Maa- ja Ruumiamet: avaandmed, viidates Maa- ja Ruumiametile"
+   }
+  },
   "licence": "CC BY 4.0 (GeoNames)",
-  "places": 119473,
-  "polish_names": 1629
+  "places": 154362,
+  "polish_names": 1558,
+  "native_names": 4764,
+  "official_registers": {
+   "FR": 18581,
+   "IT": 403,
+   "DE": 1606,
+   "AT": 391,
+   "ES": 1485,
+   "CZ": 2730,
+   "NL": 943,
+   "DK": 1034,
+   "EE": 3726
+  }
  }
 ]

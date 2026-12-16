@@ -139,6 +139,9 @@ export type PiiKind =
   | "VEHICLE_PLATE"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
+  | "NETWORK_ID"
+  | "GEO_POSITION"
+  | "SECRET"
   | "CUSTOM"
   // The user's mark of a firm name (a firm token on the runtime side).
   | "FIRM";
@@ -600,6 +603,7 @@ export type DocumentReviewResponse = {
     | "image/png"
     | "image/webp"
     | "image/tiff"
+    | "image/heic"
     | "text/plain"
     | "text/markdown"
     | "text/csv"
@@ -3481,6 +3485,8 @@ function uploadMediaType(file: File): string {
   if (lowerName.endsWith(".eml")) return "message/rfc822";
   if (lowerName.endsWith(".rtf")) return "application/rtf";
   if (lowerName.endsWith(".doc")) return "application/msword";
+  // iPhone photos: browsers give image/heic, image/heif or nothing.
+  if (/\.(?:heic|heif)$/u.test(lowerName) || file.type === "image/heif") return "image/heic";
   if (file.type) return file.type;
   const lower =
     file.name.toLowerCase();

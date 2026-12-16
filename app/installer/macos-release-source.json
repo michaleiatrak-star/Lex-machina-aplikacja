@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "target": "macos-arm64",
-  "applicationVersion": "0.2.61",
+  "applicationVersion": "0.2.62",
   "installerMode": "APP_MANAGED_COMPONENT_PREPARATION",
   "applicationUpdate": {
     "verification": "SHA256_REQUIRED_PKG_FROM_OFFICIAL_RELEASE",
@@ -48,6 +48,7 @@
     "PyMuPDF": "1.28.2",
     "numpy": "2.3.5",
     "Pillow": "12.3.0",
+    "pillow-heif": "1.8.1",
     "stanza": "1.14.0",
     "torch": "2.14.0",
     "uv": "0.12.17",

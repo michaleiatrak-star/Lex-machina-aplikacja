@@ -22,6 +22,9 @@ export const KIND_LABEL: Record<string, string> = {
   VEHICLE_PLATE: "Nr rejestracyjny",
   BAR_NUMBER: "Nr wpisu adwokata/radcy",
   PAYMENT_CARD: t("Karta płatnicza"),
+  NETWORK_ID: t("Adres IP / MAC"),
+  GEO_POSITION: t("Współrzędne GPS"),
+  SECRET: t("Klucz API / hasło"),
   CUSTOM: t("Inne")
 };
 

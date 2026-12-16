@@ -10,7 +10,8 @@ export type SupportedImageMediaType =
   | "image/jpeg"
   | "image/png"
   | "image/webp"
-  | "image/tiff";
+  | "image/tiff"
+  | "image/heic";
 
 export interface ImageOcrEngine {
   recognizeImage(

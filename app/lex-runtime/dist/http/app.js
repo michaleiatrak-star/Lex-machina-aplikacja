@@ -142,6 +142,7 @@ const DOCUMENT_MEDIA_TYPES = new Set([
     "image/png",
     "image/webp",
     "image/tiff",
+    "image/heic",
     "text/plain",
     "text/markdown",
     "text/csv",
@@ -162,7 +163,8 @@ function isImageDocumentMediaType(value) {
         "image/jpeg",
         "image/png",
         "image/webp",
-        "image/tiff"
+        "image/tiff",
+        "image/heic"
     ].includes(value);
 }
 async function ingestDocumentMedia(service, data, mediaType, security) {
@@ -206,6 +208,9 @@ const PRIVACY_KINDS = new Set([
     "VEHICLE_PLATE",
     "BAR_NUMBER",
     "PAYMENT_CARD",
+    "NETWORK_ID",
+    "GEO_POSITION",
+    "SECRET",
     "CUSTOM",
     // The user's mark of a firm name (a firm token, see ManualPrivacyDirective).
     "FIRM"
@@ -3816,7 +3821,7 @@ export function createLexHttpApp(options) {
     }
     const EDITABLE_PII_KINDS = new Set([
         "PERSON", "ADDRESS", "PESEL", "NIP", "REGON", "IBAN", "EMAIL", "PHONE", "ID_CARD",
-        "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "CUSTOM"
+        "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "NETWORK_ID", "GEO_POSITION", "SECRET", "CUSTOM"
     ]);
     app.get("/api/cases/:caseId/documents/:documentId/anonymized", (req, res) => withRestoredDocument(req, res, "ANALYZE", async ({ documentId }) => options.documentService.anonymizedVersion(documentId)));
     app.get("/api/cases/:caseId/documents/:documentId/protected-text", (req, res) => withRestoredDocument(req, res, "ANALYZE", async ({ documentId }) => {
@@ -4692,6 +4697,7 @@ export function createLexHttpApp(options) {
             "image/png",
             "image/webp",
             "image/tiff",
+            "image/heic",
             "text/plain",
             "text/markdown",
             "text/csv",
@@ -7084,10 +7090,10 @@ export function createLexHttpApp(options) {
                 updatedAt: Date.now(),
                 steps: new ExecutionSteps()
             });
-            request.onStep = (phase, detail) => {
+            request.onStep = (phase, detail, options) => {
                 const entry = executionDrafts.get(executionId);
                 if (entry && entry.owner === owner) {
-                    entry.steps.report(phase, detail);
+                    entry.steps.report(phase, detail, options);
                     entry.updatedAt = Date.now();
                 }
             };
@@ -7108,9 +7114,10 @@ export function createLexHttpApp(options) {
         const observeTurn = res.locals.lexTurnObserver;
         if (observeTurn) {
             const reportStep = request.onStep;
-            request.onStep = (phase, detail) => {
-                observeTurn(phase, request.primarySkill);
-                reportStep?.(phase, detail);
+            request.onStep = (phase, detail, options) => {
+                if (options?.advance !== false)
+                    observeTurn(phase, request.primarySkill);
+                reportStep?.(phase, detail, options);
             };
         }
         // A part of a long letter asked for in a case ("Popraw część 3 z 3."): legal work of that
@@ -7594,7 +7601,7 @@ export function createLexHttpApp(options) {
                     ((auth) => (auth && auth.user.accountKind !== "INDIVIDUAL" ? "PROFESSIONAL" : "INDIVIDUAL"))(res.locals.lexAuth));
                     request.mode = decision.mode;
                     request.modeDecision = decision;
-                    request.onStep?.("ROUTING", `tryb ${decision.mode} (${decision.decision.toLowerCase().replaceAll("_", " ")})`);
+                    request.onStep?.("ROUTING", `tryb ${decision.mode} (${decision.decision.toLowerCase().replaceAll("_", " ")})`, { advance: false });
                 }
             }
             // The excerpts above are cut to the window; with case search on, the

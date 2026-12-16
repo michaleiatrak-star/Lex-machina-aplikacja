@@ -42,7 +42,8 @@ const EXTENSION: Record<
   "image/jpeg": ".jpg",
   "image/png": ".png",
   "image/webp": ".webp",
-  "image/tiff": ".tiff"
+  "image/tiff": ".tiff",
+  "image/heic": ".heic"
 };
 
 export class LocalPaddleImageOcrEngine

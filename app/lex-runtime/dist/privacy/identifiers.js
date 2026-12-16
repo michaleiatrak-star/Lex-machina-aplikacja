@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 /**
  * Deterministic detectors for identification numbers. Every number with a
  * checksum is validated, so ordinary numbers (amounts, case numbers, article
@@ -128,6 +129,17 @@ const DATE = `(?:\\d{1,2}[.\\-/]\\d{1,2}[.\\-/](?:19|20)\\d{2}|\\d{1,2}\\s+(?:${
 // A town of one to three capitalised words: "Tarnowie", "Nowym Sączu", "Kędzierzynie-Koźlu",
 // "Nowym Mieście nad Wartą".
 const TOWN = `\\p{Lu}[\\p{L}-]+(?:\\s+(?:(?:nad|pod)\\s+)?\\p{Lu}[\\p{L}-]+){0,2}`;
+// GPS: a latitude and a longitude within range, with at least four decimals (a position to a few
+// metres; "1.5, 2.5" is no position) or written with degrees.
+function validCoordinates(value) {
+    const numbers = [...value.matchAll(/-?\d+(?:[.,]\d+)?/gu)].map((match) => Number(match[0].replace(",", ".")));
+    if (numbers.length < 2)
+        return false;
+    if (/°/u.test(value))
+        return true;
+    const [lat, lon] = numbers;
+    return Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
+}
 const DETECTORS = [
     { kind: "PESEL", regex: /(?<![\d-])\d{11}(?![\d-])/g, validate: validPesel },
     // Digits split by spaces or hyphens: "850 101 12345", "85 01 01 12345", a form
@@ -225,6 +237,39 @@ const DETECTORS = [
     {
         kind: "VEHICLE_PLATE",
         regex: /(?:nr\.?\s+rej\.?|numer(?:ze|u)?\s+rejestracyjn\w*|tablic\w*\s+rejestracyjn\w*)\s*:?\s*([A-Z]{1,3}\s?[0-9A-Z]{4,5})(?![\w])/giu,
+        group: 1
+    },
+    // Network addresses: IPv4 (each octet 0-255), IPv6 (checked by node:net, so "12:30:45" is no
+    // address) and MAC ("00:1A:2B:3C:4D:5E", "00-1a-2b-3c-4d-5e", "001a.2b3c.4d5e").
+    { kind: "NETWORK_ID", regex: /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)/g },
+    { kind: "NETWORK_ID", regex: /(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/giu, validate: (value) => isIP(value) === 6 },
+    { kind: "NETWORK_ID", regex: /(?<![\w:-])[0-9a-f]{2}([:-])[0-9a-f]{2}(?:\1[0-9a-f]{2}){4}(?![\w:-])/giu },
+    { kind: "NETWORK_ID", regex: /(?<![\w.])[0-9a-f]{4}\.[0-9a-f]{4}\.[0-9a-f]{4}(?![\w.])/giu, validate: (value) => /[a-f]/iu.test(value) },
+    // GPS coordinates: "50.06465, 19.94498", "50.0647° N, 19.9450° E", "50°03'53.0\"N 19°56'42.0\"E".
+    {
+        kind: "GEO_POSITION",
+        regex: /(?<![\d.])-?\d{1,2}\.\d{4,}\s*°?\s*[NS]?\s*[,;]\s*-?\d{1,3}\.\d{4,}\s*°?\s*[EW]?(?!\d|\.\d)/gu,
+        validate: validCoordinates
+    },
+    {
+        kind: "GEO_POSITION",
+        regex: /\d{1,2}\s*°\s*\d{1,2}\s*['′]\s*(?:\d{1,2}(?:[.,]\d+)?\s*(?:"|″|'')\s*)?[NS]\s*,?\s*\d{1,3}\s*°\s*\d{1,2}\s*['′]\s*(?:\d{1,2}(?:[.,]\d+)?\s*(?:"|″|'')\s*)?[EW]/gu,
+        validate: validCoordinates
+    },
+    // Secrets: keys of the common services by their prefix, a JWT, and any value after a key,
+    // token or password label.
+    {
+        kind: "SECRET",
+        regex: /(?<![\w-])(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|(?:ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|glpat-[A-Za-z0-9_-]{20,}|xox[abprs]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,})(?![\w-])/g
+    },
+    {
+        kind: "SECRET",
+        regex: /\b(?:api[\s_-]?key|klucz(?:a|em)?\s+API|access[\s_-]?token|token(?:u|em)?(?:\s+dostępu)?|secret|client[\s_-]?secret)\s*[:=]\s*["']?([A-Za-z0-9_\-./+=]{16,})/giu,
+        group: 1
+    },
+    {
+        kind: "SECRET",
+        regex: /\b(?:hasło|hasła|hasłem|password|passwd|pwd|PIN)\s*(?:do\s+\S+\s*)?[:=]\s*["']?(\S{4,}?)["']?(?=[\s,;)]|$)/giu,
         group: 1
     },
     {

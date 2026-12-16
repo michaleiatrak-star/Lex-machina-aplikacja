@@ -4,6 +4,7 @@ import { degradedRecognizers } from "./gazetteer-ner.js";
 import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
 import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
+import { detectForeignAddresses } from "./foreign-addresses.js";
 import { detectFirmNames, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
 import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
@@ -34,6 +35,10 @@ export type PiiKind =
   | "VEHICLE_PLATE"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
+  // An IP or MAC address, GPS coordinates, an API key, token or password (Poufnik detects them too).
+  | "NETWORK_ID"
+  | "GEO_POSITION"
+  | "SECRET"
   // Token label of a firm only ([PII:FIRM:0001]); its entries keep the kind PERSON.
   | "FIRM"
   | "CUSTOM";
@@ -140,7 +145,7 @@ function calmEntity(entity: PersonEntity): PersonEntity {
 // Persons and addresses with a paradigm: one token per canonical entity.
 const ENTITY_KINDS = new Set<PiiKind>(["PERSON", "ADDRESS"]);
 // Numbers that identify a person or a firm wherever they appear (no context word needed).
-const IDENTIFIER_KINDS = new Set<PiiKind>(["PESEL", "NIP", "REGON", "KRS", "IBAN", "ID_CARD", "PASSPORT", "PAYMENT_CARD", "EMAIL", "PHONE", "BAR_NUMBER", "LAND_REGISTRY"]);
+const IDENTIFIER_KINDS = new Set<PiiKind>(["PESEL", "NIP", "REGON", "KRS", "IBAN", "ID_CARD", "PASSPORT", "PAYMENT_CARD", "EMAIL", "PHONE", "BAR_NUMBER", "LAND_REGISTRY", "NETWORK_ID", "GEO_POSITION", "SECRET"]);
 
 // The role before a name tells a foreign name's gender, which the morphology can only guess
 // ("Powódka Juneyoung Park" is a woman: her name is not declined; 2026-12-15 test).
@@ -320,6 +325,7 @@ export type PseudonymizationResult = {
 const PRIORITY: Record<PiiKind, number> = {
   PESEL: 100,
   PAYMENT_CARD: 99,
+  SECRET: 99,
   ID_CARD: 98,
   PASSPORT: 97,
   LAND_REGISTRY: 96,
@@ -328,6 +334,8 @@ const PRIORITY: Record<PiiKind, number> = {
   IBAN: 85,
   EMAIL: 80,
   PHONE: 70,
+  NETWORK_ID: 69,
+  GEO_POSITION: 68,
   // A structural address wins over a name inside it ("ul. Jana Kowalskiego 5").
   ADDRESS: 65,
   PERSON: 60,
@@ -1108,6 +1116,8 @@ export class LocalPolishPseudonymizer {
     const autoSpans: PiiSpan[] = detectIdentifiers(text);
     // Street addresses by structure, also when the local gazetteer worker is unavailable.
     autoSpans.push(...detectStreetAddresses(text));
+    // Addresses of other countries: a foreign postal code before a locality of the EU base.
+    autoSpans.push(...detectForeignAddresses(text));
     // Private firms ([FIRMA]): a name before a legal form or after a business prefix,
     // and its later mentions; one organization token per name.
     const firms = detectFirmNames(text);

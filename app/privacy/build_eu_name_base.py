@@ -33,11 +33,11 @@ REPORT: list[dict] = []
 PARTICLES = {"de", "del", "la", "las", "los", "y", "da", "das", "do", "dos", "di", "van", "von", "der", "den", "le", "du"}
 
 
-def fetch(url: str, name: str, data: bytes | None = None, timeout: int = 300) -> bytes:
+def fetch(url: str, name: str, data: bytes | None = None, timeout: int = 300, agent: dict | None = None) -> bytes:
     path = CACHE / name
     if path.exists() and path.stat().st_size > 0:
         return path.read_bytes()
-    request = urllib.request.Request(url, data=data, headers={**UA, **({"Content-Type": "application/json"} if data else {})})
+    request = urllib.request.Request(url, data=data, headers={**(UA if agent is None else agent), **({"Content-Type": "application/json"} if data else {})})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -277,9 +277,10 @@ def ireland_given() -> None:
 # --- Finland, Denmark, Hungary, Belgium, Czechia: hosts some networks refuse ----
 @source("FI", "imiona (pierwsze, z płcią) i nazwiska (DVV, rejestr ludności)", "https://avoindata.suomi.fi/data/en/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a", "CC BY 4.0")
 def finland() -> None:
+    # The portal answers 403 to an unknown User-Agent and redirects the plain urllib one to the file.
     import pandas as pd
     for index, resource in enumerate(("08c89936-a230-42e9-a9fc-288632e234f5", "26c2d0fc-c27d-4c8a-b646-95155f9b6e59")):
-        body = fetch(f"https://avoindata.suomi.fi/data/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a/resource/{resource}/download", f"fi/{index}.xlsx")
+        body = fetch(f"https://avoindata.suomi.fi/data/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a/resource/{resource}/download", f"fi/{index}.xlsx", agent={})
         for sheet, frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).items():
             label = sheet.lower()
             rows = name_count_rows(frame)
@@ -315,25 +316,100 @@ def denmark() -> None:
                     add_surname(name, count)
 
 
-@source("HU", "nazwiska (Belügyminisztérium, 2020)", "https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx", "Dane publiczne (közérdekű adat)")
+# Hungary: the Ministry of the Interior moved its statistics from nyilvantarto.hu (now a stub with an
+# incomplete certificate chain) to kormany.hu; each file is the top 100 as of 1 January 2026.
+HU_FILES = "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok"
+
+
+@source("HU", "nazwiska, 100 najczęstszych (Belügyminisztérium, 1.01.2026)", HU_FILES, "Dane publiczne (közérdekű adat)")
 def hungary_surnames() -> None:
-    body = fetch("https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx", "hu/csaladnev.xlsx")
+    body = fetch("https://cdn.kormany.hu/uploads/document/a/ab/abb/abb23fee88bca655a7148ed448b50298bb0e5fa6.xlsx", "hu/csalnev2026.xlsx")
     for frame in table(body).values():
         for name, count in name_count_rows(frame):
             add_surname(name, count)
 
 
-@source("HU", "imiona noworodków z płcią (Belügyminisztérium, 2022)", "https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx", "Dane publiczne (közérdekű adat)")
-def hungary_given() -> None:
+def hungary_halves(body: bytes) -> None:
+    """Men in columns 1-3, women in 6-8: name, as first given name, as second given name."""
     import pandas as pd
-    body = fetch("https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx", "hu/utonev.xlsx")
-    for sheet, frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).items():
-        flat = " ".join(str(x) for x in frame.head(5).values.ravel()).lower() + " " + sheet.lower()
-        sex = "m" if re.search(r"fiú|férfi", flat) else "f" if re.search(r"lány|női|nő", flat) else None
-        if sex:
-            for name, count in name_count_rows(frame):
-                add_given(name, sex, count)
+    for frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).values():
+        for row in frame.values.tolist():
+            for name_column, sex in ((1, "m"), (6, "f")):
+                if len(row) <= name_column + 2:
+                    continue
+                name, first, second = row[name_column], row[name_column + 1], row[name_column + 2]
+                counts = [c for c in (first, second) if isinstance(c, (int, float)) and c == c]
+                if isinstance(name, str) and counts:
+                    add_given(name, sex, int(sum(counts)))
 
+
+@source("HU", "imiona z płcią: ludność i urodzeni w 2025, po 100 najczęstszych (Belügyminisztérium, 1.01.2026)", HU_FILES, "Dane publiczne (közérdekű adat)")
+def hungary_given() -> None:
+    hungary_halves(fetch("https://cdn.kormany.hu/uploads/document/3/32/322/3222d7d872357b8e86e19012582062708af44955.xlsx", "hu/utonevek2026.xlsx"))
+    hungary_halves(fetch("https://cdn.kormany.hu/uploads/document/c/cf/cf4/cf4316e4063d00f1dffb83c5e61b6cea1cd5954e.xlsx", "hu/ujszulott2026.xlsx"))
+
+
+# Germany has no national list; Munich publishes the given names of its newborns with sex each year.
+@source("DE", "imiona noworodków z płcią (München, 2017–2025)", "https://opendata.muenchen.de/dataset/vornamen-von-neugeborenen", "Datenlizenz Deutschland – Namensnennung 2.0")
+def germany_munich_given() -> None:
+    package = json.loads(fetch("https://opendata.muenchen.de/api/3/action/package_show?id=99ad40ec-9d7b-4a2e-87eb-9bac783fb57a", "de/muenchen.json"))
+    for resource in package["result"]["resources"]:
+        if str(resource.get("format", "")).lower() != "csv":
+            continue
+        body = fetch(resource["url"], f"de/muenchen-{resource['id']}.csv")
+        text = body.decode("utf-8-sig", errors="replace")
+        dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t")
+        for row in csv.DictReader(io.StringIO(text), dialect=dialect):
+            row = {str(k).strip().lower(): v for k, v in row.items() if k}
+            sex = str(row.get("geschlecht", "")).strip().lower()[:1]
+            count = str(row.get("anzahl", "")).strip()
+            if sex in ("m", "w") and count.isdigit():
+                add_given(row.get("vorname", ""), "m" if sex == "m" else "f", int(count))
+
+
+
+WIKIDATA_PAIRS: set[tuple[str, str]] = set()
+
+@source("LU", "100 najczęściej nadawanych imion z płcią (RNPP, 2020)", "https://data.public.lu/fr/datasets/prenoms-les-plus-donnes-au-luxembourg/", "CC0 1.0")
+def luxembourg() -> None:
+    # A ranking without counts: each name weighs 1, like a Wikidata name (WIKIDATA_PAIRS keeps it per country).
+    import csv
+    body = fetch("https://download.data.public.lu/resources/prenoms-les-plus-donnes-au-luxembourg/20201014-124908/rnrpp-prenoms-les-plus-utilises-2020.csv", "lu/prenoms-2020.csv")
+    for row in csv.DictReader(io.StringIO(body.decode("latin-1"))):
+        sex = row.get("SEXE", "").strip().upper()
+        if sex in ("M", "F") and row.get("PRENOM"):
+            add_given(row["PRENOM"], sex.lower(), 1, split=False)
+            WIKIDATA_PAIRS.add((clean(row["PRENOM"]), "LU"))
+
+# Wikidata (CC0): given names with their sex (male or female given name) and language, for the
+# countries whose registers publish no name statistics or block automated downloads. No counts,
+# so each name weighs 1: enough to give the country's sex to a name, not to outweigh a register.
+WIKIDATA_LANGUAGES = {"CZ": ("Q9056", "cs"), "LT": ("Q9083", "lt"), "BG": ("Q7918", "bg"), "NL": ("Q7411", "nl"),
+                      "IT": ("Q652", "it"), "SK": ("Q9058", "sk"), "HR": ("Q6654", "hr"), "RO": ("Q7913", "ro"),
+                      "PT": ("Q5146", "pt"), "DK": ("Q9035", "da")}
+
+
+
+def wikidata_given(country: str) -> None:
+    item, code = WIKIDATA_LANGUAGES[country]
+    query = f"""SELECT ?cls ?native ?label WHERE {{
+  VALUES ?cls {{ wd:Q12308941 wd:Q11879590 }}
+  ?x wdt:P31 ?cls ; wdt:P407 wd:{item} .
+  OPTIONAL {{ ?x wdt:P1705 ?native . }}
+  OPTIONAL {{ ?x rdfs:label ?label . FILTER(LANG(?label) = "{code}") }}
+}}"""
+    body = fetch("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": query, "format": "json"}), f"wikidata/{country}.json")
+    for row in json.loads(body)["results"]["bindings"]:
+        name = (row.get("native") or row.get("label") or {}).get("value", "")
+        sex = "m" if row["cls"]["value"].endswith("Q12308941") else "f"
+        if name and not re.search(r"[(\d]", name):
+            add_given(name, sex, 1, split=False)
+            WIKIDATA_PAIRS.add((clean(name), country))
+
+
+for _country in WIKIDATA_LANGUAGES:
+    source(_country, "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)", "https://query.wikidata.org/", "CC0 1.0")(
+        lambda country=_country: wikidata_given(country))
 
 def estonia() -> None:
     """Estonia publishes the names of its population register without sex and without telling
@@ -447,10 +523,109 @@ OUTSIDE_EU = ("UA BY RU MD GE AM AZ KZ UZ TR GB NO CH IS RS BA ME MK AL US CA IL
               "AE SA IR IQ SY AF PK BD BR AR MX AU").split()
 
 
+# Official municipality registers, the counterparts of TERYT that publish an open file: every
+# municipality, also the ones under 500 inhabitants that GeoNames cities500 leaves out.
+OFFICIAL_MUNICIPALITIES = {
+    "FR": ("INSEE, Code officiel géographique 2025 (communes)", "https://www.insee.fr/fr/statistiques/fichier/8377162/v_commune_2025.csv", "Licence Ouverte / Open Licence 2.0"),
+    "IT": ("ISTAT, Elenco dei comuni italiani", "https://www.istat.it/storage/codici-unita-amministrative/Elenco-comuni-italiani.csv", "CC BY 4.0"),
+    "DE": ("Destatis, Gemeindeverzeichnis-Informationssystem GV-ISys (Gemeinden)", "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV4QAktuell.xlsx?__blob=publicationFile", "Datenlizenz Deutschland – Namensnennung 2.0"),
+    "AT": ("Statistik Austria, Gemeindeliste", "https://www.statistik.at/verzeichnis/reglisten/gemliste_knz.csv", "CC BY 4.0"),
+    "ES": ("INE, Relación de municipios y sus códigos", "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx", "INE, uso libre con cita de la fuente"),
+    "CZ": ("ČSÚ, číselník obcí (CISOB 43)", "https://apl.czso.cz/iSMS/do_cis_export?kodcis=43&typdat=0&cisjaz=203&format=2&separator=%2C", "ČSÚ, otevřená data s uvedením zdroje"),
+    "NL": ("Kadaster, Basisregistratie Adressen en Gebouwen (woonplaatsen, PDOK)", "https://service.pdok.nl/lv/bag/wfs/v2_0?service=WFS&version=2.0.0&request=GetFeature&typeNames=bag:woonplaats&outputFormat=application/json&propertyName=woonplaats", "CC0 1.0"),
+    "DK": ("Danmarks Statistik, BY1 (byområder)", "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON", "CC BY 4.0"),
+    "EE": ("Maa- ja Ruumiamet, EHAK asustusüksused", "https://s3.pilw.io/rp-kemit-kataster/EHAK/asustusyksus_shp.zip", "Maa- ja Ruumiamet: avaandmed, viidates Maa- ja Ruumiametile"),
+}
+
+
+def official_municipalities(country: str) -> list[tuple[str, int]]:
+    """(name, inhabitants or 0) of every municipality in the official register of `country`."""
+    import csv
+    _what, url, _licence = OFFICIAL_MUNICIPALITIES[country]
+    found: list[tuple[str, int]] = []
+    if country == "NL":
+        start = 0
+        while True:
+            page = json.loads(fetch(f"{url}&count=1000&startIndex={start}", f"official/NL-{start}.json"))
+            names = [feature["properties"]["woonplaats"] for feature in page.get("features", [])]
+            found += [(name, 0) for name in names]
+            if len(names) < 1000:
+                return found
+            start += 1000
+    if country == "EE":
+        # Settlement units in the shapefile's attribute table (dBASE, cp1257): "Andineeme küla".
+        import struct
+
+        with zipfile.ZipFile(io.BytesIO(fetch(url, "official/EE.zip"))) as archive:
+            data = archive.read("asustusyksus.dbf")
+        records, header, size = struct.unpack("<IHH", data[4:12])
+        fields, at = [], 32
+        while data[at] != 0x0D:
+            fields.append((data[at:at + 11].split(b"\0")[0].decode("ascii"), data[at + 16]))
+            at += 32
+        for index in range(records):
+            row, offset = data[header + index * size + 1:header + (index + 1) * size], 0
+            values = {}
+            for name, length in fields:
+                values[name] = row[offset:offset + length].decode("cp1257").strip()
+                offset += length
+            name = re.sub(r"\s+(küla|alevik|alev|linn|vallasisene linn)$", "", values["ANIMI"])
+            found.append((name, 0))
+        return found
+    body = fetch(url, f"official/{country}" + (".xlsx" if url.split("?")[0].endswith(".xlsx") else (".json" if country == "DK" else ".csv")))
+    if country == "CZ":
+        for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
+            found.append((row["text"], 0))
+    elif country == "DK":
+        variable = next(v for v in json.loads(body)["variables"] if v["id"] == "BYER")
+        for value in variable["values"]:
+            # "101-01100 København (del af Hovedstadsområdet)" -> "København"; rural districts,
+            # municipalities and regions are no locality.
+            name = re.sub(r"^[\d-]+\s+", "", value["text"])
+            name = re.sub(r"\s*\(.*\)$", "", name).strip()
+            if name and not re.search(r"Landdistrikter|Kommune|område|Uden fast|Region", name):
+                found.append((name, 0))
+    elif country == "FR":
+        for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
+            if row["TYPECOM"] == "COM":
+                found.append((row["LIBELLE"], 0))
+    elif country == "IT":
+        rows = list(csv.reader(io.StringIO(body.decode("latin-1")), delimiter=";"))
+        for row in rows[1:]:
+            if len(row) > 7:
+                found += [(row[6], 0)] + [(name, 0) for name in row[7].split("/") if name.strip()]
+    elif country == "AT":
+        for row in csv.reader(io.StringIO(body.decode("utf-8-sig", "replace")), delimiter=";"):
+            if len(row) > 1 and row[0].isdigit():
+                found.append((row[1], 0))
+    else:
+        import openpyxl
+        book = openpyxl.load_workbook(io.BytesIO(body), read_only=True)
+        if country == "DE":
+            for row in book[book.sheetnames[1]].iter_rows(values_only=True):
+                if row[0] == "60" and row[7]:
+                    found.append((str(row[7]).split(",")[0], int(row[9] or 0) if str(row[9] or "").isdigit() else 0))
+        else:
+            for row in book[book.sheetnames[0]].iter_rows(min_row=3, values_only=True):
+                for name in str(row[4] or "").split("/"):
+                    # "Coruña, A" -> "A Coruña"
+                    head, _, article = name.partition(", ")
+                    found.append((f"{article} {head}" if article else name, 0))
+    return [(name, people) for name, people in found if name.strip()]
+
+
+NATIVE_LANGUAGES = {
+    "AT": ("de",), "BE": ("nl", "fr", "de"), "HR": ("hr",), "CY": ("el", "tr"), "CZ": ("cs",), "DK": ("da",), "EE": ("et",),
+    "FI": ("fi", "sv"), "FR": ("fr",), "DE": ("de",), "GR": ("el",), "HU": ("hu",), "IE": ("ga", "en"), "IT": ("it",),
+    "LV": ("lv",), "LT": ("lt",), "LU": ("lb", "fr", "de"), "MT": ("mt", "en"), "NL": ("nl",), "PT": ("pt",), "RO": ("ro",),
+    "SK": ("sk",), "SI": ("sl",), "ES": ("es", "ca", "gl", "eu"), "SE": ("sv",), "BG": ("bg",),
+}
+
+
 def build_localities() -> None:
     """Populated places of the other EU countries (GeoNames cities500: over 500 inhabitants or
     a seat of an administrative unit), with their Polish names (Monachium, Akwizgran)."""
-    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500) i główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "licence": "CC BY 4.0 (GeoNames)"}
+    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK, EE) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
     try:
         places: dict[str, list] = {}
         with zipfile.ZipFile(io.BytesIO(fetch("https://download.geonames.org/export/dump/cities500.zip", "geo/cities500.zip"))) as archive:
@@ -468,7 +643,7 @@ def build_localities() -> None:
                     old = places.get(key)
                     if not old or old[1] < population:
                         places[key] = [country, population]
-        polish = 0
+        polish = native = 0
         for country in EU:
             if country == "PL":
                 continue
@@ -476,6 +651,13 @@ def build_localities() -> None:
                 member = next(m for m in archive.namelist() if m.endswith(f"{country}.txt"))
                 for line in archive.read(member).decode("utf-8").splitlines():
                     f = line.split("\t")
+                    # The native name too ("Praha", "Roma"): GeoNames often keeps the English one.
+                    if len(f) > 3 and f[1] in ids and f[2] in NATIVE_LANGUAGES.get(country, ()) and f[2] != "pl":
+                        key = clean(f[3])
+                        if len(key) >= 3 and not re.search(r"[\u0370-\u03ff\u0400-\u04ff]", key) and (key not in places or places[key][1] < ids[f[1]][1]):
+                            places[key] = list(ids[f[1]])
+                            native += 1
+                        continue
                     if len(f) > 3 and f[2] == "pl" and f[1] in ids:
                         key = clean(f[3])
                         country_code, population = ids[f[1]]
@@ -509,10 +691,34 @@ def build_localities() -> None:
                         if len(key) >= 3 and (key not in places or places[key][1] < population):
                             places[key] = [country_code, population]
                             polish += 1
+        # Official registers fill in the small municipalities. A name that is also a Polish
+        # locality (TERYT) is left out unless the foreign place is a city of 100 000 or more
+        # (Berlin, Kolonia): "zamieszkały w Lipnie" must not make a person Czech.
+        import unicodedata
+
+        def folded(name: str) -> str:
+            return "".join(c for c in unicodedata.normalize("NFKD", name.replace("ł", "l")) if not unicodedata.combining(c))
+
+        polish_places = {line.split("\t", 1)[0] for line in (Path(__file__).parent / "localities_teryt.tsv").read_text(encoding="utf-8").splitlines()}
+        for key in [k for k, (_c, people) in places.items() if people < 100000 and folded(k) in polish_places]:
+            del places[key]
+        official: dict[str, int] = {}
+        for country in OFFICIAL_MUNICIPALITIES:
+            added = 0
+            for name, people in official_municipalities(country):
+                key = clean(name)
+                if len(key) < 3 or folded(key) in polish_places:
+                    continue
+                if key not in places:
+                    places[key] = [country, people]
+                    added += 1
+                elif places[key][0] == country and places[key][1] < people:
+                    places[key][1] = people
+            official[country] = added
         with open(OUT / "localities_eu.tsv", "w", encoding="utf-8", newline="\n") as out:
             for key in sorted(places, key=lambda n: n.encode("utf-8")):
                 out.write(f"{key}\t{places[key][0]}\t{places[key][1]}\n")
-        entry.update(places=len(places), polish_names=polish)
+        entry.update(places=len(places), polish_names=polish, native_names=native, official_registers=official)
     except Exception as error:  # noqa: BLE001
         entry["error"] = f"{type(error).__name__}: {error}"[:300]
     REPORT.append(entry)
@@ -533,9 +739,10 @@ def main() -> None:
             out.write(f"{name}\t{men}\t{women}\n")
     with open(OUT / "given_names_eu_by_country.tsv", "w", encoding="utf-8", newline="\n") as out:
         # Key "name:cc", byte-sorted: searched like the other bases (surname_base.SurnameBase).
-        # Rwanda counts persons one by one (Wikidata), so a single bearer is kept there.
+        # Rwanda counts persons one by one (Wikidata), so a single bearer is kept there; a Wikidata
+        # given name has no count and is kept for its language's country.
         rows = {f"{name}:{country.lower()}": counts for (name, country), counts in GIVEN_BY_COUNTRY.items()
-                if sum(counts) >= (1 if country == "RW" else 5)}
+                if sum(counts) >= (1 if country == "RW" or (name, country) in WIKIDATA_PAIRS else 5)}
         for key in sorted(rows, key=lambda k: k.encode("utf-8")):
             men, women = rows[key]
             out.write(f"{key}\t{men}\t{women}\n")

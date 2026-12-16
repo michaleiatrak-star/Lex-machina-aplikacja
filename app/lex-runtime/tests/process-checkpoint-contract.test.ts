@@ -42,6 +42,8 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     expect(evaluateCheckpointOutput("CP-PRE-W2", "[CP-PRE-W2] GATE-STOP").missing).toContain("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
     const w2 = evaluateCheckpointOutput("CP-ATAK", "[CP-ATAK] RAPORT D\nart. 471 KC (Dz. U. 2024 poz. 1061); wyrok SN z 1.01.2020, sygn. II CSK 123/19");
     expect(w2.missing).toEqual(["W2_IZOLACJA_DZ.U.", "W2_IZOLACJA_SYGNATURA_ORZECZENIA"]);
+    // The application's own verification markers are not the draft citing Dz.U. (D16).
+    expect(evaluateCheckpointOutput("CP-ATAK", "[CP-ATAK] RAPORT D\nart. 248 § 1 KPC ⚠️[WERYFIKACJA W3] ✅ [VER: Dz.U. 2026 poz. 468, s. 55, 2026-11-19, ŹRÓDŁO: RAG (kopia t.j. z ELI)]").missing).toEqual([]);
     const peer = evaluateCheckpointOutput("CP-PEER", "[CP-PEER]\nSTATUS PISMA: ✅ FINAL — GOTOWE\nREJESTR KROKÓW\n[CP-1d] ⚠️ POMINIĘTY");
     expect(peer.missing).toEqual(["ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH", "ST-FINAL_INFORMACJA_WARUNKOWA"]);
   });
