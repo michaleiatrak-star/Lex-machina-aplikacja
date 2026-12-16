@@ -142,6 +142,7 @@ const DOCUMENT_MEDIA_TYPES = new Set([
     "image/png",
     "image/webp",
     "image/tiff",
+    "image/heic",
     "text/plain",
     "text/markdown",
     "text/csv",
@@ -162,7 +163,8 @@ function isImageDocumentMediaType(value) {
         "image/jpeg",
         "image/png",
         "image/webp",
-        "image/tiff"
+        "image/tiff",
+        "image/heic"
     ].includes(value);
 }
 async function ingestDocumentMedia(service, data, mediaType, security) {
@@ -4695,6 +4697,7 @@ export function createLexHttpApp(options) {
             "image/png",
             "image/webp",
             "image/tiff",
+            "image/heic",
             "text/plain",
             "text/markdown",
             "text/csv",

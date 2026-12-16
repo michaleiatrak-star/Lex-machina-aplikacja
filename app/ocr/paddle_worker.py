@@ -11,6 +11,13 @@ from pathlib import Path
 import fitz
 import numpy as np
 from PIL import Image
+
+try:  # HEIC photos (iPhone); without the package such a file fails with a named error.
+    from pillow_heif import register_heif_opener
+
+    register_heif_opener()
+except ImportError:  # pragma: no cover - the installers ship pillow-heif
+    pass
 from paddleocr import PaddleOCR
 
 

@@ -8,3 +8,4 @@ pymupdf>=1.26,<2
 numpy>=1.26,<3
 
 Pillow>=10,<13
+pillow-heif>=1.9,<2

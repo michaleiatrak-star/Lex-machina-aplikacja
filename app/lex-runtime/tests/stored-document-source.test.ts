@@ -37,3 +37,16 @@ describe("stored document processing media", () => {
     expect(hasStoredDocumentSignature(Buffer.from([0x41, 0x00, 0x42]), "text/plain")).toBe(false);
   });
 });
+
+describe("HEIC photos (iPhone)", () => {
+  const header = (brand: string) => Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from(`ftyp${brand}`, "ascii"), Buffer.alloc(12)]);
+
+  it("is a stored image type, checked by its ftyp box", () => {
+    expect(storedDocumentMediaType("image/heic")).toBe("image/heic");
+    expect(hasStoredDocumentSignature(header("heic"), "image/heic")).toBe(true);
+    expect(hasStoredDocumentSignature(header("mif1"), "image/heic")).toBe(true);
+    // An MP4 has an ftyp box too, with another brand.
+    expect(hasStoredDocumentSignature(header("isom"), "image/heic")).toBe(false);
+    expect(hasStoredDocumentSignature(Buffer.from([0xff, 0xd8, 0xff, 0xe0]), "image/heic")).toBe(false);
+  });
+});

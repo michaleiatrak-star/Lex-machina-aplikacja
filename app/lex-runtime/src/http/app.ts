@@ -368,6 +368,7 @@ const DOCUMENT_MEDIA_TYPES =
     "image/png",
     "image/webp",
     "image/tiff",
+    "image/heic",
     "text/plain",
     "text/markdown",
     "text/csv",
@@ -400,7 +401,8 @@ function isImageDocumentMediaType(
     "image/jpeg",
     "image/png",
     "image/webp",
-    "image/tiff"
+    "image/tiff",
+    "image/heic"
   ].includes(value);
 }
 
@@ -7344,6 +7346,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       "image/png",
       "image/webp",
       "image/tiff",
+      "image/heic",
       "text/plain",
       "text/markdown",
       "text/csv",
