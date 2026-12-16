@@ -125,9 +125,11 @@ export async function fallbackDomains(
  * and the acts each domain holds (MAPA-AKTOW). Measured blind on 657 test questions, 190 of them
  * borderline: the router 66.8% on those (83.4% overall), a model with the descriptions 79.5% (87.1%),
  * with the act maps 85.3% (88.7%; dr-16 60% -> 78%, the weakest). The maps travel with the
- * jurisdiction's own domains, so no module moves between domains.
+ * jurisdiction's own domains, so no module moves between domains. 2026-12-16 (routing-dr-50.json,
+ * arbiter with all domains and the rules): margin 0.2 asks in 299 of 800, 94.6%; 0.3 asks in 372,
+ * 95.5% (9 corrected, 2 broken); 0.4 asks in 439, 96.1%. 0.3 keeps the extra calls to 9% of turns.
  */
-export const BORDERLINE_MARGIN = 0.2;
+export const BORDERLINE_MARGIN = 0.3;
 
 /**
  * Up to three candidates when the vote is borderline or names another first domain than the rules,

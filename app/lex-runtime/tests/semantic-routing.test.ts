@@ -126,8 +126,8 @@ describe("domain routing by meaning", () => {
   }, 60_000);
 
   // 2026-12-16: 50 questions per domain written from the domain descriptions and act maps only.
-  // Router alone 84.1% (alt counted); the arbiter is asked in 299, the right domain is among the
-  // three candidates in 278. Blind arbiter on those: candidates only 93.1%, all domains + rules 94.6%.
+  // Router alone 84.1% (alt counted). At margin 0.2 the arbiter was asked in 299 (right domain among
+  // the candidates in 278): candidates only 93.1%, all domains + rules 94.6%; at 0.3 in 372, 95.5%.
   it("routes the 50-per-domain test and gives the arbiter the right domain among its candidates", () => {
     const router = new TurnRouter(CORPUS);
     const cases = (JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/routing-dr-50.json"), "utf8")) as { cases: Array<{ q: string; dr: string; alt: string[]; vec: string }> }).cases;
