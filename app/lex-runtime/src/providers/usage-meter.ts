@@ -12,6 +12,52 @@ export type ModelUsage = {
   unmeteredCalls: number;
 };
 
+// One record per call (measurement for optimization): where it was made, how long it took,
+// how big the prompt was and what it cost. Kept beside the turn's totals.
+const callRecords = new WeakMap<ModelUsage, ModelCallRecord[]>();
+
+export function modelCallRecords(usage: ModelUsage): readonly ModelCallRecord[] {
+  return callRecords.get(usage) ?? [];
+}
+
+export type ModelCallRecord = {
+  // The first frame outside providers/ (file:line of the caller).
+  site: string;
+  model: string;
+  ms: number;
+  systemChars: number;
+  messageChars: number;
+  tools: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+  failed?: boolean;
+};
+
+/** file:line of the first stack frame outside the provider layer. */
+export function callSite(stack: string | undefined): string {
+  for (const line of (stack ?? "").split("\n").slice(1)) {
+    const match = /\(?([^()\s]+\.(?:ts|js)):(\d+):\d+\)?\s*$/u.exec(line.trim());
+    if (!match) continue;
+    const file = match[1]!.replace(/^file:\/\//u, "");
+    if (/[\\/]providers[\\/]/u.test(file) || /node_modules|node:/u.test(file)) continue;
+    return `${file.split(/[\\/]/u).pop()}:${match[2]}`;
+  }
+  return "unknown";
+}
+
+export function recordModelCall(record: ModelCallRecord): void {
+  const usage = scope.getStore();
+  if (!usage) return;
+  const records = callRecords.get(usage) ?? [];
+  records.push(record);
+  callRecords.set(usage, records);
+  if (process.env.LEX_MODEL_CALL_LOG === "1") {
+    process.stderr.write(`MODEL_CALL:${JSON.stringify(record)}\n`);
+  }
+}
+
 const scope = new AsyncLocalStorage<ModelUsage>();
 
 export async function meterUsage<T>(work: () => Promise<T>): Promise<{ result: T; usage: ModelUsage }> {
