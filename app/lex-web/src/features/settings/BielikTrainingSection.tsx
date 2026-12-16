@@ -27,7 +27,7 @@ import {
   type BielikTrainingStatus
 } from "../../api.js";
 import { InlineEdit } from "../documents/InlineEdit";
-import { shownScope, trainingPreset, type TrainingScope } from "./training-presets";
+import { datasetSummary, shownScope, trainingPreset, type TrainingScope } from "./training-presets";
 import { PencilIcon } from "../cases/CaseAccessAdminPanel";
 import { BielikKnowledgeSection } from "./BielikKnowledgeSection";
 
@@ -884,13 +884,7 @@ export function BielikTrainingSection() {
           ) : null}
           {status.dataset ? (
             <p className="rag-location-size">
-              {t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}).", {
-                train: status.dataset.train,
-                valid: status.dataset.valid,
-                articles: status.dataset.sources.eliArticles,
-                acts: status.dataset.sources.eliActs,
-                date: status.dataset.sources.newestEliCopy ?? "-",
-              })}
+              {datasetSummary(status.dataset)}
               {status.dataset.sources.routing ? ` ${t("Kazusy routingu: {count}.", { count: status.dataset.sources.routing })}` : ""}
               {status.dataset.sources.canon ? ` ${t("Kanon orzeczeń (uczony zawsze): {count}.", { count: status.dataset.sources.canon })}` : ""}
               {status.dataset.sources.rag ? ` ${t("Przykłady korzystania z RAG: {count}.", { count: status.dataset.sources.rag })}` : ""}

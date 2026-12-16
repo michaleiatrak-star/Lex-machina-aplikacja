@@ -1,3 +1,4 @@
+import { t } from "../../i18n";
 // Recommended training values, set as soon as the set is chosen (user 2026-12-11: "dla obu zbiorow
 // ustaw optymalne wartosci ... od razu po wyborze zbioru"). The user may still change each value.
 // LAW_ON_ROUTING: stage 2, the law on the stage-1 adapter (ROUTING_MECHANICS).
@@ -31,4 +32,25 @@ export function trainingPreset(scope: TrainingScope, continuing: boolean): Train
   // needs the rate warmed up again, not the halved rate of more of the same (Ibrahim et al. 2024).
   if (scope === "LAW_ON_ROUTING") return { epochs, learningRate };
   return { epochs, learningRate, loraRank: shape ? 16 : 32 };
+}
+
+type DatasetCounts = { train: number; valid: number; sources: { eliActs: number; eliArticles: number; routing?: number; mechanics?: number; newestEliCopy: string | null } };
+
+/** The training set in one line. A routing and mechanics set learns no wording by design:
+ * "0 artykułów z 0 aktów (kopia z -)" read as law missing from the set (2026-12-16). */
+export function datasetSummary(dataset: DatasetCounts): string {
+  const { train, valid, sources } = dataset;
+  if (sources.eliArticles === 0 && (sources.routing || sources.mechanics)) {
+    return (
+      t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; ten zbiór uczy routingu i mechaniki pracy, nie brzmienia przepisów.", { train, valid }) +
+      (sources.eliActs ? ` ${t("Status obowiązywania {acts} aktów (kopia z {date}).", { acts: sources.eliActs, date: sources.newestEliCopy ?? "-" })}` : "")
+    );
+  }
+  return t("Zbiór: {train} przykładów do nauki, {valid} kontrolnych; {articles} artykułów z {acts} aktów (kopia z {date}).", {
+    train,
+    valid,
+    articles: sources.eliArticles,
+    acts: sources.eliActs,
+    date: sources.newestEliCopy ?? "-"
+  });
 }
