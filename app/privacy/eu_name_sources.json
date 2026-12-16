@@ -127,13 +127,93 @@
   "new_surnames": 0
  },
  {
+  "country": "CZ",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 230,
+  "new_surnames": 0
+ },
+ {
+  "country": "LT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 214,
+  "new_surnames": 0
+ },
+ {
+  "country": "BG",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 416,
+  "new_surnames": 0
+ },
+ {
+  "country": "NL",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 609,
+  "new_surnames": 0
+ },
+ {
+  "country": "IT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 1799,
+  "new_surnames": 0
+ },
+ {
+  "country": "SK",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 26,
+  "new_surnames": 0
+ },
+ {
+  "country": "HR",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 29,
+  "new_surnames": 0
+ },
+ {
+  "country": "RO",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 156,
+  "new_surnames": 0
+ },
+ {
+  "country": "PT",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 284,
+  "new_surnames": 0
+ },
+ {
+  "country": "DK",
+  "what": "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)",
+  "url": "https://query.wikidata.org/",
+  "licence": "CC0 1.0",
+  "new_given": 72,
+  "new_surnames": 0
+ },
+ {
   "country": "EE",
   "what": "imiona z rejestru ludności; płeć z tabel Statistikaamet oraz słowników imion (PESEL, UE)",
   "url": "https://andmed.eesti.ee/datasets/rahvastikuregistris-leiduvad-nimed",
   "licence": "otwarte dane (Siseministeerium); Statistikaamet: ze wskazaniem źródła",
   "official_top": 200,
-  "register_names_with_sex": 27265,
-  "register_names_without_sex": 520335
+  "register_names_with_sex": 27279,
+  "register_names_without_sex": 520321
  },
  {
   "country": "RW",

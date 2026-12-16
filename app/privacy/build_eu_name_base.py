@@ -367,6 +367,39 @@ def germany_munich_given() -> None:
                 add_given(row.get("vorname", ""), "m" if sex == "m" else "f", int(count))
 
 
+
+# Wikidata (CC0): given names with their sex (male or female given name) and language, for the
+# countries whose registers publish no name statistics or block automated downloads. No counts,
+# so each name weighs 1: enough to give the country's sex to a name, not to outweigh a register.
+WIKIDATA_LANGUAGES = {"CZ": ("Q9056", "cs"), "LT": ("Q9083", "lt"), "BG": ("Q7918", "bg"), "NL": ("Q7411", "nl"),
+                      "IT": ("Q652", "it"), "SK": ("Q9058", "sk"), "HR": ("Q6654", "hr"), "RO": ("Q7913", "ro"),
+                      "PT": ("Q5146", "pt"), "DK": ("Q9035", "da")}
+
+
+WIKIDATA_PAIRS: set[tuple[str, str]] = set()
+
+
+def wikidata_given(country: str) -> None:
+    item, code = WIKIDATA_LANGUAGES[country]
+    query = f"""SELECT ?cls ?native ?label WHERE {{
+  VALUES ?cls {{ wd:Q12308941 wd:Q11879590 }}
+  ?x wdt:P31 ?cls ; wdt:P407 wd:{item} .
+  OPTIONAL {{ ?x wdt:P1705 ?native . }}
+  OPTIONAL {{ ?x rdfs:label ?label . FILTER(LANG(?label) = "{code}") }}
+}}"""
+    body = fetch("https://query.wikidata.org/sparql?" + urllib.parse.urlencode({"query": query, "format": "json"}), f"wikidata/{country}.json")
+    for row in json.loads(body)["results"]["bindings"]:
+        name = (row.get("native") or row.get("label") or {}).get("value", "")
+        sex = "m" if row["cls"]["value"].endswith("Q12308941") else "f"
+        if name and not re.search(r"[(\d]", name):
+            add_given(name, sex, 1, split=False)
+            WIKIDATA_PAIRS.add((clean(name), country))
+
+
+for _country in WIKIDATA_LANGUAGES:
+    source(_country, "imiona z płcią i językiem (Wikidata: imię męskie/żeńskie, język nazwy)", "https://query.wikidata.org/", "CC0 1.0")(
+        lambda country=_country: wikidata_given(country))
+
 def estonia() -> None:
     """Estonia publishes the names of its population register without sex and without telling
     given names from surnames. A register name gets a sex only from name dictionaries that
@@ -659,9 +692,10 @@ def main() -> None:
             out.write(f"{name}\t{men}\t{women}\n")
     with open(OUT / "given_names_eu_by_country.tsv", "w", encoding="utf-8", newline="\n") as out:
         # Key "name:cc", byte-sorted: searched like the other bases (surname_base.SurnameBase).
-        # Rwanda counts persons one by one (Wikidata), so a single bearer is kept there.
+        # Rwanda counts persons one by one (Wikidata), so a single bearer is kept there; a Wikidata
+        # given name has no count and is kept for its language's country.
         rows = {f"{name}:{country.lower()}": counts for (name, country), counts in GIVEN_BY_COUNTRY.items()
-                if sum(counts) >= (1 if country == "RW" else 5)}
+                if sum(counts) >= (1 if country == "RW" or (name, country) in WIKIDATA_PAIRS else 5)}
         for key in sorted(rows, key=lambda k: k.encode("utf-8")):
             men, women = rows[key]
             out.write(f"{key}\t{men}\t{women}\n")
