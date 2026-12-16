@@ -91,6 +91,14 @@ describe.skipIf(!fullStack)("full local stack: registers, foreigners, spouses", 
     const out = await new LocalPolishPseudonymizer(vault, recognizer, new LocalPersonMorphology()).pseudonymize(text);
     return { text: out.text, findings: out.findings, persons: [...new Set(out.text.match(/\[PII:PERSON:\d{4}\]/gu) ?? [])], vault };
   };
+  it("keeps the seats of prosecutors, courts and offices readable, also towns named like surnames", async () => {
+    const text =
+      "Zawiadomienie złożono do Prokuratury Rejonowej Katowice-Zachód w Katowicach. Prokuratura Rejonowa w Pszczynie, Sąd Rejonowy w Kole " +
+      "i Prokuratura Rejonowa w Bochni przesłuchały świadka Jana Kowalskiego. Komenda Miejska Policji w Rybniku.";
+    const out = await run(text);
+    expect(out.persons).toHaveLength(1);
+    for (const seat of ["Katowice-Zachód w Katowicach", "w Pszczynie", "w Kole", "w Bochni", "w Rybniku"]) expect(out.text).toContain(seat);
+  }, 300_000);
   it("one token for a surname outside PESEL in all its forms and alone", async () => {
     const out = await run("Powód Bogumił Zgrzytuk wniósł pozew. Pełnomocnik Bogumiła Zgrzytuka złożył replikę. Pozwany zaprzecza twierdzeniom Zgrzytuka.");
     expect(out.persons).toHaveLength(1);

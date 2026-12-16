@@ -582,6 +582,14 @@ def official_municipalities(country: str) -> list[tuple[str, int]]:
     return [(name, people) for name, people in found if name.strip()]
 
 
+NATIVE_LANGUAGES = {
+    "AT": ("de",), "BE": ("nl", "fr", "de"), "HR": ("hr",), "CY": ("el", "tr"), "CZ": ("cs",), "DK": ("da",), "EE": ("et",),
+    "FI": ("fi", "sv"), "FR": ("fr",), "DE": ("de",), "GR": ("el",), "HU": ("hu",), "IE": ("ga", "en"), "IT": ("it",),
+    "LV": ("lv",), "LT": ("lt",), "LU": ("lb", "fr", "de"), "MT": ("mt", "en"), "NL": ("nl",), "PT": ("pt",), "RO": ("ro",),
+    "SK": ("sk",), "SI": ("sl",), "ES": ("es", "ca", "gl", "eu"), "SE": ("sv",), "BG": ("bg",),
+}
+
+
 def build_localities() -> None:
     """Populated places of the other EU countries (GeoNames cities500: over 500 inhabitants or
     a seat of an administrative unit), with their Polish names (Monachium, Akwizgran)."""
@@ -603,7 +611,7 @@ def build_localities() -> None:
                     old = places.get(key)
                     if not old or old[1] < population:
                         places[key] = [country, population]
-        polish = 0
+        polish = native = 0
         for country in EU:
             if country == "PL":
                 continue
@@ -611,6 +619,13 @@ def build_localities() -> None:
                 member = next(m for m in archive.namelist() if m.endswith(f"{country}.txt"))
                 for line in archive.read(member).decode("utf-8").splitlines():
                     f = line.split("\t")
+                    # The native name too ("Praha", "Roma"): GeoNames often keeps the English one.
+                    if len(f) > 3 and f[1] in ids and f[2] in NATIVE_LANGUAGES.get(country, ()) and f[2] != "pl":
+                        key = clean(f[3])
+                        if len(key) >= 3 and not re.search(r"[\u0370-\u03ff\u0400-\u04ff]", key) and (key not in places or places[key][1] < ids[f[1]][1]):
+                            places[key] = list(ids[f[1]])
+                            native += 1
+                        continue
                     if len(f) > 3 and f[2] == "pl" and f[1] in ids:
                         key = clean(f[3])
                         country_code, population = ids[f[1]]
@@ -671,7 +686,7 @@ def build_localities() -> None:
         with open(OUT / "localities_eu.tsv", "w", encoding="utf-8", newline="\n") as out:
             for key in sorted(places, key=lambda n: n.encode("utf-8")):
                 out.write(f"{key}\t{places[key][0]}\t{places[key][1]}\n")
-        entry.update(places=len(places), polish_names=polish, official_registers=official)
+        entry.update(places=len(places), polish_names=polish, native_names=native, official_registers=official)
     except Exception as error:  # noqa: BLE001
         entry["error"] = f"{type(error).__name__}: {error}"[:300]
     REPORT.append(entry)

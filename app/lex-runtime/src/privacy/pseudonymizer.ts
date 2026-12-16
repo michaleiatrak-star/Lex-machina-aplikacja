@@ -4,6 +4,7 @@ import { degradedRecognizers } from "./gazetteer-ner.js";
 import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
 import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
+import { detectForeignAddresses } from "./foreign-addresses.js";
 import { detectFirmNames, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
 import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
@@ -1115,6 +1116,8 @@ export class LocalPolishPseudonymizer {
     const autoSpans: PiiSpan[] = detectIdentifiers(text);
     // Street addresses by structure, also when the local gazetteer worker is unavailable.
     autoSpans.push(...detectStreetAddresses(text));
+    // Addresses of other countries: a foreign postal code before a locality of the EU base.
+    autoSpans.push(...detectForeignAddresses(text));
     // Private firms ([FIRMA]): a name before a legal form or after a business prefix,
     // and its later mentions; one organization token per name.
     const firms = detectFirmNames(text);

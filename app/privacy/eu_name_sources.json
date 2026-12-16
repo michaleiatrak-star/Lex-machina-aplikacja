@@ -272,17 +272,18 @@
    }
   },
   "licence": "CC BY 4.0 (GeoNames)",
-  "places": 146467,
-  "polish_names": 1629,
+  "places": 150636,
+  "polish_names": 1558,
+  "native_names": 4764,
   "official_registers": {
-   "FR": 18624,
-   "IT": 431,
-   "DE": 1704,
-   "AT": 441,
-   "ES": 1619,
-   "CZ": 2732,
-   "NL": 957,
-   "DK": 1040
+   "FR": 18581,
+   "IT": 403,
+   "DE": 1606,
+   "AT": 391,
+   "ES": 1485,
+   "CZ": 2730,
+   "NL": 943,
+   "DK": 1034
   }
  }
 ]
