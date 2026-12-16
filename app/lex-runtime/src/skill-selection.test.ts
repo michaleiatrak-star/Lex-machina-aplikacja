@@ -110,6 +110,11 @@ function registryWithSkills(): LexSkillRegistry {
       name: "analizator-przepisow-v2",
       description: "analiza przepisu wykładnia przesłanki stan prawny nowelizacje",
       type: "executive-analiza"
+    },
+    {
+      name: "prawo-polskie-moduly-v1",
+      description: "moduły prawa polskiego umowy najem wypowiedzenie terminy opłaty",
+      type: "library"
     }
   ];
   const crossSkillBodies: Record<string, string> = {
@@ -230,6 +235,26 @@ describe("skill selection", () => {
       workflowExecutionSkill:
         null
     });
+  });
+
+  it("never picks a library skill (jurisdiction content pack) for the session", () => {
+    const registry =
+      registryWithSkills();
+    const selected =
+      resolveAdditionalSkills(
+        registry,
+        "Wypowiedzenie umowy najmu: jakie terminy i opłaty?",
+        "dr-02-prawo-cywilne",
+        true,
+        [],
+        [],
+        false,
+        [],
+        false
+      );
+
+    expect(selected.loadedSkills).not.toContain("prawo-polskie-moduly-v1");
+    expect(selected.additionalSkills).not.toContain("prawo-polskie-moduly-v1");
   });
 
   it("lets an explicit empty execution allow-list disable all optional execution skills", () => {

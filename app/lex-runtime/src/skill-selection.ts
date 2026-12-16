@@ -505,6 +505,15 @@ function scoreSkill(
   return score;
 }
 
+// Libraries (shared, the jurisdiction's content packs such as prawo-polskie-moduly-v1): read through
+// paths and JUR: keys, never chosen for a session by their name or description.
+function isLibrarySkill(skill: LexSkillRecord): boolean {
+  return (
+    skill.name === "shared" ||
+    (typeof skill.frontmatter.type === "string" && skill.frontmatter.type.toLowerCase() === "library")
+  );
+}
+
 function isExecutionSkill(skill: LexSkillRecord): boolean {
   return (
     EXECUTION_SKILL_NAME_OVERRIDES.has(
@@ -690,7 +699,7 @@ export function resolveAdditionalSkills(
       .filter(
         (skill) =>
           !core.has(skill.name) &&
-          skill.name !== "shared"
+          !isLibrarySkill(skill)
       );
     const executionCandidates =
       candidates.filter(
