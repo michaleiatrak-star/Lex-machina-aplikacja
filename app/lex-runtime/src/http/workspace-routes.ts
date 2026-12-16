@@ -1,4 +1,4 @@
-import { withoutDocument } from "../case-register.js";
+import { removeCaseUpload } from "../workspace-upload-removal.js";
 import { LocalPdfFormFiller, pdfFormValues } from "../pdf-form.js";
 import {
   appendDraftVersion,
@@ -37,10 +37,6 @@ import type { EncryptedPrivacyVaultStore } from "../privacy/vault-store.js";
 import type { LocalPrivateDocumentService } from "../document-service.js";
 import type { SecureCaseDocumentStore } from "../case-document-store.js";
 import type { SecureCaseArtifactStore } from "../case-artifact-store.js";
-import {
-  documentIdFromSha256,
-  purgeSecureCaseDocument
-} from "../case-document-purge.js";
 import {
   WORKSPACE_FOLDER_PURPOSES,
   type EncryptedCaseWorkspaceStore,
@@ -1859,106 +1855,13 @@ export function registerWorkspaceRoutes(
           actor,
           caseId,
           "WRITE",
-          async (caseDataKey) => {
-            const payload = await dependencies.uploads.readUploadPayload({
-              caseId,
-              uploadId: itemId,
-              caseDataKey,
-              keyVersion: data.caseView.keyVersion,
-              maxBytes: Math.max(1, upload.bytes)
-            });
-            payload.fill(0);
-
-            const documentIds = [
-              ...new Set(
-                [
-                  upload.sha256,
-                  ...upload.extracted.map((entry) => entry.sha256)
-                ].map(documentIdFromSha256)
-              )
-            ];
-            // Ten sam plik wgrany drugi raz ma ten sam dokument: jego wersja
-            // zanonimizowana i klucz zostają, dopóki używa ich inny upload.
-            const stillUsed = new Set(
-              data.uploads
-                .filter((item) => item.uploadId !== itemId)
-                .flatMap((item) => [item.sha256, ...item.extracted.map((entry) => entry.sha256)])
-                .map(documentIdFromSha256)
-            );
-            for (const documentId of documentIds) {
-              if (stillUsed.has(documentId)) continue;
-              const protectedDocuments = dependencies.protectedDocuments;
-              await dependencies.privacyVaults.deleteDocumentVault({
-                caseId,
-                documentId,
-                caseDataKey,
-                keyVersion: data.caseView.keyVersion,
-                ...(protectedDocuments
-                  ? {
-                      remainingText: async (memberIds: string[]) => {
-                        const texts: string[] = [];
-                        for (const memberId of memberIds) {
-                          try {
-                            const ingestion = await protectedDocuments.loadProtected({
-                              caseId,
-                              documentId: memberId,
-                              caseDataKey,
-                              keyVersion: data.caseView.keyVersion
-                            });
-                            texts.push(JSON.stringify(ingestion));
-                          } catch {
-                            // Nieczytelny dokument: nie wiadomo, czego używa, klucz zostaje.
-                            return null;
-                          }
-                        }
-                        return texts;
-                      }
-                    }
-                  : {})
-              });
-              await purgeSecureCaseDocument({
-                rootDir: dependencies.rootDir,
-                caseId,
-                documentId
-              });
-              dependencies.documentService.forget(documentId);
-              // The case register forgets the removed document's participants, events and facts; the
-              // document goes even when the memory cannot be read (the register is rebuilt turn by turn).
-              try {
-                const memory = await dependencies.workspace.getCaseMemory({ caseId, caseDataKey, keyVersion: data.caseView.keyVersion });
-                if (memory.register && (memory.register.documents[documentId] || memory.register.facts.some((item) => item.documentId === documentId))) {
-                  await dependencies.workspace.saveCaseMemory({ caseId, caseDataKey, keyVersion: data.caseView.keyVersion, register: withoutDocument(memory.register, documentId) });
-                }
-              } catch {
-                // The memory could not be read or written: the document is removed all the same and its
-                // register entries stay until the register is cleared (audit: no separate record).
-              }
-            }
-
-            const target = path.resolve(
-              dependencies.rootDir,
-              "cases",
-              caseId,
-              "secure",
-              "incoming",
-              itemId
-            );
-            const base = path.resolve(
-              dependencies.rootDir,
-              "cases",
-              caseId,
-              "secure",
-              "incoming"
-            ) + path.sep;
-            if (!target.startsWith(base)) throw new Error("CASE_PATH_ESCAPE");
-            await rm(target, { recursive: true, force: true });
-            await dependencies.workspace.forgetItem({
-              caseId,
-              caseDataKey,
-              keyVersion: data.caseView.keyVersion,
-              itemId
-            });
-          }
+          (caseDataKey) => removeCaseUpload(dependencies, {
+            caseId,
+            caseDataKey,
+            keyVersion: data.caseView.keyVersion,
+            upload,
+            uploads: data.uploads
+          })
         );
       } else if (TEMPLATE_ID.test(itemId)) {
         if (data.caseView.caseKind !== "FIRM_KNOWLEDGE" || actor.user.appRole !== "ADMIN") {

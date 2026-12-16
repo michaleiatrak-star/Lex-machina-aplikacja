@@ -190,6 +190,31 @@ export class SemanticIndex {
   }
 
   /**
+   * Drops the vectors of removed documents (deduplication: a removed copy must not stay findable by
+   * meaning); the matrix in memory is read again. Returns how many were dropped.
+   */
+  forget(ids: readonly string[]): number {
+    if (!ids.length) return 0;
+    const drop = this.db.prepare("DELETE FROM vectors WHERE id = ?");
+    let removed = 0;
+    this.db.exec("BEGIN");
+    try {
+      for (const id of ids) removed += Number(drop.run(id).changes);
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    if (removed) this.cache = null;
+    return removed;
+  }
+
+  /** A page of vector ids after the given one, in id order (deduplication looks for vectors without a document). */
+  vectorIds(after: string, limit = 5_000): string[] {
+    return (this.db.prepare("SELECT id FROM vectors WHERE id > ? ORDER BY id LIMIT ?").all(after, limit) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /**
    * Embeds the next documents without a vector (in id order, from where the last run stopped);
    * returns how many were processed (stored or skipped). Called in the background in small portions.
    */

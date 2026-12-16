@@ -1,0 +1,40 @@
+.dedup-block {
+  margin-top: 0.75rem;
+}
+.dedup-groups {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.dedup-group {
+  border: 1px solid var(--lm-l5);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+}
+.dedup-group > ul {
+  list-style: none;
+  margin: 0.35rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.dedup-original {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4rem;
+}
+.dedup-badge {
+  font-size: 0.8em;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: var(--lm-s2);
+}
+.dedup-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-left: 0.75rem;
+}

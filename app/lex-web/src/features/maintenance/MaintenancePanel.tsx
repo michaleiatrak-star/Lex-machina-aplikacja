@@ -33,6 +33,7 @@ import { JurisdictionSection } from "../settings/JurisdictionSection.js";
 import { LegiIndexSection } from "../settings/LegiIndexSection.js";
 import { CoreLawUpdatesSection } from "../settings/CoreLawUpdatesSection.js";
 import { RagLocationSection } from "../settings/RagLocationSection.js";
+import { DedupSection } from "../settings/DedupSection.js";
 import { BielikTrainingSection } from "../settings/BielikTrainingSection.js";
 import { RoutingModeSection } from "../settings/RoutingModeSection.js";
 import { AnomalyJournalSection } from "../settings/AnomalyJournalSection.js";
@@ -467,6 +468,7 @@ export function MaintenancePanel({
         <CoreLawUpdatesSection user={user} />
 
         {user.appRole === "ADMIN" ? <RagLocationSection developer={developer} /> : null}
+        <DedupSection admin={user.appRole === "ADMIN"} />
         {user.appRole === "ADMIN" ? <RoutingModeSection /> : null}
         {developer && user.appRole === "ADMIN" ? <BielikTrainingSection /> : null}
 

@@ -3127,6 +3127,11 @@ export function stopCaseLawBuild(source: string): boolean {
   return stopped;
 }
 
+/** Sources whose batch writes into the database now (deduplication answers BUSY meanwhile). */
+export function caseLawWritesInProgress(): string[] {
+  return [...running];
+}
+
 /**
  * "Resetuj źródło" (user 2026-12-03: after a failure the source has to be built again from the
  * start): the source's documents, its saved place and its vectors are removed and the build starts

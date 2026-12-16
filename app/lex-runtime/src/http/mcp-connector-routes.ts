@@ -1055,8 +1055,9 @@ export function registerMcpConnectorRoutes(
     saveLetterLogo(responseUserId(req, authService), null);
     res.json(readLetterSender(responseUserId(req, authService)));
   });
+  // The library is one for the whole installation: switching it and removing from it is the administrator's.
   app.put("/api/case-law/library", (req, res) => {
-    if (!requireUser(req, res, authService)) return;
+    if (!requireAdmin(req, res, authService)) return;
     const repository = caseLawRepository();
     if (!repository || typeof req.body?.enabled !== "boolean") {
       res.status(400).json({ error: "CASE_LAW_LIBRARY_INVALID" });
@@ -1066,7 +1067,7 @@ export function registerMcpConnectorRoutes(
     res.json({ enabled: repository.libraryEnabled() });
   });
   app.post("/api/case-law/library/remove", (req, res) => {
-    if (!requireUser(req, res, authService)) return;
+    if (!requireAdmin(req, res, authService)) return;
     const cardUrl = typeof req.body?.cardUrl === "string" ? req.body.cardUrl : "";
     res.json({ removed: Boolean(cardUrl) && (caseLawRepository()?.remove(cardUrl) ?? false) });
   });

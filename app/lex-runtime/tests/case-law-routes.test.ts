@@ -15,6 +15,7 @@ const state = fs.mkdtempSync(path.join(os.tmpdir(), "lex-case-law-routes-"));
 const skillsRoot = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 const authService = {
   authenticateAuthorization(header: string | undefined) {
+    if (header === "Bearer admin") return { user: { appRole: "ADMIN" } };
     if (header !== "Bearer user") throw new AuthError("AUTHENTICATION_REQUIRED", 401);
     return { user: { appRole: "USER" } };
   }
@@ -73,7 +74,10 @@ describe("decisions the user points to", () => {
     expect(notSn.body.error).toBe("CASE_LAW_SIGNATURE_NOT_SN");
 
     expect((await request(app).get("/api/case-law/library").set("Authorization", "Bearer user")).body).toMatchObject({ enabled: false, entries: [] });
-    expect((await request(app).put("/api/case-law/library").set("Authorization", "Bearer user").send({ enabled: true })).body).toEqual({ enabled: true });
+    // The library is shared by the installation: only the administrator switches it or removes from it.
+    expect((await request(app).put("/api/case-law/library").set("Authorization", "Bearer user").send({ enabled: true })).status).toBe(403);
+    expect((await request(app).post("/api/case-law/library/remove").set("Authorization", "Bearer user").send({ cardUrl: "x" })).status).toBe(403);
+    expect((await request(app).put("/api/case-law/library").set("Authorization", "Bearer admin").send({ enabled: true })).body).toEqual({ enabled: true });
     await request(app).post("/api/case-law/resolve").set("Authorization", "Bearer user").send({ signature: "II CSKP 89/26", caseId: "sprawa-3" });
     const library = await request(app).get("/api/case-law/library?q=CSKP").set("Authorization", "Bearer user");
     expect(library.body.entries).toEqual([expect.objectContaining({ court: "SN", signature: "II CSKP 89/26", date: "2026-07-08", form: "wyrok" })]);

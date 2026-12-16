@@ -500,6 +500,30 @@ export class CaseLawFile {
     return Boolean(this.db.prepare("SELECT 1 FROM documents WHERE id = ?").get(id));
   }
 
+  /**
+   * Keys (normalised signature and date) held by more than one document of this file: where the
+   * same ruling may be held twice (deduplication inspection, case-law-dedup.ts). Read only.
+   */
+  duplicateKeys(): Array<{ signature: string; date: string }> {
+    return (this.db
+      .prepare("SELECT s.signature AS signature, d.date AS date FROM signatures s JOIN documents d ON d.id = s.id WHERE d.date IS NOT NULL GROUP BY s.signature, d.date HAVING COUNT(DISTINCT d.id) > 1")
+      .all() as Array<{ signature: string; date: string }>).map((row) => ({ signature: row.signature, date: row.date }));
+  }
+
+  /** The documents held under one normalised signature and date, with their texts (deduplication). */
+  keyDocuments(signature: string, date: string): DedupDocument[] {
+    return (this.db
+      .prepare("SELECT d.id, d.source, d.card, d.text, d.fetched_at FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ?")
+      .all(signature, date) as Array<{ id: string; source: string; card: string; text: string | null; fetched_at: string }>)
+      .map((row) => dedupDocument(row));
+  }
+
+  /** One held document with its text, or null (deduplication re-checks a report against it). */
+  dedupDocument(id: string): DedupDocument | null {
+    const row = this.db.prepare("SELECT id, source, card, text, fetched_at FROM documents WHERE id = ?").get(id) as { id: string; source: string; card: string; text: string | null; fetched_at: string } | undefined;
+    return row ? dedupDocument(row) : null;
+  }
+
   /** The first ids of a source (a portion to move to its own file). */
   idsOf(source: string, limit: number): string[] {
     return (this.db.prepare("SELECT id FROM documents WHERE id >= ? AND id < ? ORDER BY id LIMIT ?").all(`${source}:`, `${source};`, limit) as Array<{ id: string }>).map((row) => row.id);
@@ -897,6 +921,34 @@ export class CaseLawFile {
     if (this.stateOwner) return this.stateOwner.saveCursor(source, cursor);
     this.db.prepare("INSERT OR REPLACE INTO sync_state (source, cursor, updated_at) VALUES (?, ?, ?)").run(source, JSON.stringify(cursor), new Date().toISOString());
   }
+}
+
+/** A held document as the deduplication compares it (case-law-dedup.ts). */
+export type DedupDocument = {
+  id: string;
+  source: string;
+  origin: string | null;
+  kind: string | null;
+  court: string;
+  signatures: string[];
+  date: string | null;
+  fetchedAt: string;
+  text: string | null;
+};
+
+function dedupDocument(row: { id: string; source: string; card: string; text: string | null; fetched_at: string }): DedupDocument {
+  const card = JSON.parse(row.card) as CaseLawCard;
+  return {
+    id: row.id,
+    source: row.source,
+    origin: card.origin ?? null,
+    kind: card.kind ?? null,
+    court: card.court ?? "",
+    signatures: card.signatures ?? [],
+    date: card.date ?? null,
+    fetchedAt: card.fetchedAt ?? row.fetched_at,
+    text: row.text
+  };
 }
 
 // ── The database split by kind of document (user 2026-12-15: "podział bazy orzecznictwa i
@@ -1452,6 +1504,36 @@ export class CaseLawDatabase {
     this.catalog.saveCursor(source, cursor);
   }
 
+  /** Keys held by more than one document in some file (deduplication; documents of two files are not paired). */
+  duplicateKeys(): Array<{ signature: string; date: string }> {
+    const seen = new Set<string>();
+    const keys: Array<{ signature: string; date: string }> = [];
+    for (const file of this.files()) {
+      for (const key of file.duplicateKeys()) {
+        const mark = `${key.signature}\u0000${key.date}`;
+        if (seen.has(mark)) continue;
+        seen.add(mark);
+        keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  keyDocuments(signature: string, date: string): DedupDocument[] {
+    const found = new Map<string, DedupDocument>();
+    for (const file of this.files()) for (const item of file.keyDocuments(signature, date)) if (!found.has(item.id)) found.set(item.id, item);
+    return [...found.values()];
+  }
+
+  dedupDocument(id: string): DedupDocument | null {
+    return this.holder(id)?.dedupDocument(id) ?? null;
+  }
+
+  /** Whether a document is held by id (in any file). */
+  holdsDocument(id: string): boolean {
+    return this.holder(id) !== null;
+  }
+
   documentCounts(sources: readonly CaseLawSource[] | null = null): Record<string, number> {
     return sources?.length
       ? Object.fromEntries(sources.map((source) => [source, this.count(source)]))
@@ -1643,6 +1725,20 @@ function processAlive(pid: number): boolean {
   } catch (error) {
     return (error as { code?: string }).code === "EPERM";
   }
+}
+
+/**
+ * The process id of another live copy that builds this database, read only (otherCaseLawBuilder
+ * takes the place when it is free; the deduplication only asks).
+ */
+export function caseLawBuilderElsewhere(directory: string = defaultCaseLawDbDir(), now = Date.now()): number | null {
+  try {
+    const owner = JSON.parse(fs.readFileSync(path.join(directory, "builds.owner.json"), "utf8")) as { pid?: number; at?: number };
+    if (typeof owner.pid === "number" && owner.pid !== process.pid && typeof owner.at === "number" && now - owner.at < OWNER_FRESH_MS && processAlive(owner.pid)) return owner.pid;
+  } catch {
+    // No owner: nobody else builds.
+  }
+  return null;
 }
 
 /** The process id of another running copy that builds this database, or null (this process builds it). */

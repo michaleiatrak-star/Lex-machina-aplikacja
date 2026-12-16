@@ -284,7 +284,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
               <h2 id={titleId}>{t("Baza orzeczeń (RAG)")}</h2>
             </div>
             <label className="core-law-auto">
-              <Checkbox checked={enabled} disabled={busy || !available} onChange={(event) => void toggle(event.target.checked)} />
+              <Checkbox checked={enabled} disabled={busy || !available || !admin} onChange={(event) => void toggle(event.target.checked)} />
               {t("Zapisuj pobrane orzeczenia w bazie")}
               <InfoTip label={t("Kiedy asystent korzysta z bazy orzeczeń?")}>{t("Jeśli włączysz bazę, asystent może przeszukiwać zebrane orzeczenia także w innych sprawach. Po wyłączeniu każde orzeczenie trafi tylko do akt sprawy, w której go użyto.")}</InfoTip>
             </label>
@@ -391,7 +391,8 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                     ) : null}
                   </div>
                 </div>
-                <div className={selected.size ? "case-access-list-head has-selection" : "case-access-list-head"}>
+                {/* The library is shared by the installation: only the administrator removes from it. */}
+                {admin ? <div className={selected.size ? "case-access-list-head has-selection" : "case-access-list-head"}>
                   <label className="case-access-select-all">
                     <Checkbox
                       ref={(element) => {
@@ -413,13 +414,13 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                       </Button>
                     </>
                   ) : null}
-                </div>
+                </div> : null}
                 {listed.length ? (
                   <div className="case-law-list">
                     <ul>
                       {listed.map((entry) => (
                         <li key={entry.cardUrl}>
-                          <Checkbox
+                          {admin ? <Checkbox
                             aria-label={t("Zaznacz {name}", { name: label(entry) })}
                             checked={selected.has(entry.cardUrl)}
                             disabled={busy}
@@ -431,7 +432,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                                 return next;
                               })
                             }
-                          />
+                          /> : null}
                           <span className="case-law-entry">
                             <a href={entry.cardUrl} target="_blank" rel="noreferrer" title={entry.cardUrl}>
                               {label(entry)}
@@ -439,9 +440,9 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                             <small> {t("· pobrane")} {entry.fetchedAt.slice(0, 10)}</small>
                             {entry.snippet ? <small className="field-help"> … {entry.snippet} …</small> : null}
                           </span>
-                          <Button variant="link" type="button" disabled={busy} onClick={() => void remove([entry.cardUrl])}>
+                          {admin ? <Button variant="link" type="button" disabled={busy} onClick={() => void remove([entry.cardUrl])}>
                             {t("Usuń")}
-                          </Button>
+                          </Button> : null}
                         </li>
                       ))}
                     </ul>

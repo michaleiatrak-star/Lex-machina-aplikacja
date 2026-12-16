@@ -47,6 +47,9 @@ import { QualityBenchmarkService } from "../quality-benchmark-service.js";
 import { LocalOfficeEditor } from "../office-edit.js";
 import { LocalPdfFormFiller } from "../pdf-form.js";
 import { registerMaintenanceRoutes } from "./maintenance-routes.js";
+import { registerDedupRoutes } from "./dedup-routes.js";
+import { CaseLawDedupService } from "../case-law-dedup.js";
+import { DocumentDedupService } from "../case-document-dedup.js";
 import { AnomalyJournal, withAnomalyJournal } from "../anomaly-journal.js";
 import { registerCoreLawRoutes } from "./core-law-routes.js";
 import { registerMcpConnectorRoutes } from "./mcp-connector-routes.js";
@@ -1174,6 +1177,19 @@ export async function startLocalServer(options?: {
       rootDir: caseFileStore.rootDir,
       baseUrl: () => selfBaseUrl,
       ...(process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN?.trim() ? { desktopBootstrapToken: process.env.LEX_DESKTOP_BOOTSTRAP_TOKEN.trim() } : {})
+    })
+  });
+  registerDedupRoutes(app, {
+    authService,
+    caseLaw: new CaseLawDedupService(),
+    documents: new DocumentDedupService({
+      caseAccessService,
+      uploads: secureCaseUploadStore,
+      privacyVaults: privacyVaultStore,
+      documentService,
+      protectedDocuments: secureCaseDocumentStore,
+      workspace: workspaceStore,
+      rootDir: caseFileStore.rootDir
     })
   });
   // sn.pl verification window through this server (server mode, browser): sn-proxy.ts.
