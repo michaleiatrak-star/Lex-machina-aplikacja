@@ -226,6 +226,14 @@
   "kinyarwanda_words": 2244
  },
  {
+  "country": "LU",
+  "what": "100 najczęściej nadawanych imion z płcią (RNPP, 2020)",
+  "url": "https://data.public.lu/fr/datasets/prenoms-les-plus-donnes-au-luxembourg/",
+  "licence": "CC0 1.0",
+  "new_given": 0,
+  "new_surnames": 0
+ },
+ {
   "country": "UE",
   "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK, EE) oraz główne miasta świata (cities15000), z nazwami polskimi",
   "url": "https://download.geonames.org/export/dump/",

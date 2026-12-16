@@ -368,6 +368,19 @@ def germany_munich_given() -> None:
 
 
 
+WIKIDATA_PAIRS: set[tuple[str, str]] = set()
+
+@source("LU", "100 najczęściej nadawanych imion z płcią (RNPP, 2020)", "https://data.public.lu/fr/datasets/prenoms-les-plus-donnes-au-luxembourg/", "CC0 1.0")
+def luxembourg() -> None:
+    # A ranking without counts: each name weighs 1, like a Wikidata name (WIKIDATA_PAIRS keeps it per country).
+    import csv
+    body = fetch("https://download.data.public.lu/resources/prenoms-les-plus-donnes-au-luxembourg/20201014-124908/rnrpp-prenoms-les-plus-utilises-2020.csv", "lu/prenoms-2020.csv")
+    for row in csv.DictReader(io.StringIO(body.decode("latin-1"))):
+        sex = row.get("SEXE", "").strip().upper()
+        if sex in ("M", "F") and row.get("PRENOM"):
+            add_given(row["PRENOM"], sex.lower(), 1, split=False)
+            WIKIDATA_PAIRS.add((clean(row["PRENOM"]), "LU"))
+
 # Wikidata (CC0): given names with their sex (male or female given name) and language, for the
 # countries whose registers publish no name statistics or block automated downloads. No counts,
 # so each name weighs 1: enough to give the country's sex to a name, not to outweigh a register.
@@ -375,8 +388,6 @@ WIKIDATA_LANGUAGES = {"CZ": ("Q9056", "cs"), "LT": ("Q9083", "lt"), "BG": ("Q791
                       "IT": ("Q652", "it"), "SK": ("Q9058", "sk"), "HR": ("Q6654", "hr"), "RO": ("Q7913", "ro"),
                       "PT": ("Q5146", "pt"), "DK": ("Q9035", "da")}
 
-
-WIKIDATA_PAIRS: set[tuple[str, str]] = set()
 
 
 def wikidata_given(country: str) -> None:

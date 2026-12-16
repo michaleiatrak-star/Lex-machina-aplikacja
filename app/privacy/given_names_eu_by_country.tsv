@@ -2677,6 +2677,7 @@ adam:es	25804	21
 adam:fi	4962	97
 adam:fr	85245	130
 adam:ie	18492	0
+adam:lu	1	0
 adam:lv	29	0
 adam:nl	1	0
 adam:se	24425	27
@@ -7460,6 +7461,7 @@ alessio:fi	130	0
 alessio:fr	10635	0
 alessio:ie	46	0
 alessio:it	1	0
+alessio:lu	1	0
 alessio:lv	10	0
 alessio:se	187	0
 alessio:si	15	0
@@ -7515,6 +7517,7 @@ alex:fi	13230	304
 alex:fr	31820	780
 alex:hu	18375	0
 alex:ie	8901	853
+alex:lu	1	0
 alex:lv	26	0
 alex:rw	2	0
 alex:se	6334	275
@@ -7550,6 +7553,7 @@ alexander:es	55152	0
 alexander:fi	33184	122
 alexander:fr	2650	0
 alexander:ie	5357	0
+alexander:lu	1	0
 alexander:lv	1145	0
 alexander:nl	1	0
 alexander:se	39052	42
@@ -7589,6 +7593,7 @@ alexandre:es	11141	0
 alexandre:fi	688	0
 alexandre:fr	306030	195
 alexandre:ie	47	0
+alexandre:lu	1	0
 alexandre:lv	13	0
 alexandre:pt	1	0
 alexandre:rw	4	0
@@ -8150,6 +8155,7 @@ alice:fi	0	10490
 alice:fr	110	210680
 alice:ie	0	4995
 alice:it	0	1
+alice:lu	0	1
 alice:lv	0	18
 alice:rw	0	11
 alice:se	26	21141
@@ -14109,6 +14115,7 @@ anna:fr	10	128110
 anna:hu	0	156199
 anna:ie	0	12139
 anna:it	0	1
+anna:lu	0	1
 anna:lv	0	23061
 anna:nl	0	1
 anna:se	0	101149
@@ -18596,6 +18603,7 @@ arthur:es	1299	0
 arthur:fi	3246	0
 arthur:fr	141245	90
 arthur:ie	1955	0
+arthur:lu	1	0
 arthur:lv	12	0
 arthur:nl	1	0
 arthur:rw	1	0
@@ -21806,6 +21814,7 @@ ayla:es	0	1575
 ayla:fi	0	282
 ayla:fr	0	4030
 ayla:ie	0	781
+ayla:lu	0	1
 ayla:nl	0	1
 ayla:se	0	766
 ayla:si	0	34
@@ -25087,6 +25096,7 @@ ben:es	390	0
 ben:fi	2224	15
 ben:fr	3330	5
 ben:ie	7745	0
+ben:lu	1	0
 ben:lv	5	0
 ben:nl	1	0
 ben:rw	2	0
@@ -25380,6 +25390,7 @@ benjamin:fi	26638	42
 benjamin:fr	152530	115
 benjamin:hu	6135	0
 benjamin:ie	3975	0
+benjamin:lu	1	0
 benjamin:lv	10	0
 benjamin:nl	1	0
 benjamin:rw	2	0
@@ -26547,6 +26558,7 @@ bianca:fi	0	1036
 bianca:fr	0	3620
 bianca:ie	0	326
 bianca:it	0	1
+bianca:lu	0	1
 bianca:nl	0	1
 bianca:ro	0	1
 bianca:rw	0	1
@@ -29103,6 +29115,7 @@ bryan:es	8095	0
 bryan:fi	144	0
 bryan:fr	25445	0
 bryan:ie	2286	0
+bryan:lu	1	0
 bryan:nl	1	0
 bryan:rw	2	0
 bryan:se	269	0
@@ -32406,6 +32419,7 @@ charles:es	2844	0
 charles:fi	1272	16
 charles:fr	245540	230
 charles:ie	3682	0
+charles:lu	1	0
 charles:nl	1	0
 charles:rw	16	0
 charles:se	1796	0
@@ -32434,6 +32448,7 @@ charlie:es	173	31
 charlie:fi	514	60
 charlie:fr	17600	20695
 charlie:ie	7098	355
+charlie:lu	0	1
 charlie:se	9436	835
 charlig:fr	5	0
 charlin:fr	10	0
@@ -32474,6 +32489,7 @@ charlotte:es	0	1653
 charlotte:fi	0	3868
 charlotte:fr	0	155075
 charlotte:ie	0	3739
+charlotte:lu	0	1
 charlotte:nl	0	1
 charlotte:rw	0	3
 charlotte:se	0	12219
@@ -33181,6 +33197,7 @@ chloé:ee	0	5
 chloé:fi	0	152
 chloé:fr	40	160140
 chloé:ie	0	69
+chloé:lu	0	1
 chloé:se	0	505
 chloée:fr	0	165
 chloélia:fr	0	5
@@ -34135,6 +34152,7 @@ clara:fi	0	1304
 clara:fr	10	100980
 clara:ie	0	2712
 clara:it	0	1
+clara:lu	0	1
 clara:lv	0	7
 clara:nl	0	1
 clara:rw	0	1
@@ -37211,6 +37229,7 @@ daniel:es	404434	78
 daniel:fi	33510	72
 daniel:fr	437705	150
 daniel:ie	29757	0
+daniel:lu	1	0
 daniel:lv	109	0
 daniel:nl	1	0
 daniel:ro	1	0
@@ -38199,6 +38218,7 @@ david:es	496128	41
 david:fi	4558	7
 david:fr	316240	75
 david:ie	50892	0
+david:lu	1	0
 david:lv	133	0
 david:nl	1	0
 david:rw	6	0
@@ -40301,6 +40321,7 @@ diego:fi	292	0
 diego:fr	21905	0
 diego:ie	188	0
 diego:it	1	0
+diego:lu	1	0
 diego:lv	13	0
 diego:nl	1	0
 diego:se	675	0
@@ -43463,6 +43484,7 @@ dylan:es	18805	0
 dylan:fi	374	0
 dylan:fr	68915	5
 dylan:ie	12786	6
+dylan:lu	1	0
 dylan:rw	2	0
 dylan:se	1035	30
 dylan:si	9	0
@@ -46275,6 +46297,7 @@ elena:fr	0	27885
 elena:hu	0	310
 elena:ie	0	910
 elena:it	0	1
+elena:lu	0	1
 elena:lv	0	1632
 elena:nl	0	1
 elena:ro	0	1
@@ -46649,6 +46672,7 @@ elias:es	24401	0
 elias:fi	59988	148
 elias:fr	16590	15
 elias:ie	250	0
+elias:lu	1	0
 elias:lv	47	0
 elias:nl	2	0
 elias:rw	5	0
@@ -47058,6 +47082,7 @@ elisa:fi	0	38500
 elisa:fr	0	56195
 elisa:ie	0	260
 elisa:it	0	1
+elisa:lu	0	1
 elisa:lv	0	315
 elisa:nl	0	1
 elisa:se	0	1401
@@ -47532,6 +47557,7 @@ ella:es	0	743
 ella:fi	5	30946
 ella:fr	0	11485
 ella:ie	3	8776
+ella:lu	0	1
 ella:lv	0	731
 ella:nl	0	1
 ella:rw	0	1
@@ -49125,6 +49151,7 @@ emil:es	1462	0
 emil:fi	40952	130
 emil:fr	1025	0
 emil:ie	131	0
+emil:lu	1	0
 emil:lv	34	0
 emil:nl	2	0
 emil:ro	2	0
@@ -49178,6 +49205,7 @@ emilia:fi	6	144510
 emilia:fr	0	9915
 emilia:ie	0	1633
 emilia:it	0	2
+emilia:lu	0	1
 emilia:lv	0	225
 emilia:nl	0	2
 emilia:ro	0	2
@@ -49352,6 +49380,7 @@ emily:es	0	4929
 emily:fi	0	2064
 emily:fr	5	5695
 emily:ie	0	14217
+emily:lu	0	1
 emily:lv	0	11
 emily:nl	0	1
 emily:se	0	2434
@@ -49531,6 +49560,7 @@ emma:fr	165	175980
 emma:hu	0	25696
 emma:ie	0	26369
 emma:it	0	2
+emma:lu	0	1
 emma:lv	0	1827
 emma:nl	0	2
 emma:se	16	50468
@@ -50554,6 +50584,7 @@ enzo:fi	300	0
 enzo:fr	120740	70
 enzo:ie	160	0
 enzo:it	1	0
+enzo:lu	1	0
 enzo:lv	56	0
 enzo:nl	1	0
 enzo:rw	1	0
@@ -52868,6 +52899,7 @@ eva:fi	0	13196
 eva:fr	10	95360
 eva:ie	0	4718
 eva:it	0	1
+eva:lu	0	1
 eva:lv	0	3532
 eva:nl	0	1
 eva:se	0	80443
@@ -56001,6 +56033,7 @@ felix:es	70330	801
 felix:fi	5420	40
 felix:fr	1005	0
 felix:ie	551	0
+felix:lu	1	0
 felix:lv	8	0
 felix:nl	1	0
 felix:ro	1	0
@@ -56875,6 +56908,7 @@ finn:es	99	0
 finn:fi	544	6
 finn:fr	320	10
 finn:ie	5321	3
+finn:lu	1	0
 finn:nl	1	0
 finn:se	945	20
 finn:si	28	0
@@ -59015,6 +59049,7 @@ gabriel:es	130321	84
 gabriel:fi	9452	48
 gabriel:fr	211845	185
 gabriel:ie	1654	0
+gabriel:lu	1	0
 gabriel:lv	10	0
 gabriel:nl	2	0
 gabriel:ro	2	0
@@ -62175,6 +62210,7 @@ giulia:fi	0	90
 giulia:fr	0	21030
 giulia:ie	0	125
 giulia:it	0	1
+giulia:lu	0	1
 giulia:lv	0	10
 giulia:se	0	186
 giulia:si	0	24
@@ -66405,6 +66441,7 @@ hanna:fi	20	47966
 hanna:fr	0	10065
 hanna:hu	0	38495
 hanna:ie	0	1063
+hanna:lu	0	1
 hanna:lv	0	1121
 hanna:nl	0	2
 hanna:se	411	32142
@@ -71088,6 +71125,7 @@ hugo:es	115753	54
 hugo:fi	12718	14
 hugo:fr	156460	25
 hugo:ie	1687	0
+hugo:lu	1	0
 hugo:lv	1022	0
 hugo:nl	2	0
 hugo:rw	1	0
@@ -74093,6 +74131,7 @@ inaya:es	0	342
 inaya:fi	0	56
 inaya:fr	20	28585
 inaya:ie	0	46
+inaya:lu	0	1
 inaya:se	0	58
 inaya:si	0	90
 inayaa:fr	0	35
@@ -75366,6 +75405,7 @@ iris:fi	0	6770
 iris:fr	125	25785
 iris:ie	0	478
 iris:it	0	1
+iris:lu	0	1
 iris:nl	0	1
 iris:rw	0	1
 iris:se	10	6315
@@ -75602,6 +75642,7 @@ isaac:es	35520	0
 isaac:fi	480	0
 isaac:fr	29400	50
 isaac:ie	1671	0
+isaac:lu	1	0
 isaac:nl	1	0
 isaac:se	1419	0
 isaac:si	5	0
@@ -84793,6 +84834,7 @@ jules:es	133	0
 jules:fi	134	0
 jules:fr	175905	125
 jules:ie	23	19
+jules:lu	1	0
 jules:rw	1	0
 jules:se	42	0
 julette:fr	0	10
@@ -84820,6 +84862,7 @@ julia:es	790	155563
 julia:fi	6	45148
 julia:fr	5	82440
 julia:ie	0	4797
+julia:lu	0	1
 julia:lv	0	106
 julia:nl	0	1
 julia:se	0	30461
@@ -84911,6 +84954,7 @@ julie:es	0	1826
 julie:fi	0	634
 julie:fr	50	215445
 julie:ie	0	3845
+julie:lu	0	1
 julie:nl	0	1
 julie:rw	0	1
 julie:se	0	1914
@@ -95335,6 +95379,7 @@ lana:es	0	319
 lana:fi	0	296
 lana:fr	5	28055
 lana:ie	0	588
+lana:lu	0	1
 lana:lv	0	1016
 lana:nl	0	1
 lana:se	0	1656
@@ -95507,6 +95552,7 @@ lara:fr	0	12460
 lara:hu	0	512
 lara:ie	0	1696
 lara:it	0	1
+lara:lu	0	1
 lara:lv	0	48
 lara:nl	0	1
 lara:ro	0	1
@@ -95968,6 +96014,7 @@ laura:fr	5	149375
 laura:hu	0	29888
 laura:ie	0	19105
 laura:it	0	2
+laura:lu	0	1
 laura:lv	0	10050
 laura:nl	0	2
 laura:se	0	3958
@@ -96739,6 +96786,7 @@ lea:fi	0	21910
 lea:fr	0	7135
 lea:ie	0	377
 lea:it	0	1
+lea:lu	0	1
 lea:lv	0	159
 lea:nl	0	1
 lea:se	0	3345
@@ -97513,6 +97561,7 @@ lena:fi	0	3622
 lena:fr	0	9480
 lena:ie	0	1301
 lena:it	0	2
+lena:lu	0	1
 lena:lv	0	32
 lena:nl	0	2
 lena:se	0	56239
@@ -97779,6 +97828,7 @@ leo:fi	38428	118
 leo:fr	9305	55
 leo:ie	4143	0
 leo:it	1	0
+leo:lu	1	0
 leo:lv	1011	0
 leo:nl	1	0
 leo:se	13724	37
@@ -97884,6 +97934,7 @@ leonardo:fi	1068	0
 leonardo:fr	2610	0
 leonardo:ie	334	0
 leonardo:it	1	0
+leonardo:lu	1	0
 leonardo:lv	137	0
 leonardo:pt	1	0
 leonardo:se	1141	0
@@ -98082,6 +98133,7 @@ leonor:ee	0	5
 leonor:es	0	26682
 leonor:fi	0	110
 leonor:fr	35	1670
+leonor:lu	0	1
 leonor:se	0	114
 leonora:at	0	921
 leonora:de	0	74
@@ -98794,6 +98846,7 @@ lia:fr	0	6130
 lia:hu	0	167
 lia:ie	0	541
 lia:it	0	1
+lia:lu	0	1
 lia:lv	0	78
 lia:nl	0	1
 lia:ro	0	1
@@ -98824,6 +98877,7 @@ liam:es	14366	32
 liam:fi	3214	5
 liam:fr	49190	215
 liam:ie	15099	0
+liam:lu	1	0
 liam:se	14065	36
 liam:si	1964	0
 liame:fr	0	25
@@ -100048,6 +100102,7 @@ lina:fi	0	2860
 lina:fr	0	74705
 lina:ie	0	121
 lina:it	0	1
+lina:lu	0	1
 lina:lv	0	255
 lina:nl	0	1
 lina:ro	0	1
@@ -100374,6 +100429,7 @@ lio:ee	4	1
 lio:es	26	0
 lio:fi	66	5
 lio:fr	195	340
+lio:lu	1	0
 lio:se	69	12
 lio:si	33	0
 lioan:fr	5	0
@@ -100588,6 +100644,7 @@ lisa:fi	0	4034
 lisa:fr	5	70265
 lisa:ie	0	13470
 lisa:it	0	1
+lisa:lu	0	1
 lisa:lv	0	32
 lisa:nl	0	1
 lisa:ro	0	1
@@ -101982,6 +102039,7 @@ lorenzo:fi	224	0
 lorenzo:fr	28890	0
 lorenzo:ie	159	0
 lorenzo:it	1	0
+lorenzo:lu	1	0
 lorenzo:lv	23	0
 lorenzo:se	384	0
 lorenzo:si	34	0
@@ -102332,6 +102390,7 @@ lou:ee	0	5
 lou:es	54	109
 lou:fi	26	76
 lou:fr	4340	55035
+lou:lu	1	1
 lou:se	115	474
 loua:fr	0	75
 louai:es	48	0
@@ -102546,6 +102605,7 @@ louis:es	627	0
 louis:fi	602	26
 louis:fr	541985	175
 louis:ie	2143	0
+louis:lu	1	0
 louis:nl	1	0
 louis:rw	2	0
 louis:se	608	34
@@ -102578,6 +102638,7 @@ louise:es	0	3964
 louise:fi	0	4922
 louise:fr	40	287820
 louise:ie	0	11953
+louise:lu	0	1
 louise:nl	0	1
 louise:rw	0	5
 louise:se	0	16009
@@ -103129,6 +103190,7 @@ luca:hr	0	1
 luca:hu	0	26348
 luca:ie	2154	24
 luca:it	1	0
+luca:lu	1	0
 luca:lv	30	0
 luca:se	553	59
 luca:si	91	109
@@ -103148,6 +103210,7 @@ lucas:es	77292	52
 lucas:fi	7728	24
 lucas:fr	187940	95
 lucas:ie	2174	0
+lucas:lu	1	0
 lucas:lv	9	0
 lucas:nl	1	0
 lucas:pt	1	0
@@ -104035,6 +104098,7 @@ luna:fr	25	32460
 luna:hu	0	179
 luna:ie	0	547
 luna:it	0	1
+luna:lu	0	1
 luna:lv	0	59
 luna:nl	0	1
 luna:se	17	2433
@@ -104282,6 +104346,7 @@ lya:ee	0	5
 lya:es	0	635
 lya:fi	0	21
 lya:fr	0	15875
+lya:lu	0	1
 lya:se	0	35
 lyaa:fr	0	35
 lyaah:fr	0	5
@@ -104830,6 +104895,7 @@ léa-sarah:fr	0	10
 léa:ee	0	5
 léa:fi	0	82
 léa:fr	155	209780
+léa:lu	0	1
 léa:se	0	108
 léah:fr	0	450
 léah:se	0	14
@@ -109034,6 +109100,7 @@ mara:fi	30	86
 mara:fr	105	1050
 mara:ie	0	133
 mara:it	0	1
+mara:lu	0	1
 mara:lv	0	7
 mara:nl	0	1
 mara:se	0	292
@@ -110037,6 +110104,7 @@ maria:fi	95	397378
 maria:fr	25	144200
 maria:ie	0	10058
 maria:it	1	1
+maria:lu	0	1
 maria:lv	0	853
 maria:nl	0	1
 maria:pt	0	1
@@ -110980,6 +111048,7 @@ marie:es	234	8901
 marie:fi	125	14178
 marie:fr	26755	2230220
 marie:ie	0	7839
+marie:lu	0	1
 marie:lv	0	7
 marie:rw	4	32
 marie:se	0	38626
@@ -112416,6 +112485,7 @@ martim:ee	5	0
 martim:es	58	0
 martim:fi	7	0
 martim:fr	355	0
+martim:lu	1	0
 martim:se	10	0
 martimo:ee	5	0
 martimo:fi	26	0
@@ -112430,6 +112500,7 @@ martin:fi	8090	0
 martin:fr	73160	20
 martin:hu	24624	0
 martin:ie	18593	0
+martin:lu	1	0
 martin:lv	68	0
 martin:nl	1	0
 martin:rw	2	1
@@ -113339,6 +113410,7 @@ mateo:es	63761	0
 mateo:fi	662	0
 mateo:fr	2960	0
 mateo:ie	297	0
+mateo:lu	1	0
 mateo:lv	218	0
 mateo:se	928	0
 mateo:si	575	0
@@ -113490,6 +113562,7 @@ mathis:ee	5	0
 mathis:es	121	0
 mathis:fi	20	0
 mathis:fr	90665	15
+mathis:lu	1	0
 mathis:se	42	0
 mathiss:fr	60	0
 mathisse:fr	35	5
@@ -113597,6 +113670,7 @@ matilde:fi	0	264
 matilde:fr	0	1705
 matilde:ie	0	14
 matilde:it	0	1
+matilde:lu	0	1
 matilde:lv	0	433
 matilde:se	0	273
 matilde:si	0	5
@@ -113738,6 +113812,7 @@ matteo:fi	880	0
 matteo:fr	6840	0
 matteo:ie	359	0
 matteo:it	1	0
+matteo:lu	1	0
 matteo:lv	12	0
 matteo:se	1607	0
 matteo:si	132	0
@@ -114304,6 +114379,7 @@ maxime:es	241	0
 maxime:fi	114	0
 maxime:fr	224525	1595
 maxime:ie	19	0
+maxime:lu	1	0
 maxime:rw	1	0
 maxime:se	149	44
 maxime:si	0	12
@@ -114458,6 +114534,7 @@ maya:es	0	4581
 maya:fi	0	2176
 maya:fr	0	18550
 maya:ie	0	2102
+maya:lu	0	1
 maya:lv	0	14
 maya:nl	0	1
 maya:se	0	4455
@@ -117875,6 +117952,7 @@ mia:fr	5	27825
 mia:hu	0	221
 mia:ie	0	6997
 mia:it	0	1
+mia:lu	0	1
 mia:lv	0	1073
 mia:nl	0	1
 mia:se	0	6066
@@ -119020,6 +119098,7 @@ mila:es	0	1451
 mila:fi	0	8076
 mila:fr	0	32360
 mila:ie	0	1033
+mila:lu	0	1
 mila:lv	0	363
 mila:nl	0	1
 mila:se	0	1983
@@ -129919,6 +129998,7 @@ nicolas:es	92495	0
 nicolas:fi	2874	5
 nicolas:fr	406300	255
 nicolas:ie	418	0
+nicolas:lu	1	0
 nicolas:lv	8	0
 nicolas:nl	1	0
 nicolas:se	1931	0
@@ -130958,6 +131038,7 @@ nina:fi	0	31844
 nina:fr	5	50620
 nina:hu	0	149
 nina:ie	0	1137
+nina:lu	0	1
 nina:lv	0	952
 nina:nl	0	1
 nina:se	0	12118
@@ -131507,6 +131588,7 @@ noah:es	8981	2026
 noah:fi	3494	18
 noah:fr	75340	680
 noah:ie	8047	0
+noah:lu	1	0
 noah:nl	1	0
 noah:rw	1	0
 noah:se	9855	52
@@ -132002,6 +132084,7 @@ nora:fi	0	5112
 nora:fr	0	24195
 nora:ie	0	4253
 nora:it	0	2
+nora:lu	0	1
 nora:lv	0	1733
 nora:nl	0	2
 nora:se	0	7420
@@ -132603,6 +132686,7 @@ noé:ee	5	0
 noé:fi	56	0
 noé:fr	31780	75
 noé:it	1	0
+noé:lu	1	0
 noé:se	23	0
 noée:fr	0	330
 noéh:fr	75	0
@@ -134397,6 +134481,7 @@ olivia:fr	0	50020
 olivia:hu	0	120
 olivia:ie	0	8419
 olivia:it	0	10
+olivia:lu	0	1
 olivia:lv	0	234
 olivia:nl	0	10
 olivia:rw	0	1
@@ -135599,6 +135684,7 @@ oscar:fi	8676	0
 oscar:fr	28140	10
 oscar:ie	3415	0
 oscar:it	1	0
+oscar:lu	1	0
 oscar:nl	1	0
 oscar:se	22413	0
 oscar:si	40	0
@@ -141719,6 +141805,7 @@ rafael:es	277386	0
 rafael:fi	12016	13
 rafael:fr	18410	0
 rafael:ie	204	0
+rafael:lu	1	0
 rafael:lv	17	0
 rafael:nl	1	0
 rafael:se	1175	0
@@ -148295,6 +148382,7 @@ rose:es	0	1618
 rose:fi	5	1836
 rose:fr	300	117595
 rose:ie	0	3821
+rose:lu	0	1
 rose:nl	0	3
 rose:rw	0	7
 rose:se	0	950
@@ -152718,6 +152806,7 @@ samuel:es	72899	0
 samuel:fi	43710	62
 samuel:fr	97160	50
 samuel:ie	5815	0
+samuel:lu	1	0
 samuel:lv	16	0
 samuel:nl	2	0
 samuel:rw	8	0
@@ -153393,6 +153482,7 @@ santiago:es	144669	28
 santiago:fi	218	0
 santiago:fr	2310	0
 santiago:ie	68	0
+santiago:lu	1	0
 santiago:lv	5	0
 santiago:pt	1	0
 santiago:se	282	0
@@ -153600,6 +153690,7 @@ sara:fi	10	30408
 sara:fr	0	28760
 sara:ie	0	3047
 sara:it	0	2
+sara:lu	0	1
 sara:lv	0	122
 sara:nl	0	2
 sara:rw	0	1
@@ -153665,6 +153756,7 @@ sarah:fi	0	2506
 sarah:fr	30	174675
 sarah:ie	0	31004
 sarah:it	0	1
+sarah:lu	0	1
 sarah:lv	0	15
 sarah:nl	0	1
 sarah:rw	0	4
@@ -161512,6 +161604,7 @@ sofia:fi	15	132996
 sofia:fr	0	34050
 sofia:ie	0	2541
 sofia:it	0	1
+sofia:lu	0	1
 sofia:lv	0	784
 sofia:nl	0	1
 sofia:pt	0	1
@@ -162457,6 +162550,7 @@ sophie:es	0	2282
 sophie:fi	0	2212
 sophie:fr	95	247380
 sophie:ie	0	12682
+sophie:lu	0	1
 sophie:lv	0	11
 sophie:nl	0	1
 sophie:se	0	3710
@@ -163655,6 +163749,7 @@ stella:fi	0	7022
 stella:fr	0	19195
 stella:ie	0	832
 stella:it	0	1
+stella:lu	0	1
 stella:lv	0	477
 stella:nl	0	1
 stella:rw	0	5
@@ -169473,6 +169568,7 @@ theo:es	1628	0
 theo:fi	2198	18
 theo:fr	5410	0
 theo:ie	2081	0
+theo:lu	1	0
 theo:nl	1	0
 theo:se	8557	15
 theo:si	52	0
@@ -170240,6 +170336,7 @@ tiago:es	2968	0
 tiago:fi	58	0
 tiago:fr	25345	5
 tiago:ie	48	0
+tiago:lu	1	0
 tiago:lv	5	0
 tiago:se	142	0
 tiago:si	32	0
@@ -171810,6 +171907,7 @@ tomàs:fr	75	0
 tomás:ee	5	0
 tomás:fi	102	0
 tomás:ie	540	0
+tomás:lu	1	0
 tomás:pt	1	0
 tomás:se	53	0
 tomáš:cz	1	0
@@ -176859,6 +176957,7 @@ victor:es	185051	0
 victor:fi	3594	0
 victor:fr	136840	95
 victor:ie	852	0
+victor:lu	1	0
 victor:lv	492	0
 victor:nl	1	0
 victor:ro	1	0
@@ -176882,6 +176981,7 @@ victoria:es	0	156693
 victoria:fi	0	7472
 victoria:fr	5	47440
 victoria:ie	0	3574
+victoria:lu	0	1
 victoria:lv	0	126
 victoria:nl	0	1
 victoria:ro	0	1
@@ -182531,6 +182631,7 @@ yasmine:es	0	2843
 yasmine:fi	0	470
 yasmine:fr	10	32540
 yasmine:ie	0	183
+yasmine:lu	0	1
 yasmine:nl	0	1
 yasmine:se	0	880
 yasmira:es	0	34
@@ -187908,6 +188009,7 @@ zoé:fi	0	56
 zoé:fr	360	69045
 zoé:hu	0	21846
 zoé:ie	0	9
+zoé:lu	0	1
 zoé:se	0	122
 zoée:fr	0	50
 zoéh:fr	0	5
