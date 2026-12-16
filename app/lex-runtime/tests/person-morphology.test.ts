@@ -160,6 +160,19 @@ describe.skipIf(!python)("Morfeusz2 person morphology worker", () => {
     expect(nowak!.status).toBe("gender_ambiguous");
   });
 
+  it("reads a given name inflected next to a surname left as written (Michała Wiatrak)", async () => {
+    const engine = new LocalPersonMorphology({
+      python: python!,
+      workerPath: path.resolve(__dirname, "../../privacy/polish_person_morphology.py")
+    });
+    // Test CLI 2026-12-16: restored as "Powód: Michała Wiatrak".
+    const [mixed, woman] = await engine.analyze(["Michała Wiatrak", "Michała Kowalska"]);
+    expect(mixed).toMatchObject({ canonical: "Michał Wiatrak", gender: "m1", status: "ok" });
+    expect(mixed!.forms.GEN.text).toBe("Michała Wiatraka");
+    // A feminine surname is not made masculine to fit the given name: left for review.
+    expect(woman!.status).toBe("needs_review");
+  });
+
   it("keeps an empty part of a hyphenated name instead of failing the batch", async () => {
     const engine = new LocalPersonMorphology({
       python: python!,

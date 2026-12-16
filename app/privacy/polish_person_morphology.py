@@ -469,7 +469,7 @@ class PersonMorphology:
                     return (lemma_id, lemma_id.split(":", 1)[0], want, set(CASES), True)
         return None
 
-    def _analyze_single(self, surface: str, gender_hint: str | None = None) -> dict[str, Any]:
+    def _analyze_single(self, surface: str, gender_hint: str | None = None, _mixed: bool = False) -> dict[str, Any]:
         words = []
         for token in re.findall(r"\S+", surface):
             # Hyphenated surnames inflect part by part (Kowalska-Nowak).
@@ -633,6 +633,29 @@ class PersonMorphology:
             )
         ):
             warnings.append("GIVEN_NAME_READ_AS_SURNAME")
+        if "GIVEN_NAME_READ_AS_SURNAME" in warnings and first_name is not None and not _mixed:
+            # "Michała Wiatrak" (a pleading's own form): the given name inflected, the surname left
+            # as written. Read as the given name's nominative with the rest unchanged, when that
+            # reading is a given name of this gender and needs no warning (test CLI 2026-12-16).
+            given = sorted(
+                (c for c in first_name.candidates
+                 if c.role == "given" and gender in c.genders and not c.lemma_id.startswith("pesel:")
+                 and c.lemma.lower() != first_name.surface.lower()),
+                key=lambda c: c.penalty,
+            )
+            rest_nominative = all(
+                not plan.candidates or any(
+                    gender in c.genders and "nom" in c.cases and not c.lemma_id.startswith("pesel:") for c in plan.candidates
+                )
+                for plan in unfrozen[1:]
+            )
+            if given and rest_nominative:
+                rebuilt = surface.replace(first_name.surface, _match_case(first_name.surface, given[0].lemma), 1)
+                again = self._analyze_single(rebuilt, gender, _mixed=True)
+                if again["gender"] == gender and again["status"] == "ok":
+                    again["surface"] = surface
+                    again["warnings"] = [*again["warnings"], "GIVEN_NAME_INFLECTED_SURNAME_NOT"]
+                    return again
         if any(w.startswith("NO_PARADIGM") for w in warnings) or min(confidence.values()) < 0.6 or "GIVEN_NAME_READ_AS_SURNAME" in warnings:
             status = "needs_review"
         return {
