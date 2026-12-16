@@ -2191,9 +2191,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     const report = request.onStep;
     request = {
       ...request,
-      onStep: (phase, detail) => {
-        clock.mark(phase, detail);
-        report?.(phase, detail);
+      onStep: (phase, detail, options) => {
+        if (options?.advance !== false) clock.mark(phase, detail);
+        report?.(phase, detail, options);
       }
     };
     const record = (status: ChatTurnRecord["status"], pathName: string, error?: unknown) => {

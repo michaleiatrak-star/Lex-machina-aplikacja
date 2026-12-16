@@ -1250,9 +1250,10 @@ export class SafeSessionExecutor {
         const report = request.onStep;
         request = {
             ...request,
-            onStep: (phase, detail) => {
-                clock.mark(phase, detail);
-                report?.(phase, detail);
+            onStep: (phase, detail, options) => {
+                if (options?.advance !== false)
+                    clock.mark(phase, detail);
+                report?.(phase, detail, options);
             }
         };
         const record = (status, pathName, error) => {

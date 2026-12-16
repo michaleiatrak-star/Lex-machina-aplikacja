@@ -21,7 +21,9 @@ export const EXECUTION_PHASES: ReadonlyArray<{ key: ExecutionPhase; label: strin
   { key: "RESTORE", label: "Przywrócenie danych w odpowiedzi" }
 ];
 
-export type ExecutionStepReporter = (phase: ExecutionPhase, detail?: string) => void;
+// advance: false lists the detail under its stage without moving the current stage there
+// (the KROK 1 mode is read before the message is protected; D15, X P 19/26 test, 2026-12-16).
+export type ExecutionStepReporter = (phase: ExecutionPhase, detail?: string, options?: { advance?: boolean }) => void;
 
 export type ExecutionStepsSnapshot = {
   current: number;
@@ -44,10 +46,10 @@ export class ExecutionSteps {
    * Moves to a later stage (never back: a skill read while the model writes
    * is listed under the skills stage, and the model stage stays current).
    */
-  report(phase: ExecutionPhase, detail?: string): void {
+  report(phase: ExecutionPhase, detail?: string, options?: { advance?: boolean }): void {
     const index = EXECUTION_PHASES.findIndex((item) => item.key === phase);
     if (index < 0) return;
-    if (index > this.current) this.current = index;
+    if (index > this.current && options?.advance !== false) this.current = index;
     if (!detail) return;
     const list = this.details.get(phase) ?? [];
     const text = detail.replace(/\s+/g, " ").trim().slice(0, 140);

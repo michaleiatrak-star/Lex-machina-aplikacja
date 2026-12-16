@@ -14,11 +14,11 @@ export class ExecutionSteps {
      * Moves to a later stage (never back: a skill read while the model writes
      * is listed under the skills stage, and the model stage stays current).
      */
-    report(phase, detail) {
+    report(phase, detail, options) {
         const index = EXECUTION_PHASES.findIndex((item) => item.key === phase);
         if (index < 0)
             return;
-        if (index > this.current)
+        if (index > this.current && options?.advance !== false)
             this.current = index;
         if (!detail)
             return;
