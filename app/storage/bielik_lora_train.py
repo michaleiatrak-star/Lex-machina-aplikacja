@@ -39,6 +39,8 @@ FIT_RESERVE_SHARE = 0.09
 # A logit position of an answer (vocabulary values in bf16, their float copy, its gradient and the
 # softmax): about 14 bytes per vocabulary entry.
 LOGIT_BYTES_PER_VALUE = 14
+# Answer positions whose vocabulary logits are computed at once (answer_loss_trainer._chunked_loss).
+LOGIT_CHUNK = 256
 # Passes that ran out of card memory and were left out before the run is stopped as failed.
 OOM_SKIP_SHARE = 0.01
 # Validation examples used in each evaluation during a run.
@@ -600,6 +602,36 @@ def answer_loss_trainer(Trainer, torch):
                 total = total + (loss.detach() if hasattr(loss, "detach") else loss)
             return total
 
+        @staticmethod
+        def _chunked_loss(model, inputs, keep, targets, num_items_in_batch):
+            """The answer loss from the decoder's last hidden states, the vocabulary head applied to
+            LOGIT_CHUNK positions at a time under checkpoint; None when the model has no such parts
+            (the caller then computes it whole)."""
+            from torch.utils.checkpoint import checkpoint
+
+            inner = getattr(model, "module", model)
+            base = inner.get_base_model() if hasattr(inner, "get_base_model") else inner
+            try:
+                decoder = base.get_decoder()
+                head = base.get_output_embeddings()
+            except (AttributeError, NotImplementedError):
+                return None
+            if decoder is None or head is None:
+                return None
+            hidden = decoder(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"]).last_hidden_state
+
+            def part_loss(states, wanted):
+                logits = head(states)
+                return F.cross_entropy(logits.float().reshape(-1, logits.shape[-1]), wanted.reshape(-1), ignore_index=-100, reduction="sum")
+
+            total = None
+            for start in range(0, keep.numel(), LOGIT_CHUNK):
+                positions = keep[start:start + LOGIT_CHUNK]
+                loss = checkpoint(part_loss, hidden[:, positions], targets[:, positions], use_reentrant=False)
+                total = loss if total is None else total + loss
+            count = num_items_in_batch if num_items_in_batch is not None else (targets[:, keep] != -100).sum()
+            return total / count
+
         def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
             if not self.answer_only or "labels" not in inputs:
                 return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
@@ -609,6 +641,14 @@ def answer_loss_trainer(Trainer, torch):
             keep = (targets != -100).any(dim=0).nonzero().squeeze(-1)
             if keep.numel() == 0:
                 keep = torch.tensor([targets.shape[1] - 1], device=labels.device)
+            if keep.numel() > LOGIT_CHUNK:
+                # A long answer: its logits over the vocabulary (with their float copy and gradient) at
+                # once did not fit the card even for a single example (OOM_SKIPPED of the 4070, user
+                # 2026-12-16). Computed in parts of LOGIT_CHUNK positions, each recomputed in the
+                # backward pass: the same sum, memory of one part.
+                chunked = AnswerLossTrainer._chunked_loss(model, inputs, keep, targets, num_items_in_batch)
+                if chunked is not None:
+                    return (chunked, None) if return_outputs else chunked
             try:
                 outputs = model(input_ids=inputs["input_ids"], attention_mask=inputs["attention_mask"], logits_to_keep=keep)
             except TypeError:

@@ -68,8 +68,10 @@ function TrainingBatchingNote({ batching }: { batching: NonNullable<BielikTraini
   return (
     <>
       <p className="rag-location-size">
-        {batching.fitted
-          ? t("Porcja danych na jeden przebieg: do {budget} tokenów, dobrana do wolnej pamięci karty ({free} GB).", { budget: batching.budget, free: batching.freeGb ?? "?" })
+        {batching.fitted && batching.freeGb !== null
+          ? t("Porcja danych na jeden przebieg: do {budget} tokenów, dobrana do wolnej pamięci karty ({free} GB).", { budget: batching.budget, free: batching.freeGb })
+          : batching.fitted
+            ? t("Porcja danych na jeden przebieg: do {budget} tokenów, dobrana do wolnej pamięci karty przy starcie tego treningu.", { budget: batching.budget })
           : batching.failed
             ? t("Porcja danych na jeden przebieg: do {budget} tokenów (nie udało się zmierzyć pamięci karty, przyjęto stałą wartość).", { budget: batching.budget })
             : t("Porcja danych na jeden przebieg: do {budget} tokenów.", { budget: batching.budget })}
