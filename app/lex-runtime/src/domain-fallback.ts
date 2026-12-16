@@ -160,18 +160,50 @@ function actMapLine(registry: LexSkillRegistry, skill: string): string {
   }
 }
 
-export function arbiterPrompt(registry: LexSkillRegistry, candidates: readonly string[]): string {
-  const rows = catalog(registry).filter((item) => candidates.includes(item.skill.slice(0, 5)));
+/**
+ * Rules for the pairs of Polish domains the router and the arbiter confuse (R1-R10). Measured blind
+ * 2026-12-16 on the same 240 questions: candidates with act maps 87.1%, the same plus these rules and
+ * a choice outside the candidates 90.4% (borderline 86.8% -> 91.1%). The gain is the choice outside:
+ * the right domain was not among the router's three in 18 of 187 borderline questions, and the arbiter
+ * that may only pick a candidate lost all of them (now 13 of 18 right).
+ */
+export const PL_DOMAIN_BOUNDARIES = [
+  "R1. Rozstrzyga akt, który reguluje sporny stosunek prawny, nie branża ani temat. Umowa (sprzedaż, usługa, dzieło, najem, leasing, dostawa) i szkoda z niej w dowolnej branży to dr-02, chyba że roszczenie wynika z ustawy sektorowej, a nie z umowy.",
+  "R2. Stosunek pracy, wynagrodzenie, wypowiedzenie, mobbing, świadczenia ZUS i KRUS to dr-04, także gdy pracodawcą jest szpital, szkoła, urząd czy spółka energetyczna.",
+  "R3. Pozwolenie, decyzja albo obowiązek z ustawy sektorowej (prawo budowlane, ochrona środowiska, odpady, prawo wodne, energetyka, drogi, transport, planowanie przestrzenne, warunki zabudowy) to dr-09, także gdy pytanie dotyczy odwołania lub skargi do WSA na taką decyzję. dr-05, gdy istotą jest sama procedura ogólna (KPA, bezczynność, przewlekłość, doręczenia), cudzoziemcy albo egzekucja administracyjna.",
+  "R4. dr-08, gdy przedmiotem jest gmina, powiat lub województwo jako organ: ważność uchwały rady, nadzór wojewody, skarga na uchwałę, ustrój JST, radni, sołectwa. Plan miejscowy lub warunki zabudowy konkretnej nieruchomości to dr-09.",
+  "R5. Podatkowe skutki czynności cywilnej to dr-06, gdy pytanie dotyczy podatku; spór o ważność lub wykonanie czynności to dr-02.",
+  "R6. Udzielenie lub wykonanie zamówienia publicznego (PZP, KIO, kary w umowie w sprawie zamówienia publicznego) i zwrot dotacji unijnej to dr-07.",
+  "R7. Traktat, umowa międzynarodowa, prawo UE, TSUE, EKPC i skarga do ETPC to dr-14. Konstytucja RP, organy konstytucyjne, TK, skarga konstytucyjna, źródła prawa krajowego to dr-01.",
+  "R8. Ustrój sądów i prokuratury, status i odpowiedzialność dyscyplinarna sędziów, adwokatów, radców, notariuszy i komorników jako zawodu to dr-12; czynność komornika w konkretnej egzekucji to dr-03.",
+  "R9. Pytanie o samą instytucję lub czynność procesową (pismo, powództwo wzajemne, ugoda sądowa, strategia, ocena dowodu, wyszukanie orzecznictwa) bez sporu materialnego do rozstrzygnięcia to dr-16; gdy sprawa ma dziedzinę materialną, wybierz ją.",
+  "R10. Drugą dziedzinę podaj tylko wtedy, gdy sprawa naprawdę wymaga dwóch modułów (np. umowa i jej podatek)."
+];
+
+/**
+ * The arbiter reads the candidates first, then the other domains (a local model gets their acts
+ * shortened), the boundary rules of the Polish corpus, and may name a domain outside the candidates.
+ */
+export function arbiterPrompt(registry: LexSkillRegistry, candidates: readonly string[], local = false): string {
+  const all = catalog(registry);
+  const first = all.filter((item) => candidates.includes(item.skill.slice(0, 5)));
+  const rest = all.filter((item) => !candidates.includes(item.skill.slice(0, 5)));
+  const polish = all.every((item) => item.skill.startsWith("dr-"));
   return [
-    "Jesteś routerem dziedzin prawa. Sprawa leży na granicy dziedzin. Kandydaci (opis, a pod nim akty i moduły, które dziedzina obsługuje):",
-    ...rows.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill) || "-"}`]),
+    "Jesteś routerem dziedzin prawa. Sprawa leży na granicy dziedzin. Kandydaci wskazani przez router (opis, a pod nim akty i moduły, które dziedzina obsługuje):",
+    ...first.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill) || "-"}`]),
+    "",
+    "Pozostałe dziedziny:",
+    ...rest.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill).slice(0, local ? 400 : 2_500) || "-"}`]),
+    ...(polish ? ["", "Reguły rozstrzygania par granicznych:", ...PL_DOMAIN_BOUNDARIES] : []),
     "",
     "Wybierz dziedzinę, która ma moduł właściwy dla sprawy; gdy temat występuje w aktach jednej z nich, wybierz ją. " +
-      'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna), tylko spośród kandydatów.'
+      "Preferuj kandydatów, ale gdy opis i akty jasno wskazują inną dziedzinę, wybierz ją. " +
+      'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna).'
   ].join("\n");
 }
 
-/** One short call choosing among the candidates; any failure keeps the router's choice. */
+/** One short call choosing a domain, the candidates first; any failure keeps the router's choice. */
 export async function arbitrateDomains(
   gateway: ProviderGateway,
   registry: LexSkillRegistry,
@@ -183,14 +215,14 @@ export async function arbitrateDomains(
   try {
     const response = await gateway.stream(target.provider, {
       model: target.model,
-      systemPrompt: arbiterPrompt(registry, candidates),
+      systemPrompt: arbiterPrompt(registry, candidates, target.model.startsWith("local/")),
       messages: [{ role: "user", content: text.slice(0, 2_000) }],
       reasoning: "none",
       accountContinuity: "none",
       localMaxOutputTokens: 40,
       abortSignal: AbortSignal.timeout(timeoutMs)
     });
-    return { domains: parseFallbackDomains(registry, response.fullText).filter((name) => candidates.includes(name.slice(0, 5))), error: null };
+    return { domains: parseFallbackDomains(registry, response.fullText), error: null };
   } catch (error) {
     return { domains: [], error: error instanceof Error ? error.message.slice(0, 120) : "ARBITER_FAILED" };
   }
