@@ -5425,6 +5425,19 @@ export default function MatterChatApp({
 
   const assistantCanSend = !modelCatalogLoading && Boolean(model) &&
     (canExecutePrimaryModel(providerConfigured, model, accountAuthenticated) || accountCanLoginInline);
+  // Nothing remembered on this device (new browser profile, cleared storage) and the local default
+  // cannot answer: a connected account or a configured API key is taken instead of blocking the
+  // chat with "Asystent nie jest gotowy" (D14, X P 19/26 test, 2026-12-16).
+  const fallbackSourceTried = useRef(false);
+  useEffect(() => {
+    if (fallbackSourceTried.current || rememberedModel || provider !== "local") return;
+    if (runtimeState === "loading" || modelCatalogLoading || assistantCanSend) return;
+    const ready = (["anthropic", "openai", "google", "xai"] as const).find((group) =>
+      providerAccounts[group]?.authenticated === true || providerConfiguration[group] === true);
+    if (!ready) return;
+    fallbackSourceTried.current = true;
+    setProvider(sourceOfGroup(ready));
+  }, [rememberedModel, provider, runtimeState, modelCatalogLoading, assistantCanSend, providerAccounts, providerConfiguration]);
   const assistantUnavailable = runtimeState !== "loading" && (!runtimeOnline || !modelCatalogLoading && !assistantCanSend);
   const canSend =
     runtimeOnline &&

@@ -139,4 +139,16 @@ describe("other countries' name lists and the person's country (2026-12-15)", ()
     expect(ineza?.gender).toBe("f");
     morphology.close();
   }, 120_000);
+
+  it.runIf(fullStack)("knows Finnish and Hungarian given names with their sex (DVV, Belügyminisztérium)", async () => {
+    const morphology = new LocalPersonMorphology();
+    const [tuula, juha, zsofia] = await morphology.analyze(
+      ["Tuula Korhonen", "Juha Virtanen", "Zsófia Lőrincz"],
+      [{ contextHint: ", obywatelka Finlandii" }, { contextHint: ", obywatel Finlandii" }, { contextHint: ", obywatelka Węgier" }]
+    );
+    expect(tuula?.gender).toBe("f");
+    expect(juha?.gender).toBe("m1");
+    expect(zsofia?.gender).toBe("f");
+    morphology.close();
+  }, 120_000);
 });

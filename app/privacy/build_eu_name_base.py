@@ -33,11 +33,11 @@ REPORT: list[dict] = []
 PARTICLES = {"de", "del", "la", "las", "los", "y", "da", "das", "do", "dos", "di", "van", "von", "der", "den", "le", "du"}
 
 
-def fetch(url: str, name: str, data: bytes | None = None, timeout: int = 300) -> bytes:
+def fetch(url: str, name: str, data: bytes | None = None, timeout: int = 300, agent: dict | None = None) -> bytes:
     path = CACHE / name
     if path.exists() and path.stat().st_size > 0:
         return path.read_bytes()
-    request = urllib.request.Request(url, data=data, headers={**UA, **({"Content-Type": "application/json"} if data else {})})
+    request = urllib.request.Request(url, data=data, headers={**(UA if agent is None else agent), **({"Content-Type": "application/json"} if data else {})})
     with urllib.request.urlopen(request, timeout=timeout) as response:
         body = response.read()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -277,9 +277,10 @@ def ireland_given() -> None:
 # --- Finland, Denmark, Hungary, Belgium, Czechia: hosts some networks refuse ----
 @source("FI", "imiona (pierwsze, z płcią) i nazwiska (DVV, rejestr ludności)", "https://avoindata.suomi.fi/data/en/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a", "CC BY 4.0")
 def finland() -> None:
+    # The portal answers 403 to an unknown User-Agent and redirects the plain urllib one to the file.
     import pandas as pd
     for index, resource in enumerate(("08c89936-a230-42e9-a9fc-288632e234f5", "26c2d0fc-c27d-4c8a-b646-95155f9b6e59")):
-        body = fetch(f"https://avoindata.suomi.fi/data/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a/resource/{resource}/download", f"fi/{index}.xlsx")
+        body = fetch(f"https://avoindata.suomi.fi/data/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a/resource/{resource}/download", f"fi/{index}.xlsx", agent={})
         for sheet, frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).items():
             label = sheet.lower()
             rows = name_count_rows(frame)
@@ -315,24 +316,37 @@ def denmark() -> None:
                     add_surname(name, count)
 
 
-@source("HU", "nazwiska (Belügyminisztérium, 2020)", "https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx", "Dane publiczne (közérdekű adat)")
+# Hungary: the Ministry of the Interior moved its statistics from nyilvantarto.hu (now a stub with an
+# incomplete certificate chain) to kormany.hu; each file is the top 100 as of 1 January 2026.
+HU_FILES = "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok"
+
+
+@source("HU", "nazwiska, 100 najczęstszych (Belügyminisztérium, 1.01.2026)", HU_FILES, "Dane publiczne (közérdekű adat)")
 def hungary_surnames() -> None:
-    body = fetch("https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx", "hu/csaladnev.xlsx")
+    body = fetch("https://cdn.kormany.hu/uploads/document/a/ab/abb/abb23fee88bca655a7148ed448b50298bb0e5fa6.xlsx", "hu/csalnev2026.xlsx")
     for frame in table(body).values():
         for name, count in name_count_rows(frame):
             add_surname(name, count)
 
 
-@source("HU", "imiona noworodków z płcią (Belügyminisztérium, 2022)", "https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx", "Dane publiczne (közérdekű adat)")
-def hungary_given() -> None:
+def hungary_halves(body: bytes) -> None:
+    """Men in columns 1-3, women in 6-8: name, as first given name, as second given name."""
     import pandas as pd
-    body = fetch("https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx", "hu/utonev.xlsx")
-    for sheet, frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).items():
-        flat = " ".join(str(x) for x in frame.head(5).values.ravel()).lower() + " " + sheet.lower()
-        sex = "m" if re.search(r"fiú|férfi", flat) else "f" if re.search(r"lány|női|nő", flat) else None
-        if sex:
-            for name, count in name_count_rows(frame):
-                add_given(name, sex, count)
+    for frame in pd.read_excel(io.BytesIO(body), sheet_name=None, header=None).values():
+        for row in frame.values.tolist():
+            for name_column, sex in ((1, "m"), (6, "f")):
+                if len(row) <= name_column + 2:
+                    continue
+                name, first, second = row[name_column], row[name_column + 1], row[name_column + 2]
+                counts = [c for c in (first, second) if isinstance(c, (int, float)) and c == c]
+                if isinstance(name, str) and counts:
+                    add_given(name, sex, int(sum(counts)))
+
+
+@source("HU", "imiona z płcią: ludność i urodzeni w 2025, po 100 najczęstszych (Belügyminisztérium, 1.01.2026)", HU_FILES, "Dane publiczne (közérdekű adat)")
+def hungary_given() -> None:
+    hungary_halves(fetch("https://cdn.kormany.hu/uploads/document/3/32/322/3222d7d872357b8e86e19012582062708af44955.xlsx", "hu/utonevek2026.xlsx"))
+    hungary_halves(fetch("https://cdn.kormany.hu/uploads/document/c/cf/cf4/cf4316e4063d00f1dffb83c5e61b6cea1cd5954e.xlsx", "hu/ujszulott2026.xlsx"))
 
 
 def estonia() -> None:

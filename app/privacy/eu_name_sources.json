@@ -92,7 +92,8 @@
   "what": "imiona (pierwsze, z płcią) i nazwiska (DVV, rejestr ludności)",
   "url": "https://avoindata.suomi.fi/data/en/dataset/57282ad6-3ab1-48fb-983a-8aba5ff8d29a",
   "licence": "CC BY 4.0",
-  "error": "HTTPError: HTTP Error 403: Forbidden"
+  "new_given": 8793,
+  "new_surnames": 14247
  },
  {
   "country": "DK",
@@ -103,17 +104,19 @@
  },
  {
   "country": "HU",
-  "what": "nazwiska (Belügyminisztérium, 2020)",
-  "url": "https://nyilvantarto.hu/letoltes/statisztikak/kozerdeku_csaladnev_2020.xlsx",
+  "what": "nazwiska, 100 najczęstszych (Belügyminisztérium, 1.01.2026)",
+  "url": "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok",
   "licence": "Dane publiczne (közérdekű adat)",
-  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+  "new_given": 0,
+  "new_surnames": 20
  },
  {
   "country": "HU",
-  "what": "imiona noworodków z płcią (Belügyminisztérium, 2022)",
-  "url": "https://www.nyilvantarto.hu/letoltes/statisztikak/kozerdeku_ujszulottutonev_2022.xlsx",
+  "what": "imiona z płcią: ludność i urodzeni w 2025, po 100 najczęstszych (Belügyminisztérium, 1.01.2026)",
+  "url": "https://kormany.hu/nyilvantartasok/statisztika/lakossagi-szamadatok",
   "licence": "Dane publiczne (közérdekű adat)",
-  "error": "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1035)>"
+  "new_given": 36,
+  "new_surnames": 0
  },
  {
   "country": "EE",
@@ -121,8 +124,8 @@
   "url": "https://andmed.eesti.ee/datasets/rahvastikuregistris-leiduvad-nimed",
   "licence": "otwarte dane (Siseministeerium); Statistikaamet: ze wskazaniem źródła",
   "official_top": 200,
-  "register_names_with_sex": 25310,
-  "register_names_without_sex": 522290
+  "register_names_with_sex": 27264,
+  "register_names_without_sex": 520336
  },
  {
   "country": "RW",
@@ -131,8 +134,8 @@
   "licence": "NISR: ze wskazaniem źródła; Wikidata: CC0 1.0",
   "official_top": 80,
   "wikidata_people": 1848,
-  "given_words": 1764,
-  "kinyarwanda_words": 2289
+  "given_words": 1809,
+  "kinyarwanda_words": 2244
  },
  {
   "country": "UE",
