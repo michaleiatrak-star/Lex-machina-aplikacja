@@ -3178,7 +3178,7 @@ export default function MatterChatApp({
     if (
       clear.length > 0 &&
       !window.confirm(
-        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") })
+        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
       )
     ) {
       return;
@@ -5433,7 +5433,7 @@ export default function MatterChatApp({
   // confirmation, in clear; then attached to the next message.
   function processCaseFileForChat(item: { uploadId: string; filename: string }, keepClear: boolean, confirmed = false): Promise<void> {
     if (!canReadCaseOriginals) return Promise.resolve();
-    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }))) return Promise.resolve();
+    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return Promise.resolve();
     setPickerAnonymizing(item.uploadId);
     setCaseFileErrors(({ [item.uploadId]: _cleared, ...rest }) => rest);
     // Without anonymization only the text is read: no personal-data recognizer runs.
@@ -5456,7 +5456,7 @@ export default function MatterChatApp({
   // możliwości przetworzenia całości"). One at a time, so the case vault is written in order.
   async function processAllCaseFilesForChat(items: readonly { uploadId: string; filename: string }[], keepClear: boolean): Promise<void> {
     if (!items.length) return;
-    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }))) return;
+    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return;
     for (const item of items) await processCaseFileForChat(item, keepClear, true);
   }
 
@@ -7341,7 +7341,7 @@ export default function MatterChatApp({
                                   onClick={() => {
                                     if (
                                       !window.confirm(
-                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename })
+                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
                                       )
                                     ) {
                                       return;

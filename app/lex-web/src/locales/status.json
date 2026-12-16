@@ -5960,13 +5960,13 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 637,
+   "translatable": 638,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 540,
     "da": 540,
     "de": 540,
-    "en": 614,
+    "en": 615,
     "es": 540,
     "et": 540,
     "fi": 540,
@@ -8950,13 +8950,13 @@
   },
   {
    "component": "WorkspaceManager",
-   "translatable": 200,
+   "translatable": 201,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 122,
     "da": 122,
     "de": 122,
-    "en": 196,
+    "en": 197,
     "es": 122,
     "et": 122,
     "fi": 122,

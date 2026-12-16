@@ -607,7 +607,8 @@ export class SecureCaseDocumentStore {
 
     // Only documents with a protected (anonymized) version: a file added to the case and not yet
     // processed has its source alone, and reading it as knowledge failed the whole turn with
-    // ENOENT protected.lme (D11, X P 19/26 test, 2026-12-15).
+    // ENOENT protected.lme (D11, X P 19/26 test, 2026-12-15). A file read in clear by the user's
+    // choice ("Tylko odczyt", after the warning) has a protected version and stays listed.
     const ids: string[] = [];
     for (const entry of entries) {
       if (!entry.isDirectory() || !validDocumentId(entry.name)) continue;
