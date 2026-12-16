@@ -227,7 +227,7 @@
  },
  {
   "country": "UE",
-  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK) oraz główne miasta świata (cities15000), z nazwami polskimi",
+  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK, EE) oraz główne miasta świata (cities15000), z nazwami polskimi",
   "url": "https://download.geonames.org/export/dump/",
   "registers": {
    "FR": {
@@ -269,10 +269,15 @@
     "what": "Danmarks Statistik, BY1 (byområder)",
     "url": "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON",
     "licence": "CC BY 4.0"
+   },
+   "EE": {
+    "what": "Maa- ja Ruumiamet, EHAK asustusüksused",
+    "url": "https://s3.pilw.io/rp-kemit-kataster/EHAK/asustusyksus_shp.zip",
+    "licence": "Maa- ja Ruumiamet: avaandmed, viidates Maa- ja Ruumiametile"
    }
   },
   "licence": "CC BY 4.0 (GeoNames)",
-  "places": 150636,
+  "places": 154362,
   "polish_names": 1558,
   "native_names": 4764,
   "official_registers": {
@@ -283,7 +288,8 @@
    "ES": 1485,
    "CZ": 2730,
    "NL": 943,
-   "DK": 1034
+   "DK": 1034,
+   "EE": 3726
   }
  }
 ]

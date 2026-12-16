@@ -523,6 +523,7 @@ OFFICIAL_MUNICIPALITIES = {
     "CZ": ("ČSÚ, číselník obcí (CISOB 43)", "https://apl.czso.cz/iSMS/do_cis_export?kodcis=43&typdat=0&cisjaz=203&format=2&separator=%2C", "ČSÚ, otevřená data s uvedením zdroje"),
     "NL": ("Kadaster, Basisregistratie Adressen en Gebouwen (woonplaatsen, PDOK)", "https://service.pdok.nl/lv/bag/wfs/v2_0?service=WFS&version=2.0.0&request=GetFeature&typeNames=bag:woonplaats&outputFormat=application/json&propertyName=woonplaats", "CC0 1.0"),
     "DK": ("Danmarks Statistik, BY1 (byområder)", "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON", "CC BY 4.0"),
+    "EE": ("Maa- ja Ruumiamet, EHAK asustusüksused", "https://s3.pilw.io/rp-kemit-kataster/EHAK/asustusyksus_shp.zip", "Maa- ja Ruumiamet: avaandmed, viidates Maa- ja Ruumiametile"),
 }
 
 
@@ -540,6 +541,26 @@ def official_municipalities(country: str) -> list[tuple[str, int]]:
             if len(names) < 1000:
                 return found
             start += 1000
+    if country == "EE":
+        # Settlement units in the shapefile's attribute table (dBASE, cp1257): "Andineeme küla".
+        import struct
+
+        with zipfile.ZipFile(io.BytesIO(fetch(url, "official/EE.zip"))) as archive:
+            data = archive.read("asustusyksus.dbf")
+        records, header, size = struct.unpack("<IHH", data[4:12])
+        fields, at = [], 32
+        while data[at] != 0x0D:
+            fields.append((data[at:at + 11].split(b"\0")[0].decode("ascii"), data[at + 16]))
+            at += 32
+        for index in range(records):
+            row, offset = data[header + index * size + 1:header + (index + 1) * size], 0
+            values = {}
+            for name, length in fields:
+                values[name] = row[offset:offset + length].decode("cp1257").strip()
+                offset += length
+            name = re.sub(r"\s+(küla|alevik|alev|linn|vallasisene linn)$", "", values["ANIMI"])
+            found.append((name, 0))
+        return found
     body = fetch(url, f"official/{country}" + (".xlsx" if url.split("?")[0].endswith(".xlsx") else (".json" if country == "DK" else ".csv")))
     if country == "CZ":
         for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
@@ -593,7 +614,7 @@ NATIVE_LANGUAGES = {
 def build_localities() -> None:
     """Populated places of the other EU countries (GeoNames cities500: over 500 inhabitants or
     a seat of an administrative unit), with their Polish names (Monachium, Akwizgran)."""
-    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
+    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK, EE) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
     try:
         places: dict[str, list] = {}
         with zipfile.ZipFile(io.BytesIO(fetch("https://download.geonames.org/export/dump/cities500.zip", "geo/cities500.zip"))) as archive:

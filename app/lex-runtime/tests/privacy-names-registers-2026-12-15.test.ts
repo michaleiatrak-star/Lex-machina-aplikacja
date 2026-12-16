@@ -172,6 +172,10 @@ describe("country of a person from the place named after a residence cue", () =>
     expect(country(", zamieszkała w Aflenz")).toBe("AT");
   });
 
+  it("reads an Estonian village from the EHAK register (Maa- ja Ruumiamet)", () => {
+    expect(country(", zamieszkała w Andineeme")).toBe("EE");
+  });
+
   it("keeps a Polish town Polish when a small foreign village has its name (Lipno)", () => {
     expect(country(", zamieszkały w Lipno")).toBe("None");
     expect(country(", zamieszkały w Berlin")).toBe("DE");
