@@ -4681,7 +4681,12 @@ export class SafeSessionExecutor {
             });
         }
         // The Dz.U. address of the text each act was read from, once per act, from the ledger.
-        const journalAddresses = addVerifiedJournalAddresses(collapseRepeatedVerMarkers(refreshVerMarkerDates(actCompletion.text, ledger)), ledger);
+        // Not in the attack step of a pleading: W2 isolation keeps provisions without Dz.U. until W3,
+        // and an address the application added closed the step to every answer (D16, X P 19/26 test).
+        const verMarked = collapseRepeatedVerMarkers(refreshVerMarkerDates(actCompletion.text, ledger));
+        const journalAddresses = request.processWorkflowContext?.checkpoint === "CP-ATAK"
+            ? { text: verMarked, added: [] }
+            : addVerifiedJournalAddresses(verMarked, ledger);
         if (journalAddresses.added.length > 0) {
             audit.record("gate", "VERIFIED_JOURNAL_ADDRESSES", "OK", { added: journalAddresses.added });
         }
