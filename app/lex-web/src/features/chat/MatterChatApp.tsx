@@ -173,7 +173,8 @@ import {
   initializeProcessPleadingWorkflow,
   acceptProcessPleadingWorkflowStart,
   resetCaseWorkflow,
-  type ContractAnalysisMode
+  type ContractAnalysisMode,
+  reportUserActivity
 } from "../../api.js";
 import { conversationTitle } from "./conversation-title.js";
 import { modelAvailable } from "./model-availability.js";
@@ -1766,8 +1767,10 @@ export default function MatterChatApp({
       providerChosen.current = true;
       return;
     }
+    // The account or API model is picked asynchronously after the source changes; an empty
+    // model is not saved, so the save waits for it (D9, X P 19/26 test, 2026-12-15).
     saveLastUsedModel(user.userId, { provider, model });
-  }, [provider]);
+  }, [provider, model]);
   const localAutoStartTried = useRef(false);
   const [modelError, setModelError] = useState("");
   // The chosen model disappeared from its source and another one was picked: said, not silent.
@@ -1834,6 +1837,15 @@ export default function MatterChatApp({
   useEffect(() => applyChatTextSize(chatTextSize), [chatTextSize]);
   const [pendingFirstMessage, setPendingFirstMessage] = useState<{caseId: string; text: string} | null>(null);
   const [executing, setExecuting] = useState(false);
+  // A running answer or automatic pleading steps keep the session open: the window locked after
+  // 15 minutes without mouse or keys in the middle of the X P 19/26 pipeline, when the step's
+  // connection dropped (D13, 2026-12-16). Only while work runs; idle locking applies after it.
+  useEffect(() => {
+    if (!executing) return;
+    void reportUserActivity();
+    const timer = window.setInterval(() => void reportUserActivity(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [executing]);
   // The case whose answer is being generated: the thread list stays on it
   // until the answer lands (a late message must not reach another case).
   const [executingCaseId, setExecutingCaseId] = useState<string | null>(null);
@@ -3176,7 +3188,7 @@ export default function MatterChatApp({
     if (
       clear.length > 0 &&
       !window.confirm(
-        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") })
+        t("{value}: bez anonimizacji - wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { value: clear.map((item) => `„${item.file.name}”`).join(", ") }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
       )
     ) {
       return;
@@ -5431,7 +5443,7 @@ export default function MatterChatApp({
   // confirmation, in clear; then attached to the next message.
   function processCaseFileForChat(item: { uploadId: string; filename: string }, keepClear: boolean, confirmed = false): Promise<void> {
     if (!canReadCaseOriginals) return Promise.resolve();
-    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }))) return Promise.resolve();
+    if (keepClear && !confirmed && !window.confirm(t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return Promise.resolve();
     setPickerAnonymizing(item.uploadId);
     setCaseFileErrors(({ [item.uploadId]: _cleared, ...rest }) => rest);
     // Without anonymization only the text is read: no personal-data recognizer runs.
@@ -5454,7 +5466,7 @@ export default function MatterChatApp({
   // możliwości przetworzenia całości"). One at a time, so the case vault is written in order.
   async function processAllCaseFilesForChat(items: readonly { uploadId: string; filename: string }[], keepClear: boolean): Promise<void> {
     if (!items.length) return;
-    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }))) return;
+    if (keepClear && !window.confirm(t("{count} plików trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { count: items.length }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) return;
     for (const item of items) await processCaseFileForChat(item, keepClear, true);
   }
 
@@ -7339,7 +7351,7 @@ export default function MatterChatApp({
                                   onClick={() => {
                                     if (
                                       !window.confirm(
-                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename })
+                                        t("„{filename}” trafi do modelu bez anonimizacji, z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
                                       )
                                     ) {
                                       return;

@@ -713,7 +713,7 @@ function CaseWorkspaceManager({
       clear.length &&
       !clearConfirmed &&
       !window.confirm(
-        t("{value}: bez anonimizacji - tekst jawny trafi do modelu. Kontynuować?", { value: clear.map((item) => `„${item.filename}”`).join(", ") })
+        t("{value}: bez anonimizacji - tekst jawny trafi do modelu. Kontynuować?", { value: clear.map((item) => `„${item.filename}”`).join(", ") }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
       )
     ) {
       return;
@@ -1100,7 +1100,7 @@ function CaseWorkspaceManager({
     if (!chosenPending.length) return;
     const modes = new Map(chosenPending.map((item) => [item.itemId, bulkMode || modeFor(item)]));
     if ([...modes.values()].some(processingModeKeepsClearText) &&
-      !window.confirm(t("Zaznaczone pliki ({count}) zostaną przetworzone bez anonimizacji. Wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { count: chosenPending.length }))) {
+      !window.confirm(t("Zaznaczone pliki ({count}) zostaną przetworzone bez anonimizacji. Wybrane do czatu trafią do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { count: chosenPending.length }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu."))) {
       return;
     }
     if (bulkMode) setModeByItem((current) => ({ ...current, ...Object.fromEntries(chosenPending.map((item) => [item.itemId, bulkMode])) }));
@@ -2130,7 +2130,7 @@ function CaseWorkspaceManager({
                                     if (
                                       processingModeKeepsClearText(mode) &&
                                       !window.confirm(
-                                        t("„{filename}” zostanie przetworzony bez anonimizacji. Wybrany do czatu trafi do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename })
+                                        t("„{filename}” zostanie przetworzony bez anonimizacji. Wybrany do czatu trafi do modelu z danymi osobowymi w jawnej postaci. Kontynuować?", { filename: item.filename }) + "\n\n" + t("Plik po przetworzeniu wchodzi też do wiedzy sprawy: kolejne odpowiedzi w tej sprawie mogą korzystać z jego jawnego tekstu.")
                                       )
                                     ) {
                                       return;

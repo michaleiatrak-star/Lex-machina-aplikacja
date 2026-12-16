@@ -282,4 +282,17 @@ describe("G34H3 encrypted document persistence", () => {
 
     key.fill(0);
   });
+  it("lists as knowledge only documents with a protected version (D11)", async () => {
+    const root = tempRoot();
+    const caseId = "case_" + "a".repeat(32);
+    const docs = path.join(root, "cases", caseId, "secure", "documents");
+    const processed = "doc_" + "1".repeat(24);
+    const unprocessed = "doc_" + "2".repeat(24);
+    fs.mkdirSync(path.join(docs, processed), { recursive: true });
+    fs.mkdirSync(path.join(docs, unprocessed), { recursive: true });
+    fs.writeFileSync(path.join(docs, processed, "protected.lme"), "x");
+    fs.writeFileSync(path.join(docs, unprocessed, "source.lme"), "x");
+    const store = new SecureCaseDocumentStore({ rootDir: root });
+    expect(await store.listDocumentIds(caseId)).toEqual([processed]);
+  });
 });
