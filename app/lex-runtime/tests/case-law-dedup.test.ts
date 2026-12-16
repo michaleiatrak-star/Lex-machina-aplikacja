@@ -3,12 +3,15 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import request from "supertest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase, type CaseLawSource } from "../src/case-law-db.js";
 import { SemanticIndex } from "../src/case-law-semantic.js";
 import { CaseLawDedupService } from "../src/case-law-dedup.js";
 import { caseLawWritesInProgress } from "../src/case-law-sync.js";
-import { DocumentDedupService } from "../src/case-document-dedup.js";
+import { LawDedupService } from "../src/law-dedup.js";
+import { CoreLawIndex } from "../src/core-law-index.js";
+import { OfficialTextStore } from "../src/official-text-store.js";
+import { CaseLawRepository } from "../src/case-law-store.js";
 import { registerDedupRoutes } from "../src/http/dedup-routes.js";
 import { AuthError } from "../src/auth/service.js";
 
@@ -126,140 +129,112 @@ describe("deduplikacja bazy orzeczeń", () => {
   });
 });
 
-// ── Dokumenty spraw i wiedza kancelarii.
-
-const CASE_A = `case_${"a".repeat(32)}`;
-const CASE_B = `case_${"b".repeat(32)}`;
-const CASE_FOREIGN = `case_${"c".repeat(32)}`;
-const FIRM = `case_${"d".repeat(32)}`;
-const up = (n: number) => `upload_${String(n).repeat(32)}`;
-const DOC_TEXT = "Umowa najmu lokalu użytkowego zawarta w Warszawie pomiędzy [OSOBA_1] jako wynajmującym a [OSOBA_2] jako najemcą. Czynsz wynosi 4000 zł miesięcznie i jest płatny do dziesiątego dnia miesiąca na rachunek wynajmującego.";
-
-function documentsFixture(caseBRole: "WRITE" | "READ" = "READ") {
-  const uploads = new Map<string, Array<{ uploadId: string; sha256: string; storedAt: string; filename: string }>>([
-    [CASE_A, [
-      { uploadId: up(1), sha256: "1".repeat(64), storedAt: "2026-01-01T00:00:00Z", filename: "umowa.pdf" },
-      { uploadId: up(2), sha256: "1".repeat(64), storedAt: "2026-02-01T00:00:00Z", filename: "umowa (1).pdf" },
-      { uploadId: up(3), sha256: "3".repeat(64), storedAt: "2026-03-01T00:00:00Z", filename: "umowa.docx" }
-    ]],
-    [CASE_B, [{ uploadId: up(4), sha256: "1".repeat(64), storedAt: "2026-04-01T00:00:00Z", filename: "umowa.pdf" }]],
-    [FIRM, [
-      { uploadId: up(6), sha256: "6".repeat(64), storedAt: "2026-05-01T00:00:00Z", filename: "wzor.pdf" },
-      { uploadId: up(7), sha256: "1".repeat(64), storedAt: "2026-06-01T00:00:00Z", filename: "umowa-wzor.pdf" }
-    ]],
-    [CASE_FOREIGN, [{ uploadId: up(5), sha256: "1".repeat(64), storedAt: "2025-01-01T00:00:00Z", filename: "cudza.pdf" }]]
-  ]);
-  const texts: Record<string, string> = { ["1".repeat(24)]: DOC_TEXT, ["3".repeat(24)]: DOC_TEXT, ["6".repeat(24)]: "Wzór pozwu o zapłatę z uzasadnieniem i wnioskami dowodowymi, przygotowany dla spraw gospodarczych prowadzonych przez kancelarię w trybie upominawczym oraz zwykłym." };
-  const roles: Record<string, "WRITE" | "READ"> = { [CASE_A]: "WRITE", [CASE_B]: caseBRole, [FIRM]: "WRITE" };
-  const removed: string[] = [];
-  const caseAccessService = {
-    listCases: () => [CASE_A, CASE_B, FIRM].map((caseId) => ({ caseId, keyVersion: 1, caseKind: caseId === FIRM ? "FIRM_KNOWLEDGE" : "MATTER", displayName: caseId === FIRM ? undefined : `Sprawa ${caseId.slice(5, 6)}` })),
-    assertAccess: (_context: unknown, caseId: string, capability: string) => {
-      const role = roles[caseId];
-      if (!role || (capability === "WRITE" && role !== "WRITE")) throw Object.assign(new Error("CASE_ACCESS_DENIED"), { httpStatus: 403 });
-      return {};
-    },
-    withCaseDataKey: async (context: unknown, caseId: string, capability: string, fn: (key: Buffer) => unknown) => {
-      caseAccessService.assertAccess(context, caseId, capability);
-      return fn(Buffer.alloc(32));
-    }
-  };
-  const service = new DocumentDedupService({
-    caseAccessService: caseAccessService as never,
-    uploads: {
-      listUploads: async ({ caseId }: { caseId: string }) => (uploads.get(caseId) ?? []).map((item) => ({ ...item, caseId, mediaType: "application/pdf", bytes: 10, archive: false, extracted: [] })),
-      readUploadPayload: async () => Buffer.from("x")
-    } as never,
-    protectedDocuments: {
-      loadProtected: async ({ documentId }: { documentId: string }) => {
-        const text = texts[documentId.replace(/^doc_/, "")];
-        if (!text) throw new Error("ENOENT");
-        return { chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text }] };
-      }
-    } as never,
-    privacyVaults: { deleteDocumentVault: async () => true } as never,
-    documentService: { forget: () => true } as never,
-    workspace: {
-      getCaseMemory: async () => ({ register: null }),
-      saveCaseMemory: async () => undefined,
-      forgetItem: async ({ caseId, itemId }: { caseId: string; itemId: string }) => {
-        removed.push(itemId);
-        uploads.set(caseId, (uploads.get(caseId) ?? []).filter((item) => item.uploadId !== itemId));
-      }
-    } as never,
-    rootDir: tmp("lex-dedup-docs-")
+describe("deduplikacja obejmuje wszystkie pliki bazy", () => {
+  it("interpretacje i prawo miejscowe są sprawdzane jak orzeczenia", async () => {
+    const dir = tmp("lex-dedup-groups-");
+    const db = new CaseLawDatabase(dir);
+    const interpretation = (sourceId: string, origin?: string) => ({ ...card("EUREKA", sourceId, origin), court: "Dyrektor KIS", signatures: ["0114-KDIP1-2.4012.1.2025"], kind: "interpretacja indywidualna" });
+    db.upsert(interpretation("urz"), TEXT, [], "2025-03-01T00:00:00.000Z");
+    db.upsert(interpretation("hf", "hf:open/eureka@1"), TEXT, [], "2025-02-01T00:00:00.000Z");
+    const local = (sourceId: string, origin?: string) => ({ ...card("DZU", sourceId, origin), court: "Wojewoda", signatures: ["DZ.U.WOJ.2025.1"], kind: "uchwała" });
+    db.upsert(local("urz"), TEXT, [], "2025-03-01T00:00:00.000Z");
+    db.upsert(local("hf", "hf:open/dzu@1"), TEXT, [], "2025-02-01T00:00:00.000Z");
+    expect(fs.readdirSync(dir).filter((name) => name.endsWith(".sqlite")).sort()).toEqual(["case-law-interpretacje.sqlite", "case-law-prawo-miejscowe.sqlite", "case-law.sqlite"]);
+    const service = new CaseLawDedupService({ database: () => db, semantic: () => null, busy: () => [] });
+    const report = await inspected(service);
+    expect(report.groups.map((group) => [group.original.id, group.copies.map((copy) => copy.id)])).toEqual([
+      ["EUREKA:urz", ["EUREKA:hf"]],
+      ["DZU:urz", ["DZU:hf"]]
+    ]);
+    db.close();
   });
-  return { service, uploads, removed };
+});
+
+// ── Akty prawne: kopia prawa podstawowego, teksty urzędowe spoza ELI, repozytorium orzeczeń.
+
+const ACT = "Art. 1. Ustawa reguluje zasady prowadzenia działalności gospodarczej na terytorium Rzeczypospolitej Polskiej. Art. 2. Działalnością gospodarczą jest zorganizowana działalność zarobkowa wykonywana we własnym imieniu i w sposób ciągły.";
+const RULING = "Sąd Najwyższy w sprawie z powództwa banku przeciwko konsumentowi o zapłatę uchylił zaskarżony wyrok i przekazał sprawę do ponownego rozpoznania, wskazując na abuzywność klauzul waloryzacyjnych umowy.";
+
+function lawFixture() {
+  const coreDir = tmp("lex-dedup-core-");
+  const record = (eli: string, text: string) => fs.writeFileSync(path.join(coreDir, `${eli.replace(/\//g, "_")}.json`), JSON.stringify({ eli, title: "Prawo przedsiębiorców", textSource: "html", extraction: 5, fetchedAt: `2026-0${eli.endsWith("221") ? 1 : 6}-01T00:00:00Z`, articleOrder: ["1", "2"], articles: {}, text, sourceUrl: "x", type: null, status: null, promulgation: null }));
+  // DU/2018/646: the map number, replaced by the t.j. DU/2025/221 (served); DU/2024/236: an amendment after it.
+  record("DU/2018/646", ACT);
+  record("DU/2025/221", ACT);
+  record("DU/2024/236", ACT);
+  record("DU/2019/10", "Art. 1. Zupełnie inny akt o ochronie zwierząt. Art. 2. Przepisy ogólne i definicje pojęć używanych w ustawie.");
+  record("DU/2023/5", ACT);
+  fs.writeFileSync(path.join(coreDir, "index.json"), JSON.stringify({
+    blockedUntil: null,
+    acts: {
+      "DU/2018/646": { title: "Prawo przedsiębiorców", status: null, textSource: "html", articleCount: 2, fetchedAt: "x", lastError: null, currentEli: "DU/2025/221", amendmentsAfter: [{ eli: "DU/2024/236", title: null, promulgation: null }] },
+      // An older file with another text: not a copy.
+      "DU/2019/10": { title: "Inny", status: null, textSource: "html", articleCount: 2, fetchedAt: "x", lastError: null, currentEli: "DU/2023/5" }
+    }
+  }));
+  const corpus = tmp("lex-dedup-corpus-");
+  const core = new CoreLawIndex(coreDir, (async () => { throw new Error("offline"); }) as never);
+  core.load(corpus, null);
+
+  const officialDir = tmp("lex-dedup-official-");
+  const official = new OfficialTextStore(officialDir);
+  const text = (key: string, fetchedAt: string, sha256: string) => fs.writeFileSync(path.join(officialDir, `${key}.json`), JSON.stringify({ key, name: `Kodeks ${key}`, issuer: "NRA", url: "u", version: "v", unit: "§", fetchedAt, checkedAt: fetchedAt, sha256, units: {}, text: ACT }));
+  text("KEA", "2026-05-01T00:00:00Z", "s1");
+  text("KEA_stary", "2026-01-01T00:00:00Z", "s1");
+
+  const repository = new CaseLawRepository(tmp("lex-dedup-repo-"));
+  repository.setLibraryEnabled(true);
+  repository.put({ cardUrl: "https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=A1", signature: "II CSKP 1/26", text: RULING }, "sprawa-1");
+  const service = new LawDedupService({ coreLaw: () => core, officialTexts: () => official, repository: () => repository, sourceKeys: () => new Set(["KEA"]) });
+  return { service, core, coreDir, official, repository };
 }
 
-const user = { user: { userId: "user_1", appRole: "USER" } } as never;
+async function lawInspected(service: LawDedupService) {
+  service.start();
+  for (let i = 0; i < 200 && service.status().job; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  return service.status().report!;
+}
 
-describe("deduplikacja dokumentów spraw", () => {
-  it("grupuje ten sam plik i ten sam tekst w innym formacie, bez treści w raporcie i bez cudzych spraw", async () => {
-    const { service } = documentsFixture();
-    const report = await service.inspect(user);
-    expect(report.groups).toHaveLength(1);
-    const group = report.groups[0]!;
-    expect(group.original).toMatchObject({ caseId: CASE_A, uploadId: up(1), canRemove: true });
-    expect(group.copies.map((copy) => [copy.caseId, copy.uploadId, copy.method, copy.canRemove])).toEqual([
-      [CASE_A, up(2), "SAME_FILE", true],
-      [CASE_A, up(3), "SAME_TEXT", true],
-      [CASE_B, up(4), "SAME_FILE", false],
-      [FIRM, up(7), "SAME_FILE", true]
+describe("deduplikacja aktów prawnych", () => {
+  it("oryginał (tekst podawany, źródło, biblioteka) zostaje; kopie są usuwane po ponownym sprawdzeniu", async () => {
+    const { service, coreDir, official, repository } = lawFixture();
+    const report = await lawInspected(service);
+    expect(report.groups.map((group) => [group.kind, group.original.ref, group.copies.map((copy) => copy.ref)])).toEqual([
+      ["CORE_LAW", "core:DU/2025/221", ["core:DU/2018/646"]],
+      ["OFFICIAL_TEXT", "official:KEA", ["official:KEA_stary"]],
+      ["CASE_LAW_CACHE", "library:https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=A1", ["cache:https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=A1"]]
     ]);
-    const serialized = JSON.stringify(report);
-    expect(serialized).not.toContain("najmu");
-    expect(serialized).not.toContain(CASE_FOREIGN);
-    expect(report.cases).toBe(3);
+    const card = "https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=A1";
+    const result = service.apply({ reportId: report.reportId, refs: ["core:DU/2025/221", "core:DU/2018/646", "official:KEA", "official:KEA_stary", `cache:${card}`, "core:DU/2024/236"] });
+    expect(result.results.map((item) => item.status)).toEqual(["ORIGINAL_PROTECTED", "REMOVED", "ORIGINAL_PROTECTED", "REMOVED", "REMOVED", "NOT_IN_REPORT"]);
+    expect(fs.existsSync(path.join(coreDir, "DU_2018_646.json"))).toBe(false);
+    for (const kept of ["DU_2025_221.json", "DU_2024_236.json", "DU_2019_10.json", "DU_2023_5.json"]) expect(fs.existsSync(path.join(coreDir, kept))).toBe(true);
+    expect(official.get("KEA")).not.toBeNull();
+    expect(official.get("KEA_stary")).toBeNull();
+    expect(repository.library.get(card)).not.toBeNull();
+    expect(repository.downloaded.get(card)).toBeNull();
+    // The copy kept in the case is never touched.
+    expect(repository.forCase("sprawa-1")?.get(card)).not.toBeNull();
   });
 
-  it("usuwa wybrane kopie, nigdy oryginału; bez prawa zapisu i w cudzej sprawie odmawia", async () => {
-    const { service, uploads, removed } = documentsFixture();
-    const report = await service.inspect(user);
-    const result = await service.apply(user, {
-      reportId: report.reportId,
-      items: [
-        { caseId: CASE_A, uploadId: up(1) },
-        { caseId: CASE_A, uploadId: up(2) },
-        { caseId: CASE_A, uploadId: up(3) },
-        { caseId: CASE_B, uploadId: up(4) },
-        { caseId: CASE_FOREIGN, uploadId: up(5) }
-      ]
-    });
-    expect(result.results.map((item) => item.status)).toEqual(["ORIGINAL_PROTECTED", "REMOVED", "REMOVED", "OTHER_MATTER", "NOT_IN_REPORT"]);
-    expect(removed).toEqual([up(2), up(3)]);
-    expect(uploads.get(CASE_A)!.map((item) => item.uploadId)).toEqual([up(1)]);
-    expect(uploads.get(CASE_B)).toHaveLength(1);
-    expect(uploads.get(CASE_FOREIGN)).toHaveLength(1);
-  });
-
-  it("akta innej sprawy zostają mimo prawa zapisu; kopia w wiedzy kancelarii jest usuwalna", async () => {
-    const { service, uploads, removed } = documentsFixture("WRITE");
-    const report = await service.inspect(user);
-    const copyB = report.groups[0]!.copies.find((copy) => copy.caseId === CASE_B)!;
-    expect(copyB.canRemove).toBe(false);
-    const result = await service.apply(user, {
-      reportId: report.reportId,
-      items: [{ caseId: CASE_B, uploadId: up(4) }, { caseId: FIRM, uploadId: up(7) }]
-    });
-    expect(result.results.map((item) => item.status)).toEqual(["OTHER_MATTER", "REMOVED"]);
-    expect(removed).toEqual([up(7)]);
-    expect(uploads.get(CASE_B)).toHaveLength(1);
-  });
-
-  it("odrzuca nieaktualny raport i kopię, której oryginał już usunięto", async () => {
-    const { service, uploads, removed } = documentsFixture();
-    const report = await service.inspect(user);
-    await expect(service.apply(user, { reportId: "ddoc_inny", items: [{ caseId: CASE_A, uploadId: up(2) }] })).rejects.toThrow("DOCUMENT_DEDUP_REPORT_STALE");
-    uploads.set(CASE_A, uploads.get(CASE_A)!.filter((item) => item.uploadId !== up(1)));
-    const result = await service.apply(user, { reportId: report.reportId, items: [{ caseId: CASE_A, uploadId: up(2) }] });
-    expect(result.results[0]!.status).toBe("ORIGINAL_MISSING");
-    expect(removed).toEqual([]);
+  it("odrzuca nieaktualny raport i kopię, której oryginał zniknął; przy pobieraniu kopii prawa odpowiada BUSY", async () => {
+    const { service, core, coreDir, repository } = lawFixture();
+    const report = await lawInspected(service);
+    expect(() => service.apply({ reportId: "dl_inny", refs: ["core:DU/2018/646"] })).toThrow("LAW_DEDUP_REPORT_STALE");
+    const refreshing = vi.spyOn(core, "isRefreshing").mockReturnValue(true);
+    expect(() => service.apply({ reportId: report.reportId, refs: ["core:DU/2018/646"] })).toThrow("LAW_DEDUP_BUSY");
+    refreshing.mockRestore();
+    fs.rmSync(path.join(coreDir, "DU_2025_221.json"));
+    repository.setLibraryEnabled(false);
+    const card = "https://www.sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=A1";
+    expect(service.apply({ reportId: report.reportId, refs: ["core:DU/2018/646", `cache:${card}`] }).results.map((item) => item.status)).toEqual(["ORIGINAL_MISSING", "ORIGINAL_MISSING"]);
+    expect(fs.existsSync(path.join(coreDir, "DU_2018_646.json"))).toBe(true);
+    expect(repository.downloaded.get(card)).not.toBeNull();
   });
 });
 
 describe("trasy deduplikacji", () => {
-  it("baza orzeczeń tylko dla administratora; dokumenty dla zalogowanego", async () => {
+  it("tylko administrator", async () => {
     const authService = {
       authenticateAuthorization(header: string | undefined) {
         if (header === "Bearer admin") return { user: { userId: "admin", appRole: "ADMIN" } };
@@ -268,21 +243,25 @@ describe("trasy deduplikacji", () => {
       }
     };
     const { service: caseLaw, db, index } = fixture();
-    const { service: documents } = documentsFixture();
+    const { service: law } = lawFixture();
     const app = express();
     app.use(express.json());
-    registerDedupRoutes(app, { authService: authService as never, caseLaw, documents });
-    expect((await request(app).get("/api/admin/dedup/case-law").set("Authorization", "Bearer user")).status).toBe(403);
-    expect((await request(app).post("/api/admin/dedup/case-law/inspect").set("Authorization", "Bearer user")).status).toBe(403);
+    registerDedupRoutes(app, { authService: authService as never, caseLaw, law });
+    for (const route of ["/api/admin/dedup/case-law", "/api/admin/dedup/law"]) {
+      expect((await request(app).get(route).set("Authorization", "Bearer user")).status).toBe(403);
+      expect((await request(app).post(`${route}/inspect`).set("Authorization", "Bearer user")).status).toBe(403);
+      expect((await request(app).post(`${route}/inspect`)).status).toBe(401);
+    }
     expect((await request(app).post("/api/admin/dedup/case-law/inspect").set("Authorization", "Bearer admin")).status).toBe(202);
     for (let i = 0; i < 200 && caseLaw.status().job; i++) await new Promise((resolve) => setTimeout(resolve, 5));
     const stale = await request(app).post("/api/admin/dedup/case-law/apply").set("Authorization", "Bearer admin").send({ reportId: "dd_x", ids: ["SP:kopia"] });
     expect(stale.status).toBe(409);
     expect(stale.body).toEqual({ error: "CASE_LAW_DEDUP_REPORT_STALE" });
-    const inspectedDocs = await request(app).post("/api/dedup/documents/inspect").set("Authorization", "Bearer user");
-    expect(inspectedDocs.status).toBe(200);
-    expect((await request(app).get("/api/dedup/documents").set("Authorization", "Bearer user")).body.report.reportId).toBe(inspectedDocs.body.report.reportId);
-    expect((await request(app).post("/api/dedup/documents/inspect")).status).toBe(401);
+    expect((await request(app).post("/api/admin/dedup/law/inspect").set("Authorization", "Bearer admin")).status).toBe(202);
+    for (let i = 0; i < 200 && law.status().job; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    const applied = await request(app).post("/api/admin/dedup/law/apply").set("Authorization", "Bearer admin").send({ reportId: law.status().report!.reportId, refs: ["official:KEA_stary"] });
+    expect(applied.body.results).toEqual([{ ref: "official:KEA_stary", status: "REMOVED" }]);
+    expect((await request(app).get("/api/dedup/documents").set("Authorization", "Bearer user")).status).toBe(404);
     db.close();
     index.close();
   });

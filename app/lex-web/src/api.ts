@@ -5783,41 +5783,34 @@ export function applyCaseLawDedup(reportId: string, ids: string[], orphanVectors
   return json("/api/admin/dedup/case-law/apply", { method: "POST", body: JSON.stringify({ reportId, ids, orphanVectors }) });
 }
 
-export type DocumentDedupEntry = {
-  caseId: string;
-  caseName: string;
-  caseKind: "MATTER" | "FIRM_KNOWLEDGE";
-  uploadId: string;
-  filename: string;
-  storedAt: string;
-  bytes: number;
-  sha256: string;
-  canRemove: boolean;
-};
-export type DocumentDedupCopy = DocumentDedupEntry & { method: "SAME_FILE" | "SAME_TEXT"; agreement: number; contain: number; dice: number; sameCase: boolean };
-export type DocumentDedupGroup = { groupId: string; original: DocumentDedupEntry; copies: DocumentDedupCopy[] };
-export type DocumentDedupReport = {
+export type LawDedupEntry = { ref: string; label: string; fetchedAt: string | null; chars: number };
+export type LawDedupCopy = LawDedupEntry & { identical: boolean; contain: number; dice: number };
+export type LawDedupGroup = { groupId: string; kind: "CORE_LAW" | "OFFICIAL_TEXT" | "CASE_LAW_CACHE"; title: string; original: LawDedupEntry; copies: LawDedupCopy[] };
+export type LawDedupReport = {
   reportId: string;
   createdAt: string;
+  finishedAt: string;
+  cancelled: boolean;
   threshold: number;
-  cases: number;
-  documents: number;
-  compared: number;
-  unreadable: number;
-  groups: DocumentDedupGroup[];
+  checked: Record<"CORE_LAW" | "OFFICIAL_TEXT" | "CASE_LAW_CACHE", number>;
+  groups: LawDedupGroup[];
+  copies: number;
+  libraryOff: boolean;
 };
+export type LawDedupStatus = { job: CaseLawDedupJob | null; failed: CaseLawDedupJob | null; report: LawDedupReport | null; busy: boolean };
 
-export function getDocumentDedup(): Promise<{ report: DocumentDedupReport | null }> {
-  return json("/api/dedup/documents");
+export function getLawDedup(): Promise<LawDedupStatus> {
+  return json("/api/admin/dedup/law");
 }
 
-export function inspectDocumentDedup(): Promise<{ report: DocumentDedupReport }> {
-  return json("/api/dedup/documents/inspect", { method: "POST", body: "{}" });
+export function inspectLawDedup(): Promise<{ job: CaseLawDedupJob }> {
+  return json("/api/admin/dedup/law/inspect", { method: "POST", body: "{}" });
 }
 
-export function applyDocumentDedup(
-  reportId: string,
-  items: Array<{ caseId: string; uploadId: string }>
-): Promise<{ results: Array<{ caseId: string; uploadId: string; status: string }>; removed: number }> {
-  return json("/api/dedup/documents/apply", { method: "POST", body: JSON.stringify({ reportId, items }) });
+export function cancelLawDedup(): Promise<{ job: CaseLawDedupJob | null }> {
+  return json("/api/admin/dedup/law/cancel", { method: "POST", body: "{}" });
+}
+
+export function applyLawDedup(reportId: string, refs: string[]): Promise<{ results: Array<{ ref: string; status: string }>; removed: number }> {
+  return json("/api/admin/dedup/law/apply", { method: "POST", body: JSON.stringify({ reportId, refs }) });
 }

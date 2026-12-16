@@ -1,11 +1,10 @@
 import type { Express, Request, Response } from "express";
 import { AuthError, type AuthService } from "../auth/service.js";
-import { CaseAccessError } from "../case-access.js";
 import { CaseLawDedupError, type CaseLawDedupService } from "../case-law-dedup.js";
-import { DocumentDedupError, type DocumentDedupService } from "../case-document-dedup.js";
+import { LawDedupError, type LawDedupService } from "../law-dedup.js";
 
-// Deduplikacja (Ustawienia → Konserwacja): inspekcja bez zmian, potem usunięcie wybranych kopii.
-// Baza orzeczeń jest wspólna: tylko administrator. Dokumenty spraw: każdy użytkownik w swoich sprawach.
+// Deduplikacja bazy RAG (Ustawienia → Konserwacja): inspekcja bez zmian, potem usunięcie wybranych
+// kopii. Baza orzeczeń i kopie aktów prawnych są wspólne dla instalacji: tylko administrator.
 
 type Actor = ReturnType<AuthService["authenticateAuthorization"]>;
 
@@ -27,7 +26,7 @@ function actorOf(req: Request, res: Response, authService: Pick<AuthService, "au
 }
 
 function failed(res: Response, error: unknown): void {
-  if (error instanceof CaseLawDedupError || error instanceof DocumentDedupError || error instanceof CaseAccessError || error instanceof AuthError) {
+  if (error instanceof CaseLawDedupError || error instanceof LawDedupError || error instanceof AuthError) {
     res.status(error.httpStatus).json({ error: error.code });
     return;
   }
@@ -40,9 +39,9 @@ const strings = (value: unknown, max: number): string[] | null =>
 
 export function registerDedupRoutes(
   app: Express,
-  dependencies: { authService: Pick<AuthService, "authenticateAuthorization">; caseLaw: CaseLawDedupService; documents: DocumentDedupService }
+  dependencies: { authService: Pick<AuthService, "authenticateAuthorization">; caseLaw: CaseLawDedupService; law: LawDedupService }
 ): void {
-  const { authService, caseLaw, documents } = dependencies;
+  const { authService, caseLaw, law } = dependencies;
 
   app.get("/api/admin/dedup/case-law", (req, res) => {
     if (!actorOf(req, res, authService, true)) return;
@@ -78,36 +77,35 @@ export function registerDedupRoutes(
     }
   });
 
-  app.get("/api/dedup/documents", (req, res) => {
-    const actor = actorOf(req, res, authService, false);
-    if (!actor) return;
-    res.json({ report: documents.latest(actor) });
+  app.get("/api/admin/dedup/law", (req, res) => {
+    if (!actorOf(req, res, authService, true)) return;
+    res.json(law.status());
   });
 
-  app.post("/api/dedup/documents/inspect", async (req, res) => {
-    const actor = actorOf(req, res, authService, false);
-    if (!actor) return;
+  app.post("/api/admin/dedup/law/inspect", (req, res) => {
+    if (!actorOf(req, res, authService, true)) return;
     try {
-      res.json({ report: await documents.inspect(actor) });
+      res.status(202).json({ job: law.start() });
     } catch (error) {
       failed(res, error);
     }
   });
 
-  app.post("/api/dedup/documents/apply", async (req, res) => {
-    const actor = actorOf(req, res, authService, false);
-    if (!actor) return;
+  app.post("/api/admin/dedup/law/cancel", (req, res) => {
+    if (!actorOf(req, res, authService, true)) return;
+    res.json({ job: law.cancel() });
+  });
+
+  app.post("/api/admin/dedup/law/apply", (req, res) => {
+    if (!actorOf(req, res, authService, true)) return;
     const reportId = typeof req.body?.reportId === "string" ? req.body.reportId : "";
-    const raw: unknown = req.body?.items;
-    const items = Array.isArray(raw) && raw.length <= 500
-      ? raw.filter((item): item is { caseId: string; uploadId: string } => typeof item?.caseId === "string" && typeof item?.uploadId === "string")
-      : null;
-    if (!reportId || !items || items.length !== (raw as unknown[]).length) {
-      res.status(400).json({ error: "DOCUMENT_DEDUP_REQUEST_INVALID" });
+    const refs = strings(req.body?.refs, 5_000);
+    if (!reportId || !refs) {
+      res.status(400).json({ error: "LAW_DEDUP_REQUEST_INVALID" });
       return;
     }
     try {
-      res.json(await documents.apply(actor, { reportId, items: items.map((item) => ({ caseId: item.caseId, uploadId: item.uploadId })) }));
+      res.json(law.apply({ reportId, refs }));
     } catch (error) {
       failed(res, error);
     }

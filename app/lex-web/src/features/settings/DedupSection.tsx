@@ -7,34 +7,36 @@ import "./dedup.css";
 import {
   ApiError,
   applyCaseLawDedup,
-  applyDocumentDedup,
+  applyLawDedup,
   cancelCaseLawDedup,
+  cancelLawDedup,
   getCaseLawDedup,
-  getDocumentDedup,
+  getLawDedup,
   inspectCaseLawDedup,
-  inspectDocumentDedup,
+  inspectLawDedup,
   type CaseLawDedupReport,
   type CaseLawDedupStatus,
-  type DocumentDedupReport
+  type LawDedupReport,
+  type LawDedupStatus
 } from "../../api.js";
 
-// Why a chosen copy was not removed (runtime case-law-dedup.ts, case-document-dedup.ts).
+// Why a chosen copy was not removed (runtime case-law-dedup.ts, law-dedup.ts).
 const SKIPPED: Record<string, string> = {
   NOT_IN_REPORT: N_("nie ma jej w raporcie"),
   ORIGINAL_PROTECTED: N_("to oryginał, zawsze zostaje"),
-  ACCESS_DENIED: N_("brak prawa zmian w tej sprawie"),
-  OTHER_MATTER: N_("akta innej sprawy - zostaje"),
   ORIGINAL_MISSING: N_("oryginału już nie ma, kopia zostaje"),
   ALREADY_REMOVED: N_("już usunięta"),
   COPY_NOW_OFFICIAL: N_("pobrana tymczasem ze źródła urzędowego, zostaje"),
   NO_LONGER_SAME: N_("treść zmieniła się od sprawdzenia, kopia zostaje"),
-  FAILED: N_("błąd usuwania")
+  BUSY: N_("trwa pobieranie kopii prawa, spróbuj później")
 };
 
 const ERRORS: Record<string, string> = {
   CASE_LAW_DEDUP_BUSY: N_("Trwa pobieranie albo budowa bazy orzeczeń. Usuń kopie, gdy się zakończy."),
   CASE_LAW_DEDUP_REPORT_STALE: N_("Raport jest nieaktualny. Sprawdź duplikaty ponownie."),
-  DOCUMENT_DEDUP_REPORT_STALE: N_("Raport jest nieaktualny. Sprawdź duplikaty ponownie."),
+  LAW_DEDUP_REPORT_STALE: N_("Raport jest nieaktualny. Sprawdź duplikaty ponownie."),
+  LAW_DEDUP_BUSY: N_("Trwa pobieranie albo sprawdzanie kopii prawa. Usuń kopie, gdy się zakończy."),
+  LAW_DEDUP_ALREADY_RUNNING: N_("Sprawdzanie już trwa."),
   CASE_LAW_DEDUP_ALREADY_RUNNING: N_("Sprawdzanie już trwa."),
   CASE_LAW_DATABASE_EMPTY: N_("Baza orzeczeń jest pusta.")
 };
@@ -111,7 +113,7 @@ function DedupList({
         <div className="case-access-filters-row">
           <label className="case-access-filter-search">
             {t("Szukaj")}
-            <TextInput type="search" value={query} placeholder={t("Nazwa, sprawa albo sygnatura")} onChange={(event) => setQuery(event.target.value)} />
+            <TextInput type="search" value={query} placeholder={t("Nazwa, sygnatura albo numer aktu")} onChange={(event) => setQuery(event.target.value)} />
           </label>
           <ChoiceSelect label={t("Rodzaj")} value={filter} onValueChange={setFilter} options={[{ value: "", label: t("Wszystkie") }, ...filters]} />
         </div>
@@ -189,23 +191,32 @@ function DedupList({
   );
 }
 
-function documentGroups(report: DocumentDedupReport): Group[] {
+const LAW_KINDS: Record<string, string> = {
+  CORE_LAW: N_("kopia prawa podstawowego"),
+  OFFICIAL_TEXT: N_("tekst urzędowy spoza Dziennika Ustaw"),
+  CASE_LAW_CACHE: N_("orzeczenie w pamięci podręcznej")
+};
+
+const LAW_ORIGINALS: Record<string, string> = {
+  CORE_LAW: N_("tekst jednolity, z którego korzysta asystent"),
+  OFFICIAL_TEXT: N_("tekst czytany ze źródła"),
+  CASE_LAW_CACHE: N_("biblioteka orzeczeń")
+};
+
+function lawGroups(report: LawDedupReport): Group[] {
   return report.groups.map((group) => ({
     id: group.groupId,
-    title: group.original.filename,
-    detail: t("{case}, dodany {date}", { case: group.original.caseName, date: day(group.original.storedAt) }),
-    filter: "",
+    title: group.kind === "CORE_LAW" ? `${group.title} · ${group.original.label}` : group.original.label,
+    detail: t("{kind}, pobrane {date}", { kind: t(LAW_ORIGINALS[group.kind] ?? group.kind), date: day(group.original.fetchedAt) }),
+    filter: group.kind,
     copies: group.copies.map((copy) => ({
-      key: `${copy.caseId}/${copy.uploadId}`,
-      title: copy.filename,
-      detail: t("{case}, dodany {date}", { case: copy.caseName, date: day(copy.storedAt) }),
-      measure: copy.method === "SAME_FILE" ? t("ten sam plik (zgodność 100%)") : t("ta sama treść, inny plik (zgodność {value})", { value: percent(copy.agreement) }),
-      removable: copy.canRemove,
-      ...(copy.canRemove
-        ? {}
-        : { note: !copy.sameCase && copy.caseKind === "MATTER" ? t("akta innej sprawy - zostaje") : t("tylko do odczytu") }),
-      filter: copy.sameCase ? "SAME_CASE" : copy.caseKind === "FIRM_KNOWLEDGE" || group.original.caseKind === "FIRM_KNOWLEDGE" ? "FIRM" : "OTHER_CASE",
-      search: `${copy.filename} ${copy.caseName}`
+      key: copy.ref,
+      title: copy.label,
+      detail: t("{kind}, pobrane {date}", { kind: t(LAW_KINDS[group.kind] ?? group.kind), date: day(copy.fetchedAt) }),
+      measure: copy.identical ? t("tekst zgodny (100%)") : t("zgodność tekstu {value}", { value: percent(Math.min(copy.contain, copy.dice)) }),
+      removable: true,
+      filter: group.kind,
+      search: `${group.title} ${copy.label}`
     }))
   }));
 }
@@ -228,14 +239,21 @@ function caseLawGroups(report: CaseLawDedupReport): Group[] {
   }));
 }
 
-function DocumentsDedup() {
-  const [report, setReport] = useState<DocumentDedupReport | null>(null);
+function LawDedup() {
+  const [status, setStatus] = useState<LawDedupStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const refresh = useCallback(() => getLawDedup().then(setStatus).catch((failure: unknown) => setError(errorText(failure))), []);
   useEffect(() => {
-    void getDocumentDedup().then((reply) => setReport(reply.report)).catch(() => undefined);
-  }, []);
+    void refresh();
+  }, [refresh]);
+  const running = Boolean(status?.job);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setInterval(() => void refresh(), 5000);
+    return () => window.clearInterval(timer);
+  }, [running, refresh]);
   const act = async (work: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -248,40 +266,56 @@ function DocumentsDedup() {
       setBusy(false);
     }
   };
-  const groups = useMemo(() => (report ? documentGroups(report) : []), [report]);
+  const report = status?.report ?? null;
+  const groups = useMemo(() => (report ? lawGroups(report) : []), [report]);
+  if (!status) return null;
   return (
     <div className="dedup-block">
       <h3>
-        {t("Dokumenty spraw i wiedza kancelarii")}
-        <InfoTip>{t("Sprawdzane są sprawy, do których masz dostęp, i wiedza kancelarii. Kopią jest ten sam plik albo inny plik o tej samej treści (np. PDF i DOCX tego samego pisma). Oryginałem jest dokument dodany najwcześniej. Kopię usuniesz tylko w sprawie, w której możesz wprowadzać zmiany.")}</InfoTip>
+        {t("Akty prawne")}
+        <InfoTip>{t("Kopia prawa podstawowego z Dziennika Ustaw, teksty urzędowe spoza niego (np. kodeksy etyki) i orzeczenia zapisane w bibliotece. Oryginałem jest tekst, z którego korzysta asystent: najnowszy tekst jednolity, tekst czytany ze źródła albo wpis w bibliotece orzeczeń. Kopią jest starszy plik tego samego aktu albo kopia w pamięci podręcznej o tej samej treści. Orzeczeń zapisanych w aktach spraw sprawdzanie nie obejmuje.")}</InfoTip>
       </h3>
-      <p className="field-help">
-        {report
-          ? t("Sprawdzono {date}: spraw {cases}, dokumentów {documents}, grup duplikatów {groups}.", { date: report.createdAt.slice(0, 16).replace("T", " "), cases: report.cases, documents: report.documents, groups: report.groups.length })
-          : t("Sprawdzenie niczego nie zmienia. Kopie usuwasz dopiero po przejrzeniu raportu.")}
-      </p>
-      <Button type="button" disabled={busy} onClick={() => void act(async () => setReport((await inspectDocumentDedup()).report))}>
-        {busy && !report ? t("Sprawdzanie…") : t("Sprawdź duplikaty")}
-      </Button>
-      {report ? (
+      {status.job ? (
+        <p className="field-help" role="status">
+          {status.job.cancelling ? t("Zatrzymywanie…") : t("Sprawdzanie: {done} z {total} pozycji.", { done: status.job.done, total: status.job.total })}
+        </p>
+      ) : report ? (
+        <p className="field-help">
+          {t("Sprawdzono {date}: akty {acts}, teksty urzędowe {texts}, orzeczenia w bibliotece {cached}; kopii {copies}.", {
+            date: report.finishedAt.slice(0, 16).replace("T", " "),
+            acts: report.checked.CORE_LAW,
+            texts: report.checked.OFFICIAL_TEXT,
+            cached: report.checked.CASE_LAW_CACHE,
+            copies: report.copies
+          })}
+          {report.libraryOff ? ` ${t("Biblioteka orzeczeń jest wyłączona: pobrane orzeczenia są używane bezpośrednio i nie są kopiami.")}` : ""}
+          {report.cancelled ? ` ${t("Sprawdzanie przerwano: raport jest niepełny.")}` : ""}
+        </p>
+      ) : (
+        <p className="field-help">{t("Sprawdzenie niczego nie zmienia. Kopie usuwasz dopiero po przejrzeniu raportu.")}</p>
+      )}
+      {status.failed?.error ? <p className="field-error">{t("Sprawdzanie nie powiodło się: {error}", { error: status.failed.error })}</p> : null}
+      {status.busy ? <p className="field-help">{t("Trwa pobieranie albo sprawdzanie kopii prawa: kopie aktów można usunąć po jego zakończeniu.")}</p> : null}
+      {status.job ? (
+        <Button type="button" disabled={busy || status.job.cancelling} onClick={() => void act(async () => { await cancelLawDedup(); await refresh(); })}>
+          {t("Zatrzymaj")}
+        </Button>
+      ) : (
+        <Button type="button" disabled={busy} onClick={() => void act(async () => { await inspectLawDedup(); await refresh(); })}>
+          {t("Sprawdź duplikaty")}
+        </Button>
+      )}
+      {report && !status.job ? (
         <DedupList
           groups={groups}
           busy={busy}
-          filters={[
-            { value: "SAME_CASE", label: t("w tej samej sprawie") },
-            { value: "OTHER_CASE", label: t("w innej sprawie") },
-            { value: "FIRM", label: t("sprawa i wiedza kancelarii") }
-          ]}
-          onRemove={(keys) => {
-            if (!window.confirm(t("Usunąć zaznaczone kopie ({count})? Oryginały zostają. Każda kopia zostanie przed usunięciem sprawdzona ponownie.", { count: keys.length }))) return;
+          filters={["CORE_LAW", "OFFICIAL_TEXT", "CASE_LAW_CACHE"].map((value) => ({ value, label: t(LAW_KINDS[value]!) }))}
+          onRemove={(refs) => {
+            if (!window.confirm(t("Usunąć zaznaczone kopie ({count})? Oryginały zostają. Każda kopia zostanie przed usunięciem sprawdzona ponownie.", { count: refs.length }))) return;
             void act(async () => {
-              const items = keys.map((key) => {
-                const [caseId = "", uploadId = ""] = key.split("/");
-                return { caseId, uploadId };
-              });
-              const result = await applyDocumentDedup(report.reportId, items);
+              const result = await applyLawDedup(report.reportId, refs);
               setMessage(summary(result.results));
-              setReport((await getDocumentDedup()).report);
+              await refresh();
             });
           }}
         />
@@ -325,8 +359,8 @@ function CaseLawDedup() {
   return (
     <div className="dedup-block">
       <h3>
-        {t("Baza orzeczeń")}
-        <InfoTip>{t("To samo orzeczenie zapisane więcej niż raz: ta sama sygnatura, data i rodzaj oraz zgodny tekst. Oryginałem jest zawsze dokument ze źródła urzędowego; gdy go brak, najwcześniej pobrana kopia. Usunięta kopia znika też z wyszukiwania po znaczeniu.")}</InfoTip>
+        {t("Orzeczenia, interpretacje, akty prawa miejscowego i rozstrzygnięcia organów")}
+        <InfoTip>{t("Cała baza serwera: orzeczenia sądów, interpretacje podatkowe i inne, akty prawa miejscowego, rozstrzygnięcia organów i materiały Sejmu. To samo orzeczenie zapisane więcej niż raz: ta sama sygnatura, data i rodzaj oraz zgodny tekst. Oryginałem jest zawsze dokument ze źródła urzędowego; gdy go brak, najwcześniej pobrana kopia. Usunięta kopia znika też z wyszukiwania po znaczeniu.")}</InfoTip>
       </h3>
       {status.job ? (
         <p className="field-help" role="status">
@@ -388,18 +422,20 @@ function CaseLawDedup() {
 
 /** "Deduplikacja": inspection first (changes nothing), then removal of the chosen copies; the original always stays. */
 export function DedupSection({ admin }: { admin: boolean }) {
+  // The rulings database and the copies of the law are one for the installation: the administrator's.
+  if (!admin) return null;
   return (
     <section className="core-law-updates dedup-section">
       <div className="maintenance-heading">
         <div>
           <strong>
-            {t("Duplikaty w bazie wiedzy")}
-            <InfoTip>{t("Najpierw sprawdź duplikaty: raport pokazuje grupy tych samych treści, a w każdej oryginał, który zawsze zostaje, i jego kopie ze stopniem zgodności. Potem zaznacz kopie do usunięcia.")}</InfoTip>
+            {t("Duplikaty w bazie RAG")}
+            <InfoTip>{t("Baza RAG to orzeczenia, interpretacje, akty prawa miejscowego i akty prawne, z których korzysta asystent. Dokumentów spraw sprawdzanie nie obejmuje. Najpierw sprawdź duplikaty: raport pokazuje grupy tych samych treści, a w każdej oryginał, który zawsze zostaje, i jego kopie ze stopniem zgodności. Potem zaznacz kopie do usunięcia.")}</InfoTip>
           </strong>
         </div>
       </div>
-      <DocumentsDedup />
-      {admin ? <CaseLawDedup /> : null}
+      <CaseLawDedup />
+      <LawDedup />
     </section>
   );
 }

@@ -1318,6 +1318,81 @@ export class CoreLawIndex {
     return null;
   }
 
+  /** Whether a download or check of the copy is running (deduplication waits for it). */
+  isRefreshing(): boolean {
+    return this.refreshing !== null;
+  }
+
+  /**
+   * Files of the copy every act's state still uses: the served text (currentEli), the
+   * amendments after it and those in vacatio legis, the pending ones. A map number's own file
+   * is "used" only while it is the served text.
+   */
+  private usedFiles(): Set<string> {
+    const used = new Set<string>();
+    for (const [eli, state] of Object.entries(this.state.acts)) {
+      used.add(state.currentEli ?? eli);
+      for (const item of [...(state.amendmentsAfter ?? []), ...(state.notYetInForce ?? []), ...(state.pendingAmendments ?? [])]) used.add(item.eli);
+      if (state.pendingConsolidated) used.add(state.pendingConsolidated.eli);
+      for (const item of state.repealedBy ?? []) used.add(item.eli);
+    }
+    for (const entry of this.state.adopted ?? []) if (!this.state.acts[entry.eli]?.currentEli || this.state.acts[entry.eli]?.currentEli === entry.eli) used.add(entry.eli);
+    return used;
+  }
+
+  private rawText(eli: string): { text: string; fetchedAt: string | null } | null {
+    try {
+      const record = JSON.parse(fs.readFileSync(path.join(this.directory, fileNameFor(eli)), "utf8")) as Partial<CoreActRecord>;
+      const text = record.text ?? (record.articleOrder ?? []).map((unit) => `Art. ${unit}. ${record.articles?.[unit] ?? ""}`).join("\n");
+      return { text, fetchedAt: record.fetchedAt ?? null };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Deduplication (law-dedup.ts): an act's map number kept as its own file after a newer
+   * consolidated text replaced it (state.currentEli), when the two files hold the same text.
+   * The original is the served text: the file of currentEli, the newest consolidated text from
+   * ELI (or the same file copied from the installer's seed, which seeds exactly that file). The
+   * copy is the map number's older file, which the copy no longer serves or checks (refresh reads
+   * currentEli) and no other act uses as its text or amendment.
+   */
+  duplicateFiles(): Array<{ actEli: string; title: string | null; original: { eli: string; fetchedAt: string | null; text: string }; copy: { eli: string; fetchedAt: string | null; text: string } }> {
+    const used = this.usedFiles();
+    const found: ReturnType<CoreLawIndex["duplicateFiles"]> = [];
+    for (const [eli, state] of Object.entries(this.state.acts)) {
+      const current = state.currentEli ?? eli;
+      if (current === eli || used.has(eli)) continue;
+      const copy = this.rawText(eli);
+      const original = copy ? this.rawText(current) : null;
+      if (!copy || !original || !copy.text.trim() || !original.text.trim()) continue;
+      found.push({ actEli: eli, title: state.title, original: { eli: current, ...original }, copy: { eli, ...copy } });
+    }
+    return found;
+  }
+
+  /**
+   * Removes the map number's older file found by duplicateFiles, checked again now: still not
+   * the served text nor used by another act, the served file still held, the texts still one
+   * (judge). Never the served file.
+   */
+  removeDuplicateFile(actEli: string, judge: (original: string, copy: string) => boolean): "REMOVED" | "ORIGINAL_PROTECTED" | "ORIGINAL_MISSING" | "ALREADY_REMOVED" | "NO_LONGER_SAME" | "BUSY" {
+    if (this.refreshing) return "BUSY";
+    const state = this.state.acts[actEli];
+    const current = state?.currentEli ?? actEli;
+    if (!state || current === actEli || this.usedFiles().has(actEli)) return "ORIGINAL_PROTECTED";
+    const original = this.rawText(current);
+    if (!original?.text.trim()) return "ORIGINAL_MISSING";
+    const copy = this.rawText(actEli);
+    if (!copy) return "ALREADY_REMOVED";
+    if (!judge(original.text, copy.text)) return "NO_LONGER_SAME";
+    fs.rmSync(path.join(this.directory, fileNameFor(actEli)), { force: true });
+    this.cache.delete(actEli);
+    this.searchIndex = null;
+    return "REMOVED";
+  }
+
   /** Usuwa z kopii akt dodany przez użytkownika (akty z map zostają). */
   removeUserAct(eli: string): boolean {
     const entry = (this.state.adopted ?? []).find((item) => item.eli === eli && item.origin === "USER");

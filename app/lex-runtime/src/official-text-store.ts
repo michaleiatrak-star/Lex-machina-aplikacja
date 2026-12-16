@@ -97,6 +97,13 @@ export class OfficialTextStore {
       .map(({ text: _text, units, ...meta }) => ({ ...meta, units: Object.keys(units).length }));
   }
 
+  /** Removes one local copy (deduplication, law-dedup.ts); false when not held. */
+  remove(key: string): boolean {
+    if (!this.get(key)) return false;
+    fs.rmSync(this.file(key), { force: true });
+    return true;
+  }
+
   /** Changes of the local copies: added, replaced by a newer text at the source. */
   changes(): Array<{ key: string; kind: "ADDED" | "UPDATED"; at: string; version: string; sha256: string }> {
     try {

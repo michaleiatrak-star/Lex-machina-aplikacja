@@ -49,7 +49,7 @@ import { LocalPdfFormFiller } from "../pdf-form.js";
 import { registerMaintenanceRoutes } from "./maintenance-routes.js";
 import { registerDedupRoutes } from "./dedup-routes.js";
 import { CaseLawDedupService } from "../case-law-dedup.js";
-import { DocumentDedupService } from "../case-document-dedup.js";
+import { LawDedupService } from "../law-dedup.js";
 import { AnomalyJournal, withAnomalyJournal } from "../anomaly-journal.js";
 import { registerCoreLawRoutes } from "./core-law-routes.js";
 import { registerMcpConnectorRoutes } from "./mcp-connector-routes.js";
@@ -1182,15 +1182,7 @@ export async function startLocalServer(options?: {
   registerDedupRoutes(app, {
     authService,
     caseLaw: new CaseLawDedupService(),
-    documents: new DocumentDedupService({
-      caseAccessService,
-      uploads: secureCaseUploadStore,
-      privacyVaults: privacyVaultStore,
-      documentService,
-      protectedDocuments: secureCaseDocumentStore,
-      workspace: workspaceStore,
-      rootDir: caseFileStore.rootDir
-    })
+    law: new LawDedupService({ coreLaw: () => coreLawIndex })
   });
   // sn.pl verification window through this server (server mode, browser): sn-proxy.ts.
   registerSnProxyRoutes(app, { authService, proxy: new SnVerificationProxy(mcpConnectors) });
