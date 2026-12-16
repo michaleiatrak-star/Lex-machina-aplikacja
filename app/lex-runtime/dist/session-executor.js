@@ -2763,7 +2763,7 @@ export class SafeSessionExecutor {
                 : null;
             const arbiterTarget = candidates ? domainFallbackTarget(domainFallbackChoice(), { provider: request.provider, model: request.model }) : null;
             if (candidates && arbiterTarget) {
-                const arbiter = await arbitrateDomains(this.providers, this.registry, arbiterTarget, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), candidates);
+                const arbiter = await arbitrateDomains(this.providers, this.registry, arbiterTarget, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), candidates, meaning?.examples ?? []);
                 audit.record("gate", "DOMAIN_ARBITER", arbiter.domains.length ? "OK" : "DEGRADED", {
                     detail: `${arbiterTarget.model}:${candidates.join(",")}->${arbiter.domains.map((skill) => skill.slice(0, 5)).join(",") || "brak"}${arbiter.error ? `;${arbiter.error}` : ""}`
                 });

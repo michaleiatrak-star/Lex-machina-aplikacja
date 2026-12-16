@@ -147,10 +147,44 @@
  },
  {
   "country": "UE",
-  "what": "miejscowości UE (GeoNames cities500) i główne miasta świata (cities15000), z nazwami polskimi",
+  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin FR, IT, DE, AT, ES) oraz główne miasta świata (cities15000), z nazwami polskimi",
   "url": "https://download.geonames.org/export/dump/",
+  "registers": {
+   "FR": {
+    "what": "INSEE, Code officiel géographique 2025 (communes)",
+    "url": "https://www.insee.fr/fr/statistiques/fichier/8377162/v_commune_2025.csv",
+    "licence": "Licence Ouverte / Open Licence 2.0"
+   },
+   "IT": {
+    "what": "ISTAT, Elenco dei comuni italiani",
+    "url": "https://www.istat.it/storage/codici-unita-amministrative/Elenco-comuni-italiani.csv",
+    "licence": "CC BY 4.0"
+   },
+   "DE": {
+    "what": "Destatis, Gemeindeverzeichnis-Informationssystem GV-ISys (Gemeinden)",
+    "url": "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV4QAktuell.xlsx?__blob=publicationFile",
+    "licence": "Datenlizenz Deutschland – Namensnennung 2.0"
+   },
+   "AT": {
+    "what": "Statistik Austria, Gemeindeliste",
+    "url": "https://www.statistik.at/verzeichnis/reglisten/gemliste_knz.csv",
+    "licence": "CC BY 4.0"
+   },
+   "ES": {
+    "what": "INE, Relación de municipios y sus códigos",
+    "url": "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx",
+    "licence": "INE, uso libre con cita de la fuente"
+   }
+  },
   "licence": "CC BY 4.0 (GeoNames)",
-  "places": 119473,
-  "polish_names": 1629
+  "places": 141738,
+  "polish_names": 1629,
+  "official_registers": {
+   "FR": 18624,
+   "IT": 431,
+   "DE": 1704,
+   "AT": 441,
+   "ES": 1619
+  }
  }
 ]

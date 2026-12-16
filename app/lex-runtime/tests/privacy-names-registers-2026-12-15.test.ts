@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CompositeRecognizer, LocalGazetteerRecognizer } from "../src/privacy/gazetteer-ner.js";
 import { samePerson } from "../src/privacy/person-identity.js";
@@ -151,4 +153,19 @@ describe("other countries' name lists and the person's country (2026-12-15)", ()
     expect(zsofia?.gender).toBe("f");
     morphology.close();
   }, 120_000);
+});
+
+describe("country of a person from the place named after a residence cue", () => {
+  const privacy = fileURLToPath(new URL("../../privacy/", import.meta.url));
+  const country = (context: string) =>
+    execFileSync(process.env.LEX_NER_PYTHON ?? "python3", ["-c", "import sys; from person_country import person_country; print(person_country(sys.argv[1], None))", context], { cwd: privacy, encoding: "utf-8" }).trim();
+
+  it("reads a small municipality from the official register (Statistik Austria), not only GeoNames", () => {
+    expect(country(", zamieszkała w Aflenz")).toBe("AT");
+  });
+
+  it("keeps a Polish town Polish when a small foreign village has its name (Lipno)", () => {
+    expect(country(", zamieszkały w Lipno")).toBe("None");
+    expect(country(", zamieszkały w Berlin")).toBe("DE");
+  });
 });

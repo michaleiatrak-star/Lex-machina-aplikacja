@@ -479,10 +479,56 @@ OUTSIDE_EU = ("UA BY RU MD GE AM AZ KZ UZ TR GB NO CH IS RS BA ME MK AL US CA IL
               "AE SA IR IQ SY AF PK BD BR AR MX AU").split()
 
 
+# Official municipality registers, the counterparts of TERYT that publish an open file: every
+# municipality, also the ones under 500 inhabitants that GeoNames cities500 leaves out.
+OFFICIAL_MUNICIPALITIES = {
+    "FR": ("INSEE, Code officiel géographique 2025 (communes)", "https://www.insee.fr/fr/statistiques/fichier/8377162/v_commune_2025.csv", "Licence Ouverte / Open Licence 2.0"),
+    "IT": ("ISTAT, Elenco dei comuni italiani", "https://www.istat.it/storage/codici-unita-amministrative/Elenco-comuni-italiani.csv", "CC BY 4.0"),
+    "DE": ("Destatis, Gemeindeverzeichnis-Informationssystem GV-ISys (Gemeinden)", "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV4QAktuell.xlsx?__blob=publicationFile", "Datenlizenz Deutschland – Namensnennung 2.0"),
+    "AT": ("Statistik Austria, Gemeindeliste", "https://www.statistik.at/verzeichnis/reglisten/gemliste_knz.csv", "CC BY 4.0"),
+    "ES": ("INE, Relación de municipios y sus códigos", "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx", "INE, uso libre con cita de la fuente"),
+}
+
+
+def official_municipalities(country: str) -> list[tuple[str, int]]:
+    """(name, inhabitants or 0) of every municipality in the official register of `country`."""
+    import csv
+    _what, url, _licence = OFFICIAL_MUNICIPALITIES[country]
+    body = fetch(url, f"official/{country}" + (".xlsx" if url.split("?")[0].endswith(".xlsx") else ".csv"))
+    found: list[tuple[str, int]] = []
+    if country == "FR":
+        for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
+            if row["TYPECOM"] == "COM":
+                found.append((row["LIBELLE"], 0))
+    elif country == "IT":
+        rows = list(csv.reader(io.StringIO(body.decode("latin-1")), delimiter=";"))
+        for row in rows[1:]:
+            if len(row) > 7:
+                found += [(row[6], 0)] + [(name, 0) for name in row[7].split("/") if name.strip()]
+    elif country == "AT":
+        for row in csv.reader(io.StringIO(body.decode("utf-8-sig", "replace")), delimiter=";"):
+            if len(row) > 1 and row[0].isdigit():
+                found.append((row[1], 0))
+    else:
+        import openpyxl
+        book = openpyxl.load_workbook(io.BytesIO(body), read_only=True)
+        if country == "DE":
+            for row in book[book.sheetnames[1]].iter_rows(values_only=True):
+                if row[0] == "60" and row[7]:
+                    found.append((str(row[7]).split(",")[0], int(row[9] or 0) if str(row[9] or "").isdigit() else 0))
+        else:
+            for row in book[book.sheetnames[0]].iter_rows(min_row=3, values_only=True):
+                for name in str(row[4] or "").split("/"):
+                    # "Coruña, A" -> "A Coruña"
+                    head, _, article = name.partition(", ")
+                    found.append((f"{article} {head}" if article else name, 0))
+    return [(name, people) for name, people in found if name.strip()]
+
+
 def build_localities() -> None:
     """Populated places of the other EU countries (GeoNames cities500: over 500 inhabitants or
     a seat of an administrative unit), with their Polish names (Monachium, Akwizgran)."""
-    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500) i główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "licence": "CC BY 4.0 (GeoNames)"}
+    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin FR, IT, DE, AT, ES) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
     try:
         places: dict[str, list] = {}
         with zipfile.ZipFile(io.BytesIO(fetch("https://download.geonames.org/export/dump/cities500.zip", "geo/cities500.zip"))) as archive:
@@ -541,10 +587,34 @@ def build_localities() -> None:
                         if len(key) >= 3 and (key not in places or places[key][1] < population):
                             places[key] = [country_code, population]
                             polish += 1
+        # Official registers fill in the small municipalities. A name that is also a Polish
+        # locality (TERYT) is left out unless the foreign place is a city of 100 000 or more
+        # (Berlin, Kolonia): "zamieszkały w Lipnie" must not make a person Czech.
+        import unicodedata
+
+        def folded(name: str) -> str:
+            return "".join(c for c in unicodedata.normalize("NFKD", name.replace("ł", "l")) if not unicodedata.combining(c))
+
+        polish_places = {line.split("\t", 1)[0] for line in (Path(__file__).parent / "localities_teryt.tsv").read_text(encoding="utf-8").splitlines()}
+        for key in [k for k, (_c, people) in places.items() if people < 100000 and folded(k) in polish_places]:
+            del places[key]
+        official: dict[str, int] = {}
+        for country in OFFICIAL_MUNICIPALITIES:
+            added = 0
+            for name, people in official_municipalities(country):
+                key = clean(name)
+                if len(key) < 3 or folded(key) in polish_places:
+                    continue
+                if key not in places:
+                    places[key] = [country, people]
+                    added += 1
+                elif places[key][0] == country and places[key][1] < people:
+                    places[key][1] = people
+            official[country] = added
         with open(OUT / "localities_eu.tsv", "w", encoding="utf-8", newline="\n") as out:
             for key in sorted(places, key=lambda n: n.encode("utf-8")):
                 out.write(f"{key}\t{places[key][0]}\t{places[key][1]}\n")
-        entry.update(places=len(places), polish_names=polish)
+        entry.update(places=len(places), polish_names=polish, official_registers=official)
     except Exception as error:  # noqa: BLE001
         entry["error"] = f"{type(error).__name__}: {error}"[:300]
     REPORT.append(entry)

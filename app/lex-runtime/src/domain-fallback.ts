@@ -3,6 +3,7 @@ import path from "node:path";
 import type { ProviderGateway } from "./providers/gateway.js";
 import type { ProviderId } from "./providers/types.js";
 import type { LexSkillRegistry } from "./registry.js";
+import type { SemanticExample } from "./semantic-routing.js";
 import { domainSkillSource, isDomainSkill } from "./jurisdiction.js";
 
 /**
@@ -160,12 +161,24 @@ function actMapLine(registry: LexSkillRegistry, skill: string): string {
   }
 }
 
-export function arbiterPrompt(registry: LexSkillRegistry, candidates: readonly string[]): string {
+/** Labelled questions shown to the arbiter: the nearest ones of the candidates, each cut short. */
+export const ARBITER_EXAMPLES = 6;
+const ARBITER_EXAMPLE_CHARS = 300;
+
+export function arbiterPrompt(registry: LexSkillRegistry, candidates: readonly string[], examples: readonly SemanticExample[] = []): string {
   const rows = catalog(registry).filter((item) => candidates.includes(item.skill.slice(0, 5)));
+  const shown = examples.filter((example) => candidates.includes(example.domain)).slice(0, ARBITER_EXAMPLES);
   return [
     "Jesteś routerem dziedzin prawa. Sprawa leży na granicy dziedzin. Kandydaci (opis, a pod nim akty i moduły, które dziedzina obsługuje):",
     ...rows.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill) || "-"}`]),
     "",
+    ...(shown.length
+      ? [
+          "Najbardziej podobne sprawy z oznaczonego zbioru i ich dziedziny (wzór rozstrzygania granicy, nie dowód co do tej sprawy):",
+          ...shown.map((example) => `- [${example.domain}] ${example.text.replace(/\s+/g, " ").slice(0, ARBITER_EXAMPLE_CHARS)}`),
+          ""
+        ]
+      : []),
     "Wybierz dziedzinę, która ma moduł właściwy dla sprawy; gdy temat występuje w aktach jednej z nich, wybierz ją. " +
       'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna), tylko spośród kandydatów.'
   ].join("\n");
@@ -178,12 +191,13 @@ export async function arbitrateDomains(
   target: DomainFallbackTarget,
   text: string,
   candidates: readonly string[],
+  examples: readonly SemanticExample[] = [],
   timeoutMs = target.model.startsWith("local/") ? 60_000 : 20_000
 ): Promise<{ domains: string[]; error: string | null }> {
   try {
     const response = await gateway.stream(target.provider, {
       model: target.model,
-      systemPrompt: arbiterPrompt(registry, candidates),
+      systemPrompt: arbiterPrompt(registry, candidates, examples),
       messages: [{ role: "user", content: text.slice(0, 2_000) }],
       reasoning: "none",
       accountContinuity: "none",
