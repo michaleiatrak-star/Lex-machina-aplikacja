@@ -141,7 +141,9 @@ function actMapLine(registry, skill) {
  * 2026-12-16 on the same 240 questions: candidates with act maps 87.1%, the same plus these rules and
  * a choice outside the candidates 90.4% (borderline 86.8% -> 91.1%). The gain is the choice outside:
  * the right domain was not among the router's three in 18 of 187 borderline questions, and the arbiter
- * that may only pick a candidate lost all of them (now 13 of 18 right).
+ * that may only pick a candidate lost all of them (now 13 of 18 right). Confirmed on a new test written
+ * without the rules (tests/fixtures/routing-dr-50.json, 800 questions): router alone 84.1%, with the
+ * candidates-only arbiter 93.1%, with this prompt 94.6% (asked 299: 91.6% -> 95.7%; weakest dr-16 86%).
  */
 export const PL_DOMAIN_BOUNDARIES = [
     "R1. Rozstrzyga akt, który reguluje sporny stosunek prawny, nie branża ani temat. Umowa (sprzedaż, usługa, dzieło, najem, leasing, dostawa) i szkoda z niej w dowolnej branży to dr-02, chyba że roszczenie wynika z ustawy sektorowej, a nie z umowy.",

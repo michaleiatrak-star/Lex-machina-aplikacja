@@ -5,6 +5,7 @@ import type { Embedder } from "../src/case-law-semantic.js";
 import { rankDomains, parseFlashRouting } from "../src/domain-module-map.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
+import { borderlineCandidates } from "../src/domain-fallback.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { TurnRouter } from "../src/routing-benchmark.js";
 import { ROUTING_MODEL_DIMENSIONS, ROUTING_MODEL_FILES } from "../src/routing-model.js";
@@ -122,6 +123,31 @@ describe("domain routing by meaning", () => {
     expect(legal).toHaveLength(497);
     expect(first / legal.length).toBeGreaterThanOrEqual(0.81);
     expect(two / legal.length).toBeGreaterThanOrEqual(0.9);
+  }, 60_000);
+
+  // 2026-12-16: 50 questions per domain written from the domain descriptions and act maps only.
+  // Router alone 84.1% (alt counted); the arbiter is asked in 299, the right domain is among the
+  // three candidates in 278. Blind arbiter on those: candidates only 93.1%, all domains + rules 94.6%.
+  it("routes the 50-per-domain test and gives the arbiter the right domain among its candidates", () => {
+    const router = new TurnRouter(CORPUS);
+    const cases = (JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/routing-dr-50.json"), "utf8")) as { cases: Array<{ q: string; dr: string; alt: string[]; vec: string }> }).cases;
+    let right = 0;
+    let asked = 0;
+    let covered = 0;
+    for (const item of cases) {
+      const vote = semanticVote(index, vector(item.vec));
+      const ranked = router.route(item.q, vote).domains;
+      const ok = (code: string | undefined) => code === item.dr || (code !== undefined && item.alt.includes(code));
+      const best = Object.entries(vote.domains).sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (ok(ranked[0]?.slice(0, 5) ?? best)) right += 1;
+      const candidates = borderlineCandidates(vote.domains, ranked);
+      if (!candidates) continue;
+      asked += 1;
+      if (candidates.some(ok)) covered += 1;
+    }
+    expect(cases).toHaveLength(800);
+    expect(right / cases.length).toBeGreaterThanOrEqual(0.83);
+    expect(covered / asked).toBeGreaterThanOrEqual(0.92);
   }, 60_000);
 
   // The executive skill stays with the routing table (the vote turned plain questions into tasks).
