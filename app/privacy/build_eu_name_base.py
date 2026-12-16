@@ -349,6 +349,24 @@ def hungary_given() -> None:
     hungary_halves(fetch("https://cdn.kormany.hu/uploads/document/c/cf/cf4/cf4316e4063d00f1dffb83c5e61b6cea1cd5954e.xlsx", "hu/ujszulott2026.xlsx"))
 
 
+# Germany has no national list; Munich publishes the given names of its newborns with sex each year.
+@source("DE", "imiona noworodków z płcią (München, 2017–2025)", "https://opendata.muenchen.de/dataset/vornamen-von-neugeborenen", "Datenlizenz Deutschland – Namensnennung 2.0")
+def germany_munich_given() -> None:
+    package = json.loads(fetch("https://opendata.muenchen.de/api/3/action/package_show?id=99ad40ec-9d7b-4a2e-87eb-9bac783fb57a", "de/muenchen.json"))
+    for resource in package["result"]["resources"]:
+        if str(resource.get("format", "")).lower() != "csv":
+            continue
+        body = fetch(resource["url"], f"de/muenchen-{resource['id']}.csv")
+        text = body.decode("utf-8-sig", errors="replace")
+        dialect = csv.Sniffer().sniff(text[:2000], delimiters=",;\t")
+        for row in csv.DictReader(io.StringIO(text), dialect=dialect):
+            row = {str(k).strip().lower(): v for k, v in row.items() if k}
+            sex = str(row.get("geschlecht", "")).strip().lower()[:1]
+            count = str(row.get("anzahl", "")).strip()
+            if sex in ("m", "w") and count.isdigit():
+                add_given(row.get("vorname", ""), "m" if sex == "m" else "f", int(count))
+
+
 def estonia() -> None:
     """Estonia publishes the names of its population register without sex and without telling
     given names from surnames. A register name gets a sex only from name dictionaries that
