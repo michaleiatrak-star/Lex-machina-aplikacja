@@ -136,33 +136,22 @@ function actMapLine(registry, skill) {
         return "";
     }
 }
-/** Labelled questions shown to the arbiter: the nearest ones of the candidates, each cut short. */
-export const ARBITER_EXAMPLES = 6;
-const ARBITER_EXAMPLE_CHARS = 300;
-export function arbiterPrompt(registry, candidates, examples = []) {
+export function arbiterPrompt(registry, candidates) {
     const rows = catalog(registry).filter((item) => candidates.includes(item.skill.slice(0, 5)));
-    const shown = examples.filter((example) => candidates.includes(example.domain)).slice(0, ARBITER_EXAMPLES);
     return [
         "Jesteś routerem dziedzin prawa. Sprawa leży na granicy dziedzin. Kandydaci (opis, a pod nim akty i moduły, które dziedzina obsługuje):",
         ...rows.flatMap((item) => [item.line, `  akty: ${actMapLine(registry, item.skill) || "-"}`]),
         "",
-        ...(shown.length
-            ? [
-                "Najbardziej podobne sprawy z oznaczonego zbioru i ich dziedziny (wzór rozstrzygania granicy, nie dowód co do tej sprawy):",
-                ...shown.map((example) => `- [${example.domain}] ${example.text.replace(/\s+/g, " ").slice(0, ARBITER_EXAMPLE_CHARS)}`),
-                ""
-            ]
-            : []),
         "Wybierz dziedzinę, która ma moduł właściwy dla sprawy; gdy temat występuje w aktach jednej z nich, wybierz ją. " +
             'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna), tylko spośród kandydatów.'
     ].join("\n");
 }
 /** One short call choosing among the candidates; any failure keeps the router's choice. */
-export async function arbitrateDomains(gateway, registry, target, text, candidates, examples = [], timeoutMs = target.model.startsWith("local/") ? 60_000 : 20_000) {
+export async function arbitrateDomains(gateway, registry, target, text, candidates, timeoutMs = target.model.startsWith("local/") ? 60_000 : 20_000) {
     try {
         const response = await gateway.stream(target.provider, {
             model: target.model,
-            systemPrompt: arbiterPrompt(registry, candidates, examples),
+            systemPrompt: arbiterPrompt(registry, candidates),
             messages: [{ role: "user", content: text.slice(0, 2_000) }],
             reasoning: "none",
             accountContinuity: "none",

@@ -31,15 +31,6 @@ const stub = (respond: (texts: string[]) => Promise<Float32Array[]>): Embedder =
 describe("domain routing by meaning", () => {
   afterEach(() => setSemanticRouting());
 
-  it("gives the nearest labelled questions with the vote, for the arbiter's examples", () => {
-    expect(index.texts).toHaveLength(index.domain.length);
-    const vote = semanticVote(index, rowVector(index, 1234));
-    expect(vote.examples).toHaveLength(index.k);
-    expect(vote.examples![0]!.text).toBe(index.texts![1234]);
-    expect(vote.examples![0]!.domain).toBe(index.domainClasses[index.domain[1234]!]);
-    expect(semanticVote({ ...index, texts: undefined }, rowVector(index, 1234)).examples).toBeUndefined();
-  });
-
   it("ships the index of the training cases for the routing model the application downloads", () => {
     expect(index).not.toBeNull();
     expect(index.model).toBe(ROUTING_MODEL_FILES[0]!.sha256);

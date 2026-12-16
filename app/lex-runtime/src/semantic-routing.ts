@@ -31,18 +31,10 @@ export type SemanticIndexData = {
   domain: number[];
   matrix: Int8Array;
   scales: Float32Array;
-  /** Per row: the labelled question (routing-semantic-rows.json), when it ships with the index. */
-  texts?: string[] | undefined;
 };
 
-/** One labelled training question near the question asked. */
-export type SemanticExample = { text: string; domain: string; score: number };
-
-/**
- * Domain code ("dr-02") -> share of the neighbours' vote, and the nearest labelled questions, which
- * the domain arbiter reads as examples (in-context examples from the same index: Milios et al. 2023).
- */
-export type SemanticRouting = { domains: Record<string, number>; examples?: SemanticExample[] };
+/** Domain code ("dr-02") -> share of the neighbours' vote. */
+export type SemanticRouting = { domains: Record<string, number> };
 
 const SHARPNESS = 20;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,20 +48,9 @@ export function readSemanticIndex(base = SEMANTIC_INDEX_BASE): SemanticIndexData
     if (bytes.length !== rows * meta.dimensions + rows * 4 || meta.domain.length !== rows) return null;
     const matrix = new Int8Array(bytes.buffer, bytes.byteOffset, rows * meta.dimensions);
     const scales = new Float32Array(bytes.buffer.slice(bytes.byteOffset + rows * meta.dimensions, bytes.byteOffset + bytes.length));
-    return { ...meta, matrix, scales, texts: readRowTexts(path.join(path.dirname(base), "routing-semantic-rows.json"), meta) };
+    return { ...meta, matrix, scales };
   } catch {
     return null;
-  }
-}
-
-/** The questions of the rows, only when they match the index row by row (same count, same domains). */
-function readRowTexts(file: string, meta: { domainClasses: string[]; domain: number[] }): string[] | undefined {
-  try {
-    const rows = (JSON.parse(fs.readFileSync(file, "utf8")) as { rows: Array<{ q: string; dr: string }> }).rows;
-    if (rows.length !== meta.domain.length || rows.some((row, i) => meta.domainClasses[meta.domain[i]!] !== row.dr)) return undefined;
-    return rows.map((row) => row.q);
-  } catch {
-    return undefined;
   }
 }
 
@@ -78,7 +59,6 @@ export function semanticVote(index: SemanticIndexData, query: Float32Array): Sem
   const { dimensions: d, matrix, scales, k } = index;
   const scores: number[] = [];
   const labels: number[] = [];
-  const rowsAt: number[] = [];
   for (let row = 0; row < scales.length; row += 1) {
     let dot = 0;
     const offset = row * d;
@@ -89,11 +69,9 @@ export function semanticVote(index: SemanticIndexData, query: Float32Array): Sem
     while (at > 0 && scores[at - 1]! < score) at -= 1;
     scores.splice(at, 0, score);
     labels.splice(at, 0, index.domain[row]!);
-    rowsAt.splice(at, 0, row);
     if (scores.length > k) {
       scores.pop();
       labels.pop();
-      rowsAt.pop();
     }
   }
   const votes = new Map<string, number>();
@@ -104,10 +82,7 @@ export function semanticVote(index: SemanticIndexData, query: Float32Array): Sem
     votes.set(code, (votes.get(code) ?? 0) + weight);
     total += weight;
   });
-  const domains = total ? Object.fromEntries([...votes].map(([code, value]) => [code, value / total])) : {};
-  const texts = index.texts;
-  if (!texts) return { domains };
-  return { domains, examples: rowsAt.map((row, i) => ({ text: texts[row]!, domain: index.domainClasses[labels[i]!]!, score: scores[i]! })) };
+  return { domains: total ? Object.fromEntries([...votes].map(([code, value]) => [code, value / total])) : {} };
 }
 
 // The first question also starts the worker and loads the model (2-4 s, done at start-up by

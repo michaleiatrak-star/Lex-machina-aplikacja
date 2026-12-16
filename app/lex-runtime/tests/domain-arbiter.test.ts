@@ -62,19 +62,6 @@ describe("arbiter of borderline domains", () => {
     expect(failed).toEqual({ domains: [], error: "timeout" });
   });
 
-  it("shows the nearest labelled questions of the candidates as examples", () => {
-    const examples = [
-      { text: "Spór z hotelem o zwrot zaliczki za wesele", domain: "dr-02", score: 0.9 },
-      { text: "Skarga do ETPC na przewlekłość", domain: "dr-14", score: 0.8 },
-      { text: "Pozew o zapłatę za fotografa", domain: "dr-16", score: 0.7 }
-    ];
-    const prompt = arbiterPrompt(registry, ["dr-14", "dr-16"], examples);
-    expect(prompt).toContain("- [dr-14] Skarga do ETPC na przewlekłość");
-    expect(prompt).toContain("- [dr-16] Pozew o zapłatę za fotografa");
-    expect(prompt).not.toContain("hotelem");
-    expect(arbiterPrompt(registry, ["dr-14", "dr-16"])).not.toContain("Najbardziej podobne");
-  });
-
   const run = async (choice: "off" | "session") => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-arbiter-"));
     configureDomainFallback(dir);
