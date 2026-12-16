@@ -514,6 +514,11 @@ function isLibrarySkill(skill: LexSkillRecord): boolean {
   );
 }
 
+/** The registry's executive skills (the ones a turn's workflow can run under). */
+export function executionSkillNames(registry: LexSkillRegistry): string[] {
+  return [...registry.skills.values()].filter(isExecutionSkill).map((skill) => skill.name);
+}
+
 function isExecutionSkill(skill: LexSkillRecord): boolean {
   return (
     EXECUTION_SKILL_NAME_OVERRIDES.has(

@@ -8,7 +8,7 @@ it("records each model call with its caller, time, prompt size and tokens", asyn
     async stream() { return { fullText: "ok", usage: { inputTokens: 120, outputTokens: 7, cacheReadTokens: 100, cacheWriteTokens: 0 } }; } } as never);
   const gateway = new ProviderGateway(providers);
   const { usage } = await meterUsage(async () => {
-    await gateway.stream("sim", { model: "m", systemPrompt: "abcd", messages: [{ role: "user", content: "123456" }] } as never);
+    await gateway.stream("sim" as never, { model: "m", systemPrompt: "abcd", messages: [{ role: "user", content: "123456" }] } as never);
   });
   const [record] = modelCallRecords(usage);
   expect(usage.modelCalls).toBe(1);

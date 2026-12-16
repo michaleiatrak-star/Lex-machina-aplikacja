@@ -1,0 +1,104 @@
+import { SKILL_SELECTION_ENVELOPE_PREFIX } from "./skill-selection.js";
+import { continuesPipeline } from "./pleading-standard.js";
+import { asksToDraft } from "./skill-schema-catalog.js";
+// Skills whose workflow runs only with its case state: the general way of a turn reads none of
+// them as its executive skill (the engine would bind no state and refuse, G39H/G39I binding).
+export const STATEFUL_WORKFLOW_SKILLS = new Set([
+    "pisma-procesowe-v3",
+    "analiza-sadowa-v6",
+    "chronologia-sprawy-v1",
+    "analizator-umow-v1",
+    "analizator-dowodow-v3",
+    "przesluchanie-swiadkow-v2-min90",
+    "przewodnik-prawny-v2"
+]);
+/**
+ * The message for the general way: the skill envelope keeps the user's other choices, but no
+ * stateful workflow skill is pinned, chosen as the workflow or allowed as an executive skill.
+ * With the model choosing the skills this is the model-selected path (LEGAL_QUERY_V1), else
+ * the legal query under the turn's domain.
+ */
+export function generalLaneQuery(query, executionSkills) {
+    const prefix = `${SKILL_SELECTION_ENVELOPE_PREFIX} `;
+    let envelope = { auto: true, manual: [] };
+    let body = query;
+    if (query.startsWith(prefix)) {
+        const end = query.indexOf("\n");
+        try {
+            const parsed = JSON.parse(query.slice(prefix.length, end < 0 ? undefined : end));
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                envelope = parsed;
+                body = end < 0 ? "" : query.slice(end + 1);
+            }
+        }
+        catch {
+            // An unreadable envelope stays in the text, as the engine reads it.
+        }
+    }
+    const general = (value) => typeof value === "string" && !STATEFUL_WORKFLOW_SKILLS.has(value);
+    const manual = Array.isArray(envelope.manual) ? envelope.manual.filter(general) : [];
+    const execution = (Array.isArray(envelope.execution) ? envelope.execution : executionSkills).filter(general);
+    const next = { ...envelope, manual, execution, workflow: null };
+    if (Array.isArray(envelope.caseType))
+        next.caseType = envelope.caseType.filter(general);
+    return `${prefix}${JSON.stringify(next)}\n${body}`;
+}
+// A request for the pleading that asks for its steps to run without a question each.
+const AUTO_REQUEST = /(?<![\p{L}])(?:automatyczn\p{L}*|w\s+trybie\s+auto|bez\s+(?:zatrzymywania|zatrzymań|przystanków|potwierdz\p{L}*|pytania|pytań))(?![\p{L}])/iu;
+export function asksForAutomaticSteps(message) {
+    return AUTO_REQUEST.test(message);
+}
+// "b) Nie — zakończ lub wyjaśnij wątpliwości" (or "nie") to INFORMACJA PRZED STARTEM: the start
+// is refused (the web's declinesProcessStart reads the same).
+export function declinesPleadingStart(message) {
+    return /^(?:b(?:\)|[.:,—–-]|\s|$)|nie(?![\p{L}]))/iu.test(message.trim());
+}
+// A reply within the running pleading: a step named ("Odpowiedzi do CP-1a", "etap"), "przejdź
+// dalej", answers to the step's lettered questions ("A. … B. …"), or a change asked for.
+const STEP_REFERENCE = /(?<![\p{L}])(?:CP-[A-Z0-9]|etap\p{L}*|krok\p{L}*|odpowied\p{L}*\s+(?:do|na)\s+(?:CP-|etap|pyta)|przejdź\s+dalej|idź\s+dalej|kontynuuj\p{L}*|pytani\p{L}*\s+[A-F](?![\p{L}]))/iu;
+const LETTERED_ANSWER = /(?:^|[\n.;:]\s*|\s)(?:ad\s*)?[A-F][.):](?=\s)/gu;
+const CHANGE_ASKED = /(?<![\p{L}])(?:dodaj|usuń|popraw\p{L}*|zmie[nń]\p{L}*|uzupełni\p{L}*|skróć|rozszerz\p{L}*|wpisz|uwzględnij|pomiń|porzu\p{L}*|modyfik\p{L}*)/iu;
+/**
+ * The message answers or moves the running pleading's step (any length: a long answer to the
+ * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
+ * ("Jaki jest termin na zażalenie?"), which is answered the general way with the pipeline as it was.
+ */
+export function answersPleadingStep(message) {
+    const text = message.trim();
+    if (!text)
+        return false;
+    if (continuesPipeline(text) || STEP_REFERENCE.test(text) || (text.match(LETTERED_ANSWER)?.length ?? 0) >= 2)
+        return true;
+    const ownQuestion = /\?\s*$/u.test(text) && text.length <= 300 && !asksToDraft(text) && !CHANGE_ASKED.test(text);
+    return !ownQuestion;
+}
+export const LANE_NOTICES = {
+    pleadingStarted: (mode) => mode === "AUTO"
+        ? "Rozpoczęto przygotowanie pisma procesowego etapami w trybie automatycznym, o który prosisz: etapy przechodzą bez pytania, kontrola końcowa przed plikiem zostaje."
+        : "Rozpoczęto przygotowanie pisma procesowego etapami, z potwierdzaniem wyniku: po każdym etapie napisz „tak”, aby przejść dalej, albo co poprawić. Jeśli wolisz tryb automatyczny (etapy bez pytania, kontrola końcowa przed plikiem zostaje), dopisz „automatycznie” do prośby o kolejne pismo.",
+    pleadingStartAccepted: "Twoja prośba o pismo rozpoczyna jego przygotowanie (start zaakceptowany).",
+    pleadingNotRequested: "Odpowiadam bez rozpoczynania pisma procesowego. Jeśli chcesz, żebym przygotował je etapami, napisz o to wprost (np. „Przygotuj odpowiedź na pozew”).",
+    pleadingStartPending: "Przygotowanie pisma procesowego w tej sprawie czeka na akceptację startu: napisz „tak”, aby je rozpocząć, albo „nie”. Na tę wiadomość odpowiadam bez przechodzenia etapów pisma.",
+    pleadingConfirmationPending: (checkpoint) => `Etap ${checkpoint} pisma procesowego czeka na potwierdzenie: napisz „tak”, aby przejść dalej, albo co poprawić. Ta odpowiedź nie zmienia etapów pisma.`,
+    pleadingInProgress: (checkpoint) => `Pismo procesowe w tej sprawie jest w toku (następny etap: ${checkpoint}). Na to pytanie odpowiadam bez przechodzenia etapów pisma; aby przejść dalej, napisz „kontynuuj” albo odpowiedz na pytania etapu.`,
+    pleadingFinal: "Pismo procesowe w tej sprawie ma już wersję końcową. Odpowiadam bez zmiany pisma; nowe pismo rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią albo w panelu pisma („Nowe pismo w tej sprawie”).",
+    workflowComplete: (name) => `Etap „${name}” w tej sprawie jest zakończony. Odpowiadam bez kolejnych kroków tego etapu; nowy rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią.`,
+    caseRequired: (name) => `Etap „${name}” prowadzę tylko w jednej sprawie, a tej wiadomości nie powiązano z żadną (albo z kilkoma). Odpowiadam bez zapisywania postępu; aby pracować etapami, otwórz sprawę albo dołącz pliki z jednej sprawy.`,
+    serviceUnavailable: (name) => `Uwaga: zapis postępu etapu „${name}” jest teraz niedostępny. Odpowiadam bez zapisywania postępu; spróbuj ponownie później albo uruchom aplikację ponownie.`,
+    contractModeSet: (label) => `Ustawiono tryb pracy z umową dla tej sprawy: „${label}” (rozpoznany z Twojej prośby). Inny tryb wybierzesz pod odpowiedzią — wiadomość zostanie wtedy wysłana ponownie.`
+};
+export const WORKFLOW_NAMES = {
+    PROCESS_PLEADING_V1: "Pismo procesowe",
+    COURT_ANALYSIS_V1: "Analiza sądowa",
+    CHRONOLOGY_V1: "Chronologia sprawy",
+    CONTRACT_ANALYSIS_V1: "Analiza umowy",
+    EVIDENCE_ANALYSIS_V1: "Analiza dowodów",
+    WITNESS_QUESTIONING_V1: "Przygotowanie przesłuchania"
+};
+/** The answer with the notices at its head (each its own paragraph). */
+export function withNotices(answer, notices) {
+    const head = notices.filter(Boolean).join("\n\n");
+    if (!head)
+        return answer ?? "";
+    return `${head}\n\n${answer ?? ""}`.trimEnd();
+}

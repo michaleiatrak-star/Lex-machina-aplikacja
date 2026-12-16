@@ -14,6 +14,13 @@ export const DETERMINISTIC_SKILL_COVERAGE = [
         semanticOwner: "ambiguous multi-domain classification"
     },
     {
+        skill: "prawo-polskie-moduly-v1",
+        status: "POLICY_TARGET",
+        migrationClass: "DOMAIN_POLICY_HYBRID",
+        deterministicOwner: "JUR: key resolution through the prawo-polskie-v2 manifest (library, never selected)",
+        semanticOwner: "Polish-law content read by method skills"
+    },
+    {
         skill: "pisma-proste-v2",
         status: "ENFORCED",
         migrationClass: "STRUCTURED_OUTPUT_HYBRID",

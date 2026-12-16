@@ -88,11 +88,14 @@ import { ExecutionSteps } from "../execution-steps.js";
 import { ContextBudgetError, estimateDocumentFit, HOSTED_CONTEXT_TOKENS, LOCAL_MAX_DOCUMENT_ATTACHMENTS, MAX_DOCUMENT_ATTACHMENTS } from "../context-orchestrator.js";
 import { MAX_FIRM_TEMPLATES, templateChunks, templateText } from "../firm-template-text.js";
 import { assertStoredDocumentSignature, storedDocumentMediaType } from "../stored-document-source.js";
-import { parseSkillSelectionEnvelope, resolveAdditionalSkills, SKILL_SELECTION_ENVELOPE_PREFIX } from "../skill-selection.js";
+import { executionSkillNames, parseSkillSelectionEnvelope, resolveAdditionalSkills, SKILL_SELECTION_ENVELOPE_PREFIX } from "../skill-selection.js";
+import { answersPleadingStep, asksForAutomaticSteps, declinesPleadingStart, generalLaneQuery, LANE_NOTICES, WORKFLOW_NAMES, withNotices } from "../workflow-lane.js";
+import { CONTRACT_MODE_LABELS, suggestedContractMode } from "../contract-mode.js";
 import { isTrivialChatCommand } from "../execution-engine.js";
 import { isFactCorrection, isNonLegalMessage, registryFlashRoutes, standsAlone } from "../turn-gate.js";
 import { assessMatterComplexity, describeMatterComplexity } from "../matter-complexity.js";
 import { createDeterministicWorkflowPlan } from "../deterministic-workflow.js";
+import { acceptProcessPleadingStart, createProcessPleadingState } from "../process-pleading-state.js";
 import { completeProcessExecution, processCheckpointRegister, requireProcessExecutionPermit } from "../process-pleading-execution-gate.js";
 import { PROCESS_AUTO_MAX_STEPS, PROCESS_AUTO_AHEAD, runBoundedProcessAutoSequence } from "../process-pleading-auto-runner.js";
 import { applyDeterministicProcessApplicability, evidenceInventoryFromUploads } from "../process-pleading-applicability.js";
@@ -101,7 +104,7 @@ import { completeCourtAnalysisExecution, requireCourtAnalysisExecutionPermit } f
 import { createChronologyState, nextChronologyCheckpoint, requireChronologyTemporalGate } from "../chronology-state.js";
 import { completeChronologyExecution, requireChronologyExecutionPermit } from "../chronology-execution-gate.js";
 import { chronologyTemporalGateRequired } from "../chronology-date-trigger.js";
-import { contractCheckpointsClosedByAnswer, nextContractCheckpoint } from "../contract-analysis-state.js";
+import { contractCheckpointsClosedByAnswer, createContractAnalysisState, nextContractCheckpoint } from "../contract-analysis-state.js";
 import { completeContractExecution, requireContractExecutionPermit } from "../contract-analysis-execution-gate.js";
 import { shareWithGroup, UserGroupError } from "../user-groups.js";
 import { registerMicrosoftPublicRoutes, registerMicrosoftRoutes } from "../microsoft/http-routes.js";
@@ -7355,6 +7358,16 @@ export function createLexHttpApp(options) {
                         hit.caseId,
                         hit.documentId
                     ].join(":");
+                    // A document the message already carries (picked by the user) is not attached a second
+                    // time: a retrieved passage it lacks joins it (the register read each file twice).
+                    const carried = sessionAttachments.find((item) => item.documentId === hit.documentId && (item.caseId ?? "") === hit.caseId);
+                    if (carried) {
+                        if (!carried.chunks.some((chunk) => chunk.index === hit.chunkIndex)) {
+                            carried.chunks.push({ index: hit.chunkIndex, pageStart: hit.pageStart, pageEnd: hit.pageEnd, text: hit.text });
+                            carried.chunks.sort((left, right) => left.index - right.index);
+                        }
+                        continue;
+                    }
                     let attachment = grouped.get(key);
                     if (!attachment) {
                         if (sessionAttachments.length +
@@ -7664,7 +7677,7 @@ export function createLexHttpApp(options) {
             // MOD-REDAKCJA (the executor preloads it), not a new pipeline W1–W3 with its state.
             // With a file attached the router is not asked (routerExecutive), so Test A is checked
             // on the message and the attached document itself.
-            const pleadingRedaction = keywordPlan.id === "PROCESS_PLEADING_V1" &&
+            const pleadingRedactionAsked = keywordPlan.id === "PROCESS_PLEADING_V1" &&
                 (routerExecutive === "pisma-procesowe-v3" || (request.modelSelectsSkills && sessionAttachments.length > 0)) &&
                 options.sessionExecutor?.pleadingRedactionFor?.(request.auxiliaryText ?? latestUserTurn(parseSkillSelectionEnvelope(request.query).query), sessionAttachments) === true;
             // With delivered files the router decides from the message and the files' kinds: a
@@ -7690,23 +7703,14 @@ export function createLexHttpApp(options) {
             // (PROCESS_PLEADING_CASE_REQUIRED), so the chat answers under the skill as before.
             const pleadingCase = Boolean(knowledge.caseId) ||
                 new Set(sessionAttachments.filter((attachment) => !isFirmScope(attachment.sourceScope)).map((attachment) => attachment.caseId).filter(Boolean)).size === 1;
-            const pleadingRouted = keywordPlan.id !== "PROCESS_PLEADING_V1" &&
-                !pleadingRedaction &&
-                pleadingCase &&
-                Boolean(options.registry.get("pisma-procesowe-v3")) &&
-                ((materialSkills[0] ?? routerExecutive) === "pisma-procesowe-v3" ||
-                    // The pleading is the matrix's next stage after the analysis of a delivered pozew, and the
-                    // message asks for the pleading itself (test 2026-12-10: "Przygotuj odpowiedź na pozew"
-                    // with the case files went the general path, wrote the whole draft at once and skipped the
-                    // staged pipeline with its checkpoints).
-                    (materialSkills.includes("pisma-procesowe-v3") && draftsCourtPleading(turnMessage))) &&
-                isCourtPleading(turnMessage);
             // A continuation of the pleading the case has started goes on in its pipeline, whatever
             // the attached files' kinds suggest (XI P 27/26, 2026-11-25: after the AUTO batch limit
             // "Kontynuuj." went to analizator-dowodow-v3 and the model wrote the letter outside it).
             let pleadingContinued = false;
-            if (keywordPlan.id !== "PROCESS_PLEADING_V1" &&
-                pleadingCase &&
+            // Also when the keywords chose the pleading itself: a long answer to the step's questions
+            // ("Odpowiedzi do CP-1a: A. … Przejdź dalej.") left the pipeline through the model's route
+            // or Test A, and the model wrote the whole pleading at once (live CLI test 2026-12-16).
+            if (pleadingCase &&
                 staysInProcess(turnMessage) &&
                 options.caseAccessService &&
                 options.processWorkflowStore &&
@@ -7726,6 +7730,19 @@ export function createLexHttpApp(options) {
                     }
                 }
             }
+            // pisma-procesowe-v3 Test A does not apply to a reply within the case's running pipeline.
+            const pleadingRedaction = pleadingRedactionAsked && !pleadingContinued;
+            const pleadingRouted = keywordPlan.id !== "PROCESS_PLEADING_V1" &&
+                !pleadingRedaction &&
+                pleadingCase &&
+                Boolean(options.registry.get("pisma-procesowe-v3")) &&
+                ((materialSkills[0] ?? routerExecutive) === "pisma-procesowe-v3" ||
+                    // The pleading is the matrix's next stage after the analysis of a delivered pozew, and the
+                    // message asks for the pleading itself (test 2026-12-10: "Przygotuj odpowiedź na pozew"
+                    // with the case files went the general path, wrote the whole draft at once and skipped the
+                    // staged pipeline with its checkpoints).
+                    (materialSkills.includes("pisma-procesowe-v3") && draftsCourtPleading(turnMessage))) &&
+                isCourtPleading(turnMessage);
             // The same for a contract analysis the case has started (live test 2026-11-26: "Kontynuuj."
             // after the first AU step went to LEGAL_QUERY_V1 and the whole analysis ran again, 350 s,
             // while the contract workflow stayed at its first checkpoint).
@@ -7799,14 +7816,32 @@ export function createLexHttpApp(options) {
             // What the user's chat reply did to the pleading pipeline (accepted start, confirmed step, AUTO).
             let pleadingReplyNote = null;
             let pleadingDraftWritten = null;
-            if (previewPlan.id ===
+            // A case workflow's order does not stop the message (workflow-lane.ts): what the server did
+            // instead goes at the head of the answer, and the general way of the turn is recorded.
+            const workflowNotices = [];
+            let workflowLane = null;
+            const toGeneralLane = (lane, notice) => {
+                request.query = generalLaneQuery(request.query, executionSkillNames(options.registry));
+                workflowLane = { ...lane, action: "GENERAL" };
+                workflowNotices.push(notice);
+            };
+            const laneTurnText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query);
+            // The message asks for the pleading itself: starting its pipeline is what it asks for
+            // (pisma-procesowe-v3 INFORMACJA PRZED STARTEM accepted by the request).
+            // A question about the pleading ("Jaki jest termin na odpowiedź na pozew?") is no such request.
+            const pleadingAskedByText = (pleadingRequested ||
+                pleadingRouted ||
+                isCourtPleading(laneTurnText) ||
+                draftsCourtPleading(laneTurnText) ||
+                asksToDraft(laneTurnText)) &&
+                !asksAbout(laneTurnText);
+            const pleadingPinned = parseSkillSelectionEnvelope(request.query).manualSkills.includes("pisma-procesowe-v3") && !asksAbout(laneTurnText);
+            pleadingLane: if (previewPlan.id ===
                 "PROCESS_PLEADING_V1") {
                 if (!options.caseAccessService ||
                     !options.processWorkflowStore) {
-                    res.status(503).json({
-                        error: "PROCESS_PLEADING_STATE_SERVICE_UNAVAILABLE"
-                    });
-                    return;
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_STATE_SERVICE_UNAVAILABLE" }, LANE_NOTICES.serviceUnavailable(WORKFLOW_NAMES.PROCESS_PLEADING_V1));
+                    break pleadingLane;
                 }
                 const nonFirmCaseIds = new Set(sessionAttachments
                     .filter((attachment) => !isFirmScope(attachment.sourceScope))
@@ -7819,7 +7854,8 @@ export function createLexHttpApp(options) {
                         ][0]
                         : undefined);
                 if (!processCaseId) {
-                    throw new Error("PROCESS_PLEADING_CASE_REQUIRED");
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_CASE_REQUIRED" }, LANE_NOTICES.caseRequired(WORKFLOW_NAMES.PROCESS_PLEADING_V1));
+                    break pleadingLane;
                 }
                 const actor = responseAuthContext(res);
                 options.caseAccessService
@@ -7829,7 +7865,7 @@ export function createLexHttpApp(options) {
                 const state = await options
                     .caseAccessService
                     .withCaseDataKey(actor, processCaseId, "WRITE", async (caseDataKey) => {
-                    const current = await options
+                    let current = await options
                         .processWorkflowStore
                         .getProcessPleadingState({
                         caseId: processCaseId,
@@ -7837,7 +7873,21 @@ export function createLexHttpApp(options) {
                         keyVersion: caseView.keyVersion
                     });
                     if (!current) {
-                        return null;
+                        // A request for the pleading starts its pipeline here (before: 409
+                        // PROCESS_PLEADING_STATE_REQUIRED and a click). Any other message is answered
+                        // without starting it.
+                        if (!pleadingAskedByText && !pleadingPinned) {
+                            return null;
+                        }
+                        const mode = asksForAutomaticSteps(laneTurnText) ? "AUTO" : "CHECKPOINT";
+                        current = await options.processWorkflowStore.saveProcessPleadingState({
+                            caseId: processCaseId,
+                            caseDataKey,
+                            keyVersion: caseView.keyVersion,
+                            state: acceptProcessPleadingStart(createProcessPleadingState(processCaseId, mode))
+                        });
+                        workflowLane = { workflow: "PROCESS_PLEADING_V1", action: "STARTED", reason: "PROCESS_PLEADING_STATE_REQUIRED", processMode: mode };
+                        workflowNotices.push(LANE_NOTICES.pleadingStarted(mode));
                     }
                     let inventory = {
                         fileCount: null,
@@ -7871,6 +7921,13 @@ export function createLexHttpApp(options) {
                     // accepts the start or the pending step, "daj mi dokument" also runs the rest in AUTO.
                     const reply = applyPleadingChatReply(applicability.state, latestUserTurn(parseSkillSelectionEnvelope(request.query).query), undefined, lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query));
                     pleadingReplyNote = reply.note;
+                    // The request for the pleading accepts its start ("b" / "nie" still refuses it).
+                    let next = reply.state;
+                    if (next.stage === "CG_ACCEPTANCE" && pleadingAskedByText && !declinesPleadingStart(laneTurnText)) {
+                        next = acceptProcessPleadingStart(next);
+                        workflowLane = { workflow: "PROCESS_PLEADING_V1", action: "STARTED", reason: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED", processMode: next.mode };
+                        workflowNotices.push(LANE_NOTICES.pleadingStartAccepted);
+                    }
                     // "porzuć ścieżkę D" as an answer to the step: its remarks for the step's next run.
                     if (reply.revision) {
                         const store = options.processWorkflowStore;
@@ -7886,7 +7943,7 @@ export function createLexHttpApp(options) {
                             expectedRevision: draft?.revision ?? 0
                         });
                     }
-                    if (reply.state
+                    if (next
                         .revision ===
                         current.revision) {
                         return current;
@@ -7898,16 +7955,44 @@ export function createLexHttpApp(options) {
                         caseDataKey,
                         keyVersion: caseView
                             .keyVersion,
-                        state: reply.state,
+                        state: next,
                         expectedRevision: current.revision
                     });
                 });
+                // The pipeline's order does not stop the message: it is answered the general way, the
+                // pipeline as it was, and the answer says what the pipeline waits for.
+                if (!state) {
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_STATE_REQUIRED" }, LANE_NOTICES.pleadingNotRequested);
+                    break pleadingLane;
+                }
+                // "b" / "nie" to the start: refused as before (the chat says the pleading is not started).
+                if (state.stage === "CG_ACCEPTANCE" && !declinesPleadingStart(laneTurnText)) {
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED" }, LANE_NOTICES.pleadingStartPending);
+                    break pleadingLane;
+                }
+                if (state.stage !== "CG_ACCEPTANCE" && state.pendingCheckpoint) {
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_CONFIRMATION_REQUIRED" }, LANE_NOTICES.pleadingConfirmationPending(state.pendingCheckpoint));
+                    break pleadingLane;
+                }
+                if (state.stage === "FINAL") {
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_ALREADY_FINAL", reset: { kind: "process-pleading" } }, LANE_NOTICES.pleadingFinal);
+                    break pleadingLane;
+                }
+                // A question of its own in the running pipeline ("Jaki jest termin na zażalenie?") does not
+                // run the next step with it as the step's answer: the general way, the pipeline as it was.
+                // A request for the pleading, a reply to the step (any length) and "kontynuuj" run the step.
+                if (!pleadingReplyNote && !workflowLane && !pleadingAskedByText && !answersPleadingStep(laneTurnText)) {
+                    toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_QUESTION_ASIDE" }, LANE_NOTICES.pleadingInProgress(nextRequiredProcessCheckpoint(state) ?? state.stage));
+                    break pleadingLane;
+                }
                 const permit = requireProcessExecutionPermit(state);
                 // A short reply to the step ("tak", "c", "B) …"): the step runs as from the panel's
                 // "Kontynuuj", with the reply quoted for the model.
                 // The thread's first message (the request itself, no "Użytkownik:" history) stays as is.
                 const replyText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query).trim();
-                if (request.query.includes("\n\nUżytkownik: ") && replyText && replyText.length <= 300 && !replyText.startsWith(PLEADING_CONTINUATION)) {
+                // Any length: a long answer to the step's questions is still the step's reply (live CLI
+                // test 2026-12-16: a 900-character answer to CP-1a went as a new request).
+                if (request.query.includes("\n\nUżytkownik: ") && replyText && replyText.length <= 20_000 && !replyText.startsWith(PLEADING_CONTINUATION)) {
                     request.query = pleadingContinuationQuery(request.query, replyText);
                     request.auxiliaryText = `${PLEADING_CONTINUATION} Odpowiedź użytkownika na poprzedni etap: «${replyText}»`;
                 }
@@ -7925,15 +8010,13 @@ export function createLexHttpApp(options) {
                 };
             }
             let courtContext = null;
-            if (previewPlan.id ===
+            courtLane: if (previewPlan.id ===
                 "COURT_ANALYSIS_V1") {
                 if (!options.caseAccessService ||
                     !options
                         .courtAnalysisWorkflowStore) {
-                    res.status(503).json({
-                        error: "COURT_ANALYSIS_STATE_SERVICE_UNAVAILABLE"
-                    });
-                    return;
+                    toGeneralLane({ workflow: "COURT_ANALYSIS_V1", reason: "COURT_ANALYSIS_STATE_SERVICE_UNAVAILABLE" }, LANE_NOTICES.serviceUnavailable(WORKFLOW_NAMES.COURT_ANALYSIS_V1));
+                    break courtLane;
                 }
                 const nonFirmCaseIds = new Set(sessionAttachments
                     .filter((attachment) => !isFirmScope(attachment.sourceScope))
@@ -7946,7 +8029,8 @@ export function createLexHttpApp(options) {
                         ][0]
                         : undefined);
                 if (!courtCaseId) {
-                    throw new Error("COURT_ANALYSIS_CASE_REQUIRED");
+                    toGeneralLane({ workflow: "COURT_ANALYSIS_V1", reason: "COURT_ANALYSIS_CASE_REQUIRED" }, LANE_NOTICES.caseRequired(WORKFLOW_NAMES.COURT_ANALYSIS_V1));
+                    break courtLane;
                 }
                 const actor = responseAuthContext(res);
                 options.caseAccessService
@@ -7976,6 +8060,10 @@ export function createLexHttpApp(options) {
                         state: createCourtAnalysisState(courtCaseId)
                     });
                 });
+                if (state.stage === "COMPLETE") {
+                    toGeneralLane({ workflow: "COURT_ANALYSIS_V1", reason: "COURT_ANALYSIS_ALREADY_COMPLETE", reset: { kind: "court-analysis" } }, LANE_NOTICES.workflowComplete(WORKFLOW_NAMES.COURT_ANALYSIS_V1));
+                    break courtLane;
+                }
                 const permit = requireCourtAnalysisExecutionPermit(state);
                 request.courtWorkflowContext = {
                     stage: permit.stage,
@@ -7988,15 +8076,13 @@ export function createLexHttpApp(options) {
                 };
             }
             let chronologyContext = null;
-            if (previewPlan.id ===
+            chronologyLane: if (previewPlan.id ===
                 "CHRONOLOGY_V1") {
                 if (!options.caseAccessService ||
                     !options
                         .chronologyWorkflowStore) {
-                    res.status(503).json({
-                        error: "CHRONOLOGY_STATE_SERVICE_UNAVAILABLE"
-                    });
-                    return;
+                    toGeneralLane({ workflow: "CHRONOLOGY_V1", reason: "CHRONOLOGY_STATE_SERVICE_UNAVAILABLE" }, LANE_NOTICES.serviceUnavailable(WORKFLOW_NAMES.CHRONOLOGY_V1));
+                    break chronologyLane;
                 }
                 const nonFirmCaseIds = new Set(sessionAttachments
                     .filter((attachment) => !isFirmScope(attachment.sourceScope))
@@ -8009,7 +8095,8 @@ export function createLexHttpApp(options) {
                         ][0]
                         : undefined);
                 if (!chronologyCaseId) {
-                    throw new Error("CHRONOLOGY_CASE_REQUIRED");
+                    toGeneralLane({ workflow: "CHRONOLOGY_V1", reason: "CHRONOLOGY_CASE_REQUIRED" }, LANE_NOTICES.caseRequired(WORKFLOW_NAMES.CHRONOLOGY_V1));
+                    break chronologyLane;
                 }
                 const actor = responseAuthContext(res);
                 options.caseAccessService
@@ -8043,6 +8130,7 @@ export function createLexHttpApp(options) {
                             });
                     }
                     if (temporalRequired &&
+                        current.stage !== "COMPLETE" &&
                         !current
                             .temporalGateRequired) {
                         const next = requireChronologyTemporalGate(current, true);
@@ -8060,6 +8148,10 @@ export function createLexHttpApp(options) {
                     }
                     return current;
                 });
+                if (state.stage === "COMPLETE") {
+                    toGeneralLane({ workflow: "CHRONOLOGY_V1", reason: "CHRONOLOGY_ALREADY_COMPLETE", reset: { kind: "chronology" } }, LANE_NOTICES.workflowComplete(WORKFLOW_NAMES.CHRONOLOGY_V1));
+                    break chronologyLane;
+                }
                 const permit = requireChronologyExecutionPermit(state);
                 request.chronologyWorkflowContext = {
                     stage: permit.stage,
@@ -8074,15 +8166,13 @@ export function createLexHttpApp(options) {
                 };
             }
             let contractContext = null;
-            if (previewPlan.id ===
+            contractLane: if (previewPlan.id ===
                 "CONTRACT_ANALYSIS_V1") {
                 if (!options.caseAccessService ||
                     !options
                         .contractWorkflowStore) {
-                    res.status(503).json({
-                        error: "CONTRACT_STATE_SERVICE_UNAVAILABLE"
-                    });
-                    return;
+                    toGeneralLane({ workflow: "CONTRACT_ANALYSIS_V1", reason: "CONTRACT_STATE_SERVICE_UNAVAILABLE" }, LANE_NOTICES.serviceUnavailable(WORKFLOW_NAMES.CONTRACT_ANALYSIS_V1));
+                    break contractLane;
                 }
                 const nonFirmCaseIds = new Set(sessionAttachments
                     .filter((attachment) => !isFirmScope(attachment.sourceScope))
@@ -8095,7 +8185,8 @@ export function createLexHttpApp(options) {
                         ][0]
                         : undefined);
                 if (!contractCaseId) {
-                    throw new Error("CONTRACT_CASE_REQUIRED");
+                    toGeneralLane({ workflow: "CONTRACT_ANALYSIS_V1", reason: "CONTRACT_CASE_REQUIRED" }, LANE_NOTICES.caseRequired(WORKFLOW_NAMES.CONTRACT_ANALYSIS_V1));
+                    break contractLane;
                 }
                 const actor = responseAuthContext(res);
                 options.caseAccessService
@@ -8104,16 +8195,33 @@ export function createLexHttpApp(options) {
                     .openCase(actor, contractCaseId);
                 const state = await options
                     .caseAccessService
-                    .withCaseDataKey(actor, contractCaseId, "WRITE", (caseDataKey) => options
-                    .contractWorkflowStore
-                    .getContractAnalysisState({
-                    caseId: contractCaseId,
-                    caseDataKey,
-                    keyVersion: caseView
-                        .keyVersion
-                }));
-                if (!state) {
-                    throw new Error("CONTRACT_STATE_REQUIRED");
+                    .withCaseDataKey(actor, contractCaseId, "WRITE", async (caseDataKey) => {
+                    const current = await options
+                        .contractWorkflowStore
+                        .getContractAnalysisState({
+                        caseId: contractCaseId,
+                        caseDataKey,
+                        keyVersion: caseView
+                            .keyVersion
+                    });
+                    if (current)
+                        return current;
+                    // The mode the request means (the chat's own rule, contract-mode.ts) is set here
+                    // (before: 409 CONTRACT_STATE_REQUIRED and a choice); the answer names it.
+                    const mode = suggestedContractMode(laneTurnText);
+                    const created = await options.contractWorkflowStore.saveContractAnalysisState({
+                        caseId: contractCaseId,
+                        caseDataKey,
+                        keyVersion: caseView.keyVersion,
+                        state: createContractAnalysisState(contractCaseId, mode)
+                    });
+                    workflowLane = { workflow: "CONTRACT_ANALYSIS_V1", action: "STARTED", reason: "CONTRACT_STATE_REQUIRED", contractMode: mode };
+                    workflowNotices.push(LANE_NOTICES.contractModeSet(CONTRACT_MODE_LABELS[mode]));
+                    return created;
+                });
+                if (state.stage === "COMPLETE") {
+                    toGeneralLane({ workflow: "CONTRACT_ANALYSIS_V1", reason: "CONTRACT_ALREADY_COMPLETE", reset: { kind: "contract-analysis" } }, LANE_NOTICES.workflowComplete(WORKFLOW_NAMES.CONTRACT_ANALYSIS_V1));
+                    break contractLane;
                 }
                 const permit = requireContractExecutionPermit(state);
                 request.contractWorkflowContext = {
@@ -8129,19 +8237,17 @@ export function createLexHttpApp(options) {
                 };
             }
             let orderedCaseContext = null;
-            if (previewPlan.id ===
+            orderedLane: if (previewPlan.id ===
                 "EVIDENCE_ANALYSIS_V1" ||
                 previewPlan.id ===
                     "WITNESS_QUESTIONING_V1") {
+                const workflowId = previewPlan.id;
                 if (!options.caseAccessService ||
                     !options
                         .orderedCaseWorkflowStore) {
-                    res.status(503).json({
-                        error: "ORDERED_WORKFLOW_STATE_SERVICE_UNAVAILABLE"
-                    });
-                    return;
+                    toGeneralLane({ workflow: workflowId, reason: "ORDERED_WORKFLOW_STATE_SERVICE_UNAVAILABLE" }, LANE_NOTICES.serviceUnavailable(WORKFLOW_NAMES[workflowId]));
+                    break orderedLane;
                 }
-                const workflowId = previewPlan.id;
                 const nonFirmCaseIds = new Set(sessionAttachments
                     .filter((attachment) => !isFirmScope(attachment.sourceScope))
                     .map((attachment) => attachment.caseId)
@@ -8153,7 +8259,8 @@ export function createLexHttpApp(options) {
                         ][0]
                         : undefined);
                 if (!orderedCaseId) {
-                    throw new Error("ORDERED_WORKFLOW_CASE_REQUIRED");
+                    toGeneralLane({ workflow: workflowId, reason: "ORDERED_WORKFLOW_CASE_REQUIRED" }, LANE_NOTICES.caseRequired(WORKFLOW_NAMES[workflowId]));
+                    break orderedLane;
                 }
                 const actor = responseAuthContext(res);
                 options.caseAccessService
@@ -8186,6 +8293,10 @@ export function createLexHttpApp(options) {
                     }
                     return current;
                 });
+                if (state.status === "COMPLETE") {
+                    toGeneralLane({ workflow: workflowId, reason: "ORDERED_WORKFLOW_ALREADY_COMPLETE", reset: { kind: "ordered", workflowId } }, LANE_NOTICES.workflowComplete(WORKFLOW_NAMES[workflowId]));
+                    break orderedLane;
+                }
                 let permit;
                 try {
                     permit = requireOrderedCaseExecutionPermit(state);
@@ -8502,6 +8613,12 @@ export function createLexHttpApp(options) {
                 };
                 if (pleadingReplyNote)
                     response.answer = `${pleadingReplyNote}\n\n${response.answer ?? ""}`.trimEnd();
+                if (workflowNotices.length) {
+                    response.answer = withNotices(response.answer, workflowNotices);
+                    response.workflowNotices = [...workflowNotices];
+                }
+                if (workflowLane)
+                    response.workflowLane = workflowLane;
                 response.processWorkflow = {
                     caseId: processContext.caseId,
                     ...(pleadingDraftWritten ? { draftWritten: pleadingDraftWritten } : {}),
@@ -9306,6 +9423,12 @@ export function createLexHttpApp(options) {
                 : [];
             if (held.length)
                 result.checkpointHeld = { reason: "BLOCKED_STEP", steps: held };
+            if (workflowNotices.length) {
+                result.answer = withNotices(result.answer, workflowNotices);
+                result.workflowNotices = [...workflowNotices];
+            }
+            if (workflowLane)
+                result.workflowLane = workflowLane;
             res.json(result);
         }
         catch (error) {

@@ -234,9 +234,21 @@ function fixture(
             .orderedCaseWorkflowContext
             ?.workflowId;
         if (!workflowId) {
-          throw new Error(
-            "ORDERED_CONTEXT_EXPECTED"
-          );
+          // The general way of a turn (workflow-lane.ts): an answer with no workflow state.
+          return {
+            sessionId: "session-general",
+            status: "DRAFT_PRESENTABLE",
+            provider: input.provider,
+            model: input.model,
+            primarySkill: input.primarySkill,
+            answer: "general-answer",
+            finalization: "PASS",
+            blockedReferences: [],
+            verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+            evidence: [],
+            audit: { result: "PASS", eventCount: 1, closed: true },
+            workflow: { id: "LEGAL_QUERY_V1", result: "PASS", requiredResources: [], missingResources: [] }
+          } as SessionExecutionResponse;
         }
 
         const result:
@@ -738,7 +750,7 @@ describe(
       current.auth.close();
     });
     it(
-      "answers a finished evidence workflow with 409 naming the workflow (offered reset), not 500",
+      "answers a message to a finished evidence workflow the general way, with the reset offered",
       async () => {
         const current = fixture(true);
         const { authorization, caseId } = await bootstrap(current, "complete");
@@ -776,8 +788,18 @@ describe(
               mode: "PRAWNIK",
               knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
             });
-          expect(response.status).toBe(409);
-          expect(response.body).toEqual({ error: "ORDERED_WORKFLOW_ALREADY_COMPLETE", reason: "EVIDENCE_ANALYSIS_V1" });
+          expect(response.status).toBe(200);
+          expect(response.body.workflowLane).toEqual({
+            workflow: "EVIDENCE_ANALYSIS_V1",
+            action: "GENERAL",
+            reason: "ORDERED_WORKFLOW_ALREADY_COMPLETE",
+            reset: { kind: "ordered", workflowId: "EVIDENCE_ANALYSIS_V1" }
+          });
+          expect(String(response.body.answer)).toMatch(/^Etap „Analiza dowodów” w tej sprawie jest zakończony\..*\n\ngeneral-answer$/su);
+          const input = current.execute.mock.calls.at(-1)![0];
+          expect(input.orderedCaseWorkflowContext).toBeUndefined();
+          expect(String(input.query)).not.toMatch(/"(?:manual|execution)":\[[^\]]*analizator-dowodow-v3/u);
+          expect(response.body.orderedCaseWorkflow).toBeUndefined();
         } finally {
           spy.mockRestore();
           current.auth.close();

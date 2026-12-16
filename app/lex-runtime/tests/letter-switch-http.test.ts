@@ -108,16 +108,13 @@ describe("letter skill switch over HTTP", () => {
     expect(escalated.body.status).toBe("DRAFT_PRESENTABLE");
     expect(escalated.body.skillSwitch).toMatchObject({ to: "pisma-procesowe-v3", direction: "ESCALATION" });
 
-    // The switched thread needs the pipeline started first (the chat offers the start).
+    // The switched thread (the pleading skill pinned) starts the pipeline itself and runs its
+    // first step (before: 409 PROCESS_PLEADING_STATE_REQUIRED and the chat's start button).
     const history = `Użytkownik: ${ask}\n\nAsystent: ${ESCALATION}\n\nUżytkownik: Przełączam na pismo procesowe.`;
-    const needsStart = await send("pisma-procesowe-v3", history);
-    expect(needsStart.status).toBe(409);
-    expect(needsStart.body.error).toBe("PROCESS_PLEADING_STATE_REQUIRED");
-    await request(app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" }).expect(201);
-    await request(app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
-
     replies.push(REDUCTION);
     const reduced = await send("pisma-procesowe-v3", history);
+    expect(reduced.body.workflowLane).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "STARTED", reason: "PROCESS_PLEADING_STATE_REQUIRED", processMode: "CHECKPOINT" });
+    expect(String(reduced.body.answer)).toMatch(/^Rozpoczęto przygotowanie pisma procesowego etapami, z potwierdzaniem wyniku/u);
     expect(reduced.status).toBe(200);
     expect(reduced.body.status).toBe("DRAFT_PRESENTABLE");
     expect(reduced.body.skillSwitch).toMatchObject({ to: "pisma-proste-v2", direction: "REDUCTION" });

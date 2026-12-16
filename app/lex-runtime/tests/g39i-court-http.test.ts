@@ -49,6 +49,7 @@ import {
   SecureCaseArtifactStore
 } from "../src/case-artifact-store.js";
 import { FIXTURE_JURISDICTION, writeJurisdictionManifest } from "./jurisdiction-fixture.js";
+import { COURT_ANALYSIS_CHECKPOINTS, completeCourtAnalysisCheckpoint, createCourtAnalysisState } from "../src/court-analysis-state.js";
 
 const roots: string[] = [];
 const DR =
@@ -725,5 +726,45 @@ describe(
         current.auth.close();
       }
     );
+
+    it("answers a message to a finished court analysis the general way, with the reset offered", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await bootstrapCase(current, "complete");
+      const complete = COURT_ANALYSIS_CHECKPOINTS.reduce(
+        (state, checkpoint) => completeCourtAnalysisCheckpoint(state, checkpoint, ["artifact://artifact_" + "0".repeat(32)]),
+        createCourtAnalysisState(caseId)
+      );
+      expect(complete.stage).toBe("COMPLETE");
+      const spy = vi.spyOn(EncryptedCaseWorkspaceStore.prototype, "getCourtAnalysisState").mockResolvedValue(complete);
+      try {
+        const response = await request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send({
+            query: "Jakie mam szanse w tej sprawie? Przeprowadź analizę sądową.",
+            provider: "openai",
+            model: "gpt-test",
+            primarySkill: DR,
+            mode: "PRAWNIK",
+            knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+          })
+          .expect(200);
+        expect(current.execute).toHaveBeenCalledTimes(1);
+        const input = current.execute.mock.calls[0]![0];
+        expect(input.courtWorkflowContext).toBeUndefined();
+        expect(String(input.query)).not.toMatch(/"(?:manual|execution)":\[[^\]]*analiza-sadowa-v6/u);
+        expect(response.body.workflowLane).toEqual({
+          workflow: "COURT_ANALYSIS_V1",
+          action: "GENERAL",
+          reason: "COURT_ANALYSIS_ALREADY_COMPLETE",
+          reset: { kind: "court-analysis" }
+        });
+        expect(String(response.body.answer)).toMatch(/^Etap „Analiza sądowa” w tej sprawie jest zakończony\./u);
+        expect(response.body.courtWorkflow).toBeUndefined();
+      } finally {
+        spy.mockRestore();
+        current.auth.close();
+      }
+    });
   }
 );

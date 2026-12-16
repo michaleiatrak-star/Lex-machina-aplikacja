@@ -169,6 +169,23 @@ export class CaseLawRepository {
         }
         return [...found.values()];
     }
+    /** The downloaded copies by card (deduplication compares them with the library, law-dedup.ts). */
+    downloadedEntries() {
+        return readJson(this.downloadedIndexFile()) ?? [];
+    }
+    /** The library catalogue's cards (deduplication). */
+    libraryCards() {
+        return this.index().map((item) => item.cardUrl);
+    }
+    /** Removes one downloaded copy and its index line (the library keeps its own copy). */
+    removeDownloaded(cardUrl) {
+        const removed = this.downloaded.delete(cardUrl);
+        const index = this.downloadedEntries();
+        const rest = index.filter((item) => item.cardUrl !== cardUrl);
+        if (rest.length !== index.length)
+            writeJson(this.downloadedIndexFile(), rest);
+        return removed;
+    }
     downloadedIndexFile() {
         return path.join(this.root, "downloaded", "index.json");
     }

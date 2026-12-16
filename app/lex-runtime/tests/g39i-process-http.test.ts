@@ -340,7 +340,9 @@ function fixture() {
       reauthorizationManager,
       sessionExecutor: {
         execute,
-        pleadingRedactionFor
+        pleadingRedactionFor,
+        // The model's route of a long answer (live CLI test 2026-12-16): a statute analysis.
+        modelRouteFor: vi.fn(async () => ({ form: "PELNA" as const, skill: "analizator-przepisow-v2", pipeline: null }))
       },
       documentAstGenerator: { generate } as never,
       documentAuthoringService: { createReady } as never,
@@ -524,44 +526,16 @@ describe(
           }
         };
 
-        await request(
-          current.app
-        )
-          .post(
-            "/api/sessions/execute"
-          )
-          .set(
-            "Authorization",
-            authorization
-          )
-          .send(
-            sessionBody
-          )
-          .expect(
-            409,
-            {
-              error:
-                "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED"
-            }
-          );
+        // "b" / "nie" to the start still refuses it, with no provider call.
+        await request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send({ ...sessionBody, query: "Przygotuj pismo procesowe w tej sprawie.\n\nAsystent: Informacja przed startem.\n\nUżytkownik: b) Nie — zakończ" })
+          .expect(409, { error: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED" });
+        expect(current.execute).not.toHaveBeenCalled();
 
-        expect(
-          current.execute
-        ).not.toHaveBeenCalled();
-
-        await request(
-          current.app
-        )
-          .post(
-            `/api/cases/${caseId}/workflow/process-pleading/accept-start`
-          )
-          .set(
-            "Authorization",
-            authorization
-          )
-          .send({})
-          .expect(200);
-
+        // The request for the pleading is the start's acceptance: CP-1a runs in the same turn
+        // (before: 409 PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED and a click).
         const first =
           await request(
             current.app
@@ -603,6 +577,8 @@ describe(
             .processWorkflow
             .pendingCheckpoint
         ).toBe("CP-1a");
+        expect(first.body.workflowLane).toMatchObject({ action: "STARTED", reason: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED" });
+        expect(String(first.body.answer)).toMatch(/^Twoja prośba o pismo rozpoczyna jego przygotowanie/);
 
         const confirmed =
           await request(
@@ -1750,16 +1726,26 @@ describe(
       expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: second, remarks: "porzuć ścieżkę D" });
       expect(revised.body.processWorkflow.pendingCheckpoint).toBe(second);
       expect(String(revised.body.answer)).toContain(`etap ${second} wykonuję ponownie`);
-      // A question is not an answer to the step: the step still waits for confirmation.
-      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("Jaki jest termin na zażalenie?")).expect(409);
-
-      // "Kontynuuj" is not a confirmation of a checkpoint (REGUŁA-KONTYNUACJA).
-      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("kontynuuj")).expect(409);
-      // A bare "NIE" is not small talk: the step's gate asks what to change.
+      // A question is not an answer to the step: it is answered the general way (no step context,
+      // no pleading skill pinned), the step still waits for confirmation and the answer says so.
+      for (const text of ["Jaki jest termin na zażalenie?", "kontynuuj", "NIE"]) {
+        current.execute.mockClear();
+        const general = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send(text)).expect(200);
+        expect(current.execute, text).toHaveBeenCalledTimes(1);
+        const input = current.execute.mock.calls[0]![0];
+        expect(input.processWorkflowContext, text).toBeUndefined();
+        const envelope = JSON.parse(String(input.query).split("\n", 1)[0]!.slice(SKILL_SELECTION_ENVELOPE_PREFIX.length + 1));
+        expect(envelope.manual, text).not.toContain("pisma-procesowe-v3");
+        expect(envelope.workflow, text).toBeNull();
+        expect(envelope.execution, text).not.toContain("pisma-procesowe-v3");
+        expect(String(general.body.answer), text).toMatch(new RegExp(`^Etap ${second} pisma procesowego czeka na potwierdzenie`));
+        expect(general.body.workflowLane, text).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "GENERAL", reason: "PROCESS_PLEADING_CONFIRMATION_REQUIRED" });
+        expect(general.body.processWorkflow, text).toBeUndefined();
+        const kept = await request(current.app).get(`/api/cases/${caseId}/workflow/process-pleading`).set("Authorization", authorization).expect(200);
+        expect(kept.body.state.pendingCheckpoint, text).toBe(second);
+        expect(kept.body.state.checkpoints[second], text).toBe("PENDING_CONFIRMATION");
+      }
       current.execute.mockClear();
-      const refused = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("NIE")).expect(409);
-      expect(JSON.stringify(refused.body)).toContain("PROCESS_PLEADING_CONFIRMATION_REQUIRED");
-      expect(current.execute).not.toHaveBeenCalled();
       // "C" (an option of the report's choice) runs the step again on that choice.
       const chosen = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("C")).expect(200);
       expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: second, remarks: "C" });
@@ -1778,6 +1764,155 @@ describe(
       expect(String(finish.body.answer)).toContain("plik .docx powstanie dopiero po zamknięciu wszystkich etapów");
       current.auth.close();
     });
+
+    // workflow-lane.ts: the pipeline's order does not stop the message any more.
+    async function owner(current: ReturnType<typeof fixture>, login: string) {
+      const bootstrap = await request(current.app)
+        .post("/api/auth/bootstrap")
+        .send({ loginName: login, displayName: "Owner Lane", password: "G39I lane strong password 2026" })
+        .expect(201);
+      const authorization = `Bearer ${String(bootstrap.body.sessionToken)}`;
+      const caseId = String((await request(current.app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Lane" }).expect(201)).body.caseId);
+      return { authorization, caseId };
+    }
+    const turn = (caseId: string | null, query: string) => ({
+      query,
+      provider: "openai",
+      model: "gpt-test",
+      primarySkill: DR,
+      mode: "PRAWNIK",
+      knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 }
+    });
+    const pleadingState = async (current: ReturnType<typeof fixture>, authorization: string, caseId: string) =>
+      (await request(current.app).get(`/api/cases/${caseId}/workflow/process-pleading`).set("Authorization", authorization).expect(200)).body.state;
+
+    it("starts the pipeline from the request for the pleading (no 409 PROCESS_PLEADING_STATE_REQUIRED) and says so", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-start");
+      const started = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(turn(caseId, "Przygotuj pismo procesowe w tej sprawie.")).expect(200);
+      expect(current.execute).toHaveBeenCalledTimes(1);
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ stage: "W1", checkpoint: "CP-1a", mode: "CHECKPOINT" });
+      expect(started.body.workflowLane).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "STARTED", reason: "PROCESS_PLEADING_STATE_REQUIRED", processMode: "CHECKPOINT" });
+      expect(started.body.workflowNotices).toHaveLength(1);
+      expect(String(started.body.answer)).toMatch(/^Rozpoczęto przygotowanie pisma procesowego etapami, z potwierdzaniem wyniku[^]*automatycznie[^]*\n\ndraft$/u);
+      // The step's checkpoint is not skipped: it waits for the user's confirmation.
+      expect(started.body.processWorkflow.pendingCheckpoint).toBe("CP-1a");
+      const state = await pleadingState(current, authorization, caseId);
+      expect(state).toMatchObject({ mode: "CHECKPOINT", startAccepted: true, stage: "W1", pendingCheckpoint: "CP-1a" });
+      expect(state.checkpoints["CP-1a"]).toBe("PENDING_CONFIRMATION");
+      current.auth.close();
+    });
+
+    it("starts the automatic mode when the request asks for it", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-auto");
+      const started = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send(turn(caseId, "Przygotuj pismo procesowe w tej sprawie automatycznie, bez potwierdzania etapów."))
+        .expect(200);
+      expect(started.body.workflowLane).toMatchObject({ action: "STARTED", processMode: "AUTO" });
+      expect(String(started.body.answer)).toMatch(/^Rozpoczęto przygotowanie pisma procesowego etapami w trybie automatycznym/u);
+      expect((await pleadingState(current, authorization, caseId)).mode).toBe("AUTO");
+      current.auth.close();
+    });
+
+    it("answers a question before the start's acceptance the general way, the start still waiting", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-cg");
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" }).expect(201);
+      const envelope = `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify({ auto: false, manual: ["pisma-procesowe-v3"], caseType: ["pisma-procesowe-v3"] })}`;
+      const answered = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send(turn(caseId, `${envelope}\nJaki jest termin na wniesienie odpowiedzi na pozew?`))
+        .expect(200);
+      expect(current.execute).toHaveBeenCalledTimes(1);
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toBeUndefined();
+      expect(String(current.execute.mock.calls[0]?.[0].query)).not.toMatch(/"(?:manual|execution|caseType)":\[[^\]]*pisma-procesowe-v3/u);
+      expect(answered.body.workflowLane).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "GENERAL", reason: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED" });
+      expect(String(answered.body.answer)).toMatch(/^Przygotowanie pisma procesowego w tej sprawie czeka na akceptację startu/u);
+      expect(await pleadingState(current, authorization, caseId)).toMatchObject({ stage: "CG_ACCEPTANCE", startAccepted: false });
+      current.auth.close();
+    });
+
+    it("answers a pleading request with no case the general way, with no state written", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-nocase");
+      const answered = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(turn(null, "Przygotuj pismo procesowe.")).expect(200);
+      expect(current.execute).toHaveBeenCalledTimes(1);
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toBeUndefined();
+      expect(answered.body.workflowLane).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "GENERAL", reason: "PROCESS_PLEADING_CASE_REQUIRED" });
+      expect(String(answered.body.answer)).toMatch(/^Etap „Pismo procesowe” prowadzę tylko w jednej sprawie/u);
+      expect(await pleadingState(current, authorization, caseId)).toBeNull();
+      current.auth.close();
+    });
+
+    it("keeps refusing a case the user has no access to (no auto-start in someone else's case)", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-access");
+      const password = "G39I other user strong password 2026";
+      await request(current.app).post("/api/admin/users").set("Authorization", authorization).send({ loginName: "other-lane", displayName: "Other", password }).expect(201);
+      const login = await request(current.app).post("/api/auth/login").send({ loginName: "other-lane", password }).expect(200);
+      const refused = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", `Bearer ${String(login.body.sessionToken)}`)
+        .send(turn(caseId, "Przygotuj pismo procesowe w tej sprawie."));
+      expect(refused.status).toBeGreaterThanOrEqual(400);
+      expect(refused.body.workflowLane).toBeUndefined();
+      expect(current.execute).not.toHaveBeenCalled();
+      expect(await pleadingState(current, authorization, caseId)).toBeNull();
+      current.auth.close();
+    });
+
+    it("keeps a long answer to the step's questions in the pipeline: the next step runs with the answer quoted", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-lane-long");
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      const auto = (text: string) => ({
+        ...turn(caseId, `${SKILL_SELECTION_ENVELOPE_PREFIX} {"auto":true,"manual":[]}\n${text}`),
+        primarySkill: "AUTO"
+      });
+      // CP-1a: its report asks questions A-F; the user confirms the step in the panel.
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(auto("Przygotuj odpowiedź na pozew w tej sprawie.")).expect(200);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/confirm`).set("Authorization", authorization).send({ checkpoint: "CP-1a" }).expect(200);
+      const before = await pleadingState(current, authorization, caseId);
+      expect(before.pendingCheckpoint).toBeNull();
+      const next = before.checkpoints["CP-1a"] === "CLOSED" ? Object.entries(before.checkpoints).find(([, status]) => status === "OPEN")?.[0] : undefined;
+      expect(next).toBeTruthy();
+
+      const answer = [
+        "Odpowiedzi do CP-1a:",
+        "A. Wariant (b) — pozwany kwestionuje roszczenie co do zasady, nie tylko co do wysokości; umowa z 12 marca 2025 r. nie przewidywała kary umownej w tej wysokości.",
+        "B. Faktura VAT nr 15/2025 nie została doręczona; mamy potwierdzenie z poczty, że przesyłka wróciła z adnotacją „zwrot – nie podjęto w terminie”.",
+        "C. Świadek Jan Nowak był obecny przy odbiorze prac i potwierdzi usterki opisane w protokole z 3 kwietnia 2025 r.",
+        "D. Potrącenie: zgłaszamy wierzytelność z tytułu kosztów usunięcia wad (8 400 zł) — oświadczenie wysłano 20 maja 2025 r.",
+        "E. Zarzut przedawnienia odpada, roszczenie jest w terminie; nie podnosimy go.",
+        "F. Wnosimy o przeprowadzenie dowodu z opinii biegłego z zakresu budownictwa na okoliczność wartości robót i istnienia wad.",
+        "Przejdź dalej."
+      ].join("\n");
+      expect(answer.length).toBeGreaterThan(700);
+      current.execute.mockClear();
+      const thread = `Przygotuj odpowiedź na pozew w tej sprawie.\n\nAsystent: Raport CP-1a z pytaniami A–F.\n\nUżytkownik: ${answer}`;
+      const response = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(auto(thread)).expect(200);
+      expect(current.execute).toHaveBeenCalledTimes(1);
+      const input = current.execute.mock.calls[0]![0];
+      expect(input.processWorkflowContext).toMatchObject({ stage: "W1", checkpoint: next });
+      expect(String(input.query)).toContain(`Odpowiedź użytkownika na poprzedni etap: «${answer}»`);
+      expect(response.body.processWorkflow.pendingCheckpoint).toBe(next);
+      expect(response.body.workflowLane).toBeUndefined();
+
+      // A question of its own in the running pipeline is answered the general way, the next step not run.
+      current.execute.mockClear();
+      const aside = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send(auto(`${thread}\n\nAsystent: Raport etapu.\n\nUżytkownik: Jaki jest termin na zażalenie?`));
+      expect(aside.status).toBe(200);
+      expect(current.execute.mock.calls[0]![0].processWorkflowContext).toBeUndefined();
+      expect(aside.body.workflowLane?.action).toBe("GENERAL");
+      current.auth.close();
+    });
   }
 );
-

@@ -1,3 +1,4 @@
+import type { WorkflowLane } from "./workflow-lane.js";
 import { enterSourceScope } from "./domain-sources.js";
 import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
@@ -1363,6 +1364,11 @@ export type SessionExecutionResponse = {
   chronologySaved?: { updatedAt: string };
   // A workflow checkpoint left open: a step was refused during the turn (http/app.ts).
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
+  // What the server did instead of stopping the message on a case workflow's order (http/app.ts,
+  // workflow-lane.ts): the notices (also at the head of the answer) and, when the turn went the
+  // general way, the workflow it did not advance and the reset it offers.
+  workflowNotices?: string[];
+  workflowLane?: WorkflowLane;
   // The letter skill hands the matter to the other one (skill-switch.ts); the chat offers the switch.
   skillSwitch?: SkillSwitchOffer;
   processAuto?: {

@@ -367,6 +367,16 @@ function scoreSkill(queryTokens, name, description) {
     }
     return score;
 }
+// Libraries (shared, the jurisdiction's content packs such as prawo-polskie-moduly-v1): read through
+// paths and JUR: keys, never chosen for a session by their name or description.
+function isLibrarySkill(skill) {
+    return (skill.name === "shared" ||
+        (typeof skill.frontmatter.type === "string" && skill.frontmatter.type.toLowerCase() === "library"));
+}
+/** The registry's executive skills (the ones a turn's workflow can run under). */
+export function executionSkillNames(registry) {
+    return [...registry.skills.values()].filter(isExecutionSkill).map((skill) => skill.name);
+}
 function isExecutionSkill(skill) {
     return (EXECUTION_SKILL_NAME_OVERRIDES.has(skill.name) ||
         (typeof skill.frontmatter.type ===
@@ -486,7 +496,7 @@ export function resolveAdditionalSkills(registry, query, primarySkill, automatic
         const executionTokens = tokens(currentTurn);
         const candidates = [...registry.skills.values()]
             .filter((skill) => !core.has(skill.name) &&
-            skill.name !== "shared");
+            !isLibrarySkill(skill));
         const executionCandidates = candidates.filter((skill) => isExecutionSkill(skill) &&
             executionAllowed(skill.name));
         const rankedExecution = rankSkills(executionCandidates, executionTokens);

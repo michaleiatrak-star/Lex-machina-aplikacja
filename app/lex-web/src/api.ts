@@ -1220,6 +1220,10 @@ export type SessionExecutionResponse = {
   waitingForUser?: boolean;
   // A workflow checkpoint left open: a step was refused during the turn.
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
+  // A case workflow's order no longer stops the message (runtime workflow-lane.ts): what the
+  // server did instead (also at the head of the answer) and the reset it offers.
+  workflowNotices?: string[];
+  workflowLane?: WorkflowLane;
   // The letter skill hands the matter to the other one; the chat offers the switch.
   skillSwitch?: import("./features/chat/skill-switch-offer.js").SkillSwitchOffer;
 };
@@ -3204,8 +3208,20 @@ export function initializeContractAnalysisWorkflow(
 export type ResettableWorkflow =
   | { kind: "process-pleading" }
   | { kind: "court-analysis" }
+  | { kind: "chronology" }
   | { kind: "contract-analysis" }
   | { kind: "ordered"; workflowId: string };
+
+// The runtime's answer instead of a refusal (workflow-lane.ts): GENERAL = answered without the
+// workflow, its state unchanged; STARTED = the server started the workflow the message asked for.
+export type WorkflowLane = {
+  workflow: string;
+  action: "GENERAL" | "STARTED";
+  reason: string;
+  reset?: ResettableWorkflow;
+  processMode?: "CHECKPOINT" | "AUTO";
+  contractMode?: ContractAnalysisMode;
+};
 
 // A finished workflow of the case starts again: the current revision is read and the
 // reset confirmed with it (the runtime refuses a reset of a changed state).
@@ -3219,6 +3235,8 @@ export async function resetCaseWorkflow(caseId: string, workflow: ResettableWork
       ? "RESET_PROCESS_PLEADING"
       : workflow.kind === "court-analysis"
         ? "RESET_COURT_ANALYSIS"
+        : workflow.kind === "chronology"
+          ? "RESET_CHRONOLOGY"
         : workflow.kind === "contract-analysis"
           ? "RESET_CONTRACT_ANALYSIS"
           : "RESET_ORDERED_WORKFLOW";

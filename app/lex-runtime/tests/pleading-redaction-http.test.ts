@@ -59,7 +59,7 @@ const PLEADING =
 
 // pisma-procesowe-v3 KROK 0 Test A: a delivered pleading whose form is edited goes to
 // MOD-REDAKCJA without W1–W3, so it must not require the process-pleading state; a new
-// pleading still does (PROCESS_PLEADING_STATE_REQUIRED, the UI starts the pipeline).
+// pleading runs in the pipeline, which the request itself starts (workflow-lane.ts).
 describe("pleading redaction over HTTP", () => {
   it("edits a pasted pleading without the W1–W3 state and keeps the pipeline for a new one", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-pleading-redaction-"));
@@ -133,8 +133,10 @@ describe("pleading redaction over HTTP", () => {
       expect(JSON.stringify(response.body)).toContain("MOD-REDAKCJA");
     }
     const created = await send("Napisz pozew o zapłatę 30 000 zł.");
-    expect(created.status).toBe(409);
-    expect(created.body.error).toBe("PROCESS_PLEADING_STATE_REQUIRED");
+    expect(created.status).toBe(200);
+    expect(created.body.workflowLane).toMatchObject({ workflow: "PROCESS_PLEADING_V1", action: "STARTED", processMode: "CHECKPOINT" });
+    expect(created.body.processWorkflow).toMatchObject({ mode: "CHECKPOINT", stage: "W1" });
+    expect(JSON.stringify(created.body)).not.toContain("MOD-REDAKCJA");
     auth.close();
   }, 600000);
 });

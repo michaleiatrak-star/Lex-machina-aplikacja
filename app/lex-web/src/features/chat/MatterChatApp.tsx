@@ -179,7 +179,7 @@ import {
 import { conversationTitle } from "./conversation-title.js";
 import { modelAvailable } from "./model-availability.js";
 import { markWebSearchPromptShown, requestWebSearchSetup, shouldPromptWebSearch, webSearchPromptShown } from "../settings/web-search-setup-prompt.js";
-import { declinesProcessStart, workflowRecovery, type WorkflowRecovery } from "./workflow-recovery.js";
+import { declinesProcessStart, laneRecovery, workflowRecovery, type WorkflowRecovery } from "./workflow-recovery.js";
 import { CoverageLine, RegisterLine, UnfinishedAnalysis, finishAnalysisMessage, unfinishedDocuments } from "../documents/document-coverage-view.js";
 import { CorrectionsDetails } from "./answer-corrections-view.js";
 import { CONTRACT_MODES, automaticContractMode, suggestedContractMode } from "./contract-mode.js";
@@ -1853,6 +1853,8 @@ export default function MatterChatApp({
   // CONTRACT_STATE_REQUIRED: the message waits for the contract mode; resent after it is chosen.
   const [contractModeRequest, setContractModeRequest] = useState<{
     caseId: string; text: string; messageId: string; suggested: ContractAnalysisMode;
+    // The runtime set this mode itself (workflow-lane.ts): another one replaces it and the message goes again.
+    setByServer?: boolean;
   } | null>(null);
   const [contractModeBusy, setContractModeBusy] = useState(false);
   const [contractRetry, setContractRetry] = useState<{ text: string; messageId: string; switchTo?: { action: DeterministicActionId; label: string } } | null>(null);
@@ -4047,6 +4049,14 @@ export default function MatterChatApp({
     if (!pending || contractModeBusy) return;
     setContractModeBusy(true);
     try {
+      if (pending.setByServer) {
+        // The mode the server chose stays: nothing to do.
+        if (mode === pending.suggested) {
+          setContractModeRequest(null);
+          return;
+        }
+        await resetCaseWorkflow(pending.caseId, { kind: "contract-analysis" });
+      }
       try {
         await initializeContractAnalysisWorkflow(pending.caseId, mode);
       } catch (error) {
@@ -4816,7 +4826,7 @@ export default function MatterChatApp({
           )
         });
       }
-      if (result.processWorkflow) {
+      if (result.processWorkflow || result.workflowLane?.workflow === "PROCESS_PLEADING_V1") {
         setProcessWorkflowVisible(true);
         setProcessWorkflowRefresh(
           (value) => value + 1
@@ -4887,7 +4897,17 @@ export default function MatterChatApp({
       // (simple letter: all gates passed; process pleading: FINAL status).
       // AUTO answered a court pleading without its pipeline: the pipeline (which makes
       // the file itself) is offered at once, continuing this request.
-      if (pleadingPipelineNeeded(result) && canWriteCase(selectedCase)) {
+      // The runtime answered without the case's finished workflow (workflow-lane.ts): its reset is
+      // offered under the answer, and the message goes again in the new stage.
+      const answeredRecovery = laneRecovery(result.workflowLane);
+      if (answeredRecovery && canWriteCase(selectedCase)) {
+        setWorkflowRecoveryRequest({ caseId: executionCaseId, text: trimmed, messageId: `lane-${userMessage.id}`, recovery: answeredRecovery });
+      }
+      // The runtime set the contract mode from the request: another mode can be chosen.
+      if (result.workflowLane?.action === "STARTED" && result.workflowLane.contractMode && canWriteCase(selectedCase)) {
+        setContractModeRequest({ caseId: executionCaseId, text: trimmed, messageId: `mode-${userMessage.id}`, suggested: result.workflowLane.contractMode, setByServer: true });
+      }
+      if (!result.workflowLane && pleadingPipelineNeeded(result) && canWriteCase(selectedCase)) {
         setWorkflowRecoveryRequest({
           caseId: executionCaseId,
           // Kept in Polish: a message the runtime and the model read as an instruction.
@@ -5049,6 +5069,12 @@ export default function MatterChatApp({
                               ? t("Analiza sądowa tej sprawy została już zakończona. Możesz rozpocząć nową poniżej — wiadomość zostanie wysłana ponownie.")
                               : code.startsWith("COURT_ANALYSIS_")
                                 ? t("Proces analizy sądowej zatrzymał wykonanie: {code}", { code })
+                              : code === "CHRONOLOGY_CASE_REQUIRED"
+                                ? t("Chronologia musi być powiązana z jedną aktywną sprawą.")
+                              : code === "CHRONOLOGY_ALREADY_COMPLETE"
+                                ? t("Chronologia tej sprawy jest już zakończona. Możesz rozpocząć nową poniżej — wiadomość zostanie wysłana ponownie.")
+                              : code.startsWith("CHRONOLOGY_")
+                                ? t("Proces chronologii sprawy zatrzymał wykonanie: {code}", { code })
                               : code === "ORDERED_WORKFLOW_ALREADY_COMPLETE"
                                 ? t("Ten etap pracy ze sprawą (analiza dowodów lub przesłuchanie) jest już zakończony. Możesz rozpocząć nowy poniżej — wiadomość zostanie wysłana ponownie.")
                               : code === "ORDERED_WORKFLOW_CASE_REQUIRED"
@@ -7520,8 +7546,12 @@ export default function MatterChatApp({
               {contractModeRequest && contractModeRequest.caseId === caseId ? (
                 <div className="chat-contract-mode" role="group" aria-label={t("Tryb analizy umowy")}>
                   <strong>
-                    {t("Wybierz tryb pracy z umową")}
-                    <InfoTip>{t("Tryb ustawia się raz dla sprawy. Po wyborze wiadomość zostanie wysłana ponownie.")}</InfoTip>
+                    {contractModeRequest.setByServer ? t("Tryb pracy z umową ustawiono według Twojej prośby. Zmienić go?") : t("Wybierz tryb pracy z umową")}
+                    <InfoTip>
+                      {contractModeRequest.setByServer
+                        ? t("Inny tryb zastąpi ustawiony, a wiadomość zostanie wysłana ponownie. Wybór ustawionego trybu tylko zamyka tę propozycję.")
+                        : t("Tryb ustawia się raz dla sprawy. Po wyborze wiadomość zostanie wysłana ponownie.")}
+                    </InfoTip>
                   </strong>
                   <div className="chat-contract-mode-options">
                     {CONTRACT_MODES.map((option) => (
@@ -7533,7 +7563,7 @@ export default function MatterChatApp({
                         title={option.hint}
                       >
                         {t(option.label)}
-                        {option.mode === contractModeRequest.suggested ? " (sugerowany)" : ""}
+                        {option.mode === contractModeRequest.suggested ? (contractModeRequest.setByServer ? t(" (ustawiony)") : t(" (sugerowany)")) : ""}
                       </Button>
                     ))}
                   </div>
@@ -7642,7 +7672,7 @@ export default function MatterChatApp({
                   ) : (
                     <>
                       <strong>
-                        {workflowRecoveryRequest.recovery.title}
+                        {t(workflowRecoveryRequest.recovery.title)}
                         <InfoTip>{t("Dotychczasowy przebieg zostaje w historii czatu; wiadomość zostanie wysłana ponownie.")}</InfoTip>
                       </strong>
                       <div className="chat-contract-mode-options">

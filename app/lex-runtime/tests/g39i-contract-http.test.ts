@@ -518,7 +518,7 @@ describe(
   "G39I contract-analysis HTTP integration",
   () => {
     it(
-      "requires explicit mode initialization before provider execution",
+      "sets the mode the request means itself and runs the first step (no 409 CONTRACT_STATE_REQUIRED)",
       async () => {
         const current =
           fixture();
@@ -531,27 +531,22 @@ describe(
             "missing"
           );
 
-        await request(
-          current.app
-        )
-          .post(
-            "/api/sessions/execute"
-          )
-          .set(
-            "Authorization",
-            authorization
-          )
-          .send(
-            sessionBody(caseId)
-          )
-          .expect(409, {
-            error:
-              "CONTRACT_STATE_REQUIRED"
-          });
+        const response = await request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send(sessionBody(caseId))
+          .expect(200);
 
-        expect(
-          current.execute
-        ).not.toHaveBeenCalled();
+        // "… i wykonaj analizę kontraktową": the analysis (the chat's own rule, contract-mode.ts).
+        expect(current.execute).toHaveBeenCalledTimes(1);
+        expect(current.execute.mock.calls[0]?.[0].contractWorkflowContext).toMatchObject({ mode: "ANALYSIS", checkpoint: "AU-F0" });
+        expect(response.body.workflowLane).toEqual({ workflow: "CONTRACT_ANALYSIS_V1", action: "STARTED", reason: "CONTRACT_STATE_REQUIRED", contractMode: "ANALYSIS" });
+        expect(String(response.body.answer)).toMatch(/^Ustawiono tryb pracy z umową dla tej sprawy: „Analiza umowy”/u);
+        const state = await request(current.app)
+          .get(`/api/cases/${caseId}/workflow/contract-analysis`)
+          .set("Authorization", authorization)
+          .expect(200);
+        expect(state.body.state.mode).toBe("ANALYSIS");
 
         current.auth.close();
       }

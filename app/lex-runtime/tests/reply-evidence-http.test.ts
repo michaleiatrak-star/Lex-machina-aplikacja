@@ -23,22 +23,22 @@ const D: Record<string, string> = {
 };
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 // Delivered files over HTTP with the real executor: a question about a delivered pleading is
-// answered (no 409 *_STATE_REQUIRED from the word "pozew"); a request for the pleading still
-// waits for the pipeline the chat offers to start; the case's own number does not block.
+// answered (no 409 *_STATE_REQUIRED from the word "pozew"); a request for the pleading starts
+// its pipeline (workflow-lane.ts, said in the answer); the case's own number does not block.
 const ANSWER = "W sprawie o sygn. akt I C 900/26 należy złożyć odpowiedź na pozew w terminie dwóch tygodni od doręczenia (art. 205^3 § 2 KPC ⚠️ [NIEWERYFIKOWANE]).";
-const SCEN: Array<[string, string[], number, { error?: string; workflow?: string; domain?: string; task?: string }?]> = [
+const SCEN: Array<[string, string[], number, { error?: string; workflow?: string; domain?: string; task?: string; lane?: Record<string, string> }?]> = [
   ["Dostałem pozew, co mam zrobić?", ["pozew"], 200],
   // Test 500, C12-008 na żywo: "nakaz zapłaty" w pytaniu laika nie uruchamia pisma procesowego (409).
   ["Dostałem ten pozew razem z nakazem zapłaty. Co mam zrobić?", ["pozew"], 200],
   ["Mam pozew, wyjaśnij mi o co chodzi.", ["pozew"], 200],
-  ["Przygotuj odpowiedź na pozew.", ["pozew"], 409, { error: "PROCESS_PLEADING_STATE_REQUIRED" }],
+  ["Przygotuj odpowiedź na pozew.", ["pozew"], 200, { lane: { workflow: "PROCESS_PLEADING_V1", action: "STARTED", processMode: "CHECKPOINT" } }],
   ["Napisz zarzuty od nakazu zapłaty.", ["nakaz"], 200],
   ["Co wynika z tego zarządzenia?", ["zarzadzenie"], 200],
   // A statement about the delivered pozew: the analysis first, the pleading is its next stage.
   ["Pozew przeciwko mnie jest bezpodstawny, przedawnienie minęło.", ["pozew"], 200],
   // A question about a kind of clause, no contract: not the contract pipeline.
   ["Czy klauzula o karze umownej 50% wartości jest ważna?", [], 200],
-  ["Napisz umowę zlecenia dla programisty.", [], 409, { error: "CONTRACT_STATE_REQUIRED" }],
+  ["Napisz umowę zlecenia dla programisty.", [], 200, { lane: { workflow: "CONTRACT_ANALYSIS_V1", action: "STARTED", contractMode: "DRAFT" } }],
   // A stateful workflow gets the matter's domain, not the AUTO placeholder (dr-01).
   ["Ułóż chronologię zdarzeń z tych dokumentów.", ["pozew", "nakaz"], 200, { workflow: "CHRONOLOGY_V1", domain: "dr-02-" }],
   // The report the user names, not the court analysis the delivered file alone would start.
@@ -77,6 +77,8 @@ it("replies to delivered documents over HTTP", async () => {
     else expect(b.status, q).toBe("DRAFT_PRESENTABLE");
     if (want?.workflow) expect(b.workflow?.id, q).toBe(want.workflow);
     if (want?.task) expect(b.taskSkill, q).toBe(want.task);
+    if (want?.lane) expect(b.workflowLane, q).toMatchObject(want.lane);
+    else expect(b.workflowLane, q).toBeUndefined();
     if (want?.domain) expect((b.domainSkills ?? [])[0], q).toMatch(new RegExp(`^${want.domain}`));
     // The court's letter names the case: its number is the case's own, not a judgment to verify.
     if (docs.includes("zarzadzenie")) expect((b.blockedReferences ?? []).filter((item: { kind: string }) => item.kind === "case")).toEqual([]);
