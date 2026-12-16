@@ -147,7 +147,7 @@
  },
  {
   "country": "UE",
-  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin FR, IT, DE, AT, ES) oraz główne miasta świata (cities15000), z nazwami polskimi",
+  "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK) oraz główne miasta świata (cities15000), z nazwami polskimi",
   "url": "https://download.geonames.org/export/dump/",
   "registers": {
    "FR": {
@@ -174,17 +174,35 @@
     "what": "INE, Relación de municipios y sus códigos",
     "url": "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx",
     "licence": "INE, uso libre con cita de la fuente"
+   },
+   "CZ": {
+    "what": "ČSÚ, číselník obcí (CISOB 43)",
+    "url": "https://apl.czso.cz/iSMS/do_cis_export?kodcis=43&typdat=0&cisjaz=203&format=2&separator=%2C",
+    "licence": "ČSÚ, otevřená data s uvedením zdroje"
+   },
+   "NL": {
+    "what": "Kadaster, Basisregistratie Adressen en Gebouwen (woonplaatsen, PDOK)",
+    "url": "https://service.pdok.nl/lv/bag/wfs/v2_0?service=WFS&version=2.0.0&request=GetFeature&typeNames=bag:woonplaats&outputFormat=application/json&propertyName=woonplaats",
+    "licence": "CC0 1.0"
+   },
+   "DK": {
+    "what": "Danmarks Statistik, BY1 (byområder)",
+    "url": "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON",
+    "licence": "CC BY 4.0"
    }
   },
   "licence": "CC BY 4.0 (GeoNames)",
-  "places": 141738,
+  "places": 146467,
   "polish_names": 1629,
   "official_registers": {
    "FR": 18624,
    "IT": 431,
    "DE": 1704,
    "AT": 441,
-   "ES": 1619
+   "ES": 1619,
+   "CZ": 2732,
+   "NL": 957,
+   "DK": 1040
   }
  }
 ]

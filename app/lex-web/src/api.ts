@@ -139,6 +139,9 @@ export type PiiKind =
   | "VEHICLE_PLATE"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
+  | "NETWORK_ID"
+  | "GEO_POSITION"
+  | "SECRET"
   | "CUSTOM"
   // The user's mark of a firm name (a firm token on the runtime side).
   | "FIRM";

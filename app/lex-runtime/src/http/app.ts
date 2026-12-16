@@ -486,6 +486,9 @@ const PRIVACY_KINDS = new Set([
   "VEHICLE_PLATE",
   "BAR_NUMBER",
   "PAYMENT_CARD",
+  "NETWORK_ID",
+  "GEO_POSITION",
+  "SECRET",
   "CUSTOM",
   // The user's mark of a firm name (a firm token, see ManualPrivacyDirective).
   "FIRM"
@@ -6185,7 +6188,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
   const EDITABLE_PII_KINDS = new Set<string>([
     "PERSON", "ADDRESS", "PESEL", "NIP", "REGON", "IBAN", "EMAIL", "PHONE", "ID_CARD",
-    "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "CUSTOM"
+    "PASSPORT", "BIRTH_DATE", "LAND_REGISTRY", "KRS", "VEHICLE_PLATE", "BAR_NUMBER", "PAYMENT_CARD", "NETWORK_ID", "GEO_POSITION", "SECRET", "CUSTOM"
   ]);
 
   app.get("/api/cases/:caseId/documents/:documentId/anonymized", (req, res) =>

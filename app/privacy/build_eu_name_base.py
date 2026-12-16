@@ -487,6 +487,9 @@ OFFICIAL_MUNICIPALITIES = {
     "DE": ("Destatis, Gemeindeverzeichnis-Informationssystem GV-ISys (Gemeinden)", "https://www.destatis.de/DE/Themen/Laender-Regionen/Regionales/Gemeindeverzeichnis/Administrativ/Archiv/GVAuszugQ/AuszugGV4QAktuell.xlsx?__blob=publicationFile", "Datenlizenz Deutschland – Namensnennung 2.0"),
     "AT": ("Statistik Austria, Gemeindeliste", "https://www.statistik.at/verzeichnis/reglisten/gemliste_knz.csv", "CC BY 4.0"),
     "ES": ("INE, Relación de municipios y sus códigos", "https://www.ine.es/daco/daco42/codmun/diccionario25.xlsx", "INE, uso libre con cita de la fuente"),
+    "CZ": ("ČSÚ, číselník obcí (CISOB 43)", "https://apl.czso.cz/iSMS/do_cis_export?kodcis=43&typdat=0&cisjaz=203&format=2&separator=%2C", "ČSÚ, otevřená data s uvedením zdroje"),
+    "NL": ("Kadaster, Basisregistratie Adressen en Gebouwen (woonplaatsen, PDOK)", "https://service.pdok.nl/lv/bag/wfs/v2_0?service=WFS&version=2.0.0&request=GetFeature&typeNames=bag:woonplaats&outputFormat=application/json&propertyName=woonplaats", "CC0 1.0"),
+    "DK": ("Danmarks Statistik, BY1 (byområder)", "https://api.statbank.dk/v1/tableinfo/BY1?lang=da&format=JSON", "CC BY 4.0"),
 }
 
 
@@ -494,9 +497,30 @@ def official_municipalities(country: str) -> list[tuple[str, int]]:
     """(name, inhabitants or 0) of every municipality in the official register of `country`."""
     import csv
     _what, url, _licence = OFFICIAL_MUNICIPALITIES[country]
-    body = fetch(url, f"official/{country}" + (".xlsx" if url.split("?")[0].endswith(".xlsx") else ".csv"))
     found: list[tuple[str, int]] = []
-    if country == "FR":
+    if country == "NL":
+        start = 0
+        while True:
+            page = json.loads(fetch(f"{url}&count=1000&startIndex={start}", f"official/NL-{start}.json"))
+            names = [feature["properties"]["woonplaats"] for feature in page.get("features", [])]
+            found += [(name, 0) for name in names]
+            if len(names) < 1000:
+                return found
+            start += 1000
+    body = fetch(url, f"official/{country}" + (".xlsx" if url.split("?")[0].endswith(".xlsx") else (".json" if country == "DK" else ".csv")))
+    if country == "CZ":
+        for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
+            found.append((row["text"], 0))
+    elif country == "DK":
+        variable = next(v for v in json.loads(body)["variables"] if v["id"] == "BYER")
+        for value in variable["values"]:
+            # "101-01100 København (del af Hovedstadsområdet)" -> "København"; rural districts,
+            # municipalities and regions are no locality.
+            name = re.sub(r"^[\d-]+\s+", "", value["text"])
+            name = re.sub(r"\s*\(.*\)$", "", name).strip()
+            if name and not re.search(r"Landdistrikter|Kommune|område|Uden fast|Region", name):
+                found.append((name, 0))
+    elif country == "FR":
         for row in csv.DictReader(io.StringIO(body.decode("utf-8"))):
             if row["TYPECOM"] == "COM":
                 found.append((row["LIBELLE"], 0))
@@ -528,7 +552,7 @@ def official_municipalities(country: str) -> list[tuple[str, int]]:
 def build_localities() -> None:
     """Populated places of the other EU countries (GeoNames cities500: over 500 inhabitants or
     a seat of an administrative unit), with their Polish names (Monachium, Akwizgran)."""
-    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin FR, IT, DE, AT, ES) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
+    entry = {"country": "UE", "what": "miejscowości UE (GeoNames cities500 i urzędowe rejestry gmin i miejscowości FR, IT, DE, AT, ES, CZ, NL, DK) oraz główne miasta świata (cities15000), z nazwami polskimi", "url": "https://download.geonames.org/export/dump/", "registers": {code: {"what": what, "url": url, "licence": licence} for code, (what, url, licence) in OFFICIAL_MUNICIPALITIES.items()}, "licence": "CC BY 4.0 (GeoNames)"}
     try:
         places: dict[str, list] = {}
         with zipfile.ZipFile(io.BytesIO(fetch("https://download.geonames.org/export/dump/cities500.zip", "geo/cities500.zip"))) as archive:

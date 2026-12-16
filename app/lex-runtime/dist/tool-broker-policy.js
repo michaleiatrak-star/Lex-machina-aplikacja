@@ -28,7 +28,10 @@ const PERSONAL_KINDS = new Set([
     "LAND_REGISTRY",
     "VEHICLE_PLATE",
     "BAR_NUMBER",
-    "BIRTH_DATE"
+    "BIRTH_DATE",
+    "NETWORK_ID",
+    "GEO_POSITION",
+    "SECRET"
 ]);
 const TOKEN = /\[PII:([A-Z_]+):(\d{4})\]/gu;
 function mapStrings(value, map) {
