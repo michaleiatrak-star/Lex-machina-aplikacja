@@ -11245,6 +11245,18 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               hit.caseId,
               hit.documentId
             ].join(":");
+          // A document the message already carries (picked by the user) is not attached a second
+          // time: a retrieved passage it lacks joins it (the register read each file twice).
+          const carried = sessionAttachments.find(
+            (item) => item.documentId === hit.documentId && (item.caseId ?? "") === hit.caseId
+          );
+          if (carried) {
+            if (!carried.chunks.some((chunk) => chunk.index === hit.chunkIndex)) {
+              carried.chunks.push({ index: hit.chunkIndex, pageStart: hit.pageStart, pageEnd: hit.pageEnd, text: hit.text });
+              carried.chunks.sort((left, right) => left.index - right.index);
+            }
+            continue;
+          }
           let attachment =
             grouped.get(key);
           if (!attachment) {
