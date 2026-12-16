@@ -2756,8 +2756,9 @@ export class SafeSessionExecutor {
                 : rankDomains(this.registry, this.flashRoutes(), [threadUserText(request.query), caseText].join("\n"));
             // A borderline vote (two best domains within BORDERLINE_MARGIN) or a vote naming another first domain
             // than the rules, with no strong phrase or heading:
-            // the same model (Settings) chooses among up to three candidates, reading their descriptions and
-            // act maps (domain-fallback.ts: 66.8% -> 85.3% on the borderline questions, measured blind).
+            // the same model (Settings) chooses, the up to three candidates first, reading the descriptions, act
+            // maps and boundary rules, and may name another domain (domain-fallback.ts: 66.8% -> 91.1% on the
+            // borderline questions, measured blind).
             const candidates = meaning && !headingDomains.length && !domains[0]?.strong
                 ? borderlineCandidates(meaning.domains, domains.map((domain) => domain.skill))
                 : null;

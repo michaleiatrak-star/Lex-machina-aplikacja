@@ -49,15 +49,21 @@ describe("arbiter of borderline domains", () => {
     expect(borderlineCandidates({}, [])).toBeNull();
   });
 
-  it("shows each candidate's description and acts, and keeps only a candidate from the answer", async () => {
+  it("shows the candidates first, then the other domains and the boundary rules, and takes a domain outside the candidates", async () => {
     const prompt = arbiterPrompt(registry, ["dr-14", "dr-16"]);
-    expect(prompt).toMatch(/^dr-14: /m);
-    expect(prompt).toMatch(/^dr-16: /m);
-    expect(prompt).not.toMatch(/^dr-03: /m);
+    const [candidates, others] = prompt.split("Pozostałe dziedziny:");
+    expect(candidates).toMatch(/^dr-14: /m);
+    expect(candidates).toMatch(/^dr-16: /m);
+    expect(candidates).not.toMatch(/^dr-03: /m);
+    expect(others).toMatch(/^dr-03: /m);
     expect(prompt).toContain("akty:");
+    expect(prompt).toContain("R1. Rozstrzyga akt");
+    // A local model gets the other domains' acts shortened.
+    expect(arbiterPrompt(registry, ["dr-14", "dr-16"], true).length).toBeLessThan(prompt.length);
     const target = { provider: "openai" as const, model: "account/openai/default" };
+    // 2026-12-16: the right domain was outside the router's three in 18 of 187 borderline questions.
     const chosen = await arbitrateDomains(gateway('{"dr":["dr-03","dr-14"]}'), registry, target, "pytanie", ["dr-14", "dr-16"]);
-    expect(chosen.domains).toEqual([expect.stringMatching(/^dr-14-/)]);
+    expect(chosen.domains).toEqual([expect.stringMatching(/^dr-03-/), expect.stringMatching(/^dr-14-/)]);
     const failed = await arbitrateDomains(gateway(new Error("timeout")), registry, target, "pytanie", ["dr-14", "dr-16"]);
     expect(failed).toEqual({ domains: [], error: "timeout" });
   });
