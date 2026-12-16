@@ -2,7 +2,7 @@
 ## DR-02 · Prawo Cywilne · Kredyty frankowe — abuzywność klauzul (art. 385¹ KC)
 
 **Akt:** KC — t.j. Dz.U. 2026 poz. 795 (zm. 2026/507 [OD 2028-11-01: 2026/507] — art. 860 § 3–4, umowa spółki cywilnej przez CEIDG; nie dotyczy przepisów modułu).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (terminy i progi: W-1).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; terminy i progi: W-1).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 > Wydzielony 2026-06-14 z mod-KC-cywilne-zobowiazania-odpowiedzialnosc.md
@@ -61,6 +61,10 @@ TERMIN PRZEDAWNIENIA (weryfikuj — zmieniane przez TSUE):
 
 PROCEDURA:
   → Powództwo do sądu okręgowego (wartość przedmiotu sporu > 100 000 zł ✅ POPRAWIONE 2026-08-05, FAZA 3E/ZASADA 14 — było błędnie "75 000 zł"; próg podniesiono nowelizacją z 9.03.2023, w życie od 1.07.2023, art. 17 pkt 4 KPC)
+  → Właściwość miejscowa WYŁĄCZNA: sąd miejsca zamieszkania konsumenta-powoda (art. 18 ust. 1
+    ustawy Dz.U. 2023 poz. 614 — przez 5 lat od 15.04.2023; przelew wierzytelności nie zmienia
+    właściwości, ust. 2); od 7.08.2026 przy braku miejsca zamieszkania w Polsce — ostatnie miejsce
+    zamieszkania w Polsce (zd. 2 dodane art. 15 Dz.U. 2026 poz. 985)
   → Zabezpieczenie: wniosek o zawieszenie obowiązku spłat rat w toku procesu
   → Rejestr klauzul niedozwolonych: https://uokik.gov.pl
 ```

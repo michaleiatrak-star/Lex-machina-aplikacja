@@ -613,10 +613,12 @@ PUŁAPKI SPECYFICZNE DLA BUDOWNICTWA:
 
 **Pułapka B-1 — Brak pisemnego zgłoszenia podwykonawcy:**
 ```
-MECHANIZM (art. 647¹ KC — aktualne brzmienie po nowelizacji 2017):
+MECHANIZM (art. 647¹ KC — brzmienie od 2025-12-04, Dz.U. 2025 poz. 1508; stosuje się także do umów zawartych wcześniej — art. 2 tej ustawy) (KOREKTA 2026-12-16: było „aktualne brzmienie po nowelizacji 2017”; t.j. 2026/795):
   → Odpowiedzialność solidarna inwestora powstaje gdy:
-    (a) podwykonawca zgłoszony inwestorowi pisemnie PRZED przystąpieniem do robót,
-        inwestor nie złożył sprzeciwu w ciągu 30 dni (lub krócej gdy umowa skraca),
+    (a) szczegółowy przedmiot robót podwykonawcy zgłoszony inwestorowi pisemnie (przez wykonawcę lub podwykonawcę)
+        PRZED przystąpieniem do robót, a inwestor nie złożył podwykonawcy i wykonawcy sprzeciwu
+        w ciągu 30 dni od doręczenia zgłoszenia (art. 647¹ § 1¹ — umowa inwestor–GW może skrócić;
+        termin w umowach z (dalszymi) podwykonawcami nie krótszy niż w umowie inwestor–GW, § 1²),
     LUB
     (b) umowa GW z Inwestorem określa szczegółowy przedmiot robót podwykonawcy
         (art. 647¹ §2 KC)
@@ -624,7 +626,7 @@ MECHANIZM (art. 647¹ KC — aktualne brzmienie po nowelizacji 2017):
   → Inwestor odpowiada tylko do wysokości wynagrodzenia GW (art. 647¹ §3 KC)
   → Formularz sprzeciwu i zgłoszenia: wyłącznie forma pisemna!
 → ZAWSZE wymagaj pisemnego zgłoszenia podwykonawcy inwestorowi przed rozpoczęciem robót
-→ Dokumentuj brak sprzeciwu (brak odpowiedzi w 30 dniach = odpowiedzialność inwestora)
+→ Dokumentuj brak sprzeciwu (brak sprzeciwu w terminie z art. 647¹ § 1¹ KC = odpowiedzialność inwestora; termin: 30 dni od doręczenia zgłoszenia, chyba że umowa inwestora z wykonawcą zastrzega krótszy — sprawdź umowę)
 → Weryfikuj: ELI (RZĄD 1) → KC art. 647¹ (t.j. Dz.U. 2026 poz. 795)
 ```
 

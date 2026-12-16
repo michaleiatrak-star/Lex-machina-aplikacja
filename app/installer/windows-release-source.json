@@ -238,7 +238,7 @@
       "transport": "LLAMA_CPP_MCP_STDIO",
       "mediation": "DIRECT_LLAMA_SERVER_NO_LEX_TOOL_BROKER",
       "sourceRoot": "runtime/corpus",
-      "skillCount": 32,
+      "skillCount": 33,
       "requiredRouter": "prawny-router-v3",
       "polishBaseline": [
         "prawny-router-v3",

@@ -1,10 +1,10 @@
 # mod-KP-art943-mobbing-dyskryminacja
 
-**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — nowe art. 94³, 94³ᵃ, 18³d: definicja mobbingu, zadośćuczynienie, regulamin antymobbingowy; t.j. zawiera już oba brzmienia z odnośnikami).
-**Akt:** KPC — t.j. Dz.U. 2026 poz. 468 (zm. po t.j., w mocy: 2026/473, 2026/830 od 2026-07-08; 2026/1003 od 2026-10-28; 2026/1046 od 2026-11-05 — art. 47 § 2 pkt 1 lit. d, 461 § 1¹, 477⁶ᵃ; 2026/1296 od 2026-11-06).
+**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³ᵃ, 18³ᵈ, 18³ᵉ, 18³ᶠ (dodany), 18³ᵍ (dodany), 94, 94³, 94³ᵃ (dodany), 104¹: definicja mobbingu, zadośćuczynienie, regulamin antymobbingowy; t.j. zawiera już oba brzmienia z odnośnikami).
+**Akt:** KPC — t.j. Dz.U. 2026 poz. 468 (zm. po t.j.: 2026/473 od 2026-07-08 — art. 63¹, 63², 398², 460, 461, 465, 476, 477¹ᶜ–477¹ᵈ (dodane), 477⁷ᵇ–477⁷ʲ (dodane), 755⁶ (dodany); 2026/830 od 2026-07-08 — art. 4¹; 2026/1003 od 2026-10-28 — dział IVfa, art. 479⁸⁸ᵃ–479⁸⁸ʲ (dodane); 2026/1046 od 2026-11-05 — art. 47 § 2 pkt 1 lit. d, 461 § 1¹, 477⁶ᵃ (dodany); 2026/1296 od 2026-11-06 — art. 17; przyszła: 2026/1608 [OD 2027-01-03: 2026/1608] — art. 477¹⁴ § 2¹ (nowe brzmienie), § 2²–2³ (dod.) — nie dotyczy przepisów powołanych w module).
 **Akt:** KSCU (ustawa o kosztach sądowych w sprawach cywilnych) — t.j. Dz.U. 2025 poz. 1228 (zm. 2026/473 od 2026-07-08 — art. 35 ust. 2, 36a, 96 ust. 1 pkt 8; 2026/1003 od 2026-10-28 — art. 3, 32; 2026/346 [OD 2028-09-30: 2026/346] — art. 52, 53, 55; art. 35 ust. 1 i 96 ust. 1 pkt 4 bez zmian).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1; ⛔ moduł opierał się na brzmieniu art. 94³ sprzed 2026-11-05: „uporczywe i długotrwałe”, pięć łącznych przesłanek, zadośćuczynienie tylko przy rozstroju zdrowia, odszkodowanie przy rozwiązaniu umowy — zastąpione brzmieniem nadanym przez 2026/1046; przejściowe: art. 3 noweli — nowe przepisy także do nękania rozpoczętego przed 2026-11-05 i trwającego po tej dacie; art. 5 — postępowania wszczęte wcześniej: KPC w dotychczasowym brzmieniu).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (nowelizacje po t.j.; W-1: 2026-11-14; W-1; ⛔ moduł opierał się na brzmieniu art. 94³ sprzed 2026-11-05: „uporczywe i długotrwałe”, pięć łącznych przesłanek, zadośćuczynienie tylko przy rozstroju zdrowia, odszkodowanie przy rozwiązaniu umowy — zastąpione brzmieniem nadanym przez 2026/1046; przejściowe: art. 3 noweli — nowe przepisy także do nękania rozpoczętego przed 2026-11-05 i trwającego po tej dacie; art. 5 — postępowania wszczęte wcześniej: KPC w dotychczasowym brzmieniu).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 **Data weryfikacji online:** 2026-06-05
 **ZASADA:** Każde brzmienie przepisu przed powołaniem → isap.sejm.gov.pl
 **Uwaga:** Mobbing jest uregulowany w KP — ale jako roszczenie majątkowe trafia do DR-02 (prawo cywilne). Prawo pracy → DR-04.
@@ -206,4 +206,4 @@ Przedawnienie:
 |---|---|
 | Mobbing + wypowiedzenie w tym samym czasie | `dr-04` → `mod-KP-prawo-pracy` (termin 21 dni!) |
 | Skarga do PIP | `dr-04` → `mod-ustawa-PIP-inspekcja-pracy` |
-| Projekt nowelizacji KP (UD183) | `dr-04` → `mod-KP-prawo-pracy` → Aneks A |
+| Nowelizacja KP Dz.U. 2026 poz. 1046 (dawny projekt UD183), w życie 5.11.2026 | `dr-04` → `mod-KP-mobbing-dyskryminacja` (KOREKTA 2026-12-16: było „Projekt nowelizacji KP (UD183) → mod-KP-prawo-pracy → Aneks A”) |

@@ -52,8 +52,8 @@ $skillCount = @(
   Get-ChildItem -LiteralPath $skillsRoot -Directory |
     Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") -PathType Leaf }
 ).Count
-if ($skillCount -ne 32) {
-  throw "LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=32:actual=$skillCount"
+if ($skillCount -ne 33) {
+  throw "LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=33:actual=$skillCount"
 }
 if (-not (Test-Path -LiteralPath $sourceTemplate -PathType Leaf)) {
   throw "LLAMA_NATIVE_WEB_TEMPLATE_SOURCE_MISSING:$sourceTemplate"
@@ -158,7 +158,7 @@ Dla pytań wymagających faktów z internetu, aktualności, źródeł, wskazania
 LEX_LEGAL_SKILLS_AUTO_POLICY_V1
 13. Każde pytanie prawne uruchamia tryb AUTO skilli: zanim odpowiesz merytorycznie, wykonaj rzeczywiste wywołanie legal_auto_route z pełnym pytaniem użytkownika.
 14. Następnie wykonaj legal_skill_read dla wszystkich MANDATORY_SKILLS oraz wszystkich relewantnych SELECTED_SKILLS zwróconych przez router. Jeśli skill wskazuje wymagany plik references/workflows/shared, odczytaj go również przez legal_skill_read.
-15. Dostępny katalog ma dokładnie 32 skille prawne. Nie udawaj wczytania skilla i nie rekonstruuj jego treści z pamięci.
+15. Dostępny katalog ma dokładnie 33 skille prawne. Nie udawaj wczytania skilla i nie rekonstruuj jego treści z pamięci.
 16. Dla prawa polskiego obowiązkowo użyj prawny-router-v3, prawo-polskie-v2, shared oraz właściwego modułu DR wskazanego przez legal_auto_route.
 17. Dla prawa zagranicznego użyj prawny-router-v3 i odpowiednich skilli dziedzinowych; prawo-polskie-v2 dodawaj tylko gdy sprawa obejmuje również prawo polskie.
 18. Po routingu nadal obowiązuje weryfikacja internetowa: treść przepisów, status aktu, Dz.U., daty, progi, kwoty i sygnatury sprawdzaj przez web_research/web_fetch w tej samej turze.

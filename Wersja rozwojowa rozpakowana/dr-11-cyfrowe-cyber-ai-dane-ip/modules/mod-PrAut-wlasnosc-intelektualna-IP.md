@@ -1,9 +1,9 @@
 # mod-PrAut-wlasnosc-intelektualna-IP
 
-**Akt:** PrAut (ustawa o prawie autorskim i prawach pokrewnych) — t.j. Dz.U. 2025 poz. 24 (zm. po t.j.: 2026/1296 od 2026-11-06 — art. 22; 2026/1477 od 2026-11-10 — art. 5, 35, 127).
+**Akt:** PrAut (ustawa o prawie autorskim i prawach pokrewnych) — t.j. Dz.U. 2025 poz. 24 (zm. po t.j.: 2026/1296 od 2026-11-06 — art. 22¹ ust. 3; 2026/1477 od 2026-11-10 — art. 35¹, 127² (dodany)).
 **Akt:** PWP (Prawo własności przemysłowej) — t.j. Dz.U. 2023 poz. 1170 (zm. po t.j.: 2026/1296 od 2026-11-06 — art. 296).
-**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795 (przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 860 § 3 (dodany), art. 860 § 4 (dodany)).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Kod tworzony z udziałem AI** (autorstwo, test wkładu twórczego, klauzule, dowody): `JUR:umowy-j9a-kod-ai`.
@@ -71,12 +71,12 @@ Twarde reguły wejścia:
      nieważnością ani bezskutecznością, napisz, że pól nieznanych umowa nie obejmuje.
    ✅ [VER: ELI DU/2025/24 (PA t.j.), art. 41 ust. 2–4; DU/2026/795 (KC t.j.), art. 65 — odczyt 2026-10-31, RZĄD 1]
 3. Kontroluj formę wymaganą ustawą dla danego rodzaju czynności.
-4. Aktualny tekst ustawy zawiera obowiązki dotyczące godziwego i odpowiedniego wynagrodzenia oraz mechanizmy korekty niewspółmiernie niskiego wynagrodzenia; przed zastosowaniem konkretnego roszczenia pobierz aktualne brzmienie właściwych artykułów z ELI.
-5. Przy długotrwałej eksploatacji kontroluj ustawowe obowiązki informacyjne nabywcy/licencjobiorcy wobec twórcy, jeżeli znajdują zastosowanie.
+4. Aktualny tekst ustawy zawiera obowiązki dotyczące godziwego i odpowiedniego wynagrodzenia oraz mechanizmy korekty niewspółmiernie niskiego wynagrodzenia; przed zastosowaniem konkretnego roszczenia pobierz aktualne brzmienie właściwych artykułów z ELI. Kwalifikatory (brzmienie od 20.09.2024, wdrożenie dyrektywy DSM — 2024/1254; w t.j. 2025/24): art. 43 ust. 2 (wynagrodzenie godziwe i odpowiednie), ust. 3 (domniemanie dla wynagrodzenia proporcjonalnego), art. 44 (podwyższenie przez sąd), art. 57 (odstąpienie/wypowiedzenie przy braku rozpowszechnienia), art. 66 ust. 1 (licencja — 5 lat, terytorium siedziby licencjobiorcy). (KOREKTA 2026-12-16: brak wskazania jednostek po reformie DSM)
+5. Przy długotrwałej eksploatacji kontroluj ustawowe obowiązki informacyjne nabywcy/licencjobiorcy wobec twórcy, jeżeli znajdują zastosowanie — art. 47 i 47¹ (informacja nie rzadziej niż raz w roku, nie częściej niż raz na kwartał; wyłączenia w art. 47¹ ust. 4–6); wynagrodzenia za udostępnianie online — art. 21⁴, art. 70 ust. 2¹ pkt 5, art. 86¹ (2024/1254).
 
 ## Dozwolony użytek
 
-Nie stosuj ogólnej etykiety „fair use”. W prawie polskim ustal konkretną podstawę ustawową dozwolonego użytku, jej przesłanki, zakres korzystania, obowiązek oznaczenia autorstwa/źródła oraz test z art. 35. Cytat, edukacja, biblioteki, parodia, eksploracja tekstów i danych lub inne wyjątki mają odrębne warunki.
+Nie stosuj ogólnej etykiety „fair use”. W prawie polskim ustal konkretną podstawę ustawową dozwolonego użytku, jej przesłanki, zakres korzystania, obowiązek oznaczenia autorstwa/źródła oraz test z art. 35. Cytat, edukacja, biblioteki, parodia, eksploracja tekstów i danych lub inne wyjątki mają odrębne warunki. Eksploracja tekstów i danych (od 20.09.2024, 2024/1254): art. 26² (instytucje dziedzictwa i nauki, cel badawczy niekomercyjny), art. 26³ (każdy — chyba że uprawniony zastrzegł inaczej; zastrzeżenie dla treści online w formacie do odczytu maszynowego). Platformy udostępniania treści (art. 17 DSM) — art. 22¹–22⁸; od 6.11.2026 art. 6 DSA nie stosuje się do publicznego udostępniania z art. 22¹ (art. 22¹ ust. 3, 2026/1296). (KOREKTA 2026-12-16: brak jednostek)
 
 ## Programy komputerowe
 

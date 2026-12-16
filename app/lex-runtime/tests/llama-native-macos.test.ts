@@ -12,7 +12,7 @@ afterEach(() => {
   if (dir) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-function runtimeRoot(skills = 32): string {
+function runtimeRoot(skills = 33): string {
   const root = path.join(dir, "runtime");
   fs.mkdirSync(path.join(root, "bootstrap"), { recursive: true });
   for (const file of [
@@ -65,11 +65,11 @@ describe("standalone llama.cpp server with tools on macOS", () => {
     expect(spawnSync("bash", ["-n", result.launcher]).status).toBe(0);
   });
 
-  it("refuses a corpus without the 32 legal skills", () => {
+  it("refuses a corpus without the 33 legal skills", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-native-mac-"));
     expect(() =>
       writeNativeAgentMacos({ runtimeRoot: runtimeRoot(5), localRoot: path.join(dir, "ai"), python: process.execPath, node: process.execPath, modelsRoot: dir })
-    ).toThrow(/LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=32:actual=5/u);
+    ).toThrow(/LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=33:actual=5/u);
   });
 
   it("the policy file is the Windows configurator's text", () => {

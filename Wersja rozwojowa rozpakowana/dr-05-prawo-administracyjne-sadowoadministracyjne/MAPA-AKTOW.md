@@ -19,7 +19,7 @@ Mapa runtime zawiera wyłącznie bieżące przypisanie **akt → moduł**. Histo
 | Ustawa o dostępie do informacji publicznej (UDIP) | Dz.U. 2022 poz. 902 t.j. ze zm. | `mod-UDIP-dostep-informacji-publicznej` | ✅ aktywny |
 | Ustawa o otwartych danych i ponownym wykorzystywaniu informacji sektora publicznego | Dz.U. 2023 poz. 1524 t.j. ze zm. | `mod-UDIP-dostep-informacji-publicznej` | ✅ aktywny |
 | Ustawa o cudzoziemcach | Dz.U. 2025 poz. 1079 t.j. ze zm. | `mod-ustawa-cudzoziemcy` | ✅ aktywny; fresh gate |
-| Ustawa o warunkach dopuszczalności powierzania pracy cudzoziemcom | Dz.U. 2025 poz. 621 ze zm. | `mod-ustawa-cudzoziemcy-zatrudnianie` | ✅ aktywny; fresh gate |
+| Ustawa o warunkach dopuszczalności powierzania pracy cudzoziemcom | Dz.U. 2026 poz. 1603 t.j. (akt pierwotny Dz.U. 2025 poz. 621; ELI 2026-12-16) | `mod-ustawa-cudzoziemcy-zatrudnianie` | ✅ aktywny; fresh gate |
 | Ustawa o udzielaniu cudzoziemcom ochrony na terytorium RP | Dz.U. 2026 poz. 862 t.j. ze zm. | `mod-ustawa-cudzoziemcy` | ✅ aktywny; fresh gate |
 | Reżim ochrony czasowej obywateli Ukrainy po zmianach z 2026 r. | ustawy właściwe dla ochrony cudzoziemców i pracy cudzoziemców; temporalność sprawdzana na dzień zdarzenia | `mod-ustawa-cudzoziemcy` + `mod-ustawa-cudzoziemcy-zatrudnianie` | ✅ routing aktualny; fresh gate |
 | Ustawa o skardze na naruszenie prawa strony do rozpoznania sprawy bez nieuzasadnionej zwłoki | Dz.U. 2023 poz. 1725 t.j. | `mod-ustawa-skargi-przewleklosc-dostep-sadu` + DR-01 `mod-przewleklosc-current-state-COV.md` | 🟢 B+/COV |
@@ -49,3 +49,29 @@ Mapa runtime zawiera wyłącznie bieżące przypisanie **akt → moduł**. Histo
 - każdy fizyczny moduł DR-05 pozostaje jawnie rejestrowany w tej mapie zgodnie z `check_rejestracja_modulow.py`;
 - przy cudzoziemcach, ochronie czasowej i aktach często nowelizowanych obowiązuje fresh gate do ELI/ISAP przed użyciem konkretnego przepisu, terminu lub statusu temporalnego;
 - status `COV` oznacza udokumentowaną mapę struktury i routingu, nie kompletność artykuł-po-artykule (`FULL`).
+
+<!-- migawka:start -->
+## Migawka stanu prawnego
+
+**Zamknięcie stanu:** 2026-12-16 — teksty jednolite i nowelizacje po nich według ELI na ten dzień (`audyt-systemu-v4/scripts/migawka_stanu.py --zamknij`, METODYKA-MODULY-DR W-8). Następne sprawdzenie bada akty ogłoszone po 2026-12-16 (`--od-migawki`). „Otwarte” = nowelizacja nieodnotowana w nagłówku co najmniej jednego modułu — do wdrożenia (W-2…W-6), nie stan pozytywny.
+
+| Akt — t.j. albo akt pierwotny (ELI) | Nowelizacje po t.j. / po ogłoszeniu znane w migawce | Otwarte w modułach | Moduły |
+|---|---|---|---|
+| DU/1996/497 | — (+2 ogłoszonych przed 2023 r.) | — | 1 |
+| DU/2002/1271 | — (+13 ogłoszonych przed 2023 r.) | — | 1 |
+| DU/2018/570 | — | — | 1 |
+| DU/2022/902 | DU/2025/1844 (od 2026-07-01) | — | 1 |
+| DU/2023/292 | — | — | 1 |
+| DU/2024/928 | — | — | 1 |
+| DU/2024/1264 | — | — | 1 |
+| DU/2024/1411 | — | — | 1 |
+| DU/2024/1688 | DU/2025/1794 (od 2025-12-18) | — | 1 |
+| DU/2025/428 | — | — | 1 |
+| DU/2025/621 | akt bazowy — t.j. DU/2026/1603 | — | 1 |
+| DU/2025/1158 | — | — | 1 |
+| DU/2025/1691 | — | — | 27 |
+| DU/2026/143 | DU/2026/846 (od 2026-06-26) | — | 24 |
+| DU/2026/760 | — | — | 1 |
+| DU/2026/1311 | — | — | 3 |
+| DU/2026/1603 | — | — | 1 |
+<!-- migawka:koniec -->

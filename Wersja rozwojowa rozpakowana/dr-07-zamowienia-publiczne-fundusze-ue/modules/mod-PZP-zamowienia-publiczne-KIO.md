@@ -1,13 +1,13 @@
 # mod-PZP-zamowienia-publiczne-KIO
 
-**Akt:** PZP (Prawo zamówień publicznych) — t.j. Dz.U. 2026 poz. 793 (zm. po t.j.: 2026/1347 [OD 2026-12-01: 2026/1347] — art. 214, 364).
+**Akt:** PZP (Prawo zamówień publicznych) — t.j. Dz.U. 2026 poz. 793 (zm. po t.j.: 2026/1347 od 2026-12-01 — art. 214, 364; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 11).
 **Akt:** UCW (ustawa o certyfikacji wykonawców zamówień publicznych) — akt pierwotny, bez t.j.: Dz.U. 2025 poz. 1235.
 **Akt:** UNDFP (ustawa o odpowiedzialności za naruszenie dyscypliny finansów publicznych) — t.j. Dz.U. 2025 poz. 1484.
-**Akt:** UPSPP (ustawa o postępowaniu w sprawach dotyczących pomocy publicznej) — t.j. Dz.U. 2026 poz. 500.
-**Akt:** KPC (Kodeks postępowania cywilnego) — t.j. Dz.U. 2026 poz. 468 (zm. po t.j.: 2026/473 od 2026-07-08 — art. 460, 461, 465, 476, 631, 632, 3982, 4771b, 4771c, 4771d, 4777a, 7555, 7556; 2026/830 od 2026-07-08 — art. 4; 2026/1003 od 2026-10-28 — zakres: tekst nowelizacji w ELI; 2026/1046 od 2026-11-05 — art. 1, 2, 47, 94, 461, 477; 2026/1296 od 2026-11-06 — art. 17).
-**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** UPSPP (ustawa o postępowaniu w sprawach dotyczących pomocy publicznej) — t.j. Dz.U. 2026 poz. 500 (zm. po t.j.: 2026/1605 [OD 2026-12-18: 2026/1605] — art. 2, 39a–39e (dodane); 2026/1605 [OD 2028-01-01: 2026/1605] — art. 37).
+**Akt:** KPC (Kodeks postępowania cywilnego) — t.j. Dz.U. 2026 poz. 468 (zm. po t.j.: 2026/473 od 2026-07-08 — art. 63¹, 63², 398², 460, 461, 465, 476, 477¹ᶜ–477¹ᵈ (dodane), 477⁷ᵇ–477⁷ʲ (dodane), 755⁶ (dodany); 2026/830 od 2026-07-08 — art. 4¹; 2026/1003 od 2026-10-28 — dział IVfa, art. 479⁸⁸ᵃ–479⁸⁸ʲ; 2026/1046 od 2026-11-05 — art. 47, 461, 477⁶ᵃ (dodany); 2026/1296 od 2026-11-06 — art. 17; 2026/1608 [OD 2027-01-03: 2026/1608] — art. 477¹⁴).
+**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795 (przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 860 § 3 (dodany), art. 860 § 4 (dodany)).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
 **Źródło weryfikacji:** PZP — Dz.U. 2026 poz. 793 t.j. (obwieszczenie Marszałka Sejmu z 27.05.2026, publ. 16.06.2026) | Progi UE 2026–2027: M.P. 2025 poz. 1247 / UZP | Wpisy KIO: Dz.U. 2020 poz. 2437, § 2; art. 517–519 PZP — re-ver 2026-08-28
@@ -21,9 +21,9 @@
 | Zmiana | Status | Podstawa |
 |---|---|---|
 | **Nowy próg krajowy: 170 000 zł** (poprzednio 130 000 zł) | **OBOWIĄZUJE od 01.01.2026** | Dz.U. 2025 poz. 1173 |
-| **Zdalne rozprawy KIO** | **OBOWIĄZUJE od 13.03.2026** — złóż wniosek | Dz.U. 2025 poz. 769 |
+| **Zdalne rozprawy KIO** + zmiany postępowania odwoławczego (art. 507, 508a, 511 ust. 1a, 521, 524, 525, 535, 544) | **OBOWIĄZUJE od 13.03.2026** — zdalną rozprawę zarządza Prezes Izby (art. 544 ust. 3a) (KOREKTA 2026-12-16: było „złóż wniosek”; t.j. 2026/793); do odwołań w postępowaniach wszczętych przed 13.03.2026 — przepisy dotychczasowe (art. 44 ustawy 2025/769) | Dz.U. 2025 poz. 769 |
 | **Certyfikacja wykonawców** | **OBOWIĄZUJE od 12.07.2026** — nowa ustawa | Dz.U. 2025 poz. 1235 |
-| **Zm. PZP + ustawa koncesyjna** | **OBOWIĄZUJE** | Dz.U. 2025 poz. 1165 |
+| **Zm. PZP + ustawa koncesyjna** — wykonawcy z państw trzecich niebędących stronami GPA/umów UE: art. 16a–16b, odrzucenie oferty art. 226 ust. 1 pkt 5a (wniosku art. 146 ust. 1 pkt 4a), brak środków ochrony prawnej art. 505 ust. 1a | **OBOWIĄZUJE od 09.09.2025**; przejściowe art. 3–4 ustawy 2025/1165 (art. 16a i odrzucenie z pkt 5a także w postępowaniach w toku) | Dz.U. 2025 poz. 1165 |
 | **Progi UE 2026–2027 (kurs EUR: 4,31 zł)** | **OBOWIĄZUJĄ od 01.01.2026** | M.P. 2025 poz. 1247 |
 | **Nowe przesłanki odrzucenia oferty ICT (art. 226 ust. 1 pkt 17/19)** | **OBOWIĄZUJE od 03.04.2026** — dotyczy też postępowań w toku | Dz.U. 2026 poz. 252 (zm. ustawy o KSC) |
 
@@ -311,7 +311,15 @@ PLATFORMA: e-Zamówienia (ezamowienia.gov.pl)
   → Wymagany kwalifikowany podpis elektroniczny lub ePUAP
 
 ZDALNE ROZPRAWY (od 13.03.2026 — Dz.U. 2025 poz. 769):
-  → Możliwe na wniosek strony — złóż wniosek razem z odwołaniem lub przed rozprawą
+  → Zarządza Prezes Izby przy wyznaczaniu terminu rozpoznania odwołania (art. 544 ust. 3a);
+    przesłanki i przebieg — art. 508a; pisma na zdalnej rozprawie w postaci elektronicznej
+    (art. 508 ust. 4); odmowa udziału osoby — art. 549 ust. 5–6. Strona może jedynie
+    zasugerować tę formę — ustawa nie przewiduje wniosku strony.
+    (KOREKTA 2026-12-16: było „Możliwe na wniosek strony — złóż wniosek razem z odwołaniem
+    lub przed rozprawą”; t.j. 2026/793)
+  → Intertemporalnie (art. 44 ustawy 2025/769): do odwołań dotyczących postępowań wszczętych
+    (konkursów rozpoczętych) przed 13.03.2026 — przepisy dotychczasowe, z wyjątkiem odwołań
+    na zaniechanie przeprowadzenia postępowania/konkursu (ust. 3).
 
 TERMIN ROZPOZNANIA przez KIO:
   15 dni od doręczenia odwołania Prezesowi KIO (termin instrukcyjny — art. 544 ust. 1 PZP);

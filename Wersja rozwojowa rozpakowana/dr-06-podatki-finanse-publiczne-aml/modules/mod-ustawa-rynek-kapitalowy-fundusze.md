@@ -1,10 +1,10 @@
 # mod-ustawa-rynek-kapitalowy-fundusze
 
-**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-10-01 — art. 11j, 12, 14b, 17, 17a, 18c, 21, 23v, 52, 59, 60, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg).
+**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-06-26 — art. 60; 2026/846 od 2026-10-01 — art. 12, 14b, 17, 17a, 18c, 21, 52, 59, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77, 78, 79, 80, 81, 81b, 86a, 86b, 86c, 86d (uchylony), 86da, 86e, 86f, 86g, 86h, 86i, 86ia (uchylony), 86j, 86k–86m (uchylone), 86n, 86na, 86o, 117ba, 119m, 119zzl, 133, 138a, 138c, 138d, 144, 144b, 145, 148, 151, 153, 154a, 165, 199b (dodany), 210, 213, 228, 274, 293, 294, 295c, 296, 297, 297b, 297d, 297e, 298, 299, 299a, 299aa (dodany), 299b, 299c, 299d, 299e, 299k (dodany), 306h; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 299; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg; przyszłe ujęte w t.j.: 2025/1669 [OD 2027-04-02: 2025/1669] — art. 297e § 1 pkt 8, art. 297e § 1 pkt 9 (dodany)).
 **Akt:** AML (ustawa o przeciwdziałaniu praniu pieniędzy oraz finansowaniu terroryzmu) — t.j. Dz.U. 2025 poz. 644 (zm. po t.j.: 2025/1669 od 2026-06-30 — art. 72; 2026/875 [OD 2027-01-01: 2026/875] — art. 129f, 129h; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 2, 89).
-**Akt:** UKAS (ustawa o Krajowej Administracji Skarbowej) — t.j. Dz.U. 2026 poz. 1492.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** UKAS (ustawa o Krajowej Administracji Skarbowej) — t.j. Dz.U. 2026 poz. 1492 (zm. po t.j.: 2026/1669 [OD 2026-12-26: 2026/1669] — art. 48, 48b; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 2, 14; 2026/1509 [OD 2029-07-01: 2026/1509] — art. 62, 84; przyszłe ujęte w t.j.: 2026/1098 [OD 2027-01-01: 2026/1098] — art. 35b ust. 6 pkt 5, art. 35b ust. 6 pkt 6–8 (dodane), art. 35ca–35cc (dodane)).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
 **Źródło weryfikacji:** Fundusze inwestycyjne — **Dz.U. 2026 poz. 60 t.j.** ✅ [VER] RZĄD 1 2026-09-10l (⛔ KROK 2C: 2 nowelizacje po tekście jednolitym; poprzednio 2024/1034 — wygaśnięcie aktu) | Obrót instrumentami — **Dz.U. 2024 poz. 722 t.j.** ✅ [VER] RZĄD 1 2026-09-10l (⛔ KROK 2C: **11** nowelizacji po tekście jednolitym; poprzednio 2023/646 — wygaśnięcie aktu) | Oferta publiczna — Dz.U. 2025 poz. 592 t.j. ze zm. | Obligacje — **Dz.U. 2025 poz. 1667 t.j.** — RZĄD 1 ELI VER 2026-08-28 (zastępuje Dz.U. 2024 poz. 708 i dawny błędny wpis 2022.2218)
@@ -22,7 +22,7 @@ Fundusze inwestycyjne (FIO, SFIO, FIZ, ASI), TFI, rynek kapitałowy (GPW, Cataly
 
 | Akt | Dz.U. | Uwaga |
 |---|---|---|
-| Ustawa o funduszach inwestycyjnych | Dz.U. 2026 poz. 60 t.j. ze zm. | AIFMD II — implementacja 2024 |
+| Ustawa o funduszach inwestycyjnych | Dz.U. 2026 poz. 1665 t.j. ze zm. | AIFMD II — implementacja 2024 |
 | Ustawa o obrocie instrumentami finansowymi | Dz.U. 2024 poz. 722 t.j. ze zm. — weryfikuj | MiFID II |
 | Ustawa o ofercie publicznej | Dz.U. 2025 poz. 592 t.j. ze zm. — weryfikuj | Rozp. Prospektowy UE 2017/1129 |
 | Ustawa o obligacjach | Dz.U. 2025 poz. 1667 t.j. ze zm. (POPRAWKA 2026-07-02g) | zastępuje nieaktualny 2022.2218 |

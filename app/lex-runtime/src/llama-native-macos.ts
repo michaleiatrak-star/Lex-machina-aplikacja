@@ -49,7 +49,7 @@ export function writeNativeAgentMacos(options: NativeAgentMacosOptions): { launc
   const skills = fs
     .readdirSync(skillsRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(skillsRoot, entry.name, "SKILL.md"))).length;
-  if (skills !== 32) throw new Error(`LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=32:actual=${skills}`);
+  if (skills !== 33) throw new Error(`LLAMA_NATIVE_LEGAL_SKILL_COUNT_INVALID:expected=33:actual=${skills}`);
 
   const root = path.resolve(options.localRoot);
   const mcpRoot = path.join(root, "mcp");

@@ -2,7 +2,7 @@
 
 **Akt:** KPA — t.j. Dz.U. 2025 poz. 1691 (stan 2025-11-03).
 **Akt:** PPSA — t.j. Dz.U. 2026 poz. 143 (zm. 2025/1882 od 2026-03-01 — art. 1, 2, 175; 2026/846 od 2026-06-26 — art. 53 § 1, 264 § 2; 2023/1860 [OD 2029-10-01: 2023/1860] — art. 66 (doręczenia)).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy i progi porównane z t.j.).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy i progi porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Wersja:** 1.0.0 | **Dodano:** 2026-08-13 (NAPRAWA — F-64, priorytet
@@ -112,11 +112,17 @@ naturalny, najczęściej używany krok po niekorzystnym wyroku WSA
 
 ⭐⭐⭐ ART. 175 — PRZYMUS ADWOKACKO-RADCOWSKI (⭐ BEZWZGLĘDNY wymóg
   formalny, częsty powód odrzucenia): skargę kasacyjną MUSI sporządzić
-  I wnieść ADWOKAT, RADCA PRAWNY, LUB — w zakresie przewidzianym w
-  odrębnych ustawach — DORADCA PODATKOWY (sprawy podatkowe, ⚠️ NIE
-  sprawy CELNE mimo związku z prawem podatkowym — orzecznictwo
-  wyraźnie WYKLUCZA doradcę podatkowego z cła) LUB RZECZNIK PATENTOWY
-  (sprawy własności przemysłowej). WYJĄTEK: sędziowie/prokuratorzy/
+  I wnieść ADWOKAT, RADCA PRAWNY, LUB DORADCA PODATKOWY — art. 175 § 3
+  pkt 1 w brzmieniu od 1.03.2026 (Dz.U. 2025 poz. 1882): w sprawach
+  obowiązków z art. 2 ust. 1 pkt 1 i 3a ustawy o doradztwie podatkowym,
+  tj. podatkowych i CELNYCH, opłat objętych Ordynacją podatkową,
+  egzekucji administracyjnej z nimi związanej oraz obowiązków
+  informacyjnych/sprawozdawczych/raportowania (do 28.02.2026: "obowiązków
+  podatkowych i celnych oraz egzekucji administracyjnej") — LUB RZECZNIK
+  PATENTOWY (sprawy własności przemysłowej). (KOREKTA 2026-12-16: było
+  „sprawy podatkowe, ⚠️ NIE sprawy CELNE … orzecznictwo wyraźnie
+  WYKLUCZA doradcę podatkowego z cła”; t.j. 2026/143 z przyp. 56–57)
+  WYJĄTEK: sędziowie/prokuratorzy/
   notariusze/profesorowie i doktorzy habilitowani nauk prawnych MOGĄ
   być pełnomocnikiem, ale TYLKO gdy spełniają też wymogi ogólne z art.
   35 PPSA (⭐ wyjątek NIE podlega wykładni rozszerzającej — nie
@@ -309,7 +315,11 @@ minimum Rząd 1 + Rząd 2B zgodne przed oznaczeniem jako zweryfikowane.
   zażalenie, skarga o wznowienie postępowania (katalog ZAMKNIĘTY,
   art. 230 §2). ⭐ Zwrot CAŁEGO wpisu z urzędu (art. 232 §1): przy
   piśmie ODRZUCONYM lub COFNIĘTYM do dnia rozpoczęcia rozprawy, oraz
-  przy UWZGLĘDNIONYM zażaleniu na postanowienie o ukaraniu grzywną.
+  przy UWZGLĘDNIONYM zażaleniu na (każde) postanowienie — art. 232 § 1
+  pkt 2 w brzmieniu od 5.11.2025 (Dz.U. 2025 poz. 1427; stosuje się do
+  zażaleń uwzględnionych od tej daty także w sprawach w toku — art. 2
+  tej ustawy) (KOREKTA 2026-12-16: było „zażaleniu na postanowienie o
+  ukaraniu grzywną”; t.j. 2026/143).
   Wysokość i szczegółowe zasady poboru — w drodze ROZPORZĄDZENIA Rady
   Ministrów (art. 233, delegacja ustawowa) — ⚠️ konkretne stawki
   procentowe/kwotowe POZA zakresem tej sesji, punkt startowy do

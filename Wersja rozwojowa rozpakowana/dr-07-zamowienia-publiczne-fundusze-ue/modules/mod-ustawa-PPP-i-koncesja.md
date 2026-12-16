@@ -1,10 +1,10 @@
 # mod-ustawa-PPP-i-koncesja
 
-**Akt:** PZP (Prawo zamówień publicznych) — t.j. Dz.U. 2026 poz. 793 (zm. po t.j.: 2026/1347 [OD 2026-12-01: 2026/1347] — art. 214, 364).
+**Akt:** PZP (Prawo zamówień publicznych) — t.j. Dz.U. 2026 poz. 793 (zm. po t.j.: 2026/1347 od 2026-12-01 — art. 214, 364; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 11).
 **Akt:** UKonc (ustawa o umowie koncesji na roboty budowlane lub usługi) — t.j. Dz.U. 2025 poz. 1688.
 **Akt:** PPP (ustawa o partnerstwie publiczno-prywatnym) — t.j. Dz.U. 2023 poz. 1637 (zm. po t.j.: 2026/426 od 2026-04-14 — art. 7).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
 **Źródło weryfikacji:** PPP — t.j. Dz.U. 2023 poz. 1637 ze zm. | Koncesja — t.j. Dz.U. 2025 poz. 1688 (ELI 2026-12-03; „PPP 2023 poz. 1688” to ustawa o planowaniu przestrzennym, a koncesja 2023 poz. 140 to wygasły t.j. — poprawione, zgł. #168)
@@ -77,4 +77,4 @@ Zastosowanie: parkingi P&R, autostrady, stadiony, sieci wod-kan z opłatami,
 
 **Powiązania:** `mod-PZP-zamowienia-publiczne-KIO` | `analizator-umow-v1` | `dr-08` (JST jako strona PPP)
 
-**Źródła:** https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20231688 | https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20230000140
+**Źródła:** https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20230001637 (PPP, t.j.) | https://isap.sejm.gov.pl/isap.nsf/DocDetails.xsp?id=WDU20250001688 (koncesja, t.j.) (KOREKTA 2026-12-16: było WDU20231688 — ustawa planistyczna — i WDU20230000140 — wygasły t.j.)

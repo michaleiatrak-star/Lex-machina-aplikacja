@@ -2,7 +2,7 @@
 
 **Akt:** KPA — t.j. Dz.U. 2025 poz. 1691 (stan 2025-11-03).
 **Akt:** PPSA — t.j. Dz.U. 2026 poz. 143 (zm. 2025/1882 od 2026-03-01 — art. 1, 2, 175; 2026/846 od 2026-06-26 — art. 53 § 1, 264 § 2; 2023/1860 [OD 2029-10-01: 2023/1860] — art. 66 (doręczenia)).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy i progi porównane z t.j.).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy i progi porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 > ⚠️ TEN moduł jest CZĘŚCIĄ RODZINY plików KPA, PODZIELONEJ
@@ -124,8 +124,11 @@ opisany (sekcja "TERMINY" wyżej), BEZ samej materialnej procedury
   → JEŻELI WSZYSTKIE strony postępowania WNIOSŁY odwołanie, A
     organ, KTÓRY wydał decyzję, UZNA, że ZASŁUGUJE ono W CAŁOŚCI
     na UWZGLĘDNIENIE — MOŻE wydać NOWĄ decyzję, W której UCHYLI
-    lub ZMIENI zaskarżoną decyzję — BEZ przekazywania SPRAWY
-    organowi wyższej INSTANCJI
+    zaskarżoną decyzję w całości albo w części i w tym zakresie
+    ORZEKA co do istoty, ALBO uchyli ją i UMORZY postępowanie w
+    całości albo w części (art. 132 § 1 w brzmieniu od 13.07.2025 —
+    Dz.U. 2025 poz. 769; KOREKTA 2026-12-16: było „UCHYLI lub
+    ZMIENI”) — BEZ przekazywania SPRAWY organowi wyższej INSTANCJI
   → TA SAMA zasada, GDY odwołanie WNIOSŁA tylko JEDNA ze stron,
     ale POZOSTAŁE strony WYRAZIŁY zgodę na UCHYLENIE/zmianę
   → ⭐⭐⭐ WAŻNE ograniczenie: uprawnienie TO NIE przysługuje
@@ -172,6 +175,18 @@ opisany (sekcja "TERMINY" wyżej), BEZ samej materialnej procedury
   → UMORZENIE postępowania odwoławczego (§1 pkt 3) — GDY
     postępowanie STAŁO się bezprzedmiotowe, LUB gdy okaże SIĘ w
     toku, że WNOSZĄCY odwołanie NIE jest STRONĄ
+  → ⭐ ART. 139a (od 13.07.2025, Dz.U. 2025 poz. 769): po kasacji
+    (art. 138 § 2, 2a) organ I instancji jest ZWIĄZANY wskazanymi
+    okolicznościami i wytycznymi organu odwoławczego (chyba że
+    zmieniły się przepisy); przy ich naruszeniu organ odwoławczy
+    może zarządzić wyjaśnienie przyczyn (KOREKTA 2026-12-16: brak
+    wskazania art. 139a; t.j. 2025/1691)
+
+⭐ ART. 127 § 1a (od 12.05.2023, Dz.U. 2023 poz. 803): decyzja I
+  instancji, od której uzasadnienia organ odstąpił z powodu
+  uwzględnienia w całości żądania strony, jest OSTATECZNA; art. 127a
+  § 1 — zrzeczenie się odwołania przed upływem terminu (KOREKTA
+  2026-12-16: brak wskazania; t.j. 2025/1691)
 
 ⭐⭐⭐ ⚡ ART. 139 — ZAKAZ REFORMATIONIS IN PEIUS (⭐ jedna Z
   najważniejszych, praktycznych GWARANCJI procesowych): organ

@@ -41,14 +41,15 @@ describe("national law by key after the move to the jurisdiction package (E3)", 
       const resolved = registry.resolveResource("analizator-umow-v1", key);
       expect(resolved, `${key} (${where})`).toBeTruthy();
       expect(fs.statSync(resolved!).size, key).toBeGreaterThan(200);
-      expect(resolved!.replaceAll("\\", "/"), key).toContain("/prawo-polskie-v2/");
+      expect(resolved!.replaceAll("\\", "/"), key).toMatch(/\/prawo-polskie-(?:v2|moduly-v1)\//u);
     }
   });
 
   it("no national-law module is left in an executive skill or in shared under its old name", () => {
     for (const [key, module] of registry.jurisdictionModules()) {
       if (key === "JUR:agent-weryfikator-isap") continue; // a plugin agent stays in shared/agents/
-      if (/^(?:prawny-router-v3|prawo-polskie-v2)\//u.test(module)) continue;
+      // The Polish package is split in two skills (per-skill file limit): prawo-polskie-v2 and prawo-polskie-moduly-v1.
+      if (/^(?:prawny-router-v3|prawo-polskie-v2|prawo-polskie-moduly-v1)\//u.test(module)) continue;
       throw new Error(`${key} → ${module}: outside the jurisdiction package`);
     }
   });

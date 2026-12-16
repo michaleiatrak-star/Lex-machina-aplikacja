@@ -1,9 +1,9 @@
 # mod-ustawa-podatek-nieruchomosci-i-lokalne
 
-**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-10-01 — art. 11j, 12, 14b, 17, 17a, 18c, 21, 23v, 52, 59, 60, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg).
-**Akt:** o podatkach i opłatach lokalnych — t.j. Dz.U. 2025 poz. 707 (zm. po t.j.: 2026/1354 [OD 2027-01-01: 2026/1354] — art. 1a, 17, 19, 20, 20a).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-06-26 — art. 60; 2026/846 od 2026-10-01 — art. 12, 14b, 17, 17a, 18c, 21, 52, 59, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77, 78, 79, 80, 81, 81b, 86a, 86b, 86c, 86d (uchylony), 86da, 86e, 86f, 86g, 86h, 86i, 86ia (uchylony), 86j, 86k–86m (uchylone), 86n, 86na, 86o, 117ba, 119m, 119zzl, 133, 138a, 138c, 138d, 144, 144b, 145, 148, 151, 153, 154a, 165, 199b (dodany), 210, 213, 228, 274, 293, 294, 295c, 296, 297, 297b, 297d, 297e, 298, 299, 299a, 299aa (dodany), 299b, 299c, 299d, 299e, 299k (dodany), 306h; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 299; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg; przyszłe ujęte w t.j.: 2025/1669 [OD 2027-04-02: 2025/1669] — art. 297e § 1 pkt 8, art. 297e § 1 pkt 9 (dodany)).
+**Akt:** o podatkach i opłatach lokalnych — t.j. Dz.U. 2025 poz. 707 (zm. po t.j.: 2026/1354 [OD 2027-01-01: 2026/1354] — art. 1a, 17, 19, 20, 20a; 2026/1542 [OD 2027-12-31: 2026/1542] — art. 1b, 7).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
 **Źródło weryfikacji:** Ustawa o podatkach i opłatach lokalnych — **Dz.U. 2025 poz. 707 t.j.** (NOWE! zawiera reformę od 01.01.2025) | Ustawa o podatku rolnym — Dz.U. 2025 poz. 1344 t.j.
@@ -241,7 +241,11 @@ użytkownika — dotąd CAŁKOWICIE nieobecny temat)
   (ale NIE MUSI) wprowadzić DODATKOWE zwolnienia NA swoim terenie,
   W FORMIE uchwały — CZĘSTO jako FORMA pomocy REGIONALNEJ — ⚠️
   ZAWSZE sprawdzaj UCHWAŁY konkretnej GMINY, NIE poprzestawaj na
-  katalogu USTAWOWYM
+  katalogu USTAWOWYM (art. 7 ust. 3 UPOL; [OD 2027-12-31: 2026/1542]
+  skreślone odesłanie do art. 10 ust. 1 ustawy z 2.10.2003 o zmianie
+  ustawy o SSE, a art. 1b ust. 2 — zwolnienia strefowe — uchylony;
+  dotychczasowe uchwały z art. 7 ust. 3 zachowują moc, art. 25 ust. 2
+  noweli; ustawa o SSE traci moc 2027-12-31, art. 29 noweli)
 
 Potwierdzone w 6+ zgodnych źródeł, w tym BEZPOŚREDNIO dosłowny
 tekst art. 7 (lexlege.pl, arslege.pl, z aktualnym t.j. Dz.U. 2025 poz. 707)

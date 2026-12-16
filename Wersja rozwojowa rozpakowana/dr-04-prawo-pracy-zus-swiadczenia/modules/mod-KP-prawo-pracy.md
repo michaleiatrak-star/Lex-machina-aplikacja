@@ -1,9 +1,9 @@
 # mod-KP-prawo-pracy
 
-**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³d, 94³, 94³ᵃ: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
-**Akt:** SUS (ustawa o systemie ubezpieczeń społecznych) — t.j. Dz.U. 2026 poz. 1474 (stan 2026-10-04; zm. 2025/1413 od 2026-11-01 — art. 45, 50; 2026/507 [OD 2028-11-01: 2026/507] — art. 36b, 43).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³ᵃ, 18³ᵈ, 18³ᵉ, 18³ᶠ (dodany), 18³ᵍ (dodany), 94, 94³, 94³ᵃ (dodany), 104¹: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
+**Akt:** SUS (ustawa o systemie ubezpieczeń społecznych) — t.j. Dz.U. 2026 poz. 1474 (stan 2026-10-04; zm. 2025/1413 od 2026-11-01 — art. 45, 50; 2026/1556 od 2026-12-10 — art. 4 pkt 2 lit. zf, art. 6 ust. 4d, art. 13 pkt 2b–2c (dod.: asystenci osobiści świadczący asystencję na podstawie kontraktu); 2026/507 [OD 2028-11-01: 2026/507] — art. 36b, 43; 2026/1605 [OD 2028-01-01: 2026/1605] — art. 36d ust. 2 pkt 4 (uchyl.), ust. 3; przejściowy art. 23).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (nowelizacje po t.j.; W-1: 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.; 2026-12-16: odesłanie do art. 477² § 2, 755⁵ KPC — t.j. KPC 2026/468).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
 **Źródło weryfikacji:** KP — Dz.U. 2026 poz. 1245 t.j. ✅ [VER] RZĄD 1 2026-10-09 (ELI, obwieszczenie odczytane) (obejmuje m.in. 2025/807 jawność wynagrodzeń, 2025/1423 reforma stażu, 2026/25; ⛔ także 2026/1046 — w życie 5.11.2026)
@@ -16,10 +16,10 @@
 
 | Zmiana | Status | Podstawa |
 |---|---|---|
-| **Reforma stażu pracy** (wliczanie zlecenia, JDG, służb mundurowych) | **Sektor publiczny: od 01.01.2026 | Sektor prywatny: od ~01.04.2026** — weryfikuj datę wejścia w życie | Dz.U. 2025 poz. 1423 — art. 30², 302¹ KP |
+| **Reforma stażu pracy** (wliczanie zlecenia, JDG, służb mundurowych) | **Sektor publiczny: od 01.01.2026 | Sektor prywatny: od 01.05.2026** (art. 9–10 ustawy 2025/1423; KOREKTA 2026-12-16: było „od ~01.04.2026”, „art. 30²”) | Dz.U. 2025 poz. 1423 — art. 302, 302¹, 302² KP |
 | **Jawność wynagrodzeń** (art. 183ca KP — nowy) | **OBOWIĄZUJE** — pracodawca musi ujawnić widełki wynagrodzenia w ogłoszeniu o pracę | Dz.U. 2025 poz. 807 |
 | Minimalne wynagrodzenie 2026 | **4 806 zł brutto/mies. od 01.01.2026 | stawka godz.: 31,40 zł** | Dz.U. 2025 poz. 1242 |
-| ⚡ **Regulamin pracy/wynagradzania — próg 20→50 pracowników** + forma "papierowa lub elektroniczna" dla wielu czynności KP + procedura uzgadniania ZFŚS bez ZZ | **OBOWIĄZUJE od 26/27.01.2026** (sprawdź dokładną datę) — bez przepisów przejściowych. Szczegóły i checklist redakcyjna → `prawo-polskie-v2/krajowe/analizator-umow-v1/references/mod-J21-rodo-archiwizacja-regulaminy.md` (J21.4-J21.5) | Dz.U. 2026 poz. 25 — art. 104, 77² KP |
+| ⚡ Forma "w postaci papierowej lub elektronicznej" dla wielu wniosków/czynności KP (art. 22² § 8, 23¹ § 3, 38, 129, 142–144, 150 § 5, 151 § 2¹, 151² § 1, 151⁷ § 6, 174 § 1, 174¹ § 1, 237⁴ § 3) + termin wypłaty ekwiwalentu za urlop (art. 171 § 4–5) + procedura uzgadniania ZFŚS bez ZZ (art. 4 ust. 3, art. 8 ust. 2 UZFŚS). Progi regulaminu pracy/wynagradzania (≥50; art. 104 § 1¹, 77² § 1 KP) NIE zmienione przez 2026/25 — były już w tekście jednolitym KP z 2018 r. (ELI DU/2018/917) (KOREKTA 2026-12-16: było „Regulamin pracy/wynagradzania — próg 20→50 pracowników”) | **OBOWIĄZUJE od 27.01.2026** (ELI 2026/25; KOREKTA 2026-12-16: było „od 26/27.01.2026 (sprawdź dokładną datę)”) — bez przepisów przejściowych. Szczegóły i checklist redakcyjna → `prawo-polskie-v2/krajowe/analizator-umow-v1/references/mod-J21-rodo-archiwizacja-regulaminy.md` (J21.4-J21.5) | Dz.U. 2026 poz. 25 — art. 1–2 |
 | Projekt zniesienia umów cywilnoprawnych w stosunku pracy | Status: projekt — weryfikuj ELI (RZĄD 1) | — |
 
 ---
@@ -163,17 +163,21 @@ PRZYWRÓCENIE DO PRACY + wynagrodzenie za czas procesu (art. 47 KP):
 
 ---
 
-## 4. REFORMA STAŻU PRACY (Dz.U. 2025 poz. 1423 — art. 30², 302¹ KP)
+## 4. REFORMA STAŻU PRACY (Dz.U. 2025 poz. 1423 — art. 302, 302¹, 302² KP)
 
 ```
 SEKTOR PUBLICZNY: od 01.01.2026
 SEKTOR PRYWATNY: od pierwszego dnia miesiąca po 6 miesiącach od ogłoszenia
-  → orientacyjnie ok. 01.04.2026 — WERYFIKUJ aktualną datę w ELI (RZĄD 1)
+  (ogłoszenie 21.10.2025) → 01.05.2026 (art. 9 ustawy 2025/1423)
+  (KOREKTA 2026-12-16: było „orientacyjnie ok. 01.04.2026”, „art. 30²”)
 
 DO STAŻU WLICZA SIĘ OD TEJ DATY:
   □ Okresy pracy na umowach zlecenia i o świadczenie usług
   □ Okresy prowadzenia jednoosobowej działalności gospodarczej
-  □ Służba: Policja, ABW, Straż Graniczna, Służba Więzienna, PSP, wojsko (art. 30²)
+  □ Służba (art. 302): Policja, UOP, ABW, AW, SKW, SWW, CBA, BOR, SOP,
+    Służba Więzienna, Straż Graniczna, PSP, Straż Marszałkowska, Służba
+    Celno-Skarbowa (KOREKTA 2026-12-16: było „…PSP, wojsko (art. 30²)”;
+    t.j. 2026/1245)
   □ Okresy pracy za granicą (udokumentowane)
   □ DZIAŁAJĄ WSTECZ — wcześniejsze okresy też się wliczają po udokumentowaniu
 
@@ -217,11 +221,15 @@ MINIMALNE WYNAGRODZENIE 2026: 4 806 zł brutto | stawka godzinowa: 31,40 zł
 
 | Wartość sporu | Sąd |
 |---|---|
-| Do 75 000 zł | Sąd Rejonowy (wydział pracy) |
-| Powyżej 75 000 zł | Sąd Okręgowy |
+| Do 100 000 zł | Sąd Rejonowy (wydział pracy) |
+| Powyżej 100 000 zł | Sąd Okręgowy (art. 17 pkt 4 KPC) |
+| Bez względu na wartość: ustalenie stosunku pracy, bezskuteczność wypowiedzenia, przywrócenie do pracy/warunków, odszkodowanie za wadliwe wypowiedzenie/rozwiązanie, kary porządkowe, świadectwo pracy; odwołania od decyzji z art. 11 ust. 1 pkt 7a ustawy o PIP (od 2026-07-08, 2026/473); dobra osobiste, mobbing, równe traktowanie (od 2026-11-05, 2026/1046) | Sąd Rejonowy (art. 461 § 1¹ KPC) |
+| Bez względu na wartość: odwołania od decyzji z art. 14b ust. 8 ustawy o PIP (od 2026-07-08, 2026/473) | Sąd Okręgowy (art. 461 § 1² KPC) |
 
-Właściwość przemienna (wybór pracownika): siedziba pracodawcy / zakład pracy / miejsce zamieszkania pracownika.
-Opłata: pracownik zwolniony od kosztów do 75 000 zł.
+(KOREKTA 2026-12-16: było „Do 75 000 zł / Powyżej 75 000 zł”; próg 100 000 zł od 1.07.2023, Dz.U. 2023 poz. 614; t.j. KPC 2026/468)
+
+Właściwość przemienna (wybór powoda, art. 461 § 1 KPC): sąd ogólnie właściwy dla pozwanego / sąd miejsca, w którym praca jest, była lub miała być wykonywana (KOREKTA 2026-12-16: było „siedziba pracodawcy / zakład pracy / miejsce zamieszkania pracownika”).
+Opłata: pracownik wnoszący powództwo nie ma obowiązku uiszczania kosztów sądowych (art. 96 ust. 1 pkt 4 KSCU), z zastrzeżeniem opłaty od apelacji od nadwyżki WPS ponad 50 000 zł (art. 35 ust. 1 zd. 2 KSCU, t.j. 2025/1228) (KOREKTA 2026-12-16: było „pracownik zwolniony od kosztów do 75 000 zł”).
 > ⚠️ Weryfikuj art. 461 KPC w ELI (RZĄD 1).
 
 ---
@@ -262,7 +270,7 @@ Wykonaj przed opuszczeniem stanowiska pracy:
 
 1. Oblicz termin 21 dni — to absolutny priorytet.
 2. Nie podpisuj porozumienia bez konsultacji z prawnikiem — porozumienie = brak odwołania + karencja zasiłku.
-3. Oceń czy warto żądać przywrócenia czy odszkodowania (szczególnie przy ochronie szczególnej).
+3. Oceń czy warto żądać przywrócenia czy odszkodowania (szczególnie przy ochronie szczególnej). Przy przywróceniu/bezskuteczności: wniosek o dalsze zatrudnienie w wyroku (art. 477² § 2 KPC) i — przy ochronie szczególnej — o zabezpieczenie dalszego zatrudnienia (art. 755⁵ KPC); opis: DR-02 mod-KPC-uzupelnienie-pokrycia-2026 § 7.
 4. Zgromadź dowody PRZED opuszczeniem miejsca pracy.
 5. Po reformie stażu: sprawdź czy nowe wliczenie zlecenia/JDG wydłuża staż → wyższe roszczenia.
 
@@ -339,7 +347,7 @@ REKOMENDACJA: □ Sąd — odwołanie  □ Ugoda / negocjacje  □ PIP
 | ZUS (składki, zasiłki) | `mod-SUS-ZUS-ubezpieczenia-spoleczne` |
 | Pismo: pozew / odwołanie | `pisma-procesowe-v3` |
 | Orzecznictwo SN pracy | `orzeczenia-sadowe-v2` |
-| Redakcja/audyt: regulamin pracy/wynagradzania (⚡ próg 50 pracowników od Dz.U. 2026/25), ZFŚS, monitoringu, RODO wewnętrzne | `analizator-umow-v1` → `prawo-polskie-v2/krajowe/analizator-umow-v1/references/mod-J21-rodo-archiwizacja-regulaminy.md` (J21) |
+| Redakcja/audyt: regulamin pracy/wynagradzania (próg 50 pracowników — art. 104 § 1¹, 77² § 1 KP; nie zmieniony przez Dz.U. 2026/25 — KOREKTA 2026-12-16), ZFŚS, monitoringu, RODO wewnętrzne | `analizator-umow-v1` → `prawo-polskie-v2/krajowe/analizator-umow-v1/references/mod-J21-rodo-archiwizacja-regulaminy.md` (J21) |
 
 ---
 
@@ -367,7 +375,7 @@ wypadkach przy pracy czy pracy zdalnej, jeśli sprawa ich nie dotyczy.
   → `view dr-04-prawo-pracy-zus-swiadczenia/modules/mod-wypadek-przy-pracy-choroba-zawodowa.md`
   → definicja (4 elementy): `prawo-polskie-v2/krajowe/shared/definicje/DEF-PRACA.md` (H.1.4)
 
-- **Praca zdalna** (art. 67⁵-67²⁴ KP — obowiązki, BHP, praca okazjonalna):
+- **Praca zdalna** (art. 67¹⁸-67³⁴ KP — obowiązki, BHP, praca okazjonalna; KOREKTA 2026-12-16: było „art. 67⁵-67²⁴”):
   → `view dr-04-prawo-pracy-zus-swiadczenia/modules/mod-KP-praca-zdalna.md`
   → wykładnia MRiPS: `prawo-polskie-v2/krajowe/shared/ORKA-BAS-VIII-X-KADENCJA.md` BAS-W03
 

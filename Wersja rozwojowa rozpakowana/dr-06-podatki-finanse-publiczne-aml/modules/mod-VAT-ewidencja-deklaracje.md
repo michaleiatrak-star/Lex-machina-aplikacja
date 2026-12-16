@@ -1,12 +1,12 @@
 # Moduł — VAT: ewidencja (JPK_V7), korekta ewidencji, deklaracje, informacje podsumowujące, dowody, rejestracja VAT i solidarna odpowiedzialność
 
-**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-10-01 — art. 11j, 12, 14b, 17, 17a, 18c, 21, 23v, 52, 59, 60, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg).
-**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 [OD 2026-11-18: 2026/1446] — art. 1, 2, 33, 33a, 33b, 34, 41, 52, 138i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 2, 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41, 42, 43, 45, 83, 86, 88).
-**Akt:** PIT (ustawa o podatku dochodowym od osób fizycznych) — t.j. Dz.U. 2026 poz. 592 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 24a; 2026/1079 od 2026-09-10 — art. 21; 2026/846 od 2026-10-01 — art. 25b, 30f, 31d; 2026/1287 od 2026-11-01 — art. 52zt, 52zu; 2026/1371 od 2026-11-05 — art. 14, 22p, 23q, 23zf; 2026/1347 [OD 2026-12-01: 2026/1347] — art. 14; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 2, 45ba, 45c, 45cd, 45ce, 45cf; 2026/1354 [OD 2027-01-01: 2026/1354] — art. 14; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 21, 22).
-**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38za, 38zb; 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
-**Akt:** UKAS (ustawa o Krajowej Administracji Skarbowej) — t.j. Dz.U. 2026 poz. 1492.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-06-26 — art. 60; 2026/846 od 2026-10-01 — art. 12, 14b, 17, 17a, 18c, 21, 52, 59, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77, 78, 79, 80, 81, 81b, 86a, 86b, 86c, 86d (uchylony), 86da, 86e, 86f, 86g, 86h, 86i, 86ia (uchylony), 86j, 86k–86m (uchylone), 86n, 86na, 86o, 117ba, 119m, 119zzl, 133, 138a, 138c, 138d, 144, 144b, 145, 148, 151, 153, 154a, 165, 199b (dodany), 210, 213, 228, 274, 293, 294, 295c, 296, 297, 297b, 297d, 297e, 298, 299, 299a, 299aa (dodany), 299b, 299c, 299d, 299e, 299k (dodany), 306h; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 299; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg; przyszłe ujęte w t.j.: 2025/1669 [OD 2027-04-02: 2025/1669] — art. 297e § 1 pkt 8, art. 297e § 1 pkt 9 (dodany)).
+**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 od 2026-11-18 — art. 2, 33, 33a, 33b, 41 (art. 34, 52, 138i od 2026-11-04, art. 7 noweli); 2026/1556 od 2026-12-10 — art. 43; 2026/1270 od 2026-12-01 — art. 41 ust. 14i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41 ust. 1, 43, 45, 83, 88, 89a, 96, 96b, 99, 103, 105a, 106b, 108c, 109, 111, 112c, 113, 113a, 117, 120, 128 ust. 3, 130 ust. 1, 138k–138za (dodane, rozdział 11 w dziale XII), 145a ust. 10a, 11, 145e, załącznik nr 3, 15, 16–17 (dodane); 2026/1270 [OD 2027-07-01: 2026/1270] — art. 145a ust. 5; 2026/1270 [OD 2028-01-01: 2026/1270] — art. 111b; 2026/1270 [OD 2028-07-01: 2026/1270] — art. 2, 128 ust. 3a, 130 ust. 5; 2026/1509 [OD 2027-01-01: 2026/1509] — art. 2, 7a, 19a, 21, 22a, 28k, 132, 138b, 138e, 145o (dodany); 2026/1509 [OD 2028-07-01: 2026/1509] — art. 13a–13l (rozdz. 3a i 3b uchylone), 97, 100, 109; przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 96 ust. 3e (dodany), art. 96 ust. 3f (dodany), art. 96 ust. 8a część wspólna).
+**Akt:** PIT (ustawa o podatku dochodowym od osób fizycznych) — t.j. Dz.U. 2026 poz. 592 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 24a; 2026/1079 od 2026-09-10 — art. 21; 2026/846 od 2026-10-01 — art. 25b, 30f, 31d; 2026/1287 od 2026-11-01 — art. 52zu (dodany); 2026/1371 od 2026-11-05 — art. 14, 22p, 23q, 23zf; 2026/1585 od 2026-11-30 — art. 17 ust. 1 pkt 3a, 21 ust. 1 pkt 130–130d, 23 ust. 1 pkt 4 lit. b–c, 41 ust. 24, 24b, 52a; 2026/1347 od 2026-12-01 — art. 14 (ust. 2 pkt 14 lit. b uchylona); 2026/1556 od 2026-12-10 — art. 21 ust. 1 pkt 114a; 2026/1609 [OD 2026-12-18: 2026/1609] — art. 21 ust. 1 pkt 161; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 52jb ust. 5; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 2, 45ba, 45c, 45cd, 45ce–45cf (uchylone); 2026/1354 [OD 2027-01-01: 2026/1354] — art. 14; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 26, 26gb (uchylony), 26i, 52jb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 21, 23b, 23z, 26e, 26ga; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 2, 11, 17 ust. 1 pkt 2, ust. 1j, 19, 22, 22b, 22h, 22i, 23s, 24, 30a, 30h; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 21 ust. 1 pkt 157, ust. 49; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 21, 22).
+**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38zb (dodany); 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1585 od 2026-11-30 — art. 16 ust. 1 pkt 4 lit. b–c, 24ca ust. 14 pkt 5 lit. f; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 38eb ust. 5; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 18eb (uchylony), 38eb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 1a, 11n, 17, 17b, 18d, 18ea, 24ca, 24m, 28k; 2026/1584 [OD 2027-01-01: 2026/1584] — art. 38ae; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 8, 11g, 12, 15, 16 ust. 1d–1e, 16b, 16h, 16i, 17, 24aa, 24ca ust. 14 pkt 5 lit. e, 27a, 28e, 28h, 28j, 28m; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 6, 24a, 24f, 24q, 24r; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
+**Akt:** UKAS (ustawa o Krajowej Administracji Skarbowej) — t.j. Dz.U. 2026 poz. 1492 (zm. po t.j.: 2026/1669 [OD 2026-12-26: 2026/1669] — art. 48, 48b; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 2, 14; 2026/1509 [OD 2029-07-01: 2026/1509] — art. 62, 84; przyszłe ujęte w t.j.: 2026/1098 [OD 2027-01-01: 2026/1098] — art. 35b ust. 6 pkt 5, art. 35b ust. 6 pkt 6–8 (dodane), art. 35ca–35cc (dodane)).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 > ⚠️ TEN moduł jest CZĘŚCIĄ RODZINY plików VAT, PODZIELONEJ
 > 2026-08-12 (NOTA-4, audyt-systemu-v4/references/CHECKLIST-DEDUP.md — moduł
@@ -136,7 +136,9 @@ EWIDENCYJNE — art. 109, 109a, 110 ustawy VAT
 □ EWIDENCJE SZCZEGÓLNE (art. 109) — mapa, gdy sprawa ich dotyczy:
   ust. 9–10a — towary powierzone/przemieszczane do usług (art. 12, 13)
   ust. 11 — podmioty z art. 10 ust. 1 pkt 2, próg **50 000 zł** WNT
-  ust. 11b–11e — magazyn call-off stock (art. 54a rozporządzenia 282/2011)
+  ust. 11b–11e — magazyn call-off stock (art. 54a rozporządzenia 282/2011);
+    [OD 2028-07-01: 2026/1509] uchylone — dla towarów wysłanych przed
+    2028-07-01 ust. 11b–11e dotychczasowe do 2029-06-30 (art. 4 noweli)
   ust. 11f — system **TAX FREE** (ewidencja elektroniczna, art. 127 ust. 1)
   ust. 11g–11i — ⭐ GRUPA VAT: ewidencja czynności wewnątrzgrupowych z
     art. 8c ust. 1, przesyłana MIESIĘCZNIE do **25. dnia** miesiąca
@@ -234,33 +236,26 @@ dnia
     obowiązku złożenia deklaracji (poza trybem zawieszenia z ust. 7a)
 
 ⭐⭐ INFORMACJE PODSUMOWUJĄCE VAT-UE (art. 100):
-  ✅ ZWERYFIKOWANE 2026-08-21 (F-18): rozbieżność źródeł 15/25 dni NIE
-  jest błędem ani stanem historycznym — to REALNE rozróżnienie wg formy
-  składania: **15. dnia** (art. 100 ust. 3, forma PAPIEROWA — obecnie
-  praktycznie martwa) vs **25. dnia** (art. 100 ust. 7, forma
-  ELEKTRONICZNA — jedyna praktycznie stosowana obecnie). Zweryfikowane
-  6 zgodnych źródeł: rp.pl ×2, poradnikprzedsiebiorcy.pl (05.2026),
-  przepisy.gofin.pl, lexlege.pl, ordynacjapodatkowa.pl ×2,
-  izbapodatkowa.pl, ksiegowego.pl (08.2024).
-  □ składane ZA OKRESY MIESIĘCZNE, za pomocą ŚRODKÓW KOMUNIKACJI
-    ELEKTRONICZNEJ, w terminie do **25. DNIA** miesiąca następującego po
-    miesiącu, w którym powstał obowiązek podatkowy z tytułu transakcji
-    objętych obowiązkiem informacyjnym (art. 100 ust. 7 — forma
-    elektroniczna; art. 100 ust. 3 przewiduje 15. dzień, ale WYŁĄCZNIE
-    dla formy papierowej, praktycznie nieużywanej)
-  □ ✅ PRÓG KWARTALNY POTWIERDZONY JAKO AKTUALNY (art. 100 ust. 4) — NIE
-    jest to stan historyczny, jak sugerowały wcześniejsze wątpliwości w
-    tym module. Informacje podsumowujące MOGĄ być składane za okresy
-    KWARTALNE (zamiast miesięcznych — to PRAWO, nie obowiązek), gdy:
-    1) transakcje z ust. 1 pkt 1 i 3 (WDT + przemieszczenia towarów) —
-       łączna wartość bez VAT NIE przekracza **250 000 zł** w danym
-       kwartale ANI w żadnym z 4 poprzednich kwartałów
-    2) transakcje z ust. 1 pkt 2 (WNT) — łączna wartość bez VAT NIE
-       przekracza **50 000 zł** w danym kwartale
-    □ przy przekroczeniu progu W TRAKCIE kwartału — informacje za
-      poszczególne miesiące, które upłynęły od początku kwartału, składa
-      się do 15. dnia miesiąca następującego po miesiącu przekroczenia
-      (termin 15/25 wg tej samej zasady formy jak wyżej)
+  ✅ KWALIFIKATOR Z t.j. Dz.U. 2026 poz. 1263 (ELI, 2026-12-16) —
+  poprzedni opis (15. dzień „w formie papierowej” z ust. 3, 25. dzień
+  z ust. 7, kwartalne informacje z ust. 4 przy progach 250 000 / 50 000 zł)
+  był NIEZGODNY z t.j.: art. 100 ust. 4–7 są UCHYLONE.
+  □ art. 100 ust. 3 — składane ZA OKRESY MIESIĘCZNE, za pomocą ŚRODKÓW
+    KOMUNIKACJI ELEKTRONICZNEJ, w terminie do **25. DNIA** miesiąca
+    następującego po miesiącu, w którym powstał obowiązek podatkowy
+    z tytułu transakcji z ust. 1 pkt 1–4 (pkt 1) albo dokonano
+    przemieszczenia/zmiany w procedurze call-off stock z ust. 1 pkt 5
+    (pkt 2); brak trybu kwartalnego
+  □ zakres (ust. 1): pkt 1 WDT, pkt 2 WNT, pkt 3 dostawy w transakcjach
+    trójstronnych (art. 136), pkt 4 usługi z art. 28b (odwrotne
+    obciążenie u usługobiorcy w innym państwie UE), pkt 5 przemieszczenia
+    call-off stock
+  □ [OD 2028-07-01: 2026/1509] art. 100 ust. 1 pkt 5 uchylony; ust. 3 —
+    termin 25. dnia liczony wyłącznie od obowiązku podatkowego z ust. 1;
+    ust. 8 pkt 1 bez „przemieszczeń”, pkt 5 uchylony (koniec procedury
+    call-off stock). Towary wysłane przed 2028-07-01 — do 2029-06-30
+    przepisy dotychczasowe art. 100 ust. 1 pkt 5, ust. 3 pkt 2, ust. 8
+    pkt 1 i 5 (art. 4 ust. 1 pkt 2 noweli)
   □ ⭐ SAM STATUS zarejestrowanego podatnika VAT-UE NIE RODZI obowiązku
     składania „zerowych" informacji podsumowujących — obowiązek powstaje
     dopiero przy WYSTĄPIENIU transakcji objętej art. 100 ust. 1
@@ -280,10 +275,9 @@ dnia
 ✅ [VER 2026-08-21 (F-18): próg art. 99 ust. 3a pkt 2 = 50 000 zł,
    6 zgodnych źródeł — patrz adnotacja wyżej. Znacznik OBOWIĄZKOWA dla
    tej pozycji zamknięty]
-✅ [VER 2026-08-21 (F-18) — art. 100 ust. 3/4/7: rozbieżność 15/25 dni
-   wyjaśniona (forma papierowa vs elektroniczna), próg kwartalny
-   250 000/50 000 zł potwierdzony jako aktualny, nie historyczny —
-   8 zgodnych źródeł, patrz adnotacja wyżej. Znacznik zamknięty]
+✅ [VER 2026-12-16 — art. 100 z t.j. Dz.U. 2026 poz. 1263 (ELI): ust. 3 —
+   miesięcznie, elektronicznie, do 25. dnia; ust. 4–7 uchylone (wcześniejsza
+   adnotacja F-18 o progu kwartalnym oparta na źródłach wtórnych — błędna)]
 ⚠️ [ZALECANA WERYFIKACJA w ELI (RZĄD 1) — pozostaje wyłącznie dla art. 101–102
    (korekty informacji podsumowujących i delegacje) — NIEOPRACOWANE w
    tym module]

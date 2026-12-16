@@ -1,6 +1,6 @@
 ---
 name: prawo-polskie-v2
-version: "6.152"
+version: "6.160"
 type: domain-router
 status: production
 compatibility: "live_web_lookup, cross_skill_file_read"
@@ -8,22 +8,23 @@ description: "Fasada routingu prawa polskiego: wybiera jeden z DR-01–DR-16 i p
 dependencies:
   requires:
     - shared
+    - prawo-polskie-moduly-v1  # 2026-12-16: druga część warstwy PL (moduły kluczy JUR:)
   # 2026-09-27e: jawna zależność (każdy skill systemu korzysta z `shared`); pole czytane przy imporcie z marketplace
 changelog: |
-  Wersja bieżąca: 6.152 (2026-12-13): świadczenie wspierające: odwołanie od decyzji WZON do sądu pracy i ubezpieczeń społecznych (art. 6c ust. 8 u.r.z.s., art. 477^9 KPC), nie SKO/WSA; kwoty zaokrąglane w górę (art. 4 ust. 2 u.ś.w.: 40% = 792 zł) (ELI 2026-12-13)
+  Wersja bieżąca: 6.160 (2026-12-16): Migracja PL (E4): normy z narzędzi wykonawczych do prawo-polskie-moduly-v1 (klucze JUR), korekty merytoryczne wg t.j. ELI 2026-12-16
+  6.159 (2026-12-16): W-5: zmiany przyszłe ujęte w t.j. w nagłówkach modułów (288 wpisów, odczyt W-4 37 par); znaczniki [OD] dla 2023/1904, 2026/507, 2026/176; rejestr zmian w czasie (W-4 11 nowelizacji); podstawy prawne pism prostych w warstwie PL (PODSTAWY-PISM-PROSTYCH.md, klucze pisma-proste-*-podstawy); uzupełnienia DR-02/03/04/08/09; KATALOG-TJ z segmentem przyszłych zmian (ELI 2026-12-16)
+  6.158 (2026-12-16): Korekty błędnych powiązań aktów w ELI (JUR:korekty-eli, KOREKTY-ELI.md, korekty_eli.py, T53): 2026/1662 zmienia rozp. o KW teleinformatycznych (t.j. 2026/1512) od 2027-01-01, nie rozp. 2002/1377; stosowane w check_nowelizacje.changes_after; mutacje T52 i T53 w T49
+  6.157 (2026-12-16): KATALOG-TJ: t.j. i nowelizacje po t.j. odświeżone z ELI (stan 2026-12-16, reguła check_nowelizacje); dziedziny aktów spoza nagłówków z podstawy prawnej/tytułu zamiast pętli przez katalog aplikacji; korekta t.j. 2026/1512 (rozp. o KW teleinformatycznych)
+  6.156 (2026-12-16): mapa_dzu: t.j. Dz.U. 2026 poz. 1603 (UPPC, ELI 2026-12-16) — synchronizacja T11
+  6.155 (2026-12-16): Etap 2 aktualizacji prawa: nowelizacje po t.j. wdrożone w modułach DR-01–DR-16 (nagłówki W-2, brzmienie od/do i przepisy przejściowe W-4–W-6, odczyt z text.pdf w ELI 2026-12-16; check_nowelizacje 1435 -> 9 znalezisk, pozostałe 9 to moduły metodyczne DR-16 bez jednego aktu); korekty merytoryczne potwierdzone w ELI (m.in. KK art. 205 uchylony, art. 67 § 3 KK, art. 190 KPK, VAT art. 100 ust. 3–7, ryczałt 12,5%, PrFarm art. 94a i 129b od 2026-12-03, UPPC t.j. 2026/1603); REJESTR-ZMIAN-W-CZASIE tabele B i C; migawka stanu zamknięta na 2026-12-16 (T52 PASS, otwarte 0)
+  6.154 (2026-12-16): Migawka stanu prawnego (W-8, T52): sekcja migawki 2026-12-16 w MAPA-AKTOW każdej DR i w ROUTING-MAP (t.j. i akty pierwotne z nagłówków, nowelizacje po nich wg ELI, otwarte pozycje). DR-10: usunięty błędny nagłówek „UDL — t.j. 2026/15→1628” (to t.j. ustawy o zawodach pielęgniarki i położnej; UDL = t.j. 2026/156, zm. 2026/972 — art. 27a), nagłówek UZPP t.j. 2026/1628 (obejmuje 2026/26, 203, 986, 1123; art. 16 ust. 2026/1123 od 2027-01-01). DR-08: skrót USP z pełną nazwą (samorząd powiatowy ≠ ustrój sądów). KATALOG-TJ przebudowany (mapy_tj.py).
+  6.153 (2026-12-16): automatyczna aktualizacja numerów t.j. z ELI 2026-12-16: Ministra Edukacji Narodowej w sprawie indywidualnego obowiązkowego rocznego przy 2023/2468 → 2026/1558; Ministra Edukacji Narodowej w sprawie oddziałów i szkół sportowych oraz oddziałó 2020/2138 → 2026/1534; Ministra Edukacji Narodowej w sprawie warunków i sposobu organizowania nauki rel 2020/983 → 2026/1648; Ministra Gospodarki Morskiej i Żeglugi Śródlądowej w sprawie wymiarów i okresów  2022/1556 → 2026/1645; Ministra Kultury, Dziedzictwa Narodowego i Sportu w sprawie szczegółowych kwalif 2023/2238 → 2026/1673; Ministra Rolnictwa i Rozwoju Wsi w sprawie szczegółowych warunków i trybu udziel 2020/2244 → 2026/1568; Ministra Sprawiedliwości w sprawie limitu przyjęć na kierunki studiów dla funkcj 2022/1208 → 2026/1624; Ministra Sprawiedliwości w sprawie sposobu wnoszenia pism procesowych za pośredn 2023/540 → 2026/1679; Ministra Środowiska w sprawie nadania statutu Regionalnej Dyrekcji Ochrony Środo 2023/2004 → 2026/1683; o funduszach inwestycyjnych i zarządzaniu alternatywnymi funduszami inwestycyjny 2026/60 → 2026/1665; o zawodach pielęgniarki i położnej 2026/15 → 2026/1628 (sam numer t.j.; treść przepisów nie porównywana)
+  6.152 (2026-12-13): świadczenie wspierające: odwołanie od decyzji WZON do sądu pracy i ubezpieczeń społecznych (art. 6c ust. 8 u.r.z.s., art. 477^9 KPC), nie SKO/WSA; kwoty zaokrąglane w górę (art. 4 ust. 2 u.ś.w.: 40% = 792 zł) (ELI 2026-12-13)
   6.151 (2026-12-09): isap_diagnoza: oba hosty ELI (api.sejm.gov.pl, eli.gov.pl) - DNS, TLS, HTTP i rozpoznanie odmowy zapory F5; wniosek: blokada IP/odcisku klienta, awaria zrodla albo siec uzytkownika (#180 pkt 3)
   6.150 (2026-12-09): eurlex_tekst: wyrok TSUE po urzedowych punktach i sentencja; saos_pobierz: wyrok z osobnym uzasadnieniem; isap_tekst spis: dzialy z zakresem artykulow i klucze jednostek (wzor Leksio)
   6.149 (2026-12-09): sn_pobierz, cbosa_pobierz: uzasadnienie wedlug autora (wlasne_rozwazania, relacja_innej_instancji, argumenty_stron, bez_granicy) i zakres_rozstrzygniecia; isap_tekst historia zmian przepisu z okresami (wzor Leksio)
   6.148 (2026-12-08): konektory zus, knf, uokik we wtyczce (wzor aplikacji): interpretacje ZUS z BIP (skan jako obrazy stron), KNF/UKNF w pelnym zakresie dat, rejestr klauzul UOKiK z eksportu CSV; przypisanie do dr-02/04/06/15 i analizator-umow-v1
   6.147 (2026-12-08): lex-oznaczenie: oznaczenie_sprawdz, jedno wejscie dla oznaczen (wzor Leksio lookup_citation) i powiazane dokumenty
-  6.146 (2026-12-08): konektory sp, tk, kio, etpcz, umowy, ceidg w pluginie; zrodla tylko w aplikacji (search_case_law BAZA, court_for_address, read_national_legislation) przypisane do skilli
-  6.145 (2026-12-08): isap_tekst: reguly_zastosowania (przepisy przejsciowe nowel zawezone do jednostki), okres_obowiazywania od-do, odeslania w akcie, artykuly (do 8 naraz), jednostka dodana nowela (brzmienie_z_noweli)
-  6.144 (2026-12-08): isap_tekst: nowele po t.j. czytane per punkt i litera (wyjatki przepisu koncowego), zmiana a jednostka, tekst nadany i zmiany obowiazujace; termin per nowela w budzecie, limit 15
-  6.143 (2026-12-08): saos_przepis: orzeczenia powolujace przepis sprawdzone w pelnym tekscie (wzor Leksio get_provision_materials); wybor fragmentow sn/cbosa w dokumentacji
-  6.142 (2026-12-08): sn_pobierz, cbosa_pobierz: sekcja, akapity i frazy z sasiednimi akapitami (wzor Leksio read_document_text)
-  6.141 (2026-12-08): isap_tekst: ustep/punkt/litera (np. 16 ust. 1 pkt 11) z kontekstem rodzicow, wzor Leksio unitPath
-  6.140 (2026-12-08): isap_tekst: brzmienie i wejscie w zycie przepisu z ogloszonej noweli po t.j. (przepis koncowy z wyjatkami), wzor Leksio; jawne 'zadna nowela nie zmienia art.'
-  6.139 (2026-12-08): #180: zrodlo_zastepcze przy eli.gov.pl, komunikat blokady bez obietnicy okna poza aplikacja, na_dzien: nowele ogloszone do dnia (data calej ustawy tylko oznaczona), AMBIGUOUS zamiast falszywego NOT_FOUND
 ---
 
 > **Universal runtime:** przed wykonaniem zastosuj kanoniczny `shared/UNIVERSAL-RUNTIME-ADAPTER.md` z osobnego skilla `shared`. Lokalna sekcja adaptera poniżej jedynie go doprecyzowuje.

@@ -1,10 +1,10 @@
 # mod-KP-dzial-III-wynagrodzenie-swiadczenia-jawnosc
 
-**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³d, 94³, 94³ᵃ: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
-**Akt:** SUS (ustawa o systemie ubezpieczeń społecznych) — t.j. Dz.U. 2026 poz. 1474 (stan 2026-10-04; zm. 2025/1413 od 2026-11-01 — art. 45, 50; 2026/507 [OD 2028-11-01: 2026/507] — art. 36b, 43).
+**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³ᵃ, 18³ᵈ, 18³ᵉ, 18³ᶠ (dodany), 18³ᵍ (dodany), 94, 94³, 94³ᵃ (dodany), 104¹: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
+**Akt:** SUS (ustawa o systemie ubezpieczeń społecznych) — t.j. Dz.U. 2026 poz. 1474 (stan 2026-10-04; zm. 2025/1413 od 2026-11-01 — art. 45, 50; 2026/1556 od 2026-12-10 — art. 4 pkt 2 lit. zf, art. 6 ust. 4d, art. 13 pkt 2b–2c (dod.: asystenci osobiści świadczący asystencję na podstawie kontraktu); 2026/507 [OD 2028-11-01: 2026/507] — art. 36b, 43; 2026/1605 [OD 2028-01-01: 2026/1605] — art. 36d ust. 2 pkt 4 (uchyl.), ust. 3; przejściowy art. 23).
 **Akt:** UZas (ustawa zasiłkowa) — t.j. Dz.U. 2026 poz. 854 (zm. 2026/441 od 2026-07-01 — art. 1, 2, 61b, 69; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 32).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (nowelizacje po t.j.; W-1: 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Wersja:** 1.0 | **Dodano:** 2026-07-17
 **Rola w systemie:** odpowiada wprost na pytanie użytkownika o "nowe
@@ -130,9 +130,14 @@ tę samą pracę lub pracę o tej samej wartości.
 
 ```
 ETAP 1 — JUŻ OBOWIĄZUJE od 24 GRUDNIA 2025 r. (nowelizacja KP):
-  □ Obowiązek podania WIDEŁEK PŁACOWYCH (kwoty lub przedziału) —
-    najpóźniej PRZED pierwszą rozmową kwalifikacyjną lub w ogłoszeniu
-  □ ZAKAZ pytania kandydata o wynagrodzenie u POPRZEDNIEGO pracodawcy
+  □ Obowiązek podania WIDEŁEK PŁACOWYCH (kwoty lub przedziału) + postanowień
+    układu/regulaminu wynagradzania (art. 18³ᶜᵃ KP) — w ogłoszeniu, a gdy
+    go nie było lub nie zawierało informacji: przed rozmową kwalifikacyjną,
+    a w braku i tego — przed nawiązaniem stosunku pracy (§ 2 pkt 1–3)
+    (KOREKTA 2026-12-16: było „najpóźniej PRZED pierwszą rozmową
+    kwalifikacyjną lub w ogłoszeniu”; Dz.U. 2025 poz. 807, t.j. 2026/1245)
+  □ ZAKAZ żądania od kandydata informacji o wynagrodzeniu w obecnym i
+    poprzednich stosunkach pracy (art. 22¹ § 1 pkt 6 KP)
   □ Wymóg NEUTRALNOŚCI PŁCIOWEJ nazw stanowisk i treści ogłoszeń
   ⚠️ Zakaz pytania o historię zarobków NIE blokuje pytania o
   OCZEKIWANIA finansowe kandydata (to element negocjacji nowej umowy,

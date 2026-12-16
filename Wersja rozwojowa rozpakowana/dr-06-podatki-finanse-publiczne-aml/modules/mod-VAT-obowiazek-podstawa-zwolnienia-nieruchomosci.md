@@ -1,12 +1,12 @@
 # Moduł — VAT: obowiązek podatkowy, podstawa opodatkowania, zwolnienia przedmiotowe i nieruchomości, ulga na złe długi
 
-**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-10-01 — art. 11j, 12, 14b, 17, 17a, 18c, 21, 23v, 52, 59, 60, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg).
-**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 [OD 2026-11-18: 2026/1446] — art. 1, 2, 33, 33a, 33b, 34, 41, 52, 138i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 2, 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41, 42, 43, 45, 83, 86, 88).
-**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38za, 38zb; 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
-**Akt:** PCC (ustawa o podatku od czynności cywilnoprawnych) — t.j. Dz.U. 2026 poz. 191 (zm. po t.j.: 2026/1354 od 2026-11-03 — art. 1, 9, 17).
+**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-06-26 — art. 60; 2026/846 od 2026-10-01 — art. 12, 14b, 17, 17a, 18c, 21, 52, 59, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77, 78, 79, 80, 81, 81b, 86a, 86b, 86c, 86d (uchylony), 86da, 86e, 86f, 86g, 86h, 86i, 86ia (uchylony), 86j, 86k–86m (uchylone), 86n, 86na, 86o, 117ba, 119m, 119zzl, 133, 138a, 138c, 138d, 144, 144b, 145, 148, 151, 153, 154a, 165, 199b (dodany), 210, 213, 228, 274, 293, 294, 295c, 296, 297, 297b, 297d, 297e, 298, 299, 299a, 299aa (dodany), 299b, 299c, 299d, 299e, 299k (dodany), 306h; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 299; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg; przyszłe ujęte w t.j.: 2025/1669 [OD 2027-04-02: 2025/1669] — art. 297e § 1 pkt 8, art. 297e § 1 pkt 9 (dodany)).
+**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 od 2026-11-18 — art. 2, 33, 33a, 33b, 41 (art. 34, 52, 138i od 2026-11-04, art. 7 noweli); 2026/1556 od 2026-12-10 — art. 43; 2026/1270 od 2026-12-01 — art. 41 ust. 14i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41 ust. 1, 43, 45, 83, 88, 89a, 96, 96b, 99, 103, 105a, 106b, 108c, 109, 111, 112c, 113, 113a, 117, 120, 128 ust. 3, 130 ust. 1, 138k–138za (dodane, rozdział 11 w dziale XII), 145a ust. 10a, 11, 145e, załącznik nr 3, 15, 16–17 (dodane); 2026/1270 [OD 2027-07-01: 2026/1270] — art. 145a ust. 5; 2026/1270 [OD 2028-01-01: 2026/1270] — art. 111b; 2026/1270 [OD 2028-07-01: 2026/1270] — art. 2, 128 ust. 3a, 130 ust. 5; 2026/1509 [OD 2027-01-01: 2026/1509] — art. 2, 7a, 19a, 21, 22a, 28k, 132, 138b, 138e, 145o (dodany); 2026/1509 [OD 2028-07-01: 2026/1509] — art. 13a–13l (rozdz. 3a i 3b uchylone), 97, 100, 109; przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 96 ust. 3e (dodany), art. 96 ust. 3f (dodany), art. 96 ust. 8a część wspólna).
+**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38zb (dodany); 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1585 od 2026-11-30 — art. 16 ust. 1 pkt 4 lit. b–c, 24ca ust. 14 pkt 5 lit. f; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 38eb ust. 5; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 18eb (uchylony), 38eb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 1a, 11n, 17, 17b, 18d, 18ea, 24ca, 24m, 28k; 2026/1584 [OD 2027-01-01: 2026/1584] — art. 38ae; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 8, 11g, 12, 15, 16 ust. 1d–1e, 16b, 16h, 16i, 17, 24aa, 24ca ust. 14 pkt 5 lit. e, 27a, 28e, 28h, 28j, 28m; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 6, 24a, 24f, 24q, 24r; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
+**Akt:** PCC (ustawa o podatku od czynności cywilnoprawnych) — t.j. Dz.U. 2026 poz. 191 (zm. po t.j.: 2026/1354 od 2026-11-03 — art. 9).
 **Akt:** Akcyza (ustawa o podatku akcyzowym) — t.j. Dz.U. 2026 poz. 412.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 > ⚠️ TEN moduł jest CZĘŚCIĄ RODZINY plików VAT, PODZIELONEJ
 > 2026-08-12 (NOTA-4, audyt-systemu-v4/references/CHECKLIST-DEDUP.md — moduł
@@ -266,18 +266,33 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
     interpretacjami KIS, m.in. Z 3.06.2025 i 30.06.2023)
 
 ⭐⭐⭐ WARUNKI FORMALNE OBNIŻENIA — FAKTURA KORYGUJĄCA IN MINUS (ust.
-  13-14) — ⚠️ ZASADNICZO ZMIENIONE OD 1.02.2026 (KSeF):
-  □ ZASADA OGÓLNA (ust. 13): obniżenia PODSTAWY dokonuje SIĘ za
-    okres, W KTÓRYM wystawiono FAKTURĘ korygującą — POD warunkiem
-    POSIADANIA dokumentacji, Z KTÓREJ wynika, że: (a) UZGODNIONO Z
-    nabywcą WARUNKI obniżenia oraz (b) WARUNKI te ZOSTAŁY spełnione
-  □ ⭐⭐ "UZGODNIENIE" NIE wymaga odrębnego OŚWIADCZENIA — MOŻE
+  13-14) — ⚠️ ZASADNICZO ZMIENIONE OD 1.02.2026 (KSeF; Dz.U. 2023
+  poz. 1598; do faktur korygujących wystawionych PRZED 1.02.2026
+  stosuje się art. 29a i 86 w brzmieniu dotychczasowym — art. 11 tej
+  ustawy):
+  □ ZASADA OD 1.02.2026 (ust. 13): obniżenia podstawy dokonuje się za
+    okres, w którym podatnik wystawił fakturę korygującą w postaci
+    faktury USTRUKTURYZOWANEJ (z zastrzeżeniem ust. 13a–13c); ustawa
+    nie wymaga tu dokumentacji uzgodnienia ani potwierdzenia odbioru
+  □ FAKTURA korygująca INNA niż ustrukturyzowana (ust. 13a): za okres,
+    w którym podatnik OTRZYMAŁ potwierdzenie otrzymania korekty przez
+    nabywcę; ust. 13b — korekta udostępniona poza KSeF (art. 106nda,
+    106nf, 106nh) → za okres przesłania jej do KSeF
+    (KOREKTA 2026-12-16: było „ZASADA OGÓLNA (ust. 13) … POD warunkiem
+    POSIADANIA dokumentacji … UZGODNIONO z nabywcą warunki obniżenia” —
+    to brzmienie sprzed 1.02.2026, stosowane już tylko do korekt
+    wystawionych przed tą datą; t.j. Dz.U. 2026 poz. 1263, art. 29a
+    ust. 13–13b; art. 11 ustawy Dz.U. 2023 poz. 1598)
+  □ ⭐⭐ [DAWNY STAN — korekty wystawione przed 1.02.2026]
+    "UZGODNIENIE" NIE wymaga odrębnego OŚWIADCZENIA — MOŻE
     wynikać z: postanowienia UMOWY handlowej (np. rabat PO
     przekroczeniu obrotu), REGULAMINU współpracy, PRZYJĘCIA zwrotu
     towaru W systemie, uznania REKLAMACJI, korespondencji MAILOWEJ
     — DECYDUJE uzgodnienie TREŚCI ekonomicznej, NIE formalna
     "akceptacja" samego DOKUMENTU faktury
-  □ ⭐⭐⭐ NOWY MECHANIZM art. 29a ust. 13a (OD 1.02.2026, ZWIĄZANY z
+  □ ⭐⭐⭐ NOWY MECHANIZM art. 29a ust. 13 (KOREKTA 2026-12-16: było
+    „ust. 13a”; ust. 13a dotyczy korekt innych niż ustrukturyzowane;
+    t.j. Dz.U. 2026 poz. 1263) (OD 1.02.2026, ZWIĄZANY z
     obowiązkowym KSeF): DLA faktur korygujących WYSTAWIONYCH jako
     faktura USTRUKTURYZOWANA (W KSeF) — sprzedawca OBNIŻA podstawę
     ZA okres, W KTÓRYM wystawił fakturę KORYGUJĄCĄ w SYSTEMIE (data
@@ -290,11 +305,14 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
   □ FAKTURA NIE-ustrukturyzowana (papierowa/PDF) — STARA zasada
     NADAL obowiązuje: obniżenie ZA okres OTRZYMANIA potwierdzenia
     otrzymania faktury KORYGUJĄCEJ przez nabywcę
-  □ BRAK dokumentacji W momencie wystawienia KOREKTY (przy
-    fakturach nie-ustrukturyzowanych) → obniżenia DOKONUJE się W
+  □ [DAWNY STAN — korekty wystawione przed 1.02.2026, art. 11 ustawy
+    Dz.U. 2023 poz. 1598] BRAK dokumentacji W momencie wystawienia
+    KOREKTY → obniżenia DOKONUJE się W
     rozliczeniu ZA okres, w KTÓRYM dokumentację TĘ uzyskano —
     ODROCZENIE, nie UTRATA prawa
-  □ ⭐ WYJĄTKI od WYMOGU dokumentacji uzgodnienia (ust. 15): EKSPORT
+  □ ⭐ WYJĄTKI od WYMOGU POTWIERDZENIA OTRZYMANIA korekty z ust. 13a
+    (ust. 15; KOREKTA 2026-12-16: było „od WYMOGU dokumentacji
+    uzgodnienia”; t.j. Dz.U. 2026 poz. 1263, art. 29a ust. 15): EKSPORT
     towarów i WDT; dostawy/usługi Z miejscem opodatkowania POZA
     Polską; sprzedaż ENERGII elektrycznej/cieplnej/gazu, USŁUGI
     dystrybucji energii, TELEKOMUNIKACYJNE i NIEKTÓRE inne z zał. 3;

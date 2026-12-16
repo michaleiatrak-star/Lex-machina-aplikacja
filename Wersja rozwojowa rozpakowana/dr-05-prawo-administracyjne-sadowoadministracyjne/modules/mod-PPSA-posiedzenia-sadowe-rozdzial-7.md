@@ -2,7 +2,7 @@
 
 **Akt:** KPA — t.j. Dz.U. 2025 poz. 1691 (stan 2025-11-03).
 **Akt:** PPSA — t.j. Dz.U. 2026 poz. 143 (zm. 2025/1882 od 2026-03-01 — art. 1, 2, 175; 2026/846 od 2026-06-26 — art. 53 § 1, 264 § 2; 2023/1860 [OD 2029-10-01: 2023/1860] — art. 66 (doręczenia)).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy i progi porównane z t.j.).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy i progi porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Wersja:** 1.0.0 | **Dodano:** 2026-08-22 (F-83, priorytet **#6** mapy
@@ -201,13 +201,14 @@ Dokładny zakres opisuje `mod-PPSA-terminy-kasacja-prawo-pomocy.md`, sekcja 7.
   ODPOWIEDNIO przepisy KPC (⭐ styk z dr-02: dokumenty urzędowe i
   prywatne, domniemania — `mod-KPC-*`).
 
-⚠️ [DO WERYFIKACJI PRZY SPRAWIE] W art. 106 występuje również
-  uprawnienie sądu do zwrócenia się z urzędu do ORGANIZACJI SPOŁECZNEJ
-  lub organu administracji publicznej o przedstawienie istotnego dla
-  sprawy POGLĄDU (przesłanki analogiczne: przydatność do wyjaśnienia
-  istotnych wątpliwości + brak nadmiernego przedłużenia). Numer
-  jednostki redakcyjnej (§) NIE został jednoznacznie ustalony w tej
-  sesji — ustal w t.j. przed powołaniem.
+⭐ ART. 106 § 3a (od 5.11.2025 — Dz.U. 2025 poz. 1427): sąd może z
+  urzędu zwrócić się do ORGANIZACJI SPOŁECZNEJ lub organu administracji
+  publicznej o przedstawienie istotnego dla sprawy POGLĄDU (przydatność
+  do wyjaśnienia istotnych wątpliwości + brak nadmiernego przedłużenia).
+  Sprawy wszczęte przed 5.11.2025 — przepisy dotychczasowe (art. 2
+  ustawy 2025/1427). (KOREKTA 2026-12-16: było „[DO WERYFIKACJI] …
+  Numer jednostki redakcyjnej (§) NIE został jednoznacznie ustalony”;
+  t.j. 2026/143)
 ```
 
 ---
@@ -337,8 +338,11 @@ Dokładny zakres opisuje `mod-PPSA-terminy-kasacja-prawo-pomocy.md`, sekcja 7.
 ## 9. POŁĄCZENIE SPRAW, GRZYWNA DLA ORGANU, ZAMKNIĘCIE (art. 111–114)
 
 ```
-⭐ ART. 111 — POŁĄCZENIE SPRAW w celu ich łącznego rozpoznania (⛔ pełne
-  przesłanki sprawdź w t.j.). Praktycznie istotne przy serii
+⭐ ART. 111 § 1 — POŁĄCZENIE SPRAW w celu łącznego rozpoznania lub
+  także rozstrzygnięcia: sąd ZARZĄDZA (obligatoryjnie), jeżeli sprawy
+  mogły być objęte jedną skargą i nie spowoduje to nadmiernego
+  przedłużenia postępowania (brzmienie od 5.11.2025 — Dz.U. 2025
+  poz. 1427; KOREKTA 2026-12-16: brak wskazania brzmienia; t.j. 2026/143). Praktycznie istotne przy serii
   jednorodnych decyzji wobec tego samego adresata — wniosek o połączenie
   bywa w interesie skarżącego (jeden wpis, jedna rozprawa), ale ⚠️ może
   też rozmyć najmocniejszą sprawę w słabszych.

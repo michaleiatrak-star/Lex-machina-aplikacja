@@ -1,16 +1,16 @@
 # Moduł [W] — Prawo Budowlane
 
-**Akt:** PrBud (Prawo budowlane) — t.j. Dz.U. 2026 poz. 524 (zm. po t.j.: 2026/605 od 2026-05-21 — art. 64; 2026/646 od 2026-05-29 — art. 33; 2026/1161 od 2026-10-02 — art. 1, 2, 12, 96, 99; 2026/1347 od 2026-10-17 — art. 9, 9a).
-**Akt:** PrEn (Prawo energetyczne) — t.j. Dz.U. 2026 poz. 43 (zm. po t.j.: 2026/516 od 2026-04-30 — art. 2, 3, 4, 4j, 5, 5ad, 5ga, 5gb, 6g, 6h, 6i, 7, 16, 31d, 49, 71, 72, 306i, 777; 2026/607 od 2026-05-21 — art. 23r, 35; 2026/900 od 2026-07-21 — art. 3, 3a, 4j, 5, 7, 7b, 11, 23, 32, 33, 43, 45, 46, 47, 54, 62c; 2026/1348 od 2026-10-17 — art. 3, 4k, 7, 9g, 9j, 9ja, 11, 11t, 11y, 11zc, 11zh, 11zha, 20d, 20e, 20f, 28, 32d, 43c, 56; 2026/1347 [OD 2026-12-01: 2026/1347] — art. 3, 7, 7a, 9g, 16, 23, 56).
-**Akt:** UOZE (ustawa o odnawialnych źródłach energii) — t.j. Dz.U. 2026 poz. 68 (zm. po t.j.: 2026/516 od 2026-04-30 — art. 9, 38ac, 38ad, 69b, 69c, 70b, 81, 120; 2026/900 od 2026-07-21 — art. 47, 116, 135, 152; 2026/912 od 2026-07-31 — art. 2, 133; 2026/1347 [OD 2026-12-01: 2026/1347] — art. 2, 2a, 4, 7, 8, 8a, 9, 11, 12, 19, 23, 25, 28, 30, 31, 31a, 31b, 33, 38c, 38da).
-**Akt:** PrGeod (Prawo geodezyjne i kartograficzne) — t.j. Dz.U. 2026 poz. 1389.
-**Akt:** UPZP (ustawa o planowaniu i zagospodarowaniu przestrzennym) — t.j. Dz.U. 2026 poz. 538 (zm. po t.j.: 2026/781 od 2026-07-01 — art. 1, 2, 8f, 8g, 8h, 14, 15, 17, 20, 37ea, 37eb, 37eba, 37ebb, 37ec, 37ed, 37ee, 37eea, 37ef, 37efa, 37g; 2026/912 od 2026-07-31 — art. 8e, 17, 38b; 2026/864 od 2026-10-01 — art. 53).
-**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795.
+**Akt:** PrBud (Prawo budowlane) — t.j. Dz.U. 2026 poz. 524 (zm. po t.j.: 2026/605 od 2026-05-21 — art. 64; 2026/646 od 2026-05-29 — art. 33; 2026/1161 od 2026-09-02 — art. 102a–102c (dodane, rozdz. 10a); 2026/1161 od 2026-10-02 — art. 12, 96, 99; 2026/1347 [OD 2027-10-17: 2026/1347] — art. 9a).
+**Akt:** PrEn (Prawo energetyczne) — t.j. Dz.U. 2026 poz. 43 (zm. po t.j.: 2026/516 od 2026-04-16 — art. 9c ust. 2 pkt 16a, ust. 9ba–9bb, 15j (dodany); 2026/516 od 2026-04-30 — art. 3, 4j, 5, 5ad, 5ga, 5gb, 6h, 6i (dodane), 7, 7¹, 7² (dodane), 8, 8a, 9aa (dodany), 9c, 9dc, 9g, 9j, 10e (dodany), 11ze, 16, 23, 23b, 23ba (dodany), 23m, 23oa (dodany), 28, 31g, 33a–33d (dodane), 34, 43g, 56, 56a (dodany), 57a, 57b, 57c, 57d, 57f, 57g; 2026/607 od 2026-05-21 — art. 23r, 35; 2026/900 od 2026-07-21 — art. 3, 4j, 7, 7b, 32, 33, 43, 45 ust. 1 pkt 1c, 46 ust. 6 pkt 11, 47, 54, 62c; 2026/900 [OD 2027-06-30: 2026/900] — art. 3a, 5; 2026/900 [OD 2028-01-07: 2026/900] — art. 45 ust. 1 pkt 1b, ust. 1la, 46 ust. 5, ust. 6 pkt 3a; 2026/1348 od 2026-10-17 — art. 4k, 7, 11, 11t, 11y, 11zc, 11zha (dodany), 32d, 43c, 56; 2026/1348 od 2026-10-31 — art. 3, 9g, 9j, 9ja–9je (dodane), 28, 56 ust. 1 pkt 19a–19b, ust. 3, 3d; 2026/1347 od 2026-12-01 — art. 3, 7, 9g, 16; 2026/1347 [OD 2027-10-17: 2026/1347] — art. 7a, 7a¹, 23, 56).
+**Akt:** UOZE (ustawa o odnawialnych źródłach energii) — t.j. Dz.U. 2026 poz. 68 (zm. po t.j.: 2026/516 od 2026-04-30 — art. 9, 38ac, 38ad, 69c (dodany), 70b, 81, 120; 2026/900 od 2026-07-21 — art. 116, 135, 152; 2026/912 od 2026-07-31 — art. 2, 133; 2026/1347 od 2026-10-17 — art. 92 ust. 11¹–11³, 11a; 2026/1347 od 2026-10-19 — art. 38m, 168 pkt 22; 2026/1347 od 2026-12-01 — art. 2, 2a, 9, 12, 19, 25, 28, 30, 31, 31a, 31b, 33, 38c, 38da, 38e, 38g, 38j, 38o, 39, 39a, 40, 60a, 60aa, 69a, 69b, 70b, 70e, 70j, 71, 73, 74, 75, 76, 78, 79, 83, 83k, 83m, 83o, 84, 87, 88, 92, 93, 93a, 94, 121, 124, 124a, 136, 138, 168, 169, 170; 2026/1347 [OD 2027-01-17: 2026/1347] — art. 4; 2026/1347 [OD 2027-02-17: 2026/1347] — art. 83s, 83t–83zg (dodane), 86, 93 (pkt 49 lit. i noweli), 94 (pkt 51 lit. a i c), 168 (pkt 57 lit. b i c), 184q (dodany), a w zakresie aukcji biometanu art. 84, 87, 88, 92 (pkt 48 lit. a–d), 93 (pkt 49 lit. a i j), 94 (pkt 51 lit. b) — art. 41 pkt 4 ustawy 2026/1347).
+**Akt:** PrGeod (Prawo geodezyjne i kartograficzne) — t.j. Dz.U. 2026 poz. 1389 (przyszłe ujęte w t.j.: 2025/1792 [OD 2027-06-17: 2025/1792] — art. 7a ust. 1 pkt 6 lit. b tiret trzecie (uchylone), art. 7a ust. 3 (dodany), art. 24 ust. 6 (dodany)).
+**Akt:** UPZP (ustawa o planowaniu i zagospodarowaniu przestrzennym) — t.j. Dz.U. 2026 poz. 538 (zm. po t.j.: 2026/781 od 2026-07-01 — art. 2, 8g, 15, 17, 20, 37ea, 37eb, 37eba (dodany), 37ebb (dodany), 37ec, 37ed, 37eea (dodany), 37efa (dodany), 37g, 37i, 37k, 53, 54, 62, 67h (przez zmianę art. 1 ustawy 2023/1688), 67i (przez zmianę art. 1 ustawy 2023/1688); 2026/781 od 2026-10-01 — art. 8f (przez zmianę art. 1 ustawy 2023/1688), 8g ust. 1a, 8h; 2026/781 [OD 2027-01-01: 2026/781] — art. 52, 63, 64b; 2026/912 od 2026-07-31 — art. 8e, 17, 38b; 2026/864 od 2026-10-01 — art. 53).
+**Akt:** KC (Kodeks cywilny) — t.j. Dz.U. 2026 poz. 795 (przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 860 § 3 (dodany), art. 860 § 4 (dodany)).
 **Akt:** WT 2026 (rozp. MFiG z 20.11.2026 w sprawie warunków technicznych, jakim powinny odpowiadać budynki i ich usytuowanie, oraz warunków technicznych użytkowania budynków mieszkalnych) — Dz.U. 2026 poz. 1579 (akt pierwotny; w mocy od 2026-12-01; § 358 ust. 2 i 4 od 2026-12-31, ust. 3 od 2029-12-31; przejściowe § 394).
 **Akt:** UDost (ustawa o zapewnianiu dostępności osobom ze szczególnymi potrzebami) — t.j. Dz.U. 2024 poz. 1411.
 **Akt:** KPA (Kodeks postępowania administracyjnego) — t.j. Dz.U. 2025 poz. 1691.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Zakres:** Pozwolenie na budowę; zgłoszenie robót budowlanych; samowola budowlana
 (legalizacja, nakaz rozbiórki); warunki zabudowy i zagospodarowania terenu (WZ/MPZP);
@@ -39,6 +39,14 @@ służebności gruntowe związane z zabudową; rękojmia za wady obiektu budowla
      decyzja była ostateczna. Weryfikuj stan przed złożeniem wniosku.
    - Brak wolnej legalizacji, brak nakazu → PINB wszczyna postępowanie z art. 48 PrBud
      lub art. 49f PrBud (zależnie od czasu od zakończenia budowy).
+   - ⚡ Od 7.01.2026 (Dz.U. 2025 poz. 1847): **art. 50 ust. 6** — gdy od zakończenia
+     robót (art. 50 ust. 1 pkt 1–3 lub istotne odstępstwo) upłynęło **≥ 10 lat**: organ
+     bada tylko zagrożenie życia/zdrowia (art. 51 ust. 1 pkt 1–2), a przy istotnym
+     odstępstwie od pozwolenia/projektu — odpowiednio art. 49f–49i; **art. 51a** — przy
+     robotach z art. 50 ust. 1 pkt 4 organ może zamiast wstrzymania POUCZYĆ inwestora;
+     kontrola po 60 dniach (wcześniej na wniosek), potem art. 50–51. Sprawy w toku —
+     nowe brzmienie art. 50 ust. 6 (art. 7 ust. 2 ustawy 2025/1847).
+     (KOREKTA 2026-12-16: brak wskazania zmiany; t.j. 2026/524 art. 50 ust. 6, 51a)
 
 2. **KOLEJNOŚĆ: MPZP przed WZ** → jeśli obowiązuje miejscowy plan zagospodarowania
    przestrzennego, decyzja WZ nie jest wydawana. MPZP jest aktem prawa miejscowego.
@@ -58,14 +66,23 @@ służebności gruntowe związane z zabudową; rękojmia za wady obiektu budowla
     TERMIN WYDANIA DECYZJI o pozwoleniu na budowę (dotąd BRAKUJĄCY w
     module):
     - **65 DNI** — termin OGÓLNY, maksymalny, od dnia złożenia
-      KOMPLETNEGO wniosku (art. 35 ust. 6 PrBud) — liczony w dniach
+      wniosku (art. 35 ust. 6 pkt 1 PrBud) — liczony w dniach
       KALENDARZOWYCH, wliczając weekendy i dni wolne
-    - **30 DNI** — termin SKRÓCONY dla budynków MIESZKALNYCH
-      JEDNORODZINNYCH (efekt nowelizacji upraszczającej proces dla
-      najprostszych obiektów)
+    - **45 DNI** — inwestycje kolejowe i biogazownie rolnicze spełniające
+      warunki art. 4 ust. 1 ustawy o biogazowniach (art. 35 ust. 6 pkt 2)
+    - **30 DNI** — inwestycje na terenach zamkniętych MON służące
+      obronności; instalowanie na budynku PV > 150 kW (z magazynami
+      energii); nadbudowa/rozbudowa/przebudowa/remont instalacji OZE
+      i urządzeń przyłączeniowych (art. 35 ust. 6 pkt 3)
+      (KOREKTA 2026-12-16: było „30 DNI — termin SKRÓCONY dla budynków
+      MIESZKALNYCH JEDNORODZINNYCH”; t.j. 2026/524 — art. 35 ust. 6 nie
+      przewiduje terminu 30 dni dla domów jednorodzinnych)
+    - ust. 6 nie stosuje się do przedsięwzięć z oceną OOŚ / Natura 2000
+      (art. 35 ust. 6a)
     - SANKCJA za przekroczenie 65-dniowego terminu: organ WYŻSZEGO
       STOPNIA wymierza organowi, który się spóźnił, KARĘ 500 zł ZA
-      KAŻDY DZIEŃ ZWŁOKI (art. 35 ust. 6 pkt 1 PrBud) — kara idzie do
+      KAŻDY DZIEŃ ZWŁOKI (art. 35 ust. 6 in fine PrBud — dotyczy każdego
+      z terminów z pkt 1–3) — kara idzie do
       budżetu, NIE jest odszkodowaniem dla inwestora
     - Do 65/30-dniowego terminu NIE WLICZA SIĘ okresów na uzupełnienie
       braków formalnych ani opóźnień z przyczyn niezależnych od organu
@@ -75,9 +92,10 @@ służebności gruntowe związane z zabudową; rękojmia za wady obiektu budowla
       odwołał
     - Potwierdzone w 8+ zgodnych źródłach 2025-2026 (porady.pl,
       epuap.pl, pozytywniezbudowani.pl, mocnyfundament.pl — wszystkie
-      spójne). ⚠️ Odnotowano nowelizację z 4.12.2025 (ogłoszona
-      23.12.2025) zmieniającą Prawo budowlane — sprawdź, czy nie
-      dotyczy akurat tego terminu, zanim zacytujesz w piśmie
+      spójne). Nowelizacja z 4.12.2025 (Dz.U. 2025 poz. 1847) NIE
+      zmieniła art. 35 ust. 6–8 (zmieniła art. 35 ust. 1 pkt 3a lit. b
+      i ust. 6b) — sprawdzone w ELI 2026-12-16 (KOREKTA 2026-12-16: było
+      „sprawdź, czy nie dotyczy akurat tego terminu”; 2025/1847 art. 1 pkt 12)
 
 3a-bis. ⚠️ DODANE 2026-07-27 (na wyraźne żądanie użytkownika) —
     ZMIANA SPOSOBU UŻYTKOWANIA W TRAKCIE BUDOWY (przed zakończeniem/
@@ -262,6 +280,11 @@ NIE SĄ małą architekturą: wolnostojące reklamy, tymczasowe obiekty
 5. **TERMINY ODWOŁAŃ — ZAWITE:**
    - Odwołanie od decyzji PINB (I inst.) → **14 dni** do WINB
    - Skarga do WSA → **30 dni** od decyzji WINB
+   - ⚡ Od 7.01.2026 (art. 10b PrBud, dodany Dz.U. 2025 poz. 1847): odwołanie/zażalenie
+     od aktu wydanego na podstawie PrBud MUSI zawierać zarzuty, zakres żądania i wskazanie
+     dowodów; braki → wezwanie z art. 64 § 2 KPA (organ wzywa nie później niż 14 dni od
+     wpływu). Odstępstwo od art. 128 KPA — nie pisz „odwołanie nie wymaga uzasadnienia”.
+     (KOREKTA 2026-12-16: brak wskazania zmiany; t.j. 2026/524 art. 10b)
 
 6. **PRZEDAWNIENIE roszczeń z umowy o roboty budowlane:** 3 lata dla roszczeń związanych
    z prowadzeniem działalności gospodarczej, w pozostałych — 6 lat; koniec terminu na ostatni
@@ -276,7 +299,7 @@ NIE SĄ małą architekturą: wolnostojące reklamy, tymczasowe obiekty
 | Akt | Aktualna sygnatura | Uwagi |
 |---|---|---|
 | **Prawo budowlane (PrBud)** | **Dz.U. 2026 poz. 524 t.j., ze zm.** (obwieszczenie Marszałka Sejmu z 27.03.2026 r.); zmiany po t.j.: 2026/605, 2026/646, **2026/1161** (art. 12 ust. 7b, art. 96 ust. 6, art. 99 ust. 1a — od 2.10.2026; rozdz. 10a art. 102a–102c — od 2.09.2026) ✅ [VER: ELI DU/1994/414/references, 2026-10-04] | Weryfikuj w ELI (RZĄD 1) przed każdym cytowaniem — kluczowy akt; szczegóły 2026/1161 → `mod-PrBud-uzupelnienie-pokrycia-2026` § 2, § 9, § 9a |
-| Ustawa o planowaniu i zagospodarowaniu przestrzennym | **Dz.U. 2026 poz. 538 t.j.** + zmiany (poz. 1907, 1940; Dz.U. 2025 poz. 527, 680) — zawsze weryfikuj aktualny t.j. w ELI (RZĄD 1) | MPZP, WZ, decyzje lokalizacyjne |
+| Ustawa o planowaniu i zagospodarowaniu przestrzennym | **Dz.U. 2026 poz. 538 t.j.** + zmiany po t.j. (Dz.U. 2026 poz. 781, 864, 912) (KOREKTA 2026-12-16: było „poz. 1907, 1940; Dz.U. 2025 poz. 527, 680” — ujęte już w t.j.) — zawsze weryfikuj aktualny t.j. w ELI (RZĄD 1) | MPZP, WZ, decyzje lokalizacyjne |
 | Kodeks cywilny art. 647–658 | **Dz.U. 2026 poz. 795 t.j.; późniejsze zmiany — fresh gate** | Umowa o roboty budowlane |
 | Rozporządzenie w sprawie warunków technicznych budynków (WT) | ⛔ Rozp. MI z 12.04.2002 (Dz.U. 2002 nr 75 poz. 690; t.j. 2022 poz. 1225 ze zm.) — **NIE OBOWIĄZUJE od 20.09.2026** (art. 66 ustawy o zapewnianiu dostępności, t.j. Dz.U. 2024 poz. 1411 — 84 mies. od 20.09.2019; ELI: NOT_IN_FORCE). Nowe WT: rozp. MFiG z 20.11.2026 – **Dz.U. 2026 poz. 1579** (ogł. 30.11.2026, w mocy od 1.12.2026; § 358 ust. 2 i 4 od 31.12.2026, § 358 ust. 3 od 31.12.2029 – § 395). Sprawy z wnioskiem/decyzją/zgłoszeniem sprzed 1.12.2026: WT 2002 w brzmieniu z 20.09.2026, chyba że inwestor wnioskuje o nowe WT (§ 394). Nowa numeracja (m.in. ZL § 220, fotowoltaika § 303–310, magazyny energii § 311–319, oszczędność energii § 356–357 i zał. 7, energia słoneczna § 358); budynek użyteczności publicznej – art. 3 pkt 2e PrBud ✅ [VER: ELI DU/2026/1579 + DU/1994/414 art. 3, 2026-12-08]. Okres przejściowy 18 mies.: art. 102a–102c PrBud (Dz.U. 2026 poz. 1161) | Wymagania techniczne obiektów — przed powołaniem ustal: datę wniosku/zgłoszenia, oświadczenie inwestora z art. 102a, stan publikacji nowego rozp. (świeżo w ELI) |
 | KPA | **Dz.U. 2025 poz. 1691** | Postępowanie adm. przed PINB/WINB |

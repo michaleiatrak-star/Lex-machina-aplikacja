@@ -1,7 +1,7 @@
 # Kwalifikator karnomaterialny — część 5: wolność, przestępstwa seksualne
 
-**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. 2026/1466 [OD 2026-11-21: 2026/1466] — art. 42, 84).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: zagrożenia karą i terminy porównane z t.j.).
+**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. po t.j., w mocy: 2026/1466 od 2026-11-21 — art. 42 § 1b, 1c, 2, art. 84 § 2).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: zagrożenia karą i terminy porównane z t.j.).
 
 > Część modułu `mod-KK-kwalifikator-karnomaterialny.md` (podział 2026-08-20,
 > naprawa F-78 — plik źródłowy przekroczył 2000 linii). Pełny indeks i
@@ -136,20 +136,29 @@ BEZ ważnej zgody osoby pokrzywdzonej?
     → ART. 200a KK — elektroniczna korupcja seksualna małoletniego
       (nawiązanie kontaktu online w celu seksualnego wykorzystania)
     → ART. 200b KK — propagowanie pedofilii
-    → ART. 202 KK — pornografia (§3: prezentowanie małoletniemu; §4:
-      produkcja/rozpowszechnianie z udziałem małoletniego; §4a:
-      przechowywanie/posiadanie/dostęp do pornografii dziecięcej)
+    → ART. 200 §3-5 KK — prezentowanie treści pornograficznych małoletniemu
+      poniżej lat 15 (do 3 lat)
+    → ART. 202 KK — pornografia (§3: produkcja w celu rozpowszechniania /
+      rozpowszechnianie z udziałem małoletniego — 2-15 lat; §4: utrwalanie —
+      1-10 lat; §4a: przechowywanie/posiadanie/dostęp — 3 m-ce-5 lat; §4b:
+      wytworzony/przetworzony wizerunek małoletniego — do 3 lat)
+      (KOREKTA 2026-12-16: było „§3: prezentowanie małoletniemu; §4:
+      produkcja/rozpowszechnianie”; t.j. 2026/1342)
 
 TYP KWALIFIKOWANY ZGWAŁCENIA (art. 197 §3-5 KK) — okoliczności zaostrzające:
+  §3 (od 3 do 20 lat):
   §3 pkt 1 — wspólnie z inną osobą
-  §3 pkt 2 — wobec MAŁOLETNIEGO PONIŻEJ LAT 15
+  §3 pkt 2 — (uchylony); zgwałcenie MAŁOLETNIEGO PONIŻEJ LAT 15 → §4
+             (od 5 lat albo dożywocie) (KOREKTA 2026-12-16: było „§3 pkt 2 —
+             wobec MAŁOLETNIEGO PONIŻEJ LAT 15”; t.j. 2026/1342)
   §3 pkt 3 — wobec wstępnego/zstępnego/przysposobionego/rodzeństwa (kazirodcze)
   §3 pkt 4 — z użyciem broni palnej/noża/podobnie niebezpiecznego przedmiotu
              lub środka obezwładniającego, lub w inny sposób zagrażający życiu
   §3 pkt 5 — wobec kobiety ciężarnej
   §3 pkt 6 — z utrwalaniem obrazu/dźwięku
-  §4 — działanie ze szczególnym okrucieństwem LUB następstwo: ciężki
-       uszczerbek na zdrowiu → od 5 lat albo dożywocie
+  §4 — zgwałcenie małoletniego poniżej lat 15, działanie ze szczególnym
+       okrucieństwem LUB następstwo: ciężki uszczerbek na zdrowiu → od 5 lat
+       albo dożywocie
   §5 — następstwem jest śmierć człowieka → od 8 lat albo dożywocie
 
 INNE PRZESTĘPSTWA W ROZDZIALE XXV:
@@ -184,9 +193,9 @@ INNE PRZESTĘPSTWA W ROZDZIALE XXV:
     TRYB ŚCIGANIA: Z URZĘDU (§1-3)
     UWAGA: sama PROSTYTUCJA nie jest w Polsce przestępstwem — karalne
         jest WYŁĄCZNIE organizowanie/ułatwianie/czerpanie korzyści
-  Art. 205 KK — tryb ścigania niektórych przestępstw z rozdziału (wnioskowy
-    w wybranych przypadkach — ⛔ zawsze weryfikuj aktualny tryb per przepis,
-    część typów kwalifikowanych ścigana z urzędu)
+  Art. 205 KK — UCHYLONY (t.j. 2026/1342: „Art. 205. (uchylony)”); przestępstwa
+    z rozdziału XXV ścigane z urzędu, chyba że przepis szczególny stanowi
+    inaczej — ⛔ tryb ustalaj per przepis z t.j. w ELI (KOREKTA 2026-12-16)
 ```
 
 ### OKOLICZNOŚCI SZCZEGÓLNE — OFIARA MAŁOLETNIA LUB NIEPEŁNOSPRAWNA
@@ -218,7 +227,9 @@ Trzy odrębne bazy: (1) Rejestr z dostępem ograniczonym (organy ścigania,
   wymiar sprawiedliwości, pracodawcy/organizatorzy działalności z dziećmi —
   obowiązek weryfikacji przed zatrudnieniem), (2) Rejestr publiczny (dostępny
   każdemu, bez logowania — obejmuje przypadki z określonymi kwalifikacjami,
-  m.in. art. 197 §3 pkt 2/4-6, §4-5), (3) Rejestr Państwowej Komisji ds.
+  m.in. art. 197 §3 pkt 2/4-6, §4-5 — brzmienie art. 6 ust. 2 ustawy 2026/110;
+  art. 197 §3 pkt 2 KK jest uchylony w t.j. 2026/1342, odesłanie obejmuje
+  orzeczenia wydane na podstawie wcześniejszego brzmienia — KOREKTA 2026-12-16), (3) Rejestr Państwowej Komisji ds.
   wyjaśniania przypadków wykorzystania seksualnego małoletnich poniżej 15 lat.
 
 Obowiązek pracodawców/organizatorów działalności z dziećmi (wychowanie,

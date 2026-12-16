@@ -1,9 +1,9 @@
 # Moduł — Naruszenie tajemnicy zawodowej (art. 266 KK) i kategorie poufności
 
-**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. 2026/1466 [OD 2026-11-21: 2026/1466] — art. 42, 84).
-**Akt:** KPK — t.j. Dz.U. 2026 poz. 490 (zm. po t.j., w mocy: 2026/421 od 2026-04-14 i 2026/760 od 2026-06-12 — art. 21h, 74, 213, 332, 336; 2026/638 od 2026-05-28 — art. 25; 2026/882 od 2026-07-16 — art. 607k–607zb; 2026/901 od 2026-07-21 — art. 87).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: zagrożenia karą i terminy porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. po t.j., w mocy: 2026/1466 od 2026-11-21 — art. 42 § 1b, 1c, 2, art. 84 § 2).
+**Akt:** KPK — t.j. Dz.U. 2026 poz. 490 (zm. po t.j., w mocy: 2026/421 od 2026-04-14 — art. 213, 332, 336; 2026/760 od 2026-06-12 — art. 213, 332; 2026/638 od 2026-05-28 — art. 25; 2026/882 od 2026-07-16 — art. 607k, 607m, 607t, 607ya (dodany), 607zb; 2026/901 od 2026-07-21 — art. 87; przyszłe: 2026/1600 [OD 2026-12-18: 2026/1600] — art. 81a, 119, 132, 148a, 191, 192a, 299a, 332, 333, 589y, 607c; 2026/1657 [OD 2027-03-01: 2026/1657] — art. 16, 244, 263, 300, 338, 339, 343, 353, 489, 505, 517c, 573, 607l).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: zagrożenia karą i terminy porównane z t.j.; 2026-12-16: dodano art. 180–181 KPK z t.j. 2026/490 i zmianę [OD 2028-05-19: 2026/187] art. 180 § 2).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł NOWY — utworzony 2026-07-15 (część 4/6 sesji naprawczej).
 Art. 266 KK (naruszenie tajemnicy zawodowej jako PRZESTĘPSTWO) był
@@ -92,6 +92,71 @@ ODPOWIEDZIALNOŚĆ PODMIOTU ZBIOROWEGO: jeśli sprawcą był ktoś działający
   niezależnie od odrębnego procesu cywilnego o naruszenie tajemnicy
   przedsiębiorstwa (uzupełniająca ustawa o ochronie tajemnicy
   przedsiębiorstwa implementująca dyrektywę UE 2016/943).
+```
+
+## ART. 180 KPK — TAJEMNICA ZAWODOWA A PRZESŁUCHANIE ŚWIADKA
+
+Strona procesowa art. 266 KK: kiedy osoba zobowiązana do tajemnicy może
+(musi) zeznawać. Źródło: t.j. Dz.U. 2026 poz. 490, art. 180–181 (odczyt ELI 2026-12-16).
+
+```
+§1 — TAJEMNICA „ZWYKŁA” (informacje niejawne o klauzuli „zastrzeżone” lub
+  „poufne”; tajemnica związana z wykonywaniem zawodu lub funkcji):
+  świadek MOŻE ODMÓWIĆ zeznań co do okoliczności objętych obowiązkiem,
+  chyba że SĄD LUB PROKURATOR dla dobra wymiaru sprawiedliwości zwolni go
+  od obowiązku zachowania tajemnicy (jeżeli ustawy szczególne nie stanowią
+  inaczej). Na postanowienie — zażalenie.
+
+§2 — TAJEMNICE KWALIFIKOWANE: przesłuchanie co do faktów objętych
+  tajemnicą tylko gdy (1) jest to NIEZBĘDNE dla dobra wymiaru
+  sprawiedliwości ORAZ (2) okoliczność NIE MOŻE być ustalona na podstawie
+  innego dowodu. W postępowaniu przygotowawczym decyduje SĄD (posiedzenie
+  bez udziału stron, termin nie dłuższy niż 7 dni od doręczenia wniosku
+  prokuratora); na postanowienie sądu — zażalenie.
+  Katalog (zdanie pierwsze):
+  - do 2028-05-19: tajemnica notarialna, adwokacka, radcy prawnego,
+    doradcy podatkowego, lekarska, dziennikarska, statystyczna, tajemnica
+    Prokuratorii Generalnej;
+  - [OD 2028-05-19: 2026/187] ten sam katalog + tajemnica PSYCHOLOGA
+    (art. 134 ustawy z 23.01.2026 o zawodzie psychologa oraz samorządzie
+    zawodowym psychologów, Dz.U. 2026 poz. 187: po wyrazach „doradcy
+    podatkowego,” dodaje się „psychologa,”; wejście w życie — art. 161
+    tej ustawy, zasada ogólna: 2 lata i 3 miesiące od ogłoszenia
+    18.02.2026; art. 134 nie jest objęty wyjątkami art. 161 pkt 1–3).
+    Obie wersje zdania pierwszego podaje t.j. 2026/490 (odnośniki 62–63).
+  PSYCHOLOG — stan ustalony z przepisów (ELI 2026-12-16):
+  - do 18.05.2028 (włącznie): materialna podstawa — art. 14 ust. 1 ustawy
+    z 8.06.2001 o zawodzie psychologa i samorządzie zawodowym psychologów
+    (t.j. Dz.U. 2019 poz. 1026; jedyna zmiana po t.j.: art. 139 ustawy
+    2026/187 — art. 8 ust. 1 pkt 1, od 05.03.2026; art. 14 bez zmian):
+    obowiązek zachowania w tajemnicy informacji związanych z klientem,
+    uzyskanych w związku z wykonywaniem zawodu; ust. 2 — nieograniczony
+    w czasie; ust. 3 — nie stosuje się, gdy pkt 1 poważnie zagrożone jest
+    zdrowie, życie klienta lub innych osób, pkt 2 „tak stanowią ustawy”.
+    Psychologa nie ma w katalogu art. 180 § 2 KPK (brzmienie do 2028-05-19),
+    więc jest to „tajemnica związana z wykonywaniem zawodu” z art. 180 § 1:
+    może odmówić zeznań, chyba że sąd lub prokurator zwolni go dla dobra
+    wymiaru sprawiedliwości (zażalenie).
+  - od 19.05.2028: art. 160 ustawy 2026/187 — traci moc ustawa z 2001 r.
+    (ELI: data uchylenia 2028-05-19); wchodzi art. 134 (psycholog w art. 180
+    § 2 KPK) i art. 27 ust. 1 ustawy 2026/187 (tajemnica „wszystko, o czym
+    dowiedział się w związku z udzielaniem świadczeń psychologicznych”;
+    wyłączenia — art. 27 ust. 2, m.in. pkt 1: „wynika to z odrębnych
+    przepisów”). Wejście w życie wg art. 161 (2 lata i 3 miesiące od
+    ogłoszenia 18.02.2026; ELI: 2028-05-19); wyjątki art. 161 pkt 1–3
+    (art. 139, 151–159 — 14 dni; art. 145 — 12 miesięcy; art. 17 ust. 3 —
+    5 lat i 3 miesiące) nie obejmują art. 27, 134 ani 160.
+
+§3–§5 — DZIENNIKARZ: zwolnienie nie może dotyczyć danych identyfikujących
+  autora materiału ani informatora, który zastrzegł anonimowość (§3);
+  nie dotyczy to informacji o przestępstwie z art. 240 § 1 KK (§4);
+  odmowa ujawnienia nie uchyla odpowiedzialności za przestępstwo popełnione
+  publikacją (§5).
+
+ART. 181 § 1 — przesłuchanie w trybie art. 179 i 180 sąd przeprowadza na
+  rozprawie z wyłączeniem jawności (wyjątek: zwolnienie z tajemnicy
+  lekarskiej / pacjenta na podstawach z ustawy o zawodach lekarza i lekarza
+  dentysty oraz ustawy o prawach pacjenta wskazanych w art. 181 § 1 zd. 2).
 ```
 
 ## MAPA KATEGORII POUFNOŚCI W CAŁYM SYSTEMIE (konsolidacja — wcześniej

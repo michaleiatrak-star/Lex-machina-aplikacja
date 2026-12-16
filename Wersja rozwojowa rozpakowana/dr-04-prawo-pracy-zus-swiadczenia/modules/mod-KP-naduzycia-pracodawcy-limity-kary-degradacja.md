@@ -1,7 +1,7 @@
 # mod-KP-naduzycia-pracodawcy-limity-kary-degradacja
 
-**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³d, 94³, 94³ᵃ: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Akt:** KP — t.j. Dz.U. 2026 poz. 1245 (stan 2026-08-27; zm. 2026/1046 od 2026-11-05 — art. 18³ᵃ, 18³ᵈ, 18³ᵉ, 18³ᶠ (dodany), 18³ᵍ (dodany), 94, 94³, 94³ᵃ (dodany), 104¹: mobbing i równe traktowanie, oba brzmienia w t.j. z odnośnikami).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Wersja:** 1.0 | **Dodano:** 2026-07-17
@@ -127,6 +127,13 @@ klienta co do przewidywalności wyniku takiej sprawy.
      po użyciu alkoholu lub podobnie działającego środka, spożywanie
      takich substancji W CZASIE PRACY → możliwa też KARA PIENIĘŻNA
 ```
+
+Dowód stanu nietrzeźwości/po użyciu: kontrola trzeźwości przez pracodawcę
+(art. 22¹ᶜ–22¹ʰ KP, od 21.02.2023 — Dz.U. 2023 poz. 240): tylko gdy
+niezbędna dla ochrony życia/zdrowia lub mienia; zasady w układzie/
+regulaminie pracy/obwieszczeniu, informacja 2 tygodnie przed wprowadzeniem;
+wynik w aktach osobowych max rok (przy karze — do jej zatarcia, art. 113).
+(KOREKTA 2026-12-16: brak wskazania reformy 2023/240; t.j. 2026/1245)
 
 **⭐ KATALOG ZAMKNIĘTY — KLUCZOWE:** pracodawca NIE MOŻE stosować ŻADNEJ
 innej sankcji niż upomnienie/nagana/kara pieniężna. Zastosowanie INNEJ

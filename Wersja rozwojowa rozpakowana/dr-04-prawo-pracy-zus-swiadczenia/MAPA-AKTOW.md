@@ -32,7 +32,7 @@ Mapa runtime zawiera wyłącznie bieżące przypisanie **akt / zakres → moduł
 | Karta Nauczyciela — aspekty pracownicze | Dz.U. 2026 poz. 515 t.j. ze zm. | `mod-ustawa-karta-nauczyciela-pracownicze` | ✅ aktywny; fresh gate |
 | Ustawa o rynku pracy i służbach zatrudnienia | Dz.U. 2025 poz. 620 ze zm. (m.in. 2026/507 art. 11 — CEIDG, w życie 14.10.2026) | `mod-ustawa-rynek-pracy-zatrudnienie` | ✅ aktywny |
 | Ustawa o rehabilitacji zawodowej i społecznej oraz zatrudnianiu osób niepełnosprawnych / PFRON | Dz.U. 2026 poz. 884 t.j. ze zm. | `mod-ustawa-rehabilitacja-PFRON` | ✅ aktywny; ✅ VER 2026-09-01 RZĄD 1 (ELI DU/2026/884: obwieszczenie 19.06.2026, ogł. 1.07.2026, obowiązujący; DU/2025/913 — status wygaśnięcie aktu) |
-| Ustawa o systemie ubezpieczeń społecznych (SUS) — current-state | Dz.U. 2026 poz. 1474 t.j. (ELI 2026-11-11); ⏳ 2025/1413 od 1.11.2026; ⏳ 2026/734 art. 36 ust. 13a–13b od 6.12.2026; ⏳ 2026/507 art. 5 (art. 36b ust. 2, art. 43 ust. 5aa — zgłoszenia przez CEIDG, spółka cywilna) od 1.11.2028 | `mod-SUS-current-state-COV.md` + `mod-SUS-ZUS-ubezpieczenia-spoleczne` + rodzina modułów SUS | 🟢 B+/COV; fresh gate |
+| Ustawa o systemie ubezpieczeń społecznych (SUS) — current-state | Dz.U. 2026 poz. 1474 t.j. (ELI 2026-11-11); 2025/1413 w mocy od 2026-11-01; 2026/734 art. 36 ust. 13a–13b w mocy od 2026-12-06; ⏳ 2026/507 art. 5 (art. 36b ust. 2, art. 43 ust. 5aa — zgłoszenia przez CEIDG, spółka cywilna) od 1.11.2028 | `mod-SUS-current-state-COV.md` + `mod-SUS-ZUS-ubezpieczenia-spoleczne` + rodzina modułów SUS | 🟢 B+/COV; fresh gate |
 | SUS — podstawa wymiaru składek / rozporządzenie składkowe | aktualne brzmienie SUS + właściwego rozporządzenia składkowego | `mod-ROZP-SKLADKOWE-podstawa-wymiaru` | ✅ aktywny; fresh gate kwot, wyłączeń i limitów |
 | SUS — pozostałe rozdziały | jw. | `mod-SUS-uzupelnienie-pokrycia-2026` | 🟡 B |
 | SUS — podleganie ubezpieczeniom | jw. | `mod-SUS-dzial-2-podleganie-ubezpieczeniom` | ✅ aktywny |
@@ -70,3 +70,39 @@ Mapa runtime zawiera wyłącznie bieżące przypisanie **akt / zakres → moduł
 - stan temporalny KP i innych ustaw ustala się na dzień zdarzenia; nieobowiązujące brzmienie nie może być aktywowane w runtime;
 - kwoty świadczeń, płace minimalne, składki, limity, okresy i terminy wymagają fresh gate do ELI/ISAP i właściwych obwieszczeń/rozporządzeń;
 - `COV` oznacza udokumentowaną strukturę i routing, nie `FULL` artykuł-po-artykule.
+
+<!-- migawka:start -->
+## Migawka stanu prawnego
+
+**Zamknięcie stanu:** 2026-12-16 — teksty jednolite i nowelizacje po nich według ELI na ten dzień (`audyt-systemu-v4/scripts/migawka_stanu.py --zamknij`, METODYKA-MODULY-DR W-8). Następne sprawdzenie bada akty ogłoszone po 2026-12-16 (`--od-migawki`). „Otwarte” = nowelizacja nieodnotowana w nagłówku co najmniej jednego modułu — do wdrożenia (W-2…W-6), nie stan pozytywny.
+
+| Akt — t.j. albo akt pierwotny (ELI) | Nowelizacje po t.j. / po ogłoszeniu znane w migawce | Otwarte w modułach | Moduły |
+|---|---|---|---|
+| DU/1974/142 | — (+10 ogłoszonych przed 2023 r.) | — | 1 |
+| DU/1985/85 | — (+8 ogłoszonych przed 2023 r.) | — | 1 |
+| DU/2003/1650 | DU/2007/330 (od 2007-06-20), DU/2008/690 (od 2008-07-09), DU/2011/1034 (od 2011-09-06), DU/2021/2088 (od 2021-11-20), DU/2026/927 (od 2027-01-11) | — | 1 |
+| DU/2021/1666 | — | — | 1 |
+| DU/2023/1784 | — | — | 1 |
+| DU/2024/288 | DU/2026/25 (od 2026-01-27), DU/2026/1123 (od 2028-01-01) | — | 1 |
+| DU/2024/1712 | DU/2025/321 (od 2025-03-15), DU/2025/368 (od 2025-04-09), DU/2025/620 (od 2025-06-01), DU/2025/769 (od 2026-01-01), DU/2026/160 (od 2026-02-27), DU/2026/473 (od 2026-07-08) | — | 1 |
+| DU/2024/1773 | — | — | 1 |
+| DU/2025/236 | — | — | 1 |
+| DU/2025/1644 | DU/2026/26 (od 2027-01-01) | — | 4 |
+| DU/2025/1661 | — | — | 1 |
+| DU/2025/1682 | — | — | 1 |
+| DU/2025/1714 | DU/2026/1296 (od 2026-11-06) | — | 1 |
+| DU/2025/1770 | — | — | 1 |
+| DU/2026/532 | DU/2026/1123 (od 2028-01-01) | — | 1 |
+| DU/2026/549 | DU/2026/1340 (od 2026-10-30) | — | 1 |
+| DU/2026/639 | DU/2026/974 (od 2026-08-05), DU/2026/986 (od 2026-08-07) | — | 1 |
+| DU/2026/854 | DU/2026/1123 (od 2028-01-01) | — | 8 |
+| DU/2026/873 | — | — | 1 |
+| DU/2026/884 | DU/2026/1556 (od 2026-12-10), DU/2026/1102 (od 2029-01-01) | — | 1 |
+| DU/2026/986 | — | — | 1 |
+| DU/2026/1240 | DU/2026/1542 (od 2027-12-31) | — | 1 |
+| DU/2026/1245 | — | — | 27 |
+| DU/2026/1277 | — | — | 1 |
+| DU/2026/1474 | DU/2026/1556 (od 2026-12-10), DU/2026/1605 (od 2028-01-01) | — | 14 |
+| DU/2026/1533 | — | — | 10 |
+| DU/2026/1556 | — | — | 1 |
+<!-- migawka:koniec -->

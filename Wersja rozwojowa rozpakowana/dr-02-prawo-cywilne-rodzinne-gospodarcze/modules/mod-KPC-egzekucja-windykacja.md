@@ -1,12 +1,12 @@
 # mod-KPC-egzekucja-windykacja
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
-**Źródło weryfikacji:** KPC — t.j. Dz.U. 2026 poz. 468 | KSCU — t.j. Dz.U. 2025 poz. 1228 (zm. 2026/473 — art. 35 ust. 2, 36a, 96 ust. 1 pkt 8, w brzmieniu od 2026-07-08; 2026/1003 — art. 3 ust. 2 pkt 9, 32, od 2026-10-28; 2026/346 [OD 2028-09-30: 2026/346] — art. 52 ust. 2, 53 ust. 3: opłaty od wniosków przy wzorcach S24) | Ustawa o kosztach komorniczych (KosztKom, u.k.k.) — Dz.U. 2024 poz. 377 t.j. | Ustawa o komornikach sądowych (KomSad) — Dz.U. 2026 poz. 881 t.j. | ✅ ELI 2026-08-25
+**Źródło weryfikacji:** KPC — t.j. Dz.U. 2026 poz. 468 | KSCU — t.j. Dz.U. 2025 poz. 1228 (zm. 2026/473 — art. 35 ust. 2, 36a, 96 ust. 1 pkt 8, w brzmieniu od 2026-07-08; 2026/1003 — art. 3 ust. 2 pkt 9, 32, od 2026-10-28; 2026/346 [OD 2028-09-30: 2026/346] — art. 52 ust. 2, 53 ust. 3: opłaty od wniosków przy wzorcach S24) | Ustawa o kosztach komorniczych (KosztKom, u.k.k.) — Dz.U. 2024 poz. 377 t.j. | Ustawa o komornikach sądowych (KomSad) — Dz.U. 2026 poz. 881 (przyszłe ujęte w t.j.: 2026/26 [OD 2027-01-01: 2026/26] — art. 19 ust. 1 pkt 1, art. 26, art. 97 ust. 2, art. 141, art. 144 ust. 1 pkt 3) t.j. | ✅ ELI 2026-08-25
 **Data weryfikacji online:** 2026-06-05
 **Zasada:** Każde brzmienie przepisu przed powołaniem → isap.sejm.gov.pl
 **⚠️ Nowelizacja KPC:** Dz.U. 2025 poz. 1172 — wejście w życie 01.03.2026; weryfikuj aktualne przepisy.
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1; poprawki: terminy zarzutów i sprzeciwu — art. 480² § 2; EPU — art. 505²⁹ᵃ, 505³⁶; art. 805; opłaty komornicze — u.k.k. t.j. 2024/377 art. 27, 48). **Zmiany KPC po t.j. 2026/468 (ELI 2026-11-13, wszystkie w mocy):** 2026/473 — art. 63¹–63², 398² § 2 pkt 4, 460 § 1, 461 § 1¹–1², 2³–2⁴, 465 § 1², 476 § 1 pkt 12–13, 477¹ᶜ–477¹ᵈ, 477⁷ᵇ–477⁷ʲ, 755⁶ (w brzmieniu od 2026-07-08; przejściowy art. 15: sprawy z powództwa PIP wszczęte wcześniej — dotychczasowe); 2026/830 — art. 4¹ zd. 2 (w brzmieniu od 2026-07-08; art. 19: w sprawach w toku do czynności po tej dacie); 2026/1003 — dział IVfa, art. 479⁸⁸ᵃ i n. (od 2026-10-28); 2026/1046 — art. 47 § 2 pkt 1 lit. d, 461 § 1¹, 477⁶ᵃ (w brzmieniu od 2026-11-05; art. 5: sprawy w toku — dotychczasowe); 2026/1296 — art. 17 pkt 4⁶ (od 2026-11-06). Brzmienie po zmianie: tekst nowelizacji w ELI.
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (nowelizacje po t.j.; W-1: 2026-11-14; W-1; poprawki: terminy zarzutów i sprzeciwu — art. 480² § 2; EPU — art. 505²⁹ᵃ, 505³⁶; art. 805; opłaty komornicze — u.k.k. t.j. 2024/377 art. 27, 48). **Zmiany KPC po t.j. 2026/468 (ELI 2026-12-16; w mocy, o ile nie oznaczono [OD …]):** 2026/473 — art. 63¹–63², 398² § 2 pkt 4, 460 § 1, 461 § 1¹–1², 2³–2⁴, 465 § 1², 476 § 1 pkt 12–13, 477¹ᶜ–477¹ᵈ, 477⁷ᵇ–477⁷ʲ, 755⁶ (w brzmieniu od 2026-07-08; przejściowy art. 15: sprawy z powództwa PIP wszczęte wcześniej — dotychczasowe); 2026/830 — art. 4¹ zd. 2 (w brzmieniu od 2026-07-08; art. 19: w sprawach w toku do czynności po tej dacie); 2026/1003 — dział IVfa, art. 479⁸⁸ᵃ i n. (od 2026-10-28); 2026/1046 — art. 47 § 2 pkt 1 lit. d, 461 § 1¹, 477⁶ᵃ (w brzmieniu od 2026-11-05; art. 5: sprawy w toku — dotychczasowe); 2026/1296 — art. 17 pkt 4⁶ (od 2026-11-06). **Przyszła:** 2026/1608 [OD 2027-01-03: 2026/1608] — art. 477¹⁴ § 2¹ (nowe brzmienie), § 2²–2³ (dod.) — przejściowy art. 2: sprawy, w których odwołanie wniesiono przed 2027-01-03 — § 2¹ w brzmieniu dotychczasowym, § 2²–2³ nie stosuje się. Brzmienie po zmianie: tekst nowelizacji w ELI.
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 ---
 
@@ -248,8 +248,12 @@ Z RUCHOMOŚCI (art. 844–879 KPC):
 Z NIERUCHOMOŚCI (art. 921–1013 KPC):
   → Najdłuższa forma egzekucji
   → Wpis w KW o wszczęciu → opis i oszacowanie (rzeczoznawca)
-  → Licytacja I: cena wywołania = ¾ wartości oszacowania
-  → Licytacja II: cena wywołania = ⅔ wartości oszacowania
+  → Tryb sprzedaży (art. 952 w brzmieniu od 5.12.2025, Dz.U. 2025 poz. 1518): ZASADA —
+    licytacja ELEKTRONICZNA; licytacja publiczna tylko gdy wierzyciel zażąda przed
+    uprawomocnieniem się opisu i oszacowania (§ 2); egzekucje wszczęte przed 5.12.2025 —
+    przepisy dotychczasowe (art. 2 tej ustawy); art. 986² uchylony
+  → Licytacja I: cena wywołania = ¾ sumy oszacowania (art. 965)
+  → Licytacja II: cena wywołania = ⅔ sumy oszacowania (art. 983)
   → Podział sumy: kolejność z art. 1025 KPC — weryfikuj w ELI (RZĄD 1)
 
 Z WIERZYTELNOŚCI (art. 895–912 KPC):
@@ -327,9 +331,19 @@ Sąd: SR / SO wg wartości sporu
 ```
 Mediacja (art. 183¹ i n. KPC):
   → Możliwa przed wszczęciem i w toku postępowania sądowego
-  → Ugoda przed mediatorem = tytuł egzekucyjny po zatwierdzeniu przez sąd
-    (art. 777 §1 pkt 4 KPC)
-  → Ugoda sądowa = tytuł egzekucyjny bez klauzuli (art. 777 §1 pkt 3 KPC)
+  → Ugoda przed mediatorem: po zatwierdzeniu ma moc ugody sądowej; zatwierdzona
+    przez nadanie klauzuli wykonalności = tytuł WYKONAWCZY (art. 183¹⁴ § 2, 183¹⁵ § 1 KPC)
+  → Ugoda sądowa = tytuł egzekucyjny (art. 777 § 1 pkt 1 KPC); do egzekucji
+    potrzebna klauzula wykonalności (art. 776 KPC)
+  → Od 1.03.2026 (2025/1172): sprawy z umów o roboty budowlane (art. 458² § 1 pkt 5) —
+    sąd OBOWIĄZKOWO kieruje do mediacji przed posiedzeniem przygotowawczym/pierwszą
+    rozprawą (art. 458³ᵃ; nie w postępowaniu upominawczym/EPU/nakazowym przed sprzeciwem/
+    zarzutami; tylko sprawy wszczęte po 1.03.2026 — art. 14 ust. 7); nieuzasadniona odmowa
+    mediacji — art. 103 § 3 pkt 1¹ (koszty; w sprawach wszczętych przed 1.03.2026 art. 103
+    w dawnym brzmieniu — art. 14 ust. 6)
+(KOREKTA 2026-12-16: było „Ugoda przed mediatorem = tytuł egzekucyjny po zatwierdzeniu
+ (art. 777 §1 pkt 4)”; „Ugoda sądowa = tytuł egzekucyjny bez klauzuli (art. 777 §1 pkt 3)”;
+ t.j. KPC 2026/468)
   → Ugoda pozasądowa = zwykła umowa — NIE jest tytułem egzekucyjnym
 ```
 

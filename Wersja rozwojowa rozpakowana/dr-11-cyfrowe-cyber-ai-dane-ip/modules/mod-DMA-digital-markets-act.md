@@ -1,7 +1,7 @@
 # Modul - DMA - Digital Markets Act (Akt o Rynkach Cyfrowych)
 
 **Akt:** UOKiK (ustawa o ochronie konkurencji i konsumentów — Prezes UOKiK jako krajowy organ ochrony konkurencji; DMA stosuje się bezpośrednio) — t.j. Dz.U. 2025 poz. 1714 (zm. po t.j.: 2026/1296 od 2026-11-06 — art. 29, 31).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 ## Akt prawny
@@ -9,6 +9,9 @@
 - Dz.Urz. UE L 265/1 z 12.10.2022
   VER: eur-lex.europa.eu/legal-content/PL/TXT/?uri=CELEX:32022R1925 [2026-05-31]
 - Stosowanie: od **02.05.2023** (dla dozorcow bramy - gatekeeperow od 06.03.2024)
+- PL: Prezes UOKiK = wlasciwy organ krajowy egzekwujacy reguly z art. 1 ust. 6 DMA
+  (art. 31 pkt 7c UOKiK, od 19.06.2025 - 2025/794 art. 2) (KOREKTA 2026-12-16: brak
+  wskazania podstawy krajowej)
 
 **Weryfikacja eur-lex przed kazdy cytowaniem.**
 

@@ -1,8 +1,8 @@
 # VAT — część 4: grupa szybka — słowniczek, właściwość organu, WSTO/TBE, zwolnienia WNT, metody ustalania podatku
 
-**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-10-01 — art. 11j, 12, 14b, 17, 17a, 18c, 21, 23v, 52, 59, 60, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg).
-**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 [OD 2026-11-18: 2026/1446] — art. 1, 2, 33, 33a, 33b, 34, 41, 52, 138i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 2, 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41, 42, 43, 45, 83, 86, 88).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Akt:** OP — t.j. Dz.U. 2026 poz. 622 (zm. po t.j.: 2026/1154 od 2026-09-16 — art. 299; 2026/825 od 2026-09-24 — art. 14i, 14j; 2026/846 od 2026-06-26 — art. 60; 2026/846 od 2026-10-01 — art. 12, 14b, 17, 17a, 18c, 21, 52, 59, 62, 62b, 63, 67a, 67d, 74, 75, 76b, 77, 78, 79, 80, 81, 81b, 86a, 86b, 86c, 86d (uchylony), 86da, 86e, 86f, 86g, 86h, 86i, 86ia (uchylony), 86j, 86k–86m (uchylone), 86n, 86na, 86o, 117ba, 119m, 119zzl, 133, 138a, 138c, 138d, 144, 144b, 145, 148, 151, 153, 154a, 165, 199b (dodany), 210, 213, 228, 274, 293, 294, 295c, 296, 297, 297b, 297d, 297e, 298, 299, 299a, 299aa (dodany), 299b, 299c, 299d, 299e, 299k (dodany), 306h; 2026/875 [OD 2027-01-01: 2026/875] — art. 67a; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 3b, 297, 298, 299, 299c, 306; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 299; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 119zg; przyszłe ujęte w t.j.: 2025/1669 [OD 2027-04-02: 2025/1669] — art. 297e § 1 pkt 8, art. 297e § 1 pkt 9 (dodany)).
+**Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 od 2026-11-18 — art. 2, 33, 33a, 33b, 41 (art. 34, 52, 138i od 2026-11-04, art. 7 noweli); 2026/1556 od 2026-12-10 — art. 43; 2026/1270 od 2026-12-01 — art. 41 ust. 14i; 2026/1270 [OD 2027-01-01: 2026/1270] — art. 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41 ust. 1, 43, 45, 83, 88, 89a, 96, 96b, 99, 103, 105a, 106b, 108c, 109, 111, 112c, 113, 113a, 117, 120, 128 ust. 3, 130 ust. 1, 138k–138za (dodane, rozdział 11 w dziale XII), 145a ust. 10a, 11, 145e, załącznik nr 3, 15, 16–17 (dodane); 2026/1270 [OD 2027-07-01: 2026/1270] — art. 145a ust. 5; 2026/1270 [OD 2028-01-01: 2026/1270] — art. 111b; 2026/1270 [OD 2028-07-01: 2026/1270] — art. 2, 128 ust. 3a, 130 ust. 5; 2026/1509 [OD 2027-01-01: 2026/1509] — art. 2, 7a, 19a, 21, 22a, 28k, 132, 138b, 138e, 145o (dodany); 2026/1509 [OD 2028-07-01: 2026/1509] — art. 13a–13l (rozdz. 3a i 3b uchylone), 97, 100, 109; przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 96 ust. 3e (dodany), art. 96 ust. 3f (dodany), art. 96 ust. 8a część wspólna).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
 
 > Część modułu `mod-VAT-podatek-od-towarow-i-uslug.md` (podział
 > 2026-08-20, naprawa F-78, priorytet 3). Alerty legislacyjne [PKWiU
@@ -106,12 +106,12 @@ WŁAŚCIWOŚĆ SZCZEGÓLNA (art. 3 ust. 3):
 □ Naczelnik Urzędu Skarbowego Łódź-Śródmieście — DLA podatników
   korzystających ZE zwolnienia TRANSGRANICZNEGO SME z art. 113a
   (podatnik Z SIEDZIBĄ w INNYM państwie UE, sprzedający W Polsce)
-  — ⚠️ [NIEJEDNOZNACZNOŚĆ ŹRÓDŁOWA] tekst przepisu W dostępnym
-  źródle WYMIENIA dwa RÓŻNE organy (Łódzki US ORAZ Łódź-Śródmieście)
-  DLA zbliżonych, ale ODMIENNYCH kategorii (art. 113a I 113b) — PRZED
-  zastosowaniem W konkretnej sprawie POTWIERDŹ dokładne brzmienie
-  wprost NA ISAP, ROZRÓŻNIAJĄC precyzyjnie który przepis (113a CZY
-  113b) dotyczy DANEGO podatnika
+  — ROZSTRZYGNIĘTE 2026-12-16 z t.j. Dz.U. 2026 poz. 1263, art. 3
+  ust. 3: art. 113a ust. 1 → US Łódź-Śródmieście (pkt 4); art. 113b
+  ust. 1 (polski podatnik korzystający ze zwolnienia w innym państwie
+  UE) → Drugi US Warszawa-Śródmieście (pkt 2 lit. e); Łódzki US —
+  wyłącznie procedury szczególne z PL jako państwem konsumpcji (pkt 3)
+  (było: „[NIEJEDNOZNACZNOŚĆ ŹRÓDŁOWA] … POTWIERDŹ na ISAP”)
 □ Organ WŁAŚCIWY dla ZMARŁEGO podatnika w dniu ŚMIERCI (art. 3 ust.
   6) — DLA następców w PRZYPADKACH z art. 15 ust. 1a i art. 17 ust. 1i
 □ Naczelnik US WŁAŚCIWY dla PRZEDSTAWICIELA grupy VAT (art. 3 ust. 7)
@@ -133,7 +133,9 @@ ZAKRES ZASTOSOWANIA: dotyczy DWÓCH kategorii podmiotów:
 □ Dostawcy Z art. 22a ust. 3 i 6 (WSTO — wewnątrzwspólnotowa sprzedaż
   towarów na ODLEGŁOŚĆ, PONIŻEJ progu 10 000 EUR łącznie DLA usług
   TBE i WSTO — MOŻLIWOŚĆ wyboru opodatkowania W kraju KONSUMPCJI
-  zamiast kraju DOSTAWCY)
+  zamiast kraju DOSTAWCY; [OD 2027-01-01: 2026/1509] art. 22a ust. 3a
+  i art. 28k ust. 4a — identyfikacja w procedurze unijnej OSS uznawana
+  za dokonanie wyboru; próg dla dostawcy z siedzibą w Polsce 42 000 zł)
 □ Podatnicy Z art. 28k ust. 4 i 6 (usługi TELEKOMUNIKACYJNE,
   NADAWCZE, ELEKTRONICZNE — TBE — świadczone NA rzecz konsumentów
   W innych państwach UE, PONIŻEJ TEGO SAMEGO progu 10 000 EUR)

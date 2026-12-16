@@ -1,6 +1,6 @@
 ---
 name: dr-06-podatki-finanse-publiczne-aml
-version: "3.99.29"
+version: "3.99.35"
 description: "Podatki, finanse publiczne i AML: Ordynacja podatkowa, PIT, CIT, VAT, akcyza, cło, KAS, finanse publiczne i obowiązki przeciwdziałania praniu pieniędzy."
 dependencies:
   requires:
@@ -77,7 +77,7 @@ W sprawach podatkowych sama treść modułu lokalnego jest tylko punktem startu;
   koszty uzyskania ZPCh, definicje podatkowe ustawowe
 
 - `prawo-polskie-v2/krajowe/shared/definicje/DEF-INTERES-WLASNY-WYLACZENIA.md` — ⚠️ NOWE: rzeczywisty
-  beneficjent/UBO (AML art. 2 ust. 2 pkt 1, próg 25%, CRBR, kara do 1 mln zł)
+  beneficjent/UBO (AML art. 2 ust. 2 pkt 1, więcej niż 25% udziałów lub głosów, CRBR, kara do 1 mln zł)
   + alert: 3 RÓŻNE definicje "rzeczywistego właściciela" (AML/CIT-WHT art.4a
   pkt29/KSH art.4§1pkt4) — nie mylić
 

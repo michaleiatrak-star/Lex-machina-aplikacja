@@ -13,7 +13,7 @@ from typing import Any
 SERVER_NAME = "lex-llama-legal-skills"
 SERVER_VERSION = "1.0.0"
 MCP_PROTOCOL_VERSION = "2024-11-05"
-EXPECTED_SKILL_COUNT = 32
+EXPECTED_SKILL_COUNT = 33
 MAX_READ_CHARS = 48_000
 MAX_SEARCH_MATCHES = 30
 
@@ -184,7 +184,7 @@ class SkillCatalog:
             raise ValueError(
                 f"LEGAL_SKILL_COUNT_INVALID:expected={EXPECTED_SKILL_COUNT}:actual={len(self.skills)}"
             )
-        for required in ("prawny-router-v3", "prawo-polskie-v2", "shared"):
+        for required in ("prawny-router-v3", "prawo-polskie-v2", "prawo-polskie-moduly-v1", "shared"):
             if required not in self.skills:
                 raise ValueError(f"LEGAL_REQUIRED_SKILL_MISSING:{required}")
 
@@ -368,7 +368,7 @@ def tools_definition() -> list[dict[str, Any]]:
         {
             "name": "auto_route",
             "description": (
-                "MANDATORY first tool for every legal-law question in AUTO mode. Routes the query across all 32 installed legal skills, "
+                "MANDATORY first tool for every legal-law question in AUTO mode. Routes the query across all 33 installed legal skills, "
                 "reads the canonical legal router, identifies mandatory/domain skills and tells you exactly which skills must be read next. "
                 "Do not answer a substantive legal question from memory before calling this tool."
             ),
@@ -386,7 +386,7 @@ def tools_definition() -> list[dict[str, Any]]:
         {
             "name": "skill_read",
             "description": (
-                "Read an installed legal skill file directly from the 32-skill corpus. Use after legal_auto_route for each mandatory and selected skill, "
+                "Read an installed legal skill file directly from the 33-skill corpus. Use after legal_auto_route for each mandatory and selected skill, "
                 "and for any required references/workflows named by those skills. Never claim a skill/resource was loaded without this tool result."
             ),
             "inputSchema": {
@@ -404,14 +404,14 @@ def tools_definition() -> list[dict[str, Any]]:
         {
             "name": "skill_search",
             "description": (
-                "Search Markdown files in one legal skill or all 32 skills for a phrase before reading the exact file/lines. "
+                "Search Markdown files in one legal skill or all 33 skills for a phrase before reading the exact file/lines. "
                 "Use this to resolve references named by a skill or locate a gate/module without guessing file paths."
             ),
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "query": {"type": "string"},
-                    "skill": {"type": "string", "default": "*", "description": "Skill directory or * for all 32."},
+                    "skill": {"type": "string", "default": "*", "description": "Skill directory or * for all 33."},
                     "max_matches": {"type": "integer", "minimum": 1, "maximum": 30, "default": 12},
                 },
                 "required": ["query"],
@@ -420,7 +420,7 @@ def tools_definition() -> list[dict[str, Any]]:
         },
         {
             "name": "skills_list",
-            "description": "List all 32 legal skills exposed directly to llama-server, with names and descriptions.",
+            "description": "List all 33 legal skills exposed directly to llama-server, with names and descriptions.",
             "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
         },
     ]
@@ -518,7 +518,7 @@ def serve(catalog: SkillCatalog) -> int:
 def self_test(catalog: SkillCatalog) -> int:
     assert len(catalog.skills) == EXPECTED_SKILL_COUNT
     listing = catalog.list_text()
-    assert "SKILL_COUNT: 32" in listing
+    assert "SKILL_COUNT: 33" in listing
     assert "prawny-router-v3" in listing
     assert "prawo-polskie-v2" in listing
     assert "shared" in listing
@@ -535,7 +535,7 @@ def self_test(catalog: SkillCatalog) -> int:
     readback = catalog.read_skill("prawny-router-v3", "SKILL.md", 1, 20)
     assert "LEGAL_SKILL_READ_V1" in readback
     assert "CONTENT_BEGIN" in readback
-    print("LLAMA_LEGAL_SKILLS_MCP_SELFTEST_PASS:32")
+    print("LLAMA_LEGAL_SKILLS_MCP_SELFTEST_PASS:33")
     return 0
 
 

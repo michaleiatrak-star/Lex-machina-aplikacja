@@ -1,11 +1,11 @@
 # Moduł [BA] — Postępowanie przed UODO i ochrona danych osobowych
 
-**Akt:** UODO (ustawa o ochronie danych osobowych) — t.j. Dz.U. 2019 poz. 1781 (zm. po t.j.: 2026/252 od 2026-04-03 — art. 104; 2026/548 od 2026-07-23 — art. 34; 2026/1003 od 2026-10-28 — art. 59, 59a).
-**Akt:** UInf (ustawa o informatyzacji działalności podmiotów realizujących zadania publiczne) — t.j. Dz.U. 2026 poz. 1241.
+**Akt:** UODO (ustawa o ochronie danych osobowych) — t.j. Dz.U. 2019 poz. 1781 (zm. po t.j.: 2026/252 od 2026-04-03 — art. 104; 2026/548 od 2026-07-23 — art. 34; 2026/1003 od 2026-10-28 — art. 59a (dodany)).
+**Akt:** UInf (ustawa o informatyzacji działalności podmiotów realizujących zadania publiczne) — t.j. Dz.U. 2026 poz. 1241 (przyszłe ujęte w t.j.: 2020/2320 [OD 2029-10-01: 2020/2320] — art. 3 pkt 17 (uchylony), art. 3 pkt 20 (uchylony), art. 16 ust. 1a i 1b (uchylone), art. 16 ust. 3 pkt 1–3 (uchylone), art. 19a ust. 1a (uchylony)).
 **Akt:** PrPras (Prawo prasowe) — t.j. Dz.U. 2018 poz. 1914.
 **Akt:** KPA (Kodeks postępowania administracyjnego) — t.j. Dz.U. 2025 poz. 1691.
-**Akt:** PPSA (Prawo o postępowaniu przed sądami administracyjnymi) — t.j. Dz.U. 2026 poz. 143 (zm. po t.j.: 2026/846 od 2026-06-26 — art. 53, 264).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Akt:** PPSA (Prawo o postępowaniu przed sądami administracyjnymi) — t.j. Dz.U. 2026 poz. 143 (zm. po t.j.: 2026/846 od 2026-06-26 — art. 53, 264; przyszłe ujęte w t.j.: 2023/1860 [OD 2029-10-01: 2023/1860] — art. 66).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Hasła spraw:** skarga do UODO, Prezes UODO, kara administracyjna UODO, wyciek danych, naruszenie ochrony danych osobowych, zgłoszenie naruszenia w 72 godziny
@@ -285,8 +285,12 @@ KPA `Dz.U. 2025 poz. 1691`; PPSA `Dz.U. 2026 poz. 143`.
   30 dni od doręczenia (art. 53 § 1 PPSA); na postanowienia, na które KPA
   przewiduje zażalenie — zamiast zażalenia skarga do sądu administracyjnego
   (art. 7 ust. 3–4 u.o.d.o.)
-□ Środek tymczasowy (art. 70) — na czas nie dłuższy niż 3 MIESIĄCE
-  (art. 75 ust. 2); na postanowienie — skarga do sądu administracyjnego (ust. 3)
+□ Postanowienie o ograniczeniu przetwarzania (art. 70 ust. 1) — najdłużej do
+  dnia wydania decyzji kończącej postępowanie (art. 70 ust. 2); skarga do sądu
+  administracyjnego (art. 70 ust. 3). Limit 3 MIESIĘCY dotyczy tylko środka
+  tymczasowego w trybie pilnym współpracy UE (art. 61 ust. 8, 62 ust. 7, 66 ust. 1
+  RODO — art. 75 ust. 1–2) (KOREKTA 2026-12-16: było „Środek tymczasowy (art. 70)
+  — na czas nie dłuższy niż 3 MIESIĄCE (art. 75 ust. 2)”; t.j. 2019/1781)
 □ Kara pieniężna — płatna w 14 DNI od upływu terminu na skargę albo od
   uprawomocnienia się orzeczenia sądu (art. 105 ust. 1); odroczenie / raty
   na wniosek (ust. 2); dane do wymiaru kary — 30 DNI od żądania (art. 101a)

@@ -44,7 +44,7 @@ describe("a task reaches its executive skill (router v3, activation matrix)", ()
 
   it("covers every executive skill of the corpus", () => {
     const executive = [...registry.skills.keys()].filter(
-      (name) => !/^dr-\d{2}-|^(?:shared|prawny-router-v3|prawo-polskie-v2|audyt-systemu-v4)$/.test(name)
+      (name) => !/^dr-\d{2}-|^(?:shared|prawny-router-v3|prawo-polskie-v2|prawo-polskie-moduly-v1|audyt-systemu-v4)$/.test(name)
     );
     expect(new Set(cases.map(([skill]) => skill).filter((skill) => skill !== "-"))).toEqual(new Set(executive));
   });

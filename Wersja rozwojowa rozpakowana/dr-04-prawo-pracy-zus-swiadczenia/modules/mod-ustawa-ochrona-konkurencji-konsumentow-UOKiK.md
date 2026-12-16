@@ -1,7 +1,7 @@
 # mod-ustawa-ochrona-konkurencji-konsumentow-UOKiK
 
 **Akt:** UOKiK — t.j. Dz.U. 2025 poz. 1714 (zm. 2026/1296 od 2026-11-06 — art. 29, 31).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: terminy, progi i kwoty porównane z t.j.).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (przegląd reform 2023–2026: treść i nowelizacje; wcześniej 2026-11-14; W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Status:** moduł klasy kancelaryjnej — poziom DR-03
@@ -132,8 +132,14 @@ UOKiK wszczyna postępowanie w sprawach zbiorowych (nie indywidualnych)
   → Niedozwolone porozumienia / nadużywanie pozycji dominującej
 
 Kary:
-  → Do 10% obrotu w roku poprzednim (naruszenia zbiorowych interesów)
-  → Do 10 000 EUR dziennie (naruszenia DSA — platformy)
+  → Do 10% obrotu w roku poprzednim (naruszenia zbiorowych interesów — art. 106 ust. 1 pkt 4)
+  → DSA (od 6.11.2026, 2026/1296): Prezes UOKiK właściwy dla obowiązków platform
+    internetowych wobec konsumentów (rozdz. III sekcja 4 DSA) i innych naruszeń DSA
+    godzących w interesy konsumentów (art. 29 ust. 2b, art. 31 pkt 7ba UOKiK); kary
+    — art. 22zzn ustawy o świadczeniu usług drogą elektroniczną: do 6 % światowego
+    obrotu; za informacje/kontrolę do 1 %; okresowa do 5 % średniego dziennego obrotu
+    za każdy dzień opóźnienia (KOREKTA 2026-12-16: było „Do 10 000 EUR dziennie
+    (naruszenia DSA — platformy)”; 2026/1296 art. 1 i 6)
   ⚠️ Aktualne stawki — weryfikuj UOKIK w ELI (RZĄD 1)
 
 Decyzja UOKiK:

@@ -1,9 +1,9 @@
 # Moduł REFERENCYJNY — Tryby Ścigania Przestępstw
 
-**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. 2026/1466 [OD 2026-11-21: 2026/1466] — art. 42, 84).
-**Akt:** KPK — t.j. Dz.U. 2026 poz. 490 (zm. po t.j., w mocy: 2026/421 od 2026-04-14 i 2026/760 od 2026-06-12 — art. 21h, 74, 213, 332, 336; 2026/638 od 2026-05-28 — art. 25; 2026/882 od 2026-07-16 — art. 607k–607zb; 2026/901 od 2026-07-21 — art. 87).
-**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-11-14 (W-1: zagrożenia karą i terminy porównane z t.j.).
-**Stan prawny na dzień:** 2026-11-14 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
+**Akt:** KK — t.j. Dz.U. 2026 poz. 1342 (zm. po t.j., w mocy: 2026/1466 od 2026-11-21 — art. 42 § 1b, 1c, 2, art. 84 § 2).
+**Akt:** KPK — t.j. Dz.U. 2026 poz. 490 (zm. po t.j., w mocy: 2026/421 od 2026-04-14 — art. 213, 332, 336; 2026/760 od 2026-06-12 — art. 213, 332; 2026/638 od 2026-05-28 — art. 25; 2026/882 od 2026-07-16 — art. 607k, 607m, 607t, 607ya (dodany), 607zb; 2026/901 od 2026-07-21 — art. 87; przyszłe: 2026/1600 [OD 2026-12-18: 2026/1600] — art. 81a, 119, 132, 148a, 191, 192a, 299a, 332, 333, 589y, 607c; 2026/1657 [OD 2027-03-01: 2026/1657] — art. 16, 244, 263, 300, 338, 339, 343, 353, 489, 505, 517c, 573, 607l; przyszłe ujęte w t.j.: 2026/187 [OD 2028-05-19: 2026/187] — art. 180 § 2).
+**Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: zagrożenia karą i terminy porównane z t.j.).
+**Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
 **Źródło weryfikacji:** KK Dz.U. 2025 poz. 383 t.j. (obecny t.j. Dz.U. 2026 poz. 1342) (wersja od 29.01.2026) | KPK Dz.U. 2026 poz. 490 t.j.
 **Data weryfikacji online:** 21.05.2026 (pełna re-weryfikacja wszystkich przepisów)
@@ -44,10 +44,10 @@
 | Ciężki uszczerbek na zdrowiu | art. 156 | Z urzędu | Zawsze |
 | Średni uszczerbek na zdrowiu (>7 dni) — umyślny | art. 157 §1 | Z urzędu | Zawsze z urzędu — §4 KK dotyczy wyłącznie §2 i §3 (≤7 dni). Brak przepisu wnioskowego dla §1. Źródło: Dz.U. 2026 poz. 1342 t.j. |
 | Znęcanie się | art. 207 | Z urzędu | Zawsze — ofiara nie może cofnąć |
-| Zmuszanie | art. 191 | Z urzędu | Nie mylić z art. 190! |
+| Zmuszanie — wymuszenie zwrotu wierzytelności | art. 191 §2 | Z urzędu | §1 i §1a — NA WNIOSEK (art. 191 §3) → sekcja B1 (KOREKTA 2026-12-16: było „art. 191 — Z urzędu”; t.j. 2026/1342) |
 | Handel ludźmi | art. 189a | Z urzędu | Zawsze |
 | Rozbój | art. 280 | Z urzędu | Zawsze |
-| Zgwałcenie i inne przestępstwa seksualne | art. 197–199 | Z urzędu | Od nowelizacji 2023 |
+| Zgwałcenie i inne przestępstwa seksualne | art. 197–199 | Z urzędu | Art. 205 KK (dawny tryb wnioskowy) uchylony — t.j. 2026/1342 (KOREKTA 2026-12-16: było „Od nowelizacji 2023”; data uchylenia nie wynika z t.j. — nie powołuj jej bez odczytu w ELI) |
 | Stalking — typ kwalifikowany (targnięcie się na życie) | art. 190a §3 | Z urzędu | Kara 2–15 lat. §4 wskazuje tryb wnioskowy wyłącznie dla §1 i §2 — §3 z urzędu. Źródło: Dz.U. 2026 poz. 1342 t.j. |
 | Zniszczenie mienia — mienie znacznej wartości | art. 288 w zw. z art. 294 §1 | Z urzędu | Typ kwalifikowany (>200 000 zł) |
 
@@ -61,6 +61,7 @@
 | Stalking / uporczywe nękanie | art. 190a §1, §2 | §4: „Ściganie przestępstwa określonego w § 1 lub 2 następuje na wniosek pokrzywdzonego" | §3 (targnięcie się na życie) → typ kwalifikowany, kara 2–15 lat, **ścigany z urzędu** (§4 wyklucza §3 z trybu wnioskowego). Źródło: Dz.U. 2026 poz. 1342 t.j. |
 | Zakłócanie miru domowego | art. 193 | §2: „Ściganie następuje na wniosek pokrzywdzonego" (Dz.U. 2026 poz. 1342) | Bezwzględnie wnioskowe. Uwaga: oficjalna nazwa art. 193 to „Zakłócanie miru domowego" (nie „naruszenie"). |
 | Utrwalanie nagiego wizerunku bez zgody | art. 191a | §2: ściganie na wniosek | Bezwzględnie wnioskowe |
+| Zmuszanie (przemoc/groźba bezprawna; §1a — przemoc innego rodzaju stosowana uporczywie lub utrudniająca korzystanie z lokalu mieszkalnego) | art. 191 §1, §1a | §3: „Ściganie przestępstwa określonego w § 1 lub 1a następuje na wniosek pokrzywdzonego" (t.j. 2026/1342) | §2 (wymuszenie zwrotu wierzytelności) — z urzędu (dodano 2026-12-16) |
 | Zniszczenie mienia — typ podstawowy i uprzywilejowany | art. 288 §1 i §2 | §4: ściganie na wniosek | Bezwzględnie wnioskowe; typ kwalifikowany (art. 294) → z urzędu |
 | Nieumyślny uszczerbek na zdrowiu — ≤7 dni | art. 157 §3 | §5: „Jeżeli pokrzywdzonym jest osoba najbliższa, ściganie przestępstwa określonego w §3 następuje na jej wniosek" | Dotyczy wyłącznie §3 (nieumyślny) + pokrzywdzony = osoba najbliższa. §4: ściganie §2 i §3 (≤7 dni) z oskarżenia prywatnego — wyjątek: wspólne zamieszkanie z osobą najbliższą → z urzędu. Źródło: Dz.U. 2026 poz. 1342 t.j. |
 | Nieumyślne narażenie na niebezpieczeństwo | art. 160 §5 | na wniosek | Bezwzględnie wnioskowe |
