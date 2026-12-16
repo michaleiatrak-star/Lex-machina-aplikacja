@@ -27,4 +27,14 @@ describe("chat turn stages", () => {
     expect(snapshot.phases.map((phase) => phase.status)).toEqual(["active", "pending", "pending", "pending", "pending", "pending"]);
     expect(snapshot.phases[1]!.details).toEqual(["tryb PRAWNIK (sygnały)"]);
   });
+
+  it("shows protection running again when it follows routing (D15)", () => {
+    const steps = new ExecutionSteps();
+    steps.report("PREPARE", "przygotowanie wiadomości");
+    steps.report("ROUTING", "model dobiera skille według routera v3");
+    steps.report("PREPARE", "anonimizacja wiadomości");
+    expect(steps.snapshot().phases.map((phase) => phase.status).slice(0, 2)).toEqual(["active", "pending"]);
+    steps.report("SKILLS", "pisma-procesowe-v3/SKILL.md");
+    expect(steps.snapshot().phases.map((phase) => phase.status).slice(0, 3)).toEqual(["done", "done", "active"]);
+  });
 });
