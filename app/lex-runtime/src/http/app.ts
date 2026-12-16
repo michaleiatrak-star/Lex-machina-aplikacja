@@ -8819,10 +8819,30 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           return;
         }
         const longDocumentSource = longDocumentId ? longDocumentState : null;
+        // A file asked for in the words of a reply ("... i .docx") while the case's pleading
+        // pipeline runs: the request typed "other" went past the pipeline and the model wrote the
+        // whole pleading at once, with the checkpoints still open (D10, X P 19/26 test, 2026-12-15).
+        // Before FINAL the reply goes to the pipeline; at FINAL the file renders its pleading.
+        const casePleadingRunning =
+          !redactionFile &&
+          !longDocumentSource &&
+          (documentType === "other" || documentType === "letter" || documentType === undefined) &&
+          options.processWorkflowStore
+            ? await options.caseAccessService
+                .withCaseDataKey(context, caseId, "ANALYZE", (caseDataKey) =>
+                  options.processWorkflowStore!.getProcessPleadingState({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
+                )
+                .catch(() => null)
+            : null;
+        if (casePleadingRunning && casePleadingRunning.stage !== "FINAL") {
+          res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
+          return;
+        }
         if (
           !redactionFile &&
           !longDocumentSource &&
           (documentType === "pleading" ||
+          casePleadingRunning?.stage === "FINAL" ||
           previewSessionWorkflow(options.registry, sessionRequest).id === "PROCESS_PLEADING_V1")
         ) {
           const store = options.processWorkflowStore;
@@ -11716,6 +11736,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // pins it there too, or the engine ran the general workflow with the contract state bound
       // (422 G39I_CONTRACT_STATE_BINDING, live test 2026-11-26).
       if (contractContinued) request.query = withEnvelopeWorkflow(request.query, "analizator-umow-v1");
+      // The same for the pleading: "tak" to the step was planned by the engine as another workflow
+      // with the pleading state bound (422 G39H_PROCESS_STATE_BINDING, D12, X P 19/26 test, 2026-12-15).
+      if (pleadingContinued) request.query = withEnvelopeWorkflow(request.query, "pisma-procesowe-v3");
       // The message asks for a court pleading and the keywords chose its pipeline: the delivered
       // pozew's classification (analiza-sadowa-v6) does not take it to the general path (test
       // 2026-12-10, IX GC 1187/26: "Przygotuj odpowiedź na pozew" wrote the whole draft at once,

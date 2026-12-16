@@ -1217,6 +1217,15 @@ describe(
         .send({})
         .expect(200);
 
+      // D10 (X P 19/26 test, 2026-12-15): a reply to the step naming ".docx" is sent as a generic
+      // document; while the pipeline runs it goes to the pipeline, not to a file written at once.
+      await request(current.app)
+        .post(`/api/cases/${caseId}/artifacts/generate`)
+        .set("Authorization", authorization)
+        .send({ ...body, query: "Odpowiedzi do CP-1a: pismo przygotowawcze. Kontynuuj do HYBRID-VALIDATION i .docx.", documentType: "other" })
+        .expect(409, { error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
+      expect(current.generate).not.toHaveBeenCalled();
+
       const rendered = await request(current.app)
         .post(`/api/cases/${caseId}/artifacts/generate`)
         .set("Authorization", authorization)

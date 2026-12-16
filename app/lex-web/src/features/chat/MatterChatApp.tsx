@@ -1766,8 +1766,10 @@ export default function MatterChatApp({
       providerChosen.current = true;
       return;
     }
+    // The account or API model is picked asynchronously after the source changes; an empty
+    // model is not saved, so the save waits for it (D9, X P 19/26 test, 2026-12-15).
     saveLastUsedModel(user.userId, { provider, model });
-  }, [provider]);
+  }, [provider, model]);
   const localAutoStartTried = useRef(false);
   const [modelError, setModelError] = useState("");
   // The chosen model disappeared from its source and another one was picked: said, not silent.
