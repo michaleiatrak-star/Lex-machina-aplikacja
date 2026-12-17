@@ -116,6 +116,7 @@ export type WorkspaceThreadMessage = {
     own?: true;
     steps?: { done: number; total: number; skipped: Array<{ checkpoint: string; reason?: string }>; open: string[] };
     longDocumentId?: string;
+    partial?: true;
   }> };
 };
 
@@ -403,7 +404,7 @@ function safeMessage(input: WorkspaceThreadMessage): WorkspaceThreadMessage {
   const mandatoryPath = plainRecords(input.mandatoryPath === undefined ? undefined : [input.mandatoryPath], 1, 200_000)?.[0];
   const next = input.pipelineNext;
   const validChoice = (choice: unknown) => {
-    const item = choice as { skill?: unknown; kind?: unknown; reason?: unknown; own?: unknown; steps?: unknown; longDocumentId?: unknown } | null;
+    const item = choice as { skill?: unknown; kind?: unknown; reason?: unknown; own?: unknown; steps?: unknown; longDocumentId?: unknown; partial?: unknown } | null;
     const steps = item?.steps as { done?: unknown; total?: unknown; skipped?: unknown; open?: unknown } | undefined;
     const validSteps =
       steps === undefined ||
@@ -418,6 +419,7 @@ function safeMessage(input: WorkspaceThreadMessage): WorkspaceThreadMessage {
       typeof item.skill === "string" && item.skill.length <= 200 &&
       (item.kind === "DOCUMENT" || item.kind === "ANALYSIS" || item.kind === "CONTINUE") &&
       (item.own === undefined || item.own === true) &&
+      (item.partial === undefined || item.partial === true) &&
       (item.longDocumentId === undefined || (typeof item.longDocumentId === "string" && /^[0-9a-f-]{36}$/u.test(item.longDocumentId))) &&
       validSteps &&
       typeof item.reason === "string" && item.reason.length <= 2_000

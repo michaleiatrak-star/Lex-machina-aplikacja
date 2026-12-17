@@ -1014,6 +1014,8 @@ export type NextChoice = {
   steps?: StepSummary;
   // DOCUMENT of a long letter written in parts: the file renders these joined parts.
   longDocumentId?: string;
+  // ...of the parts written so far: a working file, next to "Kontynuuj" (the next part).
+  partial?: true;
 };
 
 export type StepSummary = {

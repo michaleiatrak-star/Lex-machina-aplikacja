@@ -442,6 +442,19 @@ describe("długie pismo w częściach: czat i plik", () => {
     const fixed = await send("Popraw część 2 z 3");
     expect(String(current.execute.mock.calls[2]?.[0].query)).toContain("POPRAW poprzednią wersję tej części");
     expect(fixed.body.longDocument).toMatchObject({ part: 2, ok: true, next: 3 });
+    // Parts still to write: a working file of the two written ones is offered and made, said so.
+    const partId = String(fixed.body.longDocument.id);
+    expect(fixed.body.pipelineNext.choices[1]).toEqual({ skill: DR, kind: "DOCUMENT", reason: "plik roboczy z 2 z 3 części", longDocumentId: partId, partial: true });
+    const working = await request(current.app)
+      .post(`/api/cases/${caseId}/artifacts/generate`)
+      .set("Authorization", authorization)
+      .send({ query: "Przygotuj plik .docx.", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK", format: "docx", documentType: "letter", styleProfile: "lex-classic-clean-v1", attachments: [], longDocumentId: partId });
+    expect(working.status, JSON.stringify(working.body)).toBe(201);
+    expect(working.body.warnings[0]).toMatch(/^Plik roboczy \(NIEZWERYFIKOWANY\): długie pismo .* ma gotowe 2 z 3 części; brak części: 3\./u);
+    expect(current.generate.mock.calls[0]?.[0].sourceText?.label).toMatch(/gotowe 2 z 3 części \(plik roboczy\)$/u);
+    expect(current.generate.mock.calls[0]?.[0].sourceText?.text).not.toContain(part("regulamin-3.txt").split("\n").map((line) => line.trim()).find((line) => line.length > 40 && !line.startsWith("["))!);
+    current.generate.mockClear();
+    current.createReady.mockClear();
 
     // Part 3 blocked by the gates (a provision cited under the wrong act): a rejected part with
     // the citation to correct, asked for again, not a dead end.

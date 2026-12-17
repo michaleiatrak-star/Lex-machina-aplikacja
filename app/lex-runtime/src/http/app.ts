@@ -8950,11 +8950,23 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 options.caseMemoryStore!.getCaseMemory({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
               )).longDocument ?? null
             : null;
-        if (longDocumentId && (!longDocumentState || longDocumentState.id !== longDocumentId || !isComplete(longDocumentState) || longDocumentState.failed)) {
+        // Not every part written (or the last one failed its check): a working file of the parts
+        // that passed, the missing ones named; without any part there is nothing to render.
+        if (longDocumentId && (!longDocumentState || longDocumentState.id !== longDocumentId || longDocumentState.parts.length === 0)) {
           res.status(409).json({ error: "LONG_DOCUMENT_INCOMPLETE" });
           return;
         }
         const longDocumentSource = longDocumentId ? longDocumentState : null;
+        if (longDocumentSource && (!isComplete(longDocumentSource) || longDocumentSource.failed)) {
+          const written = new Set(longDocumentSource.parts.map((part) => part.k));
+          const missing = longDocumentSource.plan.czesci.map((part) => part.czesc).filter((k) => !written.has(k));
+          fileNotices.push(
+            `Plik roboczy (NIEZWERYFIKOWANY): długie pismo „${longDocumentSource.plan.tytul}” ma gotowe ${written.size} z ${longDocumentSource.plan.czesci.length} części` +
+              (missing.length ? `; brak części: ${missing.join(", ")}` : "") +
+              (longDocumentSource.failed ? `; część ${longDocumentSource.failed.k} nie przeszła kontroli` : "") +
+              ". Plik zawiera tylko gotowe części; pełny plik da dokończenie pisma w czacie („Kontynuuj”)."
+          );
+        }
         // A file asked for in the words of a reply ("... i .docx") while the case's pleading
         // pipeline runs: the request typed "other" went past the pipeline and the model wrote the
         // whole pleading at once, with the checkpoints still open (D10, X P 19/26 test, 2026-12-15).
@@ -9077,7 +9089,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               ...(longDocumentSource
                 ? {
                     sourceText: {
-                      label: `długie pismo „${longDocumentSource.plan.tytul}” z ${longDocumentSource.plan.czesci.length} części`,
+                      label: longDocumentSource.parts.length < longDocumentSource.plan.czesci.length
+                        ? `długie pismo „${longDocumentSource.plan.tytul}”: gotowe ${longDocumentSource.parts.length} z ${longDocumentSource.plan.czesci.length} części (plik roboczy)`
+                        : `długie pismo „${longDocumentSource.plan.tytul}” z ${longDocumentSource.plan.czesci.length} części`,
                       text: joinParts(longDocumentSource)
                     }
                   }
@@ -14463,10 +14477,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   reason: check.ok ? `Część ${next} z ${state.plan.czesci.length}` : `Popraw część ${next} z ${state.plan.czesci.length}: ${check.problems.slice(0, 2).join("; ")}`
                 }
               : { skill, kind: "DOCUMENT" as const, reason: `jeden plik z ${state.plan.czesci.length} części`, longDocumentId: state.id };
+            // Parts still to write: a working file of those written so far is offered beside them.
+            const partialFile = next && state.parts.length > 0
+              ? [{ skill, kind: "DOCUMENT" as const, reason: `plik roboczy z ${state.parts.length} z ${state.plan.czesci.length} części`, longDocumentId: state.id, partial: true as const }]
+              : [];
             result.pipelineNext = {
               skill: choice.skill,
               reason: choice.reason,
-              choices: [choice, ...(result.pipelineNext?.choices ?? []).filter((item) => item.kind !== "CONTINUE" && item.kind !== "DOCUMENT")]
+              choices: [choice, ...partialFile, ...(result.pipelineNext?.choices ?? []).filter((item) => item.kind !== "CONTINUE" && item.kind !== "DOCUMENT")].slice(0, 5)
             };
           } catch (error) {
             console.error("CASE_MEMORY_LONG_DOCUMENT_SAVE_FAILED", error instanceof Error ? error.message : String(error));

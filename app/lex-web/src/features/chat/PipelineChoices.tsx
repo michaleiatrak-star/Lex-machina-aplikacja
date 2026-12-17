@@ -81,7 +81,14 @@ export function PipelineChoices({
   const choices: NonNullable<PipelineNext["choices"]> = next.choices?.length
     ? next.choices
     : [{ skill: next.skill, kind: /^pisma-/.test(next.skill) ? "DOCUMENT" : "ANALYSIS", reason: next.reason }];
-  const longFile = choices.find((choice) => choice.kind === "DOCUMENT" && choice.longDocumentId);
+  const longFile = choices.find((choice) => choice.kind === "DOCUMENT" && choice.longDocumentId && !choice.partial);
+  // Parts still to write: a working file of the parts written so far, beside "Kontynuuj".
+  const partialFile = choices.find((choice) => choice.kind === "DOCUMENT" && choice.longDocumentId && choice.partial);
+  const partialButton = partialFile?.longDocumentId && onLongDocument ? (
+    <Button variant="secondary" type="button" disabled={disabled} title={partialFile.reason} onClick={() => onLongDocument(partialFile.longDocumentId!)}>
+      {t("Plik roboczy z gotowych części")}
+    </Button>
+  ) : null;
   if (longFile?.longDocumentId && onLongDocument) {
     const id = longFile.longDocumentId;
     return (
@@ -106,6 +113,7 @@ export function PipelineChoices({
         <Button variant="primary" type="button" disabled={disabled} onClick={() => onChoose(pipelineChoiceMessage(resume))}>
           {t("Kontynuuj")}
         </Button>
+        {partialButton}
         <InfoTip label={t("Co zrobi przycisk Kontynuuj?")}>
           {resumesPart
             ? t("Długie pismo powstaje w częściach ({reason}). „Kontynuuj” prosi o tę część; aplikacja sprawdza ją z planem i poprzednimi częściami.", { reason: resume.reason })
@@ -155,7 +163,7 @@ export function PipelineChoices({
         ) : null}
       </span>
       <div className="chat-pipeline-choices">
-        {choices.map((choice) => (
+        {choices.filter((choice) => !choice.partial).map((choice) => (
           <Button variant={choice.kind === "DOCUMENT" || choice.kind === "CONTINUE" ? "primary" : "secondary"}
             key={`${choice.kind}-${choice.skill}`}
             type="button"
@@ -172,6 +180,7 @@ export function PipelineChoices({
                 : `Dalsza analiza: ${skillLabel(choice.skill, developer)}`}
           </Button>
         ))}
+        {partialButton}
       </div>
       {ownDocument?.steps ? <small className="field-help">{plainStepLabel(stepSummaryText(ownDocument.steps), developer)}</small> : null}
     </div>

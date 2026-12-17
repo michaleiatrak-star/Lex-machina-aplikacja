@@ -196,6 +196,7 @@ function safeMessage(input) {
             typeof item.skill === "string" && item.skill.length <= 200 &&
             (item.kind === "DOCUMENT" || item.kind === "ANALYSIS" || item.kind === "CONTINUE") &&
             (item.own === undefined || item.own === true) &&
+            (item.partial === undefined || item.partial === true) &&
             (item.longDocumentId === undefined || (typeof item.longDocumentId === "string" && /^[0-9a-f-]{36}$/u.test(item.longDocumentId))) &&
             validSteps &&
             typeof item.reason === "string" && item.reason.length <= 2_000);
