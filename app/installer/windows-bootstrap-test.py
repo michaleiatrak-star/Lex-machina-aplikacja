@@ -41,7 +41,7 @@ class Handler(BaseHTTPRequestHandler):
                     for start in range(0, len(body), 16000):
                         self.wfile.write(body[start:start+16000])
                         self.wfile.flush()
-                        time.sleep(0.04)
+                        time.sleep(0.1)  # ~1 s in all: several 250 ms progress windows, not one
                 else:
                     self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):

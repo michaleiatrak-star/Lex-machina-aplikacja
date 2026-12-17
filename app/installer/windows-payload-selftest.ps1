@@ -121,8 +121,8 @@ if ($LASTEXITCODE -ne 0) { throw "SELFTEST_LLAMA_NATIVE_LOCAL_DOCUMENTS_MCP_FAIL
 $skillFiles = @(Get-ChildItem -LiteralPath $corpus -Directory | Where-Object {
   Test-Path -LiteralPath (Join-Path $_.FullName "SKILL.md") -PathType Leaf
 })
-if ($skillFiles.Count -ne 32) {
-  throw "SELFTEST_LLAMA_LEGAL_SKILL_COUNT_INVALID:expected=32:actual=$($skillFiles.Count)"
+if ($skillFiles.Count -ne 33) {
+  throw "SELFTEST_LLAMA_LEGAL_SKILL_COUNT_INVALID:expected=33:actual=$($skillFiles.Count)"
 }
 
 $templateText = Get-Content -Raw -LiteralPath $llamaMistralTemplate
