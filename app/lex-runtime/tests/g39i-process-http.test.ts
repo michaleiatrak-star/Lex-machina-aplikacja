@@ -416,7 +416,8 @@ function fixture() {
     pleadingRedactionFor,
     artifactId,
     readState,
-    createIntent
+    createIntent,
+    workspace
   };
 }
 
@@ -1201,6 +1202,29 @@ describe(
         .send({ ...body, query: "Odpowiedzi do CP-1a: pismo przygotowawcze. Kontynuuj do HYBRID-VALIDATION i .docx.", documentType: "other" })
         .expect(409, { error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
       expect(current.generate).not.toHaveBeenCalled();
+
+      // With a saved draft the same request gives a working file of it (not a refusal), said so.
+      const storedDraft = vi.spyOn(current.workspace, "getProcessPleadingDraft").mockResolvedValue({
+        schemaVersion: 1,
+        caseId,
+        revision: 1,
+        versions: [{ version: 1, text: "Pismo przygotowawcze powoda.", source: "PIPELINE", stage: "W2", createdAt: "2026-12-17T00:00:00.000Z" }]
+      });
+      current.generate.mockResolvedValueOnce({
+        ast: { schemaVersion: "1", documentType: "pleading", locale: "pl-PL", styleProfile: "lex-classic-clean-v1", blocks: [{ type: "paragraph", text: "Pismo przygotowawcze powoda." }] },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      });
+      const working = await request(current.app)
+        .post(`/api/cases/${caseId}/artifacts/generate`)
+        .set("Authorization", authorization)
+        .send({ ...body, query: "Przygotuj plik .docx.", documentType: "other" });
+      expect(working.status, JSON.stringify(working.body)).toBe(201);
+      expect(working.body.warnings[0]).toMatch(/^Plik roboczy \(NIEZWERYFIKOWANY\): pismo procesowe w tej sprawie jest na etapie /u);
+      expect((current.generate.mock.calls[0]?.[0] as { sourceText?: { text: string } })?.sourceText?.text).toBe("Pismo przygotowawcze powoda.");
+      current.generate.mockClear();
+      storedDraft.mockRestore();
 
       const rendered = await request(current.app)
         .post(`/api/cases/${caseId}/artifacts/generate`)

@@ -28,7 +28,11 @@ export const ATTACHMENT_NOTICES = {
     `Uwaga: wybrane przez Ciebie dokumenty nie mieszczą się w oknie modelu w całości (potrzeba ok. ${trimmed.neededTokens} tokenów, ` +
     `miejsca jest ok. ${trimmed.budgetTokens}). Odpowiadam na podstawie ich początkowej części; to, co dotarło do modelu, widać pod odpowiedzią. ` +
     `Aby objąć resztę, wybierz mniej fragmentów albo zapytaj o dalszą część osobno.`,
-  overLimit: (limit: number, left: number): string =>
-    `Uwaga: do jednej wiadomości można dołączyć najwyżej ${limit} dokumentów. Odpowiadam na podstawie pierwszych ${limit}; ` +
-    `pominięto ${left === 1 ? "ostatni" : `${left} ostatnich`}. Pozostałe dołącz w kolejnej wiadomości albo dodaj je do akt sprawy, aby system sam wybrał potrzebne fragmenty.`
+  overLimit: (limit: number, left: number, searched = 0): string =>
+    `Uwaga: do jednej wiadomości można dołączyć w całości najwyżej ${limit} dokumentów. Pierwsze ${limit} dołączono w całości; ` +
+    (searched > 0
+      ? `z pozostałych (${left}) ${searched === left ? "wszystkie" : searched} z tej sprawy przeszukano i dołączono ich fragmenty najbliższe pytaniu` +
+        (searched < left ? `, a ${left - searched} spoza tej sprawy pominięto` : "") +
+        `. Jeśli potrzebna jest całość któregoś z nich, dołącz go w kolejnej wiadomości.`
+      : `pominięto ${left === 1 ? "ostatni" : `${left} ostatnich`}. Pozostałe dołącz w kolejnej wiadomości albo dodaj je do akt sprawy, aby system sam wybrał potrzebne fragmenty.`)
 } as const;

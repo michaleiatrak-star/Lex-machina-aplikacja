@@ -819,10 +819,12 @@ function publicSkill(skill) {
 function sanitizeModels(models) {
     return models.map((model) => ({ ...model }));
 }
-function parseDocumentAttachments(value) {
+// Picked files in one message: up to the limit whole, the rest of the case's files searched.
+const MAX_PICKED_DOCUMENTS = 200;
+function parseDocumentAttachments(value, max = MAX_DOCUMENT_ATTACHMENTS) {
     if (value === undefined)
         return [];
-    if (!Array.isArray(value) || value.length > MAX_DOCUMENT_ATTACHMENTS) {
+    if (!Array.isArray(value) || value.length > max) {
         return null;
     }
     const selections = [];
@@ -5791,6 +5793,8 @@ export function createLexHttpApp(options) {
             // A pleading (pisma-procesowe-v3) is written by the case's process pipeline
             // (checkpoints, HYBRID-VAL before the file); the file only renders the text
             // that pipeline produced. Without a started pipeline there is no such text.
+            // Said with the file (warnings) instead of refusing it.
+            const fileNotices = [];
             let processRenderOnly;
             let processDocumentStatus;
             let pleadingSource;
@@ -5832,14 +5836,13 @@ export function createLexHttpApp(options) {
                     .withCaseDataKey(context, caseId, "ANALYZE", (caseDataKey) => options.processWorkflowStore.getProcessPleadingState({ caseId, caseDataKey, keyVersion: caseView.keyVersion }))
                     .catch(() => null)
                 : null;
-            if (casePleadingRunning && casePleadingRunning.stage !== "FINAL") {
-                res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
-                return;
-            }
+            // Before FINAL: the file renders the pipeline's saved draft as a working draft (a notice
+            // says the stages are not finished); without a saved draft there is no text to render.
+            const pleadingBeforeFinal = Boolean(casePleadingRunning && casePleadingRunning.stage !== "FINAL");
             if (!redactionFile &&
                 !longDocumentSource &&
                 (documentType === "pleading" ||
-                    casePleadingRunning?.stage === "FINAL" ||
+                    casePleadingRunning ||
                     previewSessionWorkflow(options.registry, sessionRequest).id === "PROCESS_PLEADING_V1")) {
                 const store = options.processWorkflowStore;
                 const stored = store
@@ -5855,12 +5858,20 @@ export function createLexHttpApp(options) {
                     res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
                     return;
                 }
-                processRenderOnly = { stage: processState.stage };
-                processDocumentStatus = processState.documentStatus;
                 // The file renders the stored pleading (newest version), not the chat.
                 const latest = latestDraftVersion(stored?.draft);
+                if (pleadingBeforeFinal && !latest) {
+                    res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
+                    return;
+                }
+                processRenderOnly = { stage: processState.stage };
+                processDocumentStatus = processState.documentStatus;
                 if (latest)
                     pleadingSource = { version: latest.version, text: latest.text };
+                if (pleadingBeforeFinal) {
+                    fileNotices.push(`Plik roboczy (NIEZWERYFIKOWANY): pismo procesowe w tej sprawie jest na etapie ${processState.stage}, przed kontrolą końcową. ` +
+                        `Plik zawiera zapisany projekt, wersja ${latest.version}; wersję do złożenia da dokończenie etapów pisma w czacie.`);
+                }
             }
             else {
                 // A workflow with persisted checkpoints (contract, chronology, court analysis,
@@ -6027,7 +6038,7 @@ export function createLexHttpApp(options) {
                     artifact: ready.artifact,
                     format: ready.format,
                     sha256: ready.sha256,
-                    warnings: ready.warnings,
+                    warnings: [...fileNotices, ...(ready.warnings ?? [])],
                     aliasesUsed: [],
                     readyForDownload: true,
                     ...(templateProfile
@@ -6105,7 +6116,7 @@ export function createLexHttpApp(options) {
                             replacements: final.replacements,
                             ...(final.restorations ? { restorations: final.restorations } : {})
                         },
-                        warnings: tokenized.warnings,
+                        warnings: [...fileNotices, ...(tokenized.warnings ?? [])],
                         ...(templateProfile ? { templateProfile } : {}),
                         ...(downloadTicket ? { downloadTicket } : {})
                     });
@@ -6137,7 +6148,7 @@ export function createLexHttpApp(options) {
                 deanonymizationKeyBound: tokenized
                     .deanonymizationKeyBound,
                 readyForDownload: false,
-                warnings: tokenized.warnings,
+                warnings: [...fileNotices, ...(tokenized.warnings ?? [])],
                 ...(templateProfile
                     ? {
                         templateProfile
@@ -7065,7 +7076,7 @@ export function createLexHttpApp(options) {
     }
     // Checked while the user picks files: do they fit the chosen model?
     app.post("/api/sessions/document-fit", async (req, res) => {
-        const attachments = parseDocumentAttachments(req.body?.attachments);
+        const attachments = parseDocumentAttachments(req.body?.attachments, MAX_PICKED_DOCUMENTS);
         const firmTemplates = parseFirmTemplates(req.body?.firmTemplates);
         const model = typeof req.body?.model === "string" ? req.body.model.trim() : "";
         const provider = typeof req.body?.provider === "string" ? req.body.provider : "";
@@ -7149,7 +7160,7 @@ export function createLexHttpApp(options) {
             return;
         }
         const request = parseSessionRequest(req.body);
-        const attachments = parseDocumentAttachments(req.body?.attachments);
+        const attachments = parseDocumentAttachments(req.body?.attachments, MAX_PICKED_DOCUMENTS);
         const knowledge = parseSessionKnowledgeRequest(req.body?.knowledge);
         const firmTemplates = parseFirmTemplates(req.body?.firmTemplates);
         if (!request ||
@@ -7181,12 +7192,31 @@ export function createLexHttpApp(options) {
             hasFirmWorkspace(res)) {
             knowledge.includeFirm = true;
         }
-        // Over the limit: the first documents go, the rest are left out with a notice (not a refusal).
+        // Over the limit: the first documents go whole; the rest of this case's files are searched
+        // (only those files, only this case) for the passages nearest the question; the others are
+        // left out. Said at the head of the answer, not a refusal.
+        const overflowCaseDocuments = new Set();
+        // The case search reads clear text: only for a user who may see it (as the case search below).
+        const searchableOverflow = () => {
+            if (!options.caseKnowledgeSearch || !options.caseAccessService || !knowledge.caseId)
+                return false;
+            try {
+                return options.caseAccessService.openCase(responseAuthContext(res), knowledge.caseId).canReidentify;
+            }
+            catch {
+                return false;
+            }
+        };
         if (attachments.length + firmTemplates.length > documentLimit) {
             const left = attachments.length + firmTemplates.length - documentLimit;
             firmTemplates.splice(documentLimit);
-            attachments.splice(Math.max(0, documentLimit - firmTemplates.length));
-            workflowNotices.push(ATTACHMENT_NOTICES.overLimit(documentLimit, left));
+            const overflow = attachments.splice(Math.max(0, documentLimit - firmTemplates.length));
+            for (const selection of overflow) {
+                const owner = selection.caseId || documentCaseIds.get(selection.documentId);
+                if (knowledge.caseId && owner === knowledge.caseId && searchableOverflow())
+                    overflowCaseDocuments.add(selection.documentId);
+            }
+            workflowNotices.push(ATTACHMENT_NOTICES.overLimit(documentLimit, left, overflowCaseDocuments.size));
         }
         const skippedAttachments = [];
         if (knowledge.caseId) {
@@ -7384,7 +7414,8 @@ export function createLexHttpApp(options) {
             if (restoreToken)
                 request.restoreDocumentToken = (documentId, token) => canRestoreDocument(documentId) ? restoreToken(documentId, token) : token;
             if (knowledge.includeCase ||
-                knowledge.includeFirm) {
+                knowledge.includeFirm ||
+                overflowCaseDocuments.size > 0) {
                 if (!options.caseAccessService ||
                     !options.caseKnowledgeSearch) {
                     res.status(503).json({
@@ -7401,6 +7432,10 @@ export function createLexHttpApp(options) {
                         caseId: knowledge.caseId,
                         sourceScope: "CASE_KNOWLEDGE"
                     });
+                }
+                else if (overflowCaseDocuments.size > 0 && knowledge.caseId) {
+                    // The picked files over the limit: searched among themselves, in this case only.
+                    knowledgeSources.push({ caseId: knowledge.caseId, sourceScope: "CASE_KNOWLEDGE", documentIds: overflowCaseDocuments });
                 }
                 if (knowledge.includeFirm) {
                     const firm = options.caseAccessService
@@ -7470,6 +7505,7 @@ export function createLexHttpApp(options) {
                         right.chunkIndex);
                 const selected = ranked.slice(0, knowledge.limit);
                 const grouped = new Map();
+                const overflowGroups = new Set();
                 for (const hit of selected) {
                     const key = [
                         hit.sourceScope,
@@ -7486,13 +7522,19 @@ export function createLexHttpApp(options) {
                         }
                         continue;
                     }
+                    // A picked file over the limit (searched among the picked ones) is the user's own choice:
+                    // not held to the cap on retrieved documents; the passages are still capped (knowledge.limit).
+                    const pickedOverflow = hit.sourceScope === "CASE_KNOWLEDGE" && overflowCaseDocuments.has(hit.documentId);
                     let attachment = grouped.get(key);
                     if (!attachment) {
-                        if (sessionAttachments.length +
-                            grouped.size >=
-                            4) {
+                        if (!pickedOverflow &&
+                            sessionAttachments.length +
+                                [...grouped.keys()].filter((item) => !overflowGroups.has(item)).length >=
+                                4) {
                             continue;
                         }
+                        if (pickedOverflow)
+                            overflowGroups.add(key);
                         const firmPurpose = hit.sourceScope === "FIRM_KNOWLEDGE" ? firmPurposeMap.get(hit.documentId) : undefined;
                         attachment = {
                             caseId: hit.caseId,
@@ -7511,7 +7553,10 @@ export function createLexHttpApp(options) {
                     });
                 }
                 // Retrieved passages fill what the selected documents leave free.
-                sessionAttachments.push(...[...grouped.values()].slice(0, Math.max(0, documentLimit - sessionAttachments.length)));
+                sessionAttachments.push(...[...grouped.entries()]
+                    .filter(([key]) => !overflowGroups.has(key))
+                    .map(([, attachment]) => attachment)
+                    .slice(0, Math.max(0, documentLimit - sessionAttachments.length)), ...[...grouped.entries()].filter(([key]) => overflowGroups.has(key)).map(([, attachment]) => attachment));
             }
             // Documents of one case on its shared key: the message is pseudonymized
             // with the same key, so a person has one symbol in the message and in

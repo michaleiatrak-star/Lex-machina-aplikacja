@@ -187,7 +187,7 @@ describe("document limits per model", () => {
     expect(run.execute).toHaveBeenCalledWith(
       expect.objectContaining({ modelContextTokens: 128_000 })
     );
-    await request(app).post("/api/sessions/execute").send(body("gpt-test", 21)).expect(400);
+    await request(app).post("/api/sessions/execute").send(body("gpt-test", 201)).expect(400);
     // Over the local limit: the first 4 go, the fifth is left out with a notice (no refusal).
     const local = await request(app).post("/api/sessions/execute").send(body("local/qwen", 5)).expect(200);
     const sent = vi.mocked(run.execute).mock.calls.at(-1)![0].documentAttachments ?? [];

@@ -85,6 +85,8 @@ export type OrchestratedDocumentContext = {
 
 // Documents in one message; the context window decides how much of them fits.
 export const MAX_DOCUMENT_ATTACHMENTS = 20;
+// Documents in one model context: the whole ones plus retrieved passages of further picked files.
+export const MAX_CONTEXT_DOCUMENTS = 64;
 // A local model gets fewer: long prompts make it slow and unreliable.
 export const LOCAL_MAX_DOCUMENT_ATTACHMENTS = 4;
 // Hosted APIs do not report their window; a conservative one per provider.
@@ -461,7 +463,9 @@ export function orchestrateDocumentContext(args: {
       ? "CALIBRATED_LOCAL_TOKENIZER" as const
       : "CONSERVATIVE_CHAR_HEURISTIC" as const;
 
-  if (attachments.length > MAX_DOCUMENT_ATTACHMENTS) {
+  // Whole documents are limited where they are picked (MAX_DOCUMENT_ATTACHMENTS); passages of
+  // the picked files over that limit come as retrieved ones (at most the knowledge limit) on top.
+  if (attachments.length > MAX_CONTEXT_DOCUMENTS) {
     throw new Error(
       "TOO_MANY_DOCUMENT_ATTACHMENTS"
     );

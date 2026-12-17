@@ -1358,6 +1358,9 @@ const EXPORT_REFERENCE_STATUS: Record<string, string> = {
 };
 
 /** What to check in a generated file before using it (empty when nothing). */
+// Files of the open case picked for one message (over the whole-file limit they are searched).
+const MAX_PICKED_CASE_FILES = 200;
+
 export function documentWarningsText(warnings: string[] | undefined): string {
   return warnings?.length ? t(" Sprawdź przed użyciem: {value}.", { value: warnings.join("; ") }) : "";
 }
@@ -2025,7 +2028,7 @@ export default function MatterChatApp({
     localModelSelected
       ? LOCAL_CONVERSATION_CHARS
       : conversationBudgetChars(runtimeProvider, model, models.find((item) => item.id === model)?.contextWindow);
-  // Files per message: 20 for a hosted model, 4 for a local one (server decides).
+  // Files per message sent whole: 20 for a hosted model, 4 for a local one (server decides).
   const documentLimit =
     documentFit?.limit ?? (localModelSelected ? 4 : 20);
   const selectedFileCount =
@@ -2067,14 +2070,20 @@ export default function MatterChatApp({
       (pick.kind === "template" || canReadOriginals || (canAnalyzeSource && pick.shareableMaskedText)) &&
       !chosen.has(pickKey(pick))
     );
-    const taken = fresh.slice(0, Math.max(0, documentLimit - selectedFileCount));
+    // Files of the open case over the limit are still taken: the server sends the first ones whole
+    // and searches the rest (only those files, only this case) for the passages nearest the question.
+    const searchedOverLimit = Boolean(caseId) && pickCaseId === caseId && canReadCaseOriginals;
+    const cap = searchedOverLimit ? MAX_PICKED_CASE_FILES : documentLimit;
+    const taken = fresh.slice(0, Math.max(0, cap - selectedFileCount));
     if (taken.some((pick) => pick.kind === "document") && pickCaseId === caseId) guideSignal("file-attached");
     setPickerNotice(
       taken.length < fresh.length
-        ? t("Limit {documentLimit} plików w jednej wiadomości", { documentLimit: documentLimit }) +
-            (localModelSelected ? t(" dla modelu lokalnego") : "") +
+        ? t("Limit {documentLimit} plików w jednej wiadomości", { documentLimit: cap }) +
+            (localModelSelected && !searchedOverLimit ? t(" dla modelu lokalnego") : "") +
             t(": dodano {count} z {count2}. Odznacz inne pliki albo wyślij pozostałe w kolejnej wiadomości.", { count: taken.length, count2: fresh.length })
-        : ""
+        : searchedOverLimit && selectedFileCount + taken.length > documentLimit
+          ? t("Ponad {documentLimit} plików: pierwsze {documentLimit} trafią do modelu w całości, a z pozostałych system wybierze fragmenty najbliższe pytaniu (wyszukiwanie tylko w tych plikach tej sprawy).", { documentLimit })
+          : ""
     );
     const documents = taken.flatMap((pick) => (pick.kind === "document" ? [pick] : []));
     const templates = taken.flatMap((pick) => (pick.kind === "template" ? [pick.templateId] : []));
@@ -7152,7 +7161,9 @@ export default function MatterChatApp({
                       {t("Wzory i know-how kancelarii (")}{selectedFirmKeys.size})
                     </Button>
                     <span className="chat-file-picker-count">
-                      {selectedFileCount} z {documentLimit} {t("plików")}
+                      {selectedFileCount > documentLimit
+                        ? t("{documentLimit} plików w całości + {count} przeszukiwanych", { documentLimit, count: selectedFileCount - documentLimit })
+                        : <>{selectedFileCount} z {documentLimit} {t("plików")}</>}
                     </span>
                     <Button variant="secondary" type="button" title={t("Schowaj panel plików")} onClick={() => changeFilesPanelOpen(false)}>
                       {t("Ukryj")}
