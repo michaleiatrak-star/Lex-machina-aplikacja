@@ -5982,15 +5982,7 @@ export function createLexHttpApp(options) {
                         .validationContext,
                     ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
                     letterhead,
-                    ...(typeof req
-                        .body
-                        ?.filename ===
-                        "string"
-                        ? {
-                            filename: req.body
-                                .filename
-                        }
-                        : {})
+                    ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                 }));
                 res.status(201).json({
                     ...(generationTemplate ? { firmTemplateApplied: generationTemplate } : {}),
@@ -6031,15 +6023,7 @@ export function createLexHttpApp(options) {
                     .validationContext,
                 ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
                 letterhead,
-                ...(typeof req
-                    .body
-                    ?.filename ===
-                    "string"
-                    ? {
-                        filename: req.body
-                            .filename
-                    }
-                    : {})
+                ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
             }));
             // The user's own document comes back with the case's data at once, as the chat's answers
             // do (no second password): the signed-in session's grant, the same restoration as
@@ -6431,14 +6415,8 @@ export function createLexHttpApp(options) {
                     caseDataKey,
                     keyVersion: target
                         .caseKeyVersion,
-                    ...(typeof req
-                        .body
-                        ?.filename ===
-                        "string"
-                        ? {
-                            filename: req.body
-                                .filename
-                        }
+                    ...(typeof req.body?.filename === "string"
+                        ? { filename: withFileExtension(req.body.filename, /\.odt$/iu.test(String(target.filename ?? "")) ? "odt" : "docx") }
                         : {}),
                     ...(overrides
                         ? { overrides }

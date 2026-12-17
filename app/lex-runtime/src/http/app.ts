@@ -9150,16 +9150,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                           .validationContext,
                       ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
               letterhead,
-                      ...(typeof req
-                        .body
-                        ?.filename ===
-                      "string"
-                        ? {
-                            filename:
-                              req.body
-                                .filename
-                          }
-                        : {})
+                      ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                     })
               );
           res.status(201).json({
@@ -9220,16 +9211,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         .validationContext,
                     ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
               letterhead,
-                    ...(typeof req
-                      .body
-                      ?.filename ===
-                    "string"
-                      ? {
-                          filename:
-                            req.body
-                              .filename
-                        }
-                      : {})
+                    ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                   })
             );
 
@@ -9862,15 +9844,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     keyVersion:
                       target
                         .caseKeyVersion,
-                    ...(typeof req
-                      .body
-                      ?.filename ===
-                    "string"
-                      ? {
-                          filename:
-                            req.body
-                              .filename
-                        }
+                    ...(typeof req.body?.filename === "string"
+                      ? { filename: withFileExtension(req.body.filename, /\.odt$/iu.test(String((target as { filename?: unknown }).filename ?? "")) ? "odt" : "docx") }
                       : {}),
                     ...(overrides
                       ? { overrides }
