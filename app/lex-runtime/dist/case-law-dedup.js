@@ -131,8 +131,12 @@ export class CaseLawDedupService {
         return this.publicJob(job);
     }
     async inspect(database, job) {
+        // The request that started the inspection is answered first (202), then the base is read.
+        await pause();
         const writing = this.busy();
-        const keys = database.duplicateKeys();
+        const keys = typeof database.duplicateKeysInSlices === "function"
+            ? await database.duplicateKeysInSlices(pause, (found) => { job.current = `wyszukiwanie powtórzonych sygnatur: ${found}`; })
+            : database.duplicateKeys();
         job.total = keys.length;
         const seen = new Set();
         const groups = [];

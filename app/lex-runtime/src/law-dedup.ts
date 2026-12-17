@@ -135,6 +135,9 @@ export class LawDedupService {
   }
 
   private async inspect(job: LawDedupJob & { cancel: boolean }): Promise<LawDedupReport> {
+    // The request that started the inspection is answered first (202): listing and reading the
+    // copies held the runtime past the desktop's 120 s (os error 10060, user 2026-12-17).
+    await pause();
     const groups: LawDedupGroup[] = [];
     const checked: Record<LawDedupKind, number> = { CORE_LAW: 0, OFFICIAL_TEXT: 0, CASE_LAW_CACHE: 0 };
     const add = (kind: LawDedupKind, title: string, original: LawDedupEntry, copies: LawDedupCopy[]) => {
@@ -170,14 +173,23 @@ export class LawDedupService {
     const store = this.officialTexts();
     if (store && !job.cancel) {
       const keys = this.sourceKeys();
-      const copies = official
-        .map((meta) => store.get(meta.key))
-        .filter((copy): copy is NonNullable<typeof copy> => Boolean(copy?.text))
+      const read: Array<NonNullable<ReturnType<typeof store.get>>> = [];
+      for (const meta of official) {
+        if (job.cancel) break;
+        const copy = store.get(meta.key);
+        if (copy?.text) read.push(copy);
+        if (read.length % 20 === 0) await pause();
+      }
+      const copies = read
         .sort((a, b) => Number(keys.has(b.key)) - Number(keys.has(a.key)) || a.fetchedAt.localeCompare(b.fetchedAt) || a.key.localeCompare(b.key));
       const anchors: Array<{ original: (typeof copies)[number]; copies: LawDedupCopy[] }> = [];
       for (const copy of copies) {
+        if (job.cancel) break;
         checked.OFFICIAL_TEXT += 1;
         job.done += 1;
+        job.current = copy.name;
+        // Each copy is compared with every text kept so far: the runtime answers between them.
+        await pause();
         let joined = false;
         if (!keys.has(copy.key)) {
           for (const anchor of anchors) {

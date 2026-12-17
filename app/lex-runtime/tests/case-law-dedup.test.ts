@@ -129,6 +129,41 @@ describe("deduplikacja bazy orzeczeń", () => {
   });
 });
 
+describe("wyszukiwanie powtórzonych sygnatur porcjami", () => {
+  it("porcje dowolnej wielkości dają te same klucze co odczyt całości", () => {
+    const db = new CaseLawDatabase(tmp("lex-dedup-pages-"));
+    const sigs = ["I FSK 1/24", "I FSK 2/24", "I FSK 3/24", "II CSK 9/23"];
+    let n = 0;
+    for (const [sig, copies, date] of [[0, 3, "2025-01-10"], [1, 1, "2025-01-10"], [2, 2, "2025-02-01"], [3, 5, "2024-05-05"], [2, 1, "2025-03-03"]] as const) {
+      for (let i = 0; i < copies; i++) db.upsert({ ...card("SP", `d${n++}`), signatures: [sigs[sig]!], date }, TEXT, [], "2025-01-01T00:00:00.000Z");
+    }
+    const file = (db as unknown as { files: () => Array<{ duplicateKeyPage: (after: string, rows: number) => { keys: Array<{ signature: string; date: string }>; next: string | null } }> }).files()[0]!;
+    const whole = db.duplicateKeys().map((k) => `${k.signature}|${k.date}`).sort();
+    expect(whole).toHaveLength(3);
+    for (const rows of [1, 2, 3, 4, 7, 100]) {
+      const keys: string[] = [];
+      for (let page = file.duplicateKeyPage("", rows), guard = 0; guard < 100; page = file.duplicateKeyPage(page.next!, rows), guard++) {
+        keys.push(...page.keys.map((k) => `${k.signature}|${k.date}`));
+        if (page.next === null) break;
+      }
+      expect([...new Set(keys)].sort(), `rows=${rows}`).toEqual(whole);
+    }
+    db.close();
+  });
+
+  it("start inspekcji odpowiada od razu, zanim zacznie się odczyt bazy", async () => {
+    const { db, index, service } = fixture();
+    const spy = vi.spyOn(db, "duplicateKeysInSlices");
+    service.start();
+    expect(spy).not.toHaveBeenCalled();
+    for (let i = 0; i < 200 && service.status().job; i++) await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(spy).toHaveBeenCalled();
+    expect(service.status().report).not.toBeNull();
+    db.close();
+    index.close();
+  });
+});
+
 describe("deduplikacja obejmuje wszystkie pliki bazy", () => {
   it("interpretacje i prawo miejscowe są sprawdzane jak orzeczenia", async () => {
     const dir = tmp("lex-dedup-groups-");

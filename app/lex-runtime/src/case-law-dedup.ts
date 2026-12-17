@@ -222,8 +222,12 @@ export class CaseLawDedupService {
   }
 
   private async inspect(database: CaseLawDatabase, job: CaseLawDedupJob & { cancel: boolean }): Promise<CaseLawDedupReport> {
+    // The request that started the inspection is answered first (202), then the base is read.
+    await pause();
     const writing = this.busy();
-    const keys = database.duplicateKeys();
+    const keys = typeof database.duplicateKeysInSlices === "function"
+      ? await database.duplicateKeysInSlices(pause, (found) => { job.current = `wyszukiwanie powtórzonych sygnatur: ${found}`; })
+      : database.duplicateKeys();
     job.total = keys.length;
     const seen = new Set<string>();
     const groups: CaseLawDedupGroup[] = [];

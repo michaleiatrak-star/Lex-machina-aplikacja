@@ -7,6 +7,7 @@ import "./dedup.css";
 import {
   ApiError,
   applyCaseLawDedup,
+  connectionDropped,
   applyLawDedup,
   cancelCaseLawDedup,
   cancelLawDedup,
@@ -48,7 +49,9 @@ const CLASS_LABELS: Record<string, string> = {
   SECONDARY: N_("baza wtórna")
 };
 
-const errorText = (failure: unknown): string => {
+export const errorText = (failure: unknown): string => {
+  // The desktop window lost the answer (os error 10060): the program was busy, e.g. downloading the base.
+  if (connectionDropped(failure)) return t("Program nie odpowiedział na czas, bo wykonuje inną pracę (np. pobieranie bazy). Stan sprawdzania odświeży się sam; jeśli się nie rozpoczęło, spróbuj ponownie za chwilę.");
   const code = failure instanceof ApiError ? failure.code : String(failure);
   return ERRORS[code] ? t(ERRORS[code]!) : code;
 };
@@ -262,6 +265,8 @@ function LawDedup() {
       await work();
     } catch (failure) {
       setError(errorText(failure));
+      // A lost answer may still have started the work: its state is read again.
+      if (connectionDropped(failure)) void refresh();
     } finally {
       setBusy(false);
     }
@@ -349,6 +354,8 @@ function CaseLawDedup() {
       await work();
     } catch (failure) {
       setError(errorText(failure));
+      // A lost answer may still have started the work: its state is read again.
+      if (connectionDropped(failure)) void refresh();
     } finally {
       setBusy(false);
     }

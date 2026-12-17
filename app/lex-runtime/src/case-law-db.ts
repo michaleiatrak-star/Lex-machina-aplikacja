@@ -126,6 +126,9 @@ export function sameRulingKind(a: string | null | undefined, b: string | null | 
  */
 export const SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' AND json_extract(card, '$.court') LIKE 'Naczelny Sąd Administracyjny%'))";
 
+// Signature index entries read per slice of the deduplication inspection.
+const DUPLICATE_KEY_PAGE_ROWS = 20_000;
+
 export class CaseLawFile {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
@@ -505,9 +508,42 @@ export class CaseLawFile {
    * same ruling may be held twice (deduplication inspection, case-law-dedup.ts). Read only.
    */
   duplicateKeys(): Array<{ signature: string; date: string }> {
-    return (this.db
-      .prepare("SELECT s.signature AS signature, d.date AS date FROM signatures s JOIN documents d ON d.id = s.id WHERE d.date IS NOT NULL GROUP BY s.signature, d.date HAVING COUNT(DISTINCT d.id) > 1")
-      .all() as Array<{ signature: string; date: string }>).map((row) => ({ signature: row.signature, date: row.date }));
+    const keys: Array<{ signature: string; date: string }> = [];
+    for (let page = this.duplicateKeyPage("", DUPLICATE_KEY_PAGE_ROWS); ; page = this.duplicateKeyPage(page.next!, DUPLICATE_KEY_PAGE_ROWS)) {
+      keys.push(...page.keys);
+      if (page.next === null) return keys;
+    }
+  }
+
+  /**
+   * One slice of duplicateKeys: the signature index read in order from `after`, `rows` entries at a
+   * time, so a base of millions is inspected between other requests (one GROUP BY over the whole
+   * join held the runtime past the desktop's 120 s: os error 10060, user 2026-12-17). `next` is the
+   * last signature read in full, null at the end.
+   */
+  duplicateKeyPage(after: string, rows: number): { keys: Array<{ signature: string; date: string }>; next: string | null } {
+    const read = this.db.prepare("SELECT signature FROM signatures WHERE signature > ? ORDER BY signature LIMIT ?").all(after, rows) as Array<{ signature: string }>;
+    if (!read.length) return { keys: [], next: null };
+    // The last signature's entries may go on past the slice: it is read whole by the next one,
+    // unless it alone fills the slice (then it is held by more than one document anyway).
+    let end = read.length;
+    if (read.length === rows) {
+      const last = read[read.length - 1]!.signature;
+      while (end > 0 && read[end - 1]!.signature === last) end -= 1;
+      if (end === 0) end = read.length;
+    }
+    const repeated: string[] = [];
+    for (let index = 0; index < end; ) {
+      let to = index + 1;
+      while (to < end && read[to]!.signature === read[index]!.signature) to += 1;
+      if (to - index > 1 || (end === read.length && read.length === rows && index === 0 && to === end)) repeated.push(read[index]!.signature);
+      index = to;
+    }
+    const dates = this.db.prepare(
+      "SELECT d.date AS date FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date IS NOT NULL GROUP BY d.date HAVING COUNT(DISTINCT d.id) > 1"
+    );
+    const keys = repeated.flatMap((signature) => (dates.all(signature) as Array<{ date: string }>).map((row) => ({ signature, date: row.date })));
+    return { keys, next: read[end - 1]!.signature };
   }
 
   /** The documents held under one normalised signature and date, with their texts (deduplication). */
@@ -1514,6 +1550,26 @@ export class CaseLawDatabase {
         if (seen.has(mark)) continue;
         seen.add(mark);
         keys.push(key);
+      }
+    }
+    return keys;
+  }
+
+  /** duplicateKeys read in slices, `pause` between them: the runtime answers other requests meanwhile. */
+  async duplicateKeysInSlices(pause: () => Promise<void>, progress?: (keys: number) => void): Promise<Array<{ signature: string; date: string }>> {
+    const seen = new Set<string>();
+    const keys: Array<{ signature: string; date: string }> = [];
+    for (const file of this.files()) {
+      for (let page = file.duplicateKeyPage("", DUPLICATE_KEY_PAGE_ROWS); ; page = file.duplicateKeyPage(page.next!, DUPLICATE_KEY_PAGE_ROWS)) {
+        for (const key of page.keys) {
+          const mark = `${key.signature}\u0000${key.date}`;
+          if (seen.has(mark)) continue;
+          seen.add(mark);
+          keys.push(key);
+        }
+        progress?.(keys.length);
+        if (page.next === null) break;
+        await pause();
       }
     }
     return keys;
