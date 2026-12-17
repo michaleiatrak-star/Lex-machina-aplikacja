@@ -58,4 +58,11 @@ describe("case content grounding: quoted thesis", () => {
     const answer = "SN, sygn. III CZP 25/11: „roszczenie o zapłatę ceny przedawnia się z upływem sześciu lat od wymagalności”.";
     expect(caseContentFindings(answer, [SN], "orzecznictwo o przedawnieniu ceny")[0]?.missing[0]).toMatch(/^cytat „roszczenie o zapłatę ceny przedawnia się z upływem sześciu lat/u);
   });
+
+  it("the user's own case words are not a ruling's topic (live CLI test 2026-12-17)", () => {
+    const sn = JSON.stringify({ sygnatura: "II PSK 67/24", sad: "Sąd Najwyższy", tresc: "Skarga kasacyjna nie została przyjęta do rozpoznania; brak istotnego zagadnienia prawnego." });
+    const topic = "Porównaj obie odpowiedzi na pozew: wskaż sprzeczności między stanowiskami pozwanych oraz dowody złożone przez pozwanych, które wspierają stanowisko powoda.";
+    const answer = "Obaj pozwani powołują postanowienie SN z 19.11.2024 r., II PSK 67/24, ale ich dowody nie wspierają tego stanowiska; odpowiedzi są sprzeczne co do przepisów.";
+    expect(caseContentFindings(answer, [sn], topic)).toEqual([]);
+  });
 });

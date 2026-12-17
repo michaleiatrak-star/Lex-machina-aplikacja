@@ -68,7 +68,11 @@ const NON_TOPIC = [
   "prosz", "prosi", "polsk", "inneg", "innym", "innyc", "takim", "razie", "wydan", "kogos", "ktory", "ktore", "ktora", "teraz",
   "wskaz", "podaj", "sygna", "spraw", "jakis", "jakie", "jakim", "takze", "rowni", "ponie", "wlasn", "trzeb", "chcia", "chcem",
   "mozes", "mozna", "robis", "dalej", "kontyn", "dobrz", "zgodn", "dotyk", "przyk", "bazie", "bazy", "portal", "inter", "stron",
-  "ktos", "kiedy", "gdzie", "dlacz", "potwi", "zwery", "weryf", "rejon", "okreg", "apela", "najno", "aktua", "ostat"
+  "ktos", "kiedy", "gdzie", "dlacz", "potwi", "zwery", "weryf", "rejon", "okreg", "apela", "najno", "aktua", "ostat",
+  // The user's own case and task ("Porównaj odpowiedzi pozwanych… dowody… wspierają stanowisko
+  // powoda", live CLI test 2026-12-17): words of the documents analysed, not of a ruling's topic.
+  "pozwan", "powod", "odpowi", "dowod", "sprzec", "porown", "przepi", "wspier", "stanow", "analiz", "dokume", "zlozon",
+  "przygo", "napisz", "pisma", "pismo", "klient", "uczest"
 ];
 const COURT_ACRONYMS = new Set(["SN", "NSA", "WSA", "TK", "SA", "SR", "SO", "TSUE", "ETPC", "ETPCZ", "KIO", "UODO", "KC", "KPC", "KK", "KPK", "KPA", "PPSA", "RP", "UE", "OK"]);
 const NEGATION = /(?<![\p{L}])(?:nie|brak\p{L}*|żadn\p{L}*|zadn\p{L}*|bez)(?![\p{L}])/iu;
