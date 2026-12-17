@@ -209,12 +209,12 @@ function lineGroups(tokens: Token[]): Group[] {
       }
       continue;
     }
-    if (current.references.length === 0) {
-      // Not a marker opening the line: it belongs to the Dz.U. address or signature before it.
-      if (!token.afterOther) leading.push(token);
-    } else {
-      current.markers.push(token);
-    }
+    // A marker right after a Dz.U. address or a signature is theirs, never an article's: "art. 415
+    // KC … (Dz.U. 2026 poz. 507 ⚠️ [NIEWERYFIKOWANE]) … ✅ [VER…]" gave art. 415 two statuses
+    // (live CLI test 2026-12-17).
+    if (token.afterOther) continue;
+    if (current.references.length === 0) leading.push(token);
+    else current.markers.push(token);
   }
   if (current.references.length > 0) groups.push(current);
   return groups;

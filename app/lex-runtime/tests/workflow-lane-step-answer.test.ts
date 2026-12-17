@@ -7,6 +7,19 @@ describe("a message beside the running pleading", () => {
     expect(answersPleadingStep("Oceń dowody pozwanych, bez pisma.")).toBe(false);
   });
 
+  it("a task of its own is answered beside the pleading", () => {
+    expect(answersPleadingStep("Znajdź orzecznictwo Sądu Najwyższego dotyczące odpowiedzialności adwokata za błąd w sprawie.")).toBe(false);
+    expect(answersPleadingStep("Zbuduj chronologię sprawy na podstawie dołączonych dokumentów.")).toBe(false);
+    expect(answersPleadingStep("Przygotuj raport dla klienta o stanie sprawy.")).toBe(false);
+    expect(answersPleadingStep("Przygotuj krótki wniosek o doręczenie odpisu protokołu rozprawy.")).toBe(false);
+    expect(answersPleadingStep("Oceń siłę dowodów złożonych przez pozwanych w obu odpowiedziach na pozew.")).toBe(false);
+  });
+
+  it("drafting the pleading itself stays in the pipeline", () => {
+    expect(answersPleadingStep("Przygotuj replikę na obie odpowiedzi na pozew.")).toBe(true);
+    expect(answersPleadingStep("Napisz projekt pisma z uwzględnieniem nowych dowodów.")).toBe(true);
+  });
+
   it("step answers stay in the pipeline", () => {
     expect(answersPleadingStep("Odpowiedzi do CP-1a: A. tak B. nie")).toBe(true);
     expect(answersPleadingStep("Dodaj zarzut przedawnienia i przejdź dalej.")).toBe(true);

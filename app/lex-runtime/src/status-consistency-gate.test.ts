@@ -331,4 +331,12 @@ describe("a claim that everything was verified", () => {
     const { text } = stripUnbackedVerificationMarkers("SN, sygn. SDI 8/12 ⚠️ [NIEWERYFIKOWANE — sn.pl HTTP 403, 2026-11-15].", new VerificationLedger());
     expect(text).toBe("SN, sygn. SDI 8/12 ⚠️ [NIEWERYFIKOWANE: sn.pl HTTP 403, 2026-11-15].");
   });
+
+  it("a Dz.U. address's own ⚠️ on an article's line is not the article's status (live CLI test 2026-12-17)", () => {
+    const text =
+      "Art. 415 KC brzmi: „Kto z winy swej…”. Po t.j. jedyna zmiana (Dz.U. 2026 poz. 507 ⚠️ [NIEWERYFIKOWANE], od 1.11.2028) dotyczy innego przepisu. ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=42, 2026-11-19]";
+    const report = evaluateStatusConsistency(text, new VerificationLedger());
+    expect(report.findings.filter((finding) => finding.code === "CONFLICTING_STATUS")).toEqual([]);
+    expect(report.provisions.find((provision) => provision.key === "art. 415 kc")?.status).toBe("VERIFIED");
+  });
 });

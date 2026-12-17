@@ -59,6 +59,10 @@ const STEP_REFERENCE = /(?<![\p{L}])(?:CP-[A-Z0-9]|etap\p{L}*|krok\p{L}*|odpowie
 const LETTERED_ANSWER = /(?:^|[\n.;:]\s*|\s)(?:ad\s*)?[A-F][.):](?=\s)/gu;
 const CHANGE_ASKED = /(?<![\p{L}])(?:dodaj|usuń|popraw\p{L}*|zmie[nń]\p{L}*|uzupełni\p{L}*|skróć|rozszerz\p{L}*|wpisz|uwzględnij|pomiń|porzu\p{L}*|modyfik\p{L}*)/iu;
 const NOT_THE_LETTER = /(?<![\p{L}])(?:nie\s+(?:pisz|przygotowuj|twórz|redaguj|sporządzaj)\s+(?:\p{L}+\s+)?pism\p{L}*|bez\s+(?:pisania\s+)?pism\p{L}*|tylko\s+(?:analiz\p{L}*|ocen\p{L}*|porównani\p{L}*|wyjaśnieni\p{L}*))(?![\p{L}])/iu;
+const OWN_TASK = /^(?:proszę\s+)?(?:znajdź|wyszukaj|poszukaj|zbuduj|ułóż|oceń|przeanalizuj|porównaj|wyjaśnij|objaśnij|sprawdź|oblicz|policz|wypisz|streść|podsumuj|zestaw|przygotuj|napisz|sporządź|stwórz|zredaguj|opracuj)(?![\p{L}])/iu;
+const DRAFT_VERB = /^(?:proszę\s+)?(?:przygotuj|napisz|sporządź|stwórz|zredaguj|opracuj)(?![\p{L}])/iu;
+// The pleading itself (a reply, a statement of claim, an appeal…), or its text.
+const PLEADING_OBJECT = /(?<![\p{L}])(?:replik\p{L}*|odpowied\p{L}*\s+na\s+(?:pozew|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*)|pozew|pozwu|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*|skarg\p{L}*|pism\p{L}*\s+procesow\p{L}*|(?:to|tego|ten)\s+pism\p{L}*|projekt\p{L}*\s+pism\p{L}*)(?![\p{L}])/iu;
 /**
  * The message answers or moves the running pleading's step (any length: a long answer to the
  * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
@@ -72,6 +76,11 @@ export function answersPleadingStep(message) {
         return true;
     // "Nie pisz pisma, tylko analiza": a request of its own outside the letter (live CLI test 2026-12-16).
     if (NOT_THE_LETTER.test(text))
+        return false;
+    // A task of its own, opening the message: research, an assessment, a chronology, a report,
+    // questions for witnesses, another letter (live CLI test 2026-12-17: "Znajdź orzecznictwo SN…"
+    // went into the pleading as its step's answer and was refused).
+    if (OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text)))
         return false;
     const ownQuestion = /\?\s*$/u.test(text) && text.length <= 300 && !asksToDraft(text) && !CHANGE_ASKED.test(text);
     return !ownQuestion;
