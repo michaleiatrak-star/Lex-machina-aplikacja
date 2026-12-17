@@ -61,4 +61,13 @@ describe("FILE CHECK: file built from the stored draft (G99, T33)", () => {
     it("writes a compact reason for the web", () => {
         expect(fileCheckReason(check(ast({ amount: "2 500" })))).toBe("P1=2 000,00;P2=2 500,00");
     });
+    it("ignores verification markers left in the file and a field square dropped from an attachment", () => {
+        const draft = draftLines("Pismo z dnia 9 listopada 2026 r. (art. 248 KPC) ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2026/468/text.pdf, 2026-12-17, STAN NA 2026-11-09]\n\nZałączniki:\n1. ⬛ [DOŁĄCZ: odpis z KRS]\n");
+        const file = [
+            { text: "Pismo z dnia 9 listopada 2026 r. (art. 248 KPC) ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2026/468/text.pdf, 2026-12-17, STAN NA 2026-11-09]", listItem: false },
+            { text: "Załączniki:", listItem: false },
+            { text: "[DOŁĄCZ: odpis z KRS]", listItem: true, number: 1 }
+        ];
+        expect(compareFileWithDraft(draft, file)).toEqual([]);
+    });
 });

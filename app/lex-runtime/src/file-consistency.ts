@@ -84,7 +84,8 @@ function attachmentList(lines: FileLine[]): { items: Array<{ number: number | nu
   return { items, rest: [...lines.slice(0, index), ...lines.slice(end)].map((line) => line.text).join("\n") };
 }
 
-const describe = (text: string) => text.replace(/[*_`]/gu, "").replace(/\s+/gu, " ").trim().replace(/[;.,]+$/u, "").toLowerCase();
+// "⬛" marks a field to fill in; the file may render it without the square.
+const describe = (text: string) => text.replace(/[*_`⬛]/gu, "").replace(/\s+/gu, " ").trim().replace(/[;.,]+$/u, "").toLowerCase();
 
 /** The draft's text for the addressee: markers removed, the working part (metrics) cut off. */
 export function draftLines(text: string): FileLine[] {
@@ -123,8 +124,12 @@ export function astLines(ast: unknown): FileLine[] {
 }
 
 /** Findings of the file against the draft; empty = FILE CHECK PASS. */
-export function compareFileWithDraft(draft: FileLine[], file: FileLine[]): FileCheckFinding[] {
+export function compareFileWithDraft(draft: FileLine[], input: FileLine[]): FileCheckFinding[] {
   const out: FileCheckFinding[] = [];
+  // Verification markers ("✅ [VER: url, 2026-12-17, STAN NA 2026-11-09]") are removed from the
+  // draft's side (draftLines); the file's lines may still carry them before the export strips
+  // them, and their dates counted as dates the draft does not have (live run 2026-12-17: P3).
+  const file = input.map((line) => ({ ...line, text: stripVerificationMarkers(line.text) }));
   const draftText = draft.map((line) => line.text).join("\n");
   const fileText = file.map((line) => line.text).join("\n");
 

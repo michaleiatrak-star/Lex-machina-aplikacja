@@ -68,7 +68,7 @@ const META_HEADING =
   /^(?:status\s+dokumentu|zakres\s+sprawdzenia|uwagi(?:\s+praktyczne|\s+dla\s+\p{L}+)?|co\s+dalej|dane\s+do\s+uzupełnienia|hybrid[-\s]?valid\p{L}*|ślad\s+\p{L}+|weryfikacja(?:\s+\p{L}+)*|raport\s+\p{L}+|informacj\p{L}+\s+dla\s+\p{L}+|notatk\p{L}*(?:\s+\p{L}+)*|przed\s+wysłaniem(?:\s+\p{L}+)*|źródła(?:\s+i\s+weryfikacja)?)\s*:?$/iu;
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
-const PLACE_DATE = /^(?:\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
+const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
 const ADDRESSEE = /^(?:do|adresat|odbiorca)\s*:\s*/iu;
 const LIST_ITEM = /^(?:\d{1,3}[.)]|[-•–]|\*(?!\*))\s+\S/u;
 

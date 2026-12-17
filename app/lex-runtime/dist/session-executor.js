@@ -5704,7 +5704,14 @@ export class SafeSessionExecutor {
                     !criticalGateIBlocked &&
                     (workflowOutputBlocked || guideOutputBlocked || finalization.result !== "PASS" || gateIBlocked)
                     ? { markedDraftOnly: true }
-                    : {})
+                    : {}),
+                ...(() => {
+                    const verdict = [...audit.events]
+                        .reverse()
+                        .map((event) => (event.target === "INDEPENDENT_REVIEW" ? /verdict=(PEER-(?:OK|UWAGI|STOP)|UNKNOWN)/u.exec(String(event.detail?.detail ?? ""))?.[1] : undefined))
+                        .find((value) => value !== undefined);
+                    return verdict ? { peerVerdict: verdict } : {};
+                })()
             },
             gateI,
             gateIWorkflowContract: gateIWorkflowContractReport,

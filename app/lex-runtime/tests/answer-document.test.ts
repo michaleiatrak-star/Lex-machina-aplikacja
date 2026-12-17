@@ -78,4 +78,11 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(markup.split("\n").filter((line) => line.startsWith("@"))).toEqual(["@MIEJSCE_DATA: Warszawa, dnia 1 października 2026 r.", "@NADAWCA:", "@TYTUL: WEZWANIE DO ZAPŁATY", "@PODPIS:"]);
     expect(markup).toContain("Z poważaniem");
   });
+
+  it("takes a place still to fill in (\"⬛ [UZUPEŁNIJ: miejscowość], dnia …\") as the letter's place and date", () => {
+    const markup = answerLetterMarkup(
+      "⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.\n\nSąd Okręgowy w Katowicach\nX Wydział Pracy\n\n**PISMO PRZYGOTOWAWCZE POWODA**\n\nPowód wnosi o oddalenie wniosku pozwanych i przeprowadzenie dowodu z dokumentów.\n\nJan Kowalski"
+    )!;
+    expect(markup).toContain("@MIEJSCE_DATA: ⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.");
+  });
 });

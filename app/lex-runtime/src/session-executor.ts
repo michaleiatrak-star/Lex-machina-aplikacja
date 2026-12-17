@@ -1313,6 +1313,8 @@ export type SessionExecutionResponse = {
     missingResources: string[];
     // BLOCKED only by citations marked ⚠️ [NIEWERYFIKOWANE] (G8 DEGRADED): a working draft.
     markedDraftOnly?: boolean;
+    // The independent reviewer's verdict in this turn (W3.7), as its tool returned it.
+    peerVerdict?: "PEER-OK" | "PEER-UWAGI" | "PEER-STOP" | "UNKNOWN";
   };
   gateI?: GateIInvariantReport;
   gateIWorkflowContract?: GateIWorkflowContractReport;
@@ -7434,7 +7436,14 @@ export class SafeSessionExecutor implements SessionExecutor {
         !criticalGateIBlocked &&
         (workflowOutputBlocked || guideOutputBlocked || finalization.result !== "PASS" || gateIBlocked)
           ? { markedDraftOnly: true }
-          : {})
+          : {}),
+        ...(() => {
+          const verdict = [...audit.events]
+            .reverse()
+            .map((event) => (event.target === "INDEPENDENT_REVIEW" ? /verdict=(PEER-(?:OK|UWAGI|STOP)|UNKNOWN)/u.exec(String(event.detail?.detail ?? ""))?.[1] : undefined))
+            .find((value) => value !== undefined);
+          return verdict ? { peerVerdict: verdict as "PEER-OK" | "PEER-UWAGI" | "PEER-STOP" | "UNKNOWN" } : {};
+        })()
       },
       gateI,
       gateIWorkflowContract:

@@ -659,6 +659,16 @@ export function letterDocumentPlan(
   >
 ): { documentType: "letter" | "pleading" | "contract"; stage: "DRAFT" | "FINAL"; source?: "REDACTION" | "ANSWER"; answerSessionId?: string; longDocumentId?: string } | null {
   if (result.status !== "DRAFT_PRESENTABLE" || !result.answer) return null;
+  // W3's last step (CP-PEER) wrote a version and the pleading stays a draft (PEER-STOP, the
+  // reviewer's questions, INFORMACJA WARUNKOWA "a) akceptuję jako DRAFT"): that version is the
+  // draft's file, even though the answer asks. Before, no file followed CP-PEER at all.
+  if (
+    result.processWorkflow?.draftWritten?.checkpoint === "CP-PEER" &&
+    result.processWorkflow.stage === "W3" &&
+    result.processWorkflow.documentStatus !== "FINAL"
+  ) {
+    return { documentType: "pleading", stage: "DRAFT" };
+  }
   // Questions to the user or an offer to switch the letter skill: no letter yet.
   if (result.waitingForUser || result.skillSwitch) return null;
   // A long letter in parts: no file of one part; one file of all the parts once each passed.

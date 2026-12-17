@@ -143,6 +143,12 @@ describe("szkic i gotowy dokument po cyklu pisma", () => {
     expect(letterDocumentPlan(view("FINAL") as never)).toEqual({ documentType: "pleading", stage: "FINAL" });
   });
 
+  it("pismo procesowe po PEER-STOP: projekt z CP-PEER jest plikiem roboczym, choć odpowiedź pyta", () => {
+    const view = { ...base, waitingForUser: true, processWorkflow: { stage: "W3", documentStatus: "DRAFT", draftWritten: { version: 7, checkpoint: "CP-PEER" } } };
+    expect(letterDocumentPlan(view as never)).toEqual({ documentType: "pleading", stage: "DRAFT" });
+    expect(letterDocumentPlan({ ...view, processWorkflow: { ...view.processWorkflow, draftWritten: { version: 7, checkpoint: "CP-AUDYT" } } } as never)).toBeNull();
+  });
+
   it("pismo proste wybrane przez router w AUTO tworzy plik samo", () => {
     expect(letterDocumentPlan({ ...base, taskSkill: "pisma-proste-v2" } as never)).toEqual({ documentType: "letter", stage: "FINAL" });
     expect(letterDocumentPlan({ ...base, taskSkill: "analizator-umow-v1" } as never)).toBeNull();

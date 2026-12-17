@@ -397,14 +397,16 @@ const VERIFYING_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set(["
  * ⚠️ [NIEWERYFIKOWANE] (hardgate: a marked citation in a DRAFT is the correct output until W3).
  */
 export function processStepDone(
-  workflow: { result: "PASS" | "BLOCKED"; markedDraftOnly?: boolean } | undefined,
+  workflow: { result: "PASS" | "BLOCKED"; markedDraftOnly?: boolean; peerVerdict?: string } | undefined,
   checkpoint: ProcessPleadingCheckpoint
 ): boolean {
+  // PEER-STOP blocks marking the pleading ready (W3.7): CP-PEER stays open, the pleading a draft.
+  // Closing it let a "tak" finalize a letter the reviewer stopped (live run 2026-12-17).
+  if (checkpoint === "CP-PEER" && workflow?.peerVerdict === "PEER-STOP") return false;
   if (workflow?.result === "PASS") return true;
   // A step presentable with warnings closes too, the verifying ones included: the warnings stay in the
   // answer and the step register, the pleading stays a draft (ST-FINAL), and the sequence reaches the
   // pleading the skill prescribes instead of stopping the AUTO mode on a soft gate.
-  void checkpoint;
   return workflow?.markedDraftOnly === true;
 }
 

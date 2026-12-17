@@ -80,6 +80,13 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     expect(processStepDone({ result: "BLOCKED" }, "CP-1b")).toBe(false);
     expect(processStepDone({ result: "PASS" }, "CP-PEER")).toBe(true);
   });
+
+  it("keeps CP-PEER open when the independent reviewer stopped the pleading", () => {
+    expect(processStepDone({ result: "PASS", peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(false);
+    expect(processStepDone({ result: "BLOCKED", markedDraftOnly: true, peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(false);
+    expect(processStepDone({ result: "PASS", peerVerdict: "PEER-UWAGI" }, "CP-PEER")).toBe(true);
+    expect(processStepDone({ result: "PASS", peerVerdict: "PEER-STOP" }, "CP-AUDYT")).toBe(true);
+  });
 });
 
 describe("a checkpoint left open: the notice for the user", () => {
