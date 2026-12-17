@@ -560,6 +560,16 @@ export type SessionExecutionRequest = {
 
 // A follow-up this short ("ok, robisz to.") carries no task of its own.
 const FOLLOW_UP_MAX_CHARS = 160;
+// The answer of a criminal matter without the qualifier is incomplete: said first, with what to do.
+export const CRIMINAL_QUALIFIER_GAP_WARNING: Record<"UNAVAILABLE" | "INDEX_ONLY" | "NOT_APPLIED", string> = {
+  NOT_APPLIED:
+    "ODPOWIEDŹ NIEPEŁNA — nie zastosowano obowiązkowego kwalifikatora karnomaterialnego, więc kwalifikacja prawna czynu nie została sprawdzona jego drzewem; nie opieraj się na niej. Wyślij pytanie ponownie, a jeśli to się powtórzy, wybierz inny model",
+  INDEX_ONLY:
+    "ODPOWIEDŹ NIEPEŁNA — kwalifikator karnomaterialny zastosowano tylko na poziomie indeksu (żaden jego węzeł nie pasował do pytania); sprawdź kwalifikację czynu, a pytanie doprecyzuj (czyn, okoliczności, skutek) i wyślij ponownie",
+  UNAVAILABLE:
+    "ODPOWIEDŹ NIEPEŁNA — moduł kwalifikatora karnomaterialnego jest niedostępny w zainstalowanych skillach, więc kwalifikacja czynu nie została sprawdzona; zaktualizuj skille (Ustawienia) i wyślij pytanie ponownie"
+};
+
 const CRIMINAL_QUALIFIER_RESOURCE = "dr-03-prawo-karne-wykroczenia-egzekucja/modules/mod-KK-kwalifikator-karnomaterialny.md";
 // The qualifier is a module of Polish law (dr-03): read only while Polish law is the chosen jurisdiction.
 const criminalQualifierActive = (): boolean => isDomainSkill(CRIMINAL_QUALIFIER_RESOURCE.split("/")[0]);
@@ -1369,6 +1379,11 @@ export type SessionExecutionResponse = {
   // general way, the workflow it did not advance and the reset it offers.
   workflowNotices?: string[];
   workflowLane?: WorkflowLane;
+  // The model returned no text: the answer is only the notice to send again (http/app.ts).
+  emptyAnswer?: true;
+  // A structured (AST) answer shown as a draft over soft warnings (before: BLOCKED): the generator
+  // names them at the head of the file (legal-document-ast-generator.ts).
+  draftWarnings?: string[];
   // The letter skill hands the matter to the other one (skill-switch.ts); the chat offers the switch.
   skillSwitch?: SkillSwitchOffer;
   processAuto?: {
@@ -6851,6 +6866,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // its source; no skill corpus; a structured document (AST) the application must parse.
     const structuredOutput = Boolean(request.documentAstOutput);
     const softGateWarnings = [
+      // The criminal-law qualifier not applied in full (execution-engine.ts; before: HTTP 422 and no answer).
+      ...(execution.criminalQualifierGap ? [CRIMINAL_QUALIFIER_GAP_WARNING[execution.criminalQualifierGap]] : []),
       ...(softenedClaims.length || finalization.result === "BLOCKED"
         ? [
             `nie wszystkie powołania potwierdzono w źródłach${softenedClaims.length ? ` (${softenedClaims.slice(0, 6).join(", ")}${softenedClaims.length > 6 ? " i inne" : ""})` : ""} — miejsca oznaczone ⚠️ sprawdź przed użyciem odpowiedzi`
@@ -6873,9 +6890,13 @@ export class SafeSessionExecutor implements SessionExecutor {
           ? ["nie wszystkie kontrole przebiegu pracy zostały spełnione"]
           : [])
     ];
+    // A structured document (AST) over soft warnings only is a draft the generator names them in
+    // (draftWarnings; before: BLOCKED). Still blocked: a corpus refusal (a path outside the skills),
+    // and a structured answer whose citations failed their check (finalization BLOCKED).
     const presentationBlocked =
       corpusBlocked ||
-      (structuredOutput && (finalization.result === "BLOCKED" || softGateWarnings.length > 0));
+      (structuredOutput && finalization.result === "BLOCKED");
+    const structuredDraftWarnings = structuredOutput && !presentationBlocked ? softGateWarnings : [];
     audit.record(
       "gate",
       "G39H_WORKFLOW_FINALIZATION",
@@ -7038,7 +7059,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       : userWarnings.length && freeText
         ? `⚠️ Uwaga: ${userWarnings.join("; ")}.\n\n${disclaimed.text}`
         : disclaimed.text;
-    if (softGateWarnings.length && !structuredOutput) {
+    if (softGateWarnings.length && (!structuredOutput || structuredDraftWarnings.length)) {
       audit.record("gate", "SOFT_GATE_WARNINGS", "DEGRADED", { warnings: softGateWarnings });
     }
     if (mandatoryPath) {
@@ -7244,6 +7265,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const response: SessionExecutionResponse = {
       sessionId: audit.sessionId,
       status: safeToPresent ? "DRAFT_PRESENTABLE" : "BLOCKED",
+      ...(structuredDraftWarnings.length ? { draftWarnings: [...structuredDraftWarnings] } : {}),
       ...(next && safeToPresent ? { pipelineNext: next } : {}),
       // The application's own escalation stands even when the answer was blocked (a simple
       // letter written for a pleading): the user still gets the switch to pisma-procesowe-v3.

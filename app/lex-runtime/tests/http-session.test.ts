@@ -23,11 +23,11 @@ import {
 const roots: string[] = [];
 const DR = "dr-02-prawo-cywilne-rodzinne-gospodarcze";
 
-function registry(): LexSkillRegistry {
+function registry(extra: string[] = []): LexSkillRegistry {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-http-session-"));
   roots.push(root);
 
-  for (const name of ["prawo-polskie-v2", DR]) {
+  for (const name of ["prawo-polskie-v2", DR, ...extra]) {
     const dir = path.join(root, name);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
@@ -538,8 +538,7 @@ describe("session execution HTTP API", () => {
     // Bielik answered (the answer was on screen), then the source gate stopped the turn; the user
     // saw LOCAL_MODEL_INFERENCE_FAILED ("generation did not finish") instead of the gate.
     for (const [error, status, reason] of [
-      [new LexExecutionError("The answer cites provisions without an ELI text in this turn.", "QUICK_LEGAL_UNSOURCED_PROVISION", []), 422, "QUICK_LEGAL_UNSOURCED_PROVISION"],
-      [new LexExecutionError("Provider returned an empty deterministic-workflow result.", "G39H_WORKFLOW_PROVIDER_COMPLETE", []), 503, "LOCAL_MODEL_EMPTY_ANSWER"]
+      [new LexExecutionError("Legal-guide state was bound to a non-guide workflow.", "G39I_GUIDE_STATE_BINDING", []), 422, "G39I_GUIDE_STATE_BINDING"]
     ] as const) {
       const app = createLexHttpApp({
         registry: registry(),
@@ -552,6 +551,39 @@ describe("session execution HTTP API", () => {
       expect(response.status, reason).toBe(status);
       expect(response.body.reason, reason).toBe(reason);
     }
+  });
+
+  it("answers an empty model answer with a notice to send again, not an error (was: 422/503)", async () => {
+    for (const [model, error] of [
+      ["gpt-test", new LexExecutionError("Provider returned an empty answer.", "MODEL_SKILL_SELECTION", [])],
+      ["local/bielik-11b-v3-q4km", new LexExecutionError("Provider returned an empty deterministic-workflow result.", "G39H_WORKFLOW_PROVIDER_COMPLETE", [])],
+      ["local/bielik-11b-v3-q4km", new ProviderGatewayError("PROVIDER_ERROR", "local provider failed", "openai", new Error("LOCAL_MODEL_EMPTY_ANSWER: no text twice"))]
+    ] as const) {
+      const app = createLexHttpApp({
+        registry: registry(),
+        modelCatalog: { list: vi.fn(async () => []) },
+        sessionExecutor: { execute: vi.fn(async () => { throw error; }) }
+      });
+      const response = await request(app)
+        .post("/api/sessions/execute")
+        .send({ query: "Jaki jest termin na apelację?", provider: "openai", model, primarySkill: DR, mode: "PRAWNIK" })
+        .expect(200);
+      expect(response.body).toMatchObject({ status: "DRAFT_PRESENTABLE", emptyAnswer: true });
+      expect(response.body.answer).toMatch(/^Pusta odpowiedź: model/);
+      expect(response.body.workflow).toBeUndefined();
+    }
+  });
+
+  it("keeps a model gate other than an empty answer as an error (the legal query empty after the skill envelope)", async () => {
+    const app = createLexHttpApp({
+      registry: registry(),
+      modelCatalog: { list: vi.fn(async () => []) },
+      sessionExecutor: { execute: vi.fn(async () => { throw new LexExecutionError("The legal query is empty after skill selection metadata was removed.", "MODEL_SKILL_SELECTION", []); }) }
+    });
+    await request(app)
+      .post("/api/sessions/execute")
+      .send({ query: "Pytanie", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK" })
+      .expect(422);
   });
 
   it("reports the fail-closed chat privacy gate instead of a generic failure", async () => {
@@ -617,6 +649,72 @@ describe("AUTO skill selection", () => {
       })
     };
   }
+
+  it("falls back to the legal guide when the routing answer is unreadable, and to the general way without the guide's state (was: 422)", async () => {
+    const answered = {
+      sessionId: "s-fallback",
+      status: "DRAFT_PRESENTABLE",
+      provider: "openai",
+      model: "local/bielik-11b-v3-q4km",
+      primarySkill: DR,
+      answer: "odpowiedź ogólna",
+      finalization: "PASS",
+      blockedReferences: [],
+      verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+      evidence: [],
+      audit: { result: "PASS", eventCount: 1, closed: true }
+    };
+    // The request object is changed between the calls: each call's copy is kept.
+    const seen: Array<{ primarySkill: string; query: string; modelSelectsSkills?: boolean }> = [];
+    const execute = vi
+      .fn()
+      .mockImplementationOnce(async (input) => {
+        seen.push(structuredClone(input));
+        throw new LexExecutionError("Persisted legal-guide session context is required.", "G39I_GUIDE_STATE_BINDING", []);
+      })
+      .mockImplementationOnce(async (input) => {
+        seen.push(structuredClone(input));
+        return answered;
+      });
+    const resolveAutoRouting = vi.fn(async () => {
+      throw new Error("AUTO_ROUTING_INVALID_JSON");
+    });
+    const fallbackApp = createLexHttpApp({
+      registry: registry(["przewodnik-prawny-v2"]),
+      modelCatalog: { list: vi.fn(async () => []) },
+      sessionExecutor: { execute, resolveAutoRouting } as never
+    });
+    const response = await request(fallbackApp)
+      .post("/api/sessions/execute")
+      .send({ query: envelope("Sąsiad nie oddaje pożyczki."), provider: "openai", model: "local/bielik-11b-v3-q4km", primarySkill: "AUTO", mode: "PRAWNIK" })
+      .expect(200);
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(seen[0]).toMatchObject({ primarySkill: DR, query: expect.stringContaining('"workflow":"przewodnik-prawny-v2"') });
+    expect(seen[1]!.query).toContain('"workflow":null');
+    expect(seen[1]!.query).not.toContain("przewodnik-prawny-v2");
+    expect(seen[1]).toMatchObject({ primarySkill: DR });
+    expect(seen[1]!.modelSelectsSkills).toBeUndefined();
+    expect(response.body.workflowNotices).toEqual([
+      expect.stringMatching(/^Uwaga: automatyczny wybór dziedziny prawa nie powiódł się, więc odpowiada przewodnik prawny/),
+      expect.stringMatching(/^Uwaga: wybrana ścieżka pracy wymaga zapisanego stanu sprawy/)
+    ]);
+    expect(response.body.answer).toMatch(/\n\nodpowiedź ogólna$/);
+  });
+
+  it("keeps AUTO_ROUTING_FAILED when the guide is not installed", async () => {
+    const resolveAutoRouting = vi.fn(async () => {
+      throw new Error("AUTO_ROUTING_INVALID_JSON");
+    });
+    const plainApp = createLexHttpApp({
+      registry: registry(),
+      modelCatalog: { list: vi.fn(async () => []) },
+      sessionExecutor: { execute: vi.fn(), resolveAutoRouting } as never
+    });
+    await request(plainApp)
+      .post("/api/sessions/execute")
+      .send({ query: envelope("Pytanie"), provider: "openai", model: "local/bielik-11b-v3-q4km", primarySkill: "AUTO", mode: "PRAWNIK" })
+      .expect(422, { error: "AUTO_ROUTING_FAILED", reason: "AUTO_ROUTING_INVALID_JSON" });
+  });
 
   it("lets an account or API model pick the skills itself", async () => {
     const setup = app();

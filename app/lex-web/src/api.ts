@@ -1218,8 +1218,11 @@ export type SessionExecutionResponse = {
   taskMode?: "REDACTION";
   // The answer ends a checkpoint with a question to the user.
   waitingForUser?: boolean;
-  // A workflow checkpoint left open: a step was refused during the turn.
+  // A workflow checkpoint left open: a step was refused for privacy or a path outside the skills
+  // (any other refused step closes it as a draft, named in workflowNotices).
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
+  // The model returned no text: the answer is only the notice to send the message again.
+  emptyAnswer?: true;
   // A case workflow's order no longer stops the message (runtime workflow-lane.ts): what the
   // server did instead (also at the head of the answer) and the reset it offers.
   workflowNotices?: string[];

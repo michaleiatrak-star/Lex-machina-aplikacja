@@ -47,9 +47,16 @@ describe("odmowa zapisu pisma przez bramkę eksportu", () => {
     );
   });
 
-  it("etap z odmówionym krokiem: komunikat zamiast błędu serwera", () => {
-    expect(checkpointHeldNotice(["read_legal_resource:analizator-umow-v1/references/brak.md"])).toBe(
-      "Etap nie został zamknięty: w tej turze odmówiono kroku (read_legal_resource:analizator-umow-v1/references/brak.md). Odpowiedź poniżej jest robocza; powtórz etap, aby zamknąć go z pełnym śladem audytu."
+  it("etap zatrzymany ze względu na ochronę danych: komunikat z tym, co zrobić (inne odmowy zamykają etap jako wersję roboczą)", () => {
+    expect(checkpointHeldNotice(["federated-legal:saos"])).toBe(
+      "Etap pozostaje otwarty: w tej odpowiedzi zatrzymano krok ze względu na ochronę danych (prywatność albo dostęp do źródła: federated-legal:saos). Odpowiedź poniżej jest robocza; napisz „kontynuuj”, aby powtórzyć etap."
+    );
+  });
+
+  it("pismo nad ostrzeżeniami kontroli: propozycja projektu, nie błąd", () => {
+    const error = new ApiError("READY_DOCUMENT_EXPORT_GATE_BLOCKED:DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION", 422, undefined, undefined, undefined, undefined, undefined, [], true);
+    expect(exportBlockedMessage(error)).toBe(
+      "Pismo nie zostało zapisane jako gotowe: kontrola treści zgłosiła ostrzeżenia (np. nie wszystkie materiały wczytane albo nie wszystkie części pisma). Możesz zapisać je jako projekt z tymi ostrzeżeniami w nagłówku."
     );
   });
 });

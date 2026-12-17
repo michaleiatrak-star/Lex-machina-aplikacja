@@ -242,7 +242,7 @@ describe("G32 HTTP document attachments", () => {
     });
   });
 
-  it("blocks a citation when the protected source changed before presentation", async () => {
+  it("drops a citation whose protected source changed before presentation and shows the answer with a notice (was: 409)", async () => {
     const documentId =
       "doc_0123456789abcdef01234567";
     const original = {
@@ -337,9 +337,12 @@ describe("G32 HTTP document attachments", () => {
           chunkIndices: [2]
         }]
       })
-      .expect(409, {
-        error:
-          "DOCUMENT_CITATION_SOURCE_CHANGED"
+      .expect(200)
+      .expect((response) => {
+        expect(response.body.documentCitations).toEqual([]);
+        expect(response.body.documentCitationFreshness).toBeUndefined();
+        expect(response.body.workflowNotices).toEqual([expect.stringContaining("cytowane fragmenty dokumentów sprawy są aktualne")]);
+        expect(response.body.answer).toMatch(/^Uwaga: nie udało się potwierdzić/);
       });
 
     expect(

@@ -346,7 +346,7 @@ type SettingsPanels = {
   account?: ReactNode;
 };
 
-type ExtendedExecution = SessionExecutionResponse & {
+export type ExtendedExecution = SessionExecutionResponse & {
   documentCitations?: WorkspaceDocumentCitation[];
   loadedSkills?: string[];
   executionSkills?: string[];
@@ -1169,7 +1169,7 @@ export function blockedReasonText(
   return `\n\nPrzyczyna:\n${lines.map((line) => `- ${line}`).join("\n")}`;
 }
 
-function executionMessage(
+export function executionMessage(
   execution: ExtendedExecution,
   route: string
 ): CaseChatMessage {
@@ -1212,8 +1212,9 @@ function executionMessage(
             : "";
     const modelRoutingMeta = ` · model: ${execution.model}`;
     const verificationDegraded =
-      execution.finalization !== "PASS" ||
-      execution.gateI?.result === "BLOCKED";
+      !execution.emptyAnswer &&
+      (execution.finalization !== "PASS" ||
+      execution.gateI?.result === "BLOCKED");
     const verificationWarning =
       verificationDegraded
         ? t("⚠️ Weryfikacja źródeł lub śladu Gate I nie jest kompletna. Odpowiedź jest prezentowana roboczo i może wymagać potwierdzenia w źródłach.\n\n")
@@ -1361,7 +1362,7 @@ export function letterheadText(letterhead: GeneratedDocumentResponse["letterhead
 
 /** A workflow step whose checkpoint was not closed: which refused steps, and what to do. */
 export function checkpointHeldNotice(steps: string[]): string {
-  return t("Etap nie został zamknięty: w tej turze odmówiono kroku ({value}). Odpowiedź poniżej jest robocza; powtórz etap, aby zamknąć go z pełnym śladem audytu.", { value: steps.join("; ") });
+  return t("Etap pozostaje otwarty: w tej odpowiedzi zatrzymano krok ze względu na ochronę danych (prywatność albo dostęp do źródła: {value}). Odpowiedź poniżej jest robocza; napisz „kontynuuj”, aby powtórzyć etap.", { value: steps.join("; ") });
 }
 
 // HYBRID-VAL (document-generation-validation.ts) before the .docx, in words.
@@ -1429,6 +1430,11 @@ export function exportBlockedMessage(error: unknown): string | null {
     return t("Plik nie został zapisany: nie zgadza się z zapisanym projektem pisma ({value}). Wygeneruj dokument ponownie; plik ma przenieść kwoty, daty i załączniki projektu bez zmian.", { value: findings.join("; ") });
   }
   if (!(error instanceof ApiError) || !/^(?:READY|FINAL)_DOCUMENT_EXPORT_GATE_BLOCKED/.test(error.code)) return null;
+  // A document the session presented as a draft over warnings of its checks: saved as a draft on request.
+  if (/:DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION$/.test(error.code)) {
+    return t("Pismo nie zostało zapisane jako gotowe: kontrola treści zgłosiła ostrzeżenia (np. nie wszystkie materiały wczytane albo nie wszystkie części pisma).") +
+      (error.draftAvailable ? t(" Możesz zapisać je jako projekt z tymi ostrzeżeniami w nagłówku.") : t(" Popraw treść w rozmowie i wygeneruj dokument ponownie."));
+  }
   const references = error.references ?? [];
   const listed = references
     .slice(0, 12)
@@ -5029,13 +5035,19 @@ export default function MatterChatApp({
                 )
           : code ===
               "AUTO_ROUTING_FAILED"
-            ? t("Model nie zwrócił poprawnego wyboru dziedziny i skilli w trybie automatycznym{reason}. Lex Machina nie zgaduje doboru zastępczego.", { reason: reason ? ` (kod: ${reason})` : "" })
+            ? reason === "AUTO_ROUTING_NO_DOMAIN_CANDIDATES"
+              ? t("Automatyczny wybór dziedziny nie ma z czego wybierać: w ustawieniach wyłączono wszystkie dziedziny prawa. Włącz co najmniej jedną dziedzinę albo wybierz ją ręcznie i wyślij wiadomość ponownie.")
+              : t("Automatyczny wybór dziedziny prawa nie powiódł się. Wybierz dziedzinę ręcznie i wyślij wiadomość ponownie.")
+          : code === "WORKFLOW_AUDIT_UNAVAILABLE"
+            ? t("Zapis śladu kontroli etapu jest teraz niedostępny. Wyślij wiadomość ponownie za chwilę albo uruchom aplikację ponownie.")
+          : code === "DOCUMENT_CITATION_SOURCE_CHANGED" || code === "DOCUMENT_CITATION_SOURCE_UNAVAILABLE"
+            ? t("Nie udało się potwierdzić, że cytowane fragmenty dokumentów sprawy są aktualne (dokument zmieniony albo niedostępny). Sprawdź dokument w aktach sprawy i wyślij wiadomość ponownie.")
+          : /_STATE_CONFLICT$/.test(code)
+            ? t("W tym czasie zmieniono stan tej pracy (np. w innym oknie). Wyślij wiadomość ponownie.")
           : code ===
               "LEGAL_WORKFLOW_EXECUTION_FAILED"
-            ? reason === "QUICK_LEGAL_UNSOURCED_PROVISION"
-              ? t("Odpowiedź modelu powołuje przepisy, których brzmienia nie pobrano w tej rozmowie z ELI, a runda poprawcza tego nie naprawiła. Aplikacja nie pokazuje prawa podanego z pamięci. Zadaj pytanie ponownie albo wybierz model w chmurze. Kod: QUICK_LEGAL_UNSOURCED_PROVISION")
-              : reason === "CRIMINAL_QUALIFIER"
-                ? t("Odpowiedź w sprawie karnej wymaga zastosowania kwalifikatora karnomaterialnego, a model go nie zastosował. Zadaj pytanie ponownie. Kod: CRIMINAL_QUALIFIER")
+            ? reason === "CRIMINAL_QUALIFIER"
+                ? t("Odpowiedź w sprawie karnej wymaga zastosowania kwalifikatora karnomaterialnego, a model go nie zastosował. Zadaj pytanie ponownie.")
             : reason
               ? t("Proces prawny zatrzymał wykonanie na etapie: {reason}.", { reason })
               : t("Proces prawny zatrzymał wykonanie.")

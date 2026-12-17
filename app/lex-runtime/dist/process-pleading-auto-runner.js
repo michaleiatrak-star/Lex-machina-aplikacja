@@ -6,6 +6,11 @@ export const PROCESS_AUTO_MAX_STEPS = 4;
 // against 65, no CN gate); none 1213 s with the reports close to before (1429 s). LEX_PROCESS_AHEAD=1
 // trades the detail for speed.
 export const PROCESS_AUTO_AHEAD = Math.max(0, Math.min(2, Number(process.env.LEX_PROCESS_AHEAD ?? 0) || 0));
+const SAVE_CONFLICT = /^PROCESS_PLEADING_(?:AUTO_)?STATE_CONFLICT$/u;
+function conflictCode(error) {
+    const code = error instanceof Error ? error.message.split(":", 1)[0] ?? "" : "";
+    return SAVE_CONFLICT.test(code) ? code : null;
+}
 function assertSameWorkflow(previous, next) {
     if (previous.caseId !== next.caseId ||
         previous.workflowId !== next.workflowId ||
@@ -29,7 +34,18 @@ export async function runBoundedProcessAutoSequence(args) {
     const steps = [];
     for (let index = 0; index < maxSteps; index += 1) {
         if (args.prepareState) {
-            const prepared = validateProcessPleadingState(await args.prepareState(state));
+            let preparedState;
+            try {
+                preparedState = await args.prepareState(state);
+            }
+            catch (error) {
+                // Before any answer a conflict stays an error; after one, the answers are kept.
+                const code = conflictCode(error);
+                if (!code || steps.length === 0)
+                    throw error;
+                return { state, steps, stopped: "NODE_BLOCKED", limitReached: false, saveFailed: code };
+            }
+            const prepared = validateProcessPleadingState(preparedState);
             assertSameWorkflow(state, prepared);
             if (prepared.revision <
                 state.revision) {
@@ -69,7 +85,17 @@ export async function runBoundedProcessAutoSequence(args) {
             };
         }
         const next = completeProcessExecution(state, permit, node.notApplicable ?? null);
-        const persisted = validateProcessPleadingState(await args.persist(state, next));
+        let persistedState;
+        try {
+            persistedState = await args.persist(state, next);
+        }
+        catch (error) {
+            const code = conflictCode(error);
+            if (!code)
+                throw error;
+            return { state, steps, stopped: "NODE_BLOCKED", limitReached: false, blockedResult: node.result, saveFailed: code };
+        }
+        const persisted = validateProcessPleadingState(persistedState);
         assertSameWorkflow(state, persisted);
         if (persisted.revision !==
             next.revision ||

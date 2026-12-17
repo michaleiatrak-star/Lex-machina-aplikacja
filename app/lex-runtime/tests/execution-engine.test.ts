@@ -431,16 +431,27 @@ describe("legal skill loading scope", () => {
     ).toBe(true);
   });
 
-  it("fails closed when the criminal qualifier module is missing", async () => {
+  it("answers without the missing criminal qualifier module and names the gap (was: fails closed, HTTP 422)", async () => {
     const { engine: lex } = capturingEngine(criminalFixture(false));
-    await expect(
-      lex.executePolishLegalQuery({
-        query: "Kolega zabrał mi telefon.",
-        provider: "openai",
-        model: "account/openai/default",
-        route: { jurisdiction: "PL", primarySkill: DR03, mode: "LAIK" }
-      })
-    ).rejects.toThrow("criminal-law qualifier");
+    const result = await lex.executePolishLegalQuery({
+      query: "Kolega zabrał mi telefon.",
+      provider: "openai",
+      model: "account/openai/default",
+      route: { jurisdiction: "PL", primarySkill: DR03, mode: "LAIK" }
+    });
+    expect(result.criminalQualifierGap).toBe("UNAVAILABLE");
+    expect(result.events.some((event) => /CRIMINAL_QUALIFIER_MISSING/.test(event.detail ?? ""))).toBe(true);
+  });
+
+  it("names no gap when the criminal qualifier module is there", async () => {
+    const { engine: lex } = capturingEngine(criminalFixture(true));
+    const result = await lex.executePolishLegalQuery({
+      query: "Kolega zabrał mi telefon.",
+      provider: "openai",
+      model: "account/openai/default",
+      route: { jurisdiction: "PL", primarySkill: DR03, mode: "LAIK" }
+    });
+    expect(result.criminalQualifierGap).toBeUndefined();
   });
 });
 

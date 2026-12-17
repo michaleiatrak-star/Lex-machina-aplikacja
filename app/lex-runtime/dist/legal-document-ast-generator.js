@@ -5,6 +5,7 @@ import { isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupEr
 import { splitSourceText, wordCoverage } from "./long-document.js";
 import { ExportGateBlockedError } from "./document-authoring-service.js";
 import { verificationOnlyBlock } from "./document-generation-validation.js";
+import { holdingAuditSteps } from "./workflow-step-close.js";
 import { caseFileKey } from "./verification-ledger.js";
 function extractJson(value) {
     const trimmed = value.trim();
@@ -321,6 +322,21 @@ export function unverifiedOnlySession(result) {
         events.every((event) => event.status !== "BLOCKED" || verificationOnlyBlock(event)));
 }
 /**
+ * A structured answer the session presented as a draft over soft warnings (draftWarnings): no
+ * missing audit step, no privacy, access or path refusal; its finalization PASS or DEGRADED.
+ * With the user's "save as draft" choice the file is made with the warnings at its head (before:
+ * DOCUMENT_AST_SESSION_BLOCKED and no file).
+ */
+export function warningDraftSession(result) {
+    return (result.status === "DRAFT_PRESENTABLE" &&
+        Boolean(result.answer) &&
+        Boolean(result.draftWarnings?.length) &&
+        result.finalization !== "BLOCKED" &&
+        !(result.audit.missing?.length) &&
+        holdingAuditSteps(result).length === 0 &&
+        (result.finalization !== "DEGRADED" || result.blockedReferences.every((reference) => UNVERIFIED_STATUSES.has(reference.status))));
+}
+/**
  * The references the draft's heading names as unverified in their source: provisions, Dz.U.
  * and judgments. A signature of the case's own materials and an amount or term ("7 dni") are
  * not such references (a live case listed II W 101/25 and "7 dni" there).
@@ -584,6 +600,7 @@ export class LegalDocumentAstGenerator {
         // validation error; a session the gates blocked is a policy decision and is not retried.
         let repair = null;
         let acceptedUnverified = null;
+        let draftWarnings = null;
         let result;
         let validated;
         for (let attempt = 1;; attempt += 1) {
@@ -610,15 +627,17 @@ export class LegalDocumentAstGenerator {
                 result.finalization !== "PASS" ||
                 result.audit.result !== "PASS" ||
                 !result.answer) {
-                if (!unverifiedOnlySession(result))
+                const warned = warningDraftSession(result);
+                if (!warned && !unverifiedOnlySession(result))
                     throw blockedSessionDiagnostic(result);
                 if (!request.acceptUnverified) {
                     // The same decision as at the export gate: a draft with these references named.
-                    throw new ExportGateBlockedError("READY_DOCUMENT_EXPORT_GATE_BLOCKED", ["UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"], result.blockedReferences
+                    throw new ExportGateBlockedError("READY_DOCUMENT_EXPORT_GATE_BLOCKED", [warned ? "DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION" : "UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"], result.blockedReferences
                         .filter((reference, index, all) => all.findIndex((other) => other.claim === reference.claim) === index)
                         .map((reference) => ({ claim: reference.claim, status: reference.status, line: reference.line })), true);
                 }
                 acceptedUnverified = [...new Set(draftHeaderClaims(result))];
+                draftWarnings = [...new Set([...(draftWarnings ?? []), ...(result.draftWarnings ?? [])])];
             }
             try {
                 validated = parseValidatedAst(result.answer ?? "", request);
@@ -644,7 +663,7 @@ export class LegalDocumentAstGenerator {
             sessionId: result.sessionId,
             validationContext: {
                 schemaVersion: 1,
-                ...(acceptedUnverified ? { acceptedUnverifiedSource: { claims: acceptedUnverified } } : {}),
+                ...(acceptedUnverified ? { acceptedUnverifiedSource: { claims: acceptedUnverified, ...(draftWarnings?.length ? { warnings: draftWarnings } : {}) } } : {}),
                 sourceSessionId: result.sessionId,
                 primarySkill: request.primarySkill,
                 provider: request.provider,
@@ -688,6 +707,7 @@ export class LegalDocumentAstGenerator {
         let first = null;
         const results = [];
         let acceptedUnverified = null;
+        let draftWarnings = null;
         for (const [index, piece] of pieces.entries()) {
             const k = index + 1;
             let repair = "";
@@ -714,14 +734,16 @@ export class LegalDocumentAstGenerator {
                     ...(request.caseSignatureSearch ? { caseSignatureSearch: request.caseSignatureSearch } : {})
                 });
                 if (result.status !== "DRAFT_PRESENTABLE" || result.finalization !== "PASS" || result.audit.result !== "PASS" || !result.answer) {
-                    if (!unverifiedOnlySession(result))
+                    const warned = warningDraftSession(result);
+                    if (!warned && !unverifiedOnlySession(result))
                         throw blockedSessionDiagnostic(result);
                     if (!request.acceptUnverified) {
-                        throw new ExportGateBlockedError("READY_DOCUMENT_EXPORT_GATE_BLOCKED", ["UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"], result.blockedReferences
+                        throw new ExportGateBlockedError("READY_DOCUMENT_EXPORT_GATE_BLOCKED", [warned ? "DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION" : "UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"], result.blockedReferences
                             .filter((reference, position, all) => all.findIndex((other) => other.claim === reference.claim) === position)
                             .map((reference) => ({ claim: reference.claim, status: reference.status, line: reference.line })), true);
                     }
                     acceptedUnverified = [...new Set([...(acceptedUnverified ?? []), ...draftHeaderClaims(result)])];
+                    draftWarnings = [...new Set([...(draftWarnings ?? []), ...(result.draftWarnings ?? [])])];
                 }
                 const answer = (result.answer ?? "").trim();
                 const markup = k === 1 ? answer : answer.replace(/^\s*@(?:MIEJSCE_DATA|NADAWCA|ADRESAT|STRONA|DOTYCZY|TYTUL|PODSTAWA):.*$/gmu, "").trim();
@@ -760,7 +782,7 @@ export class LegalDocumentAstGenerator {
             sessionId: first.sessionId,
             validationContext: {
                 schemaVersion: 1,
-                ...(acceptedUnverified ? { acceptedUnverifiedSource: { claims: acceptedUnverified } } : {}),
+                ...(acceptedUnverified ? { acceptedUnverifiedSource: { claims: acceptedUnverified, ...(draftWarnings?.length ? { warnings: draftWarnings } : {}) } } : {}),
                 sourceSessionId: first.sessionId,
                 primarySkill: request.primarySkill,
                 provider: request.provider,

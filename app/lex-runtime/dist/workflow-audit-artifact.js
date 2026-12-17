@@ -53,8 +53,7 @@ export function buildWorkflowAuditArtifact(args) {
         result.workflow?.id !==
             args.workflowId ||
         (result.workflow.result !== "PASS" && !(draft && result.workflow.result === "BLOCKED")) ||
-        result.workflow
-            .missingResources.length !== 0) {
+        (result.workflow.missingResources.length !== 0 && args.draftReason !== "STEP_WARNINGS")) {
         throw new Error("WORKFLOW_AUDIT_RESULT_NOT_PASS");
     }
     const internal = result[SESSION_EXECUTION_INTERNAL];
@@ -113,8 +112,8 @@ export function buildWorkflowAuditArtifact(args) {
             primarySkill: result.primarySkill,
             finalization: result.finalization === "DEGRADED" ? "DEGRADED" : "PASS"
         },
-        ...(draft && (result.finalization !== "PASS" || result.workflow.result !== "PASS" || result.audit.result !== "PASS")
-            ? { draftStep: { reason: "MARKED_CITATIONS" } }
+        ...(draft && (result.finalization !== "PASS" || result.workflow.result !== "PASS" || result.audit.result !== "PASS" || events.some((event) => event.status === "BLOCKED"))
+            ? { draftStep: { reason: args.draftReason ?? "MARKED_CITATIONS" } }
             : {}),
         workflow: {
             result: result.workflow.result === "BLOCKED" ? "BLOCKED" : "PASS",
@@ -122,7 +121,7 @@ export function buildWorkflowAuditArtifact(args) {
                 ...result.workflow
                     .requiredResources
             ],
-            missingResources: []
+            missingResources: draft ? [...result.workflow.missingResources] : []
         },
         audit: {
             result: result.audit.result === "BLOCKED" ? "BLOCKED" : "PASS",
@@ -221,9 +220,9 @@ export function parseWorkflowAuditArtifact(data) {
             .requiredResources) ||
         !Array.isArray(payload.workflow
             .missingResources) ||
-        payload.workflow
+        (payload.workflow
             .missingResources
-            .length !== 0 ||
+            .length !== 0 && !payload.draftStep) ||
         (payload.audit?.result !== "PASS" && !(payload.draftStep && payload.audit?.result === "BLOCKED")) ||
         payload.audit
             .closed !== true ||
@@ -246,8 +245,10 @@ export function parseWorkflowAuditArtifact(data) {
         payload.events.at(-1)
             ?.type !==
             "session_closed" ||
-        payload.events.some((event) => event.status ===
-            "BLOCKED")) {
+        // A step closed as a draft keeps its refused steps in the trace (draftStep names why).
+        (!payload.draftStep &&
+            payload.events.some((event) => event.status ===
+                "BLOCKED"))) {
         throw new Error("WORKFLOW_AUDIT_ARTIFACT_INVALID");
     }
     for (let index = 0; index <

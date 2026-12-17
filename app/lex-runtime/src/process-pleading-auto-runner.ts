@@ -46,7 +46,16 @@ export type ProcessAutoSequenceResult<T> = {
   limitReached: boolean;
   blockedResult?: T;
   waitingResult?: T;
+  // A step answered but its state could not be saved (a conflict): the answers so far are kept,
+  // the step stays open (NODE_BLOCKED) and the user repeats it (before: HTTP 409, answers lost).
+  saveFailed?: string;
 };
+
+const SAVE_CONFLICT = /^PROCESS_PLEADING_(?:AUTO_)?STATE_CONFLICT$/u;
+function conflictCode(error: unknown): string | null {
+  const code = error instanceof Error ? error.message.split(":", 1)[0] ?? "" : "";
+  return SAVE_CONFLICT.test(code) ? code : null;
+}
 
 function assertSameWorkflow(
   previous: ProcessPleadingState,
@@ -111,11 +120,18 @@ export async function runBoundedProcessAutoSequence<T>(args: {
     index += 1
   ) {
     if (args.prepareState) {
+      let preparedState: ProcessPleadingState;
+      try {
+        preparedState = await args.prepareState(state);
+      } catch (error) {
+        // Before any answer a conflict stays an error; after one, the answers are kept.
+        const code = conflictCode(error);
+        if (!code || steps.length === 0) throw error;
+        return { state, steps, stopped: "NODE_BLOCKED", limitReached: false, saveFailed: code };
+      }
       const prepared =
         validateProcessPleadingState(
-          await args.prepareState(
-            state
-          )
+          preparedState
         );
       assertSameWorkflow(
         state,
@@ -185,12 +201,17 @@ export async function runBoundedProcessAutoSequence<T>(args: {
         permit,
         node.notApplicable ?? null
       );
+    let persistedState: ProcessPleadingState;
+    try {
+      persistedState = await args.persist(state, next);
+    } catch (error) {
+      const code = conflictCode(error);
+      if (!code) throw error;
+      return { state, steps, stopped: "NODE_BLOCKED", limitReached: false, blockedResult: node.result, saveFailed: code };
+    }
     const persisted =
       validateProcessPleadingState(
-        await args.persist(
-          state,
-          next
-        )
+        persistedState
       );
 
     assertSameWorkflow(

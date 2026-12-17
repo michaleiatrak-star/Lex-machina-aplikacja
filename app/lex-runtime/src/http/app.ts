@@ -245,10 +245,13 @@ import {
   declinesPleadingStart,
   generalLaneQuery,
   LANE_NOTICES,
+  STATEFUL_WORKFLOW_SKILLS,
   WORKFLOW_NAMES,
   withNotices,
-  type WorkflowLane
+  type WorkflowLane,
+  type WorkflowLaneId
 } from "../workflow-lane.js";
+import { blockedAuditSteps, holdingAuditSteps, saveAfterAnswerFailure, STEP_NOTICES, workflowStepVerdict, type WorkflowStepVerdict } from "../workflow-step-close.js";
 import { CONTRACT_MODE_LABELS, suggestedContractMode } from "../contract-mode.js";
 import { isTrivialChatCommand } from "../execution-engine.js";
 import { isFactCorrection, isNonLegalMessage, registryFlashRoutes, standsAlone } from "../turn-gate.js";
@@ -826,11 +829,6 @@ export type LexHttpAppOptions = {
     Partial<Pick<LocalCaseAccessService, "updateCaseScheduleEvent">>;
 };
 
-/** Steps the session audit recorded as BLOCKED (the targets, shortened). */
-// Lookups whose refusal is already in the answer (the provision or judgment marked ⚠️): a
-// local model asking for a provision that does not exist held every step of the workflow,
-// with a "powtórz etap" notice on each answer (Bielik, user report 2026-11-06).
-const LOOKUP_REFUSALS = /^(?:verify_legal_reference|search_case_law|search_case_law_library|verify_case_law)\b/u;
 
 // An analysis checkpoint of a contract (AU-F0…AU-F) stands when the answer stopped only on
 // citations it marked ⚠️ [NIEWERYFIKOWANE] or on a verified wording whose check is older than
@@ -899,12 +897,56 @@ export function contractStepBlocks(result: SessionExecutionResponse, draftDone: 
   return draftDone ? steps.filter((step) => !DRAFT_WORKFLOW_GATES.test(step)) : steps;
 }
 
-export function blockedAuditSteps(result: SessionExecutionResponse): string[] {
-  return (result[SESSION_EXECUTION_INTERNAL]?.auditEvents ?? [])
-    .filter((event) => event.status === "BLOCKED" && !LOOKUP_REFUSALS.test(String(event.target)))
-    .map((event) => String(event.target).slice(0, 120))
-    .slice(0, 8);
+export { blockedAuditSteps, holdingAuditSteps } from "../workflow-step-close.js";
+
+/** The model's answer came back empty (once more after a retry for a local model). */
+export function emptyModelAnswer(error: unknown): boolean {
+  if (error instanceof Error && error.name === "LexExecutionError") return /^Provider returned an empty\b/u.test(error.message);
+  const cause = error instanceof ProviderGatewayError && error.causeValue instanceof Error ? error.causeValue.message : error instanceof Error ? error.message : "";
+  return /^LOCAL_MODEL_EMPTY_ANSWER\b/u.test(cause);
 }
+
+/**
+ * An empty model answer is a turn to repeat, not a failure page (before: HTTP 422/503): the chat
+ * shows a short notice with what to do. Nothing was verified, so nothing is closed or saved.
+ */
+export function emptyAnswerResponse(request: SessionExecutionRequest, notices: readonly string[]): SessionExecutionResponse {
+  const local = request.model.startsWith("local/");
+  const notice = local
+    ? "Pusta odpowiedź: model lokalny nie zwrócił treści. Wyślij wiadomość ponownie; jeśli to się powtórzy, skróć pytanie albo odłącz część dokumentów, albo wybierz model w chmurze."
+    : "Pusta odpowiedź: model nie zwrócił treści. Wyślij wiadomość ponownie; jeśli to się powtórzy, wybierz inny model.";
+  return {
+    sessionId: `empty-${randomUUID()}`,
+    status: "DRAFT_PRESENTABLE",
+    provider: request.provider,
+    model: request.model,
+    primarySkill: request.primarySkill,
+    answer: withNotices(notice, notices),
+    ...(notices.length ? { workflowNotices: [...notices] } : {}),
+    emptyAnswer: true,
+    finalization: "DEGRADED",
+    blockedReferences: [],
+    verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+    evidence: [],
+    audit: { result: "PASS", eventCount: 0, closed: true }
+  };
+}
+
+/** The engine refused a workflow skill for a turn without its saved state (G39H/G39I binding). */
+export function missingWorkflowState(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    error.name === "LexExecutionError" &&
+    /_STATE_BINDING$/u.test(String((error as Error & { target?: unknown }).target ?? "")) &&
+    /context is required/u.test(error.message)
+  );
+}
+
+// The automatic choice of domain and skills failed (the model's routing answer unreadable): the
+// legal guide takes the message, which names the matter and the next skill itself.
+const ROUTING_FALLBACK_SKILL = "przewodnik-prawny-v2";
+const ROUTING_FALLBACK_NOTICE =
+  "Uwaga: automatyczny wybór dziedziny prawa nie powiódł się, więc odpowiada przewodnik prawny (ogólne rozpoznanie sprawy i wskazanie dalszej ścieżki). Jeśli wiesz, jakiej dziedziny dotyczy pytanie, wybierz ją ręcznie w wyborze dziedziny i wyślij wiadomość ponownie.";
 
 async function persistWorkflowAuditArtifact(
   args: {
@@ -922,6 +964,8 @@ async function persistWorkflowAuditArtifact(
     checkpoint: string;
     result:
       SessionExecutionResponse;
+    // The step's verdict (workflow-step-close.ts): a draft records the real results.
+    verdict?: WorkflowStepVerdict;
   }
 ): Promise<{
   artifactId: string;
@@ -939,8 +983,9 @@ async function persistWorkflowAuditArtifact(
         args.checkpoint,
       result:
         args.result,
-      // Closed as a marked draft (markedDraftTurn): the artifact records the real results.
-      draftStep: markedDraftTurn(args.result)
+      // Closed as a marked draft (markedDraftTurn) or over warnings: the artifact records the real results.
+      draftStep: markedDraftTurn(args.result) || args.verdict?.draft === true,
+      ...(args.verdict?.warnings.length ? { draftReason: "STEP_WARNINGS" as const } : {})
     });
 
   try {
@@ -2341,10 +2386,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     attachmentCount: number,
     {
       allowModelSelection,
-      allowConversational
+      allowConversational,
+      onRoutingFallback
     }: {
       allowModelSelection: boolean;
       allowConversational: boolean;
+      // The chat: a routing answer the model got wrong falls back to the legal guide with this note
+      // (before: HTTP 422 AUTO_ROUTING_FAILED). Without it the refusal stays.
+      onRoutingFallback?: (notice: string) => void;
     }
   ): Promise<boolean> {
       // AUTO with an account or API model: the model picks the skills itself
@@ -2555,6 +2604,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             )
               ? error.message
               : "AUTO_ROUTING_FAILED";
+          // The guide is pinned in the envelope; the route stays a domain skill (route validation).
+          const fallbackDomain = [...options.registry.skills.keys()].filter((name) => isDomainSkill(name)).sort()[0];
+          if (onRoutingFallback && fallbackDomain && options.registry.skills.has(ROUTING_FALLBACK_SKILL)) {
+            console.error("AUTO_ROUTING_FALLBACK", reason);
+            request.primarySkill = fallbackDomain;
+            request.query = withEnvelopeWorkflow(request.query, ROUTING_FALLBACK_SKILL);
+            onRoutingFallback(ROUTING_FALLBACK_NOTICE);
+            return true;
+          }
           res.status(422).json({
             error:
               "AUTO_ROUTING_FAILED",
@@ -10758,6 +10816,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       });
       return;
     }
+    // What the server did instead of refusing (a fallback, a step closed as a draft, a step not
+    // saved): at the head of the answer and in workflowNotices (workflow-lane.ts, workflow-step-close.ts).
+    const workflowNotices: string[] = [];
     const localModel =
       options.modelCatalog.localContextWindow?.(request.model) !== undefined;
     const documentLimit = localModel
@@ -10930,7 +10991,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         attachments.length,
         {
           allowModelSelection: true,
-          allowConversational: !partRequest
+          allowConversational: !partRequest,
+          onRoutingFallback: (notice) => workflowNotices.push(notice)
         }
       ))
     ) {
@@ -11824,7 +11886,6 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       let pleadingDraftWritten: { version: number; checkpoint: ProcessPleadingCheckpoint } | null = null;
       // A case workflow's order does not stop the message (workflow-lane.ts): what the server did
       // instead goes at the head of the answer, and the general way of the turn is recorded.
-      const workflowNotices: string[] = [];
       let workflowLane: WorkflowLane | null = null;
       const toGeneralLane = (lane: Omit<WorkflowLane, "action">, notice: string): void => {
         request.query = generalLaneQuery(request.query, executionSkillNames(options.registry));
@@ -12799,6 +12860,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const aheadSections = new Map<AheadCheckpoint, { result: SessionExecutionResponse; text: string; waiting: boolean }>();
         // Steps left in this request (PROCESS_AUTO_MAX_STEPS): work ahead beyond them would be thrown away.
         let autoStepsRun = 0;
+        // A step answered but not saved (citations not confirmed, a state conflict): named in the answer.
+        let autoSaveFailed: string | null = null;
         const aheadOf = (checkpoint: AheadCheckpoint, state: { stage: string; mode: string; checkpoints: Record<string, string> }): AheadCheckpoint[] => {
           if (state.mode !== "AUTO" || state.stage !== "W1" || !W1_CHECKPOINTS.has(checkpoint)) return [];
           const order = [...W1_CHECKPOINTS];
@@ -12981,10 +13044,20 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     }
                   }
                 }
-                await refreshCitations(
-                  nodeResult
-                );
+                let citationsFresh = true;
+                try {
+                  await refreshCitations(
+                    nodeResult
+                  );
+                } catch (error) {
+                  // The answer stays; the step is not saved over citations not confirmed (before: HTTP 409).
+                  const code = saveAfterAnswerFailure(error);
+                  if (!code?.startsWith("DOCUMENT_CITATION_SOURCE_")) throw error;
+                  autoSaveFailed = code;
+                  citationsFresh = false;
+                }
                 const commit =
+                  citationsFresh &&
                   nodeResult.status ===
                     "DRAFT_PRESENTABLE" &&
                   nodeResult.workflow
@@ -13091,11 +13164,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // The step that stayed open: its text is kept (before: dropped after the closed steps) with what it lacks.
         const blockedAnswer = auto.stopped === "NODE_BLOCKED" ? auto.blockedResult?.answer?.trim() : undefined;
         const blockedCheckpoint = auto.stopped === "NODE_BLOCKED" ? nextRequiredProcessCheckpoint(auto.state) : null;
+        autoSaveFailed = auto.saveFailed ?? autoSaveFailed;
+        if (autoSaveFailed) workflowNotices.push(STEP_NOTICES.notSaved(WORKFLOW_NAMES.PROCESS_PLEADING_V1, autoSaveFailed));
         const blockedNotice =
-          blockedCheckpoint && auto.blockedResult?.status === "DRAFT_PRESENTABLE"
+          !autoSaveFailed && blockedCheckpoint && auto.blockedResult?.status === "DRAFT_PRESENTABLE"
             ? checkpointBlockedNotice(blockedCheckpoint, blockedStepMissing(blockedCheckpoint, blockedAnswer ?? ""))
             : null;
-        const blockedJoined = blockedNotice && blockedAnswer && answeredSteps.length > 0 ? auto.blockedResult! : null;
+        const blockedJoined = (blockedNotice || autoSaveFailed) && blockedAnswer && answeredSteps.length > 0 ? auto.blockedResult! : null;
         // One numbering of the links over all the steps, with every step's citations.
         const joinedCitations = joinStepCitations([
           ...answeredSteps.map((step) => ({ text: step.result.answer!.trim(), citations: step.result.documentCitations ?? [] })),
@@ -13124,8 +13199,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (waitingAnswer) {
           successfulAnswers.push(`## ${auto.state.pendingCheckpoint ?? "PYTANIA"}\n\n${stepParts.bodies.at(-1)!}`);
         }
-        if (blockedNotice && successfulAnswers.length > 0) {
-          successfulAnswers.push([`## ${blockedCheckpoint}`, ...(blockedJoined ? [stepParts.bodies.at(-1)!] : []), blockedNotice].join("\n\n"));
+        if ((blockedNotice || blockedJoined) && successfulAnswers.length > 0) {
+          successfulAnswers.push([`## ${blockedCheckpoint}`, ...(blockedJoined ? [stepParts.bodies.at(-1)!] : []), ...(blockedNotice ? [blockedNotice] : [])].join("\n\n"));
         }
         if (stepParts.footer && successfulAnswers.length > 0) successfulAnswers.push(stepParts.footer);
         if (
@@ -13212,17 +13287,35 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return;
       }
 
-      const result = await completePleadingAnswer(
-        request,
-        await options
-          .sessionExecutor
-          .execute(request)
-      );
+      // A workflow skill chosen for a turn that has none of its state (the engine's state binding,
+      // "Persisted … context is required"): the message is answered the general way with a note
+      // (before: HTTP 422). The engine refuses before any model call, so nothing is lost.
+      let executed: SessionExecutionResponse;
+      try {
+        executed = await options.sessionExecutor.execute(request);
+      } catch (error) {
+        if (!missingWorkflowState(error)) throw error;
+        console.error("STATE_BINDING_GENERAL_LANE", (error as Error & { target?: string }).target);
+        request.query = generalLaneQuery(request.query, executionSkillNames(options.registry));
+        if (STATEFUL_WORKFLOW_SKILLS.has(request.primarySkill)) {
+          const general = [...options.registry.skills.keys()].filter((name) => isDomainSkill(name)).sort()[0];
+          if (!general) throw error;
+          request.primarySkill = general;
+          if (!request.model.startsWith("local/")) request.modelSelectsSkills = true;
+        }
+        delete request.guideContext;
+        workflowNotices.push(LANE_NOTICES.withoutWorkflowState);
+        executed = await options.sessionExecutor.execute(request);
+      }
+      const result = await completePleadingAnswer(request, executed);
 
+      // Citations that could not be confirmed against the case's documents after the answer: the
+      // answer is shown with a notice and no workflow step is saved over them (before: HTTP 409).
+      let citationsUnsaved: string | null = null;
       if (
         result.documentCitations &&
         result.documentCitations.length > 0
-      ) {
+      ) try {
         if (!options.documentService) {
           throw new Error(
             "DOCUMENT_CITATION_SOURCE_UNAVAILABLE"
@@ -13251,6 +13344,18 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           result: "PASS",
           checked
         };
+      } catch (error) {
+        const code = saveAfterAnswerFailure(error);
+        if (!code?.startsWith("DOCUMENT_CITATION_SOURCE_")) throw error;
+        citationsUnsaved = code;
+        // The quoted passages are not shown as the document's text: it changed or is not there.
+        result.documentCitations = [];
+        const lane = orderedCaseContext?.permit.workflowId ?? (contractContext ? "CONTRACT_ANALYSIS_V1" : chronologyContext ? "CHRONOLOGY_V1" : courtContext ? "COURT_ANALYSIS_V1" : processContext ? "PROCESS_PLEADING_V1" : null);
+        workflowNotices.push(
+          lane
+            ? STEP_NOTICES.notSaved(WORKFLOW_NAMES[lane as WorkflowLaneId], code)
+            : "Uwaga: nie udało się potwierdzić, że cytowane fragmenty dokumentów sprawy są aktualne (dokument zmieniony albo niedostępny). Sprawdź cytaty przed użyciem odpowiedzi."
+        );
       }
 
       if (
@@ -13270,25 +13375,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           orderedCaseContext.state;
-        if (
-          result.status ===
-            "DRAFT_PRESENTABLE" &&
-          result.audit.closed ===
-            true &&
-          result.workflow?.id ===
-            orderedCaseContext
-              .permit.workflowId &&
-          (
-            (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow.result === "PASS") ||
-            markedDraftTurn(result)
-          ) &&
-          // A checkpoint that asked the user stays open until the reply.
-          result.waitingForUser !== true &&
-          // A step refused during the turn: the audit of the checkpoint cannot be closed
-          // over it; the answer is shown and the checkpoint stays open (checkpointHeld).
-          // A marked draft: the workflow gates are red because of its marks, not a refused step.
-          contractStepBlocks(result, markedDraftTurn(result)).length === 0
-        ) {
+        const verdict = workflowStepVerdict(result, orderedCaseContext.permit.workflowId, citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
+        const stepName = WORKFLOW_NAMES[orderedCaseContext.permit.workflowId as WorkflowLaneId];
+        if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, orderedCaseContext.permit.checkpoint));
+        if (citationsUnsaved === null && verdict.close) {
+          try {
           if (
             !options
               .secureCaseArtifactStore
@@ -13353,7 +13444,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         orderedCaseContext!
                           .permit
                           .checkpoint,
-                      result
+                      result,
+                      verdict
                     });
 
                   try {
@@ -13408,6 +13500,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   }
                 }
               );
+            if (verdict.warnings.length) workflowNotices.push(STEP_NOTICES.closedAsDraft(stepName, orderedCaseContext.permit.checkpoint, verdict.warnings));
+          } catch (error) {
+            const code = saveAfterAnswerFailure(error);
+            if (!code) throw error;
+            console.error("WORKFLOW_STEP_NOT_SAVED", code);
+            workflowNotices.push(STEP_NOTICES.notSaved(stepName, code));
+          }
         }
 
         result.orderedCaseWorkflow = {
@@ -13452,33 +13551,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             `CONTRACT_CHECKPOINT_CHECK:${JSON.stringify({ checkpoints: contractContext.permit.checkpoints, finalization: result.finalization, audit: result.audit.result, closed: result.audit.closed, workflow: result.workflow.result, marked: result.workflow.markedDraftOnly ?? null, draftDone: contractDraftStepDone(result, contractContext.permit.checkpoints), waiting: result.waitingForUser ?? null, blockedSteps: blockedAuditSteps(result) })}\n`
           );
         }
-        if (
-          result.status ===
-            "DRAFT_PRESENTABLE" &&
-          result.audit.closed ===
-            true &&
-          result.workflow?.id ===
-            "CONTRACT_ANALYSIS_V1" &&
-          (
-            (
-              result.finalization ===
-                "PASS" &&
-              result.audit.result ===
-                "PASS" &&
-              result.workflow.result ===
-                "PASS"
-            ) ||
-            contractDraftStepDone(result, contractContext.permit.checkpoints)
-          ) &&
-          // A checkpoint that asked the user stays open until the reply.
-          result.waitingForUser !== true &&
-          // A step refused during the turn: the audit of the checkpoint cannot be closed
-          // over it; the answer is shown and the checkpoint stays open (checkpointHeld).
-          // A step taken as a marked draft: the workflow gates are red because of those marks
-          // (live test 2026-11-26: G39I_WORKFLOW_CONTRACT, G39I_TURN_STATE, G39I_COMMON_LEGAL_INVARIANTS,
-          // G39H_WORKFLOW_FINALIZATION held every such step); a refused step still holds it.
-          contractStepBlocks(result, contractDraftStepDone(result, contractContext.permit.checkpoints)).length === 0
-        ) {
+        const verdict = workflowStepVerdict(result, "CONTRACT_ANALYSIS_V1", citationsUnsaved === null && (contractDraftStepDone(result, contractContext.permit.checkpoints) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, contractDraftStepDone(result, contractContext.permit.checkpoints)).length === 0);
+        const stepName = WORKFLOW_NAMES.CONTRACT_ANALYSIS_V1;
+        if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, contractContext.permit.checkpoints));
+        if (citationsUnsaved === null && verdict.close) {
+          try {
           if (
             !options
               .secureCaseArtifactStore
@@ -13537,7 +13614,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         contractContext!
                           .permit
                           .checkpoint,
-                      result
+                      result,
+                      verdict
                     });
 
                   try {
@@ -13589,6 +13667,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   }
                 }
               );
+            if (verdict.warnings.length) workflowNotices.push(STEP_NOTICES.closedAsDraft(stepName, contractContext.permit.checkpoints, verdict.warnings));
+          } catch (error) {
+            const code = saveAfterAnswerFailure(error);
+            if (!code) throw error;
+            console.error("WORKFLOW_STEP_NOT_SAVED", code);
+            workflowNotices.push(STEP_NOTICES.notSaved(stepName, code));
+          }
         }
 
         result.contractWorkflow = {
@@ -13628,24 +13713,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           chronologyContext.state;
-        if (
-          result.status ===
-            "DRAFT_PRESENTABLE" &&
-          result.audit.closed ===
-            true &&
-          result.workflow?.id ===
-            "CHRONOLOGY_V1" &&
-          (
-            (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow.result === "PASS") ||
-            markedDraftTurn(result)
-          ) &&
-          // A checkpoint that asked the user stays open until the reply.
-          result.waitingForUser !== true &&
-          // A step refused during the turn: the audit of the checkpoint cannot be closed
-          // over it; the answer is shown and the checkpoint stays open (checkpointHeld).
-          // A marked draft: the workflow gates are red because of its marks, not a refused step.
-          contractStepBlocks(result, markedDraftTurn(result)).length === 0
-        ) {
+        const verdict = workflowStepVerdict(result, "CHRONOLOGY_V1", citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
+        const stepName = WORKFLOW_NAMES.CHRONOLOGY_V1;
+        if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, chronologyContext.permit.checkpoint));
+        if (citationsUnsaved === null && verdict.close) {
+          try {
           if (
             !options
               .secureCaseArtifactStore
@@ -13704,7 +13776,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         chronologyContext!
                           .permit
                           .checkpoint,
-                      result
+                      result,
+                      verdict
                     });
 
                   try {
@@ -13751,6 +13824,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   }
                 }
               );
+            if (verdict.warnings.length) workflowNotices.push(STEP_NOTICES.closedAsDraft(stepName, chronologyContext.permit.checkpoint, verdict.warnings));
+          } catch (error) {
+            const code = saveAfterAnswerFailure(error);
+            if (!code) throw error;
+            console.error("WORKFLOW_STEP_NOT_SAVED", code);
+            workflowNotices.push(STEP_NOTICES.notSaved(stepName, code));
+          }
         }
 
         result.chronologyWorkflow = {
@@ -13791,24 +13871,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           courtContext.state;
-        if (
-          result.status ===
-            "DRAFT_PRESENTABLE" &&
-          result.audit.closed ===
-            true &&
-          result.workflow?.id ===
-            "COURT_ANALYSIS_V1" &&
-          (
-            (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow.result === "PASS") ||
-            markedDraftTurn(result)
-          ) &&
-          // A checkpoint that asked the user stays open until the reply.
-          result.waitingForUser !== true &&
-          // A step refused during the turn: the audit of the checkpoint cannot be closed
-          // over it; the answer is shown and the checkpoint stays open (checkpointHeld).
-          // A marked draft: the workflow gates are red because of its marks, not a refused step.
-          contractStepBlocks(result, markedDraftTurn(result)).length === 0
-        ) {
+        const verdict = workflowStepVerdict(result, "COURT_ANALYSIS_V1", citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
+        const stepName = WORKFLOW_NAMES.COURT_ANALYSIS_V1;
+        if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, courtContext.permit.checkpoint));
+        if (citationsUnsaved === null && verdict.close) {
+          try {
           if (
             !options
               .secureCaseArtifactStore
@@ -13867,7 +13934,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         courtContext!
                           .permit
                           .checkpoint,
-                      result
+                      result,
+                      verdict
                     });
 
                   try {
@@ -13914,6 +13982,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   }
                 }
               );
+            if (verdict.warnings.length) workflowNotices.push(STEP_NOTICES.closedAsDraft(stepName, courtContext.permit.checkpoint, verdict.warnings));
+          } catch (error) {
+            const code = saveAfterAnswerFailure(error);
+            if (!code) throw error;
+            console.error("WORKFLOW_STEP_NOT_SAVED", code);
+            workflowNotices.push(STEP_NOTICES.notSaved(stepName, code));
+          }
         }
 
         result.courtWorkflow = {
@@ -13950,7 +14025,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           processContext.state;
+        let stepSaveFailed = citationsUnsaved !== null;
         if (
+          !stepSaveFailed &&
           result.status ===
             "DRAFT_PRESENTABLE" &&
           result.workflow?.id ===
@@ -13958,7 +14035,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           processStepDone(result.workflow, processContext.permit.checkpoint) &&
           // A checkpoint that asked the user stays open until the reply.
           result.waitingForUser !== true
-        ) {
+        ) try {
           state =
             await options
               .caseAccessService
@@ -14009,9 +14086,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     });
                 }
               );
+        } catch (error) {
+          // Saved after the answer: a conflict shows the answer with a notice (before: HTTP 409).
+          const code = saveAfterAnswerFailure(error);
+          if (!code) throw error;
+          console.error("WORKFLOW_STEP_NOT_SAVED", code);
+          stepSaveFailed = true;
+          workflowNotices.push(STEP_NOTICES.notSaved(WORKFLOW_NAMES.PROCESS_PLEADING_V1, code));
         }
 
         if (
+          !stepSaveFailed &&
           result.status === "DRAFT_PRESENTABLE" &&
           result.workflow?.id === "PROCESS_PLEADING_V1" &&
           processStepDone(result.workflow, processContext.permit.checkpoint)
@@ -14301,14 +14386,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           realValues: [...(result.restorations ?? []).map((item) => item.text), ...restoredFromDocuments]
         });
       }
-      // A workflow step that passed but had a refused step on the way: its checkpoint was
-      // not closed (no audit artifact over a BLOCKED event); the user sees why and repeats it.
+      // A workflow step held by a privacy or path refusal (workflow-step-close.ts): its checkpoint
+      // was not closed; the user sees why and repeats it. Other refused steps close it as a draft.
       const held =
         result.status === "DRAFT_PRESENTABLE" &&
-        result.workflow?.result === "PASS" &&
-        isStatefulWorkflowAuditId(result.workflow.id) &&
+        isStatefulWorkflowAuditId(result.workflow?.id) &&
         result.waitingForUser !== true
-          ? blockedAuditSteps(result)
+          ? holdingAuditSteps(result)
           : [];
       if (held.length) result.checkpointHeld = { reason: "BLOCKED_STEP", steps: held };
       if (workflowNotices.length) {
@@ -14433,6 +14517,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // written so far as a working draft.
       if (executionAbort.getStore()?.aborted || (error instanceof ProviderGatewayError && error.code === "EXECUTION_CANCELLED")) {
         res.status(409).json({ error: "EXECUTION_CANCELLED" });
+        return;
+      }
+
+      if (emptyModelAnswer(error)) {
+        console.error("EMPTY_MODEL_ANSWER", request.model);
+        res.json(emptyAnswerResponse(request, workflowNotices));
         return;
       }
 

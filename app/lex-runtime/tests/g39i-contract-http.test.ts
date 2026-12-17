@@ -157,8 +157,9 @@ function registry():
 
 function fixture(
   blocked = false,
-  // A tool call refused on the way, the step itself passing (it ended in HTTP 500 before).
-  refusedStep = false
+  // A tool call refused on the way, the step itself passing (it ended in HTTP 500 before);
+  // a string names the refused target (a privacy refusal still holds the step).
+  refusedStep: boolean | string = false
 ) {
   const root =
     fs.mkdtempSync(
@@ -309,7 +310,7 @@ function fixture(
                           sequence: 3,
                           timestamp: "2026-09-18T07:00:01.500Z",
                           type: "tool_decision",
-                          target: "read_legal_resource:analizator-umow-v1/references/brak.md",
+                          target: typeof refusedStep === "string" ? refusedStep : "read_legal_resource:analizator-umow-v1/references/brak.md",
                           status: "BLOCKED"
                         }
                       ]
@@ -851,7 +852,7 @@ describe(
       }
     );
 
-    it("keeps the checkpoint open with the refused step named instead of HTTP 500", async () => {
+    it("closes the checkpoint as a draft over a refused non-privacy step, with the warning at the head (was: held open)", async () => {
       const current = fixture(false, true);
       const { authorization, caseId } = await bootstrapCase(current, "refused");
       await request(current.app)
@@ -865,11 +866,29 @@ describe(
         .send(sessionBody(caseId))
         .expect(200);
       expect(response.body.status).toBe("DRAFT_PRESENTABLE");
+      expect(response.body.checkpointHeld).toBeUndefined();
+      expect(response.body.workflowNotices).toEqual([expect.stringMatching(/^Etapy AU-F0–AU-F \(„Analiza umowy”\) zamknięto jako wersje robocze, z ostrzeżeniem: nie wczytano materiału brak\.md/)]);
+      expect(response.body.answer).toMatch(/zamknięto jako wersje robocze[\s\S]*\n\ncontract-step-result$/);
+      expect(response.body.contractWorkflow.revision).toBeGreaterThan(1);
+      expect(response.body.contractWorkflow.closedCheckpoints).toContain("AU-F0");
+      current.auth.close();
+    });
+
+    it("keeps the checkpoint open over a privacy refusal (an external source refused by policy)", async () => {
+      const current = fixture(false, "federated-legal:saos");
+      const { authorization, caseId } = await bootstrapCase(current, "privacy");
+      await request(current.app)
+        .post(`/api/cases/${caseId}/workflow/contract-analysis/initialize`)
+        .set("Authorization", authorization)
+        .send({ mode: "ANALYSIS" })
+        .expect(201);
+      const response = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send(sessionBody(caseId))
+        .expect(200);
       expect(response.body.answer).toBe("contract-step-result");
-      expect(response.body.checkpointHeld).toEqual({
-        reason: "BLOCKED_STEP",
-        steps: ["read_legal_resource:analizator-umow-v1/references/brak.md"]
-      });
+      expect(response.body.checkpointHeld).toEqual({ reason: "BLOCKED_STEP", steps: ["federated-legal:saos"] });
       expect(response.body.contractWorkflow).toMatchObject({ revision: 1, nextCheckpoint: "AU-F0", closedCheckpoints: [] });
       current.auth.close();
     });

@@ -554,3 +554,66 @@ describe("pismo z niezweryfikowanym przepisem: projekt po decyzji użytkownika (
     expect(failure).toBeInstanceOf(DocumentAstSessionBlockedError);
   });
 });
+
+describe("pismo nad miękkimi ostrzeżeniami (draftWarnings): projekt z ostrzeżeniami w nagłówku, nie blokada (FALA 2)", () => {
+  const ast = JSON.stringify({
+    schemaVersion: "1",
+    documentType: "letter",
+    locale: "pl-PL",
+    styleProfile: "lex-classic-clean-v1",
+    blocks: [{ type: "paragraph", content: [{ type: "text", text: "Wzywam do zapłaty kwoty 1000 zł." }] }]
+  });
+  const warned = (extra: { type: string; target: string }[] = []) => ({
+    sessionId: "session_warned",
+    status: "DRAFT_PRESENTABLE",
+    provider: "openai",
+    model: "test",
+    primarySkill: "pisma-proste-v2",
+    answer: ast,
+    draftWarnings: ["nie wszystkie materiały tego rodzaju pracy zostały wczytane"],
+    finalization: "PASS",
+    workflow: { id: "SIMPLE_LETTER_V1", result: "BLOCKED", missingResources: [] },
+    blockedReferences: [],
+    verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+    evidence: [],
+    audit: { result: "BLOCKED", eventCount: 2, closed: true, violations: ["blocked_event_present"] },
+    [SESSION_EXECUTION_INTERNAL]: {
+      verificationRecords: [],
+      auditEvents: [
+        { sequence: 1, timestamp: "", type: "gate", target: "G39H_WORKFLOW_RESOURCE_READS", status: "BLOCKED" },
+        ...extra.map((event, index) => ({ sequence: 2 + index, timestamp: "", ...event, status: "BLOCKED" }))
+      ]
+    }
+  });
+  const request: Parameters<LegalDocumentAstGenerator["generate"]>[0] = {
+    query: "wygeneruj wezwanie",
+    provider: "openai",
+    model: "test",
+    primarySkill: "pisma-proste-v2",
+    mode: "LAIK",
+    documentType: "letter",
+    styleProfile: "lex-classic-clean-v1",
+    aliases: { schemaVersion: 1, entries: [] }
+  };
+  const generator = (extra?: { type: string; target: string }[]) =>
+    new LegalDocumentAstGenerator({ execute: async () => warned(extra) } as unknown as Pick<SessionExecutor, "execute">);
+
+  it("bez decyzji: pytanie o projekt (DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION), nie DOCUMENT_AST_SESSION_BLOCKED", async () => {
+    const failure = await generator().generate(request).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ExportGateBlockedError);
+    expect((failure as ExportGateBlockedError).message).toBe("READY_DOCUMENT_EXPORT_GATE_BLOCKED:DRAFT_WARNINGS_REQUIRE_HUMAN_DECISION");
+    expect((failure as ExportGateBlockedError).draftAvailable).toBe(true);
+  });
+
+  it("po decyzji: AST z ostrzeżeniami w kontekście projektu", async () => {
+    const generated = await generator().generate({ ...request, acceptUnverified: true });
+    expect(generated.validationContext.acceptedUnverifiedSource).toEqual({ claims: [], warnings: ["nie wszystkie materiały tego rodzaju pracy zostały wczytane"] });
+  });
+
+  it("odmowa ze względu na prywatność nadal blokuje, także po decyzji", async () => {
+    const failure = await generator([{ type: "tool_decision", target: "federated-legal:saos" }])
+      .generate({ ...request, acceptUnverified: true })
+      .catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(DocumentAstSessionBlockedError);
+  });
+});

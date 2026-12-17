@@ -53,11 +53,13 @@ export type WorkflowAuditArtifact = {
   };
   // A step taken as a draft over citations it marked unverified (a source down, a wording not
   // confirmed): the results below are the turn's real ones; the warnings stay in the answer.
-  draftStep?: { reason: "MARKED_CITATIONS" };
+  // STEP_WARNINGS: closed over a refused step or a degraded check (2026-12-16), named in the answer.
+  draftStep?: { reason: "MARKED_CITATIONS" | "STEP_WARNINGS" };
   workflow: {
     result: "PASS" | "BLOCKED";
     requiredResources: string[];
-    missingResources: [];
+    // Empty unless the step was closed as a draft (draftStep).
+    missingResources: string[];
   };
   audit: {
     result: "PASS" | "BLOCKED";
@@ -151,6 +153,8 @@ export function buildWorkflowAuditArtifact(
     createdAt?: string;
     // The caller's draft rule passed (marked citations only): DEGRADED/BLOCKED results are recorded.
     draftStep?: boolean;
+    // Why the step is a draft; marked citations unless said otherwise.
+    draftReason?: "MARKED_CITATIONS" | "STEP_WARNINGS";
   }
 ): Buffer {
   if (
@@ -177,8 +181,7 @@ export function buildWorkflowAuditArtifact(
     result.workflow?.id !==
       args.workflowId ||
     (result.workflow.result !== "PASS" && !(draft && result.workflow.result === "BLOCKED")) ||
-    result.workflow
-      .missingResources.length !== 0
+    (result.workflow.missingResources.length !== 0 && args.draftReason !== "STEP_WARNINGS")
   ) {
     throw new Error(
       "WORKFLOW_AUDIT_RESULT_NOT_PASS"
@@ -290,8 +293,8 @@ export function buildWorkflowAuditArtifact(
         finalization:
           result.finalization === "DEGRADED" ? "DEGRADED" : "PASS"
       },
-      ...(draft && (result.finalization !== "PASS" || result.workflow.result !== "PASS" || result.audit.result !== "PASS")
-        ? { draftStep: { reason: "MARKED_CITATIONS" as const } }
+      ...(draft && (result.finalization !== "PASS" || result.workflow.result !== "PASS" || result.audit.result !== "PASS" || events.some((event) => event.status === "BLOCKED"))
+        ? { draftStep: { reason: args.draftReason ?? ("MARKED_CITATIONS" as const) } }
         : {}),
       workflow: {
         result: result.workflow.result === "BLOCKED" ? "BLOCKED" : "PASS",
@@ -299,7 +302,7 @@ export function buildWorkflowAuditArtifact(
           ...result.workflow
             .requiredResources
         ],
-        missingResources: []
+        missingResources: draft ? [...result.workflow.missingResources] : []
       },
       audit: {
         result: result.audit.result === "BLOCKED" ? "BLOCKED" : "PASS",
@@ -454,9 +457,9 @@ export function parseWorkflowAuditArtifact(
       payload.workflow
         .missingResources
     ) ||
-    payload.workflow
+    (payload.workflow
       .missingResources
-      .length !== 0 ||
+      .length !== 0 && !payload.draftStep) ||
     (payload.audit?.result !== "PASS" && !(payload.draftStep && payload.audit?.result === "BLOCKED")) ||
     payload.audit
       .closed !== true ||
@@ -490,11 +493,13 @@ export function parseWorkflowAuditArtifact(
     payload.events.at(-1)
       ?.type !==
       "session_closed" ||
-    payload.events.some(
-      (event) =>
-        event.status ===
-          "BLOCKED"
-    )
+    // A step closed as a draft keeps its refused steps in the trace (draftStep names why).
+    (!payload.draftStep &&
+      payload.events.some(
+        (event) =>
+          event.status ===
+            "BLOCKED"
+      ))
   ) {
     throw new Error(
       "WORKFLOW_AUDIT_ARTIFACT_INVALID"

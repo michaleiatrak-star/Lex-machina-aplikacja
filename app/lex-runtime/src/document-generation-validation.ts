@@ -21,7 +21,8 @@ export type DocumentGenerationValidationContext = {
   auditEvents: AuditEvent[];
   // The source session was blocked only by unverified legal references (DRAFT_PRESENTABLE,
   // DEGRADED) and the user chose a draft with them named (ZAKAZ-14, decision "a").
-  acceptedUnverifiedSource?: { claims: string[] };
+  // warnings: a structured draft shown over soft warnings (session draftWarnings), named at the head.
+  acceptedUnverifiedSource?: { claims: string[]; warnings?: string[] };
 };
 
 // Blocked events of a session degraded only by verification: a verification tool refused

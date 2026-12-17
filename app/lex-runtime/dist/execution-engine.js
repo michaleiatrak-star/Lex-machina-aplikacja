@@ -565,6 +565,7 @@ export class LexExecutionEngine {
             (args.criminalMatter
                 ? [...this.registry.skills.keys()].find((name) => name.startsWith(CRIMINAL_DOMAIN_PREFIX))
                 : undefined);
+        let criminalQualifierGap;
         let quickQualifier = "";
         if (criminalDomain) {
             const resource = `${criminalDomain}/${CRIMINAL_QUALIFIER_INDEX}`;
@@ -580,25 +581,38 @@ export class LexExecutionEngine {
                 content = "";
             }
             if (!content.trim()) {
-                emit("resource_read", resource, "BLOCKED", "CRIMINAL_QUALIFIER_MISSING");
-                throw new LexExecutionError("The mandatory criminal-law qualifier module is unavailable.", resource, [...events]);
+                emit("resource_read", resource, "OK", "degraded;CRIMINAL_QUALIFIER_MISSING");
+                criminalQualifierGap = "UNAVAILABLE";
             }
-            emit("resource_read", resource, "OK", "runtime-preload;criminal-qualifier");
-            if (quickLocal) {
+            else
+                emit("resource_read", resource, "OK", "runtime-preload;criminal-qualifier");
+            if (!content.trim()) {
+                // No qualifier to give: the answer is shown as incomplete (criminalQualifierGap).
+            }
+            else if (quickLocal) {
                 const excerpt = criminalQualifierExcerpt(path.join(path.dirname(resolved), "kwalifikator-karnomaterialny"), latestUserTurn(decisionQuery));
                 if (!excerpt) {
-                    emit("resource_read", `${criminalDomain}/modules/kwalifikator-karnomaterialny`, "BLOCKED", "CRIMINAL_QUALIFIER_NODES_NOT_FOUND");
-                    throw new LexExecutionError("No criminal-qualifier node matches this question.", resource, [...events]);
+                    emit("resource_read", `${criminalDomain}/modules/kwalifikator-karnomaterialny`, "OK", "degraded;CRIMINAL_QUALIFIER_NODES_NOT_FOUND;index-instead");
+                    // No node matched: the qualifier's index and principles go instead of the nodes.
+                    criminalQualifierGap = "INDEX_ONLY";
+                    quickQualifier = [
+                        "# KWALIFIKATOR KARNOMATERIALNY — INDEKS",
+                        `Runtime nie dopasował węzłów drzewa ${CRIMINAL_QUALIFIER_INDEX} do pytania: przejdź indeks sam, pytanie po pytaniu, zanim zakwalifikujesz czyn.`,
+                        qualifierPrinciples(content),
+                        content
+                    ].join("\n\n");
                 }
-                for (const file of excerpt.files) {
-                    emit("resource_read", `${criminalDomain}/modules/kwalifikator-karnomaterialny/${file}`, "OK", "runtime-preload;criminal-qualifier-nodes");
+                else {
+                    for (const file of excerpt.files) {
+                        emit("resource_read", `${criminalDomain}/modules/kwalifikator-karnomaterialny/${file}`, "OK", "runtime-preload;criminal-qualifier-nodes");
+                    }
+                    quickQualifier = [
+                        "# KWALIFIKATOR KARNOMATERIALNY — WĘZŁY DLA TEGO PYTANIA",
+                        `Runtime przeszedł indeks ${CRIMINAL_QUALIFIER_INDEX} i wybrał węzły: ${excerpt.nodes.join("; ")}. Idź przez drzewo pytanie po pytaniu.`,
+                        qualifierPrinciples(content),
+                        excerpt.text
+                    ].join("\n\n");
                 }
-                quickQualifier = [
-                    "# KWALIFIKATOR KARNOMATERIALNY — WĘZŁY DLA TEGO PYTANIA",
-                    `Runtime przeszedł indeks ${CRIMINAL_QUALIFIER_INDEX} i wybrał węzły: ${excerpt.nodes.join("; ")}. Idź przez drzewo pytanie po pytaniu.`,
-                    qualifierPrinciples(content),
-                    excerpt.text
-                ].join("\n\n");
             }
             else
                 semanticWorkflowResources.push([
@@ -1135,6 +1149,7 @@ export class LexExecutionEngine {
             }
             emit("gate", "G7_VERTICAL_SLICE", "OK", "local-quick-legal");
             return {
+                ...(criminalQualifierGap ? { criminalQualifierGap } : {}),
                 provider: args.provider,
                 primarySkill: args.route.primarySkill,
                 loadedSkills: skillSelection.loadedSkills,
@@ -1604,6 +1619,7 @@ export class LexExecutionEngine {
         }
         emit("gate", "G7_VERTICAL_SLICE", "OK");
         return {
+            ...(criminalQualifierGap ? { criminalQualifierGap } : {}),
             provider: args.provider,
             primarySkill: args.route.primarySkill,
             loadedSkills: skillSelection.loadedSkills,
@@ -1878,6 +1894,7 @@ export class LexExecutionEngine {
         });
         // Karne: +kwalifikator. A DR-03 skill read without the qualifier gets one
         // correcting round in the same host session.
+        let criminalQualifierGap;
         const qualifier = native?.missingQualifier() ?? null;
         if (native && qualifier) {
             emit("gate", "CRIMINAL_QUALIFIER", "OK", `follow-up=${qualifier}`);
@@ -1923,8 +1940,9 @@ export class LexExecutionEngine {
             if (corrected?.fullText.trim())
                 response.fullText = withoutCorrectionPreface(corrected.fullText);
             if (native.missingQualifier()) {
-                emit("gate", "CRIMINAL_QUALIFIER", "BLOCKED", "QUALIFIER_NOT_READ");
-                throw new LexExecutionError("A criminal-law answer requires the criminal-law qualifier.", "CRIMINAL_QUALIFIER", [...events]);
+                // The answer is kept and shown as incomplete, with what to do (before: HTTP 422, no answer).
+                emit("gate", "CRIMINAL_QUALIFIER", "OK", "degraded;QUALIFIER_NOT_READ");
+                criminalQualifierGap = "NOT_APPLIED";
             }
         }
         // "Szukam teraz..." with nothing found: one more round runs the announced search.
@@ -1959,6 +1977,7 @@ export class LexExecutionEngine {
         emit("gate", "G7_VERTICAL_SLICE", "OK", "model-selected-skills");
         // The session executor fills the skills from the audited corpus reads.
         return {
+            ...(criminalQualifierGap ? { criminalQualifierGap } : {}),
             provider: args.provider,
             primarySkill: args.route.primarySkill,
             loadedSkills: [],

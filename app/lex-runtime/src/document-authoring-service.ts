@@ -128,7 +128,8 @@ function unverifiedDraft(
   // The session that wrote the file named its unverified references; the file text may have
   // lost their markers, the heading never loses them.
   const fromSession = context.acceptedUnverifiedSource?.claims ?? [];
-  if (report.result !== "DEGRADED" && !fromSession.length) return null;
+  const warnings = context.acceptedUnverifiedSource?.warnings ?? [];
+  if (report.result !== "DEGRADED" && !fromSession.length && !warnings.length) return null;
   const claims = [
     ...new Set([
       ...fromSession,
@@ -150,9 +151,11 @@ function unverifiedDraft(
           type: "paragraph",
           content: [{
             type: "text",
-            text: claims.length
-              ? `PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI. Powołania niezweryfikowane w źródle: ${claims.join("; ")}.`
-              : "PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI."
+            text:
+              (claims.length
+                ? `PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI. Powołania niezweryfikowane w źródle: ${claims.join("; ")}.`
+                : "PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.") +
+              (warnings.length ? ` Ostrzeżenia kontroli: ${warnings.join("; ")}.` : "")
           }]
         },
         ...ast.blocks
