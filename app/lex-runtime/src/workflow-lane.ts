@@ -107,6 +107,16 @@ const PLEADING_OBJECT =
   /(?<![\p{L}])(?:replik\p{L}*|odpowied\p{L}*\s+na\s+(?:pozew|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*)|pozew|pozwu|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*|skarg\p{L}*|pism\p{L}*\s+procesow\p{L}*|(?:to|tego|ten)\s+pism\p{L}*|projekt\p{L}*\s+pism\p{L}*)(?![\p{L}])/iu;
 
 /**
+ * A task of its own opening the message (research, an assessment, a chronology, a report, another
+ * letter), not the pleading itself: "Przygotuj raport sytuacyjny" is not a request for the pleading
+ * although it asks to prepare something (live CLI test 2026-12-17).
+ */
+export function asksForOtherTask(message: string): boolean {
+  const text = message.trim();
+  return OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text));
+}
+
+/**
  * The message answers or moves the running pleading's step (any length: a long answer to the
  * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
  * ("Jaki jest termin na zażalenie?"), which is answered the general way with the pipeline as it was.
@@ -120,7 +130,7 @@ export function answersPleadingStep(message: string): boolean {
   // A task of its own, opening the message: research, an assessment, a chronology, a report,
   // questions for witnesses, another letter (live CLI test 2026-12-17: "Znajdź orzecznictwo SN…"
   // went into the pleading as its step's answer and was refused).
-  if (OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text))) return false;
+  if (asksForOtherTask(text)) return false;
   const ownQuestion = /\?\s*$/u.test(text) && text.length <= 300 && !asksToDraft(text) && !CHANGE_ASKED.test(text);
   return !ownQuestion;
 }

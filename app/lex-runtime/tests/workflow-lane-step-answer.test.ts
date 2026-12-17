@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answersPleadingStep } from "../src/workflow-lane.js";
+import { answersPleadingStep, asksForOtherTask } from "../src/workflow-lane.js";
 
 describe("a message beside the running pleading", () => {
   it("an analysis asked for without the letter is not the step's answer", () => {
@@ -13,6 +13,13 @@ describe("a message beside the running pleading", () => {
     expect(answersPleadingStep("Przygotuj raport dla klienta o stanie sprawy.")).toBe(false);
     expect(answersPleadingStep("Przygotuj krótki wniosek o doręczenie odpisu protokołu rozprawy.")).toBe(false);
     expect(answersPleadingStep("Oceń siłę dowodów złożonych przez pozwanych w obu odpowiedziach na pozew.")).toBe(false);
+  });
+
+  it("a report or a chronology asked for is another task than the pleading", () => {
+    expect(asksForOtherTask("Przygotuj raport sytuacyjny tej sprawy.")).toBe(true);
+    expect(asksForOtherTask("Zbuduj chronologię sprawy.")).toBe(true);
+    expect(asksForOtherTask("Przygotuj replikę na obie odpowiedzi na pozew.")).toBe(false);
+    expect(asksForOtherTask("Tak, kontynuuj.")).toBe(false);
   });
 
   it("drafting the pleading itself stays in the pipeline", () => {

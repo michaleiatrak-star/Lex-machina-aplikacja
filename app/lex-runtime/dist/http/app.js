@@ -89,7 +89,7 @@ import { ContextBudgetError, estimateDocumentFit, HOSTED_CONTEXT_TOKENS, LOCAL_M
 import { MAX_FIRM_TEMPLATES, templateChunks, templateText } from "../firm-template-text.js";
 import { assertStoredDocumentSignature, storedDocumentMediaType } from "../stored-document-source.js";
 import { executionSkillNames, parseSkillSelectionEnvelope, resolveAdditionalSkills, SKILL_SELECTION_ENVELOPE_PREFIX } from "../skill-selection.js";
-import { answersPleadingStep, asksForAutomaticSteps, declinesPleadingStart, generalLaneQuery, LANE_NOTICES, STATEFUL_WORKFLOW_SKILLS, WORKFLOW_NAMES, withNotices } from "../workflow-lane.js";
+import { answersPleadingStep, asksForOtherTask, asksForAutomaticSteps, declinesPleadingStart, generalLaneQuery, LANE_NOTICES, STATEFUL_WORKFLOW_SKILLS, WORKFLOW_NAMES, withNotices } from "../workflow-lane.js";
 import { blockedAuditSteps, holdingAuditSteps, saveAfterAnswerFailure, STEP_NOTICES, workflowStepVerdict } from "../workflow-step-close.js";
 import { CONTRACT_MODE_LABELS, suggestedContractMode } from "../contract-mode.js";
 import { isTrivialChatCommand } from "../execution-engine.js";
@@ -8028,7 +8028,8 @@ export function createLexHttpApp(options) {
                 // A question of its own in the running pipeline ("Jaki jest termin na zażalenie?") does not
                 // run the next step with it as the step's answer: the general way, the pipeline as it was.
                 // A request for the pleading, a reply to the step (any length) and "kontynuuj" run the step.
-                if (!pleadingReplyNote && !workflowLane && !pleadingAskedByText && !answersPleadingStep(laneTurnText)) {
+                // A task of its own ("Przygotuj raport sytuacyjny") is no request for the running pleading.
+                if (!pleadingReplyNote && !workflowLane && (!pleadingAskedByText || asksForOtherTask(laneTurnText)) && !answersPleadingStep(laneTurnText)) {
                     toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_QUESTION_ASIDE" }, LANE_NOTICES.pleadingInProgress(nextRequiredProcessCheckpoint(state) ?? state.stage));
                     break pleadingLane;
                 }

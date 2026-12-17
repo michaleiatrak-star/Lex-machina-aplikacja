@@ -241,6 +241,7 @@ import {
 } from "../skill-selection.js";
 import {
   answersPleadingStep,
+  asksForOtherTask,
   asksForAutomaticSteps,
   declinesPleadingStart,
   generalLaneQuery,
@@ -12141,7 +12142,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // A question of its own in the running pipeline ("Jaki jest termin na zażalenie?") does not
         // run the next step with it as the step's answer: the general way, the pipeline as it was.
         // A request for the pleading, a reply to the step (any length) and "kontynuuj" run the step.
-        if (!pleadingReplyNote && !workflowLane && !pleadingAskedByText && !answersPleadingStep(laneTurnText)) {
+        // A task of its own ("Przygotuj raport sytuacyjny") is no request for the running pleading.
+        if (!pleadingReplyNote && !workflowLane && (!pleadingAskedByText || asksForOtherTask(laneTurnText)) && !answersPleadingStep(laneTurnText)) {
           toGeneralLane(
             { workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_QUESTION_ASIDE" },
             LANE_NOTICES.pleadingInProgress(nextRequiredProcessCheckpoint(state) ?? state.stage)
