@@ -29,7 +29,8 @@ const SKIPPED: Record<string, string> = {
   ALREADY_REMOVED: N_("już usunięta"),
   COPY_NOW_OFFICIAL: N_("pobrana tymczasem ze źródła urzędowego, zostaje"),
   NO_LONGER_SAME: N_("treść zmieniła się od sprawdzenia, kopia zostaje"),
-  BUSY: N_("trwa pobieranie kopii prawa, spróbuj później")
+  BUSY: N_("trwa pobieranie kopii prawa, spróbuj później"),
+  SOURCE_BUSY: N_("jej źródło jest właśnie pobierane, usuń ją po zakończeniu")
 };
 
 const ERRORS: Record<string, string> = {
@@ -224,7 +225,9 @@ function lawGroups(report: LawDedupReport): Group[] {
   }));
 }
 
-function caseLawGroups(report: CaseLawDedupReport): Group[] {
+function caseLawGroups(report: CaseLawDedupReport, writing: readonly string[] = []): Group[] {
+  // A source downloading now holds only its own copies (and the copies of its originals).
+  const held = new Set(writing);
   return report.groups.map((group) => ({
     id: group.groupId,
     title: [group.original.court, group.original.signatures[0], day(group.original.date)].filter(Boolean).join(" "),
@@ -235,7 +238,8 @@ function caseLawGroups(report: CaseLawDedupReport): Group[] {
       title: `${copy.source} · ${copy.signatures[0] ?? ""}`,
       detail: t("{kind}, pobrane {date}", { kind: t(CLASS_LABELS[copy.class] ?? copy.class), date: day(copy.fetchedAt) }),
       measure: copy.identical ? t("tekst zgodny (100%)") : t("zgodność tekstu {value}", { value: percent(copy.contain) }),
-      removable: copy.class !== "OFFICIAL",
+      removable: copy.class !== "OFFICIAL" && !held.has(copy.source) && !held.has(group.original.source),
+      ...(copy.class !== "OFFICIAL" && (held.has(copy.source) || held.has(group.original.source)) ? { note: t("źródło w trakcie pobierania") } : {}),
       filter: copy.class,
       search: `${copy.source} ${copy.signatures.join(" ")} ${copy.court}`
     }))
@@ -361,7 +365,8 @@ function CaseLawDedup() {
     }
   };
   const report = status?.report ?? null;
-  const groups = useMemo(() => (report ? caseLawGroups(report) : []), [report]);
+  const writing = status?.busy ?? [];
+  const groups = useMemo(() => (report ? caseLawGroups(report, writing) : []), [report, writing.join(",")]);
   if (!status) return null;
   return (
     <div className="dedup-block">
@@ -384,7 +389,7 @@ function CaseLawDedup() {
         <p className="field-help">{t("Sprawdzenie niczego nie zmienia. Kopie usuwasz dopiero po przejrzeniu raportu.")}</p>
       )}
       {status.failed?.error ? <p className="field-error">{t("Sprawdzanie nie powiodło się: {error}", { error: status.failed.error })}</p> : null}
-      {status.busy.length ? <p className="field-help">{t("Trwa pobieranie bazy ({sources}): kopie można usunąć po jego zakończeniu.", { sources: status.busy.join(", ") })}</p> : null}
+      {status.busy.length ? <p className="field-help">{t("Trwa pobieranie bazy ({sources}): kopie z tych źródeł usuniesz po jego zakończeniu, pozostałe już teraz.", { sources: status.busy.join(", ") })}</p> : null}
       {status.job ? (
         <Button type="button" disabled={busy || status.job.cancelling} onClick={() => void act(async () => { await cancelCaseLawDedup(); await refresh(); })}>
           {t("Zatrzymaj")}
@@ -409,7 +414,7 @@ function CaseLawDedup() {
       {report && !status.job ? (
         <DedupList
           groups={groups}
-          busy={busy || status.busy.length > 0}
+          busy={busy || status.busy.some((item) => item.startsWith("proces "))}
           filters={["COPY", "UNOFFICIAL", "SECONDARY"].map((value) => ({ value, label: t(CLASS_LABELS[value]!) }))}
           onRemove={(ids) => {
             if (!window.confirm(t("Usunąć zaznaczone kopie ({count}) z bazy orzeczeń? Oryginały zostają. Każda kopia zostanie przed usunięciem sprawdzona ponownie.", { count: ids.length }))) return;

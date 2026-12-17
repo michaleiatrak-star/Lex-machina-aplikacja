@@ -90,10 +90,20 @@ describe("deduplikacja bazy orzeczeń", () => {
     index.close();
   });
 
-  it("odpowiada BUSY, gdy trwa pobieranie albo budowa, i niczego nie usuwa", async () => {
+  it("pobierane źródło wstrzymuje tylko swoje kopie; budowa w innym procesie wstrzymuje wszystko", async () => {
     const { db, index, service, writing } = fixture();
     const report = await inspected(service);
     writing.push("SP");
+    expect(service.apply({ reportId: report.reportId, ids: ["SP:kopia"] }).results).toEqual([{ id: "SP:kopia", status: "SOURCE_BUSY" }]);
+    expect(db.holdsDocument("SP:kopia")).toBe(true);
+    // Another source downloading: this copy goes.
+    writing.splice(0, writing.length, "KNF");
+    expect(service.apply({ reportId: report.reportId, ids: ["PRAWMI:wtorna"] }).results).toEqual([{ id: "PRAWMI:wtorna", status: "REMOVED" }]);
+    // The original's source downloading holds its copies too; cleaning the vectors waits for the end.
+    writing.splice(0, writing.length, "CBOSA");
+    expect(service.apply({ reportId: report.reportId, ids: ["SP:kopia"] }).results).toEqual([{ id: "SP:kopia", status: "SOURCE_BUSY" }]);
+    expect(() => service.apply({ reportId: report.reportId, ids: [], orphanVectors: true })).toThrow("CASE_LAW_DEDUP_BUSY");
+    writing.splice(0, writing.length, "proces 4242");
     expect(() => service.apply({ reportId: report.reportId, ids: ["SP:kopia"] })).toThrow("CASE_LAW_DEDUP_BUSY");
     expect(db.holdsDocument("SP:kopia")).toBe(true);
     expect(caseLawWritesInProgress()).toEqual([]);

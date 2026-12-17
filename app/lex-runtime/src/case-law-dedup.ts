@@ -92,7 +92,9 @@ export type CaseLawDedupItemStatus =
   | "ORIGINAL_MISSING"
   | "ALREADY_REMOVED"
   | "COPY_NOW_OFFICIAL"
-  | "NO_LONGER_SAME";
+  | "NO_LONGER_SAME"
+  // The copy's or its original's source is writing now: the copy stays this time (the rest goes).
+  | "SOURCE_BUSY";
 
 export class CaseLawDedupError extends Error {
   constructor(readonly code: string, readonly httpStatus: number) {
@@ -311,7 +313,11 @@ export class CaseLawDedupService {
     const report = this.report;
     if (!report || report.reportId !== input.reportId) throw new CaseLawDedupError("CASE_LAW_DEDUP_REPORT_STALE", 409);
     if (input.ids.length > MAX_APPLY) throw new CaseLawDedupError("CASE_LAW_DEDUP_REQUEST_INVALID", 400);
-    if (this.busy().length) throw new CaseLawDedupError("CASE_LAW_DEDUP_BUSY", 409);
+    // Another process building the database holds it whole; a source downloading here holds only its
+    // own documents (user 2026-12-17: 387 copies greyed out for the whole download of four sources).
+    const writing = this.busy();
+    if (writing.some((item) => item.startsWith("proces ")) || (input.orphanVectors && writing.length)) throw new CaseLawDedupError("CASE_LAW_DEDUP_BUSY", 409);
+    const busySources = new Set(writing);
     const database = this.database();
     if (!database) throw new CaseLawDedupError("CASE_LAW_DATABASE_EMPTY", 404);
     const originals = new Set(report.groups.map((group) => group.original.id));
@@ -320,7 +326,12 @@ export class CaseLawDedupService {
     const results: Array<{ id: string; status: CaseLawDedupItemStatus }> = [];
     const removed: string[] = [];
     for (const id of new Set(input.ids)) {
-      const status = this.removeOne(database, id, originals, groupOf.get(id));
+      const group = groupOf.get(id);
+      const copySource = group?.copies.find((copy) => copy.id === id)?.source;
+      const status =
+        group && (busySources.has(group.original.source) || (copySource !== undefined && busySources.has(copySource)))
+          ? "SOURCE_BUSY"
+          : this.removeOne(database, id, originals, group);
       results.push({ id, status });
       if (status === "REMOVED") removed.push(id);
     }
