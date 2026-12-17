@@ -1,3 +1,4 @@
+import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS, type SkippedAttachment } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
 import { caseRecordView } from "../case-record-view.js";
 import { PseudonymizationVault } from "../privacy/pseudonymizer.js";
@@ -10397,9 +10398,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     firmCaseId: string | undefined,
     evidence?: EvidencePolicy,
     // A model outside the computer: documents the user has not reviewed are refused.
-    remote = true
+    remote = true,
+    // Given: a document that cannot be attached (not reviewed, gone, bad parts) is left out and
+    // listed here instead of failing the whole message; access and privacy errors still fail it.
+    skipped?: SkippedAttachment[]
   ): Promise<SessionDocumentAttachment[] | null> => {
     const picked: SessionDocumentAttachment[] = [];
+    const skippable = (error: unknown, documentId: string, position: number): boolean => {
+      if (!skipped || !(error instanceof Error) || !SKIPPABLE_ATTACHMENT_ERRORS.has(error.message)) return false;
+      skipped.push({ documentId, position, code: error.message });
+      return true;
+    };
     if (attachments.length > 0) {
       if (!options.documentService) {
         res.status(503).json({
@@ -10415,8 +10424,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const context =
           responseAuthContext(res);
         for (
-          const selection
-          of attachments
+          const [position, selection]
+          of attachments.entries()
         ) {
           const caseId =
             selection.caseId ||
@@ -10442,6 +10451,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
           }
 
+          let resolved: ResolvedDocumentAttachment;
+          try {
           if (
             options
               .documentService
@@ -10471,7 +10482,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               );
           }
 
-          const resolved =
+          resolved =
             await options
               .documentService!
               .resolveProtectedChunks({
@@ -10482,6 +10493,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   selection
                     .chunkIndices
               }, { remote, protectedOnly, ...(!protectedOnly && evidence ? { images: evidence } : {}) });
+          } catch (error) {
+            if (skippable(error, selection.documentId, position + 1)) continue;
+            throw error;
+          }
           const pickedPurpose = caseId === firmCaseId ? (await firmPurposesOf(res, caseId)).get(resolved.documentId) : undefined;
           picked.push({
             caseId,
@@ -10511,10 +10526,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           });
         }
       } else {
-        const resolved =
+        const resolved = (
           await Promise.all(
             attachments.map(
-              (selection) =>
+              (selection, position) =>
                 options
                   .documentService!
                   .resolveProtectedChunks({
@@ -10525,8 +10540,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       selection
                         .chunkIndices
                   }, { remote, ...(evidence ? { images: evidence } : {}) })
+                  .catch((error: unknown) => {
+                    if (skippable(error, selection.documentId, position + 1)) return null;
+                    throw error;
+                  })
             )
-          );
+          )
+        ).filter((item): item is ResolvedDocumentAttachment => item !== null);
         picked.push(
           ...resolved.map(
             (attachment) => ({
@@ -10892,13 +10912,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     ) {
       knowledge.includeFirm = true;
     }
+    // Over the limit: the first documents go, the rest are left out with a notice (not a refusal).
     if (attachments.length + firmTemplates.length > documentLimit) {
-      res.status(422).json({
-        error: "TOO_MANY_DOCUMENT_ATTACHMENTS",
-        limit: documentLimit
-      });
-      return;
+      const left = attachments.length + firmTemplates.length - documentLimit;
+      firmTemplates.splice(documentLimit);
+      attachments.splice(Math.max(0, documentLimit - firmTemplates.length));
+      workflowNotices.push(ATTACHMENT_NOTICES.overLimit(documentLimit, left));
     }
+    const skippedAttachments: SkippedAttachment[] = [];
 
     if (
       knowledge.caseId
@@ -11167,9 +11188,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           firmTemplates,
           firmCaseId,
           evidencePolicyFor(req.body?.evidenceImages, request.model),
-          !localModel
+          !localModel,
+          skippedAttachments
         );
       if (!selectedAttachments) return;
+      if (skippedAttachments.length) workflowNotices.push(ATTACHMENT_NOTICES.skipped(skippedAttachments, attachments.length));
       sessionAttachments.push(...selectedAttachments);
       const caseFileDocuments = new Set<string>();
       const canRestoreDocument = (documentId: string): boolean => {
@@ -13326,6 +13349,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             )
         };
         if (pleadingReplyNote) response.answer = `${pleadingReplyNote}\n\n${response.answer ?? ""}`.trimEnd();
+        const trimmedManual = response.context?.manualTrimmed;
+        if (trimmedManual) workflowNotices.push(ATTACHMENT_NOTICES.manualTrimmed(trimmedManual));
         if (workflowNotices.length) {
           response.answer = withNotices(response.answer, workflowNotices);
           response.workflowNotices = [...workflowNotices];
@@ -14475,6 +14500,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           ? holdingAuditSteps(result)
           : [];
       if (held.length) result.checkpointHeld = { reason: "BLOCKED_STEP", steps: held };
+      const trimmedManual = result.context?.manualTrimmed;
+      if (trimmedManual) workflowNotices.push(ATTACHMENT_NOTICES.manualTrimmed(trimmedManual));
       if (workflowNotices.length) {
         result.answer = withNotices(result.answer, workflowNotices);
         result.workflowNotices = [...workflowNotices];

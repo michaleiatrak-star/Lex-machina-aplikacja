@@ -9,7 +9,6 @@ import type { SessionDocumentAttachment, SessionExecutor } from "../src/session-
 import { buildDocumentContextForTest } from "../src/session-executor.js";
 import type { DocumentService } from "../src/document-service.js";
 import {
-  ContextBudgetError,
   estimateDocumentFit,
   orchestrateDocumentContext
 } from "../src/context-orchestrator.js";
@@ -98,21 +97,15 @@ describe("what reaches the model", () => {
     expect(["PARTIAL", "DIGEST", "OMITTED"]).toContain(hit!.status);
   });
 
-  it("refuses picked documents that do not fit, with the numbers", () => {
-    let failure: unknown;
-    try {
-      orchestrateDocumentContext({
-        attachments: [doc("doc_a", "MANUAL", 200_000, true)],
-        query: "x",
-        modelContextTokens: 32_768
-      });
-    } catch (error) {
-      failure = error;
-    }
-    expect(failure).toBeInstanceOf(ContextBudgetError);
-    expect((failure as ContextBudgetError).details.neededTokens).toBeGreaterThan(
-      (failure as ContextBudgetError).details.budgetTokens
-    );
+  it("sends what fits of picked documents and reports the numbers instead of refusing", () => {
+    const result = orchestrateDocumentContext({
+      attachments: [doc("doc_a", "MANUAL", 200_000, true)],
+      query: "x",
+      modelContextTokens: 32_768
+    });
+    const trimmed = result.report.manualTrimmed!;
+    expect(trimmed.neededTokens).toBeGreaterThan(trimmed.budgetTokens);
+    expect(result.report.estimatedDocumentTokens).toBeLessThanOrEqual(trimmed.budgetTokens);
   });
 
   it("estimates the fit before sending with the same token count", () => {
@@ -195,8 +188,31 @@ describe("document limits per model", () => {
       expect.objectContaining({ modelContextTokens: 128_000 })
     );
     await request(app).post("/api/sessions/execute").send(body("gpt-test", 21)).expect(400);
-    const local = await request(app).post("/api/sessions/execute").send(body("local/qwen", 5)).expect(422);
-    expect(local.body).toEqual({ error: "TOO_MANY_DOCUMENT_ATTACHMENTS", limit: 4 });
+    // Over the local limit: the first 4 go, the fifth is left out with a notice (no refusal).
+    const local = await request(app).post("/api/sessions/execute").send(body("local/qwen", 5)).expect(200);
+    const sent = vi.mocked(run.execute).mock.calls.at(-1)![0].documentAttachments ?? [];
+    expect(sent.map((item) => item.documentId)).toEqual(picks(4).map((item) => item.documentId));
+    expect(local.body.answer).toMatch(/najwyżej 4 dokumentów.*pominięto ostatni\./su);
+  });
+
+  it("answers without a document that cannot be attached and says which and why", async () => {
+    const run = executor();
+    const service = documentService();
+    vi.mocked(service.resolveProtectedChunks).mockImplementation(async (selection) => {
+      if (selection.documentId === picks(2)[1]!.documentId) throw new Error("DOCUMENT_NOT_REVIEWED");
+      return { documentId: selection.documentId, chunks: [{ index: 1, pageStart: 1, pageEnd: 1, text: "fragment" }], totalChars: 8 };
+    });
+    const app = createLexHttpApp({
+      registry: registry(),
+      modelCatalog: { list: vi.fn(async () => []) },
+      sessionExecutor: run,
+      documentService: service
+    });
+    const response = await request(app).post("/api/sessions/execute").send(body("gpt-test", 3)).expect(200);
+    const sent = vi.mocked(run.execute).mock.calls.at(-1)![0].documentAttachments ?? [];
+    expect(sent.map((item) => item.documentId)).toEqual([picks(3)[0]!.documentId, picks(3)[2]!.documentId]);
+    expect(response.body.answer).toMatch(/bez jednego z załączonych dokumentów: dokument nr 2: nie przejrzano/u);
+    expect(response.body.workflowNotices).toHaveLength(1);
   });
 
   it("estimates the fit of picked files for the chosen model", async () => {

@@ -27,6 +27,9 @@ export type ContextBudgetReport = {
   omittedDocuments: number;
   // What reached the model, per document (shown to the user after sending).
   documents?: DocumentDelivery[];
+  // The user's own documents did not fit the window: whole parts were sent in order up to the
+  // budget, the rest left out (told to the user, never silent).
+  manualTrimmed?: { budgetTokens: number; neededTokens: number; omittedChunks: number };
 };
 
 export type DocumentDelivery = {
@@ -671,47 +674,31 @@ export function orchestrateDocumentContext(args: {
   const omittedDocumentIds =
     new Set<string>();
 
-  // User-selected/manual evidence is never silently truncated.
+  // User-selected/manual evidence is never silently truncated: whole parts in order up to the
+  // budget, the rest left out and reported (manualTrimmed), not a refused message.
+  let manualTrimmed: ContextBudgetReport["manualTrimmed"];
+  const manualCost = (item: SessionDocumentAttachment): number =>
+    item.chunks.reduce((sum, chunk) => sum + chunkTokens(item, chunk, charsPerTokenEstimate), 0);
+  const manualNeeded = manual.reduce((sum, item) => sum + manualCost(item), 0);
   for (const attachment of manual) {
-    const cost =
-      attachment.chunks.reduce(
-        (sum, chunk) =>
-          sum +
-          chunkTokens(
-            attachment,
-            chunk,
-            charsPerTokenEstimate
-          ),
-        0
-      );
-    if (used + cost > documentBudget) {
-      const needed = manual.reduce(
-        (sum, item) =>
-          sum + item.chunks.reduce((chunkSum, chunk) => chunkSum + chunkTokens(item, chunk, charsPerTokenEstimate), 0),
-        0
-      );
-      throw new ContextBudgetError(
-        "MANUAL_DOCUMENT_CONTEXT_EXCEEDS_BUDGET",
-        { budgetTokens: documentBudget, neededTokens: needed, documents: manual.length }
-      );
+    const sent: SessionDocumentAttachment["chunks"] = [];
+    for (const chunk of attachment.chunks) {
+      const cost = chunkTokens(attachment, chunk, charsPerTokenEstimate);
+      if (used + cost > documentBudget) {
+        omittedChunks += 1;
+        manualTrimmed = { budgetTokens: documentBudget, neededTokens: manualNeeded, omittedChunks: (manualTrimmed?.omittedChunks ?? 0) + 1 };
+        continue;
+      }
+      used += cost;
+      sent.push(chunk);
+      selectedChunkKeys.add(`${attachment.documentId}:${chunk.index}`);
     }
-    used += cost;
-    selectedChunks +=
-      attachment.chunks.length;
-    selected.push(
-      cloneWithChunks(
-        attachment,
-        attachment.chunks
-      )
-    );
-    for (
-      const chunk
-      of attachment.chunks
-    ) {
-      selectedChunkKeys.add(
-        `${attachment.documentId}:${chunk.index}`
-      );
+    if (!sent.length) {
+      omittedDocumentIds.add(attachment.documentId);
+      continue;
     }
+    selectedChunks += sent.length;
+    selected.push(cloneWithChunks(attachment, sent));
   }
 
   // Retrieved knowledge fills only the remaining budget. When it all fits, every chunk goes whole
@@ -862,6 +849,7 @@ export function orchestrateDocumentContext(args: {
         selectedIds.size,
       omittedDocuments:
         omittedDocumentIds.size,
+      ...(manualTrimmed ? { manualTrimmed } : {}),
       documents: attachments.map((attachment) =>
         delivery(
           attachment,

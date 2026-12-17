@@ -40,18 +40,21 @@ describe("deterministic context orchestrator", () => {
             .omittedChunks).toBe(0);
         expect(result.report.strategy).toBe("MODEL_CONTEXT_WINDOW");
     });
-    it("never silently truncates user-selected manual evidence", () => {
+    it("sends user-selected parts in order up to the window and reports the rest (no refusal)", () => {
         const manual = attachment("doc_manual_abcdef1234567890", "MANUAL", [
-            {
-                index: 0,
-                text: "A".repeat(180_000)
-            }
+            { index: 1, text: "A".repeat(60_000) },
+            { index: 2, text: "B".repeat(60_000) },
+            { index: 3, text: "C".repeat(180_000) }
         ]);
-        expect(() => orchestrateDocumentContext({
+        const result = orchestrateDocumentContext({
             attachments: [manual],
             query: "Analiza",
             modelContextTokens: 64_000
-        })).toThrow("MANUAL_DOCUMENT_CONTEXT_EXCEEDS_BUDGET");
+        });
+        expect(result.attachments[0]?.chunks.map((chunk) => chunk.index)).toEqual([1]);
+        expect(result.report.manualTrimmed?.omittedChunks).toBe(2);
+        expect(result.report.manualTrimmed.neededTokens).toBeGreaterThan(result.report.manualTrimmed.budgetTokens);
+        expect(result.report.documents?.[0]?.status).toBe("PARTIAL");
     });
     it("fills remaining capacity with retrieved knowledge at chunk boundaries", () => {
         const manual = attachment("doc_manual_1111111111111111", "MANUAL", [

@@ -1,3 +1,4 @@
+import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
 import { caseRecordView } from "../case-record-view.js";
 import { PseudonymizationVault } from "../privacy/pseudonymizer.js";
@@ -6759,8 +6760,17 @@ export function createLexHttpApp(options) {
     };
     const resolveSelectedAttachments = async (res, attachments, firmTemplates, firmCaseId, evidence, 
     // A model outside the computer: documents the user has not reviewed are refused.
-    remote = true) => {
+    remote = true, 
+    // Given: a document that cannot be attached (not reviewed, gone, bad parts) is left out and
+    // listed here instead of failing the whole message; access and privacy errors still fail it.
+    skipped) => {
         const picked = [];
+        const skippable = (error, documentId, position) => {
+            if (!skipped || !(error instanceof Error) || !SKIPPABLE_ATTACHMENT_ERRORS.has(error.message))
+                return false;
+            skipped.push({ documentId, position, code: error.message });
+            return true;
+        };
         if (attachments.length > 0) {
             if (!options.documentService) {
                 res.status(503).json({
@@ -6770,7 +6780,7 @@ export function createLexHttpApp(options) {
             }
             if (options.caseAccessService) {
                 const context = responseAuthContext(res);
-                for (const selection of attachments) {
+                for (const [position, selection] of attachments.entries()) {
                     const caseId = selection.caseId ||
                         documentCaseIds.get(selection.documentId);
                     if (!caseId) {
@@ -6783,30 +6793,39 @@ export function createLexHttpApp(options) {
                     if (protectedOnly && !options.documentService.protectedTextVersion) {
                         throw new CaseAccessError("CASE_ACCESS_DENIED", 403);
                     }
-                    if (options
-                        .documentService
-                        .restoreDocument) {
-                        await options
-                            .caseAccessService
-                            .withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => await options
+                    let resolved;
+                    try {
+                        if (options
                             .documentService
-                            .restoreDocument({
-                            caseId,
-                            documentId: selection
-                                .documentId,
-                            caseDataKey,
-                            keyVersion: caseView
-                                .keyVersion
-                        }));
+                            .restoreDocument) {
+                            await options
+                                .caseAccessService
+                                .withCaseDataKey(context, caseId, "ANALYZE", async (caseDataKey) => await options
+                                .documentService
+                                .restoreDocument({
+                                caseId,
+                                documentId: selection
+                                    .documentId,
+                                caseDataKey,
+                                keyVersion: caseView
+                                    .keyVersion
+                            }));
+                        }
+                        resolved =
+                            await options
+                                .documentService
+                                .resolveProtectedChunks({
+                                documentId: selection
+                                    .documentId,
+                                chunkIndices: selection
+                                    .chunkIndices
+                            }, { remote, protectedOnly, ...(!protectedOnly && evidence ? { images: evidence } : {}) });
                     }
-                    const resolved = await options
-                        .documentService
-                        .resolveProtectedChunks({
-                        documentId: selection
-                            .documentId,
-                        chunkIndices: selection
-                            .chunkIndices
-                    }, { remote, protectedOnly, ...(!protectedOnly && evidence ? { images: evidence } : {}) });
+                    catch (error) {
+                        if (skippable(error, selection.documentId, position + 1))
+                            continue;
+                        throw error;
+                    }
                     const pickedPurpose = caseId === firmCaseId ? (await firmPurposesOf(res, caseId)).get(resolved.documentId) : undefined;
                     picked.push({
                         caseId,
@@ -6832,14 +6851,19 @@ export function createLexHttpApp(options) {
                 }
             }
             else {
-                const resolved = await Promise.all(attachments.map((selection) => options
+                const resolved = (await Promise.all(attachments.map((selection, position) => options
                     .documentService
                     .resolveProtectedChunks({
                     documentId: selection
                         .documentId,
                     chunkIndices: selection
                         .chunkIndices
-                }, { remote, ...(evidence ? { images: evidence } : {}) })));
+                }, { remote, ...(evidence ? { images: evidence } : {}) })
+                    .catch((error) => {
+                    if (skippable(error, selection.documentId, position + 1))
+                        return null;
+                    throw error;
+                })))).filter((item) => item !== null);
                 picked.push(...resolved.map((attachment) => ({
                     documentId: attachment.documentId,
                     sourceScope: "MANUAL",
@@ -7157,13 +7181,14 @@ export function createLexHttpApp(options) {
             hasFirmWorkspace(res)) {
             knowledge.includeFirm = true;
         }
+        // Over the limit: the first documents go, the rest are left out with a notice (not a refusal).
         if (attachments.length + firmTemplates.length > documentLimit) {
-            res.status(422).json({
-                error: "TOO_MANY_DOCUMENT_ATTACHMENTS",
-                limit: documentLimit
-            });
-            return;
+            const left = attachments.length + firmTemplates.length - documentLimit;
+            firmTemplates.splice(documentLimit);
+            attachments.splice(Math.max(0, documentLimit - firmTemplates.length));
+            workflowNotices.push(ATTACHMENT_NOTICES.overLimit(documentLimit, left));
         }
+        const skippedAttachments = [];
         if (knowledge.caseId) {
             request.accountSessionKey =
                 knowledge.caseId;
@@ -7337,9 +7362,11 @@ export function createLexHttpApp(options) {
                     ?.getFirmKnowledgeWorkspace(responseAuthContext(res))
                     ?.caseId
                 : undefined;
-            const selectedAttachments = await resolveSelectedAttachments(res, attachments, firmTemplates, firmCaseId, evidencePolicyFor(req.body?.evidenceImages, request.model), !localModel);
+            const selectedAttachments = await resolveSelectedAttachments(res, attachments, firmTemplates, firmCaseId, evidencePolicyFor(req.body?.evidenceImages, request.model), !localModel, skippedAttachments);
             if (!selectedAttachments)
                 return;
+            if (skippedAttachments.length)
+                workflowNotices.push(ATTACHMENT_NOTICES.skipped(skippedAttachments, attachments.length));
             sessionAttachments.push(...selectedAttachments);
             const caseFileDocuments = new Set();
             const canRestoreDocument = (documentId) => {
@@ -8740,6 +8767,9 @@ export function createLexHttpApp(options) {
                 };
                 if (pleadingReplyNote)
                     response.answer = `${pleadingReplyNote}\n\n${response.answer ?? ""}`.trimEnd();
+                const trimmedManual = response.context?.manualTrimmed;
+                if (trimmedManual)
+                    workflowNotices.push(ATTACHMENT_NOTICES.manualTrimmed(trimmedManual));
                 if (workflowNotices.length) {
                     response.answer = withNotices(response.answer, workflowNotices);
                     response.workflowNotices = [...workflowNotices];
@@ -9611,6 +9641,9 @@ export function createLexHttpApp(options) {
                 : [];
             if (held.length)
                 result.checkpointHeld = { reason: "BLOCKED_STEP", steps: held };
+            const trimmedManual = result.context?.manualTrimmed;
+            if (trimmedManual)
+                workflowNotices.push(ATTACHMENT_NOTICES.manualTrimmed(trimmedManual));
             if (workflowNotices.length) {
                 result.answer = withNotices(result.answer, workflowNotices);
                 result.workflowNotices = [...workflowNotices];

@@ -5495,10 +5495,9 @@ export default function MatterChatApp({
     !executing &&
     !caseBusy &&
     (caseId ? canWriteCase(selectedCase) : individual) &&
-    !pendingFirstMessage &&
-    // Picked files that do not fit the model are not sent at all.
-    selectedFileCount <= documentLimit &&
-    documentFit?.estimate?.fits !== false;
+    !pendingFirstMessage;
+  // Picked files over the limit or the model window are not a refusal: the server sends what fits
+  // (whole parts, in order) and says at the head of the answer what was left out.
 
   // A stored file of the case processed for the conversation: anonymized (preview) or, after a
   // confirmation, in clear; then attached to the next message.
@@ -7177,7 +7176,7 @@ export default function MatterChatApp({
                         {Math.round(documentFit.estimate.budgetTokens / 1000)} {t("tys. tokenów")}
                         {documentFit.estimate.fits
                           ? ""
-                          : t(" - za dużo; największe: {value}. Odznacz część plików; wysyłka jest zablokowana.", { value: [...documentFit.estimate.documents]
+                          : t(" - za dużo; największe: {value}. Wyślę początkową część, a w odpowiedzi wskażę, co pominięto; aby objąć całość, odznacz część plików.", { value: [...documentFit.estimate.documents]
                               .sort((left, right) => right.tokens - left.tokens)
                               .slice(0, 3)
                               .map((document) => `${fileLabel(document.documentId, document.title)} (~${Math.round(document.tokens / 1000)} tys.)`)
