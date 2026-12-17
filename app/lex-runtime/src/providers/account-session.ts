@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { joinContinuations } from "./continuation-seams.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, statSync, type Dirent } from "node:fs";
+import { existsSync, readFileSync, statSync, type Dirent } from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -1899,7 +1899,7 @@ function runDirect(
 ): Promise<RunResult> {
   // The tokens a client reports in its own output go to the call's meter (cliUsage).
   return runDirectProcess(executable, args, stdinText, env, timeoutMs, cwd, abortSignal, settleOptions).then((result) => {
-    noteCliUsage(result.stdout);
+    noteCliUsage(result.stdout, args, stdinText);
     return result;
   });
 }
@@ -5133,7 +5133,22 @@ export function cliUsageOf(stdout: string): Omit<CliUsage, "seen"> | null {
   return seen ? total : null;
 }
 
-function noteCliUsage(stdout: string): void {
+function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: string): void {
+  // LEX_MODEL_CALL_LOG=1: one line per client run (a model call may run the client several times),
+  // with the system file's size and digest, to see which run writes the cache again and why.
+  if (process.env.LEX_MODEL_CALL_LOG === "1") {
+    const run = cliUsageOf(stdout);
+    const turns = /"num_turns"\s*:\s*(\d+)/u.exec(stdout)?.[1];
+    const at = args.indexOf("--system-prompt-file");
+    let system: { systemChars: number; systemDigest: string } | null = null;
+    try {
+      const text = at >= 0 ? readFileSync(args[at + 1]!, "utf8") : "";
+      if (text) system = { systemChars: text.length, systemDigest: createHash("sha256").update(text).digest("hex").slice(0, 12) };
+    } catch {
+      system = null;
+    }
+    if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
+  }
   const meter = cliUsageScope.getStore();
   const usage = meter ? cliUsageOf(stdout) : null;
   if (!meter || !usage) return;

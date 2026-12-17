@@ -283,6 +283,7 @@ import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, sugg
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
+import { orderTurnDomains } from "./cited-domains.js";
 import { issueKey } from "./case-work.js";
 import { longDocumentRule } from "./long-document.js";
 import { CourtToolRuntime } from "./courts/court-tool-runtime.js";
@@ -3893,11 +3894,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       // With the documents naming the matter, a domain the question names only through an act map's
       // word ("rozprawa", "dowody" -> KPA, "protokół" -> KW) is no second matter (live test
       // 2026-11-27: a civil construction case listed administrative and petty-offence law).
-      const actMapOnly = (domain: { matched: string[] }) => domain.matched.length > 0 && domain.matched.every((phrase) => phrase.startsWith("mapa aktów:"));
-      const ownDomains = [
-        ...headingDomains,
-        ...questionDomains.filter((domain) => !headingDomains.some((other) => other.skill === domain.skill) && !(headingDomains.length && actMapOnly(domain)))
-      ];
+      const ownDomains = orderTurnDomains(this.registry, caseText, headingDomains, questionDomains);
       let domains: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> =
         ownDomains.length || request.auxiliaryText || !laterTurn(request.query)
           ? ownDomains

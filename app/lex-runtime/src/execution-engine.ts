@@ -2460,6 +2460,7 @@ export class LexExecutionEngine {
         : {})
     };
     emit("gate", "PROMPT_BUDGET", "OK", encodePromptBudget(promptBudget(systemPrompt)));
+    if (process.env.LEX_MODEL_CALL_LOG === "1") console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
 
     emit(
       "provider_start",
@@ -2970,6 +2971,7 @@ export class LexExecutionEngine {
     );
     // What the model got: the instructions after they were fitted to its window.
     emit("gate", "PROMPT_BUDGET", "OK", encodePromptBudget(promptBudget(systemPrompt)));
+    if (process.env.LEX_MODEL_CALL_LOG === "1") console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
     const mainMessages: LlmMessage[] = [
       ...(args.documentContext
         ? [{

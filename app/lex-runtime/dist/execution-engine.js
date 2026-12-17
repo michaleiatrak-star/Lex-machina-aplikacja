@@ -1426,6 +1426,8 @@ export class LexExecutionEngine {
                 : {})
         };
         emit("gate", "PROMPT_BUDGET", "OK", encodePromptBudget(promptBudget(systemPrompt)));
+        if (process.env.LEX_MODEL_CALL_LOG === "1")
+            console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
         emit("provider_start", args.provider, "OK", args.model);
         // The application's own answer (a question it asks without the model, e.g. for the material).
         const workflowMessages = [
@@ -1862,6 +1864,8 @@ export class LexExecutionEngine {
         emit("gate", "G39H_WORKFLOW_PREFLIGHT", "OK", `workflow=${workflowPlan.id};requiredFreshReads=${workflowPlan.requiredFreshResources.length};mode=model-selected-skills`);
         // What the model got: the instructions after they were fitted to its window.
         emit("gate", "PROMPT_BUDGET", "OK", encodePromptBudget(promptBudget(systemPrompt)));
+        if (process.env.LEX_MODEL_CALL_LOG === "1")
+            console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
         const mainMessages = [
             ...(args.documentContext
                 ? [{
