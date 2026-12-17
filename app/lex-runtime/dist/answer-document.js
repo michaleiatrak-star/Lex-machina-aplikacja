@@ -233,7 +233,12 @@ export function answerReportMarkup(answer) {
     return out.join("\n").replace(/\n{3,}/gu, "\n\n").trimEnd();
 }
 /** The answer's file markup: its letter when it holds one, else the analysis as a report. */
+/** The chat's links to the case's passages ("[[LEXDOCREF:docref_2]]"): not part of a file. */
+export function withoutDocumentCitationMarkers(text) {
+    return text.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
+}
 export function answerDocumentMarkup(answer) {
+    answer = withoutDocumentCitationMarkers(answer);
     const letter = answerLetterMarkup(answer);
     if (letter)
         return { markup: letter, letter: true };

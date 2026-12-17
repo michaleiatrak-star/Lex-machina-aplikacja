@@ -262,7 +262,13 @@ export function answerReportMarkup(answer: string): string | null {
 }
 
 /** The answer's file markup: its letter when it holds one, else the analysis as a report. */
+/** The chat's links to the case's passages ("[[LEXDOCREF:docref_2]]"): not part of a file. */
+export function withoutDocumentCitationMarkers(text: string): string {
+  return text.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
+}
+
 export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean } | null {
+  answer = withoutDocumentCitationMarkers(answer);
   const letter = answerLetterMarkup(answer);
   if (letter) return { markup: letter, letter: true };
   const report = answerReportMarkup(answer);

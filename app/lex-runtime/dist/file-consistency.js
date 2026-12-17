@@ -75,6 +75,7 @@ const describe = (text) => text.replace(/[*_`⬛]/gu, "").replace(/\s+/gu, " ").
 export function draftLines(text) {
     const working = WORKING_PART.exec(text);
     return stripVerificationMarkers(working ? text.slice(0, working.index) : text)
+        .replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
         .split("\n")
         .map((line) => ({ text: line, listItem: false }));
 }

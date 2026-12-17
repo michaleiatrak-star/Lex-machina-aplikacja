@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerLetterMarkup } from "../src/answer-document.js";
+import { answerDocumentMarkup, answerLetterMarkup } from "../src/answer-document.js";
 import { letterMarkupAst } from "../src/letter-markup.js";
 import { legalDocumentPlainText, validateLegalDocumentAst } from "../src/legal-document-ast.js";
 
@@ -86,5 +86,13 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(markup).toContain("@MIEJSCE_DATA: ⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.");
     // A pleading's court is the addressee.
     expect(markup).toContain("@ADRESAT:\nSąd Okręgowy w Katowicach\nX Wydział Pracy");
+  });
+
+  it("leaves the chat's links to the case's passages out of the file", () => {
+    const markup = answerDocumentMarkup(
+      "Sąd Okręgowy w Katowicach\nX Wydział Pracy\n\nPowód: Jan Kowalski\n\nPozwany: Adam Nowak\n\nPISMO PRZYGOTOWAWCZE POWODA\n\nPozwany przyznał doręczenie pisma [[LEXDOCREF:docref_2]] w odpowiedzi na pozew.\n\nJan Kowalski\n(podpis)"
+    )!;
+    expect(markup.markup).toContain("Pozwany przyznał doręczenie pisma w odpowiedzi na pozew.");
+    expect(markup.markup).not.toContain("LEXDOCREF");
   });
 });
