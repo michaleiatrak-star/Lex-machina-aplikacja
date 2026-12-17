@@ -410,6 +410,18 @@ export function processStepDone(
   return workflow?.markedDraftOnly === true;
 }
 
+/**
+ * The step's answer is presentable and its pleading block is the draft's next version, also when
+ * the step stays open over PEER-STOP: the reviewer's corrections (PEER-APPLY) are kept and the
+ * draft's file is made from them.
+ */
+export function processStepWroteDraft(
+  workflow: { result: "PASS" | "BLOCKED"; markedDraftOnly?: boolean; peerVerdict?: string } | undefined,
+  checkpoint: ProcessPleadingCheckpoint
+): boolean {
+  return processStepDone(workflow ? { result: workflow.result, ...(workflow.markedDraftOnly !== undefined ? { markedDraftOnly: workflow.markedDraftOnly } : {}) } : undefined, checkpoint);
+}
+
 /** The module names (file stems) each checkpoint reads: where a section of the skill text belongs. */
 export function checkpointModuleNames(): Map<string, ProcessPleadingCheckpoint> {
   const names = new Map<string, ProcessPleadingCheckpoint>();

@@ -374,6 +374,14 @@ export function processStepDone(workflow, checkpoint) {
     // pleading the skill prescribes instead of stopping the AUTO mode on a soft gate.
     return workflow?.markedDraftOnly === true;
 }
+/**
+ * The step's answer is presentable and its pleading block is the draft's next version, also when
+ * the step stays open over PEER-STOP: the reviewer's corrections (PEER-APPLY) are kept and the
+ * draft's file is made from them.
+ */
+export function processStepWroteDraft(workflow, checkpoint) {
+    return processStepDone(workflow ? { result: workflow.result, ...(workflow.markedDraftOnly !== undefined ? { markedDraftOnly: workflow.markedDraftOnly } : {}) } : undefined, checkpoint);
+}
 /** The module names (file stems) each checkpoint reads: where a section of the skill text belongs. */
 export function checkpointModuleNames() {
     const names = new Map();

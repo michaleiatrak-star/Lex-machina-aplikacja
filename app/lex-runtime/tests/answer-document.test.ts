@@ -84,5 +84,7 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
       "⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.\n\nSąd Okręgowy w Katowicach\nX Wydział Pracy\n\n**PISMO PRZYGOTOWAWCZE POWODA**\n\nPowód wnosi o oddalenie wniosku pozwanych i przeprowadzenie dowodu z dokumentów.\n\nJan Kowalski"
     )!;
     expect(markup).toContain("@MIEJSCE_DATA: ⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.");
+    // A pleading's court is the addressee.
+    expect(markup).toContain("@ADRESAT:\nSąd Okręgowy w Katowicach\nX Wydział Pracy");
   });
 });

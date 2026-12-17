@@ -1517,6 +1517,56 @@ describe(
         checkpoint: "CP-ATAK",
         draft: { source: "USER", text: "Pozew o zapłatę 20 000 zł (zmiana żądania)." }
       });
+
+      // A retelling that adds a date the stored pleading does not have: the file is made from the
+      // stored text mechanically instead of HTTP 422.
+      const letter = [
+        "⬛ [UZUPEŁNIJ: miejscowość], dnia 17 grudnia 2026 r.",
+        "",
+        "Sąd Rejonowy dla Krakowa-Śródmieścia",
+        "I Wydział Cywilny",
+        "ul. Przy Rondzie 7, 31-547 Kraków",
+        "",
+        "Sygn. akt: I C 1/26",
+        "",
+        "Powód: Jan Kowalski",
+        "",
+        "Pozwany: Adam Nowak",
+        "",
+        "PISMO PRZYGOTOWAWCZE POWODA",
+        "",
+        "Powód wnosi o zasądzenie 20 000 zł wraz z odsetkami od dnia 4 maja 2026 r.",
+        "",
+        "Jan Kowalski",
+        "(podpis)"
+      ].join("\n");
+      const now = await request(current.app).get(`/api/cases/${caseId}/workflow/process-pleading/draft`).set("Authorization", authorization).expect(200);
+      const lettered = await request(current.app)
+        .post(`/api/cases/${caseId}/workflow/process-pleading/draft`)
+        .set("Authorization", authorization)
+        .send({ text: letter, change: "MINOR", expectedRevision: now.body.draft.revision })
+        .expect(200);
+      expect(lettered.body.draft.latest.text).toBe(letter);
+      current.generate.mockImplementation(async () => ({
+        ast: {
+          schemaVersion: "1",
+          documentType: "pleading",
+          locale: "pl-PL",
+          styleProfile: "lex-classic-clean-v1",
+          blocks: [
+            { type: "paragraph", content: [{ type: "text", text: "Powód wnosi o zasądzenie 20 000 zł wraz z odsetkami od dnia 4 maja 2026 r. (por. wyrok SN z dnia 16 stycznia 2017 r.)." }] },
+            { type: "paragraph", content: [{ type: "text", text: "Jan Kowalski" }] }
+          ]
+        },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      }));
+      await request(current.app).post(`/api/cases/${caseId}/artifacts/generate`).set("Authorization", authorization).send(docBody).expect(201);
+      const filed = JSON.stringify(current.createReady.mock.calls.at(-1)?.[0].ast);
+      expect(filed).toContain("Powód wnosi o zasądzenie 20 000 zł wraz z odsetkami od dnia 4 maja 2026 r.");
+      expect(filed).not.toContain("16 stycznia 2017");
+      expect(filed).toContain("PROJEKT – NIE SKŁADAĆ");
       current.auth.close();
     });
 

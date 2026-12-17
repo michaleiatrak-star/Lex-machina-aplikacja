@@ -70,6 +70,7 @@ const META_HEADING =
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
 const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
 const ADDRESSEE = /^(?:do|adresat|odbiorca)\s*:\s*/iu;
+const COURT = /^(?:Sąd|Naczelny\s+Sąd|Wojewódzki\s+Sąd|Trybunał|Krajowa\s+Izba\s+Odwoławcza)(?![\p{L}])/u;
 const LIST_ITEM = /^(?:\d{1,3}[.)]|[-•–]|\*(?!\*))\s+\S/u;
 
 function plainLine(line: string): { text: string; heading: boolean } {
@@ -176,6 +177,10 @@ export function answerLetterMarkup(answer: string): string | null {
     if (ADDRESSEE.test(first!)) {
       const label = first!.replace(ADDRESSEE, "").trim();
       out.push("@ADRESAT:", ...(label ? [label] : []), ...rest, "");
+    } else if (COURT.test(first!)) {
+      // A pleading's court is its addressee, not its sender; the parties follow as parties.
+      out.push("@ADRESAT:", ...block, "");
+      sender = true;
     } else {
       out.push(sender ? "@STRONA:" : "@NADAWCA:", ...block, "");
       sender = true;

@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHECKPOINT_RESOURCES, evaluateCheckpointOutput, processStepDone, readAtOtherCheckpoint } from "../src/process-checkpoint-contract.js";
+import { CHECKPOINT_RESOURCES, evaluateCheckpointOutput, processStepDone, processStepWroteDraft, readAtOtherCheckpoint } from "../src/process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, createProcessPleadingState, acceptProcessPleadingStart } from "../src/process-pleading-state.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { completeProcessExecution, processCheckpointRegister, requireProcessExecutionPermit } from "../src/process-pleading-execution-gate.js";
@@ -86,6 +86,9 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     expect(processStepDone({ result: "BLOCKED", markedDraftOnly: true, peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(false);
     expect(processStepDone({ result: "PASS", peerVerdict: "PEER-UWAGI" }, "CP-PEER")).toBe(true);
     expect(processStepDone({ result: "PASS", peerVerdict: "PEER-STOP" }, "CP-AUDYT")).toBe(true);
+    // The reviewer's corrections are still the draft's next version.
+    expect(processStepWroteDraft({ result: "PASS", peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(true);
+    expect(processStepWroteDraft({ result: "BLOCKED", peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(false);
   });
 });
 

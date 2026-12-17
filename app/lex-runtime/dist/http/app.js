@@ -20,7 +20,7 @@ import { answerDocumentMarkup, answerValidationContext } from "../answer-documen
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
-import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, processStepDone } from "../process-checkpoint-contract.js";
+import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint } from "../process-pleading-state.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
 import { draftsCourtPleading } from "../routing-materials.js";
@@ -936,6 +936,8 @@ async function assertDocumentWorkflowFinalizationAllowed(options, args) {
         throw new Error("PROCESS_PLEADING_FINAL_REQUIRED");
     }
 }
+// CP-PEER kept open over the reviewer's PEER-STOP (W3.7): what the user can do next.
+const PEER_STOP_NOTICE = "⚠️ Niezależny recenzent zatrzymał pismo (PEER-STOP). Pismo pozostaje projektem (DRAFT): możesz pobrać plik roboczy z poprawkami recenzenta. Gdy uzupełnisz brakujące fakty albo usuniesz przyczynę zatrzymania, odpowiedz w czacie — recenzja zostanie powtórzona przed wersją do złożenia.";
 /**
  * Legal gate for chat: a trivial command without attachments is answered in
  * the conversational lane. The work mode's pinned workflow, the router, case
@@ -5910,6 +5912,20 @@ export function createLexHttpApp(options) {
                 aliases
             });
             if (pleadingSource) {
+                // The model's rendering differs from the stored pleading (a retelling: dates of rulings
+                // added, an attachment rewritten; live run 2026-12-17, DOCUMENT_FILE_CHECK_FAILED twice):
+                // the file is made from the stored text mechanically, as a letter of a chat answer is.
+                const rendered = draftLines(pleadingSource.text);
+                if (pleadingFidelity(pleadingSource.text, generated.ast) < PLEADING_FIDELITY_MIN ||
+                    compareFileWithDraft(rendered, astLines(generated.ast)).length) {
+                    const markup = answerDocumentMarkup(pleadingSource.text);
+                    const mechanical = markup?.letter ? letterMarkupAst(markup.markup, { documentType: "pleading", styleProfile: effectiveStyleProfile }) : null;
+                    if (mechanical && !compareFileWithDraft(rendered, astLines(mechanical)).length) {
+                        console.warn("PLEADING_FILE_MECHANICAL", `version=${pleadingSource.version}`);
+                        generated.ast = mechanical;
+                        generated.aliasesUsed = [];
+                    }
+                }
                 // The file must carry the stored text, not a retelling of it.
                 const fidelity = pleadingFidelity(pleadingSource.text, generated.ast);
                 if (fidelity < PLEADING_FIDELITY_MIN) {
@@ -8549,7 +8565,7 @@ export function createLexHttpApp(options) {
                                 ?.id ===
                                 "PROCESS_PLEADING_V1" &&
                             processStepDone(nodeResult.workflow, permit.checkpoint);
-                        if (commit) {
+                        if (commit || (citationsFresh && nodeResult.status === "DRAFT_PRESENTABLE" && nodeResult.workflow?.id === "PROCESS_PLEADING_V1" && processStepWroteDraft(nodeResult.workflow, permit.checkpoint))) {
                             const draftProblems = [];
                             pleadingDraftWritten = (await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, permit.checkpoint, permit.stage, nodeResult.answer ?? "", draftProblems)) ?? pleadingDraftWritten;
                             if (draftProblems.length)
@@ -9275,7 +9291,7 @@ export function createLexHttpApp(options) {
                 if (!stepSaveFailed &&
                     result.status === "DRAFT_PRESENTABLE" &&
                     result.workflow?.id === "PROCESS_PLEADING_V1" &&
-                    processStepDone(result.workflow, processContext.permit.checkpoint)) {
+                    processStepWroteDraft(result.workflow, processContext.permit.checkpoint)) {
                     const draftProblems = [];
                     pleadingDraftWritten =
                         (await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, processContext.permit.checkpoint, processContext.permit.stage, result.answer ?? "", draftProblems)) ?? pleadingDraftWritten;
@@ -9288,7 +9304,9 @@ export function createLexHttpApp(options) {
                     !processStepDone(result.workflow, processContext.permit.checkpoint) &&
                     result.waitingForUser !== true) {
                     const checkpoint = processContext.permit.checkpoint;
-                    result.answer = `${result.answer ?? ""}\n\n${checkpointBlockedNotice(checkpoint, blockedStepMissing(checkpoint, result.answer ?? ""))}`.trimStart();
+                    result.answer = `${result.answer ?? ""}\n\n${checkpoint === "CP-PEER" && result.workflow.peerVerdict === "PEER-STOP"
+                        ? PEER_STOP_NOTICE
+                        : checkpointBlockedNotice(checkpoint, blockedStepMissing(checkpoint, result.answer ?? ""))}`.trimStart();
                 }
                 if (pleadingReplyNote)
                     result.answer = `${pleadingReplyNote}\n\n${result.answer ?? ""}`.trimEnd();
