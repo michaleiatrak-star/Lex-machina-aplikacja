@@ -100,7 +100,7 @@ const NOT_THE_LETTER =
   /(?<![\p{L}])(?:nie\s+(?:pisz|przygotowuj|twórz|redaguj|sporządzaj)\s+(?:\p{L}+\s+)?pism\p{L}*|bez\s+(?:pisania\s+)?pism\p{L}*|tylko\s+(?:analiz\p{L}*|ocen\p{L}*|porównani\p{L}*|wyjaśnieni\p{L}*))(?![\p{L}])/iu;
 
 const OWN_TASK =
-  /^(?:proszę\s+)?(?:znajdź|wyszukaj|poszukaj|zbuduj|ułóż|oceń|przeanalizuj|porównaj|wyjaśnij|objaśnij|sprawdź|oblicz|policz|wypisz|streść|podsumuj|zestaw|przygotuj|napisz|sporządź|stwórz|zredaguj|opracuj)(?![\p{L}])/iu;
+  /^(?:proszę\s+)?(?:znajdź|wyszukaj|poszukaj|zbuduj|ułóż|oceń|przeanalizuj|porównaj|wyjaśnij|objaśnij|sprawdź|oblicz|policz|wypisz|streść|podsumuj|zestaw|przygotuj|napisz|sporządź|stwórz|zredaguj|opracuj|przeprowadź|zrób|wykonaj)(?![\p{L}])/iu;
 const DRAFT_VERB = /^(?:proszę\s+)?(?:przygotuj|napisz|sporządź|stwórz|zredaguj|opracuj)(?![\p{L}])/iu;
 // The pleading itself (a reply, a statement of claim, an appeal…), or its text.
 const PLEADING_OBJECT =
@@ -113,6 +113,7 @@ const PLEADING_OBJECT =
  */
 export function asksForOtherTask(message: string): boolean {
   const text = message.trim();
+  if (continuesPipeline(text) || STEP_REFERENCE.test(text)) return false;
   return OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text));
 }
 

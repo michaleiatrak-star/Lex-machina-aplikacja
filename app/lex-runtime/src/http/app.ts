@@ -11767,6 +11767,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (
         pleadingCase &&
         staysInProcess(turnMessage) &&
+        // A task of its own ("Przeprowadź analizę sądową…", "Zbuduj chronologię…") takes its own
+        // workflow, not the pleading's next step (live CLI test 2026-12-17).
+        !asksForOtherTask(turnMessage) &&
         options.caseAccessService &&
         options.processWorkflowStore &&
         options.registry.get("pisma-procesowe-v3")

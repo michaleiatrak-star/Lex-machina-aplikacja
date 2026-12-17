@@ -20,6 +20,9 @@ describe("a message beside the running pleading", () => {
     expect(asksForOtherTask("Zbuduj chronologię sprawy.")).toBe(true);
     expect(asksForOtherTask("Przygotuj replikę na obie odpowiedzi na pozew.")).toBe(false);
     expect(asksForOtherTask("Tak, kontynuuj.")).toBe(false);
+    expect(asksForOtherTask("Przeprowadź analizę sądową sprawy na podstawie dołączonych akt.")).toBe(true);
+    expect(asksForOtherTask("Wykonaj kolejny etap.")).toBe(false);
+    expect(asksForOtherTask("Przejdź dalej")).toBe(false);
   });
 
   it("drafting the pleading itself stays in the pipeline", () => {
