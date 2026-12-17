@@ -21,6 +21,11 @@ const FINISH =
   /(?<![\p{L}])(?:daj(?:cie)?\s+(?:mi\s+)?(?:gotow\p{L}*\s+)?(?:dokument|plik|pismo|docx)|(?:przygotuj|wygeneruj|zrób|zrob|napisz)\s+(?:od\s+razu|teraz|już|gotow\p{L}*)\s+(?:dokument|plik|pismo|docx|\.docx)|dokończ\p{L}*|do\s+końca|bez\s+(?:zatrzymywania|zatrzymań|przystanków|potwierdz\p{L}*|pytania|pytań)|resztę\s+(?:etapów\s+|kroków\s+)?(?:automatycznie|w\s+jednym|naraz|od\s+razu))(?![\p{L}])/iu;
 const ACCEPT =
   /^(?:a\)?|ad\s*a|tak|ok|okej|okay|dobrze|zgoda|jasne|akceptuj\p{L}*|zatwierdzam|potwierdzam|zatwierdź|trzymaj\s+to|ok\s+trzymaj\s+to)(?:[\s,.!:;—–-]+(?:tak|ok|akceptuj\p{L}*|zatwierdzam|potwierdzam|wczytaj\s+checklist\p{L}*(?:\s+i\s+rozpocznij)?|rozpocznij|zaczynaj|proszę|trzymaj\s+to))*[\s.!]*$/iu;
+// "Tak, przejdź do następnego etapu", "przejdź dalej", "kontynuuj": the step confirmed (live CLI test
+// 2026-12-17: the chat answered such a reply with "napisz „tak”, aby przejść dalej" and moved nothing).
+// A change asked for is checked before (CHANGE, REVISE).
+const MOVE_ON =
+  /^(?:(?:tak|ok|okej|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s,.!:;—–-]+(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)|kontynuuj\p{L}*|dalej)|(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)))(?:\s+(?:dalej|do\s+(?:następnego|kolejnego)\s+(?:etapu|kroku)|z\s+(?:pismem|pracą)|pismo|pracę))?[\s.!]*$/iu;
 // A reply that changes the result is not a confirmation ("nie", "popraw", "porzuć ścieżkę D");
 // with what to change (REVISE) it sends the step back with remarks.
 const REVISE = /(?<![\p{L}])(?:uwagi|popraw\p{L}*|zmie[nń]\p{L}*|modyfik\p{L}*|porzu\p{L}*|usuń|dodaj|uzupełnij\p{L}*)(?![\p{L}])/iu;
@@ -48,7 +53,7 @@ export function pleadingChatReply(message: string): PleadingChatReply | null {
   if (finish) return "FINISH";
   // The chat's button for option a) sends its whole text ("a) Akceptuję pismo jako DRAFT …").
   if (/^a\)\s/iu.test(text) && /(?<![\p{L}])(?:tak|akceptuj\p{L}*|zatwierdzam|potwierdzam)(?![\p{L}])/iu.test(text)) return "ACCEPT";
-  return ACCEPT.test(text) ? "ACCEPT" : null;
+  return ACCEPT.test(text) || MOVE_ON.test(text) ? "ACCEPT" : null;
 }
 
 export type PleadingChatReplyResult = {

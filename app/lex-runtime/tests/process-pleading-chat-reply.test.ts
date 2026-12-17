@@ -103,3 +103,14 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     expect(lastAssistantTurn("Użytkownik: x\n\nAsystent: raport\n\nUżytkownik: tak")).toBe("raport");
   });
 });
+
+describe("a confirmation in words moves the pending step (live CLI test 2026-12-17)", () => {
+  it("\"Tak, przejdź do następnego etapu\" and \"przejdź dalej\" confirm, a change asked for sends it back", async () => {
+    const { pleadingChatReply } = await import("../src/process-pleading-chat-reply.js");
+    expect(pleadingChatReply("Tak, przejdź do następnego etapu.")).toBe("ACCEPT");
+    expect(pleadingChatReply("przejdź dalej")).toBe("ACCEPT");
+    expect(pleadingChatReply("Tak, kontynuuj.")).toBe("ACCEPT");
+    expect(pleadingChatReply("Tak, przejdź dalej i dodaj świadka")).toBe("REVISE");
+    expect(pleadingChatReply("nie")).toBeNull();
+  });
+});
