@@ -1427,6 +1427,10 @@ const PRIMARY_DOMAIN_MODULES_BUDGET_CHARS = 40_000;
 export const PIPELINE_LETTER_STEPS: ReadonlySet<string> = new Set(["CP-W1", "CP-PRE-W2", "CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
 const COMPLEX_ROUND_SKILLS = new Set(["pisma-procesowe-v3", "analizator-umow-v1", "analiza-sadowa-v6"]);
 
+// A correcting round on a Claude account keeps the main call's tools defined (cache), not callable.
+const CORRECTING_ROUND_NO_TOOLS =
+  "Narzędzia są niedostępne w tej rundzie poprawczej: popraw odpowiedź na podstawie materiału, który już masz, i oznacz to, czego nie da się potwierdzić.";
+
 export class DocumentAliasRegistry {
   private readonly prefixes = new Map<string, string>();
 
@@ -5259,7 +5263,26 @@ export class SafeSessionExecutor implements SessionExecutor {
             // from the cache and checks the answer against the same material.
             leading: execution.modelPrompt.messages.filter(
               (message) => typeof message.content === "string" && /^\[(?:LEX_STAGE_MODULES|LOCAL_DOCUMENT_CONTEXT|LEX_CASE_FINDINGS)/u.test(message.content)
-            )
+            ),
+            // A Claude account with the native corpus: the round goes the main call's way (the same
+            // stable system text, corpus tools and Lex tools), so the account's Claude reads that
+            // prefix from its cache. Before, a source-check round wrote ~410k tokens again
+            // (2026-12-16). The tools stay defined but answer that this round only edits.
+            ...(nativeCorpus
+              ? {
+                  corpus: {
+                    accountCacheFrom: {
+                      systemPrompt: execution.modelPrompt.systemPrompt,
+                      systemPromptCachePrefix: execution.modelPrompt.systemPromptCachePrefix,
+                      messages: execution.modelPrompt.messages
+                    },
+                    nativeCorpus: { root: this.registry.root },
+                    tools: execution.modelPrompt.tools ?? [],
+                    runTools: async (calls: NormalizedToolCall[]) =>
+                      calls.map((call) => ({ tool_use_id: call.id, content: CORRECTING_ROUND_NO_TOOLS }))
+                  } satisfies Partial<ProviderStreamParams>
+                }
+              : {})
           }
         : null;
     // The correcting rounds of a turn share a budget measured on this model's own pace (a pleading
@@ -5321,6 +5344,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               // without tools; the round's own messages after it.
               systemPrompt: accountCache.systemPrompt,
               systemPromptCachePrefix: accountCache.systemPromptCachePrefix,
+              ...(accountCache.corpus ?? {}),
               messages: [
                 ...accountCache.leading,
                 { role: "user" as const, content: protectedQuery },

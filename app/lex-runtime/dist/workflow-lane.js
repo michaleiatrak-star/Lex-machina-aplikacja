@@ -58,6 +58,7 @@ export function declinesPleadingStart(message) {
 const STEP_REFERENCE = /(?<![\p{L}])(?:CP-[A-Z0-9]|etap\p{L}*|krok\p{L}*|odpowied\p{L}*\s+(?:do|na)\s+(?:CP-|etap|pyta)|przejdź\s+dalej|idź\s+dalej|kontynuuj\p{L}*|pytani\p{L}*\s+[A-F](?![\p{L}]))/iu;
 const LETTERED_ANSWER = /(?:^|[\n.;:]\s*|\s)(?:ad\s*)?[A-F][.):](?=\s)/gu;
 const CHANGE_ASKED = /(?<![\p{L}])(?:dodaj|usuń|popraw\p{L}*|zmie[nń]\p{L}*|uzupełni\p{L}*|skróć|rozszerz\p{L}*|wpisz|uwzględnij|pomiń|porzu\p{L}*|modyfik\p{L}*)/iu;
+const NOT_THE_LETTER = /(?<![\p{L}])(?:nie\s+(?:pisz|przygotowuj|twórz|redaguj|sporządzaj)\s+(?:\p{L}+\s+)?pism\p{L}*|bez\s+(?:pisania\s+)?pism\p{L}*|tylko\s+(?:analiz\p{L}*|ocen\p{L}*|porównani\p{L}*|wyjaśnieni\p{L}*))(?![\p{L}])/iu;
 /**
  * The message answers or moves the running pleading's step (any length: a long answer to the
  * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
@@ -69,6 +70,9 @@ export function answersPleadingStep(message) {
         return false;
     if (continuesPipeline(text) || STEP_REFERENCE.test(text) || (text.match(LETTERED_ANSWER)?.length ?? 0) >= 2)
         return true;
+    // "Nie pisz pisma, tylko analiza": a request of its own outside the letter (live CLI test 2026-12-16).
+    if (NOT_THE_LETTER.test(text))
+        return false;
     const ownQuestion = /\?\s*$/u.test(text) && text.length <= 300 && !asksToDraft(text) && !CHANGE_ASKED.test(text);
     return !ownQuestion;
 }
@@ -85,6 +89,7 @@ export const LANE_NOTICES = {
     workflowComplete: (name) => `Etap „${name}” w tej sprawie jest zakończony. Odpowiadam bez kolejnych kroków tego etapu; nowy rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią.`,
     caseRequired: (name) => `Etap „${name}” prowadzę tylko w jednej sprawie, a tej wiadomości nie powiązano z żadną (albo z kilkoma). Odpowiadam bez zapisywania postępu; aby pracować etapami, otwórz sprawę albo dołącz pliki z jednej sprawy.`,
     serviceUnavailable: (name) => `Uwaga: zapis postępu etapu „${name}” jest teraz niedostępny. Odpowiadam bez zapisywania postępu; spróbuj ponownie później albo uruchom aplikację ponownie.`,
+    withoutWorkflowState: "Uwaga: wybrana ścieżka pracy wymaga zapisanego stanu sprawy, którego w tej rozmowie nie ma (np. wiadomość bez otwartej sprawy). Odpowiadam w zwykłym trybie, bez zapisywania postępu; aby pracować etapami, otwórz sprawę i wyślij wiadomość ponownie.",
     contractModeSet: (label) => `Ustawiono tryb pracy z umową dla tej sprawy: „${label}” (rozpoznany z Twojej prośby). Inny tryb wybierzesz pod odpowiedzią — wiadomość zostanie wtedy wysłana ponownie.`
 };
 export const WORKFLOW_NAMES = {

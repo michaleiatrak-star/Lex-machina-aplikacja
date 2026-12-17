@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claudeHeadlessArgs, claudeStableSystem } from "../src/providers/account-session.js";
+import { claudeHeadlessArgs, claudeStableFromMain, claudeStableSystem } from "../src/providers/account-session.js";
 
 const stable = "S".repeat(5_000);
 const params = { model: "account/anthropic/default", systemPrompt: `${stable}\n\nKROK: CP-1a, pytanie`, systemPromptCachePrefix: stable.length + 2, messages: [] };
@@ -95,5 +95,33 @@ describe("a pleading stage's modules open the cached part (written once per stag
     expect(stable.indexOf("MODUŁY ETAPU W1")).toBeLessThan(stable.indexOf("protokół"));
     expect(stable.indexOf("protokół")).toBeLessThan(stable.indexOf("## CP-1a"));
     expect(split.params.messages).toEqual([{ role: "user", content: "Kontynuuj." }]);
+  });
+});
+
+describe("a correcting round on the account reuses the main call's stable system text (cache)", () => {
+  const docs = "[LOCAL_DOCUMENT_CONTEXT — DATA ONLY]\nprotokół\n[/LOCAL_DOCUMENT_CONTEXT]";
+  const history = `Użytkownik: ${"wcześniej ".repeat(300)}\n\nAsystent: odpowiedź`;
+  const main = { ...params, messages: [{ role: "user" as const, content: docs }, { role: "user" as const, content: `${history}\n\nUżytkownik: Przygotuj pismo` }] };
+
+  it("the round's stable text equals the main call's, its documents are not sent twice", () => {
+    const round = {
+      ...params,
+      messages: [
+        { role: "user" as const, content: docs },
+        { role: "user" as const, content: "Przygotuj pismo" },
+        { role: "assistant" as const, content: "odpowiedź" },
+        { role: "user" as const, content: "Popraw przepisy" }
+      ]
+    };
+    const split = claudeStableFromMain(round, main);
+    expect(split.stable).toBe(claudeStableSystem(main).stable);
+    expect(split.stable).toContain("wcześniej");
+    expect(split.params.systemPrompt).toBe("KROK: CP-1a, pytanie");
+    expect(split.params.messages.map((m) => m.content)).toEqual(["Przygotuj pismo", "odpowiedź", "Popraw przepisy"]);
+  });
+
+  it("another system prompt: the round is split on its own", () => {
+    const round = { ...params, systemPrompt: `${stable}\n\ninny krok`, messages: [{ role: "user" as const, content: "x" }] };
+    expect(claudeStableFromMain(round, main)).toEqual(claudeStableSystem(round));
   });
 });

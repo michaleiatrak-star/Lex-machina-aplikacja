@@ -114,6 +114,12 @@ export type ProviderStreamParams = {
    * `tools` are served over MCP. Other adapters ignore it.
    */
   nativeCorpus?: NativeCorpusAccess;
+  /**
+   * A correcting round on a Claude account: the main call's prompt. The round sends the same
+   * stable instructions and tools as the main call, so the account's Claude reads them from its
+   * cache instead of writing them again.
+   */
+  accountCacheFrom?: Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "messages">;
   // The account model's own web search outside the native corpus (ChatGPT, Grok): the same record.
   onWebUse?: AccountWebUse;
 };

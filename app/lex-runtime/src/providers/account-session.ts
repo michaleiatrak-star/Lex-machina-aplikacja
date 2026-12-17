@@ -3753,6 +3753,22 @@ export function claudeStableSystem(params: ProviderStreamParams): { stable: stri
     params: { ...params, systemPrompt: params.systemPrompt.slice(split).trimStart(), ...(leading.length ? { messages } : {}) }
   };
 }
+/**
+ * A correcting round: the main call's stable system text verbatim (the same cache entry), the
+ * round's own part of the instructions and its messages without those the stable text holds.
+ */
+export function claudeStableFromMain(
+  params: ProviderStreamParams,
+  main: NonNullable<ProviderStreamParams["accountCacheFrom"]>
+): { stable: string | undefined; params: ProviderStreamParams } {
+  const split = main.systemPromptCachePrefix ?? 0;
+  if (params.systemPrompt !== main.systemPrompt) return claudeStableSystem(params);
+  const stable = claudeStableSystem({ ...params, ...main }).stable;
+  if (!stable) return claudeStableSystem(params);
+  const inStable = new Set(main.messages.flatMap((message) => (typeof message.content === "string" && stable.includes(message.content) ? [message.content] : [])));
+  const messages = params.messages.filter((message) => !(message.role === "user" && typeof message.content === "string" && inStable.has(message.content)));
+  return { stable, params: { ...params, systemPrompt: params.systemPrompt.slice(split).trimStart(), messages } };
+}
 // The account model's web search (Settings > Wyszukiwarka internetowa, task 8.1): read at each run.
 let accountWebSearchSetting: () => boolean = () => false;
 export function configureAccountModelWebSearch(read: () => boolean): void {
@@ -5156,7 +5172,7 @@ async function streamAccountSessionText(
   const live = provider === "anthropic" ? liveTextSink(params.callbacks) : undefined;
   if (provider === "anthropic" && params.nativeCorpus && params.runTools) {
     const onToolCall = params.callbacks?.onToolCallStart;
-    const first = claudeStableSystem(params);
+    const first = params.accountCacheFrom ? claudeStableFromMain(params, params.accountCacheFrom) : claudeStableSystem(params);
     const nativeCorpus = params.nativeCorpus;
     const runTools = params.runTools;
     const runCorpus = (cached: ReturnType<typeof claudeStableSystem>) => manager.runClaudeWithCorpus({
