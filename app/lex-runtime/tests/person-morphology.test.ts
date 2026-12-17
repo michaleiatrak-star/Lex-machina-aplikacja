@@ -171,6 +171,13 @@ describe.skipIf(!python)("Morfeusz2 person morphology worker", () => {
     expect(mixed!.forms.GEN.text).toBe("Michała Wiatraka");
     // A feminine surname is not made masculine to fit the given name: left for review.
     expect(woman!.status).toBe("needs_review");
+    // The given name in another case than the surname's only reading (live run 2026-12-17:
+    // "Powód: Michałem Wiatrak").
+    const [instrumental, dative, plain] = await engine.analyze(["Michałem Wiatrak", "Michałowi Wiatrak", "Michał Wiatrak"]);
+    expect(instrumental).toMatchObject({ canonical: "Michał Wiatrak", status: "ok" });
+    expect(instrumental!.forms.INS.text).toBe("Michałem Wiatrakiem");
+    expect(dative).toMatchObject({ canonical: "Michał Wiatrak", status: "ok" });
+    expect(plain!.warnings).not.toContain("GIVEN_NAME_INFLECTED_SURNAME_NOT");
   });
 
   it("keeps an empty part of a hyphenated name instead of failing the batch", async () => {

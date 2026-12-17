@@ -1295,6 +1295,65 @@ export class LocalPrivateDocumentService {
         return record;
     }
     /** The case's shared key, to give chat the same symbols as the documents. */
+    // Cases whose stored person names were already re-read in this process (key version included).
+    personFormsRefreshed = new Set();
+    /**
+     * Person names a document stored before a morphology fix keep the reading of that time
+     * ("Michała Wiatrak" as the nominative: the chat wrote "Michałem Wiatrak" and "Michałę
+     * Wiatraka"). Once per case and process, each person the user has not confirmed (status other
+     * than "ok") is read again; when the reading now gives another nominative with status "ok",
+     * the case's shared key takes it. A name the user confirmed or corrected is never touched; a
+     * reading that would merge two persons (PRIVACY_KEY_CONFLICT) is left for the user.
+     */
+    async refreshPersonForms(args) {
+        const store = this.privacyVaultStore;
+        const morphology = this.personMorphology;
+        const memo = `${args.caseId}\u0000${args.keyVersion}`;
+        if (!morphology || !store?.sharedState || !store.withSharedVault || this.personFormsRefreshed.has(memo))
+            return [];
+        this.personFormsRefreshed.add(memo);
+        const state = await store.sharedState(args);
+        if (!state)
+            return [];
+        const stale = staleReadings(new PseudonymizationVault(state.snapshot));
+        if (!stale.length)
+            return [];
+        const readings = await morphology.analyze(stale.map((entry) => entry.entity.canonical));
+        const changes = stale.flatMap((entry, index) => {
+            const reading = readings[index];
+            return reading && reading.status === "ok" && !reading.number && reading.canonical !== entry.entity.canonical
+                ? [{ token: entry.token, reading }]
+                : [];
+        });
+        if (!changes.length)
+            return [];
+        const changed = [];
+        await store.withSharedVault(args, null, async (vault, members) => {
+            for (const change of changes) {
+                const current = vault.entity(change.token);
+                if (!current || current.status === "ok" || current.type === "organization")
+                    continue;
+                try {
+                    vault.setEntity(change.token, { ...change.reading, genderAlternatives: [], warnings: change.reading.warnings.filter((w) => w !== "GENDER_HEURISTIC") });
+                    changed.push(change.token);
+                }
+                catch (error) {
+                    if (!(error instanceof Error) || error.message !== "PRIVACY_KEY_CONFLICT")
+                        throw error;
+                }
+            }
+            // The documents open in this process restore from their own copy of the key.
+            if (changed.length) {
+                const snapshot = vault.snapshot();
+                for (const id of members) {
+                    const record = this.documents.get(id);
+                    if (record?.sharedKey)
+                        record.vault = new PseudonymizationVault(snapshot);
+                }
+            }
+        });
+        return changed;
+    }
     async sharedKeyState(args) {
         return (await this.privacyVaultStore?.sharedState?.(args)) ?? null;
     }
@@ -1664,4 +1723,18 @@ export class LocalPrivateDocumentService {
     forget(documentId) {
         return this.documents.delete(documentId);
     }
+}
+/** Persons of a key whose reading the user has not confirmed: single persons, not firms. */
+function staleReadings(vault) {
+    const seen = new Set();
+    const out = [];
+    for (const { token, kind } of vault.tokenSurfaceList()) {
+        if (kind !== "PERSON" || seen.has(token))
+            continue;
+        seen.add(token);
+        const entity = vault.entity(token);
+        if (entity && entity.status !== "ok" && entity.type !== "organization" && !entity.number)
+            out.push({ token, entity });
+    }
+    return out;
 }

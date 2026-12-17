@@ -11406,12 +11406,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           context,
           sharedCaseId,
           "ANALYZE",
-          (caseDataKey) =>
-            options.documentService!.sharedKeyState!({
+          async (caseDataKey) => {
+            // Names stored before a morphology fix are read again first (once per case).
+            await options.documentService!.refreshPersonForms?.({ caseId: sharedCaseId, caseDataKey, keyVersion: caseView.keyVersion })
+              .then((changed) => { if (changed.length) console.warn("PERSON_FORMS_REFRESHED", `case=${sharedCaseId}`, `count=${changed.length}`); })
+              .catch((error: unknown) => console.error("PERSON_FORMS_REFRESH_FAILED", error instanceof Error ? error.message : String(error)));
+            return await options.documentService!.sharedKeyState!({
               caseId: sharedCaseId,
               caseDataKey,
               keyVersion: caseView.keyVersion
-            })
+            });
+          }
         ) : null;
         if (shared && shared.members.size > 0) {
           request.privacySeed = shared.snapshot;

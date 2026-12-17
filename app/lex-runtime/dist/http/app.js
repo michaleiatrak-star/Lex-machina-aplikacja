@@ -7458,11 +7458,18 @@ export function createLexHttpApp(options) {
                 const sharedCaseId = attachmentCases[0];
                 const context = responseAuthContext(res);
                 const caseView = options.caseAccessService.openCase(context, sharedCaseId);
-                const shared = caseView.canReidentify ? await options.caseAccessService.withCaseDataKey(context, sharedCaseId, "ANALYZE", (caseDataKey) => options.documentService.sharedKeyState({
-                    caseId: sharedCaseId,
-                    caseDataKey,
-                    keyVersion: caseView.keyVersion
-                })) : null;
+                const shared = caseView.canReidentify ? await options.caseAccessService.withCaseDataKey(context, sharedCaseId, "ANALYZE", async (caseDataKey) => {
+                    // Names stored before a morphology fix are read again first (once per case).
+                    await options.documentService.refreshPersonForms?.({ caseId: sharedCaseId, caseDataKey, keyVersion: caseView.keyVersion })
+                        .then((changed) => { if (changed.length)
+                        console.warn("PERSON_FORMS_REFRESHED", `case=${sharedCaseId}`, `count=${changed.length}`); })
+                        .catch((error) => console.error("PERSON_FORMS_REFRESH_FAILED", error instanceof Error ? error.message : String(error)));
+                    return await options.documentService.sharedKeyState({
+                        caseId: sharedCaseId,
+                        caseDataKey,
+                        keyVersion: caseView.keyVersion
+                    });
+                }) : null;
                 if (shared && shared.members.size > 0) {
                     request.privacySeed = shared.snapshot;
                     sharedMembers = shared.members;

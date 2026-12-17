@@ -633,7 +633,15 @@ class PersonMorphology:
             )
         ):
             warnings.append("GIVEN_NAME_READ_AS_SURNAME")
-        if "GIVEN_NAME_READ_AS_SURNAME" in warnings and first_name is not None and not _mixed:
+        # "Michałem Wiatrak": the given name has a reading only in another case than the surname's
+        # nominative, so the best reading left it as an unknown word (no warning, the nominative
+        # "Michałem"; live run 2026-12-17: "Powód: Michałem Wiatrak").
+        given_unread = (
+            first_name is not None
+            and chosen[plans.index(first_name)] is None
+            and any(c.role == "given" and gender in c.genders and not c.lemma_id.startswith("pesel:") for c in first_name.candidates)
+        )
+        if ("GIVEN_NAME_READ_AS_SURNAME" in warnings or given_unread) and first_name is not None and not _mixed:
             # "Michała Wiatrak" (a pleading's own form): the given name inflected, the surname left
             # as written. Read as the given name's nominative with the rest unchanged, when that
             # reading is a given name of this gender and needs no warning (test CLI 2026-12-16).
