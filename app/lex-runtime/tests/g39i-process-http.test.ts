@@ -1571,6 +1571,68 @@ describe(
       current.auth.close();
     });
 
+    it("takes the draft as it is over the reviewer's PEER-STOP without running CP-PEER again (option a)", async () => {
+      const current = fixture();
+      const bootstrap = await request(current.app)
+        .post("/api/auth/bootstrap")
+        .send({ loginName: "owner", displayName: "Owner", password: "G39I draft strong password 2026" })
+        .expect(201);
+      const authorization = `Bearer ${String(bootstrap.body.sessionToken)}`;
+      const caseId = String(
+        (await request(current.app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Draft" }).expect(201)).body.caseId
+      );
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "AUTO" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      current.execute.mockImplementation(async (input) => {
+        const checkpoint = input.processWorkflowContext?.checkpoint ?? "";
+        const answer = ["CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"].includes(checkpoint)
+          ? [`Raport ${checkpoint}.`, "=== PISMO ===", `Sąd Rejonowy dla Krakowa. Pozew o zapłatę 10 000 zł. Wersja ${checkpoint}.`, "=== KONIEC PISMA ===", ...(checkpoint === "CP-PEER" ? ["RAPORT W3", "STATUS PISMA: do decyzji", "UWAGI REDAKCYJNE PRZED ZŁOŻENIEM", "REJESTR KROKÓW"] : [])].join("\n")
+          : `Raport ${checkpoint}.`;
+        return {
+          sessionId: "session-draft",
+          status: "DRAFT_PRESENTABLE",
+          provider: input.provider,
+          model: input.model,
+          primarySkill: input.primarySkill,
+          answer,
+          finalization: "PASS",
+          blockedReferences: [],
+          verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+          evidence: [],
+          audit: { result: "PASS", eventCount: 1, closed: true },
+          workflow: { id: "PROCESS_PLEADING_V1", result: "PASS", requiredResources: [], missingResources: [], ...(checkpoint === "CP-PEER" ? { peerVerdict: "PEER-STOP" } : {}) }
+        };
+      });
+      const body = { query: "Przygotuj pismo procesowe w trybie automatycznym.", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK", knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 } };
+      let peerWritten = false;
+      for (let round = 0; round < 8 && !peerWritten; round += 1) {
+        const response = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(body).expect(200);
+        peerWritten = response.body.processWorkflow?.draftWritten?.checkpoint === "CP-PEER";
+      }
+      expect(peerWritten).toBe(true);
+      const state = await request(current.app).get(`/api/cases/${caseId}/workflow/process-pleading`).set("Authorization", authorization).expect(200);
+      expect(state.body.state).toMatchObject({ stage: "W3", pendingCheckpoint: null, documentStatus: "DRAFT" });
+      expect(state.body.state.checkpoints["CP-PEER"]).toBe("OPEN");
+
+      current.execute.mockClear();
+      const accepted = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send({
+          ...body,
+          query:
+            "Przygotuj pismo procesowe w trybie automatycznym.\n\nAsystent: Recenzent zatrzymał pismo (PEER-STOP). a) Akceptuję pismo jako DRAFT; b) podam fakty." +
+            "\n\nUżytkownik: a) Akceptuję pismo jako DRAFT. Fakty, których nie podałem (zarządzenie sądu, karty akt, miejscowość, prawomocność postanowienia, świadek pozwanych), " +
+            "zostaw w piśmie jako wyraźnie oznaczone miejsca do uzupełnienia. Przygotuj plik .docx z oznaczeniem PROJEKT, bez ponownej recenzji i bez kolejnych etapów."
+        })
+        .expect(200);
+      expect(current.execute).not.toHaveBeenCalled();
+      expect(accepted.body.answer).toContain("Projekt pisma przyjęty jako DRAFT");
+      expect(accepted.body.processWorkflow).toMatchObject({ stage: "W3", documentStatus: "DRAFT", draftWritten: { checkpoint: "CP-PEER" } });
+      expect(accepted.body.processWorkflow.checkpoints["CP-PEER"]).toBe("OPEN");
+      current.auth.close();
+    });
+
     it("collects what each gate established by stages and gives it to the later steps (long documents)", async () => {
       const current = fixture();
       const bootstrap = await request(current.app)

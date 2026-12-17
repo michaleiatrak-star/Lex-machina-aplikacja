@@ -18,8 +18,21 @@ const REFUSAL_WITH_REASON = /^nie(?![\p{L}])[\s,.:;—–-]+\p{L}[^]*\p{L}{3}/iu
 export function bareRefusal(message) {
     return /^nie(?![\p{L}])[\s.!]*$/iu.test(message.trim());
 }
+// "a) Akceptuję pismo jako DRAFT …", "przyjmuję projekt jako szkic": the draft taken as it is. Over a
+// reviewer's PEER-STOP the review is not run again for it (live CLI test 2026-12-17: the 330-character
+// option a) went unrecognised and CP-PEER ran again, 878 s).
+const DRAFT_ACCEPTED = /(?<![\p{L}])(?:akceptuj\p{L}*|przyjmuj\p{L}*|zatwierdzam|biorę)\s+(?:(?:to|ten|tę|projekt|pismo|wersj\p{L}*|obecn\p{L}*|bieżąc\p{L}*)\s+){0,3}jako\s+(?:DRAFT|projekt\p{L}*|szkic\p{L}*|wersj\p{L}*\s+robocz\p{L}*)(?![\p{L}])/iu;
+const OPTION_A_LIMIT = 2_000;
+export function acceptsDraftAsIs(message) {
+    const text = message.trim();
+    return text.length <= OPTION_A_LIMIT && DRAFT_ACCEPTED.test(text) && !/\?\s*$/u.test(text);
+}
 export function pleadingChatReply(message) {
     const text = message.trim();
+    // The chat's button for option a) sends its whole text, which may be long and name what stays
+    // open ("faktów, których nie podałem"): an acceptance, not a change.
+    if (text.length <= OPTION_A_LIMIT && /^a\)\s/iu.test(text) && /(?<![\p{L}])(?:tak|akceptuj\p{L}*|zatwierdzam|potwierdzam)(?![\p{L}])/iu.test(text))
+        return "ACCEPT";
     if (!text || text.length > 300)
         return null;
     if (CHOICE.test(text) || REFUSAL_WITH_REASON.test(text))
@@ -32,9 +45,6 @@ export function pleadingChatReply(message) {
         return null;
     if (finish)
         return "FINISH";
-    // The chat's button for option a) sends its whole text ("a) Akceptuję pismo jako DRAFT …").
-    if (/^a\)\s/iu.test(text) && /(?<![\p{L}])(?:tak|akceptuj\p{L}*|zatwierdzam|potwierdzam)(?![\p{L}])/iu.test(text))
-        return "ACCEPT";
     return ACCEPT.test(text) || MOVE_ON.test(text) ? "ACCEPT" : null;
 }
 // pisma-procesowe-v3 §7.2: a change of facts after the draft runs the attack on the draft and W3

@@ -54,7 +54,7 @@ import { saveToDownloads, saveToPath } from "../download-save.js";
 import fs from "node:fs";
 import { LexSkillRegistry } from "../registry.js";
 import { latestUserTurn } from "../execution-engine.js";
-import { applyPleadingChatReply, bareRefusal, lastAssistantTurn, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
+import { acceptsDraftAsIs, applyPleadingChatReply, bareRefusal, lastAssistantTurn, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
 import { threadUserText } from "../skill-selection.js";
 import {
   appendDraftVersion,
@@ -930,6 +930,46 @@ export function emptyAnswerResponse(request: SessionExecutionRequest, notices: r
     verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
     evidence: [],
     audit: { result: "PASS", eventCount: 0, closed: true }
+  };
+}
+
+/**
+ * The pleading's draft accepted as it is over the reviewer's PEER-STOP ("a) Akceptuję pismo jako
+ * DRAFT …"): the answer and the draft's file, no model turn (before: CP-PEER ran again, 878 s).
+ */
+export function draftAcceptedResponse(
+  request: SessionExecutionRequest,
+  accepted: { caseId: string; state: ProcessPleadingState; version: number },
+  notices: readonly string[]
+): SessionExecutionResponse {
+  const { state } = accepted;
+  const answer =
+    `Projekt pisma przyjęty jako DRAFT (wersja ${accepted.version}). Niezależnej recenzji nie uruchamiam ponownie: ` +
+    "recenzent zatrzymał pismo (PEER-STOP), więc plik ma oznaczenie „PROJEKT – NIE SKŁADAĆ”. Pobierz go przyciskiem pliku pod tą odpowiedzią. " +
+    "Miejsca oznaczone ⬛ uzupełnij przed złożeniem. Gdy podasz brakujące fakty w czacie, recenzja zostanie powtórzona przed wersją do złożenia.";
+  return {
+    sessionId: `draft-accepted-${randomUUID()}`,
+    status: "DRAFT_PRESENTABLE",
+    provider: request.provider,
+    model: request.model,
+    primarySkill: request.primarySkill,
+    answer: withNotices(answer, notices),
+    ...(notices.length ? { workflowNotices: [...notices] } : {}),
+    finalization: "DEGRADED",
+    blockedReferences: [],
+    verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+    evidence: [],
+    audit: { result: "PASS", eventCount: 0, closed: true },
+    processWorkflow: {
+      caseId: accepted.caseId,
+      draftWritten: { version: accepted.version, checkpoint: "CP-PEER" },
+      mode: state.mode,
+      revision: state.revision,
+      stage: state.stage,
+      documentStatus: state.documentStatus,
+      pendingCheckpoint: state.pendingCheckpoint,
+      checkpoints: { ...state.checkpoints }
+    }
   };
 }
 
@@ -10567,6 +10607,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
   };
 
   // The pleading text kept between the pipeline's stages: what the next step works on.
+  // The newest version of the pleading, once CP-PEER wrote one (the reviewed draft), or null.
+  async function reviewedDraftVersion(actor: AuthenticatedContext, caseId: string, keyVersion: number): Promise<number | null> {
+    const store = options.processWorkflowStore;
+    if (!store?.getProcessPleadingDraft || !options.caseAccessService) return null;
+    const draft = await options.caseAccessService.withCaseDataKey(actor, caseId, "READ", (caseDataKey) =>
+      store.getProcessPleadingDraft!({ caseId, caseDataKey, keyVersion })
+    );
+    if (!draft?.versions.some((version) => version.checkpoint === "CP-PEER")) return null;
+    return latestDraftVersion(draft)?.version ?? null;
+  }
+
   async function pleadingDraftContext(
     actor: AuthenticatedContext,
     caseId: string,
@@ -11894,6 +11945,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // What the user's chat reply did to the pleading pipeline (accepted start, confirmed step, AUTO).
       let pleadingReplyNote: string | null = null;
       let pleadingDraftWritten: { version: number; checkpoint: ProcessPleadingCheckpoint } | null = null;
+      let draftAccepted: { caseId: string; state: ProcessPleadingState; version: number } | null = null;
       // A case workflow's order does not stop the message (workflow-lane.ts): what the server did
       // instead goes at the head of the answer, and the general way of the turn is recorded.
       let workflowLane: WorkflowLane | null = null;
@@ -12128,6 +12180,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (!state) {
           toGeneralLane({ workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_STATE_REQUIRED" }, LANE_NOTICES.pleadingNotRequested);
           break pleadingLane;
+        }
+        // The draft accepted as it is over the reviewer's PEER-STOP (CP-PEER kept open): its file, no step run again.
+        if (state.stage === "W3" && !state.pendingCheckpoint && state.checkpoints["CP-PEER"] === "OPEN" && acceptsDraftAsIs(laneTurnText)) {
+          const version = await reviewedDraftVersion(actor, processCaseId, caseView.keyVersion);
+          if (version !== null) {
+            draftAccepted = { caseId: processCaseId, state, version };
+            break pleadingLane;
+          }
         }
         // "b" / "nie" to the start: refused as before (the chat says the pleading is not started).
         if (state.stage === "CG_ACCEPTANCE" && !declinesPleadingStart(laneTurnText)) {
@@ -13301,6 +13361,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // A workflow skill chosen for a turn that has none of its state (the engine's state binding,
       // "Persisted … context is required"): the message is answered the general way with a note
       // (before: HTTP 422). The engine refuses before any model call, so nothing is lost.
+      if (draftAccepted) {
+        console.error("PLEADING_DRAFT_ACCEPTED", draftAccepted.caseId, draftAccepted.version);
+        res.json(draftAcceptedResponse(request, draftAccepted, workflowNotices));
+        return;
+      }
       let executed: SessionExecutionResponse;
       try {
         executed = await options.sessionExecutor.execute(request);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPleadingChatReply, lastAssistantTurn, pleadingChatReply, reopensDraft, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../src/process-pleading-chat-reply.js";
+import { acceptsDraftAsIs, applyPleadingChatReply, lastAssistantTurn, pleadingChatReply, reopensDraft, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../src/process-pleading-chat-reply.js";
 import { acceptProcessPleadingStart, confirmProcessCheckpoint, createProcessPleadingState, markProcessCheckpointReady, nextRequiredProcessCheckpoint } from "../src/process-pleading-state.js";
 
 const CASE = `case_${"a".repeat(32)}`;
@@ -10,6 +10,16 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     for (const text of ["ok trzymaj to i daj mi dokument", "daj mi gotowy plik", "przygotuj od razu pismo", "wygeneruj teraz plik", "dokończ bez zatrzymywania", "resztę etapów automatycznie"]) expect(pleadingChatReply(text), text).toBe("FINISH");
     for (const text of ["popraw ścieżkę B", "porzuć ścieżkę D", "tak, ale dodaj zarzut przedawnienia", "modyfikuj: bez wątku D", "Modyfikuj: porzuć ścieżkę E", "Uwagi: brak zarzutu przedawnienia"]) expect(pleadingChatReply(text), text).toBe("REVISE");
     for (const text of ["nie", "Jaki jest termin na zażalenie?", "czy dodać zarzut przedawnienia?", "zatrzymaj", "Przygotuj pismo procesowe w tej sprawie.", "kontynuuj", "dalej"]) expect(pleadingChatReply(text), text).toBeNull();
+  });
+
+  it("długa opcja a) z przycisku to akceptacja, także gdy wymienia, czego użytkownik nie podał", () => {
+    const optionA =
+      "a) Akceptuję pismo jako DRAFT. Fakty, których nie podałem (zarządzenie sądu, pozwany 4, miejscowość, karty akt, data pisma 1b, prawomocność postanowienia z 14.10.2026, część VIII, świadek pozwanych), zostaw w piśmie jako wyraźnie oznaczone miejsca do uzupełnienia. Przygotuj plik .docx z oznaczeniem PROJEKT, bez kolejnych etapów.";
+    expect(optionA.length).toBeGreaterThan(300);
+    expect(pleadingChatReply(optionA)).toBe("ACCEPT");
+    expect(acceptsDraftAsIs(optionA)).toBe(true);
+    for (const text of ["Przyjmuję projekt jako szkic.", "akceptuję to pismo jako wersję roboczą"]) expect(acceptsDraftAsIs(text), text).toBe(true);
+    for (const text of ["Czy mogę zaakceptować pismo jako DRAFT?", "Przygotuj pismo procesowe.", "tak", "b) podam fakty"]) expect(acceptsDraftAsIs(text), text).toBe(false);
   });
 
   it("„a” akceptuje start, „tak” potwierdza etap, „daj mi dokument” potwierdza etap bez pomijania reszty (ZAKAZ-CP, ZAKAZ-12)", () => {
