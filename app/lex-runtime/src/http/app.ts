@@ -1750,6 +1750,12 @@ async function assertDocumentWorkflowFinalizationAllowed(
   }
 }
 
+/** "LexMachina-pismo" -> "LexMachina-pismo.docx": a file without its format's extension could not be downloaded. */
+export function withFileExtension(filename: string, format: unknown): string {
+  const ext = format === "odt" ? "odt" : "docx";
+  return /\.(?:docx|odt)$/iu.test(filename) ? filename : `${filename}.${ext}`;
+}
+
 // CP-PEER kept open over the reviewer's PEER-STOP (W3.7): what the user can do next.
 const PEER_STOP_NOTICE =
   "⚠️ Niezależny recenzent zatrzymał pismo (PEER-STOP). Pismo pozostaje projektem (DRAFT): możesz pobrać plik roboczy z poprawkami recenzenta. Gdy uzupełnisz brakujące fakty albo usuniesz przyczynę zatrzymania, odpowiedz w czacie — recenzja zostanie powtórzona przed wersją do złożenia.";
@@ -8847,7 +8853,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               validationContext: stored.validationContext,
               ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
               letterhead,
-              ...(typeof req.body?.filename === "string" ? { filename: req.body.filename } : {})
+              ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
             })
           );
           res.status(201).json({
@@ -9249,7 +9255,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 createdByUserId: context.user.userId,
                 caseDataKey,
                 keyVersion: target.caseKeyVersion,
-                ...(typeof req.body?.filename === "string" ? { filename: req.body.filename } : {})
+                ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
               });
             });
             // The file with the data is downloaded once, by a ticket (CLEAR_PII, as after /finalize).
