@@ -1563,7 +1563,7 @@ describe(
         validationContext: {}
       }));
       await request(current.app).post(`/api/cases/${caseId}/artifacts/generate`).set("Authorization", authorization).send({ ...docBody, filename: "LexMachina-pismo-procesowe-szkic" }).expect(201);
-      expect(current.createReady.mock.calls.at(-1)?.[0].filename).toBe("LexMachina-pismo-procesowe-szkic.docx");
+      expect((current.createReady.mock.calls.at(-1)?.[0] as { filename?: string } | undefined)?.filename).toBe("LexMachina-pismo-procesowe-szkic.docx");
       const filed = JSON.stringify(current.createReady.mock.calls.at(-1)?.[0].ast);
       expect(filed).toContain("Powód wnosi o zasądzenie 20 000 zł wraz z odsetkami od dnia 4 maja 2026 r.");
       expect(filed).not.toContain("16 stycznia 2017");
