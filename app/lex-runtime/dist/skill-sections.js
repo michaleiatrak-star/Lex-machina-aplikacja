@@ -27,6 +27,9 @@ export const APP_COMPONENTS = {
     TRYB: "tryb LAIK/PRAWNIK ustala aplikacja (podany w instrukcji); nie wykrywaj go ponownie",
     "WIDGET-HOST": "widgety: narzędzie show_widget aplikacji (renderowanie w izolowanej ramce)",
     "REJESTR-MODULOW": "rejestr modułów dziedziny: moduły aktów wskazanych w sprawie wczytuje aplikacja (MAPA-AKTOW), pozostałe czytasz narzędziem korpusu; poniżej indeks nazw",
+    // Temporary router entry (until 2027-01-18): the corpus of the application carries the second part of
+    // the Polish package; the section stays whole (inactive) when the registry lacks it.
+    "PAKIET-PL2": "obecność skilla prawo-polskie-moduly-v1 sprawdziła aplikacja: pakiet jest w korpusie, ostrzeżenie zbędne",
     // Not a procedure: the file's change history, kept in the file for the audit.
     HISTORIA: "historia zmian pliku (metadane audytu)"
 };

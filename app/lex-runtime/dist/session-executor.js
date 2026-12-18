@@ -2919,7 +2919,10 @@ export class SafeSessionExecutor {
         const inactiveComponents = new Set([
             ...(appendsDisclaimer ? [] : ["DISCLAIMER"]),
             // show_widget (with template data) exists for every model except a local one.
-            ...(request.model.startsWith("local/") ? ["WIDGET-DANE", "WIDGET-HOST"] : [])
+            ...(request.model.startsWith("local/") ? ["WIDGET-DANE", "WIDGET-HOST"] : []),
+            // Router entry PAKIET-PL2: without prawo-polskie-moduly-v1 in the corpus the model gets the
+            // section whole and shows the warning with the instructions.
+            ...(this.registry.get("prawo-polskie-moduly-v1") ? [] : ["PAKIET-PL2"])
         ]);
         // Stages of the skill reached in this thread (sections marked lex:wczytaj-gdy).
         const stages = reachedStages(request.query);
