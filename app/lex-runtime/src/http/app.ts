@@ -98,6 +98,7 @@ function pleadingDraftNotice(checkpoint: string, problems: readonly string[]): s
 // A message that only moves a document pipeline on (its subject is earlier in the thread).
 const PIPELINE_CONTINUATION =
   /(?<![\p{L}])(?:kontynuuj\p{L}*|dalej|następn\p{L}*\s+etap|kolejn\p{L}*\s+etap|zatwierdzam|akceptuj\p{L}*|potwierdzam|popraw\p{L}*|uzupełnij\p{L}*|pipeline\p{L}*|checkpoint\p{L}*)(?![\p{L}])/iu;
+import { lostAnchors, lostAnchorsNotice } from "../draft-regression.js";
 import {
   DynamicModelCatalog,
   type ModelDescriptor
@@ -10704,7 +10705,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     checkpoint: ProcessPleadingCheckpoint,
     stage: ProcessPleadingStage,
     answer: string,
-    problems: string[] = []
+    problems: string[] = [],
+    notices: string[] = []
   ): Promise<{ version: number; checkpoint: ProcessPleadingCheckpoint } | null> {
     const store = options.processWorkflowStore;
     if (!store?.getProcessPleadingDraft || !store.saveProcessPleadingDraft || !options.caseAccessService) return null;
@@ -10719,7 +10721,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (step?.kind === "PROBLEM") problems.push(step.problem);
         if (step?.kind === "PARTIAL") problems.push(`pismo niedokończone po ${PLEADING_CONTINUATIONS_MAX} rundach dalszego ciągu: nowa wersja nie została zapisana`);
         const text = step?.kind === "FULL" ? step.text : null;
+        const previous = latestDraftVersion(next);
         if (text) next = appendDraftVersion(next, { text, source: "PIPELINE", stage, checkpoint });
+        // RT-5: what the new version lost against the previous one is said with it.
+        const written = latestDraftVersion(next);
+        if (previous && written && written.version > previous.version) {
+          const lost = lostAnchors(previous.text, written.text);
+          if (lost.length) notices.push(lostAnchorsNotice(written.version, lost));
+        }
         // Every passed step keeps what it established for the later stages (fact map, evidence
         // matrix, anomalies, verification), apart from the pleading text itself.
         next = withCheckpointFinding(next, checkpoint, stage, answer);
@@ -13217,6 +13226,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   processStepDone(nodeResult.workflow, permit.checkpoint);
                 if (commit || (citationsFresh && nodeResult.status === "DRAFT_PRESENTABLE" && nodeResult.workflow?.id === "PROCESS_PLEADING_V1" && processStepWroteDraft(nodeResult.workflow, permit.checkpoint))) {
                   const draftProblems: string[] = [];
+                  const draftNotices: string[] = [];
                   pleadingDraftWritten = (await recordPleadingStep(
                     actor,
                     processContext!.caseId,
@@ -13224,9 +13234,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     permit.checkpoint,
                     permit.stage,
                     nodeResult.answer ?? "",
-                    draftProblems
+                    draftProblems,
+                    draftNotices
                   )) ?? pleadingDraftWritten;
                   if (draftProblems.length) nodeResult.answer = `${nodeResult.answer ?? ""}\n\n${pleadingDraftNotice(permit.checkpoint, draftProblems)}`;
+                  for (const notice of draftNotices) nodeResult.answer = `${nodeResult.answer ?? ""}\n\n${notice}`;
                 }
                 return {
                   result:
@@ -14260,6 +14272,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           processStepWroteDraft(result.workflow, processContext.permit.checkpoint)
         ) {
           const draftProblems: string[] = [];
+          const draftNotices: string[] = [];
           pleadingDraftWritten =
             (await recordPleadingStep(
               actor,
@@ -14268,9 +14281,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               processContext.permit.checkpoint,
               processContext.permit.stage,
               result.answer ?? "",
-              draftProblems
+              draftProblems,
+              draftNotices
             )) ?? pleadingDraftWritten;
           if (draftProblems.length) result.answer = `${result.answer ?? ""}\n\n${pleadingDraftNotice(processContext.permit.checkpoint, draftProblems)}`;
+          for (const notice of draftNotices) result.answer = `${result.answer ?? ""}\n\n${notice}`;
         }
 
         // The step stayed open (the contract after its correction rounds): the user is told what is missing.
