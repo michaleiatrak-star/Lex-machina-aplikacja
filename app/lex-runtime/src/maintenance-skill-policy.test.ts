@@ -1,3 +1,4 @@
+import { CURRENT_APPLICATION_VERSION } from "./update-discovery.js";
 import {
   createHash
 } from "node:crypto";
@@ -21,6 +22,12 @@ import type {
   UpdateDiscoveryResult
 } from "./update-discovery.js";
 
+// The fixture's releases follow the application's own version (it stood at 0.2.60 for 0.2.61-0.2.69).
+const CURRENT = CURRENT_APPLICATION_VERSION;
+const nextPatch = (version: string, by: number) => version.replace(/\d+$/u, (patch) => String(Number(patch) + by));
+const NEXT = nextPatch(CURRENT, 1);
+const AFTER = nextPatch(CURRENT, 2);
+
 function sha256(
   bytes: Uint8Array
 ): string {
@@ -34,11 +41,11 @@ function discoveryResult(
   signatureBytes: Uint8Array
 ): UpdateDiscoveryResult {
   return {
-    currentVersion: "0.2.60",
+    currentVersion: CURRENT,
     status: "AVAILABLE",
     checkedAt:
       "2026-09-18T09:00:00.000Z",
-    latestVersion: "0.2.61",
+    latestVersion: NEXT,
     skillsBundle: {
       name:
         "LexMachina-Skills-0.2.4.zip",
@@ -87,7 +94,7 @@ function verifiedIndex(args?: {
         "LEX_MACHINA_SKILLS_INDEX",
       version:
         args?.version ??
-        "0.2.61",
+        NEXT,
       bundle: {
         filename:
           "LexMachina-Skills-0.2.4.zip",
@@ -98,7 +105,7 @@ function verifiedIndex(args?: {
       compatibility: {
         minAppVersion:
           args?.minAppVersion ??
-          "0.2.60",
+          CURRENT,
         ...(args?.maxAppVersion
           ? {
               maxAppVersion:
@@ -307,7 +314,7 @@ describe(
         } = service(
           verifiedIndex({
             version:
-              "0.2.62"
+              AFTER
           })
         );
 

@@ -1,6 +1,12 @@
+import { CURRENT_APPLICATION_VERSION } from "./update-discovery.js";
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { MaintenanceService } from "./maintenance-service.js";
+// The fixture's releases follow the application's own version (it stood at 0.2.60 for 0.2.61-0.2.69).
+const CURRENT = CURRENT_APPLICATION_VERSION;
+const nextPatch = (version, by) => version.replace(/\d+$/u, (patch) => String(Number(patch) + by));
+const NEXT = nextPatch(CURRENT, 1);
+const AFTER = nextPatch(CURRENT, 2);
 function sha256(bytes) {
     return createHash("sha256")
         .update(bytes)
@@ -8,10 +14,10 @@ function sha256(bytes) {
 }
 function discoveryResult(indexBytes, signatureBytes) {
     return {
-        currentVersion: "0.2.60",
+        currentVersion: CURRENT,
         status: "AVAILABLE",
         checkedAt: "2026-09-18T09:00:00.000Z",
-        latestVersion: "0.2.61",
+        latestVersion: NEXT,
         skillsBundle: {
             name: "LexMachina-Skills-0.2.4.zip",
             url: "https://github.com/michaleiatrak-star/Lex-Machina/releases/download/v0.2.4/LexMachina-Skills-0.2.4.zip",
@@ -40,7 +46,7 @@ function verifiedIndex(args) {
             schemaVersion: 1,
             kind: "LEX_MACHINA_SKILLS_INDEX",
             version: args?.version ??
-                "0.2.61",
+                NEXT,
             bundle: {
                 filename: "LexMachina-Skills-0.2.4.zip",
                 sha256: "a".repeat(64),
@@ -48,7 +54,7 @@ function verifiedIndex(args) {
             },
             compatibility: {
                 minAppVersion: args?.minAppVersion ??
-                    "0.2.60",
+                    CURRENT,
                 ...(args?.maxAppVersion
                     ? {
                         maxAppVersion: args.maxAppVersion
@@ -139,7 +145,7 @@ describe("signed skill update compatibility policy", () => {
     });
     it("rejects a signed index whose release version does not match the discovered release before downloading the ZIP", async () => {
         const { maintenance, bundleFetch } = service(verifiedIndex({
-            version: "0.2.62"
+            version: AFTER
         }));
         await expect(maintenance
             .applySkillUpdate()).rejects.toThrow("SKILL_UPDATE_INDEX_RELEASE_VERSION_MISMATCH");
