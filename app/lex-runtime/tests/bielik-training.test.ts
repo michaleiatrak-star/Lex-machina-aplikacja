@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { actName, adapterCatalog, adapterStamp, applyTrainingLine, CORE_ACT, STAGE_REPLAY_SHARE, BielikTrainer, DATASET_SIZES, datasetPart, forgettingDue, nextDatasetParts, adapterParts, HF_ACCESS_CONFIRMED, MECHANICS_COPIES_WITH_LAW, hfTokenPath, hfTokenStored, buildTrainingDataset, defaultTrainingPaths, trainingBase, trainingScope, TRAINING_BASES, detectNvidiaGpu, LLAMA_CPP_TAG, LLAMA_CPP_WINDOWS_BIN, looksGarbled, missingWeights, preparationSteps, resumeLabel, type TrainingCheck, type TrainingStatus } from "../src/bielik-training.js";
 import { CaseLawDatabase } from "../src/case-law-db.js";
 import { exampleFingerprint, keyHash, recordLearned, trainingLedger } from "../src/bielik-learned.js";
@@ -11,8 +11,13 @@ function act(eli: string, extra: Record<string, unknown>) {
   return { eli, title: "Ustawa z dnia 1 lipca 2026 r. o próbie.", status: "obowiązujący", textSource: "html", fetchedAt: "2026-11-30T10:00:00Z", ...extra };
 }
 
+// Every fixture holds ~240 MB of training output; 1162 runs left behind filled the disk (2026-12-18).
+const roots: string[] = [];
+afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
+
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-"));
+  roots.push(root);
   const eli = path.join(root, "eli");
   fs.mkdirSync(eli);
   fs.writeFileSync(path.join(eli, "index.json"), "{}");
@@ -400,6 +405,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
 
   it("default paths: the weights in the Hugging Face cache, else the training folder", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-paths-"));
+    roots.push(root);
     const hf = path.join(root, "hf");
     expect(defaultTrainingPaths({ baseModelDir: "", llamaCppDir: "" }, root, { HF_HOME: hf })).toEqual({
       baseModelDir: path.join(root, "models", "Bielik-11B-v3.0-Instruct"),
@@ -413,6 +419,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
 
   it("Mistral NeMo as the base: its own weights, not the Bielik folder filled in before", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-mistral-"));
+    roots.push(root);
     const hf = path.join(root, "hf");
     const bielikDefault = path.join(root, "models", "Bielik-11B-v3.0-Instruct");
     expect(defaultTrainingPaths({ baseModelDir: bielikDefault, llamaCppDir: "", baseFamily: "MISTRAL" }, root, { HF_HOME: hf }).baseModelDir).toBe(
@@ -435,6 +442,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
     expect(trainingBase({ bielikVersion: "../x" }).repo).toBe("speakleash/Bielik-11B-v3.0-Instruct");
     expect(trainingBase({ baseFamily: "MISTRAL", bielikVersion: "3.1" }).repo).toBe("mistralai/Mistral-Nemo-Instruct-2407");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-v31-"));
+    roots.push(root);
     const hf = path.join(root, "hf");
     // The folder filled in for v3.0 (models/ or the HF cache) is not v3.1's; a typed one stays.
     const v31 = path.join(root, "models", "Bielik-11B-v3.1-Instruct");
@@ -447,6 +455,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
 
   it("downloaded weights: listed with their size, removed by id only, a typed folder never", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-weights-"));
+    roots.push(root);
     const hf = path.join(root, "hf");
     const v30 = path.join(root, "models", "Bielik-11B-v3.0-Instruct");
     fs.mkdirSync(v30, { recursive: true });
@@ -511,6 +520,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
 
   it("weights from an interrupted download are incomplete: config.json alone is not enough (user 2026-12-10)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-weights-"));
+    roots.push(dir);
     expect(missingWeights(dir)).toEqual(["config.json"]);
     fs.writeFileSync(path.join(dir, "config.json"), "{}");
     fs.writeFileSync(path.join(dir, "tokenizer_config.json"), "{}");
@@ -523,6 +533,7 @@ describe("training set-up filled in by itself (user 2026-12-02)", () => {
 
     // An incomplete download in the training folder: the preparation continues it there.
     const incomplete = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-incomplete-"));
+    roots.push(incomplete);
     fs.writeFileSync(path.join(incomplete, "config.json"), "{}");
     expect(defaultTrainingPaths({ baseModelDir: incomplete, llamaCppDir: "" }, incomplete, { HF_HOME: path.join(incomplete, "none") }).baseModelDir).toBe(incomplete);
     const check = {
@@ -570,6 +581,7 @@ describe("old training runs (user 2026-12-11)", () => {
 describe("Hugging Face token (user 2026-12-12: kept once typed)", () => {
   async function prepared(answer: string, token: string | null) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-token-"));
+    roots.push(root);
     const fake = path.join(root, "python");
     fs.writeFileSync(fake, `#!/bin/sh
 if [ "$2" = "--check" ]; then echo '{"torch":true,"cuda":true,"gpu":24,"missing":[]}'; exit 0; fi
@@ -654,6 +666,7 @@ print(json.dumps({"rows": rows, "again": m.pack_rows(lengths, 4096, 16, 7), "len
 
   it.skipIf(!available)("a resumed run keeps the options it was started with; one started before them keeps the old ones", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-train-options-"));
+    roots.push(root);
     const result = run(`import os, types
 out = sys.argv[2]
 checkpoints = os.path.join(out, "checkpoints")
