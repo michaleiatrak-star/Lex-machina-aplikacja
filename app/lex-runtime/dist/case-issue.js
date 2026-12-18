@@ -36,6 +36,17 @@ export function relevantClause(rule, fileText) {
     const best = scored.sort((a, b) => b.share - a.share || b.hit - a.hit)[0];
     return best && best.hit >= 2 ? best.clause : body.split(/[.;]\s+/u)[0] ?? body;
 }
+// Professional ethics material from the files (the cited KEA/KERP paragraphs, the WSD register by
+// the issue) is given when the thread is about it or about the whole matter; a question on another
+// norm ("art. 415 KC") gets a one-line pointer instead (2026-12-18: 36k chars of WSD rulings and
+// ethics paragraphs in an art. 415 KC answer; irrelevant context lowers answer quality, Shi et al.
+// 2023, Liu et al. 2023).
+const ETHICS_TOPIC = /etyk\p{L}*|dyscyplin\p{L}*|przewinieni\p{L}*|deontolog|\bKEA\b|\bKERP\b|tajemnic\p{L}*\s+(?:adwokack|radcowsk|zawodow)|adwoka\p{L}*|radc\p{L}*\s+prawn|pełnomocni\p{L}*|samorząd\p{L}*\s+(?:adwokack|radcowsk)|izb\p{L}*\s+(?:adwokack|radc)/iu;
+const CASE_WIDE = /\b(?:oce[nń]\p{L}*|przeanalizuj\p{L}*|analiz\p{L}*|podsumuj\p{L}*|omów|zreferuj)\b[^.?!\n]{0,40}?\b(?:spraw\p{L}*|akt\p{L}*|materiał\p{L}*|dokument\p{L}*|pism\p{L}*|całoś\p{L}*)|\bszans\p{L}*|\bstrategi\p{L}*|\bryzyk\p{L}*|\b(?:przygotuj|napisz|sporządź|zredaguj|projekt)\p{L}*\b[^.?!\n]{0,40}?\b(?:pism|odpowied|replik|apelac|zażal|pozw|wnios|skarg|wezwan)|\braport\p{L}*|\bchronologi\p{L}*/iu;
+/** Whether the thread (the user's turns) is about professional ethics or about the whole matter. */
+export function ethicsInScope(threadUserText) {
+    return ETHICS_TOPIC.test(threadUserText) || CASE_WIDE.test(threadUserText);
+}
 /** The issue's words and the portal queries made from them (at most four, before the question's own). */
 export function caseIssue(clauses, fileText, question) {
     const all = `${fileText}\n${question}`;

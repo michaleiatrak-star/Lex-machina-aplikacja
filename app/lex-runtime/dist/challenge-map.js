@@ -3,11 +3,21 @@
 // § 23e KEA on AI) while the chat answered the decision's own reasons one by one. The decision's
 // theses are taken from its reasoning and every ground of the challenge is tied to one of them.
 import { issueStems } from "./courts/wsd-topics.js";
-const CHALLENGE = /podważ|zaskarż|zażaleni|zażalenie|odwołani|odwołanie|apelacj|skarg\p{L}*\s+kasacyjn|sprzeciw|zarzut\p{L}*\s+od|uchyleni/iu;
+const CHALLENGE = /podważ|zaskarż|zażaleni|zażalenie|odwołani|odwołanie|apelacj|apelacyjn|skarg\p{L}*\s+kasacyjn|sprzeciw|zarzut\p{L}*\s+od|uchyleni/iu;
 // Words with which a decision states its findings and reasons.
 const REASONING = /\b(?:nie\s+zachodzi|nie\s+stanowi|nie\s+można|nie\s+sposób|brak\s+(?:jest|podstaw|dowodów)|należy\s+uznać|uznać\s+należy|w\s+ocenie|ocena\s+ta|nie\s+wskazuje|nie\s+świadczy|wobec\s+powyższego|z\s+tych\s+względów|nie\s+budzi\s+wątpliwości|nie\s+zawiera|pełni\s+funkcję|służy\s+(?:natomiast|wyłącznie|jedynie)|nie\s+ma\s+podstaw|nie\s+wynika|nie\s+zapowiada|nie\s+narusza|mieści\s+się|nie\s+przekracza|chroni\s+przed|dotyczy\s+wyłącznie|pozbawione|zasadnie|niezasadn\p{L}*|bezzasadn\p{L}*)/iu;
+// A question about the procedure itself ("jaki jest termin na apelację i od kiedy się go liczy?"),
+// with no work on the case's decision, is answered from the law, not by reading every document
+// for a challenge (2026-12-18: such a question built the whole fact matrix, 7 model calls,
+// 83k chars of facts and 2M input tokens in the answer).
+const INFO_LEAD = /^\s*(?:a\s+|i\s+)?(?:jak[iaąeo]\p{L}*|ile|kiedy|od\s+kiedy|do\s+kiedy|w\s+jakim\s+terminie|gdzie|do\s+kogo|kto|czy\s+(?:przysługuje|można\s+(?:wnieść|złożyć)|trzeba|należy\s+(?:uiścić|wnieść)|jest\s+opłat))(?![\p{L}])/iu;
+const CASE_WORK = /podważ|zarzut|argument|szans|zasadn|uzasadn|przygotuj|sporządź|napisz|zredaguj|opracuj|projekt|błęd|narusz|uchybi|wadliw|dowod|dowód|\bakt(?:a|ach|ami)\b|\bt(?:en|ego|ym)\s+(?:wyrok|postanowieni|orzeczeni|decyzj)|\bt(?:ej|ą)\s+(?:decyzj|spraw)|\bnasz\p{L}*|\bm[oó]j\p{L}*|\bmnie\b|\bklient\p{L}*/iu;
+/** A question that asks only how the procedure works, not to work on the case's decision. */
+export function proceduralInformationOnly(question) {
+    return INFO_LEAD.test(question) && !CASE_WORK.test(question);
+}
 export function isChallenge(question) {
-    return CHALLENGE.test(question);
+    return CHALLENGE.test(question) && !proceduralInformationOnly(question);
 }
 /** The decision the question challenges: of the decisions in the files, the one whose heading the question names best. */
 export function challengedDecision(decisions, question) {

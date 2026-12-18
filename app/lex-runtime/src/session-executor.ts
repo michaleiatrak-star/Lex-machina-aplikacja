@@ -228,7 +228,7 @@ import { citedAsCaseLaw, officialCaseLawCall, signaturesIn } from "./court-of-si
 import { findWsdRuling, wsdNumber, wsdPrefetchPrompt } from "./courts/wsd-portal.js";
 import { wsdRulingsByIssue, wsdSecondRound, wsdTopicPrompt } from "./courts/wsd-topics.js";
 import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/common-court-issue.js";
-import { caseFocus, caseIssue, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
+import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
 import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
@@ -3057,7 +3057,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     const fileQuotes = (signatures: readonly string[]) => Object.fromEntries(signatures.map((signature) => [signature, quotesForSignature(fileText, signature)]));
     const caseTextBudget = request.model.startsWith("local/") ? LOCAL_CASE_TEXT_BUDGET : CASE_TEXT_BUDGET;
     const fileSignatures = legalTurn && activeCountry() === "PL" ? signaturesIn(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n")) : [];
-    const wsdSignatures = [...new Set(fileSignatures.filter((item) => item.court === "DYSCYPLINARNY").map((item) => item.signature))].filter((signature) => wsdNumber(signature)).slice(0, 8);
+    // Ethics material from the files only when the thread is about ethics or the whole matter (case-issue.ts).
+    const ethicsScope = ethicsInScope(threadUserText(request.query));
+    const wsdSignatures = !ethicsScope ? [] : [...new Set(fileSignatures.filter((item) => item.court === "DYSCYPLINARNY").map((item) => item.signature))].filter((signature) => wsdNumber(signature)).slice(0, 8);
     // SN up to 2016 and the common courts: the whole text from SAOS when the file cites them
     // (sn.pl often asks for its human check; a live case then had no text of SDI 9/12 at all).
     // Only rulings the files cite as case law; the case's own number and the client's other
@@ -3072,7 +3074,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     const saosFound = saosSignatures.length ? Promise.all(saosSignatures.map((signature) => saosText(signature))) : Promise.resolve([] as SaosText[]);
     // A code of professional ethics the file cites ("§ 16 zd. 3 KEA"): its paragraphs read from
     // the council's consolidated text, as the chat did (live case: the central norm was never read).
-    const ethicsCited = legalTurn && activeCountry() === "PL" ? citedEthicsParagraphs([...attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)), latestUserTurn(request.query)].join("\n")) : [];
+    // Only when the thread is about ethics or the whole matter; otherwise the question's own citations.
+    const fileEthics = legalTurn && activeCountry() === "PL" && !ethicsScope ? citedEthicsParagraphs(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n")) : [];
+    const ethicsCited = legalTurn && activeCountry() === "PL" ? citedEthicsParagraphs([...(ethicsScope ? attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)) : []), latestUserTurn(request.query)].join("\n")) : [];
+    if (fileEthics.length) {
+      pathSections.push(`# KODEKS ETYKI W AKTACH (aplikacja)\nAkta powołują: ${fileEthics.map((item) => `${item.code.key} § ${item.paragraphs.join(", ")}`).join("; ")}. Pytanie dotyczy innej normy, więc brzmienia tych paragrafów i orzecznictwa dyscyplinarnego nie dołączono; aplikacja dołączy je, gdy pytanie dotyczy etyki, odpowiedzialności dyscyplinarnej albo oceny całej sprawy.`);
+      audit.record("gate", "ETHICS_MATERIAL_SCOPE", "OK", { inScope: false, fileCited: fileEthics.map((item) => `${item.code.key} § ${item.paragraphs.join(", ")}`) });
+    }
     const ethicsFound = Promise.all(ethicsCited.map((item) => readEthicsParagraphs(item.code, item.paragraphs)));
     // A question about case law, interpretations or an authority's decisions: the courts' and the
     // authorities' portals searched before the model answers (site:orzeczenia.ms.gov.pl, site:sn.pl,
@@ -3106,7 +3114,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Bar disciplinary cases: the register of wsd.adwokatura.pl by the issue's tags, and the
     // ruling pages the portal search found there, read before the model answers.
     const wsdIssueFound = Promise.all([issueFound, portalFound]).then(([issue, portal]) =>
-      issue?.barDisciplinary
+      issue?.barDisciplinary && ethicsScope
         ? wsdRulingsByIssue(issue.text || latestUserTurn(request.query), {
             limit: 8,
             extraUrls: (portal?.hits ?? []).map((hit) => hit.url).filter((url) => /^https:\/\/wsd\.adwokatura\.pl\/rejestry\/show\//u.test(url)).slice(0, 4)

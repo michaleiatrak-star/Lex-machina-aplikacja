@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { caseIssue, relevantClause } from "../src/case-issue.js";
+import { caseIssue, ethicsInScope, relevantClause } from "../src/case-issue.js";
 import { matchingTags, wsdRulingsByIssue, wsdTags, wsdTopicPrompt } from "../src/courts/wsd-topics.js";
 import type { WsdFetch } from "../src/courts/wsd-portal.js";
 
@@ -118,5 +118,24 @@ describe("universal rules for the record's passages (no words or passages chosen
     expect(record).toBeLessThan(3);
     expect(passages[0]!.weight).toBe(1);
     expect(passages.every((passage, index) => index === 0 || passage.weight! <= passages[index - 1]!.weight!)).toBe(true);
+  });
+});
+
+describe("ethics material from the files only when the thread is about it or the whole matter", () => {
+  it("a question on another norm: out of scope", () => {
+    expect(ethicsInScope("Czy pozwana odpowiada wobec powoda na podstawie art. 415 KC?")).toBe(false);
+    expect(ethicsInScope("Jaki jest termin na wniesienie apelacji w sprawie cywilnej i od kiedy się go liczy?")).toBe(false);
+  });
+  it("ethics, discipline, the attorney or the whole matter: in scope", () => {
+    for (const text of [
+      "Czy zachowanie pełnomocnika pozwanej opisane w aktach może stanowić przewinienie dyscyplinarne adwokata?",
+      "a co z § 16 KEA?",
+      "Oceń szanse w tej sprawie",
+      "Przeanalizuj całą sprawę",
+      "Przygotuj odpowiedź na pozew",
+      "Czy radca prawny naruszył tajemnicę zawodową?",
+      // a follow-up in a thread about discipline: the earlier turn keeps it in scope
+      "Czy adwokat popełnił przewinienie?\nA jaki jest termin przedawnienia?"
+    ]) expect(ethicsInScope(text), text).toBe(true);
   });
 });

@@ -125,6 +125,7 @@ export function foreignJurisdiction(query) {
 }
 const DATE = /\b\d{1,2}[.\-/]\d{1,2}[.\-/]\d{2,4}\b|\b\d{1,2}\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+\d{4}\b/giu;
 const ARTICLE = new RegExp(`${ARTICLE_LEAD}\\d+`, "iu");
+const MATERIAL_WORK = /dow[oó]d\p{L}*|zezna\p{L}*|świadk\p{L}*|załącz\p{L}*|\bakt(?:a|ach|ami|y)\b|materiał\p{L}*|dokument\p{L}*|plik\p{L}*|skan\p{L}*|kompletn\p{L}*|przeanaliz\p{L}*|chronologi\p{L}*|\bfakt\p{L}*|oce[nń]\p{L}*\s+(?:spraw|materiał|pism)/iu;
 function preTrigger(name, facts) {
     switch (name) {
         case "MOD-CN-GATE.md":
@@ -136,7 +137,11 @@ function preTrigger(name, facts) {
         case "MOD-OS-CZASU-PRZESLANEK.md":
             return (facts.query.match(DATE) ?? []).length >= 2;
         case "MOD-SKAN-DOWODOW-KOMPLETNY.md":
-            return facts.documents;
+            // The completeness scan of the files: when they are cut, a document is to be made, or the
+            // question works on the material itself. A question on a norm answered with the case's
+            // documents gets them whole from the application (2026-12-18: 26k chars in an art. 415 KC
+            // answer); the evidence, court-analysis, witness and pleading paths list the module themselves.
+            return facts.documents && (facts.documentsTruncated || facts.documentGeneration || MATERIAL_WORK.test(facts.query));
         case "MOD-PORCJOWANIE-DOWODOW.md":
             return facts.documentsTruncated;
         case "MOD-KONTEKST-SESJI.md":

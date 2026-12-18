@@ -34,3 +34,18 @@ describe("challenge map: the grounds answer the decision's reasons", () => {
     expect(prompt).toContain("nigdy osobny zarzut");
   });
 });
+
+describe("a question on the procedure itself is not a challenge of the case's decision", () => {
+  it("informational: no challenge work", () => {
+    expect(isChallenge("Jaki jest termin na wniesienie apelacji w sprawie cywilnej i od kiedy się go liczy?")).toBe(false);
+    expect(isChallenge("Ile wynosi opłata od apelacji?")).toBe(false);
+    expect(isChallenge("Do kogo wnosi się zażalenie na postanowienie referendarza?")).toBe(false);
+  });
+  it("the case's decision or the work on it: a challenge", () => {
+    expect(isChallenge("Jakie zarzuty apelacyjne można podnieść wobec tego wyroku?")).toBe(true);
+    expect(isChallenge("Jaki jest termin na apelację w tej sprawie?")).toBe(true);
+    expect(isChallenge("Przygotuj apelację od wyroku")).toBe(true);
+    expect(isChallenge("Czy warto złożyć apelację?")).toBe(true);
+    expect(isChallenge("Kiedy mój klient może złożyć zażalenie?")).toBe(true);
+  });
+});

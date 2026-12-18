@@ -334,3 +334,20 @@ describe("UP-5: foreign jurisdiction from the question", () => {
     expect(foreignJurisdiction(query)).toBe(false);
   });
 });
+
+describe("evidence completeness scan (MOD-SKAN) only when the material itself is worked on", () => {
+  const base = { legal: true, criminal: false, documents: true, documentsTruncated: false, documentGeneration: false, foreignJurisdiction: false };
+  const SKAN = "shared/MOD-SKAN-DOWODOW-KOMPLETNY.md";
+  it("a question on a norm with the case's documents: no scan module", () => {
+    for (const profile of ["PELNY", "LEKKI"] as const) {
+      expect(preloadForTurn(model, { ...base, profile, query: "Czy pozwana odpowiada wobec powoda na podstawie art. 415 KC?" })).not.toContain(SKAN);
+    }
+  });
+  it("material work, cut files or a document to make: the scan module", () => {
+    expect(preloadForTurn(model, { ...base, profile: "PELNY", query: "Czy zachowanie pełnomocnika opisane w aktach jest przewinieniem?" })).toContain(SKAN);
+    expect(preloadForTurn(model, { ...base, profile: "LEKKI", query: "Oceń dowody przeciwnika" })).toContain(SKAN);
+    expect(preloadForTurn(model, { ...base, profile: "PELNY", query: "art. 415 KC", documentsTruncated: true })).toContain(SKAN);
+    expect(preloadForTurn(model, { ...base, profile: "PELNY", query: "art. 415 KC", documentGeneration: true })).toContain(SKAN);
+    expect(preloadForTurn(model, { ...base, documents: false, profile: "PELNY", query: "Oceń dowody" })).not.toContain(SKAN);
+  });
+});
