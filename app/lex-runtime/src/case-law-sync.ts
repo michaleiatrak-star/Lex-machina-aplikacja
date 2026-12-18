@@ -1378,9 +1378,16 @@ function storeDisciplinary(ctx: SyncContext, seed: DisciplinarySeed, url: string
   );
 }
 
-async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD"): Promise<boolean> {
-  const queue = [seed.start, ...(seed.starts ?? [])];
-  const seen = new Set(queue);
+/** Where a seed's walk stopped (budget spent): the pages still to read and those already queued. */
+type SeedCursor = { queue: string[]; seen: string[] };
+
+async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD", resume?: { cursor?: SeedCursor | null | undefined; save: (cursor: SeedCursor | null) => void }): Promise<boolean> {
+  const fresh = [seed.start, ...(seed.starts ?? [])];
+  // A walk cut by the budget resumes where it stopped (2026-12-18: UKE and RIO walked part 1 from its
+  // first page every run, the budget went on pages already read and the build never reached part 2).
+  const queue = resume?.cursor?.queue.length ? [...resume.cursor.queue] : fresh;
+  const seen = new Set(resume?.cursor?.queue.length ? [...resume.cursor.seen, ...queue] : queue);
+  const keep = (current?: string) => resume?.save({ queue: current ? [current, ...queue] : [...queue], seen: [...seen] });
   const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
   const links = (html: string, page: string) =>
     [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
@@ -1396,6 +1403,10 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
   while (queue.length && ctx.open && seen.size <= (seed.pageLimit ?? 300)) {
     const page = queue.shift()!;
     const html = await ctx.html(page);
+    if (!ctx.open && !html) {
+      keep(page);
+      return false;
+    }
     if (!html) continue;
     const items = new Map<string, string>();
     for (const { href, match } of links(html, page)) {
@@ -1414,7 +1425,11 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
       }
     }
     for (const [url, label] of items) {
-      if (!ctx.open) return false;
+      if (!ctx.open) {
+        // The page's items not all read: it is read again first (held items cost no request).
+        keep(page);
+        return false;
+      }
       if (ctx.db.has(source, url)) continue;
       let documentUrl = url;
       let title = label;
@@ -1429,7 +1444,12 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
       storeDisciplinary(ctx, seed, url, title, text, source);
     }
   }
-  return ctx.open;
+  if (!ctx.open) {
+    keep();
+    return false;
+  }
+  resume?.save(null);
+  return true;
 }
 
 async function wpSeed(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
@@ -1457,7 +1477,7 @@ async function wpSeed(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
   return false;
 }
 
-type SeedState = { seed: number; rounds: number; lastRoundAt: string | null };
+type SeedState = { seed: number; rounds: number; lastRoundAt: string | null; cursor?: SeedCursor | null };
 
 /**
  * Chambers without a public archive of first-instance disciplinary rulings (DR-12, table of the
@@ -1842,9 +1862,10 @@ export const ureAdapter: SyncAdapter = {
   async run(ctx) {
     let state = ctx.db.state<SeedState>("URE") ?? { seed: 0, rounds: 0, lastRoundAt: null };
     while (ctx.open) {
-      if (!(await crawlSeed(ctx, URE_SEEDS[state.seed]!, "URE"))) break;
+      const done = await crawlSeed(ctx, URE_SEEDS[state.seed]!, "URE", { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
+      if (!done) break;
       const next = state.seed + 1;
-      state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+      state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
       ctx.db.saveState("URE", state);
       if (state.seed === 0) return;
     }
@@ -1959,9 +1980,10 @@ function seededAdapter(source: CaseLawSource, label: string, seeds: CrawlSeed[])
       let state = ctx.db.state<SeedState>(source) ?? { seed: 0, rounds: 0, lastRoundAt: null };
       if (state.seed >= seeds.length) state = { ...state, seed: 0 };
       while (ctx.open) {
-        if (!(await crawlSeed(ctx, seeds[state.seed]!, source))) break;
+        const done = await crawlSeed(ctx, seeds[state.seed]!, source, { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
+        if (!done) break;
         const next = state.seed + 1;
-        state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+        state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
         ctx.db.saveState(source, state);
         if (state.seed === 0) return;
       }

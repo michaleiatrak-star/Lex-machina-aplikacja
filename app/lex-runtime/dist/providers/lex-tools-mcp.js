@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import readline from "node:readline";
+const WRITING_TOOLS = new Set(["create_file", "python"]);
 const pipe = process.env.LEX_TOOL_PIPE ?? "";
 const token = process.env.LEX_TOOL_TOKEN ?? "";
 const schemaFile = process.env.LEX_TOOL_SCHEMAS ?? "";
@@ -74,7 +75,9 @@ async function handle(message) {
                 tools: schemas.map((schema) => ({
                     name: schema.name,
                     description: schema.description,
-                    inputSchema: schema.parameters ?? { type: "object", properties: {} }
+                    inputSchema: schema.parameters ?? { type: "object", properties: {} },
+                    // Read-only tools run side by side when the model calls several in one response.
+                    annotations: { readOnlyHint: !WRITING_TOOLS.has(schema.name) }
                 }))
             }
         });

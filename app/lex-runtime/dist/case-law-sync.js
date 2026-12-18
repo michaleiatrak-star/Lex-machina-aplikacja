@@ -1283,9 +1283,13 @@ function storeDisciplinary(ctx, seed, url, label, text, source = "OSD") {
         judges: [], keywords: [], legalBases: [], summary: null, url, modified: null
     }, text);
 }
-async function crawlSeed(ctx, seed, source = "OSD") {
-    const queue = [seed.start, ...(seed.starts ?? [])];
-    const seen = new Set(queue);
+async function crawlSeed(ctx, seed, source = "OSD", resume) {
+    const fresh = [seed.start, ...(seed.starts ?? [])];
+    // A walk cut by the budget resumes where it stopped (2026-12-18: UKE and RIO walked part 1 from its
+    // first page every run, the budget went on pages already read and the build never reached part 2).
+    const queue = resume?.cursor?.queue.length ? [...resume.cursor.queue] : fresh;
+    const seen = new Set(resume?.cursor?.queue.length ? [...resume.cursor.seen, ...queue] : queue);
+    const keep = (current) => resume?.save({ queue: current ? [current, ...queue] : [...queue], seen: [...seen] });
     const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
     const links = (html, page) => [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]*?)<\/a>/giu)].flatMap((match) => {
         try {
@@ -1301,6 +1305,10 @@ async function crawlSeed(ctx, seed, source = "OSD") {
     while (queue.length && ctx.open && seen.size <= (seed.pageLimit ?? 300)) {
         const page = queue.shift();
         const html = await ctx.html(page);
+        if (!ctx.open && !html) {
+            keep(page);
+            return false;
+        }
         if (!html)
             continue;
         const items = new Map();
@@ -1322,8 +1330,11 @@ async function crawlSeed(ctx, seed, source = "OSD") {
             }
         }
         for (const [url, label] of items) {
-            if (!ctx.open)
+            if (!ctx.open) {
+                // The page's items not all read: it is read again first (held items cost no request).
+                keep(page);
                 return false;
+            }
             if (ctx.db.has(source, url))
                 continue;
             let documentUrl = url;
@@ -1340,7 +1351,12 @@ async function crawlSeed(ctx, seed, source = "OSD") {
             storeDisciplinary(ctx, seed, url, title, text, source);
         }
     }
-    return ctx.open;
+    if (!ctx.open) {
+        keep();
+        return false;
+    }
+    resume?.save(null);
+    return true;
 }
 async function wpSeed(ctx, seed) {
     for (let page = 1; ctx.open; page += 1) {
@@ -1775,10 +1791,11 @@ export const ureAdapter = {
     async run(ctx) {
         let state = ctx.db.state("URE") ?? { seed: 0, rounds: 0, lastRoundAt: null };
         while (ctx.open) {
-            if (!(await crawlSeed(ctx, URE_SEEDS[state.seed], "URE")))
+            const done = await crawlSeed(ctx, URE_SEEDS[state.seed], "URE", { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
+            if (!done)
                 break;
             const next = state.seed + 1;
-            state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+            state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
             ctx.db.saveState("URE", state);
             if (state.seed === 0)
                 return;
@@ -1897,10 +1914,11 @@ function seededAdapter(source, label, seeds) {
             if (state.seed >= seeds.length)
                 state = { ...state, seed: 0 };
             while (ctx.open) {
-                if (!(await crawlSeed(ctx, seeds[state.seed], source)))
+                const done = await crawlSeed(ctx, seeds[state.seed], source, { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
+                if (!done)
                     break;
                 const next = state.seed + 1;
-                state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString() } : { ...state, seed: next };
+                state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
                 ctx.db.saveState(source, state);
                 if (state.seed === 0)
                     return;

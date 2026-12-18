@@ -130,6 +130,20 @@ export function RoutingModeSection() {
           {t("Trafność: {ok} z {total} ({percent}%), bez odpowiedzi: {unanswered}, średnio {ms} ms na sprawę.", { ok: result.ok, total: result.total, percent: Math.round(result.accuracy * 100), unanswered: result.unanswered, ms: result.msPerCase })}
         </p>
       ) : null}
+      {result?.misses.length ? (
+        <details className="routing-misses">
+          <summary>{t("Pomyłki ({count}): oczekiwano / odpowiedź modelu", { count: result.misses.length })}</summary>
+          <ul>
+            {result.misses.map((miss) => (
+              <li key={miss.id}>
+                {`${t(CLASSES[miss.class] ?? miss.class)}: ${routeText(miss.expected)} / ${miss.got === null ? t("brak odpowiedzi") : routeText(miss.got)}`}
+                <br />
+                <small>{miss.message}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
       {info.history.length ? (
         <div className="routing-scores">
           <table>
@@ -138,6 +152,7 @@ export function RoutingModeSection() {
                 <th>{t("Data")}</th>
                 <th>{t("Router")}</th>
                 <th>{t("Trafność")}</th>
+                <th>{t("bez odpowiedzi")}</th>
                 {Object.keys(CLASSES).map((key) => <th key={key}>{t(CLASSES[key]!)}</th>)}
               </tr>
             </thead>
@@ -147,6 +162,7 @@ export function RoutingModeSection() {
                   <td>{row.at.slice(0, 16).replace("T", " ")}</td>
                   <td>{row.router === "PATTERNS" ? t("programowy") : row.model ?? t("model lokalny")}</td>
                   <td>{Math.round(row.accuracy * 100)}%</td>
+                  <td>{`${row.unanswered}/${row.total}`}</td>
                   {Object.keys(CLASSES).map((key) => {
                     const bucket = row.byClass[key];
                     return <td key={key}>{bucket ? `${bucket.ok}/${bucket.total}` : "–"}</td>;
@@ -160,4 +176,12 @@ export function RoutingModeSection() {
       {message ? <p className="field-help">{message}</p> : null}
     </section>
   );
+}
+
+/** A route as one line (form, skill, pipeline), or the error code of a case without an answer. */
+function routeText(route: unknown): string {
+  if (typeof route === "string") return route;
+  if (!route || typeof route !== "object") return "–";
+  const value = route as { form?: unknown; skill?: unknown; pipeline?: unknown };
+  return [value.form, value.skill, value.pipeline].filter((part) => typeof part === "string" && part).join(" ");
 }

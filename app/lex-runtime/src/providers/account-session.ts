@@ -5148,6 +5148,19 @@ function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: 
       system = null;
     }
     if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
+    // Grouped by model message: calls joined by " + " came in one response (one round).
+    const groups = new Map<string, string[]>();
+    for (const line of stdout.split(/\r?\n/)) {
+      if (!line.startsWith("{") || !line.includes('"tool_use"')) continue;
+      const id = /"message":\{"id":"([^"]+)"/u.exec(line)?.[1] ?? /"id":"(msg_[^"]+)"/u.exec(line)?.[1] ?? line.slice(0, 40);
+      for (const use of claudeToolUses(line)) {
+        const arg = Object.values(use.input).find((value) => typeof value === "string") as string | undefined;
+        const label = arg ? `${use.name.replace(/^mcp__lex__/u, "")}(${arg.slice(0, 50)})` : use.name;
+        groups.set(id, [...(groups.get(id) ?? []), label]);
+      }
+    }
+    const tools = [...groups.values()].map((group) => group.join(" + "));
+    if (tools.length) console.error(`CLI_TOOLS:${JSON.stringify(tools)}`);
   }
   const meter = cliUsageScope.getStore();
   const usage = meter ? cliUsageOf(stdout) : null;

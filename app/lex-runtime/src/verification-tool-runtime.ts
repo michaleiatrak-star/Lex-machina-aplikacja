@@ -191,7 +191,8 @@ const TOOL_SCHEMA: NormalizedToolSchema = {
       "Provide the exact citation and the legal act identity/alias only. " +
       "The runtime resolves and freshness-checks the official source; never supply or invent transport URLs. " +
       "Only status VERIFIED permits copying the returned marker onto the same line as the exact citation. " +
-      "Case-law signatures are not verified by this tool.",
+      "Case-law signatures are not verified by this tool. " +
+      "Verify every provision the answer needs in the same response: one call per provision, all calls together (parallel tool use), not one provision per round.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -830,6 +831,7 @@ export const ACT_NAMING_INSTRUCTION =
 export const LEGAL_VERIFICATION_SYSTEM_APPENDIX = [
   "RUNTIME LEGAL-SOURCE VERIFICATION:",
   "- Before emitting any statutory citation (art. or Dz.U.), call verify_legal_reference.",
+  "- Plan the provisions first, then verify them all in one response: one verify_legal_reference call per provision, issued together (parallel tool use), with search_case_files in the same response when the files are needed. Each extra round resends the whole context.",
   "- Pass only claim + kind + legal act identity/alias. Never invent or supply an official-source URL.",  "- The runtime resolves the canonical official source and checks temporal freshness before reading the citation.",
   "- For current law omit asOf. A citation is verified only when the freshness check is CURRENT and the verification tool returns status=VERIFIED.",
   "- If the user explicitly asks for a past legal state, or the matter turns on an event in the past (PRAWO-HARDGATE KROK 4: the wording in force on the event date), pass asOf=YYYY-MM-DD for the provisions that decide it: chosen per provision (each event its own date), never for provisions that govern the step being taken now (procedure, form, time limits of the document being written), which are checked in their current wording unless the jurisdiction's transitional provisions say otherwise. The application also re-checks provisions verified in their current wording on event dates found in the question and reports a different wording in the mandatory-path register. Historical verification is allowed only when ELI proves the act was in force on that date and the selected historical consolidated text covers that date without intervening amendments.",
