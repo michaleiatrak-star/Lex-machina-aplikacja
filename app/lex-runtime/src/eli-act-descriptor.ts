@@ -61,6 +61,16 @@ function stems(value: string): Set<string> {
   );
 }
 
+/** One of the act's own words (four letters and more, the Dz.U. number aside) names the title; no words, no check.
+ *  One is enough: a name in running text carries the rest of its sentence. */
+export function namesTitle(act: string, title: string): boolean {
+  const own = act.replace(/\(?\s*Dz\.?\s*U\.?[^)]*\)?/giu, " ");
+  const wanted = [...stems(own)].filter((stem) => stem.length >= 4 && !/^(?:art|ust|pkt|poz|rozporz|kodeks)/u.test(stem));
+  if (wanted.length === 0) return true;
+  const have = [...stems(title)];
+  return wanted.some((stem) => have.some((candidate) => sameStem(stem, candidate)));
+}
+
 async function searchByTitle(fetcher: EliFetch, act: string): Promise<string | null> {
   const query = shortActTitle(act.replace(/^\s*ustaw[a-yąę]*\s+/iu, "")).trim();
   if (query.length < 4) return null;
@@ -136,10 +146,11 @@ export async function describeEliAct(args: {
   // …", "Prawa o adwokaturze przez stwierdzenie …"): shorter word prefixes of the name, down to two words.
   const words = args.act.trim().split(/\s+/u);
   const prefixes = words.length > 2 ? Array.from({ length: Math.min(words.length - 2, 6) }, (_, cut) => words.slice(0, words.length - 1 - cut).join(" ")) : [];
+  const known = offline(args.act);
+  const journal = known ? null : journalEli(args.act) ?? journalEli(args.claim);
   let eli =
-    offline(args.act) ??
-    journalEli(args.act) ??
-    journalEli(args.claim) ??
+    known ??
+    journal ??
     prefixes.map(offline).find(Boolean) ??
     (await searchByTitle(args.fetcher, args.act));
   for (const prefix of prefixes) {
@@ -155,6 +166,9 @@ export async function describeEliAct(args: {
   const base = (await eliJson(args.fetcher, baseEli)) as Record<string, unknown>;
   const title = shortActTitle(typeof base.title === "string" ? base.title : "");
   if (title.length < 4) return null;
+  // A Dz.U. number written next to an act named in words must be that act's: "ustawy o podatku
+  // dochodowym (Dz.U. 2026 poz. 1511)" whose position is another act is not verified against that act.
+  if (journal && eli === journal && !namesTitle(args.act, title)) return null;
   // The act named by its own Dz.U. (a code, "Dz.U. 1974 poz. 141"): its text is the newest
   // consolidated text in force, not the promulgated one (the freshness check refused that as stale).
   const pinned =

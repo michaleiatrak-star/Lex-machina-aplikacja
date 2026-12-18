@@ -1492,7 +1492,9 @@ export class CoreLawIndex {
     if (eli) return this.refOrAmendment(`DU/${eli[1]}/${Number(eli[2])}`);
     const dzu = /(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/i.exec(trimmed);
     if (dzu) return this.refOrAmendment(`DU/${dzu[1]}/${Number(dzu[2])}`);
-    const wanted = normalizeForSearch(trimmed).replace(/[.\s]+/g, "");
+    // "ustawy o PIT" names the act the map labels "Ustawa o PIT": the inflected head word is not a different name.
+    const named = trimmed.replace(/^ustaw(?:y|ie|ą|ę)(?=\s)/iu, "Ustawa");
+    const wanted = normalizeForSearch(named).replace(/[.\s]+/g, "");
     if (!wanted) return null;
     // A code's abbreviation names its code: "KP" is the Labour Code, not a label that only
     // starts with the letters ("KPA art. 156 + ustawa reprywatyzacyjna", "KRO" in a regulation).
@@ -1504,7 +1506,7 @@ export class CoreLawIndex {
       return text.startsWith(name) && /^\s*(?:$|[(—–\-:,+]|art\b)/u.test(text.slice(name.length));
     };
     const words = (name: string) => ` ${normalizeForSearch(name).replace(/[^\p{L}\p{N}§]+/gu, " ").trim()} `;
-    const wantedWords = words(trimmed.replace(/\./g, ""));
+    const wantedWords = words(named.replace(/\./g, ""));
     const scored = this.refs
       .map((ref) => {
         const raw = [...this.labelsOf(ref), this.state.acts[ref.eli]?.title ?? ""];
@@ -1520,7 +1522,13 @@ export class CoreLawIndex {
         const exact = names.some((name) => name === wanted);
         // Whole words only: a fragment of a word names nothing.
         const partial = !exact && wantedWords.trim().length > 0 && raw.some((name) => words(name).includes(wantedWords));
-        return { ref, score: exact ? 2 : partial ? 1 : 0 };
+        // The name opening a label ("PIT — o podatku dochodowym…", "Ustawa o PIT — …") is that act's name;
+        // the same word inside another act's row ("Ustawa VAT art. 86a + ustawa PIT art. 12") is a mention.
+        const leads = partial && raw.some((name) => {
+          const label = words(name);
+          return label.startsWith(wantedWords) || label.replace(/^ ustawa (?:o )?/u, " ").startsWith(wantedWords);
+        });
+        return { ref, score: exact ? 2 : leads ? 1.5 : partial ? 1 : 0 };
       })
       .filter((item) => item.score > 0)
       .sort(
