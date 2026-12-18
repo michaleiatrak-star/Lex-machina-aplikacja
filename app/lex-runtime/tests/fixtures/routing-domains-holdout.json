@@ -433,7 +433,10 @@
  {
   "q": "Przeanalizuj umowę zlecenia, którą mam podpisać",
   "dr": "dr-04",
-  "skill": "analizator-umow-v1"
+  "skill": "analizator-umow-v1",
+  "alt": [
+   "dr-02"
+  ]
  },
  {
   "q": "Oceń szanse w sprawie o jazdę po alkoholu",
