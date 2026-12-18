@@ -146,6 +146,14 @@ describe("mandatory path model from the corpus", () => {
     expect(step([...base, { type: "resource_read", target: "dr-03-prawo-karne-wykroczenia-egzekucja/modules/mod-KK-kodeks-karny.md", status: "OK" }])).toMatchObject({ status: "MET" });
   });
 
+  it("runs UP-6 in the light profile as the short UP-6-L: no CN/REM module read or block asked (PROFIL-LEKKI 1.4)", () => {
+    expect(model.triggered.some((row) => row.resources.includes("shared/MOD-CN-GATE.md") || row.resources.includes("shared/MOD-REM-GATE.md"))).toBe(false);
+    const report = evaluateMandatoryPath(model, facts("Art. 415 KC — odpowiedzialność deliktowa.", { profile: "LEKKI", criminal: false }));
+    const ids = report.steps.map((step) => step.id);
+    expect(ids.some((id) => /CN-GATE|REM-GATE/.test(id))).toBe(false);
+    expect(read("prawny-router-v3/references/PROFIL-LEKKI.md")).toContain("### UP-6-L");
+  });
+
   it("marks gate blocks and their steps missing when the answer does not show them", () => {
     const report = evaluateMandatoryPath(model, facts("Art. 233 KK — fałszywe zeznanie. ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2025/383/text.pdf#page=54, 2026-10-03]"));
     const byId = Object.fromEntries(report.steps.map((step) => [step.id, step]));

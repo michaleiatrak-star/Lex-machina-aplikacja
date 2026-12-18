@@ -129,7 +129,7 @@ function preTrigger(name, facts) {
     switch (name) {
         case "MOD-CN-GATE.md":
         case "MOD-REM-GATE.md":
-            // UP-6: every case; read up front in PEŁNY, on the first ruling in LEKKI.
+            // UP-6: read up front in PEŁNY; LEKKI runs the short UP-6-L in the core (PROFIL-LEKKI 1.4), no row.
             return facts.profile === "PELNY" ? facts.legal : false;
         case "MOD-WYJATEK-GATE.md":
             return facts.legal && ARTICLE.test(facts.query);
@@ -626,7 +626,7 @@ export function mandatoryPathInstructions(model, profile, preloaded) {
                     : "")), "Każdy przepis ze statusem z rejestru weryfikacji (VER-GRAIN); disclaimer z shared/DISCLAIMER.md na końcu.");
     }
     else {
-        lines.push("Sprawa prosta lub pytanie laika: rdzeń R-1…R-5 obowiązuje; zasoby warunkowe czytaj na wyzwalacz z tabeli PROFIL-LEKKI (CN-GATE i REM-GATE przy pierwszym rozstrzygnięciu).");
+        lines.push("Sprawa prosta lub pytanie laika: rdzeń R-1…R-5 obowiązuje; zasoby warunkowe czytaj na wyzwalacz z tabeli PROFIL-LEKKI (CN-GATE i REM-GATE: wykonanie skrócone UP-6-L, bez odczytu modułów i bez bloku).");
     }
     return lines.join("\n");
 }
