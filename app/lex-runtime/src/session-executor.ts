@@ -596,6 +596,15 @@ export function mechanicalTurn(request: Pick<SessionExecutionRequest, "query" | 
   return !envelope.automatic && !envelope.modelRouted && envelope.manualSkills.length > 0;
 }
 
+/** Sections the application runs in this turn (skill-sections.ts OPT_IN_COMPONENTS). The module register of
+ * a domain goes as an index in every turn: the application gives the act modules the case points to and
+ * the model reads any other with the corpus tool, as the tool's own view of a domain SKILL.md does (live
+ * test 2026-12-18: four whole registers, 61k + 33k + 22k + 11k characters, in one chronology turn).
+ * The router's routing sections only in the mechanical mode (the user chose the executive skill). */
+export function instructionOptIn(request: Pick<SessionExecutionRequest, "query" | "modelSelectsSkills">): string[] {
+  return mechanicalTurn(request) ? ["ROUTING", "REJESTR-MODULOW"] : ["REJESTR-MODULOW"];
+}
+
 function duplicateSkills(names: string[]): string[] {
   const byBase = new Map<string, string[]>();
   for (const name of names) {
@@ -3762,8 +3771,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         request.chronologyWorkflowContext ||
         request.orderedCaseWorkflowContext
     );
+    // The question's own words: its domain phrases and the classifier read these, not the kinds of
+    // the case's documents (live test 2026-12-18: the label "zawiadomienie … o przestępstwie" of an
+    // annex made a contract clause question criminal; the documents speak through their headings).
+    const questionText = workflowTurn ? withoutOutputContract(threadUserText(request.query)) : pathFacts.query;
     const caseText = [
-      workflowTurn ? withoutOutputContract(threadUserText(request.query)) : pathFacts.query,
+      questionText,
       ...recognisedDocuments.map((document) => document.label)
     ].join("\n");
     corpusTools.setCaseText(caseText);
@@ -3902,17 +3915,21 @@ export class SafeSessionExecutor implements SessionExecutor {
       // of the case: "Wydział Pracy … o wynagrodzenie" is labour law whatever the question's words).
       const headingText = documentHeadings(attachments);
       const headingDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
-      const plainQuestion = rankDomains(this.registry, this.flashRoutes(), caseText);
+      const plainQuestion = rankDomains(this.registry, this.flashRoutes(), questionText);
       // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
       // naming no domain keeps the thread's (below), not the domain of its own few words.
       const followUp = !plainQuestion.length && !headingDomains.length && !request.auxiliaryText && laterTurn(request.query);
-      const meaning = plainQuestion[0]?.strong || followUp ? null : await semanticRouting(caseText);
-      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), caseText, 2, meaning.domains) : plainQuestion;
+      const meaning = plainQuestion[0]?.strong || followUp ? null : await semanticRouting(questionText);
+      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), questionText, 2, meaning.domains) : plainQuestion;
       if (meaning) audit.record("gate", "SEMANTIC_ROUTING", "OK", { detail: Object.entries(meaning.domains).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code, value]) => `${code}:${value.toFixed(2)}`).join(";") });
       // With the documents naming the matter, a domain the question names only through an act map's
       // word ("rozprawa", "dowody" -> KPA, "protokół" -> KW) is no second matter (live test
       // 2026-11-27: a civil construction case listed administrative and petty-offence law).
       const ownDomains = orderTurnDomains(this.registry, caseText, headingDomains, questionDomains);
+      if (process.env.LEX_MODEL_CALL_LOG === "1") {
+        const brief = (list: Array<{ skill: string; strong: boolean; matched: string[] }>) => list.map((domain) => `${domain.skill.slice(0, 5)}${domain.strong ? "!" : ""}(${domain.matched.slice(0, 2).join(",")})`).join(" ");
+        console.error(`DOMAIN_TRACE:headings=${brief(headingDomains)};phrases=${brief(plainQuestion)};question=${brief(questionDomains)};own=${brief(ownDomains)};later=${laterTurn(request.query)}`);
+      }
       let domains: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> =
         ownDomains.length || request.auxiliaryText || !laterTurn(request.query)
           ? ownDomains
@@ -4074,7 +4091,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Mechanical mode: the user chose the executive skill and the application the domain,
     // so the router's routing sections (lex:wykonuje-aplikacja: ROUTING) go as a reference;
     // its mandatory core, gates and self-check stay whole.
-    const optInComponents = new Set(mechanicalTurn(request) ? ["ROUTING", "REJESTR-MODULOW"] : []);
+    const optInComponents = new Set(instructionOptIn(request));
     // Prompt cache: the stage sections of these resources go after the cached prefix.
     const stageTail = { reached: stages, sections: [] as string[] };
     const forModel = (resource: string, content: string): string => {

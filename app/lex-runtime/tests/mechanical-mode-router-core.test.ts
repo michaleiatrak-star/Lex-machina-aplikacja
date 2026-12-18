@@ -176,9 +176,10 @@ describe("tryb mechaniczny: dziedzina z aktu w pytaniu, nie ze zgadywania czatu"
     // The count follows the domain SKILL.md (it grows with each new act module).
     expect(prompt).toMatch(/## Moduły \(\d+ łącznie[^\n]*\[indeks; rejestr modułów dziedziny/u);
     expect(prompt).toContain("- mod-KK-current-state-COV");
-    // AUTO: the register whole.
+    // AUTO: an index too (the engine gives the act modules there as well, DOMAIN_HINT; live test
+    // 2026-12-18: whole registers of four domains in one workflow turn); routing stays whole.
     const auto = (await run(SC[0]!, true)).calls[0]!.systemPrompt;
-    expect(auto).not.toContain("[indeks; rejestr modułów dziedziny");
+    expect(auto).toContain("[indeks; rejestr modułów dziedziny");
   }, 120_000);
 
   it("dziedzina wybrana przez użytkownika zostaje", async () => {
