@@ -17,7 +17,16 @@ const STOP = new Set([
     "modul", "current", "state", "uzupelnienie", "pokrycia", "routing", "inne", "pozostale", "dzial", "rozdzial", "rozdzialy",
     "oraz", "albo", "przez", "jako", "dotyczy", "wlasciwe", "wlasciwy", "biezace", "aktualne", "brzmienie", "indeks", "calego",
     "framework", "rodzina", "modulow", "lub", "dla", "the", "and", "nowe", "nowy", "zmiany", "przyp", "jw",
-    "czy", "sie", "po", "za", "mi", "jak", "nie", "do", "od", "na", "ze", "co", "to", "gdy", "kiedy", "jest", "oraz"
+    "czy", "sie", "po", "za", "mi", "jak", "nie", "do", "od", "na", "ze", "co", "to", "gdy", "kiedy", "jest", "oraz",
+    // Function words of a question and of a map's label: they name no act ("odpowiada wobec powoda"
+    // matched „Reklama wobec nieletnich”, live test 2026-12-17).
+    "wobec", "wedlug", "zgodnie", "pomimo", "mimo", "wzgledu", "wzgledem", "zwiazku", "sprawie", "przypadku", "takze",
+    "rowniez", "ktory", "ktora", "ktore", "ktorego", "ktorej", "jego", "tego", "tylko", "miedzy", "poprzez", "wraz", "ponad",
+    "okolo", "bardzo", "moze", "mozna", "musi", "jaki", "jaka", "jakie", "jakim",
+    "kto", "kogo", "komu", "kim", "czym", "czego", "gdzie", "dlaczego", "ile",
+    // The parties of every proceeding ("powoda", "z powodu choroby" matched the court physician's act).
+    "powod", "powoda", "powodu", "powodem", "powodowi", "powodowie", "powodow", "pozwany", "pozwana", "pozwanego", "pozwanej",
+    "pozwanemu", "pozwanym", "pozwani", "pozwanych"
 ]);
 // Words of four letters and more, and abbreviations written in capitals (KP, ZUS, VAT),
 // these marked "=" (they match whole).
@@ -194,7 +203,7 @@ const FALSE_FRIENDS = {
     kamieniolom: /^kamienic/, powierzenie: /^powierzch/, referendum: /^referendar/, niedziele: /^niedzial/,
     niedzialanie: /^niedziel/, sprzeciw: /^sprzeczn/, wspolnik: /^wspoln(?!ik)/, wspolnota: /^wspoln(?!ot)/,
     aplikant: /^aplikac/, dyrektywa: /^dyrektor/, szkolenia: /^szkol(?!en)/, przeglad: /^przeglos/,
-    orzeczenie: /^orzeczni/, orzeczenia: /^orzeczni/, uzytkowanie: /^uzytkowni/
+    orzeczenie: /^orzeczni/, orzeczenia: /^orzeczni/, uzytkowanie: /^uzytkowni/, zachem: /^zachow/, zachowek: /^zachowan/
 };
 /** Domains whose flash-routing phrases the text contains, best first. */
 export function flashDomains(rows, text, generic = () => false) {
@@ -373,6 +382,26 @@ export function suggestDomainModules(registry, skill, text, limit = 3) {
         }
     }
     return result;
+}
+/**
+ * The module a domain should bring first: the one its own signal names ("adwokat"
+ * for the bar-law domain), not the one an incidental common word ranked first.
+ */
+export function signalModule(domain) {
+    return signalModules(domain)[0] ?? domain.modules[0];
+}
+/** The domain's modules its own signal names (no fallback): the ones worth reading for the model. */
+export function signalModules(domain) {
+    const signal = tokens(domain.matched.join(" "));
+    // Either way round: the module's stem in a signal word ("prac" in "pracodawca"), or both from one
+    // root ("monitori" of the act map, "monitoruje" of the phrase: five letters in common).
+    const shared = (stem, word) => {
+        let length = 0;
+        while (length < stem.length && length < word.length && stem[length] === word[length])
+            length++;
+        return length >= 5;
+    };
+    return domain.modules.filter((module) => (module.matched ?? []).some((stem) => hit(stem, signal) || signal.some((word) => shared(stem.replace(/^=/u, ""), word))));
 }
 /**
  * The domains for this text: the flash-routing rows it names, else the domains
@@ -593,6 +622,16 @@ const COURT_ACTION = /(?<![\p{L}])s[aą]d(?![\p{L}])(?:\s+(?:I|II|pierwszej|drug
 // art. 233 k.k.") is procedure, not a criminal matter (live test 2026-11-27: a civil construction
 // case loaded the module of crimes against justice and listed DR-03).
 export const PERJURY_CAUTION = /pouczon\p{L}*\s+o\s+(?:treści\s+)?(?:odpowiedzialności\s+karnej|uprawnieniach)[^.\n]{0,80}?art\.?\s*233(?:\s*§\s*\d+)?\s*(?:k\.?\s?k\.?|KK|Kodeksu\s+karnego)/giu;
+// Who wrote or decided a document is not its subject: the letterhead "Kancelaria Adwokacka", the
+// signature "adwokat Jan Nowak", "Sędzia Anna Kowalska" in a judgment (live test 2026-12-17: a labour
+// case's pleadings named the bar-law domain first). A matter about a lawyer ("skarga na adwokata",
+// "przewinienie dyscyplinarne adwokata") names no person after the word and stays.
+const LETTERHEAD = /(?<![\p{L}])kancelari\p{L}*\s+(?:adwokack|radc|prawn)\p{L}*(?:\s+prawn\p{L}*)?/giu;
+const REPRESENTATIVE = /(?<![\p{L}])(?:[aA]dw\.|[rR]\.\s?pr\.|[aA]dwokat|ADWOKAT|[rR]adca\s+[pP]rawny|RADCA\s+PRAWNY|[aA]plikant\s+(?:adwokacki|radcowski)|[sS]ędzia|SĘDZIA|SSO|SSR|SSA|SSN)(?=[ \t]+(?:\p{Lu}|\[))(?:[ \t]+(?:\p{Lu}[\p{L}.-]*|\[[^\]\n]{1,40}\])){0,3}/gu;
+/** A document's heading without its author and judges (letterhead, signatures): the matter stays. */
+export function withoutAuthors(text) {
+    return text.replace(LETTERHEAD, " ").replace(REPRESENTATIVE, " ");
+}
 export function domainSubject(text) {
     return text
         .replace(PERJURY_CAUTION, " ")
@@ -672,7 +711,7 @@ function withoutSubsumedPhrases(ranked) {
         return { ...row, weight: phraseLeft ? weight : Math.min(weight, 1.5) };
     });
 }
-export function domainHintPrompt(domains, loaded = new Set()) {
+export function domainHintPrompt(domains, loaded = new Set(), modelChooses = false) {
     // Several domains of one case: the ones its kind or a phrase of its own names are read
     // (or set aside in a sentence); one shared word only lets the model reach for a domain.
     const secondary = domains.slice(1);
@@ -687,11 +726,15 @@ export function domainHintPrompt(domains, loaded = new Set()) {
                     .join("; ")}`
                 : "")),
         "Ścieżka prawo-polskie-v2: SKILL.md właściwej dziedziny, potem moduł aktu prawnego z jej MAPA-AKTOW. Gdy treść sprawy wskazuje inną dziedzinę lub inny moduł, powiedz to wprost i wczytaj właściwy.",
-        ...(required.length
+        ...(required.length && modelChooses
             ? [
-                `Sprawa wielodziedzinowa: oprócz ${domains[0].skill} przeczytaj SKILL.md ${required.join(", ")} i moduł aktu dla ich części sprawy, zanim odpowiesz. Dziedzinę, która nie dotyczy tej sprawy, pomiń, mówiąc w jednym zdaniu dlaczego.`
+                `Sprawa wielodziedzinowa (${required.join(", ")} obok ${domains[0].skill}): aplikacja nie wczytała modułów dziedzin wtórnych. Wczytaj moduł dziedziny wtórnej (z listy wyżej albo z indeksu jej SKILL.md) tylko, gdy to pytanie dotyczy jej części sprawy; inaczej pomiń ją jednym zdaniem.`
             ]
-            : []),
+            : required.length
+                ? [
+                    `Sprawa wielodziedzinowa: oprócz ${domains[0].skill} przeczytaj SKILL.md ${required.join(", ")} i moduł aktu dla ich części sprawy, zanim odpowiesz. Dziedzinę, która nie dotyczy tej sprawy, pomiń, mówiąc w jednym zdaniu dlaczego.`
+                ]
+                : []),
         ...(possible.length
             ? [`Dziedzina możliwa (jedno wspólne słowo): ${possible.join(", ")} — wczytaj ją tylko, gdy pytanie dotyczy jej części sprawy.`]
             : []),

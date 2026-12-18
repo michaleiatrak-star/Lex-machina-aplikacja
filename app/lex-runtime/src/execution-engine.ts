@@ -2971,7 +2971,11 @@ export class LexExecutionEngine {
     );
     // What the model got: the instructions after they were fitted to its window.
     emit("gate", "PROMPT_BUDGET", "OK", encodePromptBudget(promptBudget(systemPrompt)));
-    if (process.env.LEX_MODEL_CALL_LOG === "1") console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
+    if (process.env.LEX_MODEL_CALL_LOG === "1") {
+      console.error(`PROMPT_BUDGET:${encodePromptBudget(promptBudget(systemPrompt, 25))}`);
+      // What is rewritten to the cache on every question: the instructions after the cache mark.
+      console.error(`PROMPT_TAIL:prefix=${cachePrefix};${encodePromptBudget(promptBudget(systemPrompt.slice(cachePrefix), 40))}`);
+    }
     const mainMessages: LlmMessage[] = [
       ...(args.documentContext
         ? [{

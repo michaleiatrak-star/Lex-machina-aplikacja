@@ -10,24 +10,32 @@ const actMapOnly = (domain) => domain.matched.length > 0 && domain.matched.every
  * disciplinary ruling went to DR-12 alone, 56k characters on the bar instead of the civil code.
  */
 export function orderTurnDomains(registry, caseText, headingDomains, questionDomains) {
-    const citedSkills = [
-        ...new Set(resolveActModulesWithChecks(registry, caseText)
-            .modules.filter((module) => module.rule !== "NAZWA" && isDomainSkill(module.skill))
-            .map((module) => module.skill))
-    ].slice(0, 2);
+    const citations = resolveActModulesWithChecks(registry, caseText).modules.filter((module) => module.rule !== "NAZWA" && isDomainSkill(module.skill));
+    const citedSkills = [...new Set(citations.map((module) => module.skill))].slice(0, 2);
     const cited = citedSkills.map((skill) => {
         const known = questionDomains.find((domain) => domain.skill === skill) ?? headingDomains.find((domain) => domain.skill === skill);
         return {
             skill,
             matched: [...(known?.matched.filter((phrase) => !phrase.startsWith("mapa aktów:")) ?? []), "przepis powołany w pytaniu"],
-            modules: known?.modules.length ? known.modules : suggestDomainModules(registry, skill, caseText),
+            // The cited provision's own module (art. 415 KC: the civil code), not one the question's
+            // other words suggest; those only when the citation names no module of the domain.
+            modules: (() => {
+                const own = citations.filter((module) => module.skill === skill).map((module) => ({ resource: module.resource, why: module.why, score: 1, matched: [] }));
+                return own.length ? own : known?.modules.length ? known.modules : suggestDomainModules(registry, skill, caseText);
+            })(),
             strong: true
         };
     });
     const isCited = (domain) => citedSkills.includes(domain.skill);
+    // A domain the question's own phrase names strongly ("umowa o pracę", "wypowiedzenie") is what is
+    // asked; the documents' headings name the case around it (live test 2026-12-17: a dismissal question
+    // in a case whose pleadings head a civil claim went to DR-02 first).
+    const asked = questionDomains.filter((domain) => domain.strong && !isCited(domain) && !actMapOnly(domain));
+    const isAsked = (domain) => asked.some((other) => other.skill === domain.skill);
     return [
         ...cited,
-        ...headingDomains.filter((domain) => !isCited(domain)),
-        ...questionDomains.filter((domain) => !isCited(domain) && !headingDomains.some((other) => other.skill === domain.skill) && !(headingDomains.length && actMapOnly(domain)))
+        ...asked,
+        ...headingDomains.filter((domain) => !isCited(domain) && !isAsked(domain)),
+        ...questionDomains.filter((domain) => !isCited(domain) && !isAsked(domain) && !headingDomains.some((other) => other.skill === domain.skill) && !(headingDomains.length && actMapOnly(domain)))
     ];
 }

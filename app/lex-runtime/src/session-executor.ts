@@ -19,6 +19,7 @@ import { detectHealthData } from "./privacy/health-data.js";
 import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer, type SkillSwitchOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
+import { resolveTurnActModules } from "./turn-act-modules.js";
 import { withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
@@ -279,7 +280,7 @@ import {
 } from "./task-routing.js";
 import { CONTRACT_BUDGET_CHARS, contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
 import { loadModules, modulesPrompt, schemaCatalog, skillModules } from "./skill-module-map.js";
-import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, suggestDomainModules, type DomainModule, type FlashRoute } from "./domain-module-map.js";
+import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, signalModule, signalModules, suggestDomainModules, withoutAuthors, type DomainModule, type FlashRoute } from "./domain-module-map.js";
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
@@ -1098,7 +1099,8 @@ export type SessionExecutionInternalState = {
 export function documentHeadings(attachments: ReadonlyArray<{ sourceScope?: string; chunks: ReadonlyArray<{ text: string }> }>): string {
   return attachments
     .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
-    .map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 900))
+    // Without the letterhead and signatures: the author names no matter (withoutAuthors).
+    .map((attachment) => withoutAuthors(attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 900)))
     .join("\n")
     .trim();
 }
@@ -3832,6 +3834,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     };
     // MAPA-AKTOW resolved mechanically (Dz.U. number, article of a code, act or scope
     // named): those modules are loaded and required; the hint below covers the rest.
+    const modulesByModel = process.env.LEX_MODULES_BY_MODEL !== "0";
     if (mandatoryModel && legalTurn) {
       const documentText = attachments
         .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
@@ -3841,15 +3844,30 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The question by every rule; the documents only by a Dz.U. number or a code's article (a
       // "faktura VAT" or "transport" in a document is not the case's act; 2026-11-13: VAT and
       // carriage modules in a dispute over a solar installation, 37k characters in every step).
-      const ofQuestion = resolveActModulesWithChecks(this.registry, caseText);
+      const ofQuestion = resolveTurnActModules(this.registry, caseText, request.query);
       // The perjury caution of a hearing record names no act of the case (PERJURY_CAUTION).
       const documentActText = documentText.replace(PERJURY_CAUTION, " ");
       const ofDocuments = documentActText.trim() ? resolveActModulesWithChecks(this.registry, documentActText) : { modules: [], rejected: [] };
       const named = new Set(ofQuestion.modules.map((module) => module.resource));
+      const ofDocumentsOnly = ofDocuments.modules.filter((module) => module.rule !== "NAZWA" && !named.has(module.resource));
+      // Default (LEX_MODULES_BY_MODEL=0 reverts; A/B 2026-12-17: -8% cost, more verified citations): what only the case's documents point to is offered, the model
+      // picks what the question needs (just-in-time context); the question's own acts stay preloaded.
+      if (modulesByModel && ofDocumentsOnly.length) {
+        pathSections.push(
+          [
+            "# MODUŁY AKTÓW DO WYBORU (wskazane przez akta sprawy, nie przez pytanie; aplikacja ich nie wczytała)",
+            ...ofDocumentsOnly.map((item) => `- ${item.resource} [${item.rule}] ${item.why}`),
+            "Wczytaj narzędziem korpusu tylko moduł, którego wymaga to pytanie; pozostałe pomiń."
+          ].join("\n")
+        );
+      }
       const acts = {
-        modules: [...ofQuestion.modules, ...ofDocuments.modules.filter((module) => module.rule !== "NAZWA" && !named.has(module.resource))],
+        modules: [...ofQuestion.modules, ...(modulesByModel ? [] : ofDocumentsOnly)],
         rejected: [...ofQuestion.rejected, ...ofDocuments.rejected.filter((item) => !ofQuestion.rejected.some((other) => other.resource === item.resource))]
       };
+      if (process.env.LEX_MODEL_CALL_LOG === "1" && acts.modules.length) {
+        console.error(`ACT_MODULES:${JSON.stringify(acts.modules.map((item) => ({ resource: path.basename(item.resource), rule: item.rule, why: item.why.slice(0, 160), from: named.has(item.resource) ? "pytanie" : "dokumenty" })))}`);
+      }
       if (acts.modules.length || acts.rejected.length) {
         const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources);
         for (const item of loaded.loaded) {
@@ -3946,6 +3964,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       }
       // The case-law bases of these domains first (domain-sources.ts); no domain: all of them.
       enterSourceScope(domains.map((domain) => domain.skill));
+      if (process.env.LEX_MODEL_CALL_LOG === "1" && domains.length) {
+        console.error(`DOMAIN_MODULES:${JSON.stringify(domains.map((domain) => ({ skill: domain.skill, strong: domain.strong, matched: domain.matched.slice(0, 3), modules: domain.modules.map((module) => `${path.basename(module.resource)} <- ${module.why.slice(0, 120)} [${(module.matched ?? []).join(",")}]`) })))}`);
+      }
       if (domains.length) {
         audit.record("gate", "DOMAIN_HINT", "OK", {
           detail: domains.map((domain) => `${domain.skill}:${domain.modules.map((module) => module.resource).join(",")}`).join(";")
@@ -3958,7 +3979,11 @@ export class SafeSessionExecutor implements SessionExecutor {
               // An index module with the part of its package the case needs (module-parts.ts).
               withParts(
                 this.registry,
-                primaryDomain.modules.map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why })),
+                primaryDomain.modules
+                  // Hybrid: a module the domain's own phrase names ("umowa o pracę" -> KP) is read for the model;
+                  // one an incidental word ranked is listed and left to the model.
+                  .filter((module) => !modulesByModel || !module.why.startsWith("MAPA-AKTOW:") || signalModules(primaryDomain).includes(module))
+                  .map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why })),
                 caseText
               ),
               contextResources,
@@ -3969,7 +3994,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           contextResources.add(item.resource);
           audit.record("resource_read", item.resource, "OK", { detail: "runtime-preload;domain-hint;primary-domain" });
         }
-        pathSections.push(domainHintPrompt(domains, new Set(primary.loaded.map((item) => item.resource))));
+        pathSections.push(domainHintPrompt(domains, new Set(primary.loaded.map((item) => item.resource)), modulesByModel));
         // The settled domain's SKILL.md (its module index, domain-register.ts) goes with the prompt:
         // the model read it every time, one whole round more (user 2026-12-11: ~70 000 tokens a round
         // against ~4 000 for the index). On doubt the model reads the domain it settles itself.
@@ -4001,9 +4026,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           this.registry,
           domains
             .slice(1)
-            .filter((domain) => domain.strong && domain.modules[0])
-            .flatMap((domain) =>
-              withParts(this.registry, [{ skill: domain.skill, resource: domain.modules[0]!.resource, rule: "NAZWA" as const, why: domain.modules[0]!.why }], caseText)
+            .map((domain) => ({ domain, module: !domain.strong ? undefined : modulesByModel ? signalModules(domain)[0] : signalModule(domain) }))
+            .flatMap(({ domain, module }) =>
+              module ? withParts(this.registry, [{ skill: domain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why }], caseText) : []
             ),
           contextResources,
           SECONDARY_DOMAIN_MODULES_BUDGET_CHARS
@@ -4397,10 +4422,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // provider caches the system prompt up to its end; skill-specific resources and the tools
     // of this case follow it.
     const sharedPath = (section: string): boolean => stablePath(section) && section.startsWith("# MANDATORY PATH RESOURCE:");
-    const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath)].join("\n\n");
-    const toolPrompt = [
-      toolPromptStable,
-      ...pathSections.filter((section) => stablePath(section) && !sharedPath(section)),
+    // The tools' descriptions are fixed texts (the same for every question of a case): in the
+    // cached head, not rewritten to the cache with every question and correcting round (~22k
+    // characters, measured 2026-12-17). The skill-specific modules of this case follow the mark.
+    const toolDescriptions = [
       ...(nativeCorpus ? [] : [corpusTools.systemPromptAppendix()]),
       ...(coreLawTools ? [coreLawTools.systemPromptAppendix()] : []),
       ...(caseFileTools ? [caseFileTools.systemPromptAppendix()] : []),
@@ -4409,6 +4434,11 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(widgetTools ? [widgetTools.systemPromptAppendix()] : []),
       ...(federationTools ? [localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
       ...(verificationTools ? [verificationTools.systemPromptAppendix()] : [])
+    ];
+    const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath), ...toolDescriptions].join("\n\n");
+    const toolPrompt = [
+      toolPromptStable,
+      ...pathSections.filter((section) => stablePath(section) && !sharedPath(section))
     ].join("\n\n");
     const toolPromptTurn = [
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
