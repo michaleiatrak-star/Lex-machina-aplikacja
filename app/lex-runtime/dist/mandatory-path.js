@@ -1,3 +1,4 @@
+import { endsWithDisclaimer } from "./legal-disclaimer.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
 import { activeJurisdictionPack, familyModuleActive, isDomainSkill } from "./jurisdiction.js";
@@ -248,6 +249,10 @@ function applicationDid(name, facts) {
                 : null;
         case "MCP-INTEGRACJA.md":
             return "konektory MCP podłącza i opisuje aplikacja (prompt narzędzi)";
+        // KROK 7: the fixed text of shared/DISCLAIMER.md closes the answer; the application adds it
+        // when the model did not (live test 2026-12-18: shown as missing under answers that had it).
+        case "DISCLAIMER.md":
+            return endsWithDisclaimer(facts.answer) ? "zastrzeżenie ze stałego tekstu shared/DISCLAIMER.md zamyka odpowiedź (dodaje je aplikacja)" : null;
         default:
             return null;
     }

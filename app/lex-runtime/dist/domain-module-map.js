@@ -98,7 +98,17 @@ function stemTest(stem, strict = false) {
         cache.set(stem, (test = buildStemTest(stem, strict)));
     return test;
 }
+// Act-map stems another word starts with ("reklam" of "reklama" is not "reklamacja": a consumer's
+// complaint about a car got the module on advertising to minors, live test 2026-12-18).
+const STEM_FALSE_FRIENDS = { reklam: /^reklamac/u, reklama: /^reklamac/u };
 function buildStemTest(stem, strict) {
+    const unlike = strict ? STEM_FALSE_FRIENDS[stem] : undefined;
+    if (unlike) {
+        const test = buildStemTest(`~${stem}`, strict);
+        return (token) => !unlike.test(token) && test(token);
+    }
+    if (stem.startsWith("~"))
+        stem = stem.slice(1);
     if (stem.startsWith("=")) {
         const whole = stem.slice(1);
         return (token) => token === whole;
@@ -391,8 +401,12 @@ export function signalModule(domain) {
     return signalModules(domain)[0] ?? domain.modules[0];
 }
 /** The domain's modules its own signal names (no fallback): the ones worth reading for the model. */
-export function signalModules(domain) {
+export function signalModules(domain, registry) {
     const signal = tokens(domain.matched.join(" "));
+    // A word of the signal common to many rows of the domain's act map ("skarga" in "skarga
+    // konstytucyjna" and in the complaint on delay) names no module alone: two words, or one rare.
+    const df = registry && domain.skill ? actIndex(registry, domain.skill).df : undefined;
+    const enough = (stems) => stems.length >= 2 || (stems.length === 1 && stems[0].replace(/^=/u, "").length >= 6 && (!df || (df.get(stems[0]) ?? 1) <= 3));
     // Either way round: the module's stem in a signal word ("prac" in "pracodawca"), or both from one
     // root ("monitori" of the act map, "monitoruje" of the phrase: five letters in common).
     const shared = (stem, word) => {
@@ -401,7 +415,7 @@ export function signalModules(domain) {
             length++;
         return length >= 5;
     };
-    return domain.modules.filter((module) => (module.matched ?? []).some((stem) => hit(stem, signal) || signal.some((word) => shared(stem.replace(/^=/u, ""), word))));
+    return domain.modules.filter((module) => enough((module.matched ?? []).filter((stem) => hit(stem, signal) || signal.some((word) => shared(stem.replace(/^=/u, ""), word)))));
 }
 /**
  * The domains for this text: the flash-routing rows it names, else the domains

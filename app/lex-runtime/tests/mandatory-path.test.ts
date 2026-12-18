@@ -159,6 +159,13 @@ describe("mandatory path model from the corpus", () => {
     expect(report.complete).toBe(false);
   });
 
+  it("counts the closing disclaimer the application adds (live test 2026-12-18)", () => {
+    const disclaimer = "⚖️ **Zastrzeżenie:** Niniejsza analiza ma charakter informacyjny. Nie stanowi\nporady prawnej ani opinii prawnej w rozumieniu art. 4 ust. 1 ustawy z dnia 26 maja 1982 r.\n– Prawo o adwokaturze ani art. 6 ust. 1 ustawy z dnia 6 lipca 1982 r. o radcach prawnych.";
+    const answer = `Art. 233 KK — fałszywe zeznanie. ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2025/383/text.pdf#page=54, 2026-10-03]\n\n---\n${disclaimer}`;
+    const step = evaluateMandatoryPath(model, facts(answer, { contextResources: new Set(["prawny-router-v3/SKILL.md"]), profile: "LEKKI" })).steps.find((item) => item.id === "DISCLAIMER");
+    expect(step).toMatchObject({ status: "MET", by: "APLIKACJA" });
+  });
+
   it("accepts the gate blocks with every step named in the module", () => {
     const answer = [
       "CN-GATE: CN-1 jednostka, CN-2 zakres podmiotowy, CN-3 zakres czasowy.",

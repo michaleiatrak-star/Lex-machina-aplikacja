@@ -67,12 +67,17 @@ describe("AUTO: the matter is identified from the question, not from a placehold
 describe("AUTO: a skill counts as read only when its SKILL.md was read to the end", () => {
   async function run(parts: number, whole = false) {
     const previous = process.env.LEX_DR_ON_DEMAND;
+    // The model's own reads of the domain skill: the doubtful domain's index is not preloaded here.
+    const previousChoice = process.env.LEX_MODULES_BY_MODEL;
+    process.env.LEX_MODULES_BY_MODEL = "0";
     if (whole) process.env.LEX_DR_ON_DEMAND = "0";
     try {
       return await runWith(parts);
     } finally {
       if (previous === undefined) delete process.env.LEX_DR_ON_DEMAND;
       else process.env.LEX_DR_ON_DEMAND = previous;
+      if (previousChoice === undefined) delete process.env.LEX_MODULES_BY_MODEL;
+      else process.env.LEX_MODULES_BY_MODEL = previousChoice;
     }
   }
 
@@ -135,5 +140,34 @@ describe("AUTO: a skill counts as read only when its SKILL.md was read to the en
     const { result, results } = await run(1);
     expect(results[0]!.nextOffset ?? null).toBeNull();
     expect(result.mandatoryPath!.steps.find((step) => step.id === "SKILL:dr-02-prawo-cywilne-rodzinne-gospodarcze")).toMatchObject({ status: "MET", by: "MODEL" });
+  }, 60_000);
+});
+
+describe("AUTO: a doubtful domain's index goes in with the prompt (live test 2026-12-18)", () => {
+  it("the weak first domain's SKILL.md is read by the application and marked doubtful", async () => {
+    const registry = new LexSkillRegistry(CORPUS);
+    registry.scan();
+    const providers = new ProviderRegistry();
+    const prompts: string[] = [];
+    providers.register({
+      id: "openai",
+      label: "auto",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(received) {
+        prompts.push(received.systemPrompt ?? "");
+        return { fullText: "Odpowiedzialność deliktowa: art. 415 KC." };
+      }
+    });
+    const executor = new SafeSessionExecutor(registry, new ProviderGateway(providers));
+    const result = await executor.execute({
+      query: "Sąsiad uszkodził mi samochód, czy należy mi się odszkodowanie?",
+      provider: "openai",
+      model: "account/openai/default",
+      primarySkill: "dr-01-ustroj-konstytucyjny-i-zrodla-prawa",
+      modelSelectsSkills: true,
+      mode: "PRAWNIK"
+    });
+    expect(prompts.join("\n")).toContain("# SKILL DZIEDZINY SPRAWY (NIEPEWNA): dr-02-prawo-cywilne-rodzinne-gospodarcze/SKILL.md");
+    expect(result.mandatoryPath!.steps.find((step) => step.id === "SKILL:dr-02-prawo-cywilne-rodzinne-gospodarcze")).toMatchObject({ status: "MET", by: "APLIKACJA" });
   }, 60_000);
 });

@@ -3982,7 +3982,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 primaryDomain.modules
                   // Hybrid: a module the domain's own phrase names ("umowa o pracę" -> KP) is read for the model;
                   // one an incidental word ranked is listed and left to the model.
-                  .filter((module) => !modulesByModel || !module.why.startsWith("MAPA-AKTOW:") || signalModules(primaryDomain).includes(module))
+                  .filter((module) => !modulesByModel || !module.why.startsWith("MAPA-AKTOW:") || signalModules(primaryDomain, this.registry).includes(module))
                   .map((module) => ({ skill: primaryDomain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why })),
                 caseText
               ),
@@ -3998,7 +3998,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         // The settled domain's SKILL.md (its module index, domain-register.ts) goes with the prompt:
         // the model read it every time, one whole round more (user 2026-12-11: ~70 000 tokens a round
         // against ~4 000 for the index). On doubt the model reads the domain it settles itself.
-        const domainRecord = primaryDomain.strong && process.env.LEX_DR_ON_DEMAND !== "0" && process.env.LEX_COMPACT_INSTRUCTIONS !== "0"
+        // A doubtful first domain named by a phrase or the classifier: its index goes in too, marked as
+        // doubtful (live test 2026-12-18: on a weak DR-02 / DR-09 the model read no domain skill at all).
+        const domainIndexed = primaryDomain.strong || (modulesByModel && primaryDomain.matched.some((phrase) => !phrase.startsWith("mapa aktów:")));
+        const domainRecord = domainIndexed && process.env.LEX_DR_ON_DEMAND !== "0" && process.env.LEX_COMPACT_INSTRUCTIONS !== "0"
           ? this.registry.get(primaryDomain.skill)
           : undefined;
         const domainEntry = domainRecord ? `${path.basename(domainRecord.directory)}/SKILL.md` : "";
@@ -4006,8 +4009,12 @@ export class SafeSessionExecutor implements SessionExecutor {
           const view = domainSkillForModel(fs.readFileSync(domainRecord.skillFile, "utf8"), domainRecord.name, caseText);
           corpusTools.recordPreloaded(domainEntry);
           contextResources.add(domainEntry);
-          audit.record("resource_read", domainEntry, "OK", { detail: "runtime-preload;domain-settled" });
-          pathSections.push(`# SKILL DZIEDZINY SPRAWY: ${domainEntry} (dziedzina ustalona przez aplikację; wczytany za ciebie — nie czytaj go ponownie)\n\n${view.text}`);
+          audit.record("resource_read", domainEntry, "OK", { detail: `runtime-preload;${primaryDomain.strong ? "domain-settled" : "domain-doubtful"}` });
+          pathSections.push(
+            primaryDomain.strong
+              ? `# SKILL DZIEDZINY SPRAWY: ${domainEntry} (dziedzina ustalona przez aplikację; wczytany za ciebie — nie czytaj go ponownie)\n\n${view.text}`
+              : `# SKILL DZIEDZINY SPRAWY (NIEPEWNA): ${domainEntry} (wskazana przez routing, nie ustalona; wczytany za ciebie — jeśli sprawa należy do innej dziedziny, powiedz to i wczytaj jej SKILL.md)\n\n${view.text}`
+          );
           step("PREPARE", `SKILL.md dziedziny wczytany: ${domainRecord.name}`);
         }
         if (primary.loaded.length) {
@@ -4026,7 +4033,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           this.registry,
           domains
             .slice(1)
-            .map((domain) => ({ domain, module: !domain.strong ? undefined : modulesByModel ? signalModules(domain)[0] : signalModule(domain) }))
+            .map((domain) => ({ domain, module: !domain.strong ? undefined : modulesByModel ? signalModules(domain, this.registry)[0] : signalModule(domain) }))
             .flatMap(({ domain, module }) =>
               module ? withParts(this.registry, [{ skill: domain.skill, resource: module.resource, rule: "NAZWA" as const, why: module.why }], caseText) : []
             ),
@@ -6906,7 +6913,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };
         const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED").map((item) => names[item.id]!);
-        return blocked.length ? [`kontrola ${blocked.join(", ")} nie przeszła — nie składaj pisma przed sprawdzeniem oznaczonych miejsc`] : [];
+        return blocked.length ? [`kontrola ${blocked.join(", ")} nie przeszła — sprawdź oznaczone miejsca, zanim oprzesz się na odpowiedzi lub złożysz pismo`] : [];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),
       ...(workflowResourcesBlocked ? ["nie wszystkie materiały tego rodzaju pracy zostały wczytane"] : []),

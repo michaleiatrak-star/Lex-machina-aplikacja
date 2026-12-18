@@ -96,3 +96,10 @@ describe("kolejność dziedzin: pytanie przed nagłówkami akt (test na żywo 20
     expect(orderTurnDomains(registry, question, heading, rankDomains(registry, rows, question)).map((domain) => domain.skill.slice(0, 5))).toEqual(["dr-04", "dr-02"]);
   });
 });
+
+describe("kolejność dziedzin pytania zostaje (test na żywo 2026-12-18)", () => {
+  it("odmowa pozwolenia na budowę z powodu planu miejscowego: DR-09 przed DR-08", () => {
+    const question = "Starosta odmówił mi pozwolenia na budowę domu jednorodzinnego z powodu niezgodności z planem miejscowym. Jak się odwołać?";
+    expect(orderTurnDomains(registry, question, [], rankDomains(registry, rows, question))[0]?.skill).toMatch(/^dr-09/u);
+  });
+});

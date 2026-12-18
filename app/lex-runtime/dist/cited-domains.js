@@ -30,7 +30,9 @@ export function orderTurnDomains(registry, caseText, headingDomains, questionDom
     // A domain the question's own phrase names strongly ("umowa o pracę", "wypowiedzenie") is what is
     // asked; the documents' headings name the case around it (live test 2026-12-17: a dismissal question
     // in a case whose pleadings head a civil claim went to DR-02 first).
-    const asked = questionDomains.filter((domain) => domain.strong && !isCited(domain) && !actMapOnly(domain));
+    // The question's own ranking stays (a weak first domain the classifier put first is not passed over
+    // by a strong second one: a building-permit refusal "z powodu planu miejscowego" is DR-09, live 2026-12-18).
+    const asked = questionDomains[0]?.strong && !actMapOnly(questionDomains[0]) ? questionDomains.filter((domain) => !isCited(domain) && !actMapOnly(domain)) : [];
     const isAsked = (domain) => asked.some((other) => other.skill === domain.skill);
     return [
         ...cited,
