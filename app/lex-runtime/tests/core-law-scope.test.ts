@@ -62,3 +62,24 @@ describe("KATALOG-TJ of a domain (scripts/mapy_tj.py): the domain of the catalog
     expect(extractCoreActs(corpus).some((ref) => ref.eli === ukonc)).toBe(false);
   });
 });
+
+describe("WZORY-URZEDOWE of a domain (scripts/wzory_urzedowe.py indeksy): the regulations setting the forms", () => {
+  const form = "DU/2026/1220"; // wzór pełnomocnictwa ogólnego (Ordynacja podatkowa): DR-06 forms only
+  afterEach(() => {
+    delete process.env.LEX_ELI_FULL_CATALOG;
+  });
+
+  it("full ELI catalogue on: the form's regulation is a core act of its domain", () => {
+    settings();
+    setActiveCountry(corpus, "PL");
+    process.env.LEX_ELI_FULL_CATALOG = "1";
+    expect(extractCoreActs(corpus).find((ref) => ref.eli === form)?.domains).toContain("dr-06-podatki-finanse-publiczne-aml");
+  });
+
+  it("catalogue off: the forms are not read", () => {
+    settings();
+    setActiveCountry(corpus, "PL");
+    process.env.LEX_ELI_FULL_CATALOG = "0";
+    expect(extractCoreActs(corpus).some((ref) => ref.eli === form)).toBe(false);
+  });
+});

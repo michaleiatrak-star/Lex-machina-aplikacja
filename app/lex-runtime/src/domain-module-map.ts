@@ -565,14 +565,17 @@ function rankDomainsOnce(
   const ranked = withForeignElement(registry, text, phrased, limit);
   const room = (list: Array<{ skill: string }>) => limit + (list.some((row) => !phrased.some((own) => own.skill === row.skill)) ? 1 : 0);
   // A criminal matter (the application already requires the qualifier): DR-03 first,
-  // or second when another domain has a phrase of its own ("mandat posła" after a conviction).
+  // or second when another domain has a phrase of its own ("mandat posła" after a conviction)
+  // unless DR-03 has a phrase of several words that weighs as much ("czynny żal" of a late VAT
+  // return is a KKS institution; "przestępstwo" alone does not outweigh "mandat posła").
   const criminal = [...registry.skills.keys()].find((name) => name.startsWith("dr-03-"));
   if (!criminal || !criminalMatter(text) || ranked[0]?.skill === criminal) return ranked.slice(0, room(ranked)).map(withStrength);
   const own = ranked.find((row) => row.skill === criminal);
   const marked = { ...(own ?? { skill: criminal, matched: [], modules: suggestDomainModules(registry, criminal, text), weight: 0 }) };
   marked.matched = ["sprawa karna (kwalifikator)", ...marked.matched];
   const others = ranked.filter((row) => row.skill !== criminal);
-  const order = (others[0]?.weight ?? 0) >= 2 ? [others[0]!, marked, ...others.slice(1)] : [marked, ...others];
+  const specific = (own?.weight ?? 0) >= (others[0]?.weight ?? 0) && (own?.matched ?? []).some((phrase) => phrase.trim().split(/\s+/u).length >= 2);
+  const order = (others[0]?.weight ?? 0) >= 2 && !specific ? [others[0]!, marked, ...others.slice(1)] : [marked, ...others];
   return order.slice(0, room(order)).map(withStrength);
 }
 

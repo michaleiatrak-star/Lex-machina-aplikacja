@@ -26,6 +26,20 @@ describe("module maps from SKILL.md", () => {
     expect(pick("Sprawdź art. 385¹ KC w umowie najmu")).toEqual(["analizator-umow-v1/references/mod-J1-najem.md"]);
   });
 
+  it("a named KC contract (lease of land, carriage, guarantee, gift) picks J22; a near word does not", () => {
+    const map = moduleMap(registry, "analizator-umow-v1");
+    const pick = (text: string) => triggeredModules(map, { text }).map((entry) => entry.resource);
+    for (const text of [
+      "Przygotuj umowę dzierżawy gruntu rolnego na 10 lat",
+      "Przeanalizuj umowę spedycji z firmą logistyczną",
+      "Przygotuj umowę poręczenia za pożyczkę dla spółki",
+      "Sprawdź umowę darowizny udziału w domu na rzecz syna",
+      "Przygotuj umowę sprzedaży maszyny między firmami z zastrzeżeniem własności"
+    ]) expect(pick(text), text).toContain("JUR:umowy-j22-kc-umowy-nazwane");
+    for (const text of ["Sprawdź umowę B2B z programistą", "Umowa z przewodnikiem turystycznym", "Komisja rewizyjna w spółce", "Umowa licencyjna na oprogramowanie dla przewoźnika"])
+      expect(pick(text), text).not.toContain("JUR:umowy-j22-kc-umowy-nazwane");
+  });
+
   it("a pleading's W2 modules apply at stage W2 only; a conditional one only when its condition is met", () => {
     const map = moduleMap(registry, "pisma-procesowe-v3");
     const atW2 = triggeredModules(map, { text: "apelacja od wyroku", stage: "W2" }).map((entry) => entry.resource);

@@ -345,6 +345,11 @@ function mapFiles(corpusRoot: string): Array<{ domain: string; file: string }> {
     // ELI catalogue on, they give the catalogue's acts their domain instead of the title heuristic.
     const catalogue = path.join(corpusRoot, entry.name, "KATALOG-TJ.md");
     if (fullCatalogOn() && fs.existsSync(catalogue)) files.push({ domain: entry.name, file: catalogue });
+    // The domain's official forms (scripts/wzory_urzedowe.py indeksy, user 2026-12-19: "kopie wzorów
+    // urzędowych dla systemu, z obowiązkiem sprawdzania zmian"): the regulations that set them are
+    // kept locally and checked daily like the catalogue's acts, under the same switch.
+    const forms = path.join(corpusRoot, entry.name, "WZORY-URZEDOWE.md");
+    if (fullCatalogOn() && fs.existsSync(forms)) files.push({ domain: entry.name, file: forms });
   }
   // The jurisdictions' routing maps (Polish law: prawo-polskie-v2/ROUTING-MAP.md): the chosen one,
   // or in server mode every package's.

@@ -85,6 +85,22 @@
     [
       "Komornik zajął mi całe wynagrodzenie, ile może zabrać?",
       "KPC-egzekucja-windykacja"
+    ],
+    [
+      "Jak zarejestrować działalność gospodarczą w CEIDG i zawiesić ją na kilka miesięcy?",
+      "przedsiebiorc"
+    ],
+    [
+      "Chcę odwołać darowiznę mieszkania dla syna z powodu rażącej niewdzięczności",
+      "umowy-nazwane"
+    ],
+    [
+      "Przewoźnik zgubił przesyłkę, jakie odszkodowanie mi przysługuje?",
+      "umowy-nazwane"
+    ],
+    [
+      "Poręczyłem pożyczkę kolegi, wierzyciel żąda ode mnie zapłaty",
+      "umowy-nazwane"
     ]
   ],
   "dr-03-prawo-karne-wykroczenia-egzekucja": [
@@ -131,6 +147,14 @@
     [
       "Znieważenie radcy prawnego podczas rozprawy — art. 226 KK?",
       "art222-226-ochrona-funkcjonariusza"
+    ],
+    [
+      "Czynny żal za nieterminowe złożenie deklaracji VAT",
+      "czynny-zal"
+    ],
+    [
+      "Kara za nieprowadzenie ksiąg rachunkowych z KKS",
+      "KKS"
     ]
   ],
   "dr-04-prawo-pracy-zus-swiadczenia": [
@@ -261,6 +285,26 @@
     [
       "CIT estoński dla spółki z o.o.",
       "CIT"
+    ],
+    [
+      "Krajowy System e-Faktur KSeF, od kiedy obowiązek i kary?",
+      "VAT"
+    ],
+    [
+      "Beneficjent rzeczywisty spółki - zgłoszenie do CRBR",
+      "AML"
+    ],
+    [
+      "Do kiedy spółka z o.o. musi złożyć sprawozdanie finansowe do KRS?",
+      "rachunkowosci"
+    ],
+    [
+      "Kiedy firma musi przejść z KPiR na pełne księgi rachunkowe?",
+      "rachunkowosci"
+    ],
+    [
+      "Kto podpisuje sprawozdanie finansowe, gdy członek zarządu odmawia?",
+      "rachunkowosci"
     ]
   ],
   "dr-07-zamowienia-publiczne-fundusze-ue": [

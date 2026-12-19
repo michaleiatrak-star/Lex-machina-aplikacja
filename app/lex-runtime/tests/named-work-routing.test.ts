@@ -30,3 +30,22 @@ describe("polecenie ważniejsze niż rodzaj plików (2026-12-11)", () => {
     expect(sample.at(-1)!.id).toBeGreaterThan(all[900]!.id);
   });
 });
+
+// Benchmark 2026-12-19: a contract type that only a document can be ("NDA", "kontrakt menedżerski",
+// "polityka prywatności") is the contract to work on even without a work verb.
+describe("typ umowy bez czasownika (2026-12-19)", () => {
+  it.each([
+    "Przygotuj NDA - umowę o zachowaniu poufności",
+    "Umowa franczyzy - ryzyka dla franczyzobiorcy",
+    "Kontrakt menedżerski członka zarządu",
+    "Umowa z podwykonawcą w zamówieniu publicznym",
+    "Polityka prywatności i umowa powierzenia przetwarzania danych (RODO) dla sklepu internetowego",
+    "Ugoda z kontrahentem w sprawie zaległych płatności"
+  ])("%s", (message) => {
+    expect(decide(message, [])?.primary).toBe("analizator-umow-v1");
+  });
+
+  it("umowa jako tło sporu zostaje poza analizatorem", () => {
+    expect(decide("Deweloper nie wykonał umowy, mieszkanie ma wady", [])?.primary ?? null).not.toBe("analizator-umow-v1");
+  });
+});
