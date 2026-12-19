@@ -185,7 +185,7 @@ describe("document limits per model", () => {
     });
     await request(app).post("/api/sessions/execute").send(body("gpt-test", 20)).expect(200);
     expect(run.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ modelContextTokens: 128_000 })
+      expect.objectContaining({ modelContextTokens: 272_000 })
     );
     await request(app).post("/api/sessions/execute").send(body("gpt-test", 201)).expect(400);
     // Over the local limit: the first 4 go, the fifth is left out with a notice (no refusal).
@@ -230,7 +230,7 @@ describe("document limits per model", () => {
       limit: 20,
       local: false,
       count: 2,
-      estimate: { modelContextTokens: 200_000, fits: true }
+      estimate: { modelContextTokens: 1_000_000, fits: true }
     });
     expect(response.body.estimate.documents).toHaveLength(2);
   });

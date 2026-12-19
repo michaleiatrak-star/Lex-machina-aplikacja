@@ -91,11 +91,13 @@ export const MAX_CONTEXT_DOCUMENTS = 64;
 export const LOCAL_MAX_DOCUMENT_ATTACHMENTS = 4;
 // Hosted APIs do not report their window; a conservative one per provider.
 export const HOSTED_CONTEXT_TOKENS: Record<string, number> = {
-  anthropic: 200_000,
-  openai: 128_000,
-  xai: 128_000,
-  // Gemini offers up to 1M tokens; capped by MAX_CONTEXT_WINDOW like the others.
-  google: 200_000
+  // Fallback when the model list names no window (2026-12-19): Claude 4.6+/5.x 1M, GPT-6 in
+  // Codex at least 272k, Grok 4.5+ 500k, Gemini 3 1M, DeepSeek V4 1M.
+  anthropic: 1_000_000,
+  openai: 272_000,
+  xai: 500_000,
+  google: 1_048_576,
+  deepseek: 1_000_000
 };
 const LEGACY_CHAR_CAP = 160_000;
 const MIN_CONTEXT_WINDOW = 8_192;

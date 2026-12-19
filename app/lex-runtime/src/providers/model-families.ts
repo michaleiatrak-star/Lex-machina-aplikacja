@@ -27,10 +27,10 @@ function parseAnthropic(id: string): Parsed | null {
   };
 }
 
-// "gpt-5.5", "gpt-5.6-luna", "gpt-5-2025-08-07"; the main line only.
+// "gpt-5.5", "gpt-5.6-luna", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-5-2025-08-07"; the main line only.
 function parseOpenAi(id: string): Parsed | null {
   const match =
-    /^gpt-(\d+(?:\.\d+)?)(?:-(luna))?(?:-\d{4}-\d{2}-\d{2})?$/i.exec(id);
+    /^gpt-(\d+(?:\.\d+)?)(?:-(luna|sol|terra|astra))?(?:-\d{4}-\d{2}-\d{2})?$/i.exec(id);
   if (!match) return null;
   return {
     family: "gpt",
@@ -143,8 +143,8 @@ export const ACCOUNT_SESSION_MODELS: Partial<Record<ProviderId, Array<{ id: stri
     { id: "claude-sonnet-5", label: "Claude Sonnet 5" }
   ],
   openai: [
-    { id: "gpt-5.6-luna", label: "GPT-5.6 Luna" },
-    { id: "gpt-5.5", label: "GPT-5.5" }
+    { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" }
   ]
 };
 

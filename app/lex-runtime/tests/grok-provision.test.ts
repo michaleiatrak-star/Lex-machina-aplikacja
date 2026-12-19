@@ -54,7 +54,7 @@ describe("Grok Build: klient pobierany na żądanie", () => {
       process.env.PATH = `${tempDir()}${path.delimiter}${path.dirname(process.execPath)}`;
       const packageDir = path.join(root, "xai", "node_modules", "@xai-official", "grok");
       fs.mkdirSync(packageDir, { recursive: true });
-      fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "1.0.44" }));
+      fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "1.0.116" }));
       const binDir = path.join(root, "xai", "node_modules", ".bin");
       fs.mkdirSync(binDir, { recursive: true });
       const marker = path.join(root, "called.txt");
@@ -91,9 +91,9 @@ describe("Grok Build: klient pobierany na żądanie", () => {
           'prefix="$3"',
           'mkdir -p "$prefix/node_modules/@xai-official/grok" "$prefix/node_modules/.bin"',
           "echo 'npm http fetch GET 200 https://registry.npmjs.org/@xai-official%2fgrok 10ms' >&2",
-          "echo 'npm http fetch GET 200 https://registry.npmjs.org/@xai-official/grok/-/grok-1.0.44.tgz 20ms' >&2",
+          "echo 'npm http fetch GET 200 https://registry.npmjs.org/@xai-official/grok/-/grok-1.0.116.tgz 20ms' >&2",
           // Like the package's "postinstall: node bin/postinstall.js".
-          `node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ version: "1.0.44" }))' "$prefix/node_modules/@xai-official/grok/package.json" || exit 9`,
+          `node -e 'require("fs").writeFileSync(process.argv[1], JSON.stringify({ version: "1.0.116" }))' "$prefix/node_modules/@xai-official/grok/package.json" || exit 9`,
           `printf '#!/bin/sh\\nexit 1\\n' > "$prefix/node_modules/.bin/grok"`,
           'chmod +x "$prefix/node_modules/.bin/grok"',
           "exit 0"

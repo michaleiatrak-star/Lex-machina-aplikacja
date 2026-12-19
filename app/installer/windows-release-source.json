@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "target": "windows-x86_64",
-  "applicationVersion": "0.2.100",
+  "applicationVersion": "0.2.101",
   "installerMode": "ONLINE_BOOTSTRAP_DEFAULT",
   "applicationUpdate": {
     "verification": "SHA256_REQUIRED_SIGNATURE_OPTIONAL",
@@ -409,8 +409,8 @@
   "accountSessionClients": {
     "codex": {
       "package": "@openai/codex",
-      "version": "0.154.0",
-      "model": "gpt-5.6-luna",
+      "version": "0.179.0",
+      "model": "gpt-6.2-sol",
       "delivery": "ON_DEMAND_AFTER_USER_SELECTS_CHATGPT_ACCOUNT",
       "auth": "CHATGPT_ACCOUNT",
       "installRoot": "%LOCALAPPDATA%\\LexMachina\\optional-tools\\account-clients\\openai",

@@ -236,8 +236,8 @@ describe("account model choices", () => {
     expect(claude.some((id) => id.includes("haiku"))).toBe(false);
     expect(accountModelChoices("openai-account", "Codex").map((item) => item.id)).toEqual([
       "account/openai/default",
-      "account/openai/gpt-5.6-luna",
-      "account/openai/gpt-5.5"
+      "account/openai/gpt-6.3-astra",
+      "account/openai/gpt-6.2-sol"
     ]);
     expect(accountModelChoices("anthropic", "x")).toEqual([]);
   });

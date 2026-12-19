@@ -92,6 +92,10 @@ describe("session execution HTTP API", () => {
         {
           provider: "google",
           configured: false
+        },
+        {
+          provider: "deepseek",
+          configured: false
         }
       ]
     });

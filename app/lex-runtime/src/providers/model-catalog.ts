@@ -119,8 +119,16 @@ async function parseJson(response: Response, provider: ProviderId): Promise<unkn
 // The context window of hosted models whose list carries none (an account session, OpenAI): from
 // the provider's documentation (Claude API reference, 2026-11: every Claude model from 4.6 on, and
 // the 5.x lines, read 1M tokens; Haiku 4.5 200k). Never a guess for a line it does not name.
+// OpenAI GPT-6 1.05M on the API, 872k in Codex with a subscription; Grok 4.5+ 500k; Gemini 3 1M;
+// DeepSeek V4 1M (vendors' model pages, 2026-12-19).
 export function knownContextWindow(provider: ProviderId, modelId: string): number | undefined {
+  const account = /^account\//u.test(modelId);
   const id = modelId.replace(/^account\/[a-z]+\//u, "");
+  if (provider === "openai" && /^gpt-6(?:\.\d+)?(?:-(?:astra|sol|terra|luna))?$/u.test(id)) return account ? 872_000 : 1_050_000;
+  // Grok Build with an X subscription: 256k on Plus, a separate "500k" variant (docs.grok.com/build).
+  if (provider === "xai" && /^grok-4\.(?:[5-9])\b/u.test(id)) return account && !/500k/u.test(id) ? 256_000 : 500_000;
+  if (provider === "google" && /^gemini-3(?:\.\d+)?-/u.test(id)) return 1_048_576;
+  if (provider === "deepseek" && /^deepseek-(?:flash|v4)/u.test(id)) return 1_000_000;
   if (provider === "anthropic") {
     if (id === "default") return 1_000_000;
     if (/^claude-(?:fable|mythos|opus|sonnet|haiku)-5(?:-\d+)?$/u.test(id)) return 1_000_000;

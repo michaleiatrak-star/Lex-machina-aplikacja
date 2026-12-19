@@ -126,7 +126,7 @@ describe("Google Gemini: konto przez Gemini CLI", () => {
       process.env.GEMINI_CLI_HOME = tempDir();
       const packageDir = path.join(root, "google", "node_modules", "@google", "gemini-cli");
       fs.mkdirSync(packageDir, { recursive: true });
-      fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "0.62.0" }));
+      fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "0.74.1" }));
       const binDir = path.join(root, "google", "node_modules", ".bin");
       fs.mkdirSync(binDir, { recursive: true });
       const argsFile = path.join(root, "args.txt");

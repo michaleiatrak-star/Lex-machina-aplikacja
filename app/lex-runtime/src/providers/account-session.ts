@@ -89,7 +89,7 @@ const OPTIONAL_ACCOUNT_CLIENTS: Partial<Record<
 >> = {
   openai: {
     packageName: "@openai/codex",
-    version: "0.154.0",
+    version: "0.179.0",
     binary: "codex"
   },
   anthropic: {
@@ -99,14 +99,14 @@ const OPTIONAL_ACCOUNT_CLIENTS: Partial<Record<
   },
   google: {
     packageName: "@google/gemini-cli",
-    version: "0.62.0",
+    version: "0.74.1",
     binary: "gemini"
   },
   // Official Grok Build CLI (npm publisher xai-security, security@x.ai);
   // bin/grok is a Node launcher, so the npm .cmd shim works on Windows.
   xai: {
     packageName: "@xai-official/grok",
-    version: "1.0.44",
+    version: "1.0.116",
     binary: "grok"
   }
 };
@@ -947,6 +947,9 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     // default 60 s per MCP call (live case: the review cut off at 60 s, 164 s lost); 900 s as for
     // Codex (tool_timeout_sec) and Gemini (timeout).
     env.MCP_TOOL_TIMEOUT = "900000";
+    // Claude Code 2.1.3xx compacts near 400k by default; the models read 1M (Claude Code docs:
+    // /autocompact, CLAUDE_CODE_AUTO_COMPACT_WINDOW, 2026-12-19).
+    env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ??= "1000000";
     const token =
       currentAnthropicOAuthToken();
     if (token) {
@@ -1178,7 +1181,9 @@ function codexAccountModel(): string {
   return process.env
     .LEX_CODEX_ACCOUNT_MODEL
     ?.trim() ||
-    "gpt-5.6-luna";
+    // GPT-6.2 Sol: the everyday model OpenAI recommends for Codex (learn.chatgpt.com, 2026-12-19);
+    // GPT-5.5 left Codex on 2026-10-14, GPT-5.6 threads move to GPT-6.x on 2026-12-23.
+    "gpt-6.2-sol";
 }
 
 function optionalAccountClientsRoot(): string {
@@ -1388,6 +1393,9 @@ export function codexExecArgs(
     "shell_tool",
     "--disable",
     "unified_exec",
+    // Codex 0.179 turns these on by default: no browser, computer control, hooks, worktrees or
+    // memory import of the host in a legal answer (checked with `codex features list`).
+    ...CODEX_HOST_FEATURES_OFF.flatMap((feature) => ["--disable", feature]),
     "--config",
     "mcp_servers={}",
     "--sandbox",
@@ -1396,6 +1404,10 @@ export function codexExecArgs(
     "--color",
     "never",
     ...codexEffortArgs(effort),
+    // Codex keeps 272k (Astra) or 500k (Sol) of a 1.05M model by default; the subscription allows
+    // up to 872k (learn.chatgpt.com/docs/models, 2026-12-19), the window the chat offers too.
+    "--config",
+    `model_context_window=${CODEX_ACCOUNT_CONTEXT_WINDOW}`,
     "--model",
     model,
     "--cd",
@@ -1424,6 +1436,22 @@ export function codexEffortRejected(error: unknown): boolean {
 export function resetCodexEffortSupport(): void {
   codexEffortUnsupported = false;
 }
+
+export const CODEX_ACCOUNT_CONTEXT_WINDOW = 872_000;
+
+const CODEX_HOST_FEATURES_OFF = [
+  "browser_use",
+  "browser_use_external",
+  "computer_use",
+  "in_app_browser",
+  "in_app_local_automation",
+  "code_mode_host",
+  "hooks",
+  "worktrees",
+  "external_agent_memory_import",
+  "tool_suggest",
+  "sleep_tool"
+];
 
 /** TOML value of a string (a JSON string is a valid TOML basic string). */
 const tomlString = (value: string): string => JSON.stringify(value);
@@ -1455,8 +1483,6 @@ export function codexToolArgs(
     // Only the Lex tools (and the web search when allowed): no patching, images or goals of the host.
     "--config",
     webSearch ? 'web_search="live"' : 'web_search="disabled"',
-    "--config",
-    "include_apply_patch_tool=false",
     "--disable",
     "view_image",
     "--disable",
@@ -1509,7 +1535,10 @@ const GEMINI_HOST_TOOLS = [
 export function geminiToolSettings(server: { command: string; args: string[]; env: Record<string, string> }): string {
   return JSON.stringify({
     mcpServers: { lex: { command: server.command, args: server.args, env: server.env, trust: true, timeout: 900_000 } },
-    tools: { exclude: GEMINI_HOST_TOOLS }
+    tools: { exclude: GEMINI_HOST_TOOLS },
+    // Gemini CLI compresses at half of the 1M window by default (settings schema 0.74.1).
+    model: { compressionThreshold: 0.9 },
+    contextManagement: { historyWindow: { maxTokens: 900_000 } }
   });
 }
 
@@ -4483,7 +4512,7 @@ export class AccountSessionManager {
       );
       const outputPath = path.join(workDir, "last-message.txt");
       const preferred = args.clientModel ?? codexAccountModel();
-      const candidates = [preferred, "gpt-5.6-luna", "gpt-5.5", "gpt-5.4-mini"].filter((value, index, all) => all.indexOf(value) === index);
+      const candidates = [preferred, "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"].filter((value, index, all) => all.indexOf(value) === index);
       let lastFailure: Error | null = null;
       for (let index = 0; index < candidates.length; index += 1) {
         const model = candidates[index]!;
@@ -4660,9 +4689,9 @@ export class AccountSessionManager {
         const candidateModels =
           [
             preferredModel,
-            "gpt-5.6-luna",
-            "gpt-5.5",
-            "gpt-5.4-mini"
+            "gpt-6.2-sol",
+            "gpt-6.1-terra",
+            "gpt-6-luna"
           ].filter(
             (
               value,

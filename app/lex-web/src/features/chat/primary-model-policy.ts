@@ -139,8 +139,8 @@ const ACCOUNT_SESSION_MODELS: Partial<Record<ProviderId, Array<{ id: string; lab
     { id: "claude-sonnet-5", label: "Claude Sonnet 5" }
   ],
   openai: [
-    { id: "gpt-5.6-luna", label: "GPT-5.6 Luna" },
-    { id: "gpt-5.5", label: "GPT-5.5" }
+    { id: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+    { id: "gpt-6.2-sol", label: "GPT-6.2 Sol" }
   ]
 };
 

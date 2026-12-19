@@ -877,6 +877,6 @@ describe("AiSdkProviderAdapter", () => {
 
     expect(
       registry.list().map((adapter) => adapter.id).sort()
-    ).toEqual(["anthropic", "google", "openai", "xai"]);
+    ).toEqual(["anthropic", "deepseek", "google", "openai", "xai"]);
   });
 });

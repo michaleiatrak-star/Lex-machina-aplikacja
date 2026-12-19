@@ -89,7 +89,7 @@ describe("provider account-session transport", () => {
       "--ephemeral"
     );
     expect(args).toContain(
-      "gpt-5.6-luna"
+      "gpt-6.2-sol"
     );
     expect(args).toContain(
       "--ignore-user-config"

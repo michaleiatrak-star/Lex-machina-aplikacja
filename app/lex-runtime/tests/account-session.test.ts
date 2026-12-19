@@ -103,7 +103,7 @@ describe(
           codexExecArgs(
             "C:\\lex-work",
             "C:\\lex-work\\last-message.txt",
-            "gpt-5.6-luna",
+            "gpt-6.2-sol",
             [
               "resume",
               "0199-session-id",
