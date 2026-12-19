@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TurnRouter } from "../src/routing-benchmark.js";
+import { decideTask } from "../src/task-routing.js";
 import { suggestDomainModules } from "../src/domain-module-map.js";
 import { LexSkillRegistry } from "../src/registry.js";
 
@@ -98,5 +99,29 @@ describe("potrącenie: trzy znaczenia", () => {
     ["Pies sąsiada pogryzł mi dziecko", "dr-02"]
   ])("%s -> %s", (question, domain) => {
     expect(first(question)).toBe(domain);
+  });
+});
+
+// Measured 2026-12-19 on the prompt: weak modules and the contract skill in a labour dispute.
+describe("dobór modułów i skilla: bez zbędnego tekstu w prompcie", () => {
+  const registry = new LexSkillRegistry(CORPUS);
+  registry.scan();
+  const route = router as unknown as { routes: never; matrix: never; redaction: never; simple: never };
+  it.each([
+    ["Wspólnota mieszkaniowa podjęła uchwałę o podwyżce zaliczek – jak zaskarżyć?", "mod-ustawa-spoldzielnie-wlasnosc-lokali"],
+    ["Zgromadzenie wspólników spółki z o.o. podjęło uchwałę, chcę ją zaskarżyć", "mod-KSH-organy-spolki-zoo"]
+  ])("uchwała: %s -> %s", (question, module) => {
+    expect(suggestDomainModules(registry, "dr-02-prawo-cywilne-rodzinne-gospodarcze", question)[0]?.resource).toContain(module);
+  });
+  it("alimenty na dziecko: kodeks rodzinny przed adopcją", () => {
+    const modules = suggestDomainModules(registry, "dr-02-prawo-cywilne-rodzinne-gospodarcze", "Mąż nie płaci alimentów na dziecko");
+    expect(modules[0]?.resource).toContain("mod-KRO-rodzinne");
+  });
+  it.each([
+    ["Pracodawca wypowiedział mi umowę o pracę bez podania przyczyny", false],
+    ["Przeanalizuj moją umowę o pracę przed podpisaniem", true]
+  ])("%s -> analizator umów: %s", (question, contract) => {
+    const decision = decideTask(route.routes, route.matrix, question, [], route.redaction, route.simple);
+    expect(decision?.primary === "analizator-umow-v1").toBe(contract);
   });
 });

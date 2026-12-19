@@ -101,9 +101,12 @@ function stemPhrase(phrase: string): RegExp | null {
 const EVIDENCE_MEDIA = /^(?:maile|sms|nagrania|faktury)$/u;
 // Router [1]: a contract named as the matter's background ("brak zgodności towaru z umową")
 // is not a contract to work on; [1] needs the contract as the object of the request.
+// "Wypowiedz / rozwiąż umowę" asks for the act; "pracodawca wypowiedział mi umowę" is the other
+// party's act, a dispute for the domain (measured 2026-12-19: 120k characters of the contract skill
+// in a labour-law question).
 const CONTRACT_NOUNS = /^(?:umowa|kontrakt|ugoda|testament)$/u;
 const CONTRACT_OBJECT =
-  /(?<![\p{L}])(?:(?:przeanalizuj|przeanalizować|analiz\p{L}*|sprawdź|sprawdzić|oceń|ocenić|przejrzyj|przejrzeć|zweryfikuj|zweryfikować|napisz|napisać|przygotuj|przygotować|sporządź|sporządzić|zredaguj|stwórz|negocj\p{L}*|podpis\p{L}*|zmień|zmienić|popraw\p{L}*|wypowiedz\p{L}*|rozwiąz\p{L}*)\s+(?:\p{L}+\s+){0,3}(?:umow|kontrakt|ugod|testament|owu)\p{L}*|(?:umow|kontrakt|ugod|testament)\p{L}*\s+(?:\p{L}+\s+){0,4}(?:przed\s+podpisaniem|do\s+podpisu|do\s+analizy|do\s+sprawdzenia)|klauzul\p{L}*|(?:zapis|postanowieni)\p{L}*\s+(?:tej\s+|tego\s+)?umow\p{L}*|paragraf\p{L}*|aneks\p{L}*|czy\s+(?:mogę|można)\s+(?:to\s+|tę\s+|ją\s+)?podpisać)/iu;
+  /(?<![\p{L}])(?:(?:przeanalizuj|przeanalizować|analiz\p{L}*|sprawdź|sprawdzić|oceń|ocenić|przejrzyj|przejrzeć|zweryfikuj|zweryfikować|napisz|napisać|przygotuj|przygotować|sporządź|sporządzić|zredaguj|stwórz|negocj\p{L}*|podpis\p{L}*|zmień|zmienić|popraw\p{L}*|wypowiedz(?:ieć)?|rozwiąż|rozwiązać)\s+(?:\p{L}+\s+){0,3}(?:umow|kontrakt|ugod|testament|owu)\p{L}*|(?:umow|kontrakt|ugod|testament)\p{L}*\s+(?:\p{L}+\s+){0,4}(?:przed\s+podpisaniem|do\s+podpisu|do\s+analizy|do\s+sprawdzenia)|klauzul\p{L}*|(?:zapis|postanowieni)\p{L}*\s+(?:tej\s+|tego\s+)?umow\p{L}*|paragraf\p{L}*|aneks\p{L}*|czy\s+(?:mogę|można)\s+(?:to\s+|tę\s+|ją\s+)?podpisać)/iu;
 // Router [8]: a witness or an expert told in the story is not a questioning to prepare;
 // "biegły rewident" is an auditor, not a court expert.
 const WITNESS_NOUNS = /^(?:świadek|biegły)$/u;
