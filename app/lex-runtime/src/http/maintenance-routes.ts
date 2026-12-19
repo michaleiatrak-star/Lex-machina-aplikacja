@@ -198,6 +198,8 @@ export function registerMaintenanceRoutes(
     caseLawDir: defaultCaseLawDbDir(),
     ...(dependencies.routingTrainingExamples ? { routingExamples: dependencies.routingTrainingExamples } : {})
   }));
+  // The application's own temporary leftovers (a killed run, transcription, login): removed a minute after start.
+  setTimeout(() => trainer.sweepOwnTemporary(), 60_000).unref();
   // The Bielik versions that can be trained: v3.0 and every newer one installed (its GGUF names the
   // repository of its full weights, which the preparation downloads).
   const trainableBielikVersions = (): string[] => {
@@ -391,6 +393,19 @@ export function registerMaintenanceRoutes(
     if (!requireAdmin(req, res, authService)) return;
     try {
       res.json({ removed: trainer.removeOldRuns(), left: trainer.oldRuns() });
+    } catch (error) {
+      res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
+    }
+  });
+  // Temporary data left behind (user 2026-12-19): what was found, and its removal.
+  app.get("/api/developer/bielik-training/temporary", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    res.json(trainer.temporary());
+  });
+  app.post("/api/developer/bielik-training/temporary/remove", (req, res) => {
+    if (!requireAdmin(req, res, authService)) return;
+    try {
+      res.json({ removed: trainer.removeTemporaryData(), left: trainer.temporary() });
     } catch (error) {
       res.status(409).json({ error: error instanceof Error ? error.message : String(error) });
     }

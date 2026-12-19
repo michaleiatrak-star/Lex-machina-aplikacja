@@ -13,6 +13,9 @@ import {
   getBielikTraining,
   getBielikTrainingWeights,
   getBielikOldRuns,
+  getBielikTemporary,
+  removeBielikTemporary,
+  type BielikTemporary,
   removeBielikOldRuns,
   type BielikOldRuns,
   removeBielikTrainingWeights,
@@ -199,9 +202,11 @@ export function BielikTrainingSection() {
   const [bielikVersions, setBielikVersions] = useState<string[]>(["3.0"]);
   const [weights, setWeights] = useState<BielikTrainingWeights[] | null>(null);
   const [oldRuns, setOldRuns] = useState<BielikOldRuns | null>(null);
+  const [temporary, setTemporary] = useState<BielikTemporary | null>(null);
   const loadWeights = () => {
     void getBielikTrainingWeights().then((next) => setWeights(next.weights)).catch(() => undefined);
     void getBielikOldRuns().then(setOldRuns).catch(() => undefined);
+    void getBielikTemporary().then(setTemporary).catch(() => undefined);
   };
   const [hfToken, setHfToken] = useState("");
   const autoPrepared = useRef(false);
@@ -373,6 +378,22 @@ export function BielikTrainingSection() {
     setError("");
     try {
       setOldRuns((await removeBielikOldRuns()).left);
+    } catch (failure) {
+      fail(failure);
+      loadWeights();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Temporary data left behind, after a confirmation (user 2026-12-19).
+  async function removeTemporaryData(): Promise<void> {
+    if (!temporary) return;
+    if (!window.confirm(t("Usunąć zbędne dane tymczasowe ({count}, {size} GB)? Pamięć podręczna bibliotek uczenia zostanie odtworzona przy następnym treningu.", { count: temporary.items.length, size: (temporary.bytes / 1024 ** 3).toFixed(1) }))) return;
+    setBusy(true);
+    setError("");
+    try {
+      setTemporary((await removeBielikTemporary()).left);
     } catch (failure) {
       fail(failure);
       loadWeights();
@@ -837,6 +858,18 @@ export function BielikTrainingSection() {
           </InfoTip>{" "}
           <Button type="button" disabled={busy || running || Boolean(preparation?.running)} onClick={() => void removeOldRuns()}>
             {t("Usuń stare przebiegi")}
+          </Button>
+        </p>
+      ) : null}
+
+      {temporary && temporary.items.length > 0 ? (
+        <p className="rag-location-size">
+          {t("Zbędne dane tymczasowe: {count}, {size} GB.", { count: temporary.items.length, size: (temporary.bytes / 1024 ** 3).toFixed(1) })}
+          <InfoTip>
+            {t("Pozostałości przerwanych treningów i pobrań, pamięć podręczna zbiorów uczących z wcześniejszych wersji oraz pliki tymczasowe aplikacji starsze niż doba. Własne pozostałości aplikacja usuwa sama przy starcie i przed treningiem; pamięć podręczną bibliotek uczenia (wspólną z innymi programami) usuwa ten przycisk.")}
+          </InfoTip>{" "}
+          <Button type="button" disabled={busy || running || Boolean(preparation?.running)} onClick={() => void removeTemporaryData()}>
+            {t("Usuń dane tymczasowe")}
           </Button>
         </p>
       ) : null}

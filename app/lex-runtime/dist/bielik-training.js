@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { hasCaseLawDatabase, readCaseLawRows } from "./case-law-db.js";
+import { removeScanned, removeTemporary, scanTemporary, temporaryEnv } from "./temporary-data.js";
 const SYSTEM = "Jesteś asystentem prawnym Lex Machina. Odpowiadasz po polsku, podajesz źródło (adres ELI albo sygnaturę i sąd) i datę stanu prawnego. Brzmienie przepisu sprawdza się zawsze w źródle urzędowym.";
 const REPEALED = /uchylon|wygasł|nieobowiązując/iu;
 function inValid(key, share) {
@@ -1109,6 +1110,31 @@ export class BielikTrainer {
     sources;
     root;
     env;
+    /** Temporary data left behind (system temp, training folders, downloads): Settings lists it. */
+    temporary() {
+        return scanTemporary({ trainingRoot: this.root, busy: this.busyFolders(), env: this.env });
+    }
+    /** Removes what temporary() lists; the folders of a running run or preparation are never listed. */
+    removeTemporaryData() {
+        return removeScanned(this.temporary(), false);
+    }
+    /** The application's own leftovers (not shared caches): before a run or preparation starts. */
+    sweepOwnTemporary() {
+        try {
+            const freed = removeScanned(this.temporary(), true);
+            if (freed.removed)
+                this.state.log = [...this.state.log, `Usunięto pozostałości tymczasowe: ${freed.removed}, zwolniono ${(freed.bytes / 1024 ** 3).toFixed(1)} GB.`].slice(-40);
+        }
+        catch {
+            // a file in use: the next sweep removes it
+        }
+    }
+    busyFolders() {
+        return [
+            ...(this.running() && this.state.runDir ? [path.join(this.state.runDir, "tmp")] : []),
+            ...(this.prep.running ? [path.join(this.root, "tmp-prep")] : [])
+        ];
+    }
     child = null;
     checking = false;
     state = { phase: "IDLE", startedAt: null, step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [] };
@@ -1231,7 +1257,10 @@ export class BielikTrainer {
             throw new Error("TRAIN_PYTHON_MISSING");
         const steps = preparationSteps(check);
         this.prep = { running: steps.length > 0, step: null, log: [], error: null, finishedAt: steps.length ? null : new Date().toISOString() };
-        const env = { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", HF_HUB_DISABLE_PROGRESS_BARS: "1", ...(hfToken ? { HF_TOKEN: hfToken } : {}) };
+        this.sweepOwnTemporary();
+        // pip's builds and wheels, torch's caches: in tmp-prep, removed when the preparation ends.
+        const prepTemp = path.join(this.root, "tmp-prep");
+        const env = { ...this.env, ...temporaryEnv(prepTemp), PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", HF_HUB_DISABLE_PROGRESS_BARS: "1", ...(hfToken ? { HF_TOKEN: hfToken } : {}) };
         const runStep = (args) => new Promise((resolve) => {
             this.prep.step = args[0];
             const child = spawn(check.python, [prepareScript(), ...args], { windowsHide: true, env });
@@ -1261,16 +1290,21 @@ export class BielikTrainer {
             });
         });
         void (async () => {
-            for (const step of steps) {
-                if (!this.prep.running)
-                    return;
-                const failure = await runStep(step);
-                if (failure) {
-                    this.prep = { ...this.prep, running: false, error: failure, finishedAt: new Date().toISOString() };
-                    return;
+            try {
+                for (const step of steps) {
+                    if (!this.prep.running)
+                        return;
+                    const failure = await runStep(step);
+                    if (failure) {
+                        this.prep = { ...this.prep, running: false, error: failure, finishedAt: new Date().toISOString() };
+                        return;
+                    }
                 }
+                this.prep = { ...this.prep, running: false, step: null, finishedAt: new Date().toISOString() };
             }
-            this.prep = { ...this.prep, running: false, step: null, finishedAt: new Date().toISOString() };
+            finally {
+                removeTemporary(prepTemp);
+            }
         })();
         return check;
     }
@@ -1314,6 +1348,7 @@ export class BielikTrainer {
         const blocking = check.problems.filter((problem) => !(options.allowCpu && problem === "TRAIN_NO_GPU"));
         if (blocking.length)
             throw new Error(blocking[0]);
+        this.sweepOwnTemporary();
         const runDir = path.join(this.root, new Date().toISOString().replace(/[:.]/g, "-"));
         fs.mkdirSync(runDir, { recursive: true });
         this.state = { phase: "DATASET", startedAt: new Date().toISOString(), step: 0, totalSteps: 0, loss: null, validLoss: null, dataset: null, gguf: null, error: null, log: [], runDir, resumedFrom: null, baseFamily: baseFamily(settings), bielikVersion: bielikVersion(settings), routingCatalog: settings.routingCatalog ?? "FULL", datasetSize: settings.datasetSize ?? "FULL" };
@@ -1503,7 +1538,7 @@ export class BielikTrainer {
             ...(this.state.continuesFrom ? ["--init-adapter", this.state.continuesFrom] : [])
             // USE_HUB_KERNELS=NO: transformers 5 with the "kernels" package fetches kernels-community/rotary
             // from the Hub in from_pretrained, which fails offline (Bielik 3.2, 2026-12-11); torch's own is used.
-        ], { windowsHide: true, env: { ...this.env, PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1", USE_HUB_KERNELS: "NO" } });
+        ], { windowsHide: true, env: { ...this.env, ...temporaryEnv(path.join(runDir, "tmp")), PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1", TQDM_DISABLE: "1", HF_HUB_OFFLINE: "1", USE_HUB_KERNELS: "NO" } });
         this.child = child;
         // One buffer per stream: interleaved stdout and stderr chunks would cut each other's lines.
         const reader = () => {
@@ -1529,6 +1564,8 @@ export class BielikTrainer {
         child.on("close", async (code) => {
             releaseGpu(GPU_OWNER);
             this.child = null;
+            // The run's temporary files (datasets' cache of the set, torch's, the system temp): rebuilt on resume.
+            removeTemporary(path.join(runDir, "tmp"));
             if (this.state.phase === "CANCELLED") {
                 this.saveState();
                 return;

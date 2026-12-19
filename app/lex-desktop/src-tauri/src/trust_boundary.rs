@@ -1681,12 +1681,14 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/developer/bielik-training/weights/remove"
         | "/api/developer/bielik-training/hf-token/forget"
         | "/api/developer/bielik-training/old-runs/remove"
+        | "/api/developer/bielik-training/temporary/remove"
         // What the model learned, saved to and loaded from a package (bielik-knowledge.ts).
         | "/api/developer/bielik-training/knowledge/export"
         | "/api/developer/bielik-training/knowledge/inspect"
         | "/api/developer/bielik-training/knowledge/import" => method == "POST",
         "/api/developer/bielik-training/weights" => method == "GET",
         "/api/developer/bielik-training/old-runs" => method == "GET",
+        "/api/developer/bielik-training/temporary" => method == "GET",
         // Bielik routing of matters and skills: measurement (developer) and the choice (Settings).
         "/api/developer/bielik-routing" => method == "GET",
         "/api/developer/bielik-routing/evaluate" | "/api/developer/bielik-routing/cancel" => method == "POST",
@@ -2432,6 +2434,9 @@ mod tests {
         assert!(route_allowed("GET", "/api/developer/bielik-training/old-runs"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/old-runs/remove"));
         assert!(!route_allowed("GET", "/api/developer/bielik-training/old-runs/remove"));
+        assert!(route_allowed("GET", "/api/developer/bielik-training/temporary"));
+        assert!(route_allowed("POST", "/api/developer/bielik-training/temporary/remove"));
+        assert!(!route_allowed("GET", "/api/developer/bielik-training/temporary/remove"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/knowledge/export"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/knowledge/inspect"));
         assert!(route_allowed("POST", "/api/developer/bielik-training/knowledge/import"));

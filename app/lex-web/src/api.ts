@@ -5661,6 +5661,14 @@ export function getBielikOldRuns(): Promise<BielikOldRuns> {
 export function removeBielikOldRuns(): Promise<{ removed: BielikOldRuns; left: BielikOldRuns }> {
   return json("/api/developer/bielik-training/old-runs/remove", { method: "POST", body: "{}" });
 }
+export type BielikTemporaryItem = { kind: "RUN_TEMP" | "PREP_TEMP" | "STATE_PART" | "DOWNLOAD_PART" | "APP_TEMP" | "DATASETS_CACHE" | "TORCH_CACHE"; path: string; bytes: number; own: boolean };
+export type BielikTemporary = { items: BielikTemporaryItem[]; bytes: number; ownBytes: number };
+export function getBielikTemporary(): Promise<BielikTemporary> {
+  return json("/api/developer/bielik-training/temporary");
+}
+export function removeBielikTemporary(): Promise<{ removed: { removed: number; bytes: number }; left: BielikTemporary }> {
+  return json("/api/developer/bielik-training/temporary/remove", { method: "POST", body: "{}" });
+}
 export function removeBielikTrainingWeights(id: string): Promise<{ weights: BielikTrainingWeights[] }> {
   return json("/api/developer/bielik-training/weights/remove", { method: "POST", body: JSON.stringify({ id }) });
 }

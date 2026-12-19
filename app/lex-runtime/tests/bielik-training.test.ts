@@ -336,6 +336,8 @@ if [ "$2" = "--check" ]; then echo '{"torch":true,"cuda":true,"gpu":24,"missing"
 while [ $# -gt 0 ]; do [ "$1" = "--out" ] && OUT="$2"; shift; done
 echo "BIELIK_TRAIN:STEP:step=1;total=1;loss=1.5"
 echo "BIELIK_TRAIN:PHASE:phase=CONVERTING"
+printf 'arrow' > "$HF_DATASETS_CACHE/cache.arrow"; printf 'x' > "$TMPDIR/junk"
+printf '%s' "$TMPDIR" > "$OUT/tmpdir.txt"
 printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
 `, { mode: 0o755 });
     const base = path.join(root, "base"), llama = path.join(root, "llama");
@@ -346,6 +348,10 @@ printf 'GGUF-test' > "$OUT/bielik-lex.Q4_K_M.gguf"
     await trainer.launched();
     for (let i = 0; i < 100 && trainer.status().phase !== "DONE" && trainer.status().phase !== "FAILED"; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
     expect(trainer.status()).toMatchObject({ phase: "DONE", loss: 1.5, gguf: { bytes: 9 } });
+    // Its temporary files were in the run's folder and are gone with the run (user 2026-12-19).
+    const runDir = trainer.status().runDir!;
+    expect(fs.readFileSync(path.join(runDir, "tmpdir.txt"), "utf8").startsWith(path.join(runDir, "tmp"))).toBe(true);
+    expect(fs.existsSync(path.join(runDir, "tmp"))).toBe(false);
 
     await expect(trainer.export(path.join(root, "export"), "http://example.com/x.gguf")).rejects.toThrow("TRAIN_EXPORT_URL_INVALID");
     const { files } = await trainer.export(path.join(root, "export"), "https://github.com/o/r/releases/download/v1/Bielik-11B-v3.0-Lex-20261130.Q4_K_M.gguf");
