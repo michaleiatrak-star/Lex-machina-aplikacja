@@ -3838,7 +3838,7 @@ export class SafeSessionExecutor {
         }
         for (const event of independentReview?.auditEvents() ?? []) {
             audit.record("gate", "INDEPENDENT_REVIEW", event.error ? "DEGRADED" : "OK", {
-                detail: `round=${event.round};isolation=${event.isolation};verdict=${event.verdict};documents=${event.documents};chars=${event.sourceChars}${event.reasons.length ? `;reasons=${event.reasons.join(",")}` : ""}${event.error ? `;error=${event.error}` : ""}`
+                detail: `round=${event.round};role=${event.role};isolation=${event.isolation};verdict=${event.verdict};documents=${event.documents};chars=${event.sourceChars}${event.reasons.length ? `;reasons=${event.reasons.join(",")}` : ""}${event.error ? `;error=${event.error}` : ""}`
             });
         }
         for (const event of caseFileTools?.auditEvents() ?? []) {
