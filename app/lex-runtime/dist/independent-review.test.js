@@ -36,7 +36,7 @@ function runtime(marker, gateway) {
         caseFiles: caseFiles(),
         aliasText: (_id, text) => text,
         marker,
-        reviewerInstructions: { sedzia: "SĘDZIA.", red_team: "RED TEAM." }
+        reviewerInstructions: { sedzia: "SĘDZIA.", red_team: "RED TEAM.", przeciwnik: "PRZECIWNIK." }
     });
 }
 describe("independent review (Gauntlet II.4, T16/T17)", () => {
@@ -45,7 +45,7 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
         expect(cutWorkingPart).toBe(true);
         expect(text).not.toContain("najmocniejsza");
     });
-    it("is BLIND: two isolated roles, one fresh message each, no account continuity, the author's marker absent, all documents read by the app", async () => {
+    it("is BLIND: three isolated roles, one fresh message each, no account continuity, the author's marker absent, all documents read by the app", async () => {
         const marker = newAuthorMarker();
         const fake = fakeGateway();
         const review = runtime(marker, fake.gateway);
@@ -55,8 +55,9 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
         expect(body).toMatchObject({ status: "OK", isolation: "BLIND", verdict: "PEER-UWAGI", documentsSeen: 2 });
         expect(body.reviews.sedzia.verdict).toBe("PEER-UWAGI");
         expect(body.reviews.red_team.verdict).toBe("PEER-UWAGI");
-        expect(fake.calls).toHaveLength(2);
-        expect(fake.calls.map((call) => call.systemPrompt)).toEqual(["SĘDZIA.", "RED TEAM."]);
+        expect(body.reviews.przeciwnik.verdict).toBe("PEER-UWAGI");
+        expect(fake.calls).toHaveLength(3);
+        expect(fake.calls.map((call) => call.systemPrompt)).toEqual(["SĘDZIA.", "RED TEAM.", "PRZECIWNIK."]);
         for (const call of fake.calls) {
             expect(call.messages).toHaveLength(1);
             expect(call.accountContinuity).toBe("none");
@@ -82,7 +83,7 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
         for (let round = 0; round <= MAX_REVIEW_ROUNDS; round += 1) {
             results.push(JSON.parse((await review.runTools([{ id: `t${round}`, name: "independent_review", input: { draft } }]))[0].content));
         }
-        expect(fake.calls).toHaveLength(MAX_REVIEW_ROUNDS * 2);
+        expect(fake.calls).toHaveLength(MAX_REVIEW_ROUNDS * 3);
         expect(fake.calls.every((call) => call.messages.length === 1)).toBe(true);
         expect(results.at(-1)).toMatchObject({ status: "BLOCKED", error: "MAX_REVIEW_ROUNDS" });
     });
@@ -96,15 +97,17 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
         expect(worseVerdict(["PEER-STOP", "PEER-OK"])).toBe("PEER-STOP");
         expect(worseVerdict(["PEER-OK", "UNKNOWN"])).toBe("UNKNOWN");
     });
-    it("gives the user's decisions to the red team only, and the verified citations to both roles (F-245 R-4, R-7)", async () => {
+    it("gives the user's decisions to the red team only, and the verified citations to every role (F-245 R-4, R-7)", async () => {
         const fake = fakeGateway();
         await runtime(newAuthorMarker(), fake.gateway).runTools([
             { id: "t1", name: "independent_review", input: { draft, verified: "art. 6 k.c. — ELI", decisions: "Wątek X zostaje; limit 11 stron." } }
         ]);
-        const [judge, redTeam] = fake.calls.map((call) => call.messages[0].content);
+        const [judge, redTeam, opponent] = fake.calls.map((call) => call.messages[0].content);
         expect(judge).toContain("art. 6 k.c. — ELI");
         expect(redTeam).toContain("art. 6 k.c. — ELI");
+        expect(opponent).toContain("art. 6 k.c. — ELI");
         expect(judge).not.toContain("limit 11 stron");
+        expect(opponent).not.toContain("limit 11 stron");
         expect(redTeam).toContain("limit 11 stron");
     });
     it("reports the worse verdict and a partial result when one role fails", async () => {
@@ -122,15 +125,20 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
         expect(body.reviews.red_team.status).toBe("FAILED");
         expect(body.note).toContain("red_team");
     });
-    it("builds both reviewers' instructions from the skills, adapted to a call without tools", () => {
-        const { sedzia, red_team } = reviewerInstructions((resource) => resource.endsWith("sedzia-referent.md")
+    it("builds all three reviewers' instructions from the skills, adapted to a call without tools", () => {
+        const { sedzia, red_team, przeciwnik } = reviewerInstructions((resource) => resource.endsWith("sedzia-referent.md")
             ? "---\nname: sedzia-referent\n---\nJesteś sędzią referentem."
             : resource.endsWith("red-team-strony.md")
                 ? "---\nname: red-team-strony\n---\nPracujesz dla strony."
-                : "# MOD\n## 3. Role\nSR-1 PROFIL\n## 4. Raport\nformat\n## 5. Integracja\npipeline");
+                : resource.endsWith("przeciwnik-procesowy.md")
+                    ? "---\nname: przeciwnik-procesowy\n---\nJesteś pełnomocnikiem strony przeciwnej."
+                    : "# MOD\n## 3. Role\nSR-1 PROFIL\n## 4. Raport\nformat\n## 5. Integracja\npipeline");
         expect(sedzia).toContain("Jesteś sędzią referentem.");
         expect(red_team).toContain("Pracujesz dla strony.");
-        for (const text of [sedzia, red_team]) {
+        expect(przeciwnik).toContain("Jesteś pełnomocnikiem strony przeciwnej.");
+        expect(przeciwnik).toContain("ZGODNE / NADINTERPRETACJA / BRAK ŹRÓDŁA");
+        for (const text of [sedzia, red_team, przeciwnik]) {
+            expect(text).toContain("R-8");
             expect(text).toContain("SR-1 PROFIL");
             expect(text).not.toContain("pipeline");
             expect(text).not.toContain("name: ");
