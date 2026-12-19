@@ -71,9 +71,11 @@ export function moduleMap(registry, skill) {
         }
     }
     entries.push(...decisionTreeEntries(registry, skill, record.directory, lines), ...loadInstructions(registry, skill, lines, entries), ...stageModuleNames(registry, skill, lines));
-    // One entry per module and stage; "zawsze" anywhere in SKILL.md makes it always.
+    // One entry per module, stage and condition: a module several rows name ("Umowa B2B", "Umowa
+    // podwykonawcza budowlana", "Pseudosamozatrudnienie" -> one key) applies on any of them, not only on
+    // the first row's words; triggeredModules keeps one per module. "zawsze" anywhere makes it always.
     const unique = entries
-        .filter((entry, position) => entries.findIndex((other) => other.resource === entry.resource && other.stage === entry.stage) === position)
+        .filter((entry, position) => entries.findIndex((other) => other.resource === entry.resource && other.stage === entry.stage && other.condition === entry.condition) === position)
         .map((entry) => ({ ...entry, always: entries.some((other) => other.resource === entry.resource && other.stage === entry.stage && other.always) }));
     cache.set(key, unique);
     return unique;
@@ -239,8 +241,19 @@ function stageModuleNames(registry, skill, lines) {
     }
     return entries.filter((entry) => !forbidden.has(`${entry.stage}|${entry.resource}`));
 }
-// One group of variants per condition word ("najem" -> "naj", "najm").
+// Abbreviations of codes and institutions name the law, not the type of the matter ("art. 385¹ KC").
+const NOT_A_TYPE = new Set(["KC", "KPC", "KP", "KK", "KPK", "KSH", "KRO", "KPA", "UE", "PL", "RP", "TK", "SN", "NSA", "WSA", "ELI", "ISAP"]);
+// A type's acronym ("SPA", "SHA", "NDA", "B2B", "SaaS"): too short for a stem, matched whole, letter case kept.
+function acronyms(text) {
+    return [...new Set(text.match(/(?<![\p{L}\d])(?:[A-Z][A-Z0-9]{1,4}|SaaS)(?![\p{L}\d])/gu) ?? [])]
+        .filter((word) => !NOT_A_TYPE.has(word))
+        .map((word) => [new RegExp(`(?<![\\p{L}\\d])${word}(?![\\p{L}\\d])`, "u")]);
+}
+// One group of variants per condition word ("najem" -> "naj", "najm"), and per acronym.
 function stems(text) {
+    return [...acronyms(text), ...wordStems(text)];
+}
+function wordStems(text) {
     return [...new Set(text.toLocaleLowerCase("pl").match(/\p{L}{5,}/gu) ?? [])]
         .filter((word) => !STOP.has(word))
         .map((word) => {
@@ -276,7 +289,9 @@ export function triggeredModules(entries, args) {
                 result.push({ ...entry, why: `warunek: ${entry.condition.slice(0, 80)}` });
             continue;
         }
-        if (hits >= needed && hits > 0)
+        // A type's acronym of the condition in the case ("SaaS", "SPA") names the type by itself.
+        const acronymHit = acronyms(trigger ?? entry.condition).some((variants) => variants.some((stem) => stem.test(args.text)));
+        if ((hits >= needed || acronymHit) && hits > 0)
             result.push({ ...entry, why: `warunek: ${entry.condition.slice(0, 80)}` });
     }
     return result.filter((entry, position) => result.findIndex((other) => other.resource === entry.resource) === position);

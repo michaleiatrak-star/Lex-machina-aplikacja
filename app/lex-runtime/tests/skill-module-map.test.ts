@@ -17,6 +17,15 @@ describe("module maps from SKILL.md", () => {
     expect(picked).not.toContain("JUR:umowy-j7-pzp");
   });
 
+  it("a contract type named by its acronym or a company agreement picks its module; a code's abbreviation does not", () => {
+    const map = moduleMap(registry, "analizator-umow-v1");
+    const pick = (text: string) => triggeredModules(map, { text }).map((entry) => entry.resource);
+    expect(pick("Przygotuj NDA dla kontrahenta")).toContain("analizator-umow-v1/references/poufnosc-nda.md");
+    expect(pick("Umowa wspólników SHA dla startupu")).toContain("JUR:umowy-fa-founders-dokumenty-zalozycielskie");
+    expect(pick("Przygotuj umowę spółki z o.o. dla trzech wspólników")).toContain("JUR:umowy-fa-founders-dokumenty-zalozycielskie");
+    expect(pick("Sprawdź art. 385¹ KC w umowie najmu")).toEqual(["analizator-umow-v1/references/mod-J1-najem.md"]);
+  });
+
   it("a pleading's W2 modules apply at stage W2 only; a conditional one only when its condition is met", () => {
     const map = moduleMap(registry, "pisma-procesowe-v3");
     const atW2 = triggeredModules(map, { text: "apelacja od wyroku", stage: "W2" }).map((entry) => entry.resource);
