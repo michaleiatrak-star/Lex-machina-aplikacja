@@ -3,7 +3,7 @@ import { AuthError, type AuthService } from "../auth/service.js";
 import { QualityBenchmarkError, type QualityBenchmarkService } from "../quality-benchmark-service.js";
 
 // Ustawienia → Konserwacja: miernik jakości odpowiedzi (tylko administrator).
-const PROVIDERS = new Set(["anthropic", "openai", "xai", "google"]);
+const PROVIDERS = new Set(["anthropic", "openai", "xai", "google", "deepseek"]);
 
 function admin(req: Request, res: Response, authService: AuthService): boolean {
   try {

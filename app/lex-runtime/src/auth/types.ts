@@ -18,7 +18,8 @@ export type AssistantModelProvider =
   | "openai"
   | "anthropic"
   | "xai"
-  | "google";
+  | "google"
+  | "deepseek";
 
 export type AuthKdfPolicy = {
   algorithm: "ARGON2ID";

@@ -92,6 +92,11 @@ const PROVIDERS: Array<{
     id: "google",
     label: "Google / Gemini",
     apiKeyUrl: "https://aistudio.google.com/apikey"
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    apiKeyUrl: "https://platform.deepseek.com/api_keys"
   }
 ];
 
@@ -214,7 +219,8 @@ export default function ChatApp({
     openai: undefined,
     anthropic: undefined,
     xai: undefined,
-    google: undefined
+    google: undefined,
+    deepseek: undefined
   });
   const [providerApiKey, setProviderApiKeyInput] = useState("");
   const [providerKeyBusy, setProviderKeyBusy] = useState(false);

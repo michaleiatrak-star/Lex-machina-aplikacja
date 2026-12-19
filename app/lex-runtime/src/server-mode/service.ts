@@ -23,7 +23,7 @@ export class ServerModeError extends Error {
   }
 }
 
-export const PROVIDERS: ProviderId[] = ["openai", "anthropic", "xai", "google"];
+export const PROVIDERS: ProviderId[] = ["openai", "anthropic", "xai", "google", "deepseek"];
 
 function isProvider(value: string): value is ProviderId {
   return (PROVIDERS as string[]).includes(value);

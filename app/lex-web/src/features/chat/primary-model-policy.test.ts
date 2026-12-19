@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { PROVIDER_GROUPS, preferredSourceForGroup, providerGroupOf, sourceForGroup } from "./primary-model-policy";
 
 describe("one provider in the selectors, its connection chosen in settings", () => {
-  it("five entries instead of nine", () => {
-    expect(PROVIDER_GROUPS.map((item) => item.id)).toEqual(["openai", "anthropic", "xai", "google", "local"]);
+  it("one entry per provider (DeepSeek: API key only)", () => {
+    expect(PROVIDER_GROUPS.map((item) => item.id)).toEqual(["openai", "anthropic", "xai", "google", "deepseek", "local"]);
+    expect(sourceForGroup("deepseek", "account")).toBe("deepseek");
+    expect(preferredSourceForGroup("deepseek", undefined, {})).toBe("deepseek");
     expect(providerGroupOf("anthropic-account")).toBe("anthropic");
     expect(providerGroupOf("anthropic")).toBe("anthropic");
     expect(sourceForGroup("google", "account")).toBe("google-account");

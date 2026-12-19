@@ -1930,9 +1930,10 @@ async function toAiSdkTools(
 }
 
 export function accountSessionBackendAllowed(
-  _id: ProviderId
+  id: ProviderId
 ): boolean {
-  return true;
+  // DeepSeek: API key only (no official subscription client).
+  return id !== "deepseek";
 }
 
 function providerLabel(id: ProviderId): string {
@@ -1940,6 +1941,7 @@ function providerLabel(id: ProviderId): string {
   if (id === "anthropic") return "Anthropic";
   // Before 2026-12-19 a Gemini API error was labelled "xAI".
   if (id === "google") return "Google";
+  if (id === "deepseek") return "DeepSeek";
   return "xAI";
 }
 
@@ -2513,7 +2515,7 @@ export function createLiveProviderRegistry(
   accountSessions?: AccountSessionManager
 ): ProviderRegistry {
   const registry = new ProviderRegistry();
-  for (const id of ["openai", "anthropic", "xai", "google"] as const) {
+  for (const id of ["openai", "anthropic", "xai", "google", "deepseek"] as const) {
     registry.register(
       new AiSdkProviderAdapter(
         id,

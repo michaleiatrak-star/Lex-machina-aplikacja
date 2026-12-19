@@ -170,6 +170,7 @@ export const PROVIDER_GROUPS: Array<{ id: ProviderGroup; label: string }> = [
   { id: "anthropic", label: "Anthropic · Claude" },
   { id: "xai", label: "xAI · Grok" },
   { id: "google", label: "Google · Gemini" },
+  { id: "deepseek", label: "DeepSeek" },
   { id: "local", label: "Lokalne" }
 ];
 
@@ -179,6 +180,8 @@ export function providerGroupOf(source: PrimaryModelSource): ProviderGroup {
 
 export function sourceForGroup(group: ProviderGroup, channel: "account" | "api"): PrimaryModelSource {
   if (group === "local") return "local";
+  // DeepSeek: API key only (no subscription client).
+  if (group === "deepseek") return "deepseek";
   return channel === "account" ? (`${group}-account` as AccountPrimaryModelSource) : group;
 }
 

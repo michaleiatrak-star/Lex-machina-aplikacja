@@ -17,7 +17,8 @@ async function main(): Promise<void> {
     { provider: "openai", configured: true },
     { provider: "anthropic", configured: false },
     { provider: "xai", configured: true },
-    { provider: "google", configured: false }
+    { provider: "google", configured: false },
+    { provider: "deepseek", configured: false }
   ];
 
   if (JSON.stringify(status) !== JSON.stringify(expected)) {

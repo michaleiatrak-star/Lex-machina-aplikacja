@@ -16,7 +16,8 @@ const PROVIDERS: ProviderId[] = [
   "openai",
   "anthropic",
   "xai",
-  "google"
+  "google",
+  "deepseek"
 ];
 
 function localAiRoot(): string {
@@ -198,7 +199,8 @@ const PROVIDER_ENV: Record<ProviderId, string> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
   xai: "XAI_API_KEY",
-  google: "GOOGLE_GENERATIVE_AI_API_KEY"
+  google: "GOOGLE_GENERATIVE_AI_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY"
 };
 
 export class EnvironmentCredentialResolver

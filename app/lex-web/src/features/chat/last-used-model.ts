@@ -17,6 +17,7 @@ const SOURCES: ReadonlySet<string> = new Set([
   "anthropic",
   "xai",
   "google",
+  "deepseek",
   "openai-account",
   "anthropic-account",
   "xai-account",

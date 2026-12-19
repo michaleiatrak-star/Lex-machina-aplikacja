@@ -378,7 +378,7 @@ impl RuntimeBridge {
     }
 
     fn restore_provider_credentials(&self) -> Result<(), String> {
-        for provider in ["openai", "anthropic", "xai", "google"] {
+        for provider in ["openai", "anthropic", "xai", "google", "deepseek"] {
             let entry = Entry::new(
                 PROVIDER_KEYRING_SERVICE,
                 provider,
@@ -992,7 +992,7 @@ fn provider_credential_from_request(
     ];
     if !matches!(
         provider,
-        "openai" | "anthropic" | "xai" | "google"
+        "openai" | "anthropic" | "xai" | "google" | "deepseek"
     ) {
         return Err(
             "DESKTOP_PROVIDER_INVALID".to_string()

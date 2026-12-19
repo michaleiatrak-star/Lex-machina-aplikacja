@@ -593,7 +593,8 @@ describe("global provider API keys", () => {
       { provider: "openai", configured: true, updatedAt: "2026-10-21T10:00:00.000Z" },
       { provider: "anthropic", configured: false, updatedAt: null },
       { provider: "xai", configured: false, updatedAt: null },
-      { provider: "google", configured: false, updatedAt: null }
+      { provider: "google", configured: false, updatedAt: null },
+      { provider: "deepseek", configured: false, updatedAt: null }
     ]);
 
     // Mode off: the firm's resolver answers as before.

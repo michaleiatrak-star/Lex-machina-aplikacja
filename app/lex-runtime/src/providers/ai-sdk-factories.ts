@@ -8,12 +8,14 @@ export type AiSdkModelFactory = {
     | "OPENAI_API_KEY"
     | "ANTHROPIC_API_KEY"
     | "XAI_API_KEY"
-    | "GOOGLE_GENERATIVE_AI_API_KEY";
+    | "GOOGLE_GENERATIVE_AI_API_KEY"
+    | "DEEPSEEK_API_KEY";
   packageName:
     | "@ai-sdk/openai"
     | "@ai-sdk/anthropic"
     | "@ai-sdk/xai"
-    | "@ai-sdk/google";
+    | "@ai-sdk/google"
+    | "@ai-sdk/deepseek";
   createModel(args: {
     apiKey: string;
     model: string;
@@ -70,6 +72,20 @@ export const AI_SDK_MODEL_FACTORIES: Record<
       const google = createGoogleGenerativeAI({ apiKey });
       return google(model);
     }
+  },
+
+  // DeepSeek API only (no subscription client). Processing location is not stated in its
+  // API documentation: the UI warns before it is enabled (api-docs.deepseek.com, 2026-12-19).
+  deepseek: {
+    id: "deepseek",
+    label: "DeepSeek",
+    apiKeyEnvironment: "DEEPSEEK_API_KEY",
+    packageName: "@ai-sdk/deepseek",
+    async createModel({ apiKey, model }) {
+      const { createDeepSeek } = await import("@ai-sdk/deepseek");
+      const deepseek = createDeepSeek({ apiKey });
+      return deepseek(model);
+    }
   }
 };
 
@@ -85,11 +101,12 @@ export async function smokeTestAiSdkFactories(): Promise<
     openai: "gpt-test",
     anthropic: "claude-test",
     xai: "grok-test",
-    google: "gemini-test"
+    google: "gemini-test",
+    deepseek: "deepseek-flash"
   };
 
   const results = [];
-  for (const id of ["openai", "anthropic", "xai", "google"] as const) {
+  for (const id of ["openai", "anthropic", "xai", "google", "deepseek"] as const) {
     const factory = AI_SDK_MODEL_FACTORIES[id];
     try {
       const model = await factory.createModel({

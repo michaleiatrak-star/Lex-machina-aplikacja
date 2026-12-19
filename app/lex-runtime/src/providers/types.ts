@@ -1,4 +1,4 @@
-export type ProviderId = "openai" | "anthropic" | "xai" | "google";
+export type ProviderId = "openai" | "anthropic" | "xai" | "google" | "deepseek";
 
 export type AccountEffort = "low" | "medium" | "high" | "xhigh" | "max";
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 4,
   "target": "windows-x86_64",
-  "applicationVersion": "0.2.99",
+  "applicationVersion": "0.2.100",
   "installerMode": "ONLINE_BOOTSTRAP_DEFAULT",
   "applicationUpdate": {
     "verification": "SHA256_REQUIRED_SIGNATURE_OPTIONAL",
@@ -418,7 +418,7 @@
     },
     "claude": {
       "package": "@anthropic-ai/claude-code",
-      "version": "2.1.309",
+      "version": "2.1.353",
       "delivery": "ON_DEMAND_AFTER_USER_SELECTS_CLAUDE_ACCOUNT",
       "auth": "CLAUDE_AI_SUBSCRIPTION",
       "installRoot": "%LOCALAPPDATA%\\LexMachina\\optional-tools\\account-clients\\anthropic",

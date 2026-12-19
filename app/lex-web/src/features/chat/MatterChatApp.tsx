@@ -406,6 +406,12 @@ const PROVIDERS: Array<{
     label: "Google / Gemini",
     apiKeyUrl: "https://aistudio.google.com/apikey",
     accountClientLabel: t("Gemini CLI")
+  },
+  {
+    id: "deepseek",
+    label: "DeepSeek",
+    apiKeyUrl: "https://platform.deepseek.com/api_keys",
+    accountClientLabel: t("brak klienta konta")
   }
 ];
 
@@ -487,7 +493,9 @@ const ACCOUNT_MODEL_LABELS: Record<
   xai:
     "Grok · model konta",
   google:
-    "Gemini CLI · model konta"
+    "Gemini CLI · model konta",
+  deepseek:
+    "DeepSeek · tylko klucz API"
 };
 
 // The case summary button's message (the server adds the template and keeps the answer).
@@ -998,6 +1006,57 @@ export function localModelFailureMessage(
   }
 }
 
+/** Account or API key for the chosen provider (Settings > Models); DeepSeek: API key only, with the data warning. */
+export function ProviderChannelFieldset(props: {
+  provider: PrimaryModelSource;
+  serverMode: boolean;
+  providerAccounts: Record<ProviderId, ProviderAccountSessionStatus | undefined>;
+  providerConfiguration: Record<ProviderId, boolean | undefined>;
+  onChoose: (group: ProviderId, channel: "account" | "api") => void;
+}) {
+  const { provider, serverMode, providerAccounts, providerConfiguration, onChoose } = props;
+  const group = providerGroupOf(provider) as ProviderId;
+  return (
+    <fieldset className="chat-settings-channel">
+      <legend>{t("Połączenie")}</legend>
+      {(serverMode || group === "deepseek" ? (["api"] as const) : (["account", "api"] as const)).map((channel) => {
+        const account = providerAccounts[group];
+        const apiReady = providerConfiguration[group];
+        const status =
+          channel === "account"
+            ? account?.authenticated
+              ? "połączone"
+              : account?.installed === false
+                ? "brak klienta"
+                : account
+                  ? "niezalogowane"
+                  : "sprawdzanie"
+            : apiReady === true
+              ? "klucz zapisany"
+              : apiReady === false
+                ? "brak klucza"
+                : "sprawdzanie";
+        return (
+          <label key={channel} className="chat-settings-channel-option">
+            <NativeInput
+              type="radio"
+              name="provider-channel"
+              checked={(channel === "account") === isAccountPrimarySource(provider)}
+              onChange={() => onChoose(group, channel)}
+            />
+            {channel === "account" ? "Konto (logowanie, OAuth)" : t("Klucz API")} · {status}
+          </label>
+        );
+      })}
+      {group === "deepseek" ? (
+        <p className="chat-inline-warning">
+          {t("DeepSeek przetwarza i przechowuje dane w Chińskiej Republice Ludowej i według swojej polityki prywatności może używać ich do trenowania modeli (sprzeciw zgłasza się osobno). Nie wysyłaj danych objętych tajemnicą zawodową ani danych osobowych klientów bez podstawy prawnej przekazania do państwa trzeciego (rozdział V RODO).")}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 export function providerFailureMessage(
   provider: PrimaryModelSource,
   reason?: string,
@@ -1010,7 +1069,9 @@ export function providerFailureMessage(
         ? t("Grok")
         : provider.startsWith("google")
           ? "Gemini"
-          : "ChatGPT/Codex";
+          : provider === "deepseek"
+            ? "DeepSeek"
+            : "ChatGPT/Codex";
   const client =
     provider.startsWith("anthropic")
       ? t("Claude Code")
@@ -1018,7 +1079,9 @@ export function providerFailureMessage(
         ? t("Grok Build")
         : provider.startsWith("google")
           ? t("Gemini CLI")
-          : t("Codex");
+          : provider === "deepseek"
+            ? "DeepSeek API"
+            : t("Codex");
   const base = (() => {
     switch (reason) {
       case "ACCOUNT_SESSION_PLAN_UNSUPPORTED":
@@ -1712,7 +1775,7 @@ export default function MatterChatApp({
   }, [serverMode, provider, serverLocalModel]);
   const [providerConfiguration, setProviderConfiguration] = useState<
     Record<ProviderId, boolean | undefined>
-  >({ openai: undefined, anthropic: undefined, xai: undefined, google: undefined });
+  >({ openai: undefined, anthropic: undefined, xai: undefined, google: undefined, deepseek: undefined });
   const [providerAccounts, setProviderAccounts] = useState<
     Record<
       ProviderId,
@@ -1722,7 +1785,8 @@ export default function MatterChatApp({
     openai: undefined,
     anthropic: undefined,
     xai: undefined,
-    google: undefined
+    google: undefined,
+    deepseek: undefined
   });
   const [providerAccountBusy, setProviderAccountBusy] =
     useState(false);
@@ -8492,45 +8556,19 @@ ${task}` : task, targetCaseId);
                  }}
               />
               {provider !== "local" ? (
-                <fieldset className="chat-settings-channel">
-                  <legend>{t("Połączenie")}</legend>
-                  {(serverMode ? (["api"] as const) : (["account", "api"] as const)).map((channel) => {
-                    const group = providerGroupOf(provider) as ProviderId;
-                    const account = providerAccounts[group];
-                    const apiReady = providerConfiguration[group];
-                    const status =
-                      channel === "account"
-                        ? account?.authenticated
-                          ? "połączone"
-                          : account?.installed === false
-                            ? "brak klienta"
-                            : account
-                              ? "niezalogowane"
-                              : "sprawdzanie"
-                        : apiReady === true
-                          ? "klucz zapisany"
-                          : apiReady === false
-                            ? "brak klucza"
-                            : "sprawdzanie";
-                    return (
-                      <label key={channel} className="chat-settings-channel-option">
-                        <NativeInput
-                          type="radio"
-                          name="provider-channel"
-                          checked={(channel === "account") === isAccountPrimarySource(provider)}
-                          onChange={() => {
-                            rememberChannel(group, channel);
-                            setProvider(sourceForGroup(group, channel));
-                            setProviderApiKeyInput("");
-                            setProviderKeyMessage("");
-                            setProviderAccountMessage("");
-                          }}
-                        />
-                        {channel === "account" ? "Konto (logowanie, OAuth)" : t("Klucz API")} · {status}
-                      </label>
-                    );
-                  })}
-                </fieldset>
+                <ProviderChannelFieldset
+                  provider={provider}
+                  serverMode={serverMode}
+                  providerAccounts={providerAccounts}
+                  providerConfiguration={providerConfiguration}
+                  onChoose={(group, channel) => {
+                    rememberChannel(group, channel);
+                    setProvider(sourceForGroup(group, channel));
+                    setProviderApiKeyInput("");
+                    setProviderKeyMessage("");
+                    setProviderAccountMessage("");
+                  }}
+                />
               ) : null}
               {editingModel ? (
               <label>

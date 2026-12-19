@@ -236,7 +236,35 @@ export class DynamicModelCatalog {
     if (provider === "google") {
       return this.listGoogle(key);
     }
+    if (provider === "deepseek") {
+      return this.listDeepSeek(key);
+    }
     return this.listXai(key);
+  }
+
+  // GET /models (OpenAI format, api-docs.deepseek.com "Lists Models"). Context 1M for both
+  // models; images only on deepseek-flash (pricing page, 2026-12-19).
+  private async listDeepSeek(apiKey: string): Promise<ModelDescriptor[]> {
+    const response = await this.fetcher("https://api.deepseek.com/models", {
+      method: "GET",
+      headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" }
+    });
+    const payload = record(await parseJson(response, "deepseek"));
+    const data = Array.isArray(payload?.data) ? payload.data : [];
+    return data.flatMap((item): ModelDescriptor[] => {
+      const id = typeof record(item)?.id === "string" ? String(record(item)!.id) : "";
+      if (!id) return [];
+      return [{
+        provider: "deepseek",
+        id,
+        displayName: id,
+        selectable: true,
+        ownedBy: "deepseek",
+        contextWindow: 1_000_000,
+        inputModalities: /flash/u.test(id) ? ["text", "image"] : ["text"],
+        outputModalities: ["text"]
+      }];
+    });
   }
 
   private listConfiguredLocalOpenAiModels(): ModelDescriptor[] {

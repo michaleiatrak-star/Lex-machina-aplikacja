@@ -368,7 +368,8 @@ const PROVIDERS = new Set<ProviderId>([
   "openai",
   "anthropic",
   "xai",
-  "google"
+  "google",
+  "deepseek"
 ]);
 
 // Recognizer codes behind CHAT_PRIVACY_GATE_FAILED ("Powód" in the chat diagnostics).
@@ -7093,6 +7094,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       }
     }
   );
+
+  // DeepSeek has no subscription client: no account login, client download or account models.
+  app.use(["/api/provider-accounts/deepseek", "/api/models/deepseek/account"], (_req, res) => {
+    res.status(400).json({ error: "PROVIDER_ACCOUNT_UNSUPPORTED" });
+  });
 
   app.get(
     "/api/provider-accounts",

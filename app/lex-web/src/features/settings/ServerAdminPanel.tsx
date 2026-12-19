@@ -37,7 +37,8 @@ const PROVIDERS: Array<[ProviderId, string]> = [
   ["openai", "OpenAI"],
   ["anthropic", t("Anthropic")],
   ["xai", "xAI"],
-  ["google", "Google"]
+  ["google", "Google"],
+  ["deepseek", "DeepSeek"]
 ];
 
 const STAGES: Record<string, string> = {

@@ -1,7 +1,7 @@
 import { currentLocale } from "./i18n";
 import type { ChatWidget, RestorationMark } from "./app/services/workspace-client.js";
 
-export type ProviderId = "openai" | "anthropic" | "xai" | "google";
+export type ProviderId = "openai" | "anthropic" | "xai" | "google" | "deepseek";
 
 export type AuthStatusResponse = {
   initialized: boolean;

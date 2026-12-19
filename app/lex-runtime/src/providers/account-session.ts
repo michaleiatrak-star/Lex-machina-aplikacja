@@ -66,14 +66,17 @@ const ACCOUNT_MODEL_IDS: Record<ProviderId, string> = {
   openai: "account/openai/default",
   anthropic: "account/anthropic/default",
   xai: "account/xai/default",
-  google: "account/google/default"
+  google: "account/google/default",
+  deepseek: "account/deepseek/default"
 };
 
 const CLI_NAMES: Record<ProviderId, string> = {
   openai: "codex",
   anthropic: "claude",
   xai: "grok",
-  google: "gemini"
+  google: "gemini",
+  // DeepSeek has no subscription client: API key only (never an unofficial "deepseek" CLI on PATH).
+  deepseek: ""
 };
 
 const OPTIONAL_ACCOUNT_CLIENTS: Partial<Record<
@@ -91,7 +94,7 @@ const OPTIONAL_ACCOUNT_CLIENTS: Partial<Record<
   },
   anthropic: {
     packageName: "@anthropic-ai/claude-code",
-    version: "2.1.309",
+    version: "2.1.353",
     binary: "claude"
   },
   google: {
@@ -116,7 +119,7 @@ export function accountSessionResumeMode(
   provider?: ProviderId
 ): AccountSessionResumeMode {
   // Gemini never resumes a CLI session: Lex sends the whole context itself.
-  return provider === "anthropic" || provider === "google"
+  return provider === "anthropic" || provider === "google" || provider === "deepseek"
     ? "LEX_CONTEXT_ONLY"
     : "LAST_OR_NEW";
 }
@@ -975,6 +978,9 @@ function installHint(provider: ProviderId): string {
   }
   if (provider === "google") {
     return "Gemini CLI nie jest częścią instalatora. Po wybraniu połączenia konta Google Gemini Lex Machina pobierze przypiętą wersję klienta do prywatnego katalogu użytkownika.";
+  }
+  if (provider === "deepseek") {
+    return "DeepSeek nie ma logowania kontem z abonamentem: łączy się tylko kluczem API (Ustawienia > Modele).";
   }
   return "Grok Build nie jest częścią instalatora. Po wybraniu połączenia konta Grok Lex Machina pobierze przypiętą wersję klienta do prywatnego katalogu użytkownika.";
 }
@@ -2275,7 +2281,7 @@ async function provisionPinnedAccountClientOnce(
     OPTIONAL_ACCOUNT_CLIENTS[
       provider
     ];
-  if (!spec) {
+  if (!spec || provider === "deepseek") {
     return null;
   }
 
@@ -3952,6 +3958,9 @@ export class AccountSessionManager {
   async status(
     provider: ProviderId
   ): Promise<ProviderAccountSessionStatus> {
+    if (provider === "deepseek") {
+      return { provider, command: "", installed: false, authenticated: false, installHint: installHint(provider), resumeMode: accountSessionResumeMode(provider), managedClientInstalled: false };
+    }
     const status = await this.clientStatus(provider);
     return {
       ...status,
@@ -4149,6 +4158,7 @@ export class AccountSessionManager {
   async uninstall(
     provider: ProviderId
   ): Promise<AccountClientUninstallResult> {
+    if (provider === "deepseek") throw new Error("ACCOUNT_CLIENT_UNSUPPORTED:deepseek");
     const job = this.provisionJobs.get(provider);
     if (
       job &&
