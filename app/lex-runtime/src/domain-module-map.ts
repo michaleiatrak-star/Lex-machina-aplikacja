@@ -237,22 +237,26 @@ export function parseFlashRouting(markdown: string): FlashRoute[] {
 const FALSE_FRIENDS: Record<string, RegExp> = {
   praca: /^prec/, pracy: /^prec/, prace: /^prec/, czas: /^czes/, pies: /^pi(?:as|esz)/, plan: /^plen/, szef: /^szaf/,
   prad: /^pred/, pradu: /^pred/, powiat: /^powiet/, powiatowa: /^powiet/, dzial: /^dziel/,
-  udzielenie: /^udzial/, obywatelstwo: /^obywatelsk/, przychod: /^przychod[nz]/, przychodnia: /^przychod(?!n)/,
+  udzielenie: /^udzial/, obywatelstwo: /^obywatelsk/, przychod: /^przych(?:od[nz]|yl)/, przychodnia: /^przychod(?!n)/,
   powierzenie: /^powierzch/, referendum: /^referendar/, niedziele: /^niedzial/,
   niedzialanie: /^niedziel/, sprzeciw: /^sprzeczn/, wspolnik: /^wspoln(?!ik)/, wspolnota: /^wspoln(?!ot)/,
   aplikant: /^aplikac/, dyrektywa: /^dyrektor/, szkolenia: /^szkol(?!en)/, przeglad: /^przeglos/,
   orzeczenie: /^orzeczni/, orzeczenia: /^orzeczni/, uzytkowanie: /^uzytkowni/,
   // Common words of 20 000 most frequent Polish ones (FrequencyWords pl, OpenSubtitles 2018) that a
   // one-word phrase reached (test set 2026-12-19, tests/routing-common-words.test.ts).
-  zachem: /^zach(?!em)/, zachowek: /^zachow(?!e?k)/, poslowie: /^posl(?:uch|ub|ac$|al$|ala|ale)/,
+  zachem: /^zach(?!em)/, zachowek: /^zachow(?!e?k)/, poslowie: /^posl(?:uch|ub|ug|uz|izg|anc|ac$|al$|ala|ale)/,
   chwilowka: /^chwilow(?!k)/, dlug: /^dlug(?:o(?!w)|a$|ie|iej|iego|im$|imi|ich)/, komisant: /^komisa(?:rz|ria)/,
-  reklamacja: /^reklam(?!ac)/, servicer: /^servic(?!er)/, spadek: /^sp(?:edz|ad[aln])/,
-  nieletni: /^nielat/, nieletniego: /^nielat/, przelozony: /^przeloz(?!on)/, renta: /^rentg/,
+  reklamacja: /^reklam(?!ac)/, servicer: /^servic(?!er)/, spadek: /^sp(?:edz|edy|ad[aln])/,
+  nieletni: /^nielat/, nieletniego: /^nielat/, przelozony: /^przeloz(?!on)/, renta: /^rent(?:g|own)/,
   kierownik: /^kierownic(?:e|a|ach|ami)$/, zasilek: /^zasil(?!e?k)/, starostwo: /^starosc/, globe: /^global/,
   kamieniolom: /^kamien(?!iolom)/, las: /^(?:laska|laske|laski|lasko|laser|last)/, mysliwy: /^mysliwc/,
   odpady: /^odpad(?:a$|am|n|l|aj)/, wiata: /^wi(?:atr|etr|etnam)/, wycieczka: /^wyciac/, szkola: /^szkolen/,
-  mica: /^mic[hk]/, sad: /^sadz(?!ie)|^sadie/, rezerwa: /^rezerwac/, dyplomata: /^dyplom(?!at)/,
-  strategia: /^strat(?!eg)/, prasa: /^pres/
+  mica: /^mic[hk]/, sad: /^sadz(?!ie)|^sadie/, rezerwa: /^rezerw(?:ac|at)/, dyplomata: /^dyplom(?!at)/,
+  strategia: /^strat(?!eg)/, prasa: /^pres/,
+  // The same scan over the words of 28 codes and statutes (ELI t.j. texts, 2026-12-19).
+  sejm: /^sejmik/, zwierze: /^zwierzch/, wypowiedzenie: /^wypowiedz(?:i|ia|iach|iami|iom)$/, podatek: /^podatnos/,
+  referendarz: /^referenda(?!rz)/, konwencja: /^konwent/, transport: /^transpoz/, susza: /^susz(?:ar|on|en)/,
+  narzedzia: /^narzad/, dziennikarz: /^dziennik(?!ar)/
 };
 // Acronyms that are also common words once folded ("JEDZ" / "jedź", "RIO" / "Rio"): only in capitals.
 const CASED_ACRONYMS = new Set(["=jedz", "=rio"]);

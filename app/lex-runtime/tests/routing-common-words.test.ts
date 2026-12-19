@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { flashDomains, parseFlashRouting } from "../src/domain-module-map.js";
 
 // Common non-legal words (20 000 most frequent Polish words, FrequencyWords pl / OpenSubtitles 2018)
-// that a one-word flash phrase reached through its stem (scan 2026-12-19). Each must route nowhere
+// and the legal vocabulary of 28 codes and statutes (ELI t.j. texts) that a one-word flash phrase
+// reached through its stem (scans 2026-12-19). Each must route nowhere
 // by that phrase, while the phrase's own forms still do.
 const rows = parseFlashRouting(
   fs.readFileSync(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana/prawo-polskie-v2/SKILL.md"), "utf8")
@@ -41,7 +42,23 @@ const FALSE: Array<[string, string[]]> = [
   ["rezerwa", ["rezerwację"]],
   ["dyplomata", ["dyplom"]],
   ["strategia", ["stratę"]],
-  ["prasa", ["presja", "presję"]]
+  ["prasa", ["presja", "presję"]],
+  // Legal vocabulary: words of 28 codes and statutes (ELI t.j. texts, scan 2026-12-19).
+  ["posłowie", ["posługuje", "posługiwać", "posłużenia", "poślizg", "posłańca"]],
+  ["sejm", ["sejmik", "sejmiku", "sejmików"]],
+  ["spadek", ["spedytor", "spedycji"]],
+  ["zwierzę", ["zwierzchnika", "zwierzchni"]],
+  ["wypowiedzenie", ["wypowiedzi"]],
+  ["renta", ["rentowność"]],
+  ["podatek", ["podatności", "podatność"]],
+  ["przychód", ["przychylić", "przychyli"]],
+  ["transport", ["transpozycji"]],
+  ["susza", ["suszarki", "suszonych"]],
+  ["referendarz", ["referendalnych"]],
+  ["rezerwa", ["rezerwatów"]],
+  ["konwencja", ["konwent", "konwentu"]],
+  ["dziennikarz", ["dziennika", "dziennikach"]],
+  ["narzędzia", ["narządu", "narządów"]]
 ];
 const TRUE: Array<[string, string[]]> = [
   ["dług", ["długi", "długu", "długów"]],
@@ -60,7 +77,22 @@ const TRUE: Array<[string, string[]]> = [
   ["wiata", ["wiata", "wiaty"]],
   ["sąd", ["sąd", "sądu", "sądzie"]],
   ["prasa", ["prasa", "prasie"]],
-  ["strategia", ["strategia", "strategii"]]
+  ["strategia", ["strategia", "strategii"]],
+  ["posłowie", ["posła", "posłów", "posłanka"]],
+  ["sejm", ["Sejm", "Sejmu"]],
+  ["sejmik", ["sejmik", "sejmiku"]],
+  ["zwierzę", ["zwierzęta", "zwierząt"]],
+  ["wypowiedzenie", ["wypowiedzenie", "wypowiedzenia", "wypowiedział"]],
+  ["renta", ["rentowy", "rentę"]],
+  ["podatek", ["podatnik", "podatkowy", "podatku"]],
+  ["przychód", ["przychodu", "przychody"]],
+  ["transport", ["transportu", "transportowanych"]],
+  ["susza", ["susza", "suszy"]],
+  ["referendarz", ["referendarza"]],
+  ["rezerwa", ["rezerwy", "rezerwowy"]],
+  ["konwencja", ["konwencji"]],
+  ["dziennikarz", ["dziennikarza", "dziennikarzy"]],
+  ["narzędzia", ["narzędzia", "narzędzie"]]
 ];
 
 describe("common non-legal words do not route (false friends)", () => {
