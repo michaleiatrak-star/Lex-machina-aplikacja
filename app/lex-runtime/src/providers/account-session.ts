@@ -1362,7 +1362,9 @@ export function codexExecArgs(
   outputPath: string,
   model =
     codexAccountModel(),
-  tail: string[] = ["-"]
+  tail: string[] = ["-"],
+  // Reasoning effort (task 01 for Codex): model_reasoning_effort, a documented Codex setting.
+  effort?: AccountEffort
 ): string[] {
   return [
     "exec",
@@ -1387,6 +1389,7 @@ export function codexExecArgs(
     "--skip-git-repo-check",
     "--color",
     "never",
+    ...codexEffortArgs(effort),
     "--model",
     model,
     "--cd",
@@ -1396,6 +1399,24 @@ export function codexExecArgs(
     outputPath,
     ...tail
   ];
+}
+
+// Codex model_reasoning_effort: minimal|low|medium|high|xhigh (no "max": the highest is xhigh).
+// A CLI or model that rejects the setting: once without it, remembered (as Claude's --effort).
+let codexEffortUnsupported = false;
+export function codexEffortArgs(effort: AccountEffort | undefined): string[] {
+  if (!effort || codexEffortUnsupported) return [];
+  return ["--config", `model_reasoning_effort="${effort === "max" ? "xhigh" : effort}"`];
+}
+export function codexEffortRejected(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  if (codexEffortUnsupported || !/reasoning[_ .-]?effort/iu.test(message) || !/unknown|unrecogni|unsupported|invalid|not supported/iu.test(message)) return false;
+  codexEffortUnsupported = true;
+  return true;
+}
+/** Test seam: Codex accepts model_reasoning_effort again. */
+export function resetCodexEffortSupport(): void {
+  codexEffortUnsupported = false;
 }
 
 /** TOML value of a string (a JSON string is a valid TOML basic string). */
@@ -1411,11 +1432,12 @@ export function codexToolArgs(
   model: string,
   server: { command: string; args: string[]; env: Record<string, string> },
   // The model's own web search (Settings, the same switch as Claude's; task 85): leads only.
-  webSearch = false
+  webSearch = false,
+  effort?: AccountEffort
 ): string[] {
   const env = Object.entries(server.env).map(([key, value]) => `${key}=${tomlString(value)}`).join(",");
   const lex = `{command=${tomlString(server.command)},args=[${server.args.map(tomlString).join(",")}],env={${env}},startup_timeout_sec=30,tool_timeout_sec=900,default_tools_approval_mode="approve"}`;
-  const args = codexExecArgs(workDir, outputPath, model, ["-"]);
+  const args = codexExecArgs(workDir, outputPath, model, ["-"], effort);
   const at = args.indexOf("mcp_servers={}");
   args.splice(
     at - 1,
@@ -4436,6 +4458,7 @@ export class AccountSessionManager {
     abortSignal?: AbortSignal;
     clientModel?: string | null;
     onWebUse?: AccountWebUse;
+    effort?: AccountEffort;
   }): Promise<string> {
     await assertSubscriptionAccount("openai", args.abortSignal);
     const webSearch = accountModelWebSearchAllowed();
@@ -4452,7 +4475,8 @@ export class AccountSessionManager {
       const preferred = args.clientModel ?? codexAccountModel();
       const candidates = [preferred, "gpt-5.6-luna", "gpt-5.5", "gpt-5.4-mini"].filter((value, index, all) => all.indexOf(value) === index);
       let lastFailure: Error | null = null;
-      for (const model of candidates) {
+      for (let index = 0; index < candidates.length; index += 1) {
+        const model = candidates[index]!;
         await fsp.rm(outputPath, { force: true }).catch(() => {});
         const result = await runCli(
           "openai",
@@ -4460,7 +4484,7 @@ export class AccountSessionManager {
             command: process.execPath,
             args: [lexToolsMcpServerPath()],
             env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
-          }, webSearch),
+          }, webSearch, args.effort),
           args.prompt,
           COMMAND_TIMEOUT_MS,
           workDir,
@@ -4469,6 +4493,8 @@ export class AccountSessionManager {
         if (result.code !== 0) {
           const failure = normalizeCliFailure("openai", result);
           lastFailure = failure;
+          // The same model once more without the reasoning setting it rejected.
+          if (codexEffortRejected(failure)) { index -= 1; continue; }
           if (failure.message.startsWith("ACCOUNT_SESSION_MODEL_UNSUPPORTED:")) continue;
           throw failure;
         }
@@ -4587,7 +4613,7 @@ export class AccountSessionManager {
     onText?: (text: string) => void,
     // Claude: the stable part of the Lex instructions as the system prompt (cached between calls).
     stableSystem?: string,
-    // Claude: --effort (task 01).
+    // Claude: --effort; Codex: model_reasoning_effort (task 01).
     effort?: AccountEffort
   ): Promise<string> {
     const workDir = await fsp.mkdtemp(
@@ -4668,7 +4694,8 @@ export class AccountSessionManager {
               workDir,
               outputPath,
               candidateModel,
-              tail
+              tail,
+              effort
             ),
             prompt,
             COMMAND_TIMEOUT_MS,
@@ -5270,6 +5297,7 @@ async function streamAccountSessionText(
       ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
       ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
       ...(params.onWebUse ? { onWebUse: params.onWebUse } : {}),
+      ...(params.accountEffort ? { effort: params.accountEffort } : {}),
       clientModel: accountSessionClientModel(provider, params.model)
     });
     if (!text.trim()) throw new Error("ACCOUNT_SESSION_EMPTY_RESPONSE:openai");
@@ -5306,7 +5334,7 @@ async function streamAccountSessionText(
         params.accountContinuity === "none",
         live?.push,
         cached.stable,
-        provider === "anthropic" ? params.accountEffort : undefined
+        provider === "anthropic" || provider === "openai" ? params.accountEffort : undefined
       );
     };
     let output: string;
@@ -5317,6 +5345,7 @@ async function streamAccountSessionText(
       } catch (error) {
         // An older Claude CLI without --system-prompt-file: once more with the whole prompt as the message.
         if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error))) continue;
+        if (provider === "openai" && codexEffortRejected(error)) continue;
         // A run that ended without any text (Codex: the turn completed with reasoning
         // only, e.g. the output limit spent on a long prompt) is repeated once with a
         // request for the text; the second empty run is reported with its summary.

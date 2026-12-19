@@ -1938,6 +1938,8 @@ export function accountSessionBackendAllowed(
 function providerLabel(id: ProviderId): string {
   if (id === "openai") return "OpenAI";
   if (id === "anthropic") return "Anthropic";
+  // Before 2026-12-19 a Gemini API error was labelled "xAI".
+  if (id === "google") return "Google";
   return "xAI";
 }
 
