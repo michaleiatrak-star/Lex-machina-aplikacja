@@ -1,5 +1,6 @@
 import { Button } from "../../ui/primitives/controls";
 import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
+import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { t } from "../../i18n";
 import { useEffect, useRef, useState } from "react";
@@ -131,8 +132,8 @@ export function RoutingModeSection() {
         </p>
       ) : null}
       {result?.misses.length ? (
-        <details className="routing-misses">
-          <summary>{t("Pomyłki ({count}): oczekiwano / odpowiedź modelu", { count: result.misses.length })}</summary>
+        <Disclosure className="routing-misses">
+          <DisclosureSummary variant="plain">{t("Pomyłki ({count}): oczekiwano / odpowiedź modelu", { count: result.misses.length })}</DisclosureSummary>
           <ul>
             {result.misses.map((miss) => (
               <li key={miss.id}>
@@ -142,7 +143,7 @@ export function RoutingModeSection() {
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
       {info.history.length ? (
         <div className="routing-scores">
