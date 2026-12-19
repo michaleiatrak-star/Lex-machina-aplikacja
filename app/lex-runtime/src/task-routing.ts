@@ -81,7 +81,10 @@ function stemPhrase(phrase: string): RegExp | null {
     .map((word) => word.replace(/[^\p{L}\p{N}.-]/gu, ""))
     .filter(Boolean)
     .map((word) => {
-      const base = (word.length >= 8 ? word.slice(0, word.length - 2) : word.length >= 5 ? word.slice(0, word.length - 1) : word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // A five-letter word ending in a consonant keeps it ("wyrok" -> "wyroku", "wyrokiem"):
+      // cutting it to "wyro" also matched "wyrobić" (kartę, dowód).
+      const keepsWhole = word.length === 5 && !/[aeiouyąęó]$/iu.test(word);
+      const base = (word.length >= 8 ? word.slice(0, word.length - 2) : word.length >= 5 && !keepsWhole ? word.slice(0, word.length - 1) : word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const dropped = /e[^aeiouyąęó\W\d]$/iu.test(word) && word.length >= 5 ? (word.slice(0, -2) + word.slice(-1)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") : null;
       // The dropped form takes only an ending: "pozwu", "pozwem", not "pozwolenie".
       return dropped ? `(?:${base}|${dropped}\\p{L}{0,3}(?![\\p{L}]))` : base;

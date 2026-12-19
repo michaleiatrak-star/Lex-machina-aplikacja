@@ -417,7 +417,9 @@ export function suggestDomainModules(registry: LexSkillRegistry, skill: string, 
         (row.score >= 0.5 && row.matched.some((stem) => (df.get(stem) ?? 1) <= 2 && (stem.length >= 5 || row.matched.length >= 2))) ||
         (row.score >= 0.25 && row.matched.filter((stem) => stem.length >= 5).length >= 2)
     )
-    .sort((a, b) => b.score - a.score);
+    // Equal weight: the row naming more words of the case wins ("odmowa karty pobytu dla
+    // cudzoziemca": the foreigners act, three words, before KPA, two).
+    .sort((a, b) => b.score - a.score || b.matched.length - a.matched.length);
   const result: DomainModule[] = [];
   for (const row of scored) {
     for (const resource of row.item.entry.resources) {
