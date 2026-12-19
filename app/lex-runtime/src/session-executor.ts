@@ -246,7 +246,7 @@ import { saosCovers, saosPrefetchPrompt, saosText, type SaosText } from "./court
 import { citedEthicsParagraphs, ethicsPrompt, readEthicsParagraphs } from "./courts/ethics-codes.js";
 import { recordParties, recordPartiesPrompt, subjectGoal, targetRecord } from "./record-parties.js";
 import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./case-law-texts.js";
-import { addVerifiedJournalAddresses, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
+import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { parseDisclaimer, splitTrailingDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
@@ -7171,7 +7171,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       requireDeterministicWorkflow: true
     });
     const blockedReferences: PublicBlockedReference[] = finalization.findings
-      .filter((finding) => finding.status !== "VERIFIED")
+      .filter((finding) => finding.status !== "VERIFIED" && !isCaseMaterialFinding(finding))
       .map((finding): PublicBlockedReference => ({
         claim: finding.reference.claim,
         kind: finding.reference.kind,

@@ -3015,8 +3015,26 @@ function buildStep(adapter, options) {
         timer.unref?.();
         return;
     }
-    const held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
-    setSharedCaseLawDatabase(held);
+    let held;
+    try {
+        held = sharedCaseLawDatabase() ?? new CaseLawDatabase(defaultCaseLawDbDir());
+        setSharedCaseLawDatabase(held);
+    }
+    catch (error) {
+        // The database the disk does not open now ("disk I/O error"): the build waits and tries again,
+        // the runtime goes on (runtime-crash.log 2026-12-17/18: this timer ended the whole runtime).
+        const message = error instanceof Error ? error.message : String(error);
+        runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, error: `CASE_LAW_DB_UNAVAILABLE: ${message}`.slice(0, 300) });
+        const errors = (buildErrors.get(adapter.source) ?? 0) + 1;
+        buildErrors.set(adapter.source, errors);
+        if (errors <= BUILD_ERROR_RETRIES) {
+            const timer = setTimeout(() => buildStep(adapter, options), Math.min((options.waitRetryMs ?? 30_000) * 2 ** (errors - 1), options.reconnectMs ?? RECONNECT_MS));
+            timer.unref?.();
+        }
+        else if (building.delete(adapter.source))
+            saveBuilding(options);
+        return;
+    }
     const budget = options.budget ?? 600;
     const gapMs = options.gapMs ?? 1_000;
     const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? globalThis.fetch.bind(globalThis));

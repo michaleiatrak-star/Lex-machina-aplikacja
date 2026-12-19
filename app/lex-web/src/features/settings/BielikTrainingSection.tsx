@@ -163,7 +163,10 @@ function baseOf(settings: Pick<BielikTrainingSettings, "baseFamily" | "bielikVer
 
 function problemText(code: string, packages: string[] = [], base: { repo: string; size: number } = BASES.BIELIK): string {
   const text = PROBLEMS[code];
-  return text ? t(text, { packages: packages.join(", "), repo: base.repo, size: base.size }) : code;
+  if (text) return t(text, { packages: packages.join(", "), repo: base.repo, size: base.size });
+  // The program's background service does not answer (restarting, or stopped after an error).
+  if (code.startsWith("DESKTOP_RUNTIME_PROXY_FAILED")) return t("Usługa programu nie odpowiada (trwa ponowne uruchomienie albo zatrzymała się po błędzie). Odczekaj chwilę i wybierz „Sprawdź ponownie”; jeśli to się powtarza, uruchom program ponownie. Kod: {code}", { code });
+  return code;
 }
 
 type EditableKey = "baseModelDir" | "llamaCppDir" | "epochs" | "learningRate" | "loraRank" | "targetDir" | "publishUrl" | "hfToken";
@@ -190,6 +193,7 @@ export function BielikTrainingSection() {
   const [installed, setInstalled] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [unread, setUnread] = useState(false);
   const [preparation, setPreparation] = useState<BielikTrainingPreparation | null>(null);
   const problem = (code: string, packages: string[] = []) => problemText(code, packages, baseOf(settings));
   const [bielikVersions, setBielikVersions] = useState<string[]>(["3.0"]);
@@ -216,19 +220,35 @@ export function BielikTrainingSection() {
       .catch(fail);
   };
   // Opened: the requirements are checked at once and the defaults filled in (user 2026-12-02).
-  useEffect(() => {
+  // The section shows as soon as the state is read: a requirements check that fails or outlasts the
+  // connection (a running training holds the card) is an error inside it, not a missing section
+  // (user 2026-12-19: the training window was gone).
+  const load = () => {
+    setError("");
     void getBielikTraining()
       .then(async (next) => {
         setStatus(next.status);
         setPreparation(next.preparation ?? null);
         setTrainingRoot(next.trainingRoot ?? null);
         if (next.bielikVersions?.length) setBielikVersions(next.bielikVersions);
+        setSettings((current) => current ?? next.settings);
         loadWeights();
-        const checked = await checkBielikTraining(next.settings);
-        setSettings({ ...next.settings, ...checked.settings });
-        setCheck(checked);
+        try {
+          const checked = await checkBielikTraining(next.settings);
+          setSettings({ ...next.settings, ...checked.settings });
+          setCheck(checked);
+        } catch (failure) {
+          fail(failure);
+        }
       })
-      .catch(fail);
+      .catch((failure: unknown) => {
+        fail(failure);
+        setUnread(true);
+      });
+  };
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // What the application can fill in by itself is filled in at once, once per opening.
   useEffect(() => {
@@ -263,7 +283,22 @@ export function BielikTrainingSection() {
     return () => window.clearInterval(timer);
   }, [running]);
 
-  if (!settings) return null;
+  if (!settings) {
+    if (!unread) return null;
+    return (
+      <section className="core-law-updates rag-location bielik-training">
+        <div className="maintenance-heading">
+          <div>
+            <strong>{t("Trening modelu lokalnego (Bielik, Mistral) na bazie RAG")}</strong>
+          </div>
+        </div>
+        <p className="field-error">{error || t("Nie udało się odczytać stanu treningu.")}</p>
+        <Button type="button" onClick={() => { setUnread(false); load(); }}>
+          {t("Sprawdź ponownie")}
+        </Button>
+      </section>
+    );
+  }
   const scope: TrainingScope = shownScope(settings.scope);
   // The learned line and the presets follow the chosen track: law and routing learn on separate adapters.
   const trackOf = (of: TrainingScope) =>

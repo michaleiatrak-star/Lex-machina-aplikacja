@@ -5,7 +5,7 @@ import type {
   ExecutionEvent
 } from "./execution-engine.js";
 import {
-  CASE_MATERIAL_MARKER_TEXT,
+  isCaseMaterialFinding,
   type FinalizationReport
 } from "./finalization-gate.js";
 import type {
@@ -368,7 +368,10 @@ function temporalFreshness(
 // does not block the answer (the finalization report still lists it).
 const DISCLOSED_NOT_CITED = /(?:uchylon\p{L}*|nie\s+(?:został\p{L}*\s+|jest\s+)?powołan\p{L}*|nie\s+powołuj\p{L}*|nie\s+ma\s+(?:tej\s+)?jednostki|brak\s+(?:tej\s+)?jednostki)/iu;
 function citedClaim(finding: FinalizationReport["findings"][number]): boolean {
-  return !(finding.status === "UNVERIFIED_MARKED" && finding.reference.kind === "statute" && DISCLOSED_NOT_CITED.test(finding.reference.lineText));
+  return !(
+    (finding.status === "UNVERIFIED_MARKED" && finding.reference.kind === "statute" && DISCLOSED_NOT_CITED.test(finding.reference.lineText)) ||
+    isCaseMaterialFinding(finding)
+  );
 }
 
 function citationLedger(
@@ -474,8 +477,7 @@ function caseSignatures(
             "VERIFIED" &&
           // Another proceeding the case's files name ("II W 101/25 ⚠️ [… z materiałów sprawy]"): a fact
           // of the case, marked where it comes from, not a cited judgment to verify.
-          !(finding.status === "UNVERIFIED_MARKED" &&
-            finding.reference.lineText.includes(CASE_MATERIAL_MARKER_TEXT))
+          !isCaseMaterialFinding(finding)
       );
   const invalidQuotes =
     finalization
@@ -587,9 +589,12 @@ export function evaluateGateIInvariants(
           "FINALIZATION",
         subgate:
           "I-H_FINALIZATION",
+        // DEGRADED only by marked proceedings of the case's own files: facts, not unverified law
+        // (G8 keeps DEGRADED, so a ready document still asks the human to decide).
         result:
-          args.finalization
-            .result === "PASS"
+          args.finalization.result === "PASS" ||
+          (args.finalization.result === "DEGRADED" &&
+            args.finalization.findings.every((finding) => finding.status === "VERIFIED" || isCaseMaterialFinding(finding)))
             ? "PASS"
             : "BLOCKED",
         detail:

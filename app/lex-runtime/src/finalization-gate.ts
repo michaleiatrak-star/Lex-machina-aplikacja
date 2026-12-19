@@ -37,6 +37,8 @@ export type FinalizationFinding = {
     | "VERIFICATION_MARKER_MISMATCH"
     | "UNVERIFIED_NOT_MARKED";
   record?: VerificationRecord;
+  /** A marked proceeding of the case's own materials (see isCaseMaterialFinding). */
+  caseMaterial?: boolean;
 };
 
 export type CaseQuoteFinding = {
@@ -126,6 +128,9 @@ function collectMatches(
   const references: DetectedLegalReference[] = [];
   pattern.lastIndex = 0;
   for (const match of lineText.matchAll(pattern)) {
+    // The application's own note quotes the provision ("Brzmienie: „Art. 30. § 1. …”"): its heading
+    // is no citation (live 2026-12-19: marked ⚠️ inside the quote, then CONFLICTING_STATUS).
+    if (insideApplicationNote(lineText, match.index ?? 0)) continue;
     // "art. 233 k.k." and "art. 233 KK" are one provision.
     const written = match[0]?.trim() ?? "";
     // "art.415 KC" i "artykułem 415 KC" to ten sam przepis co "art. 415 KC".
@@ -1221,6 +1226,14 @@ export class FinalizationGate {
         finding.status !== "SUPPORTED"
     );
 
+    // A marked proceeding the case's files or the user named is a fact of the case, however the
+    // answer words its marker ("VII P 94/25: ⚠️ [NIEWERYFIKOWANE]", "tej sygnatury nie zweryfikowano").
+    const caseMaterial = new Set(ledger.caseReferences());
+    const leads = new Set(ledger.leadCases());
+    for (const finding of findings) {
+      const key = finding.reference.kind === "case" ? caseFileKey(finding.reference.claim) : "";
+      if (finding.status === "UNVERIFIED_MARKED" && key && caseMaterial.has(key) && !leads.has(key)) finding.caseMaterial = true;
+    }
     const degraded =
       !blocked &&
       findings.some((finding) => finding.status === "UNVERIFIED_MARKED");
@@ -1242,6 +1255,11 @@ const NAMED_ACT_AFTER = /^\s+(?:RODO|TFUE|TUE|EKPC|DSA|DMA|Prawa\s+o\s+\p{L}+|Pr
 // documents): not in the judgment databases is no sign of a fabrication; the marker says where
 // it comes from (a parallel proceeding, a ruling the firm holds).
 export const CASE_MATERIAL_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE: z materiałów sprawy]";
+
+/** A proceeding the case's files name, marked as such ("VII P 94/25 ⚠️ [… z materiałów sprawy]"): a fact of the case, not a cited judgment. */
+export function isCaseMaterialFinding(finding: { status: string; caseMaterial?: boolean | undefined; reference: { kind: string; lineText: string } }): boolean {
+  return finding.status === "UNVERIFIED_MARKED" && finding.reference.kind === "case" && (finding.caseMaterial === true || finding.reference.lineText.includes(CASE_MATERIAL_MARKER_TEXT));
+}
 
 /** Signatures a text marks as coming from the case's materials ("II W 101/25 ⚠️ [… z materiałów sprawy]"). */
 export function caseMaterialSignatures(text: string): string[] {
@@ -1330,7 +1348,33 @@ export function markUnverifiedReferences(
       { claim: finding.reference.span ?? finding.reference.claim, marker }
     ]);
   }
-  return insertMarkersAfterClaims(text, byLine);
+  return caseMaterialMarkers(insertMarkersAfterClaims(text, byLine), report, caseReferences, retrievedCases, leadCases);
+}
+
+/** A proceeding of the case's files the answer marked with the plain ⚠️ itself ("VII P 94/25 ⚠️
+ * [NIEWERYFIKOWANE]", live 2026-12-19): the marker says where it comes from, like the ones the
+ * application adds, so the signature is not read as an unverified judgment. */
+function caseMaterialMarkers(
+  text: string,
+  report: FinalizationReport,
+  caseReferences: ReadonlySet<string>,
+  retrievedCases: ReadonlySet<string>,
+  leadCases: ReadonlySet<string>
+): string {
+  const claims = new Set(
+    report.findings
+      .filter((finding) => finding.reference.kind === "case" && finding.status === "UNVERIFIED_MARKED")
+      .filter((finding) => {
+        const key = caseFileKey(finding.reference.claim);
+        return caseReferences.has(key) && !retrievedCases.has(key) && !leadCases.has(key);
+      })
+      .map((finding) => finding.reference.claim)
+  );
+  let out = text;
+  for (const claim of claims) {
+    out = out.replace(new RegExp(`(${escapeRegExp(claim)})\\s*⚠️?\\uFE0F?\\s*\\[NIEWERYFIKOWANE\\]`, "gu"), `$1 ${CASE_MATERIAL_MARKER_TEXT}`);
+  }
+  return out;
 }
 
 function insertMarkersAfterClaims(

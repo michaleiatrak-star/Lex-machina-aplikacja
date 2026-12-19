@@ -87,6 +87,20 @@ describe("Gate I common legal invariants", () => {
         expect(report.checks
             .map((check) => check.result)).not.toContain("BLOCKED");
     });
+    it("a proceeding marked as coming from the case's files is a fact, not an invalid citation", () => {
+        const lineText = "Roszczenia toczą się w sprawie VII P 94/25 ⚠️ [NIEWERYFIKOWANE: z materiałów sprawy].";
+        const reference = { claim: "VII P 94/25", kind: "case", line: 1, lineText };
+        const report = evaluateGateIInvariants({
+            events: baseEvents(),
+            workflowReads: reads(),
+            verificationRecords: [],
+            finalization: { ...finalization(), result: "DEGRADED", references: [reference], findings: [{ reference, status: "UNVERIFIED_MARKED" }] },
+            outputValidation: { result: "PASS", detail: "workflow=PASS;guide=N/A;reportBlueprint=PASS" },
+            documentCitations: { accepted: 0, rejected: 0, quotedWithoutExactHighlight: 0 }
+        });
+        for (const id of ["CITATION_LEDGER", "LEGAL_CITATIONS", "CASE_SIGNATURES", "FINALIZATION"])
+            expect(report.checks.find((check) => check.id === id)?.result).toBe("PASS");
+    });
     it("blocks verified statutory evidence without full provenance", () => {
         const records = [
             {

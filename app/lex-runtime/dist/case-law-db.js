@@ -1786,7 +1786,16 @@ const filling = new WeakSet();
  * requests are answered in between; once, then kept on every write.
  */
 export function fillFacts(database, sliceMs = 250, pauseMs = 50) {
-    if (filling.has(database) || database.factsReady())
+    // A read the disk refuses ("disk I/O error") leaves the facts for the next opening: it is never a
+    // reason to end the runtime (runtime-crash.log 2026-12-17/18: an uncaught error here from a build timer).
+    let ready = true;
+    try {
+        ready = database.factsReady();
+    }
+    catch (error) {
+        process.stderr.write(`CASE_LAW_FACTS_DEFERRED:${error instanceof Error ? error.message : String(error)}\n`);
+    }
+    if (filling.has(database) || ready)
         return;
     filling.add(database);
     const step = () => {

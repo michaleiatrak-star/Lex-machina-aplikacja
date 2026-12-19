@@ -69,6 +69,15 @@ import {
 
 const TOOL_NAME = "verify_legal_reference";
 
+/** Whether a Dz.U. reference ("Dz.U. 2026 poz. 507", "Dz. U. z 2026 r. poz. 507") names this ELI (DU/2026/507). */
+export function journalNamesEli(claim: string, eli: string | undefined): boolean {
+  const address = /^DU\/(\d{4})\/(\d+)$/u.exec(eli ?? "");
+  if (!address) return false;
+  const year = /\b((?:19|20)\d{2})\b/u.exec(claim)?.[1];
+  const position = /\bpoz\.?\s*(\d+)\b/iu.exec(claim)?.[1];
+  return year === address[1] && position === address[2];
+}
+
 const OFFLINE_NOTE =
   "Tryb offline: źródła zewnętrzne wyłączone. Przepis, którego nie potwierdza lokalna kopia ELI, oznacz ⚠️ [NIEWERYFIKOWANE]; orzeczenia tylko z biblioteki na dysku (search_case_law_library), inne jako do sprawdzenia.";
 function temporalDenialPayload(details: CoreLawTemporalDetails): Record<string, unknown> {
@@ -2642,8 +2651,18 @@ export class LegalVerificationToolRuntime {
             "CURRENT_TEXT_REQUIRES_PDF" ||
           freshness.status ===
             "HISTORICAL_TEXT_REQUIRES_PDF";
+        // A Dz.U. reference of the act itself (an amending act: "Dz.U. 2026 poz. 507") says where the
+        // act was published, not its wording in force: an act without a consolidated text of its own
+        // is confirmed from its published text (live 2026-12-19: every turn citing an amendment's
+        // Dz.U. ended BLOCKED on NO_CURRENT_CONSOLIDATED_TEXT).
+        const journalOfTheActItself =
+          call.input.kind === "journal" &&
+          freshness.status === "NO_CURRENT_CONSOLIDATED_TEXT" &&
+          typeof call.input.claim === "string" &&
+          journalNamesEli(call.input.claim, resolvedAct.eli);
         const temporalStatusPermitsVerification =
           directTextStatus ||
+          journalOfTheActItself ||
           (
             pdfTextStatus &&
             this.verifier.supportsPdf()
@@ -2669,6 +2688,9 @@ export class LegalVerificationToolRuntime {
         if (!temporalStatusPermitsVerification) {
           const reason =
             "TEMPORAL_" + freshness.status;
+          if (process.env.LEX_MODEL_CALL_LOG === "1") {
+            console.error(`TEMPORAL_DENY:${JSON.stringify({ claim: call.input.claim, act: call.input.act, asOf: asOf ?? null, resolved: resolvedAct.eli ?? null, status: freshness.status, reason: freshness.reason ?? null })}`);
+          }
 
           this.resolverAudit.push({
             sequence:
