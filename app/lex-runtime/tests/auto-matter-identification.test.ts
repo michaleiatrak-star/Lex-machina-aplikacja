@@ -62,6 +62,32 @@ describe("AUTO: the matter is identified from the question, not from a placehold
     expect(result.primarySkill).not.toBe("dr-01-ustroj-konstytucyjny-i-zrodla-prawa");
     expect(result.mandatoryPath?.routingTrace).not.toContain("dr-01");
   }, 60_000);
+
+  it("brings the qualifier's part the question names with it, not in a second round", async () => {
+    const registry = new LexSkillRegistry(CORPUS);
+    registry.scan();
+    const calls: ProviderStreamParams[] = [];
+    const providers = new ProviderRegistry();
+    providers.register({
+      id: "openai",
+      label: "auto",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(received) {
+        calls.push(received);
+        return { fullText: "Jazda w stanie nietrzeźwości." };
+      }
+    });
+    const executor = new SafeSessionExecutor(registry, new ProviderGateway(providers));
+    await executor.execute({
+      query: "Klient prowadził samochód mając 0,6 promila alkoholu, jaka kwalifikacja?",
+      provider: "openai",
+      model: "account/openai/default",
+      primarySkill: "dr-01-ustroj-konstytucyjny-i-zrodla-prawa",
+      modelSelectsSkills: true,
+      mode: "PRAWNIK"
+    });
+    expect(calls[0]!.systemPrompt).toContain("# MANDATORY PATH RESOURCE: dr-03-prawo-karne-wykroczenia-egzekucja/modules/kwalifikator-karnomaterialny/part-04-narkotyki-drogowe.md");
+  }, 60_000);
 });
 
 describe("AUTO: a skill counts as read only when its SKILL.md was read to the end", () => {

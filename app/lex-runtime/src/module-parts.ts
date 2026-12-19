@@ -16,7 +16,9 @@ const fold = (text: string) =>
 
 const STOP = new Set([
   "czesc", "part", "dodan", "napra", "modul", "kodek", "ustaw", "artyk", "przep", "spraw", "prawo", "prawa", "zakre", "inne", "oraz",
-  "quick", "check", "blok", "drzew", "tabel", "schem", "wszys", "kateg", "grupa", "core", "intak", "refer", "strat", "pozos", "ogoln"
+  "quick", "check", "blok", "drzew", "tabel", "schem", "wszys", "kateg", "grupa", "core", "intak", "refer", "strat", "pozos", "ogoln",
+  // Words of the request, not of the case ("Klient prowadził…" tied the road part with the sanctions part).
+  "klien", "mocod"
 ]);
 // A word without its inflectional ending, then its first five letters ("białej", "biała" -> "bial").
 const ENDINGS = ["ami", "ach", "ego", "emu", "ych", "ich", "owi", "ow", "om", "ej", "ym", "im", "a", "e", "i", "y", "u", "o"];

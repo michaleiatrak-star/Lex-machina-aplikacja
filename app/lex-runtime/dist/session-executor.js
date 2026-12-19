@@ -17,7 +17,7 @@ import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wa
 import { escalationOffer, reductionOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
 import { resolveTurnActModules } from "./turn-act-modules.js";
-import { withParts } from "./module-parts.js";
+import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import { checkpointOwned, checkpointsReading } from "./process-checkpoint-contract.js";
 import { FinalizationGate, expectedVerificationMarker, addMissingVerificationMarkers, verifiedLedgerMarkers, markUnverifiedReferences, refreshVerMarkerDates, softenRemainingBlockers, tidyMarkerLayout } from "./finalization-gate.js";
@@ -2622,6 +2622,17 @@ export class SafeSessionExecutor {
                 contextResources.add(CRIMINAL_QUALIFIER_RESOURCE);
                 audit.record("resource_read", CRIMINAL_QUALIFIER_RESOURCE, "OK", { detail: "runtime-preload;mandatory-path;criminal-question" });
                 pathSections.push(`# MANDATORY PATH RESOURCE: ${CRIMINAL_QUALIFIER_RESOURCE}\n\n${qualifier}`);
+                // The qualifier is an index of parts: the part the question names comes with it, not in a
+                // second round (live 2026-12-19: a Glob and a Read for part-04 on a drink-driving question).
+                const [qualifierSkill, ...qualifierPath] = CRIMINAL_QUALIFIER_RESOURCE.split("/");
+                const part = partFor(this.registry, qualifierSkill, qualifierPath.join("/"), pathFacts.query);
+                const partResource = part ? `${qualifierSkill}/${part.resource}` : null;
+                const partText = partResource ? this.readCorpus(partResource) : null;
+                if (partResource && partText) {
+                    contextResources.add(partResource);
+                    audit.record("resource_read", partResource, "OK", { detail: `runtime-preload;criminal-question;${part.why}` });
+                    pathSections.push(`# MANDATORY PATH RESOURCE: ${partResource}\n\n${partText}`);
+                }
             }
         }
         // A causal question about the case: the causal graph method up front, so the link is
@@ -3274,7 +3285,8 @@ export class SafeSessionExecutor {
         const turnScoped = new Set([CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
         const stablePath = (section) => {
             const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
-            return Boolean(resource) && !turnScoped.has(resource);
+            // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.
+            return Boolean(resource) && !turnScoped.has(resource) && !/\/modules\/[^/]+\/[^/]+\.md$/u.test(resource);
         };
         // The head shared by every case on this path (identity, the mandatory path's modules): the
         // provider caches the system prompt up to its end; skill-specific resources and the tools

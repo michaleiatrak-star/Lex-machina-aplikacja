@@ -44,7 +44,10 @@ describe("the part of a split module", () => {
     [DR02, "modules/mod-KRO-rodzinne.md", "Ojciec dziecka nie płaci alimentów od pół roku.", "modules/kro-rodzinne/czesc-04-alimenty.md"],
     [DR02, "modules/mod-KRO-rodzinne.md", "Chcę ustalić ojcostwo dziecka.", "modules/kro-rodzinne/czesc-05-pochodzenie-dziecka.md"],
     [DR03, "modules/mod-KK-kwalifikator-karnomaterialny.md", "Kolega pobił mnie, mam uszczerbek na zdrowiu.", "modules/kwalifikator-karnomaterialny/part-02-zdrowie-zycie-pobicia.md"],
-    [DR02, "modules/mod-KC-cywilne-zobowiazania-odpowiedzialnosc.md", "Dłużnik przepisał dom na żonę, skarga pauliańska?", "modules/kc-zobowiazania/czesc-02-skarga-paulianska.md"]
+    [DR02, "modules/mod-KC-cywilne-zobowiazania-odpowiedzialnosc.md", "Dłużnik przepisał dom na żonę, skarga pauliańska?", "modules/kc-zobowiazania/czesc-02-skarga-paulianska.md"],
+    // "Klient" is the request's word: it tied the road part with the sanctions part (live 2026-12-19).
+    [DR03, "modules/mod-KK-kwalifikator-karnomaterialny.md", "Klient prowadził samochód mając 0,6 promila alkoholu, jaka kwalifikacja?", "modules/kwalifikator-karnomaterialny/part-04-narkotyki-drogowe.md"],
+    [DR02, "modules/mod-KC-cywilne-zobowiazania-odpowiedzialnosc.md", "Pożyczyłem znajomemu 20 tys. zł bez umowy na piśmie, jak odzyskać?", "modules/kc-zobowiazania/czesc-01-przedawnienie-kara-umowna-wady-wzbogacenie-odsetki.md"]
   ])("%s %s: %s", (skill, resource, text, part) => {
     expect(partFor(registry, skill, resource, text)?.resource).toBe(part);
   });
