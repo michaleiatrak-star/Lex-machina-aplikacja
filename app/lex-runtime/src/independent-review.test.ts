@@ -165,6 +165,7 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
       expect(text).toContain("R-9");
       expect(text).toContain("R-12");
       expect(text).toContain("R-14");
+      expect(text).toContain("R-16");
       expect(text).toContain("SR-1 PROFIL");
       expect(text).not.toContain("pipeline");
       expect(text).not.toContain("name: ");
