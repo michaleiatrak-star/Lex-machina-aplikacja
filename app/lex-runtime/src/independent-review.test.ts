@@ -162,6 +162,9 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
     expect(przeciwnik).toContain("ZGODNE / NADINTERPRETACJA / BRAK ŹRÓDŁA");
     for (const text of [sedzia, red_team, przeciwnik]) {
       expect(text).toContain("R-8");
+      expect(text).toContain("R-9");
+      expect(text).toContain("R-12");
+      expect(text).toContain("R-14");
       expect(text).toContain("SR-1 PROFIL");
       expect(text).not.toContain("pipeline");
       expect(text).not.toContain("name: ");
