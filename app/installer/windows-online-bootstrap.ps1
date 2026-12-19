@@ -771,10 +771,11 @@ if ($script:VcAppLocalDir) {
   -PayloadRoot $runtime `
   -Output (Join-Path $runtime "component-lock.json") `
   -NetworkRequiredAtInstall $true `
-  -IncludeBundledVisualCppRuntime $false
+  -IncludeBundledVisualCppRuntime $false `
+  -HashCache (Join-Path $runtime "bootstrap-logs\component-hash-cache.tsv")
 if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_COMPONENT_LOCK_FAILED" }
 
-& (Join-Path $bootstrapRoot "windows-payload-selftest.ps1") -PayloadRoot $runtime
+& (Join-Path $bootstrapRoot "windows-payload-selftest.ps1") -PayloadRoot $runtime -LockJustGenerated
 if ($LASTEXITCODE -ne 0) { throw "BOOTSTRAP_RUNTIME_SELFTEST_FAILED" }
 
 $nativeWebConfigurator = Join-Path $bootstrapRoot "configure-llama-native-web.ps1"

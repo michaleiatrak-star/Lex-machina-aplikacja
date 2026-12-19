@@ -230,15 +230,6 @@ function Wait-ParentExit([int]$ProcessId) {
   }
 }
 
-function Get-InstallSize([string]$Root) {
-  $sum = Get-ChildItem -LiteralPath $Root -File -Recurse -Force -ErrorAction Stop |
-    Measure-Object -Property Length -Sum
-  # Windows PowerShell 5.1 (runner aktualizacji) nie zna operatora ??.
-  $total = $sum.Sum
-  if ($null -eq $total) { $total = 0 }
-  return [int64]$total
-}
-
 function Assert-BackupCapacity([string]$BackupBase, [int64]$InstallBytes) {
   $root = [IO.Path]::GetPathRoot((Full-Path $BackupBase))
   $driveName = $root.TrimEnd('\').TrimEnd(':')
@@ -469,13 +460,17 @@ try {
   Stop-LexProcesses $install
   Start-Sleep -Milliseconds 500
 
-  $installBytes = Get-InstallSize $install
-  Assert-BackupCapacity $backupBase $installBytes
+  # Hard links for the large files of node, python and models (Get-BackupPlan): only the
+  # copied part needs free space and time.
+  $backupPlan = Get-BackupPlan $install $backupBase
+  Assert-BackupCapacity $backupBase $backupPlan.CopyBytes
   New-Item -ItemType Directory -Force -Path $backupRoot | Out-Null
-  Copy-DirectoryContents $install $filesBackup
+  $backupResult = Backup-InstallTree $backupPlan $filesBackup
   Backup-UninstallRegistry $registryBackup
   $journalState.state = "BACKED_UP"
-  $journalState.backupBytes = $installBytes
+  $journalState.backupBytes = $backupPlan.TotalBytes
+  $journalState.backupCopiedBytes = $backupPlan.CopyBytes
+  $journalState.backupLinkedFiles = $backupResult.Linked
   Write-JsonAtomic $journal $journalState
 } catch {
   $abortFailure = $_.Exception.Message
@@ -536,15 +531,17 @@ try {
   $journalState.committedAt = (Get-Date).ToUniversalTime().ToString("o")
   Write-JsonAtomic $journal $journalState
 
-  Remove-TreeLong $backupRoot
-  Remove-Item -LiteralPath $receipt -Force -ErrorAction SilentlyContinue
-  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
-
+  # The application starts first: removing the backup (tens of thousands of files) used to
+  # keep the user waiting after the update had already been committed.
   if (Test-Path -LiteralPath $appExe -PathType Leaf) {
     Start-Process -FilePath $appExe | Out-Null
   }
   Write-Host "LEX_APPLICATION_UPDATE_COMMITTED:$targetVersion"
   Stop-UpdateProgress
+  # The update is committed and the application runs: a cleanup failure must not turn into a rollback.
+  try { Remove-TreeLong $backupRoot } catch { }
+  Remove-Item -LiteralPath $receipt -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
   exit 0
 } catch {
   $failure = $_.Exception.Message

@@ -31,6 +31,44 @@ try {
   Remove-TreeLong (Join-Path $root "update-backups")
   if ([IO.Directory]::Exists((Long (Join-Path $root "update-backups")))) { throw "LONG_PATH_SELFTEST_NOT_REMOVED" }
 
+  # The update backup: large files of runtime\python are hard links, small ones and the Visual C++
+  # DLLs rewritten in place are copies, deep paths included.
+  $bigBytes = New-Object byte[] 1500000
+  (New-Object Random 7).NextBytes($bigBytes)
+  $pythonDir = Join-Path $source "runtime\python"
+  $deepPython = $pythonDir + "\Lib\site-packages\torch\lib" + ("\" + ("y" * 40)) * 4
+  [IO.Directory]::CreateDirectory((Long $deepPython)) | Out-Null
+  [IO.File]::WriteAllBytes((Long (Join-Path $pythonDir "big.bin")), $bigBytes)
+  [IO.File]::WriteAllBytes((Long (Join-Path $deepPython "torch_cpu.dll")), $bigBytes)
+  [IO.File]::WriteAllBytes((Long (Join-Path $pythonDir "vcruntime140.dll")), $bigBytes)
+  [IO.File]::WriteAllText((Long (Join-Path $pythonDir "python313._pth")), "Lib")
+  $plan = Get-BackupPlan $source (Join-Path $root "update-backups")
+  if ($plan.Links.Count -ne 2) { throw "LONG_PATH_SELFTEST_LINK_PLAN:$($plan.Links -join ',')" }
+  if ($plan.Copies.Count -ne 1) { throw "LONG_PATH_SELFTEST_COPY_PLAN:$($plan.Copies -join ',')" }
+  $linkedBackup = Join-Path $root "update-backups\linked\install"
+  $result = Backup-InstallTree $plan $linkedBackup
+  if ($result.Linked -ne 2 -or $result.CopiedInsteadOfLinked -ne 0) { throw "LONG_PATH_SELFTEST_LINK_RESULT:$($result.Linked)/$($result.CopiedInsteadOfLinked)" }
+  $backedPython = Join-Path $linkedBackup "runtime\python"
+  foreach ($name in @("big.bin", "vcruntime140.dll")) {
+    $bytes = [IO.File]::ReadAllBytes((Long (Join-Path $backedPython $name)))
+    if ($bytes.Length -ne $bigBytes.Length) { throw "LONG_PATH_SELFTEST_LINK_CONTENT:$name" }
+  }
+  $deepBacked = $deepPython.Replace($source, $linkedBackup)
+  if (-not [IO.File]::Exists((Long (Join-Path $deepBacked "torch_cpu.dll")))) { throw "LONG_PATH_SELFTEST_DEEP_LINK_MISSING" }
+  if ([IO.File]::ReadAllText((Long (Join-Path $backedPython "python313._pth"))) -ne "Lib") { throw "LONG_PATH_SELFTEST_SMALL_COPY" }
+  if ([IO.File]::ReadAllText((Long $copied.Replace($backup, $linkedBackup))) -ne "export {};") { throw "LONG_PATH_SELFTEST_REST_NOT_COPIED" }
+  $links = @(& fsutil.exe hardlink list (Join-Path $backedPython "big.bin"))
+  if ($links.Count -lt 2) { throw "LONG_PATH_SELFTEST_NOT_A_HARD_LINK:$($links -join ' | ')" }
+  $vcLinks = @(& fsutil.exe hardlink list (Join-Path $backedPython "vcruntime140.dll"))
+  if ($vcLinks.Count -ne 1) { throw "LONG_PATH_SELFTEST_REWRITTEN_DLL_LINKED" }
+  # Replacing a file in the installation (delete, then write: pip, the bootstrap) keeps the backup.
+  [IO.File]::Delete((Long (Join-Path $pythonDir "big.bin")))
+  [IO.File]::WriteAllText((Long (Join-Path $pythonDir "big.bin")), "new")
+  if ([IO.File]::ReadAllBytes((Long (Join-Path $backedPython "big.bin"))).Length -ne $bigBytes.Length) { throw "LONG_PATH_SELFTEST_BACKUP_CHANGED" }
+  # Restoring from such a backup gives the old file back; removing the backup keeps the installation.
+  Remove-TreeLong (Join-Path $root "update-backups\linked")
+  if ([IO.File]::ReadAllBytes((Long (Join-Path $deepPython "torch_cpu.dll"))).Length -ne $bigBytes.Length) { throw "LONG_PATH_SELFTEST_SOURCE_LOST" }
+
   $failed = $false
   try { Copy-TreeLong (Join-Path $root "missing") (Join-Path $root "target") } catch { $failed = $_.Exception.Message -like "UPDATE_COPY_FAILED:*" }
   if (-not $failed) { throw "LONG_PATH_SELFTEST_MISSING_SOURCE_NOT_REPORTED" }
