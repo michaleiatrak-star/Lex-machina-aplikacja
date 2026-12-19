@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { TurnRouter } from "../src/routing-benchmark.js";
+import { suggestDomainModules } from "../src/domain-module-map.js";
+import { LexSkillRegistry } from "../src/registry.js";
 
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 const router = new TurnRouter(CORPUS);
@@ -25,6 +27,8 @@ describe("popularne sprawy: dziedzina", () => {
     ["Jak wyrobić Kartę Dużej Rodziny dla rodziców?", "dr-04"],
     ["Wychowałam czworo dzieci, czy należy mi się mama 4+?", "dr-04"],
     ["Konsul odmówił mi Karty Polaka, jak się odwołać?", "dr-05"],
+    ["ZUS odmówił mi renty z tytułu niezdolności do pracy", "dr-04"],
+    ["Komisja lekarska ZUS oddaliła sprzeciw, co dalej z rentą?", "dr-04"],
     ["Gdzie dostanę darmową poradę prawną? Czy przysługuje mi nieodpłatna pomoc prawna?", "dr-12"]
   ])("%s -> %s", (question, domain) => {
     expect(first(question)).toBe(domain);
@@ -59,6 +63,7 @@ describe("popularne sprawy: moduły z kwalifikatorami", () => {
     ["dr-04-prawo-pracy-zus-swiadczenia", "mod-ustawa-rodzicielskie-swiadczenie-uzupelniajace"],
     ["dr-04-prawo-pracy-zus-swiadczenia", "mod-ustawa-renta-socjalna"],
     ["dr-04-prawo-pracy-zus-swiadczenia", "mod-ustawa-karta-duzej-rodziny"],
+    ["dr-04-prawo-pracy-zus-swiadczenia", "mod-ustawa-FUS-renta-niezdolnosc-do-pracy"],
     ["dr-05-prawo-administracyjne-sadowoadministracyjne", "mod-ustawa-karta-polaka"],
     ["dr-12-sadownictwo-prokuratura-zawody-prawnicze", "mod-ustawa-nieodplatna-pomoc-prawna"]
   ])("%s/%s", (skill, module) => {
@@ -66,5 +71,32 @@ describe("popularne sprawy: moduły z kwalifikatorami", () => {
     expect(text).toMatch(/\*\*Akt:\*\* .+ t\.j\. Dz\.U\. \d{4} poz\. \d+/u);
     expect(text).toContain("Stan prawny na dzień");
     expect(fs.readFileSync(path.join(CORPUS, skill, "SKILL.md"), "utf8")).toContain(`[✓] NOWY  ${module}`);
+  });
+});
+
+describe("renta z FUS: moduł z kwalifikatorami na pierwszym miejscu", () => {
+  const registry = new LexSkillRegistry(CORPUS);
+  registry.scan();
+  it.each([
+    "ZUS odmówił mi renty z tytułu niezdolności do pracy",
+    "Komisja lekarska ZUS oddaliła sprzeciw, co dalej z rentą"
+  ])("%s", (question) => {
+    const modules = suggestDomainModules(registry, "dr-04-prawo-pracy-zus-swiadczenia", question);
+    expect(modules[0]?.resource).toContain("mod-ustawa-FUS-renta-niezdolnosc-do-pracy");
+  });
+});
+
+// "Potrącenie" names three different things: set-off of claims (KC), a deduction from pay (KP)
+// and a pedestrian hit by a car (criminal/road traffic); "pieszego" is not "pies".
+describe("potrącenie: trzy znaczenia", () => {
+  it.each([
+    ["Kontrahent dokonał potrącenia wzajemnej wierzytelności", "dr-02"],
+    ["Złożyłem oświadczenie o potrąceniu, a pozwany i tak żąda zapłaty", "dr-02"],
+    ["Pracodawca potrącił mi z wypłaty karę, czy może?", "dr-04"],
+    ["Samochód potrącił pieszego na pasach", "dr-03"],
+    ["Potrącenie pieszego na przejściu, kierowca uciekł", "dr-03"],
+    ["Pies sąsiada pogryzł mi dziecko", "dr-02"]
+  ])("%s -> %s", (question, domain) => {
+    expect(first(question)).toBe(domain);
   });
 });

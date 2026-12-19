@@ -235,7 +235,7 @@ export function parseFlashRouting(markdown: string): FlashRoute[] {
 // ("praca" -> "precedens", "prąd" -> "prędkość", "obywatelstwo" -> "obywatelskie").
 // Found by matching every phrase word against the words of all routing corpora.
 const FALSE_FRIENDS: Record<string, RegExp> = {
-  praca: /^prec/, pracy: /^prec/, prace: /^prec/, czas: /^czes/, pies: /^pias/, plan: /^plen/, szef: /^szaf/,
+  praca: /^prec/, pracy: /^prec/, prace: /^prec/, czas: /^czes/, pies: /^pi(?:as|esz)/, plan: /^plen/, szef: /^szaf/,
   prad: /^pred/, pradu: /^pred/, powiat: /^powiet/, powiatowa: /^powiet/, dzial: /^dziel/, dlug: /^dlugo/,
   udzielenie: /^udzial/, obywatelstwo: /^obywatelsk/, przychod: /^przychod[nz]/, przychodnia: /^przychod(?!n)/,
   kamieniolom: /^kamienic/, powierzenie: /^powierzch/, referendum: /^referendar/, niedziele: /^niedzial/,
