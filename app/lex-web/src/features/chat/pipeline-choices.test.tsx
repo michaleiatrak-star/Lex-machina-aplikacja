@@ -84,6 +84,23 @@ describe("co dalej po wyniku: wybór użytkownika", () => {
     expect(html).toContain("CP-PD (bez podanego powodu)");
   });
 
+  it("umowa w trybie zwykłym: słowa zamiast kodów kroków, „wersja robocza” zamiast DRAFT", () => {
+    const steps = { done: 5, total: 8, skipped: [{ checkpoint: "AU-NEG", reason: "brak strony przeciwnej" }], open: ["AU-STRIP", "HYBRID-VAL"] };
+    expect(stepSummaryText(steps, false, "analizator-umow-v1")).toBe("Kroki umowy: wykonane 5 z 8 · pominięte: brak strony przeciwnej · do wykonania: 2");
+    expect(documentChoiceLabel(steps, false)).toBe("Generuj projekt (wersja robocza)");
+    const html = renderToStaticMarkup(
+      <PipelineChoices
+        developer={false}
+        next={{ skill: "analizator-umow-v1", reason: "umowa", choices: [{ skill: "analizator-umow-v1", kind: "DOCUMENT", reason: "umowa", own: true, steps }] }}
+        auto
+        disabled={false}
+        onChoose={() => undefined}
+      />
+    );
+    expect(html).toContain("Generuj projekt (wersja robocza)");
+    expect(html).not.toMatch(/AU-|HYBRID-VAL|DRAFT/);
+  });
+
   it("an answer that only announced a step: a visible Kontynuuj that runs it, in AUTO and in a mechanical thread", () => {
     const next = {
       skill: "analizator-umow-v1",

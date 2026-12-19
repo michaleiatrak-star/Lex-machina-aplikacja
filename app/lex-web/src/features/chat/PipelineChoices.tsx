@@ -38,10 +38,22 @@ export function pipelineChoiceMessage(choice: { skill: string; kind: "DOCUMENT" 
 type StepSummary = NonNullable<NonNullable<PipelineNext["choices"]>[number]["steps"]>;
 
 /** The pipeline's steps before a file: done, skipped and why, still open (in words). */
-export function stepSummaryText(steps: StepSummary): string {
+export function stepSummaryText(steps: StepSummary, developer = true, skill?: string): string {
+  const contract = skill === "analizator-umow-v1";
+  if (!developer) {
+    // No step codes for a lawyer: the reasons of skipped steps and how many are still open.
+    const reasons = steps.skipped.map((entry) => entry.reason).filter(Boolean);
+    return [
+      contract ? t("Kroki umowy: wykonane {done} z {total}", { done: steps.done, total: steps.total }) : t("Kroki pisma: wykonane {done} z {total}", { done: steps.done, total: steps.total }),
+      reasons.length ? t("pominięte: {value}", { value: reasons.join("; ") }) : "",
+      steps.open.length ? t("do wykonania: {count}", { count: steps.open.length }) : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const skipped = steps.skipped.map((entry) => `${entry.checkpoint} (${entry.reason ?? "bez podanego powodu"})`);
   return [
-    t("Kroki pisma: wykonane {done} z {total}", { done: steps.done, total: steps.total }),
+    contract ? t("Kroki umowy: wykonane {done} z {total}", { done: steps.done, total: steps.total }) : t("Kroki pisma: wykonane {done} z {total}", { done: steps.done, total: steps.total }),
     skipped.length ? t("pominięte: {value}", { value: skipped.join("; ") }) : "",
     steps.open.length ? `otwarte: ${steps.open.join(", ")}` : ""
   ]
@@ -50,8 +62,9 @@ export function stepSummaryText(steps: StepSummary): string {
 }
 
 /** A file over open or unexplained steps is only a draft (ZAKAZ-14: DRAFT — NIEWERYFIKOWANY). */
-export function documentChoiceLabel(steps: StepSummary | undefined): string {
-  return steps && (steps.open.length || steps.skipped.some((entry) => !entry.reason)) ? "Generuj projekt (DRAFT)" : t("Generuj dokument");
+export function documentChoiceLabel(steps: StepSummary | undefined, developer = true): string {
+  if (!(steps && (steps.open.length || steps.skipped.some((entry) => !entry.reason)))) return t("Generuj dokument");
+  return developer ? "Generuj projekt (DRAFT)" : t("Generuj projekt (wersja robocza)");
 }
 
 /**
@@ -129,10 +142,10 @@ export function PipelineChoices({
       <div className="chat-pipeline-next" role="note">
         {ownDocument ? (
           <Button variant="primary" type="button" disabled={disabled} onClick={() => onChoose(pipelineChoiceMessage(ownDocument))}>
-            {documentChoiceLabel(ownDocument.steps)}
+            {documentChoiceLabel(ownDocument.steps, developer)}
           </Button>
         ) : null}
-        {ownDocument?.steps ? <small className="field-help">{plainStepLabel(stepSummaryText(ownDocument.steps), developer)}</small> : null}
+        {ownDocument?.steps ? <small className="field-help">{plainStepLabel(stepSummaryText(ownDocument.steps, developer, ownDocument.skill), developer)}</small> : null}
         {others.length ? (
           <span>
             {t("Dalej możliwe:")} {others.map((choice) => skillLabel(choice.skill, developer)).join(", ")}.
@@ -176,13 +189,13 @@ export function PipelineChoices({
             {choice.kind === "CONTINUE"
               ? t("Kontynuuj")
               : choice.kind === "DOCUMENT"
-                ? documentChoiceLabel(choice.steps)
+                ? documentChoiceLabel(choice.steps, developer)
                 : `Dalsza analiza: ${skillLabel(choice.skill, developer)}`}
           </Button>
         ))}
         {partialButton}
       </div>
-      {ownDocument?.steps ? <small className="field-help">{plainStepLabel(stepSummaryText(ownDocument.steps), developer)}</small> : null}
+      {ownDocument?.steps ? <small className="field-help">{plainStepLabel(stepSummaryText(ownDocument.steps, developer, ownDocument.skill), developer)}</small> : null}
     </div>
   );
 }
