@@ -126,6 +126,13 @@ lex_online_bootstrap:
   ${EndIf}
 
 lex_runtime_selftest:
+  ; Silent runs (the application update, /S /UPDATE) end here: the bootstrap's payload self-test has
+  ; just run lex-runtime-sidecar.exe --self-test and the update runner runs it again after this
+  ; installer; nobody can answer the Docker question, and answering it "no" for the user recorded a
+  ; refusal they never gave (container-engine-declined, read by the application).
+  ${If} ${Silent}
+    Goto lex_docker_done
+  ${EndIf}
   DetailPrint "Lex Machina: sprawdzanie gotowości aplikacji..."
   !insertmacro LEX_BAR_MARQUEE 1
   nsExec::ExecToStack '"$INSTDIR\runtime\lex-runtime-sidecar.exe" --self-test'

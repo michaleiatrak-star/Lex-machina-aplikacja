@@ -1,5 +1,8 @@
 ﻿param(
-  [Parameter(Mandatory=$true)][string]$PayloadRoot
+  [Parameter(Mandatory=$true)][string]$PayloadRoot,
+  # The online bootstrap made component-lock.json from these files a moment earlier: hashing every
+  # file (several GB) a second time only lengthened each update. The offline bundle checks them.
+  [switch]$LockJustGenerated
 )
 
 $ErrorActionPreference = "Stop"
@@ -239,7 +242,7 @@ if (@($lock.optionalNetworkActionsAfterInstall) -notcontains "LOCAL_AI_PROVISION
 if (@($lock.optionalNetworkActionsAfterInstall) -notcontains "ACCOUNT_SESSION_CLIENT_PROVISIONING") {
   throw "SELFTEST_LOCK_ACCOUNT_CLIENT_PROVISIONING_POLICY_MISSING"
 }
-foreach ($entry in $lock.files) {
+foreach ($entry in $(if ($LockJustGenerated) { @() } else { $lock.files })) {
   $path = Join-Path $root ($entry.path -replace '/','\')
   if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
     throw "SELFTEST_LOCK_FILE_MISSING:$($entry.path)"
