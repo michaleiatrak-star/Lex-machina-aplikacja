@@ -17,3 +17,17 @@ describe("a case-file proceeding the answer marked plainly", () => {
         expect(markUnverifiedReferences(text, report, new Set())).toBe(text);
     });
 });
+describe("a sentence or letter after the claimed unit", () => {
+    it("is marked after the sentence, not skipped", () => {
+        const text = "z zastrzeżeniem co do art. 35 ust. 1 zd. 2 (art. 96 ust. 1 pkt 4 ustawy).";
+        const reference = { claim: "art. 35 ust. 1", kind: "statute", line: 1, lineText: text };
+        const report = { gate: "G8_HARD_GATE_FINALIZATION", result: "BLOCKED", references: [reference], findings: [{ reference, status: "MISSING_LEDGER_RECORD" }], caseQuoteFindings: [], caseSupportFindings: [] };
+        expect(markUnverifiedReferences(text, report, new Set())).toBe("z zastrzeżeniem co do art. 35 ust. 1 zd. 2 ⚠️ [NIEWERYFIKOWANE] (art. 96 ust. 1 pkt 4 ustawy).");
+    });
+    it("is marked after the end of a range", () => {
+        const text = "jej przepisy przejściowe (art. 13–15) nie dotyczą sprawy.";
+        const reference = { claim: "art. 13", kind: "statute", line: 1, lineText: text };
+        const report = { gate: "G8_HARD_GATE_FINALIZATION", result: "BLOCKED", references: [reference], findings: [{ reference, status: "MISSING_LEDGER_RECORD" }], caseQuoteFindings: [], caseSupportFindings: [] };
+        expect(markUnverifiedReferences(text, report, new Set())).toBe("jej przepisy przejściowe (art. 13–15 ⚠️ [NIEWERYFIKOWANE]) nie dotyczą sprawy.");
+    });
+});

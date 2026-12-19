@@ -4647,7 +4647,9 @@ export class SafeSessionExecutor implements SessionExecutor {
               },
               onMissing: (relativePath: string) => corpusTools.recordNativeMissing(relativePath),
               onWebUse: recordAccountWebUse,
-              missingQualifier: () => corpusTools.missingCriminalQualifier()
+              // The application put the qualifier in the prompt itself (criminal question, act map):
+              // delivered, no correcting round (live 2026-12-19: +1.16M tokens, +101 s per drink-driving question).
+              missingQualifier: () => (contextResources.has(CRIMINAL_QUALIFIER_RESOURCE) ? null : corpusTools.missingCriminalQualifier())
             }
           }
         : {}),

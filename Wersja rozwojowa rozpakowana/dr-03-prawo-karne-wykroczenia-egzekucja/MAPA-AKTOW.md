@@ -34,16 +34,16 @@ Brzmienie każdego powoływanego artykułu KPK czytać u źródła; tekst jednol
 | KK art. 181–188a — środowisko | `mod-KK-art181-188a-przeciwko-srodowisku` | ✅ aktywny |
 | KK art. 190a — stalking | `mod-KK-art190a-stalking` + `prawo-polskie-v2/krajowe/shared/STALKING-NEKANIE.md` | ✅ aktywny |
 | KK art. 207 — przemoc domowa | `mod-KK-art207-przemoc-domowa` + `mod-KK-przemoc-domowa-szczegolowy` | ✅ aktywny |
-| KK art. 212–216 — cześć | `mod-KK-art212-216-przeciwko-czci` | ✅ aktywny |
+| KK art. 212–216 — cześć (pomówienie, zniesławienie, znieważenie, także w internecie; prywatny akt oskarżenia) | `mod-KK-art212-216-przeciwko-czci` | ✅ aktywny |
 | KK art. 217a / 222–226 — ochrona funkcjonariusza i osoby interweniującej (także adwokat: Prawo o adwokaturze art. 7 ust. 3, Dz.U. 2026 poz. 1290, od 17.10.2026; radca prawny: art. 12 ust. 1 u.r.p., Dz.U. 2026 poz. 731, od 18.06.2026) | `mod-KK-art222-226-ochrona-funkcjonariusza` | ✅ aktywny |
 | KK art. 228–231 — korupcja urzędnicza | `mod-KK-art228-231-korupcja-urzednicza` | ✅ aktywny |
 | KK art. 233–244b — wymiar sprawiedliwości | `mod-KK-art233-244b-przeciwko-wymiarowi-sprawiedliwosci` | ✅ aktywny |
 | KK art. 250a — korupcja wyborcza | `mod-KK-art250a-korupcja-wyborcza` | ✅ aktywny |
 | KK art. 255b — patostreaming | `mod-KK-art255b-patostreaming` | ✅ aktywny; temporal/fresh gate |
 | KK art. 263 — broń | `mod-KK-art263-bron-nielegalna` | ✅ aktywny; fresh gate ustaw administracyjnych |
-| KK art. 267–269c — cyberprzestępstwa | `mod-KK-art267-269c-cyberprzestepstwa` + `mod-KK-cyberprzestepstwa-szczegolowy` | ✅ aktywny |
+| KK art. 267–269c — cyberprzestępstwa (włamanie na konto, przejęcie konta bankowego, phishing, nieautoryzowana wypłata; art. 287 oszustwo komputerowe) | `mod-KK-art267-269c-cyberprzestepstwa` + `mod-KK-cyberprzestepstwa-szczegolowy` | ✅ aktywny |
 | KK art. 270–277d, 310 — fałszerstwa dokumentów, pieniędzy i papierów wartościowych | `mod-KK-art270-310-falszerstwa-dokumentow` | ✅ aktywny |
-| KK art. 278–295 — przestępstwa przeciwko mieniu (kradzież, rozbój, przywłaszczenie, oszustwo, paserstwo; art. 294 kwalifikacje wartościowe, art. 295 naprawienie szkody) | `mod-KK-art278-295-przestepstwa-przeciwko-mieniu` | ✅ NOWY 2026-10-04i; fresh gate (ELI); ⛔ art. 291–293 pokryte TAKŻE przez wiersz paserstwa/prania — wczytaj oba |
+| KK art. 278–295 — przestępstwa przeciwko mieniu (kradzież, ukradł, kradzież w sklepie, rozbój, przywłaszczenie, oszustwo, oszustwo internetowe (OLX, Allegro, portal ogłoszeniowy), paserstwo; art. 294 kwalifikacje wartościowe, art. 295 naprawienie szkody) | `mod-KK-art278-295-przestepstwa-przeciwko-mieniu` | ✅ NOWY 2026-10-04i; fresh gate (ELI); ⛔ art. 291–293 pokryte TAKŻE przez wiersz paserstwa/prania — wczytaj oba |
 | KK art. 291–293, 299 — paserstwo / pranie pieniędzy | `mod-KK-art291-pranie-pieniedzy` | ✅ aktywny; ⛔ art. 291–293 NAKŁADAJĄ SIĘ z wierszem „KK art. 278–295” — pytanie o paserstwo wymaga OBU modułów (ten: pranie pieniędzy i AML; tamten: tryb ścigania, art. 294–295, przedawnienie) |
 | KK art. 296 — nadużycie zaufania | `mod-KK-art296-naduzycie-zaufania` | ✅ aktywny |
 | KK art. 296a — korupcja prywatna | `mod-KK-art296a-korupcja-sektor-prywatny` | ✅ aktywny |
@@ -72,7 +72,7 @@ Brzmienie każdego powoływanego artykułu KPK czytać u źródła; tekst jednol
 | Zakres | Moduł / routing | Status runtime |
 |---|---|---|
 | KKW — indeks current-state całego kodeksu | `mod-KKW-current-state-COV.md` | 🟢 B+/COV |
-| KKW — moduł główny | `mod-KKW-kodeks-karny-wykonawczy` | ✅ aktywny |
+| KKW — moduł główny; wykonanie kary: dozór elektroniczny (SDE), przerwa w karze, odroczenie wykonania kary, warunkowe przedterminowe zwolnienie | `mod-KKW-kodeks-karny-wykonawczy` | ✅ aktywny |
 | KKW — pokrycie pozostałych części | `mod-KKW-uzupelnienie-pokrycia-2026` | 🟡 B/B+ |
 
 ### Wykroczenia i KPW
@@ -88,11 +88,11 @@ Brzmienie każdego powoływanego artykułu KPK czytać u źródła; tekst jednol
 | KW art. 49–64 — porządek publiczny | `mod-KW-art49-64-porzadek-publiczny` | ✅ aktywny |
 | KW art. 65–69 — instytucje państwowe, samorządowe i społeczne | `mod-KW-art65-69-instytucje` | 🟢 B+/COV zakresu |
 | KW art. 70–118 — bezpieczeństwo / osoba / zdrowie | `mod-KW-art70-118-bezpieczenstwo-osoba-zdrowie` | ✅ aktywny |
-| KW art. 119–131 — mienie | `mod-KW-art119-131-przeciwko-mieniu` | ✅ aktywny |
+| KW art. 119–131 — mienie; kradzież lub przywłaszczenie do 800 zł (wykroczenie), ukradł, kradzież w sklepie | `mod-KW-art119-131-przeciwko-mieniu` | ✅ aktywny |
 | KW art. 132–166 — pozostałe rozdziały | `mod-KW-art132-166-pozostale-rozdzialy` | ✅ aktywny |
 | KPW — indeks wszystkich 12 działów | `mod-KPW-kodeks-postepowania-w-sprawach-o-wykroczenia.md` | 🟢 B+/COV |
 | KW + KPW — framework szczegółowy | `mod-KW-KPW-framework-szczegolowy` | ✅ aktywny |
-| Grzywny / mandaty / KPA / UPEA / KPW | `mod-grzywny-mandaty-szczegolowe` | ✅ aktywny; fresh gate kwot i terminów |
+| Grzywny / mandaty / KPA / UPEA / KPW; mandat karny (np. za przekroczenie prędkości), odmowa przyjęcia mandatu | `mod-grzywny-mandaty-szczegolowe` | ✅ aktywny; fresh gate kwot i terminów |
 
 ### KKS, narkomania i inne akty karne
 
@@ -103,7 +103,7 @@ Brzmienie każdego powoływanego artykułu KPK czytać u źródła; tekst jednol
 | Opłaty w sprawach karnych (ustawa z 23.06.1973) | Dz.U. 2023 poz. 123 t.j. (obejmuje zmiany do Dz.U. 2022 poz. 2600; brak aktów zmieniających po t.j.) ✅ [VER] RZĄD 1 2026-10-04 (ELI `/references` DU/1973/152) | `mod-ustawa-oplaty-w-sprawach-karnych` | 🟢 B+/COV |
 | Taryfikator mandatów — rozp. PRM z 24.11.2003 w sprawie wysokości grzywien nakładanych w drodze mandatów karnych za wybrane rodzaje wykroczeń | t.j. Dz.U. 2013 poz. 1624 t.j. ze zm. (ostatnia zmiana Dz.U. 2023 poz. 1256; tabela B — Dz.U. 2021 poz. 2484) ✅ [VER] RZĄD 1 2026-10-04 (ELI `/references` DU/2003/2023). ⛔ NIE Dz.U. 2026 poz. 724 (punkty karne) | `mod-grzywny-mandaty-szczegolowe`, `mod-KW-KPW-framework-szczegolowy` | ✅ aktywny; kwoty z odczytu ELI 2026-10-04 |
 | AML — routing do KKS / DR-06 | Dz.U. 2025 poz. 644 t.j. ze zm. | `mod-KKS-karny-skarbowy-i-AML` + DR-06 | ✅ aktywny |
-| Ustawa o przeciwdziałaniu narkomanii — indeks current-state | Dz.U. 2023 poz. 1939 t.j. ze zm., w tym obowiązująca zmiana Dz.U. 2026 poz. 1004 | `mod-narkomania-current-state-COV.md` + `mod-ustawa-narkomania` | 🟢 B+/COV |
+| Ustawa o przeciwdziałaniu narkomanii — indeks current-state; posiadanie narkotyków (marihuana, amfetamina, kokaina, mefedron), udzielanie, handel | Dz.U. 2023 poz. 1939 t.j. ze zm., w tym obowiązująca zmiana Dz.U. 2026 poz. 1004 | `mod-narkomania-current-state-COV.md` + `mod-ustawa-narkomania` | 🟢 B+/COV |
 | Przymusowe leczenie odwykowe / leczenie uzależnień | właściwe akty alkoholowe i narkotykowe | `mod-przymusowe-leczenie-odwykowe` | ✅ aktywny; fresh gate |
 | Odpowiedzialność podmiotów zbiorowych | Dz.U. 2024 poz. 1822 t.j. ze zm. | `mod-ustawa-odpowiedzialnosc-podmiotow-zbiorowych` | ✅ aktywny |
 | Nielegalny pobór mediów — kwalifikacja karna / cywilna / sektorowa | właściwe bieżące przepisy KK, Prawa energetycznego i ustaw sektorowych | `mod-nielegalny-pobor-mediow` | ✅ aktywny; fresh gate |
@@ -114,7 +114,7 @@ Brzmienie każdego powoływanego artykułu KPK czytać u źródła; tekst jednol
 | Akt / zakres | Bieżąca podstawa | Moduł / routing | Status runtime |
 |---|---|---|---|
 | Prawo o ruchu drogowym / kierujący pojazdami / punkty karne | PRD: Dz.U. 2024 poz. 1251 t.j.; ⛔ KROK 2C nowelizacje po t.j. (✅ [VER] RZĄD 1 2026-10-09 (ELI, daty z przepisów o wejściu w życie); uzupełnione o 2025 poz. 820 art. 4 od 25.07.2025, 1006 art. 2 od 9.08.2025, 1872 art. 4 od 29.01.2026 / pkt 1, 3, 4 od 30.03.2026; ⏳ 2026 poz. 1073 art. 2 od 11.05.2027): Dz.U. 2025 poz. 1676 (03.03.2026, cz. 17.12.2025 i 03.06.2026), 1734 (10.06.2026), 1843 (24.06.2026), Dz.U. 2026 poz. 180 (18.05.2026), 982 (21.09.2026, cz. 23.07 i 06.08.2026); zapowiedziane: Dz.U. 2026 poz. 875 (01.01.2027). u.k.p.: Dz.U. 2025 poz. 1226 t.j.; po t.j.: Dz.U. 2025 poz. 1676, 1872 art. 6 (od 30.03.2026), Dz.U. 2026 poz. 180, 982; ⏳ 2026 poz. 187 art. 140 (od 19.05.2028). Brzmienie każdego powoływanego art. czytać u źródła (ELI) ✅ [VER] 2026-10-06 (ELI `/references` DU/1997/602, DU/2011/151) | `mod-PRD-prawo-jazdy-punkty-karne` | ✅ aktywny; fresh gate |
-| Nowe przestępstwa drogowe / BRD — nietrzeźwy lub pijany kierowca, wypadek drogowy, potrącenie, zakaz prowadzenia | właściwe obowiązujące nowelizacje KK/KW/PRD | `mod-PRD-nowe-przestepstwa-drogowe-BRD` | ✅ aktywny; temporal gate |
+| Nowe przestępstwa drogowe / BRD — nietrzeźwy lub pijany kierowca, jazda po alkoholu (promile, stan nietrzeźwości), prowadzenie samochodu lub pojazdu, wypadek drogowy, potrącenie, zakaz prowadzenia | właściwe obowiązujące nowelizacje KK/KW/PRD | `mod-PRD-nowe-przestepstwa-drogowe-BRD` | ✅ aktywny; temporal gate |
 | Modyfikacje / przeróbki pojazdów | PRD jw. + akty homologacyjne / tachografowe | `mod-przerobki-modyfikacje-pojazdow` | ✅ aktywny; fresh gate |
 
 ### Akty spoza map — uzupełnienie (plan P1, ELI 2026-12-02)

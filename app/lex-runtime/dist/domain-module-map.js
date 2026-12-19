@@ -274,7 +274,9 @@ export function locate(registry, skill, resource) {
 }
 // Words of the request itself, not of its matter ("pełna analiza prawna sprawy: podstawy,
 // ryzyka, rekomendacje"): in an act map they named DR-01 and DR-13 for any question.
-const REQUEST_STEMS = new Set(["prawn", "prawnej", "praw", "spraw", "podstaw", "analiz", "ryzyk", "rekomenda", "szans", "peln", "pelnej", "=pelna"]);
+// "Klient", "mocodawca": who the lawyer asks for, in any matter, not what it is about (live 2026-12-19:
+// "Klient … 0,6 promila" picked the car-repair fraud module by "klient" in its text).
+const REQUEST_STEMS = new Set(["prawn", "prawnej", "praw", "spraw", "podstaw", "analiz", "ryzyk", "rekomenda", "szans", "peln", "pelnej", "=pelna", "klient", "klien", "mocodaw", "pierwsz", "kwalifika", "=bez"]);
 /** Znacznik zmiany pliku (mtime i rozmiar) dla cache czytanych map; "-" gdy brak pliku. */
 export function fileStamp(file) {
     try {

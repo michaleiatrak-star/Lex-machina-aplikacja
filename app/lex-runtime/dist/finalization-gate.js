@@ -1055,7 +1055,14 @@ export const OFFICIAL_ANCHOR_MARKER_TEXT = "🟨 [KOTWICA-URZĘDOWA]";
  * the citation ("art. 278 ⚠️ [NIEWERYFIKOWANE] § 4 KK", live test 2026-11-15).
  */
 function longerUnitAfter(line, end) {
-    return /^(?:\s*(?:§|ust\.|pkt|lit\.|zd\.|zdanie)\s*\d|[\p{L}\d])/u.test(line.slice(end, end + 12));
+    // Only units a statute claim itself holds (ARTICLE_PATTERN: §, ust., pkt): "lit. a" and "zd. 2"
+    // after "art. 35 ust. 1" belong to this claim (live 2026-12-19: skipped, left unmarked, BLOCKED).
+    return /^(?:\s*(?:§|ust\.|pkt)\s*\d|[\p{L}\d])/u.test(line.slice(end, end + 12));
+}
+/** "–15", "lit. a", "zd. 2" right after a claim: the marker goes after them, not inside the citation. */
+function trailingSubunit(line, end) {
+    // Also the end of a range: "art. 13–15" (live 2026-12-19: "art. 13 ⚠️ [NIEWERYFIKOWANE]–15").
+    return /^(?:\s*[–-]\s*\d+[a-z]*(?![\p{L}\d]))?(?:\s*(?:lit\.|zd\.|zdanie)\s*[\da-z]+(?![\p{L}\d]))*/u.exec(line.slice(end))?.[0] ?? "";
 }
 /** A mention inside the application's own note ("⚠️ [PRZEPIS ODCZYTANY, …: … art. 278 …]") needs no marker of its own. */
 function insideApplicationNote(line, at) {
@@ -1149,8 +1156,9 @@ strict = false) {
                 continue;
             // After the act's short name, not inside the citation: "art. 4 pkt 1 RODO ⚠️", not
             // "art. 4 pkt 1 ⚠️ RODO" (a live case; also "art. 95n pkt 1 Prawa o adwokaturze").
-            const actName = NAMED_ACT_AFTER.exec(lineText.slice(at + claim.length))?.[0] ?? "";
-            const end = at + claim.length + actName.length;
+            const subunit = trailingSubunit(lineText, at + claim.length);
+            const actName = NAMED_ACT_AFTER.exec(lineText.slice(at + claim.length + subunit.length))?.[0] ?? "";
+            const end = at + claim.length + subunit.length + actName.length;
             lineText = `${lineText.slice(0, end)} ${marker}${lineText.slice(end)}`;
         }
         lines[line - 1] = lineText;

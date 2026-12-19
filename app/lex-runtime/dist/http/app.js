@@ -7858,9 +7858,11 @@ export function createLexHttpApp(options) {
             // decision, take the turn off model-selected skills and stop plain questions
             // with *_STATE_REQUIRED (benchmark 2026-10-08, scenarios-5000).
             const keywordPlan = previewSessionWorkflow(options.registry, request);
+            // In a case with its files on, too: a question with nothing attached is the router's task, not a
+            // match of its words with the skills' descriptions (live 2026-12-19: "Kontrahent nie zapłacił
+            // faktury … jak dochodzić zapłaty" in a case -> the evidence skill's step 0, no answer).
             const routerExecutive = request.modelSelectsSkills &&
                 sessionAttachments.length === 0 &&
-                !(knowledge.caseId && knowledge.includeCase) &&
                 options.sessionExecutor?.executiveSkillFor
                 ? options.sessionExecutor.executiveSkillFor(request.auxiliaryText ?? latestUserTurn(parseSkillSelectionEnvelope(request.query).query))
                 : undefined;
