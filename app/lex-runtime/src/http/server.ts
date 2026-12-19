@@ -67,7 +67,7 @@ import {
   lexMcpPackagePath
 } from "../lex-mcp-connectors.js";
 import { LexSkillRegistry } from "../registry.js";
-import { warmChatPaths } from "../chat-warmup.js";
+import { warmChatPathsInSteps } from "../chat-warmup.js";
 import { warmSemanticRouting } from "../semantic-routing.js";
 import { DynamicModelCatalog } from "../providers/model-catalog.js";
 import {
@@ -1288,9 +1288,10 @@ export async function startLocalServer(options?: {
       // not on the user's first question (chat-warmup.ts).
       if (!process.env.VITEST && process.env.LEX_CHAT_WARMUP !== "off") {
         setTimeout(() => {
-          const ms = warmChatPaths(registry);
-          process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
-          warmSemanticRouting();
+          void warmChatPathsInSteps(registry).then((ms) => {
+            process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
+            warmSemanticRouting();
+          });
         }, 3_000).unref();
       }
 
