@@ -236,13 +236,26 @@ export function parseFlashRouting(markdown: string): FlashRoute[] {
 // Found by matching every phrase word against the words of all routing corpora.
 const FALSE_FRIENDS: Record<string, RegExp> = {
   praca: /^prec/, pracy: /^prec/, prace: /^prec/, czas: /^czes/, pies: /^pi(?:as|esz)/, plan: /^plen/, szef: /^szaf/,
-  prad: /^pred/, pradu: /^pred/, powiat: /^powiet/, powiatowa: /^powiet/, dzial: /^dziel/, dlug: /^dlugo/,
+  prad: /^pred/, pradu: /^pred/, powiat: /^powiet/, powiatowa: /^powiet/, dzial: /^dziel/,
   udzielenie: /^udzial/, obywatelstwo: /^obywatelsk/, przychod: /^przychod[nz]/, przychodnia: /^przychod(?!n)/,
-  kamieniolom: /^kamienic/, powierzenie: /^powierzch/, referendum: /^referendar/, niedziele: /^niedzial/,
+  powierzenie: /^powierzch/, referendum: /^referendar/, niedziele: /^niedzial/,
   niedzialanie: /^niedziel/, sprzeciw: /^sprzeczn/, wspolnik: /^wspoln(?!ik)/, wspolnota: /^wspoln(?!ot)/,
   aplikant: /^aplikac/, dyrektywa: /^dyrektor/, szkolenia: /^szkol(?!en)/, przeglad: /^przeglos/,
-  orzeczenie: /^orzeczni/, orzeczenia: /^orzeczni/, uzytkowanie: /^uzytkowni/, zachem: /^zachow/, zachowek: /^zachowan/
+  orzeczenie: /^orzeczni/, orzeczenia: /^orzeczni/, uzytkowanie: /^uzytkowni/,
+  // Common words of 20 000 most frequent Polish ones (FrequencyWords pl, OpenSubtitles 2018) that a
+  // one-word phrase reached (test set 2026-12-19, tests/routing-common-words.test.ts).
+  zachem: /^zach(?!em)/, zachowek: /^zachow(?!e?k)/, poslowie: /^posl(?:uch|ub|ac$|al$|ala|ale)/,
+  chwilowka: /^chwilow(?!k)/, dlug: /^dlug(?:o(?!w)|a$|ie|iej|iego|im$|imi|ich)/, komisant: /^komisa(?:rz|ria)/,
+  reklamacja: /^reklam(?!ac)/, servicer: /^servic(?!er)/, spadek: /^sp(?:edz|ad[aln])/,
+  nieletni: /^nielat/, nieletniego: /^nielat/, przelozony: /^przeloz(?!on)/, renta: /^rentg/,
+  kierownik: /^kierownic(?:e|a|ach|ami)$/, zasilek: /^zasil(?!e?k)/, starostwo: /^starosc/, globe: /^global/,
+  kamieniolom: /^kamien(?!iolom)/, las: /^(?:laska|laske|laski|lasko|laser|last)/, mysliwy: /^mysliwc/,
+  odpady: /^odpad(?:a$|am|n|l|aj)/, wiata: /^wi(?:atr|etr|etnam)/, wycieczka: /^wyciac/, szkola: /^szkolen/,
+  mica: /^mic[hk]/, sad: /^sadz(?!ie)|^sadie/, rezerwa: /^rezerwac/, dyplomata: /^dyplom(?!at)/,
+  strategia: /^strat(?!eg)/, prasa: /^pres/
 };
+// Acronyms that are also common words once folded ("JEDZ" / "jedź", "RIO" / "Rio"): only in capitals.
+const CASED_ACRONYMS = new Set(["=jedz", "=rio"]);
 /** Domains whose flash-routing phrases the text contains, best first. */
 export function flashDomains(
   rows: FlashRoute[],
@@ -250,9 +263,11 @@ export function flashDomains(
   generic: (stem: string) => boolean = () => false
 ): Array<{ skill: string; matched: string[]; weight: number }> {
   const have = tokens(text);
+  const capitals = new Set((text.match(/\p{Lu}{2,5}/gu) ?? []).map((word) => `=${fold(word)}`));
+  const cased = (phrase: string) => phraseWords(phrase).every((word) => !CASED_ACRONYMS.has(word) || capitals.has(word));
   return rows
     .map((row) => {
-      const matched = row.phrases.filter((phrase) => phraseHit(phrase, have));
+      const matched = row.phrases.filter((phrase) => phraseHit(phrase, have) && cased(phrase));
       // A phrase of two words ("umowa o pracę", "monitoring wizyjny") says more than
       // one word of it ("umowa"), which then does not count again.
       const sets = matched.map((phrase) => phraseWords(phrase).map(stemOf));
