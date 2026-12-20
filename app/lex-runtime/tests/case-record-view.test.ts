@@ -80,5 +80,26 @@ describe("case findings for the case file preview", () => {
       expect.objectContaining({ documentId: "doc_u", label: "umowa", parties: ["Wynajmujący", "Najemca"], relations: [{ from: "pkt 2", relation: "SPRZECZNOŚĆ", to: "pkt 7", note: "czynsz: 2500 zł i 3000 zł — która kwota wiąże" }] })
     ]);
     expect(view.contracts[0]!.points[0]!.text).toBe("Czynsz wynosi 2 500 zł, płaci Tomasz Lewandowski.");
+    // Each point's dependencies, the contradiction marked as risky, and the kind read from the stored graph.
+    expect(view.contracts[0]!.points[0]).toMatchObject({ dependsOn: ["pkt 7 (sprzeczność)"], affects: ["pkt 7 (sprzeczność)"] });
+    expect(view.contracts[0]!.points[1]!.flags).toEqual([expect.objectContaining({ level: "RYZYKOWNA" })]);
+  });
+  it("a stored kind and the wording of its provisions are shown", () => {
+    const graph = {
+      kind: "CONTRACT_GRAPH",
+      documentId: "doc_k",
+      label: "umowa",
+      parties: ["Sprzedawca", "Kupujący"],
+      nodes: [{ unit: "pkt 1", text: "Kupujący zrzeka się roszczeń.", bound: ["Kupujący"], favour: [], kinds: ["ZRZECZENIE"], references: [], topics: [] }],
+      edges: [],
+      contractKind: { type: "KONSUMENCKA", subject: "SPRZEDAZ", dwelling: false, businesses: ["Sprzedawca"], subjectLabel: "sprzedaż", typeLabel: "konsumencka", module: "J8", regime: "art. 385¹ KC", provisions: [{ act: "KC", article: "535", wording: "Przez umowę sprzedaży...", source: "DU/2026/795, kopia ELI z 2026-11-19" }] },
+      flags: [{ unit: "pkt 1", level: "MOZLIWA_NIEDOZWOLONA", reason: "zrzeczenie", basis: [{ act: "KC", article: "385¹", unit: "§ 1", wording: "Postanowienia...", source: "kopia" }], register: [{ signature: "XVII AmC 1/10", date: "2010-01-01", text: "klauzula", url: "" }] }]
+    };
+    const view = caseRecordView({ factMatrices: { "contract:doc_k": { at: "2026-12-20T10:00:00.000Z", value: graph } } }, (_id, text) => text, true);
+    const contract = view.contracts[0]!;
+    expect(contract.kind).toMatchObject({ module: expect.stringContaining("J8") });
+    expect(contract.kind!.provisions[0]).toMatchObject({ wording: "Przez umowę sprzedaży..." });
+    expect(contract.points[0]!.flags![0]).toMatchObject({ level: "MOZLIWA_NIEDOZWOLONA", register: [expect.objectContaining({ signature: "XVII AmC 1/10" })] });
+    expect(contract.points[0]!.flags![0]!.basis[0]!.citation).toContain("385¹");
   });
 });

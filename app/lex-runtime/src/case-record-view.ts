@@ -7,6 +7,20 @@ import { participantLabel, type CaseRegister } from "./case-register.js";
 import { factRows, type DescribedFact } from "./fact-matrix.js";
 import type { CaseCourt } from "./courts/case-court.js";
 import { chronologyText } from "./case-chronology.js";
+import {
+  ACT_NAMES,
+  CONTRACT_TYPE_LABELS,
+  SUBJECT_LABELS,
+  SUBJECT_MODULES,
+  contractDependencies,
+  contractFlags,
+  contractKind,
+  contractRegime,
+  subjectProvisions,
+  type ContractNode,
+  type FlagBasis,
+  type FlagLevel
+} from "./contract-graph.js";
 
 export type RecordViewSource = { documentId: string; label: string };
 
@@ -28,11 +42,27 @@ export type CaseRecordView = {
     label: string;
     at: string;
     parties: string[];
-    points: Array<{ unit: string; bound: string[]; favour: string[]; kinds: string[]; topics: string[]; text: string }>;
+    points: Array<{
+      unit: string;
+      bound: string[];
+      favour: string[];
+      kinds: string[];
+      topics: string[];
+      text: string;
+      dependsOn: string[];
+      affects: string[];
+      flags: Array<{ level: FlagLevel; reason: string; basis: RecordBasis[]; register: RecordRegisterEntry[] }>;
+    }>;
     relations: Array<{ from: string; relation: string; to: string; note: string }>;
+    // The kind of the agreement and its parties, the rule of that kind and the provisions that define it.
+    kind: { subject: string; type: string; dwelling: boolean; module: string; regime: string; provisions: RecordBasis[] };
   }>;
   reidentified: boolean;
 };
+
+// A provision a mark points to: its name and its wording from the local ELI copy (null when the copy lacks it).
+export type RecordBasis = { citation: string; wording: string | null; source: string | null };
+export type RecordRegisterEntry = { signature: string | null; date: string | null; text: string; url: string | null };
 
 type MemoryPart = {
   register?: CaseRegister;
@@ -56,7 +86,48 @@ function contractView(entry: { at: string; value: unknown }, restore: (documentI
     .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && typeof (item as Record<string, unknown>).relation === "string")
     .map((item) => ({ from: text(item.from), relation: text(item.relation), to: text(item.to), note: restore(documentId, text(item.note)) }));
   if (!points.length) return null;
-  return { documentId, label: text(value.label) || documentId, at: entry.at, parties: strings(value.parties), points, relations };
+  const graph = { nodes: points.map((point) => ({ ...point, references: [] }) as unknown as ContractNode), edges: relations as never };
+  const citation = (item: Partial<FlagBasis>) => `art. ${text(item.article)}${item.unit ? ` ${item.unit}` : ""} ${ACT_NAMES[item.act as FlagBasis["act"]] ?? ""}`.trim();
+  const basisOf = (value: unknown): RecordBasis[] =>
+    (Array.isArray(value) ? value : [])
+      .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+      .map((item) => ({ citation: citation(item as Partial<FlagBasis>), wording: typeof item.wording === "string" ? item.wording : null, source: typeof item.source === "string" ? item.source : null }));
+  // The kind and the marks as the turn kept them (with the wording of the provisions and the UOKiK
+  // register); an older entry gets them read again from the graph, without the wording.
+  const keptKind = value.contractKind as Record<string, unknown> | undefined;
+  const kind = keptKind && typeof keptKind.subject === "string" && typeof keptKind.type === "string"
+    ? (keptKind as unknown as ReturnType<typeof contractKind>)
+    : contractKind(points.map((point) => `${point.unit}. ${point.text}`).join("\n"), strings(value.parties));
+  const keptFlags = Array.isArray(value.flags) ? (value.flags as Array<Record<string, unknown>>) : null;
+  const flags = (keptFlags ?? (contractFlags(graph, kind) as unknown as Array<Record<string, unknown>>)).map((flag) => ({
+    unit: text(flag.unit),
+    level: flag.level as FlagLevel,
+    reason: restore(documentId, text(flag.reason)),
+    basis: basisOf(flag.basis),
+    register: (Array.isArray(flag.register) ? (flag.register as unknown[]) : []).filter((item): item is RecordRegisterEntry => Boolean(item) && typeof (item as RecordRegisterEntry).text === "string")
+  }));
+  const dependencies = contractDependencies(graph);
+  return {
+    documentId,
+    label: text(value.label) || documentId,
+    at: entry.at,
+    parties: strings(value.parties),
+    points: points.map((point) => ({
+      ...point,
+      dependsOn: dependencies.get(point.unit)?.dependsOn ?? [],
+      affects: dependencies.get(point.unit)?.affects ?? [],
+      flags: flags.filter((flag) => flag.unit === point.unit).map(({ level, reason, basis, register }) => ({ level, reason, basis, register }))
+    })),
+    relations,
+    kind: {
+      subject: SUBJECT_LABELS[kind.subject] ?? text(kind.subject),
+      type: CONTRACT_TYPE_LABELS[kind.type] ?? text(kind.type),
+      dwelling: kind.dwelling === true,
+      module: SUBJECT_MODULES[kind.subject] ?? "",
+      regime: typeof keptKind?.regime === "string" ? keptKind.regime : contractRegime(kind),
+      provisions: keptKind && Array.isArray(keptKind.provisions) ? basisOf(keptKind.provisions) : basisOf(subjectProvisions(kind))
+    }
+  };
 }
 
 function describedFacts(value: unknown): DescribedFact[] {

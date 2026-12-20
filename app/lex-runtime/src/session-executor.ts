@@ -330,7 +330,8 @@ import {
 } from "./skill-selection.js";
 import { withoutOutputContract } from "./document-output-contract.js";
 import { markdownSection } from "./checkpoint-skill-sections.js";
-import { contractGraph, contractGraphPrompt } from "./contract-graph.js";
+import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, contractFlags, contractGraph, contractGraphPrompt, contractRegime, subjectProvisions, type FlagBasis } from "./contract-graph.js";
+import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { registryConsistencyText, registryFactsText } from "./privacy/registry-enrichment.js";
 import { peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
@@ -1820,6 +1821,61 @@ export function nfcRequest(request: SessionExecutionRequest): SessionExecutionRe
 }
 
 export class SafeSessionExecutor implements SessionExecutor {
+  // The marks of an agreement's points with their sources (user 2026-12-20): the wording of the
+  // Civil Code unit each points to, from the local ELI copy, and the clauses of the UOKiK register
+  // of the local base that share the point's words. Nothing is fetched: what the copies lack stays empty.
+  private contractFlagSources(graph: NonNullable<ReturnType<typeof contractGraph>>) {
+    const kind = graph.kind!;
+    const acts = { KC: "KC", KP: "KP", UOPL: "ustawa o ochronie praw lokatorów" } as const;
+    const records = new Map<string, ReturnType<CoreLawIndex["currentRecord"]>>();
+    const record = (act: FlagBasis["act"]) => {
+      if (!records.has(act)) {
+        const ref = this.coreLawIndex?.resolve(acts[act]) ?? null;
+        records.set(act, ref ? this.coreLawIndex!.currentRecord(ref.eli) : null);
+      }
+      return records.get(act) ?? null;
+    };
+    const withWording = (item: FlagBasis) => {
+      const copy = record(item.act);
+      const body = copy?.articles[item.article];
+      return {
+        ...item,
+        wording: body ? articleUnit(body, item.unit) : null,
+        source: copy ? `${copy.eli}${copy.fetchedAt ? `, kopia ELI z ${copy.fetchedAt.slice(0, 10)}` : ""}` : null
+      };
+    };
+    let database: ReturnType<typeof sharedCaseLawDatabase> = null;
+    try {
+      database = sharedCaseLawDatabase();
+    } catch {
+      database = null;
+    }
+    const flags = contractFlags(graph, kind).map((flag) => {
+      let register: Array<{ signature: string | null; date: string | null; text: string; url: string | null }> = [];
+      // The register of unfair clauses concerns agreements with consumers.
+      if (database && flag.phrase && flag.level === "MOZLIWA_NIEDOZWOLONA") {
+        try {
+          const cards = database.search(flag.phrase, 3, { sources: ["UOKIK"] });
+          const texts = database.texts(cards.map((card) => card.id));
+          register = cards.map((card) => ({
+            signature: card.signatures[0] ?? null,
+            date: card.date,
+            text: (texts.get(card.id) ?? card.summary ?? "").replace(/\s+/gu, " ").slice(0, 400),
+            url: card.url
+          }));
+        } catch (error) {
+          console.error("CONTRACT_FLAG_UOKIK_FAILED", error instanceof Error ? error.message : String(error));
+        }
+      }
+      return { ...flag, basis: (flag.basis ?? []).map(withWording), register };
+    });
+    return {
+      contractKind: { ...kind, subjectLabel: SUBJECT_LABELS[kind.subject], module: SUBJECT_MODULES[kind.subject], typeLabel: CONTRACT_TYPE_LABELS[kind.type], regime: contractRegime(kind), provisions: subjectProvisions(kind).map(withWording) },
+      flags
+    };
+  }
+
+
   private readonly engine: LexExecutionEngine;
   // The fact matrices of a case's documents, kept for the next steps of the same pleading
   // (2026-11-20: each AUTO step rebuilt them, 75 s and more per step). Key: the model and the
@@ -3721,7 +3777,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           // Kept with the case: the case file shows the dependency matrix of the agreement's points (user 2026-12-20).
           if (request.caseMatrixStore) {
             const key = `contract:${document.documentId}`;
-            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges };
+            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges, ...this.contractFlagSources(graph) };
             try {
               const kept = await request.caseMatrixStore.read(key);
               if (JSON.stringify(kept) !== JSON.stringify(value)) await request.caseMatrixStore.write(key, value);

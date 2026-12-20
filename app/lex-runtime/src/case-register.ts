@@ -113,6 +113,10 @@ function rolesNear(text: string, at: number, end: number): string[] {
   for (const [pattern, role] of ROLES) {
     if ((tail && pattern.test(tail)) || (apposition && pattern.test(apposition))) found.add(role);
   }
+  // An agreement defines a party after its name, registry data between ("[PII] z siedzibą w Krakowie,
+  // KRS …, NIP …, zwaną dalej „Wynajmującym”"); the definition up to the next name (test 2026-12-20).
+  const defined = /^[^[]{0,200}?\bzwan\w*\s+dalej\s*[^\p{L}\s]?\s*(\p{L}+)/u.exec(fold(text.slice(end, end + 220)))?.[1] ?? "";
+  if (defined) for (const [pattern, role] of ROLES) if (pattern.test(defined)) found.add(role);
   // "[PII] widziała całe zdarzenie": a person who saw it is a witness of it (test 2026-12-20).
   if (/^\s*(?:(?!nie\b)\w+\s+)?widzial\w*\b/u.test(after)) found.add("świadek");
   // The role named by the sentence's verb further before: "Świadkiem był barman [PII]", "Sprawcą jest [PII]".

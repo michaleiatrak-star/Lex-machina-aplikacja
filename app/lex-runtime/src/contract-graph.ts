@@ -23,7 +23,7 @@ export type ContractEdge = {
   note: string;
 };
 
-export type ContractGraph = { parties: string[]; nodes: ContractNode[]; edges: ContractEdge[] };
+export type ContractGraph = { parties: string[]; nodes: ContractNode[]; edges: ContractEdge[]; kind?: ContractKind };
 
 const BOTH = "obie strony";
 
@@ -220,7 +220,7 @@ export function contractGraph(text: string): ContractGraph | null {
       edges.push({ from: unsanctioned.map((item) => item.unit).join(", "), to: others.map((item) => item.unit).join(", "), relation: "ASYMETRIA", note: `obowiązki: ${party} bez sankcji, druga strona z karą` });
     }
   }
-  return { parties, nodes, edges };
+  return { parties, nodes, edges, kind: contractKind(text, parties) };
 }
 
 /** The graph as the model reads it: nodes, edges and each party's balance. */
@@ -243,5 +243,405 @@ export function contractGraphPrompt(graph: ContractGraph): string {
     const gives = graph.nodes.filter((item) => item.favour.includes(party) || item.favour.includes(BOTH)).map((item) => item.unit);
     lines.push(`Bilans — ${party}: obowiązki ${binds.join(", ") || "brak"}; prawa i roszczenia ${gives.join(", ") || "brak"}.`);
   }
+  const flags = contractFlags(graph, graph.kind);
+  if (graph.kind) lines.push("", `Rodzaj i strony umowy (z brzmienia, do potwierdzenia): ${SUBJECT_LABELS[graph.kind.subject]}${graph.kind.dwelling ? " lokalu mieszkalnego" : ""}; ${CONTRACT_TYPE_LABELS[graph.kind.type]}; moduł skilla: ${SUBJECT_MODULES[graph.kind.subject]}. ${contractRegime(graph.kind)} Przepisy właściwe: ${subjectProvisions(graph.kind).map((item) => `art. ${item.article}${item.unit ? ` ${item.unit}` : ""} ${ACT_NAMES[item.act]}`).join(", ")}.`);
+  if (flags.length) {
+    lines.push("", "Oznaczenia z brzmienia (do potwierdzenia albo odrzucenia w ocenie klauzul):");
+    for (const flag of flags) {
+      const basis = flag.basis?.map((item) => `art. ${item.article}${item.unit ? ` ${item.unit}` : ""} ${ACT_NAMES[item.act]}`).join(", ");
+      const level = flag.level === "MOZLIWA_NIEDOZWOLONA" ? "możliwa klauzula niedozwolona" : flag.level === "MOZLIWA_NIEWAZNA" ? "możliwie nieważne" : "ryzykowna";
+      lines.push(`- ${flag.unit}: ${level} — ${flag.reason}${basis ? ` (${basis}; brzmienie z read_core_law_article)` : ""}`);
+    }
+  }
   return lines.join("\n");
+}
+
+// The assessment marks of each point (user 2026-12-20: "wyraźnie powinny być oznaczone klauzule
+// niedozwolone i ryzykowne"). Read from the words, not a legal finding: a possibly unfair term is one
+// of the patterns analizator-umow-v1 checks against its abusive-clauses module, and only in an agreement
+// with a consumer not agreed individually; a risky point is one in a conflict of the graph or with an
+// open sanction. The provisions are named by the model from ELI, never here.
+// What kind of agreement it is decides the provisions its marks point to (user 2026-12-20: "jeśli umowa
+// o pracę to inne podstawy, tak samo b2b ... umowa musi być dopasowana do właściwego typu"): an employment
+// contract the Labour Code, a consumer's agreement art. 385¹–385³ KC, one between businesses or between
+// private persons the general limits of the Civil Code; a lease of a dwelling also the tenants' act.
+export type ContractType = "PRACA" | "KONSUMENCKA" | "B2B" | "PRYWATNA";
+// The kind of the agreement's subject (user 2026-12-20: "to samo umowa dzierżawy, umowa konsorcjum itd."):
+// each has the provisions that define it and its own rules, checked in the local ELI copies 2026-12-20.
+export type ContractSubject =
+  | "PRACA" | "NAJEM" | "DZIERZAWA" | "ZLECENIE" | "USLUGI" | "DZIELO" | "SPRZEDAZ" | "POZYCZKA"
+  | "AGENCYJNA" | "KOMIS" | "UBEZPIECZENIE" | "SPOLKA_CYWILNA" | "KONSORCJUM" | "DOSTAWA" | "LEASING" | "UZYCZENIE"
+  | "PORECZENIE" | "DAROWIZNA" | "DOZYWOCIE" | "PRZEWOZ" | "PRZECHOWANIE" | "SKLAD" | "NIENAZWANA";
+export type ContractKind = { type: ContractType; subject: ContractSubject; dwelling: boolean; businesses: string[] };
+const BUSINESS = /sp\.\s*z\s*o\.\s*o\.|spółk\p{L}*|S\.\s?A\.|\bNIP\b|\bKRS\b|\bREGON\b|działalnoś\p{L}*\s+gospodarcz\p{L}*|przedsiębior\p{L}*|\bfirm\p{L}*/iu;
+
+export function contractKind(text: string, parties: readonly string[]): ContractKind {
+  // Each party's own definition: the words before its "zwaną dalej „X”", back to the previous party.
+  const definitions = [...text.matchAll(/zwan\p{L}*\s+dalej\s+[„"»]?([\p{Lu}][\p{L}]+)/gu)];
+  const businesses: string[] = [];
+  let from = 0;
+  for (const match of definitions) {
+    const segment = text.slice(from, match.index);
+    const name = parties.find((party) => match[1]!.startsWith(party.slice(0, Math.max(5, party.length - 3))));
+    if (name && BUSINESS.test(segment)) businesses.push(name);
+    from = match.index! + match[0].length;
+  }
+  const subject = contractSubject(text);
+  const dwelling = /najm\p{L}*|najem|najemc\p{L}*/iu.test(text) && /lokal\p{L}*\s+mieszkaln\p{L}*|mieszkani\p{L}*|lokator\p{L}*/iu.test(text);
+  const work = subject === "PRACA" || (parties.some((party) => /^Pracodawc/u.test(party)) && parties.some((party) => /^Pracownik/u.test(party)));
+  const type: ContractType = work ? "PRACA" : businesses.length >= 2 ? "B2B" : businesses.length === 1 || /konsument\p{L}*/iu.test(text) ? "KONSUMENCKA" : "PRYWATNA";
+  return { type, subject: work ? "PRACA" : subject, dwelling: dwelling && (subject === "NAJEM" || subject === "NIENAZWANA"), businesses };
+}
+
+// The heading names the kind ("UMOWA DZIERŻAWY", "Umowa konsorcjum"); the first match in this order wins.
+const SUBJECTS: Array<[ContractSubject, RegExp]> = [
+  ["PRACA", /umow\p{L}*\s+o\s+pracę/iu],
+  ["LEASING", /umow\p{L}*\s+leasing\p{L}*|finansując\p{L}*[^.]{0,80}korzystając\p{L}*/iu],
+  ["DOZYWOCIE", /umow\p{L}*\s+o\s+dożywoci\p{L}*|dożywotni\p{L}*\s+utrzymani\p{L}*/iu],
+  ["DAROWIZNA", /umow\p{L}*\s+darowizny|darczyńc\p{L}*|obdarowan\p{L}*/iu],
+  ["PORECZENIE", /umow\p{L}*\s+poręczeni\p{L}*|poręczyciel\p{L}*/iu],
+  ["UZYCZENIE", /umow\p{L}*\s+użyczeni\p{L}*|użyczając\p{L}*|biorąc\p{L}*\s+do\s+używania/iu],
+  ["DZIERZAWA", /umow\p{L}*\s+dzierżaw\p{L}*|wydzierżawiając\p{L}*|dzierżawc\p{L}*/iu],
+  ["NAJEM", /umow\p{L}*\s+najmu|wynajmując\p{L}*|najemc\p{L}*/iu],
+  ["KONSORCJUM", /konsorcj\p{L}*|lider\p{L}*\s+konsorcj\p{L}*/iu],
+  ["SPOLKA_CYWILNA", /umow\p{L}*\s+spółki\s+cywilnej|wspólnicy\s+(?:zobowiązują|postanawiają)/iu],
+  ["AGENCYJNA", /umow\p{L}*\s+agencyjn\p{L}*|\bagent\p{L}*/iu],
+  ["KOMIS", /umow\p{L}*\s+komisu|komisant\p{L}*|komitent\p{L}*/iu],
+  ["UBEZPIECZENIE", /umow\p{L}*\s+ubezpieczeni\p{L}*|ubezpieczyciel\p{L}*/iu],
+  ["POZYCZKA", /umow\p{L}*\s+pożyczki|pożyczkodawc\p{L}*|pożyczkobiorc\p{L}*/iu],
+  ["DOSTAWA", /umow\p{L}*\s+dostawy|\bdostawc\p{L}*[^.]{0,80}odbiorc\p{L}*/iu],
+  ["PRZEWOZ", /umow\p{L}*\s+przewozu|przewoźnik\p{L}*/iu],
+  ["SKLAD", /umow\p{L}*\s+składu|przedsiębiorc\p{L}*\s+składow\p{L}*/iu],
+  ["PRZECHOWANIE", /umow\p{L}*\s+przechowania|przechowawc\p{L}*/iu],
+  ["SPRZEDAZ", /umow\p{L}*\s+sprzedaży|sprzedając\p{L}*|kupując\p{L}*/iu],
+  ["DZIELO", /umow\p{L}*\s+o\s+dzieło|przyjmując\p{L}*\s+zamówienie/iu],
+  ["ZLECENIE", /umow\p{L}*\s+zleceni\p{L}*|zleceniobiorc\p{L}*|zleceniodawc\p{L}*/iu],
+  ["USLUGI", /umow\p{L}*\s+o\s+świadczenie\s+usług|usługodawc\p{L}*|usługobiorc\p{L}*|umow\p{L}*\s+o\s+współpracy/iu]
+];
+
+export function contractSubject(text: string): ContractSubject {
+  const head = text.slice(0, 600);
+  for (const [subject, pattern] of SUBJECTS) if (pattern.test(head)) return subject;
+  for (const [subject, pattern] of SUBJECTS) if (pattern.test(text)) return subject;
+  return "NIENAZWANA";
+}
+
+export const SUBJECT_LABELS: Record<ContractSubject, string> = {
+  PRACA: "umowa o pracę",
+  NAJEM: "umowa najmu",
+  DZIERZAWA: "umowa dzierżawy",
+  ZLECENIE: "umowa zlecenia",
+  USLUGI: "umowa o świadczenie usług",
+  DZIELO: "umowa o dzieło",
+  SPRZEDAZ: "umowa sprzedaży",
+  POZYCZKA: "umowa pożyczki",
+  AGENCYJNA: "umowa agencyjna",
+  KOMIS: "umowa komisu",
+  UBEZPIECZENIE: "umowa ubezpieczenia",
+  SPOLKA_CYWILNA: "umowa spółki cywilnej",
+  KONSORCJUM: "umowa konsorcjum",
+  DOSTAWA: "umowa dostawy",
+  LEASING: "umowa leasingu",
+  UZYCZENIE: "umowa użyczenia",
+  PORECZENIE: "umowa poręczenia",
+  DAROWIZNA: "umowa darowizny",
+  DOZYWOCIE: "umowa o dożywocie",
+  PRZEWOZ: "umowa przewozu",
+  PRZECHOWANIE: "umowa przechowania",
+  SKLAD: "umowa składu",
+  NIENAZWANA: "umowa nienazwana"
+};
+
+// The module of analizator-umow-v1 for the kind (its SKILL.md routing table, 2026-12-20).
+export const SUBJECT_MODULES: Record<ContractSubject, string> = {
+  PRACA: "umowy o pracę (JUR:umowy-o-prace)",
+  NAJEM: "J1 — najem",
+  DZIERZAWA: "J22 — umowy nazwane KC",
+  ZLECENIE: "J5 — umowy wykonawcze",
+  USLUGI: "J5 — umowy wykonawcze",
+  DZIELO: "J5 — umowy wykonawcze",
+  SPRZEDAZ: "J22 — umowy nazwane KC (B2C: J8)",
+  POZYCZKA: "J4 — finansowanie",
+  AGENCYJNA: "J3 — dystrybucja",
+  KOMIS: "J22 — umowy nazwane KC",
+  UBEZPIECZENIE: "J10 — ubezpieczenia (B2C: J8)",
+  SPOLKA_CYWILNA: "FA — dokumenty założycielskie",
+  KONSORCJUM: "J6 — IT i konsorcjum (zamówienia publiczne: J7)",
+  DOSTAWA: "J22 — umowy nazwane KC",
+  LEASING: "J4 — finansowanie",
+  UZYCZENIE: "J22 — umowy nazwane KC",
+  PORECZENIE: "J22 — umowy nazwane KC",
+  DAROWIZNA: "J22 — umowy nazwane KC",
+  DOZYWOCIE: "J22 — umowy nazwane KC",
+  PRZEWOZ: "J22 — umowy nazwane KC",
+  PRZECHOWANIE: "J22 — umowy nazwane KC",
+  SKLAD: "J22 — umowy nazwane KC",
+  NIENAZWANA: "J0 — routing wielotypowy"
+};
+
+/** The provisions that define the kind: their wording goes with the agreement's marks. */
+export function subjectProvisions(kind: ContractKind): FlagBasis[] {
+  const byKind: Record<ContractSubject, FlagBasis[]> = {
+    PRACA: [KP("22", "§ 1"), KP("22", "§ 1¹"), KP("18", "§ 2")],
+    NAJEM: [KC("659", "§ 1"), KC("673", "§ 1"), KC("673", "§ 3")],
+    DZIERZAWA: [KC("693", "§ 1"), KC("694"), KC("704")],
+    ZLECENIE: [KC("734", "§ 1"), KC("746", "§ 1"), KC("746", "§ 3")],
+    USLUGI: [KC("750"), KC("746", "§ 1"), KC("746", "§ 3")],
+    DZIELO: [KC("627")],
+    SPRZEDAZ: [KC("535")],
+    POZYCZKA: [KC("720", "§ 1"), KC("720", "§ 2")],
+    AGENCYJNA: [KC("758", "§ 1")],
+    KOMIS: [KC("765")],
+    UBEZPIECZENIE: [KC("805", "§ 1")],
+    SPOLKA_CYWILNA: [KC("860", "§ 1"), KC("869", "§ 2")],
+    KONSORCJUM: [KC("353¹"), KC("860", "§ 1")],
+    DOSTAWA: [KC("605")],
+    LEASING: [KC("709¹")],
+    UZYCZENIE: [KC("710")],
+    PORECZENIE: [KC("876", "§ 1"), KC("876", "§ 2")],
+    DAROWIZNA: [KC("888", "§ 1")],
+    DOZYWOCIE: [KC("908", "§ 1")],
+    PRZEWOZ: [KC("774")],
+    PRZECHOWANIE: [KC("835")],
+    SKLAD: [KC("853", "§ 1")],
+    NIENAZWANA: [KC("353¹")]
+  };
+  return [...byKind[kind.subject], ...(kind.dwelling ? [{ act: "UOPL" as const, article: "6", unit: "ust. 4" }, { act: "UOPL" as const, article: "11", unit: "ust. 1" }] : [])];
+}
+
+const SUBJECT_NOTES: Partial<Record<ContractSubject, string>> = {
+  DZIERZAWA: "Do dzierżawy stosuje się odpowiednio przepisy o najmie (art. 694 KC).",
+  USLUGI: "Do usług nieuregulowanych innymi przepisami stosuje się odpowiednio przepisy o zleceniu (art. 750 KC).",
+  KONSORCJUM: "Konsorcjum to umowa nienazwana (art. 353¹ KC); przy wspólnym celu gospodarczym i wkładach — do oceny jako spółka cywilna (art. 860 § 1 KC).",
+  NIENAZWANA: "Rodzaju umowy nie rozpoznano z nagłówka: granice swobody umów (art. 353¹ KC).",
+  PRACA: "Zatrudnienie w warunkach z art. 22 § 1 KP jest stosunkiem pracy bez względu na nazwę umowy (art. 22 § 1¹ KP)."
+};
+
+export const CONTRACT_TYPE_LABELS: Record<ContractType, string> = {
+  PRACA: "umowa o pracę",
+  KONSUMENCKA: "umowa z konsumentem (B2C)",
+  B2B: "umowa między przedsiębiorcami (B2B)",
+  PRYWATNA: "umowa między osobami prywatnymi"
+};
+
+// A provision a mark points to; its wording is read from the local ELI copy by the caller.
+export type FlagAct = "KC" | "KP" | "UOPL";
+export type FlagBasis = { act: FlagAct; article: string; unit?: string };
+export type FlagLevel = "MOZLIWA_NIEDOZWOLONA" | "MOZLIWA_NIEWAZNA" | "RYZYKOWNA";
+export type ContractFlag = {
+  unit: string;
+  level: FlagLevel;
+  reason: string;
+  // The words of the point the mark was read from: the phrase searched in the UOKiK register.
+  phrase?: string;
+  basis?: FlagBasis[];
+};
+export const ACT_NAMES: Record<FlagAct, string> = { KC: "KC", KP: "KP", UOPL: "u.o.p.l." };
+
+/** The rule of the agreement's type, shown with its marks. */
+export function contractRegime(kind: ContractKind): string {
+  const base: Record<ContractType, string> = {
+    PRACA: "Umowa o pracę: postanowienia mniej korzystne dla pracownika niż przepisy prawa pracy są nieważne (art. 18 § 1–2 KP); art. 385¹–385³ KC nie mają zastosowania.",
+    KONSUMENCKA:
+      "Umowa z konsumentem: postanowienie nieuzgodnione indywidualnie, sprzeczne z dobrymi obyczajami i rażąco naruszające interesy konsumenta, nie wiąże go (art. 385¹ § 1 KC); katalog w art. 385³ KC działa „w razie wątpliwości”. Ocena z brzmienia, do potwierdzenia, czy postanowienie uzgodniono indywidualnie (art. 385¹ § 3–4 KC).",
+    B2B: "Umowa między przedsiębiorcami: art. 385¹–385³ KC nie mają zastosowania, chyba że stroną jest osoba fizyczna, dla której umowa nie ma charakteru zawodowego (art. 385⁵ § 1 KC); granice: art. 353¹ i 58 KC, art. 473 § 2 KC, miarkowanie kary (art. 484 § 2 KC).",
+    PRYWATNA: "Umowa między osobami prywatnymi: art. 385¹–385³ KC nie mają zastosowania (żadna strona nie jest przedsiębiorcą); granice: art. 353¹ i 58 KC, art. 473 § 2 KC, miarkowanie kary (art. 484 § 2 KC)."
+  };
+  const note = SUBJECT_NOTES[kind.subject];
+  return [base[kind.type], note, kind.dwelling ? "Najem lokalu mieszkalnego: także ustawa o ochronie praw lokatorów (u.o.p.l.)." : ""].filter(Boolean).join(" ");
+}
+
+type Rule = { pattern: RegExp; reason: string; by: Partial<Record<ContractType, { level: FlagLevel; basis: FlagBasis[] }>> };
+const KC = (article: string, unit?: string): FlagBasis => ({ act: "KC", article, ...(unit ? { unit } : {}) });
+const KP = (article: string, unit?: string): FlagBasis => ({ act: "KP", article, ...(unit ? { unit } : {}) });
+const CIVIL_LIMITS = (basis: FlagBasis[]) => ({ B2B: { level: "RYZYKOWNA" as const, basis }, PRYWATNA: { level: "RYZYKOWNA" as const, basis } });
+// Units checked in the local ELI copies 2026-12-20: KC Dz.U. 2026 poz. 795, KP Dz.U. 2026 poz. 1245, u.o.p.l. Dz.U. 2023 poz. 725.
+const RULES: Rule[] = [
+  {
+    pattern: /zrzeka\p{L}*\s+się\s+(?:wszelkich|wszystkich|jakichkolwiek)\s+roszcze\p{L}*|zrzeka\p{L}*\s+się\s+(?:prawa\s+do\s+)?wynagrodzeni\p{L}*/iu,
+    reason: "zrzeczenie się roszczeń wobec drugiej strony",
+    by: {
+      PRACA: { level: "MOZLIWA_NIEWAZNA", basis: [KP("84"), KP("18", "§ 2")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385¹", "§ 1")] },
+      ...CIVIL_LIMITS([KC("353¹"), KC("58", "§ 2")])
+    }
+  },
+  {
+    pattern: /(?:może|mogą|ma\s+prawo|uprawnion\p{L}*)[^.;]{0,60}(?:zmieni\p{L}*|zmian\p{L}*|podwyższ\p{L}*|podnie\p{L}*|określ\p{L}*)[^.;]{0,50}(?:czynsz\p{L}*|cen\p{L}*|wynagrodzeni\p{L}*|opłat\p{L}*)/iu,
+    reason: "jednostronne określenie albo zmiana ceny po zawarciu umowy",
+    by: {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 1")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 20")] },
+      ...CIVIL_LIMITS([KC("353¹")])
+    }
+  },
+  {
+    pattern: /(?:może|mogą|ma\s+prawo|uprawnion\p{L}*)[^.;]{0,60}(?:zmieni\p{L}*|zmian\p{L}*)[^.;]{0,50}(?:umow\p{L}*|regulamin\p{L}*|warunk\p{L}*)/iu,
+    reason: "jednostronna zmiana umowy",
+    by: {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 1")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 10")] },
+      ...CIVIL_LIMITS([KC("353¹")])
+    }
+  },
+  {
+    pattern: /nie\s+ponosi\s+(?:żadnej\s+)?odpowiedzialności|wyłącza\p{L}*\s+(?:się\s+)?(?:wszelką\s+)?odpowiedzialnoś\p{L}*|zwolnion\p{L}*\s+z\s+(?:wszelkiej\s+)?odpowiedzialności/iu,
+    reason: "wyłączenie odpowiedzialności strony",
+    by: {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 2")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 2"), KC("473", "§ 2")] },
+      ...CIVIL_LIMITS([KC("473", "§ 2")])
+    }
+  },
+  {
+    pattern: /przepad\p{L}*|nie\s+podlega\s+zwrotowi|zatrzym\p{L}*\s+(?:całą\s+|całość\s+)?(?:kaucj|zadat|zaliczk)\p{L}*/iu,
+    reason: "przepadek albo zatrzymanie świadczenia drugiej strony",
+    by: {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 2")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 12"), KC("385³", "pkt 13")] },
+      ...CIVIL_LIMITS([KC("353¹")])
+    }
+  },
+  {
+    pattern: /sąd\p{L}*\s+właściw\p{L}*[^.;]{0,60}siedzib\p{L}*/iu,
+    reason: "sąd właściwy według siedziby jednej strony",
+    by: { KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 23")] } }
+  }
+];
+const CAP = /nie\s+więcej\s+niż|maksymaln\p{L}*|łącznie\s+nie\s+(?:może|przekroczy)|górn\p{L}*\s+(?:granic|limit)|do\s+wysokości/iu;
+const TERMINATES = /(?<![\p{L}])(?<!nie\s)(?:może|mogą|ma\s+prawo|mają\s+prawo|uprawnion\p{L}*)[^.;]{0,40}wypowied\p{L}*/iu;
+
+export function contractFlags(graph: Pick<ContractGraph, "nodes" | "edges">, kind: ContractKind = { type: "PRYWATNA", subject: "NIENAZWANA", dwelling: false, businesses: [] }): ContractFlag[] {
+  const flags: ContractFlag[] = [];
+  const add = (flag: ContractFlag) => {
+    if (!flags.some((item) => item.unit === flag.unit && item.level === flag.level && item.reason === flag.reason)) flags.push(flag);
+  };
+  const employee = (party: string) => /^Pracownik/u.test(party);
+  for (const item of graph.nodes) {
+    for (const rule of RULES) {
+      const match = rule.pattern.exec(item.text);
+      const applies = rule.by[kind.type];
+      if (match && applies) add({ unit: item.unit, level: applies.level, reason: rule.reason, phrase: match[0], basis: applies.basis });
+    }
+    if (item.kinds.includes("KARA")) {
+      if (kind.type === "PRACA" && item.bound.some(employee)) {
+        add({ unit: item.unit, level: "RYZYKOWNA", reason: "kara pieniężna obciążająca pracownika poza karami porządkowymi", basis: [KP("108"), KP("18", "§ 2")] });
+      } else if (/za\s+każd\p{L}*\s+(?:dzień|tydzień|miesiąc|naruszeni\p{L}*|przypad\p{L}*)/iu.test(item.text) && !CAP.test(item.text)) {
+        add({
+          unit: item.unit,
+          level: "RYZYKOWNA",
+          reason: "kara naliczana bez górnego limitu",
+          basis: kind.type === "KONSUMENCKA" ? [KC("385³", "pkt 17"), KC("484", "§ 2")] : [KC("484", "§ 2")]
+        });
+      }
+    }
+    // A lease of a dwelling: the deposit is returned within a month of vacating the dwelling (art. 6 ust. 4 u.o.p.l.).
+    if (kind.dwelling && /kaucj\p{L}*/iu.test(item.text) && (item.kinds.includes("ZRZECZENIE") || /(?:nie\s+podlega\s+zwrotowi|przepad|zatrzym)/iu.test(item.text) || /zwr[óo]c\p{L}*[^.;]{0,60}w\s+terminie\s+(?:[2-9]|\d{2,})\s+miesi/iu.test(item.text))) {
+      const reason = item.kinds.includes("ZRZECZENIE")
+        ? "zrzeczenie się zwrotu kaucji przez najemcę lokalu mieszkalnego"
+        : /(?:nie\s+podlega\s+zwrotowi|przepad|zatrzym)/iu.test(item.text)
+          ? "przepadek albo zatrzymanie kaucji najemcy lokalu mieszkalnego"
+          : "termin zwrotu kaucji dłuższy niż miesiąc od opróżnienia lokalu";
+      add({ unit: item.unit, level: "RYZYKOWNA", reason, basis: [{ act: "UOPL", article: "6", unit: "ust. 4" }] });
+    }
+  }
+  for (const item of graph.nodes) {
+    // A mandate or services: the right to terminate for important reasons cannot be waived in advance (art. 746 § 3 KC).
+    if ((kind.subject === "ZLECENIE" || kind.subject === "USLUGI") && /(?<![\p{L}])nie\s+(?:może|mogą|ma\s+prawa)[^.;]{0,40}wypowied\p{L}*|zrzeka\p{L}*\s+się[^.;]{0,40}wypowiedz\p{L}*/iu.test(item.text)) {
+      add({ unit: item.unit, level: "MOZLIWA_NIEWAZNA", reason: "wyłączenie wypowiedzenia zlecenia także z ważnych powodów", basis: [KC("746", "§ 3")] });
+    }
+    // A partnership: a partner may withdraw for important reasons, a contrary term is void (art. 869 § 2 KC).
+    if (kind.subject === "SPOLKA_CYWILNA" && /(?<![\p{L}])nie\s+(?:może|mogą|ma\s+prawa)[^.;]{0,40}(?:wypowied\p{L}*|wystąpi\p{L}*)/iu.test(item.text)) {
+      add({ unit: item.unit, level: "MOZLIWA_NIEWAZNA", reason: "wyłączenie wystąpienia wspólnika z ważnych powodów", basis: [KC("869", "§ 2")] });
+    }
+    // A civil contract on the terms of employment: under direction, in a place and time set by the other side.
+    if (kind.subject !== "PRACA" && /pod\s+(?:jego\s+|bezpośrednim\s+)?kierownictw\p{L}*/iu.test(item.text) && /w\s+miejscu\s+i\s+(?:w\s+)?czasie|godzin\p{L}*\s+pracy/iu.test(item.text)) {
+      add({ unit: item.unit, level: "RYZYKOWNA", reason: "cechy stosunku pracy w umowie cywilnoprawnej", basis: [KP("22", "§ 1¹"), KP("22", "§ 1²")] });
+    }
+  }
+  // Termination: only one party may terminate; in a lease of a dwelling the owner only for statutory causes.
+  const terminating = graph.nodes.filter((item) => TERMINATES.test(item.text));
+  const holders = new Set(terminating.flatMap((item) => item.bound));
+  if (terminating.length && !holders.has(BOTH) && holders.size === 1) {
+    const [holder] = [...holders];
+    const by: Partial<Record<ContractType, { level: FlagLevel; basis: FlagBasis[] }>> = {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 1")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 14")] }
+    };
+    const applies = by[kind.type];
+    if (applies) for (const item of terminating) add({ unit: item.unit, level: applies.level, reason: `prawo wypowiedzenia tylko dla jednej strony (${holder})`, basis: applies.basis });
+  }
+  if (kind.dwelling) {
+    for (const item of terminating) {
+      if (item.bound.includes(BOTH) || item.bound.some((party) => /^Wynajmując/u.test(party))) {
+        add({ unit: item.unit, level: "RYZYKOWNA", reason: "wypowiedzenie przez wynajmującego lokalu mieszkalnego poza przyczynami ustawowymi", basis: [{ act: "UOPL", article: "11", unit: "ust. 1" }] });
+      }
+    }
+  }
+  const units = (value: string) => value.split(/\s*,\s*/u).filter(Boolean);
+  for (const edge of graph.edges) {
+    if (edge.relation === "SPRZECZNOŚĆ") {
+      for (const unit of [...units(edge.from), ...units(edge.to)]) add({ unit, level: "RYZYKOWNA", reason: `sprzeczność: ${edge.from} i ${edge.to}` });
+    } else if (edge.relation === "ZNOSI PRAWO") {
+      for (const unit of units(edge.from)) add({ unit, level: "RYZYKOWNA", reason: `znosi prawo z ${edge.to}` });
+      for (const unit of units(edge.to)) add({ unit, level: "RYZYKOWNA", reason: `prawo znoszone przez ${edge.from}` });
+    } else if (edge.relation === "PODWÓJNA SANKCJA") {
+      for (const unit of [...units(edge.from), ...units(edge.to)]) add({ unit, level: "RYZYKOWNA", reason: `podwójna sankcja: ${edge.from} i ${edge.to}` });
+    } else if (edge.relation === "ASYMETRIA") {
+      for (const unit of units(edge.to)) add({ unit, level: "RYZYKOWNA", reason: `kara tylko po jednej stronie (bez sankcji: ${edge.from})` });
+    }
+  }
+  return flags;
+}
+
+/** The wording of "§ 1" or "pkt 20" of an article's text (as the ELI copy holds it), null when absent. */
+export function articleUnit(body: string, unit?: string): string | null {
+  if (!unit) {
+    const whole = body.replace(/\s+/gu, " ").replace(/^Art\.\s*[\d\s\[\]¹²³⁴⁵⁶⁷⁸⁹⁰a-z]*\.\s*/u, "").trim();
+    return whole ? (whole.length > 700 ? `${whole.slice(0, 700)}…` : whole) : null;
+  }
+  const clause = /^ust\.\s*(\d+)$/u.exec(unit);
+  if (clause) {
+    const n = Number(clause[1]);
+    const match = new RegExp(`(?:^|\\s)${n}\\.\\s(.*?)(?=\\s${n + 1}\\.\\s|$)`, "u").exec(body.replace(/\s+/gu, " "));
+    return match ? `${n}. ${match[1]!.trim()}` : null;
+  }
+  const point = /^pkt\s+(\d+)$/u.exec(unit);
+  const paragraph = /^§\s*(\d+)$/u.exec(unit);
+  const flat = body.replace(/\s+/gu, " ");
+  if (point) {
+    const n = Number(point[1]);
+    const match = new RegExp(`(?:^|[:;.]\\s)${n}\\)\\s(.*?)(?=[;.]\\s${n + 1}\\)\\s|$)`, "u").exec(flat);
+    return match ? `${n}) ${match[1]!.trim().replace(/[;.]$/u, "")}` : null;
+  }
+  if (paragraph) {
+    const n = Number(paragraph[1]);
+    const match = new RegExp(`§\\s*${n}\\.\\s(.*?)(?=\\s§\\s*${n + 1}\\.\\s|$)`, "u").exec(flat);
+    return match ? `§ ${n}. ${match[1]!.trim()}` : null;
+  }
+  return null;
+}
+
+/** For each point: the points it depends on (relations pointing to it) and those it affects. */
+export function contractDependencies(graph: Pick<ContractGraph, "nodes" | "edges">): Map<string, { dependsOn: string[]; affects: string[] }> {
+  const result = new Map(graph.nodes.map((item) => [item.unit, { dependsOn: [] as string[], affects: [] as string[] }]));
+  const units = (value: string) => value.split(/\s*,\s*/u).filter(Boolean);
+  for (const edge of graph.edges) {
+    for (const from of units(edge.from)) {
+      for (const to of units(edge.to)) {
+        if (from === to) continue;
+        const note = (other: string) => `${other} (${edge.relation.toLocaleLowerCase("pl")})`;
+        const left = result.get(from);
+        const right = result.get(to);
+        if (left && !left.affects.includes(note(to))) left.affects.push(note(to));
+        if (right && !right.dependsOn.includes(note(from))) right.dependsOn.push(note(from));
+        // A contradiction binds both ways: each depends on how the other is read.
+        if (edge.relation === "SPRZECZNOŚĆ") {
+          if (left && !left.dependsOn.includes(note(to))) left.dependsOn.push(note(to));
+          if (right && !right.affects.includes(note(from))) right.affects.push(note(from));
+        }
+      }
+    }
+  }
+  return result;
 }

@@ -100,3 +100,13 @@
   text-underline-offset: .15em;
 }
 .lx-button--link:disabled { color: var(--lx-muted); }
+
+/* Case file matrices: a row or cell whose values differ, or a flagged term of an agreement. */
+tr.matrix-row-differs > td,
+tr.matrix-row-differs > th,
+td.matrix-row-differs {
+  background: rgba(214, 140, 0, .12);
+}
+tr.matrix-row-differs > :first-child {
+  box-shadow: inset 3px 0 0 rgba(214, 140, 0, .7);
+}

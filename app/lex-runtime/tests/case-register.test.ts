@@ -219,3 +219,19 @@ describe("offenders, an officer and an unnamed offender who fled (test 2026-12-2
     expect(updateRegister(null, [letter]).participants).toEqual([]);
   });
 });
+
+describe("the parties of an agreement (test 2026-12-20, contract)", () => {
+  const lease: RegisterDocument = {
+    documentId: "doc_umowa",
+    label: "umowa",
+    chunks: [{
+      index: 1,
+      text: "UMOWA NAJMU LOKALU MIESZKALNEGO\nzawarta w Krakowie dnia 2 stycznia 2026 r. pomiędzy:\n[PII:FIRM:0001] z siedzibą w Krakowie, KRS 0000123456, NIP 6761234567, zwaną dalej „Wynajmującym”,\na [PII:PERSON:0001], zwanym dalej „Najemcą”.\n1. Wynajmujący oddaje Najemcy do używania lokal mieszkalny."
+    }]
+  };
+  it("a party defined after its registry data gets the role of its definition, and only its own", () => {
+    const roles = new Map(chunkEntries(lease, lease.chunks[0]!).participants.map((item) => [item.symbol, item.roles]));
+    expect(roles.get("[PII:FIRM:0001]")).toEqual(["wynajmujący"]);
+    expect(roles.get("[PII:PERSON:0001]")).toEqual(["najemca"]);
+  });
+});

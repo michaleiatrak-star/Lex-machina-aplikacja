@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contractGraph, contractGraphPrompt, contractUnits } from "../src/contract-graph.js";
+import { contractGraph, contractGraphPrompt, contractUnits, articleUnit, contractDependencies, contractFlags, contractKind, contractParties, contractSubject } from "../src/contract-graph.js";
 
 // The structure of the agreement of the user report (2026-11-06), without its data.
 const agreement = [
@@ -107,5 +107,51 @@ describe("an agreement contradicting itself", () => {
   it("an amount repeated, or a permission alone, is no contradiction", () => {
     const same = contractGraph(contradicting.replace("3 000 zł miesięcznie", "2 500 zł miesięcznie").replace("żadna ze stron nie może jej wypowiedzieć", "strony mogą ją przedłużyć"))!;
     expect(same.edges.filter((item) => item.relation === "SPRZECZNOŚĆ")).toEqual([]);
+  });
+});
+
+// User 2026-12-20: the marks and their basis follow the type of the agreement and of its parties.
+const draft = (title: string, first: string, second: string, points: string[]) =>
+  [title, "zawarta w Krakowie dnia 2 stycznia 2026 r. pomiędzy:", `${first},`, `a ${second}.`, ...points.map((point, index) => `${index + 1}. ${point}`)].join("\n");
+const kindOf = (text: string) => contractKind(text, contractParties(text));
+
+describe("the type and subject of an agreement", () => {
+  it("an employment contract, a B2B, a consumer and a private agreement", () => {
+    const work = draft("UMOWA O PRACĘ", "X sp. z o.o. z siedzibą w Krakowie, KRS 0000123456, zwaną dalej „Pracodawcą”", "Jan Kowalski, zwanym dalej „Pracownikiem”", ["Pracownik będzie wykonywał pracę na stanowisku księgowego."]);
+    expect(kindOf(work)).toMatchObject({ type: "PRACA", subject: "PRACA" });
+    const b2b = draft("UMOWA DOSTAWY", "Alfa sp. z o.o., NIP 1234567890, zwaną dalej „Dostawcą”", "Beta S.A., KRS 0000654321, zwaną dalej „Odbiorcą”", ["Dostawca zobowiązuje się dostarczać Odbiorcy części zamienne."]);
+    expect(kindOf(b2b)).toMatchObject({ type: "B2B", subject: "DOSTAWA" });
+    const b2c = draft("UMOWA SPRZEDAŻY", "Gamma sp. z o.o., NIP 1234567890, zwaną dalej „Sprzedawcą”", "Jan Nowak, zwanym dalej „Kupującym”", ["Sprzedawca sprzedaje Kupującemu rower."]);
+    expect(kindOf(b2c)).toMatchObject({ type: "KONSUMENCKA", subject: "SPRZEDAZ" });
+    expect(kindOf(contradicting)).toMatchObject({ type: "PRYWATNA", subject: "NAJEM", dwelling: true });
+  });
+  it("a lease of land, a consortium and a mandate", () => {
+    expect(contractSubject("UMOWA DZIERŻAWY\n1. Wydzierżawiający oddaje Dzierżawcy grunt rolny do używania i pobierania pożytków.")).toBe("DZIERZAWA");
+    expect(contractSubject("UMOWA KONSORCJUM\n1. Strony tworzą konsorcjum w celu wspólnego złożenia oferty.")).toBe("KONSORCJUM");
+    expect(contractSubject("UMOWA ZLECENIA\n1. Zleceniobiorca zobowiązuje się dokonać dla Zleceniodawcy czynności.")).toBe("ZLECENIE");
+  });
+});
+
+describe("marks of terms by the type of agreement", () => {
+  const levelOf = (text: string) => {
+    const graph = contractGraph(text)!;
+    return contractFlags(graph, graph.kind).filter((flag) => /zrzecz/u.test(flag.reason));
+  };
+  it("a waiver: void under the labour code, possibly unfair to a consumer, risky between private parties", () => {
+    const work = levelOf(draft("UMOWA O PRACĘ", "X sp. z o.o., KRS 0000123456, zwaną dalej „Pracodawcą”", "Jan Kowalski, zwanym dalej „Pracownikiem”", ["Pracownik będzie wykonywał pracę na stanowisku księgowego za wynagrodzeniem 6 000 zł miesięcznie.", "Pracownik zrzeka się wszelkich roszczeń o wynagrodzenie wobec Pracodawcy.", "Umowa wchodzi w życie z dniem podpisania."]));
+    expect(work[0]).toMatchObject({ level: "MOZLIWA_NIEWAZNA", basis: expect.arrayContaining([expect.objectContaining({ act: "KP", article: "84" })]) });
+    const consumer = levelOf(draft("UMOWA SPRZEDAŻY", "Gamma sp. z o.o., NIP 1234567890, zwaną dalej „Sprzedawcą”", "Jan Nowak, zwanym dalej „Kupującym”", ["Sprzedawca sprzedaje Kupującemu rower za cenę 2 000 zł.", "Kupujący zrzeka się wszelkich roszczeń wobec Sprzedawcy.", "Umowa wchodzi w życie z dniem podpisania."]));
+    expect(consumer[0]).toMatchObject({ level: "MOZLIWA_NIEDOZWOLONA", basis: expect.arrayContaining([expect.objectContaining({ act: "KC", article: "385¹" })]) });
+    const own = levelOf(contradicting);
+    expect(own[0]).toMatchObject({ level: "RYZYKOWNA", basis: expect.arrayContaining([expect.objectContaining({ act: "KC", article: "353¹" })]) });
+  });
+  it("the wording of a point of an article, and the dependencies of each point", () => {
+    const body = "§ 1. Postanowienia umowy zawieranej z konsumentem nie wiążą go.\n§ 2. Inne.";
+    expect(articleUnit(body, "§ 1")).toContain("nie wiążą go");
+    expect(articleUnit(body, "§ 1")).not.toContain("Inne");
+    const dependencies = contractDependencies(contractGraph(contradicting)!);
+    expect(dependencies.get("pkt 2")?.affects.join(" ")).toContain("pkt 7");
+    expect(dependencies.get("pkt 7")?.affects.join(" ")).toContain("pkt 2");
+    expect(dependencies.get("pkt 6")?.dependsOn.join(" ")).toContain("pkt 8");
   });
 });
