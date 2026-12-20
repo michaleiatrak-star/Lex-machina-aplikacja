@@ -326,3 +326,116 @@ export const LETTER_MARKUP_CONTRACT = [
   "Missing user data go into neutral square-bracket fields such as [Kwota] or [Termin zapłaty]; never [UZUPEŁNIJ].",
   "A person, firm or address of the case is written ONLY as its generation alias from the map below, with the grammatical case of this occurrence after a bar: [LMPII:D01:PERSON:0001|GEN] after \"wobec\", [LMPII:D01:ADDRESS:0001|LOC] after \"przy\" (NOM, GEN, DAT, ACC, INS, LOC, VOC). The value is inflected locally; never write the name or the address yourself."
 ].join("\n");
+
+// A stored draft's meta-sections (for the author, not the addressee): the file ends before them.
+const META_KEYWORDS = String.raw`(?:CZĘŚĆ ROBOCZA|HYBRID[- ]?VALID\w*|DANE DO UZUPEŁNIENIA|UWAGI(?: DLA [\p{L} ]+)?|CO DALEJ|RECENZJA NIEZALEŻNA|WERYFIKACJA (?:POWOŁAŃ|ŹRÓDEŁ)|NOTA(?:TKA)? DLA[\p{L} ]*)`;
+// The working part begins at a heading only (a Markdown heading, a bold line or the bare words on
+// their own line): "Uwagi strony pozwanej są chybione." in the body is text of the letter.
+const META_HEADING = new RegExp(
+  String.raw`^\s*(?:#{1,4}\s*(?:[IVX]+\.\s*)?${META_KEYWORDS}\b.*|\*\*\s*(?:[IVX]+\.\s*)?${META_KEYWORDS}\b[^*]*\*\*\s*:?\s*|(?:[IVX]+\.\s*)?${META_KEYWORDS}\s*:?\s*)$`,
+  "iu"
+);
+const PLACE_DATE = /^\S.{0,60}\bdnia\s+(?:\d{1,2}[.\s]|\[)/u;
+const ADDRESSEE = /^(?:\*\*)?(?:Sąd|Prokuratura|Komenda|Komisariat|Urząd|Naczelnik|Dyrektor|Zakład Ubezpieczeń|Prezes|Wojewódzki|Samorządowe Kolegium|Krajowa|Rzecznik|Starosta|Wójt|Burmistrz|Prezydent Miasta|Minister|Komornik)\b/u;
+const PARTY_LABEL = /^(?:\*\*)?([\p{Lu}][\p{L} ()-]{2,60}):(?:\*\*)?\s*(.*)$/u;
+const CASE_LINE = /^(?:\*\*)?(?:sygn\.\s*akt|dotyczy|dot\.|znak sprawy|nr sprawy)\b/iu;
+const CAPITAL_TITLE = /^(?:\*\*)?[\p{Lu}\d][\p{Lu}\d ,.„”"()§–-]{5,}(?:\*\*)?$/u;
+const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
+const SIGNATURE_DOTS = /^[.…_\s]{6,}$/u;
+
+/**
+ * A stored draft (Markdown, as the pipeline writes it) as the letter markup, without the model:
+ * place and date, the parties and the addressee before the title, the title, its legal basis,
+ * sections, the body as written, the signature and the attachments. Null when the draft has no
+ * recognisable title (the model's markup round handles it then). The text is never reworded.
+ */
+export function draftToLetterMarkup(draft: string): string | null {
+  if (isLetterMarkup(draft)) return draft;
+  const all = draft.replace(/\r\n?/gu, "\n").split("\n");
+  const meta = all.findIndex((line) => META_HEADING.test(line));
+  const lines = (meta >= 0 ? all.slice(0, meta) : all).map((line) => line.replace(/\s+$/u, ""));
+  while (lines.length && (!lines[lines.length - 1]!.trim() || /^(?:-{3,}|\*{3,})$/u.test(lines[lines.length - 1]!.trim()))) lines.pop();
+  const plain = (line: string) => line.replace(/^#{1,6}\s+/u, "").replace(/^\*\*(.*)\*\*$/u, "$1").trim();
+  // The title: the first level-1 heading, else the first line in capitals before any section.
+  let title = lines.findIndex((line) => /^#\s+\S/u.test(line));
+  if (title < 0) {
+    title = lines.findIndex((line) => {
+      const text = plain(line);
+      return CAPITAL_TITLE.test(line.trim()) && !SECTION_LINE.test(text) && /\p{Lu}{3,}/u.test(text) && !ADDRESSEE.test(text) && !CASE_LINE.test(text);
+    });
+  }
+  if (title < 0) return null;
+  const out: string[] = [];
+  // Header blocks (separated by blank lines) before the title.
+  const blocks: string[][] = [];
+  let current: string[] = [];
+  for (const line of lines.slice(0, title)) {
+    if (!line.trim() || /^(?:-{3,}|\*{3,})$/u.test(line.trim())) {
+      if (current.length) blocks.push(current);
+      current = [];
+    } else current.push(plain(line));
+  }
+  if (current.length) blocks.push(current);
+  let sender = false;
+  for (const block of blocks) {
+    const first = block[0]!;
+    if (PLACE_DATE.test(first) && block.length === 1) out.push(`@MIEJSCE_DATA: ${first}`);
+    else if (CASE_LINE.test(first) && block.length === 1) out.push(`@DOTYCZY: ${first.replace(/^dotyczy:?\s*/iu, "")}`);
+    else if (ADDRESSEE.test(first)) out.push("@ADRESAT:", ...block);
+    else if (PARTY_LABEL.test(first) && !/\d{2}-\d{3}/u.test(first)) {
+      const [, label, rest] = PARTY_LABEL.exec(first)!;
+      out.push(`@STRONA: ${label}:`, ...(rest ? [rest] : []), ...block.slice(1));
+    } else if (!sender && !out.some((line) => line.startsWith("@ADRESAT") || line.startsWith("@STRONA"))) {
+      out.push("@NADAWCA:", ...block);
+      sender = true;
+    } else {
+      // A block the header rules do not know: kept as body before the title would reorder the
+      // letter, so the draft goes to the model's round instead.
+      return null;
+    }
+    out.push("");
+  }
+  out.push(`@TYTUL: ${plain(lines[title]!).toLocaleUpperCase("pl-PL")}`);
+  let index = title + 1;
+  while (index < lines.length && !lines[index]!.trim()) index += 1;
+  if (index < lines.length && /^\(.*\)$/u.test(plain(lines[index]!))) {
+    out.push(`@PODSTAWA: ${plain(lines[index]!)}`);
+    index += 1;
+  }
+  // The signature: the short lines after the last paragraph, before the attachments.
+  const attachments = lines.findIndex((line, at) => at > title && /^(?:#{1,4}\s*)?(?:\*\*)?(?:[IVXL]+\.\s*)?za[łl][aą]cznik(?:i|ów)\s*:?(?:\*\*)?\s*:?$/iu.test(line.trim()));
+  const bodyEnd = attachments >= 0 ? attachments : lines.length;
+  let signatureStart = bodyEnd;
+  for (let at = bodyEnd - 1; at > index; at -= 1) {
+    const text = lines[at]!.trim();
+    if (!text) {
+      if (signatureStart < bodyEnd) break;
+      continue;
+    }
+    if (SIGNATURE_DOTS.test(text) || (text.length <= 80 && !/[.:;]$/u.test(text) && !/^(?:\d+[.)]|[-*•])\s/u.test(text) && !/^#/u.test(text) && bodyEnd - at <= 4)) signatureStart = at;
+    else break;
+  }
+  if (signatureStart < bodyEnd && signatureStart > index && lines[signatureStart - 1]!.trim()) signatureStart = bodyEnd;
+  for (const line of lines.slice(index, signatureStart)) {
+    const text = line.trim();
+    if (/^##\s+\S/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
+    else if (/^#{3,6}\s+\S/u.test(text)) out.push(`@PODSEKCJA: ${plain(text)}`);
+    else if (/^#\s+\S/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
+    else if (SECTION_LINE.test(text) && /^\*\*.*\*\*$/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
+    else if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(text)) out.push("");
+    // "* item" is a bullet in Markdown and in the markup alike; a body line as written.
+    else out.push(line.replace(/^(\s*)\*\s+(?=\S)/u, "$1- "));
+  }
+  out.push("@PODPIS:", ...lines.slice(signatureStart, bodyEnd).map((line) => line.trim()).filter((line) => line && !SIGNATURE_DOTS.test(line)));
+  if (attachments >= 0) {
+    out.push("@ZALACZNIKI:", ...lines.slice(attachments + 1).filter((line) => line.trim()));
+  }
+  const markup = out.join("\n");
+  // Every word of the letter is kept: the markup without its markers has the words of the draft
+  // before its working part, in order (formatting marks aside); else the model's round.
+  const words = (text: string) => text.replace(/^@[A-Z_]+:?/gmu, " ").replace(/[*#|>`_]+/gu, " ").replace(/^\s*[-•]\s+/gmu, " ").split(/\s+/u).filter(Boolean);
+  // The attachments heading becomes its marker (the renderer writes the heading).
+  const body = lines.filter((line) => !/^\s*(?:#{1,4}\s*)?(?:\*\*)?Załącznik(?:i)?(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu.test(line)).join("\n");
+  if (words(markup).join(" ") !== words(body).join(" ")) return null;
+  return markup;
+}

@@ -61,7 +61,8 @@ const FRAGMENT = /# TEKST PISMA DO ODWZOROWANIA — [^\n]*\n[^\n]*\n([\s\S]*?)\n
 async function generate(text: string, model: string) {
   const queries: string[] = [];
   const result = await new LegalDocumentAstGenerator({
-    execute: async (input: { query: string }) => {
+    execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
       queries.push(input.query);
       return session(FRAGMENT.exec(input.query)![1]!);
     }

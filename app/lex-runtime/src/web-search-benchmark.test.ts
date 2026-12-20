@@ -85,7 +85,7 @@ describe("SearXNG and the tested order", () => {
     configureWebSearchSettings(dir);
     setSearxngUrl("http://localhost:8888/");
     expect(webSearchSettings().searxngUrl).toBe("http://localhost:8888");
-    expect(effectiveSearchOrder()).toEqual(["searxng", "duckduckgo", "gemini"]);
+    expect(effectiveSearchOrder()).toEqual(["searxng", "duckduckgo", "gemini", "claude", "openai"]);
     saveWebSearchTest({
       testedAt: "2026-11-10T12:00:00Z",
       scores: [
@@ -135,11 +135,11 @@ describe("Firecrawl (optional, own key)", () => {
   it("seals the key (not in the settings file), reports it configured and searches with it", async () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-ws-"));
     configureWebSearchSettings(dir);
-    expect(effectiveSearchOrder()).toEqual(["duckduckgo", "gemini"]);
+    expect(effectiveSearchOrder()).toEqual(["duckduckgo", "gemini", "claude", "openai"]);
     setFirecrawlApiKey("fc-test1234567890");
     expect(fs.readFileSync(path.join(dir, "web-search.json"), "utf8")).not.toContain("fc-test1234567890");
     expect(webSearchSettings().firecrawlConfigured).toBe(true);
-    expect(effectiveSearchOrder()).toEqual(["duckduckgo", "firecrawl", "gemini"]);
+    expect(effectiveSearchOrder()).toEqual(["duckduckgo", "firecrawl", "gemini", "claude", "openai"]);
     let auth = "";
     const fakeFetch = (async (_input: string | URL, init?: RequestInit) => {
       auth = String((init?.headers as Record<string, string>).Authorization);

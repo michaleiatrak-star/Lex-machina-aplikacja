@@ -19,7 +19,7 @@ import type {
   DocumentGenerationValidationContext
 } from "./document-generation-validation.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
-import { isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError } from "./letter-markup.js";
+import { draftToLetterMarkup, isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError } from "./letter-markup.js";
 import { splitSourceText, wordCoverage } from "./long-document.js";
 import { ExportGateBlockedError } from "./document-authoring-service.js";
 import { verificationOnlyBlock } from "./document-generation-validation.js";
@@ -628,6 +628,18 @@ const REPAIRABLE_AST_ERROR = /^(?:DOCUMENT_AST_JSON_(?:MISSING|INVALID)|DOCUMENT
  * A letter or a pleading outside the process pipeline: the model writes the text in the
  * letter markup (letter-markup.ts) and the application lays it out, in the office's style.
  */
+/** The stored draft as the letter markup, when the application can make it and read it back. */
+function presetMarkup(request: LegalDocumentAstGenerationRequest): string | null {
+  const markup = draftToLetterMarkup(request.sourceText!.text.replace(CASE_FILE_MARKER, ""));
+  if (!markup) return null;
+  try {
+    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile });
+    return markup;
+  } catch {
+    return null;
+  }
+}
+
 export function letterMarkupMode(request: Pick<LegalDocumentAstGenerationRequest, "documentType" | "processRenderOnly">): boolean {
   return (request.documentType === "letter" || request.documentType === "pleading") && !request.processRenderOnly;
 }
@@ -687,9 +699,13 @@ export class LegalDocumentAstGenerator {
     validationContext:
       DocumentGenerationValidationContext;
   }> {
+    // The stored draft as the letter markup made by the application (user 2026-12-20: "docx
+    // całkiem bez modelu"): the session's gates and verification run on it with no model call; a
+    // draft whose structure is not recognised, or a session that does not pass, goes the model's way.
+    let preset = letterMarkupMode(request) && request.sourceText ? presetMarkup(request) : null;
     // A long text to render (a letter from its parts, a long pipeline draft or contract): in
     // pieces under the output limit, each checked, joined into one document.
-    if (request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
+    if (!preset && request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
       return this.generateInParts(request);
     }
     // A malformed AST (no JSON, a block shape, the wrong type) gets one repair round with the
@@ -717,8 +733,30 @@ export class LegalDocumentAstGenerator {
           ? { documentAttachments: request.attachments }
           : {}),
         ...(request.threadEvidence ? { threadEvidence: request.threadEvidence } : {}),
-        ...(request.caseSignatureSearch ? { caseSignatureSearch: request.caseSignatureSearch } : {})
+        ...(request.caseSignatureSearch ? { caseSignatureSearch: request.caseSignatureSearch } : {}),
+        ...(preset ? { presetAnswer: preset } : {})
       });
+
+      // Without the model the session could not finish (a gate that needs a correcting round, a
+      // markup the checks changed): the model's way, as before; the attempt is not counted.
+      if (preset) {
+        const usable = (result.status === "DRAFT_PRESENTABLE" && result.finalization === "PASS" && result.audit.result === "PASS" && Boolean(result.answer)) ||
+          ((warningDraftSession(result) || unverifiedOnlySession(result)) && Boolean(result.answer));
+        let parsed: ReturnType<typeof validateLegalDocumentAst> | null = null;
+        try {
+          parsed = usable ? parseValidatedAst(result.answer ?? "", request) : null;
+        } catch {
+          parsed = null;
+        }
+        if (!parsed) {
+          preset = null;
+          attempt -= 1;
+          if (request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
+            return this.generateInParts(request);
+          }
+          continue;
+        }
+      }
 
       if (
         result.status !== "DRAFT_PRESENTABLE" ||

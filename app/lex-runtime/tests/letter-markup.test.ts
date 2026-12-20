@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { validateLegalDocumentAst } from "../src/legal-document-ast.js";
 import { LegalDocumentAstGenerator } from "../src/legal-document-ast-generator.js";
 import { LocalLegalDocumentRenderer } from "../src/legal-document-renderer.js";
-import { isLetterMarkup, letterMarkupAst, markupInlines } from "../src/letter-markup.js";
+import { draftToLetterMarkup, isLetterMarkup, letterMarkupAst, markupInlines } from "../src/letter-markup.js";
 import { SESSION_EXECUTION_INTERNAL, type SessionExecutor } from "../src/session-executor.js";
 
 // A letter in the model's markup made into the document AST by the application, in the
@@ -308,5 +308,117 @@ describe("list of attachments: its own numbering from 1", () => {
   it("a sentence about attachments is not the list; points after another section keep their numbers", () => {
     expect(lists(ast("Załączniki do umowy stanowią jej integralną część.\n73. Pozwany milczał.")).at(-1)?.start).toBe(73);
     expect(lists(ast("@SEKCJA: IV. Załączniki\n1. Umowa\n@SEKCJA: V. Wnioski\n73. Wniosek")).at(-1)?.start).toBe(73);
+  });
+});
+
+// A stored draft (fictitious parties) as the chat and the pipeline write it.
+const draft = [
+  "Kraków, dnia 3 marca 2026 r.",
+  "",
+  "Jan Przykładowy",
+  "ul. Polna 1, 30-001 Kraków",
+  "",
+  "Sąd Rejonowy dla Krakowa-Śródmieścia",
+  "ul. Przy Rondzie 7, 31-547 Kraków",
+  "",
+  "Powód: Jan Przykładowy",
+  "Pozwany: Przykład Finanse S.A.",
+  "",
+  "Sygn. akt I C 100/26",
+  "",
+  "# WNIOSEK DOWODOWY",
+  "",
+  "(art. 235 § 1 k.p.c.)",
+  "",
+  "## I. Wnioski",
+  "1. dopuszczenie dowodu z dokumentu: umowy;",
+  "2. dopuszczenie dowodu z zeznań świadka.",
+  "",
+  "## II. Uzasadnienie",
+  "Dowody wykażą treść ustaleń stron.",
+  "* pierwsza okoliczność;",
+  "* druga okoliczność.",
+  "",
+  "Jan Przykładowy",
+  "",
+  "Załączniki:",
+  "1. umowa;",
+  "2. odpis pisma.",
+  "",
+  "## CZĘŚĆ ROBOCZA",
+  "Uwagi dla prawnika: nie do pisma."
+].join("\n");
+
+describe("the stored draft without the model", () => {
+  it("the draft becomes the markup, its working part cut off", () => {
+    const markup = draftToLetterMarkup(draft)!;
+    expect(markup).toContain("@MIEJSCE_DATA: Kraków, dnia 3 marca 2026 r.");
+    expect(markup).toContain("@TYTUL: WNIOSEK DOWODOWY");
+    expect(markup).toContain("@PODSTAWA: (art. 235 § 1 k.p.c.)");
+    expect(markup).toContain("@SEKCJA: I. Wnioski");
+    expect(markup).toContain("@ZALACZNIKI:");
+    expect(markup).not.toContain("CZĘŚĆ ROBOCZA");
+    expect(markup).not.toContain("Uwagi dla prawnika");
+    const ast = letterMarkupAst(markup, options);
+    const roles = ast.blocks.filter((block) => block.type === "paragraph").map((block) => (block.type === "paragraph" ? block.role : undefined));
+    expect(roles).toEqual(expect.arrayContaining(["place_date", "addressee", "party", "subject", "basis"]));
+    expect(ast.blocks.some((block) => block.type === "signature")).toBe(true);
+    expect(draftToLetterMarkup("Szanowni Państwo, piszę w sprawie.")).toBeNull();
+    // A body line that starts like a working-part heading is text of the letter, not a cut.
+    const objection = draftToLetterMarkup(draft.replace("Dowody wykażą treść ustaleń stron.", "Uwagi strony pozwanej są chybione.\nCo dalej wynika z umowy, wykażą dowody."))!;
+    expect(objection).toContain("Uwagi strony pozwanej są chybione.");
+    expect(objection).toContain("@ZALACZNIKI:");
+    expect(draftToLetterMarkup(draft.replace("## CZĘŚĆ ROBOCZA", "**UWAGI DLA PRAWNIKA**"))).not.toContain("nie do pisma");
+  });
+
+  it("the generator hands the markup to the session as its answer; a session that does not pass goes to the model", async () => {
+    const requests: Array<{ presetAnswer?: string }> = [];
+    const session = (answer: string, ok: boolean) => ({
+      sessionId: "session_test",
+      status: ok ? "DRAFT_PRESENTABLE" : "BLOCKED",
+      provider: "openai",
+      model: "test",
+      primarySkill: "pisma-procesowe-v3",
+      answer,
+      finalization: ok ? "PASS" : "BLOCK",
+      blockedReferences: [],
+      verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+      evidence: [],
+      audit: { result: ok ? "PASS" : "BLOCK", eventCount: 1, closed: true },
+      [SESSION_EXECUTION_INTERNAL]: { verificationRecords: [], auditEvents: [] }
+    });
+    const request = {
+      query: "Wygeneruj pismo.",
+      provider: "openai",
+      model: "test",
+      primarySkill: "pisma-procesowe-v3",
+      mode: "PRAWNIK",
+      documentType: "pleading",
+      styleProfile: "lex-office-tnr-v1",
+      aliases: { schemaVersion: 1, entries: [] },
+      sourceText: { label: "projekt pisma", text: draft }
+    } as never;
+    const presetOnly = new LegalDocumentAstGenerator({
+      execute: async (r: { presetAnswer?: string }) => {
+        requests.push(r);
+        return session(r.presetAnswer ?? "", true);
+      }
+    } as unknown as Pick<SessionExecutor, "execute">);
+    const result = await presetOnly.generate(request);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.presetAnswer).toContain("@TYTUL: WNIOSEK DOWODOWY");
+    expect(result.ast.blocks.some((block) => block.type === "signature")).toBe(true);
+
+    requests.length = 0;
+    const modelAnswer = "@MIEJSCE_DATA: Kraków, dnia 3 marca 2026 r.\n@TYTUL: WNIOSEK DOWODOWY\nTreść.\n@PODPIS:\nJan Przykładowy";
+    const fallback = new LegalDocumentAstGenerator({
+      execute: async (r: { presetAnswer?: string }) => {
+        requests.push(r);
+        return r.presetAnswer ? session(r.presetAnswer, false) : session(modelAnswer, true);
+      }
+    } as unknown as Pick<SessionExecutor, "execute">);
+    const second = await fallback.generate(request);
+    expect(requests.map((r) => Boolean(r.presetAnswer))).toEqual([true, false]);
+    expect(second.ast.blocks.map((block) => block.type)).toEqual(["paragraph", "heading", "paragraph", "signature"]);
   });
 });

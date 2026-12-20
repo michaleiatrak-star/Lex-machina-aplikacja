@@ -233,3 +233,43 @@ describe("Gemini + Google i Firecrawl", () => {
     expect(asked).toEqual(["api.firecrawl.dev", "html.duckduckgo.com"]);
   });
 });
+
+describe("Claude and OpenAI web search on the user's key (user 2026-12-20)", () => {
+  it("sources become hits: one per address, the citing sentence as snippet; refusals as the shared codes", async () => {
+    const { providerSourceHits, providerSearchRefusal } = await import("./web-search.js");
+    const hits = providerSourceHits(
+      [
+        { sourceType: "url", url: "https://isap.sejm.gov.pl/a", title: "ISAP" },
+        { sourceType: "url", url: "https://isap.sejm.gov.pl/a", title: "ISAP" },
+        { sourceType: "document", title: "plik" },
+        { sourceType: "url", url: "https://www.sn.pl/b" }
+      ],
+      "Tekst ustawy jest w isap.sejm.gov.pl. Uchwała jest na www.sn.pl i tam ją czytaj.",
+      5
+    );
+    expect(hits).toEqual([
+      { title: "ISAP", url: "https://isap.sejm.gov.pl/a", snippet: "Tekst ustawy jest w isap.sejm.gov.pl." },
+      { title: "www.sn.pl", url: "https://www.sn.pl/b", snippet: "Uchwała jest na www.sn.pl i tam ją czytaj." }
+    ]);
+    expect(providerSearchRefusal({ statusCode: 429 })).toBe("RATE_LIMITED");
+    expect(providerSearchRefusal({ statusCode: 401 })).toBe("KEY_REJECTED");
+    expect(providerSearchRefusal(new Error("x"))).toBe("PROVIDER_ERROR");
+  });
+
+  it("the engines are last in the order and need a key", async () => {
+    const { SEARCH_ENGINES } = await import("./web-search-settings.js");
+    expect(SEARCH_ENGINES.slice(-2)).toEqual(["claude", "openai"]);
+    const saved = { a: process.env.ANTHROPIC_API_KEY, o: process.env.OPENAI_API_KEY };
+    delete process.env.ANTHROPIC_API_KEY;
+    delete process.env.OPENAI_API_KEY;
+    try {
+      const { PublicWebSearch } = await import("./web-search.js");
+      const client = new PublicWebSearch({});
+      await expect(client.searchEngine("claude", "kodeks karny", 3)).rejects.toThrow("NOT_CONFIGURED");
+      await expect(client.searchEngine("openai", "kodeks karny", 3)).rejects.toThrow("NOT_CONFIGURED");
+    } finally {
+      if (saved.a !== undefined) process.env.ANTHROPIC_API_KEY = saved.a;
+      if (saved.o !== undefined) process.env.OPENAI_API_KEY = saved.o;
+    }
+  });
+});

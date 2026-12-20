@@ -9,6 +9,7 @@ import {
   effectiveSearchOrder,
   firecrawlApiKey,
   geminiSearchKey,
+  providerSearchKey,
   STARTPAGE_HOST,
   webSearchSettings,
   type SearchEngineName,
@@ -35,7 +36,9 @@ export type WebSearchProviderName =
   | "duckduckgo"
   | "searxng"
   | "firecrawl"
-  | "gemini";
+  | "gemini"
+  | "claude"
+  | "openai";
 
 export type WebSearchResponse = {
   provider: WebSearchProviderName;
@@ -332,6 +335,45 @@ async function readLimitedText(
 }
 
 const GEMINI_SEARCH_DEFAULT = "gemini-2.5-flash";
+// The current Claude model (claude-api skill, 2026-12-20); LEX_CLAUDE_SEARCH_MODEL changes it.
+const CLAUDE_SEARCH_DEFAULT = "claude-opus-5-5";
+// The newest OpenAI main line of the account seed (model-families.ts); LEX_OPENAI_SEARCH_MODEL changes it.
+const OPENAI_SEARCH_DEFAULT = "gpt-6.3-astra";
+
+/** The refusal of a provider search as the codes the engines share (limit, key, other HTTP). */
+export function providerSearchRefusal(error: unknown): string {
+  const status = typeof (error as { statusCode?: unknown })?.statusCode === "number" ? (error as { statusCode: number }).statusCode : null;
+  if (status === 429) return "RATE_LIMITED";
+  if (status === 401 || status === 403) return "KEY_REJECTED";
+  if (status === 402) return "CREDITS_EXHAUSTED";
+  if (status !== null) return `HTTP_${status}`;
+  return error instanceof Error && error.name === "TimeoutError" ? "TIMEOUT" : "PROVIDER_ERROR";
+}
+
+/** Sources of a provider search: one hit per address; the passage of the answer citing it, when found. */
+export function providerSourceHits(
+  sources: Array<{ sourceType?: string; url?: string; title?: string }>,
+  text: string,
+  maxResults: number
+): WebSearchHit[] {
+  const seen = new Set<string>();
+  return (Array.isArray(sources) ? sources : [])
+    .filter((source) => source.sourceType === "url" && typeof source.url === "string" && /^https?:\/\//iu.test(source.url))
+    .map((source) => {
+      const url = source.url!.trim();
+      const host = (() => {
+        try {
+          return new URL(url).hostname;
+        } catch {
+          return "";
+        }
+      })();
+      const sentence = host ? text.split(/(?<=[.!?])\s+/u).find((item) => item.includes(host)) ?? "" : "";
+      return { title: decodeEntities(source.title?.trim() || host), url, snippet: sentence.slice(0, 400) };
+    })
+    .filter((hit) => hit.title && !seen.has(hit.url) && seen.add(hit.url))
+    .slice(0, maxResults);
+}
 // Flash-Lite has its own free quota: the second try when the Flash quota is used up.
 const GEMINI_SEARCH_FALLBACK = "gemini-2.5-flash-lite";
 
@@ -418,6 +460,8 @@ export class PublicWebSearch implements WebSearchProvider {
             ? ["firecrawl"]
             : provider === "gemini"
               ? ["gemini"]
+            : provider === "claude" || provider === "openai"
+              ? [provider]
           : provider === "duckduckgo" || provider === "ddg"
             ? ["duckduckgo"]
             : provider === "startpage"
@@ -426,7 +470,7 @@ export class PublicWebSearch implements WebSearchProvider {
     // An engine read through a paid or limited API (Firecrawl, Gemini, SearXNG) that is refused for
     // its limit, credits or key falls back to reading results pages: DuckDuckGo's HTML results
     // (user, 2026-11-14).
-    const API_ENGINES: SearchEngineName[] = ["firecrawl", "gemini", "searxng"];
+    const API_ENGINES: SearchEngineName[] = ["firecrawl", "gemini", "searxng", "claude", "openai"];
     const SCRAPED: SearchEngineName[] = ["duckduckgo"];
     const apiRefused = (message: string) => /^(?:RATE_LIMITED|CREDITS_EXHAUSTED|KEY_REJECTED|NOT_CONFIGURED|QUOTA|HTTP_(?:4\d\d|5\d\d))/u.test(message);
     let verificationRequired: string | undefined;
@@ -472,6 +516,11 @@ export class PublicWebSearch implements WebSearchProvider {
       const key = await geminiSearchKey();
       if (!key) throw new Error("NOT_CONFIGURED");
       return this.searchGemini(query, maxResults, key);
+    }
+    if (engine === "claude" || engine === "openai") {
+      const key = await providerSearchKey(engine === "claude" ? "anthropic" : "openai");
+      if (!key) throw new Error("NOT_CONFIGURED");
+      return this.searchProvider(engine, query, maxResults, key);
     }
     if (engine === "firecrawl") {
       const key = this.env.FIRECRAWL_API_KEY?.trim() || (settings.firecrawlConfigured ? firecrawlApiKey() : "");
@@ -578,6 +627,47 @@ export class PublicWebSearch implements WebSearchProvider {
     if (!response.ok) throw new Error(`HTTP_${response.status}`);
     const hits = parseGeminiGrounding(JSON.parse(await readLimitedText(response)) as GeminiPayload, maxResults);
     return Promise.all(hits.map(async (hit) => ({ ...hit, url: await this.resolveRedirect(hit.url) })));
+  }
+
+  /**
+   * The provider's own web search on the user's API key (Claude: web_search server tool; OpenAI:
+   * web_search of the Responses API), through the AI SDK the providers already use. As with
+   * Gemini, the answer is not used: only the sources the search returned, as leads.
+   */
+  private async searchProvider(
+    engine: "claude" | "openai",
+    query: string,
+    maxResults: number,
+    apiKey: string
+  ): Promise<WebSearchHit[]> {
+    const { generateText } = await import("ai");
+    const prompt = `Wyszukaj w internecie strony na temat: ${query}. Podaj krótko, co zawierają.`;
+    const signal = AbortSignal.timeout(Math.max(this.timeoutMs, 60_000));
+    let result: { sources: Array<{ sourceType?: string; url?: string; title?: string }>; text: string };
+    try {
+      if (engine === "claude") {
+        const { createAnthropic } = await import("@ai-sdk/anthropic");
+        const anthropic = createAnthropic({ apiKey });
+        result = await generateText({
+          model: anthropic(this.env.LEX_CLAUDE_SEARCH_MODEL?.trim() || CLAUDE_SEARCH_DEFAULT),
+          prompt,
+          tools: { web_search: anthropic.tools.webSearch_20260209({ maxUses: 2 }) },
+          abortSignal: signal
+        }) as never;
+      } else {
+        const { createOpenAI } = await import("@ai-sdk/openai");
+        const openai = createOpenAI({ apiKey });
+        result = await generateText({
+          model: openai.responses(this.env.LEX_OPENAI_SEARCH_MODEL?.trim() || OPENAI_SEARCH_DEFAULT),
+          prompt,
+          tools: { web_search: openai.tools.webSearch({ searchContextSize: "low" }) },
+          abortSignal: signal
+        }) as never;
+      }
+    } catch (error) {
+      throw new Error(providerSearchRefusal(error));
+    }
+    return providerSourceHits(result.sources, result.text, maxResults);
   }
 
   private async discoverGeminiModel(apiKey: string): Promise<string | null> {

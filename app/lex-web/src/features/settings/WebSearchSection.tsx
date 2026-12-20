@@ -37,7 +37,9 @@ const ENGINE_LABELS: Record<SearchEngineName, string> = {
   gemini: "Gemini + Google",
   searxng: "SearXNG",
   duckduckgo: "DuckDuckGo",
-  firecrawl: "Firecrawl"
+  firecrawl: "Firecrawl",
+  claude: "Claude",
+  openai: "OpenAI"
 };
 
 function localSearxngText(result: LocalSearxngResult): string {
@@ -135,6 +137,10 @@ function errorText(code: string | undefined, engine?: SearchEngineName): string 
       return t("wyczerpany miesięczny limit planu darmowego");
     case "KEY_REJECTED":
       return t("klucz odrzucony");
+    case "PROVIDER_ERROR":
+      return t("dostawca nie wykonał wyszukiwania");
+    case "TIMEOUT":
+      return t("brak odpowiedzi w wyznaczonym czasie");
     case "LAW_SOURCE_VERIFICATION_REQUIRED:www.startpage.com":
       return t("potrzebne potwierdzenie w oknie Startpage (przycisk wyżej albo w czacie)");
     default:
@@ -309,6 +315,7 @@ export function WebSearchSection({ admin }: { admin: boolean }) {
         {open && (
           <Panel as="div" className="settings-inline-details web-search-settings">
             <small>{t("Gemini + Google: wyszukiwanie Google przez Twój klucz Google z ustawień modeli; ponad darmowy limit płatne według cennika Google.")}</small>
+            <small>{t("Claude i OpenAI: wyszukiwarka dostawcy przez Twój klucz z ustawień modeli; płatne według cennika dostawcy (opłata za wyszukiwanie i za tekst). Używane na końcu, gdy darmowe wyszukiwarki nic nie dadzą.")}</small>
 
             <label className="core-law-auto">
               <Checkbox

@@ -14,6 +14,7 @@ export type ProviderFailureCode =
   | "REASONING_UNSUPPORTED"
   | "ACCOUNT_POLICY"
   | "EXECUTION_CANCELLED"
+  | "MODEL_CALLS_DISABLED"
   | "PROVIDER_ERROR";
 
 /**
@@ -21,6 +22,12 @@ export type ProviderFailureCode =
  * carries this signal, so the turn ends at the call in progress and makes no further one.
  */
 export const executionAbort = new AsyncLocalStorage<AbortSignal>();
+
+/**
+ * Work the application does without the model (a document rendered from the stored draft): any
+ * model call made inside it fails, so a correcting round or a check cannot reach the model.
+ */
+export const modelCallsDisabled = new AsyncLocalStorage<string>();
 
 export class ProviderGatewayError extends Error {
   constructor(
@@ -87,6 +94,10 @@ export class ProviderGateway {
     const params: ProviderStreamParams = language
       ? { ...requested, systemPrompt: requested.systemPrompt ? `${requested.systemPrompt}\n\n${language}` : language }
       : { ...requested };
+    const disabled = modelCallsDisabled.getStore();
+    if (disabled) {
+      throw new ProviderGatewayError("MODEL_CALLS_DISABLED", `No model call in this work: ${disabled}.`, providerId);
+    }
     const stopped = executionAbort.getStore();
     if (stopped?.aborted) {
       throw new ProviderGatewayError("EXECUTION_CANCELLED", "The user stopped the turn.", providerId);

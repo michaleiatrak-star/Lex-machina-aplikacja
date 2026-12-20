@@ -107,7 +107,7 @@ import { BielikRoutingEvaluator, readRoutingCases, routingPackFile } from "../bi
 import { ModelAutoRouter, routingTrainingExamples } from "../model-auto-routing.js";
 import { augmentRoutingCases } from "../routing-augment.js";
 import { configureLocalOfflineMode } from "../local-offline-mode.js";
-import { configureGeminiSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
+import { configureGeminiSearchKey, configureProviderSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
 import { autostartLocalSearxng, firstRunLocalSearch, hideDockerDashboardOnStart, LOCAL_SEARXNG_URL } from "../searxng-local.js";
 import { CdpPageRenderer, configurePageRenderer } from "../browser-render.js";
 import { containerEngineDeclined, startSystemBrowser, systemBrowserWanted } from "../system-browser.js";
@@ -684,6 +684,8 @@ export async function startLocalServer(options?: {
     );
   // Internet search through Gemini with Google Search uses the Google key saved for the models.
   configureGeminiSearchKey(() => credentials.getApiKey("google"));
+  configureProviderSearchKey("anthropic", () => credentials.getApiKey("anthropic"));
+  configureProviderSearchKey("openai", () => credentials.getApiKey("openai"));
   const accountSessions =
     new AccountSessionManager();
   const providerRegistry = createLiveProviderRegistry(

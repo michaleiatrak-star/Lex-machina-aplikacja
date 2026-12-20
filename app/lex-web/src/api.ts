@@ -4475,7 +4475,7 @@ export function setLocalOffline(enabled: boolean): Promise<{ enabled: boolean }>
   return json("/api/settings/local-offline", { method: "PUT", body: JSON.stringify({ enabled }) });
 }
 
-export type SearchEngineName = "startpage" | "searxng" | "duckduckgo" | "firecrawl" | "gemini";
+export type SearchEngineName = "startpage" | "searxng" | "duckduckgo" | "firecrawl" | "gemini" | "claude" | "openai";
 
 export type SearchEngineScore = {
   engine: SearchEngineName;
