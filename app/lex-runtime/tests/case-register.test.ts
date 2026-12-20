@@ -124,10 +124,10 @@ W dniu 3 maja 2026 r. podejrzany uderzył mnie pięścią w twarz. Kolega mówi�
   it("gives the suspect's statements as explanations and the victim's as testimony", () => {
     const of = (documentId: string) => register.facts.filter((fact) => fact.documentId === documentId);
     expect(of("doc-s").length).toBeGreaterThan(0);
-    expect(of("doc-s").every((fact) => fact.kind === "WYJASNIENIA" && fact.speaker === "podejrzany")).toBe(true);
+    expect(of("doc-s").every((fact) => fact.kind === "WYJASNIENIA" && /^podejrzany \[PII:PERSON:\d{4}\]$/u.test(fact.speaker))).toBe(true);
     expect(of("doc-v").every((fact) => fact.kind === "ZEZNANIE" && fact.speaker.startsWith("pokrzywdzony"))).toBe(true);
-    expect(of("doc-v").map((fact) => fact.speaker)).toEqual(expect.arrayContaining(["pokrzywdzony (ze słyszenia)", "pokrzywdzony (nie pamięta / nie wie)"]));
-    expect(registerBlock(register, "kto zaatakował")).toContain("[wyjaśnienia — podejrzany]");
+    expect(of("doc-v").map((fact) => fact.speaker.replace(/ \[PII:PERSON:\d{4}\]/u, ""))).toEqual(expect.arrayContaining(["pokrzywdzony (ze słyszenia)", "pokrzywdzony (nie pamięta / nie wie)"]));
+    expect(registerBlock(register, "kto zaatakował")).toMatch(/\[wyjaśnienia — podejrzany \[PII:PERSON:\d{4}\]\]/u);
   });
 
   it("takes the witness role from the sentence", () => {
@@ -151,7 +151,7 @@ describe("hearing records in the register (test 2026-12-20)", () => {
   const entries = chunkEntries(victim, victim.chunks[0]!);
 
   it("keeps the account, not the caution heading", () => {
-    expect(entries.facts[0]).toMatchObject({ kind: "ZEZNANIE", speaker: "pokrzywdzony", text: expect.stringContaining("uderzył mnie pięścią w twarz") });
+    expect(entries.facts[0]).toMatchObject({ kind: "ZEZNANIE", speaker: "pokrzywdzony [PII:PERSON:0002]", text: expect.stringContaining("uderzył mnie pięścią w twarz") });
     expect(entries.facts.some((fact) => /pouczony/u.test(fact.text))).toBe(false);
   });
 
@@ -164,5 +164,28 @@ describe("hearing records in the register (test 2026-12-20)", () => {
     expect(roles.get("[PII:PERSON:0003]")).toEqual(["świadek"]);
     expect(roles.get("[PII:PERSON:0004]")).toEqual([]);
     expect(roles.get("[PII:PERSON:0002]")).toEqual(["pokrzywdzony"]);
+  });
+});
+
+describe("a hearing of several witnesses (test 2026-12-20, case 2)", () => {
+  const hearing: RegisterDocument = {
+    documentId: "doc_hearing",
+    label: "protokół rozprawy",
+    chunks: [{
+      index: 1,
+      text: "PROTOKÓŁ ROZPRAWY\nŚwiadek [PII:PERSON:0002], kierownik budowy, pouczony o odpowiedzialności karnej za fałszywe zeznania, zeznaje:\nByłem przy odbiorze 20 marca 2026 r. i pozwany nie zgłaszał żadnych uwag.\nŚwiadek [PII:PERSON:0003], pouczona o odpowiedzialności karnej za fałszywe zeznania, zeznaje:\nWidziałam pęknięcia tynków już przy odbiorze."
+    }]
+  };
+  const entries = chunkEntries(hearing, hearing.chunks[0]!);
+
+  it("gives each statement to the witness who said it", () => {
+    expect(entries.facts.map((fact) => [fact.speaker, fact.text.slice(0, 12)])).toEqual([
+      ["świadek [PII:PERSON:0002]", "Byłem przy o"],
+      ["świadek [PII:PERSON:0003]", "Widziałam pę"]
+    ]);
+  });
+
+  it("gives a site manager no second role of a manager", () => {
+    expect(entries.participants.find((item) => item.symbol === "[PII:PERSON:0002]")?.roles).toEqual(["świadek", "kierownik budowy"]);
   });
 });

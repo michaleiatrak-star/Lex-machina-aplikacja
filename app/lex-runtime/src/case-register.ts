@@ -69,7 +69,8 @@ const ROLES: Array<[RegExp, string]> = [
   [/prokurator\w*/u, "prokurator"],
   [/komornik\w*/u, "komornik"],
   [/kierowni\w* budowy/u, "kierownik budowy"],
-  [/kierowni\w*(?! budowy)/u, "kierownik"],
+  // \b first: "kierowni\w*" backtracked to "kierowni" and gave "kierownik budowy" a second role (test 2026-12-20).
+  [/kierowni\w*\b(?! budowy)/u, "kierownik"],
   [/dyrektor\w*/u, "dyrektor"],
   [/kadrow\w*/u, "pracownik kadr"],
   [/ksiegow\w*/u, "księgowy"],
@@ -203,14 +204,24 @@ export function chunkEntries(
   const facts: RegisterFact[] = [];
   const record = fold(document.label);
   const heard = heardPerson(chunk.text) ?? document.heard ?? heardPerson(document.chunks[0]?.text ?? "");
+  // A record hearing several people ("Świadek [PII:PERSON:0002], pouczony …, zeznaje:"): each
+  // statement is the last named person's, so two witnesses' contradicting words stay apart (test 2026-12-20).
+  let speaking: string | null = null;
   for (const sentence of sentences(chunk.text)) {
     const folded = fold(sentence);
+    if (CAUTION_HEAD.test(folded)) {
+      const named = [...sentence.matchAll(TOKEN)][0];
+      speaking = named ? symbolOf(named[1]!, named[2]!) : null;
+    }
     const plain = sentence.replace(/\|[A-Z]{2,4}\]/gu, "]");
     // A list of dates (the evidence of a statement of claim) is no event; one sentence, its first date.
     const dates = datesIn(sentence);
     if (!NO_EVENT.test(folded) && !DATE_LINE.test(folded) && dates.length >= 1 && dates.length <= 2) events.push({ ...source, date: dates[0]!, text: clip(plain) });
     const said = CAUTION_HEAD.test(folded) ? null : speakerOf(folded, record, heard);
-    if (said) facts.push({ ...source, kind: said.kind, speaker: said.speaker, text: clip(plain) });
+    if (said) {
+      const own = speaking && (said.kind === "ZEZNANIE" || said.kind === "WYJASNIENIA") && !said.speaker.includes(speaking);
+      facts.push({ ...source, kind: said.kind, speaker: own ? said.speaker.replace(/^(\S+)/u, `$1 ${speaking}`) : said.speaker, text: clip(plain) });
+    }
     else if (MONEY.test(sentence)) facts.push({ ...source, kind: "KWOTA", speaker: /pozew|powod/u.test(record) ? "powód (pozew)" : /odpowiedz/u.test(record) ? "pozwany (odpowiedź)" : /wyrok|postanowien|uzasadnien/u.test(record) ? "sąd" : "dokument", text: clip(plain) });
   }
   return { participants: [...participants.values()], events, facts };
