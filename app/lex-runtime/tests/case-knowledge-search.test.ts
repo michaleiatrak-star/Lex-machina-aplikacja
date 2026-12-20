@@ -246,4 +246,34 @@ describe("G39 protected case knowledge retrieval", () => {
 
     key.fill(0);
   });
+
+  it("finds a signature without a word of three letters as a phrase (X P 27/26)", async () => {
+    const chunk = (index: number, text: string) => ({ index, pageStart: 1, pageEnd: 1, text });
+    const store = {
+      listDocumentIds: async () => ["doc_0123456789abcdef01234567"],
+      loadProtected: async () => ({
+        documentId: "doc_0123456789abcdef01234567",
+        mediaType: "application/pdf" as const,
+        complete: true as const,
+        totalPages: 1, digitalPages: 1, ocrPages: 0, blankPages: 0, sourceChars: 20, pseudonymizedChars: 20,
+        chunks: [
+          chunk(1, "Sygn. akt: X P 19/26. Odpowiedź na pozew."),
+          chunk(3, "VII VII VII P 94/24 VII"),
+          chunk(4, "w sprawie VII P 94/25"),
+          chunk(2, "o sygn. akt: X\u00a0P 27/26 toczącej się przed tut. Sądem")
+        ],
+        privacy: { findings: 0, counts: {}, manualPseudonymizations: 0, keptRanges: 0, annotations: [], reversibleLocally: true as const }
+      })
+    };
+    const search = new LocalCaseKnowledgeSearch(store as never);
+    const key = randomBytes(32);
+    const hits = await search.search({ caseId: "case_0123456789abcdef0123456789abcdef", caseDataKey: key, keyVersion: 1, query: "X P 27/26" });
+    expect(hits.map((hit) => hit.chunkIndex)).toEqual([2]);
+    const vii = await search.search({ caseId: "case_0123456789abcdef0123456789abcdef", caseDataKey: key, keyVersion: 1, query: "VII P 94/25", limit: 1 });
+    expect(vii.map((hit) => hit.chunkIndex)).toEqual([4]);
+    await expect(
+      search.search({ caseId: "case_0123456789abcdef0123456789abcdef", caseDataKey: key, keyVersion: 1, query: "a b" })
+    ).rejects.toThrow("INVALID_KNOWLEDGE_QUERY");
+    key.fill(0);
+  });
 });

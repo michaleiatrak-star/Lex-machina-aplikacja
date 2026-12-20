@@ -178,8 +178,12 @@ export class LocalCaseKnowledgeSearch {
       [...new Set(
         terms(query)
       )].slice(0, 32);
+    // A signature ("X P 27/26") has no word of 3 letters: it is found as a phrase.
+    const normalizedQuery =
+      normalizedText(query).replace(/\s+/gu, " ").trim();
     if (
-      queryTerms.length === 0
+      queryTerms.length === 0 &&
+      normalizedQuery.replace(/[^\p{L}\p{N}]/gu, "").length < 4
     ) {
       throw new Error(
         "INVALID_KNOWLEDGE_QUERY"
@@ -214,8 +218,6 @@ export class LocalCaseKnowledgeSearch {
       );
     }
 
-    const normalizedQuery =
-      normalizedText(query);
     const hits:
       CaseKnowledgeHit[] = [];
     let chunkCount = 0;
@@ -257,8 +259,12 @@ export class LocalCaseKnowledgeSearch {
       ) {
         const chunkTerms =
           terms(chunk.text);
+        const phraseHit =
+          normalizedQuery.length <= 160 &&
+          normalizedText(chunk.text).replace(/\s+/gu, " ").includes(normalizedQuery);
         if (
-          chunkTerms.length === 0
+          chunkTerms.length === 0 &&
+          !phraseHit
         ) {
           continue;
         }
@@ -286,7 +292,8 @@ export class LocalCaseKnowledgeSearch {
         }
 
         if (
-          matchedTerms === 0
+          matchedTerms === 0 &&
+          !phraseHit
         ) {
           continue;
         }
@@ -294,16 +301,9 @@ export class LocalCaseKnowledgeSearch {
         score +=
           matchedTerms * 2;
 
-        if (
-          normalizedQuery.length <=
-            160 &&
-          normalizedText(
-            chunk.text
-          ).includes(
-            normalizedQuery
-          )
-        ) {
-          score += 12;
+        // The whole phrase (a signature "VII P 94/25", a name) outranks chunks matching its words.
+        if (phraseHit) {
+          score += 1000;
         }
 
         hits.push({
