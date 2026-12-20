@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Enregistrer la clé et connecter",
  "Połącz na czas sesji": "Connecter pour cette session",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "La session a expiré ou le service de l'application a redémarré. Reconnectez-vous : les données seront rechargées.",
- "Zaloguj się ponownie": "Se reconnecter"
+ "Zaloguj się ponownie": "Se reconnecter",
+ "Podpis może mieć najwyżej 1 MB.": "La signature ne peut pas dépasser 1 Mo.",
+ "Podpis musi być plikiem PNG albo JPEG.": "La signature doit être un fichier PNG ou JPEG.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Image de signature ou cachet (PNG ou JPEG, jusqu’à 1 Mo)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Insérée au-dessus de la ligne de signature dans les lettres et mises en demeure. Elle n’est pas ajoutée aux actes de procédure ni aux contrats : ceux-ci se signent à la main ou avec une signature électronique qualifiée.",
+ "Podpis dodany": "Signature ajoutée",
+ "Brak podpisu": "Aucune signature",
+ "Zmień podpis": "Changer la signature",
+ "Dodaj podpis": "Ajouter une signature",
+ "Wybierz podpis graficzny": "Choisir une image de signature",
+ "Usuń podpis": "Supprimer la signature"
 }

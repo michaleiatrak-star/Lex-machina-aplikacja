@@ -1,7 +1,7 @@
 import { enableSemanticSearch, resetSemanticIndex, semanticStatus, setSemanticScope } from "../case-law-semantic.js";
 import { bielikRoutingModel, setSkillRouter, skillRouter, skillRouterModel, SKILL_ROUTERS, validBielikRouterModel, type SkillRouter } from "../skill-routing-settings.js";
 import express from "express";
-import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender } from "../letter-sender.js";
+import { MAX_LETTER_LOGO_BYTES, readLetterSender, saveLetterLogo, saveLetterSender, saveLetterSignature } from "../letter-sender.js";
 import { buildCaseLawSource, caseLawServerDocuments, caseLawSyncStatus, resetCaseLawSource, runCaseLawSourceNow, stopCaseLawBuild } from "../case-law-sync.js";
 import { CASE_LAW_PACKAGE_FORMAT, CASE_LAW_SOURCES, CaseLawDatabase, caseLawPackageManifest, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawImportResult, type CaseLawSource } from "../case-law-db.js";
 import { createGunzip, createGzip } from "node:zlib";
@@ -1055,6 +1055,21 @@ export function registerMcpConnectorRoutes(
   app.delete("/api/letter-sender/logo", (req, res) => {
     if (!requireUser(req, res, authService)) return;
     saveLetterLogo(responseUserId(req, authService), null);
+    res.json(readLetterSender(responseUserId(req, authService)));
+  });
+  // The graphic signature or stamp above the signature line of letters: PNG or JPEG, up to 1 MB.
+  app.put("/api/letter-sender/signature", express.raw({ type: ["image/png", "image/jpeg"], limit: MAX_LETTER_LOGO_BYTES }), (req, res) => {
+    if (!requireUser(req, res, authService)) return;
+    try {
+      saveLetterSignature(responseUserId(req, authService), Buffer.isBuffer(req.body) ? req.body : null);
+      res.json(readLetterSender(responseUserId(req, authService)));
+    } catch (error) {
+      res.status(400).json({ error: error instanceof Error ? error.message : "LETTER_LOGO_INVALID" });
+    }
+  });
+  app.delete("/api/letter-sender/signature", (req, res) => {
+    if (!requireUser(req, res, authService)) return;
+    saveLetterSignature(responseUserId(req, authService), null);
     res.json(readLetterSender(responseUserId(req, authService)));
   });
   // The library is one for the whole installation: switching it and removing from it is the administrator's.

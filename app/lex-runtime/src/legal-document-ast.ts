@@ -51,6 +51,19 @@ export type LegalInlineNode =
       // A footnote at this place: its number in the text, its content at the page's foot.
       type: "footnote";
       content: LegalInlineNode[];
+    }
+  | {
+      // A proposed change shown as Word's tracked change (redline of a contract, edits to a
+      // draft): inserted or deleted words; the reader accepts or rejects it in Word.
+      type: "revision";
+      kind: "insert" | "delete";
+      content: LegalInlineNode[];
+    }
+  | {
+      // A comment in the margin on the words of content (none: at this place).
+      type: "comment";
+      content: LegalInlineNode[];
+      note: LegalInlineNode[];
     };
 
 export type LegalTableCell = {
@@ -198,6 +211,21 @@ function safeText(
   return value;
 }
 
+// Inside a footnote, comment or tracked change: a nested change reads as accepted, a nested
+// comment as its words, a nested footnote is dropped (Word cannot nest them; the file is
+// still made, not refused).
+function flattenNested(content: unknown[]): unknown[] {
+  return content.flatMap((node) => {
+    if (!node || typeof node !== "object") return [node];
+    const record = node as Record<string, unknown>;
+    const inner = Array.isArray(record.content) ? flattenNested(record.content) : [];
+    if (record.type === "revision") return record.kind === "delete" ? [] : inner;
+    if (record.type === "comment") return inner;
+    if (record.type === "footnote") return [];
+    return [node];
+  });
+}
+
 function parseInline(
   value: unknown,
   aliases:
@@ -210,14 +238,38 @@ function parseInline(
       value,
       "AST_INLINE_INVALID"
     );
+  if (record.type === "revision") {
+    // Text, references and cross-references only; never inside a footnote, comment or revision.
+    if ((record.kind !== "insert" && record.kind !== "delete") || !Array.isArray(record.content) || record.content.length === 0 || record.content.length > 200) {
+      throw new Error("AST_REVISION_INVALID");
+    }
+    return {
+      type: "revision",
+      kind: record.kind,
+      content: flattenNested(record.content).map((node) => parseInline(node, aliases, used, true))
+    };
+  }
+  if (record.type === "comment") {
+    const content = Array.isArray(record.content) ? record.content : [];
+    if (content.length > 200 || !Array.isArray(record.note) || record.note.length === 0 || record.note.length > 200) {
+      throw new Error("AST_COMMENT_INVALID");
+    }
+    return {
+      type: "comment",
+      content: flattenNested(content).map((node) => parseInline(node, aliases, used, true)),
+      note: flattenNested(record.note).map((node) => parseInline(node, aliases, used, true))
+    };
+  }
   if (record.type === "footnote") {
     // No footnote inside a footnote; its content is text, references and cross-references.
     if (inFootnote || !Array.isArray(record.content) || record.content.length === 0 || record.content.length > 200) {
       throw new Error("AST_FOOTNOTE_INVALID");
     }
+    const content = flattenNested(record.content);
+    if (!content.length) throw new Error("AST_FOOTNOTE_INVALID");
     return {
       type: "footnote",
-      content: record.content.map((node) => parseInline(node, aliases, used, true))
+      content: content.map((node) => parseInline(node, aliases, used, true))
     };
   }
   if (
@@ -774,8 +826,11 @@ export function legalDocumentPlainText(
   ast:
     LegalDocumentAst
 ): string {
-  // Footnotes: their number in the text, their content after the document (as in the file).
+  // Footnotes: their number in the text, their content after the document (as in the file);
+  // then the words a tracked change deletes and the comments, each on a line of its own.
   const notes: string[] = [];
+  const deleted: string[] = [];
+  const comments: string[] = [];
   const inlineText = (
     nodes:
       LegalInlineNode[]
@@ -785,6 +840,16 @@ export function legalDocumentPlainText(
         if (node.type === "footnote") {
           notes.push(inlineText(node.content));
           return String(notes.length);
+        }
+        if (node.type === "revision") {
+          if (node.kind === "insert") return inlineText(node.content);
+          deleted.push(inlineText(node.content));
+          return "";
+        }
+        if (node.type === "comment") {
+          const anchored = inlineText(node.content);
+          comments.push(inlineText(node.note));
+          return anchored;
         }
         return node.type ===
           "text"
@@ -885,6 +950,8 @@ export function legalDocumentPlainText(
     renderBlock(block);
   }
   output.push(...notes.map((note, index) => `${index + 1} ${note}`));
+  output.push(...deleted.map((words) => `Usunięto: ${words}`));
+  output.push(...comments.map((note) => `Komentarz: ${note}`));
   return output
     .filter(Boolean)
     .join("\n");

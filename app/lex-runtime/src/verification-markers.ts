@@ -38,9 +38,16 @@ export function containsVerificationMarker(text: string): boolean {
 function stripInline(nodes: LegalInlineNode[]): LegalInlineNode[] {
   const out: LegalInlineNode[] = [];
   for (const node of nodes) {
-    if (node.type === "footnote") {
+    if (node.type === "footnote" || node.type === "revision") {
       const content = stripInline(node.content);
       if (content.length) out.push({ ...node, content });
+      continue;
+    }
+    if (node.type === "comment") {
+      const note = stripInline(node.note);
+      const content = stripInline(node.content);
+      if (note.length) out.push({ ...node, content, note });
+      else out.push(...content);
       continue;
     }
     if (node.type !== "text") {
@@ -86,7 +93,8 @@ export function stripAstVerificationMarkers(ast: LegalDocumentAst): { ast: Legal
   const count = (nodes: LegalInlineNode[]) => {
     for (const node of nodes) {
       if (node.type === "text") removed += node.text.match(new RegExp(MARKER_SOURCE, "gu"))?.length ?? 0;
-      else if (node.type === "footnote") count(node.content);
+      else if (node.type === "footnote" || node.type === "revision") count(node.content);
+      else if (node.type === "comment") { count(node.content); count(node.note); }
     }
   };
   const visit = (block: LegalBlockNode) => {

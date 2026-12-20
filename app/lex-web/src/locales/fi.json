@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Tallenna avain ja yhdistä",
  "Połącz na czas sesji": "Yhdistä tämän istunnon ajaksi",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Istunto on vanhentunut tai sovelluspalvelu on käynnistetty uudelleen. Kirjaudu uudelleen: tiedot ladataan uudelleen.",
- "Zaloguj się ponownie": "Kirjaudu uudelleen"
+ "Zaloguj się ponownie": "Kirjaudu uudelleen",
+ "Podpis może mieć najwyżej 1 MB.": "Allekirjoitus saa olla enintään 1 Mt.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Allekirjoituksen on oltava PNG- tai JPEG-tiedosto.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Allekirjoituskuva tai leima (PNG tai JPEG, enintään 1 Mt)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Sijoitetaan allekirjoitusviivan yläpuolelle kirjeissä ja maksukehotuksissa. Sitä ei lisätä oikeudenkäyntiasiakirjoihin eikä sopimuksiin: ne allekirjoitetaan käsin tai hyväksytyllä sähköisellä allekirjoituksella.",
+ "Podpis dodany": "Allekirjoitus lisätty",
+ "Brak podpisu": "Ei allekirjoitusta",
+ "Zmień podpis": "Vaihda allekirjoitus",
+ "Dodaj podpis": "Lisää allekirjoitus",
+ "Wybierz podpis graficzny": "Valitse allekirjoituskuva",
+ "Usuń podpis": "Poista allekirjoitus"
 }

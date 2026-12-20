@@ -4477,7 +4477,7 @@ export async function importCaseLawPackage(file: File): Promise<CaseLawImportRes
 }
 
 // Papier firmowy: the sender of the user's letters (Settings), put into each letter's file.
-export type LetterSender = { name: string; address: string; contact: string; templateId: string; logo: boolean };
+export type LetterSender = { name: string; address: string; contact: string; templateId: string; logo: boolean; signature?: boolean };
 
 export function getLetterSender(): Promise<LetterSender> {
   return json("/api/letter-sender");
@@ -4487,9 +4487,18 @@ export function saveLetterSender(sender: LetterSender): Promise<LetterSender> {
   return json("/api/letter-sender", { method: "PUT", body: JSON.stringify(sender) });
 }
 
-export async function saveLetterLogo(file: File | null): Promise<LetterSender> {
-  if (!file) return json("/api/letter-sender/logo", { method: "DELETE" });
-  const response = await fetch(`${apiBase()}/api/letter-sender/logo`, {
+export function saveLetterLogo(file: File | null): Promise<LetterSender> {
+  return saveLetterImage("logo", file);
+}
+
+/** The graphic signature or stamp above the signature line of letters. */
+export function saveLetterSignature(file: File | null): Promise<LetterSender> {
+  return saveLetterImage("signature", file);
+}
+
+async function saveLetterImage(kind: "logo" | "signature", file: File | null): Promise<LetterSender> {
+  if (!file) return json(`/api/letter-sender/${kind}`, { method: "DELETE" });
+  const response = await fetch(`${apiBase()}/api/letter-sender/${kind}`, {
     method: "PUT",
     headers: { Accept: "application/json", "Content-Type": file.type === "image/png" ? "image/png" : "image/jpeg", ...authorizationHeaders() },
     body: await binaryBody(file)

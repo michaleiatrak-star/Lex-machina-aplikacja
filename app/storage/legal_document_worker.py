@@ -173,7 +173,9 @@ DOCX_ALLOWED = {
 }
 # Documents rendered before the footer existed stay valid (deanonymized and checked later).
 DOCX_REQUIRED = set(DOCX_ALLOWED)
-DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml", "word/footnotes.xml"}
+DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml", "word/footnotes.xml", "word/comments.xml"}
+# The only picture an ODT of Lex carries: the letter's signature image.
+ODT_PICTURE_RE = re.compile(r"^Pictures/lex_signature\.(png|jpeg)$")
 ODT_ALLOWED = {
     "mimetype",
     "content.xml",
@@ -226,6 +228,12 @@ def inline_text(nodes):
             parts.append(node.get("label", ""))
         elif t == "footnote":
             pass
+        elif t == "revision":
+            # The text as it reads with the change accepted.
+            if node.get("kind") == "insert":
+                parts.append(inline_text(node.get("content")))
+        elif t == "comment":
+            parts.append(inline_text(node.get("content")))
         else:
             raise ValueError("AST_INLINE_TYPE_UNSUPPORTED")
     return "".join(parts)
@@ -327,6 +335,18 @@ def with_bold(rpr):
 
 # The footnotes of the document being rendered (render_docx sets the list; ids from 1).
 DOCX_FOOTNOTES = None
+# Whether the letter's signature block shows the signature image: None (not this document),
+# False (to show), True (shown: its media part goes into the package).
+DOCX_SIGNATURE_USED = [None]
+# Its margin comments (notes, ids from 0) and its tracked changes (ids from 1000).
+DOCX_COMMENTS = None
+DOCX_REVISIONS = [0]
+# Author and date of the proposed changes and comments (the day of rendering, so two renderings
+# of a day are the same file).
+REVISION_AUTHOR = "Lex Machina"
+
+def revision_date():
+    return datetime.date.today().isoformat() + "T00:00:00Z"
 # The table of contents of the document being rendered: (level, text) of its sections.
 DOCX_TOC = None
 ODT_AST = [None]
@@ -371,6 +391,19 @@ FOOTNOTE_STYLES = ('<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name
                    '<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>'
                    '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>')
 
+COMMENT_STYLES = ('<w:style w:type="paragraph" w:styleId="CommentText"><w:name w:val="annotation text"/><w:basedOn w:val="Normal"/>'
+                  '<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>'
+                  '<w:style w:type="character" w:styleId="CommentReference"><w:name w:val="annotation reference"/><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style>')
+
+def docx_comments_xml(notes):
+    body = []
+    for cid, note in enumerate(notes):
+        body.append('<w:comment w:id="%d" w:author="%s" w:date="%s" w:initials="LM"><w:p><w:pPr><w:pStyle w:val="CommentText"/></w:pPr>'
+                    '<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:annotationRef/></w:r>%s</w:p></w:comment>'
+                    % (cid, REVISION_AUTHOR, revision_date(), docx_runs(note)))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">%s</w:comments>') % "".join(body)
+
 def docx_footnotes_xml(notes):
     body = ['<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>',
             '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>']
@@ -392,6 +425,25 @@ def docx_runs(nodes, rpr=""):
             DOCX_FOOTNOTES.append(node.get("content") or [])
             runs.append('<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="%d"/></w:r>' % len(DOCX_FOOTNOTES))
             continue
+        if t == "revision":
+            # A tracked change: inserted runs in w:ins, deleted ones in w:del with w:delText.
+            DOCX_REVISIONS[0] += 1
+            inner = docx_runs(node.get("content"), rpr)
+            tag = "w:ins" if node.get("kind") == "insert" else "w:del"
+            if tag == "w:del":
+                inner = re.sub(r"<w:t(\s[^>]*)?>", lambda m: "<w:delText%s>" % (m.group(1) or ""), inner).replace("</w:t>", "</w:delText>")
+            runs.append('<%s w:id="%d" w:author="%s" w:date="%s">%s</%s>' % (tag, 999 + DOCX_REVISIONS[0], REVISION_AUTHOR, revision_date(), inner, tag))
+            continue
+        if t == "comment":
+            # A margin comment on the words of content (word/comments.xml holds its note).
+            if DOCX_COMMENTS is None:
+                raise ValueError("AST_COMMENT_INVALID")
+            cid = len(DOCX_COMMENTS)
+            DOCX_COMMENTS.append(node.get("note") or [])
+            runs.append('<w:commentRangeStart w:id="%d"/>%s<w:commentRangeEnd w:id="%d"/>'
+                        '<w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="%d"/></w:r>'
+                        % (cid, docx_runs(node.get("content"), rpr), cid, cid))
+            continue
         text = node.get("text", "") if t == "text" else pii_ref_text(node) if t == "pii_ref" else node.get("label", "")
         node_rpr = with_emphasis(rpr, node.get("bold") is True, node.get("italic") is True) if t in ("text", "pii_ref") else rpr
         # A line break inside a text node (court address, parties) is a line break in the
@@ -404,9 +456,27 @@ def docx_runs(nodes, rpr=""):
                 runs.append(docx_text_run(line, node_rpr))
     return "".join(runs)
 
+def paragraph_revision(nodes):
+    """"insert" or "delete" when the whole paragraph is one kind of tracked change (a new clause,
+    a struck one): its paragraph mark is tracked too, so rejecting or accepting leaves no empty
+    line. None otherwise."""
+    kinds = set()
+    for node in nodes or []:
+        if node.get("type") == "text" and not (node.get("text") or "").strip():
+            continue
+        if node.get("type") != "revision":
+            return None
+        kinds.add(node.get("kind"))
+    return kinds.pop() if len(kinds) == 1 else None
+
 def docx_paragraph(nodes, style=None, extra_ppr="", rpr=""):
     style_xml = '<w:pStyle w:val="%s"/>' % style if style else ""
-    ppr = "<w:pPr>%s%s</w:pPr>" % (style_xml, extra_ppr) if style_xml or extra_ppr else ""
+    mark = ""
+    whole = paragraph_revision(nodes) if DOCX_COMMENTS is not None else None
+    if whole:
+        DOCX_REVISIONS[0] += 1
+        mark = '<w:rPr><w:%s w:id="%d" w:author="%s" w:date="%s"/></w:rPr>' % ("ins" if whole == "insert" else "del", 999 + DOCX_REVISIONS[0], REVISION_AUTHOR, revision_date())
+    ppr = "<w:pPr>%s%s%s</w:pPr>" % (style_xml, extra_ppr, mark) if style_xml or extra_ppr or mark else ""
     return "<w:p>%s%s</w:p>" % (ppr, docx_runs(nodes, rpr))
 
 AMOUNT_CELL_RE = re.compile(r"^\s*[-\u2212+]?\s*\d[\d\s\u00a0.]*(?:,\d{1,2})?\s*(?:z\u0142|PLN|EUR|USD|%)?\s*$")
@@ -454,7 +524,10 @@ LETTER_TYPES = {"pleading", "letter"}
 ROLE_LAYOUT = {"place_date": "place_date", "basis": "center", "party": "party", "addressee": "addressee", "subject": "justify"}
 
 def inline_plain(nodes):
-    return "".join(node.get("text", "") if node.get("type") == "text" else node.get("label", "") for node in nodes or [])
+    return "".join(node.get("text", "") if node.get("type") == "text"
+                   else inline_plain(node.get("content")) if (node.get("type") == "revision" and node.get("kind") == "insert") or node.get("type") == "comment"
+                   else "" if node.get("type") in ("revision", "footnote")
+                   else node.get("label", "") for node in nodes or [])
 
 def block_layout(ast):
     """Per block index: None, "right", "half" (right half of the page) or "center"."""
@@ -526,6 +599,11 @@ def docx_block(block, align=None, profile=None, lists=None, width=None):
     if t == "quote":
         return docx_paragraph(block.get("content"), "Quote")
     if t == "signature":
+        if DOCX_SIGNATURE_USED[0] is not None:
+            picture = docx_signature_picture()
+            if picture:
+                DOCX_SIGNATURE_USED[0] = True
+                return picture + docx_paragraph(block.get("content"), None, '<w:keepLines/><w:spacing w:before="0"/><w:jc w:val="right"/>')
         return docx_paragraph(block.get("content"), None, '<w:keepLines/><w:spacing w:before="480"/><w:jc w:val="right"/>')
     if t == "page_break":
         return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
@@ -664,7 +742,8 @@ FIELD_ALIASES = {
 POLISH_MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
                  "września", "października", "listopada", "grudnia"]
 SIGNATURE_RE = re.compile(r"Sygn(?:atura)?\.?\s*(?:akt)?\s*:?\s*([IVXLC]{1,6}\s+[A-Za-zĆŁŚŻŹćłśżź]{1,8}(?:\s+[A-Za-z]{1,4})?\s+\d{1,6}/\d{2,4})", re.UNICODE | re.IGNORECASE)
-T_RE = re.compile(r"(<w:t(?:\s[^>]*)?>)(.*?)(</w:t>)", re.S)
+# The text of a run, a deleted run's text included (a tracked deletion keeps its words).
+T_RE = re.compile(r"(<w:(?:t|delText)(?:\s[^>]*)?>)(.*?)(</w:(?:t|delText)>)", re.S)
 P_RE = re.compile(r"<w:p[\s>].*?</w:p>", re.S)
 
 def field_key(name):
@@ -984,6 +1063,35 @@ def image_size(data, ext):
 LOGO_MEDIA = "media/lex_t999.%s"
 LOGO_HEIGHT_EMU = 576000  # 1.6 cm
 
+# A graphic signature or stamp from Settings, above the signature line of a letter (not of a
+# pleading or a contract: those are signed by hand or with a qualified electronic signature).
+# main sets it from the request: {"data", "ext"}.
+SIGNATURE_IMAGE = [None]
+SIGNATURE_MEDIA = "media/lex_t998.%s"
+SIGNATURE_MAX_EMU = (2160000, 648000)  # 6 cm wide, 1.8 cm high at most
+SIGNATURE_TYPES = ("letter",)
+
+def signature_extent(image):
+    """(cx, cy) in EMU of the signature image, its proportions kept, or None."""
+    size = image_size(image["data"], image["ext"]) if image else None
+    if not size or not size[0] or not size[1]:
+        return None
+    scale = min(SIGNATURE_MAX_EMU[0] / size[0], SIGNATURE_MAX_EMU[1] / size[1])
+    return max(1, int(size[0] * scale)), max(1, int(size[1] * scale))
+
+def docx_signature_picture():
+    extent = signature_extent(SIGNATURE_IMAGE[0])
+    if not extent:
+        return ""
+    cx, cy = extent
+    return ('<w:p><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="360" w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:drawing>'
+            '<wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="%d" cy="%d"/><wp:docPr id="901" name="Podpis"/>'
+            '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+            '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="901" name="podpis"/><pic:cNvPicPr/></pic:nvPicPr>'
+            '<pic:blipFill><a:blip r:embed="rIdSignature"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>'
+            '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="%d" cy="%d"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic>'
+            '</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>') % (cx, cy, cx, cy)
+
 
 def sender_header(ast, extra):
     """The sender's letterhead when the firm has no template of its own (user, 2026-11-20): the
@@ -1031,13 +1139,18 @@ def sender_header(ast, extra):
 
 
 def render_docx(ast, letterhead=None, sender_extra=None):
-    global DOCX_FOOTNOTES, DOCX_TOC
+    global DOCX_FOOTNOTES, DOCX_TOC, DOCX_COMMENTS
     DOCX_FOOTNOTES = []
+    DOCX_COMMENTS = []
+    DOCX_REVISIONS[0] = 0
+    DOCX_SIGNATURE_USED[0] = False if SIGNATURE_IMAGE[0] and ast.get("documentType") in SIGNATURE_TYPES else None
     DOCX_TOC = toc_entries(ast)
     try:
         return render_docx_parts(ast, letterhead, sender_extra)
     finally:
+        DOCX_SIGNATURE_USED[0] = None
         DOCX_FOOTNOTES = None
+        DOCX_COMMENTS = None
         DOCX_TOC = None
 
 def render_docx_parts(ast, letterhead=None, sender_extra=None):
@@ -1131,7 +1244,8 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
     else:
         extra_parts = []
     document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>%s%s</w:body></w:document>') % ("".join(body), sect)
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"%s><w:body>%s%s</w:body></w:document>') % (
+            ' xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"' if DOCX_SIGNATURE_USED[0] else "", "".join(body), sect)
     settings = DOCX_SETTINGS
     if DOCX_FOOTNOTES:
         # Footnotes: their part, its relationship and content type, the separators in settings.
@@ -1139,13 +1253,25 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
         content_types = content_types.replace("</Types>", '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>', 1)
         doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>', 1)
         settings = settings.replace("<w:compat>", '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr><w:compat>', 1)
+    if DOCX_SIGNATURE_USED[0]:
+        image = SIGNATURE_IMAGE[0]
+        target = SIGNATURE_MEDIA % image["ext"]
+        extra_parts.append(("word/" + target, image["data"]))
+        doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdSignature" Type="%simage" Target="%s"/></Relationships>' % (REL_TYPE_BASE, target), 1)
+        if 'Extension="%s"' % image["ext"] not in content_types:
+            content_types = content_types.replace("<Default ", '<Default Extension="%s" ContentType="%s"/><Default ' % (image["ext"], MEDIA_CONTENT_TYPES[image["ext"]]), 1)
+    if DOCX_COMMENTS:
+        # Margin comments; their notes may carry footnote-free text and references only.
+        extra_parts.append(("word/comments.xml", docx_comments_xml(list(DOCX_COMMENTS))))
+        content_types = content_types.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>', 1)
+        doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>', 1)
     entries = [
         ("[Content_Types].xml", content_types),
         ("_rels/.rels", DOCX_ROOT_RELS),
         ("docProps/core.xml", DOCX_CORE),
         ("docProps/app.xml", DOCX_APP),
         ("word/document.xml", document),
-        ("word/styles.xml", docx_styles_for(ast.get("styleProfile")).replace("</w:styles>", FOOTNOTE_STYLES + TOC_STYLES + "</w:styles>", 1)),
+        ("word/styles.xml", docx_styles_for(ast.get("styleProfile")).replace("</w:styles>", FOOTNOTE_STYLES + TOC_STYLES + COMMENT_STYLES + "</w:styles>", 1)),
         ("word/settings.xml", settings),
         ("word/fontTable.xml", DOCX_FONT),
         ("word/numbering.xml", docx_numbering(lists, ast.get("styleProfile"))),
@@ -1160,6 +1286,36 @@ ODT_EMPHASIS = {(True, False): "T_bold", (False, True): "T_italic", (True, True)
 
 # The footnotes of the ODT being rendered (render_odt counts them; numbers from 1).
 ODT_NOTES = [0]
+# Whether the letter's signature shows the signature image (as DOCX_SIGNATURE_USED).
+ODT_SIGNATURE_USED = [None]
+# Its tracked changes (regions of text:tracked-changes) and comments (annotation names).
+ODT_CHANGES = []
+ODT_ANNOTATIONS = [0]
+
+def odt_change_info():
+    return "<office:change-info><dc:creator>%s</dc:creator><dc:date>%s</dc:date></office:change-info>" % (REVISION_AUTHOR, revision_date()[:-1])
+
+def odt_revision(node):
+    ODT_CHANGES.append(None)
+    cid = "ct%d" % len(ODT_CHANGES)
+    inner = odt_inline(node.get("content") or [])
+    if node.get("kind") == "insert":
+        # In a span: deanonymization replaces aliases in span text, not in a tail after the mark.
+        inner = "<text:span>%s</text:span>" % inner
+        ODT_CHANGES[-1] = '<text:changed-region xml:id="%s" text:id="%s"><text:insertion>%s</text:insertion></text:changed-region>' % (cid, cid, odt_change_info())
+        return '<text:change-start text:change-id="%s"/>%s<text:change-end text:change-id="%s"/>' % (cid, inner, cid)
+    ODT_CHANGES[-1] = '<text:changed-region xml:id="%s" text:id="%s"><text:deletion>%s<text:p>%s</text:p></text:deletion></text:changed-region>' % (cid, cid, odt_change_info(), inner)
+    return '<text:change text:change-id="%s"/>' % cid
+
+def odt_comment(node):
+    ODT_ANNOTATIONS[0] += 1
+    name = "an%d" % ODT_ANNOTATIONS[0]
+    anchored = odt_inline(node.get("content") or [])
+    anchored = "<text:span>%s</text:span>" % anchored if anchored else ""
+    info = "<dc:creator>%s</dc:creator><dc:date>%s</dc:date><text:p>%s</text:p>" % (REVISION_AUTHOR, revision_date()[:-1], odt_inline(node.get("note") or []))
+    if not anchored:
+        return "<office:annotation>%s</office:annotation>" % info
+    return '<office:annotation office:name="%s">%s</office:annotation>%s<office:annotation-end office:name="%s"/>' % (name, info, anchored, name)
 
 def odt_note(node):
     ODT_NOTES[0] += 1
@@ -1172,11 +1328,17 @@ def odt_inline(nodes):
     # aliases in p/h/span text, and a tail after <text:line-break/> would be left as is.
     # Emphasis (bold, italic) on text and on a person's reference, as in the DOCX; a footnote
     # at its place.
-    if any((node.get("type") in ("text", "pii_ref") and (node.get("bold") is True or node.get("italic") is True)) or node.get("type") == "footnote" for node in nodes or []):
+    if any((node.get("type") in ("text", "pii_ref") and (node.get("bold") is True or node.get("italic") is True)) or node.get("type") in ("footnote", "revision", "comment") for node in nodes or []):
         parts = []
         for node in nodes or []:
             if node.get("type") == "footnote":
                 parts.append(odt_note(node))
+                continue
+            if node.get("type") == "revision":
+                parts.append(odt_revision(node))
+                continue
+            if node.get("type") == "comment":
+                parts.append(odt_comment(node))
                 continue
             name = ODT_EMPHASIS.get((node.get("bold") is True, node.get("italic") is True)) if node.get("type") in ("text", "pii_ref") else None
             style = ' text:style-name="%s"' % name if name else ""
@@ -1211,7 +1373,15 @@ def odt_block(block, align=None):
     if t == "quote":
         return '<text:p text:style-name="Quote">%s</text:p>' % odt_inline(block.get("content"))
     if t == "signature":
-        return '<text:p text:style-name="Signature">%s</text:p>' % odt_inline(block.get("content"))
+        picture = ""
+        if ODT_SIGNATURE_USED[0] is not None:
+            extent = signature_extent(SIGNATURE_IMAGE[0])
+            if extent:
+                ODT_SIGNATURE_USED[0] = True
+                picture = ('<text:p text:style-name="P_right"><draw:frame draw:name="Podpis" text:anchor-type="as-char" svg:width="%.2fcm" svg:height="%.2fcm">'
+                           '<draw:image xlink:href="Pictures/lex_signature.%s" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></text:p>'
+                           % (extent[0] / 360000, extent[1] / 360000, SIGNATURE_IMAGE[0]["ext"]))
+        return picture + '<text:p text:style-name="Signature">%s</text:p>' % odt_inline(block.get("content"))
     if t == "page_break":
         return '<text:p text:style-name="PageBreak"/>'
     if t == "toc":
@@ -1261,6 +1431,9 @@ def odt_block(block, align=None):
 
 def render_odt(ast):
     ODT_NOTES[0] = 0
+    ODT_ANNOTATIONS[0] = 0
+    del ODT_CHANGES[:]
+    ODT_SIGNATURE_USED[0] = False if SIGNATURE_IMAGE[0] and ast.get("documentType") in SIGNATURE_TYPES else None
     ODT_AST[0] = ast
     body = []
     if ast.get("title"):
@@ -1268,7 +1441,8 @@ def render_odt(ast):
     layout = block_layout(ast)
     body.extend(odt_block(block, layout.get(index)) for index, block in enumerate(ast.get("blocks") or []))
     content = """<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style><style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % "".join(body)
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style><style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % (
+        ('<text:tracked-changes text:track-changes="false">%s</text:tracked-changes>' % "".join(ODT_CHANGES) if ODT_CHANGES else "") + "".join(body))
     entries = [
         ("mimetype", ODT_MIMETYPE),
         ("content.xml", content.encode("utf-8")),
@@ -1277,6 +1451,12 @@ def render_odt(ast):
         ("settings.xml", ODT_SETTINGS.encode("utf-8")),
         ("META-INF/manifest.xml", ODT_MANIFEST.encode("utf-8")),
     ]
+    if ODT_SIGNATURE_USED[0]:
+        image = SIGNATURE_IMAGE[0]
+        name = "Pictures/lex_signature.%s" % image["ext"]
+        entries[-1] = ("META-INF/manifest.xml", ODT_MANIFEST.replace("</manifest:manifest>", '<manifest:file-entry manifest:full-path="%s" manifest:media-type="%s"/>\n</manifest:manifest>' % (name, MEDIA_CONTENT_TYPES[image["ext"]])).encode("utf-8"))
+        entries.append((name, image["data"]))
+    ODT_SIGNATURE_USED[0] = None
     return zip_bytes(entries, stored_first="mimetype")
 
 def read_zip(data, allowed, required):
@@ -1368,6 +1548,7 @@ def extract_docx_text(entries):
     w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     label = list_labels(entries)
     out = []
+    deleted = []
     for node in root.iter():
         if node.tag == w + "p":
             mark = label(node)
@@ -1377,6 +1558,8 @@ def extract_docx_text(entries):
             out.append(node.text or "")
         elif node.tag == w + "footnoteReference":
             out.append(node.attrib.get(w + "id", ""))
+        elif node.tag == w + "del":
+            deleted.append("".join(t.text or "" for t in node.iter(w + "delText")))
     # The footnotes after the body, each with its number (as legalDocumentPlainText).
     if "word/footnotes.xml" in entries:
         notes = ET.fromstring(entries["word/footnotes.xml"])
@@ -1385,6 +1568,11 @@ def extract_docx_text(entries):
             if not number.isdigit() or number == "0":
                 continue
             out.append(number + " " + "".join(t.text or "" for t in note.iter(w + "t")).strip())
+    # Then the words tracked changes delete and the comments (as legalDocumentPlainText).
+    out.extend("Usunięto: " + words for words in deleted)
+    if "word/comments.xml" in entries:
+        for comment in ET.fromstring(entries["word/comments.xml"]).findall(w + "comment"):
+            out.append("Komentarz: " + "".join(t.text or "" for t in comment.iter(w + "t")))
     return "\n".join(out).replace(NBSP, " ")
 
 def extract_odt_text(entries):
@@ -1394,7 +1582,11 @@ def extract_odt_text(entries):
     breaks = {"{%s}line-break" % text_ns, "{%s}tab" % text_ns, "{%s}s" % text_ns}
     note_tag = "{%s}note" % text_ns
     citation_tag = "{%s}note-citation" % text_ns
-    in_notes = {id(p) for note in root.iter(note_tag) for p in note.iter() if p.tag in tags}
+    office_ns = "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    annotation_tag = "{%s}annotation" % office_ns
+    changes_tag = "{%s}tracked-changes" % text_ns
+    # Paragraphs of footnotes, comments and deleted text are not the body's.
+    in_notes = {id(p) for outer in (note_tag, annotation_tag, changes_tag) for note in root.iter(outer) for p in note.iter() if p.tag in tags}
     def text_of(node):
         parts = [node.text or ""]
         for child in node:
@@ -1402,6 +1594,8 @@ def extract_odt_text(entries):
                 # A footnote: its number in the text, its content after the document.
                 citation = child.find(citation_tag)
                 parts.append(citation.text if citation is not None and citation.text else "")
+            elif child.tag == annotation_tag:
+                pass
             else:
                 parts.append(" " if child.tag in breaks else text_of(child))
             parts.append(child.tail or "")
@@ -1411,6 +1605,10 @@ def extract_odt_text(entries):
         citation = note.find(citation_tag)
         body = " ".join(text_of(p) for p in note.iter() if p.tag in tags)
         out.append(((citation.text or "") if citation is not None else "") + " " + body.strip())
+    for deletion in root.iter("{%s}deletion" % text_ns):
+        out.append("Usunięto: " + " ".join(text_of(p) for p in deletion.iter() if p.tag in tags))
+    for annotation in root.iter(annotation_tag):
+        out.append("Komentarz: " + " ".join(text_of(p) for p in annotation.iter() if p.tag in tags))
     return "\n".join(out).replace(NBSP, " ")
 
 def validate_docx(data):
@@ -1423,7 +1621,7 @@ def validate_docx(data):
     return names, entries, text
 
 def validate_odt(data):
-    names, entries = read_zip(data, ODT_ALLOWED, ODT_ALLOWED)
+    names, entries = read_zip(data, lambda name: name in ODT_ALLOWED or ODT_PICTURE_RE.match(name) is not None, ODT_ALLOWED)
     if names[0] != "mimetype" or entries["mimetype"] != ODT_MIMETYPE:
         raise ValueError("ODT_MIMETYPE_INVALID")
     for name, raw in entries.items():
@@ -1511,7 +1709,7 @@ def extract_style_profile(fmt, data):
         "safe": True
     }
 
-DOCX_TEXT_PART_RE = re.compile(r"^word/(?:document|header\d+|footer\d+|footnotes|endnotes)\.xml$")
+DOCX_TEXT_PART_RE = re.compile(r"^word/(?:document|header\d+|footer\d+|footnotes|endnotes|comments)\.xml$")
 
 def deanonymize_docx(data, replacements):
     """Aliases replaced in the w:t text of the document, its headers and footers. The XML is
@@ -1579,6 +1777,11 @@ def main():
             logo = base64.b64decode(request["logoBase64"], validate=True)
             if len(logo) <= 1024 * 1024:
                 extra["logo"] = {"data": logo, "ext": request["logoType"]}
+        SIGNATURE_IMAGE[0] = None
+        if request.get("signatureBase64") and request.get("signatureType") in ("png", "jpeg"):
+            image = base64.b64decode(request["signatureBase64"], validate=True)
+            if len(image) <= 1024 * 1024 and image_size(image, request["signatureType"]):
+                SIGNATURE_IMAGE[0] = {"data": image, "ext": request["signatureType"]}
         if template:
             # The firm's template: its letterhead goes into the file; a template whose parts
             # cannot be copied safely is reported, and the document keeps Lex's own layout.

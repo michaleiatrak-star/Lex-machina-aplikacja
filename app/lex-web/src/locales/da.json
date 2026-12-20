@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Gem nøglen og forbind",
  "Połącz na czas sesji": "Forbind for denne session",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Sessionen er udløbet, eller programtjenesten er genstartet. Log ind igen: dataene indlæses på ny.",
- "Zaloguj się ponownie": "Log ind igen"
+ "Zaloguj się ponownie": "Log ind igen",
+ "Podpis może mieć najwyżej 1 MB.": "Underskriften må højst fylde 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Underskriften skal være en PNG- eller JPEG-fil.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Billede af underskrift eller stempel (PNG eller JPEG, op til 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Indsættes over underskriftslinjen i breve og betalingspåkrav. Det tilføjes ikke processkrifter eller kontrakter: de underskrives i hånden eller med en kvalificeret elektronisk signatur.",
+ "Podpis dodany": "Underskrift tilføjet",
+ "Brak podpisu": "Ingen underskrift",
+ "Zmień podpis": "Skift underskrift",
+ "Dodaj podpis": "Tilføj underskrift",
+ "Wybierz podpis graficzny": "Vælg billede af underskrift",
+ "Usuń podpis": "Fjern underskrift"
 }

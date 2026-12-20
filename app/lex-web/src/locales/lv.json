@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Saglabāt atslēgu un savienot",
  "Połącz na czas sesji": "Savienot šai sesijai",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Sesija ir beigusies vai lietotnes pakalpojums tika restartēts. Piesakieties vēlreiz: dati tiks ielādēti no jauna.",
- "Zaloguj się ponownie": "Pieteikties vēlreiz"
+ "Zaloguj się ponownie": "Pieteikties vēlreiz",
+ "Podpis może mieć najwyżej 1 MB.": "Paraksts var būt ne lielāks par 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Parakstam jābūt PNG vai JPEG failam.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Paraksta attēls vai zīmogs (PNG vai JPEG, līdz 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Tiek ievietots virs paraksta līnijas vēstulēs un maksājuma pieprasījumos. Tas netiek pievienots procesuālajiem dokumentiem un līgumiem: tos paraksta ar roku vai ar kvalificētu elektronisko parakstu.",
+ "Podpis dodany": "Paraksts pievienots",
+ "Brak podpisu": "Nav paraksta",
+ "Zmień podpis": "Mainīt parakstu",
+ "Dodaj podpis": "Pievienot parakstu",
+ "Wybierz podpis graficzny": "Izvēlēties paraksta attēlu",
+ "Usuń podpis": "Noņemt parakstu"
 }

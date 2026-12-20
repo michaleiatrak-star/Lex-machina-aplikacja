@@ -67,7 +67,13 @@ function letterheadReport(value: unknown): LetterheadReport | undefined {
   return { applied: false, reason: typeof raw.reason === "string" ? raw.reason.slice(0, 120) : "TEMPLATE_NOT_APPLIED" };
 }
 
-export type DocumentLetterhead = { sender?: { name: string; address: string; contact: string }; caseSignature?: string; logo?: { data: Uint8Array; type: "png" | "jpeg" } };
+export type DocumentLetterhead = {
+  sender?: { name: string; address: string; contact: string };
+  caseSignature?: string;
+  logo?: { data: Uint8Array; type: "png" | "jpeg" };
+  // A graphic signature or stamp, above the signature line of a letter.
+  signatureImage?: { data: Uint8Array; type: "png" | "jpeg" };
+};
 
 export class LocalLegalDocumentRenderer {
   private readonly python:
@@ -117,7 +123,8 @@ export class LocalLegalDocumentRenderer {
       ...(template ? { templateBase64: Buffer.from(template).toString("base64") } : {}),
       ...(letterhead?.sender?.name ? { sender: letterhead.sender } : {}),
       ...(letterhead?.caseSignature ? { caseSignature: letterhead.caseSignature } : {}),
-      ...(letterhead?.logo ? { logoBase64: Buffer.from(letterhead.logo.data).toString("base64"), logoType: letterhead.logo.type } : {})
+      ...(letterhead?.logo ? { logoBase64: Buffer.from(letterhead.logo.data).toString("base64"), logoType: letterhead.logo.type } : {}),
+      ...(letterhead?.signatureImage ? { signatureBase64: Buffer.from(letterhead.signatureImage.data).toString("base64"), signatureType: letterhead.signatureImage.type } : {})
     });
   }
 

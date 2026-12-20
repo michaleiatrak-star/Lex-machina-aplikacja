@@ -4024,5 +4024,15 @@
  "Zapisz klucz i połącz": "Save key and connect",
  "Połącz na czas sesji": "Connect for this session",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "The session has expired or the application service was restarted. Sign in again: the data will be loaded anew.",
- "Zaloguj się ponownie": "Sign in again"
+ "Zaloguj się ponownie": "Sign in again",
+ "Podpis może mieć najwyżej 1 MB.": "The signature can be at most 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "The signature must be a PNG or JPEG file.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Signature image or stamp (PNG or JPEG, up to 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Placed above the signature line in letters and demands for payment. It is not added to court pleadings or contracts: those are signed by hand or with a qualified electronic signature.",
+ "Podpis dodany": "Signature added",
+ "Brak podpisu": "No signature",
+ "Zmień podpis": "Change signature",
+ "Dodaj podpis": "Add signature",
+ "Wybierz podpis graficzny": "Choose a signature image",
+ "Usuń podpis": "Remove signature"
 }

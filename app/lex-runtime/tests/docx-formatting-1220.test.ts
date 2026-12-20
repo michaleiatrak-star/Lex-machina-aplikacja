@@ -366,3 +366,125 @@ describe("fields to fill in", () => {
     expect(warning).not.toMatch(/\[(?:VER|NIEWERYFIKOWANE)/u);
   });
 });
+
+describe("tracked changes and comments", () => {
+  const body = [
+    "Kara umowna wynosi {~~10%~>5%~~} wynagrodzenia{++ netto++}.",
+    "Strony wyłączają {--odpowiedzialność za utracone korzyści oraz--} odsetki.",
+    "{==Wykonawca [LMPII:D01:PERSON:0001|NOM]==}{>>Sprawdzić *pełnomocnictwo* i KRS.<<} podpisze aneks.{>>Uzgodnić termin.<<}"
+  ];
+  const ast = validateLegalDocumentAst(letterMarkupAst(letter(body), options), aliases).ast;
+
+  it("the markup gives revision and comment nodes; the plain text reads as accepted, then deletions and comments", async () => {
+    const { legalDocumentPlainText } = await import("../src/legal-document-ast.js");
+    const text = legalDocumentPlainText(ast);
+    expect(text).toContain("Kara umowna wynosi 5% wynagrodzenia netto.");
+    expect(text).toContain("Strony wyłączają  odsetki.");
+    expect(text).toMatch(/\nUsunięto: 10%\nUsunięto: odpowiedzialność za utracone korzyści oraz\nKomentarz: Sprawdzić pełnomocnictwo i KRS\.\nKomentarz: Uzgodnić termin\.$/u);
+    const { acceptCriticMarkup } = await import("../src/letter-markup.js");
+    expect(acceptCriticMarkup(body[0]!)).toBe("Kara umowna wynosi 5% wynagrodzenia netto.");
+  });
+
+  it("docx: w:ins and w:del with author and date, comments in word/comments.xml, valid package", async () => {
+    const rendered = await renderer.render("docx", ast);
+    const xml = unzip(rendered.data, "word/document.xml");
+    expect(xml).toMatch(/<w:del w:id="1000" w:author="Lex Machina" w:date="\d{4}-\d\d-\d\dT00:00:00Z"><w:r><w:delText>10%<\/w:delText><\/w:r><\/w:del><w:ins w:id="1001" [^>]*><w:r><w:t>5%<\/w:t><\/w:r><\/w:ins>/u);
+    expect(xml).toMatch(/<w:ins w:id="1002" [^>]*><w:r><w:t xml:space="preserve"> netto<\/w:t><\/w:r><\/w:ins>/u);
+    expect(xml).toMatch(/<w:commentRangeStart w:id="0"\/>.*?\[LMPII:D01:PERSON:0001\|NOM\].*?<w:commentRangeEnd w:id="0"\/><w:r><w:rPr><w:rStyle w:val="CommentReference"\/><\/w:rPr><w:commentReference w:id="0"\/><\/w:r>/u);
+    const comments = unzip(rendered.data, "word/comments.xml");
+    expect(comments).toMatch(/<w:comment w:id="0" w:author="Lex Machina" w:date="[^"]+" w:initials="LM">.*<w:annotationRef\/>.*Sprawdzić.*<w:i\/>.*pełnomocnictwo/u);
+    expect(comments).toContain('<w:comment w:id="1"');
+    expect(unzip(rendered.data, "[Content_Types].xml")).toContain('PartName="/word/comments.xml"');
+    expect(unzip(rendered.data, "word/_rels/document.xml.rels")).toContain('Target="comments.xml"');
+    const checked = await renderer.validate("docx", rendered.data);
+    expect(checked.text.replace(/\s+/g, " ").trim()).toBe(rendered.text.replace(/\s+/g, " ").trim());
+    expect(checked.text).toMatch(/Usunięto: 10%\nUsunięto: odpowiedzialność za utracone korzyści oraz\nKomentarz: Sprawdzić pełnomocnictwo i KRS\.\nKomentarz: Uzgodnić termin\.$/u);
+  });
+
+  it("docx: aliases are restored in deleted text and in comments", async () => {
+    const withAlias = validateLegalDocumentAst(letterMarkupAst(letter(["Pełnomocnik {--[LMPII:D01:PERSON:0001|NOM]--} wnosi.{>>Czy [LMPII:D01:PERSON:0001|NOM] podpisał?<<}"]), options), aliases).ast;
+    const rendered = await renderer.render("docx", withAlias);
+    const final = await renderer.deanonymize("docx", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Jan Testowy"]]));
+    expect(unzip(final.data, "word/document.xml")).toMatch(/<w:delText>Jan Testowy<\/w:delText>/u);
+    expect(unzip(final.data, "word/comments.xml")).toContain("Jan Testowy");
+    expect(final.text).not.toContain("LMPII");
+  });
+
+  it("odt: tracked changes and annotations; the text the same as the docx's", async () => {
+    const rendered = await renderer.render("odt", ast);
+    const xml = unzip(rendered.data, "content.xml");
+    expect(xml).toMatch(/<text:tracked-changes text:track-changes="false"><text:changed-region xml:id="ct1" text:id="ct1"><text:deletion><office:change-info><dc:creator>Lex Machina<\/dc:creator><dc:date>[^<]+<\/dc:date><\/office:change-info><text:p>10%<\/text:p><\/text:deletion><\/text:changed-region>/u);
+    expect(xml).toContain('<text:change text:change-id="ct1"/><text:change-start text:change-id="ct2"/><text:span>5%</text:span><text:change-end text:change-id="ct2"/>');
+    expect(xml).toMatch(/<office:annotation office:name="an1"><dc:creator>Lex Machina<\/dc:creator>.*?<\/office:annotation>.*?<office:annotation-end office:name="an1"\/>/u);
+    const docx = await renderer.render("docx", ast);
+    // The DOCX text joins runs with line breaks; the words are the same.
+    const flat = (value: string) => value.replace(/\s+/g, "");
+    expect(flat(rendered.text)).toBe(flat(docx.text));
+    const final = await renderer.deanonymize("odt", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Jan Testowy"]]));
+    expect(final.text).toContain("Jan Testowy");
+  });
+
+  it("docx: a whole new or struck paragraph has its paragraph mark tracked too", async () => {
+    const whole = validateLegalDocumentAst(letterMarkupAst(letter(["Pierwszy ustęp.", "{++2. Nowy ustęp dodany w całości.++}", "{--3. Ustęp do skreślenia.--}"]), options), aliases).ast;
+    const xml = unzip((await renderer.render("docx", whole)).data, "word/document.xml");
+    expect(xml).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPr><w:ins w:id="\d+" w:author="Lex Machina" w:date="[^"]+"\/><\/w:rPr><\/w:pPr><w:ins /u);
+    expect(xml).toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPr><w:del w:id="\d+" w:author="Lex Machina" w:date="[^"]+"\/><\/w:rPr><\/w:pPr><w:del /u);
+    expect(xml).not.toMatch(/<w:pPr>(?:(?!<\/w:pPr>).)*<w:rPr><w:(?:ins|del) [^>]*\/><\/w:rPr><\/w:pPr><w:r><w:t>Pierwszy/u);
+  });
+
+  it("the file check reads the draft's edits as accepted", async () => {
+    const { astLines, compareFileWithDraft, draftLines } = await import("../src/file-consistency.js");
+    const draft = letter(["Kwota {~~10 000 zł~>12 000 zł~~} płatna do 31 marca 2026 r.{>>Termin z aneksu z 1 lutego 2026 r.<<}"]);
+    const fileAst = validateLegalDocumentAst(letterMarkupAst(draft, options), aliases).ast;
+    expect(compareFileWithDraft(draftLines(draft), astLines(fileAst))).toEqual([]);
+  });
+});
+
+describe("graphic signature or stamp", () => {
+  // A 4x1 PNG: the picture keeps its proportions within 6 x 1.8 cm.
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAADklEQVR4nGNgYGD4j4wBG/UD/YCh7aAAAAAASUVORK5CYII=", "base64");
+  const signatureImage = { data: png, type: "png" as const };
+  const make = (documentType: "letter" | "pleading") =>
+    validateLegalDocumentAst(letterMarkupAst(letter(["Treść pisma."]), { ...options, documentType }), aliases).ast;
+
+  it("docx: a letter shows the image above the signature line; the package is valid", async () => {
+    const rendered = await renderer.render("docx", make("letter"), undefined, { signatureImage });
+    const xml = unzip(rendered.data, "word/document.xml");
+    expect(xml).toMatch(/<wp:extent cx="2160000" cy="540000"\/><wp:docPr id="901" name="Podpis"\/>.*<a:blip r:embed="rIdSignature"\/>.*<\/w:drawing><\/w:r><\/w:p><w:p><w:pPr><w:keepLines\/><w:spacing w:before="0"\/><w:jc w:val="right"\/><\/w:pPr>/u);
+    expect(unzip(rendered.data, "word/_rels/document.xml.rels")).toContain('Id="rIdSignature" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/lex_t998.png"');
+    expect(unzip(rendered.data, "[Content_Types].xml")).toContain('<Default Extension="png" ContentType="image/png"/>');
+    const checked = await renderer.validate("docx", rendered.data);
+    expect(checked.text).toContain("Jan Nowak");
+    const final = await renderer.deanonymize("docx", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Jan Testowy"]]));
+    expect(final.text).toContain("Jan Testowy");
+  });
+
+  it("a pleading keeps the signature line only (signed by hand or electronically)", async () => {
+    const rendered = await renderer.render("docx", make("pleading"), undefined, { signatureImage });
+    expect(unzip(rendered.data, "word/document.xml")).not.toContain("rIdSignature");
+    const odt = await renderer.render("odt", make("pleading"), undefined, { signatureImage });
+    expect(unzip(odt.data, "content.xml")).not.toContain("draw:frame");
+  });
+
+  it("odt: a letter shows the image in a frame; the picture is in the package and its manifest", async () => {
+    const rendered = await renderer.render("odt", make("letter"), undefined, { signatureImage });
+    expect(unzip(rendered.data, "content.xml")).toContain('<draw:frame draw:name="Podpis" text:anchor-type="as-char" svg:width="6.00cm" svg:height="1.50cm"><draw:image xlink:href="Pictures/lex_signature.png"');
+    expect(unzip(rendered.data, "META-INF/manifest.xml")).toContain('manifest:full-path="Pictures/lex_signature.png" manifest:media-type="image/png"');
+    const final = await renderer.deanonymize("odt", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Jan Testowy"]]));
+    expect(final.text).toContain("Jan Testowy");
+  });
+});
+
+describe("nesting the file cannot show", () => {
+  it("an edit or a comment inside a footnote reads as accepted text; the file is made", async () => {
+    const ast = validateLegalDocumentAst(
+      letterMarkupAst(letter(["Teza[^1] pisma.", "[^1]: Wyrok SN {--z 2023 r.--}{++z 2024 r.++}{>>sprawdzić<<}."]), options),
+      aliases
+    ).ast;
+    const { legalDocumentPlainText } = await import("../src/legal-document-ast.js");
+    expect(legalDocumentPlainText(ast)).toMatch(/\n1 Wyrok SN z 2024 r\.\.?$/u);
+    const rendered = await renderer.render("docx", ast);
+    expect(unzip(rendered.data, "word/footnotes.xml")).toMatch(/z\u00a02024\u00a0r\./u);
+    expect(unzip(rendered.data, "word/footnotes.xml")).not.toContain("2023");
+  });
+});

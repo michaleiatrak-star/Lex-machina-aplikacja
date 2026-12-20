@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Guardar la clave y conectar",
  "Połącz na czas sesji": "Conectar para esta sesión",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "La sesión ha caducado o el servicio de la aplicación se ha reiniciado. Inicie sesión de nuevo: los datos se cargarán de nuevo.",
- "Zaloguj się ponownie": "Iniciar sesión de nuevo"
+ "Zaloguj się ponownie": "Iniciar sesión de nuevo",
+ "Podpis może mieć najwyżej 1 MB.": "La firma puede ocupar como máximo 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "La firma debe ser un archivo PNG o JPEG.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Imagen de firma o sello (PNG o JPEG, hasta 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Se coloca sobre la línea de firma en cartas y requerimientos de pago. No se añade a escritos procesales ni a contratos: estos se firman a mano o con firma electrónica cualificada.",
+ "Podpis dodany": "Firma añadida",
+ "Brak podpisu": "Sin firma",
+ "Zmień podpis": "Cambiar firma",
+ "Dodaj podpis": "Añadir firma",
+ "Wybierz podpis graficzny": "Elegir imagen de firma",
+ "Usuń podpis": "Eliminar firma"
 }

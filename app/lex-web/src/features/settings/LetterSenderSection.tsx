@@ -2,7 +2,7 @@ import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { TextArea, TextInput, Button, NativeInput } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { ApiError, getLetterSender, listSharedTemplates, saveLetterLogo, saveLetterSender, type LetterSender, type SharedTemplateManifest } from "../../api.js";
+import { ApiError, getLetterSender, listSharedTemplates, saveLetterLogo, saveLetterSender, saveLetterSignature, type LetterSender, type SharedTemplateManifest } from "../../api.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
 /**
@@ -18,6 +18,7 @@ export function LetterSenderSection() {
   const [error, setError] = useState("");
   const headingId = useId();
   const logoInput = useRef<HTMLInputElement>(null);
+  const signatureInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void getLetterSender()
@@ -41,6 +42,18 @@ export function LetterSenderSection() {
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : String(caught);
       setError(code === "LETTER_LOGO_TOO_LARGE" ? t("Logo może mieć najwyżej 1 MB.") : code === "LETTER_LOGO_TYPE_UNSUPPORTED" ? t("Logo musi być plikiem PNG albo JPEG.") : code);
+    }
+  }
+
+  async function changeSignature(file: File | null): Promise<void> {
+    setError("");
+    try {
+      const value = await saveLetterSignature(file);
+      setSender((current) => ({ ...current, signature: Boolean(value.signature) }));
+      setSaved((current) => (current ? { ...current, signature: Boolean(value.signature) } : current));
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : String(caught);
+      setError(code === "LETTER_LOGO_TOO_LARGE" ? t("Podpis może mieć najwyżej 1 MB.") : code === "LETTER_LOGO_TYPE_UNSUPPORTED" ? t("Podpis musi być plikiem PNG albo JPEG.") : code);
     }
   }
 
@@ -106,6 +119,33 @@ export function LetterSenderSection() {
             </Button>
           ) : null}
         </span>
+      </div>
+      <div className="letter-sender-field">
+        <span className="letter-sender-label">{t("Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)")}</span>
+        <span className="letter-sender-logo">
+          <span>{sender.signature ? t("Podpis dodany") : t("Brak podpisu")}</span>
+          <Button type="button" onClick={() => signatureInput.current?.click()}>
+            {sender.signature ? t("Zmień podpis") : t("Dodaj podpis")}
+          </Button>
+          <NativeInput
+            ref={signatureInput}
+            type="file"
+            hidden
+            accept="image/png,image/jpeg"
+            aria-label={t("Wybierz podpis graficzny")}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void changeSignature(file);
+              event.target.value = "";
+            }}
+          />
+          {sender.signature ? (
+            <Button type="button" onClick={() => void changeSignature(null)}>
+              {t("Usuń podpis")}
+            </Button>
+          ) : null}
+        </span>
+        <small className="field-help">{t("Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.")}</small>
       </div>
       <div>
         <ChoiceSelect

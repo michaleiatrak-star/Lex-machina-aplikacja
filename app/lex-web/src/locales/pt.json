@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Guardar a chave e ligar",
  "Połącz na czas sesji": "Ligar para esta sessão",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "A sessão expirou ou o serviço da aplicação foi reiniciado. Inicie sessão novamente: os dados serão carregados de novo.",
- "Zaloguj się ponownie": "Iniciar sessão novamente"
+ "Zaloguj się ponownie": "Iniciar sessão novamente",
+ "Podpis może mieć najwyżej 1 MB.": "A assinatura pode ter no máximo 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "A assinatura tem de ser um ficheiro PNG ou JPEG.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Imagem de assinatura ou carimbo (PNG ou JPEG, até 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Colocada acima da linha de assinatura em cartas e interpelações. Não é acrescentada a peças processuais nem a contratos: estes assinam-se à mão ou com assinatura eletrónica qualificada.",
+ "Podpis dodany": "Assinatura adicionada",
+ "Brak podpisu": "Sem assinatura",
+ "Zmień podpis": "Alterar assinatura",
+ "Dodaj podpis": "Adicionar assinatura",
+ "Wybierz podpis graficzny": "Escolher imagem de assinatura",
+ "Usuń podpis": "Remover assinatura"
 }

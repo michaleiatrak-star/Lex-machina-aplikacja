@@ -50,6 +50,18 @@ const SIGNATURE_LINE = "……………………………………";
 // A footnote: "[^1]" in the text, "[^1]: its content" on a line of its own anywhere in the body.
 const FOOTNOTE_REF = /\[\^([^\]\s]{1,12})\]/gu;
 const FOOTNOTE_DEF = /^\s*\[\^([^\]\s]{1,12})\]:\s*(\S.*)$/u;
+// Proposed edits and comments (CriticMarkup): {++inserted++}, {--deleted--}, {~~old~>new~~},
+// {==words==}{>>comment<<} and a comment alone {>>comment<<}; Word shows them as tracked changes
+// and margin comments.
+const CRITIC = /\{(\+\+|--)(.+?)\1\}|\{~~(.+?)~>(.*?)~~\}|\{==(.+?)==\}[ \t]?\{>>(.+?)<<\}|\{>>(.+?)<<\}/gu;
+
+/** The text as it reads once the proposed edits are accepted, without comments. */
+export function acceptCriticMarkup(text: string): string {
+  if (!text.includes("{")) return text;
+  return text.replace(CRITIC, (_whole, mark?: string, body?: string, _old?: string, replacement?: string, anchored?: string) =>
+    mark ? (mark === "++" ? body! : "") : replacement !== undefined ? replacement : anchored !== undefined ? anchored : ""
+  );
+}
 
 /** True when the answer is a letter in the markup (its title is marked). */
 export function isLetterMarkup(answer: string): boolean {
@@ -129,9 +141,21 @@ export function markupInlines(text: string, bold = false, notes?: Map<string, st
     }
     nodes.push({ type: "text", text: value, ...(strong ? { bold: true as const } : {}), ...(slanted ? { italic: true as const } : {}) });
   };
+  // Proposed edits and comments first: their words are read on their own (aliases, emphasis).
+  type CriticSource = { mark: string | undefined; body: string | undefined; old: string | undefined; replacement: string | undefined; anchored: string | undefined; note: string | undefined };
+  const criticSources: CriticSource[] = [];
+  const inner = (words: string, strong: boolean) =>
+    markupInlines(words, strong).filter((node) => node.type === "text" || node.type === "pii_ref" || node.type === "xref");
+  const criticMasked = text.includes("{")
+    ? text.replace(CRITIC, (_whole, mark?: string, body?: string, old?: string, replacement?: string, anchored?: string, note?: string, alone?: string) => {
+        // Built once the emphasis around it is known (below); kept as its source here.
+        criticSources.push({ mark, body, old, replacement, anchored, note: note ?? alone });
+        return `\u0002${criticSources.length - 1}\u0002`;
+      })
+    : text;
   // Aliases are protected from the emphasis reading (their "_" and "|" are not marks).
   const aliases: Array<{ id: string; grammar: string | undefined }> = [];
-  let masked = text.replace(ALIAS, (_whole, id: string, grammar: string | undefined) => {
+  let masked = criticMasked.replace(ALIAS, (_whole, id: string, grammar: string | undefined) => {
     aliases.push({ id, grammar });
     return `\u0000${aliases.length - 1}\u0000`;
   });
@@ -149,8 +173,26 @@ export function markupInlines(text: string, bold = false, notes?: Map<string, st
     const strong = Boolean(run.bold);
     const slanted = Boolean(run.italic);
     let at = 0;
-    for (const match of run.text.matchAll(/([\u0000\u0001])(\d+)\1/gu)) {
+    for (const match of run.text.matchAll(/([\u0000\u0001\u0002])(\d+)\1/gu)) {
       pushText(run.text.slice(at, match.index), strong, slanted);
+      if (match[1] === "\u0002") {
+        const source = criticSources[Number(match[2])]!;
+        const revision = (kind: "insert" | "delete", words: string | undefined) => {
+          const content = inner(words ?? "", strong);
+          if (content.length) nodes.push({ type: "revision", kind, content });
+        };
+        if (source.mark) revision(source.mark === "++" ? "insert" : "delete", source.body);
+        else if (source.old !== undefined) {
+          revision("delete", source.old);
+          revision("insert", source.replacement);
+        } else {
+          const note = inner(source.note ?? "", false);
+          if (note.length) nodes.push({ type: "comment", content: inner(source.anchored ?? "", strong), note });
+          else pushText(source.anchored ?? "", strong, slanted);
+        }
+        at = match.index! + match[0].length;
+        continue;
+      }
       if (match[1] === "\u0001") {
         const content = markupInlines(footnotes[Number(match[2])]!);
         if (content.length) nodes.push({ type: "footnote", content });
@@ -467,6 +509,7 @@ export const LETTER_MARKUP_CONTRACT = [
   "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\"); *text* is italic (a quoted phrase, a Latin term, the title of a publication).",
   "A quotation of a ruling or a provision on its own line starts with \"> \" (laid out indented); no other Markdown (no #, no ---).",
   "A footnote (a source, a side remark in an opinion; rarely in a pleading): \"[^1]\" right after the word it belongs to, and \"[^1]: its text\" on a line of its own at the end of the body; numbered from 1 in order.",
+  "Proposed edits (only when the user asks for changes to a contract or draft, a redline, or comments): {++added words++}, {--deleted words--}, {~~old words~>new words~~}, and a margin comment {==the words it is about==}{>>comment<<}; each within one paragraph. Word shows them as tracked changes the reader accepts or rejects.",
   "A table: one row per line between bars, \"| Pozycja | Kwota |\", then \"|---|---|\" under a header row; no empty line inside the table.",
   "Sub-points: under a point that ends with a colon write \"a)\", \"b)\" … (or \"1)\", \"2)\"), and under such a sub-point ending with a colon \"- \"; the points' numbers run on after them.",
   "@PODPIS: then the signer's name below it (unknown: leave the line empty).",

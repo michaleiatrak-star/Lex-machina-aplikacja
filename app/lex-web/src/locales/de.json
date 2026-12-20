@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Schlüssel speichern und verbinden",
  "Połącz na czas sesji": "Für diese Sitzung verbinden",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Die Sitzung ist abgelaufen oder der Anwendungsdienst wurde neu gestartet. Melden Sie sich erneut an: Die Daten werden neu geladen.",
- "Zaloguj się ponownie": "Erneut anmelden"
+ "Zaloguj się ponownie": "Erneut anmelden",
+ "Podpis może mieć najwyżej 1 MB.": "Die Unterschrift darf höchstens 1 MB groß sein.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Die Unterschrift muss eine PNG- oder JPEG-Datei sein.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Unterschriftsbild oder Stempel (PNG oder JPEG, bis 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Wird über der Unterschriftszeile in Briefen und Zahlungsaufforderungen eingefügt. Nicht in Schriftsätzen oder Verträgen: Diese werden handschriftlich oder mit einer qualifizierten elektronischen Signatur unterzeichnet.",
+ "Podpis dodany": "Unterschrift hinzugefügt",
+ "Brak podpisu": "Keine Unterschrift",
+ "Zmień podpis": "Unterschrift ändern",
+ "Dodaj podpis": "Unterschrift hinzufügen",
+ "Wybierz podpis graficzny": "Unterschriftsbild auswählen",
+ "Usuń podpis": "Unterschrift entfernen"
 }

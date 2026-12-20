@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Salvesta võti ja ühenda",
  "Połącz na czas sesji": "Ühenda selleks seansiks",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Seanss on aegunud või rakenduse teenus taaskäivitati. Logige uuesti sisse: andmed laaditakse uuesti.",
- "Zaloguj się ponownie": "Logi uuesti sisse"
+ "Zaloguj się ponownie": "Logi uuesti sisse",
+ "Podpis może mieć najwyżej 1 MB.": "Allkiri võib olla kuni 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Allkiri peab olema PNG- või JPEG-fail.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Allkirja pilt või tempel (PNG või JPEG, kuni 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Paigutatakse allkirjarea kohale kirjades ja maksenõuetes. Seda ei lisata menetlusdokumentidele ega lepingutele: need allkirjastatakse käsitsi või kvalifitseeritud e-allkirjaga.",
+ "Podpis dodany": "Allkiri lisatud",
+ "Brak podpisu": "Allkiri puudub",
+ "Zmień podpis": "Muuda allkirja",
+ "Dodaj podpis": "Lisa allkiri",
+ "Wybierz podpis graficzny": "Vali allkirja pilt",
+ "Usuń podpis": "Eemalda allkiri"
 }

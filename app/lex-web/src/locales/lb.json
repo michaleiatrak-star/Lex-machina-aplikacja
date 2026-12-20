@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Schlëssel späicheren a verbannen",
  "Połącz na czas sesji": "Fir dës Sessioun verbannen",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "D'Sessioun ass ofgelaf oder den Applikatiounsdéngscht gouf nei gestart. Mellt Iech nach eng Kéier un: d'Donnéeë ginn nei gelueden.",
- "Zaloguj się ponownie": "Nach eng Kéier umellen"
+ "Zaloguj się ponownie": "Nach eng Kéier umellen",
+ "Podpis może mieć najwyżej 1 MB.": "D’Ënnerschrëft dierf héchstens 1 MB grouss sinn.",
+ "Podpis musi być plikiem PNG albo JPEG.": "D’Ënnerschrëft muss eng PNG- oder JPEG-Datei sinn.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Bild vun der Ënnerschrëft oder Stempel (PNG oder JPEG, bis 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Gëtt iwwer der Ënnerschrëftslinn a Bréiwer a Bezuelungsoffuerderungen agesat. Net a Prozessschrëften oder Kontrakter: déi ginn mat der Hand oder mat enger qualifizéierter elektronescher Ënnerschrëft ënnerschriwwen.",
+ "Podpis dodany": "Ënnerschrëft derbäigesat",
+ "Brak podpisu": "Keng Ënnerschrëft",
+ "Zmień podpis": "Ënnerschrëft änneren",
+ "Dodaj podpis": "Ënnerschrëft derbäisetzen",
+ "Wybierz podpis graficzny": "Bild vun der Ënnerschrëft auswielen",
+ "Usuń podpis": "Ënnerschrëft ewechhuelen"
 }

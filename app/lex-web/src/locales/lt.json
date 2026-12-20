@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Išsaugoti raktą ir prisijungti",
  "Połącz na czas sesji": "Prisijungti šiai sesijai",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Sesija baigėsi arba programos paslauga buvo paleista iš naujo. Prisijunkite dar kartą: duomenys bus įkelti iš naujo.",
- "Zaloguj się ponownie": "Prisijungti dar kartą"
+ "Zaloguj się ponownie": "Prisijungti dar kartą",
+ "Podpis może mieć najwyżej 1 MB.": "Parašas gali būti ne didesnis kaip 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "Parašas turi būti PNG arba JPEG failas.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Parašo atvaizdas arba antspaudas (PNG arba JPEG, iki 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Įterpiamas virš parašo linijos laiškuose ir raginimuose sumokėti. Jis nededamas į procesinius dokumentus ir sutartis: jie pasirašomi ranka arba kvalifikuotu elektroniniu parašu.",
+ "Podpis dodany": "Parašas pridėtas",
+ "Brak podpisu": "Parašo nėra",
+ "Zmień podpis": "Keisti parašą",
+ "Dodaj podpis": "Pridėti parašą",
+ "Wybierz podpis graficzny": "Pasirinkti parašo atvaizdą",
+ "Usuń podpis": "Pašalinti parašą"
 }

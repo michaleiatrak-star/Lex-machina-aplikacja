@@ -6,7 +6,7 @@ import zlib from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { LocalLegalDocumentRenderer } from "../src/legal-document-renderer.js";
 import type { LegalDocumentAst } from "../src/legal-document-ast.js";
-import { readLetterLogo, readLetterSender, saveLetterLogo, saveLetterSender } from "../src/letter-sender.js";
+import { readLetterLogo, readLetterSender, readLetterSignature, saveLetterLogo, saveLetterSender, saveLetterSignature } from "../src/letter-sender.js";
 
 // Fabricated sender and case: the mechanism, not real data.
 const TEMPLATE = fs.readFileSync(path.join(__dirname, "fixtures/wzor-kancelaria-wezwanie.docx"));
@@ -56,7 +56,7 @@ function zipParts(data: Uint8Array): Record<string, string> {
 describe("letterhead: the sender from Settings and the case's signature (2026-11-20)", () => {
   it("the sender and the logo are kept per user; a logo of another type or too large is refused", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-sender-"));
-    expect(readLetterSender("u1", root)).toEqual({ name: "", address: "", contact: "", templateId: "", logo: false });
+    expect(readLetterSender("u1", root)).toEqual({ name: "", address: "", contact: "", templateId: "", logo: false, signature: false });
     saveLetterSender("u1", { name: " Kancelaria Testowa ", address: "ul. Testowa 1\n00-001 Warszawa\n\n", contact: "", templateId: "nie-wzor" }, root);
     expect(readLetterSender("u1", root)).toMatchObject({ name: "Kancelaria Testowa", address: "ul. Testowa 1\n00-001 Warszawa", templateId: "" });
     expect(saveLetterLogo("u1", png(30, 10), root)).toBe(true);
@@ -66,6 +66,13 @@ describe("letterhead: the sender from Settings and the case's signature (2026-11
     saveLetterLogo("u1", null, root);
     expect(readLetterSender("u1", root).logo).toBe(false);
     expect(() => readLetterSender("../x", root)).not.toThrow();
+    // The signature image is a file of its own, next to the logo.
+    expect(saveLetterSignature("u1", png(40, 12), root)).toBe(true);
+    expect(readLetterSender("u1", root)).toMatchObject({ logo: false, signature: true });
+    expect(readLetterSignature("u1", root)?.type).toBe("png");
+    expect(readLetterLogo("u1", root)).toBeNull();
+    saveLetterSignature("u1", null, root);
+    expect(readLetterSender("u1", root).signature).toBe(false);
   });
 
   it("without a firm template: a header with the logo, the sender and the case's signature; a page number below", async () => {

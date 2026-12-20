@@ -4,7 +4,7 @@ import { caseRecordView } from "../case-record-view.js";
 import { PseudonymizationVault } from "../privacy/pseudonymizer.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
-import { readLetterLogo, readLetterSender } from "../letter-sender.js";
+import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
 import { usageOwner, usageSummary } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
@@ -8883,6 +8883,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // The letterhead's sender (Settings) and the case's signature (its card): always in the file
         // (user, 2026-11-20), added at rendering, never sent to a model.
         const letterLogo = readLetterLogo(context.user.userId);
+        const letterSignature = readLetterSignature(context.user.userId);
         const caseSignature = options.caseMemoryStore
           ? await options.caseAccessService
               .withCaseDataKey(context, caseId, "ANALYZE", (caseDataKey) =>
@@ -8894,7 +8895,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const letterhead = {
           ...(letterSender.name ? { sender: { name: letterSender.name, address: letterSender.address, contact: letterSender.contact } } : {}),
           ...(caseSignature ? { caseSignature } : {}),
-          ...(letterLogo ? { logo: letterLogo } : {})
+          ...(letterLogo ? { logo: letterLogo } : {}),
+          ...(letterSignature ? { signatureImage: letterSignature } : {})
         };
 
         // "Generuj dokument" under an answer that is itself a letter: its file from that text,

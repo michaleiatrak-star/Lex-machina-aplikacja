@@ -1,4 +1,5 @@
 import { stripVerificationMarkers } from "./verification-markers.js";
+import { acceptCriticMarkup } from "./letter-markup.js";
 import { datesIn } from "./polish-dates.js";
 
 /**
@@ -90,19 +91,36 @@ const describe = (text: string) => text.replace(/[*_`⬛]/gu, "").replace(/\s+/g
 /** The draft's text for the addressee: markers removed, the working part (metrics) cut off. */
 export function draftLines(text: string): FileLine[] {
   const working = WORKING_PART.exec(text);
-  return stripVerificationMarkers(working ? text.slice(0, working.index) : text)
+  // Proposed edits read as accepted (the file's text without deleted words and comments).
+  return acceptCriticMarkup(stripVerificationMarkers(working ? text.slice(0, working.index) : text))
     .replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
     .split("\n")
     .map((line) => ({ text: line, listItem: false }));
 }
 
-type InlineLike = { type?: string; text?: string; alias?: string; label?: string };
+type InlineLike = { type?: string; text?: string; alias?: string; label?: string; kind?: string; content?: InlineLike[] };
 type BlockLike = { type?: string; ordered?: boolean; start?: number; content?: InlineLike[]; items?: InlineLike[][]; rows?: unknown[][] };
 
 /** Lines of a generated document AST: one per block, one per list item and table cell. */
 export function astLines(ast: unknown): FileLine[] {
-  const inline = (nodes: InlineLike[] | undefined) =>
-    (nodes ?? []).map((node) => (node.type === "text" ? node.text ?? "" : node.type === "pii_ref" ? node.alias ?? "" : node.label ?? "")).join("");
+  // The document as it reads: inserted words in, deleted words out, a comment's words without
+  // its note, a footnote as its number elsewhere (not part of the line).
+  const inline = (nodes: InlineLike[] | undefined): string =>
+    (nodes ?? [])
+      .map((node) =>
+        node.type === "text"
+          ? node.text ?? ""
+          : node.type === "pii_ref"
+            ? node.alias ?? ""
+            : node.type === "revision"
+              ? node.kind === "delete" ? "" : inline(node.content)
+              : node.type === "comment"
+                ? inline(node.content)
+                : node.type === "footnote"
+                  ? ""
+                  : node.label ?? ""
+      )
+      .join("");
   const root = (ast ?? {}) as { title?: InlineLike[]; blocks?: BlockLike[] };
   const lines: FileLine[] = [];
   if (root.title) lines.push({ text: inline(root.title), listItem: false });

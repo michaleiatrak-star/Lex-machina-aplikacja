@@ -2939,5 +2939,15 @@
  "Zapisz klucz i połącz": "Desa la clau i connecta",
  "Połącz na czas sesji": "Connecta per a aquesta sessió",
  "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "La sessió ha caducat o el servei de l'aplicació s'ha reiniciat. Torneu a iniciar la sessió: les dades es tornaran a carregar.",
- "Zaloguj się ponownie": "Torna a iniciar la sessió"
+ "Zaloguj się ponownie": "Torna a iniciar la sessió",
+ "Podpis może mieć najwyżej 1 MB.": "La signatura pot ocupar com a màxim 1 MB.",
+ "Podpis musi być plikiem PNG albo JPEG.": "La signatura ha de ser un fitxer PNG o JPEG.",
+ "Podpis graficzny lub pieczęć (PNG lub JPEG, do 1 MB)": "Imatge de signatura o segell (PNG o JPEG, fins a 1 MB)",
+ "Wstawiany nad linią podpisu w listach i wezwaniach. Nie trafia do pism procesowych ani umów: te podpisuje się odręcznie albo kwalifikowanym podpisem elektronicznym.": "Es col·loca sobre la línia de signatura en cartes i requeriments de pagament. No s’afegeix als escrits processals ni als contractes: aquests es signen a mà o amb signatura electrònica qualificada.",
+ "Podpis dodany": "Signatura afegida",
+ "Brak podpisu": "Sense signatura",
+ "Zmień podpis": "Canvia la signatura",
+ "Dodaj podpis": "Afegeix una signatura",
+ "Wybierz podpis graficzny": "Tria una imatge de signatura",
+ "Usuń podpis": "Elimina la signatura"
 }
