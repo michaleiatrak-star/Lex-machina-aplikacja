@@ -245,6 +245,45 @@ describe("numbered points through a letter", () => {
   });
 });
 
+describe("tables in the markup", () => {
+  const renderer = new LocalLegalDocumentRenderer({ timeoutMs: 20_000 });
+  const markup = [
+    "@TYTUL: POZEW O ZAPŁATĘ",
+    "Na dochodzoną kwotę składają się:",
+    "| Lp. | Tytuł | Kwota |",
+    "|---|---|---:|",
+    "| 1 | należność główna z faktury nr 3/2026 | 10 000,00 zł |",
+    "| 2 | odsetki ustawowe za opóźnienie \\| skapitalizowane | 1 250,50 zł |",
+    "Razem 11 250,50 zł.",
+    "@PODPIS: r.pr. X"
+  ].join("\n");
+  const ast = validateLegalDocumentAst(letterMarkupAst(markup, options), []).ast;
+
+  it("a table block with its header row; an escaped bar stays in the cell; the text around stays paragraphs", () => {
+    const table = ast.blocks.find((block) => block.type === "table") as { headerRows?: number; rows: Array<Array<{ blocks: Array<{ content: Array<{ text: string }> }> }>> };
+    expect(table.headerRows).toBe(1);
+    expect(table.rows).toHaveLength(3);
+    expect(table.rows[2]![1]!.blocks[0]!.content.map((node) => node.text).join("")).toBe("odsetki ustawowe za opóźnienie | skapitalizowane");
+    expect(ast.blocks.some((block) => block.type === "paragraph" && JSON.stringify(block).includes("Razem 11 250,50"))).toBe(true);
+  });
+
+  it("docx: header repeated on each page and shaded, widths by content summing to the table, amounts on the right; odt: header rows", async () => {
+    const docx = await renderer.render("docx", ast);
+    const xml = unzip(docx.data, "word/document.xml");
+    expect(xml).toContain("<w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>");
+    expect(xml).toContain('<w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/>');
+    const grid = [...xml.matchAll(/<w:gridCol w:w="(\d+)"\/>/gu)].map((match) => Number(match[1]));
+    expect(grid).toHaveLength(3);
+    expect(grid[1]!).toBeGreaterThan(grid[0]! * 2);
+    expect(xml).toContain(`<w:tblW w:w="${grid.reduce((a, b) => a + b, 0)}" w:type="dxa"/>`);
+    expect(xml).toMatch(/<w:jc w:val="right"\/><\/w:pPr><w:r><w:t>10 000,00 zł<\/w:t>/u);
+    const checked = await renderer.validate("docx", docx.data);
+    expect(checked.text.replace(/\s+/g, " ").trim()).toBe(docx.text.replace(/\s+/g, " ").trim());
+    const odt = unzip((await renderer.render("odt", ast)).data, "content.xml");
+    expect(odt).toMatch(/<table:table-header-rows><table:table-row>.*Lp\./u);
+  });
+});
+
 describe("list of attachments: its own numbering from 1", () => {
   const renderer = new LocalLegalDocumentRenderer({ timeoutMs: 20_000 });
   const ast = (tail: string) =>

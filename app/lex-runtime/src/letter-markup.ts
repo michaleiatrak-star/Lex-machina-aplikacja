@@ -38,6 +38,8 @@ export const LETTER_MARKUP_MARKERS = [
 ] as const;
 
 const MARKER = /^\s*@([A-ZŁ_]+)\s*:?\s*(.*)$/u;
+const TABLE_ROW = /^\|.*\|$/u;
+const TABLE_RULE = /^\|(?:\s*:?-{3,}:?\s*\|)+$/u;
 const SUB_LETTER = /^\s*([a-z])\)\s+(\S.*)$/u;
 const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 // "Załączniki", "IV. Załączniki:", "**Załączniki:**" (a heading or a line before the list).
@@ -213,6 +215,39 @@ export function letterMarkupAst(
       if (!attachments) flushList();
       continue;
     }
+    // A table: consecutive lines "| a | b |"; a "|---|---|" line under the first row marks it
+    // as the header (repeated on each page). Without the markup it was a paragraph of bars.
+    if (TABLE_ROW.test(text)) {
+      flushList();
+      const rows: string[][] = [];
+      let header = false;
+      let next = index;
+      while (next < lines.length && TABLE_ROW.test(lines[next]!.trim())) {
+        const row = lines[next]!.trim();
+        if (TABLE_RULE.test(row)) {
+          if (rows.length === 1) header = true;
+        } else {
+          rows.push(row.replace(/^\|/u, "").replace(/\|$/u, "").split(/(?<!\\)\|/u).map((cell) => cell.replace(/\\\|/gu, "|").trim()));
+        }
+        next += 1;
+      }
+      index = next - 1;
+      if (rows.length) {
+        const columns = Math.min(30, Math.max(...rows.map((row) => row.length)));
+        blocks.push({
+          type: "table",
+          ...(header && rows.length > 1 ? { headerRows: 1 } : {}),
+          rows: rows.slice(0, 300).map((row) =>
+            Array.from({ length: columns }, (_, column) => {
+              const value = row[column] ?? "";
+              return { blocks: value ? [{ type: "paragraph" as const, content: markupInlines(value, header && row === rows[0]) }] : [] };
+            })
+          )
+        });
+        body += 1;
+      }
+      continue;
+    }
     // "Załączniki:" as a plain line opens the attachments too.
     if (ATTACHMENTS_HEADING.test(text) && !LIST_ITEM.test(line)) {
       flushList();
@@ -283,6 +318,7 @@ export const LETTER_MARKUP_CONTRACT = [
   "@SEKCJA: <I. Section title> — for a letter with sections (numbered with Roman numerals).",
   "@PODSEKCJA: <1. Subsection title> — a subsection under the current section (long pleadings, contracts).",
   "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\").",
+  "A table: one row per line between bars, \"| Pozycja | Kwota |\", then \"|---|---|\" under a header row; no empty line inside the table.",
   "Sub-points: under a point that ends with a colon write \"a)\", \"b)\" … (or \"1)\", \"2)\"), and under such a sub-point ending with a colon \"- \"; the points' numbers run on after them.",
   "@PODPIS: then the signer's name below it (unknown: leave the line empty).",
   "@ZALACZNIKI: then the attachments as a numbered list below it, its own numbering from 1 (not the numbers of the points before it; only when there are attachments).",

@@ -81,6 +81,8 @@ export type LegalBlockNode =
       id?: string;
       type: "table";
       rows: LegalTableCell[][];
+      // Header rows at the top (repeated on each page, bold, shaded).
+      headerRows?: number;
     }
   | {
       id?: string;
@@ -464,7 +466,8 @@ function parseBlock(
   ) {
     if (
       !Array.isArray(record.rows) ||
-      record.rows.length > 300
+      record.rows.length > 300 ||
+      (record.headerRows !== undefined && (!Number.isInteger(record.headerRows) || (record.headerRows as number) < 1 || (record.headerRows as number) >= record.rows.length))
     ) {
       throw new Error(
         "AST_TABLE_INVALID"
@@ -520,6 +523,7 @@ function parseBlock(
     return {
       ...(id ? { id } : {}),
       type: "table",
+      ...(typeof record.headerRows === "number" ? { headerRows: record.headerRows } : {}),
       rows
     };
   }

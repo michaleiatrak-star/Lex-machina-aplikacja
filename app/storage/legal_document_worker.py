@@ -255,6 +255,34 @@ def docx_paragraph(nodes, style=None, extra_ppr="", rpr=""):
     ppr = "<w:pPr>%s%s</w:pPr>" % (style_xml, extra_ppr) if style_xml or extra_ppr else ""
     return "<w:p>%s%s</w:p>" % (ppr, docx_runs(nodes, rpr))
 
+AMOUNT_CELL_RE = re.compile(r"^\s*[-\u2212+]?\s*\d[\d\s\u00a0.]*(?:,\d{1,2})?\s*(?:z\u0142|PLN|EUR|USD|%)?\s*$")
+
+def table_widths(rows, columns, total):
+    """Column widths by the longest text in each column (the skill's rule: grid and cell widths in
+    DXA, summing to the table's width), each between 8% and 75% of the width; equal when empty."""
+    longest = [0] * columns
+    for row in rows:
+        for index in range(min(columns, len(row))):
+            text = " ".join(inline_plain(child.get("content")) or "" for child in (row[index].get("blocks") or []) if child.get("content"))
+            longest[index] = max(longest[index], min(len(text), 60))
+    if not any(longest):
+        return [total // columns] * columns
+    low, high = total * 8 // 100, total * 75 // 100
+    weights = [max(length, 4) for length in longest]
+    # Clamp to the bounds, then share what is left among the columns not clamped, by weight.
+    fixed = {}
+    for _ in range(columns):
+        free = [index for index in range(columns) if index not in fixed]
+        room = total - sum(fixed.values())
+        share = {index: room * weights[index] / sum(weights[i] for i in free) for index in free}
+        clamped = {index: (low if value < low else high) for index, value in share.items() if value < low or value > high}
+        if not clamped:
+            break
+        fixed.update(clamped)
+    widths = [int(fixed[index]) if index in fixed else int(share[index]) for index in range(columns)]
+    widths[-1] += total - sum(widths)
+    return widths
+
 # Text width of an A4 page with 2.5 cm margins, in twentieths of a point.
 DOCX_TEXT_WIDTH = 11906 - 2 * 1417
 
@@ -321,7 +349,10 @@ DOCX_ALIGN = {
     "justify": '<w:jc w:val="both"/>',
     "right": '<w:jc w:val="right"/>',
     "half": '<w:ind w:left="%d"/><w:jc w:val="left"/>' % ((11906 - 2 * 1417) // 2),
-    "center": '<w:jc w:val="center"/>'
+    "center": '<w:jc w:val="center"/>',
+    # A table cell: no space after, never justified.
+    "cell": '<w:spacing w:after="0"/><w:jc w:val="left"/>',
+    "cell_right": '<w:spacing w:after="0"/><w:jc w:val="right"/>'
 }
 
 def docx_block(block, align=None, profile=None, lists=None):
@@ -370,20 +401,30 @@ def docx_block(block, align=None, profile=None, lists=None):
         # widths LibreOffice dropped all but the first column and the table left the page.
         source_rows = block.get("rows") or []
         columns = max([len(row) for row in source_rows] or [1]) or 1
-        width = DOCX_TEXT_WIDTH // columns
+        header_rows = block.get("headerRows") if isinstance(block.get("headerRows"), int) and 0 < block.get("headerRows") < len(source_rows) else 0
+        widths = table_widths(source_rows, columns, DOCX_TEXT_WIDTH)
         rows = []
-        for row in source_rows:
+        for row_index, row in enumerate(source_rows):
+            head = row_index < header_rows
             cells = []
             for index in range(columns):
                 cell = row[index] if index < len(row) else {"blocks": []}
-                body = "".join(docx_block(child) for child in cell.get("blocks") or []) or "<w:p/>"
-                cells.append('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/></w:tcPr>%s</w:tc>' % (width, body))
-            rows.append("<w:tr><w:trPr><w:cantSplit/></w:trPr>%s</w:tr>" % "".join(cells))
-        grid = "".join('<w:gridCol w:w="%d"/>' % width for _ in range(columns))
+                children = cell.get("blocks") or []
+                # An amount or a number alone in a cell lines up on the right (a calculation).
+                right = not head and len(children) == 1 and children[0].get("type") == "paragraph" and AMOUNT_CELL_RE.match(inline_plain(children[0].get("content")) or "")
+                # A cell's text left-aligned (justified it stretched across a narrow column), no space after.
+                body = "".join(docx_block(child, "cell_right" if right else "cell") for child in children) or "<w:p/>"
+                if head:
+                    body = body.replace("<w:r><w:t", "<w:r><w:rPr><w:b/></w:rPr><w:t")
+                shade = '<w:shd w:val="clear" w:color="auto" w:fill="E7E6E6"/>' if head else ""
+                cells.append('<w:tc><w:tcPr><w:tcW w:w="%d" w:type="dxa"/>%s</w:tcPr>%s</w:tc>' % (widths[index], shade, body))
+            trpr = "<w:cantSplit/><w:tblHeader/>" if head else "<w:cantSplit/>"
+            rows.append("<w:tr><w:trPr>%s</w:trPr>%s</w:tr>" % (trpr, "".join(cells)))
+        grid = "".join('<w:gridCol w:w="%d"/>' % width for width in widths)
         return ('<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
                 '<w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>'
                 '<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>'
-                '<w:tblGrid>%s</w:tblGrid>%s</w:tbl><w:p/>') % (width * columns, grid, "".join(rows))
+                '<w:tblGrid>%s</w:tblGrid>%s</w:tbl><w:p/>') % (sum(widths), grid, "".join(rows))
     raise ValueError("AST_BLOCK_TYPE_UNSUPPORTED")
 
 # A law office's letter (the office's templates): Times New Roman 12 throughout, single line
@@ -990,6 +1031,7 @@ def odt_block(block, align=None):
     if t == "table":
         source_rows = block.get("rows") or []
         columns = max([len(row) for row in source_rows] or [1]) or 1
+        header_rows = block.get("headerRows") if isinstance(block.get("headerRows"), int) and 0 < block.get("headerRows") < len(source_rows) else 0
         rows = []
         for row in source_rows:
             cells = []
@@ -998,7 +1040,9 @@ def odt_block(block, align=None):
                 body = "".join(odt_block(child) for child in cell.get("blocks") or []) or "<text:p/>"
                 cells.append('<table:table-cell table:style-name="Cell" office:value-type="string">%s</table:table-cell>' % body)
             rows.append("<table:table-row>%s</table:table-row>" % "".join(cells))
-        return '<table:table table:name="Tabela" table:style-name="Table"><table:table-column table:number-columns-repeated="%d"/>%s</table:table>' % (columns, "".join(rows))
+        # Header rows repeat on each page.
+        head = "<table:table-header-rows>%s</table:table-header-rows>" % "".join(rows[:header_rows]) if header_rows else ""
+        return '<table:table table:name="Tabela" table:style-name="Table"><table:table-column table:number-columns-repeated="%d"/>%s%s</table:table>' % (columns, head, "".join(rows[header_rows:]))
     raise ValueError("AST_BLOCK_TYPE_UNSUPPORTED")
 
 def render_odt(ast):
