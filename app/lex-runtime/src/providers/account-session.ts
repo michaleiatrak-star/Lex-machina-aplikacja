@@ -61,6 +61,24 @@ function replaceAnthropicOAuthToken(
 }
 
 import { ACCOUNT_SESSION_MODELS, mainLineModel } from "./model-families.js";
+import {
+  AGY_PIN,
+  agyAgentFile,
+  agyAnswer,
+  agyDir,
+  agyEnvironment,
+  agyInstalled,
+  agyInstalledVersion,
+  agyMcpConfig,
+  agyRunArgs,
+  agySettings,
+  agyStdin,
+  parseAgyModels,
+  provisionAgy,
+  readGoogleAccountClient,
+  writeGoogleAccountClient,
+  type GoogleAccountClient
+} from "./antigravity.js";
 
 const ACCOUNT_MODEL_IDS: Record<ProviderId, string> = {
   openai: "account/openai/default",
@@ -895,6 +913,8 @@ export type ProviderAccountSessionStatus = {
   // A client Lex Machina downloaded into its private directory (removable by
   // uninstall); a system-wide CLI is never reported here nor removed.
   managedClientInstalled?: boolean;
+  // Google only: the client the account runs (Antigravity CLI or Gemini CLI).
+  accountClient?: "antigravity" | "gemini-cli";
 };
 
 export type AccountClientUninstallResult = {
@@ -966,6 +986,10 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     delete env.GOOGLE_GENAI_USE_VERTEXAI;
     delete env.GOOGLE_GENAI_USE_GCA;
     env.GEMINI_CLI_NO_RELAUNCH = "true";
+    // Antigravity CLI (the Google account client since 2026-06): account login, pinned client.
+    const agy = agyEnvironment(env);
+    for (const name of Object.keys(env)) delete env[name];
+    Object.assign(env, agy);
   } else {
     delete env.XAI_API_KEY;
   }
@@ -980,7 +1004,7 @@ function installHint(provider: ProviderId): string {
     return "Claude Code nie jest częścią instalatora. Po wybraniu połączenia konta Claude Lex Machina pobierze przypiętą wersję klienta do prywatnego katalogu użytkownika.";
   }
   if (provider === "google") {
-    return "Gemini CLI nie jest częścią instalatora. Po wybraniu połączenia konta Google Gemini Lex Machina pobierze przypiętą wersję klienta do prywatnego katalogu użytkownika.";
+    return "Klient konta Google (Antigravity CLI dla kont prywatnych, Gemini CLI dla Code Assist i kont firmowych) nie jest częścią instalatora. Po wybraniu połączenia konta Lex Machina pobierze przypiętą wersję do prywatnego katalogu użytkownika.";
   }
   if (provider === "deepseek") {
     return "DeepSeek nie ma logowania kontem z abonamentem: łączy się tylko kluczem API (Ustawienia > Modele).";
@@ -1838,6 +1862,58 @@ async function resolveAccountExecutable(
   return null;
 }
 
+/** The Google account's client: Antigravity CLI, or Gemini CLI (Code Assist, organisation accounts). */
+export async function currentGoogleClient(): Promise<GoogleAccountClient> {
+  return readGoogleAccountClient(optionalAccountClientsRoot(), geminiGoogleLoginPresent());
+}
+
+export async function setGoogleAccountClient(client: GoogleAccountClient): Promise<void> {
+  await writeGoogleAccountClient(optionalAccountClientsRoot(), client);
+}
+
+function olderVersion(installed: string, pinned: string): boolean {
+  const a = installed.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  const b = pinned.split(".").map((part) => Number.parseInt(part, 10) || 0);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) < (b[i] ?? 0);
+  }
+  return false;
+}
+
+let agyProvisioning: Promise<string> | null = null;
+
+/**
+ * The pinned Antigravity CLI in Lex's private directory, downloaded on first use (about 150 MB
+ * compressed, SHA-512 checked). A newer build kept when Google stopped serving the pinned one is
+ * used as it is; an older one is replaced, and kept only when the download fails (a warning).
+ */
+async function ensureAgyExecutable(): Promise<string> {
+  const root = optionalAccountClientsRoot();
+  const installed = agyInstalled(root);
+  const version = installed ? await agyInstalledVersion(root) : null;
+  if (installed && version && !olderVersion(version, AGY_PIN.version)) return installed;
+  agyProvisioning ??= provisionAgy({
+    clientsRoot: root,
+    onBytes: (bytes) => provisionListeners.get("google")?.({ stage: "DOWNLOADING", bytesOnDisk: bytes })
+  })
+    .then((result) => {
+      if (result.warning) console.warn(result.warning);
+      return result.executable;
+    })
+    .finally(() => {
+      agyProvisioning = null;
+    });
+  try {
+    return await agyProvisioning;
+  } catch (error) {
+    if (installed) {
+      console.warn(`AGY_UPDATE_FAILED_KEEPING_INSTALLED:${error instanceof Error ? error.message : String(error)}`);
+      return installed;
+    }
+    throw new Error(`ACCOUNT_SESSION_CLI_PROVISION_FAILED:google:${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
 /**
  * cmd.exe line for a .cmd/.bat shim: `/s /c "<line>"` strips only the outer
  * quotes, so every quoted part survives. It must be passed verbatim: Node's
@@ -2125,6 +2201,9 @@ async function ensureAccountExecutable(
   provider: ProviderId,
   { pinnedFirst = false }: { pinnedFirst?: boolean } = {}
 ): Promise<string | null> {
+  if (provider === "google" && (await currentGoogleClient()) === "antigravity") {
+    return ensureAgyExecutable();
+  }
   // LEX_CODEX_CLI names the client to run: used as is, never replaced by a download.
   const codexOverride = process.env.LEX_CODEX_CLI?.trim();
   if (provider === "openai" && codexOverride && existsSync(codexOverride)) {
@@ -2541,7 +2620,9 @@ export function macLoginScript(args: {
   exitFile: string;
   env: NodeJS.ProcessEnv;
 }): string {
-  const label = args.provider === "google" ? "Gemini CLI" : args.provider === "openai" ? "Codex / ChatGPT" : args.provider === "anthropic" ? "Claude Code" : "Grok Build";
+  // Antigravity CLI logs in with `login`; Gemini CLI has no login subcommand (no arguments).
+  const agy = args.provider === "google" && args.loginArgs[0] === "login";
+  const label = agy ? "Antigravity CLI" : args.provider === "google" ? "Gemini CLI" : args.provider === "openai" ? "Codex / ChatGPT" : args.provider === "anthropic" ? "Claude Code" : "Grok Build";
   const passed = ["PATH", "GEMINI_CLI_NO_RELAUNCH", "CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "MCP_CONNECTION_NONBLOCKING"]
     .filter((name) => typeof args.env[name] === "string" && args.env[name])
     .map((name) => `export ${name}=${shellQuote(args.env[name]!)}`);
@@ -2549,7 +2630,7 @@ export function macLoginScript(args: {
     "#!/bin/bash",
     `echo ${shellQuote(`Lex Machina otworzy logowanie: ${label}.`)}`,
     `echo ${shellQuote("Dokończ oficjalne logowanie w przeglądarce i wróć do tego okna, jeśli klient poprosi o kod.")}`,
-    ...(args.provider === "google" ? [`echo ${shellQuote("Po zalogowaniu wpisz /quit i naciśnij Enter, aby zamknąć Gemini CLI.")}`] : []),
+    ...(args.provider === "google" && !agy ? [`echo ${shellQuote("Po zalogowaniu wpisz /quit i naciśnij Enter, aby zamknąć Gemini CLI.")}`] : []),
     "unset GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_GENERATIVE_AI_API_KEY GOOGLE_GENAI_USE_VERTEXAI GOOGLE_GENAI_USE_GCA OPENAI_API_KEY ANTHROPIC_API_KEY XAI_API_KEY",
     ...passed,
     [args.executable, ...args.loginArgs].map(shellQuote).join(" "),
@@ -2695,7 +2776,7 @@ async function runVisibleWindowsLogin(
       : provider === "anthropic"
         ? "Claude Code"
         : provider === "google"
-          ? "Gemini CLI"
+          ? args[0] === "login" ? "Antigravity CLI" : "Gemini CLI"
           : "Grok Build";
   const loginCommand =
     /\.(cmd|bat)$/i.test(
@@ -2712,7 +2793,7 @@ async function runVisibleWindowsLogin(
       `title Lex Machina - ${loginLabel} login`,
       `echo Lex Machina otworzy logowanie: ${loginLabel}.`,
       "echo Dokoncz oficjalne logowanie w przegladarce i wroc do tego okna, jesli klient poprosi o kod.",
-      ...(provider === "google"
+      ...(provider === "google" && args[0] !== "login"
         ? ["echo Po zalogowaniu wpisz /quit i nacisnij Enter, aby zamknac Gemini CLI."]
         : []),
       "echo.",
@@ -3634,6 +3715,8 @@ export function accountSessionClientModel(
   const prefix = `account/${provider}/`;
   if (!model.startsWith(prefix)) return null;
   const id = model.slice(prefix.length);
+  // Antigravity's own slugs (gemini-helium-high, gemini-4-neon-xhigh, claude-opus-5-5-thinking…).
+  if (provider === "google" && /^(?:gemini|claude)-[a-z0-9.-]+$/u.test(id) && id !== "default") return id;
   // Any model of a main line: the list is built from the provider's models, not fixed in the code.
   return (ACCOUNT_SESSION_MODELS[provider] ?? []).some((item) => item.id === id) || mainLineModel(provider, id)
     ? id
@@ -3993,13 +4076,18 @@ export class AccountSessionManager {
     const status = await this.clientStatus(provider);
     return {
       ...status,
-      managedClientInstalled: existsSync(optionalAccountClientDir(provider))
+      managedClientInstalled:
+        existsSync(optionalAccountClientDir(provider)) ||
+        (provider === "google" && existsSync(agyDir(optionalAccountClientsRoot())))
     };
   }
 
   private async clientStatus(
     provider: ProviderId
   ): Promise<ProviderAccountSessionStatus> {
+    if (provider === "google" && (await currentGoogleClient()) === "antigravity") {
+      return this.antigravityStatus();
+    }
     const command = CLI_NAMES[provider];
     // The client Lex runs: its own pinned one, else a system-wide CLI (the
     // fallback of ensureAccountExecutable). "Połącz konto" downloads the pinned
@@ -4030,6 +4118,7 @@ export class AccountSessionManager {
       return {
         provider,
         command,
+        accountClient: "gemini-cli",
         installed: true,
         authenticated: geminiGoogleLoginPresent(),
         installHint: installHint(provider),
@@ -4154,6 +4243,37 @@ export class AccountSessionManager {
    * ~/.gemini/oauth_creds.json, which is removed). The result is the status
    * read again from the client, not assumed.
    */
+  async googleClient(): Promise<GoogleAccountClient> {
+    return currentGoogleClient();
+  }
+
+  /** Chooses the Google account's client; the status of the chosen one follows. */
+  async setGoogleClient(client: GoogleAccountClient): Promise<ProviderAccountSessionStatus> {
+    await setGoogleAccountClient(client);
+    return this.status("google");
+  }
+
+  /** Antigravity CLI: installed by Lex, logged in when `agy login --status` exits 0 (keyring). */
+  private async antigravityStatus(): Promise<ProviderAccountSessionStatus> {
+    const executable = agyInstalled(optionalAccountClientsRoot());
+    const base = { provider: "google" as const, command: "agy", installHint: installHint("google"), resumeMode: accountSessionResumeMode("google"), accountClient: "antigravity" as const };
+    if (!executable) return { ...base, installed: false, authenticated: false };
+    const result = await runDirect(executable, ["login", "--status"], undefined, accountEnvironment("google"), STATUS_TIMEOUT_MS).catch(
+      (): RunResult => ({ code: 1, stdout: "", stderr: "" })
+    );
+    return { ...base, installed: true, authenticated: result.code === 0 };
+  }
+
+  /** The Google account's models in Antigravity (`agy models`, the account's own list). */
+  async antigravityModels(): Promise<Array<{ id: string; label: string }> | null> {
+    const executable = agyInstalled(optionalAccountClientsRoot());
+    if (!executable) return null;
+    const result = await runDirect(executable, ["models"], undefined, accountEnvironment("google"), STATUS_TIMEOUT_MS).catch(() => null);
+    if (!result || result.code !== 0) return null;
+    const models = parseAgyModels(result.stdout);
+    return models.length ? models : null;
+  }
+
   async logout(
     provider: ProviderId
   ): Promise<ProviderAccountSessionStatus> {
@@ -4161,7 +4281,10 @@ export class AccountSessionManager {
       this.clearAnthropicOAuthToken();
       this.anthropicInteractiveLoginConfirmed = false;
     }
-    if (provider === "google") {
+    if (provider === "google" && (await currentGoogleClient()) === "antigravity") {
+      const executable = agyInstalled(optionalAccountClientsRoot());
+      if (executable) await runDirect(executable, ["logout"], undefined, accountEnvironment("google"), STATUS_TIMEOUT_MS).catch(() => undefined);
+    } else if (provider === "google") {
       for (const name of ["oauth_creds.json", "google_accounts.json"]) {
         await fsp.rm(path.join(geminiHome(), name), { force: true });
       }
@@ -4197,10 +4320,12 @@ export class AccountSessionManager {
       throw new Error(`ACCOUNT_CLIENT_UNINSTALL_BUSY:${provider}`);
     }
     const dir = optionalAccountClientDir(provider);
-    const removed = existsSync(dir);
+    const agy = provider === "google" ? agyDir(optionalAccountClientsRoot()) : null;
+    const removed = existsSync(dir) || (agy !== null && existsSync(agy));
     try {
       // Retries cover Windows locks left by a client process that is exiting.
       await fsp.rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      if (agy) await fsp.rm(agy, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
       throw new Error(`ACCOUNT_CLIENT_UNINSTALL_FAILED:${provider}`);
     }
@@ -4297,13 +4422,16 @@ export class AccountSessionManager {
       return current;
     }
 
-    if (provider === "google") {
+    const antigravity = provider === "google" && (await currentGoogleClient()) === "antigravity";
+    if (provider === "google" && !antigravity) {
       await selectGeminiGoogleLogin();
     }
     const args =
-      accountLoginArgs(
-        provider
-      );
+      antigravity
+        ? ["login"]
+        : accountLoginArgs(
+            provider
+          );
     const runLogin = (
       loginArgs: string[]
     ) =>
@@ -4562,7 +4690,11 @@ export class AccountSessionManager {
     onToolCall?: (call: NormalizedToolCall) => void;
     abortSignal?: AbortSignal;
     clientModel?: string | null;
+    effort?: AccountEffort;
   }): Promise<string> {
+    if ((await currentGoogleClient()) === "antigravity") {
+      return this.runAntigravity(args.prompt, args);
+    }
     const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-gemini-"));
     const bridge = await startToolBridge(args.runTools, args.onToolCall);
     try {
@@ -4595,6 +4727,78 @@ export class AccountSessionManager {
       return geminiAnswer(result);
     } finally {
       await bridge.close().catch(() => undefined);
+      await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  /**
+   * Antigravity CLI: one headless turn of the Lex agent (custom agent, no host tools), the prompt
+   * on stdin (stream-json), the Lex tools as the workspace MCP server when the turn has tools.
+   * A fresh conversation each time: Lex sends the whole context itself.
+   */
+  async runAntigravity(
+    prompt: string,
+    args: {
+      tools?: NormalizedToolSchema[];
+      runTools?: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>;
+      onToolCall?: (call: NormalizedToolCall) => void;
+      abortSignal?: AbortSignal;
+      clientModel?: string | null;
+      effort?: AccountEffort;
+    } = {}
+  ): Promise<string> {
+    const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-agy-"));
+    const bridge = args.tools?.length && args.runTools ? await startToolBridge(args.runTools, args.onToolCall) : null;
+    try {
+      await fsp.mkdir(path.join(workDir, ".agents", "agents"), { recursive: true });
+      await fsp.writeFile(
+        path.join(workDir, ".agents", "agents", "lex.md"),
+        agyAgentFile(
+          [
+            "You are the model of Lex Machina, a legal application for Polish lawyers.",
+            "The user's message holds the application's full instructions and the case context: follow them exactly.",
+            bridge
+              ? "Use only the tools of the lex server, as the instructions allow; you have no file, shell or web tools of your own."
+              : "You have no tools in this turn: answer from the message."
+          ].join("\n")
+        ),
+        { mode: 0o600 }
+      );
+      if (bridge && args.tools) {
+        const schemaFile = path.join(workDir, "tools.json");
+        await fsp.writeFile(
+          schemaFile,
+          JSON.stringify(args.tools.map((tool) => ({ name: tool.function.name, description: tool.function.description, parameters: tool.function.parameters }))),
+          { mode: 0o600 }
+        );
+        await fsp.writeFile(
+          path.join(workDir, ".agents", "mcp_config.json"),
+          agyMcpConfig(
+            {
+              command: process.execPath,
+              args: [lexToolsMcpServerPath()],
+              env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
+            },
+            args.tools.map((tool) => tool.function.name)
+          ),
+          { mode: 0o600 }
+        );
+      }
+      const result = await runCli(
+        "google",
+        [
+          ...agyRunArgs({ model: args.clientModel ?? null, ...(args.effort ? { effort: args.effort } : {}), timeoutMinutes: Math.round(COMMAND_TIMEOUT_MS / 60_000) }),
+          "--settings",
+          agySettings(workDir)
+        ],
+        agyStdin(prompt),
+        COMMAND_TIMEOUT_MS,
+        workDir,
+        args.abortSignal
+      );
+      return agyAnswer(result, (failure) => normalizeCliFailure("google", failure));
+    } finally {
+      await bridge?.close().catch(() => undefined);
       await fsp.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
   }
@@ -5072,6 +5276,9 @@ export class AccountSessionManager {
         return parsed.text;
       }
 
+      if (provider === "google" && (await currentGoogleClient()) === "antigravity") {
+        return await this.runAntigravity(prompt, { ...(abortSignal ? { abortSignal } : {}), clientModel, ...(effort ? { effort } : {}) });
+      }
       if (provider === "google") {
         // Headless Gemini CLI: the prompt on stdin, JSON result, read-only
         // approval mode in an empty temporary workspace; never resumes a
@@ -5323,6 +5530,7 @@ async function streamAccountSessionText(
       runTools: params.runTools,
       ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
       ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
+      ...(params.accountEffort ? { effort: params.accountEffort } : {}),
       clientModel: accountSessionClientModel(provider, params.model)
     });
     params.callbacks?.onContentDelta?.(text);

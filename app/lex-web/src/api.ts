@@ -833,7 +833,11 @@ export type ProviderAccountSessionStatus = {
     | "LEX_CONTEXT_ONLY";
   oauthTokenConfigured?: boolean;
   managedClientInstalled?: boolean;
+  // Google: Antigravity CLI (personal accounts) or Gemini CLI (Code Assist, organisation accounts).
+  accountClient?: GoogleAccountClient;
 };
+
+export type GoogleAccountClient = "antigravity" | "gemini-cli";
 
 export type ProviderAccountStatusResponse = {
   providers: ProviderAccountSessionStatus[];
@@ -2876,6 +2880,15 @@ export function uninstallProviderAccountClient(
   return json(
     `/api/provider-accounts/${provider}/uninstall`,
     { method: "POST" }
+  );
+}
+
+export function setGoogleAccountClient(
+  client: GoogleAccountClient
+): Promise<{ client: GoogleAccountClient; status: ProviderAccountSessionStatus }> {
+  return json(
+    "/api/provider-accounts/google/client",
+    { method: "PUT", body: JSON.stringify({ client }) }
   );
 }
 

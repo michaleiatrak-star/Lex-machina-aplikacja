@@ -47,73 +47,73 @@
    "wcale": 0
   },
   "en": {
-   "całość": 108,
-   "częściowo": 32,
+   "całość": 107,
+   "częściowo": 33,
    "wcale": 2
   },
   "de": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "fr": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "it": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "es": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "pt": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "nl": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "ca": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "lb": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "sv": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "da": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "nb": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "fi": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "is": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "fo": {
@@ -122,18 +122,18 @@
    "wcale": 130
   },
   "et": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "lv": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "lt": {
-   "całość": 58,
-   "częściowo": 78,
+   "całość": 57,
+   "częściowo": 79,
    "wcale": 6
   },
   "cs": {
@@ -243,44 +243,44 @@
    "translatable": 7,
    "notYetTranslatable": 0,
    "translated": {
-    "ca": 7,
-    "da": 7,
-    "de": 7,
-    "en": 7,
-    "es": 7,
-    "et": 7,
-    "fi": 7,
-    "fr": 7,
-    "is": 7,
-    "it": 7,
-    "lb": 7,
-    "lt": 7,
-    "lv": 7,
-    "nb": 7,
-    "nl": 7,
-    "pt": 7,
-    "sv": 7
+    "ca": 6,
+    "da": 6,
+    "de": 6,
+    "en": 6,
+    "es": 6,
+    "et": 6,
+    "fi": 6,
+    "fr": 6,
+    "is": 6,
+    "it": 6,
+    "lb": 6,
+    "lt": 6,
+    "lv": 6,
+    "nb": 6,
+    "nl": 6,
+    "pt": 6,
+    "sv": 6
    },
    "state": {
     "pl": "całość",
-    "en": "całość",
-    "de": "całość",
-    "fr": "całość",
-    "it": "całość",
-    "es": "całość",
-    "pt": "całość",
-    "nl": "całość",
-    "ca": "całość",
-    "lb": "całość",
-    "sv": "całość",
-    "da": "całość",
-    "nb": "całość",
-    "fi": "całość",
-    "is": "całość",
+    "en": "częściowo",
+    "de": "częściowo",
+    "fr": "częściowo",
+    "it": "częściowo",
+    "es": "częściowo",
+    "pt": "częściowo",
+    "nl": "częściowo",
+    "ca": "częściowo",
+    "lb": "częściowo",
+    "sv": "częściowo",
+    "da": "częściowo",
+    "nb": "częściowo",
+    "fi": "częściowo",
+    "is": "częściowo",
     "fo": "wcale",
-    "et": "całość",
-    "lv": "całość",
-    "lt": "całość",
+    "et": "częściowo",
+    "lv": "częściowo",
+    "lt": "częściowo",
     "cs": "wcale",
     "sk": "wcale",
     "hu": "wcale",
@@ -6025,26 +6025,26 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 656,
+   "translatable": 662,
    "notYetTranslatable": 1,
    "translated": {
-    "ca": 535,
-    "da": 535,
-    "de": 535,
-    "en": 611,
-    "es": 535,
-    "et": 535,
-    "fi": 535,
-    "fr": 535,
-    "is": 535,
-    "it": 535,
-    "lb": 535,
-    "lt": 535,
-    "lv": 535,
-    "nb": 535,
-    "nl": 535,
-    "pt": 535,
-    "sv": 535
+    "ca": 532,
+    "da": 532,
+    "de": 532,
+    "en": 608,
+    "es": 532,
+    "et": 532,
+    "fi": 532,
+    "fr": 532,
+    "is": 532,
+    "it": 532,
+    "lb": 532,
+    "lt": 532,
+    "lv": 532,
+    "nb": 532,
+    "nl": 532,
+    "pt": 532,
+    "sv": 532
    },
    "state": {
     "pl": "całość",

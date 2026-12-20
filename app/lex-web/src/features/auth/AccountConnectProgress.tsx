@@ -80,7 +80,7 @@ export function AccountConnectProgress(props: {
         <small>{t("Jednorazowo, zwykle 1–5 minut. Okno logowania otworzy się po pobraniu.")}</small>
       ) : phase.kind === "login" ? (
         <small>
-          {t("Dokończ logowanie w otwartym oknie lub przeglądarce. Gemini CLI: po zalogowaniu wpisz /quit.")}
+          {t("Dokończ logowanie w otwartym oknie lub przeglądarce. Tylko Gemini CLI: po zalogowaniu wpisz /quit.")}
         </small>
       ) : phase.kind === "done" ? (
         <small>{t("Konto połączone.")}</small>

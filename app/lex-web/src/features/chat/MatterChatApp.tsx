@@ -139,6 +139,7 @@ import {
   listCases,
   loginProviderAccount,
   logoutProviderAccount,
+  setGoogleAccountClient,
   uninstallProviderAccountClient,
   startProviderAccountProvision,
   getProviderAccountProvision,
@@ -164,6 +165,7 @@ import {
   type EvidenceItem,
   type ModelDescriptor,
   type ProviderAccountSessionStatus,
+  type GoogleAccountClient,
   type ProviderId,
   type SessionExecutionResponse,
   type DeanonymizationPreview,
@@ -406,7 +408,7 @@ const PROVIDERS: Array<{
     id: "google",
     label: "Google / Gemini",
     apiKeyUrl: "https://aistudio.google.com/apikey",
-    accountClientLabel: t("Gemini CLI")
+    accountClientLabel: t("Antigravity CLI albo Gemini CLI")
   },
   {
     id: "deepseek",
@@ -470,8 +472,8 @@ const PRIMARY_MODEL_SOURCES: Array<{
   },
   {
     id: "google-account",
-    // Google odrzuca w Gemini CLI bezpłatny plan „Gemini Code Assist for individuals”.
-    label: N_("Gemini · konto Google (plan płatny)")
+    // Konto prywatne przez Antigravity CLI (także bezpłatne), Code Assist i firmowe przez Gemini CLI.
+    label: N_("Gemini · konto Google")
   },
   {
     id: "google",
@@ -494,7 +496,7 @@ const ACCOUNT_MODEL_LABELS: Record<
   xai:
     "Grok · model konta",
   google:
-    "Gemini CLI · model konta",
+    "Konto Google · model konta",
   deepseek:
     "DeepSeek · tylko klucz API"
 };
@@ -1014,8 +1016,10 @@ export function ProviderChannelFieldset(props: {
   providerAccounts: Record<ProviderId, ProviderAccountSessionStatus | undefined>;
   providerConfiguration: Record<ProviderId, boolean | undefined>;
   onChoose: (group: ProviderId, channel: "account" | "api") => void;
+  onGoogleClient?: (client: GoogleAccountClient) => void;
+  googleClientBusy?: boolean;
 }) {
-  const { provider, serverMode, providerAccounts, providerConfiguration, onChoose } = props;
+  const { provider, serverMode, providerAccounts, providerConfiguration, onChoose, onGoogleClient, googleClientBusy } = props;
   const group = providerGroupOf(provider) as ProviderId;
   return (
     <fieldset className="chat-settings-channel">
@@ -1049,6 +1053,33 @@ export function ProviderChannelFieldset(props: {
           </label>
         );
       })}
+      {group === "google" && !serverMode && isAccountPrimarySource(provider) && onGoogleClient ? (
+        <fieldset className="chat-settings-channel">
+          <legend>{t("Klient konta Google")}</legend>
+          {(
+            [
+              ["antigravity", N_("Antigravity CLI — konto prywatne (bezpłatne, AI Plus, AI Pro, Ultra)")],
+              ["gemini-cli", N_("Gemini CLI — Gemini Code Assist lub konto firmowe")]
+            ] as const
+          ).map(([client, label]) => (
+            <label key={client} className="chat-settings-channel-option">
+              <NativeInput
+                type="radio"
+                name="google-account-client"
+                disabled={googleClientBusy === true}
+                checked={(providerAccounts.google?.accountClient ?? "antigravity") === client}
+                onChange={() => onGoogleClient(client)}
+              />
+              {t(label)}
+            </label>
+          ))}
+          {(providerAccounts.google?.accountClient ?? "antigravity") === "antigravity" ? (
+            <p className="chat-inline-warning">
+              {t("Na kontach prywatnych Google może używać rozmów z Antigravity do ulepszania swoich modeli i dawać je do przeglądu pracownikom. Przed pracą na danych klientów wyłącz to w kliencie: „/config” → „Enable Telemetry”. Lex Machina nie zużywa dodatkowych środków AI (AI credits) z Twojego konta.")}
+            </p>
+          ) : null}
+        </fieldset>
+      ) : null}
       {group === "deepseek" ? (
         <p className="chat-inline-warning">
           {t("DeepSeek przetwarza i przechowuje dane w Chińskiej Republice Ludowej i według swojej polityki prywatności może używać ich do trenowania modeli (sprzeciw zgłasza się osobno). Nie wysyłaj danych objętych tajemnicą zawodową ani danych osobowych klientów bez podstawy prawnej przekazania do państwa trzeciego (rozdział V RODO).")}
@@ -1079,7 +1110,7 @@ export function providerFailureMessage(
       : provider.startsWith("xai")
         ? t("Grok Build")
         : provider.startsWith("google")
-          ? t("Gemini CLI")
+          ? t("klient konta Google")
           : provider === "deepseek"
             ? "DeepSeek API"
             : t("Codex");
@@ -1087,7 +1118,7 @@ export function providerFailureMessage(
     switch (reason) {
       case "ACCOUNT_SESSION_PLAN_UNSUPPORTED":
         return provider.startsWith("google")
-          ? t("Google nie obsługuje już Gemini CLI w bezpłatnym planie konta Google („Gemini Code Assist for individuals”) — ponowne logowanie nie pomoże. Użyj „Google Gemini · API” z kluczem z Google AI Studio (Ustawienia → Modele i AI) albo konta z płatnym planem.")
+          ? t("Google nie obsługuje już Gemini CLI na kontach prywatnych (bezpłatnych i Google One): od 18 czerwca 2026 r. służy do tego Antigravity CLI. Wybierz „Antigravity CLI” jako klienta konta Google (Ustawienia → Modele i AI) albo użyj „Google Gemini · API” z kluczem z Google AI Studio.")
           : t("{name} odrzuca plan Twojego konta dla klienta {client}; ponowne logowanie nie pomoże. Użyj połączenia przez klucz API albo konta z planem obsługującym ten klient.", { name: name, client: client });
       case "ACCOUNT_SESSION_MODEL_UNSUPPORTED":
         return t("{name} odrzucił model domyślny dla tej sesji. Zaktualizuj aplikację i ponów połączenie konta.", { name: name });
@@ -8575,6 +8606,18 @@ ${task}` : task, targetCaseId);
                     setProviderKeyMessage("");
                     setProviderAccountMessage("");
                   }}
+                  googleClientBusy={providerAccountBusy}
+                  {...(user.appRole === "ADMIN"
+                    ? {
+                        onGoogleClient: (client: GoogleAccountClient) => {
+                          setProviderAccountBusy(true);
+                          setGoogleAccountClient(client)
+                            .then(({ status }) => setProviderAccounts((current) => ({ ...current, google: status })))
+                            .catch(() => setProviderAccountMessage(t("Nie udało się zmienić klienta konta Google.")))
+                            .finally(() => setProviderAccountBusy(false));
+                        }
+                      }
+                    : {})}
                 />
               ) : null}
               {editingModel ? (
@@ -8721,7 +8764,9 @@ ${task}` : task, targetCaseId);
                       : runtimeProvider === "anthropic"
                         ? " Claude Code"
                         : runtimeProvider === "google"
-                          ? t(" Gemini CLI (po zalogowaniu kontem Google wpisz /quit)")
+                          ? providerAccounts.google?.accountClient === "gemini-cli"
+                            ? t(" Gemini CLI (po zalogowaniu kontem Google wpisz /quit)")
+                            : " Antigravity CLI"
                           : " Grok Build"}
                     {t(", który prowadzi logowanie w przeglądarce. Token OAuth zostaje w kliencie i nie trafia do Lex Machina.")}
                   </InfoTip>

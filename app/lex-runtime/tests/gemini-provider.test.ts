@@ -18,7 +18,8 @@ import { AI_SDK_MODEL_FACTORIES } from "../src/providers/ai-sdk-factories.js";
 const roots: string[] = [];
 const previous = {
   clients: process.env.LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT,
-  geminiHome: process.env.GEMINI_CLI_HOME
+  geminiHome: process.env.GEMINI_CLI_HOME,
+  googleClient: process.env.LEX_GOOGLE_ACCOUNT_CLIENT
 };
 
 function tempDir(): string {
@@ -30,7 +31,8 @@ function tempDir(): string {
 afterEach(() => {
   for (const [key, value] of [
     ["LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT", previous.clients],
-    ["GEMINI_CLI_HOME", previous.geminiHome]
+    ["GEMINI_CLI_HOME", previous.geminiHome],
+    ["LEX_GOOGLE_ACCOUNT_CLIENT", previous.googleClient]
   ] as const) {
     if (value === undefined) delete process.env[key];
     else process.env[key] = value;
@@ -124,6 +126,8 @@ describe("Google Gemini: konto przez Gemini CLI", () => {
       const root = tempDir();
       process.env.LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT = root;
       process.env.GEMINI_CLI_HOME = tempDir();
+      // Gemini CLI chosen (Code Assist / organisation account); Antigravity is the default otherwise.
+      process.env.LEX_GOOGLE_ACCOUNT_CLIENT = "gemini-cli";
       const packageDir = path.join(root, "google", "node_modules", "@google", "gemini-cli");
       fs.mkdirSync(packageDir, { recursive: true });
       fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "0.74.1" }));

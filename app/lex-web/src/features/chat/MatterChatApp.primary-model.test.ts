@@ -191,10 +191,10 @@ describe("provider failure message", () => {
     ).toContain("Codex");
   });
 
-  it("Gemini: odmowa bezpłatnego planu przez Google wskazuje klucz API", () => {
+  it("Gemini: odmowa planu w Gemini CLI wskazuje Antigravity CLI i klucz API", () => {
     const message = providerFailureMessage("google-account", "ACCOUNT_SESSION_PLAN_UNSUPPORTED");
     expect(message).toContain("Google Gemini · API");
-    expect(message).toContain("ponowne logowanie nie pomoże");
+    expect(message).toContain("Antigravity CLI");
   });
 });
 

@@ -650,7 +650,7 @@ export type LexHttpAppOptions = {
     | "setAnthropicOAuthToken"
     | "clearAnthropicOAuthToken"
   > &
-    Partial<Pick<AccountSessionManager, "startProvision" | "provisionProgress" | "uninstall">>;
+    Partial<Pick<AccountSessionManager, "startProvision" | "provisionProgress" | "uninstall" | "googleClient" | "setGoogleClient" | "antigravityModels">>;
   updateDiscovery?: UpdateDiscovery;
   sessionExecutor?: SessionExecutor;
   guideSessionStore?: Pick<
@@ -7273,6 +7273,34 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   );
 
+  // The Google account's client: Antigravity CLI (personal accounts) or Gemini CLI (Code Assist,
+  // organisation accounts). Registered before the /:provider routes.
+  app.get("/api/provider-accounts/google/client", async (_req, res) => {
+    if (!options.accountSessions?.googleClient) {
+      res.status(503).json({ error: "PROVIDER_ACCOUNT_SESSION_UNAVAILABLE" });
+      return;
+    }
+    res.json({ client: await options.accountSessions.googleClient() });
+  });
+
+  app.put("/api/provider-accounts/google/client", async (req, res) => {
+    const context = responseAuthContext(res);
+    if (context.user.appRole !== "ADMIN") {
+      res.status(403).json({ error: "AUTHORIZATION_DENIED" });
+      return;
+    }
+    if (!options.accountSessions?.setGoogleClient) {
+      res.status(503).json({ error: "PROVIDER_ACCOUNT_SESSION_UNAVAILABLE" });
+      return;
+    }
+    const client = (req.body as { client?: unknown } | undefined)?.client;
+    if (client !== "antigravity" && client !== "gemini-cli") {
+      res.status(400).json({ error: "GOOGLE_ACCOUNT_CLIENT_INVALID" });
+      return;
+    }
+    res.json({ client, status: await options.accountSessions.setGoogleClient(client) });
+  });
+
   app.post(
     "/api/provider-accounts/:provider/logout",
     async (req, res) => {
@@ -7393,6 +7421,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     // The Grok account client (ACP) takes no model choice: its account runs the client's model only.
     if (provider === "xai") {
       res.json({ provider, models: [], source: "CLIENT_DEFAULT" });
+      return;
+    }
+    // Antigravity: the account's own model list (`agy models`), its slugs as they are.
+    if (provider === "google" && (await options.accountSessions?.googleClient?.()) === "antigravity") {
+      const models = await options.accountSessions?.antigravityModels?.().catch(() => null);
+      res.json({ provider, models: models ?? [], source: models?.length ? "PROVIDER" : "CLIENT_DEFAULT" });
       return;
     }
     let listed: ModelDescriptor[] | null = null;

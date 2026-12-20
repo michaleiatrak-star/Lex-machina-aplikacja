@@ -128,6 +128,9 @@ export function knownContextWindow(provider: ProviderId, modelId: string): numbe
   // Grok Build with an X subscription: 256k on Plus, a separate "500k" variant (docs.grok.com/build).
   if (provider === "xai" && /^grok-4\.(?:[5-9])\b/u.test(id)) return account && !/500k/u.test(id) ? 256_000 : 500_000;
   if (provider === "google" && /^gemini-3(?:\.\d+)?-/u.test(id)) return 1_048_576;
+  // Antigravity CLI (Google account): Gemini Neon and Helium "up to 512K" (antigravity.google/docs/models);
+  // the client's default and its other slugs taken as the same until documented.
+  if (provider === "google" && account && (id === "default" || /^gemini-(?:4-)?(?:neon|helium|hydrogen|carbon|argon|pro-orchestrator)|^claude-/u.test(id))) return 512_000;
   if (provider === "deepseek" && /^deepseek-(?:flash|v4)/u.test(id)) return 1_000_000;
   if (provider === "anthropic") {
     if (id === "default") return 1_000_000;
