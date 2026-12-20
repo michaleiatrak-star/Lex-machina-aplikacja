@@ -56,6 +56,20 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     expect(unchanged.note).toBeNull();
   });
 
+  it("długa odpowiedź na pytania etapu (ponad 300 znaków) wraca do etapu jako uwagi, nie do zwykłej odpowiedzi", () => {
+    const state = markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
+    const answers = "Odpowiedzi do CP-1a: C0 — wybieram wariant b). 2. Data doręczenia odpisu odpowiedzi: do uzupełnienia. 3. Świadek A nie był obecny przy rozmowie. 4. Dokumenty z teczki osobowej przedłożę. 5. Pozwana 1 nie kwestionowała wysokości wynagrodzenia. 6. Termin na replikę zakreślił sąd. 7. Nie mam innych pism. Przejdź dalej.";
+    expect(answers.length).toBeGreaterThan(300);
+    expect(applyPleadingChatReply(state, answers).state.revision).toBe(state.revision);
+    const revised = applyPleadingChatReply(state, answers, undefined, "", true);
+    expect(revised.state.checkpoints["CP-1a"]).toBe("OPEN");
+    expect(revised.state.pendingCheckpoint).toBeNull();
+    expect(revised.revision).toEqual({ checkpoint: "CP-1a", remarks: answers });
+    expect(revised.note).toContain("z Twoimi odpowiedziami na jego pytania");
+    // A short own question keeps the pipeline as it was, even marked as an answer.
+    expect(applyPleadingChatReply(state, "Jaki jest termin na zażalenie?", undefined, "", true).state.revision).toBe(state.revision);
+  });
+
   it("wielkość liter i odpowiedzi „nie”, „b”, „C” jak w rozmowach ze skillem", () => {
     for (const text of ["A", "A)", "TAK", "Tak", "OK", "A) Tak, akceptuję — wczytaj checklistę i rozpocznij"]) expect(pleadingChatReply(text), text).toBe("ACCEPT");
     // An option other than a) or a refusal with its reason: the step runs again on it.

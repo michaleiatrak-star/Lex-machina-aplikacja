@@ -12265,7 +12265,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   applicability.state,
                   latestUserTurn(parseSkillSelectionEnvelope(request.query).query),
                   undefined,
-                  lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query)
+                  lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query),
+                  answersPleadingStep(laneTurnText)
                 );
                 pleadingReplyNote = reply.note;
                 // The request for the pleading accepts its start ("b" / "nie" still refuses it).

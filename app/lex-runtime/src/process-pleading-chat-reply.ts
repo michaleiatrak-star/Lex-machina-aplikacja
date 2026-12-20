@@ -103,10 +103,16 @@ export function applyPleadingChatReply(
   input: ProcessPleadingState,
   message: string,
   at = new Date().toISOString(),
-  previousAnswer = ""
+  previousAnswer = "",
+  // The message answers the step (answersPleadingStep): a long answer to the step's questions
+  // ("1. … 2. … Przejdź dalej") sends the step back with it as remarks (live CLI test 2026-12-20:
+  // over 300 characters it went the general way, "Ta odpowiedź nie zmienia etapów pisma").
+  answersStep = false
 ): PleadingChatReplyResult {
   let state = validateProcessPleadingState(input);
-  const reply = pleadingChatReply(message);
+  const short = pleadingChatReply(message);
+  const reply: PleadingChatReply | null =
+    short ?? (answersStep && message.trim().length > 300 && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
   const attackDone = state.checkpoints["CP-ATAK"] === "CLOSED" || state.checkpoints["CP-ATAK"] === "NA";
   // The proposal is the frame's own prompt: the last lines of the previous answer.
   const proposed = reply === "ACCEPT" && REOPEN_PROPOSED.test(previousAnswer.slice(-1500));
@@ -129,7 +135,7 @@ export function applyPleadingChatReply(
     const checkpoint = state.pendingCheckpoint;
     return {
       state: requestProcessCheckpointRevision(state, checkpoint, at),
-      note: `Twoja odpowiedź: etap ${checkpoint} wykonuję ponownie ${CHOICE.test(message.trim()) ? `z Twoim wyborem «${message.trim().slice(0, 80)}»` : "z Twoimi uwagami"}.`,
+      note: `Twoja odpowiedź: etap ${checkpoint} wykonuję ponownie ${CHOICE.test(message.trim()) ? `z Twoim wyborem «${message.trim().slice(0, 80)}»` : short ? "z Twoimi uwagami" : "z Twoimi odpowiedziami na jego pytania"}.`,
       revision: { checkpoint, remarks: message.trim() }
     };
   }
