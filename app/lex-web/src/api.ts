@@ -658,6 +658,8 @@ export type DocumentDelivery = {
   fullChunks: number;
   digestChunks: number;
   status: "FULL" | "PARTIAL" | "DIGEST" | "OMITTED";
+  totalPages?: number;
+  pagesSent?: number;
 };
 
 export type DocumentFitResponse = {

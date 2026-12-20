@@ -49,6 +49,7 @@ import { CaseContactsCard } from "../cases/CaseContactsCard.js";
 import { ProvisionPreview } from "../library/ProvisionPreview.js";
 import { CaseLawPreview, attributedSentence, caseLawDocument, caseLawReferences, isCaseLawSource } from "../library/CaseLawPreview.js";
 import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
+import { latestPath, pagesSentLabel, PathStepRegister } from "./PathStepRegister.js";
 
 import { PipelineChoices } from "./PipelineChoices";
 export { PipelineChoices, documentChoiceLabel, pipelineChoiceMessage, stepSummaryText } from "./PipelineChoices";
@@ -7010,6 +7011,7 @@ export default function MatterChatApp({
                   <span className="chat-clear-text-warning">{t("Uwaga: część załączników to tekst jawny")}</span>
                 ) : null}
               </div>
+              <PathStepRegister path={latestPath(messages)} />
               {documentAttachments.length + firmTemplateIds.length > 0 ? (
                 <ul className="chat-attachment-chips" aria-label={t("Pliki w tej wiadomości")}>
                   {documentAttachments.map((attachment) => (
@@ -7017,6 +7019,10 @@ export default function MatterChatApp({
                       <Button variant="secondary" type="button" className="chat-chip-name" title={t("Pokaż pliki i ich funkcje")} onClick={() => openFilePicker(attachment.caseId === firmCaseId ? "firm" : "case")}>
                         {fileLabel(attachment.documentId)}
                       </Button>
+                      {(() => {
+                        const pages = pagesSentLabel(lastDelivery?.documents.find((document) => document.documentId === attachment.documentId));
+                        return pages ? <small className="chat-chip-pages" title={t("Ostatnia wiadomość: tyle stron tego pliku trafiło do modelu w pełnym brzmieniu")}>{pages}</small> : null;
+                      })()}
                       <Button variant="secondary"
                         type="button"
                         className="chat-chip-remove"
@@ -7080,6 +7086,7 @@ export default function MatterChatApp({
                                 : document.sourceScope === "CASE_KNOWLEDGE"
                                   ? t("wyszukane w sprawie · ")
                                   : ""}
+                            {pagesSentLabel(document) ? `${pagesSentLabel(document)} · ` : ""}
                             {document.status === "FULL"
                               ? t("w całości ({chunks} {value})", { chunks: document.chunks, value: document.chunks === 1 ? "fragment" : "fragmentów" })
                               : document.status === "PARTIAL"

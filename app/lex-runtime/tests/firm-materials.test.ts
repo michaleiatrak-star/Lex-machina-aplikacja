@@ -80,7 +80,7 @@ describe("what reaches the model", () => {
       modelContextTokens: 128_000
     });
     expect(result.report.documents).toEqual([
-      expect.objectContaining({ documentId: "doc_case", status: "FULL", chunks: 2, fullChunks: 2 }),
+      expect.objectContaining({ documentId: "doc_case", status: "FULL", chunks: 2, fullChunks: 2, totalPages: 2, pagesSent: 2 }),
       expect.objectContaining({ documentId: "doc_firm", status: "FULL", sourceScope: "FIRM_KNOWLEDGE" }),
       expect.objectContaining({ documentId: "doc_hit", status: "FULL" })
     ]);
@@ -105,6 +105,10 @@ describe("what reaches the model", () => {
     });
     const trimmed = result.report.manualTrimmed!;
     expect(trimmed.neededTokens).toBeGreaterThan(trimmed.budgetTokens);
+    // The pages that reached the model in full, for the file's chip in the chat (user 2026-12-20).
+    const sent = result.report.documents![0]!;
+    expect(sent.totalPages).toBe(2);
+    expect(sent.pagesSent).toBeLessThan(2);
     expect(result.report.estimatedDocumentTokens).toBeLessThanOrEqual(trimmed.budgetTokens);
   });
 

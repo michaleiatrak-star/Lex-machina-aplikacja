@@ -40,6 +40,20 @@ export type DocumentDelivery = {
   fullChunks: number;
   digestChunks: number;
   status: "FULL" | "PARTIAL" | "DIGEST" | "OMITTED";
+  // Pages of the document and the pages whose full text reached the model (a digest is no page sent).
+  totalPages?: number;
+  pagesSent?: number;
+};
+
+const pageSet = (chunks: SessionDocumentAttachment["chunks"]) => {
+  const pages = new Set<number>();
+  for (const chunk of chunks) {
+    const start = Number(chunk.pageStart);
+    const end = Number(chunk.pageEnd ?? chunk.pageStart);
+    if (!Number.isFinite(start) || start < 1) continue;
+    for (let page = start; page <= Math.min(Math.max(start, end), start + 2_000); page += 1) pages.add(page);
+  }
+  return pages;
 };
 
 /** User-selected documents do not fit the model window; nothing is truncated. */
@@ -66,6 +80,10 @@ function delivery(
     chunks,
     fullChunks,
     digestChunks,
+    ...(() => {
+      const total = pageSet(attachment.chunks).size;
+      return total ? { totalPages: total, pagesSent: pageSet(sent.filter((chunk) => chunk.representation !== "EXTRACTIVE_DIGEST")).size } : {};
+    })(),
     status:
       sent.length === 0
         ? "OMITTED"

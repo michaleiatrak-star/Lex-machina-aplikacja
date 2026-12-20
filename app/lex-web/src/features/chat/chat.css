@@ -5403,3 +5403,49 @@ mark.restored {
 .inline-edit.matter-thread-rename > input {
   flex-basis: 100%;
 }
+
+/* Register of the path's steps beside the message's files (user 2026-12-20). */
+.chat-path-register {
+  margin: 0 0 8px;
+  font-size: var(--lx-text-meta);
+}
+
+.chat-path-register ul {
+  display: grid;
+  gap: var(--lx-space-1);
+  margin: var(--lx-space-1-5) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-path-step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--lx-space-1-5);
+}
+
+.chat-path-state {
+  min-width: 104px;
+  padding: 0 var(--lx-space-1-5);
+  border: 1px solid var(--lm-l2);
+  border-radius: var(--lx-radius-full);
+  text-align: center;
+}
+
+.chat-path-partial .chat-path-state,
+.chat-path-partial .chat-path-missing {
+  color: var(--lm-t21);
+}
+
+.chat-path-not_done .chat-path-state,
+.chat-path-not_done .chat-path-missing {
+  color: var(--lm-t13);
+}
+
+.chat-chip-pages {
+  padding-right: var(--lx-space-1);
+  color: var(--lm-t21);
+  font-size: var(--lx-text-caption);
+  white-space: nowrap;
+}
