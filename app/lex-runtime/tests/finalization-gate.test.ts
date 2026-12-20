@@ -48,6 +48,17 @@ describe("FinalizationGate", () => {
     expect(report.result).toBe("PASS");
   });
 
+  it("a checkpoint box repeats a provision marked in the text without its marker; one only in the box is judged", () => {
+    const ledger = new VerificationLedger();
+    ledger.add({ claim: "art. 24 § 1 KC", kind: "statute", status: "VERIFIED", sourceUrl: "https://eli.gov.pl/", sourceTier: "R1", fetchedAt: "2026-09-15T00:00:00Z", toolCallId: "fetch-1" });
+    const marked = "Norma: art. 24 § 1 KC ✅ [VER: https://eli.gov.pl/, 2026-09-15].";
+    const box = (claim: string) => `${marked}\n\n\`\`\`\n┌──────┐\n│ Wyniki: ciężar (${claim}) │\n└──────┘\n\`\`\``;
+    expect(new FinalizationGate().evaluate(box("art. 24 § 1 KC"), ledger).result).toBe("PASS");
+    const alone = new FinalizationGate().evaluate(box("art. 448 KC"), ledger);
+    expect(alone.result).toBe("BLOCKED");
+    expect(alone.findings.map((finding) => finding.reference.claim)).toContain("art. 448 KC");
+  });
+
   it("blocks a verified record when the output hides the verification marker", () => {
     const ledger = new VerificationLedger();
     ledger.add({

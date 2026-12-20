@@ -794,7 +794,12 @@ export class FinalizationGate {
   evaluate(text: string, ledger: VerificationLedger, options: { markers?: FinalizationMarkers | undefined } = {}): FinalizationReport {
     // The proceeding's own case number (pleading header, the case's documents) is not case law.
     const caseFiles = new Set([...ledger.caseFileNumbers(), ...headerCaseFileNumbers(text)]);
-    const references = detectLegalReferences(text).filter((reference) => !(reference.kind === "case" && caseFiles.has(caseFileKey(reference.claim))));
+    const detected = detectLegalReferences(text).filter((reference) => !(reference.kind === "case" && caseFiles.has(caseFileKey(reference.claim))));
+    // A checkpoint box (a code block drawn with "│") loses its markers (tidyMarkerLayout): a claim
+    // the answer's text names too is judged there, a claim only in the box stays judged in it.
+    const boxed = checkpointBoxLines(text);
+    const outside = new Set(detected.filter((reference) => !boxed.has(reference.line)).map((reference) => comparableClaim(reference.claim)));
+    const references = detected.filter((reference) => !(boxed.has(reference.line) && outside.has(comparableClaim(reference.claim))));
     const findings: FinalizationFinding[] = [];
     const caseQuoteFindings: CaseQuoteFinding[] = [];
     const caseSupportFindings: CaseSupportFinding[] = [];
@@ -1623,6 +1628,17 @@ export function tidyEvidenceMarkers(text: string): string {
       return `${bare.trimEnd()} ${marker}`;
     })
     .join("\n");
+}
+
+/** Line numbers (from 1) of checkpoint boxes: code-block lines drawn with "│". */
+export function checkpointBoxLines(text: string): Set<number> {
+  const lines = new Set<number>();
+  let fenced = false;
+  text.split(/\r?\n/u).forEach((line, index) => {
+    if (/^\s*```/u.test(line)) fenced = !fenced;
+    else if (fenced && line.includes("│")) lines.add(index + 1);
+  });
+  return lines;
 }
 
 const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|⚠️\s*\[NIEWERYFIKOWANE[^\]\r\n]*\]|\[\[LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\])/gu;
