@@ -51,5 +51,6 @@ describe("kwestie otwarte sprawy w kolejnej turze", () => {
     expect(modelSawCalls).toBeGreaterThan(0);
     expect(prompts[0]!.systemPrompt).toContain("Kwestie otwarte sprawy sprawdzone przez aplikację");
     expect(prompts[0]!.systemPrompt).toMatch(/art\. 410 § 2 KC: VERIFIED/u);
-  });
+    // A real session over the whole corpus: 3 s alone, 5.4 s on a loaded CI runner (run 50645387481).
+  }, 30_000);
 });
