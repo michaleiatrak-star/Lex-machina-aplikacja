@@ -68,7 +68,7 @@ DOCX_APP = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 DOCX_STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"/><w:sz w:val="23"/><w:lang w:val="pl-PL"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults>
-<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="300" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="23"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:widowControl/><w:spacing w:after="120" w:line="300" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="23"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="left"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="25"/></w:rPr></w:style>
@@ -76,14 +76,48 @@ DOCX_STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="120"/><w:ind w:left="720" w:right="720"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>
 </w:styles>"""
 
-# Page number centred in the footer ("1", "2", ...): a field, so text extraction of
+# Page number centred in the footer ("Strona 1 z 2"): fields, so text extraction of
 # word/document.xml (the validator's comparison with the AST) is unchanged.
-DOCX_FOOTER = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>"""
+DOCX_FOOTER_SHELL = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">%s</w:ftr>"""
 
 DOCX_SETTINGS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/></w:settings>"""
 DOCX_FONT = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:font w:name="Arial"/></w:fonts>"""
 DOCX_NUMBERING = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"""
+
+# Lists as Word lists (w:numPr), not typed numbers: a point inserted or removed in Word renumbers
+# the rest (the chat's docx skill: "never insert the number or the bullet as text"). Each list of
+# the letter is its own w:num with its first number (points running through a pleading: 23, 24;
+# the attachments from 1), so several numbered lists never continue or reset one another wrongly.
+# Levels: 1. / 1) -> a) -> dash.
+def docx_numbering(lists, profile):
+    if not lists:
+        return DOCX_NUMBERING
+    office = profile == "lex-office-tnr-v1"
+    left0 = 357 if office else 720
+    hang0 = 357 if office else 360
+    def lvl(ilvl, fmt, text, left, hanging, start=1):
+        font = '<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>' if text == "\uf0b7" else ""
+        return ('<w:lvl w:ilvl="%d"><w:start w:val="%d"/><w:numFmt w:val="%s"/><w:lvlText w:val="%s"/><w:lvlJc w:val="left"/>'
+                '<w:pPr><w:ind w:left="%d" w:hanging="%d"/></w:pPr>%s</w:lvl>') % (ilvl, start, fmt, text, left, hanging, font)
+    ordered = ('<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
+        lvl(0, "decimal", "%1)" if office else "%1.", left0, hang0),
+        lvl(1, "lowerLetter", "%2)", left0 + 357, 357),
+        lvl(2, "bullet", "\u2013", left0 + 714, 357)))
+    ordered_numbers = ('<w:abstractNum w:abstractNumId="3"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
+        lvl(0, "decimal", "%1)" if office else "%1.", left0, hang0),
+        lvl(1, "decimal", "%2)", left0 + 357, 357),
+        lvl(2, "bullet", "\u2013", left0 + 714, 357)))
+    bullets = ('<w:abstractNum w:abstractNumId="2"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
+        lvl(0, "bullet", "\u2022", left0, hang0),
+        lvl(1, "bullet", "\u2013", left0 + 357, 357),
+        lvl(2, "bullet", "\u2013", left0 + 714, 357)))
+    nums = "".join(
+        '<w:num w:numId="%d"><w:abstractNumId w:val="%d"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="%d"/></w:lvlOverride>'
+        '<w:lvlOverride w:ilvl="1"><w:startOverride w:val="1"/></w:lvlOverride></w:num>' % (index + 1, (3 if ordered_list == "number" else 1) if ordered_list else 2, start)
+        for index, (ordered_list, start) in enumerate(lists))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            '<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">%s%s%s%s</w:numbering>') % (ordered, bullets, ordered_numbers, nums)
 
 ODT_MIMETYPE = b"application/vnd.oasis.opendocument.text"
 ODT_MANIFEST = """<?xml version="1.0" encoding="UTF-8"?>
@@ -112,7 +146,7 @@ ODT_STYLES = """<?xml version="1.0" encoding="UTF-8"?>
 <style:style style:name="Signature" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-top="0.85cm"/></style:style>
 <style:style style:name="PageBreak" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>
 <style:style style:name="Footer" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="9pt"/></style:style>
-<text:list-style style:name="Numbered"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-number></text:list-style>
+<text:list-style style:name="Numbered"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-number><text:list-level-style-number text:level="2" style:num-suffix=")" style:num-format="a"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.9cm" fo:text-indent="-0.635cm" fo:margin-left="1.9cm"/></style:list-level-properties></text:list-level-style-number><text:list-level-style-bullet text:level="3" text:bullet-char="–"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="2.54cm" fo:text-indent="-0.635cm" fo:margin-left="2.54cm"/></style:list-level-properties></text:list-level-style-bullet></text:list-style><text:list-style style:name="NumberedSub"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-number><text:list-level-style-number text:level="2" style:num-suffix=")" style:num-format="1"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.9cm" fo:text-indent="-0.635cm" fo:margin-left="1.9cm"/></style:list-level-properties></text:list-level-style-number><text:list-level-style-bullet text:level="3" text:bullet-char="–"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="2.54cm" fo:text-indent="-0.635cm" fo:margin-left="2.54cm"/></style:list-level-properties></text:list-level-style-bullet></text:list-style>
 <text:list-style style:name="Bulleted"><text:list-level-style-bullet text:level="1" text:bullet-char="•"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="1.27cm" fo:text-indent="-0.635cm" fo:margin-left="1.27cm"/></style:list-level-properties></text:list-level-style-bullet></text:list-style>
 </office:styles>
 <office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2.5cm" fo:margin-bottom="2cm" fo:margin-left="2.5cm" fo:margin-right="2.5cm"/><style:footer-style><style:header-footer-properties fo:min-height="0.6cm" fo:margin-top="0.3cm"/></style:footer-style></style:page-layout></office:automatic-styles>
@@ -290,7 +324,7 @@ DOCX_ALIGN = {
     "center": '<w:jc w:val="center"/>'
 }
 
-def docx_block(block, align=None, profile=None):
+def docx_block(block, align=None, profile=None, lists=None):
     t = block.get("type")
     extra = DOCX_ALIGN.get(align, "")
     if t == "heading":
@@ -313,6 +347,16 @@ def docx_block(block, align=None, profile=None):
         ordered = bool(block.get("ordered"))
         # The first number of points running through the letter ("23." after a heading).
         start = block.get("start") if isinstance(block.get("start"), int) and block.get("start") >= 1 else 1
+        if lists is not None:
+            # "number": an ordered list whose sub-points are 1), 2) (not a), b)).
+            lists.append(("number" if ordered and block.get("subStyle") == "number" else ordered, start))
+            num_id = len(lists)
+            levels = block.get("levels") if isinstance(block.get("levels"), list) else []
+            for index, item in enumerate(block.get("items") or []):
+                level = levels[index] if index < len(levels) and levels[index] in (0, 1, 2) else 0
+                out.append(docx_paragraph(item, None, '<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>' % (level, num_id)))
+            return "".join(out)
+        # A table cell (no document numbering): the number as text.
         for index, item in enumerate(block.get("items") or [], start=start):
             # An office letter numbers its points "1)", as in the office's templates.
             prefix = (("%d) " if profile == "lex-office-tnr-v1" else "%d. ") % index) if ordered else "• "
@@ -347,7 +391,7 @@ def docx_block(block, align=None, profile=None):
 DOCX_OFFICE_STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
 <w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/><w:lang w:val="pl-PL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
-<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:widowControl/><w:spacing w:after="120" w:line="276" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="24"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="160"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:caps/><w:sz w:val="24"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="160"/><w:jc w:val="center"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="100"/><w:jc w:val="left"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
@@ -682,12 +726,23 @@ def template_letterhead(data, ast=None, today=None, extra=None):
             "titlePg": sect.find("{%s}titlePg" % W_NS) is not None,
             "before": before, "after": after, "body": body_parts is not None, "fields": sorted(used)}
 
+# "Strona 2 z 5": fields (Word and LibreOffice compute them), so the number of pages of a
+# pleading is visible on every page, as in the chat's documents.
 PAGE_NUMBER_PARAGRAPH = ('<w:p><w:pPr><w:jc w:val="center"/></w:pPr>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">Strona </w:t></w:r>'
                          '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>'
                          '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>'
                          '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r>'
                          '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r>'
-                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve"> z </w:t></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:instrText xml:space="preserve"> NUMPAGES </w:instrText></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="separate"/></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r>'
+                         '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>'
+                         '</w:p>')
+DOCX_FOOTER = DOCX_FOOTER_SHELL % PAGE_NUMBER_PARAGRAPH
 
 
 def with_page_number(footer_xml):
@@ -793,7 +848,8 @@ def render_docx(ast, letterhead=None, sender_extra=None):
             if (where in ("half", "addressee") and "adresat" in fields) or (where in ("right", "place_date") and ("data" in fields or "miejscowosc" in fields)):
                 skip.add(index)
         body.extend(letterhead["before"])
-    body.extend(docx_block(block, layout.get(index), ast.get("styleProfile")) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
+    lists = []
+    body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
     if letterhead and letterhead.get("body"):
         body.extend(letterhead["after"])
     top, right, bottom, left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))
@@ -804,7 +860,14 @@ def render_docx(ast, letterhead=None, sender_extra=None):
     own_footer = True
     # The sender's own letterhead where the firm's template brings no header of its own.
     own_header = sender_header(ast, sender_extra) if not (letterhead and any(kind == "header" for (kind, _, _, _, _) in letterhead["parts"])) else None
-    if own_header:
+    # The sender's letterhead on the first page only, as on the office's paper; the next pages
+    # carry the case's signature alone (a page that comes loose stays attributable) and every
+    # page its number (a first-page footer is its own reference under w:titlePg).
+    first_page_only = bool(own_header) and not letterhead
+    if own_header and first_page_only:
+        sect = sect.replace("<w:sectPr>", '<w:sectPr><w:headerReference w:type="first" r:id="rId6"/><w:headerReference w:type="default" r:id="rId7"/>'
+                            '<w:footerReference w:type="first" r:id="rId5"/>', 1).replace("</w:sectPr>", "<w:titlePg/></w:sectPr>", 1)
+    elif own_header:
         sect = sect.replace("<w:sectPr>", '<w:sectPr><w:headerReference w:type="default" r:id="rId6"/>', 1)
     if letterhead:
         # The firm's letterhead: its headers and footers and its page setup; Lex keeps its
@@ -835,6 +898,13 @@ def render_docx(ast, letterhead=None, sender_extra=None):
         content_types = content_types.replace("</Types>", '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>', 1)
         doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/></Relationships>', 1)
         extra_parts = [("word/header1.xml", header_xml)]
+        if first_page_only:
+            signature = ((sender_extra or {}).get("caseSignature") or "").strip()
+            next_header = ('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/><w:spacing w:after="0"/></w:pPr>%s</w:p></w:hdr>'
+                           % ('<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">Sygn. akt %s</w:t></w:r>' % xml_text(signature[:60]) if signature else ""))
+            extra_parts.append(("word/header2.xml", next_header))
+            content_types = content_types.replace("</Types>", '<Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>', 1)
+            doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/></Relationships>', 1)
         if header_rels and header_media:
             extra_parts.append(("word/_rels/header1.xml.rels", header_rels))
             extra_parts.append((header_media[0], header_media[1]))
@@ -853,7 +923,7 @@ def render_docx(ast, letterhead=None, sender_extra=None):
         ("word/styles.xml", docx_styles_for(ast.get("styleProfile"))),
         ("word/settings.xml", DOCX_SETTINGS),
         ("word/fontTable.xml", DOCX_FONT),
-        ("word/numbering.xml", DOCX_NUMBERING),
+        ("word/numbering.xml", docx_numbering(lists, ast.get("styleProfile"))),
         *([("word/footer1.xml", DOCX_FOOTER)] if own_footer else []),
         ("word/_rels/document.xml.rels", doc_rels),
         *extra_parts,
@@ -896,11 +966,27 @@ def odt_block(block, align=None):
         return '<text:p text:style-name="PageBreak"/>'
     if t == "list":
         start = block.get("start") if block.get("ordered") and isinstance(block.get("start"), int) and block.get("start") > 1 else None
-        items = "".join(
-            "<text:list-item%s><text:p>%s</text:p></text:list-item>" % (' text:start-value="%d"' % start if start and index == 0 else "", odt_inline(item))
-            for index, item in enumerate(block.get("items") or [])
-        )
-        return '<text:list text:style-name="%s">%s</text:list>' % ("Numbered" if block.get("ordered") else "Bulleted", items)
+        source = block.get("items") or []
+        levels = block.get("levels") if isinstance(block.get("levels"), list) and len(block.get("levels")) == len(source) else [0] * len(source)
+        # Sub-points as lists nested in their point's item (the list style's levels 2 and 3).
+        out, depth = [], 0
+        for index, item in enumerate(source):
+            level = levels[index] if levels[index] in (0, 1, 2) else 0
+            if index:
+                if level > depth:
+                    out.append("<text:list>")
+                else:
+                    out.append("</text:list-item>")
+                    for _ in range(depth - level):
+                        out.append("</text:list></text:list-item>")
+            depth = level
+            out.append("<text:list-item%s><text:p>%s</text:p>" % (' text:start-value="%d"' % start if start and index == 0 else "", odt_inline(item)))
+        if source:
+            out.append("</text:list-item>")
+            for _ in range(depth):
+                out.append("</text:list></text:list-item>")
+        name = ("NumberedSub" if block.get("subStyle") == "number" else "Numbered") if block.get("ordered") else "Bulleted"
+        return '<text:list text:style-name="%s">%s</text:list>' % (name, "".join(out))
     if t == "table":
         source_rows = block.get("rows") or []
         columns = max([len(row) for row in source_rows] or [1]) or 1
@@ -967,10 +1053,69 @@ def assert_no_external_relationships(entries):
             if rel.attrib.get("TargetMode") == "External":
                 raise ValueError("DOCUMENT_PACKAGE_EXTERNAL_RELATIONSHIP")
 
+def list_labels(entries):
+    """A function giving a paragraph's list label ("1)", "a)", "•") from word/numbering.xml, so the
+    text of a Word list keeps its numbers (the checks compare and read them)."""
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    levels, nums = {}, {}
+    if "word/numbering.xml" in entries:
+        root = ET.fromstring(entries["word/numbering.xml"])
+        for abstract in root.iter(w + "abstractNum"):
+            for lvl in abstract.findall(w + "lvl"):
+                get = lambda tag: (lvl.find(w + tag).attrib.get(w + "val") if lvl.find(w + tag) is not None else None)
+                levels[(abstract.attrib.get(w + "abstractNumId"), lvl.attrib.get(w + "ilvl"))] = (get("numFmt") or "decimal", get("lvlText") or "", int(get("start") or 1))
+        for num in root.iter(w + "num"):
+            ref = num.find(w + "abstractNumId")
+            starts = {}
+            for override in num.findall(w + "lvlOverride"):
+                start = override.find(w + "startOverride")
+                if start is not None and re.fullmatch(r"\d{1,5}", start.attrib.get(w + "val", "")):
+                    starts[override.attrib.get(w + "ilvl")] = int(start.attrib[w + "val"])
+            nums[num.attrib.get(w + "numId")] = (ref.attrib.get(w + "val") if ref is not None else None, starts)
+    counters = {}
+    def label(p):
+        ppr = p.find(w + "pPr")
+        numpr = ppr.find(w + "numPr") if ppr is not None else None
+        if numpr is None:
+            return None
+        nid, ilvl = numpr.find(w + "numId"), numpr.find(w + "ilvl")
+        num_id = nid.attrib.get(w + "val") if nid is not None else None
+        level = ilvl.attrib.get(w + "val", "0") if ilvl is not None else "0"
+        if num_id not in nums:
+            return None
+        abstract, starts = nums[num_id]
+        fmt, text, start = levels.get((abstract, level), ("decimal", "%1.", 1))
+        start = starts.get(level, start)
+        key = (num_id, level)
+        counters[key] = counters.get(key, start - 1) + 1
+        for other in [k for k in counters if k[0] == num_id and int(k[1]) > int(level)]:
+            del counters[other]
+        if fmt in ("bullet", "none"):
+            return {"\uf0b7": "\u2022"}.get(text, text) if fmt == "bullet" else None
+        def value(lvl_index):
+            n = counters.get((num_id, str(lvl_index)), 1)
+            f = levels.get((abstract, str(lvl_index)), ("decimal",))[0]
+            if f == "lowerLetter":
+                return chr(ord("a") + (n - 1) % 26)
+            if f == "upperLetter":
+                return chr(ord("A") + (n - 1) % 26)
+            return str(n)
+        return re.sub(r"%(\d)", lambda m: value(int(m.group(1)) - 1), text)
+    return label
+
 def extract_docx_text(entries):
     root = ET.fromstring(entries["word/document.xml"])
-    ttag = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
-    return "\n".join((node.text or "") for node in root.iter(ttag))
+    w = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+    label = list_labels(entries)
+    out = []
+    for node in root.iter():
+        if node.tag == w + "p":
+            mark = label(node)
+            if mark:
+                out.append(mark + " ")
+        elif node.tag == w + "t":
+            out.append(node.text or "")
+    return "\n".join(out)
 
 def extract_odt_text(entries):
     root = ET.fromstring(entries["content.xml"])

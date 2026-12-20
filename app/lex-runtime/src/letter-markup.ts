@@ -38,6 +38,7 @@ export const LETTER_MARKUP_MARKERS = [
 ] as const;
 
 const MARKER = /^\s*@([A-ZŁ_]+)\s*:?\s*(.*)$/u;
+const SUB_LETTER = /^\s*([a-z])\)\s+(\S.*)$/u;
 const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 // "Załączniki", "IV. Załączniki:", "**Załączniki:**" (a heading or a line before the list).
 const ATTACHMENTS_HEADING = /^(?:\*\*)?(?:[IVXL]+\.\s*)?(?:(?:wykaz|spis|lista)\s+)?za[łl][aą]cznik(?:i|ów)(?:\s+do\s+\p{L}+)?\s*:?\s*(?:\*\*)?\s*:?$/iu;
@@ -113,12 +114,23 @@ export function letterMarkupAst(
   let body = 0;
   // An ordered list keeps its first number ("23." after a heading or a blank line renders 23,
   // not 1: points run through a whole pleading, also one written in parts).
-  let list: { ordered: boolean; start: number; items: LegalInlineNode[][] } | null = null;
+  // Sub-points ("a)", or "1)" under a point ending with a colon) are level 1 of the same list,
+  // a dash under a sub-point ending with a colon level 2: the points' numbering runs on.
+  let list: { ordered: boolean; start: number; items: LegalInlineNode[][]; levels: number[]; top: number; subStyle?: "number" } | null = null;
   // The list of attachments has its own numbering from 1, one list to the next section: the
   // numbers the text gave it (points 73, 74 continued, a blank line between items) are not kept.
   let attachments = false;
   const flushList = () => {
-    if (list?.items.length) blocks.push({ type: "list", ordered: list.ordered, ...(list.ordered && list.start > 1 ? { start: list.start } : {}), items: list.items });
+    if (list?.items.length) {
+      const nested = list.levels.some((level) => level > 0);
+      blocks.push({
+        type: "list",
+        ordered: list.ordered,
+        ...(list.ordered && list.start > 1 ? { start: list.start } : {}),
+        items: list.items,
+        ...(nested ? { levels: list.levels, ...(list.subStyle ? { subStyle: list.subStyle } : {}) } : {})
+      });
+    }
     list = null;
   };
   // The lines of a block (a party, a signature) up to the next marker or a blank line.
@@ -209,14 +221,35 @@ export function letterMarkupAst(
       body += 1;
       continue;
     }
-    const item = LIST_ITEM.exec(line);
+    // A sub-point of the list being read: "a)" (letters), "1)" right under a point that ends with
+    // a colon or after another such sub-point, a dash under a sub-point that ends with a colon.
+    const last = list?.items[list.items.length - 1];
+    const lastText = last ? last.map((node) => ("text" in node ? node.text : "")).join("").trim() : "";
+    const lastLevel = list?.levels[list.levels.length - 1] ?? 0;
+    const letter = SUB_LETTER.exec(line);
+    const listed = LIST_ITEM.exec(line);
+    const opensSub = lastText.endsWith(":");
+    if (list && !attachments && list.ordered) {
+      const digitSub = listed?.[1]?.endsWith(")") && (lastLevel === 1 ? list.subStyle === "number" : opensSub && lastLevel === 0);
+      const dashSub = listed && !listed[1] && lastLevel >= 1 && (opensSub || lastLevel === 2);
+      if ((letter && (lastLevel >= 1 || opensSub)) || digitSub || dashSub) {
+        if (digitSub && lastLevel === 0) list.subStyle = "number";
+        list.items.push(markupInlines((letter ? letter[2]! : listed![3]!).trim()));
+        list.levels.push(dashSub ? 2 : 1);
+        body += 1;
+        continue;
+      }
+    }
+    const item = listed;
     if (item) {
       const ordered = Boolean(item[1]);
       const number: number = attachments ? (list ? list.start + list.items.length : 1) : ordered ? Number.parseInt(item[1]!, 10) : 0;
       // A number out of sequence ("1." after "7.") starts a new list from that number.
-      if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.items.length))) flushList();
-      list ??= { ordered, start: ordered && number >= 1 && number <= 9_999 ? number : 1, items: [] };
+      if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.top))) flushList();
+      list ??= { ordered, start: ordered && number >= 1 && number <= 9_999 ? number : 1, items: [], levels: [], top: 0 };
       list.items.push(markupInlines(item[3]!.trim()));
+      list.levels.push(0);
+      list.top += 1;
       body += 1;
       continue;
     }
@@ -250,6 +283,7 @@ export const LETTER_MARKUP_CONTRACT = [
   "@SEKCJA: <I. Section title> — for a letter with sections (numbered with Roman numerals).",
   "@PODSEKCJA: <1. Subsection title> — a subsection under the current section (long pleadings, contracts).",
   "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\").",
+  "Sub-points: under a point that ends with a colon write \"a)\", \"b)\" … (or \"1)\", \"2)\"), and under such a sub-point ending with a colon \"- \"; the points' numbers run on after them.",
   "@PODPIS: then the signer's name below it (unknown: leave the line empty).",
   "@ZALACZNIKI: then the attachments as a numbered list below it, its own numbering from 1 (not the numbers of the points before it; only when there are attachments).",
   "Copy the letter's text from the conversation without changing its substance: no shortening, no new claims, no meta-sections (DANE DO UZUPEŁNIENIA, UWAGI, CO DALEJ, HYBRID-VALIDATION, disclaimers, verification markers).",

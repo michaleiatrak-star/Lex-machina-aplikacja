@@ -81,6 +81,15 @@ describe("letterhead: the sender from Settings and the case's signature (2026-11
     expect(parts["word/header1.xml"]).toContain('r:embed="rIdLogo"');
     expect(parts["word/media/lex_t999.png"]).toBe("<bin>");
     expect(parts["word/footer1.xml"]).toContain(" PAGE ");
+    // "Strona 1 z 2" on every page; the letterhead on the first page only, the signature on the next.
+    expect(parts["word/footer1.xml"]).toContain(" NUMPAGES ");
+    expect(parts["word/footer1.xml"]).toContain(">Strona </w:t>");
+    const document = parts["word/document.xml"]!;
+    expect(document).toContain("<w:titlePg/>");
+    expect(document).toContain('<w:headerReference w:type="first" r:id="rId6"/>');
+    expect(document).toContain('<w:footerReference w:type="first" r:id="rId5"/>');
+    expect(parts["word/header2.xml"]).toContain("Sygn. akt XI P 1/26");
+    expect(parts["word/header2.xml"]).not.toContain("Kancelaria Testowa");
     expect(result.text).not.toContain("Kancelaria Testowa");
   });
 

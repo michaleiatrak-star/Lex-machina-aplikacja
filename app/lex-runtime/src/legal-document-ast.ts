@@ -73,6 +73,9 @@ export type LegalBlockNode =
       // The first item's number when it is not 1 (points numbered through a whole letter).
       start?: number;
       items: LegalInlineNode[][];
+      // Per item: 0 a point, 1 its sub-point (a), b) ... or 1), 2) with subStyle "number"), 2 a dash.
+      levels?: number[];
+      subStyle?: "number";
     }
   | {
       id?: string;
@@ -418,6 +421,12 @@ function parseBlock(
         record.items
       ) ||
       record.items.length > 500 ||
+      (record.levels !== undefined &&
+        (!Array.isArray(record.levels) ||
+          record.levels.length !== record.items.length ||
+          record.levels[0] !== 0 ||
+          record.levels.some((level, index, all) => !(level === 0 || level === 1 || level === 2) || (index > 0 && (level as number) > (all[index - 1] as number) + 1)))) ||
+      (record.subStyle !== undefined && record.subStyle !== "number") ||
       (record.start !== undefined &&
         (!Number.isInteger(record.start) ||
           (record.start as number) < 1 ||
@@ -434,6 +443,9 @@ function parseBlock(
         record.ordered,
       ...(record.ordered && typeof record.start === "number" && record.start > 1
         ? { start: record.start }
+        : {}),
+      ...(Array.isArray(record.levels) && record.levels.some((level) => level !== 0)
+        ? { levels: [...(record.levels as number[])], ...(record.subStyle === "number" ? { subStyle: "number" as const } : {}) }
         : {}),
       items:
         record.items.map(

@@ -176,3 +176,81 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
     expect(red_team).toContain("R-7");
   });
 });
+
+describe("reviewers' research tools (user 2026-12-20)", () => {
+  it("gives each reviewer the case files, the acts and fetching, records what it called, never the review tool itself", async () => {
+    const { CaseFileToolRuntime } = await import("./case-file-tool-runtime.js");
+    const files = new CaseFileToolRuntime(caseFiles(), { inContext: new Map(), prefixFor: () => "D01", namespace: (text) => text, markPages: (text) => text });
+    const acts = {
+      schemas: () => [
+        { type: "function" as const, function: { name: "read_core_law_article", description: "art.", parameters: {} } },
+        { type: "function" as const, function: { name: "independent_review", description: "x", parameters: {} } }
+      ],
+      runTools: async (calls: Array<{ id: string }>) => calls.map((call) => ({ tool_use_id: call.id, content: "Art. 217. § 1. Kto uderza człowieka..." }))
+    };
+    const seen: Array<{ tools: Array<{ function: { name: string } }> | undefined; systemPrompt: string | undefined; results: string[] }> = [];
+    const gateway = {
+      stream: async (_provider: unknown, params: { systemPrompt?: string; tools?: Array<{ function: { name: string } }>; runTools?: (calls: Array<{ id: string; name: string; input: Record<string, unknown> }>) => Promise<Array<{ content: string }>> }) => {
+        const results = params.runTools
+          ? (await params.runTools([
+              { id: "r1", name: "read_case_file", input: { documentId: "doc_bbbbbbbbbbbbbbbbbbbbbbbb", chunks: [1] } },
+              { id: "r2", name: "read_core_law_article", input: { act: "KK", article: "217" } }
+            ])).map((result) => result.content)
+          : [];
+        seen.push({ tools: params.tools, systemPrompt: params.systemPrompt, results });
+        return { fullText: "Sprawdzone read_core_law_article.\nPEER-OK" } as never;
+      }
+    };
+    const review = new IndependentReviewToolRuntime({
+      gateway: gateway as never,
+      provider: "anthropic",
+      model: "claude-test",
+      caseFiles: caseFiles(),
+      aliasText: (_id, text) => text,
+      marker: newAuthorMarker(),
+      reviewerInstructions: { sedzia: "SĘDZIA.", red_team: "RED TEAM.", przeciwnik: "PRZECIWNIK." },
+      researchTools: [files, acts]
+    });
+    const [result] = await review.runTools([{ id: "t1", name: "independent_review", input: { draft } }]);
+    const body = JSON.parse(result!.content);
+    expect(body).toMatchObject({ status: "OK", isolation: "BLIND", verdict: "PEER-OK" });
+    expect(seen).toHaveLength(3);
+    for (const call of seen) {
+      const names = call.tools!.map((tool) => tool.function.name);
+      expect(names).toEqual(expect.arrayContaining(["list_case_files", "search_case_files", "read_case_file", "read_core_law_article"]));
+      expect(names).not.toContain("independent_review");
+      expect(call.systemPrompt).toContain("# NARZĘDZIA RECENZENTA");
+      expect(call.systemPrompt).toContain("read_core_law_article");
+      // Only tools that exist are named: no fetching tool was given.
+      expect(call.systemPrompt).not.toContain("verify_legal_reference");
+      expect(call.results[0]).toContain("zapłaciłem 5 000 zł");
+      expect(call.results[1]).toContain("Art. 217");
+    }
+    expect(body.reviews.sedzia.toolCalls).toEqual(["read_case_file", "read_core_law_article"]);
+    expect(review.auditEvents().every((event) => event.toolCalls?.length === 2)).toBe(true);
+  });
+
+  it("reviews from the message alone when the provider has no tool calling", async () => {
+    const calls: Array<{ tools?: unknown; systemPrompt?: string }> = [];
+    const gateway = {
+      stream: async (_provider: unknown, params: { tools?: unknown; systemPrompt?: string }) => {
+        calls.push(params);
+        if (params.tools) throw Object.assign(new Error("Provider x does not support tool calling."), { code: "TOOLS_UNSUPPORTED" });
+        return { fullText: "PEER-UWAGI" } as never;
+      }
+    };
+    const review = new IndependentReviewToolRuntime({
+      gateway: gateway as never,
+      provider: "anthropic",
+      model: "claude-test",
+      caseFiles: caseFiles(),
+      aliasText: (_id, text) => text,
+      marker: newAuthorMarker(),
+      reviewerInstructions: { sedzia: "SĘDZIA.", red_team: "RED TEAM.", przeciwnik: "PRZECIWNIK." },
+      researchTools: [{ schemas: () => [{ type: "function", function: { name: "search_core_law", description: "", parameters: {} } }], runTools: async () => [] }]
+    });
+    const [result] = await review.runTools([{ id: "t1", name: "independent_review", input: { draft } }]);
+    expect(JSON.parse(result!.content)).toMatchObject({ status: "OK", verdict: "PEER-UWAGI" });
+    expect(calls.filter((call) => !call.tools).map((call) => call.systemPrompt)).toEqual(["SĘDZIA.", "RED TEAM.", "PRZECIWNIK."]);
+  });
+});

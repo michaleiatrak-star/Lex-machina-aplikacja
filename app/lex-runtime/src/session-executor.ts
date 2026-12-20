@@ -115,7 +115,7 @@ import type {
 } from "./legal-source-policy.js";
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
-import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, newAuthorMarker, reviewReportSection, reviewerInstructions } from "./independent-review.js";
+import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
 import { astTextLines } from "./ast-text-lines.js";
 import {
@@ -2836,6 +2836,25 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Independent review in an isolated call (LEGAL GAUNTLET v3 II.4): with the matter's files for
     // the models that get the case-file tools, with the turn's documents in a chat without a case
     // (user 2026-12-20: the reviewers as in the chat, wherever a pleading is written).
+    // The reviewers' own read-only research (user 2026-12-20): the matter's files, the downloaded
+    // acts, the case-law library (RAG) and fetching from official sources what is missing. Own
+    // instances: a reviewer's reads and checks stay out of the author's budget and ledger.
+    const reviewerResearchTools = (): ReviewerToolset[] => {
+      const polish = activeCountry() === "PL";
+      return [
+        ...(request.caseFiles && caseFileTools
+          ? [new CaseFileToolRuntime(request.caseFiles, {
+              inContext: new Map(),
+              prefixFor: (documentId) => aliasRegistry.prefixFor(documentId),
+              namespace: namespaceChunkTokens,
+              markPages
+            })]
+          : []),
+        ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
+        ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
+        ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
+      ];
+    };
     const reviewDocuments = attachments.filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");
     const independentReview =
       !request.model.startsWith("local/") && ((caseFileTools && request.caseFiles) || reviewDocuments.length)
@@ -2849,6 +2868,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             aliasText: (documentId, text) =>
               !request.caseFiles || request.caseFiles.sharedKey(documentId) ? text : namespaceChunkTokens(text, aliasRegistry.prefixFor(documentId)),
             marker: newAuthorMarker(),
+            researchTools: reviewerResearchTools(),
             reviewerInstructions: reviewerInstructions((resource) => {
               const resolved = this.registry.resolveResource("shared", resource);
               try {

@@ -145,7 +145,11 @@ describe("office letter layout (lex-office-tnr-v1)", () => {
     expect(paragraphs.find((item) => item.includes("Przykład Finanse"))).toMatch(/<w:rPr><w:b\/><\/w:rPr><w:t>Przykład Finanse S\.A\.<\/w:t>/u);
     expect(paragraphs.find((item) => item.includes("Dotyczy:"))).toMatch(/<w:b\/><\/w:rPr><w:t xml:space="preserve">Dotyczy: <\/w:t>/u);
     expect(paragraphs.find((item) => item.includes("REKLAMACJA"))).toContain('<w:jc w:val="center"/>');
-    expect(xml).toContain(">1) </w:t>");
+    // Points as a Word list (renumbered in Word on edit), numbered "1)" in the office's style.
+    expect(xml).toMatch(/<w:numPr><w:ilvl w:val="0"\/><w:numId w:val="\d+"\/><\/w:numPr>/u);
+    expect(xml).not.toContain(">1) </w:t>");
+    expect(unzip(rendered.data, "word/numbering.xml")).toContain('<w:lvlText w:val="%1)"/>');
+    expect(rendered.text).toMatch(/^1\) /mu);
     expect(paragraphs.find((item) => item.includes("(art. 5 ustawy"))).toContain('<w:jc w:val="center"/>');
   });
 });
@@ -169,9 +173,59 @@ describe("numbered points through a letter", () => {
   ].join("\n");
   const ast = validateLegalDocumentAst(letterMarkupAst(markup, options), []).ast;
 
-  it("a list keeps its first number; a number out of sequence starts a new list", () => {
-    const lists = ast.blocks.filter((block) => block.type === "list") as Array<{ start?: number; items: unknown[] }>;
-    expect(lists.map((list) => [list.start ?? 1, list.items.length])).toEqual([[1, 2], [23, 1], [24, 1], [1, 2]]);
+  it("a list keeps its first number; a number out of sequence starts a new list; 1) under a point with a colon is its sub-point", () => {
+    const lists = ast.blocks.filter((block) => block.type === "list") as Array<{ start?: number; items: unknown[]; levels?: number[]; subStyle?: string }>;
+    expect(lists.map((list) => [list.start ?? 1, list.items.length])).toEqual([[1, 2], [23, 1], [24, 3]]);
+    expect(lists[2]).toMatchObject({ levels: [0, 1, 1], subStyle: "number" });
+  });
+
+  it("docx: several lists, each its own Word list from its own number; sub-points a level down, numbered on", async () => {
+    const markup = [
+      "@TYTUL: POZEW",
+      "Wnoszę o:",
+      "1. zasądzenie kwoty:",
+      "a) 10 000 zł tytułem należności,",
+      "b) odsetek ustawowych za opóźnienie:",
+      "- od dnia wymagalności,",
+      "- do dnia zapłaty;",
+      "2. zasądzenie kosztów.",
+      "@SEKCJA: I. Uzasadnienie",
+      "7. Powód wykonał roboty.",
+      "8. Pozwany nie zapłacił.",
+      "@PODPIS: r.pr. X",
+      "@ZALACZNIKI:",
+      "1. odpis pozwu,",
+      "2. faktura."
+    ].join("\n");
+    const nested = validateLegalDocumentAst(letterMarkupAst(markup, options), []).ast;
+    const lists = nested.blocks.filter((block) => block.type === "list") as Array<{ start?: number; levels?: number[] }>;
+    expect(lists.map((list) => [list.start ?? 1, list.levels ?? null])).toEqual([[1, [0, 1, 1, 2, 2, 0]], [7, null], [1, null]]);
+    const docx = await renderer.render("docx", nested);
+    const numbering = unzip(docx.data, "word/numbering.xml");
+    expect((numbering.match(/<w:num w:numId=/gu) ?? []).length).toBe(3);
+    expect(numbering).toContain('<w:startOverride w:val="7"/>');
+    expect(numbering).toContain('<w:numFmt w:val="lowerLetter"/><w:lvlText w:val="%2)"/>');
+    const lines = docx.text.split("\n").map((line) => line.trim()).filter(Boolean);
+    const after = (label: string) => lines[lines.indexOf(label) + 1];
+    expect(after("1)")).toBe("zasądzenie kwoty:");
+    expect(after("a)")).toBe("10 000 zł tytułem należności,");
+    expect(after("b)")).toBe("odsetek ustawowych za opóźnienie:");
+    expect(after("2)")).toMatch(/^(zasądzenie kosztów\.|faktura\.)$/u);
+    expect(after("7)")).toBe("Powód wykonał roboty.");
+    expect(lines.filter((line) => line === "\u2013").length).toBe(2);
+    const checked = await renderer.validate("docx", docx.data);
+    expect(checked.text.replace(/\s+/g, " ").trim()).toBe(docx.text.replace(/\s+/g, " ").trim());
+    const odt = unzip((await renderer.render("odt", nested)).data, "content.xml");
+    expect(odt).toMatch(/<text:p>zasądzenie kwoty:<\/text:p><text:list><text:list-item><text:p>10 000 zł/u);
+  });
+
+  it("AST: levels must match the items, start at 0 and go down one at a time", () => {
+    const items = [[{ type: "text", text: "a" }], [{ type: "text", text: "b" }]];
+    const list = (levels: unknown) => () => validateLegalDocumentAst({ ...ast, blocks: [{ type: "list", ordered: true, items, levels }] }, []);
+    expect(list([0, 1])).not.toThrow();
+    expect(list([1, 1])).toThrow("AST_LIST_INVALID");
+    expect(list([0, 2])).toThrow("AST_LIST_INVALID");
+    expect(list([0])).toThrow("AST_LIST_INVALID");
   });
 
   it("docx and odt number 23 and 24, not 1", async () => {
