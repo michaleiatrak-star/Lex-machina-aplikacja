@@ -12,6 +12,7 @@ import {
   setSearxngUrl,
   setStartpageSession,
   setAccountModelWebSearch,
+  setModelBrowser,
   setStartpageSessionKeep,
   setupLocalBrowser,
   setupLocalSearxng,
@@ -326,6 +327,18 @@ export function WebSearchSection({ admin }: { admin: boolean }) {
               <span>{t("Wyszukiwanie własne modelu z konta (Claude, ChatGPT, Grok)")}</span>
               <InfoTip label={t("Wyszukiwanie własne modelu z konta (Claude, ChatGPT, Grok)")}>
                 {t("Model połączony przez konto (Claude, ChatGPT albo Grok) może sam wyszukiwać w internecie, a Claude i Grok także otwierać strony. Wyniki są tylko tropem: przepis i orzeczenie aplikacja sprawdza w źródle urzędowym. Każde zapytanie widać w postępie, zapytanie z symbolem danych sprawy jest odnotowane jako naruszenie zasady, a otwarte strony trafiają do źródeł pomocniczych do sprawdzenia.")}
+              </InfoTip>
+            </label>
+
+            <label className="core-law-auto">
+              <Checkbox
+                checked={settings.modelBrowser !== false}
+                disabled={!admin || Boolean(busy)}
+                onChange={(event) => void saveStartpage(() => setModelBrowser(event.target.checked))}
+              />
+              <span>{t("Przeglądarka modelu")}</span>
+              <InfoTip label={t("Przeglądarka modelu")}>
+                {t("Model sam otwiera strony w przeglądarce na tym komputerze (ta sama co do czytania stron): klika, wpisuje frazę w wyszukiwarkę portalu sądu albo rejestru, wraca. Ma osobny profil, bez Twoich logowań; otwiera tylko publiczne strony https, nie wpisuje danych sprawy ani haseł i nie wysyła plików. Strona jest tylko tropem: przepis i orzeczenie aplikacja sprawdza w źródle urzędowym. Wymaga przeglądarki do czytania stron (niżej).")}
               </InfoTip>
             </label>
 

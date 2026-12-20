@@ -110,6 +110,7 @@ import { configureLocalOfflineMode } from "../local-offline-mode.js";
 import { configureGeminiSearchKey, configureProviderSearchKey, configureWebSearchSettings, startpageSessionStore, searxngUrlForced, setSearxngUrl, webSearchDataDirectory, webSearchSettings, wokandaSessionDiskStore } from "../web-search-settings.js";
 import { autostartLocalSearxng, firstRunLocalSearch, hideDockerDashboardOnStart, LOCAL_SEARXNG_URL } from "../searxng-local.js";
 import { CdpPageRenderer, configurePageRenderer } from "../browser-render.js";
+import { configureModelBrowser, ModelBrowser } from "../model-browser.js";
 import { containerEngineDeclined, startSystemBrowser, systemBrowserWanted } from "../system-browser.js";
 import { configureSejmPendingActs, SejmPendingActs } from "../sejm-pending-acts.js";
 import { commonCourtsCandidates, configureCommonCourtsReader, configureCommonCourtsSearch } from "../case-law-search.js";
@@ -481,6 +482,10 @@ export async function startLocalServer(options?: {
     void pending.ready(0);
   }
   if (process.env.LEX_BROWSER_RENDER !== "0") configurePageRenderer(new CdpPageRenderer(process.env.LEX_BROWSER_URL?.trim() || undefined));
+  // The browser the model drives: the same local Chromium, its own tabs; off in Settings or with LEX_MODEL_BROWSER=0.
+  if (process.env.LEX_BROWSER_RENDER !== "0" && process.env.LEX_MODEL_BROWSER !== "0") {
+    configureModelBrowser(new ModelBrowser(process.env.LEX_BROWSER_URL?.trim() || undefined), () => webSearchSettings().modelBrowser);
+  }
   // Startpage on the user's session: the cookies kept (sealed) across restarts when the user chose it.
   configureLawSourceSessionStore(startpageSessionStore);
   // Courts' wokanda sessions from the user's verification windows survive a restart (sealed).

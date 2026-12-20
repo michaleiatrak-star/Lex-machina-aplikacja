@@ -130,6 +130,13 @@ describe("Bielik training from the local RAG (developer mode)", () => {
     expect(core("Ustawa z dnia 7 lipca 2022 r. o zmianie ustawy - Kodeks karny oraz niektórych innych ustaw")).toBe(false);
     expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 11 maja 2023 r. w sprawie ogłoszenia jednolitego tekstu ustawy o ochronie danych osobowych przetwarzanych w związku z zapobieganiem i zwalczaniem przestępczości")).toBe(false);
     expect(core("Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 13 kwietnia 2018 r. w sprawie ogłoszenia jednolitego tekstu ustawy o emeryturach kapitałowych")).toBe(false);
+    // The seven family acts beyond the KRO, by the titles of the core law copy (user 2026-12-20).
+    const seed = path.resolve(__dirname, "../../../core-law-seed");
+    for (const file of ["DU_2026_393", "DU_2026_980", "DU_2026_79", "DU_2026_1240", "DU_2026_508", "DU_2026_163", "DU_2000_448"]) {
+      const title = (JSON.parse(fs.readFileSync(path.join(seed, `${file}.json`), "utf8")) as { title: string }).title;
+      expect(core(title), `${file}: ${actName(title)}`).toBe(true);
+    }
+    expect(core("Ustawa z dnia 9 czerwca 2011 r. o zmianie ustawy o wspieraniu rodziny i systemie pieczy zastępczej")).toBe(false);
   });
 
   it("CORE_RAFT: the wording of the core acts only, each article asked three ways", async () => {

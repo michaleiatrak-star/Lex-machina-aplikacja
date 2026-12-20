@@ -618,10 +618,14 @@ export type LawKnowledge = "CORE_RAFT" | "ALL_WORDING";
  * Edit this list to change what is learned by heart; the rest comes from the RAG.
  */
 export const CORE_ACT = new RegExp(
-  "^(?:Kodeks |Konstytucja|Ordynacja podatkowa|Prawo (?:upadłościowe|restrukturyzacyjne|o postępowaniu przed sądami administracyjnymi|zamówień publicznych|budowlane|przedsiębiorców|o ustroju sądów powszechnych)" +
+  "^(?:Kodeks |Konstytucja|Ordynacja podatkowa|Prawo (?:upadłościowe|restrukturyzacyjne|o postępowaniu przed sądami administracyjnymi|zamówień publicznych|budowlane|przedsiębiorców|o ustroju sądów powszechnych|o aktach stanu cywilnego)" +
     "|ustawa o (?:podatku dochodowym od osób (?:fizycznych|prawnych)|podatku od towarów i usług|kosztach sądowych w sprawach cywilnych|systemie ubezpieczeń społecznych|emeryturach i rentach z Funduszu Ubezpieczeń Społecznych" +
     "|ochronie praw lokatorów|księgach wieczystych i hipotece|gospodarce nieruchomościami|ochronie danych osobowych$|własności lokali|komornikach sądowych|postępowaniu egzekucyjnym w administracji" +
-    "|prawach konsumenta|ochronie konkurencji i konsumentów|zwalczaniu nieuczciwej konkurencji|prawie autorskim i prawach pokrewnych|przeciwdziałaniu przemocy domowej|Krajowym Rejestrze Sądowym))",
+    "|prawach konsumenta|ochronie konkurencji i konsumentów|zwalczaniu nieuczciwej konkurencji|prawie autorskim i prawach pokrewnych|przeciwdziałaniu przemocy domowej|Krajowym Rejestrze Sądowym" +
+    // Family law beyond the KRO (user 2026-12-20): civil status, foster care, the alimony fund, family
+    // benefits, 800+, juveniles and the Hague adoption convention.
+    "|wspieraniu rodziny i systemie pieczy zastępczej|pomocy osobom uprawnionym do alimentów|świadczeniach rodzinnych|pomocy państwa w wychowywaniu dzieci|wspieraniu i resocjalizacji nieletnich)" +
+    "|Konwencja o ochronie dzieci i współpracy w dziedzinie przysposobienia międzynarodowego)",
   "u"
 );
 
