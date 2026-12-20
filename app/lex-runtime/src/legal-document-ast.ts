@@ -46,6 +46,11 @@ export type LegalInlineNode =
       type: "xref";
       targetId: string;
       label: string;
+    }
+  | {
+      // A footnote at this place: its number in the text, its content at the page's foot.
+      type: "footnote";
+      content: LegalInlineNode[];
     };
 
 export type LegalTableCell = {
@@ -95,6 +100,10 @@ export type LegalBlockNode =
     }
   | {
       type: "page_break";
+    }
+  | {
+      // A table of contents of the document's sections (levels 2 and 3), updated by Word.
+      type: "toc";
     };
 
 export type LegalDocumentAst = {
@@ -193,13 +202,24 @@ function parseInline(
   value: unknown,
   aliases:
     Map<string, GenerationAliasEntry>,
-  used: Set<string>
+  used: Set<string>,
+  inFootnote = false
 ): LegalInlineNode {
   const record =
     recordOf(
       value,
       "AST_INLINE_INVALID"
     );
+  if (record.type === "footnote") {
+    // No footnote inside a footnote; its content is text, references and cross-references.
+    if (inFootnote || !Array.isArray(record.content) || record.content.length === 0 || record.content.length > 200) {
+      throw new Error("AST_FOOTNOTE_INVALID");
+    }
+    return {
+      type: "footnote",
+      content: record.content.map((node) => parseInline(node, aliases, used, true))
+    };
+  }
   if (
     record.type === "text"
   ) {
@@ -368,6 +388,9 @@ function parseBlock(
       type:
         "page_break"
     };
+  }
+  if (record.type === "toc") {
+    return { type: "toc" };
   }
 
   if (
@@ -751,13 +774,19 @@ export function legalDocumentPlainText(
   ast:
     LegalDocumentAst
 ): string {
+  // Footnotes: their number in the text, their content after the document (as in the file).
+  const notes: string[] = [];
   const inlineText = (
     nodes:
       LegalInlineNode[]
-  ) =>
+  ): string =>
     nodes
-      .map((node) =>
-        node.type ===
+      .map((node) => {
+        if (node.type === "footnote") {
+          notes.push(inlineText(node.content));
+          return String(notes.length);
+        }
+        return node.type ===
           "text"
           ? node.text
           : node.type ===
@@ -765,8 +794,8 @@ export function legalDocumentPlainText(
             ? node.case
               ? node.alias.slice(0, -1) + "|" + node.case + "]"
               : node.alias
-            : node.label
-      )
+            : node.label;
+      })
       .join("");
 
   const output:
@@ -855,6 +884,7 @@ export function legalDocumentPlainText(
   ) {
     renderBlock(block);
   }
+  output.push(...notes.map((note, index) => `${index + 1} ${note}`));
   return output
     .filter(Boolean)
     .join("\n");

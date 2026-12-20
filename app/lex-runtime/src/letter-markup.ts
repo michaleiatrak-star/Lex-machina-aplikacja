@@ -34,7 +34,8 @@ export const LETTER_MARKUP_MARKERS = [
   "SEKCJA",
   "PODSEKCJA",
   "PODPIS",
-  "ZALACZNIKI"
+  "ZALACZNIKI",
+  "SPIS_TRESCI"
 ] as const;
 
 const MARKER = /^\s*@([A-ZŁ_]+)\s*:?\s*(.*)$/u;
@@ -46,6 +47,9 @@ const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 const ATTACHMENTS_HEADING = /^(?:\*\*)?(?:[IVXL]+\.\s*)?(?:(?:wykaz|spis|lista)\s+)?za[łl][aą]cznik(?:i|ów)(?:\s+do\s+\p{L}+)?\s*:?\s*(?:\*\*)?\s*:?$/iu;
 const ALIAS = /\[(LMPII:D\d{2}:[A-Z_]+:\d{4})(?:\|(NOM|GEN|DAT|ACC|INS|LOC|VOC))?\]/gu;
 const SIGNATURE_LINE = "……………………………………";
+// A footnote: "[^1]" in the text, "[^1]: its content" on a line of its own anywhere in the body.
+const FOOTNOTE_REF = /\[\^([^\]\s]{1,12})\]/gu;
+const FOOTNOTE_DEF = /^\s*\[\^([^\]\s]{1,12})\]:\s*(\S.*)$/u;
 
 /** True when the answer is a letter in the markup (its title is marked). */
 export function isLetterMarkup(answer: string): boolean {
@@ -114,7 +118,7 @@ export function withoutEmphasis(text: string): string {
 }
 
 /** Text with emphasis (**bold**, *italic*) and generation aliases ([LMPII:D01:PERSON:0001|GEN]) as AST nodes. */
-export function markupInlines(text: string, bold = false): LegalInlineNode[] {
+export function markupInlines(text: string, bold = false, notes?: Map<string, string>): LegalInlineNode[] {
   const nodes: LegalInlineNode[] = [];
   const pushText = (value: string, strong: boolean, slanted: boolean) => {
     if (!value) return;
@@ -127,17 +131,33 @@ export function markupInlines(text: string, bold = false): LegalInlineNode[] {
   };
   // Aliases are protected from the emphasis reading (their "_" and "|" are not marks).
   const aliases: Array<{ id: string; grammar: string | undefined }> = [];
-  const masked = text.replace(ALIAS, (_whole, id: string, grammar: string | undefined) => {
+  let masked = text.replace(ALIAS, (_whole, id: string, grammar: string | undefined) => {
     aliases.push({ id, grammar });
     return `\u0000${aliases.length - 1}\u0000`;
   });
+  // Footnote references ("[^1]") with a definition: a footnote node at that place.
+  const footnotes: string[] = [];
+  if (notes?.size) {
+    masked = masked.replace(FOOTNOTE_REF, (whole, id: string) => {
+      const note = notes.get(id);
+      if (note === undefined) return whole;
+      footnotes.push(note);
+      return `\u0001${footnotes.length - 1}\u0001`;
+    });
+  }
   for (const run of emphasisRuns(masked, bold)) {
     const strong = Boolean(run.bold);
     const slanted = Boolean(run.italic);
     let at = 0;
-    for (const match of run.text.matchAll(/\u0000(\d+)\u0000/gu)) {
+    for (const match of run.text.matchAll(/([\u0000\u0001])(\d+)\1/gu)) {
       pushText(run.text.slice(at, match.index), strong, slanted);
-      const alias = aliases[Number(match[1])]!;
+      if (match[1] === "\u0001") {
+        const content = markupInlines(footnotes[Number(match[2])]!);
+        if (content.length) nodes.push({ type: "footnote", content });
+        at = match.index! + match[0].length;
+        continue;
+      }
+      const alias = aliases[Number(match[2])]!;
       nodes.push({
         type: "pii_ref",
         alias: `[${alias.id}]`,
@@ -177,7 +197,17 @@ export function letterMarkupAst(
   answer: string,
   options: { documentType: LegalDocumentType; styleProfile: LegalStyleProfile }
 ): LegalDocumentAst {
-  const lines = answer.replace(/\r\n?/gu, "\n").split("\n");
+  const notes = new Map<string, string>();
+  const lines = answer
+    .replace(/\r\n?/gu, "\n")
+    .split("\n")
+    .filter((line) => {
+      const note = FOOTNOTE_DEF.exec(line);
+      if (!note) return true;
+      notes.set(note[1]!, note[2]!.trim());
+      return false;
+    });
+  const inl = (text: string, bold = false) => markupInlines(text, bold, notes);
   const first = lines.findIndex((line) => MARKER.test(line));
   if (first < 0) throw new LetterMarkupError("LETTER_MARKUP_MISSING");
   const blocks: LegalBlockNode[] = [];
@@ -218,8 +248,8 @@ export function letterMarkupAst(
     if (!label && !rows.length) return;
     // A label ("Wnioskodawca (klient):") is bold; without one the name (first line) is.
     const content: LegalInlineNode[] = label
-      ? [...markupInlines(label, true), ...(rows.length ? markupInlines(`\n${rows.join("\n")}`) : [])]
-      : [...markupInlines(rows[0]!, true), ...(rows.length > 1 ? markupInlines(`\n${rows.slice(1).join("\n")}`) : [])];
+      ? [...inl(label, true), ...(rows.length ? inl(`\n${rows.join("\n")}`) : [])]
+      : [...inl(rows[0]!, true), ...(rows.length > 1 ? inl(`\n${rows.slice(1).join("\n")}`) : [])];
     blocks.push({ type: "paragraph", role, content });
   };
 
@@ -233,7 +263,7 @@ export function letterMarkupAst(
       attachments = name === "ZALACZNIKI" || ((name === "SEKCJA" || name === "PODSEKCJA") && ATTACHMENTS_HEADING.test(rest));
       switch (name) {
         case "MIEJSCE_DATA":
-          if (rest) blocks.push({ type: "paragraph", role: "place_date", content: markupInlines(rest) });
+          if (rest) blocks.push({ type: "paragraph", role: "place_date", content: inl(rest) });
           break;
         case "NADAWCA":
         case "ADRESAT":
@@ -248,29 +278,32 @@ export function letterMarkupAst(
           break;
         }
         case "DOTYCZY":
-          if (rest) blocks.push({ type: "paragraph", role: "subject", content: [{ type: "text", text: "Dotyczy: ", bold: true }, ...markupInlines(rest)] });
+          if (rest) blocks.push({ type: "paragraph", role: "subject", content: [{ type: "text", text: "Dotyczy: ", bold: true }, ...inl(rest)] });
           break;
         case "TYTUL":
           if (!rest) throw new LetterMarkupError("LETTER_MARKUP_TITLE_EMPTY");
-          blocks.push({ type: "heading", level: 1, content: markupInlines(rest) });
+          blocks.push({ type: "heading", level: 1, content: inl(rest) });
           title = true;
           break;
         case "PODSTAWA":
-          if (rest) blocks.push({ type: "paragraph", role: "basis", content: markupInlines(rest) });
+          if (rest) blocks.push({ type: "paragraph", role: "basis", content: inl(rest) });
           break;
         case "SEKCJA":
-          if (rest) blocks.push({ type: "heading", level: 2, content: markupInlines(rest) });
+          if (rest) blocks.push({ type: "heading", level: 2, content: inl(rest) });
           break;
         case "PODSEKCJA":
-          if (rest) blocks.push({ type: "heading", level: 3, content: markupInlines(rest) });
+          if (rest) blocks.push({ type: "heading", level: 3, content: inl(rest) });
           break;
         case "PODPIS": {
           const rows = blockLines(index + 1);
           const signer = [...(rest ? [rest] : []), ...rows.lines];
-          blocks.push({ type: "signature", content: markupInlines([SIGNATURE_LINE, ...(signer.length ? signer : ["[imię i nazwisko]"])].join("\n")) });
+          blocks.push({ type: "signature", content: inl([SIGNATURE_LINE, ...(signer.length ? signer : ["[imię i nazwisko]"])].join("\n")) });
           index = rows.next - 1;
           break;
         }
+        case "SPIS_TRESCI":
+          blocks.push({ type: "toc" });
+          break;
         case "ZALACZNIKI":
           blocks.push({ type: "heading", level: 2, content: [{ type: "text", text: "Załączniki:" }] });
           break;
@@ -295,7 +328,7 @@ export function letterMarkupAst(
       flushList();
       const quoted = quote[1]!.replace(/^>\s?/u, "").trim();
       if (quoted) {
-        blocks.push({ type: "quote", content: markupInlines(quoted) });
+        blocks.push({ type: "quote", content: inl(quoted) });
         body += 1;
       }
       continue;
@@ -304,7 +337,7 @@ export function letterMarkupAst(
     if (heading) {
       flushList();
       attachments = false;
-      blocks.push({ type: "heading", level: heading[1]!.length <= 2 ? 2 : 3, content: markupInlines(heading[2]!) });
+      blocks.push({ type: "heading", level: heading[1]!.length <= 2 ? 2 : 3, content: inl(heading[2]!) });
       continue;
     }
     // A table: consecutive lines "| a | b |"; a "|---|---|" line under the first row marks it
@@ -334,7 +367,7 @@ export function letterMarkupAst(
         const cells = (row: string[], bold: boolean) =>
           Array.from({ length: columns }, (_, column) => {
             const value = row[column] ?? "";
-            return { blocks: value ? [{ type: "paragraph" as const, content: markupInlines(value, bold) }] : [] };
+            return { blocks: value ? [{ type: "paragraph" as const, content: inl(value, bold) }] : [] };
           });
         const size = head ? 299 : 300;
         for (let from = 0; from < data.length || (from === 0 && head); from += size) {
@@ -354,7 +387,7 @@ export function letterMarkupAst(
     if (ATTACHMENTS_HEADING.test(text) && !LIST_ITEM.test(line)) {
       flushList();
       attachments = true;
-      blocks.push({ type: "paragraph", content: markupInlines(text) });
+      blocks.push({ type: "paragraph", content: inl(text) });
       body += 1;
       continue;
     }
@@ -371,7 +404,7 @@ export function letterMarkupAst(
       const dashSub = listed && !listed[1] && lastLevel >= 1 && (opensSub || lastLevel === 2);
       if ((letter && (lastLevel >= 1 || opensSub)) || digitSub || dashSub) {
         if (digitSub && lastLevel === 0) list.subStyle = "number";
-        list.items.push(markupInlines((letter ? letter[2]! : listed![3]!).trim()));
+        list.items.push(inl((letter ? letter[2]! : listed![3]!).trim()));
         list.levels.push(dashSub ? 2 : 1);
         body += 1;
         continue;
@@ -383,7 +416,7 @@ export function letterMarkupAst(
     if (list && !attachments && indent >= list.indent + 2 && (listed || letter)) {
       const level = list.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
       if (list.ordered && listed?.[1] && lastLevel === 0) list.subStyle = "number";
-      list.items.push(markupInlines((letter ? letter[2]! : listed![3]!).trim()));
+      list.items.push(inl((letter ? letter[2]! : listed![3]!).trim()));
       list.levels.push(level);
       body += 1;
       continue;
@@ -395,14 +428,14 @@ export function letterMarkupAst(
       // A number out of sequence ("1." after "7.") starts a new list from that number.
       if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.top))) flushList();
       list ??= { ordered, start: ordered && number >= 1 && number <= 9_999 ? number : 1, items: [], levels: [], top: 0, indent };
-      list.items.push(markupInlines(item[3]!.trim()));
+      list.items.push(inl(item[3]!.trim()));
       list.levels.push(0);
       list.top += 1;
       body += 1;
       continue;
     }
     flushList();
-    blocks.push({ type: "paragraph", content: markupInlines(text) });
+    blocks.push({ type: "paragraph", content: inl(text) });
     body += 1;
   }
   flushList();
@@ -430,8 +463,10 @@ export const LETTER_MARKUP_CONTRACT = [
   "@PODSTAWA: <legal basis under the title, in parentheses> — optional.",
   "@SEKCJA: <I. Section title> — for a letter with sections (numbered with Roman numerals).",
   "@PODSEKCJA: <1. Subsection title> — a subsection under the current section (long pleadings, contracts).",
+  "@SPIS_TRESCI — optional, on its own line after the title: a table of contents of the sections (only for a long opinion, contract or pleading with many sections).",
   "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\"); *text* is italic (a quoted phrase, a Latin term, the title of a publication).",
   "A quotation of a ruling or a provision on its own line starts with \"> \" (laid out indented); no other Markdown (no #, no ---).",
+  "A footnote (a source, a side remark in an opinion; rarely in a pleading): \"[^1]\" right after the word it belongs to, and \"[^1]: its text\" on a line of its own at the end of the body; numbered from 1 in order.",
   "A table: one row per line between bars, \"| Pozycja | Kwota |\", then \"|---|---|\" under a header row; no empty line inside the table.",
   "Sub-points: under a point that ends with a colon write \"a)\", \"b)\" … (or \"1)\", \"2)\"), and under such a sub-point ending with a colon \"- \"; the points' numbers run on after them.",
   "@PODPIS: then the signer's name below it (unknown: leave the line empty).",

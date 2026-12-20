@@ -143,6 +143,10 @@ ODT_STYLES = """<?xml version="1.0" encoding="UTF-8"?>
 <style:style style:name="Heading_20_2" style:display-name="Heading 2" style:family="paragraph" style:default-outline-level="2"><style:paragraph-properties fo:margin-top="0.35cm" fo:margin-bottom="0.18cm" fo:keep-with-next="always" fo:text-align="start"/><style:text-properties fo:font-size="12.5pt" fo:font-weight="bold"/></style:style>
 <style:style style:name="Heading_20_3" style:display-name="Heading 3" style:family="paragraph" style:default-outline-level="3"><style:paragraph-properties fo:margin-top="0.28cm" fo:margin-bottom="0.14cm" fo:keep-with-next="always" fo:text-align="start"/><style:text-properties fo:font-size="11.5pt" fo:font-weight="bold"/></style:style>
 <style:style style:name="Quote" style:family="paragraph"><style:paragraph-properties fo:margin-left="1.27cm" fo:margin-right="1.27cm"/><style:text-properties fo:font-style="italic"/></style:style>
+<style:style style:name="Contents_20_Heading" style:display-name="Contents Heading" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.42cm" fo:margin-bottom="0.21cm"/><style:text-properties fo:font-weight="bold"/></style:style>
+<style:style style:name="Contents_20_2" style:display-name="Contents 2" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-bottom="0.1cm"/></style:style>
+<style:style style:name="Contents_20_3" style:display-name="Contents 3" style:family="paragraph"><style:paragraph-properties fo:text-align="start" fo:margin-left="0.78cm" fo:margin-bottom="0.1cm"/></style:style>
+<style:style style:name="Footnote" style:family="paragraph"><style:paragraph-properties fo:text-align="justify" fo:margin-bottom="0cm"/><style:text-properties fo:font-size="10pt"/></style:style>
 <style:style style:name="Signature" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-top="0.85cm"/></style:style>
 <style:style style:name="PageBreak" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>
 <style:style style:name="Footer" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="9pt"/></style:style>
@@ -169,7 +173,7 @@ DOCX_ALLOWED = {
 }
 # Documents rendered before the footer existed stay valid (deanonymized and checked later).
 DOCX_REQUIRED = set(DOCX_ALLOWED)
-DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml"}
+DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml", "word/footnotes.xml"}
 ODT_ALLOWED = {
     "mimetype",
     "content.xml",
@@ -220,9 +224,42 @@ def inline_text(nodes):
             parts.append(pii_ref_text(node))
         elif t == "xref":
             parts.append(node.get("label", ""))
+        elif t == "footnote":
+            pass
         else:
             raise ValueError("AST_INLINE_TYPE_UNSUPPORTED")
     return "".join(parts)
+
+# Polish typesetting (the office's convention, Wolański "Edycja tekstów"): no line ends after a
+# one-letter word, between an abbreviation and its number ("art. 5", "§ 2", "ust. 1"), between a
+# number and its unit ("2026 r.", "100 zł"), inside a number ("1 000"), after an initial and
+# between a day and its month. Only the space becomes a non-breaking one: the words never change,
+# and the text read back from the file has ordinary spaces (the checks compare it).
+NBSP = "\u00a0"
+_UP = "A-ZĄĆĘŁŃÓŚŹŻ"
+_LO = "a-ząćęłńóśźż"
+TYPO_RULES = [
+    # a one-letter word: "w sprawie", "i art.", "z dnia", "o zapłatę"
+    (re.compile(r"(?<![\w.\-])([aiouwzAIOUWZ]) (?=\S)"), r"\1" + NBSP),
+    # an abbreviation before its number or letter: art. 5, ust. 2, pkt 3, lit. a, § 1, nr 4, poz. 7, s. 12
+    (re.compile(r"(?<![\w])(art\.|ust\.|pkt|lit\.|poz\.|par\.|nr|Nr|str\.|s\.|t\.|godz\.|ul\.|al\.|pl\.|§|§§|sygn\.(?: akt)?|Dz\. ?U\.|M\.P\.|k\.[a-z]\.(?:[a-z]\.)?) (?=[\d\[IVXLC§(]|[a-z]\)?(?:\W|$))"), r"\1" + NBSP),
+    # a number before its unit: 2026 r., 100 zł, 12 %, 30 dni, 5 tys.
+    (re.compile(r"(\d) (?=(?:r\.|rok\w*|zł|złotych|gr|PLN|EUR|USD|%|tys\.|mln|mld|dni|lat|m-cy|godz\.|km|kg|m²|ha)(?![\w]))"), r"\1" + NBSP),
+    # inside a number: 1 000 000,00
+    (re.compile(r"(?<![\d,.])(\d{1,3}) (?=\d{3}(?:[ ,.]\d|\D|$))"), r"\1" + NBSP),
+    # a day before its month: 13 października 2026
+    (re.compile(r"(?<!\d)(\d{1,2}) (?=(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\b)"), r"\1" + NBSP),
+    # an initial before the name: J. Kowalski
+    (re.compile(r"(?<![\w])([" + _UP + r"]\.) (?=[" + _UP + r"][" + _LO + r"])"), r"\1" + NBSP),
+]
+
+def typographic(text):
+    if " " not in text:
+        return text
+    for pattern, replacement in TYPO_RULES:
+        # Twice: "w i z" (one-letter words in a row) and "1 000 000" overlap.
+        text = pattern.sub(replacement, pattern.sub(replacement, text))
+    return text
 
 def docx_text_run(text, rpr=""):
     # A tab in the text is a tab in the document (a literal tab in w:t is shown as a space).
@@ -231,6 +268,7 @@ def docx_text_run(text, rpr=""):
         if index:
             parts.append("<w:tab/>")
         if piece:
+            piece = typographic(piece)
             xml_space = ' xml:space="preserve"' if piece[:1].isspace() or piece[-1:].isspace() else ""
             parts.append("<w:t%s>%s</w:t>" % (xml_space, escape(piece)))
     return "<w:r>%s%s</w:r>" % (rpr, "".join(parts) or "<w:t></w:t>")
@@ -250,10 +288,73 @@ def with_emphasis(rpr, bold=False, italic=False):
 def with_bold(rpr):
     return with_emphasis(rpr, bold=True)
 
+# The footnotes of the document being rendered (render_docx sets the list; ids from 1).
+DOCX_FOOTNOTES = None
+# The table of contents of the document being rendered: (level, text) of its sections.
+DOCX_TOC = None
+ODT_AST = [None]
+
+def toc_entries(ast):
+    """Sections of the document (levels 2 and 3; level 1 is the title), as the TOC field lists them."""
+    entries = []
+    for block in (ast or {}).get("blocks") or []:
+        if block.get("type") == "heading" and int(block.get("level", 1)) in (2, 3):
+            text = inline_text(block.get("content")).strip()
+            if text:
+                entries.append((int(block.get("level")), text))
+    return entries
+
+def docx_toc(entries):
+    """A Word TOC field (\\o "2-3") with the sections as its current result: Word fills in the
+    page numbers when the field is updated (w:dirty asks it to on opening)."""
+    head = '<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t>Spis treści</w:t></w:r></w:p>'
+    begin = ('<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "2-3" \\h \\z \\u </w:instrText></w:r>'
+             '<w:r><w:fldChar w:fldCharType="separate"/></w:r>')
+    end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    if not entries:
+        return head + "<w:p>%s%s</w:p>" % (begin, end)
+    out = []
+    for index, (level, text) in enumerate(entries):
+        runs = docx_text_run(text)
+        if index == 0:
+            runs = begin + runs
+        if index == len(entries) - 1:
+            runs += end
+        out.append('<w:p><w:pPr><w:pStyle w:val="TOC%d"/></w:pPr>%s</w:p>' % (level, runs))
+    return head + "".join(out)
+
+TOC_STYLES = ('<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>'
+              '<w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="left"/></w:pPr><w:rPr><w:b/></w:rPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="TOC2"><w:name w:val="toc 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>'
+              '<w:pPr><w:spacing w:after="60"/><w:jc w:val="left"/></w:pPr></w:style>'
+              '<w:style w:type="paragraph" w:styleId="TOC3"><w:name w:val="toc 3"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/>'
+              '<w:pPr><w:spacing w:after="60"/><w:ind w:left="440"/><w:jc w:val="left"/></w:pPr></w:style>')
+
+FOOTNOTE_STYLES = ('<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/>'
+                   '<w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="both"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>'
+                   '<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>')
+
+def docx_footnotes_xml(notes):
+    body = ['<w:footnote w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:footnote>',
+            '<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>']
+    for index, content in enumerate(notes, start=1):
+        body.append('<w:footnote w:id="%d"><w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>'
+                    '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>'
+                    '<w:r><w:t xml:space="preserve"> </w:t></w:r>%s</w:p></w:footnote>' % (index, docx_runs(content)))
+    return ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
+            'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">%s</w:footnotes>') % "".join(body)
+
 def docx_runs(nodes, rpr=""):
     runs = []
     for node in nodes or []:
         t = node.get("type")
+        if t == "footnote":
+            # The note's number in the text; its content goes to word/footnotes.xml.
+            if DOCX_FOOTNOTES is None:
+                raise ValueError("AST_FOOTNOTE_INVALID")
+            DOCX_FOOTNOTES.append(node.get("content") or [])
+            runs.append('<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteReference w:id="%d"/></w:r>' % len(DOCX_FOOTNOTES))
+            continue
         text = node.get("text", "") if t == "text" else pii_ref_text(node) if t == "pii_ref" else node.get("label", "")
         node_rpr = with_emphasis(rpr, node.get("bold") is True, node.get("italic") is True) if t in ("text", "pii_ref") else rpr
         # A line break inside a text node (court address, parties) is a line break in the
@@ -391,6 +492,8 @@ def docx_block(block, align=None, profile=None, lists=None, width=None):
         return docx_paragraph(block.get("content"), None, '<w:keepLines/><w:spacing w:before="480"/><w:jc w:val="right"/>')
     if t == "page_break":
         return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+    if t == "toc":
+        return docx_toc(DOCX_TOC or [])
     if t == "list":
         out = []
         ordered = bool(block.get("ordered"))
@@ -891,6 +994,16 @@ def sender_header(ast, extra):
 
 
 def render_docx(ast, letterhead=None, sender_extra=None):
+    global DOCX_FOOTNOTES, DOCX_TOC
+    DOCX_FOOTNOTES = []
+    DOCX_TOC = toc_entries(ast)
+    try:
+        return render_docx_parts(ast, letterhead, sender_extra)
+    finally:
+        DOCX_FOOTNOTES = None
+        DOCX_TOC = None
+
+def render_docx_parts(ast, letterhead=None, sender_extra=None):
     body = []
     if ast.get("title"):
         body.append(docx_paragraph(ast.get("title"), "Title"))
@@ -982,14 +1095,21 @@ def render_docx(ast, letterhead=None, sender_extra=None):
         extra_parts = []
     document = ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>%s%s</w:body></w:document>') % ("".join(body), sect)
+    settings = DOCX_SETTINGS
+    if DOCX_FOOTNOTES:
+        # Footnotes: their part, its relationship and content type, the separators in settings.
+        extra_parts.append(("word/footnotes.xml", docx_footnotes_xml(list(DOCX_FOOTNOTES))))
+        content_types = content_types.replace("</Types>", '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>', 1)
+        doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdFootnotes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>', 1)
+        settings = settings.replace("<w:compat>", '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr><w:compat>', 1)
     entries = [
         ("[Content_Types].xml", content_types),
         ("_rels/.rels", DOCX_ROOT_RELS),
         ("docProps/core.xml", DOCX_CORE),
         ("docProps/app.xml", DOCX_APP),
         ("word/document.xml", document),
-        ("word/styles.xml", docx_styles_for(ast.get("styleProfile"))),
-        ("word/settings.xml", DOCX_SETTINGS),
+        ("word/styles.xml", docx_styles_for(ast.get("styleProfile")).replace("</w:styles>", FOOTNOTE_STYLES + TOC_STYLES + "</w:styles>", 1)),
+        ("word/settings.xml", settings),
         ("word/fontTable.xml", DOCX_FONT),
         ("word/numbering.xml", docx_numbering(lists, ast.get("styleProfile"))),
         *([("word/footer1.xml", DOCX_FOOTER)] if own_footer else []),
@@ -1001,13 +1121,26 @@ def render_docx(ast, letterhead=None, sender_extra=None):
 
 ODT_EMPHASIS = {(True, False): "T_bold", (False, True): "T_italic", (True, True): "T_bold_italic"}
 
+# The footnotes of the ODT being rendered (render_odt counts them; numbers from 1).
+ODT_NOTES = [0]
+
+def odt_note(node):
+    ODT_NOTES[0] += 1
+    number = ODT_NOTES[0]
+    return ('<text:note text:id="ftn%d" text:note-class="footnote"><text:note-citation>%d</text:note-citation>'
+            '<text:note-body><text:p text:style-name="Footnote">%s</text:p></text:note-body></text:note>') % (number, number, odt_inline(node.get("content") or []))
+
 def odt_inline(nodes):
     # Lines of a text node with a line break each go into a span: deanonymization replaces
     # aliases in p/h/span text, and a tail after <text:line-break/> would be left as is.
-    # Emphasis (bold, italic) on text and on a person's reference, as in the DOCX.
-    if any(node.get("type") in ("text", "pii_ref") and (node.get("bold") is True or node.get("italic") is True) for node in nodes or []):
+    # Emphasis (bold, italic) on text and on a person's reference, as in the DOCX; a footnote
+    # at its place.
+    if any((node.get("type") in ("text", "pii_ref") and (node.get("bold") is True or node.get("italic") is True)) or node.get("type") == "footnote" for node in nodes or []):
         parts = []
         for node in nodes or []:
+            if node.get("type") == "footnote":
+                parts.append(odt_note(node))
+                continue
             name = ODT_EMPHASIS.get((node.get("bold") is True, node.get("italic") is True)) if node.get("type") in ("text", "pii_ref") else None
             style = ' text:style-name="%s"' % name if name else ""
             lines = inline_text([node]).split("\n")
@@ -1020,7 +1153,7 @@ def odt_inline(nodes):
 
 def odt_text(text):
     """Escaped text with its tabs as text:tab (a literal tab is a space in ODF)."""
-    return "<text:tab/>".join(escape(piece) for piece in text.split("\t"))
+    return "<text:tab/>".join(escape(typographic(piece)) for piece in text.split("\t"))
 
 ODT_ALIGN = {"right": "P_right", "half": "P_half", "center": "P_center", "left": "P_left", "justify": None,
              "place_date": "P_right", "party": "P_left", "addressee": "P_addressee"}
@@ -1040,6 +1173,11 @@ def odt_block(block, align=None):
         return '<text:p text:style-name="Signature">%s</text:p>' % odt_inline(block.get("content"))
     if t == "page_break":
         return '<text:p text:style-name="PageBreak"/>'
+    if t == "toc":
+        entries = "".join('<text:p text:style-name="Contents_20_%d">%s</text:p>' % (level, escape(typographic(text))) for level, text in toc_entries(ODT_AST[0]))
+        return ('<text:table-of-content text:name="Spis treści"><text:table-of-content-source text:outline-level="3">'
+                '<text:index-title-template>Spis treści</text:index-title-template></text:table-of-content-source>'
+                '<text:index-body><text:index-title text:name="Spis treści_Head"><text:p text:style-name="Contents_20_Heading">Spis treści</text:p></text:index-title>%s</text:index-body></text:table-of-content>') % entries
     if t == "list":
         start = block.get("start") if block.get("ordered") and isinstance(block.get("start"), int) and block.get("start") > 1 else None
         source = block.get("items") or []
@@ -1081,6 +1219,8 @@ def odt_block(block, align=None):
     raise ValueError("AST_BLOCK_TYPE_UNSUPPORTED")
 
 def render_odt(ast):
+    ODT_NOTES[0] = 0
+    ODT_AST[0] = ast
     body = []
     if ast.get("title"):
         body.append('<text:p text:style-name="Title">%s</text:p>' % odt_inline(ast.get("title")))
@@ -1194,20 +1334,43 @@ def extract_docx_text(entries):
                 out.append(mark + " ")
         elif node.tag == w + "t":
             out.append(node.text or "")
-    return "\n".join(out)
+        elif node.tag == w + "footnoteReference":
+            out.append(node.attrib.get(w + "id", ""))
+    # The footnotes after the body, each with its number (as legalDocumentPlainText).
+    if "word/footnotes.xml" in entries:
+        notes = ET.fromstring(entries["word/footnotes.xml"])
+        for note in notes.findall(w + "footnote"):
+            number = note.attrib.get(w + "id", "")
+            if not number.isdigit() or number == "0":
+                continue
+            out.append(number + " " + "".join(t.text or "" for t in note.iter(w + "t")).strip())
+    return "\n".join(out).replace(NBSP, " ")
 
 def extract_odt_text(entries):
     root = ET.fromstring(entries["content.xml"])
     text_ns = "urn:oasis:names:tc:opendocument:xmlns:text:1.0"
     tags = {"{%s}p" % text_ns, "{%s}h" % text_ns}
     breaks = {"{%s}line-break" % text_ns, "{%s}tab" % text_ns, "{%s}s" % text_ns}
+    note_tag = "{%s}note" % text_ns
+    citation_tag = "{%s}note-citation" % text_ns
+    in_notes = {id(p) for note in root.iter(note_tag) for p in note.iter() if p.tag in tags}
     def text_of(node):
         parts = [node.text or ""]
         for child in node:
-            parts.append(" " if child.tag in breaks else text_of(child))
+            if child.tag == note_tag:
+                # A footnote: its number in the text, its content after the document.
+                citation = child.find(citation_tag)
+                parts.append(citation.text if citation is not None and citation.text else "")
+            else:
+                parts.append(" " if child.tag in breaks else text_of(child))
             parts.append(child.tail or "")
         return "".join(parts)
-    return "\n".join(text_of(node) for node in root.iter() if node.tag in tags)
+    out = [text_of(node) for node in root.iter() if node.tag in tags and id(node) not in in_notes]
+    for note in root.iter(note_tag):
+        citation = note.find(citation_tag)
+        body = " ".join(text_of(p) for p in note.iter() if p.tag in tags)
+        out.append(((citation.text or "") if citation is not None else "") + " " + body.strip())
+    return "\n".join(out).replace(NBSP, " ")
 
 def validate_docx(data):
     names, entries = read_zip(data, docx_part_allowed, DOCX_REQUIRED)

@@ -150,7 +150,7 @@ describe("office letter layout (lex-office-tnr-v1)", () => {
     expect(xml).not.toContain(">1) </w:t>");
     expect(unzip(rendered.data, "word/numbering.xml")).toContain('<w:lvlText w:val="%1)"/>');
     expect(rendered.text).toMatch(/^1\) /mu);
-    expect(paragraphs.find((item) => item.includes("(art. 5 ustawy"))).toContain('<w:jc w:val="center"/>');
+    expect(paragraphs.find((item) => item.includes("(art.\u00a05 ustawy"))).toContain('<w:jc w:val="center"/>');
   });
 });
 
@@ -216,7 +216,7 @@ describe("numbered points through a letter", () => {
     const checked = await renderer.validate("docx", docx.data);
     expect(checked.text.replace(/\s+/g, " ").trim()).toBe(docx.text.replace(/\s+/g, " ").trim());
     const odt = unzip((await renderer.render("odt", nested)).data, "content.xml");
-    expect(odt).toMatch(/<text:p>zasądzenie kwoty:<\/text:p><text:list><text:list-item><text:p>10 000 zł/u);
+    expect(odt).toMatch(/<text:p>zasądzenie kwoty:<\/text:p><text:list><text:list-item><text:p>10\u00a0000\u00a0zł/u);
   });
 
   it("AST: levels must match the items, start at 0 and go down one at a time", () => {
@@ -276,7 +276,7 @@ describe("tables in the markup", () => {
     expect(grid).toHaveLength(3);
     expect(grid[1]!).toBeGreaterThan(grid[0]! * 2);
     expect(xml).toContain(`<w:tblW w:w="${grid.reduce((a, b) => a + b, 0)}" w:type="dxa"/>`);
-    expect(xml).toMatch(/<w:jc w:val="right"\/><\/w:pPr><w:r><w:t>10 000,00 zł<\/w:t>/u);
+    expect(xml).toMatch(/<w:jc w:val="right"\/><\/w:pPr><w:r><w:t>10\u00a0000,00\u00a0zł<\/w:t>/u);
     const checked = await renderer.validate("docx", docx.data);
     expect(checked.text.replace(/\s+/g, " ").trim()).toBe(docx.text.replace(/\s+/g, " ").trim());
     const odt = unzip((await renderer.render("odt", ast)).data, "content.xml");

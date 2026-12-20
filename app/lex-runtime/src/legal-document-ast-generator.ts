@@ -196,7 +196,7 @@ function normalizeBlock(value: unknown, depth = 0): unknown {
     const candidates = [block.content, block.text, block.inlines, block.children].filter((item) => item !== undefined);
     const inlineOnly = (value: unknown) => {
       const list = normalizeInlines(value);
-      return Array.isArray(list) && list.length > 0 && list.every((item) => isRecord(item) && ["text", "pii_ref", "xref"].includes(String(item.type)));
+      return Array.isArray(list) && list.length > 0 && list.every((item) => isRecord(item) && ["text", "pii_ref", "xref", "footnote"].includes(String(item.type)));
     };
     const content = candidates.find(inlineOnly) ?? candidates[0];
     block.content = normalizeInlines(content);
@@ -322,7 +322,7 @@ function generationInstruction(
         "The object MUST contain a non-empty \"blocks\" array with the full text of the document. Never output routing keys (legal, primarySkill, domainSkills, executionSkills, workflowExecutionSkill).",
         "If the user refers to text from earlier in the conversation (e.g. \"wygeneruj to\"), put that text into the blocks.",
         "Allowed block types: heading(level 1-3), paragraph, quote, list, table, signature, page_break.",
-        "Allowed inline types: text, pii_ref, xref. A text or pii_ref node may carry \"bold\": true or \"italic\": true (emphasis only; never Markdown marks such as ** or * inside the text).",
+        "Allowed inline types: text, pii_ref, xref, footnote ({\"type\":\"footnote\",\"content\":[inline nodes]} at the place of its number; never a footnote inside a footnote). A text or pii_ref node may carry \"bold\": true or \"italic\": true (emphasis only; never Markdown marks such as ** or * inside the text).",
         "Generate the actual finished legal document, not a chat answer about the document.",
         "Do not add meta-sections such as DANE DO UZUPEŁNIENIA, UWAGI PRAKTYCZNE, CO DALEJ, HYBRID-VALIDATION, disclaimers, routing notes or explanations outside the document itself.",
         "Use a professional Polish legal-office layout: concise title, date/party/address blocks where appropriate, clear subject or heading, logically separated body paragraphs, numbered or bulleted demands only when useful, and a signature block.",

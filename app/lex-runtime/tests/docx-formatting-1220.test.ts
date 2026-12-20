@@ -114,7 +114,7 @@ describe("DOCX and ODT", () => {
     const xml = unzip(rendered.data, "word/document.xml");
     expect(xml).toContain("<w:r><w:rPr><w:i/></w:rPr><w:t>in fine</w:t></w:r>");
     expect(xml).toContain("<w:r><w:rPr><w:b/><w:i/></w:rPr><w:t>ważne</w:t></w:r>");
-    expect(xml).toContain("<w:r><w:rPr><w:b/></w:rPr><w:t>[LMPII:D01:PERSON:0001|NOM]</w:t></w:r><w:r><w:t xml:space=\"preserve\"> wnosi o zwrot.</w:t>");
+    expect(xml).toContain("<w:r><w:rPr><w:b/></w:rPr><w:t>[LMPII:D01:PERSON:0001|NOM]</w:t></w:r><w:r><w:t xml:space=\"preserve\"> wnosi o\u00a0zwrot.</w:t>");
     expect(xml).toContain("<w:tab/>");
     expect(xml).not.toContain("\t");
     expect(xml).toMatch(/<w:tblPr><w:tblW [^>]*\/><w:tblBorders>.*?<\/w:tblBorders><w:tblLayout [^>]*\/><w:tblCellMar>/u);
@@ -155,7 +155,7 @@ describe("DOCX and ODT", () => {
     const restored = await renderer.deanonymize("docx", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Anna Kowalska"], ["[LMPII:D01:PERSON:0001|NOM]", "Anna Kowalska"]]));
     const xml = unzip(restored.data, "word/document.xml");
     expect(xml).not.toContain("ns0:");
-    expect(xml).toContain("<w:r><w:rPr><w:b/></w:rPr><w:t>Anna Kowalska</w:t></w:r><w:r><w:t xml:space=\"preserve\"> wnosi o zwrot.</w:t>");
+    expect(xml).toContain("<w:r><w:rPr><w:b/></w:rPr><w:t>Anna Kowalska</w:t></w:r><w:r><w:t xml:space=\"preserve\"> wnosi o\u00a0zwrot.</w:t>");
     expect(xml).not.toContain("LMPII");
   });
 });
@@ -185,5 +185,135 @@ describe("an analysis answer as a file", () => {
     expect(ast.blocks.some((block) => block.type === "table" && block.headerRows === 1)).toBe(true);
     expect(ast.blocks.some((block) => block.type === "quote")).toBe(true);
     expect(ast.blocks.find((block) => block.type === "list")).toMatchObject({ levels: [0, 1, 0] });
+  });
+});
+
+describe("footnotes and Polish typesetting", () => {
+  const markup = letter([
+    "Pogląd ten podziela Sąd Najwyższy[^1], a także doktryna[^2].",
+    "Zasądzenie kwoty 1 000 000,00 zł na podstawie art. 5 ust. 2 k.c. w dniu 13 października 2026 r.",
+    "[^1]: Wyrok SN z 1 marca 2024 r., *II CSK 1/24*.",
+    "[^2]: Por. stanowisko [LMPII:D01:PERSON:0001|GEN]."
+  ]);
+  const ast = validateLegalDocumentAst(letterMarkupAst(markup, options), aliases).ast;
+
+  it("the markup's [^n] is a footnote node with its content; the definition lines are no paragraphs", () => {
+    const paragraph = ast.blocks.find((block) => block.type === "paragraph" && JSON.stringify(block).includes("Pogląd"));
+    expect(paragraph).toEqual({
+      type: "paragraph",
+      content: [
+        { type: "text", text: "Pogląd ten podziela Sąd Najwyższy" },
+        { type: "footnote", content: [{ type: "text", text: "Wyrok SN z 1 marca 2024 r., " }, { type: "text", text: "II CSK 1/24", italic: true }, { type: "text", text: "." }] },
+        { type: "text", text: ", a także doktryna" },
+        { type: "footnote", content: [{ type: "text", text: "Por. stanowisko " }, { type: "pii_ref", alias: "[LMPII:D01:PERSON:0001]", case: "GEN" }, { type: "text", text: "." }] },
+        { type: "text", text: "." }
+      ]
+    });
+    expect(JSON.stringify(ast)).not.toContain("[^1]");
+  });
+
+  it("a footnote inside a footnote is refused", () => {
+    expect(() => validateLegalDocumentAst({ ...ast, blocks: [{ type: "paragraph", content: [{ type: "footnote", content: [{ type: "footnote", content: [{ type: "text", text: "x" }] }] }] }] }, aliases)).toThrow("AST_FOOTNOTE_INVALID");
+  });
+
+  it("docx: footnotes part, references, separators; non-breaking spaces in the file, ordinary ones in its text", async () => {
+    const rendered = await renderer.render("docx", ast);
+    const xml = unzip(rendered.data, "word/document.xml");
+    expect(xml).toContain('<w:footnoteReference w:id="1"/>');
+    expect(xml).toContain('<w:footnoteReference w:id="2"/>');
+    const notes = unzip(rendered.data, "word/footnotes.xml");
+    expect(notes).toContain('w:type="separator" w:id="-1"');
+    expect(notes).toContain("<w:rPr><w:i/></w:rPr><w:t>II CSK 1/24</w:t>");
+    expect(unzip(rendered.data, "[Content_Types].xml")).toContain("/word/footnotes.xml");
+    expect(unzip(rendered.data, "word/_rels/document.xml.rels")).toContain('Target="footnotes.xml"');
+    expect(unzip(rendered.data, "word/settings.xml")).toContain("<w:footnotePr>");
+    expect(xml).toContain("1\u00a0000\u00a0000,00\u00a0zł");
+    expect(xml).toContain("art.\u00a05 ust.\u00a02");
+    expect(xml).toContain("13\u00a0października 2026\u00a0r.");
+    const checked = await renderer.validate("docx", rendered.data);
+    expect(checked.text).not.toContain("\u00a0");
+    expect(checked.text).toContain("1 000 000,00 zł");
+    expect(checked.text).toMatch(/\n1 Wyrok SN z 1 marca 2024 r., II CSK 1\/24\.\n2 Por\. stanowisko \[LMPII:D01:PERSON:0001\|GEN\]\./u);
+    expect(checked.text.replace(/\s+/g, " ")).toBe(rendered.text.replace(/\s+/g, " "));
+  });
+
+  it("docx with footnotes passes the OOXML schema check when the validator is installed", async () => {
+    const validator = "/mnt/skills/public/docx/scripts/office/validate.py";
+    if (!fs.existsSync(validator)) return;
+    const rendered = await renderer.render("docx", ast);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-xsd-"));
+    try {
+      const file = path.join(dir, "notes.docx");
+      fs.writeFileSync(file, rendered.data);
+      expect(execFileSync("python3", [validator, file], { encoding: "utf8", cwd: path.dirname(validator) })).toMatch(/PASSED/u);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("docx deanonymization fills a person's reference inside a footnote", async () => {
+    const rendered = await renderer.render("docx", ast);
+    const restored = await renderer.deanonymize("docx", rendered.data, new Map([["[LMPII:D01:PERSON:0001]", "Anny Kowalskiej"], ["[LMPII:D01:PERSON:0001|GEN]", "Anny Kowalskiej"], ["[LMPII:D01:PERSON:0001|NOM]", "Anna Kowalska"]]));
+    expect(unzip(restored.data, "word/footnotes.xml")).toContain("Anny Kowalskiej");
+    expect(restored.text).not.toContain("LMPII");
+  });
+
+  it("odt: footnotes as text:note, the same text as the docx", async () => {
+    const rendered = await renderer.render("odt", ast);
+    const xml = unzip(rendered.data, "content.xml");
+    expect(xml).toContain('<text:note text:id="ftn1" text:note-class="footnote"><text:note-citation>1</text:note-citation>');
+    expect(xml).toContain('<text:note text:id="ftn2"');
+    const checked = await renderer.validate("odt", rendered.data);
+    expect(checked.text).toMatch(/\n1 Wyrok SN z 1 marca 2024 r., II CSK 1\/24\.\n2 Por\. stanowisko/u);
+    expect(checked.text).not.toContain("\u00a0");
+  });
+
+  it("the plain text has the footnotes after the document (the checks read citations there too)", async () => {
+    const { legalDocumentPlainText } = await import("../src/legal-document-ast.js");
+    const text = legalDocumentPlainText(ast);
+    expect(text).toContain("Pogląd ten podziela Sąd Najwyższy1, a także doktryna2.");
+    expect(text).toMatch(/\n1 Wyrok SN z 1 marca 2024 r\., II CSK 1\/24\.\n2 Por\. stanowisko \[LMPII:D01:PERSON:0001\|GEN\]\.$/u);
+  });
+});
+
+describe("table of contents", () => {
+  const ast = validateLegalDocumentAst(
+    letterMarkupAst(["@TYTUL: OPINIA PRAWNA", "@SPIS_TRESCI", "@SEKCJA: I. Stan faktyczny", "Treść pierwsza.", "@PODSEKCJA: 1. Umowa", "Treść druga.", "@SEKCJA: II. Wnioski", "Treść trzecia."].join("\n"), options),
+    []
+  ).ast;
+
+  it("@SPIS_TRESCI is a toc block", () => {
+    expect(ast.blocks[1]).toEqual({ type: "toc" });
+  });
+
+  it("docx: a TOC field over levels 2-3 with the sections as its result", async () => {
+    const rendered = await renderer.render("docx", ast);
+    const xml = unzip(rendered.data, "word/document.xml");
+    expect(xml).toContain('<w:fldChar w:fldCharType="begin" w:dirty="true"/>');
+    expect(xml).toContain('TOC \\o "2-3" \\h \\z \\u');
+    expect(xml).toMatch(/<w:pStyle w:val="TOC2"\/><\/w:pPr><w:r><w:fldChar[^]*?<w:t>I\.\u00a0Stan faktyczny<\/w:t>/u);
+    expect(xml).toMatch(/<w:pStyle w:val="TOC3"\/><\/w:pPr><w:r><w:t>1\. Umowa<\/w:t><\/w:r><\/w:p>/u);
+    expect(xml).toMatch(/<w:t>II\. Wnioski<\/w:t><\/w:r><w:r><w:fldChar w:fldCharType="end"\/>/u);
+    expect(unzip(rendered.data, "word/styles.xml")).toContain('w:styleId="TOC2"');
+    const validator = "/mnt/skills/public/docx/scripts/office/validate.py";
+    if (fs.existsSync(validator)) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-xsd-"));
+      try {
+        const file = path.join(dir, "toc.docx");
+        fs.writeFileSync(file, rendered.data);
+        expect(execFileSync("python3", [validator, file], { encoding: "utf8", cwd: path.dirname(validator) })).toMatch(/PASSED/u);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  });
+
+  it("odt: a table of contents index with the sections", async () => {
+    const rendered = await renderer.render("odt", ast);
+    const xml = unzip(rendered.data, "content.xml");
+    expect(xml).toContain('<text:table-of-content text:name="Spis treści">');
+    expect(xml).toContain('<text:p text:style-name="Contents_20_3">1. Umowa</text:p>');
+    const checked = await renderer.validate("odt", rendered.data);
+    expect(checked.text.replace(/\s+/g, " ")).toBe(rendered.text.replace(/\s+/g, " "));
   });
 });

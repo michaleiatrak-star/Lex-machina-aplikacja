@@ -71,7 +71,7 @@ describe("generated letter and pleading layout", () => {
     expect(paragraphs.find((item) => item.includes("Kraków, dnia"))).toContain('<w:jc w:val="right"/>');
     expect(paragraphs.find((item) => item.includes("Sąd Rejonowy"))).toMatch(/<w:ind w:left="\d+"\/>/u);
     expect(paragraphs.find((item) => item.includes("Sąd Rejonowy"))).toContain("<w:br/>");
-    const title = paragraphs.find((item) => item.includes("Pozew o zapłatę"))!;
+    const title = paragraphs.find((item) => item.includes("Pozew o\u00a0zapłatę"))!;
     expect(title).toContain('<w:jc w:val="center"/>');
     expect(title).toContain("<w:caps/>");
     expect(xml).toContain('<w:footerReference w:type="default" r:id="rId5"/>');
