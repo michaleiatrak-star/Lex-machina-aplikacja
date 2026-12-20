@@ -261,7 +261,44 @@ def typographic(text):
         text = pattern.sub(replacement, pattern.sub(replacement, text))
     return text
 
+# A field the author left to fill in ("[Miejscowość]", "[Kwota]", "[UZUPEŁNIJ: NIP]"): highlighted
+# in yellow in the file, so it is not missed before signing. The same fields as the completeness
+# warning (document-completeness.ts); aliases of the anonymizer and editorial marks ("[...]",
+# "[sic]") and verification markers ("[VER: …]") are not fields. The text itself does not change.
+FILL_RE = re.compile(
+    r"\[(?!(?:LM)?PII:|LEXDOC(?:REF)?:|(?i:sic)\]|(?:\.\.\.|\u2026)\]"
+    # a verification marker (verification-markers.ts), stripped from the file, never a field
+    r"|(?:VER(?:-FRAGMENT|-TREŚĆ)?|KALIBRACJA|BLOKADA|KOTWICA-TEKSTOWA|KOTWICA-URZĘDOWA|TREŚĆ|NIEWERYFIKOWANE|CASE-QUOTE|CASE-SUPPORT)(?::[^\]\r\n]*)?\])"
+    r"(?:(?i:UZUPEŁNIJ|Sąd do ustalenia|SĄD DO SPRAWDZENIA)\b[^\[\]\r\n]{0,240}|[^\[\]\r\n]{1,48})\]")
+# Run properties after which w:highlight comes in CT_RPr's sequence.
+RPR_AFTER_HIGHLIGHT_RE = re.compile(r"<w:(?:u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)\b")
+
+def with_highlight(rpr):
+    mark = '<w:highlight w:val="yellow"/>'
+    if not rpr:
+        return "<w:rPr>%s</w:rPr>" % mark
+    found = RPR_AFTER_HIGHLIGHT_RE.search(rpr)
+    at = found.start() if found else rpr.rindex("</w:rPr>")
+    return rpr[:at] + mark + rpr[at:]
+
+def fill_pieces(text):
+    """The text split into (piece, is_field)."""
+    pieces, at = [], 0
+    for match in FILL_RE.finditer(text):
+        if match.start() > at:
+            pieces.append((text[at:match.start()], False))
+        pieces.append((match.group(0), True))
+        at = match.end()
+    if at < len(text) or not pieces:
+        pieces.append((text[at:], False))
+    return pieces
+
 def docx_text_run(text, rpr=""):
+    if "[" in text and FILL_RE.search(text):
+        return "".join(docx_plain_run(piece, with_highlight(rpr) if field else rpr) for piece, field in fill_pieces(text))
+    return docx_plain_run(text, rpr)
+
+def docx_plain_run(text, rpr=""):
     # A tab in the text is a tab in the document (a literal tab in w:t is shown as a space).
     parts = []
     for index, piece in enumerate(text.split("\t")):
@@ -1153,7 +1190,11 @@ def odt_inline(nodes):
 
 def odt_text(text):
     """Escaped text with its tabs as text:tab (a literal tab is a space in ODF)."""
-    return "<text:tab/>".join(escape(typographic(piece)) for piece in text.split("\t"))
+    def plain(text):
+        return "<text:tab/>".join(escape(typographic(piece)) for piece in text.split("\t"))
+    if "[" in text and FILL_RE.search(text):
+        return "".join('<text:span text:style-name="T_fill">%s</text:span>' % plain(piece) if field else plain(piece) for piece, field in fill_pieces(text))
+    return plain(text)
 
 ODT_ALIGN = {"right": "P_right", "half": "P_half", "center": "P_center", "left": "P_left", "justify": None,
              "place_date": "P_right", "party": "P_left", "addressee": "P_addressee"}
@@ -1227,7 +1268,7 @@ def render_odt(ast):
     layout = block_layout(ast)
     body.extend(odt_block(block, layout.get(index)) for index, block in enumerate(ast.get("blocks") or []))
     content = """<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % "".join(body)
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style><style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % "".join(body)
     entries = [
         ("mimetype", ODT_MIMETYPE),
         ("content.xml", content.encode("utf-8")),

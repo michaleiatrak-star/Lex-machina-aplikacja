@@ -317,3 +317,52 @@ describe("table of contents", () => {
     expect(checked.text.replace(/\s+/g, " ")).toBe(rendered.text.replace(/\s+/g, " "));
   });
 });
+
+describe("fields to fill in", () => {
+  const ast = validateLegalDocumentAst(
+    letterMarkupAst(letter([
+      "Wnoszę o zapłatę kwoty [Kwota] zł na rachunek [Numer rachunku] do dnia [data].",
+      "Pozwany pisał: „nie zapłacę [...] w terminie [sic]” [UZUPEŁNIJ: data pisma].",
+      "Art. 5 k.c. [VER: https://eli.gov.pl/, 2026-09-15] stosuje się [NIEWERYFIKOWANE].",
+      "| Faktura | Kwota |", "|---|---|", "| [Numer faktury] | 1 000 zł |"
+    ]).replace("Kraków, dnia 3 marca 2026 r.", "[Miejscowość], dnia [data]"), options),
+    aliases
+  ).ast;
+  const fields = ["[Miejscowość]", "[data]", "[Kwota]", "[Numer rachunku]", "[UZUPEŁNIJ: data pisma]", "[Numer faktury]"];
+
+  it("docx: each field highlighted in yellow in its own run; the text, aliases and editorial marks unchanged", async () => {
+    const rendered = await renderer.render("docx", ast);
+    const xml = unzip(rendered.data, "word/document.xml");
+    const highlighted = [...xml.matchAll(/<w:r><w:rPr>(?:(?!<\/w:rPr>).)*<w:highlight w:val="yellow"\/>(?:(?!<\/w:rPr>).)*<\/w:rPr><w:t[^>]*>([^<]*)<\/w:t><\/w:r>/gu)].map((m) => m[1]!.replace(/\u00a0/gu, " "));
+    expect(new Set(highlighted)).toEqual(new Set(fields));
+    expect(highlighted.filter((field) => field === "[data]")).toHaveLength(2);
+    expect(xml).not.toMatch(/<w:highlight[^>]*\/>(?:(?!<\/w:r>).)*(?:\[\.\.\.\]|\[sic\]|LMPII|\[VER|\[NIEWER)/u);
+    expect(rendered.text.replace(/\s+/gu, " ")).toContain("kwoty [Kwota] zł");
+    const checked = await renderer.validate("docx", rendered.data);
+    expect(checked.text.replace(/\s+/g, " ").trim()).toBe(rendered.text.replace(/\s+/g, " ").trim());
+  });
+
+  it("docx: the highlight keeps the schema order of run properties", async () => {
+    const xml = unzip((await renderer.render("docx", validateLegalDocumentAst(letterMarkupAst(letter(["**Kwota: [Kwota]** oraz *[data]*"]), options), aliases).ast)).data, "word/document.xml");
+    expect(xml).toMatch(/<w:rPr><w:b\/><w:highlight w:val="yellow"\/><\/w:rPr><w:t>\[Kwota\]<\/w:t>/u);
+    expect(xml).toMatch(/<w:rPr><w:i\/><w:highlight w:val="yellow"\/><\/w:rPr><w:t>\[data\]<\/w:t>/u);
+  });
+
+  it("odt: each field in a span with a yellow background", async () => {
+    const rendered = await renderer.render("odt", ast);
+    const xml = unzip(rendered.data, "content.xml");
+    expect(xml).toContain('<style:style style:name="T_fill" style:family="text"><style:text-properties fo:background-color="#ffff00"/>');
+    const spans = [...xml.matchAll(/<text:span text:style-name="T_fill">([^<]*)<\/text:span>/gu)].map((m) => m[1]!.replace(/\u00a0/gu, " "));
+    expect(new Set(spans)).toEqual(new Set(fields));
+    expect(rendered.text).toContain("kwoty [Kwota] zł");
+  });
+
+  it("the completeness warning lists the same fields, not editorial marks", async () => {
+    const { documentCompletenessWarnings } = await import("../src/document-completeness.js");
+    const warning = documentCompletenessWarnings(ast, (await renderer.render("docx", ast)).text).find((item) => item.startsWith("pola do uzupełnienia"))!;
+    for (const field of fields) expect(warning).toContain(field);
+    expect(warning).not.toContain("[...]");
+    expect(warning).not.toContain("[sic]");
+    expect(warning).not.toMatch(/\[(?:VER|NIEWERYFIKOWANE)/u);
+  });
+});

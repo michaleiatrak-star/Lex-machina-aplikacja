@@ -1,6 +1,7 @@
 import type { LegalDocumentAst } from "./legal-document-ast.js";
 
-const FIELD = /\[(?!(?:LM)?PII:|LEXDOC(?:REF)?:)[^\[\]\r\n]{1,48}\]/gu;
+// Not a field: an alias of the anonymizer, a document reference, an editorial "[...]" or "[sic]", a verification marker.
+const FIELD = /\[(?!(?:LM)?PII:|LEXDOC(?:REF)?:|[Ss][Ii][Cc]\]|(?:\.\.\.|\u2026)\]|(?:VER(?:-FRAGMENT|-TREŚĆ)?|KALIBRACJA|BLOKADA|KOTWICA-TEKSTOWA|KOTWICA-URZĘDOWA|TREŚĆ|NIEWERYFIKOWANE|CASE-QUOTE|CASE-SUPPORT)(?::[^\]\r\n]*)?\])[^\[\]\r\n]{1,48}\]/gu;
 // Longer fields the drafting rules use: "[UZUPEŁNIJ: …]", the court the application could not decide.
 const LONG_FIELD = /\[(?:UZUPEŁNIJ|Sąd do ustalenia|SĄD DO SPRAWDZENIA)\b[^\[\]\r\n]{0,240}\]/giu;
 const COURT_FIELD = /\[(?:Sąd do ustalenia|SĄD DO SPRAWDZENIA)\b/iu;
