@@ -10,7 +10,7 @@ export const PROVISION_ANCHOR = "lex-provision";
 
 const ELI_IN_URL = /\/eli\/acts\/(DU|MP)\/(\d{4})\/(\d{1,6})(?:\/|$)/;
 const ARTICLE = /\bart\.?\s*(\d+[a-z]{0,4}(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+[a-z]{0,4}|\[\d+[a-z]{0,4}\])?)(?![\p{L}\d])/iu;
-const PARAGRAPH = /§\s*(\d+[a-z]{0,3})/;
+const PARAGRAPH = /§\s*(\d+[a-z]{0,3}(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+|\s*\[\d+\])?)/;
 const SECTION = /\bust\.?\s*(\d+[a-z]{0,3})\b/i;
 // Act named after the article: "art. 233 KK", "art. 415 k.c.", "art. 6 ustawy o VAT".
 const ACT_AFTER = /\bart\.?\s*\d+[a-z]{0,4}(?:\s*(?:§|ust\.?|pkt|lit\.?)\s*\d+[a-z]{0,3})*\s+(.+)$/i;
@@ -31,14 +31,20 @@ export function provisionReference(claim: string, sourceUrl?: string): Provision
   };
 }
 
+// The ELI copy writes "§ 2¹" as "§ 2 [1] ."; without that mark § 2 ran on into § 2¹–§ 2³ (art. 25 KP).
+const superscript = (label: string) => label.replace(/\s*\[(\d+)\]/gu, (_, digits: string) => [...digits].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join(""));
+
 // Offsets of the cited unit in the article text (same layout as articleUnits).
 export function unitRange(text: string, unit: string | null): { start: number; end: number } | null {
   if (!unit) return null;
-  const marks = [...text.matchAll(/(?:^|\n|\.\s)[ \t]*(§\s*\d+[a-z]{0,3}|\d+[a-z]{0,3})\.\s/gu)].map((match) => ({
-    label: match[1]!.startsWith("§") ? match[1]!.replace(/\s+/g, " ") : `ust. ${match[1]}`,
+  // The dot of a reference ("… oraz art. 124.", "w ust. 3.") ends no sentence: the number after it is
+  // the reference's target, not a new unit (legal-cite-pl #14: "ust. 3" read the "3." ending ust. 2).
+  // "Art. 5." of the heading is no unit either.
+  const marks = [...text.matchAll(/(?:^|\n|(?<!(?:^|[^\p{L}])(?:[Aa]rt|[Uu]st|poz|[Pp]ar|pkt|lit))\.\s)[ \t]*(?<!(?:^|[^\p{L}])(?:[Aa]rt|[Uu]st|poz|[Pp]ar|pkt|lit)\.\s*)(§\s*\d+[a-z]{0,3}(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+|\s*\[\d+\])?|\d+[a-z]{0,3}(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+|\s*\[\d+\])?)\s?\.\s/gu)].map((match) => ({
+    label: match[1]!.startsWith("§") ? superscript(match[1]!).replace(/\s+/g, " ") : `ust. ${superscript(match[1]!)}`,
     start: match.index! + match[0].indexOf(match[1]!)
   }));
-  const at = marks.findIndex((mark) => mark.label === unit);
+  const at = marks.findIndex((mark) => mark.label === superscript(unit));
   if (at < 0) return null;
   return { start: marks[at]!.start, end: marks[at + 1]?.start ?? text.length };
 }

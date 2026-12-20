@@ -149,6 +149,10 @@ describe("marks of terms by the type of agreement", () => {
     const body = "§ 1. Postanowienia umowy zawieranej z konsumentem nie wiążą go.\n§ 2. Inne.";
     expect(articleUnit(body, "§ 1")).toContain("nie wiążą go");
     expect(articleUnit(body, "§ 1")).not.toContain("Inne");
+    // The ELI copy writes "§ 2¹" as "§ 2 [1] ." (art. 25 KP, test 2026-12-20).
+    const kp25 = "Art. 25. § 1. Umowę zawiera się na okres próbny. § 2. Umowę na okres próbny zawiera się na okres nieprzekraczający 3 miesięcy, z zastrzeżeniem § 2 [1] – 2 [3] , w celu sprawdzenia. § 2 [1] . Strony mogą uzgodnić przedłużenie. § 3. Inne.";
+    expect(articleUnit(kp25, "§ 2")).toBe("§ 2. Umowę na okres próbny zawiera się na okres nieprzekraczający 3 miesięcy, z zastrzeżeniem § 2 [1] – 2 [3] , w celu sprawdzenia.");
+    expect(articleUnit(kp25, "§ 2¹")).toBe("§ 2¹. Strony mogą uzgodnić przedłużenie.");
     const dependencies = contractDependencies(contractGraph(contradicting)!);
     expect(dependencies.get("pkt 2")?.affects.join(" ")).toContain("pkt 7");
     expect(dependencies.get("pkt 7")?.affects.join(" ")).toContain("pkt 2");

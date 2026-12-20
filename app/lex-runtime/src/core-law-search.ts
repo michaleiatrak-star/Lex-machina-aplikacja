@@ -92,7 +92,8 @@ export function articleUnits(text: string): ArticleUnit[] {
   // "Art. 3. § 1. …" i "Art. 10. 1. …": pierwszy ustęp stoi w linii nagłówka.
   const heading = /^\s*(?:Art\.\s*\d+[a-z]{0,4}\.|Artykuł\s+\d+[a-z]{0,4}\.?)[ \t]*/u.exec(text)?.[0] ?? "";
   const body = text.slice(heading.length);
-  const marks = [...body.matchAll(/(?:^|\n)[ \t]*(§\s*\d+[a-z]{0,3}|\d+[a-z]{0,3})\.\s/gu)].map((match) => ({
+  // A line broken after a reference ("w ust.\n3. …" of a PDF line) starts no unit (legal-cite-pl #14).
+  const marks = [...body.matchAll(/(?:^|\n)[ \t]*(?<!(?:^|[^\p{L}])(?:[Aa]rt|[Uu]st|poz|[Pp]ar|pkt|lit)\.\s*)(§\s*\d+[a-z]{0,3}|\d+[a-z]{0,3})\.\s/gu)].map((match) => ({
     label: match[1]!.startsWith("§") ? match[1]!.replace(/\s+/g, " ") : `ust. ${match[1]}`,
     start: match.index! + (match[0].startsWith("\n") ? 1 : 0)
   }));

@@ -6,6 +6,8 @@
 // an 11B model read pkt 5 and pkt 10 apart until the relation was put in front of it (user
 // report 2026-11-06).
 
+import { contractYear, statutoryCatalogue, statutoryFlags, type StatutoryCheck } from "./contract-statutory.js";
+
 export type ContractNode = {
   unit: string;
   text: string;
@@ -23,7 +25,7 @@ export type ContractEdge = {
   note: string;
 };
 
-export type ContractGraph = { parties: string[]; nodes: ContractNode[]; edges: ContractEdge[]; kind?: ContractKind };
+export type ContractGraph = { parties: string[]; nodes: ContractNode[]; edges: ContractEdge[]; kind?: ContractKind; year?: number | null };
 
 const BOTH = "obie strony";
 
@@ -155,17 +157,34 @@ export function contractGraph(text: string): ContractGraph | null {
         .slice(0, index)
         .reverse()
         .find((target) => target.topics.some((topic) => subject(topic) && item.topics.includes(topic)));
-      edges.push(
-        same
-          ? { from: item.unit, to: same.unit, relation: "SANKCJONUJE", note: `kara bez odesłania — ten sam przedmiot (${same.topics.filter((topic) => subject(topic) && item.topics.includes(topic)).join(", ")}), do potwierdzenia` }
-          : { from: item.unit, to: nodes[index - 1]!.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — dotyczy punktu poprzedzającego (do potwierdzenia)" }
-      );
+      // Else the nearest earlier duty of the party the penalty binds; the point before only when it binds
+      // that party (a penalty of the employee for being late sanctioned the employer's non-compete
+      // compensation before it, test 2026-12-20).
+      const penalised = item.bound.filter((party) => party !== BOTH);
+      const binds = (target: ContractNode) => target.bound.includes(BOTH) || penalised.some((party) => target.bound.includes(party));
+      const duty = same
+        ? null
+        : nodes
+            .slice(0, index)
+            .reverse()
+            .find((target) => !target.kinds.includes("KARA") && binds(target) && target.kinds.includes("OBOWIĄZEK"));
+      const before = nodes[index - 1]!;
+      if (same) edges.push({ from: item.unit, to: same.unit, relation: "SANKCJONUJE", note: `kara bez odesłania — ten sam przedmiot (${same.topics.filter((topic) => subject(topic) && item.topics.includes(topic)).join(", ")}), do potwierdzenia` });
+      else if (duty) edges.push({ from: item.unit, to: duty.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — najbliższy obowiązek strony, którą kara obciąża (do potwierdzenia)" });
+      else if (!penalised.length || binds(before)) edges.push({ from: item.unit, to: before.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — dotyczy punktu poprzedzającego (do potwierdzenia)" });
     }
     if (item.kinds.includes("ZRZECZENIE")) {
       const waiving = item.bound.filter((party) => party !== BOTH);
+      // A waiver of all claims cancels every right of that party; a waiver of one thing ("wynagrodzenia
+      // za pracę w godzinach nadliczbowych") only a point on that thing (test 2026-12-20).
+      const general = /zrzeka\p{L}*\s+się\s+(?:wszelkich|wszystkich|jakichkolwiek|ogółu)\b/iu.test(item.text);
+      const object = /zrzeka\p{L}*\s+się\s+([^.;]{3,120})/iu.exec(item.text)?.[1] ?? "";
+      const GENERIC = /^(?:roszcze|wynagrodz|świadcz|prawa|wobec|pracodaw|pracowni|wynajmuj|najemc|zleceni|strony|umowy|tytułu)/iu;
+      const keys = [...object.matchAll(/\p{L}{6,}/gu)].map((match) => stem(match[0])).filter((key) => !GENERIC.test(key));
+      const concerns = (target: ContractNode) => general || keys.length === 0 || keys.some((key) => target.text.toLocaleLowerCase("pl").includes(key));
       for (const party of waiving) {
         for (const target of nodes) {
-          if (target === item || !holds(target, party)) continue;
+          if (target === item || !holds(target, party) || !concerns(target)) continue;
           edges.push({
             from: item.unit,
             to: target.unit,
@@ -220,7 +239,7 @@ export function contractGraph(text: string): ContractGraph | null {
       edges.push({ from: unsanctioned.map((item) => item.unit).join(", "), to: others.map((item) => item.unit).join(", "), relation: "ASYMETRIA", note: `obowiązki: ${party} bez sankcji, druga strona z karą` });
     }
   }
-  return { parties, nodes, edges, kind: contractKind(text, parties) };
+  return { parties, nodes, edges, kind: contractKind(text, parties), year: contractYear(text) };
 }
 
 /** The graph as the model reads it: nodes, edges and each party's balance. */
@@ -249,9 +268,16 @@ export function contractGraphPrompt(graph: ContractGraph): string {
     lines.push("", "Oznaczenia z brzmienia (do potwierdzenia albo odrzucenia w ocenie klauzul):");
     for (const flag of flags) {
       const basis = flag.basis?.map((item) => `art. ${item.article}${item.unit ? ` ${item.unit}` : ""} ${ACT_NAMES[item.act]}`).join(", ");
-      const level = flag.level === "MOZLIWA_NIEDOZWOLONA" ? "możliwa klauzula niedozwolona" : flag.level === "MOZLIWA_NIEWAZNA" ? "możliwie nieważne" : "ryzykowna";
-      lines.push(`- ${flag.unit}: ${level} — ${flag.reason}${basis ? ` (${basis}; brzmienie z read_core_law_article)` : ""}`);
+      const level = FLAG_LEVEL_LABELS[flag.level];
+      const check = flag.check ? `; porównaj z ${flag.check.amount === "MINIMUM_WAGE" ? "minimalnym wynagrodzeniem" : "minimalną stawką godzinową"} na ${flag.check.year ?? "rok zawarcia"} z rozporządzenia Rady Ministrów (read_core_law_article)` : "";
+      lines.push(`- ${flag.unit}: ${level} — ${flag.reason}${flag.instead ? `; zamiast: ${flag.instead}` : ""}${basis ? ` (${basis}; brzmienie z read_core_law_article)` : ""}${check}`);
     }
+  }
+  // The statutory rules of this kind of agreement: each term is checked against them, also where the words gave no mark.
+  const catalogue = graph.kind ? statutoryCatalogue(graph.kind) : [];
+  if (catalogue.length) {
+    lines.push("", "Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy (postanowienie gorsze zastępuje ustawa — sprawdź każde, także bez oznaczenia):");
+    for (const rule of catalogue) lines.push(`- ${rule.topic}: ${rule.rule} (${rule.basis.map((item) => `art. ${item.article}${item.unit ? ` ${item.unit}` : ""} ${ACT_NAMES[item.act]}`).join(", ")})`);
   }
   return lines.join("\n");
 }
@@ -272,25 +298,29 @@ export type ContractSubject =
   | "PRACA" | "NAJEM" | "DZIERZAWA" | "ZLECENIE" | "USLUGI" | "DZIELO" | "SPRZEDAZ" | "POZYCZKA"
   | "AGENCYJNA" | "KOMIS" | "UBEZPIECZENIE" | "SPOLKA_CYWILNA" | "KONSORCJUM" | "DOSTAWA" | "LEASING" | "UZYCZENIE"
   | "PORECZENIE" | "DAROWIZNA" | "DOZYWOCIE" | "PRZEWOZ" | "PRZECHOWANIE" | "SKLAD" | "NIENAZWANA";
-export type ContractKind = { type: ContractType; subject: ContractSubject; dwelling: boolean; businesses: string[] };
+// companies: parties that are legal persons (a company, a foundation) — no minimum hourly rate for them (art. 1 pkt 1b u.m.w.).
+export type ContractKind = { type: ContractType; subject: ContractSubject; dwelling: boolean; businesses: string[]; companies: string[] };
+const COMPANY = /sp\.\s*z\s*o\.\s*o\.|spółk\p{L}*\s+(?:akcyjn|komandytow|z\s+ograniczon)\p{L}*|S\.\s?A\.|fundacj\p{L}*|stowarzyszeni\p{L}*|\[PII:(?:FIRM|ORG|ORGANIZATION|COMPANY):/iu;
 const BUSINESS = /sp\.\s*z\s*o\.\s*o\.|spółk\p{L}*|S\.\s?A\.|\bNIP\b|\bKRS\b|\bREGON\b|działalnoś\p{L}*\s+gospodarcz\p{L}*|przedsiębior\p{L}*|\bfirm\p{L}*/iu;
 
 export function contractKind(text: string, parties: readonly string[]): ContractKind {
   // Each party's own definition: the words before its "zwaną dalej „X”", back to the previous party.
   const definitions = [...text.matchAll(/zwan\p{L}*\s+dalej\s+[„"»]?([\p{Lu}][\p{L}]+)/gu)];
   const businesses: string[] = [];
+  const companies: string[] = [];
   let from = 0;
   for (const match of definitions) {
     const segment = text.slice(from, match.index);
     const name = parties.find((party) => match[1]!.startsWith(party.slice(0, Math.max(5, party.length - 3))));
     if (name && BUSINESS.test(segment)) businesses.push(name);
+    if (name && COMPANY.test(segment)) companies.push(name);
     from = match.index! + match[0].length;
   }
   const subject = contractSubject(text);
   const dwelling = /najm\p{L}*|najem|najemc\p{L}*/iu.test(text) && /lokal\p{L}*\s+mieszkaln\p{L}*|mieszkani\p{L}*|lokator\p{L}*/iu.test(text);
   const work = subject === "PRACA" || (parties.some((party) => /^Pracodawc/u.test(party)) && parties.some((party) => /^Pracownik/u.test(party)));
   const type: ContractType = work ? "PRACA" : businesses.length >= 2 ? "B2B" : businesses.length === 1 || /konsument\p{L}*/iu.test(text) ? "KONSUMENCKA" : "PRYWATNA";
-  return { type, subject: work ? "PRACA" : subject, dwelling: dwelling && (subject === "NAJEM" || subject === "NIENAZWANA"), businesses };
+  return { type, subject: work ? "PRACA" : subject, dwelling: dwelling && (subject === "NAJEM" || subject === "NIENAZWANA"), businesses, companies };
 }
 
 // The heading names the kind ("UMOWA DZIERŻAWY", "Umowa konsorcjum"); the first match in this order wins.
@@ -425,9 +455,10 @@ export const CONTRACT_TYPE_LABELS: Record<ContractType, string> = {
 };
 
 // A provision a mark points to; its wording is read from the local ELI copy by the caller.
-export type FlagAct = "KC" | "KP" | "UOPL";
+export type FlagAct = "KC" | "KP" | "UOPL" | "UMW" | "UPK";
 export type FlagBasis = { act: FlagAct; article: string; unit?: string };
-export type FlagLevel = "MOZLIWA_NIEDOZWOLONA" | "MOZLIWA_NIEWAZNA" | "RYZYKOWNA";
+// ZASTAPIONE: the statute puts its own rule in place of the term (art. 18 § 2 KP, art. 7 u.p.k., art. 359 § 2² KC …).
+export type FlagLevel = "ZASTAPIONE" | "MOZLIWA_NIEDOZWOLONA" | "MOZLIWA_NIEWAZNA" | "RYZYKOWNA";
 export type ContractFlag = {
   unit: string;
   level: FlagLevel;
@@ -435,8 +466,18 @@ export type ContractFlag = {
   // The words of the point the mark was read from: the phrase searched in the UOKiK register.
   phrase?: string;
   basis?: FlagBasis[];
+  // What applies in place of the term (a statutory rule).
+  instead?: string;
+  // An amount compared with the year's regulation by the caller (contract-statutory.ts).
+  check?: StatutoryCheck;
 };
-export const ACT_NAMES: Record<FlagAct, string> = { KC: "KC", KP: "KP", UOPL: "u.o.p.l." };
+export const FLAG_LEVEL_LABELS: Record<FlagLevel, string> = {
+  ZASTAPIONE: "zastąpione przez ustawę",
+  MOZLIWA_NIEDOZWOLONA: "możliwa klauzula niedozwolona",
+  MOZLIWA_NIEWAZNA: "możliwie nieważne",
+  RYZYKOWNA: "ryzykowna"
+};
+export const ACT_NAMES: Record<FlagAct, string> = { KC: "KC", KP: "KP", UOPL: "u.o.p.l.", UMW: "u.m.w.", UPK: "u.p.k." };
 
 /** The rule of the agreement's type, shown with its marks. */
 export function contractRegime(kind: ContractKind): string {
@@ -511,7 +552,7 @@ const RULES: Rule[] = [
 const CAP = /nie\s+więcej\s+niż|maksymaln\p{L}*|łącznie\s+nie\s+(?:może|przekroczy)|górn\p{L}*\s+(?:granic|limit)|do\s+wysokości/iu;
 const TERMINATES = /(?<![\p{L}])(?<!nie\s)(?:może|mogą|ma\s+prawo|mają\s+prawo|uprawnion\p{L}*)[^.;]{0,40}wypowied\p{L}*/iu;
 
-export function contractFlags(graph: Pick<ContractGraph, "nodes" | "edges">, kind: ContractKind = { type: "PRYWATNA", subject: "NIENAZWANA", dwelling: false, businesses: [] }): ContractFlag[] {
+export function contractFlags(graph: Pick<ContractGraph, "nodes" | "edges"> & { year?: number | null }, kind: ContractKind = { type: "PRYWATNA", subject: "NIENAZWANA", dwelling: false, businesses: [], companies: [] }): ContractFlag[] {
   const flags: ContractFlag[] = [];
   const add = (flag: ContractFlag) => {
     if (!flags.some((item) => item.unit === flag.unit && item.level === flag.level && item.reason === flag.reason)) flags.push(flag);
@@ -578,6 +619,7 @@ export function contractFlags(graph: Pick<ContractGraph, "nodes" | "edges">, kin
       }
     }
   }
+  for (const flag of statutoryFlags(graph.nodes, kind, graph.year ?? null)) add(flag);
   const units = (value: string) => value.split(/\s*,\s*/u).filter(Boolean);
   for (const edge of graph.edges) {
     if (edge.relation === "SPRZECZNOŚĆ") {
@@ -603,11 +645,13 @@ export function articleUnit(body: string, unit?: string): string | null {
   const clause = /^ust\.\s*(\d+)$/u.exec(unit);
   if (clause) {
     const n = Number(clause[1]);
-    const match = new RegExp(`(?:^|\\s)${n}\\.\\s(.*?)(?=\\s${n + 1}\\.\\s|$)`, "u").exec(body.replace(/\s+/gu, " "));
+    // "w ust. 3." ending a paragraph is a reference, not the start of ust. 3 (legal-cite-pl #14).
+    const free = "(?<!(?:^|[^\\p{L}])(?:[Aa]rt|[Uu]st|poz|[Pp]ar|pkt|lit)\\.)";
+    const match = new RegExp(`(?:^|${free}\\s)${n}\\.\\s(.*?)(?=${free}\\s${n + 1}\\.\\s|$)`, "u").exec(body.replace(/\s+/gu, " "));
     return match ? `${n}. ${match[1]!.trim()}` : null;
   }
   const point = /^pkt\s+(\d+)$/u.exec(unit);
-  const paragraph = /^§\s*(\d+)$/u.exec(unit);
+  const paragraph = /^§\s*(\d+)(?:\s*\[(\d+)\]|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?$/u.exec(unit);
   const flat = body.replace(/\s+/gu, " ");
   if (point) {
     const n = Number(point[1]);
@@ -615,9 +659,14 @@ export function articleUnit(body: string, unit?: string): string | null {
     return match ? `${n}) ${match[1]!.trim().replace(/[;.]$/u, "")}` : null;
   }
   if (paragraph) {
+    // The ELI copy writes "§ 1¹" as "§ 1 [1]"; the next paragraph mark ends the unit, "§ 2 [1] ." included
+    // (art. 25 § 2 KP ran into § 2¹–§ 2³, art. 22 § 1¹ was not found, test 2026-12-20).
     const n = Number(paragraph[1]);
-    const match = new RegExp(`§\\s*${n}\\.\\s(.*?)(?=\\s§\\s*${n + 1}\\.\\s|$)`, "u").exec(flat);
-    return match ? `§ ${n}. ${match[1]!.trim()}` : null;
+    const sup = paragraph[2] ?? (paragraph[3] ? [...paragraph[3]].map((c) => "⁰¹²³⁴⁵⁶⁷⁸⁹".indexOf(c)).join("") : "");
+    const mark = sup ? `${n}(?:\\s*\\[${sup}\\]|${[...sup].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join("")})` : `${n}`;
+    const next = "\\s§\\s*\\d+(?:\\s*\\[\\d+\\]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?\\s?\\.\\s(?=\\p{Lu}|\\d+\\))";
+    const match = new RegExp(`(?:^|\\s)§\\s*${mark}\\s?\\.\\s(.*?)(?=${next}|$)`, "u").exec(flat);
+    return match ? `§ ${n}${sup ? [...sup].map((d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(d)]).join("") : ""}. ${match[1]!.trim()}` : null;
   }
   return null;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PROVISION_ANCHOR, provisionPreview, provisionReference, unitRange } from "../src/core-law-preview.js";
 import type { CoreActRecord } from "../src/core-law-index.js";
+import { articleUnits } from "../src/core-law-search.js";
 
 const ARTICLE_233 =
   "Art. 233. § 1. Kto, składając zeznanie mające służyć za dowód w postępowaniu sądowym, zeznaje nieprawdę lub zataja prawdę,\npodlega karze.\n§ 2. Warunkiem odpowiedzialności jest uprzedzenie zeznającego.\n§ 3. Nie podlega karze, kto nie wiedząc o prawie odmowy zeznania.";
@@ -57,5 +58,35 @@ describe("provision preview from the local ELI copy", () => {
     expect(html).not.toContain("<script>");
     expect(provisionPreview(index, "art. 999 KK")).toBeNull();
     expect(provisionPreview(index, "Art. 233 § 9 KK")!.unitFound).toBe(false);
+  });
+});
+
+// legal-cite-pl #14 (2026-11-10): a paragraph ending in a reference ("… oraz art. 124.", "w ust. 3.")
+// was cut before the number, and "ust. 3" found the "3." ending ust. 2.
+describe("a paragraph ending in a reference", () => {
+  const text = "Art. 5. 1. Wysokość… z zastrzeżeniem ust. 4. 2. Jeżeli… o którym mowa w ust. 3. 3. Wskaźnik otrzymuje się… o której mowa w art. 2 ust. 2 pkt 1. 4. Jeżeli w roku…";
+  const cut = (unit: string) => {
+    const range = unitRange(text, unit);
+    return range ? text.slice(range.start, range.end).trim() : null;
+  };
+  it("keeps the reference in its paragraph and finds the paragraph itself", () => {
+    expect(cut("ust. 2")).toBe("2. Jeżeli… o którym mowa w ust. 3.");
+    expect(cut("ust. 3")).toBe("3. Wskaźnik otrzymuje się… o której mowa w art. 2 ust. 2 pkt 1.");
+    expect(unitRange("Art. 86. 1. Podatek z zastrzeżeniem art. 120 oraz art. 124. 2. Kwotą…", "ust. 1")).not.toBeNull();
+  });
+  it("a line broken after a reference starts no paragraph", () => {
+    const units = articleUnits("Art. 7.\n1. Stosuje się przepis w ust.\n3. Dalej tekst ustępu pierwszego.\n2. Drugi ustęp.");
+    expect(units.map((unit) => unit.unit)).toEqual(["ust. 1", "ust. 2"]);
+  });
+});
+
+describe("a superscript paragraph written as [n]", () => {
+  const text = "Art. 25. § 1. Umowę zawiera się na okres próbny. § 2. Na okres próbny do 3 miesięcy, z zastrzeżeniem § 2 [1] – 2 [3] , w celu sprawdzenia. § 2 [1] . Strony mogą uzgodnić przedłużenie. § 3. Inne.";
+  it("ends § 2 at § 2¹ and finds § 2¹", () => {
+    const two = unitRange(text, "§ 2")!;
+    expect(text.slice(two.start, two.end).trim()).toBe("§ 2. Na okres próbny do 3 miesięcy, z zastrzeżeniem § 2 [1] – 2 [3] , w celu sprawdzenia.");
+    const sup = unitRange(text, "§ 2¹")!;
+    expect(text.slice(sup.start, sup.end).trim()).toBe("§ 2 [1] . Strony mogą uzgodnić przedłużenie.");
+    expect(provisionReference("art. 25 § 2¹ KP")?.unit).toBe("§ 2¹");
   });
 });

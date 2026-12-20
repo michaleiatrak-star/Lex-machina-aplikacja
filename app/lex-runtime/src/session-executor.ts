@@ -330,6 +330,7 @@ import {
 } from "./skill-selection.js";
 import { withoutOutputContract } from "./document-output-contract.js";
 import { markdownSection } from "./checkpoint-skill-sections.js";
+import { MINIMUM_PAY_TITLE, minimumPayFrom, settleStatutoryCheck, statutoryCatalogue, type MinimumPay } from "./contract-statutory.js";
 import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, contractFlags, contractGraph, contractGraphPrompt, contractRegime, subjectProvisions, type FlagBasis } from "./contract-graph.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { registryConsistencyText, registryFactsText } from "./privacy/registry-enrichment.js";
@@ -1826,7 +1827,7 @@ export class SafeSessionExecutor implements SessionExecutor {
   // of the local base that share the point's words. Nothing is fetched: what the copies lack stays empty.
   private contractFlagSources(graph: NonNullable<ReturnType<typeof contractGraph>>) {
     const kind = graph.kind!;
-    const acts = { KC: "KC", KP: "KP", UOPL: "ustawa o ochronie praw lokatorów" } as const;
+    const acts: Record<FlagBasis["act"], string> = { KC: "KC", KP: "KP", UOPL: "ustawa o ochronie praw lokatorów", UMW: "ustawa o minimalnym wynagrodzeniu za pracę", UPK: "ustawa o prawach konsumenta" };
     const records = new Map<string, ReturnType<CoreLawIndex["currentRecord"]>>();
     const record = (act: FlagBasis["act"]) => {
       if (!records.has(act)) {
@@ -1850,7 +1851,26 @@ export class SafeSessionExecutor implements SessionExecutor {
     } catch {
       database = null;
     }
-    const flags = contractFlags(graph, kind).map((flag) => {
+    // The minimum wage and hourly rate of the agreement's year: the Council of Ministers' regulation in the
+    // local ELI copy, found by its title; never an amount from memory.
+    const pay = (year: number | null): MinimumPay | null => {
+      if (!year || !this.coreLawIndex) return null;
+      for (const summary of this.coreLawIndex.summaries()) {
+        const title = MINIMUM_PAY_TITLE.exec(summary.title ?? "");
+        if (!title || Number(title[1]) !== year) continue;
+        const copy = this.coreLawIndex.currentRecord(summary.eli);
+        if (!copy) continue;
+        const amounts = minimumPayFrom(Object.values(copy.articles).join("\n"));
+        if (amounts.wage || amounts.hourly) return { year, ...amounts, source: `rozporządzenie ${copy.eli}${copy.fetchedAt ? `, kopia ELI z ${copy.fetchedAt.slice(0, 10)}` : ""}` };
+      }
+      return null;
+    };
+    const yearPay = pay(graph.year ?? null);
+    const settled = contractFlags(graph, kind)
+      .map((flag) => settleStatutoryCheck({ ...flag, instead: flag.instead ?? "" }, yearPay))
+      .filter((flag): flag is NonNullable<typeof flag> => flag !== null)
+      .map(({ check: _check, ...flag }) => (flag.instead ? flag : { ...flag, instead: undefined }));
+    const flags = settled.map((flag) => {
       let register: Array<{ signature: string | null; date: string | null; text: string; url: string | null }> = [];
       // The register of unfair clauses concerns agreements with consumers.
       if (database && flag.phrase && flag.level === "MOZLIWA_NIEDOZWOLONA") {
@@ -1870,7 +1890,15 @@ export class SafeSessionExecutor implements SessionExecutor {
       return { ...flag, basis: (flag.basis ?? []).map(withWording), register };
     });
     return {
-      contractKind: { ...kind, subjectLabel: SUBJECT_LABELS[kind.subject], module: SUBJECT_MODULES[kind.subject], typeLabel: CONTRACT_TYPE_LABELS[kind.type], regime: contractRegime(kind), provisions: subjectProvisions(kind).map(withWording) },
+      contractKind: {
+        ...kind,
+        subjectLabel: SUBJECT_LABELS[kind.subject],
+        module: SUBJECT_MODULES[kind.subject],
+        typeLabel: CONTRACT_TYPE_LABELS[kind.type],
+        regime: contractRegime(kind),
+        provisions: subjectProvisions(kind).map(withWording),
+        statutory: statutoryCatalogue(kind).map((rule) => ({ topic: rule.topic, rule: rule.rule, instead: rule.instead, basis: rule.basis.map(withWording) }))
+      },
       flags
     };
   }
@@ -3777,7 +3805,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           // Kept with the case: the case file shows the dependency matrix of the agreement's points (user 2026-12-20).
           if (request.caseMatrixStore) {
             const key = `contract:${document.documentId}`;
-            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges, ...this.contractFlagSources(graph) };
+            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges, year: graph.year ?? null, ...this.contractFlagSources(graph) };
             try {
               const kept = await request.caseMatrixStore.read(key);
               if (JSON.stringify(kept) !== JSON.stringify(value)) await request.caseMatrixStore.write(key, value);

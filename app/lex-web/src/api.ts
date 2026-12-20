@@ -2065,7 +2065,8 @@ export function getCaseMemory(caseId: string): Promise<CaseMemory> {
 }
 
 // An agreement's marks: a possibly unfair term, a possibly void one, a risky one; their provisions and UOKiK entries.
-export type CaseRecordFlagLevel = "MOZLIWA_NIEDOZWOLONA" | "MOZLIWA_NIEWAZNA" | "RYZYKOWNA";
+// ZASTAPIONE: the statute puts its own rule in place of the term ("instead").
+export type CaseRecordFlagLevel = "ZASTAPIONE" | "MOZLIWA_NIEDOZWOLONA" | "MOZLIWA_NIEWAZNA" | "RYZYKOWNA";
 export type CaseRecordBasis = { citation: string; wording: string | null; source: string | null };
 export type CaseRecordRegisterEntry = { signature: string | null; date: string | null; text: string; url: string | null };
 // The case's findings for the case file preview: parties, facts, events, chronology, fact matrices.
@@ -2096,10 +2097,10 @@ export type CaseRecordView = {
       text: string;
       dependsOn?: string[];
       affects?: string[];
-      flags?: Array<{ level: CaseRecordFlagLevel; reason: string; basis: CaseRecordBasis[]; register: CaseRecordRegisterEntry[] }>;
+      flags?: Array<{ level: CaseRecordFlagLevel; reason: string; instead?: string | null; basis: CaseRecordBasis[]; register: CaseRecordRegisterEntry[] }>;
     }>;
     relations: Array<{ from: string; relation: string; to: string; note: string }>;
-    kind?: { subject: string; type: string; dwelling: boolean; module: string; regime: string; provisions: CaseRecordBasis[] };
+    kind?: { subject: string; type: string; dwelling: boolean; module: string; regime: string; provisions: CaseRecordBasis[]; statutory?: Array<{ topic: string; rule: string; instead: string; basis: CaseRecordBasis[] }> };
   }>;
   reidentified: boolean;
 };

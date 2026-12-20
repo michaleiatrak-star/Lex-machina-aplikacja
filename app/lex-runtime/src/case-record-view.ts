@@ -7,6 +7,7 @@ import { participantLabel, type CaseRegister } from "./case-register.js";
 import { factRows, type DescribedFact } from "./fact-matrix.js";
 import type { CaseCourt } from "./courts/case-court.js";
 import { chronologyText } from "./case-chronology.js";
+import { settleStatutoryCheck, statutoryCatalogue } from "./contract-statutory.js";
 import {
   ACT_NAMES,
   CONTRACT_TYPE_LABELS,
@@ -51,11 +52,13 @@ export type CaseRecordView = {
       text: string;
       dependsOn: string[];
       affects: string[];
-      flags: Array<{ level: FlagLevel; reason: string; basis: RecordBasis[]; register: RecordRegisterEntry[] }>;
+      // instead: what applies in place of the term, where the statute replaces it.
+      flags: Array<{ level: FlagLevel; reason: string; instead: string | null; basis: RecordBasis[]; register: RecordRegisterEntry[] }>;
     }>;
     relations: Array<{ from: string; relation: string; to: string; note: string }>;
     // The kind of the agreement and its parties, the rule of that kind and the provisions that define it.
-    kind: { subject: string; type: string; dwelling: boolean; module: string; regime: string; provisions: RecordBasis[] };
+    // statutory: the rules a term of this kind of agreement cannot fall short of (contract-statutory.ts).
+    kind: { subject: string; type: string; dwelling: boolean; module: string; regime: string; provisions: RecordBasis[]; statutory: Array<{ topic: string; rule: string; instead: string; basis: RecordBasis[] }> };
   }>;
   reidentified: boolean;
 };
@@ -96,13 +99,20 @@ function contractView(entry: { at: string; value: unknown }, restore: (documentI
   // register); an older entry gets them read again from the graph, without the wording.
   const keptKind = value.contractKind as Record<string, unknown> | undefined;
   const kind = keptKind && typeof keptKind.subject === "string" && typeof keptKind.type === "string"
-    ? (keptKind as unknown as ReturnType<typeof contractKind>)
+    ? ({ companies: [], businesses: [], ...keptKind } as unknown as ReturnType<typeof contractKind>)
     : contractKind(points.map((point) => `${point.unit}. ${point.text}`).join("\n"), strings(value.parties));
   const keptFlags = Array.isArray(value.flags) ? (value.flags as Array<Record<string, unknown>>) : null;
-  const flags = (keptFlags ?? (contractFlags(graph, kind) as unknown as Array<Record<string, unknown>>)).map((flag) => ({
+  // An entry kept before the marks were stored: the year's amounts are not looked up here, so a
+  // comparison with the minimum wage stays open (settleStatutoryCheck with no regulation).
+  const computed = () =>
+    contractFlags({ ...graph, year: typeof value.year === "number" ? value.year : null }, kind)
+      .map((flag) => settleStatutoryCheck({ ...flag, instead: flag.instead ?? "" }, null))
+      .filter((flag): flag is NonNullable<typeof flag> => flag !== null) as unknown as Array<Record<string, unknown>>;
+  const flags = (keptFlags ?? computed()).map((flag) => ({
     unit: text(flag.unit),
     level: flag.level as FlagLevel,
     reason: restore(documentId, text(flag.reason)),
+    instead: typeof flag.instead === "string" && flag.instead ? flag.instead : null,
     basis: basisOf(flag.basis),
     register: (Array.isArray(flag.register) ? (flag.register as unknown[]) : []).filter((item): item is RecordRegisterEntry => Boolean(item) && typeof (item as RecordRegisterEntry).text === "string")
   }));
@@ -116,7 +126,7 @@ function contractView(entry: { at: string; value: unknown }, restore: (documentI
       ...point,
       dependsOn: dependencies.get(point.unit)?.dependsOn ?? [],
       affects: dependencies.get(point.unit)?.affects ?? [],
-      flags: flags.filter((flag) => flag.unit === point.unit).map(({ level, reason, basis, register }) => ({ level, reason, basis, register }))
+      flags: flags.filter((flag) => flag.unit === point.unit).map(({ level, reason, instead, basis, register }) => ({ level, reason, instead, basis, register }))
     })),
     relations,
     kind: {
@@ -125,7 +135,11 @@ function contractView(entry: { at: string; value: unknown }, restore: (documentI
       dwelling: kind.dwelling === true,
       module: SUBJECT_MODULES[kind.subject] ?? "",
       regime: typeof keptKind?.regime === "string" ? keptKind.regime : contractRegime(kind),
-      provisions: keptKind && Array.isArray(keptKind.provisions) ? basisOf(keptKind.provisions) : basisOf(subjectProvisions(kind))
+      provisions: keptKind && Array.isArray(keptKind.provisions) ? basisOf(keptKind.provisions) : basisOf(subjectProvisions(kind)),
+      statutory:
+        keptKind && Array.isArray(keptKind.statutory)
+          ? (keptKind.statutory as Array<Record<string, unknown>>).map((rule) => ({ topic: text(rule.topic), rule: text(rule.rule), instead: text(rule.instead), basis: basisOf(rule.basis) }))
+          : statutoryCatalogue(kind).map((rule) => ({ topic: rule.topic, rule: rule.rule, instead: rule.instead, basis: basisOf(rule.basis) }))
     }
   };
 }

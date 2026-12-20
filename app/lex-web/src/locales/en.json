@@ -4078,5 +4078,9 @@
  "ryzykowne": "risky",
  "sank.": "sanct.",
  "sprz.": "contr.",
- "znosi": "cancels"
+ "znosi": "cancels",
+ "zastąpione przez ustawę": "replaced by statute",
+ "Obowiązuje zamiast:": "Applies instead:",
+ "Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy: {count}": "Mandatory provisions for this type of agreement: {count}",
+ "Postanowienie gorsze niż przepis nie wiąże w tej części; w jego miejsce wchodzi przepis.": "A term worse than the provision does not bind to that extent; the provision applies in its place."
 }

@@ -31,11 +31,12 @@ const KIND_LABELS: Record<string, string> = {
   "OŚWIADCZENIE": N_("oświadczenie")
 };
 const LEVEL_LABELS: Record<CaseRecordFlagLevel, string> = {
+  ZASTAPIONE: N_("zastąpione przez ustawę"),
   MOZLIWA_NIEDOZWOLONA: N_("możliwa klauzula niedozwolona"),
   MOZLIWA_NIEWAZNA: N_("możliwie nieważne"),
   RYZYKOWNA: N_("ryzykowne")
 };
-const LEVELS: CaseRecordFlagLevel[] = ["MOZLIWA_NIEDOZWOLONA", "MOZLIWA_NIEWAZNA", "RYZYKOWNA"];
+const LEVELS: CaseRecordFlagLevel[] = ["ZASTAPIONE", "MOZLIWA_NIEDOZWOLONA", "MOZLIWA_NIEWAZNA", "RYZYKOWNA"];
 const relationLabel = (relation: string) => t(RELATION_LABELS[relationKey(relation)] ?? relation);
 const units = (value: string) => value.split(/\s*,\s*/u).filter(Boolean);
 
@@ -185,6 +186,11 @@ export function ContractDependencyMatrix({ contract, date }: { contract: Contrac
                         ? flags.map((flag, index) => (
                             <div key={index}>
                               <strong>{t(LEVEL_LABELS[flag.level])}</strong>: {flag.reason}
+                              {flag.instead ? (
+                                <div>
+                                  <em>{t("Obowiązuje zamiast:")}</em> {flag.instead}
+                                </div>
+                              ) : null}
                               {flag.basis.map((basis) => (
                                 <details key={basis.citation}>
                                   <summary>{basis.citation}</summary>
@@ -215,6 +221,27 @@ export function ContractDependencyMatrix({ contract, date }: { contract: Contrac
           </table>
         </div>
 
+        {contract.kind?.statutory?.length ? (
+          <details>
+            <summary>{t("Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy: {count}", { count: contract.kind.statutory.length })}</summary>
+            <p className="field-help">{t("Postanowienie gorsze niż przepis nie wiąże w tej części; w jego miejsce wchodzi przepis.")}</p>
+            {contract.kind.statutory.map((rule) => (
+              <div key={rule.topic}>
+                <p className="field-help">
+                  <strong>{rule.topic}</strong>: {rule.rule}
+                </p>
+                {rule.basis.map((basis) => (
+                  <div className="matter-contact-lines" key={basis.citation}>
+                    <small>
+                      {basis.citation}: {basis.wording ?? t("Brzmienia brak w lokalnej kopii ELI.")}
+                      {basis.source ? ` (${basis.source})` : ""}
+                    </small>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </details>
+        ) : null}
         {contract.kind?.provisions.length ? (
           <details>
             <summary>{t("Przepisy właściwe dla rodzaju umowy")}</summary>
