@@ -163,6 +163,12 @@ describe("coverage of executive skills (documents and tasks)", () => {
     return decision ? [decision.primary, decision.then].filter(Boolean).join(" -> ") : null;
   };
 
+  // User 2026-12-20: "zawarta w Krakowie dnia …" and the parties "zwaną dalej", numbered "1." points, no "§ 1".
+  it("recognises an agreement concluded in a named place, its points numbered", () => {
+    const lease = classifyDocument({ text: "UMOWA NAJMU LOKALU MIESZKALNEGO\nzawarta w Krakowie dnia 2 stycznia 2026 r. pomiędzy:\nA, zwaną dalej „Wynajmującym”,\na B, zwanym dalej „Najemcą”.\n1. Wynajmujący oddaje Najemcy lokal." });
+    expect([lease.kind, lease.category]).toEqual(["UMOWA", "UMOWA"]);
+  });
+
   it("recognises settlements and hearing protocols", () => {
     expect([terms, settlement, contract, hearing].map((item) => item.kind)).toEqual(["REGULAMIN", "POROZUMIENIE", "UMOWA", "PROTOKOL_PRZESLUCHANIA"]);
     expect(hearing.evidence).toBe(true);

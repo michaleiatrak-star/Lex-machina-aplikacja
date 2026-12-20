@@ -19,7 +19,7 @@ export type ContractNode = {
 export type ContractEdge = {
   from: string;
   to: string;
-  relation: "ODSYŁA" | "SANKCJONUJE" | "ZNOSI PRAWO" | "PODWÓJNA SANKCJA" | "ASYMETRIA";
+  relation: "ODSYŁA" | "SANKCJONUJE" | "ZNOSI PRAWO" | "PODWÓJNA SANKCJA" | "ASYMETRIA" | "SPRZECZNOŚĆ";
   note: string;
 };
 
@@ -34,8 +34,18 @@ const TOPICS: Array<[string, RegExp]> = [
   ["wynagrodzenie", /wynagrodzeni\p{L}*|odpraw\p{L}*|ekwiwalent\p{L}*|premi\p{L}*/iu],
   ["roszczenia", /roszcze\p{L}*/iu],
   ["odpowiedzialność", /odpowiedzialno\p{L}*|szkod\p{L}*/iu],
-  ["termin", /termin\p{L}*|z dniem|do dnia/iu]
+  ["termin", /termin\p{L}*|z dniem|do dnia/iu],
+  ["czynsz", /czynsz\p{L}*/iu],
+  ["kaucja", /kaucj\p{L}*/iu],
+  ["wypowiedzenie", /wypowi[ae]d\p{L}*|wypowiedz\p{L}*/iu]
 ];
+
+// Subjects whose amount one document gives once: two points with two amounts contradict each other.
+const AMOUNT_TOPICS = new Set(["czynsz", "wynagrodzenie", "kaucja"]);
+const amounts = (text: string) => [...text.matchAll(/(\d{1,3}(?:[ \u00a0.]\d{3})*|\d+)(?:,(\d{2}))?\s*(?:zł|złotych|PLN)/giu)].map((match) => Number(match[1]!.replace(/[ \u00a0.]/gu, "")) + Number(match[2] ?? 0) / 100);
+// "żadna ze stron nie może wypowiedzieć" against "każda ze stron może wypowiedzieć".
+const FORBIDS = /(?<![\p{L}])nie\s+(?:może|mogą|wolno|ma\s+prawa|mają\s+prawa)(?![\p{L}])|zakaz\p{L}*|wyłącz\p{L}*\s+(?:się\s+)?(?:możliwoś\p{L}*|praw\p{L}*)/iu;
+const ALLOWS = /(?<![\p{L}])(?<!nie\s)(?:może|mogą|ma\s+prawo|mają\s+prawo|uprawnion\p{L}*)(?![\p{L}])/iu;
 
 const stem = (word: string) => word.toLocaleLowerCase("pl").slice(0, Math.max(5, word.length - 3));
 
@@ -83,9 +93,9 @@ function node(unit: { unit: string; text: string }, parties: string[]): Contract
   const kinds: ContractNode["kinds"] = [];
   const bound = new Set<string>();
   const favour = new Set<string>();
-  const both = /każd\p{L}*\s+ze\s+stron|\bStron\p{L}*\s+(?:wspólnie|zgodnie|zobowiązuj)/iu.test(text);
+  const both = /(?:każd|żadn)\p{L}*\s+ze\s+stron|\bStron\p{L}*\s+(?:wspólnie|zgodnie|zobowiązuj)/iu.test(text);
   // The party before the first verb of obligation is the one bound.
-  const verb = /zobowiąz\p{L}*|zapłac\p{L}*|zapłaty|wypłac\p{L}*|odda\p{L}*|płaci\p{L}*|zachowa\p{L}*|zrzeka\p{L}*|oświadcza\p{L}*|ponosi|zwalnia\p{L}*|nie\s+może/iu.exec(text);
+  const verb = /zobowiąz\p{L}*|zapłac(?!ie(?![\p{L}]))\p{L}*|zapłaty|wypłac\p{L}*|odda\p{L}*|(?<![\p{L}])płaci\p{L}*|zachowa\p{L}*|zrzeka\p{L}*|oświadcza\p{L}*|ponosi|zwalnia\p{L}*|nie\s+może/iu.exec(text);
   const before = verb ? text.slice(0, verb.index) : text;
   const subject = parties
     .map((party) => ({ party, at: mentioned(before, party) }))
@@ -95,7 +105,7 @@ function node(unit: { unit: string; text: string }, parties: string[]): Contract
   if (both) bound.add(BOTH);
   else if (subject) bound.add(subject);
   if (/zrzeka\p{L}*\s+się|zrzec\p{L}*\s+się/iu.test(text)) kinds.push("ZRZECZENIE");
-  if (/kar\p{L}*\s+(?:umown\p{L}*\s+)?(?:w\s+(?:kwocie|wysokości))|zapłaty\s+kary/iu.test(text)) {
+  if (/kar\p{L}*\s+(?:umown\p{L}*\s+)?(?:w\s+(?:kwocie|wysokości))|kar\p{L}*\s+umown\p{L}*\s+\d|zapłaty\s+kary/iu.test(text)) {
     kinds.push("KARA");
     if (both) favour.add(BOTH);
     else if (subject) for (const party of other(subject)) favour.add(party);
@@ -104,6 +114,19 @@ function node(unit: { unit: string; text: string }, parties: string[]): Contract
     kinds.push("PRAWO");
     // "Pracodawca zwalnia Pracownika … z zachowaniem prawa do wynagrodzenia": in favour of the other.
     if (subject) for (const party of other(subject)) favour.add(party);
+  }
+  // "kaucję …, którą Wynajmujący zwróci": the return is the right of the party the returning one owes.
+  const returned = /zwr[óo]c\p{L}*\s+(?:\p{L}+\s+){0,3}?(?:kaucj|depozyt|zaliczk|zadat)\p{L}*|(?:kaucj|depozyt|zaliczk|zadat)\p{L}*[^.;]{0,60}?zwr[óo]c\p{L}*/iu.exec(text);
+  if (returned && !kinds.includes("ZRZECZENIE")) {
+    const verbAt = returned.index + returned[0].search(/zwr[óo]c/iu);
+    const returning = parties
+      .map((party) => ({ party, at: mentioned(text.slice(0, verbAt), party) }))
+      .filter((item) => item.at >= 0)
+      .sort((left, right) => right.at - left.at)[0]?.party;
+    if (returning) {
+      if (!kinds.includes("PRAWO")) kinds.push("PRAWO");
+      for (const party of other(returning)) favour.add(party);
+    }
   }
   if (/oświadcza\p{L}*/iu.test(text) && !kinds.length) kinds.push("OŚWIADCZENIE");
   if (/zobowiąz\p{L}*|zachowa\p{L}*\s+w\s+(?:ścisłej\s+)?tajemnicy|nie\s+może|do\s+nienaruszania|nienakłaniania|nierozpowszechniania/iu.test(text) && !kinds.includes("KARA")) kinds.push("OBOWIĄZEK");
@@ -124,9 +147,19 @@ export function contractGraph(text: string): ContractGraph | null {
   const holds = (item: ContractNode, party: string) => item.favour.includes(party) || item.favour.includes(BOTH);
   for (const [index, item] of nodes.entries()) {
     for (const target of item.references) if (byUnit.has(target)) edges.push({ from: item.unit, to: target, relation: item.kinds.includes("KARA") ? "SANKCJONUJE" : "ODSYŁA", note: "" });
-    // "Za każde nieuprawnione naruszenie …" with no number: the point before it.
+    // "Za każde nieuprawnione naruszenie …" with no number: the nearest earlier point of the same
+    // subject ("za opóźnienie w zapłacie czynszu" — the point on the rent), else the point before it.
     if (item.kinds.includes("KARA") && !item.references.length && index > 0) {
-      edges.push({ from: item.unit, to: nodes[index - 1]!.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — dotyczy punktu poprzedzającego (do potwierdzenia)" });
+      const subject = (topic: string) => topic !== "termin" && topic !== "roszczenia" && topic !== "odpowiedzialność";
+      const same = nodes
+        .slice(0, index)
+        .reverse()
+        .find((target) => target.topics.some((topic) => subject(topic) && item.topics.includes(topic)));
+      edges.push(
+        same
+          ? { from: item.unit, to: same.unit, relation: "SANKCJONUJE", note: `kara bez odesłania — ten sam przedmiot (${same.topics.filter((topic) => subject(topic) && item.topics.includes(topic)).join(", ")}), do potwierdzenia` }
+          : { from: item.unit, to: nodes[index - 1]!.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — dotyczy punktu poprzedzającego (do potwierdzenia)" }
+      );
     }
     if (item.kinds.includes("ZRZECZENIE")) {
       const waiving = item.bound.filter((party) => party !== BOTH);
@@ -140,6 +173,29 @@ export function contractGraph(text: string): ContractGraph | null {
             note: `${party} zrzeka się roszczeń, a ${target.unit} daje tej stronie ${target.kinds.includes("KARA") ? "roszczenie o karę" : "świadczenie"}: sprzeczność albo zrzeczenie nie obejmuje roszczeń z tego dokumentu`
           });
         }
+      }
+    }
+  }
+  // Two points that cannot both apply: two amounts of one subject, or one forbids what the other allows.
+  for (let left = 0; left < nodes.length; left += 1) {
+    for (let right = left + 1; right < nodes.length; right += 1) {
+      const a = nodes[left]!;
+      const b = nodes[right]!;
+      if (a.kinds.includes("KARA") || b.kinds.includes("KARA")) continue;
+      const money = (item: ContractNode) => item.topics.filter((topic) => AMOUNT_TOPICS.has(topic));
+      const [moneyA, moneyB] = [money(a), money(b)];
+      const [sumA, sumB] = [amounts(a.text), amounts(b.text)];
+      if (moneyA.length === 1 && moneyB.length === 1 && moneyA[0] === moneyB[0] && sumA.length === 1 && sumB.length === 1 && sumA[0] !== sumB[0]) {
+        const shown = (value: number) => `${value.toLocaleString("pl-PL")} zł`;
+        edges.push({ from: a.unit, to: b.unit, relation: "SPRZECZNOŚĆ", note: `${moneyA[0]}: ${shown(sumA[0]!)} i ${shown(sumB[0]!)} — która kwota wiąże` });
+        continue;
+      }
+      const shared = a.topics.filter((topic) => b.topics.includes(topic) && topic !== "termin" && topic !== "roszczenia" && topic !== "odpowiedzialność");
+      if (!shared.length) continue;
+      const forbids = (item: ContractNode) => FORBIDS.test(item.text);
+      const allows = (item: ContractNode) => ALLOWS.test(item.text.replace(FORBIDS, " "));
+      if ((forbids(a) && allows(b) && !forbids(b)) || (forbids(b) && allows(a) && !forbids(a))) {
+        edges.push({ from: a.unit, to: b.unit, relation: "SPRZECZNOŚĆ", note: `${shared.join(", ")}: jeden punkt zakazuje, drugi pozwala — wyjątek czy sprzeczność` });
       }
     }
   }

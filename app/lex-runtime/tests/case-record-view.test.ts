@@ -53,7 +53,32 @@ describe("case findings for the case file preview", () => {
 
   it("an empty case memory gives empty lists", () => {
     const view = caseRecordView({}, (_id, text) => text, false);
-    expect(view).toMatchObject({ updatedAt: null, court: null, parties: [], facts: [], events: [], chronology: null, matrices: [] });
+    expect(view).toMatchObject({ updatedAt: null, court: null, parties: [], facts: [], events: [], chronology: null, matrices: [], contracts: [] });
     expect(updateRegister(null, []).participants).toEqual([]);
+  });
+
+  // User 2026-12-20: an agreement's dependency matrix kept with the case is shown apart from the fact matrices.
+  it("shows the dependency matrix of an agreement, the names put back", () => {
+    const graph = {
+      kind: "CONTRACT_GRAPH",
+      documentId: "doc_u",
+      label: "umowa",
+      parties: ["Wynajmujący", "Najemca"],
+      nodes: [
+        { unit: "pkt 2", text: "Czynsz wynosi 2 500 zł, płaci [PII:PERSON:0001].", bound: [], favour: [], kinds: [], references: [], topics: ["czynsz"] },
+        { unit: "pkt 7", text: "Czynsz najmu wynosi 3 000 zł.", bound: [], favour: [], kinds: [], references: [], topics: ["czynsz"] }
+      ],
+      edges: [{ from: "pkt 2", to: "pkt 7", relation: "SPRZECZNOŚĆ", note: "czynsz: 2500 zł i 3000 zł — która kwota wiąże" }]
+    };
+    const view = caseRecordView(
+      { factMatrices: { ...memory.factMatrices, "contract:doc_u": { at: "2026-12-20T10:00:00.000Z", value: graph } } },
+      (_id, text) => text.replace("[PII:PERSON:0001]", "Tomasz Lewandowski"),
+      true
+    );
+    expect(view.matrices).toHaveLength(1);
+    expect(view.contracts).toEqual([
+      expect.objectContaining({ documentId: "doc_u", label: "umowa", parties: ["Wynajmujący", "Najemca"], relations: [{ from: "pkt 2", relation: "SPRZECZNOŚĆ", to: "pkt 7", note: "czynsz: 2500 zł i 3000 zł — która kwota wiąże" }] })
+    ]);
+    expect(view.contracts[0]!.points[0]!.text).toBe("Czynsz wynosi 2 500 zł, płaci Tomasz Lewandowski.");
   });
 });

@@ -3718,6 +3718,17 @@ export class SafeSessionExecutor implements SessionExecutor {
           const graph = attachment ? contractGraph(attachment.chunks.map((chunk) => chunk.text).join("\n")) : null;
           if (!graph) continue;
           audit.record("gate", "CONTRACT_GRAPH", "OK", { documentId: document.documentId, nodes: graph.nodes.length, edges: graph.edges.length });
+          // Kept with the case: the case file shows the dependency matrix of the agreement's points (user 2026-12-20).
+          if (request.caseMatrixStore) {
+            const key = `contract:${document.documentId}`;
+            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges };
+            try {
+              const kept = await request.caseMatrixStore.read(key);
+              if (JSON.stringify(kept) !== JSON.stringify(value)) await request.caseMatrixStore.write(key, value);
+            } catch (error) {
+              console.error("CONTRACT_GRAPH_SAVE_FAILED", error instanceof Error ? error.message : String(error));
+            }
+          }
           pathSections.push(contractGraphPrompt(graph).replace("# GRAF RELACJI POSTANOWIEŃ", `# GRAF RELACJI POSTANOWIEŃ: ${document.documentId}`));
         }
       }

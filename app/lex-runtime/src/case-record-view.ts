@@ -22,6 +22,15 @@ export type CaseRecordView = {
     at: string;
     rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord: boolean; cells: Array<{ record: string; values: string[] }> }>;
   }>;
+  // The dependency matrix of each agreement (contract-graph.ts): its points and the relations between them.
+  contracts: Array<{
+    documentId: string;
+    label: string;
+    at: string;
+    parties: string[];
+    points: Array<{ unit: string; bound: string[]; favour: string[]; kinds: string[]; topics: string[]; text: string }>;
+    relations: Array<{ from: string; relation: string; to: string; note: string }>;
+  }>;
   reidentified: boolean;
 };
 
@@ -33,6 +42,22 @@ type MemoryPart = {
 };
 
 const ROWS_PER_MATRIX = 300;
+const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []);
+const text = (value: unknown): string => (typeof value === "string" ? value : "");
+
+function contractView(entry: { at: string; value: unknown }, restore: (documentId: string, text: string) => string): CaseRecordView["contracts"][number] | null {
+  const value = entry.value as Record<string, unknown> | null;
+  if (!value || value.kind !== "CONTRACT_GRAPH" || typeof value.documentId !== "string") return null;
+  const documentId = value.documentId;
+  const points = (Array.isArray(value.nodes) ? value.nodes : [])
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && typeof (item as Record<string, unknown>).unit === "string")
+    .map((item) => ({ unit: text(item.unit), bound: strings(item.bound), favour: strings(item.favour), kinds: strings(item.kinds), topics: strings(item.topics), text: restore(documentId, text(item.text)) }));
+  const relations = (Array.isArray(value.edges) ? value.edges : [])
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object" && typeof (item as Record<string, unknown>).relation === "string")
+    .map((item) => ({ from: text(item.from), relation: text(item.relation), to: text(item.to), note: restore(documentId, text(item.note)) }));
+  if (!points.length) return null;
+  return { documentId, label: text(value.label) || documentId, at: entry.at, parties: strings(value.parties), points, relations };
+}
 
 function describedFacts(value: unknown): DescribedFact[] {
   const facts = (value as { facts?: unknown } | null)?.facts;
@@ -57,7 +82,12 @@ export function caseRecordView(
     const ids = [...new Set(items.map((item) => item.documentId))];
     return ids.map(label);
   };
+  const contracts = Object.entries(memory.factMatrices ?? {})
+    .filter(([key]) => key.startsWith("contract:"))
+    .flatMap(([, entry]) => contractView(entry, restore) ?? [])
+    .sort((a, b) => b.at.localeCompare(a.at));
   const matrices = Object.entries(memory.factMatrices ?? {})
+    .filter(([key]) => !key.startsWith("contract:"))
     .map(([key, entry]) => {
       const facts = describedFacts(entry.value).map((fact) => ({
         ...fact,
@@ -102,6 +132,7 @@ export function caseRecordView(
     events: (register?.events ?? []).map((item) => ({ date: item.date, text: restore(item.documentId, item.text), source: label(item.documentId) })),
     chronology: memory.chronology ? { updatedAt: memory.chronology.updatedAt, text: restore("", chronologyText(memory.chronology.text)) } : null,
     matrices,
+    contracts,
     reidentified
   };
 }

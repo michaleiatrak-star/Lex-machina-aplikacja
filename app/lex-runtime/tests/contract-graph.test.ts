@@ -71,3 +71,41 @@ describe("the relation graph of a delivered agreement (user report 2026-11-06)",
     expect(contractGraph("Zwykły list bez punktów.")).toBeNull();
   });
 });
+
+// User 2026-12-20: a short lease contradicting itself; the case file shows its dependency matrix.
+const contradicting = [
+  "UMOWA NAJMU LOKALU MIESZKALNEGO",
+  "zawarta w Krakowie dnia 2 stycznia 2026 r. pomiędzy:",
+  "A, zwaną dalej „Wynajmującym”,",
+  "a B, zwanym dalej „Najemcą”.",
+  "1. Wynajmujący oddaje Najemcy do używania lokal mieszkalny przy ul. Długiej 5 w Krakowie.",
+  "2. Czynsz wynosi 2 500 zł miesięcznie i jest płatny do 10. dnia każdego miesiąca.",
+  "3. Umowa zostaje zawarta na czas oznaczony 12 miesięcy i żadna ze stron nie może jej wypowiedzieć przed upływem tego terminu.",
+  "4. Każda ze stron może wypowiedzieć umowę w każdym czasie z zachowaniem miesięcznego okresu wypowiedzenia.",
+  "5. Za opóźnienie w zapłacie czynszu Najemca zapłaci karę umowną 50 zł za każdy dzień opóźnienia.",
+  "6. Najemca wpłaca kaucję w wysokości 3 000 zł, którą Wynajmujący zwróci w terminie 14 dni od wydania lokalu.",
+  "7. Czynsz najmu wynosi 3 000 zł miesięcznie.",
+  "8. Najemca zrzeka się wszelkich roszczeń wobec Wynajmującego, w tym roszczenia o zwrot kaucji."
+].join("\n");
+
+describe("an agreement contradicting itself", () => {
+  const graph = contractGraph(contradicting)!;
+  const edge = (from: string, relation: string, to: string) => graph.edges.find((item) => item.from === from && item.relation === relation && item.to === to);
+  it("two amounts of the rent and a prohibition against a permission are contradictions", () => {
+    expect(edge("pkt 2", "SPRZECZNOŚĆ", "pkt 7")?.note).toContain("czynsz");
+    expect(edge("pkt 3", "SPRZECZNOŚĆ", "pkt 4")?.note).toContain("wypowiedzenie");
+    // The deposit (3 000 zł) and the second rent (3 000 zł) are different subjects.
+    expect(edge("pkt 6", "SPRZECZNOŚĆ", "pkt 7")).toBeUndefined();
+  });
+  it("the penalty sanctions the rent, the waiver cancels the return of the deposit", () => {
+    expect(edge("pkt 5", "SANKCJONUJE", "pkt 2")).toBeDefined();
+    expect(graph.nodes.find((item) => item.unit === "pkt 5")).toMatchObject({ bound: ["Najemca"], favour: ["Wynajmujący"], kinds: ["KARA"] });
+    expect(graph.nodes.find((item) => item.unit === "pkt 6")).toMatchObject({ favour: ["Najemca"], kinds: ["PRAWO"] });
+    expect(graph.nodes.find((item) => item.unit === "pkt 3")?.bound).toEqual(["obie strony"]);
+    expect(edge("pkt 8", "ZNOSI PRAWO", "pkt 6")).toBeDefined();
+  });
+  it("an amount repeated, or a permission alone, is no contradiction", () => {
+    const same = contractGraph(contradicting.replace("3 000 zł miesięcznie", "2 500 zł miesięcznie").replace("żadna ze stron nie może jej wypowiedzieć", "strony mogą ją przedłużyć"))!;
+    expect(same.edges.filter((item) => item.relation === "SPRZECZNOŚĆ")).toEqual([]);
+  });
+});

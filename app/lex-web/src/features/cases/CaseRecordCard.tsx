@@ -20,6 +20,25 @@ const FACT_KIND: Record<CaseRecordView["facts"][number]["kind"], string> = {
  * fact matrices, gathered from the case documents as the work goes on. Read only: they change with
  * the documents and the work, as the court and the signature do.
  */
+// Relations of an agreement's points (contract-graph.ts), keyed with "_" for a space; a conflict is marked in the table.
+const relationKey = (relation: string) => relation.replace(/ /gu, "_");
+const CONFLICTS = new Set(["SPRZECZNOŚĆ", "ZNOSI_PRAWO", "PODWÓJNA_SANKCJA", "ASYMETRIA"]);
+const RELATION_LABELS: Record<string, string> = {
+  "SPRZECZNOŚĆ": N_("sprzeczność"),
+  ZNOSI_PRAWO: N_("znosi prawo"),
+  PODWÓJNA_SANKCJA: N_("podwójna sankcja"),
+  ASYMETRIA: N_("asymetria"),
+  SANKCJONUJE: N_("sankcjonuje"),
+  "ODSYŁA": N_("odsyła")
+};
+const KIND_LABELS: Record<string, string> = {
+  "OBOWIĄZEK": N_("obowiązek"),
+  PRAWO: N_("prawo"),
+  KARA: N_("kara"),
+  ZRZECZENIE: N_("zrzeczenie"),
+  "OŚWIADCZENIE": N_("oświadczenie")
+};
+
 export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refreshToken: unknown }) {
   const [record, setRecord] = useState<CaseRecordView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,6 +67,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
   const facts = record?.facts ?? [];
   const events = record?.events ?? [];
   const matrices = record?.matrices ?? [];
+  const contracts = record?.contracts ?? [];
   const court = record?.court ?? null;
   const source = (label: string) => <small className="matter-contact-lines">{t("Źródło:")} {label}</small>;
 
@@ -177,6 +197,82 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
                           {records.map((name) => (
                             <td key={name}>{row.cells.find((cell) => cell.record === name)?.values.join("; ") ?? "—"}</td>
                           ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </CollapsibleCaseSection>
+      <CollapsibleCaseSection
+        eyebrow={N_("Macierz zależności postanowień")}
+        title={t("Relacje między postanowieniami umowy")}
+        count={contracts.length}
+        loading={loading}
+        resetKey={caseId}
+        addLabel=""
+      >
+        {contracts.map((contract) => {
+          const conflicts = contract.relations.filter((relation) => CONFLICTS.has(relationKey(relation.relation))).length;
+          return (
+            <div className="matter-schedule-item" key={contract.documentId}>
+              <div className="matter-schedule-item-main">
+                <span className="matter-schedule-kind">
+                  {contract.label} · {date(contract.at)} · {t("kolizje: {count}", { count: conflicts })}
+                </span>
+                {contract.parties.length ? <div><small className="matter-contact-lines">{t("Strony:")} {contract.parties.join(", ")}</small></div> : null}
+                <div className="chat-md-table-wrap">
+                  <table className="chat-md-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("Postanowienie")}</th>
+                        <th scope="col">{t("Relacja")}</th>
+                        <th scope="col">{t("Postanowienie")}</th>
+                        <th scope="col">{t("Uwaga")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {contract.relations.length ? (
+                        contract.relations.map((relation, index) => (
+                          <tr key={index} className={CONFLICTS.has(relationKey(relation.relation)) ? "matrix-row-differs" : undefined}>
+                            <td>{relation.from}</td>
+                            <td>{CONFLICTS.has(relationKey(relation.relation)) ? <strong>{t(RELATION_LABELS[relationKey(relation.relation)] ?? relation.relation)}</strong> : t(RELATION_LABELS[relationKey(relation.relation)] ?? relation.relation)}</td>
+                            <td>{relation.to}</td>
+                            <td>{relation.note || "—"}</td>
+                          </tr>
+                        ))
+                      ) : (
+                        <tr>
+                          <td colSpan={4}>{t("Nie wykryto relacji między postanowieniami.")}</td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="chat-md-table-wrap">
+                  <table className="chat-md-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t("Postanowienie")}</th>
+                        <th scope="col">{t("Wiąże")}</th>
+                        <th scope="col">{t("Na rzecz")}</th>
+                        <th scope="col">{t("Rodzaj")}</th>
+                        <th scope="col">{t("Przedmiot")}</th>
+                        <th scope="col">{t("Brzmienie")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {contract.points.map((point) => (
+                        <tr key={point.unit}>
+                          <td>{point.unit}</td>
+                          <td>{point.bound.join(", ") || "—"}</td>
+                          <td>{point.favour.join(", ") || "—"}</td>
+                          <td>{point.kinds.map((kind) => t(KIND_LABELS[kind] ?? kind)).join(", ") || "—"}</td>
+                          <td>{point.topics.join(", ") || "—"}</td>
+                          <td>{point.text}</td>
                         </tr>
                       ))}
                     </tbody>

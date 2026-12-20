@@ -2078,6 +2078,14 @@ export type CaseRecordView = {
     at: string;
     rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord?: boolean; cells: Array<{ record: string; values: string[] }> }>;
   }>;
+  contracts?: Array<{
+    documentId: string;
+    label: string;
+    at: string;
+    parties: string[];
+    points: Array<{ unit: string; bound: string[]; favour: string[]; kinds: string[]; topics: string[]; text: string }>;
+    relations: Array<{ from: string; relation: string; to: string; note: string }>;
+  }>;
   reidentified: boolean;
 };
 
