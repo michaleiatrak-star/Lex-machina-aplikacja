@@ -13,7 +13,7 @@ export type CaseRecordView = {
   updatedAt: string | null;
   court: { name: string; department: string | null; signature: string | null; source: CaseCourt["zrodlo"] } | null;
   parties: Array<{ name: string; kind: "OSOBA" | "PODMIOT"; roles: string[]; sources: RecordViewSource[] }>;
-  facts: Array<{ kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE"; speaker: string; text: string; source: RecordViewSource }>;
+  facts: Array<{ kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE" | "WYJASNIENIA"; speaker: string; text: string; source: RecordViewSource }>;
   events: Array<{ date: string; text: string; source: RecordViewSource }>;
   chronology: { updatedAt: string; text: string } | null;
   matrices: Array<{

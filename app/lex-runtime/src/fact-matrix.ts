@@ -527,3 +527,85 @@ export async function fullDocumentMatrix(
   const all = [...results.values()];
   return { facts: all.flatMap((item) => item.facts), dropped: all.reduce((sum, item) => sum + item.dropped, 0), topics, failures, coverage };
 }
+
+// The case's matrices in an ordinary turn (user 2026-12-20: "czy model wraca do dokumentów, aby
+// odświeżyć informacje, korzystając z macierzy faktów"): a matrix built for a pleading stays in the
+// case's record; a later question about its topics gets its rows as a map of the files, each with
+// the passage it came from, and the model reads the passage again before it relies on the fact.
+// The application then checks which passages outside the context the turn really read.
+
+export type StoredMatrix = { key: string; at: string; value: unknown };
+export type MatrixPassage = { documentId: string; chunkIndex: number };
+
+const recallStop = new Set(["ktory", "ktora", "ktore", "jaki", "jaka", "jakie", "czy", "jest", "sprawie", "sprawy", "tej", "tego", "oraz", "przez", "jako", "kiedy", "gdzie", "dlaczego", "moze", "mozna", "wedlug", "prosze", "napisz", "przygotuj"]);
+const recallStems = (text: string) =>
+  [...new Set(fold(text).split(" ").filter((word) => word.length >= 4 && !recallStop.has(word)).map((word) => word.slice(0, Math.max(4, word.length - 3))))];
+
+/** The facts of the stored matrices (newest first), each fact once. */
+export function storedMatrixFacts(entries: readonly StoredMatrix[]): DescribedFact[] {
+  const seen = new Set<string>();
+  const facts: DescribedFact[] = [];
+  for (const entry of [...entries].sort((a, b) => b.at.localeCompare(a.at))) {
+    const list = (entry.value as { facts?: unknown } | null)?.facts;
+    if (!Array.isArray(list)) continue;
+    for (const fact of list as DescribedFact[]) {
+      if (!fact || typeof fact.topic !== "string" || typeof fact.attribute !== "string" || typeof fact.value !== "string" || typeof fact.documentId !== "string" || !Number.isInteger(fact.chunkIndex)) continue;
+      const key = `${fact.documentId}|${fact.chunkIndex}|${fold(fact.topic)}|${fold(fact.attribute)}|${fold(fact.value)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      facts.push(fact);
+    }
+  }
+  return facts;
+}
+
+/**
+ * The rows of the stored matrices the question is about, as a map of the files with the order to
+ * read each passage that is not in the context; null when no row concerns the question.
+ */
+export function matrixRecall(
+  entries: readonly StoredMatrix[],
+  question: string,
+  options: { inContext?: (passage: MatrixPassage) => boolean; readTool?: string | null; limitRows?: number } = {}
+): { prompt: string; passages: MatrixPassage[]; rows: number } | null {
+  const stems = recallStems(question);
+  if (!stems.length) return null;
+  const rows = factRows(storedMatrixFacts(entries));
+  const score = (row: FactRow) => {
+    const text = fold([row.topic, row.attribute, ...row.cells.flatMap((cell) => cell.facts.flatMap((fact) => [fact.value, fact.quote]))].join(" "));
+    return stems.reduce((sum, stem) => sum + (text.includes(stem) ? 1 : 0), 0);
+  };
+  const picked = rows
+    .map((row) => ({ row, value: score(row) + (row.differs ? 0.5 : 0) }))
+    .filter((item) => item.value >= 1)
+    .sort((a, b) => b.value - a.value)
+    .slice(0, options.limitRows ?? 12)
+    .map((item) => item.row);
+  if (!picked.length) return null;
+  const passages = new Map<string, MatrixPassage>();
+  for (const row of picked) for (const cell of row.cells) for (const fact of cell.facts) {
+    const passage = { documentId: fact.documentId, chunkIndex: fact.chunkIndex };
+    if (!options.inContext?.(passage)) passages.set(`${passage.documentId}:${passage.chunkIndex}`, passage);
+  }
+  const readTool = options.readTool ?? null;
+  const prompt = [
+    "# MACIERZ FAKTÓW SPRAWY Z AKT — WIERSZE DOTYCZĄCE PYTANIA (zbudowana wcześniej w tej sprawie, cytaty sprawdzone wtedy w dokumentach)",
+    "To mapa akt, nie dowód: pokazuje, gdzie w dokumentach jest dany fakt i gdzie dokumenty się różnią (RÓŻNE).",
+    readTool
+      ? `Zanim oprzesz odpowiedź na fakcie z macierzy, doczytaj wskazany fragment narzędziem ${readTool} (documentId i numer fragmentu z odsyłacza [[LEXDOC:documentId:fragment]]), chyba że jest już w LOCAL_DOCUMENT_CONTEXT. Rozstrzyga brzmienie dokumentu: gdy różni się od macierzy, powiedz to wprost.`
+      : "Odczyt akt nie jest dostępny w tej turze: fakt z macierzy podawaj z jej cytatem i odsyłaczem i zaznacz, że nie sprawdzono go ponownie w dokumencie.",
+    ...picked.map(
+      (row) =>
+        `- ${row.topic} / ${row.attribute}${row.differs ? " · RÓŻNE" : row.cells.length >= 2 ? " · zgodne" : ""}: ` +
+        row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} („${fact.quote}” [[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
+    ),
+    ...(readTool && passages.size ? [`Fragmenty do doczytania: ${[...passages.values()].map((item) => `${item.documentId}:${item.chunkIndex}`).join(", ")}`] : [])
+  ].join("\n");
+  return { prompt, passages: [...passages.values()], rows: picked.length };
+}
+
+/** The passages the turn was told to read and did not. */
+export function unreadPassages(passages: readonly MatrixPassage[], reads: ReadonlyArray<{ documentId: string; chunks: ReadonlyArray<{ index: number }> }>): MatrixPassage[] {
+  const read = new Set(reads.flatMap((item) => item.chunks.map((chunk) => `${item.documentId}:${chunk.index}`)));
+  return passages.filter((item) => !read.has(`${item.documentId}:${item.chunkIndex}`));
+}

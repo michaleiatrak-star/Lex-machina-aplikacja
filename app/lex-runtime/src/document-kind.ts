@@ -3,6 +3,7 @@
 // runs. The router chooses the skill also by what the user delivers
 // (shared/ACTIVATION-MATRIX.md: "dostarcza akta / wyrok / pismo przeciwnika",
 // "dostarcza dowody bez pisma"), so the application has to know it.
+import { heardLabel } from "./heard-person.js";
 
 export type DocumentCategory =
   | "ORZECZENIE"
@@ -89,7 +90,15 @@ for (const rule of RULES) rule.patterns = rule.patterns.map(unicodeWordBoundarie
 
 const HEAD_CHARS = 6_000;
 
+/** The kind of a document; a hearing protocol is named by who is heard (explanations or testimony). */
 export function classifyDocument(input: { text: string; images?: number }): DocumentKind {
+  const found = classifyDocumentKind(input);
+  if (found.kind !== "PROTOKOL_PRZESLUCHANIA") return found;
+  const label = heardLabel(input.text.slice(0, HEAD_CHARS));
+  return label ? { ...found, label } : found;
+}
+
+function classifyDocumentKind(input: { text: string; images?: number }): DocumentKind {
   const head = input.text.slice(0, HEAD_CHARS);
   const words = head.replace(/\[[^\]]+\]/g, " ").replace(/=== STRONA[^=]*===/g, " ").trim();
   // A photo or a scan without a text layer.

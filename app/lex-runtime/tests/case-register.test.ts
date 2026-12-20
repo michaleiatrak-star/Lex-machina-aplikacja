@@ -5,6 +5,7 @@ import { randomBytes } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { chunkEntries, registerBlock, updateRegister, validCaseRegister, withoutDocument, type RegisterDocument } from "../src/case-register.js";
 import { EncryptedCaseWorkspaceStore } from "../src/case-workspace-store.js";
+import { classifyDocument } from "../src/document-kind.js";
 
 // User 2026-11-27 ("zrób 1-3"): participants, events and facts of the case gathered from its documents
 // turn by turn, kept with the case, given to ordinary questions. Synthetic documents in the form the
@@ -101,5 +102,39 @@ describe("the register in the encrypted case memory", () => {
     for (const file of onDisk) expect(fs.readFileSync(path.join(rootDir, file), "utf8")).not.toContain("obniżył wynagrodzenie");
     await store.saveCaseMemory({ ...args, register: null });
     expect((await store.getCaseMemory(args)).register).toBeUndefined();
+  });
+});
+
+// User 2026-12-20: in a criminal case the suspect's explanations are no testimony; the victim
+// testifies; a witness named by the sentence ("Świadkiem był barman [PII]") is a witness; what a
+// person knows only from someone else, or does not remember, stays visible.
+describe("hearing protocols: explanations, testimony, roles named by the sentence", () => {
+  const suspect = `PROTOKÓŁ PRZESŁUCHANIA PODEJRZANEGO
+Podejrzany [PII:PERSON:0001], pouczony o prawach podejrzanego, wyjaśnia:
+W dniu 3 maja 2026 r. około godziny 23:00 byłem w barze. Pokrzywdzony pierwszy zamachnął się na mnie butelką.
+Świadkiem był barman [PII:PERSON:0003].`;
+  const victim = `PROTOKÓŁ PRZESŁUCHANIA ŚWIADKA (POKRZYWDZONEGO)
+Pokrzywdzony [PII:PERSON:0002], pouczony o odpowiedzialności karnej za fałszywe zeznania, zeznaje:
+W dniu 3 maja 2026 r. podejrzany uderzył mnie pięścią w twarz. Kolega mówił mi, że podejrzany wcześniej groził innym gościom. Nie pamiętam, czy barman to widział.`;
+  const register = updateRegister(null, [
+    { documentId: "doc-s", label: "protokół", chunks: [{ index: 0, text: suspect }] },
+    { documentId: "doc-v", label: "protokół", chunks: [{ index: 0, text: victim }] }
+  ]);
+
+  it("gives the suspect's statements as explanations and the victim's as testimony", () => {
+    const of = (documentId: string) => register.facts.filter((fact) => fact.documentId === documentId);
+    expect(of("doc-s").length).toBeGreaterThan(0);
+    expect(of("doc-s").every((fact) => fact.kind === "WYJASNIENIA" && fact.speaker === "podejrzany")).toBe(true);
+    expect(of("doc-v").every((fact) => fact.kind === "ZEZNANIE" && fact.speaker.startsWith("pokrzywdzony"))).toBe(true);
+    expect(of("doc-v").map((fact) => fact.speaker)).toEqual(expect.arrayContaining(["pokrzywdzony (ze słyszenia)", "pokrzywdzony (nie pamięta / nie wie)"]));
+    expect(registerBlock(register, "kto zaatakował")).toContain("[wyjaśnienia — podejrzany]");
+  });
+
+  it("takes the witness role from the sentence", () => {
+    expect(register.participants.find((item) => item.symbol === "[PII:PERSON:0003]")?.roles).toContain("świadek");
+  });
+
+  it("labels the protocol by who is heard", () => {
+    expect(classifyDocument({ text: suspect }).label).toMatch(/podejrzanego \(wyjaśnienia\)/u);
   });
 });

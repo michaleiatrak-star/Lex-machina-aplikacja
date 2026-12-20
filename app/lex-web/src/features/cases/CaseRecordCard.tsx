@@ -11,7 +11,8 @@ const FACT_KIND: Record<CaseRecordView["facts"][number]["kind"], string> = {
   KWOTA: N_("Kwota"),
   TWIERDZENIE: N_("Twierdzenie strony"),
   USTALENIE: N_("Ustalenie sądu lub biegłego"),
-  ZEZNANIE: N_("Zeznanie")
+  ZEZNANIE: N_("Zeznanie"),
+  WYJASNIENIA: N_("Wyjaśnienia podejrzanego lub oskarżonego")
 };
 
 /**

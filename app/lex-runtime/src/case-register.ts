@@ -8,6 +8,9 @@
 // mixes two people up. Each entry keeps its document and chunk, and a chunk read again replaces
 // what it gave before (a document read in parts fills the register part by part).
 import { datesIn as allDates } from "./polish-dates.js";
+import { heardPerson, type HeardPerson } from "./heard-person.js";
+
+export { heardPerson, type HeardPerson };
 
 export type RegisterSource = { documentId: string; chunkIndex: number };
 
@@ -21,8 +24,9 @@ export type RegisterParticipant = {
 export type RegisterEvent = RegisterSource & { date: string; text: string };
 
 export type RegisterFact = RegisterSource & {
-  kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE";
-  // Who states it: a party (claim), the court or an expert (finding), a witness (testimony).
+  kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE" | "WYJASNIENIA";
+  // Who states it: a party (claim), the court or an expert (finding), a witness or the victim
+  // (testimony), the suspect or the accused (explanations: not testimony, k.p.k. treats them apart).
   speaker: string;
   text: string;
 };
@@ -38,7 +42,7 @@ export type CaseRegister = {
 
 export const REGISTER_LIMITS = { documents: 200, participants: 200, events: 400, facts: 600, text: 320 };
 
-export type RegisterDocument = { documentId: string; label: string; chunks: ReadonlyArray<{ index: number; text: string }> };
+export type RegisterDocument = { documentId: string; label: string; chunks: ReadonlyArray<{ index: number; text: string }>; heard?: HeardPerson | null };
 
 const fold = (text: string): string =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ł/gu, "l");
@@ -65,6 +69,12 @@ const ROLES: Array<[RegExp, string]> = [
   [/prokurator\w*/u, "prokurator"],
   [/komornik\w*/u, "komornik"],
   [/kierowni\w* budowy/u, "kierownik budowy"],
+  [/kierowni\w*(?! budowy)/u, "kierownik"],
+  [/dyrektor\w*/u, "dyrektor"],
+  [/kadrow\w*/u, "pracownik kadr"],
+  [/ksiegow\w*/u, "księgowy"],
+  [/funkcjonariusz\w*|policjan\w*/u, "funkcjonariusz"],
+  [/sprawc\w*/u, "sprawca"],
   [/pracodawc\w*/u, "pracodawca"],
   [/pracowni\w*/u, "pracownik"],
   [/wynajmujac\w*/u, "wynajmujący"],
@@ -96,6 +106,9 @@ function rolesNear(text: string, at: number, end: number): string[] {
   for (const [pattern, role] of ROLES) {
     if ((tail && pattern.test(tail)) || (apposition && pattern.test(apposition))) found.add(role);
   }
+  // The role named by the sentence's verb further before: "Świadkiem był barman [PII]", "Sprawcą jest [PII]".
+  const named = asked ? null : /(swiadk\w*|pokrzywdzon\w*|sprawc\w*)\s+(?:byl\w*|jest|sa|zostal\w*)\b[^.:;!?]{0,40}$/u.exec(before);
+  if (named) found.add(/^swiad/u.test(named[1]!) ? "świadek" : /^pokrzyw/u.test(named[1]!) ? "pokrzywdzony" : "sprawca");
   return [...found];
 }
 
@@ -117,8 +130,14 @@ const TESTIMONY = /\b(?:zeznal\w*|zeznaje|zeznania? swiad\w*|swiad\w*\s+(?:zezna
 // A first-person sentence of a hearing record ("Byłem kierownikiem…", "Pęknięcia zobaczyłem…").
 const FIRST_PERSON = /\b\w+(?:lem|lam|ilem|ilam|alem|alam)\b/u;
 
+const HEARSAY = /\b(?:mowil\w*|powiedzial\w*|opowiadal\w*|przekazal\w*)\s+mi\b|\bslyszal\w*\s+od\b|\bwiem od\b|\bz tego,? co wiem\b|\bz relacji\b|\bod (?:innych|kolegow|znajomych|sasiadow)\b/u;
+const NOT_KNOWN = /\bnie (?:pamieta\w*|przypominam\w*|wiem\b|widzial\w*|slyszal\w*|czytal\w*)/u;
+
 const COURT_SAYS = /\bsad\w*\s+(?:ustalil|zwazyl|uznal|przyjal|stwierdzil|nie rozwazyl|nie dal wiary|dal wiare|ocenil)/u;
-function speakerOf(folded: string, record: string): { kind: RegisterFact["kind"]; speaker: string } | null {
+const heardSays = (heard: HeardPerson | null): { kind: RegisterFact["kind"]; speaker: string } =>
+  heard === "podejrzany" || heard === "oskarżony" ? { kind: "WYJASNIENIA", speaker: heard } : { kind: "ZEZNANIE", speaker: heard ?? "świadek" };
+
+function speakerOf(folded: string, record: string, heard: HeardPerson | null = null): { kind: RegisterFact["kind"]; speaker: string } | null {
   if (FINDING.test(folded)) return { kind: "USTALENIE", speaker: /^biegl/u.test(folded) ? "biegły" : "sąd" };
   // In a judgment's reasons the court assesses a witness or a claim: its finding, not the testimony.
   if (/wyrok|postanowien|uzasadnien/u.test(record) && COURT_SAYS.test(folded)) return { kind: "USTALENIE", speaker: "sąd" };
@@ -132,7 +151,18 @@ function speakerOf(folded: string, record: string): { kind: RegisterFact["kind"]
       : subject || "strona";
     return { kind: "TWIERDZENIE", speaker };
   }
-  if (TESTIMONY.test(folded) || (/protokol|zeznan/u.test(record) && FIRST_PERSON.test(folded))) return { kind: "ZEZNANIE", speaker: "świadek" };
+  // A sentence's own word wins over the record's heading (a trial record hears the accused and witnesses).
+  const explains = /\b(?:podejrzan\w*|oskarzon\w*)\b[^.]{0,80}\bwyjasni(?:a|al\w*)\b/u.exec(folded);
+  if (explains) return { kind: "WYJASNIENIA", speaker: /oskarzon/u.test(explains[0]) ? "oskarżony" : "podejrzany" };
+  if (TESTIMONY.test(folded)) return heard === "pokrzywdzony" || heard === "świadek" ? heardSays(heard) : { kind: "ZEZNANIE", speaker: /pokrzywdzon/u.test(folded) ? "pokrzywdzony" : "świadek" };
+  if (/protokol|zeznan|wyjasni/u.test(record) || heard) {
+    const own = heardSays(heard);
+    // What the person knows only from someone else, and what they do not remember or know: the
+    // weight of the statement depends on it, so it stays visible beside the statement.
+    if (HEARSAY.test(folded)) return { ...own, speaker: `${own.speaker} (ze słyszenia)` };
+    if (NOT_KNOWN.test(folded)) return { ...own, speaker: `${own.speaker} (nie pamięta / nie wie)` };
+    if (FIRST_PERSON.test(folded)) return own;
+  }
   return null;
 }
 
@@ -162,13 +192,14 @@ export function chunkEntries(
   const events: RegisterEvent[] = [];
   const facts: RegisterFact[] = [];
   const record = fold(document.label);
+  const heard = heardPerson(chunk.text) ?? document.heard ?? heardPerson(document.chunks[0]?.text ?? "");
   for (const sentence of sentences(chunk.text)) {
     const folded = fold(sentence);
     const plain = sentence.replace(/\|[A-Z]{2,4}\]/gu, "]");
     // A list of dates (the evidence of a statement of claim) is no event; one sentence, its first date.
     const dates = datesIn(sentence);
     if (!NO_EVENT.test(folded) && dates.length >= 1 && dates.length <= 2) events.push({ ...source, date: dates[0]!, text: clip(plain) });
-    const said = speakerOf(folded, record);
+    const said = speakerOf(folded, record, heard);
     if (said) facts.push({ ...source, kind: said.kind, speaker: said.speaker, text: clip(plain) });
     else if (MONEY.test(sentence)) facts.push({ ...source, kind: "KWOTA", speaker: /pozew|powod/u.test(record) ? "powód (pozew)" : /odpowiedz/u.test(record) ? "pozwany (odpowiedź)" : /wyrok|postanowien|uzasadnien/u.test(record) ? "sąd" : "dokument", text: clip(plain) });
   }
@@ -257,7 +288,7 @@ export function validCaseRegister(value: unknown): CaseRegister | null {
   if (item.participants.length > REGISTER_LIMITS.participants || item.events.length > REGISTER_LIMITS.events || item.facts.length > REGISTER_LIMITS.facts) return null;
   if (!item.participants.every((entry) => typeof entry.symbol === "string" && /^\[PII:[A-Z]+:\d{4}\]$/u.test(entry.symbol) && Array.isArray(entry.roles) && Array.isArray(entry.sources) && entry.sources.every(source))) return null;
   if (!item.events.every((entry) => source(entry) && text(entry) && /^\d{4}-\d{2}-\d{2}$/u.test(String(entry.date)))) return null;
-  if (!item.facts.every((entry) => source(entry) && text(entry) && typeof entry.speaker === "string" && ["KWOTA", "TWIERDZENIE", "USTALENIE", "ZEZNANIE"].includes(String(entry.kind)))) return null;
+  if (!item.facts.every((entry) => source(entry) && text(entry) && typeof entry.speaker === "string" && ["KWOTA", "TWIERDZENIE", "USTALENIE", "ZEZNANIE", "WYJASNIENIA"].includes(String(entry.kind)))) return null;
   return item as CaseRegister;
 }
 
@@ -305,7 +336,7 @@ export function registerBlock(register: CaseRegister, question: string, budget =
     .map((entry) => entry.item);
   if (relevantFacts.length) {
     lines.push("", "## Fakty do pytania (kto mówi)");
-    const kind = { KWOTA: "kwota", TWIERDZENIE: "twierdzenie", USTALENIE: "ustalenie", ZEZNANIE: "zeznanie" } as const;
+    const kind = { KWOTA: "kwota", TWIERDZENIE: "twierdzenie", USTALENIE: "ustalenie", ZEZNANIE: "zeznanie", WYJASNIENIA: "wyjaśnienia" } as const;
     for (const item of relevantFacts) lines.push(`- [${kind[item.kind]} — ${item.speaker}] ${item.text} [${label(item.documentId)}]`);
   }
   let text = lines.join("\n");

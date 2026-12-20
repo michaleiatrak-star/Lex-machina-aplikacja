@@ -115,7 +115,7 @@ import type {
 } from "./legal-source-policy.js";
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
-import { IndependentReviewToolRuntime, newAuthorMarker, reviewerInstructions } from "./independent-review.js";
+import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, newAuthorMarker, reviewReportSection, reviewerInstructions } from "./independent-review.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
 import { astTextLines } from "./ast-text-lines.js";
 import {
@@ -233,7 +233,7 @@ import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadi
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
 import { registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
-import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, stagedFactMatrix, witnessVersusDocuments, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
+import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, matrixRecall, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
 import { confirmedSteps, stFinal, verified, type PleadingEvidence } from "./step-register.js";
@@ -415,7 +415,12 @@ export type SessionDocumentAttachment = {
 };
 
 /** Fact matrices kept with the case (task 12.3); the key is the model and the documents' text. */
-export type CaseMatrixStore = { read(key: string): Promise<unknown | null>; write(key: string, value: unknown): Promise<void> };
+export type CaseMatrixStore = {
+  read(key: string): Promise<unknown | null>;
+  write(key: string, value: unknown): Promise<void>;
+  // Every matrix the case keeps: a later question about its topics gets its rows (matrixRecall).
+  list?(): Promise<StoredMatrix[]>;
+};
 /** The case register kept with the case (case-register.ts). */
 export type CaseRegisterStore = { read(): Promise<CaseRegister | null>; write(register: CaseRegister): Promise<void> };
 
@@ -2826,17 +2831,23 @@ export class SafeSessionExecutor implements SessionExecutor {
               : {})
           })
         : undefined;
-    // Independent review in an isolated call (LEGAL GAUNTLET v3 II.4): with the matter's files,
-    // for the models that get the case-file tools.
+    // Passages of the case's stored matrix the turn was told to read again (matrixRecall).
+    let matrixRecallPassages: MatrixPassage[] = [];
+    // Independent review in an isolated call (LEGAL GAUNTLET v3 II.4): with the matter's files for
+    // the models that get the case-file tools, with the turn's documents in a chat without a case
+    // (user 2026-12-20: the reviewers as in the chat, wherever a pleading is written).
+    const reviewDocuments = attachments.filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");
     const independentReview =
-      caseFileTools && request.caseFiles
+      !request.model.startsWith("local/") && ((caseFileTools && request.caseFiles) || reviewDocuments.length)
         ? new IndependentReviewToolRuntime({
             gateway: this.providers,
             provider: request.provider,
             model: request.model,
-            caseFiles: request.caseFiles,
+            ...(caseFileTools && request.caseFiles
+              ? { caseFiles: request.caseFiles }
+              : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
             aliasText: (documentId, text) =>
-              request.caseFiles!.sharedKey(documentId) ? text : namespaceChunkTokens(text, aliasRegistry.prefixFor(documentId)),
+              !request.caseFiles || request.caseFiles.sharedKey(documentId) ? text : namespaceChunkTokens(text, aliasRegistry.prefixFor(documentId)),
             marker: newAuthorMarker(),
             reviewerInstructions: reviewerInstructions((resource) => {
               const resolved = this.registry.resolveResource("shared", resource);
@@ -3480,8 +3491,11 @@ export class SafeSessionExecutor implements SessionExecutor {
         // part with no fact back to the model once (fact-matrix.ts fullDocumentMatrix). The register
         // D01..DN records the kind, size, column and read state of each; a gap makes the pleading a draft.
         const matrixQuestion = latestUserTurn(request.query);
-        // One document is sent to the model whole: the register and the matrix start at two.
-        if (!request.model.startsWith("local/") && recognisedDocuments.length >= 2 && (isCourtPleading(matrixQuestion) || isChallenge(matrixQuestion))) {
+        // One document is sent to the model whole: the register and the matrix start at two, except a
+        // hearing protocol (user 2026-12-20): its topics, the source of the person's knowledge and what
+        // they do not remember are the matrix a pleading on one testimony needs, and later turns use it.
+        const matrixDocuments = recognisedDocuments.length >= 2 || (recognisedDocuments.length === 1 && recognisedDocuments[0]!.kind === "PROTOKOL_PRZESLUCHANIA");
+        if (!request.model.startsWith("local/") && matrixDocuments && (isCourtPleading(matrixQuestion) || isChallenge(matrixQuestion))) {
           const textOf = (documentId: string) => attachments.find((attachment) => attachment.documentId === documentId)!.chunks;
           const registerDocuments = recognisedDocuments.map((document) => ({
             documentId: document.documentId,
@@ -3704,6 +3718,28 @@ export class SafeSessionExecutor implements SessionExecutor {
         }
       } catch (error) {
         audit.record("gate", "CASE_REGISTER", "DEGRADED", { detail: error instanceof Error ? error.message.slice(0, 120) : "błąd" });
+      }
+    }
+    // The case's stored fact matrices in a turn that built none (user 2026-12-20): the rows the
+    // question is about, as a map of the files; the model reads each passage again before it relies
+    // on it, and the application checks the reads after the answer (MATRIX_RECALL).
+    if (legalTurn && request.caseMatrixStore?.list && !pathSections.some((section) => section.startsWith("# MACIERZ FAKTÓW"))) {
+      try {
+        const stored = await request.caseMatrixStore.list();
+        const inContext = new Set(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => `${attachment.documentId}:${chunk.index}`)));
+        const recall = stored.length
+          ? matrixRecall(stored, latestUserTurn(protectedQuery), {
+              inContext: (passage) => inContext.has(`${passage.documentId}:${passage.chunkIndex}`),
+              readTool: caseFileTools ? CASE_FILE_READ_TOOL : null
+            })
+          : null;
+        if (recall) {
+          pathSections.push(recall.prompt);
+          matrixRecallPassages = caseFileTools ? recall.passages : [];
+          step("PREPARE", `macierz faktów z akt: ${recall.rows} wierszy dotyczących pytania${matrixRecallPassages.length ? `, fragmenty do doczytania: ${matrixRecallPassages.length}` : ""}`);
+        }
+      } catch (error) {
+        audit.record("gate", "MATRIX_RECALL", "DEGRADED", { detail: error instanceof Error ? error.message.slice(0, 120) : "błąd" });
       }
     }
     // A contract pasted into the message, not attached: the same graph of its provisions as
@@ -5095,6 +5131,21 @@ export class SafeSessionExecutor implements SessionExecutor {
       );
     }
 
+    // W3.7 at the review step: the three reviewers run even when the author did not call them; a
+    // verdict the author writes itself is no review (user 2026-12-20). The draft kept between stages
+    // is reviewed, and the reports go into the answer.
+    if (independentReview && request.processWorkflowContext?.checkpoint === "CP-PEER" && !independentReview.auditEvents().length) {
+      const draft = protectedProcessContext?.draft?.text ?? "";
+      if (draft.trim().length >= 200) {
+        step("VERIFY", "recenzja niezależna: sędzia referent, red team strony, pełnomocnik przeciwnika (uruchomiona przez aplikację)");
+        const [result] = await independentReview.runTools([{ id: "app-peer-review", name: INDEPENDENT_REVIEW_TOOL, input: { draft } }]);
+        const section = result ? reviewReportSection(typeof result.content === "string" ? result.content : JSON.stringify(result.content)) : "";
+        if (section) execution.output = `${execution.output.trimEnd()}\n\n${section}`;
+        audit.record("gate", "PEER_REVIEW_BY_APPLICATION", section ? "OK" : "DEGRADED", { detail: section ? "autor nie uruchomił recenzji; uruchomiła ją aplikacja" : "recenzja bez wyniku" });
+      } else {
+        audit.record("gate", "PEER_REVIEW_BY_APPLICATION", "DEGRADED", { detail: "brak zapisanego tekstu pisma do recenzji" });
+      }
+    }
     for (const event of independentReview?.auditEvents() ?? []) {
       audit.record("gate", "INDEPENDENT_REVIEW", event.error ? "DEGRADED" : "OK", {
         detail: `round=${event.round};role=${event.role};isolation=${event.isolation};verdict=${event.verdict};documents=${event.documents};chars=${event.sourceChars}${event.reasons.length ? `;reasons=${event.reasons.join(",")}` : ""}${event.error ? `;error=${event.error}` : ""}`
@@ -5107,6 +5158,14 @@ export class SafeSessionExecutor implements SessionExecutor {
         event.decision === "ALLOW" ? "OK" : "BLOCKED",
         { tool: event.tool, protectedOnly: true, ...(event.detail ?? {}) }
       );
+    }
+    if (matrixRecallPassages.length) {
+      const unread = unreadPassages(matrixRecallPassages, caseFileTools?.readChunks() ?? []);
+      audit.record("gate", "MATRIX_RECALL", unread.length ? "DEGRADED" : "OK", {
+        passages: matrixRecallPassages.length,
+        read: matrixRecallPassages.length - unread.length,
+        ...(unread.length ? { unread: unread.slice(0, 20).map((item) => `${item.documentId}:${item.chunkIndex}`) } : {})
+      });
     }
     const readCaseTexts: string[] = [];
     for (const read of caseFileTools?.readChunks() ?? []) {

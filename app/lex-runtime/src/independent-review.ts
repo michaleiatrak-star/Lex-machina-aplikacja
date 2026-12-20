@@ -112,6 +112,9 @@ export type IndependentReviewDeps = {
   provider: ProviderId;
   model: string;
   caseFiles?: CaseFileAccess;
+  // The documents of the turn when the matter's files are not open (a chat without a case): the
+  // reviewers read them as they would the files.
+  localDocuments?: ReadonlyArray<{ documentId: string; chunks: ReadonlyArray<{ index: number; pageStart: number; pageEnd: number; text: string }> }>;
   /** Applies the turn's pseudonym namespace to a document's text (as read_case_file does). */
   aliasText: (documentId: string, text: string) => string;
   marker: string;
@@ -119,6 +122,41 @@ export type IndependentReviewDeps = {
   maxSourceChars?: number;
   timeoutMs?: number;
 };
+
+function localAccess(documents: NonNullable<IndependentReviewDeps["localDocuments"]>): Pick<CaseFileAccess, "listDocuments" | "readChunks"> | null {
+  if (!documents.length) return null;
+  return {
+    listDocuments: async () => documents.map((document) => ({ documentId: document.documentId, totalPages: Math.max(1, ...document.chunks.map((chunk) => chunk.pageEnd)), chunks: document.chunks.length })),
+    readChunks: async (documentId, indices) => {
+      const document = documents.find((item) => item.documentId === documentId);
+      const chunks = (document?.chunks ?? []).slice(0, Math.max(...indices, 0)).map((chunk) => ({ ...chunk }));
+      return { totalPages: Math.max(1, ...chunks.map((chunk) => chunk.pageEnd)), chunks };
+    }
+  };
+}
+
+/** The reviewers' reports for the user, from the tool's result (the application ran the review). */
+export function reviewReportSection(result: string): string {
+  let body: { status?: string; verdict?: string; isolation?: string; note?: string; reviews?: Partial<Record<ReviewRole, { status?: string; verdict?: string; review?: string; error?: string }>> };
+  try {
+    body = JSON.parse(result) as typeof body;
+  } catch {
+    return "";
+  }
+  if (!body.reviews) return "";
+  const names: Record<ReviewRole, string> = { sedzia: "Sędzia referent", red_team: "Red team strony", przeciwnik: "Pełnomocnik strony przeciwnej" };
+  return [
+    "## RECENZJA NIEZALEŻNA (W3.7 — uruchomiona przez aplikację)",
+    `Werdykt łączny: ${body.verdict ?? "UNKNOWN"} · izolacja: ${body.isolation ?? "?"}. ${body.note ?? ""}`.trim(),
+    ...REVIEW_ROLES.map((role) => {
+      const review = body.reviews?.[role];
+      if (!review) return "";
+      return review.status === "OK"
+        ? `### ${names[role]} — ${review.verdict ?? "UNKNOWN"}\n${(review.review ?? "").trim()}`
+        : `### ${names[role]} — nie powiodła się (${review.error ?? "błąd"}); tej roli nie zastępuje ocena autora.`;
+    })
+  ].filter(Boolean).join("\n\n");
+}
 
 export class IndependentReviewToolRuntime {
   private readonly events: IndependentReviewAuditEvent[] = [];
@@ -155,7 +193,7 @@ export class IndependentReviewToolRuntime {
   }
 
   private async sources(): Promise<{ text: string; documents: number; chars: number }> {
-    const access = this.deps.caseFiles;
+    const access = this.deps.caseFiles ?? localAccess(this.deps.localDocuments ?? []);
     if (!access) return { text: "", documents: 0, chars: 0 };
     const budget = this.deps.maxSourceChars ?? DEFAULT_SOURCE_CHARS;
     const documents = await access.listDocuments();

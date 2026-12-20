@@ -11625,6 +11625,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
             return memory.factMatrices?.[key]?.value ?? null;
           },
+          list: async () => {
+            const caseView = access.openCase(actor, caseId);
+            const memory = await access.withCaseDataKey(actor, caseId, "ANALYZE", (caseDataKey) =>
+              memoryStore.getCaseMemory({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
+            );
+            return Object.entries(memory.factMatrices ?? {}).map(([key, entry]) => ({ key, at: entry.at, value: entry.value }));
+          },
           write: async (key, value) => {
             const caseView = access.openCase(actor, caseId);
             await access.withCaseDataKey(actor, caseId, "WRITE", (caseDataKey) =>
