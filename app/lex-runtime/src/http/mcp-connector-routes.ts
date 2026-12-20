@@ -32,7 +32,8 @@ import {
   STARTPAGE_HOST,
   webSearchDataDirectory,
   webSearchSettings,
-  setAccountModelWebSearch
+  setAccountModelWebSearch,
+  setModelBrowser
 } from "../web-search-settings.js";
 import { clearLawSourceSession, keepLawSourceSession, lawSourceSessionHeaders } from "../eli/law-source-sessions.js";
 import { resolveWindowPage, windowPageRequests } from "../eli/law-source-window-pages.js";
@@ -718,6 +719,7 @@ export function registerMcpConnectorRoutes(
       if (req.body && "firecrawlApiKey" in req.body) setFirecrawlApiKey(req.body.firecrawlApiKey ?? "");
       if (req.body && "startpageSession" in req.body) setStartpageSession(req.body.startpageSession);
       if (req.body && "accountModelWebSearch" in req.body) setAccountModelWebSearch(req.body.accountModelWebSearch);
+      if (req.body && "modelBrowser" in req.body) setModelBrowser(req.body.modelBrowser);
       if (req.body && "startpageSessionKeep" in req.body) {
         setStartpageSessionKeep(req.body.startpageSessionKeep);
         if (req.body.startpageSessionKeep === true) keepLawSourceSession(STARTPAGE_HOST);

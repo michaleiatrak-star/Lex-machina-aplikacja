@@ -30,9 +30,10 @@ describe("LegalFederationToolRuntime", () => {
       "federated_legal_coverage",
       "read_national_legislation"
     ]);
+    // browse_page is offered only with a browser configured (model-browser.ts).
     expect(
       [...FEDERATED_LEGAL_TOOL_NAMES]
-    ).toEqual(names);
+    ).toEqual([...names, "browse_page"]);
   });
 
   it("keeps native verification authoritative", () => {

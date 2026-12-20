@@ -95,6 +95,8 @@ export type WebSearchSettings = {
    * leads, off by default (task 8.1): a lead only; text, thesis and quote from the source document.
    */
   accountModelWebSearch: boolean;
+  /** The browser the model drives (model-browser.ts), on unless turned off (user 2026-12-20). */
+  modelBrowser: boolean;
 };
 
 type SealedKey = { nonce: string; ciphertext: string; tag: string };
@@ -109,6 +111,7 @@ type StoredSettings = {
   startpageSessionKeep?: boolean;
   startpageCookies?: SealedKey | undefined;
   accountModelWebSearch?: boolean;
+  modelBrowser?: boolean;
 };
 
 let settingsFile: string | null = null;
@@ -221,7 +224,8 @@ export function webSearchSettings(): WebSearchSettings {
     startpageSession: file.startpageSession === true,
     startpageSessionKeep: file.startpageSession === true && file.startpageSessionKeep === true,
     startpageSessionSaved: file.startpageSession === true && file.startpageSessionKeep === true && Boolean(file.startpageCookies),
-    accountModelWebSearch: file.accountModelWebSearch === true
+    accountModelWebSearch: file.accountModelWebSearch === true,
+    modelBrowser: file.modelBrowser !== false
   };
 }
 
@@ -265,6 +269,12 @@ export function setStartpageSession(enabled: unknown): WebSearchSettings {
 }
 
 /** Keep (or stop keeping, which removes the saved cookies) the Startpage session across restarts. */
+export function setModelBrowser(enabled: unknown): WebSearchSettings {
+  if (typeof enabled !== "boolean") throw new Error("WEB_SEARCH_MODEL_BROWSER_INVALID");
+  write({ modelBrowser: enabled });
+  return webSearchSettings();
+}
+
 export function setAccountModelWebSearch(enabled: unknown): WebSearchSettings {
   if (typeof enabled !== "boolean") throw new Error("WEB_SEARCH_ACCOUNT_MODEL_INVALID");
   write({ accountModelWebSearch: enabled });

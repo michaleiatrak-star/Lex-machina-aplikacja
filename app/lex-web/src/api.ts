@@ -4509,7 +4509,13 @@ export type WebSearchSettings = {
   startpageSessionActive?: boolean;
   /** Claude through the account: its own WebSearch/WebFetch (identifying data blocked). */
   accountModelWebSearch?: boolean;
+  /** The browser the model drives (on unless turned off). */
+  modelBrowser?: boolean;
 };
+
+export function setModelBrowser(modelBrowser: boolean): Promise<WebSearchSettings> {
+  return json("/api/settings/web-search", { method: "PUT", body: JSON.stringify({ modelBrowser }) });
+}
 
 export function setAccountModelWebSearch(accountModelWebSearch: boolean): Promise<WebSearchSettings> {
   return json("/api/settings/web-search", { method: "PUT", body: JSON.stringify({ accountModelWebSearch }) });

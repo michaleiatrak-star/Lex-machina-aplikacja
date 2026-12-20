@@ -62,7 +62,7 @@ const REVIEWER_TOOL_GROUPS: Array<{ label: string; tools: string[] }> = [
   { label: "Pobrane akty prawne (lokalna kopia ELI: brzmienie przepisu i jego historia)", tools: ["list_core_law_acts", "search_core_law", "read_core_law_article", "core_law_act_history"] },
   { label: "Orzeczenia zapisane na dysku (wyszukiwanie po znaczeniu, RAG) i ich pełny tekst", tools: ["search_case_law_library", "read_case_law_text", "case_law_for_provision"] },
   { label: "Pobranie z urzędowego źródła, gdy lokalnie czegoś brak (ELI/ISAP; SAOS, CBOSA, SN, TK, baza serwera; interpretacje)", tools: ["verify_legal_reference", "search_case_law", "verify_case_reference", "verify_case_quote", "verify_interpretation", "read_national_legislation", "search_federated_legal_sources", "get_federated_legal_document", "fetch_auxiliary_legal_source"] },
-  { label: "Wyszukiwanie w internecie (tylko trop: sygnatura, tytuł, adres; treść bierz z dokumentu u źródła)", tools: ["web_search"] }
+  { label: "Wyszukiwanie w internecie i przeglądarka (tylko trop: sygnatura, tytuł, adres; treść bierz z dokumentu u źródła)", tools: ["web_search", "browse_page"] }
 ];
 
 /** The reviewers' tools: the given sets' schemas without the review tool itself, by name. */
