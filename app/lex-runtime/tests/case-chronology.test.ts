@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chronologyBlock, chronologyFromAnswer, queryWithChronology } from "../src/case-chronology.js";
+import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../src/case-chronology.js";
 import { latestUserTurn, parseSkillSelectionEnvelope, threadUserText } from "../src/skill-selection.js";
 
 const TIMELINE = "## Oś czasu\n- 9.10.2024: porozumienie z pracownikiem\n- 3.12.2024: wezwanie do zapłaty 60 000 zł";
@@ -38,5 +38,33 @@ describe("case memory before the latest user turn (prompt cache)", () => {
     expect(withMemory.startsWith("Użytkownik: pierwsze pytanie\n\nAsystent: odpowiedź\n\n")).toBe(true);
     expect(withMemory.endsWith("Asystent: [Rejestr]\n\nUżytkownik: drugie pytanie")).toBe(true);
     expect(queryWithChronology("jedno pytanie", "[Rejestr]")).toBe("Asystent: [Rejestr]\n\nUżytkownik: jedno pytanie");
+  });
+});
+
+describe("the timeline alone (test 2026-12-20)", () => {
+  const answer = [
+    "⚠️ Uwaga: odpowiedź może nie mieć wszystkich części wymaganych dla tego rodzaju pracy.",
+    "",
+    "## Chronologia sprawy",
+    "| Data | Zdarzenie |",
+    "|---|---|",
+    "| 4.05.2026 [[LEXDOCREF:docref_1]] | Przesłuchanie pokrzywdzonego |",
+    "",
+    "---",
+    "⚖️ **Zastrzeżenie:** Niniejsza analiza ma charakter informacyjny. Nie stanowi",
+    "porady prawnej ani opinii prawnej w rozumieniu art. 4 ust. 1 ustawy z dnia 26 maja 1982 r.",
+    "– Prawo o adwokaturze ani art. 6 ust. 1 ustawy z dnia 6 lipca 1982 r. o radcach prawnych."
+  ].join("\n");
+  const table = "## Chronologia sprawy\n| Data | Zdarzenie |\n|---|---|\n| 4.05.2026 | Przesłuchanie pokrzywdzonego |";
+
+  it("is kept without the disclaimer, the warnings and the passage links", () => {
+    expect(chronologyText(answer)).toBe(table);
+    expect(chronologyFromAnswer({ answer, status: "DRAFT_PRESENTABLE", reportClosed: true, now: "2026-12-20T10:00:00Z" })?.text).toBe(table);
+  });
+
+  it("is given to a later turn without them, also when kept before this cleaning", () => {
+    const block = chronologyBlock({ text: answer, updatedAt: "2026-12-20T10:00:00Z", source: "CHRONOLOGY_V1" }, "Użytkownik: Przygotuj wniosek dowodowy.")!;
+    expect(block).toContain("| 4.05.2026 | Przesłuchanie pokrzywdzonego |");
+    expect(block).not.toMatch(/radcach prawnych|LEXDOCREF|⚠️/u);
   });
 });

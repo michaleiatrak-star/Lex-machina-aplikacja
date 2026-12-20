@@ -332,7 +332,7 @@ import {
   registerGooglePublicRoutes,
   registerGoogleWorkspaceRoutes
 } from "../google/http-routes.js";
-import { chronologyBlock, chronologyFromAnswer, queryWithChronology } from "../case-chronology.js";
+import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
@@ -4481,7 +4481,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       );
       res.json({
         summary: memory.summary ?? null,
-        chronology: memory.chronology ? { text: memory.chronology.text, updatedAt: memory.chronology.updatedAt, source: memory.chronology.source } : null,
+        chronology: memory.chronology ? { text: chronologyText(memory.chronology.text), updatedAt: memory.chronology.updatedAt, source: memory.chronology.source } : null,
         overview: memory.overview ? { text: memory.overview.text, updatedAt: memory.overview.updatedAt } : null,
         work: (memory.work ?? []).map((item) => ({ ...item, line: caseWorkLine(item) })),
         evidence: memory.evidence
@@ -12031,6 +12031,38 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
         }
       }
+      // The same for a chronology the case has started (test 2026-12-20: "kontynuuj" after its
+      // first step went to the general path, the step stayed open and its timeline never reached
+      // the case file; only typing the request again six times closed it).
+      let chronologyContinued = false;
+      if (
+        !pleadingContinued &&
+        !contractContinued &&
+        keywordPlan.id !== "CHRONOLOGY_V1" &&
+        pleadingCase &&
+        staysInProcess(turnMessage) &&
+        !asksForOtherTask(turnMessage) &&
+        options.caseAccessService &&
+        options.chronologyWorkflowStore &&
+        options.registry.get("chronologia-sprawy-v1")
+      ) {
+        const continuedCaseId =
+          knowledge.caseId ??
+          [...new Set(sessionAttachments.filter((attachment) => !isFirmScope(attachment.sourceScope)).map((attachment) => attachment.caseId).filter(Boolean))][0];
+        if (continuedCaseId) {
+          try {
+            const actor = responseAuthContext(res);
+            const view = options.caseAccessService.openCase(actor, continuedCaseId);
+            const started = await options.caseAccessService.withCaseDataKey(actor, continuedCaseId, "READ", (caseDataKey) =>
+              options.chronologyWorkflowStore!.getChronologyState({ caseId: continuedCaseId, caseDataKey, keyVersion: view.keyVersion })
+            );
+            chronologyContinued = Boolean(started && started.stage !== "COMPLETE" && started.closedCheckpoints.length > 0);
+          } catch {
+            chronologyContinued = false;
+          }
+        }
+      }
+      if (chronologyContinued) request.query = withEnvelopeWorkflow(request.query, "chronologia-sprawy-v1");
       // The engine picks its workflow from the message's envelope: a continued contract analysis
       // pins it there too, or the engine ran the general workflow with the contract state bound
       // (422 G39I_CONTRACT_STATE_BINDING, live test 2026-11-26).
@@ -12046,7 +12078,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // the pleading pipeline here and the executive skill in the session; without an answer the
       // patterns below decide as before.
       const routedByModel =
-        request.modelSelectsSkills && !pleadingContinued && !contractContinued && options.sessionExecutor?.modelRouteFor
+        request.modelSelectsSkills && !pleadingContinued && !contractContinued && !chronologyContinued && options.sessionExecutor?.modelRouteFor
           ? await options.sessionExecutor.modelRouteFor(turnMessage, sessionAttachments).catch(() => null)
           : null;
       request.modelRoute = routedByModel;
@@ -12056,12 +12088,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
       const previewPlan = pleadingRequested
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
-        : routedByModel && !pleadingContinued && !contractContinued
+        : routedByModel && !pleadingContinued && !contractContinued && !chronologyContinued
           ? createDeterministicWorkflowPlan(options.registry, null)
         : pleadingRouted || pleadingContinued
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
         : contractContinued
         ? createDeterministicWorkflowPlan(options.registry, "analizator-umow-v1")
+        : chronologyContinued
+        ? createDeterministicWorkflowPlan(options.registry, "chronologia-sprawy-v1")
         : contractQuestion ||
         pleadingRedaction ||
         (routerExecutive !== undefined &&

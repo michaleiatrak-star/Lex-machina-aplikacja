@@ -106,6 +106,8 @@ function rolesNear(text: string, at: number, end: number): string[] {
   for (const [pattern, role] of ROLES) {
     if ((tail && pattern.test(tail)) || (apposition && pattern.test(apposition))) found.add(role);
   }
+  // "[PII] widziała całe zdarzenie": a person who saw it is a witness of it (test 2026-12-20).
+  if (/^\s*(?:(?!nie\b)\w+\s+)?widzial\w*\b/u.test(after)) found.add("świadek");
   // The role named by the sentence's verb further before: "Świadkiem był barman [PII]", "Sprawcą jest [PII]".
   const named = asked ? null : /(swiadk\w*|pokrzywdzon\w*|sprawc\w*)\s+(?:byl\w*|jest|sa|zostal\w*)\b[^.:;!?]{0,40}$/u.exec(before);
   if (named) found.add(/^swiad/u.test(named[1]!) ? "świadek" : /^pokrzyw/u.test(named[1]!) ? "pokrzywdzony" : "sprawca");
@@ -120,6 +122,12 @@ export function datesIn(sentence: string): string[] {
 
 // A sentence that only carries the document's date or a signature line is no event of the case.
 const NO_EVENT = /^(?:sygn\.|dnia\s+\d|warszawa|krakow|lodz|poznan|wroclaw|gdansk|\[strona|dziennik ustaw)|wyrok w imieniu|protokol rozprawy z dnia\s+\d+\s+\w+\s+\d{4}\s*r?\.?$/u;
+// The place and date line of a record ("Komenda Powiatowa Policji w Lublinie, dnia 4 maja 2026 r."):
+// when the document was written, no event of the case (test 2026-12-20).
+const DATE_LINE = /^[^.:;]{0,90},\s*(?:dnia\s+)?\d{1,2}(?:\s+\p{L}+\s+|\.\d{1,2}\.)\d{4}\s*(?:r\.?)?$/u;
+// The record's opening of a statement ("Podejrzany [PII], pouczony o prawach podejrzanego, wyjaśnia:"):
+// who speaks and the caution given, not what was said.
+const CAUTION_HEAD = /\bpouczon\w*\b[^.]*:\s*$/u;
 
 const MONEY = /\d[\d\s\u00a0]*(?:,\d{2})?\s*(?:zł|złotych|pln|eur|euro)(?![\p{L}])/iu;
 
@@ -128,7 +136,9 @@ const FINDING = /^(?:sad\w*\s+(?:ustalil|zwazyl|uznal|przyjal|stwierdzil|nie roz
 const CLAIM = /^(?:(powod\w*|pozwan\w*|wnioskodawc\w*|uczestni\w*|oskarzon\w*|obronc\w*|oskarzyci\w*|prokurator\w*|skarzac\w*|strona\s+\w+)\s+(?:twierdzi|twierdzil\w*|wnosi|wniosl\w*|wnies\w*|podnosi|podniosl\w*|zarzuca|zarzucil\w*|przyznaje|przyznal\w*|zaprzecza|zaprzeczyl\w*|domaga|zadal\w*|zada|wskazuje|wskazal\w*|oswiadcza|oswiadczyl\w*|kwestionuje|zakwestionowal\w*|zlozyl\w*|sklada|zglosil\w*|zglasza|odmowil\w*|odmawia)|wnosze\b|wnosimy\b|wnosi sie\b)/u;
 const TESTIMONY = /\b(?:zeznal\w*|zeznaje|zeznania? swiad\w*|swiad\w*\s+(?:zeznal|podal|wskazal|potwierdzil))\b/u;
 // A first-person sentence of a hearing record ("Byłem kierownikiem…", "Pęknięcia zobaczyłem…").
-const FIRST_PERSON = /\b\w+(?:lem|lam|ilem|ilam|alem|alam)\b/u;
+// Also what was done to the person ("podejrzany uderzył mnie pięścią", "dał mi"): a pokrzywdzony's
+// account is mostly that (test 2026-12-20: the victim's account of the blow was no fact).
+const FIRST_PERSON = /\b\w+(?:lem|lam|ilem|ilam|alem|alam)\b|\b(?:mnie|mi|mna|moj\w*|mojej|moja|moje)\b/u;
 
 const HEARSAY = /\b(?:mowil\w*|powiedzial\w*|opowiadal\w*|przekazal\w*)\s+mi\b|\bslyszal\w*\s+od\b|\bwiem od\b|\bz tego,? co wiem\b|\bz relacji\b|\bod (?:innych|kolegow|znajomych|sasiadow)\b/u;
 const NOT_KNOWN = /\bnie (?:pamieta\w*|przypominam\w*|wiem\b|widzial\w*|slyszal\w*|czytal\w*)/u;
@@ -198,8 +208,8 @@ export function chunkEntries(
     const plain = sentence.replace(/\|[A-Z]{2,4}\]/gu, "]");
     // A list of dates (the evidence of a statement of claim) is no event; one sentence, its first date.
     const dates = datesIn(sentence);
-    if (!NO_EVENT.test(folded) && dates.length >= 1 && dates.length <= 2) events.push({ ...source, date: dates[0]!, text: clip(plain) });
-    const said = speakerOf(folded, record, heard);
+    if (!NO_EVENT.test(folded) && !DATE_LINE.test(folded) && dates.length >= 1 && dates.length <= 2) events.push({ ...source, date: dates[0]!, text: clip(plain) });
+    const said = CAUTION_HEAD.test(folded) ? null : speakerOf(folded, record, heard);
     if (said) facts.push({ ...source, kind: said.kind, speaker: said.speaker, text: clip(plain) });
     else if (MONEY.test(sentence)) facts.push({ ...source, kind: "KWOTA", speaker: /pozew|powod/u.test(record) ? "powód (pozew)" : /odpowiedz/u.test(record) ? "pozwany (odpowiedź)" : /wyrok|postanowien|uzasadnien/u.test(record) ? "sąd" : "dokument", text: clip(plain) });
   }

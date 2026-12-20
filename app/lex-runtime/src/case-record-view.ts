@@ -6,6 +6,7 @@
 import type { CaseRegister } from "./case-register.js";
 import { factRows, type DescribedFact } from "./fact-matrix.js";
 import type { CaseCourt } from "./courts/case-court.js";
+import { chronologyText } from "./case-chronology.js";
 
 export type RecordViewSource = { documentId: string; label: string };
 
@@ -98,7 +99,7 @@ export function caseRecordView(
       source: label(item.documentId)
     })),
     events: (register?.events ?? []).map((item) => ({ date: item.date, text: restore(item.documentId, item.text), source: label(item.documentId) })),
-    chronology: memory.chronology ? { updatedAt: memory.chronology.updatedAt, text: restore("", memory.chronology.text) } : null,
+    chronology: memory.chronology ? { updatedAt: memory.chronology.updatedAt, text: restore("", chronologyText(memory.chronology.text)) } : null,
     matrices,
     reidentified
   };

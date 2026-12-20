@@ -138,3 +138,31 @@ W dniu 3 maja 2026 r. podejrzany uderzył mnie pięścią w twarz. Kolega mówi�
     expect(classifyDocument({ text: suspect }).label).toMatch(/podejrzanego \(wyjaśnienia\)/u);
   });
 });
+
+describe("hearing records in the register (test 2026-12-20)", () => {
+  const victim: RegisterDocument = {
+    documentId: "doc_vic",
+    label: "protokół przesłuchania pokrzywdzonego (zeznania)",
+    chunks: [{
+      index: 1,
+      text: "PROTOKÓŁ PRZESŁUCHANIA ŚWIADKA (POKRZYWDZONEGO)\nKomenda Powiatowa Policji w Lublinie, dnia 4 maja 2026 r.\nPokrzywdzony [PII:PERSON:0002], pouczony o odpowiedzialności karnej za fałszywe zeznania, zeznaje:\nW dniu 3 maja 2026 r. około godziny 22:30 podejrzany [PII:PERSON:0001] bez powodu uderzył mnie pięścią w twarz. Barmanka [PII:PERSON:0003] widziała całe zdarzenie, a [PII:PERSON:0004] nie widział niczego."
+    }]
+  };
+  const entries = chunkEntries(victim, victim.chunks[0]!);
+
+  it("keeps the account, not the caution heading", () => {
+    expect(entries.facts[0]).toMatchObject({ kind: "ZEZNANIE", speaker: "pokrzywdzony", text: expect.stringContaining("uderzył mnie pięścią w twarz") });
+    expect(entries.facts.some((fact) => /pouczony/u.test(fact.text))).toBe(false);
+  });
+
+  it("takes no place and date line of the record for an event", () => {
+    expect(entries.events.map((event) => event.date)).toEqual(["2026-05-03"]);
+  });
+
+  it("gives a person who saw it the role of a witness, not one who did not", () => {
+    const roles = new Map(entries.participants.map((item) => [item.symbol, item.roles]));
+    expect(roles.get("[PII:PERSON:0003]")).toEqual(["świadek"]);
+    expect(roles.get("[PII:PERSON:0004]")).toEqual([]);
+    expect(roles.get("[PII:PERSON:0002]")).toEqual(["pokrzywdzony"]);
+  });
+});

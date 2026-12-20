@@ -2,6 +2,8 @@
 // (CHRONOLOGY_V1 report or chronologia-sprawy-v1 in AUTO). A chronology is often one part of a
 // larger work (analysis, pleading), so later turns of the case get it, in a new thread too.
 
+import { splitTrailingDisclaimer } from "./legal-disclaimer.js";
+
 export type CaseChronology = {
   text: string;
   updatedAt: string;
@@ -31,6 +33,20 @@ export function validCaseChronology(value: unknown): CaseChronology | null {
   return { text: item.text, updatedAt: item.updatedAt, source: item.source, ...(item.sessionId ? { sessionId: item.sessionId } : {}) };
 }
 
+/**
+ * The timeline alone, as the case file shows it and later turns get it: without the closing
+ * disclaimer (its "art. 6 ust. 1 ustawy o radcach prawnych" read in a later pleading's message as
+ * the user's citation, to be verified in ELI: an unreachable source blocked the pleading), the
+ * application's warnings above it and the chat's passage links ("[[LEXDOCREF:docref_2]]"), which
+ * mean nothing outside that answer. Also for a timeline kept before this cleaning.
+ */
+export function chronologyText(text: string): string {
+  return splitTrailingDisclaimer(text)
+    .body.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "")
+    .replace(/^(?:[ \t]*⚠️[^\n]*(?:\n|$)|[ \t]*\n)+/u, "")
+    .trim();
+}
+
 /** The timeline to keep from an answer, or null when the answer is no chronology result. */
 export function chronologyFromAnswer(args: {
   answer: string | undefined;
@@ -41,7 +57,7 @@ export function chronologyFromAnswer(args: {
   sessionId?: string;
   now?: string;
 }): CaseChronology | null {
-  const text = args.answer?.trim();
+  const text = args.answer ? chronologyText(args.answer) : "";
   if (!text || args.status !== "DRAFT_PRESENTABLE") return null;
   const source = args.reportClosed ? "CHRONOLOGY_V1" : args.taskSkill === "chronologia-sprawy-v1" ? "AUTO" : null;
   if (!source) return null;
@@ -58,12 +74,13 @@ export function chronologyFromAnswer(args: {
  * the query); nothing when the conversation already carries the same timeline.
  */
 export function chronologyBlock(chronology: CaseChronology, conversation: string): string | null {
-  if (conversation.includes(chronology.text.slice(0, 200))) return null;
+  const kept = chronologyText(chronology.text);
+  if (!kept || conversation.includes(kept.slice(0, 200))) return null;
   const date = chronology.updatedAt.slice(0, 10);
   const text =
-    chronology.text.length > CHRONOLOGY_PROMPT_CHARS
-      ? `${chronology.text.slice(0, CHRONOLOGY_PROMPT_CHARS)}\n[…dalsza część osi czasu w pamięci sprawy]`
-      : chronology.text;
+    kept.length > CHRONOLOGY_PROMPT_CHARS
+      ? `${kept.slice(0, CHRONOLOGY_PROMPT_CHARS)}\n[…dalsza część osi czasu w pamięci sprawy]`
+      : kept;
   return `[Oś czasu sprawy zapisana w sprawie ${date} (wynik chronologii); użyj jej jako materiału sprawy, daty sprawdź z dokumentami:]\n${text}\n[Koniec osi czasu]`;
 }
 
