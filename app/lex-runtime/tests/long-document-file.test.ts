@@ -62,7 +62,8 @@ describe("długie pismo: jeden plik z części", () => {
   it("generator przenosi fragmenty po kolei i składa jeden dokument", async () => {
     const queries: string[] = [];
     const result = await new LegalDocumentAstGenerator({
-      execute: async (input: { query: string }) => {
+      execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
         queries.push(input.query);
         return session(FRAGMENT.exec(input.query)![1]!);
       }
@@ -81,7 +82,8 @@ describe("długie pismo: jeden plik z części", () => {
   it("fragment przeniesiony w połowie: jedna runda naprawcza", async () => {
     const queries: string[] = [];
     await new LegalDocumentAstGenerator({
-      execute: async (input: { query: string }) => {
+      execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
         queries.push(input.query);
         const piece = FRAGMENT.exec(input.query)![1]!;
         const second = input.query.includes("FRAGMENT 2 Z");
@@ -93,7 +95,8 @@ describe("długie pismo: jeden plik z części", () => {
 
   it("fragment stale niekompletny: DOCUMENT_PART_INVALID, nie krótszy plik", async () => {
     const failure = await new LegalDocumentAstGenerator({
-      execute: async (input: { query: string }) => {
+      execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
         const piece = FRAGMENT.exec(input.query)![1]!;
         return session(input.query.includes("FRAGMENT 2 Z") ? piece.slice(0, piece.length / 3) : piece);
       }
@@ -104,7 +107,8 @@ describe("długie pismo: jeden plik z części", () => {
   it("nieznany znacznik we fragmencie: runda naprawcza tego fragmentu", async () => {
     const queries: string[] = [];
     await new LegalDocumentAstGenerator({
-      execute: async (input: { query: string }) => {
+      execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
         queries.push(input.query);
         const piece = FRAGMENT.exec(input.query)![1]!;
         const bad = input.query.includes("FRAGMENT 2 Z") && !input.query.includes("BŁĄD POPRZEDNIEJ WERSJI");
@@ -116,8 +120,25 @@ describe("długie pismo: jeden plik z części", () => {
 
   it("umowa zachowuje typ dokumentu", async () => {
     const result = await new LegalDocumentAstGenerator({
-      execute: async (input: { query: string }) => session(FRAGMENT.exec(input.query)![1]!)
+      execute: async (input: { query: string; presetAnswer?: string }) =>
+        input.presetAnswer ? { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" } : session(FRAGMENT.exec(input.query)![1]!)
     } as unknown as Pick<SessionExecutor, "execute">).generate(request(joined, "contract") as never);
     expect(result.ast.documentType).toBe("contract");
+  });
+});
+
+describe("długie pismo bez modelu (2026-12-20)", () => {
+  it("zapisany pozew ponad progiem: jedno wywołanie sesji z gotowym tekstem, bez części i bez modelu", async () => {
+    const joined = joinParts(claimState());
+    const calls: Array<{ presetAnswer?: string }> = [];
+    const result = await new LegalDocumentAstGenerator({
+      execute: async (input: { presetAnswer?: string }) => {
+        calls.push(input);
+        return session(input.presetAnswer ?? "");
+      }
+    } as unknown as Pick<SessionExecutor, "execute">).generate(request(joined) as never);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.presetAnswer).toMatch(/^@|\n@TYTUL:/mu);
+    expect(result.ast.blocks.filter((block) => block.type === "signature")).toHaveLength(1);
   });
 });

@@ -77,7 +77,7 @@ import {
   withoutCorrectionPreface,
   type ExecutionEvent
 } from "./execution-engine.js";
-import { ProviderGateway } from "./providers/gateway.js";
+import { ProviderGateway, modelCallsDisabled } from "./providers/gateway.js";
 import type { ExecutionStepReporter } from "./execution-steps.js";
 import type {
   NormalizedToolCall,
@@ -504,6 +504,9 @@ export type SessionExecutionRequest = {
   >;
   // Sesja generatora pisma (LegalDocumentAstGenerator): wynik to JSON AST.
   documentAstOutput?: boolean;
+  // The answer the application made itself (a stored draft in the letter markup): the gates and
+  // the verification run on it, no model is called and no correcting round is made.
+  presetAnswer?: string;
   // The .docx of a pleading the case's pipeline already wrote (route checked the state).
   processRenderOnly?: { stage: ProcessPleadingStage };
   // The .docx of a contract the case's contract pipeline drafted (route checked AU-HYBRID and
@@ -2262,7 +2265,11 @@ export class SafeSessionExecutor implements SessionExecutor {
         : `czat ${request.mode}`;
     try {
       // Tokens of every model call in this turn (benchmark and cost display).
-      const { result, usage } = await meterUsage(() => this.executeTurn(request));
+      const { result, usage } = await meterUsage(() =>
+        request.presetAnswer !== undefined
+          ? modelCallsDisabled.run("plik z zapisanego projektu", () => this.executeTurn(request))
+          : this.executeTurn(request)
+      );
       result.usage = usage;
       // Ustawienia > Zużycie: the turn's tokens under the account that sent it.
       void recordTurnUsage(request.provider, request.model, usage);
@@ -4634,12 +4641,14 @@ export class SafeSessionExecutor implements SessionExecutor {
       (!request.orderedCaseWorkflowContext || /INTAKE/u.test(request.orderedCaseWorkflowContext.checkpoint)) &&
       (!request.chronologyWorkflowContext || request.chronologyWorkflowContext.stage === "INVENTORY") &&
       (!request.courtWorkflowContext || request.courtWorkflowContext.stage === "EVIDENCE_SCAN");
-    const fixedAnswer =
-      materialSkill && firstStep && attachments.length === 0 && caseDocuments === 0 && !laterTurn(request.query) && latestMessage.length < MATERIAL_PASTED_CHARS &&
+    const fixedAnswer = request.presetAnswer !== undefined ? request.presetAnswer : materialSkill && firstStep && attachments.length === 0 && caseDocuments === 0 && !laterTurn(request.query) && latestMessage.length < MATERIAL_PASTED_CHARS &&
       !materialInWords(materialSkill, latestMessage)
         ? `Do tej pracy potrzebny jest materiał: ${MATERIAL_SKILLS[materialSkill]}. Dołącz plik do wiadomości albo wklej jego treść; dokumenty już zapisane w aktach wybierz w sprawie.\n\n${WAIT_FOR_USER_MARKER}`
         : undefined;
-    if (fixedAnswer) {
+    if (request.presetAnswer !== undefined) {
+      step("MODEL", "pismo z zapisanego projektu: bramki i weryfikacja bez wywołania modelu");
+      audit.record("gate", "PRESET_ANSWER", "OK", { detail: `chars=${request.presetAnswer.length}` });
+    } else if (fixedAnswer) {
       step("MODEL", "brak materiału: pytanie aplikacji, bez wywołania modelu");
       audit.record("gate", "MATERIAL_REQUIRED", "OK", { skill: materialSkill, waitingForUser: true });
     }
@@ -5485,6 +5494,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     // (a party's argument or a lower court's view given as the court's, a ruling off the question,
     // a wrong court) - rare and serious (user 2026-11-26).
     const roundsExhausted = (round: string, allowOnSimplePath = false) => {
+      if (request.presetAnswer !== undefined) {
+        skippedRounds.push(round);
+        audit.record("gate", "CORRECTION_ROUNDS_SKIPPED", "OK", { detail: `preset-answer;${skippedRounds.join(",")}` });
+        step("MODEL", `runda „${round}” pominięta (pismo z zapisanego projektu, bez modelu); wynik kontroli zostaje w odpowiedzi`);
+        return true;
+      }
       if (pipelineWorkingStep && round !== "odpowiedź bez treści") {
         skippedRounds.push(round);
         audit.record("gate", "CORRECTION_ROUNDS_SKIPPED", "OK", { detail: `pipeline-working-step:${pipelineStep};${skippedRounds.join(",")}` });

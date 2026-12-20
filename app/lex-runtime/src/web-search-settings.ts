@@ -14,12 +14,31 @@ import type { LawSourceSession, LawSourceSessionStore } from "./eli/law-source-s
 // JavaScript" page: 0 results, measured 2026-11-15) and Brave (dropped by the user).
 // Startpage on the user's session (user, 2026-11-15): the window passes Startpage's check (Anubis);
 // its results pages answer without JavaScript. Off by default.
-export type SearchEngineName = "startpage" | "searxng" | "duckduckgo" | "firecrawl" | "gemini";
+export type SearchEngineName = "startpage" | "searxng" | "duckduckgo" | "firecrawl" | "gemini" | "claude" | "openai";
 
 // Untested order (a test sets its own): SearXNG (with an address), Startpage (on the user's session),
 // DuckDuckGo; paid-beyond-a-limit engines last:
 // Firecrawl (monthly credits), Gemini with Google Search (free quota, then billed on the user's key).
-export const SEARCH_ENGINES: SearchEngineName[] = ["searxng", "startpage", "duckduckgo", "firecrawl", "gemini"];
+// Claude and OpenAI with their own web search (user 2026-12-20): on the user's API key, billed by
+// the provider per search and per token; last, used when the free engines give nothing.
+export const SEARCH_ENGINES: SearchEngineName[] = ["searxng", "startpage", "duckduckgo", "firecrawl", "gemini", "claude", "openai"];
+
+// The Anthropic and OpenAI API keys from the provider credentials (Settings > models), set at start.
+const providerKeySources: Partial<Record<"anthropic" | "openai", () => Promise<string | null>>> = {};
+
+export function configureProviderSearchKey(provider: "anthropic" | "openai", source: (() => Promise<string | null>) | null): void {
+  if (source) providerKeySources[provider] = source;
+  else delete providerKeySources[provider];
+}
+
+export async function providerSearchKey(provider: "anthropic" | "openai"): Promise<string> {
+  const environment = provider === "anthropic" ? process.env.ANTHROPIC_API_KEY : process.env.OPENAI_API_KEY;
+  try {
+    return (await providerKeySources[provider]?.())?.trim() || environment?.trim() || "";
+  } catch {
+    return "";
+  }
+}
 
 // The Google (Gemini) API key from the provider credentials (Settings > models), set at start.
 let geminiKeySource: (() => Promise<string | null>) | null = null;
