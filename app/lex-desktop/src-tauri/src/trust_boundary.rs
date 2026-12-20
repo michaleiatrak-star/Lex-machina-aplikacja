@@ -1607,7 +1607,11 @@ fn route_allowed(method: &str, path: &str) -> bool {
         | "/api/case-law/reset" => method == "POST",
         "/api/case-law/server/documents" | "/api/case-law/export" => method == "GET",
         "/api/case-law/library" | "/api/letter-sender" => matches!(method, "GET" | "PUT"),
-        "/api/letter-sender/logo" => matches!(method, "PUT" | "DELETE"),
+        "/api/letter-sender/logo" | "/api/letter-sender/signature" => {
+            matches!(method, "PUT" | "DELETE")
+        }
+        // Klient konta Google (Antigravity CLI albo Gemini CLI): odczyt i wybór w Ustawieniach.
+        "/api/provider-accounts/google/client" => matches!(method, "GET" | "PUT"),
         "/api/core-law/settings" => method == "PUT",
         // Model zapasowy routingu dziedzin (Ustawienia; lex-web api.ts).
         "/api/settings/domain-fallback" => matches!(method, "GET" | "PUT"),
@@ -2368,6 +2372,12 @@ mod tests {
         assert!(route_allowed("PUT", "/api/letter-sender/logo"));
         assert!(route_allowed("DELETE", "/api/letter-sender/logo"));
         assert!(!route_allowed("GET", "/api/letter-sender/logo"));
+        assert!(route_allowed("PUT", "/api/letter-sender/signature"));
+        assert!(route_allowed("DELETE", "/api/letter-sender/signature"));
+        assert!(!route_allowed("GET", "/api/letter-sender/signature"));
+        assert!(route_allowed("GET", "/api/provider-accounts/google/client"));
+        assert!(route_allowed("PUT", "/api/provider-accounts/google/client"));
+        assert!(!route_allowed("POST", "/api/provider-accounts/google/client"));
         assert!(!route_allowed("GET", "/api/auth/activity"));
         assert!(route_allowed("POST", "/api/privacy/name-forms"));
         assert!(route_allowed("POST", "/api/deanonymization/preview"));
