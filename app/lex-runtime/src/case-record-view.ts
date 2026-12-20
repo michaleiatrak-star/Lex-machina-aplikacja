@@ -3,7 +3,7 @@
 // case memory already keeps (case-register.ts, the fact matrices, the chronology, the court) laid out
 // for reading. Nothing is built here; a person's name is put back only by the caller's restore
 // (the case's shared key, for an account that may re-identify), otherwise the symbol stays.
-import type { CaseRegister } from "./case-register.js";
+import { participantLabel, type CaseRegister } from "./case-register.js";
 import { factRows, type DescribedFact } from "./fact-matrix.js";
 import type { CaseCourt } from "./courts/case-court.js";
 import { chronologyText } from "./case-chronology.js";
@@ -20,7 +20,7 @@ export type CaseRecordView = {
   matrices: Array<{
     kind: "ZEZNANIA" | "DOKUMENTY";
     at: string;
-    rows: Array<{ topic: string; attribute: string; differs: boolean; cells: Array<{ record: string; values: string[] }> }>;
+    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord: boolean; cells: Array<{ record: string; values: string[] }> }>;
   }>;
   reidentified: boolean;
 };
@@ -74,6 +74,7 @@ export function caseRecordView(
             topic: row.topic,
             attribute: row.attribute,
             differs: row.differs,
+            inRecord: row.inRecord === true,
             cells: row.cells.map((cell) => ({ record: cell.record, values: [...new Set(cell.facts.map((fact) => fact.value))] }))
           }))
       };
@@ -87,7 +88,7 @@ export function caseRecordView(
       ? { name: court.nazwa, department: court.wydzial ?? null, signature: court.sygnatura ?? null, source: court.zrodlo }
       : null,
     parties: (register?.participants ?? []).map((item) => ({
-      name: item.sources[0] ? restore(item.sources[0].documentId, item.symbol) : item.symbol,
+      name: participantLabel(item.sources[0] ? restore(item.sources[0].documentId, item.symbol) : item.symbol),
       kind: item.kind,
       roles: [...item.roles],
       sources: sources(item.sources)

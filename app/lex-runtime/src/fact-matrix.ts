@@ -9,7 +9,16 @@ import { transliteratedName } from "./witness-statements.js";
 import type { WitnessStatement } from "./witness-statements.js";
 
 export type DescribedFact = { topic: string; attribute: string; value: string; record: string; quote: string; documentId: string; chunkIndex: number };
-export type FactRow = { topic: string; attribute: string; cells: Array<{ record: string; facts: DescribedFact[] }>; differs: boolean };
+// inRecord: one document gives this attribute two values that do not say the same (a witness changing
+// the hour within one protocol): a difference too, though there is no second document (test 2026-12-20).
+export type FactRow = { topic: string; attribute: string; cells: Array<{ record: string; facts: DescribedFact[] }>; differs: boolean; inRecord?: boolean };
+
+/** The row's mark in a prompt: RÓŻNE, saying when the difference is within one document. */
+export const differsMark = (row: FactRow): string => (row.inRecord ? " · RÓŻNE (w tym samym dokumencie)" : " · RÓŻNE");
+
+// Attributes a document naturally gives several values (the course of events, what was said, the
+// evidence cited): two of them are parts of one account, not two versions.
+const MANY_VALUED = /przebieg|tresc|opis|okolicznos|czynnos|dokument powolany|zrodlo wiedzy|dowod|zarzut|twierdzen|ocen|uzasadnien|skutek|obrazen|wypowiedz/u;
 
 const fold = (text: string) =>
   text
@@ -65,6 +74,12 @@ export function verifiedFacts(reply: string, statements: readonly WitnessStateme
 }
 
 /** Topic × attribute rows; a row heard in two records with different values first. */
+// An hour is one word: "około 21:00" and "około 23:00" shared "około" and "00" and passed as the same
+// (test 2026-12-20).
+// A person's placeholder too: "[PII:PERSON:0002]" and "[PII:PERSON:0003]" shared two of their three words.
+const clockTimes = (value: string) =>
+  value.replace(/\b(\d{1,2})[:.](\d{2})\b(?![.:]\d)/gu, "$1h$2").replace(/\[PII:([A-Z]+):(\d{4})[^\]]*\]/gu, "$2$1");
+
 export function factRows(facts: readonly DescribedFact[]): FactRow[] {
   const key = (fact: DescribedFact) => `${fold(fact.topic)}|${fold(fact.attribute)}`;
   const rows = new Map<string, FactRow>();
@@ -80,14 +95,23 @@ export function factRows(facts: readonly DescribedFact[]): FactRow[] {
   // difference: cells differ when their words (5-letter stems, digits) overlap less than half.
   // Names written in another transliteration ("Jurij" / "Yurii") are the same word, not a difference.
   const words = (cell: FactRow["cells"][number]) =>
-    new Set(cell.facts.flatMap((fact) => transliteratedName(fold(fact.value)).split(" ")).filter((word) => word.length >= 3 || /\d/u.test(word)).map((word) => word.slice(0, 5)));
+    new Set(cell.facts.flatMap((fact) => transliteratedName(fold(clockTimes(fact.value))).split(" ")).filter((word) => word.length >= 3 || /\d/u.test(word)).map((word) => word.slice(0, 5)));
   const overlap = (a: Set<string>, b: Set<string>) => {
     const union = new Set([...a, ...b]);
     return union.size ? [...a].filter((word) => b.has(word)).length / union.size : 1;
   };
   for (const row of rows.values()) {
     const sets = row.cells.map(words);
-    row.differs = sets.some((set, index) => sets.slice(index + 1).some((other) => overlap(set, other) < 0.5));
+    const between = sets.some((set, index) => sets.slice(index + 1).some((other) => overlap(set, other) < 0.5));
+    const single = !MANY_VALUED.test(fold(row.attribute));
+    const inRecord =
+      single &&
+      row.cells.some((cell) => {
+        const own = cell.facts.map((fact) => words({ record: cell.record, facts: [fact] }));
+        return own.some((set, index) => own.slice(index + 1).some((other) => overlap(set, other) < 0.5));
+      });
+    row.differs = between || inRecord;
+    if (inRecord) row.inRecord = true;
   }
   const weight = (row: FactRow) => (row.cells.length >= 2 ? 10 : 0) + (row.differs ? 10 : 0);
   return [...rows.values()].sort((a, b) => weight(b) - weight(a) || a.topic.localeCompare(b.topic, "pl"));
@@ -101,14 +125,14 @@ export function factMatrixPrompt(witness: string, rows: readonly FactRow[], drop
   for (const row of rows) byTopic.set(row.topic, [...(byTopic.get(row.topic) ?? []), row]);
   return [
     `# MACIERZ FAKTÓW ZEZNAŃ ŚWIADKA ${witness} — TEMAT × CECHA × PROTOKÓŁ (fakty opisane przez model, każdy cytat sprawdzony przez aplikację w protokole${dropped ? `; odrzucono ${dropped} bez pokrycia w protokole` : ""})`,
-    "RÓŻNE = ta sama cecha tematu ma w protokołach inne wartości (kandydat na sprzeczność albo zmianę wersji). Fakty do pisma bierz z macierzy; każdą RÓŻNICĘ albo wykaż z cytatami obu protokołów, albo wyjaśnij, dlaczego nie jest sprzecznością.",
+    "RÓŻNE = ta sama cecha tematu ma w protokołach inne wartości, także dwie w tym samym protokole (kandydat na sprzeczność albo zmianę wersji). Fakty do pisma bierz z macierzy; każdą RÓŻNICĘ albo wykaż z cytatami obu protokołów, albo wyjaśnij, dlaczego nie jest sprzecznością.",
     "Dowody wynikające z macierzy (reguły ogólne): protokół z innej sprawy powołuj jako dokument urzędowy (k.p.c.: dowód tego, co w nim urzędowo zaświadczono); dokument, na który świadek się powołał, a który ma strona przeciwna — wniosek o jego przedstawienie; wiadomości, o których mówi świadek, a które ma strona — dowód z ich wydruku; wartość zależną od faktu jeszcze nieustalonego (np. dokładnej daty) przedstaw w wariantach, nie jako pewną.",
     ...[...byTopic].map(([topic, list]) =>
       [
         `## ${topic}`,
         ...list.map(
           (row) =>
-            `- ${row.attribute}${row.differs ? " · RÓŻNE" : row.cells.length >= 2 ? " · zgodne" : " · tylko w jednym protokole"}: ` +
+            `- ${row.attribute}${row.differs ? differsMark(row) : row.cells.length >= 2 ? " · zgodne" : " · tylko w jednym protokole"}: ` +
             row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} („${fact.quote}” [[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
         )
       ].join("\n")
@@ -221,14 +245,14 @@ function documentMatrixPrompt(rows: readonly FactRow[], dropped: number): string
   const cited = rows.filter((row) => /dokument\s+powołany|dowód\s+wskazany/iu.test(row.attribute));
   return [
     `# MACIERZ FAKTÓW Z DOKUMENTÓW SPRAWY — TEMAT × CECHA × DOKUMENT (fakty opisane przez model, każdy cytat sprawdzony przez aplikację w dokumencie${dropped ? `; odrzucono ${dropped} bez pokrycia w dokumencie` : ""})`,
-    "RÓŻNE = dokumenty stwierdzają tę samą cechę tematu inaczej (np. ustalenie organu wobec wyroku, twierdzenie strony wobec protokołu): kandydat na zarzut błędnych ustaleń, sprzeczność albo pominięty dowód. Zgodne = fakt potwierdzony przez kilka dokumentów (mocniejszy dowód). Fakty do pisma bierz z macierzy; każdą RÓŻNICĘ wykorzystaj z cytatami obu dokumentów albo wyjaśnij, dlaczego nie ma znaczenia.",
+    "RÓŻNE = dokumenty stwierdzają tę samą cechę tematu inaczej (np. ustalenie organu wobec wyroku, twierdzenie strony wobec protokołu) albo jeden dokument podaje ją na dwa sposoby: kandydat na zarzut błędnych ustaleń, sprzeczność albo pominięty dowód. Zgodne = fakt potwierdzony przez kilka dokumentów (mocniejszy dowód). Fakty do pisma bierz z macierzy; każdą RÓŻNICĘ wykorzystaj z cytatami obu dokumentów albo wyjaśnij, dlaczego nie ma znaczenia.",
     "Dowody wynikające z macierzy (reguły ogólne): dokument urzędowy (wyrok, protokół, postanowienie) powołuj jako dowód tego, co w nim urzędowo zaświadczono; dokument albo dowód powołany w aktach, którego nie ma w materiałach, a który ma strona przeciwna lub organ — wniosek o jego przedstawienie albo dołączenie akt; ustalenie bez wskazanego dowodu — zarzut dowolności oceny; wartość zależną od faktu jeszcze nieustalonego przedstaw w wariantach.",
     ...[...byTopic].map(([topic, list]) =>
       [
         `## ${topic}`,
         ...list.map(
           (row) =>
-            `- ${row.attribute}${row.differs ? " · RÓŻNE" : row.cells.length >= 2 ? " · zgodne" : " · tylko w jednym dokumencie"}: ` +
+            `- ${row.attribute}${row.differs ? differsMark(row) : row.cells.length >= 2 ? " · zgodne" : " · tylko w jednym dokumencie"}: ` +
             row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} („${fact.quote}” [[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
         )
       ].join("\n")
@@ -596,7 +620,7 @@ export function matrixRecall(
       : "Odczyt akt nie jest dostępny w tej turze: fakt z macierzy podawaj z jej cytatem i odsyłaczem i zaznacz, że nie sprawdzono go ponownie w dokumencie.",
     ...picked.map(
       (row) =>
-        `- ${row.topic} / ${row.attribute}${row.differs ? " · RÓŻNE" : row.cells.length >= 2 ? " · zgodne" : ""}: ` +
+        `- ${row.topic} / ${row.attribute}${row.differs ? differsMark(row) : row.cells.length >= 2 ? " · zgodne" : ""}: ` +
         row.cells.map((cell) => `[${cell.record}] ${cell.facts.map((fact) => `${fact.value} („${fact.quote}” [[LEXDOC:${fact.documentId}:${fact.chunkIndex}]])`).join("; ")}`).join(" ‖ ")
     ),
     ...(readTool && passages.size ? [`Fragmenty do doczytania: ${[...passages.values()].map((item) => `${item.documentId}:${item.chunkIndex}`).join(", ")}`] : [])

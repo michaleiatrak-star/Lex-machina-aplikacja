@@ -3905,6 +3905,7 @@
  "Temat": "Topic",
  "Cecha": "Attribute",
  "(różnica)": "(difference)",
+  "(różnica w tym samym dokumencie)": "(difference within the same document)",
  "Uzupełnia się przy każdej pracy na dokumentach sprawy.": "Filled in with every piece of work on the case documents.",
  "Dostęp z internetu wymaga adresu aplikacji zaczynającego się od https:// (pole „Adres aplikacji” niżej).": "Internet access needs an application address starting with https:// (the “Application address” field below).",
  "W dostępie z internetu strona działa tylko przez serwer pośredniczący, pod adresem aplikacji.": "With internet access the page works only through the reverse proxy, at the application address.",

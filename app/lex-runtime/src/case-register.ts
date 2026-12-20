@@ -74,7 +74,8 @@ const ROLES: Array<[RegExp, string]> = [
   [/dyrektor\w*/u, "dyrektor"],
   [/kadrow\w*/u, "pracownik kadr"],
   [/ksiegow\w*/u, "księgowy"],
-  [/funkcjonariusz\w*|policjan\w*/u, "funkcjonariusz"],
+  // A police rank before the name ("st. sierż. [PII]", "asp. sztab. [PII]"): the officer acting (test 2026-12-20).
+  [/funkcjonariusz\w*|policjan\w*|\b(?:sierz|post|asp|sztab|podkom|nadkom|kom|podinsp|insp)\.(?:\s|$)|\b(?:sierzant|aspirant|posterunkow|komisarz|inspektor)\w*/u, "funkcjonariusz"],
   [/sprawc\w*/u, "sprawca"],
   [/pracodawc\w*/u, "pracodawca"],
   [/pracowni\w*/u, "pracownik"],
@@ -95,7 +96,12 @@ const ROLES: Array<[RegExp, string]> = [
 // is the claimant, "przeciwko [PII]" the defendant. A role word further away belongs to someone else
 // ("Na pytanie pełnomocnika powoda: Pan [PII]…" names no role of that person).
 function rolesNear(text: string, at: number, end: number): string[] {
-  const before = fold(text.slice(Math.max(0, at - 60), at)).replace(/\s+/gu, " ");
+  // Another person's placeholder before this one stands for a name ("Sprawcami byli [PII] i [PII]"):
+  // a list of names takes the role word before the list (test 2026-12-20: the second offender had none).
+  const before = fold(text.slice(Math.max(0, at - 80), at))
+    .replace(/\[pii:[a-z]+:\d{4}(?:\|[a-z]{2,4})?\]/gu, "x")
+    .replace(/\s+/gu, " ")
+    .replace(/\bx(?:\s*,\s*x)*\s*(?:,|\bi\b|\boraz\b)\s*$/u, "");
   const after = fold(text.slice(end, end + 50)).replace(/\s+/gu, " ");
   const found = new Set<string>();
   if (/z powodztwa\s*$/u.test(before)) found.add("powód");
@@ -114,6 +120,13 @@ function rolesNear(text: string, at: number, end: number): string[] {
   if (named) found.add(/^swiad/u.test(named[1]!) ? "świadek" : /^pokrzyw/u.test(named[1]!) ? "pokrzywdzony" : "sprawca");
   return [...found];
 }
+
+/** The register's entry for a person no document names. */
+export const UNKNOWN_SYMBOL = "[NN:0001]";
+/** How a participant is written for a reader: a placeholder as it is, the unnamed person in words. */
+export const participantLabel = (symbol: string): string => (symbol === UNKNOWN_SYMBOL ? "nieustalona osoba" : symbol);
+const UNKNOWN_PERSON = /\b(?:nieustalon|nieznan|niezidentyfikowan)\w*\s+(?:dotad\s+)?(?:sprawc|mezczyzn|osob|kobiet|napastnik|uczestnik)\w*|\b(?:sprawc|mezczyzn|osob|kobiet|napastnik)\w*[^.;]{0,30}\bktor\w*\s+nie\s+(?:znam|znal\w*|ustalono|rozpoznal\w*)\b|\bnn\b/u;
+const OFFENCE = /\b(?:napad\w*|napadl\w*|uderz\w*|pobil\w*|zabral\w*|ukradl\w*|groz\w*|kopal\w*|trzymal\w*|uciek\w*|zbiegl\w*)\b/u;
 
 // Dates in the forms the documents use: 15 marca 2025 r., 15.03.2025, 2025-03-15; a month and a year.
 /** The dates of a sentence (yyyy-mm-dd, 1900-2100), in the order written. */
@@ -199,6 +212,17 @@ export function chunkEntries(
     const item = participants.get(symbol) ?? { symbol, kind: match[1] === "PERSON" ? "OSOBA" as const : "PODMIOT" as const, roles: [], sources: [source] };
     for (const role of rolesNear(chunk.text, match.index!, match.index! + match[0].length)) if (!item.roles.includes(role)) item.roles.push(role);
     participants.set(symbol, item);
+  }
+  // A person the document cannot name ("trzeci mężczyzna, którego nie znam; uciekł", "nieustalony
+  // sprawca zbiegł"): no placeholder, yet a participant of the case (test 2026-12-20).
+  for (const sentence of sentences(chunk.text)) {
+    const folded = fold(sentence);
+    // Only one taking part in the act: "wobec nieustalonych osób" of a civil letter is nobody of the case.
+    if (!UNKNOWN_PERSON.test(folded) || !(OFFENCE.test(folded) || /sprawc|napastnik|z nimi/u.test(folded))) continue;
+    const item = participants.get(UNKNOWN_SYMBOL) ?? { symbol: UNKNOWN_SYMBOL, kind: "OSOBA" as const, roles: [], sources: [source] };
+    if (!item.roles.includes("sprawca")) item.roles.push("sprawca");
+    if (/\b(?:uciek\w*|zbiegl\w*|zbiegniet\w*|oddalil\w* sie)\b/u.test(folded) && !item.roles.includes("zbiegł")) item.roles.push("zbiegł");
+    participants.set(UNKNOWN_SYMBOL, item);
   }
   const events: RegisterEvent[] = [];
   const facts: RegisterFact[] = [];
@@ -307,7 +331,7 @@ export function validCaseRegister(value: unknown): CaseRegister | null {
   const source = (entry: Partial<RegisterSource>) => typeof entry.documentId === "string" && Number.isInteger(entry.chunkIndex);
   const text = (entry: { text?: unknown }) => typeof entry.text === "string" && entry.text.length <= REGISTER_LIMITS.text + 1;
   if (item.participants.length > REGISTER_LIMITS.participants || item.events.length > REGISTER_LIMITS.events || item.facts.length > REGISTER_LIMITS.facts) return null;
-  if (!item.participants.every((entry) => typeof entry.symbol === "string" && /^\[PII:[A-Z]+:\d{4}\]$/u.test(entry.symbol) && Array.isArray(entry.roles) && Array.isArray(entry.sources) && entry.sources.every(source))) return null;
+  if (!item.participants.every((entry) => typeof entry.symbol === "string" && /^\[(?:PII:[A-Z]+|NN):\d{4}\]$/u.test(entry.symbol) && Array.isArray(entry.roles) && Array.isArray(entry.sources) && entry.sources.every(source))) return null;
   if (!item.events.every((entry) => source(entry) && text(entry) && /^\d{4}-\d{2}-\d{2}$/u.test(String(entry.date)))) return null;
   if (!item.facts.every((entry) => source(entry) && text(entry) && typeof entry.speaker === "string" && ["KWOTA", "TWIERDZENIE", "USTALENIE", "ZEZNANIE", "WYJASNIENIA"].includes(String(entry.kind)))) return null;
   return item as CaseRegister;
@@ -341,7 +365,7 @@ export function registerBlock(register: CaseRegister, question: string, budget =
     lines.push("", "## Uczestnicy");
     for (const item of register.participants.slice(0, 40)) {
       const docs = [...new Set(item.sources.map((source) => label(source.documentId)))].slice(0, 3).join("; ");
-      lines.push(`- ${item.symbol} (${item.kind === "OSOBA" ? "osoba" : "podmiot"}): ${item.roles.length ? item.roles.join(", ") : "rola nieustalona"} — ${docs}`);
+      lines.push(`- ${participantLabel(item.symbol)} (${item.kind === "OSOBA" ? "osoba" : "podmiot"}): ${item.roles.length ? item.roles.join(", ") : "rola nieustalona"} — ${docs}`);
     }
   }
   const relevantEvents = register.events.length <= 30 ? register.events : [...register.events].sort((a, b) => score(b.text, stems) - score(a.text, stems)).slice(0, 30).sort((a, b) => a.date.localeCompare(b.date));

@@ -2076,7 +2076,7 @@ export type CaseRecordView = {
   matrices: Array<{
     kind: "ZEZNANIA" | "DOKUMENTY";
     at: string;
-    rows: Array<{ topic: string; attribute: string; differs: boolean; cells: Array<{ record: string; values: string[] }> }>;
+    rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord?: boolean; cells: Array<{ record: string; values: string[] }> }>;
   }>;
   reidentified: boolean;
 };

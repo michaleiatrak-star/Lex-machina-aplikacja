@@ -7,7 +7,7 @@ import type { ProviderAdapter, ProviderStreamParams } from "../src/providers/typ
 import { LexSkillRegistry } from "../src/registry.js";
 import { SafeSessionExecutor, SESSION_EXECUTION_INTERNAL } from "../src/session-executor.js";
 import type { StoredMatrix } from "../src/fact-matrix.js";
-import { matrixRecall, unreadPassages } from "../src/fact-matrix.js";
+import { factMatrixPrompt, factRows, matrixRecall, unreadPassages } from "../src/fact-matrix.js";
 import { PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
 import { writeJurisdictionManifest } from "./jurisdiction-fixture.js";
 
@@ -190,5 +190,28 @@ describe("matrixRecall", () => {
     expect(recall.prompt).not.toContain("wynagrodzenie");
     expect(recall.prompt).toContain("nie sprawdzono go ponownie");
     expect(unreadPassages(recall.passages, [{ documentId: "doc-1", chunks: [{ index: 2 }] }])).toEqual([]);
+  });
+});
+
+describe("a difference within one document (test 2026-12-20, case 3)", () => {
+  const fact = (attribute: string, value: string, quote: string) => ({ topic: "napad", attribute, value, quote, record: "D01", documentId: "doc_a", chunkIndex: 1 });
+  const rows = factRows([
+    fact("godzina", "około 21:00", "około godziny 21:00"),
+    fact("godzina", "około 23:00", "około godziny 23:00"),
+    fact("kto zabrał telefon", "[PII:PERSON:0003]", "a [PII:PERSON:0003] zabrał mi telefon"),
+    fact("kto zabrał telefon", "[PII:PERSON:0002]", "Telefon zabrał mi [PII:PERSON:0002]"),
+    fact("przebieg", "trzymał za ręce", "trzymał mnie za ręce"),
+    fact("przebieg", "zabrał telefon i portfel", "zabrał mi telefon i portfel")
+  ] as never);
+  const row = (attribute: string) => rows.find((item) => item.attribute === attribute)!;
+
+  it("marks two values of one attribute in the same document, the hour and a person included", () => {
+    expect(row("godzina")).toMatchObject({ differs: true, inRecord: true });
+    expect(row("kto zabrał telefon")).toMatchObject({ differs: true, inRecord: true });
+    expect(factMatrixPrompt("", rows, 0, "documents")).toContain("godzina · RÓŻNE (w tym samym dokumencie)");
+  });
+
+  it("takes parts of one account for no difference", () => {
+    expect(row("przebieg").differs).toBe(false);
   });
 });

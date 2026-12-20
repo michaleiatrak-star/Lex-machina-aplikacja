@@ -189,3 +189,33 @@ describe("a hearing of several witnesses (test 2026-12-20, case 2)", () => {
     expect(entries.participants.find((item) => item.symbol === "[PII:PERSON:0002]")?.roles).toEqual(["świadek", "kierownik budowy"]);
   });
 });
+
+describe("offenders, an officer and an unnamed offender who fled (test 2026-12-20, case 3)", () => {
+  const protocol: RegisterDocument = {
+    documentId: "doc_rob",
+    label: "protokół przesłuchania pokrzywdzonego (zeznania)",
+    chunks: [{
+      index: 1,
+      text: "Przesłuchanie przeprowadził st. sierż. [PII:PERSON:0004] z Komisariatu Policji.\nPokrzywdzony [PII:PERSON:0001], pouczony o odpowiedzialności karnej za fałszywe zeznania, zeznaje:\nSprawcami byli [PII:PERSON:0002] i [PII:PERSON:0003], których znam z widzenia. Był z nimi jeszcze trzeci mężczyzna, którego nie znam; uciekł w stronę Plant, zanim przyjechała policja."
+    }]
+  };
+  const register = updateRegister(null, [protocol], "2026-12-20T10:00:00.000Z");
+  const roles = new Map(register.participants.map((item) => [item.symbol, item.roles]));
+
+  it("gives each offender of a list the role, and the officer his", () => {
+    expect(roles.get("[PII:PERSON:0002]")).toEqual(["sprawca"]);
+    expect(roles.get("[PII:PERSON:0003]")).toEqual(["sprawca"]);
+    expect(roles.get("[PII:PERSON:0004]")).toEqual(["funkcjonariusz"]);
+  });
+
+  it("keeps the unnamed offender who fled, kept and given to a turn in words", () => {
+    expect(roles.get("[NN:0001]")).toEqual(["sprawca", "zbiegł"]);
+    expect(validCaseRegister(JSON.parse(JSON.stringify(register)))).not.toBeNull();
+    expect(registerBlock(register, "kto był sprawcą")).toContain("- nieustalona osoba (osoba): sprawca, zbiegł");
+  });
+
+  it("takes nobody unnamed from a civil letter", () => {
+    const letter: RegisterDocument = { documentId: "doc_civ", label: "pozew", chunks: [{ index: 1, text: "Powód nie odpowiada wobec nieustalonych osób trzecich za szkody w lokalu." }] };
+    expect(updateRegister(null, [letter]).participants).toEqual([]);
+  });
+});
