@@ -52,33 +52,102 @@ export function isLetterMarkup(answer: string): boolean {
   return /^\s*@TYTUL\s*:/mu.test(answer);
 }
 
-/** Text with **bold** spans and generation aliases ([LMPII:D01:PERSON:0001|GEN]) as AST nodes. */
-export function markupInlines(text: string, bold = false): LegalInlineNode[] {
-  const nodes: LegalInlineNode[] = [];
-  const pushText = (value: string, strong: boolean) => {
+export type EmphasisRun = { text: string; bold?: true; italic?: true };
+
+// Markdown emphasis as the model writes it: ***both***, **bold**, __bold__, *italic*, _italic_;
+// a backslash keeps the next mark as text ("\\*"), `code` is plain text. A single "*" or "_"
+// opens only at a word's start and closes at its end ("5 * 3", "art_1", "Data: ______" stay text).
+// A stray "**" with no partner is a formatting mark, never text, and is dropped.
+const EMPHASIS_TOKEN = new RegExp(
+  [
+    String.raw`\\([*_#>\\|\[\]\u0060])`,
+    String.raw`\*\*\*(?=\S)([^*\n]*?\S)\*\*\*`,
+    String.raw`\*\*(?=\S)((?:[^*\n]|\*(?!\*))+?)(?<=\S)\*\*`,
+    String.raw`(?<![\p{L}\p{N}_])__(?=[^\s_])([^_\n]*?[^\s_])__(?![\p{L}\p{N}_])`,
+    String.raw`(?<![\p{L}\p{N}*\\])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?![\p{L}\p{N}*])`,
+    String.raw`(?<![\p{L}\p{N}_\\])_(?=[^\s_])([^_\n]*?[^\s_\\])_(?![\p{L}\p{N}_])`,
+    "`([^`\n]+)`"
+  ].join("|"),
+  "u"
+);
+
+/** Text with Markdown emphasis as runs of plain text with their emphasis (the words unchanged). */
+export function emphasisRuns(text: string, bold = false, italic = false): EmphasisRun[] {
+  const runs: EmphasisRun[] = [];
+  const push = (value: string, strong: boolean, slanted: boolean) => {
     if (!value) return;
-    const last = nodes[nodes.length - 1];
-    if (last?.type === "text" && Boolean(last.bold) === strong) {
+    const last = runs[runs.length - 1];
+    if (last && Boolean(last.bold) === strong && Boolean(last.italic) === slanted) {
       last.text += value;
       return;
     }
-    nodes.push({ type: "text", text: value, ...(strong ? { bold: true as const } : {}) });
+    runs.push({ text: value, ...(strong ? { bold: true as const } : {}), ...(slanted ? { italic: true as const } : {}) });
   };
-  const parts = text.split(/(\*\*[^*\n]+\*\*)/u);
-  for (const part of parts) {
-    const strong = bold || /^\*\*[^*\n]+\*\*$/u.test(part);
-    const body = /^\*\*[^*\n]+\*\*$/u.test(part) ? part.slice(2, -2) : part;
+  const plain = (value: string) => push(value.replace(/\*{2,}/gu, ""), bold, italic);
+  let rest = text;
+  while (rest) {
+    const match = EMPHASIS_TOKEN.exec(rest);
+    if (!match) {
+      plain(rest);
+      break;
+    }
+    plain(rest.slice(0, match.index));
+    const [, escaped, both, strong, strongUnder, slanted, slantedUnder, code] = match;
+    const inner = (value: string, b: boolean, i: boolean) => {
+      for (const run of emphasisRuns(value, b, i)) push(run.text, Boolean(run.bold), Boolean(run.italic));
+    };
+    if (escaped !== undefined) push(escaped, bold, italic);
+    else if (both !== undefined) inner(both, true, true);
+    else if (strong !== undefined) inner(strong, true, italic);
+    else if (strongUnder !== undefined) inner(strongUnder, true, italic);
+    else if (slanted !== undefined) inner(slanted, bold, true);
+    else if (slantedUnder !== undefined) inner(slantedUnder, bold, true);
+    else push(code ?? "", bold, italic);
+    rest = rest.slice(match.index + match[0].length);
+  }
+  return runs;
+}
+
+/** The text without its emphasis marks (a heading: bold by its style). */
+export function withoutEmphasis(text: string): string {
+  return emphasisRuns(text).map((run) => run.text).join("");
+}
+
+/** Text with emphasis (**bold**, *italic*) and generation aliases ([LMPII:D01:PERSON:0001|GEN]) as AST nodes. */
+export function markupInlines(text: string, bold = false): LegalInlineNode[] {
+  const nodes: LegalInlineNode[] = [];
+  const pushText = (value: string, strong: boolean, slanted: boolean) => {
+    if (!value) return;
+    const last = nodes[nodes.length - 1];
+    if (last?.type === "text" && Boolean(last.bold) === strong && Boolean(last.italic) === slanted) {
+      last.text += value;
+      return;
+    }
+    nodes.push({ type: "text", text: value, ...(strong ? { bold: true as const } : {}), ...(slanted ? { italic: true as const } : {}) });
+  };
+  // Aliases are protected from the emphasis reading (their "_" and "|" are not marks).
+  const aliases: Array<{ id: string; grammar: string | undefined }> = [];
+  const masked = text.replace(ALIAS, (_whole, id: string, grammar: string | undefined) => {
+    aliases.push({ id, grammar });
+    return `\u0000${aliases.length - 1}\u0000`;
+  });
+  for (const run of emphasisRuns(masked, bold)) {
+    const strong = Boolean(run.bold);
+    const slanted = Boolean(run.italic);
     let at = 0;
-    for (const match of body.matchAll(ALIAS)) {
-      pushText(body.slice(at, match.index), strong);
+    for (const match of run.text.matchAll(/\u0000(\d+)\u0000/gu)) {
+      pushText(run.text.slice(at, match.index), strong, slanted);
+      const alias = aliases[Number(match[1])]!;
       nodes.push({
         type: "pii_ref",
-        alias: `[${match[1]}]`,
-        ...(match[2] ? { case: match[2] as PersonCase } : {})
+        alias: `[${alias.id}]`,
+        ...(alias.grammar ? { case: alias.grammar as PersonCase } : {}),
+        ...(strong ? { bold: true as const } : {}),
+        ...(slanted ? { italic: true as const } : {})
       });
       at = match.index! + match[0].length;
     }
-    pushText(body.slice(at), strong);
+    pushText(run.text.slice(at), strong, slanted);
   }
   return nodes;
 }
@@ -118,7 +187,7 @@ export function letterMarkupAst(
   // not 1: points run through a whole pleading, also one written in parts).
   // Sub-points ("a)", or "1)" under a point ending with a colon) are level 1 of the same list,
   // a dash under a sub-point ending with a colon level 2: the points' numbering runs on.
-  let list: { ordered: boolean; start: number; items: LegalInlineNode[][]; levels: number[]; top: number; subStyle?: "number" } | null = null;
+  let list: { ordered: boolean; start: number; items: LegalInlineNode[][]; levels: number[]; top: number; indent: number; subStyle?: "number" } | null = null;
   // The list of attachments has its own numbering from 1, one list to the next section: the
   // numbers the text gave it (points 73, 74 continued, a blank line between items) are not kept.
   let attachments = false;
@@ -215,6 +284,29 @@ export function letterMarkupAst(
       if (!attachments) flushList();
       continue;
     }
+    // Markdown the model wrote in the body: a rule ("---", "***") is no text; a quotation ("> ")
+    // is a quote block (indented, italic in the office's style); "## Heading" is a section.
+    if (/^(?:-{3,}|\*{3,}|(?:\*\s+){2,}\*)$/u.test(text)) {
+      flushList();
+      continue;
+    }
+    const quote = /^>\s?(.*)$/u.exec(text);
+    if (quote) {
+      flushList();
+      const quoted = quote[1]!.replace(/^>\s?/u, "").trim();
+      if (quoted) {
+        blocks.push({ type: "quote", content: markupInlines(quoted) });
+        body += 1;
+      }
+      continue;
+    }
+    const heading = /^(#{1,6})\s+(\S.*?)\s*#*$/u.exec(text);
+    if (heading) {
+      flushList();
+      attachments = false;
+      blocks.push({ type: "heading", level: heading[1]!.length <= 2 ? 2 : 3, content: markupInlines(heading[2]!) });
+      continue;
+    }
     // A table: consecutive lines "| a | b |"; a "|---|---|" line under the first row marks it
     // as the header (repeated on each page). Without the markup it was a paragraph of bars.
     if (TABLE_ROW.test(text)) {
@@ -233,17 +325,27 @@ export function letterMarkupAst(
       }
       index = next - 1;
       if (rows.length) {
+        // The AST's limits (300 rows, 30 columns) never cut the text: a longer table continues in
+        // the next table under the same header row, columns past the 30th join the last cell.
         const columns = Math.min(30, Math.max(...rows.map((row) => row.length)));
-        blocks.push({
-          type: "table",
-          ...(header && rows.length > 1 ? { headerRows: 1 } : {}),
-          rows: rows.slice(0, 300).map((row) =>
-            Array.from({ length: columns }, (_, column) => {
-              const value = row[column] ?? "";
-              return { blocks: value ? [{ type: "paragraph" as const, content: markupInlines(value, header && row === rows[0]) }] : [] };
-            })
-          )
-        });
+        const fitted = rows.map((row) => (row.length > columns ? [...row.slice(0, columns - 1), row.slice(columns - 1).join(" | ")] : row));
+        const head = header && fitted.length > 1 ? fitted[0]! : null;
+        const data = head ? fitted.slice(1) : fitted;
+        const cells = (row: string[], bold: boolean) =>
+          Array.from({ length: columns }, (_, column) => {
+            const value = row[column] ?? "";
+            return { blocks: value ? [{ type: "paragraph" as const, content: markupInlines(value, bold) }] : [] };
+          });
+        const size = head ? 299 : 300;
+        for (let from = 0; from < data.length || (from === 0 && head); from += size) {
+          const part = data.slice(from, from + size);
+          blocks.push({
+            type: "table",
+            ...(head && part.length ? { headerRows: 1 } : {}),
+            rows: [...(head ? [cells(head, true)] : []), ...part.map((row) => cells(row, false))]
+          });
+          if (!data.length) break;
+        }
         body += 1;
       }
       continue;
@@ -275,13 +377,24 @@ export function letterMarkupAst(
         continue;
       }
     }
+    // An indented item under a list item is its sub-point (Markdown nesting): a number or a letter
+    // under a numbered point is level 1, a dash level 2; under a bullet any indented item is level 1.
+    const indent = (/^[ \t]*/u.exec(line)![0]).replace(/\t/gu, "    ").length;
+    if (list && !attachments && indent >= list.indent + 2 && (listed || letter)) {
+      const level = list.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
+      if (list.ordered && listed?.[1] && lastLevel === 0) list.subStyle = "number";
+      list.items.push(markupInlines((letter ? letter[2]! : listed![3]!).trim()));
+      list.levels.push(level);
+      body += 1;
+      continue;
+    }
     const item = listed;
     if (item) {
       const ordered = Boolean(item[1]);
       const number: number = attachments ? (list ? list.start + list.items.length : 1) : ordered ? Number.parseInt(item[1]!, 10) : 0;
       // A number out of sequence ("1." after "7.") starts a new list from that number.
       if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.top))) flushList();
-      list ??= { ordered, start: ordered && number >= 1 && number <= 9_999 ? number : 1, items: [], levels: [], top: 0 };
+      list ??= { ordered, start: ordered && number >= 1 && number <= 9_999 ? number : 1, items: [], levels: [], top: 0, indent };
       list.items.push(markupInlines(item[3]!.trim()));
       list.levels.push(0);
       list.top += 1;
@@ -317,7 +430,8 @@ export const LETTER_MARKUP_CONTRACT = [
   "@PODSTAWA: <legal basis under the title, in parentheses> — optional.",
   "@SEKCJA: <I. Section title> — for a letter with sections (numbered with Roman numerals).",
   "@PODSEKCJA: <1. Subsection title> — a subsection under the current section (long pleadings, contracts).",
-  "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\").",
+  "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\"); *text* is italic (a quoted phrase, a Latin term, the title of a publication).",
+  "A quotation of a ruling or a provision on its own line starts with \"> \" (laid out indented); no other Markdown (no #, no ---).",
   "A table: one row per line between bars, \"| Pozycja | Kwota |\", then \"|---|---|\" under a header row; no empty line inside the table.",
   "Sub-points: under a point that ends with a colon write \"a)\", \"b)\" … (or \"1)\", \"2)\"), and under such a sub-point ending with a colon \"- \"; the points' numbers run on after them.",
   "@PODPIS: then the signer's name below it (unknown: leave the line empty).",

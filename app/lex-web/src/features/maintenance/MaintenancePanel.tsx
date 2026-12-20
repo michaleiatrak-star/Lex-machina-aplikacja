@@ -6,6 +6,7 @@ import { ApplicationUpdateControls } from "./ApplicationUpdateControls.js";
 import { useApplicationUpdate } from "./ApplicationUpdateProvider.js";
 import { friendlyError } from "./application-update-messages.js";
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -16,6 +17,9 @@ import {
   getSkillChannelStatus,
   getUpdateStatus,
   isDesktopShell,
+  onAuthRestored,
+  requestSignInAgain,
+  ApiError,
   refreshSkillsFromChannel,
   setSkillAutoUpdate,
   type AuthenticatedUser,
@@ -165,6 +169,22 @@ export function MaintenancePanel({
     desktop
   ]);
 
+  // Sections are built anew (each loads its data again) after signing in again and on
+  // "Sprawdź ponownie": an error of the ended session never stays on the screen.
+  const [sectionsEpoch, setSectionsEpoch] = useState(0);
+  const [sessionEnded, setSessionEnded] = useState(false);
+  const refreshRef = useRef<() => Promise<void>>(async () => undefined);
+  useEffect(
+    () =>
+      onAuthRestored(() => {
+        setSessionEnded(false);
+        setSectionsEpoch((value) => value + 1);
+        void refreshRef.current();
+      }),
+    []
+  );
+  refreshRef.current = () => refresh();
+
   async function refresh(
     selected: SkillChannel = channel
   ): Promise<void> {
@@ -193,6 +213,7 @@ export function MaintenancePanel({
       }
     } catch (problem) {
       setError(friendlyError(problem));
+      setSessionEnded(problem instanceof ApiError && problem.status === 401);
     } finally {
       setBusy(null);
     }
@@ -465,6 +486,7 @@ export function MaintenancePanel({
           ) : null}
         </section>
 
+        <Fragment key={sectionsEpoch}>
         <CoreLawUpdatesSection user={user} />
 
         {user.appRole === "ADMIN" ? <RagLocationSection developer={developer} /> : null}
@@ -478,12 +500,16 @@ export function MaintenancePanel({
         <SkillRoutingSection admin={developer && user.appRole === "ADMIN"} />
 
         {developer ? <AnomalyJournalSection user={user} /> : null}
+        </Fragment>
 
         <Button variant="custom"
           type="button"
           className="maintenance-refresh"
           disabled={Boolean(busy) || updateBusy}
-          onClick={() => void refresh()}
+          onClick={() => {
+            setSectionsEpoch((value) => value + 1);
+            void refresh();
+          }}
         >
           {t("Sprawdź ponownie")}
         </Button>
@@ -497,6 +523,11 @@ export function MaintenancePanel({
           <p className="maintenance-error">
             {error}
           </p>
+        ) : null}
+        {sessionEnded ? (
+          <Button variant="primary" type="button" onClick={() => requestSignInAgain()}>
+            {t("Zaloguj się ponownie")}
+          </Button>
         ) : null}
       </div>
     </Disclosure>

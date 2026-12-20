@@ -8,6 +8,10 @@ function errorCode(error: unknown): string {
 export function friendlyError(error: unknown): string {
   const code = errorCode(error);
 
+  if (/^(?:AUTHENTICATION_REQUIRED|SESSION_(?:IDLE_EXPIRED|OVERALL_EXPIRED|REVOKED))$/u.test(code)) {
+    return t("Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.");
+  }
+
   if (code.includes("DOCUMENT_COMPONENTS_IN_PROGRESS")) {
     return t("Poczekaj, aż narzędzia do dokumentów zakończą pracę. Gdy aktualizacja będzie gotowa, wybierz „Uruchom ponownie i zaktualizuj”.");
   }

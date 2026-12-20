@@ -19,7 +19,7 @@ import type {
   DocumentGenerationValidationContext
 } from "./document-generation-validation.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
-import { draftToLetterMarkup, isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError } from "./letter-markup.js";
+import { draftToLetterMarkup, emphasisRuns, isLetterMarkup, LETTER_MARKUP_CONTRACT, letterMarkupAst, LetterMarkupError, withoutEmphasis } from "./letter-markup.js";
 import { splitSourceText, wordCoverage } from "./long-document.js";
 import { ExportGateBlockedError } from "./document-authoring-service.js";
 import { verificationOnlyBlock } from "./document-generation-validation.js";
@@ -322,7 +322,7 @@ function generationInstruction(
         "The object MUST contain a non-empty \"blocks\" array with the full text of the document. Never output routing keys (legal, primarySkill, domainSkills, executionSkills, workflowExecutionSkill).",
         "If the user refers to text from earlier in the conversation (e.g. \"wygeneruj to\"), put that text into the blocks.",
         "Allowed block types: heading(level 1-3), paragraph, quote, list, table, signature, page_break.",
-        "Allowed inline types: text, pii_ref, xref.",
+        "Allowed inline types: text, pii_ref, xref. A text or pii_ref node may carry \"bold\": true or \"italic\": true (emphasis only; never Markdown marks such as ** or * inside the text).",
         "Generate the actual finished legal document, not a chat answer about the document.",
         "Do not add meta-sections such as DANE DO UZUPEŁNIENIA, UWAGI PRAKTYCZNE, CO DALEJ, HYBRID-VALIDATION, disclaimers, routing notes or explanations outside the document itself.",
         "Use a professional Polish legal-office layout: concise title, date/party/address blocks where appropriate, clear subject or heading, logically separated body paragraphs, numbered or bulleted demands only when useful, and a signature block.",
@@ -474,8 +474,8 @@ function blockedSessionDiagnostic(
 // table or list inside one paragraph, its own numbers in a numbered list, blank lines, a code
 // fence, a literal "\n". The file renders text as written, so "**Powód:**", "## Uzasadnienie"
 // and "1. 1. zasądzenie" reached the DOCX/ODT. The structure is rebuilt here, before validation.
-// A run of underscores is a blank to fill in ("Data: __________"), not emphasis.
-const EMPHASIS = /(?<!\*)\*\*(?=[^\s*])([\s\S]*?[^\s*])\*\*(?!\*)|(?<!_)__(?=[^\s_])([\s\S]*?[^\s_])__(?!_)|`([^`\n]+)`/gu;
+// Emphasis (**bold**, *italic*) becomes the text node's bold/italic (emphasisRuns); a run of
+// underscores is a blank to fill in ("Data: __________"), not emphasis.
 const HEADING_LINE = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/u;
 const FENCE_LINE = /^\s*```[\w-]*\s*$/u;
 // Decimal numbers only: a lettered enumeration ("a) ... b) ...") is cited as "lit. a" and keeps its letters.
@@ -492,7 +492,6 @@ function cleanText(text: string): string {
   return text
     .replace(CASE_FILE_MARKER, "")
     .replace(/\\n/gu, "\n")
-    .replace(EMPHASIS, (_match, bold, underline, code) => bold ?? underline ?? code)
     .split("\n")
     .filter((line) => !FENCE_LINE.test(line))
     .join("\n");
@@ -500,17 +499,31 @@ function cleanText(text: string): string {
 
 function cleanInlines(content: unknown): unknown {
   if (!Array.isArray(content)) return content;
-  return content.map((node) =>
-    isRecord(node) && node.type === "text" && typeof node.text === "string" ? { ...node, text: cleanText(node.text) } : node
-  );
+  return content.flatMap((node) => {
+    if (!(isRecord(node) && node.type === "text" && typeof node.text === "string")) return [node];
+    const { bold, italic, ...rest } = node;
+    const runs = emphasisRuns(cleanText(node.text), bold === true, italic === true);
+    return runs.length ? runs.map((run) => ({ ...rest, ...run })) : [{ ...rest, text: "" }];
+  });
 }
 
+// Text nodes as one string, their emphasis written back as marks (the structure is rebuilt from
+// the string and textNode reads the marks again).
+const emphasised = (node: { text: string; bold?: unknown; italic?: unknown }): string => {
+  const mark = node.bold === true ? (node.italic === true ? "***" : "**") : node.italic === true ? "*" : "";
+  if (!mark) return node.text;
+  const [, lead, core, tail] = /^(\s*)([\s\S]*?)(\s*)$/u.exec(node.text)!;
+  return core ? `${lead}${mark}${core}${mark}${tail}` : node.text;
+};
 const onlyText = (content: unknown): string | null =>
   Array.isArray(content) && content.every((node) => isRecord(node) && node.type === "text" && typeof node.text === "string")
-    ? content.map((node) => (node as { text: string }).text).join("")
+    ? content.map((node) => emphasised(node as { text: string })).join("")
     : null;
 
-const textNode = (text: string) => [{ type: "text", text }];
+const textNode = (text: string) => {
+  const runs = emphasisRuns(text).map((run) => ({ type: "text", ...run }));
+  return runs.length ? runs : [{ type: "text", text: "" }];
+};
 const blank = (content: unknown) => (onlyText(content) ?? "x").trim() === "";
 
 // One paragraph of plain text split by its own structure: blank lines, a heading line, a
@@ -570,7 +583,7 @@ function cleanBlock(block: unknown): unknown[] {
     const content = cleanInlines(block.content);
     const text = onlyText(content);
     if (block.type === "heading" && text !== null) {
-      const plain = text.replace(/^\s*#{1,6}\s+/u, "").replace(/\s+/gu, " ").trim();
+      const plain = withoutEmphasis(text.replace(/^\s*#{1,6}\s+/u, "")).replace(/\s+/gu, " ").trim();
       return plain ? [{ ...block, content: textNode(plain) }] : [];
     }
     return blank(content) ? [] : [{ ...block, content }];

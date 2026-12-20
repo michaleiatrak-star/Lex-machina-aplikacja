@@ -2931,9 +2931,13 @@
  "W SearXNG odpowiedziały: {engines}": "In SearXNG antworteten: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Keine Suchmaschine in SearXNG lieferte Ergebnisse",
  "odmówiły: {engines}": "abgelehnt: {engines}",
-  "Resetuj źródło": "Quelle zurücksetzen",
-  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Entfernt die heruntergeladenen Dokumente und den Aufbaustand dieser Quelle; der Aufbau beginnt von vorn",
-  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Quelle „{name}“ zurücksetzen? Dadurch werden {count} heruntergeladene Dokumente und der Aufbaustand entfernt; der Aufbau beginnt von vorn.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Die Quelle „{name}“ lädt gerade einen Stapel Dokumente: Der Aufbau wurde angehalten. Versuchen Sie das Zurücksetzen gleich noch einmal.",
-  "Dodaj zdarzenie w dniu {value}": "Ereignis am {value} hinzufügen"
+ "Resetuj źródło": "Quelle zurücksetzen",
+ "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Entfernt die heruntergeladenen Dokumente und den Aufbaustand dieser Quelle; der Aufbau beginnt von vorn",
+ "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Quelle „{name}“ zurücksetzen? Dadurch werden {count} heruntergeladene Dokumente und der Aufbaustand entfernt; der Aufbau beginnt von vorn.",
+ "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Die Quelle „{name}“ lädt gerade einen Stapel Dokumente: Der Aufbau wurde angehalten. Versuchen Sie das Zurücksetzen gleich noch einmal.",
+ "Dodaj zdarzenie w dniu {value}": "Ereignis am {value} hinzufügen",
+ "Zapisz klucz i połącz": "Schlüssel speichern und verbinden",
+ "Połącz na czas sesji": "Für diese Sitzung verbinden",
+ "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Die Sitzung ist abgelaufen oder der Anwendungsdienst wurde neu gestartet. Melden Sie sich erneut an: Die Daten werden neu geladen.",
+ "Zaloguj się ponownie": "Erneut anmelden"
 }

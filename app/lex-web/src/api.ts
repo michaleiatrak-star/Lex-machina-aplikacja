@@ -1416,6 +1416,27 @@ let inMemorySessionToken: string | null = null;
 let authenticationFailureHandler:
   (() => void) | null = null;
 
+// Signed in again after a lock or an expired session: the application kept mounted behind the
+// lock screen reloads what failed meanwhile with AUTHENTICATION_REQUIRED (user 2026-12-20: the
+// settings stayed full of that code after unlocking, "Sprawdź ponownie" did not clear it).
+const AUTH_RESTORED_EVENT = "lex:auth-restored";
+
+export function notifyAuthRestored(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_RESTORED_EVENT));
+}
+
+/** Back to the sign-in (lock) screen at the user's request: an ended session shown in a view. */
+export function requestSignInAgain(): void {
+  clearAuthSession();
+  authenticationFailureHandler?.();
+}
+
+export function onAuthRestored(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  window.addEventListener(AUTH_RESTORED_EVENT, listener);
+  return () => window.removeEventListener(AUTH_RESTORED_EVENT, listener);
+}
+
 export function setAuthenticationFailureHandler(
   handler: (() => void) | null
 ): void {

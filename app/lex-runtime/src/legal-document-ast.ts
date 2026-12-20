@@ -29,14 +29,18 @@ export type LegalInlineNode =
   | {
       type: "text";
       text: string;
-      // Emphasis only (a party's name, a label such as "Dotyczy:"); the text is unchanged.
+      // Emphasis only (a party's name, a label such as "Dotyczy:", a title of an act); the text is unchanged.
       bold?: true;
+      italic?: true;
     }
   | {
       type: "pii_ref";
       alias: string;
       // Person references: grammatical case of this occurrence.
       case?: PersonCase;
+      // The emphasis of the text around it (a party's name in bold keeps it once resolved).
+      bold?: true;
+      italic?: true;
     }
   | {
       type: "xref";
@@ -206,7 +210,8 @@ function parseInline(
         100_000,
         "AST_TEXT_INVALID"
       ),
-      ...(record.bold === true ? { bold: true as const } : {})
+      ...(record.bold === true ? { bold: true as const } : {}),
+      ...(record.italic === true ? { italic: true as const } : {})
     };
   }
   if (
@@ -242,7 +247,9 @@ function parseInline(
       alias,
       ...(record.case !== undefined
         ? { case: record.case as PersonCase }
-        : {})
+        : {}),
+      ...(record.bold === true ? { bold: true as const } : {}),
+      ...(record.italic === true ? { italic: true as const } : {})
     };
   }
   if (

@@ -1352,8 +1352,8 @@ export default function ChatApp({
                       onClick={() => void saveApiKey()}
                     >
                       {isDesktopShell()
-                        ? t("Zapisz w systemie")
-                        : t("Użyj w sesji")}
+                        ? t("Zapisz klucz i połącz")
+                        : t("Połącz na czas sesji")}
                     </Button>
                     <Button
                       type="button"

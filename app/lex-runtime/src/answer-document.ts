@@ -232,7 +232,15 @@ const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/u;
  */
 export function answerReportMarkup(answer: string): string | null {
   const body = answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "";
-  const lines = body.split("\n").map(plainLine);
+  // A quotation stays a quotation ("> ") and an indented item a sub-point in the file
+  // (audit 2026-12-20: both reached the file as plain paragraphs).
+  const lines = body.split("\n").map((raw) => {
+    const line = plainLine(raw);
+    const indent = (/^[ \t]*/u.exec(raw)![0]).replace(/\t/gu, "    ").length;
+    if (/^\s{0,3}>/u.test(raw) && line.text && !line.heading) line.text = `> ${line.text}`;
+    else if (indent >= 2 && LIST_ITEM.test(line.text)) line.text = `${" ".repeat(indent)}${line.text}`;
+    return line;
+  });
   const metaAt = lines.findIndex((line, index) => index > 0 && line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")));
   const blocks = blocksOf(lines.slice(0, metaAt < 0 ? lines.length : metaAt));
   const first = blocks[0];
@@ -249,9 +257,16 @@ export function answerReportMarkup(answer: string): string | null {
       continue;
     }
     for (const line of block.lines) {
-      if (TABLE_RULE.test(line)) continue;
-      const row = /^\|(.*)\|$/u.exec(line);
-      const text = row ? row[1]!.split("|").map((cell) => cell.trim()).filter(Boolean).join(" — ") : line.replace(/^[*•–]\s+/u, "- ");
+      // A Markdown table stays a table (the markup's "| a | b |" rows and "|---|" rule).
+      if (TABLE_RULE.test(line)) {
+        if (line.includes("|")) out.push(`|${"---|".repeat(Math.max(1, line.replace(/^\||\|$/gu, "").split("|").length))}`);
+        continue;
+      }
+      if (/^\|.*\|$/u.test(line)) {
+        out.push(line);
+        continue;
+      }
+      const text = line.replace(/^(\s*)[*•–]\s+/u, "$1- ");
       // A heading inside a block ("**Kwalifikacja:**" alone on its line) opens a section.
       const label = /^(\*\*|__)([^*_\n]{2,60}?):?\1:?$/u.exec(text);
       out.push(label ? `\n@SEKCJA: ${label[2]!.trim()}\n` : text);

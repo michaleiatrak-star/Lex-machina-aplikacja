@@ -2931,9 +2931,13 @@
  "W SearXNG odpowiedziały: {engines}": "Ont répondu dans SearXNG : {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Aucun moteur de SearXNG n’a donné de résultats",
  "odmówiły: {engines}": "ont refusé : {engines}",
-  "Resetuj źródło": "Réinitialiser la source",
-  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Supprime les documents téléchargés et la position de construction de cette source ; la construction reprend depuis le début",
-  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Réinitialiser la source « {name} » ? Cela supprime {count} documents téléchargés et la position de construction ; la construction reprendra depuis le début.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La source « {name} » télécharge en ce moment un lot de documents : la construction a été arrêtée. Réessayez de la réinitialiser dans un instant.",
-  "Dodaj zdarzenie w dniu {value}": "Ajouter un événement le {value}"
+ "Resetuj źródło": "Réinitialiser la source",
+ "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Supprime les documents téléchargés et la position de construction de cette source ; la construction reprend depuis le début",
+ "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Réinitialiser la source « {name} » ? Cela supprime {count} documents téléchargés et la position de construction ; la construction reprendra depuis le début.",
+ "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "La source « {name} » télécharge en ce moment un lot de documents : la construction a été arrêtée. Réessayez de la réinitialiser dans un instant.",
+ "Dodaj zdarzenie w dniu {value}": "Ajouter un événement le {value}",
+ "Zapisz klucz i połącz": "Enregistrer la clé et connecter",
+ "Połącz na czas sesji": "Connecter pour cette session",
+ "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "La session a expiré ou le service de l'application a redémarré. Reconnectez-vous : les données seront rechargées.",
+ "Zaloguj się ponownie": "Se reconnecter"
 }

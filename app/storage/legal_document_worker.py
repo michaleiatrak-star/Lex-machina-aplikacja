@@ -81,8 +81,8 @@ DOCX_STYLES = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 DOCX_FOOTER_SHELL = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:ftr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">%s</w:ftr>"""
 
-DOCX_SETTINGS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/></w:settings>"""
-DOCX_FONT = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:font w:name="Arial"/></w:fonts>"""
+DOCX_SETTINGS = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/><w:defaultTabStop w:val="708"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"""
+DOCX_FONT = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:font w:name="Arial"/><w:font w:name="Times New Roman"/><w:font w:name="Symbol"/></w:fonts>"""
 DOCX_NUMBERING = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"""
 
 # Lists as Word lists (w:numPr), not typed numbers: a point inserted or removed in Word renumbers
@@ -225,21 +225,37 @@ def inline_text(nodes):
     return "".join(parts)
 
 def docx_text_run(text, rpr=""):
-    xml_space = ' xml:space="preserve"' if text[:1].isspace() or text[-1:].isspace() else ""
-    return "<w:r>%s<w:t%s>%s</w:t></w:r>" % (rpr, xml_space, escape(text))
+    # A tab in the text is a tab in the document (a literal tab in w:t is shown as a space).
+    parts = []
+    for index, piece in enumerate(text.split("\t")):
+        if index:
+            parts.append("<w:tab/>")
+        if piece:
+            xml_space = ' xml:space="preserve"' if piece[:1].isspace() or piece[-1:].isspace() else ""
+            parts.append("<w:t%s>%s</w:t>" % (xml_space, escape(piece)))
+    return "<w:r>%s%s</w:r>" % (rpr, "".join(parts) or "<w:t></w:t>")
+
+RPR_LEAD_RE = re.compile(r"^<w:rPr>((?:<w:rStyle [^>]*/>)?(?:<w:rFonts [^>]*/>)?)")
+
+def with_emphasis(rpr, bold=False, italic=False):
+    """The run properties with bold and italic added, in the schema's order (rStyle, rFonts, b,
+    i, then the rest): a party's name, a label such as "Dotyczy:", a quoted phrase."""
+    marks = ("<w:b/>" if bold and "<w:b/>" not in rpr else "") + ("<w:i/>" if italic and "<w:i/>" not in rpr else "")
+    if not marks:
+        return rpr
+    if not rpr:
+        return "<w:rPr>%s</w:rPr>" % marks
+    return RPR_LEAD_RE.sub(lambda m: "<w:rPr>" + m.group(1) + marks, rpr, count=1)
 
 def with_bold(rpr):
-    """The run properties with bold added (a party's name, a label such as "Dotyczy:")."""
-    if not rpr:
-        return "<w:rPr><w:b/></w:rPr>"
-    return rpr.replace("<w:rPr>", "<w:rPr><w:b/>", 1)
+    return with_emphasis(rpr, bold=True)
 
 def docx_runs(nodes, rpr=""):
     runs = []
     for node in nodes or []:
         t = node.get("type")
         text = node.get("text", "") if t == "text" else pii_ref_text(node) if t == "pii_ref" else node.get("label", "")
-        node_rpr = with_bold(rpr) if t == "text" and node.get("bold") is True else rpr
+        node_rpr = with_emphasis(rpr, node.get("bold") is True, node.get("italic") is True) if t in ("text", "pii_ref") else rpr
         # A line break inside a text node (court address, parties) is a line break in the
         # document, not a space; each line is its own w:t (text extraction joins them with "\n").
         lines = text.split("\n")
@@ -355,9 +371,11 @@ DOCX_ALIGN = {
     "cell_right": '<w:spacing w:after="0"/><w:jc w:val="right"/>'
 }
 
-def docx_block(block, align=None, profile=None, lists=None):
+def docx_block(block, align=None, profile=None, lists=None, width=None):
     t = block.get("type")
-    extra = DOCX_ALIGN.get(align, "")
+    width = width or DOCX_TEXT_WIDTH
+    # The right half of the page within this document's margins.
+    extra = '<w:ind w:left="%d"/><w:jc w:val="left"/>' % (width // 2) if align == "half" else DOCX_ALIGN.get(align, "")
     if t == "heading":
         level = int(block.get("level", 1))
         # The title of a letter: centred, in capitals (formatting, the text is unchanged).
@@ -402,7 +420,7 @@ def docx_block(block, align=None, profile=None, lists=None):
         source_rows = block.get("rows") or []
         columns = max([len(row) for row in source_rows] or [1]) or 1
         header_rows = block.get("headerRows") if isinstance(block.get("headerRows"), int) and 0 < block.get("headerRows") < len(source_rows) else 0
-        widths = table_widths(source_rows, columns, DOCX_TEXT_WIDTH)
+        widths = table_widths(source_rows, columns, width)
         rows = []
         for row_index, row in enumerate(source_rows):
             head = row_index < header_rows
@@ -421,9 +439,10 @@ def docx_block(block, align=None, profile=None, lists=None):
             trpr = "<w:cantSplit/><w:tblHeader/>" if head else "<w:cantSplit/>"
             rows.append("<w:tr><w:trPr>%s</w:trPr>%s</w:tr>" % (trpr, "".join(cells)))
         grid = "".join('<w:gridCol w:w="%d"/>' % width for width in widths)
-        return ('<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/><w:tblLayout w:type="fixed"/>'
+        # CT_TblPr order: tblW, tblBorders, tblLayout, tblCellMar (Word repairs a file out of order).
+        return ('<w:tbl><w:tblPr><w:tblW w:w="%d" w:type="dxa"/>'
                 '<w:tblBorders><w:top w:val="single" w:sz="4"/><w:left w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/><w:insideV w:val="single" w:sz="4"/></w:tblBorders>'
-                '<w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>'
+                '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>'
                 '<w:tblGrid>%s</w:tblGrid>%s</w:tbl><w:p/>') % (sum(widths), grid, "".join(rows))
     raise ValueError("AST_BLOCK_TYPE_UNSUPPORTED")
 
@@ -504,7 +523,7 @@ FIELD_ALIASES = {
 }
 POLISH_MONTHS = ["stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia",
                  "września", "października", "listopada", "grudnia"]
-SIGNATURE_RE = re.compile(r"Sygn(?:atura)?\.?\s*(?:akt)?\s*:?\s*([IVXLC]{1,6}\s+[A-Za-zĆŁŚŻŹ]{1,8}(?:\s+[A-Za-z]{1,4})?\s+\d{1,6}/\d{2,4})", re.UNICODE)
+SIGNATURE_RE = re.compile(r"Sygn(?:atura)?\.?\s*(?:akt)?\s*:?\s*([IVXLC]{1,6}\s+[A-Za-zĆŁŚŻŹćłśżź]{1,8}(?:\s+[A-Za-z]{1,4})?\s+\d{1,6}/\d{2,4})", re.UNICODE | re.IGNORECASE)
 T_RE = re.compile(r"(<w:t(?:\s[^>]*)?>)(.*?)(</w:t>)", re.S)
 P_RE = re.compile(r"<w:p[\s>].*?</w:p>", re.S)
 
@@ -859,7 +878,7 @@ def sender_header(ast, extra):
     signature = ((extra or {}).get("caseSignature") or "").strip()
     whole = "\n".join(safe_inline_text(block.get("content")) for block in (ast.get("blocks") or []) if block.get("content"))
     if signature and not SIGNATURE_RE.search(whole):
-        lines.append('<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">Sygn. akt %s</w:t></w:r></w:p>' % xml_text(signature[:60]))
+        lines.append('<w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t xml:space="preserve">Sygn. akt %s</w:t></w:r></w:p>' % xml_text(signature[:60]))
     # A rule under the letterhead.
     lines[-1] = lines[-1].replace("<w:pPr>", '<w:pPr><w:pBdr><w:bottom w:val="single" w:sz="4" w:space="4" w:color="808080"/></w:pBdr>', 1)
     xml = ('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" '
@@ -890,7 +909,15 @@ def render_docx(ast, letterhead=None, sender_extra=None):
                 skip.add(index)
         body.extend(letterhead["before"])
     lists = []
-    body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
+    # Tables and the addressee's half of the page by this document's text width (the office
+    # profile's margins, the firm template's page), not by a fixed A4 with 2.5 cm margins.
+    if letterhead:
+        _t, margin_right, _b, margin_left, _h, _f = letterhead["margins"]
+        text_width = max(2000, letterhead["page"][0] - margin_left - margin_right)
+    else:
+        _t, margin_right, _b, margin_left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))
+        text_width = 11906 - margin_left - margin_right
+    body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
     if letterhead and letterhead.get("body"):
         body.extend(letterhead["after"])
     top, right, bottom, left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))
@@ -941,7 +968,7 @@ def render_docx(ast, letterhead=None, sender_extra=None):
         extra_parts = [("word/header1.xml", header_xml)]
         if first_page_only:
             signature = ((sender_extra or {}).get("caseSignature") or "").strip()
-            next_header = ('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:jc w:val="right"/><w:spacing w:after="0"/></w:pPr>%s</w:p></w:hdr>'
+            next_header = ('<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:pPr><w:spacing w:after="0"/><w:jc w:val="right"/></w:pPr>%s</w:p></w:hdr>'
                            % ('<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t xml:space="preserve">Sygn. akt %s</w:t></w:r>' % xml_text(signature[:60]) if signature else ""))
             extra_parts.append(("word/header2.xml", next_header))
             content_types = content_types.replace("</Types>", '<Override PartName="/word/header2.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>', 1)
@@ -972,20 +999,28 @@ def render_docx(ast, letterhead=None, sender_extra=None):
     ]
     return zip_bytes([(n, d.encode("utf-8") if isinstance(d, str) else d) for n, d in entries])
 
+ODT_EMPHASIS = {(True, False): "T_bold", (False, True): "T_italic", (True, True): "T_bold_italic"}
+
 def odt_inline(nodes):
     # Lines of a text node with a line break each go into a span: deanonymization replaces
     # aliases in p/h/span text, and a tail after <text:line-break/> would be left as is.
-    if any(node.get("type") == "text" and node.get("bold") is True for node in nodes or []):
+    # Emphasis (bold, italic) on text and on a person's reference, as in the DOCX.
+    if any(node.get("type") in ("text", "pii_ref") and (node.get("bold") is True or node.get("italic") is True) for node in nodes or []):
         parts = []
         for node in nodes or []:
-            style = ' text:style-name="T_bold"' if node.get("type") == "text" and node.get("bold") is True else ""
+            name = ODT_EMPHASIS.get((node.get("bold") is True, node.get("italic") is True)) if node.get("type") in ("text", "pii_ref") else None
+            style = ' text:style-name="%s"' % name if name else ""
             lines = inline_text([node]).split("\n")
-            parts.append("<text:line-break/>".join("<text:span%s>%s</text:span>" % (style, escape(line)) for line in lines))
+            parts.append("<text:line-break/>".join("<text:span%s>%s</text:span>" % (style, odt_text(line)) for line in lines))
         return "".join(parts)
     lines = inline_text(nodes).split("\n")
     if len(lines) == 1:
-        return escape(lines[0])
-    return "<text:line-break/>".join("<text:span>%s</text:span>" % escape(line) for line in lines)
+        return odt_text(lines[0])
+    return "<text:line-break/>".join("<text:span>%s</text:span>" % odt_text(line) for line in lines)
+
+def odt_text(text):
+    """Escaped text with its tabs as text:tab (a literal tab is a space in ODF)."""
+    return "<text:tab/>".join(escape(piece) for piece in text.split("\t"))
 
 ODT_ALIGN = {"right": "P_right", "half": "P_half", "center": "P_center", "left": "P_left", "justify": None,
              "place_date": "P_right", "party": "P_left", "addressee": "P_addressee"}
@@ -1052,7 +1087,7 @@ def render_odt(ast):
     layout = block_layout(ast)
     body.extend(odt_block(block, layout.get(index)) for index, block in enumerate(ast.get("blocks") or []))
     content = """<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % "".join(body)
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:automatic-styles><style:style style:name="Table" style:family="table"><style:table-properties style:width="16cm" table:align="margins"/></style:style><style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0.1cm" fo:border="0.5pt solid #000000"/></style:style><style:style style:name="P_right" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="end"/></style:style><style:style style:name="P_half" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="8cm" fo:text-align="start"/></style:style><style:style style:name="P_left" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="start"/></style:style><style:style style:name="P_center" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H1_center" style:family="paragraph" style:parent-style-name="Heading_20_1"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:text-transform="uppercase"/></style:style><style:style style:name="H2_center" style:family="paragraph" style:parent-style-name="Heading_20_2"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="H3_center" style:family="paragraph" style:parent-style-name="Heading_20_3"><style:paragraph-properties fo:text-align="center"/></style:style><style:style style:name="P_addressee" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="9cm" fo:text-align="start" fo:margin-bottom="0.42cm"/></style:style><style:style style:name="T_bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="T_italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="T_bold_italic" style:family="text"><style:text-properties fo:font-weight="bold" fo:font-style="italic"/></style:style></office:automatic-styles><office:body><office:text>%s</office:text></office:body></office:document-content>""" % "".join(body)
     entries = [
         ("mimetype", ODT_MIMETYPE),
         ("content.xml", content.encode("utf-8")),
@@ -1272,13 +1307,41 @@ def extract_style_profile(fmt, data):
         "safe": True
     }
 
+DOCX_TEXT_PART_RE = re.compile(r"^word/(?:document|header\d+|footer\d+|footnotes|endnotes)\.xml$")
+
 def deanonymize_docx(data, replacements):
+    """Aliases replaced in the w:t text of the document, its headers and footers. The XML is
+    edited in place (an ElementTree round trip renamed the namespaces to ns0 and could leave a
+    replaced value with edge spaces without xml:space)."""
     names, entries, _ = validate_docx(data)
-    doc_name = "word/document.xml"
-    root = ET.fromstring(entries[doc_name])
-    tags = {"{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"}
-    replaced = replace_text_nodes(root, tags, replacements)
-    entries[doc_name] = ET.tostring(root, encoding="utf-8", xml_declaration=True)
+    replaced = 0
+    for name in names:
+        if not DOCX_TEXT_PART_RE.match(name):
+            continue
+        xml = entries[name].decode("utf-8")
+        def run_text(match):
+            nonlocal replaced
+            start, text, end = match.group(1), unescape_xml(match.group(2)), match.group(3)
+            original = strip_verification_markers(text)
+            def repl(alias_match):
+                nonlocal replaced
+                alias = alias_match.group(0)
+                if alias not in replacements and "|" in alias:
+                    base = alias.split("|", 1)[0] + "]"
+                    if base in replacements:
+                        replaced += 1
+                        return replacements[base]
+                if alias not in replacements:
+                    raise ValueError("DOCUMENT_ALIAS_UNKNOWN")
+                replaced += 1
+                return replacements[alias]
+            value = ALIAS_RE.sub(repl, original)
+            if value == text:
+                return match.group(0)
+            if (value[:1].isspace() or value[-1:].isspace()) and "xml:space" not in start:
+                start = start[:-1] + ' xml:space="preserve">'
+            return start + escape(value) + end
+        entries[name] = T_RE.sub(run_text, xml).encode("utf-8")
     result = zip_bytes([(name, entries[name]) for name in names])
     _, _, text = validate_docx(result)
     if ALIAS_RE.search(text):

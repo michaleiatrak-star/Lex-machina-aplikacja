@@ -41,6 +41,7 @@ import {
   isDesktopShell,
   reportUserActivity,
   setAuthenticationFailureHandler,
+  notifyAuthRestored,
   type AuthMeResponse,
   type ServerModeStatus,
   desktopRuntimeStatus,
@@ -870,6 +871,8 @@ export default function AuthenticatedApp() {
             setAuth(value);
             setLastUser(value.user);
             setNow(Date.now());
+            // The kept application reloads what failed while the session was over.
+            window.setTimeout(notifyAuthRestored, 0);
             const passwordSetupPending =
               value.user
                 .passwordSetupPending ===

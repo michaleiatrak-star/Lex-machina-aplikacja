@@ -95,3 +95,28 @@ describe("application update messages", () => {
     expect(applicationUpdateError("RAW_NATIVE_UPDATE_ERROR")).not.toContain("RAW_NATIVE_UPDATE_ERROR");
   });
 });
+
+describe("koniec sesji w ustawieniach (2026-12-20)", () => {
+  it("AUTHENTICATION_REQUIRED i wygaśnięcie sesji to komunikat o ponownym logowaniu, nie kod", () => {
+    for (const code of ["AUTHENTICATION_REQUIRED", "SESSION_IDLE_EXPIRED", "SESSION_OVERALL_EXPIRED", "SESSION_REVOKED"]) {
+      const text = friendlyError(new ApiError(code, 401));
+      expect(text).not.toContain(code);
+      expect(text).toContain("Zaloguj się ponownie");
+    }
+  });
+
+  it("ponowne zalogowanie powiadamia zachowaną aplikację, by wczytała dane od nowa", async () => {
+    const { notifyAuthRestored, onAuthRestored } = await import("../../api.js");
+    const had = "window" in globalThis;
+    if (!had) (globalThis as { window?: unknown }).window = new EventTarget();
+    let calls = 0;
+    const stop = onAuthRestored(() => {
+      calls += 1;
+    });
+    notifyAuthRestored();
+    stop();
+    notifyAuthRestored();
+    if (!had) delete (globalThis as { window?: unknown }).window;
+    expect(calls).toBe(1);
+  });
+});

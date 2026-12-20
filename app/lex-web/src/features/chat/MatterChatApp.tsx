@@ -8990,7 +8990,7 @@ ${task}` : task, targetCaseId);
                       disabled={providerKeyBusy || !providerApiKey.trim()}
                       onClick={() => void saveApiKey()}
                     >
-                      {isDesktopShell() ? t("Zapisz w systemie") : t("Użyj w sesji")}
+                      {isDesktopShell() ? t("Zapisz klucz i połącz") : t("Połącz na czas sesji")}
                     </Button>
                     <Button
                       type="button"

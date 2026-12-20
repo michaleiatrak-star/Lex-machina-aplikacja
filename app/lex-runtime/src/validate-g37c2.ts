@@ -114,7 +114,7 @@ const checks = {
       '"OS_KEYRING"'
     ) &&
     normalizedWebApp.includes(
-      'isDesktopShell() ? t("Zapisz w systemie") : t("Użyj w sesji")'
+      'isDesktopShell() ? t("Zapisz klucz i połącz") : t("Połącz na czas sesji")'
     ) &&
     normalizedWebApp.includes(
       'isDesktopShell() ? "OS_KEYRING" : "PROCESS_MEMORY"'

@@ -2931,9 +2931,13 @@
  "W SearXNG odpowiedziały: {engines}": "Svarade i SearXNG: {engines}",
  "W SearXNG żadna wyszukiwarka nie dała wyników": "Ingen sökmotor i SearXNG gav resultat",
  "odmówiły: {engines}": "avvisade: {engines}",
-  "Resetuj źródło": "Återställ källa",
-  "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Tar bort de nedladdade dokumenten och byggpositionen för denna källa; bygget börjar från början",
-  "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Återställa källan ”{name}”? Detta tar bort {count} nedladdade dokument och byggpositionen; bygget börjar från början.",
-  "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Källan ”{name}” laddar just nu ned en omgång dokument: bygget har stoppats. Försök återställa den igen om en stund.",
-  "Dodaj zdarzenie w dniu {value}": "Lägg till en händelse den {value}"
+ "Resetuj źródło": "Återställ källa",
+ "Usuwa pobrane dokumenty i miejsce budowy tego źródła; budowa zaczyna się od początku": "Tar bort de nedladdade dokumenten och byggpositionen för denna källa; bygget börjar från början",
+ "Zresetować źródło „{name}”? Usunie to {count} pobranych dokumentów i miejsce budowy; budowa zacznie się od początku.": "Återställa källan ”{name}”? Detta tar bort {count} nedladdade dokument och byggpositionen; bygget börjar från början.",
+ "Źródło „{name}” właśnie pobiera partię dokumentów: budowa została zatrzymana. Spróbuj zresetować je ponownie za chwilę.": "Källan ”{name}” laddar just nu ned en omgång dokument: bygget har stoppats. Försök återställa den igen om en stund.",
+ "Dodaj zdarzenie w dniu {value}": "Lägg till en händelse den {value}",
+ "Zapisz klucz i połącz": "Spara nyckeln och anslut",
+ "Połącz na czas sesji": "Anslut för den här sessionen",
+ "Sesja wygasła albo usługa aplikacji została uruchomiona ponownie. Zaloguj się ponownie: dane zostaną wczytane od nowa.": "Sessionen har gått ut eller programtjänsten har startats om. Logga in igen: data läses in på nytt.",
+ "Zaloguj się ponownie": "Logga in igen"
 }

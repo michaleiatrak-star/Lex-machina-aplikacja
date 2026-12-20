@@ -454,10 +454,15 @@ describe("czat w tekście AST (Markdown) przebudowany przed walidacją", () => {
   const blocks = (text: string) => (cleanAstMarkup(para(text)) as { blocks: unknown[] }).blocks;
 
   it("zdejmuje wyróżnienia i nagłówki Markdown, zostawia pola do wypełnienia", () => {
-    expect(blocks("**Powód:** Jan Kowalski")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Powód: Jan Kowalski" }] }]);
+    // Emphasis becomes the node's bold/italic (2026-12-20), the marks never reach the file.
+    expect(blocks("**Powód:** Jan Kowalski")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Powód:", bold: true }, { type: "text", text: " Jan Kowalski" }] }]);
+    expect(blocks("art. 5 *in fine* oraz ***uwaga*** i \\*gwiazdka")).toEqual([{ type: "paragraph", content: [
+      { type: "text", text: "art. 5 " }, { type: "text", text: "in fine", italic: true }, { type: "text", text: " oraz " },
+      { type: "text", text: "uwaga", bold: true, italic: true }, { type: "text", text: " i *gwiazdka" }] }]);
     expect(blocks("## Uzasadnienie")).toEqual([{ type: "heading", level: 2, content: [{ type: "text", text: "Uzasadnienie" }] }]);
     expect(blocks("Data: __________")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "Data: __________" }] }]);
-    expect(blocks("art. 5 *k.c.*")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "art. 5 *k.c.*" }] }]);
+    expect(blocks("art. 5 *k.c.*")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "art. 5 " }, { type: "text", text: "k.c.", italic: true }] }]);
+    expect(blocks("5 * 3 = 15, plik art_1_a")).toEqual([{ type: "paragraph", content: [{ type: "text", text: "5 * 3 = 15, plik art_1_a" }] }]);
   });
 
   it("listę, tabelę i akapity z jednego akapitu rozbija na bloki", () => {
