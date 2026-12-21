@@ -28,7 +28,15 @@ export type RecordViewSource = { documentId: string; label: string };
 export type CaseRecordView = {
   updatedAt: string | null;
   court: { name: string; department: string | null; signature: string | null; source: CaseCourt["zrodlo"] } | null;
-  parties: Array<{ name: string; kind: "OSOBA" | "PODMIOT"; roles: string[]; sources: RecordViewSource[] }>;
+  parties: Array<{
+    name: string;
+    kind: "OSOBA" | "PODMIOT";
+    roles: string[];
+    sources: RecordViewSource[];
+    // A witness (user 2026-12-21): kind, who the person is, tie to the parties, who calls the person,
+    // and what the person said (the statements the register gives to that person).
+    witness?: { types: string[]; traits: string[]; relation: string[]; calledBy: string[]; statements: Array<{ text: string; source: RecordViewSource }> };
+  }>;
   facts: Array<{ kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE" | "WYJASNIENIA"; speaker: string; text: string; source: RecordViewSource }>;
   events: Array<{ date: string; text: string; source: RecordViewSource }>;
   chronology: { updatedAt: string; text: string } | null;
@@ -196,6 +204,21 @@ export function caseRecordView(
     })
     .filter((matrix) => matrix.rows.length > 0)
     .sort((a, b) => b.at.localeCompare(a.at));
+  const witnessView = (item: CaseRegister["participants"][number]) => {
+    const pick = (aspect: string) => [...new Set((item.witness ?? []).filter((note) => note.aspect === aspect).map((note) => restore(note.documentId, note.text)))];
+    // The person's own statements: the register marks the speaker of a multi-witness record by symbol,
+    // and a record hearing only this person by its role.
+    const own = (register?.facts ?? []).filter((fact) => fact.kind === "ZEZNANIE" && (fact.speaker.includes(item.symbol)
+      || (/^(?:świadek|pokrzywdzony)\b(?!\s*\[)/u.test(fact.speaker) && item.sources.some((source) => source.documentId === fact.documentId)
+        && (register?.participants ?? []).filter((other) => other.roles.includes("świadek") && other.sources.some((source) => source.documentId === fact.documentId)).length === 1)));
+    return {
+      types: pick("TYP"),
+      traits: pick("CECHA"),
+      relation: pick("STOSUNEK"),
+      calledBy: pick("POWOLUJE"),
+      statements: own.slice(0, 8).map((fact) => ({ text: restore(fact.documentId, fact.text), source: label(fact.documentId) }))
+    };
+  };
   const court = memory.court;
   return {
     updatedAt: register?.updatedAt ?? null,
@@ -206,7 +229,8 @@ export function caseRecordView(
       name: participantLabel(item.sources[0] ? restore(item.sources[0].documentId, item.symbol) : item.symbol),
       kind: item.kind,
       roles: [...item.roles],
-      sources: sources(item.sources)
+      sources: sources(item.sources),
+      ...(item.witness?.length || item.roles.includes("świadek") ? { witness: witnessView(item) } : {})
     })),
     facts: (register?.facts ?? []).map((item) => ({
       kind: item.kind,

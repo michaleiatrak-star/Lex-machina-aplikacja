@@ -14,11 +14,18 @@ export { heardPerson, type HeardPerson };
 
 export type RegisterSource = { documentId: string; chunkIndex: number };
 
+// What the documents say of a witness (user 2026-12-21): the kind of witness, who the person is, how
+// the person stands to the parties and who called the person. Each note keeps its chunk, so a chunk
+// read again replaces its notes.
+export type WitnessAspect = "TYP" | "CECHA" | "STOSUNEK" | "POWOLUJE";
+export type WitnessNote = RegisterSource & { aspect: WitnessAspect; text: string };
+
 export type RegisterParticipant = {
   symbol: string;
   kind: "OSOBA" | "PODMIOT";
   roles: string[];
   sources: RegisterSource[];
+  witness?: WitnessNote[];
 };
 
 export type RegisterEvent = RegisterSource & { date: string; text: string };
@@ -109,9 +116,16 @@ function rolesNear(text: string, at: number, end: number): string[] {
   // "Na pytanie pełnomocnika powoda: Pan [PII]" — the asker's role, not this person's.
   const asked = /na pytani\w*[^:]{0,60}:\s*(?:pan|pani)?\s*$/u.test(before);
   const tail = asked ? "" : /([\p{L}.]+(?: [\p{L}.]+)?)\s*[:,]?\s*(?:pan|pani|panu|pana)?\s*$/u.exec(before)?.[1] ?? "";
-  const apposition = /^\s*,\s*(?:lat \d+\s*,\s*)?([^,.;:\n]{3,30})/u.exec(after)?.[1] ?? "";
+  const rawApposition = /^\s*,\s*(?:lat \d+\s*,\s*)?([^,.;:\n]{3,30})/u.exec(after)?.[1] ?? "";
+  // "[PII], syn oskarżonego," and "sąsiad powoda [PII]": the party word is the other person's role;
+  // this person is kin (or a neighbour), not the accused (test 2026-12-21).
+  const TIED = new RegExp(`(?:^|\\s)(${TIE})\\s+${PARTY_GENITIVE}`, "u");
+  const tied = TIED.exec(rawApposition) ?? TIED.exec(tail);
+  if (tied && KIN_WORD.test(tied[1]!)) found.add("osoba bliska");
+  const apposition = tied ? rawApposition.replace(TIED, " ") : rawApposition;
+  const ownTail = tied ? tail.replace(TIED, " ") : tail;
   for (const [pattern, role] of ROLES) {
-    if ((tail && pattern.test(tail)) || (apposition && pattern.test(apposition))) found.add(role);
+    if ((ownTail.trim() && pattern.test(ownTail)) || (apposition.trim() && pattern.test(apposition))) found.add(role);
   }
   // An agreement defines a party after its name, registry data between ("[PII] z siedzibą w Krakowie,
   // KRS …, NIP …, zwaną dalej „Wynajmującym”"); the definition up to the next name (test 2026-12-20).
@@ -202,6 +216,94 @@ function sentences(text: string): string[] {
     .filter((item) => item.length >= 12);
 }
 
+// Who a party word in the genitive is: "na wniosek pełnomocnika powoda", "syn oskarżonego".
+const PARTY_GENITIVE = "(?:pelnomocnika\\s+)?(powoda|powodki|pozwanego|pozwanej|oskarzonego|oskarzonej|obroncy|prokuratora|oskarzyciela posilkowego|oskarzyciela|pokrzywdzonego|pokrzywdzonej|podejrzanego|podejrzanej|wnioskodawcy|uczestnika|pracodawcy|pracownika)";
+const PARTY_NAME: Array<[RegExp, string]> = [
+  [/^powod/u, "powód"], [/^pozwan/u, "pozwany"], [/^oskarzon/u, "oskarżony"], [/^obroncy/u, "obrońca"],
+  [/^prokurator/u, "prokurator"], [/^oskarzyciela posilkowego/u, "oskarżyciel posiłkowy"], [/^oskarzyciela/u, "oskarżyciel"],
+  [/^pokrzywdzon/u, "pokrzywdzony"], [/^podejrzan/u, "podejrzany"], [/^wnioskodawc/u, "wnioskodawca"],
+  [/^uczestnik/u, "uczestnik"], [/^pracodawc/u, "pracodawca"], [/^pracownik/u, "pracownik"]
+];
+const partyName = (genitive: string): string => PARTY_NAME.find(([pattern]) => pattern.test(genitive))?.[1] ?? genitive;
+// A relation of the witness to someone: kin (who may refuse to testify), a household, work or acquaintance.
+const KIN = "syn\\w*|cork\\w*|zon\\w*|maz\\w*|meza|mezem|malzon\\w*|brat\\w*|siostr\\w*|ojc\\w*|ojciec|matk\\w*|wnu\\w*|dziad\\w*|babci\\w*|babk\\w*|wuj\\w*|ciot\\w*|kuzyn\\w*|szwagr\\w*|szwagier|tesci\\w*|tesc\\w*|ziec\\w*|zieci\\w*|synow\\w*|konkubin\\w*|konkubent\\w*|partner\\w*|narzeczon\\w*";
+const TIE = `${KIN}|sasiad\\w*|sasiadk\\w*|znajom\\w*|kolezank\\w*|koleg\\w*|przyjaci\\w*|pracownik\\w*|pracownic\\w*|przelozon\\w*|podwladn\\w*|wspolnik\\w*|wspolpracownik\\w*|szef\\w*`;
+const KIN_WORD = new RegExp(`^(?:${KIN})$`, "u");
+// The tie in its base form for a reader ("sąsiada powoda" read folded: "sąsiad").
+const TIE_NAME: Array<[RegExp, string]> = [
+  [/^synow/u, "synowa"], [/^syn/u, "syn"], [/^cork/u, "córka"], [/^malzon/u, "małżonek"], [/^zon/u, "żona"], [/^m(?:az|ez)/u, "mąż"],
+  [/^brat/u, "brat"], [/^siostr/u, "siostra"], [/^ojc|^ojciec/u, "ojciec"], [/^matk/u, "matka"], [/^wnu/u, "wnuk"], [/^dziad/u, "dziadek"],
+  [/^bab/u, "babcia"], [/^wuj/u, "wuj"], [/^ciot/u, "ciotka"], [/^kuzyn/u, "kuzyn"], [/^szwag/u, "szwagier"], [/^tesc/u, "teść"],
+  [/^zie/u, "zięć"], [/^konkub/u, "konkubent"], [/^partner/u, "partner"], [/^narzeczon/u, "narzeczony"], [/^sasiad/u, "sąsiad"],
+  [/^znajom/u, "znajomy"], [/^kole/u, "kolega"], [/^przyjaci/u, "przyjaciel"], [/^wspolpracowni/u, "współpracownik"], [/^pracowni/u, "pracownik"],
+  [/^przelozon/u, "przełożony"], [/^podwladn/u, "podwładny"], [/^wspolnik/u, "wspólnik"], [/^szef/u, "szef"]
+];
+const tieName = (word: string): string => TIE_NAME.find(([pattern]) => pattern.test(word))?.[1] ?? word;
+const EYE = /(?<!\bnie\s)\b(?:widzial\w*|zobaczyl\w*|bylem obecn\w*|bylam obecn\w*|bylem przy\b|bylam przy\b|bylem swiadkiem|bylam swiadkiem|na wlasne oczy|slyszalem,? jak|slyszalam,? jak|obserwowal\w*)/u;
+
+/** What one sentence says of the witness `symbol` (the sentence folded, placeholders kept in `plain`). */
+function witnessNotes(plain: string, symbol: string | null, own: boolean, record: string): Array<{ aspect: WitnessAspect; text: string }> {
+  const notes: Array<{ aspect: WitnessAspect; text: string }> = [];
+  const folded = fold(plain);
+  const add = (aspect: WitnessAspect, text: string) => {
+    if (!notes.some((note) => note.aspect === aspect && note.text === text)) notes.push({ aspect, text });
+  };
+  // The record's heading of the witness: "Świadek [PII], lat 34, kierowca, w stosunku do stron obcy,
+  // za fałszywe zeznania niekarany, pouczony o odpowiedzialności karnej, zeznaje:".
+  const at = symbol ? folded.indexOf(fold(symbol)) : -1;
+  const near = at >= 0 ? folded.slice(at, at + 260) : own ? folded : "";
+  if (near) {
+    const age = /\blat\s+(\d{1,3})\b|\b(\d{1,3})\s+lat\b/u.exec(near);
+    if (age) add("CECHA", `lat ${age[1] ?? age[2]}`);
+    const job = /\bzawod\w*\s*:?\s*([\p{L} ]{3,40}?)\s*(?:[,;.:]|$)/u.exec(near) ?? (at >= 0 ? /^\[[^\]]+\]\s*,\s*(?:lat \d{1,3}\s*,\s*)?([\p{L} ]{3,40}?)\s*,/u.exec(near) : null);
+    if (job && !/stosun|karan|pouczon|uprzedzon|zam\b|zamieszk|obc|lat\b|syn|cork|zon|maz|brat|siostr/u.test(job[1]!)) add("CECHA", job[1]!.trim());
+    const stance = /\bstosun\w*\s+do\s+stron\w*\s*:?\s*([^,;.:]{2,40})/u.exec(near) ?? /\bw\s+stosunku\s+do\s+stron\w*\s+([^,;.:]{2,40})/u.exec(near);
+    if (stance) {
+      const value = stance[1]!.trim();
+      add("STOSUNEK", /^obc/u.test(value) ? "obcy wobec stron" : `wobec stron: ${value}`);
+    }
+    if (/\bniekaran\w*\b[^,;.]{0,40}falszyw|falszyw\w* zeznan\w*\s*:?\s*(?:nie\b|niekaran)|\bza\s+falszyw\w* zeznani\w*\s+niekaran/u.test(near)) add("CECHA", "niekarany za fałszywe zeznania");
+    else if (/\bkaran\w*\s+za\s+(?:skladanie\s+)?falszyw|falszyw\w* zeznan\w*\s*:?\s*tak\b/u.test(near)) add("CECHA", "karany za fałszywe zeznania");
+    if (/pouczon\w*[^.]{0,80}odpowiedzialnosc\w* karn|uprzedzon\w*[^.]{0,80}odpowiedzialnosc\w* karn/u.test(near)) add("CECHA", "pouczony o odpowiedzialności za fałszywe zeznania");
+    if (/pouczon\w*[^.]{0,80}prawi\w* odmowy|uprzedzon\w*[^.]{0,80}prawi\w* odmowy/u.test(near)) add("CECHA", "pouczony o prawie odmowy zeznań");
+    if (/odmowil\w*\s+(?:skladania\s+)?zeznan|odmawia\s+(?:skladania\s+)?zeznan|skorzystal\w* z prawa odmowy/u.test(near)) add("CECHA", "odmówił zeznań");
+    if (/swiad\w*\s+anonimow|dane\w*\s+(?:osobow\w*\s+)?(?:swiadka\s+)?(?:zostaly\s+)?zastrzez|zastrzezeni\w* danych/u.test(near)) add("TYP", "anonimowy (dane zastrzeżone)");
+    // A tie after the name ("[PII], syn oskarżonego,") or before it ("sąsiad powoda [PII]").
+    const tie = (at >= 0 ? new RegExp(`^\\[[^\\]]+\\]\\s*,\\s*(?:lat \\d{1,3}\\s*,\\s*)?(${TIE})\\s+${PARTY_GENITIVE}`, "u").exec(near) : null)
+      ?? (at >= 0 ? new RegExp(`(?:^|\\s)(${TIE})\\s+${PARTY_GENITIVE}\\s*,?\\s*$`, "u").exec(folded.slice(Math.max(0, at - 60), at)) : null)
+      ?? (own ? new RegExp(`\\bjestem\\s+(${TIE})\\s+${PARTY_GENITIVE}`, "u").exec(folded) : null);
+    if (tie) {
+      add("STOSUNEK", `${tieName(tie[1]!)} ${tie[2] ? `(${partyName(tie[2])})` : ""}`.trim());
+      if (KIN_WORD.test(tie[1]!)) add("TYP", "osoba bliska strony (prawo odmowy zeznań do sprawdzenia)");
+    }
+    if (own) {
+      const knows = new RegExp(`\\b(nie\\s+)?znam\\s+${PARTY_GENITIVE}(?:\\s+od\\s+([^,.;]{2,30}))?`, "u").exec(folded);
+      const known = knows ? null : new RegExp(`(?:^|\\s)${PARTY_GENITIVE}\\s+(nie\\s+)?znam\\b(\\s+z\\s+widzenia)?(?:\\s+od\\s+([^,.;]{2,30}))?`, "u").exec(folded);
+      // "od dwóch lat" as written, not folded.
+      const since = /\bznam\b[^.;]*?\bod\s+([^,.;]{2,30})/u.exec(plain)?.[1]?.trim();
+      if (known) add("STOSUNEK", known[2] ? `nie zna: ${partyName(known[1]!)}` : `zna${known[3] ? " z widzenia" : ""}: ${partyName(known[1]!)}${since ? ` od ${since}` : ""}`);
+      if (knows) add("STOSUNEK", knows[1] ? `nie zna: ${partyName(knows[2]!)}` : `zna: ${partyName(knows[2]!)}${knows[3] ? ` od ${/\bznam\b[^.;]*?\bod\s+([^,.;]{2,30})/u.exec(plain)?.[1]?.trim() ?? knows[3].trim()}` : ""}`);
+      if (/\bnie\s+znam\s+(?:stron|nikogo z|zadnej ze stron)/u.test(folded)) add("STOSUNEK", "obcy wobec stron");
+    }
+  }
+  // What the witness knows and how: own eyes, or someone else's account.
+  if (own || (at >= 0 && /^\[[^\]]+\]\s*(?:\p{L}+\s+)?(?:widzial|zobaczyl|slyszal)/u.test(folded.slice(at)))) {
+    if (EYE.test(folded)) add("TYP", "naoczny");
+    if (HEARSAY.test(folded)) add("TYP", "ze słyszenia");
+  }
+  // Who calls the witness: a party's motion, the court of its own motion, or the author of the writ.
+  if (at >= 0 && /swiad|zeznan|przesluchan/u.test(folded)) {
+    const motion = new RegExp(`na\\s+wniosek\\s+${PARTY_GENITIVE}|(?:zgloszon|powolan|wskazan|zawnioskowan)\\w*\\s+przez\\s+${PARTY_GENITIVE}`, "u").exec(folded);
+    const party = /\b(powod\w*|pozwan\w*|oskarzon\w*|obronca|prokurator|wnioskodawc\w*|oskarzyciel\w*(?:\s+posilkow\w*)?|pelnomocnik\w*\s+(?:powoda|pozwanego|oskarzonego|pokrzywdzonego))\s+(?:wnosi|wnosil\w*|wniosl\w*|zawnioskowal\w*|zglosil\w*|zglasza|powolal\w*|powoluje)\b[^.]{0,60}(?:przesluchani|zeznan|swiad)/u.exec(folded);
+    const own = /\bwnosz\w*\b[^.]{0,80}(?:przesluchani\w*|zeznan\w*|wezwani\w*)[^.]{0,40}swiad|\bdowod\w*\s*:\s*[^.]{0,60}(?:zeznani\w*|przesluchani\w*)\s+swiad/u.test(folded);
+    if (motion) add("POWOLUJE", partyName(motion[1] ?? motion[2]!));
+    else if (party) add("POWOLUJE", partyName(party[1]!.replace(/^pelnomocnik\w*\s+/u, "")));
+    else if (/\bz\s+urzedu\b/u.test(folded)) add("POWOLUJE", "sąd z urzędu");
+    else if (own) add("POWOLUJE", /akt\w* oskarzeni/u.test(record) ? "prokurator (akt oskarżenia)" : /odpowiedz/u.test(record) ? "pozwany (odpowiedź na pozew)" : /pozew|pozwu/u.test(record) ? "powód (pozew)" : /apelacj|zazaleni|skarg/u.test(record) ? "skarżący" : "autor pisma");
+  }
+  return notes;
+}
+
 const clip = (text: string) => (text.length > REGISTER_LIMITS.text ? `${text.slice(0, REGISTER_LIMITS.text - 1)}…` : text);
 
 /** What one chunk of a document gives the register. */
@@ -235,6 +337,14 @@ export function chunkEntries(
   // A record hearing several people ("Świadek [PII:PERSON:0002], pouczony …, zeznaje:"): each
   // statement is the last named person's, so two witnesses' contradicting words stay apart (test 2026-12-20).
   let speaking: string | null = null;
+  // A protocol hearing one witness without a heading per person: the first person named a witness speaks.
+  const sole = heard === "świadek" ? [...chunk.text.matchAll(TOKEN)].find((match) => match[1] === "PERSON" && /swiad/u.test(fold(chunk.text.slice(Math.max(0, match.index! - 40), match.index!)))) : undefined;
+  const noted = new Map<string, Array<{ aspect: WitnessAspect; text: string }>>();
+  const note = (symbol: string, items: Array<{ aspect: WitnessAspect; text: string }>) => {
+    const list = noted.get(symbol) ?? [];
+    for (const item of items) if (!list.some((other) => other.aspect === item.aspect && other.text === item.text)) list.push(item);
+    if (list.length) noted.set(symbol, list);
+  };
   for (const sentence of sentences(chunk.text)) {
     const folded = fold(sentence);
     if (CAUTION_HEAD.test(folded)) {
@@ -242,6 +352,10 @@ export function chunkEntries(
       speaking = named ? symbolOf(named[1]!, named[2]!) : null;
     }
     const plain = sentence.replace(/\|[A-Z]{2,4}\]/gu, "]");
+    const persons = [...plain.matchAll(TOKEN)].filter((match) => match[1] === "PERSON").map((match) => symbolOf(match[1]!, match[2]!));
+    for (const symbol of new Set(persons)) note(symbol, witnessNotes(plain, symbol, false, record));
+    const voice = speaking ?? (sole ? symbolOf(sole[1]!, sole[2]!) : null);
+    if (voice && !CAUTION_HEAD.test(folded) && (heard === "świadek" || heard === "pokrzywdzony" || speaking)) note(voice, witnessNotes(plain, null, true, record));
     // A list of dates (the evidence of a statement of claim) is no event; one sentence, its first date.
     const dates = datesIn(sentence);
     if (!NO_EVENT.test(folded) && !DATE_LINE.test(folded) && dates.length >= 1 && dates.length <= 2) events.push({ ...source, date: dates[0]!, text: clip(plain) });
@@ -251,6 +365,17 @@ export function chunkEntries(
       facts.push({ ...source, kind: said.kind, speaker: own ? said.speaker.replace(/^(\S+)/u, `$1 ${speaking}`) : said.speaker, text: clip(plain) });
     }
     else if (MONEY.test(sentence)) facts.push({ ...source, kind: "KWOTA", speaker: /pozew|powod/u.test(record) ? "powód (pozew)" : /odpowiedz/u.test(record) ? "pozwany (odpowiedź)" : /wyrok|postanowien|uzasadnien/u.test(record) ? "sąd" : "dokument", text: clip(plain) });
+  }
+  for (const [symbol, items] of noted) {
+    const item = participants.get(symbol);
+    if (!item) continue;
+    // Notes of a person no document calls a witness stay out, except one called to testify.
+    if (items.some((other) => other.aspect === "POWOLUJE") && !item.roles.includes("świadek")) item.roles.push("świadek");
+    if (!item.roles.includes("świadek") && !(heard === "świadek" && (symbol === speaking || symbol === (sole ? symbolOf(sole[1]!, sole[2]!) : null)))) continue;
+    if (!item.roles.includes("świadek")) item.roles.push("świadek");
+    if (item.roles.includes("funkcjonariusz")) items.unshift({ aspect: "TYP", text: "funkcjonariusz (czynności służbowe)" });
+    if (item.roles.includes("pokrzywdzony")) items.unshift({ aspect: "TYP", text: "pokrzywdzony" });
+    item.witness = items.map((other) => ({ ...source, ...other }));
   }
   return { participants: [...participants.values()], events, facts };
 }
@@ -264,14 +389,17 @@ const sameSource = (a: RegisterSource, documentId: string, chunks: ReadonlySet<n
 /** The register with these documents' chunks read again: what they gave before is replaced. */
 export function updateRegister(previous: CaseRegister | null, documents: readonly RegisterDocument[], now = new Date().toISOString()): CaseRegister {
   const register: CaseRegister = previous
-    ? { ...previous, documents: { ...previous.documents }, participants: previous.participants.map((item) => ({ ...item, roles: [...item.roles], sources: [...item.sources] })), events: [...previous.events], facts: [...previous.facts] }
+    ? { ...previous, documents: { ...previous.documents }, participants: previous.participants.map((item) => ({ ...item, roles: [...item.roles], sources: [...item.sources], ...(item.witness ? { witness: [...item.witness] } : {}) })), events: [...previous.events], facts: [...previous.facts] }
     : emptyRegister(now);
   for (const document of documents) {
     if (!document.chunks.length) continue;
     const read = new Set(document.chunks.map((chunk) => chunk.index));
     register.events = register.events.filter((item) => !sameSource(item, document.documentId, read));
     register.facts = register.facts.filter((item) => !sameSource(item, document.documentId, read));
-    for (const participant of register.participants) participant.sources = participant.sources.filter((item) => !sameSource(item, document.documentId, read));
+    for (const participant of register.participants) {
+      participant.sources = participant.sources.filter((item) => !sameSource(item, document.documentId, read));
+      if (participant.witness) participant.witness = participant.witness.filter((item) => !sameSource(item, document.documentId, read));
+    }
     const known = register.documents[document.documentId];
     register.documents[document.documentId] = { label: document.label, chunks: [...new Set([...(known?.chunks ?? []), ...read])].sort((a, b) => a - b) };
     for (const chunk of document.chunks) {
@@ -284,6 +412,7 @@ export function updateRegister(previous: CaseRegister | null, documents: readonl
         else {
           for (const role of found.roles) if (!item.roles.includes(role)) item.roles.push(role);
           item.sources.push(...found.sources);
+          if (found.witness?.length) item.witness = [...(item.witness ?? []), ...found.witness.filter((note) => !item.witness?.some((other) => other.aspect === note.aspect && other.text === note.text))];
         }
       }
     }
@@ -323,7 +452,7 @@ export function withoutDocument(register: CaseRegister, documentId: string, now 
     events: register.events.filter((item) => item.documentId !== documentId),
     facts: register.facts.filter((item) => item.documentId !== documentId),
     participants: register.participants
-      .map((item) => ({ ...item, sources: item.sources.filter((source) => source.documentId !== documentId) }))
+      .map((item) => ({ ...item, sources: item.sources.filter((source) => source.documentId !== documentId), ...(item.witness ? { witness: item.witness.filter((note) => note.documentId !== documentId) } : {}) }))
       .filter((item) => item.sources.length > 0)
   };
 }
@@ -335,10 +464,20 @@ export function validCaseRegister(value: unknown): CaseRegister | null {
   const source = (entry: Partial<RegisterSource>) => typeof entry.documentId === "string" && Number.isInteger(entry.chunkIndex);
   const text = (entry: { text?: unknown }) => typeof entry.text === "string" && entry.text.length <= REGISTER_LIMITS.text + 1;
   if (item.participants.length > REGISTER_LIMITS.participants || item.events.length > REGISTER_LIMITS.events || item.facts.length > REGISTER_LIMITS.facts) return null;
-  if (!item.participants.every((entry) => typeof entry.symbol === "string" && /^\[(?:PII:[A-Z]+|NN):\d{4}\]$/u.test(entry.symbol) && Array.isArray(entry.roles) && Array.isArray(entry.sources) && entry.sources.every(source))) return null;
+  if (!item.participants.every((entry) => typeof entry.symbol === "string" && /^\[(?:PII:[A-Z]+|NN):\d{4}\]$/u.test(entry.symbol) && Array.isArray(entry.roles) && Array.isArray(entry.sources) && entry.sources.every(source) && (entry.witness === undefined || (Array.isArray(entry.witness) && entry.witness.every((note) => source(note) && text(note) && ["TYP", "CECHA", "STOSUNEK", "POWOLUJE"].includes(String(note.aspect))))))) return null;
   if (!item.events.every((entry) => source(entry) && text(entry) && /^\d{4}-\d{2}-\d{2}$/u.test(String(entry.date)))) return null;
   if (!item.facts.every((entry) => source(entry) && text(entry) && typeof entry.speaker === "string" && ["KWOTA", "TWIERDZENIE", "USTALENIE", "ZEZNANIE", "WYJASNIENIA"].includes(String(entry.kind)))) return null;
   return item as CaseRegister;
+}
+
+const WITNESS_ASPECTS: Array<[WitnessAspect, string]> = [["TYP", "rodzaj świadka"], ["CECHA", "o świadku"], ["STOSUNEK", "stosunek do stron"], ["POWOLUJE", "powołuje"]];
+/** The witness notes for a participant's line: "; rodzaj świadka: naoczny; powołuje: powód". */
+export function witnessLine(notes: readonly WitnessNote[] | undefined): string {
+  if (!notes?.length) return "";
+  return WITNESS_ASPECTS.map(([aspect, name]) => {
+    const values = [...new Set(notes.filter((note) => note.aspect === aspect).map((note) => note.text))];
+    return values.length ? `; ${name}: ${values.join(", ")}` : "";
+  }).join("");
 }
 
 // Words of the question that pick the facts and events it is about (no stop words, no short words).
@@ -369,7 +508,7 @@ export function registerBlock(register: CaseRegister, question: string, budget =
     lines.push("", "## Uczestnicy");
     for (const item of register.participants.slice(0, 40)) {
       const docs = [...new Set(item.sources.map((source) => label(source.documentId)))].slice(0, 3).join("; ");
-      lines.push(`- ${participantLabel(item.symbol)} (${item.kind === "OSOBA" ? "osoba" : "podmiot"}): ${item.roles.length ? item.roles.join(", ") : "rola nieustalona"} — ${docs}`);
+      lines.push(`- ${participantLabel(item.symbol)} (${item.kind === "OSOBA" ? "osoba" : "podmiot"}): ${item.roles.length ? item.roles.join(", ") : "rola nieustalona"} — ${docs}${witnessLine(item.witness)}`);
     }
   }
   const relevantEvents = register.events.length <= 30 ? register.events : [...register.events].sort((a, b) => score(b.text, stems) - score(a.text, stems)).slice(0, 30).sort((a, b) => a.date.localeCompare(b.date));

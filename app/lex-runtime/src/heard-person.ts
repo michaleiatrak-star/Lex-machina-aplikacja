@@ -24,6 +24,8 @@ const LABEL: Record<HeardPerson, string> = {
 
 /** The label of a hearing protocol by who is heard; null when the opening does not say. */
 export function heardLabel(text: string): string | null {
+  // A trial or session record hears several people: it keeps its own name (test 2026-12-21).
+  if (/protokol\w*\s+(?:z\s+)?(?:rozpraw|posiedzeni)/u.test(fold(text.slice(0, 400)))) return null;
   const heard = heardPerson(text);
   return heard ? LABEL[heard] : null;
 }

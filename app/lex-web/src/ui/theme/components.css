@@ -110,3 +110,12 @@ td.matrix-row-differs {
 tr.matrix-row-differs > :first-child {
   box-shadow: inset 3px 0 0 rgba(214, 140, 0, .7);
 }
+
+/* Witness profile in the case file (parties section). */
+.witness-profile { margin: 0.35rem 0; font-size: 0.9rem; }
+.witness-profile-list { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.75rem; margin: 0; }
+.witness-profile-list > div { display: contents; }
+.witness-profile-list dt { font-weight: 600; color: var(--color-text-muted, inherit); }
+.witness-profile-list dd { margin: 0; }
+.witness-profile details { margin-top: 0.3rem; }
+.witness-profile ul { margin: 0.25rem 0 0; padding-left: 1.2rem; }

@@ -4082,5 +4082,11 @@
  "zastąpione przez ustawę": "replaced by statute",
  "Obowiązuje zamiast:": "Applies instead:",
  "Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy: {count}": "Mandatory provisions for this type of agreement: {count}",
- "Postanowienie gorsze niż przepis nie wiąże w tej części; w jego miejsce wchodzi przepis.": "A term worse than the provision does not bind to that extent; the provision applies in its place."
+ "Postanowienie gorsze niż przepis nie wiąże w tej części; w jego miejsce wchodzi przepis.": "A term worse than the provision does not bind to that extent; the provision applies in its place.",
+ "Rodzaj świadka": "Kind of witness",
+ "O świadku": "About the witness",
+ "Stosunek do stron": "Relation to the parties",
+ "Kto powołuje": "Called by",
+ "brak w dokumentach": "not in the documents",
+ "Co zeznał: {count}": "Testimony: {count}"
 }

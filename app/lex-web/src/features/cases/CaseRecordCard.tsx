@@ -21,6 +21,43 @@ const FACT_KIND: Record<CaseRecordView["facts"][number]["kind"], string> = {
  * fact matrices, gathered from the case documents as the work goes on. Read only: they change with
  * the documents and the work, as the court and the signature do.
  */
+type Witness = NonNullable<CaseRecordView["parties"][number]["witness"]>;
+
+/** What the case documents say of a witness: kind, who, tie to the parties, who calls, what was said. */
+function WitnessProfile({ witness }: { witness: Witness }) {
+  const rows: Array<[string, string[]]> = [
+    [t("Rodzaj świadka"), witness.types],
+    [t("O świadku"), witness.traits],
+    [t("Stosunek do stron"), witness.relation],
+    [t("Kto powołuje"), witness.calledBy]
+  ];
+  const empty = t("brak w dokumentach");
+  return (
+    <div className="witness-profile">
+      <dl className="witness-profile-list">
+        {rows.map(([name, values]) => (
+          <div key={name}>
+            <dt>{name}</dt>
+            <dd>{values.length ? values.join(", ") : <span className="field-help">{empty}</span>}</dd>
+          </div>
+        ))}
+      </dl>
+      {witness.statements.length ? (
+        <details>
+          <summary>{t("Co zeznał: {count}", { count: witness.statements.length })}</summary>
+          <ul>
+            {witness.statements.map((item, index) => (
+              <li key={index}>
+                {item.text} <small className="matter-contact-lines">({item.source.label})</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
 export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refreshToken: unknown }) {
   const [record, setRecord] = useState<CaseRecordView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,6 +121,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
                 {party.roles.length ? ` · ${party.roles.join(", ")}` : ""}
               </span>
               <strong>{party.name}</strong>
+              {party.witness ? <WitnessProfile witness={party.witness} /> : null}
               {source(party.sources.map((item) => item.label).join(", "))}
             </div>
           </div>

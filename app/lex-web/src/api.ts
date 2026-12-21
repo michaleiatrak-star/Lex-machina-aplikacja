@@ -2074,7 +2074,13 @@ export type CaseRecordSource = { documentId: string; label: string };
 export type CaseRecordView = {
   updatedAt: string | null;
   court: { name: string; department: string | null; signature: string | null; source: "AKTA" | "PISMO" | "UZYTKOWNIK" } | null;
-  parties: Array<{ name: string; kind: "OSOBA" | "PODMIOT"; roles: string[]; sources: CaseRecordSource[] }>;
+  parties: Array<{
+    name: string;
+    kind: "OSOBA" | "PODMIOT";
+    roles: string[];
+    sources: CaseRecordSource[];
+    witness?: { types: string[]; traits: string[]; relation: string[]; calledBy: string[]; statements: Array<{ text: string; source: CaseRecordSource }> };
+  }>;
   facts: Array<{ kind: "KWOTA" | "TWIERDZENIE" | "USTALENIE" | "ZEZNANIE" | "WYJASNIENIA"; speaker: string; text: string; source: CaseRecordSource }>;
   events: Array<{ date: string; text: string; source: CaseRecordSource }>;
   chronology: { updatedAt: string; text: string } | null;
