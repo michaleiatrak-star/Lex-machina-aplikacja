@@ -1409,7 +1409,7 @@ export type SessionExecutionResponse = {
   // The answer was kept as the case's timeline (case memory; http/app.ts).
   chronologySaved?: { updatedAt: string };
   // An interjection between the workflow's steps that this step took (workflow-interjection.ts).
-  workflowInterjection?: { kind: "INFORMACJA" | "POLECENIE"; checkpoint: string | null };
+  workflowInterjection?: { kind: "INFORMACJA" | "POLECENIE" | "PYTANIE" | "KOREKTA"; checkpoint: string | null };
   workflowRevision?: { workflow: string; checkpoint: string; label: string; basis: "NAMED" | "FACTS" | "LAST"; reopened: string[] };
   // A workflow checkpoint left open: a step was refused during the turn (http/app.ts).
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };

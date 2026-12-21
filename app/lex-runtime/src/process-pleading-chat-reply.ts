@@ -30,7 +30,11 @@ const MOVE_ON =
   /^(?:(?:tak|ok|okej|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s,.!:;—–-]+(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)|kontynuuj\p{L}*|dalej)|(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)))(?:\s+(?:dalej|do\s+(?:następnego|kolejnego)\s+(?:etapu|kroku)|z\s+(?:pismem|pracą)|pismo|pracę))?[\s.!]*$/iu;
 // A reply that changes the result is not a confirmation ("nie", "popraw", "porzuć ścieżkę D");
 // with what to change (REVISE) it sends the step back with remarks.
-const REVISE = /(?<![\p{L}])(?:uwagi|popraw\p{L}*|zmie[nń]\p{L}*|modyfik\p{L}*|porzu\p{L}*|usuń|dodaj|uzupełnij\p{L}*)(?![\p{L}])/iu;
+// Deepening ("pogłęb analizę kary umownej", "rozwiń", "doprecyzuj") and a change of facts ("korekta:
+// umowę zawarto 5 maja") are remarks to the step too (user 2026-12-21: they went to a general answer and
+// the step stayed as it was).
+const REVISE =
+  /(?<![\p{L}])(?:uwagi|popraw\p{L}*|zmie[nń]\p{L}*|modyfik\p{L}*|porzu\p{L}*|usuń|dodaj|uzupełnij\p{L}*|pogłęb\p{L}*|rozwi[nń]\p{L}*|doprecyzuj|uszczegółów\p{L}*|rozszerz|uwzględnij|weź\s+pod\s+uwagę|korekt\p{L}*|sprostow\p{L}*|pomyłk\p{L}*|pomylił\p{L}*|błędnie)(?![\p{L}])/iu;
 const CHANGE = /(?<![\p{L}])(?:nie|popraw\p{L}*|zmie[nń]\p{L}*|modyfik\p{L}*|porzu\p{L}*|usuń|dodaj|uzupełnij\p{L}*|wstrzymaj|zatrzymaj|stop)(?![\p{L}])/iu;
 
 // An option other than a) of the report's choice ("b", "C", "B) Nie — zakończ…"), or a refusal
@@ -69,6 +73,13 @@ export function pleadingChatReply(message: string): PleadingChatReply | null {
   if (CHANGE.test(withoutFinish)) return null;
   if (finish) return "FINISH";
   return ACCEPT.test(text) || MOVE_ON.test(text) ? "ACCEPT" : null;
+}
+
+// A statement of facts at a pending step ("Pozwany zapłacił 3 000 zł 1 lipca.") supplements the step:
+// not the chat's own continuation, no question (user 2026-12-21: it went to a general answer).
+function statesFacts(message: string): boolean {
+  const text = message.trim();
+  return text.length >= 25 && !/\?\s*$/u.test(text) && !/^\s*(?:kontynuuj|dosyłam|przejdź|dokończ)(?![\p{L}])/iu.test(text);
 }
 
 export type PleadingChatReplyResult = {
@@ -120,7 +131,7 @@ export function applyPleadingChatReply(
   let state = validateProcessPleadingState(input);
   const short = pleadingChatReply(message);
   const reply: PleadingChatReply | null =
-    short ?? (answersStep && message.trim().length > 300 && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
+    short ?? (answersStep && (message.trim().length > 300 || statesFacts(message)) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
   const attackDone = state.checkpoints["CP-ATAK"] === "CLOSED" || state.checkpoints["CP-ATAK"] === "NA";
   // The proposal is the frame's own prompt: the last lines of the previous answer.
   const proposed = reply === "ACCEPT" && REOPEN_PROPOSED.test(previousAnswer.slice(-1500));

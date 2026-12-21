@@ -7,14 +7,33 @@
 import { continuesPipeline, startsNewMatter } from "./pleading-standard.js";
 import { answersStepQuestions } from "./workflow-lane.js";
 
-export type InterjectionKind = "INFORMACJA" | "POLECENIE";
+// PYTANIE: a question between the steps ("Czy pozwany może podnieść zarzut przedawnienia?") is answered,
+// not taken as the user's claim; KOREKTA: a change of facts given before ("jednak umowę zawarto 5 maja,
+// nie 12 marca") replaces the earlier fact. Asking to deepen the analysis ("pogłęb", "rozwiń") is an
+// instruction (user 2026-12-21: additional questions and deepening go the interjection's way too).
+export type InterjectionKind = "INFORMACJA" | "POLECENIE" | "PYTANIE" | "KOREKTA";
 export type WorkflowInterjection = { kind: InterjectionKind; text: string; checkpoint: string | null };
 
 export const MAX_INTERJECTION_CHARS = 1_500;
 // The chat's own messages that move a workflow (auto-advance, the pleading panel, data sent in stages).
 const APP_MESSAGE = /^\s*(?:kontynuuj|dokończ\s+analiz\p{L}*|dosyłam|przejdź\s+do\s+(?:etapu|kroku))(?![\p{L}])/iu;
 const INSTRUCTION =
-  /(?<![\p{L}])(?:uwzględni\p{L}*|weź\s+pod\s+uwagę|zwróć\s+uwagę|pamiętaj|dodaj|dołącz|pomiń|nie\s+uwzględniaj|sprawdź|zbadaj|przeanalizuj|oprzyj|skup\s+się|rozszerz|ogranicz|zmień|popraw|usuń|zastosuj|przyjmij|traktuj|w\s+(?:dalszych|kolejnych|następnych)\s+(?:krokach|etapach))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:uwzględni\p{L}*|weź\s+pod\s+uwagę|zwróć\s+uwagę|pamiętaj|dodaj|dołącz|pomiń|nie\s+uwzględniaj|sprawdź|zbadaj|przeanalizuj|oprzyj|skup\s+się|rozszerz|ogranicz|zmień|popraw|usuń|zastosuj|przyjmij|traktuj|pogłęb\p{L}*|rozwiń|rozwi[nń]\p{L}*|doprecyzuj|uszczegółów\p{L}*|wyjaśnij|opisz|oceń|porównaj|wskaż|rozważ|przygotuj|podaj|policz|oblicz|w\s+(?:dalszych|kolejnych|następnych)\s+(?:krokach|etapach))(?![\p{L}])/iu;
+const QUESTION = /\?\s*$|^\s*(?:czy|jak\p{L}*|kiedy|ile|dlaczego|czemu|kto|komu|gdzie|któr\p{L}+|co)(?![\p{L}])[^.!]*\?/imu;
+const CORRECTION =
+  /(?<![\p{L}])(?:korekta|korygując\p{L}*|poprawka|sprostowanie|prostuję|pomyłk\p{L}*|pomyliłe\p{L}*|błędnie|zmiana\s+fakt\p{L}*|nie\s+\S+(?:\s+\S+)?,\s+(?:lecz|tylko|a)\s|zamiast\s+\S+.*\s+(?:było|jest)|w\s+rzeczywistości|faktycznie\s+(?:było|jest))(?![\p{L}])/iu;
+
+const CONTINUE_WITH =
+  /^\s*(?:kontynuuj|dalej|ok(?:ej)?|tak|dobrze|zgoda)[\s,.;—–-]+(?:ale|i|oraz|a|przy\s+tym|tylko|z\s+tym,?\s+że)\s+([^]+)$/iu;
+const ACKNOWLEDGEMENT =
+  /^(?:ok(?:ej|ay)?|dobrze|super|świetnie|jasne|zgoda|w\s+porządku|dzięki|dziękuję|rozumiem|przyjmuję|akceptuj\p{L}*|zatwierdzam|potwierdzam|dalej|jedziemy|lecimy|idziemy|możemy\s+(?:iść|przejść))(?:[\s,.!]+(?:dalej|kontynuuj|tak|ok|dzięki|proszę))*[\s.!]*$/iu;
+
+function kindOf(text: string): InterjectionKind {
+  if (CORRECTION.test(text)) return "KOREKTA";
+  if (INSTRUCTION.test(text)) return "POLECENIE";
+  if (QUESTION.test(text)) return "PYTANIE";
+  return "INFORMACJA";
+}
 
 /** The assistant's last turn asked the user something: the message answers it, it is the step's reply. */
 function lastTurnAsked(query: string): boolean {
@@ -56,30 +75,50 @@ export function splitMarkedInterjection(query: string): { query: string; text: s
  * the workflow's ordinary moves, not interjections.
  */
 export function workflowInterjection(latest: string, query: string, checkpoint: string | null, marked: string | null = null): WorkflowInterjection | null {
-  if (marked) return { kind: INSTRUCTION.test(marked) ? "POLECENIE" : "INFORMACJA", text: capped(marked), checkpoint };
+  if (marked) return { kind: kindOf(marked), text: capped(marked), checkpoint };
   const text = latest.trim();
-  if (!text || continuesPipeline(text) || APP_MESSAGE.test(text) || startsNewMatter(text)) return null;
+  // "Kontynuuj, ale pogłęb wątek kary umownej": the step goes on and the rest is the interjection
+  // (before, the leading "kontynuuj" dropped the instruction).
+  const tail = CONTINUE_WITH.exec(text)?.[1]?.trim();
+  if (tail && (INSTRUCTION.test(tail) || QUESTION.test(tail) || CORRECTION.test(tail) || tail.length >= 20)) return { kind: kindOf(tail), text: capped(text), checkpoint };
+  // "dobrze", "jedziemy dalej", "dzięki": a plain go-ahead, no interjection.
+  if (!text || continuesPipeline(text) || APP_MESSAGE.test(text) || ACKNOWLEDGEMENT.test(text) || startsNewMatter(text)) return null;
   if (answersStepQuestions(text) || lastTurnAsked(query)) return null;
   return {
-    kind: INSTRUCTION.test(text) ? "POLECENIE" : "INFORMACJA",
+    kind: kindOf(text),
     text: capped(text),
     checkpoint
   };
 }
 
+const WHAT: Record<InterjectionKind, string> = {
+  INFORMACJA: "INFORMACJA UZUPEŁNIAJĄCA",
+  POLECENIE: "DODATKOWE POLECENIE",
+  PYTANIE: "DODATKOWE PYTANIE",
+  KOREKTA: "ZMIANA FAKTÓW"
+};
+const RULE: Record<InterjectionKind, string> = {
+  INFORMACJA:
+    "2. Uwzględnij informację w tym kroku i w dalszych krokach jako twierdzenie użytkownika (źródło: wtrącenie w czacie, nie dokument sprawy) — nie przedstawiaj jej jako ustalenia z dokumentu.",
+  POLECENIE:
+    "2. Wykonaj polecenie w tym kroku, o ile mieści się w jego zakresie (prośbę o pogłębienie analizy — pogłębiając wskazany wątek w tym kroku); jeśli należy do innego kroku, wskaż, w którym kroku zostanie wykonane. Polecenie obowiązuje także w dalszych krokach.",
+  PYTANIE:
+    "2. To pytanie, nie twierdzenie o faktach: odpowiedz na nie w tym akapicie zwięźle, na podstawie akt i zweryfikowanych źródeł (czego nie wiadomo — „do ustalenia”); jeśli odpowiedź wymaga pracy kolejnego kroku, wskaż, w którym kroku zostanie rozwinięta. Nie zapisuj treści pytania jako faktu sprawy.",
+  KOREKTA:
+    "2. To zmiana faktów podanych wcześniej: wskaż, który wcześniejszy fakt zastępuje (dotychczas → teraz), stosuj od tej chwili nowe brzmienie (źródło: wtrącenie w czacie, nie dokument sprawy); jeśli niczego wcześniejszego nie zastępuje, potraktuj ją jak informację uzupełniającą. Jeśli dokument sprawy mówi inaczej niż korekta, zaznacz sprzeczność zamiast ją rozstrzygać."
+};
+
 /** The block the step's prompt gets: the interjection as an element of its own between the steps. */
 export function interjectionBlock(interjection: WorkflowInterjection, workflowName: string): string {
-  const what = interjection.kind === "POLECENIE" ? "DODATKOWE POLECENIE" : "INFORMACJA UZUPEŁNIAJĄCA";
+  const what = WHAT[interjection.kind];
   return [
     `# WTRĄCENIE UŻYTKOWNIKA MIĘDZY KROKAMI ŚCIEŻKI „${workflowName}” — ${what}`,
     `Użytkownik wtrącił między krokami${interjection.checkpoint ? ` (przed krokiem ${interjection.checkpoint})` : ""}:`,
     `„${interjection.text}”`,
     "",
     "Zasady:",
-    "1. Najpierw, w osobnym akapicie zaczynającym się od „Wtrącenie:”, potwierdź krótko, co przyjmujesz (informację albo polecenie) i jak wpływa na pracę.",
-    interjection.kind === "POLECENIE"
-      ? "2. Wykonaj polecenie w tym kroku, o ile mieści się w jego zakresie; jeśli należy do innego kroku, wskaż, w którym kroku zostanie wykonane. Polecenie obowiązuje także w dalszych krokach."
-      : "2. Uwzględnij informację w tym kroku i w dalszych krokach jako twierdzenie użytkownika (źródło: wtrącenie w czacie, nie dokument sprawy) — nie przedstawiaj jej jako ustalenia z dokumentu.",
+    "1. Najpierw, w osobnym akapicie zaczynającym się od „Wtrącenie:”, potwierdź krótko, co przyjmujesz i jak wpływa na pracę.",
+    RULE[interjection.kind],
     "3. Jeśli zmienia wynik kroków już zamkniętych, wymień je i napisz, co się zmienia; nie powtarzaj ich w całości.",
     "4. Potem wykonaj bieżący krok ścieżki jak zwykle."
   ].join("\n");
@@ -87,6 +126,6 @@ export function interjectionBlock(interjection: WorkflowInterjection, workflowNa
 
 /** Its line in the case's work register (case-work.ts), kept for the later turns. */
 export function interjectionLabel(interjection: WorkflowInterjection, workflowName: string): string {
-  const what = interjection.kind === "POLECENIE" ? "polecenie wtrącone" : "informacja uzupełniająca wtrącona";
+  const what = { INFORMACJA: "informacja uzupełniająca wtrącona", POLECENIE: "polecenie wtrącone", PYTANIE: "pytanie wtrącone", KOREKTA: "zmiana faktów wtrącona" }[interjection.kind];
   return `${what} w „${workflowName}”${interjection.checkpoint ? ` przed krokiem ${interjection.checkpoint}` : ""}: ${interjection.text}`.slice(0, 300);
 }

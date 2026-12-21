@@ -13762,7 +13762,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (interjection && runningName) {
         if (workflowStep) request.workflowInterjectionBlock = interjectionBlock(interjection, runningName);
         else request.query = `${request.query}\n\n${interjectionBlock(interjection, runningName)}`;
-        request.onStep?.("PREPARE", `wtrącenie użytkownika (${interjection.kind === "POLECENIE" ? "polecenie" : "informacja"}) między krokami`);
+        request.onStep?.("PREPARE", `wtrącenie użytkownika (${{ INFORMACJA: "informacja", POLECENIE: "polecenie", PYTANIE: "pytanie", KOREKTA: "zmiana faktów" }[interjection.kind]}) między krokami`);
       }
       let executed: SessionExecutionResponse;
       try {

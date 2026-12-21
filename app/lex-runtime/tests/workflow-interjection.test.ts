@@ -19,8 +19,32 @@ describe("an interjection between a running workflow's steps", () => {
     expect(workflowInterjection(text, thread(STEP_DONE, text), "PASS_II_SOURCES_VERIFIED")?.kind).toBe("POLECENIE");
   });
 
+  it("answers a question, takes a request to deepen as an instruction and a change of facts as a correction", () => {
+    const kind = (text: string) => workflowInterjection(text, thread(STEP_DONE, text), "X")?.kind;
+    expect(kind("Czy pozwany może jeszcze podnieść zarzut przedawnienia?")).toBe("PYTANIE");
+    expect(kind("A jaki jest termin na apelację w tej sprawie?")).toBe("PYTANIE");
+    expect(kind("Pogłęb analizę kary umownej z § 7 umowy.")).toBe("POLECENIE");
+    expect(kind("Rozwiń wątek potrącenia.")).toBe("POLECENIE");
+    expect(kind("Sprawdź, czy roszczenie się przedawniło?")).toBe("POLECENIE");
+    expect(kind("Korekta: umowę zawarto 5 maja 2025 r., nie 12 marca.")).toBe("KOREKTA");
+    expect(kind("Pomyliłem się, pozwany zapłacił 3 000 zł, a nie 5 000 zł.")).toBe("KOREKTA");
+    expect(kind("Umowę zawarto nie 12 marca, lecz 5 maja 2025 r.")).toBe("KOREKTA");
+    expect(kind("Pozwany zapłacił 5 000 zł 3 marca 2026 r.")).toBe("INFORMACJA");
+    // A go-ahead with an instruction or a question after it keeps them.
+    expect(kind("Kontynuuj, ale pogłęb wątek kary umownej")).toBe("POLECENIE");
+    expect(kind("Dobrze, i jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?")).toBe("PYTANIE");
+    const question = interjectionBlock(workflowInterjection("Czy pozwany może podnieść zarzut przedawnienia?", thread(STEP_DONE, "x"), "X")!, "Analiza sądowa");
+    expect(question).toContain("— DODATKOWE PYTANIE");
+    expect(question).toContain("Nie zapisuj treści pytania jako faktu sprawy.");
+    expect(question).not.toContain("twierdzenie użytkownika");
+    const correction = interjectionBlock(workflowInterjection("Korekta: umowę zawarto 5 maja 2025 r., nie 12 marca.", thread(STEP_DONE, "x"), "X")!, "Analiza sądowa");
+    expect(correction).toContain("— ZMIANA FAKTÓW");
+    expect(correction).toContain("dotychczas → teraz");
+    expect(interjectionLabel({ kind: "PYTANIE", text: "Czy X?", checkpoint: null }, "Analiza sądowa")).toBe("pytanie wtrącone w „Analiza sądowa”: Czy X?");
+  });
+
   it("leaves the workflow's ordinary moves alone", () => {
-    for (const text of ["Kontynuuj.", "tak", "Dokończ analizę dokumentu „umowa.pdf” od strony 12.", "Nowa sprawa: najem lokalu", "Odpowiedzi do CP-1a: A. tak B. nie", "A. tak; B. 2026-03-01"]) {
+    for (const text of ["dobrze", "jedziemy dalej", "OK, dzięki", "Kontynuuj.", "tak", "Dokończ analizę dokumentu „umowa.pdf” od strony 12.", "Nowa sprawa: najem lokalu", "Odpowiedzi do CP-1a: A. tak B. nie", "A. tak; B. 2026-03-01"]) {
       expect(workflowInterjection(text, thread(STEP_DONE, text), "X"), text).toBeNull();
     }
   });

@@ -138,3 +138,24 @@ describe("a confirmation in words moves the pending step (live CLI test 2026-12-
     expect(pleadingChatReply("nie")).toBeNull();
   });
 });
+
+describe("deepening and a change of facts at a pending step", () => {
+  it("go back to the step as remarks; a question about the law does not", () => {
+    for (const text of ["Pogłęb analizę kary umownej z § 7.", "Rozwiń ocenę zarzutu potrącenia.", "Doprecyzuj, jakie dowody na szkodę mamy.", "Kontynuuj, ale pogłęb wątek kary umownej", "Korekta: umowę zawarto 5 maja 2025 r., nie 12 marca."]) {
+      expect(pleadingChatReply(text), text).toBe("REVISE");
+    }
+    for (const text of ["Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?", "Czy można miarkować karę umowną?"]) {
+      expect(pleadingChatReply(text), text).toBeNull();
+    }
+    expect(pleadingChatReply("ok")).toBe("ACCEPT");
+  });
+
+  it("a statement of facts at a pending step goes back to it as remarks", () => {
+    const state = markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
+    const facts = "Pozwany zapłacił 3 000 zł 1 lipca 2025 r.";
+    expect(applyPleadingChatReply(state, facts, undefined, "", true).revision).toEqual({ checkpoint: "CP-1a", remarks: facts });
+    for (const text of ["kontynuuj", "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.", "Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?"]) {
+      expect(applyPleadingChatReply(state, text, undefined, "", true).revision, text).toBeUndefined();
+    }
+  });
+});
