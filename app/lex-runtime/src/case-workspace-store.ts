@@ -5,6 +5,7 @@ import { type AnswerCorrection, validAnswerCorrections } from "./answer-correcti
 import { validThreadEvidence, type ThreadEvidence } from "./thread-evidence.js";
 import { validThreadSummary, type ThreadSummary } from "./thread-summary.js";
 import { validCaseChronology, type CaseChronology } from "./case-chronology.js";
+import { mergeAnalysisMatrices, validAnalysisMatrices, type AnalysisMatrix } from "./analysis-matrices.js";
 import { validCaseOverview, type CaseOverview } from "./case-overview.js";
 import { validCaseWork, type CaseWorkItem } from "./case-work.js";
 import { validLongDocument, type LongDocumentState } from "./long-document.js";
@@ -177,6 +178,8 @@ export type CaseMemory = {
   // Documents pasted into the case's chat (a protocol, a contract), under the case key: the case's files
   // for the matrices and the reading tools (user 2026-12-21), newest first.
   pastedDocuments?: Record<string, PastedCaseDocument>;
+  // The court analysis's fact-norm and strategic matrices, the newest of each kind (analysis-matrices.ts).
+  analysisMatrices?: AnalysisMatrix[];
 };
 
 export type PastedCaseDocument = { label: string; text: string; at: string };
@@ -1414,7 +1417,9 @@ export class EncryptedCaseWorkspaceStore {
     const factMatrices = validFactMatrices(index.memory?.factMatrices);
     const register = validCaseRegister(index.memory?.register);
     const pastedDocuments = validPastedDocuments(index.memory?.pastedDocuments);
+    const analysisMatrices = validAnalysisMatrices(index.memory?.analysisMatrices);
     return {
+      ...(analysisMatrices ? { analysisMatrices } : {}),
       ...(pastedDocuments ? { pastedDocuments } : {}),
       ...(factMatrices ? { factMatrices } : {}),
       ...(register ? { register } : {}),
@@ -1448,6 +1453,8 @@ export class EncryptedCaseWorkspaceStore {
     register?: CaseRegister | null;
     // One pasted document added or replaced, or removed ({ documentId, remove: true }).
     pastedDocument?: { documentId: string; label: string; text: string } | { documentId: string; remove: true };
+    // Matrices added (each replaces the kept one of its kind) or null: all removed.
+    analysisMatrices?: AnalysisMatrix[] | null;
   }): Promise<CaseMemory> {
     const index = await this.read(args.caseId, args.caseDataKey, args.keyVersion);
     const memory: CaseMemory = { ...(index.memory ?? {}) };
@@ -1465,6 +1472,14 @@ export class EncryptedCaseWorkspaceStore {
       if (!("remove" in args.pastedDocument) && !kept?.[args.pastedDocument.documentId]) throw new Error("CASE_MEMORY_PASTED_INVALID");
       if (kept) memory.pastedDocuments = kept;
       else delete memory.pastedDocuments;
+    }
+    if (args.analysisMatrices !== undefined) {
+      const merged = args.analysisMatrices === null
+        ? null
+        : validAnalysisMatrices(mergeAnalysisMatrices(validAnalysisMatrices(memory.analysisMatrices) ?? [], args.analysisMatrices));
+      if (args.analysisMatrices !== null && args.analysisMatrices.length && !merged) throw new Error("CASE_MEMORY_ANALYSIS_MATRICES_INVALID");
+      if (merged) memory.analysisMatrices = merged;
+      else delete memory.analysisMatrices;
     }
     if (args.factMatrix !== undefined) {
       const merged = args.factMatrix === null

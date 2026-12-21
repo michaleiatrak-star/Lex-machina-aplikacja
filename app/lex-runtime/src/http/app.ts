@@ -333,6 +333,7 @@ import {
   registerGoogleWorkspaceRoutes
 } from "../google/http-routes.js";
 import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
+import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
@@ -14453,6 +14454,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               sessionId: result.sessionId
             })
           : null;
+      // The court analysis's fact-norm and strategic matrices written in this answer: kept in the case file.
+      const matricesToKeep =
+        knowledge.caseId && options.caseMemoryStore && options.caseAccessService && result.status === "DRAFT_PRESENTABLE"
+          ? analysisMatricesFromAnswer(result.answer, undefined, result.sessionId)
+          : [];
       const overviewToKeep =
         knowledge.caseId && options.caseMemoryStore && options.caseAccessService
           ? overviewFromAnswer({ answer: result.answer, status: result.status, requested: overviewAsked, sessionId: result.sessionId })
@@ -14487,7 +14493,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               item.status === "OPEN" &&
               (issues.resolved.includes(item.key.slice("ISSUE:".length)) || (issues.gapsListed && item.key.startsWith("ISSUE:brak:")))
           ));
-      if (knowledge.caseId && options.caseMemoryStore && options.caseAccessService && (timelineToKeep || overviewToKeep || workChanged)) {
+      if (knowledge.caseId && options.caseMemoryStore && options.caseAccessService && (timelineToKeep || overviewToKeep || matricesToKeep.length || workChanged)) {
         try {
           const actor = responseAuthContext(res);
           const caseView = options.caseAccessService.openCase(actor, knowledge.caseId);
@@ -14499,6 +14505,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               ...key,
               ...(timelineToKeep ? { chronology: timelineToKeep } : {}),
               ...(overviewToKeep ? { overview: overviewToKeep } : {}),
+              ...(matricesToKeep.length ? { analysisMatrices: matricesToKeep } : {}),
               ...(workChanged
                 ? {
                     work: recordCaseWork(current.work ?? caseWork, {

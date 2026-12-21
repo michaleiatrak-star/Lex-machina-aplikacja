@@ -87,6 +87,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
   const events = record?.events ?? [];
   const matrices = record?.matrices ?? [];
   const contracts = record?.contracts ?? [];
+  const analysisMatrices = record?.analysisMatrices ?? [];
   const court = record?.court ?? null;
   const source = (label: string) => <small className="matter-contact-lines">{t("Źródło:")} {label}</small>;
 
@@ -226,6 +227,53 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
             </div>
           );
         })}
+      </CollapsibleCaseSection>
+      <CollapsibleCaseSection
+        eyebrow={N_("Macierze analizy sądowej")}
+        title={t("Macierz fakt–norma i macierz strategiczna z analizy sądowej")}
+        count={analysisMatrices.length}
+        loading={loading}
+        resetKey={caseId}
+        addLabel=""
+      >
+        {analysisMatrices.map((matrix) => (
+          <div className="matter-schedule-item" key={matrix.kind}>
+            <div className="matter-schedule-item-main">
+              <span className="matter-schedule-kind">
+                {matrix.kind === "FAKT_NORMA" ? t("Macierz fakt–norma") : t("Macierz strategiczna")} · {date(matrix.at)}
+              </span>
+              <div className="chat-md-table-wrap">
+                <table className="chat-md-table">
+                  <thead>
+                    <tr>
+                      {matrix.columns.map((column, index) => (
+                        <th scope="col" key={index}>{column}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {matrix.rows.map((row, rowIndex) => (
+                      <tr key={rowIndex}>
+                        {row.map((cell, cellIndex) => (
+                          <td key={cellIndex}>{cell || "—"}</td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {matrix.notes.length ? (
+                <ul className="matter-contact-lines">
+                  {matrix.notes.map((note, index) => (
+                    <li key={index}>
+                      <strong>{note.label}:</strong> {note.text}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          </div>
+        ))}
       </CollapsibleCaseSection>
       <CollapsibleCaseSection
         eyebrow={N_("Macierz zależności postanowień")}

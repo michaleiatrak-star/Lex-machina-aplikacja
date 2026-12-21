@@ -7,6 +7,7 @@ import { participantLabel, type CaseRegister } from "./case-register.js";
 import { factRows, type DescribedFact } from "./fact-matrix.js";
 import type { CaseCourt } from "./courts/case-court.js";
 import { chronologyText } from "./case-chronology.js";
+import type { AnalysisMatrix } from "./analysis-matrices.js";
 import { settleStatutoryCheck, statutoryCatalogue } from "./contract-statutory.js";
 import {
   ACT_NAMES,
@@ -45,6 +46,8 @@ export type CaseRecordView = {
     at: string;
     rows: Array<{ topic: string; attribute: string; differs: boolean; inRecord: boolean; cells: Array<{ record: string; values: string[] }> }>;
   }>;
+  // The court analysis's matrices (analysis-matrices.ts): fact-norm (Pass II) and strategic.
+  analysisMatrices: Array<{ kind: AnalysisMatrix["kind"]; at: string; columns: string[]; rows: string[][]; notes: Array<{ label: string; text: string }> }>;
   // The dependency matrix of each agreement (contract-graph.ts): its points and the relations between them.
   contracts: Array<{
     documentId: string;
@@ -80,6 +83,7 @@ type MemoryPart = {
   factMatrices?: Record<string, { at: string; value: unknown }>;
   chronology?: { text: string; updatedAt: string };
   court?: CaseCourt;
+  analysisMatrices?: AnalysisMatrix[];
 };
 
 const ROWS_PER_MATRIX = 300;
@@ -250,6 +254,15 @@ export function caseRecordView(
     events: (register?.events ?? []).map((item) => ({ date: item.date, text: restore(item.documentId, item.text), source: label(item.documentId) })),
     chronology: memory.chronology ? { updatedAt: memory.chronology.updatedAt, text: restore("", chronologyText(memory.chronology.text)) } : null,
     matrices,
+    analysisMatrices: (memory.analysisMatrices ?? [])
+      .map((matrix) => ({
+        kind: matrix.kind,
+        at: matrix.at,
+        columns: matrix.columns.map((cell) => restore("", cell)),
+        rows: matrix.rows.map((row) => row.map((cell) => restore("", cell))),
+        notes: matrix.notes.map((note) => ({ label: note.label, text: restore("", note.text) }))
+      }))
+      .sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "FAKT_NORMA" ? -1 : 1)),
     contracts,
     reidentified
   };

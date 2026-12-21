@@ -4088,5 +4088,9 @@
  "Stosunek do stron": "Relation to the parties",
  "Kto powołuje": "Called by",
  "brak w dokumentach": "not in the documents",
- "Co zeznał: {count}": "Testimony: {count}"
+ "Co zeznał: {count}": "Testimony: {count}",
+ "Macierze analizy sądowej": "Court analysis matrices",
+ "Macierz fakt–norma i macierz strategiczna z analizy sądowej": "Fact–norm matrix and strategic matrix from the court analysis",
+ "Macierz fakt–norma": "Fact–norm matrix",
+ "Macierz strategiczna": "Strategic matrix"
 }

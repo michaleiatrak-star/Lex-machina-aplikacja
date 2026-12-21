@@ -2450,13 +2450,13 @@
   },
   {
    "component": "CaseRecordCard",
-   "translatable": 38,
+   "translatable": 42,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 5,
     "da": 5,
     "de": 5,
-    "en": 38,
+    "en": 42,
     "es": 5,
     "et": 5,
     "fi": 5,
