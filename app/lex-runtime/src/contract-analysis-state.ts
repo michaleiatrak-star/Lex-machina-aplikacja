@@ -676,3 +676,20 @@ export function contractCheckpointsClosedByAnswer(
   }
   return result;
 }
+
+/** The user's correction of a closed step: it and every later step open again (CP-GATE §7.2). */
+export function reopenContractFrom(
+  input: ContractAnalysisState,
+  checkpoint: ContractCheckpoint,
+  at = new Date().toISOString()
+): ContractAnalysisState {
+  const state = validateContractAnalysisState(input);
+  const from = state.closedCheckpoints.indexOf(checkpoint);
+  if (from < 0 || !validIso(at)) throw new Error("CONTRACT_REOPEN_INVALID");
+  state.closedCheckpoints = state.closedCheckpoints.slice(0, from);
+  state.history = state.history.slice(0, from);
+  state.stage = stageForCheckpoint(checkpoint);
+  state.revision += 1;
+  state.updatedAt = at;
+  return validateContractAnalysisState(state);
+}

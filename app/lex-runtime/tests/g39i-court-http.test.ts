@@ -791,10 +791,20 @@ describe(
       const next = await send(`${history}\n\nUżytkownik: Kontynuuj.`);
       expect(current.execute.mock.calls[1]?.[0].courtWorkflowContext?.checkpoint).toBe("PASS_I_ISOLATION_CLEAN");
       expect(next.body.courtWorkflow.nextCheckpoint).toBe("PASS_II_SOURCES_VERIFIED");
-      await send(`${history}\n\nUżytkownik: Kontynuuj.\n\nAsystent: court-stage-result\n\nUżytkownik: Pominąłeś świadka Jana Kowalskiego w mapie faktów, uwzględnij go.`);
+      // A correction of the closed fact map: Przejście I runs again with it, the reset said first.
+      const corrected = await send(`${history}\n\nUżytkownik: Kontynuuj.\n\nAsystent: court-stage-result\n\nUżytkownik: Pominąłeś świadka Jana Kowalskiego w mapie faktów, uwzględnij go.`);
       const third = current.execute.mock.calls[2]?.[0];
-      expect(third?.courtWorkflowContext?.checkpoint).toBe("PASS_II_SOURCES_VERIFIED");
+      expect(third?.courtWorkflowContext?.checkpoint).toBe("PASS_I_ISOLATION_CLEAN");
       expect(third?.orderedCaseWorkflowContext).toBeUndefined();
+      expect(third?.workflowRevisionBlock).toMatch(/KROK „Przejście I: mapa faktów” ŚCIEŻKI „Analiza sądowa” WYKONYWANY PONOWNIE[\s\S]*Jana Kowalskiego/u);
+      expect(third?.workflowInterjectionBlock).toBeUndefined();
+      expect(corrected.body.workflowRevision).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN", basis: "NAMED" });
+      expect(String(corrected.body.answer)).toMatch(/^Poprawka: krok „Przejście I: mapa faktów” wykonuję ponownie/u);
+      expect(corrected.body.courtWorkflow.nextCheckpoint).toBe("PASS_II_SOURCES_VERIFIED");
+      // A changed amount opens the analysis again from the fact map (no acknowledgement only).
+      await send(`${history}\n\nUżytkownik: Chodziło o 15 000 zł, nie 1 500 zł.`);
+      expect(current.execute.mock.calls[3]?.[0].courtWorkflowContext?.checkpoint).toBe("PASS_I_ISOLATION_CLEAN");
+      expect(current.execute.mock.calls[3]?.[0].factCorrection).toBeUndefined();
       current.auth.close();
     });
   }

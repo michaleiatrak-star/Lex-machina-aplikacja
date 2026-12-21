@@ -55,7 +55,7 @@ import { saveToDownloads, saveToPath } from "../download-save.js";
 import fs from "node:fs";
 import { LexSkillRegistry } from "../registry.js";
 import { latestUserTurn } from "../execution-engine.js";
-import { acceptsDraftAsIs, applyPleadingChatReply, bareRefusal, lastAssistantTurn, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
+import { type PleadingChatReplyResult, acceptsDraftAsIs, applyPleadingChatReply, bareRefusal, lastAssistantTurn, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
 import { threadUserText } from "../skill-selection.js";
 import {
   appendDraftVersion,
@@ -335,6 +335,12 @@ import {
 import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
 import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
 import { interjectionBlock, interjectionLabel, splitMarkedInterjection, workflowInterjection, type WorkflowInterjection } from "../workflow-interjection.js";
+import { reopenedSteps, revisionBlock, revisionLabel, revisionNotice, workflowRevision, type RevisionWorkflow, type WorkflowRevision } from "../workflow-revision.js";
+import { reopenCourtAnalysisFrom, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
+import { reopenChronologyFrom, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
+import { reopenContractFrom, type ContractCheckpoint as RevisedContractCheckpoint } from "../contract-analysis-state.js";
+import { reopenOrderedCaseFrom } from "../ordered-case-workflow-state.js";
+import { reopenProcessPleadingFrom } from "../process-pleading-state.js";
 
 // The ordered case workflows a later message continues, with their executive skills.
 const ORDERED_CONTINUATION_SKILLS: ReadonlyArray<readonly [OrderedCaseWorkflowId, string]> = [
@@ -11100,6 +11106,58 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       };
     }
 
+    // A correction of a closed step of the case's workflow ("pominąłeś świadka w mapie faktów",
+    // "wróć do Przejścia I", "chodziło o 15 000 zł"): the step it names (else the step establishing
+    // the facts, else the last closed one) and every later one open again before the turn (CP-GATE
+    // §7.2), the workflow is pinned to the turn and the step runs with the command as its own element.
+    // Before: the next step went on, and a changed fact was only acknowledged (turn-gate.ts).
+    const reviseCaseWorkflow = async (
+      caseId: string,
+      message: string
+    ): Promise<{ workflow: RevisionWorkflow; revision: WorkflowRevision; reopened: string[] } | null> => {
+      const access = options.caseAccessService;
+      if (!access || !message.trim()) return null;
+      try {
+        const actor = responseAuthContext(res);
+        const view = access.openCase(actor, caseId);
+        return await access.withCaseDataKey(actor, caseId, "WRITE", async (caseDataKey) => {
+          const key = { caseId, caseDataKey, keyVersion: view.keyVersion };
+          type Found = { workflow: RevisionWorkflow; closed: string[]; updatedAt: string; pending: string | null; reopen: (revision: WorkflowRevision) => Promise<unknown> };
+          const found: Found[] = [];
+          const court = await options.courtAnalysisWorkflowStore?.getCourtAnalysisState(key);
+          if (court) found.push({ workflow: "COURT_ANALYSIS_V1", closed: court.closedCheckpoints, updatedAt: court.updatedAt, pending: null, reopen: (r) => options.courtAnalysisWorkflowStore!.saveCourtAnalysisState({ ...key, state: reopenCourtAnalysisFrom(court, r.checkpoint as RevisedCourtCheckpoint), expectedRevision: court.revision }) });
+          const chronology = await options.chronologyWorkflowStore?.getChronologyState(key);
+          if (chronology) found.push({ workflow: "CHRONOLOGY_V1", closed: chronology.closedCheckpoints, updatedAt: chronology.updatedAt, pending: null, reopen: (r) => options.chronologyWorkflowStore!.saveChronologyState({ ...key, state: reopenChronologyFrom(chronology, r.checkpoint as RevisedChronologyCheckpoint), expectedRevision: chronology.revision }) });
+          const contract = await options.contractWorkflowStore?.getContractAnalysisState(key);
+          if (contract) found.push({ workflow: "CONTRACT_ANALYSIS_V1", closed: contract.closedCheckpoints, updatedAt: contract.updatedAt, pending: null, reopen: (r) => options.contractWorkflowStore!.saveContractAnalysisState({ ...key, state: reopenContractFrom(contract, r.checkpoint as RevisedContractCheckpoint), expectedRevision: contract.revision }) });
+          for (const workflowId of ["EVIDENCE_ANALYSIS_V1", "WITNESS_QUESTIONING_V1"] as const) {
+            const ordered = await options.orderedCaseWorkflowStore?.getOrderedCaseWorkflowState({ ...key, workflowId });
+            if (ordered) found.push({ workflow: workflowId, closed: ordered.closedCheckpoints, updatedAt: ordered.updatedAt, pending: null, reopen: (r) => options.orderedCaseWorkflowStore!.saveOrderedCaseWorkflowState({ ...key, workflowId, state: reopenOrderedCaseFrom(ordered, r.checkpoint), expectedRevision: ordered.revision }) });
+          }
+          const process = await options.processWorkflowStore?.getProcessPleadingState(key);
+          if (process && process.stage !== "CG_ACCEPTANCE") {
+            const closed = PROCESS_PLEADING_CHECKPOINTS.filter((checkpoint) => process.checkpoints[checkpoint] === "CLOSED" || process.checkpoints[checkpoint] === "PENDING_CONFIRMATION");
+            found.push({ workflow: "PROCESS_PLEADING_V1", closed, updatedAt: process.updatedAt, pending: process.pendingCheckpoint, reopen: (r) => options.processWorkflowStore!.saveProcessPleadingState({ ...key, state: reopenProcessPleadingFrom(process, r.checkpoint as AheadCheckpoint, `poprawka użytkownika: ${r.text}`), expectedRevision: process.revision }) });
+          }
+          // The workflow the case worked on last.
+          const latest = found.filter((item) => item.closed.length > 0).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+          if (!latest) return null;
+          const revision = workflowRevision(latest.workflow, message, latest.closed);
+          if (!revision) return null;
+          // The step waiting for its confirmation is revised by the pleading's own reply (pleadingChatReply);
+          // only an earlier step named by the command opens the pleading again from there.
+          if (latest.pending && (revision.basis !== "NAMED" || revision.checkpoint === latest.pending)) return null;
+          const reopened = reopenedSteps(latest.workflow, revision, latest.closed);
+          await latest.reopen(revision);
+          return { workflow: latest.workflow, revision, reopened };
+        });
+      } catch (error) {
+        console.error("WORKFLOW_REVISION_FAILED", (error as Error).message);
+        return null;
+      }
+    };
+    const revisionAhead = knowledge.caseId ? await reviseCaseWorkflow(knowledge.caseId, latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) : null;
+    if (revisionAhead) request.onStep?.("PREPARE", `poprawka użytkownika: krok „${revisionAhead.revision.label}” wykonywany ponownie`);
     // A part of a long letter asked for in a case ("Popraw część 3 z 3."): legal work of that
     // letter, never the conversational lane (the router read the short message as non-legal).
     const partRequest =
@@ -11116,6 +11174,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     const trivialChat =
       !partRequest &&
       !pleadingReply &&
+      !revisionAhead &&
       (applyTrivialChatGate(
         options.registry,
         request,
@@ -12030,6 +12089,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         }
       }
       // pisma-procesowe-v3 Test A does not apply to a reply within the case's running pipeline.
+      // A correction of the pleading's closed step (reviseCaseWorkflow above) goes on in its pipeline.
+      if (revisionAhead) pleadingContinued = revisionAhead.workflow === "PROCESS_PLEADING_V1";
       const pleadingRedaction = pleadingRedactionAsked && !pleadingContinued;
       const pleadingRouted =
         keywordPlan.id !== "PROCESS_PLEADING_V1" &&
@@ -12149,6 +12210,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             orderedContinued = null;
           }
         }
+      }
+      // A correction of a closed step pins its workflow, whatever the message's words suggest.
+      if (revisionAhead) {
+        contractContinued = revisionAhead.workflow === "CONTRACT_ANALYSIS_V1";
+        chronologyContinued = revisionAhead.workflow === "CHRONOLOGY_V1";
+        courtContinued = revisionAhead.workflow === "COURT_ANALYSIS_V1";
+        const ordered = ORDERED_CONTINUATION_SKILLS.find(([workflowId]) => workflowId === revisionAhead.workflow);
+        orderedContinued = ordered ? { workflowId: ordered[0], skill: ordered[1] } : null;
       }
       if (courtContinued) request.query = withEnvelopeWorkflow(request.query, "analiza-sadowa-v6");
       if (orderedContinued) request.query = withEnvelopeWorkflow(request.query, orderedContinued.skill);
@@ -12389,7 +12458,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   );
                 // A typed reply moves the pipeline as in the chat with the skill: "a"/"tak"
                 // accepts the start or the pending step, "daj mi dokument" also runs the rest in AUTO.
-                const reply = applyPleadingChatReply(
+                // A correction of a closed step reopened the pleading before the turn (reviseCaseWorkflow).
+                const reply = revisionAhead?.workflow === "PROCESS_PLEADING_V1" ? { state: applicability.state, note: null } as PleadingChatReplyResult : applyPleadingChatReply(
                   applicability.state,
                   latestUserTurn(parseSkillSelectionEnvelope(request.query).query),
                   undefined,
@@ -12481,7 +12551,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // run the next step with it as the step's answer: the general way, the pipeline as it was.
         // A request for the pleading, a reply to the step (any length) and "kontynuuj" run the step.
         // A task of its own ("Przygotuj raport sytuacyjny") is no request for the running pleading.
-        if (!pleadingReplyNote && !workflowLane && (!pleadingAskedByText || asksForOtherTask(laneTurnText)) && !answersPleadingStep(laneTurnText)) {
+        if (!pleadingReplyNote && !workflowLane && revisionAhead?.workflow !== "PROCESS_PLEADING_V1" && (!pleadingAskedByText || asksForOtherTask(laneTurnText)) && !answersPleadingStep(laneTurnText)) {
           toGeneralLane(
             { workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_QUESTION_ASIDE" },
             LANE_NOTICES.pleadingInProgress(nextRequiredProcessCheckpoint(state) ?? state.stage)
@@ -13670,8 +13740,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         chronologyContext?.state.closedCheckpoints.length ??
         orderedCaseContext?.state.closedCheckpoints.length ??
         (processContext ? Object.values(processContext.state.checkpoints).filter((status) => status === "CLOSED").length : 0);
+      // A correction of a closed step (reviseCaseWorkflow): the reopened step runs with the command,
+      // which is no interjection besides.
+      const revisionRuns = Boolean(revisionAhead) && (runningLane ?? request.orderedCaseWorkflowContext?.workflowId ?? null) === revisionAhead?.workflow;
+      if (revisionAhead && revisionRuns) {
+        request.workflowRevisionBlock = revisionBlock(revisionAhead.revision, WORKFLOW_NAMES[revisionAhead.workflow], revisionAhead.reopened);
+      }
       const interjection: WorkflowInterjection | null =
-        runningName && knowledge.caseId && (!workflowStep || closedBefore > 0)
+        !revisionRuns && runningName && knowledge.caseId && (!workflowStep || closedBefore > 0)
           ? workflowInterjection(turnMessage, parseSkillSelectionEnvelope(request.query).query, runningCheckpoint ? String(runningCheckpoint) : null, markedInterjection?.text ?? null)
           : null;
       if (interjection && runningName) {
@@ -14588,9 +14664,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // An interjection the step took: its line stays in the work register for the later steps.
       const interjectionKept = interjection && runningName && result.status === "DRAFT_PRESENTABLE" ? interjectionLabel(interjection, runningName) : "";
       if (interjectionKept && interjection) result.workflowInterjection = { kind: interjection.kind, checkpoint: interjection.checkpoint };
+      // The correction stays binding for the later steps (the work register), and the answer says first
+      // which steps opened again (CP-GATE §7.2: the reset is announced).
+      const revisionKept = revisionAhead && revisionRuns && result.status === "DRAFT_PRESENTABLE" ? revisionLabel(revisionAhead.revision, WORKFLOW_NAMES[revisionAhead.workflow], revisionAhead.reopened) : "";
+      if (revisionAhead && revisionRuns) {
+        result.workflowRevision = { workflow: revisionAhead.workflow, checkpoint: revisionAhead.revision.checkpoint, label: revisionAhead.revision.label, basis: revisionAhead.revision.basis, reopened: revisionAhead.reopened };
+        if (typeof result.answer === "string") result.answer = `${revisionNotice(revisionAhead.revision, revisionAhead.reopened)}\n\n${result.answer}`;
+      }
       const workChanged =
         Boolean(correction) ||
         Boolean(interjectionKept) ||
+        Boolean(revisionKept) ||
         result.status === "DRAFT_PRESENTABLE" &&
         ((result.documentAnalysis && result.documentCoverage?.length) || timelineToKeep || completedWorkflows.length ||
           issues.open.length ||
@@ -14626,7 +14710,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       resolvedIssues: issues.resolved,
                       gapsListed: issues.gapsListed,
                       ...(correction ? { corrections: [correction] } : {}),
-                      ...(interjectionKept ? { interjections: [interjectionKept] } : {})
+                      ...(interjectionKept || revisionKept ? { interjections: [interjectionKept, revisionKept].filter(Boolean) } : {})
                     })
                   }
                 : {})

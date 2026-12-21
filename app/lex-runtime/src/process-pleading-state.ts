@@ -747,3 +747,39 @@ export function reopenProcessPleadingDraft(
   );
   return validateProcessPleadingState(state);
 }
+
+/**
+ * The user's correction of a closed step of the pleading (workflow-revision.ts): it and every later
+ * step open again (not-applicable steps stay so), the document goes back to DRAFT (CP-GATE §7.2).
+ */
+export function reopenProcessPleadingFrom(
+  input: ProcessPleadingState,
+  checkpoint: ProcessPleadingCheckpoint,
+  reason: string,
+  at = new Date().toISOString()
+): ProcessPleadingState {
+  const state = validateProcessPleadingState(input);
+  if (state.stage === "CG_ACCEPTANCE" || !["CLOSED", "PENDING_CONFIRMATION"].includes(state.checkpoints[checkpoint])) {
+    throw new Error("PROCESS_PLEADING_REOPEN_INVALID");
+  }
+  const fromStage = state.stage;
+  const from = PROCESS_PLEADING_CHECKPOINTS.indexOf(checkpoint);
+  for (const item of PROCESS_PLEADING_CHECKPOINTS.slice(from)) {
+    if (state.checkpoints[item] !== "NA") state.checkpoints[item] = "OPEN";
+  }
+  state.pendingCheckpoint = null;
+  state.stage = CHECKPOINT_STAGE[checkpoint];
+  state.documentStatus = "DRAFT";
+  pushEvent(
+    state,
+    {
+      type: "DRAFT_REOPENED",
+      fromStage,
+      toStage: state.stage,
+      checkpoint,
+      reason: reason.normalize("NFKC").replace(/[\x00-\x1f\x7f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 500).padEnd(3, ".")
+    },
+    at
+  );
+  return validateProcessPleadingState(state);
+}

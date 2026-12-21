@@ -362,3 +362,19 @@ export function completeChronologyCheckpoint(
 
   return validateChronologyState(state);
 }
+
+/** The user's correction of a closed step: it and every later step open again (CP-GATE §7.2). */
+export function reopenChronologyFrom(
+  input: ChronologyState,
+  checkpoint: ChronologyCheckpoint,
+  at = new Date().toISOString()
+): ChronologyState {
+  const state = validateChronologyState(input);
+  if (!state.closedCheckpoints.includes(checkpoint) || !validIso(at)) throw new Error("CHRONOLOGY_REOPEN_INVALID");
+  const from = CHRONOLOGY_CHECKPOINTS.indexOf(checkpoint);
+  state.closedCheckpoints = state.closedCheckpoints.filter((item) => CHRONOLOGY_CHECKPOINTS.indexOf(item) < from);
+  state.stage = (["INVENTORY", "THREADS", "EXTRACTION", "TEMPORAL_GATE", "CONTRADICTIONS", "REPORT"] as ChronologyStage[]).find((stage) => checkpointForStage(stage) === checkpoint)!;
+  state.revision += 1;
+  state.updatedAt = at;
+  return validateChronologyState(state);
+}

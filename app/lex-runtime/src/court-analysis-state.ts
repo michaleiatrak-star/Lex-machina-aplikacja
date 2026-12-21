@@ -441,3 +441,22 @@ export function completeCourtAnalysisCheckpoint(
     state
   );
 }
+
+/**
+ * The user's correction of a closed step (workflow-revision.ts): the step and every step after it
+ * open again, the analysis goes on from that step (CP-GATE §7.2: the later steps stood on the old result).
+ */
+export function reopenCourtAnalysisFrom(
+  input: CourtAnalysisState,
+  checkpoint: CourtAnalysisCheckpoint,
+  at = new Date().toISOString()
+): CourtAnalysisState {
+  const state = validateCourtAnalysisState(input);
+  if (!state.closedCheckpoints.includes(checkpoint) || !validIso(at)) throw new Error("COURT_ANALYSIS_REOPEN_INVALID");
+  const from = COURT_ANALYSIS_CHECKPOINTS.indexOf(checkpoint);
+  state.closedCheckpoints = state.closedCheckpoints.filter((item) => COURT_ANALYSIS_CHECKPOINTS.indexOf(item) < from);
+  state.stage = (Object.keys(STAGE_SEQUENCE) as CourtAnalysisStage[]).find((stage) => STAGE_SEQUENCE[stage].includes(checkpoint))!;
+  state.revision += 1;
+  state.updatedAt = at;
+  return validateCourtAnalysisState(state);
+}

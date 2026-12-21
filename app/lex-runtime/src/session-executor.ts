@@ -467,6 +467,8 @@ export type SessionExecutionRequest = {
   factCorrection?: boolean;
   // A message put between the steps of a running workflow (workflow-interjection.ts): its block for the step's prompt.
   workflowInterjectionBlock?: string;
+  // A correction of a closed step (workflow-revision.ts): the step runs again with the command.
+  workflowRevisionBlock?: string;
   // AUTO for account/API models: the model picks skills itself.
   modelSelectsSkills?: boolean;
   /** The local model's route of this turn (Settings: routing by Bielik), decided in the HTTP layer. */
@@ -1408,6 +1410,7 @@ export type SessionExecutionResponse = {
   chronologySaved?: { updatedAt: string };
   // An interjection between the workflow's steps that this step took (workflow-interjection.ts).
   workflowInterjection?: { kind: "INFORMACJA" | "POLECENIE"; checkpoint: string | null };
+  workflowRevision?: { workflow: string; checkpoint: string; label: string; basis: "NAMED" | "FACTS" | "LAST"; reopened: string[] };
   // A workflow checkpoint left open: a step was refused during the turn (http/app.ts).
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
   // What the server did instead of stopping the message on a case workflow's order (http/app.ts,
@@ -4069,6 +4072,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // The question's own words: its domain phrases and the classifier read these, not the kinds of
     // the case's documents (live test 2026-12-18: the label "zawiadomienie … o przestępstwie" of an
     // annex made a contract clause question criminal; the documents speak through their headings).
+    if (workflowTurn && request.workflowRevisionBlock) {
+      pathSections.push(request.workflowRevisionBlock);
+      step("SKILLS", "poprawka użytkownika: krok ścieżki wykonywany ponownie");
+    }
     if (workflowTurn && request.workflowInterjectionBlock) {
       pathSections.push(request.workflowInterjectionBlock);
       step("SKILLS", "wtrącenie użytkownika między krokami ścieżki: osobny element kroku");

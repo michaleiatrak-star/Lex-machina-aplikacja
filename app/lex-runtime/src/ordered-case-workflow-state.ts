@@ -616,3 +616,25 @@ export function orderedCaseWorkflowSequence(
     )
   ];
 }
+
+/** The user's correction of a closed step: it and every later step open again, their findings dropped. */
+export function reopenOrderedCaseFrom(
+  input: OrderedCaseWorkflowState,
+  checkpoint: string,
+  at = new Date().toISOString()
+): OrderedCaseWorkflowState {
+  const state = validateOrderedCaseWorkflowState(input);
+  const from = state.closedCheckpoints.indexOf(checkpoint);
+  if (from < 0 || !validIso(at)) throw new Error("ORDERED_WORKFLOW_REOPEN_INVALID");
+  const reopened = new Set(state.closedCheckpoints.slice(from));
+  const findings = state.findings ? Object.fromEntries(Object.entries(state.findings).filter(([key]) => !reopened.has(key))) : undefined;
+  return validateOrderedCaseWorkflowState({
+    ...state,
+    status: "ACTIVE",
+    closedCheckpoints: state.closedCheckpoints.slice(0, from),
+    history: state.history.slice(0, from),
+    ...(findings ? { findings } : {}),
+    revision: state.revision + 1,
+    updatedAt: at
+  });
+}

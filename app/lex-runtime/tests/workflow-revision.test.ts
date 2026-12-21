@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { reopenedSteps, revisionNotice, workflowRevision } from "../src/workflow-revision.js";
+import { COURT_ANALYSIS_CHECKPOINTS, completeCourtAnalysisCheckpoint, createCourtAnalysisState, reopenCourtAnalysisFrom } from "../src/court-analysis-state.js";
+import { createChronologyState, completeChronologyCheckpoint, reopenChronologyFrom } from "../src/chronology-state.js";
+import { acceptProcessPleadingStart, createProcessPleadingState, reopenProcessPleadingFrom, nextRequiredProcessCheckpoint } from "../src/process-pleading-state.js";
+import { completeOrderedCaseExecution, createOrderedCaseWorkflowState, requireOrderedCaseExecutionPermit, reopenOrderedCaseFrom } from "../src/ordered-case-workflow-state.js";
+
+const CASE = "case_" + "a".repeat(32);
+const REF = ["artifact://artifact_" + "0".repeat(32)];
+const court = ["SD_VER_COMPLETE", "PASS_I_ISOLATION_CLEAN", "PASS_II_SOURCES_VERIFIED"];
+
+describe("workflowRevision", () => {
+  it("takes the step the command names, the earliest one", () => {
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Pominąłeś świadka Jana Kowalskiego w mapie faktów, uwzględnij go.", court)).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN", basis: "NAMED" });
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Wróć do Przejścia I i popraw kwalifikację.", court)).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN" });
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Przebuduj kwalifikację prawną, bo nie uwzględniłeś art. 286 k.k.", court)).toMatchObject({ checkpoint: "PASS_II_SOURCES_VERIFIED", basis: "NAMED" });
+  });
+  it("sends a changed fact to the step establishing the facts", () => {
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Chodziło o 15 000 zł, nie 1 500 zł.", court)).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN", basis: "FACTS" });
+    expect(workflowRevision("PROCESS_PLEADING_V1", "Uzupełniam: umowa była zawarta ustnie 3 marca 2025 r.", ["CP-1a", "CP-1b"])).toMatchObject({ checkpoint: "CP-1a", basis: "FACTS" });
+  });
+  it("sends a complaint with no step named to the last closed one", () => {
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Pominąłeś istotny argument przeciwnika, popraw.", court)).toMatchObject({ checkpoint: "PASS_II_SOURCES_VERIFIED", basis: "LAST" });
+  });
+  it("is no correction: a continuation, a question, a forward-only instruction, a step not done yet", () => {
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Kontynuuj.", court)).toBeNull();
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Jaki jest termin na apelację?", court)).toBeNull();
+    expect(workflowRevision("COURT_ANALYSIS_V1", "W dalszych krokach uwzględnij, że klient chce ugody.", court)).toBeNull();
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Popraw raport końcowy.", court)).toBeNull();
+    expect(workflowRevision("COURT_ANALYSIS_V1", "Pominąłeś świadka, popraw.", [])).toBeNull();
+  });
+  it("lists the reopened steps and announces them", () => {
+    const revision = workflowRevision("COURT_ANALYSIS_V1", "Popraw mapę faktów.", court)!;
+    const reopened = reopenedSteps("COURT_ANALYSIS_V1", revision, court);
+    expect(reopened).toEqual(["Przejście I: mapa faktów", "Przejście II: kwalifikacja prawna"]);
+    expect(revisionNotice(revision, reopened)).toMatch(/^Poprawka: krok „Przejście I: mapa faktów” wykonuję ponownie.*Przejście II/u);
+  });
+});
+
+describe("reopen from a step", () => {
+  it("court: the step and the later ones open again, also after the analysis is complete", () => {
+    const complete = COURT_ANALYSIS_CHECKPOINTS.reduce((state, checkpoint) => completeCourtAnalysisCheckpoint(state, checkpoint, REF), createCourtAnalysisState(CASE));
+    const reopened = reopenCourtAnalysisFrom(complete, "PASS_I_ISOLATION_CLEAN");
+    expect(reopened.stage).toBe("PASS_I_FACTS");
+    expect(reopened.closedCheckpoints).toEqual(["SD_VER_COMPLETE"]);
+    expect(reopened.revision).toBe(complete.revision + 1);
+    expect(() => reopenCourtAnalysisFrom(createCourtAnalysisState(CASE), "PASS_I_ISOLATION_CLEAN")).toThrow("COURT_ANALYSIS_REOPEN_INVALID");
+  });
+  it("chronology", () => {
+    let state = createChronologyState(CASE);
+    state = completeChronologyCheckpoint(state, "DOCUMENT_INVENTORY_COMPLETE", REF);
+    state = completeChronologyCheckpoint(state, "THREAD_IDENTIFICATION_COMPLETE", REF);
+    const reopened = reopenChronologyFrom(state, "DOCUMENT_INVENTORY_COMPLETE");
+    expect(reopened.stage).toBe("INVENTORY");
+    expect(reopened.closedCheckpoints).toEqual([]);
+  });
+  it("ordered: findings of the reopened steps are dropped", () => {
+    let state = createOrderedCaseWorkflowState("WITNESS_QUESTIONING_V1", CASE);
+    for (let index = 0; index < 5; index += 1) state = completeOrderedCaseExecution(state, requireOrderedCaseExecutionPermit(state), REF);
+    state = { ...state, findings: { "KROK-0-KONTEKST": { text: "a", at: state.updatedAt }, "W1-INTAKE": { text: "b", at: state.updatedAt } } };
+    const reopened = reopenOrderedCaseFrom(state, "W1-INTAKE");
+    expect(reopened.closedCheckpoints).toHaveLength(4);
+    expect(Object.keys(reopened.findings ?? {})).toEqual(["KROK-0-KONTEKST"]);
+    expect(requireOrderedCaseExecutionPermit(reopened).checkpoint).toBe("W1-INTAKE");
+  });
+  it("pleading: back to DRAFT from the named step", () => {
+    let state = acceptProcessPleadingStart(createProcessPleadingState(CASE, "AUTO"));
+    state = { ...state, checkpoints: { ...state.checkpoints, "CP-1a": "CLOSED", "CP-1b": "CLOSED" } };
+    const reopened = reopenProcessPleadingFrom(state, "CP-1a", "poprawka użytkownika: umowa była ustna");
+    expect(reopened.checkpoints["CP-1a"]).toBe("OPEN");
+    expect(reopened.checkpoints["CP-1b"]).toBe("OPEN");
+    expect(reopened.documentStatus).toBe("DRAFT");
+    expect(nextRequiredProcessCheckpoint(reopened)).toBe("CP-1a");
+  });
+});
