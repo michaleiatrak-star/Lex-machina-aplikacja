@@ -58,7 +58,8 @@ export function witnessStatements(documentId: string, chunkIndex: number, text: 
     const start = match.index! + match[0].length;
     const nextCall = calls.slice(index + 1).find((other) => other[1] !== witness)?.index ?? text.length;
     const rest = text.slice(start, nextCall);
-    const testimony = /zeznaje\s*:?/iu.exec(rest);
+    // "zeznaje" in a court record, "zeznał(a)" in a police one (test 2026-12-21: a police protocol gave no statements).
+    const testimony = /zezna(?:je|ję|ł[ao]?)(?![\p{L}])\s*:?/iu.exec(rest);
     if (!testimony) return;
     const body = rest.slice(testimony.index + testimony[0].length);
     const end = body.search(/(?:[ŚS]wiadka\s+zwolniono|S[ąa]d\s+postanowi[łl]|Zatrzymano\s+rejestracj)/u);

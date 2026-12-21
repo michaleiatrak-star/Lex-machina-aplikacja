@@ -174,7 +174,35 @@ export type CaseMemory = {
   factMatrices?: Record<string, { at: string; value: unknown }>;
   // Participants, events and facts gathered from the case's documents turn by turn (case-register.ts).
   register?: CaseRegister;
+  // Documents pasted into the case's chat (a protocol, a contract), under the case key: the case's files
+  // for the matrices and the reading tools (user 2026-12-21), newest first.
+  pastedDocuments?: Record<string, PastedCaseDocument>;
 };
+
+export type PastedCaseDocument = { label: string; text: string; at: string };
+const PASTED_MAX = 40;
+const PASTED_MAX_CHARS = 2_000_000;
+const PASTED_TEXT_MAX = 200_000;
+
+function validPastedDocuments(value: unknown): Record<string, PastedCaseDocument> | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter((entry): entry is [string, PastedCaseDocument] => {
+      const item = entry[1] as Partial<PastedCaseDocument> | null;
+      return /^message:[0-9a-f]{16}$/u.test(entry[0]) && Boolean(item) && typeof item!.label === "string" && item!.label.length <= 200
+        && typeof item!.text === "string" && item!.text.length > 0 && item!.text.length <= PASTED_TEXT_MAX && typeof item!.at === "string";
+    })
+    .sort((a, b) => b[1].at.localeCompare(a[1].at))
+    .slice(0, PASTED_MAX);
+  const kept: Record<string, PastedCaseDocument> = {};
+  let size = 0;
+  for (const [key, item] of entries) {
+    size += item.text.length;
+    if (size > PASTED_MAX_CHARS) break;
+    kept[key] = { label: item.label, text: item.text, at: item.at };
+  }
+  return Object.keys(kept).length ? kept : undefined;
+}
 
 const FACT_MATRICES_MAX = 8;
 const FACT_MATRICES_MAX_CHARS = 4_000_000;
@@ -1385,7 +1413,9 @@ export class EncryptedCaseWorkspaceStore {
     const answerDocument = validAnswerDocument(index.memory?.answerDocument);
     const factMatrices = validFactMatrices(index.memory?.factMatrices);
     const register = validCaseRegister(index.memory?.register);
+    const pastedDocuments = validPastedDocuments(index.memory?.pastedDocuments);
     return {
+      ...(pastedDocuments ? { pastedDocuments } : {}),
       ...(factMatrices ? { factMatrices } : {}),
       ...(register ? { register } : {}),
       ...(court ? { court } : {}),
@@ -1416,6 +1446,8 @@ export class EncryptedCaseWorkspaceStore {
     // One matrix added (merged with the kept ones, newest first) or null: all removed.
     factMatrix?: { key: string; value: unknown } | null;
     register?: CaseRegister | null;
+    // One pasted document added or replaced, or removed ({ documentId, remove: true }).
+    pastedDocument?: { documentId: string; label: string; text: string } | { documentId: string; remove: true };
   }): Promise<CaseMemory> {
     const index = await this.read(args.caseId, args.caseDataKey, args.keyVersion);
     const memory: CaseMemory = { ...(index.memory ?? {}) };
@@ -1424,6 +1456,15 @@ export class EncryptedCaseWorkspaceStore {
       if (args.register !== null && !register) throw new Error("CASE_MEMORY_REGISTER_INVALID");
       if (register) memory.register = register;
       else delete memory.register;
+    }
+    if (args.pastedDocument !== undefined) {
+      const next = { ...(memory.pastedDocuments ?? {}) };
+      if ("remove" in args.pastedDocument) delete next[args.pastedDocument.documentId];
+      else next[args.pastedDocument.documentId] = { label: args.pastedDocument.label, text: args.pastedDocument.text, at: new Date().toISOString() };
+      const kept = validPastedDocuments(next);
+      if (!("remove" in args.pastedDocument) && !kept?.[args.pastedDocument.documentId]) throw new Error("CASE_MEMORY_PASTED_INVALID");
+      if (kept) memory.pastedDocuments = kept;
+      else delete memory.pastedDocuments;
     }
     if (args.factMatrix !== undefined) {
       const merged = args.factMatrix === null

@@ -434,6 +434,11 @@ export type SessionExecutionRequest = {
   caseRegisterStore?: CaseRegisterStore;
   // Names first met in the case's chat joined to the case key: chat token -> the case key's token.
   caseKeyExtend?: (entries: readonly SharedKeyEntry[]) => Promise<Map<string, string>>;
+  // Documents pasted into the case's chat, kept with the case under its key (case memory).
+  casePastedStore?: {
+    list(): Promise<Array<{ documentId: string; label: string; text: string }>>;
+    write(document: { documentId: string; label: string; text: string }): Promise<void>;
+  };
   // The user's choice in the case card (Claude through the account): default medium.
   effort?: "low" | "medium" | "high";
   query: string;
@@ -2403,6 +2408,10 @@ export class SafeSessionExecutor implements SessionExecutor {
   private async executeTurn(
     request: SessionExecutionRequest
   ): Promise<SessionExecutionResponse> {
+    // The case's pasted documents are files of the case for the reading tools too.
+    if (request.caseFiles && request.casePastedStore && request.privacySeed) {
+      request = { ...request, caseFiles: withPastedCaseFiles(request.caseFiles, request.casePastedStore) };
+    }
     const step: ExecutionStepReporter = request.onStep ?? (() => undefined);
     step("PREPARE", "anonimizacja wiadomości");
     if (request.documentAttachments?.length) {
@@ -3477,6 +3486,35 @@ export class SafeSessionExecutor implements SessionExecutor {
     // the skill also by what the user delivers (ACTIVATION-MATRIX).
     // Every model, local ones included: Bielik and Mistral got no document kinds, no whole-
     // document check, graph, checklist or register facts while this read the hosted path only.
+    // A document pasted into the message joins the case files (user 2026-12-21): kept with the case under
+    // its key, its names joined to the key first; the case's pasted documents, this one too, go into the
+    // fact matrices with the attached files, and their quotes are checked against them.
+    const pastedNow = legalTurn && (request.privacySeed || request.caseKeyExtend) ? pastedCaseDocument(latestUserTurn(protectedQuery)) : null;
+    const pastedJoined = pastedNow ? await this.inCaseKey(request, chatPrivacyVault, pastedNow.text) : null;
+    if (pastedNow && pastedJoined && request.casePastedStore) {
+      try {
+        await request.casePastedStore.write({ documentId: pastedNow.documentId, label: pastedNow.label, text: pastedJoined.text });
+      } catch (error) {
+        console.error("CASE_PASTED_SAVE_FAILED", error instanceof Error ? error.message : String(error));
+      }
+    }
+    const pastedFiles: SessionDocumentAttachment[] = [];
+    if (legalTurn && request.casePastedStore && request.privacySeed) {
+      try {
+        for (const document of await request.casePastedStore.list()) {
+          if (attachments.some((attachment) => attachment.documentId === document.documentId)) continue;
+          // This message's document under the chat's symbols: they are the case key's, unless the key gave
+          // a name another number meanwhile (then it joins from the next message).
+          const text = document.documentId === pastedNow?.documentId ? (pastedJoined?.text === pastedNow.text ? pastedNow.text : null) : document.text;
+          if (text) pastedFiles.push({ documentId: document.documentId, sharedKey: true, sourceScope: "CASE_KNOWLEDGE", title: document.label, chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text }] });
+        }
+      } catch (error) {
+        console.error("CASE_PASTED_READ_FAILED", error instanceof Error ? error.message : String(error));
+      }
+      citationSources.push(...pastedFiles);
+    }
+    const pastedLabels = new Map(pastedFiles.map((file) => [file.documentId, file.title ?? "tekst wklejony w czacie"]));
+    const matrixFiles = [...attachments, ...pastedFiles];
     const recognisedDocuments: RecognisedDocument[] =
       legalTurn
         ? attachments
@@ -3489,11 +3527,13 @@ export class SafeSessionExecutor implements SessionExecutor {
               })
             }))
         : [];
-    if (recognisedDocuments.length) {
-      audit.record("gate", "DOCUMENT_KINDS", "OK", {
-        documents: recognisedDocuments.map((document) => `${document.documentId}:${document.kind}`)
-      });
-      pathSections.push(recognisedDocumentsPrompt(recognisedDocuments));
+    if (recognisedDocuments.length || pastedFiles.length) {
+      if (recognisedDocuments.length) {
+        audit.record("gate", "DOCUMENT_KINDS", "OK", {
+          documents: recognisedDocuments.map((document) => `${document.documentId}:${document.kind}`)
+        });
+        pathSections.push(recognisedDocumentsPrompt(recognisedDocuments));
+      }
       // The same person under the symbols of different documents and of the question, compared
       // locally (names never leave the computer): a live case "the acquittal concerns another person".
       {
@@ -3521,7 +3561,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         const groupOf = new Map<string, string>();
         groups.forEach((group) => group.forEach((token) => groupOf.set(token, group[0]!)));
         const byWitness = new Map<string, WitnessStatement[]>();
-        for (const attachment of attachments) {
+        for (const attachment of matrixFiles) {
           const text = attachment.chunks.map((chunk) => chunk.text).join("\n");
           for (const [witness, statements] of witnessStatements(attachment.documentId, attachment.chunks[0]?.index ?? 0, text)) {
             // The same witness under a symbol group, or the same name written in another transliteration.
@@ -3640,12 +3680,16 @@ export class SafeSessionExecutor implements SessionExecutor {
         // One document is sent to the model whole: the register and the matrix start at two, except a
         // hearing protocol (user 2026-12-20): its topics, the source of the person's knowledge and what
         // they do not remember are the matrix a pleading on one testimony needs, and later turns use it.
-        const matrixDocuments = recognisedDocuments.length >= 2 || (recognisedDocuments.length === 1 && recognisedDocuments[0]!.kind === "PROTOKOL_PRZESLUCHANIA");
+        const matrixRecognised: RecognisedDocument[] = [
+          ...recognisedDocuments,
+          ...pastedFiles.map((file) => ({ documentId: file.documentId, ...classifyDocument({ text: file.chunks[0]!.text, images: 0 }) }))
+        ];
+        const matrixDocuments = matrixRecognised.length >= 2 || (matrixRecognised.length === 1 && matrixRecognised[0]!.kind === "PROTOKOL_PRZESLUCHANIA");
         if (!request.model.startsWith("local/") && matrixDocuments && (isCourtPleading(matrixQuestion) || isChallenge(matrixQuestion))) {
-          const textOf = (documentId: string) => attachments.find((attachment) => attachment.documentId === documentId)!.chunks;
-          const registerDocuments = recognisedDocuments.map((document) => ({
+          const textOf = (documentId: string) => matrixFiles.find((attachment) => attachment.documentId === documentId)!.chunks;
+          const registerDocuments = matrixRecognised.map((document) => ({
             documentId: document.documentId,
-            label: document.label,
+            label: pastedLabels.get(document.documentId) ?? document.label,
             kind: document.kind,
             category: document.category as string,
             chars: textOf(document.documentId).reduce((sum, chunk) => sum + chunk.text.length, 0),
@@ -3869,11 +3913,11 @@ export class SafeSessionExecutor implements SessionExecutor {
         let changed = own.length > 0;
         // A document pasted into the message (a protocol, a letter): its entries join the case file too
         // (user 2026-12-21), but only those whose persons the case key already knows.
-        const pasted = request.privacySeed || request.caseKeyExtend ? pastedCaseDocument(latestUserTurn(protectedQuery)) : null;
+        const pasted = pastedNow;
         if (pasted) {
-          // Its new names join the case key first (user 2026-12-21: the case file shows them restored);
+          // Its new names joined the case key first (user 2026-12-21: the case file shows them restored);
           // without that key only the entries of persons the case already knows are kept.
-          const joined = await this.inCaseKey(request, chatPrivacyVault, pasted.text);
+          const joined = pastedJoined;
           const seed = new PseudonymizationVault(request.privacySeed);
           const read = onlyKnownPlaceholders(updateRegister(register, [{ documentId: pasted.documentId, label: pasted.label, chunks: [{ index: 0, text: joined?.text ?? pasted.text }] }]), pasted.documentId, joined?.known ?? ((token) => seed.hasToken(token)));
           const gave = [...read.events, ...read.facts, ...read.participants.flatMap((item) => item.sources)].some((item) => item.documentId === pasted.documentId);
@@ -7863,4 +7907,39 @@ export function pastedCaseDocument(text: string): { documentId: string; label: s
   if (kind.category === "INNE" && body.length < 1_500) return null;
   const documentId = `message:${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
   return { documentId, label: kind.category === "INNE" ? "tekst wklejony w czacie" : `${kind.label}, tekst wklejony w czacie`, text: body };
+}
+
+/**
+ * The case's files with the documents pasted into its chat (case memory): listed, searched and read like
+ * a one-part file, under the case key (user 2026-12-21: a matrix fact of a pasted protocol is read again).
+ */
+export function withPastedCaseFiles(access: CaseFileAccess, store: NonNullable<SessionExecutionRequest["casePastedStore"]>): CaseFileAccess {
+  const pasted = async () => {
+    try {
+      return await store.list();
+    } catch {
+      return [];
+    }
+  };
+  const fold = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLocaleLowerCase("pl").replace(/ł/gu, "l");
+  return {
+    ...access,
+    caseId: access.caseId,
+    listDocuments: async () => [...(await access.listDocuments()), ...(await pasted()).map((document) => ({ documentId: document.documentId, totalPages: 1, chunks: 1 }))],
+    search: async (query, limit) => {
+      const words = [...new Set(fold(query).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 4))];
+      const own = (await pasted())
+        .map((document) => ({ document, score: words.filter((word) => fold(document.text).includes(word)).length / Math.max(1, words.length) }))
+        .filter((item) => item.score > 0)
+        .map((item) => ({ caseId: access.caseId, documentId: item.document.documentId, chunkIndex: 0, pageStart: 1, pageEnd: 1, score: item.score, text: item.document.text }));
+      return [...(await access.search(query, limit)), ...own].sort((a, b) => b.score - a.score).slice(0, limit);
+    },
+    readChunks: async (documentId, chunkIndices) => {
+      if (!documentId.startsWith("message:")) return access.readChunks(documentId, chunkIndices);
+      const document = (await pasted()).find((item) => item.documentId === documentId);
+      if (!document) throw new Error("CASE_FILE_NOT_FOUND");
+      return { totalPages: 1, chunks: chunkIndices.includes(0) ? [{ index: 0, pageStart: 1, pageEnd: 1, text: document.text }] : [] };
+    },
+    sharedKey: (documentId) => documentId.startsWith("message:") || access.sharedKey(documentId)
+  };
 }

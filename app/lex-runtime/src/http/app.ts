@@ -11689,6 +11689,21 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
           };
         }
+        request.casePastedStore = {
+          list: async () => {
+            const caseView = access.openCase(actor, caseId);
+            const memory = await access.withCaseDataKey(actor, caseId, "ANALYZE", (caseDataKey) =>
+              memoryStore.getCaseMemory({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
+            );
+            return Object.entries(memory.pastedDocuments ?? {}).map(([documentId, item]) => ({ documentId, label: item.label, text: item.text }));
+          },
+          write: async (document) => {
+            const caseView = access.openCase(actor, caseId);
+            await access.withCaseDataKey(actor, caseId, "WRITE", (caseDataKey) =>
+              memoryStore.saveCaseMemory({ caseId, caseDataKey, keyVersion: caseView.keyVersion, pastedDocument: document })
+            );
+          }
+        };
         request.caseRegisterStore = {
           read: async () => {
             const caseView = access.openCase(actor, caseId);

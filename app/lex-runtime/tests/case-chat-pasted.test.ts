@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { onlyKnownPlaceholders, updateRegister } from "../src/case-register.js";
-import { pastedCaseDocument } from "../src/session-executor.js";
+import { pastedCaseDocument, withPastedCaseFiles } from "../src/session-executor.js";
 import { contractFlags, contractGraph } from "../src/contract-graph.js";
 
 const PROTOCOL = `PROTOKÓŁ PRZESŁUCHANIA ŚWIADKA
@@ -42,5 +42,20 @@ a [PII:PERSON:0005], zwana dalej „Pożyczkodawcą”.
     expect(flags.find((flag) => flag.unit === "pkt 3")?.reason).toContain("zarzutów");
     expect(flags.find((flag) => flag.unit === "pkt 4")?.basis?.map((basis) => basis.article)).toEqual(["353¹"]);
     expect(flags.some((flag) => flag.unit === "pkt 5")).toBe(false);
+  });
+
+  it("is listed, searched and read by the case file tools under the case key", async () => {
+    const files = withPastedCaseFiles({
+      caseId: "case_x",
+      listDocuments: async () => [{ documentId: "doc_a", totalPages: 2, chunks: 2 }],
+      search: async () => [],
+      readChunks: async () => ({ totalPages: 2, chunks: [] }),
+      sharedKey: () => false
+    }, { list: async () => [{ documentId: "message:0123456789abcdef", label: "protokół", text: PROTOCOL }], write: async () => undefined });
+    expect((await files.listDocuments()).map((item) => item.documentId)).toEqual(["doc_a", "message:0123456789abcdef"]);
+    expect((await files.search("pieniądze z kasy", 5))[0]?.documentId).toBe("message:0123456789abcdef");
+    expect((await files.readChunks("message:0123456789abcdef", [0])).chunks[0]?.text).toBe(PROTOCOL);
+    expect(files.sharedKey("message:0123456789abcdef")).toBe(true);
+    expect(files.sharedKey("doc_a")).toBe(false);
   });
 });

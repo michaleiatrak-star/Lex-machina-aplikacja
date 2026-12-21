@@ -198,7 +198,8 @@ export function caseRecordView(
             attribute: row.attribute,
             differs: row.differs,
             inRecord: row.inRecord === true,
-            cells: row.cells.map((cell) => ({ record: cell.record, values: [...new Set(cell.facts.map((fact) => fact.value))] }))
+            // A record named by its document (no heading to name it by): the document's label.
+            cells: row.cells.map((cell) => ({ record: register?.documents[cell.record]?.label ?? cell.record, values: [...new Set(cell.facts.map((fact) => fact.value))] }))
           }))
       };
     })
