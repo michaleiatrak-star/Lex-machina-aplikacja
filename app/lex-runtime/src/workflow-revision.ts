@@ -112,7 +112,8 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
       "CP-1c-macierz": alias("macierz\\p{L}*\\s+dow\\p{L}*"),
       "CP-1c-lancuch": alias("łańcuch\\p{L}*\\s+dowodow\\p{L}*"),
       "CP-1d-anomalie": alias("anomali\\p{L}*"),
-      "CP-ATAK": alias("projekt\\p{L}*\\s+pisma|uzasadnieni\\p{L}*|petit\\p{L}*|wnios\\p{L}*\\s+dowodow\\p{L}*|atak\\p{L}*\\s+na\\s+projekt"),
+      // "…i dodaj do pisma", "uwzględnij w piśmie": the draft written in CP-ATAK (W2) runs again with it.
+      "CP-ATAK": alias("projekt\\p{L}*\\s+pisma|uzasadnieni\\p{L}*|petit\\p{L}*|wnios\\p{L}*\\s+dowodow\\p{L}*|atak\\p{L}*\\s+na\\s+projekt|(?:do|w)\\s+(?:(?:tym|tego|treści)\\s+)?(?:pisma|piśmie)"),
       "CP-PODMIOT": alias("podmiot\\p{L}*|adres\\p{L}*\\s+sądu"),
       "CP-QUALITY": alias("jako\\p{L}*\\s+prawn\\p{L}*"),
       "CP-AUDYT": alias("audyt\\p{L}*"),

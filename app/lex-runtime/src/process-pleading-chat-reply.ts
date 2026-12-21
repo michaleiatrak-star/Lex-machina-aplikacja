@@ -1,7 +1,9 @@
 import {
   acceptProcessPleadingStart,
   confirmProcessCheckpoint,
+  PROCESS_PLEADING_CHECKPOINTS,
   reopenProcessPleadingDraft,
+  reopenProcessPleadingFrom,
   requestProcessCheckpointRevision,
   validateProcessPleadingState,
   type ProcessPleadingCheckpoint,
@@ -85,6 +87,12 @@ const REOPEN_PROPOSED =
   /(?:ponowi\p{L}*|powtórz\p{L}*|ponown\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:\[?CP-ATAK|ATAK-NA-DRAFT)|(?:CP-ATAK|ATAK-NA-DRAFT)\]?\s*\(?\s*do\s+ponowienia/iu;
 const ASSISTANT_TURN = "\n\nAsystent: ";
 
+// The previous answer asked the user (a step waiting for facts or a decision): the reply answers it.
+function askedTheUser(previousAnswer: string): boolean {
+  const tail = previousAnswer.trim().slice(-600);
+  return tail.includes("[CZEKAM NA ODPOWIEDŹ]") || /\?\s*(?:\*\*)?\s*$/u.test(tail);
+}
+
 export function reopensDraft(message: string): boolean {
   return REOPEN_REQUEST.test(message);
 }
@@ -131,6 +139,22 @@ export function applyPleadingChatReply(
   // Only an answer to the question the pipeline asked moves it: "INFORMACJA PRZED STARTEM" (a/b)
   // or a step waiting for confirmation. "Przygotuj pismo" at the start is the request itself.
   if (reply === "REVISE") {
+    // AUTO (comparison with the chat 2026-12-21): no step waits for confirmation, so remarks went on to
+    // the next step and the step they are about was never run again. Remarks to the work shown (not an
+    // answer to a question the step asked, not a choice) send the last closed step back with them; the
+    // steps after it open again, as a confirmation-mode step sent back does with its remarks.
+    if (state.mode === "AUTO" && short === "REVISE" && !CHOICE.test(message.trim()) && !askedTheUser(previousAnswer)) {
+      const last = [...PROCESS_PLEADING_CHECKPOINTS].reverse().find((checkpoint) => state.checkpoints[checkpoint] === "CLOSED");
+      if (!last) return { state, note: null };
+      const reopened = PROCESS_PLEADING_CHECKPOINTS.filter(
+        (checkpoint) => PROCESS_PLEADING_CHECKPOINTS.indexOf(checkpoint) > PROCESS_PLEADING_CHECKPOINTS.indexOf(last) && state.checkpoints[checkpoint] === "CLOSED"
+      );
+      return {
+        state: reopenProcessPleadingFrom(state, last, `uwagi użytkownika w trybie automatycznym: ${message.trim().slice(0, 200)}`, at),
+        note: `Twoja odpowiedź: etap ${last} wykonuję ponownie z Twoimi uwagami${reopened.length ? `; etapy po nim (${reopened.join(", ")}) zostały otwarte ponownie` : ""}.`,
+        revision: { checkpoint: last, remarks: message.trim() }
+      };
+    }
     if (!state.pendingCheckpoint || state.mode !== "CHECKPOINT") return { state, note: null };
     const checkpoint = state.pendingCheckpoint;
     return {

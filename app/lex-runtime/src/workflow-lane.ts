@@ -106,6 +106,18 @@ const DRAFT_VERB = /^(?:proszę\s+)?(?:przygotuj|napisz|sporządź|stwórz|zreda
 const PLEADING_OBJECT =
   /(?<![\p{L}])(?:replik\p{L}*|odpowied\p{L}*\s+na\s+(?:pozew|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*)|pozew|pozwu|apelacj\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*|skarg\p{L}*|pism\p{L}*\s+procesow\p{L}*|(?:to|tego|ten)\s+pism\p{L}*|projekt\p{L}*\s+pism\p{L}*)(?![\p{L}])/iu;
 
+// "Sprawdź orzecznictwo SN i dodaj do pisma", "znajdź wyroki i uwzględnij je w uzasadnieniu": the result
+// goes into the running pleading, not a task of its own (comparison with the chat 2026-12-21: such a
+// command ran as separate research and never reached the letter).
+const INTO_THE_LETTER =
+  /(?<![\p{L}])(?:dodaj\p{L}*|dopisz|wstaw\p{L}*|umieść|umieszcz\p{L}*|uwzględnij\p{L}*|dołącz\p{L}*|wpisz|włącz|powołaj|wprowadź|przenieś)\s+(?:[\p{L}\d.,]+\s+){0,5}?(?:do|w)\s+(?:(?:tym|tego|naszym|naszego|treści|tekście|tekstu)\s+){0,2}(?:pism\p{L}*|piśmie|projekt\p{L}*\s+pism\p{L}*|projekcie|uzasadnieni\p{L}*|pozw\p{L}*|apelacj\p{L}*|odpowiedzi\s+na\s+pozew|replik\p{L}*|zażaleni\p{L}*|sprzeciw\p{L}*|skardze|skarg\p{L}*)(?![\p{L}])/iu;
+
+/** The message asks for its result to go into the pleading ("…i dodaj do pisma"). */
+export function intoTheLetter(message: string): boolean {
+  const text = message.trim();
+  return !NOT_THE_LETTER.test(text) && INTO_THE_LETTER.test(text);
+}
+
 /**
  * A task of its own opening the message (research, an assessment, a chronology, a report, another
  * letter), not the pleading itself: "Przygotuj raport sytuacyjny" is not a request for the pleading
@@ -140,6 +152,8 @@ export function answersPleadingStep(message: string): boolean {
   if (continuesPipeline(text) || STEP_REFERENCE.test(text) || (text.match(LETTERED_ANSWER)?.length ?? 0) >= 2) return true;
   // "Nie pisz pisma, tylko analiza": a request of its own outside the letter (live CLI test 2026-12-16).
   if (NOT_THE_LETTER.test(text)) return false;
+  // "Sprawdź … i dodaj do pisma": research whose result goes into the letter is the pleading's.
+  if (intoTheLetter(text)) return true;
   // A task of its own, opening the message: research, an assessment, a chronology, a report,
   // questions for witnesses, another letter (live CLI test 2026-12-17: "Znajdź orzecznictwo SN…"
   // went into the pleading as its step's answer and was refused).

@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import request from "supertest";
+import { asksForOtherTask } from "../src/workflow-lane.js";
 import {
   afterEach,
   describe,
@@ -334,6 +335,8 @@ function fixture() {
       caseAccessService:
         cases,
       processWorkflowStore:
+        workspace,
+      caseMemoryStore:
         workspace,
       documentGenerationState: {
         readState
@@ -2061,6 +2064,73 @@ describe(
       expect(aside.status).toBe(200);
       expect(current.execute.mock.calls[0]![0].processWorkflowContext).toBeUndefined();
       expect(aside.body.workflowLane?.action).toBe("GENERAL");
+      current.auth.close();
+    });
+    it("P4–P6: „sprawdź … i dodaj do pisma” zostaje w piśmie, uwagi w trybie automatycznym cofają etap, a polecenia obowiązują dalej", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-p4-p6");
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      const auto = (text: string) => ({
+        ...turn(caseId, `${SKILL_SELECTION_ENVELOPE_PREFIX} {"auto":true,"manual":[]}\n${text}`),
+        primarySkill: "AUTO"
+      });
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(auto("Przygotuj odpowiedź na pozew w tej sprawie.")).expect(200);
+      expect((await pleadingState(current, authorization, caseId)).pendingCheckpoint).toBe("CP-1a");
+
+      // P4: before, "Sprawdź…" opened a task of its own and the result never reached the letter.
+      // (A message naming case law needs orzeczenia-sadowe-v2, absent from this registry: the unit test covers it.)
+      const command = "Sprawdź, czy roszczenie się przedawniło, i dodaj to do pisma";
+      expect(asksForOtherTask(command)).toBe(true);
+      const thread = `Przygotuj odpowiedź na pozew w tej sprawie.\n\nAsystent: Raport CP-1a. Napisz „tak”, aby przejść dalej.\n\nUżytkownik: ${command}`;
+      current.execute.mockClear();
+      const kept = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(auto(thread)).expect(200);
+      expect(current.execute).toHaveBeenCalledTimes(1);
+      expect(current.execute.mock.calls[0]![0].processWorkflowContext).toMatchObject({ checkpoint: "CP-1a", remarks: command });
+      expect(current.execute.mock.calls[0]![0].workflowInterjectionBlock).toBeUndefined();
+      expect(kept.body.workflowLane?.action).not.toBe("GENERAL");
+
+      // P6: the remarks bind the later steps through the case's register (also after the chat is trimmed).
+      // The thread pinned to the pipeline (as the web client sends it), "tak" confirms CP-1a.
+      const pinned = `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify({ auto: false, manual: ["pisma-procesowe-v3"], caseType: ["pisma-procesowe-v3"] })}`;
+      current.execute.mockClear();
+      await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send({ ...turn(caseId, `${pinned}\n${thread}\n\nAsystent: Raport CP-1a po poprawce. Napisz „tak”, aby przejść dalej.\n\nUżytkownik: tak`), primarySkill: DR })
+        .expect(200);
+      const later = current.execute.mock.calls[0]![0];
+      expect(later.processWorkflowContext?.checkpoint).toBe("CP-1b");
+      expect(String(later.query)).toContain("[Polecenia i korekty użytkownika");
+      expect(String(later.query)).toContain(`do etapu CP-1a: ${command}`);
+      current.auth.close();
+    });
+
+    it("P5: w trybie automatycznym uwagi wysyłają do poprawy ostatni zamknięty etap", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await owner(current, "owner-p5");
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "AUTO" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      const auto = (text: string) => ({
+        ...turn(caseId, `${SKILL_SELECTION_ENVELOPE_PREFIX} {"auto":true,"manual":[]}\n${text}`),
+        primarySkill: "AUTO"
+      });
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(auto("Przygotuj odpowiedź na pozew w trybie automatycznym.")).expect(200);
+      const before = await pleadingState(current, authorization, caseId);
+      const order = Object.keys(before.checkpoints);
+      const last = [...order].reverse().find((checkpoint) => before.checkpoints[checkpoint] === "CLOSED");
+      expect(last).toBeTruthy();
+
+      current.execute.mockClear();
+      const response = await request(current.app)
+        .post("/api/sessions/execute")
+        .set("Authorization", authorization)
+        .send(auto("Przygotuj odpowiedź na pozew w trybie automatycznym.\n\nAsystent: Etapy wykonane.\n\nUżytkownik: Dodaj zarzut przedawnienia."))
+        .expect(200);
+      const first = current.execute.mock.calls[0]![0];
+      expect(first.processWorkflowContext).toMatchObject({ checkpoint: last, remarks: "Dodaj zarzut przedawnienia." });
+      expect(first.workflowInterjectionBlock).toBeUndefined();
+      expect(String(response.body.answer)).toContain(`etap ${last} wykonuję ponownie z Twoimi uwagami`);
       current.auth.close();
     });
   }

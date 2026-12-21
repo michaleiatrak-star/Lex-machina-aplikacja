@@ -135,10 +135,20 @@ export function recordCaseWork(
     const item = items.get(key);
     if (item?.status === "OPEN") items.set(key, { ...item, status: "DONE", at: turn.now });
   }
-  // Open work first, then the newest; the register stays bounded.
-  return [...items.values()]
-    .sort((a, b) => (a.status === b.status ? b.at.localeCompare(a.at) : a.status === "OPEN" ? -1 : 1))
-    .slice(0, MAX_CASE_WORK);
+  // Open work first, then the newest; the register stays bounded. The user's binding commands and
+  // corrections (the newest MAX_BINDING) are kept before the rest: as closed items they sorted last
+  // and were the first to go when the register was full.
+  const sorted = [...items.values()].sort((a, b) => (a.status === b.status ? b.at.localeCompare(a.at) : a.status === "OPEN" ? -1 : 1));
+  const binding = new Set(sorted.filter(isBinding).slice(0, MAX_BINDING));
+  const rest = sorted.filter((item) => !binding.has(item)).slice(0, MAX_CASE_WORK - binding.size);
+  const kept = new Set([...binding, ...rest]);
+  return sorted.filter((item) => kept.has(item));
+}
+
+// The user's corrections and commands (interjections, step remarks, corrections of closed steps): binding.
+const MAX_BINDING = 20;
+function isBinding(item: CaseWorkItem): boolean {
+  return item.kind === "CORRECTION" || item.kind === "INTERJECTION";
 }
 
 const pages = (ranges: readonly PageRange[]) => ranges.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
@@ -159,10 +169,25 @@ export function caseWorkLine(item: CaseWorkItem): string {
 /** The register for a later turn: use the results, do not repeat closed work, finish the open. */
 export function caseWorkBlock(items: readonly CaseWorkItem[]): string | null {
   if (!items.length) return null;
+  // The user's commands and corrections first and always whole: binding in every later step, also after
+  // the conversation is trimmed (in the chat they are lost then).
+  const binding = items.filter(isBinding).slice(0, MAX_BINDING);
+  const work = items.filter((item) => !isBinding(item)).slice(0, 30);
   return [
-    "[Prace wykonane wcześniej w tej sprawie (rejestr aplikacji). Korzystaj z ich wyników z rozmowy i pamięci sprawy, nie wykonuj ich od nowa; prace OTWARTE dokończ, gdy prośba ich dotyczy; kwestie OTWARTE (do weryfikacji, do zbadania) rozstrzygnij w źródle, zanim oprzesz na nich odpowiedź albo pismo:]",
-    ...items.slice(0, 30).map((item) => `- ${caseWorkLine(item)}`),
-    "[Koniec rejestru prac]"
+    ...(binding.length
+      ? [
+          "[Polecenia i korekty użytkownika w tej sprawie (rejestr aplikacji) — obowiązują w każdym dalszym kroku, odpowiedzi i piśmie, także gdy wcześniejsza część rozmowy została skrócona; przy sprzeczności późniejsze zastępuje wcześniejsze:]",
+          ...binding.map((item) => `- ${caseWorkLine(item)}`),
+          "[Koniec poleceń]"
+        ]
+      : []),
+    ...(work.length
+      ? [
+          "[Prace wykonane wcześniej w tej sprawie (rejestr aplikacji). Korzystaj z ich wyników z rozmowy i pamięci sprawy, nie wykonuj ich od nowa; prace OTWARTE dokończ, gdy prośba ich dotyczy; kwestie OTWARTE (do weryfikacji, do zbadania) rozstrzygnij w źródle, zanim oprzesz na nich odpowiedź albo pismo:]",
+          ...work.map((item) => `- ${caseWorkLine(item)}`),
+          "[Koniec rejestru prac]"
+        ]
+      : [])
   ].join("\n");
 }
 

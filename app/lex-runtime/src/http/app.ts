@@ -244,6 +244,7 @@ import {
 import {
   answersPleadingStep,
   asksForOtherTask,
+  intoTheLetter,
   asksForAutomaticSteps,
   declinesPleadingStart,
   generalLaneQuery,
@@ -12065,8 +12066,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         pleadingCase &&
         staysInProcess(turnMessage) &&
         // A task of its own ("Przeprowadź analizę sądową…", "Zbuduj chronologię…") takes its own
-        // workflow, not the pleading's next step (live CLI test 2026-12-17).
-        !asksForOtherTask(turnMessage) &&
+        // workflow, not the pleading's next step (live CLI test 2026-12-17). "Sprawdź … i dodaj do
+        // pisma" is the pleading's: its result goes into the letter (comparison with the chat 2026-12-21).
+        (!asksForOtherTask(turnMessage) || intoTheLetter(turnMessage)) &&
         options.caseAccessService &&
         options.processWorkflowStore &&
         options.registry.get("pisma-procesowe-v3")
@@ -12281,6 +12283,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         | null = null;
       // What the user's chat reply did to the pleading pipeline (accepted start, confirmed step, AUTO).
       let pleadingReplyNote: string | null = null;
+      // Remarks the pleading's step was sent back with (confirmation mode, or the last closed step in AUTO).
+      let pleadingRemarks: { checkpoint: string; remarks: string } | null = null;
       let pleadingDraftWritten: { version: number; checkpoint: ProcessPleadingCheckpoint } | null = null;
       let draftAccepted: { caseId: string; state: ProcessPleadingState; version: number } | null = null;
       // A case workflow's order does not stop the message (workflow-lane.ts): what the server did
@@ -12476,6 +12480,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 }
                 // "porzuć ścieżkę D" as an answer to the step: its remarks for the step's next run.
                 if (reply.revision) {
+                  pleadingRemarks = reply.revision;
                   const store = options.processWorkflowStore!;
                   if (!store.getProcessPleadingDraft || !store.saveProcessPleadingDraft) {
                     throw new Error("PROCESS_PLEADING_DRAFT_STORE_UNAVAILABLE");
@@ -12551,7 +12556,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // run the next step with it as the step's answer: the general way, the pipeline as it was.
         // A request for the pleading, a reply to the step (any length) and "kontynuuj" run the step.
         // A task of its own ("Przygotuj raport sytuacyjny") is no request for the running pleading.
-        if (!pleadingReplyNote && !workflowLane && revisionAhead?.workflow !== "PROCESS_PLEADING_V1" && (!pleadingAskedByText || asksForOtherTask(laneTurnText)) && !answersPleadingStep(laneTurnText)) {
+        if (!pleadingReplyNote && !workflowLane && revisionAhead?.workflow !== "PROCESS_PLEADING_V1" && (!pleadingAskedByText || (asksForOtherTask(laneTurnText) && !intoTheLetter(laneTurnText))) && !answersPleadingStep(laneTurnText)) {
           toGeneralLane(
             { workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_QUESTION_ASIDE" },
             LANE_NOTICES.pleadingInProgress(nextRequiredProcessCheckpoint(state) ?? state.stage)
@@ -13750,7 +13755,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         request.workflowRevisionBlock = revisionBlock(revisionAhead.revision, WORKFLOW_NAMES[revisionAhead.workflow], revisionAhead.reopened);
       }
       const interjection: WorkflowInterjection | null =
-        !revisionRuns && runningName && knowledge.caseId && (!workflowStep || closedBefore > 0)
+        // Remarks the pleading's step runs again with (UWAGI UŻYTKOWNIKA DO KROKU) are no interjection besides.
+        !revisionRuns && !((pleadingRemarks as unknown) && runningLane === "PROCESS_PLEADING_V1") && runningName && knowledge.caseId && (!workflowStep || closedBefore > 0)
           ? workflowInterjection(turnMessage, parseSkillSelectionEnvelope(request.query).query, runningCheckpoint ? String(runningCheckpoint) : null, markedInterjection?.text ?? null)
           : null;
       if (interjection && runningName) {
@@ -14674,10 +14680,19 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         result.workflowRevision = { workflow: revisionAhead.workflow, checkpoint: revisionAhead.revision.checkpoint, label: revisionAhead.revision.label, basis: revisionAhead.revision.basis, reopened: revisionAhead.reopened };
         if (typeof result.answer === "string") result.answer = `${revisionNotice(revisionAhead.revision, revisionAhead.reopened)}\n\n${result.answer}`;
       }
+      // Remarks to a pleading's step bind its later steps too (comparison with the chat 2026-12-21: in the
+      // chat they are lost once the conversation is trimmed; before, they reached only the step sent back).
+      // Set inside the pleading's closure: TypeScript narrows the outer `let` to null without the cast.
+      const remarksSent = pleadingRemarks as { checkpoint: string; remarks: string } | null;
+      const remarksKept =
+        remarksSent && runningLane === "PROCESS_PLEADING_V1" && result.status === "DRAFT_PRESENTABLE"
+          ? `polecenie poprawki w „${WORKFLOW_NAMES.PROCESS_PLEADING_V1}” do etapu ${remarksSent.checkpoint}: ${remarksSent.remarks}`.slice(0, 300)
+          : "";
       const workChanged =
         Boolean(correction) ||
         Boolean(interjectionKept) ||
         Boolean(revisionKept) ||
+        Boolean(remarksKept) ||
         result.status === "DRAFT_PRESENTABLE" &&
         ((result.documentAnalysis && result.documentCoverage?.length) || timelineToKeep || completedWorkflows.length ||
           issues.open.length ||
@@ -14713,7 +14728,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       resolvedIssues: issues.resolved,
                       gapsListed: issues.gapsListed,
                       ...(correction ? { corrections: [correction] } : {}),
-                      ...(interjectionKept || revisionKept ? { interjections: [interjectionKept, revisionKept].filter(Boolean) } : {})
+                      ...(interjectionKept || revisionKept || remarksKept ? { interjections: [interjectionKept, revisionKept, remarksKept].filter(Boolean) } : {})
                     })
                   }
                 : {})
