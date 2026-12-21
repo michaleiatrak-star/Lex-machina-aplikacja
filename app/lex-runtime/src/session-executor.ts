@@ -232,7 +232,8 @@ import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt
 import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
-import { registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
+import type { SharedKeyEntry } from "./document-service.js";
+import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
 import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, matrixRecall, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
@@ -431,6 +432,8 @@ export type SessionExecutionRequest = {
   caseMatrixStore?: CaseMatrixStore;
   // The case's register of participants, events and facts (case-register.ts), when the turn belongs to a case.
   caseRegisterStore?: CaseRegisterStore;
+  // Names first met in the case's chat joined to the case key: chat token -> the case key's token.
+  caseKeyExtend?: (entries: readonly SharedKeyEntry[]) => Promise<Map<string, string>>;
   // The user's choice in the case card (Claude through the account): default medium.
   effort?: "low" | "medium" | "high";
   query: string;
@@ -1825,6 +1828,38 @@ export class SafeSessionExecutor implements SessionExecutor {
   // The marks of an agreement's points with their sources (user 2026-12-20): the wording of the
   // Civil Code unit each points to, from the local ELI copy, and the clauses of the UOKiK register
   // of the local base that share the point's words. Nothing is fetched: what the copies lack stays empty.
+  /**
+   * A text of the case's chat under the case key: placeholders of names first met in the chat are
+   * replaced by their tokens in the case key, which keeps them (extendSharedKey). Null when a name
+   * cannot join it (no right to restore names in the case): a chat token would mean someone else later.
+   */
+  private async inCaseKey(request: SessionExecutionRequest, chat: PseudonymizationVault, text: string): Promise<{ text: string; known: (token: string) => boolean } | null> {
+    const seed = new PseudonymizationVault(request.privacySeed);
+    const base = (token: string) => `${token}]`;
+    const found = [...new Set([...text.matchAll(/\[PII:[A-Z_]+:\d{4}/gu)].map((match) => base(match[0])))];
+    const unknown = found.filter((token) => !seed.hasToken(token));
+    if (!unknown.length) return { text, known: (token) => seed.hasToken(token) };
+    if (!request.caseKeyExtend || unknown.some((token) => !chat.hasToken(token))) return null;
+    const kinds = new Map(chat.tokenSurfaceList().map((item) => [item.token, item.kind]));
+    const entries = unknown.map((token) => {
+      const entity = chat.entity(token);
+      return { token, kind: kinds.get(token)!, value: chat.resolveToken(token), ...(entity ? { entity } : {}) };
+    });
+    let mapping: Map<string, string>;
+    try {
+      mapping = await request.caseKeyExtend(entries);
+    } catch (error) {
+      console.error("CASE_KEY_EXTEND_FAILED", error instanceof Error ? error.message : String(error));
+      return null;
+    }
+    if (unknown.some((token) => !mapping.has(token))) return null;
+    const joined = new Set(mapping.values());
+    return {
+      text: text.replace(/\[PII:[A-Z_]+:\d{4}/gu, (token) => mapping.get(base(token))?.slice(0, -1) ?? token),
+      known: (token) => seed.hasToken(token) || joined.has(token)
+    };
+  }
+
   private contractFlagSources(graph: NonNullable<ReturnType<typeof contractGraph>>) {
     const kind = graph.kind!;
     const acts: Record<FlagBasis["act"], string> = { KC: "KC", KP: "KP", UOPL: "ustawa o ochronie praw lokatorów", UMW: "ustawa o minimalnym wynagrodzeniu za pracę", UPK: "ustawa o prawach konsumenta" };
@@ -3828,10 +3863,27 @@ export class SafeSessionExecutor implements SessionExecutor {
         const stored = await request.caseRegisterStore.read();
         const labels = new Map(recognisedDocuments.map((document) => [document.documentId, document.label]));
         const own = attachments.filter((attachment) => attachment.sharedKey && attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");
-        const register = own.length
+        let register = own.length
           ? updateRegister(stored, own.map((attachment) => ({ documentId: attachment.documentId, label: labels.get(attachment.documentId) ?? stored?.documents[attachment.documentId]?.label ?? "dokument sprawy", chunks: attachment.chunks })))
           : stored;
-        if (own.length && register) await request.caseRegisterStore.write(register);
+        let changed = own.length > 0;
+        // A document pasted into the message (a protocol, a letter): its entries join the case file too
+        // (user 2026-12-21), but only those whose persons the case key already knows.
+        const pasted = request.privacySeed || request.caseKeyExtend ? pastedCaseDocument(latestUserTurn(protectedQuery)) : null;
+        if (pasted) {
+          // Its new names join the case key first (user 2026-12-21: the case file shows them restored);
+          // without that key only the entries of persons the case already knows are kept.
+          const joined = await this.inCaseKey(request, chatPrivacyVault, pasted.text);
+          const seed = new PseudonymizationVault(request.privacySeed);
+          const read = onlyKnownPlaceholders(updateRegister(register, [{ documentId: pasted.documentId, label: pasted.label, chunks: [{ index: 0, text: joined?.text ?? pasted.text }] }]), pasted.documentId, joined?.known ?? ((token) => seed.hasToken(token)));
+          const gave = [...read.events, ...read.facts, ...read.participants.flatMap((item) => item.sources)].some((item) => item.documentId === pasted.documentId);
+          if (gave && JSON.stringify({ ...read, updatedAt: "" }) !== JSON.stringify({ ...(register ?? {}), updatedAt: "" })) {
+            register = read;
+            changed = true;
+            audit.record("gate", "CASE_REGISTER_PASTED", "OK", { documentId: pasted.documentId });
+          }
+        }
+        if (changed && register) await request.caseRegisterStore.write(register);
         const block = register ? registerBlock(register, latestUserTurn(protectedQuery), request.model.startsWith("local/") ? 2_500 : 6_000) : null;
         if (register && block) {
           pathSections.push(block);
@@ -3871,6 +3923,24 @@ export class SafeSessionExecutor implements SessionExecutor {
       const graph = pasted.category === "UMOWA" ? contractGraph(protectedQuery) : null;
       if (graph && graph.nodes.length >= 3) {
         audit.record("gate", "CONTRACT_GRAPH", "OK", { documentId: "message", nodes: graph.nodes.length, edges: graph.edges.length });
+        // Kept with the case like an attached one (user 2026-12-21), when its persons are all known to the
+        // case key: a new name's placeholder would mean someone else in a later turn.
+        const message = latestUserTurn(protectedQuery);
+        if (request.caseMatrixStore && classifyDocument({ text: message, images: 0 }).category === "UMOWA") {
+          const joined = await this.inCaseKey(request, chatPrivacyVault, message);
+          const own = joined ? contractGraph(joined.text) : null;
+          if (own && own.nodes.length >= 3) {
+            const documentId = `message:${createHash("sha256").update(message).digest("hex").slice(0, 16)}`;
+            const key = `contract:${documentId}`;
+            const value = { kind: "CONTRACT_GRAPH", documentId, label: "umowa wklejona w czacie", parties: own.parties, nodes: own.nodes, edges: own.edges, year: own.year ?? null, ...this.contractFlagSources(own) };
+            try {
+              const kept = await request.caseMatrixStore.read(key);
+              if (JSON.stringify(kept) !== JSON.stringify(value)) await request.caseMatrixStore.write(key, value);
+            } catch (error) {
+              console.error("CONTRACT_GRAPH_SAVE_FAILED", error instanceof Error ? error.message : String(error));
+            }
+          }
+        }
         pathSections.push(contractGraphPrompt(graph).replace("# GRAF RELACJI POSTANOWIEŃ", "# GRAF RELACJI POSTANOWIEŃ: umowa w wiadomości"));
       }
     }
@@ -7783,4 +7853,14 @@ export function resourceReadOrigins(events: ReadonlyArray<{ type: string; target
     seen.set(event.target, /runtime-preload/u.test(detail) ? "APLIKACJA" : "MODEL");
   }
   return [...seen].map(([resource, by]) => ({ resource, by }));
+}
+
+/** The latest message when it is a document pasted in (a protocol, a letter, a contract), not a question. */
+export function pastedCaseDocument(text: string): { documentId: string; label: string; text: string } | null {
+  const body = text.trim();
+  if (body.length < 400 || !/\[PII:PERSON:\d{4}/u.test(body)) return null;
+  const kind = classifyDocument({ text: body, images: 0 });
+  if (kind.category === "INNE" && body.length < 1_500) return null;
+  const documentId = `message:${createHash("sha256").update(body).digest("hex").slice(0, 16)}`;
+  return { documentId, label: kind.category === "INNE" ? "tekst wklejony w czacie" : `${kind.label}, tekst wklejony w czacie`, text: body };
 }

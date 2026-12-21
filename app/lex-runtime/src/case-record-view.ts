@@ -208,9 +208,17 @@ export function caseRecordView(
     const pick = (aspect: string) => [...new Set((item.witness ?? []).filter((note) => note.aspect === aspect).map((note) => restore(note.documentId, note.text)))];
     // The person's own statements: the register marks the speaker of a multi-witness record by symbol,
     // and a record hearing only this person by its role.
+    // Another witness only named in that record ("Policję wezwał [PII]") does not take the statements: the heard
+    // one is the person the record's heading describes (age, occupation, caution) (test 2026-12-21).
+    const heard = (documentId: string) => {
+      const witnesses = (register?.participants ?? []).filter((other) => other.roles.includes("świadek") && other.sources.some((source) => source.documentId === documentId));
+      if (witnesses.length <= 1) return witnesses[0]?.symbol ?? null;
+      const described = witnesses.filter((other) => (other.witness ?? []).some((note) => note.documentId === documentId && note.aspect === "CECHA"));
+      return described.length === 1 ? described[0]!.symbol : null;
+    };
     const own = (register?.facts ?? []).filter((fact) => fact.kind === "ZEZNANIE" && (fact.speaker.includes(item.symbol)
       || (/^(?:świadek|pokrzywdzony)\b(?!\s*\[)/u.test(fact.speaker) && item.sources.some((source) => source.documentId === fact.documentId)
-        && (register?.participants ?? []).filter((other) => other.roles.includes("świadek") && other.sources.some((source) => source.documentId === fact.documentId)).length === 1)));
+        && heard(fact.documentId) === item.symbol)));
     return {
       types: pick("TYP"),
       traits: pick("CECHA"),

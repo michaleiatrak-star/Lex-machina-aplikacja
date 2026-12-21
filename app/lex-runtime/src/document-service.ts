@@ -88,6 +88,9 @@ import {
 } from "./spreadsheet-extractor.js";
 
 /** The scan of a page for the preview next to its text, with the box of every OCR line. */
+/** A name of a case chat (its chat token, kind, value and paradigm) to join the case key. */
+export type SharedKeyEntry = { token: string; kind: PiiKind; value: string; entity?: PersonEntity };
+
 export type PageScan = {
   page: number;
   mediaType: "image/jpeg";
@@ -479,6 +482,7 @@ export interface DocumentService {
     security: DocumentSecurityContext
   ): Promise<AnonymizedVersion & { remapped: number }>;
   refreshPersonForms?(args: { caseId: string; caseDataKey: Buffer; keyVersion: number }): Promise<string[]>;
+  extendSharedKey?(args: { caseId: string; caseDataKey: Buffer; keyVersion: number }, entries: readonly SharedKeyEntry[]): Promise<Map<string, string>>;
   sharedKeyState?(args: {
     caseId: string;
     caseDataKey: Buffer;
@@ -2087,6 +2091,30 @@ implements DocumentService {
       }
     });
     return changed;
+  }
+
+  /**
+   * Names first met in a case's chat (a protocol pasted into a message) join the case's shared key, so
+   * what the case file keeps of them restores them in every later turn (user 2026-12-21). Returns each
+   * chat token's token in the case key: a known name keeps the case's token, a new one gets the next.
+   */
+  async extendSharedKey(args: { caseId: string; caseDataKey: Buffer; keyVersion: number }, entries: readonly SharedKeyEntry[]): Promise<Map<string, string>> {
+    const store = this.privacyVaultStore;
+    const mapping = new Map<string, string>();
+    if (!entries.length || !store?.withSharedVault) return mapping;
+    await store.withSharedVault(args, null, async (vault, members, chat) => {
+      for (const entry of entries) {
+        const token = vault.getOrCreate(entry.kind, entry.value, entry.entity);
+        mapping.set(entry.token, token);
+        chat.add(token);
+      }
+      const snapshot = vault.snapshot();
+      for (const id of members) {
+        const record = this.documents.get(id);
+        if (record?.sharedKey) record.vault = new PseudonymizationVault(snapshot);
+      }
+    });
+    return mapping;
   }
 
   async sharedKeyState(args: {

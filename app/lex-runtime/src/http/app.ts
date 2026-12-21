@@ -11575,13 +11575,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             .filter((value): value is string => Boolean(value) && value !== firmCaseId)
         )
       ];
+      // A message of a case's chat with no attachment uses the case key too: the case file keeps its
+      // names under that key, and a fresh one would give the same symbols to other persons.
+      const keyCaseId = attachmentCases.length === 1 ? attachmentCases[0]! : attachmentCases.length === 0 && knowledge.caseId ? knowledge.caseId : null;
       if (
-        attachmentCases.length === 1 &&
+        keyCaseId &&
         caseAllowsReidentification() &&
         options.caseAccessService &&
         options.documentService?.sharedKeyState
       ) {
-        const sharedCaseId = attachmentCases[0]!;
+        const sharedCaseId = keyCaseId;
         const context = responseAuthContext(res);
         const caseView = options.caseAccessService.openCase(context, sharedCaseId);
         const shared = caseView.canReidentify ? await options.caseAccessService.withCaseDataKey(
@@ -11600,7 +11603,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             });
           }
         ) : null;
-        if (shared && shared.members.size > 0) {
+        // A case key with no document yet still holds the names of the case's chat (extendSharedKey).
+        if (shared && (shared.members.size > 0 || shared.snapshot.tokens.length > 0)) {
           request.privacySeed = shared.snapshot;
           sharedMembers = shared.members;
           for (const attachment of sessionAttachments) {
@@ -11675,6 +11679,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
           }
         };
+        if (options.documentService?.extendSharedKey) {
+          const documents = options.documentService;
+          request.caseKeyExtend = async (entries) => {
+            const caseView = access.openCase(actor, caseId);
+            if (!caseView.canReidentify) return new Map();
+            return await access.withCaseDataKey(actor, caseId, "WRITE", (caseDataKey) =>
+              documents.extendSharedKey!({ caseId, caseDataKey, keyVersion: caseView.keyVersion }, entries)
+            );
+          };
+        }
         request.caseRegisterStore = {
           read: async () => {
             const caseView = access.openCase(actor, caseId);

@@ -130,7 +130,14 @@ function rolesNear(text: string, at: number, end: number): string[] {
   // An agreement defines a party after its name, registry data between ("[PII] z siedzibą w Krakowie,
   // KRS …, NIP …, zwaną dalej „Wynajmującym”"); the definition up to the next name (test 2026-12-20).
   const defined = /^[^[]{0,200}?\bzwan\w*\s+dalej\s*[^\p{L}\s]?\s*(\p{L}+)/u.exec(fold(text.slice(end, end + 220)))?.[1] ?? "";
-  if (defined) for (const [pattern, role] of ROLES) if (pattern.test(defined)) found.add(role);
+  if (defined) {
+    const before = found.size;
+    for (const [pattern, role] of ROLES) if (pattern.test(defined)) found.add(role);
+    // A name the list does not know ("Pożyczkodawcą", "Poręczycielem"): its own word in the nominative
+    // (contract test 2026-12-21: the parties of a pasted loan had no role).
+    const raw = /^[^[]{0,200}?\bzwan\p{L}*\s+dalej\s*[^\p{L}\s]?\s*(\p{L}+)/u.exec(text.slice(end, end + 220))?.[1]?.toLocaleLowerCase("pl");
+    if (found.size === before && raw && raw.length > 3) found.add(raw.replace(/cą$/u, "ca").replace(/(?<=[^i])ym$/u, "y").replace(/im$/u, "i").replace(/em$/u, "").replace(/ą$/u, "a"));
+  }
   // "[PII] widziała całe zdarzenie": a person who saw it is a witness of it (test 2026-12-20).
   if (/^\s*(?:(?!nie\b)\w+\s+)?widzial\w*\b/u.test(after)) found.add("świadek");
   // The role named by the sentence's verb further before: "Świadkiem był barman [PII]", "Sprawcą jest [PII]".
@@ -439,6 +446,22 @@ export function updateRegister(previous: CaseRegister | null, documents: readonl
   if (ids.length > REGISTER_LIMITS.documents) for (const id of ids.slice(0, ids.length - REGISTER_LIMITS.documents)) delete register.documents[id];
   register.updatedAt = now;
   return register;
+}
+
+/** One document's entries kept only where every placeholder is known: a text pasted in a chat may name
+ * persons the case key does not keep, and their placeholders would later mean someone else. */
+export function onlyKnownPlaceholders(register: CaseRegister, documentId: string, known: (token: string) => boolean): CaseRegister {
+  const tokens = (text: string) => [...text.matchAll(/\[PII:[A-Z_]+:\d{4}/gu)].map((match) => `${match[0]}]`);
+  const ok = (text: string) => tokens(text).every(known);
+  const mine = (item: RegisterSource) => item.documentId === documentId;
+  return {
+    ...register,
+    events: register.events.filter((item) => !mine(item) || ok(item.text)),
+    facts: register.facts.filter((item) => !mine(item) || (ok(item.text) && ok(item.speaker))),
+    participants: register.participants
+      .map((item) => (ok(item.symbol) ? { ...item, ...(item.witness ? { witness: item.witness.filter((note) => !mine(note) || ok(note.text)) } : {}) } : { ...item, sources: item.sources.filter((source) => !mine(source)), ...(item.witness ? { witness: item.witness.filter((note) => !mine(note)) } : {}) }))
+      .filter((item) => item.sources.length > 0)
+  };
 }
 
 /** A document removed from the case: its entries go too. */

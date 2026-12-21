@@ -141,6 +141,35 @@ describe("one anonymization key per case", () => {
     expect(await current.sharedKeyState(security)).toBeNull();
   });
 
+  it("keeps names joined from the case chat when documents go, the last one included", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-shared-key-"));
+    roots.push(root);
+    const key = randomBytes(32);
+    const store = new EncryptedPrivacyVaultStore({ rootDir: root });
+    const docs = documents();
+    const current = service(store, docs);
+    const security = { caseId: CASE_ID, caseDataKey: key, keyVersion: 1 };
+    const first = await processText(current, "Jan Kowalski jest pozwanym.", ["Jan Kowalski"], key);
+    const chat = new PseudonymizationVault();
+    const known = chat.getOrCreate("PERSON", "Jan Kowalski");
+    const fresh = chat.getOrCreate("PERSON", "Anna Wiśniewska");
+    const mapping = await current.extendSharedKey(security, [
+      { token: known, kind: "PERSON", value: "Jan Kowalski" },
+      { token: fresh, kind: "PERSON", value: "Anna Wiśniewska" }
+    ]);
+    const before = (await current.sharedKeyState(security))!;
+    const kowalski = before.snapshot.tokens.find((token) => token.value === "Jan Kowalski")!.token;
+    expect(mapping.get(known)).toBe(kowalski);
+    const anna = mapping.get(fresh)!;
+    expect(new PseudonymizationVault(before.snapshot).resolveToken(anna)).toBe("Anna Wiśniewska");
+    const remainingText = async (ids: string[]) =>
+      Promise.all(ids.map(async (documentId) => JSON.stringify(await docs.loadProtected({ documentId }))));
+    await store.deleteDocumentVault({ ...security, documentId: first.documentId, remainingText });
+    const after = (await current.sharedKeyState(security))!;
+    expect(after.members.size).toBe(0);
+    expect(new PseudonymizationVault(after.snapshot).resolveToken(anna)).toBe("Anna Wiśniewska");
+  });
+
   it("gives shared-key documents one alias per token in document generation", () => {
     const vault = new PseudonymizationVault();
     vault.getOrCreate("PESEL", "44051401359");

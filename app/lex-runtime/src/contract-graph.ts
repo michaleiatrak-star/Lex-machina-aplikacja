@@ -499,8 +499,8 @@ const CIVIL_LIMITS = (basis: FlagBasis[]) => ({ B2B: { level: "RYZYKOWNA" as con
 // Units checked in the local ELI copies 2026-12-20: KC Dz.U. 2026 poz. 795, KP Dz.U. 2026 poz. 1245, u.o.p.l. Dz.U. 2023 poz. 725.
 const RULES: Rule[] = [
   {
-    pattern: /zrzeka\p{L}*\s+się\s+(?:wszelkich|wszystkich|jakichkolwiek)\s+roszcze\p{L}*|zrzeka\p{L}*\s+się\s+(?:prawa\s+do\s+)?wynagrodzeni\p{L}*/iu,
-    reason: "zrzeczenie się roszczeń wobec drugiej strony",
+    pattern: /zrzeka\p{L}*\s+się\s+(?:wszelkich|wszystkich|jakichkolwiek)\s+(?:roszcze|zarzut)\p{L}*|zrzeka\p{L}*\s+się\s+(?:prawa\s+do\s+)?wynagrodzeni\p{L}*/iu,
+    reason: "zrzeczenie się roszczeń albo zarzutów wobec drugiej strony",
     by: {
       PRACA: { level: "MOZLIWA_NIEWAZNA", basis: [KP("84"), KP("18", "§ 2")] },
       KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385¹", "§ 1")] },
@@ -513,6 +513,17 @@ const RULES: Rule[] = [
     by: {
       PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 1")] },
       KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385³", "pkt 20")] },
+      ...CIVIL_LIMITS([KC("353¹")])
+    }
+  },
+  {
+    // One party alone ends the contract when it wants (contract test 2026-12-21: a lender's "w każdym czasie bez
+    // podania przyczyny"); a right of both parties is no such term.
+    pattern: /^(?![^.;]*(?:każda\s+ze\s+stron|strony\s+mogą|obie\s+strony))[^.;]*(?:może|ma\s+prawo|uprawnion\p{L}*)[^.;]{0,40}wypowiedz?\p{L}*[^.;]{0,40}(?:w\s+każdym\s+czasie|bez\s+(?:podania\s+)?(?:przyczyn|ważn\p{L}*\s+przyczyn|zachowania\s+(?:okresu|terminu)))/iu,
+    reason: "wypowiedzenie umowy przez jedną stronę w każdym czasie albo bez przyczyny",
+    by: {
+      PRACA: { level: "RYZYKOWNA", basis: [KP("18", "§ 1")] },
+      KONSUMENCKA: { level: "MOZLIWA_NIEDOZWOLONA", basis: [KC("385¹", "§ 1"), KC("385³", "pkt 15")] },
       ...CIVIL_LIMITS([KC("353¹")])
     }
   },

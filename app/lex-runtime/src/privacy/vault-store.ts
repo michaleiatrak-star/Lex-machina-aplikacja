@@ -46,6 +46,8 @@ export type PrivacyVaultPayloadV1 = {
   shared?: {
     snapshot: PseudonymizationVaultSnapshot;
     members: string[];
+    // Tokens of names first met in the case's chat (no document holds them): kept when a document goes.
+    chat?: string[];
   };
 };
 
@@ -295,7 +297,8 @@ function canonicalPayload(
       ? {
           shared: {
             snapshot: canonicalSnapshot(payload.shared.snapshot),
-            members: [...new Set(payload.shared.members)].sort()
+            members: [...new Set(payload.shared.members)].sort(),
+            ...(payload.shared.chat?.length ? { chat: [...new Set(payload.shared.chat)].sort() } : {})
           }
         }
       : {})
@@ -688,7 +691,8 @@ function decodeEnvelope(args: {
         !Array.isArray(parsed.shared.members) ||
         parsed.shared.members.some((id) => typeof id !== "string" || !validDocumentId(id)) ||
         !parsed.shared.snapshot ||
-        !Array.isArray(parsed.shared.snapshot.tokens)
+        !Array.isArray(parsed.shared.snapshot.tokens) ||
+        (parsed.shared.chat !== undefined && (!Array.isArray(parsed.shared.chat) || parsed.shared.chat.some((token) => typeof token !== "string" || !/^\[PII:[A-Z_]+:\d{4}\]$/u.test(token))))
       ) {
         throw new Error("PRIVACY_VAULT_PAYLOAD_INVALID");
       }
@@ -1236,7 +1240,7 @@ export class EncryptedPrivacyVaultStore {
       keyVersion: number;
     },
     member: string | null,
-    operation: (vault: PseudonymizationVault, members: ReadonlySet<string>) => Promise<T>
+    operation: (vault: PseudonymizationVault, members: ReadonlySet<string>, chat: Set<string>) => Promise<T>
   ): Promise<T> {
     if (member !== null && !validDocumentId(member)) {
       throw new Error("INVALID_DOCUMENT_ID");
@@ -1245,7 +1249,8 @@ export class EncryptedPrivacyVaultStore {
       const payload = await this.readPayload(args.caseId, args.caseDataKey, args.keyVersion);
       const vault = new PseudonymizationVault(payload.shared?.snapshot);
       const members = new Set(payload.shared?.members ?? []);
-      const result = await operation(vault, members);
+      const chat = new Set(payload.shared?.chat ?? []);
+      const result = await operation(vault, members, chat);
       if (member !== null) members.add(member);
       const snapshot = vault.snapshot();
       const documents = { ...payload.documents };
@@ -1254,7 +1259,7 @@ export class EncryptedPrivacyVaultStore {
         ...payload,
         generation: payload.generation + 1,
         documents,
-        shared: { snapshot, members: [...members].sort() }
+        shared: { snapshot, members: [...members].sort(), ...(chat.size ? { chat: [...chat].sort() } : {}) }
       });
       return result;
     });
@@ -1310,14 +1315,17 @@ export class EncryptedPrivacyVaultStore {
         if (shared) {
           const members = shared.members.filter((id) => id !== args.documentId);
           let snapshot = shared.snapshot;
+          const chat = shared.chat ?? [];
           if (members.length > 0 && args.remainingText) {
             const texts = await args.remainingText(members);
-            if (texts) snapshot = pruneSnapshot(snapshot, texts);
+            if (texts) snapshot = pruneSnapshot(snapshot, [...texts, chat.join(" ")]);
+          } else if (members.length === 0 && chat.length > 0) {
+            snapshot = pruneSnapshot(snapshot, [chat.join(" ")]);
           }
           for (const id of members) {
             if (documents[id] !== undefined) documents[id] = snapshot;
           }
-          shared = members.length > 0 ? { snapshot, members } : undefined;
+          shared = members.length > 0 || chat.length > 0 ? { snapshot, members, ...(chat.length ? { chat } : {}) } : undefined;
         }
         const next:
           PrivacyVaultPayloadV1 = {
