@@ -13604,8 +13604,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // A chain without a workflow of the case (a long letter in parts): the interjection goes with the query.
       const runningName = runningLane ? WORKFLOW_NAMES[runningLane] : request.orderedCaseWorkflowContext ? "ścieżka sprawy" : markedInterjection ? "bieżące zadanie" : null;
       const workflowStep = Boolean(runningLane || request.orderedCaseWorkflowContext);
+      // Only between the steps: the message that starts the workflow (nothing closed yet) is its request.
+      const closedBefore =
+        courtContext?.state.closedCheckpoints.length ??
+        contractContext?.state.closedCheckpoints.length ??
+        chronologyContext?.state.closedCheckpoints.length ??
+        orderedCaseContext?.state.closedCheckpoints.length ??
+        (processContext ? Object.values(processContext.state.checkpoints).filter((status) => status === "CLOSED").length : 0);
       const interjection: WorkflowInterjection | null =
-        runningName && knowledge.caseId
+        runningName && knowledge.caseId && (!workflowStep || closedBefore > 0)
           ? workflowInterjection(turnMessage, parseSkillSelectionEnvelope(request.query).query, runningCheckpoint ? String(runningCheckpoint) : null, markedInterjection?.text ?? null)
           : null;
       if (interjection && runningName) {

@@ -531,6 +531,8 @@ describe(
           checkpoint:
             "SD_VER_COMPLETE"
         });
+        // The message that starts the workflow is its request, not an interjection between steps.
+        expect(current.execute.mock.calls[0]?.[0].workflowInterjectionBlock).toBeUndefined();
         expect(
           response.body
             .courtWorkflow
