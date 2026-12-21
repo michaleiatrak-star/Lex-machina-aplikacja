@@ -59,6 +59,14 @@ describe("FinalizationGate", () => {
     expect(alone.findings.map((finding) => finding.reference.claim)).toContain("art. 448 KC");
   });
 
+  it("an article corrected away in the box (art. 331 → 33¹ KC) is no claim; the article it names alone still is", () => {
+    const ledger = new VerificationLedger();
+    const box = (line: string) => `\`\`\`\n┌──────┐\n│ ${line} │\n└──────┘\n\`\`\``;
+    expect(new FinalizationGate().evaluate(box("Wykonane: ET-3 (korekta art. 331 → 33¹ KC), CV-ALT"), ledger).findings.map((f) => f.reference.claim)).not.toContain("art. 331 KC");
+    expect(new FinalizationGate().evaluate(box("Podstawa: art. 331 KC"), ledger).result).toBe("BLOCKED");
+    expect(new FinalizationGate().evaluate(box("Podstawa: art. 3310 → art. 331 KC"), ledger).findings.map((f) => f.reference.claim)).toContain("art. 331 KC");
+  });
+
   it("blocks a verified record when the output hides the verification marker", () => {
     const ledger = new VerificationLedger();
     ledger.add({

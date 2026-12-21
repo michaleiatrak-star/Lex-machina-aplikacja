@@ -12568,7 +12568,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         const replyText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query).trim();
         // Any length: a long answer to the step's questions is still the step's reply (live CLI
         // test 2026-12-16: a 900-character answer to CP-1a went as a new request).
-        if (request.query.includes("\n\nUżytkownik: ") && replyText && replyText.length <= 20_000 && !replyText.startsWith(PLEADING_CONTINUATION)) {
+        // A reply that moved the pipeline ("tak" confirmed the step) is the step's reply also without
+        // the thread's history (a client sending only the message, live CLI test 2026-12-21: "tak" alone
+        // confirmed CP-1a, the model saw "tak" and ran no CP-1b).
+        if ((request.query.includes("\n\nUżytkownik: ") || pleadingReplyNote) && replyText && replyText.length <= 20_000 && !replyText.startsWith(PLEADING_CONTINUATION)) {
           request.query = pleadingContinuationQuery(request.query, replyText);
           request.auxiliaryText = `${PLEADING_CONTINUATION} Odpowiedź użytkownika na poprzedni etap: «${replyText}»`;
         }

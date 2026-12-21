@@ -1,3 +1,4 @@
+const PLEADING_CONTINUATION_TEXT = "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -1857,12 +1858,23 @@ describe(
       const second = confirmed.body.processWorkflow.pendingCheckpoint;
       expect(second).toBeTruthy();
 
+      // A client sending only the message ("tak", no "Użytkownik:" history): the step is confirmed and the
+      // next one runs with the panel's "Kontynuuj", not with the bare "tak".
+      current.execute.mockClear();
+      const bare = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization)
+        .send({ ...send("tak"), query: `${envelope}\ntak` }).expect(200);
+      expect(bare.body.processWorkflow.checkpoints[second]).toBe("CLOSED");
+      expect(String(current.execute.mock.calls[0]?.[0].query)).toContain(`${PLEADING_CONTINUATION_TEXT} Odpowiedź użytkownika na poprzedni etap: «tak»`);
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext?.checkpoint).toBeTruthy();
+      const third = bare.body.processWorkflow.pendingCheckpoint;
+      expect(third).toBeTruthy();
+
       // A reply that changes the result sends the step back and runs it again with the reply as remarks.
       current.execute.mockClear();
       const revised = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("porzuć ścieżkę D")).expect(200);
-      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: second, remarks: "porzuć ścieżkę D" });
-      expect(revised.body.processWorkflow.pendingCheckpoint).toBe(second);
-      expect(String(revised.body.answer)).toContain(`etap ${second} wykonuję ponownie`);
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: third, remarks: "porzuć ścieżkę D" });
+      expect(revised.body.processWorkflow.pendingCheckpoint).toBe(third);
+      expect(String(revised.body.answer)).toContain(`etap ${third} wykonuję ponownie`);
       // A question is not an answer to the step: it is answered the general way (no step context,
       // no pleading skill pinned), the step still waits for confirmation and the answer says so.
       for (const text of ["Jaki jest termin na zażalenie?", "kontynuuj", "NIE"]) {
@@ -1875,29 +1887,29 @@ describe(
         expect(envelope.manual, text).not.toContain("pisma-procesowe-v3");
         expect(envelope.workflow, text).toBeNull();
         expect(envelope.execution, text).not.toContain("pisma-procesowe-v3");
-        expect(String(general.body.answer), text).toMatch(new RegExp(`^Etap ${second} pisma procesowego czeka na potwierdzenie`));
+        expect(String(general.body.answer), text).toMatch(new RegExp(`^Etap ${third} pisma procesowego czeka na potwierdzenie`));
         expect(general.body.workflowLane, text).toEqual({ workflow: "PROCESS_PLEADING_V1", action: "GENERAL", reason: "PROCESS_PLEADING_CONFIRMATION_REQUIRED" });
         expect(general.body.processWorkflow, text).toBeUndefined();
         const kept = await request(current.app).get(`/api/cases/${caseId}/workflow/process-pleading`).set("Authorization", authorization).expect(200);
-        expect(kept.body.state.pendingCheckpoint, text).toBe(second);
-        expect(kept.body.state.checkpoints[second], text).toBe("PENDING_CONFIRMATION");
+        expect(kept.body.state.pendingCheckpoint, text).toBe(third);
+        expect(kept.body.state.checkpoints[third], text).toBe("PENDING_CONFIRMATION");
       }
       current.execute.mockClear();
       // "C" (an option of the report's choice) runs the step again on that choice.
       const chosen = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("C")).expect(200);
-      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: second, remarks: "C" });
+      expect(current.execute.mock.calls[0]?.[0].processWorkflowContext).toMatchObject({ checkpoint: third, remarks: "C" });
       expect(String(chosen.body.answer)).toContain("z Twoim wyborem «C»");
 
       // "ok trzymaj to i daj mi dokument": the step is confirmed like "ok", the next one runs and
       // waits (ZAKAZ-CP); the answer says the file comes after all steps (ZAKAZ-12).
       current.execute.mockClear();
       const finish = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send("ok trzymaj to i daj mi dokument")).expect(200);
-      expect(finish.body.processWorkflow.checkpoints[second]).toBe("CLOSED");
+      expect(finish.body.processWorkflow.checkpoints[third]).toBe("CLOSED");
       expect(finish.body.processWorkflow.mode).toBe("CHECKPOINT");
       expect(current.execute).toHaveBeenCalledTimes(1);
       expect(finish.body.processWorkflow.pendingCheckpoint).toBeTruthy();
       expect(finish.body.processAuto).toBeUndefined();
-      expect(String(finish.body.answer)).toContain(`etap ${second} potwierdzony`);
+      expect(String(finish.body.answer)).toContain(`etap ${third} potwierdzony`);
       expect(String(finish.body.answer)).toContain("plik .docx powstanie dopiero po zamknięciu wszystkich etapów");
       current.auth.close();
     });

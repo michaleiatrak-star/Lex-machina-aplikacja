@@ -790,6 +790,15 @@ function coveringActNamedAfter(ledger: VerificationLedger, reference: DetectedLe
   return stem(after) === stem(act);
 }
 
+// "korekta art. 331 → 33¹ KC": the article before the arrow is the one corrected away, not a claim
+// (live CLI test 2026-12-20: the CP-1a box's correction note blocked the step on "art. 331 KC").
+function correctedFrom(reference: DetectedLegalReference): boolean {
+  if (reference.kind !== "statute") return false;
+  const article = /^art\.?\s*(\d+[a-z]*)/iu.exec(reference.claim.trim())?.[1];
+  if (!article) return false;
+  return new RegExp(`art\\.?\\s*${article}(?![\\d\\p{L}⁰¹²³⁴⁵⁶⁷⁸⁹^])\\s*(?:→|->|⇒)`, "iu").test(reference.lineText);
+}
+
 export class FinalizationGate {
   evaluate(text: string, ledger: VerificationLedger, options: { markers?: FinalizationMarkers | undefined } = {}): FinalizationReport {
     // The proceeding's own case number (pleading header, the case's documents) is not case law.
@@ -799,7 +808,7 @@ export class FinalizationGate {
     // the answer's text names too is judged there, a claim only in the box stays judged in it.
     const boxed = checkpointBoxLines(text);
     const outside = new Set(detected.filter((reference) => !boxed.has(reference.line)).map((reference) => comparableClaim(reference.claim)));
-    const references = detected.filter((reference) => !(boxed.has(reference.line) && outside.has(comparableClaim(reference.claim))));
+    const references = detected.filter((reference) => !(boxed.has(reference.line) && outside.has(comparableClaim(reference.claim))) && !correctedFrom(reference));
     const findings: FinalizationFinding[] = [];
     const caseQuoteFindings: CaseQuoteFinding[] = [];
     const caseSupportFindings: CaseSupportFinding[] = [];
