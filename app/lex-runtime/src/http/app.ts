@@ -335,6 +335,12 @@ import {
 import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
 import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
 import { interjectionBlock, interjectionLabel, splitMarkedInterjection, workflowInterjection, type WorkflowInterjection } from "../workflow-interjection.js";
+
+// The ordered case workflows a later message continues, with their executive skills.
+const ORDERED_CONTINUATION_SKILLS: ReadonlyArray<readonly [OrderedCaseWorkflowId, string]> = [
+  ["EVIDENCE_ANALYSIS_V1", "analizator-dowodow-v3"],
+  ["WITNESS_QUESTIONING_V1", "przesluchanie-swiadkow-v2-min90"]
+];
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
@@ -12097,6 +12103,55 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
         }
       }
+      // The same for a court analysis and the ordered workflows (evidence, witness questioning) the
+      // case has started (check 2026-12-21: "Kontynuuj." after the court analysis' first step went the
+      // general way, and a correction about a witness started the witness questioning instead).
+      let courtContinued = false;
+      let orderedContinued: { workflowId: OrderedCaseWorkflowId; skill: string } | null = null;
+      if (
+        !pleadingContinued &&
+        !contractContinued &&
+        !chronologyContinued &&
+        pleadingCase &&
+        staysInProcess(turnMessage) &&
+        !asksForOtherTask(turnMessage) &&
+        options.caseAccessService
+      ) {
+        const continuedCaseId =
+          knowledge.caseId ??
+          [...new Set(sessionAttachments.filter((attachment) => !isFirmScope(attachment.sourceScope)).map((attachment) => attachment.caseId).filter(Boolean))][0];
+        if (continuedCaseId) {
+          try {
+            const actor = responseAuthContext(res);
+            const view = options.caseAccessService.openCase(actor, continuedCaseId);
+            const running = (state: { stage?: string; status?: string; closedCheckpoints: readonly string[] } | null): boolean =>
+              Boolean(state && state.stage !== "COMPLETE" && state.status !== "COMPLETE" && state.closedCheckpoints.length > 0);
+            if (keywordPlan.id !== "COURT_ANALYSIS_V1" && options.courtAnalysisWorkflowStore && options.registry.get("analiza-sadowa-v6")) {
+              const started = await options.caseAccessService.withCaseDataKey(actor, continuedCaseId, "READ", (caseDataKey) =>
+                options.courtAnalysisWorkflowStore!.getCourtAnalysisState({ caseId: continuedCaseId, caseDataKey, keyVersion: view.keyVersion })
+              );
+              courtContinued = running(started);
+            }
+            if (!courtContinued && options.orderedCaseWorkflowStore) {
+              for (const [workflowId, skill] of ORDERED_CONTINUATION_SKILLS) {
+                if (keywordPlan.id === workflowId || !options.registry.get(skill)) continue;
+                const started = await options.caseAccessService.withCaseDataKey(actor, continuedCaseId, "READ", (caseDataKey) =>
+                  options.orderedCaseWorkflowStore!.getOrderedCaseWorkflowState({ caseId: continuedCaseId, workflowId, caseDataKey, keyVersion: view.keyVersion })
+                );
+                if (running(started)) {
+                  orderedContinued = { workflowId, skill };
+                  break;
+                }
+              }
+            }
+          } catch {
+            courtContinued = false;
+            orderedContinued = null;
+          }
+        }
+      }
+      if (courtContinued) request.query = withEnvelopeWorkflow(request.query, "analiza-sadowa-v6");
+      if (orderedContinued) request.query = withEnvelopeWorkflow(request.query, orderedContinued.skill);
       if (chronologyContinued) request.query = withEnvelopeWorkflow(request.query, "chronologia-sprawy-v1");
       // The engine picks its workflow from the message's envelope: a continued contract analysis
       // pins it there too, or the engine ran the general workflow with the contract state bound
@@ -12113,7 +12168,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // the pleading pipeline here and the executive skill in the session; without an answer the
       // patterns below decide as before.
       const routedByModel =
-        request.modelSelectsSkills && !pleadingContinued && !contractContinued && !chronologyContinued && options.sessionExecutor?.modelRouteFor
+        request.modelSelectsSkills && !pleadingContinued && !contractContinued && !chronologyContinued && !courtContinued && !orderedContinued && options.sessionExecutor?.modelRouteFor
           ? await options.sessionExecutor.modelRouteFor(turnMessage, sessionAttachments).catch(() => null)
           : null;
       request.modelRoute = routedByModel;
@@ -12123,7 +12178,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
       const previewPlan = pleadingRequested
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
-        : routedByModel && !pleadingContinued && !contractContinued && !chronologyContinued
+        : routedByModel && !pleadingContinued && !contractContinued && !chronologyContinued && !courtContinued && !orderedContinued
           ? createDeterministicWorkflowPlan(options.registry, null)
         : pleadingRouted || pleadingContinued
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
@@ -12131,6 +12186,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         ? createDeterministicWorkflowPlan(options.registry, "analizator-umow-v1")
         : chronologyContinued
         ? createDeterministicWorkflowPlan(options.registry, "chronologia-sprawy-v1")
+        : courtContinued
+        ? createDeterministicWorkflowPlan(options.registry, "analiza-sadowa-v6")
+        : orderedContinued
+        ? createDeterministicWorkflowPlan(options.registry, orderedContinued.skill)
         : contractQuestion ||
         pleadingRedaction ||
         (routerExecutive !== undefined &&

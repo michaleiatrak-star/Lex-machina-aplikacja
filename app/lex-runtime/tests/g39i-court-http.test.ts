@@ -768,5 +768,34 @@ describe(
         current.auth.close();
       }
     });
+
+    it("a later message continues the court analysis the case has started, a correction about a witness too", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await bootstrapCase(current, "continue");
+      const send = (query: string) =>
+        request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send({
+            query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\n${query}`,
+            provider: "openai",
+            model: "gpt-test",
+            primarySkill: "AUTO",
+            mode: "PRAWNIK",
+            knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+          })
+          .expect(200);
+      const first = "Jakie mam szanse w tej sprawie? Przeprowadź analizę sądową.";
+      await send(first);
+      const history = `Użytkownik: ${first}\n\nAsystent: court-stage-result`;
+      const next = await send(`${history}\n\nUżytkownik: Kontynuuj.`);
+      expect(current.execute.mock.calls[1]?.[0].courtWorkflowContext?.checkpoint).toBe("PASS_I_ISOLATION_CLEAN");
+      expect(next.body.courtWorkflow.nextCheckpoint).toBe("PASS_II_SOURCES_VERIFIED");
+      await send(`${history}\n\nUżytkownik: Kontynuuj.\n\nAsystent: court-stage-result\n\nUżytkownik: Pominąłeś świadka Jana Kowalskiego w mapie faktów, uwzględnij go.`);
+      const third = current.execute.mock.calls[2]?.[0];
+      expect(third?.courtWorkflowContext?.checkpoint).toBe("PASS_II_SOURCES_VERIFIED");
+      expect(third?.orderedCaseWorkflowContext).toBeUndefined();
+      current.auth.close();
+    });
   }
 );
