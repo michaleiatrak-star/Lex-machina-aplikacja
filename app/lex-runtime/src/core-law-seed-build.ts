@@ -51,6 +51,9 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
     if (missing().length === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 30_000));
   }
+  // Collision clauses between the acts (lex specialis), kept as collisions.json: the installed copy
+  // then reads only acts that changed since, not all of them at the first article read.
+  index.collisions();
   const summaries = index.summaries();
   // An act held as another map row's newer t.j. (its own row has no state) is held.
   const held = (act: (typeof summaries)[number]) => Boolean(act.fetchedAt) || index.record(act.currentEli) !== null || index.record(act.eli) !== null;

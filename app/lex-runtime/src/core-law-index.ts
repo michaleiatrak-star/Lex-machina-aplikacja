@@ -1,3 +1,4 @@
+import { ActResolver, clausesOfAct, CollisionIndex, COLLISION_FILE_VERSION, structureOf, type CollisionClause, type CollisionFile } from "./collision-clauses.js";
 import { chosenRagDir } from "./rag-location.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { FRESHNESS_MAX_AGE_MS } from "./verification-ledger.js";
@@ -749,6 +750,11 @@ export function splitArticles(text: string): {
  * "§5" as normalizeArticleId writes "§ 5"; a paragraph printed again (annex, repeated wording) keeps
  * the first print, as articles do.
  */
+/** Units a copy is read by: its articles, or a regulation's paragraphs (record() splits them at read). */
+export function unitCount(record: { articleOrder: string[]; text?: string | null }): number {
+  return record.articleOrder.length || (record.text ? splitParagraphs(record.text).order.length : 0);
+}
+
 export function splitParagraphs(text: string): { order: string[]; articles: Record<string, string> } {
   const marks = [...text.matchAll(/(?:^|\n)[ \t]*§[ \t]*(\d+[a-z]{0,4})(?:[ \t]*\[[ \t]*(\d+)[ \t]*\]|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?[ \t]?\.(?=\s)/gu)].map((match) => {
     const sup = match[2] ? [...match[2]].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("") : match[3] ?? "";
@@ -1017,6 +1023,8 @@ export class CoreLawIndex {
   private state: IndexState = { acts: {}, blockedUntil: null };
   private readonly cache = new Map<string, CoreActRecord>();
   private searchIndex: CoreLawSearchIndex | null = null;
+  private collisionIndex: CollisionIndex | null = null;
+  private readonly structureCache = new Map<string, Map<string, Array<[string, string]>>>();
   private refreshing: Promise<void> | null = null;
   private progress: CoreLawProgress | null = null;
   private readonly useChecks = new Map<string, Promise<CoreLawUseCheck>>();
@@ -1431,6 +1439,8 @@ export class CoreLawIndex {
     fs.rmSync(path.join(this.directory, fileNameFor(actEli)), { force: true });
     this.cache.delete(actEli);
     this.searchIndex = null;
+    this.collisionIndex = null;
+    this.structureCache.clear();
     return "REMOVED";
   }
 
@@ -1457,6 +1467,8 @@ export class CoreLawIndex {
       this.cache.delete(file);
     }
     this.searchIndex = null;
+    this.collisionIndex = null;
+    this.structureCache.clear();
     this.logChange({ kind: "REMOVED", actEli: eli, eli, title: entry.title });
     this.saveState();
     return true;
@@ -1584,16 +1596,91 @@ export class CoreLawIndex {
   }
 
   /**
+   * Collision clauses between the acts of the copy (lex specialis: exclusions, supplementary use,
+   * references), read from every act's text. Kept in collisions.json next to the copy, so only
+   * acts whose text changed since are read again; targets are resolved anew each time (cheap),
+   * because a target act may have a newer t.j. than when its clause was read.
+   */
+  collisions(): CollisionIndex {
+    if (this.collisionIndex) return this.collisionIndex;
+    const file = path.join(this.directory, "collisions.json");
+    let held: CollisionFile | null = null;
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as CollisionFile;
+      if (parsed.version === COLLISION_FILE_VERSION && parsed.acts && typeof parsed.acts === "object") held = parsed;
+    } catch {
+      // No file yet: every act is read once.
+    }
+    const aliases = new Map<string, string>();
+    for (const act of this.summaries()) {
+      if (!act.fetchedAt) continue;
+      aliases.set(act.eli, act.currentEli);
+      aliases.set(act.currentEli, act.currentEli);
+    }
+    const acts = this.distinctSummaries().filter((act) => act.fetchedAt && act.articleCount > 0);
+    const resolver = new ActResolver(acts.map((act) => ({ eli: act.currentEli, title: act.title })), aliases);
+    const bySource = new Map<string, CollisionClause[]>();
+    const stored: CollisionFile = { version: COLLISION_FILE_VERSION, acts: {} };
+    let changed = !held;
+    for (const act of acts) {
+      const eli = act.currentEli;
+      const kept = held?.acts[eli];
+      let clauses: CollisionClause[];
+      if (kept && kept.fetchedAt === act.fetchedAt && Array.isArray(kept.clauses)) {
+        clauses = kept.clauses.map((clause) => ({
+          ...clause,
+          targetEli: clause.targetName ? resolver.resolve(clause.targetName, clause.targetAddress) : null
+        })).filter((clause) => clause.targetEli !== eli);
+      } else {
+        const record = this.record(eli);
+        if (!record) continue;
+        clauses = clausesOfAct(eli, record, resolver);
+        changed = true;
+      }
+      bySource.set(eli, clauses);
+      stored.acts[eli] = { fetchedAt: act.fetchedAt!, clauses };
+    }
+    if (held && Object.keys(held.acts).some((eli) => !stored.acts[eli])) changed = true;
+    if (changed) {
+      try {
+        fs.writeFileSync(`${file}.tmp`, JSON.stringify(stored));
+        fs.renameSync(`${file}.tmp`, file);
+      } catch {
+        // A read-only copy still answers from memory.
+      }
+    }
+    this.collisionIndex = new CollisionIndex(bySource);
+    return this.collisionIndex;
+  }
+
+  /** Heading path (księga, tytuł, dział, rozdział) of an article in the current text of an act. */
+  articlePath(eli: string, article: string): Array<[string, string]> | undefined {
+    let structure = this.structureCache.get(eli);
+    if (!structure) {
+      const record = this.record(eli);
+      structure = record?.text ? structureOf(record.text) : new Map();
+      if (this.structureCache.size > 50) this.structureCache.clear();
+      this.structureCache.set(eli, structure);
+    }
+    return structure.get(article);
+  }
+
+  /**
    * Ranked search over the current text of every downloaded act (BM25),
    * built on first use and rebuilt after a new text is downloaded.
    */
   search(query: string, options: { eli?: string; limit?: number } = {}): SearchHit[] {
     if (!this.searchIndex) {
       const articles: SearchableArticle[] = [];
+      let counted = false;
       for (const act of this.distinctSummaries()) {
-        if (act.articleCount === 0) continue;
+        // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
+        // its copy is read anyway, and the count is put right for the next summaries.
+        if (act.articleCount === 0 && !act.fetchedAt) continue;
         const record = this.currentRecord(act.eli);
-        if (!record) continue;
+        if (!record || record.articleOrder.length === 0) continue;
+        const state = this.state.acts[act.eli];
+        if (act.articleCount === 0 && state) { state.articleCount = record.articleOrder.length; counted = true; }
         for (const id of record.articleOrder) {
           articles.push({ eli: record.eli, title: record.title, article: id, text: record.articles[id]! });
         }
@@ -1607,6 +1694,7 @@ export class CoreLawIndex {
         }
       }
       this.searchIndex = new CoreLawSearchIndex(articles);
+      if (counted) this.saveState();
     }
     const eli = options.eli ? (this.state.acts[options.eli]?.currentEli ?? options.eli) : undefined;
     return this.searchIndex.search(query, { ...(eli ? { eli } : {}), limit: options.limit ?? 10 });
@@ -1801,6 +1889,8 @@ export class CoreLawIndex {
     );
     this.cache.delete(eli);
     this.searchIndex = null;
+    this.collisionIndex = null;
+    this.structureCache.clear();
     return record;
   }
 
@@ -1942,7 +2032,7 @@ export class CoreLawIndex {
       state.title = record.title;
       state.status = record.status;
       state.textSource = record.textSource;
-      state.articleCount = record.articleOrder.length;
+      state.articleCount = unitCount(record);
       state.fetchedAt = record.fetchedAt;
       state.pendingConsolidated = null;
       state.pendingAmendments = [];
@@ -2020,7 +2110,7 @@ export class CoreLawIndex {
             title: held!.title,
             status: held!.status,
             textSource: held!.textSource,
-            articleCount: held!.articleOrder.length,
+            articleCount: unitCount(held!),
             fetchedAt: held!.fetchedAt,
             currentEli: state.currentEli ?? ref.eli
           });
@@ -2042,7 +2132,7 @@ export class CoreLawIndex {
             title: record.title,
             status: record.status,
             textSource: record.textSource,
-            articleCount: record.articleOrder.length,
+            articleCount: unitCount(record),
             fetchedAt: record.fetchedAt,
             currentEli: ref.eli,
             checkedAt: new Date(this.now()).toISOString()
@@ -2061,7 +2151,7 @@ export class CoreLawIndex {
               title: record.title,
               status: record.status,
               textSource: record.textSource,
-              articleCount: record.articleOrder.length,
+              articleCount: unitCount(record),
               fetchedAt: record.fetchedAt
             });
           }

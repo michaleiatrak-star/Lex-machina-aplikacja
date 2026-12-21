@@ -1,3 +1,4 @@
+import type { CollisionIndex } from "./collision-clauses.js";
 import { articleUnits, searchStems } from "./core-law-search.js";
 import { officialTextStore } from "./official-text-store.js";
 import type {
@@ -347,6 +348,38 @@ export class CoreLawToolRuntime {
    * Akt z kopii; gdy go brak, a podano ELI albo Dz.U./M.P., sprawdzenie w Sejm ELI
    * i pobranie do kopii. Tekst, który jeszcze się pobiera, zwraca wynik DOWNLOADING.
    */
+  /**
+   * Lex specialis around the article (collision-clauses.ts): clauses of other acts that exclude or
+   * modify it, and its own clauses yielding to special provisions. User 2026-12-21: reading art. 556
+   * k.c. said nothing of art. 43a u.p.k., which excludes it for consumer sales.
+   */
+  private collisionsFor(eli: string, article: string): Record<string, unknown> {
+    let found: ReturnType<CollisionIndex["forArticle"]>;
+    try {
+      found = this.index.collisions().forArticle(eli, article, this.index.articlePath(eli, article), 10);
+    } catch {
+      return {};
+    }
+    if (!found.own.length && !found.incoming.length) return {};
+    const kind = { WYLACZENIE: "wyłączenie", POSILKOWE: "stosowanie posiłkowe", ODREBNE: "przepisy odrębne", ODESLANIE: "odesłanie" } as const;
+    const shortTitle = (title: string | null) =>
+      (title ?? "").replace(/^.*?jednolitego tekstu\s+/u, "").replace(/\s+/gu, " ").trim().slice(0, 140) || null;
+    return {
+      lexSpecialis: {
+        inArticle: found.own.slice(0, 6).map((clause) => ({
+          kind: kind[clause.kind], act: clause.targetName, eli: clause.targetEli, fragment: clause.fragment.slice(0, 400)
+        })),
+        fromOtherActs: found.incoming.map((clause) => ({
+          kind: kind[clause.kind], act: shortTitle(clause.sourceTitle), eli: clause.sourceEli, article: clause.sourceArticle,
+          reaches: clause.covers, fragment: clause.fragment.slice(0, 400)
+        })),
+        wholeActClauses: found.wholeActCount,
+        instruction:
+          "Klauzule kolizyjne odczytane z tekstów aktów kopii (lex specialis). fromOtherActs: przepisy innych ustaw, które ten artykuł wyłączają, stosują posiłkowo albo do niego odsyłają; przed zastosowaniem artykułu przeczytaj je (read_core_law_article z ich eli i article) i ustal, czy stan faktyczny mieści się w ich zakresie (wyłączenie zmienia odpowiedź). inArticle z rodzajem „przepisy odrębne”: artykuł ustępuje przepisom szczególnym, ustal, czy takie są. wholeActClauses: ile klauzul innych aktów dotyczy całego aktu (pokazano najwyżej kilka). To wskazówki z tekstu, nie rozstrzygnięcie; brak wpisu nie dowodzi braku przepisu szczególnego."
+      }
+    };
+  }
+
   private async resolveAct(value: unknown): Promise<{ ref: CoreActRef } | { result: string }> {
     if (typeof value !== "string" || !value.trim()) {
       throw new Error("CORE_LAW_ACT_REQUIRED");
@@ -516,6 +549,7 @@ export class CoreLawToolRuntime {
             ? { unit: "paragraf", citation: `§ ${article.slice(1)}` }
             : { unit: "załącznik", citation: article.replace(/^załącznik(?:nr(.+))?$/u, (_, number: string | undefined) => (number ? `załącznik nr ${number}` : "załącznik")) }
           : {}),
+        ...this.collisionsFor(record.eli, article),
         text: text.slice(0, MAX_ARTICLE_CHARS),
         truncated: text.length > MAX_ARTICLE_CHARS,
         // Skąd tekst: urzędowy HTML ELI albo nieurzędowy odczyt urzędowego PDF (suma pliku, odczyt).
