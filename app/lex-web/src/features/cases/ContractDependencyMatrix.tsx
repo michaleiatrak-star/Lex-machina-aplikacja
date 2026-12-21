@@ -1,4 +1,5 @@
 import { N_, t } from "../../i18n";
+import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import type { CaseRecordFlagLevel, CaseRecordView } from "../../api.js";
 
 type Contract = NonNullable<CaseRecordView["contracts"]>[number];
@@ -192,23 +193,23 @@ export function ContractDependencyMatrix({ contract, date }: { contract: Contrac
                                 </div>
                               ) : null}
                               {flag.basis.map((basis) => (
-                                <details key={basis.citation}>
-                                  <summary>{basis.citation}</summary>
+                                <Disclosure key={basis.citation}>
+                                  <DisclosureSummary>{basis.citation}</DisclosureSummary>
                                   <small className="matter-contact-lines">
                                     {basis.wording ?? t("Brzmienia brak w lokalnej kopii ELI.")}
                                     {basis.source ? ` (${basis.source})` : ""}
                                   </small>
-                                </details>
+                                </Disclosure>
                               ))}
                               {flag.register.length ? (
-                                <details>
-                                  <summary>{t("Rejestr klauzul UOKiK: {count}", { count: flag.register.length })}</summary>
+                                <Disclosure>
+                                  <DisclosureSummary>{t("Rejestr klauzul UOKiK: {count}", { count: flag.register.length })}</DisclosureSummary>
                                   {flag.register.map((entry, entryIndex) => (
                                     <small className="matter-contact-lines" key={entryIndex}>
                                       {[entry.signature, entry.date].filter(Boolean).join(", ")}: {entry.text}
                                     </small>
                                   ))}
-                                </details>
+                                </Disclosure>
                               ) : null}
                             </div>
                           ))
@@ -222,8 +223,8 @@ export function ContractDependencyMatrix({ contract, date }: { contract: Contrac
         </div>
 
         {contract.kind?.statutory?.length ? (
-          <details>
-            <summary>{t("Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy: {count}", { count: contract.kind.statutory.length })}</summary>
+          <Disclosure>
+            <DisclosureSummary>{t("Przepisy bezwzględnie obowiązujące dla tego rodzaju umowy: {count}", { count: contract.kind.statutory.length })}</DisclosureSummary>
             <p className="field-help">{t("Postanowienie gorsze niż przepis nie wiąże w tej części; w jego miejsce wchodzi przepis.")}</p>
             {contract.kind.statutory.map((rule) => (
               <div key={rule.topic}>
@@ -240,18 +241,18 @@ export function ContractDependencyMatrix({ contract, date }: { contract: Contrac
                 ))}
               </div>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
         {contract.kind?.provisions.length ? (
-          <details>
-            <summary>{t("Przepisy właściwe dla rodzaju umowy")}</summary>
+          <Disclosure>
+            <DisclosureSummary>{t("Przepisy właściwe dla rodzaju umowy")}</DisclosureSummary>
             {contract.kind.provisions.map((basis) => (
               <p className="field-help" key={basis.citation}>
                 <strong>{basis.citation}</strong>: {basis.wording ?? t("Brzmienia brak w lokalnej kopii ELI.")}
                 {basis.source ? ` (${basis.source})` : ""}
               </p>
             ))}
-          </details>
+          </Disclosure>
         ) : null}
       </div>
     </div>

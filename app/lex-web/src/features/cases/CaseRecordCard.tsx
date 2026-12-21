@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import { N_, currentLocale, t } from "../../i18n";
 import { Panel } from "../../ui/layout/Panel";
 import { MarkdownContent } from "../../ui/content/MarkdownContent.js";
@@ -43,8 +44,8 @@ function WitnessProfile({ witness }: { witness: Witness }) {
         ))}
       </dl>
       {witness.statements.length ? (
-        <details>
-          <summary>{t("Co zeznał: {count}", { count: witness.statements.length })}</summary>
+        <Disclosure>
+          <DisclosureSummary>{t("Co zeznał: {count}", { count: witness.statements.length })}</DisclosureSummary>
           <ul>
             {witness.statements.map((item, index) => (
               <li key={index}>
@@ -52,7 +53,7 @@ function WitnessProfile({ witness }: { witness: Witness }) {
               </li>
             ))}
           </ul>
-        </details>
+        </Disclosure>
       ) : null}
     </div>
   );

@@ -7,8 +7,9 @@ const thread = readFileSync(new URL("./case-thread.ts", import.meta.url), "utf8"
 describe("sending from the case chat during a case switch", () => {
   it("gates click, Enter, direct execution and queued sends on hydration", () => {
     expect(app).toMatch(/const canSend =[\s\S]*?\bthreadReady\b[\s\S]*?;/u);
-    expect(app).toContain("disabled={!canSend}");
-    expect(app).toContain("onClick={() => void sendMessage()}");
+    // Between steps of a running path the send button stays on for an interjection (queued).
+    expect(app).toContain("disabled={!canSend && !canQueueInterjection}");
+    expect(app).toContain("onClick={() => (canSend ? void sendMessage() : queueInterjection())}");
     expect(app).toContain("if (canSend) void sendMessage();");
     expect(app).toMatch(/async function sendMessage\(\): Promise<void> \{\s*if \(!canSend\) return;/u);
     expect(app).toMatch(/async function executeMessage\([\s\S]*?!threadReady \|\|\s*!isCurrentThreadCase\(\)/u);
