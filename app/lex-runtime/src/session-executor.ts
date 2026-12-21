@@ -465,6 +465,8 @@ export type SessionExecutionRequest = {
   conversationalOnly?: boolean;
   // The message corrects a fact of the conversation (applyFactCorrectionGate).
   factCorrection?: boolean;
+  // A message put between the steps of a running workflow (workflow-interjection.ts): its block for the step's prompt.
+  workflowInterjectionBlock?: string;
   // AUTO for account/API models: the model picks skills itself.
   modelSelectsSkills?: boolean;
   /** The local model's route of this turn (Settings: routing by Bielik), decided in the HTTP layer. */
@@ -1404,6 +1406,8 @@ export type SessionExecutionResponse = {
   corrections?: AnswerCorrection[];
   // The answer was kept as the case's timeline (case memory; http/app.ts).
   chronologySaved?: { updatedAt: string };
+  // An interjection between the workflow's steps that this step took (workflow-interjection.ts).
+  workflowInterjection?: { kind: "INFORMACJA" | "POLECENIE"; checkpoint: string | null };
   // A workflow checkpoint left open: a step was refused during the turn (http/app.ts).
   checkpointHeld?: { reason: "BLOCKED_STEP"; steps: string[] };
   // What the server did instead of stopping the message on a case workflow's order (http/app.ts,
@@ -4065,6 +4069,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // The question's own words: its domain phrases and the classifier read these, not the kinds of
     // the case's documents (live test 2026-12-18: the label "zawiadomienie … o przestępstwie" of an
     // annex made a contract clause question criminal; the documents speak through their headings).
+    if (workflowTurn && request.workflowInterjectionBlock) {
+      pathSections.push(request.workflowInterjectionBlock);
+      step("SKILLS", "wtrącenie użytkownika między krokami ścieżki: osobny element kroku");
+    }
     const questionText = workflowTurn ? withoutOutputContract(threadUserText(request.query)) : pathFacts.query;
     const caseText = [
       questionText,

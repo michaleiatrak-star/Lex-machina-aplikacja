@@ -334,6 +334,7 @@ import {
 } from "../google/http-routes.js";
 import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
 import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
+import { interjectionBlock, interjectionLabel, splitMarkedInterjection, workflowInterjection, type WorkflowInterjection } from "../workflow-interjection.js";
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
@@ -10971,6 +10972,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       });
       return;
     }
+    // An interjection the chat queued during a running step goes after its step message: the step is
+    // routed by its own words, the interjection becomes its own element of the step (workflow-interjection.ts).
+    const markedInterjection = knowledge.caseId ? splitMarkedInterjection(request.query) : null;
+    if (markedInterjection) request.query = markedInterjection.query;
     // What the server did instead of refusing (a fallback, a step closed as a draft, a step not
     // saved): at the head of the answer and in workflowNotices (workflow-lane.ts, workflow-step-close.ts).
     const workflowNotices: string[] = [];
@@ -13576,6 +13581,38 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         res.json(draftAcceptedResponse(request, draftAccepted, workflowNotices));
         return;
       }
+      // A message put between the running workflow's steps (supplementary information, an additional
+      // instruction): the step gets it as an element of its own and the case's work register keeps it.
+      const runningLane: WorkflowLaneId | null = request.orderedCaseWorkflowContext
+        ? null
+        : request.contractWorkflowContext
+          ? "CONTRACT_ANALYSIS_V1"
+          : request.chronologyWorkflowContext
+            ? "CHRONOLOGY_V1"
+            : request.courtWorkflowContext
+              ? "COURT_ANALYSIS_V1"
+              : request.processWorkflowContext
+                ? "PROCESS_PLEADING_V1"
+                : null;
+      const runningCheckpoint =
+        request.orderedCaseWorkflowContext?.checkpoint ??
+        request.contractWorkflowContext?.checkpoint ??
+        request.chronologyWorkflowContext?.checkpoint ??
+        request.courtWorkflowContext?.checkpoint ??
+        request.processWorkflowContext?.checkpoint ??
+        null;
+      // A chain without a workflow of the case (a long letter in parts): the interjection goes with the query.
+      const runningName = runningLane ? WORKFLOW_NAMES[runningLane] : request.orderedCaseWorkflowContext ? "ścieżka sprawy" : markedInterjection ? "bieżące zadanie" : null;
+      const workflowStep = Boolean(runningLane || request.orderedCaseWorkflowContext);
+      const interjection: WorkflowInterjection | null =
+        runningName && knowledge.caseId
+          ? workflowInterjection(turnMessage, parseSkillSelectionEnvelope(request.query).query, runningCheckpoint ? String(runningCheckpoint) : null, markedInterjection?.text ?? null)
+          : null;
+      if (interjection && runningName) {
+        if (workflowStep) request.workflowInterjectionBlock = interjectionBlock(interjection, runningName);
+        else request.query = `${request.query}\n\n${interjectionBlock(interjection, runningName)}`;
+        request.onStep?.("PREPARE", `wtrącenie użytkownika (${interjection.kind === "POLECENIE" ? "polecenie" : "informacja"}) między krokami`);
+      }
       let executed: SessionExecutionResponse;
       try {
         executed = await options.sessionExecutor.execute(request);
@@ -14482,8 +14519,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // A fact the user corrected (applyFactCorrectionGate): kept in the register, so later
       // turns of any thread use it although the conversation that said it is trimmed.
       const correction = request.factCorrection && result.status === "DRAFT_PRESENTABLE" ? latestUserMessage(parseSkillSelectionEnvelope(request.query).query).trim() : "";
+      // An interjection the step took: its line stays in the work register for the later steps.
+      const interjectionKept = interjection && runningName && result.status === "DRAFT_PRESENTABLE" ? interjectionLabel(interjection, runningName) : "";
+      if (interjectionKept && interjection) result.workflowInterjection = { kind: interjection.kind, checkpoint: interjection.checkpoint };
       const workChanged =
         Boolean(correction) ||
+        Boolean(interjectionKept) ||
         result.status === "DRAFT_PRESENTABLE" &&
         ((result.documentAnalysis && result.documentCoverage?.length) || timelineToKeep || completedWorkflows.length ||
           issues.open.length ||
@@ -14518,7 +14559,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       openIssues: issues.open,
                       resolvedIssues: issues.resolved,
                       gapsListed: issues.gapsListed,
-                      ...(correction ? { corrections: [correction] } : {})
+                      ...(correction ? { corrections: [correction] } : {}),
+                      ...(interjectionKept ? { interjections: [interjectionKept] } : {})
                     })
                   }
                 : {})

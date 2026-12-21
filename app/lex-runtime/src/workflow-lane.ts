@@ -118,6 +118,18 @@ export function asksForOtherTask(message: string): boolean {
 }
 
 /**
+ * The message answers the step's own questions: "Odpowiedzi do CP-1a: A. … B. …", "Ad pytanie C: …",
+ * or two lettered answers (workflow-interjection.ts: such a reply is the step's, not an interjection).
+ */
+export function answersStepQuestions(message: string): boolean {
+  const text = message.trim();
+  return (
+    /^(?:odpowied\p{L}*\s+(?:do|na)\s+(?:CP-|etap|krok|pyta)|ad\s+(?:CP-|pytani)|CP-[A-Z0-9])/iu.test(text) ||
+    (text.match(LETTERED_ANSWER)?.length ?? 0) >= 2
+  );
+}
+
+/**
  * The message answers or moves the running pleading's step (any length: a long answer to the
  * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
  * ("Jaki jest termin na zażalenie?"), which is answered the general way with the pipeline as it was.

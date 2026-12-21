@@ -4092,5 +4092,9 @@
  "Macierze analizy sądowej": "Court analysis matrices",
  "Macierz fakt–norma i macierz strategiczna z analizy sądowej": "Fact–norm matrix and strategic matrix from the court analysis",
  "Macierz fakt–norma": "Fact–norm matrix",
- "Macierz strategiczna": "Strategic matrix"
+ "Macierz strategiczna": "Strategic matrix",
+ "Wtrącenie czeka na koniec bieżącego kroku: pójdzie z następnym krokiem jako jego osobny element, a sprawa zapamięta je dla dalszych kroków.": "The interjection waits for the current step to finish: it goes with the next step as a separate element of it, and the case keeps it for the later steps.",
+ "Wtrąć przed następnym krokiem": "Interject before the next step",
+ "Wtrącenie czeka…": "Interjection waiting…",
+ "z wtrąceniem użytkownika": "with the user's interjection"
 }

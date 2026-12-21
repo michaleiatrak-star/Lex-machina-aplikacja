@@ -10,7 +10,8 @@ export type CaseWorkItem = {
   // with its label so a later turn (and an API model, which keeps nothing) takes it up.
   // FILE: a document file the application generated in the case (its name and format).
   // CORRECTION: a fact the user corrected ("to ta sama firma, błąd OCR"), in the user's words.
-  kind: "DOCUMENT_ANALYSIS" | "CHRONOLOGY" | "WORKFLOW" | "OPEN_ISSUE" | "FILE" | "CORRECTION";
+  // INTERJECTION: information or an instruction the user put between a workflow's steps (workflow-interjection.ts).
+  kind: "DOCUMENT_ANALYSIS" | "CHRONOLOGY" | "WORKFLOW" | "OPEN_ISSUE" | "FILE" | "CORRECTION" | "INTERJECTION";
   label: string;
   status: "DONE" | "OPEN";
   at: string;
@@ -30,7 +31,7 @@ export function validCaseWork(value: unknown): CaseWorkItem[] | null {
     if (
       !item ||
       typeof item.key !== "string" || item.key.length > 200 ||
-      !["DOCUMENT_ANALYSIS", "CHRONOLOGY", "WORKFLOW", "OPEN_ISSUE", "FILE", "CORRECTION"].includes(String(item.kind)) ||
+      !["DOCUMENT_ANALYSIS", "CHRONOLOGY", "WORKFLOW", "OPEN_ISSUE", "FILE", "CORRECTION", "INTERJECTION"].includes(String(item.kind)) ||
       typeof item.label !== "string" || item.label.length > 300 ||
       (item.status !== "DONE" && item.status !== "OPEN") ||
       typeof item.at !== "string" || Number.isNaN(Date.parse(item.at)) ||
@@ -69,6 +70,8 @@ export function recordCaseWork(
     completedWorkflows?: readonly string[];
     // Facts the user corrected (their words).
     corrections?: readonly string[];
+    // Interjections between a workflow's steps (their register line).
+    interjections?: readonly string[];
     // Files generated in the case (artifacts/generate).
     files?: ReadonlyArray<{ artifactId: string; filename: string; draft?: boolean }>;
     // Points left open in this turn and points this turn settled (by issueKey).
@@ -104,6 +107,10 @@ export function recordCaseWork(
   for (const correction of turn.corrections ?? []) {
     const key = `CORRECTION:${issueKey(correction)}`.slice(0, 200);
     items.set(key, { key, kind: "CORRECTION", label: correction.slice(0, 300), status: "DONE", at: turn.now });
+  }
+  for (const interjection of turn.interjections ?? []) {
+    const key = `INTERJECTION:${issueKey(interjection)}`.slice(0, 200);
+    items.set(key, { key, kind: "INTERJECTION", label: interjection.slice(0, 300), status: "DONE", at: turn.now });
   }
   for (const file of turn.files ?? []) {
     const key = `FILE:${file.artifactId}`;
@@ -145,6 +152,7 @@ export function caseWorkLine(item: CaseWorkItem): string {
       : `OTWARTE: analiza dokumentu „${item.label}” — przeczytane s. ${pages(item.pages ?? [])} z ${item.totalPages}, brakuje s. ${pages(missingPages(item.totalPages, item.pages ?? []))}`;
   }
   if (item.kind === "CORRECTION") return `KOREKTA UŻYTKOWNIKA (obowiązuje): „${item.label}”, ${date}`;
+  if (item.kind === "INTERJECTION") return `WTRĄCENIE UŻYTKOWNIKA (obowiązuje w dalszych krokach): ${item.label}, ${date}`;
   return `${item.status === "DONE" ? "ZAMKNIĘTE" : "OTWARTE"}: ${item.label}, ${date}`;
 }
 

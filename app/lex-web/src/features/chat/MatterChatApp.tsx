@@ -1976,6 +1976,9 @@ export default function MatterChatApp({
   // Checkpoint workflows: the next step the chat sends by itself, the closed steps per
   // case (progress check) and the user's "Zatrzymaj".
   const [autoNext, setAutoNext] = useState<{ caseId: string; text: string; meta: string; step: number } | null>(null);
+  // A message written while automatic steps run (user 2026-12-21): it waits for the running step and goes
+  // before the next one as an interjection (the server gives it to the step as an element of its own).
+  const [queuedInterjection, setQueuedInterjection] = useState<{ caseId: string; text: string } | null>(null);
   const workflowClosedRef = useRef<Record<string, number>>({});
   // Pages still unread per case while the chat sends documents in stages.
   const pagesLeftRef = useRef<Record<string, number>>({});
@@ -4242,7 +4245,21 @@ export default function MatterChatApp({
   }
 
   useEffect(() => {
-    if (!autoNext || executing) return;
+    if (executing) return;
+    if (queuedInterjection) {
+      setQueuedInterjection(null);
+      if (queuedInterjection.caseId !== caseId) return;
+      // The chain goes on with it: the next step's own message first (the server finds the step and a
+      // long letter's part by it), the interjection after it as its own element. A stopped chain: alone.
+      const chained = autoNext && !autoStopRef.current && autoNext.caseId === caseId ? autoNext : null;
+      setAutoNext(null);
+      void executeMessage(
+        chained ? `${chained.text}\n\nWtrącenie: ${queuedInterjection.text}` : queuedInterjection.text,
+        chained ? { autoStep: chained.step, autoMeta: `${chained.meta} · ${t("z wtrąceniem użytkownika")}` } : {}
+      );
+      return;
+    }
+    if (!autoNext) return;
     if (autoStopRef.current || autoNext.caseId !== caseId) {
       setAutoNext(null);
       return;
@@ -4252,7 +4269,7 @@ export default function MatterChatApp({
     void executeMessage(next.text, { autoStep: next.step, autoMeta: next.meta });
     // executeMessage reads the current thread state.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoNext, executing, caseId]);
+  }, [autoNext, executing, caseId, queuedInterjection]);
 
   useEffect(() => {
     if (!contractRetry || executing) return;
@@ -5601,6 +5618,23 @@ export default function MatterChatApp({
     !caseBusy &&
     (caseId ? canWriteCase(selectedCase) : individual) &&
     !pendingFirstMessage;
+  // While automatic steps run, a written message waits for the running step (one at a time).
+  const autoStepsRunning = executing && (messages.at(-1)?.meta ?? "").startsWith("automatycznie") && !autoStopRef.current;
+  const canQueueInterjection =
+    autoStepsRunning && Boolean(query.trim()) && !queuedInterjection && Boolean(caseId) && canWriteCase(selectedCase);
+  function queueInterjection(): void {
+    if (!canQueueInterjection || !caseId) return;
+    setQueuedInterjection({ caseId, text: query.trim() });
+    setQuery("");
+    setMessages((current) => [
+      ...current,
+      {
+        id: messageId(),
+        role: "system",
+        content: t("Wtrącenie czeka na koniec bieżącego kroku: pójdzie z następnym krokiem jako jego osobny element, a sprawa zapamięta je dla dalszych kroków.")
+      }
+    ]);
+  }
   // Picked files over the limit or the model window are not a refusal: the server sends what fits
   // (whole parts, in order) and says at the head of the answer what was left out.
 
@@ -7152,6 +7186,7 @@ export default function MatterChatApp({
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
                     if (canSend) void sendMessage();
+                    else if (canQueueInterjection) queueInterjection();
                   }
                 }}
               />
@@ -7233,12 +7268,12 @@ export default function MatterChatApp({
                 ) : null}
                 <Button variant="primary"
                   type="button"
-                  disabled={!canSend}
+                  disabled={!canSend && !canQueueInterjection}
                   data-help-target="send"
                   data-help-text={t("Wyślij pytanie i wybrane załączniki do asystenta.")}
-                  onClick={() => void sendMessage()}
+                  onClick={() => (canSend ? void sendMessage() : queueInterjection())}
                 >
-                  {pendingFirstMessage && firstMessageFilesPending ? t("Czeka na pliki…") : executing || pendingFirstMessage ? "Wysyłanie…" : t("Wyślij")}
+                  {canQueueInterjection ? t("Wtrąć przed następnym krokiem") : queuedInterjection ? t("Wtrącenie czeka…") : pendingFirstMessage && firstMessageFilesPending ? t("Czeka na pliki…") : executing || pendingFirstMessage ? "Wysyłanie…" : t("Wyślij")}
                 </Button>
               </div>
               {filesPanelVisible ? (
