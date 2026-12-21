@@ -91,6 +91,8 @@ export type CoreActRecord = {
   fetchedAt: string;
   sourceUrl: string;
   articleOrder: string[];
+  // Units are paragraphs ("§5"): a regulation held as text, split when read.
+  paragraphUnits?: boolean;
   articles: Record<string, string>;
   // Kotwica artykułu w sourceUrl: id jednostki HTML ELI albo "page=N" w PDF.
   articleAnchors?: Record<string, string>;
@@ -739,6 +741,40 @@ export function splitArticles(text: string): {
     }
   });
   return { order, articles, repeats };
+}
+
+/**
+ * A regulation's main unit is the paragraph ("§ 5."), not the article: the copy split by "Art." kept
+ * 2440 of 2444 regulations without units (check 2026-12-21). The paragraphs at a line start, keyed
+ * "§5" as normalizeArticleId writes "§ 5"; a paragraph printed again (annex, repeated wording) keeps
+ * the first print, as articles do.
+ */
+export function splitParagraphs(text: string): { order: string[]; articles: Record<string, string> } {
+  const marks = [...text.matchAll(/(?:^|\n)[ \t]*§[ \t]*(\d+[a-z]{0,4})(?:[ \t]*\[[ \t]*(\d+)[ \t]*\]|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?[ \t]?\.(?=\s)/gu)].map((match) => {
+    const sup = match[2] ? [...match[2]].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("") : match[3] ?? "";
+    return { id: `§${match[1]}${sup}`, start: match.index! + (match[0].startsWith("\n") ? 1 : 0) };
+  });
+  const order: string[] = [];
+  const articles: Record<string, string> = {};
+  if (!marks.length) return { order, articles };
+  // Annexes after the paragraphs (a fines tariff, a form) are units of their own: the last paragraph
+  // ran on into the whole annex (DU/2013/1624, check 2026-12-21). The obwieszczenie's own
+  // "Załącznik do obwieszczenia" heading stands before the first paragraph and is no annex.
+  const annexes = [...text.matchAll(/\n[ \t]*(?:Załącznik|ZAŁĄCZNIK)(?:[ \t]+(?:nr|Nr|NR)[ \t]*(\d+[a-z]?))?\b/gu)]
+    .filter((match) => match.index! > marks[0]!.start)
+    .map((match) => ({ id: `załącznik${match[1] ? `nr${match[1].toLocaleLowerCase("pl")}` : ""}`, start: match.index! + 1 }));
+  const firstAnnex = annexes[0]?.start ?? text.length;
+  marks.filter((mark) => mark.start < firstAnnex).forEach((mark, index, own) => {
+    if (articles[mark.id] !== undefined) return;
+    articles[mark.id] = text.slice(mark.start, own[index + 1]?.start ?? firstAnnex).trim();
+    order.push(mark.id);
+  });
+  annexes.forEach((annex, index) => {
+    if (articles[annex.id] !== undefined) return;
+    articles[annex.id] = text.slice(annex.start, annexes[index + 1]?.start ?? text.length).trim();
+    order.push(annex.id);
+  });
+  return { order, articles };
 }
 
 // Abbreviations of the codes (as in the act maps and the questions) -> the code's name.
@@ -1586,6 +1622,15 @@ export class CoreLawIndex {
       // Kopia bez artykułów sprzed wersji 2 (pusty HTML t.j. albo PDF bez wierszy) jest
       // traktowana jak niepobrana, więc odświeżanie pobiera ją ponownie.
       if (!record.extraction && record.articleOrder.length === 0) return null;
+      // A regulation held as text: its paragraphs are its units for reading (§ 5 rozporządzenia).
+      if (record.articleOrder.length === 0 && record.text) {
+        const paragraphs = splitParagraphs(record.text);
+        if (paragraphs.order.length) {
+          record.articleOrder = paragraphs.order;
+          record.articles = paragraphs.articles;
+          record.paragraphUnits = true;
+        }
+      }
       // Kopie z PDF pobrane przed kontrolą jakości: wynik liczony przy odczycie.
       if (record.textSource === "pdf" && !record.extractionCheck && record.text) {
         const check = checkArticleExtraction(record.text, record.articleOrder);

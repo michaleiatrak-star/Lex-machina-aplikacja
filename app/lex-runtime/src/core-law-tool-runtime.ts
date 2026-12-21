@@ -101,7 +101,7 @@ const SCHEMAS: NormalizedToolSchema[] = [
           },
           article: {
             type: "string",
-            description: "Article number, e.g. 148, 991, 17a, 11¹ (superscript as ¹ or [1])."
+            description: "Article number, e.g. 148, 991, 17a, 11¹ (superscript as ¹ or [1]). In a regulation the unit is the paragraph: '§ 5' (or '5'), and an annex: 'załącznik' or 'załącznik nr 2'."
           }
         }
       }
@@ -455,7 +455,7 @@ export class CoreLawToolRuntime {
     }
 
     if (call.name === READ_TOOL) {
-      const article = normalizeArticleId(String(call.input.article ?? "").trim());
+      let article = normalizeArticleId(String(call.input.article ?? "").trim());
       if (!article) throw new Error("CORE_LAW_ARTICLE_REQUIRED");
       const resolved = await this.resolveAct(call.input.act);
       if ("result" in resolved) return resolved.result;
@@ -464,6 +464,8 @@ export class CoreLawToolRuntime {
       const liveCheck = await this.index.confirmCurrent(ref.eli);
       const record = this.index.currentRecord(ref.eli);
       if (!record) throw new Error("CORE_LAW_TEXT_NOT_YET_DOWNLOADED");
+      // A regulation's unit is the paragraph: "5" read as "§ 5" there (and "§ 5" as given).
+      if (record.articles[article] === undefined && record.paragraphUnits && record.articles[`§${article.replace(/^§/u, "")}`] !== undefined) article = `§${article.replace(/^§/u, "")}`;
       if (record.articles[article] === undefined) throw new Error("CORE_LAW_ARTICLE_NOT_FOUND");
       // Jednostka drukowana w dwóch brzmieniach: podawane jest obowiązujące dziś (data z odnośnika).
       const wording =
@@ -509,6 +511,11 @@ export class CoreLawToolRuntime {
           : {}),
         amendmentsAfter,
         article,
+        ...(record.paragraphUnits
+          ? article.startsWith("§")
+            ? { unit: "paragraf", citation: `§ ${article.slice(1)}` }
+            : { unit: "załącznik", citation: article.replace(/^załącznik(?:nr(.+))?$/u, (_, number: string | undefined) => (number ? `załącznik nr ${number}` : "załącznik")) }
+          : {}),
         text: text.slice(0, MAX_ARTICLE_CHARS),
         truncated: text.length > MAX_ARTICLE_CHARS,
         // Skąd tekst: urzędowy HTML ELI albo nieurzędowy odczyt urzędowego PDF (suma pliku, odczyt).
