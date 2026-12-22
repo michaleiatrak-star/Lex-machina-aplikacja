@@ -219,12 +219,24 @@ export function markupInlines(text: string, bold = false, notes?: Map<string, st
  * letter or pleading with no signature whose text stops mid-sentence. Such a text never becomes
  * a file (before, it was laid out as a shorter letter with the note as its last paragraph).
  */
-export function isTruncatedLetter(answer: string, documentType?: LegalDocumentType): boolean {
+// Letters and words only: markup, numbering and punctuation do not decide where a text ends.
+const endWords = (text: string): string =>
+  text.normalize("NFC").toLocaleLowerCase("pl").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+export function isTruncatedLetter(answer: string, documentType?: LegalDocumentType, sourceText?: string): boolean {
   if (/\[ODPOWIEDŹ UCIĘTA\b/u.test(answer)) return true;
   if (documentType !== "letter" && documentType !== "pleading") return false;
   if (/^\s*@PODPIS\b/mu.test(answer)) return false;
   const last = answer.trimEnd().split("\n").at(-1)?.trim() ?? "";
-  return Boolean(last) && !/^@/u.test(last) && !/[.!?:;)\]»”"…]$/u.test(last);
+  if (!last || /^@/u.test(last) || /[.!?:;)\]»”"…]$/u.test(last)) return false;
+  // A stored text rendered to a file ends where that text ends (X P 19/26: the attachment list
+  // "5. Odpisy pisma i załączników — 4 komplety" is the end of the pleading, not a cut answer).
+  if (sourceText) {
+    const words = endWords(last);
+    const tail = endWords(sourceText.trimEnd().split("\n").slice(-3).join(" "));
+    if (words.length >= 8 && tail.endsWith(words)) return false;
+  }
+  return true;
 }
 
 export class LetterMarkupError extends Error {
@@ -237,7 +249,7 @@ export class LetterMarkupError extends Error {
 /** The letter in the markup as a document AST; LETTER_MARKUP_* errors for the repair round. */
 export function letterMarkupAst(
   answer: string,
-  options: { documentType: LegalDocumentType; styleProfile: LegalStyleProfile }
+  options: { documentType: LegalDocumentType; styleProfile: LegalStyleProfile; sourceText?: { text: string } }
 ): LegalDocumentAst {
   const notes = new Map<string, string>();
   const lines = answer
@@ -483,7 +495,7 @@ export function letterMarkupAst(
   flushList();
   if (!title) throw new LetterMarkupError("LETTER_MARKUP_TITLE_MISSING");
   if (!body) throw new LetterMarkupError("LETTER_MARKUP_BODY_MISSING");
-  if (isTruncatedLetter(answer, options.documentType)) throw new LetterMarkupError("LETTER_MARKUP_TRUNCATED");
+  if (isTruncatedLetter(answer, options.documentType, options.sourceText?.text)) throw new LetterMarkupError("LETTER_MARKUP_TRUNCATED");
   return {
     schemaVersion: "1",
     documentType: options.documentType,

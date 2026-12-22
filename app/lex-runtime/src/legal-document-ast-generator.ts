@@ -646,7 +646,7 @@ function presetMarkup(request: LegalDocumentAstGenerationRequest): string | null
   const markup = draftToLetterMarkup(request.sourceText!.text.replace(CASE_FILE_MARKER, ""));
   if (!markup) return null;
   try {
-    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile });
+    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
     return markup;
   } catch {
     return null;

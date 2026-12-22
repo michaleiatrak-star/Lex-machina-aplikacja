@@ -9217,7 +9217,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             compareFileWithDraft(rendered, astLines(generated.ast)).length
           ) {
             const markup = answerDocumentMarkup(pleadingSource.text);
-            const mechanical = markup?.letter ? letterMarkupAst(markup.markup, { documentType: "pleading", styleProfile: effectiveStyleProfile }) : null;
+            const mechanical = markup?.letter ? letterMarkupAst(markup.markup, { documentType: "pleading", styleProfile: effectiveStyleProfile, sourceText: { text: pleadingSource.text } }) : null;
             if (mechanical && !compareFileWithDraft(rendered, astLines(mechanical)).length) {
               console.warn("PLEADING_FILE_MECHANICAL", `version=${pleadingSource.version}`);
               generated.ast = mechanical;
