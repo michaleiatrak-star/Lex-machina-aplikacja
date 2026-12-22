@@ -102,3 +102,11 @@ describe("contract mode the runtime sets (contract-mode.ts)", () => {
     expect(suggestedContractMode("Przeanalizuj umowę najmu.")).toBe("ANALYSIS");
   });
 });
+
+describe("krótka odpowiedź po zamkniętych etapach (X P 19/26)", () => {
+  it("samo potwierdzenie albo podziękowanie, nie prośba ani pytanie", async () => {
+    const { bareAcknowledgment } = await import("../src/workflow-lane.js");
+    for (const text of ["tak", "Tak.", "ok", "Dziękuję bardzo!", "dobrze, dzięki", " super "]) expect(bareAcknowledgment(text)).toBe(true);
+    for (const text of ["tak, popraw punkt 3", "Czy mogę złożyć pismo?", "Nie", "tak proszę wygeneruj docx", ""]) expect(bareAcknowledgment(text)).toBe(false);
+  });
+});

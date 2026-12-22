@@ -244,6 +244,7 @@ import {
 } from "../skill-selection.js";
 import {
   answersPleadingStep,
+  bareAcknowledgment,
   asksForOtherTask,
   mentionsTheLetter,
   namedStagedSkill,
@@ -12631,6 +12632,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             { workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_ALREADY_FINAL", reset: { kind: "process-pleading" } },
             LANE_NOTICES.pleadingFinal(state.documentStatus)
           );
+          if (bareAcknowledgment(laneTurnText)) request.courtesyReply = `${LANE_NOTICES.courtesyReply}\n\n${WAIT_FOR_USER_MARKER}`;
           break pleadingLane;
         }
         // A question of its own in the running pipeline ("Jaki jest termin na zażalenie?") does not

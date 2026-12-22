@@ -1458,6 +1458,14 @@ describe(
       // The turn that wrote a new version says so (the UI makes the file from it).
       expect(written.filter(Boolean).length).toBeGreaterThan(0);
 
+      // A bare "tak" once every stage is closed: the application's reply, no model turn (X P 19/26);
+      // a question still goes the general way.
+      const pinned = `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify({ auto: false, manual: ["pisma-procesowe-v3"], caseType: ["pisma-procesowe-v3"] })}\n`;
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send({ ...body, query: `${pinned}${body.query}\n\nAsystent: Pismo gotowe.\n\nUżytkownik: tak` }).expect(200);
+      expect(current.execute.mock.calls.at(-1)![0].courtesyReply).toContain("Nie uruchamiam nowej analizy");
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send({ ...body, query: `${pinned}${body.query}\n\nAsystent: Pismo gotowe.\n\nUżytkownik: Jaki jest termin na odpowiedź?` }).expect(200);
+      expect(current.execute.mock.calls.at(-1)![0].courtesyReply).toBeUndefined();
+
       // Every W3 step worked on the text of the step before, not on the chat.
       const contexts = current.execute.mock.calls.map((call) => call[0].processWorkflowContext);
       const quality = contexts.find((context) => context?.checkpoint === "CP-QUALITY");

@@ -172,6 +172,14 @@ export function answersStepQuestions(message: string): boolean {
  * step's questions is still the step's answer, live CLI test 2026-12-16), not a question of its own
  * ("Jaki jest termin na zażalenie?"), which is answered the general way with the pipeline as it was.
  */
+/**
+ * A bare acknowledgment ("tak", "ok", "dziękuję"): once a workflow has nothing left to run, the
+ * application answers it itself (X P 19/26: "tak" after the closed stages ran a full model turn).
+ */
+export function bareAcknowledgment(message: string): boolean {
+  return /^(?:tak|ok|okej|okay|dobrze|jasne|super|świetnie|rozumiem|zgoda|w porządku|dzięki|dziękuję(?: bardzo)?)[\s.!,]*(?:dzięki|dziękuję(?: bardzo)?)?[\s.!]*$/iu.test(message.trim());
+}
+
 export function answersPleadingStep(message: string): boolean {
   const text = message.trim();
   if (!text) return false;
@@ -205,6 +213,7 @@ export const LANE_NOTICES = {
     `Pismo procesowe w tej sprawie jest w toku (następny etap: ${checkpoint}). Na to pytanie odpowiadam bez przechodzenia etapów pisma; aby przejść dalej, napisz „kontynuuj” albo odpowiedz na pytania etapu.`,
   // Every stage closed: a FINAL pleading, or a DRAFT the user chose to take as it is (CP-PEER "a",
   // X P 19/26: "ma już wersję końcową" over a DRAFT said the opposite of the panel).
+  courtesyReply: "Nie uruchamiam nowej analizy ani zmiany pisma. Napisz, co mam zrobić dalej w tej sprawie.",
   pleadingFinal: (documentStatus: "DRAFT" | "FINAL" = "FINAL"): string =>
     documentStatus === "DRAFT"
       ? "Etapy pisma procesowego w tej sprawie są zamknięte, pismo ma status projektu (DRAFT) z polami do uzupełnienia. Plik pobierzesz w panelu pisma („Generuj projekt” albo „Pobierz szkic (.docx)”). Odpowiadam bez zmiany pisma; nowe pismo rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią albo w panelu pisma („Nowe pismo w tej sprawie”)."

@@ -78,3 +78,12 @@ describe("material gate", () => {
     expect((await turn("pisma-proste-v2", "Napisz wezwanie do zapłaty 5 000 zł.", {})).calls.length).toBeGreaterThan(0);
   }, 120_000);
 });
+
+describe("odpowiedź aplikacji na krótkie potwierdzenie (X P 19/26)", () => {
+  it("bez wywołania modelu, odpowiedź czeka na użytkownika", async () => {
+    const { result, calls } = await turn("pisma-procesowe-v3", "tak", { courtesyReply: "Nie uruchamiam nowej analizy ani zmiany pisma.\n\n[CZEKAM NA ODPOWIEDŹ]" });
+    expect(calls).toHaveLength(0);
+    expect(result.answer).toContain("Nie uruchamiam nowej analizy");
+    expect(result.status).not.toBe("BLOCKED");
+  }, 120_000);
+});

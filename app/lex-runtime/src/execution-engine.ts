@@ -1013,7 +1013,8 @@ export class LexExecutionEngine {
         "OK",
         args.model
       );
-      const response =
+      // The application's own reply (a bare "tak" after a closed pipeline): no model call.
+      const response = args.fixedAnswer !== undefined ? { fullText: args.fixedAnswer } as ProviderStreamResult :
         await this.providers.stream(
           args.provider,
           {
