@@ -38,6 +38,10 @@ function defaultWorkerPath(): string {
 // The same text is checked several times in one turn (message, its history pass,
 // auxiliary text): the answer of the same model for the same text is reused.
 const CACHE_ENTRIES = 32;
+// Parts of a long text (a thread's history): each turn adds to the end, so the parts before it
+// come out the same and are not recognized again (X P 19/26 test, 2026-12-22: a "tak" after
+// eleven checkpoint reports ran the whole history through Stanza, over 20 minutes per turn).
+const PART_CACHE_ENTRIES = 512;
 
 /**
  * Stanza NER (Polish persons) in a Python worker. By default the worker stays alive
@@ -61,6 +65,7 @@ implements NamedEntityRecognizer {
   private nextId = 1;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly cache = new Map<string, WorkerSpan[]>();
+  private readonly partCache = new Map<string, WorkerSpan[]>();
 
   constructor(options: LocalStanzaOptions = {}) {
     this.python =
@@ -132,7 +137,12 @@ implements NamedEntityRecognizer {
     let failed = 0;
     let lastError: unknown = null;
     for (const part of parts) {
-      let found: WorkerSpan[] | null = null;
+      const partKey = parts.length > 1 ? createHash("sha256").update(part.text).digest("hex") : null;
+      let found: WorkerSpan[] | null = partKey ? (this.partCache.get(partKey) ?? null) : null;
+      if (found && partKey) {
+        this.partCache.delete(partKey);
+        this.partCache.set(partKey, found);
+      }
       for (let attempt = 0; attempt < 2 && !found; attempt += 1) {
         try {
           found = this.persistent && this.backoff.usable() ? await this.viaWorker(part.text) : await this.oneShot(part.text);
@@ -145,6 +155,10 @@ implements NamedEntityRecognizer {
       if (!found) {
         failed += 1;
         continue;
+      }
+      if (partKey && !this.partCache.has(partKey)) {
+        this.partCache.set(partKey, found);
+        while (this.partCache.size > PART_CACHE_ENTRIES) this.partCache.delete(this.partCache.keys().next().value!);
       }
       for (const span of found) spans.push({ ...span, start: span.start + part.start, end: span.end + part.start });
     }
