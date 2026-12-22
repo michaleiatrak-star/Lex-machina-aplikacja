@@ -2657,8 +2657,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
 
     const requestedHistoricalAsOf =
+      // The user's words: a date in an earlier answer of the thread sets no legal state.
       detectHistoricalAsOf(
-        protectedQuery
+        threadUserText(protectedQuery)
       );
 
     const ledger = new VerificationLedger();

@@ -105,6 +105,26 @@ describe(
     );
 
     it(
+      "a date of an event, a balance or a register is not the legal state",
+      () => {
+        for (const text of [
+          "Umowa o pracę została rozwiązana na mocy porozumienia stron ze skutkiem na dzień 31 października 2024 r. Podstawa: art. 24 § 1 KC.",
+          "Saldo zadłużenia na dzień 01.05.2023 wynosi 5 000 zł, art. 481 KC.",
+          "Odpis KRS, stan na 02.12.2025.",
+          "Rozprawę wyznaczono na dzień 1 maja 2023 r. (art. 149 KPC)."
+        ]) {
+          expect(detectHistoricalAsOf(text), text).toBeUndefined();
+        }
+        const plan = planAutomaticLegalVerification(
+          "Umowę rozwiązano ze skutkiem na dzień 31 października 2024 r.\nNarusza to dobre imię powoda (art. 24 § 1 KC).",
+          new VerificationLedger()
+        );
+        expect(plan.calls[0]?.input).not.toHaveProperty("asOf");
+        expect(detectHistoricalAsOf("Przepis obowiązujący na dzień 1 maja 2023 r.")).toBe("2023-05-01");
+      }
+    );
+
+    it(
       "never upgrades an explicit unverified marker to a current-law verification",
       () => {
         const ledger =

@@ -30,6 +30,26 @@ const HISTORICAL_SCOPE =
     `\\b(?:według\\s+stanu\\s+na|stan(?:u)?\\s+(?:prawn\\p{L}*\\s+|prawa\\s+)?na|na\\s+dzień)\\s+(?:dzień\\s+)?(${POLISH_DATE_SOURCE})\\b`,
     "giu"
   );
+// "rozwiązana ze skutkiem na dzień 31 października 2024 r.", "saldo na dzień …", "odpis KRS stan na …": the date of
+// an event, a balance or a register, not of the law. Taken for the legal state, it verified a whole pleading of
+// 2026 against the codes of 2024 (live replica 2026-12-22).
+const DATE_OF_FACTS =
+  /(?<![\p{L}])(?:skutk\p{L}*|rozwiąz\p{L}*|wypowiedz\p{L}*|sald\p{L}*|zadłużeni\p{L}*|zaległ\p{L}*|należnoś\p{L}*|kont\p{L}{0,3}|rachun\p{L}*|odsetk\p{L}*|wycen\p{L}*|wartoś\p{L}*|kurs\p{L}*|bilans\p{L}*|inwentaryzacj\p{L}*|KRS|CEIDG|rejestr\p{L}*|odpis\p{L}*|wyciąg\p{L}*|rozpraw\p{L}*|posiedzeni\p{L}*|termin\p{L}*|wyznacz\p{L}*|zaplanowan\p{L}*)(?![\p{L}])/iu;
+const LAW_OF_THE_DATE =
+  /(?<![\p{L}])(?:art\.|§|przepis\p{L}*|brzmieni\p{L}*|ustaw\p{L}*|kodeks\p{L}*|praw(?:a|o|n\p{L}*)|obowiąz(?:uj|ywa)\p{L}*|stawk\p{L}*|opłat\p{L}*|podat\p{L}*|minimaln\p{L}*)/iu;
+
+function legalStateDate(value: string, match: RegExpMatchArray): boolean {
+  if (/praw/iu.test(match[0].slice(0, match[0].length - match[1]!.length))) return true;
+  const at = match.index!;
+  const lineStart = value.lastIndexOf("\n", at) + 1;
+  const before = value.slice(Math.max(lineStart, at - 90), at);
+  if (DATE_OF_FACTS.test(before)) return false;
+  if (!/^na\s/iu.test(match[0])) return true;
+  const lineEnd = value.indexOf("\n", at);
+  const after = value.slice(at + match[0].length, Math.min(lineEnd < 0 ? value.length : lineEnd, at + match[0].length + 90));
+  return LAW_OF_THE_DATE.test(`${before} ${after}`);
+}
+
 const EXPLICIT_UNVERIFIED_MARKER =
   "⚠️ [NIEWERYFIKOWANE]";
 
@@ -41,6 +61,7 @@ export function detectHistoricalAsOf(
       HISTORICAL_SCOPE
     )
   ]
+    .filter((match) => legalStateDate(value, match))
     .map((match) =>
       match[1]
         ? polishDateToIso(match[1])
