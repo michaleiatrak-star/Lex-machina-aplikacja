@@ -284,6 +284,9 @@ async function fetchSn(
     : second;
 }
 
+const SN_BLOCK_COUNT = 3;
+const SN_BLOCK_MS = 5 * 60_000;
+
 export type SnSession = { cookie: string; userAgent: string | null };
 
 /**
@@ -291,8 +294,19 @@ export type SnSession = { cookie: string; userAgent: string | null };
  * (Imperva captcha): its cookies, and its browser's User-Agent the session is bound
  * to. Cookies sn.pl sets on the way keep their newer value. Other hosts unchanged.
  */
-export function withSnSession(base: CaseLawFetch, session: () => SnSession | null): CaseLawFetch {
-  return async (input, init) => {
+export function withSnSession(base: CaseLawFetch, session: () => SnSession | null, now: () => number = Date.now): CaseLawFetch {
+  // sn.pl that refused a request, the search page and the request again (fetchSn) refuses the next ones too:
+  // the same 403 without asking for SN_BLOCK_MS. A session the user verified meanwhile asks at once.
+  let refused = { cookie: "", count: 0, at: 0 };
+  const guarded: CaseLawFetch = async (input, init) => {
+    const cookie = session()?.cookie ?? "";
+    if (cookie !== refused.cookie || (refused.count >= SN_BLOCK_COUNT && now() - refused.at >= SN_BLOCK_MS)) refused = { cookie, count: 0, at: 0 };
+    if (refused.count >= SN_BLOCK_COUNT) return new Response(null, { status: 403, statusText: "SN_BOT_PROTECTION" });
+    const response = await asked(input, init);
+    if (refused.cookie === cookie) refused = response.status === 403 ? { cookie, count: refused.count + 1, at: now() } : { cookie, count: 0, at: 0 };
+    return response;
+  };
+  const asked: CaseLawFetch = async (input, init) => {
     const saved = session();
     let host = "";
     try {
@@ -311,6 +325,15 @@ export function withSnSession(base: CaseLawFetch, session: () => SnSession | nul
     headers.set("cookie", [...byName.values()].join("; "));
     if (saved.userAgent) headers.set("user-agent", saved.userAgent);
     return base(input, { ...init, headers });
+  };
+  return (input, init) => {
+    let host = "";
+    try {
+      host = new URL(String(input)).hostname;
+    } catch {
+      host = "";
+    }
+    return SN_HOSTS.has(host) ? guarded(input, init) : base(input, init);
   };
 }
 

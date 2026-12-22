@@ -96,3 +96,33 @@ describe("sn.pl verification in the chat", () => {
     expect(LEGAL_VERIFICATION_SYSTEM_APPENDIX).toContain("the thesis and any quote come only from the verified official text");
   });
 });
+
+describe("sn.pl that refuses is not asked again and again", () => {
+  it("answers 403 itself for five minutes and asks at once after the user's verification", async () => {
+    let calls = 0;
+    let open = false;
+    let clock = 0;
+    let session: { cookie: string; userAgent: string | null } | null = null;
+    const base = (async () => {
+      calls += 1;
+      return open ? Response.json({ ok: true }) : new Response("<html>", { status: 403 });
+    }) as unknown as CaseLawFetch;
+    const fetcher = withSnSession(base, () => session, () => clock);
+    const ask = async (url = "https://sn.pl/index.php?x=1") => (await fetcher(url, {})).status;
+    for (let index = 0; index < 9; index += 1) expect(await ask()).toBe(403);
+    expect(calls).toBe(3);
+    expect(await ask("https://www.saos.org.pl/api")).toBe(403);
+    expect(calls).toBe(4);
+    open = true;
+    session = { cookie: "incap_ses_1=abc", userAgent: null };
+    expect(await ask()).toBe(200);
+    session = null;
+    open = false;
+    for (let index = 0; index < 4; index += 1) await ask();
+    const before = calls;
+    clock = 5 * 60_000;
+    open = true;
+    expect(await ask()).toBe(200);
+    expect(calls).toBe(before + 1);
+  });
+});
