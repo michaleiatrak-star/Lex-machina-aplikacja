@@ -69,6 +69,8 @@ expected="$(awk '$2=="./mcp-servers/dist/lex-mcp.mjs"{print $1}' "$PAYLOAD/corpu
 actual="$(shasum -a 256 "$PAYLOAD/corpus/prawo-polskie-v2/mcp-servers/dist/lex-mcp.mjs" | cut -d' ' -f1)"
 [ -n "$expected" ] && [ "$expected" = "$actual" ] || { echo "MCP_BUNDLE_CHECKSUM_MISMATCH: $actual != $expected" >&2; exit 1; }
 cp "$REPO/LICENSE" "$PAYLOAD/LICENSE.txt"
+cp "$REPO/THIRD-PARTY-NOTICES.txt" "$PAYLOAD/THIRD-PARTY-NOTICES.txt"
+cp -R "$REPO/LICENSES" "$PAYLOAD/LICENSES"
 cp "$REPO/POLITYKA-PRYWATNOSCI.md" "$PAYLOAD/POLITYKA-PRYWATNOSCI.md"
 cp "$INSTALLER/macos-release-source.json" "$PAYLOAD/release-source.json"
 cp "$INSTALLER/macos-release-requirements.txt" "$PAYLOAD/release-requirements.txt"

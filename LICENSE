@@ -4,9 +4,31 @@ Copyright (c) 2026 michaleiatrak-star (autor Lex Machina). Wszelkie prawa zastrz
 
 1. Przedmiot
    Licencja obejmuje aplikację Lex Machina w tym repozytorium: kod źródłowy,
-   kod wynikowy, instalatory, skrypty, konfigurację, dokumentację oraz skille
-   i inne materiały autora (dalej: "Oprogramowanie"). Licencja dotyczy wersji
-   Oprogramowania udostępnionych od dnia jej wprowadzenia.
+   kod wynikowy, instalatory, skrypty, konfigurację, dokumentację oraz inne
+   materiały autora, z wyjątkiem części wymienionych w pkt 1a (dalej:
+   "Oprogramowanie"). Licencja dotyczy wersji Oprogramowania udostępnionych od
+   dnia jej wprowadzenia.
+
+1a. Części na licencjach wolnych
+   Pkt 2, 3 i 6 nie dotyczą poniższych części. Każdy może je kopiować, zmieniać
+   i rozpowszechniać na warunkach wskazanej licencji:
+   a) skille i serwery MCP: katalogi "Wersja rozwojowa rozpakowana" i "WERSJA
+      ROZWOJOWA" oraz ich kopia w instalatorach - GNU General Public License
+      v3.0 (LICENSES/GPL-3.0-only.txt); wskazane w plikach NOTICE fragmenty
+      osób trzecich zachowują też swoje licencje;
+   b) skrypty oznaczone "SPDX-License-Identifier: AGPL-3.0-only", korzystające
+      z PyMuPDF albo z bibliotek na licencji GPL - GNU Affero General Public
+      License v3.0 (LICENSES/AGPL-3.0-only.txt):
+      - app/ocr/paddle_worker.py
+      - app/ocr/onnx_accel.py
+      - app/ocr/whisper_worker.py
+      - app/storage/decrypt_worker.py
+      - app/storage/pdf_form_worker.py
+      - app/storage/office_edit_worker.py
+      - app/installer/llama-web-mcp.py
+      - app/installer/llama-local-documents-mcp.py
+      - app/installer/windows-payload-python-selftest.py
+      Kod źródłowy: https://github.com/michaleiatrak-star/Lex-machina-aplikacja
 
 2. Udzielenie licencji
    Autor udziela bezpłatnej, niewyłącznej, nieprzenoszalnej, odwołalnej licencji
@@ -32,7 +54,7 @@ Copyright (c) 2026 michaleiatrak-star (autor Lex Machina). Wszelkie prawa zastrz
    Oprogramowanie korzysta z komponentów osób trzecich (m.in. pakietów npm,
    crates, pakietów Python, modeli OCR/NER, środowisk Node.js i Python).
    Komponenty te pozostają na swoich licencjach; niniejsza licencja ich nie
-   obejmuje i nie zmienia.
+   obejmuje i nie zmienia. Wykaz: THIRD-PARTY-NOTICES.txt.
 
 5. Brak gwarancji i odpowiedzialności
    Oprogramowanie jest udostępniane w stanie, w jakim się znajduje ("as is"),
