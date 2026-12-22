@@ -125,7 +125,11 @@ function headingLike(line: string): boolean {
 
 const ATTACHMENTS = /^Załączniki\s*:?$/iu;
 
-function signatureLike(block: string[]): boolean {
+// The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
+const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
+
+function signatureLike(lines: string[]): boolean {
+  const block = lines.filter((line) => !SIGN_LINE.test(line));
   return (
     block.length >= 1 &&
     block.length <= 3 &&
@@ -215,7 +219,7 @@ export function answerLetterMarkup(answer: string): string | null {
 
   // The signer: the last block, a name (and a role) without a sentence's end.
   const last = after.at(-1)!;
-  const signer = after.length > 1 && !last.heading && signatureLike(last.lines) ? after.pop()!.lines : null;
+  const signer = after.length > 1 && !last.heading && signatureLike(last.lines) ? after.pop()!.lines.filter((line) => !SIGN_LINE.test(line)) : null;
   let opening = true;
   for (const block of after) {
     const [first] = block.lines;

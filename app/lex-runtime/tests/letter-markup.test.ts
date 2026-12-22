@@ -422,3 +422,51 @@ describe("the stored draft without the model", () => {
     expect(second.ast.blocks.map((block) => block.type)).toEqual(["paragraph", "heading", "paragraph", "signature"]);
   });
 });
+
+describe("zapisany projekt pisma procesowego bez rundy modelu (X P 19/26)", async () => {
+  const { answerDocumentMarkup } = await import("../src/answer-document.js");
+  const draft = [
+    "⬛ [UZUPEŁNIJ: miejscowość], 22 grudnia 2026 r.",
+    "",
+    "**Sąd Okręgowy w Krakowie**",
+    "**I Wydział Cywilny**",
+    "",
+    "**Sygn. akt: I C 1/26**",
+    "",
+    "**Powód:**",
+    "Jan Kowalski",
+    "",
+    "**Pozwani:**",
+    "1. Alfa sp. z o.o. w Krakowie",
+    "2. Beta S.A. w Warszawie",
+    "",
+    "Pozwani reprezentowani przez r.pr. Adama Nowaka",
+    "",
+    "# PISMO PRZYGOTOWAWCZE POWODA",
+    "",
+    "Podtrzymuję powództwo w całości.",
+    "",
+    "Wnoszę jak na wstępie.",
+    "",
+    ".....................................",
+    "Jan Kowalski",
+    "(podpis)",
+    "",
+    "**Załączniki:**",
+    "1. Odpis z KRS",
+    "2. Odpisy pisma i załączników — 2 komplety"
+  ].join("\n");
+
+  it("notatka pod stronami i linia do podpisu: znaczniki bez modelu, podpis w bloku podpisu", () => {
+    const markup = draftToLetterMarkup(draft);
+    expect(markup).not.toBeNull();
+    expect(markup).toMatch(/@STRONA: Pozwani:\n1\. Alfa[^\n]*\n2\. Beta[^\n]*\nPozwani reprezentowani przez r\.pr\. Adama Nowaka/u);
+    expect(markup).toMatch(/@PODPIS:\nJan Kowalski\n\(podpis\)/u);
+    const ast = letterMarkupAst(markup!, { documentType: "pleading", styleProfile: "lex-office-tnr-v1", sourceText: { text: draft } });
+    expect(ast.blocks.some((block) => block.type === "signature")).toBe(true);
+  });
+
+  it("plik z odpowiedzi w czacie: linia kropek nie odbiera podpisu", () => {
+    expect(answerDocumentMarkup(draft)?.markup).toMatch(/@PODPIS:\nJan Kowalski\n\(podpis\)/u);
+  });
+});
