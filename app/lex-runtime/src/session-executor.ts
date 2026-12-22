@@ -25,6 +25,7 @@ import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading } from "./process-checkpoint-contract.js";
+import { writesPleading } from "./process-pleading-draft.js";
 import {
   FinalizationGate,
   expectedVerificationMarker,
@@ -523,7 +524,7 @@ export type SessionExecutionRequest = {
     | "step"
     | "guidedQuestionIndex"
     | "pendingIrreversibleAction"
-  >;
+  > & { instruction?: string };
   // Sesja generatora pisma (LegalDocumentAstGenerator): wynik to JSON AST.
   documentAstOutput?: boolean;
   // The answer the application made itself (a stored draft in the letter markup): the gates and
@@ -1417,6 +1418,8 @@ export type SessionExecutionResponse = {
       string | null;
     closedCheckpoints:
       string[];
+    // Closed without their work: a condition not met, or an optional step the user did not order.
+    notApplicable?: string[];
   };
   // The answer ends a checkpoint with a question to the user (workflow-wait.ts).
   waitingForUser?: boolean;
@@ -1479,6 +1482,8 @@ export type SessionExecutionResponse = {
       ProcessPleadingCheckpoint,
       ProcessPleadingCheckpointStatus
     >;
+    // CP-PD: whether the user approves the batch plan (from 30 files) or it is only reported.
+    awaitsDecision?: boolean;
     // A new version of the pleading text written by this turn (the UI makes its file).
     draftWritten?: { version: number; checkpoint: ProcessPleadingCheckpoint };
   };
@@ -7487,8 +7492,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     ), contradicted, answerLetterMarkup(processedDocumentCitations.text) !== null);
     // ST-FINAL under a pleading (step-register.ts): each step from the turn's evidence, the register
     // of the documents with it; a step not confirmed makes the pleading a draft, said over it too.
+    // A step that writes no letter (the claims, the strategy, the matrix) has none to list (CLI test 2026-12-22).
+    const stepWithoutLetter = request.processWorkflowContext !== undefined && !writesPleading(request.processWorkflowContext.checkpoint);
     const pleadingSteps =
-      pleadingAsked && freeText && !waitsForUser(demotedText)
+      pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
             register: documentRegister,
             documentsDelivered: recognisedDocuments.length > 0,

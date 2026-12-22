@@ -20,6 +20,12 @@ export type ProcessEvidenceInventory = {
     | "UNAVAILABLE";
 };
 
+// MOD-PORCJOWANIE-DOWODOW: batching is obligatory from 16 files (WYMAGANE); from 30 (KRYTYCZNE) the user
+// approves the plan first, below that the plan is reported and the work goes on (CP-GATE §3C). The module's
+// size limits (KB) stand for the context window, which the application measures itself (documentsTruncated).
+export const BATCHING_FILES = 16;
+export const BATCH_PLAN_DECISION_FILES = 30;
+
 export type ProcessApplicabilityDecision = {
   checkpoint:
     ProcessPleadingCheckpoint;
@@ -126,13 +132,13 @@ function deterministicDecision(
           };
 
     case "CP-PD":
-      return count < 30
+      return count < BATCHING_FILES
         ? {
             checkpoint,
             decision:
               "NOT_APPLICABLE",
             reason:
-              `DETERMINISTIC_NA: persisted case evidence inventory contains ${count} file(s); CP-PD threshold is >=30 files.`
+              `DETERMINISTIC_NA: persisted case evidence inventory contains ${count} file(s); CP-PD threshold is >=${BATCHING_FILES} files.`
           }
         : {
             checkpoint,

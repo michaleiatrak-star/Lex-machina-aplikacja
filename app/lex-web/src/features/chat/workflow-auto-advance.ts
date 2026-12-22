@@ -98,6 +98,14 @@ export type WorkflowProgress = {
 export const CHECKPOINT_DECISIONS: ReadonlySet<string> = new Set(["CP-1b", "CP-PD", "CP-PEER"]);
 export const CHECKPOINT_CONFIRM_MESSAGE = "tak";
 
+// Prepared on the user's word only, in any order (runtime witness-optional-steps.ts).
+const OPTIONAL_WITNESS_STEPS = ["W4-REHEARSAL", "W5-BINDER", "W6-LIVE-DIRECT"];
+export function optionalWitnessSteps(result: SessionExecutionResponse): string[] {
+  const ordered = result.orderedCaseWorkflow;
+  if (ordered?.workflowId !== "WITNESS_QUESTIONING_V1" || !ordered.closedCheckpoints.includes("W3-QUESTIONS")) return [];
+  return OPTIONAL_WITNESS_STEPS.filter((step) => !ordered.closedCheckpoints.includes(step) || ordered.notApplicable?.includes(step));
+}
+
 /** Where the turn's checkpoint workflow stands, or null for a turn without one. */
 export function workflowProgress(result: SessionExecutionResponse): WorkflowProgress | null {
   // A long letter in parts: each part that passed its check is a closed step.
@@ -128,7 +136,8 @@ export function workflowProgress(result: SessionExecutionResponse): WorkflowProg
     const pw = result.processWorkflow;
     const closed = Object.values(pw.checkpoints).filter((status) => status === "CLOSED" || status === "NA" || status === "PENDING_CONFIRMATION").length;
     if (pw.pendingCheckpoint) {
-      return CHECKPOINT_DECISIONS.has(pw.pendingCheckpoint)
+      // A plan for fewer than 30 files is reported, not decided (shared/CP-GATE.md §3C).
+      return CHECKPOINT_DECISIONS.has(pw.pendingCheckpoint) && !(pw.pendingCheckpoint === "CP-PD" && pw.awaitsDecision === false)
         ? { workflow: "Pismo procesowe", closed, next: pw.pendingCheckpoint, waiting: true }
         : { workflow: "Pismo procesowe", closed, next: pw.pendingCheckpoint, confirm: true };
     }
@@ -227,6 +236,7 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
       if (decisionStep) {
         return `${progress.workflow}: ${t("potrzebna Twoja decyzja — {step}. Przeczytaj propozycję powyżej, potem kliknij „Zatwierdzam, przygotuj pismo” albo napisz, co zmienić.", { step: name(decisionStep.checkpoint) })}${toFile}`;
       }
+      if (result.orderedCaseWorkflow?.awaitsDecision && optionalWitnessSteps(result).length) return `${progress.workflow}: ${t("pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.", { steps: optionalWitnessSteps(result).map((step) => t(STEP_LABELS[step]!).toLocaleLowerCase()).join(", ") })}`;
       if (result.orderedCaseWorkflow?.awaitsDecision) return `${progress.workflow}: ${t("tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.")}`;
       if (result.courtWorkflow?.awaitsDecision) return `${progress.workflow}: ${t("kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.")}`;
       return `${progress.workflow}: ${t("krok czeka na Twoją odpowiedź. Odpowiedz na pytania powyżej albo napisz „Kontynuuj”, aby iść dalej na założeniach roboczych.")}${progress.next ? ` ${t("Następny krok po odpowiedzi: {step}.", { step: name(progress.next) })}` : ""}`;

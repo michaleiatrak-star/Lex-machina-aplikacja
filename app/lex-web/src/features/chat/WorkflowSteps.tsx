@@ -2,10 +2,10 @@ import { Button } from "../../ui/primitives/controls";
 import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import { t } from "../../i18n";
 import type { SessionExecutionResponse } from "../../api.js";
-import { AUTO_ADVANCE_MESSAGE, stepName, workflowProgress } from "./workflow-auto-advance.js";
+import { AUTO_ADVANCE_MESSAGE, optionalWitnessSteps, stepName, workflowProgress } from "./workflow-auto-advance.js";
 
 /** The state of a case workflow after an answer: its closed steps and the one that comes next. */
-export type WorkflowStepsView = { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true };
+export type WorkflowStepsView = { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true; optional?: string[] };
 
 export function workflowSteps(result: SessionExecutionResponse): WorkflowStepsView | null {
   const progress = workflowProgress(result);
@@ -16,13 +16,17 @@ export function workflowSteps(result: SessionExecutionResponse): WorkflowStepsVi
   const closed = pleading
     ? withStatus("CLOSED")
     : [...(result.contractWorkflow ?? result.courtWorkflow ?? result.chronologyWorkflow ?? result.orderedCaseWorkflow)?.closedCheckpoints ?? []];
-  const notApplicable = withStatus("NA");
+  const optional = optionalWitnessSteps(result);
+  const passed = result.orderedCaseWorkflow?.notApplicable ?? [];
+  const notApplicable = [...withStatus("NA"), ...passed.filter((id) => !optional.includes(id))];
   if (!closed.length && !progress.next) return null;
-  return { workflow: progress.workflow, closed, ...(notApplicable.length ? { notApplicable } : {}), next: progress.next, ...(progress.waiting ? { waiting: true as const } : {}) };
+  return { workflow: progress.workflow, closed: closed.filter((id) => !passed.includes(id)), ...(notApplicable.length ? { notApplicable } : {}), next: optional.length ? null : progress.next, ...(progress.waiting ? { waiting: true as const } : {}), ...(optional.length ? { optional } : {}) };
 }
 
 // Kept in Polish: a message the runtime reads as a command (workflow-revision.ts takes the step's code).
 export const repeatStepMessage = (checkpoint: string): string => `Wykonaj ponownie krok „${stepName(checkpoint)}” (${checkpoint}).`;
+
+export const orderStepMessage = (checkpoint: string): string => `Przygotuj: ${stepName(checkpoint)} (${checkpoint}).`;
 
 /**
  * The steps of the case's workflow under the latest answer: a closed one runs again (with the steps that
@@ -56,6 +60,15 @@ export function WorkflowSteps({ steps, disabled, onSend }: { steps: WorkflowStep
             )}
           </li>
         ) : null}
+        {(steps.optional ?? []).map((checkpoint) => (
+          <li key={checkpoint}>
+            <span className="chat-workflow-step-state">{t("na życzenie")}</span>
+            <span>{t(stepName(checkpoint))}</span>
+            <Button type="button" variant="secondary" disabled={disabled} aria-label={t("Przygotuj: {step}", { step: t(stepName(checkpoint)) })} onClick={() => onSend(orderStepMessage(checkpoint))}>
+              {t("Przygotuj")}
+            </Button>
+          </li>
+        ))}
       </ol>
       <p className="field-help">{t("Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.")}</p>
     </Disclosure>

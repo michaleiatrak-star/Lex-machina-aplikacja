@@ -1,6 +1,7 @@
 import {
   acceptProcessPleadingStart,
   confirmProcessCheckpoint,
+  nextRequiredProcessCheckpoint,
   PROCESS_PLEADING_CHECKPOINTS,
   reopenProcessPleadingDraft,
   reopenProcessPleadingFrom,
@@ -9,6 +10,8 @@ import {
   type ProcessPleadingCheckpoint,
   type ProcessPleadingState
 } from "./process-pleading-state.js";
+import { languageRemark } from "./pleading-text-edit.js";
+import { writesPleading } from "./process-pleading-draft.js";
 import { NON_BLOCKING_QUESTION } from "./workflow-wait.js";
 
 // Replies typed in the chat that move the pleading pipeline as pisma-procesowe-v3 asks for them
@@ -28,6 +31,11 @@ const ACCEPT =
 // "Tak, przejdź do następnego etapu", "przejdź dalej", "kontynuuj": the step confirmed (live CLI test
 // 2026-12-17: the chat answered such a reply with "napisz „tak”, aby przejść dalej" and moved nothing).
 // A change asked for is checked before (CHANGE, REVISE).
+// The chat's button at a step the user decides (lex-web PLEADING_APPROVE_MESSAGE), and the same said in other
+// words: "Zatwierdzam proponowaną strukturę i założenia robocze." Not read as an approval, it was taken for
+// facts added to the step and the step ran again (simulated case 2026-12-22).
+const APPROVES_PROPOSAL =
+  /^(?:zatwierdzam|akceptuj(?:ę|emy))\s+(?:(?:proponowan|przedstawion|zaproponowan|tę|ten|t)\p{L}*\s+)?(?:struktur|założe|tez|propozycj|strategi|plan|projekt|pism|recenzj|wynik)\p{L}*(?:\s+(?:i\s+)?(?:pisma|partii|robocz\p{L}*|założe\p{L}*|struktur\p{L}*|strategi\p{L}*))*[\s.!,]*(?:(?:i\s+)?(?:kontynuuj|przejdź|idź)(?:\s+(?:dalej|do\s+(?:pisma|następnego\s+(?:etapu|kroku))))?)?[\s.!]*$/iu;
 const MOVE_ON =
   /^(?:(?:tak|ok|okej|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s,.!:;—–-]+(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)|kontynuuj\p{L}*|dalej)|(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)))(?:\s+(?:dalej|do\s+(?:następnego|kolejnego)\s+(?:etapu|kroku)|z\s+(?:pismem|pracą)|pismo|pracę))?[\s.!]*$/iu;
 // A reply that changes the result is not a confirmation ("nie", "popraw", "porzuć ścieżkę D");
@@ -74,7 +82,7 @@ export function pleadingChatReply(message: string): PleadingChatReply | null {
   if (REVISE.test(withoutFinish) && !/\?\s*$/u.test(text)) return "REVISE";
   if (CHANGE.test(withoutFinish)) return null;
   if (finish) return "FINISH";
-  return ACCEPT.test(text) || MOVE_ON.test(text) ? "ACCEPT" : null;
+  return ACCEPT.test(text) || MOVE_ON.test(text) || APPROVES_PROPOSAL.test(text) ? "ACCEPT" : null;
 }
 
 // A statement of facts at a pending step ("Pozwany zapłacił 3 000 zł 1 lipca.") supplements the step:
@@ -116,6 +124,11 @@ const ASSISTANT_TURN = "\n\nAsystent: ";
 function askedTheUser(previousAnswer: string): boolean {
   const tail = previousAnswer.trim().slice(-600);
   return tail.includes("[CZEKAM NA ODPOWIEDŹ]") || /\?\s*(?:\*\*)?\s*$/u.test(tail);
+}
+
+/** The first open step after the attack on the draft that writes the letter's text. */
+export function nextTextStep(state: ProcessPleadingState): ProcessPleadingCheckpoint | null {
+  return PROCESS_PLEADING_CHECKPOINTS.find((checkpoint) => checkpoint !== "CP-ATAK" && writesPleading(checkpoint) && state.checkpoints[checkpoint] === "OPEN") ?? null;
 }
 
 export function reopensDraft(message: string): boolean {
@@ -161,6 +174,11 @@ export function applyPleadingChatReply(
     return { state, note: `Twoja odpowiedź: ${done.join("; ")}.` };
   }
   if (!reply || state.stage === "FINAL") return { state, note: null };
+  // A language remark opens no closed step: the next step that writes the text gets it.
+  if (reply === "REVISE" && !state.pendingCheckpoint && languageRemark(message)) {
+    const next = nextTextStep(state);
+    if (next && next === nextRequiredProcessCheckpoint(state)) return { state, note: `Twoja odpowiedź: poprawki językowe wprowadzam w etapie ${next}; zamkniętych etapów nie otwieram.`, revision: { checkpoint: next, remarks: message.trim() } };
+  }
   const done: string[] = [];
   // Only an answer to the question the pipeline asked moves it: "INFORMACJA PRZED STARTEM" (a/b)
   // or a step waiting for confirmation. "Przygotuj pismo" at the start is the request itself.

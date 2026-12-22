@@ -207,6 +207,8 @@ export const LANE_NOTICES = {
     "Pismo procesowe w tej sprawie ma już wersję końcową. Odpowiadam bez zmiany pisma; nowe pismo rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią albo w panelu pisma („Nowe pismo w tej sprawie”).",
   workflowComplete: (name: string): string =>
     `Etap „${name}” w tej sprawie jest zakończony. Odpowiadam bez kolejnych kroków tego etapu; nowy rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią.`,
+  witnessQuestionsReady:
+    "Pytania do świadka są gotowe, więc odpowiadam bez kolejnych kroków. Próbę przesłuchania, segregator na rozprawę albo wsparcie na sali przygotuję na Twoją prośbę; przygotowanie dla kolejnego świadka rozpoczniesz przyciskiem „Rozpocznij nowy etap” pod odpowiedzią.",
   caseRequired: (name: string): string =>
     `Etap „${name}” prowadzę tylko w jednej sprawie, a tej wiadomości nie powiązano z żadną (albo z kilkoma). Odpowiadam bez zapisywania postępu; aby pracować etapami, otwórz sprawę albo dołącz pliki z jednej sprawy.`,
   serviceUnavailable: (name: string): string =>

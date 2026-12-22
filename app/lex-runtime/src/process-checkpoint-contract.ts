@@ -1,3 +1,4 @@
+import { BATCHING_FILES } from "./process-pleading-applicability.js";
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
 import type { ProcessPleadingCheckpoint } from "./process-pleading-state.js";
@@ -277,7 +278,7 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
 }
 
 export type CheckpointCaseFacts = { witnessTestimony?: boolean; evidenceFiles?: number };
-const FILES_NEEDED: Partial<Record<ProcessPleadingCheckpoint, number>> = { "CP-1c-skan": 1, "CP-1c-macierz": 2, "CP-1d": 1 };
+const FILES_NEEDED: Partial<Record<ProcessPleadingCheckpoint, number>> = { "CP-1c-skan": 1, "CP-PD": BATCHING_FILES, "CP-1c-macierz": 2, "CP-1d": 1 };
 
 export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): CheckpointOutputReport {
   const missing: string[] = [];
@@ -399,6 +400,17 @@ export function blockedStepMissing(checkpoint: ProcessPleadingCheckpoint, text: 
 
 // W3 verifies the citations (CP-QUALITY: W3.1 ELI, W3.2 orzeczenia; then the audit and peer review).
 const VERIFYING_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set(["CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
+
+/** The steps whose STOP is the user's approval of what the step proposes (CP-GATE §3C). */
+const DECISION_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set<ProcessPleadingCheckpoint>(["CP-1b", "CP-PD", "CP-PEER"]);
+
+/**
+ * The answer asks for that approval and the step itself is complete: it waits as done. Left open, the user's
+ * approval ran the same step again (CLI test 2026-12-22: CP-1b twice, no approval button after the first).
+ */
+export function asksForStepApproval(mode: string, checkpoint: ProcessPleadingCheckpoint, answer: string, facts: CheckpointCaseFacts = {}): boolean {
+  return mode === "CHECKPOINT" && DECISION_CHECKPOINTS.has(checkpoint) && evaluateCheckpointOutput(checkpoint, answer, facts).missing.length === 0;
+}
 
 /**
  * The step's work stands: the workflow passed, or before W3 it stopped only on citations marked

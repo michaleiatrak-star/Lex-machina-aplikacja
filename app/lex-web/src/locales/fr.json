@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "en attente de décision",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Exécuter à nouveau une étape rouvre aussi les étapes qui s’appuient sur elle.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "les thèses et le modèle d’audition sont prêts. Écrivez vos remarques ou « Kontynuuj » pour préparer les questions.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "le contrôle avant le rapport final a relevé des lacunes. Complétez-les ou écrivez « Kontynuuj » : le rapport sera établi comme version de travail."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "le contrôle avant le rapport final a relevé des lacunes. Complétez-les ou écrivez « Kontynuuj » : le rapport sera établi comme version de travail.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "les questions sont prêtes. Sur demande, je préparerai aussi : {steps}. Écrivez ce dont vous avez besoin, ou « Wystarczy ».",
+ "na życzenie": "sur demande",
+ "Przygotuj": "Préparer",
+ "Przygotuj: {step}": "Préparer : {step}"
 }

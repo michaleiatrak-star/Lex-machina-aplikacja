@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "ootab otsust",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Etapi uuesti käivitamine avab ka sellele tuginevad etapid.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "teesid ja ülekuulamise mudel on valmis. Kirjutage märkused või „Kontynuuj”, siis koostatakse küsimused.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "lõpparuande-eelne kontroll leidis puudusi. Täiendage need või kirjutage „Kontynuuj”, siis koostatakse aruanne tööversioonina."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "lõpparuande-eelne kontroll leidis puudusi. Täiendage need või kirjutage „Kontynuuj”, siis koostatakse aruanne tööversioonina.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "küsimused on valmis. Soovi korral valmistan ette ka: {steps}. Kirjutage, mida vajate, või „Wystarczy”.",
+ "na życzenie": "soovi korral",
+ "Przygotuj": "Valmista ette",
+ "Przygotuj: {step}": "Valmista ette: {step}"
 }

@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "väntar på beslut",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "När ett steg körs igen öppnas även de steg som bygger på det.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "teserna och förhörsmodellen är klara. Skriv synpunkter eller ”Kontynuuj”, så tas frågorna fram.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "kontrollen före slutrapporten visade brister. Komplettera dem eller skriv ”Kontynuuj”, så görs rapporten som arbetsversion."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "kontrollen före slutrapporten visade brister. Komplettera dem eller skriv ”Kontynuuj”, så görs rapporten som arbetsversion.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "frågorna är klara. På begäran förbereder jag även: {steps}. Skriv vad du behöver eller ”Wystarczy”.",
+ "na życzenie": "på begäran",
+ "Przygotuj": "Förbered",
+ "Przygotuj: {step}": "Förbered: {step}"
 }

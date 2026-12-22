@@ -7,6 +7,7 @@
 // the command as its own element.
 import { MAX_WORK_LABEL } from "./case-work.js";
 import { continuesPipeline, startsNewMatter } from "./pleading-standard.js";
+import { languageRemark } from "./pleading-text-edit.js";
 
 export type RevisionWorkflow =
   | "COURT_ANALYSIS_V1"
@@ -97,8 +98,9 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
       DOCUMENT_INVENTORY_COMPLETE: alias("inwentaryzacj\\p{L}*|(?:wykaz|list)\\p{L}*\\s+dokument\\p{L}*"),
       THREAD_IDENTIFICATION_COMPLETE: alias("wątk\\p{L}*|wątek"),
       EVENT_EXTRACTION_COMPLETE: alias("ekstrakcj\\p{L}*|zdarze\\p{L}*|zdarzenie|korelacj\\p{L}*\\s+finansow\\p{L}*"),
-      TEMPORAL_GATE_COMPLETE: alias("bramk\\p{L}*\\s+czasow\\p{L}*|OŚ-GATE|siatk\\p{L}*\\s+interwał\\p{L}*|luk\\p{L}*\\s+czasow\\p{L}*"),
-      CONTRADICTION_INDEX_COMPLETE: alias("(?:indeks\\p{L}*\\s+)?sprzeczno\\p{L}*"),
+      TEMPORAL_GATE_COMPLETE: alias("bramk\\p{L}*\\s+czasow\\p{L}*|OŚ-GATE|siatk\\p{L}*\\s+interwał\\p{L}*|chwil\\p{L}*\\s+oceny"),
+      // LUKI CZASOWE are written with the index of contradictions (chronologia-sprawy-v1, FORMAT RAPORTU).
+      CONTRADICTION_INDEX_COMPLETE: alias("(?:indeks\\p{L}*\\s+)?sprzeczno\\p{L}*|luk\\p{L}*\\s+czasow\\p{L}*"),
       CHRONOLOGY_REPORT_COMPLETE: alias("raport\\p{L}*\\s+chronologiczn\\p{L}*|oś\\s+czasu|osi\\s+czasu")
     },
     labels: {
@@ -140,12 +142,14 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
     order: ["AD-KROK0-BLOKADA", "AD-KROK0a-MODE", "AD-KROK0b-SDVER", "AD-KROK0c-STINIT", "AD-KROK1-INTAKE", "AD-KROK2-ROUTER", "AD-BLOKG-STRONY", "AD-BLOKJ-LAPSUSY", "AD-BLOKH-DIS", "AD-KROK3-WYKONANIE", "AD-KROK4-DASHBOARD"],
     facts: ["AD-KROK1-INTAKE"],
     aliases: {
+      // "krok 0", not "krok 0a/0b/0c".
+      "AD-KROK0-BLOKADA": alias("krok\\p{L}*\\s+0|kontrol\\p{L}*\\s+wstępn\\p{L}*|blokad\\p{L}*\\s+wstępn\\p{L}*"),
       "AD-KROK1-INTAKE": alias("intake\\p{L}*|krok\\p{L}*\\s+1"),
       "AD-BLOKG-STRONY": alias("stron\\p{L}*\\s+(?:sprawy|postępowania)|blok\\p{L}*\\s+G|rejestr\\p{L}*\\s+(?:stron|osób|świadków)\\p{L}*"),
       "AD-BLOKJ-LAPSUSY": alias("lapsus\\p{L}*|blok\\p{L}*\\s+J"),
-      "AD-KROK0a-MODE": alias("tryb\\p{L}*\\s+(?:analizy|na\\s+(?:jedno|dwu)stronn\\p{L}*)|MODE"),
-      "AD-KROK0b-SDVER": alias("skan\\p{L}*\\s+(?:dowod\\p{L}*|akt|kompletno\\p{L}*)|kompletno\\p{L}*\\s+(?:akt|plik\\p{L}*)"),
-      "AD-KROK0c-STINIT": alias("rejestr\\p{L}*\\s+kroków"),
+      "AD-KROK0a-MODE": alias("tryb\\p{L}*\\s+(?:analizy|na\\s+(?:jedno|dwu)stronn\\p{L}*)|MODE|krok\\p{L}*\\s+0\\s?a"),
+      "AD-KROK0b-SDVER": alias("krok\\p{L}*\\s+0\\s?b|skan\\p{L}*\\s+(?:dowod\\p{L}*|akt|kompletno\\p{L}*)|kompletno\\p{L}*\\s+(?:akt|plik\\p{L}*)"),
+      "AD-KROK0c-STINIT": alias("krok\\p{L}*\\s+0\\s?c|rejestr\\p{L}*\\s+kroków"),
       "AD-KROK3-WYKONANIE": alias("ocen\\p{L}*\\s+dowod\\p{L}*|macierz\\p{L}*\\s+dowodow\\p{L}*|map\\p{L}*\\s+pokryci\\p{L}*|pokryci\\p{L}*\\s+przesłan\\p{L}*|krok\\p{L}*\\s+3"),
       "AD-KROK2-ROUTER": alias("wyb\\p{L}*\\s+modu\\p{L}*|router\\p{L}*|krok\\p{L}*\\s+2"),
       "AD-BLOKH-DIS": alias("(?:kwesti|spraw)\\p{L}*\\s+sporn\\p{L}*|blok\\p{L}*\\s+H"),
@@ -223,6 +227,7 @@ export function workflowRevision(workflow: RevisionWorkflow, message: string, cl
   const text = message.trim();
   if (!text || closed.length === 0 || continuesPipeline(text) || startsNewMatter(text)) return null;
   const catalog = CATALOGS[workflow];
+  if (languageRemark(text) && !mentionedStep(catalog.order, text)) return languageRevision(workflow, text, closed);
   const change = CHANGE.test(text);
   if (!change && PURE_QUESTION.test(text) && !YOU_OMITTED.test(text)) return null;
   const disagrees = DISAGREES.test(text);
@@ -267,6 +272,24 @@ export function workflowRevision(workflow: RevisionWorkflow, message: string, cl
     return { checkpoint: last, label: label(last), basis: "LAST", text: shown };
   }
   return null;
+}
+
+// The steps that write the text a language remark is about; the letter's first writer (CP-ATAK) also attacks
+// the draft, and the contract's one (AU-GENBUILD) is its only writer.
+const LANGUAGE_WRITERS: Partial<Record<RevisionWorkflow, readonly string[]>> = {
+  PROCESS_PLEADING_V1: ["CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"],
+  CONTRACT_ANALYSIS_V1: ["AU-GENBUILD"]
+};
+
+/** A language remark: the last step that writes the text, or the last closed one; never an earlier check. */
+function languageRevision(workflow: RevisionWorkflow, text: string, closed: readonly string[]): WorkflowRevision | null {
+  const { order, labels, aliases } = CATALOGS[workflow];
+  const last = [...closed].sort((a, b) => order.indexOf(a) - order.indexOf(b)).at(-1)!;
+  const writer = [...(LANGUAGE_WRITERS[workflow] ?? [])].reverse().find((checkpoint) => closed.includes(checkpoint));
+  // Elsewhere only the step just shown is written again when the remark names it; else the next step takes the
+  // remark as an instruction (workflow-interjection.ts).
+  const checkpoint = writer ?? (workflow !== "PROCESS_PLEADING_V1" && aliases[last]?.test(text) ? last : null);
+  return checkpoint ? { checkpoint, label: labels[checkpoint] ?? checkpoint, basis: "NAMED", text: text.slice(0, MAX_REVISION_CHARS) } : null;
 }
 
 /** The steps that open again with the corrected one (it and the closed ones after it), in order. */

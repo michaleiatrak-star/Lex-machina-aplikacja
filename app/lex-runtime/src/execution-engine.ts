@@ -583,7 +583,7 @@ export class LexExecutionEngine {
       | "step"
       | "guidedQuestionIndex"
       | "pendingIrreversibleAction"
-    >;
+    > & { instruction?: string };
     processWorkflowContext?: {
       stage: ProcessPleadingStage;
       checkpoint: ProcessPleadingCheckpoint;
@@ -2405,11 +2405,7 @@ export class LexExecutionEngine {
               `Audience: ${args.guideContext.audience}.`,
               `Interaction mode: ${args.guideContext.interactionMode}.`,
               `Guide step: ${args.guideContext.step}.`,
-              // The recorded step stays at FAZA0 (no client moves it): in a conversation the guide began it
-              // anew every turn.
-              ...(args.guideContext.step === "FAZA0" && /(?:^|\n\n)Asystent: /u.test(effectiveQuery)
-                ? ["Trwa rozmowa: krok wynika z jej przebiegu (Kroki A–I skilla). Nie zaczynaj od FAZY 0 i nie pytaj ponownie o to, na co użytkownik już odpowiedział; przejdź do następnego kroku."]
-                : []),
+              ...(args.guideContext.instruction ? [args.guideContext.instruction] : []),
               `Guide revision: ${args.guideContext.revision}.`,
               `Raw-analysis mode: ${args.guideContext.rawAnalysis ? "ON" : "OFF"}.`,
               `Guided diagnostic question index: ${args.guideContext.guidedQuestionIndex}/3.`,

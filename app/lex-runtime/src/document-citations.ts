@@ -1,3 +1,4 @@
+import { draftedAgreementSpans, insideSpan } from "./drafted-agreement.js";
 import type {
   SessionDocumentAttachment
 } from "./session-executor.js";
@@ -54,6 +55,9 @@ function quoteBefore(text: string, markerStart: number): string | undefined {
 
   const candidates = [
     /„([^„”]{2,4000})”\s*$/s,
+    // Opened „ and closed with a straight quote; else the text between two such quotes was read as the quote
+    // and a verbatim one was marked as not matching its document (CLI test 2026-12-22).
+    /„([^„”"\r\n]{2,4000})"\s*$/s,
     /“([^“”]{2,4000})”\s*$/s,
     /"([^"\r\n]{2,4000})"\s*$/s,
     /'([^'\r\n]{2,4000})'\s*$/s
@@ -381,6 +385,7 @@ function linkDocumentUnits(text: string, entries: ChunkEntry[]): { text: string;
   // One link per unit and paragraph: a list of five mentions of pkt 10 is not five links.
   let paragraphStart = 0;
   const seen = new Set<number>();
+  const drafted = draftedAgreementSpans(text);
   UNIT_REFERENCE.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = UNIT_REFERENCE.exec(text)) !== null) {
@@ -389,7 +394,7 @@ function linkDocumentUnits(text: string, entries: ChunkEntry[]): { text: string;
       paragraphStart = paragraph;
       seen.clear();
     }
-    if (STATUTE_CONTEXT.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
+    if (insideSpan(drafted, match.index) || STATUTE_CONTEXT.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     const after = text.slice(match.index + match[0].length, match.index + match[0].length + 30);
     // "pkt 3 KPC", "pkt 2 ustawy": a statute's unit after all.
     if (/^\s*(?:K[A-Z]{1,3}\b|k\.[a-z]|ustaw|rozporządz|Kodeks|u\.[a-z])/u.test(after)) continue;
@@ -514,6 +519,7 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
   let cursor = 0;
   let paragraphStart = -2;
   const seen = new Set<string>();
+  const drafted = draftedAgreementSpans(text);
   for (const { end, anchor } of candidates) {
     if (end < cursor || inQuote(end)) continue;
     const paragraph = text.lastIndexOf("\n\n", end);
@@ -521,7 +527,7 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
       paragraphStart = paragraph;
       seen.clear();
     }
-    if (seen.has(anchor.key) || /^\s*\[\[LEXDOC/u.test(text.slice(end, end + 12))) continue;
+    if (insideSpan(drafted, end) || seen.has(anchor.key) || /^\s*\[\[LEXDOC/u.test(text.slice(end, end + 12))) continue;
     // Inside a verification marker or a link ("[VER: …, 2026-10-25]") a date is no anchor.
     const lineStart = text.lastIndexOf("\n", end) + 1;
     const line = text.slice(lineStart, end);
@@ -570,7 +576,9 @@ function linkUnmarkedQuotes(
     .map((fence) => ({ start: fence.index, end: fence.index + fence[0].length }));
   const pleadings = [...text.matchAll(/^=== PISMO ===[^\n]*\n[\s\S]*?(?:^=== (?:KONIEC PISMA|CIĄG DALSZY) ===|(?![\s\S]))/gmu)]
     .map((block) => ({ start: block.index, end: block.index + block[0].length, text: block[0] }));
+  const drafted = draftedAgreementSpans(text);
   while ((match = UNMARKED_QUOTE.exec(text)) !== null) {
+    if (insideSpan(drafted, match.index + 1)) continue;
     const quote = (match[1] ?? match[2] ?? "").trim();
     const end = match.index + match[0].length;
     if (fences.some((fence) => match!.index >= fence.start && match!.index < fence.end)) continue;
@@ -584,6 +592,10 @@ function linkUnmarkedQuotes(
       continue;
     }
     if (!attributedToDocument(text, match.index, match.index + match[0].length)) continue;
+    // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
+    if (/(?:\bz\s+tytułem|\btytuł\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
+    // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
+    if (/(?<![\p{L}])proponowan\p{L}*\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*)[^\n„”.]{0,80}:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
     // "Czy dostała Pani też decyzję, że „nie podlega Pani ubezpieczeniom”?": a question to the
     // user about a document's wording, not a quote from it (live C12-027). A quote given after
     // a colon ("pozwany napisał: „…”, prawda?") is still presented as the document's text.

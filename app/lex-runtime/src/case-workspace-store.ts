@@ -111,7 +111,7 @@ export type WorkspaceThreadMessage = {
   // What the application's correcting rounds removed from the answer (answer-corrections.ts).
   corrections?: AnswerCorrection[];
   // The case workflow's steps after this answer (the chat's step list).
-  workflowSteps?: { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true };
+  workflowSteps?: { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true; optional?: string[] };
   pipelineNext?: { skill: string; reason: string; choices?: Array<{
     skill: string;
     kind: "DOCUMENT" | "ANALYSIS" | "CONTINUE";
@@ -475,7 +475,7 @@ function safeMessage(input: WorkspaceThreadMessage): WorkspaceThreadMessage {
   if (
     steps !== undefined &&
     (typeof steps !== "object" || steps === null || typeof steps.workflow !== "string" || steps.workflow.length > 200 || !stepIds(steps.closed) ||
-      (steps.notApplicable !== undefined && !stepIds(steps.notApplicable)) || (steps.next !== null && !stepIds([steps.next])) || (steps.waiting !== undefined && steps.waiting !== true))
+      (steps.notApplicable !== undefined && !stepIds(steps.notApplicable)) || (steps.optional !== undefined && !stepIds(steps.optional)) || (steps.next !== null && !stepIds([steps.next])) || (steps.waiting !== undefined && steps.waiting !== true))
   ) {
     throw new Error("WORKSPACE_THREAD_MESSAGE_INVALID");
   }

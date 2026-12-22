@@ -1,0 +1,347 @@
+// One simulated case walked along every executive skill as the chat walks it: the real HTTP API, router,
+// gates, executor and skills; only the model is simulated. "Kontynuuj." / "tak" are sent as
+// lex-web workflow-auto-advance.ts sends them.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import express from "express";
+import request from "supertest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { SecureCaseArtifactStore } from "../src/case-artifact-store.js";
+import { LocalCaseAccessService } from "../src/case-access.js";
+import { LocalCaseFileStore } from "../src/case-file-store.js";
+import { SecureCaseUploadStore } from "../src/case-secure-store.js";
+import { EncryptedCaseWorkspaceStore } from "../src/case-workspace-store.js";
+import { LocalAuthService } from "../src/auth/service.js";
+import { AuthSessionManager } from "../src/auth/session-manager.js";
+import { LocalAuthStore } from "../src/auth/store.js";
+import { GuideSessionStateStore } from "../src/guide-session-state.js";
+import { createLexHttpApp } from "../src/http/app.js";
+import { registerWorkspaceRoutes } from "../src/http/workspace-routes.js";
+import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
+import type { ProviderStreamParams } from "../src/providers/types.js";
+import { LexSkillRegistry } from "../src/registry.js";
+import { SafeSessionExecutor } from "../src/session-executor.js";
+
+const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
+const CIVIL = "dr-02-prawo-cywilne-rodzinne-gospodarcze";
+const verification = (() => ({
+  schemas: () => [],
+  systemPromptAppendix: () => "",
+  auditEvents: () => [],
+  async runTools(calls: Array<{ id: string }>) {
+    return calls.map((call) => ({ tool_use_id: call.id, content: "{}" }));
+  }
+})) as never;
+type Body = Record<string, any>;
+const prompts: string[] = [];
+const steps: string[] = [];
+let app: express.Express;
+let authorization = "";
+let root = "";
+
+// What each step's skill asks its message to hold (the *-checkpoint-contract.ts files).
+const REPORTS: Record<string, string> = {
+  SD_VER_COMPLETE: "SD-INW: D1 umowa pożyczki, D2 wezwanie. SD-VER: wszystkie D odczytane.",
+  PASS_I_ISOLATION_CLEAN: "MAPA FAKTYCZNA: 12 marca umowa, 40 000 zł, termin zwrotu 3 września.",
+  PASS_II_SOURCES_VERIFIED: "MACIERZ FAKT-NORMA: umowa D1 i zwrot pożyczki.",
+  FIRST_VERIFICATION_COMPLETE: "WERYFIKACJA PIERWSZA W1-W4: korekty W4 brak.",
+  FINAL_VERIFICATION_COMPLETE: "AUTOKOREKTA P1-P5 wykonana. WERYFIKACJA OSTATECZNA O1-O5 wykonana.",
+  FINAL_GATE_APPROVED: "GATE: ZATWIERDZONE TAK",
+  "AD-KROK0a-MODE": "MODE=A",
+  "AD-KROK0b-SDVER": "SD-VER: mapa pokrycia pełna.",
+  "AD-KROK0c-STINIT": "ST-INIT: rejestr kroków utworzony.",
+  "AD-KROK1-INTAKE": "Format wyjścia: DASHBOARD",
+  "AD-KROK2-ROUTER": "A1 dokument: TAK\nA2 strony: TAK\nD3: TAK\nD4: TAK",
+  "AD-BLOKG-STRONY": "Jan Kowalski: rola procesowa Powód. Znaczenie: kluczowe.",
+  "AD-BLOKJ-LAPSUSY": "Nie stwierdzono lapsusów.",
+  "AD-BLOKH-DIS": "DIS01: wymagalność. Fakty bezsporne: umowa. Przepis wymaga weryfikacji w ELI.",
+  "PRE-W1a-SD-VER": "SD-VER: kompletność skanowania pełna.",
+  "PRE-W1a.4-RZ-SHOW": "D1 SPRAWDZONY, D2 SPRAWDZONY.",
+  "W2-THESES-AND-MODEL": "Model: PEACE. T1: świadek widział przekazanie pieniędzy. Scoring W2: 8/10.",
+  "CHECKPOINT-W2": "ŚWIADEK: Jan Nowak\nTYP: naoczny\nSCORING W2: 8\nMODEL: PEACE\nLUKI DOWODOWE: brak\nCHRONOLOGIA ZDARZEŃ: 12 marca",
+  "W3-QUESTIONS": "BLOK A: skąd świadek zna strony. BLOK D: sprzeczności. MACIERZ FINALNA: dowód kontrolny D1. SCORING FINALNY: 9.",
+  "CP-1a": "ET-4: wyeliminowane brak.",
+  "CP-PRE-W2": "GATE-OK",
+  "CP-ATAK": "RAPORT D: zarzut braku wezwania.",
+  "CP-PEER": "PEER-OK\nRAPORT W3\nSTATUS PISMA: FINAL\nUWAGI REDAKCYJNE PRZED ZŁOŻENIEM: brak\nREJESTR KROKÓW: wszystkie kroki wykonane"
+};
+const WRITERS = new Set(["CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
+// The steps that end with the question they are for; a real model writes it (CLI run 2026-12-22).
+// The AUTO pleading asks for no approval.
+let auto = false;
+const ASKING = new Set(["CP-1b", "CP-PEER", "CHECKPOINT-W2", "PROCESS_PLEADING_OFFER_PRESENTED"]);
+const LETTER = (step: string) =>
+  `=== PISMO ===\nKraków, 22 grudnia 2026 r.\n\nSąd Rejonowy dla Krakowa-Podgórza w Krakowie\n\nPowód: Jan Kowalski\nPozwny: Adam Nowak\n\nPOZEW O ZAPŁATĘ\n\nWnoszę o zasądzenie 40 000 zł. Pozwny nie zwrócił pożyczki. Wersja ${step}.\n\nJan Kowalski\n(podpis)\n=== KONIEC PISMA ===`;
+
+function answer(system: string): string {
+  const step = /Active (?:AU )?checkpoint: ([\w.-]+?)\.(?:\s|$)/u.exec(system)?.[1] ?? "";
+  steps.push(step);
+  if (!step) return "Pożyczkę należy zwrócić w umówionym terminie. Co chcesz zrobić dalej?";
+  return [`✅ CHECKPOINT [${step}]`, REPORTS[step] ?? `Krok ${step} wykonany: umowa z 12 marca, 40 000 zł.`, ...(WRITERS.has(step) ? [LETTER(step)] : []), ...(ASKING.has(step) && !(auto && step.startsWith("CP-")) ? ["Czy zatwierdzasz? [CZEKAM NA ODPOWIEDŹ]"] : [])].join("\n");
+}
+
+beforeAll(async () => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-simulated-case-"));
+  const authStore = new LocalAuthStore({ rootDir: root });
+  const auth = new LocalAuthService(authStore, {
+    sessionManager: new AuthSessionManager({ scheduleExpiryTimers: false }),
+    kdf: { memoryKiB: 1024, iterations: 1, parallelism: 1, keyLength: 32, version: 1 }
+  });
+  const files = new LocalCaseFileStore({ rootDir: root });
+  const cases = new LocalCaseAccessService(authStore, auth, files);
+  const workspace = new EncryptedCaseWorkspaceStore({ rootDir: root });
+  const uploads = new SecureCaseUploadStore({ rootDir: root });
+  const registry = new LexSkillRegistry(CORPUS);
+  registry.scan();
+  const providers = new ProviderRegistry();
+  providers.register({
+    id: "openai",
+    label: "sim",
+    capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+    async stream(params: ProviderStreamParams) {
+      if (params.systemPrompt.startsWith("# LEX MACHINA — MODEL ROUTER AUTO")) return { fullText: JSON.stringify({ legal: true, primarySkill: CIVIL, domainSkills: [CIVIL], executionSkills: [], workflowExecutionSkill: null }) };
+      const text = `${params.systemPrompt}\n${params.messages.map((message) => String(message.content)).join("\n")}`;
+      prompts.push(text);
+      return { fullText: answer(text) };
+    }
+  } as never);
+  app = express();
+  app.use(express.json({ limit: "20mb" }));
+  registerWorkspaceRoutes(app, {
+    authService: auth,
+    caseAccessService: cases,
+    uploads,
+    templates: { templatesDir: path.join(root, "templates"), listTemplates: async () => [], readTemplate: async () => { throw new Error("UNUSED"); } },
+    privacyVaults: { deleteDocumentVault: async () => false },
+    documentService: { forget: () => false },
+    workspace,
+    rootDir: root
+  } as never);
+  app.use(
+    createLexHttpApp({
+      registry,
+      modelCatalog: { list: async () => [] },
+      authService: auth,
+      caseFileStore: files,
+      secureCaseUploadStore: uploads,
+      caseAccessService: cases,
+      contractWorkflowStore: workspace,
+      processWorkflowStore: workspace,
+      chronologyWorkflowStore: workspace,
+      courtAnalysisWorkflowStore: workspace,
+      orderedCaseWorkflowStore: workspace,
+      guideSessionStore: new GuideSessionStateStore(),
+      secureCaseArtifactStore: new SecureCaseArtifactStore({ rootDir: root }),
+      sessionExecutor: new SafeSessionExecutor(registry, new ProviderGateway(providers), undefined, verification, { recognize: async () => [] } as never)
+    } as never)
+  );
+  const boot = await request(app).post("/api/auth/bootstrap").send({ loginName: "simulated", displayName: "Owner", password: "Simulated case strong password 2026" });
+  authorization = `Bearer ${boot.body.sessionToken as string}`;
+}, 60_000);
+
+afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+beforeEach(() => {
+  auto = false;
+  prompts.length = 0;
+  steps.length = 0;
+});
+
+const newCase = async () => String((await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Kowalski przeciwko Nowakowi" }).expect(201)).body.caseId);
+
+/** A conversation as the chat sends it. */
+function conversation(caseId: string | null, skill: string) {
+  const turns: string[] = [];
+  return async (message: string): Promise<Body> => {
+    const history = turns.length ? `${turns.join("\n\n")}\n\nUżytkownik: ${message}` : message;
+    const query = `__LEX_SKILLS_V1__ ${JSON.stringify({ auto: false, manual: [CIVIL, skill], caseType: [skill] })}\n${history}`;
+    const response = await request(app)
+      .post("/api/sessions/execute")
+      .set("Authorization", authorization)
+      .send({ query, provider: "openai", model: "gpt-test", primarySkill: CIVIL, mode: "PRAWNIK", knowledge: { ...(caseId ? { caseId } : {}), includeCase: false, includeFirm: false, limit: 8 } });
+    expect(response.status, `${message}: ${JSON.stringify(response.body).slice(0, 400)}`).toBe(200);
+    turns.push(`${turns.length ? "" : ""}Użytkownik: ${message}`, `Asystent: ${String(response.body.answer ?? "")}`);
+    return response.body as Body;
+  };
+}
+
+/** What a failed expectation needs to show of a response. */
+const brief = (body: Body) => JSON.stringify({ status: body.status, lane: body.workflowLane, workflow: body.workflow?.id, court: body.courtWorkflow, ordered: body.orderedCaseWorkflow, process: body.processWorkflow, answer: String(body.answer ?? "").slice(0, 500), prompts: steps.slice(-3) });
+
+/** Sends "Kontynuuj." while the workflow goes on; returns the last answer and the steps closed. */
+async function walk(send: (message: string) => Promise<Body>, first: string, flow: string, stop: (state: Body) => boolean = () => false): Promise<Body> {
+  let body = await send(first);
+  for (let turn = 0; turn < 30; turn += 1) {
+    const state = body[flow] as Body | undefined;
+    expect(state, `${flow}: ${brief(body)}`).toBeTruthy();
+    if (!state!.nextCheckpoint || state!.awaitsDecision || stop(state!)) return body;
+    const closed = state!.closedCheckpoints.length;
+    body = await send("Kontynuuj.");
+    expect(body[flow]?.closedCheckpoints.length, `${state!.nextCheckpoint}: ${brief(body)}`).toBeGreaterThan(closed);
+  }
+  throw new Error(`${flow}: no end`);
+}
+
+describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
+  it.each([
+    ["analiza sądowa", "analiza-sadowa-v6", "Przeanalizuj akta sprawy o zapłatę 40 000 zł z umowy pożyczki.", "courtWorkflow"],
+    ["ocena dowodów", "analizator-dowodow-v3", "Oceń dowody w sprawie: umowa, wezwanie, SMS.", "orderedCaseWorkflow"],
+    ["chronologia", "chronologia-sprawy-v1", "Ułóż chronologię sprawy pożyczki.", "chronologyWorkflow"]
+  ])("%s: od pierwszego do ostatniego kroku, każdy raz", async (_name, skill, first, flow) => {
+    const body = await walk(conversation(await newCase(), skill), first, flow);
+    expect(body[flow].nextCheckpoint).toBeNull();
+    const run = steps.filter(Boolean);
+    expect(new Set(run).size).toBe(run.length);
+  }, 60_000);
+
+  it.each(["ANALYSIS", "DRAFT", "REDACTION", "SUPPLEMENT"])("umowa w trybie %s: do końca, każdy krok raz", async (mode) => {
+    const caseId = await newCase();
+    await request(app).post(`/api/cases/${caseId}/workflow/contract-analysis/initialize`).set("Authorization", authorization).send({ mode }).expect(201);
+    const first = { ANALYSIS: "Przeanalizuj umowę pożyczki.", DRAFT: "Przygotuj umowę pożyczki.", REDACTION: "Popraw § 5 umowy pożyczki.", SUPPLEMENT: "Przygotuj aneks do umowy pożyczki." }[mode]!;
+    const body = await walk(conversation(caseId, "analizator-umow-v1"), first, "contractWorkflow");
+    expect(body.contractWorkflow.nextCheckpoint).toBeNull();
+    const run = steps.filter(Boolean);
+    expect(new Set(run).size).toBe(run.length);
+  }, 60_000);
+
+  it("świadek: po pytaniach praca czeka; segregator na życzenie, próba bez zamówienia nie powstaje", async () => {
+    const send = conversation(await newCase(), "przesluchanie-swiadkow-v2-min90");
+    const theses = await walk(send, "Przygotuj przesłuchanie świadka Jana Nowaka.", "orderedCaseWorkflow");
+    expect(theses.orderedCaseWorkflow).toMatchObject({ nextCheckpoint: "W3-QUESTIONS", awaitsDecision: true });
+    const questions = await send("Zatwierdzam tezy.");
+    expect(questions.orderedCaseWorkflow).toMatchObject({ awaitsDecision: true });
+    expect(steps.at(-1)).toBe("W3-QUESTIONS");
+    const binder = await send("Przygotuj segregator na rozprawę.");
+    expect(steps.at(-1)).toBe("W5-BINDER");
+    expect(binder.orderedCaseWorkflow).toMatchObject({ awaitsDecision: true, notApplicable: ["W4-REHEARSAL"] });
+    // Another matter is answered; the preparation stays.
+    const aside = await send("Jaki jest termin przedawnienia pożyczki?");
+    expect(aside.orderedCaseWorkflow).toBeUndefined();
+    const model = steps.length;
+    const done = await send("Wystarczy.");
+    expect(steps).toHaveLength(model);
+    expect(done.orderedCaseWorkflow).toMatchObject({ nextCheckpoint: null });
+    // The hearing is near: the rehearsal passed over before is prepared after all.
+    await send("Jutro rozprawa.");
+    expect(steps.at(-1)).toBe("W4-REHEARSAL");
+    expect(steps).not.toContain("W6-LIVE-DIRECT");
+  }, 60_000);
+
+  it("świadek: kroki zamówione na początku powstają bez dodatkowego pytania", async () => {
+    const send = conversation(await newCase(), "przesluchanie-swiadkow-v2-min90");
+    await walk(send, "Przygotuj pytania do świadka Jana Nowaka i segregator na rozprawę.", "orderedCaseWorkflow");
+    const questions = await send("Zatwierdzam tezy.");
+    expect(questions.orderedCaseWorkflow.awaitsDecision).toBeUndefined();
+    const binder = await send("Kontynuuj.");
+    expect(steps.at(-1)).toBe("W5-BINDER");
+    expect(binder.orderedCaseWorkflow.awaitsDecision).toBe(true);
+  }, 60_000);
+
+  async function pleading(mode: "AUTO" | "CHECKPOINT") {
+    const caseId = await newCase();
+    const post = (route: string, data: Body) => request(app).post(`/api/cases/${caseId}/workflow/process-pleading/${route}`).set("Authorization", authorization).send(data);
+    await post("initialize", { mode }).expect(201);
+    await post("accept-start", {}).expect(200);
+    const draft = async () => (await request(app).get(`/api/cases/${caseId}/workflow/process-pleading/draft`).set("Authorization", authorization).expect(200)).body.draft;
+    return { caseId, send: conversation(caseId, "pisma-procesowe-v3"), draft };
+  }
+
+  it.each(["AUTO", "CHECKPOINT"] as const)("pismo procesowe w trybie %s: do wersji końcowej, każdy krok raz", async (mode) => {
+    auto = mode === "AUTO";
+    // The chat's button at the steps the user decides (lex-web PLEADING_APPROVE_MESSAGE).
+    const approve = "Zatwierdzam proponowaną strukturę i założenia robocze. Kontynuuj do pisma.";
+    const { send, draft } = await pleading(mode);
+    let body = await send("Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.");
+    for (let turn = 0; turn < 40 && body.processWorkflow?.stage !== "FINAL"; turn += 1) {
+      const pending = body.processWorkflow?.pendingCheckpoint;
+      body = await send(["CP-1b", "CP-PEER"].includes(pending) ? approve : pending ? "tak" : "Kontynuuj.");
+    }
+    expect(body.processWorkflow?.stage, brief(body)).toBe("FINAL");
+    const run = steps.filter(Boolean);
+    expect(new Set(run).size).toBe(run.length);
+    expect(run).not.toContain("CP-PD");
+    expect((await draft()).latest.text).toContain("Wersja CP-PEER");
+  }, 90_000);
+
+  it.each([[6, null], [16, false], [30, true]] as const)("pismo z %i plikami dowodów: plan partii i zgoda na plan według jednego progu", async (count, decision) => {
+    const caseId = await newCase();
+    for (let file = 0; file < count; file += 1) {
+      await request(app).post(`/api/cases/${caseId}/files`).set("Authorization", authorization).set("Content-Type", "text/plain").set("X-Lex-Filename", `dowod-${file}.txt`).send(`Dowód ${file}: potwierdzenie wpłaty.`).expect(201);
+    }
+    const base = `/api/cases/${caseId}/workflow/process-pleading`;
+    await request(app).post(`${base}/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" });
+    await request(app).post(`${base}/accept-start`).set("Authorization", authorization).send({});
+    const send = conversation(caseId, "pisma-procesowe-v3");
+    let body = await send("Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.");
+    for (let turn = 0; turn < 6 && !["CP-PD", "CP-FSL-D"].includes(body.processWorkflow?.pendingCheckpoint); turn += 1) body = await send("tak");
+    expect(body.processWorkflow.pendingCheckpoint, brief(body)).toBe(decision === null ? "CP-FSL-D" : "CP-PD");
+    if (decision !== null) expect(body.processWorkflow.awaitsDecision).toBe(decision);
+  }, 60_000);
+
+  it("kroki na życzenie zostają przy zapisanej odpowiedzi, błędny identyfikator jest odrzucany", async () => {
+    const caseId = await newCase();
+    const save = (messageId: string, optional: string[]) => request(app).post(`/api/cases/${caseId}/workspace/thread/messages`).set("Authorization", authorization)
+      .send({ messageId, role: "assistant", content: "Pytania są gotowe.", createdAt: "2026-12-22T08:01:00.000Z", workflowSteps: { workflow: "Przygotowanie przesłuchania", closed: ["W3-QUESTIONS"], next: null, waiting: true, optional } });
+    const saved = await save(`msg_${"a".repeat(32)}`, ["W4-REHEARSAL", "W5-BINDER"]);
+    expect(JSON.stringify(saved.body)).toContain('"optional":["W4-REHEARSAL","W5-BINDER"]');
+    expect((await save(`msg_${"b".repeat(32)}`, ["<b>"])).status).toBeGreaterThanOrEqual(400);
+  });
+
+  it("literówka w piśmie: poprawka w projekcie bez modelu i bez otwierania kroków", async () => {
+    const { send, draft } = await pleading("CHECKPOINT");
+    let body = await send("Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.");
+    for (let turn = 0; turn < 40 && body.processWorkflow?.pendingCheckpoint !== "CP-ATAK"; turn += 1) body = await send(body.processWorkflow?.pendingCheckpoint ? "tak" : "Kontynuuj.");
+    const model = steps.length;
+    const before = await draft();
+    const fixed = await send("Popraw literówkę: zamiast „Pozwny” wpisz „Pozwany”.");
+    expect(steps, brief(fixed)).toHaveLength(model);
+    expect(fixed.processWorkflow).toMatchObject({ pendingCheckpoint: "CP-ATAK" });
+    const after = await draft();
+    expect(after.latest.text).toBe(before.latest.text.replaceAll("Pozwny", "Pozwany"));
+    // A language remark that names no place waits for the next step that writes the letter.
+    await send("Popraw błędy interpunkcyjne.");
+    expect(steps).toHaveLength(model);
+    await send("tak");
+    expect(steps.slice(model)).toEqual(["CP-PODMIOT"]);
+    expect(prompts.at(-1)).toContain("Popraw błędy interpunkcyjne.");
+    expect(prompts.at(-1)).toContain("Pozwany nie zwrócił pożyczki");
+    // A remark about the content still opens the draft's step.
+    await send("Popraw uzasadnienie i dodaj zarzut przedawnienia.");
+    expect(steps.at(-1)).toBe("CP-ATAK");
+  }, 90_000);
+
+  it("przewodnik: kolejność kroków ustala aplikacja", async () => {
+    const send = conversation(null, "przewodnik-prawny-v2");
+    const step = () => /Guide step: (\w+)\./u.exec(prompts.at(-1)!)?.[1];
+    const seen: Array<string | undefined> = [];
+    for (const message of ["Dostałem nakaz zapłaty z sądu i nie wiem, co robić.", "Czy to poważne?", "Odebrałem go 10 grudnia.", "Nie zgadzam się z kwotą.", "Napisz sprzeciw."]) {
+      const body = await send(message);
+      expect(body.workflow?.id).toBe("LEGAL_GUIDE_V1");
+      seen.push(step());
+    }
+    expect(seen).toEqual(["G", "G", "B", "I", "D"]);
+    // Another conversation of the same login starts anew.
+    const other = conversation(null, "przewodnik-prawny-v2");
+    await other("Sąsiad pożyczył ode mnie pieniądze i nie oddaje.");
+    expect(step()).toBe("C");
+    expect(prompts.at(-1)).toContain("PYTANIE 1");
+    await other("Chcę odzyskać pieniądze.");
+    expect(prompts.at(-1)).toContain("PYTANIE 2");
+  }, 60_000);
+
+  it.each([
+    ["analizator-przepisow-v2", "Jakie są przesłanki zwrotu pożyczki z art. 723 Kodeksu cywilnego?", "STATUTE_ANALYSIS_V1"],
+    ["orzeczenia-sadowe-v2", "Znajdź orzecznictwo o wymagalności zwrotu pożyczki.", "CASE_LAW_V1"],
+    ["pisma-proste-v2", "Przygotuj wezwanie do zapłaty 40 000 zł z umowy pożyczki.", "SIMPLE_LETTER_V1"],
+    ["raport-klienta-v1", "Przygotuj raport dla klienta w sprawie pożyczki.", "CLIENT_REPORT_V1"],
+    ["raport-sytuacyjny-v2", "Przygotuj raport sytuacyjny sprawy pożyczki.", "SITUATION_REPORT_V1"]
+  ])("%s: jeden etap, potem pogłębienie w tej samej ścieżce", async (skill, first, workflow) => {
+    const send = conversation(await newCase(), skill);
+    for (const message of [first, "Rozwiń drugi punkt.", "Kontynuuj."]) {
+      const body = await send(message);
+      expect(body.workflow?.id, brief(body)).toBe(workflow);
+      expect(body.status, brief(body)).not.toBe("BLOCKED");
+      expect(prompts.some((prompt) => prompt.includes(`SEMANTIC CONTRACT: ${skill}`))).toBe(true);
+    }
+  }, 60_000);
+});

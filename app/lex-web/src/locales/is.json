@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "bíður ákvörðunar",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Þegar skref er keyrt aftur opnast einnig skrefin sem byggja á því.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "staðhæfingar og yfirheyrslulíkan eru tilbúin. Skrifaðu athugasemdir eða „Kontynuuj”, þá verða spurningarnar samdar.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "athugun fyrir lokaskýrslu sýndi annmarka. Bættu úr þeim eða skrifaðu „Kontynuuj”, þá verður skýrslan gerð sem vinnudrög."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "athugun fyrir lokaskýrslu sýndi annmarka. Bættu úr þeim eða skrifaðu „Kontynuuj”, þá verður skýrslan gerð sem vinnudrög.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "spurningarnar eru tilbúnar. Að beiðni undirbý ég einnig: {steps}. Skrifaðu hvað þú þarft eða „Wystarczy”.",
+ "na życzenie": "að beiðni",
+ "Przygotuj": "Undirbúa",
+ "Przygotuj: {step}": "Undirbúa: {step}"
 }

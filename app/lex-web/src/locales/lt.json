@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "laukia sprendimo",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Žingsnį atlikus iš naujo, vėl atveriami ir juo pagrįsti žingsniai.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "tezės ir apklausos modelis parengti. Parašykite pastabas arba „Kontynuuj”, ir bus parengti klausimai.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "patikra prieš galutinę ataskaitą rado trūkumų. Papildykite arba parašykite „Kontynuuj”, ir ataskaita bus parengta kaip darbinė versija."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "patikra prieš galutinę ataskaitą rado trūkumų. Papildykite arba parašykite „Kontynuuj”, ir ataskaita bus parengta kaip darbinė versija.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "klausimai parengti. Pageidaujant parengsiu ir: {steps}. Parašykite, ko reikia, arba „Wystarczy”.",
+ "na życzenie": "pageidaujant",
+ "Przygotuj": "Parengti",
+ "Przygotuj: {step}": "Parengti: {step}"
 }

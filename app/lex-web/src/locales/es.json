@@ -2960,5 +2960,9 @@
  "czeka na decyzję": "pendiente de decisión",
  "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Al ejecutar de nuevo un paso se reabren también los pasos que se basan en él.",
  "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "las tesis y el modelo de interrogatorio están listos. Escriba sus observaciones o «Kontynuuj» y se prepararán las preguntas.",
- "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "el control previo al informe final detectó carencias. Complételas o escriba «Kontynuuj» y el informe se hará como borrador."
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "el control previo al informe final detectó carencias. Complételas o escriba «Kontynuuj» y el informe se hará como borrador.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "las preguntas están listas. A petición prepararé también: {steps}. Escriba lo que necesita o «Wystarczy».",
+ "na życzenie": "a petición",
+ "Przygotuj": "Preparar",
+ "Przygotuj: {step}": "Preparar: {step}"
 }
