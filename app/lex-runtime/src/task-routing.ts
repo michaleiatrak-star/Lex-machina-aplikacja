@@ -553,6 +553,8 @@ export function contractEditFirst(decision: TaskDecision | null, question: strin
 // pleading pipeline, "Jaka jest podstawa prawna…" -> no skill).
 const YIELDS_TO_LAW_QUESTION: ReadonlySet<string> = new Set(["analiza-sadowa-v6", "analizator-dowodow-v3", "przesluchanie-swiadkow-v2-min90", "pisma-procesowe-v3"]);
 
+const AGREEMENT_POINT = /§\s*\d+[a-z]?(?:\s*(?:ust|pkt|lit)\.\s*[\da-z]+)*\s+(?:\p{L}+\s+){0,2}(?:umow|aneks|regulamin|kontrakt|porozumieni)\p{L}*|(?<![\p{L}])(?:umow|aneks|regulamin|kontrakt|porozumieni)\p{L}*[^.?!]{0,30}?§\s*\d/iu;
+
 export function lawQuestionFirst(
   decision: TaskDecision | null,
   question: string,
@@ -560,6 +562,12 @@ export function lawQuestionFirst(
   known: (skill: string) => boolean
 ): TaskDecision | null {
   if (materials.length) return decision;
+  // "Co oznacza § 7 ust. 2 umowy?": a point of the user's agreement, not of an act.
+  if (AGREEMENT_POINT.test(question) && !/(?<![\p{L}])art\.|kodeks|ustaw|(?<![\p{L}])k\.?\s?c(?![\p{L}])/iu.test(question) && known("analizator-umow-v1")) {
+    return !decision || YIELDS_TO_LAW_QUESTION.has(decision.primary) || CONCEPT_YIELDS.has(decision.primary)
+      ? { source: decision?.source ?? "ROUTER", primary: "analizator-umow-v1", then: null, reason: "pytanie o postanowienie umowy" }
+      : decision;
+  }
   // A request to draft or for questions to a witness keeps its skill.
   if (decision?.primary === "pisma-procesowe-v3" && !asksAbout(question) && /(?<![\p{L}])(?:napisz|przygotuj|sporządź|zredaguj|opracuj)/iu.test(question)) return decision;
   if (decision?.primary === "przesluchanie-swiadkow-v2-min90" && WITNESS_QUESTIONS.test(question) && /(?<![\p{L}])(?:przygotuj|ułóż|napisz)/iu.test(question)) return decision;

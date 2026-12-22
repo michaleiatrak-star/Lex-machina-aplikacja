@@ -1,5 +1,8 @@
+import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
 import { facadeForModel } from "./domain-register.js";
-import { orderedFindingsPrompt } from "./ordered-case-workflow-state.js";
+import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
+import { COURT_ANALYSIS_CHECKPOINTS } from "./court-analysis-state.js";
+import { CHRONOLOGY_CHECKPOINTS } from "./chronology-state.js";
 import { fitInstructions } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
 import { createHash } from "node:crypto";
@@ -592,6 +595,8 @@ export class LexExecutionEngine {
       remarks?: string;
       findings?: Partial<Record<ProcessPleadingCheckpoint, { text: string; stage: ProcessPleadingStage; at: string }>>;
       evidencePrompt?: string;
+      // Evidence files of the case, when the count is known (N/A of CP-1c-skan / macierz / CP-1d by it alone).
+      evidenceFiles?: number;
       // AUTO, stage W1: the next checkpoints done in the same answer, each with its own report.
       ahead?: ProcessPleadingCheckpoint[];
     };
@@ -602,6 +607,7 @@ export class LexExecutionEngine {
       >;
       checkpoint:
         CourtAnalysisCheckpoint;
+    findings?: StepFindings;
     };
     chronologyWorkflowContext?: {
       stage: Exclude<
@@ -611,6 +617,7 @@ export class LexExecutionEngine {
       checkpoint:
         ChronologyCheckpoint;
       temporalGateRequired: boolean;
+    findings?: StepFindings;
     };
     // Resources the session executor already put in the prompt (mandatory path, act
     // modules, executive contract): the engine does not add a second copy.
@@ -634,7 +641,9 @@ export class LexExecutionEngine {
         OrderedCaseWorkflowId;
       checkpoint: string;
       revision: number;
-    findings?: Record<string, { text: string; at: string }>;
+    findings?: StepFindings;
+    // Results of another procedure of the case this step builds on (evidence analysis -> witness).
+    carried?: Array<{ title: string; text: string }>;
     };
     tools?: NormalizedToolSchema[];
     toolSystemPromptAppendix?: string;
@@ -1606,19 +1615,28 @@ export class LexExecutionEngine {
         );
       }
     }
-    // Task 03.4: the earlier steps' findings of the evidence and witness procedures.
-    if (args.orderedCaseWorkflowContext?.findings) {
-      const findings = orderedFindingsPrompt(
-        { workflowId: args.orderedCaseWorkflowContext.workflowId, findings: args.orderedCaseWorkflowContext.findings },
-        args.orderedCaseWorkflowContext.checkpoint,
+    // The earlier steps' findings of the evidence, witness, court-analysis and chronology procedures.
+    const stepFindings = args.orderedCaseWorkflowContext
+      ? { order: ORDERED_CASE_WORKFLOW_SEQUENCES[args.orderedCaseWorkflowContext.workflowId], ...args.orderedCaseWorkflowContext }
+      : args.courtWorkflowContext
+        ? { order: COURT_ANALYSIS_CHECKPOINTS, carried: undefined, ...args.courtWorkflowContext }
+        : args.chronologyWorkflowContext
+          ? { order: CHRONOLOGY_CHECKPOINTS, carried: undefined, ...args.chronologyWorkflowContext }
+          : null;
+    if (stepFindings && (stepFindings.findings || stepFindings.carried?.length)) {
+      const findings = stepFindingsPrompt(
+        stepFindings.order,
+        stepFindings.findings,
+        stepFindings.checkpoint,
         args.model.startsWith("local/")
           ? 6_000
-          : Math.max(40_000, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.25))
+          : Math.max(40_000, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.25)),
+        stepFindings.carried
       );
       if (findings) {
         if (args.model.startsWith("local/")) contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}${findings}`;
         else findingsMessage = `${FINDINGS_MESSAGE_OPEN}\n${findings}\n[/LEX_CASE_FINDINGS]`;
-        emit("gate", "ORDERED_CHECKPOINT_FINDINGS", "OK", `checkpoints=${Object.keys(args.orderedCaseWorkflowContext.findings).join(",")}`);
+        emit("gate", "ORDERED_CHECKPOINT_FINDINGS", "OK", `checkpoints=${Object.keys(stepFindings.findings ?? {}).join(",")}${stepFindings.carried?.length ? `;carried=${stepFindings.carried.length}` : ""}`);
       }
     }
     // MAPA-AKTOW resolved mechanically from the question and the case documents.
@@ -2387,6 +2405,11 @@ export class LexExecutionEngine {
               `Audience: ${args.guideContext.audience}.`,
               `Interaction mode: ${args.guideContext.interactionMode}.`,
               `Guide step: ${args.guideContext.step}.`,
+              // The recorded step stays at FAZA0 (no client moves it): in a conversation the guide began it
+              // anew every turn.
+              ...(args.guideContext.step === "FAZA0" && /(?:^|\n\n)Asystent: /u.test(effectiveQuery)
+                ? ["Trwa rozmowa: krok wynika z jej przebiegu (Kroki A–I skilla). Nie zaczynaj od FAZY 0 i nie pytaj ponownie o to, na co użytkownik już odpowiedział; przejdź do następnego kroku."]
+                : []),
               `Guide revision: ${args.guideContext.revision}.`,
               `Raw-analysis mode: ${args.guideContext.rawAnalysis ? "ON" : "OFF"}.`,
               `Guided diagnostic question index: ${args.guideContext.guidedQuestionIndex}/3.`,
@@ -2592,7 +2615,10 @@ export class LexExecutionEngine {
     let output = response.fullText;
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
       const checkpoint = args.processWorkflowContext.checkpoint;
-      const caseFacts = { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText) };
+      const caseFacts = {
+        witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText),
+        ...(args.processWorkflowContext.evidenceFiles !== undefined ? { evidenceFiles: args.processWorkflowContext.evidenceFiles } : {})
+      };
       const first = evaluateCheckpointOutput(checkpoint, output, caseFacts);
       if (waitsForUser(output) || (checkpoint === "CP-1a" && reductionOffer(output))) {
         emit("gate", "PROCESS_CHECKPOINT_WAITING_FOR_USER", "OK", `checkpoint=${checkpoint}`);
@@ -2690,7 +2716,7 @@ export class LexExecutionEngine {
     if (args.orderedCaseWorkflowContext && !waitsForUser(output)) {
       const { workflowId, checkpoint } = args.orderedCaseWorkflowContext;
       const skill = workflowId === "EVIDENCE_ANALYSIS_V1" ? "analizator-dowodow-v3" : "przesluchanie-swiadkow-v2-min90";
-      const gaps = orderedCheckpointGaps(workflowId, checkpoint, output);
+      const gaps = orderedCheckpointGaps(workflowId, checkpoint, output, args.orderedCaseWorkflowContext.findings);
       if (gaps.length) {
         let remaining = gaps;
         try {

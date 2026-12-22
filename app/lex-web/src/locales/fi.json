@@ -2949,5 +2949,16 @@
  "Zmień podpis": "Vaihda allekirjoitus",
  "Dodaj podpis": "Lisää allekirjoitus",
  "Wybierz podpis graficzny": "Valitse allekirjoituskuva",
- "Usuń podpis": "Poista allekirjoitus"
+ "Usuń podpis": "Poista allekirjoitus",
+ "Kroki pracy: {workflow}, wykonane {done}": "Työvaiheet: {workflow}, tehty {done}",
+ "Kroki pracy": "Työvaiheet",
+ "Wykonaj ponownie: {step}": "Suorita uudelleen: {step}",
+ "Wykonaj ponownie": "Suorita uudelleen",
+ "Wykonaj: {step}": "Suorita: {step}",
+ "Wykonaj": "Suorita",
+ "następny": "seuraava",
+ "czeka na decyzję": "odottaa päätöstä",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Vaiheen suorittaminen uudelleen avaa myös siihen perustuvat vaiheet.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "teesit ja kuulustelumalli ovat valmiit. Kirjoita huomautukset tai ”Kontynuuj”, niin kysymykset laaditaan.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "loppuraporttia edeltävä tarkastus löysi puutteita. Täydennä ne tai kirjoita ”Kontynuuj”, niin raportti laaditaan työversiona."
 }

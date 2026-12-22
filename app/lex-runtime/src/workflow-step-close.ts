@@ -129,6 +129,8 @@ function steps(checkpoint: string | readonly string[]): string {
 }
 
 export const STEP_NOTICES = {
+  gateRefused:
+    "Bramka przed raportem końcowym ma wynik NIE: braki są na liście poniżej. Uzupełnij je i wskaż, który krok wykonać ponownie, albo napisz „Kontynuuj” — raport powstanie wtedy jako wersja robocza z tymi brakami.",
   closedAsDraft: (name: string, checkpoint: string | readonly string[], warnings: readonly string[]): string =>
     `${steps(checkpoint)} („${name}”) ${typeof checkpoint !== "string" && checkpoint.length > 1 ? "zamknięto jako wersje robocze" : "zamknięto jako wersję roboczą"}, z ostrzeżeniem: ${warnings.join("; ")}. Sprawdź wynik poniżej przed jego użyciem; poprawki wskaż w kolejnej wiadomości, a praca przechodzi dalej.`,
   citationsBlocked: (name: string, checkpoint: string | readonly string[]): string =>

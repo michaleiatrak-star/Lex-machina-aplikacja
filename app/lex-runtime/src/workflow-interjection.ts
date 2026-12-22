@@ -5,6 +5,7 @@
 // Now the step gets it as its own element (to take into this and every later step, saying which closed
 // steps it changes), and the case's work register keeps it for the later turns.
 import { continuesPipeline, startsNewMatter } from "./pleading-standard.js";
+import { MAX_WORK_LABEL } from "./case-work.js";
 import { answersStepQuestions } from "./workflow-lane.js";
 
 // PYTANIE: a question between the steps ("Czy pozwany może podnieść zarzut przedawnienia?") is answered,
@@ -18,10 +19,18 @@ export const MAX_INTERJECTION_CHARS = 1_500;
 // The chat's own messages that move a workflow (auto-advance, the pleading panel, data sent in stages).
 const APP_MESSAGE = /^\s*(?:kontynuuj|dokończ\s+analiz\p{L}*|dosyłam|przejdź\s+do\s+(?:etapu|kroku))(?![\p{L}])/iu;
 const INSTRUCTION =
-  /(?<![\p{L}])(?:uwzględni\p{L}*|weź\s+pod\s+uwagę|zwróć\s+uwagę|pamiętaj|dodaj|dołącz|pomiń|nie\s+uwzględniaj|sprawdź|zbadaj|przeanalizuj|oprzyj|skup\s+się|rozszerz|ogranicz|zmień|popraw|usuń|zastosuj|przyjmij|traktuj|pogłęb\p{L}*|rozwiń|rozwi[nń]\p{L}*|doprecyzuj|uszczegółów\p{L}*|wyjaśnij|opisz|oceń|porównaj|wskaż|rozważ|przygotuj|podaj|policz|oblicz|w\s+(?:dalszych|kolejnych|następnych)\s+(?:krokach|etapach))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:uwzględni\p{L}*|weź\s+pod\s+uwagę|zwróć\s+uwagę|pamiętaj|dodaj|dołącz|pomiń|nie\s+uwzględniaj|sprawdź|zbadaj|przeanalizuj|dopisz|wykonaj|powtórz|omów\p{L}*|uściślij|skróć|uprość|streść|znajdź|wyszukaj|poszukaj|przytocz|zacytuj|powołaj|pisz|napisz|używaj|stosuj|więcej\s+(?:szczegół|orzeczn|informacj|przykład|argument)\p{L}*|(?:dokładniej|szerzej|szczegółowiej|krócej|prościej)|oprzyj|skup\s+się|rozszerz|ogranicz|zmień|popraw|usuń|zastosuj|przyjmij|traktuj|pogłęb\p{L}*|rozwiń|rozwi[nń]\p{L}*|doprecyzuj|uszczegółów\p{L}*|wyjaśnij|opisz|oceń|porównaj|wskaż|rozważ|przygotuj|podaj|policz|oblicz|w\s+(?:dalszych|kolejnych|następnych)\s+(?:krokach|etapach))(?![\p{L}])/iu;
+// A request in the first person or put politely ("chciałbym więcej o karze umownej", "czy możesz sprawdzić …?"):
+// a command, not a claim about the facts (probe 2026-12-22: the step was told to treat it as the user's
+// statement). "Chciałbym dodać, że pozwany zapłacił" still gives information.
+const REQUEST =
+  /(?:^|[.!;,]\s*)(?:proszę|prosił\p{L}*bym|chcę|chcemy|chciał\p{L}*bym|potrzebuj\p{L}*|(?:czy\s+)?(?:możesz|może\s+pan\p{L}*|mógłbyś|mogłabyś))(?![\p{L}])(?!\s+(?:dodać|zaznaczyć|wskazać|poinformować|wyjaśnić|sprostować|zauważyć|podkreślić),?\s+(?:że|iż))/iu;
 const QUESTION = /\?\s*$|^\s*(?:czy|jak\p{L}*|kiedy|ile|dlaczego|czemu|kto|komu|gdzie|któr\p{L}+|co)(?![\p{L}])[^.!]*\?/imu;
 const CORRECTION =
-  /(?<![\p{L}])(?:korekta|korygując\p{L}*|poprawka|sprostowanie|prostuję|pomyłk\p{L}*|pomyliłe\p{L}*|błędnie|zmiana\s+fakt\p{L}*|nie\s+\S+(?:\s+\S+)?,\s+(?:lecz|tylko|a)\s|zamiast\s+\S+.*\s+(?:było|jest)|w\s+rzeczywistości|faktycznie\s+(?:było|jest))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:korekta|chodziło\s+o|powinno\s+być|korygując\p{L}*|poprawka|sprostowanie|prostuję|pomyłk\p{L}*|pomyliłe\p{L}*|błędnie|zmiana\s+fakt\p{L}*|nie\s+\S+(?:\s+\S+)?,\s+(?:lecz|tylko|a)\s|zamiast\s+\S+.*\s+(?:było|jest)|w\s+rzeczywistości|faktycznie\s+(?:było|jest))(?![\p{L}])/iu;
+
+// "Jednak umowę zawarto 5 maja, nie 12 marca", "15 000 zł, a nie 1 500 zł": one value in place of another.
+const REPLACED_VALUE = /\d[^.!?\n]*[,–—-]\s*(?:a\s+)?nie\s+(?:\p{L}+\s+){0,3}\d/iu;
 
 const CONTINUE_WITH =
   /^\s*(?:kontynuuj|dalej|ok(?:ej)?|tak|dobrze|zgoda)[\s,.;—–-]+(?:ale|i|oraz|a|przy\s+tym|tylko|z\s+tym,?\s+że)\s+([^]+)$/iu;
@@ -29,8 +38,8 @@ const ACKNOWLEDGEMENT =
   /^(?:ok(?:ej|ay)?|dobrze|super|świetnie|jasne|zgoda|w\s+porządku|dzięki|dziękuję|rozumiem|przyjmuję|akceptuj\p{L}*|zatwierdzam|potwierdzam|dalej|jedziemy|lecimy|idziemy|możemy\s+(?:iść|przejść))(?:[\s,.!]+(?:dalej|kontynuuj|tak|ok|dzięki|proszę))*[\s.!]*$/iu;
 
 function kindOf(text: string): InterjectionKind {
-  if (CORRECTION.test(text)) return "KOREKTA";
-  if (INSTRUCTION.test(text)) return "POLECENIE";
+  if (CORRECTION.test(text) || (REPLACED_VALUE.test(text) && !/\?\s*$/u.test(text))) return "KOREKTA";
+  if (INSTRUCTION.test(text) || REQUEST.test(text)) return "POLECENIE";
   if (QUESTION.test(text)) return "PYTANIE";
   return "INFORMACJA";
 }
@@ -43,6 +52,17 @@ function lastTurnAsked(query: string): boolean {
   const tail = last.trim().slice(-600);
   return tail.includes("[CZEKAM NA ODPOWIEDŹ]") || /\?\s*(?:\*\*)?\s*$/u.test(tail) || /\bnapisz\s+„tak”/u.test(tail);
 }
+
+// The last answer only asked whether to go on ("Czy przejść do Przejścia II?"): a message other than a
+// go-ahead is no answer to it (probe 2026-12-22: "Pogłęb wątek kary umownej" after such a question was
+// dropped as the step's reply and the next step ran without it).
+const GO_ON_ASKED = /(?:kontynuowa\p{L}*|kontynuuj\p{L}*|przej(?:ść|dziemy|dźmy|dę)|(?:iść|idziemy)\s+dalej|rozpocząć|zaczyna\p{L}*|wykonać\s+(?:kolejn|następn)\p{L}*)[^?\n]*\?\s*(?:\*\*)?\s*$|napisz\s+„tak”[^?]*$/iu;
+function onlyGoOnAsked(query: string): boolean {
+  const last = [...query.split(/\n\n(?=Użytkownik: |Asystent: )/u)].reverse().find((part) => part.startsWith("Asystent: "));
+  const tail = last?.trim().slice(-600) ?? "";
+  return !tail.includes("[CZEKAM NA ODPOWIEDŹ]") && GO_ON_ASKED.test(tail) && (tail.match(/\?/gu)?.length ?? 0) <= 1;
+}
+const DEEPEN = /(?<![\p{L}])(?:pogłęb\p{L}*|rozwi[nń]\p{L}*|uszczegółów\p{L}*|doprecyzuj)(?![\p{L}])/iu;
 
 // The chat's step message with the interjection queued during the running step ("Kontynuuj.\n\nWtrącenie: …"):
 // the step's own words stay first, so the workflow and a long letter's part are found as before.
@@ -86,7 +106,10 @@ export function workflowInterjection(latest: string, query: string, checkpoint: 
   if (tail && (INSTRUCTION.test(tail) || QUESTION.test(tail) || CORRECTION.test(tail) || tail.length >= 20)) return { kind: kindOf(tail), text: capped(text), checkpoint };
   // "dobrze", "jedziemy dalej", "dzięki": a plain go-ahead, no interjection.
   if (!text || continuesPipeline(text) || APP_MESSAGE.test(text) || ACKNOWLEDGEMENT.test(text) || startsNewMatter(text)) return null;
-  if (answersStepQuestions(text) || lastTurnAsked(query)) return null;
+  if (answersStepQuestions(text)) return null;
+  // An answer to what the step asked stays the step's reply; the user's own question, a request to deepen,
+  // or anything said to a bare "go on?" is an interjection also then.
+  if (lastTurnAsked(query) && !onlyGoOnAsked(query) && !DEEPEN.test(text) && !/\?\s*$/u.test(text)) return null;
   return {
     kind: kindOf(text),
     text: capped(text),
@@ -130,5 +153,5 @@ export function interjectionBlock(interjection: WorkflowInterjection, workflowNa
 /** Its line in the case's work register (case-work.ts), kept for the later turns. */
 export function interjectionLabel(interjection: WorkflowInterjection, workflowName: string): string {
   const what = { INFORMACJA: "informacja uzupełniająca wtrącona", POLECENIE: "polecenie wtrącone", PYTANIE: "pytanie wtrącone", KOREKTA: "zmiana faktów wtrącona" }[interjection.kind];
-  return `${what} w „${workflowName}”${interjection.checkpoint ? ` przed krokiem ${interjection.checkpoint}` : ""}: ${interjection.text}`.slice(0, 300);
+  return `${what} w „${workflowName}”${interjection.checkpoint ? ` przed krokiem ${interjection.checkpoint}` : ""}: ${interjection.text}`.slice(0, MAX_WORK_LABEL);
 }

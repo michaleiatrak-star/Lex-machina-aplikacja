@@ -1,3 +1,4 @@
+import type { StepFindings } from "./workflow-findings.js";
 import type { WorkflowLane } from "./workflow-lane.js";
 import { enterSourceScope } from "./domain-sources.js";
 import { domainSkillForModel } from "./domain-register.js";
@@ -127,7 +128,7 @@ import {
 } from "./thread-evidence.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
 import { MAX_SUMMARY_CHARS } from "./thread-summary.js";
-import { documentCoverage, type DocumentCoverage } from "./document-coverage.js";
+import { documentCoverage, type DocumentCoverage, pagesToReadFirst, type PageRange } from "./document-coverage.js";
 import { CAUSAL_QUESTION, CAUSAL_RESOURCE, isoDates, supervisedChecks, type SupervisedCheck } from "./supervised-content.js";
 export { CAUSAL_QUESTION } from "./supervised-content.js";
 
@@ -239,7 +240,7 @@ import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrect
 import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
 import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
-import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, matrixRecall, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
+import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
 import { questionGoals, questionTimeline, questionTimelinePrompt } from "./question-goals.js";
 import { buildRegister, registerGaps, registerIds, registerPrompt, registerTable, type RegisterEntry } from "./document-register.js";
 import { confirmedSteps, stFinal, verified, type PleadingEvidence } from "./step-register.js";
@@ -337,7 +338,7 @@ import {
 import { withoutOutputContract } from "./document-output-contract.js";
 import { markdownSection } from "./checkpoint-skill-sections.js";
 import { MINIMUM_PAY_TITLE, minimumPayFrom, settleStatutoryCheck, statutoryCatalogue, type MinimumPay } from "./contract-statutory.js";
-import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, contractFlags, contractGraph, contractGraphPrompt, contractRegime, subjectProvisions, type FlagBasis } from "./contract-graph.js";
+import { CONTRACT_TYPE_LABELS, SUBJECT_LABELS, SUBJECT_MODULES, articleUnit, contractFlags, contractGraph, contractGraphPrompt, contractRegime, subjectProvisions, type ContractGraph, type FlagBasis } from "./contract-graph.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
 import { registryConsistencyText, registryFactsText } from "./privacy/registry-enrichment.js";
 import { peselCheckText } from "./privacy/pesel-check.js";
@@ -444,6 +445,8 @@ export type SessionExecutionRequest = {
     list(): Promise<Array<{ documentId: string; label: string; text: string }>>;
     write(document: { documentId: string; label: string; text: string }): Promise<void>;
   };
+  // Pages an analysis of the case under way has not read yet (the work register): sent first in its next step.
+  unreadPages?: Record<string, PageRange[]>;
   // The user's choice in the case card (Claude through the account): default medium.
   effort?: "low" | "medium" | "high";
   query: string;
@@ -548,6 +551,7 @@ export type SessionExecutionRequest = {
     saveEvidence?: (inventory: EvidenceInventory) => Promise<void>;
     // The inventory's view for this step, written by the executor (aliases of this turn).
     evidencePrompt?: string;
+    evidenceFiles?: number;
     // AUTO, stage W1: the next checkpoints done in the same answer, each with its own report.
     ahead?: ProcessPleadingCheckpoint[];
   };
@@ -558,6 +562,7 @@ export type SessionExecutionRequest = {
     >;
     checkpoint:
       CourtAnalysisCheckpoint;
+    findings?: StepFindings;
   };
   chronologyWorkflowContext?: {
     stage: Exclude<
@@ -567,6 +572,7 @@ export type SessionExecutionRequest = {
     checkpoint:
       ChronologyCheckpoint;
     temporalGateRequired: boolean;
+    findings?: StepFindings;
   };
   contractWorkflowContext?: {
     mode: ContractWorkflowMode;
@@ -583,7 +589,9 @@ export type SessionExecutionRequest = {
       OrderedCaseWorkflowId;
     checkpoint: string;
     revision: number;
-    findings?: Record<string, { text: string; at: string }>;
+    findings?: StepFindings;
+    // Results of another procedure of the case this step builds on (evidence analysis -> witness).
+    carried?: Array<{ title: string; text: string }>;
   };
 };
 
@@ -1364,6 +1372,8 @@ export type SessionExecutionResponse = {
   gateITurn?: GateITurnState;
   context?: ContextBudgetReport;
   courtWorkflow?: {
+    // The step closed on something the user decides (a refused gate before the report): the chain stops.
+    awaitsDecision?: boolean;
     caseId: string;
     revision: number;
     stage:
@@ -1394,6 +1404,8 @@ export type SessionExecutionResponse = {
       ContractCheckpoint[];
   };
   orderedCaseWorkflow?: {
+    // CHECKPOINT-W2: the questions come after the user's remarks to the theses and the model.
+    awaitsDecision?: boolean;
     workflowId:
       OrderedCaseWorkflowId;
     caseId: string;
@@ -1515,6 +1527,24 @@ export function namespaceChunkTokens(text: string, prefix: string): string {
     /\[PII:([A-Z_]+):(\d{4})\]/g,
     (_token, kind, sequence) => `[LMPII:${prefix}:${kind}:${sequence}]`
   );
+}
+
+// A question about an agreement's points, for which the kept graph of its provisions is worth its size.
+const CONTRACT_POINT_QUESTION = /(?<![\p{L}])(?:umow\p{L}*|klauzul\p{L}*|postanowie\p{L}*|aneks\p{L}*)(?![\p{L}])|§\s*\d/iu;
+
+/** Every chunk of the document in full: a graph read from a part must not replace the whole one's. */
+function wholeDocument(attachment: SessionDocumentAttachment): boolean {
+  if (attachment.chunks.some((chunk) => chunk.representation === "EXTRACTIVE_DIGEST")) return false;
+  const indices = attachment.chunks.map((chunk) => chunk.index).sort((a, b) => a - b);
+  if (indices.some((index, at) => at > 0 && index > indices[at - 1]! + 1)) return false;
+  if (!attachment.totalPages || !attachment.chunks.length) return true;
+  return Math.min(...attachment.chunks.map((chunk) => chunk.pageStart)) <= 1 && Math.max(...attachment.chunks.map((chunk) => chunk.pageEnd)) >= attachment.totalPages;
+}
+
+function storedContractGraph(value: unknown): ContractGraph | null {
+  const item = value as (Partial<ContractGraph> & { kind?: unknown; contractKind?: ContractGraph["kind"] }) | null | undefined;
+  if (!item || (item.kind as unknown) !== "CONTRACT_GRAPH" || !Array.isArray(item.nodes) || !Array.isArray(item.edges) || !Array.isArray(item.parties) || !item.nodes.length) return null;
+  return { parties: item.parties, nodes: item.nodes, edges: item.edges, year: item.year ?? null, ...(item.contractKind ? { kind: item.contractKind } : {}) };
 }
 
 export function namespaceDocumentAttachmentTokens(
@@ -2467,6 +2497,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     let protectedQuery:
       string;
     let protectedProcessContext = request.processWorkflowContext;
+    let protectedOrderedContext = request.orderedCaseWorkflowContext;
+    let protectedCourtContext = request.courtWorkflowContext;
+    let protectedChronologyContext = request.chronologyWorkflowContext;
     let protectedAuxiliaryText:
       string | undefined;
     // A trivial command ("ok", "dzięki") is a fixed word of a closed list: it holds no
@@ -2610,6 +2643,17 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...(context.remarks ? { remarks: (await chatPseudonymizer.pseudonymize(context.remarks)).text } : {})
           };
         }
+        // The same for the closed steps' findings of the other case workflows: the stored answers carry the
+        // restored names and identifiers (a PESEL left in clear in the next step's request, probe 2026-12-22).
+        const protectText = async (text: string) => finalLeakCheck((await chatPseudonymizer.pseudonymize(text)).text, chatPrivacyVault).text;
+        const protectFindings = async (findings: StepFindings): Promise<StepFindings> =>
+          Object.fromEntries(await Promise.all(Object.entries(findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding, text: await protectText(finding.text) }] as const)));
+        if (protectedOrderedContext?.findings) protectedOrderedContext = { ...protectedOrderedContext, findings: await protectFindings(protectedOrderedContext.findings) };
+        if (protectedOrderedContext?.carried) {
+          protectedOrderedContext = { ...protectedOrderedContext, carried: await Promise.all(protectedOrderedContext.carried.map(async (item) => ({ ...item, text: await protectText(item.text) }))) };
+        }
+        if (protectedCourtContext?.findings) protectedCourtContext = { ...protectedCourtContext, findings: await protectFindings(protectedCourtContext.findings) };
+        if (protectedChronologyContext?.findings) protectedChronologyContext = { ...protectedChronologyContext, findings: await protectFindings(protectedChronologyContext.findings) };
         audit.record(
           "gate",
           "G39I_CHAT_PRIVACY",
@@ -2841,12 +2885,14 @@ export class SafeSessionExecutor implements SessionExecutor {
           focusQuestion
         )
       : "";
+    const priorityPages = pagesToReadFirst(focusQuestion, request.documentAttachments ?? [], new Map(Object.entries(request.unreadPages ?? {})));
     const contextSelection =
       orchestrateDocumentContext({
         attachments:
           request.documentAttachments ?? [],
         query: request.query,
         ...(contextFocus ? { focus: contextFocus } : {}),
+        priorityPages,
         ...(request.modelContextTokens
           ? {
               modelContextTokens:
@@ -3187,7 +3233,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Long documents: what of them the model got, by pages, and how it reads the rest.
     const coverage = documentCoveragePrompt(request.documentAttachments ?? [], contextSelection.attachments, {
       local: request.model.startsWith("local/"),
-      readTool: caseFileTools ? CASE_FILE_READ_TOOL : null
+      readTool: caseFileTools ? CASE_FILE_READ_TOOL : null,
+      priorityPages
     });
     const coverageAt = coverage ? pathSections.push(coverage) - 1 : -1;
     // The legal system chosen in Settings (jurisdiction.ts): another country's law only, Polish law off.
@@ -3247,7 +3294,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         const covered = documentCoveragePrompt(request.documentAttachments ?? [], contextSelection.attachments, {
           local,
           readTool: caseFileTools ? CASE_FILE_READ_TOOL : null,
-          inventoryDocuments: read
+          inventoryDocuments: read,
+          priorityPages
         });
         if (covered) pathSections[coverageAt] = covered;
       }
@@ -3919,8 +3967,12 @@ export class SafeSessionExecutor implements SessionExecutor {
           const graph = attachment ? contractGraph(attachment.chunks.map((chunk) => chunk.text).join("\n")) : null;
           if (!graph) continue;
           audit.record("gate", "CONTRACT_GRAPH", "OK", { documentId: document.documentId, nodes: graph.nodes.length, edges: graph.edges.length });
-          await this.keepContractGraph(request.caseMatrixStore, document.documentId, document.label, graph);
-          pathSections.push(contractGraphPrompt(graph).replace("# GRAF RELACJI POSTANOWIEŃ", `# GRAF RELACJI POSTANOWIEŃ: ${document.documentId}`));
+          const whole = wholeDocument(attachment!);
+          const kept = whole ? null : storedContractGraph(await request.caseMatrixStore?.read(`contract:${document.documentId}`).catch(() => null));
+          // Only a part of the agreement fits this turn: the graph of the whole one stays, in the case file and here.
+          const fuller = kept && kept.nodes.length > graph.nodes.length ? kept : graph;
+          if (fuller === graph) await this.keepContractGraph(request.caseMatrixStore, document.documentId, document.label, graph);
+          pathSections.push(contractGraphPrompt(fuller).replace("# GRAF RELACJI POSTANOWIEŃ", `# GRAF RELACJI POSTANOWIEŃ: ${document.documentId}`));
         }
       }
       const roles = replyRolesPrompt(request.query, recognisedDocuments);
@@ -4011,7 +4063,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         }
         const inContext = new Set(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => `${attachment.documentId}:${chunk.index}`)));
         const recall = stored.length
-          ? matrixRecall(stored, latestUserTurn(protectedQuery), {
+          ? matrixRecall(stored, recallQuestion(protectedQuery), {
+              continuing: isStepMessage(latestUserTurn(protectedQuery)),
               inContext: (passage) => inContext.has(`${passage.documentId}:${passage.chunkIndex}`),
               readTool: caseFileTools ? CASE_FILE_READ_TOOL : null
             })
@@ -4023,6 +4076,29 @@ export class SafeSessionExecutor implements SessionExecutor {
         }
       } catch (error) {
         audit.record("gate", "MATRIX_RECALL", "DEGRADED", { detail: error instanceof Error ? error.message.slice(0, 120) : "błąd" });
+      }
+    }
+    // The agreement is not in this turn's context (a later step, a trimmed conversation): the kept graph of
+    // its provisions comes back, so the step works on the same relations; each point is read again before use.
+    if (legalTurn && request.caseMatrixStore?.list && !request.model.startsWith("local/") && !pathSections.some((section) => section.startsWith("# GRAF RELACJI POSTANOWIEŃ")) &&
+        (request.contractWorkflowContext || CONTRACT_POINT_QUESTION.test(recallQuestion(protectedQuery)))) {
+      try {
+        const latest = (await request.caseMatrixStore.list())
+          .filter((item) => item.key.startsWith("contract:"))
+          .sort((a, b) => b.at.localeCompare(a.at))[0];
+        const graph = storedContractGraph(latest?.value);
+        const pastedNow = classifyDocument({ text: protectedQuery, images: 0 }).category === "UMOWA";
+        if (graph && !pastedNow) {
+          const value = latest!.value as { documentId?: string; label?: string };
+          audit.record("gate", "CONTRACT_GRAPH", "OK", { documentId: value.documentId ?? "case", nodes: graph.nodes.length, edges: graph.edges.length, detail: "from-case-file" });
+          pathSections.push(
+            contractGraphPrompt(graph).replace("# GRAF RELACJI POSTANOWIEŃ", `# GRAF RELACJI POSTANOWIEŃ Z AKT SPRAWY: ${value.documentId ?? value.label ?? "umowa"}`) +
+              `\n\nUmowy nie ma w kontekście tej tury: to mapa zapisana wcześniej w aktach.${caseFileTools ? ` Zanim ocenisz albo zmienisz postanowienie, odczytaj jego brzmienie narzędziem ${CASE_FILE_READ_TOOL}.` : " Brzmienia postanowień nie cytuj z pamięci."}`
+          );
+          step("PREPARE", `graf postanowień umowy z akt sprawy: ${graph.nodes.length} punktów`);
+        }
+      } catch (error) {
+        audit.record("gate", "CONTRACT_GRAPH", "DEGRADED", { detail: error instanceof Error ? error.message.slice(0, 120) : "błąd" });
       }
     }
     // A contract pasted into the message, not attached: the same graph of its provisions as
@@ -5054,16 +5130,16 @@ export class SafeSessionExecutor implements SessionExecutor {
               protectedProcessContext
           }
         : {}),
-      ...(request.courtWorkflowContext
+      ...(protectedCourtContext
         ? {
             courtWorkflowContext:
-              request.courtWorkflowContext
+              protectedCourtContext
           }
         : {}),
-      ...(request.chronologyWorkflowContext
+      ...(protectedChronologyContext
         ? {
             chronologyWorkflowContext:
-              request.chronologyWorkflowContext
+              protectedChronologyContext
           }
         : {}),
       resourcesInContext: [...contextResources],
@@ -5074,10 +5150,10 @@ export class SafeSessionExecutor implements SessionExecutor {
               request.contractWorkflowContext
           }
         : {}),
-      ...(request.orderedCaseWorkflowContext
+      ...(protectedOrderedContext
         ? {
             orderedCaseWorkflowContext:
-              request.orderedCaseWorkflowContext
+              protectedOrderedContext
           }
         : {}),
       tools: toolSchemas,

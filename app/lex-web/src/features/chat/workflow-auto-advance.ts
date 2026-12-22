@@ -46,8 +46,36 @@ const STEP_LABELS: Record<string, string> = {
   EVENT_EXTRACTION_COMPLETE: "Ekstrakcja zdarzeń",
   TEMPORAL_GATE_COMPLETE: "Bramka czasowa (OŚ-GATE)",
   CONTRADICTION_INDEX_COMPLETE: "Indeks sprzeczności",
-  CHRONOLOGY_REPORT_COMPLETE: "Raport chronologiczny"
+  CHRONOLOGY_REPORT_COMPLETE: "Raport chronologiczny",
+  "AD-KROK0-BLOKADA": "Kontrola wstępna",
+  "AD-KROK0a-MODE": "Wybór trybu analizy",
+  "AD-KROK0b-SDVER": "Skan kompletności plików",
+  "AD-KROK0c-STINIT": "Rejestr kroków",
+  "AD-KROK1-INTAKE": "Zebranie informacji",
+  "AD-KROK2-ROUTER": "Wybór modułów oceny",
+  "AD-BLOKG-STRONY": "Rejestr stron i świadków",
+  "AD-BLOKJ-LAPSUSY": "Lapsusy autorskie",
+  "AD-BLOKH-DIS": "Kwestie sporne",
+  "AD-KROK3-WYKONANIE": "Ocena dowodów",
+  "AD-KROK4-DASHBOARD": "Podsumowanie",
+  "PRE-W1a-SD-VER": "Skan kompletności akt",
+  "PRE-W1a.4-RZ-SHOW": "Lista załączników",
+  "KROK-PRE-W1-INTELLIGENCE": "Rozpoznanie akt",
+  "KROK-0-KONTEKST": "Kontekst procesowy",
+  "W1-INTAKE": "Charakterystyka świadka",
+  "W1-SUPPLEMENT": "Uzupełnienie profilu świadka",
+  "W2-THESES-AND-MODEL": "Tezy i model przesłuchania",
+  "CHECKPOINT-W2": "Zatwierdzenie tez",
+  "W3-QUESTIONS": "Pytania",
+  "W4-REHEARSAL": "Próba przesłuchania",
+  "W5-BINDER": "Segregator na rozprawę",
+  "W6-LIVE-DIRECT": "Wsparcie na sali"
 };
+
+/** A step's name without its code. */
+export function stepName(checkpoint: string): string {
+  return STEP_LABELS[checkpoint] ?? (/^CP-/u.test(checkpoint) ? checkpointLabel(checkpoint) : checkpoint);
+}
 
 export function stepLabel(checkpoint: string): string {
   const label = STEP_LABELS[checkpoint];
@@ -161,6 +189,9 @@ export function autoAdvanceDecision(
     return { advance: false, reason: "WAITING_FOR_USER" };
   }
   if (!progress.next) return { advance: false, reason: "COMPLETE" };
+  // A refused gate before the report, the theses of the witness procedure (CHECKPOINT-W2): the user decides
+  // first, also when the answer lacks the waiting marker.
+  if (result.courtWorkflow?.awaitsDecision || result.orderedCaseWorkflow?.awaitsDecision) return { advance: false, reason: "WAITING_FOR_USER" };
   // STOP 2 (W2 closed): the draft's file is made from this turn, the chain goes on to W3.
   if (progress.serverBatch && result.processAuto?.stopped !== "LIMIT_REACHED" && result.processAuto?.stopped !== "STAGE_STOP") return { advance: false, reason: "BLOCKED" };
   if (closedBefore !== null ? progress.closed <= closedBefore : progress.closed === 0) return { advance: false, reason: "NO_PROGRESS" };
@@ -196,6 +227,8 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
       if (decisionStep) {
         return `${progress.workflow}: ${t("potrzebna Twoja decyzja — {step}. Przeczytaj propozycję powyżej, potem kliknij „Zatwierdzam, przygotuj pismo” albo napisz, co zmienić.", { step: name(decisionStep.checkpoint) })}${toFile}`;
       }
+      if (result.orderedCaseWorkflow?.awaitsDecision) return `${progress.workflow}: ${t("tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.")}`;
+      if (result.courtWorkflow?.awaitsDecision) return `${progress.workflow}: ${t("kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.")}`;
       return `${progress.workflow}: ${t("krok czeka na Twoją odpowiedź. Odpowiedz na pytania powyżej albo napisz „Kontynuuj”, aby iść dalej na założeniach roboczych.")}${progress.next ? ` ${t("Następny krok po odpowiedzi: {step}.", { step: name(progress.next) })}` : ""}`;
     case "COMPLETE":
       return `${progress.workflow}: wszystkie kroki zakończone (${progress.closed}).`;

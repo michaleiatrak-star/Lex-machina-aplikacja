@@ -82,7 +82,7 @@ const DRAFT_VERB =
 const NEAR = "(?:[^.?!]{0,70}?)";
 // router v3 [3] PISMO ZŁOŻONE: a pleading to a court (or KIO).
 const PLEADING_NOUN =
-  "(?:pozew|pozwu|pozwem|apelacj\\w*|zazaleni\\w*|skarg\\w* kasacyjn\\w*|kasacj\\w*|skarg\\w*(?: [^.?!]{0,40}?)? do (?:wojewodzkiego sadu|sadu administracyjnego|wsa|nsa|sadu)|odpowiedz\\w* na pozew|(?:odpowiedz|stanowisk|wyjasnieni|ustosunkowani)\\w*(?: [^.?!]{0,30}?)? do sadu|odpowiedz\\w* na (?:zarzadzeni|zobowiazani|postanowieni)\\w* sadu|odwolani\\w* od (?:wypowiedzeni\\w*|decyzji|wyroku|orzeczeni\\w*)|odwolani\\w*(?: [^.?!]{0,30}?)? do (?:sadu|kio|krajowej izby)|skarg\\w* konstytucyjn\\w*|sprzeciw\\w* od wyroku zaocznego|wniosek o (?:zabezpieczenie|stwierdzenie nabycia|podzial majatku|ustalenie)|pism\\w* procesow\\w*|skarg\\w* na przewleklosc\\w*|protest\\w* wyborcz\\w*|odwolani\\w*(?: [^.?!]{0,30}?)? do (?:samorzadowego kolegium|sko|dyrektora|organu|ministra|prezesa)|wnios\\w* do sadu (?!o (?:przywrocenie|nadanie klauzuli|klauzul|wglad|uzasadnienie|doreczenie|sporzadzenie uzasadnienia)))";
+  "(?:pozew|pozwu|pozwem|apelacj\\w*|zazaleni\\w*|skarg\\w* kasacyjn\\w*|kasacj\\w*|skarg\\w*(?: [^.?!]{0,40}?)? do (?:wojewodzkiego sadu|sadu administracyjnego|wsa|nsa|sadu)|odpowiedz\\w* na pozew|(?:odpowiedz|stanowisk|wyjasnieni|ustosunkowani)\\w*(?: [^.?!]{0,30}?)? do sadu|odpowiedz\\w* na (?:zarzadzeni|zobowiazani|postanowieni)\\w* sadu|odwolani\\w* od (?:wypowiedzeni\\w*|decyzji|wyroku|orzeczeni\\w*)|odwolani\\w*(?: [^.?!]{0,30}?)? do (?:sadu|kio|krajowej izby)|skarg\\w* konstytucyjn\\w*|sprzeciw\\w* od wyroku zaocznego|wniosek o (?:zabezpieczenie|stwierdzenie nabycia|podzial majatku|ustalenie)|pism\\w* (?:procesow|przygotowawcz)\\w*|skarg\\w* na przewleklosc\\w*|protest\\w* wyborcz\\w*|odwolani\\w*(?: [^.?!]{0,30}?)? do (?:samorzadowego kolegium|sko|dyrektora|organu|ministra|prezesa)|wnios\\w* do sadu (?!o (?:przywrocenie|nadanie klauzuli|klauzul|wglad|uzasadnienie|doreczenie|sporzadzenie uzasadnienia)))";
 // router v3 [4] PISMO PROSTE and the pisma-proste-v2 catalogue: one letter, one thread.
 const SIMPLE_NOUN =
   "(?:pism\\w*|wnios\\w*|wezwani\\w*|reklamacj\\w*|zawiadomieni\\w*|ponagleni\\w*|petycj\\w*|wypowiedzeni\\w*|oswiadczeni\\w*|sprzeciw\\w*|zgloszeni\\w*|skarg\\w*|odwolani\\w*|zarzut\\w*|zadani\\w*|podani\\w*|odpowiedz\\w*|zazaleni\\w* na (?:czynnosc|postanowienie komornika))";
@@ -96,7 +96,7 @@ const INTENTS: Intent[] = [
     primary: "przesluchanie-swiadkow-v2-min90",
     reason: "pytania do świadka lub biegłego (router [8])",
     pattern:
-      /(?<![a-z])(?:pyta\w*(?: [^.?!]{0,40}?)? (?:do|dla) (?:swiad\w*|bieglego|biegl\w*|tych |tego |tej |niego|niej|nich|sasiad\w*|kolegi|policjant\w*|funkcjonariusz\w*|pana |pani )|pyta\w*,? (?:ktore|jakie) (?:powinien\w*|powinnam|mam|moge|musze) (?:mu|jej|im)|(?:do|na|przed) przesluchani\w*|(?:przygotuj|przygotowa\w*|zaplanuj|rozpisz|poprowadz)\w*(?: [a-z]+){0,2} przesluchani\w*|przesluchac (?:swiadk|bieglego)|(?:przygotuj|przygotowa\w*|uloz|ulozy\w*|napisz|sporzadz)\w*(?: [^.?!]{0,20}?)? pyta\w* (?:do |dla |glown|kontroln|otwart|krzyzow|zadawan|ktore (?:pokaz|wykaz|ujawni|podwaz)))/u
+      /(?<![a-z])(?:pyta\w*(?: [^.?!]{0,40}?)? (?:do|dla) (?:swiad\w*|bieglego|biegl\w*|tych |tego |tej |niego|niej|nich|sasiad\w*|kolegi|policjant\w*|funkcjonariusz\w*|pana |pani )|pyta\w*,? (?:ktore|jakie) (?:powinien\w*|powinnam|mam|moge|musze) (?:mu|jej|im)|(?:do|na|przed) przesluchani\w*|kontrprzesluch\w*|(?:przygotuj|przygotowa\w*|zaplanuj|rozpisz|poprowadz)\w*(?: [a-z]+){0,2} przesluchani\w*|przesluchac (?:swiadk|bieglego)|(?:przygotuj|przygotowa\w*|uloz|ulozy\w*|napisz|sporzadz)\w*(?: [^.?!]{0,20}?)? pyta\w* (?:do |dla |glown|kontroln|otwart|krzyzow|zadawan|ktore (?:pokaz|wykaz|ujawni|podwaz)))/u
   },
   {
     primary: "chronologia-sprawy-v1",
@@ -113,7 +113,7 @@ const INTENTS: Intent[] = [
     primary: "analizator-umow-v1",
     reason: "projekt, redakcja lub ocena poprawności umowy, regulaminu, procedury, dokumentu korporacyjnego (router [1])",
     pattern:
-      /(?<![a-z])(?:(?:napisz|przygotuj|sporzadz|zredaguj|przeredaguj|popraw(?!n)|skoryguj|napraw|dostosuj|wygeneruj|potrzebuj|przejrz|sprawdz|ocen|przeanalizuj|zweryfikuj)\w*(?: (?:mi|nam|prosze|projekt\w*|wzor\w*|now\w*|nasz\w*|wewnetrzn\w*|kompletn\w*|ten|ta|te|tego|tej|przeglad|tych|bledy w|zapisy|zapisow|poprawnosc|zgodnosc)){0,3} (?:umow|polityk|procedur|regulamin|kodeks\w* etyki|aneks|uchwal\w* (?:zgromadzenia|wspolnik|zarzadu|rady nadzorczej|walnego|akcjonariusz)|statut|protokol\w* (?:z posiedzenia|zgromadzenia|zarzadu|walnego)|klauzul\w* informacyjn)\w*|czy (?:ta |ten |to |te |moja |moj |nasza |nasz )?(?:umowa|aneks|regulamin|porozumienie|klauzula|zapis\w*|statut|polityka)(?: [^.?!]{0,30}?)? (?:jest |sa |bedzie )?(?:zgodn|wazn|poprawn|skuteczn|legaln|abuzywn|niedozwolon)\w*|(?:umow|polityk|procedur|regulamin)\w*[^?!]{0,120}?(?:napisz|przygotuj|sporzadz|zredaguj)\w*(?: mi| nam| prosze)? (?:ja|je|go)(?![a-z]))/u
+      /(?<![a-z])(?:(?:zrob|napisz|przygotuj|sporzadz|zredaguj|przeredaguj|popraw(?!n)|skoryguj|napraw|dostosuj|wygeneruj|potrzebuj|chce|przejrz|sprawdz|ocen|przeanalizuj|zweryfikuj)\w*(?: (?:mi|nam|prosze|projekt\w*|wzor\w*|now\w*|nasz\w*|wewnetrzn\w*|kompletn\w*|ten|ta|te|tego|tej|przeglad|tych|bledy w|zapisy|zapisow|poprawnosc|zgodnosc)){0,3} (?:umow|polityk|procedur|regulamin|kodeks\w* etyki|aneks|uchwal\w* (?:zgromadzenia|wspolnik|zarzadu|rady nadzorczej|walnego|akcjonariusz)|statut|protokol\w* (?:z posiedzenia|zgromadzenia|zarzadu|walnego)|klauzul\w* informacyjn)\w*|(?:wzor|projekt)\w* (?:umow|aneks|regulamin|ugod)\w*|(?:napisz|przygotuj|sporzadz|zrob|potrzebuj|chce)\w*(?: [a-z]+){0,2} (?:nda|list\w* intencyjn\w*|umow\w* o poufnosci)(?![a-z])|czy (?:ta |ten |to |te |moja |moj |nasza |nasz )?(?:umowa|aneks|regulamin|porozumienie|klauzula|zapis\w*|statut|polityka)(?: [^.?!]{0,30}?)? (?:jest |sa |bedzie )?(?:zgodn|wazn|poprawn|skuteczn|legaln|abuzywn|niedozwolon)\w*|(?:umow|polityk|procedur|regulamin)\w*[^?!]{0,120}?(?:napisz|przygotuj|sporzadz|zredaguj)\w*(?: mi| nam| prosze)? (?:ja|je|go)(?![a-z]))/u
   },
   // A report the user names ("raport dla klienta o szansach") is that output, whatever it covers
   // (live test 2026-11-27: "ocena szans" sent it to the court analysis).
@@ -126,7 +126,7 @@ const INTENTS: Intent[] = [
   {
     primary: "raport-sytuacyjny-v2",
     reason: "raport sytuacyjny (ACTIVATION-MATRIX)",
-    pattern: /(?<![a-z])(?:raport\w* sytuacyjn\w*|(?:raport|podsumowani|informacj|zestawieni)\w*(?: [^.?!]{0,40}?)? dla (?:zarzadu|rady nadzorczej|komitetu|wspolnikow|walnego))/u
+    pattern: /(?<![a-z])(?:raport\w* sytuacyjn\w*|podsumuj\w*(?: (?:mi|nam|prosze|cala|te|nasza|moja|dotychczasowa|stan)){0,3} spraw\w*|podsumowani\w* (?:(?:calej|tej|naszej|mojej) )?sprawy|co (?:juz )?(?:wiemy|ustalilismy)(?: (?:w (?:tej )?sprawie|do tej pory|dotychczas|juz)){0,2}\s*(?:\?|\.|$)|status sprawy|(?:raport|podsumowani|informacj|zestawieni)\w*(?: [^.?!]{0,40}?)? dla (?:zarzadu|rady nadzorczej|komitetu|wspolnikow|walnego))/u
   },
   {
     primary: "analiza-sadowa-v6",

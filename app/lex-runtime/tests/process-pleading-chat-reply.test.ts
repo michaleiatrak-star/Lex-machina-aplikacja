@@ -6,10 +6,10 @@ const CASE = `case_${"a".repeat(32)}`;
 
 describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skillem)", () => {
   it("rozpoznaje akceptację, „daj mi dokument” i odpowiedzi zmieniające wynik", () => {
-    for (const text of ["a", "a)", "tak", "Tak, akceptuję", "ok", "zatwierdzam", "a — wczytaj checklistę i rozpocznij", "a) Tak, akceptuję — wczytaj checklistę i rozpocznij", "a) Akceptuję pismo jako DRAFT (bez tych kroków)"]) expect(pleadingChatReply(text), text).toBe("ACCEPT");
+    for (const text of ["a", "a)", "tak", "Tak, akceptuję", "ok", "zatwierdzam", "a — wczytaj checklistę i rozpocznij", "a) Tak, akceptuję — wczytaj checklistę i rozpocznij", "a) Akceptuję pismo jako DRAFT (bez tych kroków)", "kontynuuj", "dalej", "zamknij i rób dalej"]) expect(pleadingChatReply(text), text).toBe("ACCEPT");
     for (const text of ["ok trzymaj to i daj mi dokument", "daj mi gotowy plik", "przygotuj od razu pismo", "wygeneruj teraz plik", "dokończ bez zatrzymywania", "resztę etapów automatycznie"]) expect(pleadingChatReply(text), text).toBe("FINISH");
     for (const text of ["popraw ścieżkę B", "porzuć ścieżkę D", "tak, ale dodaj zarzut przedawnienia", "modyfikuj: bez wątku D", "Modyfikuj: porzuć ścieżkę E", "Uwagi: brak zarzutu przedawnienia"]) expect(pleadingChatReply(text), text).toBe("REVISE");
-    for (const text of ["nie", "Jaki jest termin na zażalenie?", "czy dodać zarzut przedawnienia?", "zatrzymaj", "Przygotuj pismo procesowe w tej sprawie.", "kontynuuj", "dalej"]) expect(pleadingChatReply(text), text).toBeNull();
+    for (const text of ["nie", "Jaki jest termin na zażalenie?", "czy dodać zarzut przedawnienia?", "zatrzymaj", "Przygotuj pismo procesowe w tej sprawie.", "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem."]) expect(pleadingChatReply(text), text).toBeNull();
   });
 
   it("długa opcja a) z przycisku to akceptacja, także gdy wymienia, czego użytkownik nie podał", () => {
@@ -154,7 +154,7 @@ describe("deepening and a change of facts at a pending step", () => {
     const state = markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
     const facts = "Pozwany zapłacił 3 000 zł 1 lipca 2025 r.";
     expect(applyPleadingChatReply(state, facts, undefined, "", true).revision).toEqual({ checkpoint: "CP-1a", remarks: facts });
-    for (const text of ["kontynuuj", "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.", "Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?"]) {
+    for (const text of ["Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.", "Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?"]) {
       expect(applyPleadingChatReply(state, text, undefined, "", true).revision, text).toBeUndefined();
     }
   });

@@ -3240,6 +3240,40 @@ mark.restored {
 }
 
 
+.chat-workflow-steps {
+  margin-top: 6px;
+}
+
+.chat-workflow-steps ol {
+  display: grid;
+  gap: var(--lx-space-1-5);
+  margin: var(--lx-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-workflow-steps li {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--lx-space-2);
+  overflow-wrap: anywhere;
+}
+
+.chat-workflow-step-state {
+  color: var(--lm-t10);
+}
+
+@media (max-width: 640px) {
+  .chat-workflow-steps li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .chat-workflow-step-state {
+    grid-column: 1 / -1;
+  }
+}
+
 .chat-coverage-line {
   display: block;
   margin-top: 6px;

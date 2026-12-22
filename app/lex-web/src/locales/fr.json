@@ -2949,5 +2949,16 @@
  "Zmień podpis": "Changer la signature",
  "Dodaj podpis": "Ajouter une signature",
  "Wybierz podpis graficzny": "Choisir une image de signature",
- "Usuń podpis": "Supprimer la signature"
+ "Usuń podpis": "Supprimer la signature",
+ "Kroki pracy: {workflow}, wykonane {done}": "Étapes du travail : {workflow}, {done} effectuées",
+ "Kroki pracy": "Étapes du travail",
+ "Wykonaj ponownie: {step}": "Exécuter à nouveau : {step}",
+ "Wykonaj ponownie": "Exécuter à nouveau",
+ "Wykonaj: {step}": "Exécuter : {step}",
+ "Wykonaj": "Exécuter",
+ "następny": "suivante",
+ "czeka na decyzję": "en attente de décision",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Exécuter à nouveau une étape rouvre aussi les étapes qui s’appuient sur elle.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "les thèses et le modèle d’audition sont prêts. Écrivez vos remarques ou « Kontynuuj » pour préparer les questions.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "le contrôle avant le rapport final a relevé des lacunes. Complétez-les ou écrivez « Kontynuuj » : le rapport sera établi comme version de travail."
 }

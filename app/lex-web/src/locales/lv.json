@@ -2949,5 +2949,16 @@
  "Zmień podpis": "Mainīt parakstu",
  "Dodaj podpis": "Pievienot parakstu",
  "Wybierz podpis graficzny": "Izvēlēties paraksta attēlu",
- "Usuń podpis": "Noņemt parakstu"
+ "Usuń podpis": "Noņemt parakstu",
+ "Kroki pracy: {workflow}, wykonane {done}": "Darba soļi: {workflow}, izpildīti {done}",
+ "Kroki pracy": "Darba soļi",
+ "Wykonaj ponownie: {step}": "Izpildīt vēlreiz: {step}",
+ "Wykonaj ponownie": "Izpildīt vēlreiz",
+ "Wykonaj: {step}": "Izpildīt: {step}",
+ "Wykonaj": "Izpildīt",
+ "następny": "nākamais",
+ "czeka na decyzję": "gaida lēmumu",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Soļa atkārtota izpilde atver arī soļus, kas uz to balstās.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "tēzes un nopratināšanas modelis ir gatavi. Uzrakstiet piezīmes vai „Kontynuuj”, un tiks sagatavoti jautājumi.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "pārbaude pirms gala ziņojuma atklāja trūkumus. Papildiniet tos vai uzrakstiet „Kontynuuj”, un ziņojums tiks sagatavots kā darba versija."
 }

@@ -1219,7 +1219,7 @@ export type SessionExecutionResponse = {
   // Checkpoint workflows of a case: the next step and the closed ones.
   contractWorkflow?: { caseId: string; revision: number; mode: string; stage: string; nextCheckpoint: string | null; closedCheckpoints: string[] };
   chronologyWorkflow?: { caseId: string; revision: number; stage: string; nextCheckpoint: string | null; closedCheckpoints: string[] };
-  orderedCaseWorkflow?: { workflowId: string; caseId: string; revision: number; status: string; nextCheckpoint: string | null; closedCheckpoints: string[] };
+  orderedCaseWorkflow?: { awaitsDecision?: boolean; workflowId: string; caseId: string; revision: number; status: string; nextCheckpoint: string | null; closedCheckpoints: string[] };
   // pisma-procesowe-v3 Test A: the user's own pleading corrected (MOD-REDAKCJA).
   taskMode?: "REDACTION";
   // The answer ends a checkpoint with a question to the user.
@@ -1329,6 +1329,8 @@ export type CourtAnalysisStage =
   | "COMPLETE";
 
 export type CourtAnalysisWorkflowView = {
+  // The gate before the report was refused: the user decides.
+  awaitsDecision?: boolean;
   caseId: string;
   revision: number;
   stage:

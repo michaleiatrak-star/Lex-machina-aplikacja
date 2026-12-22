@@ -47,6 +47,18 @@ export function chronologyText(text: string): string {
     .trim();
 }
 
+const DATED = /(?<!\d)(?:\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+(?:stycz|lut|mar|kwie|maj|czerw|lip|sierp|wrze|paźdz|listop|grud)\p{L}*\s+\d{4})/iu;
+
+function isTimeline(text: string): boolean {
+  const dated = text.split("\n").filter((line) => /^\s*(?:[|*•\d-]|#{1,4}\s)/u.test(line) && DATED.test(line)).length;
+  return dated >= 3 || (dated >= 1 && /^\W*(?:oś\s+czasu|chronologia|kalendarium)/imu.test(text));
+}
+
+/** A short timeline written on the side does not take the place of the chronology workflow's report. */
+export function keepsEarlierTimeline(before: CaseChronology | null | undefined, next: CaseChronology): boolean {
+  return Boolean(before && before.source === "CHRONOLOGY_V1" && next.source === "AUTO" && next.text.length < before.text.length);
+}
+
 /** The timeline to keep from an answer, or null when the answer is no chronology result. */
 export function chronologyFromAnswer(args: {
   answer: string | undefined;
@@ -59,7 +71,9 @@ export function chronologyFromAnswer(args: {
 }): CaseChronology | null {
   const text = args.answer ? chronologyText(args.answer) : "";
   if (!text || args.status !== "DRAFT_PRESENTABLE") return null;
-  const source = args.reportClosed ? "CHRONOLOGY_V1" : args.taskSkill === "chronologia-sprawy-v1" ? "AUTO" : null;
+  // Outside the workflow: a timeline, not an answer about one date ("data 5.05 jest sporna"), which took the
+  // whole timeline's place in the case.
+  const source = args.reportClosed ? "CHRONOLOGY_V1" : args.taskSkill === "chronologia-sprawy-v1" && isTimeline(text) ? "AUTO" : null;
   if (!source) return null;
   return {
     text: text.length > MAX_CHRONOLOGY_CHARS ? `${text.slice(0, MAX_CHRONOLOGY_CHARS - 40)}\n[…oś czasu skrócona przy zapisie]` : text,
@@ -67,6 +81,15 @@ export function chronologyFromAnswer(args: {
     source,
     ...(args.sessionId ? { sessionId: args.sessionId } : {})
   };
+}
+
+// The index of contradictions stands after the timelines: a cut from the end took it first, and it is what a
+// later step needs most.
+function shortenedTimeline(text: string): string {
+  const at = text.search(/^[#*\s\d.]*(?:\p{L}+\s+){0,2}sprzeczno\p{L}*/imu);
+  const index = at > 0 ? text.slice(at, at + Math.floor(CHRONOLOGY_PROMPT_CHARS / 3)) : "";
+  const head = text.slice(0, Math.min(at > 0 ? at : text.length, CHRONOLOGY_PROMPT_CHARS - index.length));
+  return `${head}\n[…dalsza część osi czasu w pamięci sprawy]${index ? `\n${index}` : ""}`;
 }
 
 /**
@@ -78,9 +101,7 @@ export function chronologyBlock(chronology: CaseChronology, conversation: string
   if (!kept || conversation.includes(kept.slice(0, 200))) return null;
   const date = chronology.updatedAt.slice(0, 10);
   const text =
-    kept.length > CHRONOLOGY_PROMPT_CHARS
-      ? `${kept.slice(0, CHRONOLOGY_PROMPT_CHARS)}\n[…dalsza część osi czasu w pamięci sprawy]`
-      : kept;
+    kept.length > CHRONOLOGY_PROMPT_CHARS ? shortenedTimeline(kept) : kept;
   return `[Oś czasu sprawy zapisana w sprawie ${date} (wynik chronologii); użyj jej jako materiału sprawy, daty sprawdź z dokumentami:]\n${text}\n[Koniec osi czasu]`;
 }
 

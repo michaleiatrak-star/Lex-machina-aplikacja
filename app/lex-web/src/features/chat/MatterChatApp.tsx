@@ -52,6 +52,7 @@ import { MandatoryPathDetails } from "./MandatoryPathDetails.js";
 import { latestPath, pagesSentLabel, PathStepRegister } from "./PathStepRegister.js";
 
 import { PipelineChoices } from "./PipelineChoices";
+import { WorkflowSteps, workflowSteps } from "./WorkflowSteps";
 export { PipelineChoices, documentChoiceLabel, pipelineChoiceMessage, stepSummaryText } from "./PipelineChoices";
 import { CaseMemoryCard } from "../cases/CaseMemoryCard.js";
 import { CaseRecordCard } from "../cases/CaseRecordCard.js";
@@ -1344,6 +1345,7 @@ export function executionMessage(
       evidence: execution.evidence,
       ...(execution.mandatoryPath ? { mandatoryPath: execution.mandatoryPath } : {}),
       ...(execution.pipelineNext ? { pipelineNext: execution.pipelineNext } : {}),
+      ...(workflowSteps(execution) ? { workflowSteps: workflowSteps(execution)! } : {}),
       ...(execution.answerDocument ? { answerDocument: execution.answerDocument } : {}),
       ...(execution.documentCoverage?.length
         ? { documentCoverage: execution.documentCoverage, ...(execution.documentAnalysis ? { documentAnalysis: true } : {}) }
@@ -6804,6 +6806,9 @@ export default function MatterChatApp({
                         document.querySelector<HTMLTextAreaElement>(".chat-composer textarea")?.focus();
                       }}
                     />
+                  ) : null}
+                  {message.workflowSteps && message.id === [...all].reverse().find((item) => item.workflowSteps)?.id && !selectedCase?.archivedAt ? (
+                    <WorkflowSteps steps={message.workflowSteps} disabled={executing || !canWriteCase(selectedCase)} onSend={(text) => void executeMessage(text)} />
                   ) : null}
                   {message.pipelineNext ? (
                     <PipelineChoices

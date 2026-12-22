@@ -2949,5 +2949,16 @@
  "Zmień podpis": "Cambiar firma",
  "Dodaj podpis": "Añadir firma",
  "Wybierz podpis graficzny": "Elegir imagen de firma",
- "Usuń podpis": "Eliminar firma"
+ "Usuń podpis": "Eliminar firma",
+ "Kroki pracy: {workflow}, wykonane {done}": "Pasos del trabajo: {workflow}, {done} realizados",
+ "Kroki pracy": "Pasos del trabajo",
+ "Wykonaj ponownie: {step}": "Ejecutar de nuevo: {step}",
+ "Wykonaj ponownie": "Ejecutar de nuevo",
+ "Wykonaj: {step}": "Ejecutar: {step}",
+ "Wykonaj": "Ejecutar",
+ "następny": "siguiente",
+ "czeka na decyzję": "pendiente de decisión",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Al ejecutar de nuevo un paso se reabren también los pasos que se basan en él.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "las tesis y el modelo de interrogatorio están listos. Escriba sus observaciones o «Kontynuuj» y se prepararán las preguntas.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "el control previo al informe final detectó carencias. Complételas o escriba «Kontynuuj» y el informe se hará como borrador."
 }

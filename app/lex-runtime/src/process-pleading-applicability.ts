@@ -4,6 +4,8 @@ import type {
 import {
   markProcessCheckpointNotApplicable,
   nextRequiredProcessCheckpoint,
+  PROCESS_PLEADING_CHECKPOINTS,
+  reopenNotApplicableProcessCheckpoints,
   validateProcessPleadingState,
   type ProcessPleadingCheckpoint,
   type ProcessPleadingState
@@ -210,6 +212,18 @@ export function applyDeterministicProcessApplicability(
     throw new Error(
       "PROCESS_EVIDENCE_INVENTORY_INVALID"
     );
+  }
+
+  // Files added after a step was closed as not applicable ("0 plików"): the step is due now, and the ones
+  // after it stood on no evidence.
+  if (inventory.complete && state.stage !== "CG_ACCEPTANCE" && state.stage !== "FINAL") {
+    const due = PROCESS_PLEADING_CHECKPOINTS.filter(
+      (checkpoint) =>
+        state.checkpoints[checkpoint] === "NA" &&
+        state.history.some((event) => event.type === "CHECKPOINT_NA" && event.checkpoint === checkpoint && event.reason?.startsWith("DETERMINISTIC_NA")) &&
+        deterministicDecision(checkpoint, inventory).decision === "REQUIRES_EXECUTION"
+    );
+    if (due.length) state = reopenNotApplicableProcessCheckpoints(state, due, `Do akt dodano pliki (${inventory.fileCount}): krok, który nie miał zastosowania, jest teraz wymagany.`, at);
   }
 
   while (true) {

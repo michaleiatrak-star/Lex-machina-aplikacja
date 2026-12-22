@@ -130,7 +130,9 @@ export function carriedCheckpointResources(registry: LexSkillRegistry, checkpoin
       let condition = "";
       for (let at = index + 1; at < lines.length && at < index + 80; at += 1) {
         const line = lines[at]!;
-        if (new RegExp(`^\\s*\\[${owner}\\]\\s*→`, "u").test(line)) break;
+        // "⛔ STOP [CP-1b] → …", "[CP-1d] INFORMACYJNY → …" end the block too: unmatched, CP-1b took the modules
+        // of the next stages (92k characters in place of 14k, 2026-12-22).
+        if (new RegExp(`^\\s*(?:⛔\\s*STOP\\s*)?\\[${owner}\\](?:\\s+INFORMACYJNY[^→]*)?\\s*→`, "u").test(line)) break;
         const extension = /ROZSZERZENIE[^\n]*\((gdy[^)]*)\)/u.exec(line);
         if (extension) condition = extension[1]!;
         const view = /view\s+((?:shared|pisma-procesowe-v3)\/[\w./-]+\.md)/u.exec(line);
@@ -274,7 +276,8 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
   return records >= 2 || (records >= 1 && /(?<!\p{L})(?:zezna\p{L}*|świad\p{L}*)/iu.test(request));
 }
 
-export type CheckpointCaseFacts = { witnessTestimony?: boolean };
+export type CheckpointCaseFacts = { witnessTestimony?: boolean; evidenceFiles?: number };
+const FILES_NEEDED: Partial<Record<ProcessPleadingCheckpoint, number>> = { "CP-1c-skan": 1, "CP-1c-macierz": 2, "CP-1d": 1 };
 
 export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): CheckpointOutputReport {
   const missing: string[] = [];
@@ -292,14 +295,18 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   // The report: the checkpoint by its id, or a "CHECKPOINT <name>" header (AUTOMAT-STANOW format).
   if (!lines.length) missing.push(`RAPORT_${checkpoint}`);
   const naLine = lines.find((line) => {
-    if (!NOT_APPLICABLE.test(line)) return false;
-    if (/\bN\/A\b/u.test(line)) return true;
+    // A list of steps ("ZAMKNIĘTE: CP-1a, CP-1c-skan N/A, …") says nothing of this one's own work.
+    if (!NOT_APPLICABLE.test(line) || /^\W*(?:zamknięte|otwarte|closed|open)\s*(?:CP\s*)?:/iu.test(line)) return false;
     const at = mention.exec(line);
-    const after = at ? line.slice(at.index + at[0].length) : line.replace(/^.*?CHECKPOINT[^:—–-]*/iu, "");
-    return STATUS_NOT_APPLICABLE.test(after);
+    // Its own status: what stands after its code, up to the next step's code.
+    const after = (at ? line.slice(at.index + at[0].length) : line.replace(/^.*?CHECKPOINT[^:—–-]*/iu, "")).split(/(?<![\w-])CP-[\w-]+/u, 1)[0]!;
+    return STATUS_NOT_APPLICABLE.test(after) || /^[^.;]{0,60}?\bN\/A\b/u.test(after);
   });
-  const notApplicable = naLine && CONDITIONAL_CHECKPOINTS.has(checkpoint) ? naLine.replace(/\s+/g, " ").trim().slice(0, 300) : null;
+  // The step's condition is a number of files the case has (ZAKAZ-14: N/A only by the technical condition).
+  const due = facts.evidenceFiles !== undefined && facts.evidenceFiles >= (FILES_NEEDED[checkpoint] ?? Number.POSITIVE_INFINITY);
+  const notApplicable = naLine && !due && CONDITIONAL_CHECKPOINTS.has(checkpoint) ? naLine.replace(/\s+/g, " ").trim().slice(0, 300) : null;
   if (naLine && !CONDITIONAL_CHECKPOINTS.has(checkpoint)) missing.push(`${checkpoint}_NA_NIEDOZWOLONE`);
+  if (naLine && due) missing.push(`${checkpoint}_NA_WARUNEK_SPELNIONY (w sprawie są pliki dowodowe: ${facts.evidenceFiles}; wykonaj krok)`);
   if (checkpoint === "CP-PRE-W2") {
     if (!/GATE-(?:OK|WARN|STOP)/u.test(text)) missing.push("PRE-W2_STATUS_BRAMKI");
     else if (/GATE-STOP/u.test(text) && !/GATE-(?:OK|WARN)/u.test(text)) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
@@ -314,7 +321,8 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   }
   if (checkpoint === "CP-PEER") {
     const register = text.slice(Math.max(0, text.toLocaleUpperCase("pl").lastIndexOf("REJESTR KROKÓW")));
-    const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register);
+    // "POMINIĘTY: 0", "OCZEKUJE: brak" count none.
+    const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register.replace(/(?:⚠️\s*|○\s*)?(?:POMINIĘT\p{L}*|OCZEKUJ\p{L}*)\s*[:=—–-]\s*(?:0(?!\d)|brak(?!\p{L}))/giu, ""));
     if (open && (FINAL_STATUS.test(text) || !DRAFT_STATUS.test(text))) missing.push("ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH");
     if (open && !/INFORMACJA\s+WARUNKOWA/iu.test(text)) missing.push("ST-FINAL_INFORMACJA_WARUNKOWA");
   }
@@ -322,7 +330,7 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
 }
 
 // Missing elements fixed by changing what the answer has (a point edit), not by adding a section.
-const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|^W2_IZOLACJA_|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
+const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|_NA_WARUNEK_SPELNIONY|^W2_IZOLACJA_|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
 // Only the user can give it: no completing round asks the model for it.
 const USER_ONLY = /^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u;
 
@@ -505,4 +513,12 @@ const COURT_CHECKPOINT_PARTS: Record<string, Array<[RegExp, string]>> = {
 
 export function courtCheckpointGaps(checkpoint: string, text: string): string[] {
   return (COURT_CHECKPOINT_PARTS[checkpoint] ?? []).filter(([pattern]) => !pattern.test(text)).map(([, label]) => label);
+}
+
+/** The court analysis's gate before the final report closed with NIE (not the template "TAK / NIE"). */
+export function finalGateRefused(text: string): boolean {
+  return text.split("\n").some((line) => {
+    if (!/GATE|BRAMK|ZATWIERDZON/iu.test(line) || /TAK\s*\/\s*NIE/u.test(line)) return false;
+    return /ZATWIERDZON\p{L}*[\s*:=—–-]*(?:❌\s*)?NIE(?!\p{L})|(?:GATE|BRAMK\p{L}*)[^\n]{0,60}[:=—–-][\s*]*(?:❌\s*)?NIE(?!\p{L})/iu.test(line);
+  });
 }

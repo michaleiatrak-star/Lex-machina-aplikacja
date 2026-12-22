@@ -573,9 +573,15 @@ export function evaluateGuideOutput(
       /https?:\/\/\S+/gi,
       ""
     );
+  // A quoted question ("sąd zapyta: „Czy…?”"), a heading and the lettered answers to one question are not
+  // further questions to the user.
+  const asked = withoutUrls
+    .replace(/„[^”"\n]*[”"]|"[^"\n]*"|«[^»\n]*»/gu, "")
+    .replace(/^\s*#{1,6}\s.*$/gmu, "")
+    .replace(/^\s*(?:[-*•]\s*)?\*{0,2}[A-Fa-f][).]\*{0,2}\s.*$/gmu, "");
   const questionCount =
     (
-      withoutUrls.match(
+      asked.match(
         /\?/g
       ) ?? []
     ).length;

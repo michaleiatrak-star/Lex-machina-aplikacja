@@ -23,7 +23,7 @@ import { answerDocumentMarkup, answerValidationContext } from "../answer-documen
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
-import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
+import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
@@ -336,14 +336,15 @@ import {
   registerGooglePublicRoutes,
   registerGoogleWorkspaceRoutes
 } from "../google/http-routes.js";
-import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
-import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
+import { chronologyBlock, chronologyFromAnswer, chronologyText, keepsEarlierTimeline, queryWithChronology } from "../case-chronology.js";
+import { analysisMatricesBlock, analysisMatricesFromAnswer } from "../analysis-matrices.js";
 import { interjectionBlock, interjectionLabel, splitMarkedInterjection, workflowInterjection, type WorkflowInterjection } from "../workflow-interjection.js";
 import { reopenedSteps, revisionBlock, revisionLabel, revisionNotice, workflowRevision, type RevisionWorkflow, type WorkflowRevision } from "../workflow-revision.js";
-import { reopenCourtAnalysisFrom, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
-import { reopenChronologyFrom, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
+import { reopenCourtAnalysisFrom, withCourtFinding, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
+import { reopenChronologyFrom, withChronologyFinding, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
 import { reopenContractFrom, type ContractCheckpoint as RevisedContractCheckpoint } from "../contract-analysis-state.js";
-import { reopenOrderedCaseFrom } from "../ordered-case-workflow-state.js";
+import { orderedStepNotApplicable } from "../ordered-checkpoint-contract.js";
+import { markOrderedCaseCheckpointNotApplicable, reopenOrderedCaseFrom, WITNESS_STEPS_WITH_EVIDENCE } from "../ordered-case-workflow-state.js";
 import { reopenProcessPleadingFrom } from "../process-pleading-state.js";
 
 // The ordered case workflows a later message continues, with their executive skills.
@@ -353,7 +354,9 @@ const ORDERED_CONTINUATION_SKILLS: ReadonlyArray<readonly [OrderedCaseWorkflowId
 ];
 const ROUTED_WORKFLOW_SKILLS: ReadonlySet<string> = new Set(["analiza-sadowa-v6", "chronologia-sprawy-v1", ...ORDERED_CONTINUATION_SKILLS.map(([, skill]) => skill)]);
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
-import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
+import { isStepMessage } from "../fact-matrix.js";
+import { missingPages } from "../document-coverage.js";
+import { MAX_WORK_LABEL, caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
 import { courtByName } from "../courts/court-base.js";
 import { checkWokanda, defaultFetchText, effectiveWokandaCourt, parseCommonSignature, type FetchText } from "../courts/wokanda.js";
@@ -4681,7 +4684,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
     try {
       await withCaseMemory(res, String(req.params.caseId ?? ""), "WRITE", (key) =>
-        options.caseMemoryStore!.saveCaseMemory({ ...key, evidence: null, summary: null, chronology: null, overview: null, work: null, answerDocument: null })
+        options.caseMemoryStore!.saveCaseMemory({ ...key, evidence: null, summary: null, chronology: null, overview: null, work: null, answerDocument: null, analysisMatrices: null })
       );
       res.json({ cleared: true });
     } catch (error) {
@@ -11162,6 +11165,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           if (latest.pending && (revision.basis !== "NAMED" || revision.checkpoint === latest.pending)) return null;
           const reopened = reopenedSteps(latest.workflow, revision, latest.closed);
           await latest.reopen(revision);
+          // The command is kept with the reopened steps at once: a turn that fails after this left the steps
+          // open and the command lost, so the next "Kontynuuj" ran them without it.
+          if (options.caseMemoryStore) {
+            const memory = await options.caseMemoryStore.getCaseMemory(key);
+            await options.caseMemoryStore.saveCaseMemory({
+              ...key,
+              work: recordCaseWork(memory.work ?? [], { now: new Date().toISOString(), interjections: [revisionLabel(revision, WORKFLOW_NAMES[latest.workflow], reopened)] })
+            });
+          }
           return { workflow: latest.workflow, revision, reopened };
         });
       } catch (error) {
@@ -11891,6 +11903,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           threadEvidence = memory.evidence ?? null;
           if (threadEvidence) request.threadEvidence = threadEvidence;
           caseWork = memory.work ?? [];
+          // Pages an analysis has not read yet go first in the workflow's next step: a long file sent from its
+          // first page every step left its end unread to the last one.
+          if (isStepMessage(latestUserMessage(request.query))) {
+            const unread = caseWork.flatMap((item) =>
+              item.kind === "DOCUMENT_ANALYSIS" && item.status === "OPEN" && item.documentId && item.totalPages
+                ? [[item.documentId, missingPages(item.totalPages, item.pages ?? [])] as const]
+                : []
+            );
+            if (unread.length) request.unreadPages = Object.fromEntries(unread);
+          }
           // References left unverified earlier: the executor verifies them before the answer.
           const openClaims = caseWork
             .filter((item) => item.kind === "OPEN_ISSUE" && item.status === "OPEN" && item.label.startsWith("do weryfikacji w źródle: "))
@@ -11904,8 +11926,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           // (an API model keeps nothing between calls; the application gives and supervises it).
           if (memory.chronology) request.caseTimelineDates = [...isoDates(memory.chronology.text)].slice(0, 500);
           const register = caseWorkBlock(caseWork);
-          if (timeline || register || overview) {
-            const block = [register, overview, timeline].filter(Boolean).join("\n\n");
+          // The court analysis's matrices kept in the case file: the later passes, the report and the
+          // pleading work from them also after the conversation is trimmed.
+          const matrices = analysisMatricesBlock(memory.analysisMatrices, request.query);
+          if (timeline || register || overview || matrices) {
+            const block = [register, overview, matrices, timeline].filter(Boolean).join("\n\n");
             request.query = queryWithChronology(
               request.query,
               localModel && block.length > LOCAL_CASE_MEMORY_CHARS
@@ -11914,7 +11939,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
             request.onStep?.(
               "PREPARE",
-              [register ? `rejestr prac sprawy (${caseWork.length})` : "", timeline ? `oś czasu z ${memory.chronology!.updatedAt.slice(0, 10)}` : ""].filter(Boolean).join(", ")
+              [register ? `rejestr prac sprawy (${caseWork.length})` : "", matrices ? "macierze analizy z akt sprawy" : "", timeline ? `oś czasu z ${memory.chronology!.updatedAt.slice(0, 10)}` : ""].filter(Boolean).join(", ")
             );
           }
           // Messages the client left out for the window: replaced with their summary.
@@ -12350,6 +12375,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               !asksToDraft(turnMessage))))
           ? createDeterministicWorkflowPlan(options.registry, null)
           : keywordPlan;
+      // How many evidence files the case has, when the count is known (the N/A of a step that needs them).
+      let pleadingEvidenceFiles: number | undefined;
       let processContext:
         | {
             caseId: string;
@@ -12531,6 +12558,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     );
                 }
 
+                if (inventory.complete && inventory.fileCount !== null) pleadingEvidenceFiles = inventory.fileCount;
                 const applicability =
                   applyDeterministicProcessApplicability(
                     current,
@@ -12662,6 +12690,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             permit.checkpoint,
           mode: permit.mode,
           register: processCheckpointRegister(state!),
+          ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
           ...(await pleadingDraftContext(actor, processCaseId, caseView.keyVersion, permit.checkpoint))
         };
         processContext = {
@@ -12802,7 +12831,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           stage:
             permit.stage,
           checkpoint:
-            permit.checkpoint
+            permit.checkpoint,
+          ...(state.findings ? { findings: state.findings } : {})
         };
         courtContext = {
           caseId:
@@ -12987,7 +13017,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             permit.checkpoint,
           temporalGateRequired:
             state
-              .temporalGateRequired
+              .temporalGateRequired,
+          ...(state.findings ? { findings: state.findings } : {})
         };
         chronologyContext = {
           caseId:
@@ -13281,6 +13312,17 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           throw error;
         }
+        // The witness procedure starts from the evidence analysis of the case (SKILL.md, ŹRÓDŁO 1 "bieżąca
+        // sesja"): its assessment was asked for a second time (probe 2026-12-22).
+        const evidenceAssessment =
+          workflowId === "WITNESS_QUESTIONING_V1" && WITNESS_STEPS_WITH_EVIDENCE.has(permit.checkpoint)
+            ? await options.caseAccessService
+                .withCaseDataKey(actor, orderedCaseId, "WRITE", (caseDataKey) =>
+                  options.orderedCaseWorkflowStore!.getOrderedCaseWorkflowState({ caseId: orderedCaseId, workflowId: "EVIDENCE_ANALYSIS_V1", caseDataKey, keyVersion: caseView.keyVersion })
+                )
+                .then((evidence) => evidence?.findings?.["AD-KROK3-WYKONANIE"]?.text ?? null)
+                .catch(() => null)
+            : null;
         request
           .orderedCaseWorkflowContext = {
             workflowId,
@@ -13288,7 +13330,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               permit.checkpoint,
             revision:
               permit.revision,
-            ...(state.findings ? { findings: state.findings } : {})
+            ...(state.findings ? { findings: state.findings } : {}),
+            ...(evidenceAssessment ? { carried: [{ title: "ocena dowodów (AD-KROK3-WYKONANIE)", text: evidenceAssessment }] } : {})
           };
         orderedCaseContext = {
           caseId:
@@ -13451,6 +13494,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                           );
                       }
 
+                      if (inventory.complete && inventory.fileCount !== null) pleadingEvidenceFiles = inventory.fileCount;
                       const applicability =
                         applyDeterministicProcessApplicability(
                           current,
@@ -13501,6 +13545,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       mode:
                         permit.mode,
                       register: processCheckpointRegister(current),
+                      ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
                       ...(await pleadingDraftContext(actor, processContext!.caseId, caseView.keyVersion, permit.checkpoint)),
                       ...(ahead.length ? { ahead } : {})
                     }
@@ -13579,7 +13624,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     nodeResult,
                   commit,
                   waitingForUser: nodeResult.waitingForUser === true,
-                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "").notApplicable : null
+                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "", pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}).notApplicable : null
                 };
               },
             persist:
@@ -14019,16 +14064,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
                   try {
                     // The step's answer is kept for the later steps (task 03.4).
+                    const notApplicable = orderedStepNotApplicable(orderedCaseContext!.permit.checkpoint, result.answer ?? "", current.findings);
                     const next = withOrderedFinding(
-                      completeOrderedCaseExecution(
-                        current,
-                        orderedCaseContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      ),
+                      notApplicable
+                        ? markOrderedCaseCheckpointNotApplicable(current, orderedCaseContext!.permit, notApplicable, [auditArtifact.auditRef])
+                        : completeOrderedCaseExecution(current, orderedCaseContext!.permit, [auditArtifact.auditRef]),
                       orderedCaseContext!.permit.checkpoint,
                       typeof result.answer === "string" ? result.answer : ""
                     );
@@ -14079,6 +14119,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         }
 
         result.orderedCaseWorkflow = {
+          // SKILL.md, CHECKPOINT-W2: "system CZEKA", the questions come after the user's remarks.
+          ...(orderedCaseContext.permit.checkpoint === "CHECKPOINT-W2" && nextOrderedCaseCheckpoint(state) === "W3-QUESTIONS" ? { awaitsDecision: true } : {}),
           workflowId:
             state.workflowId,
           caseId:
@@ -14350,16 +14392,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     });
 
                   try {
-                    const next =
-                      completeChronologyExecution(
-                        current,
-                        chronologyContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      );
+                    const next = withChronologyFinding(
+                      completeChronologyExecution(current, chronologyContext!.permit, [auditArtifact.auditRef]),
+                      chronologyContext!.permit.checkpoint,
+                      result.answer ?? ""
+                    );
                     return await options
                       .chronologyWorkflowStore!
                       .saveChronologyState({
@@ -14508,16 +14545,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     });
 
                   try {
-                    const next =
-                      completeCourtAnalysisExecution(
-                        current,
-                        courtContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      );
+                    const next = withCourtFinding(
+                      completeCourtAnalysisExecution(current, courtContext!.permit, [auditArtifact.auditRef]),
+                      courtContext!.permit.checkpoint,
+                      result.answer ?? ""
+                    );
                     return await options
                       .courtAnalysisWorkflowStore!
                       .saveCourtAnalysisState({
@@ -14560,7 +14592,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
         }
 
+        // "GATE: RAPORT KOŃCOWY ZATWIERDZONY: NIE": no block (the step closes as a draft), but the report is not
+        // started behind the user's back; the gate's list of gaps goes with it.
+        const gateRefused = courtContext.permit.checkpoint === "FINAL_GATE_APPROVED" && state.stage === "FINAL_REPORT" && finalGateRefused(result.answer ?? "");
+        if (gateRefused) workflowNotices.push(STEP_NOTICES.gateRefused);
         result.courtWorkflow = {
+          ...(gateRefused ? { awaitsDecision: true } : {}),
           caseId:
             courtContext.caseId,
           revision:
@@ -14637,7 +14674,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       current,
                       processContext!
                         .permit,
-                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "").notApplicable
+                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}).notApplicable
                     );
                   return await options
                     .processWorkflowStore!
@@ -14781,7 +14818,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       const remarksSent = pleadingRemarks as { checkpoint: string; remarks: string } | null;
       const remarksKept =
         remarksSent && runningLane === "PROCESS_PLEADING_V1" && result.status === "DRAFT_PRESENTABLE"
-          ? `polecenie poprawki w „${WORKFLOW_NAMES.PROCESS_PLEADING_V1}” do etapu ${remarksSent.checkpoint}: ${remarksSent.remarks}`.slice(0, 300)
+          ? `polecenie poprawki w „${WORKFLOW_NAMES.PROCESS_PLEADING_V1}” do etapu ${remarksSent.checkpoint}: ${remarksSent.remarks}`.slice(0, MAX_WORK_LABEL)
           : "";
       const workChanged =
         Boolean(correction) ||
@@ -14807,7 +14844,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             const current = await options.caseMemoryStore!.getCaseMemory(key);
             await options.caseMemoryStore!.saveCaseMemory({
               ...key,
-              ...(timelineToKeep ? { chronology: timelineToKeep } : {}),
+              ...(timelineToKeep && !keepsEarlierTimeline(current.chronology, timelineToKeep) ? { chronology: timelineToKeep } : {}),
               ...(overviewToKeep ? { overview: overviewToKeep } : {}),
               ...(matricesToKeep.length ? { analysisMatrices: matricesToKeep } : {}),
               ...(workChanged

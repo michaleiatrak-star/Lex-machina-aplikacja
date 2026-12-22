@@ -17,13 +17,14 @@ import { NON_BLOCKING_QUESTION } from "./workflow-wait.js";
 // X") — the step runs again with them. "Daj mi dokument" confirms the step like "ok" but does not
 // skip the rest: ZAKAZ-CP (a message after every checkpoint, even after "rób wszystko
 // automatycznie") and ZAKAZ-12 (.docx only after all checkpoints) stay; the answer says so.
-// "Kontynuuj" / "dalej" are not a confirmation (REGUŁA-KONTYNUACJA).
+// "Kontynuuj" / "dalej" confirm the step too (CP-GATE §3C, AUTOMAT-STANOW REGUŁA-KONTYNUACJA): the
+// application answered them with "napisz tak" and moved nothing.
 export type PleadingChatReply = "ACCEPT" | "FINISH" | "REVISE";
 
 const FINISH =
   /(?<![\p{L}])(?:daj(?:cie)?\s+(?:mi\s+)?(?:gotow\p{L}*\s+)?(?:dokument|plik|pismo|docx)|(?:przygotuj|wygeneruj|zrób|zrob|napisz)\s+(?:od\s+razu|teraz|już|gotow\p{L}*)\s+(?:dokument|plik|pismo|docx|\.docx)|dokończ\p{L}*|do\s+końca|bez\s+(?:zatrzymywania|zatrzymań|przystanków|potwierdz\p{L}*|pytania|pytań)|resztę\s+(?:etapów\s+|kroków\s+)?(?:automatycznie|w\s+jednym|naraz|od\s+razu))(?![\p{L}])/iu;
 const ACCEPT =
-  /^(?:a\)?|ad\s*a|tak|ok|okej|okay|dobrze|zgoda|jasne|akceptuj\p{L}*|zatwierdzam|potwierdzam|zatwierdź|trzymaj\s+to|ok\s+trzymaj\s+to)(?:[\s,.!:;—–-]+(?:tak|ok|akceptuj\p{L}*|zatwierdzam|potwierdzam|wczytaj\s+checklist\p{L}*(?:\s+i\s+rozpocznij)?|rozpocznij|zaczynaj|proszę|trzymaj\s+to))*[\s.!]*$/iu;
+  /^(?:a\)?|ad\s*a|tak|ok|okej|okay|dobrze|zgoda|jasne|akceptuj\p{L}*|zatwierdzam|potwierdzam|zatwierdź|trzymaj\s+to|ok\s+trzymaj\s+to|kontynuuj(?:my)?|dalej|(?:proszę\s+)?(?:zamknij|zamykamy)(?:\s+(?:ten\s+)?(?:krok|etap|punkt))?(?:\s+i\s+(?:rób|idź|idziemy|jedziemy|przejdź|kontynuuj)(?:\s+dalej)?)?)(?:[\s,.!:;—–-]+(?:tak|ok|akceptuj\p{L}*|zatwierdzam|potwierdzam|wczytaj\s+checklist\p{L}*(?:\s+i\s+rozpocznij)?|rozpocznij|zaczynaj|proszę|trzymaj\s+to))*[\s.!]*$/iu;
 // "Tak, przejdź do następnego etapu", "przejdź dalej", "kontynuuj": the step confirmed (live CLI test
 // 2026-12-17: the chat answered such a reply with "napisz „tak”, aby przejść dalej" and moved nothing).
 // A change asked for is checked before (CHANGE, REVISE).
