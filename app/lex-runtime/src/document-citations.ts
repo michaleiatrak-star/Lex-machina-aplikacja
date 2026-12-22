@@ -109,6 +109,10 @@ function fold(text: string): { text: string; map: number[] } {
 // restored name, not a change of the source's words (live replica 2026-12-22: a verbatim quote was marked).
 const SYMBOL_CASE = /(\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4})\\?\|[A-Z]{2,4}\]/gu;
 
+// „지금까지의 침묵은 선택이었습니다.” [[LEXDOC…]] („Dotychczasowe milczenie było wyborem”).
+const FOREIGN_SCRIPT_BEFORE = /„[^„”\n]*[\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Arabic}\p{Script=Hebrew}][^„”\n]*”\s*(?:\[\[LEXDOC:[^\]\n]*\]\])?\s*\([*_]*$/u;
+const TRANSLATION_BEFORE = /(?:tłum(?:\.|acz\p{L}*)|przekład\p{L}*|w\s+przekładzie|dosłownie)[^.„”"\n]{0,40}(?:\.[^.„”"\n]{0,30})?[„"*_\s]*$/iu;
+
 const ELISION = /\s*(?:\[\s*(?:\.{3}|…)\s*\]|\(\s*(?:\.{3}|…)\s*\)|\.{3}|…)\s*/u;
 
 function quoteSegments(quote: string): string[] {
@@ -579,6 +583,8 @@ function linkUnmarkedQuotes(
     // user about a document's wording, not a quote from it (live C12-027). A quote given after
     // a colon ("pozwany napisał: „…”, prawda?") is still presented as the document's text.
     if (/^[^.!\n]*\?/u.test(text.slice(end, end + 200)) && !/:\s*[*_]*$/u.test(text.slice(Math.max(0, match.index - 4), match.index))) continue;
+    // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
+    if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
     // A digest shows the passage shortened: the quote may be in the full text.
     if (entries.some((entry) => entry.chunk.representation === "EXTRACTIVE_DIGEST")) continue;
