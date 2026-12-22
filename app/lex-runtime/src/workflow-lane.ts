@@ -155,6 +155,11 @@ export function namedStagedSkill(message: string): string | null {
   return named.length === 1 ? named[0]! : null;
 }
 
+/** The message orders the staged work: by its name or as a task to carry out ("Oceń akta…"), not only by a keyword. */
+export function ordersStagedSkill(message: string, skill: string): boolean {
+  return namedStagedSkill(message) === skill || asksForOtherTask(message);
+}
+
 /**
  * The message answers the step's own questions: "Odpowiedzi do CP-1a: A. … B. …", "Ad pytanie C: …",
  * or two lettered answers (workflow-interjection.ts: such a reply is the step's, not an interjection).

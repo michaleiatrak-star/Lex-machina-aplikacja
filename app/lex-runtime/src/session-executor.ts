@@ -323,7 +323,8 @@ import {
   PseudonymizationVault,
   sealResidualValues,
   type NamedEntityRecognizer,
-  type PiiSpan
+  type PiiSpan,
+  nominativeAddressBlocks
 } from "./privacy/pseudonymizer.js";
 import {
   ModelAutoRouter,
@@ -1790,7 +1791,7 @@ export function createDraftCallbacks(
         ""
       );
     onDraft(
-      visible.replace(
+      nominativeAddressBlocks(visible).replace(
         DRAFT_PII_TOKEN,
         (token, kind: string, sequence: string, requestedCase?: string) => {
           const base = `[PII:${kind}:${sequence}]`;

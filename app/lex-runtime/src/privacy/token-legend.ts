@@ -168,6 +168,7 @@ export const PLACEHOLDER_ANSWER_LEGEND = [
   "   |ACC kogo? co? - „pozwał [PII:PERSON:0001|ACC]”",
   "   |INS z kim? z czym? - „umowa z [PII:PERSON:0001|INS]”",
   "   |LOC o kim? o czym? - „zamieszkały przy [PII:ADDRESS:0001|LOC]”",
+  "   Adres w nagłówku, w oznaczeniu strony i w danych do doręczeń (sam w wierszu albo po „adres:”) zawsze |NOM.",
   "   |VOC zwrot bezpośredni - „Szanowny Panie [PII:PERSON:0001|VOC]”",
   "2. Symbol przepisuj dokładnie: ten sam rodzaj, numer i przedrostek dokumentu ([LMPII:D01:PERSON:0001|GEN] to inna osoba niż [LMPII:D02:PERSON:0001|GEN]). Nie twórz nowych symboli.",
   "3. Czasowniki, przymiotniki i imiesłowy uzgadniaj z rodzajem i liczbą z klucza poniżej; rodzaj nieustalony - formy neutralne („strona wniosła”).",

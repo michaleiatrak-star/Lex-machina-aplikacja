@@ -919,6 +919,8 @@ export type ProviderAccountSessionStatus = {
   managedClientInstalled?: boolean;
   // Google only: the client the account runs (Antigravity CLI or Gemini CLI).
   accountClient?: "antigravity" | "gemini-cli";
+  // The client is there and cannot start: Grok's sandbox on Linux needs bubblewrap.
+  problem?: "SANDBOX_MISSING";
 };
 
 export type AccountClientUninstallResult = {
@@ -2865,8 +2867,14 @@ async function runVisibleWindowsLogin(
  * Grok ACP errors arrive as bare JSON-RPC messages ("Rate limited"); give them
  * the same code as CLI failures so the UI says what happened.
  */
+/** Grok refused to start: `grok --sandbox strict` on Linux runs in bubblewrap. */
+export function grokSandboxMissing(error: unknown): boolean {
+  return /bwrap exec failed|install bubblewrap/iu.test(error instanceof Error ? error.message : String(error));
+}
+
 export function codedGrokFailure(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
+  if (grokSandboxMissing(error)) return new Error("ACCOUNT_SESSION_SANDBOX_MISSING:xai");
   if (/^[A-Z0-9_]+(?::|$)/.test(message)) {
     return error instanceof Error ? error : new Error(message);
   }
@@ -3965,12 +3973,19 @@ export function nearestEffort(wanted: AccountEffort, message: string): AccountEf
   const available = EFFORT_LEVELS.filter((level) => listed.includes(level));
   return available.find((level) => EFFORT_LEVELS.indexOf(level) > EFFORT_LEVELS.indexOf(wanted)) ?? available.at(-1) ?? null;
 }
-function clientEffort(provider: ProviderId, model: string, wanted: AccountEffort | undefined): AccountEffort | undefined {
+/**
+ * Grok's and Antigravity's own default is "high": a check of one quoted provision took 10-22 thousand
+ * reasoning tokens and up to 4 minutes, and six of them used up a free account (live test 2026-12-22).
+ */
+const clientDefaultEffort = (provider: ProviderId): AccountEffort | undefined => (provider === "xai" || provider === "google" ? "medium" : undefined);
+function clientEffort(provider: ProviderId, model: string, requested: AccountEffort | undefined): AccountEffort | undefined {
+  const wanted = requested ?? clientDefaultEffort(provider);
   const key = `${provider}:${model}:${wanted}`;
   return clientEffortReplaced.has(key) ? (clientEffortReplaced.get(key) ?? undefined) : wanted;
 }
 /** The client refused the reasoning level: true when the run is worth repeating with another one (or none). */
-function clientEffortRejected(provider: ProviderId, model: string, wanted: AccountEffort | undefined, error: unknown): boolean {
+function clientEffortRejected(provider: ProviderId, model: string, requested: AccountEffort | undefined, error: unknown): boolean {
+  const wanted = requested ?? clientDefaultEffort(provider);
   const message = error instanceof Error ? error.message : String(error);
   const key = `${provider}:${model}:${wanted}`;
   if ((provider !== "google" && provider !== "xai") || !wanted || clientEffortReplaced.has(key) || !/effort/iu.test(message)) return false;
@@ -4191,6 +4206,7 @@ export class AccountSessionManager {
     }
 
     let result: RunResult;
+    let problem: ProviderAccountSessionStatus["problem"];
     try {
       if (provider === "openai") {
         // The resolved client directly: a status poll must never start the
@@ -4252,7 +4268,8 @@ export class AccountSessionManager {
           );
         }
       }
-    } catch {
+    } catch (error) {
+      if (provider === "xai" && grokSandboxMissing(error)) problem = "SANDBOX_MISSING";
       result = {
         code: 1,
         stdout: "",
@@ -4290,6 +4307,7 @@ export class AccountSessionManager {
       command,
       installed: true,
       authenticated,
+      ...(problem ? { problem } : {}),
       installHint: installHint(provider),
       resumeMode: accountSessionResumeMode(provider),
       ...(provider === "anthropic"

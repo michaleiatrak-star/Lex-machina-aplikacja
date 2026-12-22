@@ -1020,8 +1020,9 @@ export class PseudonymizationVault {
   }
 
   deanonymize(
-    text: string
+    source: string
   ): string {
+    const text = nominativeAddressBlocks(source);
     return text.replace(
       PII_TOKEN_WITH_CASE,
       (_match, kind: string, sequence: string, requestedCase: string | undefined, offset: number) => {
@@ -1054,6 +1055,32 @@ const PLACE_PREPOSITION_CASE: Record<string, string> = {
 export function placeCase(before: string): string | undefined {
   const word = /(?<![\p{L}])(\p{L}+)\.?\s+$/u.exec(before)?.[1]?.toLocaleLowerCase("pl");
   return word ? PLACE_PREPOSITION_CASE[word] : undefined;
+}
+
+const BLOCK_ADDRESS = /(\[(?:LMPII:D\d{2}|PII):ADDRESS:\d{4})(\\?\|)(?!NOM\])[A-Z]{2,4}\]/g;
+const BLOCK_SYMBOL = /\[(?:LMPII:D\d{2}|PII):(?:ADDRESS|PERSON|FIRM):\d{4}(?:\\?\|[A-Z]{2,4})?\]/g;
+const GOVERNING_WORD = new RegExp(`(?<!\\p{L})(?:${Object.keys(PLACE_PREPOSITION_CASE).join("|")}|pod|nad|przed|za|na)\\s*:?[\\s*_]*$`, "iu");
+
+/**
+ * An address standing alone in its line (a letter's header, a party's block) or after its label
+ * ("adres: …") is written in the nominative whatever case the model put on the symbol: it wrote
+ * |LOC there and the letter's header read "ul. Próbnej 1, Warszawie" (live test 2026-12-22).
+ */
+export function nominativeAddressBlocks(text: string): string {
+  if (!text.includes(":ADDRESS:")) return text;
+  const nominative = (value: string) => value.replace(BLOCK_ADDRESS, "$1$2NOM]");
+  let previous = "";
+  return text
+    .split("\n")
+    .map((line) => {
+      const alone = line.includes(":ADDRESS:") && !/\p{L}/u.test(line.replace(BLOCK_SYMBOL, "").replace(/<br\s*\/?>/giu, ""));
+      const result = alone && !GOVERNING_WORD.test(previous)
+        ? nominative(line)
+        : line.replace(/(?<!\p{L})adres(?:\s+[\p{L} ]{1,30})?\s*:[\s*_]*\[(?:LMPII:D\d{2}|PII):ADDRESS:\d{4}\\?\|[A-Z]{2,4}\]/giu, nominative);
+      if (line.trim()) previous = line;
+      return result;
+    })
+    .join("\n");
 }
 
 /** A line naming a role or an office ("Radców Prawnych", "Kancelaria Adwokatów"), not a person. */

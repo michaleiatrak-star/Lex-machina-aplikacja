@@ -404,6 +404,7 @@ const PLAIN_MODEL_REASONS: Readonly<Record<string, string>> = {
   LOCAL_MODEL_RESOURCE_EXHAUSTED: "Zabrakło pamięci komputera do przygotowania odpowiedzi. Odznacz część plików i spróbuj ponownie.",
   ACCOUNT_SESSION_AUTH_EXPIRED: "Połączenie z kontem dostawcy wygasło. Administrator może połączyć je ponownie w Ustawieniach → Połączenie z asystentem.",
   ACCOUNT_SESSION_NOT_SUBSCRIPTION_AUTH: "Połączenie z kontem dostawcy wygasło. Administrator może połączyć je ponownie w Ustawieniach → Połączenie z asystentem.",
+  ACCOUNT_SESSION_SANDBOX_MISSING: "Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.",
   ACCOUNT_SESSION_CAPACITY: "Konto dostawcy osiągnęło limit zapytań. Odczekaj kilka minut i spróbuj ponownie.",
   ACCOUNT_SESSION_PLAN_UNSUPPORTED: "Plan konta dostawcy nie obsługuje tego połączenia. Poproś administratora o zmianę sposobu połączenia.",
   ACCOUNT_SESSION_EMPTY_RESPONSE: "Model nie zwrócił odpowiedzi. Ponów wiadomość albo zawęź pytanie.",

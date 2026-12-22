@@ -2,7 +2,7 @@ import { countFields } from "../document-completeness.js";
 import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS, type SkippedAttachment } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
 import { caseRecordView } from "../case-record-view.js";
-import { PseudonymizationVault } from "../privacy/pseudonymizer.js";
+import { PseudonymizationVault, nominativeAddressBlocks } from "../privacy/pseudonymizer.js";
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
@@ -249,6 +249,7 @@ import {
   asksForOtherTask,
   mentionsTheLetter,
   namedStagedSkill,
+  ordersStagedSkill,
   intoTheLetter,
   asksForAutomaticSteps,
   declinesPleadingStart,
@@ -2151,7 +2152,7 @@ function restoreSessionDocumentAliases(
   const restoreText = (
     text: string
   ): string =>
-    text.replace(
+    nominativeAddressBlocks(text).replace(
       /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g,
       (
         token,
@@ -12493,11 +12494,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // A case workflow's order does not stop the message (workflow-lane.ts): what the server did
       // instead goes at the head of the answer, and the general way of the turn is recorded.
       let workflowLane: WorkflowLane | null = null;
-      const toGeneralLane = (lane: Omit<WorkflowLane, "action">, notice: string): void => {
+      const toGeneralLane = (lane: Omit<WorkflowLane, "action">, notice: string | null): void => {
         request.query = generalLaneQuery(request.query, executionSkillNames(options.registry));
         workflowLane = { ...lane, action: "GENERAL" };
-        workflowNotices.push(notice);
+        if (notice) workflowNotices.push(notice);
       };
+      const manualSkillPinned = (skill: string) => parseSkillSelectionEnvelope(request.query).manualSkills.includes(skill);
       const laneTurnText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query);
       // The message asks for the pleading itself: starting its pipeline is what it asks for
       // (pisma-procesowe-v3 INFORMACJA PRZED STARTEM accepted by the request).
@@ -12881,7 +12883,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (!courtCaseId) {
           toGeneralLane(
             { workflow: "COURT_ANALYSIS_V1", reason: "COURT_ANALYSIS_CASE_REQUIRED" },
-            LANE_NOTICES.caseRequired(WORKFLOW_NAMES.COURT_ANALYSIS_V1)
+            // The keywords alone chose it ("Dostałem nakaz zapłaty z sądu…"): the general answer is what was asked for.
+            ordersStagedSkill(laneTurnText, "analiza-sadowa-v6") || manualSkillPinned("analiza-sadowa-v6")
+              ? LANE_NOTICES.caseRequired(WORKFLOW_NAMES.COURT_ANALYSIS_V1)
+              : null
           );
           break courtLane;
         }

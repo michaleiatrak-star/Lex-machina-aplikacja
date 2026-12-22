@@ -835,6 +835,8 @@ export type ProviderAccountSessionStatus = {
   managedClientInstalled?: boolean;
   // Google: Antigravity CLI (personal accounts) or Gemini CLI (Code Assist, organisation accounts).
   accountClient?: GoogleAccountClient;
+  // The installed client cannot start: Grok on Linux without bubblewrap.
+  problem?: "SANDBOX_MISSING";
 };
 
 export type GoogleAccountClient = "antigravity" | "gemini-cli";

@@ -1,5 +1,6 @@
 import {
   PII_TOKEN_WITH_CASE,
+  nominativeAddressBlocks,
   placeCase,
   type PiiKind,
   type PseudonymizationVault
@@ -120,9 +121,10 @@ export type RestorationResult = {
 export const RESTORATION_REVIEW_CONFIDENCE = 0.8;
 
 export function restoreWithReport(
-  text: string,
+  source: string,
   vault: PseudonymizationVault
 ): RestorationResult {
+  const text = nominativeAddressBlocks(source);
   const restorations: Restoration[] = [];
   const unresolved = new Set<string>();
   const agreement = agreementIssues(text, (token) => vault.entity(token));

@@ -1116,6 +1116,8 @@ export function providerFailureMessage(
             : t("Codex");
   const base = (() => {
     switch (reason) {
+      case "ACCOUNT_SESSION_SANDBOX_MISSING":
+        return t("Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.");
       case "ACCOUNT_SESSION_PLAN_UNSUPPORTED":
         return provider.startsWith("google")
           ? t("Google nie obsługuje już Gemini CLI na kontach prywatnych (bezpłatnych i Google One): od 18 czerwca 2026 r. służy do tego Antigravity CLI. Wybierz „Antigravity CLI” jako klienta konta Google (Ustawienia → Modele i AI) albo użyj „Google Gemini · API” z kluczem z Google AI Studio.")
@@ -8832,6 +8834,11 @@ ${task}` : task, targetCaseId);
                   </p>
                   {accountSession && !accountSession.installed && accountSession.installHint ? (
                     <small className="chat-account-note">{accountSession.installHint}</small>
+                  ) : null}
+                  {accountSession?.problem === "SANDBOX_MISSING" ? (
+                    <small className="chat-account-note">
+                      {t("Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.")}
+                    </small>
                   ) : null}
                   {user.appRole === "ADMIN" ? (
                     <div className="chat-form-row compact chat-provider-account-actions">
