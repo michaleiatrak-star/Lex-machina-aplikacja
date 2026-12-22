@@ -16,7 +16,7 @@ import { directImageNote, type DirectImage } from "./direct-images.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { detectHealthData } from "./privacy/health-data.js";
-import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
+import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer, type SkillSwitchOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
 import { resolveTurnActModules } from "./turn-act-modules.js";
@@ -1207,7 +1207,11 @@ export function reportOnly(answer: string, checkpoint: string | undefined): bool
   if (FRAME_WAITS.test(tail)) return false;
   const header = found?.text ?? tail.slice(0, tail.indexOf("\n") + 1 || tail.length);
   const frameEnd = tail.search(/└|\n```/u);
-  if (DONE_FRAME.test(header) && frameEnd >= 0) tail = tail.slice(frameEnd).replace(/^[^\n]*/u, "");
+  if (DONE_FRAME.test(header) && frameEnd >= 0) {
+    tail = tail.slice(frameEnd).replace(/^[^\n]*/u, "");
+    // Questions the closed step marks as not blocking: it stayed open and "tak" ran it again (replica 2026-12-22).
+    if (NON_BLOCKING_QUESTION.test(tail)) return true;
+  }
   return !ASKS.test(tail);
 }
 

@@ -105,6 +105,10 @@ function fold(text: string): { text: string; map: number[] } {
   return { text: out, map };
 }
 
+// "Mr. [PII:PERSON:0006|NOM]" quotes "Mr. [PII:PERSON:0006]": the grammatical case the model adds is for the
+// restored name, not a change of the source's words (live replica 2026-12-22: a verbatim quote was marked).
+const SYMBOL_CASE = /(\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4})\\?\|[A-Z]{2,4}\]/gu;
+
 const ELISION = /\s*(?:\[\s*(?:\.{3}|…)\s*\]|\(\s*(?:\.{3}|…)\s*\)|\.{3}|…)\s*/u;
 
 function quoteSegments(quote: string): string[] {
@@ -144,7 +148,7 @@ function locateQuote(
 ): { start: number; end: number } | undefined {
   if (!quote) return undefined;
   // An editor's "[sic]" / "[sic!]" marks the source's own error: not part of the quoted words.
-  quote = quote.replace(/\s*\[sic!?\]/giu, "");
+  quote = quote.replace(/\s*\[sic!?\]/giu, "").replace(SYMBOL_CASE, "$1]");
   if (/\[\p{L}{1,6}\]/u.test(quote)) {
     const adapted = locateAdaptedQuote(contextText, quote);
     if (adapted) return adapted;
@@ -225,7 +229,7 @@ function textContainsQuote(text: string, quote: string): boolean {
 // ("o pozwie „spełniającym przesłanki…”" from "od pozwu spełniającego przesłanki…", live C13-039)
 // is still that source's text. Each word keeps its stem; only the ending may differ.
 function words(text: string): string[] {
-  return text.toLocaleLowerCase("pl").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return text.replace(SYMBOL_CASE, "$1]").toLocaleLowerCase("pl").match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 function sameStem(left: string, right: string): boolean {
