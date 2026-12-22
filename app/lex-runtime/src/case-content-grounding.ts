@@ -255,6 +255,8 @@ export function carriesDocumentText(text: string): boolean {
   return (words?.length ?? 0) >= 3;
 }
 
+const GATE_BLOCK = /^[\s>*#_-]*(?:CN|WYJ|REM)-GATE(?![\p{L}])/u;
+
 export function citedDocuments(answer: string, sources: string[]): CitedDocument[] {
   const paragraphs = answer.split(/\n\s*\n/u);
   const cited = new Map<string, CitedDocument>();
@@ -280,6 +282,9 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
       const key = `statute:${claim}`;
       if (!wording || cited.has(key)) continue;
       const index = paragraphs.findIndex((paragraph) => paragraph.includes(reference.lineText.trim().slice(0, 40)));
+      // A technical gate block ("**WYJ-GATE** … nowelizacje po t.j. nie dotykają art. 231") describes the check,
+      // not the provision: judged as a claim it brought a false warning (live pleading 2026-12-22).
+      if (index >= 0 && GATE_BLOCK.test(paragraphs[index]!)) continue;
       const first = index >= 0 ? claimWindow(paragraphs, index) : reference.lineText;
       cited.set(key, { signature: reference.claim, kind: "statute", claim: [first, ...provisionSections(paragraphs, claim, first)].join("\n\n"), text: wording });
     }

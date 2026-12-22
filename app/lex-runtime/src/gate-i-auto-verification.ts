@@ -91,6 +91,17 @@ function answerAsOf(text: string, ledger: VerificationLedger): string | undefine
   return readThatDay ? undefined : date;
 }
 
+// The mark of one provision read for a past day ("[VER: …, STAN NA 2026-03-14]") dates that provision, not the
+// answer: taken for the whole text, it had every other provision checked for that day and refused, art. 126 § 3
+// KPC in force among them (live pleading 2026-12-22).
+const VERIFICATION_MARK = /\[(?:VER|ŹRÓDŁO BRZMIENIA):[^\]\n]*\]/gu;
+
+const PROCEDURE_CODE = /(?<![\p{L}])(?:KPC|KPK|KPA|KPW|PPSA)(?![\p{L}])/iu;
+
+function wholeTextAsOf(text: string, ledger: VerificationLedger): string | undefined {
+  return answerAsOf(text.replace(VERIFICATION_MARK, ""), ledger);
+}
+
 function ledgerRecordForScope(
   ledger: VerificationLedger,
   claim: string,
@@ -325,7 +336,9 @@ const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
 function namedActIn(text: string): string | null {
   // A table cell or a colon ends the act's name ("ustawy o … | ELI DU/2023/725").
   // Dotted statute abbreviations as their titles ("u.o.p.l." is "ustawy o ochronie praw lokatorów").
-  const own = withStatuteTitles(text.split(/[|:;]/u)[0]!);
+  // So does a bracket or a dash with a remark: "⚠️[art. 3 ust. 2 ustawy o własności lokali — WERYFIKACJA W3]"
+  // (live pleading 2026-12-22); "ustawy z dnia … – Prawo o adwokaturze" goes on after its dash.
+  const own = withStatuteTitles(text.split(/[|:;\]]|\s[–—]\s(?!\p{Lu}\p{Ll})/u)[0]!);
   const eu = euAct(own);
   if (eu) return eu.celex;
   // An act map's abbreviation right after the article ("art. 8a OchrLok", "art. 48 PrBud"):
@@ -479,7 +492,7 @@ export function planAutomaticLegalVerification(
   const readActs = conversationActs(ledger);
   const globalAsOf =
     requestedAsOf ??
-    answerAsOf(text, ledger);
+    wholeTextAsOf(text, ledger);
   const calls:
     NormalizedToolCall[] = [];
   const skipped:
@@ -498,9 +511,12 @@ export function planAutomaticLegalVerification(
     }
     seen.add(key);
 
+    // Procedure applies as it stands on the day of the act, not of the event: the mark of a neighbour on the same
+    // line ("art. 75–85 … (art. 505⁴ § 1 k.p.c.)") or its own old one sets it no past day. Checked for the event's
+    // day, a verified provision came out unverified at the head of the finished letter (live pleading 2026-12-22).
     const referenceAsOf =
       answerAsOf(
-        reference.lineText,
+        PROCEDURE_CODE.test(reference.claim) ? reference.lineText.replace(VERIFICATION_MARK, "") : reference.lineText,
         ledger
       ) ??
       globalAsOf;
@@ -707,7 +723,7 @@ export function applyAutomaticVerificationMarkers(
     detectLegalReferences(text);
   const globalAsOf =
     requestedAsOf ??
-    answerAsOf(text, ledger);
+    wholeTextAsOf(text, ledger);
   if (
     references.length === 0
   ) {

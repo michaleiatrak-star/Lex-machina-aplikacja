@@ -5,6 +5,7 @@ import {
 } from "vitest";
 import {
   LOCAL_CONVERSATION_CHARS,
+  MAX_CONVERSATION_CHARS,
   conversationBudgetChars,
   conversationForProvider
 } from "./conversation-context.js";
@@ -116,7 +117,7 @@ describe(
       expect(conversationBudgetChars("anthropic", "claude-x")).toBe(300_000);
       expect(conversationBudgetChars("openai", "account/openai/default")).toBe(150_000);
       // The model's own window, when the runtime knows it (task 02): half of it for the history.
-      expect(conversationBudgetChars("anthropic", "claude-x", 1_000_000)).toBe(1_500_000);
+      expect(conversationBudgetChars("anthropic", "claude-x", 1_000_000)).toBe(MAX_CONVERSATION_CHARS);
       expect(conversationBudgetChars("openai", "gpt-x", 128_000)).toBe(192_000);
       expect(conversationBudgetChars("local", "local/bielik", 1_000_000)).toBe(28_000);
       expect(conversationBudgetChars("openai", "local/bielik")).toBe(LOCAL_CONVERSATION_CHARS);
@@ -144,5 +145,24 @@ describe(
         expect(part).toMatch(/^(Użytkownik|Asystent): WIADOMOSC_\d+_x{9000}$/);
       }
     });
+
+    it("the cut of a long conversation stays in place for the following steps", () => {
+      const step = (index: number): CaseChatMessage[] => [
+        { id: `u${index}`, role: "user", content: "Zatwierdzam, kontynuuj." },
+        { id: `a${index}`, role: "assistant", content: `Krok ${index}. ${"x".repeat(9_000)}` }
+      ];
+      const messages: CaseChatMessage[] = [];
+      const starts: string[] = [];
+      for (let index = 1; index <= 30; index += 1) {
+        messages.push(...step(index));
+        const context = conversationForProvider(messages, "Zatwierdzam, kontynuuj.", 100_000);
+        expect(context.length).toBeLessThanOrEqual(100_000);
+        expect(context).toContain(`Krok ${index}.`);
+        starts.push(/Krok \d+/u.exec(context)![0]);
+      }
+      // The first turn kept moves every few steps, not at each of the ~20 over the budget.
+      expect(new Set(starts).size).toBeLessThanOrEqual(8);
+    });
+
   }
 );

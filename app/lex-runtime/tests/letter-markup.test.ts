@@ -364,6 +364,15 @@ describe("the stored draft without the model", () => {
     expect(roles).toEqual(expect.arrayContaining(["place_date", "addressee", "party", "subject", "basis"]));
     expect(ast.blocks.some((block) => block.type === "signature")).toBe(true);
     expect(draftToLetterMarkup("Szanowni Państwo, piszę w sprawie.")).toBeNull();
+    // The case number stands without "Dotyczy:"; the value in dispute is one line.
+    expect(ast.blocks.find((block) => block.type === "paragraph" && block.role === "subject")).toMatchObject({ content: [{ text: "Sygn. akt I C 100/26", bold: true }] });
+    expect(draftToLetterMarkup(draft.replace("Sygn. akt I C 100/26", "Wartość przedmiotu sporu: 18 400 zł"))).toContain("@STRONA:\nWartość przedmiotu sporu: 18 400 zł");
+    // Section titles written as plain lines, long ones too; a demand numbered with a Roman numeral is none.
+    const titles = draftToLetterMarkup(draft.replace("Dowody wykażą treść ustaleń stron.", "Dowody wykażą treść ustaleń stron.\n\nUZASADNIENIE\n\nIV. Odpowiedzialność za wylanie z pomieszczenia jest wyłączona\n\nTreść.\n\nI. oddalenie powództwa w całości;\n\nV. Zdanie zakończone kropką."))!;
+    expect(titles).toContain("@SEKCJA: UZASADNIENIE");
+    expect(titles).toContain("@SEKCJA: IV. Odpowiedzialność za wylanie z pomieszczenia jest wyłączona");
+    expect(titles).not.toContain("@SEKCJA: I. oddalenie");
+    expect(titles).not.toContain("@SEKCJA: V. Zdanie");
     // A body line that starts like a working-part heading is text of the letter, not a cut.
     const objection = draftToLetterMarkup(draft.replace("Dowody wykażą treść ustaleń stron.", "Uwagi strony pozwanej są chybione.\nCo dalej wynika z umowy, wykażą dowody."))!;
     expect(objection).toContain("Uwagi strony pozwanej są chybione.");
@@ -427,6 +436,14 @@ describe("the stored draft without the model", () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]!.presetAnswer).toContain("@TYTUL: WNIOSEK DOWODOWY");
     expect(renderOnly.ast.blocks.some((block) => block.type === "signature")).toBe(true);
+
+    // The thread's earlier answers stay out of the file's session (their provisions were checked again); the user's words stay.
+    requests.length = 0;
+    await presetOnly.generate({ ...(request as object), query: "Użytkownik: Sprawa o zapłatę.\n\nAsystent: Raport: art. 217 KPC.\n\nUżytkownik: Wygeneruj pismo." } as never);
+    const query = (requests[0] as { query?: string }).query!;
+    expect(query).toContain("Sprawa o zapłatę.");
+    expect(query).toContain("Wygeneruj pismo.");
+    expect(query).not.toContain("art. 217 KPC");
   });
 });
 

@@ -892,7 +892,10 @@ export class FinalizationGate {
 
     for (const reference of references) {
       if (options.markers === "removed") {
-        const record = ledger.latest(reference.claim) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference);
+        const record = ledger.latest(reference.claim) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
+          // The journal address of a text a provision was read from, as in the marked text below: without it a letter
+          // with every provision verified lost its file with the case's data (live pleading 2026-12-22).
+          journalSourceRecord(ledger, reference);
         findings.push(
           record?.status === "VERIFIED"
             ? { reference, status: "VERIFIED", record }

@@ -125,6 +125,39 @@ describe(
     );
 
     it(
+      "a remark in the same bracket is not part of the act's name",
+      () => {
+        const act = (text: string) => (planAutomaticLegalVerification(text, new VerificationLedger()).calls[0]?.input as { act?: string } | undefined)?.act;
+        expect(act("Nieruchomość wspólna ⚠️[art. 3 ust. 2 ustawy o własności lokali — WERYFIKACJA W3].")).toBe("ustawy o własności lokali");
+        expect(act("art. 6 ustawy o radcach prawnych — należyta staranność")).toBe("ustawy o radcach prawnych");
+        expect(act("art. 4 ust. 1 ustawy z dnia 26 maja 1982 r. – Prawo o adwokaturze")).toBe("Prawo o adwokaturze");
+      }
+    );
+
+    it(
+      "a provision's own verification mark for a past day does not date the other provisions",
+      () => {
+        const plan = planAutomaticLegalVerification(
+          "Pełnomocnictwo: art. 126 § 3 KPC.\nWylanie: art. 433 KC ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2025/1071/text.pdf, 2026-12-22, STAN NA 2026-03-14].\nTryb: art. 194 KPC ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2024/1568/text.html, 2026-12-22, STAN NA 2026-03-14] (art. 505^4 § 1 KPC).",
+          new VerificationLedger()
+        );
+        const input = (claim: string) => plan.calls.find((call) => (call.input as { claim: string }).claim === claim)?.input;
+        expect(input("art. 126 § 3 KPC")).toBeDefined();
+        expect(input("art. 126 § 3 KPC")).not.toHaveProperty("asOf");
+        expect(input("art. 433 KC")).toMatchObject({ asOf: "2026-03-14" });
+        // Procedure: in force on the day of the act, whatever a mark on the line says.
+        expect(input("art. 194 KPC")).not.toHaveProperty("asOf");
+        expect(input("art. 505^4 § 1 KPC")).toBeDefined();
+        expect(input("art. 505^4 § 1 KPC")).not.toHaveProperty("asOf");
+        const wording = planAutomaticLegalVerification(
+          "Tryb: art. 505^1 § 3 KPC.\nCiężar: art. 6 KC [ŹRÓDŁO BRZMIENIA: https://api.sejm.gov.pl/eli/acts/DU/2025/1071/text.pdf#page=2, 2026-12-22, STAN NA 2026-03-14].",
+          new VerificationLedger()
+        );
+        expect(wording.calls.find((call) => /505/u.test((call.input as { claim: string }).claim))?.input).not.toHaveProperty("asOf");
+      }
+    );
+
+    it(
       "never upgrades an explicit unverified marker to a current-law verification",
       () => {
         const ledger =

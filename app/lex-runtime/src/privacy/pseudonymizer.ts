@@ -5,7 +5,7 @@ import { detectPeselNames, mayBePersonName } from "./pesel-names.js";
 import { detectSpacedNames } from "./spaced-names.js";
 import { detectStreetAddresses } from "./street-addresses.js";
 import { detectForeignAddresses } from "./foreign-addresses.js";
-import { detectFirmNames, wholeFirmName, type FirmSpan } from "./firm-names.js";
+import { detectFirmNames, isKindOfFirm, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
 import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
 import { detectIdentifiers } from "./identifiers.js";
@@ -266,7 +266,7 @@ export function institutionAddress(text: string, start: number, value = ""): boo
 // A housing cooperative too, with or without a number ("Spółdzielnia Mieszkaniowa Piłsudskiego 45",
 // "Spółdzielnia Mieszkaniowa „Przyszłość”").
 const HOUSING_COMMUNITY =
-  /(?:Wsp[óo]lnot|Sp[óo]łdzielni)\p{L}*\s+Mieszkaniow\p{L}*(?:\s+Lokatorsko-Własnościow\p{L}*)?\s+(?:(?:Nieruchomo\p{L}*|Budynku)\s+)?(?:(?:przy|nr)\s+)?(?:(?:ul\.|ulicy|al\.|alei|pl\.|placu|os\.|osiedla)\s*)?(?:[„"]?\p{Lu}[\p{L}.-]*[”"]?(?:\s+|$)){1,4}(?:\d{1,4}[A-Za-z]?(?:\s*[/-]\s*\d{1,4}[A-Za-z]?)?)?/gu;
+  /(?:Wsp[óo]lnot|Sp[óo]łdzielni)\p{L}*\s+Mieszkaniow\p{L}*(?:\s+Lokatorsko-Własnościow\p{L}*)?\s+(?:(?:Nieruchomo\p{L}*|Budynku)\s+)?(?:(?:przy|nr)\s+)?(?:(?:ul\.|ulicy|al\.|alei|pl\.|placu|os\.|osiedla)\s*)?(?:[„"]?\p{Lu}[\p{L}.-]*[”"]?(?:\s+|$|(?=[,;:).]))){1,4}(?:\d{1,4}[A-Za-z]?(?:\s*[/-]\s*\d{1,4}[A-Za-z]?)?)?/gu;
 
 export function housingCommunityNames(text: string): Array<{ start: number; end: number }> {
   return [...text.matchAll(HOUSING_COMMUNITY)].map((match) => ({ start: match.index!, end: match.index! + match[0].length }));
@@ -1287,6 +1287,8 @@ export class LocalPolishPseudonymizer {
     // A firm protected on another page (its NIP and register data were there): its name here
     // too, as the same firm; a recognized span running past it is cut off below.
     for (const { name, canonical, legalForm } of this.vault.knownOrganizationNames()) {
+      // An older case key holds "Spółdzielnia Mieszkaniowa" as a firm (a part of a register's name): not masked.
+      if (isKindOfFirm(name)) continue;
       const escaped = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/gu, "\\s+");
       for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "giu"))) {
         if (match[0] === match[0].toLocaleLowerCase("pl")) continue;
@@ -1768,6 +1770,15 @@ export class LocalPolishPseudonymizer {
     const vaultValue = (finding: { kind: PiiKind; value: string }) =>
       finding.kind === "PERSON" ? sameLetters.get(letters(finding.value)) ?? finding.value : finding.value;
 
+    // Numbers in the order of the text: a conversation that only grows keeps them, so the provider's cache of its
+    // earlier turns keeps matching (numbered from the end, a new name renumbered all: live pleading 2026-12-22).
+    for (const finding of findings) {
+      this.vault.getOrCreate(
+        finding.kind,
+        byFinding.has(finding) ? finding.value : vaultValue(finding),
+        byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
+      );
+    }
     for (
       let index = findings.length - 1;
       index >= 0;

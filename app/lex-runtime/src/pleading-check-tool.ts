@@ -122,6 +122,7 @@ export class PleadingCheckToolRuntime {
     return [
       "# SKRYPTY KONTROLI PISMA (uruchamia aplikacja)",
       `Kontrole ze skilli zapisane jako polecenia python3 shared/tools/… wykonuj narzędziem ${PLEADING_CHECK_TOOL}: KM-6 = lint, KM-9 = poprawka, RT-1 = cytaty, RT-2…RT-4 = rejestr, RT-5 = regresja, RT-9 = weryfikacja (lista, niezależni weryfikatorzy i kontrola werdyktów w jednym wywołaniu).`,
+      "Pisma, które piszesz w tej odpowiedzi, nie przekazuj narzędziu w całości (operacje lint i cytaty): aplikacja uruchamia je na gotowym tekście i dopisuje wynik pod odpowiedzią. W raporcie wpisz przy KM-6 i RT-1 „uruchamia aplikacja — wynik niżej”.",
       "Wynik narzędzia wpisz do raportu kroku; „narzędzie niedostępne” pisz tylko wtedy, gdy samo wywołanie zwróciło błąd. Kontrola „slepota” (KM-8) dotyczy plików .docx: w aplikacji pisma do ślepego testu przekazujesz jako sam tekst, bez metadanych, więc sprawdź tylko, czy obie wersje mają tę samą datę."
     ].join("\n");
   }
@@ -141,7 +142,9 @@ export class PleadingCheckToolRuntime {
 
   /** Form and quotes of the step's text, for the answer, when the author ran no check. */
   async reportSection(text: string): Promise<string> {
-    const [lint, quotes] = await Promise.all([this.check("lint", { pismo: text }), this.check("cytaty", { pismo: text })]);
+    // A draft's marks for the next stage ("⚠️[art. 6 KC — WERYFIKACJA W3]") are not the letter's form.
+    const letter = text.replace(/[ \t]*⚠️\s*\[[^\]\n]*WERYFIKACJA\s+W3\]/gu, "");
+    const [lint, quotes] = await Promise.all([this.check("lint", { pismo: letter }), this.check("cytaty", { pismo: letter })]);
     this.events.push({ operation: "lint", result: String(lint.wynik) }, { operation: "cytaty", result: String(quotes.wynik) });
     const notes = (lint.uwagi ?? []) as Array<{ poziom: string; fragment: string; rada: string }>;
     const errors = notes.filter((note) => note.poziom === "BŁĄD");

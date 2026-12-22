@@ -15,6 +15,15 @@ describe("workflowRevision", () => {
     expect(workflowRevision("COURT_ANALYSIS_V1", "Wróć do Przejścia I i popraw kwalifikację.", court)).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN" });
     expect(workflowRevision("COURT_ANALYSIS_V1", "Przebuduj kwalifikację prawną, bo nie uwzględniłeś art. 286 k.k.", court)).toMatchObject({ checkpoint: "PASS_II_SOURCES_VERIFIED", basis: "NAMED" });
   });
+  it("the reviewers' remarks go to the final review, a question about them nowhere", () => {
+    const closed = ["CP-1a", "CP-ATAK", "CP-QUALITY", "CP-AUDYT", "CP-PEER"];
+    for (const message of ["Wprowadź uwagi recenzentów do pisma.", "Popraw projekt według uwag z recenzji.", "Uwzględnij uwagi sędziego i red teamu."]) {
+      expect(workflowRevision("PROCESS_PLEADING_V1", message, closed)?.checkpoint, message).toBe("CP-PEER");
+    }
+    expect(workflowRevision("PROCESS_PLEADING_V1", "Co oznacza uwaga recenzenta o art. 433?", closed)).toBeNull();
+    expect(workflowRevision("PROCESS_PLEADING_V1", "Popraw w projekcie żądanie odsetek.", closed)?.checkpoint).toBe("CP-ATAK");
+  });
+
   it("sends a changed fact to the step establishing the facts", () => {
     expect(workflowRevision("COURT_ANALYSIS_V1", "Chodziło o 15 000 zł, nie 1 500 zł.", court)).toMatchObject({ checkpoint: "PASS_I_ISOLATION_CLEAN", basis: "FACTS" });
     expect(workflowRevision("PROCESS_PLEADING_V1", "Uzupełniam: umowa była zawarta ustnie 3 marca 2025 r.", ["CP-1a", "CP-1b"])).toMatchObject({ checkpoint: "CP-1a", basis: "FACTS" });

@@ -1,4 +1,5 @@
 import type { DocumentGenerationValidationContext } from "./document-generation-validation.js";
+import { PLAIN_SECTION } from "./letter-markup.js";
 import type { SessionExecutionInternalState, SessionExecutionRequest } from "./session-executor.js";
 
 // A letter the chat answer already wrote (pisma-proste, "przygotuj dokument" after an
@@ -233,7 +234,7 @@ export function answerLetterMarkup(answer: string): string | null {
       continue;
     }
     opening = false;
-    if (block.heading || (block.lines.length === 1 && headingLike(first!))) {
+    if (block.heading || (block.lines.length === 1 && (headingLike(first!) || PLAIN_SECTION.test(first!)))) {
       out.push(`@SEKCJA: ${block.lines.join(" ")}`, "");
       continue;
     }

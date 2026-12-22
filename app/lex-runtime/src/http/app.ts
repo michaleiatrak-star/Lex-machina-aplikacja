@@ -1563,7 +1563,8 @@ export function sessionActivityMiddleware(
   };
 }
 
-export const MAX_SESSION_QUERY_CHARS = 320_000;
+// The chat sends up to 600 000 characters of the conversation (lex-web MAX_CONVERSATION_CHARS), then its own markers.
+export const MAX_SESSION_QUERY_CHARS = 640_000;
 
 function responseAuthContext(
   res: Response

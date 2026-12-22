@@ -18,6 +18,12 @@ const HOSTED_CONVERSATION_CHARS: Record<string, number> = {
 // characters per token (task 02: a 1M-token model was cut to the 200k default).
 const HISTORY_SHARE = 0.5;
 const CHARS_PER_TOKEN = 3;
+// The server takes a message of 640 000 characters at most (MAX_SESSION_QUERY_CHARS): a 1M window's half
+// was refused whole at step 17 of a pleading (live test 2026-12-22).
+export const MAX_CONVERSATION_CHARS = 600_000;
+// Over the budget the oldest turns go down to this share of it at once, so the cut stays in place for the
+// following steps and the provider's cache of the earlier turns keeps matching.
+const KEPT_AFTER_CUT = 0.7;
 
 export function conversationBudgetChars(
   provider: string,
@@ -28,7 +34,7 @@ export function conversationBudgetChars(
     return LOCAL_CONVERSATION_CHARS;
   }
   if (contextWindow && contextWindow > 0) {
-    return Math.max(LOCAL_CONVERSATION_CHARS, Math.floor(contextWindow * CHARS_PER_TOKEN * HISTORY_SHARE));
+    return Math.min(MAX_CONVERSATION_CHARS, Math.max(LOCAL_CONVERSATION_CHARS, Math.floor(contextWindow * CHARS_PER_TOKEN * HISTORY_SHARE)));
   }
   return HOSTED_CONVERSATION_CHARS[provider] ?? LOCAL_CONVERSATION_CHARS;
 }
@@ -81,7 +87,9 @@ function turn(item: CaseChatMessage): string {
   return `${item.role === "user" ? "Użytkownik" : "Asystent"}: ${modelCitationMarkers(item)}${register(item)}${corrections(item)}`;
 }
 
-// Newest turns first, whole messages only; older turns that do not fit are dropped
+const NOTE_ROOM = 120;
+
+// The newest turns, whole messages only; older turns that do not fit are dropped
 // with an explicit note instead of being cut mid-sentence.
 export function conversationForProvider(
   messages: CaseChatMessage[],
@@ -93,16 +101,22 @@ export function conversationForProvider(
   if (history.length === 0) {
     return next.length > budgetChars ? next.slice(-budgetChars) : next;
   }
-  const kept: string[] = [];
-  let used = current.length;
-  let index = history.length - 1;
-  for (; index >= 0; index -= 1) {
-    const text = turn(history[index]!);
-    if (used + text.length + 2 > budgetChars) break;
-    kept.unshift(text);
-    used += text.length + 2;
+  const texts = history.map(turn);
+  let dropped = 0;
+  let used = 0;
+  // The cut as it was made on the way here, turn by turn: the same for the same earlier turns.
+  for (let index = 0; index < texts.length; index += 1) {
+    used += texts[index]!.length + 2;
+    const room = budgetChars - NOTE_ROOM - (index === texts.length - 1 ? current.length : 0);
+    if (used <= room) continue;
+    const target = Math.min(room, Math.floor(budgetChars * KEPT_AFTER_CUT));
+    // The newest turn stays whole when it fits at all.
+    while (dropped <= index && used > (dropped === index ? room : target)) {
+      used -= texts[dropped]!.length + 2;
+      dropped += 1;
+    }
   }
-  const dropped = index + 1;
+  const kept = texts.slice(dropped);
   if (kept.length === 0 && dropped > 0) {
     // Even the newest reply does not fit whole: keep its end.
     const room = budgetChars - current.length - 200;

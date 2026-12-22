@@ -43,6 +43,12 @@ export function splitTrailingDisclaimer(answer: string): { body: string; disclai
   return { body: rest.body.replace(/(?:\n\s*-{3,}\s*)+$/u, "").trimEnd(), disclaimer: [rest.disclaimer, paragraphs[note]!.trim()].filter(Boolean).join("\n\n") };
 }
 
+/** A section the application adds to the model's answer, before the closing disclaimer (after it, it was cut off with it). */
+export function withSectionBeforeDisclaimer(answer: string, section: string): string {
+  const { body, disclaimer } = splitTrailingDisclaimer(answer);
+  return [body.trimEnd(), section, ...(disclaimer ? [`---\n${disclaimer}`] : [])].join("\n\n");
+}
+
 /**
  * The model's closing disclaimer, cut off: it is the fixed text of
  * shared/DISCLAIMER.md (acts verified there in ELI), so the gates check the

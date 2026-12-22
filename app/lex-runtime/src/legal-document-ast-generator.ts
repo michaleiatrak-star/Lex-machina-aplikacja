@@ -270,6 +270,12 @@ function astShape(value: unknown): string {
     .join("\n") || "brak bloków";
 }
 
+// The stored text is the whole content of the file, so the thread's earlier answers stay out: with them the
+// session checked 76 provisions of old reports (165 s), refused the file over one of them and had the model read
+// 750 000 tokens (live pleading 2026-12-22). The user's own words stay.
+const userTurnsOnly = (query: string): string =>
+  query.split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((part) => !part.startsWith("Asystent: ")).join("\n\n");
+
 function generationInstruction(
   request: LegalDocumentAstGenerationRequest
 ): string {
@@ -295,7 +301,7 @@ function generationInstruction(
     .join("\n");
 
   return [
-    request.query,
+    request.sourceText ? userTurnsOnly(request.query) : request.query,
     "",
     ...(request.sourceText
       ? [

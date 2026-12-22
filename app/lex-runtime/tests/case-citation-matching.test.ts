@@ -106,4 +106,11 @@ describe("the thesis and the question's criteria are defined before the verdict"
     expect(judgedQuestion(long)).toContain("Opis stanu faktycznego sprawy kredytowej.");
     expect(judgedQuestion(long)).toContain("Czy sąd apelacyjny uznał klauzulę za abuzywną?");
   });
+
+  it("a provision named only in a technical gate block is not judged; the same one in the analysis is", () => {
+    const sources = [JSON.stringify({ claim: "art. 231", evidence: "Art. 231. Sąd może uznać za ustalone fakty mające istotne znaczenie dla rozstrzygnięcia sprawy." })];
+    const gate = "**WYJ-GATE**\n- S1: art. 230 i 232 wokół art. 231 nie zostały odczytane.\n- S4: nowelizacje po t.j. nie dotykają art. 231.";
+    expect(citedDocuments(`Analiza bez przepisu.\n\n${gate}`, sources)).toEqual([]);
+    expect(citedDocuments(`Sąd może przyjąć domniemanie faktyczne (art. 231).\n\n${gate}`, sources).map((item) => item.signature)).toEqual(["art. 231"]);
+  });
 });

@@ -25,7 +25,16 @@ describe("a quote followed by its statute is not a case-document quote (contract
   });
 
   it("wording proposed for the pleading is no quote from the files", () => {
-    const text = "Oświadczenie pozwanego utrwalone w protokole, który powódka podpisała. W piśmie: „jak odnotowano w protokole oględzin”";
-    expect(processDocumentCitationMarkers(text, [contract as never]).text).not.toContain(QUOTE_UNSOURCED_MARKER);
+    for (const text of [
+      "Oświadczenie pozwanego utrwalone w protokole, który powódka podpisała. W piśmie: „jak odnotowano w protokole oględzin”",
+      "- Do tezy dowodowej z zeznań świadka na protokół: dopisać „okoliczności sporządzenia protokołu nr 17/2026 i umocowanie do jego podpisania”"
+    ]) expect(processDocumentCitationMarkers(text, [contract as never]).text, text).not.toContain(QUOTE_UNSOURCED_MARKER);
+  });
+
+  it("a hypothesis and an attack with its riposte are no quotes from the files", () => {
+    for (const text of [
+      "Protokół podpisała powódka. Hipoteza „złącze na odejściu służącym wyłącznie lokalowi nr 12” nie jest wykluczona.",
+      "Protokół podpisała powódka.\n- **ŁA-4 na T1:** pozew: „wszystko pochodzi z jednego dokumentu Spółdzielni”. Riposta: dokument zaprzecza interesowi autora."
+    ]) expect(processDocumentCitationMarkers(text, [contract as never]).text, text).not.toContain(QUOTE_UNSOURCED_MARKER);
   });
 });

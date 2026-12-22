@@ -260,7 +260,7 @@ import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./
 import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
-import { parseDisclaimer, splitTrailingDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
+import { parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
 import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
@@ -3376,7 +3376,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // The case's legal issue (the clause of the cited ethics rule the file speaks of, the kind of
     // decision challenged) gives the first portal queries; the question's own words follow. Only
     // the rule's public words and fixed procedural phrases leave the computer, never the file.
-    const issueSearch = legalTurn && activeCountry() === "PL" && !offline && !request.conversationalOnly;
+    // A file made of the stored letter: no model reads the hits, so nothing is searched.
+    const issueSearch = legalTurn && activeCountry() === "PL" && !offline && !request.conversationalOnly && request.presetAnswer === undefined;
     const issueFound = issueSearch
       ? ethicsFound.then((readings) =>
           caseIssue(
@@ -5574,19 +5575,20 @@ export class SafeSessionExecutor implements SessionExecutor {
         step("VERIFY", "recenzja niezależna: sędzia referent, red team strony, pełnomocnik przeciwnika (uruchomiona przez aplikację)");
         const [result] = await independentReview.runTools([{ id: "app-peer-review", name: INDEPENDENT_REVIEW_TOOL, input: { draft } }]);
         const section = result ? reviewReportSection(typeof result.content === "string" ? result.content : JSON.stringify(result.content)) : "";
-        if (section) execution.output = `${execution.output.trimEnd()}\n\n${section}`;
+        if (section) execution.output = withSectionBeforeDisclaimer(execution.output, section);
         audit.record("gate", "PEER_REVIEW_BY_APPLICATION", section ? "OK" : "DEGRADED", { detail: section ? "autor nie uruchomił recenzji; uruchomiła ją aplikacja" : "recenzja bez wyniku" });
       } else {
         audit.record("gate", "PEER_REVIEW_BY_APPLICATION", "DEGRADED", { detail: "brak zapisanego tekstu pisma do recenzji" });
       }
     }
-    // The pleading of a W3 step whose author ran no check: its form and quotes, checked by the application.
-    if (pleadingChecks && request.processWorkflowContext?.stage === "W3" && !pleadingChecks.auditEvents().length) {
+    // The pleading a W2 or W3 step wrote: its form and quotes, checked by the application on the final text (the
+    // author giving the whole pleading to the tool first wrote it twice, 110 s: live test 2026-12-22).
+    if (pleadingChecks && ["W2", "W3"].includes(request.processWorkflowContext?.stage ?? "") && !pleadingChecks.auditEvents().some((event) => event.operation === "lint")) {
       const written = pleadingStepText(execution.output, protectedProcessContext?.draft?.text ?? null);
       if (written.kind === "FULL") {
         step("VERIFY", "kontrola formy i cytatów pisma (uruchomiona przez aplikację)");
         const section = await pleadingChecks.reportSection(written.text).catch(() => "");
-        if (section) execution.output = `${execution.output.trimEnd()}\n\n${section}`;
+        if (section) execution.output = withSectionBeforeDisclaimer(execution.output, section);
         else audit.record("gate", "PLEADING_CHECK", "DEGRADED", { detail: "kontrola formy i cytatów nie powiodła się" });
       }
     }
@@ -5866,8 +5868,10 @@ export class SafeSessionExecutor implements SessionExecutor {
             // A Claude account with the native corpus: the round goes the main call's way (the same
             // stable system text, corpus tools and Lex tools), so the account's Claude reads that
             // prefix from its cache. Before, a source-check round wrote ~410k tokens again
-            // (2026-12-16). The tools stay defined but answer that this round only edits.
-            ...(nativeCorpus
+            // (2026-12-16). The tools stay defined but answer that this round only edits. The same for a
+            // step whose skills the application gives (a pleading's checkpoint): its main call has the Lex
+            // tools too, and a round without them read nothing and wrote 531k tokens (2026-12-22).
+            ...(nativeCorpus || (request.provider === "anthropic" && execution.modelPrompt.tools?.length)
               ? {
                   corpus: {
                     accountCacheFrom: {
@@ -5875,7 +5879,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                       systemPromptCachePrefix: execution.modelPrompt.systemPromptCachePrefix,
                       messages: execution.modelPrompt.messages
                     },
-                    nativeCorpus: { root: this.registry.root },
+                    ...(nativeCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
                     tools: execution.modelPrompt.tools ?? [],
                     runTools: async (calls: NormalizedToolCall[]) =>
                       calls.map((call) => ({ tool_use_id: call.id, content: CORRECTING_ROUND_NO_TOOLS }))
@@ -6307,7 +6311,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         };
       }
       // What still stays unused is shown under the pleading, quoted from the files.
-      const note = requiredPassagesNote(modelOutput, required);
+      // A file made of the stored letter is the letter alone: the note became the last item of its attachments
+      // (live pleading 2026-12-22).
+      const note = request.presetAnswer === undefined ? requiredPassagesNote(modelOutput, required) : null;
       if (note) {
         modelOutput = `${modelOutput.trimEnd()}\n${note}`;
         audit.record("gate", "REQUIRED_PASSAGES_NOTE", "DEGRADED", { missing: required.filter((passage) => !passageUsed(modelOutput, passage)).length });

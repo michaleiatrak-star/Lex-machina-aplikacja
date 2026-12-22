@@ -974,6 +974,9 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     // default 60 s per MCP call (live case: the review cut off at 60 s, 164 s lost); 900 s as for
     // Codex (tool_timeout_sec) and Gemini (timeout).
     env.MCP_TOOL_TIMEOUT = "900000";
+    // After 120 s Claude Code moves an MCP call to the background: the author ended the step without the
+    // reviewers' reports and the application ran the review again (live pleading 2026-12-22, 632 s). 0 = never.
+    env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS = "0";
     // Claude Code 2.1.3xx compacts near 400k by default; the models read 1M (Claude Code docs:
     // /autocompact, CLAUDE_CODE_AUTO_COMPACT_WINDOW, 2026-12-19).
     env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ??= "1000000";
@@ -3882,12 +3885,15 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
  * 2026-12-22: 440 thousand tokens written in two steps, none of the matter's read). One mark ends the earlier
  * turns (the client sets three of the four the API allows): the next step reads up to it and writes only the new
  * turns. After the mark: the case memory (it changes with every turn) and the findings, by reference when an
- * earlier answer holds them word for word.
+ * earlier answer holds them word for word. The turn's instructions open with what a matter repeats (the domains'
+ * skills, the map of resources): that part goes before the earlier turns, or every step would write it anew.
  */
 let claudeCacheMarksUnsupported = false;
+const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
 const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
 const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
 const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
+const SYMBOL_KEY = /\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH[\s\S]*?(?=\n\n# |$)/u;
 export function claudeCachedInput(
   prompt: string,
   images: LlmImage[] = [],
@@ -3914,10 +3920,16 @@ export function claudeCachedInput(
   const growing = (turns.length ? turns : reports).map(block);
   if (growing.length) growing.at(-1)!.cache_control = { type: "ephemeral", ttl: "1h" };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
-  const own = images.length ? (JSON.parse(claudeInput(prompt, images).stdin) as { message: { content: unknown[] } }).message.content : [block(prompt)];
+  const turnPartAt = turns.length ? prompt.search(TURN_PART) : -1;
+  const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
+  // The key of the pseudonyms grows with every new name: after the cached turns, or each new name rewrote them all.
+  const key = SYMBOL_KEY.exec(head)?.[0] ?? "";
+  const repeated = key ? head.replace(key, () => "") : head;
+  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), prompt.slice(head.length).trimStart()].join("\n") : prompt;
+  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
     system: stable.slice(0, cut).trimEnd(),
-    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...growing, ...after, ...own] } })}\n`,
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...(repeated ? [block(repeated)] : []), ...growing, ...after, ...own] } })}\n`,
     args: ["--input-format", "stream-json"]
   };
 }
@@ -3995,7 +4007,13 @@ export function claudeStableFromMain(
   const stable = claudeStableSystem({ ...params, ...main }).stable;
   if (!stable) return claudeStableSystem(params);
   const inStable = new Set(main.messages.flatMap((message) => (typeof message.content === "string" && stable.includes(message.content) ? [message.content] : [])));
-  const messages = params.messages.filter((message) => !(message.role === "user" && typeof message.content === "string" && inStable.has(message.content)));
+  // The question comes with the thread's earlier turns, which the stable text holds: once is enough.
+  const historyAt = stable.lastIndexOf(HISTORY_OPEN);
+  const historyEnd = historyAt >= 0 ? stable.indexOf(HISTORY_CLOSE, historyAt) : -1;
+  const earlier = historyEnd > 0 ? `${stable.slice(historyAt + HISTORY_OPEN.length, historyEnd)}\n\n` : "";
+  const messages = params.messages
+    .filter((message) => !(message.role === "user" && typeof message.content === "string" && inStable.has(message.content)))
+    .map((message) => (earlier && message.role === "user" && typeof message.content === "string" && message.content.includes(earlier) ? { ...message, content: message.content.replace(earlier, () => "") } : message));
   return { stable, params: { ...params, systemPrompt: params.systemPrompt.slice(split).trimStart(), messages } };
 }
 // The account model's web search (Settings > Wyszukiwarka internetowa, task 8.1): read at each run.
