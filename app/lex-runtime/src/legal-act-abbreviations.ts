@@ -92,10 +92,17 @@ const UNDOTTED_AFTER_ARTICLE = new RegExp(
   "giu"
 );
 
+// "art. 205^3 § 1 ustawy z dnia 17 listopada 1964 r. – Kodeks postępowania cywilnego": "art. 205^3 § 1 KPC".
+const TITLED_CODE_AFTER_ARTICLE = new RegExp(
+  `(${ARTICLE_UNITS}\\s+)ustawy\\s+(?:z\\s+(?:dnia\\s+)?\\d{1,2}\\s+\\p{L}+\\s+\\d{4}\\s*(?:r\\.|roku)?\\s*)?[–—-]?\\s*(KPC|KPK|KPA|KPW|KKW|KKS|KRO|KSH|KC|KK|KP|KW)(?![\\p{L}])`,
+  "gu"
+);
+
 export function compactActAbbreviations(text: string): string {
   const dotted = DOTTED.reduce((value, [pattern, compact]) => value.replace(pattern, compact), expandProfessionActAbbreviations(caretSuperscripts(text)));
   const undotted = dotted.replace(UNDOTTED_AFTER_ARTICLE, (_match, head: string, code: string) => `${head}${code.toUpperCase()}`);
-  return SPELLED.reduce((value, [pattern, compact]) => value.replace(pattern, compact), undotted);
+  const spelled = SPELLED.reduce((value, [pattern, compact]) => value.replace(pattern, compact), undotted);
+  return spelled.replace(TITLED_CODE_AFTER_ARTICLE, "$1$2");
 }
 
 // Początek powołania artykułu we wszystkich modułach: "art. 415", "art.415", "art 415",

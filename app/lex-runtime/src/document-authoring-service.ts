@@ -104,13 +104,15 @@ function exportBlocked(code: string, report: ExportGateReport): ExportGateBlocke
  * A signature the case's materials name (II W 101/25 in a live case) written in the file
  * without its marker: marked "z materiałów sprawy" as in the chat, so it is an unverified
  * reference the user may accept in a draft, not a blocking judgment of unknown origin.
+ * In a draft the user accepted, a provision without a record is unverified too: named at the top
+ * of the file, it does not hold it. A judgment of unknown origin still does.
  */
-function markCaseMaterialSignatures(markedText: string, context: DocumentGenerationValidationContext): string {
+function markCaseMaterialSignatures(markedText: string, context: DocumentGenerationValidationContext, acceptUnverified: boolean): string {
   const ledger = rebuildGenerationExportState(context).ledger;
   const caseReferences = new Set(ledger.caseReferences());
-  if (caseReferences.size === 0) return markedText;
+  if (caseReferences.size === 0 && !acceptUnverified) return markedText;
   const report = new FinalizationGate().evaluate(markedText, ledger);
-  const cases = { ...report, findings: report.findings.filter((finding) => finding.reference.kind === "case") };
+  const cases = { ...report, findings: report.findings.filter((finding) => finding.reference.kind === "case" || (acceptUnverified && finding.reference.kind === "statute")) };
   return markUnverifiedReferences(markedText, cases, caseReferences);
 }
 
@@ -136,6 +138,8 @@ function unverifiedDraft(
       ...(report.result === "DEGRADED"
         ? report.findings
             .filter((finding) => finding.status === "UNVERIFIED_MARKED" && finding.reference.kind !== "amount")
+            // An earlier version's ⚠️ at a provision confirmed since then.
+            .filter((finding) => finding.reference.kind !== "statute" || finding.record?.status !== "VERIFIED")
             // A signature of the case's materials is marked as such, not unverified in a source.
             .filter((finding) => !finding.reference.lineText.includes(CASE_MATERIAL_MARKER_TEXT))
             .map((finding) => finding.reference.claim)
@@ -356,7 +360,7 @@ export class LocalDocumentAuthoringService {
     // STRIP-VER-GATE: the file carries the provisions, not their markers.
     const draft =
       args.acceptUnverified
-        ? unverifiedDraft(legalDocumentPlainText(validated.ast), args.validationContext)
+        ? unverifiedDraft(markCaseMaterialSignatures(legalDocumentPlainText(validated.ast), args.validationContext, true), args.validationContext)
         : null;
     const stripped =
       stripAstVerificationMarkers(
@@ -591,7 +595,8 @@ export class LocalDocumentAuthoringService {
         legalDocumentPlainText(
           validated.ast
         ),
-        args.validationContext
+        args.validationContext,
+        args.acceptUnverified === true
       );
     const draft =
       args.acceptUnverified

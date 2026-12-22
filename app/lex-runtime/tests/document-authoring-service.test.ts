@@ -579,6 +579,26 @@ describe("ready document with an unverified provision", () => {
     expect(draft.text).not.toContain("NIEWERYFIKOWANE]");
   });
 
+  it("a provision without a marker or a record does not hold a draft the user accepted; an unknown judgment does", async () => {
+    const current = fixture();
+    const args = (text: string) => ({
+      caseId: current.caseId,
+      createdByUserId: current.userId,
+      format: "docx" as const,
+      ast: { ...ast, blocks: [{ type: "paragraph", content: [{ type: "text", text }] }] },
+      caseDataKey: current.caseDataKey,
+      keyVersion: 1,
+      validationContext: validationContext(current.documentId)
+    });
+    const bare = args("Podstawą roszczenia jest art. 5 KC.");
+    await expect(current.service.createReady(bare)).rejects.toBeInstanceOf(ExportGateBlockedError);
+    const draft = await current.service.createReady({ ...bare, acceptUnverified: true });
+    expect(draft.text).toContain("Powołania niezweryfikowane w źródle: art. 5 KC.");
+    expect(draft.text).not.toContain("NIEWERYFIKOWANE]");
+    const judgment = args("Podstawą jest art. 5 KC i wyrok SN z 13 lutego 2026 r., sygn. akt II CSK 101/25.");
+    await expect(current.service.createReady({ ...judgment, acceptUnverified: true })).rejects.toBeInstanceOf(ExportGateBlockedError);
+  });
+
   it("a signature from the case's materials written without its marker is a draft, not a block", async () => {
     const current = fixture();
     const args = {
