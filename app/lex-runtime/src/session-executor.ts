@@ -6286,7 +6286,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         quoteCheckOn
           ? [
               ...statuteQuoteFindings(answer, statutesRead, [...documentTexts, ...caseLawRead]),
-              ...(citationSources.length ? documentQuoteFindings(processDocumentCitationMarkers(answer, citationSources, { otherTexts }).text) : [])
+              ...(citationSources.length ? documentQuoteFindings(processDocumentCitationMarkers(answer, citationSources, { otherTexts, draftText: request.processWorkflowContext?.draft?.text }).text) : [])
             ]
           : [];
       const alreadyJudged = claimsWithWording(caseSourceTexts);
@@ -6561,7 +6561,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             // "Tekst dokumentu: „W transakcjach handlowych…”" quoted art. 7 of the act read in this
             // turn (C12-011): the wording of a provision is checked by its own gates.
             ...ledger.all().map((record) => record.evidence ?? "").filter(Boolean)
-          ]
+          ],
+          draftText: request.processWorkflowContext?.draft?.text
         }
       );
     const { autoLinked, mismatched, unsourced } = citedAnswer.quoteFindings;

@@ -110,7 +110,9 @@ function fold(text: string): { text: string; map: number[] } {
 const SYMBOL_CASE = /(\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4})\\?\|[A-Z]{2,4}\]/gu;
 
 // „지금까지의 침묵은 선택이었습니다.” [[LEXDOC…]] („Dotychczasowe milczenie było wyborem”).
-const FOREIGN_SCRIPT_BEFORE = /„[^„”\n]*[\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Arabic}\p{Script=Hebrew}][^„”\n]*”\s*(?:\[\[LEXDOC:[^\]\n]*\]\])?\s*\([*_]*$/u;
+const FOREIGN_PASSAGE = "„[^„”\\n]*[\\p{Script=Hangul}\\p{Script=Cyrillic}\\p{Script=Han}\\p{Script=Arabic}\\p{Script=Hebrew}][^„”\\n]*”\\s*(?:\\[\\[LEXDOC:[^\\]\\n]*\\]\\])?\\s*";
+// Also "…” [[LEXDOC…]], czyli „prosimy poważnie rozważyć…”" (live replica 2026-12-22).
+const FOREIGN_SCRIPT_BEFORE = new RegExp(`${FOREIGN_PASSAGE}(?:\\(|[,;:–—-]?\\s*(?:czyli|tj\\.|to\\s+(?:jest|znaczy)|co\\s+(?:znaczy|oznacza))[,:]?\\s*(?:że\\s*)?)[*_]*$`, "u");
 const TRANSLATION_BEFORE = /(?:tłum(?:\.|acz\p{L}*)|przekład\p{L}*|w\s+przekładzie|dosłownie)[^.„”"\n]{0,40}(?:\.[^.„”"\n]{0,30})?[„"*_\s]*$/iu;
 
 const ELISION = /\s*(?:\[\s*(?:\.{3}|…)\s*\]|\(\s*(?:\.{3}|…)\s*\)|\.{3}|…)\s*/u;
@@ -553,7 +555,8 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
 function linkUnmarkedQuotes(
   text: string,
   entries: ChunkEntry[],
-  otherTexts: string[]
+  otherTexts: string[],
+  draftText = ""
 ): { text: string; autoLinked: number; unsourced: number } {
   // A structured result (the document AST) is not prose: quotes in it are not touched.
   if (/^\s*[{[]/u.test(text)) return { text, autoLinked: 0, unsourced: 0 };
@@ -565,6 +568,8 @@ function linkUnmarkedQuotes(
   let match: RegExpExecArray | null;
   const fences = [...text.matchAll(/^```[^\n]*\n[\s\S]*?^```/gmu)]
     .map((fence) => ({ start: fence.index, end: fence.index + fence[0].length }));
+  const pleadings = [...text.matchAll(/^=== PISMO ===[^\n]*\n[\s\S]*?(?:^=== (?:KONIEC PISMA|CIĄG DALSZY) ===|(?![\s\S]))/gmu)]
+    .map((block) => ({ start: block.index, end: block.index + block[0].length, text: block[0] }));
   while ((match = UNMARKED_QUOTE.exec(text)) !== null) {
     const quote = (match[1] ?? match[2] ?? "").trim();
     const end = match.index + match[0].length;
@@ -586,6 +591,14 @@ function linkUnmarkedQuotes(
     // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
     if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
+    // A report's table quotes the pleading itself ("zmieniam powództwo wobec pozwanej 1", the old wording and
+    // the new one; live replica 2026-12-22): its own words, no case document's. A quote inside the pleading
+    // is checked as before, also when the previous version already had it.
+    if (!pleadings.some((block) => match!.index >= block.start && match!.index < block.end)) {
+      if ([...pleadings.map((block) => block.text), draftText].some((own) => own && textContainsInflectedQuote(own, quote))) continue;
+      // The file's own label („DRAFT — NIEZWERYFIKOWANY — NIE SKŁADAĆ DO SĄDU”).
+      if (/^(?:DRAFT|PROJEKT)(?!\p{L})[^\p{Ll}]*$/u.test(quote)) continue;
+    }
     // A digest shows the passage shortened: the quote may be in the full text.
     if (entries.some((entry) => entry.chunk.representation === "EXTRACTIVE_DIGEST")) continue;
     output += text.slice(cursor, end) + ` ${QUOTE_UNSOURCED_MARKER}`;
@@ -657,6 +670,8 @@ export function processDocumentCitationMarkers(
     // Texts a quote may legitimately come from without a case document link: the thread
     // (the user's own words, earlier answers), case law and statute wording read in this turn.
     otherTexts?: string[];
+    // The pleading's previous version: a report may quote it, the pleading's own quotes are still checked.
+    draftText?: string | undefined;
   } = {}
 ): ProcessedDocumentCitations {
   const modelText = normalizeCitationMarkers(rawModelText);
@@ -671,7 +686,7 @@ export function processDocumentCitationMarkers(
     }
   }
   const entries = [...chunks.values()];
-  const linked = linkUnmarkedQuotes(linkCaseMaterialSignatures(modelText, entries), entries, options.otherTexts ?? []);
+  const linked = linkUnmarkedQuotes(linkCaseMaterialSignatures(modelText, entries), entries, options.otherTexts ?? [], options.draftText);
   const units = linkDocumentUnits(linked.text, entries);
   const anchors = linkDocumentAnchors(units.text, entries);
   const text = anchors.text;
