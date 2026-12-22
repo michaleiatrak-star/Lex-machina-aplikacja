@@ -170,8 +170,16 @@ export type PleadingStepText =
 // A heading line of a pleading: "I. ŻĄDANIA", "## II. Uzasadnienie", "**III. Dowody**", "§ 4.".
 const HEADING = /^\s*(?:(#{1,4})\s+|@(?:POD)?SEKCJA:\s*|\*\*)?((?:[IVXL]+\.|§\s*\d+|\d{1,2}\.)(?:\s|$)[^\n]*?)\**\s*$/u;
 
+// The application's own marks at a heading are no part of its text.
+const HEADING_MARKS = /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|\[\[LEXDOCREF:[^\]]*\]\])/gu;
+
+/** A heading without a number ("ODPOWIEDŹ NA POZEW") as it is compared. */
+function plainHeading(line: string): string {
+  return line.replace(HEADING_MARKS, "").replace(/^\s*(?:#{1,4}\s+|@\p{L}+:\s*)/u, "").replace(/\*+/gu, "").replace(/\s+/gu, " ").trim();
+}
+
 function headingKey(line: string): string | null {
-  const match = HEADING.exec(line);
+  const match = HEADING.exec(line.replace(HEADING_MARKS, ""));
   if (!match) return null;
   return match[2]!.replace(/\*+/gu, "").replace(/\s+/gu, " ").trim().toLocaleLowerCase("pl");
 }
@@ -189,18 +197,34 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
   let lines = text.split("\n");
   const problems: string[] = [];
   for (const change of changes) {
-    const key = headingKey(change.heading) ?? change.heading.replace(/\s+/gu, " ").trim().toLocaleLowerCase("pl");
-    const start = lines.findIndex((line) => headingKey(line) === key);
+    const numbered = headingKey(change.heading);
+    const key = numbered ?? plainHeading(change.heading).toLocaleLowerCase("pl");
+    const isIt = (line: string) => (numbered ? headingKey(line) : plainHeading(line).toLocaleLowerCase("pl")) === key;
+    const start = lines.findIndex(isIt);
     if (start < 0) {
       problems.push(`brak sekcji „${change.heading.trim()}” w projekcie`);
       continue;
     }
     const kind = headingClass(lines[start]!);
     let end = start + 1;
-    while (end < lines.length && headingClass(lines[end]!) !== kind) end += 1;
+    // The part under the title (the demands) runs to the first numbered part or the next title in capitals. Before, a
+    // change to it was "no such section" and every change of the step was lost (live pleading 2026-12-22).
+    const ends = numbered
+      ? (line: string) => headingClass(line) === kind
+      : (line: string) => /\|(?:roman|par)$/u.test(headingClass(line) ?? "") || /^(?=.*\p{Lu}{3})[\p{Lu}\s.,–-]{5,}$/u.test(plainHeading(line));
+    while (end < lines.length && !ends(lines[end]!)) end += 1;
     const body = change.body.replace(/\r\n?/gu, "\n").trim();
     // The new body repeats its heading or not: the stored heading stays either way.
-    const replacement = body && headingKey(body.split("\n")[0]!) === key ? body.split("\n") : [lines[start]!, ...(body ? body.split("\n") : [])];
+    // A first line that is a heading of the same kind renames the section ("V. Z ostrożności" -> "VI. Z ostrożności").
+    const [first = "", ...rest] = body.split("\n");
+    const numbering = (line: string) => headingClass(line)?.split("|")[1];
+    const renamed =
+      numbered !== null && !isIt(first) && numbering(first) !== undefined && numbering(first) === numbering(lines[start]!) &&
+      (numbering(first) !== "arabic" || /\d+/u.exec(first)?.[0] === /\d+/u.exec(lines[start]!)?.[0]);
+    const mark = /^\s*#{1,4}\s+/u.exec(lines[start]!)?.[0] ?? "";
+    const replacement = renamed
+      ? [mark && !/^\s*#/u.test(first) ? `${mark}${first}` : first, ...rest]
+      : [lines[start]!, ...(body ? (isIt(first) ? rest : [first, ...rest]) : [])];
     lines = [...lines.slice(0, start), ...(body ? replacement : []), ...(body && end < lines.length ? [""] : []), ...lines.slice(end)];
   }
   return { text: lines.join("\n").replace(/\n{3,}/gu, "\n\n").trim(), problems };
