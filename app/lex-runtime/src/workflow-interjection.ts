@@ -4,6 +4,7 @@
 // not told it is an interjection, and after the conversation was trimmed the later steps had no trace of it.
 // Now the step gets it as its own element (to take into this and every later step, saying which closed
 // steps it changes), and the case's work register keeps it for the later turns.
+import { assistantAnswers } from "./conversation-turns.js";
 import { continuesPipeline, startsNewMatter } from "./pleading-standard.js";
 import { MAX_WORK_LABEL } from "./case-work.js";
 import { answersStepQuestions } from "./workflow-lane.js";
@@ -46,8 +47,7 @@ function kindOf(text: string): InterjectionKind {
 
 /** The assistant's last turn asked the user something: the message answers it, it is the step's reply. */
 function lastTurnAsked(query: string): boolean {
-  const parts = query.split(/\n\n(?=Użytkownik: |Asystent: )/u);
-  const last = [...parts].reverse().find((part) => part.startsWith("Asystent: "));
+  const last = assistantAnswers(query).at(-1);
   if (!last) return false;
   const tail = last.trim().slice(-600);
   return tail.includes("[CZEKAM NA ODPOWIEDŹ]") || /\?\s*(?:\*\*)?\s*$/u.test(tail) || /\bnapisz\s+„tak”/u.test(tail);
@@ -58,7 +58,7 @@ function lastTurnAsked(query: string): boolean {
 // dropped as the step's reply and the next step ran without it).
 const GO_ON_ASKED = /(?:kontynuowa\p{L}*|kontynuuj\p{L}*|przej(?:ść|dziemy|dźmy|dę)|(?:iść|idziemy)\s+dalej|rozpocząć|zaczyna\p{L}*|wykonać\s+(?:kolejn|następn)\p{L}*)[^?\n]*\?\s*(?:\*\*)?\s*$|napisz\s+„tak”[^?]*$/iu;
 function onlyGoOnAsked(query: string): boolean {
-  const last = [...query.split(/\n\n(?=Użytkownik: |Asystent: )/u)].reverse().find((part) => part.startsWith("Asystent: "));
+  const last = assistantAnswers(query).at(-1);
   const tail = last?.trim().slice(-600) ?? "";
   return !tail.includes("[CZEKAM NA ODPOWIEDŹ]") && GO_ON_ASKED.test(tail) && (tail.match(/\?/gu)?.length ?? 0) <= 1;
 }

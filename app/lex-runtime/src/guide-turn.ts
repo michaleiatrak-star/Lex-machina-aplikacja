@@ -2,6 +2,7 @@
 // application. The state stood at FAZA0 for good (no client moved it), so only the model kept the order of the
 // steps (audit 2026-12-22). Each message of the user moves it by the skill's own routing (FAZA 0), every move
 // through the allowed transitions; a deadline (KROK G) comes before the content of a ruling (KROK B).
+import { assistantAnswers } from "./conversation-turns.js";
 import { asksToDraft } from "./skill-schema-catalog.js";
 import {
   applyGuideTransition,
@@ -125,7 +126,7 @@ export type GuideTurn = { state: GuideSessionState; aside: boolean; instruction:
  */
 export function guideTurn(args: { sessionId: string; audience: GuideAudience; query: string; documents: boolean; stored?: GuideSessionState | null; storedSetByUser?: boolean }): GuideTurn {
   const turns = userTurns(args.query);
-  const answers = args.query.split(/\n\n(?=(?:Użytkownik|Asystent): )/u).filter((turn) => turn.startsWith("Asystent: "));
+  const answers = assistantAnswers(args.query);
   const pending = args.stored?.pendingIrreversibleAction ?? null;
   const continueStored = Boolean(args.stored && (args.storedSetByUser || TRIMMED.test(args.query)));
   let state = continueStored ? { ...args.stored!, pendingIrreversibleAction: null } : createGuideSessionState(args.sessionId, args.audience);

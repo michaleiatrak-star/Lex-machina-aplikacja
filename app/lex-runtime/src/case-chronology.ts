@@ -2,6 +2,7 @@
 // (CHRONOLOGY_V1 report or chronologia-sprawy-v1 in AUTO). A chronology is often one part of a
 // larger work (analysis, pleading), so later turns of the case get it, in a new thread too.
 
+import { CASE_MEMORY_TURN } from "./conversation-turns.js";
 import { splitTrailingDisclaimer } from "./legal-disclaimer.js";
 
 export type CaseChronology = {
@@ -121,5 +122,5 @@ export function queryWithChronology(query: string, block: string): string {
   const labelled = /(?:^|\n\n)Użytkownik: /u.test(conversation) ? conversation : `Użytkownik: ${conversation}`;
   const last = labelled.startsWith("Użytkownik: ") && !labelled.includes("\n\nUżytkownik: ") ? 0 : labelled.lastIndexOf("\n\nUżytkownik: ") + 2;
   // A blank line after the envelope header: the memory is a turn of its own.
-  return `${header}${header ? "\n" : ""}${labelled.slice(0, last)}Asystent: ${block}\n\n${labelled.slice(last)}`;
+  return `${header}${header ? "\n" : ""}${labelled.slice(0, last)}Asystent: ${CASE_MEMORY_TURN}\n${block}\n\n${labelled.slice(last)}`;
 }

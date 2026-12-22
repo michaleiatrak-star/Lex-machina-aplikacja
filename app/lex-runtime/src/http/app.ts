@@ -12735,7 +12735,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           break pleadingLane;
         }
         // The draft accepted as it is over the reviewer's PEER-STOP (CP-PEER kept open): its file, no step run again.
-        if (state.stage === "W3" && !state.pendingCheckpoint && state.checkpoints["CP-PEER"] === "OPEN" && acceptsDraftAsIs(laneTurnText)) {
+        if (state.stage === "W3" && !state.pendingCheckpoint && state.checkpoints["CP-PEER"] === "OPEN" && acceptsDraftAsIs(laneTurnText, lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query))) {
           const version = await reviewedDraftVersion(actor, processCaseId, caseView.keyVersion);
           if (version !== null) {
             draftAccepted = { caseId: processCaseId, state, version };

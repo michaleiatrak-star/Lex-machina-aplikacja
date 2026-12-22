@@ -1,3 +1,4 @@
+import { assistantAnswers } from "./conversation-turns.js";
 import {
   acceptProcessPleadingStart,
   confirmProcessCheckpoint,
@@ -62,11 +63,17 @@ export function bareRefusal(message: string): boolean {
 // reviewer's PEER-STOP the review is not run again for it (live CLI test 2026-12-17: the 330-character
 // option a) went unrecognised and CP-PEER ran again, 878 s).
 const DRAFT_ACCEPTED =
-  /(?<![\p{L}])(?:akceptuj\p{L}*|przyjmuj\p{L}*|zatwierdzam|biorę)\s+(?:(?:to|ten|tę|projekt|pismo|wersj\p{L}*|obecn\p{L}*|bieżąc\p{L}*)\s+){0,3}jako\s+(?:DRAFT|projekt\p{L}*|szkic\p{L}*|wersj\p{L}*\s+robocz\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:akceptuj\p{L}*|przyjmuj\p{L}*|zatwierdzam|biorę)\s+(?:(?:to|ten|tę|projekt|pismo|wersj\p{L}*|obecn\p{L}*|bieżąc\p{L}*|(?:v|nr\s*)?\d{1,3})\s+){0,4}jako\s+(?:DRAFT|projekt\p{L}*|szkic\p{L}*|wersj\p{L}*\s+robocz\p{L}*)(?![\p{L}])/iu;
 const OPTION_A_LIMIT = 2_000;
 
-export function acceptsDraftAsIs(message: string): boolean {
-  const text = message.trim();
+/** The text of the last "a) …" option an answer offered (its frame's box characters left out). */
+function offeredOptionA(answer: string): string {
+  const at = [...answer.matchAll(/^[\s│|>*_-]*a\)\s/gmu)].at(-1);
+  return at ? answer.slice(at.index, at.index + 400).split(/^[\s│|>*_-]*b\)\s/mu)[0]!.replace(/[│|\s]+/gu, " ").trim() : "";
+}
+
+export function acceptsDraftAsIs(message: string, previousAnswer = ""): boolean {
+  const text = /^\s*a\s*[).:]?\s*$/iu.test(message) ? offeredOptionA(previousAnswer) : message.trim();
   return text.length <= OPTION_A_LIMIT && DRAFT_ACCEPTED.test(text) && !/\?\s*$/u.test(text);
 }
 
@@ -118,7 +125,6 @@ const REOPEN_REQUEST =
   /(?<![\p{L}])(?:ponów|powtórz|wróć\s+do|otwórz\s+ponownie)\p{L}*\s+(?:etap\s+)?(?:CP-ATAK|atak\p{L}*|ATAK-NA-DRAFT)/iu;
 const REOPEN_PROPOSED =
   /(?:ponowi\p{L}*|powtórz\p{L}*|ponown\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:\[?CP-ATAK|ATAK-NA-DRAFT)|(?:CP-ATAK|ATAK-NA-DRAFT)\]?\s*\(?\s*do\s+ponowienia/iu;
-const ASSISTANT_TURN = "\n\nAsystent: ";
 
 // The previous answer asked the user (a step waiting for facts or a decision): the reply answers it.
 function askedTheUser(previousAnswer: string): boolean {
@@ -137,11 +143,7 @@ export function reopensDraft(message: string): boolean {
 
 /** The assistant's last answer in the web's history ("Asystent: …"), or "". */
 export function lastAssistantTurn(query: string): string {
-  const at = query.lastIndexOf(ASSISTANT_TURN);
-  if (at < 0) return "";
-  const text = query.slice(at + ASSISTANT_TURN.length);
-  const end = text.indexOf(USER_TURN);
-  return end >= 0 ? text.slice(0, end) : text;
+  return assistantAnswers(query).at(-1) ?? "";
 }
 
 /** The state after the reply, and a line for the answer saying what the reply did. */

@@ -1,3 +1,4 @@
+import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
 import { facadeForModel } from "./domain-register.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
@@ -250,12 +251,11 @@ const TRIVIAL_ACK = new RegExp(`^(?:${ACK_PART}|tak|nie)(?:[,!.]?\\s*${ACK_PART}
 function assistantAskedLast(query: string): boolean {
   const marker = query.lastIndexOf("\n\nUżytkownik: ");
   const before = marker >= 0 ? query.slice(0, marker) : "";
-  const reply = before.lastIndexOf("Asystent: ");
-  if (reply < 0) return false;
+  const reply = assistantAnswers(before).at(-1);
+  if (reply === undefined) return false;
   // The application's closing lines (the disclaimer, control notes, the turn's register) stand after the
   // question or the offer: "ok" to it was small talk ("Dobrze, w czym mogę pomóc?", live test 2026-12-22).
-  const said = before
-    .slice(reply)
+  const said = reply
     .replace(/\n(?:-{3,}\s*\n)?\s*⚖️[\s\S]*$/u, "")
     .replace(/(?:\n\s*(?:⚠️[^\n]*|\[[^\n]*\]))+\s*$/u, "")
     .trim();
@@ -279,7 +279,7 @@ export function acknowledgesReply(query: string): boolean {
 export function acknowledgedExchange(query: string, limit = 5_000): string {
   const marker = query.lastIndexOf("\n\nUżytkownik: ");
   const before = marker >= 0 ? query.slice(0, marker) : "";
-  const reply = before.slice(Math.max(0, before.lastIndexOf("Asystent: ")));
+  const reply = `Asystent: ${assistantAnswers(before).at(-1) ?? ""}`;
   if (reply.length <= limit) return `${reply}${query.slice(marker)}`;
   const tail = reply.slice(-limit);
   const start = tail.indexOf("\n");

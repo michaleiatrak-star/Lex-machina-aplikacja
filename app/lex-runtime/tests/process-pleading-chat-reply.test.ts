@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { queryWithChronology } from "../src/case-chronology.js";
 import { acceptsDraftAsIs, applyPleadingChatReply, lastAssistantTurn, pleadingChatReply, reopensDraft, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../src/process-pleading-chat-reply.js";
 import { acceptProcessPleadingStart, confirmProcessCheckpoint, createProcessPleadingState, markProcessCheckpointReady, nextRequiredProcessCheckpoint } from "../src/process-pleading-state.js";
 
@@ -19,6 +20,11 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     expect(pleadingChatReply(optionA)).toBe("ACCEPT");
     expect(acceptsDraftAsIs(optionA)).toBe(true);
     for (const text of ["Przyjmuję projekt jako szkic.", "akceptuję to pismo jako wersję roboczą"]) expect(acceptsDraftAsIs(text), text).toBe(true);
+    // The option as a live answer wrote it, and "a" to it (2026-12-22): neither may start the review again.
+    const offered = "Asystent\n│ Decyzja:                          │\n│  a) Akceptuję wersję 7 jako DRAFT  │\n│  b) Uzupełnię dane; wykonaj rundę 2 │\n[CZEKAM NA ODPOWIEDŹ]";
+    for (const text of ["a) Akceptuję wersję 7 jako DRAFT", "a", "a)", "A."]) expect(acceptsDraftAsIs(text, offered), text).toBe(true);
+    expect(acceptsDraftAsIs("b", offered)).toBe(false);
+    expect(acceptsDraftAsIs("a", "a) Uzupełnię dane\nb) Akceptuję pismo jako DRAFT")).toBe(false);
     for (const text of ["Czy mogę zaakceptować pismo jako DRAFT?", "Przygotuj pismo procesowe.", "tak", "b) podam fakty"]) expect(acceptsDraftAsIs(text), text).toBe(false);
   });
 
@@ -172,4 +178,12 @@ describe("deepening and a change of facts at a pending step", () => {
     expect(applyPleadingChatReply(state, reply, undefined, "", true).state.checkpoints["CP-1a"]).toBe("CLOSED");
     expect(applyPleadingChatReply(state, "tak, ale najpierw sprawdź kartę 229 w aktach", undefined, frame, true).revision).toBeDefined();
   });
+});
+
+it("poprzednia odpowiedź to odpowiedź asystenta, nie pamięć sprawy dołączona przez aplikację", () => {
+  const query = "Użytkownik: Przygotuj pozew\n\nAsystent: Krok gotowy.\n\nCzy zatwierdzasz?\n[CZEKAM NA ODPOWIEDŹ]\n\nUżytkownik: a";
+  const withMemory = queryWithChronology(query, "[Prace wykonane wcześniej w tej sprawie:]\n- pozew\n\n[Koniec rejestru prac]");
+  expect(withMemory).toContain("Prace wykonane");
+  expect(lastAssistantTurn(withMemory)).toBe(lastAssistantTurn(query));
+  expect(lastAssistantTurn(query)).toBe("Krok gotowy.\n\nCzy zatwierdzasz?\n[CZEKAM NA ODPOWIEDŹ]");
 });
