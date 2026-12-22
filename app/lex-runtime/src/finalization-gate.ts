@@ -198,6 +198,21 @@ function actHoldingArticle(claim: string, borrowed: string, text: string, cache:
 }
 
 /**
+ * The first citation of every pleading: "art. 23 ustawy – Kodeks cywilny, Dz. U. … (dalej: KC)", also with
+ * a date, a status mark or an enumeration ("art. 23 i art. 24 § 1 ustawy z dnia … – Kodeks cywilny"). The
+ * article is that code's (live replica 2026-12-22: read as act-less, it was marked ⚠️ and blocked the file).
+ */
+const CODE_TITLE_AFTER =
+  /^(?:\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|i|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|[a-z]\)?(?=[\s,])))*\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/u;
+
+function codeTitleAfter(reference: DetectedLegalReference): string | null {
+  const written = reference.span ?? reference.claim;
+  const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
+  if (!found) return null;
+  return CODE_TITLE_AFTER.exec(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)))?.[1] ?? null;
+}
+
+/**
  * The act of an act-less statute: the only act on its line, else the act this
  * article carries elsewhere in the answer, else the only act of the answer.
  * Never across another act named in words ("art. 4 ustawy o …").
@@ -217,6 +232,8 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
     // "art. 41¹ Kodeksu pracy" on the line is KP, not another act (live C13-019: art. 177 of the same
     // answer stayed act-less and ⚠️ next to a verified art. 177 KP).
+    const titled = codeTitleAfter(reference);
+    if (titled) return { ...reference, claim: `${reference.claim} ${titled}`, span: reference.span ?? reference.claim };
     if (namesOtherAct(reference.lineText)) return reference;
     // An EU act named after the article ("art. 5 AI Act", "art. 6 GDPR"): never a Polish act
     // borrowed from elsewhere in the answer (before, "art. 5 AI Act" became "art. 5 KC").
@@ -761,7 +778,16 @@ function withoutAttachedMarkers(reference: DetectedLegalReference): string {
   const signatures = interpretationSignaturesInLine(line).filter((signature) => signature !== reference.claim && line.includes(signature));
   const spans = [
     ...amountMarkerSpans(line),
-    ...markerSpansAfter(line, signatures.map((signature) => line.indexOf(signature) + signature.length))
+    ...markerSpansAfter(line, signatures.map((signature) => line.indexOf(signature) + signature.length)),
+    // "art. 5 KC ⚠️ [NIEWERYFIKOWANE] i wyrok …, sygn. akt II CSK 101/25": the provision's own ⚠️ says
+    // nothing about the judgment, which otherwise passed as disclosed (an unknown one in a draft file).
+    ...(reference.kind === "case"
+      ? markerSpansAfter(line, collectMatches(line, reference.line, "statute", ARTICLE_PATTERN).map((statute) => {
+          const written = statute.span ?? statute.claim;
+          const at = line.indexOf(written);
+          return at < 0 ? -1 : at + written.length;
+        }).filter((at) => at > 0))
+      : [])
   ];
   if (reference.kind === "interpretation" && line.includes(reference.claim)) {
     // Sygnatura sprawdzana: liczy się wyłącznie ⚠️ tuż za nią.
@@ -978,6 +1004,15 @@ export class FinalizationGate {
         // address too (test 2026-12-22: the second mark stood in the table's status cell).
         const actLink = expectedMarker && /^✅ \[VER: ([^,#\]]+),/u.exec(expectedMarker)?.[1];
         if (actLink && !unexpectedLineMarker && lineMarkers.some((marker) => marker.includes(`[VER: ${actLink}#`))) {
+          findings.push({ reference, status: "VERIFIED", record });
+          continue;
+        }
+
+        // Two provisions of one page read on different days ("art. 248 § 1 KPC … art. 243² KPC ✅ [VER: …#page=55,
+        // 2026-11-19]"): the marker of the other one, itself verified, gives this one's exact address
+        // (live replica 2026-12-22: the letter's answer was blocked over it).
+        const pageLink = expectedMarker && /^✅ \[VER: ([^,\]]+#page=\d+),/u.exec(expectedMarker)?.[1];
+        if (pageLink && !unexpectedLineMarker && lineMarkers.some((marker) => marker.includes(`[VER: ${pageLink},`))) {
           findings.push({ reference, status: "VERIFIED", record });
           continue;
         }

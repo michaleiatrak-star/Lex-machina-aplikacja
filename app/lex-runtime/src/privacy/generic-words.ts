@@ -46,6 +46,22 @@ export function genericWords(file = process.env.LEX_GENERIC_WORDS ?? defaultPath
 
 const WORD = /[\p{L}]+(?:[-'’][\p{L}]+)*/gu;
 
+// "Tom III" (a commentary's volume) was read as the person Tom of the surname "III", and the surname then
+// masked every "III." heading of the pleading (live replica 2026-12-22). Only I, V, X and two signs or more:
+// "LI", "DIM" in capitals may be a surname, one letter an initial.
+const ROMAN_NUMERAL = /^(?=[IVX]{2,}$)X{0,3}(?:IX|IV|V?I{0,3})$/u;
+const UNIT_OF_A_WORK = /^(?:tom(?:u|ie|em|y|ów)?|t|część|części|cz|księg\p{L}*|rozdział\p{L}*|rozdz|dział\p{L}*|tytuł\p{L}*|wydział\p{L}*|klas\p{L}*|etap\p{L}*|grup\p{L}*|zał|załącznik\p{L}*)$/iu;
+
+export function isRomanNumeral(word: string): boolean {
+  return ROMAN_NUMERAL.test(word);
+}
+
+/** "III", "Tom III", "Część IV": a numeral alone or with a unit of a work, never a person. */
+export function isNumberedUnit(value: string): boolean {
+  const words = (value.match(WORD) ?? []).filter((word) => !isRomanNumeral(word));
+  return words.length < (value.match(WORD) ?? []).length && words.every((word) => UNIT_OF_A_WORK.test(word));
+}
+
 /**
  * A detected "person" that starts with an institution noun ("Bank", "Bank
  * Pekao", "Rada Gminy") is not a person, unless a person-only word stands
@@ -53,6 +69,7 @@ const WORD = /[\p{L}]+(?:[-'’][\p{L}]+)*/gu;
  * Kowalski") is cut off: the span of the name. Otherwise the span unchanged.
  */
 export function personPart<T extends { start: number; end: number; value: string }>(text: string, span: T): T | null {
+  if (isNumberedUnit(span.value)) return null;
   const words = genericWords();
   const tokens = [...span.value.matchAll(WORD)];
   const first = tokens[0]?.[0]?.toLowerCase();

@@ -95,4 +95,14 @@ describe("ELI source anchors", () => {
     ).toBe(sourceUrl);
     expect(anchoredUrl(sourceUrl, "a b")).toBeUndefined();
   });
+
+  it("an article with an index in any notation leads to that article, not to its base number", () => {
+    const html = '<div class="unit" id="chpt_2-arti_205" data-id="arti_205"></div><div class="unit" id="chpt_2a-arti_205_3" data-id="arti_205_3"></div>';
+    for (const claim of ["art. 205^3 KPC", "art. 205³ KPC", "art. 205[3] KPC", "art. 205(3) KPC"]) expect(htmlUnitFragment(html, claim), claim).toBe("chpt_2a-arti_205_3");
+    expect(htmlUnitFragment(html, "art. 205 KPC")).toBe("chpt_2-arti_205");
+    const pages = ["Art. 205.\nTreść.", "Art. 205[3]. § 1. Przewodniczący"];
+    expect(pdfArticlePage(pages, "art. 205^3 § 1 KPC")).toBe(2);
+    expect(pdfArticlePage(pages, "art. 205 KPC")).toBe(1);
+    expect(pdfArticlePage(pages.slice(0, 1), "art. 205^3 KPC")).toBeUndefined();
+  });
 });

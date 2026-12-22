@@ -244,6 +244,7 @@ import {
 import {
   answersPleadingStep,
   asksForOtherTask,
+  mentionsTheLetter,
   namedStagedSkill,
   intoTheLetter,
   asksForAutomaticSteps,
@@ -13829,6 +13830,25 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (workflowStep) request.workflowInterjectionBlock = interjectionBlock(interjection, runningName);
         else request.query = `${request.query}\n\n${interjectionBlock(interjection, runningName)}`;
         request.onStep?.("PREPARE", `wtrącenie użytkownika (${{ INFORMACJA: "informacja", POLECENIE: "polecenie", PYTANIE: "pytanie", KOREKTA: "zmiana faktów" }[interjection.kind]}) między krokami`);
+      }
+      // A question or a task beside the pleading's pipeline that speaks of the letter gets its newest text:
+      // the general way had only the files and asked the user to paste it (live replica 2026-12-22).
+      if (!processContext && !contractContext && knowledge.caseId && !trivialChat && !draftAccepted && mentionsTheLetter(laneTurnText)) {
+        try {
+          const actor = responseAuthContext(res);
+          const caseView = options.caseAccessService?.openCase(actor, knowledge.caseId);
+          const { draft } = caseView ? await pleadingDraftContext(actor, knowledge.caseId, caseView.keyVersion, "CP-PEER") : {};
+          if (draft) {
+            const text = localModel && draft.text.length > LOCAL_CASE_MEMORY_CHARS ? `${draft.text.slice(0, LOCAL_CASE_MEMORY_CHARS)}\n[…dalsza część projektu pominięta (model lokalny)]` : draft.text;
+            request.query = queryWithChronology(
+              request.query,
+              `# PROJEKT PISMA ZAPISANY W SPRAWIE — wersja ${draft.version} (stan roboczy; nie jest dokumentem z akt ani dowodem)\nJeżeli pytanie dotyczy pisma, odpowiadaj na podstawie tego tekstu; nie proś o jego wklejenie.\n${text}`
+            );
+            request.onStep?.("PREPARE", `projekt pisma ze sprawy (wersja ${draft.version})`);
+          }
+        } catch (error) {
+          console.error("PLEADING_DRAFT_ASIDE_FAILED", error instanceof Error ? error.message : String(error));
+        }
       }
       let executed: SessionExecutionResponse;
       try {

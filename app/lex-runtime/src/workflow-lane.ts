@@ -93,6 +93,10 @@ export function declinesPleadingStart(message: string): boolean {
 // dalej", answers to the step's lettered questions ("A. … B. …"), or a change asked for.
 const STEP_REFERENCE =
   /(?<![\p{L}])(?:CP-[A-Z0-9]|etap\p{L}*|krok\p{L}*|odpowied\p{L}*\s+(?:do|na)\s+(?:CP-|etap|pyta)|przejdź\s+dalej|idź\s+dalej|kontynuuj\p{L}*|pytani\p{L}*\s+[A-F](?![\p{L}]))/iu;
+// "Wykonaj rundę 2 recenzji wersji 5", "Przeprowadź recenzję projektu": the pleading's own step, not a task
+// of its own (live replica 2026-12-22: it was answered the general way with "wklej tekst wersji 5").
+const PLEADING_STEP =
+  /(?<![\p{L}])(?:rund\p{L}*\s+(?:\p{L}+\s+)?(?:\d|recenzj\p{L}*)|(?:\p{L}+\s+)?recenzj\p{L}*\s+(?:\p{L}+\s+)?(?:pism\p{L}*|projektu|wersji)|recenzj\p{L}*\s+(?:niezależn|końcow)\p{L}*|niezależn\p{L}*\s+recenzj\p{L}*|audyt\p{L}*\s+(?:końcow\p{L}*\s+)?(?:pisma|projektu)|atak\p{L}*\s+na\s+(?:projekt|pismo|draft))(?![\p{L}])(?!\s+(?:\d+\s+)?(?:umow|kontrakt|regulamin))/iu;
 const LETTERED_ANSWER = /(?:^|[\n.;:]\s*|\s)(?:ad\s*)?[A-F][.):](?=\s)/gu;
 const CHANGE_ASKED = /(?<![\p{L}])(?:dodaj|usuń|popraw\p{L}*|zmie[nń]\p{L}*|uzupełni\p{L}*|skróć|rozszerz\p{L}*|wpisz|uwzględnij|pomiń|porzu\p{L}*|modyfik\p{L}*)/iu;
 
@@ -118,6 +122,11 @@ export function intoTheLetter(message: string): boolean {
   return !NOT_THE_LETTER.test(text) && INTO_THE_LETTER.test(text);
 }
 
+/** The message speaks of the case's letter ("Czy w wersji 5 jest wniosek o…?"): the stored draft goes with it. */
+export function mentionsTheLetter(message: string): boolean {
+  return /(?<![\p{L}])(?:pism\p{L}*|piśmie|projek(?:t|tu|cie|tem|towi)|wersj\p{L}*|draft\p{L}*|replik\p{L}*|petitum|uzasadnieni\p{L}*)(?![\p{L}])/iu.test(message);
+}
+
 /**
  * A task of its own opening the message (research, an assessment, a chronology, a report, another
  * letter), not the pleading itself: "Przygotuj raport sytuacyjny" is not a request for the pleading
@@ -125,7 +134,7 @@ export function intoTheLetter(message: string): boolean {
  */
 export function asksForOtherTask(message: string): boolean {
   const text = message.trim();
-  if (continuesPipeline(text) || STEP_REFERENCE.test(text)) return false;
+  if (continuesPipeline(text) || STEP_REFERENCE.test(text) || PLEADING_STEP.test(text)) return false;
   return OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text));
 }
 
