@@ -1,0 +1,79 @@
+name: Korpus skilli z Lex-Machina (codziennie)
+
+# Zmiany skilli scalone w publicznym Lex-Machina (main) → PR w aplikacji na gałęzi auto/sync-korpus.
+# Scalenie zawsze ręczne. Nie nadpisuje pracy zaczętej w aplikacji: działa tylko, gdy obecny korpus
+# aplikacji jest którąś z wcześniejszych wersji korpusu na main Lex-Machina.
+
+on:
+  schedule:
+    - cron: "47 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: sync-korpus
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: auto/sync-korpus
+      ROZPAKOWANA: Wersja rozwojowa rozpakowana
+      PACZKI: WERSJA ROZWOJOWA
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Porównanie i przeniesienie korpusu
+        id: sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch -q --filter=blob:none https://github.com/michaleiatrak-star/lex-machina main:refs/korpus/main
+          NOWY=$(git rev-parse "refs/korpus/main:$ROZPAKOWANA")
+          OBECNY=$(git rev-parse "HEAD:$ROZPAKOWANA")
+          if [ "$NOWY" = "$OBECNY" ]; then echo "Korpus zgodny."; echo "zmiany=0" >> "$GITHUB_OUTPUT"; exit 0; fi
+          ZNANY=0
+          while read -r C; do
+            if [ "$(git rev-parse -q --verify "$C:$ROZPAKOWANA" || true)" = "$OBECNY" ]; then ZNANY=1; break; fi
+          done < <(git rev-list -n 500 refs/korpus/main)
+          if [ "$ZNANY" = 0 ]; then
+            echo "::warning::Korpus aplikacji ma zmiany, których nie ma na main Lex-Machina — scal je tam najpierw; nic nie nadpisano."
+            echo "zmiany=0" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git rm -r -q --cached -- "$ROZPAKOWANA" "$PACZKI"
+          rm -rf -- "${ROZPAKOWANA:?}" "${PACZKI:?}"
+          git checkout refs/korpus/main -- "$ROZPAKOWANA" "$PACZKI"
+          [ "$(git write-tree --prefix="$ROZPAKOWANA/")" = "$NOWY" ]
+          echo "zrodlo=$(git rev-parse refs/korpus/main)" >> "$GITHUB_OUTPUT"
+          echo "zmiany=1" >> "$GITHUB_OUTPUT"
+
+      - name: PR do akceptacji
+        if: steps.sync.outputs.zmiany == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          DZIEN=$(date -u +%F)
+          TYTUL="Korpus skilli z Lex-Machina ($DZIEN)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit -q -m "$TYTUL"
+          git push --force origin "$BRANCH"
+          { echo "Korpus identyczny z main Lex-Machina: https://github.com/michaleiatrak-star/lex-machina/commit/${{ steps.sync.outputs.zrodlo }}"
+            echo; git diff --stat HEAD~1 -- "$ROZPAKOWANA" | tail -1; } > "$RUNNER_TEMP/opis.md"
+          if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$BRANCH" --title "$TYTUL" --body-file "$RUNNER_TEMP/opis.md"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TYTUL" --body-file "$RUNNER_TEMP/opis.md" \
+              || echo "::warning::PR nie utworzony; gałąź $BRANCH wypchnięta."
+          fi
+          # PR z GITHUB_TOKEN nie uruchamia testów — start ręczny na gałęzi.
+          gh workflow run lex-runtime.yml --ref "$BRANCH" || echo "::warning::Uruchom testy ręcznie na gałęzi $BRANCH."
