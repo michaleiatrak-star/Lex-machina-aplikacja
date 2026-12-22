@@ -244,6 +244,7 @@ import {
 import {
   answersPleadingStep,
   asksForOtherTask,
+  namedStagedSkill,
   intoTheLetter,
   asksForAutomaticSteps,
   declinesPleadingStart,
@@ -257,7 +258,7 @@ import {
 } from "../workflow-lane.js";
 import { blockedAuditSteps, holdingAuditSteps, saveAfterAnswerFailure, STEP_NOTICES, workflowStepVerdict, type WorkflowStepVerdict } from "../workflow-step-close.js";
 import { CONTRACT_MODE_LABELS, suggestedContractMode } from "../contract-mode.js";
-import { isTrivialChatCommand } from "../execution-engine.js";
+import { isBareGoAhead, isTrivialChatCommand } from "../execution-engine.js";
 import { isFactCorrection, isNonLegalMessage, registryFlashRoutes, standsAlone } from "../turn-gate.js";
 import {
   assessMatterComplexity,
@@ -11158,6 +11159,30 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return null;
       }
     };
+    const caseWorkflowUnderWay = async (caseId: string): Promise<"PLEADING" | "OTHER" | null> => {
+      const access = options.caseAccessService;
+      if (!access) return null;
+      try {
+        const actor = responseAuthContext(res);
+        const view = access.openCase(actor, caseId);
+        return await access.withCaseDataKey(actor, caseId, "READ", async (caseDataKey) => {
+          const key = { caseId, caseDataKey, keyVersion: view.keyVersion };
+          const pleading = await options.processWorkflowStore?.getProcessPleadingState(key);
+          if (pleading && pleading.stage !== "FINAL") return "PLEADING";
+          const running = (state: { stage?: string; status?: string; closedCheckpoints: readonly string[] } | null | undefined): boolean =>
+            Boolean(state && state.stage !== "COMPLETE" && state.status !== "COMPLETE" && state.closedCheckpoints.length > 0);
+          if (running(await options.courtAnalysisWorkflowStore?.getCourtAnalysisState(key))) return "OTHER";
+          if (running(await options.chronologyWorkflowStore?.getChronologyState(key))) return "OTHER";
+          if (running(await options.contractWorkflowStore?.getContractAnalysisState(key))) return "OTHER";
+          for (const [workflowId] of ORDERED_CONTINUATION_SKILLS) {
+            if (running(await options.orderedCaseWorkflowStore?.getOrderedCaseWorkflowState({ ...key, workflowId }))) return "OTHER";
+          }
+          return null;
+        });
+      } catch {
+        return null;
+      }
+    };
     const revisionAhead = knowledge.caseId ? await reviseCaseWorkflow(knowledge.caseId, latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) : null;
     if (revisionAhead) request.onStep?.("PREPARE", `poprawka użytkownika: krok „${revisionAhead.revision.label}” wykonywany ponownie`);
     // A part of a long letter asked for in a case ("Popraw część 3 z 3."): legal work of that
@@ -11173,8 +11198,23 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       (pleadingChatReply(latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) !== null ||
         bareRefusal(latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) ||
         reopensDraft(latestUserMessage(parseSkillSelectionEnvelope(request.query).query)));
+    // "ok" / "dobrze" in a case with a workflow under way is its "Kontynuuj", not small talk: the trivial
+    // gate came first and the step never ran (live test 2026-12-22).
+    const goAheadTo =
+      knowledge.caseId && isBareGoAhead(latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) ? await caseWorkflowUnderWay(knowledge.caseId) : null;
+    const stepGoAhead = goAheadTo !== null;
+    // From here on the message is "Kontynuuj": the engine and the session have their own small-talk
+    // gates, which closed the step with "Przyjąłem" instead of its work (live test 2026-12-22).
+    // A pleading's step reads the reply itself ("tak" confirms the checkpoint and is quoted to the next step).
+    if (goAheadTo === "OTHER") {
+      const said = latestUserMessage(parseSkillSelectionEnvelope(request.query).query).trim();
+      const at = request.query.lastIndexOf(said);
+      request.query = `${request.query.slice(0, at)}Kontynuuj${request.query.slice(at + said.length)}`;
+      if (request.auxiliaryText !== undefined && request.auxiliaryText.trim() === said) request.auxiliaryText = "Kontynuuj";
+    }
     const trivialChat =
       !partRequest &&
+      !stepGoAhead &&
       !pleadingReply &&
       !revisionAhead &&
       (applyTrivialChatGate(
@@ -12248,14 +12288,23 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // witness questioning) for a task in an open case: its workflow starts with its steps (live test
       // 2026-12-22: "Przeprowadź analizę sądową tej sprawy" ran the skill's "Wiadomość 1 z 7" as a
       // general turn, without the steps' state, so "kontynuuj" and interjections had no step to go to).
+      // modelRouteFor answers only when it changes the patterns' route, so without it the router's own
+      // skill counts, for a task the message itself orders ("Przeprowadź…", "Zbuduj…"): the kind of the
+      // attached files alone starts no staged work.
+      const nothingContinued = !pleadingContinued && !contractContinued && !chronologyContinued && !courtContinued && !orderedContinued;
+      const routedStagedSkill = routedByModel
+        ? routedByModel.form === "PELNA" ? routedByModel.skill : null
+        // "Przygotuj wniosek dowodowy … o przesłuchanie świadka": the letter ordered, not its subject, is the work.
+        : nothingContinued && request.modelSelectsSkills && !pleadingRouted && !draftsCourtPleading(turnMessage) && asksForOtherTask(turnMessage)
+          ? [namedStagedSkill(turnMessage) ?? materialSkills[0] ?? routerExecutive].find((skill) => skill !== undefined && (namedStagedSkill(turnMessage) === skill || routerExecutive === skill || options.sessionExecutor?.executiveSkillsWithMaterials?.(turnMessage, [])[0] === skill)) ?? null
+          : null;
       const routedWorkflowSkill =
-        routedByModel?.form === "PELNA" &&
-        routedByModel.skill &&
-        ROUTED_WORKFLOW_SKILLS.has(routedByModel.skill) &&
+        routedStagedSkill &&
+        ROUTED_WORKFLOW_SKILLS.has(routedStagedSkill) &&
         knowledge.caseId &&
         !/\?\s*$/u.test(turnMessage.trim()) &&
-        options.registry.get(routedByModel.skill)
-          ? routedByModel.skill
+        options.registry.get(routedStagedSkill)
+          ? routedStagedSkill
           : null;
       if (routedWorkflowSkill) request.query = withEnvelopeWorkflow(request.query, routedWorkflowSkill);
       const pleadingRequested =

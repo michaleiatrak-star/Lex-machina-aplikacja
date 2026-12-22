@@ -172,7 +172,9 @@ const MONEY = /\d[\d\s\u00a0]*(?:,\d{2})?\s*(?:zł|złotych|pln|eur|euro)(?![\p{
 
 // Who a sentence is said by: the court or an expert (finding), a party (claim), a witness (testimony).
 const FINDING = /^(?:sad\w*\s+(?:ustalil|zwazyl|uznal|przyjal|stwierdzil|nie rozwazyl|oddalil|zasadzil|postanowil|dopuscil)|biegl\w*\s+(?:stwierdzil|ustalil|wskazal|ocenil|wyliczyl)|w ocenie sadu|zdaniem sadu)/u;
-const CLAIM = /^(?:(powod\w*|pozwan\w*|wnioskodawc\w*|uczestni\w*|oskarzon\w*|obronc\w*|oskarzyci\w*|prokurator\w*|skarzac\w*|strona\s+\w+)\s+(?:twierdzi|twierdzil\w*|wnosi|wniosl\w*|wnies\w*|podnosi|podniosl\w*|zarzuca|zarzucil\w*|przyznaje|przyznal\w*|zaprzecza|zaprzeczyl\w*|domaga|zadal\w*|zada|wskazuje|wskazal\w*|oswiadcza|oswiadczyl\w*|kwestionuje|zakwestionowal\w*|zlozyl\w*|sklada|zglosil\w*|zglasza|odmowil\w*|odmawia)|wnosze\b|wnosimy\b|wnosi sie\b)/u;
+// The name and a few words may stand between the party and the verb ("Pozwany Beta S.A. wnosi o …"), and the
+// claim in the alternative before them ("Z ostrożności procesowej pozwany wnosi …") (test 2026-12-22).
+const CLAIM = /^(?:z\s+(?:daleko\s+idacej\s+|najdalej\s+idacej\s+)?ostroznosci(?:\s+procesowej)?\s*,?\s+)?(?:(powod\w*|pozwan\w*|wnioskodawc\w*|uczestni\w*|oskarzon\w*|obronc\w*|oskarzyci\w*|prokurator\w*|skarzac\w*|strona\s+\w+)(?:\s+(?:\[pii:[^\]]+\]|[^\s.,;:]+(?:\.[^\s.,;:]+)*\.?)){0,5}?\s+(?:twierdzi|twierdzil\w*|wnosi|wniosl\w*|wnies\w*|podnosi|podniosl\w*|zarzuca|zarzucil\w*|przyznaje|przyznal\w*|zaprzecza|zaprzeczyl\w*|domaga|zadal\w*|zada|wskazuje|wskazal\w*|oswiadcza|oswiadczyl\w*|kwestionuje|zakwestionowal\w*|zlozyl\w*|sklada|zglosil\w*|zglasza|odmowil\w*|odmawia)|wnosze\b|wnosimy\b|wnosi sie\b)/u;
 const TESTIMONY = /\b(?:zeznal\w*|zeznaje|zeznania? swiad\w*|swiad\w*\s+(?:zeznal|podal|wskazal|potwierdzil))\b/u;
 // A first-person sentence of a hearing record ("Byłem kierownikiem…", "Pęknięcia zobaczyłem…").
 // Also what was done to the person ("podejrzany uderzył mnie pięścią", "dał mi"): a pokrzywdzony's
@@ -218,7 +220,7 @@ function speakerOf(folded: string, record: string, heard: HeardPerson | null = n
 function sentences(text: string): string[] {
   return text
     .replace(/\[STRONA \d+[^\]]*\]/gu, " ")
-    .split(/(?<=[.!?])(?<!(?:^|[\s(])(?:ul|nr|art|pkt|ust|tj|tzw|godz|al|pl|ok|lit|poz|sygn|zob|por|ws|k\.k|k\.c|k\.p|k\.p\.c|k\.p\.k|k\.r\.o|m\.in|sp|o\.o|s\.a|dr|prof|mgr|inż|adw|r\.pr|ss[rao])\.)\s+(?=[\p{Lu}\d„"])|\n{2,}|\n(?=\s*(?:\d+\.|[-•]|§)\s)|(?<=[^\p{Ll},\-–\s])\s*\n(?=\s*\p{Lu})/u)
+    .split(/(?<=[.!?])(?<!(?:^|[\s(])(?:ul|nr|art|pkt|ust|tj|tzw|godz|al|pl|ok|lit|poz|sygn|zob|por|ws|k\.k|k\.c|k\.p|k\.p\.c|k\.p\.k|k\.r\.o|m\.in|sp|o\.o|s\.a|dr|prof|mgr|inż|adw|r\.pr|ss[rao])\.)\s+(?=[\p{Lu}\d„"])|\n{2,}|\n(?=\s*(?:\d+\.|[-•]|§)\s)|(?<=[^\p{Ll},\-–\s])\s*\n(?=\s*\p{Lu})|\n(?=\s*\p{Lu}[\p{L} ]{2,40}:\s)/u)
     .map((item) => item.replace(/\s+/gu, " ").trim())
     .filter((item) => item.length >= 12);
 }

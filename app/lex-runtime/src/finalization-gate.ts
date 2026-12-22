@@ -938,6 +938,14 @@ export class FinalizationGate {
             record
           );
 
+        // "art. 483 KC (Dz.U. 2026 poz. 795) ✅ [VER: …/795/text.pdf#page=50]": the page of the act marks its
+        // address too (test 2026-12-22: the second mark stood in the table's status cell).
+        const actLink = expectedMarker && /^✅ \[VER: ([^,#\]]+),/u.exec(expectedMarker)?.[1];
+        if (actLink && !unexpectedLineMarker && lineMarkers.some((marker) => marker.includes(`[VER: ${actLink}#`))) {
+          findings.push({ reference, status: "VERIFIED", record });
+          continue;
+        }
+
         // Zweryfikowany przepis pokazany ostrożniej, z własnym ⚠️ (np. po ujednoliceniu
         // sprzecznych statusów): zaniżenie statusu nie wprowadza w błąd, więc nie blokuje.
         if (ownUnverified && (!VERIFIED_MARKER.test(reference.lineText) || !expectedMarker || !lineMarkers.includes(expectedMarker))) {
@@ -1609,17 +1617,17 @@ export function refreshVerMarkerDates(text: string, ledger: VerificationLedger):
   return text.replace(/✅ \[VER: ([^,\]\n]+), (\d{4}-\d{2}-\d{2})\]/gu, (match, link: string) => current.get(link.trim()) ?? match);
 }
 
+/** One mark per source in a run of marks side by side. */
 export function collapseRepeatedVerMarkers(text: string): string {
-  const pair = /✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\][ \t]*✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\]/gu;
-  let previous = "";
-  let current = text;
-  while (previous !== current) {
-    previous = current;
-    current = current.replace(pair, (match, first: string, firstRest: string, second: string, secondRest: string) =>
-      first.trim() === second.trim() ? `✅ [VER: ${first}${secondRest.length >= firstRest.length ? secondRest : firstRest}]` : match
-    );
-  }
-  return current;
+  return text.replace(/✅ \[VER: [^\]\n]+\](?:[ \t]*✅ \[VER: [^\]\n]+\])+/gu, (run) => {
+    const marks = new Map<string, string>();
+    for (const [, link, rest] of run.matchAll(/✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\]/gu)) {
+      const key = link!.trim();
+      const kept = marks.get(key);
+      if (kept === undefined || rest!.length >= kept.length) marks.set(key, rest!);
+    }
+    return [...marks].map(([link, rest]) => `✅ [VER: ${link}${rest}]`).join(" ");
+  });
 }
 
 export function tidyEvidenceMarkers(text: string): string {
@@ -1658,6 +1666,21 @@ const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|⚠️\s*\[NIEWERYFIKOWANE
  * block drawn with "│") they go, the same provision keeps its marker in the answer's text.
  */
 export function tidyMarkerLayout(text: string): string {
+  return collapseRepeatedVerMarkers(tidyRowMarkers(text)).split("\n").map(withoutActMarksBesidePages).join("\n");
+}
+
+/**
+ * The mark of the act as a whole ("Dz.U. 2026 poz. 795") on a line that marks a provision of that act on
+ * its page says nothing more and stood in a table's status cell (test 2026-12-22); the gate takes the page's mark
+ * for the act's address too.
+ */
+function withoutActMarksBesidePages(line: string): string {
+  const paged = new Set([...line.matchAll(/✅ \[VER: ([^,#\]]+)#[^\]]*\]/gu)].map((match) => match[1]!));
+  if (paged.size === 0) return line;
+  return line.replace(/ ?✅ \[VER: ([^,#\]]+)(?:,[^\]]*)?\]/gu, (mark, link: string) => (paged.has(link.trim()) ? "" : mark));
+}
+
+function tidyRowMarkers(text: string): string {
   let fenced = false;
   return text
     .split("\n")

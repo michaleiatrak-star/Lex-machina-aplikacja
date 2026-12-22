@@ -148,7 +148,7 @@ export function SourceLinkedText({
 }: SourceLinkedTextProps) {
   const normalized = normalizeLinkMarkup(content);
   const pattern =
-    /\[VER:\s*(https:\/\/[^\s,\]]+)\s*,\s*([^\]\n]{1,40})\]|\[([^\]\n]+)\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<>\[\]{}()]+)/giu;
+    /\[VER:\s*(https:\/\/[^\s,\]]+)\s*,\s*([^\]\n]{1,160})\]|\[([^\]\n]+)\]\((https:\/\/[^)\s]+)\)|(https:\/\/[^\s<>\[\]{}()]+)/giu;
   const nodes: ReactNode[] = [];
   let cursor = 0;
   let match: RegExpExecArray | null;
@@ -189,6 +189,9 @@ export function SourceLinkedText({
 
     const verUrl = match[1] ? safeHttpsUrl(match[1]) : null;
     if (verUrl) {
+      // "2026-11-19, ŹRÓDŁO: RAG (kopia t.j. z ELI)": where the copy came from stays in the hint, the date in the text.
+      const origin = /,\s*ŹRÓDŁO:\s*(?:RAG\s*)?\(?([^)]*)\)?\s*$/iu.exec(match[2]!);
+      const checked = (origin ? match[2]!.slice(0, origin.index) : match[2]!).trim();
       const claim = verifiedClaimLabel(verUrl, before + normalized.slice(0, match.index), sources);
       nodes.push(
         <span key={`source-ver-${match.index}`} className="source-ver">
@@ -196,7 +199,7 @@ export function SourceLinkedText({
           <a
             className="source-inline-link"
             href={verUrl}
-            title={`${shortSourceLabel(verUrl)} · sprawdzono ${match[2]} · ${verUrl}`}
+            title={`${shortSourceLabel(verUrl)} · sprawdzono ${checked}${origin?.[1] ? ` · ${origin[1].trim()}` : ""} · ${verUrl}`}
             target="_blank"
             rel="noopener noreferrer"
             onClick={
@@ -210,7 +213,7 @@ export function SourceLinkedText({
           >
             {claim ?? shortSourceLabel(verUrl)}
           </a>
-          , <span className="source-ver-date">{match[2]}</span>]
+          , <span className="source-ver-date">{checked}</span>]
         </span>
       );
       cursor = pattern.lastIndex;

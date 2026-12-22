@@ -43,39 +43,68 @@ export function recordHeading(text: string): string {
   return [signature, date].filter(Boolean).join(", ");
 }
 
+// A name in a record: "Jan Testowy", "Anna Nowak-Testowa", "JAN TESTOWY", or the placeholder.
+const NAME = String.raw`\[(?:LMPII:D\d{2}|PII):PERSON:\d{4}\]|\p{Lu}(?:\p{Ll}+|\p{Lu}+)(?:\s+\p{Lu}(?:\p{Ll}+|\p{Lu}+)(?:-\p{Lu}(?:\p{Ll}+|\p{Lu}+))?){1,2}`;
+// "zeznaje" in a court record, "zeznał(a)" in a police one (test 2026-12-21: a police protocol gave no
+// statements); "podaje:", "oświadcza:", "wyjaśnia:" of other clerks, with the colon that opens the testimony.
+const TESTIMONY = /zezna(?:je|ję|ł[ao]?)(?![\p{L}])\s*(?:,?\s*co\s+następuje)?\s*:?|(?:podaje|podał[ao]?|oświadcza|oświadczył[ao]?|wyjaśnia|wyjaśnił[ao]?|odpowiada|mówi)(?:,?\s*co\s+następuje)?\s*:/iu;
+const RELEASE = /(?:[ŚS]wiadka\s+zwolniono|S[ąa]d\s+postanowi[łl]|Zatrzymano\s+rejestracj)/u;
+// A new speaker of a transcript at the start of a line ("Pełnomocnik powoda: …", "Przewodniczący: …").
+const SPEAKER = /\n\s*(?:Przewodnicząc\p{L}*|S[ęe]dzi\p{L}*|S[ąa]d|Pe[łl]nomocni\p{L}*|Prokurator\p{L}*|Obro[ńn]c\p{L}*|Adwokat|Adw\.|Radca|R\.\s*pr\.|Pow[óo]d\p{L}*|Pozwan\p{L}*|Oskar[żz]\p{L}*|[ŚS]wiad\p{L}*|Biegł\p{L}*|Protokolant\p{L}*)[^\n:]{0,60}:/u;
+
+/** The words of a testimony split into statements; the record's own acts are not the witness's words. */
+function statementsOf(body: string): string[] {
+  return body
+    .replace(/\b\d{2}:\d{2}:\d{2}\b/gu, "\n")
+    // "ul. Długiej", "nr 5", "dr. Testowy": the full stop of an abbreviation ends no statement.
+    .split(/\n\s*[-–•]\s*|(?<=[.!?])(?<!(?<!\p{L})(?:[Uu]l|[Aa]l|[Pp]l|[Oo]s|[Nn]r|[Aa]rt|[Dd]r|[Mm]gr|[Ii]nż|[Śś]w|[Ii]m|[Tt]zw|[Nn]p|[Tt]j|[Oo]k|godz|pkt|ust|poz|zam|ur|p|\p{Lu})\.)\s+(?=\p{Lu})/u)
+    .map((item) => item.replace(/\s+/gu, " ").trim())
+    // "Na pytanie pełnomocnika powoda: …" introduces the witness's answer, unless another person answers.
+    .map((item) => (/^Na\s+pytani\p{L}*[^:]{0,120}\b(?:pow[óo]d(?:ka)?|pozwan[yae]|biegł\p{L}*)\s+(?:oświadcza|wyjaśnia|podaje|odpowiada)/iu.test(item) ? "" : item.replace(/^Na\s+pytani\p{L}*[^:]{0,120}:\s*[-–„]?\s*/iu, "")))
+    .filter((item) => item.length >= 15 && !/^Na\s+pytani/iu.test(item) && !/^(?:Przewodnicząc\p{L}*|S[ąa]d\s|Pow[óo]d\s+(?:podnosi|ponosi|wnosi|oświadcza|precyzuje)|Pe[łl]nomocnik|Protok|W\s+tym\s+miejscu|[ŚS]wiadk\p{L}*\s+zwolniono)/u.test(item));
+}
+
 /**
  * The statements of each witness in a record: the text after the witness is called ("świadek X …
- * zeznaje:") up to the witness's release or the court's next decision, split into statements.
+ * zeznaje:") up to the witness's release or the court's next decision, split into statements; in a
+ * transcript ("Świadek X: …") each turn of the witness up to the next speaker.
  * The witness is the placeholder (or name) named after "świadek".
  */
 export function witnessStatements(documentId: string, chunkIndex: number, text: string): Map<string, WitnessStatement[]> {
   const result = new Map<string, WitnessStatement[]>();
   const heading = recordHeading(text);
-  const call = /(?:Staje\s+)?[ŚSśs]wiadek\s*[–-]?\s*(\[(?:LMPII:D\d{2}|PII):PERSON:\d{4}\]|\p{Lu}\p{Ll}+(?:\s+\p{Lu}\p{Ll}+){1,2})/gu;
-  const calls = [...text.matchAll(call)];
-  calls.forEach((match, index) => {
-    const witness = match[1]!;
-    const start = match.index! + match[0].length;
-    const nextCall = calls.slice(index + 1).find((other) => other[1] !== witness)?.index ?? text.length;
-    const rest = text.slice(start, nextCall);
-    // "zeznaje" in a court record, "zeznał(a)" in a police one (test 2026-12-21: a police protocol gave no statements).
-    const testimony = /zezna(?:je|ję|ł[ao]?)(?![\p{L}])\s*:?/iu.exec(rest);
-    if (!testimony) return;
-    const body = rest.slice(testimony.index + testimony[0].length);
-    const end = body.search(/(?:[ŚS]wiadka\s+zwolniono|S[ąa]d\s+postanowi[łl]|Zatrzymano\s+rejestracj)/u);
-    const statements = (end >= 0 ? body.slice(0, end) : body)
-      .replace(/\b\d{2}:\d{2}:\d{2}\b/gu, "\n")
-      .split(/\n\s*[-–•]\s*|(?<=[.!?])\s+(?=\p{Lu})/u)
-      .map((item) => item.replace(/\s+/gu, " ").trim())
-      // The record's own acts (the court, the parties, the clerk) are not the witness's words.
-      .filter((item) => item.length >= 15 && !/^Na\s+pytani/iu.test(item) && !/^(?:Przewodnicząc\p{L}*|S[ąa]d\s|Pow[óo]d\s+(?:podnosi|ponosi|wnosi|oświadcza|precyzuje)|Pe[łl]nomocnik|Protok|W\s+tym\s+miejscu|[ŚS]wiadk\p{L}*\s+zwolniono)/u.test(item));
-    const list = result.get(witness) ?? [];
-    for (const statement of statements) {
-      const clean = statement.replace(/^Na\s+pytani\p{L}*\s+\p{L}+\s*:?\s*/iu, "");
-      // A witness called twice in one record ("stawił się świadek X", "Staje świadek X"): once.
-      if (!list.some((item) => item.documentId === documentId && item.text === clean)) list.push({ documentId, chunkIndex, heading, text: clean });
+  const mentions = [...text.matchAll(new RegExp(`(?:Staje\\s+)?(?:[ŚSśs]wiadek|ŚWIADEK|SWIADEK)\\s*[–-]?\\s*(${NAME})`, "gu"))].map((match) => {
+    const start = match.index + match[0].length;
+    const upper = match[1] === match[1]!.toLocaleUpperCase("pl") && !match[1]!.startsWith("[");
+    // "JAN TESTOWY" and "Jan Testowy" are one witness.
+    const witness = upper ? match[1]!.toLocaleLowerCase("pl").replace(/(?<!\p{L})\p{L}/gu, (letter) => letter.toLocaleUpperCase("pl")) : match[1]!;
+    return { witness, index: match.index, start, turn: /(?:^|\n)[^\S\n]*[-–]?[^\S\n]*$/u.test(text.slice(0, match.index)) && /^[^\S\n]*:/u.test(text.slice(start, start + 5)) };
+  });
+  // A witness only named in another's testimony ("świadek Adam F. kierował budową") ends nothing.
+  const calls = mentions.filter((mention, index) => {
+    const next = mentions.slice(index + 1).find((other) => other.witness !== mention.witness)?.index ?? text.length;
+    const head = text.slice(mention.start, Math.min(next, mention.start + 600));
+    const testimony = TESTIMONY.exec(head);
+    // "Świadek X, lat 45, pouczony …, zeznaje": before the verb only the particulars of the call.
+    return mention.turn || (testimony !== null && !RELEASE.test(head.slice(0, testimony.index)));
+  });
+  calls.forEach((call, index) => {
+    const rest = text.slice(call.start, calls.slice(index + 1).find((other) => other.turn || other.witness !== call.witness)?.index ?? text.length);
+    let body: string;
+    if (call.turn) {
+      const next = SPEAKER.exec(rest);
+      body = rest.slice(rest.indexOf(":") + 1, next?.index);
+    } else {
+      const testimony = TESTIMONY.exec(rest)!;
+      body = rest.slice(testimony.index + testimony[0].length);
     }
-    result.set(witness, list);
+    const end = body.search(RELEASE);
+    const list = result.get(call.witness) ?? [];
+    for (const statement of statementsOf(end >= 0 ? body.slice(0, end) : body)) {
+      // A witness called twice in one record ("stawił się świadek X", "Staje świadek X"): once.
+      if (!list.some((item) => item.documentId === documentId && item.text === statement)) list.push({ documentId, chunkIndex, heading, text: statement });
+    }
+    result.set(call.witness, list);
   });
   return result;
 }

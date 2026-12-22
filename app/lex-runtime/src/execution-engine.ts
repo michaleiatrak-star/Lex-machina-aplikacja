@@ -248,7 +248,44 @@ function assistantAskedLast(query: string): boolean {
   const marker = query.lastIndexOf("\n\nUżytkownik: ");
   const before = marker >= 0 ? query.slice(0, marker) : "";
   const reply = before.lastIndexOf("Asystent: ");
-  return reply >= 0 && /\?\s*$/u.test(before.slice(reply).trim());
+  if (reply < 0) return false;
+  // The application's closing lines (the disclaimer, control notes, the turn's register) stand after the
+  // question or the offer: "ok" to it was small talk ("Dobrze, w czym mogę pomóc?", live test 2026-12-22).
+  const said = before
+    .slice(reply)
+    .replace(/\n(?:-{3,}\s*\n)?\s*⚖️[\s\S]*$/u, "")
+    .replace(/(?:\n\s*(?:⚠️[^\n]*|\[[^\n]*\]))+\s*$/u, "")
+    .trim();
+  const closing = said.split(/\n\s*\n/u).at(-1) ?? "";
+  return /\?[\s*_)”"]*$/u.test(said) || OFFER.test(closing);
+}
+
+const OFFER = /(?<!\p{L})(?:mogę\s+(?:(?:teraz|też|także|również|od\s+razu|następnie)\s+)?\p{L}+(?:ić|yć|ać|eć|ąć)|daj\s+znać|(?:napisz|odpowiedz|wpisz)[:,]?\s+[„"*]*(?:kontynuuj|dalej|tak|ok))(?!\p{L})/iu;
+
+/** A bare go-ahead ("ok", "dobrze", "tak"): in a case with a workflow under way it is the step's "Kontynuuj". */
+export function isBareGoAhead(message: string): boolean {
+  return /^(?:ok|okej|okay|dobrze|dobra|jasne|tak|super|świetnie|w porządku)(?:[,!.]?\s*(?:ok|okej|dobrze|dobra|jasne|tak))?[.!]*$/iu.test(message.normalize("NFKC").trim());
+}
+
+/** "ok" / "rozumiem" to an answer of the assistant: the reply must know that answer. */
+export function acknowledgesReply(query: string): boolean {
+  return TRIVIAL_ACK.test(latestUserTurn(query).trim().toLowerCase()) && /(?:^|\n)Asystent: /u.test(query);
+}
+
+/** The end of the last answer (whole paragraphs, about `limit` characters) and the message acknowledging it. */
+export function acknowledgedExchange(query: string, limit = 5_000): string {
+  const marker = query.lastIndexOf("\n\nUżytkownik: ");
+  const before = marker >= 0 ? query.slice(0, marker) : "";
+  const reply = before.slice(Math.max(0, before.lastIndexOf("Asystent: ")));
+  if (reply.length <= limit) return `${reply}${query.slice(marker)}`;
+  const tail = reply.slice(-limit);
+  const start = tail.indexOf("\n");
+  return `Asystent: […]${start >= 0 ? tail.slice(start) : ` ${tail}`}${query.slice(marker)}`;
+}
+
+/** The model's note on the command in front of a short reply ("User said "ok". Respond briefly…") is not the reply. */
+export function withoutCommandNote(reply: string): string {
+  return reply.replace(/^\s*(?:the\s+)?user\s+(?:said|says|wrote|asks|asked|wants|is)\b[^\n]*\n+(?=\S)/iu, "");
 }
 
 export function isLocalLightweightConversation(
@@ -963,6 +1000,8 @@ export class LexExecutionEngine {
       isTrivialChatCommand(
         decisionQuery
       );
+    // "ok" to an answer that asked nothing: the reply must know what it acknowledges.
+    const acknowledgedReply = trivialChat && acknowledgesReply(decisionQuery);
     const lightweightLocal =
       trivialChat ||
       conversationalOnly;
@@ -988,7 +1027,9 @@ export class LexExecutionEngine {
                 : conversationalOnly &&
               !trivialChat
                 ? "Jesteś asystentem Lex Machina. Router uznał tę wiadomość za niezwiązaną z prawem, więc skille prawne nie zostały załadowane. Odpowiedz rzeczowo, w języku użytkownika. Nie powołuj przepisów, sygnatur ani terminów prawnych; jeśli pytanie jednak dotyczy sprawy prawnej, powiedz to wprost i poproś o doprecyzowanie, aby uruchomić pełną analizę prawną."
-                : "Jesteś asystentem Lex Machina. Wykonaj dosłownie krótkie polecenie użytkownika. Jeśli prosi o napisanie konkretnego słowa lub zdania, odpowiedz wyłącznie tym tekstem, bez powitań i komentarzy. Na powitanie odpowiedz jednym krótkim zdaniem. Odpowiadaj po polsku.",
+                : acknowledgedReply
+                ? "Jesteś asystentem Lex Machina. Użytkownik krótko potwierdza Twoją poprzednią odpowiedź (jej koniec jest poniżej). Odpowiedz jednym lub dwoma zdaniami po polsku: przyjmij to do wiadomości i wskaż jeden konkretny następny krok wynikający z tej odpowiedzi, który możesz wykonać na polecenie. Nie pytaj ogólnie, w czym pomóc, nie powtarzaj odpowiedzi, nie powołuj nowych przepisów ani orzeczeń. Pisz wyłącznie treść dla użytkownika, bez opisu jego polecenia."
+                : "Jesteś asystentem Lex Machina. Wykonaj dosłownie krótkie polecenie użytkownika. Jeśli prosi o napisanie konkretnego słowa lub zdania, odpowiedz wyłącznie tym tekstem, bez powitań i komentarzy. Na powitanie odpowiedz jednym krótkim zdaniem. Odpowiadaj po polsku. Pisz wyłącznie treść dla użytkownika, bez opisu jego polecenia.",
               // "Jakim jesteś modelem?" goes this lane too: the application names the model.
               `Model tej sesji (podaje aplikacja): dostawca ${args.provider}, identyfikator ${args.model}. Pytany o model, podaj te dane; nie zgaduj nazwy ani wersji z pamięci.`
             ].join("\n\n"),
@@ -1004,7 +1045,9 @@ export class LexExecutionEngine {
                 role:
                   "user",
                 content:
-                  trivialChat
+                  acknowledgedReply
+                    ? effectiveQuery.slice(-6_000)
+                    : trivialChat
                     ? latestUserTurn(
                         effectiveQuery
                       )
@@ -1068,7 +1111,7 @@ export class LexExecutionEngine {
         domainSkills: [],
         workflowPlan,
         output:
-          response.fullText,
+          withoutCommandNote(response.fullText),
         events
       };
     }

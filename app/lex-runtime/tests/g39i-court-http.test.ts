@@ -152,7 +152,9 @@ function registry():
 
 function fixture(
   blocked = false,
-  routedSkill: string | null = null
+  routedSkill: string | null = null,
+  // The router's own skill (modelRouteFor answers only when it changes the route).
+  patternSkill: string | null = null
 ) {
   const root =
     fs.mkdtempSync(
@@ -337,7 +339,8 @@ function fixture(
         artifacts,
       sessionExecutor: {
         execute,
-        ...(routedSkill ? { modelRouteFor: vi.fn(async () => ({ form: "PELNA" as const, skill: routedSkill, pipeline: null })) } : {})
+        ...(routedSkill ? { modelRouteFor: vi.fn(async () => ({ form: "PELNA" as const, skill: routedSkill, pipeline: null })) } : {}),
+        ...(patternSkill ? { modelRouteFor: vi.fn(async () => null), executiveSkillFor: vi.fn(() => patternSkill), executiveSkillsWithMaterials: vi.fn(() => [patternSkill]) } : {})
       }
     });
 
@@ -802,6 +805,48 @@ describe(
       expect(other.execute.mock.calls[0]?.[0].courtWorkflowContext).toBeUndefined();
       current.auth.close();
       other.auth.close();
+    });
+
+    it("starts and goes on by \"ok\" when the router's patterns give the skill and the learned route changes nothing", async () => {
+      const current = fixture(false, null, "analiza-sadowa-v6");
+      const { authorization, caseId } = await bootstrapCase(current, "patterns");
+      const send = (query: string) =>
+        request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send({
+          query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\n${query}`,
+          provider: "openai", model: "gpt-test", primarySkill: "AUTO", mode: "PRAWNIK",
+          knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+        }).expect(200);
+      const first = "Przeprowadź analizę sądową tej sprawy: roszczenie o karę umowną i jej miarkowanie.";
+      await send(first);
+      expect(current.execute.mock.calls[0]?.[0].courtWorkflowContext?.checkpoint).toBe("SD_VER_COMPLETE");
+      await send(`Użytkownik: ${first}\n\nAsystent: Etap wykonany.\n\nUżytkownik: ok`);
+      expect(current.execute.mock.calls[1]?.[0].conversationalOnly).toBeUndefined();
+      expect(current.execute.mock.calls[1]?.[0].courtWorkflowContext?.checkpoint).toBe("PASS_I_ISOLATION_CLEAN");
+      // The session gets "Kontynuuj", or the engine's own small-talk gate answers "Przyjąłem" for the step.
+      expect(current.execute.mock.calls[1]?.[0].query).toMatch(/Użytkownik: Kontynuuj$/u);
+      current.auth.close();
+      // "ok" with nothing under way stays a short acknowledgement.
+      const idle = fixture(false, null, "analiza-sadowa-v6");
+      const other = await bootstrapCase(idle, "idle");
+      await request(idle.app).post("/api/sessions/execute").set("Authorization", other.authorization).send({
+        query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\nok`,
+        provider: "openai", model: "gpt-test", primarySkill: "AUTO", mode: "PRAWNIK",
+        knowledge: { caseId: other.caseId, includeCase: false, includeFirm: false, limit: 8 }
+      }).expect(200);
+      expect(idle.execute.mock.calls[0]?.[0].conversationalOnly).toBe(true);
+      idle.auth.close();
+    });
+
+    it("the work named in the message starts it, though the subject's words give another skill (live test 2026-12-22)", async () => {
+      const current = fixture(false, null, "analizator-umow-v1");
+      const { authorization, caseId } = await bootstrapCase(current, "named");
+      await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send({
+        query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\nPrzeprowadź analizę sądową tej sprawy: roszczenie o karę umowną i jej miarkowanie.`,
+        provider: "openai", model: "gpt-test", primarySkill: "AUTO", mode: "PRAWNIK",
+        knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+      }).expect(200);
+      expect(current.execute.mock.calls[0]?.[0].courtWorkflowContext?.checkpoint).toBe("SD_VER_COMPLETE");
+      current.auth.close();
     });
 
     it("a later message continues the court analysis the case has started, a correction about a witness too", async () => {

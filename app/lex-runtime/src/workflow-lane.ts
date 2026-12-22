@@ -129,6 +129,23 @@ export function asksForOtherTask(message: string): boolean {
   return OWN_TASK.test(text) && !(DRAFT_VERB.test(text) && PLEADING_OBJECT.test(text));
 }
 
+const STAGED_WORK: ReadonlyArray<readonly [RegExp, string]> = [
+  [/(?<!\p{L})(?:analiz\p{L}*\s+sądow|sądow\p{L}*\s+analiz)/iu, "analiza-sadowa-v6"],
+  [/(?<!\p{L})(?:chronologi\p{L}*|o[śs]\p{L}*\s+czasu)(?!\p{L})/iu, "chronologia-sprawy-v1"],
+  [/(?<!\p{L})(?:analiz|oce[nń])\p{L}*\s+(?:\p{L}+\s+)?dow[oó]d/iu, "analizator-dowodow-v3"],
+  [/(?<!\p{L})(?:przesłuchani\p{L}*\s+świadk|(?:pyta(?:nia|ń)|zestaw\p{L}*\s+pytań)\s+(?:do|dla)\s+świadk)/iu, "przesluchanie-swiadkow-v2-min90"]
+];
+
+/**
+ * The staged work the message orders by its name ("Przeprowadź analizę sądową tej sprawy: … kara
+ * umowna"): the name decides, not the subject's words, which alone chose the contract analyser (live
+ * test 2026-12-22). Two names in one message decide nothing.
+ */
+export function namedStagedSkill(message: string): string | null {
+  const named = STAGED_WORK.filter(([pattern]) => pattern.test(message)).map(([, skill]) => skill);
+  return named.length === 1 ? named[0]! : null;
+}
+
 /**
  * The message answers the step's own questions: "Odpowiedzi do CP-1a: A. … B. …", "Ad pytanie C: …",
  * or two lettered answers (workflow-interjection.ts: such a reply is the step's, not an interjection).

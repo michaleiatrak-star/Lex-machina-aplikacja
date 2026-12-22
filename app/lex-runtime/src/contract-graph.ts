@@ -51,44 +51,99 @@ const ALLOWS = /(?<![\p{L}])(?<!nie\s)(?:może|mogą|ma\s+prawo|mają\s+prawo|up
 
 const stem = (word: string) => word.toLocaleLowerCase("pl").slice(0, Math.max(5, word.length - 3));
 
-/** The parties' role names ("zwaną dalej „Pracodawcą”"), in the nominative where the text gives it. */
-export function contractParties(text: string): string[] {
-  // A party is defined outside brackets ("…, zwaną dalej „Pracodawcą”,"); "(zwane dalej
-  // „Informacjami”)" defines a term, not a party.
-  const names = [...text.matchAll(/zwan\p{L}*\s+dalej\s+[„"»]?([\p{Lu}][\p{L}]+)[”"«]?/gu)]
-    .filter((match) => !/\([^()]{0,20}$/u.test(text.slice(Math.max(0, match.index! - 20), match.index!)))
-    .map((match) => match[1]!);
-  // "Pracodawcą" → Pracodawca, "Pracownikiem" → Pracownik, "Wynajmującym" → Wynajmujący.
-  const nominative = (name: string) => name.replace(/cym$/u, "cy").replace(/(?:ą|iem|em)$/u, (ending) => (ending === "ą" ? "a" : ""));
-  return [...new Set(names.map(nominative))];
-}
+// Role names of the parties to agreements: a bracket ("(dalej: „Zamawiający”)", "(Wykonawca)") defines a party
+// only by such a name, any other word in a bracket is a term of the agreement ("(zwane dalej „Informacjami”)").
+const ROLE =
+  /^(?:Zamawiając|Wykonawc|Podwykonawc|Inwestor|Sprzedając|Sprzedawc|Kupując|Nabywc|Zbywc|Wynajmując|Najemc|Podnajemc|Wydzierżawiając|Dzierżawc|Użyczając|Biorąc|Zleceniodawc|Zleceniobiorc|Pracodawc|Pracowni[ck]|Pożyczkodawc|Pożyczkobiorc|Kredytodawc|Kredytobiorc|Darczyńc|Obdarowan|Licencjodawc|Licencjobiorc|Dostawc|Odbiorc|Usługodawc|Usługobiorc|Finansując|Korzystając|Leasingodawc|Leasingobiorc|Poręczyciel|Wierzyciel|Dłużni[ck]|Agen[tc]|Komitent|Komisant|Przewoźni[ck]|Spedytor|Nadawc|Przechowawc|Składając|Ubezpieczyciel|Ubezpieczając|Franczyzodawc|Franczyzobiorc|Administrator|Przetwarzając|Deweloper|Cedent|Cesjonariusz|Zastawni[ck]|Lider|Partner|Wspólni[ck]|Klien[tc]|Zobowiązan|Uprawnion)/u;
+const DEFINITION = /(?:zwan\p{L}*\s+(?:dalej|w\s+(?:dalszej|dalszych)\s+(?:części|częściach|treści|postanowieniach))(?:\s+(?:niniejszej\s+)?umowy)?|(?<!\p{L})dalej(?:\s+zwan\p{L}*)?)(?:\s+(?:także|również|jako|łącznie))?\s*[:–-]?\s*[„"»*]*(\p{Lu}\p{L}+)[”"«*]*/gu;
+const BRACKETED = /\(\s*[„"»*]*(\p{Lu}\p{L}+)[”"«*]*\s*\)/gu;
 
-/** Numbered points ("5.", "12.W", "§ 4") of the document, each with its text up to the next. */
-export function contractUnits(text: string): Array<{ unit: string; text: string }> {
-  const heads = [...text.matchAll(/(?:^|\n)[ \t]*(§[ \t]*\d{1,3}|\d{1,3})[ \t]*[.)]?(?!\d)(?=[ \t]*\p{Lu}|[ \t]*[„"(]|[ \t]+\p{Ll})/gu)];
-  const units: Array<{ unit: string; text: string }> = [];
-  let expected = 1;
-  for (let index = 0; index < heads.length; index += 1) {
-    const head = heads[index]!;
-    const label = head[1]!.replace(/\s+/gu, " ");
-    const number = Number(label.replace(/\D/gu, ""));
-    // A numbered list runs 1, 2, 3…: an amount or a year at the start of a line is no point.
-    if (!label.startsWith("§") && number !== expected) continue;
-    if (!label.startsWith("§")) expected += 1;
-    const start = head.index! + head[0].length;
-    const next = heads.slice(index + 1).find((other) => {
-      const value = Number(other[1]!.replace(/\D/gu, ""));
-      return other[1]!.startsWith("§") === label.startsWith("§") && value === number + 1;
-    });
-    units.push({ unit: label.startsWith("§") ? label : `pkt ${number}`, text: text.slice(start, next ? next.index : undefined).replace(/\s+/gu, " ").trim() });
+/** Where the text names each party's role ("zwaną dalej „Pracodawcą”", "(dalej: „Zamawiający”)", "(Wykonawca)"). */
+function partyDefinitions(text: string): Array<{ name: string; index: number; end: number }> {
+  // "Pracodawcą" → Pracodawca, "Pracownikiem" → Pracownik, "Wynajmującym" → Wynajmujący, "WYKONAWCĄ" → Wykonawca.
+  const nominative = (name: string) =>
+    (name.length > 3 && name === name.toLocaleUpperCase("pl") ? name[0]! + name.slice(1).toLocaleLowerCase("pl") : name)
+      .replace(/([cn])ym$/u, "$1y")
+      .replace(/(?:ą|iem|em)$/u, (ending) => (ending === "ą" ? "a" : ""));
+  const inBracket = (index: number) => text.lastIndexOf("(", index) > text.lastIndexOf(")", index) && index - text.lastIndexOf("(", index) < 40;
+  const found: Array<{ name: string; index: number; end: number }> = [];
+  for (const match of text.matchAll(DEFINITION)) {
+    const name = nominative(match[1]!);
+    if ((inBracket(match.index) || !/zwan/iu.test(match[0])) && !ROLE.test(name)) continue;
+    found.push({ name, index: match.index, end: match.index + match[0].length });
   }
-  return units;
+  // A bare role in a bracket after the party's data: only when nothing else names two parties.
+  if (new Set(found.map((item) => item.name)).size < 2) {
+    for (const match of text.matchAll(BRACKETED)) {
+      const name = nominative(match[1]!);
+      if (ROLE.test(name)) found.push({ name, index: match.index, end: match.index + match[0].length });
+    }
+  }
+  // "Zamawiający: Alfa sp. z o.o." at the start of a line, the form of a table or a header.
+  if (new Set(found.map((item) => item.name)).size < 2) {
+    for (const match of text.matchAll(/(?:^|\n)[ \t|*]*(\p{Lu}\p{L}+)[ \t*]*[:|](?=[ \t*]*\S)/gu)) {
+      const name = nominative(match[1]!);
+      // The data follow the name here: the segment read for "sp. z o.o." or NIP is the line.
+      const line = text.indexOf("\n", match.index + 1);
+      if (ROLE.test(name)) found.push({ name, index: line < 0 ? text.length : line, end: line < 0 ? text.length : line });
+    }
+  }
+  return found.sort((a, b) => a.index - b.index);
 }
 
+/** The parties' role names, in the nominative where the text gives it. */
+export function contractParties(text: string): string[] {
+  return [...new Set(partyDefinitions(text).map((item) => item.name))];
+}
+
+/**
+ * Numbered points of the document, each with its text up to the next: "§ 4" (also alone on its line, with a
+ * title under it), its paragraphs "§ 4 ust. 2" when it has any, or "pkt 5" / "12.W" in a document without "§".
+ * An agreement with "§ 1" on a line of its own and paragraphs under it, the common layout, had no points at
+ * all and so no dependency matrix in the case file (test 2026-12-22).
+ */
+export function contractUnits(text: string): Array<{ unit: string; text: string }> {
+  const flat = (value: string) => value.replace(/\*\*/gu, "").replace(/\s+/gu, " ").trim();
+  const sections: Array<{ label: string; number: number; index: number; start: number }> = [];
+  for (const match of text.matchAll(/(?:^|\n)[ \t#*]*§[ \t]*(\d{1,3})([a-z]?)(?![\d\p{L}])[ \t]*[.):*]*/gu)) {
+    const start = match.index + match[0].length;
+    // A reference wrapped to the start of a line ("… zgodnie z\n§ 5 ust. 2") is no heading.
+    if (/^[ \t]*(?:,|;|ust\.|pkt|zd\.|lit\.|(?:i|oraz|lub|niniejsz\p{L}*|umowy|powyżej|poniżej)(?!\p{L}))/u.test(text.slice(start, start + 40))) continue;
+    const number = Number(match[1]);
+    const last = sections.at(-1);
+    if (last && (number < last.number || (number === last.number && !match[2]) || number > last.number + 10)) continue;
+    sections.push({ label: `§ ${number}${match[2]}`, number, index: match.index, start });
+  }
+  if (sections.length >= 2) {
+    return sections.flatMap((section, index) => {
+      const body = text.slice(section.start, sections[index + 1]?.index);
+      const items = numbered(body);
+      if (items.length < 2) return [{ unit: section.label, text: flat(body) }];
+      return items.map((item) => ({ unit: `${section.label} ust. ${item.number}`, text: flat(item.text) }));
+    });
+  }
+  return numbered(text).map((item) => ({ unit: `pkt ${item.number}`, text: flat(item.text) }));
+}
+
+/** The points of a list running 1, 2, 3…: an amount or a year at the start of a line is no point. */
+function numbered(text: string): Array<{ number: number; text: string }> {
+  const heads: Array<{ number: number; index: number; start: number }> = [];
+  for (const match of text.matchAll(/(?:^|\n)[ \t]*(\d{1,3})[ \t]*[.)]?(?!\d)(?=[ \t]*\p{Lu}|[ \t]*[„"(]|[ \t]+\p{Ll})/gu)) {
+    if (Number(match[1]) === heads.length + 1) heads.push({ number: heads.length + 1, index: match.index, start: match.index + match[0].length });
+  }
+  return heads.map((head, index) => ({ number: head.number, text: text.slice(head.start, heads[index + 1]?.index) }));
+}
+
+// The inflected forms of a role: "Wykonawca" is Wykonawc-y/-ą/-ę, not "wykona" or "wykonanie", which the
+// shortened stem also matched and gave a point to the wrong party (test 2026-12-22).
 function mentioned(text: string, party: string): number {
-  const match = new RegExp(`(?<![\\p{L}])${stem(party)}\\p{L}*`, "iu").exec(text);
+  const base = /(?:ca|cy|ny)$/u.test(party) ? party.slice(0, -1) : /[^aeiouyąęó]$/u.test(party) ? party : stem(party);
+  const match = new RegExp(`(?<![\\p{L}])${base}\\p{L}*`, "iu").exec(text);
   return match ? match.index : -1;
 }
+
+// A duty written in the future tense: "Wykonawca wykona remont", "Zamawiający przekaże projekt", "zapłaci".
+const FUTURE_DUTY = /(?<![\p{L}])(?:wykona|przekaże|dostarczy|zapłaci|wyda|udostępni|zapewni|usunie|odbierze|dokona|przedłoży|przedstawi|ubezpieczy|zwróci|uiści|powiadomi|poinformuje|zrealizuje|rozpocznie|zakończy|ponosi|pokryje|naprawi|utrzyma)(?![\p{L}])/iu;
 
 function node(unit: { unit: string; text: string }, parties: string[]): ContractNode {
   const text = unit.text;
@@ -99,10 +154,11 @@ function node(unit: { unit: string; text: string }, parties: string[]): Contract
   // The party before the first verb of obligation is the one bound.
   const verb = /zobowiąz\p{L}*|zapłac(?!ie(?![\p{L}]))\p{L}*|zapłaty|wypłac\p{L}*|odda\p{L}*|(?<![\p{L}])płaci\p{L}*|zachowa\p{L}*|zrzeka\p{L}*|oświadcza\p{L}*|ponosi|zwalnia\p{L}*|nie\s+może/iu.exec(text);
   const before = verb ? text.slice(0, verb.index) : text;
+  // With no such verb ("Zamawiający przekaże Wykonawcy projekt") the party named first is the one acting.
   const subject = parties
     .map((party) => ({ party, at: mentioned(before, party) }))
     .filter((item) => item.at >= 0)
-    .sort((left, right) => right.at - left.at)[0]?.party;
+    .sort((left, right) => (verb ? right.at - left.at : left.at - right.at))[0]?.party;
   const other = (party: string) => parties.filter((item) => item !== party);
   if (both) bound.add(BOTH);
   else if (subject) bound.add(subject);
@@ -132,11 +188,38 @@ function node(unit: { unit: string; text: string }, parties: string[]): Contract
   }
   if (/oświadcza\p{L}*/iu.test(text) && !kinds.length) kinds.push("OŚWIADCZENIE");
   if (/zobowiąz\p{L}*|zachowa\p{L}*\s+w\s+(?:ścisłej\s+)?tajemnicy|nie\s+może|do\s+nienaruszania|nienakłaniania|nierozpowszechniania/iu.test(text) && !kinds.includes("KARA")) kinds.push("OBOWIĄZEK");
-  const references = [...text.matchAll(/(§\s*|zapis\p{L}*\s+(?:nr\s*)?|ust\.\s*|pkt\.?\s*|punkt\p{L}*\s+)(\d{1,3}(?:\s*(?:,|i|oraz)\s*\d{1,3})*)/giu)]
-    .filter((match) => !/\bart\.\s*\d+[^.;]{0,20}$/u.test(text.slice(Math.max(0, match.index! - 25), match.index!)))
-    .flatMap((match) => [...match[2]!.matchAll(/\d{1,3}/gu)].map((item) => (match[1]!.startsWith("§") ? `§ ${item[0]}` : `pkt ${item[0]}`)));
-  const topics = TOPICS.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+  else if (subject && !kinds.length && FUTURE_DUTY.test(text)) kinds.push("OBOWIĄZEK");
+  const references = unitReferences(unit);
+  // "0,5% wynagrodzenia" is what a penalty is counted from, not what it sanctions.
+  const about = kinds.includes("KARA") ? text.replace(/%\s*(?:(?:kwoty|wartości|łącznego|całkowitego|miesięcznego|umownego|ryczałtowego|należnego)\s+){0,3}(?:wynagrodzeni|czynsz|kaucj)\p{L}*/giu, "%") : text;
+  const topics = TOPICS.filter(([, pattern]) => pattern.test(about)).map(([name]) => name);
   return { unit: unit.unit, text, bound: [...bound], favour: [...favour], kinds, references: [...new Set(references)].filter((item) => item !== unit.unit), topics };
+}
+
+/** The points of the agreement this one names; a provision of an act ("art. 484 § 2 k.c.") is none. */
+function unitReferences(unit: { unit: string; text: string }): string[] {
+  const list = "\\d{1,3}[a-z]?(?:\\s*(?:,|i|oraz|lub|[-–])\\s*\\d{1,3}[a-z]?(?![.,]?\\d))*";
+  const numbers = (value: string) => value.match(/\d{1,3}[a-z]?/gu) ?? [];
+  const own = /^(§ \d+[a-z]?)/u.exec(unit.unit)?.[1];
+  const outside = (index: number) => !/\bart\.\s*\d+[^.;]{0,20}$/u.test(unit.text.slice(Math.max(0, index - 25), index));
+  const found: string[] = [];
+  const rest = unit.text.replace(new RegExp(`§§?\\s*(${list})(?:\\s*ust\\.\\s*(${list}))?`, "giu"), (whole: string, sections: string, paragraphs: string | undefined, index: number) => {
+    if (outside(index)) {
+      for (const section of numbers(sections)) {
+        if (paragraphs) found.push(...numbers(paragraphs).map((paragraph) => `§ ${section} ust. ${paragraph}`));
+        else found.push(`§ ${section}`);
+      }
+    }
+    return " ".repeat(whole.length);
+  });
+  for (const match of rest.matchAll(new RegExp(`(zapis\\p{L}*\\s+(?:nr\\s*)?|ust\\.\\s*|pkt\\.?\\s*|punkt\\p{L}*\\s+)(${list})`, "giu"))) {
+    if (!outside(match.index)) continue;
+    // In an agreement with "§" a bare "ust. 1" is the same section's; "pkt" is an item within a paragraph.
+    if (own) {
+      if (/^ust/iu.test(match[1]!)) found.push(...numbers(match[2]!).map((paragraph) => `${own} ust. ${paragraph}`));
+    } else found.push(...numbers(match[2]!).map((point) => `pkt ${point}`));
+  }
+  return found;
 }
 
 export function contractGraph(text: string): ContractGraph | null {
@@ -146,9 +229,21 @@ export function contractGraph(text: string): ContractGraph | null {
   const nodes = units.map((unit) => node(unit, parties));
   const byUnit = new Map(nodes.map((item) => [item.unit, item]));
   const edges: ContractEdge[] = [];
+  // "§ 1" of a section divided into paragraphs: its duties for a penalty, else its first paragraph; "§ 7 ust. 2"
+  // of an undivided section: the section.
+  const named = (reference: string, from: ContractNode): string[] => {
+    if (byUnit.has(reference)) return [reference];
+    const parts = nodes.filter((item) => item !== from && item.unit.startsWith(`${reference} ust. `));
+    if (parts.length) {
+      const duties = from.kinds.includes("KARA") ? parts.filter((item) => item.kinds.includes("OBOWIĄZEK")) : [];
+      return (duties.length ? duties : parts.slice(0, 1)).map((item) => item.unit);
+    }
+    const section = reference.replace(/ ust\. .*$/u, "");
+    return section !== reference && section !== from.unit && byUnit.has(section) ? [section] : [];
+  };
   const holds = (item: ContractNode, party: string) => item.favour.includes(party) || item.favour.includes(BOTH);
   for (const [index, item] of nodes.entries()) {
-    for (const target of item.references) if (byUnit.has(target)) edges.push({ from: item.unit, to: target, relation: item.kinds.includes("KARA") ? "SANKCJONUJE" : "ODSYŁA", note: "" });
+    for (const target of new Set(item.references.flatMap((reference) => named(reference, item)))) edges.push({ from: item.unit, to: target, relation: item.kinds.includes("KARA") ? "SANKCJONUJE" : "ODSYŁA", note: "" });
     // "Za każde nieuprawnione naruszenie …" with no number: the nearest earlier point of the same
     // subject ("za opóźnienie w zapłacie czynszu" — the point on the rent), else the point before it.
     if (item.kinds.includes("KARA") && !item.references.length && index > 0) {
@@ -169,6 +264,11 @@ export function contractGraph(text: string): ContractGraph | null {
             .reverse()
             .find((target) => !target.kinds.includes("KARA") && binds(target) && target.kinds.includes("OBOWIĄZEK"));
       const before = nodes[index - 1]!;
+      // "Za zwłokę w zakończeniu robót": the point that sets that term ("Termin zakończenia robót: …") is
+      // sanctioned too, beside the duty itself (test 2026-12-22).
+      const late = /(?:zwłok\p{L}*|opóźnieni\p{L}*)\s+w\s+(\p{L}{6,})/iu.exec(item.text)?.[1];
+      const term = late ? nodes.slice(0, index).find((target) => target.topics.includes("termin") && target.text.toLocaleLowerCase("pl").includes(late.toLocaleLowerCase("pl").slice(0, 6))) : undefined;
+      if (term && term !== same && term !== duty) edges.push({ from: item.unit, to: term.unit, relation: "SANKCJONUJE", note: "kara za przekroczenie tego terminu (do potwierdzenia)" });
       if (same) edges.push({ from: item.unit, to: same.unit, relation: "SANKCJONUJE", note: `kara bez odesłania — ten sam przedmiot (${same.topics.filter((topic) => subject(topic) && item.topics.includes(topic)).join(", ")}), do potwierdzenia` });
       else if (duty) edges.push({ from: item.unit, to: duty.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — najbliższy obowiązek strony, którą kara obciąża (do potwierdzenia)" });
       else if (!penalised.length || binds(before)) edges.push({ from: item.unit, to: before.unit, relation: "SANKCJONUJE", note: "kara bez odesłania — dotyczy punktu poprzedzającego (do potwierdzenia)" });
@@ -297,7 +397,7 @@ export type ContractType = "PRACA" | "KONSUMENCKA" | "B2B" | "PRYWATNA";
 export type ContractSubject =
   | "PRACA" | "NAJEM" | "DZIERZAWA" | "ZLECENIE" | "USLUGI" | "DZIELO" | "SPRZEDAZ" | "POZYCZKA"
   | "AGENCYJNA" | "KOMIS" | "UBEZPIECZENIE" | "SPOLKA_CYWILNA" | "KONSORCJUM" | "DOSTAWA" | "LEASING" | "UZYCZENIE"
-  | "PORECZENIE" | "DAROWIZNA" | "DOZYWOCIE" | "PRZEWOZ" | "PRZECHOWANIE" | "SKLAD" | "NIENAZWANA";
+  | "PORECZENIE" | "DAROWIZNA" | "DOZYWOCIE" | "PRZEWOZ" | "PRZECHOWANIE" | "SKLAD" | "ROBOTY_BUDOWLANE" | "NIENAZWANA";
 // companies: parties that are legal persons (a company, a foundation) — no minimum hourly rate for them (art. 1 pkt 1b u.m.w.).
 export type ContractKind = { type: ContractType; subject: ContractSubject; dwelling: boolean; businesses: string[]; companies: string[] };
 const COMPANY = /sp\.\s*z\s*o\.\s*o\.|spółk\p{L}*\s+(?:akcyjn|komandytow|z\s+ograniczon)\p{L}*|S\.\s?A\.|fundacj\p{L}*|stowarzyszeni\p{L}*|\[PII:(?:FIRM|ORG|ORGANIZATION|COMPANY):/iu;
@@ -305,16 +405,16 @@ const BUSINESS = /sp\.\s*z\s*o\.\s*o\.|spółk\p{L}*|S\.\s?A\.|\bNIP\b|\bKRS\b|\
 
 export function contractKind(text: string, parties: readonly string[]): ContractKind {
   // Each party's own definition: the words before its "zwaną dalej „X”", back to the previous party.
-  const definitions = [...text.matchAll(/zwan\p{L}*\s+dalej\s+[„"»]?([\p{Lu}][\p{L}]+)/gu)];
+  const definitions = partyDefinitions(text);
   const businesses: string[] = [];
   const companies: string[] = [];
   let from = 0;
   for (const match of definitions) {
     const segment = text.slice(from, match.index);
-    const name = parties.find((party) => match[1]!.startsWith(party.slice(0, Math.max(5, party.length - 3))));
-    if (name && BUSINESS.test(segment)) businesses.push(name);
-    if (name && COMPANY.test(segment)) companies.push(name);
-    from = match.index! + match[0].length;
+    const name = parties.find((party) => party === match.name);
+    if (name && BUSINESS.test(segment) && !businesses.includes(name)) businesses.push(name);
+    if (name && COMPANY.test(segment) && !companies.includes(name)) companies.push(name);
+    from = match.end;
   }
   const subject = contractSubject(text);
   const dwelling = /najm\p{L}*|najem|najemc\p{L}*/iu.test(text) && /lokal\p{L}*\s+mieszkaln\p{L}*|mieszkani\p{L}*|lokator\p{L}*/iu.test(text);
@@ -325,6 +425,7 @@ export function contractKind(text: string, parties: readonly string[]): Contract
 
 // The heading names the kind ("UMOWA DZIERŻAWY", "Umowa konsorcjum"); the first match in this order wins.
 const SUBJECTS: Array<[ContractSubject, RegExp]> = [
+  ["ROBOTY_BUDOWLANE", /umow\p{L}*\s+(?:podwykonawcz\p{L}*\s+)?o\s+(?:wykonanie\s+)?rob[oó]t\p{L}*\s+(?:budowlan|remontow|wykończeniow)\p{L}*|\bgeneraln\p{L}*\s+wykonawc\p{L}*/iu],
   ["PRACA", /umow\p{L}*\s+o\s+pracę/iu],
   ["LEASING", /umow\p{L}*\s+leasing\p{L}*|finansując\p{L}*[^.]{0,80}korzystając\p{L}*/iu],
   ["DOZYWOCIE", /umow\p{L}*\s+o\s+dożywoci\p{L}*|dożywotni\p{L}*\s+utrzymani\p{L}*/iu],
@@ -379,6 +480,7 @@ export const SUBJECT_LABELS: Record<ContractSubject, string> = {
   PRZEWOZ: "umowa przewozu",
   PRZECHOWANIE: "umowa przechowania",
   SKLAD: "umowa składu",
+  ROBOTY_BUDOWLANE: "umowa o roboty budowlane",
   NIENAZWANA: "umowa nienazwana"
 };
 
@@ -406,6 +508,7 @@ export const SUBJECT_MODULES: Record<ContractSubject, string> = {
   PRZEWOZ: "J22 — umowy nazwane KC",
   PRZECHOWANIE: "J22 — umowy nazwane KC",
   SKLAD: "J22 — umowy nazwane KC",
+  ROBOTY_BUDOWLANE: "G + G.3 — umowy B2B i podwykonawstwo budowlane",
   NIENAZWANA: "J0 — routing wielotypowy"
 };
 
@@ -434,6 +537,7 @@ export function subjectProvisions(kind: ContractKind): FlagBasis[] {
     PRZEWOZ: [KC("774")],
     PRZECHOWANIE: [KC("835")],
     SKLAD: [KC("853", "§ 1")],
+    ROBOTY_BUDOWLANE: [KC("647"), KC("647¹", "§ 1"), KC("658")],
     NIENAZWANA: [KC("353¹")]
   };
   return [...byKind[kind.subject], ...(kind.dwelling ? [{ act: "UOPL" as const, article: "6", unit: "ust. 4" }, { act: "UOPL" as const, article: "11", unit: "ust. 1" }] : [])];

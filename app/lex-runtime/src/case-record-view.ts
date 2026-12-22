@@ -167,6 +167,33 @@ function describedFacts(value: unknown): DescribedFact[] {
   );
 }
 
+const LEGAL_FORM = /[\s,]+(sp\.?\s*z\s*o\.?\s*o\.?(?:\s*sp\.?\s*k\.?)?|spółka\s+z\s+ograniczoną\s+odpowiedzialnością|p\.?\s*s\.?\s*a\.?|s\.?\s*k\.?\s*a\.?|s\.\s*a\.?|SA|spółka\s+akcyjna|sp\.?\s*[jkp]\.?|spółka\s+(?:jawna|komandytowa|partnerska))$/iu;
+
+/** One company the documents name with and without its legal form ("Beta", "Beta S.A.") is one party; two
+ * companies of one name and different forms stay apart, and so does a person (test 2026-12-22). */
+function withoutDoubledCompanies(parties: CaseRecordView["parties"]): CaseRecordView["parties"] {
+  const read = parties.map((party) => {
+    const form = LEGAL_FORM.exec(party.name);
+    const bare = (form ? party.name.slice(0, form.index) : party.name).trim().toLocaleLowerCase("pl");
+    return { party: form && party.kind === "OSOBA" && !party.witness ? { ...party, kind: "PODMIOT" as const } : party, form: form ? form[1]!.replace(/[\s.]+/gu, "").toLocaleLowerCase("pl") : null, bare };
+  });
+  const kept: typeof read = [];
+  for (const item of read) {
+    const same = item.party.kind === "PODMIOT" ? kept.filter((other) => other.party.kind === "PODMIOT" && other.bare === item.bare) : [];
+    // A bare name between two forms is neither of them.
+    const forms = new Set(read.filter((other) => other.party.kind === "PODMIOT" && other.bare === item.bare && other.form).map((other) => other.form));
+    const match = forms.size <= 1 ? same[0] : same.find((other) => other.form === item.form);
+    if (!match || item.bare.startsWith("[")) {
+      kept.push(item);
+      continue;
+    }
+    const sources = [...match.party.sources, ...item.party.sources.filter((source) => !match.party.sources.some((other) => other.documentId === source.documentId))];
+    match.party = { ...match.party, name: match.form ? match.party.name : item.party.name, roles: [...new Set([...match.party.roles, ...item.party.roles])], sources };
+    match.form ??= item.form;
+  }
+  return kept.map((item) => item.party);
+}
+
 export function caseRecordView(
   memory: MemoryPart,
   // Puts a person's name back in a text (of the given document; "" for a case-wide text), identity when not allowed.
@@ -183,8 +210,16 @@ export function caseRecordView(
     .filter(([key]) => key.startsWith("contract:"))
     .flatMap(([, entry]) => contractView(entry, restore) ?? [])
     .sort((a, b) => b.at.localeCompare(a.at));
+  // A document added to the case gives a new matrix of all of them: the older one of the same documents is not
+  // shown beside it (test 2026-12-22).
+  const documentMatrices = Object.entries(memory.factMatrices ?? {})
+    .filter(([key]) => key.startsWith("documents:"))
+    .map(([key, entry]) => ({ key, at: entry.at, ids: new Set(describedFacts(entry.value).map((fact) => fact.documentId)) }))
+    .filter((item) => item.ids.size > 0)
+    .sort((a, b) => b.at.localeCompare(a.at));
+  const superseded = new Set(documentMatrices.filter((item, index) => documentMatrices.slice(0, index).some((newer) => [...item.ids].every((id) => newer.ids.has(id)))).map((item) => item.key));
   const matrices = Object.entries(memory.factMatrices ?? {})
-    .filter(([key]) => !key.startsWith("contract:"))
+    .filter(([key]) => !key.startsWith("contract:") && !superseded.has(key))
     .map(([key, entry]) => {
       const facts = describedFacts(entry.value).map((fact) => ({
         ...fact,
@@ -238,13 +273,13 @@ export function caseRecordView(
     court: court
       ? { name: court.nazwa, department: court.wydzial ?? null, signature: court.sygnatura ?? null, source: court.zrodlo }
       : null,
-    parties: (register?.participants ?? []).map((item) => ({
+    parties: withoutDoubledCompanies((register?.participants ?? []).map((item) => ({
       name: participantLabel(item.sources[0] ? restore(item.sources[0].documentId, item.symbol) : item.symbol),
       kind: item.kind,
       roles: [...item.roles],
       sources: sources(item.sources),
       ...(item.witness?.length || item.roles.includes("świadek") ? { witness: witnessView(item) } : {})
-    })),
+    }))),
     facts: (register?.facts ?? []).map((item) => ({
       kind: item.kind,
       speaker: restore(item.documentId, item.speaker),
