@@ -70,6 +70,8 @@ const WRITERS = new Set(["CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-
 // The steps that end with the question they are for; a real model writes it (CLI run 2026-12-22).
 // The AUTO pleading asks for no approval.
 let auto = false;
+// A step's own answer in one test (null: the usual report).
+let special: ((step: string) => string | null) | null = null;
 const ASKING = new Set(["CP-1b", "CP-PEER", "CHECKPOINT-W2", "PROCESS_PLEADING_OFFER_PRESENTED"]);
 const LETTER = (step: string) =>
   `=== PISMO ===\nKraków, 22 grudnia 2026 r.\n\nSąd Rejonowy dla Krakowa-Podgórza w Krakowie\n\nPowód: Jan Kowalski\nPozwny: Adam Nowak\n\nPOZEW O ZAPŁATĘ\n\nWnoszę o zasądzenie 40 000 zł. Pozwny nie zwrócił pożyczki. Wersja ${step}.\n\nJan Kowalski\n(podpis)\n=== KONIEC PISMA ===`;
@@ -78,6 +80,8 @@ function answer(system: string): string {
   const step = /Active (?:AU )?checkpoint: ([\w.-]+?)\.(?:\s|$)/u.exec(system)?.[1] ?? "";
   steps.push(step);
   if (!step) return "Pożyczkę należy zwrócić w umówionym terminie. Co chcesz zrobić dalej?";
+  const own = special?.(step);
+  if (own) return own;
   return [`✅ CHECKPOINT [${step}]`, REPORTS[step] ?? `Krok ${step} wykonany: umowa z 12 marca, 40 000 zł.`, ...(WRITERS.has(step) ? [LETTER(step)] : []), ...(ASKING.has(step) && !(auto && step.startsWith("CP-")) ? ["Czy zatwierdzasz? [CZEKAM NA ODPOWIEDŹ]"] : [])].join("\n");
 }
 
@@ -143,6 +147,7 @@ beforeAll(async () => {
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 beforeEach(() => {
   auto = false;
+  special = null;
   prompts.length = 0;
   steps.length = 0;
 });
@@ -237,6 +242,26 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(binder.orderedCaseWorkflow.awaitsDecision).toBe(true);
   }, 60_000);
 
+  it.each([["bez chronologii", ""], ["z chronologią", "\nCHRONOLOGIA: 12 marca umowa."]] as const)("świadek: tezy zatwierdzone %s, podsumowanie nie wraca drugi raz", async (_name, chronology) => {
+    let asksAgain = true;
+    special = (step) =>
+      step === "W2-THESES-AND-MODEL" ? `✅ CHECKPOINT [${step}]\n${REPORTS[step]}${chronology}\nCzy zatwierdzasz tezy?\n[CZEKAM NA ODPOWIEDŹ]`
+      : step === "CHECKPOINT-W2" ? asksAgain ? "# CHECKPOINT-W2: tezy zatwierdzone, potrzebne jeszcze trzy potwierdzenia\nPodaj sygnaturę i brzmienie tezy dowodowej.\n[CZEKAM NA ODPOWIEDŹ]" : `✅ CHECKPOINT [${step}]\n${REPORTS[step]}`
+      : null;
+    if (chronology) asksAgain = false;
+    const send = conversation(await newCase(), "przesluchanie-swiadkow-v2-min90");
+    const theses = await walk(send, "Przygotuj przesłuchanie świadka Jana Nowaka.", "orderedCaseWorkflow", (state) => state.awaitsDecision === true);
+    expect(theses.orderedCaseWorkflow.nextCheckpoint, brief(theses)).toBe("CHECKPOINT-W2");
+    const summary = await send("Zatwierdzam tezy.");
+    expect(summary.orderedCaseWorkflow.nextCheckpoint, brief(summary)).toBe("W3-QUESTIONS");
+    // The skill's approval covers the chronology: not seen with the theses, it is confirmed once.
+    expect(summary.orderedCaseWorkflow.awaitsDecision, brief(summary)).toBe(chronology ? undefined : true);
+    expect(prompts.some((prompt) => prompt.includes(chronology ? "Zamknij punkt bez pytania" : "poproś tylko o jej potwierdzenie"))).toBe(true);
+    await send("Chronologia się zgadza, sprawa przed pozwem.");
+    expect(steps.at(-1)).toBe("W3-QUESTIONS");
+    expect(new Set(steps).size).toBe(steps.length);
+  }, 60_000);
+
   async function pleading(mode: "AUTO" | "CHECKPOINT") {
     const caseId = await newCase();
     const post = (route: string, data: Body) => request(app).post(`/api/cases/${caseId}/workflow/process-pleading/${route}`).set("Authorization", authorization).send(data);
@@ -262,6 +287,38 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(run).not.toContain("CP-PD");
     expect((await draft()).latest.text).toContain("Wersja CP-PEER");
   }, 90_000);
+
+  const STOP = "✅ CHECKPOINT [CP-PRE-W2]\nRAPORT PRE-W2\n⛔ GATE-STOP: numer KRS pozwanego w aktach różni się od rejestru.\nPRE-W2 GATE: Wykryto rozbieżność w danych podmiotowych. Proszę potwierdzić dane przed redakcją pisma.";
+  it.each([
+    ["CHECKPOINT", "CP-PRE-W2", STOP],
+    ["CHECKPOINT", "CP-PRE-W2", `${STOP}\n[CZEKAM NA ODPOWIEDŹ]`],
+    ["AUTO", "CP-PRE-W2", STOP],
+    ["AUTO", "CP-PRE-W2", `${STOP}\n[CZEKAM NA ODPOWIEDŹ]`],
+    ["CHECKPOINT", "CP-FSL-D", "⛔ CHECKPOINT [CP-FSL-D] — WSTRZYMANY\nPodaj datę doręczenia wezwania.\n[CZEKAM NA ODPOWIEDŹ]"],
+    ["CHECKPOINT", "CP-QUALITY", "⏸ CHECKPOINT [CP-QUALITY] — OTWARTY (czeka na decyzję)\nKtóry wariant żądania przyjąć?"]
+  ] as const)("pismo %s: %s zatrzymany na decyzję, jedno „tak” prowadzi dalej, krok nie wraca bez końca", async (mode, stopped, text) => {
+    auto = mode === "AUTO";
+    special = (step) => (step === stopped ? text : null);
+    const { send } = await pleading(mode);
+    let body = await send("Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.");
+    for (let turn = 0; turn < 40 && body.processWorkflow?.stage !== "FINAL"; turn += 1) body = await send("tak");
+    expect(body.processWorkflow?.stage, brief(body)).toBe("FINAL");
+    // Stopped once for the user, then once with their answer.
+    expect(steps.filter((step) => step === stopped)).toHaveLength(2);
+    expect(prompts.filter((prompt) => prompt.includes(`Użytkownik odpowiedział już na zatrzymanie ${stopped}`)).length).toBeGreaterThan(0);
+  }, 90_000);
+
+  it("pismo: bramka PRE-W2 zatrzymuje się dalej, gdy użytkownik jeszcze nie odpowiedział", async () => {
+    special = (step) => (step === "CP-PRE-W2" ? STOP : null);
+    const { send } = await pleading("CHECKPOINT");
+    let body = await send("Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.");
+    for (let turn = 0; turn < 20 && !steps.includes("CP-PRE-W2"); turn += 1) body = await send("tak");
+    expect(body.processWorkflow.checkpoints["CP-PRE-W2"], brief(body)).toBe("OPEN");
+    expect(body.processWorkflow.pendingCheckpoint).toBeNull();
+    // Data supplied instead of "tak": the step runs with it and may stop again.
+    body = await send("Prawidłowy numer KRS pozwanego jest w odpisie, przyjmij numer z rejestru.");
+    expect(steps.at(-1)).toBe("CP-PRE-W2");
+  }, 60_000);
 
   it.each([[6, null], [16, false], [30, true]] as const)("pismo z %i plikami dowodów: plan partii i zgoda na plan według jednego progu", async (count, decision) => {
     const caseId = await newCase();

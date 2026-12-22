@@ -23,7 +23,7 @@ import { answerDocumentMarkup, answerValidationContext } from "../answer-documen
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
-import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
+import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, stepStoppedForUser, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
@@ -124,6 +124,7 @@ import type {
   UpdateDiscovery
 } from "../update-discovery.js";
 import {
+  frameHeld,
   mechanicalTurn,
   SESSION_EXECUTION_INTERNAL,
   type SessionDocumentAttachment,
@@ -345,7 +346,7 @@ import { stepName, reopenedSteps, revisionBlock, revisionLabel, revisionNotice, 
 import { reopenCourtAnalysisFrom, withCourtFinding, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
 import { reopenChronologyFrom, withChronologyFinding, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
 import { reopenContractFrom, type ContractCheckpoint as RevisedContractCheckpoint } from "../contract-analysis-state.js";
-import { optionalWitnessTurn, requestedWitnessSteps, thesesApproved, userTurns, witnessStepsRemaining } from "../witness-optional-steps.js";
+import { optionalWitnessTurn, requestedWitnessSteps, userTurns, witnessApproval, witnessStepsRemaining } from "../witness-optional-steps.js";
 import { guideTurn } from "../guide-turn.js";
 import { languageRemark, replaceInDraft } from "../pleading-text-edit.js";
 import { orderedCheckpointGaps, orderedStepNotApplicable } from "../ordered-checkpoint-contract.js";
@@ -12470,6 +12471,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           : keywordPlan;
       // How many evidence files the case has, when the count is known (the N/A of a step that needs them).
       let pleadingEvidenceFiles: number | undefined;
+      // The step the user's "tak" answers after it stopped for them: it runs once more and closes (CheckpointCaseFacts.answered).
+      let pleadingAnswered: ProcessPleadingCheckpoint | null = null;
+      const pleadingFacts = (checkpoint: ProcessPleadingCheckpoint) => ({
+        ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
+        ...(pleadingAnswered === checkpoint ? { answered: true } : {})
+      });
       let processContext:
         | {
             caseId: string;
@@ -12786,6 +12793,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // "Kontynuuj", with the reply quoted for the model.
         // The thread's first message (the request itself, no "Użytkownik:" history) stays as is.
         const replyText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query).trim();
+        const previousAnswer = lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query);
+        if (
+          !pleadingReplyNote &&
+          ["ACCEPT", "FINISH"].includes(pleadingChatReply(replyText) ?? (replyText.startsWith(PLEADING_CONTINUATION) ? "ACCEPT" : "")) &&
+          (stepStoppedForUser(permit.checkpoint, previousAnswer) || frameHeld(previousAnswer, permit.checkpoint))
+        ) pleadingAnswered = permit.checkpoint;
         // Any length: a long answer to the step's questions is still the step's reply (live CLI
         // test 2026-12-16: a 900-character answer to CP-1a went as a new request).
         // A reply that moved the pipeline ("tak" confirmed the step) is the step's reply also without
@@ -12801,7 +12814,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             permit.checkpoint,
           mode: permit.mode,
           register: processCheckpointRegister(state!),
-          ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
+          ...pleadingFacts(permit.checkpoint),
           ...(await pleadingDraftContext(actor, processCaseId, caseView.keyVersion, permit.checkpoint))
         };
         processContext = {
@@ -13458,6 +13471,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 .then((evidence) => evidence?.findings?.["AD-KROK3-WYKONANIE"]?.text ?? null)
                 .catch(() => null)
             : null;
+        const approval = permit.checkpoint === "CHECKPOINT-W2" ? witnessApproval(parseSkillSelectionEnvelope(request.query).query) : null;
         request
           .orderedCaseWorkflowContext = {
             workflowId,
@@ -13465,6 +13479,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               permit.checkpoint,
             revision:
               permit.revision,
+            ...(approval ? { approved: approval } : {}),
             ...(state.findings ? { findings: state.findings } : {}),
             ...(evidenceAssessment ? { carried: [{ title: "ocena dowodów (AD-KROK3-WYKONANIE)", text: evidenceAssessment }] } : {})
           };
@@ -13680,7 +13695,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       mode:
                         permit.mode,
                       register: processCheckpointRegister(current),
-                      ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
+                      ...pleadingFacts(permit.checkpoint),
                       ...(await pleadingDraftContext(actor, processContext!.caseId, caseView.keyVersion, permit.checkpoint)),
                       ...(ahead.length ? { ahead } : {})
                     }
@@ -13758,8 +13773,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   result:
                     nodeResult,
                   commit,
-                  waitingForUser: nodeResult.waitingForUser === true,
-                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "", pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}).notApplicable : null
+                  waitingForUser: nodeResult.waitingForUser === true && !(pleadingAnswered === permit.checkpoint && asksForStepApproval(permit.mode, permit.checkpoint, nodeResult.answer ?? "", pleadingFacts(permit.checkpoint))),
+                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "", pleadingFacts(permit.checkpoint)).notApplicable : null
                 };
               },
             persist:
@@ -14127,11 +14142,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           orderedCaseContext.state;
         // The theses' step may ask for it already: then its approval opens the summary, not the theses again.
         // CHECKPOINT-W2 asks for the approval of the theses by itself: complete, it waits as done (awaitsDecision);
-        // left open, the approval ran the summary once more (CLI test 2026-12-22).
+        // left open, the approval ran the summary once more (CLI test 2026-12-22). Approved before this turn, it closes also
+        // when the model asks again: its questions are answered on the way to the questions, the summary is not written anew.
         const asksApproval =
           result.waitingForUser === true &&
           ["W2-THESES-AND-MODEL", "CHECKPOINT-W2"].includes(orderedCaseContext.permit.checkpoint) &&
-          orderedCheckpointGaps(orderedCaseContext.permit.workflowId, orderedCaseContext.permit.checkpoint, result.answer ?? "").length === 0;
+          (request.orderedCaseWorkflowContext?.approved !== undefined || orderedCheckpointGaps(orderedCaseContext.permit.workflowId, orderedCaseContext.permit.checkpoint, result.answer ?? "").length === 0);
         const verdict = workflowStepVerdict(asksApproval ? { ...result, waitingForUser: false } : result, orderedCaseContext.permit.workflowId, citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
         const stepName = WORKFLOW_NAMES[orderedCaseContext.permit.workflowId as WorkflowLaneId];
         if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, orderedCaseContext.permit.checkpoint));
@@ -14267,7 +14283,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         result.orderedCaseWorkflow = {
           // SKILL.md, CHECKPOINT-W2: "system CZEKA", the questions come after the user's remarks.
           // W4-W6 only when ordered: the offer after the questions (and after each of them) waits for the user.
-          ...((orderedCaseContext.permit.checkpoint === "CHECKPOINT-W2" && nextOrderedCaseCheckpoint(state) === "W3-QUESTIONS" && (asksApproval || !thesesApproved(parseSkillSelectionEnvelope(request.query).query))) || (asksApproval && orderedCaseContext.permit.checkpoint === "W2-THESES-AND-MODEL") || witnessOffer ? { awaitsDecision: true } : {}),
+          ...((orderedCaseContext.permit.checkpoint === "CHECKPOINT-W2" && nextOrderedCaseCheckpoint(state) === "W3-QUESTIONS" && (asksApproval || request.orderedCaseWorkflowContext?.approved !== "ALL")) || (asksApproval && orderedCaseContext.permit.checkpoint === "W2-THESES-AND-MODEL") || witnessOffer ? { awaitsDecision: true } : {}),
           ...(notOrdered.length ? { notApplicable: notOrdered } : {}),
           workflowId:
             state.workflowId,
@@ -14792,7 +14808,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           processStepDone(result.workflow, processContext.permit.checkpoint) &&
           // A checkpoint that asked the user stays open until the reply, except for the approval of its result.
           (result.waitingForUser !== true ||
-            asksForStepApproval(processContext.state.mode, processContext.permit.checkpoint, result.answer ?? "", pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}))
+            asksForStepApproval(processContext.state.mode, processContext.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext.permit.checkpoint)))
         ) try {
           state =
             await options
@@ -14826,7 +14842,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       current,
                       processContext!
                         .permit,
-                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}).notApplicable
+                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext!.permit.checkpoint)).notApplicable
                     );
                   return await options
                     .processWorkflowStore!

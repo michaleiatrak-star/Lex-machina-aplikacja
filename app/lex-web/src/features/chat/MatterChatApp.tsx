@@ -283,13 +283,12 @@ import { actionMetaMessage, switchAction, switchMessage, switchTitle, type Skill
 import {
   DeveloperModeContext,
   loadDeveloperMode,
-  phaseLabel,
   plainErrorMessage,
   plainMeta,
   saveDeveloperMode,
-  visibleContent,
-  draftDisplayText
+  visibleContent
 } from "../settings/developer-mode.js";
+import { LiveElapsed, LiveTurnDetails, createLiveTurnStore, followRuntime } from "./LiveTurn.js";
 import { PleadingDecisionBar } from "../../PleadingDecisionBar.js";
 
 const caseDestinations = [
@@ -2005,15 +2004,10 @@ export default function MatterChatApp({
   const [workflowRecoveryBusy, setWorkflowRecoveryBusy] = useState(false);
   const [executionDiagnostic, setExecutionDiagnostic] =
     useState<ExecutionDiagnostic | null>(null);
-  const [executionSteps, setExecutionSteps] = useState<ExecutionStepsSnapshot | null>(null);
   const [executionStage, setExecutionStage] =
     useState(t("Przygotowanie sesji"));
-  const [draftText, setDraftText] =
-    useState("");
-  const [executionElapsedSeconds, setExecutionElapsedSeconds] =
-    useState(0);
-  const [runtimePulse, setRuntimePulse] =
-    useState<"CHECKING" | "OK" | "LOST">("CHECKING");
+  // The working message's live values are kept outside this component (LiveTurn.tsx).
+  const [liveTurn] = useState(createLiveTurnStore);
   const [processWorkflowVisible, setProcessWorkflowVisible] =
     useState(false);
   const [processWorkflowRefresh, setProcessWorkflowRefresh] =
@@ -3050,64 +3044,9 @@ export default function MatterChatApp({
   }, [settingsSection, currentSettingsSection]);
 
   useEffect(() => {
-    if (!executing) {
-      setExecutionElapsedSeconds(0);
-      setRuntimePulse("CHECKING");
-      return;
-    }
-
-    let cancelled = false;
-    const startedAt = Date.now();
-
-    const tick = () => {
-      if (!cancelled) {
-        setExecutionElapsedSeconds(
-          Math.max(
-            0,
-            Math.floor(
-              (Date.now() - startedAt) /
-                1000
-            )
-          )
-        );
-      }
-    };
-
-    const probeRuntime = async () => {
-      try {
-        await getHealth();
-        if (!cancelled) {
-          setRuntimePulse("OK");
-        }
-      } catch {
-        if (!cancelled) {
-          setRuntimePulse("LOST");
-        }
-      }
-    };
-
-    tick();
-    void probeRuntime();
-    const clock = window.setInterval(
-      tick,
-      1000
-    );
-    const heartbeat =
-      window.setInterval(
-        () => {
-          void probeRuntime();
-        },
-        4000
-      );
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(clock);
-      window.clearInterval(
-        heartbeat
-      );
-    };
-  }, [executing]);
+    if (!executing) return;
+    return followRuntime(liveTurn);
+  }, [executing, liveTurn]);
 
   // The first message of a new case waits for the files dropped with it (read, anonymized,
   // confirmed): sent before them it reached the model alone ("nie mam żadnego materiału",
@@ -4895,11 +4834,11 @@ export default function MatterChatApp({
           executionId,
           (text) => {
             if (text) lastDraftRef.current = text;
-            setDraftText(text);
+            liveTurn.update({ draft: text });
           },
           DRAFT_POLL_MS,
           getSessionProgress,
-          setExecutionSteps
+          (steps) => liveTurn.update({ steps })
         );
       // The images go with this message only. They leave the composer once the message was
       // executed: a turn refused first (live C02-004: the pleading pipeline had to be started,
@@ -6961,7 +6900,7 @@ export default function MatterChatApp({
                     />
                     <strong>{t("Pracuję")}</strong>
                     <span>
-                      {executionElapsedSeconds}s
+                      <LiveElapsed store={liveTurn} />
                     </span>
                   </div>
                   <div className="chat-message-content">
@@ -6979,50 +6918,7 @@ export default function MatterChatApp({
                       {t("Zatrzymaj automatyczne kroki")}
                     </Button>
                   ) : null}
-                  {executionSteps ? (
-                    <ol className="chat-steps" aria-label={t("Etapy pracy")}>
-                      <li className="chat-steps-summary">
-                        {t("Etap")} {executionSteps.current} z {executionSteps.total} {t("· zakończone:")}{" "}
-                        {executionSteps.phases.filter((phase) => phase.status === "done").length} {t("· pozostało:")}{" "}
-                        {executionSteps.phases.filter((phase) => phase.status !== "done").length}
-                      </li>
-                      {executionSteps.phases.map((phase) => (
-                        <li key={phase.key} className={`chat-step chat-step-${phase.status}`}>
-                          <span className="chat-step-status">
-                            {phase.status === "done" ? "zakończono" : phase.status === "active" ? t("w toku") : "oczekuje"}
-                          </span>
-                          <strong>{phaseLabel(phase.key, phase.label, developerMode)}</strong>
-                          {developerMode && phase.details.length ? (
-                            <small>{phase.details.slice(-6).join(" · ")}</small>
-                          ) : null}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : null}
-                  {draftText ? (
-                    <div className="chat-draft">
-                      <div className="chat-draft-label">
-                        {t("Wersja robocza — odpowiedź powstaje, weryfikacja źródeł jeszcze trwa")}
-                      </div>
-                      <div className="chat-draft-text">
-                        {draftDisplayText(draftText, developerMode)}
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="chat-working-meta">
-                    <span>
-                      {runtimePulse === "OK"
-                        ? developerMode ? t("Usługa aplikacji odpowiada") : t("Aplikacja pracuje")
-                        : runtimePulse === "LOST"
-                          ? developerMode
-                            ? t("Brak odpowiedzi usługi aplikacji — operacja nadal oczekuje")
-                            : t("Aplikacja chwilowo nie odpowiada — operacja nadal oczekuje")
-                          : developerMode ? "Sprawdzam runtime…" : t("Sprawdzam połączenie…")}
-                    </span>
-                    <span>
-                      {t("To okno aktualizuje się podczas oczekiwania na model i źródła.")}
-                    </span>
-                  </div>
+                  <LiveTurnDetails store={liveTurn} developerMode={developerMode} />
                 </article>
               ) : null}
               <div ref={chatEndRef} />

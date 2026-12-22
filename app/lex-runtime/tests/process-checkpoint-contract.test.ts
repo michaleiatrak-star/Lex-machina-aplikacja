@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHECKPOINT_RESOURCES, evaluateCheckpointOutput, processStepDone, processStepWroteDraft, readAtOtherCheckpoint } from "../src/process-checkpoint-contract.js";
+import { CHECKPOINT_RESOURCES, checkpointBlockedNotice, stepStoppedForUser, evaluateCheckpointOutput, processStepDone, processStepWroteDraft, readAtOtherCheckpoint } from "../src/process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, createProcessPleadingState, acceptProcessPleadingStart } from "../src/process-pleading-state.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { completeProcessExecution, processCheckpointRegister, requireProcessExecutionPermit } from "../src/process-pleading-execution-gate.js";
@@ -9,6 +9,23 @@ import { completeProcessExecution, processCheckpointRegister, requireProcessExec
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 
 describe("pisma-procesowe-v3 checkpoint contract", () => {
+  it("CP-PRE-W2: status bramki w każdym zapisie, werdykt z wiersza WYNIK, decyzja użytkownika zamyka GATE-STOP", () => {
+    const missing = (text: string, facts = {}) => evaluateCheckpointOutput("CP-PRE-W2", `[CP-PRE-W2] ${text}`, facts).missing;
+    for (const status of ["GATE-OK", "GATE‑WARN", "GATE – OK", "GATE: WARN"]) expect(missing(status), status).toEqual([]);
+    expect(missing("bez statusu")).toEqual(["PRE-W2_STATUS_BRAMKI"]);
+    const stop = "WYNIK PRE-W2: ⛔ GATE-STOP\nPo wyjaśnieniu możliwy GATE-WARN.";
+    expect(missing(stop)).toEqual(["PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA"]);
+    expect(missing(stop, { answered: true })).toEqual([]);
+    expect(missing("Legenda: GATE-OK / GATE-WARN / GATE-STOP\nWYNIK: GATE-WARN")).toEqual([]);
+    expect(stepStoppedForUser("CP-PRE-W2", `[CP-PRE-W2] ${stop}`)).toBe(true);
+    expect(stepStoppedForUser("CP-W1", `[CP-PRE-W2] ${stop}`)).toBe(false);
+    // Samo pytanie, bez nazwy kroku: też zatrzymanie bieżącego kroku.
+    expect(stepStoppedForUser("CP-W1", "Proszę podać datę doręczenia.\n\n[CZEKAM NA ODPOWIEDŹ]")).toBe(true);
+    expect(stepStoppedForUser("CP-W1", "Dalszy opis sprawy.")).toBe(false);
+    expect(checkpointBlockedNotice("CP-PRE-W2", missing(stop))).toContain("napisz „tak”");
+    expect(checkpointBlockedNotice("CP-PRE-W2", ["PRE-W2_STATUS_BRAMKI"])).toContain("napisz „Kontynuuj”");
+  });
+
   it("covers every checkpoint of CP-REJESTR with existing files", () => {
     const registry = new LexSkillRegistry(CORPUS);
     registry.scan();

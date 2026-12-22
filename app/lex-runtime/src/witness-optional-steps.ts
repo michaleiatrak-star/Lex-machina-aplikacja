@@ -97,3 +97,9 @@ export function optionalWitnessTurn(state: OrderedCaseWorkflowState, query: stri
 export function thesesApproved(query: string): boolean {
   return waitsForUser(lastAssistantTurn(query)) && pleadingChatReply(userTurns(query).at(-1)?.trim() ?? "") === "ACCEPT";
 }
+
+/** What the user's approval before CHECKPOINT-W2 covers: the skill wants the theses, the model and a chronology they saw. */
+export function witnessApproval(query: string): "ALL" | "THESES" | null {
+  if (!thesesApproved(query)) return null;
+  return /chronologi/iu.test(lastAssistantTurn(query)) ? "ALL" : "THESES";
+}

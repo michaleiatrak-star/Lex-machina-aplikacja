@@ -1,3 +1,4 @@
+import { waitsForUser } from "./workflow-wait.js";
 import { BATCHING_FILES } from "./process-pleading-applicability.js";
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
@@ -214,7 +215,8 @@ const REQUIREMENTS: Partial<Record<ProcessPleadingCheckpoint, string[]>> = {
 export function checkpointPrompt(
   checkpoint: ProcessPleadingCheckpoint,
   resources: ReturnType<typeof loadCheckpointResources>,
-  register?: CheckpointRegisterEntry[]
+  register?: CheckpointRegisterEntry[],
+  answered = false
 ): string {
   return [
     `# CHECKPOINT ${checkpoint} — KONTRAKT (CP-REJESTR, shared/CP-GATE.md; AUTOMAT-STANOW)`,
@@ -226,6 +228,9 @@ export function checkpointPrompt(
     // C09-026 (live 2026-11-01): CP-1a refused to close for facts not given, and every "kontynuuj"
     // repeated the same questions at the cost of a whole model turn.
     "- Brak faktu lub danych (strona, data doręczenia, kwota, stanowisko klienta) = BRAK-FAKT: przyjmij to, co wynika z akt (np. powód z „z powództwa …”, pozwany z „przeciwko …”), oznacz założenie, zadaj pytania jednym blokiem „Pytania do klienta” i zamknij checkpoint jako ZAMKNIĘTY Z BRAKAMI. Brak danych nie blokuje kroku; „kontynuuj” bez odpowiedzi oznacza: idź dalej na założeniach, nie powtarzaj pytań.",
+    ...(answered
+      ? [`- Użytkownik odpowiedział już na zatrzymanie ${checkpoint} i chce iść dalej: nie zadawaj tych pytań ponownie i nie zatrzymuj kroku. Uwzględnij odpowiedź, a to, czego nadal brakuje, wypisz jako założenia i braki (⬛ w piśmie), pismo zostaje projektem.${checkpoint === "CP-PRE-W2" ? " Zaktualizuj raport PRE-W2 i wydaj GATE-WARN z listą nierozstrzygniętych rozbieżności; żadnej nie oznaczaj jako potwierdzonej." : ""}`]
+      : []),
     ...(CONDITIONAL_CHECKPOINTS.has(checkpoint)
       ? [`- ${checkpoint} jest warunkowy: gdy warunek techniczny nie zachodzi, napisz wprost „[${checkpoint}] N/A — <powód>” (N/A wyłącznie per warunek techniczny, ZAKAZ-14).`]
       : [`- ${checkpoint} jest obowiązkowy: N/A niedozwolone.`]),
@@ -277,7 +282,35 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
   return records >= 2 || (records >= 1 && /(?<!\p{L})(?:zezna\p{L}*|świad\p{L}*)/iu.test(request));
 }
 
-export type CheckpointCaseFacts = { witnessTestimony?: boolean; evidenceFiles?: number };
+export type CheckpointCaseFacts = {
+  witnessTestimony?: boolean;
+  evidenceFiles?: number;
+  // The user has accepted ("tak", "kontynuuj") after this very step stopped for them: it asks no second time.
+  answered?: boolean;
+};
+
+/**
+ * The previous answer is this step's and it stopped for the user (a question, GATE-STOP). The reply runs the step
+ * once more with it; a step that stopped again on every "tak" never let the pleading go on (X P 19/26, 2026-12-22:
+ * CP-PRE-W2 twelve times).
+ */
+export function stepStoppedForUser(checkpoint: ProcessPleadingCheckpoint, previousAnswer: string): boolean {
+  // A bare question names no step at all; an answer that names only other steps is not this one's.
+  if (!previousAnswer.includes(checkpoint) && /\bCP-[A-Z0-9]/u.test(previousAnswer)) return false;
+  return waitsForUser(previousAnswer) || (checkpoint === "CP-PRE-W2" && gateStopped(previousAnswer));
+}
+
+// "GATE-OK", also with another dash, a space or a colon: a status not recognised kept the step open for good.
+const GATE_STATUS = /GATE[\s:‐-―_-]{1,3}(OK|WARN|STOP)(?![\p{L}\d])/gu;
+
+/** The gate's verdict is STOP: the only status named, or the one of its result line ("WYNIK PRE-W2: ⛔ GATE-STOP"). */
+export function gateStopped(text: string): boolean {
+  const statuses = (value: string) => new Set([...value.matchAll(GATE_STATUS)].map((match) => match[1]));
+  const only = (found: Set<string | undefined>) => found.size === 1 && found.has("STOP");
+  const verdict = text.split("\n").filter((line) => /WYNIK/iu.test(line)).map(statuses).filter((found) => found.size === 1).at(-1);
+  return verdict ? only(verdict) : only(statuses(text));
+}
+
 const FILES_NEEDED: Partial<Record<ProcessPleadingCheckpoint, number>> = { "CP-1c-skan": 1, "CP-PD": BATCHING_FILES, "CP-1c-macierz": 2, "CP-1d": 1 };
 
 export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): CheckpointOutputReport {
@@ -309,8 +342,8 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   if (naLine && !CONDITIONAL_CHECKPOINTS.has(checkpoint)) missing.push(`${checkpoint}_NA_NIEDOZWOLONE`);
   if (naLine && due) missing.push(`${checkpoint}_NA_WARUNEK_SPELNIONY (w sprawie są pliki dowodowe: ${facts.evidenceFiles}; wykonaj krok)`);
   if (checkpoint === "CP-PRE-W2") {
-    if (!/GATE-(?:OK|WARN|STOP)/u.test(text)) missing.push("PRE-W2_STATUS_BRAMKI");
-    else if (/GATE-STOP/u.test(text) && !/GATE-(?:OK|WARN)/u.test(text)) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
+    if (text.search(GATE_STATUS) < 0) missing.push("PRE-W2_STATUS_BRAMKI");
+    else if (gateStopped(text) && !facts.answered) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
   }
   if (checkpoint === "CP-ATAK") {
     if (!/RAPORT\s+D\b/u.test(text)) missing.push("RAPORT_D_W2.4");
@@ -387,7 +420,9 @@ export function checkpointBlockedNotice(checkpoint: ProcessPleadingCheckpoint, m
     ...(items.length
       ? ["Brakuje:", ...items.map((item) => `- ${item}`)]
       : ["Odpowiedź nie przeszła kontroli struktury etapu."]),
-    "Co dalej: napisz „Kontynuuj”, a ten sam etap zostanie wykonany ponownie. Jeśli brak wynika z braku informacji, dopisz je w odpowiedzi."
+    missing.length > 0 && missing.every((item) => USER_ONLY.test(item))
+      ? "Co dalej: podaj prawidłowe dane w odpowiedzi albo napisz „tak”, aby pójść dalej z tą rozbieżnością jako nierozstrzygniętą (pismo pozostanie projektem)."
+      : "Co dalej: napisz „Kontynuuj”, a ten sam etap zostanie wykonany ponownie. Jeśli brak wynika z braku informacji, dopisz je w odpowiedzi."
   ].join("\n");
 }
 
@@ -409,7 +444,7 @@ const DECISION_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set<Pro
  * approval ran the same step again (CLI test 2026-12-22: CP-1b twice, no approval button after the first).
  */
 export function asksForStepApproval(mode: string, checkpoint: ProcessPleadingCheckpoint, answer: string, facts: CheckpointCaseFacts = {}): boolean {
-  return mode === "CHECKPOINT" && DECISION_CHECKPOINTS.has(checkpoint) && evaluateCheckpointOutput(checkpoint, answer, facts).missing.length === 0;
+  return (facts.answered === true || (mode === "CHECKPOINT" && DECISION_CHECKPOINTS.has(checkpoint))) && evaluateCheckpointOutput(checkpoint, answer, facts).missing.length === 0;
 }
 
 /**

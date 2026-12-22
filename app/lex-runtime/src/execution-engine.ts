@@ -597,6 +597,8 @@ export class LexExecutionEngine {
       evidencePrompt?: string;
       // Evidence files of the case, when the count is known (N/A of CP-1c-skan / macierz / CP-1d by it alone).
       evidenceFiles?: number;
+      // The user already replied to this step's stop (CheckpointCaseFacts.answered).
+      answered?: boolean;
       // AUTO, stage W1: the next checkpoints done in the same answer, each with its own report.
       ahead?: ProcessPleadingCheckpoint[];
     };
@@ -637,6 +639,8 @@ export class LexExecutionEngine {
       checkpoints?: ContractCheckpoint[];
     };
     orderedCaseWorkflowContext?: {
+      // The user approved what this step asks for before this turn (witnessApproval).
+      approved?: "ALL" | "THESES";
       workflowId:
         OrderedCaseWorkflowId;
       checkpoint: string;
@@ -1571,7 +1575,7 @@ export class LexExecutionEngine {
         "OK",
         `checkpoint=${args.processWorkflowContext.checkpoint};loaded=${checkpointFiles.loaded.map((item) => item.resource).join(",")};toRead=${checkpointFiles.toRead.join(",")}`
       );
-      contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}${checkpointPrompt(args.processWorkflowContext.checkpoint, checkpointFiles, args.processWorkflowContext.register)}`;
+      contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}${checkpointPrompt(args.processWorkflowContext.checkpoint, checkpointFiles, args.processWorkflowContext.register, args.processWorkflowContext.answered)}`;
       // The next W1 checkpoints of an AUTO turn (2026-11-21: each was a whole model call of 4-5 minutes):
       // their files and contracts too; the application closes each from its own report.
       for (const next of args.processWorkflowContext.ahead ?? []) {
@@ -2325,6 +2329,12 @@ export class LexExecutionEngine {
               ...(ORDERED_CHECKPOINT_SECTIONS[args.orderedCaseWorkflowContext.workflowId]?.[args.orderedCaseWorkflowContext.checkpoint]
                 ? [`Część skilla ${workflowPlan.executionSkill ?? ""} dla tego punktu: ${ORDERED_CHECKPOINT_SECTIONS[args.orderedCaseWorkflowContext.workflowId]![args.orderedCaseWorkflowContext.checkpoint]}`]
                 : []),
+              ...(args.orderedCaseWorkflowContext.approved
+                ? [
+                    `Użytkownik zatwierdził już tezy i model przesłuchania${args.orderedCaseWorkflowContext.approved === "ALL" ? " oraz chronologię" : ""}: zapisz podsumowanie z polami tego punktu. Nie pytaj ponownie o to, co zatwierdził; czego nadal brakuje (np. brzmienie tezy dowodowej, sygnatura), wpisz do LUK DOWODOWYCH jako założenie robocze.`,
+                    args.orderedCaseWorkflowContext.approved === "ALL" ? "Zamknij punkt bez pytania." : "Pokaż chronologię zdarzeń i poproś tylko o jej potwierdzenie."
+                  ]
+                : []),
               `Revision: ${args.orderedCaseWorkflowContext.revision}.`,
               "Execute only this checkpoint in this turn.",
               "Do not claim completion of any later checkpoint.",
@@ -2613,10 +2623,11 @@ export class LexExecutionEngine {
       const checkpoint = args.processWorkflowContext.checkpoint;
       const caseFacts = {
         witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText),
-        ...(args.processWorkflowContext.evidenceFiles !== undefined ? { evidenceFiles: args.processWorkflowContext.evidenceFiles } : {})
+        ...(args.processWorkflowContext.evidenceFiles !== undefined ? { evidenceFiles: args.processWorkflowContext.evidenceFiles } : {}),
+        ...(args.processWorkflowContext.answered ? { answered: true } : {})
       };
       const first = evaluateCheckpointOutput(checkpoint, output, caseFacts);
-      if (waitsForUser(output) || (checkpoint === "CP-1a" && reductionOffer(output))) {
+      if ((waitsForUser(output) && !caseFacts.answered) || (checkpoint === "CP-1a" && reductionOffer(output))) {
         emit("gate", "PROCESS_CHECKPOINT_WAITING_FOR_USER", "OK", `checkpoint=${checkpoint}`);
       } else if (first.result === "BLOCKED") {
         let remaining = first.missing;
@@ -2709,7 +2720,7 @@ export class LexExecutionEngine {
     // analizator-dowodow-v3 and przesluchanie-swiadkow-v2-min90: the step's message holds what its
     // SKILL.md names (ordered-checkpoint-contract.ts); one completing round on the same messages,
     // taken only when nothing was lost and fewer elements are missing. Never a block.
-    if (args.orderedCaseWorkflowContext && !waitsForUser(output)) {
+    if (args.orderedCaseWorkflowContext && (!waitsForUser(output) || args.orderedCaseWorkflowContext.approved === "ALL")) {
       const { workflowId, checkpoint } = args.orderedCaseWorkflowContext;
       const skill = workflowId === "EVIDENCE_ANALYSIS_V1" ? "analizator-dowodow-v3" : "przesluchanie-swiadkow-v2-min90";
       const gaps = orderedCheckpointGaps(workflowId, checkpoint, output, args.orderedCaseWorkflowContext.findings);

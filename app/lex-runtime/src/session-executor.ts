@@ -24,7 +24,7 @@ import { resolveTurnActModules } from "./turn-act-modules.js";
 import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
-import { checkpointOwned, checkpointsReading } from "./process-checkpoint-contract.js";
+import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
 import { writesPleading } from "./process-pleading-draft.js";
 import {
   FinalizationGate,
@@ -553,6 +553,7 @@ export type SessionExecutionRequest = {
     // The inventory's view for this step, written by the executor (aliases of this turn).
     evidencePrompt?: string;
     evidenceFiles?: number;
+    answered?: boolean;
     // AUTO, stage W1: the next checkpoints done in the same answer, each with its own report.
     ahead?: ProcessPleadingCheckpoint[];
   };
@@ -586,6 +587,8 @@ export type SessionExecutionRequest = {
     checkpoints?: ContractCheckpoint[];
   };
   orderedCaseWorkflowContext?: {
+    // The user approved what this step asks for before this turn (witnessApproval).
+    approved?: "ALL" | "THESES";
     workflowId:
       OrderedCaseWorkflowId;
     checkpoint: string;
@@ -1204,6 +1207,8 @@ const DONE_FRAME = /CHECKPOINT[^\n]*(?<!NIE[\s-]?)(?:ZAKOŃCZON|ZAMKNIĘT|WYKONA
  */
 export function reportOnly(answer: string, checkpoint: string | undefined): boolean {
   if (!checkpoint) return false;
+  // GATE-STOP waits for the user's decision however it is worded: the automatic mode went past it.
+  if (checkpoint === "CP-PRE-W2" && gateStopped(answer)) return false;
   const marker = answer.lastIndexOf(WAIT_FOR_USER_MARKER);
   // The report starts at its frame header ("✅ CHECKPOINT [CP-1d-anomalie] …"), not at a later
   // mention of the id inside the frame ("Wyniki: [CP-1d-anomalie] N/A").
@@ -6821,7 +6826,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                     processCheckpoint:
                       request
                         .processWorkflowContext
-                        .checkpoint
+                        .checkpoint,
+                    ...(request.processWorkflowContext.answered ? { processAnswered: true } : {})
                   }
                 : {}),
               ...(request.courtWorkflowContext
