@@ -1,7 +1,7 @@
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, daysBetweenOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -212,6 +212,7 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
   }
   const answerActs = actsIn(text);
   const oracleCache = new Map<string, ReturnType<ArticleOracle>>();
+  const abbreviations = definedAbbreviations(text);
   return references.map((reference) => {
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
     // "art. 41¹ Kodeksu pracy" on the line is KP, not another act (live C13-019: art. 177 of the same
@@ -223,6 +224,14 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
     const own = found ? reference.lineText.slice(found.index + found[0].length).split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 160) : "";
     if (euAct(own)) return reference;
+    // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
+    // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
+    // art. 7 KC's wording stood at "art. 7 UTH").
+    const abbreviation = ownAbbreviation(own);
+    if (abbreviation) {
+      const title = abbreviations.get(abbreviation);
+      return title ? { ...reference, claim: `${reference.claim} ${title}`, span: reference.span ?? reference.claim } : reference;
+    }
     const unit = reference.claim.replace(/\s+/g, " ").toLocaleLowerCase("pl");
     // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's own
     // (C12-018 verified art. 6 ust. 4 of the tenants' act as art. 6 KC). The line's act counts when
@@ -248,6 +257,30 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
     return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
   });
+}
+
+// "ustawy (z dnia …) o … (Dz.U. …) (dalej: UTH)" or "(UTH)": the statute's abbreviation in this text.
+const ABBREVIATION_DEFINED =
+  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
+// The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
+const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
+const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
+
+function definedAbbreviations(text: string): Map<string, string> {
+  const defined = new Map<string, string>();
+  for (const [, title, short] of text.matchAll(ABBREVIATION_DEFINED)) {
+    if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!)) defined.set(abbreviationKey(short!), `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
+  }
+  return defined;
+}
+
+/** The abbreviation written right after an article, unless a known code's or an ordinary one ("m.in."). */
+function ownAbbreviation(own: string): string | null {
+  const found = ABBREVIATION_AFTER.exec(own.replace(STATUS_MARKERS, ""))?.[1];
+  if (!found || actsIn(found).size > 0) return null;
+  const key = abbreviationKey(found);
+  return NOT_ACT_ABBREVIATION.test(key) ? null : key;
 }
 
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
@@ -474,7 +507,7 @@ export function completeBareArticleActs(
     const end = from + found.index + found[0].length;
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
-    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
+    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
@@ -613,7 +646,10 @@ export function namedActRecordForClaim(ledger: VerificationLedger, claim: string
  * session's verified record of that very article, whose title words all stand on the
  * line, is that provision (it is not marked unverified again). Only one such record.
  */
-function namedActRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+function namedActRecord(ledger: VerificationLedger, written: DetectedLegalReference): VerificationRecord | undefined {
+  // "art. 7 UTH" read as "art. 7 ustawy o …" (definedAbbreviations): the title counts as on the line.
+  const title = / ustawy o .+$/u.exec(written.claim)?.[0];
+  const reference = title && written.span ? { ...written, claim: written.claim.slice(0, -title.length), lineText: `${written.lineText} ${title}` } : written;
   if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return undefined;
   const acronyms = lineAcronyms(reference.lineText);
   if (!namesOtherAct(reference.lineText) && acronyms.size === 0) return undefined;
@@ -1022,7 +1058,7 @@ export class FinalizationGate {
       if (claims.length === 0) claims = references.filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
       const lineRecords = claims.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
       const marked = amountMarkerSpans(lineText);
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys())]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };

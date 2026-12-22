@@ -79,5 +79,10 @@ describe("an interjection between a running workflow's steps", () => {
     // A user's own "Wtrącenie:" after a message of their own stays as written.
     expect(splitMarkedInterjection(thread(STEP_DONE, "Mam pytanie.\n\nWtrącenie: coś"))).toBeNull();
     expect(splitMarkedInterjection(thread(STEP_DONE, "Kontynuuj."))).toBeNull();
+    // The answer's own "Wtrącenie:" before the next step's "Kontynuuj." (test 2026-12-22).
+    const answered = `${thread(STEP_DONE, "Kontynuuj.\n\nWtrącenie: Czy należą się odsetki?")}\n\nAsystent: Etap zamknięto.\n\nWtrącenie: odsetki się należą; powtórz to w ekstrakcji zdarzeń.`;
+    expect(splitMarkedInterjection(`${answered}\n\nUżytkownik: Kontynuuj.`)).toBeNull();
+    expect(splitMarkedInterjection(answered)).toBeNull();
+    expect(splitMarkedInterjection(`${answered}\n\nUżytkownik: Kontynuuj.\n\nWtrącenie: Pozwany zapłacił.`)?.text).toBe("Pozwany zapłacił.");
   });
 });

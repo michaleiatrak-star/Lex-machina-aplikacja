@@ -618,6 +618,7 @@ export function evaluateDeterministicWorkflowOutput(
       ProcessPleadingCheckpoint;
     courtCheckpoint?:
       CourtAnalysisCheckpoint;
+    chronologyCheckpoint?: string;
     orderedCheckpoint?: string;
     // Any checkpoint workflow of this turn (contract and chronology included).
     checkpointTurn?: boolean;
@@ -1179,7 +1180,9 @@ export function evaluateDeterministicWorkflowOutput(
     plan.id ===
       "CHRONOLOGY_V1"
   ) {
+    // An earlier step titled "Chronologia sprawy: inwentaryzacja dokumentów" claims no report (test 2026-12-22).
     const claimsFullReport =
+      (!context?.chronologyCheckpoint || context.chronologyCheckpoint === "CHRONOLOGY_REPORT_COMPLETE") &&
       normalized.includes(
         "CHRONOLOGIA SPRAWY"
       );

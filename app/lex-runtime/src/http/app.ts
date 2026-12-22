@@ -2097,7 +2097,7 @@ function restoreSessionDocumentAliases(
     text: string
   ): string =>
     text.replace(
-      /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g,
+      /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g,
       (
         token,
         documentNumber,

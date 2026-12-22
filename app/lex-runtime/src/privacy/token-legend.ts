@@ -19,7 +19,7 @@ export type PlaceholderGrammar = {
 };
 
 const PLACEHOLDER =
-  /\[(?:LMPII:D\d{2}|PII):(PERSON|FIRM|ADDRESS):\d{4}(?:\|[A-Z]{2,4})?\]/g;
+  /\[(?:LMPII:D\d{2}|PII):(PERSON|FIRM|ADDRESS):\d{4}(?:\\?\|[A-Z]{2,4})?\]/g;
 
 /** Base form of a placeholder: the case suffix removed. */
 export function placeholderBase(token: string): string {
@@ -110,7 +110,7 @@ export type PartyGroup = {
   tokens: string[];
 };
 
-const PERSON_TOKEN = String.raw`\[(?:LMPII:D\d{2}|PII):(?:PERSON|FIRM):\d{4}(?:\|[A-Z]{2,4})?\]`;
+const PERSON_TOKEN = String.raw`\[(?:LMPII:D\d{2}|PII):(?:PERSON|FIRM):\d{4}(?:\\?\|[A-Z]{2,4})?\]`;
 const PARTY_LIST = new RegExp(
   String.raw`(?<![\p{L}])(\p{L}{4,})\s+(${PERSON_TOKEN}(?:\s*(?:,|\bi\b|\boraz\b)\s*${PERSON_TOKEN})+)`,
   "gu"

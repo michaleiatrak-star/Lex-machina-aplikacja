@@ -121,6 +121,33 @@ const DATE = /(?<!\d)(?:(\d{1,2})[./-](\d{1,2})[./-](\d{4})|(\d{4})-(\d{2})-(\d{
 const STATUTORY_PERIOD_DAYS = new Set([3, 7, 14, 21, 30, 60, 90, 120, 180, 365]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+const MONTHS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paździer", "listopad", "grud"];
+const WORDED_DATE = /(?<!\d)(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(\d{4})/giu;
+
+/** "30 czerwca 2025 r." as 30.06.2025: agreements and pleadings write their dates in words (test 2026-12-22). */
+function numericDates(text: string): string {
+  return text.replace(WORDED_DATE, (_match, day: string, month: string, year: string) => `${day}.${MONTHS.findIndex((stem) => month.toLocaleLowerCase("pl").startsWith(stem)) + 1}.${year}`);
+}
+
+/**
+ * Days between two dates written on the line itself ("| wezwanie 01.10 → odsetki 15.10 | 14 dni |"): its own
+ * arithmetic, also when a statute has a term of the same length. Dates without a year count within one year.
+ */
+export function daysBetweenOnLine(lineText: string): string[] {
+  const dates = [...numericDates(lineText).matchAll(/(?<![\d.,§])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?(?![\d]|\.\d)/gu)].slice(0, 8);
+  const year = Number(dates.find((match) => match[3])?.[3] ?? 2025);
+  const days = dates
+    .filter((match) => Number(match[2]) >= 1 && Number(match[2]) <= 12 && Number(match[1]) >= 1 && Number(match[1]) <= 31)
+    .map((match) => Date.UTC(Number(match[3] ?? year), Number(match[2]) - 1, Number(match[1])));
+  const keys = new Set<string>();
+  days.forEach((from, index) => days.slice(index + 1).forEach((to) => {
+    const between = Math.round(Math.abs(to - from) / DAY_MS);
+    // Both ends counted too: 1 July to 26 September is 88 days of delay.
+    if (between > 0) for (const count of [between, between + 1]) keys.add(`${count}D`);
+  }));
+  return [...keys];
+}
+
 function dateOf(match: RegExpMatchArray): number | null {
   const [day, month, year] = match[3] ? [match[1], match[2], match[3]] : [match[6], match[5], match[4]];
   if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31) return null;
@@ -161,7 +188,7 @@ export function amountKeysIn(text: string, today: Date = new Date()): string[] {
       }
     }
   }
-  const dates = [...new Set([...text.matchAll(DATE)].map(dateOf).filter((value): value is number => value !== null))].slice(0, 40);
+  const dates = [...new Set([...numericDates(text).matchAll(DATE)].map(dateOf).filter((value): value is number => value !== null))].slice(0, 40);
   dates.push(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
   for (let i = 0; i < dates.length; i += 1) {
     for (let j = i + 1; j < dates.length; j += 1) {
@@ -194,7 +221,7 @@ export function factProductKeys(keys: Iterable<string>): string[] {
   return [...out];
 }
 
-/** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł"): its own figure too. */
+/** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */
 export function factSumKeys(keys: Iterable<string>): string[] {
   const values = [...new Set([...keys].filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
   const sums = new Set<string>();
@@ -205,6 +232,7 @@ export function factSumKeys(keys: Iterable<string>): string[] {
   for (let i = 0; i < values.length; i += 1) {
     for (let j = i + 1; j < values.length; j += 1) {
       add(values[i]! + values[j]!);
+      if (values[i] !== values[j]) add(Math.abs(values[i]! - values[j]!));
       for (let k = j + 1; k < values.length; k += 1) add(values[i]! + values[j]! + values[k]!);
     }
   }

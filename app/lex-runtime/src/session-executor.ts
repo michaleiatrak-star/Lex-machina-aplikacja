@@ -1723,12 +1723,12 @@ function positiveEnvInt(name: string, fallback: number): number {
 }
 
 const DRAFT_PII_TOKEN =
-  /\[PII:([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g;
+  /\[PII:([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g;
 const DRAFT_DOCUMENT_TOKEN =
-  /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g;
+  /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g;
 // An incomplete token at the end of the stream is held back until complete.
 const DRAFT_PARTIAL_TOKEN_TAIL =
-  /\[(?:P(?:I(?:I(?::[A-Z_]*(?::\d{0,4}(?:\|[A-Z]{0,4})?)?)?)?)?)?$|\[L(?:M(?:P(?:I(?:I(?::[A-Z0-9_:|]{0,30})?)?)?)?)?$/;
+  /\[(?:P(?:I(?:I(?::[A-Z_]*(?::\d{0,4}(?:\\?\|?[A-Z]{0,4})?)?)?)?)?)?$|\[L(?:M(?:P(?:I(?:I(?::[A-Z0-9_:|\\]{0,30})?)?)?)?)?$/;
 
 export function createDraftCallbacks(
   vault: PseudonymizationVault,
@@ -3978,6 +3978,11 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
         }
         if (changed && register) await request.caseRegisterStore.write(register);
+        // Amounts and rates of the case's documents are its facts in every turn, also when this turn read
+        // only some of them ("wynagrodzenie 400 000 zł ⚠️" from an unread agreement, test 2026-12-22).
+        if (register) {
+          for (const key of amountKeysIn([...register.facts, ...register.events].map((item) => item.text).join("\n"))) ledger.addFactAmount(key);
+        }
         const block = register ? registerBlock(register, latestUserTurn(protectedQuery), request.model.startsWith("local/") ? 2_500 : 6_000) : null;
         if (register && block) {
           pathSections.push(block);
@@ -3994,6 +3999,11 @@ export class SafeSessionExecutor implements SessionExecutor {
     if (legalTurn && request.caseMatrixStore?.list && !pathSections.some((section) => section.startsWith("# MACIERZ FAKTÓW"))) {
       try {
         const stored = await request.caseMatrixStore.list();
+        for (const item of stored) {
+          const graph = item.value as { kind?: unknown; nodes?: Array<{ text?: unknown }> } | null;
+          if (graph?.kind !== "CONTRACT_GRAPH" || !Array.isArray(graph.nodes)) continue;
+          for (const key of amountKeysIn(graph.nodes.map((node) => String(node.text ?? "")).join("\n"))) ledger.addFactAmount(key);
+        }
         const inContext = new Set(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => `${attachment.documentId}:${chunk.index}`)));
         const recall = stored.length
           ? matrixRecall(stored, latestUserTurn(protectedQuery), {
@@ -6733,6 +6743,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                         .checkpoint
                   }
                 : {}),
+              ...(request.chronologyWorkflowContext ? { chronologyCheckpoint: request.chronologyWorkflowContext.checkpoint } : {}),
               ...(request.orderedCaseWorkflowContext
                 ? {
                     orderedCheckpoint:

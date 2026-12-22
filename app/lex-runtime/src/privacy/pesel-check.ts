@@ -8,7 +8,7 @@ import type { PseudonymizationVault } from "./pseudonymizer.js";
 // the app check PESEL and its agreement with the sex?").
 
 const TOKEN = /\[(?:LMPII:D\d{2}:|PII:)PESEL:(\d{4})\]/gu;
-const PERSON_BEFORE = /\[(?:PII|LMPII:D\d{2}):PERSON:\d{4}(?:\|[A-Z]{2,4})?\][^[\n]{0,80}$/u;
+const PERSON_BEFORE = /\[(?:PII|LMPII:D\d{2}):PERSON:\d{4}(?:\\?\|[A-Z]{2,4})?\][^[\n]{0,80}$/u;
 const HONORIFIC = /\b(Pan|Pani|Pana|Panią|Panem|Panu)\b[^.\n]{0,80}$/u;
 
 type Vault = Pick<PseudonymizationVault, "snapshot" | "entity">;

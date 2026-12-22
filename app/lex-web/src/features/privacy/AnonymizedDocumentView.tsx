@@ -45,7 +45,7 @@ function docxErrorText(error: unknown): string {
 }
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
-const TOKEN = /(\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\])/;
+const TOKEN = /(\[PII:[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\])/;
 const PAGE_HEADER = /\[STRONA (\d+)(?: · CZĘŚĆ (\d+)\/(\d+))? · [A-Z]+\]\n?/g;
 
 /** Stored page headers as visible page boundaries ("Strona 3 z 12"). */

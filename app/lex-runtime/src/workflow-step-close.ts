@@ -1,3 +1,4 @@
+import { stepName } from "./workflow-revision.js";
 import { SESSION_EXECUTION_INTERNAL, type SessionExecutionResponse } from "./session-executor.js";
 
 // A workflow step no longer stays open on a refused step or a degraded check (user 2026-12-16:
@@ -117,10 +118,14 @@ export function saveAfterAnswerFailure(error: unknown): string | null {
   return SAVE_AFTER_ANSWER.test(code) ? code : null;
 }
 
+// "CP-1a", "SD-1": what the steps are called in the work itself; a longer code says nothing to the reader.
+const SHORT_CODE = /^(?:CP-[\w-]+|[A-Z]{1,3}-[\w]{1,4})$/u;
+
 // One checkpoint by its name; several done in one answer (a contract's analysis) as their range.
 function steps(checkpoint: string | readonly string[]): string {
-  const list = typeof checkpoint === "string" ? [checkpoint] : checkpoint;
-  return list.length > 1 ? `Etapy ${list[0]}–${list.at(-1)}` : `Etap ${list[0] ?? ""}`.trimEnd();
+  // The step's name, not its code ("Etap DOCUMENT_INVENTORY_COMPLETE", test 2026-12-22); a pleading's CP-1a is what its steps are called.
+  const list = (typeof checkpoint === "string" ? [checkpoint] : checkpoint).map((id) => stepName(id) ?? (SHORT_CODE.test(id) ? id : null)).filter((name) => name !== null);
+  return list.length > 1 ? `Etapy: ${list[0]} – ${list.at(-1)}` : list[0] ? (SHORT_CODE.test(list[0]) ? `Etap ${list[0]}` : `Etap „${list[0]}”`) : "Etap pracy";
 }
 
 export const STEP_NOTICES = {

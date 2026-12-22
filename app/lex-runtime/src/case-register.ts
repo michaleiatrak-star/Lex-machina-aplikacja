@@ -54,7 +54,7 @@ export type RegisterDocument = { documentId: string; label: string; chunks: Read
 const fold = (text: string): string =>
   text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ł/gu, "l");
 
-const TOKEN = /\[PII:(PERSON|FIRM|ORG|ORGANIZATION|COMPANY|INSTITUTION):(\d{4})(?:\|[A-Z]{2,4})?\]/gu;
+const TOKEN = /\[PII:(PERSON|FIRM|ORG|ORGANIZATION|COMPANY|INSTITUTION):(\d{4})(?:\\?\|[A-Z]{2,4})?\]/gu;
 const symbolOf = (type: string, number: string) => `[PII:${type}:${number}]`;
 
 // Roles a document gives a person or an entity, read just before (or right after) its placeholder.
