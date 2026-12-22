@@ -62,13 +62,17 @@ function replaceAnthropicOAuthToken(
 
 import { ACCOUNT_SESSION_MODELS, mainLineModel } from "./model-families.js";
 import {
+  AGY_MESSAGE_BYTES,
+  AGY_PART_TOOL,
   AGY_PIN,
+  AGY_TOOL_RESULT_BYTES,
   agyAgentFile,
   agyAnswer,
   agyDir,
   agyEnvironment,
   agyInstalled,
   agyInstalledVersion,
+  agyLiveLines,
   agyMcpConfig,
   agyRunArgs,
   agySettings,
@@ -1463,6 +1467,9 @@ export function resetCodexEffortSupport(): void {
 
 export const CODEX_ACCOUNT_CONTEXT_WINDOW = 872_000;
 
+const CODEX_TOOL_OUTPUT_TOKENS = 200_000;
+export const CODEX_TOOL_NOTE = `When you call Lex tools through \`exec\`, start its input with the line // @exec: {"max_output_tokens": ${CODEX_TOOL_OUTPUT_TOKENS}, "yield_time_ms": 600000} and print whole results; the default limit cuts the middle out of a module or a provision.`;
+
 const CODEX_HOST_FEATURES_OFF = [
   "browser_use",
   "browser_use_external",
@@ -1496,12 +1503,19 @@ export function codexToolArgs(
   const env = Object.entries(server.env).map(([key, value]) => `${key}=${tomlString(value)}`).join(",");
   const lex = `{command=${tomlString(server.command)},args=[${server.args.map(tomlString).join(",")}],env={${env}},startup_timeout_sec=30,tool_timeout_sec=900,default_tools_approval_mode="approve"}`;
   const args = codexExecArgs(workDir, outputPath, model, ["-"], effort);
+  // The GPT-6 models reach every tool through Codex's code mode: without its host the Lex tools
+  // answered "code-mode host is disabled" (codex 0.179.0, 2026-12-22). It runs JavaScript with no
+  // files, network or shell.
+  args.splice(args.indexOf("code_mode_host") - 1, 2);
   const at = args.indexOf("mcp_servers={}");
   args.splice(
     at - 1,
     2,
     "--config",
     `mcp_servers.lex=${lex}`,
+    // The default cuts the middle out of a result over 10 000 tokens (with CODEX_TOOL_NOTE).
+    "--config",
+    `tool_output_token_limit=${CODEX_TOOL_OUTPUT_TOKENS}`,
     "--config",
     'approval_policy="never"',
     // Only the Lex tools (and the web search when allowed): no patching, images or goals of the host.
@@ -3088,7 +3102,7 @@ async function assertSubscriptionAccount(
  * Grok's agent profile for a Lex run: the Lex system prompt in full (not Grok's coding agent)
  * and no tools but the MCP meta-tools that reach the Lex server (search_tool, use_tool).
  */
-export function grokAgentProfile(lexTools: boolean, webSearch = false): string {
+export function grokAgentProfile(lexTools: boolean, webSearch = false, lexContext = ""): string {
   return [
     "---",
     "name: lex-machina",
@@ -3105,6 +3119,8 @@ export function grokAgentProfile(lexTools: boolean, webSearch = false): string {
       (webSearch
         ? " web_search and web_fetch give leads only: never put names, addresses, case numbers or [PII:…]/[LMPII:…] symbols in a query, and take the text, thesis and quotation of a provision or ruling from its official source through the Lex tools."
         : ""),
+    // The profile is a template: the Lex text goes in raw.
+    ...(lexContext ? ["${% raw %}" + lexContext.replaceAll("${% endraw", "$ {% endraw") + "${% endraw %}"] : []),
     ""
   ].join("\n");
 }
@@ -3148,7 +3164,8 @@ async function runGrokAcp(
   // The Lex tools as the session's one MCP server (HTTP on loopback); its tools alone are permitted.
   lexServer?: { url: string; token: string },
   // Grok's own web search allowed (Settings) and where each use is reported; null: refused.
-  web?: AccountWebUse | null
+  web?: AccountWebUse | null,
+  options: { stable?: string; effort?: AccountEffort; onText?: (text: string) => void } = {}
 ): Promise<{
   authenticated: boolean;
   text?: string;
@@ -3170,7 +3187,8 @@ async function runGrokAcp(
   // command ran without any permission request, 2026-10-22) and its long coding prompt.
   // The profile lives in the working directory: --sandbox strict reads nothing outside it.
   const profile = path.join(cwd, "lex-agent.md");
-  await fsp.writeFile(profile, grokAgentProfile(Boolean(lexServer), Boolean(web)), { mode: 0o600 });
+  const split = clientPrompt(prompt ?? "", GROK_MESSAGE_BYTES, options.stable);
+  await fsp.writeFile(profile, grokAgentProfile(Boolean(lexServer), Boolean(web), split.system), { mode: 0o600 });
   return new Promise((resolve, reject) => {
     const proc = spawnResolved(
       executable,
@@ -3181,11 +3199,12 @@ async function runGrokAcp(
         "agent",
         "--agent-profile",
         profile,
+        ...(options.effort ? ["--reasoning-effort", options.effort] : []),
         "stdio"
       ],
       cwd,
       // web_fetch is off in Grok by default (GROK_WEB_FETCH).
-      web ? { ...accountEnvironment("xai"), GROK_WEB_FETCH: "1" } : accountEnvironment("xai")
+      { ...accountEnvironment("xai"), ...GROK_ENV, ...(web ? { GROK_WEB_FETCH: "1" } : {}) }
     );
     const rl =
       readline.createInterface({
@@ -3197,6 +3216,7 @@ async function runGrokAcp(
     proc.stdin.on("error", () => {});
     let nextId = 1;
     let text = "";
+    let liveFrom = 0;
     let stderr = "";
     let settled = false;
     const pending =
@@ -3430,6 +3450,7 @@ async function runGrokAcp(
             const use = grokWebUse(update as Parameters<typeof grokWebUse>[0]);
             if (use) web(use);
           }
+          if (update?.sessionUpdate === "tool_call") liveFrom = text.length;
           if (
             update
               ?.sessionUpdate ===
@@ -3439,6 +3460,7 @@ async function runGrokAcp(
           ) {
             text +=
               content.text;
+            options.onText?.(text.slice(liveFrom));
           }
           return;
         }
@@ -3623,7 +3645,7 @@ async function runGrokAcp(
         );
       }
 
-      await request(
+      const answered = await request(
         "session/prompt",
         {
           sessionId,
@@ -3632,12 +3654,13 @@ async function runGrokAcp(
               type:
                 "text",
               text:
-                prompt
+                split.message
             }
           ]
         },
         COMMAND_TIMEOUT_MS
       );
+      noteGrokUsage(answered);
 
       let lastLength = -1;
       let stableChecks = 0;
@@ -3933,6 +3956,27 @@ export function claudeEffortRejected(error: unknown): boolean {
   claudeEffortUnsupported = true;
   return true;
 }
+// Antigravity and Grok: a model has its own reasoning levels ("no \"medium\" effort (available: low,
+// high)") or none. The nearest level above the refused one (else the highest) is used from then on.
+const EFFORT_LEVELS: readonly AccountEffort[] = ["low", "medium", "high", "xhigh", "max"];
+const clientEffortReplaced = new Map<string, AccountEffort | null>();
+export function nearestEffort(wanted: AccountEffort, message: string): AccountEffort | null {
+  const listed = /available:\s*([a-z, ]+)/iu.exec(message)?.[1]?.split(",").map((level) => level.trim()) ?? [];
+  const available = EFFORT_LEVELS.filter((level) => listed.includes(level));
+  return available.find((level) => EFFORT_LEVELS.indexOf(level) > EFFORT_LEVELS.indexOf(wanted)) ?? available.at(-1) ?? null;
+}
+function clientEffort(provider: ProviderId, model: string, wanted: AccountEffort | undefined): AccountEffort | undefined {
+  const key = `${provider}:${model}:${wanted}`;
+  return clientEffortReplaced.has(key) ? (clientEffortReplaced.get(key) ?? undefined) : wanted;
+}
+/** The client refused the reasoning level: true when the run is worth repeating with another one (or none). */
+function clientEffortRejected(provider: ProviderId, model: string, wanted: AccountEffort | undefined, error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  const key = `${provider}:${model}:${wanted}`;
+  if ((provider !== "google" && provider !== "xai") || !wanted || clientEffortReplaced.has(key) || !/effort/iu.test(message)) return false;
+  clientEffortReplaced.set(key, nearestEffort(wanted, message));
+  return true;
+}
 /** Test seam: the CLI supports --effort again. */
 export function resetClaudeEffortSupport(): void {
   claudeEffortUnsupported = false;
@@ -3949,6 +3993,26 @@ async function writeClaudeSystemFile(directory: string, lexSystemPrompt: string,
   await fsp.writeFile(file, `${lexSystemPrompt}\n\n${stable}`, { mode: 0o600 });
   return file;
 }
+
+/**
+ * A client that shortens a long user message (agy drops its end, Grok its middle): the stable part
+ * goes as the system prompt, and the rest too when it is over the client's limit; the message then
+ * carries the end of the prompt, the user's question.
+ */
+const CLIENT_TAIL_CHARS = 8_000;
+export function clientPrompt(prompt: string, limitBytes: number, stable?: string): { system: string; message: string } {
+  if (Buffer.byteLength(prompt) <= limitBytes) return { system: stable ?? "", message: prompt };
+  return {
+    system: [stable, prompt].filter(Boolean).join("\n\n"),
+    message: `The complete instructions, case files and conversation of this turn are in your system prompt. Follow them; do not summarise them. The end of the conversation, repeated:\n\n[…]${prompt.slice(-CLIENT_TAIL_CHARS)}`
+  };
+}
+
+// grok 1.0.116 (measured 2026-12-22): the middle of a user message over about 99 000 characters is
+// left out, an MCP result over 20 000 bytes cut (GROK_MAX_MCP_OUTPUT_BYTES), an agent profile over
+// 1 MiB refused.
+export const GROK_MESSAGE_BYTES = 80_000;
+const GROK_ENV = { GROK_MAX_MCP_OUTPUT_BYTES: "2000000" };
 
 export function buildCorpusPrompt(params: ProviderStreamParams): string {
   return [
@@ -4652,7 +4716,7 @@ export class AccountSessionManager {
             args: [lexToolsMcpServerPath()],
             env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
           }, webSearch, args.effort),
-          args.prompt,
+          `${CODEX_TOOL_NOTE}\n\n${args.prompt}`,
           COMMAND_TIMEOUT_MS,
           workDir,
           args.abortSignal
@@ -4691,6 +4755,9 @@ export class AccountSessionManager {
     abortSignal?: AbortSignal;
     clientModel?: string | null;
     effort?: AccountEffort;
+    // The stable part of the instructions and case files (the same in every call of a matter).
+    stableSystem?: string;
+    onText?: (text: string) => void;
   }): Promise<string> {
     if ((await currentGoogleClient()) === "antigravity") {
       return this.runAntigravity(args.prompt, args);
@@ -4717,7 +4784,7 @@ export class AccountSessionManager {
       const result = await runCli(
         "google",
         ["-p", "", "-o", "json", "--approval-mode", "default", "--skip-trust", "--allowed-mcp-server-names", "lex", ...(args.clientModel ? ["-m", args.clientModel] : [])],
-        args.prompt,
+        [args.stableSystem, args.prompt].filter(Boolean).join("\n\n"),
         COMMAND_TIMEOUT_MS,
         workDir,
         args.abortSignal,
@@ -4745,10 +4812,13 @@ export class AccountSessionManager {
       abortSignal?: AbortSignal;
       clientModel?: string | null;
       effort?: AccountEffort;
+      stableSystem?: string;
+      onText?: (text: string) => void;
     } = {}
   ): Promise<string> {
     const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-agy-"));
     const bridge = args.tools?.length && args.runTools ? await startToolBridge(args.runTools, args.onToolCall) : null;
+    const split = clientPrompt(prompt, AGY_MESSAGE_BYTES, args.stableSystem);
     try {
       await fsp.mkdir(path.join(workDir, ".agents", "agents"), { recursive: true });
       await fsp.writeFile(
@@ -4756,11 +4826,14 @@ export class AccountSessionManager {
         agyAgentFile(
           [
             "You are the model of Lex Machina, a legal application for Polish lawyers.",
-            "The user's message holds the application's full instructions and the case context: follow them exactly.",
+            split.system
+              ? "The application's instructions and the case context stand below, between the ~ lines, and in the user's message: follow them exactly."
+              : "The user's message holds the application's full instructions and the case context: follow them exactly.",
             bridge
               ? "Use only the tools of the lex server, as the instructions allow; you have no file, shell or web tools of your own."
               : "You have no tools in this turn: answer from the message."
-          ].join("\n")
+          ].join("\n"),
+          split.system
         ),
         { mode: 0o600 }
       );
@@ -4777,9 +4850,9 @@ export class AccountSessionManager {
             {
               command: process.execPath,
               args: [lexToolsMcpServerPath()],
-              env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
+              env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile, LEX_TOOL_RESULT_BYTES: String(AGY_TOOL_RESULT_BYTES) }
             },
-            args.tools.map((tool) => tool.function.name)
+            [...args.tools.map((tool) => tool.function.name), AGY_PART_TOOL]
           ),
           { mode: 0o600 }
         );
@@ -4791,10 +4864,11 @@ export class AccountSessionManager {
           "--settings",
           agySettings(workDir)
         ],
-        agyStdin(prompt),
+        agyStdin(split.message),
         COMMAND_TIMEOUT_MS,
         workDir,
-        args.abortSignal
+        args.abortSignal,
+        args.onText ? { onStdoutLine: agyLiveLines(args.onText) } : {}
       );
       return agyAnswer(result, (failure) => normalizeCliFailure("google", failure));
     } finally {
@@ -4815,6 +4889,9 @@ export class AccountSessionManager {
     onToolCall?: (call: NormalizedToolCall) => void;
     abortSignal?: AbortSignal;
     onWebUse?: AccountWebUse;
+    effort?: AccountEffort;
+    stableSystem?: string;
+    onText?: (text: string) => void;
   }): Promise<string> {
     const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-grok-"));
     const web = accountModelWebSearchAllowed() ? (args.onWebUse ?? (() => undefined)) : null;
@@ -4827,7 +4904,11 @@ export class AccountSessionManager {
     try {
       let grok: Awaited<ReturnType<typeof runGrokAcp>>;
       try {
-        grok = await runGrokAcp(args.prompt, workDir, args.abortSignal, null, { url: bridge.url, token: bridge.token }, web);
+        grok = await runGrokAcp(args.prompt, workDir, args.abortSignal, null, { url: bridge.url, token: bridge.token }, web, {
+          ...(args.stableSystem ? { stable: args.stableSystem } : {}),
+          ...(args.effort ? { effort: args.effort } : {}),
+          ...(args.onText ? { onText: args.onText } : {})
+        });
       } catch (error) {
         throw codedGrokFailure(error);
       }
@@ -5277,7 +5358,7 @@ export class AccountSessionManager {
       }
 
       if (provider === "google" && (await currentGoogleClient()) === "antigravity") {
-        return await this.runAntigravity(prompt, { ...(abortSignal ? { abortSignal } : {}), clientModel, ...(effort ? { effort } : {}) });
+        return await this.runAntigravity(prompt, { ...(abortSignal ? { abortSignal } : {}), clientModel, ...(effort ? { effort } : {}), ...(onText ? { onText: (text: string) => onText(liveDraft(text)) } : {}) });
       }
       if (provider === "google") {
         // Headless Gemini CLI: the prompt on stdin, JSON result, read-only
@@ -5325,7 +5406,10 @@ export class AccountSessionManager {
             prompt,
             workDir,
             abortSignal,
-            resumeSessionId
+            resumeSessionId,
+            undefined,
+            null,
+            { ...(effort ? { effort } : {}), ...(onText ? { onText: (text: string) => onText(liveDraft(text)) } : {}) }
           );
       } catch (error) {
         throw codedGrokFailure(error);
@@ -5371,7 +5455,7 @@ const cliUsageScope = new AsyncLocalStorage<CliUsage>();
 /**
  * Tokens a signed-in client prints with its answer (user, 2026-11-20: the usage table showed 0 for
  * account models): Codex "turn.completed" usage (input with cached), Claude's "result" usage (input
- * without the cache, added here). Other clients print none: their calls stay unmetered.
+ * without the cache, added here), Antigravity's result; Grok reports over ACP (noteGrokUsage).
  */
 export function cliUsageOf(stdout: string): Omit<CliUsage, "seen"> | null {
   const total = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -5380,10 +5464,19 @@ export function cliUsageOf(stdout: string): Omit<CliUsage, "seen"> | null {
   for (const line of stdout.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{") || !trimmed.includes("usage")) continue;
-    let event: { type?: unknown; usage?: Record<string, unknown> };
+    let event: { type?: unknown; event?: unknown; usage?: Record<string, unknown>; result?: { usage?: Record<string, unknown> } };
     try {
       event = JSON.parse(trimmed) as typeof event;
     } catch {
+      continue;
+    }
+    // Antigravity's result: the input without the cached part, the reasoning apart from the output.
+    if (event.event === "result" && event.result?.usage) {
+      const read = num(event.result.usage.cache_read_tokens);
+      total.inputTokens += num(event.result.usage.input_tokens) + read;
+      total.cacheReadTokens += read;
+      total.outputTokens += num(event.result.usage.output_tokens) + num(event.result.usage.thinking_tokens);
+      seen = true;
       continue;
     }
     const usage = event.usage;
@@ -5404,6 +5497,24 @@ export function cliUsageOf(stdout: string): Omit<CliUsage, "seen"> | null {
     }
   }
   return seen ? total : null;
+}
+
+/** Tokens of a Grok turn (ACP prompt result, `_meta.usage`; the input includes the cached part). */
+function noteGrokUsage(answered: Record<string, unknown>): void {
+  const usage = (answered._meta as { usage?: Record<string, unknown> } | undefined)?.usage;
+  if (!usage) return;
+  const num = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+  addCliUsage({ inputTokens: num(usage.inputTokens), outputTokens: num(usage.outputTokens), cacheReadTokens: num(usage.cachedReadTokens), cacheWriteTokens: num(usage.cacheCreationTokens) });
+}
+
+function addCliUsage(usage: Omit<CliUsage, "seen">): void {
+  const meter = cliUsageScope.getStore();
+  if (!meter) return;
+  meter.inputTokens += usage.inputTokens;
+  meter.outputTokens += usage.outputTokens;
+  meter.cacheReadTokens += usage.cacheReadTokens;
+  meter.cacheWriteTokens += usage.cacheWriteTokens;
+  meter.seen = true;
 }
 
 function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: string): void {
@@ -5435,14 +5546,8 @@ function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: 
     const tools = [...groups.values()].map((group) => group.join(" + "));
     if (tools.length) console.error(`CLI_TOOLS:${JSON.stringify(tools)}`);
   }
-  const meter = cliUsageScope.getStore();
-  const usage = meter ? cliUsageOf(stdout) : null;
-  if (!meter || !usage) return;
-  meter.inputTokens += usage.inputTokens;
-  meter.outputTokens += usage.outputTokens;
-  meter.cacheReadTokens += usage.cacheReadTokens;
-  meter.cacheWriteTokens += usage.cacheWriteTokens;
-  meter.seen = true;
+  const usage = cliUsageOf(stdout);
+  if (usage) addCliUsage(usage);
 }
 
 export async function streamAccountSession(
@@ -5469,8 +5574,8 @@ async function streamAccountSessionText(
       .map((tool) => tool.function.name)
   );
   const toolTranscript: string[] = [];
-  // Claude writes the answer into the chat preview as it goes (other clients at the end).
-  const live = provider === "anthropic" ? liveTextSink(params.callbacks) : undefined;
+  // Claude writes the answer into the chat preview as it goes, so do Antigravity and Grok (Codex at the end).
+  const live = provider === "openai" ? undefined : liveTextSink(params.callbacks);
   if (provider === "anthropic" && params.nativeCorpus && params.runTools) {
     const onToolCall = params.callbacks?.onToolCallStart;
     const first = params.accountCacheFrom ? claudeStableFromMain(params, params.accountCacheFrom) : claudeStableSystem(params);
@@ -5511,29 +5616,38 @@ async function streamAccountSessionText(
     else params.callbacks?.onContentDelta?.(text);
     return { fullText: text };
   }
-  if (provider === "xai" && params.runTools && params.tools?.length && process.env.LEX_GROK_MCP?.trim() !== "0") {
-    const text = await manager.runGrokWithTools({
-      prompt: buildCorpusPrompt(params),
+  const grokTools = provider === "xai" && process.env.LEX_GROK_MCP?.trim() !== "0";
+  const googleTools = provider === "google" && process.env.LEX_GEMINI_MCP?.trim() !== "0";
+  if ((grokTools || googleTools) && params.runTools && params.tools?.length) {
+    const cached = params.accountCacheFrom ? claudeStableFromMain(params, params.accountCacheFrom) : claudeStableSystem(params);
+    const onToolCall = params.callbacks?.onToolCallStart;
+    let toolCalled = false;
+    const common = {
+      prompt: buildCorpusPrompt(cached.params),
+      ...(cached.stable ? { stableSystem: cached.stable } : {}),
       tools: params.tools,
       runTools: params.runTools,
-      ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
-      ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
-      ...(params.onWebUse ? { onWebUse: params.onWebUse } : {})
+      onToolCall: (call: NormalizedToolCall) => {
+        toolCalled = true;
+        live?.reset();
+        onToolCall?.(call);
+      },
+      ...(live ? { onText: live.push } : {}),
+      ...(params.abortSignal ? { abortSignal: params.abortSignal } : {})
+    };
+    const run = () => {
+      const level = clientEffort(provider, params.model, params.accountEffort);
+      const effort = level ? { effort: level } : {};
+      return grokTools
+        ? manager.runGrokWithTools({ ...common, ...effort, ...(params.onWebUse ? { onWebUse: params.onWebUse } : {}) })
+        : manager.runGeminiWithTools({ ...common, ...effort, clientModel: accountSessionClientModel(provider, params.model) });
+    };
+    // Nothing done yet: an empty run or a refused reasoning level once more. After a tool call the turn is not repeated.
+    const text = await run().catch((error: unknown) => {
+      if (toolCalled || params.abortSignal?.aborted || !(clientEffortRejected(provider, params.model, params.accountEffort, error) || isEmptyResponse(error))) throw error;
+      return run();
     });
-    params.callbacks?.onContentDelta?.(text);
-    return { fullText: text };
-  }
-  if (provider === "google" && params.runTools && params.tools?.length && process.env.LEX_GEMINI_MCP?.trim() !== "0") {
-    const text = await manager.runGeminiWithTools({
-      prompt: buildCorpusPrompt(params),
-      tools: params.tools,
-      runTools: params.runTools,
-      ...(params.callbacks?.onToolCallStart ? { onToolCall: params.callbacks.onToolCallStart } : {}),
-      ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
-      ...(params.accountEffort ? { effort: params.accountEffort } : {}),
-      clientModel: accountSessionClientModel(provider, params.model)
-    });
-    params.callbacks?.onContentDelta?.(text);
+    if (live) live.push(text);
     return { fullText: text };
   }
   if (provider === "openai" && params.runTools && params.tools?.length && process.env.LEX_CODEX_MCP?.trim() !== "0") {
@@ -5581,7 +5695,7 @@ async function streamAccountSessionText(
         params.accountContinuity === "none",
         live?.push,
         cached.stable,
-        provider === "anthropic" || provider === "openai" ? params.accountEffort : undefined
+        clientEffort(provider, params.model, params.accountEffort)
       );
     };
     let output: string;
@@ -5593,6 +5707,7 @@ async function streamAccountSessionText(
         // An older Claude CLI without --system-prompt-file: once more with the whole prompt as the message.
         if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error))) continue;
         if (provider === "openai" && codexEffortRejected(error)) continue;
+        if (clientEffortRejected(provider, params.model, params.accountEffort, error)) continue;
         // A run that ended without any text (Codex: the turn completed with reasoning
         // only, e.g. the output limit spent on a long prompt) is repeated once with a
         // request for the text; the second empty run is reported with its summary.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codexToolArgs, codexWebSearches } from "../src/providers/account-session.js";
+import { CODEX_TOOL_NOTE, codexToolArgs, codexWebSearches } from "../src/providers/account-session.js";
 
 describe("ChatGPT (Codex CLI) with the Lex tools in one process", () => {
   it("adds only the lex MCP server, auto-approved, without host tools", () => {
@@ -10,6 +10,10 @@ describe("ChatGPT (Codex CLI) with the Lex tools in one process", () => {
       'mcp_servers.lex={command="C:\\\\node.exe",args=["/srv/lex-tools-mcp.js"],env={LEX_TOOL_PIPE="\\\\\\\\.\\\\pipe\\\\x",LEX_TOOL_TOKEN="t"},startup_timeout_sec=30,tool_timeout_sec=900,default_tools_approval_mode="approve"}'
     );
     for (const expected of ['approval_policy="never"', 'web_search="disabled"', "read-only", "shell_tool", "unified_exec"]) expect(args).toContain(expected);
+    // GPT-6 calls every tool through code mode: its host stays on, and results are not cut at 10 000 tokens.
+    expect(args).not.toContain("code_mode_host");
+    expect(args).toContain("tool_output_token_limit=200000");
+    expect(CODEX_TOOL_NOTE).toContain('"max_output_tokens": 200000');
     expect(args.at(-1)).toBe("-");
   });
 
