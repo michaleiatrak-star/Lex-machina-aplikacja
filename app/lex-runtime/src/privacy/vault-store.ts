@@ -731,7 +731,9 @@ export function pruneSnapshot(
 ): PseudonymizationVaultSnapshot {
   const used = new Set<string>();
   for (const text of texts) {
-    for (const match of text.matchAll(/\[PII:[A-Z_]+:\d{4}(?=[\]|])/g)) used.add(match[0]);
+    // "[PII:PERSON:0004\|NOM]": a token in a Markdown table cell has its "|" escaped; dropped from the
+    // key it stayed a symbol in the answer (X P 19/26: names in tables shown as symbols).
+    for (const match of text.matchAll(/\[PII:[A-Z_]+:\d{4}(?=\\?[\]|])/g)) used.add(match[0]);
   }
   return {
     counters: { ...snapshot.counters },
