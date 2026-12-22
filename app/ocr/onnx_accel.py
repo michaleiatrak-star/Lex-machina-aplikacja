@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 michaleiatrak-star
+# SPDX-License-Identifier: AGPL-3.0-only
 """OCR on the graphics card of any vendor: the PaddleOCR models converted to ONNX run in ONNX
 Runtime with DirectML (Windows: NVIDIA, AMD, Intel, any DirectX 12 card) or CoreML (macOS:
 Apple GPU and Neural Engine). PaddleX keeps the steps around the networks (resizing,

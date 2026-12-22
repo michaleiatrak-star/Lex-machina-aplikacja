@@ -93,6 +93,8 @@ if (-not $mcpExpected -or $mcpActual -ne $mcpExpected.ToLowerInvariant()) {
   throw "MCP_BUNDLE_CHECKSUM_MISMATCH: lex-mcp.mjs $mcpActual, CHECKSUMS.sha256 $mcpExpected"
 }
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $payload "LICENSE.txt")
+Copy-Item (Join-Path $repo "THIRD-PARTY-NOTICES.txt") (Join-Path $payload "THIRD-PARTY-NOTICES.txt")
+Copy-Item (Join-Path $repo "LICENSES") (Join-Path $payload "LICENSES") -Recurse
 Copy-Item (Join-Path $repo "POLITYKA-PRYWATNOSCI.md") (Join-Path $payload "POLITYKA-PRYWATNOSCI.md")
 Copy-Item (Join-Path $installer "windows-release-source.json") (Join-Path $payload "release-source.json")
 Copy-Item (Join-Path $installer "windows-release-requirements.txt") (Join-Path $payload "release-requirements.txt")
