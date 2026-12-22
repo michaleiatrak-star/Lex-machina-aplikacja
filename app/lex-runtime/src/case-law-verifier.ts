@@ -729,7 +729,7 @@ function normalizeQuoteText(
     .toLocaleUpperCase("pl");
 }
 
-function quoteEvidenceHash(
+export function quoteEvidenceHash(
   signature: string,
   quote: string
 ): string {

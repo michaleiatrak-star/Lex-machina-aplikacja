@@ -164,7 +164,9 @@ export async function runGateIRuntimePrelude(args: {
       provisionsForDetection(
         args.referenceText ?? args.query
       ),
-      args.ledger
+      args.ledger,
+      undefined,
+      args.referenceText ?? args.query
     );
 
   if (

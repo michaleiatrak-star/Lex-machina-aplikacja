@@ -1,3 +1,4 @@
+import { quoteEvidenceHash } from "./case-law-verifier.js";
 import { courtOfSignature } from "./court-of-signature.js";
 import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
 import { euAct } from "./eu-law-verifier.js";
@@ -485,10 +486,38 @@ function quotedPart(quoted: string): string | null {
   return part && part.length >= 20 ? part : null;
 }
 
+const CARRIED_CASE_QUOTE = /\[CASE-QUOTE:([a-f0-9]{20})\]/giu;
+
+/**
+ * A ruling's quotation proven in an earlier turn: the file made of the stored letter starts with an
+ * empty ledger, and its head said a verified quotation was not confirmed (live pleading 2026-12-22).
+ * It is compared with the ruling again. Only the very quotation the marker was made for: a changed
+ * one gives another hash and stays unconfirmed.
+ */
+function carriedCaseQuotes(text: string, ledger: VerificationLedger): Array<{ signature: string; quote: string }> {
+  const known = new Set(ledger.all().map((record) => record.evidenceHash));
+  const found = new Map<string, { signature: string; quote: string }>();
+  for (const line of text.split(/\r?\n/u)) {
+    const hashes = new Set([...line.matchAll(CARRIED_CASE_QUOTE)].map((match) => match[1]!.toLowerCase()).filter((hash) => !known.has(hash)));
+    if (!hashes.size) continue;
+    const signatures = detectLegalReferences(line).filter((reference) => reference.kind === "case")
+      .map((reference) => reference.claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "").trim());
+    for (const signature of new Set(signatures)) {
+      for (const match of line.matchAll(/„([^„”]+)”/gu)) {
+        const hash = quoteEvidenceHash(signature, match[1]!);
+        if (hashes.has(hash)) found.set(hash, { signature, quote: match[1]!.trim() });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 export function planAutomaticLegalVerification(
   text: string,
   ledger: VerificationLedger,
-  requestedAsOf?: string
+  requestedAsOf?: string,
+  // The text as written, when `text` has its act names shortened: a quotation is compared word for word.
+  quotedText: string = text
 ): GateIAutoVerificationPlan {
   const references =
     detectLegalReferences(text);
@@ -681,6 +710,14 @@ export function planAutomaticLegalVerification(
         reference.claim,
       reason:
         "UNSUPPORTED_KIND"
+    });
+  }
+
+  for (const quote of carriedCaseQuotes(quotedText, ledger)) {
+    calls.push({
+      id: `gate-i-auto-${calls.length + 1}`,
+      name: "verify_case_quote",
+      input: { caseClaim: quote.signature, signature: quote.signature, quote: quote.quote, courtFamily: "SN" }
     });
   }
 
