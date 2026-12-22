@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { catalogDue, catalogRefs, domainsByTitle, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
+import { catalogDue, catalogRefs, domainsByTitle, emptyCatalog, loadCatalog, refreshEliCatalog, type CatalogAct } from "./eli-catalog.js";
 
 const API = "https://api.sejm.gov.pl/eli";
 // A scripted ELI: two in-force announcements of consolidated texts (an older and a newer one of the same act) and a regulation.
@@ -93,6 +93,19 @@ describe("ELI catalogue of every in-force act with a consolidated text", () => {
     clock += 8 * 24 * 60 * 60 * 1000;
     const { catalog } = await refreshEliCatalog({ directory, fetcher: eli([], later), gapMs: 0, now: () => clock });
     expect(catalog.acts["DU/2001/1371"]!.amendmentsAfter).toEqual(["DU/2025/1600", "DU/2026/300", "DU/2026/1400"]);
+  });
+
+  it("leaves out a regulation superseded by a newer one of the same minister on the same subject", () => {
+    const act = (eli: string, tj: string, title: string): CatalogAct => ({ eli, tj, tjDate: null, title, type: "", inForce: true, amendmentsAfter: [], domains: [], domainSource: "TITLE" });
+    const subject = "w sprawie organizacji kształcenia dzieci obywateli polskich czasowo przebywających za granicą";
+    const acts = [
+      act("DU/2019/1652", "DU/2023/2387", `Rozporządzenie Ministra Edukacji Narodowej z dnia 9 sierpnia 2019 r. ${subject}`),
+      act("DU/2010/1143", "DU/2014/454", `Rozporządzenie Ministra Edukacji Narodowej z dnia 31 sierpnia 2010 r. ${subject}`),
+      act("DU/2015/1", "DU/2020/1", `Rozporządzenie Ministra Zdrowia z dnia 1 stycznia 2015 r. ${subject}`),
+      act("DU/1964/93", "DU/2026/795", "Ustawa z dnia 23 kwietnia 1964 r. - Kodeks cywilny")
+    ];
+    const refs = catalogRefs({ ...emptyCatalog(), acts: Object.fromEntries(acts.map((item) => [item.eli, item])) });
+    expect(refs.map((item) => item.eli)).toEqual(["DU/2019/1652", "DU/2015/1", "DU/1964/93"]);
   });
 
   it("assigns DR modules by the issuing minister and the subject", () => {

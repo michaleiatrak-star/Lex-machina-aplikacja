@@ -289,10 +289,36 @@ export async function refreshEliCatalog(args: {
   return { catalog, requests, complete: catalog.complete };
 }
 
+/**
+ * Two regulations of one minister on one subject, both "in force" in ELI: the older one is superseded
+ * (ELI does not record that a regulation issued under a former statute lapsed; 2026-12-22: the 2010 one on
+ * educating children abroad, t.j. 2014/454, beside the 2019 one, t.j. 2023/2387). The same rule as
+ * drop_superseded in the skills repository's scripts/mapy_tj.py.
+ */
+export function supersededRegulations(catalog: EliCatalog): Set<string> {
+  const order = (eli: string): number => {
+    const [, year, position] = eli.split("/");
+    return Number(year) * 100_000 + Number(position);
+  };
+  const newest = new Map<string, string>();
+  const superseded = new Set<string>();
+  for (const act of Object.values(catalog.acts)) {
+    if (!act.inForce) continue;
+    const match = /^(Rozporządzenie .+?) z dnia .+? r\. (w sprawie .+)$/u.exec(act.title.replace(/\s+/gu, " ").trim());
+    if (!match) continue;
+    const key = `${match[1]}|${match[2]}`;
+    const other = newest.get(key);
+    if (other) superseded.add(order(other) < order(act.eli) ? other : act.eli);
+    if (!other || order(other) < order(act.eli)) newest.set(key, act.eli);
+  }
+  return superseded;
+}
+
 /** The catalogue's acts in force, as the core-law index takes them (the t.j. is the text to keep). */
 export function catalogRefs(catalog: EliCatalog): Array<{ eli: string; tj: string; title: string; domains: string[]; amendmentsAfter: string[] }> {
+  const superseded = supersededRegulations(catalog);
   return Object.values(catalog.acts)
-    .filter((act) => act.inForce)
+    .filter((act) => act.inForce && !superseded.has(act.eli))
     .map((act) => ({ eli: act.eli, tj: act.tj, title: act.title, domains: act.domains, amendmentsAfter: act.amendmentsAfter }));
 }
 

@@ -151,7 +151,8 @@ function registry():
 }
 
 function fixture(
-  blocked = false
+  blocked = false,
+  routedSkill: string | null = null
 ) {
   const root =
     fs.mkdtempSync(
@@ -335,7 +336,8 @@ function fixture(
       secureCaseArtifactStore:
         artifacts,
       sessionExecutor: {
-        execute
+        execute,
+        ...(routedSkill ? { modelRouteFor: vi.fn(async () => ({ form: "PELNA" as const, skill: routedSkill, pipeline: null })) } : {})
       }
     });
 
@@ -767,6 +769,39 @@ describe(
         spy.mockRestore();
         current.auth.close();
       }
+    });
+
+    it("starts the court analysis with its steps when the router gives its skill for a task in the case", async () => {
+      const current = fixture(false, "analiza-sadowa-v6");
+      const { authorization, caseId } = await bootstrapCase(current, "routed");
+      const send = (query: string) =>
+        request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send({
+            query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\n${query}`,
+            provider: "openai",
+            model: "gpt-test",
+            primarySkill: "AUTO",
+            mode: "PRAWNIK",
+            knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 }
+          })
+          .expect(200);
+      const started = await send("Przeprowadź analizę sądową tej sprawy: pozew o karę umowną i odpowiedź na pozew.");
+      expect(current.execute.mock.calls[0]?.[0].courtWorkflowContext?.checkpoint).toBe("SD_VER_COMPLETE");
+      expect(started.body.courtWorkflow.nextCheckpoint).toBe("PASS_I_ISOLATION_CLEAN");
+      // A question routed to the same skill is answered without starting anything.
+      current.execute.mockClear();
+      const other = fixture(false, "analiza-sadowa-v6");
+      const second = await bootstrapCase(other, "question");
+      await request(other.app).post("/api/sessions/execute").set("Authorization", second.authorization).send({
+        query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\nCzy pozwany słusznie domaga się miarkowania kary?`,
+        provider: "openai", model: "gpt-test", primarySkill: "AUTO", mode: "PRAWNIK",
+        knowledge: { caseId: second.caseId, includeCase: false, includeFirm: false, limit: 8 }
+      }).expect(200);
+      expect(other.execute.mock.calls[0]?.[0].courtWorkflowContext).toBeUndefined();
+      current.auth.close();
+      other.auth.close();
     });
 
     it("a later message continues the court analysis the case has started, a correction about a witness too", async () => {

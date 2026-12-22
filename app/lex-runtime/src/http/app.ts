@@ -348,6 +348,7 @@ const ORDERED_CONTINUATION_SKILLS: ReadonlyArray<readonly [OrderedCaseWorkflowId
   ["EVIDENCE_ANALYSIS_V1", "analizator-dowodow-v3"],
   ["WITNESS_QUESTIONING_V1", "przesluchanie-swiadkow-v2-min90"]
 ];
+const ROUTED_WORKFLOW_SKILLS: ReadonlySet<string> = new Set(["analiza-sadowa-v6", "chronologia-sprawy-v1", ...ORDERED_CONTINUATION_SKILLS.map(([, skill]) => skill)]);
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
 import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
@@ -12243,12 +12244,28 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           ? await options.sessionExecutor.modelRouteFor(turnMessage, sessionAttachments).catch(() => null)
           : null;
       request.modelRoute = routedByModel;
+      // The router gives a staged workflow's own skill (court analysis, chronology, evidence analysis,
+      // witness questioning) for a task in an open case: its workflow starts with its steps (live test
+      // 2026-12-22: "Przeprowadź analizę sądową tej sprawy" ran the skill's "Wiadomość 1 z 7" as a
+      // general turn, without the steps' state, so "kontynuuj" and interjections had no step to go to).
+      const routedWorkflowSkill =
+        routedByModel?.form === "PELNA" &&
+        routedByModel.skill &&
+        ROUTED_WORKFLOW_SKILLS.has(routedByModel.skill) &&
+        knowledge.caseId &&
+        !/\?\s*$/u.test(turnMessage.trim()) &&
+        options.registry.get(routedByModel.skill)
+          ? routedByModel.skill
+          : null;
+      if (routedWorkflowSkill) request.query = withEnvelopeWorkflow(request.query, routedWorkflowSkill);
       const pleadingRequested =
         routedByModel
           ? routedByModel.skill === "pisma-procesowe-v3" && routedByModel.pipeline === "ETAPOWY" && pleadingCase && Boolean(options.registry.get("pisma-procesowe-v3"))
           : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
       const previewPlan = pleadingRequested
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
+        : routedWorkflowSkill
+          ? createDeterministicWorkflowPlan(options.registry, routedWorkflowSkill)
         : routedByModel && !pleadingContinued && !contractContinued && !chronologyContinued && !courtContinued && !orderedContinued
           ? createDeterministicWorkflowPlan(options.registry, null)
         : pleadingRouted || pleadingContinued
