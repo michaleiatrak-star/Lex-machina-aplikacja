@@ -25,7 +25,7 @@ import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
-import { writesPleading } from "./process-pleading-draft.js";
+import { pleadingStepText, writesPleading } from "./process-pleading-draft.js";
 import {
   FinalizationGate,
   expectedVerificationMarker,
@@ -120,6 +120,7 @@ import type {
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
 import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
+import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
 import { astTextLines } from "./ast-text-lines.js";
 import {
@@ -3085,6 +3086,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       ];
     };
     const reviewDocuments = attachments.filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");
+    const aliasDocumentText = (documentId: string, text: string) =>
+      !request.caseFiles || request.caseFiles.sharedKey(documentId) ? text : namespaceChunkTokens(text, aliasRegistry.prefixFor(documentId));
     const independentReview =
       !request.model.startsWith("local/") && ((caseFileTools && request.caseFiles) || reviewDocuments.length)
         ? new IndependentReviewToolRuntime({
@@ -3094,8 +3097,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...(caseFileTools && request.caseFiles
               ? { caseFiles: request.caseFiles }
               : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
-            aliasText: (documentId, text) =>
-              !request.caseFiles || request.caseFiles.sharedKey(documentId) ? text : namespaceChunkTokens(text, aliasRegistry.prefixFor(documentId)),
+            aliasText: aliasDocumentText,
             marker: newAuthorMarker(),
             researchTools: reviewerResearchTools(),
             reviewerInstructions: reviewerInstructions((resource) => {
@@ -3106,6 +3108,21 @@ export class SafeSessionExecutor implements SessionExecutor {
                 return null;
               }
             })
+          })
+        : undefined;
+    // The skills' check scripts for the pleading (KM-6, KM-9, RT-1…RT-9), run by the application.
+    const pleadingDraft = protectedProcessContext?.draft?.text;
+    const pleadingChecks =
+      request.processWorkflowContext && request.processWorkflowContext.stage !== "W1"
+        ? new PleadingCheckToolRuntime({
+            gateway: this.providers,
+            provider: request.provider,
+            model: request.model,
+            ...(caseFileTools && request.caseFiles
+              ? { caseFiles: request.caseFiles }
+              : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
+            aliasText: aliasDocumentText,
+            ...(pleadingDraft ? { draft: pleadingDraft } : {})
           })
         : undefined;
     // Local 11-12B models call tools unreliably: they get the most relevant
@@ -3171,6 +3188,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         : []),
       ...(caseFileTools ? caseFileTools.schemas() : []),
       ...(independentReview ? independentReview.schemas() : []),
+      ...(pleadingChecks ? pleadingChecks.schemas() : []),
       ...reportTools.schemas(),
       ...(widgetTools ? widgetTools.schemas() : []),
       ...(federationTools
@@ -4924,6 +4942,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
       // Per turn (a new marker each time), so the stable prompt stays cached.
       ...(independentReview ? [independentReview.systemPromptAppendix()] : []),
+      ...(pleadingChecks ? [pleadingChecks.systemPromptAppendix()] : []),
       ...[stageTailPrompt(stageTail.sections)].filter((block): block is string => Boolean(block)),
       ...pathSections.filter((section) => !stablePath(section)),
       ...(evidencePrompt ? [evidencePrompt] : []),
@@ -5270,6 +5289,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         const courtCalls = calls.filter((call) => courtTools?.handles(call.name) ?? false);
         const caseFileCalls = calls.filter((call) => caseFileTools?.handles(call.name) ?? false);
         const reviewCalls = calls.filter((call) => independentReview?.handles(call.name) ?? false);
+        const checkCalls = calls.filter((call) => pleadingChecks?.handles(call.name) ?? false);
         const widgetCalls = calls.filter((call) => widgetTools?.handles(call.name) ?? false);
         const federationCalls = calls.filter(
           (call) =>
@@ -5296,6 +5316,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             !(courtTools?.handles(call.name) ?? false) &&
             !(caseFileTools?.handles(call.name) ?? false) &&
             !(independentReview?.handles(call.name) ?? false) &&
+            !(pleadingChecks?.handles(call.name) ?? false) &&
             !(widgetTools?.handles(call.name) ?? false) &&
             !(federationTools?.handles(call.name) ?? false)
         );
@@ -5310,11 +5331,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         const courtRun = courtTools && courtCalls.length > 0 ? courtTools.runTools(courtCalls) : none;
         const caseFileRun = caseFileTools && caseFileCalls.length > 0 ? caseFileTools.runTools(caseFileCalls) : none;
         const reviewRun = independentReview && reviewCalls.length > 0 ? independentReview.runTools(reviewCalls) : none;
+        const checkRun = pleadingChecks && checkCalls.length > 0 ? pleadingChecks.runTools(checkCalls) : none;
         const widgetRun = widgetTools && widgetCalls.length > 0 ? widgetTools.runTools(widgetCalls) : none;
         const federationRun = federationTools && federationCalls.length > 0 ? federationTools.runTools(federationCalls, federationEvents) : none;
         const verificationRun = verificationCalls.length > 0 && verificationTools ? verificationTools.runTools(verificationCalls) : none;
-        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, widgetResults, federationResults, verificationResults] =
-          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, widgetRun, federationRun, verificationRun]);
+        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, checkResults, widgetResults, federationResults, verificationResults] =
+          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, checkRun, widgetRun, federationRun, verificationRun]);
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
         for (const event of courtTools?.auditEvents().slice(-courtCalls.length) ?? []) {
           // The address went to the GUGiK geocoder (a public register), the party's name never.
@@ -5406,6 +5428,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...coreLawResults,
             ...caseFileResults,
             ...reviewResults,
+            ...checkResults,
             ...reportResults,
             ...courtResults,
             ...widgetResults,
@@ -5544,6 +5567,19 @@ export class SafeSessionExecutor implements SessionExecutor {
       } else {
         audit.record("gate", "PEER_REVIEW_BY_APPLICATION", "DEGRADED", { detail: "brak zapisanego tekstu pisma do recenzji" });
       }
+    }
+    // The pleading of a W3 step whose author ran no check: its form and quotes, checked by the application.
+    if (pleadingChecks && request.processWorkflowContext?.stage === "W3" && !pleadingChecks.auditEvents().length) {
+      const written = pleadingStepText(execution.output, protectedProcessContext?.draft?.text ?? null);
+      if (written.kind === "FULL") {
+        step("VERIFY", "kontrola formy i cytatów pisma (uruchomiona przez aplikację)");
+        const section = await pleadingChecks.reportSection(written.text).catch(() => "");
+        if (section) execution.output = `${execution.output.trimEnd()}\n\n${section}`;
+        else audit.record("gate", "PLEADING_CHECK", "DEGRADED", { detail: "kontrola formy i cytatów nie powiodła się" });
+      }
+    }
+    for (const event of pleadingChecks?.auditEvents() ?? []) {
+      audit.record("gate", "PLEADING_CHECK", /^(PASS|OK|NIE DOTYCZY)$/u.test(event.result) ? "OK" : "DEGRADED", { detail: `${event.operation}: ${event.result}` });
     }
     for (const event of independentReview?.auditEvents() ?? []) {
       audit.record("gate", "INDEPENDENT_REVIEW", event.error ? "DEGRADED" : "OK", {

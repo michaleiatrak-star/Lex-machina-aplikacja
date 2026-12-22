@@ -55,6 +55,25 @@ function runtime(marker: string, gateway: ReturnType<typeof fakeGateway>["gatewa
 }
 
 describe("independent review (Gauntlet II.4, T16/T17)", () => {
+  it("runs the three roles side by side and reports them in the fixed order", async () => {
+    let started = 0;
+    let release = () => {};
+    const all = new Promise<void>((resolve) => (release = resolve));
+    const gateway = {
+      stream: async (_provider: unknown, params: { systemPrompt?: string }) => {
+        started += 1;
+        if (started === 3) release();
+        await all; // One after another this would never resolve.
+        if (params.systemPrompt?.startsWith("SĘDZIA")) await new Promise((resolve) => setTimeout(resolve, 20));
+        return { fullText: "PEER-UWAGI" } as never;
+      }
+    };
+    const review = runtime(newAuthorMarker(), gateway as never);
+    const [result] = await review.runTools([{ id: "t1", name: "independent_review", input: { draft } }]);
+    expect(Object.keys(JSON.parse(result!.content).reviews)).toEqual(["sedzia", "red_team", "przeciwnik"]);
+    expect(review.auditEvents().map((event) => event.role)).toEqual(["sedzia", "red_team", "przeciwnik"]);
+  });
+
   it("cuts the working part of the draft", () => {
     const { text, cutWorkingPart } = reviewableDraft(`${draft}\n\n## CZĘŚĆ ROBOCZA\nNasza najmocniejsza teza to...`);
     expect(cutWorkingPart).toBe(true);
