@@ -102,12 +102,12 @@ function setup(readOnAnswer: boolean) {
   };
   const attach = (documents: Array<[string, string]>) =>
     documents.map(([documentId, text]) => ({ documentId, caseId: CASE, sourceScope: "CASE_KNOWLEDGE" as const, sharedKey: true, chunks: [{ index: 1, pageStart: 1, pageEnd: 1, text }] }));
-  const run = async (query: string, documents: Array<[string, string]>) => {
+  const run = async (query: string, documents: Array<[string, string]>, totalPages?: number) => {
     const before = prompts.length;
     const result = await executor.execute({
       privacySeed: seed.snapshot(),
       query,
-      ...(documents.length ? { documentAttachments: attach(documents) } : {}),
+      ...(documents.length ? { documentAttachments: attach(documents).map((item) => ({ ...item, ...(totalPages ? { totalPages } : {}) })) } : {}),
       caseFiles,
       caseMatrixStore: {
         read: async (key: string) => matrices[key]?.value ?? null,
@@ -166,6 +166,35 @@ describe("the case's fact matrix in later turns", () => {
     expect(events.find((event) => event.target === "DOCUMENT_FACT_MATRIX")?.status).toBe("OK");
     expect(prompt).toContain("# MACIERZ FAKTÓW Z DOKUMENTÓW SPRAWY");
     expect(Object.keys(matrices).length).toBe(1);
+  });
+});
+
+describe("the agreement's graph of provisions in later turns", () => {
+  const POINTS = [
+    "§ 1 Wynajmujący oddaje Najemcy lokal użytkowy do używania.",
+    "§ 2 Najemca zapłaci czynsz 5000 zł miesięcznie do 10. dnia miesiąca.",
+    "§ 3 Najemca zapłaci karę umowną 500 zł za każdy dzień opóźnienia w zwrocie lokalu.",
+    "§ 4 Wynajmujący może wypowiedzieć umowę z zachowaniem terminu 3 miesięcy.",
+    "§ 5 Najemca wpłaci kaucję 10 000 zł, którą Wynajmujący zwróci po zwrocie lokalu."
+  ];
+  const LEASE = `UMOWA NAJMU\nzawarta w dniu 5 maja 2025 r. pomiędzy A, zwanym dalej „Wynajmującym”, a B, zwanym dalej „Najemcą”.\n${POINTS.join("\n")}`;
+  const nodes = (value: unknown) => (value as { nodes: unknown[] } | undefined)?.nodes.length ?? 0;
+
+  it("a part of the agreement does not replace the whole one's graph, and a turn without it gets the kept graph", async () => {
+    const { run, matrices } = setup(false);
+    await run("Przeanalizuj umowę najmu.", [[SUS, LEASE]]);
+    const key = `contract:${SUS}`;
+    const whole = nodes(matrices[key]?.value);
+    expect(whole).toBe(5);
+    const next = await run("Oceń karę umowną z § 3 umowy.", []);
+    expect(next.prompt).toContain("# GRAF RELACJI POSTANOWIEŃ Z AKT SPRAWY");
+    expect(next.prompt).toContain("Umowy nie ma w kontekście tej tury");
+    const unrelated = await run("Jakie są koszty sądowe apelacji?", []);
+    expect(unrelated.prompt).not.toContain("# GRAF RELACJI POSTANOWIEŃ");
+    // Two of the three pages only.
+    const partial = await run("Przeanalizuj umowę najmu.", [[SUS, LEASE.split("\n").slice(0, 5).join("\n")]], 3);
+    expect(nodes(matrices[key]?.value)).toBe(whole);
+    expect(partial.prompt).toContain("| § 5 |");
   });
 });
 

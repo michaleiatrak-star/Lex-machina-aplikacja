@@ -573,9 +573,18 @@ export function evaluateGuideOutput(
       /https?:\/\/\S+/gi,
       ""
     );
+  // A quoted question ("sąd zapyta: „Czy…?”"), a heading and the lettered answers to one question are not
+  // further questions to the user.
+  const asked = withoutUrls
+    .replace(/„[^”"\n]*[”"]|"[^"\n]*"|«[^»\n]*»/gu, "")
+    .replace(/^\s*#{1,6}\s.*$/gmu, "")
+    // A lead-in the text answers at once ("**Dlaczego to takie pilne?** Od nakazu przysługuje…"); live CLI test 2026-12-22.
+    .replace(/\*\*[^*?\n]*\?\*\*(?=[ \t]+\p{Lu})/gu, "")
+    .replace(/(?<![\p{L}])(?:Dlaczego|Po\s+co|Co\s+to\s+(?:oznacza|znaczy))[^?\n]{0,80}\?(?=[ \t]+\p{Lu})/gu, "")
+    .replace(/^\s*(?:[-*•]\s*)?\*{0,2}[A-Fa-f][).]\*{0,2}\s.*$/gmu, "");
   const questionCount =
     (
-      withoutUrls.match(
+      asked.match(
         /\?/g
       ) ?? []
     ).length;
@@ -720,15 +729,33 @@ export class GuideSessionStateStore {
     );
   }
 
+  // The state the application worked out from the conversation (guide-turn.ts).
+  private readonly adopted = new Map<string, number>();
+
+  adopt(state: GuideSessionState): GuideSessionState {
+    const valid = validateGuideSessionState(state);
+    this.states.set(valid.sessionId, valid);
+    this.adopted.set(valid.sessionId, valid.revision);
+    return validateGuideSessionState(valid);
+  }
+
+  /** The state was changed through the API since the last turn (or never worked out by a turn). */
+  setByUser(sessionId: string): boolean {
+    const state = this.states.get(sessionId);
+    return Boolean(state && state.revision > 1 && this.adopted.get(sessionId) !== state.revision);
+  }
+
   revoke(
     sessionId: string
   ): boolean {
+    this.adopted.delete(sessionId);
     return this.states.delete(
       sessionId
     );
   }
 
   clear(): void {
+    this.adopted.clear();
     this.states.clear();
   }
 }

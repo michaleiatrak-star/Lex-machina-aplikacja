@@ -7,7 +7,8 @@ import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
-import { statuteContentWarning, statuteItems } from "../src/statute-content-check.js";
+import { tidyMarkerLayout } from "../src/finalization-gate.js";
+import { shortenRepeatedStatuteWarnings, statuteContentWarning, statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { LegalVerificationToolRuntime } from "../src/verification-tool-runtime.js";
 
@@ -187,5 +188,32 @@ describe("zwięzły sędzia przepisów", () => {
     const check = parseStatuteVerdicts(output, documents);
     expect(check.verdicts.map((item) => `${item.signature}:${item.claim}`)).toEqual(["art. 415 KC:SUPPORTED", "art. 51 § 1 KW:UNSUPPORTED"]);
     expect(check.rejected).toEqual(["art. 51 § 1 KW"]);
+  });
+});
+
+describe("odpowiedź o art. 233, 234 i 238 KK (test na żywo 2026-12-22)", () => {
+  const record = (claim: string, evidence: string) => ({ claim, kind: "statute", status: "VERIFIED", evidence }) as never;
+  const records = [record("art. 233 KK", "Art. 233. § 1. Kto zeznaje nieprawdę …"), record("art. 238 KK", "Art. 238. Kto zawiadamia o przestępstwie … organ powołany do ścigania wiedząc, że przestępstwa nie popełniono …")];
+  const answer = [
+    "Art. 233 KK i art. 238 KK dotyczą innych czynności:\n- **art. 238** penalizuje zawiadomienie o przestępstwie, którego nie popełniono.",
+    "## 1. Brzmienie i znamiona",
+    "**art. 233 KK** ✅ [VER: https://x/a.pdf#page=55, 2026-12-22]\n- **Czynność:** składanie zeznania.",
+    "**art. 238 KK**\n- **Czynność:** zawiadomienie organu powołanego do ścigania, „wiedząc, że przestępstwa nie popełniono”.",
+    "**art. 233 KK a art. 238 KK**\n- Zbieg."
+  ].join("\n\n");
+
+  it("kontroler dostaje sekcję przepisu, a nie tylko pierwszą wzmiankę", () => {
+    const claimOf = (claim: string) => statuteItems(answer, records).find((item) => item.record.claim === claim)!.document.claim;
+    expect(claimOf("art. 238 KK")).toContain("wiedząc, że przestępstwa nie popełniono");
+    expect(claimOf("art. 238 KK")).not.toContain("- Zbieg.");
+    expect(claimOf("art. 233 KK").split("składanie zeznania").length).toBe(2);
+  });
+
+  it("pełna uwaga stoi raz, dalej odesłanie; znacznik nie tworzy dodatkowej kolumny tabeli", () => {
+    const warning = statuteContentWarning({ signature: "art. 238 KK", topic: "MATCH", claim: "PARTIAL", reason: "Pominięto zamiar.", quote: "wiedząc, że przestępstwa nie popełniono" });
+    const source = "[ŹRÓDŁO BRZMIENIA: https://x/a.pdf#page=56, 2026-12-22]";
+    const text = tidyMarkerLayout(shortenRepeatedStatuteWarnings(`Teza ${warning}\n\n| Kryterium | art. 238 KK | ${source} ${warning}\n|---|---|\n| Kara | do 2 lat |`, [{ claim: "art. 238 KK", warning }]));
+    expect(text.split("Pominięto zamiar.").length).toBe(2);
+    expect(text).toContain(`| Kryterium | art. 238 KK ${source} ⚠️ [PRZEPIS ODCZYTANY, TEZA POTWIERDZONA CZĘŚCIOWO: uwaga wyżej, art. 238 KK] |\n|---|---|`);
   });
 });

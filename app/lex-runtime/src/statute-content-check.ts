@@ -22,6 +22,7 @@ export const STATUTE_JUDGE_SYSTEM =
   "KONTROLA TREŚCI PRZEPISÓW. Jesteś kontrolerem, nie autorem odpowiedzi. Dla każdego przepisu oceń wyłącznie na podstawie jego podanego brzmienia, " +
   "czy to, co odpowiedź mówi o przepisie, z niego wynika: SUPPORTED — sens się zgadza (także parafraza); PARTIAL — część twierdzenia nie wynika albo pominięto istotne zastrzeżenie; " +
   "UNSUPPORTED — brzmienie mówi co innego albo nic o tym nie mówi. Różnica słów przy tym samym sensie to SUPPORTED. Nie korzystaj z wiedzy spoza podanego brzmienia. " +
+  "Wniosku, który odpowiedź sama wprost oznacza jako wykładnię albo do sprawdzenia w orzecznictwie, nie oceniaj: nie przypisuje go brzmieniu; oceń pozostałe twierdzenia. " +
   "Zwróć wyłącznie JSON z pozycją dla każdego przepisu. Dla SUPPORTED tylko signature i claim. Dla PARTIAL i UNSUPPORTED dodaj thesis (jedno zdanie: co odpowiedź twierdzi o przepisie), " +
   "reason (jedno zdanie po polsku) i quote (dosłowny fragment brzmienia, 10–200 znaków, znak w znak): " +
   '{"verdicts":[{"signature":"…","claim":"SUPPORTED"},{"signature":"…","claim":"UNSUPPORTED","thesis":"…","reason":"…","quote":"…"}]}';
@@ -137,6 +138,22 @@ export function demoteContradictedMarkers(text: string, contradicted: ReadonlyAr
       return out;
     })
     .join("\n");
+}
+
+/**
+ * The full note once, at the provision's first citation; the next ones only point to it (live test
+ * 2026-12-22: the same 260 characters stood on 14 lines of one answer).
+ */
+export function shortenRepeatedStatuteWarnings(text: string, warnings: ReadonlyArray<{ claim: string; warning: string }>): string {
+  let out = text;
+  for (const item of warnings) {
+    const at = out.indexOf(item.warning);
+    if (at < 0) continue;
+    const end = at + item.warning.length;
+    const status = /TEZA (?:NIEPOTWIERDZONA|POTWIERDZONA CZĘŚCIOWO)/u.exec(item.warning)?.[0] ?? "TEZA NIEPOTWIERDZONA";
+    out = out.slice(0, end) + out.slice(end).split(item.warning).join(`⚠️ [PRZEPIS ODCZYTANY, ${status}: uwaga wyżej, ${item.claim}]`);
+  }
+  return out;
 }
 
 /**

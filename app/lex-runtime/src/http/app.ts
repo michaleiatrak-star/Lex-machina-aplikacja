@@ -23,7 +23,7 @@ import { answerDocumentMarkup, answerValidationContext } from "../answer-documen
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
-import { aheadSectionVerdict, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
+import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, stepStoppedForUser, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
@@ -56,7 +56,7 @@ import { saveToDownloads, saveToPath } from "../download-save.js";
 import fs from "node:fs";
 import { LexSkillRegistry } from "../registry.js";
 import { latestUserTurn } from "../execution-engine.js";
-import { type PleadingChatReplyResult, acceptsDraftAsIs, applyPleadingChatReply, bareRefusal, lastAssistantTurn, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
+import { type PleadingChatReplyResult, acceptsDraftAsIs, applyPleadingChatReply, bareRefusal, lastAssistantTurn, nextTextStep, reopensDraft, pleadingChatReply, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../process-pleading-chat-reply.js";
 import { threadUserText } from "../skill-selection.js";
 import {
   appendDraftVersion,
@@ -124,6 +124,8 @@ import type {
   UpdateDiscovery
 } from "../update-discovery.js";
 import {
+  frameHeld,
+  mechanicalTurn,
   SESSION_EXECUTION_INTERNAL,
   type SessionDocumentAttachment,
   type SessionExecutor,
@@ -289,6 +291,7 @@ import {
 } from "../process-pleading-auto-runner.js";
 import {
   applyDeterministicProcessApplicability,
+  BATCH_PLAN_DECISION_FILES,
   evidenceInventoryFromUploads,
   type ProcessEvidenceInventory
 } from "../process-pleading-applicability.js";
@@ -337,14 +340,18 @@ import {
   registerGooglePublicRoutes,
   registerGoogleWorkspaceRoutes
 } from "../google/http-routes.js";
-import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../case-chronology.js";
-import { analysisMatricesFromAnswer } from "../analysis-matrices.js";
+import { chronologyBlock, chronologyFromAnswer, chronologyText, keepsEarlierTimeline, queryWithChronology } from "../case-chronology.js";
+import { analysisMatricesBlock, analysisMatricesFromAnswer } from "../analysis-matrices.js";
 import { interjectionBlock, interjectionLabel, splitMarkedInterjection, workflowInterjection, type WorkflowInterjection } from "../workflow-interjection.js";
-import { reopenedSteps, revisionBlock, revisionLabel, revisionNotice, workflowRevision, type RevisionWorkflow, type WorkflowRevision } from "../workflow-revision.js";
-import { reopenCourtAnalysisFrom, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
-import { reopenChronologyFrom, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
+import { stepName, reopenedSteps, revisionBlock, revisionLabel, revisionNotice, workflowRevision, type RevisionWorkflow, type WorkflowRevision } from "../workflow-revision.js";
+import { reopenCourtAnalysisFrom, withCourtFinding, type CourtAnalysisCheckpoint as RevisedCourtCheckpoint } from "../court-analysis-state.js";
+import { reopenChronologyFrom, withChronologyFinding, type ChronologyCheckpoint as RevisedChronologyCheckpoint } from "../chronology-state.js";
 import { reopenContractFrom, type ContractCheckpoint as RevisedContractCheckpoint } from "../contract-analysis-state.js";
-import { reopenOrderedCaseFrom } from "../ordered-case-workflow-state.js";
+import { optionalWitnessTurn, requestedWitnessSteps, userTurns, witnessApproval, witnessStepsRemaining } from "../witness-optional-steps.js";
+import { guideTurn } from "../guide-turn.js";
+import { languageRemark, replaceInDraft } from "../pleading-text-edit.js";
+import { orderedCheckpointGaps, orderedStepNotApplicable } from "../ordered-checkpoint-contract.js";
+import { markOrderedCaseCheckpointNotApplicable, reopenOrderedCaseFrom, WITNESS_STEPS_WITH_EVIDENCE } from "../ordered-case-workflow-state.js";
 import { reopenProcessPleadingFrom } from "../process-pleading-state.js";
 
 // The ordered case workflows a later message continues, with their executive skills.
@@ -354,7 +361,9 @@ const ORDERED_CONTINUATION_SKILLS: ReadonlyArray<readonly [OrderedCaseWorkflowId
 ];
 const ROUTED_WORKFLOW_SKILLS: ReadonlySet<string> = new Set(["analiza-sadowa-v6", "chronologia-sprawy-v1", ...ORDERED_CONTINUATION_SKILLS.map(([, skill]) => skill)]);
 import { overviewBlock, overviewFromAnswer, overviewRequested, queryWithOverviewTemplate } from "../case-overview.js";
-import { caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
+import { isStepMessage } from "../fact-matrix.js";
+import { missingPages } from "../document-coverage.js";
+import { MAX_WORK_LABEL, caseWorkBlock, caseWorkLine, recordCaseWork, turnIssues, type CaseWorkItem } from "../case-work.js";
 import { addresseeCourt, courtOfCaseDocuments, type CaseCourt } from "../courts/case-court.js";
 import { courtByName } from "../courts/court-base.js";
 import { checkWokanda, defaultFetchText, effectiveWokandaCourt, parseCommonSignature, type FetchText } from "../courts/wokanda.js";
@@ -679,6 +688,8 @@ export type LexHttpAppOptions = {
     | "initialize"
     | "transition"
     | "revoke"
+    | "adopt"
+    | "setByUser"
   >;
   processWorkflowStore?: Pick<
     EncryptedCaseWorkspaceStore,
@@ -993,6 +1004,48 @@ export function draftAcceptedResponse(
       pendingCheckpoint: state.pendingCheckpoint,
       checkpoints: { ...state.checkpoints }
     }
+  };
+}
+
+/** "Wystarczy" after the witness questions: the preparation ends with no model turn. */
+function witnessFinishedResponse(request: SessionExecutionRequest, state: OrderedCaseWorkflowState, notices: readonly string[]): SessionExecutionResponse {
+  return {
+    sessionId: `witness-finished-${randomUUID()}`,
+    status: "DRAFT_PRESENTABLE",
+    provider: request.provider,
+    model: request.model,
+    primarySkill: request.primarySkill,
+    answer: withNotices("Przygotowanie przesłuchania zakończone. Próbę przesłuchania, segregator na rozprawę albo wsparcie na sali przygotuję, gdy o nie poprosisz.", notices),
+    finalization: "PASS",
+    blockedReferences: [],
+    verification: { records: 0, verified: 0, supported: 0, unverified: 0 },
+    evidence: [],
+    audit: { result: "PASS", eventCount: 0, closed: true },
+    orderedCaseWorkflow: {
+      workflowId: state.workflowId,
+      caseId: state.caseId,
+      revision: state.revision,
+      status: state.status,
+      nextCheckpoint: nextOrderedCaseCheckpoint(state),
+      closedCheckpoints: [...state.closedCheckpoints],
+      notApplicable: state.history.filter((event) => event.outcome === "NA").map((event) => event.checkpoint)
+    }
+  };
+}
+
+/** The user's language remark handled in the saved draft (pleading-text-edit.ts): no model turn, no step opened again. */
+export function draftEditedResponse(
+  request: SessionExecutionRequest,
+  edited: { caseId: string; state: ProcessPleadingState; answer: string; draftWritten: { version: number; checkpoint: ProcessPleadingCheckpoint } | null }
+): SessionExecutionResponse {
+  const response = draftAcceptedResponse(request, { caseId: edited.caseId, state: edited.state, version: edited.draftWritten?.version ?? 0 }, []);
+  const { draftWritten: _draft, ...workflow } = response.processWorkflow!;
+  return {
+    ...response,
+    sessionId: `draft-edited-${randomUUID()}`,
+    answer: edited.answer,
+    finalization: "PASS",
+    processWorkflow: { ...workflow, ...(edited.draftWritten ? { draftWritten: edited.draftWritten } : {}) }
   };
 }
 
@@ -4682,7 +4735,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
     try {
       await withCaseMemory(res, String(req.params.caseId ?? ""), "WRITE", (key) =>
-        options.caseMemoryStore!.saveCaseMemory({ ...key, evidence: null, summary: null, chronology: null, overview: null, work: null, answerDocument: null })
+        options.caseMemoryStore!.saveCaseMemory({ ...key, evidence: null, summary: null, chronology: null, overview: null, work: null, answerDocument: null, analysisMatrices: null })
       );
       res.json({ cleared: true });
     } catch (error) {
@@ -11130,6 +11183,42 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     // the facts, else the last closed one) and every later one open again before the turn (CP-GATE
     // §7.2), the workflow is pinned to the turn and the step runs with the command as its own element.
     // Before: the next step went on, and a changed fact was only acknowledged (turn-gate.ts).
+    let pleadingEdit: Parameters<typeof draftEditedResponse>[1] | null = null;
+    // A language remark to the letter ("zamiast „pozwny” wpisz „pozwany”"): a replacement it names is made in the
+    // saved draft at once (the user's minor version, workspace-routes.ts); at a CP-ATAK waiting for its
+    // confirmation other remarks are kept for the next step that writes the text, the attack is not run again.
+    const editPleadingLanguage = async (key: { caseId: string; caseDataKey: Buffer; keyVersion: number }, state: ProcessPleadingState, message: string): Promise<boolean> => {
+      const store = options.processWorkflowStore;
+      if (!store?.getProcessPleadingDraft || !store.saveProcessPleadingDraft || !["W2", "W3", "FINAL"].includes(state.stage) || !languageRemark(message)) return false;
+      const draft = await store.getProcessPleadingDraft(key);
+      const latest = latestDraftVersion(draft);
+      if (!draft || !latest) return false;
+      const replaced = replaceInDraft(latest.text, message);
+      if (replaced) {
+        const next = appendDraftVersion(draft, { text: replaced.text, source: "USER", stage: state.stage, change: "MINOR" });
+        await store.saveProcessPleadingDraft({ ...key, draft: next, expectedRevision: draft.revision });
+        const version = latestDraftVersion(next)!.version;
+        const made = replaced.made.map(({ from, to, count }) => `„${from}” → „${to}”${count > 1 ? ` (wystąpienia: ${count})` : ""}`).join("; ");
+        pleadingEdit = {
+          caseId: key.caseId,
+          state,
+          answer: `Poprawiłem w projekcie pisma: ${made}. Zapisałem wersję ${version}. To poprawka językowa, więc wykonane kroki pozostają zamknięte. Praca idzie dalej od bieżącego kroku.`,
+          draftWritten: { version, checkpoint: draft.versions.map((item) => item.checkpoint).filter(Boolean).at(-1) ?? "CP-ATAK" }
+        };
+        return true;
+      }
+      const next = state.pendingCheckpoint === "CP-ATAK" ? nextTextStep(state) : null;
+      if (!next) return false;
+      const kept = draft.remarks?.checkpoint === next ? `${draft.remarks!.text}\n${message.trim()}` : message.trim();
+      await store.saveProcessPleadingDraft({ ...key, draft: withDraftRemarks(draft, next, kept), expectedRevision: draft.revision });
+      pleadingEdit = {
+        caseId: key.caseId,
+        state,
+        answer: `Zapisałem uwagę językową. Wprowadzi ją następny krok („${stepName(next) ?? next}”), a przegląd projektu nie zaczyna się od nowa.`,
+        draftWritten: null
+      };
+      return true;
+    };
     const reviseCaseWorkflow = async (
       caseId: string,
       message: string
@@ -11161,6 +11250,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           // The workflow the case worked on last.
           const latest = found.filter((item) => item.closed.length > 0).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
           if (!latest) return null;
+          if (process && latest.workflow === "PROCESS_PLEADING_V1" && (await editPleadingLanguage(key, process, message))) return null;
           const revision = workflowRevision(latest.workflow, message, latest.closed);
           if (!revision) return null;
           // The step waiting for its confirmation is revised by the pleading's own reply (pleadingChatReply);
@@ -11168,6 +11258,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           if (latest.pending && (revision.basis !== "NAMED" || revision.checkpoint === latest.pending)) return null;
           const reopened = reopenedSteps(latest.workflow, revision, latest.closed);
           await latest.reopen(revision);
+          // The command is kept with the reopened steps at once: a turn that fails after this left the steps
+          // open and the command lost, so the next "Kontynuuj" ran them without it.
+          if (options.caseMemoryStore) {
+            const memory = await options.caseMemoryStore.getCaseMemory(key);
+            await options.caseMemoryStore.saveCaseMemory({
+              ...key,
+              work: recordCaseWork(memory.work ?? [], { now: new Date().toISOString(), interjections: [revisionLabel(revision, WORKFLOW_NAMES[latest.workflow], reopened)] })
+            });
+          }
           return { workflow: latest.workflow, revision, reopened };
         });
       } catch (error) {
@@ -11191,7 +11290,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           if (running(await options.chronologyWorkflowStore?.getChronologyState(key))) return "OTHER";
           if (running(await options.contractWorkflowStore?.getContractAnalysisState(key))) return "OTHER";
           for (const [workflowId] of ORDERED_CONTINUATION_SKILLS) {
-            if (running(await options.orderedCaseWorkflowStore?.getOrderedCaseWorkflowState({ ...key, workflowId }))) return "OTHER";
+            const ordered = await options.orderedCaseWorkflowStore?.getOrderedCaseWorkflowState({ ...key, workflowId });
+            // "ok" to the ready witness questions orders none of the optional steps.
+            if (running(ordered) && !witnessStepsRemaining(ordered!).length) return "OTHER";
           }
           return null;
         });
@@ -11200,6 +11301,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       }
     };
     const revisionAhead = knowledge.caseId ? await reviseCaseWorkflow(knowledge.caseId, latestUserMessage(parseSkillSelectionEnvelope(request.query).query)) : null;
+    if (pleadingEdit) {
+      res.json(draftEditedResponse(request, pleadingEdit));
+      return;
+    }
     if (revisionAhead) request.onStep?.("PREPARE", `poprawka użytkownika: krok „${revisionAhead.revision.label}” wykonywany ponownie`);
     // A part of a long letter asked for in a case ("Popraw część 3 z 3."): legal work of that
     // letter, never the conversational lane (the router read the short message as non-legal).
@@ -11331,38 +11436,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           });
           return;
         }
-        let guide =
-          options.guideSessionStore
-            .get(
-              actor.session
-                .sessionId
-            ) ??
-          options.guideSessionStore
-            .initialize(
-              actor.session
-                .sessionId,
-              request.mode
-            );
-        if (
-          guide.audience !==
-            request.mode
-        ) {
-          guide =
-            options.guideSessionStore
-              .transition({
-                sessionId:
-                  actor.session
-                    .sessionId,
-                expectedRevision:
-                  guide.revision,
-                transition: {
-                  type:
-                    "SET_AUDIENCE",
-                  audience:
-                    request.mode
-                }
-              });
-        }
+        const guideSessionId = actor.session.sessionId;
+        const turn = guideTurn({
+          sessionId: guideSessionId,
+          audience: request.mode,
+          query: parseSkillSelectionEnvelope(request.query).query,
+          documents: attachments.length > 0,
+          stored: options.guideSessionStore.get(guideSessionId),
+          storedSetByUser: options.guideSessionStore.setByUser(guideSessionId)
+        });
+        const guide = options.guideSessionStore.adopt(turn.state);
         request.guideContext = {
           revision:
             guide.revision,
@@ -11374,6 +11457,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           rawAnalysis:
             guide.rawAnalysis,
           step: guide.step,
+          instruction: turn.instruction,
           guidedQuestionIndex:
             guide
               .guidedQuestionIndex,
@@ -11897,6 +11981,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           threadEvidence = memory.evidence ?? null;
           if (threadEvidence) request.threadEvidence = threadEvidence;
           caseWork = memory.work ?? [];
+          // Pages an analysis has not read yet go first in the workflow's next step: a long file sent from its
+          // first page every step left its end unread to the last one.
+          if (isStepMessage(latestUserMessage(request.query))) {
+            const unread = caseWork.flatMap((item) =>
+              item.kind === "DOCUMENT_ANALYSIS" && item.status === "OPEN" && item.documentId && item.totalPages
+                ? [[item.documentId, missingPages(item.totalPages, item.pages ?? [])] as const]
+                : []
+            );
+            if (unread.length) request.unreadPages = Object.fromEntries(unread);
+          }
           // References left unverified earlier: the executor verifies them before the answer.
           const openClaims = caseWork
             .filter((item) => item.kind === "OPEN_ISSUE" && item.status === "OPEN" && item.label.startsWith("do weryfikacji w źródle: "))
@@ -11910,8 +12004,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           // (an API model keeps nothing between calls; the application gives and supervises it).
           if (memory.chronology) request.caseTimelineDates = [...isoDates(memory.chronology.text)].slice(0, 500);
           const register = caseWorkBlock(caseWork);
-          if (timeline || register || overview) {
-            const block = [register, overview, timeline].filter(Boolean).join("\n\n");
+          // The court analysis's matrices kept in the case file: the later passes, the report and the
+          // pleading work from them also after the conversation is trimmed.
+          const matrices = analysisMatricesBlock(memory.analysisMatrices, request.query);
+          if (timeline || register || overview || matrices) {
+            const block = [register, overview, matrices, timeline].filter(Boolean).join("\n\n");
             request.query = queryWithChronology(
               request.query,
               localModel && block.length > LOCAL_CASE_MEMORY_CHARS
@@ -11920,7 +12017,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
             request.onStep?.(
               "PREPARE",
-              [register ? `rejestr prac sprawy (${caseWork.length})` : "", timeline ? `oś czasu z ${memory.chronology!.updatedAt.slice(0, 10)}` : ""].filter(Boolean).join(", ")
+              [register ? `rejestr prac sprawy (${caseWork.length})` : "", matrices ? "macierze analizy z akt sprawy" : "", timeline ? `oś czasu z ${memory.chronology!.updatedAt.slice(0, 10)}` : ""].filter(Boolean).join(", ")
             );
           }
           // Messages the client left out for the window: replaced with their summary.
@@ -12103,7 +12200,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         sessionAttachments.length === 0 &&
         !(knowledge.caseId && knowledge.includeCase) &&
         !asksToDraft(turnMessage) &&
-        (/\?\s*$/u.test(turnMessage.trim()) || asksAbout(turnMessage));
+        // "Przeanalizuj umowę" under the contract skill the user chose is its work: it asks for the contract.
+        (/\?\s*$/u.test(turnMessage.trim()) || (asksAbout(turnMessage) && !(knowledge.caseId && mechanicalTurn(request))));
       // A pleading to a court or an authority asked for in a matter: the router puts
       // pisma-procesowe-v3 first (task-routing.ts pleadingFirst) and the turn runs its pipeline,
       // whatever skill the keywords picked (live case: "Przygotuj podważenie postanowienia"
@@ -12258,7 +12356,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 const started = await options.caseAccessService.withCaseDataKey(actor, continuedCaseId, "READ", (caseDataKey) =>
                   options.orderedCaseWorkflowStore!.getOrderedCaseWorkflowState({ caseId: continuedCaseId, workflowId, caseDataKey, keyVersion: view.keyVersion })
                 );
-                if (running(started)) {
+                // Ready witness questions hold only what the message orders, continues or ends.
+                if (running(started) && optionalWitnessTurn(started!, parseSkillSelectionEnvelope(request.query).query).kind !== "ASIDE") {
                   orderedContinued = { workflowId, skill };
                   break;
                 }
@@ -12268,6 +12367,23 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             courtContinued = false;
             orderedContinued = null;
           }
+        }
+      }
+      // "Przygotuj segregator na rozprawę" after the questions: an optional step of the witness preparation.
+      if (!orderedContinued && knowledge.caseId && options.caseAccessService && options.orderedCaseWorkflowStore && options.registry.get("przesluchanie-swiadkow-v2-min90") && requestedWitnessSteps(turnMessage).length) {
+        const optionalCaseId = knowledge.caseId;
+        try {
+          const actor = responseAuthContext(res);
+          const view = options.caseAccessService.openCase(actor, optionalCaseId);
+          const prepared = await options.caseAccessService.withCaseDataKey(actor, optionalCaseId, "READ", (caseDataKey) =>
+            options.orderedCaseWorkflowStore!.getOrderedCaseWorkflowState({ caseId: optionalCaseId, workflowId: "WITNESS_QUESTIONING_V1", caseDataKey, keyVersion: view.keyVersion })
+          );
+          if (prepared?.closedCheckpoints.includes("W3-QUESTIONS")) {
+            orderedContinued = { workflowId: "WITNESS_QUESTIONING_V1", skill: "przesluchanie-swiadkow-v2-min90" };
+            pleadingContinued = contractContinued = chronologyContinued = courtContinued = false;
+          }
+        } catch {
+          // The message goes its ordinary way.
         }
       }
       // A correction of a closed step pins its workflow, whatever the message's words suggest.
@@ -12356,6 +12472,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               !asksToDraft(turnMessage))))
           ? createDeterministicWorkflowPlan(options.registry, null)
           : keywordPlan;
+      // How many evidence files the case has, when the count is known (the N/A of a step that needs them).
+      let pleadingEvidenceFiles: number | undefined;
+      // The step the user's "tak" answers after it stopped for them: it runs once more and closes (CheckpointCaseFacts.answered).
+      let pleadingAnswered: ProcessPleadingCheckpoint | null = null;
+      const pleadingFacts = (checkpoint: ProcessPleadingCheckpoint) => ({
+        ...(pleadingEvidenceFiles !== undefined ? { evidenceFiles: pleadingEvidenceFiles } : {}),
+        ...(pleadingAnswered === checkpoint ? { answered: true } : {})
+      });
       let processContext:
         | {
             caseId: string;
@@ -12537,6 +12661,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     );
                 }
 
+                if (inventory.complete && inventory.fileCount !== null) pleadingEvidenceFiles = inventory.fileCount;
                 const applicability =
                   applyDeterministicProcessApplicability(
                     current,
@@ -12559,6 +12684,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   next = acceptProcessPleadingStart(next);
                   workflowLane = { workflow: "PROCESS_PLEADING_V1", action: "STARTED", reason: "PROCESS_PLEADING_START_ACCEPTANCE_REQUIRED", processMode: next.mode };
                   workflowNotices.push(LANE_NOTICES.pleadingStartAccepted);
+                }
+                // The steps after the one just confirmed whose condition does not hold (batching, the matrix with
+                // no files) are not run either; checked only before the reply, each took a model turn.
+                if (next !== applicability.state && !next.pendingCheckpoint && next.stage !== "CG_ACCEPTANCE" && next.stage !== "FINAL") {
+                  next = applyDeterministicProcessApplicability(next, inventory).state;
                 }
                 // "porzuć ścieżkę D" as an answer to the step: its remarks for the step's next run.
                 if (reply.revision) {
@@ -12608,7 +12738,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           break pleadingLane;
         }
         // The draft accepted as it is over the reviewer's PEER-STOP (CP-PEER kept open): its file, no step run again.
-        if (state.stage === "W3" && !state.pendingCheckpoint && state.checkpoints["CP-PEER"] === "OPEN" && acceptsDraftAsIs(laneTurnText)) {
+        if (state.stage === "W3" && !state.pendingCheckpoint && state.checkpoints["CP-PEER"] === "OPEN" && acceptsDraftAsIs(laneTurnText, lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query))) {
           const version = await reviewedDraftVersion(actor, processCaseId, caseView.keyVersion);
           if (version !== null) {
             draftAccepted = { caseId: processCaseId, state, version };
@@ -12626,6 +12756,19 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             LANE_NOTICES.pleadingConfirmationPending(state.pendingCheckpoint)
           );
           break pleadingLane;
+        }
+        // "tak" to the final review closed the pleading in this turn: its final file, no model turn about it
+        // (before: a general answer without the pleading's state, so the chat made no file).
+        if (state.stage === "FINAL" && pleadingReplyNote) {
+          res.json(
+            draftEditedResponse(request, {
+              caseId: processCaseId,
+              state,
+              answer: `${pleadingReplyNote}\n\nPismo ma wersję końcową. Przygotowuję plik do pobrania.`,
+              draftWritten: null
+            })
+          );
+          return;
         }
         if (state.stage === "FINAL") {
           toGeneralLane(
@@ -12654,6 +12797,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // "Kontynuuj", with the reply quoted for the model.
         // The thread's first message (the request itself, no "Użytkownik:" history) stays as is.
         const replyText = latestUserTurn(parseSkillSelectionEnvelope(request.query).query).trim();
+        const previousAnswer = lastAssistantTurn(parseSkillSelectionEnvelope(request.query).query);
+        if (
+          !pleadingReplyNote &&
+          ["ACCEPT", "FINISH"].includes(pleadingChatReply(replyText) ?? (replyText.startsWith(PLEADING_CONTINUATION) ? "ACCEPT" : "")) &&
+          (stepStoppedForUser(permit.checkpoint, previousAnswer) || frameHeld(previousAnswer, permit.checkpoint))
+        ) pleadingAnswered = permit.checkpoint;
         // Any length: a long answer to the step's questions is still the step's reply (live CLI
         // test 2026-12-16: a 900-character answer to CP-1a went as a new request).
         // A reply that moved the pipeline ("tak" confirmed the step) is the step's reply also without
@@ -12669,6 +12818,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             permit.checkpoint,
           mode: permit.mode,
           register: processCheckpointRegister(state!),
+          ...pleadingFacts(permit.checkpoint),
           ...(await pleadingDraftContext(actor, processCaseId, caseView.keyVersion, permit.checkpoint))
         };
         processContext = {
@@ -12809,7 +12959,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           stage:
             permit.stage,
           checkpoint:
-            permit.checkpoint
+            permit.checkpoint,
+          ...(state.findings ? { findings: state.findings } : {})
         };
         courtContext = {
           caseId:
@@ -12994,7 +13145,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             permit.checkpoint,
           temporalGateRequired:
             state
-              .temporalGateRequired
+              .temporalGateRequired,
+          ...(state.findings ? { findings: state.findings } : {})
         };
         chronologyContext = {
           caseId:
@@ -13227,7 +13379,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               orderedCaseId
             );
 
-        const state =
+        let state =
           await options
             .caseAccessService
             .withCaseDataKey(
@@ -13271,6 +13423,30 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               }
             );
 
+        // The rehearsal, the binder and the courtroom support are prepared on the user's word (SKILL.md, W4-W6
+        // "na żądanie"), in any order; the ones passed over are closed as not ordered.
+        if (workflowId === "WITNESS_QUESTIONING_V1" && !revisionAhead) {
+          const optional = optionalWitnessTurn(state, parseSkillSelectionEnvelope(request.query).query);
+          if (optional.kind === "RUN" || optional.kind === "FINISH") {
+            const prior = state;
+            if (optional.state !== prior) {
+              state = await options.caseAccessService.withCaseDataKey(actor, orderedCaseId, "WRITE", (caseDataKey) =>
+                options.orderedCaseWorkflowStore!.saveOrderedCaseWorkflowState({ caseId: orderedCaseId, workflowId, caseDataKey, keyVersion: caseView.keyVersion, state: optional.state, expectedRevision: prior.revision })
+              );
+            }
+          }
+          if (optional.kind === "FINISH") {
+            res.json(witnessFinishedResponse(request, state, workflowNotices));
+            return;
+          }
+          if (optional.kind === "ASIDE") {
+            toGeneralLane(
+              { workflow: workflowId, reason: "ORDERED_WORKFLOW_ALREADY_COMPLETE", reset: { kind: "ordered", workflowId } },
+              LANE_NOTICES.witnessQuestionsReady
+            );
+            break orderedLane;
+          }
+        }
         if (state.status === "COMPLETE") {
           toGeneralLane(
             { workflow: workflowId, reason: "ORDERED_WORKFLOW_ALREADY_COMPLETE", reset: { kind: "ordered", workflowId } },
@@ -13288,6 +13464,18 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           throw error;
         }
+        // The witness procedure starts from the evidence analysis of the case (SKILL.md, ŹRÓDŁO 1 "bieżąca
+        // sesja"): its assessment was asked for a second time (probe 2026-12-22).
+        const evidenceAssessment =
+          workflowId === "WITNESS_QUESTIONING_V1" && WITNESS_STEPS_WITH_EVIDENCE.has(permit.checkpoint)
+            ? await options.caseAccessService
+                .withCaseDataKey(actor, orderedCaseId, "WRITE", (caseDataKey) =>
+                  options.orderedCaseWorkflowStore!.getOrderedCaseWorkflowState({ caseId: orderedCaseId, workflowId: "EVIDENCE_ANALYSIS_V1", caseDataKey, keyVersion: caseView.keyVersion })
+                )
+                .then((evidence) => evidence?.findings?.["AD-KROK3-WYKONANIE"]?.text ?? null)
+                .catch(() => null)
+            : null;
+        const approval = permit.checkpoint === "CHECKPOINT-W2" ? witnessApproval(parseSkillSelectionEnvelope(request.query).query) : null;
         request
           .orderedCaseWorkflowContext = {
             workflowId,
@@ -13295,7 +13483,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               permit.checkpoint,
             revision:
               permit.revision,
-            ...(state.findings ? { findings: state.findings } : {})
+            ...(approval ? { approved: approval } : {}),
+            ...(state.findings ? { findings: state.findings } : {}),
+            ...(evidenceAssessment ? { carried: [{ title: "ocena dowodów (AD-KROK3-WYKONANIE)", text: evidenceAssessment }] } : {})
           };
         orderedCaseContext = {
           caseId:
@@ -13458,6 +13648,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                           );
                       }
 
+                      if (inventory.complete && inventory.fileCount !== null) pleadingEvidenceFiles = inventory.fileCount;
                       const applicability =
                         applyDeterministicProcessApplicability(
                           current,
@@ -13508,6 +13699,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       mode:
                         permit.mode,
                       register: processCheckpointRegister(current),
+                      ...pleadingFacts(permit.checkpoint),
                       ...(await pleadingDraftContext(actor, processContext!.caseId, caseView.keyVersion, permit.checkpoint)),
                       ...(ahead.length ? { ahead } : {})
                     }
@@ -13585,8 +13777,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   result:
                     nodeResult,
                   commit,
-                  waitingForUser: nodeResult.waitingForUser === true,
-                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "").notApplicable : null
+                  waitingForUser: nodeResult.waitingForUser === true && !(pleadingAnswered === permit.checkpoint && asksForStepApproval(permit.mode, permit.checkpoint, nodeResult.answer ?? "", pleadingFacts(permit.checkpoint))),
+                  notApplicable: commit ? evaluateCheckpointOutput(permit.checkpoint, nodeResult.answer ?? "", pleadingFacts(permit.checkpoint)).notApplicable : null
                 };
               },
             persist:
@@ -13770,6 +13962,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           caseId:
             processContext.caseId,
           ...(pleadingDraftWritten ? { draftWritten: pleadingDraftWritten } : {}),
+          ...(auto.state.pendingCheckpoint === "CP-PD" && pleadingEvidenceFiles !== undefined ? { awaitsDecision: pleadingEvidenceFiles >= BATCH_PLAN_DECISION_FILES } : {}),
           mode:
             auto.state.mode,
           revision:
@@ -13951,7 +14144,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           orderedCaseContext.state;
-        const verdict = workflowStepVerdict(result, orderedCaseContext.permit.workflowId, citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
+        // The theses' step may ask for it already: then its approval opens the summary, not the theses again.
+        // CHECKPOINT-W2 asks for the approval of the theses by itself: complete, it waits as done (awaitsDecision);
+        // left open, the approval ran the summary once more (CLI test 2026-12-22). Approved before this turn, it closes also
+        // when the model asks again: its questions are answered on the way to the questions, the summary is not written anew.
+        const asksApproval =
+          result.waitingForUser === true &&
+          ["W2-THESES-AND-MODEL", "CHECKPOINT-W2"].includes(orderedCaseContext.permit.checkpoint) &&
+          (request.orderedCaseWorkflowContext?.approved !== undefined || orderedCheckpointGaps(orderedCaseContext.permit.workflowId, orderedCaseContext.permit.checkpoint, result.answer ?? "").length === 0);
+        const verdict = workflowStepVerdict(asksApproval ? { ...result, waitingForUser: false } : result, orderedCaseContext.permit.workflowId, citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
         const stepName = WORKFLOW_NAMES[orderedCaseContext.permit.workflowId as WorkflowLaneId];
         if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, orderedCaseContext.permit.checkpoint));
         if (citationsUnsaved === null && verdict.close) {
@@ -14026,16 +14227,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
                   try {
                     // The step's answer is kept for the later steps (task 03.4).
+                    const notApplicable = orderedStepNotApplicable(orderedCaseContext!.permit.checkpoint, result.answer ?? "", current.findings);
                     const next = withOrderedFinding(
-                      completeOrderedCaseExecution(
-                        current,
-                        orderedCaseContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      ),
+                      notApplicable
+                        ? markOrderedCaseCheckpointNotApplicable(current, orderedCaseContext!.permit, notApplicable, [auditArtifact.auditRef])
+                        : completeOrderedCaseExecution(current, orderedCaseContext!.permit, [auditArtifact.auditRef]),
                       orderedCaseContext!.permit.checkpoint,
                       typeof result.answer === "string" ? result.answer : ""
                     );
@@ -14085,7 +14281,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
         }
 
+        const remaining = witnessStepsRemaining(state);
+        const witnessOffer = remaining.length > 0 && !userTurns(parseSkillSelectionEnvelope(request.query).query).some((turn) => requestedWitnessSteps(turn).some((step) => remaining.includes(step)));
+        const notOrdered = state.history.filter((event) => event.outcome === "NA").map((event) => event.checkpoint);
         result.orderedCaseWorkflow = {
+          // SKILL.md, CHECKPOINT-W2: "system CZEKA", the questions come after the user's remarks.
+          // W4-W6 only when ordered: the offer after the questions (and after each of them) waits for the user.
+          ...((orderedCaseContext.permit.checkpoint === "CHECKPOINT-W2" && nextOrderedCaseCheckpoint(state) === "W3-QUESTIONS" && (asksApproval || request.orderedCaseWorkflowContext?.approved !== "ALL")) || (asksApproval && orderedCaseContext.permit.checkpoint === "W2-THESES-AND-MODEL") || witnessOffer ? { awaitsDecision: true } : {}),
+          ...(notOrdered.length ? { notApplicable: notOrdered } : {}),
           workflowId:
             state.workflowId,
           caseId:
@@ -14357,16 +14560,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     });
 
                   try {
-                    const next =
-                      completeChronologyExecution(
-                        current,
-                        chronologyContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      );
+                    const next = withChronologyFinding(
+                      completeChronologyExecution(current, chronologyContext!.permit, [auditArtifact.auditRef]),
+                      chronologyContext!.permit.checkpoint,
+                      result.answer ?? ""
+                    );
                     return await options
                       .chronologyWorkflowStore!
                       .saveChronologyState({
@@ -14447,7 +14645,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         let state =
           courtContext.state;
-        const verdict = workflowStepVerdict(result, "COURT_ANALYSIS_V1", citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
+        // The last step is a question by itself ("Czy wygenerować dokument procesowy?"): asked, it is done. Left
+        // open, the analysis never ended and "Kontynuuj" offered the pleading again (CLI test 2026-12-22).
+        const offered = courtContext.permit.checkpoint === "PROCESS_PLEADING_OFFER_PRESENTED" && result.waitingForUser === true;
+        const verdict = workflowStepVerdict(offered ? { ...result, waitingForUser: false } : result, "COURT_ANALYSIS_V1", citationsUnsaved === null && (markedDraftTurn(result) || (result.finalization === "PASS" && result.audit.result === "PASS" && result.workflow?.result === "PASS")) && contractStepBlocks(result, markedDraftTurn(result)).length === 0);
         const stepName = WORKFLOW_NAMES.COURT_ANALYSIS_V1;
         if (citationsUnsaved === null && !verdict.close && verdict.openReason) workflowNotices.push(STEP_NOTICES.citationsBlocked(stepName, courtContext.permit.checkpoint));
         if (citationsUnsaved === null && verdict.close) {
@@ -14515,16 +14716,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     });
 
                   try {
-                    const next =
-                      completeCourtAnalysisExecution(
-                        current,
-                        courtContext!
-                          .permit,
-                        [
-                          auditArtifact
-                            .auditRef
-                        ]
-                      );
+                    const next = withCourtFinding(
+                      completeCourtAnalysisExecution(current, courtContext!.permit, [auditArtifact.auditRef]),
+                      courtContext!.permit.checkpoint,
+                      result.answer ?? ""
+                    );
                     return await options
                       .courtAnalysisWorkflowStore!
                       .saveCourtAnalysisState({
@@ -14567,7 +14763,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
         }
 
+        // "GATE: RAPORT KOŃCOWY ZATWIERDZONY: NIE": no block (the step closes as a draft), but the report is not
+        // started behind the user's back; the gate's list of gaps goes with it.
+        const gateRefused = courtContext.permit.checkpoint === "FINAL_GATE_APPROVED" && state.stage === "FINAL_REPORT" && finalGateRefused(result.answer ?? "");
+        if (gateRefused) workflowNotices.push(STEP_NOTICES.gateRefused);
         result.courtWorkflow = {
+          ...(gateRefused ? { awaitsDecision: true } : {}),
           caseId:
             courtContext.caseId,
           revision:
@@ -14609,8 +14810,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           result.workflow?.id ===
             "PROCESS_PLEADING_V1" &&
           processStepDone(result.workflow, processContext.permit.checkpoint) &&
-          // A checkpoint that asked the user stays open until the reply.
-          result.waitingForUser !== true
+          // A checkpoint that asked the user stays open until the reply, except for the approval of its result.
+          (result.waitingForUser !== true ||
+            asksForStepApproval(processContext.state.mode, processContext.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext.permit.checkpoint)))
         ) try {
           state =
             await options
@@ -14644,7 +14846,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       current,
                       processContext!
                         .permit,
-                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "").notApplicable
+                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext!.permit.checkpoint)).notApplicable
                     );
                   return await options
                     .processWorkflowStore!
@@ -14714,6 +14916,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           caseId:
             processContext.caseId,
           ...(pleadingDraftWritten ? { draftWritten: pleadingDraftWritten } : {}),
+          ...(state.pendingCheckpoint === "CP-PD" && pleadingEvidenceFiles !== undefined ? { awaitsDecision: pleadingEvidenceFiles >= BATCH_PLAN_DECISION_FILES } : {}),
           mode: state.mode,
           revision: state.revision,
           stage: state.stage,
@@ -14788,7 +14991,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       const remarksSent = pleadingRemarks as { checkpoint: string; remarks: string } | null;
       const remarksKept =
         remarksSent && runningLane === "PROCESS_PLEADING_V1" && result.status === "DRAFT_PRESENTABLE"
-          ? `polecenie poprawki w „${WORKFLOW_NAMES.PROCESS_PLEADING_V1}” do etapu ${remarksSent.checkpoint}: ${remarksSent.remarks}`.slice(0, 300)
+          ? `polecenie poprawki w „${WORKFLOW_NAMES.PROCESS_PLEADING_V1}” do etapu ${remarksSent.checkpoint}: ${remarksSent.remarks}`.slice(0, MAX_WORK_LABEL)
           : "";
       const workChanged =
         Boolean(correction) ||
@@ -14814,7 +15017,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             const current = await options.caseMemoryStore!.getCaseMemory(key);
             await options.caseMemoryStore!.saveCaseMemory({
               ...key,
-              ...(timelineToKeep ? { chronology: timelineToKeep } : {}),
+              ...(timelineToKeep && !keepsEarlierTimeline(current.chronology, timelineToKeep) ? { chronology: timelineToKeep } : {}),
               ...(overviewToKeep ? { overview: overviewToKeep } : {}),
               ...(matricesToKeep.length ? { analysisMatrices: matricesToKeep } : {}),
               ...(workChanged

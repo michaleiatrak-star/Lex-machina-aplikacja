@@ -291,6 +291,8 @@ function normalize(value: string): string {
     .replace(/&amp;/giu, "&")
     .normalize("NFKC")
     .toLocaleLowerCase("pl")
+    // The register writes "ustawy - Prawo", the act's own text "ustawy – Prawo".
+    .replace(/[‐‑–—]/gu, "-")
     .replace(/[.,;:()[\]{}§]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -330,7 +332,10 @@ function titleMatches(
 
   const expected = normalize(expectedTitle ?? "");
   if (expected.length < 4) return false;
-  return normalize(body).includes(expected);
+  const text = normalize(body);
+  if (text.includes(expected)) return true;
+  // The promulgated PDF spaces its heading out ("US T AW A z dnia …").
+  return kind === "journal" && text.replace(/\s/gu, "").includes(expected.replace(/\s/gu, ""));
 }
 
 function journalAddressMatches(claim: string, url: URL): boolean {
@@ -763,6 +768,10 @@ export class OfficialLegalSourceVerifier {
         0,
         MAX_SOURCE_CHARS
       );
+      // ELI answers an act published only as PDF with an empty page (200, 0 bytes): Dz.U. 2026 poz. 1466.
+      if (request.kind === "journal" && !body.trim() && host === "api.sejm.gov.pl" && url.pathname.endsWith("/text.html") && this.supportsPdf()) {
+        return this.verify({ ...request, url: `${url.origin}${url.pathname.replace(/text\.html$/u, "text.pdf")}` });
+      }
       if (request.kind === "statute" && body.includes("gloss-link")) {
         const split = htmlFootnotes(body);
         body = split.html;

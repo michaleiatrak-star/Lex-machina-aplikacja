@@ -135,6 +135,12 @@ export function worseVerdict(verdicts: ReviewVerdict[]): ReviewVerdict {
   return verdicts.reduce<ReviewVerdict>((worst, verdict) => (SEVERITY[verdict] > SEVERITY[worst] ? verdict : worst), "PEER-OK");
 }
 
+/** The overall verdict of the last review round; undefined when no review ran. */
+export function lastReviewVerdict(events: ReadonlyArray<Pick<IndependentReviewAuditEvent, "round" | "verdict">>): ReviewVerdict | undefined {
+  const round = Math.max(0, ...events.map((event) => event.round));
+  return round ? worseVerdict(events.filter((event) => event.round === round).map((event) => event.verdict)) : undefined;
+}
+
 const SCHEMA: NormalizedToolSchema = {
   type: "function",
   function: {
@@ -179,7 +185,7 @@ export type IndependentReviewDeps = {
   researchTools?: ReadonlyArray<ReviewerToolset>;
 };
 
-function localAccess(documents: NonNullable<IndependentReviewDeps["localDocuments"]>): Pick<CaseFileAccess, "listDocuments" | "readChunks"> | null {
+export function localAccess(documents: NonNullable<IndependentReviewDeps["localDocuments"]>): Pick<CaseFileAccess, "listDocuments" | "readChunks"> | null {
   if (!documents.length) return null;
   return {
     listDocuments: async () => documents.map((document) => ({ documentId: document.documentId, totalPages: Math.max(1, ...document.chunks.map((chunk) => chunk.pageEnd)), chunks: document.chunks.length })),
@@ -292,7 +298,8 @@ export class IndependentReviewToolRuntime {
     let nonBlind = false;
     const isolationReasons = new Set<string>();
     const research = reviewerTools(this.deps.researchTools ?? []);
-    for (const role of REVIEW_ROLES) {
+    const events: Partial<Record<ReviewRole, IndependentReviewAuditEvent>> = {};
+    const reviewAs = async (role: ReviewRole): Promise<void> => {
       const message = [
         `Data przeglądu: ${reviewDate}.`,
         "# PISMO DO RECENZJI",
@@ -336,7 +343,7 @@ export class IndependentReviewToolRuntime {
         });
         const verdict = parseVerdict(response.fullText);
         verdicts.push(verdict);
-        this.events.push({ round, role, isolation: isolation.status, reasons: isolation.reasons, verdict, documents: sources.documents, sourceChars: sources.chars, ...(toolCalls.length ? { toolCalls: [...toolCalls] } : {}) });
+        events[role] = { round, role, isolation: isolation.status, reasons: isolation.reasons, verdict, documents: sources.documents, sourceChars: sources.chars, ...(toolCalls.length ? { toolCalls: [...toolCalls] } : {}) };
         reviews[role] = {
           status: "OK",
           isolation: isolation.status,
@@ -348,10 +355,15 @@ export class IndependentReviewToolRuntime {
       } catch (error) {
         const message = error instanceof Error ? error.message.slice(0, 200) : "REVIEW_FAILED";
         verdicts.push("UNKNOWN");
-        this.events.push({ round, role, isolation: isolation.status, reasons: isolation.reasons, verdict: "UNKNOWN", documents: sources.documents, sourceChars: sources.chars, error: message });
+        events[role] = { round, role, isolation: isolation.status, reasons: isolation.reasons, verdict: "UNKNOWN", documents: sources.documents, sourceChars: sources.chars, error: message };
         reviews[role] = { status: "FAILED", isolation: isolation.status, error: message };
       }
-    }
+    };
+    // The roles do not know of each other: side by side they take the time of the slowest one (over six
+    // minutes one after another in a live audit, 2026-12-22). A local model serves one at a time.
+    if (this.deps.model.startsWith("local/")) for (const role of REVIEW_ROLES) await reviewAs(role);
+    else await Promise.all(REVIEW_ROLES.map(reviewAs));
+    for (const role of REVIEW_ROLES) if (events[role]) this.events.push(events[role]);
     const failed = REVIEW_ROLES.filter((role) => reviews[role]?.status === "FAILED");
     return reply({
       status: failed.length === REVIEW_ROLES.length ? "FAILED" : failed.length ? "PARTIAL" : "OK",
@@ -361,7 +373,7 @@ export class IndependentReviewToolRuntime {
       verdict: worseVerdict(verdicts),
       documentsSeen: sources.documents,
       cutWorkingPart,
-      reviews,
+      reviews: Object.fromEntries(REVIEW_ROLES.map((role) => [role, reviews[role]])),
       note: [
         nonBlind
           ? "NON_BLIND: co najmniej jeden recenzent dostał treść tej rozmowy (znacznik autora w wejściu). To przegląd wewnętrzny, nie niezależna ocena."

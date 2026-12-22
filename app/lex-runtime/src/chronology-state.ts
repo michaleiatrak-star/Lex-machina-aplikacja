@@ -1,3 +1,5 @@
+import { withoutStepFindings, withStepFinding, type StepFindings } from "./workflow-findings.js";
+
 export const CHRONOLOGY_CHECKPOINTS = [
   "DOCUMENT_INVENTORY_COMPLETE",
   "THREAD_IDENTIFICATION_COMPLETE",
@@ -39,6 +41,8 @@ export type ChronologyState = {
   history: ChronologyEvent[];
   createdAt: string;
   updatedAt: string;
+  // What each closed step established, for the later ones (workflow-findings.ts).
+  findings?: StepFindings;
 };
 
 const CASE_ID = /^case_[a-f0-9]{32}$/;
@@ -373,8 +377,16 @@ export function reopenChronologyFrom(
   if (!state.closedCheckpoints.includes(checkpoint) || !validIso(at)) throw new Error("CHRONOLOGY_REOPEN_INVALID");
   const from = CHRONOLOGY_CHECKPOINTS.indexOf(checkpoint);
   state.closedCheckpoints = state.closedCheckpoints.filter((item) => CHRONOLOGY_CHECKPOINTS.indexOf(item) < from);
+  const findings = withoutStepFindings(state.findings, new Set(CHRONOLOGY_CHECKPOINTS.slice(from)));
+  if (findings) state.findings = findings;
   state.stage = (["INVENTORY", "THREADS", "EXTRACTION", "TEMPORAL_GATE", "CONTRADICTIONS", "REPORT"] as ChronologyStage[]).find((stage) => checkpointForStage(stage) === checkpoint)!;
   state.revision += 1;
   state.updatedAt = at;
   return validateChronologyState(state);
+}
+
+/** The closed step's answer kept for the later steps. */
+export function withChronologyFinding(input: ChronologyState, checkpoint: string, answer: string): ChronologyState {
+  const findings = withStepFinding(input.findings, checkpoint, answer);
+  return findings === input.findings || !findings ? input : { ...input, findings };
 }

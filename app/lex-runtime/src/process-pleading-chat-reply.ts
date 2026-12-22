@@ -1,6 +1,8 @@
+import { assistantAnswers } from "./conversation-turns.js";
 import {
   acceptProcessPleadingStart,
   confirmProcessCheckpoint,
+  nextRequiredProcessCheckpoint,
   PROCESS_PLEADING_CHECKPOINTS,
   reopenProcessPleadingDraft,
   reopenProcessPleadingFrom,
@@ -9,6 +11,8 @@ import {
   type ProcessPleadingCheckpoint,
   type ProcessPleadingState
 } from "./process-pleading-state.js";
+import { languageRemark } from "./pleading-text-edit.js";
+import { writesPleading } from "./process-pleading-draft.js";
 import { NON_BLOCKING_QUESTION } from "./workflow-wait.js";
 
 // Replies typed in the chat that move the pleading pipeline as pisma-procesowe-v3 asks for them
@@ -17,16 +21,22 @@ import { NON_BLOCKING_QUESTION } from "./workflow-wait.js";
 // X") — the step runs again with them. "Daj mi dokument" confirms the step like "ok" but does not
 // skip the rest: ZAKAZ-CP (a message after every checkpoint, even after "rób wszystko
 // automatycznie") and ZAKAZ-12 (.docx only after all checkpoints) stay; the answer says so.
-// "Kontynuuj" / "dalej" are not a confirmation (REGUŁA-KONTYNUACJA).
+// "Kontynuuj" / "dalej" confirm the step too (CP-GATE §3C, AUTOMAT-STANOW REGUŁA-KONTYNUACJA): the
+// application answered them with "napisz tak" and moved nothing.
 export type PleadingChatReply = "ACCEPT" | "FINISH" | "REVISE";
 
 const FINISH =
   /(?<![\p{L}])(?:daj(?:cie)?\s+(?:mi\s+)?(?:gotow\p{L}*\s+)?(?:dokument|plik|pismo|docx)|(?:przygotuj|wygeneruj|zrób|zrob|napisz)\s+(?:od\s+razu|teraz|już|gotow\p{L}*)\s+(?:dokument|plik|pismo|docx|\.docx)|dokończ\p{L}*|do\s+końca|bez\s+(?:zatrzymywania|zatrzymań|przystanków|potwierdz\p{L}*|pytania|pytań)|resztę\s+(?:etapów\s+|kroków\s+)?(?:automatycznie|w\s+jednym|naraz|od\s+razu))(?![\p{L}])/iu;
 const ACCEPT =
-  /^(?:a\)?|ad\s*a|tak|ok|okej|okay|dobrze|zgoda|jasne|akceptuj\p{L}*|zatwierdzam|potwierdzam|zatwierdź|trzymaj\s+to|ok\s+trzymaj\s+to)(?:[\s,.!:;—–-]+(?:tak|ok|akceptuj\p{L}*|zatwierdzam|potwierdzam|wczytaj\s+checklist\p{L}*(?:\s+i\s+rozpocznij)?|rozpocznij|zaczynaj|proszę|trzymaj\s+to))*[\s.!]*$/iu;
+  /^(?:a\)?|ad\s*a|tak|ok|okej|okay|dobrze|zgoda|jasne|akceptuj\p{L}*|zatwierdzam|potwierdzam|zatwierdź|trzymaj\s+to|ok\s+trzymaj\s+to|kontynuuj(?:my)?|dalej|(?:proszę\s+)?(?:zamknij|zamykamy)(?:\s+(?:ten\s+)?(?:krok|etap|punkt))?(?:\s+i\s+(?:rób|idź|idziemy|jedziemy|przejdź|kontynuuj)(?:\s+dalej)?)?)(?:[\s,.!:;—–-]+(?:tak|ok|akceptuj\p{L}*|zatwierdzam|potwierdzam|wczytaj\s+checklist\p{L}*(?:\s+i\s+rozpocznij)?|rozpocznij|zaczynaj|proszę|trzymaj\s+to))*[\s.!]*$/iu;
 // "Tak, przejdź do następnego etapu", "przejdź dalej", "kontynuuj": the step confirmed (live CLI test
 // 2026-12-17: the chat answered such a reply with "napisz „tak”, aby przejść dalej" and moved nothing).
 // A change asked for is checked before (CHANGE, REVISE).
+// The chat's button at a step the user decides (lex-web PLEADING_APPROVE_MESSAGE), and the same said in other
+// words: "Zatwierdzam proponowaną strukturę i założenia robocze." Not read as an approval, it was taken for
+// facts added to the step and the step ran again (simulated case 2026-12-22).
+const APPROVES_PROPOSAL =
+  /^(?:zatwierdzam|akceptuj(?:ę|emy))\s+(?:(?:proponowan|przedstawion|zaproponowan|tę|ten|t)\p{L}*\s+)?(?:struktur|założe|tez|propozycj|strategi|plan|projekt|pism|recenzj|wynik)\p{L}*(?:\s+(?:i\s+)?(?:pisma|partii|robocz\p{L}*|założe\p{L}*|struktur\p{L}*|strategi\p{L}*))*[\s.!,]*(?:(?:i\s+)?(?:kontynuuj|przejdź|idź)(?:\s+(?:dalej|do\s+(?:pisma|następnego\s+(?:etapu|kroku))))?)?[\s.!]*$/iu;
 const MOVE_ON =
   /^(?:(?:tak|ok|okej|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s,.!:;—–-]+(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)|kontynuuj\p{L}*|dalej)|(?:proszę\s+)?(?:przejdź|przechodzimy|przejdźmy|idź|idziemy|możemy\s+(?:przejść|iść)))(?:\s+(?:dalej|do\s+(?:następnego|kolejnego)\s+(?:etapu|kroku)|z\s+(?:pismem|pracą)|pismo|pracę))?[\s.!]*$/iu;
 // A reply that changes the result is not a confirmation ("nie", "popraw", "porzuć ścieżkę D");
@@ -53,11 +63,17 @@ export function bareRefusal(message: string): boolean {
 // reviewer's PEER-STOP the review is not run again for it (live CLI test 2026-12-17: the 330-character
 // option a) went unrecognised and CP-PEER ran again, 878 s).
 const DRAFT_ACCEPTED =
-  /(?<![\p{L}])(?:akceptuj\p{L}*|przyjmuj\p{L}*|zatwierdzam|biorę)\s+(?:(?:to|ten|tę|projekt|pismo|wersj\p{L}*|obecn\p{L}*|bieżąc\p{L}*)\s+){0,3}jako\s+(?:DRAFT|projekt\p{L}*|szkic\p{L}*|wersj\p{L}*\s+robocz\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:akceptuj\p{L}*|przyjmuj\p{L}*|zatwierdzam|biorę)\s+(?:(?:to|ten|tę|projekt|pismo|wersj\p{L}*|obecn\p{L}*|bieżąc\p{L}*|(?:v|nr\s*)?\d{1,3})\s+){0,4}jako\s+(?:DRAFT|projekt\p{L}*|szkic\p{L}*|wersj\p{L}*\s+robocz\p{L}*)(?![\p{L}])/iu;
 const OPTION_A_LIMIT = 2_000;
 
-export function acceptsDraftAsIs(message: string): boolean {
-  const text = message.trim();
+/** The text of the last "a) …" option an answer offered (its frame's box characters left out). */
+function offeredOptionA(answer: string): string {
+  const at = [...answer.matchAll(/^[\s│|>*_-]*a\)\s/gmu)].at(-1);
+  return at ? answer.slice(at.index, at.index + 400).split(/^[\s│|>*_-]*b\)\s/mu)[0]!.replace(/[│|\s]+/gu, " ").trim() : "";
+}
+
+export function acceptsDraftAsIs(message: string, previousAnswer = ""): boolean {
+  const text = /^\s*a\s*[).:]?\s*$/iu.test(message) ? offeredOptionA(previousAnswer) : message.trim();
   return text.length <= OPTION_A_LIMIT && DRAFT_ACCEPTED.test(text) && !/\?\s*$/u.test(text);
 }
 
@@ -73,7 +89,7 @@ export function pleadingChatReply(message: string): PleadingChatReply | null {
   if (REVISE.test(withoutFinish) && !/\?\s*$/u.test(text)) return "REVISE";
   if (CHANGE.test(withoutFinish)) return null;
   if (finish) return "FINISH";
-  return ACCEPT.test(text) || MOVE_ON.test(text) ? "ACCEPT" : null;
+  return ACCEPT.test(text) || MOVE_ON.test(text) || APPROVES_PROPOSAL.test(text) ? "ACCEPT" : null;
 }
 
 // A statement of facts at a pending step ("Pozwany zapłacił 3 000 zł 1 lipca.") supplements the step:
@@ -109,12 +125,16 @@ const REOPEN_REQUEST =
   /(?<![\p{L}])(?:ponów|powtórz|wróć\s+do|otwórz\s+ponownie)\p{L}*\s+(?:etap\s+)?(?:CP-ATAK|atak\p{L}*|ATAK-NA-DRAFT)/iu;
 const REOPEN_PROPOSED =
   /(?:ponowi\p{L}*|powtórz\p{L}*|ponown\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:\[?CP-ATAK|ATAK-NA-DRAFT)|(?:CP-ATAK|ATAK-NA-DRAFT)\]?\s*\(?\s*do\s+ponowienia/iu;
-const ASSISTANT_TURN = "\n\nAsystent: ";
 
 // The previous answer asked the user (a step waiting for facts or a decision): the reply answers it.
 function askedTheUser(previousAnswer: string): boolean {
   const tail = previousAnswer.trim().slice(-600);
   return tail.includes("[CZEKAM NA ODPOWIEDŹ]") || /\?\s*(?:\*\*)?\s*$/u.test(tail);
+}
+
+/** The first open step after the attack on the draft that writes the letter's text. */
+export function nextTextStep(state: ProcessPleadingState): ProcessPleadingCheckpoint | null {
+  return PROCESS_PLEADING_CHECKPOINTS.find((checkpoint) => checkpoint !== "CP-ATAK" && writesPleading(checkpoint) && state.checkpoints[checkpoint] === "OPEN") ?? null;
 }
 
 export function reopensDraft(message: string): boolean {
@@ -123,11 +143,7 @@ export function reopensDraft(message: string): boolean {
 
 /** The assistant's last answer in the web's history ("Asystent: …"), or "". */
 export function lastAssistantTurn(query: string): string {
-  const at = query.lastIndexOf(ASSISTANT_TURN);
-  if (at < 0) return "";
-  const text = query.slice(at + ASSISTANT_TURN.length);
-  const end = text.indexOf(USER_TURN);
-  return end >= 0 ? text.slice(0, end) : text;
+  return assistantAnswers(query).at(-1) ?? "";
 }
 
 /** The state after the reply, and a line for the answer saying what the reply did. */
@@ -160,6 +176,11 @@ export function applyPleadingChatReply(
     return { state, note: `Twoja odpowiedź: ${done.join("; ")}.` };
   }
   if (!reply || state.stage === "FINAL") return { state, note: null };
+  // A language remark opens no closed step: the next step that writes the text gets it.
+  if (reply === "REVISE" && !state.pendingCheckpoint && languageRemark(message)) {
+    const next = nextTextStep(state);
+    if (next && next === nextRequiredProcessCheckpoint(state)) return { state, note: `Twoja odpowiedź: poprawki językowe wprowadzam w etapie ${next}; zamkniętych etapów nie otwieram.`, revision: { checkpoint: next, remarks: message.trim() } };
+  }
   const done: string[] = [];
   // Only an answer to the question the pipeline asked moves it: "INFORMACJA PRZED STARTEM" (a/b)
   // or a step waiting for confirmation. "Przygotuj pismo" at the start is the request itself.

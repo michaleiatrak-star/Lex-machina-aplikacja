@@ -3,12 +3,13 @@
 // (task 03). A step whose SKILL.md names no format has no requirements. As for analiza-sadowa-v6
 // (process-checkpoint-contract.ts courtCheckpointGaps): one completing round, never a block.
 import type { OrderedCaseWorkflowId } from "./ordered-case-workflow-state.js";
+import type { StepFindings } from "./workflow-findings.js";
 
 type Part = [RegExp, string];
 
 const EVIDENCE: Record<string, Part[]> = {
   // KROK 0a: "→ wynik: MODE=A / MODE=B / MODE=C".
-  "AD-KROK0a-MODE": [[/MODE\s*[=:]\s*[ABC]\b/u, "wynik detekcji trybu MODE=A, B albo C"]],
+  "AD-KROK0a-MODE": [[/MODE[\s*=:]*[ABC]\b/u, "wynik detekcji trybu MODE=A, B albo C"]],
   // KROK 0b: SD-VER/SD-READ, mapa pokrycia ze statusem BRAK-DOK dla dowodu, którego brak.
   "AD-KROK0b-SDVER": [[/SD-(?:VER|READ)|mapa\s+pokrycia|BRAK-DOK/iu, "SD-VER: skan kompletności plików (mapa pokrycia, BRAK-DOK)"]],
   // KROK 0c: ST-INIT, rejestr kroków (MOD-STEP-TRACKER).
@@ -69,7 +70,29 @@ const PARTS: Record<OrderedCaseWorkflowId, Record<string, Part[]>> = {
   WITNESS_QUESTIONING_V1: WITNESS
 };
 
+// The conditional blocks of the router (KROK 2): the condition the skill names, and the router's answer to it.
+const CONDITIONAL_BLOCKS: Record<string, { cue: RegExp; met: RegExp }> = {
+  "AD-BLOKG-STRONY": { cue: /\bA2\b|stron|os[oó]b/iu, met: /\bA2\b[^\n?]{0,160}?(?<!\p{L})TAK(?!\p{L})/u },
+  "AD-BLOKJ-LAPSUSY": { cue: /\bA2\b|lapsus/iu, met: /\bA2\b[^\n?]{0,160}?(?<!\p{L})TAK(?!\p{L})/u },
+  "AD-BLOKH-DIS": { cue: /\bD[34]\b|sporn/iu, met: /\bD[34]\b[^\n?]{0,160}?(?<!\p{L})TAK(?!\p{L})/u }
+};
+const NOT_APPLICABLE = /(?<![\p{L}])(?:N\/A|nie\s+dotyczy|pominięt\p{L}*|nie\s+(?:uruchamia|wykonuj)\p{L}*)(?![\p{L}])/iu;
+
+/**
+ * Why a conditional block does not apply, as its message says ("BLOK H — N/A: D3=NIE i D4=NIE"), or null.
+ * Not when the router (KROK 2) answered that the condition is met: then the block is due.
+ */
+export function orderedStepNotApplicable(checkpoint: string, text: string, findings?: StepFindings): string | null {
+  const block = CONDITIONAL_BLOCKS[checkpoint];
+  if (!block || text.length > 4_000) return null;
+  const line = text.split("\n").find((item) => NOT_APPLICABLE.test(item) && block.cue.test(item));
+  if (!line || block.met.test(findings?.["AD-KROK2-ROUTER"]?.text ?? "")) return null;
+  return line.replace(/[#*_`]/gu, "").replace(/\s+/gu, " ").trim().slice(0, 300);
+}
+
 /** The elements the step's skill names that its message lacks (none for a step without a format). */
-export function orderedCheckpointGaps(workflowId: OrderedCaseWorkflowId, checkpoint: string, text: string): string[] {
+export function orderedCheckpointGaps(workflowId: OrderedCaseWorkflowId, checkpoint: string, text: string, findings?: StepFindings): string[] {
+  // A block whose condition is not met has no records to ask for (the completing round made the model invent them).
+  if (orderedStepNotApplicable(checkpoint, text, findings)) return [];
   return (PARTS[workflowId]?.[checkpoint] ?? []).filter(([pattern]) => !pattern.test(text)).map(([, label]) => label);
 }

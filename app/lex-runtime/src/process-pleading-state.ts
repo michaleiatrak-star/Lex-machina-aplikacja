@@ -748,6 +748,22 @@ export function reopenProcessPleadingDraft(
   return validateProcessPleadingState(state);
 }
 
+/** Steps closed as not applicable whose condition is met now open again, with the closed ones after the first. */
+export function reopenNotApplicableProcessCheckpoints(
+  input: ProcessPleadingState,
+  due: readonly ProcessPleadingCheckpoint[],
+  reason: string,
+  at = new Date().toISOString()
+): ProcessPleadingState {
+  const state = validateProcessPleadingState(input);
+  const first = Math.min(...due.map((checkpoint) => PROCESS_PLEADING_CHECKPOINTS.indexOf(checkpoint)));
+  if (!due.length || state.stage === "CG_ACCEPTANCE" || state.stage === "FINAL" || due.some((checkpoint) => state.checkpoints[checkpoint] !== "NA")) {
+    throw new Error("PROCESS_PLEADING_REOPEN_INVALID");
+  }
+  for (const checkpoint of due) state.checkpoints[checkpoint] = "CLOSED";
+  return reopenProcessPleadingFrom(state, PROCESS_PLEADING_CHECKPOINTS[first]!, reason, at);
+}
+
 /**
  * The user's correction of a closed step of the pleading (workflow-revision.ts): it and every later
  * step open again (not-applicable steps stay so), the document goes back to DRAFT (CP-GATE §7.2).

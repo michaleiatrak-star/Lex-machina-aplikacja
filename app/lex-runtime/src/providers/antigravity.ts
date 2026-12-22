@@ -171,8 +171,20 @@ export function agyEnvironment(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export const AGY_AGENT = "lex";
 
-/** The custom agent of a Lex run: its body is the system prompt, no tools of the host. */
-export function agyAgentFile(systemPrompt: string): string {
+// Limits of agy 1.6.1 (measured 2026-12-22 against a local model endpoint): the end of a user message
+// over about 200 000 bytes is dropped, a tool result over 10 000 bytes becomes a preview; the agent
+// file passes whole (1 MB checked).
+export const AGY_MESSAGE_BYTES = 150_000;
+export const AGY_TOOL_RESULT_BYTES = 9_500;
+export const AGY_PART_TOOL = "wynik_czesc";
+
+/**
+ * The custom agent of a Lex run: its body is the system prompt, no tools of the host. agy rewrites
+ * the headings of the body into tags, so the Lex text stands in a code fence, where it stays verbatim.
+ */
+export function agyAgentFile(systemPrompt: string, lexContext = ""): string {
+  const longest = Math.max(0, ...[...lexContext.matchAll(/~{3,}/gu)].map((match) => match[0].length));
+  const fence = "~".repeat(Math.max(16, longest + 1));
   return [
     "---",
     `name: ${AGY_AGENT}`,
@@ -186,6 +198,7 @@ export function agyAgentFile(systemPrompt: string): string {
     "",
     "# System Prompt",
     systemPrompt.trim(),
+    ...(lexContext ? [fence, lexContext, fence] : []),
     ""
   ].join("\n");
 }
@@ -302,6 +315,21 @@ export function agyAnswer(
     throw normalize({ code: run.code === 0 ? 1 : run.code, stdout: "", stderr: (parsed.error ?? run.stderr).trim() });
   }
   throw new Error("ACCOUNT_SESSION_EMPTY_RESPONSE:google");
+}
+
+/** The answer as agy writes it: the text of the step since the last tool call, to `onText`. */
+export function agyLiveLines(onText: (text: string) => void): (line: string) => boolean {
+  let text = "";
+  return (line: string) => {
+    if (!line.includes('"step_update"')) return true;
+    const step = (JSON.parse(line) as { step_update?: { step_type?: unknown; text_delta?: unknown } }).step_update;
+    if (step?.step_type === "tool") text = "";
+    else if (step?.step_type === "agent_response" && typeof step.text_delta === "string") {
+      text += step.text_delta;
+      onText(text);
+    }
+    return true;
+  };
 }
 
 /** `agy models`: two columns, the slug then its label. */

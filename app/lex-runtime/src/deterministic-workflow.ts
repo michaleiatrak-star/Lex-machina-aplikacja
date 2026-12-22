@@ -616,6 +616,8 @@ export function evaluateDeterministicWorkflowOutput(
   context?: {
     processCheckpoint?:
       ProcessPleadingCheckpoint;
+    // The user already replied to this step's stop (CheckpointCaseFacts.answered).
+    processAnswered?: boolean;
     courtCheckpoint?:
       CourtAnalysisCheckpoint;
     chronologyCheckpoint?: string;
@@ -636,7 +638,7 @@ export function evaluateDeterministicWorkflowOutput(
   if (plan.id === "SIMPLE_LETTER_V1" && !plan.documentAstOutput && escalationOffer(text)) {
     return { workflow: plan.id, mode: "ESCALATION_REQUIRED", required: [], observed: [], missing: [], orderValid: true, result: "PASS" };
   }
-  if (context?.checkpointTurn && waitsForUser(text)) {
+  if (context?.checkpointTurn && waitsForUser(text) && !context.processAnswered) {
     return { workflow: plan.id, mode: "WAITING_FOR_USER", required: [], observed: [], missing: [], orderValid: true, result: "PASS" };
   }
   const normalized =
@@ -663,11 +665,11 @@ export function evaluateDeterministicWorkflowOutput(
 
     // The active checkpoint's report contract (process-checkpoint-contract).
     const contract = context?.processCheckpoint
-      ? evaluateCheckpointOutput(context.processCheckpoint, text)
+      ? evaluateCheckpointOutput(context.processCheckpoint, text, { ...(context.processAnswered ? { answered: true } : {}) })
       : null;
     if (!finalCheckpoint) {
       const prematureFinalStatus =
-        /STATUS\s+PISMA\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u
+        /STATUS\s+(?:PISMA|DOKUMENTU)\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u
           .test(normalized);
       const missing = [
         ...(prematureFinalStatus ? ["CP-PEER_REQUIRED_FOR_FINAL_STATUS"] : []),

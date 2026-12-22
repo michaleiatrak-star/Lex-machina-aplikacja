@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { queryWithChronology } from "../src/case-chronology.js";
 import { acceptsDraftAsIs, applyPleadingChatReply, lastAssistantTurn, pleadingChatReply, reopensDraft, pleadingContinuationQuery, PLEADING_CONTINUATION } from "../src/process-pleading-chat-reply.js";
 import { acceptProcessPleadingStart, confirmProcessCheckpoint, createProcessPleadingState, markProcessCheckpointReady, nextRequiredProcessCheckpoint } from "../src/process-pleading-state.js";
 
@@ -6,10 +7,10 @@ const CASE = `case_${"a".repeat(32)}`;
 
 describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skillem)", () => {
   it("rozpoznaje akceptację, „daj mi dokument” i odpowiedzi zmieniające wynik", () => {
-    for (const text of ["a", "a)", "tak", "Tak, akceptuję", "ok", "zatwierdzam", "a — wczytaj checklistę i rozpocznij", "a) Tak, akceptuję — wczytaj checklistę i rozpocznij", "a) Akceptuję pismo jako DRAFT (bez tych kroków)"]) expect(pleadingChatReply(text), text).toBe("ACCEPT");
+    for (const text of ["a", "a)", "tak", "Tak, akceptuję", "ok", "zatwierdzam", "a — wczytaj checklistę i rozpocznij", "a) Tak, akceptuję — wczytaj checklistę i rozpocznij", "a) Akceptuję pismo jako DRAFT (bez tych kroków)", "kontynuuj", "dalej", "zamknij i rób dalej"]) expect(pleadingChatReply(text), text).toBe("ACCEPT");
     for (const text of ["ok trzymaj to i daj mi dokument", "daj mi gotowy plik", "przygotuj od razu pismo", "wygeneruj teraz plik", "dokończ bez zatrzymywania", "resztę etapów automatycznie"]) expect(pleadingChatReply(text), text).toBe("FINISH");
     for (const text of ["popraw ścieżkę B", "porzuć ścieżkę D", "tak, ale dodaj zarzut przedawnienia", "modyfikuj: bez wątku D", "Modyfikuj: porzuć ścieżkę E", "Uwagi: brak zarzutu przedawnienia"]) expect(pleadingChatReply(text), text).toBe("REVISE");
-    for (const text of ["nie", "Jaki jest termin na zażalenie?", "czy dodać zarzut przedawnienia?", "zatrzymaj", "Przygotuj pismo procesowe w tej sprawie.", "kontynuuj", "dalej"]) expect(pleadingChatReply(text), text).toBeNull();
+    for (const text of ["nie", "Jaki jest termin na zażalenie?", "czy dodać zarzut przedawnienia?", "zatrzymaj", "Przygotuj pismo procesowe w tej sprawie.", "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem."]) expect(pleadingChatReply(text), text).toBeNull();
   });
 
   it("długa opcja a) z przycisku to akceptacja, także gdy wymienia, czego użytkownik nie podał", () => {
@@ -19,6 +20,11 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     expect(pleadingChatReply(optionA)).toBe("ACCEPT");
     expect(acceptsDraftAsIs(optionA)).toBe(true);
     for (const text of ["Przyjmuję projekt jako szkic.", "akceptuję to pismo jako wersję roboczą"]) expect(acceptsDraftAsIs(text), text).toBe(true);
+    // The option as a live answer wrote it, and "a" to it (2026-12-22): neither may start the review again.
+    const offered = "Asystent\n│ Decyzja:                          │\n│  a) Akceptuję wersję 7 jako DRAFT  │\n│  b) Uzupełnię dane; wykonaj rundę 2 │\n[CZEKAM NA ODPOWIEDŹ]";
+    for (const text of ["a) Akceptuję wersję 7 jako DRAFT", "a", "a)", "A."]) expect(acceptsDraftAsIs(text, offered), text).toBe(true);
+    expect(acceptsDraftAsIs("b", offered)).toBe(false);
+    expect(acceptsDraftAsIs("a", "a) Uzupełnię dane\nb) Akceptuję pismo jako DRAFT")).toBe(false);
     for (const text of ["Czy mogę zaakceptować pismo jako DRAFT?", "Przygotuj pismo procesowe.", "tak", "b) podam fakty"]) expect(acceptsDraftAsIs(text), text).toBe(false);
   });
 
@@ -154,7 +160,7 @@ describe("deepening and a change of facts at a pending step", () => {
     const state = markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
     const facts = "Pozwany zapłacił 3 000 zł 1 lipca 2025 r.";
     expect(applyPleadingChatReply(state, facts, undefined, "", true).revision).toEqual({ checkpoint: "CP-1a", remarks: facts });
-    for (const text of ["kontynuuj", "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.", "Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?"]) {
+    for (const text of ["Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.", "Jakie przepisy mają zastosowanie do kary umownej w tej sytuacji?"]) {
       expect(applyPleadingChatReply(state, text, undefined, "", true).revision, text).toBeUndefined();
     }
   });
@@ -172,4 +178,12 @@ describe("deepening and a change of facts at a pending step", () => {
     expect(applyPleadingChatReply(state, reply, undefined, "", true).state.checkpoints["CP-1a"]).toBe("CLOSED");
     expect(applyPleadingChatReply(state, "tak, ale najpierw sprawdź kartę 229 w aktach", undefined, frame, true).revision).toBeDefined();
   });
+});
+
+it("poprzednia odpowiedź to odpowiedź asystenta, nie pamięć sprawy dołączona przez aplikację", () => {
+  const query = "Użytkownik: Przygotuj pozew\n\nAsystent: Krok gotowy.\n\nCzy zatwierdzasz?\n[CZEKAM NA ODPOWIEDŹ]\n\nUżytkownik: a";
+  const withMemory = queryWithChronology(query, "[Prace wykonane wcześniej w tej sprawie:]\n- pozew\n\n[Koniec rejestru prac]");
+  expect(withMemory).toContain("Prace wykonane");
+  expect(lastAssistantTurn(withMemory)).toBe(lastAssistantTurn(query));
+  expect(lastAssistantTurn(query)).toBe("Krok gotowy.\n\nCzy zatwierdzasz?\n[CZEKAM NA ODPOWIEDŹ]");
 });

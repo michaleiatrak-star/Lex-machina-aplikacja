@@ -151,7 +151,9 @@ export function analysisMatricesFromAnswer(answer: string | undefined, now = new
       if (!pattern.test(line)) continue;
       // A heading, not a mention in a sentence ("…przed wpisaniem do macierzy fakt-norma…").
       const head = plain(line).replace(/^#+\s*/u, "");
-      if (head.length > 80 || !pattern.test(head.slice(0, 40))) continue;
+      // A marked heading may name the message and the pass first ("## Wiadomość 2 — PRZEJŚCIE II — …: MACIERZ FAKT-NORMA").
+      const marked = /^\s*(?:#{1,6}\s|\*\*)/u.test(line);
+      if (head.length > (marked ? 120 : 80) || !pattern.test(marked ? head : head.slice(0, 40))) continue;
       const matrix = matrixAfter(kind, lines, index + 1, now);
       if (!matrix || !ownColumns(matrix)) continue;
       const next: AnalysisMatrix = { ...matrix, ...(sessionId ? { sessionId } : {}), ...(SUPPLEMENT.test(head) ? { supplement: true as const } : {}) };
@@ -212,4 +214,46 @@ export function mergeAnalysisMatrices(kept: readonly AnalysisMatrix[] | undefine
       return whole;
     })
   ];
+}
+
+const MATRIX_NAMES: Record<AnalysisMatrixKind, string> = { FAKT_NORMA: "MACIERZ FAKT-NORMA", STRATEGICZNA: "MACIERZ STRATEGICZNA" };
+export const ANALYSIS_MATRICES_PROMPT_CHARS = 24_000;
+
+/**
+ * The kept matrices for a later turn: once the conversation is trimmed (or in another thread) the next
+ * passes, the report and the pleading had no trace of them. One still in the conversation is left out;
+ * the rows go whole up to the budget and the rest is named, never cut inside a row.
+ */
+export function analysisMatricesBlock(matrices: readonly AnalysisMatrix[] | undefined, conversation: string, maxChars = ANALYSIS_MATRICES_PROMPT_CHARS): string | null {
+  const said = conversation.replace(/\*\*|__/gu, "").replace(/\s+/gu, " ");
+  // The longest cells of the first rows: in the conversation when the answer with the matrix still is.
+  const present = (matrix: AnalysisMatrix) => {
+    const marks = matrix.rows.slice(0, 5).concat(matrix.rows.slice(-1)).map((row) => [...row].sort((a, b) => b.length - a.length)[0] ?? "").filter((cell) => cell.length >= 12);
+    return marks.length > 0 && marks.every((cell) => said.includes(cell));
+  };
+  const kept = (matrices ?? []).filter((matrix) => matrix.rows.length && !present(matrix));
+  if (!kept.length) return null;
+  const share = Math.floor(maxChars / kept.length);
+  const cell = (value: string) => value.replace(/\|/gu, "/");
+  return kept
+    .map((matrix) => {
+      const lines = [
+        `[${MATRIX_NAMES[matrix.kind]} zapisana w aktach sprawy ${matrix.at.slice(0, 10)} (wynik analizy sądowej). Korzystaj z niej w dalszych krokach, raporcie i piśmie, nie buduj jej od nowa; późniejsze polecenia i korekty użytkownika mają pierwszeństwo. To mapa, nie dowód: fakt sprawdź w dokumencie, a przepis w ELI, zanim go powołasz:]`,
+        `| ${matrix.columns.map(cell).join(" | ")} |`,
+        `|${matrix.columns.map(() => "---").join("|")}|`
+      ];
+      const notes = matrix.notes.map((note) => `${note.label}: ${note.text}`);
+      let used = lines.join("\n").length + notes.join("\n").length;
+      let shown = 0;
+      for (const row of matrix.rows) {
+        const line = `| ${row.map(cell).join(" | ")} |`;
+        if (used + line.length > share) break;
+        used += line.length + 1;
+        lines.push(line);
+        shown += 1;
+      }
+      if (shown < matrix.rows.length) lines.push(`[pokazano ${shown} z ${matrix.rows.length} wierszy; całość w karcie akt sprawy]`);
+      return [...lines, ...notes, "[Koniec macierzy]"].join("\n");
+    })
+    .join("\n\n");
 }

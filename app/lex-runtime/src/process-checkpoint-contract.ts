@@ -1,3 +1,5 @@
+import { waitsForUser } from "./workflow-wait.js";
+import { BATCHING_FILES } from "./process-pleading-applicability.js";
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
 import type { ProcessPleadingCheckpoint } from "./process-pleading-state.js";
@@ -130,7 +132,9 @@ export function carriedCheckpointResources(registry: LexSkillRegistry, checkpoin
       let condition = "";
       for (let at = index + 1; at < lines.length && at < index + 80; at += 1) {
         const line = lines[at]!;
-        if (new RegExp(`^\\s*\\[${owner}\\]\\s*→`, "u").test(line)) break;
+        // "⛔ STOP [CP-1b] → …", "[CP-1d] INFORMACYJNY → …" end the block too: unmatched, CP-1b took the modules
+        // of the next stages (92k characters in place of 14k, 2026-12-22).
+        if (new RegExp(`^\\s*(?:⛔\\s*STOP\\s*)?\\[${owner}\\](?:\\s+INFORMACYJNY[^→]*)?\\s*→`, "u").test(line)) break;
         const extension = /ROZSZERZENIE[^\n]*\((gdy[^)]*)\)/u.exec(line);
         if (extension) condition = extension[1]!;
         const view = /view\s+((?:shared|pisma-procesowe-v3)\/[\w./-]+\.md)/u.exec(line);
@@ -211,7 +215,8 @@ const REQUIREMENTS: Partial<Record<ProcessPleadingCheckpoint, string[]>> = {
 export function checkpointPrompt(
   checkpoint: ProcessPleadingCheckpoint,
   resources: ReturnType<typeof loadCheckpointResources>,
-  register?: CheckpointRegisterEntry[]
+  register?: CheckpointRegisterEntry[],
+  answered = false
 ): string {
   return [
     `# CHECKPOINT ${checkpoint} — KONTRAKT (CP-REJESTR, shared/CP-GATE.md; AUTOMAT-STANOW)`,
@@ -223,6 +228,9 @@ export function checkpointPrompt(
     // C09-026 (live 2026-11-01): CP-1a refused to close for facts not given, and every "kontynuuj"
     // repeated the same questions at the cost of a whole model turn.
     "- Brak faktu lub danych (strona, data doręczenia, kwota, stanowisko klienta) = BRAK-FAKT: przyjmij to, co wynika z akt (np. powód z „z powództwa …”, pozwany z „przeciwko …”), oznacz założenie, zadaj pytania jednym blokiem „Pytania do klienta” i zamknij checkpoint jako ZAMKNIĘTY Z BRAKAMI. Brak danych nie blokuje kroku; „kontynuuj” bez odpowiedzi oznacza: idź dalej na założeniach, nie powtarzaj pytań.",
+    ...(answered
+      ? [`- Użytkownik odpowiedział już na zatrzymanie ${checkpoint} i chce iść dalej: nie zadawaj tych pytań ponownie i nie zatrzymuj kroku. Uwzględnij odpowiedź, a to, czego nadal brakuje, wypisz jako założenia i braki (⬛ w piśmie), pismo zostaje projektem.${checkpoint === "CP-PRE-W2" ? " Zaktualizuj raport PRE-W2 i wydaj GATE-WARN z listą nierozstrzygniętych rozbieżności; żadnej nie oznaczaj jako potwierdzonej." : ""}`]
+      : []),
     ...(CONDITIONAL_CHECKPOINTS.has(checkpoint)
       ? [`- ${checkpoint} jest warunkowy: gdy warunek techniczny nie zachodzi, napisz wprost „[${checkpoint}] N/A — <powód>” (N/A wyłącznie per warunek techniczny, ZAKAZ-14).`]
       : [`- ${checkpoint} jest obowiązkowy: N/A niedozwolone.`]),
@@ -252,8 +260,11 @@ const NOT_APPLICABLE = /\bN\/A\b|nie\s+dotyczy|nie\s+ma\s+zastosowania|nieaktywn
 // A finding inside the report ("dowód nr 3 nie dotyczy przesłanki", "anomalia nie zachodzi") is not.
 const STATUS_NOT_APPLICABLE =
   /^[\s\]\)*:—–-]{0,8}(?:status\s*[:=]?\s*)?(?:⏭️?\s*)?(?:N\/A\b|nie\s+dotyczy(?![\p{L}])\s*(?:$|[(—–:-])|nie\s+ma\s+zastosowania|nieaktywn\p{L}*|nie\s+zachodzi(?![\p{L}])\s*(?:$|[(—–:-]))/iu;
-const DRAFT_STATUS = /STATUS\s+PISMA\s*[:=]?\s*⚠️?\s*DRAFT/iu;
-const FINAL_STATUS = /STATUS\s+PISMA\s*[:=]?\s*(?:✅\s*)?(?:FINAL|GOTOWE)/iu;
+// The skill writes both names (SKILL.md "STATUS PISMA", AUTOMAT-STANOW and CP-GATE "STATUS DOKUMENTU"), on
+// one line or as a heading with the status below. Read as absent, it kept a finished CP-PEER open for good
+// (live run 2026-12-22).
+const DRAFT_STATUS = /STATUS\s+(?:PISMA|DOKUMENTU)[\s*_:=|]*(?:⚠️?[\s*_]*)?DRAFT/iu;
+const FINAL_STATUS = /STATUS\s+(?:PISMA|DOKUMENTU)(?:[ \t*_:=|]*(?:✅[ \t*_]*)?(?:FINAL|GOTOWE)|[\s*_:=|]*✅[\s*_]*(?:FINAL|GOTOWE))/iu;
 
 export type CheckpointOutputReport = {
   result: "PASS" | "BLOCKED";
@@ -274,7 +285,36 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
   return records >= 2 || (records >= 1 && /(?<!\p{L})(?:zezna\p{L}*|świad\p{L}*)/iu.test(request));
 }
 
-export type CheckpointCaseFacts = { witnessTestimony?: boolean };
+export type CheckpointCaseFacts = {
+  witnessTestimony?: boolean;
+  evidenceFiles?: number;
+  // The user has accepted ("tak", "kontynuuj") after this very step stopped for them: it asks no second time.
+  answered?: boolean;
+};
+
+/**
+ * The previous answer is this step's and it stopped for the user (a question, GATE-STOP). The reply runs the step
+ * once more with it; a step that stopped again on every "tak" never let the pleading go on (X P 19/26, 2026-12-22:
+ * CP-PRE-W2 twelve times).
+ */
+export function stepStoppedForUser(checkpoint: ProcessPleadingCheckpoint, previousAnswer: string): boolean {
+  // A bare question names no step at all; an answer that names only other steps is not this one's.
+  if (!previousAnswer.includes(checkpoint) && /\bCP-[A-Z0-9]/u.test(previousAnswer)) return false;
+  return waitsForUser(previousAnswer) || (checkpoint === "CP-PRE-W2" && gateStopped(previousAnswer));
+}
+
+// "GATE-OK", also with another dash, a space or a colon: a status not recognised kept the step open for good.
+const GATE_STATUS = /GATE[\s:‐-―_-]{1,3}(OK|WARN|STOP)(?![\p{L}\d])/gu;
+
+/** The gate's verdict is STOP: the only status named, or the one of its result line ("WYNIK PRE-W2: ⛔ GATE-STOP"). */
+export function gateStopped(text: string): boolean {
+  const statuses = (value: string) => new Set([...value.matchAll(GATE_STATUS)].map((match) => match[1]));
+  const only = (found: Set<string | undefined>) => found.size === 1 && found.has("STOP");
+  const verdict = text.split("\n").filter((line) => /WYNIK/iu.test(line)).map(statuses).filter((found) => found.size === 1).at(-1);
+  return verdict ? only(verdict) : only(statuses(text));
+}
+
+const FILES_NEEDED: Partial<Record<ProcessPleadingCheckpoint, number>> = { "CP-1c-skan": 1, "CP-PD": BATCHING_FILES, "CP-1c-macierz": 2, "CP-1d": 1 };
 
 const W3_PLACEHOLDER = /(?:—|–|-|→)\s*WERYFIKACJA\s+W3\s*\]/u;
 
@@ -294,17 +334,21 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   // The report: the checkpoint by its id, or a "CHECKPOINT <name>" header (AUTOMAT-STANOW format).
   if (!lines.length) missing.push(`RAPORT_${checkpoint}`);
   const naLine = lines.find((line) => {
-    if (!NOT_APPLICABLE.test(line)) return false;
-    if (/\bN\/A\b/u.test(line)) return true;
+    // A list of steps ("ZAMKNIĘTE: CP-1a, CP-1c-skan N/A, …") says nothing of this one's own work.
+    if (!NOT_APPLICABLE.test(line) || /^\W*(?:zamknięte|otwarte|closed|open)\s*(?:CP\s*)?:/iu.test(line)) return false;
     const at = mention.exec(line);
-    const after = at ? line.slice(at.index + at[0].length) : line.replace(/^.*?CHECKPOINT[^:—–-]*/iu, "");
-    return STATUS_NOT_APPLICABLE.test(after);
+    // Its own status: what stands after its code, up to the next step's code.
+    const after = (at ? line.slice(at.index + at[0].length) : line.replace(/^.*?CHECKPOINT[^:—–-]*/iu, "")).split(/(?<![\w-])CP-[\w-]+/u, 1)[0]!;
+    return STATUS_NOT_APPLICABLE.test(after) || /^[^.;]{0,60}?\bN\/A\b/u.test(after);
   });
-  const notApplicable = naLine && CONDITIONAL_CHECKPOINTS.has(checkpoint) ? naLine.replace(/\s+/g, " ").trim().slice(0, 300) : null;
+  // The step's condition is a number of files the case has (ZAKAZ-14: N/A only by the technical condition).
+  const due = facts.evidenceFiles !== undefined && facts.evidenceFiles >= (FILES_NEEDED[checkpoint] ?? Number.POSITIVE_INFINITY);
+  const notApplicable = naLine && !due && CONDITIONAL_CHECKPOINTS.has(checkpoint) ? naLine.replace(/\s+/g, " ").trim().slice(0, 300) : null;
   if (naLine && !CONDITIONAL_CHECKPOINTS.has(checkpoint)) missing.push(`${checkpoint}_NA_NIEDOZWOLONE`);
+  if (naLine && due) missing.push(`${checkpoint}_NA_WARUNEK_SPELNIONY (w sprawie są pliki dowodowe: ${facts.evidenceFiles}; wykonaj krok)`);
   if (checkpoint === "CP-PRE-W2") {
-    if (!/GATE-(?:OK|WARN|STOP)/u.test(text)) missing.push("PRE-W2_STATUS_BRAMKI");
-    else if (/GATE-STOP/u.test(text) && !/GATE-(?:OK|WARN)/u.test(text)) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
+    if (text.search(GATE_STATUS) < 0) missing.push("PRE-W2_STATUS_BRAMKI");
+    else if (gateStopped(text) && !facts.answered) missing.push("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");
   }
   if (checkpoint === "CP-ATAK") {
     if (!/RAPORT\s+D\b/u.test(text)) missing.push("RAPORT_D_W2.4");
@@ -319,7 +363,8 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   if (checkpoint === "CP-QUALITY" && W3_PLACEHOLDER.test(text)) missing.push("W3_ZASLEPKI_WERYFIKACJI");
   if (checkpoint === "CP-PEER") {
     const register = text.slice(Math.max(0, text.toLocaleUpperCase("pl").lastIndexOf("REJESTR KROKÓW")));
-    const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register);
+    // "POMINIĘTY: 0", "OCZEKUJE: brak" count none.
+    const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register.replace(/(?:⚠️\s*|○\s*)?(?:POMINIĘT\p{L}*|OCZEKUJ\p{L}*)\s*[:=—–-]\s*(?:0(?!\d)|brak(?!\p{L}))/giu, ""));
     if (open && (FINAL_STATUS.test(text) || !DRAFT_STATUS.test(text))) missing.push("ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH");
     if (open && !/INFORMACJA\s+WARUNKOWA/iu.test(text)) missing.push("ST-FINAL_INFORMACJA_WARUNKOWA");
   }
@@ -327,7 +372,7 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
 }
 
 // Missing elements fixed by changing what the answer has (a point edit), not by adding a section.
-const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|^W2_IZOLACJA_|^W3_ZASLEPKI_WERYFIKACJI$|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
+const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|_NA_WARUNEK_SPELNIONY|^W2_IZOLACJA_|^W3_ZASLEPKI_WERYFIKACJI$|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
 // Only the user can give it: no completing round asks the model for it.
 const USER_ONLY = /^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u;
 
@@ -384,19 +429,32 @@ export function checkpointBlockedNotice(checkpoint: ProcessPleadingCheckpoint, m
     ...(items.length
       ? ["Brakuje:", ...items.map((item) => `- ${item}`)]
       : ["Odpowiedź nie przeszła kontroli struktury etapu."]),
-    "Co dalej: napisz „Kontynuuj”, a ten sam etap zostanie wykonany ponownie. Jeśli brak wynika z braku informacji, dopisz je w odpowiedzi."
+    missing.length > 0 && missing.every((item) => USER_ONLY.test(item))
+      ? "Co dalej: podaj prawidłowe dane w odpowiedzi albo napisz „tak”, aby pójść dalej z tą rozbieżnością jako nierozstrzygniętą (pismo pozostanie projektem)."
+      : "Co dalej: napisz „Kontynuuj”, a ten sam etap zostanie wykonany ponownie. Jeśli brak wynika z braku informacji, dopisz je w odpowiedzi."
   ].join("\n");
 }
 
 /** What keeps the step open, read from its answer (the contract and a premature final status). */
 export function blockedStepMissing(checkpoint: ProcessPleadingCheckpoint, text: string): string[] {
   const premature =
-    checkpoint !== "CP-PEER" && /STATUS\s+PISMA\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u.test(text);
+    checkpoint !== "CP-PEER" && /STATUS\s+(?:PISMA|DOKUMENTU)\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u.test(text);
   return [...(premature ? ["CP-PEER_REQUIRED_FOR_FINAL_STATUS"] : []), ...evaluateCheckpointOutput(checkpoint, text).missing];
 }
 
 // W3 verifies the citations (CP-QUALITY: W3.1 ELI, W3.2 orzeczenia; then the audit and peer review).
 const VERIFYING_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set(["CP-QUALITY", "CP-AUDYT", "CP-PEER"]);
+
+/** The steps whose STOP is the user's approval of what the step proposes (CP-GATE §3C). */
+const DECISION_CHECKPOINTS: ReadonlySet<ProcessPleadingCheckpoint> = new Set<ProcessPleadingCheckpoint>(["CP-1b", "CP-PD", "CP-PEER"]);
+
+/**
+ * The answer asks for that approval and the step itself is complete: it waits as done. Left open, the user's
+ * approval ran the same step again (CLI test 2026-12-22: CP-1b twice, no approval button after the first).
+ */
+export function asksForStepApproval(mode: string, checkpoint: ProcessPleadingCheckpoint, answer: string, facts: CheckpointCaseFacts = {}): boolean {
+  return (facts.answered === true || (mode === "CHECKPOINT" && DECISION_CHECKPOINTS.has(checkpoint))) && evaluateCheckpointOutput(checkpoint, answer, facts).missing.length === 0;
+}
 
 /**
  * The step's work stands: the workflow passed, or before W3 it stopped only on citations marked
@@ -511,4 +569,12 @@ const COURT_CHECKPOINT_PARTS: Record<string, Array<[RegExp, string]>> = {
 
 export function courtCheckpointGaps(checkpoint: string, text: string): string[] {
   return (COURT_CHECKPOINT_PARTS[checkpoint] ?? []).filter(([pattern]) => !pattern.test(text)).map(([, label]) => label);
+}
+
+/** The court analysis's gate before the final report closed with NIE (not the template "TAK / NIE"). */
+export function finalGateRefused(text: string): boolean {
+  return text.split("\n").some((line) => {
+    if (!/GATE|BRAMK|ZATWIERDZON/iu.test(line) || /TAK\s*\/\s*NIE/u.test(line)) return false;
+    return /ZATWIERDZON\p{L}*[\s*:=—–-]*(?:❌\s*)?NIE(?!\p{L})|(?:GATE|BRAMK\p{L}*)[^\n]{0,60}[:=—–-][\s*]*(?:❌\s*)?NIE(?!\p{L})/iu.test(line);
+  });
 }

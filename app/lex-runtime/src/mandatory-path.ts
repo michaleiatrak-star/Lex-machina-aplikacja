@@ -751,7 +751,7 @@ export function mandatoryPathInstructions(model: MandatoryPathModel, profile: Pa
   if (profile === "PELNY") {
     const gates = model.full.filter((item) => item.block && item.block !== "ST");
     lines.push(
-      "Sprawa prawnicza typowa: wykonaj bramki obowiązkowe routera i pokaż je w odpowiedzi jako widoczne bloki z krokami:",
+      "Sprawa prawnicza typowa: wykonaj bramki obowiązkowe routera i pokaż je w odpowiedzi jako widoczne bloki z krokami. Wypisz każdy wymieniony krok, także gdy nie ma zastosowania („REM-3: nie dotyczy, bo …”):",
       ...gates.map(
         (item) =>
           `- ${item.block}${item.steps.length ? `: ${item.steps.join(", ")}` : ""} (${basename(item.resource)})` +
@@ -783,17 +783,22 @@ export function mandatoryPathPrompt(report: MandatoryPathReport, at: string): st
 }
 
 /** PEŁNY: gate blocks of the router's mandatory modules missing from the answer, with their missing steps. */
-export function missingGateBlocks(model: MandatoryPathModel, profile: PathProfile, answer: string): Array<{ block: string; resource: string; steps: string[] }> {
+export function missingGateBlocks(model: MandatoryPathModel, profile: PathProfile, answer: string): Array<{ block: string; resource: string; steps: string[]; partial?: true }> {
   if (profile !== "PELNY") return [];
-  const missing: Array<{ block: string; resource: string; steps: string[] }> = [];
+  const missing: Array<{ block: string; resource: string; steps: string[]; partial?: true }> = [];
   for (const item of model.full) {
     if (!item.block || item.block === "ST" || item.whenDocuments) continue;
     if (item.block === "WYJ-GATE" && !ARTICLE.test(answer)) continue;
     const visible = new RegExp(item.block.replace("-", "[- ]?"), "i").test(answer);
     const absent = item.steps.filter((step) => !new RegExp(`\\b${step}\\b`).test(answer));
-    if (!visible || absent.length) missing.push({ block: item.block, resource: item.resource, steps: visible ? absent : item.steps });
+    if (!visible || absent.length) missing.push({ block: item.block, resource: item.resource, steps: visible ? absent : item.steps, ...(visible ? { partial: true as const } : {}) });
   }
   return missing;
+}
+
+/** What is missing, for the reader: a block that is there without one step is not a missing block (live test 2026-12-22). */
+export function missingGateLabel(item: { block: string; steps: string[]; partial?: true }): string {
+  return item.partial ? `${item.block} (krok ${item.steps.join(", ")})` : item.block;
 }
 
 /** The correcting request for one more model round (the gates the router requires, shown visibly). */

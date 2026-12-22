@@ -64,3 +64,32 @@ export function documentCoverage(reads: readonly Read[]): DocumentCoverage[] {
     };
   });
 }
+
+const READ_VERB = /(?<![\p{L}])(?:prze|do|od)?czyta(?:j|ć|jcie)(?![\p{L}])|(?<![\p{L}])(?:dokończ|nieprzeczytan)\p{L}*/iu;
+const PAGE_LIST = /(?<![\p{L}])(?:stron\p{L}*|str\.|s\.)\s*(\d{1,4}(?:\s*[-–—]\s*\d{1,4})?(?:\s*(?:,|i|oraz)\s*(?:s\.\s*)?\d{1,4}(?:\s*[-–—]\s*\d{1,4})?)*)/iu;
+
+/** The pages a message asks to read ("przeczytaj s. 12–20 i 25", the chat's "Dokończ analizę dokumentu …"). */
+export function requestedPages(message: string): PageRange[] {
+  if (!READ_VERB.test(message)) return [];
+  const list = PAGE_LIST.exec(message)?.[1];
+  if (!list) return [];
+  return mergeRanges([...list.matchAll(/(\d{1,4})(?:\s*[-–—]\s*(\d{1,4}))?/gu)].map((match) => [Number(match[1]), Number(match[2] ?? match[1])] as PageRange));
+}
+
+/**
+ * The pages the context takes first, by document: those the message names (of the document it names, else
+ * of every document having them), else the ones an analysis under way has not read (the work register).
+ */
+export function pagesToReadFirst(
+  message: string,
+  documents: ReadonlyArray<{ documentId: string; title?: string; totalPages?: number }>,
+  unread: ReadonlyMap<string, readonly PageRange[]> = new Map()
+): Map<string, PageRange[]> {
+  const pages = requestedPages(message);
+  if (pages.length) {
+    const named = documents.filter((document) => document.title && message.includes(document.title));
+    const having = (named.length ? named : documents).filter((document) => !document.totalPages || document.totalPages >= pages[0]![0]);
+    return new Map(having.map((document) => [document.documentId, pages]));
+  }
+  return new Map([...unread].filter(([documentId]) => documents.some((document) => document.documentId === documentId)).map(([documentId, ranges]) => [documentId, mergeRanges(ranges)]));
+}

@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Canvia la signatura",
  "Dodaj podpis": "Afegeix una signatura",
  "Wybierz podpis graficzny": "Tria una imatge de signatura",
- "Usuń podpis": "Elimina la signatura"
+ "Usuń podpis": "Elimina la signatura",
+ "Kroki pracy: {workflow}, wykonane {done}": "Passos de la feina: {workflow}, {done} fets",
+ "Kroki pracy": "Passos de la feina",
+ "Wykonaj ponownie: {step}": "Torna a executar: {step}",
+ "Wykonaj ponownie": "Torna a executar",
+ "Wykonaj: {step}": "Executa: {step}",
+ "Wykonaj": "Executa",
+ "następny": "següent",
+ "czeka na decyzję": "pendent de decisió",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Tornar a executar un pas també reobre els passos que s’hi basen.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "les tesis i el model d’interrogatori estan a punt. Escriviu observacions o «Kontynuuj» i es prepararan les preguntes.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "el control previ a l’informe final ha detectat mancances. Completeu-les o escriviu «Kontynuuj» i l’informe es farà com a esborrany.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "les preguntes estan a punt. A petició també prepararé: {steps}. Escriviu què necessiteu o «Wystarczy».",
+ "na życzenie": "a petició",
+ "Przygotuj": "Prepara",
+ "Przygotuj: {step}": "Prepara: {step}"
 }

@@ -1,3 +1,5 @@
+import { stepFindingsPrompt, withoutStepFindings, withStepFinding } from "./workflow-findings.js";
+
 export type OrderedCaseWorkflowId =
   | "EVIDENCE_ANALYSIS_V1"
   | "WITNESS_QUESTIONING_V1";
@@ -93,33 +95,19 @@ export type OrderedCaseWorkflowState = {
   findings?: Record<string, { text: string; at: string }>;
 };
 
-const FINDING_MAX = 12_000;
-const FINDINGS_MAX = 16;
-
-/** The closed step's answer kept for the later steps (the disclaimer dropped, bounded). */
+/** The closed step's answer kept for the later steps (workflow-findings.ts). */
 export function withOrderedFinding(input: OrderedCaseWorkflowState, checkpoint: string, answer: string, at = new Date().toISOString()): OrderedCaseWorkflowState {
-  const text = answer.replace(/\n-{3,}\n⚖️[\s\S]*$/u, "").replace(/\n{3,}/gu, "\n\n").trim().slice(0, FINDING_MAX);
-  if (!text || input.findings?.[checkpoint]?.text === text) return input;
-  const entries = Object.entries({ ...(input.findings ?? {}), [checkpoint]: { text, at } }).slice(-FINDINGS_MAX);
-  return { ...input, findings: Object.fromEntries(entries) };
+  const findings = withStepFinding(input.findings, checkpoint, answer, at);
+  return findings === input.findings || !findings ? input : { ...input, findings };
 }
 
 /** The earlier steps' findings for the step now running, in the workflow's order, within the budget. */
-export function orderedFindingsPrompt(state: Pick<OrderedCaseWorkflowState, "workflowId" | "findings">, current: string, budget: number): string | null {
-  const order = ORDERED_CASE_WORKFLOW_SEQUENCES[state.workflowId] as readonly string[];
-  const before = order.slice(0, Math.max(0, order.indexOf(current))).filter((checkpoint) => state.findings?.[checkpoint]);
-  if (!before.length) return null;
-  const total = before.reduce((sum, checkpoint) => sum + state.findings![checkpoint]!.text.length + 40, 0);
-  const share = total <= budget ? Number.POSITIVE_INFINITY : Math.max(800, Math.floor(budget / before.length));
-  return [
-    "# USTALENIA Z ZAMKNIĘTYCH KROKÓW TEJ SPRAWY (zapisane przez aplikację)",
-    "Wyniki wcześniejszych kroków tej procedury: opieraj na nich ten krok; nie ustalaj ich od nowa i nie pomijaj; rozbieżność z dokumentami wskaż wprost.",
-    ...before.map((checkpoint) => {
-      const text = state.findings![checkpoint]!.text;
-      return `## ${checkpoint}\n${text.length > share ? `${text.slice(0, share)}\n[… skrócono: ${text.length - share} znaków]` : text}`;
-    })
-  ].join("\n\n");
+export function orderedFindingsPrompt(state: Pick<OrderedCaseWorkflowState, "workflowId" | "findings">, current: string, budget: number, carried: ReadonlyArray<{ title: string; text: string }> = []): string | null {
+  return stepFindingsPrompt(ORDERED_CASE_WORKFLOW_SEQUENCES[state.workflowId], state.findings, current, budget, carried);
 }
+
+/** The witness steps that build on the assessment of the evidence (ŹRÓDŁO 1 of przesluchanie-swiadkow-v2-min90). */
+export const WITNESS_STEPS_WITH_EVIDENCE: ReadonlySet<string> = new Set(["KROK-0-KONTEKST", "W2-THESES-AND-MODEL", "W3-QUESTIONS"]);
 
 export type OrderedCaseExecutionPermit = {
   workflowId:
@@ -627,7 +615,7 @@ export function reopenOrderedCaseFrom(
   const from = state.closedCheckpoints.indexOf(checkpoint);
   if (from < 0 || !validIso(at)) throw new Error("ORDERED_WORKFLOW_REOPEN_INVALID");
   const reopened = new Set(state.closedCheckpoints.slice(from));
-  const findings = state.findings ? Object.fromEntries(Object.entries(state.findings).filter(([key]) => !reopened.has(key))) : undefined;
+  const findings = withoutStepFindings(state.findings, reopened);
   return validateOrderedCaseWorkflowState({
     ...state,
     status: "ACTIVE",

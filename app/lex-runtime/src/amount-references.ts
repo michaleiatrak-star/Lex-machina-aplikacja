@@ -33,7 +33,7 @@ function keyOf(text: string): string {
 // "Zwracam się o…") and a time counted from this letter, which no statute does (live C12-018:
 // the letter to the landlord was not exported, "7 dni" unverified).
 const OWN_DEMAND =
-  /(?<![\p{L}])(?:proszę\s+o|prosimy\s+o|oczekuję|oczekujemy|zwracam\s+się\s+(?:z\s+prośbą\s+)?o|od\s+(?:dnia\s+)?(?:otrzymania|doręczenia)\s+(?:niniejszego\s+|tego\s+)?(?:pisma|wezwania)|wzywam\p{L}*|wzywamy|wyznaczam\p{L}*|żądam\p{L}*|domagam\s+się|domagamy\s+się|proponuj\p{L}*|oferuj\p{L}*|zobowiązuję\s+się|wnosz\p{L}*\s+o\s+(?:zasądzenie|zapłatę|nakazanie|orzeczenie\s+nakazem)|wnosimy\s+o\s+(?:zasądzenie|zapłatę)|wnosi\s+o\s+(?:zasądzenie|zapłatę)|domaga\s+się|żąda\s+(?:zapłaty|zasądzenia|kwoty))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:proszę\s+o|prosimy\s+o|oczekuję|oczekujemy|zwracam\s+się\s+(?:z\s+prośbą\s+)?o|od\s+(?:dnia\s+)?(?:otrzymania|doręczenia)\s+(?:niniejszego\s+|tego\s+)?(?:pisma|wezwania)|wzywam\p{L}*|wzywamy|wyznaczam\p{L}*|żądam\p{L}*|domagam\s+się|domagamy\s+się|proponuj\p{L}*|proponowan\p{L}*\s*:|oferuj\p{L}*|zobowiązuję\s+się|wnosz\p{L}*\s+o\s+(?:zasądzenie|zapłatę|nakazanie|orzeczenie\s+nakazem)|wnosimy\s+o\s+(?:zasądzenie|zapłatę)|wnosi\s+o\s+(?:zasądzenie|zapłatę)|domaga\s+się|żąda\s+(?:zapłaty|zasądzenia|kwoty))(?![\p{L}])/iu;
 
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
@@ -119,6 +119,7 @@ const DATE = /(?<!\d)(?:(\d{1,2})[./-](\d{1,2})[./-](\d{4})|(\d{4})-(\d{2})-(\d{
 // Periods a statute commonly sets: a span between the case's dates equal to one of them is not
 // taken as a fact (it may be the statutory term the answer names).
 const STATUTORY_PERIOD_DAYS = new Set([3, 7, 14, 21, 30, 60, 90, 120, 180, 365]);
+const STATUTORY_PERIOD_MONTHS = new Set([6, 12, 18, 24, 36]);
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const MONTHS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paździer", "listopad", "grud"];
@@ -145,6 +146,28 @@ export function daysBetweenOnLine(lineText: string): string[] {
     // Both ends counted too: 1 July to 26 September is 88 days of delay.
     if (between > 0) for (const count of [between, between + 1]) keys.add(`${count}D`);
   }));
+  // "sierpień 2026 (bez dnia) | do 31 dni": the length of the month the line names (CLI test 2026-12-22).
+  if (/(?<![\p{L}])(?:stycz|mar(?:zec|ca|cu)|maj|lip|sierp|paźdz|grud)\p{L}*\s+\d{4}/iu.test(lineText)) keys.add("31D");
+  return [...keys];
+}
+
+/**
+ * One sum of the line as a percentage of another ("500 zł dziennie od 40 000 zł to 1,25% dziennie, ok. 456%
+ * rocznie"): the line's own arithmetic. Only sums written on the same line; a rate read nowhere stays marked.
+ */
+export function ratioKeysOnLine(lineText: string): string[] {
+  AMOUNT.lastIndex = 0;
+  const sums = [...new Set([...lineText.matchAll(AMOUNT)].map((match) => keyOf(match[0])).filter((key) => key.endsWith("Z")).map((key) => Number(key.slice(0, -1).replace(",", "."))))].filter((value) => value > 0).slice(0, 6);
+  const keys = new Set<string>();
+  for (const part of sums) for (const whole of sums) {
+    if (part >= whole) continue;
+    const share = (part / whole) * 100;
+    for (const value of /dzie[nń]/iu.test(lineText) ? [share, share * 365] : [share]) {
+      const exact = Math.round(value * 100) / 100;
+      keys.add(`${String(exact).replace(".", ",")}P`);
+      if (value >= 10) keys.add(`${Math.round(value)}P`);
+    }
+  }
   return [...keys];
 }
 
@@ -168,10 +191,25 @@ const ADJECTIVE_UNIT: Record<string, string> = { dniow: "D", tygodniow: "W", mie
 const MULTIPLES: Record<string, number> = { dwu: 2, trzy: 3, cztero: 4, pięcio: 5, sześcio: 6, siedmio: 7, ośmio: 8, dziewięcio: 9, dziesięcio: 10, dwunasto: 12, piętnasto: 15, dwudziesto: 20, trzydziesto: 30 };
 const MULTIPLE = new RegExp(`(?<![\\p{L}])(${Object.keys(MULTIPLES).join("|")})krotn\\p{L}*`, "giu");
 
+// A sum said as in speech, the way parties write it in messages ("oddałem ci już 15 tysięcy", "20 tys.",
+// "1,5 mln", "piętnaście tysięcy"): the answer writes "15 000 zł" and the value was marked as an unread
+// provision, on every path of the simulated case (CLI test 2026-12-22).
+const WORDED_THOUSANDS: Record<string, number> = { dwa: 2, trzy: 3, cztery: 4, pięć: 5, sześć: 6, siedem: 7, osiem: 8, dziewięć: 9, dziesięć: 10, jedenaście: 11, dwanaście: 12, trzynaście: 13, czternaście: 14, piętnaście: 15, szesnaście: 16, siedemnaście: 17, osiemnaście: 18, dziewiętnaście: 19, dwadzieścia: 20, trzydzieści: 30, czterdzieści: 40, pięćdziesiąt: 50, sześćdziesiąt: 60, siedemdziesiąt: 70, osiemdziesiąt: 80, dziewięćdziesiąt: 90, sto: 100, dwieście: 200, trzysta: 300 };
+const TENS = "dwadzieścia|trzydzieści|czterdzieści|pięćdziesiąt|sześćdziesiąt|siedemdziesiąt|osiemdziesiąt|dziewięćdziesiąt";
+const ROUND_SUM = new RegExp(`(?<![\\p{L}\\d,.])(?:(\\d{1,4}(?:[,.]\\d{1,3})?)|(?:(${TENS})\\s+)?(${Object.keys(WORDED_THOUSANDS).join("|")}))\\s*(tysi[ąę]c\\p{L}*|tys|mln|milion\\p{L}*)(?![\\p{L}])(?!\\.?\\s*(?:osób|sztuk|szt|km|egz|stron|m2|m²|mieszk))`, "giu");
+
+function roundSums(sentence: string): number[] {
+  return [...sentence.matchAll(ROUND_SUM)].map((match) => {
+    const count = match[1] ? Number(match[1].replace(",", ".")) : (match[2] ? WORDED_THOUSANDS[match[2].toLocaleLowerCase("pl")]! : 0) + WORDED_THOUSANDS[match[3]!.toLocaleLowerCase("pl")]!;
+    return Math.round(count * (/^t/iu.test(match[4]!) ? 1_000 : 1_000_000));
+  }).filter((value) => value > 0);
+}
+
 export function amountKeysIn(text: string, today: Date = new Date()): string[] {
   const keys = new Set<string>();
   for (const sentence of text.split(/(?<=[.?!])\s+|\n+/u)) {
     if (/\?\s*$/u.test(sentence) && NORMATIVE_CONTEXT.test(sentence)) continue;
+    for (const value of roundSums(sentence)) keys.add(`${value}Z`);
     AMOUNT.lastIndex = 0;
     for (const match of sentence.matchAll(AMOUNT)) keys.add(keyOf(match[0]));
     for (const match of sentence.matchAll(ADJECTIVE_PERIOD)) keys.add(`${match[1]}${ADJECTIVE_UNIT[match[2]!.toLocaleLowerCase("pl")]}`);
@@ -194,6 +232,10 @@ export function amountKeysIn(text: string, today: Date = new Date()): string[] {
     for (let j = i + 1; j < dates.length; j += 1) {
       const days = Math.round(Math.abs(dates[i]! - dates[j]!) / DAY_MS);
       if (days > 0 && !STATUTORY_PERIOD_DAYS.has(days)) keys.add(`${days}D`);
+      // Whole months between them ("9 miesięcy 10 dni do dziś").
+      const [from, to] = [new Date(Math.min(dates[i]!, dates[j]!)), new Date(Math.max(dates[i]!, dates[j]!))];
+      const months = (to.getUTCFullYear() - from.getUTCFullYear()) * 12 + to.getUTCMonth() - from.getUTCMonth() - (to.getUTCDate() < from.getUTCDate() ? 1 : 0);
+      if (months > 3 && !STATUTORY_PERIOD_MONTHS.has(months)) keys.add(`${months}M`);
     }
   }
   return [...keys];

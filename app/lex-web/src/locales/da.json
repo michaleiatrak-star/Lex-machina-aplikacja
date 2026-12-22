@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Skift underskrift",
  "Dodaj podpis": "Tilføj underskrift",
  "Wybierz podpis graficzny": "Vælg billede af underskrift",
- "Usuń podpis": "Fjern underskrift"
+ "Usuń podpis": "Fjern underskrift",
+ "Kroki pracy: {workflow}, wykonane {done}": "Arbejdstrin: {workflow}, {done} udført",
+ "Kroki pracy": "Arbejdstrin",
+ "Wykonaj ponownie: {step}": "Udfør igen: {step}",
+ "Wykonaj ponownie": "Udfør igen",
+ "Wykonaj: {step}": "Udfør: {step}",
+ "Wykonaj": "Udfør",
+ "następny": "næste",
+ "czeka na decyzję": "afventer beslutning",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Når et trin udføres igen, genåbnes også de trin, der bygger på det.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "teserne og afhøringsmodellen er klar. Skriv bemærkninger eller „Kontynuuj”, så udarbejdes spørgsmålene.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "kontrollen før slutrapporten fandt mangler. Udfyld dem, eller skriv „Kontynuuj”, så laves rapporten som arbejdsudkast.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "spørgsmålene er klar. Efter ønske forbereder jeg også: {steps}. Skriv, hvad du har brug for, eller „Wystarczy”.",
+ "na życzenie": "efter ønske",
+ "Przygotuj": "Forbered",
+ "Przygotuj: {step}": "Forbered: {step}"
 }

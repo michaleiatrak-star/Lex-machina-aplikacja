@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Handtekening wijzigen",
  "Dodaj podpis": "Handtekening toevoegen",
  "Wybierz podpis graficzny": "Afbeelding van handtekening kiezen",
- "Usuń podpis": "Handtekening verwijderen"
+ "Usuń podpis": "Handtekening verwijderen",
+ "Kroki pracy: {workflow}, wykonane {done}": "Werkstappen: {workflow}, {done} uitgevoerd",
+ "Kroki pracy": "Werkstappen",
+ "Wykonaj ponownie: {step}": "Opnieuw uitvoeren: {step}",
+ "Wykonaj ponownie": "Opnieuw uitvoeren",
+ "Wykonaj: {step}": "Uitvoeren: {step}",
+ "Wykonaj": "Uitvoeren",
+ "następny": "volgende",
+ "czeka na decyzję": "wacht op beslissing",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Als u een stap opnieuw uitvoert, worden ook de stappen die erop steunen heropend.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "de stellingen en het verhoormodel zijn klaar. Schrijf opmerkingen of ‘Kontynuuj’, dan worden de vragen opgesteld.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "de controle vóór het eindrapport vond hiaten. Vul ze aan of schrijf ‘Kontynuuj’, dan wordt het rapport een werkversie.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "de vragen zijn klaar. Op verzoek bereid ik ook voor: {steps}. Schrijf wat u nodig hebt, of ‘Wystarczy’.",
+ "na życzenie": "op verzoek",
+ "Przygotuj": "Voorbereiden",
+ "Przygotuj: {step}": "Voorbereiden: {step}"
 }

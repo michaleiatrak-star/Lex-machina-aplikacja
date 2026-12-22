@@ -113,6 +113,25 @@ function claimWindow(paragraphs: string[], index: number): string {
   return parts.join("\n");
 }
 
+/**
+ * The parts of the answer headed by the provision itself ("**art. 238 KK**" with its elements and penalty below).
+ * Judged by the first mention alone, a one-line summary was said to omit an element the answer states two
+ * paragraphs further (live test 2026-12-22).
+ */
+function provisionSections(paragraphs: string[], claim: string, seen: string): string[] {
+  const sections: string[] = [];
+  paragraphs.forEach((paragraph, index) => {
+    if (sections.length >= 2 || seen.includes(paragraph)) return;
+    const heading = paragraph.trimStart().split("\n")[0]!;
+    const head = comparableClaim(heading.replace(/(?:✅|⚠️?)?\s*\[[^\]]*\]/gu, " ").replace(/^[#>*\s\d.)-]*|\*/gu, ""));
+    if (head !== claim && !head.startsWith(`${claim} `)) return;
+    if ((head.match(/(?<!\p{L})art\s+\d/gu) ?? []).length !== 1) return;
+    // A heading alone: its text is the next paragraph.
+    sections.push((paragraph.includes("\n") ? paragraph : [paragraph, paragraphs[index + 1] ?? ""].join("\n")).slice(0, 2_500));
+  });
+  return sections;
+}
+
 const assertedSentences = (window: string): string =>
   window
     .split(/(?<=[.!?])\s+|\n+/u)
@@ -261,7 +280,8 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
       const key = `statute:${claim}`;
       if (!wording || cited.has(key)) continue;
       const index = paragraphs.findIndex((paragraph) => paragraph.includes(reference.lineText.trim().slice(0, 40)));
-      cited.set(key, { signature: reference.claim, kind: "statute", claim: index >= 0 ? claimWindow(paragraphs, index) : reference.lineText, text: wording });
+      const first = index >= 0 ? claimWindow(paragraphs, index) : reference.lineText;
+      cited.set(key, { signature: reference.claim, kind: "statute", claim: [first, ...provisionSections(paragraphs, claim, first)].join("\n\n"), text: wording });
     }
   }
   return [...cited.values()];

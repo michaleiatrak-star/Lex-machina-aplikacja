@@ -56,4 +56,18 @@ describe("automatic next step of a checkpoint workflow", () => {
     expect(autoAdvanceDecision(view("CP-1b", { "CP-1a": "CLOSED", "CP-1b": "PENDING_CONFIRMATION" }), 1, 1)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
     expect(autoAdvanceDecision(view(null, { "CP-1a": "CLOSED", "CP-1b": "OPEN" }), 1, 1)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
   });
+
+  it("plan partii dowodów: poniżej 30 plików idzie dalej sam, od 30 czeka na zgodę", () => {
+    const plan = (awaitsDecision: boolean) =>
+      ({ status: "DRAFT_PRESENTABLE", answer: "Plan partii.", processWorkflow: { caseId: "c", mode: "CHECKPOINT", revision: 4, stage: "W1", documentStatus: "DRAFT", pendingCheckpoint: "CP-PD", awaitsDecision, checkpoints: { "CP-1a": "CLOSED", "CP-PD": "PENDING_CONFIRMATION", "CP-W1": "OPEN" } } }) as unknown as SessionExecutionResponse;
+    expect(autoAdvanceDecision(plan(false), 0, 0).advance).toBe(true);
+    expect(autoAdvanceDecision(plan(true), 0, 0)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
+  });
+
+  it("świadkowie: po pytaniach czeka na zamówienie, nie robi próby i segregatora sam", () => {
+    const witness = { status: "DRAFT_PRESENTABLE", answer: "Pytania.", orderedCaseWorkflow: { workflowId: "WITNESS_QUESTIONING_V1", closedCheckpoints: ["W3-QUESTIONS"], nextCheckpoint: "W4-REHEARSAL", awaitsDecision: true } } as unknown as SessionExecutionResponse;
+    const decision = autoAdvanceDecision(witness, 0, 0);
+    expect(decision).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
+    expect(autoAdvanceNote(witness, decision)).toContain("Na życzenie przygotuję też");
+  });
 });

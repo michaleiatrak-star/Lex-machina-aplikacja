@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Alterar assinatura",
  "Dodaj podpis": "Adicionar assinatura",
  "Wybierz podpis graficzny": "Escolher imagem de assinatura",
- "Usuń podpis": "Remover assinatura"
+ "Usuń podpis": "Remover assinatura",
+ "Kroki pracy: {workflow}, wykonane {done}": "Etapas do trabalho: {workflow}, {done} concluídas",
+ "Kroki pracy": "Etapas do trabalho",
+ "Wykonaj ponownie: {step}": "Executar novamente: {step}",
+ "Wykonaj ponownie": "Executar novamente",
+ "Wykonaj: {step}": "Executar: {step}",
+ "Wykonaj": "Executar",
+ "następny": "seguinte",
+ "czeka na decyzję": "aguarda decisão",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Executar novamente uma etapa reabre também as etapas que dela dependem.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "as teses e o modelo de inquirição estão prontos. Escreva as suas observações ou «Kontynuuj» e serão preparadas as perguntas.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "o controlo antes do relatório final detetou lacunas. Preencha-as ou escreva «Kontynuuj» e o relatório será feito como versão de trabalho.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "as perguntas estão prontas. A pedido, prepararei também: {steps}. Escreva o que precisa ou «Wystarczy».",
+ "na życzenie": "a pedido",
+ "Przygotuj": "Preparar",
+ "Przygotuj: {step}": "Preparar: {step}"
 }

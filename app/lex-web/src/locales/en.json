@@ -4096,5 +4096,20 @@
  "Wtrącenie czeka na koniec bieżącego kroku: pójdzie z następnym krokiem jako jego osobny element, a sprawa zapamięta je dla dalszych kroków.": "The interjection waits for the current step to finish: it goes with the next step as a separate element of it, and the case keeps it for the later steps.",
  "Wtrąć przed następnym krokiem": "Interject before the next step",
  "Wtrącenie czeka…": "Interjection waiting…",
- "z wtrąceniem użytkownika": "with the user's interjection"
+ "z wtrąceniem użytkownika": "with the user's interjection",
+ "Kroki pracy: {workflow}, wykonane {done}": "Work steps: {workflow}, {done} done",
+ "Kroki pracy": "Work steps",
+ "Wykonaj ponownie: {step}": "Run again: {step}",
+ "Wykonaj ponownie": "Run again",
+ "Wykonaj: {step}": "Run: {step}",
+ "Wykonaj": "Run",
+ "następny": "next",
+ "czeka na decyzję": "awaiting a decision",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Running a step again also reopens the steps that rely on it.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "the theses and the examination model are ready. Write your remarks or “Kontynuuj”, and the questions will be prepared.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "the check before the final report found gaps. Fill them in or write “Kontynuuj”, and the report will be made as a working draft.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "the questions are ready. On request I will also prepare: {steps}. Write what you need, or “Wystarczy”.",
+ "na życzenie": "on request",
+ "Przygotuj": "Prepare",
+ "Przygotuj: {step}": "Prepare: {step}"
 }

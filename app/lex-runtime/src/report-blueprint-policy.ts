@@ -219,7 +219,19 @@ export function validateClientReportBlueprint(
 
   const evaluation =
     objectRecord(root.ocena);
-  if (!evaluation) {
+  // Two situations have no prediction (raport-klienta-v1, KROK 1A): the matter is lost and only its effects are
+  // limited, or nothing new happened. A percentage or a schedule of stages is an error in the first one.
+  const damageControl = mode === "ograniczenie_szkod";
+  if (damageControl) {
+    for (const field of ["wynik_korzystny_proc", "wariant_alternatywny_proc", "przedzial_ufnosci"]) {
+      if (evaluation && hasMeaningfulField(evaluation, field)) errors.push(`CLIENT_REPORT_DAMAGE_CONTROL_PREDICTION_FORBIDDEN:${field}`);
+    }
+    if (hasMeaningfulField(root, "harmonogram")) errors.push("CLIENT_REPORT_DAMAGE_CONTROL_SCHEDULE_FORBIDDEN");
+  }
+  const noPrediction = damageControl || (mode === "brak_nowosci" && !["wynik_korzystny_proc", "wariant_alternatywny_proc"].some((field) => evaluation && hasMeaningfulField(evaluation, field)));
+  if (noPrediction) {
+    if (root.ocena !== undefined && root.ocena !== null && (!evaluation || !nullOrString(evaluation.opis) || !nullOrString(evaluation.podstawa))) errors.push("CLIENT_REPORT_EVALUATION_INVALID");
+  } else if (!evaluation) {
     errors.push(
       "CLIENT_REPORT_EVALUATION_INVALID"
     );

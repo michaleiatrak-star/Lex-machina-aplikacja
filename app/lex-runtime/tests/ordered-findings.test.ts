@@ -20,6 +20,6 @@ describe("findings of the evidence and witness steps (task 03.4)", () => {
     // The first step has nothing before it; a local model's budget shortens each finding.
     expect(orderedFindingsPrompt(state, first!, 40_000)).toBeNull();
     const long = withOrderedFinding(state, second!, "x".repeat(5_000));
-    expect(orderedFindingsPrompt(long, third!, 1_000)).toContain("[… skrócono:");
+    expect(orderedFindingsPrompt(long, third!, 1_000)).toContain("skrócono środek");
   });
 });
