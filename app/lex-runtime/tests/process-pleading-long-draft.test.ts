@@ -112,4 +112,11 @@ describe("changes to the parts of a finished letter (live pleading 2026-12-22)",
   it("keeps a numbered point that opens the new text as content", () => {
     expect(applySectionChanges(LETTER, [{ heading: "V. Wysokość szkody", body: "**1. Meble.** Nie uszkodzone." }]).text).toContain("## V. Wysokość szkody\n**1. Meble.** Nie uszkodzone.");
   });
+
+  it("reads a change whose first line got a verification mark, and reports one it cannot read", () => {
+    const step = pleadingStepText("=== ZMIANA SEKCJI: V. Wysokość szkody === ✅ [VER: https://api.sejm.gov.pl/x, 2026-12-22]\nV. Wysokość szkody\n\nNowa kwota.\n=== KONIEC ZMIANY ===", LETTER);
+    expect(step.kind).toBe("FULL");
+    expect((step as { text: string }).text).toContain("## V. Wysokość szkody\n\nNowa kwota.");
+    expect(pleadingStepText("=== ZMIANA SEKCJI: V. Wysokość szkody\nNowa kwota.\n=== KONIEC ZMIANY ===", LETTER).kind).toBe("PROBLEM");
+  });
 });

@@ -85,6 +85,14 @@ describe("local copies of decisions keyed by their card", () => {
   });
 });
 
+/** The SN repository gives no answer: these tests are of the way through sn.pl, kept as the fallback. */
+function withoutRepository(fetcher: (...args: never[]) => unknown) {
+  return ((input: string | URL, init?: RequestInit) =>
+    String(input).startsWith("https://repozytorium2.sn.pl/")
+      ? Promise.resolve(new Response("", { status: 404 }))
+      : (fetcher as unknown as typeof fetch)(input, init)) as never;
+}
+
 describe("SN: the card picks the record and the verified text is stored", () => {
   it("reads the card ID from a card URL or a bare ID", () => {
     expect(supremeCourtCardId(CARD)).toBe("ZuUySp8Bw1HnVDW6c5lg");
@@ -110,7 +118,7 @@ describe("SN: the card picks the record and the verified text is stored", () => 
       expect(url).toContain("id=ZuUySp8Bw1HnVDW6c5lg");
       return snText(`<html><body><p>${TEXT}</p></body></html>`);
     });
-    const result = await new SupremeCourtCaseVerifier(fetcher, () => "2026-10-05T10:00:00.000Z").verify({
+    const result = await new SupremeCourtCaseVerifier(withoutRepository(fetcher), () => "2026-10-05T10:00:00.000Z").verify({
       claim: "sygn. III CZP 25/11",
       signature: "III CZP 25/11",
       toolCallId: "case-card-1",
@@ -140,7 +148,7 @@ describe("sn.pl bot protection", () => {
       }
       return snText(`<html><body><p>${TEXT}</p></body></html>`);
     });
-    const result = await new SupremeCourtCaseVerifier(fetcher).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-1" });
+    const result = await new SupremeCourtCaseVerifier(withoutRepository(fetcher)).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-1" });
     expect(result.status).toBe("FOUND");
     expect(seen.map((item) => new URL(item.url).searchParams.get("task") ?? "page")).toEqual(["searchOrzeczenia", "page", "searchOrzeczenia", "OrzeczeniePlikHtml"]);
     expect(seen[0]!.headers).toMatchObject({ Referer: "https://sn.pl/pl/wyszukiwarka-orzeczen", "X-Requested-With": "XMLHttpRequest" });
@@ -163,7 +171,7 @@ describe("sn.pl bot protection", () => {
       }
       return snText(`<html><body><p>${TEXT}</p></body></html>`);
     });
-    const result = await new SupremeCourtCaseVerifier(fetcher).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-2" });
+    const result = await new SupremeCourtCaseVerifier(withoutRepository(fetcher)).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-2" });
     expect(result.status).toBe("FOUND");
     expect(tasks).toEqual(["searchOrzeczenia", "page", "searchOrzeczenia", "OrzeczeniePlikHtml"]);
   });
@@ -172,7 +180,7 @@ describe("sn.pl bot protection", () => {
     const fetcher = vi.fn(async () =>
       new Response('<html style="height:100%"></html>', { status: 200, headers: { "content-type": "text/html" } })
     );
-    const result = await new SupremeCourtCaseVerifier(fetcher).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-3" });
+    const result = await new SupremeCourtCaseVerifier(withoutRepository(fetcher)).verify({ claim: "sygn. III CZP 25/11", signature: "III CZP 25/11", toolCallId: "waf-3" });
     expect(result.status).toBe("OUT_OF_SCOPE");
     expect(result.reason).toBe("SN_SEARCH_HTTP_403");
   });

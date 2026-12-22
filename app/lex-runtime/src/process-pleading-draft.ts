@@ -249,7 +249,12 @@ export function pleadingStepText(answer: string, previous: string | null): Plead
     if (continues >= 0) return { kind: "PARTIAL", text: body.slice(0, continues).trim() };
     return { kind: "PROBLEM", problem: "tekst pisma ucięty (brak linii końca bloku): nowa wersja nie została zapisana" };
   }
-  const changes = [...answer.matchAll(/^=== ZMIANA SEKCJI:\s*(.+?)\s*===\s*\n([\s\S]*?)(?:^=== KONIEC ZMIANY ===|(?![\s\S]))/gmu)];
+  // The application adds its verification mark at the end of a line, also of this one ("=== ZMIANA SEKCJI: IV. Art. 433
+  // k.c. … === ✅ [VER: …]"): the change to that section was then dropped without a word (live pleading 2026-12-22).
+  const changes = [...answer.matchAll(/^=== ZMIANA SEKCJI:[ \t]*(.+?)[ \t]*===[^\n]*\n([\s\S]*?)(?:^=== KONIEC ZMIANY ===|(?![\s\S]))/gmu)];
+  if ((answer.match(/^\W*ZMIANA SEKCJI:/gmu)?.length ?? 0) > changes.length) {
+    return { kind: "PROBLEM", problem: "nieczytelna linia zmiany sekcji: nowa wersja nie została zapisana" };
+  }
   if (changes.length) {
     if (!previous) return { kind: "PROBLEM", problem: "zmiany sekcji bez zapisanego projektu" };
     const cut = changes.some((match) => !match[0].includes(SECTION_CHANGE_END));

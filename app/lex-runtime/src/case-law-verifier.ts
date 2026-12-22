@@ -2,7 +2,7 @@ import { SN_REPERTORIES, courtOfSignature, signaturesIn } from "./court-of-signa
 import { createHash } from "node:crypto";
 import { caseLawRepository } from "./case-law-store.js";
 import { sharedCaseLawDatabase } from "./case-law-db.js";
-import { documentText } from "./official-text.js";
+import { documentText, snLinesInOrder } from "./official-text.js";
 import type {
   VerificationRecord
 } from "./verification-ledger.js";
@@ -784,6 +784,12 @@ function normalizeOfficialText(
     .toLocaleUpperCase("pl");
 }
 
+/** A verification in a conversation asks the repository again once, soon; the base build waits longer. */
+const CHAT_RETRY_MS = [1_000];
+
+/** Texts of SN rulings stored before this moment may have their lines out of order (snLinesInOrder). */
+export const SN_LINES_IN_ORDER_SINCE = "2026-12-23";
+
 type LocalDecision = { cardUrl: string; text: string; fetchedAt: string; date?: string; form?: string };
 
 /**
@@ -828,10 +834,26 @@ export class SupremeCourtCaseVerifier {
     return supremeCourtSignatureFromCard(card, this.fetcher);
   }
 
+  /**
+   * From the copy held in the application, else live. A copy taken before the lines of a ruling
+   * were put in order (SN_LINES_IN_ORDER_SINCE) is asked for again once; it stays the answer when
+   * the SN does not give the ruling now.
+   */
   async verify(
     request:
       SupremeCourtCaseVerificationRequest
   ): Promise<SupremeCourtCaseVerificationResult> {
+    const held = await this.lookup(request, "LOCAL");
+    if (held && (held.record?.fetchedAt ?? "") >= SN_LINES_IN_ORDER_SINCE) return held;
+    const live = await this.lookup(request, held ? "REPOSITORY" : "LIVE");
+    return held && live?.status !== "FOUND" ? held : live!;
+  }
+
+  private async lookup(
+    request:
+      SupremeCourtCaseVerificationRequest,
+    from: "LOCAL" | "REPOSITORY" | "LIVE"
+  ): Promise<SupremeCourtCaseVerificationResult | null> {
     const normalizedSignature =
       normalizeCaseSignature(
         request.signature
@@ -865,7 +887,7 @@ export class SupremeCourtCaseVerifier {
     // An SN decision downloaded before (verification, preview, the database of official sources)
     // is read from that copy: the text of a decision does not change, and sn.pl is the source
     // most often behind its bot protection (user 2026-12-03: "raz pobrany dokument … używaj dalej").
-    const local = localSupremeCourtCopy(normalizedSignature, supremeCourtCardId(request.cardUrl) ?? supremeCourtCardId(/orzeczenie=/u.test(request.claim) ? request.claim : undefined));
+    const local = from !== "LOCAL" ? null : localSupremeCourtCopy(normalizedSignature, supremeCourtCardId(request.cardUrl) ?? supremeCourtCardId(/orzeczenie=/u.test(request.claim) ? request.claim : undefined));
     if (local) {
       const officialText = normalizeOfficialText(local.text);
       if (officialText.includes(normalizedSignature) && /S\s*Ą\s*D\s+N\s*A\s*J\s*W\s*Y\s*Ż\s*S\s*Z\s*Y/iu.test(officialText)) {
@@ -903,6 +925,15 @@ export class SupremeCourtCaseVerifier {
       }
     }
 
+    if (from === "LOCAL") return null;
+
+    // The repository first (no check), then sn.pl. Its address narrows by the signature loosely:
+    // the exact comparison below stays.
+    const listed = await repositoryRecords({ sygnatura: normalizedSignature }, this.fetcher, CHAT_RETRY_MS);
+    if (!listed && from === "REPOSITORY") return null;
+    let records = listed;
+
+    if (!records) {
     let searchResponse: Response;
 
     try {
@@ -949,7 +980,7 @@ export class SupremeCourtCaseVerifier {
       };
     }
 
-    const records =
+    records =
       searchRecords(searchPayload);
 
     if (
@@ -973,6 +1004,7 @@ export class SupremeCourtCaseVerifier {
         reason:
           "SN_SEARCH_SCHEMA_DRIFT"
       };
+    }
     }
 
     if (
@@ -1056,6 +1088,10 @@ export class SupremeCourtCaseVerifier {
       };
     }
 
+    let html = listed ? await repositoryHtml(this.fetcher, id, CHAT_RETRY_MS) : null;
+    if (!html && from === "REPOSITORY") return null;
+
+    if (!html) {
     let textResponse: Response;
 
     try {
@@ -1103,10 +1139,12 @@ export class SupremeCourtCaseVerifier {
     const raw =
       rawFullText(textPayload);
 
-    const html =
+    const decoded =
       raw
         ? decodeBase64Html(raw)
         : null;
+    html = decoded ? snLinesInOrder(decoded) : null;
+    }
 
     if (!html) {
       return {
@@ -1164,7 +1202,8 @@ export class SupremeCourtCaseVerifier {
       ...(date ? { date } : {}),
       ...(form ? { form } : {}),
       text: documentText(html),
-      fetchedAt
+      fetchedAt,
+      ...(from === "REPOSITORY" ? { replace: true } : {})
     });
 
     const verificationRecord:
@@ -1360,21 +1399,28 @@ export async function supremeCourtFullTextHtml(
     return null;
   }
   // The repository's file first (no check); sn.pl's proxy when it does not answer with the text.
-  try {
-    const direct = await repositoryFetch(fetcher, `${SN_REPOSITORY}/${encodeURIComponent(id)}/plik/html`, {});
-    if (direct.ok && /html/iu.test(direct.headers.get("content-type") ?? "")) {
-      const html = await direct.text();
-      if (/<body\b/iu.test(html) && html.replace(/<style[\s\S]*?<\/style>|<[^>]+>|\s+/gu, "").length > 40) return html;
-    }
-  } catch {
-    // sn.pl below.
-  }
+  const direct = await repositoryHtml(fetcher, id);
+  if (direct) return direct;
   const response = await fetchSn(fetcher, supremeCourtTextUrl(id));
   if (!response.ok) throw new Error(`SN_FULL_TEXT_HTTP_${response.status}`);
   const raw = rawFullText(await response.json());
   const html = raw ? decodeBase64Html(raw) : null;
   if (!html) throw new Error("SN_FULL_TEXT_UNAVAILABLE");
-  return html;
+  return snLinesInOrder(html);
+}
+
+/** The ruling's file from the repository, its lines in order; null when the repository did not give it. */
+async function repositoryHtml(fetcher: CaseLawFetch, id: string, delays?: number[]): Promise<string | null> {
+  try {
+    const direct = await repositoryFetch(fetcher, `${SN_REPOSITORY}/${encodeURIComponent(id)}/plik/html`, {}, delays);
+    if (direct.ok && /html/iu.test(direct.headers.get("content-type") ?? "")) {
+      const html = await direct.text();
+      if (/<body\b/iu.test(html) && html.replace(/<style[\s\S]*?<\/style>|<[^>]+>|\s+/gu, "").length > 40) return snLinesInOrder(html);
+    }
+  } catch {
+    // The caller asks sn.pl.
+  }
+  return null;
 }
 
 /**
@@ -1445,10 +1491,10 @@ let SN_REPOSITORY_RETRY_MS = [2_000, 10_000];
 export function setSnRepositoryRetryDelays(delays: number[]): void {
   SN_REPOSITORY_RETRY_MS = delays;
 }
-async function repositoryFetch(fetcher: CaseLawFetch, url: string, init: RequestInit): Promise<Response> {
+async function repositoryFetch(fetcher: CaseLawFetch, url: string, init: RequestInit, delays = SN_REPOSITORY_RETRY_MS): Promise<Response> {
   let last: unknown;
-  for (let attempt = 0; attempt <= SN_REPOSITORY_RETRY_MS.length; attempt += 1) {
-    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, SN_REPOSITORY_RETRY_MS[attempt - 1]));
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, delays[attempt - 1]));
     try {
       const response = await fetcher(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
       if (response.status !== 429 && response.status < 500) return response;
@@ -1474,11 +1520,11 @@ export function supremeCourtRepositoryUrl(filters: SupremeCourtSearchFilters): s
 }
 
 /** The repository's records, or null when it did not answer as the repository (then sn.pl is asked). */
-async function repositoryRecords(filters: SupremeCourtSearchFilters, fetcher: CaseLawFetch): Promise<Record<string, unknown>[] | null> {
+async function repositoryRecords(filters: SupremeCourtSearchFilters, fetcher: CaseLawFetch, delays?: number[]): Promise<Record<string, unknown>[] | null> {
   const url = supremeCourtRepositoryUrl(filters);
   if (!url) return null;
   try {
-    const response = await repositoryFetch(fetcher, url, { headers: { accept: "application/json" } });
+    const response = await repositoryFetch(fetcher, url, { headers: { accept: "application/json" } }, delays);
     if (!response.ok || !/json/iu.test(response.headers.get("content-type") ?? "")) return null;
     const payload = object(await response.json());
     if (!payload || typeof payload.liczba_wynikow !== "number" || !Array.isArray(payload.strona_wyniki)) return null;
