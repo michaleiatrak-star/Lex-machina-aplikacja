@@ -865,6 +865,17 @@ function correctedFrom(reference: DetectedLegalReference): boolean {
   return new RegExp(`art\\.?\\s*${article}(?![\\d\\p{L}⁰¹²³⁴⁵⁶⁷⁸⁹^])\\s*(?:→|->|⇒)`, "iu").test(reference.lineText);
 }
 
+/** The heading cell over the given place of a markdown table's row, or null outside a table's body. */
+function columnHeading(lines: readonly string[], index: number, at: number): { line: number; cell: string } | null {
+  if (!/^\s*\|/u.test(lines[index]!)) return null;
+  let rule = index - 1;
+  while (rule > 0 && /^\s*\|/u.test(lines[rule]!) && !/^[\s|:-]+$/u.test(lines[rule]!)) rule -= 1;
+  if (rule < 1 || !/^\s*\|[\s|:-]*-[\s|:-]*$/u.test(lines[rule]!)) return null;
+  const column = lines[index]!.slice(0, at).split("|").length - 1;
+  const cell = lines[rule - 1]!.split("|")[column];
+  return cell === undefined ? null : { line: rule, cell };
+}
+
 export class FinalizationGate {
   evaluate(text: string, ledger: VerificationLedger, options: { markers?: FinalizationMarkers | undefined } = {}): FinalizationReport {
     // The proceeding's own case number (pleading header, the case's documents) is not case law.
@@ -1112,14 +1123,24 @@ export class FinalizationGate {
       // Nagłówek lub wstęp nad przepisem ("## Termin przedawnienia: 2 lata"): przepisy całej odpowiedzi;
       // liczba nadal musi stać w brzmieniu jednego z nich.
       if (claims.length === 0) claims = references.filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
-      const lineRecords = claims.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
+      const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
+      const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
       const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };
-        const record = lineRecords.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
+        // A comparison table names the provision in the column's heading ("| Zagrożenie | … | do 2 lat |" under
+        // "art. 238 KK"): the rows above it are about other provisions (live test 2026-12-22).
+        const heading = columnHeading(lines, index, amount.start);
+        const columnRecords = heading
+          ? recordsOf([
+              ...references.filter((candidate) => candidate.line === heading.line && candidate.kind === "statute" && heading.cell.includes(candidate.claim)).map((candidate) => candidate.claim),
+              ...statuteClaimsInLine(heading.cell)
+            ])
+          : [];
+        const record = [...columnRecords, ...lineRecords].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
         } else if (
@@ -1751,7 +1772,7 @@ export function checkpointBoxLines(text: string): Set<number> {
   return lines;
 }
 
-const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|⚠️\s*\[NIEWERYFIKOWANE[^\]\r\n]*\]|\[\[LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\])/gu;
+const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|\[ŹRÓDŁO BRZMIENIA:[^\]\r\n]*\]|⚠️\s*\[(?:NIEWERYFIKOWANE|PRZEPIS ODCZYTANY)[^\]\r\n]*\]|\[\[LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\])/gu;
 
 /**
  * Markers where they break the layout (real11, 2026-11-25): after a table row's last "|" (a cell

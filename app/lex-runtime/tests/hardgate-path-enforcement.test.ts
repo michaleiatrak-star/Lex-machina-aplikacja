@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkProvisionsAtEventDates, eventDates } from "../src/event-date-check.js";
 import { endsWithDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withDisclaimer } from "../src/legal-disclaimer.js";
-import { evaluateMandatoryPath, gateCorrectionPrompt, loadMandatoryPathModel, missingGateBlocks, routingTrace, type TurnFacts } from "../src/mandatory-path.js";
+import { evaluateMandatoryPath, gateCorrectionPrompt, loadMandatoryPathModel, missingGateBlocks, missingGateLabel, routingTrace, type TurnFacts } from "../src/mandatory-path.js";
 import type { NormalizedToolCall } from "../src/providers/types.js";
 import type { VerificationRecord } from "../src/verification-ledger.js";
 
@@ -116,6 +116,12 @@ describe("mandatory gates and KROK 3A", () => {
     expect(missing.map((item) => item.block)).toEqual(expect.arrayContaining(["CN-GATE", "REM-GATE", "WYJ-GATE"]));
     expect(missingGateBlocks(model, "LEKKI", "cokolwiek")).toEqual([]);
     expect(gateCorrectionPrompt(missing)).toContain("PEŁNĄ poprawioną odpowiedź");
+  });
+
+  it("says which step is missing when the block itself is there", () => {
+    const missing = missingGateBlocks(model, "PELNY", "Art. 233 KK.\nREM-GATE\nREM-0: tak\nREM-1: tak\nREM-2: tak\nREM-4: PEŁNE");
+    expect(missing.map(missingGateLabel)).toContain("REM-GATE (krok REM-3)");
+    expect(missing.map(missingGateLabel)).toContain("CN-GATE");
   });
 
   it("writes the routing trace from the audit, not from the model", () => {

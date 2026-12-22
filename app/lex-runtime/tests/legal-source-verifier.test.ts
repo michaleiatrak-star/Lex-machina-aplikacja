@@ -220,6 +220,26 @@ describe("OfficialLegalSourceVerifier", () => {
     } satisfies Partial<LegalSourceVerificationError>);
   });
 
+  it("reads the PDF of a Dz.U. act whose ELI page is empty, its spaced heading and dash included", async () => {
+    const read: string[] = [];
+    const verifier = new OfficialLegalSourceVerifier(
+      async (input) => {
+        read.push(String(input));
+        return String(input).endsWith(".pdf")
+          ? new Response(new Uint8Array([37, 80, 68, 70]), { status: 200, headers: { "content-type": "application/pdf" } })
+          : new Response("", { status: 200, headers: { "content-type": "text/html;charset=utf-8" } });
+      },
+      () => "2026-12-22T16:00:00.000Z",
+      { extract: async (data) => ({ text: "US T AW A\nz dnia 9 października 2026 r.\no zmianie ustawy – Prawo o ruchu drogowym oraz niektórych innych ustaw 1 )", pages: 1, bytes: data.byteLength }) }
+    );
+    const verify = (expectedTitle: string) =>
+      verifier.verify({ claim: "Dz.U. 2026 poz. 9466", kind: "journal", url: "https://api.sejm.gov.pl/eli/acts/DU/2026/9466/text.html", expectedTitle, toolCallId: "journal-pdf" });
+    const result = await verify("Ustawa z dnia 9 października 2026 r. o zmianie ustawy - Prawo o ruchu drogowym oraz niektórych innych ustaw");
+    expect(result.record).toMatchObject({ status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/9466/text.pdf" });
+    expect(read.map((url) => url.slice(-4))).toEqual(["html", ".pdf"]);
+    expect((await verify("Ustawa z dnia 9 października 2026 r. o cudzoziemcach")).matched).toBe(false);
+  });
+
   it("verifies an official PDF only after local text extraction", async () => {
     const extractor: PdfTextExtractor = {
       async extract(data) {

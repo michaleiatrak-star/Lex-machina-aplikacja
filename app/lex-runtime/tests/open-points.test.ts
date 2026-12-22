@@ -7,6 +7,7 @@ import { processDocumentCitationMarkers } from "../src/document-citations.js";
 import { splitTrailingDisclaimer } from "../src/legal-disclaimer.js";
 import { ambiguousBareArticles, FinalizationGate } from "../src/finalization-gate.js";
 import type { SessionDocumentAttachment } from "../src/session-executor.js";
+import { planAutomaticLegalVerification } from "../src/gate-i-auto-verification.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { evaluateGuideOutput } from "../src/guide-session-state.js";
 import { guideTurn } from "../src/guide-turn.js";
@@ -236,4 +237,31 @@ describe("ścieżka świadka i aneksu w CLI: własne propozycje i zastrzeżenie"
     expect(ambiguousBareArticles("Ciężar dowodu: art. 6.", ledger)).toEqual([]);
     expect(ambiguousBareArticles("Radca prawny działa na podstawie ustawy o radcach prawnych. Zob. też art. 6.", ledger)).toHaveLength(1);
   });
+});
+
+it("kara w wierszu tabeli jest sprawdzana z przepisem z nagłówka kolumny", () => {
+  const ledger = new VerificationLedger();
+  const add = (claim: string, evidence: string) =>
+    ledger.add({
+      claim, kind: "statute", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/1342/text.pdf", sourceTier: "R1", toolCallId: claim, status: "VERIFIED",
+      fetchedAt: "2026-12-22T00:00:00.000Z", currentEli: "DU/2026/1342", temporalMode: "CURRENT", temporalFreshnessStatus: "CURRENT", freshnessCheckedAt: "2026-12-22T00:00:00.000Z", sourceFormat: "PDF", verificationMethod: "file_read", evidence
+    } as Parameters<VerificationLedger["add"]>[0]);
+  add("art. 233 KK", "Art. 233. § 1. Kto zeznaje nieprawdę, podlega karze pozbawienia wolności od 6 miesięcy do lat 8.");
+  add("art. 238 KK", "Art. 238. Kto zawiadamia o przestępstwie, podlega grzywnie, karze ograniczenia wolności albo pozbawienia wolności do lat 2.");
+  const table = (last: string) => `| Element | art. 233 KK | art. 238 KK |\n|---|---|---|\n| Warunek | uprzedzenie (art. 233 KK) | brak |\n| Zagrożenie | kara do 8 lat | kara pozbawienia wolności do ${last} |`;
+  const statuses = (last: string) => new FinalizationGate().evaluate(table(last), ledger).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.status);
+  expect(statuses("2 lat")).toEqual(["VERIFIED", "VERIFIED"]);
+  expect(statuses("5 lat")).toEqual(["VERIFIED", "UNVERIFIED_NOT_MARKED"]);
+});
+
+it("„tekst jednolity ELI (stan na dzień odczytu)” to data źródła, nie pytanie o stan historyczny", () => {
+  const ledger = new VerificationLedger();
+  ledger.add({
+    claim: "art. 233 KK", kind: "statute", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/1342/text.pdf", sourceTier: "R1", toolCallId: "t", status: "VERIFIED",
+    fetchedAt: "2026-11-19T10:00:00.000Z", currentEli: "DU/2026/1342", temporalMode: "CURRENT", temporalFreshnessStatus: "CURRENT", freshnessCheckedAt: "2026-12-22T00:00:00.000Z", sourceFormat: "PDF", verificationMethod: "file_read", evidence: "Art. 233."
+  } as Parameters<VerificationLedger["add"]>[0]);
+  const asOf = (date: string) =>
+    planAutomaticLegalVerification(`Nowelizacja: Dz.U. 2026 poz. 1466.\n\nBrzmienie z tekstu jednolitego ELI (stan na ${date}).`, ledger).calls.map((call) => call.input.asOf);
+  expect(asOf("19.11.2026")).toEqual([undefined]);
+  expect(asOf("01.05.2023")).toEqual(["2023-05-01"]);
 });

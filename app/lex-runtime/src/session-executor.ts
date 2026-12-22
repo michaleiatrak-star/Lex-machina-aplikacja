@@ -161,6 +161,7 @@ import {
   foreignJurisdiction,
   mandatoryPathInstructions,
   missingGateBlocks,
+  missingGateLabel,
   pathProfile,
   analysisRequested,
   preloadForTurn,
@@ -348,7 +349,7 @@ import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } fr
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
 import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
-import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
+import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
@@ -6026,7 +6027,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       }
     }
     if ((missingGates.length || supervisedMissing.length) && skippedRounds.includes("ścieżka obowiązkowa")) {
-      modelOutput += `\n\n[ŚCIEŻKA OBOWIĄZKOWA — w odpowiedzi brak: ${[...missingGates.map((item) => item.block), ...supervisedMissing.map((check) => check.id)].join(", ")}]`;
+      modelOutput += `\n\n[ŚCIEŻKA OBOWIĄZKOWA — w odpowiedzi brak: ${[...missingGates.map(missingGateLabel), ...supervisedMissing.map((check) => check.id)].join(", ")}]`;
     }
 
     // A bare article whose number this turn verified in several acts ("art. 11": KC and PrUp):
@@ -7527,7 +7528,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       .all()
       .filter((record) => statuteWarnings.has(record.claim))
       .map((record) => ({ claim: record.claim, warning: statuteWarnings.get(record.claim)! }));
-    const demotedText = moveStatuteWarningsOutOfLetter(demoteContradictedMarkers(
+    const demotedText = tidyMarkerLayout(shortenRepeatedStatuteWarnings(moveStatuteWarningsOutOfLetter(demoteContradictedMarkers(
       processedDocumentCitations.text,
       ledger
         .all()
@@ -7536,7 +7537,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           const marker = expectedVerificationMarker(record);
           return marker ? [{ warning: statuteWarnings.get(record.claim)!, marker }] : [];
         })
-    ), contradicted, answerLetterMarkup(processedDocumentCitations.text) !== null);
+    ), contradicted, answerLetterMarkup(processedDocumentCitations.text) !== null), contradicted));
     // ST-FINAL under a pleading (step-register.ts): each step from the turn's evidence, the register
     // of the documents with it; a step not confirmed makes the pleading a draft, said over it too.
     // A step that writes no letter (the claims, the strategy, the matrix) has none to list (CLI test 2026-12-22).

@@ -2657,7 +2657,8 @@ export class LegalVerificationToolRuntime {
         // Dz.U. ended BLOCKED on NO_CURRENT_CONSOLIDATED_TEXT).
         const journalOfTheActItself =
           call.input.kind === "journal" &&
-          freshness.status === "NO_CURRENT_CONSOLIDATED_TEXT" &&
+          // Nor does its being published depend on whether it was in force on the day asked about.
+          (freshness.status === "NO_CURRENT_CONSOLIDATED_TEXT" || freshness.status === "ACT_NOT_IN_FORCE_AT_DATE") &&
           typeof call.input.claim === "string" &&
           journalNamesEli(call.input.claim, resolvedAct.eli);
         const temporalStatusPermitsVerification =
