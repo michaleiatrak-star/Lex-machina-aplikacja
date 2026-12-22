@@ -467,8 +467,12 @@ export function letterMarkupAst(
     // An indented item under a list item is its sub-point (Markdown nesting): a number or a letter
     // under a numbered point is level 1, a dash level 2; under a bullet any indented item is level 1.
     const indent = (/^[ \t]*/u.exec(line)![0]).replace(/\t/gu, "    ").length;
-    if (list && !attachments && indent >= list.indent + 2 && (listed || letter)) {
-      const level = list.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
+    const nestedLevel = list?.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
+    // A dash indented right under a numbered point (level 0 → 2) is no sub-point the file can
+    // nest (AST_LIST_INVALID, X P 19/26: the stored pleading went to the model): it is read as a
+    // bullet list of its own, as the same lines without the indent.
+    if (list && !attachments && indent >= list.indent + 2 && (listed || letter) && nestedLevel <= lastLevel + 1) {
+      const level = nestedLevel;
       if (list.ordered && listed?.[1] && lastLevel === 0) list.subStyle = "number";
       list.items.push(inl((letter ? letter[2]! : listed![3]!).trim()));
       list.levels.push(level);
