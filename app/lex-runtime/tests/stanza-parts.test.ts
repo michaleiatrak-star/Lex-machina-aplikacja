@@ -37,4 +37,13 @@ describe("Stanza reads a long document in parts (another user's computer: one re
     expect(first).toBeGreaterThan(2);
     expect(asked.length).toBeLessThanOrEqual(2);
   });
+
+  it("a paragraph revised early in the draft changes only its own part (X P 19/26, 2026-12-22)", () => {
+    const draft = Array.from({ length: 200 }, (_, index) => `${index + 1}. Punkt repliki ${index} z opisem stanowiska powoda wobec twierdzeń pozwanych.`).join("\n");
+    const revised = draft.replace("3. Punkt repliki 2", "3. Punkt repliki 2 po poprawie redakcyjnej, z nowym zdaniem");
+    const before = new Set(stanzaParts(draft).map((part) => part.text));
+    const after = stanzaParts(revised);
+    expect(after.map((part) => part.text).join("")).toBe(revised);
+    expect(after.filter((part) => !before.has(part.text)).length).toBeLessThanOrEqual(2);
+  });
 });
