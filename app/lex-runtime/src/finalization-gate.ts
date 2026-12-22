@@ -1744,6 +1744,31 @@ export function collapseRepeatedVerMarkers(text: string): string {
   });
 }
 
+/**
+ * A provision verified in today's text and on the event's date with the same wording: the marker of
+ * today's text says it all. The second one stood on 30 lines of a pleading's first step (live test
+ * 2026-12-22). A wording that differs on that date keeps its own marker.
+ */
+export function dropSameWordingPastMarkers(text: string, ledger: VerificationLedger): string {
+  const flat = (value: string | undefined) => (value ?? "").replace(/[\s\u00ad-]+/gu, "").toLocaleLowerCase("pl");
+  const pairs: Array<{ past: string; current: string }> = [];
+  const records = ledger.all().filter((record) => record.kind === "statute" && record.status === "VERIFIED" && record.evidence);
+  for (const past of records.filter((record) => record.asOf)) {
+    const marker = expectedVerificationMarker(past);
+    if (!marker) continue;
+    for (const current of records) {
+      if (current.asOf || comparableClaim(current.claim) !== comparableClaim(past.claim) || flat(current.evidence) !== flat(past.evidence)) continue;
+      const own = expectedVerificationMarker(current);
+      if (own) pairs.push({ past: marker, current: own });
+    }
+  }
+  if (!pairs.length) return text;
+  return text
+    .split("\n")
+    .map((line) => pairs.reduce((out, { past, current }) => (out.includes(current) && out.includes(past) ? out.split(` ${past}`).join("").split(past).join("") : out), line))
+    .join("\n");
+}
+
 export function tidyEvidenceMarkers(text: string): string {
   const marker = UNCONFIRMED_CASE_EVIDENCE_MARKER_TEXT;
   const proposition = UNSUPPORTED_CASE_PROPOSITION_MARKER_TEXT;
@@ -1794,6 +1819,24 @@ function withoutActMarksBesidePages(line: string): string {
   return line.replace(/ ?✅ \[VER: ([^,#\]]+)(?:,[^\]]*)?\]/gu, (mark, link: string) => (paged.has(link.trim()) ? "" : mark));
 }
 
+/**
+ * A quoted passage ("> „Zgodnie z art. 484 § 2 k.c., kwestia…”") stays word for word as in the source:
+ * the markers of the provisions it names stand after the quote (live test 2026-12-22).
+ */
+function markersAfterQuote(line: string): string {
+  const open = line.indexOf("„");
+  const markers: string[] = [];
+  const body = line.slice(open).replace(LAYOUT_MARKER, (marker, at: number, whole: string) => {
+    // Markers after the closing quotation mark are where they belong.
+    if (!whole.slice(at).replace(LAYOUT_MARKER, "").includes("”")) return marker;
+    markers.push(marker.trim());
+    return "";
+  });
+  if (!markers.length) return line;
+  const close = body.replace(LAYOUT_MARKER, (marker) => " ".repeat(marker.length)).lastIndexOf("”");
+  return `${line.slice(0, open)}${body.slice(0, close + 1)} ${markers.join(" ")}${body.slice(close + 1)}`;
+}
+
 function tidyRowMarkers(text: string): string {
   let fenced = false;
   return text
@@ -1804,6 +1847,7 @@ function tidyRowMarkers(text: string): string {
         return line;
       }
       if (fenced) return line.includes("│") ? line.replace(LAYOUT_MARKER, "").replace(/[ \t]+$/u, "") : line;
+      if (/^\s*>\s*[*_]*„/u.test(line)) return markersAfterQuote(line);
       if (!/^\s*\|/u.test(line)) return line;
       const last = line.lastIndexOf("|");
       const after = line.slice(last + 1);

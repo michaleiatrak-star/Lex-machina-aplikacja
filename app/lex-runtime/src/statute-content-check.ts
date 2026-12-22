@@ -20,9 +20,10 @@ export const STATUTE_JUDGE_BATCH_LOCAL = 8;
  */
 export const STATUTE_JUDGE_SYSTEM =
   "KONTROLA TREŚCI PRZEPISÓW. Jesteś kontrolerem, nie autorem odpowiedzi. Dla każdego przepisu oceń wyłącznie na podstawie jego podanego brzmienia, " +
-  "czy to, co odpowiedź mówi o przepisie, z niego wynika: SUPPORTED — sens się zgadza (także parafraza); PARTIAL — część twierdzenia nie wynika albo pominięto istotne zastrzeżenie; " +
+  "czy to, co odpowiedź mówi o przepisie, z niego wynika: SUPPORTED — sens się zgadza (także parafraza); PARTIAL — część twierdzenia nie wynika albo pominięto zastrzeżenie, bez którego twierdzenie wprowadza w błąd w opisywanej sytuacji (nie: ogólnikowe „z zastrzeżeniem wyjątków”); " +
   "UNSUPPORTED — brzmienie mówi co innego albo nic o tym nie mówi. Różnica słów przy tym samym sensie to SUPPORTED. Nie korzystaj z wiedzy spoza podanego brzmienia. " +
   "Wniosku, który odpowiedź sama wprost oznacza jako wykładnię albo do sprawdzenia w orzecznictwie, nie oceniaj: nie przypisuje go brzmieniu; oceń pozostałe twierdzenia. " +
+  "Nie oceniaj też zdań o tym, co orzekł lub napisał sąd (sygnatura, uchwała, cytat z uzasadnienia), ani o wersji aktu (Dz.U., data lub niezmienność brzmienia): to nie są twierdzenia o treści przepisu; gdy innych nie ma — SUPPORTED. " +
   "Zwróć wyłącznie JSON z pozycją dla każdego przepisu. Dla SUPPORTED tylko signature i claim. Dla PARTIAL i UNSUPPORTED dodaj thesis (jedno zdanie: co odpowiedź twierdzi o przepisie), " +
   "reason (jedno zdanie po polsku) i quote (dosłowny fragment brzmienia, 10–200 znaków, znak w znak): " +
   '{"verdicts":[{"signature":"…","claim":"SUPPORTED"},{"signature":"…","claim":"UNSUPPORTED","thesis":"…","reason":"…","quote":"…"}]}';

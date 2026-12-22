@@ -38,6 +38,11 @@ afterEach(() => {
   for (const dir of roots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+it("limit konta Antigravity to limit, nie błąd klienta", () => {
+  expect(classifyAccountCliFailureDetail("Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 167h46m26s.")).toBe("ACCOUNT_SESSION_CAPACITY");
+  expect(classifyAccountCliFailureDetail("You have exhausted your model quota")).toBe("ACCOUNT_SESSION_CAPACITY");
+});
+
 describe("Grok Build: klient pobierany na żądanie", () => {
   it("bez klienta: status podaje, że Lex Machina pobierze klienta", async () => {
     process.env.LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT = tempDir();

@@ -3,7 +3,7 @@ import { analysisMatricesFromAnswer, mergeAnalysisMatrices } from "../src/analys
 import { caseRecordView } from "../src/case-record-view.js";
 import { contractGraph, subjectProvisions } from "../src/contract-graph.js";
 import { updateRegister } from "../src/case-register.js";
-import { FinalizationGate, expectedVerificationMarker, tidyMarkerLayout } from "../src/finalization-gate.js";
+import { FinalizationGate, dropSameWordingPastMarkers, expectedVerificationMarker, tidyMarkerLayout } from "../src/finalization-gate.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { factRows, fullDocumentMatrix, jsonObjects, parseTopics, recordFacts, storedMatrixFacts, type DescribedFact } from "../src/fact-matrix.js";
 
@@ -198,5 +198,38 @@ describe("the case file of the building case (live test 2026-12-22)", () => {
     const result = (text: string) => new FinalizationGate().evaluate(text, ledger).findings.map((finding) => finding.status);
     expect(result(`art. 483 § 1 KC (Dz.U. 2026 poz. 795) ${expectedVerificationMarker(page)}`)).toEqual(["VERIFIED", "VERIFIED"]);
     expect(result(`art. 17 KPC, Dz.U. 2026 poz. 795 ${expectedVerificationMarker(other)}`)).toContain("VERIFICATION_MARKER_MISMATCH");
+  });
+});
+
+describe("a quoted passage stays word for word", () => {
+  it("moves the markers of the provisions it names after the closing quotation mark", () => {
+    const source = "[ŹRÓDŁO BRZMIENIA: https://api.sejm.gov.pl/x, 2026-12-22]";
+    const doubt = "⚠️ [PRZEPIS ODCZYTANY, TEZA NIEPOTWIERDZONA: Brzmienie: „§ 2. Jeżeli”]";
+    expect(tidyMarkerLayout(`> „Zgodnie z art. 484 § 2 k.c. ${source}, kwestia szkody (art. 6 k.c. ⚠️ [NIEWERYFIKOWANE]).” ${doubt}`)).toBe(
+      `> „Zgodnie z art. 484 § 2 k.c., kwestia szkody (art. 6 k.c.).” ${source} ⚠️ [NIEWERYFIKOWANE] ${doubt}`
+    );
+    const plain = `> „Kwestia nieistnienia szkody.” ${doubt}`;
+    expect(tidyMarkerLayout(plain)).toBe(plain);
+  });
+});
+
+describe("the same wording today and on the event's date", () => {
+  it("keeps one marker, two when the wording changed", () => {
+    const base = "https://api.sejm.gov.pl/eli/acts/DU";
+    const record = (position: string, extra: object) =>
+      ({ claim: "art. 455 KC", kind: "statute", status: "VERIFIED", fetchedAt: "2026-12-22T10:00:00Z", sourceUrl: `${base}/${position}/text.pdf`, evidence: "świadczenie powinno być spełnione nie-\nzwłocznie", ...extra }) as never;
+    const past = record("2025/1071", { asOf: "2026-03-14", evidence: "świadczenie powinno być spełnione niezwłocznie" });
+    const changed = record("2025/1071", { asOf: "2026-03-14", evidence: "świadczenie w terminie 7 dni" });
+    const current = record("2026/795", {});
+    for (const [other, kept] of [[past, false], [changed, true]] as const) {
+      const ledger = new VerificationLedger();
+      ledger.add(current);
+      ledger.add(other);
+      const own = expectedVerificationMarker(current);
+      const text = `art. 455 KC ${own} liczy się ${expectedVerificationMarker(other)}`;
+      const result = dropSameWordingPastMarkers(text, ledger);
+      expect(result).toBe(kept ? text : `art. 455 KC ${own} liczy się`);
+      expect(new FinalizationGate().evaluate(result, ledger).result).toBe("PASS");
+    }
   });
 });

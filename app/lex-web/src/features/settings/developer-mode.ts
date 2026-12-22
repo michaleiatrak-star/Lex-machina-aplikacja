@@ -433,6 +433,15 @@ export function providerCause(technical: string): string | null {
   return null;
 }
 
+/** "in 167h46m26s." (Antigravity's weekly limit) as "za ok. 7 dni"; a clock time stays as the provider wrote it. */
+function resetTime(value: string): string {
+  const [, hours, minutes] = /^in\s+(?:(\d+)h)?(?:(\d+)m)?/iu.exec(value) ?? [];
+  if (hours === undefined && minutes === undefined) return value;
+  const total = Number(hours ?? 0) + Number(minutes ?? 0) / 60;
+  if (total >= 36) return `za ok. ${Math.round(total / 24)} dni`;
+  return total >= 1 ? `za ok. ${Math.ceil(total)} godz.` : `za ok. ${Math.max(1, Number(minutes ?? 1))} min`;
+}
+
 export function plainErrorMessage(code: string, technical: string, reason?: string): string {
   const mapped = PLAIN_ERRORS[code];
   if (mapped) return mapped;
@@ -446,7 +455,7 @@ export function plainErrorMessage(code: string, technical: string, reason?: stri
   if (code === "PROVIDER_EXECUTION_FAILED" || code === "LOCAL_MODEL_EXECUTION_FAILED") {
     // The account's own limit says when it renews ("resets 12:30am (UTC)"): the lawyer gets that time.
     const resets = reason === "ACCOUNT_SESSION_CAPACITY" ? /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1] : undefined;
-    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resets.trim()}).`;
+    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resetTime(resets.trim())}).`;
     if (reason && PLAIN_MODEL_REASONS[reason]) return PLAIN_MODEL_REASONS[reason];
     // The provider's own error names the cause (HTTP status, "rate limit", "invalid api key"): the
     // lawyer gets what to do instead of a bare "no answer" (inspection 0.2.0).

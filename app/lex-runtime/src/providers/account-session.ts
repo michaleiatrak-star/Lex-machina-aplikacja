@@ -1625,8 +1625,11 @@ export function claudeCorpusArgs(
   tail: string[] = [],
   systemPromptFile?: string,
   // The account model's own web search as a source of leads (Settings, off by default; task 8.1).
-  webSearch = false
+  webSearch = false,
+  // The Lex skill corpus is the working directory: false, the application put the skills in the prompt.
+  corpus = true
 ): string[] {
+  const builtIn = [corpus ? "Read,Glob,Grep" : "", webSearch ? "WebSearch,WebFetch" : ""].filter(Boolean).join(",");
   return [
     "-p",
     "--output-format",
@@ -1638,9 +1641,9 @@ export function claudeCorpusArgs(
     "--mcp-config",
     mcpConfigPath,
     "--tools",
-    webSearch ? "Read,Glob,Grep,WebSearch,WebFetch" : "Read,Glob,Grep",
+    builtIn,
     "--allowedTools",
-    webSearch ? "Read,Glob,Grep,WebSearch,WebFetch,mcp__lex" : "Read,Glob,Grep,mcp__lex",
+    [builtIn, "mcp__lex"].filter(Boolean).join(","),
     "--disallowedTools",
     webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch",
     "--permission-mode",
@@ -1772,7 +1775,7 @@ export function classifyAccountCliFailureDetail(
   }
   if (
     // "You've hit your 5-hour limit · resets 12:30am (UTC)" (Claude account, a live case).
-    /rate limit|too many requests|at capacity|capacity|quota exceeded|usage limit|hit your [\w -]{0,20}limit|\d+-hour limit|weekly limit/.test(
+    /rate limit|too many requests|at capacity|capacity|quota (?:exceeded|reached|exhausted)|exhausted your [\w -]{0,20}quota|usage limit|hit your [\w -]{0,20}limit|\d+-hour limit|weekly limit/.test(
       lower
     )
   ) {
@@ -4581,10 +4584,16 @@ export class AccountSessionManager {
    * subfolders itself and calls the Lex tools over MCP, all in one process,
    * instead of one CLI start and a full re-sent prompt per tool round.
    */
+  /**
+   * One Claude run with the Lex tools over MCP, and the skill corpus read by the client itself when given.
+   * Without it the application put the step's skills in the prompt (a pleading's stage): the tools ran over a
+   * text protocol before, each round a new run writing the whole step again (live test 2026-12-22: 116
+   * thousand tokens per round).
+   */
   async runClaudeWithCorpus(args: {
     prompt: string;
     images?: LlmImage[];
-    corpus: NativeCorpusAccess;
+    corpus?: NativeCorpusAccess;
     tools: NormalizedToolSchema[];
     runTools: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>;
     onToolCall?: (call: NormalizedToolCall) => void;
@@ -4636,7 +4645,9 @@ export class AccountSessionManager {
       );
       const systemPrompt =
         "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates and legal-source verification. " +
-        "Your working directory is the Lex legal skill corpus: read skills and their modules with Read, Glob and Grep; they are read-only. " +
+        (args.corpus
+          ? "Your working directory is the Lex legal skill corpus: read skills and their modules with Read, Glob and Grep; they are read-only. "
+          : "The skills and modules of this step are in the instructions and the conversation. ") +
         "Use the mcp__lex tools for legal verification, case law and legal sources. Do not access anything else. " +
         "A resumed host session is continuity context only: never reuse facts from earlier host turns unless they are also in the current Lex Machina request.";
       const input = claudeInput(args.prompt, args.images);
@@ -4649,10 +4660,10 @@ export class AccountSessionManager {
             ...(args.clientModel ? ["--model", args.clientModel] : []),
             ...claudeEffortArgs(args.effort),
             ...tail
-          ], systemFile, accountModelWebSearchAllowed()),
+          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus)),
           input.stdin,
           COMMAND_TIMEOUT_MS,
-          args.corpus.root,
+          args.corpus?.root ?? workDir,
           args.abortSignal,
           {
             settleOnStdout: claudeResultReady,
@@ -4681,7 +4692,7 @@ export class AccountSessionManager {
           stderr: [result.stderr, parsed?.text ?? ""].filter(Boolean).join("\n")
         });
       }
-      reportNativeReads(args.corpus, result.stdout);
+      if (args.corpus) reportNativeReads(args.corpus, result.stdout);
       if (parsed.sessionId && !args.fresh) {
         await writeAccountSessionId("anthropic", parsed.sessionId, args.continuityKey);
       }
@@ -5585,8 +5596,12 @@ export async function streamAccountSession(
 async function streamAccountSessionText(
   manager: AccountSessionManager,
   provider: ProviderId,
-  params: ProviderStreamParams
+  requested: ProviderStreamParams
 ): Promise<ProviderStreamResult> {
+  // Without a matter's key there is no thread to resume. The keyless calls (a step's supplement, a check)
+  // shared one saved thread: a supplement resumed another case's session from hours before, with its model and
+  // 830 thousand tokens of its history (live test 2026-12-22).
+  const params: ProviderStreamParams = requested.continuityKey ? requested : { ...requested, accountContinuity: "none" };
   const allowedTools = new Set(
     (params.tools ?? [])
       .map((tool) => tool.function.name)
@@ -5594,7 +5609,8 @@ async function streamAccountSessionText(
   const toolTranscript: string[] = [];
   // Claude writes the answer into the chat preview as it goes, so do Antigravity and Grok (Codex at the end).
   const live = provider === "openai" ? undefined : liveTextSink(params.callbacks);
-  if (provider === "anthropic" && params.nativeCorpus && params.runTools) {
+  const claudeTools = params.nativeCorpus || (params.tools?.length && process.env.LEX_CLAUDE_MCP?.trim() !== "0");
+  if (provider === "anthropic" && claudeTools && params.runTools) {
     const onToolCall = params.callbacks?.onToolCallStart;
     const first = params.accountCacheFrom ? claudeStableFromMain(params, params.accountCacheFrom) : claudeStableSystem(params);
     const nativeCorpus = params.nativeCorpus;
@@ -5604,7 +5620,7 @@ async function streamAccountSessionText(
       ...(params.accountEffort ? { effort: params.accountEffort } : {}),
       ...(cached.stable ? { stableSystem: cached.stable } : {}),
       images: messageImages(params),
-      corpus: nativeCorpus,
+      ...(nativeCorpus ? { corpus: nativeCorpus } : {}),
       tools: params.tools ?? [],
       runTools,
       ...(onToolCall || live

@@ -34,6 +34,7 @@ import {
   markUnverifiedReferences,
   refreshVerMarkerDates,
   softenRemainingBlockers,
+  dropSameWordingPastMarkers,
   tidyMarkerLayout
 } from "./finalization-gate.js";
 import { opinionAsked, simpleFormQuestion, type MatterComplexity } from "./matter-complexity.js";
@@ -6792,7 +6793,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       remarkedText = softened.text;
     }
     if (softenedClaims.length) audit.record("gate", "HARD_GATE_SOFTENED", "DEGRADED", { claims: softenedClaims.slice(0, 20) });
-    remarkedText = tidyMarkerLayout(qualifyCompleteVerificationClaims(remarkedText));
+    remarkedText = tidyMarkerLayout(dropSameWordingPastMarkers(qualifyCompleteVerificationClaims(remarkedText), ledger));
     const processedDocumentCitations =
       remarkedText === reconciledAnswer.text ? reconciledAnswer : { ...reconciledAnswer, text: remarkedText };
     const statusConsistency =
