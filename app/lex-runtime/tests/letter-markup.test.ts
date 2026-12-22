@@ -420,5 +420,80 @@ describe("the stored draft without the model", () => {
     const second = await fallback.generate(request);
     expect(requests.map((r) => Boolean(r.presetAnswer))).toEqual([true, false]);
     expect(second.ast.blocks.map((block) => block.type)).toEqual(["paragraph", "heading", "paragraph", "signature"]);
+
+    // The pipeline's pleading (render-only) too: no model retelling of the stored text (X P 19/26).
+    requests.length = 0;
+    const renderOnly = await presetOnly.generate({ ...(request as object), processRenderOnly: { stage: "FINAL" } } as never);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.presetAnswer).toContain("@TYTUL: WNIOSEK DOWODOWY");
+    expect(renderOnly.ast.blocks.some((block) => block.type === "signature")).toBe(true);
+  });
+});
+
+describe("zapisany projekt pisma procesowego bez rundy modelu (X P 19/26)", async () => {
+  const { answerDocumentMarkup } = await import("../src/answer-document.js");
+  const draft = [
+    "⬛ [UZUPEŁNIJ: miejscowość], 22 grudnia 2026 r.",
+    "",
+    "**Sąd Okręgowy w Krakowie**",
+    "**I Wydział Cywilny**",
+    "",
+    "**Sygn. akt: I C 1/26**",
+    "",
+    "**Powód:**",
+    "Jan Kowalski",
+    "",
+    "**Pozwani:**",
+    "1. Alfa sp. z o.o. w Krakowie",
+    "2. Beta S.A. w Warszawie",
+    "",
+    "Pozwani reprezentowani przez r.pr. Adama Nowaka",
+    "",
+    "# PISMO PRZYGOTOWAWCZE POWODA",
+    "",
+    "Podtrzymuję powództwo w całości.",
+    "",
+    "Wnoszę jak na wstępie.",
+    "",
+    ".....................................",
+    "Jan Kowalski",
+    "(podpis)",
+    "",
+    "**Załączniki:**",
+    "1. Odpis z KRS",
+    "2. Odpisy pisma i załączników — 2 komplety"
+  ].join("\n");
+
+  it("notatka pod stronami i linia do podpisu: znaczniki bez modelu, podpis w bloku podpisu", () => {
+    const markup = draftToLetterMarkup(draft);
+    expect(markup).not.toBeNull();
+    expect(markup).toMatch(/@STRONA: Pozwani:\n1\. Alfa[^\n]*\n2\. Beta[^\n]*\nPozwani reprezentowani przez r\.pr\. Adama Nowaka/u);
+    expect(markup).toMatch(/@PODPIS:\nJan Kowalski\n\(podpis\)/u);
+    const ast = letterMarkupAst(markup!, { documentType: "pleading", styleProfile: "lex-office-tnr-v1", sourceText: { text: draft } });
+    expect(ast.blocks.some((block) => block.type === "signature")).toBe(true);
+  });
+
+  it("plik z odpowiedzi w czacie: linia kropek nie odbiera podpisu", () => {
+    expect(answerDocumentMarkup(draft)?.markup).toMatch(/@PODPIS:\nJan Kowalski\n\(podpis\)/u);
+  });
+});
+
+describe("myślnik wcięty pod punktem numerowanym (X P 19/26)", () => {
+  it("osobna lista punktowana zamiast przeskoku poziomu 0 → 2; plik przechodzi walidację", () => {
+    const markup = [
+      "@TYTUL: PISMO PRZYGOTOWAWCZE",
+      "7. Swoboda wypowiedzi zawodowej ma ustawowe granice:",
+      "   - adwokat korzysta z niej w granicach prawa,",
+      "   - radca prawny korzysta z niej w granicach rzeczowej potrzeby.",
+      "",
+      "8. Następny punkt.",
+      "@PODPIS:",
+      "Jan Przykładowy"
+    ].join("\n");
+    const ast = letterMarkupAst(markup, { documentType: "pleading", styleProfile: "lex-office-tnr-v1" });
+    expect(() => validateLegalDocumentAst(ast as never, [])).not.toThrow();
+    const lists = ast.blocks.filter((block) => block.type === "list") as Array<{ ordered: boolean; start?: number; items: unknown[] }>;
+    expect(lists.map((list) => [list.ordered, list.items.length])).toEqual([[true, 1], [false, 2], [true, 1]]);
+    expect(lists[2]!.start).toBe(8);
   });
 });

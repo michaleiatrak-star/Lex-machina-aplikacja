@@ -56,7 +56,8 @@ describe("general way of a turn (workflow-lane.ts)", () => {
       LANE_NOTICES.pleadingNotRequested,
       LANE_NOTICES.pleadingStartPending,
       LANE_NOTICES.pleadingConfirmationPending("CP-W1"),
-      LANE_NOTICES.pleadingFinal,
+      LANE_NOTICES.pleadingFinal(),
+      LANE_NOTICES.pleadingFinal("DRAFT"),
       LANE_NOTICES.workflowComplete("Analiza sądowa"),
       LANE_NOTICES.caseRequired("Analiza umowy"),
       LANE_NOTICES.serviceUnavailable("Chronologia sprawy"),
@@ -99,5 +100,13 @@ describe("contract mode the runtime sets (contract-mode.ts)", () => {
     expect(suggestedContractMode("Zredaguj tę umowę.")).toBe("REDACTION");
     expect(suggestedContractMode("Przygotuj aneks do umowy najmu.")).toBe("SUPPLEMENT");
     expect(suggestedContractMode("Przeanalizuj umowę najmu.")).toBe("ANALYSIS");
+  });
+});
+
+describe("krótka odpowiedź po zamkniętych etapach (X P 19/26)", () => {
+  it("samo potwierdzenie albo podziękowanie, nie prośba ani pytanie", async () => {
+    const { bareAcknowledgment } = await import("../src/workflow-lane.js");
+    for (const text of ["tak", "Tak.", "ok", "Dziękuję bardzo!", "dobrze, dzięki", " super "]) expect(bareAcknowledgment(text)).toBe(true);
+    for (const text of ["tak, popraw punkt 3", "Czy mogę złożyć pismo?", "Nie", "tak proszę wygeneruj docx", ""]) expect(bareAcknowledgment(text)).toBe(false);
   });
 });

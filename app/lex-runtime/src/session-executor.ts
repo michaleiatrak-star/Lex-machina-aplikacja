@@ -532,6 +532,9 @@ export type SessionExecutionRequest = {
   // The answer the application made itself (a stored draft in the letter markup): the gates and
   // the verification run on it, no model is called and no correcting round is made.
   presetAnswer?: string;
+  // The application's own reply to a bare acknowledgment once the workflow has nothing to run
+  // ("tak" after a pipeline's closed stages): no model call.
+  courtesyReply?: string;
   // The .docx of a pleading the case's pipeline already wrote (route checked the state).
   processRenderOnly?: { stage: ProcessPleadingStage };
   // The .docx of a contract the case's contract pipeline drafted (route checked AU-HYBRID and
@@ -2461,8 +2464,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     try {
       // Tokens of every model call in this turn (benchmark and cost display).
       const { result, usage } = await meterUsage(() =>
-        request.presetAnswer !== undefined
-          ? modelCallsDisabled.run("plik z zapisanego projektu", () => this.executeTurn(request))
+        request.presetAnswer !== undefined || request.courtesyReply !== undefined
+          ? modelCallsDisabled.run(request.presetAnswer !== undefined ? "plik z zapisanego projektu" : "odpowiedź aplikacji", () => this.executeTurn(request))
           : this.executeTurn(request)
       );
       result.usage = usage;
@@ -5031,13 +5034,16 @@ export class SafeSessionExecutor implements SessionExecutor {
       (!request.orderedCaseWorkflowContext || /INTAKE/u.test(request.orderedCaseWorkflowContext.checkpoint)) &&
       (!request.chronologyWorkflowContext || request.chronologyWorkflowContext.stage === "INVENTORY") &&
       (!request.courtWorkflowContext || request.courtWorkflowContext.stage === "EVIDENCE_SCAN");
-    const fixedAnswer = request.presetAnswer !== undefined ? request.presetAnswer : materialSkill && firstStep && attachments.length === 0 && caseDocuments === 0 && !laterTurn(request.query) && latestMessage.length < MATERIAL_PASTED_CHARS &&
+    const fixedAnswer = request.presetAnswer !== undefined ? request.presetAnswer : request.courtesyReply !== undefined ? request.courtesyReply : materialSkill && firstStep && attachments.length === 0 && caseDocuments === 0 && !laterTurn(request.query) && latestMessage.length < MATERIAL_PASTED_CHARS &&
       !materialInWords(materialSkill, latestMessage)
         ? `Do tej pracy potrzebny jest materiał: ${MATERIAL_SKILLS[materialSkill]}. Dołącz plik do wiadomości albo wklej jego treść; dokumenty już zapisane w aktach wybierz w sprawie.\n\n${WAIT_FOR_USER_MARKER}`
         : undefined;
     if (request.presetAnswer !== undefined) {
       step("MODEL", "pismo z zapisanego projektu: bramki i weryfikacja bez wywołania modelu");
       audit.record("gate", "PRESET_ANSWER", "OK", { detail: `chars=${request.presetAnswer.length}` });
+    } else if (request.courtesyReply !== undefined) {
+      step("MODEL", "krótka odpowiedź po zamkniętych etapach: komunikat aplikacji, bez wywołania modelu");
+      audit.record("gate", "COURTESY_REPLY", "OK", { waitingForUser: true });
     } else if (fixedAnswer) {
       step("MODEL", "brak materiału: pytanie aplikacji, bez wywołania modelu");
       audit.record("gate", "MATERIAL_REQUIRED", "OK", { skill: materialSkill, waitingForUser: true });

@@ -467,8 +467,12 @@ export function letterMarkupAst(
     // An indented item under a list item is its sub-point (Markdown nesting): a number or a letter
     // under a numbered point is level 1, a dash level 2; under a bullet any indented item is level 1.
     const indent = (/^[ \t]*/u.exec(line)![0]).replace(/\t/gu, "    ").length;
-    if (list && !attachments && indent >= list.indent + 2 && (listed || letter)) {
-      const level = list.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
+    const nestedLevel = list?.ordered ? (listed && !listed[1] ? 2 : 1) : 1;
+    // A dash indented right under a numbered point (level 0 → 2) is no sub-point the file can
+    // nest (AST_LIST_INVALID, X P 19/26: the stored pleading went to the model): it is read as a
+    // bullet list of its own, as the same lines without the indent.
+    if (list && !attachments && indent >= list.indent + 2 && (listed || letter) && nestedLevel <= lastLevel + 1) {
+      const level = nestedLevel;
       if (list.ordered && listed?.[1] && lastLevel === 0) list.subStyle = "number";
       list.items.push(inl((letter ? letter[2]! : listed![3]!).trim()));
       list.levels.push(level);
@@ -592,6 +596,11 @@ export function draftToLetterMarkup(draft: string): string | null {
     } else if (!sender && !out.some((line) => line.startsWith("@ADRESAT") || line.startsWith("@STRONA"))) {
       out.push("@NADAWCA:", ...block);
       sender = true;
+    } else if (out.some((line) => line.startsWith("@STRONA"))) {
+      // A note under the parties ("Pozwani 2–4 reprezentowani przez r.pr. …", X P 19/26): the last
+      // party's lines, in the same place of the letter.
+      while (out.length && !out[out.length - 1]!.trim()) out.pop();
+      out.push(...block);
     } else {
       // A block the header rules do not know: kept as body before the title would reorder the
       // letter, so the draft goes to the model's round instead.
@@ -637,7 +646,8 @@ export function draftToLetterMarkup(draft: string): string | null {
   const markup = out.join("\n");
   // Every word of the letter is kept: the markup without its markers has the words of the draft
   // before its working part, in order (formatting marks aside); else the model's round.
-  const words = (text: string) => text.replace(/^@[A-Z_]+:?/gmu, " ").replace(/[*#|>`_]+/gu, " ").replace(/^\s*[-•]\s+/gmu, " ").split(/\s+/u).filter(Boolean);
+  // The line to sign on is drawn by the renderer: not a word of the letter.
+  const words = (text: string) => text.split("\n").filter((line) => !SIGNATURE_DOTS.test(line.trim())).join("\n").replace(/^@[A-Z_]+:?/gmu, " ").replace(/[*#|>`_]+/gu, " ").replace(/^\s*[-•]\s+/gmu, " ").split(/\s+/u).filter(Boolean);
   // The attachments heading becomes its marker (the renderer writes the heading).
   const body = lines.filter((line) => !/^\s*(?:#{1,4}\s*)?(?:\*\*)?Załącznik(?:i)?(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu.test(line)).join("\n");
   if (words(markup).join(" ") !== words(body).join(" ")) return null;

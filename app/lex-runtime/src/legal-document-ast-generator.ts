@@ -657,12 +657,22 @@ export function letterMarkupMode(request: Pick<LegalDocumentAstGenerationRequest
   return (request.documentType === "letter" || request.documentType === "pleading") && !request.processRenderOnly;
 }
 
+/**
+ * The stored draft as the application's markup, with no model call: a letter, and the pipeline's
+ * pleading too. X P 19/26 (2026-12-22): render-only had no preset, so the model retold the whole
+ * pleading in parts for ~5 minutes, the file check refused the retelling (dates and attachments
+ * not in the stored text) and the route laid out the stored text mechanically anyway.
+ */
+function presetMode(request: Pick<LegalDocumentAstGenerationRequest, "documentType" | "processRenderOnly">): boolean {
+  return letterMarkupMode(request) || (request.documentType === "pleading" && Boolean(request.processRenderOnly));
+}
+
 function parseValidatedAst(modelAnswer: string, request: LegalDocumentAstGenerationRequest): ReturnType<typeof validateLegalDocumentAst> {
   const answer = modelAnswer.replace(CASE_FILE_MARKER, "");
   // An answer the provider cut (its note at the end): never a file, whatever its format.
   if (/\[ODPOWIEDŹ UCIĘTA\b/u.test(answer)) throw new Error("DOCUMENT_OUTPUT_TRUNCATED");
   // The letter markup: the AST is made here, its text as the model wrote it (no normalization).
-  if (letterMarkupMode(request) && isLetterMarkup(answer)) {
+  if (presetMode(request) && isLetterMarkup(answer)) {
     return validateLegalDocumentAst(letterMarkupAst(answer, request), request.aliases.entries);
   }
   // Neither the markup nor JSON (prose about the letter): the repair round asks for the markup.
@@ -715,7 +725,7 @@ export class LegalDocumentAstGenerator {
     // The stored draft as the letter markup made by the application (user 2026-12-20: "docx
     // całkiem bez modelu"): the session's gates and verification run on it with no model call; a
     // draft whose structure is not recognised, or a session that does not pass, goes the model's way.
-    let preset = letterMarkupMode(request) && request.sourceText ? presetMarkup(request) : null;
+    let preset = presetMode(request) && request.sourceText ? presetMarkup(request) : null;
     // A long text to render (a letter from its parts, a long pipeline draft or contract): in
     // pieces under the output limit, each checked, joined into one document.
     if (!preset && request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
@@ -756,12 +766,20 @@ export class LegalDocumentAstGenerator {
         const usable = (result.status === "DRAFT_PRESENTABLE" && result.finalization === "PASS" && result.audit.result === "PASS" && Boolean(result.answer)) ||
           ((warningDraftSession(result) || unverifiedOnlySession(result)) && Boolean(result.answer));
         let parsed: ReturnType<typeof validateLegalDocumentAst> | null = null;
+        let parseError = "";
         try {
           parsed = usable ? parseValidatedAst(result.answer ?? "", request) : null;
-        } catch {
+        } catch (error) {
           parsed = null;
+          parseError = error instanceof Error ? error.message.slice(0, 120) : "PARSE";
         }
         if (!parsed) {
+          // Why the saved draft needed the model after all (codes only, no text of the letter).
+          console.warn(
+            "PRESET_MARKUP_FALLBACK",
+            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}`,
+            (result.blockedReferences ?? []).slice(0, 8).map((reference) => reference.status).join(",")
+          );
           preset = null;
           attempt -= 1;
           if (request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {
