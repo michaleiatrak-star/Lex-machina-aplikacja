@@ -4,6 +4,7 @@ import {
   IndependentReviewToolRuntime,
   MAX_REVIEW_ROUNDS,
   checkIsolation,
+  lastReviewVerdict,
   newAuthorMarker,
   parseVerdict,
   reviewableDraft,
@@ -72,6 +73,13 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
     const [result] = await review.runTools([{ id: "t1", name: "independent_review", input: { draft } }]);
     expect(Object.keys(JSON.parse(result!.content).reviews)).toEqual(["sedzia", "red_team", "przeciwnik"]);
     expect(review.auditEvents().map((event) => event.role)).toEqual(["sedzia", "red_team", "przeciwnik"]);
+  });
+
+  it("reports the worst verdict of the last round, not the last reviewer's", () => {
+    const event = (round: number, verdict: "PEER-OK" | "PEER-UWAGI" | "PEER-STOP") => ({ round, verdict });
+    expect(lastReviewVerdict([])).toBeUndefined();
+    expect(lastReviewVerdict([event(1, "PEER-STOP"), event(1, "PEER-UWAGI"), event(1, "PEER-OK")])).toBe("PEER-STOP");
+    expect(lastReviewVerdict([event(1, "PEER-STOP"), event(2, "PEER-UWAGI"), event(2, "PEER-OK")])).toBe("PEER-UWAGI");
   });
 
   it("cuts the working part of the draft", () => {

@@ -54,6 +54,17 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     expect(evaluateCheckpointOutput("CP-W1", "[CP-W1] N/A").missing).toContain("CP-W1_NA_NIEDOZWOLONE");
   });
 
+  it("reads the pleading's status in every form the skill writes it", () => {
+    const missing = (status: string) =>
+      evaluateCheckpointOutput("CP-PEER", `INFORMACJA WARUNKOWA\n${status}\nREJESTR KROKÓW\n| W3-RT | ⚠️ POMINIĘTY |`).missing.filter((item) => item.startsWith("ST-FINAL"));
+    for (const status of ["STATUS PISMA: ⚠️ DRAFT", "│ STATUS DOKUMENTU: ⚠️ DRAFT — NIEZWERYFIKOWANY │", "## STATUS PISMA\n\n**⚠️ DRAFT — NIEZWERYFIKOWANY.** Pozostały 3 kroki."]) {
+      expect(missing(status), status).toEqual([]);
+    }
+    for (const status of ["STATUS DOKUMENTU: ✅ FINAL — GOTOWE DO ZŁOŻENIA", "## STATUS PISMA\n\n**✅ FINAL**", "brak statusu"]) {
+      expect(missing(status), status).toEqual(["ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH"]);
+    }
+  });
+
   it("PRE-W2 status, W2 isolation and RAPORT D, ST-FINAL", () => {
     expect(evaluateCheckpointOutput("CP-PRE-W2", "[CP-PRE-W2] zakończony").missing).toContain("PRE-W2_STATUS_BRAMKI");
     expect(evaluateCheckpointOutput("CP-PRE-W2", "[CP-PRE-W2] GATE-STOP").missing).toContain("PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA");

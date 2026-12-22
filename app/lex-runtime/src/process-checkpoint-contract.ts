@@ -260,8 +260,11 @@ const NOT_APPLICABLE = /\bN\/A\b|nie\s+dotyczy|nie\s+ma\s+zastosowania|nieaktywn
 // A finding inside the report ("dowód nr 3 nie dotyczy przesłanki", "anomalia nie zachodzi") is not.
 const STATUS_NOT_APPLICABLE =
   /^[\s\]\)*:—–-]{0,8}(?:status\s*[:=]?\s*)?(?:⏭️?\s*)?(?:N\/A\b|nie\s+dotyczy(?![\p{L}])\s*(?:$|[(—–:-])|nie\s+ma\s+zastosowania|nieaktywn\p{L}*|nie\s+zachodzi(?![\p{L}])\s*(?:$|[(—–:-]))/iu;
-const DRAFT_STATUS = /STATUS\s+PISMA\s*[:=]?\s*⚠️?\s*DRAFT/iu;
-const FINAL_STATUS = /STATUS\s+PISMA\s*[:=]?\s*(?:✅\s*)?(?:FINAL|GOTOWE)/iu;
+// The skill writes both names (SKILL.md "STATUS PISMA", AUTOMAT-STANOW and CP-GATE "STATUS DOKUMENTU"), on
+// one line or as a heading with the status below. Read as absent, it kept a finished CP-PEER open for good
+// (live run 2026-12-22).
+const DRAFT_STATUS = /STATUS\s+(?:PISMA|DOKUMENTU)[\s*_:=|]*(?:⚠️?[\s*_]*)?DRAFT/iu;
+const FINAL_STATUS = /STATUS\s+(?:PISMA|DOKUMENTU)(?:[ \t*_:=|]*(?:✅[ \t*_]*)?(?:FINAL|GOTOWE)|[\s*_:=|]*✅[\s*_]*(?:FINAL|GOTOWE))/iu;
 
 export type CheckpointOutputReport = {
   result: "PASS" | "BLOCKED";
@@ -429,7 +432,7 @@ export function checkpointBlockedNotice(checkpoint: ProcessPleadingCheckpoint, m
 /** What keeps the step open, read from its answer (the contract and a premature final status). */
 export function blockedStepMissing(checkpoint: ProcessPleadingCheckpoint, text: string): string[] {
   const premature =
-    checkpoint !== "CP-PEER" && /STATUS\s+PISMA\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u.test(text);
+    checkpoint !== "CP-PEER" && /STATUS\s+(?:PISMA|DOKUMENTU)\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u.test(text);
   return [...(premature ? ["CP-PEER_REQUIRED_FOR_FINAL_STATUS"] : []), ...evaluateCheckpointOutput(checkpoint, text).missing];
 }
 

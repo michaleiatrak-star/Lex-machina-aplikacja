@@ -119,7 +119,7 @@ import type {
 } from "./legal-source-policy.js";
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
-import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
+import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, lastReviewVerdict, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
 import { astTextLines } from "./ast-text-lines.js";
@@ -5557,7 +5557,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // verdict the author writes itself is no review (user 2026-12-20). The draft kept between stages
     // is reviewed, and the reports go into the answer.
     if (independentReview && request.processWorkflowContext?.checkpoint === "CP-PEER" && !independentReview.auditEvents().length) {
-      const draft = protectedProcessContext?.draft?.text ?? "";
+      // The version this answer wrote, when it wrote one: the review is of what the user gets.
+      const saved = protectedProcessContext?.draft?.text ?? "";
+      const written = pleadingStepText(execution.output, saved || null);
+      const draft = written.kind === "FULL" ? written.text : saved;
       if (draft.trim().length >= 200) {
         step("VERIFY", "recenzja niezależna: sędzia referent, red team strony, pełnomocnik przeciwnika (uruchomiona przez aplikację)");
         const [result] = await independentReview.runTools([{ id: "app-peer-review", name: INDEPENDENT_REVIEW_TOOL, input: { draft } }]);
@@ -8019,11 +8022,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           ? { markedDraftOnly: true }
           : {}),
         ...(() => {
-          const verdict = [...audit.events]
-            .reverse()
-            .map((event) => (event.target === "INDEPENDENT_REVIEW" ? /verdict=(PEER-(?:OK|UWAGI|STOP)|UNKNOWN)/u.exec(String(event.detail?.detail ?? ""))?.[1] : undefined))
-            .find((value) => value !== undefined);
-          return verdict ? { peerVerdict: verdict as "PEER-OK" | "PEER-UWAGI" | "PEER-STOP" | "UNKNOWN" } : {};
+          // The worst of the last round's reviewers: the last one alone hid a STOP of the judge or the red team.
+          const verdict = lastReviewVerdict(independentReview?.auditEvents() ?? []);
+          return verdict ? { peerVerdict: verdict } : {};
         })()
       },
       gateI,

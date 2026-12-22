@@ -669,7 +669,7 @@ export function evaluateDeterministicWorkflowOutput(
       : null;
     if (!finalCheckpoint) {
       const prematureFinalStatus =
-        /STATUS\s+PISMA\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u
+        /STATUS\s+(?:PISMA|DOKUMENTU)\s*[:=]\s*(?:✅\s*)?(?:FINAL\s*[—-]\s*)?GOTOWE(?:\s+DO\s+ZŁOŻENIA)?/u
           .test(normalized);
       const missing = [
         ...(prematureFinalStatus ? ["CP-PEER_REQUIRED_FOR_FINAL_STATUS"] : []),

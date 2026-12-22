@@ -72,8 +72,22 @@ function quoteBefore(text: string, markerStart: number): string | undefined {
 
 // Folds only what does not change the wording: whitespace, line-break hyphenation, dashes,
 // quotation-mark style and letter case. Never fuzzy matching: a changed word is a mismatch.
+// Each quote of an answer is sought in every source text (files, acts and judgments read in the turn). The
+// sources are prepared once per answer: folding them again for each quote held the server's only thread at
+// 100% for minutes after a live CP-PEER (2026-12-22). Empty between answers: no matter text is kept.
+const prepared = new Map<string, { folded?: ReturnType<typeof fold>; words?: string[]; masked?: ReturnType<typeof maskPersonSymbols> }>();
+let preparing = false;
+
+function prepare<K extends "folded" | "words" | "masked", V>(text: string, key: K, make: (text: string) => V): V {
+  if (!preparing) return make(text);
+  let entry = prepared.get(text);
+  if (!entry) prepared.set(text, (entry = {}));
+  return ((entry as Record<K, V | undefined>)[key] ??= make(text));
+}
+
 function fold(text: string): { text: string; map: number[] } {
-  let out = "";
+  // Parts, not one growing string: asking a growing string for its end copies it each time (quadratic).
+  const out: string[] = [];
   const map: number[] = [];
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i]!;
@@ -87,14 +101,14 @@ function fold(text: string): { text: string; map: number[] } {
     }
     let folded: string;
     if (/\s/u.test(ch)) {
-      if (out === "" || out.endsWith(" ")) continue;
+      if (out.length === 0 || out.at(-1) === " ") continue;
       folded = " ";
     } else if (/[„“”"«»]/u.test(ch)) folded = "\"";
     else if (/[‚‘’'`]/u.test(ch)) folded = "'";
     else if (ch === "…") folded = "...";
-    else if (/[,.;:!?]/u.test(ch) && out.endsWith(" ")) {
+    else if (/[,.;:!?]/u.test(ch) && out.at(-1) === " ") {
       // "skarżyli się , że" in a hearing record is "skarżyli się, że" in a quote (V P 3/26).
-      out = out.slice(0, -1);
+      out.pop();
       map.pop();
       folded = ch;
     } else {
@@ -102,11 +116,11 @@ function fold(text: string): { text: string; map: number[] } {
       folded = lower.length === 1 ? lower : ch;
     }
     for (const part of folded) {
-      out += part;
+      out.push(part);
       map.push(i);
     }
   }
-  return { text: out, map };
+  return { text: out.join(""), map };
 }
 
 // "Mr. [PII:PERSON:0006|NOM]" quotes "Mr. [PII:PERSON:0006]": the grammatical case the model adds is for the
@@ -146,7 +160,7 @@ function locateAdaptedQuote(contextText: string, quote: string): { start: number
   });
   // Only an adapted quote, and never one made mostly of adapted words.
   if (adapted === 0 || words.length - adapted < 2) return undefined;
-  const source = fold(contextText);
+  const source = prepare(contextText, "folded", fold);
   const found = new RegExp(pattern.join(" "), "u").exec(source.text);
   return found ? { start: source.map[found.index]!, end: source.map[found.index + found[0].length - 1]! + 1 } : undefined;
 }
@@ -175,9 +189,7 @@ const PERSON_SYMBOL = /\[(?:LMPII:D\d{2}|PII):PERSON:\d{4}\]/gu;
 const NAME_RUN = /\p{Lu}[\p{L}'’-]*(?:\s+\p{Lu}[\p{L}'’-]*){0,3}/gu;
 const SYMBOL_MARK = "\u24E7";
 
-function locateWithPersonSymbols(contextText: string, quote: string): { start: number; end: number } | undefined {
-  if (!PERSON_SYMBOL.test(contextText)) return undefined;
-  PERSON_SYMBOL.lastIndex = 0;
+function maskPersonSymbols(contextText: string): { masked: string; origin: number[]; originEnd: number[] } {
   let masked = "";
   const origin: number[] = [];
   const originEnd: number[] = [];
@@ -198,6 +210,13 @@ function locateWithPersonSymbols(contextText: string, quote: string): { start: n
     origin.push(i);
     originEnd.push(i + 1);
   }
+  return { masked, origin, originEnd };
+}
+
+function locateWithPersonSymbols(contextText: string, quote: string): { start: number; end: number } | undefined {
+  if (!PERSON_SYMBOL.test(contextText)) return undefined;
+  PERSON_SYMBOL.lastIndex = 0;
+  const { masked, origin, originEnd } = prepare(contextText, "masked", maskPersonSymbols);
   const runs = [...quote.matchAll(NAME_RUN)].slice(0, 4);
   // Every choice of which capitalised runs are names (a sentence's first word may not be one).
   for (let choice = (1 << runs.length) - 1; choice > 0; choice -= 1) {
@@ -217,7 +236,7 @@ function locateWithPersonSymbols(contextText: string, quote: string): { start: n
 
 function locateSegments(contextText: string, segments: readonly string[]): { start: number; end: number } | undefined {
   if (segments.length === 0) return undefined;
-  const source = fold(contextText);
+  const source = prepare(contextText, "folded", fold);
   let from = 0;
   let start = -1;
   let end = -1;
@@ -256,7 +275,7 @@ function textContainsInflectedQuote(text: string, quote: string): boolean {
   return quoteSegments(quote).every((segment) => {
     const wanted = words(segment);
     if (wanted.length < 4) return false;
-    const source = words(text);
+    const source = prepare(text, "words", words);
     for (let at = 0; at + wanted.length <= source.length; at += 1) {
       if (wanted.every((word, index) => sameStem(word, source[at + index]!))) return true;
     }
@@ -685,6 +704,20 @@ export function processDocumentCitationMarkers(
     // The pleading's previous version: a report may quote it, the pleading's own quotes are still checked.
     draftText?: string | undefined;
   } = {}
+): ProcessedDocumentCitations {
+  preparing = true;
+  try {
+    return processMarkers(rawModelText, attachments, options);
+  } finally {
+    preparing = false;
+    prepared.clear();
+  }
+}
+
+function processMarkers(
+  rawModelText: string,
+  attachments: SessionDocumentAttachment[],
+  options: { otherTexts?: string[]; draftText?: string | undefined }
 ): ProcessedDocumentCitations {
   const modelText = normalizeCitationMarkers(rawModelText);
   labelAttachments = attachments;

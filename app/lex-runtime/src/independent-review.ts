@@ -135,6 +135,12 @@ export function worseVerdict(verdicts: ReviewVerdict[]): ReviewVerdict {
   return verdicts.reduce<ReviewVerdict>((worst, verdict) => (SEVERITY[verdict] > SEVERITY[worst] ? verdict : worst), "PEER-OK");
 }
 
+/** The overall verdict of the last review round; undefined when no review ran. */
+export function lastReviewVerdict(events: ReadonlyArray<Pick<IndependentReviewAuditEvent, "round" | "verdict">>): ReviewVerdict | undefined {
+  const round = Math.max(0, ...events.map((event) => event.round));
+  return round ? worseVerdict(events.filter((event) => event.round === round).map((event) => event.verdict)) : undefined;
+}
+
 const SCHEMA: NormalizedToolSchema = {
   type: "function",
   function: {
