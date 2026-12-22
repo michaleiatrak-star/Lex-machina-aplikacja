@@ -6,6 +6,7 @@
 // ("Wilk zaatakował owce"): masked (privacy first) and marked ambiguous, so the local AI can
 // suggest and the preview lets the user unmask it with one click.
 
+import { isNumberedUnit } from "./generic-words.js";
 import { samePerson } from "./person-identity.js";
 import type { PersonEntity } from "./person-morphology.js";
 
@@ -32,6 +33,8 @@ function persons(entities: Iterable<PersonEntity>): PersonEntity[] {
   for (const entity of entities) {
     if (entity.type === "organization" || entity.number === "pl") continue;
     if (words(entity.canonical).length < 2) continue;
+    // A case key made before 2026-12-22 may hold "Tom III" as a person: "III" is no surname.
+    if (isNumberedUnit(entity.canonical)) continue;
     seen.set(entity.canonical.toLocaleLowerCase("pl"), entity);
   }
   return [...seen.values()];
