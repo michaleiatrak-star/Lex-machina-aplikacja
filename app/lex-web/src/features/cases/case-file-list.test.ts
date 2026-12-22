@@ -47,6 +47,7 @@ describe("case-file list state", () => {
       /^W trakcie odczytu \(OCR\)…/
     );
     expect(caseFileStatusText({}, { progress: { stage: "PSEUDONYMIZING", updatedAt: "" } })).toMatch(/^Anonimizacja w toku…/);
+    expect(caseFileStatusText({}, { busy: true, progress: { stage: "DETECTING", updatedAt: "" }, reviewing: true })).toBe("Czeka na Twoją decyzję w podglądzie anonimizacji");
     expect(caseFileStatusText({}, { error: "timeout" })).toBe("Błąd przetwarzania: timeout");
     expect(caseFileStatusText({}, { busy: true })).toBe("Przetwarzanie w toku…");
     const done = { processing: { documentId: "doc_x", complete: true as const, totalPages: 1, digitalPages: 1, ocrPages: 0, blankPages: 0, chunkIndices: [0] } };

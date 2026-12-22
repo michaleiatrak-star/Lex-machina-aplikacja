@@ -7515,7 +7515,8 @@ export default function MatterChatApp({
                                     {caseFileStatusText(item, {
                                       busy: pickerAnonymizing === item.uploadId,
                                       progress: documentProgress[item.uploadId],
-                                      error: caseFileErrors[item.uploadId]
+                                      error: caseFileErrors[item.uploadId],
+                                      reviewing: privacyPreview?.request.caseId === caseId && privacyPreview?.request.fileName === item.filename
                                     })}
                                   </small>
                                 </span>

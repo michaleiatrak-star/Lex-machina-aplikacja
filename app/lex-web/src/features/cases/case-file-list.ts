@@ -52,8 +52,11 @@ export function caseFileListView(
 /** One line with the real state of a case file: in progress, ready, failed or unprocessed. */
 export function caseFileStatusText(
   item: Pick<StoredUploadResponse, "processing">,
-  state: { busy?: boolean; progress?: ProcessingProgress; error?: string } = {}
+  state: { busy?: boolean; progress?: ProcessingProgress; error?: string; reviewing?: boolean } = {}
 ): string {
+  // The preview waits for the user, nothing runs (X P 19/26 test, 2026-12-22: the line kept
+  // "Anonimizacja w toku… rozpoznawanie nazwisk" for the whole time the preview was open).
+  if (state.reviewing) return "Czeka na Twoją decyzję w podglądzie anonimizacji";
   // A finished file drops a progress left over from its run (X P 19/26 test, 2026-12-15: the line
   // kept "Anonimizacja w toku…" after the preview was confirmed).
   if (state.progress && (!item.processing || state.busy)) {
