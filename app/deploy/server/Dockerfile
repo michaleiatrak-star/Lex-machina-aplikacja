@@ -39,6 +39,8 @@ RUN python3 -m venv /opt/venv \
 # its Python workers relative to its own folder.
 WORKDIR /opt/lex
 COPY ["Wersja rozwojowa rozpakowana", "/opt/lex/Wersja rozwojowa rozpakowana"]
+COPY LICENSE THIRD-PARTY-NOTICES.txt /opt/lex/
+COPY LICENSES /opt/lex/LICENSES
 COPY core-law-seed /opt/lex/core-law-seed
 COPY app/ocr /opt/lex/app/ocr
 COPY app/privacy /opt/lex/app/privacy

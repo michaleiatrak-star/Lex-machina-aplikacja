@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 michaleiatrak-star
+# SPDX-License-Identifier: AGPL-3.0-only
 """Editable model of DOCX/ODT documents and XLSX/CSV sheets.
 
 read:  file bytes (stdin) + --media-type  ->  JSON model (stdout)

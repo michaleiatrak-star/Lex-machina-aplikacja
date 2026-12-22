@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 michaleiatrak-star
+# SPDX-License-Identifier: AGPL-3.0-only
 """Opens a password-protected PDF or Office document (DOCX, XLSX) with the password the user
 typed, on this computer, and returns the same document without the encryption.
 

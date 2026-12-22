@@ -91,7 +91,7 @@ flowchart TB
 | Runtime | `app/lex-runtime` | TypeScript, Node ≥ 24.7 | API HTTP, strona aplikacji (HTTPS), sprawy, szyfrowanie, anonimizacja, modele, narzędzia, bramki |
 | Interfejs | `app/lex-web` | React | Czat, zakładka Sprawa, Kancelaria, Ustawienia |
 | Workery | `app/privacy`, `app/ocr`, `app/storage` | Python | NER i słowniki, OCR, odczyt/zapis Office |
-| Konektory | `…/audyt-systemu-v4/mcp-servers` | Node (MCP) | Federacja źródeł prawa |
+| Konektory | `…/prawo-polskie-v2/mcp-servers` | Node (MCP) | Federacja źródeł prawa |
 | Instalator | `app/installer`, `.github/workflows/` | NSIS, PowerShell | Instalator online Windows i macOS |
 
 Runtime jest źródłem prawdy; `app/lex-runtime/dist` jest budowany i wersjonowany w repozytorium (instalator kopiuje `dist` i zbudowaną stronę `lex-web` do `app/web`). Komunikacja desktop → runtime przechodzi wyłącznie dozwolone trasy (`DESKTOP_ROUTE_NOT_ALLOWED` przy odstępstwie) — API liczy ok. 240 tras HTTP.
@@ -206,7 +206,7 @@ Nowszą wersję instaluje się nowszym instalatorem (dane i ustawienia zostają)
 /plugin marketplace add michaleiatrak-star/Lex-machina-aplikacja#v0.1.69
 ```
 
-Konektory MCP skilli działają z pakietu w repozytorium (`audyt-systemu-v4/mcp-servers/dist/lex-mcp.mjs`, suma w `CHECKSUMS.sha256`), bez pobierania z npm. Przykładowy `claude_desktop_config.json` z serwerem zewnętrznym przypina wersję (`@matematicsolutions/mcp-isap@1.3.0`).
+Konektory MCP skilli działają z pakietu w repozytorium (`prawo-polskie-v2/mcp-servers/dist/lex-mcp.mjs`, suma w `CHECKSUMS.sha256`), bez pobierania z npm. Przykładowy `claude_desktop_config.json` z serwerem zewnętrznym przypina wersję (`@matematicsolutions/mcp-isap@1.3.0`).
 
 ---
 
@@ -280,12 +280,13 @@ Korpus skilli (osobny projekt GPL-3.0 w repozytorium [`michaleiatrak-star/Lex-Ma
 
 Błędy i sugestie → [Issues](https://github.com/michaleiatrak-star/Lex-machina-aplikacja/issues).
 
-Dwie różne licencje — nie myl ich:
+Trzy różne licencje — nie myl ich:
 
 - **Aplikacja** (`app/`, runtime, interfejs, desktop, instalatory) — **kod zastrzeżony**, © 2026 michaleiatrak-star. Wszelkie prawa zastrzeżone. Bezpłatna instalacja i używanie **wyłącznie do osobistego użytku** ([LICENSE](LICENSE)); bez pisemnej zgody autora zabronione jest kopiowanie kodu, modyfikowanie, tworzenie utworów zależnych, rozpowszechnianie i wykorzystanie zawodowe.
+- **Skrypty korzystające z PyMuPDF** (OCR, formularze i zapis PDF, narzędzia modelu lokalnego; wykaz w [LICENSE](LICENSE), pkt 1a) — **AGPL-3.0**, tak jak sama biblioteka.
 - **Korpus skilli** (metodyka prawna, osobne repozytorium [`michaleiatrak-star/Lex-Machina`](https://github.com/michaleiatrak-star/Lex-Machina), tu dołączony jako dodatek) — **GPL-3.0**, z własną dokumentacją i warunkami tej licencji.
 
-Komponenty osób trzecich pozostają na swoich licencjach. Przetwarzanie danych: [Polityka prywatności](POLITYKA-PRYWATNOSCI.md).
+Komponenty osób trzecich pozostają na swoich licencjach: [wykaz](THIRD-PARTY-NOTICES.txt). Przetwarzanie danych: [Polityka prywatności](POLITYKA-PRYWATNOSCI.md).
 
 <div align="center">
 <sub>Lex Machina — prawo z maszyny, weryfikacja ze źródła.</sub>
