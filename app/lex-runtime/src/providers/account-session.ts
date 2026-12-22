@@ -1,3 +1,4 @@
+import { CASE_MEMORY_TURN } from "../conversation-turns.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { joinContinuations } from "./continuation-seams.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -3874,6 +3875,60 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
   };
 }
 
+/**
+ * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
+ * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
+ * block is read only whole, so a system prompt longer by one report was written anew each time (live pleading
+ * 2026-12-22: 440 thousand tokens written in two steps, none of the matter's read). One mark ends the earlier
+ * turns (the client sets three of the four the API allows): the next step reads up to it and writes only the new
+ * turns. After the mark: the case memory (it changes with every turn) and the findings, by reference when an
+ * earlier answer holds them word for word.
+ */
+let claudeCacheMarksUnsupported = false;
+const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
+const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
+const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
+export function claudeCachedInput(
+  prompt: string,
+  images: LlmImage[] = [],
+  stable?: string
+): { system: string | undefined; stdin: string; args: string[] } {
+  const historyAt = stable?.lastIndexOf(HISTORY_OPEN) ?? -1;
+  const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
+  const cut = historyAt > 0 ? historyAt : findingsAt;
+  if (!stable || cut <= 0 || claudeCacheMarksUnsupported) return { system: stable, ...claudeInput(prompt, images) };
+  const historyEnd = findingsAt > historyAt ? findingsAt : stable.length;
+  const history = historyAt > 0 ? stable.slice(historyAt, historyEnd).trim() : "";
+  const turns = history.replace(HISTORY_CLOSE, "").split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((turn) => turn.trim());
+  const memoryAt = turns.findIndex((turn) => turn.startsWith(`Asystent: ${CASE_MEMORY_TURN}`));
+  const memory = memoryAt >= 0 ? turns.splice(memoryAt) : [];
+  const reports = (findingsAt >= cut ? stable.slice(findingsAt).trim() : "").split(/\n\n(?=## \S+ \(etap )/u).filter(Boolean).map((report) => {
+    const [heading, ...rest] = report.split("\n");
+    const body = rest.join("\n").replace(/\n\[\/LEX_CASE_FINDINGS\]\s*$/u, "").trim();
+    if (!heading?.startsWith("## ") || body.length < 1_000 || !turns.some((turn) => turn.includes(body))) return report;
+    const closing = report.trimEnd().endsWith("[/LEX_CASE_FINDINGS]") ? "\n[/LEX_CASE_FINDINGS]" : "";
+    return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${body.slice(0, 160).replace(/\s+/gu, " ")}”]${closing}`;
+  });
+  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+  const block = (text: string): Block => ({ type: "text", text });
+  const growing = (turns.length ? turns : reports).map(block);
+  if (growing.length) growing.at(-1)!.cache_control = { type: "ephemeral", ttl: "1h" };
+  const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
+  const own = images.length ? (JSON.parse(claudeInput(prompt, images).stdin) as { message: { content: unknown[] } }).message.content : [block(prompt)];
+  return {
+    system: stable.slice(0, cut).trimEnd(),
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...growing, ...after, ...own] } })}\n`,
+    args: ["--input-format", "stream-json"]
+  };
+}
+
+/** The API refuses the mark (a fifth one, or one hour after five minutes when the account is over its plan's limit): without it from then on. */
+export function claudeCacheMarksRejected(error: unknown): boolean {
+  if (!/cache_control/iu.test(error instanceof Error ? error.message : String(error))) return false;
+  claudeCacheMarksUnsupported = true;
+  return true;
+}
+
 export function messageImages(params: ProviderStreamParams): LlmImage[] {
   return params.messages.flatMap((message) => message.images ?? []);
 }
@@ -4650,8 +4705,8 @@ export class AccountSessionManager {
           : "The skills and modules of this step are in the instructions and the conversation. ") +
         "Use the mcp__lex tools for legal verification, case law and legal sources. Do not access anything else. " +
         "A resumed host session is continuity context only: never reuse facts from earlier host turns unless they are also in the current Lex Machina request.";
-      const input = claudeInput(args.prompt, args.images);
-      const systemFile = args.stableSystem ? await writeClaudeSystemFile(workDir, systemPrompt, args.stableSystem) : undefined;
+      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem);
+      const systemFile = input.system ? await writeClaudeSystemFile(workDir, systemPrompt, input.system) : undefined;
       const run = (tail: string[]) =>
         runCli(
           "anthropic",
@@ -5251,8 +5306,8 @@ export class AccountSessionManager {
       ) {
         const lexSystemPrompt =
           "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates, legal-source verification and all tool execution. Current Lex Machina instructions override prior host-session instructions. A resumed host session is continuity context only: never reuse, reveal or infer facts from earlier host turns unless those facts are also present in the current Lex Machina request. Do not access local files, external services or tools.";
-        const input = claudeInput(prompt, images);
-        const systemFile = stableSystem ? await writeClaudeSystemFile(workDir, lexSystemPrompt, stableSystem) : undefined;
+        const input = claudeCachedInput(prompt, images, stableSystem);
+        const systemFile = input.system ? await writeClaudeSystemFile(workDir, lexSystemPrompt, input.system) : undefined;
         const commonArgs =
           claudeHeadlessArgs(
             lexSystemPrompt,
@@ -5641,7 +5696,7 @@ async function streamAccountSessionText(
     try {
       text = await runCorpus(first);
     } catch (error) {
-      if (claudeEffortRejected(error)) text = await runCorpus(first);
+      if (claudeEffortRejected(error) || claudeCacheMarksRejected(error)) text = await runCorpus(first);
       else if (!first.stable || !claudeSystemFileRejected(error)) throw error;
       else text = await runCorpus({ stable: undefined, params });
     }
@@ -5739,7 +5794,7 @@ async function streamAccountSessionText(
         break;
       } catch (error) {
         // An older Claude CLI without --system-prompt-file: once more with the whole prompt as the message.
-        if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error))) continue;
+        if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error) || (attempt < 2 && claudeCacheMarksRejected(error)))) continue;
         if (provider === "openai" && codexEffortRejected(error)) continue;
         if (clientEffortRejected(provider, params.model, params.accountEffort, error)) continue;
         // A run that ended without any text (Codex: the turn completed with reasoning

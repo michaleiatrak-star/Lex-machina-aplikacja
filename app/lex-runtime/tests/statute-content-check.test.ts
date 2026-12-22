@@ -202,6 +202,13 @@ describe("odpowiedź o art. 233, 234 i 238 KK (test na żywo 2026-12-22)", () =>
     "**art. 233 KK a art. 238 KK**\n- Zbieg."
   ].join("\n\n");
 
+  it("przepisy z zastrzeżenia aplikacji nie są oceniane jako przepisy odpowiedzi", () => {
+    const kc = [record("art. 6 KC", "Ciężar udowodnienia faktu spoczywa na osobie, która z faktu tego wywodzi skutki prawne.")];
+    const footer = "⚠️ **Przed podpisaniem i złożeniem do sądu/organu:** ten projekt wymaga lektury (art. 4 Prawa o adwokaturze /\nart. 6 ustawy o radcach prawnych — należyta staranność).";
+    expect(statuteItems(`Pozew jest bezzasadny.\n\n---\n${footer}`, kc)).toEqual([]);
+    expect(statuteItems(`Ciężar dowodu: art. 6 KC.\n\n${footer}`, kc)[0]!.document.claim).not.toContain("staranność");
+  });
+
   it("kontroler dostaje sekcję przepisu, a nie tylko pierwszą wzmiankę", () => {
     const claimOf = (claim: string) => statuteItems(answer, records).find((item) => item.record.claim === claim)!.document.claim;
     expect(claimOf("art. 238 KK")).toContain("wiedząc, że przestępstwa nie popełniono");

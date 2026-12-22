@@ -106,8 +106,23 @@ function statesFacts(message: string): boolean {
 const CONFIRMED_WITH_ANSWER = /^(?:tak|ok|okej|okay|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s]*[,.!:;—–-]+\s*\p{L}/iu;
 const RESERVATION = /(?<![\p{L}])(?:ale|jednak|jednakże|najpierw|zanim|pod\s+warunkiem|z\s+wyjątkiem|oprócz|wstrzymaj|zatrzymaj|stop)(?![\p{L}])/iu;
 
-function confirmsWithAnswer(message: string, previousAnswer: string): boolean {
+// "Zatwierdzam CP-1b, idziemy obroną warstwową zgodnie z rekomendacją.": the pending step approved by name (or
+// "krok", "etap", "rekomendację"), what follows goes on to the next step. It was taken for facts added to the
+// step, which ran again and asked for the approval a second time (live pleading 2026-12-22).
+const NAMED_APPROVAL = /^(?:(?:tak|ok|dobrze)[\s,.!–-]+)?(?:zatwierdzam|akceptuj(?:ę|emy)|potwierdzam)\s+(?:(CP-[\p{L}\d]+(?:-[\p{L}\d]+)*)|(?:(?:ten|tę|ta|całą|twoją|pana|pani)\s+)?(?:krok|etap|rekomendacj\p{L}*|obron\p{L}*))(?![\p{L}\d])/iu;
+const OTHER_CHOICE = /(?<![\p{L}])(?:zamiast|inn(?:ą|y|e|ego)|wol(?:ę|imy)|bez)(?![\p{L}])/iu;
+
+function approvesNamedStep(message: string, pending: ProcessPleadingCheckpoint | null | undefined): boolean {
   const text = message.trim();
+  const match = NAMED_APPROVAL.exec(text);
+  if (!match || !pending || text.length > 300 || /\?\s*$/u.test(text)) return false;
+  if (match[1] && match[1].toLocaleLowerCase("pl") !== pending.toLocaleLowerCase("pl")) return false;
+  return !RESERVATION.test(text) && !CHANGE.test(text) && !REVISE.test(text) && !OTHER_CHOICE.test(text);
+}
+
+function confirmsWithAnswer(message: string, previousAnswer: string, pending?: ProcessPleadingCheckpoint | null): boolean {
+  const text = message.trim();
+  if (approvesNamedStep(text, pending)) return true;
   return CONFIRMED_WITH_ANSWER.test(text) && !RESERVATION.test(text) && !/\?\s*$/u.test(text) && (!previousAnswer.trim() || NON_BLOCKING_QUESTION.test(previousAnswer.slice(-3_500)));
 }
 
@@ -160,7 +175,7 @@ export function applyPleadingChatReply(
   let state = validateProcessPleadingState(input);
   const short = pleadingChatReply(message);
   const reply: PleadingChatReply | null =
-    short ?? (answersStep && confirmsWithAnswer(message, previousAnswer) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "ACCEPT" : null) ??
+    short ?? (answersStep && confirmsWithAnswer(message, previousAnswer, state.pendingCheckpoint) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "ACCEPT" : null) ??
     (answersStep && (message.trim().length > 300 || statesFacts(message)) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
   const attackDone = state.checkpoints["CP-ATAK"] === "CLOSED" || state.checkpoints["CP-ATAK"] === "NA";
   // The proposal is the frame's own prompt: the last lines of the previous answer.

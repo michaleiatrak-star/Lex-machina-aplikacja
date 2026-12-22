@@ -330,8 +330,25 @@ const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,;(–—-]?\s*(
 const ANTICIPATED_ARGUMENT =
   /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])przewidywan\p{L}*\s+(?:zarzut|argument))/giu;
 
+// A table's column of expected attacks or of the defence's own lines ("| Najmocniejszy atak |", "| Ścieżka |"):
+// its quotation marks hold the answer's own words, not the files' (live pleading 2026-12-22).
+const OWN_WORDS_COLUMN = /(?<![\p{L}])(?:atak\p{L}*|kontratak\p{L}*|kontrargument\p{L}*|ścieżk\p{L}*|lini\p{L}*\s+obrony|odpowied\p{L}*\s+na\s+atak)(?![\p{L}])/iu;
+function inOwnWordsColumn(text: string, quoteStart: number): boolean {
+  const lineStart = text.lastIndexOf("\n", quoteStart - 1) + 1;
+  if (!/^\s*\|/u.test(text.slice(lineStart, lineStart + 5))) return false;
+  const column = text.slice(lineStart, quoteStart).split("|").length - 1;
+  let top = lineStart;
+  while (top > 0) {
+    const previous = text.lastIndexOf("\n", top - 2) + 1;
+    if (!/^\s*\|/u.test(text.slice(previous, previous + 5))) break;
+    top = previous;
+  }
+  const header = text.slice(top, text.indexOf("\n", top)).split("|")[column] ?? "";
+  return top < lineStart && OWN_WORDS_COLUMN.test(header);
+}
+
 function attributedToDocument(text: string, quoteStart: number, quoteEnd = quoteStart): boolean {
-  if (STATUTE_RIGHT_AFTER.test(text.slice(quoteEnd, quoteEnd + 120))) return false;
+  if (STATUTE_RIGHT_AFTER.test(text.slice(quoteEnd, quoteEnd + 120)) || inOwnWordsColumn(text, quoteStart)) return false;
   const paragraphStart = Math.max(text.lastIndexOf("\n\n", quoteStart), quoteStart - 300, 0);
   const before = text.slice(paragraphStart, quoteStart);
   const attribution = lastMatchEnd(DOCUMENT_ATTRIBUTION, before);

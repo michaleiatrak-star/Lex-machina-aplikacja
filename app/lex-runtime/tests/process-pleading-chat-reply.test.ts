@@ -28,6 +28,16 @@ describe("odpowiedzi w czacie przesuwające pipeline pisma (jak w czacie ze skil
     for (const text of ["Czy mogę zaakceptować pismo jako DRAFT?", "Przygotuj pismo procesowe.", "tak", "b) podam fakty"]) expect(acceptsDraftAsIs(text), text).toBe(false);
   });
 
+  it("„zatwierdzam CP-1b, idziemy…” zamyka ten etap, a dopisek idzie do następnego; inny wybór, zastrzeżenie i inny etap nie", () => {
+    const pending = () => markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
+    const reply = (message: string) => applyPleadingChatReply(pending(), message, undefined, "Asystent: [CZEKAM NA ODPOWIEDŹ]", true);
+    for (const text of ["Zatwierdzam CP-1a, idziemy obroną warstwową zgodnie z rekomendacją.", "Akceptuję rekomendację, przypozwanie Spółdzielni tak.", "Zatwierdzam ten etap. OC pozwanego: ma polisę."]) {
+      expect(reply(text).state.checkpoints["CP-1a"], text).toBe("CLOSED");
+      expect(reply(text).note, text).toContain("uwzględniam w kolejnym etapie");
+    }
+    for (const text of ["Zatwierdzam CP-1b, idziemy obroną warstwową.", "Zatwierdzam CP-1a, ale najpierw sprawdź art. 433 KC.", "Akceptuję rekomendację, zamiast A2 główna ma być B1.", "Zatwierdzam etap, popraw odsetki."]) expect(reply(text).state.checkpoints["CP-1a"], text).not.toBe("CLOSED");
+  });
+
   it("„a” akceptuje start, „tak” potwierdza etap, „daj mi dokument” potwierdza etap bez pomijania reszty (ZAKAZ-CP, ZAKAZ-12)", () => {
     let state = createProcessPleadingState(CASE, "CHECKPOINT");
     const start = applyPleadingChatReply(state, "a");

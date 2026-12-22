@@ -89,7 +89,9 @@ export function statuteItems(answer: string, records: VerificationRecord[], skip
     (record) => record.status === "VERIFIED" && typeof record.evidence === "string" && record.evidence.trim() && !skip.has(comparable(record.claim))
   );
   if (!usable.length) return [];
-  const documents = citedDocuments(answer, usable.map((record) => JSON.stringify({ claim: record.claim, evidence: record.evidence })));
+  // The closing notes name acts of their own ("art. 6 ustawy o radcach prawnych"): judged as art. 6 KC (live test 2026-12-22).
+  const footer = /\n(?:⚖️ \*\*Zastrzeżenie|⚠️ \*\*Przed podpisaniem)/u.exec(answer);
+  const documents = citedDocuments(footer ? answer.slice(0, footer.index) : answer, usable.map((record) => JSON.stringify({ claim: record.claim, evidence: record.evidence })));
   const items: StatuteItem[] = [];
   for (const document of documents) {
     if (document.kind !== "statute") continue;

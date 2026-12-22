@@ -17,4 +17,10 @@ describe("a quote followed by its statute is not a case-document quote (contract
     const text = "Umowa przewiduje, że „Wykonawca przenosi prawa także do utworów przyszłych bez ograniczeń”.";
     expect(processDocumentCitationMarkers(text, [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
   });
+
+  it("a table's column of expected attacks or the defence's own lines holds no quotes from the files", () => {
+    const row = (header: string) => `Protokół podpisała powódka.\n| Nr | ${header} | Ocena |\n|---|---|---|\n| B3 | „to tylko deklaracja z pozwu, nie wiadomo, czy wypłata nastąpiła” | słaby |\n| B4 | wezwanie powódki: „nie wiadomo wcale, czy wypłata z polisy nastąpiła” | słaby |`;
+    for (const header of ["Najmocniejszy atak", "Ścieżka", "Nasz kontratak"]) expect(processDocumentCitationMarkers(row(header), [contract as never]).text, header).not.toContain(QUOTE_UNSOURCED_MARKER);
+    expect(processDocumentCitationMarkers(row("Twierdzenie powódki"), [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
+  });
 });
