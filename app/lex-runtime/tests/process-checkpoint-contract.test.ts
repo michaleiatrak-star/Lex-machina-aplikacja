@@ -140,3 +140,17 @@ describe("a completing round sends only what is missing", () => {
     expect(applySupplement(answer, rewrite)).toMatchObject({ rewritten: true, text: rewrite });
   });
 });
+
+describe("CP-QUALITY: zaślepki W2 po weryfikacji W3.1 (X P 19/26)", () => {
+  const report = "CHECKPOINT CP-QUALITY — W3.1 ELI, W3.2 orzeczenia: wykonane.";
+  it("zaślepka „— WERYFIKACJA W3” zostawia etap otwarty z poprawką do wykonania", () => {
+    const result = evaluateCheckpointOutput("CP-QUALITY", `${report}\nPodstawą żądania są ⚠️[art. 24 § 1 k.c. — WERYFIKACJA W3] i art. 448 k.c.`);
+    expect(result.missing).toContain("W3_ZASLEPKI_WERYFIKACJI");
+  });
+  it("przepis zweryfikowany albo oznaczony ⚠️ [NIEWERYFIKOWANE] zamyka etap", () => {
+    expect(evaluateCheckpointOutput("CP-QUALITY", `${report}\nPodstawą żądania jest art. 24 § 1 k.c. ⚠️ [NIEWERYFIKOWANE] i art. 448 k.c.`).missing).not.toContain("W3_ZASLEPKI_WERYFIKACJI");
+  });
+  it("na etapie W2 zaślepka jest wymaganą formą (CP-ATAK)", () => {
+    expect(evaluateCheckpointOutput("CP-ATAK", "RAPORT D\nCP-ATAK: ⚠️[art. 24 § 1 k.c. — WERYFIKACJA W3]").missing).not.toContain("W3_ZASLEPKI_WERYFIKACJI");
+  });
+});

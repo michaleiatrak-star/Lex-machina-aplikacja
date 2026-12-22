@@ -9211,11 +9211,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           // powoda]", live replica 2026-12-22): the stored letter names them, so the file must too.
           const storedFields = countFields(rendered.map((line) => line.text).join("\n"));
           const emptied = (ast: unknown) => countFields(astLines(ast).map((line) => line.text).join("\n")) > storedFields;
-          if (
-            emptied(generated.ast) ||
-            pleadingFidelity(pleadingSource.text, generated.ast) < PLEADING_FIDELITY_MIN ||
-            compareFileWithDraft(rendered, astLines(generated.ast)).length
-          ) {
+          const emptiedFields = emptied(generated.ast);
+          const sessionFidelity = pleadingFidelity(pleadingSource.text, generated.ast);
+          const differences = compareFileWithDraft(rendered, astLines(generated.ast));
+          if (emptiedFields || sessionFidelity < PLEADING_FIDELITY_MIN || differences.length) {
+            // Why the session's file gave way to the stored text (codes only, no words of the letter).
+            console.warn("PLEADING_FILE_MECHANICAL_REASON", `emptied=${emptiedFields} fidelity=${sessionFidelity.toFixed(3)} differences=${[...new Set(differences.map((item) => item.code))].join(",")}`);
             const markup = answerDocumentMarkup(pleadingSource.text);
             const mechanical = markup?.letter ? letterMarkupAst(markup.markup, { documentType: "pleading", styleProfile: effectiveStyleProfile, sourceText: { text: pleadingSource.text } }) : null;
             if (mechanical && !compareFileWithDraft(rendered, astLines(mechanical)).length) {
@@ -12627,7 +12628,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         if (state.stage === "FINAL") {
           toGeneralLane(
             { workflow: "PROCESS_PLEADING_V1", reason: "PROCESS_PLEADING_ALREADY_FINAL", reset: { kind: "process-pleading" } },
-            LANE_NOTICES.pleadingFinal
+            LANE_NOTICES.pleadingFinal(state.documentStatus)
           );
           break pleadingLane;
         }

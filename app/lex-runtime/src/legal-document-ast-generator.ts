@@ -756,12 +756,20 @@ export class LegalDocumentAstGenerator {
         const usable = (result.status === "DRAFT_PRESENTABLE" && result.finalization === "PASS" && result.audit.result === "PASS" && Boolean(result.answer)) ||
           ((warningDraftSession(result) || unverifiedOnlySession(result)) && Boolean(result.answer));
         let parsed: ReturnType<typeof validateLegalDocumentAst> | null = null;
+        let parseError = "";
         try {
           parsed = usable ? parseValidatedAst(result.answer ?? "", request) : null;
-        } catch {
+        } catch (error) {
           parsed = null;
+          parseError = error instanceof Error ? error.message.slice(0, 120) : "PARSE";
         }
         if (!parsed) {
+          // Why the saved draft needed the model after all (codes only, no text of the letter).
+          console.warn(
+            "PRESET_MARKUP_FALLBACK",
+            `status=${result.status} finalization=${result.finalization} audit=${result.audit.result}${parseError ? ` parse=${parseError}` : ""}`,
+            (result.blockedReferences ?? []).slice(0, 8).map((reference) => reference.status).join(",")
+          );
           preset = null;
           attempt -= 1;
           if (request.sourceText && request.sourceText.text.length > (localSourceModel(request.model) ? LOCAL_SOURCE_CHARS : LONG_SOURCE_CHARS)) {

@@ -276,6 +276,8 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
 
 export type CheckpointCaseFacts = { witnessTestimony?: boolean };
 
+const W3_PLACEHOLDER = /(?:—|–|-|→)\s*WERYFIKACJA\s+W3\s*\]/u;
+
 export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): CheckpointOutputReport {
   const missing: string[] = [];
   // Testimony in the files: the SW-INW table in W1 (W1.2c-SW, "niewykonane = W1-SW-INW ✗") and the
@@ -312,6 +314,9 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
     if (DZU.test(draft)) missing.push("W2_IZOLACJA_DZ.U.");
     if (JUDGMENT_SIGNATURE.test(draft)) missing.push("W2_IZOLACJA_SYGNATURA_ORZECZENIA");
   }
+  // W3.1 verifies every provision W2 left as "⚠️[art. X ustawa — WERYFIKACJA W3]": after it each one is
+  // a verified citation or ⚠️ [NIEWERYFIKOWANE] (X P 19/26, 2026-12-22: four placeholders reached the file).
+  if (checkpoint === "CP-QUALITY" && W3_PLACEHOLDER.test(text)) missing.push("W3_ZASLEPKI_WERYFIKACJI");
   if (checkpoint === "CP-PEER") {
     const register = text.slice(Math.max(0, text.toLocaleUpperCase("pl").lastIndexOf("REJESTR KROKÓW")));
     const open = /⚠️\s*POMINIĘT|○\s*OCZEKUJE|POMINIĘTY|OCZEKUJE/u.test(register);
@@ -322,7 +327,7 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
 }
 
 // Missing elements fixed by changing what the answer has (a point edit), not by adding a section.
-const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|^W2_IZOLACJA_|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
+const CHANGES_WHAT_IS_THERE = /_NA_NIEDOZWOLONE$|^W2_IZOLACJA_|^W3_ZASLEPKI_WERYFIKACJI$|^ST-FINAL_STATUS_DRAFT|^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u;
 // Only the user can give it: no completing round asks the model for it.
 const USER_ONLY = /^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u;
 
@@ -355,6 +360,7 @@ const MISSING_IN_WORDS: ReadonlyArray<[RegExp, string]> = [
   [/^PRE-W2_GATE-STOP_DECYZJA_UZYTKOWNIKA$/u, "bramka zatrzymała pracę (GATE-STOP): potrzebna Twoja decyzja"],
   [/^W2_IZOLACJA_DZ\.U\.$/u, "na etapie ataku nie wolno jeszcze powoływać przepisów (Dz.U.)"],
   [/^W2_IZOLACJA_SYGNATURA_ORZECZENIA$/u, "na etapie ataku nie wolno jeszcze powoływać sygnatur orzeczeń"],
+  [/^W3_ZASLEPKI_WERYFIKACJI$/u, "przepisy oznaczone „WERYFIKACJA W3” mają po W3.1 brzmienie z weryfikacją albo znacznik ⚠️ [NIEWERYFIKOWANE]"],
   [/^ST-FINAL_STATUS_DRAFT_PRZY_POMINIETYCH$/u, "przy pominiętych krokach pismo musi mieć status projektu (DRAFT)"],
   [/^ST-FINAL_INFORMACJA_WARUNKOWA$/u, "informacja warunkowa o pominiętych krokach"],
   [/^CP-PEER_REQUIRED_FOR_FINAL_STATUS$/u, "status „gotowe do złożenia” przed recenzją końcową (CP-PEER)"]
