@@ -23,4 +23,9 @@ describe("a quote followed by its statute is not a case-document quote (contract
     for (const header of ["Najmocniejszy atak", "Ścieżka", "Nasz kontratak"]) expect(processDocumentCitationMarkers(row(header), [contract as never]).text, header).not.toContain(QUOTE_UNSOURCED_MARKER);
     expect(processDocumentCitationMarkers(row("Twierdzenie powódki"), [contract as never]).text).toContain(QUOTE_UNSOURCED_MARKER);
   });
+
+  it("wording proposed for the pleading is no quote from the files", () => {
+    const text = "Oświadczenie pozwanego utrwalone w protokole, który powódka podpisała. W piśmie: „jak odnotowano w protokole oględzin”";
+    expect(processDocumentCitationMarkers(text, [contract as never]).text).not.toContain(QUOTE_UNSOURCED_MARKER);
+  });
 });

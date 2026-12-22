@@ -349,6 +349,8 @@ function inOwnWordsColumn(text: string, quoteStart: number): boolean {
 
 function attributedToDocument(text: string, quoteStart: number, quoteEnd = quoteStart): boolean {
   if (STATUTE_RIGHT_AFTER.test(text.slice(quoteEnd, quoteEnd + 120)) || inOwnWordsColumn(text, quoteStart)) return false;
+  // "W piśmie: „jak odnotowano w protokole”": wording proposed for the pleading, not the files' words.
+  if (/(?<![\p{L}])w\s+(?:projekcie\s+)?(?:piśmie|pisma|odpowiedzi na pozew|petitum|uzasadnieniu pisma)\s*:\s*$/iu.test(text.slice(Math.max(0, quoteStart - 60), quoteStart))) return false;
   const paragraphStart = Math.max(text.lastIndexOf("\n\n", quoteStart), quoteStart - 300, 0);
   const before = text.slice(paragraphStart, quoteStart);
   const attribution = lastMatchEnd(DOCUMENT_ATTRIBUTION, before);
