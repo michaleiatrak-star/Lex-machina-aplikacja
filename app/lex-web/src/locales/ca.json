@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "Sessió de sn.pl desada al servidor — repeteixo la consulta.",
  "Sesja z poprzedniej weryfikacji wygasła.": "La sessió de la verificació anterior ha caducat.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "La sessió s'acosta al bloqueig per inactivitat. El moment de la caducitat el decideix el servei de l'aplicació.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "El límit del compte de {name} s'ha exhaurit. Es renova: {time}. Mentrestant, trieu un altre model o la connexió amb clau d'API.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "La sessió de {name} ha caducat o ha estat rebutjada. Obriu Configuració → Models i IA i torneu a connectar el compte.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills automàtics:",

@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl sesija saglabāta serverī — atkārtoju vaicājumu.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Iepriekšējās pārbaudes sesija beigusies.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Sesija tuvojas bloķēšanai neaktivitātes dēļ. Par beigu laiku lemj lietotnes pakalpojums.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Konta {name} limits ir izsmelts. Atjaunosies: {time}. Līdz tam izvēlieties citu modeli vai savienojumu ar API atslēgu.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "{name} sesija beigusies vai tika noraidīta. Atveriet Iestatījumi → Modeļi un AI un savienojiet kontu vēlreiz.",
  "Skille": "Skill",
  "Skille automatycznie:": "Skill automātiski:",

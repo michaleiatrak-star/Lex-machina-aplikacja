@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-sessie opgeslagen op de server — verzoek wordt herhaald.",
  "Sesja z poprzedniej weryfikacji wygasła.": "De sessie van de vorige verificatie is verlopen.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "De sessie nadert de vergrendeling wegens inactiviteit. Het verloopmoment bepaalt de applicatieservice.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "De limiet van het account {name} is bereikt. Vernieuwing: {time}. Kies tot dan een ander model of de verbinding via een API-sleutel.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "De sessie van {name} is verlopen of geweigerd. Open Instellingen → Modellen en AI en koppel het account opnieuw.",
  "Skille": "Skills",
  "Skille automatycznie:": "Automatische skills:",

@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl seanss salvestati serverisse — kordan päringut.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Eelmise kontrolli seanss aegus.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Seanss läheneb tegevusetuse tõttu lukustumisele. Aegumise üle otsustab rakendusteenus.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Konto {name} limiit on ammendatud. Uueneb: {time}. Seni valige teine mudel või ühendus API-võtmega.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "Seanss {name} aegus või lükati tagasi. Avage Seaded → Mudelid ja tehisintellekt ning ühendage konto uuesti.",
  "Skille": "Skillid",
  "Skille automatycznie:": "Skillid automaatselt:",

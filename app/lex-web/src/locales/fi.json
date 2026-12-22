@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-istunto tallennettiin palvelimelle — toistetaan kysely.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Edellisen varmennuksen istunto on vanhentunut.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Istunto on lukittumassa käyttämättömyyden vuoksi. Sovelluspalvelu päättää vanhenemisajasta.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Tilin {name} raja on käytetty. Uusiutuu: {time}. Valitse siihen asti toinen malli tai yhteys API-avaimella.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "Istunto {name} vanheni tai hylättiin. Avaa Asetukset → Mallit ja tekoäly ja yhdistä tili uudelleen.",
  "Skille": "Skillit",
  "Skille automatycznie:": "Skillit automaattisesti:",

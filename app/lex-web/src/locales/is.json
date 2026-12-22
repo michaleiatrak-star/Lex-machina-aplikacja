@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-lotan var vistuð á netþjóninum — endurtek fyrirspurnina.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Lotan frá fyrri staðfestingu rann út.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Lotan nálgast læsingu vegna aðgerðaleysis. Forritaþjónustan ákveður hvenær hún rennur út.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Hámark reikningsins hjá {name} er uppurið. Endurnýjast: {time}. Veldu þangað til annað líkan eða tengingu með API-lykli.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "Lotan hjá {name} rann út eða var hafnað. Opnaðu Stillingar → Líkön og gervigreind og tengdu reikninginn aftur.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills sjálfvirkt:",

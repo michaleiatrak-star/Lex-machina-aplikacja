@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl sesija išsaugota serveryje — kartojama užklausa.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Ankstesnės patikros sesija baigėsi.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Sesija artėja prie užrakinimo dėl neveiklumo. Apie pabaigos laiką sprendžia programos paslauga.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "{name} paskyros limitas išnaudotas. Atsinaujins: {time}. Iki tol pasirinkite kitą modelį arba ryšį su API raktu.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "{name} sesija baigėsi arba buvo atmesta. Atidarykite Nustatymai → Modeliai ir DI ir prijunkite paskyrą iš naujo.",
  "Skille": "Skill",
  "Skille automatycznie:": "Skill automatiškai:",

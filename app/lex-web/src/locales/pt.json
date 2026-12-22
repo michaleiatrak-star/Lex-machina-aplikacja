@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "Sessão do sn.pl guardada no servidor — a repetir o pedido.",
  "Sesja z poprzedniej weryfikacji wygasła.": "A sessão da verificação anterior expirou.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "A sessão aproxima-se do bloqueio por inatividade. O momento da expiração é decidido pelo serviço da aplicação.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "O limite da conta {name} esgotou-se. Renovação: {time}. Até lá, escolha outro modelo ou a ligação por chave de API.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "A sessão de {name} expirou ou foi recusada. Abra Definições → Modelos e IA e volte a ligar a conta.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills automáticos:",

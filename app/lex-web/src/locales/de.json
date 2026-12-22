@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-Sitzung auf dem Server gespeichert — Anfrage wird wiederholt.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Die Sitzung aus der vorherigen Prüfung ist abgelaufen.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Die Sitzung wird wegen Inaktivität bald gesperrt. Über den Ablaufzeitpunkt entscheidet der Anwendungsdienst.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Das Limit des Kontos {name} ist ausgeschöpft. Erneuerung: {time}. Wählen Sie bis dahin ein anderes Modell oder die Verbindung über einen API-Schlüssel.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "Die Sitzung {name} ist abgelaufen oder wurde abgelehnt. Öffnen Sie Einstellungen → Modelle und KI und verbinden Sie das Konto erneut.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills automatisch:",

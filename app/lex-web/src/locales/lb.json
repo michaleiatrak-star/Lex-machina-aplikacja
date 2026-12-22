@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-Sessioun um Server gespäichert — d'Ufro gëtt widderholl.",
  "Sesja z poprzedniej weryfikacji wygasła.": "D'Sessioun vun der virerger Verifikatioun ass ofgelaf.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "D'Sessioun kënnt bal un d'Spär wéinst Inaktivitéit. Iwwer de Moment vum Oflaf entscheet de Service vun der Applikatioun.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "D'Limitt vum Kont {name} ass opgebraucht. Erneierung: {time}. Wielt bis dohin en anere Modell oder d'Verbindung iwwer en API-Schlëssel.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "D'Sessioun vu {name} ass ofgelaf oder gouf refuséiert. Maacht Astellungen → Modeller a KI op a verbannt de Kont nach eng Kéier.",
  "Skille": "Skills",
  "Skille automatycznie:": "Automatesch Skills:",

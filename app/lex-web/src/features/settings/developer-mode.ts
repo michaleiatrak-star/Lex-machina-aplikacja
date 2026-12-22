@@ -433,13 +433,17 @@ export function providerCause(technical: string): string | null {
   return null;
 }
 
-/** "in 167h46m26s." (Antigravity's weekly limit) as "za ok. 7 dni"; a clock time stays as the provider wrote it. */
-function resetTime(value: string): string {
-  const [, hours, minutes] = /^in\s+(?:(\d+)h)?(?:(\d+)m)?/iu.exec(value) ?? [];
-  if (hours === undefined && minutes === undefined) return value;
-  const total = Number(hours ?? 0) + Number(minutes ?? 0) / 60;
-  if (total >= 36) return `za ok. ${Math.round(total / 24)} dni`;
-  return total >= 1 ? `za ok. ${Math.ceil(total)} godz.` : `za ok. ${Math.max(1, Number(minutes ?? 1))} min`;
+/**
+ * When the account's own limit renews, from the provider's text: a clock time as written ("12:30am (UTC)"), a wait
+ * ("in 167h46m26s", Antigravity's weekly limit) as the user's local date and hour. Null: the text does not say.
+ */
+export function limitRenewal(technical: string, now = Date.now()): string | null {
+  const value = /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1]?.trim();
+  if (!value) return null;
+  const [, days, hours, minutes] = /^in\s+(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m)?/iu.exec(value) ?? [];
+  if (!days && !hours && !minutes) return value;
+  const wait = ((Number(days ?? 0) * 24 + Number(hours ?? 0)) * 60 + Number(minutes ?? 0)) * 60_000;
+  return new Date(now + wait).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
 export function plainErrorMessage(code: string, technical: string, reason?: string): string {
@@ -454,8 +458,8 @@ export function plainErrorMessage(code: string, technical: string, reason?: stri
   if (accountReason && PLAIN_MODEL_REASONS[accountReason]) return plainErrorMessage("PROVIDER_EXECUTION_FAILED", `${code} ${technical}`, accountReason);
   if (code === "PROVIDER_EXECUTION_FAILED" || code === "LOCAL_MODEL_EXECUTION_FAILED") {
     // The account's own limit says when it renews ("resets 12:30am (UTC)"): the lawyer gets that time.
-    const resets = reason === "ACCOUNT_SESSION_CAPACITY" ? /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1] : undefined;
-    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resetTime(resets.trim())}).`;
+    const resets = reason === "ACCOUNT_SESSION_CAPACITY" ? limitRenewal(technical) : null;
+    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resets}).`;
     if (reason && PLAIN_MODEL_REASONS[reason]) return PLAIN_MODEL_REASONS[reason];
     // The provider's own error names the cause (HTTP status, "rate limit", "invalid api key"): the
     // lawyer gets what to do instead of a bare "no answer" (inspection 0.2.0).

@@ -2351,6 +2351,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "The sn.pl session was saved on the server — repeating the query.",
  "Sesja z poprzedniej weryfikacji wygasła.": "The session from the previous verification has expired.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "The session will soon lock due to inactivity. The application service decides when it expires.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "The {name} account limit is used up. It renews: {time}. Until then choose another model or the connection by API key.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "The {name} session has expired or was rejected. Open Settings → Models and AI and connect the account again.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills automatically:",

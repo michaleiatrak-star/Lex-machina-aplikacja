@@ -1613,6 +1613,7 @@
  "Sesja sn.pl zapisana na serwerze — ponawiam zapytanie.": "sn.pl-økten er lagret på serveren — gjentar forespørselen.",
  "Sesja z poprzedniej weryfikacji wygasła.": "Økten fra den forrige verifiseringen har utløpt.",
  "Sesja zbliża się do blokady z powodu bezczynności. O czasie wygaśnięcia rozstrzyga usługa aplikacji.": "Økten nærmer seg låsing på grunn av inaktivitet. Programtjenesten avgjør når den utløper.",
+ "Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.": "Grensen for kontoen hos {name} er brukt opp. Fornyes: {time}. Velg en annen modell eller tilkobling med API-nøkkel inntil da.",
  "Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.": "Økten hos {name} har utløpt eller ble avvist. Åpne Innstillinger → Modeller og AI, og koble til kontoen på nytt.",
  "Skille": "Skills",
  "Skille automatycznie:": "Skills automatisk:",
