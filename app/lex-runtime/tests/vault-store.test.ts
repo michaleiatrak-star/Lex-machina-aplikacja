@@ -582,3 +582,15 @@ describe("vault meta after an interrupted or concurrent save", () => {
     key.fill(0);
   });
 });
+
+describe("pruneSnapshot: symbol w komórce tabeli Markdown (X P 19/26)", async () => {
+  const { pruneSnapshot } = await import("../src/privacy/vault-store.js");
+  const { PseudonymizationVault } = await import("../src/privacy/pseudonymizer.js");
+  it("symbol z przypadkiem i ukośnikiem przed | zostaje w kluczu", () => {
+    const vault = new PseudonymizationVault();
+    const kowalski = vault.getOrCreate("PERSON", "Jan Kowalski");
+    const nowak = vault.getOrCreate("PERSON", "Adam Nowak");
+    const kept = pruneSnapshot(vault.snapshot(), [`| Strona | ${kowalski.replace(/\]$/u, "\\|NOM]")} |`, `Pismo podpisał ${nowak}.`]);
+    expect(kept.tokens.map((entry) => entry.token).sort()).toEqual([kowalski, nowak].sort());
+  });
+});
