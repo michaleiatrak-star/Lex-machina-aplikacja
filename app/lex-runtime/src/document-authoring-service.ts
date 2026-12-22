@@ -126,10 +126,11 @@ function unverifiedDraft(
   context: DocumentGenerationValidationContext
 ): { claims: string[]; ast: (ast: LegalDocumentAst) => LegalDocumentAst } | null {
   // The document's text nodes as lines (ast-text-lines.ts): a provision's act and marker are its own.
-  const report = new FinalizationGate().evaluate(astTextLines(markedText)?.text ?? markedText, rebuildGenerationExportState(context).ledger);
+  const ledger = rebuildGenerationExportState(context).ledger;
+  const report = new FinalizationGate().evaluate(astTextLines(markedText)?.text ?? markedText, ledger);
   // The session that wrote the file named its unverified references; the file text may have
   // lost their markers, the heading never loses them.
-  const fromSession = context.acceptedUnverifiedSource?.claims ?? [];
+  const fromSession = (context.acceptedUnverifiedSource?.claims ?? []).filter((claim) => ledger.latest(claim)?.status !== "VERIFIED");
   const warnings = context.acceptedUnverifiedSource?.warnings ?? [];
   if (report.result !== "DEGRADED" && !fromSession.length && !warnings.length) return null;
   const claims = [

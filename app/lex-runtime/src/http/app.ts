@@ -1,3 +1,4 @@
+import { countFields } from "../document-completeness.js";
 import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS, type SkippedAttachment } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
 import { caseRecordView } from "../case-record-view.js";
@@ -9203,7 +9204,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           // added, an attachment rewritten; live run 2026-12-17, DOCUMENT_FILE_CHECK_FAILED twice):
           // the file is made from the stored text mechanically, as a letter of a chat answer is.
           const rendered = draftLines(pleadingSource.text);
+          // Names and addresses the model saw as symbols came back as empty fields ("[Imię i nazwisko
+          // powoda]", live replica 2026-12-22): the stored letter names them, so the file must too.
+          const storedFields = countFields(rendered.map((line) => line.text).join("\n"));
+          const emptied = (ast: unknown) => countFields(astLines(ast).map((line) => line.text).join("\n")) > storedFields;
           if (
+            emptied(generated.ast) ||
             pleadingFidelity(pleadingSource.text, generated.ast) < PLEADING_FIDELITY_MIN ||
             compareFileWithDraft(rendered, astLines(generated.ast)).length
           ) {
@@ -9214,6 +9220,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               generated.ast = mechanical;
               generated.aliasesUsed = [];
             }
+          }
+          if (emptied(generated.ast)) {
+            fileNotices.push("W pliku są puste pola tam, gdzie zapisany projekt ma dane (np. imiona, nazwy, adresy): porównaj plik z projektem w czacie i uzupełnij je.");
           }
           // The file must carry the stored text, not a retelling of it.
           const fidelity = pleadingFidelity(pleadingSource.text, generated.ast);
