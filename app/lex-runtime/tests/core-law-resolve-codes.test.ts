@@ -45,6 +45,37 @@ describe("a code's abbreviation resolves to the code, not to a label that starts
   });
 });
 
+describe("codes held under their official titles", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-core-titles-"));
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), "lex-core-titles-store-"));
+  fs.mkdirSync(path.join(root, "dr-02-cywilne"));
+  fs.writeFileSync(
+    path.join(root, "dr-02-cywilne", "MAPA-AKTOW.md"),
+    [
+      "| Ustawa z dnia 23 kwietnia 1964 r. - Kodeks cywilny. | Dz.U. 2026 poz. 795 t.j. | `mod-a` | ✅ |",
+      "| Ustawa z dnia 26 czerwca 1974 r. Kodeks pracy. | Dz.U. 2026 poz. 1245 t.j. | `mod-b` | ✅ |",
+      "| Ustawa z dnia 10 września 1999 r. Kodeks karny skarbowy. | Dz.U. 2025 poz. 633 t.j. | `mod-c` | ✅ |",
+      "| Postępowanie sądowoadministracyjne | Dz.U. 2026 poz. 143 t.j. | `mod-d` | ✅ |"
+    ].join("\n")
+  );
+  // Acts joined after a check, never downloaded: the code's older t.j. has no text in the copy.
+  fs.writeFileSync(path.join(store, "index.json"), JSON.stringify({
+    acts: { "DU/2026/143": { title: "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 21 stycznia 2026 r. w sprawie ogłoszenia jednolitego tekstu ustawy - Prawo o postępowaniu przed sądami administracyjnymi" } },
+    blockedUntil: null,
+    adopted: [{ eli: "DU/2025/1071", title: "Kodeks cywilny" }]
+  }));
+  const core = new CoreLawIndex(store, (async () => { throw new Error("NO_NETWORK"); }) as never);
+  core.load(root);
+  it.each([
+    ["KC", "DU/2026/795"], ["Kodeks cywilny", "DU/2026/795"], ["KP", "DU/2026/1245"], ["KKS", "DU/2025/633"], ["PPSA", "DU/2026/143"], ["KK", undefined]
+  ])("%s -> %s", (act, eli) => {
+    expect(core.resolve(act)?.eli).toBe(eli);
+  });
+  it("the joined act is still found by its own address", () => {
+    expect(core.resolve("DU/2025/1071")?.eli).toBe("DU/2025/1071");
+  });
+});
+
 describe("articles cited in a question", () => {
   const cites = (q: string) => citedArticles(q, [], provisionsForDetection);
   it("keeps a superscript, a unit's number is no article, a list with one code gives each article", () => {

@@ -1,3 +1,4 @@
+import { cachedEliFetch } from "../eli/eli-response-cache.js";
 import { setRoutingModel } from "../model-routing.js";
 import { patternMaterialsRoute } from "../routing-materials.js";
 import { learnedRoute } from "../routing-learned.js";
@@ -734,9 +735,11 @@ export async function startLocalServer(options?: {
       localModels
     );
 
+  // One act, one request: every check of a provision reads the kept ELI answer.
+  const eliFetch = cachedEliFetch(globalThis.fetch.bind(globalThis));
   const legalSourceVerifier =
     new OfficialLegalSourceVerifier(
-      undefined,
+      eliFetch,
       undefined,
       new LocalPdfTextExtractor(undefined, { lines: true, markSmallLines: true })
     );
@@ -856,7 +859,7 @@ export async function startLocalServer(options?: {
   const anomalyJournal =
     new AnomalyJournal(caseFileStore.rootDir);
   // Pamięć dowodowa wątku: przepis z poprzedniej wiadomości tylko przy tym samym t.j. w ELI.
-  const actFreshness = new TemporalSourceFreshnessChecker();
+  const actFreshness = new TemporalSourceFreshnessChecker(eliFetch);
   // An amending act after the t.j. is read from the local ELI copy when it holds its text layer
   // (not OCR); otherwise ELI is asked.
   setLocalAmendmentText((eli) => {
@@ -873,13 +876,13 @@ export async function startLocalServer(options?: {
           ledger,
           legalSourceVerifier,
           undefined,
-          new TemporalSourceFreshnessChecker(),
+          new TemporalSourceFreshnessChecker(eliFetch),
           // sn.pl with the session the user verified in the app's sn.pl window,
           // as the SN connector of the case-law search does.
           new SupremeCourtCaseVerifier(snFetch),
           new CaseLawSearchService(snFetch),
           coreLawIndex,
-          undefined,
+          eliFetch,
           (act) => coreLawIndex.adopt(act),
           context?.localModel === true,
           context?.offline === true

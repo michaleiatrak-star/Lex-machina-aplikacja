@@ -257,6 +257,14 @@ describe("skill selection", () => {
     expect(selected.additionalSkills).not.toContain("prawo-polskie-moduly-v1");
   });
 
+  it("adds helper skills by the user's words, not by the assistant's answers", () => {
+    const select = (query: string) =>
+      resolveAdditionalSkills(registryWithSkills(), query, "dr-02-prawo-cywilne", true, [], [], false, [], false).additionalSkills;
+    const answer = "Asystent: Obliczanie terminów procesowych i doręczeń: terminy-procesowe.";
+    expect(select("Użytkownik: Obliczanie terminów procesowych i doręczeń")).toContain("terminy-procesowe");
+    expect(select(`Użytkownik: Od kiedy należą się odsetki?\n\n${answer}\n\nUżytkownik: A co z regresem?`)).not.toContain("terminy-procesowe");
+  });
+
   it("lets an explicit empty execution allow-list disable all optional execution skills", () => {
     const registry =
       registryWithSkills();

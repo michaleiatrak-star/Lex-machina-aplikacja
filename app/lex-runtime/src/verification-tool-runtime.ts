@@ -2849,6 +2849,9 @@ async function runConcurrently<T, R>(items: readonly T[], limit: number, run: (i
   const worker = async () => {
     while (next < items.length) {
       const index = next++;
+      // With every answer from the kept copy nothing waits for the network: let the server's other requests in
+      // between the provisions (they waited 6,7 s, 2026-12-22).
+      await new Promise<void>((resolve) => setImmediate(resolve));
       results[index] = await run(items[index]!);
     }
   };

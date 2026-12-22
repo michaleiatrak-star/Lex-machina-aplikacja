@@ -174,7 +174,28 @@ export function superscriptsAsCaret(value: string): string {
 
 const SOURCE_FETCH_TIMEOUT_MS = 60_000;
 
-function readableText(value: string): string {
+// A whole act's text is worked out once, not for every provision read from it (a pleading's check went over the
+// same code a dozen times and held the server for seconds, live pleading 2026-12-22). The last few acts are kept.
+const LARGE_TEXT = 20_000;
+const LARGE_TEXTS_KEPT = 8;
+
+function oncePerLargeText(work: (value: string) => string): (value: string) => string {
+  const kept = new Map<string, string>();
+  return (value) => {
+    if (value.length < LARGE_TEXT) return work(value);
+    const found = kept.get(value);
+    const result = found ?? work(value);
+    kept.delete(value);
+    kept.set(value, result);
+    if (kept.size > LARGE_TEXTS_KEPT) kept.delete(kept.keys().next().value!);
+    return result;
+  };
+}
+
+const readableText = oncePerLargeText(readableTextOf);
+const normalize = oncePerLargeText(normalizeOf);
+
+function readableTextOf(value: string): string {
   return decodeHtmlEntities(
     superscriptsAsCaret(value)
       .replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, " ")
@@ -281,7 +302,7 @@ export function articleSection(
   return section ? section.slice(0, MAX_EVIDENCE_CHARS) : null;
 }
 
-function normalize(value: string): string {
+function normalizeOf(value: string): string {
   return value
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/giu, " ")
     .replace(/<style\b[^>]*>[\s\S]*?<\/style>/giu, " ")

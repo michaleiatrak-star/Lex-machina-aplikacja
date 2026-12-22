@@ -691,7 +691,10 @@ export function resolveAdditionalSkills(
   }
 
   if (automatic) {
-    const queryTokens = tokens(query);
+    // The user's own words only: an answer full of "źródło", "weryfikacja" and "Dz.U." added
+    // audyt-systemu-v4 to a question on interest, and the changed set of skills rewrote the
+    // cached instructions (live chat 2026-12-22).
+    const queryTokens = tokens(threadUserText(query));
     // A stateful workflow is the current request's choice. Earlier turns,
     // above all the assistant's own replies, must not start one: a reply
     // about sources and dates would otherwise pin CHRONOLOGY_V1 on an

@@ -61,11 +61,11 @@ describe("case-law sync resilience (user 2026-11-30)", () => {
       const host = new URL(url).host;
       asked.add(host);
       const first = DISCIPLINARY_SEEDS[0]!;
-      if (host === new URL("site" in first ? first.site : first.start).host) throw new Error("HTTP_500 broken");
+      if (host === new URL("start" in first ? first.start : "").host) throw new Error("HTTP_500 broken");
       return new Response("<html></html>");
     };
     await runAdapter(disciplinaryAdapter, db, fetcher, 200, 0, now);
-    const hosts = DISCIPLINARY_SEEDS.map((seed) => new URL("start" in seed ? seed.start : seed.site).host);
+    const hosts = DISCIPLINARY_SEEDS.map((seed) => new URL("archive" in seed ? "https://web.archive.org" : "start" in seed ? seed.start : seed.site).host);
     expect(hosts.every((host) => asked.has(host))).toBe(true);
     expect(db.state<{ seed: number; rounds: number }>("OSD")?.rounds).toBe(1);
   });

@@ -1271,8 +1271,16 @@ type CrawlSeed = {
   /** Kind of document stored (default: "orzeczenie" for a disciplinary court, "decyzja" for an authority). */
   kind?: string;
 };
-type WpSeed = { id: string; body: string; site: string; search: string; title: RegExp };
-export type DisciplinarySeed = CrawlSeed | WpSeed;
+type WpSeed = {
+  id: string; body: string; site: string; search: string; title: RegExp;
+  /** Rulings put only in the site's file library, with no post: their search and file title. */
+  files?: { search: string; title: RegExp };
+  /** Rulings no search finds (a file named by the scanner, linked from nowhere), with the title read from the file. */
+  known?: Array<{ url: string; title: string }>;
+};
+/** A portal closed by its owner whose files the Internet Archive kept: every PDF kept under the prefix. */
+type ArchiveSeed = { id: string; body: string; archive: string; /** The head of a file that is this court's ruling. */ head: RegExp; file: RegExp };
+export type DisciplinarySeed = CrawlSeed | WpSeed | ArchiveSeed;
 
 export const DISCIPLINARY_SEEDS: DisciplinarySeed[] = [
   { id: "oirp-lublin", body: "Okręgowy Sąd Dyscyplinarny OIRP w Lublinie", start: "https://oirp.lu/o-izbie/okregowy-sad-dyscyplinarny/orzeczenia-okregowego-sadu-dyscyplinarnego/", listing: null, item: /\/wp-content\/uploads\/.+\.pdf$/iu },
@@ -1283,8 +1291,17 @@ export const DISCIPLINARY_SEEDS: DisciplinarySeed[] = [
   { id: "oirp-rzeszow", body: "Okręgowy Sąd Dyscyplinarny OIRP w Rzeszowie", start: "https://www.oirp.rzeszow.pl/radcowie/odpowiedzialnosc-dyscyplinarna", listing: /\/radcowie\/odpowiedzialnosc-dyscyplinarna\/\d{4}$/u, item: /\/item\.php\?id=\d+$/u },
   { id: "oirp-kielce", body: "Okręgowy Sąd Dyscyplinarny OIRP w Kielcach", start: "https://www.oirpkielce.pl/o-izbie/odpowiedzialnosc-dyscyplinarna/orzeczenia-osd", listing: /\/orzeczenia-osd\/\d{4}[^/]*$/u, item: /\.pdf$/iu },
   { id: "oirp-katowice", body: "Okręgowy Sąd Dyscyplinarny OIRP w Katowicach", start: "https://www.oirp.katowice.pl/orzeczenia-sadu-dyscyplinarnego/orzeczenia-sadu-dyscyplinarnego.html", listing: /\/orzeczenia-sadu-dyscyplinarnego\/\d{4}-orzeczenia-sadu-dyscyplinarnego\.html$/u, item: /\/add\/vrecord\/.+\.pdf$/iu },
-  { id: "ora-poznan", body: "Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu", site: "https://ora.poznan.pl", search: "orzeczenie sądu dyscyplinarnego", title: /(?:orzeczeni|postanowieni)\w* Sądu Dyscyplinarnego Izby Adwokackiej/iu }
+  { id: "ora-poznan", body: "Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu", site: "https://ora.poznan.pl", search: "orzeczenie sądu dyscyplinarnego", title: /(?:orzeczeni|postanowieni)\w* Sądu Dyscyplinarnego Izby Adwokackiej/iu,
+    // SD 30/21 stands only in the file library ("orzeczenie SD 30 21", user's report 2026-12-22).
+    files: { search: "orzeczenie", title: /(?:orzeczeni|postanowieni)\w*[\s_-]+SD[\s._-]*\d/iu },
+    // All 798 PDF files of the library read 2026-12-22: SD 20/22 is a scan named "skan0118".
+    known: [{ url: "https://ora.poznan.pl/wp-content/uploads/2022/10/skan0118.pdf", title: "Orzeczenie SD 20/22 z dnia 7 czerwca 2022 r." }] },
+  // The court closed its portal (every address redirects to kirp.pl, checked 2026-12-22) and publishes
+  // the rulings nowhere else; the copies kept by the Internet Archive are the only ones left to read.
+  { id: "wsd-kirp", body: "Wyższy Sąd Dyscyplinarny Krajowej Izby Radców Prawnych", archive: "wsd.kirp.pl/wp-content/uploads/", head: /Wyższ\w+\s+S[ąa]d\w*\s+Dyscyplinarn/iu, file: /(?:^|[^a-z])wo[\s._-]*\d/iu }
 ];
+/** Origin of a ruling read from the Internet Archive's copy of a closed official portal. */
+export const ARCHIVE_ORIGIN = "internet-archive";
 
 const SIGNATURE_AFTER_SYGN = /sygn(?:atura)?\.?\s*(?:akt)?\s*:?\s*((?:[A-Z]{1,4}\.?\s*){1,2}\d{1,4}\s*\/\s*\d{2,4})/iu;
 const DISCIPLINARY_SIGNATURE = /\b((?:WO|OSD|SD|OS|D|O|SDI|ZK|WSD)(?:[.\s-]*OSD)?[.\s-]*\d{1,4}\s*[/_.\s-]\s*\d{2,4})(?![\d])/u;
@@ -1316,7 +1333,7 @@ export function rulingDate(text: string): string | null {
   // The header only (up to the bench): a date further on is a cited act's or a party's letter's.
   const bench = text.search(/w\s+składzie|skład\s+orzekający/iu);
   const head = text.slice(0, bench > 0 ? bench : 400);
-  const after = /(?:z\s+)?dnia\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
+  const after = /(?:z\s+)?[Dd]nia\s+(\d{1,2}\s+\p{L}+\s+\d{4}|\d{1,2}[.-]\d{1,2}[.-]\d{4})/u.exec(head)?.[1];
   if (after) return polishDate(after) ?? numericDate(after);
   return null;
 }
@@ -1353,7 +1370,10 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
 /** The text of a published ruling: a PDF file or a page (its article or main part). */
 async function documentText(ctx: SyncContext, url: string): Promise<string | null> {
   const response = await ctx.get(url);
-  if (!response) return null;
+  return response ? responseText(ctx, response) : null;
+}
+
+async function responseText(ctx: SyncContext, response: Response): Promise<string | null> {
   const type = response.headers.get("content-type") ?? "";
   // A PDF is known by its first bytes: some chambers send it as application/octet-stream
   // (OIRP Rzeszów, item.php?id=N with the file name only in content-disposition).
@@ -1365,17 +1385,35 @@ async function documentText(ctx: SyncContext, url: string): Promise<string | nul
   return squeeze(plainText(main.replace(/<(?:nav|header|footer|aside)\b[\s\S]*?<\/(?:nav|header|footer|aside)>/giu, "")));
 }
 
+// A scan held without text (OCR was not installed at the time) is read again once a week when OCR is there.
+const SCAN_RETRY_DAYS = 7;
+
+/** Whether a chamber's ruling is held and needs no request. */
+function heldRuling(ctx: SyncContext, url: string): boolean {
+  if (!ctx.db.holds("OSD", url)) return false;
+  const id = `OSD:${url}`;
+  if (!ctx.ocr || ctx.db.texts([id]).get(id)) return true;
+  const tried = ctx.db.state<Record<string, string>>("OSD:SCANS") ?? {};
+  if (tried[url] && ctx.now().getTime() - Date.parse(tried[url]) < SCAN_RETRY_DAYS * 86_400_000) return true;
+  ctx.db.saveState("OSD:SCANS", { ...tried, [url]: ctx.now().toISOString() });
+  return false;
+}
+
 function storeDisciplinary(ctx: SyncContext, seed: DisciplinarySeed, url: string, label: string, text: string | null, source: CaseLawSource = "OSD"): void {
   const head = (text ?? "").slice(0, 2000);
-  ctx.store(
-    {
-      source, sourceId: url, court: seed.body, courtType: source === "OSD" ? "DISCIPLINARY" : "AUTHORITY", division: null,
-      signatures: [(source === "OSD" ? disciplinarySignature(label, head, decodeURIComponent(url.split("/").pop() ?? "")) : authoritySignature(label, head)) ?? label.slice(0, 80)].filter(Boolean),
-      date: source === "OSD" ? rulingDate(head) : letterDate(head) ?? rulingDate(head), kind: ("kind" in seed ? seed.kind : undefined) ?? (source === "OSD" ? (/postanowieni/iu.test(head.slice(0, 300)) ? "postanowienie" : "orzeczenie") : "decyzja"),
-      judges: [], keywords: [], legalBases: [], summary: null, url, modified: null
-    },
-    text
-  );
+  const card: Card = {
+    source, sourceId: url, court: seed.body, courtType: source === "OSD" ? "DISCIPLINARY" : "AUTHORITY", division: null,
+    signatures: [(source === "OSD" ? disciplinarySignature(label, head, decodeURIComponent(url.split("/").pop() ?? "")) : authoritySignature(label, head)) ?? label.slice(0, 80)].filter(Boolean)
+      // The legal advisers' higher court writes "WO-104/23": found under both spellings.
+      .flatMap((signature) => (/^WO \d/u.test(signature) ? [signature.replace(" ", "-"), signature] : [signature])),
+    date: source === "OSD" ? rulingDate(head) ?? rulingDate(label) : letterDate(head) ?? rulingDate(head), kind: ("kind" in seed ? seed.kind : undefined) ?? (source === "OSD" ? (/postanowieni/iu.test(head.slice(0, 300)) ? "postanowienie" : "orzeczenie") : "decyzja"),
+    judges: [], keywords: [], legalBases: [], summary: null, url, modified: null,
+    ...("archive" in seed ? { origin: ARCHIVE_ORIGIN } : {})
+  };
+  // A scan held without text gets its text in place (store() would count it as its own duplicate).
+  if (ctx.db.holds(source, url)) {
+    if (text && text.length > 40 && ctx.db.upsert(card, text, [])) ctx.stored += 1;
+  } else ctx.store(card, text);
 }
 
 /** Where a seed's walk stopped (budget spent): the pages still to read and those already queued. */
@@ -1430,7 +1468,7 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
         keep(page);
         return false;
       }
-      if (ctx.db.has(source, url)) continue;
+      if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url)) continue;
       let documentUrl = url;
       let title = label;
       if (seed.attachment) {
@@ -1453,6 +1491,81 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
 }
 
 async function wpSeed(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
+  for (const { url, title } of seed.known ?? []) {
+    if (!ctx.open) return false;
+    if (heldRuling(ctx, url)) continue;
+    const response = await ctx.get(url).catch(() => null);
+    // Taken down by the chamber: nothing to hold.
+    if (response) storeDisciplinary(ctx, seed, url, title, await responseText(ctx, response).catch(() => null));
+  }
+  return (await wpPosts(ctx, seed)) && (await wpFiles(ctx, seed));
+}
+
+type ArchiveState = { files: Array<{ url: string; name: string }>; next: number; listedAt: string };
+const ARCHIVE_LIST_DAYS = 30;
+
+/**
+ * The files the Internet Archive kept of a closed portal: its index once a month, then each PDF not
+ * held yet (the copy as it was served, "id_"). A file that is no ruling of the court is passed over.
+ */
+async function archiveSeed(ctx: SyncContext, seed: ArchiveSeed): Promise<boolean> {
+  const key = `OSD:ARCHIVE:${seed.id}`;
+  let state = ctx.db.state<ArchiveState>(key);
+  if (!state || ctx.now().getTime() - Date.parse(state.listedAt) > ARCHIVE_LIST_DAYS * 86_400_000) {
+    const reply = await ctx.get(`https://web.archive.org/cdx/search/cdx?url=${encodeURIComponent(`${seed.archive}*`)}&output=json&fl=original,timestamp&filter=statuscode:200&filter=mimetype:application/pdf&collapse=urlkey&limit=5000`);
+    const rows = reply ? ((await reply.json()) as string[][]) : [];
+    const files = rows.flatMap(([original, timestamp]) =>
+      original && /^\d{14}$/u.test(timestamp ?? "") && /\.pdf$/iu.test(original)
+        ? [{ url: `https://web.archive.org/web/${timestamp}id_/${original}`, name: original.split("/").pop() ?? "" }]
+        : []);
+    if (!files.length) return true;
+    state = { files, next: 0, listedAt: ctx.now().toISOString() };
+    ctx.db.saveState(key, state);
+  }
+  while (state.next < state.files.length) {
+    if (!ctx.open) return false;
+    const { url, name } = state.files[state.next]!;
+    if (!heldRuling(ctx, url)) {
+      const response = await ctx.get(url);
+      const text = response ? await responseText(ctx, response).catch(() => null) : null;
+      if (response && (seed.head.test((text ?? "").slice(0, 3000)) || (!text && seed.file.test(name)))) {
+        storeDisciplinary(ctx, seed, url, name.replace(/\.pdf$/iu, ""), text);
+      }
+    }
+    state = { ...state, next: state.next + 1 };
+    ctx.db.saveState(key, state);
+  }
+  return true;
+}
+
+async function runSeed(ctx: SyncContext, seed: DisciplinarySeed): Promise<boolean> {
+  if ("archive" in seed) return archiveSeed(ctx, seed);
+  return "site" in seed ? wpSeed(ctx, seed) : crawlSeed(ctx, seed);
+}
+
+async function wpFiles(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
+  if (!seed.files) return true;
+  for (let page = 1; ctx.open; page += 1) {
+    const reply = await ctx.get(`${seed.site}/wp-json/wp/v2/media?search=${encodeURIComponent(seed.files.search)}&per_page=50&page=${page}&_fields=source_url,title`).catch(() => null);
+    let files: Array<{ source_url?: string; title?: { rendered?: string } }> = [];
+    try {
+      files = reply ? ((await reply.json()) as typeof files) : [];
+    } catch {
+      return true;
+    }
+    if (!Array.isArray(files) || !files.length) return true;
+    for (const file of files) {
+      const title = squeeze(plainText(file.title?.rendered ?? ""));
+      const url = file.source_url?.replace(/^http:/u, "https:");
+      if (!url || !/\.pdf$/iu.test(url) || !seed.files.title.test(title) || heldRuling(ctx, url)) continue;
+      storeDisciplinary(ctx, seed, url, title, await documentText(ctx, url).catch(() => null));
+    }
+    if (files.length < 50) return true;
+  }
+  return false;
+}
+
+async function wpPosts(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
   for (let page = 1; ctx.open; page += 1) {
     const reply = await ctx.get(`${seed.site}/wp-json/wp/v2/posts?search=${encodeURIComponent(seed.search)}&per_page=50&page=${page}&_fields=link,title,content,date`).catch(() => null);
     let posts: Array<{ link?: string; title?: { rendered?: string }; content?: { rendered?: string } }> = [];
@@ -1464,7 +1577,7 @@ async function wpSeed(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
     if (!Array.isArray(posts) || !posts.length) return true;
     for (const post of posts) {
       const title = squeeze(plainText(post.title?.rendered ?? ""));
-      if (!post.link || !seed.title.test(title) || ctx.db.has("OSD", post.link)) continue;
+      if (!post.link || !seed.title.test(title) || heldRuling(ctx, post.link)) continue;
       const content = post.content?.rendered ?? "";
       let text = squeeze(plainText(content));
       // A post that only links the ruling ("Treść orzeczenia" -> PDF): the PDF is the text.
@@ -1485,13 +1598,13 @@ type SeedState = { seed: number; rounds: number; lastRoundAt: string | null; cur
  * downloaded, so a missing chamber reads as "does not publish", not as a gap of the application.
  */
 export const DISCIPLINARY_NOT_PUBLISHED: Array<{ body: string; reason: string }> = [
-  ...["w Krakowie", "we Wrocławiu", "w Gdańsku", "w Katowicach", "w Warszawie", "w Lublinie", "w Szczecinie", "w Rzeszowie", "w Bydgoszczy", "w Zielonej Górze", "w Białymstoku", "w Bielsku-Białej", "w Koszalinie", "w Kielcach", "w Łodzi"].map((place) => ({
+  ...["we Wrocławiu", "w Gdańsku", "w Katowicach", "w Warszawie", "w Lublinie", "w Szczecinie", "w Rzeszowie", "w Bydgoszczy", "w Zielonej Górze", "w Białymstoku", "w Bielsku-Białej", "w Koszalinie", "w Kielcach", "w Łodzi", "w Opolu", "w Płocku", "w Radomiu", "w Siedlcach", "w Toruniu"].map((place) => ({
     body: `Sąd Dyscyplinarny Izby Adwokackiej ${place}`,
-    reason: "izba nie publikuje orzeczeń (na stronie ORA tylko skład sądu dyscyplinarnego; sprawdzono 2026-11-15)"
+    reason: "izba nie publikuje orzeczeń (na stronie ORA tylko skład sądu dyscyplinarnego; sprawdzono 2026-12-22)"
   })),
-  ...["w Częstochowie", "w Olsztynie", "w Opolu", "w Płocku", "w Radomiu", "w Siedlcach", "w Toruniu", "w Wałbrzychu"].map((place) => ({
+  ...["w Krakowie", "w Olsztynie", "w Wałbrzychu", "w Częstochowie"].map((place) => ({
     body: `Sąd Dyscyplinarny Izby Adwokackiej ${place}`,
-    reason: "nie znaleziono archiwum orzeczeń na stronie ORA (sprawdzono 2026-11-15)"
+    reason: "nie znaleziono archiwum orzeczeń na stronie ORA (strona odczytana tylko częściowo albo odmówiła odczytu, sprawdzono 2026-12-22)"
   })),
   { body: "Okręgowy Sąd Dyscyplinarny OIRP w Krakowie", reason: "izba publikuje tylko statystyki postępowań, bez orzeczeń" },
   ...["Białymstoku", "Olsztynie", "Zielonej Górze", "Łodzi", "Poznaniu", "Bydgoszczy", "Wałbrzychu", "Koszalinie", "Opolu"].map((city) => ({
@@ -1510,8 +1623,7 @@ export function disciplinarySeedAdapter(id: string): SyncAdapter | null {
     label: seed.body,
     progress: () => "",
     async run(ctx) {
-      if ("site" in seed) await wpSeed(ctx, seed);
-      else await crawlSeed(ctx, seed);
+      await runSeed(ctx, seed);
     }
   };
 }
@@ -1534,8 +1646,7 @@ export const disciplinaryAdapter: SyncAdapter = {
     for (let turn = 0; turn < DISCIPLINARY_SEEDS.length && ctx.open; turn += 1) {
       const seed = DISCIPLINARY_SEEDS[state.seed]!;
       try {
-        if ("site" in seed) await wpSeed(ctx, seed);
-        else await crawlSeed(ctx, seed);
+        await runSeed(ctx, seed);
       } catch {
         // This chamber's site failed: the others go on; it is tried again in its next turn.
       }
@@ -2855,7 +2966,6 @@ setBaseCompleteness((database, base) => {
 /** Sources not downloaded as a whole, with the reason shown in the settings window. */
 export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "SAOS", reason: "kopia nieoficjalna — używana tylko do wyszukiwania, bez pobierania i bez zapisu w bazie" },
-  { source: "WSD KIRP", reason: "orzeczenia nie są już publikowane (wsd.kirp.pl przekierowuje na kirp.pl)" },
   { source: "Sądy dyscyplinarne samorządu psychologów", reason: "samorząd powstaje na podstawie ustawy z 23.01.2026 r. (Dz.U. 2026 poz. 187), która w części o samorządzie wchodzi w życie 19.05.2028 (art. 161); orzeczeń jeszcze nie ma" },
   { source: "ORKA2 (Sejm)", reason: "serwis chroniony przed automatami; druki i procesy pobierane z API Sejmu (źródło „Sejm”)" },
   { source: "RIO Katowice, Łódź, Lublin, Olsztyn, Opole, Rzeszów, Wrocław", reason: "BIP-y na innych systemach niż pozostałe izby; uchwały dostępne w ich BIP-ach, bez pobierania do bazy" },

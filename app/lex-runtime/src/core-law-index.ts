@@ -810,6 +810,26 @@ export function normalizeForSearch(value: string): string {
     .toLocaleLowerCase("pl");
 }
 
+// A name's search forms, kept: resolve() compares the asked act with every label of the copy, and working them
+// out anew each time held the whole server for 5 s at a pleading's final check (live pleading 2026-12-22).
+type NameForms = { text: string; compact: string; words: string };
+const NAME_FORMS = new Map<string, NameForms>();
+const NAME_FORMS_MAX = 40_000;
+
+function nameForms(name: string): NameForms {
+  const kept = NAME_FORMS.get(name);
+  if (kept) return kept;
+  const normalized = normalizeForSearch(name);
+  const forms = {
+    text: normalized.trim(),
+    compact: normalized.replace(/[.\s]+/g, ""),
+    words: ` ${normalized.replace(/[^\p{L}\p{N}§]+/gu, " ").trim()} `
+  };
+  if (NAME_FORMS.size >= NAME_FORMS_MAX) NAME_FORMS.clear();
+  NAME_FORMS.set(name, forms);
+  return forms;
+}
+
 type ActState = {
   title: string | null;
   status: string | null;
@@ -1555,23 +1575,31 @@ export class CoreLawIndex {
     // "KP art. 94³ — mobbing"); "Kodeks karny" does not open "Kodeks karny skarbowy".
     const code = CODE_NAMES[wanted];
     const opens = (label: string, name: string) => {
-      const text = normalizeForSearch(label).trim();
+      const text = nameForms(label).text;
       return text.startsWith(name) && /^\s*(?:$|[(—–\-:,+]|art\b)/u.test(text.slice(name.length));
     };
-    const words = (name: string) => ` ${normalizeForSearch(name).replace(/[^\p{L}\p{N}§]+/gu, " ").trim()} `;
+    const words = (name: string) => nameForms(name).words;
     const wantedWords = words(named.replace(/\./g, ""));
+    // An act joined after a check but never downloaded names nothing: "KC" led to the code's older t.j.
+    // without a text, and with ELI down the held current one was not read (outage test 2026-12-22).
+    // Its own ELI address still finds it, and an act the user added keeps its name.
+    const empty = new Set((this.state.adopted ?? []).filter((entry) => entry.origin !== "USER" && !this.state.acts[entry.eli]?.fetchedAt).map((entry) => entry.eli));
     const scored = this.refs
+      .filter((ref) => !empty.has(ref.eli) || ref.domains.length > 0)
       .map((ref) => {
         const raw = [...this.labelsOf(ref), this.state.acts[ref.eli]?.title ?? ""];
         if (code) {
           const name = normalizeForSearch(code);
           // The code itself ("Kodeks karny (KK)", "KK") before a row that starts with it ("KK art. 278–295").
-          const labels = this.labelsOf(ref).map((label) => normalizeForSearch(label).trim());
+          // The official titles are the code itself too: "Ustawa z dnia 23 kwietnia 1964 r. - Kodeks cywilny.",
+          // "Ustawa z dnia 26 czerwca 1974 r. Kodeks pracy.", "…jednolitego tekstu ustawy - Kodeks pracy".
+          const labels = raw.map((label) => nameForms(label).text
+            .replace(/^(?:ustawa z dnia \d+ \p{L}+ \d{4} r\.?|obwieszczenie .*? jednolitego tekstu ustawy)\s*[-–—]?\s*/u, "").replace(/\.$/u, ""));
           const itself = labels.some((label) => label === name || label === wanted || label === `${name} (${wanted})`);
           const named = labels.some((label) => opens(label, name) || opens(label, wanted));
           return { ref, score: itself ? 3 : named ? 2 : 0 };
         }
-        const names = raw.map((name) => normalizeForSearch(name).replace(/[.\s]+/g, ""));
+        const names = raw.map((name) => nameForms(name).compact);
         const exact = names.some((name) => name === wanted);
         // Whole words only: a fragment of a word names nothing.
         const partial = !exact && wantedWords.trim().length > 0 && raw.some((name) => words(name).includes(wantedWords));
