@@ -260,6 +260,11 @@ export function writesPleading(checkpoint: ProcessPleadingCheckpoint): boolean {
   return ["CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"].includes(checkpoint);
 }
 
+// The marks reach the .docx as they stand (emphasisRuns); without the rule a finished letter had bold headings
+// only and its arguments could not be told apart (live pleading 2026-12-22).
+const POINT_THESES =
+  "Wyróżnienia: w uzasadnieniu każdy punkt rozdziału zaczyna się numerem i krótką tezą (2–8 słów) pogrubionymi razem, a po nich idzie zwykły tekst w tym samym akapicie: `**1. Brak wskazania naruszenia.** Wezwanie powołuje się na…`. Numeracja od 1 w każdym rozdziale; akapit rozwijający ten sam punkt bez numeru; etykieta `**Podsumowanie.**` też pogrubiona. Wewnątrz zdań, w petitum i na liście dowodów bez pogrubień. W zapisanym projekcie bez takich tez dodaj je w sekcjach, które zmieniasz; sama teza nie wnosi nowych faktów.";
+
 // Instructions for the model on a checkpoint: where the pleading goes, which version
 // it works on, and the user's remarks when the step was sent back.
 export function draftPrompt(args: {
@@ -281,7 +286,8 @@ export function draftPrompt(args: {
         : [
             `Pełny, aktualny tekst pisma (po zmianach tego kroku) umieść w odpowiedzi między liniami \`${PLEADING_START}\` i \`${PLEADING_END}\`, każda w osobnej linii. Raporty, rejestry i uwagi dla prawnika — poza tym blokiem. Aplikacja zapisuje ten blok jako kolejną wersję projektu w sprawie; z niego powstaje plik .docx.`,
             `Pismo dłuższe niż ok. 10 stron: zakończ blok na całej sekcji linią \`${PLEADING_CONTINUES}\` zamiast \`${PLEADING_END}\`; aplikacja poprosi o dalszy ciąg w tym samym kroku i złoży całość.`
-          ].join("\n")
+          ].join("\n"),
+      POINT_THESES
     );
   }
   if (args.draft) {

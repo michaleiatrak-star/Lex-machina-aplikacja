@@ -144,6 +144,8 @@ export async function runGateIRuntimePrelude(args: {
   workflow:
     DeterministicWorkflowId;
   query: string;
+  /** The text whose references are verified first (default: the whole query). */
+  referenceText?: string;
   ledger:
     VerificationLedger;
   runTools?:
@@ -160,7 +162,7 @@ export async function runGateIRuntimePrelude(args: {
   const verificationPlan =
     planAutomaticLegalVerification(
       provisionsForDetection(
-        args.query
+        args.referenceText ?? args.query
       ),
       args.ledger
     );

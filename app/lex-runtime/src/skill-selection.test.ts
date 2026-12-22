@@ -664,3 +664,15 @@ describe("skill selection", () => {
     expect(selected.loadedSkills).toContain("shared");
   });
 });
+
+describe("przepisy sprawdzane przed startem modelu", () => {
+  it("słowa użytkownika z całej rozmowy i ostatnia odpowiedź z treścią, bez wcześniejszych odpowiedzi", async () => {
+    const { currentReferenceText } = await import("./skill-selection.js");
+    const long = (text: string) => `Asystent: ${text} ${"treść ".repeat(300)}`;
+    const thread = ["Użytkownik: Co z art. 415 KC?", long("Stary krok: art. 6 KC."), "Użytkownik: Zatwierdzam.", long("Pismo: art. 433 KC."), "Użytkownik: Zatwierdzam, art. 98 KPC też.", "Asystent: Pismo ma wersję końcową.", "Użytkownik: Wprowadź uwagi."].join("\n\n");
+    const text = currentReferenceText(thread);
+    for (const kept of ["art. 415 KC", "art. 433 KC", "art. 98 KPC", "Wprowadź uwagi"]) expect(text).toContain(kept);
+    expect(text).not.toContain("art. 6 KC");
+    expect(currentReferenceText("art. 118 KC?")).toContain("art. 118 KC?");
+  });
+});

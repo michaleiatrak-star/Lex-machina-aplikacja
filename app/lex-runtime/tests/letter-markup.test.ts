@@ -513,4 +513,15 @@ describe("myślnik wcięty pod punktem numerowanym (X P 19/26)", () => {
     expect(lists.map((list) => [list.ordered, list.items.length])).toEqual([[true, 1], [false, 2], [true, 1]]);
     expect(lists[2]!.start).toBe(8);
   });
+
+  it("keeps the bold thesis that opens each argument as a bold run of its paragraph", () => {
+    const ast = letterMarkupAst(
+      ["@TYTUL: ODPOWIEDŹ NA POZEW", "@SEKCJA: III. Brak winy pozwanego", "**1. Szczelna instalacja.** Protokół nie stwierdza wady.", "**2. Zgłoszenie wilgoci.** Pozwany zgłosił ją 2 lutego.", "@PODPIS:", "Jan Przykładowy"].join("\n"),
+      { documentType: "pleading", styleProfile: "lex-office-tnr-v1" }
+    );
+    const text = JSON.stringify(ast.blocks);
+    expect(text).toMatch(/"text":"1\. Szczelna instalacja\.","bold":true/u);
+    expect(text).toMatch(/"text":"2\. Zgłoszenie wilgoci\.","bold":true/u);
+    expect(text).toMatch(/"text":" Pozwany zgłosił ją 2 lutego\."\}/u);
+  });
 });

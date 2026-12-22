@@ -45,6 +45,30 @@ describe("sn.pl verification in the chat", () => {
     expect(snVerificationNeeded("SN_SEARCH_HTTP_500")).toBe(false);
   });
 
+  it("gives the SAOS text of an older ruling when sn.pl asks for its check, never as verified", async () => {
+    const blocked: CaseLawFetch = async () => new Response("<html>Incapsula</html>", { status: 403, headers: { "content-type": "text/html" } });
+    const ledger = new VerificationLedger();
+    const runtime = new LegalVerificationToolRuntime(ledger, undefined, undefined, null, new SupremeCourtCaseVerifier(blocked), new CaseLawSearchService(blocked));
+    const asked: string[] = [];
+    runtime.saosFetcher = async (url) => {
+      asked.push(url);
+      const body = url.includes("/search/")
+        ? { items: [{ href: "https://www.saos.org.pl/api/judgments/100816", courtCases: [{ caseNumber: "III CZP 63/12" }] }] }
+        : { data: { textContent: "<p>Przepis art. 433 k.c. nie ma zastosowania do zalania lokalu położonego niżej.</p>", judgmentDate: "2013-02-19", courtType: "SUPREME" } };
+      return { ok: true, status: 200, json: async () => body };
+    };
+    const verify = async (id: string, signature: string) =>
+      JSON.parse((await runtime.runTools([{ id, name: "verify_case_reference", input: { claim: "uchwała SN", signature, courtFamily: "SN" } }]))[0]!.content);
+    const old = await verify("1", "III CZP 63/12");
+    expect(old).toMatchObject({ status: "OUT_OF_SCOPE", marker: "⚠️ [NIEWERYFIKOWANE]", saosCopy: { url: "https://www.saos.org.pl/judgments/100816", date: "2013-02-19" } });
+    expect(old.saosCopy.text).toContain("nie ma zastosowania");
+    expect(old.instruction).toContain("SN_WERYFIKACJA_WYMAGANA");
+    expect(ledger.all().some((record) => record.status === "VERIFIED")).toBe(false);
+    asked.length = 0;
+    expect((await verify("2", "II KK 123/24")).saosCopy).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
   // Pokrycie SAOS: SN tylko do 2016, więc przy captchy sn.pl nowsze orzeczenia szuka się przez web_search.
   it("points to web_search and limits SAOS to SN rulings before 2017 when sn.pl needs a captcha", async () => {
     const blocked: CaseLawFetch = async () => new Response("<html>Incapsula</html>", { status: 403, headers: { "content-type": "text/html" } });

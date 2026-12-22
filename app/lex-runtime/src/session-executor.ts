@@ -120,6 +120,7 @@ import type {
 } from "./legal-source-policy.js";
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
+import { currentReferenceText } from "./skill-selection.js";
 import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, lastReviewVerdict, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
@@ -5238,6 +5239,8 @@ export class SafeSessionExecutor implements SessionExecutor {
               workflowPlan.id,
             query:
               protectedQuery,
+            referenceText:
+              currentReferenceText(protectedQuery),
             ledger,
             ...(verificationTools
               ? {
