@@ -249,7 +249,7 @@ export function replaceOutsideTokens(
   if (!ordered.length) return { text, count: 0 };
   const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${ordered.join("|")})(?![\\p{L}\\p{N}])`, "giu");
   let count = 0;
-  const parts = text.split(/(\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\])/);
+  const parts = text.split(/(\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\])/);
   const out = parts.map((part, index) =>
     index % 2 === 1
       ? part
@@ -270,7 +270,7 @@ export type HighlightedChunk = {
   marks: Array<{ start: number; end: number; token: string; kind: string }>;
 };
 
-const PROTECTED_PART = /(\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\])/;
+const PROTECTED_PART = /(\[PII:[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\])/;
 const PAGE_HEADER = /^\[STRONA [^\]\n]+\]\n?/gm;
 // One page corrected by hand; a scanned page is a few thousand characters.
 const MAX_EDITED_PAGE_CHARS = 200_000;
@@ -1968,7 +1968,7 @@ implements DocumentService {
     }
     const counts = new Map<string, number>();
     for (const chunk of record.protectedChunks) {
-      for (const match of chunk.text.matchAll(/\[PII:([A-Z_]+):(\d{4})(?:\|[A-Z]{2,4})?\]/g)) {
+      for (const match of chunk.text.matchAll(/\[PII:([A-Z_]+):(\d{4})(?:\\?\|[A-Z]{2,4})?\]/g)) {
         const token = `[PII:${match[1]}:${match[2]}]`;
         counts.set(token, (counts.get(token) ?? 0) + 1);
       }
@@ -2312,11 +2312,11 @@ implements DocumentService {
       throw new Error("PRIVACY_EDIT_CHUNK_NOT_FOUND");
     }
     await this.withKey(documentId, record, security, (vault) => {
-      for (const [token] of text.matchAll(/\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/g)) {
+      for (const [token] of text.matchAll(/\[PII:[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\]/g)) {
         if (!vault.hasToken(token.replace(/\|[A-Z]{2,4}\]$/, "]"))) throw new Error("PRIVACY_EDIT_UNKNOWN_TOKEN");
       }
       // A bracket that only looks like a symbol ("[PII:", "[PII:PERSON:12]") is a broken one.
-      if (/\[PII:(?![A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\])/.test(text)) throw new Error("PRIVACY_EDIT_UNKNOWN_TOKEN");
+      if (/\[PII:(?![A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\])/.test(text)) throw new Error("PRIVACY_EDIT_UNKNOWN_TOKEN");
       const chunks = record.protectedIngestion.chunks.map((chunk) =>
         chunk.index === chunkIndex ? { ...chunk, text } : chunk
       );

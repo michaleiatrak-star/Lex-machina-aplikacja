@@ -14,7 +14,7 @@ export type DocxAnonymizationPlan = {
   values: Array<[string, string]>;
 };
 
-const PROTECTED_PART = /(\[PII:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\])/;
+const PROTECTED_PART = /(\[PII:[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\])/;
 const CHUNK_HEADER = /(?:^|\n\n)\[STRONA 1(?: · CZĘŚĆ \d+\/\d+)? · [A-Z_]+\]\n/u;
 
 /** The one page's anonymized text from its chunks (headers out, parts joined losslessly). */

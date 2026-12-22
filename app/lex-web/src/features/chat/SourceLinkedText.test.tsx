@@ -32,6 +32,15 @@ describe("SourceLinkedText", () => {
     expect(html).not.toContain(`>${url}<`);
   });
 
+  it("keeps the origin of a local copy in the hint, the date in the text", () => {
+    const url = "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=50";
+    const html = renderToStaticMarkup(<SourceLinkedText content={`Kara. ✅ [VER: ${url}, 2026-11-19, ŹRÓDŁO: RAG (kopia t.j. z ELI)]`} />);
+    expect(html).toContain(">Dz.U. 2026 poz. 795, s. 50</a>");
+    expect(html).toContain(">2026-11-19</span>]");
+    expect(html).toContain("sprawdzono 2026-11-19 · kopia t.j. z ELI");
+    expect(html).not.toContain("RAG");
+  });
+
   it("labels a VER link with the provision cited before it, not the whole address", () => {
     const page55 = "https://api.sejm.gov.pl/eli/acts/DU/2025/383/text.pdf#page=55";
     const sources = [

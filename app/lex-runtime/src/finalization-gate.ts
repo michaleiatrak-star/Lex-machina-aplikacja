@@ -1,7 +1,7 @@
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, daysBetweenOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -198,6 +198,21 @@ function actHoldingArticle(claim: string, borrowed: string, text: string, cache:
 }
 
 /**
+ * The first citation of every pleading: "art. 23 ustawy – Kodeks cywilny, Dz. U. … (dalej: KC)", also with
+ * a date, a status mark or an enumeration ("art. 23 i art. 24 § 1 ustawy z dnia … – Kodeks cywilny"). The
+ * article is that code's (live replica 2026-12-22: read as act-less, it was marked ⚠️ and blocked the file).
+ */
+const CODE_TITLE_AFTER =
+  /^(?:\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|i|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|[a-z]\)?(?=[\s,])))*\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/u;
+
+function codeTitleAfter(reference: DetectedLegalReference): string | null {
+  const written = reference.span ?? reference.claim;
+  const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
+  if (!found) return null;
+  return CODE_TITLE_AFTER.exec(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)))?.[1] ?? null;
+}
+
+/**
  * The act of an act-less statute: the only act on its line, else the act this
  * article carries elsewhere in the answer, else the only act of the answer.
  * Never across another act named in words ("art. 4 ustawy o …").
@@ -212,10 +227,13 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
   }
   const answerActs = actsIn(text);
   const oracleCache = new Map<string, ReturnType<ArticleOracle>>();
+  const abbreviations = definedAbbreviations(text);
   return references.map((reference) => {
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
     // "art. 41¹ Kodeksu pracy" on the line is KP, not another act (live C13-019: art. 177 of the same
     // answer stayed act-less and ⚠️ next to a verified art. 177 KP).
+    const titled = codeTitleAfter(reference);
+    if (titled) return { ...reference, claim: `${reference.claim} ${titled}`, span: reference.span ?? reference.claim };
     if (namesOtherAct(reference.lineText)) return reference;
     // An EU act named after the article ("art. 5 AI Act", "art. 6 GDPR"): never a Polish act
     // borrowed from elsewhere in the answer (before, "art. 5 AI Act" became "art. 5 KC").
@@ -223,6 +241,14 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
     const own = found ? reference.lineText.slice(found.index + found[0].length).split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 160) : "";
     if (euAct(own)) return reference;
+    // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
+    // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
+    // art. 7 KC's wording stood at "art. 7 UTH").
+    const abbreviation = ownAbbreviation(own);
+    if (abbreviation) {
+      const title = abbreviations.get(abbreviation);
+      return title ? { ...reference, claim: `${reference.claim} ${title}`, span: reference.span ?? reference.claim } : reference;
+    }
     const unit = reference.claim.replace(/\s+/g, " ").toLocaleLowerCase("pl");
     // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's own
     // (C12-018 verified art. 6 ust. 4 of the tenants' act as art. 6 KC). The line's act counts when
@@ -248,6 +274,30 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const holder = actHoldingArticle(reference.claim, act, text, oracleCache);
     return { ...reference, claim: `${reference.claim} ${holder ?? act}`, span: reference.span ?? reference.claim };
   });
+}
+
+// "ustawy (z dnia …) o … (Dz.U. …) (dalej: UTH)" or "(UTH)": the statute's abbreviation in this text.
+const ABBREVIATION_DEFINED =
+  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
+// The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
+const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
+const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
+
+function definedAbbreviations(text: string): Map<string, string> {
+  const defined = new Map<string, string>();
+  for (const [, title, short] of text.matchAll(ABBREVIATION_DEFINED)) {
+    if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!)) defined.set(abbreviationKey(short!), `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
+  }
+  return defined;
+}
+
+/** The abbreviation written right after an article, unless a known code's or an ordinary one ("m.in."). */
+function ownAbbreviation(own: string): string | null {
+  const found = ABBREVIATION_AFTER.exec(own.replace(STATUS_MARKERS, ""))?.[1];
+  if (!found || actsIn(found).size > 0) return null;
+  const key = abbreviationKey(found);
+  return NOT_ACT_ABBREVIATION.test(key) ? null : key;
 }
 
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
@@ -474,7 +524,7 @@ export function completeBareArticleActs(
     const end = from + found.index + found[0].length;
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
-    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
+    if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
@@ -613,7 +663,10 @@ export function namedActRecordForClaim(ledger: VerificationLedger, claim: string
  * session's verified record of that very article, whose title words all stand on the
  * line, is that provision (it is not marked unverified again). Only one such record.
  */
-function namedActRecord(ledger: VerificationLedger, reference: DetectedLegalReference): VerificationRecord | undefined {
+function namedActRecord(ledger: VerificationLedger, written: DetectedLegalReference): VerificationRecord | undefined {
+  // "art. 7 UTH" read as "art. 7 ustawy o …" (definedAbbreviations): the title counts as on the line.
+  const title = / ustawy o .+$/u.exec(written.claim)?.[0];
+  const reference = title && written.span ? { ...written, claim: written.claim.slice(0, -title.length), lineText: `${written.lineText} ${title}` } : written;
   if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return undefined;
   const acronyms = lineAcronyms(reference.lineText);
   if (!namesOtherAct(reference.lineText) && acronyms.size === 0) return undefined;
@@ -725,7 +778,16 @@ function withoutAttachedMarkers(reference: DetectedLegalReference): string {
   const signatures = interpretationSignaturesInLine(line).filter((signature) => signature !== reference.claim && line.includes(signature));
   const spans = [
     ...amountMarkerSpans(line),
-    ...markerSpansAfter(line, signatures.map((signature) => line.indexOf(signature) + signature.length))
+    ...markerSpansAfter(line, signatures.map((signature) => line.indexOf(signature) + signature.length)),
+    // "art. 5 KC ⚠️ [NIEWERYFIKOWANE] i wyrok …, sygn. akt II CSK 101/25": the provision's own ⚠️ says
+    // nothing about the judgment, which otherwise passed as disclosed (an unknown one in a draft file).
+    ...(reference.kind === "case"
+      ? markerSpansAfter(line, collectMatches(line, reference.line, "statute", ARTICLE_PATTERN).map((statute) => {
+          const written = statute.span ?? statute.claim;
+          const at = line.indexOf(written);
+          return at < 0 ? -1 : at + written.length;
+        }).filter((at) => at > 0))
+      : [])
   ];
   if (reference.kind === "interpretation" && line.includes(reference.claim)) {
     // Sygnatura sprawdzana: liczy się wyłącznie ⚠️ tuż za nią.
@@ -938,6 +1000,23 @@ export class FinalizationGate {
             record
           );
 
+        // "art. 483 KC (Dz.U. 2026 poz. 795) ✅ [VER: …/795/text.pdf#page=50]": the page of the act marks its
+        // address too (test 2026-12-22: the second mark stood in the table's status cell).
+        const actLink = expectedMarker && /^✅ \[VER: ([^,#\]]+),/u.exec(expectedMarker)?.[1];
+        if (actLink && !unexpectedLineMarker && lineMarkers.some((marker) => marker.includes(`[VER: ${actLink}#`))) {
+          findings.push({ reference, status: "VERIFIED", record });
+          continue;
+        }
+
+        // Two provisions of one page read on different days ("art. 248 § 1 KPC … art. 243² KPC ✅ [VER: …#page=55,
+        // 2026-11-19]"): the marker of the other one, itself verified, gives this one's exact address
+        // (live replica 2026-12-22: the letter's answer was blocked over it).
+        const pageLink = expectedMarker && /^✅ \[VER: ([^,\]]+#page=\d+),/u.exec(expectedMarker)?.[1];
+        if (pageLink && !unexpectedLineMarker && lineMarkers.some((marker) => marker.includes(`[VER: ${pageLink},`))) {
+          findings.push({ reference, status: "VERIFIED", record });
+          continue;
+        }
+
         // Zweryfikowany przepis pokazany ostrożniej, z własnym ⚠️ (np. po ujednoliceniu
         // sprzecznych statusów): zaniżenie statusu nie wprowadza w błąd, więc nie blokuje.
         if (ownUnverified && (!VERIFIED_MARKER.test(reference.lineText) || !expectedMarker || !lineMarkers.includes(expectedMarker))) {
@@ -1014,7 +1093,7 @@ export class FinalizationGate {
       if (claims.length === 0) claims = references.filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
       const lineRecords = claims.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
       const marked = amountMarkerSpans(lineText);
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys())]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };
@@ -1609,17 +1688,17 @@ export function refreshVerMarkerDates(text: string, ledger: VerificationLedger):
   return text.replace(/✅ \[VER: ([^,\]\n]+), (\d{4}-\d{2}-\d{2})\]/gu, (match, link: string) => current.get(link.trim()) ?? match);
 }
 
+/** One mark per source in a run of marks side by side. */
 export function collapseRepeatedVerMarkers(text: string): string {
-  const pair = /✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\][ \t]*✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\]/gu;
-  let previous = "";
-  let current = text;
-  while (previous !== current) {
-    previous = current;
-    current = current.replace(pair, (match, first: string, firstRest: string, second: string, secondRest: string) =>
-      first.trim() === second.trim() ? `✅ [VER: ${first}${secondRest.length >= firstRest.length ? secondRest : firstRest}]` : match
-    );
-  }
-  return current;
+  return text.replace(/✅ \[VER: [^\]\n]+\](?:[ \t]*✅ \[VER: [^\]\n]+\])+/gu, (run) => {
+    const marks = new Map<string, string>();
+    for (const [, link, rest] of run.matchAll(/✅ \[VER: ([^,\]\n]+)((?:, [^\]\n]*)?)\]/gu)) {
+      const key = link!.trim();
+      const kept = marks.get(key);
+      if (kept === undefined || rest!.length >= kept.length) marks.set(key, rest!);
+    }
+    return [...marks].map(([link, rest]) => `✅ [VER: ${link}${rest}]`).join(" ");
+  });
 }
 
 export function tidyEvidenceMarkers(text: string): string {
@@ -1658,6 +1737,21 @@ const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|⚠️\s*\[NIEWERYFIKOWANE
  * block drawn with "│") they go, the same provision keeps its marker in the answer's text.
  */
 export function tidyMarkerLayout(text: string): string {
+  return collapseRepeatedVerMarkers(tidyRowMarkers(text)).split("\n").map(withoutActMarksBesidePages).join("\n");
+}
+
+/**
+ * The mark of the act as a whole ("Dz.U. 2026 poz. 795") on a line that marks a provision of that act on
+ * its page says nothing more and stood in a table's status cell (test 2026-12-22); the gate takes the page's mark
+ * for the act's address too.
+ */
+function withoutActMarksBesidePages(line: string): string {
+  const paged = new Set([...line.matchAll(/✅ \[VER: ([^,#\]]+)#[^\]]*\]/gu)].map((match) => match[1]!));
+  if (paged.size === 0) return line;
+  return line.replace(/ ?✅ \[VER: ([^,#\]]+)(?:,[^\]]*)?\]/gu, (mark, link: string) => (paged.has(link.trim()) ? "" : mark));
+}
+
+function tidyRowMarkers(text: string): string {
   let fenced = false;
   return text
     .split("\n")

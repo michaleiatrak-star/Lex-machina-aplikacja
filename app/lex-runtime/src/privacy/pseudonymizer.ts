@@ -111,7 +111,7 @@ export type PseudonymizationVaultToken = {
 
 /** [PII:PERSON:0001] or, with the grammatical case a model asked for, [PII:PERSON:0001|INS]. */
 export const PII_TOKEN_WITH_CASE =
-  /\[PII:([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g;
+  /\[PII:([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g;
 
 function isShouting(text: string): boolean {
   return text === text.toLocaleUpperCase("pl") && /\p{L}{2}/u.test(text);

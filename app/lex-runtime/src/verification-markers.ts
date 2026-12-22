@@ -5,13 +5,14 @@ import type { LegalBlockNode, LegalDocumentAst, LegalInlineNode } from "./legal-
  * with a court (shared/WERYFIKACJA-SLAD.md, STRIP-VER-GATE): ✅ [VER: …] with
  * its gradient (VER-FRAGMENT, VER-TREŚĆ), 🟠 [KALIBRACJA], 🔴 [BLOKADA],
  * 🔗 [KOTWICA-TEKSTOWA], 🟨 [KOTWICA-URZĘDOWA], 📚 [TREŚĆ], ⚠️ [NIEWERYFIKOWANE]
- * and the case-law markers. The provision stays, the marker goes; the trail
+ * and the case-law markers, the plain source mark [ŹRÓDŁO BRZMIENIA] and the note
+ * ⚠️ [PRZEPIS ODCZYTANY, TEZA …] (statute-content-check.ts). The provision stays, the marker goes; the trail
  * stays in the session's verification ledger.
  *
  * ⬛ [DO UZUPEŁNIENIA] is not a marker but a gap: HYBRID validation blocks it.
  */
 const MARKER_BODY =
-  "(?:VER(?:-FRAGMENT|-TREŚĆ)?|KALIBRACJA|BLOKADA|KOTWICA-TEKSTOWA|KOTWICA-URZĘDOWA|TREŚĆ|NIEWERYFIKOWANE|CASE-QUOTE|CASE-SUPPORT)";
+  "(?:VER(?:-FRAGMENT|-TREŚĆ)?|KALIBRACJA|BLOKADA|KOTWICA-TEKSTOWA|KOTWICA-URZĘDOWA|TREŚĆ|NIEWERYFIKOWANE|CASE-QUOTE|CASE-SUPPORT|ŹRÓDŁO BRZMIENIA|PRZEPIS ODCZYTANY[^:\\]\\r\\n]*)";
 const MARKER_SOURCE =
   `(?:✅|🟢|🟡|🟠|🔴|🔗|🟨|📚|⚠️|⚠)?\\uFE0F?\\s*\\[${MARKER_BODY}(?::[^\\]\\r\\n]*)?\\]`;
 

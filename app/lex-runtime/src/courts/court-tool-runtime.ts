@@ -8,7 +8,7 @@ import { locateCourt, type CourtLookup, type FetchText } from "./court-locator.j
 
 export const COURT_TOOL_NAME = "court_for_address";
 
-const TOKEN = /\[(?:LM)?PII:(?:D\d{2}:)?([A-Z_]+):\d{4}(?:\|[A-Z]{2,4})?\]/gu;
+const TOKEN = /\[(?:LM)?PII:(?:D\d{2}:)?([A-Z_]+):\d{4}(?:\\?\|[A-Z]{2,4})?\]/gu;
 
 const SCHEMA: NormalizedToolSchema = {
   type: "function",

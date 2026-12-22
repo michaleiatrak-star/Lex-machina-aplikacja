@@ -77,12 +77,19 @@ function numberIds(value: string): string[] {
   return ids;
 }
 
+/** "205^3", "205[3]", "205(3)" -> "205³": the model's ways of writing the index led to art. 205 (replica 2026-12-22). */
+function caretAsSuperscript(claim: string): string {
+  return claim.replace(/(\d)(?:\^\{?(\d{1,3})\}?|\s?\[(\d{1,3})\]|\((\d{1,3})\))/gu, (_match, before: string, caret?: string, square?: string, round?: string) =>
+    before + [...(caret ?? square ?? round)!].map((digit) => TO_SUPERSCRIPT[Number(digit)]).join("")
+  );
+}
+
 /** 'art. 22 § 1¹ pkt 2 lit. a KP' -> ścieżka jednostek ELI; null gdy nie zaczyna się od art. */
 export function statuteUnitPath(claim: string): UnitStep[] | null {
   const pattern =
     /(?<!\p{L})(art\.?|§|ust\.?|pkt|lit\.?)\s*([0-9]+[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]{0,2}(?![a-z])|[a-z]{1,2}\)?(?![a-z]))/giu;
   const steps: UnitStep[] = [];
-  for (const match of claim.matchAll(pattern)) {
+  for (const match of caretAsSuperscript(claim).matchAll(pattern)) {
     const kind = UNIT_KIND[match[1]!.toLocaleLowerCase("pl").replace(/\.$/u, "")];
     if (!kind) continue;
     const raw = match[2]!;
@@ -212,8 +219,13 @@ function escapeRegExp(value: string): string {
 
 /** Numer strony PDF (od 1) z nagłówkiem artykułu; pierwsze wystąpienie, jak przy wyciąganiu treści. */
 export function pdfArticlePage(pageTexts: readonly string[], claim: string): number | undefined {
-  const article = claim.match(/\bart\.?\s+(\d+[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)/iu)?.[1];
+  const article = caretAsSuperscript(claim).match(/\bart\.?\s+(\d+[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*)/iu)?.[1];
   if (!article) return undefined;
+  // "Art. 205[3].": the page of that article's own heading, never the one of art. 205.
+  if (/[⁰¹²³⁴⁵⁶⁷⁸⁹]/u.test(article)) {
+    const page = pdfArticleAnchors(pageTexts)[article.toLocaleLowerCase("pl")];
+    return page ? Number(page.slice("page=".length)) : undefined;
+  }
   const token = escapeRegExp(article);
   const strict = new RegExp(`(?:^|\\n)\\s*Art(?:\\.|ykuł)?\\s*${token}(?=\\s*(?:\\.|§|$))`, "iu");
   const loose = new RegExp(`\\bArt\\.?\\s+${token}(?=\\s*(?:\\.|§|$))`, "u");

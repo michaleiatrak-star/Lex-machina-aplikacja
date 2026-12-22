@@ -5,11 +5,12 @@ Rejestr (prawo-polskie-v2/krajowe/shared/KOREKTY-ELI.md): akt zmieniający, akt,
 przypisuje zmianę, akt zmieniany według tekstu w Dz.U., data wejścia w życie z tekstu i dowód (cytat).
 `apply()` stosuje go w check_nowelizacje.changes_after — wszędzie, gdzie liczy się nowelizacje po t.j.
 
-  --sprawdz   (offline, regresja T53) FAIL: zły identyfikator, data, pusty dowód, „W ELI” = „Poprawnie”,
-              powtórzony akt zmieniający.
+  --sprawdz   (offline, regresja T53) FAIL: zły identyfikator, data, pusty dowód, powtórzona para (akt zmieniający, „W ELI”).
+              „W ELI” = „Poprawnie”: korekta samej daty zmiany (powiązanie dobre, data w /references błędna).
   --eli       (ELI) KOREKTA_ZBEDNA: ELI nie wiąże już zmiany z aktem „W ELI” (usunąć wiersz);
               PODEJRZANE_POWIAZANIE: rozporządzenie „zmieniające rozporządzenie w sprawie X” powiązane
-              z aktem o innym tytule (akty bazowe z pamięci podręcznej ELI, --cache).
+              z aktem o innym tytule (akty bazowe z pamięci podręcznej ELI, --cache);
+              DATA_ROZBIEZNA: data zmiany w /references różna od entryIntoForce aktu zmieniającego.
 
 Kod wyjścia: 0 brak znalezisk, 1 znaleziska/FAIL, 2 błąd ELI.
 """
@@ -56,6 +57,12 @@ def apply(changes: list, base: str, legal: str, eli_json, cache, korekty: list[d
     """changes: [(eli, data, ogłoszenie, tytuł)] dla aktu `base` (próg ogłoszenia: `legal`)."""
     out = list(changes)
     for k in korekty:
+        # „W ELI” = „Poprawnie”: powiązanie dobre, błędna data zmiany w /references (zgł. 2026-12-21, pkt 4.2:
+        # 2026/1412 → 2016/1372 z datą 2026-11-28, a § 3 i entryIntoForce: 2026-10-28). Data z tekstu aktu.
+        if k["w_eli"] == k["poprawnie"]:
+            if base == k["w_eli"]:
+                out = [(c[0], k["data"], *c[2:]) if c[0] == k["zmieniajacy"] else c for c in out]
+            continue
         if base == k["w_eli"]:
             out = [c for c in out if c[0] != k["zmieniajacy"]]
         elif base == k["poprawnie"] and all(c[0] != k["zmieniajacy"] for c in out):
@@ -64,6 +71,27 @@ def apply(changes: list, base: str, legal: str, eli_json, cache, korekty: list[d
             if prom and prom >= legal:
                 out.append((k["zmieniajacy"], k["data"], prom, act.get("title", "")))
     return sorted(out, key=lambda c: c[1])
+
+
+def bledne_daty(root: Path, rows: list[dict]) -> list[tuple]:
+    """Katalogi i nagłówki modułów z datą, którą korekta samej daty odrzuca („/references …: RRRR-MM-DD” w dowodzie)."""
+    # Ta sama data bywa dobra dla innego aktu zmienianego tą samą ustawą (2026/1733: UOO od 2027-01-02,
+    # PIT dopiero od 2027-06-19) — takiej pary po samym numerze nie da się rozstrzygnąć, więc się jej nie zgłasza.
+    dobre = {(r["zmieniajacy"].removeprefix("DU/"), r["data"]) for r in rows}
+    zle = set()
+    for r in rows:
+        m = re.search(r"/references[^;)]*?(\d{4}-\d{2}-\d{2})", r["dowod"])
+        if r["w_eli"] == r["poprawnie"] and m and m.group(1) != r["data"]:
+            zle.add((r["zmieniajacy"].removeprefix("DU/"), m.group(1)))
+    zle = sorted(zle - dobre)
+    out = []
+    for path in sorted(Path(root).rglob("*.md")) if zle else []:
+        if path.name != "KATALOG-TJ.md" and path.parent.name != "modules":
+            continue
+        text = path.read_text(encoding="utf-8")
+        out += [(path.relative_to(root), akt, data) for akt, data in zle
+                if f"{akt} od {data}" in text or f"{akt} [OD {data}" in text]
+    return out
 
 
 def sprawdz(root: Path) -> int:
@@ -85,14 +113,15 @@ def sprawdz(root: Path) -> int:
                 bledy.append(f"zła data {r[k]!r}")
         if len(r["dowod"]) < 20:
             bledy.append("brak dowodu (cytat z tekstu aktu zmieniającego)")
-        if r["w_eli"] == r["poprawnie"]:
-            bledy.append("„W ELI” = „Poprawnie”")
-        if r["zmieniajacy"] in seen:
-            bledy.append("powtórzony akt zmieniający")
-        seen.add(r["zmieniajacy"])
+        if (r["zmieniajacy"], r["w_eli"]) in seen:
+            bledy.append("powtórzona para: akt zmieniający i akt „W ELI”")
+        seen.add((r["zmieniajacy"], r["w_eli"]))
         for b in bledy:
             fails += 1
             print(f"FAIL\t{r['zmieniajacy']}\t{b}")
+    for where, akt, data in bledne_daty(root, rows):
+        fails += 1
+        print(f"FAIL\t{akt}\t{where}: błędna data z ELI {data} mimo korekty w rejestrze")
     print(f"WYNIK T53: {'FAIL' if fails else 'PASS'} — korekty ELI {len(rows)}, błędy {fails}")
     return 1 if fails else 0
 
@@ -122,6 +151,25 @@ def podejrzane(cache: Path) -> list[tuple]:
     return out
 
 
+def daty_rozbiezne(cache: Path, korekty: list[dict]) -> list[tuple]:
+    """Data zmiany w /references aktu zmienionego różna od wejścia w życie aktu zmieniającego (oba z pamięci
+    podręcznej ELI): do odczytu tekstu — przepisy o różnych terminach są poprawne, błąd danych ELI też się zdarza."""
+    znane = {(k["zmieniajacy"], k["w_eli"]) for k in korekty}
+    out = []
+    for rf in glob.glob(str(cache / "DU-*-references.json")):
+        base = Path(rf).name[:-len("-references.json")].replace("-", "/")
+        for it in json.load(open(rf, encoding="utf-8")).get("Akty zmieniające", []):
+            act = it.get("act", {}) if isinstance(it, dict) else {}
+            eli, data = act.get("ELI"), it.get("date") if isinstance(it, dict) else None
+            af = cache / (str(eli).replace("/", "-") + ".json")
+            if not eli or not data or (eli, base) in znane or not af.exists():
+                continue
+            wejscie = json.load(open(af, encoding="utf-8")).get("entryIntoForce")
+            if wejscie and data != wejscie and data < "2100":
+                out.append((eli, base, data, wejscie))
+    return out
+
+
 def eli_mode(root: Path, cache: Path) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from check_nowelizacje import eli_json  # noqa: E402
@@ -132,6 +180,12 @@ def eli_mode(root: Path, cache: Path) -> int:
         for k in korekty:
             refs = eli_json(k["w_eli"] + "/references", cache)
             ids = [(x.get("act") or {}).get("ELI") for x in refs.get("Akty zmieniające", [])]
+            if k["w_eli"] == k["poprawnie"]:
+                daty = [x.get("date") for x in refs.get("Akty zmieniające", []) if (x.get("act") or {}).get("ELI") == k["zmieniajacy"]]
+                if k["data"] in daty or not daty:
+                    found += 1
+                    print(f"KOREKTA_ZBEDNA\t{k['zmieniajacy']}\tELI ma już datę {k['data']} dla {k['w_eli']} (albo brak powiązania): usunąć wiersz")
+                continue
             if k["zmieniajacy"] not in ids:
                 found += 1
                 print(f"KOREKTA_ZBEDNA\t{k['zmieniajacy']}\tELI nie wiąże już zmiany z {k['w_eli']}: usunąć wiersz")
@@ -143,6 +197,9 @@ def eli_mode(root: Path, cache: Path) -> int:
         if (zm, base) not in znane:
             found += 1
             print(f"PODEJRZANE_POWIAZANIE\t{zm} -> {base}\t{t}")
+    for zm, base, data, wejscie in daty_rozbiezne(cache, korekty):
+        found += 1
+        print(f"DATA_ROZBIEZNA\t{zm} -> {base}\t/references: {data}, entryIntoForce: {wejscie} — odczytaj przepis o wejściu w życie")
     print(f"KOREKTY={len(korekty)} ZNALEZISKA={found}")
     return 1 if found else 0
 

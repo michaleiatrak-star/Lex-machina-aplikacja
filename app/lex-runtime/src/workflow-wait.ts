@@ -10,6 +10,10 @@ export function waitsForUser(answer: string | undefined | null): boolean {
   return typeof answer === "string" && answer.includes(WAIT_FOR_USER_MARKER);
 }
 
+// "Pytania do klienta (bez blokady, przy „tak” idę dalej na założeniach)": the step says itself that it goes on
+// without the answer.
+export const NON_BLOCKING_QUESTION = /bez\s+blokady|nie\s+blokuj\p{L}*|nieblokując\p{L}*/iu;
+
 // Process pleading in CHECKPOINT mode: the user confirms every step, but a step that cannot
 // be done without missing data is not closed (the runtime keeps the checkpoint open).
 export const WAIT_FOR_USER_CHECKPOINT_INSTRUCTION =

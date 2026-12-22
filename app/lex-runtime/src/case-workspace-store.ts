@@ -221,8 +221,10 @@ function validFactMatrices(value: unknown): Record<string, { at: string; value: 
   const kept: Record<string, { at: string; value: unknown }> = {};
   let size = 0;
   for (const [key, item] of entries) {
-    size += JSON.stringify(item).length;
-    if (size > FACT_MATRICES_MAX_CHARS) break;
+    // One matrix over the limit is left out; it used to take every older one with it.
+    const length = JSON.stringify(item).length;
+    if (size + length > FACT_MATRICES_MAX_CHARS) continue;
+    size += length;
     kept[key] = item;
   }
   return Object.keys(kept).length ? kept : undefined;

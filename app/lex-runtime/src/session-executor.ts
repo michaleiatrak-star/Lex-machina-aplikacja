@@ -16,7 +16,7 @@ import { directImageNote, type DirectImage } from "./direct-images.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { DOCUMENT_OUTPUT_CONTRACT_HEADING } from "./document-output-contract.js";
 import { detectHealthData } from "./privacy/health-data.js";
-import { WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
+import { NON_BLOCKING_QUESTION, WAIT_FOR_USER_MARKER, pausesForUser, waitsForUser } from "./workflow-wait.js";
 import { escalationOffer, reductionOffer, type SkillSwitchOffer } from "./skill-switch.js";
 import { compactForModel, laterTurn, reachedStages, stageTailPrompt } from "./skill-sections.js";
 import { resolveTurnActModules } from "./turn-act-modules.js";
@@ -73,6 +73,8 @@ import { discloseRegistryIdentifiers } from "./tool-broker-policy.js";
 import {
   LexExecutionEngine,
   latestUserTurn,
+  acknowledgedExchange,
+  acknowledgesReply,
   isTrivialChatCommand,
   withoutCorrectionPreface,
   type ExecutionEvent
@@ -130,6 +132,9 @@ import { CAUSAL_QUESTION, CAUSAL_RESOURCE, isoDates, supervisedChecks, type Supe
 export { CAUSAL_QUESTION } from "./supervised-content.js";
 
 // Skills whose result rests on reading the documents through (a partial read is unfinished).
+// Case documents read into the register in one turn, beside those attached to it.
+const REGISTER_FILL_DOCUMENTS = 20;
+const REGISTER_FILL_CHUNKS = 120;
 const COVERAGE_SKILLS: ReadonlySet<string> = new Set([
   "analiza-sadowa-v6",
   "analizator-dowodow-v3",
@@ -1202,7 +1207,11 @@ export function reportOnly(answer: string, checkpoint: string | undefined): bool
   if (FRAME_WAITS.test(tail)) return false;
   const header = found?.text ?? tail.slice(0, tail.indexOf("\n") + 1 || tail.length);
   const frameEnd = tail.search(/└|\n```/u);
-  if (DONE_FRAME.test(header) && frameEnd >= 0) tail = tail.slice(frameEnd).replace(/^[^\n]*/u, "");
+  if (DONE_FRAME.test(header) && frameEnd >= 0) {
+    tail = tail.slice(frameEnd).replace(/^[^\n]*/u, "");
+    // Questions the closed step marks as not blocking: it stayed open and "tak" ran it again (replica 2026-12-22).
+    if (NON_BLOCKING_QUESTION.test(tail)) return true;
+  }
   return !ASKS.test(tail);
 }
 
@@ -1718,12 +1727,12 @@ function positiveEnvInt(name: string, fallback: number): number {
 }
 
 const DRAFT_PII_TOKEN =
-  /\[PII:([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g;
+  /\[PII:([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g;
 const DRAFT_DOCUMENT_TOKEN =
-  /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\|([A-Z]{2,4}))?\]/g;
+  /\[LMPII:D(\d{2}):([A-Z_]+):(\d{4})(?:\\?\|([A-Z]{2,4}))?\]/g;
 // An incomplete token at the end of the stream is held back until complete.
 const DRAFT_PARTIAL_TOKEN_TAIL =
-  /\[(?:P(?:I(?:I(?::[A-Z_]*(?::\d{0,4}(?:\|[A-Z]{0,4})?)?)?)?)?)?$|\[L(?:M(?:P(?:I(?:I(?::[A-Z0-9_:|]{0,30})?)?)?)?)?$/;
+  /\[(?:P(?:I(?:I(?::[A-Z_]*(?::\d{0,4}(?:\\?\|?[A-Z]{0,4})?)?)?)?)?)?$|\[L(?:M(?:P(?:I(?:I(?::[A-Z0-9_:|\\]{0,30})?)?)?)?)?$/;
 
 export function createDraftCallbacks(
   vault: PseudonymizationVault,
@@ -1870,6 +1879,19 @@ export class SafeSessionExecutor implements SessionExecutor {
       text: text.replace(/\[PII:[A-Z_]+:\d{4}/gu, (token) => mapping.get(base(token))?.slice(0, -1) ?? token),
       known: (token) => seed.hasToken(token) || joined.has(token)
     };
+  }
+
+  /** Kept with the case: the case file shows the dependency matrix of the agreement's points (user 2026-12-20). */
+  private async keepContractGraph(store: SessionExecutionRequest["caseMatrixStore"], documentId: string, label: string, graph: NonNullable<ReturnType<typeof contractGraph>>): Promise<void> {
+    if (!store) return;
+    const key = `contract:${documentId}`;
+    const value = { kind: "CONTRACT_GRAPH", documentId, label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges, year: graph.year ?? null, ...this.contractFlagSources(graph) };
+    try {
+      const kept = await store.read(key);
+      if (JSON.stringify(kept) !== JSON.stringify(value)) await store.write(key, value);
+    } catch (error) {
+      console.error("CONTRACT_GRAPH_SAVE_FAILED", error instanceof Error ? error.message : String(error));
+    }
   }
 
   private contractFlagSources(graph: NonNullable<ReturnType<typeof contractGraph>>) {
@@ -2452,7 +2474,15 @@ export class SafeSessionExecutor implements SessionExecutor {
     // not run through PII detection (with a local model ready, one local inference per chunk).
     // The web client sends the message also as auxiliaryText: that is the same text.
     const latestMessage = latestUserTurn(parseSkillSelectionEnvelope(request.query).query).trim();
+    // "ok" to an answer is replied to with that answer at hand: its end goes through the anonymization
+    // like any message, the rest of the thread does not ("Jak mogę pomóc?" to "ok", live test 2026-12-22).
+    const acknowledged = request.conversationalOnly === true && acknowledgesReply(parseSkillSelectionEnvelope(request.query).query);
+    if (acknowledged) {
+      const envelope = request.query.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX) ? request.query.slice(0, request.query.indexOf("\n") + 1) : "";
+      request = { ...request, query: envelope + acknowledgedExchange(parseSkillSelectionEnvelope(request.query).query) };
+    }
     const trivialTurn =
+      !acknowledged &&
       request.conversationalOnly === true &&
       isTrivialChatCommand(parseSkillSelectionEnvelope(request.query).query) &&
       !request.documentAttachments?.length &&
@@ -2627,8 +2657,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
 
     const requestedHistoricalAsOf =
+      // The user's words: a date in an earlier answer of the thread sets no legal state.
       detectHistoricalAsOf(
-        protectedQuery
+        threadUserText(protectedQuery)
       );
 
     const ledger = new VerificationLedger();
@@ -3888,17 +3919,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           const graph = attachment ? contractGraph(attachment.chunks.map((chunk) => chunk.text).join("\n")) : null;
           if (!graph) continue;
           audit.record("gate", "CONTRACT_GRAPH", "OK", { documentId: document.documentId, nodes: graph.nodes.length, edges: graph.edges.length });
-          // Kept with the case: the case file shows the dependency matrix of the agreement's points (user 2026-12-20).
-          if (request.caseMatrixStore) {
-            const key = `contract:${document.documentId}`;
-            const value = { kind: "CONTRACT_GRAPH", documentId: document.documentId, label: document.label, parties: graph.parties, nodes: graph.nodes, edges: graph.edges, year: graph.year ?? null, ...this.contractFlagSources(graph) };
-            try {
-              const kept = await request.caseMatrixStore.read(key);
-              if (JSON.stringify(kept) !== JSON.stringify(value)) await request.caseMatrixStore.write(key, value);
-            } catch (error) {
-              console.error("CONTRACT_GRAPH_SAVE_FAILED", error instanceof Error ? error.message : String(error));
-            }
-          }
+          await this.keepContractGraph(request.caseMatrixStore, document.documentId, document.label, graph);
           pathSections.push(contractGraphPrompt(graph).replace("# GRAF RELACJI POSTANOWIEŃ", `# GRAF RELACJI POSTANOWIEŃ: ${document.documentId}`));
         }
       }
@@ -3918,6 +3939,33 @@ export class SafeSessionExecutor implements SessionExecutor {
           ? updateRegister(stored, own.map((attachment) => ({ documentId: attachment.documentId, label: labels.get(attachment.documentId) ?? stored?.documents[attachment.documentId]?.label ?? "dokument sprawy", chunks: attachment.chunks })))
           : stored;
         let changed = own.length > 0;
+        // Documents of the case no turn has attached yet join the register too, read here and not by the
+        // model: the case file had no trace of an acceptance protocol the model read by itself (test 2026-12-22).
+        if (request.caseFiles) {
+          const files = request.caseFiles;
+          const missing = (await files.listDocuments().catch(() => []))
+            .filter((item) => !item.documentId.startsWith("message:") && files.sharedKey(item.documentId) && !register?.documents[item.documentId])
+            .slice(0, REGISTER_FILL_DOCUMENTS);
+          let room = REGISTER_FILL_CHUNKS;
+          for (const item of missing) {
+            const count = Math.min(item.chunks, room);
+            if (count <= 0) break;
+            room -= count;
+            try {
+              const { chunks } = await files.readChunks(item.documentId, Array.from({ length: count }, (_, index) => index + 1));
+              if (!chunks.length) continue;
+              const text = chunks.map((chunk) => chunk.text).join("\n");
+              const document = classifyDocument({ text, images: 0 });
+              register = updateRegister(register, [{ documentId: item.documentId, label: document.label, chunks }]);
+              changed = true;
+              const graph = document.category === "UMOWA" && count === item.chunks ? contractGraph(text) : null;
+              if (graph) await this.keepContractGraph(request.caseMatrixStore, item.documentId, document.label, graph);
+              audit.record("gate", "CASE_REGISTER_FILLED", "OK", { documentId: item.documentId });
+            } catch (error) {
+              console.error("CASE_REGISTER_FILL_FAILED", error instanceof Error ? error.message : String(error));
+            }
+          }
+        }
         // A document pasted into the message (a protocol, a letter): its entries join the case file too
         // (user 2026-12-21), but only those whose persons the case key already knows.
         const pasted = pastedNow;
@@ -3935,6 +3983,11 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
         }
         if (changed && register) await request.caseRegisterStore.write(register);
+        // Amounts and rates of the case's documents are its facts in every turn, also when this turn read
+        // only some of them ("wynagrodzenie 400 000 zł ⚠️" from an unread agreement, test 2026-12-22).
+        if (register) {
+          for (const key of amountKeysIn([...register.facts, ...register.events].map((item) => item.text).join("\n"))) ledger.addFactAmount(key);
+        }
         const block = register ? registerBlock(register, latestUserTurn(protectedQuery), request.model.startsWith("local/") ? 2_500 : 6_000) : null;
         if (register && block) {
           pathSections.push(block);
@@ -3951,6 +4004,11 @@ export class SafeSessionExecutor implements SessionExecutor {
     if (legalTurn && request.caseMatrixStore?.list && !pathSections.some((section) => section.startsWith("# MACIERZ FAKTÓW"))) {
       try {
         const stored = await request.caseMatrixStore.list();
+        for (const item of stored) {
+          const graph = item.value as { kind?: unknown; nodes?: Array<{ text?: unknown }> } | null;
+          if (graph?.kind !== "CONTRACT_GRAPH" || !Array.isArray(graph.nodes)) continue;
+          for (const key of amountKeysIn(graph.nodes.map((node) => String(node.text ?? "")).join("\n"))) ledger.addFactAmount(key);
+        }
         const inContext = new Set(attachments.flatMap((attachment) => attachment.chunks.map((chunk) => `${attachment.documentId}:${chunk.index}`)));
         const recall = stored.length
           ? matrixRecall(stored, latestUserTurn(protectedQuery), {
@@ -6228,7 +6286,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         quoteCheckOn
           ? [
               ...statuteQuoteFindings(answer, statutesRead, [...documentTexts, ...caseLawRead]),
-              ...(citationSources.length ? documentQuoteFindings(processDocumentCitationMarkers(answer, citationSources, { otherTexts }).text) : [])
+              ...(citationSources.length ? documentQuoteFindings(processDocumentCitationMarkers(answer, citationSources, { otherTexts, draftText: protectedProcessContext?.draft?.text }).text) : [])
             ]
           : [];
       const alreadyJudged = claimsWithWording(caseSourceTexts);
@@ -6503,7 +6561,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             // "Tekst dokumentu: „W transakcjach handlowych…”" quoted art. 7 of the act read in this
             // turn (C12-011): the wording of a provision is checked by its own gates.
             ...ledger.all().map((record) => record.evidence ?? "").filter(Boolean)
-          ]
+          ],
+          draftText: protectedProcessContext?.draft?.text
         }
       );
     const { autoLinked, mismatched, unsourced } = citedAnswer.quoteFindings;
@@ -6690,6 +6749,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                         .checkpoint
                   }
                 : {}),
+              ...(request.chronologyWorkflowContext ? { chronologyCheckpoint: request.chronologyWorkflowContext.checkpoint } : {}),
               ...(request.orderedCaseWorkflowContext
                 ? {
                     orderedCheckpoint:

@@ -86,7 +86,7 @@ export function validMarks(content: string, marks: RestorationMark[] | undefined
   return result;
 }
 
-const LEFTOVER_TOKEN = /\[(?:PII|LMPII):[A-Z0-9_:]+(?:\|[A-Z]{2,4})?\]/g;
+const LEFTOVER_TOKEN = /\[(?:PII|LMPII):[A-Z0-9_:]+(?:\\?\|[A-Z]{2,4})?\]/g;
 
 /** Placeholders the local key could not resolve. */
 export function unresolvedPlaceholders(content: string): string[] {

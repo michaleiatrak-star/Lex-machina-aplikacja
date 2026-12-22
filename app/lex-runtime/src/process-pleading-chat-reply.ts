@@ -9,6 +9,7 @@ import {
   type ProcessPleadingCheckpoint,
   type ProcessPleadingState
 } from "./process-pleading-state.js";
+import { NON_BLOCKING_QUESTION } from "./workflow-wait.js";
 
 // Replies typed in the chat that move the pleading pipeline as pisma-procesowe-v3 asks for them
 // (AUTOMAT-STANOW, PROTOKÓŁ CHECKPOINT: 'Odpowiedz: "tak" / "ok" / lub uwagi'): "a" / "tak" to
@@ -82,6 +83,18 @@ function statesFacts(message: string): boolean {
   return text.length >= 25 && !/\?\s*$/u.test(text) && !/^\s*(?:kontynuuj|dosyłam|przejdź|dokończ)(?![\p{L}])/iu.test(text);
 }
 
+// "tak. K. 229: brak danych" to a frame that asked "Pytanie (bez blokady): …": the step is confirmed and
+// the answer goes on with the next step (the reply is quoted to it); before, the step ran again for it
+// (live replica test 2026-12-22). Without the thread's history (a client sending only the message) "tak" is
+// what the user said. A reservation ("tak, ale …") still sends the step back.
+const CONFIRMED_WITH_ANSWER = /^(?:tak|ok|okej|okay|dobrze|zgoda|zatwierdzam|potwierdzam|akceptuj\p{L}*)[\s]*[,.!:;—–-]+\s*\p{L}/iu;
+const RESERVATION = /(?<![\p{L}])(?:ale|jednak|jednakże|najpierw|zanim|pod\s+warunkiem|z\s+wyjątkiem|oprócz|wstrzymaj|zatrzymaj|stop)(?![\p{L}])/iu;
+
+function confirmsWithAnswer(message: string, previousAnswer: string): boolean {
+  const text = message.trim();
+  return CONFIRMED_WITH_ANSWER.test(text) && !RESERVATION.test(text) && !/\?\s*$/u.test(text) && (!previousAnswer.trim() || NON_BLOCKING_QUESTION.test(previousAnswer.slice(-3_500)));
+}
+
 export type PleadingChatReplyResult = {
   state: ProcessPleadingState;
   note: string | null;
@@ -131,7 +144,8 @@ export function applyPleadingChatReply(
   let state = validateProcessPleadingState(input);
   const short = pleadingChatReply(message);
   const reply: PleadingChatReply | null =
-    short ?? (answersStep && (message.trim().length > 300 || statesFacts(message)) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
+    short ?? (answersStep && confirmsWithAnswer(message, previousAnswer) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "ACCEPT" : null) ??
+    (answersStep && (message.trim().length > 300 || statesFacts(message)) && state.pendingCheckpoint && state.mode === "CHECKPOINT" ? "REVISE" : null);
   const attackDone = state.checkpoints["CP-ATAK"] === "CLOSED" || state.checkpoints["CP-ATAK"] === "NA";
   // The proposal is the frame's own prompt: the last lines of the previous answer.
   const proposed = reply === "ACCEPT" && REOPEN_PROPOSED.test(previousAnswer.slice(-1500));
@@ -182,7 +196,7 @@ export function applyPleadingChatReply(
   else if (state.pendingCheckpoint && state.mode === "CHECKPOINT") {
     const checkpoint = state.pendingCheckpoint;
     state = confirmProcessCheckpoint(state, checkpoint, at);
-    done.push(`etap ${checkpoint} potwierdzony`);
+    done.push(`etap ${checkpoint} potwierdzony${short ? "" : ", Twoją odpowiedź uwzględniam w kolejnym etapie"}`);
   } else return { state, note: null };
   if (reply === "FINISH" && state.stage !== "FINAL") {
     const open = (Object.entries(state.checkpoints) as [ProcessPleadingCheckpoint, string][])

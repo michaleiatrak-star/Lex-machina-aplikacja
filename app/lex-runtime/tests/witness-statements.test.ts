@@ -88,3 +88,27 @@ describe("the testimony matrix: topics × records, facts taken from it", async (
     expect(matrixGoals("Lenk", rows)).toHaveLength(rows.filter((row) => row.byRecord.length >= 2).length);
   });
 });
+
+describe("the ways clerks write a testimony (test 2026-12-22)", () => {
+  const texts = (record: string, witness = "Jan Testowy") => (witnessStatements("d", 0, record).get(witness) ?? []).map((item) => item.text);
+
+  it("a transcript: each turn of the witness, not the questions of others", () => {
+    expect(
+      texts("PROTOKÓŁ\nŚwiadek Jan Testowy: Pracowałem na budowie od marca 2025 r. Roboty zakończono 14 lipca.\nPełnomocnik powoda: Czy widział pan protokół?\nŚwiadek Jan Testowy: Tak, podpisał go kierownik budowy.")
+    ).toEqual(["Pracowałem na budowie od marca 2025 r.", "Roboty zakończono 14 lipca.", "Tak, podpisał go kierownik budowy."]);
+  });
+
+  it("„podaje:”, an answer „Na pytanie …:”, an abbreviation", () => {
+    expect(
+      texts("Staje świadek Jan Testowy, lat 45, pouczony, podaje:\nRoboty zakończono przy ul. Długiej 5 w lipcu. Na pytanie pełnomocnika pozwanego: Kierownik nie zgłaszał uwag do projektu. Na pytanie Sądu powód wyjaśnia: Faktura była zapłacona w całości.")
+    ).toEqual(["Roboty zakończono przy ul. Długiej 5 w lipcu.", "Kierownik nie zgłaszał uwag do projektu."]);
+  });
+
+  it("a double surname whole, capitals as the same person, another witness only named ends nothing", () => {
+    expect(texts("Świadek Anna Nowak-Testowa zeznaje: Widziałam dokument w marcu 2025 r.", "Anna Nowak-Testowa")).toHaveLength(1);
+    expect(texts("ŚWIADEK JAN TESTOWY zeznaje: Widziałem dokument w marcu 2025 r.")).toHaveLength(1);
+    expect(
+      texts("Nie stawił się świadek Adam Fikcyjny. Staje świadek Jan Testowy i zeznaje: Widziałem dokument w marcu 2025 r. Świadek Adam Fikcyjny kierował budową do lipca. Byłem tam codziennie do końca.")
+    ).toEqual(["Widziałem dokument w marcu 2025 r.", "Świadek Adam Fikcyjny kierował budową do lipca.", "Byłem tam codziennie do końca."]);
+  });
+});

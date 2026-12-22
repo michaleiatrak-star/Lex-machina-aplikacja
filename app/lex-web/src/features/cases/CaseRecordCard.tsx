@@ -4,6 +4,7 @@ import { N_, currentLocale, t } from "../../i18n";
 import { Panel } from "../../ui/layout/Panel";
 import { MarkdownContent } from "../../ui/content/MarkdownContent.js";
 import { CollapsibleCaseSection } from "./CollapsibleCaseSection";
+import { SourceLinkedText } from "../chat/SourceLinkedText.js";
 import { ContractDependencyMatrix } from "./ContractDependencyMatrix";
 import { getCaseRecord, type CaseRecordView } from "../../api.js";
 
@@ -256,7 +257,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
                     {matrix.rows.map((row, rowIndex) => (
                       <tr key={rowIndex}>
                         {row.map((cell, cellIndex) => (
-                          <td key={cellIndex}>{cell || "—"}</td>
+                          <td key={cellIndex}>{cell ? <SourceLinkedText content={cell} /> : "—"}</td>
                         ))}
                       </tr>
                     ))}
@@ -267,7 +268,7 @@ export function CaseRecordCard({ caseId, refreshToken }: { caseId: string; refre
                 <ul className="matter-contact-lines">
                   {matrix.notes.map((note, index) => (
                     <li key={index}>
-                      <strong>{note.label}:</strong> {note.text}
+                      <strong>{note.label}:</strong> <SourceLinkedText content={note.text} />
                     </li>
                   ))}
                 </ul>

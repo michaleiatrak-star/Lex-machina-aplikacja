@@ -123,6 +123,8 @@ function headingLike(line: string): boolean {
   );
 }
 
+const ATTACHMENTS = /^Załączniki\s*:?$/iu;
+
 function signatureLike(block: string[]): boolean {
   return (
     block.length >= 1 &&
@@ -196,6 +198,21 @@ export function answerLetterMarkup(answer: string): string | null {
   }
   out.push(`@TYTUL: ${lines[titleAt]!.text}`, "");
 
+  // The attachments close a pleading, below its signature ("(podpis)", the name, "Załączniki:"): with
+  // them in the last block the signature was left as body text (live replica 2026-12-22).
+  let attachments: string[] = [];
+  const listAt = after.findIndex((block, index) => index > 0 && block.lines.some((line) => ATTACHMENTS.test(line)));
+  if (listAt > 0) {
+    const block = after[listAt]!;
+    const at = block.lines.findIndex((line) => ATTACHMENTS.test(line));
+    const listed = [...block.lines.slice(at + 1), ...after.slice(listAt + 1).flatMap((next) => next.lines)];
+    // Only a list: a section or a sentence after the heading stays where it is.
+    if (listed.length && listed.every((line) => LIST_ITEM.test(line)) && !after.slice(listAt + 1).some((next) => next.heading)) {
+      attachments = listed;
+      after.splice(listAt, after.length - listAt, ...(at > 0 ? [{ lines: block.lines.slice(0, at), heading: block.heading }] : []));
+    }
+  }
+
   // The signer: the last block, a name (and a role) without a sentence's end.
   const last = after.at(-1)!;
   const signer = after.length > 1 && !last.heading && signatureLike(last.lines) ? after.pop()!.lines : null;
@@ -219,6 +236,7 @@ export function answerLetterMarkup(answer: string): string | null {
     out.push(...block.lines, "");
   }
   if (signer) out.push("@PODPIS:", ...signer);
+  if (attachments.length) out.push("@ZALACZNIKI:", ...attachments);
   return out.join("\n").trimEnd();
 }
 

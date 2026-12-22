@@ -158,4 +158,18 @@ describe("deepening and a change of facts at a pending step", () => {
       expect(applyPleadingChatReply(state, text, undefined, "", true).revision, text).toBeUndefined();
     }
   });
+
+  it("\"tak\" with the answer to a question asked without blocking confirms the step; a reservation does not", () => {
+    const state = markProcessCheckpointReady(acceptProcessPleadingStart(createProcessPleadingState(CASE, "CHECKPOINT")), "CP-1a");
+    const frame = "➡️ Kontynuować do CP-1b? „tak” / uwagi\nPytanie do klienta (bez blokady): czy jest k. 229?";
+    const reply = "tak. Odpowiedź na pytanie o k. 229: brak danych, oznacz jako do uzupełnienia.";
+    const confirmed = applyPleadingChatReply(state, reply, undefined, frame, true);
+    expect(confirmed.state.checkpoints["CP-1a"]).toBe("CLOSED");
+    expect(confirmed.revision).toBeUndefined();
+    expect(confirmed.note).toContain("Twoją odpowiedź uwzględniam w kolejnym etapie");
+    expect(applyPleadingChatReply(state, reply, undefined, "Podaj, czy jest k. 229. Bez tego etap stoi.", true).revision?.remarks).toBe(reply);
+    // A client that sends the message without the thread.
+    expect(applyPleadingChatReply(state, reply, undefined, "", true).state.checkpoints["CP-1a"]).toBe("CLOSED");
+    expect(applyPleadingChatReply(state, "tak, ale najpierw sprawdź kartę 229 w aktach", undefined, frame, true).revision).toBeDefined();
+  });
 });

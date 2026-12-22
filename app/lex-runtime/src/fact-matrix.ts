@@ -44,26 +44,45 @@ export function factDescriptionRequest(witness: string, statements: readonly Wit
   return { system, user };
 }
 
+/**
+ * The statement the quote comes from. Verbatim words, but a word broken at a line end ("umo- wną"), a cut
+ * marked with an ellipsis and a quote running into the next paragraph are the record's words too: those
+ * facts were dropped (test 2026-12-22).
+ */
+function quoteSource(quote: string, statements: readonly WitnessStatement[]): WitnessStatement | undefined {
+  if (fold(quote).split(" ").length < 3) return undefined;
+  const joined = (text: string) => fold(text).replace(/ /gu, "");
+  const pieces = quote.split(/\[?(?:…|\.{3})\]?/u).map((piece) => fold(piece)).filter(Boolean);
+  if (pieces.length > 1 && pieces.some((piece) => piece.split(" ").length < 2)) return undefined;
+  const holds = (text: string) => {
+    let from = 0;
+    for (const piece of pieces.map((item) => item.replace(/ /gu, ""))) {
+      const at = text.indexOf(piece, from);
+      if (at < 0) return false;
+      from = at + piece.length;
+    }
+    return true;
+  };
+  const texts = statements.map((statement) => joined(statement.text));
+  const own = texts.findIndex(holds);
+  if (own >= 0) return statements[own];
+  return statements.find((statement, index) => statements[index + 1]?.documentId === statement.documentId && holds(texts[index]! + texts[index + 1]!));
+}
+
 /** The model's facts whose quote is found in that record's statements (the rest dropped). */
 export function verifiedFacts(reply: string, statements: readonly WitnessStatement[]): { facts: DescribedFact[]; dropped: number } {
-  const json = /\[[\s\S]*\]/u.exec(reply)?.[0];
-  if (!json) return { facts: [], dropped: 0 };
-  let items: Array<Record<string, unknown>>;
-  try {
-    items = JSON.parse(json) as Array<Record<string, unknown>>;
-  } catch {
-    return { facts: [], dropped: 0 };
-  }
+  const items = jsonObjects(reply);
+  const byRecord = new Map<string, WitnessStatement[]>();
+  for (const statement of statements) byRecord.set(statement.heading || statement.documentId, [...(byRecord.get(statement.heading || statement.documentId) ?? []), statement]);
   const facts: DescribedFact[] = [];
   let dropped = 0;
-  for (const item of Array.isArray(items) ? items : []) {
+  for (const item of items) {
     const topic = String(item.temat ?? "").trim();
     const attribute = String(item.cecha ?? "").trim();
     const value = String(item.wartosc ?? "").trim();
     const record = String(item.protokol ?? "").trim();
     const quote = String(item.cytat ?? "").trim();
-    const words = fold(quote);
-    const source = statements.find((statement) => (statement.heading || statement.documentId) === record && words.split(" ").length >= 3 && fold(statement.text).includes(words));
+    const source = quoteSource(quote, byRecord.get(record) ?? []);
     if (!topic || !attribute || !source) {
       dropped += 1;
       continue;
@@ -74,11 +93,40 @@ export function verifiedFacts(reply: string, statements: readonly WitnessStateme
 }
 
 /** Topic × attribute rows; a row heard in two records with different values first. */
-// An hour is one word: "około 21:00" and "około 23:00" shared "około" and "00" and passed as the same
-// (test 2026-12-20).
-// A person's placeholder too: "[PII:PERSON:0002]" and "[PII:PERSON:0003]" shared two of their three words.
-const clockTimes = (value: string) =>
-  value.replace(/\b(\d{1,2})[:.](\d{2})\b(?![.:]\d)/gu, "$1h$2").replace(/\[PII:([A-Z]+):(\d{4})[^\]]*\]/gu, "$2$1");
+// A person's placeholder is one word: "[PII:PERSON:0002]" and "[PII:PERSON:0003]" shared two of their three.
+const placeholders = (value: string) =>
+  value.replace(/\[PII:([A-Z]+):(\d{4})[^\]]*\]/gu, "$2$1");
+
+// Dates, amounts, percentages, durations and hours are compared by value, not by shared words: "30.06.2025"
+// and "30.07.2025", "12 000 zł brutto" and "13 000 zł brutto", "88 dni zwłoki" and "91 dni zwłoki" passed as
+// the same, "80 tys. zł" and "80 000 zł" as different (test 2026-12-22). Each becomes one token.
+const MONTHS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "pa[zź]dziern", "listopad", "grud"];
+const FIGURE_ATTRIBUTE = /^(?:data|termin|kwot|wysokos|stawk|liczb|ilos|godzin|czas|okres|wartos|cena|wynagrodz)/u;
+function figureTokens(value: string): { text: string; kinds: Map<string, Set<string>> } {
+  const kinds = new Map<string, Set<string>>();
+  const token = (kind: string, id: string) => {
+    const name = `${kind}${id}`;
+    kinds.set(kind, (kinds.get(kind) ?? new Set()).add(name));
+    return ` ${name} `;
+  };
+  const day = (y: string, m: string | number, d: string) => token("dat", `${y}${String(m).padStart(2, "0")}${d.padStart(2, "0")}`);
+  const number = (text: string) => Number(text.replace(/[\s.](?=\d{3}(?!\d))/gu, "").replace(",", "."));
+  let text = value
+    .toLowerCase()
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/gu, (_, y: string, m: string, d: string) => day(y, m, d))
+    .replace(/\b(\d{1,2})[./-](\d{1,2})[./-](\d{4})\b/gu, (_, d: string, m: string, y: string) => day(y, m, d));
+  MONTHS.forEach((month, index) => {
+    text = text.replace(new RegExp(`\\b(\\d{1,2})\\s+${month}\\p{L}*\\s+(\\d{4})(?!\\d)`, "gu"), (_, d: string, y: string) => day(y, index + 1, d));
+  });
+  text = text
+    .replace(/(?<![\d.,])(\d{1,3}(?:[\s.]\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*(tys\.?|mln)?\s*(zł|pln|euro?|€)(?!\p{L})/gu, (_, amount: string, scale: string | undefined, currency: string) =>
+      token(/^(?:zł|pln)/u.test(currency) ? "kwz" : "kwe", String(Math.round(number(amount) * (scale ? (scale.startsWith("tys") ? 1_000 : 1_000_000) : 1) * 100)))
+    )
+    .replace(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(?:%|proc\p{L}*\.?)/gu, (_, amount: string) => token("pct", String(Math.round(Number(amount.replace(",", ".")) * 1_000))))
+    .replace(/(?<![\d.,])(\d{1,3})\s*(dni|dnia|dzień|mies|tyg|lat|rok|godz|min)\p{L}*/gu, (_, amount: string, unit: string) => token(`d${{ dni: "d", dnia: "d", "dzień": "d", mies: "m", tyg: "t", lat: "r", rok: "r", godz: "g", min: "i" }[unit]}`, amount))
+    .replace(/\b(\d{1,2})[:.](\d{2})\b(?![.:]\d)/gu, (_, h: string, m: string) => token("hhh", `${h.padStart(2, "0")}${m}`));
+  return { text, kinds };
+}
 
 export function factRows(facts: readonly DescribedFact[]): FactRow[] {
   const key = (fact: DescribedFact) => `${fold(fact.topic)}|${fold(fact.attribute)}`;
@@ -94,21 +142,38 @@ export function factRows(facts: readonly DescribedFact[]): FactRow[] {
   // zakazał kontaktu") are not a
   // difference: cells differ when their words (5-letter stems, digits) overlap less than half.
   // Names written in another transliteration ("Jurij" / "Yurii") are the same word, not a difference.
-  const words = (cell: FactRow["cells"][number]) =>
-    new Set(cell.facts.flatMap((fact) => transliteratedName(fold(clockTimes(fact.value))).split(" ")).filter((word) => word.length >= 3 || /\d/u.test(word)).map((word) => word.slice(0, 5)));
+  type Said = { words: Set<string>; kinds: Map<string, Set<string>> };
+  const said = (cell: FactRow["cells"][number]): Said => {
+    const kinds: Said["kinds"] = new Map();
+    const words = new Set<string>();
+    for (const fact of cell.facts) {
+      const figures = figureTokens(placeholders(fact.value));
+      for (const [kind, set] of figures.kinds) kinds.set(kind, new Set([...(kinds.get(kind) ?? []), ...set]));
+      for (const word of transliteratedName(fold(figures.text)).split(" ")) if (/\d/u.test(word)) words.add(word); else if (word.length >= 3) words.add(word.slice(0, 5));
+    }
+    return { words, kinds };
+  };
   const overlap = (a: Set<string>, b: Set<string>) => {
     const union = new Set([...a, ...b]);
     return union.size ? [...a].filter((word) => b.has(word)).length / union.size : 1;
   };
   for (const row of rows.values()) {
-    const sets = row.cells.map(words);
-    const between = sets.some((set, index) => sets.slice(index + 1).some((other) => overlap(set, other) < 0.5));
     const single = !MANY_VALUED.test(fold(row.attribute));
+    const figureRow = FIGURE_ATTRIBUTE.test(fold(row.attribute));
+    const unlike = (a: Said, b: Said): boolean => {
+      const shared = single ? [...a.kinds.keys()].filter((kind) => b.kinds.has(kind)) : [];
+      if (shared.some((kind) => ![...a.kinds.get(kind)!].some((token) => b.kinds.get(kind)!.has(token)))) return true;
+      // The attribute is the figure itself and the figures are the same: the words around them do not matter.
+      if (figureRow && shared.length && shared.every((kind) => a.kinds.get(kind)!.size === b.kinds.get(kind)!.size && [...a.kinds.get(kind)!].every((token) => b.kinds.get(kind)!.has(token)))) return false;
+      return overlap(a.words, b.words) < 0.5;
+    };
+    const sets = row.cells.map(said);
+    const between = sets.some((set, index) => sets.slice(index + 1).some((other) => unlike(set, other)));
     const inRecord =
       single &&
       row.cells.some((cell) => {
-        const own = cell.facts.map((fact) => words({ record: cell.record, facts: [fact] }));
-        return own.some((set, index) => own.slice(index + 1).some((other) => overlap(set, other) < 0.5));
+        const own = cell.facts.map((fact) => said({ record: cell.record, facts: [fact] }));
+        return own.some((set, index) => own.slice(index + 1).some((other) => unlike(set, other)));
       });
     row.differs = between || inRecord;
     if (inRecord) row.inRecord = true;
@@ -274,28 +339,44 @@ export type MatrixTopic = { topic: string; attributes: string[]; records: string
 /** A model call: the text received so far when it ends or the time is up, and why it stopped early. */
 export type ModelCall = (system: string, user: string, timeoutMs: number) => Promise<{ text: string; failure: string }>;
 
-/** Every JSON object of the text: one per line, or the items of an array. */
+/**
+ * Every complete JSON object of the text: one per line, over several lines, in an array (also one cut by the
+ * time limit) or in a wrapper ({"fakty": [...]}). Read by braces, so one broken object does not lose the rest.
+ */
 export function jsonObjects(text: string): Array<Record<string, unknown>> {
   const objects: Array<Record<string, unknown>> = [];
-  for (const line of text.split(/\n/u)) {
-    const candidate = line.trim().replace(/^[-*]\s*/u, "").replace(/,$/u, "");
-    if (!candidate.startsWith("{") || !candidate.endsWith("}")) continue;
-    try {
-      const value = JSON.parse(candidate) as unknown;
-      if (value && typeof value === "object" && !Array.isArray(value)) objects.push(value as Record<string, unknown>);
-    } catch {
-      // a line cut by the time limit or not JSON
+  let position = text.indexOf("{");
+  while (position >= 0) {
+    let depth = 0;
+    let quoted = false;
+    let end = -1;
+    for (let index = position; index < text.length; index++) {
+      const char = text[index];
+      if (quoted) {
+        if (char === "\\") index += 1;
+        else if (char === '"') quoted = false;
+      } else if (char === '"') quoted = true;
+      else if (char === "{") depth += 1;
+      else if (char === "}" && --depth === 0) {
+        end = index;
+        break;
+      }
     }
+    let value: Record<string, unknown> | null = null;
+    if (end >= 0) {
+      try {
+        value = JSON.parse(text.slice(position, end + 1)) as Record<string, unknown>;
+      } catch {
+        // not JSON: the next brace is tried
+      }
+    }
+    if (value) {
+      const wrapped = Object.values(value).find((item): item is Array<Record<string, unknown>> => Array.isArray(item) && item.length > 0 && item.every((entry) => Boolean(entry) && typeof entry === "object" && !Array.isArray(entry)));
+      objects.push(...(wrapped && value.temat === undefined ? wrapped : [value]));
+    }
+    position = text.indexOf("{", value ? end + 1 : position + 1);
   }
-  if (objects.length) return objects;
-  const array = /\[[\s\S]*\]/u.exec(text)?.[0];
-  if (!array) return [];
-  try {
-    const value = JSON.parse(array) as unknown;
-    return Array.isArray(value) ? value.filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object") : [];
-  } catch {
-    return [];
-  }
+  return objects;
 }
 
 const unitList = (units: readonly WitnessStatement[], record: string) =>
@@ -321,7 +402,9 @@ export function topicRequest(units: readonly WitnessStatement[], focus: string, 
 
 export function parseTopics(text: string, records: readonly string[]): MatrixTopic[] {
   const known = new Map(records.map((record) => [fold(record), record]));
-  const resolve = (name: string) => known.get(fold(name)) ?? records.find((record) => fold(record).startsWith(fold(name)) || fold(name).startsWith(fold(record).split(" ")[0]!));
+  // "D02" or "D02 — another label" is D02; an empty or unknown name is no document (it became the first one).
+  const id = (name: string) => name.trim().split(/\s+/u)[0]!.toLowerCase();
+  const resolve = (name: string) => (fold(name) ? known.get(fold(name)) ?? records.find((record) => id(record) === id(name)) ?? records.find((record) => fold(record).startsWith(fold(name))) : undefined);
   return jsonObjects(text)
     .map((item) => ({
       topic: String(item.temat ?? "").trim(),
@@ -331,7 +414,7 @@ export function parseTopics(text: string, records: readonly string[]): MatrixTop
     .filter((item) => item.topic && !records.some((record) => fold(record) === fold(item.topic)));
 }
 
-export function recordFactRequest(record: string, units: readonly WitnessStatement[], topics: readonly MatrixTopic[], scope: MatrixScope): { system: string; user: string } {
+export function recordFactRequest(record: string, units: readonly WitnessStatement[], topics: readonly MatrixTopic[], scope: MatrixScope, others: readonly MatrixTopic[] = []): { system: string; user: string } {
   const system = [
     `Jesteś asystentem prawnika. Etap 2 budowy macierzy faktów: opisz, co ${scope === "witness" ? "świadek zeznał w tym protokole" : "stwierdza ten dokument"} o każdym temacie z listy.`,
     "Używaj DOKŁADNIE nazw tematów i cech z listy, żeby fakty z różnych dokumentów dało się porównać; nowy temat tylko wtedy, gdy ważnego faktu nie da się przypisać do żadnego z listy. Temat, o którym dokument nie mówi, pomiń.",
@@ -341,6 +424,9 @@ export function recordFactRequest(record: string, units: readonly WitnessStateme
   const user = [
     "Tematy i cechy:",
     ...topics.map((topic) => `- ${topic.topic}: ${topic.attributes.join(", ") || "(cechy według treści)"}`),
+    // Topics named from the beginnings of the documents: this one may speak of them further on, and under
+    // another name its fact would not meet the other documents' in one row.
+    ...(others.length ? ["Tematy z innych dokumentów (gdy ten dokument o nich mówi, użyj DOKŁADNIE tej nazwy i cech):", ...others.map((topic) => `- ${topic.topic}: ${topic.attributes.join(", ") || "(cechy według treści)"}`)] : []),
     "",
     `## ${record}`,
     unitList(units, record)
@@ -379,7 +465,7 @@ export async function stagedFactMatrix(
     while (next < chosen.length) {
       const record = chosen[next++]!;
       const own = topics.filter((topic) => !topic.records.length || topic.records.includes(record));
-      const ask = recordFactRequest(record, units, own.length ? own : topics, scope);
+      const ask = recordFactRequest(record, units, own.length ? own : topics, scope, own.length ? topics.filter((topic) => !own.includes(topic)) : []);
       const reply = await call(ask.system, ask.user, options.factTimeoutMs ?? 150_000);
       if (reply.failure) failures.push(`${record}: ${reply.failure}`);
       results.push(recordFacts(reply.text, record, units));
@@ -512,7 +598,7 @@ export async function fullDocumentMatrix(
   let done = 0;
   const run = async (job: (typeof jobs)[number], retry: boolean) => {
     const own = topics.filter((topic) => !topic.records.length || topic.records.includes(job.document.record));
-    const ask = retry ? coverageRequest(job.part, job.units, topics) : recordFactRequest(job.part, job.units, own.length ? own : topics, "documents");
+    const ask = retry ? coverageRequest(job.part, job.units, topics) : recordFactRequest(job.part, job.units, own.length ? own : topics, "documents", own.length ? topics.filter((topic) => !own.includes(topic)) : []);
     const reply = await call(ask.system, ask.user, retry ? options.retryTimeoutMs ?? 90_000 : options.factTimeoutMs ?? 120_000);
     const described = recordFacts(reply.text, job.part, job.units);
     // The facts of every part are the document's: RÓŻNE is counted between documents, not parts.
@@ -544,7 +630,9 @@ export async function fullDocumentMatrix(
     const facts = own.reduce((sum, item) => sum + (item.result?.facts.length ?? 0), 0);
     const open = own.filter((item) => !item.result?.facts.length && !item.result?.none);
     const reasons = open.map((item) => `${item.part}: ${item.result?.failure || "brak faktów i brak potwierdzenia „brak faktów do tematów”"}`);
-    const state: DocumentCoverage["state"] = open.length ? "GAP" : facts ? "READ" : "NO_FACTS";
+    // A document with no text (a scan without OCR) was "read, no facts": nothing of it was read.
+    if (!parts.length) reasons.push("brak tekstu dokumentu (skan bez rozpoznanego tekstu)");
+    const state: DocumentCoverage["state"] = open.length || !parts.length ? "GAP" : facts ? "READ" : "NO_FACTS";
     if (state === "NO_FACTS") reasons.push(...own.map((item) => item.result?.none ?? "").filter(Boolean));
     return { record: document.record, documentId: document.documentId, parts: parts.length, facts, state, reasons };
   });
@@ -569,6 +657,16 @@ const recallStems = (text: string) =>
 export function storedMatrixFacts(entries: readonly StoredMatrix[]): DescribedFact[] {
   const seen = new Set<string>();
   const facts: DescribedFact[] = [];
+  // D01..DN number the documents of one matrix: the same document has another number in an older one (two
+  // columns, a fact "confirmed" by itself), another document the same (one column). The newest name stays.
+  const names = new Map<string, string>();
+  const named = (fact: DescribedFact): DescribedFact => {
+    if (typeof fact.record !== "string" || !/^D\d+ — /u.test(fact.record)) return fact;
+    const known = names.get(fact.documentId);
+    const record = known ?? ([...names.values()].includes(fact.record) ? `${fact.record.replace(/^D\d+ — /u, "")} (${fact.documentId})` : fact.record);
+    names.set(fact.documentId, record);
+    return record === fact.record ? fact : { ...fact, record };
+  };
   for (const entry of [...entries].sort((a, b) => b.at.localeCompare(a.at))) {
     const list = (entry.value as { facts?: unknown } | null)?.facts;
     if (!Array.isArray(list)) continue;
@@ -577,7 +675,7 @@ export function storedMatrixFacts(entries: readonly StoredMatrix[]): DescribedFa
       const key = `${fact.documentId}|${fact.chunkIndex}|${fold(fact.topic)}|${fold(fact.attribute)}|${fold(fact.value)}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      facts.push(fact);
+      facts.push(named(fact));
     }
   }
   return facts;

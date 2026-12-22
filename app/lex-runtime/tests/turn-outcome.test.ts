@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { isTrivialChatCommand } from "../src/execution-engine.js";
+import { isBareGoAhead, isTrivialChatCommand, withoutCommandNote } from "../src/execution-engine.js";
 import { analysisRequested, pathProfile } from "../src/mandatory-path.js";
 import { criminalMatter } from "../src/matter-signals.js";
 import { detectQueryMode, parseModeSignals } from "../src/query-mode.js";
@@ -83,6 +83,15 @@ describe("turn decisions behind the outcome", () => {
     expect(isTrivialChatCommand("tak")).toBe(true);
     expect(isTrivialChatCommand("Użytkownik: Najemca nie płaci.\n\nAsystent: Czy mam przygotować wezwanie?\n\nUżytkownik: tak")).toBe(false);
     expect(isTrivialChatCommand("Użytkownik: Najemca nie płaci.\n\nAsystent: Czy mam przygotować wezwanie?\n\nUżytkownik: tak, dziękuję")).toBe(false);
+    // The question or the offer before the application's closing lines still waits for its answer.
+    const closing = "\n\n⚠️ Kontrola aplikacji: sygn. nie sprawdzona.\n\n---\n⚖️ **Zastrzeżenie:** Analiza informacyjna.";
+    expect(isTrivialChatCommand(`Użytkownik: Najemca nie płaci.\n\nAsystent: Czy mam przygotować wezwanie?${closing}\n\nUżytkownik: ok`)).toBe(false);
+    expect(isTrivialChatCommand(`Użytkownik: Najemca nie płaci.\n\nAsystent: Termin minął.\n\nMogę teraz przygotować wezwanie.${closing}\n\nUżytkownik: ok`)).toBe(false);
+    expect(isTrivialChatCommand(`Użytkownik: Najemca nie płaci.\n\nAsystent: Termin minął.${closing}\n\nUżytkownik: ok`)).toBe(true);
+    expect(withoutCommandNote('User said "ok". Respond briefly in Polish, one short sentence.\n\nDobrze.')).toBe("Dobrze.");
+    expect(withoutCommandNote("Dobrze.\n\nDalej.")).toBe("Dobrze.\n\nDalej.");
+    expect(["ok", "Dobrze.", "ok, dobrze", "tak"].every(isBareGoAhead)).toBe(true);
+    expect(["nie", "rozumiem", "ok, napisz pozew", "dzięki"].some(isBareGoAhead)).toBe(false);
   });
 
   it("criminal matters told in everyday words, not offices or suspicious things", () => {
@@ -130,5 +139,28 @@ describe("turn decisions behind the outcome", () => {
     expect(workflow("Czy umowa międzynarodowa jest ważniejsza od ustawy?")).not.toBe("analizator-umow-v1");
     expect(workflow("Pracuję na umowie o pracę od czterech lat, ile mam wypowiedzenia?")).not.toBe("analizator-umow-v1");
     expect(workflow("Przeanalizuj umowę najmu lokalu użytkowego przed podpisaniem")).toBe("analizator-umow-v1");
+  });
+});
+
+describe("\"ok\" to an answer keeps that answer at hand (live test 2026-12-22)", () => {
+  it("the end of the last answer in whole paragraphs, not the thread before it", async () => {
+    const { acknowledgedExchange, acknowledgesReply } = await import("../src/execution-engine.js");
+    const query = `Użytkownik: Pytanie pierwsze\n\nAsystent: Odpowiedź pierwsza.\n\nUżytkownik: Pytanie drugie\n\nAsystent: ${"Akapit.\n".repeat(1200)}Następny krok: wezwanie.\n\nUżytkownik: ok`;
+    expect(acknowledgesReply(query)).toBe(true);
+    const kept = acknowledgedExchange(query);
+    expect(kept.length).toBeLessThan(5_100);
+    expect(kept).toMatch(/^Asystent: \[…\]\nAkapit\./u);
+    expect(kept.endsWith("Następny krok: wezwanie.\n\nUżytkownik: ok")).toBe(true);
+    expect(acknowledgesReply(kept)).toBe(true);
+    expect(acknowledgesReply("ok")).toBe(false);
+  });
+
+  it("the staged work a message names", async () => {
+    const { namedStagedSkill } = await import("../src/workflow-lane.js");
+    expect(namedStagedSkill("Przeprowadź analizę sądową tej sprawy: roszczenie o karę umowną")).toBe("analiza-sadowa-v6");
+    expect(namedStagedSkill("Zbuduj chronologię sprawy")).toBe("chronologia-sprawy-v1");
+    expect(namedStagedSkill("Oceń dowody pozwanego")).toBe("analizator-dowodow-v3");
+    expect(namedStagedSkill("Przygotuj pytania do świadka Testowego")).toBe("przesluchanie-swiadkow-v2-min90");
+    expect(namedStagedSkill("Przeanalizuj umowę najmu")).toBeNull();
   });
 });

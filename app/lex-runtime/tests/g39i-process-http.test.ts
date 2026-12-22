@@ -1596,6 +1596,31 @@ describe(
       expect(filed).toContain("Powód wnosi o zasądzenie 20 000 zł wraz z odsetkami od dnia 4 maja 2026 r.");
       expect(filed).not.toContain("16 stycznia 2017");
       expect(filed).toContain("PROJEKT – NIE SKŁADAĆ");
+
+      // The parties the model saw as symbols come back as empty fields: the file keeps the stored names.
+      current.generate.mockImplementation(async () => ({
+        ast: {
+          schemaVersion: "1",
+          documentType: "pleading",
+          locale: "pl-PL",
+          styleProfile: "lex-classic-clean-v1",
+          blocks: letter
+            .replace("⬛ [UZUPEŁNIJ: miejscowość]", "[Miejscowość]")
+            .replaceAll("Jan Kowalski", "[Imię i nazwisko powoda]")
+            .replace("Adam Nowak", "[Imię i nazwisko pozwanego]")
+            .split("\n")
+            .filter(Boolean)
+            .map((text) => ({ type: "paragraph", content: [{ type: "text", text }] }))
+        },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      }));
+      await request(current.app).post(`/api/cases/${caseId}/artifacts/generate`).set("Authorization", authorization).send(docBody).expect(201);
+      const kept = JSON.stringify(current.createReady.mock.calls.at(-1)?.[0].ast);
+      expect(kept).toContain("Jan Kowalski");
+      expect(kept).toContain("Adam Nowak");
+      expect(kept).not.toContain("[Imię i nazwisko");
       current.auth.close();
     });
 

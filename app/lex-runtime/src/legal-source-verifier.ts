@@ -510,7 +510,9 @@ const escapeUnit = (value: string) => value.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$
  * repealed, printed only for later (pendingWording), or absent from an article that has units
  * of that kind. Not checked when the article shows no such units (a layout we do not read).
  */
-export function claimedUnitState(claim: string, evidence: string, pending: ReadonlyArray<{ from: string | null; text: string }>): UnitState {
+export function claimedUnitState(claim: string, printed: string, pending: ReadonlyArray<{ from: string | null; text: string }>): UnitState {
+  // The stored copy of an act keeps the PDF's "§ 2 [1] .": art. 193 § 2^1 KPC was "missing" (live replica 2026-12-22).
+  const evidence = superscriptsAsCaret(printed);
   const text = superscriptsAsCaret(claim).replace(/\s+/gu, " ");
   const unit = "(\\d+(?:\\^\\d+)?[a-z]{0,2})(?![a-z\\d])";
   const para = new RegExp(`§\\s*${unit}`, "u").exec(text)?.[1];
@@ -531,7 +533,7 @@ export function claimedUnitState(claim: string, evidence: string, pending: Reado
     const after = evidence.slice(found.index + found[0].length, found.index + found[0].length + 40);
     return /^\s*\((?:uchylon|skreślon|pominięt)/u.test(after) ? { state: "REPEALED" } : { state: "IN_FORCE" };
   }
-  const later = pending.find((item) => at(label).test(`\n${item.text}`));
+  const later = pending.find((item) => at(label).test(`\n${superscriptsAsCaret(item.text)}`));
   if (later) return { state: "PENDING", from: later.from };
   // A cut evidence (a very long article) may hold the unit past its end. "§ N." is unmistakable,
   // so a § the article does not have is missing; a "2." or "2)" only when the article shows such units.

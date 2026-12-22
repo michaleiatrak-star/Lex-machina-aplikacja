@@ -63,8 +63,11 @@ export function splitMarkedInterjection(query: string): { query: string; text: s
   const text = query.slice(at + MARKER.length).trim();
   const head = query.slice(0, at);
   const turn = head.lastIndexOf("Użytkownik: ");
-  if (!text || turn < 0 || text.includes("\n\nAsystent: ")) return null;
+  if (!text || turn < 0 || /\n\n(?:Asystent|Użytkownik): /u.test(text)) return null;
   const step = head.slice(turn + "Użytkownik: ".length).trim();
+  // The answer's own paragraph "Wtrącenie: …" before the next "Kontynuuj." is no interjection of the
+  // user's (test 2026-12-22: the step ran again with the answer's text as the user's correction).
+  if (step.includes("\n\nAsystent: ")) return null;
   if (!(APP_MESSAGE.test(step) || continuesPipeline(step) || STEP_MESSAGE.test(step))) return null;
   return { query: head, text: capped(text) };
 }

@@ -6,6 +6,7 @@ import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderAdapter, ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
+import type { CaseFileAccess } from "../src/case-file-tool-runtime.js";
 import type { CaseRegister } from "../src/case-register.js";
 import { PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
 import { writeJurisdictionManifest } from "./jurisdiction-fixture.js";
@@ -40,7 +41,7 @@ function registry(): LexSkillRegistry {
 
 const TEXT = "[STRONA 1 · DIGITAL]\nPozwany: [PII:PERSON:0002]\nODPOWIEDŹ NA POZEW\nPozwany przyznaje zawarcie umowy z 10 stycznia 2025 r., ale zaprzecza, aby roboty wykonano należycie. Pozwany złożył oświadczenie o obniżeniu wynagrodzenia o 30 000 zł z tytułu rękojmi.";
 
-async function turn(model: string, shared: boolean) {
+async function turn(model: string, shared: boolean, caseFiles?: CaseFileAccess) {
   let params: ProviderStreamParams | undefined;
   const adapter: ProviderAdapter = {
     id: "openai",
@@ -64,6 +65,7 @@ async function turn(model: string, shared: boolean) {
     query: "Czy pozwany skutecznie obniżył wynagrodzenie?",
     documentAttachments: [{ documentId: DOC, caseId: CASE, sourceScope: "CASE_KNOWLEDGE", sharedKey: shared, chunks: [{ index: 1, pageStart: 1, pageEnd: 1, text: TEXT }] }],
     caseRegisterStore: { read: async () => saved, write: async (register) => { saved = register; } },
+    ...(caseFiles ? { caseFiles } : {}),
     provider: "openai",
     model,
     primarySkill: DR,
@@ -90,5 +92,25 @@ describe("the case register in a turn", () => {
     const { saved, prompt } = await turn("test", false);
     expect(saved).toBeNull();
     expect(prompt).not.toContain("# REJESTR SPRAWY");
+  });
+
+  it("reads the case's other documents into the register, each once, and never one outside the shared key (test 2026-12-22)", async () => {
+    const PROTOCOL = "doc_eeeeeeeeeeeeeeeeeeeeeeee";
+    const FOREIGN = "doc_ffffffffffffffffffffffff";
+    const reads: string[] = [];
+    const files: CaseFileAccess = {
+      caseId: CASE,
+      listDocuments: async () => [DOC, PROTOCOL, FOREIGN].map((documentId) => ({ documentId, totalPages: 1, chunks: 1 })),
+      search: async () => [],
+      readChunks: async (documentId) => {
+        reads.push(documentId);
+        return { totalPages: 1, chunks: [{ index: 1, pageStart: 1, pageEnd: 1, text: "PROTOKÓŁ ODBIORU KOŃCOWEGO\n\nZamawiający odbiera roboty. Roboty zakończono 26 września 2025 r. bez wad istotnych." }] };
+      },
+      sharedKey: (documentId) => documentId !== FOREIGN
+    };
+    const { saved } = await turn("test", true, files);
+    expect(reads).toEqual([PROTOCOL]);
+    expect(saved?.events.some((event) => event.documentId === PROTOCOL && event.date === "2025-09-26")).toBe(true);
+    expect(saved?.events.some((event) => event.documentId === DOC)).toBe(true);
   });
 });

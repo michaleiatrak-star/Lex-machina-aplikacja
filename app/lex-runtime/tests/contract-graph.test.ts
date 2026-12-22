@@ -159,3 +159,41 @@ describe("marks of terms by the type of agreement", () => {
     expect(dependencies.get("pkt 6")?.dependsOn.join(" ")).toContain("pkt 8");
   });
 });
+
+describe("the common layouts of an agreement (test 2026-12-22)", () => {
+  const works = (parties: string) =>
+    [
+      "UMOWA O ROBOTY BUDOWLANE", "zawarta 12 marca 2025 r. między:", parties, "",
+      "§ 1", "Przedmiot", "1. Wykonawca zobowiązuje się wykonać halę.", "2. Zamawiający przekaże Wykonawcy projekt do 1 kwietnia 2025 r.", "",
+      "§ 2", "Wynagrodzenie", "1. Zamawiający zapłaci Wykonawcy 400 000 zł.", "2. Faktura płatna w 14 dni.", "",
+      "§ 3", "Kary umowne", "1. Wykonawca zapłaci Zamawiającemu karę umowną 0,5% wynagrodzenia za każdy dzień zwłoki w wykonaniu obowiązku z", "§ 1 ust. 1.",
+      "2. Do kar stosuje się art. 484 § 2 k.c. oraz ust. 1.", "",
+      "§ 4", "Zmiany wymagają formy pisemnej."
+    ].join("\n");
+
+  it.each([
+    ["Alfa sp. z o.o. (dalej: „Zamawiający”)\na\nBeta S.A. (dalej: „Wykonawca”)"],
+    ["Alfa sp. z o.o. (zwana dalej „Zamawiającym”)\na\nBeta S.A. (zwana dalej „Wykonawcą”)"],
+    ["Alfa sp. z o.o., zwaną w dalszej części umowy „Zamawiającym”,\na\nBeta S.A., zwaną w dalszej części umowy „Wykonawcą”"],
+    ["Alfa sp. z o.o., dalej jako Zamawiający,\na\nBeta S.A., dalej jako Wykonawca"],
+    ["Alfa sp. z o.o., zwaną dalej ZAMAWIAJĄCYM,\na\nBeta S.A., zwaną dalej WYKONAWCĄ"],
+    ["Alfa sp. z o.o. (Zamawiający)\na\nBeta S.A. (Wykonawca)"],
+    ["Zamawiający: Alfa sp. z o.o.\nWykonawca: Beta S.A."]
+  ])("§ on its own line with paragraphs, parties: %s", (parties) => {
+    const graph = contractGraph(works(parties))!;
+    expect(graph.parties).toEqual(["Zamawiający", "Wykonawca"]);
+    expect(graph.kind).toMatchObject({ type: "B2B", companies: ["Zamawiający", "Wykonawca"] });
+    expect(graph.nodes.map((item) => item.unit)).toEqual(["§ 1 ust. 1", "§ 1 ust. 2", "§ 2 ust. 1", "§ 2 ust. 2", "§ 3 ust. 1", "§ 3 ust. 2", "§ 4"]);
+    expect(graph.nodes.map((item) => item.bound[0] ?? null).slice(0, 3)).toEqual(["Wykonawca", "Zamawiający", "Zamawiający"]);
+    const edges = graph.edges.map((edge) => `${edge.from} ${edge.relation} ${edge.to}`);
+    expect(edges).toEqual(expect.arrayContaining(["§ 3 ust. 1 SANKCJONUJE § 1 ust. 1", "§ 3 ust. 2 ODSYŁA § 3 ust. 1"]));
+    // art. 484 § 2 k.c. is a provision, not § 2 of the agreement.
+    expect(edges.some((edge) => edge.startsWith("§ 3 ust. 2 ODSYŁA § 2"))).toBe(false);
+  });
+
+  it("a gap in the numbering ends no section late; a percentage of the price is not what a penalty sanctions", () => {
+    const graph = contractGraph("Alfa sp. z o.o. (Zamawiający) a Beta S.A. (Wykonawca).\n§ 1. Wykonawca wykona remont hali.\n§ 3. Wynagrodzenie ryczałtowe: 400 000 zł netto.\n§ 7. Za zwłokę Wykonawca zapłaci karę umowną 0,5% wynagrodzenia za każdy dzień.")!;
+    expect(graph.nodes.map((item) => item.text)[1]).toBe("Wynagrodzenie ryczałtowe: 400 000 zł netto.");
+    expect(graph.edges.filter((edge) => edge.relation === "SANKCJONUJE").map((edge) => edge.to)).toEqual(["§ 1"]);
+  });
+});

@@ -122,7 +122,9 @@ def acts_index(root):
 def amended_acts(title, acts):
     """Akty, których nazwa występuje w tytule projektu; dłuższa nazwa wygrywa z zawartą w niej krótszą."""
     t = norm(title)
-    hits = [a for a in acts.values() if len(a["norm"]) >= 10 and re.search(r"(?<![a-ząćęłńóśźż])" + re.escape(a["norm"]) + r"(?![a-ząćęłńóśźż])", t)]
+    # Najpierw zwykłe zawieranie: przy ponad 1000 aktach wyrażenia nie mieszczą się w pamięci podręcznej
+    # modułu re i kompilowałyby się od nowa dla każdego projektu (22.12.2026: 7 min procesora na przebieg).
+    hits = [a for a in acts.values() if len(a["norm"]) >= 10 and a["norm"] in t and re.search(r"(?<![a-ząćęłńóśźż])" + re.escape(a["norm"]) + r"(?![a-ząćęłńóśźż])", t)]
     hits.sort(key=lambda a: -len(a["norm"]))
     chosen = []
     for a in hits:
@@ -145,6 +147,48 @@ def last_stage(process):
             walk(s.get("children"), name)
     walk(process.get("stages"))
     return best
+
+
+def flat_stages(stages, parent=""):
+    for s in stages or []:
+        yield (s.get("date") or "", parent, s.get("stageName") or "", s.get("decision") or "")
+        yield from flat_stages(s.get("children"), s.get("stageName") or "")
+
+
+def announced_index(items):
+    """Ustawy z listy rocznika Dz.U.: tytuł bez daty -> [(ELI, data ustawy, data ogłoszenia)]."""
+    out = {}
+    for x in items:
+        m = re.match(r"^Ustawa z dnia .+? \d{4} r\.\s*(.*)$", x.get("title") or "", re.S)
+        if m and x.get("type") == "Ustawa":
+            out.setdefault(norm(m.group(1)), []).append((x["ELI"], x.get("announcementDate") or "", x.get("promulgation") or ""))
+    return out
+
+
+def bill_status(process, announced):
+    """(status, ELI). Pole „passed” oznacza tylko uchwalenie przez Sejm: weto, Trybunał i zakończenie
+    procesu wynikają z etapów. ELI bywa dopisywane przez Sejm z opóźnieniem — wtedy ustawę szuka się
+    w roczniku Dz.U. po tytule i dacie ustawy, która musi być datą etapu tego procesu."""
+    eli = process.get("ELI")
+    if eli:
+        return "OGŁOSZONA", eli
+    stages = list(flat_stages(process.get("stages")))
+    names = " | ".join(s[2] for s in stages)
+    if any("nie uchwalona ponownie" in s[3] for s in stages):
+        return "ZAKOŃCZONY", None
+    if not process.get("passed"):
+        return ("ZAKOŃCZONY" if process.get("closureDate") else "W TOKU"), None
+    dates = {s[0] for s in stages if s[0]}
+    last = max(dates, default="")
+    title = norm(process.get("titleFinal") or "")
+    for act, act_date, promulgated in announced.get(title, []) if title else []:
+        if act_date in dates and promulgated >= last:
+            return "OGŁOSZONA", act
+    if "Trybuna" in names:
+        return "W TRYBUNALE", None
+    if "(weto)" in names:
+        return "WETO", None
+    return "UCHWALONA", None
 
 
 def bill_type(title):
@@ -184,6 +228,12 @@ def main():
     bills = [p for p in processes if "projekt ustawy" in (p.get("documentType") or "")]
     acts = acts_index(root)
 
+    year = dt.date.today().year
+    announced = {}
+    for y in (year - 1, year):
+        for title, found_acts in announced_index(get(f"{ELI}/DU/{y}", args.cache, ttl=3 * 3600).get("items") or []).items():
+            announced.setdefault(title, []).extend(found_acts)
+
     current = {}
     rows = []
     missing = []
@@ -193,7 +243,7 @@ def main():
         old = saved.get(num) or {}
         # Szczegóły tylko procesów zmienionych od zapisanego stanu (changeDate z listy): zwykle kilka
         # zapytań zamiast setek (raport 29.11.2026).
-        if old.get("changeDate") and old.get("changeDate") == p.get("changeDate") and "opis_akty" in old:
+        if old.get("changeDate") and old.get("changeDate") == p.get("changeDate") and "opis_akty" in old and old.get("status") != "UCHWALONA":
             date, stage, eli, status = old.get("data", ""), old.get("etap", ""), old.get("eli"), old.get("status", "W TOKU")
             description = old.get("opis", "")
         else:
@@ -212,8 +262,7 @@ def main():
                 description = old.get("opis", "")
             else:
                 date, stage = last_stage(detail)
-                eli = detail.get("ELI") or p.get("ELI")
-                status = "OGŁOSZONA" if eli else ("UCHWALONA" if detail.get("passed") or p.get("passed") else "W TOKU")
+                status, eli = bill_status({**detail, "ELI": detail.get("ELI") or p.get("ELI"), "passed": detail.get("passed") or p.get("passed")}, announced)
                 description = " ".join(x for x in (detail.get("description"), detail.get("titleFinal")) if x)
         found = amended_acts(p.get("title", ""), acts)
         # Ustawa zbiorcza („o zmianie niektórych ustaw”): zmieniane akty z opisu procesu, oznaczone
@@ -240,14 +289,16 @@ def main():
                 f"{r['stage']} ({r['date'] or '—'}) | {where_cell(r)} | {r['status']}{' ' + r['eli'] if r['eli'] else ''} |")
 
     head = "| Proces | Projekt | Zmienia (akt, t.j.) | Ostatni etap (data) | Dziedziny: moduły | Status |\n|---|---|---|---|---|---|"
-    open_rows = sorted([r for r in rows if r["status"] != "OGŁOSZONA"], key=lambda r: r["date"], reverse=True)
+    open_rows = sorted([r for r in rows if r["status"] not in ("OGŁOSZONA", "ZAKOŃCZONY")], key=lambda r: r["date"], reverse=True)
     projekty = "\n".join([
         "# PROJEKTY-W-TOKU — projekty ustaw w Sejmie (monitoring)", "",
         START, "",
         f"Generowane przez `audyt-systemu-v4/scripts/check_procedowane.py` z API Sejmu (kadencja {term}). "
         "Projekt to informacja o kierunku zmian, nie brzmienie przepisu: w odpowiedzi tylko „projekt w toku (druk N, etap)”. "
+        "Status: W TOKU; UCHWALONA (przez Sejm, przed ogłoszeniem); WETO (Sejm nie rozpatrzył jeszcze weta); W TRYBUNALE. "
+        "Projekty odrzucone, wycofane i nieuchwalone ponownie po wecie nie są wykazywane. "
         "Po ogłoszeniu zmianę przejmuje monitoring nowelizacji (REJESTR-ZMIAN-W-CZASIE.md, W-4).", "",
-        f"## Projekty w toku i uchwalone, nieogłoszone ({len(open_rows)})", "", head,
+        f"## Projekty w toku, uchwalone, zawetowane i w Trybunale, nieogłoszone ({len(open_rows)})", "", head,
         *[line(r) for r in open_rows], "", KONIEC, ""])
 
     # Zdarzenia od ostatniej aktualizacji: różnica stanu procesów względem zapisanego (bez stanu: etap od tej daty).
@@ -260,15 +311,18 @@ def main():
             what = "nowy projekt" if r["status"] == "W TOKU" else r["status"].lower()
         elif old is None:
             what = "zmiana etapu" if r["date"] >= since else None
+        elif r["status"] in ("WETO", "W TRYBUNALE", "ZAKOŃCZONY") and old.get("status") != r["status"] and r["date"] < since:
+            what = None  # przeklasyfikowanie dawnego etapu, nie zdarzenie od ostatniej aktualizacji
         elif old.get("status") != r["status"]:
-            what = {"UCHWALONA": "uchwalona przez Sejm", "OGŁOSZONA": "ogłoszona (ELI) — do monitoringu nowelizacji"}.get(r["status"], r["status"].lower())
+            what = {"UCHWALONA": "uchwalona przez Sejm", "OGŁOSZONA": "ogłoszona (ELI) — do monitoringu nowelizacji",
+                    "WETO": "weto Prezydenta", "W TRYBUNALE": "skierowana do Trybunału Konstytucyjnego", "ZAKOŃCZONY": "zakończony bez ustawy"}.get(r["status"], r["status"].lower())
         elif (old.get("etap"), old.get("data")) != (r["stage"], r["date"]):
             what = "nowy etap"
         else:
             what = None
         if what:
             events.append((r["date"], f"| {r['date'] or '—'} | {what} | [druk {r['num']}]({r['url']}) {short_title(r['title'])[:150]} | {acts_cell(r)} | {where_cell(r)} | {r['stage']} |"))
-    # Dz.U.: nowelizacje z rejestru zmian ogłoszone po dacie ostatniej aktualizacji.
+    # Dz.U.: nowelizacje z rejestru zmian ogłoszone od daty ostatniej aktualizacji (włącznie).
     rejestr = os.path.join(shared, "REJESTR-ZMIAN-W-CZASIE.md")
     dzu = []
     if os.path.exists(rejestr):
@@ -284,13 +338,14 @@ def main():
                 except Exception:
                     continue
                 prom = act.get("promulgation") or act.get("announcementDate") or ""
-                if prom and prom > since:
+                # Od dnia ostatniej aktualizacji włącznie (zgł. 2026-12-21: dzień zakończenia jest pierwszym dniem badania).
+                if prom and prom >= since:
                     mods = ", ".join(sorted({x.strip().split("/")[-1] for x in m.group(6).split(",") if x.strip()})[:8])
                     dzu.append((prom, f"| {prom} | ogłoszona nowelizacja (wchodzi {m.group(1)}) | Dz.U. {m.group(2).replace('/', ' poz. ')} — {m.group(3).strip()[:120]} | t.j. {m.group(4)} | {mods or '—'} | W-4: REJESTR-ZMIAN-W-CZASIE C |"))
     zmiany = "\n".join([
         "# ZMIANY-OD-AKTUALIZACJI — lista robocza zmian w modułach i mapach", "",
         START, "",
-        f"Ostatnia aktualizacja systemu: **{since}**. Zdarzenia po tej dacie: projekty ustaw (Sejm) i nowelizacje ogłoszone w Dz.U. "
+        f"Ostatnia aktualizacja systemu: **{since}**. Zdarzenia od tej daty (włącznie): projekty ustaw (Sejm) i nowelizacje ogłoszone w Dz.U. "
         "Każde zdarzenie wskazuje akt, dziedziny i moduły do przejrzenia. Po wprowadzeniu zmian: "
         "`check_procedowane.py --zatwierdz` (nowa data i stan procesów).", "",
         f"## Nowelizacje ogłoszone w Dz.U. ({len(dzu)})", "",
@@ -301,7 +356,8 @@ def main():
         *[x for _, x in sorted(events, reverse=True)], "", KONIEC, ""])
 
     print(f"KADENCJA={term} PROJEKTY={len(bills)} W_TOKU={sum(1 for r in rows if r['status'] == 'W TOKU')} "
-          f"UCHWALONE={sum(1 for r in rows if r['status'] == 'UCHWALONA')} BEZ_AKTU={sum(1 for r in open_rows if not r['found'])} "
+          f"UCHWALONE={sum(1 for r in rows if r['status'] == 'UCHWALONA')} WETO={sum(1 for r in rows if r['status'] == 'WETO')} "
+          f"W_TRYBUNALE={sum(1 for r in rows if r['status'] == 'W TRYBUNALE')} ZAKONCZONE={sum(1 for r in rows if r['status'] == 'ZAKOŃCZONY')} BEZ_AKTU={sum(1 for r in open_rows if not r['found'])} "
           f"ZDARZENIA_PROJEKTY={len(events)} ZDARZENIA_DZU={len(dzu)} OD={since} BRAK_SZCZEGOLOW={len(missing)}")
     if args.zapisz and not args.zatwierdz:
         for name, body in (("PROJEKTY-W-TOKU.md", projekty), ("ZMIANY-OD-AKTUALIZACJI.md", zmiany)):

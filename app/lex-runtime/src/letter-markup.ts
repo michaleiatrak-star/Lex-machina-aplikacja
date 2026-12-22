@@ -45,7 +45,7 @@ const SUB_LETTER = /^\s*([a-z])\)\s+(\S.*)$/u;
 const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 // "Załączniki", "IV. Załączniki:", "**Załączniki:**" (a heading or a line before the list).
 const ATTACHMENTS_HEADING = /^(?:\*\*)?(?:[IVXL]+\.\s*)?(?:(?:wykaz|spis|lista)\s+)?za[łl][aą]cznik(?:i|ów)(?:\s+do\s+\p{L}+)?\s*:?\s*(?:\*\*)?\s*:?$/iu;
-const ALIAS = /\[(LMPII:D\d{2}:[A-Z_]+:\d{4})(?:\|(NOM|GEN|DAT|ACC|INS|LOC|VOC))?\]/gu;
+const ALIAS = /\[(LMPII:D\d{2}:[A-Z_]+:\d{4})(?:\\?\|(NOM|GEN|DAT|ACC|INS|LOC|VOC))?\]/gu;
 const SIGNATURE_LINE = "……………………………………";
 // A footnote: "[^1]" in the text, "[^1]: its content" on a line of its own anywhere in the body.
 const FOOTNOTE_REF = /\[\^([^\]\s]{1,12})\]/gu;

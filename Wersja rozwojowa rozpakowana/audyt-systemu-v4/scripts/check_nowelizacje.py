@@ -6,11 +6,11 @@ z ELI: akt bazowy, jego „Akty zmieniające” ogłoszone po stanie prawnym t.j
 (legalStatusDate) i data, od której każda zmiana działa wobec tego aktu.
 Zgłasza:
   BRAK_NOWELIZACJI   nowelizacja po t.j. nieodnotowana w nagłówku modułu („RRRR/poz”)
-  PRZEGLAD_STARY     nowelizacja ogłoszona po dacie „sprawdzone … RRRR-MM-DD” w nagłówku
+  PRZEGLAD_STARY     nowelizacja ogłoszona od dnia (włącznie) „sprawdzone … RRRR-MM-DD” w nagłówku
   NOWY_TJ            jest nowszy t.j. niż w nagłówku (numer aktualizuje aktualizuj_tj.py)
   ZMIANA_WESZLA      znacznik „[OD RRRR-MM-DD: RRRR/poz]” z datą ≤ dziś: wdrożyć jako brzmienie
                      obowiązujące („w brzmieniu od RRRR-MM-DD”), dawne — jako „do RRRR-MM-DD”
-  WESZLA_PO_PRZEGLADZIE  nowelizacja weszła w życie po dacie „sprawdzone …” modułu
+  WESZLA_PO_PRZEGLADZIE  nowelizacja weszła w życie od dnia (włącznie) „sprawdzone …” modułu
   BRAK_NAGLOWKA_TJ   moduł bez rozpoznawalnego „t.j. Dz.U. RRRR poz. N” w nagłówku — nie da się go monitorować
                      (pomijany: „**Akt:** brak — moduł metodyczny …”)
   BEZ_ZNACZNIKA      nowelizacja z datą przyszłą odnotowana w nagłówku bez „[OD RRRR-MM-DD: RRRR/poz]”
@@ -56,6 +56,7 @@ API = "https://api.sejm.gov.pl/eli/acts"
 CHECKED_RE = re.compile(r"sprawdzon\w*[^\n]{0,40}?(\d{4}-\d{2}-\d{2})", re.I)
 CONVERTED = "Moduł wskazuje przepis"
 MARK_RE = re.compile(r"\[OD (\d{4}-\d{2}-\d{2}): (\d{4})/(\d+)\]")  # format „wskazanie + kwalifikator”
+STAGE_RE = re.compile(MARK_RE.pattern + r"\**(?:\s*—\s*((?:\([^()\n]*\)|[^;()\n|])+))?")
 
 
 def eli_json(act_id: str, cache: Path) -> dict:
@@ -94,6 +95,18 @@ def changes_after(tj_id: str, cache: Path) -> dict:
     legal = min(d for d in (tj.get("legalStatusDate"), tj.get("promulgation"), tj.get("announcementDate")) if d)
     out = {"base": base, "legal": legal, "newer_tj": [], "changes": [], "future_in_tj": []}
     if not base:
+        # Akt pierwotny bez t.j.: sam jest aktem bazowym — liczą się wszystkie jego nowelizacje.
+        if "Akty zmienione" in refs and "jednolitego tekstu" in (tj.get("title") or ""):
+            return out
+        out["base"] = tj_id
+        out["original"] = True
+        out["newer_tj"] = [r["id"] for r in refs.get("Inf. o tekście jednolitym", [])]
+        wrong = {k["zmieniajacy"] for k in KOREKTY if k["w_eli"] == tj_id}
+        for it in refs.get("Akty zmieniające", []):
+            if it.get("id") and it["id"] not in wrong:
+                act = eli_json(it["id"], cache)
+                out["changes"].append((it["id"], it.get("date") or act.get("entryIntoForce") or "",
+                                       act.get("promulgation") or act.get("announcementDate") or "", act.get("title", "")))
         return out
     b = eli_json(base, cache)
     brefs = b.get("references", {})
@@ -203,7 +216,7 @@ def update_registry(path: Path, upcoming: dict, scopes: dict, today: str, cache:
     rows = ["| Wchodzi | Nowelizacja | Akt (t.j.) | Zakres | Moduły |", "|---|---|---|---|---|"]
     for (date, cid, title, tj_id), mods in sorted(upcoming.items()):
         mods_s = ", ".join(sorted(m.split("/")[0].split("-prawo")[0] + "/" + Path(m).stem for m in mods))
-        rows.append(f"| {date} | {short(cid)} — {title[:80]} | {short(tj_id)} | {'; '.join(sorted(scopes.get(cid, []))) or '—'} | {mods_s} |")
+        rows.append(f"| {date} | {short(cid)} — {title[:80]} | {short(tj_id)} | {'; '.join(sorted(scopes.get((date, cid, tj_id), []))) or '—'} | {mods_s} |")
     if len(rows) == 2:
         rows.append("| — | brak zmian z datą przyszłą | | | |")
     i, j = text.index(start) + len(start), text.index(end)
@@ -265,6 +278,15 @@ def update_registry(path: Path, upcoming: dict, scopes: dict, today: str, cache:
     return found, errors
 
 
+def collective_until(scope: str, changes: list) -> str:
+    """Akt bez t.j. zapisany zbiorczo „(N zmian; … ELI RRRR-MM-DD)”: data odczytu, jeżeli N zgadza się z ELI
+    (zmiany ogłoszone przed tą datą); przy innej liczbie "" — każda niewymieniona zmiana jest znaleziskiem."""
+    m = re.search(r"\b(\d+) zmian(?:a|y)?\b[^\n]*?ELI (\d{4}-\d{2}-\d{2})", scope)
+    if not m:
+        return ""
+    return m.group(2) if int(m.group(1)) == sum(1 for c in changes if c[2] < m.group(2)) else ""
+
+
 def expand_tags(text: str) -> str:
     """„2026/473, 830 i 1003” -> dopisuje „2026/830 2026/1003”: lista numerów z rokiem tylko przy pierwszym."""
     extra = []
@@ -302,7 +324,7 @@ def main() -> int:
         print(line, flush=True)
     per_act: dict[str, dict] = {}
     upcoming: dict[tuple, set] = {}
-    scopes: dict[str, set] = {}
+    scopes: dict[tuple, set] = {}
     for path in files:
         text = path.read_text(encoding="utf-8")
         if args.tylko_wskazania and CONVERTED.lower() not in text[:3000].lower() and "Przegląd METODYKA" not in text[:3000]:
@@ -350,24 +372,25 @@ def main() -> int:
                 tag = short(cid)
                 year_c, pos_c = tag.split("/")
                 mentioned = tag in expand_tags(scope) or re.search(rf"{year_c}\s*poz\.\s*{pos_c}\b", scope)
+                if not mentioned and info.get("original") and collective_until(scope, info["changes"]) > prom:
+                    continue  # ujęta liczbą w zapisie zbiorczym aktu bez t.j.
                 if not mentioned:
                     found += 1
                     report(f"BRAK_NOWELIZACJI\t{rel}\t{tj_id}\t{tag} od {date}\t{title[:110]}")
-                elif checked and prom > checked.group(1):
+                elif checked and prom >= checked.group(1):
                     found += 1
-                    report(f"PRZEGLAD_STARY\t{rel}\t{tag} ogłoszona {prom} > sprawdzono {checked.group(1)}")
+                    report(f"PRZEGLAD_STARY\t{rel}\t{tag} ogłoszona {prom} >= sprawdzono {checked.group(1)}")
                 elif re.search(rf"(?<![\d/]){re.escape(tag)} od {re.escape(date)}\b", expand_tags(scope)):
                     pass  # W-6 wykonane (także z wyprzedzeniem): „RRRR/poz od DATA” — zmiana ujęta w treści
-                elif checked and checked.group(1) < date <= args.dzis:
+                # Wejście w życie w dniu przeglądu też (dzień zakończenia = pierwszy dzień następnego badania).
+                elif checked and checked.group(1) <= date <= args.dzis:
                     found += 1
-                    report(f"WESZLA_PO_PRZEGLADZIE\t{rel}\t{tag} od {date} > sprawdzono {checked.group(1)}")
+                    report(f"WESZLA_PO_PRZEGLADZIE\t{rel}\t{tag} od {date} >= sprawdzono {checked.group(1)}")
                 elif date > args.dzis and not re.search(rf"\[OD {re.escape(date)}: {year_c}/{pos_c}\]", text):
                     found += 1
                     report(f"BEZ_ZNACZNIKA\t{rel}\t{tag} od {date}: brak [OD {date}: {tag}]")
                 if date > args.dzis:
                     upcoming.setdefault((date, cid, title, tj_id), set()).add(str(rel))
-                    for zm in re.finditer(rf"\[OD {re.escape(date)}: {year_c}/{pos_c}\]\**\s*—\s*([^;)\n|]+)", head):
-                        scopes.setdefault(cid, set()).add(zm.group(1).replace("*", "").strip().rstrip("."))
             # W-5: zmiana z datą przyszłą ujęta już w t.j. (ogłoszona przed jego stanem prawnym) — w nagłówku
             # w wierszu aktu jako „przyszłe ujęte w t.j.: RRRR/poz [OD DATA: RRRR/poz] — jednostki” (METODYKA W-5).
             for cid, date, prom, title in info["future_in_tj"]:
@@ -382,8 +405,21 @@ def main() -> int:
                     found += 1
                     report(f"BEZ_ZNACZNIKA\t{rel}\t{tag} od {date}: brak [OD {date}: {tag}]")
                 upcoming.setdefault((date, cid, title, tj_id), set()).add(str(rel))
-                for zm in re.finditer(rf"\[OD {re.escape(date)}: {year_c}/{pos_c}\]\**\s*—\s*([^;)\n|]+)", head):
-                    scopes.setdefault(cid, set()).add(zm.group(1).replace("*", "").strip().rstrip("."))
+            # Zakres z wiersza aktu; także dalsze etapy wejścia w życie (ELI podaje jedną datę na akt) i zmiany
+            # aktu bez t.j. — z samych znaczników nagłówka.
+            for zm in STAGE_RE.finditer(scope):
+                date, cid = zm.group(1), f"DU/{zm.group(2)}/{zm.group(3)}"
+                if date <= args.dzis:
+                    continue
+                try:
+                    title = next((t for d_, c_, t, a_ in upcoming if c_ == cid), None) or eli_json(cid, args.cache).get("title", "")
+                except Exception as exc:  # fail-closed
+                    report(f"ELI_ERROR\t{rel}\t{cid}\t{exc}")
+                    errors += 1
+                    continue
+                upcoming.setdefault((date, cid, title, tj_id), set()).add(str(rel))
+                if zm.group(4):
+                    scopes.setdefault((date, cid, tj_id), set()).add(zm.group(4).replace("*", "").strip().rstrip("."))
     if args.rejestr:
         found_r, errors_r = update_registry(args.rejestr, upcoming, scopes, args.dzis, args.cache, report, per_act)
         found += found_r

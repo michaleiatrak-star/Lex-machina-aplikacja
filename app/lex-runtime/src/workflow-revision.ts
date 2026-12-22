@@ -79,7 +79,7 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
       "AU-DISC": alias("zastrze\\p{L}*")
     },
     labels: {
-      "AU-F0": "intake", "AU-GAP": "braki danych", "AU-POV": "weryfikacja podmiotów umowy", "AU-ROUTE": "wybór modułu dla typu umowy",
+      "AU-F0": "zebranie informacji", "AU-GAP": "braki danych", "AU-POV": "weryfikacja podmiotów umowy", "AU-ROUTE": "wybór modułu dla typu umowy",
       "AU-A": "Moduł A: identyfikacja dokumentu", "AU-B": "Moduł B: analiza klauzul", "AU-C": "Moduł C: zgodność z prawem", "AU-D": "Moduł D: balans umowy",
       "AU-F": "Moduł F: raport końcowy", "AU-GENCORE": "generowanie: rdzeń", "AU-GENBUILD": "generowanie: treść", "AU-GENSHARED": "generowanie: moduły dodatkowe",
       "AU-HYBRID": "walidacja hybrydowa", "AU-STRIP": "usunięcie znaczników weryfikacji", "AU-POST": "kontrola końcowa", "AU-DISC": "zastrzeżenie i rejestr kroków"
@@ -166,6 +166,12 @@ const FORWARD_ONLY = alias("w\\s+(?:dalszych|kolejnych|następnych|następnym|ko
 const ID_MENTION = /(?<![\p{L}\d-])(CP-[A-Za-z0-9-]+|AU-[A-Z0-9]+|AD-[A-Za-z0-9-]+|W[1-6]-[A-Z-]+|[A-Z_]{6,}_(?:COMPLETE|CLEAN|VERIFIED|APPROVED|PRESENTED))(?![\p{L}\d])/u;
 
 export const MAX_REVISION_CHARS = 1_500;
+
+/** A step's name for the user; null for one known only by its code. */
+export function stepName(checkpoint: string): string | null {
+  for (const catalog of Object.values(CATALOGS)) if (catalog.labels[checkpoint]) return catalog.labels[checkpoint]!;
+  return null;
+}
 
 /** The command's step among the closed ones, or null when the message is not a correction of done work. */
 export function workflowRevision(workflow: RevisionWorkflow, message: string, closed: readonly string[]): WorkflowRevision | null {

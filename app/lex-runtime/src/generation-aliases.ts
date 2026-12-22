@@ -212,7 +212,7 @@ export type RestorationPreview = {
 };
 
 const DOCUMENT_ALIAS =
-  /\[LMPII:D\d{2}:[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/g;
+  /\[LMPII:D\d{2}:[A-Z_]+:\d{4}(?:\\?\|[A-Z]{2,4})?\]/g;
 
 export function describeGenerationAliases(
   tokenizedText: string,
@@ -236,7 +236,7 @@ export function describeGenerationAliases(
   }
   return [...counts].map(([alias, occurrences]) => {
     const [, base, requestedCase] =
-      /^(\[LMPII:D\d{2}:[A-Z_]+:\d{4})(?:\|([A-Z]{2,4}))?\]$/.exec(alias)!;
+      /^(\[LMPII:D\d{2}:[A-Z_]+:\d{4})(?:\\?\|([A-Z]{2,4}))?\]$/.exec(alias)!;
     const entry = manifest.entries.find((item) => item.alias === `${base}]`);
     const vault = entry ? vaults.get(entry.documentId) : undefined;
     if (!entry || !vault || !vault.hasToken(entry.sourceToken)) {

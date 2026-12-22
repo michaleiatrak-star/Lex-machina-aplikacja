@@ -29,9 +29,9 @@ export function modelExportText(input: {
     input.portableTokenSignatures ? "# DOKUMENT (zanonimizowany)" : `# DOKUMENT (zanonimizowany): ${input.filename}`,
     ...input.chunks.flatMap((chunk) => ["", pages(chunk), chunk.text])
   ].join("\n");
-  return exportText.replace(/\[(PII:[A-Z_]+:\d{4})(\|[A-Z]{2,4})?\]/g, (original, token, grammaticalCase) => {
+  return exportText.replace(/\[(PII:[A-Z_]+:\d{4})(\\?\|[A-Z]{2,4})?\]/g, (original, token, grammaticalCase) => {
     const signature = input.portableTokenSignatures?.[`[${token}]`];
-    return signature ? `[${token}~${signature}${grammaticalCase ?? ""}]` : original;
+    return signature ? `[${token}~${signature}${(grammaticalCase ?? "").replace("\\", "")}]` : original;
   });
 }
 

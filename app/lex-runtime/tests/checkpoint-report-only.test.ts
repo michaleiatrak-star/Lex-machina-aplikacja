@@ -68,4 +68,11 @@ describe("checkpoint report waiting for the user", () => {
       expect(reportOnly(`${answer}\n\n[CZEKAM NA ODPOWIEDŹ]`, "CP-PODMIOT"), status).toBe(false);
     }
   });
+
+  it("a closed step's questions marked as not blocking leave it to be confirmed", () => {
+    const asked = (note: string) => `${frame("ZAMKNIĘTY Z BRAKAMI", "Kontynuować do CP-1d?")}\n\n**Pytania do klienta**${note}:\n1. Czy klient ma protokół?\n\n[CZEKAM NA ODPOWIEDŹ]`;
+    expect(reportOnly(asked(" (bez blokady, przy „tak” idę dalej na założeniach)"), "CP-1b")).toBe(true);
+    expect(reportOnly(asked(""), "CP-1b")).toBe(false);
+    expect(reportOnly(asked(" (bez blokady)").replace("ZAMKNIĘTY Z BRAKAMI", "W TOKU"), "CP-1b")).toBe(false);
+  });
 });

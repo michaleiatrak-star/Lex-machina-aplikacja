@@ -867,7 +867,7 @@ describe(
         .expect(200);
       expect(response.body.status).toBe("DRAFT_PRESENTABLE");
       expect(response.body.checkpointHeld).toBeUndefined();
-      expect(response.body.workflowNotices).toEqual([expect.stringMatching(/^Etapy AU-F0–AU-F \(„Analiza umowy”\) zamknięto jako wersje robocze, z ostrzeżeniem: nie wczytano materiału brak\.md/)]);
+      expect(response.body.workflowNotices).toEqual([expect.stringMatching(/^Etapy: zebranie informacji – Moduł F: raport końcowy \(„Analiza umowy”\) zamknięto jako wersje robocze, z ostrzeżeniem: nie wczytano materiału brak\.md/)]);
       expect(response.body.answer).toMatch(/zamknięto jako wersje robocze[\s\S]*\n\ncontract-step-result$/);
       expect(response.body.contractWorkflow.revision).toBeGreaterThan(1);
       expect(response.body.contractWorkflow.closedCheckpoints).toContain("AU-F0");
