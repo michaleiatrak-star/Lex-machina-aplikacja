@@ -57,6 +57,15 @@ describe("ucięte pismo nie staje się plikiem", async () => {
     expect(isTruncatedLetter(text, "pleading")).toBe(cut);
     if (cut) expect(() => letterMarkupAst(text, { documentType: "pleading", styleProfile: "lex-office-tnr-v1" })).toThrow("LETTER_MARKUP_TRUNCATED");
   });
+
+  it("zapisany projekt kończący się listą załączników bez kropki: koniec tekstu, nie ucięcie (X P 19/26)", () => {
+    const source = "Wnoszę jak na wstępie.\n\nMichał Wiatrak\n(podpis)\n\n**Załączniki:**\n1. Odpis z KRS\n5. Odpisy pisma i załączników — 4 komplety";
+    const markup = head + "@SEKCJA: II. Uzasadnienie\nWnoszę jak na wstępie.\nZałączniki:\n1. Odpis z KRS\n5. Odpisy pisma i załączników — 4 komplety";
+    expect(isTruncatedLetter(markup, "pleading")).toBe(true);
+    expect(isTruncatedLetter(markup, "pleading", source)).toBe(false);
+    expect(() => letterMarkupAst(markup, { documentType: "pleading", styleProfile: "lex-office-tnr-v1", sourceText: { text: source } })).not.toThrow();
+    expect(isTruncatedLetter(head + "@SEKCJA: II. Uzasadnienie\n5. Odpisy pisma i zał", "pleading", source)).toBe(true);
+  });
 });
 
 describe("model lokalny: ucięcie na limicie wyjścia widoczne w tekście", async () => {

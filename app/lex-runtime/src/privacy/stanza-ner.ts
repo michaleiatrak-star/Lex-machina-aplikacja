@@ -38,6 +38,10 @@ function defaultWorkerPath(): string {
 // The same text is checked several times in one turn (message, its history pass,
 // auxiliary text): the answer of the same model for the same text is reused.
 const CACHE_ENTRIES = 32;
+// Parts of a long text (a thread's history): each turn adds to the end, so the parts before it
+// come out the same and are not recognized again (X P 19/26 test, 2026-12-22: a "tak" after
+// eleven checkpoint reports ran the whole history through Stanza, over 20 minutes per turn).
+const PART_CACHE_ENTRIES = 512;
 
 /**
  * Stanza NER (Polish persons) in a Python worker. By default the worker stays alive
@@ -61,6 +65,7 @@ implements NamedEntityRecognizer {
   private nextId = 1;
   private queue: Promise<unknown> = Promise.resolve();
   private readonly cache = new Map<string, WorkerSpan[]>();
+  private readonly partCache = new Map<string, WorkerSpan[]>();
 
   constructor(options: LocalStanzaOptions = {}) {
     this.python =
@@ -132,7 +137,12 @@ implements NamedEntityRecognizer {
     let failed = 0;
     let lastError: unknown = null;
     for (const part of parts) {
-      let found: WorkerSpan[] | null = null;
+      const partKey = parts.length > 1 ? createHash("sha256").update(part.text).digest("hex") : null;
+      let found: WorkerSpan[] | null = partKey ? (this.partCache.get(partKey) ?? null) : null;
+      if (found && partKey) {
+        this.partCache.delete(partKey);
+        this.partCache.set(partKey, found);
+      }
       for (let attempt = 0; attempt < 2 && !found; attempt += 1) {
         try {
           found = this.persistent && this.backoff.usable() ? await this.viaWorker(part.text) : await this.oneShot(part.text);
@@ -145,6 +155,10 @@ implements NamedEntityRecognizer {
       if (!found) {
         failed += 1;
         continue;
+      }
+      if (partKey && !this.partCache.has(partKey)) {
+        this.partCache.set(partKey, found);
+        while (this.partCache.size > PART_CACHE_ENTRIES) this.partCache.delete(this.partCache.keys().next().value!);
       }
       for (const span of found) spans.push({ ...span, start: span.start + part.start, end: span.end + part.start });
     }
@@ -344,20 +358,49 @@ export class PartialRecognitionError extends Error {
 
 const PART_CHARS = 4_000;
 
-/** The text in parts at paragraph (then line, then sentence) boundaries, each at most PART_CHARS. */
+/**
+ * The text in parts of at most PART_CHARS, cut at line ends chosen by the line's own content (its
+ * hash), not by the distance from the start: a change early in the text (a revised paragraph of
+ * the draft) changes only its own part, the parts after it come out the same and their Stanza
+ * result is reused (X P 19/26 test, 2026-12-22: the draft revised every turn shifted every part).
+ * A line longer than PART_CHARS is cut at a sentence end as before.
+ */
 export function stanzaParts(text: string): Array<{ start: number; text: string }> {
   if (text.length <= PART_CHARS) return [{ start: 0, text }];
   const parts: Array<{ start: number; text: string }> = [];
   let start = 0;
-  while (start < text.length) {
-    let end = Math.min(text.length, start + PART_CHARS);
-    if (end < text.length) {
-      const window = text.slice(start, end);
-      const cut = Math.max(window.lastIndexOf("\n\n"), window.lastIndexOf("\n"), window.lastIndexOf(". "));
-      if (cut > PART_CHARS / 2) end = start + cut + 1;
-    }
-    parts.push({ start, text: text.slice(start, end) });
+  let at = 0;
+  const push = (end: number) => {
+    if (end > start) parts.push({ start, text: text.slice(start, end) });
     start = end;
+  };
+  while (at < text.length) {
+    const newline = text.indexOf("\n", at);
+    const lineEnd = newline < 0 ? text.length : newline + 1;
+    if (lineEnd - start > PART_CHARS && at > start) push(at);
+    if (lineEnd - start > PART_CHARS) {
+      // One line longer than a part: sentence ends, then a hard cut.
+      while (lineEnd - start > PART_CHARS) {
+        const window = text.slice(start, start + PART_CHARS);
+        const cut = window.lastIndexOf(". ");
+        push(cut > PART_CHARS / 2 ? start + cut + 2 : start + PART_CHARS);
+      }
+    }
+    at = lineEnd;
+    if (at - start >= PART_MIN_CHARS && lineHash(text.slice(Math.max(start, at - 80), at)) % PART_CUT_EVERY === 0) push(at);
   }
+  push(text.length);
   return parts;
+}
+
+const PART_MIN_CHARS = 1_200;
+const PART_CUT_EVERY = 4;
+
+function lineHash(value: string): number {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
 }

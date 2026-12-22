@@ -228,6 +228,12 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
   const decisionStep = pleadingDecision(result);
   const toFile = decisionStep ? ` ${t("Do pliku .docx zostało {remaining} z {total} kroków.", { remaining: decisionStep.remaining, total: decisionStep.total })}` : "";
   if (decision.advance) {
+    // A confirmation names the step just shown, not the next one (X P 19/26 test, 2026-12-22: "Następny
+    // krok: Weryfikacja roszczenia" right after that step's own report).
+    if (decision.label.startsWith("potwierdzenie ")) {
+      const shown = plain && /^CP-/u.test(decision.next) ? checkpointLabel(decision.next) : stepLabel(decision.next);
+      return `${progress.workflow}: ${t("zamknięte kroki {closed}. Potwierdzam krok „{step}” i przechodzę do następnego — automatycznie, nic nie musisz robić.", { closed: progress.closed, step: shown })}`;
+    }
     const label = plain && /^CP-/u.test(decision.next) ? checkpointLabel(decision.next) : decision.label;
     return `${progress.workflow}: ${t("zamknięte kroki {closed}. Następny krok: {step} — uruchamiam automatycznie, nic nie musisz robić.", { closed: progress.closed, step: label })}`;
   }

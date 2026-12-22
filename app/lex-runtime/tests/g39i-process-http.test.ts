@@ -1,3 +1,4 @@
+import { PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
 const PLEADING_CONTINUATION_TEXT = "Kontynuuj pipeline pisma procesowego zgodnie z aktywnym checkpointem.";
 import fs from "node:fs";
 import os from "node:os";
@@ -148,7 +149,7 @@ function workflowRegistry():
   return registry;
 }
 
-function fixture() {
+function fixture(documentService: Record<string, unknown> = {}) {
   const root =
     fs.mkdtempSync(
       path.join(
@@ -350,7 +351,7 @@ function fixture() {
       },
       documentAstGenerator: { generate } as never,
       documentAuthoringService: { createReady } as never,
-      documentService: { forget: vi.fn(() => false) } as never
+      documentService: { forget: vi.fn(() => false), ...documentService } as never
     });
 
   const app =
@@ -1238,6 +1239,40 @@ describe(
       expect(current.generate.mock.calls[0]?.[0]?.processRenderOnly).toEqual({ stage: expect.any(String) });
       current.auth.close();
     });
+    it("renders a stored pleading under the case key, also with no attachment (X P 19/26: Unknown pseudonymization token)", async () => {
+      const caseKey = new PseudonymizationVault();
+      caseKey.getOrCreate("PERSON", "Jan Kowalski");
+      const current = fixture({ sharedKeyState: vi.fn(async () => ({ snapshot: caseKey.snapshot(), members: new Set(["doc_0123456789abcdef01234567"]) })) });
+      const bootstrap = await request(current.app)
+        .post("/api/auth/bootstrap")
+        .send({ loginName: "owner", displayName: "Owner", password: "G39I render strong password 2026" })
+        .expect(201);
+      const authorization = `Bearer ${String(bootstrap.body.sessionToken)}`;
+      const caseId = String((await request(current.app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Klucz" }).expect(201)).body.caseId);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" }).expect(201);
+      await request(current.app).post(`/api/cases/${caseId}/workflow/process-pleading/accept-start`).set("Authorization", authorization).send({}).expect(200);
+      vi.spyOn(current.workspace, "getProcessPleadingDraft").mockResolvedValue({
+        schemaVersion: 1,
+        caseId,
+        revision: 1,
+        versions: [{ version: 1, text: "Pismo przygotowawcze powoda [PII:PERSON:0001|GEN].", source: "PIPELINE", stage: "W2", createdAt: "2026-12-17T00:00:00.000Z" }]
+      });
+      current.generate.mockResolvedValueOnce({
+        ast: { schemaVersion: "1", documentType: "pleading", locale: "pl-PL", styleProfile: "lex-classic-clean-v1", blocks: [{ type: "paragraph", text: "Pismo przygotowawcze powoda." }] },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      });
+      const working = await request(current.app)
+        .post(`/api/cases/${caseId}/artifacts/generate`)
+        .set("Authorization", authorization)
+        .send({ query: "Przygotuj plik .docx.", provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK", format: "docx", documentType: "other", styleProfile: "lex-classic-clean-v1", attachments: [] });
+      expect(working.status, JSON.stringify(working.body)).toBe(201);
+      const seed = (current.generate.mock.calls[0]?.[0] as { privacySeed?: { tokens: unknown[] } })?.privacySeed;
+      expect(seed?.tokens.length).toBe(1);
+      current.auth.close();
+    });
+
     it("renders the user's own corrected pleading (MOD-REDAKCJA) without the pipeline, only for a Test A conversation", async () => {
       const current = fixture();
       const bootstrap = await request(current.app)

@@ -210,7 +210,10 @@ function plainRemLine(line: string): string | null {
   const index = Number(label[2]);
   const rest = line.slice(label[0].length).trim();
   if ((index === 1 || index === 3) && REM_NOT_APPLICABLE.test(rest)) return null;
-  return `${label[1]}**${remNames()[index]!}:** ${rest}`.trimEnd();
+  // The model's own bold ("- **REM-0:**") is in the prefix: kept, it gave "- ****Sprawdzone źródła:**"
+  // (X P 19/26 test, 2026-12-22).
+  const prefix = label[1]!.replace(/\*\*\s*$/u, "");
+  return `${prefix}**${remNames()[index]!}:** ${rest}`.trimEnd();
 }
 
 function plainRemBlockLine(line: string): string {

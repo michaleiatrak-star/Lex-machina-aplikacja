@@ -48,6 +48,10 @@ describe("automatic next step of a checkpoint workflow", () => {
         processWorkflow: { caseId: "c", mode: "CHECKPOINT", revision: 4, stage: "W1", documentStatus: "DRAFT", pendingCheckpoint, checkpoints }
       }) as unknown as SessionExecutionResponse;
     expect(autoAdvanceDecision(view("CP-1a", { "CP-1a": "PENDING_CONFIRMATION", "CP-1b": "OPEN" }), null, 0)).toMatchObject({ advance: true, next: "CP-1a", message: "tak" });
+    const confirm = view("CP-1a", { "CP-1a": "PENDING_CONFIRMATION", "CP-1b": "OPEN" });
+    const note = autoAdvanceNote(confirm, autoAdvanceDecision(confirm, null, 0));
+    expect(note).toContain("Potwierdzam krok");
+    expect(note).not.toContain("Następny krok");
     expect(autoAdvanceDecision(view("CP-1a", { "CP-1a": "PENDING_CONFIRMATION" }, true), null, 0)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
     expect(autoAdvanceDecision(view("CP-1b", { "CP-1a": "CLOSED", "CP-1b": "PENDING_CONFIRMATION" }), 1, 1)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
     expect(autoAdvanceDecision(view(null, { "CP-1a": "CLOSED", "CP-1b": "OPEN" }), 1, 1)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });

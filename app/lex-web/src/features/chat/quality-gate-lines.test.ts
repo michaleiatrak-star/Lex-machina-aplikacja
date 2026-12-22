@@ -219,4 +219,11 @@ describe("the model's work trace is not part of the answer (live test 2026-11-15
     expect(plain).toContain("Chroniona osoba może być m.in. świadkiem.");
     expect(plain).toContain("To ogólne wyjaśnienie przepisu.");
   });
+
+  it("keeps one bold around a REM label the model already put in bold (X P 19/26, 2026-12-22)", () => {
+    const plain = withoutQualityGateLines(["REM-GATE:", "- **REM-0:** sn.pl HTTP 403.", "- **REM-2 Braki:** stan sprawy karnej."].join("\n"));
+    expect(plain).toContain("- **Sprawdzone źródła:** sn.pl HTTP 403.");
+    expect(plain).toContain("- **Braki:** stan sprawy karnej.");
+    expect(plain).not.toContain("****");
+  });
 });

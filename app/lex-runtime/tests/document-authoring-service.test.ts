@@ -599,6 +599,27 @@ describe("ready document with an unverified provision", () => {
     await expect(current.service.createReady({ ...judgment, acceptUnverified: true })).rejects.toBeInstanceOf(ExportGateBlockedError);
   });
 
+  it("a stored pleading's VER marker of another day and channel is named for checking, not a block (X P 19/26)", async () => {
+    const current = fixture();
+    const record = { claim: "art. 5 KC", kind: "statute" as const, status: "VERIFIED" as const, sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.html", sourceTier: "R1" as const, fetchedAt: "2026-12-22T00:00:00Z", toolCallId: "fetch-today" };
+    const args = {
+      caseId: current.caseId,
+      createdByUserId: current.userId,
+      format: "docx" as const,
+      ast: { ...ast, blocks: [{ type: "paragraph", content: [{ type: "text", text: "Podstawą roszczenia jest art. 5 KC ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=3, 2026-11-19, ŹRÓDŁO: RAG (kopia t.j. z ELI)]." }] }] },
+      caseDataKey: current.caseDataKey,
+      keyVersion: 1,
+      validationContext: { ...validationContext(current.documentId), verificationRecords: [record] }
+    };
+    const blocked = await current.service.createReady(args).catch((error: unknown) => error);
+    expect(blocked).toMatchObject({ reasons: ["UNVERIFIED_REFERENCE_REQUIRES_HUMAN_DECISION"], draftAvailable: true });
+    const draft = await current.service.createReady({ ...args, acceptUnverified: true });
+    // Verified in this session: a draft, not named unverified; the stale marker does not reach the file.
+    expect(draft.text).toContain("PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.");
+    expect(draft.text).toContain("Podstawą roszczenia jest art. 5 KC");
+    expect(draft.text).not.toContain("[VER:");
+  });
+
   it("a signature from the case's materials written without its marker is a draft, not a block", async () => {
     const current = fixture();
     const args = {

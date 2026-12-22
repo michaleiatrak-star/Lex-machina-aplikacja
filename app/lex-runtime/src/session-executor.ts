@@ -4143,10 +4143,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     if (legalTurn) {
       const registry = this.registryForms(request.model);
       const material = [
-        chatPrivacyVault.deanonymize(request.query),
+        // A symbol outside this key (a stored draft written under another one) stays a symbol here:
+        // the register check reads numbers, and one unknown symbol must not end the turn.
+        restoreWithReport(request.query, chatPrivacyVault).text,
         ...attachments
           .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
-          .map((attachment) => chatPrivacyVault.deanonymize(attachment.chunks.map((chunk) => chunk.text).join("\n")))
+          .map((attachment) => restoreWithReport(attachment.chunks.map((chunk) => chunk.text).join("\n"), chatPrivacyVault).text)
       ].join("\n\n");
       const numbers = chatPrivacyVault
         .knownIdentifierValues()
