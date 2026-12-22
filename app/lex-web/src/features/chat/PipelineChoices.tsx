@@ -37,12 +37,23 @@ export function pipelineChoiceMessage(choice: { skill: string; kind: "DOCUMENT" 
 
 type StepSummary = NonNullable<NonNullable<PipelineNext["choices"]>[number]["steps"]>;
 
+// A reason taken from the model's report keeps its markup: "**[…] N/A: …**" and the checkpoint
+// box's "│" (X P 19/26 test, 2026-12-22). Shown to a lawyer as plain words.
+export function plainStepReason(reason: string | undefined): string {
+  return (reason ?? "")
+    .replace(/[│┃|]+/gu, " ")
+    .replace(/\*\*|__|`/gu, "")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(/^[;,.\s]+|[;,\s]+$/gu, "");
+}
+
 /** The pipeline's steps before a file: done, skipped and why, still open (in words). */
 export function stepSummaryText(steps: StepSummary, developer = true, skill?: string): string {
   const contract = skill === "analizator-umow-v1";
   if (!developer) {
     // No step codes for a lawyer: the reasons of skipped steps and how many are still open.
-    const reasons = steps.skipped.map((entry) => entry.reason).filter(Boolean);
+    const reasons = [...new Set(steps.skipped.map((entry) => plainStepReason(entry.reason)).filter(Boolean))];
     return [
       contract ? t("Kroki umowy: wykonane {done} z {total}", { done: steps.done, total: steps.total }) : t("Kroki pisma: wykonane {done} z {total}", { done: steps.done, total: steps.total }),
       reasons.length ? t("pominięte: {value}", { value: reasons.join("; ") }) : "",
