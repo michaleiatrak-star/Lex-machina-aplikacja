@@ -159,6 +159,33 @@ def word_class(word: str) -> tuple[bool, bool, bool, bool, bool, frozenset[str]]
 ADJECTIVAL = re.compile(r"^(.{2,}(?:sk|ck|dzk))(?:i|iego|iemu|im|a|iej|ą)$", re.IGNORECASE)
 
 
+def opens_heading(text: str, start: int, surname: str, end: int) -> bool:
+    """ "I. Stan faktyczny", "V. Podstawa prawna": a numbered heading, not a person.
+
+    A roman numeral of one sign at the line's start, a common noun, then only an adjective or a
+    noun in the genitive, and the line ends without a full stop. "I. Zając wniósł" has a
+    verb there and "Kowalski" is no common noun: they stay persons.
+    """
+    line_start = text.rfind("\n", 0, start) + 1
+    if text[line_start:start].strip(" \t#*") or not re.match(r"[IVX]\.\s", text[start:end]):
+        return False
+    if not any(tag.startswith("subst:") and not set(types) & {"imię", "nazwisko", "nazwa_geograficzna"}
+               for _s, _e, (_o, _lemma, tag, types, _q) in ANALYZER.analyse(surname.lower())):
+        return False
+    line_end = text.find("\n", end)
+    rest = text[end : line_end if line_end >= 0 else len(text)].strip(" \t\r*")
+    if not rest or len(rest) > 100 or rest[-1] in ".;,":
+        return False
+    following = re.match(r"[a-ząćęłńóśźż]+(?![\w.])", rest)
+    if not following:
+        return False
+    tags = [item[2][2] for item in ANALYZER.analyse(following.group(0))]
+    verb = ("fin", "praet", "impt", "imps", "inf", "pred", "bedzie", "ppas", "pact", "winien")
+    if any(tag.split(":", 1)[0] in verb for tag in tags):
+        return False
+    return any(tag.startswith("adj:") or (tag.startswith("subst:") and "gen" in tag and "nom.gen" not in tag) for tag in tags)
+
+
 def surname_keys(word: str, in_surname_position: bool = False) -> set[str]:
     """Keys shared by every case form of a surname.
 
@@ -544,6 +571,8 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
     for match in re.finditer(rf"(?<![\w.])(?:[{UPPER}]\.\s?){{1,2}}\s?([{UPPER}][^\W\d_]+(?:-[{UPPER}][^\W\d_]+)?)", text):
         surname = match.group(1)
         g, s, u, c, geo, _ = word_class(surname)
+        if s and opens_heading(text, match.start(), surname, match.end()):
+            continue
         if (s or u) and not any(match.start() < be and bs < match.end() for bs, be in blocked + spans):
             spans.append((match.start(), match.end()))
             for i, (ws, we, _) in enumerate(words):
@@ -563,6 +592,9 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
             continue
         first = index + 1
         if not cap(first):
+            continue
+        # "pełnomocnik BRAK", "powód BRAK-DOK": a missing entry of a table or a register, not a surname.
+        if re.fullmatch(r"BRAK(?:-[A-Z]+)*", words[first][2]):
             continue
         # "pozwany Bank", "Wierzyciel Skarb Państwa": an institution, not a person.
         if is_generic(words[first][2]) and trigger not in PERSON_ONLY_TRIGGERS:

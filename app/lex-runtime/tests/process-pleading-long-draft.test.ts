@@ -85,3 +85,38 @@ describe("długi projekt w potoku pisma procesowego", () => {
     expect(next).toContain("WYŁĄCZNIE jego dalszy ciąg");
   });
 });
+
+describe("changes to the parts of a finished letter (live pleading 2026-12-22)", () => {
+  const LETTER = ["**Sąd Rejonowy**", "", "# ODPOWIEDŹ NA POZEW", "", "Wnoszę o:", "1. oddalenie powództwa;", "2. koszty.", "", "UZASADNIENIE", "", "## IV. Wyłączenie odpowiedzialności", "", "Dawna treść.", "", "## V. Wysokość szkody", "", "Kwota."].join("\n");
+
+  it("changes the part under the title up to the next title", () => {
+    const { text, problems } = applySectionChanges(LETTER, [{ heading: "ODPOWIEDŹ NA POZEW", body: "ODPOWIEDŹ NA POZEW\n\nWnoszę o:\n1. oddalenie powództwa w całości." }]);
+    expect(problems).toEqual([]);
+    expect(text).toContain("# ODPOWIEDŹ NA POZEW\n\nWnoszę o:\n1. oddalenie powództwa w całości.\n\nUZASADNIENIE");
+    expect(text).not.toContain("2. koszty.");
+    expect(text).toContain("Dawna treść.");
+  });
+
+  it("renames a section by the first line of its new text instead of leaving both headings", () => {
+    const { text, problems } = applySectionChanges(LETTER, [
+      { heading: "IV. Wyłączenie odpowiedzialności", body: "IV. Art. 433 k.c. nie ma zastosowania ✅ [VER: x]\n\n**1. Uchwała.** Tekst.\n\nV. Ewentualnie: wyłączenie odpowiedzialności\n\nDawna treść." },
+      { heading: "V. Wysokość szkody ✅ [VER: y]", body: "VI. Wysokość szkody\n\nKwota." }
+    ]);
+    expect(problems).toEqual([]);
+    expect(text).not.toContain("## IV. Wyłączenie odpowiedzialności");
+    expect(text).not.toContain("V. Wysokość szkody\n\nVI.");
+    expect(text).toContain("## IV. Art. 433 k.c. nie ma zastosowania");
+    expect(text).toContain("## VI. Wysokość szkody\n\nKwota.");
+  });
+
+  it("keeps a numbered point that opens the new text as content", () => {
+    expect(applySectionChanges(LETTER, [{ heading: "V. Wysokość szkody", body: "**1. Meble.** Nie uszkodzone." }]).text).toContain("## V. Wysokość szkody\n**1. Meble.** Nie uszkodzone.");
+  });
+
+  it("reads a change whose first line got a verification mark, and reports one it cannot read", () => {
+    const step = pleadingStepText("=== ZMIANA SEKCJI: V. Wysokość szkody === ✅ [VER: https://api.sejm.gov.pl/x, 2026-12-22]\nV. Wysokość szkody\n\nNowa kwota.\n=== KONIEC ZMIANY ===", LETTER);
+    expect(step.kind).toBe("FULL");
+    expect((step as { text: string }).text).toContain("## V. Wysokość szkody\n\nNowa kwota.");
+    expect(pleadingStepText("=== ZMIANA SEKCJI: V. Wysokość szkody\nNowa kwota.\n=== KONIEC ZMIANY ===", LETTER).kind).toBe("PROBLEM");
+  });
+});

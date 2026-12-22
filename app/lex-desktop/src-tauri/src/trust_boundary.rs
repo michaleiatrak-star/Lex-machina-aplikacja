@@ -16,7 +16,7 @@ use std::{
     net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::{mpsc, Mutex},
+    sync::{mpsc, Arc, Condvar, Mutex},
     thread,
     time::Duration,
 };
@@ -65,6 +65,10 @@ struct BridgeState {
 
 pub struct RuntimeBridge {
     state: Mutex<BridgeState>,
+    // The runtime starts beside the window: the interface's requests wait here until the start
+    // and the managed sign-in are over (or failed), so the sign-in screen does not flash first.
+    starting: Mutex<bool>,
+    started: Condvar,
 }
 
 impl RuntimeBridge {
@@ -88,7 +92,35 @@ impl RuntimeBridge {
                 child: None,
                 start_error: None,
             }),
+            starting: Mutex::new(false),
+            started: Condvar::new(),
         })
+    }
+
+    /// Starts the runtime and the managed sign-in on their own thread; the window stays responsive.
+    pub fn start_in_background(self: &Arc<Self>, resource_dir: PathBuf) {
+        self.set_starting(true);
+        let bridge = Arc::clone(self);
+        thread::spawn(move || {
+            let result = bridge
+                .start(&resource_dir)
+                .and_then(|_| bridge.ensure_managed_identity().map(|_| ()));
+            if let Err(error) = result {
+                bridge.record_start_error(error);
+            }
+            bridge.set_starting(false);
+        });
+    }
+
+    fn set_starting(&self, value: bool) {
+        *self.starting.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = value;
+        self.started.notify_all();
+    }
+
+    /// At most 90 s (the runtime's own start limit is 60 s): a panicked start must not hang the window.
+    fn wait_until_started(&self) {
+        let guard = self.starting.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = self.started.wait_timeout_while(guard, Duration::from_secs(90), |starting| *starting);
     }
 
     pub fn start(&self, resource_dir: &Path) -> Result<(), String> {
@@ -553,6 +585,7 @@ impl RuntimeBridge {
             return json_error(StatusCode::PAYLOAD_TOO_LARGE, "DESKTOP_REQUEST_TOO_LARGE");
         }
 
+        self.wait_until_started();
         match self.proxy(request) {
             Ok(response) => response,
             Err(error) => json_error(
@@ -2295,6 +2328,24 @@ fn unsafe_zero_string(value: &mut String) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn interface_requests_wait_for_the_background_start() {
+        let bridge = std::sync::Arc::new(super::RuntimeBridge::new().unwrap());
+        bridge.set_starting(true);
+        let other = std::sync::Arc::clone(&bridge);
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            other.set_starting(false);
+        });
+        let began = std::time::Instant::now();
+        bridge.wait_until_started();
+        let waited = began.elapsed().as_millis();
+        assert!((150..5_000).contains(&waited), "{waited}");
+        let again = std::time::Instant::now();
+        bridge.wait_until_started();
+        assert!(again.elapsed().as_millis() < 100);
+    }
+
     #[test]
     fn foreign_webview_gets_forbidden_without_cors() {
         let response = super::foreign_webview_response();

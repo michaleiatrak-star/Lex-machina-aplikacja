@@ -286,7 +286,8 @@ import {
   plainErrorMessage,
   plainMeta,
   saveDeveloperMode,
-  visibleContent
+  visibleContent,
+  limitRenewal
 } from "../settings/developer-mode.js";
 import { LiveElapsed, LiveTurnDetails, createLiveTurnStore, followRuntime } from "./LiveTurn.js";
 import { PleadingDecisionBar } from "../../PleadingDecisionBar.js";
@@ -1114,8 +1115,11 @@ export function providerFailureMessage(
           : provider === "deepseek"
             ? "DeepSeek API"
             : t("Codex");
+  const renewal = reason === "ACCOUNT_SESSION_CAPACITY" && description ? limitRenewal(description) : null;
   const base = (() => {
     switch (reason) {
+      case "ACCOUNT_SESSION_SANDBOX_MISSING":
+        return t("Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.");
       case "ACCOUNT_SESSION_PLAN_UNSUPPORTED":
         return provider.startsWith("google")
           ? t("Google nie obsługuje już Gemini CLI na kontach prywatnych (bezpłatnych i Google One): od 18 czerwca 2026 r. służy do tego Antigravity CLI. Wybierz „Antigravity CLI” jako klienta konta Google (Ustawienia → Modele i AI) albo użyj „Google Gemini · API” z kluczem z Google AI Studio.")
@@ -1126,6 +1130,7 @@ export function providerFailureMessage(
       case "ACCOUNT_SESSION_NOT_SUBSCRIPTION_AUTH":
         return t("Sesja {name} wygasła albo została odrzucona. Otwórz Ustawienia → Modele i AI i ponownie połącz konto.", { name: name });
       case "ACCOUNT_SESSION_CAPACITY":
+        if (renewal) return t("Limit konta {name} jest wyczerpany. Odnowienie: {time}. Do tego czasu wybierz inny model albo połączenie przez klucz API.", { name: name, time: renewal });
         return t("{name} odrzuca wykonanie z powodu limitu zapytań lub dostępności konta (Lex Machina ponowiła je już po odczekaniu). Pytanie prawne to kilka uruchomień modelu (odczyt skilli, weryfikacja przepisów), więc limit konta wyczerpuje się szybciej niż w zwykłej rozmowie. Odczekaj kilka minut albo wybierz inny model lub połączenie przez klucz API.", { name: name });
       case "ACCOUNT_SESSION_PROMPT_REJECTED":
         return t("{name} odrzucił bieżące żądanie po stronie usługi.", { name: name });
@@ -8832,6 +8837,11 @@ ${task}` : task, targetCaseId);
                   </p>
                   {accountSession && !accountSession.installed && accountSession.installHint ? (
                     <small className="chat-account-note">{accountSession.installHint}</small>
+                  ) : null}
+                  {accountSession?.problem === "SANDBOX_MISSING" ? (
+                    <small className="chat-account-note">
+                      {t("Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.")}
+                    </small>
                   ) : null}
                   {user.appRole === "ADMIN" ? (
                     <div className="chat-form-row compact chat-provider-account-actions">

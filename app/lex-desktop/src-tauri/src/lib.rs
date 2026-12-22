@@ -1229,12 +1229,7 @@ pub fn run() {
             // A runtime that does not start (macOS: components missing for this user,
             // a failed bootstrap) is reported on the sign-in screen with its log, not
             // a crash: Tauri closed the app at launch without a word.
-            let started = setup_bridge
-                .start(&resource_dir)
-                .and_then(|_| setup_bridge.ensure_managed_identity().map(|_| ()));
-            if let Err(error) = started {
-                setup_bridge.record_start_error(error);
-            }
+            setup_bridge.start_in_background(resource_dir);
             Ok(())
         })
         .build(tauri::generate_context!())

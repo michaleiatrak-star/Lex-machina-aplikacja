@@ -1,3 +1,4 @@
+import { CASE_MEMORY_TURN } from "../conversation-turns.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { joinContinuations } from "./continuation-seams.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
@@ -919,6 +920,8 @@ export type ProviderAccountSessionStatus = {
   managedClientInstalled?: boolean;
   // Google only: the client the account runs (Antigravity CLI or Gemini CLI).
   accountClient?: "antigravity" | "gemini-cli";
+  // The client is there and cannot start: Grok's sandbox on Linux needs bubblewrap.
+  problem?: "SANDBOX_MISSING";
 };
 
 export type AccountClientUninstallResult = {
@@ -971,6 +974,9 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     // default 60 s per MCP call (live case: the review cut off at 60 s, 164 s lost); 900 s as for
     // Codex (tool_timeout_sec) and Gemini (timeout).
     env.MCP_TOOL_TIMEOUT = "900000";
+    // After 120 s Claude Code moves an MCP call to the background: the author ended the step without the
+    // reviewers' reports and the application ran the review again (live pleading 2026-12-22, 632 s). 0 = never.
+    env.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS = "0";
     // Claude Code 2.1.3xx compacts near 400k by default; the models read 1M (Claude Code docs:
     // /autocompact, CLAUDE_CODE_AUTO_COMPACT_WINDOW, 2026-12-19).
     env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ??= "1000000";
@@ -1623,8 +1629,11 @@ export function claudeCorpusArgs(
   tail: string[] = [],
   systemPromptFile?: string,
   // The account model's own web search as a source of leads (Settings, off by default; task 8.1).
-  webSearch = false
+  webSearch = false,
+  // The Lex skill corpus is the working directory: false, the application put the skills in the prompt.
+  corpus = true
 ): string[] {
+  const builtIn = [corpus ? "Read,Glob,Grep" : "", webSearch ? "WebSearch,WebFetch" : ""].filter(Boolean).join(",");
   return [
     "-p",
     "--output-format",
@@ -1636,9 +1645,9 @@ export function claudeCorpusArgs(
     "--mcp-config",
     mcpConfigPath,
     "--tools",
-    webSearch ? "Read,Glob,Grep,WebSearch,WebFetch" : "Read,Glob,Grep",
+    builtIn,
     "--allowedTools",
-    webSearch ? "Read,Glob,Grep,WebSearch,WebFetch,mcp__lex" : "Read,Glob,Grep,mcp__lex",
+    [builtIn, "mcp__lex"].filter(Boolean).join(","),
     "--disallowedTools",
     webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch",
     "--permission-mode",
@@ -1770,7 +1779,7 @@ export function classifyAccountCliFailureDetail(
   }
   if (
     // "You've hit your 5-hour limit · resets 12:30am (UTC)" (Claude account, a live case).
-    /rate limit|too many requests|at capacity|capacity|quota exceeded|usage limit|hit your [\w -]{0,20}limit|\d+-hour limit|weekly limit/.test(
+    /rate limit|too many requests|at capacity|capacity|quota (?:exceeded|reached|exhausted)|exhausted your [\w -]{0,20}quota|usage limit|hit your [\w -]{0,20}limit|\d+-hour limit|weekly limit/.test(
       lower
     )
   ) {
@@ -2865,8 +2874,14 @@ async function runVisibleWindowsLogin(
  * Grok ACP errors arrive as bare JSON-RPC messages ("Rate limited"); give them
  * the same code as CLI failures so the UI says what happened.
  */
+/** Grok refused to start: `grok --sandbox strict` on Linux runs in bubblewrap. */
+export function grokSandboxMissing(error: unknown): boolean {
+  return /bwrap exec failed|install bubblewrap/iu.test(error instanceof Error ? error.message : String(error));
+}
+
 export function codedGrokFailure(error: unknown): Error {
   const message = error instanceof Error ? error.message : String(error);
+  if (grokSandboxMissing(error)) return new Error("ACCOUNT_SESSION_SANDBOX_MISSING:xai");
   if (/^[A-Z0-9_]+(?::|$)/.test(message)) {
     return error instanceof Error ? error : new Error(message);
   }
@@ -3863,6 +3878,69 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
   };
 }
 
+/**
+ * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
+ * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
+ * block is read only whole, so a system prompt longer by one report was written anew each time (live pleading
+ * 2026-12-22: 440 thousand tokens written in two steps, none of the matter's read). One mark ends the earlier
+ * turns (the client sets three of the four the API allows): the next step reads up to it and writes only the new
+ * turns. After the mark: the case memory (it changes with every turn) and the findings, by reference when an
+ * earlier answer holds them word for word. The turn's instructions open with what a matter repeats (the domains'
+ * skills, the map of resources): that part goes before the earlier turns, or every step would write it anew.
+ */
+let claudeCacheMarksUnsupported = false;
+const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
+const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
+const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
+const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
+const SYMBOL_KEY = /\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH[\s\S]*?(?=\n\n# |$)/u;
+export function claudeCachedInput(
+  prompt: string,
+  images: LlmImage[] = [],
+  stable?: string
+): { system: string | undefined; stdin: string; args: string[] } {
+  const historyAt = stable?.lastIndexOf(HISTORY_OPEN) ?? -1;
+  const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
+  const cut = historyAt > 0 ? historyAt : findingsAt;
+  if (!stable || cut <= 0 || claudeCacheMarksUnsupported) return { system: stable, ...claudeInput(prompt, images) };
+  const historyEnd = findingsAt > historyAt ? findingsAt : stable.length;
+  const history = historyAt > 0 ? stable.slice(historyAt, historyEnd).trim() : "";
+  const turns = history.replace(HISTORY_CLOSE, "").split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((turn) => turn.trim());
+  const memoryAt = turns.findIndex((turn) => turn.startsWith(`Asystent: ${CASE_MEMORY_TURN}`));
+  const memory = memoryAt >= 0 ? turns.splice(memoryAt) : [];
+  const reports = (findingsAt >= cut ? stable.slice(findingsAt).trim() : "").split(/\n\n(?=## \S+ \(etap )/u).filter(Boolean).map((report) => {
+    const [heading, ...rest] = report.split("\n");
+    const body = rest.join("\n").replace(/\n\[\/LEX_CASE_FINDINGS\]\s*$/u, "").trim();
+    if (!heading?.startsWith("## ") || body.length < 1_000 || !turns.some((turn) => turn.includes(body))) return report;
+    const closing = report.trimEnd().endsWith("[/LEX_CASE_FINDINGS]") ? "\n[/LEX_CASE_FINDINGS]" : "";
+    return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${body.slice(0, 160).replace(/\s+/gu, " ")}”]${closing}`;
+  });
+  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+  const block = (text: string): Block => ({ type: "text", text });
+  const growing = (turns.length ? turns : reports).map(block);
+  if (growing.length) growing.at(-1)!.cache_control = { type: "ephemeral", ttl: "1h" };
+  const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
+  const turnPartAt = turns.length ? prompt.search(TURN_PART) : -1;
+  const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
+  // The key of the pseudonyms grows with every new name: after the cached turns, or each new name rewrote them all.
+  const key = SYMBOL_KEY.exec(head)?.[0] ?? "";
+  const repeated = key ? head.replace(key, () => "") : head;
+  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), prompt.slice(head.length).trimStart()].join("\n") : prompt;
+  const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
+  return {
+    system: stable.slice(0, cut).trimEnd(),
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...(repeated ? [block(repeated)] : []), ...growing, ...after, ...own] } })}\n`,
+    args: ["--input-format", "stream-json"]
+  };
+}
+
+/** The API refuses the mark (a fifth one, or one hour after five minutes when the account is over its plan's limit): without it from then on. */
+export function claudeCacheMarksRejected(error: unknown): boolean {
+  if (!/cache_control/iu.test(error instanceof Error ? error.message : String(error))) return false;
+  claudeCacheMarksUnsupported = true;
+  return true;
+}
+
 export function messageImages(params: ProviderStreamParams): LlmImage[] {
   return params.messages.flatMap((message) => message.images ?? []);
 }
@@ -3929,7 +4007,13 @@ export function claudeStableFromMain(
   const stable = claudeStableSystem({ ...params, ...main }).stable;
   if (!stable) return claudeStableSystem(params);
   const inStable = new Set(main.messages.flatMap((message) => (typeof message.content === "string" && stable.includes(message.content) ? [message.content] : [])));
-  const messages = params.messages.filter((message) => !(message.role === "user" && typeof message.content === "string" && inStable.has(message.content)));
+  // The question comes with the thread's earlier turns, which the stable text holds: once is enough.
+  const historyAt = stable.lastIndexOf(HISTORY_OPEN);
+  const historyEnd = historyAt >= 0 ? stable.indexOf(HISTORY_CLOSE, historyAt) : -1;
+  const earlier = historyEnd > 0 ? `${stable.slice(historyAt + HISTORY_OPEN.length, historyEnd)}\n\n` : "";
+  const messages = params.messages
+    .filter((message) => !(message.role === "user" && typeof message.content === "string" && inStable.has(message.content)))
+    .map((message) => (earlier && message.role === "user" && typeof message.content === "string" && message.content.includes(earlier) ? { ...message, content: message.content.replace(earlier, () => "") } : message));
   return { stable, params: { ...params, systemPrompt: params.systemPrompt.slice(split).trimStart(), messages } };
 }
 // The account model's web search (Settings > Wyszukiwarka internetowa, task 8.1): read at each run.
@@ -3965,12 +4049,19 @@ export function nearestEffort(wanted: AccountEffort, message: string): AccountEf
   const available = EFFORT_LEVELS.filter((level) => listed.includes(level));
   return available.find((level) => EFFORT_LEVELS.indexOf(level) > EFFORT_LEVELS.indexOf(wanted)) ?? available.at(-1) ?? null;
 }
-function clientEffort(provider: ProviderId, model: string, wanted: AccountEffort | undefined): AccountEffort | undefined {
+/**
+ * Grok's and Antigravity's own default is "high": a check of one quoted provision took 10-22 thousand
+ * reasoning tokens and up to 4 minutes, and six of them used up a free account (live test 2026-12-22).
+ */
+const clientDefaultEffort = (provider: ProviderId): AccountEffort | undefined => (provider === "xai" || provider === "google" ? "medium" : undefined);
+function clientEffort(provider: ProviderId, model: string, requested: AccountEffort | undefined): AccountEffort | undefined {
+  const wanted = requested ?? clientDefaultEffort(provider);
   const key = `${provider}:${model}:${wanted}`;
   return clientEffortReplaced.has(key) ? (clientEffortReplaced.get(key) ?? undefined) : wanted;
 }
 /** The client refused the reasoning level: true when the run is worth repeating with another one (or none). */
-function clientEffortRejected(provider: ProviderId, model: string, wanted: AccountEffort | undefined, error: unknown): boolean {
+function clientEffortRejected(provider: ProviderId, model: string, requested: AccountEffort | undefined, error: unknown): boolean {
+  const wanted = requested ?? clientDefaultEffort(provider);
   const message = error instanceof Error ? error.message : String(error);
   const key = `${provider}:${model}:${wanted}`;
   if ((provider !== "google" && provider !== "xai") || !wanted || clientEffortReplaced.has(key) || !/effort/iu.test(message)) return false;
@@ -4191,6 +4282,7 @@ export class AccountSessionManager {
     }
 
     let result: RunResult;
+    let problem: ProviderAccountSessionStatus["problem"];
     try {
       if (provider === "openai") {
         // The resolved client directly: a status poll must never start the
@@ -4252,7 +4344,8 @@ export class AccountSessionManager {
           );
         }
       }
-    } catch {
+    } catch (error) {
+      if (provider === "xai" && grokSandboxMissing(error)) problem = "SANDBOX_MISSING";
       result = {
         code: 1,
         stdout: "",
@@ -4290,6 +4383,7 @@ export class AccountSessionManager {
       command,
       installed: true,
       authenticated,
+      ...(problem ? { problem } : {}),
       installHint: installHint(provider),
       resumeMode: accountSessionResumeMode(provider),
       ...(provider === "anthropic"
@@ -4563,10 +4657,16 @@ export class AccountSessionManager {
    * subfolders itself and calls the Lex tools over MCP, all in one process,
    * instead of one CLI start and a full re-sent prompt per tool round.
    */
+  /**
+   * One Claude run with the Lex tools over MCP, and the skill corpus read by the client itself when given.
+   * Without it the application put the step's skills in the prompt (a pleading's stage): the tools ran over a
+   * text protocol before, each round a new run writing the whole step again (live test 2026-12-22: 116
+   * thousand tokens per round).
+   */
   async runClaudeWithCorpus(args: {
     prompt: string;
     images?: LlmImage[];
-    corpus: NativeCorpusAccess;
+    corpus?: NativeCorpusAccess;
     tools: NormalizedToolSchema[];
     runTools: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>;
     onToolCall?: (call: NormalizedToolCall) => void;
@@ -4618,11 +4718,13 @@ export class AccountSessionManager {
       );
       const systemPrompt =
         "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates and legal-source verification. " +
-        "Your working directory is the Lex legal skill corpus: read skills and their modules with Read, Glob and Grep; they are read-only. " +
+        (args.corpus
+          ? "Your working directory is the Lex legal skill corpus: read skills and their modules with Read, Glob and Grep; they are read-only. "
+          : "The skills and modules of this step are in the instructions and the conversation. ") +
         "Use the mcp__lex tools for legal verification, case law and legal sources. Do not access anything else. " +
         "A resumed host session is continuity context only: never reuse facts from earlier host turns unless they are also in the current Lex Machina request.";
-      const input = claudeInput(args.prompt, args.images);
-      const systemFile = args.stableSystem ? await writeClaudeSystemFile(workDir, systemPrompt, args.stableSystem) : undefined;
+      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem);
+      const systemFile = input.system ? await writeClaudeSystemFile(workDir, systemPrompt, input.system) : undefined;
       const run = (tail: string[]) =>
         runCli(
           "anthropic",
@@ -4631,10 +4733,10 @@ export class AccountSessionManager {
             ...(args.clientModel ? ["--model", args.clientModel] : []),
             ...claudeEffortArgs(args.effort),
             ...tail
-          ], systemFile, accountModelWebSearchAllowed()),
+          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus)),
           input.stdin,
           COMMAND_TIMEOUT_MS,
-          args.corpus.root,
+          args.corpus?.root ?? workDir,
           args.abortSignal,
           {
             settleOnStdout: claudeResultReady,
@@ -4663,7 +4765,7 @@ export class AccountSessionManager {
           stderr: [result.stderr, parsed?.text ?? ""].filter(Boolean).join("\n")
         });
       }
-      reportNativeReads(args.corpus, result.stdout);
+      if (args.corpus) reportNativeReads(args.corpus, result.stdout);
       if (parsed.sessionId && !args.fresh) {
         await writeAccountSessionId("anthropic", parsed.sessionId, args.continuityKey);
       }
@@ -5222,8 +5324,8 @@ export class AccountSessionManager {
       ) {
         const lexSystemPrompt =
           "You are the semantic model inside Lex Machina. Lex Machina owns privacy gates, legal-source verification and all tool execution. Current Lex Machina instructions override prior host-session instructions. A resumed host session is continuity context only: never reuse, reveal or infer facts from earlier host turns unless those facts are also present in the current Lex Machina request. Do not access local files, external services or tools.";
-        const input = claudeInput(prompt, images);
-        const systemFile = stableSystem ? await writeClaudeSystemFile(workDir, lexSystemPrompt, stableSystem) : undefined;
+        const input = claudeCachedInput(prompt, images, stableSystem);
+        const systemFile = input.system ? await writeClaudeSystemFile(workDir, lexSystemPrompt, input.system) : undefined;
         const commonArgs =
           claudeHeadlessArgs(
             lexSystemPrompt,
@@ -5567,8 +5669,12 @@ export async function streamAccountSession(
 async function streamAccountSessionText(
   manager: AccountSessionManager,
   provider: ProviderId,
-  params: ProviderStreamParams
+  requested: ProviderStreamParams
 ): Promise<ProviderStreamResult> {
+  // Without a matter's key there is no thread to resume. The keyless calls (a step's supplement, a check)
+  // shared one saved thread: a supplement resumed another case's session from hours before, with its model and
+  // 830 thousand tokens of its history (live test 2026-12-22).
+  const params: ProviderStreamParams = requested.continuityKey ? requested : { ...requested, accountContinuity: "none" };
   const allowedTools = new Set(
     (params.tools ?? [])
       .map((tool) => tool.function.name)
@@ -5576,7 +5682,8 @@ async function streamAccountSessionText(
   const toolTranscript: string[] = [];
   // Claude writes the answer into the chat preview as it goes, so do Antigravity and Grok (Codex at the end).
   const live = provider === "openai" ? undefined : liveTextSink(params.callbacks);
-  if (provider === "anthropic" && params.nativeCorpus && params.runTools) {
+  const claudeTools = params.nativeCorpus || (params.tools?.length && process.env.LEX_CLAUDE_MCP?.trim() !== "0");
+  if (provider === "anthropic" && claudeTools && params.runTools) {
     const onToolCall = params.callbacks?.onToolCallStart;
     const first = params.accountCacheFrom ? claudeStableFromMain(params, params.accountCacheFrom) : claudeStableSystem(params);
     const nativeCorpus = params.nativeCorpus;
@@ -5586,7 +5693,7 @@ async function streamAccountSessionText(
       ...(params.accountEffort ? { effort: params.accountEffort } : {}),
       ...(cached.stable ? { stableSystem: cached.stable } : {}),
       images: messageImages(params),
-      corpus: nativeCorpus,
+      ...(nativeCorpus ? { corpus: nativeCorpus } : {}),
       tools: params.tools ?? [],
       runTools,
       ...(onToolCall || live
@@ -5607,7 +5714,7 @@ async function streamAccountSessionText(
     try {
       text = await runCorpus(first);
     } catch (error) {
-      if (claudeEffortRejected(error)) text = await runCorpus(first);
+      if (claudeEffortRejected(error) || claudeCacheMarksRejected(error)) text = await runCorpus(first);
       else if (!first.stable || !claudeSystemFileRejected(error)) throw error;
       else text = await runCorpus({ stable: undefined, params });
     }
@@ -5705,7 +5812,7 @@ async function streamAccountSessionText(
         break;
       } catch (error) {
         // An older Claude CLI without --system-prompt-file: once more with the whole prompt as the message.
-        if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error))) continue;
+        if (provider === "anthropic" && (claudeSystemFileRejected(error) || claudeEffortRejected(error) || (attempt < 2 && claudeCacheMarksRejected(error)))) continue;
         if (provider === "openai" && codexEffortRejected(error)) continue;
         if (clientEffortRejected(provider, params.model, params.accountEffort, error)) continue;
         // A run that ended without any text (Codex: the turn completed with reasoning

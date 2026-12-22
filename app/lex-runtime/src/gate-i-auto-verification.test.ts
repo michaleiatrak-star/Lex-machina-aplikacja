@@ -125,6 +125,39 @@ describe(
     );
 
     it(
+      "a remark in the same bracket is not part of the act's name",
+      () => {
+        const act = (text: string) => (planAutomaticLegalVerification(text, new VerificationLedger()).calls[0]?.input as { act?: string } | undefined)?.act;
+        expect(act("Nieruchomość wspólna ⚠️[art. 3 ust. 2 ustawy o własności lokali — WERYFIKACJA W3].")).toBe("ustawy o własności lokali");
+        expect(act("art. 6 ustawy o radcach prawnych — należyta staranność")).toBe("ustawy o radcach prawnych");
+        expect(act("art. 4 ust. 1 ustawy z dnia 26 maja 1982 r. – Prawo o adwokaturze")).toBe("Prawo o adwokaturze");
+      }
+    );
+
+    it(
+      "a provision's own verification mark for a past day does not date the other provisions",
+      () => {
+        const plan = planAutomaticLegalVerification(
+          "Pełnomocnictwo: art. 126 § 3 KPC.\nWylanie: art. 433 KC ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2025/1071/text.pdf, 2026-12-22, STAN NA 2026-03-14].\nTryb: art. 194 KPC ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2024/1568/text.html, 2026-12-22, STAN NA 2026-03-14] (art. 505^4 § 1 KPC).",
+          new VerificationLedger()
+        );
+        const input = (claim: string) => plan.calls.find((call) => (call.input as { claim: string }).claim === claim)?.input;
+        expect(input("art. 126 § 3 KPC")).toBeDefined();
+        expect(input("art. 126 § 3 KPC")).not.toHaveProperty("asOf");
+        expect(input("art. 433 KC")).toMatchObject({ asOf: "2026-03-14" });
+        // Procedure: in force on the day of the act, whatever a mark on the line says.
+        expect(input("art. 194 KPC")).not.toHaveProperty("asOf");
+        expect(input("art. 505^4 § 1 KPC")).toBeDefined();
+        expect(input("art. 505^4 § 1 KPC")).not.toHaveProperty("asOf");
+        const wording = planAutomaticLegalVerification(
+          "Tryb: art. 505^1 § 3 KPC.\nCiężar: art. 6 KC [ŹRÓDŁO BRZMIENIA: https://api.sejm.gov.pl/eli/acts/DU/2025/1071/text.pdf#page=2, 2026-12-22, STAN NA 2026-03-14].",
+          new VerificationLedger()
+        );
+        expect(wording.calls.find((call) => /505/u.test((call.input as { claim: string }).claim))?.input).not.toHaveProperty("asOf");
+      }
+    );
+
+    it(
       "never upgrades an explicit unverified marker to a current-law verification",
       () => {
         const ledger =
@@ -449,5 +482,37 @@ describe("Gate I: the wording quoted next to a provision goes to the check", () 
     );
     expect(lineQuote("art. 415 KC („deliktowa”)")).toBeNull();
     expect(planAutomaticLegalVerification("Podstawą jest art. 5 KC.", new VerificationLedger()).calls[0]?.input).not.toHaveProperty("quote");
+  });
+});
+
+describe("Gate I: the acts of a finished letter (live pleading 2026-12-22)", () => {
+  const inputs = (text: string, ledger = new VerificationLedger()) => planAutomaticLegalVerification(text, ledger).calls.map((call) => call.input);
+
+  it("reads \"ustawy – Kodeks postępowania cywilnego\" as the code, not as a title", () => {
+    expect(inputs("na podstawie art. 98 § 1 ustawy – Kodeks postępowania cywilnego (Dz. U. z 2026 r. poz. 468)")[0]).toMatchObject({ claim: "art. 98 § 1 KPC", act: "KPC" });
+    expect(inputs("na podstawie art. 415 ustawy z dnia 23 kwietnia 1964 r. – Kodeks cywilny")[0]).toMatchObject({ act: "KC" });
+  });
+
+  it("cuts words after an act's name when another line names the act alone", () => {
+    const calls = inputs("Art. 3 ust. 2 ustawy o własności lokali ujęty niezależnie od tytułu.\nZob. art. 3 ust. 2 ustawy o własności lokali.");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ act: "ustawy o własności lokali" });
+  });
+
+  it("checks the same unit of two acts twice and a bare one with the act the text names", () => {
+    const calls = inputs("Art. 3 ust. 2 ustawy o własności lokali stanowi inaczej.\nArt. 3 ust. 2 ustawy o ochronie praw lokatorów.");
+    expect(calls.map((call) => call.act)).toEqual(["ustawy o własności lokali", "ustawy o ochronie praw lokatorów"]);
+    expect(inputs("Art. 3 ust. 2 ustawy o własności lokali.\nWywód z art. 3 ust. 2 jest zbędny.").map((call) => call.act)).toEqual(["ustawy o własności lokali"]);
+  });
+
+  it("takes procedure as it stands today and marks it so in an answer dated by the event", () => {
+    const text = "Stan prawny na dzień 14 marca 2026 r.\nart. 433 KC\nart. 103 KPC";
+    const calls = inputs(text);
+    expect(calls.find((call) => call.act === "KC")).toHaveProperty("asOf", "2026-03-14");
+    expect(calls.find((call) => call.act === "KPC")).not.toHaveProperty("asOf");
+    const ledger = new VerificationLedger();
+    ledger.add({ claim: "art. 103 KPC", kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/468/text.pdf", sourceTier: "R1", fetchedAt: "2026-12-22T10:00:00.000Z", verificationMethod: "file_read", temporalMode: "CURRENT" });
+    expect(applyAutomaticVerificationMarkers(text, ledger).text.split("\n")[2]).toContain("✅");
+    expect(planAutomaticLegalVerification(text, new VerificationLedger(), "2026-03-14").calls.every((call) => call.input.asOf === "2026-03-14")).toBe(true);
   });
 });

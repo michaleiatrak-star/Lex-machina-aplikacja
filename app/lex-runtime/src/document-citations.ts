@@ -179,7 +179,28 @@ function locateQuote(
   }
   const segments = quoteSegments(quote);
   if (segments.length === 0) return undefined;
-  return locateSegments(contextText, segments) ?? locateWithPersonSymbols(contextText, quote);
+  return locateSegments(contextText, segments) ?? locateWithPersonSymbols(contextText, quote) ?? locateAcrossLines(contextText, segments);
+}
+
+// A heading or an address quoted in one line: "Wydział I Cywilny, ul. Ogrodowa 51A" for two lines of the document
+// (live pleading 2026-12-22). The added comma may stand only where the document breaks the line.
+function locateAcrossLines(contextText: string, segments: readonly string[]): { start: number; end: number } | undefined {
+  const wanted = segments.length === 1 ? fold(segments[0]!).text.trim() : "";
+  if (!wanted.includes(", ") || !contextText.includes("\n")) return undefined;
+  const source = prepare(contextText, "folded", fold);
+  const pattern = new RegExp(wanted.split(", ").map((part) => part.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")).join("(, | )"), "gu");
+  for (const match of source.text.matchAll(pattern)) {
+    let at = match.index;
+    const lineBreaks = wanted.split(", ").slice(0, -1).every((part, index) => {
+      at += part.length;
+      const joint = match[index + 1]!;
+      const from = source.map[at]!;
+      at += joint.length;
+      return joint === ", " || contextText.slice(from, source.map[at] ?? contextText.length).includes("\n");
+    });
+    if (lineBreaks) return { start: source.map[match.index]!, end: source.map[match.index + match[0].length - 1]! + 1 };
+  }
+  return undefined;
 }
 
 // A quote with a person's name where the document holds the person's symbol (live case: „uniewinnia
@@ -330,8 +351,31 @@ const STATUTE_RIGHT_AFTER = /^[\s)]*(?:⚠️\s*\[[^\]]*\]\s*)?[,;(–—-]?\s*(
 const ANTICIPATED_ARGUMENT =
   /(?:(?:(?<![\p{L}])atak\p{L}*|(?<![\p{L}])kontrargument\p{L}*|(?<![\p{L}])zarzut\p{L}*\s+(?:możliw\p{L}*|spodziewan\p{L}*))(?:\s+(?:ze\s+strony\s+)?(?:pozwan\p{L}*|powod\p{L}*|powód|stron\p{L}*(?:\s+przeciwn\p{L}*)?|przeciwnik\p{L}*))?|(?<![\p{L}])moż\p{L}+\s+(?:podnieść|twierdzić|zarzucić|argumentować|odpowiedzieć)|(?<![\p{L}])spodziewan\p{L}*|(?<![\p{L}])antycyp\p{L}*|(?<![\p{L}])przewidywan\p{L}*\s+(?:zarzut|argument))/giu;
 
+// A table's column of expected attacks or of the defence's own lines ("| Najmocniejszy atak |", "| Ścieżka |"):
+// its quotation marks hold the answer's own words, not the files' (live pleading 2026-12-22).
+const OWN_WORDS_COLUMN = /(?<![\p{L}])(?:atak\p{L}*|kontratak\p{L}*|kontrargument\p{L}*|ścieżk\p{L}*|lini\p{L}*\s+obrony|odpowied\p{L}*\s+na\s+atak)(?![\p{L}])/iu;
+function inOwnWordsColumn(text: string, quoteStart: number): boolean {
+  const lineStart = text.lastIndexOf("\n", quoteStart - 1) + 1;
+  if (!/^\s*\|/u.test(text.slice(lineStart, lineStart + 5))) return false;
+  const column = text.slice(lineStart, quoteStart).split("|").length - 1;
+  let top = lineStart;
+  while (top > 0) {
+    const previous = text.lastIndexOf("\n", top - 2) + 1;
+    if (!/^\s*\|/u.test(text.slice(previous, previous + 5))) break;
+    top = previous;
+  }
+  const header = text.slice(top, text.indexOf("\n", top)).split("|")[column] ?? "";
+  return top < lineStart && OWN_WORDS_COLUMN.test(header);
+}
+
 function attributedToDocument(text: string, quoteStart: number, quoteEnd = quoteStart): boolean {
-  if (STATUTE_RIGHT_AFTER.test(text.slice(quoteEnd, quoteEnd + 120))) return false;
+  if (STATUTE_RIGHT_AFTER.test(text.slice(quoteEnd, quoteEnd + 120)) || inOwnWordsColumn(text, quoteStart)) return false;
+  // "W piśmie: „jak odnotowano w protokole”": wording proposed for the pleading, not the files' words.
+  if (/(?<![\p{L}])w\s+(?:projekcie\s+)?(?:piśmie|pisma|odpowiedzi na pozew|petitum|uzasadnieniu pisma)\s*:\s*$|(?<![\p{L}])(?:dopisać|dopisuję|wpisać|proponowan\p{L}*\s+(?:brzmienie|zapis|teza|treść))\s*:?\s*$/iu.test(text.slice(Math.max(0, quoteStart - 60), quoteStart))) return false;
+  // A hypothesis or presumption named in quotation marks, and an attack answered right after it
+  // ("ŁA-3 na T1: „wyciek w lokalu pozwanego, więc z jego instalacji”. Riposta: …").
+  if (/(?<![\p{L}])(?:hipotez|domnieman|scenariusz|kontrhipotez)\p{L}*\s*(?:\([^)]*\))?\s*:?\s*$/iu.test(text.slice(Math.max(0, quoteStart - 60), quoteStart))) return false;
+  if (/^[^\n]{0,60}?(?<![\p{L}])(?:Riposta|Kontra|Tarcza|Odpowiedź na atak)\s*:/u.test(text.slice(quoteEnd, quoteEnd + 80))) return false;
   const paragraphStart = Math.max(text.lastIndexOf("\n\n", quoteStart), quoteStart - 300, 0);
   const before = text.slice(paragraphStart, quoteStart);
   const attribution = lastMatchEnd(DOCUMENT_ATTRIBUTION, before);

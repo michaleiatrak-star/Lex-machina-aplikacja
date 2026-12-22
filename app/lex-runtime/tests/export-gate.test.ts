@@ -35,6 +35,19 @@ function verifiedLedger(): VerificationLedger {
 }
 
 describe("ExportGate", () => {
+  it("passes the journal address of the text a verified provision was read from, in a file without markers", () => {
+    const evaluate = (text: string) => {
+      const ledger = new VerificationLedger();
+      ledger.add({
+        claim: "art. 98 § 1 KPC", kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/468/text.pdf",
+        sourceTier: "R1", fetchedAt: "2026-09-15T00:00:00Z", toolCallId: "fetch-1", verificationMethod: "web_fetch"
+      });
+      return new ExportGate().evaluate({ documentContent: text, documentText: text, documentKind: "docx", documentSkill: "pisma-procesowe-v3", ledger, audit: baseAudit(), hybridValidation: "PASS" });
+    };
+    expect(evaluate("Koszty: art. 98 § 1 k.p.c. (Dz. U. z 2026 r. poz. 468).").result).toBe("PASS");
+    expect(evaluate("Koszty: art. 98 § 1 k.p.c. (Dz. U. z 2026 r. poz. 469).").result).toBe("BLOCKED");
+  });
+
   it("passes a verified DOCX export and records its SHA-256 hash", () => {
     const audit = baseAudit();
     // G8 reads the marked text; the file itself carries no marker (STRIP-VER-GATE).

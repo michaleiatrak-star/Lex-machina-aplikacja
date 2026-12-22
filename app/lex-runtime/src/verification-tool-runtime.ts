@@ -3,6 +3,7 @@ import { semanticIds } from "./case-law-semantic.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
+import { saosCovers, saosText, type SaosFetch, type SaosText } from "./courts/saos-text.js";
 import { caseLawForProvision, caseTextExcerpt, caseTextPortion, caseTextSelection, holdCaseLawText } from "./case-law-texts.js";
 import { MAX_EVIDENCE_CHARS } from "./legal-source-verifier.js";
 import { caseLawRepository } from "./case-law-store.js";
@@ -1421,6 +1422,23 @@ export class LegalVerificationToolRuntime {
             this.ledger.add(record);
             return publicCaseToolResult(record, { signature: stored.signature, ...(stored.date ? { date: stored.date } : {}), ...(stored.form ? { form: stored.form } : {}), contentScope: "FULL_TEXT", normalizedFullText: stored.text });
           }
+          // Without that check SAOS still holds the text of SN rulings up to 2016: a reviewer named
+          // III CZP 63/12, got "not confirmed" and the argument never reached the letter.
+          const copy = snVerificationNeeded(result.reason) ? await this.saosCopy(result.normalizedSignature ?? signature) : null;
+          if (copy) {
+            holdCaseLawText(copy.signature, "SAOS", copy.text);
+            const { text, truncated, chars } = caseTextExcerpt(copy.text, []);
+            return JSON.stringify({
+              status: "OUT_OF_SCOPE",
+              error: result.reason,
+              normalizedSignature: copy.signature,
+              saosCopy: { url: copy.url, court: copy.court, date: copy.date, text, truncated, chars },
+              marker: "⚠️ [NIEWERYFIKOWANE]",
+              instruction:
+                "SN_WERYFIKACJA_WYMAGANA: sn.pl requires a person to pass its check, so this is not ✅. The ruling exists and its text was read from SAOS (academic aggregator): judge from it whether it supports or defeats the argument, " +
+                "present the thesis as read in SAOS (give the url) with the marker on the same line, and ask the user to confirm it on sn.pl before filing. Never write that the ruling was not found or could not be read. More text: read_case_law_text."
+            });
+          }
           return JSON.stringify({
             status: result.status,
             error:
@@ -2029,6 +2047,15 @@ export class LegalVerificationToolRuntime {
           : payload
       )
     };
+  }
+
+  // Pobieranie SAOS (testy podstawiają własne).
+  saosFetcher: SaosFetch | null = null;
+
+  private async saosCopy(signature: string): Promise<Extract<SaosText, { status: "FOUND" }> | null> {
+    if (!saosCovers(signature, "SN")) return null;
+    const found = await (this.saosFetcher ? saosText(signature, this.saosFetcher) : saosText(signature));
+    return found.status === "FOUND" ? found : null;
   }
 
   // Pobieranie EUREKA (testy podstawiają własne).
@@ -2849,6 +2876,9 @@ async function runConcurrently<T, R>(items: readonly T[], limit: number, run: (i
   const worker = async () => {
     while (next < items.length) {
       const index = next++;
+      // With every answer from the kept copy nothing waits for the network: let the server's other requests in
+      // between the provisions (they waited 6,7 s, 2026-12-22).
+      await new Promise<void>((resolve) => setImmediate(resolve));
       results[index] = await run(items[index]!);
     }
   };

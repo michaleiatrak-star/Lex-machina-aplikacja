@@ -1,3 +1,4 @@
+import { quoteEvidenceHash } from "./case-law-verifier.js";
 import { courtOfSignature } from "./court-of-signature.js";
 import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
 import { euAct } from "./eu-law-verifier.js";
@@ -89,6 +90,17 @@ function answerAsOf(text: string, ledger: VerificationLedger): string | undefine
   if (!date) return undefined;
   const readThatDay = ledger.all().some((record) => record.status === "VERIFIED" && record.temporalMode !== "HISTORICAL" && !record.asOf && record.fetchedAt?.startsWith(date));
   return readThatDay ? undefined : date;
+}
+
+// The mark of one provision read for a past day ("[VER: …, STAN NA 2026-03-14]") dates that provision, not the
+// answer: taken for the whole text, it had every other provision checked for that day and refused, art. 126 § 3
+// KPC in force among them (live pleading 2026-12-22).
+const VERIFICATION_MARK = /\[(?:VER|ŹRÓDŁO BRZMIENIA):[^\]\n]*\]/gu;
+
+const PROCEDURE_CODE = /(?<![\p{L}])(?:KPC|KPK|KPA|KPW|PPSA)(?![\p{L}])/iu;
+
+function wholeTextAsOf(text: string, ledger: VerificationLedger): string | undefined {
+  return answerAsOf(text.replace(VERIFICATION_MARK, ""), ledger);
 }
 
 function ledgerRecordForScope(
@@ -325,7 +337,12 @@ const STATUS_MARKER = /\s*(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]/gu;
 function namedActIn(text: string): string | null {
   // A table cell or a colon ends the act's name ("ustawy o … | ELI DU/2023/725").
   // Dotted statute abbreviations as their titles ("u.o.p.l." is "ustawy o ochronie praw lokatorów").
-  const own = withStatuteTitles(text.split(/[|:;]/u)[0]!);
+  // So does a bracket or a dash with a remark: "⚠️[art. 3 ust. 2 ustawy o własności lokali — WERYFIKACJA W3]"
+  // (live pleading 2026-12-22); "ustawy z dnia … – Prawo o adwokaturze" goes on after its dash.
+  const own = withStatuteTitles(text.split(/[|:;\]]|\s[–—]\s(?!\p{Lu}\p{Ll})/u)[0]!)
+    // "art. 98 § 1 ustawy – Kodeks postępowania cywilnego" is the code, not a title "ustawy – Kodeks …"
+    // no act index knows (live pleading 2026-12-22: the costs' provision came out unverified).
+    .replace(/^\s*[Uu]staw\p{L}*\s+(?:z\s+dnia\s+\d{1,2}\s+\p{L}+\s+\d{4}\s*r\.?\s*)?[–—-]\s*(?=Kodeks)/u, "");
   const eu = euAct(own);
   if (eu) return eu.celex;
   // An act map's abbreviation right after the article ("art. 8a OchrLok", "art. 48 PrBud"):
@@ -339,7 +356,7 @@ function namedActIn(text: string): string | null {
   // The act named in words right after the article ("art. 8 ust. 1 Prawa o adwokaturze", "art. 11
   // ustawy o zwalczaniu nieuczciwej konkurencji") goes by its title: verify_legal_reference resolves
   // a title in the act index and denies an unknown or ambiguous one (a live case skipped these).
-  const named = NAMED_ACT_LEAD.exec(own)?.[1]?.split(/,|\s(?:i|oraz|lub|albo|w\s+zw\.?|w\s+związku|w\s+brzmieniu|któr\p{L}+|stanowi\p{L}*|nakład\p{L}*|przewiduj\p{L}*|obowiązuj\p{L}*|stanowi\p{L}*|daje|dotycz\p{L}*|wymaga\p{L}*)(?![\p{L}])/u)[0]?.replace(/[\s.:]+$/u, "").trim();
+  const named = NAMED_ACT_LEAD.exec(own)?.[1]?.split(/,|\s(?:i|oraz|lub|albo|w\s+zw\.?|w\s+związku|w\s+brzmieniu|któr\p{L}+|stanowi\p{L}*|nakład\p{L}*|przewiduj\p{L}*|obowiązuj\p{L}*|pozosta\p{L}*|stanowi\p{L}*|daje|dotycz\p{L}*|wymaga\p{L}*)(?![\p{L}])/u)[0]?.replace(/[\s.:]+$/u, "").trim();
   // "ustawy z dnia 26 maja 1982 r. – Prawo o adwokaturze" is the act "Prawo o adwokaturze";
   // "ustawy z dnia 16 kwietnia 1993 r. o zwalczaniu …" is "ustawy o zwalczaniu …".
   const title = named
@@ -469,17 +486,56 @@ function quotedPart(quoted: string): string | null {
   return part && part.length >= 20 ? part : null;
 }
 
+const CARRIED_CASE_QUOTE = /\[CASE-QUOTE:([a-f0-9]{20})\]/giu;
+
+/**
+ * A ruling's quotation proven in an earlier turn: the file made of the stored letter starts with an
+ * empty ledger, and its head said a verified quotation was not confirmed (live pleading 2026-12-22).
+ * It is compared with the ruling again. Only the very quotation the marker was made for: a changed
+ * one gives another hash and stays unconfirmed.
+ */
+function carriedCaseQuotes(text: string, ledger: VerificationLedger): Array<{ signature: string; quote: string }> {
+  const known = new Set(ledger.all().map((record) => record.evidenceHash));
+  const found = new Map<string, { signature: string; quote: string }>();
+  for (const line of text.split(/\r?\n/u)) {
+    const hashes = new Set([...line.matchAll(CARRIED_CASE_QUOTE)].map((match) => match[1]!.toLowerCase()).filter((hash) => !known.has(hash)));
+    if (!hashes.size) continue;
+    const signatures = detectLegalReferences(line).filter((reference) => reference.kind === "case")
+      .map((reference) => reference.claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "").trim());
+    for (const signature of new Set(signatures)) {
+      for (const match of line.matchAll(/„([^„”]+)”/gu)) {
+        const hash = quoteEvidenceHash(signature, match[1]!);
+        if (hashes.has(hash)) found.set(hash, { signature, quote: match[1]!.trim() });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
 export function planAutomaticLegalVerification(
   text: string,
   ledger: VerificationLedger,
-  requestedAsOf?: string
+  requestedAsOf?: string,
+  // The text as written, when `text` has its act names shortened: a quotation is compared word for word.
+  quotedText: string = text
 ): GateIAutoVerificationPlan {
   const references =
     detectLegalReferences(text);
   const readActs = conversationActs(ledger);
+  const actOf = new Map(references.map((reference) => [reference, reference.kind === "journal"
+    ? journalEli(reference.claim) ?? uniqueActAlias(reference)
+    : reference.kind === "statute" ? uniqueActAlias(reference) : null]));
+  // "art. 3 ust. 2" alone is the act the text names with it elsewhere, not another act read in the conversation.
+  for (const reference of references) {
+    if (reference.kind !== "statute" || actOf.get(reference)) continue;
+    const named = references.find((other) => actOf.get(other) && normalizedClaim(other.claim) === normalizedClaim(reference.claim));
+    actOf.set(reference, named ? actOf.get(named)! : uniqueActAlias(reference, readActs));
+  }
+  // "ustawy o własności lokali ujęty niezależnie od tytułu": the act another line names alone.
+  const actNames = [...new Set([...actOf.values()].filter((act): act is string => /^\S+(?:\s+\S+){2,}$/u.test(act ?? "")))].sort((a, b) => a.length - b.length);
   const globalAsOf =
     requestedAsOf ??
-    answerAsOf(text, ledger);
+    wholeTextAsOf(text, ledger);
   const calls:
     NormalizedToolCall[] = [];
   const skipped:
@@ -489,21 +545,28 @@ export function planAutomaticLegalVerification(
     new Set<string>();
 
   for (const reference of references) {
+    const written = actOf.get(reference) ?? null;
+    const alias = written && (actNames.find((name) => written.startsWith(`${name} `)) ?? written);
+    // The same unit of two acts ("art. 3 ust. 2" of two statutes) is two provisions.
     const key =
-      normalizedClaim(
+      `${normalizedClaim(
         reference.claim
-      );
+      )}|${alias ?? ""}`;
     if (seen.has(key)) {
       continue;
     }
     seen.add(key);
 
+    // Procedure applies as it stands on the day of the act, not of the event: the mark of a neighbour on the same
+    // line ("art. 75–85 … (art. 505⁴ § 1 k.p.c.)") or its own old one sets it no past day. Checked for the event's
+    // day, a verified provision came out unverified at the head of the finished letter (live pleading 2026-12-22).
+    const procedural = PROCEDURE_CODE.test(`${reference.claim} ${alias ?? ""}`);
     const referenceAsOf =
       answerAsOf(
-        reference.lineText,
+        procedural ? reference.lineText.replace(VERIFICATION_MARK, "") : reference.lineText,
         ledger
       ) ??
-      globalAsOf;
+      (procedural ? requestedAsOf : globalAsOf);
 
     if (
       reference.lineText.includes(
@@ -544,13 +607,6 @@ export function planAutomaticLegalVerification(
     ) {
       // A Dz.U. reference is its own address: "Dz.U. 2023 poz. 725" is ELI DU/2023/725. Before,
       // the act came from the line, and a title "... i o zmianie Kodeksu cywilnego" sent it to KC.
-      const alias =
-        reference.kind === "journal"
-          ? journalEli(reference.claim) ?? uniqueActAlias(reference)
-          : uniqueActAlias(
-              reference,
-              readActs
-            );
       if (!alias) {
         skipped.push({
           claim:
@@ -657,6 +713,14 @@ export function planAutomaticLegalVerification(
     });
   }
 
+  for (const quote of carriedCaseQuotes(quotedText, ledger)) {
+    calls.push({
+      id: `gate-i-auto-${calls.length + 1}`,
+      name: "verify_case_quote",
+      input: { caseClaim: quote.signature, signature: quote.signature, quote: quote.quote, courtFamily: "SN" }
+    });
+  }
+
   return {
     calls,
     skipped
@@ -707,7 +771,7 @@ export function applyAutomaticVerificationMarkers(
     detectLegalReferences(text);
   const globalAsOf =
     requestedAsOf ??
-    answerAsOf(text, ledger);
+    wholeTextAsOf(text, ledger);
   if (
     references.length === 0
   ) {
@@ -737,12 +801,15 @@ export function applyAutomaticVerificationMarkers(
         ledger
       ) ??
       globalAsOf;
+    // Procedure was verified as it stands today (planAutomaticLegalVerification), not for the event's day.
     const record =
       ledgerRecordForScope(
         ledger,
         reference.claim,
         referenceAsOf
-      ) ?? caseSignatureRecord(ledger, reference);
+      ) ??
+      (PROCEDURE_CODE.test(reference.claim) && !requestedAsOf ? ledgerRecordForScope(ledger, reference.claim, undefined) : undefined) ??
+      caseSignatureRecord(ledger, reference);
     if (!record) {
       continue;
     }

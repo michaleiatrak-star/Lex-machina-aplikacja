@@ -43,6 +43,10 @@ syn córka żona mąż ojciec matka brat siostra
 """.split()
 
 
+# Forms of "powód" the reason, never the plaintiff ("z powodu BRAK-DOK" read BRAK-DOK as a plaintiff's surname).
+NOT_ROLES = {"powodu", "powody"}
+
+
 def is_given_name(analyzer: morfeusz2.Morfeusz, word: str) -> bool:
     return any("imię" in item[2][3] for item in analyzer.analyse(word.capitalize()))
 
@@ -62,7 +66,7 @@ def main() -> None:
     analyzer = morfeusz2.Morfeusz(generate=False)
     data = {
         "institutions": forms(generator, analyzer, INSTITUTIONS),
-        "partyRoles": forms(generator, analyzer, PARTY_ROLES),
+        "partyRoles": [form for form in forms(generator, analyzer, PARTY_ROLES) if form not in NOT_ROLES],
         "personOnlyTriggers": forms(generator, analyzer, PERSON_ONLY_TRIGGERS) + ["adw", "mec", "dr", "prof", "mgr", "inż"],
     }
     target = Path(__file__).with_name("generic_words.json")

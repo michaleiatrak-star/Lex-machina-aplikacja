@@ -27,3 +27,18 @@ describe("faithful quotes of a hearing record", () => {
     expect(result.text).toContain(QUOTE_MISMATCH_MARKER);
   });
 });
+
+describe("lines of a heading quoted in one line", () => {
+  const claim = {
+    documentId: "doc_pozew",
+    displayName: "pozew.docx",
+    chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text: "Sąd Rejonowy w Warszawie\nWydział I Cywilny\nul. Ogrodowa 51A, 00-873 Warszawa\nPozwany nie zapłacił mimo wezwania." }]
+  };
+  const marked = (quote: string) => processDocumentCitationMarkers(`Pozew kieruje sprawę do „${quote}” [[LEXDOC:doc_pozew:0]].`, [claim as never]).text;
+
+  it("a comma for the document's line break keeps the quote; a comma or a word added elsewhere does not", () => {
+    expect(marked("Wydział I Cywilny, ul. Ogrodowa 51A, 00-873 Warszawa")).not.toContain(QUOTE_MISMATCH_MARKER);
+    expect(marked("Pozwany nie zapłacił, mimo wezwania")).toContain(QUOTE_MISMATCH_MARKER);
+    expect(marked("Wydział II Cywilny, ul. Ogrodowa 51A")).toContain(QUOTE_MISMATCH_MARKER);
+  });
+});

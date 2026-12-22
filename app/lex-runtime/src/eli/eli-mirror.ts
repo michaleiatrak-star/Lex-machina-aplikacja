@@ -38,7 +38,8 @@ async function rejected(response: Response, url: string): Promise<boolean> {
 // Pierwsza próba danych JSON ma własny limit: zawieszone api.sejm (runner CI 2026-12-08) zużywało
 // limit wywołującego i zapasowego hosta nie dało się już zapytać. Pliki (PDF, HTML) bez limitu:
 // duży PDF czyta się dłużej, a api.sejm podaje pliki także tam, gdzie JSON odrzuca.
-const FIRST_ATTEMPT_MS = 8_000;
+// Zwykła odpowiedź przychodzi w 0,3–1 s; po 4 s pyta się eli.gov.pl (8 s wstrzymywało całe pismo, 2026-12-22).
+const FIRST_ATTEMPT_MS = 4_000;
 const FILE = /\/text\.(html|pdf)$|\/text\/[A-Z]\//u;
 
 export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now, firstAttemptMs = FIRST_ATTEMPT_MS): FetchLike {

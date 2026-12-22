@@ -332,7 +332,9 @@ export function letterMarkupAst(
           break;
         }
         case "DOTYCZY":
-          if (rest) blocks.push({ type: "paragraph", role: "subject", content: [{ type: "text", text: "Dotyczy: ", bold: true }, ...inl(rest)] });
+          // The case number needs no "Dotyczy:" before it (live pleading 2026-12-22).
+          if (/^sygn\.\s*akt/iu.test(rest)) blocks.push({ type: "paragraph", role: "subject", content: markupInlines(rest, true) });
+          else if (rest) blocks.push({ type: "paragraph", role: "subject", content: [{ type: "text", text: "Dotyczy: ", bold: true }, ...inl(rest)] });
           break;
         case "TYTUL":
           if (!rest) throw new LetterMarkupError("LETTER_MARKUP_TITLE_EMPTY");
@@ -522,7 +524,7 @@ export const LETTER_MARKUP_CONTRACT = [
   "@SEKCJA: <I. Section title> — for a letter with sections (numbered with Roman numerals).",
   "@PODSEKCJA: <1. Subsection title> — a subsection under the current section (long pleadings, contracts).",
   "@SPIS_TRESCI — optional, on its own line after the title: a table of contents of the sections (only for a long opinion, contract or pleading with many sections).",
-  "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\"); *text* is italic (a quoted phrase, a Latin term, the title of a publication).",
+  "Body: one paragraph per line; list items start with \"1.\" (numbered) or \"- \" (bullets); **label:** marks a bold label at the start of a paragraph or item (e.g. \"**Żądanie główne:** …\"); in the reasons of a letter with two or more arguments each argument starts with its number and a thesis of 2-8 words, bold together (\"**1. Brak wezwania.** …\"), and nothing is bold inside sentences; copy the bold of a finished draft as it stands; *text* is italic (a quoted phrase, a Latin term, the title of a publication).",
   "A quotation of a ruling or a provision on its own line starts with \"> \" (laid out indented); no other Markdown (no #, no ---).",
   "A footnote (a source, a side remark in an opinion; rarely in a pleading): \"[^1]\" right after the word it belongs to, and \"[^1]: its text\" on a line of its own at the end of the body; numbered from 1 in order.",
   "Proposed edits (only when the user asks for changes to a contract or draft, a redline, or comments): {++added words++}, {--deleted words--}, {~~old words~>new words~~}, and a margin comment {==the words it is about==}{>>comment<<}; each within one paragraph. Word shows them as tracked changes the reader accepts or rejects.",
@@ -549,6 +551,10 @@ const PARTY_LABEL = /^(?:\*\*)?([\p{Lu}][\p{L} ()-]{2,60}):(?:\*\*)?\s*(.*)$/u;
 const CASE_LINE = /^(?:\*\*)?(?:sygn\.\s*akt|dotyczy|dot\.|znak sprawy|nr sprawy)\b/iu;
 const CAPITAL_TITLE = /^(?:\*\*)?[\p{Lu}\d][\p{Lu}\d ,.„”"()§–-]{5,}(?:\*\*)?$/u;
 const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
+// A section title the draft writes as a plain line ("IV. Odpowiedzialność … jest wyłączona", "UZASADNIENIE"): left
+// a paragraph, only the short titles came out bold and one stood alone at a page's end (live pleading 2026-12-22).
+// A demand ("I. oddalenie powództwa;") starts in lower case or ends with a mark.
+export const PLAIN_SECTION = /^(?:[IVXL]+\.\s+[\p{Lu}„].{0,138}[^\s.;,:]|UZASADNIENIE)$/u;
 const SIGNATURE_DOTS = /^[.…_\s]{6,}$/u;
 
 /**
@@ -588,6 +594,8 @@ export function draftToLetterMarkup(draft: string): string | null {
   for (const block of blocks) {
     const first = block[0]!;
     if (PLACE_DATE.test(first) && block.length === 1) out.push(`@MIEJSCE_DATA: ${first}`);
+    // The value in dispute stays one line.
+    else if (block.length === 1 && /^warto[śs][ćc]\s+przedmiotu/iu.test(first)) out.push("@STRONA:", first);
     else if (CASE_LINE.test(first) && block.length === 1) out.push(`@DOTYCZY: ${first.replace(/^dotyczy:?\s*/iu, "")}`);
     else if (ADDRESSEE.test(first)) out.push("@ADRESAT:", ...block);
     else if (PARTY_LABEL.test(first) && !/\d{2}-\d{3}/u.test(first)) {
@@ -629,12 +637,15 @@ export function draftToLetterMarkup(draft: string): string | null {
     else break;
   }
   if (signatureStart < bodyEnd && signatureStart > index && lines[signatureStart - 1]!.trim()) signatureStart = bodyEnd;
-  for (const line of lines.slice(index, signatureStart)) {
+  for (let at = index; at < signatureStart; at += 1) {
+    const line = lines[at]!;
     const text = line.trim();
+    const alone = !lines[at - 1]?.trim() && !lines[at + 1]?.trim();
     if (/^##\s+\S/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
     else if (/^#{3,6}\s+\S/u.test(text)) out.push(`@PODSEKCJA: ${plain(text)}`);
     else if (/^#\s+\S/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
     else if (SECTION_LINE.test(text) && /^\*\*.*\*\*$/u.test(text)) out.push(`@SEKCJA: ${plain(text)}`);
+    else if (alone && PLAIN_SECTION.test(text)) out.push(`@SEKCJA: ${text}`);
     else if (/^(?:-{3,}|\*{3,}|_{3,})$/u.test(text)) out.push("");
     // "* item" is a bullet in Markdown and in the markup alike; a body line as written.
     else out.push(line.replace(/^(\s*)\*\s+(?=\S)/u, "$1- "));

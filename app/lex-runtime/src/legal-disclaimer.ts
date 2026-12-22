@@ -30,12 +30,31 @@ export function endsWithDisclaimer(answer: string): boolean {
 
 const OPENING = /^\s*(?:-{3,}\s*\n\s*)?(?:⚖️|⚠️\s*\*\*Przed podpisaniem|\*\*(?:Zastrzeżenie|Ważna informacja)|Zastrzeżenie\s*:)/u;
 
+// The pleading variant's note written alone, in the model's own words: it stood twice under the answer, and its
+// "art. 4 Prawa o adwokaturze" set off the checks of a step that cites no provision (live pleading 2026-12-22).
+const PLEADING_NOTE = /^\s*(?:-{3,}\s*\n\s*)?⚠️\s*(?:\*\*)?Przed podpisaniem(?=[\s\S]*Odpowiedzialność zawodowa)/u;
+
+/** The answer without its disclaimer and without the pleading note, wherever they stand. */
+export function splitTrailingDisclaimer(answer: string): { body: string; disclaimer: string | null } {
+  const paragraphs = answer.trimEnd().split(/(\n\s*\n)/u);
+  const note = paragraphs.findIndex((paragraph) => PLEADING_NOTE.test(paragraph) && !CLOSING.test(paragraph) && paragraph.length < 1_500);
+  if (note < 0) return splitDisclaimer(answer);
+  const rest = splitDisclaimer([...paragraphs.slice(0, note), ...paragraphs.slice(note + 2)].join(""));
+  return { body: rest.body.replace(/(?:\n\s*-{3,}\s*)+$/u, "").trimEnd(), disclaimer: [rest.disclaimer, paragraphs[note]!.trim()].filter(Boolean).join("\n\n") };
+}
+
+/** A section the application adds to the model's answer, before the closing disclaimer (after it, it was cut off with it). */
+export function withSectionBeforeDisclaimer(answer: string, section: string): string {
+  const { body, disclaimer } = splitTrailingDisclaimer(answer);
+  return [body.trimEnd(), section, ...(disclaimer ? [`---\n${disclaimer}`] : [])].join("\n\n");
+}
+
 /**
  * The model's closing disclaimer, cut off: it is the fixed text of
  * shared/DISCLAIMER.md (acts verified there in ELI), so the gates check the
  * analysis without it and the application appends the canonical text.
  */
-export function splitTrailingDisclaimer(answer: string): { body: string; disclaimer: string | null } {
+function splitDisclaimer(answer: string): { body: string; disclaimer: string | null } {
   const text = answer.trimEnd();
   const starts = [0, ...[...text.matchAll(/\n\s*\n/gu)].map((match) => match.index! + match[0].length)];
   // The earliest of the last few paragraphs that opens the disclaimer.

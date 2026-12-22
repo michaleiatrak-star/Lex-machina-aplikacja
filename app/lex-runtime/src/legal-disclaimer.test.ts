@@ -66,4 +66,14 @@ describe("disclaimer dokładany programistycznie (KROK 7)", () => {
     expect(split.disclaimer).toMatch(/nie stanowi porady prawnej/);
     expect(splitTrailingDisclaimer(body).disclaimer).toBeNull();
   });
+
+  it("odcina samą notę „Przed podpisaniem” napisaną słowami modelu, także z disclaimerem", () => {
+    const body = "# CP-FSL-D\n\nTabela tez.\n\n```\nCHECKPOINT\n```";
+    const note = "⚠️ **Przed podpisaniem i złożeniem do sądu lub organu:** projekt wymaga lektury. Odpowiedzialność zawodowa spoczywa na pełnomocniku (art. 4 Prawa o adwokaturze / art. 6 ustawy o radcach prawnych).";
+    expect(splitTrailingDisclaimer(`${body}\n\n---\n\n---\n${note}`)).toEqual({ body, disclaimer: `---\n${note}` });
+    const both = splitTrailingDisclaimer(`${body}\n\n---\n⚖️ **Zastrzeżenie:** nie stanowi porady prawnej.\n\n---\n${note}`);
+    expect(both.body).toBe(body);
+    expect(both.disclaimer).toContain("Zastrzeżenie");
+    expect(splitTrailingDisclaimer("⚠️ Przed podpisaniem umowy sprawdź § 5.").disclaimer).toBeNull();
+  });
 });

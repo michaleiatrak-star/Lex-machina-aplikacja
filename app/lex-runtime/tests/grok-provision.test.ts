@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AccountSessionManager,
   classifyAccountCliFailureDetail,
+  codedGrokFailure,
   countNpmFetches,
   npmCliScript,
   npmFailureDetail,
@@ -37,6 +38,11 @@ afterEach(() => {
   for (const dir of roots.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
+it("limit konta Antigravity to limit, nie błąd klienta", () => {
+  expect(classifyAccountCliFailureDetail("Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 167h46m26s.")).toBe("ACCOUNT_SESSION_CAPACITY");
+  expect(classifyAccountCliFailureDetail("You have exhausted your model quota")).toBe("ACCOUNT_SESSION_CAPACITY");
+});
+
 describe("Grok Build: klient pobierany na żądanie", () => {
   it("bez klienta: status podaje, że Lex Machina pobierze klienta", async () => {
     process.env.LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT = tempDir();
@@ -67,6 +73,21 @@ describe("Grok Build: klient pobierany na żądanie", () => {
       expect(fs.readFileSync(marker, "utf8")).toContain("agent");
     }
   );
+
+  it.skipIf(process.platform === "win32")("Linux bez bubblewrap: status podaje przyczynę, nie samo „niezalogowany”", async () => {
+    const root = tempDir();
+    process.env.LEX_OPTIONAL_ACCOUNT_CLIENTS_ROOT = root;
+    process.env.PATH = `${tempDir()}${path.delimiter}${path.dirname(process.execPath)}`;
+    const packageDir = path.join(root, "xai", "node_modules", "@xai-official", "grok");
+    fs.mkdirSync(packageDir, { recursive: true });
+    fs.writeFileSync(path.join(packageDir, "package.json"), JSON.stringify({ version: "1.0.116" }));
+    const bin = path.join(root, "xai", "node_modules", ".bin", "grok");
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, "#!/bin/sh\necho 'bwrap exec failed: No such file or directory. Install bubblewrap' >&2\nexit 1\n");
+    fs.chmodSync(bin, 0o755);
+    expect(await new AccountSessionManager().status("xai")).toMatchObject({ installed: true, authenticated: false, problem: "SANDBOX_MISSING" });
+    expect(codedGrokFailure(new Error("ACCOUNT_SESSION_CLI_FAILED:xai:1:bwrap exec failed. Install bubblewrap")).message).toBe("ACCOUNT_SESSION_SANDBOX_MISSING:xai");
+  });
 
   it("liczy pobrane pakiety z logu npm --loglevel=http", () => {
     expect(

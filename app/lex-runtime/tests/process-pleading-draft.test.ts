@@ -188,3 +188,10 @@ describe("evidence inventory of the whole case file (matrix step)", () => {
     expect(main?.body).toContain("D3 [B; dokument prywatny; dok. doc-wezwanie, s. 1]");
   });
 });
+
+describe("the arguments of a pleading open with a bold thesis", () => {
+  it("asks for it at the steps that write the text, not at the others", () => {
+    expect(draftPrompt({ checkpoint: "CP-PEER", draft: null })).toContain("**1. Brak wskazania naruszenia.**");
+    expect(draftPrompt({ checkpoint: "CP-1a", draft: null })).not.toContain("Wyróżnienia:");
+  });
+});

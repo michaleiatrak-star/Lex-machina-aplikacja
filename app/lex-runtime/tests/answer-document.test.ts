@@ -67,6 +67,14 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(markup.indexOf("Kraków, dnia")).toBeLessThan(markup.indexOf("WEZWANIE DO ZAPŁATY"));
   });
 
+  it("a long section title written as a plain line is a section, a numbered demand is not", () => {
+    const markup = answerLetterMarkup(
+      "Kraków, dnia 21 października 2026 r.\n\nPowód: Teodor Wiśniowiecki\n\nODPOWIEDŹ NA POZEW\n\nWnoszę o:\n\nI. oddalenie powództwa w całości;\n\nIV. Odpowiedzialność za wylanie z pomieszczenia jest wyłączona w tej sprawie\n\nSzkoda nastąpiła z winy osoby trzeciej."
+    )!;
+    expect(markup).toContain("@SEKCJA: IV. Odpowiedzialność za wylanie");
+    expect(markup).not.toContain("@SEKCJA: I. oddalenie");
+  });
+
   it("finds no letter in an answer without a title in capitals", () => {
     expect(answerLetterMarkup("Kara umowna może zabezpieczać wyłącznie zobowiązanie niepieniężne.\n\nCzy mam przygotować pismo?")).toBeNull();
   });

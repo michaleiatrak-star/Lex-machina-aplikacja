@@ -201,6 +201,17 @@ export type FirmSpan = PiiSpan & { legalForm?: string; canonical?: string };
 // not made of generic words alone ("Global Group").
 const FRAGMENT_CONNECTOR = /^(?:i|oraz|&|and|und|et|w|z|na|do|-)$/iu;
 const FRAGMENT_GENERIC = /^(?:global|group|grupa|polska|poland|international|invest|service|serwis|holding|consulting|trade|centrum|sp\.|spółka)$/iu;
+// The kind of a legal person, also inflected: "Spółdzielnia Mieszkaniowa" of "Spółdzielnia Mieszkaniowa
+// Lokatorsko-Własnościowa „Zorza”" is every cooperative, not this one (live pleading 2026-12-22: masked in
+// the letter, it came back uninflected, "zobowiązanie Spółdzielnia Mieszkaniowa „Lipowa”").
+const LEGAL_PERSON_KIND = /^(?:spółdzieln|wspólno[tc]|stowarzyszeni|fundacj|przedsiębiorstw|mieszkaniow|lokatorsk|własnościow)[\p{L}-]*$/iu;
+const genericWord = (word: string) => FRAGMENT_GENERIC.test(word) || FRAGMENT_CONNECTOR.test(word) || LEGAL_PERSON_KIND.test(word);
+
+/** "Spółdzielnia Mieszkaniowa": words of a kind only, nobody's name. */
+export function isKindOfFirm(name: string): boolean {
+  const words = name.trim().split(/\s+/u);
+  return words.some((word) => LEGAL_PERSON_KIND.test(word)) && words.every(genericWord);
+}
 
 /**
  * Parts of a firm's name of two or more words, as OCR or a later mention cuts it: "Park
@@ -216,7 +227,7 @@ export function firmFragments(name: string): string[] {
     for (let start = 0; start + size <= words.length; start += 1) {
       const part = words.slice(start, start + size);
       if (FRAGMENT_CONNECTOR.test(part[0]!) || FRAGMENT_CONNECTOR.test(part[part.length - 1]!)) continue;
-      if (part.every((word) => FRAGMENT_GENERIC.test(word) || FRAGMENT_CONNECTOR.test(word))) continue;
+      if (part.every(genericWord)) continue;
       if (!part.every((word) => /^[\p{Lu}\p{N}]/u.test(word) || FRAGMENT_CONNECTOR.test(word))) continue;
       parts.push(part.join(" "));
     }

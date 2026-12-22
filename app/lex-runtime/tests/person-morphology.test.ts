@@ -85,7 +85,7 @@ describe("person entities in the privacy vault", () => {
     const vault = new PseudonymizationVault();
     const result = await new LocalPolishPseudonymizer(vault, personRecognizer)
       .pseudonymize("Pozew Jana Kowalskiego. Jan Kowalski podpisał.");
-    expect(result.text).toBe("Pozew [PII:PERSON:0002]. [PII:PERSON:0001] podpisał.");
+    expect(result.text).toBe("Pozew [PII:PERSON:0001]. [PII:PERSON:0002] podpisał.");
   });
 
   it("restores the case the model asked for and fails closed on the rest", () => {

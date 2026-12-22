@@ -175,7 +175,20 @@ function lineTokens(lineText: string): Token[] {
 }
 
 /** Powołania artykułów w wierszu, z rozwiniętym wyliczeniem: "art. 233 i 234 KK" -> oba. */
+// The gate asks for the same line once per reference on it: a line is read once.
+const LINE_CLAIMS = new Map<string, readonly string[]>();
+
 export function statuteClaimsInLine(lineText: string): string[] {
+  let claims = LINE_CLAIMS.get(lineText);
+  if (!claims) {
+    claims = claimsOfLine(lineText);
+    if (LINE_CLAIMS.size >= 2_000) LINE_CLAIMS.clear();
+    LINE_CLAIMS.set(lineText, claims);
+  }
+  return [...claims];
+}
+
+function claimsOfLine(lineText: string): string[] {
   return [
     ...new Set(
       lineTokens(lineText).flatMap((token) =>

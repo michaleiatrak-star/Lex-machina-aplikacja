@@ -298,6 +298,13 @@ function sourceHierarchy(
   };
 }
 
+// "Dz.U. 2026 poz. 1608", an act changing another one: its place in the journal has no consolidated text that
+// could go stale, so the source sets no freshness; taken for a missing check it blocked the finished letter's file
+// (live pleading 2026-12-22).
+function amendingActEntry(record: VerificationRecord): boolean {
+  return record.temporalFreshnessStatus === undefined && /^o\s+zmianie(?!\p{L})/iu.test(record.actDescriptor?.title?.trim() ?? "");
+}
+
 function temporalFreshness(
   records:
     readonly VerificationRecord[],
@@ -311,8 +318,9 @@ function temporalFreshness(
         (
           record.kind ===
             "statute" ||
-          record.kind ===
-            "journal"
+          (record.kind ===
+            "journal" &&
+            !amendingActEntry(record))
         )
     );
   const invalid =

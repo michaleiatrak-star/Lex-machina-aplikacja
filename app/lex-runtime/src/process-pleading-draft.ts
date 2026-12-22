@@ -170,8 +170,16 @@ export type PleadingStepText =
 // A heading line of a pleading: "I. ŻĄDANIA", "## II. Uzasadnienie", "**III. Dowody**", "§ 4.".
 const HEADING = /^\s*(?:(#{1,4})\s+|@(?:POD)?SEKCJA:\s*|\*\*)?((?:[IVXL]+\.|§\s*\d+|\d{1,2}\.)(?:\s|$)[^\n]*?)\**\s*$/u;
 
+// The application's own marks at a heading are no part of its text.
+const HEADING_MARKS = /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|\[\[LEXDOCREF:[^\]]*\]\])/gu;
+
+/** A heading without a number ("ODPOWIEDŹ NA POZEW") as it is compared. */
+function plainHeading(line: string): string {
+  return line.replace(HEADING_MARKS, "").replace(/^\s*(?:#{1,4}\s+|@\p{L}+:\s*)/u, "").replace(/\*+/gu, "").replace(/\s+/gu, " ").trim();
+}
+
 function headingKey(line: string): string | null {
-  const match = HEADING.exec(line);
+  const match = HEADING.exec(line.replace(HEADING_MARKS, ""));
   if (!match) return null;
   return match[2]!.replace(/\*+/gu, "").replace(/\s+/gu, " ").trim().toLocaleLowerCase("pl");
 }
@@ -189,18 +197,34 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
   let lines = text.split("\n");
   const problems: string[] = [];
   for (const change of changes) {
-    const key = headingKey(change.heading) ?? change.heading.replace(/\s+/gu, " ").trim().toLocaleLowerCase("pl");
-    const start = lines.findIndex((line) => headingKey(line) === key);
+    const numbered = headingKey(change.heading);
+    const key = numbered ?? plainHeading(change.heading).toLocaleLowerCase("pl");
+    const isIt = (line: string) => (numbered ? headingKey(line) : plainHeading(line).toLocaleLowerCase("pl")) === key;
+    const start = lines.findIndex(isIt);
     if (start < 0) {
       problems.push(`brak sekcji „${change.heading.trim()}” w projekcie`);
       continue;
     }
     const kind = headingClass(lines[start]!);
     let end = start + 1;
-    while (end < lines.length && headingClass(lines[end]!) !== kind) end += 1;
+    // The part under the title (the demands) runs to the first numbered part or the next title in capitals. Before, a
+    // change to it was "no such section" and every change of the step was lost (live pleading 2026-12-22).
+    const ends = numbered
+      ? (line: string) => headingClass(line) === kind
+      : (line: string) => /\|(?:roman|par)$/u.test(headingClass(line) ?? "") || /^(?=.*\p{Lu}{3})[\p{Lu}\s.,–-]{5,}$/u.test(plainHeading(line));
+    while (end < lines.length && !ends(lines[end]!)) end += 1;
     const body = change.body.replace(/\r\n?/gu, "\n").trim();
     // The new body repeats its heading or not: the stored heading stays either way.
-    const replacement = body && headingKey(body.split("\n")[0]!) === key ? body.split("\n") : [lines[start]!, ...(body ? body.split("\n") : [])];
+    // A first line that is a heading of the same kind renames the section ("V. Z ostrożności" -> "VI. Z ostrożności").
+    const [first = "", ...rest] = body.split("\n");
+    const numbering = (line: string) => headingClass(line)?.split("|")[1];
+    const renamed =
+      numbered !== null && !isIt(first) && numbering(first) !== undefined && numbering(first) === numbering(lines[start]!) &&
+      (numbering(first) !== "arabic" || /\d+/u.exec(first)?.[0] === /\d+/u.exec(lines[start]!)?.[0]);
+    const mark = /^\s*#{1,4}\s+/u.exec(lines[start]!)?.[0] ?? "";
+    const replacement = renamed
+      ? [mark && !/^\s*#/u.test(first) ? `${mark}${first}` : first, ...rest]
+      : [lines[start]!, ...(body ? (isIt(first) ? rest : [first, ...rest]) : [])];
     lines = [...lines.slice(0, start), ...(body ? replacement : []), ...(body && end < lines.length ? [""] : []), ...lines.slice(end)];
   }
   return { text: lines.join("\n").replace(/\n{3,}/gu, "\n\n").trim(), problems };
@@ -225,7 +249,12 @@ export function pleadingStepText(answer: string, previous: string | null): Plead
     if (continues >= 0) return { kind: "PARTIAL", text: body.slice(0, continues).trim() };
     return { kind: "PROBLEM", problem: "tekst pisma ucięty (brak linii końca bloku): nowa wersja nie została zapisana" };
   }
-  const changes = [...answer.matchAll(/^=== ZMIANA SEKCJI:\s*(.+?)\s*===\s*\n([\s\S]*?)(?:^=== KONIEC ZMIANY ===|(?![\s\S]))/gmu)];
+  // The application adds its verification mark at the end of a line, also of this one ("=== ZMIANA SEKCJI: IV. Art. 433
+  // k.c. … === ✅ [VER: …]"): the change to that section was then dropped without a word (live pleading 2026-12-22).
+  const changes = [...answer.matchAll(/^=== ZMIANA SEKCJI:[ \t]*(.+?)[ \t]*===[^\n]*\n([\s\S]*?)(?:^=== KONIEC ZMIANY ===|(?![\s\S]))/gmu)];
+  if ((answer.match(/^\W*ZMIANA SEKCJI:/gmu)?.length ?? 0) > changes.length) {
+    return { kind: "PROBLEM", problem: "nieczytelna linia zmiany sekcji: nowa wersja nie została zapisana" };
+  }
   if (changes.length) {
     if (!previous) return { kind: "PROBLEM", problem: "zmiany sekcji bez zapisanego projektu" };
     const cut = changes.some((match) => !match[0].includes(SECTION_CHANGE_END));
@@ -260,6 +289,11 @@ export function writesPleading(checkpoint: ProcessPleadingCheckpoint): boolean {
   return ["CP-ATAK", "CP-PODMIOT", "CP-QUALITY", "CP-AUDYT", "CP-PEER"].includes(checkpoint);
 }
 
+// The marks reach the .docx as they stand (emphasisRuns); without the rule a finished letter had bold headings
+// only and its arguments could not be told apart (live pleading 2026-12-22).
+const POINT_THESES =
+  "Wyróżnienia: w uzasadnieniu każdy punkt rozdziału zaczyna się numerem i krótką tezą (2–8 słów) pogrubionymi razem, a po nich idzie zwykły tekst w tym samym akapicie: `**1. Brak wskazania naruszenia.** Wezwanie powołuje się na…`. Numeracja od 1 w każdym rozdziale; akapit rozwijający ten sam punkt bez numeru; etykieta `**Podsumowanie.**` też pogrubiona. Wewnątrz zdań, w petitum i na liście dowodów bez pogrubień. W zapisanym projekcie bez takich tez dodaj je w sekcjach, które zmieniasz; sama teza nie wnosi nowych faktów.";
+
 // Instructions for the model on a checkpoint: where the pleading goes, which version
 // it works on, and the user's remarks when the step was sent back.
 export function draftPrompt(args: {
@@ -281,7 +315,8 @@ export function draftPrompt(args: {
         : [
             `Pełny, aktualny tekst pisma (po zmianach tego kroku) umieść w odpowiedzi między liniami \`${PLEADING_START}\` i \`${PLEADING_END}\`, każda w osobnej linii. Raporty, rejestry i uwagi dla prawnika — poza tym blokiem. Aplikacja zapisuje ten blok jako kolejną wersję projektu w sprawie; z niego powstaje plik .docx.`,
             `Pismo dłuższe niż ok. 10 stron: zakończ blok na całej sekcji linią \`${PLEADING_CONTINUES}\` zamiast \`${PLEADING_END}\`; aplikacja poprosi o dalszy ciąg w tym samym kroku i złoży całość.`
-          ].join("\n")
+          ].join("\n"),
+      POINT_THESES
     );
   }
   if (args.draft) {

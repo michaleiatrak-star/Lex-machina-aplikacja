@@ -106,7 +106,8 @@ export function newAuthorMarker(): string {
 /** The draft as a reviewer may see it: the pleading only, never the author's working part. */
 export function reviewableDraft(raw: string): { text: string; cutWorkingPart: boolean } {
   const match = WORKING_PART.exec(raw);
-  const text = (match ? raw.slice(0, match.index) : raw).trim();
+  // The application's own marks are not in the letter's file: a reviewer reported them as its defect.
+  const text = (match ? raw.slice(0, match.index) : raw).replace(/[ \t]?(?:\[\[LEXDOC(?:REF)?:[^\]\n]*\]\]|✅\s*\[VER:[^\]\n]*\])/gu, "").trim();
   return { text: text.slice(0, MAX_DRAFT_CHARS), cutWorkingPart: Boolean(match) };
 }
 
@@ -216,7 +217,9 @@ export function reviewReportSection(result: string): string {
       return review.status === "OK"
         ? `### ${names[role]} — ${review.verdict ?? "UNKNOWN"}\n${(review.review ?? "").trim()}`
         : `### ${names[role]} — nie powiodła się (${review.error ?? "błąd"}); tej roli nie zastępuje ocena autora.`;
-    })
+    }),
+    // The author had written the letter before these reports: approving the step leaves the remarks out of it.
+    body.verdict === "PEER-OK" ? "" : "**Tych uwag nie ma jeszcze w piśmie.** Aby je wprowadzić, napisz: „Wprowadź uwagi recenzentów”. Zatwierdzenie kroku zamyka pismo bez tych zmian."
   ].filter(Boolean).join("\n\n");
 }
 

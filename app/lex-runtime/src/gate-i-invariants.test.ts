@@ -257,6 +257,21 @@ describe(
           )?.result
         ).toBe("PASS");
 
+        // An amending act's place in the journal has no wording to go stale; a code's one without the check still blocks.
+        const journal = (title: string): VerificationRecord => ({
+          claim: "Dz.U. 2026 poz. 1608", kind: "journal", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/", sourceTier: "R1",
+          fetchedAt: "2026-09-18T10:00:00.000Z", verificationMethod: "web_fetch_pdf", temporalMode: "CURRENT",
+          actDescriptor: { id: "ELI", title, eli: "DU/2026/1608" } as unknown as NonNullable<VerificationRecord["actDescriptor"]>
+        });
+        const freshness = (record: VerificationRecord) =>
+          evaluateGateIInvariants({
+            events: baseEvents(), workflowReads: reads(), verificationRecords: [record], finalization: finalization(),
+            outputValidation: { result: "PASS", detail: "workflow=PASS" }, documentCitations: { accepted: 0, rejected: 0, quotedWithoutExactHighlight: 0 },
+            now: Date.parse("2026-09-18T12:00:00.000Z")
+          }).checks.find((check) => check.id === "TEMPORAL_FRESHNESS")?.result;
+        expect(freshness(journal("o zmianie ustawy - Kodeks postępowania cywilnego"))).toBe("PASS");
+        expect(freshness(journal("Kodeks postępowania cywilnego"))).toBe("BLOCKED");
+
         const stale =
           evaluateGateIInvariants({
             events: baseEvents(),

@@ -89,6 +89,18 @@ export function threadUserText(
     .join("\n");
 }
 
+// The text whose references are verified before the model starts: the user's words and the last answer
+// of substance (the letter or analysis under work), not every earlier answer. Measured 2026-12-22 on a
+// pleading of 18 turns: 87 references of superseded steps verified before the reviewers' remarks were
+// put in; what the new answer cites is verified after it as before.
+const SUBSTANTIAL_ANSWER = 1_000;
+export function currentReferenceText(query: string): string {
+  const answers = query
+    .split(/\n\n(?=Użytkownik: |Asystent: )/u)
+    .filter((part) => part.startsWith("Asystent: ") && part.length > SUBSTANTIAL_ANSWER);
+  return [threadUserText(query), ...answers.slice(-1)].join("\n");
+}
+
 // The user's earlier turns, newest first (without the latest one): the request a short
 // follow-up ("ok, robisz to.") continues.
 export function earlierUserTurns(query: string): string[] {
@@ -691,7 +703,10 @@ export function resolveAdditionalSkills(
   }
 
   if (automatic) {
-    const queryTokens = tokens(query);
+    // The user's own words only: an answer full of "źródło", "weryfikacja" and "Dz.U." added
+    // audyt-systemu-v4 to a question on interest, and the changed set of skills rewrote the
+    // cached instructions (live chat 2026-12-22).
+    const queryTokens = tokens(threadUserText(query));
     // A stateful workflow is the current request's choice. Earlier turns,
     // above all the assistant's own replies, must not start one: a reply
     // about sources and dates would otherwise pin CHRONOLOGY_V1 on an

@@ -404,6 +404,7 @@ const PLAIN_MODEL_REASONS: Readonly<Record<string, string>> = {
   LOCAL_MODEL_RESOURCE_EXHAUSTED: "Zabrakło pamięci komputera do przygotowania odpowiedzi. Odznacz część plików i spróbuj ponownie.",
   ACCOUNT_SESSION_AUTH_EXPIRED: "Połączenie z kontem dostawcy wygasło. Administrator może połączyć je ponownie w Ustawieniach → Połączenie z asystentem.",
   ACCOUNT_SESSION_NOT_SUBSCRIPTION_AUTH: "Połączenie z kontem dostawcy wygasło. Administrator może połączyć je ponownie w Ustawieniach → Połączenie z asystentem.",
+  ACCOUNT_SESSION_SANDBOX_MISSING: "Grok nie może się uruchomić: brakuje programu bubblewrap, w którym na Linuksie pracuje odizolowany od plików. Zainstaluj pakiet bubblewrap (np. „sudo apt install bubblewrap”) i odśwież stan połączenia.",
   ACCOUNT_SESSION_CAPACITY: "Konto dostawcy osiągnęło limit zapytań. Odczekaj kilka minut i spróbuj ponownie.",
   ACCOUNT_SESSION_PLAN_UNSUPPORTED: "Plan konta dostawcy nie obsługuje tego połączenia. Poproś administratora o zmianę sposobu połączenia.",
   ACCOUNT_SESSION_EMPTY_RESPONSE: "Model nie zwrócił odpowiedzi. Ponów wiadomość albo zawęź pytanie.",
@@ -432,6 +433,19 @@ export function providerCause(technical: string): string | null {
   return null;
 }
 
+/**
+ * When the account's own limit renews, from the provider's text: a clock time as written ("12:30am (UTC)"), a wait
+ * ("in 167h46m26s", Antigravity's weekly limit) as the user's local date and hour. Null: the text does not say.
+ */
+export function limitRenewal(technical: string, now = Date.now()): string | null {
+  const value = /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1]?.trim();
+  if (!value) return null;
+  const [, days, hours, minutes] = /^in\s+(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m)?/iu.exec(value) ?? [];
+  if (!days && !hours && !minutes) return value;
+  const wait = ((Number(days ?? 0) * 24 + Number(hours ?? 0)) * 60 + Number(minutes ?? 0)) * 60_000;
+  return new Date(now + wait).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 export function plainErrorMessage(code: string, technical: string, reason?: string): string {
   const mapped = PLAIN_ERRORS[code];
   if (mapped) return mapped;
@@ -444,8 +458,8 @@ export function plainErrorMessage(code: string, technical: string, reason?: stri
   if (accountReason && PLAIN_MODEL_REASONS[accountReason]) return plainErrorMessage("PROVIDER_EXECUTION_FAILED", `${code} ${technical}`, accountReason);
   if (code === "PROVIDER_EXECUTION_FAILED" || code === "LOCAL_MODEL_EXECUTION_FAILED") {
     // The account's own limit says when it renews ("resets 12:30am (UTC)"): the lawyer gets that time.
-    const resets = reason === "ACCOUNT_SESSION_CAPACITY" ? /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1] : undefined;
-    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resets.trim()}).`;
+    const resets = reason === "ACCOUNT_SESSION_CAPACITY" ? limitRenewal(technical) : null;
+    if (resets) return `Konto dostawcy osiągnęło limit. Ponów wiadomość po jego odnowieniu (${resets}).`;
     if (reason && PLAIN_MODEL_REASONS[reason]) return PLAIN_MODEL_REASONS[reason];
     // The provider's own error names the cause (HTTP status, "rate limit", "invalid api key"): the
     // lawyer gets what to do instead of a bare "no answer" (inspection 0.2.0).

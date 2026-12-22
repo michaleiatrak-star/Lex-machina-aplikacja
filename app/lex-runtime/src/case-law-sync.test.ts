@@ -112,9 +112,9 @@ describe("pobieranie całych baz: wznawianie i deduplikacja", () => {
     expect(bodies.find((item) => item.body === gdansk.body)).toMatchObject({ documents: 3, run: "OSD:oirp-gdansk" });
     expect(bodies.filter((item) => item.notPublished)).toHaveLength(DISCIPLINARY_NOT_PUBLISHED.length);
     expect(bodies.some((item) => /Izby Adwokackiej w Krakowie/u.test(item.body) && item.notPublished)).toBe(true);
-    // Two separate self-governments: 24 bar chambers, 19 chambers of legal advisers.
+    // Two separate self-governments: 24 bar chambers, 19 chambers of legal advisers and their higher court.
     expect(bodies.filter((item) => item.group === "ADWOKACI")).toHaveLength(24);
-    expect(bodies.filter((item) => item.group === "RADCOWIE")).toHaveLength(19);
+    expect(bodies.filter((item) => item.group === "RADCOWIE")).toHaveLength(20);
     const page = db.list("OSD", gdansk.body, 0, 2);
     expect(page.total).toBe(3);
     expect(page.cards.map((card) => card.signatures[0])).toEqual(["D 3/22", "D 2/22"]);
@@ -249,6 +249,99 @@ describe("sądy dyscyplinarne izb: PDF wysłany jako application/octet-stream", 
       extractor.LocalPdfTextExtractor.prototype.extract = original;
     }
     expect(seen).toEqual([[1]]);
+    expect(db.count("OSD")).toBe(1);
+  });
+});
+
+describe("izba adwokacka na WordPressie: wpisy i sama biblioteka plików", () => {
+  it("orzeczenie bez wpisu (tylko plik SD 30/21) trafia do bazy obok orzeczenia z wpisu, inne pliki nie", async () => {
+    const { SyncContext, disciplinaryAdapter, DISCIPLINARY_SEEDS } = await import("./case-law-sync.js");
+    const db = database();
+    db.saveState("OSD", { seed: DISCIPLINARY_SEEDS.findIndex((seed) => seed.id === "ora-poznan"), rounds: 0, lastRoundAt: null });
+    const files = "https://ora.poznan.pl/wp-content/uploads";
+    const fetcher = (async (url: string) => {
+      if (url.includes("/wp/v2/posts")) return Response.json([{ link: "https://ora.poznan.pl/2024/11/07/orzeczenie-sd-18-24/", title: { rendered: "Orzeczenie Sądu Dyscyplinarnego Izby Adwokackiej w Poznaniu o sygn. akt: SD 18/24 z dnia 14.05.2024 r." }, content: { rendered: `<p>${"treść orzeczenia ".repeat(40)}</p>` } }]);
+      if (url.includes("/wp/v2/media")) return Response.json([
+        { source_url: `${files}/2024/05/orzeczenie-SD-30-21.pdf`, title: { rendered: "orzeczenie SD 30 21" } },
+        { source_url: `${files}/2021/02/Sedziowie-Sadu-Dyscyplinarnego.pdf`, title: { rendered: "Sędziowie Sądu Dyscyplinarnego" } },
+        { source_url: `${files}/2020/01/orzeczenie-lekarskie.pdf`, title: { rendered: "orzeczenie lekarskie wzór" } }
+      ]);
+      if (url.endsWith("skan0118.pdf")) return new Response("", { status: 404 });
+      return new Response("SD 30/21 Orzeczenie Dnia 18 stycznia 2022 r. Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu", { headers: { "content-type": "text/plain" } });
+    }) as never;
+    await disciplinaryAdapter.run(new SyncContext(db, fetcher, 5, 0, now));
+    const held = db.list("OSD", "Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu", 0, 10).cards;
+    expect(held.map((card) => [card.signatures[0], card.date]).sort()).toEqual([["SD 18/24", "2024-05-14"], ["SD 30/21", "2022-01-18"]]);
+  });
+});
+
+describe("sądy dyscyplinarne: pliki bez wpisu, archiwum zamkniętego portalu, skany", () => {
+  const seedAt = (id: string) => ({ seed: DISCIPLINARY_SEEDS.findIndex((seed) => seed.id === id), rounds: 0, lastRoundAt: null });
+  const scanPdf = "%PDF-1.4";
+
+  it("WSD KIRP: orzeczenia z kopii Internet Archive, bez plików, które orzeczeniami nie są; drugi przebieg bez pobierania", async () => {
+    const db = database();
+    const asked: string[] = [];
+    const file = "https://wsd.kirp.pl/wp-content/uploads";
+    const fetcher = (async (url: string) => {
+      asked.push(url);
+      if (url.includes("/cdx/")) return Response.json([["original", "timestamp"], [`${file}/2024/07/wo-104.23.pdf`, "20240801101010"], [`${file}/2024/07/regulamin.pdf`, "20240801101011"]]);
+      if (url.endsWith("wo-104.23.pdf")) return new Response(`TEZA: teza orzeczenia. Sygn. akt WO-104/23 ORZECZENIE Dnia 12 kwietnia 2024 r. Wyższy Sąd Dyscyplinarny Krajowej Izby Radców Prawnych ${"treść ".repeat(20)}`, { headers: { "content-type": "text/plain" } });
+      return new Response("Regulamin szkoleń zawodowych dla radców prawnych, tekst jednolity z załącznikami", { headers: { "content-type": "text/plain" } });
+    }) as never;
+    const adapter = disciplinarySeedAdapter("wsd-kirp")!;
+    expect((await runAdapter(adapter, db, fetcher, 10, 0, now)).error).toBeUndefined();
+    const { cards } = db.list("OSD", "Wyższy Sąd Dyscyplinarny Krajowej Izby Radców Prawnych", 0, 10);
+    expect(cards.map((card) => [card.signatures[0], card.date, card.origin, card.url])).toEqual([["WO-104/23", "2024-04-12", "internet-archive", `https://web.archive.org/web/20240801101010id_/${file}/2024/07/wo-104.23.pdf`]]);
+    expect(db.bySignature("WO 104/23")[0]?.text).toContain("teza orzeczenia");
+    const before = asked.length;
+    await runAdapter(adapter, db, fetcher, 10, 0, now);
+    expect(asked.length).toBe(before);
+  });
+
+  it("budżet kończy się w środku archiwum: następny przebieg idzie dalej od miejsca przerwania", async () => {
+    const db = database();
+    const asked: string[] = [];
+    const fetcher = (async (url: string) => {
+      asked.push(url);
+      if (url.includes("/cdx/")) return Response.json([["original", "timestamp"], ...[1, 2, 3].map((n) => [`https://wsd.kirp.pl/wp-content/uploads/wo-${n}-23.pdf`, "20240801101010"])]);
+      const n = /wo-(\d)/u.exec(url)![1];
+      return new Response(`Sygn. akt WO-${n}/23 Dnia ${n} kwietnia 2024 r. Wyższy Sąd Dyscyplinarny ${"treść ".repeat(20)}`, { headers: { "content-type": "text/plain" } });
+    }) as never;
+    const adapter = disciplinarySeedAdapter("wsd-kirp")!;
+    await runAdapter(adapter, db, fetcher, 2, 0, now);
+    expect(db.count("OSD")).toBe(1);
+    await runAdapter(adapter, db, fetcher, 10, 0, now);
+    expect(db.count("OSD")).toBe(3);
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+
+  it("skan trzymany bez treści dostaje ją, gdy OCR jest już zainstalowany; nieudany odczyt nie jest ponawiany przy każdym przebiegu", async () => {
+    const db = database();
+    const scan = "https://ora.poznan.pl/wp-content/uploads/2022/10/skan0118.pdf";
+    let asked = 0;
+    const answers = { text: "" };
+    const fetcher = (async (url: string) => {
+      if (url !== scan) return Response.json([]);
+      asked += 1;
+      return new Response(answers.text || scanPdf, { headers: { "content-type": answers.text ? "text/plain" : "application/pdf" } });
+    }) as never;
+    const run = async (ocr: unknown, at = now) => {
+      db.saveState("OSD", seedAt("ora-poznan"));
+      const { SyncContext, disciplinaryAdapter } = await import("./case-law-sync.js");
+      await disciplinaryAdapter.run(new SyncContext(db, fetcher, 3, 0, at, ocr as never));
+    };
+    await run(null);
+    expect(db.bySignature("SD 20/22")[0]).toMatchObject({ card: { date: "2022-06-07" }, text: null });
+    await run(null);
+    expect(asked).toBe(1);
+    const ocr = { recognizePages: async () => [] };
+    await run(ocr);
+    await run(ocr);
+    expect(asked).toBe(2);
+    answers.text = `SD 20/22 Orzeczenie Dnia 7 czerwca 2022 r. Sąd Dyscyplinarny Izby Adwokackiej w Poznaniu ${"treść ".repeat(20)}`;
+    await run(ocr, () => new Date(now().getTime() + 8 * 86_400_000));
+    expect(db.bySignature("SD 20/22")[0]?.text).toContain("Izby Adwokackiej");
     expect(db.count("OSD")).toBe(1);
   });
 });

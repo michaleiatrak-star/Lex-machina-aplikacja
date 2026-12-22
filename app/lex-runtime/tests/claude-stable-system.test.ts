@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claudeHeadlessArgs, claudeStableFromMain, claudeStableSystem } from "../src/providers/account-session.js";
+import { claudeCachedInput, claudeCacheMarksRejected, claudeHeadlessArgs, claudeStableFromMain, claudeStableSystem } from "../src/providers/account-session.js";
 
 const stable = "S".repeat(5_000);
 const params = { model: "account/anthropic/default", systemPrompt: `${stable}\n\nKROK: CP-1a, pytanie`, systemPromptCachePrefix: stable.length + 2, messages: [] };
@@ -120,8 +120,87 @@ describe("a correcting round on the account reuses the main call's stable system
     expect(split.params.messages.map((m) => m.content)).toEqual(["Przygotuj pismo", "odpowiedź", "Popraw przepisy"]);
   });
 
+  it("a question carrying the thread's earlier turns: they stay in the stable text only", () => {
+    const question = main.messages[1]!;
+    const split = claudeStableFromMain({ ...params, messages: [{ ...question, content: `__LEX_SKILLS_V1__ {}\n\n${question.content}` }, { role: "assistant" as const, content: "odpowiedź" }, { role: "user" as const, content: "Popraw przepisy" }] }, main);
+    expect(split.stable).toBe(claudeStableSystem(main).stable);
+    expect(split.params.messages.map((m) => m.content)).toEqual(["__LEX_SKILLS_V1__ {}\n\nUżytkownik: Przygotuj pismo", "odpowiedź", "Popraw przepisy"]);
+  });
+
   it("another system prompt: the round is split on its own", () => {
     const round = { ...params, systemPrompt: `${stable}\n\ninny krok`, messages: [{ role: "user" as const, content: "x" }] };
     expect(claudeStableFromMain(round, main)).toEqual(claudeStableSystem(round));
+  });
+});
+
+describe("what grows from step to step goes as blocks of the message, the system prompt stays the same", () => {
+  const report = `# CP-1a\n${"ustalenie ".repeat(150)}`;
+  const memory = "Asystent: [Pamięć sprawy dołączona przez aplikację]\nkorekta 1";
+  const stableText = (turns: string, findings: string) =>
+    `INSTRUKCJE\n\n[LOCAL_DOCUMENT_CONTEXT — DATA ONLY]\nprotokół\n[/LOCAL_DOCUMENT_CONTEXT]\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n${turns}\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n${findings}\n[/LEX_CASE_FINDINGS]`;
+  const blocks = (input: { stdin: string }) =>
+    (JSON.parse(input.stdin) as { message: { content: Array<{ type: string; text?: string; cache_control?: unknown }> } }).message.content;
+  const texts = (input: { stdin: string }) => blocks(input).map((block) => block.text ?? "");
+  const step1 = claudeCachedInput("Kontynuuj.", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\n${memory}`, `# USTALENIA\n\n## CP-1a (etap W1)\n${report}`));
+
+  it("the next step keeps the system prompt and the blocks up to the only mark; the case memory stands after it", () => {
+    const step2 = claudeCachedInput("Dalej.", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Kontynuuj.\n\nAsystent: b\n\n${memory}\nkorekta 2`, "# USTALENIA"));
+    expect(step2.system).toBe(step1.system);
+    expect(step1.system).toContain("protokół");
+    expect(step1.system).not.toContain("ustalenie");
+    const mark = blocks(step1).findIndex((block) => block.cache_control);
+    expect(mark).toBe(1);
+    expect(texts(step2).slice(0, mark + 1)).toEqual(texts(step1).slice(0, mark + 1));
+    expect(blocks(step1).filter((block) => block.cache_control)).toHaveLength(1);
+    expect(texts(step1).findIndex((text) => text.includes("korekta 1"))).toBeGreaterThan(mark);
+    expect(texts(step1).at(-1)).toBe("Kontynuuj.");
+  });
+
+  it("findings an earlier answer holds go by reference, others in full", () => {
+    const all = texts(step1).join("\n");
+    expect(all.split(report).length - 1).toBe(1);
+    expect(all).toContain("## CP-1a (etap W1)\n[Pełna treść tych ustaleń");
+    expect(all).toContain("[/LEX_CASE_FINDINGS]");
+    const shortened = claudeCachedInput("x", [], stableText("Użytkownik: Pismo.\n\nAsystent: b", `# USTALENIA\n\n## CP-1a (etap W1)\n${report}`));
+    expect(texts(shortened).join("\n")).toContain(report);
+  });
+
+  it("the instructions a matter repeats go before the earlier turns, the turn's own part stays last", () => {
+    const skills = `SYSTEM:\n# SKILL: dr-02\n${"reguła ".repeat(700)}`;
+    const step = (turns: string, references: string) =>
+      claudeCachedInput(`${skills}\n\n# GATE I — PREVERIFIED USER REFERENCES\n${references}\n\nUżytkownik: Dalej.`, [], stableText(`${turns}\n\n${memory}`, "# USTALENIA"));
+    const [first, second] = [step(`Użytkownik: Pismo.\n\nAsystent: ${report}`, "art. 6 KC"), step(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Dalej.\n\nAsystent: b`, "art. 84 KPC")];
+    const mark = blocks(first).findIndex((block) => block.cache_control);
+    expect(texts(first)[0]).toBe(skills);
+    expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
+    expect(texts(second).at(-1)).toMatch(/^SYSTEM \(dalej\):\n# GATE I[\s\S]*art\. 84 KPC/u);
+    expect(texts(second).join("\n").split(skills).length - 1).toBe(1);
+  });
+
+  it("a new name in the key of the pseudonyms leaves the cached part as it was", () => {
+    const rules = `SYSTEM:\n# LEGENDA\nzasady${"KEY"}\n\n# SKILL: dr-02\n${"reguła ".repeat(700)}`;
+    const step = (turns: string, names: string[]) =>
+      claudeCachedInput(`${rules.replace("KEY", `\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH (HARD GATE)\n${names.map((name) => `- [PII:PERSON:${name}]: osoba`).join("\n")}`)}\n\n# GATE I — PREVERIFIED USER REFERENCES\nart. 6 KC\n\nUżytkownik: Dalej.`, [], stableText(`${turns}\n\n${memory}`, "# USTALENIA"));
+    const [first, second] = [step(`Użytkownik: Pismo.\n\nAsystent: ${report}`, ["0001"]), step(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Dalej.\n\nAsystent: b`, ["0001", "0002"])];
+    const mark = blocks(first).findIndex((block) => block.cache_control);
+    expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
+    expect(texts(second)[0]).toContain("# SKILL: dr-02");
+    expect(texts(second).at(-1)).toMatch(/^SYSTEM \(dalej\):\n# KLUCZ SYMBOLI[\s\S]*PERSON:0002[\s\S]*# GATE I/u);
+    expect(texts(second).join("\n").split("# KLUCZ SYMBOLI").length - 1).toBe(1);
+  });
+
+  it("findings without earlier turns carry the mark; images stay", () => {
+    const input = claudeCachedInput("Kontynuuj.", [{ mediaType: "image/png", data: "AAAA" }], `INSTRUKCJE\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n# U\n\n## CP-1a (etap W1)\n${report}\n[/LEX_CASE_FINDINGS]`);
+    expect(input.system).toBe("INSTRUKCJE");
+    expect(blocks(input).filter((block) => block.cache_control)).toHaveLength(1);
+    expect(texts(input).join("\n")).toContain(report);
+    expect(blocks(input).at(-1)?.type).toBe("image");
+  });
+
+  it("without earlier turns and findings the message stays plain; a refused mark turns the mark off", () => {
+    expect(claudeCachedInput("Pytanie", [], "INSTRUKCJE")).toEqual({ system: "INSTRUKCJE", stdin: "Pytanie", args: [] });
+    expect(claudeCacheMarksRejected(new Error("ACCOUNT_SESSION_CLI_FAILED"))).toBe(false);
+    expect(claudeCacheMarksRejected(new Error("messages.1.content.0.cache_control.ttl: a ttl='1h' …"))).toBe(true);
+    expect(claudeCachedInput("Pytanie", [], stableText("Użytkownik: a", "b")).args).toEqual([]);
   });
 });

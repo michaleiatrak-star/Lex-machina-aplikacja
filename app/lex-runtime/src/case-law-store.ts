@@ -85,10 +85,11 @@ export class CaseLawStore {
   }
 
   /** Saves a copy once; a later save keeps the first copy and fills in missing metadata. */
-  put(input: Omit<StoredCaseLaw, "sha256" | "fetchedAt" | "court"> & { court?: string; fetchedAt?: string }): StoredCaseLaw | null {
+  /** The stored text stays (a ruling does not change); `replace` puts a better reading of the same ruling in its place. */
+  put(input: Omit<StoredCaseLaw, "sha256" | "fetchedAt" | "court"> & { court?: string; fetchedAt?: string; replace?: boolean }): StoredCaseLaw | null {
     const text = input.text.trim();
     if (text.length < 40 || text.length > MAX_TEXT) return null;
-    const existing = this.get(input.cardUrl);
+    const existing = input.replace ? null : this.get(input.cardUrl);
     const entry: StoredCaseLaw = existing
       ? {
           ...existing,

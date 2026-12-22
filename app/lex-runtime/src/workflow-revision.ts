@@ -223,11 +223,19 @@ export function stepName(checkpoint: string): string | null {
 }
 
 /** The command's step among the closed ones, or null when the message is not a correction of done work. */
+// "Wprowadź uwagi recenzentów do pisma", "popraw projekt według uwag z recenzji": the final review runs again and
+// writes them into the letter (live pleading 2026-12-22: the finished letter took no such command).
+const REVIEWERS_REMARKS =
+  /(?<![\p{L}])(?:wprowad[źz]\p{L}*|uwzględni\p{L}*|zastosuj\p{L}*|nanie[śs]\p{L}*|popraw\p{L}*|zmie[nń]\p{L}*)(?![\p{L}])[^.?!]*(?<![\p{L}])(?:recenzj\p{L}*|recenzen\p{L}*|(?:uwag|popraw)\p{L}*\s+(?:z\s+)?(?:sędzi\p{L}*|red\s+team\p{L}*|przeciwnika))(?![\p{L}])/iu;
+
 export function workflowRevision(workflow: RevisionWorkflow, message: string, closed: readonly string[]): WorkflowRevision | null {
   const text = message.trim();
   if (!text || closed.length === 0 || continuesPipeline(text) || startsNewMatter(text)) return null;
   const catalog = CATALOGS[workflow];
   if (languageRemark(text) && !mentionedStep(catalog.order, text)) return languageRevision(workflow, text, closed);
+  if (workflow === "PROCESS_PLEADING_V1" && closed.includes("CP-PEER") && REVIEWERS_REMARKS.test(text) && !mentionedStep(catalog.order, text)) {
+    return { checkpoint: "CP-PEER", label: catalog.labels["CP-PEER"]!, basis: "NAMED", text: text.slice(0, MAX_REVISION_CHARS) };
+  }
   const change = CHANGE.test(text);
   if (!change && PURE_QUESTION.test(text) && !YOU_OMITTED.test(text)) return null;
   const disagrees = DISAGREES.test(text);
