@@ -13558,7 +13558,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     ?.id ===
                     "PROCESS_PLEADING_V1" &&
                   processStepDone(nodeResult.workflow, permit.checkpoint);
-                if (commit || (citationsFresh && nodeResult.status === "DRAFT_PRESENTABLE" && nodeResult.workflow?.id === "PROCESS_PLEADING_V1" && processStepWroteDraft(nodeResult.workflow, permit.checkpoint))) {
+                if (commit || (citationsFresh && nodeResult.status === "DRAFT_PRESENTABLE" && nodeResult.workflow?.id === "PROCESS_PLEADING_V1" && processStepWroteDraft(nodeResult.workflow, permit.checkpoint, nodeResult.finalization))) {
                   const draftProblems: string[] = [];
                   const draftNotices: string[] = [];
                   pleadingDraftWritten = (await recordPleadingStep(
@@ -14668,7 +14668,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           !stepSaveFailed &&
           result.status === "DRAFT_PRESENTABLE" &&
           result.workflow?.id === "PROCESS_PLEADING_V1" &&
-          processStepWroteDraft(result.workflow, processContext.permit.checkpoint)
+          processStepWroteDraft(result.workflow, processContext.permit.checkpoint, result.finalization)
         ) {
           const draftProblems: string[] = [];
           const draftNotices: string[] = [];

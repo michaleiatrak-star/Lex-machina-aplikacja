@@ -29,3 +29,13 @@ describe("a provision's own warning next to a judgment", () => {
     expect(status("Podstawą jest art. 5 KC i wyrok SN, sygn. akt II CSK 101/25 ⚠️ [NIEWERYFIKOWANE].")).toBe("UNVERIFIED_MARKED");
   });
 });
+
+describe("the application's own source mark (replica 2026-12-22)", () => {
+  const text = `Odpowiedzialność z art. 430 KPC, ewentualnie z art. 416 KPC. [ŹRÓDŁO BRZMIENIA: ${KPC}#page=43, 2026-11-19] ✅ [VER: ${KPC}#page=42, 2026-11-19]`;
+  it("leaves the provision unconfirmed, not mismatched", () => {
+    expect(statuses(text, record("art. 430 KPC", 43, "2026-11-19"), record("art. 416 KPC", 42, "2026-11-19"))).toEqual(["UNVERIFIED_MARKED", "VERIFIED"]);
+  });
+  it("of another address does not serve it", () => {
+    expect(statuses(text, record("art. 430 KPC", 44, "2026-11-19"), record("art. 416 KPC", 42, "2026-11-19"))).toContain("VERIFICATION_MARKER_MISMATCH");
+  });
+});

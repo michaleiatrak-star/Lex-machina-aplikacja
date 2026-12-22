@@ -1017,6 +1017,15 @@ export class FinalizationGate {
           continue;
         }
 
+        // The application's own downgrade of this provision's marker (statute-content-check: the wording was read,
+        // the thesis not confirmed): shown as unconfirmed, no mismatch (live replica 2026-12-22: the accepted
+        // DRAFT had no file over it).
+        const readAddress = expectedMarker && /^✅ \[VER: ([^,\]]+),/u.exec(expectedMarker)?.[1];
+        if (readAddress && !unexpectedLineMarker && reference.lineText.includes(`[ŹRÓDŁO BRZMIENIA: ${readAddress},`)) {
+          findings.push({ reference, status: "UNVERIFIED_MARKED", record });
+          continue;
+        }
+
         // Zweryfikowany przepis pokazany ostrożniej, z własnym ⚠️ (np. po ujednoliceniu
         // sprzecznych statusów): zaniżenie statusu nie wprowadza w błąd, więc nie blokuje.
         if (ownUnverified && (!VERIFIED_MARKER.test(reference.lineText) || !expectedMarker || !lineMarkers.includes(expectedMarker))) {
