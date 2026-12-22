@@ -9216,6 +9216,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           const differences = compareFileWithDraft(rendered, astLines(generated.ast));
           if (emptiedFields || sessionFidelity < PLEADING_FIDELITY_MIN || differences.length) {
             // Why the session's file gave way to the stored text (codes only, no words of the letter).
+            if (process.env.LEX_DEBUG_DRAFT === "1") console.warn("PLEADING_FILE_MECHANICAL_VALUES", JSON.stringify(differences));
             console.warn("PLEADING_FILE_MECHANICAL_REASON", `emptied=${emptiedFields} fidelity=${sessionFidelity.toFixed(3)} differences=${[...new Set(differences.map((item) => item.code))].join(",")}`);
             const markup = answerDocumentMarkup(pleadingSource.text);
             const mechanical = markup?.letter ? letterMarkupAst(markup.markup, { documentType: "pleading", styleProfile: effectiveStyleProfile, sourceText: { text: pleadingSource.text } }) : null;
