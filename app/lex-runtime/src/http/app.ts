@@ -8797,9 +8797,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         // Documents on the case's shared key: raw tokens in the context and
         // one alias per person (D00); the instruction is pseudonymized with
-        // the same key.
+        // the same key. A file without attachments ("Generuj projekt" of a stored
+        // pleading) uses it too, as the case's chat does: the stored draft keeps the
+        // case key's symbols, and a fresh key knew none of them (X P 19/26:
+        // "Unknown pseudonymization token" after 21 minutes, no file).
         const sharedGeneration =
-          sourceDocumentIds.length > 0 && options.documentService.sharedKeyState
+          (sourceDocumentIds.length > 0 || caseView.canReidentify) && options.documentService.sharedKeyState
             ? await options.caseAccessService.withCaseDataKey(
                 context,
                 caseId,
@@ -9165,7 +9168,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                     }
                   }
                 : {}),
-              ...(sharedGeneration && sharedGeneration.members.size > 0
+              ...(sharedGeneration && (sharedGeneration.members.size > 0 || sharedGeneration.snapshot.tokens.length > 0)
                 ? { privacySeed: sharedGeneration.snapshot }
                 : {}),
               ...(req.body?.acceptUnverified === false ? {} : { acceptUnverified: true }),

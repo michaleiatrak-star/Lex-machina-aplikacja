@@ -505,6 +505,32 @@ describe("SafeSessionExecutor", () => {
     expect(messages).not.toContain("anna.nowak");
   });
 
+  it("a symbol outside the key (a stored draft) does not end a legal turn", async () => {
+    const adapter: ProviderAdapter = {
+      id: "openai",
+      label: "capture",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream() {
+        return { fullText: "| Kto | Co |\n|---|---|\n| [PII:PERSON:0001\\|NOM] | pozew |" };
+      }
+    };
+    const providers = new ProviderRegistry();
+    providers.register(adapter);
+    const seed = new PseudonymizationVault();
+    seed.getOrCreate("PERSON", "Jan Kowalski");
+    const executor = new SafeSessionExecutor(fixture(), new ProviderGateway(providers));
+    const result = await executor.execute({
+      query: "Przygotuj pozew o zapłatę. Projekt: [PII:PERSON:0001|NOM] wnosi pozew przeciwko [PII:PERSON:0010|DAT], KRS 0000123456.",
+      privacySeed: seed.snapshot(),
+      provider: "openai",
+      model: "test",
+      primarySkill: DR,
+      mode: "PRAWNIK"
+    });
+    expect(result.status).toBe("DRAFT_PRESENTABLE");
+    expect(result.answer).toContain("| Jan Kowalski | pozew |");
+  });
+
   it("local models get a small source tool set (search, document, source tool, web search, page read), hosted ones all", async () => {
     const seen: Record<string, string[]> = {};
     const adapter: ProviderAdapter = {
