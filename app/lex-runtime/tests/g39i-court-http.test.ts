@@ -734,6 +734,36 @@ describe(
       }
     );
 
+    it("gives each step the results of the earlier ones and stops for the user when the skill's gate says NIE", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await bootstrapCase(current, "findings");
+      const answers = current.execute.getMockImplementation()!;
+      let gate = "GATE: RAPORT KOŃCOWY ZATWIERDZONY: NIE — nie odczytano dokumentu D3";
+      current.execute.mockImplementation(async (input) => {
+        const result = await answers(input);
+        const checkpoint = input.courtWorkflowContext?.checkpoint;
+        result.answer = checkpoint === "FINAL_GATE_APPROVED" ? gate : `wynik kroku ${checkpoint}`;
+        return result;
+      });
+      const step = async (query: string) =>
+        request(current.app)
+          .post("/api/sessions/execute")
+          .set("Authorization", authorization)
+          .send({ query, provider: "openai", model: "gpt-test", primarySkill: DR, mode: "PRAWNIK", knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 } })
+          .expect(200);
+      let response = await step("Jakie mam szanse w tej sprawie? Przeprowadź analizę sądową.");
+      for (let turn = 0; turn < 12 && response.body.courtWorkflow?.nextCheckpoint !== "FINAL_REPORT_PRESENTED"; turn += 1) {
+        expect(response.body.courtWorkflow.awaitsDecision).toBeUndefined();
+        response = await step("Kontynuuj.");
+      }
+      const context = current.execute.mock.calls.at(-1)![0].courtWorkflowContext!;
+      expect(context.checkpoint).toBe("FINAL_GATE_APPROVED");
+      expect(context.findings?.PASS_I_ISOLATION_CLEAN?.text).toBe("wynik kroku PASS_I_ISOLATION_CLEAN");
+      expect(response.body.courtWorkflow.awaitsDecision).toBe(true);
+      gate = "";
+      current.auth.close();
+    }, 60_000);
+
     it("answers a message to a finished court analysis the general way, with the reset offered", async () => {
       const current = fixture();
       const { authorization, caseId } = await bootstrapCase(current, "complete");

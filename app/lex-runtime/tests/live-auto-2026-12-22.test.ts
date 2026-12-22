@@ -48,8 +48,9 @@ describe("the chronology in automatic mode (live test 2026-12-22)", () => {
 
   it("notices name the step, not its code", () => {
     expect(STEP_NOTICES.closedAsDraft("Chronologia sprawy", "DOCUMENT_INVENTORY_COMPLETE", ["x"])).toMatch(/^Etap „inwentaryzacja dokumentów” \(„Chronologia sprawy”\) zamknięto/u);
-    expect(STEP_NOTICES.closedAsDraft("Przesłuchanie", "KROK-PRE-W1-INTELLIGENCE", ["x"])).toMatch(/^Etap pracy \(/u);
-    expect(STEP_NOTICES.closedAsDraft("Pismo", "CP-1a", ["x"])).toMatch(/^Etap CP-1a \(/u);
+    expect(STEP_NOTICES.closedAsDraft("Przesłuchanie", "KROK-PRE-W1-INTELLIGENCE", ["x"])).toMatch(/^Etap „rozpoznanie akt” \(/u);
+    expect(STEP_NOTICES.closedAsDraft("Przesłuchanie", "KROK-X-NIEZNANY", ["x"])).toMatch(/^Etap pracy \(/u);
+    expect(STEP_NOTICES.closedAsDraft("Pismo", "CP-1a", ["x"])).toMatch(/^Etap „weryfikacja roszczenia” \(/u);
   });
 
   it("a placeholder with the escaped bar of a table cell is restored", () => {

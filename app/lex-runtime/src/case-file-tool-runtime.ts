@@ -249,7 +249,25 @@ export class CaseFileToolRuntime {
     const size = document.chunks.reduce((sum, chunk) => sum + chunk.text.length, 0);
     const limit = this.options.maxTurnChars ?? DEFAULT_TURN_CHARS;
     if (this.usedChars + size > limit) {
-      return this.block(call, documentId, "CASE_FILE_TURN_BUDGET_EXCEEDED");
+      this.events.push({ tool: call.name, target: documentId, decision: "BLOCK", detail: { error: "CASE_FILE_TURN_BUDGET_EXCEEDED" } });
+      const left = limit - this.usedChars;
+      const fitting: number[] = [];
+      let sum = 0;
+      for (const chunk of document.chunks) {
+        if (sum + chunk.text.length > left) break;
+        sum += chunk.text.length;
+        fitting.push(chunk.index);
+      }
+      // What to do now, not a bare code: the model took the refusal for the end of the file.
+      return this.result(call, {
+        status: "BLOCKED",
+        error: "CASE_FILE_TURN_BUDGET_EXCEEDED",
+        remainingTurnChars: left,
+        ...(fitting.length ? { chunksThatFit: fitting } : {}),
+        note: fitting.length
+          ? "Tyle naraz się nie zmieści: odczytaj teraz fragmenty z chunksThatFit, resztę w następnej turze."
+          : `Limit odczytu akt w tej turze wyczerpany. Strony ${document.chunks.map((chunk) => (chunk.pageStart === chunk.pageEnd ? chunk.pageStart : `${chunk.pageStart}–${chunk.pageEnd}`)).join(", ")} są NIEODCZYTANE: napisz to wprost i nie opieraj na nich ustaleń; aplikacja dośle je w następnej turze.`
+      });
     }
     this.usedChars += size;
     let stored = this.read.find((item) => item.documentId === documentId);

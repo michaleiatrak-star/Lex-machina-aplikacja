@@ -79,6 +79,18 @@ export function detectHistoricalAsOf(
     : undefined;
 }
 
+/**
+ * The legal state an answer writes about. "Brzmienie z tekstu jednolitego ELI (stan na 19.11.2026)" with the
+ * day this turn's current wording was read is the source's date, not a historical question: it had a law in
+ * force from 21.11.2026 checked for the 19th and refused (live test 2026-12-22).
+ */
+function answerAsOf(text: string, ledger: VerificationLedger): string | undefined {
+  const date = detectHistoricalAsOf(text);
+  if (!date) return undefined;
+  const readThatDay = ledger.all().some((record) => record.status === "VERIFIED" && record.temporalMode !== "HISTORICAL" && !record.asOf && record.fetchedAt?.startsWith(date));
+  return readThatDay ? undefined : date;
+}
+
 function ledgerRecordForScope(
   ledger: VerificationLedger,
   claim: string,
@@ -467,7 +479,7 @@ export function planAutomaticLegalVerification(
   const readActs = conversationActs(ledger);
   const globalAsOf =
     requestedAsOf ??
-    detectHistoricalAsOf(text);
+    answerAsOf(text, ledger);
   const calls:
     NormalizedToolCall[] = [];
   const skipped:
@@ -487,8 +499,9 @@ export function planAutomaticLegalVerification(
     seen.add(key);
 
     const referenceAsOf =
-      detectHistoricalAsOf(
-        reference.lineText
+      answerAsOf(
+        reference.lineText,
+        ledger
       ) ??
       globalAsOf;
 
@@ -694,7 +707,7 @@ export function applyAutomaticVerificationMarkers(
     detectLegalReferences(text);
   const globalAsOf =
     requestedAsOf ??
-    detectHistoricalAsOf(text);
+    answerAsOf(text, ledger);
   if (
     references.length === 0
   ) {
@@ -719,8 +732,9 @@ export function applyAutomaticVerificationMarkers(
       continue;
     }
     const referenceAsOf =
-      detectHistoricalAsOf(
-        reference.lineText
+      answerAsOf(
+        reference.lineText,
+        ledger
       ) ??
       globalAsOf;
     const record =

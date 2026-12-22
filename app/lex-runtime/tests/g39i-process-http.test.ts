@@ -1940,7 +1940,7 @@ describe(
       expect(String(revised.body.answer)).toContain(`etap ${third} wykonuję ponownie`);
       // A question is not an answer to the step: it is answered the general way (no step context,
       // no pleading skill pinned), the step still waits for confirmation and the answer says so.
-      for (const text of ["Jaki jest termin na zażalenie?", "kontynuuj", "NIE"]) {
+      for (const text of ["Jaki jest termin na zażalenie?", "NIE"]) {
         current.execute.mockClear();
         const general = await request(current.app).post("/api/sessions/execute").set("Authorization", authorization).send(send(text)).expect(200);
         expect(current.execute, text).toHaveBeenCalledTimes(1);

@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Cambia firma",
  "Dodaj podpis": "Aggiungi firma",
  "Wybierz podpis graficzny": "Scegli l’immagine della firma",
- "Usuń podpis": "Rimuovi firma"
+ "Usuń podpis": "Rimuovi firma",
+ "Kroki pracy: {workflow}, wykonane {done}": "Passaggi del lavoro: {workflow}, {done} eseguiti",
+ "Kroki pracy": "Passaggi del lavoro",
+ "Wykonaj ponownie: {step}": "Esegui di nuovo: {step}",
+ "Wykonaj ponownie": "Esegui di nuovo",
+ "Wykonaj: {step}": "Esegui: {step}",
+ "Wykonaj": "Esegui",
+ "następny": "successivo",
+ "czeka na decyzję": "in attesa di decisione",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Eseguire di nuovo un passaggio riapre anche quelli che si basano su di esso.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "le tesi e il modello di esame sono pronti. Scrivi le osservazioni o «Kontynuuj» e saranno preparate le domande.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "il controllo prima della relazione finale ha rilevato lacune. Completale o scrivi «Kontynuuj» e la relazione sarà redatta come bozza.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "le domande sono pronte. Su richiesta preparerò anche: {steps}. Scriva ciò che le serve oppure «Wystarczy».",
+ "na życzenie": "su richiesta",
+ "Przygotuj": "Prepara",
+ "Przygotuj: {step}": "Prepara: {step}"
 }

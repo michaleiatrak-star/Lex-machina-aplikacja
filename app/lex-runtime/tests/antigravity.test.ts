@@ -1,14 +1,19 @@
 import { createHash } from "node:crypto";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import readline from "node:readline";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  AGY_MESSAGE_BYTES,
   AGY_PIN,
+  AGY_TOOL_RESULT_BYTES,
   agyAgentFile,
   agyAnswer,
   agyEnvironment,
+  agyLiveLines,
   agyMcpConfig,
   agyPinnedArtifact,
   agyPlatform,
@@ -21,7 +26,7 @@ import {
   readGoogleAccountClient,
   writeGoogleAccountClient
 } from "../src/providers/antigravity.js";
-import { AccountSessionManager, accountSessionClientModel, macLoginScript } from "../src/providers/account-session.js";
+import { AccountSessionManager, accountSessionClientModel, claudeStableSystem, cliUsageOf, clientPrompt, GROK_MESSAGE_BYTES, grokAgentProfile, macLoginScript, lexToolsMcpServerPath, nearestEffort } from "../src/providers/account-session.js";
 import { knownContextWindow } from "../src/providers/model-catalog.js";
 
 const roots: string[] = [];
@@ -232,6 +237,82 @@ describe("Antigravity CLI: uruchomienie bez okna", () => {
     } finally {
       if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
       else process.env.GEMINI_API_KEY = previousKey;
+    }
+  });
+
+  // agy 1.6.1 drops the end of a user message over about 200 000 bytes, Grok the middle over 99 000
+  // characters (2026-12-22): the question about art. 233 KK never reached the model.
+  it("długi kontekst idzie do instrukcji, pytanie zostaje w wiadomości", () => {
+    const prompt = `${"Przepis i komentarz, żółć.\n".repeat(12_000)}PYTANIE o art. 233 KK`;
+    for (const limit of [AGY_MESSAGE_BYTES, GROK_MESSAGE_BYTES]) {
+      const { system, message } = clientPrompt(prompt, limit, "STAŁA CZĘŚĆ");
+      expect(system).toBe(`STAŁA CZĘŚĆ\n\n${prompt}`);
+      expect(message.endsWith("PYTANIE o art. 233 KK")).toBe(true);
+      expect(Buffer.byteLength(message)).toBeLessThan(limit);
+    }
+    expect(clientPrompt("krótkie", AGY_MESSAGE_BYTES)).toEqual({ system: "", message: "krótkie" });
+    const stable = "# Reguły\n".repeat(1_000);
+    const cached = claudeStableSystem({ model: "account/google/default", systemPrompt: `${stable}zmienne`, systemPromptCachePrefix: stable.length, messages: [{ role: "user", content: "[LOCAL_DOCUMENT_CONTEXT]\nakta" }, { role: "user", content: "pytanie" }] });
+    expect(cached.stable).toContain("akta");
+    expect(cached.params.messages).toEqual([{ role: "user", content: "pytanie" }]);
+  });
+
+  it("treść Lex stoi w pliku agenta dosłownie: ogrodzenie dla Antigravity, blok raw dla Groka", () => {
+    const text = "# Nagłówek\n~~~~~~~~~~~~~~~~~~~~\n${{ x }}";
+    const agent = agyAgentFile("Wstęp.", text);
+    const fence = "~".repeat(21);
+    expect(agent).toContain(`\n${fence}\n${text}\n${fence}\n`);
+    expect(agyAgentFile("Wstęp.")).not.toContain("~~~");
+    expect(grokAgentProfile(true, false, text)).toContain("${% raw %}" + text + "${% endraw %}");
+  });
+
+  it("zużycie z pamięcią podręczną, podgląd na żywo i poziom rozumowania modelu", () => {
+    expect(cliUsageOf('{"event":"result","result":{"status":"SUCCESS","usage":{"input_tokens":200,"output_tokens":5,"thinking_tokens":7,"cache_read_tokens":800}}}')).toEqual({ inputTokens: 1000, outputTokens: 12, cacheReadTokens: 800, cacheWriteTokens: 0 });
+    const shown: string[] = [];
+    const line = agyLiveLines((text) => shown.push(text));
+    const step = (value: unknown) => line(JSON.stringify({ event: "step_update", step_update: value }));
+    step({ step_type: "agent_response", text_delta: "Czytam." });
+    step({ step_type: "tool", state: "DONE", tool_name: "x" });
+    step({ step_type: "agent_response", text_delta: "Odpo" });
+    step({ step_type: "agent_response", text_delta: "wiedź" });
+    expect(shown).toEqual(["Czytam.", "Odpo", "Odpowiedź"]);
+    const refused = 'invalid model selection: gemini-3.1-pro has no "medium" effort (available: low, high)';
+    expect(nearestEffort("medium", refused)).toBe("high");
+    expect(nearestEffort("max", refused)).toBe("high");
+    expect(nearestEffort("low", "model does not support effort")).toBeNull();
+  });
+
+  it.skipIf(process.platform === "win32")("długi wynik narzędzia: części poniżej limitu klienta, razem cała treść", async () => {
+    const root = tempDir();
+    const text = `${"Wiersz modułu, żółć 🔴.\n".repeat(1_500)}${"ą".repeat(12_000)}\nKONIEC`;
+    const pipe = path.join(root, "p.sock");
+    const lex = net.createServer((socket) => socket.once("data", () => socket.end(`${JSON.stringify({ content: text, isError: false })}\n`)));
+    await new Promise<void>((resolve) => lex.listen(pipe, resolve));
+    const schemas = path.join(root, "tools.json");
+    fs.writeFileSync(schemas, JSON.stringify([{ name: "read_skill", description: "czyta" }]));
+    const server = spawn(process.execPath, [lexToolsMcpServerPath()], {
+      env: { ...process.env, LEX_TOOL_PIPE: pipe, LEX_TOOL_TOKEN: "t", LEX_TOOL_SCHEMAS: schemas, LEX_TOOL_RESULT_BYTES: String(AGY_TOOL_RESULT_BYTES) }
+    });
+    const replies = readline.createInterface({ input: server.stdout })[Symbol.asyncIterator]() as AsyncIterator<string>;
+    const ask = async (name: string, input: unknown): Promise<string> => {
+      server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } })}\n`);
+      return JSON.parse((await replies.next()).value).result.content[0].text;
+    };
+    try {
+      server.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" })}\n`);
+      const { tools } = JSON.parse((await replies.next()).value).result;
+      expect(tools.map((tool: { name: string }) => tool.name)).toEqual(["read_skill", "wynik_czesc"]);
+      expect(tools[0]._meta).toEqual({ "anthropic/maxResultSizeChars": 500_000 });
+      const first = await ask("read_skill", {});
+      const [, count = "", id = ""] = /część 1 z (\d+)[^]*wynik: "(w\d+)"/u.exec(first)!;
+      const all = [first];
+      for (let part = 2; part <= Number(count); part += 1) all.push(await ask("wynik_czesc", { wynik: id, czesc: part }));
+      expect(all.every((part) => Buffer.byteLength(part) <= AGY_TOOL_RESULT_BYTES)).toBe(true);
+      expect(all.map((part) => part.replace(/\n\[LEX: część [^\n]*\]$/u, "")).join("")).toBe(text);
+      expect(await ask("wynik_czesc", { wynik: "w9", czesc: 2 })).toContain("UNKNOWN_RESULT_PART");
+    } finally {
+      server.kill();
+      lex.close();
     }
   });
 });

@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Ënnerschrëft änneren",
  "Dodaj podpis": "Ënnerschrëft derbäisetzen",
  "Wybierz podpis graficzny": "Bild vun der Ënnerschrëft auswielen",
- "Usuń podpis": "Ënnerschrëft ewechhuelen"
+ "Usuń podpis": "Ënnerschrëft ewechhuelen",
+ "Kroki pracy: {workflow}, wykonane {done}": "Aarbechtsschrëtt: {workflow}, {done} gemaach",
+ "Kroki pracy": "Aarbechtsschrëtt",
+ "Wykonaj ponownie: {step}": "Nach eng Kéier ausféieren: {step}",
+ "Wykonaj ponownie": "Nach eng Kéier ausféieren",
+ "Wykonaj: {step}": "Ausféieren: {step}",
+ "Wykonaj": "Ausféieren",
+ "następny": "nächsten",
+ "czeka na decyzję": "waart op eng Entscheedung",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Wann e Schrëtt nach eng Kéier ausgefouert gëtt, ginn och d’Schrëtt nees opgemaach, déi drop baséieren.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "d’Thesen an de Befroungsmodell si fäerdeg. Schreift Bemierkungen oder „Kontynuuj”, da ginn d’Froen ausgeschafft.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "d’Kontroll virum Schlussrapport huet Lächer fonnt. Ergänzt se oder schreift „Kontynuuj”, da gëtt de Rapport als Aarbechtsversioun gemaach.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "d’Froe si fäerdeg. Op Wonsch preparéieren ech och: {steps}. Schreift, wat Dir braucht, oder „Wystarczy”.",
+ "na życzenie": "op Wonsch",
+ "Przygotuj": "Virbereeden",
+ "Przygotuj: {step}": "Virbereeden: {step}"
 }

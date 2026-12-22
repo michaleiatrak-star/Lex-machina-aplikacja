@@ -1,7 +1,8 @@
+import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, daysBetweenOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, daysBetweenOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -319,6 +320,9 @@ export type AmbiguousBareArticle = { line: number; claim: string; acts: string[]
 
 export function ambiguousBareArticles(text: string, ledger: VerificationLedger): AmbiguousBareArticle[] {
   const actsByNumber = verifiedActsByNumber(ledger);
+  // The two acts of the closing disclaimer (shared/DISCLAIMER.md), read only for it: "art. 6 KC" is not in doubt
+  // because art. 6 of the act on radcowie prawni was read too (CLI test 2026-12-22).
+  for (const acts of actsByNumber.values()) for (const act of acts) if (/radcach\s+prawnych|o\s+adwokaturze/iu.test(act) && !/radc\p{L}+\s+prawn|adwokatur/iu.test(text)) acts.delete(act);
   const result: AmbiguousBareArticle[] = [];
   for (const reference of detectLegalReferences(text)) {
     if (reference.kind !== "statute") continue;
@@ -861,6 +865,17 @@ function correctedFrom(reference: DetectedLegalReference): boolean {
   return new RegExp(`art\\.?\\s*${article}(?![\\d\\p{L}⁰¹²³⁴⁵⁶⁷⁸⁹^])\\s*(?:→|->|⇒)`, "iu").test(reference.lineText);
 }
 
+/** The heading cell over the given place of a markdown table's row, or null outside a table's body. */
+function columnHeading(lines: readonly string[], index: number, at: number): { line: number; cell: string } | null {
+  if (!/^\s*\|/u.test(lines[index]!)) return null;
+  let rule = index - 1;
+  while (rule > 0 && /^\s*\|/u.test(lines[rule]!) && !/^[\s|:-]+$/u.test(lines[rule]!)) rule -= 1;
+  if (rule < 1 || !/^\s*\|[\s|:-]*-[\s|:-]*$/u.test(lines[rule]!)) return null;
+  const column = lines[index]!.slice(0, at).split("|").length - 1;
+  const cell = lines[rule - 1]!.split("|")[column];
+  return cell === undefined ? null : { line: rule, cell };
+}
+
 export class FinalizationGate {
   evaluate(text: string, ledger: VerificationLedger, options: { markers?: FinalizationMarkers | undefined } = {}): FinalizationReport {
     // The proceeding's own case number (pleading header, the case's documents) is not case law.
@@ -1081,10 +1096,17 @@ export class FinalizationGate {
 
     // Stawka, termin, kara: potwierdzona brzmieniem przepisu VERIFIED z tego wiersza; wiersz
     // bez przepisu (cytat paragrafu, punkt "§ 3: … do lat 2") omawia ostatni przepis nad nim.
+    // "art. 13 ust. 2 ustawy o kosztach sądowych …" recorded with the act's name: the record the provision itself
+    // was matched to above (CLI test 2026-12-22: "5%, nie więcej niż 100 000 zł" marked next to its own ✅).
+    const matched = new Map(findings.flatMap(({ reference, record }) => (reference.kind === "statute" && record ? [[reference.claim, record] as const] : [])));
     const statuteRecord = (claim: string): VerificationRecord | undefined => {
-      const record = ledger.latest(claim) ?? articleRecord(ledger, { claim, kind: "statute", line: 0, lineText: "" });
+      const record = ledger.latest(claim) ?? articleRecord(ledger, { claim, kind: "statute", line: 0, lineText: "" }) ?? matched.get(claim);
       return record?.status === "VERIFIED" && record.evidence ? record : undefined;
     };
+    // The lines of an agreement the answer proposes: the same as a quoted wording.
+    const drafted = draftedLines(lines);
+    // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
+    const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
     lines.forEach((lineText, index) => {
       const amounts = amountMatches(lineText);
       if (amounts.length === 0) return;
@@ -1095,18 +1117,30 @@ export class FinalizationGate {
       let claims = claimsOf(index + 1, lineText);
       // Proposed or quoted contract wording ("> 1. … w terminie 10 dni roboczych …", test przeglądu
       // umowy 2026-11-07): the parties' own terms, no claim about the law, unless it cites a provision.
-      if (claims.length === 0 && /^\s*>/u.test(lineText)) return;
+      if (claims.length === 0 && (/^\s*>/u.test(lineText) || drafted.has(index))) return;
+      const ownTerms = claims.length === 0 && !/ustawow/iu.test(lineText.replace(/nie\s+są[^.]*/giu, "")) && /umown|proponowan|propozycj|aneks|wariant|uzgodni/iu.test(lineText);
       for (let above = index - 1; claims.length === 0 && above >= 0; above -= 1) claims = claimsOf(above + 1, lines[above]!);
       // Nagłówek lub wstęp nad przepisem ("## Termin przedawnienia: 2 lata"): przepisy całej odpowiedzi;
       // liczba nadal musi stać w brzmieniu jednego z nich.
       if (claims.length === 0) claims = references.filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
-      const lineRecords = claims.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
+      const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
+      const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText)]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
+        if (ownTerms && draftedTerms.has(amount.key)) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };
-        const record = lineRecords.find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
+        // A comparison table names the provision in the column's heading ("| Zagrożenie | … | do 2 lat |" under
+        // "art. 238 KK"): the rows above it are about other provisions (live test 2026-12-22).
+        const heading = columnHeading(lines, index, amount.start);
+        const columnRecords = heading
+          ? recordsOf([
+              ...references.filter((candidate) => candidate.line === heading.line && candidate.kind === "statute" && heading.cell.includes(candidate.claim)).map((candidate) => candidate.claim),
+              ...statuteClaimsInLine(heading.cell)
+            ])
+          : [];
+        const record = [...columnRecords, ...lineRecords].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
         } else if (
@@ -1738,7 +1772,7 @@ export function checkpointBoxLines(text: string): Set<number> {
   return lines;
 }
 
-const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|⚠️\s*\[NIEWERYFIKOWANE[^\]\r\n]*\]|\[\[LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\])/gu;
+const LAYOUT_MARKER = /\s*(?:✅\s*\[VER:[^\]\r\n]*\]|\[ŹRÓDŁO BRZMIENIA:[^\]\r\n]*\]|⚠️\s*\[(?:NIEWERYFIKOWANE|PRZEPIS ODCZYTANY)[^\]\r\n]*\]|\[\[LEXDOC(?:REF)?:[^\]\r\n]{1,200}\]\])/gu;
 
 /**
  * Markers where they break the layout (real11, 2026-11-25): after a table row's last "|" (a cell

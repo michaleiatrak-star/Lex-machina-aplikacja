@@ -30,6 +30,8 @@ export type CaseChatMessage = {
   evidence?: EvidenceItem[];
   mandatoryPath?: MandatoryPathView;
   pipelineNext?: { skill: string; reason: string; choices?: Array<{ skill: string; kind: "DOCUMENT" | "ANALYSIS" | "CONTINUE"; reason: string; own?: true; steps?: { done: number; total: number; skipped: Array<{ checkpoint: string; reason?: string }>; open: string[] }; longDocumentId?: string }> };
+  // The case workflow's steps after this answer: closed ones and the next (WorkflowSteps.tsx).
+  workflowSteps?: { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true; optional?: string[] };
   documentCoverage?: DocumentCoverageEntry[];
   documentRegister?: DocumentRegisterEntry[];
   documentAnalysis?: boolean;
@@ -79,6 +81,7 @@ function fromStored(message: WorkspaceThreadMessage): CaseChatMessage {
     ...(message.auxiliarySources?.length ? { auxiliarySources: message.auxiliarySources } : {}),
     ...(message.mandatoryPath ? { mandatoryPath: message.mandatoryPath } : {}),
     ...(message.pipelineNext ? { pipelineNext: message.pipelineNext } : {}),
+    ...(message.workflowSteps ? { workflowSteps: message.workflowSteps } : {}),
     ...(message.documentCoverage?.length ? { documentCoverage: message.documentCoverage } : {}),
     ...(message.documentRegister?.length ? { documentRegister: message.documentRegister } : {}),
     ...(message.documentAnalysis ? { documentAnalysis: true } : {}),
@@ -108,6 +111,7 @@ function toStored(message: CaseChatMessage): WorkspaceThreadMessage {
     ...(message.auxiliarySources?.length ? { auxiliarySources: message.auxiliarySources } : {}),
     ...(message.mandatoryPath ? { mandatoryPath: message.mandatoryPath } : {}),
     ...(message.pipelineNext ? { pipelineNext: message.pipelineNext } : {}),
+    ...(message.workflowSteps ? { workflowSteps: message.workflowSteps } : {}),
     ...(message.documentCoverage?.length ? { documentCoverage: message.documentCoverage } : {}),
     ...(message.documentRegister?.length ? { documentRegister: message.documentRegister } : {}),
     ...(message.documentAnalysis ? { documentAnalysis: true } : {}),

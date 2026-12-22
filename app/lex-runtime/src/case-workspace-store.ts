@@ -110,6 +110,8 @@ export type WorkspaceThreadMessage = {
   answerDocument?: { sessionId: string };
   // What the application's correcting rounds removed from the answer (answer-corrections.ts).
   corrections?: AnswerCorrection[];
+  // The case workflow's steps after this answer (the chat's step list).
+  workflowSteps?: { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true; optional?: string[] };
   pipelineNext?: { skill: string; reason: string; choices?: Array<{
     skill: string;
     kind: "DOCUMENT" | "ANALYSIS" | "CONTINUE";
@@ -464,6 +466,16 @@ function safeMessage(input: WorkspaceThreadMessage): WorkspaceThreadMessage {
       typeof next.skill !== "string" || next.skill.length > 200 ||
       typeof next.reason !== "string" || next.reason.length > 2_000 ||
       (next.choices !== undefined && (!Array.isArray(next.choices) || next.choices.length > 5 || !next.choices.every(validChoice))))
+  ) {
+    throw new Error("WORKSPACE_THREAD_MESSAGE_INVALID");
+  }
+
+  const steps = input.workflowSteps;
+  const stepIds = (value: unknown) => Array.isArray(value) && value.length <= 40 && value.every((id) => typeof id === "string" && /^[\w.-]{1,60}$/u.test(id));
+  if (
+    steps !== undefined &&
+    (typeof steps !== "object" || steps === null || typeof steps.workflow !== "string" || steps.workflow.length > 200 || !stepIds(steps.closed) ||
+      (steps.notApplicable !== undefined && !stepIds(steps.notApplicable)) || (steps.optional !== undefined && !stepIds(steps.optional)) || (steps.next !== null && !stepIds([steps.next])) || (steps.waiting !== undefined && steps.waiting !== true))
   ) {
     throw new Error("WORKSPACE_THREAD_MESSAGE_INVALID");
   }
@@ -1125,6 +1137,7 @@ export class EncryptedCaseWorkspaceStore {
       ...(item.auxiliarySources ? { auxiliarySources: structuredClone(item.auxiliarySources) } : {}),
       ...(item.mandatoryPath ? { mandatoryPath: structuredClone(item.mandatoryPath) } : {}),
       ...(item.pipelineNext ? { pipelineNext: structuredClone(item.pipelineNext) } : {}),
+      ...(item.workflowSteps ? { workflowSteps: structuredClone(item.workflowSteps) } : {}),
       ...(item.documentCoverage ? { documentCoverage: structuredClone(item.documentCoverage) } : {}),
       ...(item.documentRegister ? { documentRegister: structuredClone(item.documentRegister) } : {}),
       ...(item.documentAnalysis ? { documentAnalysis: true } : {}),

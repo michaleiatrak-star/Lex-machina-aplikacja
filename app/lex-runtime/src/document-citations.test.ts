@@ -228,5 +228,14 @@ describe("local document citations", () => {
 
     expect(result.text).toBe(text);
   });
-});
 
+  it("prepares a long source once, not for every quote", () => {
+    // A live CP-PEER (2026-12-22): dozens of quotes against the acts read in the turn, minutes at 100% CPU.
+    const source = Array.from({ length: 60_000 }, (_, index) => `słowo${index} przepisu`).join(" ");
+    const quotes = Array.from({ length: 40 }, (_, index) => `Pozwany w piśmie napisał: „zupełnie inne zdanie numer ${index} strony”.`).join("\n");
+    const started = performance.now();
+    const result = processDocumentCitationMarkers(quotes, [pleading], { otherTexts: [source] });
+    expect(result.quoteFindings.unsourced).toBe(40);
+    expect(performance.now() - started).toBeLessThan(8_000);
+  });
+});

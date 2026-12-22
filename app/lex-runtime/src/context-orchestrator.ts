@@ -445,6 +445,12 @@ export function orchestrateDocumentContext(args: {
    * long hearing record, "każda taka sytuacja będzie zgłaszana do odpowiednich organów", was cut).
    */
   focus?: string;
+  /**
+   * Pages to send first, by document (document-coverage.ts, pagesToReadFirst): the ones the user names or
+   * an analysis in stages has not read yet. Without it an attached file went from its first page to the
+   * budget every turn, so "read pages 12-20" got pages 1-11 again (2026-12-22).
+   */
+  priorityPages?: ReadonlyMap<string, readonly (readonly [number, number])[]>;
   systemPrompt?: string;
   modelContextTokens?: number;
   tokenCharsPerToken?: number;
@@ -704,9 +710,26 @@ export function orchestrateDocumentContext(args: {
   const manualCost = (item: SessionDocumentAttachment): number =>
     item.chunks.reduce((sum, chunk) => sum + chunkTokens(item, chunk, charsPerTokenEstimate), 0);
   const manualNeeded = manual.reduce((sum, item) => sum + manualCost(item), 0);
+  const first = (documentId: string, chunk: SessionDocumentAttachment["chunks"][number]): boolean =>
+    (args.priorityPages?.get(documentId) ?? []).some(([start, end]) => chunk.pageStart <= end && chunk.pageEnd >= start);
+  const manualTaken = new Set<SessionDocumentAttachment["chunks"][number]>();
+  for (const attachment of manual) {
+    for (const chunk of attachment.chunks) {
+      if (!first(attachment.documentId, chunk)) continue;
+      const cost = chunkTokens(attachment, chunk, charsPerTokenEstimate);
+      if (used + cost > documentBudget) continue;
+      used += cost;
+      manualTaken.add(chunk);
+    }
+  }
   for (const attachment of manual) {
     const sent: SessionDocumentAttachment["chunks"] = [];
     for (const chunk of attachment.chunks) {
+      if (manualTaken.has(chunk)) {
+        sent.push(chunk);
+        selectedChunkKeys.add(`${attachment.documentId}:${chunk.index}`);
+        continue;
+      }
       const cost = chunkTokens(attachment, chunk, charsPerTokenEstimate);
       if (used + cost > documentBudget) {
         omittedChunks += 1;
@@ -730,7 +753,10 @@ export function orchestrateDocumentContext(args: {
   // question are taken whole first, the rest as digests of their most relevant sentences, the
   // remainder omitted (the model reads them with the case-file tools); the order of the file is
   // kept in what is sent.
-  const digestQuery = args.focus ? `${args.focus}\n${args.query}` : args.query;
+  // The latest message first: only the first words count (queryTerms), and in a long thread those were the
+  // envelope's and the oldest messages', so the present question chose no page (2026-12-22).
+  const turnAt = args.query.lastIndexOf("Użytkownik: ");
+  const digestQuery = [args.focus, turnAt > 0 ? args.query.slice(turnAt + "Użytkownik: ".length).slice(0, 2_000) : "", args.query].filter(Boolean).join("\n");
   const entries = knowledge.flatMap((attachment, documentIndex) =>
     attachment.chunks.map((chunk, chunkIndex) => ({ attachment, chunk, documentIndex, chunkIndex, cost: chunkTokens(attachment, chunk, charsPerTokenEstimate) }))
   );
@@ -741,7 +767,7 @@ export function orchestrateDocumentContext(args: {
       : (() => {
           const scores = relevanceScores(entries.map((entry) => entry.chunk.text), digestQuery);
           // Ties keep the file's order (sources by priority, then pages).
-          return entries.map((entry, index) => ({ entry, score: scores[index]! })).sort((a, b) => b.score - a.score || a.entry.documentIndex - b.entry.documentIndex || a.entry.chunkIndex - b.entry.chunkIndex).map((item) => item.entry);
+          return entries.map((entry, index) => ({ entry, score: scores[index]!, first: first(entry.attachment.documentId, entry.chunk) })).sort((a, b) => Number(b.first) - Number(a.first) || b.score - a.score || a.entry.documentIndex - b.entry.documentIndex || a.entry.chunkIndex - b.entry.chunkIndex).map((item) => item.entry);
         })();
   const decided = new Map<SessionDocumentAttachment["chunks"][number], SessionDocumentAttachment["chunks"][number]>();
   for (const { attachment, chunk, cost } of ranked) {
@@ -939,7 +965,7 @@ function pageRanges(pages: readonly number[]): string {
 export function documentCoveragePrompt(
   original: readonly SessionDocumentAttachment[],
   sent: readonly SessionDocumentAttachment[],
-  options: { local: boolean; readTool: string | null; inventoryDocuments?: ReadonlySet<string> }
+  options: { local: boolean; readTool: string | null; inventoryDocuments?: ReadonlySet<string>; priorityPages?: ReadonlyMap<string, readonly (readonly [number, number])[]> }
 ): string | null {
   const lines: string[] = [];
   original.forEach((document, index) => {
@@ -955,6 +981,9 @@ export function documentCoveragePrompt(
       `- ${name} (${all.length ? `${Math.max(...all)} s.` : "?"}): w całości s. ${full.length ? pageRanges(full) : "—"}` +
         (digest.length ? `; streszczenie wyciągowe s. ${pageRanges(digest)}` : "") +
         (missing.length ? `; NIEPRZEKAZANE s. ${pageRanges(missing)}` : "") +
+        (options.priorityPages?.has(document.documentId) && full.some((page) => options.priorityPages!.get(document.documentId)!.some(([start, end]) => page >= start && page <= end))
+          ? `; DOSŁANE TERAZ s. ${pageRanges(full.filter((page) => options.priorityPages!.get(document.documentId)!.some(([start, end]) => page >= start && page <= end)))} — nowe strony: uzupełnij o nie wcześniejsze ustalenia i wskaż, co zmieniają`
+          : "") +
         (options.inventoryDocuments?.has(document.documentId) ? " — CAŁY dokument przeczytany przez aplikację do INWENTARZA DOWODÓW" : "")
     );
   });

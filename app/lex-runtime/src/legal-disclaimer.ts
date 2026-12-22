@@ -47,6 +47,11 @@ export function splitTrailingDisclaimer(answer: string): { body: string; disclai
     body = body.replace(/\n\s*(?:-{3,}|\*{3,})\s*$/u, "").trimEnd();
     return { body, disclaimer: tail };
   }
+  // Written before a register or a scoring table: its acts are no citations of the analysis either
+  // ("art. 4 ust. 1" of the disclaimer counted as an unverified provision, CLI test 2026-12-22).
+  const paragraphs = text.split(/(\n\s*\n)/u);
+  const inner = paragraphs.findIndex((paragraph) => OPENING.test(paragraph) && CLOSING.test(paragraph) && paragraph.length < 1_500);
+  if (inner >= 0) return { body: [...paragraphs.slice(0, inner), ...paragraphs.slice(inner + 2)].join("").trimEnd(), disclaimer: paragraphs[inner]! };
   return { body: answer, disclaimer: null };
 }
 

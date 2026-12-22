@@ -1,3 +1,4 @@
+import { acknowledgedExchange, isTrivialChatCommand } from "../src/execution-engine.js";
 import { describe, expect, it } from "vitest";
 import { chronologyBlock, chronologyFromAnswer, chronologyText, queryWithChronology } from "../src/case-chronology.js";
 import { latestUserTurn, parseSkillSelectionEnvelope, threadUserText } from "../src/skill-selection.js";
@@ -21,7 +22,7 @@ describe("oś czasu sprawy w pamięci", () => {
     const first = "Przygotuj odpowiedź na pozew.";
     const block = chronologyBlock(saved, first)!;
     const query = queryWithChronology(`__LEX_SKILLS_V1__ {"auto":true}\n${first}`, block);
-    expect(query.startsWith('__LEX_SKILLS_V1__ {"auto":true}\n\nAsystent: [Oś czasu sprawy zapisana w sprawie 2026-10-15')).toBe(true);
+    expect(query.startsWith('__LEX_SKILLS_V1__ {"auto":true}\n\nAsystent: [Pamięć sprawy dołączona przez aplikację]\n[Oś czasu sprawy zapisana w sprawie 2026-10-15')).toBe(true);
     expect(latestUserTurn(parseSkillSelectionEnvelope(query).query)).toBe(first);
     expect(latestUserTurn(query)).toBe(first);
     expect(threadUserText(query)).not.toContain("porozumienie z pracownikiem");
@@ -36,8 +37,8 @@ describe("case memory before the latest user turn (prompt cache)", () => {
     const query = "Użytkownik: pierwsze pytanie\n\nAsystent: odpowiedź\n\nUżytkownik: drugie pytanie";
     const withMemory = queryWithChronology(query, "[Rejestr]");
     expect(withMemory.startsWith("Użytkownik: pierwsze pytanie\n\nAsystent: odpowiedź\n\n")).toBe(true);
-    expect(withMemory.endsWith("Asystent: [Rejestr]\n\nUżytkownik: drugie pytanie")).toBe(true);
-    expect(queryWithChronology("jedno pytanie", "[Rejestr]")).toBe("Asystent: [Rejestr]\n\nUżytkownik: jedno pytanie");
+    expect(withMemory.endsWith("Asystent: [Pamięć sprawy dołączona przez aplikację]\n[Rejestr]\n\nUżytkownik: drugie pytanie")).toBe(true);
+    expect(queryWithChronology("jedno pytanie", "[Rejestr]")).toBe("Asystent: [Pamięć sprawy dołączona przez aplikację]\n[Rejestr]\n\nUżytkownik: jedno pytanie");
   });
 });
 
@@ -67,4 +68,11 @@ describe("the timeline alone (test 2026-12-20)", () => {
     expect(block).toContain("| 4.05.2026 | Przesłuchanie pokrzywdzonego |");
     expect(block).not.toMatch(/radcach prawnych|LEXDOCREF|⚠️/u);
   });
+});
+
+it("„ok” po dołączonej pamięci sprawy odpowiada na ostatnią odpowiedź asystenta, nie na pamięć", () => {
+  const thread = (answer: string) => queryWithChronology(`Użytkownik: pytanie\n\nAsystent: ${answer}\n\nUżytkownik: ok`, "[Rejestr prac]\n- pozew");
+  expect(isTrivialChatCommand(thread("Czy przygotować pozew?"))).toBe(false);
+  expect(isTrivialChatCommand(thread("Termin wynosi 14 dni."))).toBe(true);
+  expect(acknowledgedExchange(thread("Termin wynosi 14 dni."))).toBe("Asystent: Termin wynosi 14 dni.\n\nUżytkownik: ok");
 });

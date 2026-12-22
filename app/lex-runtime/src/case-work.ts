@@ -22,6 +22,9 @@ export type CaseWorkItem = {
 };
 
 export const MAX_CASE_WORK = 60;
+// The user's binding commands and corrections whole (an interjection has up to 1 500 characters): cut at
+// 300 the later steps lost the rest of the command once the conversation was trimmed.
+export const MAX_WORK_LABEL = 1_700;
 
 export function validCaseWork(value: unknown): CaseWorkItem[] | null {
   if (!Array.isArray(value) || value.length > MAX_CASE_WORK) return null;
@@ -32,7 +35,7 @@ export function validCaseWork(value: unknown): CaseWorkItem[] | null {
       !item ||
       typeof item.key !== "string" || item.key.length > 200 ||
       !["DOCUMENT_ANALYSIS", "CHRONOLOGY", "WORKFLOW", "OPEN_ISSUE", "FILE", "CORRECTION", "INTERJECTION"].includes(String(item.kind)) ||
-      typeof item.label !== "string" || item.label.length > 300 ||
+      typeof item.label !== "string" || item.label.length > MAX_WORK_LABEL ||
       (item.status !== "DONE" && item.status !== "OPEN") ||
       typeof item.at !== "string" || Number.isNaN(Date.parse(item.at)) ||
       (item.skill !== undefined && (typeof item.skill !== "string" || item.skill.length > 100)) ||
@@ -106,11 +109,11 @@ export function recordCaseWork(
   }
   for (const correction of turn.corrections ?? []) {
     const key = `CORRECTION:${issueKey(correction)}`.slice(0, 200);
-    items.set(key, { key, kind: "CORRECTION", label: correction.slice(0, 300), status: "DONE", at: turn.now });
+    items.set(key, { key, kind: "CORRECTION", label: correction.slice(0, MAX_WORK_LABEL), status: "DONE", at: turn.now });
   }
   for (const interjection of turn.interjections ?? []) {
     const key = `INTERJECTION:${issueKey(interjection)}`.slice(0, 200);
-    items.set(key, { key, kind: "INTERJECTION", label: interjection.slice(0, 300), status: "DONE", at: turn.now });
+    items.set(key, { key, kind: "INTERJECTION", label: interjection.slice(0, MAX_WORK_LABEL), status: "DONE", at: turn.now });
   }
   for (const file of turn.files ?? []) {
     const key = `FILE:${file.artifactId}`;

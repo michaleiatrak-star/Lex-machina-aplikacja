@@ -2949,5 +2949,20 @@
  "Zmień podpis": "Unterschrift ändern",
  "Dodaj podpis": "Unterschrift hinzufügen",
  "Wybierz podpis graficzny": "Unterschriftsbild auswählen",
- "Usuń podpis": "Unterschrift entfernen"
+ "Usuń podpis": "Unterschrift entfernen",
+ "Kroki pracy: {workflow}, wykonane {done}": "Arbeitsschritte: {workflow}, {done} erledigt",
+ "Kroki pracy": "Arbeitsschritte",
+ "Wykonaj ponownie: {step}": "Erneut ausführen: {step}",
+ "Wykonaj ponownie": "Erneut ausführen",
+ "Wykonaj: {step}": "Ausführen: {step}",
+ "Wykonaj": "Ausführen",
+ "następny": "nächster",
+ "czeka na decyzję": "wartet auf Entscheidung",
+ "Ponowne wykonanie kroku otwiera też kroki, które z niego korzystają.": "Wird ein Schritt erneut ausgeführt, werden auch die darauf aufbauenden Schritte wieder geöffnet.",
+ "tezy i model przesłuchania są gotowe. Napisz uwagi albo „Kontynuuj”, a powstaną pytania.": "die Thesen und das Befragungsmodell sind fertig. Schreiben Sie Anmerkungen oder „Kontynuuj”, dann entstehen die Fragen.",
+ "kontrola przed raportem końcowym wykazała braki. Uzupełnij je albo napisz „Kontynuuj”, a raport powstanie jako wersja robocza.": "die Prüfung vor dem Abschlussbericht ergab Lücken. Ergänzen Sie sie oder schreiben Sie „Kontynuuj”, dann entsteht der Bericht als Arbeitsfassung.",
+ "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "die Fragen sind fertig. Auf Wunsch bereite ich auch vor: {steps}. Schreiben Sie, was Sie brauchen, oder „Wystarczy”.",
+ "na życzenie": "auf Wunsch",
+ "Przygotuj": "Vorbereiten",
+ "Przygotuj: {step}": "Vorbereiten: {step}"
 }

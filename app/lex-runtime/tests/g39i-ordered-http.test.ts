@@ -732,6 +732,33 @@ describe(
         current.auth.close();
       }
     );
+    it("gives the evidence assessment to the witness steps and waits after CHECKPOINT-W2", async () => {
+      const current = fixture();
+      const { authorization, caseId } = await bootstrap(current, "carried");
+      const answers = current.execute.getMockImplementation()!;
+      current.execute.mockImplementation(async (input) => {
+        const result = await answers(input);
+        if (result.answer !== undefined) result.answer = input.orderedCaseWorkflowContext?.checkpoint === "AD-KROK3-WYKONANIE" ? "MACIERZ DOWODOWA: T1 — D2" : "wynik kroku";
+        return result;
+      });
+      const step = async (query: string) => (await run(current, authorization, caseId, query)).body.orderedCaseWorkflow;
+      for (let turn = 0; turn < 14; turn += 1) {
+        const state = await step("Oceń dowody w sprawie: mail, sms, nagranie, faktura.");
+        if (!state?.nextCheckpoint) break;
+      }
+      let state = await step("Przygotuj pytania do świadka.");
+      for (let turn = 0; turn < 14 && state?.nextCheckpoint !== "W3-QUESTIONS"; turn += 1) {
+        expect(state?.awaitsDecision).toBeUndefined();
+        state = await step("Przygotuj pytania do świadka.");
+      }
+      const context = current.execute.mock.calls.at(-1)![0].orderedCaseWorkflowContext!;
+      expect(context.checkpoint).toBe("CHECKPOINT-W2");
+      expect(state.awaitsDecision).toBe(true);
+      const carried = current.execute.mock.calls.flatMap(([input]) => input.orderedCaseWorkflowContext?.carried ?? []);
+      expect(carried.map((item) => item.text).join()).toContain("MACIERZ DOWODOWA: T1 — D2");
+      current.auth.close();
+    }, 60_000);
+
     it("does not advance evidence state when the checkpoint asks the user", async () => {
       const current = fixture(false);
       const base = current.execute.getMockImplementation()!;

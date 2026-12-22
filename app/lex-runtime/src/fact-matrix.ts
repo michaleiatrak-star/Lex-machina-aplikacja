@@ -5,6 +5,7 @@
 // then the application checks every quote against the record, drops what it cannot find, and
 // lays the facts out: topic × attribute × record, a difference marked where the values differ.
 // Word matching (witness-statements.ts testimonyMatrix) stays the fallback.
+import { continuesPipeline } from "./pleading-standard.js";
 import { transliteratedName } from "./witness-statements.js";
 import type { WitnessStatement } from "./witness-statements.js";
 
@@ -681,6 +682,26 @@ export function storedMatrixFacts(entries: readonly StoredMatrix[]): DescribedFa
   return facts;
 }
 
+/** The chat's own step message or a bare go-ahead: it names no topic. */
+export function isStepMessage(message: string): boolean {
+  const text = message.trim();
+  return continuesPipeline(text) || /^\s*(?:kontynuuj|dokończ\s+analiz\p{L}*|dosyłam|przejdź\s+do\s+(?:etapu|kroku)|wykonaj\s+(?:ponownie\s+)?krok)(?![\p{L}])/iu.test(text);
+}
+
+/**
+ * The words the recall goes by: the latest message, or for "Kontynuuj." / "tak" what the user asked last
+ * (every step of a workflow is such a message, so the matrix never came back in one, probe 2026-12-22).
+ */
+export function recallQuestion(query: string): string {
+  const turns = query
+    .split(/\n\n(?=Użytkownik: |Asystent: )/u)
+    .filter((part) => part.startsWith("Użytkownik: "))
+    .map((part) => part.slice("Użytkownik: ".length));
+  const latest = turns.at(-1) ?? query;
+  if (!isStepMessage(latest)) return latest;
+  return turns.filter((turn) => !isStepMessage(turn)).slice(-3).map((turn) => turn.slice(0, 2_000)).join("\n") || latest;
+}
+
 /**
  * The rows of the stored matrices the question is about, as a map of the files with the order to
  * read each passage that is not in the context; null when no row concerns the question.
@@ -688,10 +709,10 @@ export function storedMatrixFacts(entries: readonly StoredMatrix[]): DescribedFa
 export function matrixRecall(
   entries: readonly StoredMatrix[],
   question: string,
-  options: { inContext?: (passage: MatrixPassage) => boolean; readTool?: string | null; limitRows?: number } = {}
+  options: { inContext?: (passage: MatrixPassage) => boolean; readTool?: string | null; limitRows?: number; continuing?: boolean } = {}
 ): { prompt: string; passages: MatrixPassage[]; rows: number } | null {
   const stems = recallStems(question);
-  if (!stems.length) return null;
+  if (!stems.length && !options.continuing) return null;
   const rows = factRows(storedMatrixFacts(entries));
   const score = (row: FactRow) => {
     const text = fold([row.topic, row.attribute, ...row.cells.flatMap((cell) => cell.facts.flatMap((fact) => [fact.value, fact.quote]))].join(" "));
@@ -699,7 +720,8 @@ export function matrixRecall(
   };
   const picked = rows
     .map((row) => ({ row, value: score(row) + (row.differs ? 0.5 : 0) }))
-    .filter((item) => item.value >= 1)
+    // A step of a workflow also gets the rows where the documents differ, whatever the words of the request.
+    .filter((item) => item.value >= (options.continuing ? 0.5 : 1))
     .sort((a, b) => b.value - a.value)
     .slice(0, options.limitRows ?? 12)
     .map((item) => item.row);

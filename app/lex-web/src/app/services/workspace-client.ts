@@ -73,6 +73,8 @@ export type WorkspaceThreadMessage = {
   auxiliarySources?: AuxiliarySourceItem[];
   mandatoryPath?: MandatoryPathView;
   pipelineNext?: { skill: string; reason: string; choices?: Array<{ skill: string; kind: "DOCUMENT" | "ANALYSIS" | "CONTINUE"; reason: string; own?: true; steps?: { done: number; total: number; skipped: Array<{ checkpoint: string; reason?: string }>; open: string[] }; longDocumentId?: string; partial?: true }> };
+  // The case workflow's steps after this answer: closed ones and the next (WorkflowSteps.tsx).
+  workflowSteps?: { workflow: string; closed: string[]; notApplicable?: string[]; next: string | null; waiting?: true; optional?: string[] };
   documentCoverage?: DocumentCoverageEntry[];
   documentRegister?: DocumentRegisterEntry[];
   documentAnalysis?: boolean;

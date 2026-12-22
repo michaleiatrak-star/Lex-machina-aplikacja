@@ -1,3 +1,5 @@
+import { withoutStepFindings, withStepFinding, type StepFindings } from "./workflow-findings.js";
+
 export const COURT_ANALYSIS_CHECKPOINTS = [
   "SD_VER_COMPLETE",
   "PASS_I_ISOLATION_CLEAN",
@@ -43,6 +45,8 @@ export type CourtAnalysisState = {
   history: CourtAnalysisEvent[];
   createdAt: string;
   updatedAt: string;
+  // What each closed step established, for the later ones (workflow-findings.ts).
+  findings?: StepFindings;
 };
 
 const CASE_ID = /^case_[a-f0-9]{32}$/;
@@ -455,8 +459,16 @@ export function reopenCourtAnalysisFrom(
   if (!state.closedCheckpoints.includes(checkpoint) || !validIso(at)) throw new Error("COURT_ANALYSIS_REOPEN_INVALID");
   const from = COURT_ANALYSIS_CHECKPOINTS.indexOf(checkpoint);
   state.closedCheckpoints = state.closedCheckpoints.filter((item) => COURT_ANALYSIS_CHECKPOINTS.indexOf(item) < from);
+  const findings = withoutStepFindings(state.findings, new Set(COURT_ANALYSIS_CHECKPOINTS.slice(from)));
+  if (findings) state.findings = findings;
   state.stage = (Object.keys(STAGE_SEQUENCE) as CourtAnalysisStage[]).find((stage) => STAGE_SEQUENCE[stage].includes(checkpoint))!;
   state.revision += 1;
   state.updatedAt = at;
   return validateCourtAnalysisState(state);
+}
+
+/** The closed step's answer kept for the later steps. */
+export function withCourtFinding(input: CourtAnalysisState, checkpoint: string, answer: string): CourtAnalysisState {
+  const findings = withStepFinding(input.findings, checkpoint, answer);
+  return findings === input.findings || !findings ? input : { ...input, findings };
 }
