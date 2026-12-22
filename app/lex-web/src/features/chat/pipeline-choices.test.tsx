@@ -87,6 +87,8 @@ describe("co dalej po wyniku: wybór użytkownika", () => {
   it("umowa w trybie zwykłym: słowa zamiast kodów kroków, „wersja robocza” zamiast DRAFT", () => {
     const steps = { done: 5, total: 8, skipped: [{ checkpoint: "AU-NEG", reason: "brak strony przeciwnej" }], open: ["AU-STRIP", "HYBRID-VAL"] };
     expect(stepSummaryText(steps, false, "analizator-umow-v1")).toBe("Kroki umowy: wykonane 5 z 8 · pominięte: brak strony przeciwnej · do wykonania: 2");
+    const pleading = { done: 13, total: 16, skipped: [{ checkpoint: "CP-PD", reason: "**[Uporządkowanie dowodów] N/A: podział na partie nie jest potrzebny**" }, { checkpoint: "CP-1c-macierz", reason: "│ Zestawienie dowodów (z brakami) │" }], open: [] };
+    expect(stepSummaryText(pleading, false)).toBe("Kroki pisma: wykonane 13 z 16 · pominięte: [Uporządkowanie dowodów] N/A: podział na partie nie jest potrzebny; Zestawienie dowodów (z brakami)");
     expect(documentChoiceLabel(steps, false)).toBe("Generuj projekt (wersja robocza)");
     const html = renderToStaticMarkup(
       <PipelineChoices

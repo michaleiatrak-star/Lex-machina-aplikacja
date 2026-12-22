@@ -79,6 +79,22 @@ describe("długie pismo: jeden plik z części", () => {
     expect(new Set(headings).size).toBe(headings.length);
   });
 
+  it("pismo poniżej progu, odpowiedź ucięta na limicie: plik powstaje w częściach, nie błąd", async () => {
+    const text = [1, 2].map((k) => fixture(`pozew-${k}.txt`)).join("\n\n");
+    expect(text.length).toBeLessThan(LONG_SOURCE_CHARS);
+    const queries: string[] = [];
+    const result = await new LegalDocumentAstGenerator({
+      execute: async (input: { query: string; presetAnswer?: string }) => {
+        if (input.presetAnswer) return { ...session(input.presetAnswer), status: "BLOCKED", finalization: "BLOCK" };
+        queries.push(input.query);
+        if (!/FRAGMENT \d+ Z \d+/u.test(input.query)) return session("@TYTUL: POZEW\nPowód wnosi o zasądzenie od pozwanego kwoty [ODPOWIEDŹ UCIĘTA]");
+        return session(FRAGMENT.exec(input.query)![1]!);
+      }
+    } as unknown as Pick<SessionExecutor, "execute">).generate(request(text) as never);
+    expect(queries.filter((query) => /FRAGMENT 1 Z [2-9]/u.test(query))).toHaveLength(1);
+    expect(JSON.stringify(result.ast.blocks)).toContain("POZEW O ZAPŁATĘ");
+  });
+
   it("fragment przeniesiony w połowie: jedna runda naprawcza", async () => {
     const queries: string[] = [];
     await new LegalDocumentAstGenerator({

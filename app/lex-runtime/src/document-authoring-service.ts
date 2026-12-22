@@ -48,7 +48,7 @@ import {
   ExportGate,
   type ExportGateReport
 } from "./export-gate.js";
-import { CASE_MATERIAL_MARKER_TEXT, FinalizationGate, markUnverifiedReferences, type FinalizationReport } from "./finalization-gate.js";
+import { CASE_MATERIAL_MARKER_TEXT, FinalizationGate, markUnverifiedReferences, softenRemainingBlockers, type FinalizationReport } from "./finalization-gate.js";
 import { astTextLines } from "./ast-text-lines.js";
 import { stripAstVerificationMarkers } from "./verification-markers.js";
 import { documentCompletenessWarnings } from "./document-completeness.js";
@@ -114,6 +114,22 @@ function markCaseMaterialSignatures(markedText: string, context: DocumentGenerat
   const report = new FinalizationGate().evaluate(markedText, ledger);
   const cases = { ...report, findings: report.findings.filter((finding) => finding.reference.kind === "case" || (acceptUnverified && finding.reference.kind === "statute")) };
   return markUnverifiedReferences(markedText, cases, caseReferences);
+}
+
+/**
+ * A ✅ marker the ledger does not back (a stored pleading written in an earlier turn, its markers
+ * of another day and channel: X P 19/26, 2026-12-22) shown ⚠️ and named, never a refusal: the user
+ * may save the file as a draft naming them (user 2026-11-15: no blocked answers, warnings instead).
+ */
+function softenUnbackedMarkers(markedText: string, context: DocumentGenerationValidationContext): string {
+  const report = new FinalizationGate().evaluate(markedText, rebuildGenerationExportState(context).ledger);
+  if (report.result !== "BLOCKED") return markedText;
+  // Provisions only: a judgment no source and no case file confirms still holds the file.
+  const statutes = report.findings.filter(
+    (finding) => finding.reference.kind === "statute" && (finding.status === "MISSING_VERIFICATION_MARKER" || finding.status === "VERIFICATION_MARKER_MISMATCH")
+  );
+  if (!statutes.length) return markedText;
+  return softenRemainingBlockers(markedText, { ...report, findings: statutes, caseQuoteFindings: [], caseSupportFindings: [] }).text;
 }
 
 /**
@@ -361,7 +377,7 @@ export class LocalDocumentAuthoringService {
     // STRIP-VER-GATE: the file carries the provisions, not their markers.
     const draft =
       args.acceptUnverified
-        ? unverifiedDraft(markCaseMaterialSignatures(legalDocumentPlainText(validated.ast), args.validationContext, true), args.validationContext)
+        ? unverifiedDraft(softenUnbackedMarkers(markCaseMaterialSignatures(legalDocumentPlainText(validated.ast), args.validationContext, true), args.validationContext), args.validationContext)
         : null;
     const stripped =
       stripAstVerificationMarkers(
@@ -591,14 +607,16 @@ export class LocalDocumentAuthoringService {
     }
 
     // G8 reads the markers; the court gets the document without them.
-    const markedText =
+    const markedText = softenUnbackedMarkers(
       markCaseMaterialSignatures(
         legalDocumentPlainText(
           validated.ast
         ),
         args.validationContext,
         args.acceptUnverified === true
-      );
+      ),
+      args.validationContext
+    );
     const draft =
       args.acceptUnverified
         ? unverifiedDraft(markedText, args.validationContext)

@@ -646,7 +646,7 @@ function presetMarkup(request: LegalDocumentAstGenerationRequest): string | null
   const markup = draftToLetterMarkup(request.sourceText!.text.replace(CASE_FILE_MARKER, ""));
   if (!markup) return null;
   try {
-    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile });
+    letterMarkupAst(markup, { documentType: request.documentType, styleProfile: request.styleProfile, ...(request.sourceText ? { sourceText: request.sourceText } : {}) });
     return markup;
   } catch {
     return null;
@@ -799,6 +799,11 @@ export class LegalDocumentAstGenerator {
         break;
       } catch (error) {
         const code = error instanceof Error ? error.message : String(error);
+        // A stored text cut on the output limit (X P 19/26: no file, "pismo urywa się"): the same
+        // text in pieces under the limit, each checked, instead of an error.
+        if (/^(?:LETTER_MARKUP_TRUNCATED|DOCUMENT_OUTPUT_TRUNCATED)$/u.test(code) && request.sourceText) {
+          return this.generateInParts(request, Math.max(4_000, Math.min(14_000, Math.ceil(request.sourceText.text.length / 2))));
+        }
         if (attempt >= AST_GENERATION_ATTEMPTS || !REPAIRABLE_AST_ERROR.test(code)) throw error;
         const detail = error instanceof DocumentAstSessionBlockedError ? `${error.reason}` : "";
         repair = letterMarkupMode(request)
@@ -869,9 +874,9 @@ export class LegalDocumentAstGenerator {
   }
 
   // One piece of a long text in the letter markup: the same session and gates as one document.
-  private async generateInParts(request: LegalDocumentAstGenerationRequest): Promise<Awaited<ReturnType<LegalDocumentAstGenerator["generate"]>>> {
+  private async generateInParts(request: LegalDocumentAstGenerationRequest, maxChars?: number): Promise<Awaited<ReturnType<LegalDocumentAstGenerator["generate"]>>> {
     const source = request.sourceText!;
-    const pieces = localSourceModel(request.model) ? splitSourceText(source.text, LOCAL_SOURCE_CHARS) : splitSourceText(source.text);
+    const pieces = localSourceModel(request.model) ? splitSourceText(source.text, LOCAL_SOURCE_CHARS) : splitSourceText(source.text, maxChars);
     // The markup contract for every type (a contract's § as @SEKCJA): one JSON object for 20
     // pages did not fit the output limit (DOCUMENT_AST_JSON_INVALID).
     const { processRenderOnly: _renderOnly, ...rest } = request;
