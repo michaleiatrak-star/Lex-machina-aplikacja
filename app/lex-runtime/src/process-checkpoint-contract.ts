@@ -413,12 +413,16 @@ export function processStepDone(
 /**
  * The step's answer is presentable and its pleading block is the draft's next version, also when
  * the step stays open over PEER-STOP: the reviewer's corrections (PEER-APPLY) are kept and the
- * draft's file is made from them.
+ * draft's file is made from them. A review whose report lacks a part (a reviewer's session broke)
+ * still wrote its corrected version: the chat showed "wersja 7" and the case kept 6 (live replica
+ * 2026-12-22). Only a turn whose citations are blocked keeps the previous version.
  */
 export function processStepWroteDraft(
   workflow: { result: "PASS" | "BLOCKED"; markedDraftOnly?: boolean; peerVerdict?: string } | undefined,
-  checkpoint: ProcessPleadingCheckpoint
+  checkpoint: ProcessPleadingCheckpoint,
+  finalization?: string
 ): boolean {
+  if (checkpoint === "CP-PEER" && workflow?.peerVerdict && finalization !== undefined && finalization !== "BLOCKED") return true;
   return processStepDone(workflow ? { result: workflow.result, ...(workflow.markedDraftOnly !== undefined ? { markedDraftOnly: workflow.markedDraftOnly } : {}) } : undefined, checkpoint);
 }
 

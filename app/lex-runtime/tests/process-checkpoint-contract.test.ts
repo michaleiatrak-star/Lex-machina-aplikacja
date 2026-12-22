@@ -89,6 +89,10 @@ describe("pisma-procesowe-v3 checkpoint contract", () => {
     // The reviewer's corrections are still the draft's next version.
     expect(processStepWroteDraft({ result: "PASS", peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(true);
     expect(processStepWroteDraft({ result: "BLOCKED", peerVerdict: "PEER-STOP" }, "CP-PEER")).toBe(false);
+    // The review's report lacked a part, its corrected version was whole; blocked citations keep the old one.
+    expect(processStepWroteDraft({ result: "BLOCKED", peerVerdict: "PEER-STOP" }, "CP-PEER", "DEGRADED")).toBe(true);
+    expect(processStepWroteDraft({ result: "BLOCKED", peerVerdict: "PEER-STOP" }, "CP-PEER", "BLOCKED")).toBe(false);
+    expect(processStepWroteDraft({ result: "BLOCKED" }, "CP-AUDYT", "DEGRADED")).toBe(false);
   });
 });
 

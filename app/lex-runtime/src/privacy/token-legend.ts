@@ -171,7 +171,7 @@ export const PLACEHOLDER_ANSWER_LEGEND = [
   "   |VOC zwrot bezpośredni - „Szanowny Panie [PII:PERSON:0001|VOC]”",
   "2. Symbol przepisuj dokładnie: ten sam rodzaj, numer i przedrostek dokumentu ([LMPII:D01:PERSON:0001|GEN] to inna osoba niż [LMPII:D02:PERSON:0001|GEN]). Nie twórz nowych symboli.",
   "3. Czasowniki, przymiotniki i imiesłowy uzgadniaj z rodzajem i liczbą z klucza poniżej; rodzaj nieustalony - formy neutralne („strona wniosła”).",
-  "4. Nazwy firmy nie odmieniaj: symbol firmy zawsze |NOM, odmieniaj słowo przed nim („od spółki [PII:FIRM:0003|NOM]”).",
+  "4. Nazwy firmy nie odmieniaj: symbol firmy zawsze |NOM, odmieniaj słowo przed nim („od spółki [PII:FIRM:0003|NOM]”). Symbol nie obejmuje formy prawnej: w oznaczeniu strony i podmiotu umowy dopisz ją za symbolem („[PII:FIRM:0003|NOM] sp. z o.o.”), jeżeli podaje ją klucz albo tekst źródłowy.",
   "5. Inne symbole (PESEL, NIP, IBAN, telefon, e-mail, KRS, księga wieczysta, numer rejestracyjny, data urodzenia) przepisuj bez zmian i bez przypadku.",
   "6. Nigdy nie wpisuj, nie odgaduj ani nie odmieniaj imion, nazwisk, nazw firm i adresów; nie zastępuj symbolu opisem („osoba oznaczona jako...”) ani inicjałami."
 ].join("\n");
