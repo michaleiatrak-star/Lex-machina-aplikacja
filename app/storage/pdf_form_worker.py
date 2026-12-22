@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 michaleiatrak-star
+# SPDX-License-Identifier: AGPL-3.0-only
 """Fields of a PDF form (AcroForm) and the same PDF with them filled in, on this computer.
 
 read: PDF bytes (stdin) -> {"fields": [{"name", "type", "value", "options", "page", "label",

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 michaleiatrak-star
+# SPDX-License-Identifier: AGPL-3.0-only
 """Local speech-to-text for recordings (audio and video) with faster-whisper.
 
 The recording never leaves the computer: decoding with PyAV, recognition with the
