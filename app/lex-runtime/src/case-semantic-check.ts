@@ -20,6 +20,8 @@ export type SemanticVerdict = {
   // criteria: the verdict is about exactly these, and the correction names them.
   thesis?: string;
   criteria?: string;
+  // A provision only: an exception in the same wording, left out, turns the answer to the question round.
+  reverses?: boolean;
 };
 
 export type SemanticCheck = {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { withVerifiedPublisher } from "../src/finalization-gate.js";
 import {
   actsNamedByTitle, caseDateFindings, caseDateWarning, checkNamedActs, decisionDatesInSource, missingActs, setActExistenceFetch, setDecisionOracle, statedCaseDates, unsourcedCaseClaims
 } from "../src/citation-identity.js";
@@ -174,5 +175,14 @@ describe("an act that does not exist (NSA I OSK 935/26)", () => {
     await missingActs(FAKE);
     expect((await missingActs(FAKE)).missing).toHaveLength(1);
     expect(calls).toBe(2);
+  });
+});
+
+describe("the journal number before a verification mark", () => {
+  it("is the one the mark's link reads", () => {
+    const link = "✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=57, 2026-11-19]";
+    expect(withVerifiedPublisher(`art. 556 KC (Dz.U. 2022 poz. 1360) ${link}`)).toBe(`art. 556 KC (Dz.U. 2026 poz. 795) ${link}`);
+    expect(withVerifiedPublisher(`art. 556 KC (Dz.U. z 2024 r. poz. 1061 ze zm.) ${link}`)).toBe(`art. 556 KC (Dz.U. 2026 poz. 795) ${link}`);
+    for (const right of [`art. 556 KC (Dz.U. 2026 poz. 795) ${link}`, `ustawa (Dz.U. 2022 poz. 1360) zmieniła art. 556 KC ${link}`]) expect(withVerifiedPublisher(right)).toBe(right);
   });
 });

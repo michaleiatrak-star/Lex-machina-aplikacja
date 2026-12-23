@@ -1727,6 +1727,17 @@ export function softenRemainingBlockers(
 }
 
 /** Rulings cited with a date their source does not give; the proceeding's own case is not case law. */
+const PUBLISHER_BEFORE_MARK =
+  /\(Dz\.\s?U\.\s?(?:z\s+)?(\d{4})(?:\s?r\.)?,?\s+poz\.\s?(\d+)[^()\n]{0,30}\)(\s*(?:✅\s*)?\[(?:VER|ŹRÓDŁO BRZMIENIA): https:\/\/api\.sejm\.gov\.pl\/eli\/acts\/DU\/(\d{4})\/(\d+)\/)/gu;
+/**
+ * The journal number written before a verification mark is the one the mark's link reads: a model
+ * wrote "art. 556 KC (Dz.U. 2022 poz. 1360) ✅ [… DU/2026/795 …]" from memory (Gemini, 2026-12-23).
+ */
+export function withVerifiedPublisher(text: string): string {
+  return text.replace(PUBLISHER_BEFORE_MARK, (whole, year: string, position: string, mark: string, actYear: string, actPosition: string) =>
+    year === actYear && Number(position) === Number(actPosition) ? whole : `(Dz.U. ${actYear} poz. ${actPosition})${mark}`);
+}
+
 export function wrongCaseDates(text: string, ledger: VerificationLedger): CaseDateFinding[] {
   const own = new Set([...ledger.caseFileNumbers(), ...headerCaseFileNumbers(text)]);
   return caseDateFindings(text, (signature) => ledger.knownDecisions(signature)).filter((item) => !own.has(caseFileKey(item.signature)));

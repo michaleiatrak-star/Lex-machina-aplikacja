@@ -24,12 +24,16 @@ export const STATUTE_JUDGE_SYSTEM =
   "UNSUPPORTED — brzmienie mówi co innego albo nic o tym nie mówi. Różnica słów przy tym samym sensie to SUPPORTED. Nie korzystaj z wiedzy spoza podanego brzmienia. " +
   "Wniosku, który odpowiedź sama wprost oznacza jako wykładnię albo do sprawdzenia w orzecznictwie, nie oceniaj: nie przypisuje go brzmieniu; oceń pozostałe twierdzenia. " +
   "Nie oceniaj też zdań o tym, co orzekł lub napisał sąd (sygnatura, uchwała, cytat z uzasadnienia), ani o wersji aktu (Dz.U., data lub niezmienność brzmienia): to nie są twierdzenia o treści przepisu; gdy innych nie ma — SUPPORTED. " +
+  // Live test 2026-12-23: "no" to a claim for a concealed defect, with art. 568 § 6 KC (concealment lifts
+  // the time limit) read and quoted only as a partial mark; the wrong conclusion stayed.
+  "Gdy podano PYTANIE UŻYTKOWNIKA i przy faktach z niego wyjątek albo inny paragraf z tego samego brzmienia prowadzi do odpowiedzi przeciwnej niż WNIOSEK ODPOWIEDZI (wyjątek pominięto albo podano tylko jako możliwość, choć jego przesłankę pytanie podaje jako fakt), daj PARTIAL, w quote podaj ten wyjątek i dodaj fact: dosłowny fragment PYTANIA (znak w znak), który podaje przesłankę wyjątku jako fakt, oraz should: \"TAK\" albo \"NIE\" — odpowiedź na pytanie przy tym fakcie według brzmienia. Gdy pytanie tej przesłanki nie podaje albo jej przeczy, pola fact nie dodawaj i samego pominięcia wyjątku nie zgłaszaj. " +
   "Zwróć wyłącznie JSON z pozycją dla każdego przepisu. Dla SUPPORTED tylko signature i claim. Dla PARTIAL i UNSUPPORTED dodaj thesis (jedno zdanie: co odpowiedź twierdzi o przepisie), " +
   "reason (jedno zdanie po polsku) i quote (dosłowny fragment brzmienia, 10–200 znaków, znak w znak): " +
   '{"verdicts":[{"signature":"…","claim":"SUPPORTED"},{"signature":"…","claim":"UNSUPPORTED","thesis":"…","reason":"…","quote":"…"}]}';
 
-export function statuteJudgePrompt(documents: CitedDocument[]): string {
-  return documents
+export function statuteJudgePrompt(documents: CitedDocument[], question = "", answer = ""): string {
+  const asked = question.trim() ? `PYTANIE UŻYTKOWNIKA (tylko dla oceny reverses):\n${question.trim().slice(0, 4_000)}\n\nWNIOSEK ODPOWIEDZI (jej początek, tylko dla oceny reverses):\n${answer.trim().slice(0, 400)}\n\n---\n\n` : "";
+  return asked + documents
     .map((document, index) =>
       [
         `PRZEPIS P${index + 1}: ${document.signature}`,
@@ -41,13 +45,22 @@ export function statuteJudgePrompt(documents: CitedDocument[]): string {
 }
 
 /** Verdicts of the compact judge: an agreeing provision needs no quote; a problem keeps the quote check. */
-export function parseStatuteVerdicts(output: string, documents: CitedDocument[]): SemanticCheck {
+export function parseStatuteVerdicts(output: string, documents: CitedDocument[], question = "", answer = ""): SemanticCheck {
   const json = /\{[\s\S]*\}/u.exec(output)?.[0];
   let raw: unknown;
   try {
     raw = json ? JSON.parse(json) : null;
   } catch {
-    raw = null;
+    // A bracket too many at the end ("}]}]}", live run 2026-12-23) lost the whole judgement: item by item.
+    raw = {
+      verdicts: (json!.match(/\{[^{}]*\}/gu) ?? []).flatMap((item) => {
+        try {
+          return [JSON.parse(item)];
+        } catch {
+          return [];
+        }
+      })
+    };
   }
   const items = Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [];
   // Problems go through the shared parser (quote must be in the wording); agreements are kept as they are.
@@ -61,6 +74,14 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[])
       const document = documents.find((candidate) => comparable(candidate.signature) === comparable(String(item.signature ?? "")));
       return document ? [{ signature: document.signature, topic: "MATCH" as const, claim: "SUPPORTED" as const, reason: "", quote: "" }] : [];
     });
+  const reversing = new Set(items.filter((item) => {
+    // The exception's premise must stand in the question, word for word: not the judge's guess.
+    const fact = comparable(String(item.fact ?? ""));
+    const should = String(item.should ?? "").trim().toLocaleUpperCase("pl");
+    const said = /^[\s*_#>-]*(tak|nie)(?![\p{L}])/iu.exec(answer)?.[1]?.toLocaleUpperCase("pl");
+    return fact.length >= 5 && comparable(question).includes(fact) && !(said && said === should);
+  }).map((item) => comparable(String(item.signature ?? ""))));
+  for (const verdict of problems.verdicts) if (reversing.has(comparable(verdict.signature))) verdict.reverses = true;
   return { verdicts: [...agreed, ...problems.verdicts], rejected: problems.rejected };
 }
 
@@ -110,7 +131,7 @@ export function statuteCorrectionPrompt(problems: SemanticVerdict[]): string {
     "KONTROLA TREŚCI PRZEPISÓW (aplikacja, na podstawie brzmienia pobranego z ELI):",
     ...problems.map(
       (problem) =>
-        `- ${problem.signature}: twierdzenie ${problem.claim === "UNSUPPORTED" ? "NIE WYNIKA z brzmienia przepisu" : "wynika z brzmienia tylko częściowo"}.${problem.thesis ? ` Teza odpowiedzi: „${problem.thesis}”.` : ""} ${problem.reason} Brzmienie przepisu: „${problem.quote}”`
+        `- ${problem.signature}: twierdzenie ${problem.claim === "UNSUPPORTED" ? "NIE WYNIKA z brzmienia przepisu" : "wynika z brzmienia tylko częściowo"}.${problem.reverses ? " POMINIĘTY WYJĄTEK ODWRACA ODPOWIEDŹ przy faktach z pytania: popraw wniosek, także w pierwszym zdaniu." : ""}${problem.thesis ? ` Teza odpowiedzi: „${problem.thesis}”.` : ""} ${problem.reason} Brzmienie przepisu: „${problem.quote}”`
     ),
     "Popraw odpowiedź: tezę, której przepis nie zawiera, usuń albo zastąp tym, co przepis rzeczywiście stanowi. Jeżeli tezę wspiera inny przepis, powołaj go z nazwą aktu — aplikacja zweryfikuje go w ELI. Nie przypisuj przepisowi treści z pamięci. Pozostałe części odpowiedzi zostaw bez zmian i podaj pełną poprawioną odpowiedź."
   ].join("\n");
@@ -119,7 +140,7 @@ export function statuteCorrectionPrompt(problems: SemanticVerdict[]): string {
 /** The mark shown instead of ✅ when the correction round did not fix the claim. */
 export function statuteContentWarning(problem: SemanticVerdict): string {
   const quote = problem.quote.replace(/\s+/g, " ").replace(/[[\]]/g, "").trim();
-  return `⚠️ [PRZEPIS ODCZYTANY, TEZA ${problem.claim === "UNSUPPORTED" ? "NIEPOTWIERDZONA" : "POTWIERDZONA CZĘŚCIOWO"}: ${problem.reason.replace(/[[\]]/g, "")} Brzmienie: „${quote}”]`;
+  return `⚠️ [PRZEPIS ODCZYTANY, TEZA ${problem.claim === "UNSUPPORTED" ? "NIEPOTWIERDZONA" : problem.reverses ? "POMIJA WYJĄTEK, KTÓRY ODWRACA WNIOSEK" : "POTWIERDZONA CZĘŚCIOWO"}: ${problem.reason.replace(/[[\]]/g, "")} Brzmienie: „${quote}”]`;
 }
 
 /**
@@ -153,7 +174,7 @@ export function shortenRepeatedStatuteWarnings(text: string, warnings: ReadonlyA
     const at = out.indexOf(item.warning);
     if (at < 0) continue;
     const end = at + item.warning.length;
-    const status = /TEZA (?:NIEPOTWIERDZONA|POTWIERDZONA CZĘŚCIOWO)/u.exec(item.warning)?.[0] ?? "TEZA NIEPOTWIERDZONA";
+    const status = /TEZA (?:NIEPOTWIERDZONA|POTWIERDZONA CZĘŚCIOWO|POMIJA WYJĄTEK, KTÓRY ODWRACA WNIOSEK)/u.exec(item.warning)?.[0] ?? "TEZA NIEPOTWIERDZONA";
     out = out.slice(0, end) + out.slice(end).split(item.warning).join(`⚠️ [PRZEPIS ODCZYTANY, ${status}: uwaga wyżej, ${item.claim}]`);
   }
   return out;
