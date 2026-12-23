@@ -246,6 +246,14 @@ describe("an exception left out that turns the answer round", () => {
     expect(statuteContentWarning(partial!)).toContain("POTWIERDZONA CZĘŚCIOWO");
   });
 
+  it("a reference to special provisions left out is no objection", () => {
+    const appeal = { signature: "art. 129 § 2 KPA", kind: "statute" as const, claim: "Termin wynosi 14 dni.", text: "§ 2. Odwołanie wnosi się w terminie czternastu dni. § 3. Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania." };
+    const judged = (claim: string, quote: string) => statuteProblems(parseStatuteVerdicts(JSON.stringify({ verdicts: [{ signature: appeal.signature, claim, reason: "x", quote }] }), [appeal]));
+    expect(judged("PARTIAL", "Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania.")).toEqual([]);
+    expect(judged("UNSUPPORTED", "Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania.")).toHaveLength(1);
+    expect(judged("PARTIAL", "Odwołanie wnosi się w terminie czternastu dni.")).toHaveLength(1);
+  });
+
   it("the judge is given the question only when there is one", () => {
     expect(statuteJudgePrompt([document], "Czy może żądać obniżenia ceny?")).toContain("PYTANIE UŻYTKOWNIKA");
     expect(statuteJudgePrompt([document])).not.toContain("PYTANIE UŻYTKOWNIKA");

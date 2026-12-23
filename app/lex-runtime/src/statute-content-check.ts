@@ -124,7 +124,11 @@ export function statuteItems(answer: string, records: VerificationRecord[], skip
 }
 
 /** Only the claim matters for a provision: a provision cited as background may be off the question. */
-export const statuteProblems = (check: SemanticCheck): SemanticVerdict[] => check.verdicts.filter((verdict) => verdict.claim !== "SUPPORTED");
+export const statuteProblems = (check: SemanticCheck): SemanticVerdict[] =>
+  check.verdicts.filter((verdict) => verdict.claim !== "SUPPORTED" && !(verdict.claim === "PARTIAL" && !verdict.reverses && OTHER_ACTS_ONLY.test(verdict.quote.trim())));
+// "Przepisy szczególne mogą przewidywać inne terminy" left out of a right 14-day term (live test
+// 2026-12-23): a reference to other acts, which says nothing against the thesis.
+const OTHER_ACTS_ONLY = /^(?:§\s*\d+\p{L}*\.?\s*)?Przepisy\s+szczególne\s+mogą\s+(?:przewidywać|określać|stanowić)[^.]*\.?$/iu;
 
 export function statuteCorrectionPrompt(problems: SemanticVerdict[]): string {
   return [
