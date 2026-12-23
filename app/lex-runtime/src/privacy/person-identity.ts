@@ -8,14 +8,21 @@ import type { PersonEntity } from "./person-morphology.js";
 // several persons where the case has one.
 
 /** Letters only, without marks or case: "MICHAŁ KOWALCZYK", "Michal  Kowalczyk" -> "michalkowalczyk". */
+const looseSeen = new Map<string, string>();
 function loose(text: string): string {
-  return text
+  // The same names are compared for every mention: each spelling is folded once.
+  const seen = looseSeen.get(text);
+  if (seen !== undefined) return seen;
+  const folded = text
     .replace(/ł/gu, "l")
     .replace(/Ł/gu, "L")
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
     .toLocaleLowerCase("pl")
     .replace(/[^\p{L}]/gu, "");
+  if (looseSeen.size >= 20_000) looseSeen.clear();
+  looseSeen.set(text, folded);
+  return folded;
 }
 
 const words = (text: string) => text.split(/\s+/u).filter(Boolean);

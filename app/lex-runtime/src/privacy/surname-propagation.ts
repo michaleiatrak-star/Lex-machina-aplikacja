@@ -102,14 +102,21 @@ export function surnameMentions(
     }
   }
   const mentions: SurnameMention[] = [];
+  const mentioned = new Uint8Array(text.length + 1);
+  const free = (start: number, end: number) => {
+    for (let at = start; at < end; at += 1) if (mentioned[at]) return false;
+    return true;
+  };
   const add = (start: number, end: number, entity: PersonEntity, ambiguous: boolean) => {
-    if (taken(start, end) || mentions.some((item) => item.start < end && start < item.end)) return;
+    if (!free(start, end) || taken(start, end)) return;
+    mentioned.fill(1, start, end);
     mentions.push({ start, end, value: text.slice(start, end), entity, ...(ambiguous ? { ambiguous: true as const } : {}) });
   };
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // Surname first: "Wilk Jan", "WILK JAN" — the whole order is the person.
   for (const [form, person] of reversed) {
     for (const variant of new Set([form, form.toLocaleUpperCase("pl")])) {
+      if (!text.includes(variant)) continue;
       for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(variant)}(?![\\p{L}\\p{N}])`, "gu"))) {
         add(match.index!, match.index! + match[0].length, person, false);
       }
@@ -121,6 +128,7 @@ export function surnameMentions(
     const person = [...set][0]!;
     const capital = written.get(key) ?? key.charAt(0).toLocaleUpperCase("pl") + key.slice(1);
     const upper = key.toLocaleUpperCase("pl");
+    if (!text.includes(capital) && !text.includes(upper)) continue;
     for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}-])(?:${escape(capital)}|${escape(upper)})(?![\\p{L}\\p{N}-])`, "gu"))) {
       const at = match.index!;
       const certain = PERSON_CONTEXT.has(previousWord(text, at)) || (match[0] === capital && !sentenceStart(text, at));
