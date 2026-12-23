@@ -111,7 +111,7 @@ NAJCZĘSTSZY PRZYPADEK, DOTĄD NIEOBECNY W SYSTEMIE
     PRAWA, jeżeli zachodzą przyczyny z KPA lub innych przepisów
     (⭐ stosowane m.in. gdy stwierdzenie nieważności JEST wyłączone
     przez przepis szczególny — analogiczna konstrukcja do art. 147
-    §1 dla aktów JST, sekcja 7 modułu posiedzenia-sadowe).
+    §1 dla aktów JST, `czesc-06-skarga-wsa-dowody.md`).
 
 ⭐⭐ ART. 145 §2 — w sprawach skarg na decyzje/postanowienia wydane W
   INNYM postępowaniu niż KPA lub przepisy o postępowaniu egzekucyjnym
@@ -209,19 +209,23 @@ INTERPRETACJE PODATKOWE I POKREWNE
     KOMPENSACYJNA (zadośćuczynienie skarżącemu), nie tylko
     represyjno-prewencyjna jak grzywna.
 
-⭐⭐⭐ PUŁAPKA ORZECZNICZA — TK, wyrok z 26.02.2025 (skarga
-  konstytucyjna dot. art. 149 §1 pkt 3): WCZEŚNIEJSZA, ugruntowana
-  wykładnia (uchwała 7 sędziów NSA z 22.06.2020, II OPS 5/19)
-  UNIEMOŻLIWIAŁA merytoryczne rozpoznanie skargi na bezczynność, gdy
-  organ zakończył postępowanie (wydał decyzję) PRZED rozpoznaniem
-  skargi — NAWET jeśli skarga wpłynęła PRZED doręczeniem decyzji
-  stronie. TK uznał tę wykładnię za NIEZGODNĄ z art. 45 ust. 1 i
-  art. 77 ust. 2 w zw. z ust. 1 Konstytucji (prawo do sądu). ⭐⭐⭐
-  PRAKTYCZNA KONSEKWENCJA: skargi na bezczynność wniesione po
-  wydaniu, ale przed doręczeniem decyzji stronie, POWINNY być dziś
-  rozpoznawane merytorycznie — linia orzecznicza w trakcie
-  dostosowywania do wyroku TK, WARTO monitorować przy każdej sprawie
-  tego typu.
+⭐⭐⭐ PUŁAPKA ORZECZNICZA — TK, wyrok z 26.02.2025, SK 100/22 (OTK ZU
+  A/2025, poz. 65; większością głosów, umorzenie w pozostałym zakresie):
+  → UCHWAŁA 7 sędziów NSA z 22.06.2020, II OPS 5/19: skarga na
+    bezczynność WNIESIONA PO zakończeniu postępowania decyzją
+    ostateczną nie może być rozpoznana merytorycznie na podstawie
+    art. 149 §1 pkt 3. Sądy odrzucały tak również skargi wniesione po
+    WYDANIU, a przed DORĘCZENIEM decyzji.
+  → TK: art. 149 §1 pkt 3 rozumiany tak, że wyklucza rozpoznanie skargi
+    wniesionej ZANIM stronie DORĘCZONO decyzję lub inne rozstrzygnięcie,
+    jest NIEZGODNY z art. 45 ust. 1 i art. 77 ust. 2 w zw. z art. 77
+    ust. 1 Konstytucji.
+  ⭐⭐⭐ KONSEKWENCJA: decyduje chwila DORĘCZENIA — skarga wniesiona po
+  wydaniu, a przed doręczeniem decyzji POWINNA być rozpoznana
+  merytorycznie; wyrok nie obejmuje skargi wniesionej PO doręczeniu.
+  Sprawdź w CBOSA, jak sądy stosują wyrok.
+  ✅ [VER] RZĄD 1 2026-12-23 — sentencja w IPO TK; uchwała zacytowana
+  w uzasadnieniu tego wyroku.
 ```
 
 ## 6. ⭐⭐⭐ ZWIĄZANIE OCENĄ PRAWNĄ SĄDU (art. 153) — PRZEPIS O DONIOSŁYCH
@@ -303,11 +307,10 @@ SKUTKACH PRAKTYCZNYCH, DOTĄD NIEOBECNY W SYSTEMIE
    skardze, gdy organ przy ponownym rozpoznaniu ignoruje wcześniejszą
    ocenę prawną sądu — to często silniejszy zarzut niż powtórzenie
    pierwotnych argumentów merytorycznych.
-4. Nieuwzględnienie zmiany linii orzeczniczej po wyroku TK z
-   26.02.2025 dot. art. 149 §1 pkt 3 — starsze materiały (sprzed tej
+4. Nieuwzględnienie wyroku TK z 26.02.2025, SK 100/22, dot. art. 149 §1 pkt 3 — starsze materiały (sprzed tej
    daty) mogą powielać nieaktualną już wykładnię o niedopuszczalności
-   merytorycznego rozpoznania skargi na bezczynność po wydaniu
-   decyzji.
+   merytorycznego rozpoznania skargi na bezczynność wniesionej po
+   wydaniu, a przed doręczeniem decyzji.
 5. Mylenie zasady niezwiązania granicami skargi (art. 134 §1 — reguła
    ogólna) z wyjątkiem związania zarzutami przy skargach na
    interpretacje podatkowe (art. 57a — zastrzeżenie w samym art. 134
@@ -339,10 +342,10 @@ SKUTKACH PRAKTYCZNYCH, DOTĄD NIEOBECNY W SYSTEMIE
   odrębnie od art. 149 opisanego w sekcji 5) — mechanizm egzekwowania
   wyroku, gdy organ go nie wykonuje, wart odrębnej, pogłębionej
   sesji.
-- Art. 162-167a (koszty postępowania nieprocesowego uzupełniające,
-  przepisy szczególne) — częściowo pokrywają się tematycznie z
-  `mod-PPSA-terminy-kasacja-prawo-pomocy.md` sekcja 4 (Dział V), do
-  jednoznacznego rozgraniczenia przy kolejnej sesji.
+- Art. 162-167a (postanowienia, zarządzenia przewodniczącego oraz
+  orzeczenia referendarza sądowego; sprzeciw od orzeczeń referendarza
+  z art. 167a § 2 — 7 dni od doręczenia, § 4) — do opracowania przy
+  kolejnej sesji.
 - Dokładna relacja art. 145a PPSA (obligatoryjne orzeczenie
   merytoryczne w określonych przypadkach) do art. 149 §1b
   (fakultatywne orzeczenie merytoryczne przy bezczynności) —

@@ -2,7 +2,7 @@
 
 **Akt:** Konst (Konstytucja RP) — akt pierwotny, bez t.j.: Dz.U. 1997 poz. 483 (zm.: 2006/1471 od 2006-11-07 — art. 55; 2009/946 od 2009-10-21 — art. 99).
 **Akt:** UUM (ustawa o umowach międzynarodowych) — t.j. Dz.U. 2020 poz. 127.
-**Akt:** UCudz (ustawa o cudzoziemcach) — t.j. Dz.U. 2025 poz. 1079 (zm. po t.j.: 2025/1794 od 2026-01-01 — art. 2, 24, 58a–58b (dodane), 299, 300, 302, 303, 314a (dodany), 334a, 397, 428 ust. 1 pkt 6a, ust. 2, 429 ust. 1 pkt 4, 430 ust. 8a, 449; 2025/1794 od 2026-04-01 — art. 226, 227, 228 pkt 1 lit. a, 229, 231, 235, 237, 281a–281c (dodane), 428 ust. 1 pkt 2 lit. ia, 429 ust. 1 pkt 3a, 430 ust. 2 pkt 3a, 464; 2025/1794 od 2026-04-27 — art. 3, 7, 13, 64a, 99, 104, 105, 106, 106a, 106b–106l (dodane), 107, 108, 112a, 114, 120a, 131, 139i (uchylony), 139l, 139t, 139u, 144, 148a (uchylony), 148b, 168, 168a, 196, 202, 203, 203a–203i (dodane), 204, 206, 210, 213, 218a (dodany), 219, 219a–219i (dodane), 222, 222a–222g (dodane), 223 (uchylony), 225a–225i (dodane, dział VIA), 228 pkt 2, 244, 246, 248, 279, 282; 2026/203 od 2026-03-05 — art. 25a (dodany), 60, 77d (dodany), 87a (dodany), 113c (dodany), 120c (dodany), 207b (dodany), 223a (dodany), 299, 334, 449, 450, 451; 2026/1646 [OD 2026-12-23: 2026/1646] — art. 3, 329b (dodany)).
+**Akt:** UCudz (ustawa o cudzoziemcach) — t.j. Dz.U. 2025 poz. 1079 (zm. po t.j.: 2025/1794 od 2026-01-01 — art. 2, 24, 58a–58b (dodane), 299, 300, 302, 303, 314a (dodany), 334a, 397, 428 ust. 1 pkt 6a, ust. 2, 429 ust. 1 pkt 4, 430 ust. 8a, 449; 2025/1794 od 2026-04-01 — art. 226, 227, 228 pkt 1 lit. a, 229, 231, 235, 237, 281a–281c (dodane), 428 ust. 1 pkt 2 lit. ia, 429 ust. 1 pkt 3a, 430 ust. 2 pkt 3a, 464; 2025/1794 od 2026-04-27 — art. 3, 7, 13, 64a, 99, 104, 105, 106, 106a, 106b–106l (dodane), 107, 108, 112a, 114, 120a, 131, 139i (uchylony), 139l, 139t, 139u, 144, 148a (uchylony), 148b, 168, 168a, 196, 202, 203, 203a–203i (dodane), 204, 206, 210, 213, 218a (dodany), 219, 219a–219i (dodane), 222, 222a–222g (dodane), 223 (uchylony), 225a–225i (dodane, dział VIA), 228 pkt 2, 244, 246, 248, 279, 282; 2026/203 od 2026-03-05 — art. 25a (dodany), 60, 77d (dodany), 87a (dodany), 113c (dodany), 120c (dodany), 207b (dodany), 223a (dodany), 299, 334, 449, 450, 451; 2026/1646 od 2026-12-23 — art. 3, 329b (dodany)).
 **Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
 
@@ -128,7 +128,9 @@ DYPLOMATYCZNEGO (art. 29, 31) — ⭐⭐⭐ NAJWAŻNIEJSZA PRAKTYCZNIE CZĘŚĆ
   przywilejów i immunitetów korzysta z nich OD CHWILI WJAZDU na
   terytorium państwa przyjmującego w celu objęcia stanowiska, LUB —
   jeśli już się tam znajduje — od chwili NOTYFIKOWANIA jej nominacji
-  Ministerstwu Spraw Zagranicznych
+  Ministerstwu Spraw Zagranicznych lub innemu uzgodnionemu ministerstwu.
+  Ust. 2: ochrona ustaje z chwilą WYJAZDU albo upływu rozsądnego terminu
+  na wyjazd; immunitet co do AKTÓW dokonanych w toku funkcji TRWA nadal
 ```
 
 ### 5. CZŁONKOWIE RODZINY I PERSONEL POMOCNICZY — ZRÓŻNICOWANIE ZAKRESU
@@ -148,8 +150,8 @@ OCHRONY (art. 37)
     ISTOTNYM ZASTRZEŻENIEM: immunitet od jurysdykcji CYWILNEJ i
     ADMINISTRACYJNEJ NIE STOSUJE SIĘ do czynności dokonanych POZA
     pełnieniem obowiązków SŁUŻBOWYCH — ⭐⭐⭐ ograniczenie do sfery
-    urzędowej, w przeciwieństwie do pełnej ochrony dyplomaty i jego
-    rodziny)
+    urzędowej dotyczy TYLKO spraw cywilnych i administracyjnych;
+    immunitet KARNY i nietykalność pozostają pełne)
 
 ⭐⭐ ART. 38 (osoby będące obywatelami/rezydentami państwa przyjmującego)
   — §1: przedstawiciel dyplomatyczny będący OBYWATELEM państwa
@@ -192,7 +194,10 @@ art. 59-62)
 ⭐⭐⭐ ART. 33 — ARCHIWA i DOKUMENTY konsularne SĄ NIETYKALNE,
   NIEZALEŻNIE od czasu i miejsca, w którym się znajdują (⭐⭐⭐ ochrona
   BEZWZGLĘDNA i BEZTERMINOWA — silniejsza formuła niż typowa
-  nietykalność pomieszczeń)
+  nietykalność pomieszczeń). Pomieszczenia — ART. 31: nietykalna jest
+  część używana WYŁĄCZNIE do pracy urzędu; wejście za zgodą kierownika
+  urzędu, osoby przez niego wyznaczonej lub szefa misji dyplomatycznej,
+  zgodę domniemywa się przy pożarze lub innej klęsce
 
 ⭐ Analogiczne przepisy dla urzędów HONOROWYCH (kierowanych przez
   honorowych urzędników konsularnych, NIE zawodowych) — art. 59
@@ -231,16 +236,14 @@ PRAKTYCZNIE PRZEPIS KONWENCJI, znany z orzecznictwa MTS ws. Avena)
       odbywającego WYROK w ich okręgu. ⚠️ Urzędnicy konsularni
       POWINNI POWSTRZYMAĆ SIĘ od działania na rzecz obywatela w
       areszcie/więzieniu, JEŻELI ten wyraźnie się temu SPRZECIWIA
-      [⚠️ dalsza treść zastrzeżenia nie w pełni potwierdzona]
 
 ⭐⭐⭐ ZNACZENIE PRAKTYCZNE dla dr-03 (prawo karne): przy zatrzymaniu
   cudzoziemca w Polsce, organ ścigania POWINIEN pouczyć zatrzymanego o
   prawie żądania powiadomienia konsulatu jego państwa (art. 36 ust. 1
   lit. b) — NARUSZENIE tego obowiązku było przedmiotem głośnego
   orzecznictwa Międzynarodowego Trybunału Sprawiedliwości (sprawa
-  Avena, Meksyk przeciwko USA, 2004 — ⚠️ [NIEWERYFIKOWANE RZĄD 1] w
-  tej sesji, przywołane z ogólnej wiedzy, NIE potwierdzone źródłowo —
-  wymaga weryfikacji przed powołaniem w piśmie) — konsekwencje
+  Avena, Meksyk przeciwko USA, wyrok MTS z 31.03.2004 —
+  https://www.icj-cij.org/case/128) — konsekwencje
   naruszenia w polskim postępowaniu karnym NIE zbadane w tej sesji,
   punkt startowy dla ewentualnego dr-03/mod-KPK.
 ```
@@ -278,8 +281,7 @@ KLUCZOWA RÓŻNICA WZGLĘDEM DYPLOMATY
   drogą dyplomatyczną.
 
 ⭐⭐⭐ ART. 43 ust. 1 — IMMUNITET JURYSDYKCYJNY: urzędnicy konsularni i
-  pracownicy konsularni NIE PODLEGAJĄ jurysdykcji władz [SĄDOWYCH i
-  ADMINISTRACYJNYCH — kontynuacja przepisu nie w pełni potwierdzona]
+  pracownicy konsularni NIE PODLEGAJĄ jurysdykcji władz SĄDOWYCH i ADMINISTRACYJNYCH
   państwa przyjmującego W ODNIESIENIU DO CZYNNOŚCI dokonanych PRZY
   WYKONYWANIU FUNKCJI KONSULARNYCH (⭐⭐⭐ KLUCZOWA różnica strukturalna
   względem art. 31 dyplomaty: immunitet konsula jest immunitetem
@@ -287,7 +289,10 @@ KLUCZOWA RÓŻNICA WZGLĘDEM DYPLOMATY
   SŁUŻBOWYCH, podczas gdy immunitet dyplomaty z art. 31 jest
   PEŁNY/OSOBOWY — "ratione personae", obejmujący całą osobę niezależnie
   od charakteru czynności, z wyjątkami tylko dla enumeratywnie
-  wskazanych kategorii spraw prywatnych)
+  wskazanych kategorii spraw prywatnych). Ust. 2: immunitet NIE działa
+  w powództwach cywilnych (a) z umowy zawartej bez wyraźnego lub
+  dorozumianego działania w imieniu państwa wysyłającego oraz (b) osoby
+  trzeciej o szkodę z wypadku pojazdu, statku lub samolotu
 
 ⭐ ART. 44 — członkowie urzędu konsularnego mogą być wzywani jako
   świadkowie. Pracownik konsularny i personel służby co do zasady nie mogą

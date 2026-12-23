@@ -1,5 +1,12 @@
 # CHANGELOG — audyt-systemu-v4
 
+- 6.318 (2026-12-23): Zakończenie przeglądu modułów DR: emerytury pomostowe (art. 5-11, 49), milczące umorzenie, nieważność decyzji, CRA, EES, TSUE C-396/24, sąd okręgowy w sprawach RODO, dostępność, PANA
+- 6.317 (2026-12-23): automatyczna aktualizacja numerów t.j. z ELI 2026-12-23: Ministra Spraw Wewnętrznych i Administracji w sprawie powołania Komisji Heraldyc 2022/1400 → 2026/1767; Prawo łowieckie 2023/1082 → 2025/539; o Służbie Ochrony Państwa 2025/34 → 2026/1761 (sam numer t.j.; treść przepisów nie porównywana)
+- 6.316 (2026-12-23): W-6: 2026/1646 (USGr, PRD, UBiA, UCudz) w mocy od 2026-12-23; inspekcja dzienna jako podgląd w otwartych PR
+- 6.315 (2026-12-23): Orzeczenia SN sprawdzone w pełnych tekstach z API SN: poprawione tezy, daty i cytaty
+- 6.314 (2026-12-23): Zmiany po t.j. odnotowane w nagłówkach: 2026/1077, 2026/1605, 2026/1728 (ELI 2026-12-23)
+- 6.313 (2026-12-23): Inspekcja modułów DR z ELI (partie 9-15): poprawki przepisów, terminów i kwot; migawka stanu 2026-12-23
+- 6.312 (2026-12-23): T15: przy niedostępnym ELI kończy po serii nieudanych połączeń (kod 2, ELI_NIEDOSTEPNE) zamiast czekać na każdy rocznik osobno; chwilowe 404/5xx dalej ponawiane
 - 6.311 (2026-12-23): przegląd modułów, partia 12: rachunkowość, akcyza, KRO, meldunek, służebności, KPA, PZP
 - 6.310 (2026-12-23): Przegląd modułów 105-137 z ELI: spadki, przysposobienie, opieka, broń, DPSK, PIP, KPA nieważność, płatności gotówkowe, PZP, ZRID, kaucje, zwierzęta
 - 6.309 (2026-12-23): Inspekcja kolejnych 75 najstarszych modulow DR: korekty z ELI (KK, KW, KP, KPA, PrFarm, cudzoziemcy, compliance)

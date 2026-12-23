@@ -1,5 +1,11 @@
 # CHANGELOG — prawo-polskie-v2
 
+- 6.203 (2026-12-23): 2026/1762 (CIT art. 17: porty) [OD 2027-01-01]; odczyt W-4 2026/1726, 1728, 1762; 2025/1669 [OD 2027-04-02] w PrUpad; Komisja Heraldyczna t.j. 2026/1767
+- 6.202 (2026-12-23): automatyczna aktualizacja numerów t.j. z ELI 2026-12-23: Ministra Spraw Wewnętrznych i Administracji w sprawie powołania Komisji Heraldyc 2022/1400 → 2026/1767; o Służbie Ochrony Państwa 2025/34 → 2026/1761 (sam numer t.j.; treść przepisów nie porównywana)
+- 6.201 (2026-12-23): Orzeczenia SN sprawdzone w pełnych tekstach z API SN: poprawione tezy, daty i cytaty
+- 6.200 (2026-12-23): Zmiany po t.j. odnotowane w nagłówkach: 2026/1077, 2026/1605, 2026/1728 (ELI 2026-12-23)
+- 6.199 (2026-12-23): Inspekcja modułów DR z ELI (partie 9-15): poprawki przepisów, terminów i kwot; migawka stanu 2026-12-23
+- 6.198 (2026-12-23): inspekcja 155 modułów i map z ELI 2026-12-23: poprawki terminów, kar, właściwości, organów, numerów t.j.
 - 6.197 (2026-12-23): Te same bledy w innych modulach: oplata za opinie zabezpieczajaca, obwieszczenie refundacyjne co 3 miesiace, wycofany projekt AILD, adres EUREKA; T59: rejestr przy sciezce wzglednej
 - 6.196 (2026-12-23): Inspekcja 68 najstarszych modulow DR: terminy, organy, kary, progi i numery pomocowe porownane z ELI/EUR-Lex 2026-12-23; T28: 4 nowe wzorce
 - 6.195 (2026-12-22): Kontrola treści z ELI (W-9), test różnicowy artykułów przy zmianie t.j. (W-10), kontrola odwrotna; poprawki treści i brakujące wiersze aktów w modułach

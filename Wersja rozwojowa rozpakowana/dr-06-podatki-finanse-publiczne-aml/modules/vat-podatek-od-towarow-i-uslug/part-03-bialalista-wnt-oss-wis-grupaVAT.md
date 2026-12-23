@@ -2,7 +2,7 @@
 
 **Akt:** VAT (ustawa o podatku od towarów i usług) — t.j. Dz.U. 2026 poz. 1263 (zm. po t.j.: 2026/1446 od 2026-11-18 — art. 2, 33, 33a, 33b, 41 (art. 34, 52, 138i od 2026-11-04, art. 7 noweli); 2026/1556 od 2026-12-10 — art. 43; 2026/1270 od 2026-12-01 — art. 41 ust. 14i; 2026/1745 [OD 2026-12-31: 2026/1745] — art. 106nd ust. 2 pkt 8, 106nh ust. 4, 145e ust. 1 (do 2030-06-30); 2026/1270 [OD 2027-01-01: 2026/1270] — art. 12, 13, 14, 15, 15a, 17, 19a, 22, 29a, 33, 33a, 37, 41 ust. 1, 43, 45, 83, 88, 89a, 96, 96b, 99, 103, 105a, 106b, 108c, 109, 111, 112c, 113, 113a, 117, 120, 128 ust. 3, 130 ust. 1, 138k–138za (dodane, rozdział 11 w dziale XII), 145a ust. 10a, 11, 145e, załącznik nr 3, 15, 16–17 (dodane); 2026/1270 [OD 2027-07-01: 2026/1270] — art. 145a ust. 5; 2026/1270 [OD 2028-01-01: 2026/1270] — art. 111b; 2026/1270 [OD 2028-07-01: 2026/1270] — art. 2, 128 ust. 3a, 130 ust. 5; 2026/1509 [OD 2027-01-01: 2026/1509] — art. 2, 7a, 19a, 21, 22a, 28k, 132, 138b, 138e, 145o (dodany); 2026/1509 [OD 2028-07-01: 2026/1509] — art. 13a–13l (rozdz. 3a i 3b uchylone), 97, 100, 109; przyszłe ujęte w t.j.: 2026/507 [OD 2028-11-01: 2026/507] — art. 96 ust. 3e (dodany), art. 96 ust. 3f (dodany), art. 96 ust. 8a część wspólna).
 **Akt:** PIT (ustawa o podatku dochodowym od osób fizycznych) — t.j. Dz.U. 2026 poz. 592 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 24a; 2026/1079 od 2026-09-10 — art. 21; 2026/846 od 2026-10-01 — art. 25b, 30f, 31d; 2026/1287 od 2026-11-01 — art. 52zu (dodany); 2026/1371 od 2026-11-05 — art. 14, 22p, 23q, 23zf; 2026/1585 od 2026-11-30 — art. 17 ust. 1 pkt 3a, 21 ust. 1 pkt 130–130d, 23 ust. 1 pkt 4 lit. b–c, 41 ust. 24, 24b, 52a; 2026/1347 od 2026-12-01 — art. 14 (ust. 2 pkt 14 lit. b uchylona); 2026/1556 od 2026-12-10 — art. 21 ust. 1 pkt 114a; 2026/1609 od 2026-12-18 — art. 21 ust. 1 pkt 161; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 52jb ust. 5; 2026/1098 [OD 2027-01-01: 2026/1098] — art. 2, 45ba, 45c, 45cd, 45ce–45cf (uchylone); 2026/1354 [OD 2027-01-01: 2026/1354] — art. 14; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 26, 26gb (uchylony), 26i, 52jb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 21, 23b, 23z, 26e, 26ga; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 2, 11, 17 ust. 1 pkt 2, ust. 1j, 19, 22, 22b, 22h, 22i, 23s, 24, 30a, 30h; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 21 ust. 1 pkt 157, ust. 49; 2026/1733 [OD 2027-06-19: 2026/1733] — art. 21 ust. 1 pkt 140a (dodany); 2026/1123 [OD 2028-01-01: 2026/1123] — art. 21, 22).
-**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38zb (dodany); 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1585 od 2026-11-30 — art. 16 ust. 1 pkt 4 lit. b–c, 24ca ust. 14 pkt 5 lit. f; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 38eb ust. 5; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 18eb (uchylony), 38eb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 1a, 11n, 17, 17b, 18d, 18ea, 24ca, 24m, 28k; 2026/1584 [OD 2027-01-01: 2026/1584] — art. 38ae; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 8, 11g, 12, 15, 16 ust. 1d–1e, 16b, 16h, 16i, 17, 24aa, 24ca ust. 14 pkt 5 lit. e, 27a, 28e, 28h, 28j, 28m; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 6, 24a, 24f, 24q, 24r; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
+**Akt:** CIT (ustawa o podatku dochodowym od osób prawnych) — t.j. Dz.U. 2026 poz. 554 (zm. po t.j.: 2026/779 od 2026-07-01 — art. 9, 38ab; 2026/912 od 2026-07-31 — art. 17; 2026/846 od 2026-10-01 — art. 24a, 24aa, 24m; 2026/1287 od 2026-11-01 — art. 38zb (dodany); 2026/1371 od 2026-11-05 — art. 11e, 11t, 12, 15d; 2026/1585 od 2026-11-30 — art. 16 ust. 1 pkt 4 lit. b–c, 24ca ust. 14 pkt 5 lit. f; 2026/1541 [OD 2026-12-31: 2026/1541] — art. 38eb ust. 5; 2026/1541 [OD 2027-01-01: 2026/1541] — art. 18eb (uchylony), 38eb ust. 2a, 5a; 2026/1542 [OD 2027-01-01: 2026/1542] — art. 1a, 11n, 17, 17b, 18d, 18ea, 24ca, 24m, 28k; 2026/1584 [OD 2027-01-01: 2026/1584] — art. 38ae; 2026/1585 [OD 2027-01-01: 2026/1585] — art. 8, 11g, 12, 15, 16 ust. 1d–1e, 16b, 16h, 16i, 17, 24aa, 24ca ust. 14 pkt 5 lit. e, 27a, 28e, 28h, 28j, 28m; 2026/1586 [OD 2027-01-01: 2026/1586] — art. 6, 24a, 24f, 24q, 24r; 2026/1762 [OD 2027-01-01: 2026/1762] — art. 17 ust. 1 pkt 26, ust. 14 (dodany); 2026/1123 [OD 2028-01-01: 2026/1123] — art. 15).
 **Akt:** Akcyza (UPA, ustawa o podatku akcyzowym) — t.j. Dz.U. 2026 poz. 412 (zm. po t.j.: 2026/414 od 2026-03-29 — art. 164c (dodany; upoważnienie do 2026-06-30); 2026/846 od 2026-10-01 — art. 82 ust. 6a–6b, 107 ust. 5d–5e; 2026/1398 od 2026-11-07, stosowana od 2027-02-08 (art. 2 ust. 1) — art. 2, 99b ust. 4a, 99ca, 99cb, 122, 129, 137, 138 (uchylone), 123, 125, 126, 131, 132, 137a–137b (dodane) [OD 2027-02-08: 2026/1398]; 2026/1398 [OD 2027-01-01: 2026/1398] — art. 99b ust. 4; 2026/1540 [OD 2027-01-01: 2026/1540] — art. 93–97: stawki na alkohol; 2026/1206 [OD 2027-01-11: 2026/1206] — art. 67, 69).
 **Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-22 (W-1: terminy, progi i kwoty porównane z t.j. 2026-11-14; W-2/W-4–W-6: nowelizacje po t.j. i ich przepisy przejściowe — 2026-12-16).
 
@@ -17,10 +17,13 @@
 ### Biała lista podatników VAT
 
 ```
-Obowiązek weryfikacji rachunku kontrahenta przed płatnością ≥ 15 000 PLN:
+Obowiązek weryfikacji rachunku kontrahenta, gdy wartość TRANSAKCJI między
+przedsiębiorcami PRZEKRACZA 15 000 zł (niezależnie od liczby płatności):
   → baza: https://www.podatki.gov.pl/wykaz-podatnikow-vat-wyszukiwarka
   → Zapłata na niezarejestrowany rachunek → odpowiedzialność solidarna za VAT!
-  → Zgłoszenie do US (ZAW-NR) do 7 dni — może zwolnić od odpowiedzialności
+  → Zgłoszenie (ZAW-NR) do naczelnika US właściwego dla PŁACĄCEGO w 7 dni od
+    ZLECENIA przelewu — wyłącza odpowiedzialność; wyłącza ją też zapłata w MPP
+    (art. 117ba § 3 OP)
 ```
 
 ### ⭐⭐⭐ WNT I IMPORT USŁUG — ODWROTNE OBCIĄŻENIE — dodane
@@ -62,7 +65,9 @@ VAT — dotąd CAŁKOWICIE nieobecne)
     bez SIEDZIBY w PL Z limitem krajowym + DODATKOWYM limitem
     UNIJNYM 100 000 EUR
   → ⚠️ WARUNEK WSPÓLNY wyłączenia (art. 10 ust. 1 pkt 2): całkowita
-    wartość WNT w roku podatkowym NIE przekroczyła **50 000 zł**
+    wartość WNT w roku podatkowym ANI w poprzednim NIE przekroczyła
+    **50 000 zł** (ust. 2; wyłączenie nie dotyczy nowych środków transportu
+    i wyrobów akcyzowych — ust. 3)
     (limit 240 000 zł dotyczy zwolnienia z art. 113, nie WNT); kategorie
     z ustawy: rolnicy ryczałtowi, podatnicy wykonujący wyłącznie
     czynności bez prawa odliczenia, zwolnieni na podstawie art. 113
@@ -166,9 +171,9 @@ Checklist praktyczny:
 ### WIS — Wiążąca Informacja Stawkowa
 
 ```
-Wniosek: do Dyrektora KIS
+Wniosek: do Dyrektora KIS — wyłącznie przez konto w e-Urzędzie Skarbowym (art. 42g ust. 4)
 Termin na wydanie: 3 miesiące od otrzymania wniosku (art. 42g ust. 1 VAT, ELI 2026-12-22; art. 42b — kto i jak składa wniosek)
-Wiążąca: dla organu i podatnika (przez 5 lat — weryfikuj aktualne przepisy)
+Wiążąca: dla organu i podatnika (przez 5 lat od dnia po doręczeniu; wcześniej wygasa przy zmianie przepisów — art. 42ha)
 ```
 
 ### ⭐⭐⭐ GRUPA VAT (art. 8c–8e, art. 15a, art. 2 pkt 47 ustawy VAT) —
@@ -209,7 +214,8 @@ DR-06 (dotąd CAŁKOWICIE nieobecna — instytucja funkcjonująca w Polsce od
   □ Grupa VAT NIE MOŻE być członkiem INNEJ grupy VAT
   □ W TRAKCIE trwania umowy grupa NIE MOŻE być rozszerzona O nowych
     członków ANI pomniejszona O żadnego Z dotychczasowych — SKŁAD
-    jest ZAMROŻONY na cały okres obowiązywania umowy
+    jest ZAMROŻONY na cały okres obowiązywania umowy, zawieranej na
+    CO NAJMNIEJ 3 LATA (art. 15a ust. 10)
 
 ⭐⭐⭐ SKUTEK PODSTAWOWY — NEUTRALNOŚĆ WEWNĘTRZNA (art. 8c ust. 1):
   dostawy TOWARÓW i świadczenie USŁUG DOKONYWANE POMIĘDZY członkami
@@ -227,7 +233,7 @@ DR-06 (dotąd CAŁKOWICIE nieobecna — instytucja funkcjonująca w Polsce od
   wykazuje się TAK, jakby dokonała ich SAMA grupa jako JEDEN podatnik
   → ⭐ ODDZIAŁ zagranicznego podatnika należący DO grupy: czynności
     dokonane PRZEZ centralę na rzecz TEGO oddziału TRAKTUJE SIĘ jako
-    dokonane NA rzecz grupy VAT (art. 8c ust. 2–3 — analiza analogiczna
+    dokonane NA rzecz grupy VAT (art. 8c ust. 4–5 — analiza analogiczna
     DO orzecznictwa TSUE ws. Skandia)
 
 ⭐⭐⭐ ODPOWIEDZIALNOŚĆ SOLIDARNA (art. 8e): za ZALEGŁOŚCI podatkowe
@@ -250,9 +256,10 @@ DR-06 (dotąd CAŁKOWICIE nieobecna — instytucja funkcjonująca w Polsce od
     rejestracji (art. 96 ust. 4) — JEŻELI przesłanki NIE zostaną
     POTWIERDZONE, naczelnik ODMAWIA rejestracji, ZAWIADAMIAJĄC
     przedstawiciela
-  □ SKŁADA zbiorczy JPK w IMIENIU grupy (JPK_GV) ORAZ ODRĘBNĄ,
-    ELEKTRONICZNĄ ewidencję czynności WEWNĄTRZGRUPOWYCH — NA żądanie
-    organu udostępnia się JĄ w TERMINIE 7 dni OD doręczenia żądania
+  □ SKŁADA zbiorczy JPK w IMIENIU grupy; ODRĘBNĄ,
+    ELEKTRONICZNĄ ewidencję czynności WEWNĄTRZGRUPOWYCH (JPK_GV) prowadzą
+    CZŁONKOWIE i przesyłają ją do US co MIESIĄC, do 25. dnia następnego
+    miesiąca (art. 109 ust. 11g–11h)
   □ OBOWIĄZEK zgłoszenia zmian W stanie faktycznym/prawnym
     SKUTKUJĄCYCH naruszeniem WARUNKÓW uznania grupy ZA podatnika — W
     TERMINIE 14 DNI od ZAISTNIENIA zmiany
@@ -284,8 +291,9 @@ DR-06 (dotąd CAŁKOWICIE nieobecna — instytucja funkcjonująca w Polsce od
   sprzedaż OPODATKOWANĄ, część ZWOLNIONĄ lub NIEPODLEGAJĄCĄ VAT) —
   przepisy WYMAGAJĄ liczenia proporcji ODLICZENIA ODRĘBNIE DLA
   KAŻDEGO członka Z osobna (NIE jednej, zbiorczej proporcji DLA
-  całej grupy) — USTAWA NIE precyzuje szczegółowej METODOLOGII przy
-  zakupach WSPÓLNYCH — W PRAKTYCE rekomenduje się W PIERWSZEJ
+  całej grupy) — przy zakupach WSPÓLNYCH — art. 90 ust. 10d:
+  odrębne określenie kwot związanych z prawem do odliczenia, a gdy to
+  niemożliwe — szacunkowa proporcja dla grupy — W PRAKTYCE rekomenduje się W PIERWSZEJ
   kolejności USTALENIE, jakiego RODZAJU sprzedaży (dającej/
   niedającej prawo DO odliczenia) DOTYCZY dany zakup, NIEZALEŻNIE
   OD tego, KTÓRY członek GO dokonał i KTÓRY dokonuje POWIĄZANEJ
@@ -319,7 +327,7 @@ Checklist praktyczny:
 □ Czy PRZEDSTAWICIEL złożył VAT-R Z umową Z ODPOWIEDNIM wyprzedzeniem
   przed PLANOWANĄ datą nabycia statusu podatnika
 □ Czy PROWADZONA jest wymagana, ODRĘBNA ewidencja elektroniczna
-  transakcji WEWNĄTRZGRUPOWYCH (gotowość NA żądanie organu W 7 dni)
+  transakcji WEWNĄTRZGRUPOWYCH (przesyłana przez członków do 25. dnia następnego miesiąca)
 □ Przy GRUPACH mieszanych (opodatkowana + zwolniona sprzedaż) — czy
   proporcja ODLICZENIA liczona jest ODRĘBNIE dla KAŻDEGO członka
 □ Czy MONITOROWANE są zmiany STRUKTURALNE/własnościowe u członków POD

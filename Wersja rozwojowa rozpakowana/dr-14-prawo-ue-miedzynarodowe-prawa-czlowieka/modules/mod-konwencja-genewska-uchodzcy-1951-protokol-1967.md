@@ -1,7 +1,7 @@
 # mod-konwencja-genewska-uchodzcy-1951-protokol-1967
 
 **Akt:** Konst (Konstytucja RP) — akt pierwotny, bez t.j.: Dz.U. 1997 poz. 483 (zm.: 2006/1471 od 2006-11-07 — art. 55; 2009/946 od 2009-10-21 — art. 99).
-**Akt:** UCudz (ustawa o cudzoziemcach) — t.j. Dz.U. 2025 poz. 1079 (zm. po t.j.: 2025/1794 od 2026-01-01 — art. 2, 24, 58a–58b (dodane), 299, 300, 302, 303, 314a (dodany), 334a, 397, 428 ust. 1 pkt 6a, ust. 2, 429 ust. 1 pkt 4, 430 ust. 8a, 449; 2025/1794 od 2026-04-01 — art. 226, 227, 228 pkt 1 lit. a, 229, 231, 235, 237, 281a–281c (dodane), 428 ust. 1 pkt 2 lit. ia, 429 ust. 1 pkt 3a, 430 ust. 2 pkt 3a, 464; 2025/1794 od 2026-04-27 — art. 3, 7, 13, 64a, 99, 104, 105, 106, 106a, 106b–106l (dodane), 107, 108, 112a, 114, 120a, 131, 139i (uchylony), 139l, 139t, 139u, 144, 148a (uchylony), 148b, 168, 168a, 196, 202, 203, 203a–203i (dodane), 204, 206, 210, 213, 218a (dodany), 219, 219a–219i (dodane), 222, 222a–222g (dodane), 223 (uchylony), 225a–225i (dodane, dział VIA), 228 pkt 2, 244, 246, 248, 279, 282; 2026/203 od 2026-03-05 — art. 25a (dodany), 60, 77d (dodany), 87a (dodany), 113c (dodany), 120c (dodany), 207b (dodany), 223a (dodany), 299, 334, 449, 450, 451; 2026/1646 [OD 2026-12-23: 2026/1646] — art. 3, 329b (dodany)).
+**Akt:** UCudz (ustawa o cudzoziemcach) — t.j. Dz.U. 2025 poz. 1079 (zm. po t.j.: 2025/1794 od 2026-01-01 — art. 2, 24, 58a–58b (dodane), 299, 300, 302, 303, 314a (dodany), 334a, 397, 428 ust. 1 pkt 6a, ust. 2, 429 ust. 1 pkt 4, 430 ust. 8a, 449; 2025/1794 od 2026-04-01 — art. 226, 227, 228 pkt 1 lit. a, 229, 231, 235, 237, 281a–281c (dodane), 428 ust. 1 pkt 2 lit. ia, 429 ust. 1 pkt 3a, 430 ust. 2 pkt 3a, 464; 2025/1794 od 2026-04-27 — art. 3, 7, 13, 64a, 99, 104, 105, 106, 106a, 106b–106l (dodane), 107, 108, 112a, 114, 120a, 131, 139i (uchylony), 139l, 139t, 139u, 144, 148a (uchylony), 148b, 168, 168a, 196, 202, 203, 203a–203i (dodane), 204, 206, 210, 213, 218a (dodany), 219, 219a–219i (dodane), 222, 222a–222g (dodane), 223 (uchylony), 225a–225i (dodane, dział VIA), 228 pkt 2, 244, 246, 248, 279, 282; 2026/203 od 2026-03-05 — art. 25a (dodany), 60, 77d (dodany), 87a (dodany), 113c (dodany), 120c (dodany), 207b (dodany), 223a (dodany), 299, 334, 449, 450, 451; 2026/1646 od 2026-12-23 — art. 3, 329b (dodany)).
 **Akt:** UOchr (ustawa o udzielaniu cudzoziemcom ochrony na terytorium RP) — t.j. Dz.U. 2026 poz. 862.
 **Moduł wskazuje przepis i jego funkcję (kwalifikator), nie zastępuje brzmienia.** Kwalifikatory sprawdzone z t.j. w ELI 2026-12-16 (W-1: terminy, progi i kwoty porównane z t.j.).
 **Stan prawny na dzień:** 2026-12-16 (weryfikacja kwalifikatorów w ELI; zmiany późniejsze sprawdź w ELI).
@@ -55,27 +55,29 @@ przy interpretacji przepisu krajowego w świetle jego traktatowego źródła.
   (⭐⭐ katalog 5 przesłanek prześladowania jest ZAMKNIĘTY — NIE obejmuje
   wprost np. prześladowania z powodu orientacji seksualnej czy płci,
   choć praktyka orzecznicza [w tym UE] rozwija te kategorie w ramach
-  pojęcia "przynależności do określonej grupy społecznej" — ⚠️
-  [NIEWERYFIKOWANE RZĄD 1] rozwinięcie interpretacyjne nie potwierdzone
-  źródłowo w tej sesji, punkt startowy)
+  pojęcia "przynależności do określonej grupy społecznej" — w prawie
+  krajowym wspólną orientację seksualną jako cechę grupy przewiduje art. 14
+  ust. 2 ustawy o udzielaniu cudzoziemcom ochrony na terytorium RP, t.j.
+  Dz.U. 2026 poz. 862)
 
 ⭐⭐ ART. 1 lit. C — KLAUZULE USTANIA statusu uchodźcy (⭐ okoliczności,
   w których osoba PRZESTAJE korzystać z ochrony Konwencji — np.
   dobrowolne ponowne skorzystanie z ochrony państwa pochodzenia,
-  dobrowolne ponowne osiedlenie się, ustanie okoliczności uzasadniających
-  prześladowanie) [⚠️ pełny katalog pkt 1-6 nie w pełni wyczerpany w
-  tej sesji — punkt startowy]
+  dobrowolne ponowne przyjęcie utraconego obywatelstwa, przyjęcie nowego
+  obywatelstwa i ochrona tego państwa, dobrowolne ponowne osiedlenie się,
+  ustanie warunków uznania za uchodźcę — pkt 1-6)
+⭐⭐ ART. 1 lit. D i E — Konwencja nie ma zastosowania do osób korzystających
+  z ochrony lub pomocy innych niż UNHCR organów/agencji ONZ (do czasu jej
+  wstrzymania) oraz do osób, którym państwo osiedlenia przyznaje prawa
+  i obowiązki związane z posiadaniem jego obywatelstwa
 
 ⭐⭐⭐ ART. 1 lit. F — KLAUZULE WYŁĄCZAJĄCE (⭐⭐⭐ osoby, WOBEC KTÓRYCH
   istnieją POWAŻNE PODSTAWY, by sądzić, że — konwencja NIE MA
   zastosowania mimo spełnienia definicji z lit. A): m.in. popełnienie
   ZBRODNI PRZECIWKO POKOJOWI, ZBRODNI WOJENNEJ lub ZBRODNI PRZECIWKO
-  LUDZKOŚCI [⚠️ pełna treść lit. F pkt a-c nie w pełni zbadana w tej
-  sesji — punkt startowy, ale KIERUNEK jednoznaczny: Konwencja NIE
-  CHRONI zbrodniarzy wojennych ani osób, które popełniły poważne
-  zbrodnie pospolite poza państwem schronienia PRZED przyjęciem tam
-  jako uchodźcy, oraz osób winnych czynów sprzecznych z celami/
-  zasadami ONZ]
+  LUDZKOŚCI (lit. a), poważnej zbrodni o charakterze NIEPOLITYCZNYM poza
+  państwem przyjmującym PRZED uznaniem za uchodźcę (lit. b), wina za czyny
+  sprzeczne z celami i zasadami ONZ (lit. c)
 ```
 
 ---
@@ -94,8 +96,8 @@ przy interpretacji przepisu krajowego w świetle jego traktatowego źródła.
 
 ⭐⭐⭐ ART. 33 ust. 2 — DWA WYJĄTKI od zakazu refoulement (⭐⭐⭐ zamknięty
   katalog, KAŻDY wymaga INDYWIDUALNEJ oceny, NIE działa automatycznie):
-  (a) istnieją UZASADNIONE OBAWY, że uchodźca MOŻE być uznany za
-      ZAGROŻENIE dla BEZPIECZEŃSTWA państwa (w którym się znajduje)
+  (a) istnieją PODSTAWY, aby uznać uchodźcę za GROŹNEGO dla
+      BEZPIECZEŃSTWA państwa (w którym się znajduje)
   (b) uchodźca jest osobą SKAZANĄ PRAWOMOCNYM wyrokiem za SZCZEGÓLNIE
       POWAŻNE ZBRODNIE i STANOWI niebezpieczeństwo dla SPOŁECZEŃSTWA
       tego państwa
@@ -171,9 +173,11 @@ SPRAWACH KARNYCH/WYKROCZENIOWYCH DOT. PRZEKROCZENIA GRANICY
   wydaleniem NIEZALEŻNIE od kierunku [dokąd], podczas gdy art. 33
   dotyczy KONKRETNIE zakazu odesłania do miejsca zagrożenia, bez
   względu na legalność pobytu)
-  [⚠️ dalsze ustępy 2-3 dot. procedury wydalenia — gwarancje procesowe,
-  prawo do przedstawienia dowodów, rozsądny termin na poszukanie
-  przyjęcia w innym kraju — NIE zbadane w pełni w tej sesji]
+  ust. 2 — wydalenie tylko na podstawie decyzji podjętej zgodnie z procedurą
+  prawną; uchodźcy zezwala się (chyba że ważne powody bezpieczeństwa państwowego
+  przemawiają przeciwko) na przedstawienie dowodów, złożenie ODWOŁANIA
+  i posiadanie przedstawiciela
+  ust. 3 — rozsądny okres na staranie o legalne przyjęcie w innym państwie
 ```
 
 ---
@@ -183,13 +187,14 @@ SPRAWACH KARNYCH/WYKROCZENIOWYCH DOT. PRZEKROCZENIA GRANICY
 ```
 ⭐⭐⭐ GENEZA: Konwencja z 1951 r. w PIERWOTNYM brzmieniu obejmowała
   WYŁĄCZNIE osoby, które stały się uchodźcami NA SKUTEK zdarzeń SPRZED
-  1 STYCZNIA 1951 R. — dodatkowo, część państw (w tym pierwotnie
-  Polska? — ⚠️ [NIEWERYFIKOWANE] status zastrzeżenia geograficznego
-  Polski nie potwierdzony w tej sesji) mogła ograniczyć stosowanie do
-  zdarzeń W EUROPIE (art. 1 lit. B ust. 1 lit. a-b — wybór między
+  1 STYCZNIA 1951 R. — dodatkowo państwa mogły ograniczyć stosowanie do
+  zdarzeń W EUROPIE; Protokół stosuje się bez ograniczeń geograficznych, poza
+  oświadczeniami państw będących już stronami Konwencji (art. I ust. 3);
+  dokument przystąpienia Polski zawiera tylko zastrzeżenie do art. 24 ust. 2
+  Konwencji (Dz.U. 1991 nr 119 poz. 515) (art. 1 lit. B ust. 1 lit. a-b — wybór między
   "zdarzenia w Europie" a "zdarzenia w Europie lub gdzie indziej")
 
-⭐⭐⭐ ART. I PROTOKOŁU ust. 2 — Państwa-Strony Protokołu ZOBOWIĄZUJĄ
+⭐⭐⭐ ART. I PROTOKOŁU ust. 1-2 — Państwa-Strony Protokołu ZOBOWIĄZUJĄ
   SIĘ stosować do uchodźców OKREŚLONYCH w Protokole artykuły 2-34
   Konwencji WŁĄCZNIE — definicja "uchodźcy" w rozumieniu Protokołu
   oznacza KAŻDĄ osobę odpowiadającą definicji z art. 1 Konwencji, TAK
