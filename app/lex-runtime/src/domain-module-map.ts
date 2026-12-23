@@ -3,7 +3,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import type { LexSkillRegistry } from "./registry.js";
-import { domainSkillPrefix, isDomainSkill } from "./jurisdiction.js";
+import { activeJurisdictionPack, domainSkillPrefix, isDomainSkill } from "./jurisdiction.js";
 import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 
 /**
@@ -865,7 +865,7 @@ export function domainHintPrompt(
   const required = secondary.filter((domain) => domain.strong === true).map((domain) => domain.skill);
   const possible = secondary.filter((domain) => domain.strong === false).map((domain) => domain.skill);
   return [
-    "# DZIEDZINA I MODUŁ AKTU — WSKAZÓWKA APLIKACJI (prawo-polskie-v2: routing błyskawiczny, MAPA-AKTOW dziedziny)",
+    `# DZIEDZINA I MODUŁ AKTU — WSKAZÓWKA APLIKACJI (${activeJurisdictionPack()}: routing błyskawiczny, MAPA-AKTOW dziedziny)`,
     ...domains.map(
       (domain) =>
         `- ${domain.skill}: sygnały ${domain.matched.map((phrase) => `„${phrase}”`).join(", ")}` +
@@ -875,7 +875,7 @@ export function domainHintPrompt(
               .join("; ")}`
           : "")
     ),
-    "Ścieżka prawo-polskie-v2: SKILL.md właściwej dziedziny, potem moduł aktu prawnego z jej MAPA-AKTOW. Gdy treść sprawy wskazuje inną dziedzinę lub inny moduł, powiedz to wprost i wczytaj właściwy.",
+    `Ścieżka ${activeJurisdictionPack()}: SKILL.md właściwej dziedziny, potem moduł aktu prawnego z jej MAPA-AKTOW. Gdy treść sprawy wskazuje inną dziedzinę lub inny moduł, powiedz to wprost i wczytaj właściwy.`,
     ...(required.length && modelChooses
       ? [
           `Sprawa wielodziedzinowa (${required.join(", ")} obok ${domains[0]!.skill}): aplikacja nie wczytała modułów dziedzin wtórnych. Wczytaj moduł dziedziny wtórnej (z listy wyżej albo z indeksu jej SKILL.md) tylko, gdy to pytanie dotyczy jej części sprawy; inaczej pomiń ją jednym zdaniem.`

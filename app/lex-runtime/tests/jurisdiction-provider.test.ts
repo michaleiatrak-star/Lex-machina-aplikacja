@@ -92,3 +92,41 @@ describe("jurisdiction provider (DOSTAWCA JURYSDYKCJI)", () => {
     expect(listJurisdictions(root).map((item) => item.pack)).toEqual(["prawo-niemieckie-v1"]);
   });
 });
+
+describe("country packages in jurysdykcje/<kraj>/", () => {
+  it("are listed, registered and read by the skill's name", async () => {
+    const { corpusFile, corpusRelative } = await import("../src/jurisdiction.js");
+    const { LexSkillRegistry } = await import("../src/registry.js");
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-jur-kraj-"));
+    const saved = process.env.LEX_JURISDICTION_PACK;
+    try {
+      const skill = (folder: string, files: Record<string, string>) => {
+        fs.mkdirSync(path.join(root, folder, "modules"), { recursive: true });
+        fs.writeFileSync(path.join(root, folder, "SKILL.md"), `---\nname: ${path.basename(folder)}\nversion: "1.0"\n---\ntreść`);
+        for (const [name, text] of Object.entries(files)) fs.writeFileSync(path.join(root, folder, name), text);
+      };
+      skill("shared", {});
+      skill("dr-02-prawo", {});
+      skill("jurysdykcje/rwanda/prawo-rwandyjskie", {
+        "JURYSDYKCJA.md": block({ kraj: "RW", nazwa: "Rwanda", "prefiks-dziedzin": "rw", dziedziny: "prawo-rwandyjskie/ROUTING-MAP.md" }) + "| `JUR:terminy-procesowe` | `rw-02-prawo/modules/mod-a.md` | x |\n"
+      });
+      skill("jurysdykcje/rwanda/rw-02-prawo", { "modules/mod-a.md": "Article 1" });
+      process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
+      expect(listJurisdictions(root).map((item) => item.country)).toEqual(["RW"]);
+      const registry = new LexSkillRegistry(root);
+      expect(registry.scan()).toEqual([]);
+      expect([...registry.skills.keys()].sort()).toEqual(["prawo-rwandyjskie", "rw-02-prawo", "shared"]);
+      const file = path.join(root, "jurysdykcje", "rwanda", "rw-02-prawo", "modules", "mod-a.md");
+      expect(registry.resolveResource("shared", "rw-02-prawo/modules/mod-a.md")).toBe(file);
+      expect(registry.resolveResource("shared", "JUR:terminy-procesowe")).toBe(file);
+      expect(corpusRelative(root, file)).toBe("rw-02-prawo/modules/mod-a.md");
+      expect(corpusFile(root, "shared/SKILL.md")).toBe(path.join(root, "shared", "SKILL.md"));
+      process.env.LEX_JURISDICTION_PACK = "prawo-polskie-v2";
+      expect([...registry.skills.keys()]).not.toContain("rw-02-prawo");
+    } finally {
+      if (saved === undefined) delete process.env.LEX_JURISDICTION_PACK;
+      else process.env.LEX_JURISDICTION_PACK = saved;
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

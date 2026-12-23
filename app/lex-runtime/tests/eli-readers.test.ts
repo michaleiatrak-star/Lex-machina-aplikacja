@@ -354,27 +354,36 @@ describe("common law and mixed systems: statutes and judgments", () => {
     expect(answer.status).toMatch(/numeracja akapitów nadana przez czytnik/u);
   });
 
-  it("RW: RwandaLII Akoma Ntoso articles (One = 1) with the dated version", async () => {
-    const { readRwandaLii } = await import("../src/eli/readers.js");
-    const reading = readRwandaLii(fixture("rw-law-2008-19.html"), "https://rwandalii.org/akn/rw/act/law/2008/19/eng@2009-04-27");
-    expect(reading.articles.map((article) => article.unit)).toEqual(["1", "2", "3"]);
-    expect(reading.articles[1]!.text).toMatch(/^Article 2 – Title of the national Anthem/u);
-    expect(reading.version).toBe("wersja z 2009-04-27 (RwandaLII)");
-    expect(reading.status).toMatch(/art\. 96/u);
+  it("RW: the gazette's three columns are read apart and the table of contents is skipped", async () => {
+    const { rwandaArticles, rwandaColumn } = await import("../src/eli/rwanda.js");
+    const row = (y: number, rw: string, en: string, fr: string) => [rw, en, fr].map((text, column) => ({ text, x: 50 + column * 170, right: 50 + column * 170 + 150, y }));
+    const page = (rows: Array<[string, string, string]>, number: string) => [
+      { text: "Official Gazette n° 1 of 01/01/2024", x: 180, right: 400, y: 800 },
+      ...rows.flatMap((cells, index) => row(760 - index * 12, ...cells)),
+      { text: number, x: 290, right: 300, y: 20 }
+    ];
+    const contents = page([["Ingingo ya mbere: Icyo", "Article One: Purpose", "Article premier: Objet"], ["Ingingo ya 2: Ururimi", "Article 2: Language", "Article 2: Langue"]], "1");
+    const text = page([["Ingingo ya mbere: Icyo", "Article One: Purpose", "Article premier: Objet"], ["Iri tegeko", "This Law governs", "La présente loi régit"], ["Ingingo ya 2: Ururimi", "Article 2 Language", "Article 2: Langue"], ["Ikinyarwanda", "Ikinyarwanda prevails", "Le kinyarwanda"]], "2");
+    const read = (language: "rw" | "en" | "fr") => rwandaArticles(rwandaColumn([contents, text], language), language).map((article) => [article.unit, article.text]);
+    expect(read("en")).toEqual([["1", "Article One: Purpose\nThis Law governs"], ["2", "Article 2 Language\nIkinyarwanda prevails"]]);
+    expect(read("rw")[0]).toEqual(["1", "Ingingo ya mbere: Icyo\nIri tegeko"]);
+    expect(read("fr")[1]).toEqual(["2", "Article 2: Langue\nLe kinyarwanda"]);
   });
 
-  it("RW: a page without the text (the Constitution) is read from its source.pdf", async () => {
+  it("RW: amategeko.gov.rw search gives addresses, not wordings; another host's file is refused", async () => {
     const { readNationalLaw } = await import("../src/eli/national-law.js");
     const asked: string[] = [];
-    const page = new TextEncoder().encode('<html><a href="/akn/rw/act/law/2003/nn/eng@2015-12-24/source.pdf">PDF</a></html>');
-    const fetchImpl = async (address: string) => {
+    const reply = (data: unknown) => async (address: string) => {
       asked.push(String(address));
-      return asked.length === 1
-        ? { ok: true, status: 200, headers: { get: () => "text/html" }, arrayBuffer: async () => page.buffer }
-        : { ok: false, status: 404, headers: { get: () => "" }, arrayBuffer: async () => new ArrayBuffer(0) };
+      return { ok: true, status: 200, headers: { get: () => "application/json" }, arrayBuffer: async () => new TextEncoder().encode(JSON.stringify({ data })).buffer };
     };
-    await expect(readNationalLaw({ url: "https://rwandalii.org/akn/rw/act/law/2003/nn/eng@2015-12-24", unit: "Article 96", country: "RW" }, fetchImpl as never)).rejects.toThrow();
-    expect(asked[1]).toBe("https://rwandalii.org/akn/rw/act/law/2003/nn/eng@2015-12-24/source.pdf");
+    const found = await readNationalLaw({ url: "https://www.amategeko.gov.rw/search/results?search=evidence&section=1.1", country: "RW" }, reply({ recordsFiltered: 1, data: [{ _source: { document_id: 5878, file_id: 6138, document_name: "LAW GOVERNING EVIDENCE", document_section: "1.1", document_date: "20/06/2024" }, highlight: { file_text: ["burden of <mark>proof</mark>"] } }] }) as never);
+    expect(asked[0]).toContain("documents/search?start=0&length=10&language=en&search=evidence&section=1.1");
+    expect(found.articles[0]!.text).toContain("https://www.amategeko.gov.rw/view/doc/5878/6138");
+    expect(found.articles[0]!.text).toContain("burden of proof");
+    expect(found.status).toMatch(/nie brzmienie/u);
+    await expect(readNationalLaw({ url: "https://www.amategeko.gov.rw/view/doc/5878/6138", country: "RW" }, reply({ file_url: "https://example.org/a.pdf" }) as never)).rejects.toThrow("NATIONAL_LAW_RW_FILE_ADDRESS");
+    await expect(readNationalLaw({ url: "https://rwandalii.org/akn/rw/act/law/2008/19/eng", country: "RW" }, reply({}) as never)).rejects.toThrow("NATIONAL_LAW_HOST_NOT_SUPPORTED");
   });
 
   it("US Code: section with the edition and the amendment notes", async () => {

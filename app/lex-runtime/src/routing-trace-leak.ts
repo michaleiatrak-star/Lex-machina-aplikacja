@@ -21,8 +21,8 @@ const DEVELOPER_LINE =
 // A skill's file or module is always internal; a bare skill id only in a sentence about the routing
 // ("skierowała … do", "dociągnąłem", "PRIMARY") — a proposal to switch ("Proponuję pisma-proste-v2
 // (Test B). Czy przełączyć?") names the skill on purpose and stays.
-const SKILL_FILE_REF = /\bdr-\d{2}-[a-z]+(?:-[a-z]+)*\/|\bmod-[\w-]+\.md\b|\bSKILL\.md\b|\b(?:shared|references|modules)\/[\w./-]+\.md\b|\b(?:[a-z]+-){1,5}v\d+\/[\w./-]+/u;
-const SKILL_ID = /`?\b(?:[a-z]+-){1,5}v\d+\b`?|\bdr-\d{2}-[a-z]+(?:-[a-z]+)*\b/u;
+const SKILL_FILE_REF = /\b[a-z]{2}-\d{2}-[a-z]+(?:-[a-z]+)*\/|\bmod-[\w-]+\.md\b|\bSKILL\.md\b|\b(?:shared|references|modules)\/[\w./-]+\.md\b|\b(?:[a-z]+-){1,5}v\d+\/[\w./-]+/u;
+const SKILL_ID = /`?\b(?:[a-z]+-){1,5}v\d+\b`?|\b[a-z]{2}-\d{2}-[a-z]+(?:-[a-z]+)*\b/u;
 const ROUTING_WORDS = /skierował\p{L}*|skierowan\p{L}*|dociągn\p{L}*|wczytał\p{L}*|wczytan\p{L}*|\bPRIMARY\b|\bSECONDARY\b|routing\p{L}*|posłużył\p{L}*|dedykowan\p{L}*\s+modu\p{L}*/iu;
 
 export function isSkillNarration(line: string): boolean {

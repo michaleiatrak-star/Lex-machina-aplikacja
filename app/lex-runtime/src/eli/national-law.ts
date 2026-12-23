@@ -10,7 +10,8 @@ import { fetchWithIntermediates, HOSTS_WITHOUT_INTERMEDIATE } from "./us-tls.js"
 import { BLOCKED_JURISDICTION_CODE, isBlockedCountry, isBlockedHost } from "../blocked-jurisdictions.js";
 import { boeArticle, boeVersionOn } from "./es-boe.js";
 import { legiLookup } from "./fr-legi.js";
-import { readAustria, readBelgium, readCzech, readLatvia, readTurkey, readCroatia, readParagraf, readRwandaLii, irishJudgmentPage, judgmentParagraphs, readUnitedKingdom, readIreland, readCyprus, readUsCode, readUkJudgment, readCapCase, readMatsne, matsneVersions, readSlovenia, readPisrs, pisrsCard, readFaroe, readCanonLaw, readSlovakia, slovakVersions, slovakVersionOn, readKosovo, readIceland, readEstonia, readFinland, readLuxembourg, readMonaco, readSweden, readDenmark, readGermany, readItaly, readLegislationPdf, readNetherlands, readSwitzerland, type NationalArticle, type NationalReading } from "./readers.js";
+import { readAustria, readBelgium, readCzech, readLatvia, readTurkey, readCroatia, readParagraf, irishJudgmentPage, judgmentParagraphs, readUnitedKingdom, readIreland, readCyprus, readUsCode, readUkJudgment, readCapCase, readMatsne, matsneVersions, readSlovenia, readPisrs, pisrsCard, readFaroe, readCanonLaw, readSlovakia, slovakVersions, slovakVersionOn, readKosovo, readIceland, readEstonia, readFinland, readLuxembourg, readMonaco, readSweden, readDenmark, readGermany, readItaly, readLegislationPdf, readNetherlands, readSwitzerland, type NationalArticle, type NationalReading } from "./readers.js";
+import { AMATEGEKO_HOST, readRwanda } from "./rwanda.js";
 
 type HostReader = { country: string; hosts: RegExp; read: (body: string, url: string) => NationalReading; accept?: string; address?: (url: URL) => string };
 
@@ -33,7 +34,6 @@ const READERS: HostReader[] = [
   { country: "GB", hosts: /^caselaw\.nationalarchives\.gov\.uk$/u, read: readUkJudgment, accept: "application/xml", address: (url) => (/\/data\.xml$/u.test(url.pathname) ? url.href : `${url.origin}${url.pathname.replace(/\/$/u, "")}/data.xml`) },
   { country: "IE", hosts: /^(?:www\.)?irishstatutebook\.ie$/u, read: readIreland },
   { country: "CY", hosts: /^(?:www\.)?cylaw\.org$/u, read: readCyprus },
-  { country: "RW", hosts: /^(?:www\.)?rwandalii\.org$/u, read: readRwandaLii },
   { country: "US", hosts: /^(?:www\.)?govinfo\.gov$/u, read: readUsCode },
   { country: "US", hosts: /^static\.case\.law$/u, read: readCapCase, accept: "application/json" },
   // Unofficial consolidated texts (Paragraf Lex) where the official gazette cannot be read.
@@ -70,6 +70,7 @@ const HOST_COUNTRIES: Array<[RegExp, string]> = [
   [/^static\.slov-lex\.sk$/u, "SK"],
   [/^gzk\.rks-gov\.net$/u, "XK"],
   [/^(?:www\.)?pisrs\.si$/u, "SI"],
+  [AMATEGEKO_HOST, "RW"],
   [/^matsne\.gov\.ge$/u, "GE"],
   [/^judgments\.courts\.ie$/u, "IE"],
   [/^(?:www\.)?althingi\.is$/u, "IS"],
@@ -99,7 +100,7 @@ export type NationalLawAnswer = {
 export type NationalFetch = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; arrayBuffer(): Promise<ArrayBuffer> }>;
 
 /** The hosts this reader fetches, for the tool's description and the policy. */
-export const NATIONAL_LAW_HOSTS = [...READERS.map((item) => item.country), ...PDF_HOSTS.map((item) => item.country), "ES", "AT", "SE", "LU", "CZ", "FI", "FR", "EE", "SK", "XK", "IS", "SI", "GE", "IE"];
+export const NATIONAL_LAW_HOSTS = [...READERS.map((item) => item.country), ...PDF_HOSTS.map((item) => item.country), "ES", "AT", "SE", "LU", "CZ", "FI", "FR", "EE", "SK", "XK", "IS", "SI", "GE", "IE", "RW"];
 
 function unitMatches(article: NationalArticle, unit: string): boolean {
   const wanted = unit
@@ -128,6 +129,13 @@ export async function readNationalLaw(request: NationalLawRequest, fetchImpl: Na
   if (!sourceCountry) throw new Error("NATIONAL_LAW_HOST_NOT_SUPPORTED");
   // Only the chosen legal system's sources: the other countries are off (user, 2026-11-08).
   if (request.country && !CANON_HOSTS.test(host) && request.country !== sourceCountry) throw new Error(`NATIONAL_LAW_COUNTRY_DISABLED:${sourceCountry}`);
+
+  // Rwanda: amategeko.gov.rw (search by words, an act's gazette PDF in three language columns, judgments).
+  if (AMATEGEKO_HOST.test(host)) {
+    const answer = await readRwanda(url, request, fetchImpl);
+    if (url.searchParams.has("search") || url.searchParams.has("keyword")) return answer;
+    return { ...answer, articles: request.unit ? answer.articles.filter((article) => unitMatches(article, request.unit!)) : answer.articles.slice(0, 20) };
+  }
 
   // Slovakia: Slov-Lex static portal. …/static/SK/ZZ/{year}/{number}/ is the history of versions: the one in
   // force on `date` (today when not given) is read; …/{YYYYMMDD}.html names a version directly.
@@ -576,10 +584,6 @@ export async function readNationalLaw(request: NationalLawRequest, fetchImpl: Na
     return { country: "US", url: url.href, title: `${state.codeName} (${state.name})`, status: stateNote, articles, ...(request.unit && !articles.length ? { note: "przepisu nie znaleziono na stronie" } : {}), ...(!request.unit ? { note: "podaj jednostkę (unit), np. numer paragrafu" } : {}) };
   }
   const reading = reader!.read(body, url.href);
-  // RwandaLII: some acts (the Constitution) have no text on the page, only the source PDF.
-  if (reader!.country === "RW" && !reading.articles.length && /\/source\.pdf"/u.test(body) && !/\/source\.pdf$/u.test(url.pathname)) {
-    return readNationalLaw({ ...request, url: `${url.origin}${url.pathname.replace(/\/$/u, "")}/source.pdf` }, fetchImpl);
-  }
   const articles = request.unit ? reading.articles.filter((article) => unitMatches(article, request.unit!)) : reading.articles.slice(0, 20);
   return {
     country: reading.country,
