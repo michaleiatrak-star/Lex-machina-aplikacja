@@ -6,6 +6,8 @@ import type { Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import type { NetworkAccess } from "../server-mode/service.js";
 import type { TlsMaterial } from "./tls-certificate.js";
@@ -104,12 +106,50 @@ const WEB_CSP =
   "style-src 'self' 'unsafe-inline'; font-src 'self' data:; worker-src 'self' blob:; object-src 'none'; " +
   "base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
+// Files the build names by their content ("App-ByxW3O6t.js"): a new version has a new name.
+const HASHED_ASSET = /^\/assets\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{8}\.(js|mjs|css)$/u;
+const zipped = promisify(gzip);
+
+/**
+ * The page's scripts and styles compressed, each once per process: over the network 1.1 MB of the main script
+ * was sent as is, and asked about again every hour (2026-12-23). Anything else goes on to express.static.
+ */
+export function compressedAssets(webRoot: string) {
+  const ready = new Map<string, Promise<Buffer | null>>();
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    const type = HASHED_ASSET.exec(req.path)?.[1];
+    if (!type || (req.method !== "GET" && req.method !== "HEAD")) {
+      next();
+      return;
+    }
+    res.vary("Accept-Encoding");
+    if (req.headers.range || !req.acceptsEncodings("gzip")) {
+      next();
+      return;
+    }
+    let body = ready.get(req.path);
+    if (!body) {
+      body = fs.promises.readFile(path.join(webRoot, req.path)).then((file) => zipped(file)).catch(() => null);
+      ready.set(req.path, body);
+    }
+    const file = await body;
+    if (!file) {
+      ready.delete(req.path);
+      next();
+      return;
+    }
+    res.set({ "Content-Encoding": "gzip", "Cache-Control": "public, max-age=31536000, immutable" });
+    res.type(type === "css" ? "css" : "js").send(file);
+  };
+}
+
 /** Strona aplikacji (pliki z lex-web/dist) i powrót do index.html dla ścieżek aplikacji. */
 export function registerWebApp(app: Express, webRoot: string | undefined): void {
   if (!webRoot) return;
   // Czytany przy każdym żądaniu: po aktualizacji strona wskazuje nowe pliki.
   const index = () =>
     fs.readFileSync(path.join(webRoot, "index.html"), "utf8").replace("<head>", '<head>\n    <meta name="lex-api-base" content="same-origin" />');
+  app.use(compressedAssets(webRoot));
   app.use(express.static(webRoot, { index: false, fallthrough: true, maxAge: "1h" }));
   app.get(/^\/(?!api(?:\/|$)|health$|oauth\/).*/, (req, res, next) => {
     if (path.extname(req.path)) {

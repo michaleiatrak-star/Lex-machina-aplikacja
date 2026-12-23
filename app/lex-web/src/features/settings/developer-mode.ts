@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import { t } from "../../i18n";
+import { currentLocale, t } from "../../i18n";
 
 /**
  * Developer mode: whether the app shows what matters only to a programmer (the
@@ -358,15 +358,21 @@ export function plainUserText(content: string): string {
 }
 
 /** What a message shows: everything in developer mode, the lawyer's view otherwise. */
-export function visibleContent(
-  message: { role: string; content: string; plainContent?: string },
-  developer: boolean
-): string {
+type ShownMessage = { role: string; content: string; plainContent?: string };
+const shownAnswers = new WeakMap<ShownMessage, { content: string; locale: string; text: string }>();
+
+export function visibleContent(message: ShownMessage, developer: boolean): string {
   if (developer) return message.content;
   if (message.plainContent) return message.plainContent;
   if (message.role === "system") return plainSystemText(message.content);
-  if (message.role === "assistant") return plainAnswerText(message.content);
-  return plainUserText(message.content);
+  if (message.role !== "assistant") return plainUserText(message.content);
+  // Cleaned once per answer, not on every drawing of the conversation (7 ms a typed letter with 20 answers, 2026-12-23).
+  const locale = currentLocale();
+  const known = shownAnswers.get(message);
+  if (known && known.content === message.content && known.locale === locale) return known.text;
+  const text = plainAnswerText(message.content);
+  shownAnswers.set(message, { content: message.content, locale, text });
+  return text;
 }
 
 // Errors with a step the lawyer can take, in their words (the rest: one plain sentence).

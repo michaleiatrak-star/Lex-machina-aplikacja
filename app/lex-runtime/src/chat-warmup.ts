@@ -1,7 +1,10 @@
 import { performance } from "node:perf_hooks";
 import { resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { rankDomains, suggestDomainModules } from "./domain-module-map.js";
+import { classifyDocument } from "./document-kind.js";
+import { detectLegalReferences } from "./finalization-gate.js";
 import { criminalMatter } from "./matter-signals.js";
+import { detectHealthData } from "./privacy/health-data.js";
 import type { LexSkillRegistry } from "./registry.js";
 import { resolveAdditionalSkills } from "./skill-selection.js";
 import { registryFlashRoutes } from "./turn-gate.js";
@@ -16,7 +19,19 @@ const SAMPLE =
   "Sąsiad zalał mi mieszkanie i nie chce zapłacić odszkodowania. Kolega pobił mnie na imprezie. " +
   "Wojewoda nie wydał decyzji o pobyt. Pracodawca wypowiedział umowę o pracę.";
 
-function warmSteps(registry: LexSkillRegistry, sample: string): Array<() => unknown> {
+// Texts of different kinds, one without Polish letters (it builds the accent map). The task table, the document
+// kinds and the letters' schemas compiled their patterns on the first question: 1.3 s of it, the second and the
+// third 0.3-0.7 s (measured 2026-12-23). Two rounds: a pattern becomes machine code on its second use.
+const TASK_SAMPLES = [
+  "Urząd wydał decyzję, a gmina podjęła uchwałę. Czy mogę wnieść odwołanie w terminie 14 dni?",
+  "Napisz pozew o zaplate i ocen szanse, spolka nie zaplacila faktury.",
+  "Pracodawca wypowiedział umowę o pracę z art. 52 KP. Jaki jest termin na wniesienie apelacji?"
+];
+
+/** Names the task of a message as a turn does (SafeSessionExecutor.executiveSkillFor). */
+export type TaskNamer = { executiveSkillFor?(message: string): unknown };
+
+function warmSteps(registry: LexSkillRegistry, sample: string, tasks?: TaskNamer): Array<() => unknown> {
   const domains = [...registry.skills.keys()].filter((name) => isDomainSkill(name)).sort();
   return [
     () => resolveActModulesWithChecks(registry, sample),
@@ -28,7 +43,12 @@ function warmSteps(registry: LexSkillRegistry, sample: string): Array<() => unkn
     () => ["Żona złożyła pozew o podział majątku.", "Urząd wydał decyzję, gmina podjęła uchwałę."].map((text) => criminalMatter(text)),
     // Every domain's act-map index, not only those the sample names.
     ...domains.map((name) => () => suggestDomainModules(registry, name, sample)),
-    () => (domains[0] ? resolveAdditionalSkills(registry, sample, domains[0], true, []) : null)
+    () => (domains[0] ? resolveAdditionalSkills(registry, sample, domains[0], true, []) : null),
+    ...[...TASK_SAMPLES, ...TASK_SAMPLES].flatMap((text) => [
+      () => classifyDocument({ text }),
+      () => tasks?.executiveSkillFor?.(text),
+      () => [detectHealthData(text), detectLegalReferences(text)]
+    ])
   ];
 }
 
@@ -40,9 +60,9 @@ function runStep(step: () => unknown): void {
   }
 }
 
-export function warmChatPaths(registry: LexSkillRegistry, sample = SAMPLE): number {
+export function warmChatPaths(registry: LexSkillRegistry, sample = SAMPLE, tasks?: TaskNamer): number {
   const started = performance.now();
-  for (const step of warmSteps(registry, sample)) runStep(step);
+  for (const step of warmSteps(registry, sample, tasks)) runStep(step);
   return Math.round(performance.now() - started);
 }
 
@@ -50,9 +70,9 @@ export function warmChatPaths(registry: LexSkillRegistry, sample = SAMPLE): numb
  * The same, one step at a time with the event loop free between them: a request of the window
  * that arrives during the warm-up (3.4 s in all) waits for one step, not for all of them.
  */
-export async function warmChatPathsInSteps(registry: LexSkillRegistry, sample = SAMPLE): Promise<number> {
+export async function warmChatPathsInSteps(registry: LexSkillRegistry, sample = SAMPLE, tasks?: TaskNamer): Promise<number> {
   const started = performance.now();
-  for (const step of warmSteps(registry, sample)) {
+  for (const step of warmSteps(registry, sample, tasks)) {
     runStep(step);
     await new Promise<void>((resolve) => setImmediate(resolve));
   }

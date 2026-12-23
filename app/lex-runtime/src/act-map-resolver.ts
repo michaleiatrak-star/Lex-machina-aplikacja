@@ -196,6 +196,53 @@ const RARE_IN_MODULES = 10;
 const GENERAL_MODULES = 30;
 const GENERAL_DOMAINS = 8;
 
+/**
+ * The word stems a pattern of phrases() requires, each opening a word: every group must have one of its stems.
+ * Null for a pattern of another shape (it is then run on every text).
+ */
+export function requiredStems(pattern: RegExp): string[][] | null {
+  const body = /^\(\?<!\[a-z\]\)(.+)$/u.exec(pattern.source)?.[1];
+  if (!body) return null;
+  const single = /^\(\?:([a-z]+(?:\|[a-z]+)*)\)\[a-z\]\{0,3\}\(\?!\[a-z\]\)$/u.exec(body);
+  if (single) return [single[1]!.split("|")];
+  const words = body.split("(?:\\s+[a-z]+){0,1}\\s+");
+  return words.every((word) => /^[a-z]+\[a-z\]\*$/u.test(word)) ? words.map((word) => [word.slice(0, -"[a-z]*".length)]) : null;
+}
+
+/** Texts by their words: which of them may match a pattern, without reading them again. */
+export function wordIndex(texts: string[]): (pattern: RegExp) => number[] {
+  const textsOf = new Map<string, number[]>();
+  texts.forEach((text, index) => {
+    for (const word of new Set(text.match(/[a-z]+/g) ?? [])) {
+      const list = textsOf.get(word);
+      if (list) list.push(index);
+      else textsOf.set(word, [index]);
+    }
+  });
+  const words = [...textsOf.keys()].sort();
+  const opening = (stem: string): Set<number> => {
+    let low = 0;
+    let high = words.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (words[middle]! < stem) low = middle + 1;
+      else high = middle;
+    }
+    const result = new Set<number>();
+    for (; low < words.length && words[low]!.startsWith(stem); low += 1) for (const index of textsOf.get(words[low]!)!) result.add(index);
+    return result;
+  };
+  const every = texts.map((_text, index) => index);
+  return (pattern) => {
+    let candidates = every;
+    for (const stems of requiredStems(pattern) ?? []) {
+      const sets = stems.map(opening);
+      candidates = candidates.filter((index) => sets.some((set) => set.has(index)));
+    }
+    return candidates;
+  };
+}
+
 function actRows(registry: LexSkillRegistry): ActRow[] {
   const skills = [...registry.skills.values()].filter((skill) => isDomainSkill(skill.name)).sort((a, b) => a.name.localeCompare(b.name));
   const files = skills.map((skill) => path.join(skill.directory, "MAPA-AKTOW.md"));
@@ -286,8 +333,18 @@ function actRows(registry: LexSkillRegistry): ActRow[] {
       return [];
     }
   });
+  // The modules a pattern occurs in, found once per pattern: every row asked again (3 s for the index, 2026-12-23).
+  const found = new Map<string, string[]>();
+  const candidates = wordIndex(moduleTexts);
+  const modulesWith = (pattern: RegExp): string[] => {
+    const known = found.get(pattern.source);
+    if (known) return known;
+    const hits = candidates(pattern).filter((index) => pattern.test(moduleTexts[index]!)).map((index) => domainOf[index]!);
+    found.set(pattern.source, hits);
+    return hits;
+  };
   const rare = (pattern: RegExp) => {
-    const hits = moduleTexts.flatMap((text, index) => (pattern.test(text) ? [domainOf[index]] : []));
+    const hits = modulesWith(pattern);
     return hits.length < GENERAL_MODULES || new Set(hits).size < GENERAL_DOMAINS;
   };
   for (const row of rows) {
@@ -302,7 +359,7 @@ function actRows(registry: LexSkillRegistry): ActRow[] {
     row.unique = row.singles.filter(
       (pattern) =>
         labels.every((label, other) => other === position || !pattern.test(label)) &&
-        moduleTexts.filter((text) => pattern.test(text)).length <= RARE_IN_MODULES
+        modulesWith(pattern).length <= RARE_IN_MODULES
     );
   }
   cache.set(registry.root, { key, rows });

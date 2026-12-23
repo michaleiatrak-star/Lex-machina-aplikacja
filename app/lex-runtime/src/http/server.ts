@@ -1228,6 +1228,19 @@ export async function startLocalServer(options?: {
   app.use(coreApp);
   app.use(jsonErrorHandler);
 
+  // Chat routing indexes built a few seconds after start (the UI's first requests first),
+  // not on the user's first question (chat-warmup.ts). Without the desktop shell too: a server's
+  // first question waited 5 s for them (2026-12-23).
+  const warmChat = () => {
+    if (process.env.VITEST || process.env.LEX_CHAT_WARMUP === "off") return;
+    setTimeout(() => {
+      void warmChatPathsInSteps(registry, undefined, sessionExecutor).then((ms) => {
+        process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
+        warmSemanticRouting();
+      });
+    }, 3_000).unref();
+  };
+
   const networkAtStart = serverMode.networkAccess();
   if (!desktop) {
     // Bez aplikacji desktop: jeden nasłuch na stronę i API (127.0.0.1 albo z sieci).
@@ -1244,6 +1257,7 @@ export async function startLocalServer(options?: {
       throw error;
     }
     selfBaseUrl = `http://127.0.0.1:${browserAccess.listeningPort}`;
+    warmChat();
     return {
       host: networkAtStart === "NETWORK" ? "0.0.0.0" : host,
       port: browserAccess.listeningPort,
@@ -1294,16 +1308,7 @@ export async function startLocalServer(options?: {
           ? address.port
           : port;
       selfBaseUrl = `http://${host.includes(":") ? `[${host}]` : host}:${actualPort}`;
-      // Chat routing indexes built a few seconds after start (the UI's first requests first),
-      // not on the user's first question (chat-warmup.ts).
-      if (!process.env.VITEST && process.env.LEX_CHAT_WARMUP !== "off") {
-        setTimeout(() => {
-          void warmChatPathsInSteps(registry).then((ms) => {
-            process.stderr.write(`LEX_CHAT_WARMUP:${ms}ms\n`);
-            warmSemanticRouting();
-          });
-        }, 3_000).unref();
-      }
+      warmChat();
 
       resolve({
         host,
