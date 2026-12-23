@@ -23,7 +23,7 @@ import {
 } from "./checkpoint-skill-sections.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { reductionOffer } from "./skill-switch.js";
-import { ANNOUNCED_ACTION_PROMPT, onlyAnnouncesWork } from "./announced-action.js";
+import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
 import { classifyDocument } from "./document-kind.js";
 import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
@@ -3138,7 +3138,9 @@ export class LexExecutionEngine {
       }
     }
     // "Szukam teraz..." with nothing found: one more round runs the announced search.
-    if (onlyAnnouncesWork(response.fullText)) {
+    // The same round for an answer without a provision that says it did not check them.
+    const unchecked = !args.conversationalOnly && Boolean(args.tools?.length && args.runTools) && leavesLawUnchecked(response.fullText);
+    if (unchecked || onlyAnnouncesWork(response.fullText)) {
       const followed = await this.providers.stream(args.provider, {
         model: args.model,
         systemPrompt,
@@ -3148,7 +3150,7 @@ export class LexExecutionEngine {
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
-          { role: "user", content: ANNOUNCED_ACTION_PROMPT }
+          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : ANNOUNCED_ACTION_PROMPT }
         ],
         tools: args.tools,
         runTools: args.runTools,
@@ -3157,8 +3159,8 @@ export class LexExecutionEngine {
         reasoning: "none"
       }).catch(() => null);
       const text = followed?.fullText.trim() ?? "";
-      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
-      if (text) response.fullText = text;
+      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", unchecked ? (text && !leavesLawUnchecked(text) && !onlyAnnouncesWork(text) ? "law-checked" : "law-unchecked") : text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
+      if (text && !(unchecked && onlyAnnouncesWork(text))) response.fullText = text;
     }
     emit("provider_end", args.provider, "OK", args.model);
     emit(
