@@ -222,8 +222,9 @@ export function foreignLegalSystemNotice(country: string): string | null {
   return (
     `System prawny wybrany w ustawieniach: ${name}. Stosuj wyłącznie prawo tego kraju (i prawo UE, jeśli kraj jest członkiem UE). ` +
     "Prawo polskie, polskie skille dziedzinowe (dr-*), polskie konektory, korpus polskich ustaw i weryfikacja w ELI/ISAP są wyłączone: nie powołuj polskich przepisów. " +
-    "Skille metod (router, shared, analiza umów, pisma) stosuj jako metodę, a ich polskie przykłady i parametry JUR zastąp prawem wybranego kraju. " +
-    `Brzmienie przepisów ustalaj narzędziem read_national_legislation ze źródła urzędowego (${entry?.portal ?? "portal urzędowy kraju"}; ${entry?.text?.note ? entry.text.note.slice(0, 220) : "odczyt do ustalenia"}). ` +
+    "Skille metod (router, shared, analiza umów, pisma) stosuj jako metodę, a ich polskie przykłady zastąp prawem wybranego kraju. " +
+    (activeJurisdictionPack() && country === activeCountry() ? "Klucze JUR: otwierają moduły tego kraju; „NIE DOTYCZY” w module znaczy, że instytucji tam nie ma: napisz to i nie szukaj polskiego przepisu. " : "") +
+    `Brzmienie przepisów ustalaj narzędziem read_country_law (baza kraju, jeśli jest na liście narzędzi), a bez niego read_national_legislation ze źródła urzędowego (${entry?.portal ?? "portal urzędowy kraju"}; ${entry?.text?.note ? entry.text.note.slice(0, 220) : "odczyt do ustalenia"}). ` +
     "Przepis, którego nie odczytano, oznacz jako niezweryfikowany; nie podawaj brzmienia z pamięci." +
     familyMethod(entry) +
     " Prawo kanoniczne (Kodeks Prawa Kanonicznego, vatican.va) czytasz tym samym narzędziem niezależnie od kraju; wiąże tekst łaciński."

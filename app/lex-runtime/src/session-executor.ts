@@ -263,7 +263,7 @@ import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./
 import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
-import { parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
+import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
 import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
@@ -359,6 +359,9 @@ import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
+import { nationalLawStore } from "./national-rag/index.js";
+import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
+import { countryAbbreviations } from "./national-rag/references.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
 import { activeJurisdictionPack, domainSkillPrefix, familyModuleActive } from "./jurisdiction.js";
 import { semanticRouting } from "./semantic-routing.js";
@@ -3044,10 +3047,18 @@ export class SafeSessionExecutor implements SessionExecutor {
       );
     }
 
+    // Polish courts, the Polish core-law copy and ELI/ISAP verification serve Polish law only: another
+    // chosen country has them off (user, 2026-11-08: "inne wtedy wyłączasz") and its own database instead.
+    const polishSystem = activeCountry() === "PL";
+    const coreLawIndex = polishSystem ? this.coreLawIndex : undefined;
+    const countryLaw = polishSystem ? null : nationalLawStore();
+    const countryTools = countryLaw
+      ? new NationalRagToolRuntime(countryLaw, offline, { ledger, abbreviations: countryAbbreviations(this.registry.root) })
+      : undefined;
     const coreLawTools =
-      this.coreLawIndex
+      coreLawIndex
         ? new CoreLawToolRuntime(
-            this.coreLawIndex
+            coreLawIndex
           )
         : undefined;
     // The context holds what fits the window; the tools reach the rest of the
@@ -3092,6 +3103,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               markPages
             })]
           : []),
+        ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline)] : []),
         ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
         ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
         ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
@@ -3140,8 +3152,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Local 11-12B models call tools unreliably: they get the most relevant
     // core law articles in the prompt (retrieval, not training).
     const coreLawRag =
-      this.coreLawIndex && request.model.startsWith("local/")
-        ? coreLawRetrievalPrompt(this.coreLawIndex, protectedQuery)
+      coreLawIndex && request.model.startsWith("local/")
+        ? coreLawRetrievalPrompt(coreLawIndex, protectedQuery)
         : null;
     // The account model's own web search (Settings, task 8.1; Claude, ChatGPT and Grok): a lead only,
     // R3 in the register; a query with a symbol of the case ([PII:…]) is recorded as a breach.
@@ -3173,7 +3185,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       this.providers.nativeCorpusAccess(request.provider, request.model);
     // The court of a party's address (a letter's addressee): the alias restored from the case's
     // local vaults (the chat's own key and the documents' D01.. keys), never shown to the model.
-    const courtTools = request.conversationalOnly || offline
+    const courtTools = request.conversationalOnly || offline || !polishSystem
       ? undefined
       : new CourtToolRuntime((token) => {
           const match = /^\[(?:LMPII:D(\d{2})|PII):([A-Z_]+):(\d{4})\]$/u.exec(token);
@@ -3189,15 +3201,13 @@ export class SafeSessionExecutor implements SessionExecutor {
             return null;
           }
         });
-    // Polish courts, the Polish core-law corpus and ELI/ISAP verification serve Polish law only:
-    // another chosen country has them off (user, 2026-11-08: "inne wtedy wyłączasz").
-    const polishSystem = activeCountry() === "PL";
     const toolSchemas = [
       ...(nativeCorpus ? [] : corpusTools.schemas()),
-      ...(courtTools && polishSystem ? courtTools.schemas() : []),
-      ...(coreLawTools && polishSystem
+      ...(courtTools ? courtTools.schemas() : []),
+      ...(coreLawTools
         ? coreLawTools.schemas()
         : []),
+      ...(countryTools && !request.conversationalOnly ? countryTools.schemas() : []),
       ...(caseFileTools ? caseFileTools.schemas() : []),
       ...(independentReview ? independentReview.schemas() : []),
       ...(pleadingChecks ? pleadingChecks.schemas() : []),
@@ -3235,9 +3245,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     // no quoting from memory. The act comes from the code ("art. 286 KK") or from the act
     // maps ("art. 23 ustawy o obszarach morskich" -> its Dz.U.).
     const citedLaw =
-      this.coreLawIndex && legalTurn
+      coreLawIndex && legalTurn
         ? citedArticlesPrompt(
-            this.coreLawIndex,
+            coreLawIndex,
             citedArticles(
               pathFacts.query,
               resolveActModulesWithChecks(this.registry, pathFacts.query).modules.flatMap((module) => (module.basis ? [module.basis] : [])),
@@ -4939,12 +4949,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     const toolDescriptions = [
       ...(nativeCorpus ? [] : [corpusTools.systemPromptAppendix()]),
       ...(coreLawTools ? [coreLawTools.systemPromptAppendix()] : []),
+      ...(countryTools && !request.conversationalOnly ? [countryTools.systemPromptAppendix()] : []),
       ...(caseFileTools ? [caseFileTools.systemPromptAppendix()] : []),
       reportTools.systemPromptAppendix(),
       ...(courtTools ? [courtTools.systemPromptAppendix()] : []),
       ...(widgetTools ? [widgetTools.systemPromptAppendix()] : []),
       ...(federationTools ? [localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
-      ...(verificationTools ? [verificationTools.systemPromptAppendix()] : [])
+      ...(verificationTools && polishSystem ? [verificationTools.systemPromptAppendix()] : [])
     ];
     const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath), ...toolDescriptions].join("\n\n");
     const toolPrompt = [
@@ -4962,9 +4973,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(citedLaw ? [citedLaw] : []),
       // Statute analysis pinned by the user, no article number in the question ("zasiedzenie"):
       // the articles the core law search ranks first, as local models get them.
-      ...(!citedLaw && !coreLawRag && this.coreLawIndex && legalTurn && mechanicalTurn(request) &&
+      ...(!citedLaw && !coreLawRag && coreLawIndex && legalTurn && mechanicalTurn(request) &&
       parseSkillSelectionEnvelope(request.query).manualSkills.includes("analizator-przepisow-v2")
-        ? [coreLawRetrievalPrompt(this.coreLawIndex, protectedQuery)].filter((block): block is string => Boolean(block))
+        ? [coreLawRetrievalPrompt(coreLawIndex, protectedQuery)].filter((block): block is string => Boolean(block))
         : []),
       ...(request.caseCourt && !request.conversationalOnly ? [caseCourtPrompt(request.caseCourt)] : []),
       ...(attachments.length > 0 ? [documentCitationSystemPrompt(attachments)] : []),
@@ -5063,9 +5074,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(fixedAnswer ? { fixedAnswer } : {}),
       instructionCompaction: { inactive: [...inactiveComponents], stages: [...stages], optIn: [...optInComponents] },
       domainSettled,
-      ...(this.coreLawIndex
+      ...(coreLawIndex
         ? {
-            coreLaw: this.coreLawIndex.distinctSummaries().map((act) => ({
+            coreLaw: coreLawIndex.distinctSummaries().map((act) => ({
               eli: act.eli,
               title: act.title,
               labels: act.labels,
@@ -5329,6 +5340,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         const verificationCalls = calls.filter(
           (call) =>
             !(coreLawTools?.handles(call.name) ?? false) &&
+            !(countryTools?.handles(call.name) ?? false) &&
             !corpusTools.handles(call.name) &&
             !reportTools.handles(call.name) &&
             !(courtTools?.handles(call.name) ?? false) &&
@@ -5345,6 +5357,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         const none = Promise.resolve([] as NormalizedToolResult[]);
         const corpusRun = corpusCalls.length > 0 ? corpusTools.runTools(corpusCalls) : none;
         const coreLawRun = coreLawTools && coreLawCalls.length > 0 ? coreLawTools.runTools(coreLawCalls) : none;
+        const countryCalls = calls.filter((call) => countryTools?.handles(call.name) ?? false);
+        const countryRun = countryTools && countryCalls.length > 0 ? countryTools.runTools(countryCalls) : none;
         const reportRun = reportCalls.length > 0 ? reportTools.runTools(reportCalls) : none;
         const courtRun = courtTools && courtCalls.length > 0 ? courtTools.runTools(courtCalls) : none;
         const caseFileRun = caseFileTools && caseFileCalls.length > 0 ? caseFileTools.runTools(caseFileCalls) : none;
@@ -5353,8 +5367,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         const widgetRun = widgetTools && widgetCalls.length > 0 ? widgetTools.runTools(widgetCalls) : none;
         const federationRun = federationTools && federationCalls.length > 0 ? federationTools.runTools(federationCalls, federationEvents) : none;
         const verificationRun = verificationCalls.length > 0 && verificationTools ? verificationTools.runTools(verificationCalls) : none;
-        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, checkResults, widgetResults, federationResults, verificationResults] =
-          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, checkRun, widgetRun, federationRun, verificationRun]);
+        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, checkResults, widgetResults, federationResults, verificationResults, countryResults] =
+          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, checkRun, widgetRun, federationRun, verificationRun, countryRun]);
+        for (const result of countryResults) {
+          caseSourceTexts.push(result.content);
+          if (!failedSourceResult(result.content)) officialCaseLawTexts.push(result.content);
+        }
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
         for (const event of courtTools?.auditEvents().slice(-courtCalls.length) ?? []) {
           // The address went to the GUGiK geocoder (a public register), the party's name never.
@@ -5451,7 +5469,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...courtResults,
             ...widgetResults,
             ...federationResults,
-            ...verificationResults
+            ...verificationResults,
+            ...countryResults
           ].map((result) => [
             result.tool_use_id,
             result
@@ -5642,6 +5661,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       for (const key of amountKeysIn(readCaseTexts.join("\n"))) ledger.addFactAmount(key);
     }
 
+    for (const event of countryTools?.auditEvents() ?? []) {
+      audit.record(event.tool === "read_country_law" ? "resource_read" : "tool_decision", `country-law:${event.target.slice(0, 160)}`, event.ok ? "OK" : "DEGRADED", { tool: event.tool });
+    }
     for (const event of coreLawTools?.auditEvents() ?? []) {
       audit.record(
         event.tool === "read_core_law_article"
@@ -6437,7 +6459,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       };
       const statutesRead = [
         ...ledger.all().filter((record) => (record.kind === "statute" || record.kind === "journal") && record.evidence).map((record) => ({ claim: record.claim, evidence: record.evidence! })),
-        ...(this.legalFederationTools?.nationalReadings?.() ?? [])
+        ...(this.legalFederationTools?.nationalReadings?.() ?? []),
+        ...(countryTools?.readings() ?? [])
       ];
       // The case law read in this turn is a source of quotes too (a ruling's text in context).
       const caseLawRead = [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts];
@@ -7630,7 +7653,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const closingText = offline && freeText && legalAnswer(withSteps) ? `${withSteps.trimEnd()}\n\n_${OFFLINE_ANSWER_NOTE}_` : withSteps;
     const disclaimerTexts =
       // The model's own closing disclaimer says the answer is legal content: the canonical text replaces it.
-      (legalAnswer(closingText) || Boolean(modelDisclaimer.disclaimer)) && freeText ? parseDisclaimer(this.readCorpus("shared/DISCLAIMER.md") ?? "") : null;
+      (legalAnswer(closingText) || Boolean(modelDisclaimer.disclaimer)) && freeText ? (polishSystem ? parseDisclaimer(this.readCorpus("shared/DISCLAIMER.md") ?? "") : countryDisclaimer(countryLaw?.source.name ?? activeCountry(), countryLaw?.source.portal)) : null;
     const disclaimed = disclaimerTexts
       ? (({ text, appended }) => ({ text: withOneClosingDisclaimer(text), appended }))(
           withDisclaimer(closingText, disclaimerTexts, { mode, pleading: pathFacts.documentGeneration })

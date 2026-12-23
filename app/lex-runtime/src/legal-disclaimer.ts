@@ -22,6 +22,17 @@ export function parseDisclaimer(markdown: string): DisclaimerTexts | null {
   return { laik, prawnik, ...(pismo ? { pismo } : {}) };
 }
 
+/** Another country's law: the closing note without the Polish professions' acts and Polish sources. */
+export function countryDisclaimer(country: string, source?: string): DisclaimerTexts {
+  const advice = "W indywidualnej sprawie zalecam konsultację z prawnikiem uprawnionym do wykonywania zawodu w tym kraju.";
+  const checked = source ? `\nWeryfikacja przepisów i orzeczeń: ${source}.` : "";
+  return {
+    laik: `---\n⚖️ **Ważna informacja:** Niniejsza analiza (prawo: ${country}) ma charakter wyłącznie informacyjny\ni edukacyjny. Nie stanowi porady prawnej ani opinii prawnej. ${advice}`,
+    prawnik: `---\n⚖️ **Zastrzeżenie:** Niniejsza analiza (prawo: ${country}) ma charakter informacyjny. Nie stanowi porady prawnej\nani opinii prawnej. ${advice}${checked}`,
+    pismo: "---\n⚠️ **Przed podpisaniem i złożeniem do sądu/organu:** ten projekt wymaga samodzielnej lektury i weryfikacji przez pełnomocnika,\nw szczególności każdej powołanej sygnatury, daty orzeczenia i tezy prawnej."
+  };
+}
+
 /** Disclaimer jest ostatnim akapitem odpowiedzi. */
 export function endsWithDisclaimer(answer: string): boolean {
   const paragraphs = answer.trim().split(/\n\s*\n/u).filter((paragraph) => !/^\s*(?:-{3,}|\*{3,})\s*$/u.test(paragraph));

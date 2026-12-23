@@ -1,0 +1,248 @@
+import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
+import type { VerificationLedger } from "../verification-ledger.js";
+import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
+
+/** The model's tools over the chosen country's database: acts, one article with what changed it, judgments on demand. */
+const SEARCH = "search_country_law";
+const READ = "read_country_law";
+const JUDGMENTS = "search_country_judgments";
+export const NATIONAL_RAG_TOOLS = [SEARCH, READ, JUDGMENTS];
+const MAX_CHARS = 24_000;
+const MAX_CHANGES = 8;
+const FETCH_MS = 60_000;
+
+const string = (description: string) => ({ type: "string", description });
+const tool = (name: string, description: string, required: string[], properties: Record<string, unknown>): NormalizedToolSchema => ({ type: "function", function: { name, description, parameters: { type: "object", additionalProperties: false, required, properties } } });
+
+const VERBS: Record<NationalChange["kind"], string> = { AMENDS: "zmienia", REPEALS: "uchyla", REPEALS_PART: "uchyla w części" };
+const said = (value: unknown): string => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
+
+/** Article numbers as the model may write them: "Article 25", "art. 25", "25, 27-29", "s. 3". */
+export function wantedUnits(value: string): Set<string> {
+  const wanted = new Set<string>();
+  for (const part of value.toLowerCase().replace(/\b(?:articles?|art|ingingo|paragraphs?|par|ust)\b\.?|§/gu, " ").split(/[,;]|\band\b|\bi\b|\boraz\b/u)) {
+    const range = /^\s*(\d+)\s*[-–]\s*(\d+)\s*$/u.exec(part);
+    if (range) for (let n = Number(range[1]); n <= Math.min(Number(range[2]), Number(range[1]) + 60); n++) wanted.add(String(n));
+    else if (part.trim()) wanted.add(part.replace(/\s+/gu, " ").trim());
+  }
+  return wanted;
+}
+export const unitNumber = (unit: string): string => unit.toLowerCase().replace(/^(?:articles?|art|ingingo)\b\.?\s*/u, "").trim();
+
+/** The provisions of an amending act that speak of this article. */
+export function provisionsOn(units: NationalUnit[], article: string): NationalUnit[] {
+  const about = new RegExp(`\\barticles?\\s+(?:\\d+\\p{L}*(?:\\s+(?:bis|ter|quater))?\\s*(?:,|and|to)\\s*)*${article.replace(/[^\p{L}\d ]/gu, "").replace(/ /gu, "\\s+")}(?!\\d|\\s*(?:bis|ter|quater)\\b)`, "iu");
+  return units.filter((unit) => about.test(unit.heading) || about.test(unit.text.slice(0, 400)));
+}
+
+export class NationalRagToolRuntime {
+  private readonly read: Array<{ claim: string; evidence: string }> = [];
+  private readonly events: Array<{ tool: string; target: string; ok: boolean }> = [];
+
+  constructor(
+    private readonly store: NationalLawStore,
+    private readonly offline = false,
+    /** The turn's record of verified references, and the packages' abbreviations of an act by its document. */
+    private readonly verified?: { ledger: VerificationLedger; abbreviations: Map<string, string[]> }
+  ) {}
+
+  /** A provision or judgment read from the official portal: verified for this answer, with its address. */
+  private record(doc: NationalDoc, unit: string, evidence: string): void {
+    if (!this.verified || !evidence.trim()) return;
+    const judgment = doc.section === "judgment" || doc.section === "report";
+    if (judgment ? !doc.caseNo : doc.section === "guidance" && doc.type !== "customs act") return;
+    this.verified.ledger.add({
+      claim: judgment ? doc.caseNo : `art. ${unit} ${doc.name}`,
+      kind: judgment ? "case" : "statute",
+      status: "VERIFIED",
+      sourceUrl: doc.url,
+      sourceTier: "R1",
+      fetchedAt: this.store.fetchedAt(doc.id) ?? new Date().toISOString(),
+      verificationMethod: "web_fetch",
+      nationalActs: judgment ? [] : [...(doc.type === "customs act" ? ["EACCMA"] : []), doc.number.split("|")[0]!, ...(this.verified.abbreviations.get(doc.ref) ?? [])].filter(Boolean),
+      ...(judgment ? { caseScope: "FULL_TEXT" as const, caseSignature: doc.caseNo } : {}),
+      evidence
+    });
+  }
+
+  handles(name: string): boolean {
+    return NATIONAL_RAG_TOOLS.includes(name) || this.own(name) !== undefined;
+  }
+  private own(name: string) {
+    return this.store.source.tools?.find((item) => item.name === name);
+  }
+
+  schemas(): NormalizedToolSchema[] {
+    const { name, languages, language } = this.store.source;
+    return [
+      tool(SEARCH, `Search the wording of the acts in force of ${name} held locally from the official gazette portal. Query in the acts' language (${language}). Returns act, number, address, article and a snippet.`, ["query"], {
+        query: string("Words of the provision, in the acts' language."),
+        act: string("Optional: search inside one act (number, title or address).")
+      }),
+      tool(READ, `Read an act or a judgment of ${name}: one article, several ("25, 27-29") or a part of the text. An article comes with the later acts that changed or repealed it. A judgment (or a repealed act) not held yet is downloaded from the portal.`, ["document"], {
+        document: string("Act number, title, case number, or the portal address from a search result."),
+        unit: string("Article or paragraph numbers, e.g. '25' or '25, 27-29'. Without it: the table of contents (act) or the text from its beginning (judgment)."),
+        from: { type: "integer", description: "Judgment or long act: continue from this position (field `next` of the previous answer)." },
+        language: { type: "string", enum: languages }
+      }),
+      tool(JUDGMENTS, `Find judgments of the courts of ${name} on the official portal (case number, party, or words in the judgments' language). Read the one you rely on with ${READ}.`, ["query"], {
+        query: string("Case number or key words.")
+      }),
+      ...(this.store.source.tools ?? []).map((item) => tool(item.name, item.description, item.required, item.properties))
+    ];
+  }
+
+  systemPromptAppendix(): string {
+    const { source } = this.store;
+    const status = this.store.status();
+    return [
+      `# BAZA PRAWA KRAJU: ${source.name.toUpperCase()} (${source.portal})`,
+      `Lokalnie: teksty ${status.actsWithText} z ${status.acts} obowiązujących aktów${status.actsWithText < status.acts ? " (reszta pobiera się w tle, a przy odczycie od razu)" : ""}; orzeczenia (${status.judgments} na liście) pobierane na żądanie.`,
+      `Brzmienie przepisu bierz z ${READ} (numeru artykułu nie znasz: ${SEARCH}), nigdy z pamięci. Orzeczenie: ${JUDGMENTS}, potem ${READ}; bez odczytu nie powołuj sygnatury ani tezy.`,
+      ...(status.guidance ? [`Praktyka organów (${status.guidanceWithText} z ${status.guidance} tekstów): pole guidance wyniku ${SEARCH}, odczyt przez ${READ}. To stanowisko organu, nie przepis.`] : []),
+      source.note
+    ].join("\n");
+  }
+
+  /** What was read, for the quote check of this turn. */
+  readings(): Array<{ claim: string; evidence: string }> {
+    return [...this.read];
+  }
+  auditEvents(): Array<{ tool: string; target: string; ok: boolean }> {
+    return [...this.events];
+  }
+
+  async runTools(calls: NormalizedToolCall[]): Promise<NormalizedToolResult[]> {
+    return Promise.all(calls.map(async (call) => {
+      const target = said(call.input.document) || said(call.input.query) || call.name;
+      try {
+        const answer = call.name === SEARCH ? await this.search(call.input) : call.name === READ ? await this.readDocument(call.input) : call.name === JUDGMENTS ? await this.judgments(call.input) : await this.own(call.name)!.run(call.input, this.store.http);
+        this.events.push({ tool: call.name, target, ok: answer.status === "OK" });
+        return { tool_use_id: call.id, content: JSON.stringify(answer) };
+      } catch (error) {
+        this.events.push({ tool: call.name, target, ok: false });
+        return { tool_use_id: call.id, content: JSON.stringify({ status: "ERROR", error: (error instanceof Error ? error.message : String(error)).slice(0, 200), instruction: "Źródło nie odpowiedziało. Napisz, czego nie sprawdzono; nie podawaj brzmienia z pamięci." }), is_error: true };
+      }
+    }));
+  }
+
+  private card(doc: NationalDoc): Record<string, unknown> {
+    const law = doc.section === "act" || doc.section === "repealed";
+    const changes = law ? this.store.changes(doc) : [];
+    const ended = doc.section === "repealed" || changes.some((item) => item.kind === "REPEALS");
+    return {
+      title: doc.name, date: doc.date, url: doc.url,
+      ...(law ? { number: doc.number.split("|")[0] || undefined, type: doc.type, state: ended ? "UCHYLONY" : "OBOWIĄZUJE (wg portalu)" } : { ...(doc.section === "guidance" ? { kind: doc.kind, publisher: doc.category } : { caseNumber: doc.caseNo, court: doc.court, kind: doc.kind }) }),
+      ...(changes.length ? { changedBy: changes.slice(0, MAX_CHANGES).map((item) => `${VERBS[item.kind]}: ${item.doc.name} (${item.doc.date}) ${item.doc.url}`) } : {})
+    };
+  }
+
+  /** Waits for a list (first use) and a text, both with a limit: a slow portal is named, not waited for without end. */
+  private async within<T>(work: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([work, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("NATIONAL_SOURCE_TIMEOUT")), FETCH_MS); })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  private async listed(): Promise<void> {
+    if (!this.store.catalogueAt() && !this.offline) await this.within(this.store.refreshCatalogue());
+  }
+  private async text(doc: NationalDoc): Promise<void> {
+    if (doc.textStatus !== "TEXT" && !this.offline) await this.within(this.store.ensureText(doc.id));
+  }
+
+  private async search(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    await this.listed();
+    const query = said(input.query), act = said(input.act);
+    const within = act ? this.store.find(act)[0] : undefined;
+    if (act && !within) return { status: "NOT_FOUND", instruction: `Nie ma aktu „${act}” na liście. Szukaj bez pola act.` };
+    if (within) await this.text(within);
+    const hits = this.store.search(query, { limit: 12, ...(within ? { doc: within.id, sections: [within.section] } : {}) });
+    const titles = within ? [] : this.store.find(query).filter((doc) => doc.section !== "repealed").slice(0, 5);
+    const guidance = within ? [] : this.store.search(query, { limit: 6, sections: ["guidance"] });
+    const status = this.store.status();
+    return {
+      status: hits.length || titles.length || guidance.length ? "OK" : "NOT_FOUND",
+      hits: hits.map((hit) => ({ act: hit.doc.name, number: hit.doc.number.split("|")[0], url: hit.doc.url, unit: hit.unit, heading: hit.heading, snippet: hit.snippet })),
+      ...(guidance.length ? { guidance: guidance.map((hit) => ({ document: hit.doc.name, kind: hit.doc.type, date: hit.doc.date, url: hit.doc.url, unit: hit.unit, heading: hit.heading, snippet: hit.snippet })) } : {}),
+      ...(titles.length ? { actsByTitle: titles.map((doc) => ({ act: doc.name, date: doc.date, url: doc.url })) } : {}),
+      textsHeld: `${status.actsWithText}/${status.acts}`,
+      ...(hits.length ? {} : { instruction: `Brak trafień w pobranych tekstach. Użyj innych słów w języku aktów (${this.store.source.language}) albo odczytaj akt po tytule; to nie dowodzi braku przepisu.` })
+    };
+  }
+
+  private async judgments(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    await this.listed();
+    const found = await this.store.searchJudgments(said(input.query), { offline: this.offline });
+    return {
+      status: found.hits.length ? "OK" : "NOT_FOUND",
+      searched: found.portal ? "portal i lista lokalna" : "tylko lista lokalna (portal nie odpowiedział)",
+      total: found.total,
+      judgments: found.hits.map(({ doc, excerpt }) => ({ ...this.card(doc), excerpt })),
+      ...(found.hits.length ? {} : { instruction: "Brak trafień nie dowodzi, że orzeczenia nie ma: poza zakresem portalu oznacz je jako OUT_OF_SCOPE." })
+    };
+  }
+
+  private async readDocument(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    await this.listed();
+    const reference = said(input.document), unit = said(input.unit);
+    // "RCOMAA 00007/2025/CA" is a case, "22/2018" an act: the kind the reference finds.
+    const acts = this.store.find(reference), cases = acts.some((doc) => doc.section === "act") && this.store.source.actNumber(reference) ? [] : this.store.find(reference, true);
+    const named = this.store.source.caseKey(reference) && cases.some((doc) => this.store.source.caseKey(doc.caseNo) === this.store.source.caseKey(reference));
+    const found = named ? cases : acts.length ? acts : cases;
+    if (!found.length) return { status: "NOT_FOUND", instruction: `Nie ma „${reference}” na liście portalu. Sprawdź numer (${SEARCH}, ${JUDGMENTS}); nie powołuj dokumentu, którego nie odczytano.` };
+    const doc = found[0]!;
+    const others = found.slice(1, 6).map((item) => ({ title: item.name, date: item.date, url: item.url }));
+    await this.text(doc);
+    const held = this.store.languagesHeld(doc.id);
+    const language = [said(input.language), this.store.source.language, ...held].find((item) => held.includes(item));
+    if (!language) return { status: "NO_TEXT", ...this.card(doc), instruction: "Dokument na portalu jest skanem bez warstwy tekstu albo nie został jeszcze pobrany. Podaj adres i oznacz przepis jako niezweryfikowany." };
+    const units = this.store.units(doc.id, language);
+    const head = { status: "OK", ...this.card(doc), language, languagesHeld: held, readAt: this.store.fetchedAt(doc.id), ...(others.length ? { otherMatches: others } : {}) };
+    const law = doc.section === "act" || doc.section === "repealed";
+    if (unit) {
+      const wanted = wantedUnits(unit);
+      // A tariff heading ("1006", "1006.30") stands for all its lines.
+      const chosen = units.filter((item) => wanted.has(unitNumber(item.unit)) || (doc.type === "tariff" && [...wanted].some((code) => /^\d{4}(?:\.\d{2})?$/u.test(code) && item.unit.startsWith(`${code}.`))));
+      if (!chosen.length) return { ...head, status: "UNIT_NOT_FOUND", units: `${units[0]?.unit} – ${units.at(-1)?.unit}`, instruction: "Nie ma takiej jednostki w tekście. Sprawdź numer w spisie (odczyt bez pola unit)." };
+      let room = MAX_CHARS;
+      const out: unknown[] = [];
+      for (const item of chosen) {
+        if (room <= 0) break;
+        const laterChanges = law ? await this.changesOf(doc, unitNumber(item.unit)) : [];
+        this.read.push({ claim: `art. ${unitNumber(item.unit)} (${doc.name.slice(0, 120)})`, evidence: item.text }, ...laterChanges.map((change) => ({ claim: `${change.unit} (${change.act.slice(0, 120)})`, evidence: change.text })));
+        this.record(doc, unitNumber(item.unit), [item.text, ...laterChanges.map((change) => change.text)].join("\n"));
+        out.push({ unit: item.unit, heading: item.heading, text: item.text.slice(0, room), ...(laterChanges.length ? { changedLater: laterChanges, warning: "Obowiązuje brzmienie z najnowszej zmiany, nie z pola text." } : {}) });
+        room -= item.text.length;
+      }
+      return { ...head, articles: out, ...(out.length < chosen.length ? { omitted: chosen.slice(out.length).map((item) => item.unit) } : {}) };
+    }
+    const from = Math.max(0, Math.trunc(Number(input.from) || 0));
+    if (law && !from && units.length > 1) return { ...head, contents: units.map((item) => `${item.unit}${item.heading ? `: ${item.heading}` : ""}`).slice(0, 400), instruction: "To spis jednostek. Brzmienie: ten sam dokument z polem unit." };
+    let room = MAX_CHARS, at = from;
+    const parts: NationalUnit[] = [];
+    for (; at < units.length && (room > 0 || !parts.length); at++) {
+      parts.push({ ...units[at]!, text: units[at]!.text.slice(0, MAX_CHARS) });
+      room -= units[at]!.text.length;
+    }
+    if (!law) this.record(doc, "", parts.map((item) => item.text).join("\n"));
+    for (const item of parts) this.read.push({ claim: `${doc.caseNo || doc.name.slice(0, 120)} ${item.unit}`, evidence: item.text });
+    return { ...head, paragraphs: parts, ...(at < units.length ? { next: at, left: units.length - at } : {}) };
+  }
+
+  private async changesOf(doc: NationalDoc, article: string): Promise<Array<{ act: string; date: string; url: string; unit: string; text: string }>> {
+    const out: Array<{ act: string; date: string; url: string; unit: string; text: string }> = [];
+    for (const { kind, doc: other } of this.store.changes(doc).slice(0, MAX_CHANGES)) {
+      await this.text(other).catch(() => undefined);
+      const language = this.store.source.language;
+      for (const unit of provisionsOn(this.store.units(other.id, language), article)) {
+        if (kind !== "AMENDS" && !/repeal/iu.test(unit.heading)) continue;
+        this.record(other, unitNumber(unit.unit), unit.text);
+        out.push({ act: other.name, date: other.date, url: other.url, unit: unit.unit, text: unit.text.slice(0, 6_000) });
+      }
+    }
+    return out;
+  }
+}

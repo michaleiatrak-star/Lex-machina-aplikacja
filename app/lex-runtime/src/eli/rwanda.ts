@@ -40,7 +40,7 @@ function gutters(words: Word[]): [number, number] {
   return [at(1 / 3), at(2 / 3)];
 }
 
-function lines(words: Word[]): string[] {
+export function rwandaLines(words: Word[]): string[] {
   const rows: Array<{ y: number; words: Word[] }> = [];
   for (const word of [...words].sort((a, b) => b.y - a.y)) {
     const row = rows.at(-1);
@@ -65,7 +65,7 @@ export function rwandaColumn(pages: Word[][], language: RwandaLanguage): string 
     if (words.length < 3) continue;
     const [first, second] = gutters(words);
     const middle = (word: Word) => (word.x + word.right) / 2;
-    out.push(...lines(words.filter((word) => (language === "rw" ? middle(word) < first : language === "en" ? middle(word) >= first && middle(word) < second : middle(word) >= second))));
+    out.push(...rwandaLines(words.filter((word) => (language === "rw" ? middle(word) < first : language === "en" ? middle(word) >= first && middle(word) < second : middle(word) >= second))));
   }
   return out.join("\n");
 }
@@ -158,7 +158,7 @@ export async function readRwanda(url: URL, request: NationalLawRequest, fetchImp
   const status = `Official Gazette (amategeko.gov.rw), ${SECTIONS[record?.document?.section ?? ""] ?? "dokument"}; kolumna ${{ en: "angielska", rw: "kinyarwanda", fr: "francuska" }[language]}; przy rozbieżności wersji rozstrzyga język, w którym akt uchwalono (przepis językowy aktu)`;
   if (record?.document?.section?.startsWith("2")) {
     const { judgmentParagraphs } = await import("./readers.js");
-    return { ...base, status: "orzeczenie (amategeko.gov.rw)", articles: judgmentParagraphs(pages.map((page) => lines(page).join("\n")).join("\n").replace(/^\[(\d+)\]/gmu, "$1.")) };
+    return { ...base, status: "orzeczenie (amategeko.gov.rw)", articles: judgmentParagraphs(pages.map((page) => rwandaLines(page).join("\n")).join("\n").replace(/^\[(\d+)\]/gmu, "$1.")) };
   }
   const articles = rwandaArticles(rwandaColumn(pages, language), language);
   return { ...base, status, articles };

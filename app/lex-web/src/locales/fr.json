@@ -1,4 +1,7 @@
 {
+  "Osobna baza prawa tego kraju:": "Base juridique propre à ce pays :",
+  "trwa pobieranie listy aktów.": "la liste des textes est en cours de téléchargement.",
+  "Pobieranie trwa w tle.": "Le téléchargement se poursuit en arrière-plan.",
  "\n\n_Oś czasu zapisana w pamięci sprawy: kolejne prace w tej sprawie (także w nowym wątku) z niej korzystają._": "\n\n_Chronologie enregistrée dans la mémoire du dossier : les travaux suivants dans ce dossier (y compris dans un nouveau fil) l'utilisent._",
  " (Ty)": " (vous)",
  " (ciąg dalszy)": " (suite)",
@@ -1440,7 +1443,7 @@
  "Pracuję": "Travail en cours",
  "Prawo francuskie (LEGI)": "Droit français (LEGI)",
  "Prawo kontynentalne": "Droit continental",
- "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich. Pakiet ze skillami dziedzinowymi ma dziś tylko Polska.": "Le droit du pays avec lequel l'application travaille. Le changement s'applique immédiatement : le skill du droit national, les skills de domaine, les connecteurs et les sources de la législation passent au pays choisi, et les autres pays sont désactivés. La base locale des actes (RAG) n'est mise à jour que pour la juridiction choisie ; en mode serveur, pour toutes. Seule la Pologne dispose aujourd'hui d'un paquet de skills de domaine.",
+ "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich.": "Le droit du pays avec lequel l'application travaille. Le changement s'applique immédiatement : le skill du droit national, les skills de domaine, les connecteurs et les sources de la législation passent au pays choisi, et les autres pays sont désactivés. La base locale des actes (RAG) n'est mise à jour que pour la juridiction choisie ; en mode serveur, pour toutes.",
  "Prawo nordyckie": "Droit nordique",
  "Priorytetowe skille ({count}): {value}. Automatyczny routing może nadal dołożyć kolejne skille i dodatkowe domeny DR.": "Skills prioritaires ({count}) : {value}. Le routage automatique peut encore ajouter d'autres skills et domaines DR.",
  "Proces analizy sądowej zatrzymał wykonanie: {code}": "Le processus d'analyse judiciaire s'est arrêté : {code}",

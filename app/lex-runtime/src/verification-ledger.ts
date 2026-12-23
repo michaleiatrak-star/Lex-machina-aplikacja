@@ -72,6 +72,8 @@ export type VerificationRecord = {
   // NSA/WSA (CBOSA) material is kept as a dated snapshot and never promoted
   // to VERIFIED/SUPPORTED.
   verificationCeiling?: "SNAPSHOT_NO_PROMOTION";
+  // A reading from a chosen country's database (national-rag): the act's number and the packages' abbreviations of it.
+  nationalActs?: string[];
   // Źródło zastępcze przy BRAKU-AKTU w RZĘDZIE 1 (kanon E-3/E-4): RZĄD 2A daje VERIFIED,
   // RZĄD 2B najwyżej 🟨 KOTWICA URZĘDOWA (officialAnchor, status UNVERIFIED).
   substituteFor?: "R1";

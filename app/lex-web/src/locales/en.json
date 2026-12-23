@@ -1,4 +1,7 @@
 {
+  "Osobna baza prawa tego kraju:": "Separate law database for this country:",
+  "trwa pobieranie listy aktów.": "the list of acts is being downloaded.",
+  "Pobieranie trwa w tle.": "The download continues in the background.",
  "Poczekaj, aż narzędzia do dokumentów zakończą pracę. Gdy aktualizacja będzie gotowa, wybierz „Uruchom ponownie i zaktualizuj”.": "Wait for the document tools to finish. When the update is ready, choose Restart and update.",
  "Nie można rozpocząć ponownego uruchomienia. Sprawdź, czy Twoje konto ma uprawnienia administratora w Lex Machina, i spróbuj ponownie.": "The restart could not be started. Check that your account has administrator permissions in Lex Machina and try again.",
  "Zaktualizowano Lex Machina do wersji {version}.": "Lex Machina was updated to version {version}.",
@@ -2177,7 +2180,7 @@
  "Pracuję": "Working",
  "Prawo francuskie (LEGI)": "French law (LEGI)",
  "Prawo kontynentalne": "Civil law",
- "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich. Pakiet ze skillami dziedzinowymi ma dziś tylko Polska.": "The law of the country the application works with. The change takes effect immediately: the national law skill, area skills, connectors and sources of legislation switch to the chosen country, and the other countries are turned off. The local database of acts (RAG) is updated only for the chosen jurisdiction; in server mode — for all. Today only Poland has a package with area skills.",
+ "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich.": "The law of the country the application works with. The change takes effect immediately: the national law skill, area skills, connectors and sources of legislation switch to the chosen country, and the other countries are turned off. The local database of acts (RAG) is updated only for the chosen jurisdiction; in server mode — for all.",
  "Prawo nordyckie": "Nordic law",
  "Priorytetowe skille ({count}): {value}. Automatyczny routing może nadal dołożyć kolejne skille i dodatkowe domeny DR.": "Priority skills ({count}): {value}. Automatic routing may still add further skills and additional DR areas.",
  "Proces analizy sądowej zatrzymał wykonanie: {code}": "The court analysis process stopped: {code}",

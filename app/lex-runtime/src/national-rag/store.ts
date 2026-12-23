@@ -1,0 +1,354 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+
+/**
+ * A country's own RAG (user 2026-12-23: "w przypadku przełączenia na Rwandę uruchom osobny RAG, gdzie będą ustawy i na
+ * żądanie ściągane orzecznictwo", "to samo ma być dla innych krajów"): one SQLite file per country, apart from the
+ * Polish copy. The list of acts and judgments is held whole; the texts of the acts in force come in the background, a
+ * judgment (or a repealed act) when it is asked for. What a country's portal gives is its NationalSource.
+ */
+/** "guidance": how an authority applies the law (rulings, tariff, customs act), from the authority's own site. */
+export type NationalSection = "act" | "repealed" | "judgment" | "report" | "guidance";
+export type NationalRow = {
+  /** The document's identifier on the portal, and the version of its file (a changed one is read again). */
+  ref: string; file: string; section: NationalSection; name: string; date: string; category: string; type: string;
+  caseNo: string; court: string; stage: string; kind: string; languages: string; keywords: string;
+  /** The act's number as other acts name it ("22/2018|2018-04-29"), the target of the links. */
+  number: string; url: string; amends?: string[];
+};
+export type NationalDoc = Omit<NationalRow, "amends"> & { id: number; textStatus: string | null };
+export type NationalUnit = { unit: string; heading: string; text: string };
+export type NationalLink = { key: string; kind: "REPEALS" | "REPEALS_PART" };
+export type NationalHit = { doc: NationalDoc; unit: string; heading: string; snippet: string };
+export type NationalChange = { kind: "AMENDS" | "REPEALS" | "REPEALS_PART"; doc: NationalDoc };
+export type NationalStatus = { country: string; name: string; portal: string; directory: string; acts: number; actsWithText: number; scans: number; failed: number; judgments: number; judgmentsWithText: number; repealed: number; guidance: number; guidanceWithText: number; catalogueAt: string | null; running: boolean };
+export type NationalRagFetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
+export type NationalHttp = { bytes(url: string, accept: string, limitMs?: number): Promise<Uint8Array>; json<T>(url: string): Promise<T> };
+
+/** A tool only this country has (its time limits, courts, central bank). */
+export type NationalTool = { name: string; description: string; required: string[]; properties: Record<string, unknown>; run(input: Record<string, unknown>, http: NationalHttp): Promise<Record<string, unknown>> };
+
+export type NationalSource = {
+  country: string; name: string; portal: string;
+  /** The language of the search and the languages an act may be held in. */
+  language: string; languages: string[];
+  typeOrder: string[]; weights: Record<string, number>; stopWords: string[];
+  /** What the model has to know about this country's texts. */
+  note: string;
+  /** Every document of the portal; a section it could not read is left out, and the list held here stays. */
+  catalogue(http: NationalHttp): Promise<NationalRow[]>;
+  tools?: NationalTool[];
+  text(doc: NationalDoc, http: NationalHttp): Promise<{ sha256: string; units: Map<string, NationalUnit[]>; links: NationalLink[] }>;
+  /** A portal address or identifier to the document's ref. */
+  reference(value: string): string | null;
+  actNumber(value: string): { full: string } | { prefix: string } | null;
+  caseKey(value: string): string | null;
+  searchJudgments?(query: string, limit: number, http: NationalHttp): Promise<{ total: number; hits: Array<{ ref: string; excerpt: string }> }>;
+};
+
+const CATALOGUE_MS = 24 * 3_600_000;
+const RETRY_MS = 24 * 3_600_000;
+
+export function defaultNationalLawDir(country: string, env: NodeJS.ProcessEnv = process.env): string {
+  const chosen = env.LEX_NATIONAL_LAW_DIR?.trim();
+  const base = env.LOCALAPPDATA?.trim();
+  return path.join(chosen ? path.resolve(chosen) : base ? path.resolve(base, "LexMachina", "national-law") : path.resolve(os.homedir(), ".lex-machina", "national-law"), country.toLowerCase());
+}
+
+type Row = Record<string, unknown>;
+export const oneLine = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "").replace(/\s+/gu, " ").trim();
+
+/** Words of a query for FTS5, quoted; the shortest and commonest left out. */
+export function ftsTerms(query: string, stopWords: readonly string[] = []): string[] {
+  const words = query.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[\p{L}\d]+/gu) ?? [];
+  return [...new Set(words.filter((word) => word.length > 1 && !stopWords.includes(word)))].slice(0, 12).map((word) => `"${word}"`);
+}
+
+/** Of a tariff's editions only the newest answers a question; an older one is read when it is named. */
+const NEWEST_TARIFF = "AND NOT (doc.type='tariff' AND doc.date < (SELECT max(newest.date) FROM doc AS newest WHERE newest.type='tariff'))";
+
+const quote = (value: string): string => `'${value.replace(/'/gu, "''")}'`;
+
+export class NationalLawStore {
+  private readonly db: DatabaseSync;
+  private readonly loading = new Map<number, Promise<void>>();
+  private listing: Promise<void> | null = null;
+  private stopped = true;
+  private timer: NodeJS.Timeout | null = null;
+
+  constructor(
+    readonly source: NationalSource,
+    readonly directory: string = defaultNationalLawDir(source.country),
+    private readonly fetcher: NationalRagFetch = globalThis.fetch.bind(globalThis) as unknown as NationalRagFetch,
+    private readonly gapMs = 1_200,
+    private readonly now: () => number = () => Date.now()
+  ) {
+    fs.mkdirSync(directory, { recursive: true });
+    this.db = new DatabaseSync(path.join(directory, "law.sqlite"));
+    this.db.exec(`
+      PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=5000;
+      CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
+      CREATE TABLE IF NOT EXISTS doc(id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT UNIQUE, file TEXT, section TEXT, name TEXT, date TEXT, category TEXT, type TEXT, caseNo TEXT, court TEXT, stage TEXT, kind TEXT, languages TEXT, keywords TEXT, number TEXT, url TEXT);
+      CREATE INDEX IF NOT EXISTS doc_number ON doc(number);
+      CREATE TABLE IF NOT EXISTS body(doc INTEGER PRIMARY KEY, file TEXT, status TEXT, fetchedAt TEXT, sha256 TEXT, error TEXT, triedAt INTEGER);
+      CREATE TABLE IF NOT EXISTS link(doc INTEGER, target TEXT, kind TEXT, PRIMARY KEY(doc, target, kind));
+      CREATE INDEX IF NOT EXISTS link_target ON link(target);
+      CREATE VIRTUAL TABLE IF NOT EXISTS title USING fts5(name, keywords, caseNo, tokenize='porter unicode61 remove_diacritics 2');
+      CREATE TABLE IF NOT EXISTS unit(id INTEGER PRIMARY KEY, doc INTEGER, lang TEXT, pos INTEGER, unit TEXT, heading TEXT, body TEXT);
+      CREATE INDEX IF NOT EXISTS unit_doc ON unit(doc, lang, pos);
+      CREATE VIRTUAL TABLE IF NOT EXISTS unit_fts USING fts5(heading, body, content='unit', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2');
+      CREATE TRIGGER IF NOT EXISTS unit_in AFTER INSERT ON unit BEGIN INSERT INTO unit_fts(rowid, heading, body) VALUES (new.id, new.heading, new.body); END;
+      CREATE TRIGGER IF NOT EXISTS unit_out AFTER DELETE ON unit BEGIN INSERT INTO unit_fts(unit_fts, rowid, heading, body) VALUES ('delete', old.id, old.heading, old.body); END;
+    `);
+  }
+
+  close(): void {
+    this.stop();
+    this.db.close();
+  }
+
+  private all<T = Row>(sql: string, ...values: Array<string | number>): T[] {
+    return this.db.prepare(sql).all(...values) as T[];
+  }
+  private one<T = Row>(sql: string, ...values: Array<string | number>): T | undefined {
+    return this.db.prepare(sql).get(...values) as T | undefined;
+  }
+  private transaction(work: () => void): void {
+    this.db.exec("BEGIN IMMEDIATE");
+    try {
+      work();
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+
+  readonly http: NationalHttp = {
+    bytes: async (url, accept, limitMs = 60_000) => {
+      const reply = await this.fetcher(url, { headers: { accept }, signal: AbortSignal.timeout(limitMs) });
+      if (!reply.ok) throw new Error(`NATIONAL_SOURCE_${reply.status}`);
+      return new Uint8Array(await reply.arrayBuffer());
+    },
+    json: async <T>(url: string) => JSON.parse(new TextDecoder().decode(await this.http.bytes(url, "application/json"))) as T
+  };
+
+  // ---- the list ----
+
+  catalogueAt(): string | null {
+    return (this.one<{ value: string }>("SELECT value FROM meta WHERE key='catalogueAt'")?.value) ?? null;
+  }
+
+  /** The list of all acts and judgments, read again once a day. */
+  refreshCatalogue(force = false): Promise<void> {
+    const at = this.catalogueAt();
+    if (!force && at && this.now() - Date.parse(at) < CATALOGUE_MS) return Promise.resolve();
+    return (this.listing ??= this.readCatalogue().finally(() => (this.listing = null)));
+  }
+
+  private async readCatalogue(): Promise<void> {
+    const rows = await this.source.catalogue(this.http);
+    this.transaction(() => {
+      const ids = new Map(this.all<{ id: number; ref: string }>("SELECT id, ref FROM doc").map((item) => [item.ref, item.id]));
+      const read = [...new Set(rows.map((item) => item.section))].map(quote).join(",") || "''";
+      this.db.exec(`DELETE FROM title WHERE rowid IN (SELECT id FROM doc WHERE section IN (${read})); DELETE FROM doc WHERE section IN (${read}); DELETE FROM link WHERE kind='AMENDS'`);
+      const put = this.db.prepare("INSERT INTO doc(id, ref, file, section, name, date, category, type, caseNo, court, stage, kind, languages, keywords, number, url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+      const title = this.db.prepare("INSERT INTO title(rowid, name, keywords, caseNo) VALUES (?,?,?,?)");
+      const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,'AMENDS')");
+      const seen = new Set<string>();
+      // A document keeps its row number from one list to the next: the texts hang on it.
+      for (const row of rows) {
+        if (seen.has(row.ref)) continue;
+        seen.add(row.ref);
+        const id = Number(put.run(ids.get(row.ref) ?? null, row.ref, row.file, row.section, row.name, row.date, row.category, row.type, row.caseNo, row.court, row.stage, row.kind, row.languages, row.keywords, row.number, row.url).lastInsertRowid);
+        title.run(id, row.name, row.keywords, row.caseNo);
+        for (const target of row.amends ?? []) link.run(id, target);
+      }
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('catalogueAt', ?)").run(new Date(this.now()).toISOString());
+    });
+  }
+
+  // ---- texts ----
+
+  /** The text of one document, fetched unless held (a file replaced on the portal is read again). */
+  ensureText(id: number): Promise<void> {
+    const doc = this.doc(id);
+    if (!doc) return Promise.reject(new Error("NATIONAL_DOCUMENT_UNKNOWN"));
+    const held = this.one<{ file: string; status: string }>("SELECT file, status FROM body WHERE doc=?", id);
+    if (held?.status === "TEXT" && held.file === doc.file) return Promise.resolve();
+    const running = this.loading.get(id) ?? this.load(doc).finally(() => this.loading.delete(id));
+    this.loading.set(id, running);
+    return running;
+  }
+
+  private async load(doc: NationalDoc): Promise<void> {
+    try {
+      const { sha256, units, links } = await this.source.text(doc, this.http);
+      this.transaction(() => {
+        this.db.prepare("DELETE FROM unit WHERE doc=?").run(doc.id);
+        const put = this.db.prepare("INSERT INTO unit(doc, lang, pos, unit, heading, body) VALUES (?,?,?,?,?,?)");
+        for (const [lang, items] of units) items.forEach((item, pos) => put.run(doc.id, lang, pos, item.unit, item.heading, item.text));
+        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,NULL,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, this.now());
+        this.db.prepare("DELETE FROM link WHERE doc=? AND kind IN ('REPEALS','REPEALS_PART')").run(doc.id);
+        const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,?)");
+        for (const { key, kind } of links) if (key !== doc.number) link.run(doc.id, key, kind);
+      });
+    } catch (error) {
+      const code = error instanceof Error ? error.message.slice(0, 160) : String(error);
+      this.db.prepare("INSERT INTO body(doc, file, status, error, triedAt) VALUES (?,?,'FAILED',?,?) ON CONFLICT(doc) DO UPDATE SET error=excluded.error, triedAt=excluded.triedAt, status=CASE WHEN body.status='TEXT' THEN 'TEXT' ELSE 'FAILED' END").run(doc.id, doc.file, code, this.now());
+      throw error;
+    }
+  }
+
+  /** The next act in force without its text: laws first, the newest first. */
+  private nextAct(): number | null {
+    const order = this.source.typeOrder.map((type, index) => `WHEN ${quote(type)} THEN ${index}`).join(" ");
+    return this.one<{ id: number }>(
+      `SELECT doc.id FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.section IN ('act','guidance') ${NEWEST_TARIFF} AND (body.doc IS NULL OR (body.status!='SCAN' AND body.file!=doc.file) OR (body.status='FAILED' AND body.triedAt < ?))
+       ORDER BY ${order ? `CASE lower(doc.type) ${order} ELSE 99 END,` : ""} doc.date DESC LIMIT 1`, this.now() - RETRY_MS)?.id ?? null;
+  }
+
+  /** Background download while this is the chosen country; a restart goes on where it stopped. */
+  start(): void {
+    if (!this.stopped) return;
+    this.stopped = false;
+    const step = async (): Promise<void> => {
+      if (this.stopped) return;
+      let wait = this.gapMs;
+      try {
+        await this.refreshCatalogue();
+        const next = this.stopped ? null : this.nextAct();
+        if (next === null) wait = 3_600_000;
+        else await this.ensureText(next);
+      } catch (error) {
+        // The document's own failure is recorded; a source that does not answer is asked again later.
+        wait = /NATIONAL_SOURCE_[45]|fetch failed|timeout|aborted|INCOMPLETE/iu.test(error instanceof Error ? error.message : "") ? 60_000 : this.gapMs;
+      }
+      if (this.stopped) return;
+      this.timer = setTimeout(() => void step(), wait);
+      this.timer.unref?.();
+    };
+    void step();
+  }
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  // ---- reading ----
+
+  doc(id: number): NationalDoc | null {
+    return (this.one<NationalDoc>("SELECT doc.*, body.status AS textStatus FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.id=?", id)) ?? null;
+  }
+
+  private byRef(ref: string): NationalDoc | null {
+    return this.one<NationalDoc>("SELECT doc.*, body.status AS textStatus FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.ref=?", ref) ?? null;
+  }
+
+  /** An act or judgment named by its portal address or identifier, number ("22/2018"), case number or title. */
+  find(reference: string, judgments = false): NationalDoc[] {
+    const value = reference.trim();
+    const ref = this.source.reference(value);
+    if (ref) {
+      const doc = this.byRef(ref);
+      return doc ? [doc] : [];
+    }
+    const sections = judgments ? "'judgment','report'" : "'act','repealed','guidance'";
+    const select = `SELECT doc.*, body.status AS textStatus FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.section IN (${sections})`;
+    if (judgments) {
+      const wanted = this.source.caseKey(value);
+      const exact = wanted ? this.all<NationalDoc>(select).filter((doc) => this.source.caseKey(doc.caseNo) === wanted || (wanted.length > 6 && this.source.caseKey(doc.name)?.includes(wanted))) : [];
+      if (exact.length) return exact;
+    } else {
+      // A title written out: "Public ruling … on Article 18 of Law n° 027/2022" is the ruling, not that law.
+      const titled = value.length > 24 ? this.all<NationalDoc>(`${select} AND instr(lower(doc.name), ?) > 0 ORDER BY doc.section, doc.date DESC LIMIT 8`, value.toLowerCase()) : [];
+      if (titled.length) return titled;
+      const number = this.source.actNumber(value);
+      const found = !number ? [] : "full" in number ? this.all<NationalDoc>(`${select} AND doc.number=? ORDER BY doc.section`, number.full)
+        : this.all<NationalDoc>(`${select} AND substr(doc.number, 1, ?)=? ORDER BY doc.section, doc.date DESC`, number.prefix.length, number.prefix);
+      if (found.length) return found;
+    }
+    const terms = ftsTerms(value, this.source.stopWords);
+    if (!terms.length) return [];
+    return this.all<NationalDoc>(`SELECT doc.*, body.status AS textStatus FROM title JOIN doc ON doc.id=title.rowid LEFT JOIN body ON body.doc=doc.id WHERE title MATCH ? AND doc.section IN (${sections}) ORDER BY doc.section, bm25(title, 4, 1, 1) LIMIT 8`, terms.join(" AND "));
+  }
+
+  units(id: number, lang: string): NationalUnit[] {
+    return this.all<NationalUnit>("SELECT unit, heading, body AS text FROM unit WHERE doc=? AND lang=? ORDER BY pos", id, lang);
+  }
+  languagesHeld(id: number): string[] {
+    return this.all<{ lang: string }>("SELECT DISTINCT lang FROM unit WHERE doc=?", id).map((row) => row.lang);
+  }
+  fetchedAt(id: number): string | null {
+    return this.one<{ fetchedAt: string | null }>("SELECT fetchedAt FROM body WHERE doc=?", id)?.fetchedAt ?? null;
+  }
+
+  /** Acts that change or repeal this one, newest first (from titles and from repealing provisions held). */
+  changes(doc: NationalDoc): Array<{ kind: "AMENDS" | "REPEALS" | "REPEALS_PART"; doc: NationalDoc }> {
+    if (!doc.number) return [];
+    return this.all<{ id: number; kind: "AMENDS" | "REPEALS" | "REPEALS_PART" }>("SELECT link.doc AS id, link.kind FROM link JOIN doc ON doc.id=link.doc WHERE link.target=? AND link.doc!=? ORDER BY doc.date DESC", doc.number, doc.id)
+      .flatMap((row) => {
+        const other = this.doc(row.id);
+        return other ? [{ kind: row.kind, doc: other }] : [];
+      });
+  }
+
+  search(query: string, options: { sections?: NationalSection[]; doc?: number; limit?: number; lang?: string } = {}): NationalHit[] {
+    const terms = ftsTerms(query, this.source.stopWords);
+    if (!terms.length) return [];
+    const sections = (options.sections ?? ["act"]).map(quote).join(",");
+    const weights = Object.entries(this.source.weights).map(([type, weight]) => `WHEN ${quote(type)} THEN ${weight}`).join(" ");
+    const limit = Math.min(options.limit ?? 10, 30);
+    const run = (match: string) => this.all<{ docId: number; unit: string; heading: string; snippet: string }>(
+      `SELECT unit.doc AS docId, unit.unit, unit.heading, snippet(unit_fts, 1, '', '', ' … ', 45) AS snippet
+       FROM unit_fts JOIN unit ON unit.id=unit_fts.rowid JOIN doc ON doc.id=unit.doc
+       WHERE unit_fts MATCH ? AND unit.lang=? AND doc.section IN (${sections}) ${options.doc ? `AND unit.doc=${Math.trunc(options.doc)}` : NEWEST_TARIFF}
+       ORDER BY bm25(unit_fts, 6, 1) ${weights ? `* CASE lower(doc.type) ${weights} ELSE 1 END` : ""} LIMIT ${limit}`,
+      match, options.lang ?? this.source.language);
+    const rows = run(terms.join(" AND "));
+    if (rows.length < Math.min(4, limit) && terms.length > 1) {
+      const known = new Set(rows.map((row) => `${row.docId}#${row.unit}`));
+      rows.push(...run(terms.join(" OR ")).filter((row) => !known.has(`${row.docId}#${row.unit}`)).slice(0, limit - rows.length));
+    }
+    return rows.flatMap(({ docId, ...row }) => {
+      const doc = this.doc(docId);
+      return doc ? [{ doc, ...row, snippet: row.snippet.replace(/\s+/gu, " ") }] : [];
+    });
+  }
+
+  /** Judgments: the portal's full-text search first, then the list held here (titles, keywords, case numbers). */
+  async searchJudgments(query: string, options: { offline?: boolean; limit?: number } = {}): Promise<{ hits: Array<{ doc: NationalDoc; excerpt: string }>; portal: boolean; total: number }> {
+    const limit = Math.min(options.limit ?? 10, 20);
+    const hits = new Map<number, { doc: NationalDoc; excerpt: string }>();
+    let portal = false, total = 0;
+    if (!options.offline && this.source.searchJudgments) {
+      try {
+        const found = await this.source.searchJudgments(query, limit, this.http);
+        portal = true;
+        total = found.total;
+        for (const { ref, excerpt } of found.hits) {
+          const doc = this.byRef(ref);
+          if (doc) hits.set(doc.id, { doc, excerpt });
+        }
+      } catch {
+        portal = false;
+      }
+    }
+    for (const doc of this.find(query, true)) if (hits.size < limit && !hits.has(doc.id)) hits.set(doc.id, { doc, excerpt: doc.keywords.slice(0, 400) });
+    for (const hit of this.search(query, { sections: ["judgment"], limit })) if (hits.size < limit && !hits.has(hit.doc.id)) hits.set(hit.doc.id, { doc: hit.doc, excerpt: hit.snippet });
+    return { hits: [...hits.values()], portal, total: Math.max(total, hits.size) };
+  }
+
+  status(): NationalStatus {
+    const count = (where: string) => Number(this.one<{ n: number }>(`SELECT count(*) AS n FROM doc LEFT JOIN body ON body.doc=doc.id WHERE ${where}`)?.n ?? 0);
+    const acts = "doc.section='act'", judgments = "doc.section='judgment'";
+    return {
+      country: this.source.country, name: this.source.name, portal: this.source.portal, directory: this.directory, acts: count(acts), actsWithText: count(`${acts} AND body.status='TEXT'`), scans: count(`${acts} AND body.status='SCAN'`), failed: count(`${acts} AND body.status='FAILED'`),
+      judgments: count(judgments), judgmentsWithText: count(`${judgments} AND body.status='TEXT'`), repealed: count("doc.section='repealed'"),
+      guidance: count("doc.section='guidance'"), guidanceWithText: count("doc.section='guidance' AND body.status='TEXT'"), catalogueAt: this.catalogueAt(), running: !this.stopped
+    };
+  }
+}

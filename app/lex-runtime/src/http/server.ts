@@ -208,6 +208,7 @@ import {
   GuideSessionStateStore
 } from "../guide-session-state.js";
 import { configureJurisdiction } from "../jurisdiction.js";
+import { followJurisdiction } from "../national-rag/index.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 4317;
@@ -855,7 +856,10 @@ export async function startLocalServer(options?: {
       mcpConnectors.onJurisdictionChange(() => {
         coreLawIndex.reloadMapsIfChanged();
         void coreLawIndex.refresh().catch(() => undefined);
+        followJurisdiction(serverMode.isEnabled());
       });
+      // The chosen country's own database of acts (national-rag), apart from the Polish copy.
+      followJurisdiction(serverMode.isEnabled());
     }
   } catch (error) {
     process.stderr.write(

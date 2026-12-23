@@ -1,0 +1,208 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { FinalizationGate } from "../src/finalization-gate.js";
+import { VerificationLedger } from "../src/verification-ledger.js";
+import { configureJurisdiction } from "../src/jurisdiction.js";
+import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawStore } from "../src/national-rag/index.js";
+import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
+import { countryAbbreviations } from "../src/national-rag/references.js";
+import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
+import { NationalRagToolRuntime, wantedUnits } from "../src/national-rag/tool-runtime.js";
+import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
+import type { ProviderStreamParams } from "../src/providers/types.js";
+import { LexSkillRegistry } from "../src/registry.js";
+import { SafeSessionExecutor } from "../src/session-executor.js";
+
+const row = (ref: string, patch: Partial<NationalRow>): NationalRow => ({ ref, file: "1", section: "act", name: "", date: "2018-09-06", category: "", type: "Ordinary Law", caseNo: "", court: "", stage: "", kind: "", languages: "en", keywords: "", number: "", url: `https://www.amategeko.gov.rw/view/doc/${ref}/1`, ...patch });
+const LABOUR = row("4554", { name: "LAW N° 66/2018 OF 30/08/2018 REGULATING LABOUR IN RWANDA", number: "66/2018|2018-08-30" });
+const AMENDING = row("4377", { name: "LAW N° 027/2023 OF 18/05/2023 AMENDING THE LAW N° 66/2018 OF 30/08/2018 REGULATING LABOUR IN RWANDA", date: "2023-05-30", number: "27/2023|2023-05-18", amends: ["66/2018|2018-08-30"] });
+const JUDGMENT = row("6735", { section: "judgment", name: "MITIMITUJE v. BANK OF KIGALI Ltd", caseNo: "RSOCAA 0010/12/CS", court: "Supreme Court", type: "" });
+const TEXTS: Record<string, NationalUnit[]> = {
+  "4554": [{ unit: "25", heading: "Article 25: Compensation notice", text: "Article 25: Compensation notice\nTermination without notice is compensated." }, { unit: "56", heading: "Article 56: Maternity leave", text: "Article 56: Maternity leave\nTwelve weeks." }],
+  "4377": [{ unit: "2", heading: "Article 2: Maternity leave", text: "Article 2: Maternity leave\nArticle 56 of Law n° 66/2018 is amended as follows: “Fourteen weeks.”" }, { unit: "3", heading: "Article 3: Entry", text: "This Law comes into force on the date of its publication." }],
+  "6735": [{ unit: "1", heading: "[1]", text: "[1] The Bank dismissed the employee." }]
+};
+
+const roots: string[] = [];
+function store(rows = [LABOUR, AMENDING, JUDGMENT], text?: NationalSource["text"]) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lex-national-"));
+  roots.push(directory);
+  const read = vi.fn(text ?? (async (doc) => ({ sha256: "x", units: new Map([["en", TEXTS[doc.ref] ?? []]]), links: [] })));
+  const source: NationalSource = { ...RWANDA_SOURCE, catalogue: async () => rows, text: read, searchJudgments: async () => ({ total: 1, hits: [{ ref: "6735", excerpt: "unfair dismissal" }] }) };
+  return { law: new NationalLawStore(source, directory, (() => Promise.reject(new Error("no network"))) as never, 1), read };
+}
+const call = async (runtime: NationalRagToolRuntime, name: string, input: Record<string, unknown>) => JSON.parse((await runtime.runTools([{ id: "1", name, input }]))[0]!.content) as Record<string, any>;
+
+afterEach(() => {
+  delete process.env.LEX_JURISDICTION_COUNTRY;
+  delete process.env.LEX_JURISDICTION_PACK;
+  delete process.env.LEX_NATIONAL_LAW_DIR;
+  configureJurisdiction(null);
+  closeNationalLaw();
+  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
+});
+
+describe("Rwanda: numbers, amendments and repeals read from the texts", () => {
+  it("levels the spellings of an act's and a case's number", () => {
+    expect(actKeys("Law n° 007/2023 of 22/01/2024")[0]?.key).toBe("7/2023|2024-01-22");
+    expect(rwandaCaseKey("RCOMAA 00007/2025/CA")).toBe(rwandaCaseKey("RCOMAA0007/25/CA"));
+  });
+  it("knows the act a title amends, not one it only mentions", () => {
+    expect(changedByTitle(AMENDING.name)).toEqual(["66/2018|2018-08-30"]);
+    expect(changedByTitle("Law n° 47/2001 of 18/12/2001 as amended to date")).toEqual([]);
+  });
+  it("tells an act's repeal from the repeal of its article", () => {
+    expect(repealedByProvision("Law n° 13/2009 of 27/05/2009 regulating labour and Article 5 of Law n° 10/2005 of 28/07/2005 are repealed.")).toEqual({ whole: ["13/2009|2009-05-27"], part: ["10/2005|2005-07-28"] });
+  });
+});
+
+describe("a country's own database", () => {
+  it("gives the article with the wording of its later change", async () => {
+    const { law } = store();
+    const runtime = new NationalRagToolRuntime(law);
+    const answer = await call(runtime, "read_country_law", { document: "66/2018", unit: "art. 56" });
+    expect(answer.status).toBe("OK");
+    expect(answer.articles[0].changedLater).toEqual([expect.objectContaining({ unit: "2", text: expect.stringContaining("Fourteen weeks") })]);
+    expect((await call(runtime, "read_country_law", { document: "66/2018", unit: "25" })).articles[0].changedLater).toBeUndefined();
+    expect(runtime.readings().map((item) => item.evidence)).toContainEqual(expect.stringContaining("Fourteen weeks"));
+    law.close();
+  });
+
+  it("searches the held texts and fetches a judgment only when it is read", async () => {
+    const { law, read } = store();
+    const runtime = new NationalRagToolRuntime(law);
+    await law.refreshCatalogue();
+    await law.ensureText(law.find("66/2018")[0]!.id);
+    expect((await call(runtime, "search_country_law", { query: "compensation without notice" })).hits[0].unit).toBe("25");
+    expect((await call(runtime, "search_country_judgments", { query: "unfair dismissal" })).judgments[0].caseNumber).toBe("RSOCAA 0010/12/CS");
+    expect(read).toHaveBeenCalledTimes(1);
+    expect((await call(runtime, "read_country_law", { document: "RSOCAA 0010/12/CS" })).paragraphs[0].text).toContain("dismissed");
+    expect(read).toHaveBeenCalledTimes(2);
+    law.close();
+  });
+
+  it("names what it could not read", async () => {
+    const { law } = store([LABOUR], async () => { throw new Error("NATIONAL_SOURCE_503"); });
+    const runtime = new NationalRagToolRuntime(law);
+    expect((await call(runtime, "read_country_law", { document: "66/2018", unit: "25" })).error).toBe("NATIONAL_SOURCE_503");
+    expect((await call(runtime, "read_country_law", { document: "999/2030" })).status).toBe("NOT_FOUND");
+    law.close();
+  });
+
+  it("a new list keeps the texts and a replaced file is read again", async () => {
+    const rows = [LABOUR];
+    const { law, read } = store(rows);
+    await law.refreshCatalogue();
+    const id = law.find("66/2018")[0]!.id;
+    await law.ensureText(id);
+    rows.splice(0, 1, AMENDING, { ...LABOUR, file: "2" });
+    await law.refreshCatalogue(true);
+    expect(law.find("66/2018")[0]!.id).toBe(id);
+    expect(law.units(id, "en")).toHaveLength(2);
+    await law.ensureText(id);
+    expect(read).toHaveBeenCalledTimes(2);
+    law.close();
+  });
+
+  it("downloads the acts in the background, not the judgments", async () => {
+    const { law } = store();
+    law.start();
+    await vi.waitFor(() => expect(law.status().actsWithText).toBe(2));
+    expect(law.status().judgmentsWithText).toBe(0);
+    law.close();
+  });
+
+  it("reads article lists and ranges", () => {
+    expect([...wantedUnits("art. 25, 27-29 and 31 bis")]).toEqual(["25", "27", "28", "29", "31 bis"]);
+  });
+});
+
+describe("a reference is verified by the reading it names", () => {
+  it.each([
+    ["art. 56 ustawy nr 66/2018", true],
+    ["Article: art. 56 PP mówi o urlopie", true],
+    ["art. 56 Law n° 66/2018 of 30/08/2018", true],
+    ["art. 2 ustawy nr 027/2023", true],
+    ["art. 56 ustawy nr 22/2018", false],
+    ["art. 56 KPC", false],
+    ["art. 57 ustawy nr 66/2018", false],
+    ["W sprawie RSOCAA 00010/2012/CS sąd uznał", true],
+    ["W sprawie RSOCAA 0011/12/CS sąd uznał", false]
+  ])("%s: %s", async (line, verified) => {
+    const { law } = store();
+    const ledger = new VerificationLedger();
+    const runtime = new NationalRagToolRuntime(law, false, { ledger, abbreviations: new Map([["4554", ["PP"]]]) });
+    await call(runtime, "read_country_law", { document: "66/2018", unit: "56" });
+    await call(runtime, "read_country_law", { document: "RSOCAA 0010/12/CS" });
+    const { findings } = new FinalizationGate().evaluate(line, ledger);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]!.record?.status === "VERIFIED").toBe(verified);
+    law.close();
+  });
+  it("knows the abbreviations of the packages", () => {
+    process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
+    expect(countryAbbreviations(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana")).get("4554")).toContain("PP");
+  });
+});
+
+describe("the jurisdiction chosen in Settings", () => {
+  it("starts the chosen country's database and stops it for Poland", () => {
+    const { law } = store([]);
+    setNationalLawStore("RW", law);
+    process.env.LEX_JURISDICTION_COUNTRY = "RW";
+    followJurisdiction();
+    expect(nationalLawStore()).toBe(law);
+    expect(law.status().running).toBe(true);
+    process.env.LEX_JURISDICTION_COUNTRY = "PL";
+    followJurisdiction();
+    expect(nationalLawStore()).toBeNull();
+    expect(law.status().running).toBe(false);
+  });
+
+  it.each([["RW", "prawo-rwandyjskie"], ["PL", "prawo-polskie-v2"], ["DE", ""]])("%s: the model gets that country's tools only", async (country, pack) => {
+    process.env.LEX_JURISDICTION_COUNTRY = country;
+    if (pack) process.env.LEX_JURISDICTION_PACK = pack;
+    else {
+      // A country of the list without a package, chosen in Settings.
+      const settings = fs.mkdtempSync(path.join(os.tmpdir(), "lex-jur-"));
+      roots.push(settings);
+      fs.writeFileSync(path.join(settings, "jurisdiction.json"), JSON.stringify({ pack: "", country }));
+      configureJurisdiction(settings);
+    }
+    setNationalLawStore("RW", store().law);
+    const registry = new LexSkillRegistry(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana"));
+    registry.scan();
+    const calls: ProviderStreamParams[] = [];
+    let read = "";
+    const providers = new ProviderRegistry();
+    providers.register({
+      id: "openai",
+      label: "country",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(received) {
+        calls.push(received);
+        if (calls.length === 1 && country === "RW") read = (await received.runTools!([{ id: "a", name: "read_country_law", input: { document: "66/2018", unit: "56" } }]))[0]!.content;
+        return { fullText: "Urlop macierzyński trwa 14 tygodni (art. 56 ustawy nr 66/2018 w brzmieniu ustawy nr 027/2023)." };
+      }
+    });
+    const result = await new SafeSessionExecutor(registry, new ProviderGateway(providers)).execute({
+      query: "Ile trwa urlop macierzyński?", provider: "openai", model: "account/openai/default", primarySkill: `${country === "RW" ? "rw" : "dr"}-04`, modelSelectsSkills: true, mode: "LAIK"
+    } as never);
+    const names = (calls[0]!.tools ?? []).map((tool) => tool.function.name);
+    const prompt = JSON.stringify(calls[0]);
+    if (country === "RW") {
+      expect(names).toEqual(expect.arrayContaining(["search_country_law", "read_country_law", "search_country_judgments"]));
+      expect(names.filter((name) => /core_law|verify_|court_for_address/u.test(name))).toEqual([]);
+      expect(prompt).toContain("BAZA PRAWA KRAJU: RWANDA");
+      expect(read).toContain("Fourteen weeks");
+      expect(result.answer).toContain("✅ [VER: https://www.amategeko.gov.rw/view/doc/4554/1");
+      expect(result.answer).not.toMatch(/NIEWERYFIKOWANE|adwokaturze/u);
+    } else {
+      expect(names.some((name) => name.endsWith("country_law"))).toBe(false);
+      expect(result.answer).toContain("NIEWERYFIKOWANE");
+      expect(prompt).not.toContain("BAZA PRAWA KRAJU");
+    }
+  }, 60_000);
+});
