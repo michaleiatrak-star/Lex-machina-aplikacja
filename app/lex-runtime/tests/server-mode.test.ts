@@ -277,6 +277,7 @@ describe("registration and password reset by e-mail", () => {
     await configureMail(current, adminToken);
     await request(current.app).get("/api/server-mode/status").expect(200, { serverMode: true, registration: true });
 
+    await request(current.app).post("/api/server-mode/register").send({ email: "nowy@siepomaga.pl", password: USER_PASSWORD }).expect(403, { error: "ACCOUNT_DOMAIN_BLOCKED" });
     const registered = await request(current.app).post("/api/server-mode/register").send({ email: "Nowy@Example.pl", displayName: "Nowy", password: USER_PASSWORD }).expect(202);
     expect(registered.body).toEqual({ status: "CHECK_EMAIL" });
     expect(current.mails).toHaveLength(1);

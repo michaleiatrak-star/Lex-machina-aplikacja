@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqua
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AuthenticatedContext } from "../auth/types.js";
+import { isBlockedAccountEmail } from "../auth/access-policy.js";
 import { GOOGLE_SCOPES, GOOGLE_TOKEN_ENDPOINT, loadGoogleOAuthConfig, type GoogleOAuthClientConfig } from "./config.js";
 import {
   buildAuthorizationUrl,
@@ -207,6 +208,10 @@ export class GoogleWorkspaceController {
       });
       if (!tokens.idToken) return fail("GOOGLE_ID_TOKEN_INVALID");
       const identity = validateIdTokenFromTokenEndpoint({ idToken: tokens.idToken, clientId: config.clientId, nonce: flow.nonce, nowMs: this.now() });
+      if (isBlockedAccountEmail(identity.email)) {
+        if (tokens.refreshToken) await revokeGoogleToken(this.fetchImpl, tokens.refreshToken);
+        return fail("ACCOUNT_DOMAIN_BLOCKED");
+      }
       if (!tokens.refreshToken) {
         await revokeGoogleToken(this.fetchImpl, tokens.accessToken);
         return fail("GOOGLE_REFRESH_TOKEN_MISSING");

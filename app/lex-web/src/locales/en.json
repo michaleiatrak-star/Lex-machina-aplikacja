@@ -4113,5 +4113,6 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "the questions are ready. On request I will also prepare: {steps}. Write what you need, or “Wystarczy”.",
  "na życzenie": "on request",
  "Przygotuj": "Prepare",
- "Przygotuj: {step}": "Prepare: {step}"
+ "Przygotuj: {step}": "Prepare: {step}",
+ "Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina.": "Accounts in this domain cannot use the Lex Machina application."
 }
