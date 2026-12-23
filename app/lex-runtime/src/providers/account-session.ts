@@ -1211,6 +1211,23 @@ async function commandLookupEnvironment():
   };
 }
 
+// Models the account's plan refused (a free ChatGPT account has only the smallest): not asked
+// again for an hour, each refusal cost seconds before every answer. A new login starts afresh.
+const CODEX_REFUSED_MS = 60 * 60_000;
+const codexRefused = new Map<string, number>();
+export function resetCodexRefusedModels(): void {
+  codexRefused.clear();
+}
+export function noteCodexRefusedModel(model: string, now = Date.now()): void {
+  codexRefused.set(model, now);
+}
+/** The models to try, in order: the preferred one, then the smaller; all of them when all were refused. */
+export function codexModelCandidates(preferred: string, now = Date.now()): string[] {
+  const all = [...new Set([preferred, "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"])];
+  const open = all.filter((model) => now - (codexRefused.get(model) ?? -Infinity) >= CODEX_REFUSED_MS);
+  return open.length ? open : all;
+}
+
 function codexAccountModel(): string {
   return process.env
     .LEX_CODEX_ACCOUNT_MODEL
@@ -2913,13 +2930,34 @@ const EMPTY_RESPONSE_RETRY_NOTE = [
 // Waits before repeating a model run refused by a short request limit.
 const RATE_LIMIT_BACKOFF_MS = [15_000, 45_000];
 
-function normalizeCliFailure(
+/**
+ * Why a codex exec --json run failed: its error events on stdout. Stderr holds only warnings
+ * ("could not create PATH aliases", "Reading prompt from stdin"); read first, they hid "model is
+ * not supported when using Codex with a ChatGPT account" and no other model was tried
+ * (free ChatGPT account, 2026-12-23). Warnings of the event stream are no reason either.
+ */
+export function codexFailureText(stdout: string): string {
+  const reasons = new Set<string>();
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith("{")) continue;
+    try {
+      const event = JSON.parse(line) as { type?: unknown; message?: unknown; error?: { message?: unknown } };
+      const reason = event.type === "error" ? event.message : event.type === "turn.failed" ? event.error?.message : undefined;
+      if (typeof reason === "string" && reason.trim()) reasons.add(reason.trim());
+    } catch {
+      // Not an event line.
+    }
+  }
+  return [...reasons].join(" ");
+}
+
+export function normalizeCliFailure(
   provider: ProviderId,
   result: RunResult
 ): Error {
   const detail =
     sanitizeAccountCliFailureDetail(
-      result.stderr || result.stdout
+      (provider === "openai" ? codexFailureText(result.stdout) : "") || result.stderr || result.stdout
     );
   const code =
     classifyAccountCliFailureDetail(
@@ -4569,6 +4607,7 @@ export class AccountSessionManager {
   async login(
     provider: ProviderId
   ): Promise<ProviderAccountSessionStatus> {
+    if (provider === "openai") resetCodexRefusedModels();
     const current =
       await this.status(
         provider
@@ -4806,7 +4845,7 @@ export class AccountSessionManager {
       );
       const outputPath = path.join(workDir, "last-message.txt");
       const preferred = args.clientModel ?? codexAccountModel();
-      const candidates = [preferred, "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-luna"].filter((value, index, all) => all.indexOf(value) === index);
+      const candidates = codexModelCandidates(preferred);
       let lastFailure: Error | null = null;
       for (let index = 0; index < candidates.length; index += 1) {
         const model = candidates[index]!;
@@ -4828,7 +4867,10 @@ export class AccountSessionManager {
           lastFailure = failure;
           // The same model once more without the reasoning setting it rejected.
           if (codexEffortRejected(failure)) { index -= 1; continue; }
-          if (failure.message.startsWith("ACCOUNT_SESSION_MODEL_UNSUPPORTED:")) continue;
+          if (failure.message.startsWith("ACCOUNT_SESSION_MODEL_UNSUPPORTED:")) {
+            noteCodexRefusedModel(model);
+            continue;
+          }
           throw failure;
         }
         if (webSearch) for (const query of codexWebSearches(result.stdout)) args.onWebUse?.({ tool: "WebSearch", query });
@@ -5074,21 +5116,7 @@ export class AccountSessionManager {
           clientModel ??
           codexAccountModel();
         const candidateModels =
-          [
-            preferredModel,
-            "gpt-6.2-sol",
-            "gpt-6.1-terra",
-            "gpt-6-luna"
-          ].filter(
-            (
-              value,
-              index,
-              all
-            ) =>
-              all.indexOf(
-                value
-              ) === index
-          );
+          codexModelCandidates(preferredModel);
 
         let result:
           RunResult | null =
@@ -5183,6 +5211,7 @@ export class AccountSessionManager {
                       "ACCOUNT_SESSION_MODEL_UNSUPPORTED:"
                     )
                 ) {
+                  noteCodexRefusedModel(candidateModel);
                   continue;
                 }
                 throw failure;
@@ -5232,6 +5261,7 @@ export class AccountSessionManager {
                       "ACCOUNT_SESSION_MODEL_UNSUPPORTED:"
                     )
                 ) {
+                  noteCodexRefusedModel(candidateModel);
                   continue;
                 }
                 throw failure;
@@ -5263,6 +5293,7 @@ export class AccountSessionManager {
                   "ACCOUNT_SESSION_MODEL_UNSUPPORTED:"
                 )
             ) {
+              noteCodexRefusedModel(candidateModel);
               continue;
             }
             throw failure;

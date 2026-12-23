@@ -34,6 +34,8 @@ import {
   markUnverifiedReferences,
   refreshVerMarkerDates,
   softenRemainingBlockers,
+  markCaseDates,
+  wrongCaseDates, withVerifiedPublisher,
   dropSameWordingPastMarkers,
   tidyMarkerLayout
 } from "./finalization-gate.js";
@@ -350,6 +352,8 @@ import { registryConsistencyText, registryFactsText } from "./privacy/registry-e
 import { peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
+import { deadlineCorrectionPrompt, deadlineFindings as miscountedDeadlines, deadlineWarning, markWrongDeadlines } from "./deadline-check.js";
+import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
 import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
@@ -1146,6 +1150,7 @@ export type SessionExecutionInternalState = {
   caseFileNumbers?: string[];
   // Signatures the case's materials name (another proceeding): marked, never blocking, also in the file.
   caseReferences?: string[];
+  caseDates?: Array<{ signature: string; date: string; kind?: string | null }>;
   factAmounts?: string[];
   auditEvents: AuditEvent[];
   documentAliasDocumentIds?: string[];
@@ -6387,8 +6392,19 @@ export class SafeSessionExecutor implements SessionExecutor {
     const checksOn = legalTurn && !pausesForUser(modelOutput, answerLetterMarkup(modelOutput) !== null);
     const caseCheckOn = checksOn && caseSourceTexts.length > 0;
     const quoteCheckOn = checksOn && /[„“]/u.test(modelOutput);
+    // Identity of what is cited, without a model (citation-identity.ts): the ruling's day, claims
+    // about case law with no ruling, an act named by a title ELI does not have.
+    for (const source of [...officialCaseLawTexts, ...leadCaseLawTexts]) for (const { signature, ...decision } of decisionDatesInSource(source)) ledger.addCaseDate(signature, decision);
+    const reviewIdentity = async (answer: string) => {
+      if (!checksOn || (request.documentAstOutput && !astLines)) return { dates: [], unsourced: [], deadlines: [], acts: { missing: [], checked: 0, unchecked: 0 } };
+      const dates = wrongCaseDates(answer, ledger);
+      const unsourced = unsourcedCaseClaims(answer, [request.query, ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts, ...citationSources.flatMap((source) => source.chunks.map((chunk) => chunk.text))]);
+      return { dates, unsourced, deadlines: miscountedDeadlines(answer, request.query), acts: await missingActs(answer) };
+    };
+    const firstIdentity = await reviewIdentity(modelOutput);
+    const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
     const statuteCheckOn = checksOn && !request.documentAstOutput && !astLines && Boolean(verificationTools);
-    if (caseCheckOn || quoteCheckOn || statuteCheckOn) {
+    if (caseCheckOn || quoteCheckOn || statuteCheckOn || identityOn) {
       const topic = judgedQuestion(protectedQuery);
       const judgeCase = async (answer: string) => {
         const documents = citedDocuments(answer, caseSourceTexts);
@@ -6450,11 +6466,11 @@ export class SafeSessionExecutor implements SessionExecutor {
               const verdict = await this.providers.stream(request.provider, {
                 model: request.model,
                 systemPrompt: STATUTE_JUDGE_SYSTEM,
-                messages: [{ role: "user", content: statuteJudgePrompt(batch) }],
+                messages: [{ role: "user", content: statuteJudgePrompt(batch, topic, answer) }],
                 accountContinuity: "none",
                                 reasoning: "none"
               });
-              return statuteProblems(parseStatuteVerdicts(verdict.fullText, batch));
+              return statuteProblems(parseStatuteVerdicts(verdict.fullText, batch, topic, answer));
             } catch {
               // no verdict: the provision keeps its ✅ for existence and wording
               return [] as SemanticVerdict[];
@@ -6465,10 +6481,10 @@ export class SafeSessionExecutor implements SessionExecutor {
       };
       // All three on one text, side by side; the statutes after the draft's automatic verification.
       const detect = async () => {
-        const [caseReview, statutes] = await Promise.all([reviewCase(modelOutput), judgeStatutes(releasedDraft.text)]);
+        const [caseReview, statutes, identity] = await Promise.all([reviewCase(modelOutput), judgeStatutes(releasedDraft.text), reviewIdentity(modelOutput)]);
         const quotes = checkQuotes(modelOutput);
-        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length;
-        return { caseReview, quotes, statutes, size };
+        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length + identity.dates.length + identity.unsourced.length + identity.deadlines.length + identity.acts.missing.length;
+        return { caseReview, quotes, statutes, identity, size };
       };
       const first = await detect();
       let final = first;
@@ -6478,10 +6494,14 @@ export class SafeSessionExecutor implements SessionExecutor {
       // 2026-11-15: such verdicts were mostly a fair paraphrase across two provisions).
       const needsRewrite =
         first.quotes.length > 0 ||
+        first.identity.dates.length > 0 ||
+        first.identity.acts.missing.length > 0 ||
+        first.identity.deadlines.length > 0 ||
+        first.identity.unsourced.some((item) => item.kind === "QUOTE_WITHOUT_SOURCE") ||
         first.caseReview.lexical.length > 0 ||
         first.caseReview.courts.length > 0 ||
         first.caseReview.semantic.some((item) => item.claim === "UNSUPPORTED" || item.topic === "NO_MATCH") ||
-        first.statutes.problems.some((item) => item.claim === "UNSUPPORTED");
+        first.statutes.problems.some((item) => item.claim === "UNSUPPORTED" || item.reverses);
       // A document AST is checked as its text lines; the model's rewrite would not be in that form.
       // Only an attribution error: the judge's reason names a party, an appellant, a lower court or a
       // dissent as the author of what the answer gives as the court's view (AUTHORITY_RULE), or the
@@ -6491,12 +6511,19 @@ export class SafeSessionExecutor implements SessionExecutor {
         roundSkill === "orzeczenia-sadowe-v2" &&
         (first.caseReview.courts.length > 0 || first.caseReview.semantic.some((item) => item.claim === "UNSUPPORTED" && ATTRIBUTION.test(item.reason)));
       if (caseLawAttribution) audit.record("gate", "CASE_LAW_ATTRIBUTION_ROUND", "OK", { detail: `courts=${first.caseReview.courts.length};semantic=${first.caseReview.semantic.length}` });
-      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution)) {
+      // The answer itself is wrong, not its grounding: a deadline on the wrong day, a "no" where the
+      // exception read makes it "yes". One round on the simple path too (live tests 2026-12-23).
+      const wrongConclusion = first.identity.deadlines.length > 0 || first.statutes.problems.some((item) => item.reverses);
+      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution || wrongConclusion)) {
         step(
           "MODEL",
           `kontrola odpowiedzi ze źródłami: ${[
             first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length ? `orzeczenia ${first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length}` : "",
             first.quotes.length ? `cytaty ${first.quotes.length}` : "",
+            first.identity.dates.length ? `daty orzeczeń ${first.identity.dates.length}` : "",
+            first.identity.unsourced.length ? `powołania bez źródła ${first.identity.unsourced.length}` : "",
+            first.identity.deadlines.length ? `terminy ${first.identity.deadlines.length}` : "",
+            first.identity.acts.missing.length ? `nieistniejące akty ${first.identity.acts.missing.length}` : "",
             first.statutes.problems.length ? `przepisy ${first.statutes.problems.length}` : ""
           ]
             .filter(Boolean)
@@ -6507,6 +6534,10 @@ export class SafeSessionExecutor implements SessionExecutor {
           ...(first.caseReview.lexical.length ? [caseContentCorrectionPrompt(first.caseReview.lexical)] : []),
           ...(first.caseReview.courts.length ? [courtCorrectionPrompt(first.caseReview.courts)] : []),
           ...(first.quotes.length ? [quoteCorrectionPrompt(first.quotes)] : []),
+          ...(first.identity.dates.length ? [caseDateCorrectionPrompt(first.identity.dates)] : []),
+          ...(first.identity.unsourced.length ? [unsourcedCorrectionPrompt(first.identity.unsourced)] : []),
+          ...(first.identity.deadlines.length ? [deadlineCorrectionPrompt(first.identity.deadlines)] : []),
+          ...(first.identity.acts.missing.length ? [missingActCorrectionPrompt(first.identity.acts.missing)] : []),
           ...(first.statutes.problems.length ? [statuteCorrectionPrompt(first.statutes.problems)] : [])
         ].join("\n\n");
         const correctionPrompt = [
@@ -6561,6 +6592,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               );
             }
             if (first.quotes.length) corrections.push(answerCorrection("QUOTE_SOURCE", first.quotes.map((item) => `${item.kind === "STATUTE" ? item.claim : "dokument sprawy"}: „${item.quote.slice(0, 120)}”`), before, modelOutput));
+            if (first.identity.deadlines.length) corrections.push(answerCorrection("DEADLINE_DATE", first.identity.deadlines.map((item) => `${item.written} → ${item.correct}`), before, modelOutput));
             if (first.statutes.problems.length) corrections.push(answerCorrection("STATUTE_CONTENT", first.statutes.problems.map((item) => `${item.signature}: ${item.claim} — ${item.reason}`), before, modelOutput));
             final = second;
           } else {
@@ -6589,6 +6621,17 @@ export class SafeSessionExecutor implements SessionExecutor {
           remaining: final.caseReview.courts.map((item) => `${item.signature}: ${item.named}≠${item.actual}`)
         });
       }
+      if (identityOn || final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length) {
+        const left = final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length;
+        audit.record("gate", "CITATION_IDENTITY", left ? "DEGRADED" : "OK", {
+          dates: first.identity.dates.map((item) => `${item.signature}: ${item.date} (${item.problem})`),
+          unsourced: first.identity.unsourced.map((item) => `${item.kind}: ${item.text.slice(0, 80)}`),
+          deadlines: first.identity.deadlines.map((item) => `${item.written}≠${item.correct}`),
+          acts: first.identity.acts.missing.map((item) => item.written.slice(0, 120)),
+          actsUnchecked: first.identity.acts.unchecked,
+          remaining: left
+        });
+      }
       if (first.quotes.length) {
         audit.record("gate", "QUOTE_SOURCE_CHECK", final.quotes.length ? "DEGRADED" : "OK", {
           findings: first.quotes.map((item) => `${item.kind}:${item.claim ?? ""}:${item.quote.slice(0, 80)}`),
@@ -6613,9 +6656,14 @@ export class SafeSessionExecutor implements SessionExecutor {
       const warnings = [
         ...(lexical.length ? [caseContentWarning(lexical)] : []),
         ...(semantic.length ? [semanticWarning(semantic.filter((item) => !lexical.some((finding) => finding.signature === item.signature)))] : []),
-        ...(final.caseReview.courts.length ? [courtWarning(final.caseReview.courts)] : [])
+        ...(final.caseReview.courts.length ? [courtWarning(final.caseReview.courts)] : []),
+        ...(final.identity.dates.length ? [caseDateWarning(final.identity.dates)] : []),
+        ...(final.identity.unsourced.length ? [unsourcedWarning(final.identity.unsourced)] : []),
+        ...(final.identity.deadlines.length ? [deadlineWarning(final.identity.deadlines)] : []),
+        ...(final.identity.acts.missing.length ? [missingActWarning(final.identity.acts.missing)] : [])
       ].filter(Boolean);
       if (warnings.length) {
+        if (final.identity.deadlines.length && !astLines) modelOutput = markWrongDeadlines(modelOutput, request.query);
         modelOutput = `${modelOutput.trimEnd()}\n\n${warnings.join("\n")}`;
         releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
       }
@@ -6781,7 +6829,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // przebiegu (oznaczenie, uzgodnienie, ujednolicenie), zamiast blokować całą odpowiedź
     // z powodu jednego powołania. Samo oznaczenie bez uzgodnienia zostawiało w wierszu ✅ obok
     // ⚠️ i bramka spójności blokowała turę (zrzuty testu 500: 8 takich tur).
-    let remarkedText = reconciledAnswer.text;
+    // A real signature with another ruling's date: ⚠️ at it instead of ✅ or 🟨.
+    let remarkedText = markCaseDates(reconciledAnswer.text, ledger);
     for (let round = 0; round < 2; round += 1) {
       const check = new FinalizationGate().evaluate(remarkedText, ledger);
       if (check.result !== "BLOCKED") break;
@@ -7545,7 +7594,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       .all()
       .filter((record) => statuteWarnings.has(record.claim))
       .map((record) => ({ claim: record.claim, warning: statuteWarnings.get(record.claim)! }));
-    const demotedText = tidyMarkerLayout(shortenRepeatedStatuteWarnings(moveStatuteWarningsOutOfLetter(demoteContradictedMarkers(
+    const demotedText = withVerifiedPublisher(tidyMarkerLayout(shortenRepeatedStatuteWarnings(moveStatuteWarningsOutOfLetter(demoteContradictedMarkers(
       processedDocumentCitations.text,
       ledger
         .all()
@@ -7554,7 +7603,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           const marker = expectedVerificationMarker(record);
           return marker ? [{ warning: statuteWarnings.get(record.claim)!, marker }] : [];
         })
-    ), contradicted, answerLetterMarkup(processedDocumentCitations.text) !== null), contradicted));
+    ), contradicted, answerLetterMarkup(processedDocumentCitations.text) !== null), contradicted)));
     // ST-FINAL under a pleading (step-register.ts): each step from the turn's evidence, the register
     // of the documents with it; a step not confirmed makes the pleading a draft, said over it too.
     // A step that writes no letter (the claims, the strategy, the matrix) has none to list (CLI test 2026-12-22).
@@ -8059,6 +8108,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           verificationRecords: verificationRecords.map((record) => ({ ...record })),
           caseFileNumbers: ledger.caseFileNumbers(),
           caseReferences: ledger.caseReferences(),
+          caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
           auditEvents: audit.events.map((event) => ({
             ...event,

@@ -10,7 +10,7 @@ import { configurePortalSearch } from "../official-portal-search.js";
 import { firmDocumentPurposes, firmKnowledgeDocumentIds, firmKnowledgeItems } from "../firm-knowledge-scope.js";
 import { startCaseLawSync, type SyncFetch } from "../case-law-sync.js";
 import { startSemanticSearch } from "../case-law-semantic.js";
-import { CaseLawDatabase, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
+import { CaseLawDatabase, rulingKind, defaultCaseLawDbDir, hasCaseLawDatabase, setSharedCaseLawDatabase, sharedCaseLawDatabase } from "../case-law-db.js";
 import { SkillAutoUpdater } from "../skill-auto-update.js";
 import { setCoreLawScope } from "../core-law-index.js";
 import { UserGroupStore } from "../user-groups.js";
@@ -123,6 +123,8 @@ import { LegalFederationToolRuntime } from "../legal-federation-tool-runtime.js"
 import { TemporalSourceFreshnessChecker, setLocalAmendmentText } from "../temporal-source-freshness.js";
 import { OfficialLegalSourceVerifier, configurePdfTextCache } from "../legal-source-verifier.js";
 import { setArticleOracle } from "../finalization-gate.js";
+import { setActExistenceFetch, setDecisionOracle } from "../citation-identity.js";
+import { caseLawRepository } from "../case-law-store.js";
 import { articleInAct } from "../core-law-verification.js";
 import { LocalPdfTextExtractor } from "../pdf-text-extractor.js";
 import { CompleteDocumentIngestor } from "../document-ingestion.js";
@@ -812,6 +814,12 @@ export async function startLocalServer(options?: {
     );
     // A bare article given an act that has no such article: the one act named in the answer that
     // holds it (finalization-gate.ts actHoldingArticle), read from this copy.
+    // The day of a ruling and the existence of an act named by its title (citation-identity.ts).
+    setDecisionOracle((signature) => [
+      ...(sharedCaseLawDatabase()?.bySignature(signature) ?? []).flatMap(({ card }) => (card.date ? [{ date: card.date.slice(0, 10), kind: rulingKind(card.kind) }] : [])),
+      ...(caseLawRepository()?.officialCopies("SN", signature) ?? []).flatMap((copy) => (copy.date ? [{ date: copy.date.slice(0, 10), kind: copy.form ?? null }] : []))
+    ]);
+    setActExistenceFetch((url) => fetch(url, { signal: AbortSignal.timeout(8_000), headers: { accept: "application/json" } }));
     setArticleOracle((act, claim) => articleInAct(coreLawIndex, act, claim));
     if (
       !/^(off|0|false)$/i.test(

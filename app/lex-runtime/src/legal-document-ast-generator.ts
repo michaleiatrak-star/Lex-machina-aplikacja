@@ -870,6 +870,7 @@ export class LegalDocumentAstGenerator {
           ),
         ...(internal.caseFileNumbers?.length ? { caseFileNumbers: [...internal.caseFileNumbers] } : {}),
         ...(internal.caseReferences?.length ? { caseReferences: [...internal.caseReferences] } : {}),
+        ...(internal.caseDates?.length ? { caseDates: [...internal.caseDates] } : {}),
         ...(internal.factAmounts?.length ? { factAmounts: [...internal.factAmounts] } : {}),
         verificationRecords:
           internal

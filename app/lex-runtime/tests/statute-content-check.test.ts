@@ -8,7 +8,7 @@ import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 import { tidyMarkerLayout } from "../src/finalization-gate.js";
-import { shortenRepeatedStatuteWarnings, statuteContentWarning, statuteItems } from "../src/statute-content-check.js";
+import { parseStatuteVerdicts, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteJudgePrompt, statuteProblems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { LegalVerificationToolRuntime } from "../src/verification-tool-runtime.js";
 
@@ -222,5 +222,40 @@ describe("odpowiedź o art. 233, 234 i 238 KK (test na żywo 2026-12-22)", () =>
     const text = tidyMarkerLayout(shortenRepeatedStatuteWarnings(`Teza ${warning}\n\n| Kryterium | art. 238 KK | ${source} ${warning}\n|---|---|\n| Kara | do 2 lat |`, [{ claim: "art. 238 KK", warning }]));
     expect(text.split("Pominięto zamiar.").length).toBe(2);
     expect(text).toContain(`| Kryterium | art. 238 KK ${source} ⚠️ [PRZEPIS ODCZYTANY, TEZA POTWIERDZONA CZĘŚCIOWO: uwaga wyżej, art. 238 KK] |\n|---|---|`);
+  });
+});
+
+describe("an exception left out that turns the answer round", () => {
+  const document = { signature: "art. 568 § 1 KC", kind: "statute" as const, claim: "Nie: termin upłynął.", text: "§ 1. Sprzedawca odpowiada przez dwa lata od wydania. § 6. Upływ terminu nie wyłącza uprawnień, jeżeli sprzedawca wadę podstępnie zataił." };
+  const verdict = (extra: object) => JSON.stringify({ verdicts: [{ signature: "art. 568 § 1 KC", claim: "PARTIAL", thesis: "Termin upłynął.", reason: "Pominięto § 6.", quote: "jeżeli sprzedawca wadę podstępnie zataił", ...extra }] });
+
+  it("is marked apart from a partial claim, and the correction names the conclusion", () => {
+    const [reversed] = statuteProblems(parseStatuteVerdicts(verdict({ fact: "wykryła zatajony licznik" }), [document], "Kupująca wykryła zatajony licznik. Czy może żądać obniżenia ceny?"));
+    expect(reversed!.reverses).toBe(true);
+    expect(statuteContentWarning(reversed!)).toContain("TEZA POMIJA WYJĄTEK, KTÓRY ODWRACA WNIOSEK");
+    expect(statuteCorrectionPrompt([reversed!])).toContain("popraw wniosek, także w pierwszym zdaniu");
+    const question = "Kupująca wykryła zatajony licznik. Czy może żądać obniżenia ceny?";
+    const agrees = parseStatuteVerdicts(verdict({ fact: "zatajony licznik", should: "TAK" }), [document], question, "**Tak**, jeżeli zatajenie było podstępne.");
+    expect(agrees.verdicts[0]!.reverses).toBeUndefined();
+    const broken = parseStatuteVerdicts(`${verdict({ fact: "zatajony licznik", should: "TAK" })}]}`, [document], question, "Nie, co do zasady.");
+    expect(broken.verdicts[0]!.reverses).toBe(true);
+    const [invented] = statuteProblems(parseStatuteVerdicts(verdict({ fact: "sprzedawca zataił wadę" }), [document], "Sprzedawca o wadzie nie wiedział. Czy może żądać?"));
+    expect(invented!.reverses).toBeUndefined();
+    const [partial] = statuteProblems(parseStatuteVerdicts(verdict({}), [document]));
+    expect(partial!.reverses).toBeUndefined();
+    expect(statuteContentWarning(partial!)).toContain("POTWIERDZONA CZĘŚCIOWO");
+  });
+
+  it("a reference to special provisions left out is no objection", () => {
+    const appeal = { signature: "art. 129 § 2 KPA", kind: "statute" as const, claim: "Termin wynosi 14 dni.", text: "§ 2. Odwołanie wnosi się w terminie czternastu dni. § 3. Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania." };
+    const judged = (claim: string, quote: string) => statuteProblems(parseStatuteVerdicts(JSON.stringify({ verdicts: [{ signature: appeal.signature, claim, reason: "x", quote }] }), [appeal]));
+    expect(judged("PARTIAL", "Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania.")).toEqual([]);
+    expect(judged("UNSUPPORTED", "Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania.")).toHaveLength(1);
+    expect(judged("PARTIAL", "Odwołanie wnosi się w terminie czternastu dni.")).toHaveLength(1);
+  });
+
+  it("the judge is given the question only when there is one", () => {
+    expect(statuteJudgePrompt([document], "Czy może żądać obniżenia ceny?")).toContain("PYTANIE UŻYTKOWNIKA");
+    expect(statuteJudgePrompt([document])).not.toContain("PYTANIE UŻYTKOWNIKA");
   });
 });

@@ -1,3 +1,4 @@
+import { DiskWatch } from "./disk-answers.js";
 import { signatureKey } from "./signature-key.js";
 // Local database of court rulings and interpretations (user, 2026-11-13: "serwer bazy wyroków z
 // CBOSA, SN, pozostałych wyroków z bazy i interpretacji … w przypadku przerwania kontynuowany od
@@ -129,6 +130,53 @@ export const SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' A
 // Signature index entries read per slice of the deduplication inspection.
 const DUPLICATE_KEY_PAGE_ROWS = 20_000;
 
+const SLOW_STATEMENT_MS = 2_000;
+
+// A connection that met a disk error stays broken after the disk is back (its file handles and
+// shared memory are gone): until now only a restart of the application helped (runtime.log 2026-12-17/23).
+let diskFault = false;
+function noteDiskFault(sql: string): void {
+  if (!diskFault) process.stderr.write(`LEX_CASE_LAW_DISK:IO_ERROR:${sql.replace(/\s+/gu, " ").trim().slice(0, 80)}\n`);
+  diskFault = true;
+}
+
+/** The disk of this installation's database, asked outside the runtime's thread (disk-answers.ts). */
+export const caseLawDisk = new DiskWatch(() => watchedFiles);
+let watchedFiles: readonly string[] = [];
+const DISK_WATCH_MS = 20_000;
+let diskWatchTimer: NodeJS.Timeout | null = null;
+/** Whether the database's own disk does not answer now: nothing may touch it on the runtime's thread. */
+const diskSilent = (directory: string): boolean => !caseLawDisk.answers && watchedFiles.some((file) => path.dirname(file) === path.resolve(directory));
+/**
+ * A statement that held the runtime's only thread for seconds is named in runtime.log (its SQL, never
+ * the values): a sign-in that waited 120 s left no trace of what it waited for (user 2026-12-23).
+ */
+function reportingSlow(db: DatabaseSync): DatabaseSync {
+  const timed = <A extends unknown[], R>(sql: string, call: (...args: A) => R) => (...args: A): R => {
+    const started = performance.now();
+    try {
+      return call(...args);
+    } catch (error) {
+      if (error instanceof Error && /disk I\/O error/iu.test(error.message)) noteDiskFault(sql);
+      throw error;
+    } finally {
+      const ms = performance.now() - started;
+      if (ms >= SLOW_STATEMENT_MS) process.stderr.write(`LEX_CASE_LAW_SLOW:${Math.round(ms)}ms:${sql.replace(/\s+/gu, " ").trim().slice(0, 160)}\n`);
+    }
+  };
+  const prepare = db.prepare.bind(db);
+  db.prepare = ((sql: string) => {
+    const statement = prepare(sql);
+    statement.run = timed(sql, statement.run.bind(statement)) as typeof statement.run;
+    statement.get = timed(sql, statement.get.bind(statement)) as typeof statement.get;
+    statement.all = timed(sql, statement.all.bind(statement)) as typeof statement.all;
+    return statement;
+  }) as typeof db.prepare;
+  const exec = db.exec.bind(db);
+  db.exec = (sql: string) => timed(sql, exec)(sql);
+  return db;
+}
+
 export class CaseLawFile {
   private readonly db: DatabaseSync;
   readonly fts: boolean;
@@ -141,7 +189,7 @@ export class CaseLawFile {
 
   constructor(readonly file: string) {
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    this.db = new DatabaseSync(file, { timeout: 5_000 });
+    this.db = reportingSlow(new DatabaseSync(file, { timeout: 5_000 }));
     this.db.exec(`
       PRAGMA journal_mode = WAL;
       CREATE TABLE IF NOT EXISTS documents (
@@ -158,6 +206,7 @@ export class CaseLawFile {
       CREATE TABLE IF NOT EXISTS provisions_done (id TEXT PRIMARY KEY) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS fts_rows (id TEXT PRIMARY KEY, fts_rowid INTEGER NOT NULL) WITHOUT ROWID;
       CREATE TABLE IF NOT EXISTS publication_votes (publication TEXT NOT NULL, id TEXT NOT NULL, act TEXT NOT NULL, PRIMARY KEY (publication, id)) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS publication_votes_id ON publication_votes (id);
       CREATE TABLE IF NOT EXISTS doc_facts (
         id TEXT PRIMARY KEY, source TEXT NOT NULL, court TEXT, origin TEXT, date_key TEXT NOT NULL, base INTEGER NOT NULL
       ) WITHOUT ROWID;
@@ -183,10 +232,50 @@ export class CaseLawFile {
       fts = false;
     }
     this.fts = fts;
+    if (fts && this.meta("facts_done") && !this.meta("fts_rows_done") && !this.db.prepare("SELECT 1 FROM documents LIMIT 1").get()) this.setMeta("fts_rows_done", "1");
   }
 
   close(): void {
     this.db.close();
+  }
+
+  /** Whether fts_rows names every full-text row (else backfillFtsRows goes on). */
+  ftsRowsReady(): boolean {
+    return !this.fts || this.meta("fts_rows_done") === "1";
+  }
+
+  /** Names the next `limit` full-text rows in fts_rows (by row number); true while some remain. */
+  backfillFtsRows(limit = 5_000): boolean {
+    if (this.ftsRowsReady()) return false;
+    const after = Number(this.meta("fts_rows_after") ?? 0);
+    // The table's own storage, read by row number: the id is its first column, the text is not read.
+    const rows = this.db.prepare("SELECT id AS n, c0 AS id FROM documents_fts_content WHERE id > ? ORDER BY id LIMIT ?").all(after, limit) as Array<{ n: number; id: string }>;
+    this.db.exec("BEGIN");
+    try {
+      // The newest row of a document wins, as on every write.
+      const name = this.db.prepare("INSERT INTO fts_rows (id, fts_rowid) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET fts_rowid = MAX(fts_rowid, excluded.fts_rowid)");
+      for (const row of rows) name.run(row.id, row.n);
+      if (rows.length === limit) this.setMeta("fts_rows_after", String(rows.at(-1)!.n));
+      else {
+        this.db.prepare("DELETE FROM case_law_meta WHERE key = 'fts_rows_after'").run();
+        this.setMeta("fts_rows_done", "1");
+      }
+      this.db.exec("COMMIT");
+    } catch (error) {
+      this.db.exec("ROLLBACK");
+      throw error;
+    }
+    return !this.ftsRowsReady();
+  }
+
+  /**
+   * Deleting by id reads the whole full-text table (gigabytes, minutes): done only while its rows are
+   * not all named yet. Once they are, a document without a named row has none.
+   */
+  private deleteFtsRow(id: string): void {
+    const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
+    if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
+    else if (!this.ftsRowsReady()) this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
   }
 
   /** Inserts or replaces a document; returns false when the same version (modification and text) is already held. */
@@ -216,9 +305,7 @@ export class CaseLawFile {
         // A new document has nothing to delete; a held one is deleted by its row number, kept in
         // fts_rows (by id only for one stored before fts_rows existed).
         if (held) {
-          const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
-          if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
-          else this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
+          this.deleteFtsRow(id);
         }
         const inserted = this.db.prepare("INSERT INTO documents_fts (id, signatures, keywords, summary, text) VALUES (?, ?, ?, ?, ?)").run(id, card.signatures.join(" "), card.keywords.join(" "), card.summary ?? "", text ?? "");
         this.db.prepare("INSERT OR REPLACE INTO fts_rows (id, fts_rowid) VALUES (?, ?)").run(id, Number(inserted.lastInsertRowid));
@@ -797,9 +884,7 @@ export class CaseLawFile {
     try {
       for (const table of ["signatures", "links", "provisions", "provisions_done", "publication_votes", "doc_facts"]) this.db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id);
       if (this.fts) {
-        const row = this.db.prepare("SELECT fts_rowid FROM fts_rows WHERE id = ?").get(id) as { fts_rowid: number } | undefined;
-        if (row) this.db.prepare("DELETE FROM documents_fts WHERE rowid = ?").run(row.fts_rowid);
-        else this.db.prepare("DELETE FROM documents_fts WHERE id = ?").run(id);
+        this.deleteFtsRow(id);
       }
       this.db.prepare("DELETE FROM fts_rows WHERE id = ?").run(id);
       this.db.prepare("DELETE FROM documents WHERE id = ?").run(id);
@@ -1079,7 +1164,7 @@ export function caseLawFiles(directory: string): string[] {
 }
 
 /** Whether a directory holds the database (any of its files). */
-export const hasCaseLawDatabase = (directory: string): boolean => caseLawFiles(directory).length > 0;
+export const hasCaseLawDatabase = (directory: string): boolean => !diskSilent(directory) && caseLawFiles(directory).length > 0;
 
 /** Rows of several files, each sorted by id, as one sequence sorted by id. */
 export function* mergedById<T extends { id: string }>(sources: Iterable<T>[]): Generator<T> {
@@ -1156,6 +1241,7 @@ export class CaseLawDatabase {
   constructor(readonly directory: string = defaultCaseLawDbDir()) {
     // A replacement of the catalogue cut short (replaceCatalog): the new one is used when the old
     // one is gone, else it is made again.
+    if (diskSilent(directory)) throw new Error("CASE_LAW_DISK_NOT_ANSWERING");
     const next = path.join(directory, `${CASE_LAW_CATALOG_FILE}.next`);
     if (fs.existsSync(next)) {
       if (fs.existsSync(path.join(directory, CASE_LAW_CATALOG_FILE))) fs.rmSync(next, { force: true });
@@ -1388,6 +1474,15 @@ export class CaseLawDatabase {
     if (!file) return false;
     file.backfillFacts(limit);
     return !this.factsReady();
+  }
+
+  ftsRowsReady(): boolean {
+    return [this.catalog, ...this.parts.values()].every((file) => file.ftsRowsReady());
+  }
+
+  backfillFtsRows(limit = 5_000): boolean {
+    [this.catalog, ...this.parts.values()].find((item) => !item.ftsRowsReady())?.backfillFtsRows(limit);
+    return !this.ftsRowsReady();
   }
 
   semanticBaseIds(): Set<string> {
@@ -1867,6 +1962,7 @@ export function otherCaseLawBuilder(directory: string = defaultCaseLawDbDir(), n
     // No owner yet, or an unreadable file: this process takes the place.
   }
   const write = () => {
+    if (diskSilent(directory)) return;
     try {
       fs.mkdirSync(directory, { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }));
@@ -1886,6 +1982,29 @@ export function otherCaseLawBuilder(directory: string = defaultCaseLawDbDir(), n
 // LEX_CASE_LAW_SYNC=1); null otherwise, so a desktop without it asks the sources as before.
 let shared: CaseLawDatabase | null | undefined;
 export function sharedCaseLawDatabase(): CaseLawDatabase | null {
+  // A silent disk: the sources are asked as on an installation without the database.
+  if (shared && !caseLawDisk.answers) return null;
+  if (shared && diskFault) {
+    const broken = shared;
+    // Closed first: a second connection of this process would take over the broken one's shared memory.
+    try {
+      shared.close();
+    } catch {
+      // Its files are gone; nothing to keep.
+    }
+    diskFault = false;
+    shared = undefined;
+    try {
+      setSharedCaseLawDatabase(new CaseLawDatabase(defaultCaseLawDbDir()));
+      process.stderr.write("LEX_CASE_LAW_DISK:DATABASE_REOPENED\n");
+    } catch (error) {
+      process.stderr.write(`LEX_CASE_LAW_DISK:REOPEN_FAILED:${error instanceof Error ? error.message : String(error)}\n`);
+      // Tried again at the next question.
+      shared = broken;
+      diskFault = true;
+      return null;
+    }
+  }
   if (shared !== undefined) return shared;
   const directory = defaultCaseLawDbDir();
   shared = process.env.VITEST || !hasCaseLawDatabase(directory) ? null : new CaseLawDatabase(directory);
@@ -1896,6 +2015,11 @@ export function sharedCaseLawDatabase(): CaseLawDatabase | null {
 export function setSharedCaseLawDatabase(database: CaseLawDatabase | null): void {
   shared = database;
   if (database) {
+    watchedFiles = caseLawFiles(path.resolve(database.directory));
+    if (!diskWatchTimer && !process.env.VITEST) {
+      diskWatchTimer = setInterval(() => void caseLawDisk.check(), DISK_WATCH_MS);
+      diskWatchTimer.unref?.();
+    }
     fillFacts(database);
     splitInBackground(database);
   }
@@ -1911,6 +2035,7 @@ export function splitInBackground(database: CaseLawDatabase, sliceMs = 250, paus
   if (splitting.has(database) || !database.splitPending()) return;
   splitting.add(database);
   const step = () => {
+    if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
     let more = false;
     let wait = pauseMs;
     try {
@@ -1932,7 +2057,7 @@ export function splitInBackground(database: CaseLawDatabase, sliceMs = 250, paus
 const filling = new WeakSet<CaseLawDatabase>();
 
 /**
- * Fills doc_facts of a database made before it (backfillFacts) in slices of at most ~250 ms, so
+ * Fills doc_facts and fts_rows of a database made before them (backfillFacts, backfillFtsRows) in slices of at most ~250 ms, so
  * requests are answered in between; once, then kept on every write.
  */
 export function fillFacts(database: CaseLawDatabase, sliceMs = 250, pauseMs = 50): void {
@@ -1940,17 +2065,18 @@ export function fillFacts(database: CaseLawDatabase, sliceMs = 250, pauseMs = 50
   // reason to end the runtime (runtime-crash.log 2026-12-17/18: an uncaught error here from a build timer).
   let ready = true;
   try {
-    ready = database.factsReady();
+    ready = database.factsReady() && database.ftsRowsReady();
   } catch (error) {
     process.stderr.write(`CASE_LAW_FACTS_DEFERRED:${error instanceof Error ? error.message : String(error)}\n`);
   }
   if (filling.has(database) || ready) return;
   filling.add(database);
   const step = () => {
+    if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
     let more = false;
     try {
       const started = Date.now();
-      do more = database.backfillFacts(2_000);
+      do more = database.backfillFacts(2_000) || database.backfillFtsRows(5_000);
       while (more && Date.now() - started < sliceMs);
     } catch {
       more = false;

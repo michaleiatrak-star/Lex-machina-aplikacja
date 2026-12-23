@@ -40,6 +40,26 @@ export function allowedEdits(name: string): number {
   return letters >= 14 ? 2 : letters >= 8 ? 1 : 0;
 }
 
+type TextWord = { start: number; end: number; value: string; folded: string; joined: boolean };
+// The words of the text read last: every known name is looked for in the same text.
+let lastText: { text: string; words: TextWord[] } | null = null;
+
+function textWords(text: string): TextWord[] {
+  if (lastText?.text === text) return lastText.words;
+  const folds = new Map<string, string>();
+  const words: TextWord[] = [];
+  for (const match of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}’'|-]*/gu)) {
+    const value = match[0];
+    let folded = folds.get(value);
+    if (folded === undefined) folds.set(value, (folded = foldName(value)));
+    const before = words.at(-1);
+    // A name does not run across a sentence or a field: only spaces and line breaks between its words.
+    words.push({ start: match.index!, end: match.index! + value.length, value, folded, joined: Boolean(before) && !/[^\s]/u.test(text.slice(before!.end, match.index!)) });
+  }
+  lastText = { text, words };
+  return words;
+}
+
 export type FuzzyMatch = { start: number; end: number; value: string; exact: boolean };
 
 /**
@@ -51,26 +71,22 @@ export function findNameApproximately(text: string, name: string): FuzzyMatch[] 
   const size = target.split(" ").length;
   if (size < 2) return [];
   const limit = allowedEdits(name);
-  const words = [...text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}’'|-]*/gu)].map((match) => ({
-    start: match.index!,
-    end: match.index! + match[0].length,
-    value: match[0]
-  }));
+  const initials = target.split(" ").map((word) => word[0]);
+  const words = textWords(text);
   const found: FuzzyMatch[] = [];
   for (let index = 0; index + size <= words.length; index += 1) {
     const window = words.slice(index, index + size);
-    // A name does not run across a sentence or a field: only spaces and line breaks between its words.
-    if (window.some((word, offset) => offset > 0 && /[^\s]/u.test(text.slice(window[offset - 1]!.end, word.start)))) continue;
+    if (window.some((word, offset) => offset > 0 && !word.joined)) continue;
     const value = text.slice(window[0]!.start, window.at(-1)!.end);
     // A common phrase in small letters is not the name.
     if (value === value.toLocaleLowerCase("pl")) continue;
-    const folded = foldName(window.map((word) => word.value).join(" "));
+    const folded = window.map((word) => word.folded).join(" ");
     if (folded === target) {
       found.push({ start: window[0]!.start, end: window.at(-1)!.end, value, exact: value.replace(/\s+/gu, " ").toLocaleLowerCase("pl") === name.replace(/\s+/gu, " ").toLocaleLowerCase("pl") });
       continue;
     }
     // The first letters of every word but one agree: "umen Park Global" yes, "Lorem Ipsum Dolor" no.
-    const initialsDiffer = window.filter((word, offset) => foldName(word.value)[0] !== target.split(" ")[offset]![0]).length;
+    const initialsDiffer = window.filter((word, offset) => word.folded[0] !== initials[offset]).length;
     if (limit === 0 || initialsDiffer > 1) continue;
     if (distance(folded, target, limit) <= limit) {
       found.push({ start: window[0]!.start, end: window.at(-1)!.end, value, exact: false });

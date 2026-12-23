@@ -8,6 +8,7 @@ import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { caseFileKey } from "./verification-ledger.js";
 import { signaturesIn } from "./court-of-signature.js";
+import { caseDateFindings, caseDateMarker, markWrongCaseDates, type CaseDateFinding } from "./citation-identity.js";
 import {
   VerificationLedger,
   type VerificationRecord
@@ -38,6 +39,8 @@ export type FinalizationFinding = {
     | "VERIFICATION_MARKER_MISMATCH"
     | "UNVERIFIED_NOT_MARKED";
   record?: VerificationRecord;
+  /** The date written with this signature is not the ruling's (citation-identity.ts). */
+  wrongDate?: CaseDateFinding;
   /** A marked proceeding of the case's own materials (see isCaseMaterialFinding). */
   caseMaterial?: boolean;
 };
@@ -1348,6 +1351,19 @@ export class FinalizationGate {
       }
     });
 
+    // A verified signature with another ruling's date (NSA I FZ 104/26, I OSK 590/26) is no verified
+    // citation: without its ⚠️ it blocks, in a file it needs the user's decision.
+    const wrongDates = wrongCaseDates(text, ledger);
+    for (const finding of wrongDates.length ? findings : []) {
+      if (finding.reference.kind !== "case") continue;
+      const wrong = wrongDates.find((item) => item.line === finding.reference.line && finding.reference.claim.includes(item.signature));
+      if (!wrong) continue;
+      finding.wrongDate = wrong;
+      if (options.markers === "removed") finding.status = "UNVERIFIED_MARKED";
+      else if (finding.status === "VERIFIED") finding.status = finding.reference.lineText.includes(`${caseDateMarker(wrong)}`) ? "UNVERIFIED_MARKED" : "VERIFICATION_MARKER_MISMATCH";
+      else if (finding.reference.lineText.includes(caseDateMarker(wrong))) finding.status = "UNVERIFIED_MARKED";
+    }
+
     const blocked = findings.some((finding) =>
       [
         "MISSING_LEDGER_RECORD",
@@ -1594,6 +1610,8 @@ export function addMissingVerificationMarkers(
   const mismatched = new Set<number>();
   for (const finding of report.findings) {
     if (finding.status !== "MISSING_VERIFICATION_MARKER" && finding.status !== "VERIFICATION_MARKER_MISMATCH") continue;
+    // The ruling is verified, not this date of it: no ✅ here.
+    if (finding.wrongDate) continue;
     const marker = finding.record ? expectedVerificationMarker(finding.record) : null;
     if (!marker) continue;
     byLine.set(finding.reference.line, (byLine.get(finding.reference.line) ?? new Set()).add(marker));
@@ -1707,6 +1725,25 @@ export function softenRemainingBlockers(
   }
   return { text: tidyEvidenceMarkers(insertMarkersAfterClaims(lines.join("\n"), byLine, true)), marked: [...marked] };
 }
+
+/** Rulings cited with a date their source does not give; the proceeding's own case is not case law. */
+const PUBLISHER_BEFORE_MARK =
+  /\(Dz\.\s?U\.\s?(?:z\s+)?(\d{4})(?:\s?r\.)?,?\s+poz\.\s?(\d+)[^()\n]{0,30}\)(\s*(?:✅\s*)?\[(?:VER|ŹRÓDŁO BRZMIENIA): https:\/\/api\.sejm\.gov\.pl\/eli\/acts\/DU\/(\d{4})\/(\d+)\/)/gu;
+/**
+ * The journal number written before a verification mark is the one the mark's link reads: a model
+ * wrote "art. 556 KC (Dz.U. 2022 poz. 1360) ✅ [… DU/2026/795 …]" from memory (Gemini, 2026-12-23).
+ */
+export function withVerifiedPublisher(text: string): string {
+  return text.replace(PUBLISHER_BEFORE_MARK, (whole, year: string, position: string, mark: string, actYear: string, actPosition: string) =>
+    year === actYear && Number(position) === Number(actPosition) ? whole : `(Dz.U. ${actYear} poz. ${actPosition})${mark}`);
+}
+
+export function wrongCaseDates(text: string, ledger: VerificationLedger): CaseDateFinding[] {
+  const own = new Set([...ledger.caseFileNumbers(), ...headerCaseFileNumbers(text)]);
+  return caseDateFindings(text, (signature) => ledger.knownDecisions(signature)).filter((item) => !own.has(caseFileKey(item.signature)));
+}
+
+export const markCaseDates = (text: string, ledger: VerificationLedger): string => markWrongCaseDates(text, wrongCaseDates(text, ledger));
 
 /**
  * One "brak potwierdzenia w tekście orzeczenia" per line, standing at the quote it concerns

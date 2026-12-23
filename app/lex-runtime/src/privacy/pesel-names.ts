@@ -40,7 +40,18 @@ class SortedTsv {
     return this.load().length > 0;
   }
 
+  private readonly found = new Map<string, Counts | null>();
+
   counts(name: string): Counts | null {
+    const known = this.found.get(name);
+    if (known !== undefined) return known;
+    const counts = this.search(name);
+    if (this.found.size >= 50_000) this.found.clear();
+    this.found.set(name, counts);
+    return counts;
+  }
+
+  private search(name: string): Counts | null {
     const lines = this.load();
     const target = Buffer.from(name.toLocaleLowerCase("pl").split(/\s+/u).join(" "), "utf8");
     let lo = 0;

@@ -1,3 +1,4 @@
+import { withoutQualityGateLines } from "./developer-mode.js";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -184,5 +185,16 @@ describe("the cleaned answer kept between drawings", () => {
     message.content = "Inna odpowiedź.";
     expect(visibleContent(message, false)).toBe("Inna odpowiedź.");
     expect(visibleContent(message, true)).toBe(message.content);
+  });
+});
+
+describe("gates written inside a paragraph", () => {
+  it("are left out; the text before them and the application's warning after them stay", () => {
+    const shown = withoutQualityGateLines("Warto zachować ogłoszenie. **CN-GATE:** czasowy — TAK. **WYJ-GATE:** S1 — brak. **REM-GATE:** REM-0 — zweryfikowane. ⚠️ [PRZEPIS ODCZYTANY, TEZA POTWIERDZONA CZĘŚCIOWO: § 3]");
+    expect(shown).toContain("Warto zachować ogłoszenie.");
+    expect(shown).toContain("⚠️ [PRZEPIS ODCZYTANY");
+    expect(shown).not.toMatch(/(?:CN|WYJ)-GATE|REM-0|czasowy/u);
+    const plain = "Zwykła odpowiedź.\n\n- **Termin:** 2 tygodnie";
+    expect(withoutQualityGateLines(plain)).toBe(plain);
   });
 });

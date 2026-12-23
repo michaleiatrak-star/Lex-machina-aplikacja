@@ -169,22 +169,58 @@ export function originContext(text: string, surface: string): string | undefined
   return windows.length ? windows.join(" | ") : undefined;
 }
 
-export function roleGender(text: string, surface: string): "f" | "m1" | undefined {
-  const escaped = surface.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const found = new Set<"f" | "m1">();
-  for (const match of text.matchAll(new RegExp(`(\\p{L}+)\\s+${escaped}(?![\\p{L}])`, "gu"))) {
-    const role = match[1]!.toLocaleLowerCase("pl");
-    if (FEMININE_ROLE.has(role)) found.add("f");
-    else if (MASCULINE_ROLE.has(role)) found.add("m1");
+/** The word straight before `at` (letters, then white space), not reaching before `from`. */
+function wordBefore(text: string, at: number, from: number): { word: string; start: number; gap: number } {
+  let gap = at;
+  while (gap > from && /\s/u.test(text[gap - 1]!)) gap -= 1;
+  let start = gap;
+  if (gap < at) {
+    while (start > from) {
+      const step = start - from >= 2 && /[\uDC00-\uDFFF]/.test(text[start - 1]!) && /[\uD800-\uDBFF]/.test(text[start - 2]!) ? 2 : 1;
+      if (!/^\p{L}$/u.test(text.slice(start - step, start))) break;
+      start -= step;
+    }
   }
-  // The verb after the name agrees with it in the past tense: "X wniosła" (a woman), "X wniósł" (a man).
-  // Plural verbs say nothing of one name ("Jan Kowalski i Anna Nowak wnieśli").
-  // Only where the name is the subject: at the start of a sentence or after such a role
-  // ("Pełnomocnik Walentyny Czoskiej złożył" agrees with the attorney, not with her).
-  for (const match of text.matchAll(new RegExp(`(?:^|[.!?;:\\n]\\s*|(\\p{L}+)\\s+)${escaped}\\s+(?:się\\s+|nie\\s+)?(\\p{Ll}{3,})(?![\\p{L}])`, "gu"))) {
-    const before = match[1]?.toLocaleLowerCase("pl");
-    if (before && !FEMININE_ROLE.has(before) && !MASCULINE_ROLE.has(before)) continue;
-    const verb = match[2]!;
+  return { word: text.slice(start, gap), start, gap };
+}
+
+const VERB_AFTER = /\s+(?:się\s+|nie\s+)?(\p{Ll}{3,})(?![\p{L}])/uy;
+const LETTER_AT = /\p{L}/uy;
+
+export function roleGender(text: string, surface: string): "f" | "m1" | undefined {
+  const found = new Set<"f" | "m1">();
+  if (!surface) return undefined;
+  // Looked up by the name itself, not by a pattern tried at every letter of the text: a long
+  // document was read twice per person, seconds in which nothing else was answered.
+  let roleFrom = 0;
+  let verbFrom = 0;
+  for (let at = text.indexOf(surface); at >= 0; at = text.indexOf(surface, at + 1)) {
+    const end = at + surface.length;
+    if (at >= roleFrom) {
+      const before = wordBefore(text, at, roleFrom);
+      LETTER_AT.lastIndex = end;
+      if (before.word && !LETTER_AT.test(text)) {
+        const role = before.word.toLocaleLowerCase("pl");
+        if (FEMININE_ROLE.has(role)) found.add("f");
+        else if (MASCULINE_ROLE.has(role)) found.add("m1");
+        roleFrom = end;
+      }
+    }
+    // The verb after the name agrees with it in the past tense: "X wniosła" (a woman), "X wniósł" (a man).
+    // Plural verbs say nothing of one name ("Jan Kowalski i Anna Nowak wnieśli").
+    // Only where the name is the subject: at the start of a sentence or after such a role
+    // ("Pełnomocnik Walentyny Czoskiej złożył" agrees with the attorney, not with her).
+    if (at < verbFrom) continue;
+    VERB_AFTER.lastIndex = end;
+    const after = VERB_AFTER.exec(text);
+    if (!after) continue;
+    const before = wordBefore(text, at, verbFrom);
+    const opens = at === 0 || (before.gap > verbFrom && /[.!?;:\n]/.test(text[before.gap - 1]!)) || text.slice(before.gap, at).includes("\n");
+    if (!before.word && !opens) continue;
+    verbFrom = VERB_AFTER.lastIndex;
+    const role = before.word.toLocaleLowerCase("pl");
+    if (role && !FEMININE_ROLE.has(role) && !MASCULINE_ROLE.has(role)) continue;
+    const verb = after[1]!;
     if (/(?:ła|łam|łaby)$/u.test(verb)) found.add("f");
     else if (/[^aeiouyąęó]ł$|(?:ał|ył|ił|ął|ół|ął|eł|ółby|ałby)$/u.test(verb)) found.add("m1");
   }
@@ -363,6 +399,8 @@ function nonOverlapping(spans: PiiSpan[]): PiiSpan[] {
     (b.end - b.start) - (a.end - a.start)
   );
   const accepted: PiiSpan[] = [];
+  // Sorted by start: a span overlaps an accepted one exactly when it starts before the furthest accepted end.
+  let reached = 0;
 
   for (const candidate of sorted) {
     if (
@@ -371,12 +409,13 @@ function nonOverlapping(spans: PiiSpan[]): PiiSpan[] {
     ) {
       continue;
     }
-    if (!accepted.some((current) => overlaps(candidate, current))) {
+    if (candidate.start >= reached) {
       accepted.push(candidate);
+      reached = candidate.end;
     }
   }
 
-  return accepted.sort((a, b) => a.start - b.start);
+  return accepted;
 }
 
 function normalizeDirectives(
@@ -421,6 +460,17 @@ function normalizeDirectives(
 // nominative alone does not tell which one a person uses. A later mention written in
 // the other one ("Wojciecha Stępnia") is the document's evidence: its forms replace the
 // generated ones in the dependent cases; the nominative stays as written.
+const formsSeen = new WeakMap<PersonEntity["forms"], Set<string>>();
+/** The case forms of a person in lower case (forms are replaced whole, never edited in place). */
+function lowerForms(entity: PersonEntity): Set<string> {
+  let forms = formsSeen.get(entity.forms);
+  if (!forms) {
+    forms = new Set(Object.values(entity.forms).map((form) => form.text.toLocaleLowerCase("pl")));
+    formsSeen.set(entity.forms, forms);
+  }
+  return forms;
+}
+
 function documentVariant(current: PersonEntity, incoming: PersonEntity, surface: string): PersonEntity | null {
   if (current.type === "organization" || incoming.type === "organization" || isShouting(surface)) return null;
   const same = (a: string, b: string) => a.toLocaleLowerCase("pl") === b.toLocaleLowerCase("pl");
@@ -679,17 +729,18 @@ export class PseudonymizationVault {
     value: string
   ): string | undefined {
     const lower = (text: string) => text.toLocaleLowerCase("pl");
-    const forms = new Set(Object.values(entity.forms).map((form) => lower(form.text)));
+    const written = lower(value);
+    const forms = lowerForms(entity);
     if (entity.type === "organization") return undefined;
     for (const [token, other] of this.tokenEntities) {
       if (this.tokenMetadata.get(token)?.kind !== kind) continue;
       // A firm, or one person against a family: never the same entity.
       if (other.type === "organization" || (other.number ?? "sg") !== (entity.number ?? "sg")) continue;
-      const otherForms = new Set(Object.values(other.forms).map((form) => lower(form.text)));
+      const otherForms = lowerForms(other);
       // The mention is one of the forms of a known entity, or a known mention
       // is one of this entity's forms - whatever gender either analysis chose
       // for an ambiguous form ("Martynie Jurdze").
-      if (otherForms.has(lower(value))) return token;
+      if (otherForms.has(written)) return token;
       const surfaces = this.tokenSurfaces.get(token);
       if (surfaces && [...surfaces].some((surface) => forms.has(lower(surface)))) return token;
       // "Jan Nowak" and "Jana Nowak" share only "Janie Nowaku": two given names, two persons.
@@ -1090,6 +1141,10 @@ function roleHeading(line: string): boolean {
   return Boolean(first && (words.personOnlyTriggers.has(first) || words.institutions.has(first)));
 }
 
+// A long document is read in steps: between them the chat and the other requests are answered.
+// Never between reading the vault's persons and giving the tokens.
+const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 export class LocalPolishPseudonymizer {
   constructor(
     private readonly vault: PseudonymizationVault,
@@ -1164,6 +1219,7 @@ export class LocalPolishPseudonymizer {
     }
     autoSpans.push(...firms);
 
+    await nextTurn();
     // Register data of firms named by NIP/KRS: their names, addresses and people are
     // protected even where no legal form or prefix marks them ("umowę z Transkomem").
     const registryFirms = new Map<string, string | undefined>();
@@ -1245,6 +1301,7 @@ export class LocalPolishPseudonymizer {
       }
     }
 
+    await nextTurn();
     // A person found once is protected everywhere: mentions the recognizer
     // missed (another page, another case form) are matched by known forms.
     const propagatedEntities =
@@ -1255,6 +1312,7 @@ export class LocalPolishPseudonymizer {
       return shouted === form.text ? [form] : [form, { ...form, text: shouted }];
     });
     for (const form of knownForms) {
+      if (!text.includes(form.text)) continue;
       const escaped = form.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       // A town alone (no street, no number) masked where it was someone's address is not
       // carried into a court's, office's or police unit's name ("Sąd Rejonowy Katowice-Zachód
@@ -1468,15 +1526,20 @@ export class LocalPolishPseudonymizer {
 
     // A name recognized in the text also protects its all-caps spelling in the same text
     // ("NICOLE BARAN" in a heading above "Nicole Baran"): NER misses names in capitals.
+    const shoutedNames = new Set<string>();
     for (const found of [...autoSpans]) {
       if (found.kind !== "PERSON" || !/\s/u.test(found.value) || isShouting(found.value)) continue;
       const shouted = found.value.toLocaleUpperCase("pl");
+      if (shoutedNames.has(shouted)) continue;
+      shoutedNames.add(shouted);
+      if (!text.includes(shouted)) continue;
       const escaped = shouted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "gu"))) {
         autoSpans.push({ start: match.index!, end: match.index! + match[0].length, kind: "PERSON", value: match[0], confidence: 1, source: "AUTO" });
       }
     }
 
+    await nextTurn();
     const communities = housingCommunityNames(text);
     const autoAllowed = autoSpans.filter(
       (span) =>
@@ -1507,7 +1570,6 @@ export class LocalPolishPseudonymizer {
       if (value.length < 2) continue;
       findings[index] = { ...finding, value, start: finding.start + head.length, end: finding.end - tail.length };
     }
-    let output = text;
     const publicFindings: PseudonymizationFinding[] = [];
 
     // Canonical identity and paradigm of every person mention. Without the
@@ -1596,8 +1658,13 @@ export class LocalPolishPseudonymizer {
         ])
       ];
       const singleWordPerson = (item: PiiSpan) => item.kind === "PERSON" && !/\s/u.test(item.value.trim());
-      const blocked = (start: number, end: number) =>
-        [...keep, ...labelDirectives, ...findings.filter((item) => !singleWordPerson(item))].some((item) => overlaps({ start, end }, item));
+      // Marked once per character: asked for every mention of every surname in the text.
+      const occupied = new Uint8Array(text.length + 1);
+      for (const item of [...keep, ...labelDirectives, ...findings.filter((item) => !singleWordPerson(item))]) occupied.fill(1, item.start, item.end);
+      const blocked = (start: number, end: number) => {
+        for (let at = start; at < end; at += 1) if (occupied[at]) return true;
+        return false;
+      };
       for (const mention of surnameMentions(text, known, blocked)) {
         const same = findings.find((item) => item.kind === "PERSON" && item.start === mention.start && item.end === mention.end);
         // A longer mention ("Nowak Piotr") takes the place of a lone surname found inside it,
@@ -1622,6 +1689,7 @@ export class LocalPolishPseudonymizer {
       }
     }
 
+    await nextTurn();
     // Per mention: a firm named after a person, a family the recognizer
     // missed ("małżonkowie Kowalscy") and given names that share the next
     // person's surname ("Piotrowi i Marii Nowakom"). New mentions are added
@@ -1711,6 +1779,7 @@ export class LocalPolishPseudonymizer {
       findings.sort((a, b) => a.start - b.start);
     }
 
+    await nextTurn();
     // A firm's name whole or not at all (firm-names.ts wholeFirmName): a mention inside a trade
     // chain grows to the chain, or, of common words only, is not masked.
     for (let index = findings.length - 1; index >= 0; index -= 1) {
@@ -1743,11 +1812,20 @@ export class LocalPolishPseudonymizer {
           ...[...entities].filter(([key, entity]) => key.startsWith("PERSON\u0000") && entity.type !== "organization").map(([, entity]) => entity)
         ])
       ];
+      // The persons compared stay the same through the loop: one answer per spelling and reading.
+      const answers = new Map<PersonEntity | undefined, Map<string, ReturnType<typeof samePerson>>>();
+      const personOf = (value: string, own: PersonEntity | undefined) => {
+        let byValue = answers.get(own);
+        if (!byValue) answers.set(own, (byValue = new Map()));
+        let same = byValue.get(value);
+        if (same === undefined) byValue.set(value, (same = samePerson(value, own, known)));
+        return same;
+      };
       for (const finding of findings) {
         if (finding.kind !== "PERSON" || finding.source === "USER") continue;
         const own = byFinding.get(finding) ?? entities.get(`PERSON\u0000${finding.value}`);
         if (own?.type === "organization") continue;
-        const same = samePerson(finding.value, own, known);
+        const same = personOf(finding.value, own);
         if (!same) continue;
         // The mention's own reading joins the person's token; the clearer one becomes its paradigm.
         byFinding.set(finding, own && this.vault.mergePerson(same.entity, own) ? own : same.entity);
@@ -1779,6 +1857,9 @@ export class LocalPolishPseudonymizer {
         byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
       );
     }
+    // Joined once at the end, not the whole text copied for every finding.
+    const pieces: string[] = [];
+    let written = text.length;
     for (
       let index = findings.length - 1;
       index >= 0;
@@ -1790,10 +1871,8 @@ export class LocalPolishPseudonymizer {
         byFinding.has(finding) ? finding.value : vaultValue(finding),
         byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
       );
-      output =
-        output.slice(0, finding.start) +
-        token +
-        output.slice(finding.end);
+      pieces.push(text.slice(finding.end, written), token);
+      written = finding.start;
       const entity = byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`);
       publicFindings.push({
         token,
@@ -1815,6 +1894,9 @@ export class LocalPolishPseudonymizer {
             : {})
       });
     }
+
+    pieces.push(text.slice(0, written));
+    const output = pieces.reverse().join("");
 
     publicFindings.reverse();
     const counts: Partial<Record<PiiKind, number>> = {};

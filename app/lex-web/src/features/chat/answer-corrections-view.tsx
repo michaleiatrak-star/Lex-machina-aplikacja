@@ -8,6 +8,7 @@ const ROUND: Record<AnswerCorrection["round"], string> = {
   MANDATORY_PATH: t("ścieżka obowiązkowa i nadzór treści"),
   ACT_NAME: t("nazwa aktu przy powołaniu przepisu"),
   QUOTE_SOURCE: t("cytat zgodny ze źródłem (przepis, dokument)"),
+  DEADLINE_DATE: t("data końca terminu policzona przez aplikację"),
   STATUTE_CONTENT: t("teza zgodna z brzmieniem powołanego przepisu"),
   STRENGTH: t("siła pisma: fragmenty akt, orzecznictwo i tezy oddane bez sprawdzenia")
 };

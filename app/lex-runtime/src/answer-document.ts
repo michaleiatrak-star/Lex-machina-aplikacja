@@ -33,6 +33,7 @@ export function answerValidationContext(
     usedDocumentContext: Boolean(request.documentAttachments?.length),
     ...(internal.caseFileNumbers?.length ? { caseFileNumbers: [...internal.caseFileNumbers] } : {}),
     ...(internal.caseReferences?.length ? { caseReferences: [...internal.caseReferences] } : {}),
+    ...(internal.caseDates?.length ? { caseDates: [...internal.caseDates] } : {}),
     ...(internal.factAmounts?.length ? { factAmounts: [...internal.factAmounts] } : {}),
     verificationRecords: internal.verificationRecords.map((record) => ({ ...record })),
     auditEvents: internal.auditEvents.map((event) => ({ ...event, ...(event.detail ? { detail: { ...event.detail } } : {}) }))
