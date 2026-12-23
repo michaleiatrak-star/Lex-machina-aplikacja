@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
-import { activeCountry, activeJurisdictionPack, registerJurisdictionCorpus, skillOfferedInJurisdiction } from "./jurisdiction.js";
+import { activeCountry, activeJurisdictionPack, corpusFile, corpusSkillDirectories, registerJurisdictionCorpus, skillOfferedInJurisdiction } from "./jurisdiction.js";
 
 export type SkillFrontmatter = {
   name?: string;
@@ -118,9 +118,7 @@ export class LexSkillRegistry {
     this.scans += 1;
     registerJurisdictionCorpus(this.root);
 
-    for (const entry of fs.readdirSync(this.root, { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const directory = path.join(this.root, entry.name);
+    for (const directory of corpusSkillDirectories(this.root)) {
       const skillFile = path.join(directory, "SKILL.md");
       if (!isFile(skillFile)) continue;
 
@@ -211,7 +209,7 @@ export class LexSkillRegistry {
       const first = normalized.split("/", 1).at(0);
       if (!first) return null;
       if (this.skills.has(first)) {
-        candidate = path.join(this.root, normalized);
+        candidate = corpusFile(this.root, normalized);
       } else {
         const skill = this.skills.get(skillName);
         if (!skill) return null;
@@ -231,7 +229,7 @@ export class LexSkillRegistry {
     if (this.jurisdictionCache?.root === this.root && this.jurisdictionCache.pack === pack) return this.jurisdictionCache.modules;
     const modules = new Map<string, string>();
     try {
-      const manifest = fs.readFileSync(assertInside(this.root, path.join(this.root, pack, "JURYSDYKCJA.md")), "utf8");
+      const manifest = fs.readFileSync(assertInside(this.root, corpusFile(this.root, `${pack}/JURYSDYKCJA.md`)), "utf8");
       for (const match of manifest.matchAll(/^\|\s*`(JUR:[a-z0-9-]+)`\s*\|\s*`([^`]+)`\s*\|/gmu)) modules.set(match[1]!, match[2]!);
     } catch {
       // No manifest: a key resolves to nothing (TRYB ZDEGRADOWANY in the skill), never to a guess.

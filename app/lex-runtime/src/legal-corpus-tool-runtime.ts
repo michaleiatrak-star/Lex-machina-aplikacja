@@ -15,7 +15,7 @@ import {
   CRIMINAL_DOMAIN_PREFIX,
   CRIMINAL_QUALIFIER_INDEX
 } from "./execution-engine.js";
-import { activeJurisdictionPack, isDomainSkill } from "./jurisdiction.js";
+import { activeJurisdictionPack, corpusRelative, isDomainSkill } from "./jurisdiction.js";
 
 const ROUTER_SKILL = "prawny-router-v3";
 // Loaded by the router itself; they are not a legal domain or workflow.
@@ -876,14 +876,7 @@ export class LegalCorpusToolRuntime {
       }
 
       const resolvedPath =
-        path.relative(
-          this.registry.root,
-          resolved
-        )
-        .replaceAll(
-          path.sep,
-          "/"
-        );
+        corpusRelative(this.registry.root, resolved);
       const targetSkill =
         this.skillForPath(
           resolvedPath
@@ -932,7 +925,7 @@ export class LegalCorpusToolRuntime {
         }
         const routerText = textFile(router);
         const routerPath =
-          path.relative(this.registry.root, router).replaceAll(path.sep, "/");
+          corpusRelative(this.registry.root, router);
         requiredRouter = {
           path: routerPath,
           content: routerText.slice(0, MAX_READ_CHARS),
@@ -1009,14 +1002,7 @@ export class LegalCorpusToolRuntime {
             content.length
           : null;
       const canonicalPath =
-        path.relative(
-          this.registry.root,
-          resolved
-        )
-        .replaceAll(
-          path.sep,
-          "/"
-        );
+        corpusRelative(this.registry.root, resolved);
 
       const isSkillEntry =
         targetSkill !== null &&
