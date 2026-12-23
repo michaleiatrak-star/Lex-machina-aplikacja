@@ -17,6 +17,7 @@ import { InfoTip } from "../../ui/feedback/InfoTip";
 import { openExternalUrl } from "../library/SnVerification.js";
 
 const ERRORS: Record<string, string> = {
+  ACCOUNT_DOMAIN_BLOCKED: N_("Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina."),
   MICROSOFT_NOT_CONFIGURED: N_("Brak aplikacji Microsoft (identyfikator klienta Entra ID) — integracja jest wyłączona w tej instalacji."),
   MICROSOFT_NOT_CONNECTED: N_("Konto Microsoft nie jest połączone — połącz je w Ustawieniach → Integracje."),
   MICROSOFT_RECONNECT_REQUIRED: N_("Microsoft cofnął dostęp (zmiana hasła, odwołanie zgody albo wygaśnięcie). Połącz konto ponownie."),

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { LocalAuthService } from "../auth/service.js";
 import { AuthError } from "../auth/service.js";
+import { isBlockedAccountEmail } from "../auth/access-policy.js";
 import { decryptUserMasterKey, derivePasswordKey, isValidEmailLogin, normalizeLoginName, validateNewPassword } from "../auth/crypto.js";
 import type { AuthenticatedContext, PublicLocalUser, StoredLocalUser } from "../auth/types.js";
 import type { ModelCallGuard } from "../providers/gateway.js";
@@ -443,6 +444,7 @@ export class ServerModeService implements ModelCallGuard {
     const displayName = typeof input.displayName === "string" && input.displayName.trim() ? input.displayName : email.split("@")[0] ?? "";
     const password = typeof input.password === "string" ? input.password : "";
     if (!isValidEmailLogin(email) || !validMailAddress(email)) throw new ServerModeError("INVALID_EMAIL", 400);
+    if (isBlockedAccountEmail(email)) throw new ServerModeError("ACCOUNT_DOMAIN_BLOCKED", 403);
     try {
       validateNewPassword(password);
     } catch (error) {

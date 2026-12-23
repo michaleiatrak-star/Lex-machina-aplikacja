@@ -43,6 +43,9 @@ function errorMessage(
   ) {
     return t("Taki login już istnieje.");
   }
+  if (failure.code === "ACCOUNT_DOMAIN_BLOCKED") {
+    return t("Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina.");
+  }
   if (
     failure.code ===
       "INVALID_USER_REQUEST"

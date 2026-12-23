@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AuthenticatedContext } from "../auth/types.js";
 import { createPkcePair, randomUrlToken } from "../google/oauth.js";
+import { isBlockedAccountEmail } from "../auth/access-policy.js";
 import { loadMicrosoftOAuthConfig, type MicrosoftOAuthClientConfig } from "./config.js";
 import {
   buildMicrosoftAuthorizationUrl,
@@ -208,6 +209,7 @@ export class MicrosoftController {
       const tokens = await exchangeMicrosoftCode({ fetch: this.fetch, config, code: query.code, codeVerifier: flow.codeVerifier, redirectUri: flow.redirectUri });
       if (!tokens.idToken) return fail("MICROSOFT_ID_TOKEN_INVALID");
       const identity = validateMicrosoftIdToken({ idToken: tokens.idToken, clientId: config.clientId, nonce: flow.nonce, nowMs: this.now() });
+      if (isBlockedAccountEmail(identity.email)) return fail("ACCOUNT_DOMAIN_BLOCKED");
       if (!tokens.refreshToken) return fail("MICROSOFT_REFRESH_TOKEN_MISSING");
       if (!tokens.scopes.some((scope) => /Files\.Read\.All$/iu.test(scope))) return fail("MICROSOFT_SCOPE_DENIED");
       const account: StoredAccount = {

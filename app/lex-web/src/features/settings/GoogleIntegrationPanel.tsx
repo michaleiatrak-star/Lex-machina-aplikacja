@@ -19,6 +19,7 @@ import { InfoTip } from "../../ui/feedback/InfoTip";
 import { openExternalUrl } from "../library/SnVerification.js";
 
 const ERRORS: Record<string, string> = {
+  ACCOUNT_DOMAIN_BLOCKED: t("Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina."),
   GOOGLE_NOT_CONFIGURED: t("Brak klienta OAuth Google (plik google-oauth-client.json) — integracja jest wyłączona w tej instalacji."),
   GOOGLE_NOT_CONNECTED: t("Konto Google nie jest połączone — połącz je w Ustawieniach → Integracje."),
   GOOGLE_RECONNECT_REQUIRED: t("Google cofnął dostęp (odwołanie albo koniec 7-dniowego okresu aplikacji testowej). Połącz konto ponownie."),
