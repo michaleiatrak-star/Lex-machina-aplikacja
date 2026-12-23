@@ -3,6 +3,7 @@
 // names with a line of description, and an index entry of a segment the matter does not touch
 // (petty offences in a criminal case, the execution of sentences, fiscal offences) is left out with
 // a note. The model pulls the module it needs with the tool; nothing is cut from the modules.
+import { activeJurisdictionPack } from "./jurisdiction.js";
 import { compactForModel } from "./skill-sections.js";
 
 const fold = (text: string) =>
@@ -100,7 +101,7 @@ export function facadeForModel(text: string, settled: boolean): string {
         out.push(
           `${line}\n\n[tabela fraz wykonana przez aplikację na tej sprawie — dziedzina i jej moduły w sekcji „DZIEDZINA I MODUŁ AKTU”. ` +
             "Gdy treść sprawy wskazuje inną lub dodatkową dziedzinę, wczytaj ten plik narzędziem read_legal_resource " +
-            "(skill prawo-polskie-v2, SKILL.md) i wybierz z pełnej tabeli.]\n"
+            `(skill ${activeJurisdictionPack()}, SKILL.md) i wybierz z pełnej tabeli.]\n`
         );
         continue;
       }

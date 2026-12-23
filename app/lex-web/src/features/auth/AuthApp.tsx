@@ -203,6 +203,12 @@ function AuthPanel({
       } else if (
         failure instanceof ApiError &&
         failure.code ===
+          "ACCOUNT_DOMAIN_BLOCKED"
+      ) {
+        setError(t("Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina."));
+      } else if (
+        failure instanceof ApiError &&
+        failure.code ===
           "INVALID_BOOTSTRAP_REQUEST"
       ) {
         setError(

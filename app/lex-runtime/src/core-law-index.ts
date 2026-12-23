@@ -30,7 +30,7 @@ import {
   htmlArticleAnchors,
   pdfArticleAnchors
 } from "./source-anchor.js";
-import { activeJurisdictionPack, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
+import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
@@ -361,7 +361,7 @@ function mapFiles(corpusRoot: string): Array<{ domain: string; file: string }> {
     : [{ domain: activeJurisdictionPack(), map: jurisdictionDomainMap(corpusRoot) }];
   for (const { domain, map } of routings) {
     if (!domain || !map) continue;
-    const routing = path.join(corpusRoot, ...map.split("/"));
+    const routing = corpusFile(corpusRoot, map);
     if (fs.existsSync(routing) && !files.some((item) => item.file === routing)) files.push({ domain, file: routing });
   }
   return files.sort((a, b) => a.domain.localeCompare(b.domain));

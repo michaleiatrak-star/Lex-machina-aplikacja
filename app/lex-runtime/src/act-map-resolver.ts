@@ -4,7 +4,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { fileStamp, fold, locate } from "./domain-module-map.js";
 import type { LexSkillRegistry } from "./registry.js";
-import { isDomainSkill } from "./jurisdiction.js";
+import { corpusFile, isDomainSkill } from "./jurisdiction.js";
 
 /**
  * MAPA-AKTOW of the legal domains, resolved mechanically: a module is selected
@@ -349,8 +349,8 @@ function ownerOf(registry: LexSkillRegistry, skill: string, resource: string): s
   const qualified = /^([a-z]{2}-\d{2}-[a-z0-9-]+)\//u.exec(resource)?.[1];
   if (qualified) return qualified;
   const file = `${path.basename(resource).replace(/\.md$/u, "")}.md`;
-  if (fs.existsSync(path.join(registry.root, skill, "modules", file))) return skill;
-  return [...registry.skills.keys()].find((name) => isDomainSkill(name) && fs.existsSync(path.join(registry.root, name, "modules", file))) ?? skill;
+  if (fs.existsSync(corpusFile(registry.root, `${skill}/modules/${file}`))) return skill;
+  return [...registry.skills.keys()].find((name) => isDomainSkill(name) && fs.existsSync(corpusFile(registry.root, `${name}/modules/${file}`))) ?? skill;
 }
 
 function moduleText(registry: LexSkillRegistry, resource: string): string {

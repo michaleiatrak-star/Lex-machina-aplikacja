@@ -113,7 +113,7 @@ import type {
   GateIRuntimePreludeResult
 } from "./gate-i-runtime-prelude.js";
 import { withoutOutputContract } from "./document-output-contract.js";
-import { activeJurisdictionPack, jurisdictionDomainMap, isDomainSkill } from "./jurisdiction.js";
+import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill } from "./jurisdiction.js";
 
 export type RouteDecision = {
   jurisdiction: "PL";
@@ -3096,7 +3096,7 @@ export class LexExecutionEngine {
       // call the tool, and the whole turn failed (live C13-042, drunk driver's accident).
       let qualifierText = "";
       try {
-        qualifierText = fs.readFileSync(path.join(native.root, qualifier), "utf8");
+        qualifierText = fs.readFileSync(corpusFile(native.root, qualifier), "utf8");
       } catch {
         qualifierText = "";
       }

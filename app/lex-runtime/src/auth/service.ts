@@ -1,3 +1,4 @@
+import { isBlockedAccountEmail } from "./access-policy.js";
 import {
   randomBytes
 } from "node:crypto";
@@ -60,6 +61,7 @@ export type AuthErrorCode =
   | "AUTHORIZATION_DENIED"
   | "INVALID_USER_REQUEST"
   | "ACCOUNT_LOGIN_EXISTS"
+  | "ACCOUNT_DOMAIN_BLOCKED"
   | "USER_NOT_FOUND"
   | "USER_STATUS_CONFLICT"
   | "SELF_ADMIN_MUTATION_DENIED"
@@ -83,6 +85,10 @@ export class AuthError extends Error {
     super(code);
     this.name = "AuthError";
   }
+}
+
+function assertAccountDomainAllowed(address: string | null | undefined): void {
+  if (isBlockedAccountEmail(address)) throw new AuthError("ACCOUNT_DOMAIN_BLOCKED", 403);
 }
 
 export interface AuthService {
@@ -418,6 +424,7 @@ implements AuthService {
       normalizeLoginName(
         input.loginName
       );
+    assertAccountDomainAllowed(normalizedLoginName);
     if (
       !isValidLoginName(
         normalizedLoginName
@@ -562,6 +569,7 @@ implements AuthService {
         input.loginName
           .slice(0, 256)
       );
+    assertAccountDomainAllowed(candidate);
     const validLogin =
       isValidLoginName(candidate);
     const loginTag =
@@ -698,6 +706,9 @@ implements AuthService {
         );
       }
 
+      // The contact address is told apart only after the password was right.
+      assertAccountDomainAllowed(realUser.email);
+
       this.store.clearRateLimit(
         loginTag
       );
@@ -780,6 +791,7 @@ implements AuthService {
       normalizeLoginName(
         input.loginName
       );
+    assertAccountDomainAllowed(normalizedLoginName);
     if (
       !isValidLoginName(
         normalizedLoginName
@@ -1012,6 +1024,7 @@ implements AuthService {
     if (profile.email !== undefined) {
       const value = String(profile.email ?? "").trim().toLowerCase();
       if (value && (value.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(value))) throw new AuthError("INVALID_USER_REQUEST", 400);
+      assertAccountDomainAllowed(value);
       email = value || null;
     }
     const now = new Date(this.clock.now()).toISOString();
@@ -2430,6 +2443,7 @@ implements AuthService {
     withUserMasterKey: (userId: string, userMasterKey: Buffer) => T
   ): Promise<{ user: StoredLocalUser; extra: T }> {
     const normalizedLoginName = normalizeLoginName(input.loginName);
+    assertAccountDomainAllowed(normalizedLoginName);
     let password: string;
     let displayName: string;
     try {

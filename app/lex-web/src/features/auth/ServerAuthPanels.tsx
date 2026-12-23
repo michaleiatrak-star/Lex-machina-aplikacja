@@ -28,6 +28,8 @@ function errorText(failure: unknown): string {
       return t("Wysyłka poczty nie jest skonfigurowana. Skontaktuj się z administratorem.");
     case "RATE_LIMITED":
       return t("Zbyt wiele prób. Spróbuj ponownie później.");
+    case "ACCOUNT_DOMAIN_BLOCKED":
+      return t("Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina.");
     case "INVALID_EMAIL":
       return "Podaj poprawny adres e-mail.";
     case "PASSWORD_TOO_SHORT":

@@ -706,21 +706,6 @@ export function readCyprusJudgment(html: string, source: string): NationalReadin
 }
 
 /**
- * Rwanda, RwandaLII (AfricanLII / Laws.Africa, Akoma Ntoso as HTML): …/akn/rw/act/{type}/{year}/{number}/eng@{date};
- * section.akn-article with its h2 heading. The official text is the Official Gazette (PDF linked on the page).
- */
-export function readRwandaLii(html: string, source: string): NationalReading {
-  const words: Record<string, string> = { One: "1", First: "1" };
-  const articles = [...html.matchAll(/<section class="akn-article" id="art_([^"]+)"[^>]*>([\s\S]*?)<\/section>/gu)].map(([, id, body]): NationalArticle => {
-    const heading = plainText(/<h2>([\s\S]*?)<\/h2>/u.exec(body!)?.[1] ?? `Article ${id}`).trim();
-    const text = [...body!.matchAll(/<span class="akn-p"[^>]*>([\s\S]*?)<\/span>/gu)].map((match) => plainText(match[1]!).trim()).filter(Boolean);
-    return { unit: words[id!] ?? id!, heading, text: [heading, ...text].join("\n"), amendments: [] };
-  });
-  const version = /eng@(\d{4}-\d{2}-\d{2})/u.exec(source)?.[1];
-  return { country: "RW", source, articles, version: version ? `wersja z ${version} (RwandaLII)` : "RwandaLII", status: "tekst RwandaLII (Laws.Africa) — urzędowy jest Official Gazette; przy rozbieżności wersji językowych rozstrzyga język uchwalenia (Konstytucja, art. 96)" };
-}
-
-/**
  * Sweden, Riksdagen open data (no key): data.riksdagen.se/dokument/sfs-{year}-{number}.text is the
  * consolidated text from Regeringskansliet/Lagrummet ("Ändrad: t.o.m. SFS …"). A section opens
  * with "N §" (or "N a §"); chapters ("N kap.") restart the numbering in some acts, so the unit is

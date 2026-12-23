@@ -14,6 +14,38 @@ import { eliCapabilityNotice, eliCountry } from "./eli/eli-countries.js";
 
 export const DEFAULT_JURISDICTION_PACK = "prawo-polskie-v2";
 
+/** Packages of other countries, apart from the shared corpus: jurysdykcje/<kraj>/<skill>/… (Rwanda: jurysdykcje/rwanda/rw-02-…). */
+export const COUNTRY_PACKS = "jurysdykcje";
+
+function directories(directory: string): string[] {
+  try {
+    return fs.readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => path.join(directory, entry.name));
+  } catch {
+    return [];
+  }
+}
+
+/** Skill folders of the corpus: its own, then those of the country packages. */
+export function corpusSkillDirectories(root: string): string[] {
+  const own = directories(root).filter((directory) => path.basename(directory) !== COUNTRY_PACKS);
+  return [...own, ...directories(path.join(root, COUNTRY_PACKS)).flatMap(directories)];
+}
+
+/** The file of a corpus path that opens with a skill's name ("rw-02-…/modules/x.md"), wherever that skill's folder lies. */
+export function corpusFile(root: string, relative: string): string {
+  const [first = "", ...rest] = relative.split("/");
+  const direct = path.join(root, first);
+  if (!first || first.startsWith(".") || fs.existsSync(direct)) return path.join(direct, ...rest);
+  const folder = directories(path.join(root, COUNTRY_PACKS)).map((country) => path.join(country, first)).find((directory) => fs.existsSync(directory));
+  return path.join(folder ?? direct, ...rest);
+}
+
+/** The corpus path of a file as skills name it: without jurysdykcje/<kraj>/. */
+export function corpusRelative(root: string, file: string): string {
+  const parts = path.relative(root, file).split(path.sep);
+  return (parts[0] === COUNTRY_PACKS && parts.length > 2 ? parts.slice(2) : parts).join("/");
+}
+
 /** National components of the application, each served by a provider of one country. */
 export const JURISDICTION_COMPONENTS = [
   "weryfikacja-przepisow",
@@ -28,8 +60,8 @@ export type JurisdictionComponent = (typeof JURISDICTION_COMPONENTS)[number];
 
 /** Providers implemented in this application (the code that serves the component). */
 export const IMPLEMENTED_PROVIDERS: Readonly<Record<JurisdictionComponent, readonly string[]>> = {
-  "weryfikacja-przepisow": ["pl-eli"],
-  orzecznictwo: ["pl-sady"],
+  "weryfikacja-przepisow": ["pl-eli", "rw-amategeko"],
+  orzecznictwo: ["pl-sady", "rw-amategeko"],
   rejestry: ["pl-krs-vat-ceidg"],
   anonimizacja: ["pl"],
   ocr: ["pl"],
@@ -209,7 +241,7 @@ const providerCache = new Map<string, { mtimeMs: number; provider: JurisdictionP
 /** The provider block of a package's JURYSDYKCJA.md, or null when the package declares none. */
 export function readJurisdictionProvider(root: string, pack: string): JurisdictionProvider | null {
   if (!/^[a-z0-9-]+$/u.test(pack)) return null;
-  const file = path.join(root, pack, "JURYSDYKCJA.md");
+  const file = corpusFile(root, `${pack}/JURYSDYKCJA.md`);
   let mtimeMs: number;
   try {
     mtimeMs = fs.statSync(file).mtimeMs;
@@ -251,14 +283,8 @@ function parseProvider(text: string, pack: string): JurisdictionProvider | null 
 
 /** Every package of the corpus with a provider block: the entries of the "Jurysdykcja" list. */
 export function listJurisdictions(root: string): JurisdictionProvider[] {
-  let entries: string[];
-  try {
-    entries = fs.readdirSync(root);
-  } catch {
-    return [];
-  }
-  return entries
-    .map((entry) => readJurisdictionProvider(root, entry))
+  return corpusSkillDirectories(root)
+    .map((directory) => readJurisdictionProvider(root, path.basename(directory)))
     .filter((provider): provider is JurisdictionProvider => Boolean(provider))
     .sort((a, b) => (a.pack === DEFAULT_JURISDICTION_PACK ? -1 : b.pack === DEFAULT_JURISDICTION_PACK ? 1 : a.name.localeCompare(b.name)));
 }
@@ -297,7 +323,7 @@ export function jurisdictionDegradedNotice(status: JurisdictionStatus): string |
 /** The MCP connector package (dist/lex-mcp.mjs) of the chosen jurisdiction. */
 export function jurisdictionConnectorPackage(root: string): string | null {
   const provider = activeJurisdiction(root);
-  return provider?.connectors ? path.join(root, ...provider.connectors.split("/"), "dist", "lex-mcp.mjs") : null;
+  return provider?.connectors ? path.join(corpusFile(root, provider.connectors), "dist", "lex-mcp.mjs") : null;
 }
 
 /** The routing map of the chosen jurisdiction's domain skills (field `dziedziny`), corpus-relative. */
