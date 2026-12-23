@@ -802,6 +802,41 @@ print(json.dumps({"loss": loss, "skipped": Answer.oom_skipped, "stopped": stoppe
     expect(result.stopped).toBe(true);
   });
 
+  it.skipIf(!available)("the evaluation takes the loss alone, so an answer computed in chunks does not stop the run (user 2026-12-23: 'NoneType' object is not subscriptable at step 2824)", () => {
+    // Stand-ins for torch and transformers' Trainer: prediction_step reads outputs[1:] as the real one does.
+    const result = run(`import contextlib, types
+class OutOfMemoryError(Exception):
+    pass
+torch = types.ModuleType("torch"); torch.nn = types.ModuleType("torch.nn"); torch.nn.functional = types.ModuleType("torch.nn.functional")
+torch.cuda = types.SimpleNamespace(OutOfMemoryError=OutOfMemoryError, empty_cache=lambda: None)
+torch.no_grad = contextlib.nullcontext
+sys.modules.update({"torch": torch, "torch.nn": torch.nn, "torch.nn.functional": torch.nn.functional})
+class Loss(float):
+    def detach(self): return self
+    def mean(self): return self
+class Trainer:
+    def _prepare_inputs(self, inputs): return inputs
+    def compute_loss_context_manager(self): return contextlib.nullcontext()
+    def prediction_step(self, model, inputs, prediction_loss_only, ignore_keys=None):
+        loss, outputs = self.compute_loss(model, inputs, return_outputs=True)
+        return loss, outputs[1:], None
+Answer = m.answer_loss_trainer(Trainer, torch)
+fails = {"left": 0}
+def compute_loss(self, model, inputs, return_outputs=False, num_items_in_batch=None):
+    if fails["left"] > 0:
+        fails["left"] -= 1
+        raise OutOfMemoryError()
+    return (Loss(1.5), None) if return_outputs else Loss(1.5)
+Answer.compute_loss = compute_loss
+plain = Answer().prediction_step(None, {}, True)
+fails["left"] = 1
+retried = Answer().prediction_step(None, {}, True)
+fails["left"] = 2
+skipped = Answer().prediction_step(None, {}, True)
+print(json.dumps({"plain": plain, "retried": retried, "skipped": skipped}))`, "--last-line");
+    expect(result).toEqual({ plain: [1.5, null, null], retried: [1.5, null, null], skipped: [null, null, null] });
+  });
+
   it("leaves out examples longer than the budget instead of sending them to the card whole", () => {
     const text = fs.readFileSync(script, "utf8");
     expect(text).toContain('say("SKIPPED_OVER_BUDGET"');

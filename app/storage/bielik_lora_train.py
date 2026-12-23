@@ -665,6 +665,24 @@ def answer_loss_trainer(Trainer, torch):
             loss = loss / count
             return (loss, outputs) if return_outputs else loss
 
+        def prediction_step(self, model, inputs, prediction_loss_only, ignore_keys=None):
+            # The evaluation needs the loss alone. transformers' own step reads outputs[1:], which a loss
+            # computed in chunks does not have: every run with a validation answer over LOGIT_CHUNK
+            # tokens stopped at its first evaluation, 20% of the steps (user 2026-12-23: "'NoneType'
+            # object is not subscriptable" at step 2824 of 14122).
+            inputs = self._prepare_inputs(inputs)
+            for attempt in range(2):
+                try:
+                    with torch.no_grad(), self.compute_loss_context_manager():
+                        loss = self.compute_loss(model, inputs)
+                    return loss.detach().mean(), None, None
+                except torch.cuda.OutOfMemoryError:
+                    pass
+                torch.cuda.empty_cache()
+            # Another program took the card: this validation example is left out, the run goes on.
+            print("BIELIK_TRAIN:EVAL_SKIPPED", flush=True)
+            return None, None, None
+
     return AnswerLossTrainer
 
 
@@ -767,6 +785,11 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as error:  # reported to the app, which shows it in the panel
+        import traceback
+
+        # Where it failed (file names only, no folders of the user's computer), then what failed.
+        frames = traceback.extract_tb(error.__traceback__)[-4:]
+        print("Miejsce błędu: " + " > ".join(f"{os.path.basename(frame.filename)}:{frame.lineno} {frame.name}" for frame in frames), file=sys.stderr, flush=True)
         print(f"{type(error).__name__}: {error}", file=sys.stderr, flush=True)
         # The card's memory named apart: the panel says what to do (the run resumes where it stopped).
         say("ERROR", code="TRAIN_GPU_MEMORY" if type(error).__name__ == "OutOfMemoryError" else "TRAIN_FAILED")
