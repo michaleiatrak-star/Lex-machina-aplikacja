@@ -118,13 +118,26 @@ export class SyncContext {
   private readonly jars = new Map<string, Map<string, string>>();
 
   /** One request to the source, with the pause the source is owed; null for 404. */
+  private async pace(): Promise<void> {
+    const owed = this.gapMs - (Date.now() - this.lastStart);
+    if (this.lastStart > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
+    if (this.halted) throw new Error(RUN_STALLED);
+    this.lastStart = Date.now();
+  }
+
+  /**
+   * The run's fetcher with the pause the source is owed, for the readers that take a fetch of their
+   * own: SN's repository was asked without any pause and answered 429, then 403 (2026-12-23).
+   */
+  readonly paced: SyncFetch = async (input, init) => {
+    await this.pace();
+    return this.fetcher(input, init);
+  };
+
   async get(url: string, init: RequestInit = {}): Promise<Response | null> {
     // The pause the source is owed counts from the start of the previous request: a portal that takes
     // 2 s to answer is not made to wait another full second after it (one request at a time still).
-    const owed = this.gapMs - (Date.now() - this.lastStart);
-    if (this.requests > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
-    if (this.halted) throw new Error(RUN_STALLED);
-    this.lastStart = Date.now();
+    await this.pace();
     this.requests += 1;
     let target = url;
     let request = init;
@@ -285,7 +298,7 @@ type SkippedItems = { count: number; last: Array<number | string> };
 
 export function skippedProgress(db: CaseLawDatabase, source: string): string {
   const skipped = db.state<SkippedItems>(`${source}:SKIP`);
-  return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła, ostatnio nr ${skipped.last.at(-1)})` : "";
+  return skipped?.count ? `; pominięto ${skipped.count} (błąd źródła${skipped.last.length ? `, ostatnio nr ${skipped.last.at(-1)}` : ""})` : "";
 }
 
 async function guardedItem<T, I extends number | string = number>(ctx: SyncContext, source: string, id: I, one: (id: I) => Promise<T>, skippedValue: T, skipAnswered = true): Promise<T> {
@@ -1081,10 +1094,66 @@ export function tkDocuments(html: string): { signature: string | null; documents
   return { signature, documents };
 }
 
+/** One case page with its rulings. */
+async function tkCase(ctx: SyncContext, id: number): Promise<void> {
+  const page = await ctx.html(`${TK}/view/sprawa.xhtml?pokaz=dokumenty&sprawa=${id}`);
+  if (!page) return;
+  const { signature, documents } = tkDocuments(page);
+  if (!signature) return;
+  const rulings = documents.filter((document) => TK_RULING.test(document.title));
+  for (const [index, document] of rulings.entries()) {
+    ctx.store(
+      {
+        source: "TK", sourceId: `${id}-${index}`, court: "Trybunał Konstytucyjny", courtType: "CONSTITUTIONAL_TRIBUNAL", division: null,
+        signatures: [signature], date: polishDate(document.title), kind: document.title.split(/\s+z dnia/u)[0] ?? null,
+        judges: [], keywords: [], legalBases: [], summary: null,
+        // The ruling itself (its tab is its document number), not only the case (as the SIP Leksio cards, 2026-12-08).
+        url: `${TK}/Sprawa?dokument=${document.tab}&sprawa=${id}`, modified: null
+      },
+      document.text
+    );
+  }
+}
+
+/**
+ * The portal numbers cases, not rulings: a case read before its ruling, or before a later one, was
+ * never read again. The newest cases (about five years of them, 2026-12-23) are read again every
+ * two weeks, and first the ones the walk skipped.
+ */
+type TkRecheck = { next: number; last: number; skipped: number[]; finishedAt: string | null };
+const TK_RECHECK_CASES = 4_000;
+const TK_RECHECK_DAYS = 14;
+async function tkRecheck(ctx: SyncContext): Promise<void> {
+  let state = ctx.db.state<TkRecheck>("TK:RECHECK");
+  if (state?.finishedAt && ctx.now().getTime() - Date.parse(state.finishedAt) < TK_RECHECK_DAYS * 86_400_000) return;
+  const last = ctx.db.state<NumberState>("TK")?.max ?? 0;
+  if (!last) return;
+  if (!state || state.finishedAt) {
+    // Taken over from the lists of skipped cases; one that fails again is listed again.
+    const skipped = ["TK:SKIP", "TK:RECHECK:SKIP"].flatMap((key) => {
+      const held = ctx.db.state<SkippedItems>(key);
+      if (held) ctx.db.saveState(key, held.count > held.last.length ? { count: held.count - held.last.length, last: [] } : null);
+      return (held?.last ?? []).map(Number);
+    });
+    state = { next: Math.max(1, last - TK_RECHECK_CASES + 1), last, skipped: [...new Set(skipped)], finishedAt: null };
+    ctx.db.saveState("TK:RECHECK", state);
+  }
+  while (ctx.open && (state.skipped.length || state.next <= state.last)) {
+    const id: number = state.skipped[0] ?? state.next;
+    await guardedItem(ctx, "TK:RECHECK", id, (number) => tkCase(ctx, number), undefined);
+    state = state.skipped.length ? { ...state, skipped: state.skipped.slice(1) } : { ...state, next: state.next + 1 };
+    if (!state.skipped.length && state.next > state.last) state = { ...state, finishedAt: ctx.now().toISOString() };
+    ctx.db.saveState("TK:RECHECK", state);
+  }
+}
+
 export const tkAdapter: SyncAdapter = {
   source: "TK",
   label: "Trybunał Konstytucyjny (IPO)",
-  progress: (db) => numberProgress(db.state<NumberState>("TK"), skippedProgress(db, "TK")),
+  progress: (db) => {
+    const recheck = db.state<TkRecheck>("TK:RECHECK");
+    return numberProgress(db.state<NumberState>("TK"), skippedProgress(db, "TK")) + (!recheck ? "" : recheck.finishedAt ? `; ponowne sprawdzenie nowszych spraw ${recheck.finishedAt.slice(0, 10)}` : `; ponowne sprawdzanie nowszych spraw: nr ${recheck.next} z ${recheck.last}`);
+  },
   async run(ctx) {
     await numberSequence(
       ctx,
@@ -1095,26 +1164,10 @@ export const tkAdapter: SyncAdapter = {
         return ids.length ? Math.max(...ids) : null;
       },
       async (id) => {
-        if (ctx.db.has("TK", `${id}-0`)) return;
-        const page = await ctx.html(`${TK}/view/sprawa.xhtml?pokaz=dokumenty&sprawa=${id}`);
-        if (!page) return;
-        const { signature, documents } = tkDocuments(page);
-        if (!signature) return;
-        const rulings = documents.filter((document) => TK_RULING.test(document.title));
-        for (const [index, document] of rulings.entries()) {
-          ctx.store(
-            {
-              source: "TK", sourceId: `${id}-${index}`, court: "Trybunał Konstytucyjny", courtType: "CONSTITUTIONAL_TRIBUNAL", division: null,
-              signatures: [signature], date: polishDate(document.title), kind: document.title.split(/\s+z dnia/u)[0] ?? null,
-              judges: [], keywords: [], legalBases: [], summary: null,
-              // The ruling itself (its tab is its document number), not only the case (as the SIP Leksio cards, 2026-12-08).
-              url: `${TK}/Sprawa?dokument=${document.tab}&sprawa=${id}`, modified: null
-            },
-            document.text
-          );
-        }
+        if (!ctx.db.has("TK", `${id}-0`)) await tkCase(ctx, id);
       }
     );
+    if (ctx.open) await tkRecheck(ctx);
   }
 };
 
@@ -1250,7 +1303,7 @@ export const snAdapter: SyncAdapter = {
       ctx.db.saveState("SN:REWALK1", { at: ctx.now().toISOString() });
     }
     const save = () => ctx.db.saveState("SN", state);
-    const fetcher = ctx.fetcher as unknown as typeof fetch;
+    const fetcher = ctx.paced as unknown as typeof fetch;
     try {
       while (ctx.open) {
         if (state.day > ctx.today()) {
@@ -1400,6 +1453,19 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
 }
 
 /** The text of a published ruling: a PDF file or a page (its article or main part). */
+/**
+ * A document's text, or null when the source does not give it. A dropped connection is not such an
+ * answer: the document was stored for good without its text (its title alone), and nothing asked
+ * for it again. Now the run ends and the next one tries again; null only after the third failure.
+ */
+async function textOrRetry<T>(ctx: SyncContext, source: string, id: string, read: () => Promise<T | null>): Promise<T | null> {
+  return guardedItem<T | null, string>(ctx, `${source}:TEXT`, id, () => read().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (ctx.halted || transientNetworkError(error) || /HTTP_429|RUN_STALLED/u.test(message)) throw error;
+    return null;
+  }), null);
+}
+
 async function documentText(ctx: SyncContext, url: string): Promise<string | null> {
   const response = await ctx.get(url);
   return response ? responseText(ctx, response) : null;
@@ -1510,7 +1576,7 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
         if (!file) continue;
         documentUrl = file.href;
       }
-      const text = await documentText(ctx, documentUrl).catch(() => null);
+      const text = await textOrRetry(ctx, source, documentUrl, () => documentText(ctx, documentUrl));
       storeDisciplinary(ctx, seed, url, title, text, source);
     }
   }
@@ -1576,9 +1642,10 @@ async function runSeed(ctx: SyncContext, seed: DisciplinarySeed): Promise<boolea
 }
 
 async function wpFiles(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
-  if (!seed.files) return true;
+  const wanted = seed.files;
+  if (!wanted) return true;
   for (let page = 1; ctx.open; page += 1) {
-    const reply = await ctx.get(`${seed.site}/wp-json/wp/v2/media?search=${encodeURIComponent(seed.files.search)}&per_page=50&page=${page}&_fields=source_url,title`).catch(() => null);
+    const reply = await textOrRetry(ctx, "OSD", `${seed.site} media ${page}`, () => ctx.get(`${seed.site}/wp-json/wp/v2/media?search=${encodeURIComponent(wanted.search)}&per_page=50&page=${page}&_fields=source_url,title`));
     let files: Array<{ source_url?: string; title?: { rendered?: string } }> = [];
     try {
       files = reply ? ((await reply.json()) as typeof files) : [];
@@ -1589,8 +1656,8 @@ async function wpFiles(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
     for (const file of files) {
       const title = squeeze(plainText(file.title?.rendered ?? ""));
       const url = file.source_url?.replace(/^http:/u, "https:");
-      if (!url || !/\.pdf$/iu.test(url) || !seed.files.title.test(title) || heldRuling(ctx, url)) continue;
-      storeDisciplinary(ctx, seed, url, title, await documentText(ctx, url).catch(() => null));
+      if (!url || !/\.pdf$/iu.test(url) || !wanted.title.test(title) || heldRuling(ctx, url)) continue;
+      storeDisciplinary(ctx, seed, url, title, await textOrRetry(ctx, "OSD", url, () => documentText(ctx, url)));
     }
     if (files.length < 50) return true;
   }
@@ -1599,7 +1666,7 @@ async function wpFiles(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
 
 async function wpPosts(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
   for (let page = 1; ctx.open; page += 1) {
-    const reply = await ctx.get(`${seed.site}/wp-json/wp/v2/posts?search=${encodeURIComponent(seed.search)}&per_page=50&page=${page}&_fields=link,title,content,date`).catch(() => null);
+    const reply = await textOrRetry(ctx, "OSD", `${seed.site} posts ${page}`, () => ctx.get(`${seed.site}/wp-json/wp/v2/posts?search=${encodeURIComponent(seed.search)}&per_page=50&page=${page}&_fields=link,title,content,date`));
     let posts: Array<{ link?: string; title?: { rendered?: string }; content?: { rendered?: string } }> = [];
     try {
       posts = reply ? ((await reply.json()) as typeof posts) : [];
@@ -1614,7 +1681,7 @@ async function wpPosts(ctx: SyncContext, seed: WpSeed): Promise<boolean> {
       let text = squeeze(plainText(content));
       // A post that only links the ruling ("Treść orzeczenia" -> PDF): the PDF is the text.
       const pdf = /href="([^"]+\.pdf)"/iu.exec(content)?.[1];
-      if (pdf && text.length < 400) text = (await documentText(ctx, new URL(pdf.replace(/^http:/u, "https:"), seed.site).toString()).catch(() => null)) ?? text;
+      if (pdf && text.length < 400) text = (await textOrRetry(ctx, "OSD", pdf, () => documentText(ctx, new URL(pdf.replace(/^http:/u, "https:"), seed.site).toString()))) ?? text;
       storeDisciplinary(ctx, seed, post.link, title, text);
     }
     if (posts.length < 50) return true;
@@ -1703,7 +1770,8 @@ async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Prom
   const parts: string[] = [];
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
     // Read whole even past the run's budget: a print stored with some of its files is never read again.
-    const reply = await ctx.get(`${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`).catch(() => null);
+    const url = `${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`;
+    const reply = await textOrRetry(ctx, "SEJM", url, () => ctx.get(url));
     if (!reply) continue;
     const bytes = new Uint8Array(await reply.arrayBuffer());
     if (bytes.length <= SEJM_PDF_MAX) parts.push(await pdfText(ctx, bytes).catch(() => ""));
@@ -2216,7 +2284,7 @@ export const knfAdapter: SyncAdapter = {
         const sourceId = year ? `kary-${year}` : url;
         if (!year && ctx.db.has("KNF", sourceId)) continue;
         if (year && ctx.db.state<string>(`KNF:kary:${year}`) === url) continue;
-        const text = await documentText(ctx, url).catch(() => null);
+        const text = await textOrRetry(ctx, "KNF", url, () => documentText(ctx, url));
         ctx.store(
           {
             source: "KNF", sourceId, court: "Komisja Nadzoru Finansowego", courtType: "AUTHORITY", division: null,
@@ -2751,7 +2819,7 @@ async function dzuPage(ctx: SyncContext, woj: number, year: number, offset: numb
 async function dzuAct(ctx: SyncContext, woj: number, year: number, item: DzuItem): Promise<void> {
   const [code, name, host] = VOIVODESHIP_JOURNALS[woj]!;
   const base = `https://${host}/api/eli/acts/POL_WOJ_${code}/${year}/${item.pos}`;
-  const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
+  const text = DZU_WITH_TEXT.test(item.type) ? await textOrRetry(ctx, "DZU", dzuId(woj, year, item), () => documentText(ctx, `${base}/text.pdf`)) : null;
   ctx.store(
     {
       source: "DZU", sourceId: dzuId(woj, year, item), court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
@@ -2763,11 +2831,44 @@ async function dzuAct(ctx: SyncContext, woj: number, year: number, item: DzuItem
   );
 }
 
+/** Acts held by their title alone though their kind has a text: asked for once more, a part a run. */
+type DzuTexts = { after: string; finishedAt: string | null; checked: number; filled: number };
+const DZU_TEXTS_A_RUN = 200;
+async function dzuTexts(ctx: SyncContext): Promise<void> {
+  let state = ctx.db.state<DzuTexts>("DZU:TEXTS") ?? { after: "DZU:", finishedAt: null, checked: 0, filled: 0 };
+  for (let asked = 0; !state.finishedAt && ctx.open && asked < DZU_TEXTS_A_RUN; ) {
+    const { cards, last } = ctx.db.titleOnly("DZU", state.after, 2_000);
+    for (const card of cards) {
+      if (!ctx.open || asked >= DZU_TEXTS_A_RUN) return;
+      const id = `DZU:${card.sourceId}`;
+      if (card.url && DZU_WITH_TEXT.test(card.kind ?? "")) {
+        asked += 1;
+        const text = await textOrRetry(ctx, "DZU", card.sourceId, () => documentText(ctx, card.url!));
+        const { id: _id, fetchedAt: _fetchedAt, textSha256: _sha, ...rest } = card;
+        if (text && ctx.store(rest, text)) state = { ...state, filled: state.filled + 1 };
+        state = { ...state, checked: state.checked + 1 };
+      }
+      state = { ...state, after: id };
+      ctx.db.saveState("DZU:TEXTS", state);
+    }
+    state = last ? { ...state, after: last } : { ...state, finishedAt: ctx.now().toISOString() };
+    ctx.db.saveState("DZU:TEXTS", state);
+    ctx.lastActivity = Date.now();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+function dzuTextsProgress(db: CaseLawDatabase): string {
+  const state = db.state<DzuTexts>("DZU:TEXTS");
+  return state?.checked ? `; akty bez treści: sprawdzono ${state.checked}, uzupełniono ${state.filled}` : "";
+}
+
 export const dzuAdapter: SyncAdapter = {
   source: "DZU",
   label: "Dzienniki urzędowe województw — prawo miejscowe i rozstrzygnięcia nadzorcze",
-  progress: (db) => dzuProgress(db.state<DzuState>("DZU")),
+  progress: (db) => dzuProgress(db.state<DzuState>("DZU")) + dzuTextsProgress(db),
   async run(ctx) {
+    await dzuTexts(ctx);
     const thisYear = Number(ctx.today().slice(0, 4));
     let state = ctx.db.state<DzuState>("DZU") ?? { year: thisYear, woj: 0, offset: 0, completedAt: null };
     const save = () => ctx.db.saveState("DZU", state);
@@ -2981,8 +3082,17 @@ export function withSecondary(adapter: SyncAdapter): SyncAdapter {
  * 2026-12-23). The official ruling always stays; what stays of PrawMi is counted with its reason.
  */
 type ReconcileState = { after: string; finishedAt: string | null; checked: number; removed: number; noOfficial: number; noText: number; differs: number; last: string[] };
-/** Two rulings with one signature agree at most at 0.22 (case-law-agreement.ts). */
-const SAME_COURT_CONTAIN = 0.6;
+/**
+ * One signature, date and kind may still be several rulings: IV KK 166/23 has three of 2023-05-23,
+ * one for each accused, with 0.60 of the text in common, and 0.96 where one is a short formula
+ * (536 letters against 7 361). So the texts must also be of a like length.
+ */
+const SAME_COURT_CONTAIN = 0.75;
+const LIKE_LENGTH = 0.75;
+function sameRulingText(official: string, copy: string, threshold: number): boolean {
+  const { contain, letters } = textAgreement(official, copy);
+  return contain >= threshold && Math.min(...letters) >= LIKE_LENGTH * Math.max(...letters);
+}
 const ONE_COURT: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["SN"]);
 const RECONCILE_DAYS = 7;
 
@@ -3016,7 +3126,7 @@ export async function reconcileSecondary(ctx: SyncContext, source: CaseLawSource
         : [];
       if (!officials.length) state = { ...state, noOfficial: state.noOfficial + 1 };
       else if (text && officials.every((item) => !item.text)) state = { ...state, noText: state.noText + 1 };
-      else if (!text || officials.some((item) => item.text && textAgreement(item.text, text).contain >= threshold)) state = { ...state, removed: state.removed + (ctx.db.removeDocument(id) ? 1 : 0) };
+      else if (!text || officials.some((item) => item.text && sameRulingText(item.text, text, threshold))) state = { ...state, removed: state.removed + (ctx.db.removeDocument(id) ? 1 : 0) };
       else state = { ...state, differs: state.differs + 1, last: [...state.last, id].slice(-20) };
     }
     ctx.lastActivity = Date.now();
@@ -3101,12 +3211,12 @@ export const GAP_PROBES: Partial<Record<CaseLawSource, GapProbe>> = {
     source: "SN", first: "1900-01-01", dense: 1995, listAt: SN_LIST,
     async count(ctx, from, to) {
       ctx.requests += 1;
-      const total = await supremeCourtRepositoryCount({ data_wydania_od: from, data_wydania_do: to }, ctx.fetcher as unknown as typeof fetch);
+      const total = await supremeCourtRepositoryCount({ data_wydania_od: from, data_wydania_do: to }, ctx.paced as unknown as typeof fetch);
       ctx.lastActivity = Date.now();
       return total;
     },
     async list(ctx, from, to, official) {
-      const fetcher = ctx.fetcher as unknown as typeof fetch;
+      const fetcher = ctx.paced as unknown as typeof fetch;
       const hits: SupremeCourtSearchHit[] = [];
       for (let page = 1; (page - 1) * SN_PAGE < official && ctx.open; page += 1) {
         ctx.requests += 1;

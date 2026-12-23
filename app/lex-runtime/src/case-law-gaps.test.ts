@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { CaseLawDatabase, SECONDARY_ORIGIN, type CaseLawSource } from "./case-law-db.js";
 import { gapState, gapsDue, gapsFailed, gapsPass, gapsProgress, splitWindow, yearWindows, type GapProbe } from "./case-law-gaps.js";
-import { GAP_PROBES, SyncContext, dzuAdapter, kioDetails, reconcileSecondary, runAdapter, sejmAdapter, type SyncFetch } from "./case-law-sync.js";
+import { GAP_PROBES, SyncContext, dzuAdapter, kioDetails, reconcileSecondary, runAdapter, sejmAdapter, tkAdapter, type SyncFetch } from "./case-law-sync.js";
 
 process.env.LEX_SYNC_RETRY_MS = "1";
 vi.mock("./eli/check-browser.js", async (original) => ({ ...(await original<typeof import("./eli/check-browser.js")>()), openCheckBrowser: async () => null }));
@@ -171,7 +172,18 @@ describe("błędy, przez które powstawały braki", () => {
 });
 
 describe("duplikaty z PrawMi w bazie SN", () => {
-  const words = (from: number, count: number) => Array.from({ length: count }, (_, i) => `słowo${from + i}rozstrzygnięcia`).join(" ");
+  const words = (from: number, count: number) => Array.from({ length: count }, (_, i) => createHash("sha256").update(String(from + i)).digest("hex").slice(0, 14)).join(" ");
+  it("inne orzeczenie o tej samej sygnaturze, dacie i formie nie jest kopią (IV KK 166/23: trzej skazani, trzy postanowienia)", async () => {
+    const db = database();
+    const official = words(0, 200);
+    db.upsert(card("SN", "an", "2023-05-23", "IV KK 166/23"), official, []);
+    // A short formula wholly contained in the long one, and a ruling with 60% in common.
+    db.upsert(card("SN", "prawmi-zj", "2023-05-23", "IV KK 166/23", { origin: SECONDARY_ORIGIN }), words(0, 20), []);
+    db.upsert(card("SN", "prawmi-ag", "2023-05-23", "IV KK 166/23", { origin: SECONDARY_ORIGIN }), `${words(0, 120)} ${words(700, 80)}`, []);
+    await reconcileSecondary(context(db), "SN");
+    expect(db.holds("SN", "prawmi-zj") && db.holds("SN", "prawmi-ag")).toBe(true);
+  });
+
   it("usuwa kopię, gdy w bazie jest orzeczenie urzędowe, także przy gorszym zapisie tekstu; oryginał i jedyne egzemplarze zostają", async () => {
     const db = database();
     const text = words(0, 200);
@@ -197,5 +209,79 @@ describe("duplikaty z PrawMi w bazie SN", () => {
     db.upsert(card("SP", "prawmi-x", "2020-01-01", "I ACa 1/20", { origin: SECONDARY_ORIGIN }), words(0, 200), []);
     await reconcileSecondary(context(db), "SP");
     expect(db.holds("SP", "prawmi-x")).toBe(true);
+  });
+});
+
+describe("dokumenty zapisane, zanim były kompletne", () => {
+  const tkPage = (signature: string, ...titles: string[]) => `<form><div>Sygnatura ${signature}</div>${titles.map((title, i) => `<a href="#sprawaForm:tabView:dok_${i}">${title}</a>`).join("")}${titles.map((title, i) => `<div id="sprawaForm:tabView:dok_${i}">${title} ${"treść orzeczenia ".repeat(10)}</div>`).join("")}</form>`;
+
+  it("TK: sprawa odczytana przed wyrokiem i sprawa pominięta są sprawdzane ponownie", async () => {
+    const db = database();
+    db.saveState("TK", { next: 4, max: 3, completedAt: "2026-12-01T00:00:00Z" });
+    db.saveState("TK:SKIP", { count: 1, last: [1] });
+    const asked: number[] = [];
+    const fetcher: SyncFetch = async (url) => {
+      if (url.includes("Szukaj")) return new Response("sprawa=3");
+      const id = Number(/sprawa=(\d+)/u.exec(url)![1]);
+      asked.push(id);
+      return new Response(id === 2 ? tkPage("K 2/26") : tkPage(`K ${id}/26`, "Wyrok z dnia 22 września 2026"));
+    };
+    expect((await runAdapter(tkAdapter, db, fetcher, 50, 0, now)).error).toBeUndefined();
+    expect(asked).toEqual([1, 1, 2, 3]);
+    expect(["1-0", "2-0", "3-0"].map((id) => db.holds("TK", id))).toEqual([true, false, true]);
+    asked.length = 0;
+    await runAdapter(tkAdapter, db, fetcher, 50, 0, now);
+    expect(asked).toEqual([]);
+    await runAdapter(tkAdapter, db, fetcher, 50, 0, () => new Date("2027-01-10T00:00:00Z"));
+    expect(asked).toEqual([1, 2, 3]);
+  });
+
+  const journal = (text: () => Response): SyncFetch => async (url) => {
+    if (url.endsWith("/text.pdf")) return text();
+    const held = url.includes("POL_WOJ_ZP/2026");
+    return Response.json({ items: held ? [{ pos: 7, title: "Rozstrzygnięcie nadzorcze nr 1", type: "Rozstrzygnięcie nadzorcze", promulgation: "2026-02-02" }] : [], totalCount: held ? 1 : 0 });
+  };
+  const start = { year: 2026, woj: 15, offset: 0, completedAt: "2026-12-01T00:00:00Z" };
+
+  it("dzienniki: zerwane połączenie nie zapisuje samego tytułu; po trzeciej próbie akt zostaje z tytułem", async () => {
+    const db = database();
+    db.saveState("DZU", start);
+    db.saveState("DZU:TEXTS", { after: "DZU:", finishedAt: "2026-12-01T00:00:00Z", checked: 0, filled: 0 });
+    const broken = journal(() => { throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNRESET" } }); });
+    for (let run = 0; run < 2; run += 1) {
+      expect((await runAdapter(dzuAdapter, db, broken, 50, 0, now)).error).toMatch(/ECONNRESET/u);
+      expect(db.holds("DZU", "ZP/2026/7")).toBe(false);
+    }
+    await runAdapter(dzuAdapter, db, broken, 50, 0, now);
+    expect(db.holds("DZU", "ZP/2026/7")).toBe(true);
+  });
+
+  it("dzienniki: akt zapisany samym tytułem dostaje treść, uchwała i akt z treścią zostają", async () => {
+    const db = database();
+    db.saveState("DZU", start);
+    const act = (id: string, kind: string, title: string) => card("DZU", id, "2025-01-01", id, { kind, summary: title, court: "Dziennik", url: `https://dziennik.example/${id}/text.pdf` });
+    const title = "Rozstrzygnięcie nadzorcze Wojewody w sprawie uchwały rady gminy";
+    db.upsert(act("LB/2025/1", "rozstrzygnięcie nadzorcze", title), title, []);
+    db.upsert(act("LB/2025/2", "uchwała", title), title, []);
+    db.upsert(act("LB/2025/3", "rozstrzygnięcie nadzorcze", title), `${title} ${"pełna treść ".repeat(30)}`, []);
+    const asked: string[] = [];
+    const base = journal(() => new Response(`<p>${"stwierdza nieważność uchwały ".repeat(20)}</p>`, { headers: { "content-type": "text/html" } }));
+    const run = await runAdapter(dzuAdapter, db, async (url, init) => { if (url.includes("example")) asked.push(url); return base(url, init); }, 80, 0, now);
+    expect(run.error).toBeUndefined();
+    expect(asked).toEqual(["https://dziennik.example/LB/2025/1/text.pdf"]);
+    expect(db.state("DZU:TEXTS")).toMatchObject({ checked: 1, filled: 1 });
+    expect(db.titleOnly("DZU", "DZU:", 100).cards.map((item) => item.sourceId)).toEqual(["LB/2025/2"]);
+  });
+});
+
+describe("tempo zapytań", () => {
+  it("SN: kolejne zapytania dzieli przerwa należna źródłu", async () => {
+    const at: number[] = [];
+    const fetcher: SyncFetch = async () => { at.push(Date.now()); return Response.json({ liczba_wynikow: 5, orzeczenia: [] }); };
+    const ctx = new SyncContext(database(), fetcher, 100, 60, now);
+    const [first, second] = yearWindows("2025-01-01", 2025, "2026-12-23");
+    expect(await GAP_PROBES.SN!.count(ctx, first!)).toBe(5);
+    await GAP_PROBES.SN!.count(ctx, second!);
+    expect(at[1]! - at[0]!).toBeGreaterThanOrEqual(55);
   });
 });

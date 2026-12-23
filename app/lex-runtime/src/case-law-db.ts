@@ -853,6 +853,16 @@ export class CaseLawFile {
     return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE id >= ? AND id < ?").get(from, `${from}\uffff`) as { n: number }).n;
   }
 
+  /**
+   * Of the next documents of a source by identifier, those whose text is no more than their title;
+   * `last` is where the part ended, null at the end of the source.
+   */
+  titleOnly(source: CaseLawSource, after: string, limit: number): { cards: CaseLawCard[]; last: string | null } {
+    const rows = this.db.prepare("SELECT id, card, length(text) AS size FROM documents WHERE id > ? AND id < ? ORDER BY id LIMIT ?").all(after, `${source}:\uffff`, limit) as Array<{ id: string; card: string; size: number | null }>;
+    const cards = rows.filter((row) => (row.size ?? 0) < 2_000).map((row) => ({ size: row.size ?? 0, card: JSON.parse(row.card) as CaseLawCard }));
+    return { cards: cards.filter(({ size, card }) => size <= (card.summary ?? "").length + 60).map(({ card }) => card), last: rows.at(-1)?.id ?? null };
+  }
+
   /** PrawMi's rulings of a base after an identifier, in order (reconcileSecondary). */
   secondaryIds(source: CaseLawSource, after: string, limit: number): string[] {
     return (this.db.prepare("SELECT id FROM doc_facts WHERE source = ? AND origin = 'prawmi' AND id > ? ORDER BY id LIMIT ?").all(source, after, limit) as Array<{ id: string }>).map((row) => row.id);
@@ -1533,6 +1543,13 @@ export class CaseLawDatabase {
 
   countPrefix(source: CaseLawSource, prefix: string): number {
     return this.files([source]).reduce((sum, file) => sum + file.countPrefix(source, prefix), 0);
+  }
+
+  titleOnly(source: CaseLawSource, after: string, limit: number): { cards: CaseLawCard[]; last: string | null } {
+    const parts = this.files([source]).map((file) => file.titleOnly(source, after, limit)).filter((part) => part.last !== null);
+    // Up to where every file has been read, so that none is passed over.
+    const last = parts.map((part) => part.last!).sort()[0] ?? null;
+    return { cards: parts.flatMap((part) => part.cards).filter((card) => card.id <= last!).sort((a, b) => (a.id < b.id ? -1 : 1)), last };
   }
 
   secondaryIds(source: CaseLawSource, after: string, limit: number): string[] {
