@@ -1519,6 +1519,15 @@ export function supremeCourtRepositoryUrl(filters: SupremeCourtSearchFilters): s
   return url.toString();
 }
 
+/** How many rulings the repository holds for the filters; an error when it does not say (never 0 by default). */
+export async function supremeCourtRepositoryCount(filters: SupremeCourtSearchFilters, fetcher: CaseLawFetch = globalThis.fetch.bind(globalThis)): Promise<number> {
+  const response = await repositoryFetch(fetcher, supremeCourtRepositoryUrl({ ...filters, strona: 1, rozmiar_strony: 1 })!, { headers: { accept: "application/json" } });
+  if (!response.ok) throw new Error(`SN_REPOSITORY_HTTP_${response.status}`);
+  const total = object(await response.json().catch(() => null))?.liczba_wynikow;
+  if (typeof total !== "number") throw new Error("SN_REPOSITORY_COUNT_MISSING");
+  return total;
+}
+
 /** The repository's records, or null when it did not answer as the repository (then sn.pl is asked). */
 async function repositoryRecords(filters: SupremeCourtSearchFilters, fetcher: CaseLawFetch, delays?: number[]): Promise<Record<string, unknown>[] | null> {
   const url = supremeCourtRepositoryUrl(filters);
