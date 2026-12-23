@@ -54,6 +54,16 @@ export function rwandaLines(words: Word[]): string[] {
 }
 
 /** The text of one language column, pages in order (the gazette's running head and page numbers left out). */
+/** A page in the gazette's three columns (Kinyarwanda, English, French). */
+export function rwandaColumned(page: Word[]): boolean {
+  if (page.length < 18) return false;
+  const [first, second] = gutters(page);
+  const crossing = page.filter((word) => (word.x < first && first < word.right) || (word.x < second && second < word.right)).length;
+  const middle = (word: Word) => (word.x + word.right) / 2;
+  const left = page.filter((word) => middle(word) < first).length, right = page.filter((word) => middle(word) >= second).length;
+  return crossing <= page.length * 0.12 && Math.min(left, right, page.length - left - right) >= page.length * 0.15;
+}
+
 export function rwandaColumn(pages: Word[][], language: RwandaLanguage): string {
   const out: string[] = [];
   for (const page of pages) {
@@ -89,6 +99,16 @@ export function rwandaArticles(text: string, language: RwandaLanguage): National
     articles.set(unit, { unit, heading: body.split("\n", 1)[0]!, text: body, amendments: [] });
   }
   return [...articles.values()];
+}
+
+export async function rwandaPageCount(data: Uint8Array): Promise<number> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(data), verbosity: 0 });
+  try {
+    return (await task.promise).numPages;
+  } finally {
+    await task.destroy();
+  }
 }
 
 export async function rwandaPages(data: Uint8Array): Promise<Word[][]> {

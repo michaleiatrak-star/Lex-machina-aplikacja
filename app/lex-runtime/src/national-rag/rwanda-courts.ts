@@ -76,3 +76,8 @@ export function rwandaCourts(place: { sector?: string; district?: string }): Rwa
   const inDistrict = found.filter((item) => plain(item.seatDistrict) === district);
   return district && inDistrict.length ? inDistrict : found;
 }
+
+/** Districts, sectors and seats of courts: names of places, not of people. */
+export function rwandaPlaces(): string[] {
+  return ["Kigali", "Rwanda", ...PRIMARY.flatMap(([court, district, sectors]) => [court, district, ...sectors.split(" ")]), ...Object.values(INTERMEDIATE).flat()];
+}

@@ -48,6 +48,8 @@ export class NationalRagToolRuntime {
 
   /** A provision or judgment read from the official portal: verified for this answer, with its address. */
   private record(doc: NationalDoc, unit: string, evidence: string): void {
+    // A reading of a scan proves no wording.
+    if (this.store.readByOcr(doc.id)) return;
     if (!this.verified || !evidence.trim()) return;
     const judgment = doc.section === "judgment" || doc.section === "report";
     if (judgment ? !doc.caseNo : doc.section === "guidance" && doc.type !== "customs act") return;
@@ -120,6 +122,12 @@ export class NationalRagToolRuntime {
         this.events.push({ tool: call.name, target, ok: answer.status === "OK" });
         return { tool_use_id: call.id, content: JSON.stringify(answer) };
       } catch (error) {
+        // A scan takes the OCR longer than one call waits; it goes on, and the next reading finds the text.
+        const reading = this.store.reading();
+        if (error instanceof Error && error.message === "NATIONAL_SOURCE_TIMEOUT" && reading) {
+          this.events.push({ tool: call.name, target, ok: false });
+          return { tool_use_id: call.id, content: JSON.stringify({ status: "READING", instruction: "Dokument jest jeszcze czytany (OCR skanu trwa kilka minut). Zajmij się resztą i odczytaj go ponownie; jeśli nadal nie będzie gotowy, podaj adres, oznacz treść jako niezweryfikowaną i poproś o powtórzenie pytania za kilka minut." }) };
+        }
         this.events.push({ tool: call.name, target, ok: false });
         return { tool_use_id: call.id, content: JSON.stringify({ status: "ERROR", error: (error instanceof Error ? error.message : String(error)).slice(0, 200), instruction: "Źródło nie odpowiedziało. Napisz, czego nie sprawdzono; nie podawaj brzmienia z pamięci." }), is_error: true };
       }
@@ -132,6 +140,7 @@ export class NationalRagToolRuntime {
     const ended = doc.section === "repealed" || changes.some((item) => item.kind === "REPEALS");
     return {
       title: doc.name, date: doc.date, url: doc.url,
+      ...(this.store.readByOcr(doc.id) ? { scan: "Tekst odczytany przez OCR ze skanu: może zawierać błędy, numery i kwoty porównaj z oryginałem; bez statusu zweryfikowany." } : {}),
       ...(law ? { number: doc.number.split("|")[0] || undefined, type: doc.type, state: ended ? "UCHYLONY" : "OBOWIĄZUJE (wg portalu)" } : { ...(doc.section === "guidance" ? { kind: doc.kind, publisher: doc.category } : { caseNumber: doc.caseNo, court: doc.court, kind: doc.kind }) }),
       ...(changes.length ? { changedBy: changes.slice(0, MAX_CHANGES).map((item) => `${VERBS[item.kind]}: ${item.doc.name} (${item.doc.date}) ${item.doc.url}`) } : {})
     };
@@ -150,7 +159,7 @@ export class NationalRagToolRuntime {
     if (!this.store.catalogueAt() && !this.offline) await this.within(this.store.refreshCatalogue());
   }
   private async text(doc: NationalDoc): Promise<void> {
-    if (doc.textStatus !== "TEXT" && !this.offline) await this.within(this.store.ensureText(doc.id));
+    if (doc.textStatus !== "TEXT" && !this.offline) await this.within(this.store.ensureText(doc.id, true));
   }
 
   private async search(input: Record<string, unknown>): Promise<Record<string, unknown>> {
@@ -198,7 +207,7 @@ export class NationalRagToolRuntime {
     await this.text(doc);
     const held = this.store.languagesHeld(doc.id);
     const language = [said(input.language), this.store.source.language, ...held].find((item) => held.includes(item));
-    if (!language) return { status: "NO_TEXT", ...this.card(doc), instruction: "Dokument na portalu jest skanem bez warstwy tekstu albo nie został jeszcze pobrany. Podaj adres i oznacz przepis jako niezweryfikowany." };
+    if (!language) return { status: "NO_TEXT", ...this.card(doc), instruction: "Dokument na portalu jest skanem, którego OCR nie odczytał (brak komponentu OCR albo słaby skan). Podaj adres i oznacz przepis jako niezweryfikowany." };
     const units = this.store.units(doc.id, language);
     const head = { status: "OK", ...this.card(doc), language, languagesHeld: held, readAt: this.store.fetchedAt(doc.id), ...(others.length ? { otherMatches: others } : {}) };
     const law = doc.section === "act" || doc.section === "repealed";

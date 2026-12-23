@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { rwandaLines, type rwandaPages } from "../eli/rwanda.js";
+import { rwandaColumn, rwandaColumned, rwandaLines, type rwandaPages } from "../eli/rwanda.js";
 import { oneLine, type NationalHttp, type NationalRow, type NationalUnit } from "./store.js";
 
 /**
@@ -149,6 +149,16 @@ export function guidanceUnits(pages: Awaited<ReturnType<typeof rwandaPages>>, ty
   const units = new Map<string, NationalUnit[]>();
   const written = pages.filter((page) => page.length >= 5).length;
   if (!written || written < pages.length / 3) return units;
+  // Rulings and rules are printed like the gazette, in three columns; the English one answers first.
+  if (type !== "tariff" && type !== "customs act" && pages.filter(rwandaColumned).length >= written / 2) {
+    for (const language of ["en", "rw", "fr"] as const) {
+      units.set(language, pages.flatMap((page, index) => {
+        const text = rwandaColumned(page) ? rwandaColumn([page], language) : rwandaLines(page).join("\n");
+        return text.trim() ? [{ unit: `s. ${index + 1}`, heading: `page ${index + 1}`, text }] : [];
+      }));
+    }
+    return units;
+  }
   const lines = pages.map((page) => rwandaLines(page));
   const read = type === "tariff" ? tariffUnits(lines.flat()) : type === "customs act" ? customsActUnits(lines.flat()) : [];
   units.set("en", read.length > 100 ? read : lines.flatMap((page, index) => (page.join("").trim() ? [{ unit: `s. ${index + 1}`, heading: `page ${index + 1}`, text: page.join("\n") }] : [])));

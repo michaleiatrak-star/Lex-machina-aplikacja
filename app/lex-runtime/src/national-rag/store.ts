@@ -30,6 +30,9 @@ export type NationalHttp = { bytes(url: string, accept: string, limitMs?: number
 /** A tool only this country has (its time limits, courts, central bank). */
 export type NationalTool = { name: string; description: string; required: string[]; properties: Record<string, unknown>; run(input: Record<string, unknown>, http: NationalHttp): Promise<Record<string, unknown>> };
 
+/** Reads the pages of a scan: the words with their places in points, as in a text layer. */
+export type NationalOcr = (data: Uint8Array, pages: number) => Promise<Array<Array<{ text: string; x: number; right: number; y: number }>>>;
+
 export type NationalSource = {
   country: string; name: string; portal: string;
   /** The language of the search and the languages an act may be held in. */
@@ -40,7 +43,8 @@ export type NationalSource = {
   /** Every document of the portal; a section it could not read is left out, and the list held here stays. */
   catalogue(http: NationalHttp): Promise<NationalRow[]>;
   tools?: NationalTool[];
-  text(doc: NationalDoc, http: NationalHttp): Promise<{ sha256: string; units: Map<string, NationalUnit[]>; links: NationalLink[] }>;
+  /** `ocr` reads a scan; the units come from its words then. */
+  text(doc: NationalDoc, http: NationalHttp, ocr?: NationalOcr | null): Promise<{ sha256: string; units: Map<string, NationalUnit[]>; links: NationalLink[]; ocr?: boolean }>;
   /** A portal address or identifier to the document's ref. */
   reference(value: string): string | null;
   actNumber(value: string): { full: string } | { prefix: string } | null;
@@ -68,6 +72,9 @@ export function ftsTerms(query: string, stopWords: readonly string[] = []): stri
 
 /** Of a tariff's editions only the newest answers a question; an older one is read when it is named. */
 const NEWEST_TARIFF = "AND NOT (doc.type='tariff' AND doc.date < (SELECT max(newest.date) FROM doc AS newest WHERE newest.type='tariff'))";
+
+/** In body.error of a text read from a scan. */
+const OCR_TEXT = "OCR";
 
 const quote = (value: string): string => `'${value.replace(/'/gu, "''")}'`;
 
@@ -172,25 +179,36 @@ export class NationalLawStore {
 
   // ---- texts ----
 
+  /** The application's OCR, for a scan somebody opens; the background download leaves scans alone. */
+  ocr: NationalOcr | null = null;
+
   /** The text of one document, fetched unless held (a file replaced on the portal is read again). */
-  ensureText(id: number): Promise<void> {
+  ensureText(id: number, readScan = false): Promise<void> {
     const doc = this.doc(id);
     if (!doc) return Promise.reject(new Error("NATIONAL_DOCUMENT_UNKNOWN"));
     const held = this.one<{ file: string; status: string }>("SELECT file, status FROM body WHERE doc=?", id);
     if (held?.status === "TEXT" && held.file === doc.file) return Promise.resolve();
-    const running = this.loading.get(id) ?? this.load(doc).finally(() => this.loading.delete(id));
+    const running = this.loading.get(id) ?? this.load(doc, readScan ? this.ocr : null).finally(() => this.loading.delete(id));
     this.loading.set(id, running);
     return running;
   }
 
-  private async load(doc: NationalDoc): Promise<void> {
+  private async load(doc: NationalDoc, engine: NationalOcr | null): Promise<void> {
+    const ocr: NationalOcr | null = engine && (async (data, pages) => {
+      this.scans += 1;
+      try {
+        return await engine(data, pages);
+      } finally {
+        this.scans -= 1;
+      }
+    });
     try {
-      const { sha256, units, links } = await this.source.text(doc, this.http);
+      const { sha256, units, links, ocr: read } = await this.source.text(doc, this.http, ocr);
       this.transaction(() => {
         this.db.prepare("DELETE FROM unit WHERE doc=?").run(doc.id);
         const put = this.db.prepare("INSERT INTO unit(doc, lang, pos, unit, heading, body) VALUES (?,?,?,?,?,?)");
         for (const [lang, items] of units) items.forEach((item, pos) => put.run(doc.id, lang, pos, item.unit, item.heading, item.text));
-        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,NULL,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, this.now());
+        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,?,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, read && units.size ? OCR_TEXT : null, this.now());
         this.db.prepare("DELETE FROM link WHERE doc=? AND kind IN ('REPEALS','REPEALS_PART')").run(doc.id);
         const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,?)");
         for (const { key, kind } of links) if (key !== doc.number) link.run(doc.id, key, kind);
@@ -200,6 +218,16 @@ export class NationalLawStore {
       this.db.prepare("INSERT INTO body(doc, file, status, error, triedAt) VALUES (?,?,'FAILED',?,?) ON CONFLICT(doc) DO UPDATE SET error=excluded.error, triedAt=excluded.triedAt, status=CASE WHEN body.status='TEXT' THEN 'TEXT' ELSE 'FAILED' END").run(doc.id, doc.file, code, this.now());
       throw error;
     }
+  }
+
+  /** Documents being read by the OCR now. */
+  reading(): number {
+    return this.scans;
+  }
+  private scans = 0;
+
+  readByOcr(id: number): boolean {
+    return this.one<{ error: string | null }>("SELECT error FROM body WHERE doc=? AND status='TEXT'", id)?.error === OCR_TEXT;
   }
 
   /** The next act in force without its text: laws first, the newest first. */

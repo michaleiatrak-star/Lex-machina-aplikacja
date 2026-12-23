@@ -63,10 +63,10 @@ export const IMPLEMENTED_PROVIDERS: Readonly<Record<JurisdictionComponent, reado
   "weryfikacja-przepisow": ["pl-eli", "rw-amategeko"],
   orzecznictwo: ["pl-sady", "rw-amategeko"],
   rejestry: ["pl-krs-vat-ceidg"],
-  anonimizacja: ["pl"],
-  ocr: ["pl"],
+  anonimizacja: ["pl", "rw-nazwiska"],
+  ocr: ["pl", "rw-skany"],
   semantyka: ["pl"],
-  sady: ["pl"]
+  sady: ["pl", "rw-ustawa-30-2018"]
 };
 
 export const COMPONENT_LABELS: Readonly<Record<JurisdictionComponent, string>> = {

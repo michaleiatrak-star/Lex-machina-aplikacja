@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { judgmentParagraphs } from "../eli/readers.js";
-import { rwandaArticles, rwandaColumn, rwandaLines, rwandaPages, type RwandaLanguage } from "../eli/rwanda.js";
+import { rwandaArticles, rwandaColumn, rwandaLines, rwandaPageCount, rwandaPages, type RwandaLanguage } from "../eli/rwanda.js";
 import { readGuidance, readGuidanceList, guidanceUnits } from "./rwanda-guidance.js";
 import { RWANDA_TOOLS } from "./rwanda-tools.js";
 import { oneLine, type NationalLink, type NationalRow, type NationalSection, type NationalSource, type NationalUnit } from "./store.js";
@@ -103,17 +103,22 @@ export const RWANDA_SOURCE: NationalSource = {
     return rows;
   },
 
-  async text(doc, http) {
+  async text(doc, http, ocr) {
+    const scanned = async (data: Uint8Array): Promise<Pages | null> => (ocr ? await ocr(data, await rwandaPageCount(data)).catch(() => null) : null);
     if (doc.section === "guidance") {
       const { data, sha256 } = await readGuidance(doc.url, http);
-      return { sha256, units: guidanceUnits(await rwandaPages(data), doc.type), links: [] };
+      const units = guidanceUnits(await rwandaPages(data), doc.type);
+      const read = units.size ? null : await scanned(data);
+      return { sha256, units: read ? guidanceUnits(read, doc.type) : units, links: [], ocr: read !== null };
     }
     const { data: found } = await http.json<{ data: { file_url?: string } | Array<{ file_url?: string }> }>(`${API}/documents-files/${doc.file}`);
     const address = new URL((Array.isArray(found) ? found[0] : found)?.file_url ?? "");
     if (address.protocol !== "https:" || address.hostname !== FILES_HOST) throw new Error("NATIONAL_FILE_ADDRESS");
     const data = await http.bytes(address.href, "application/pdf", 180_000);
     const sha256 = createHash("sha256").update(data).digest("hex");
-    const units = documentUnits(await rwandaPages(data), doc);
+    let units = documentUnits(await rwandaPages(data), doc);
+    const read = units.size ? null : await scanned(data);
+    if (read) units = documentUnits(read, doc);
     const links: NationalLink[] = [];
     if (doc.section === "act" || doc.section === "repealed") {
       for (const item of units.get("en") ?? []) {
@@ -122,7 +127,7 @@ export const RWANDA_SOURCE: NationalSource = {
         links.push(...whole.map((key) => ({ key, kind: "REPEALS" as const })), ...part.map((key) => ({ key, kind: "REPEALS_PART" as const })));
       }
     }
-    return { sha256, units, links };
+    return { sha256, units, links, ocr: read !== null };
   },
 
   reference: (value) => /^https:\/\/www\.rra\.gov\.rw(\/\S+\.pdf)$/iu.exec(value)?.[1]?.replace(/^/u, "rra:") ??
