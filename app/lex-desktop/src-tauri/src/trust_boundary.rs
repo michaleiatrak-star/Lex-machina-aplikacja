@@ -61,6 +61,8 @@ struct BridgeState {
     child: Option<Child>,
     // Why the runtime did not start (shown on the sign-in screen instead of a crash).
     start_error: Option<String>,
+    // Raised by every shutdown: a start that was under way then ends instead of taking over.
+    shutdowns: u64,
 }
 
 pub struct RuntimeBridge {
@@ -69,6 +71,9 @@ pub struct RuntimeBridge {
     // and the managed sign-in are over (or failed), so the sign-in screen does not flash first.
     starting: Mutex<bool>,
     started: Condvar,
+    // Held for the whole start (up to 60 s), so that `state` is not: the window's own thread
+    // reads `state` (status, closing) and a wait there shows a white window that does not respond.
+    start_lock: Mutex<()>,
 }
 
 impl RuntimeBridge {
@@ -91,9 +96,11 @@ impl RuntimeBridge {
                 managed_password: None,
                 child: None,
                 start_error: None,
+                shutdowns: 0,
             }),
             starting: Mutex::new(false),
             started: Condvar::new(),
+            start_lock: Mutex::new(()),
         })
     }
 
@@ -124,6 +131,10 @@ impl RuntimeBridge {
     }
 
     pub fn start(&self, resource_dir: &Path) -> Result<(), String> {
+        let _starting = self
+            .start_lock
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         let mut state = self
             .state
             .lock()
@@ -143,6 +154,9 @@ impl RuntimeBridge {
             }
             return Ok(());
         }
+        let shutdowns = state.shutdowns;
+        let bootstrap_token = state.bootstrap_token.clone();
+        drop(state);
 
         let executable = env::var_os("LEX_DESKTOP_RUNTIME_EXECUTABLE")
             .map(std::path::PathBuf::from)
@@ -151,7 +165,17 @@ impl RuntimeBridge {
                     .join("runtime")
                     .join(runtime_executable_name())
             });
+        self.start_executable(&executable, bootstrap_token, shutdowns, Duration::from_secs(60))
+    }
 
+    // `state` is locked only to store the child and its address, never while waiting.
+    fn start_executable(
+        &self,
+        executable: &Path,
+        bootstrap_token: String,
+        shutdowns: u64,
+        limit: Duration,
+    ) -> Result<(), String> {
         if !executable.is_file() {
             return Err(format!(
                 "DESKTOP_RUNTIME_MISSING:{}",
@@ -163,7 +187,7 @@ impl RuntimeBridge {
             load_or_create_support_identity()
                 .ok();
 
-        let mut command = Command::new(&executable);
+        let mut command = Command::new(executable);
         command
             .env("LEX_HOST", "127.0.0.1")
             .env("LEX_PORT", "0")
@@ -174,7 +198,7 @@ impl RuntimeBridge {
             .env("LEX_DESKTOP_PID", std::process::id().to_string())
             .env(
                 "LEX_DESKTOP_BOOTSTRAP_TOKEN",
-                &state.bootstrap_token,
+                &bootstrap_token,
             )
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -233,6 +257,16 @@ impl RuntimeBridge {
             .stdout
             .take()
             .ok_or_else(|| "DESKTOP_RUNTIME_STDOUT_MISSING".to_string())?;
+        {
+            // In `state` from the first moment: a window closed during the start ends the runtime.
+            let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if state.shutdowns != shutdowns {
+                drop(state);
+                kill_runtime_tree(&mut child);
+                return Err("DESKTOP_RUNTIME_START_CANCELLED".to_string());
+            }
+            state.child = Some(child);
+        }
         let (tx, rx) = mpsc::channel();
 
         thread::spawn(move || {
@@ -245,17 +279,25 @@ impl RuntimeBridge {
             }
         });
 
-        let address = match rx.recv_timeout(Duration::from_secs(60)) {
-            Ok(address) => address,
-            Err(_) => {
-                kill_runtime_tree(&mut child);
-                return Err("DESKTOP_RUNTIME_START_TIMEOUT".to_string());
+        let received = rx.recv_timeout(limit);
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.shutdowns != shutdowns {
+            return Err("DESKTOP_RUNTIME_START_CANCELLED".to_string());
+        }
+        match received {
+            Ok(address) => {
+                state.address = Some(address);
+                Ok(())
             }
-        };
-
-        state.address = Some(address);
-        state.child = Some(child);
-        Ok(())
+            Err(_) => {
+                let child = state.child.take();
+                drop(state);
+                if let Some(mut child) = child {
+                    kill_runtime_tree(&mut child);
+                }
+                Err("DESKTOP_RUNTIME_START_TIMEOUT".to_string())
+            }
+        }
     }
 
     pub fn record_start_error(&self, error: String) {
@@ -274,6 +316,7 @@ impl RuntimeBridge {
             .lock()
             .map_err(|_| "DESKTOP_STATE_POISONED".to_string())?;
 
+        state.shutdowns += 1;
         state.address = None;
         if let Some(mut token) = state.session_token.take() {
             unsafe_zero_string(&mut token);
@@ -285,7 +328,9 @@ impl RuntimeBridge {
             unsafe_zero_string(&mut secret);
         }
 
-        if let Some(mut child) = state.child.take() {
+        let child = state.child.take();
+        drop(state);
+        if let Some(mut child) = child {
             #[cfg(target_os = "windows")]
             kill_runtime_tree(&mut child);
 
@@ -3121,5 +3166,82 @@ mod tests {
         assert!(parse_loopback_address("127.0.0.1:4317").is_ok());
         assert!(parse_loopback_address("0.0.0.0:4317").is_err());
         assert!(parse_loopback_address("192.168.1.10:4317").is_err());
+    }
+
+    // A runtime that starts but never announces its address (a slow disk, an antivirus scan, the
+    // first build of the database).
+    #[cfg(unix)]
+    fn silent_runtime(name: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("lex-silent-{name}-{}", std::process::id()));
+        std::fs::write(&path, "#!/bin/sh\nexec sleep 30\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[cfg(unix)]
+    fn start_silent(bridge: &Arc<RuntimeBridge>, executable: &Path, limit: Duration) -> thread::JoinHandle<Result<(), String>> {
+        let handle = {
+            let bridge = Arc::clone(bridge);
+            let executable = executable.to_path_buf();
+            thread::spawn(move || bridge.start_executable(&executable, "token".to_string(), 0, limit))
+        };
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while bridge.state.try_lock().map(|state| state.child.is_none()).unwrap_or(true) {
+            assert!(std::time::Instant::now() < deadline, "state is held during the start");
+            thread::sleep(Duration::from_millis(10));
+        }
+        handle
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn window_thread_never_waits_for_a_runtime_that_is_starting() {
+        let executable = silent_runtime("status");
+        let bridge = Arc::new(RuntimeBridge::new().unwrap());
+        let start = start_silent(&bridge, &executable, Duration::from_secs(20));
+
+        let asked = std::time::Instant::now();
+        assert_eq!(bridge.start_error(), None);
+        assert!(asked.elapsed() < Duration::from_millis(500));
+
+        // Closing the window during the start ends the runtime at once.
+        bridge.shutdown().unwrap();
+        assert!(asked.elapsed() < Duration::from_secs(3));
+        assert_eq!(start.join().unwrap(), Err("DESKTOP_RUNTIME_START_CANCELLED".to_string()));
+        assert!(asked.elapsed() < Duration::from_secs(3));
+        let state = bridge.state.lock().unwrap();
+        assert!(state.child.is_none() && state.address.is_none());
+        let _ = std::fs::remove_file(&executable);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn silent_runtime_is_ended_after_the_limit_and_not_started_after_a_shutdown() {
+        let executable = silent_runtime("limit");
+        let bridge = Arc::new(RuntimeBridge::new().unwrap());
+        let start = start_silent(&bridge, &executable, Duration::from_millis(300));
+        assert_eq!(start.join().unwrap(), Err("DESKTOP_RUNTIME_START_TIMEOUT".to_string()));
+        assert!(bridge.state.lock().unwrap().child.is_none());
+
+        bridge.shutdown().unwrap();
+        assert_eq!(
+            bridge.start_executable(&executable, "token".to_string(), 0, Duration::from_secs(20)),
+            Err("DESKTOP_RUNTIME_START_CANCELLED".to_string())
+        );
+        let _ = std::fs::remove_file(&executable);
+    }
+
+    // A plain `#[tauri::command] fn` runs on the window's own thread. Only the stubs that return
+    // a constant may; anything that waits (a process, a lock, a file) needs `command(async)`.
+    #[test]
+    fn commands_that_may_wait_do_not_run_on_the_window_thread() {
+        let source = include_str!("lib.rs").replace("\r\n", "\n");
+        let plain: Vec<&str> = source
+            .split("#[tauri::command]\nfn ")
+            .skip(1)
+            .filter_map(|rest| rest.split('(').next())
+            .collect();
+        assert_eq!(plain, ["component_setup_status", "component_setup_start", "component_setup_finish"]);
     }
 }
