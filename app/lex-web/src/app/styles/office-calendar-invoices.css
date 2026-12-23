@@ -129,13 +129,13 @@
   font-variant-numeric: tabular-nums;
 }
 
-.office-month-page .lex-calendar-previews:has(> :nth-child(2)) .lex-calendar-preview {
+.office-month-page .lex-calendar-preview:not(:only-child) {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: var(--lx-space-1);
 }
 
-.office-month-page .lex-calendar-previews:has(> :only-child) .lex-calendar-preview > span {
+.office-month-page .lex-calendar-preview:only-child > span {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -314,7 +314,7 @@
     padding: var(--lx-space-1) var(--lx-space-2);
   }
 
-  .office-month-page .lex-calendar-previews:has(> :only-child) .lex-calendar-preview > span {
+  .office-month-page .lex-calendar-preview:only-child > span {
     -webkit-line-clamp: 1;
   }
 

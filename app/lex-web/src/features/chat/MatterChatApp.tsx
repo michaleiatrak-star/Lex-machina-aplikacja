@@ -60,7 +60,8 @@ import { CompactSettingRow } from "../settings/CompactSettingRow";
 import { CaseDocumentPreview } from "../documents/CaseDocumentPreview";
 import { Button, Checkbox, SelectField, TextArea, TextInput, NativeInput } from "../../ui/primitives/controls";
 import { appendChatSuggestion, CaseChatWelcome } from "./CaseChatWelcome";
-import { moveUnassignedDraft, updateConversationDraft, type DraftEdit } from "./conversation-draft";
+import type { DraftEdit } from "./conversation-draft";
+import { createDraftStore, DraftTextArea, useHasDraft } from "./ConversationDraft";
 import { readFilesPanelOpen, saveFilesPanelOpen } from "../settings/text-size.js";
 import { CASE_FILE_CATEGORIES, caseFileCategory } from "../cases/case-file-categories.js";
 import { caseFileListing, type CaseFileSort } from "../cases/case-file-listing.js";
@@ -1954,10 +1955,10 @@ export default function MatterChatApp({
   const [automaticSkills, setAutomaticSkills] = useState(true);
   const [skillFilter, setSkillFilter] = useState("");
 
-  const [conversationDrafts, setConversationDrafts] = useState(() => new Map<string, string>());
-  const query = conversationDrafts.get(caseId) ?? "";
+  const [drafts] = useState(createDraftStore);
+  const hasDraft = useHasDraft(drafts, caseId);
   function setQuery(edit: DraftEdit, targetCaseId = caseId): void {
-    setConversationDrafts((drafts) => updateConversationDraft(drafts, targetCaseId, edit));
+    drafts.edit(targetCaseId, edit);
   }
   const [homeConversationDraft, setHomeConversationDraft] = useState<HomeConversationDraft>({ task: "", caseId: "", topic: "" });
   const [chatTextSize, setChatTextSize] = useState<ChatTextSize>(() => readChatTextSize());
@@ -3075,9 +3076,9 @@ export default function MatterChatApp({
     ) {
       const pending = pendingFirstMessage;
       setPendingFirstMessage(null);
-      if (pending.text === query.trim()) void executeMessage(pending.text, { fromComposer: true });
+      if (pending.text === drafts.get(caseId).trim()) void executeMessage(pending.text, { fromComposer: true });
     }
-  }, [pendingFirstMessage, caseId, caseBusy, selectedCase, threadReady, executing, firstMessageFilesPending, query]);
+  }, [pendingFirstMessage, caseId, caseBusy, selectedCase, threadReady, executing, firstMessageFilesPending, hasDraft]);
 
   // The switch is sent once the thread's action shows the new skill (fresh routing state).
   useEffect(() => {
@@ -3182,7 +3183,7 @@ export default function MatterChatApp({
         canReidentify: created.canReidentify ?? true
       };
       setCases((current) => [...current.filter((item) => item.caseId !== created.caseId), createdItem]);
-      if (!caseTarget.current) setConversationDrafts((drafts) => moveUnassignedDraft(drafts, created.caseId));
+      if (!caseTarget.current) drafts.moveUnassigned(created.caseId);
       setPendingFirstMessage(null);
       setCaseSection("documents");
       setDocumentStaging(createDocumentStagingState());
@@ -5360,7 +5361,7 @@ export default function MatterChatApp({
 
   async function sendMessage(): Promise<void> {
     if (!canSend) return;
-    const plain = query.trim();
+    const plain = drafts.get(caseId).trim();
     if (creatingCase.current || sendingMessage.current || caseTarget.current !== caseId) return;
     if (!caseId && individual) {
       try {
@@ -5565,7 +5566,7 @@ export default function MatterChatApp({
   const canSend =
     runtimeOnline &&
     assistantCanSend &&
-    Boolean(query.trim()) &&
+    hasDraft &&
     threadReady &&
     !executing &&
     !caseBusy &&
@@ -5574,10 +5575,10 @@ export default function MatterChatApp({
   // While automatic steps run, a written message waits for the running step (one at a time).
   const autoStepsRunning = executing && (messages.at(-1)?.meta ?? "").startsWith("automatycznie") && !autoStopRef.current;
   const canQueueInterjection =
-    autoStepsRunning && Boolean(query.trim()) && !queuedInterjection && Boolean(caseId) && canWriteCase(selectedCase);
+    autoStepsRunning && hasDraft && !queuedInterjection && Boolean(caseId) && canWriteCase(selectedCase);
   function queueInterjection(): void {
     if (!canQueueInterjection || !caseId) return;
-    setQueuedInterjection({ caseId, text: query.trim() });
+    setQueuedInterjection({ caseId, text: drafts.get(caseId).trim() });
     setQuery("");
     setMessages((current) => [
       ...current,
@@ -7082,9 +7083,10 @@ export default function MatterChatApp({
                   </Button>
                 </div>
               ) : null}
-              <TextArea variant="custom"
+              <DraftTextArea variant="custom"
+                store={drafts}
+                caseId={caseId}
                 ref={composerInputRef}
-                value={query}
                 maxLength={20_000}
                 disabled={Boolean(caseId && !canWriteCase(selectedCase))}
                 placeholder={
@@ -7094,7 +7096,6 @@ export default function MatterChatApp({
                       ? selectedDeterministicAction.question
                       : t("Opisz swoją sprawę albo zadaj pytanie…")
                 }
-                onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.shiftKey) {
                     event.preventDefault();
@@ -7113,7 +7114,7 @@ export default function MatterChatApp({
                       const targetId = event.target.value;
                       if (!targetId || caseBusy || creatingCase.current || executing || sendingMessage.current) return;
                       switchToCase(targetId);
-                      setConversationDrafts((drafts) => moveUnassignedDraft(drafts, targetId));
+                      drafts.moveUnassigned(targetId);
                     }}
                   >
                     <option value="">{t("Wybierz sprawę")}</option>
@@ -7941,7 +7942,7 @@ export default function MatterChatApp({
               let targetCaseId = submittedCaseId;
               if (targetCaseId) {
                 if (!canWriteCase(matterCases.find((item) => item.caseId === targetCaseId))) return;
-                const current = conversationDrafts.get(targetCaseId)?.trimEnd();
+                const current = drafts.get(targetCaseId).trimEnd();
                 if (current && current !== task && current.length + 2 + task.length > 20_000) {
                   setCaseError(t("Szkice są za długie, aby je połączyć. Skróć wiadomość lub otwórz szkic w sprawie."));
                   return;
