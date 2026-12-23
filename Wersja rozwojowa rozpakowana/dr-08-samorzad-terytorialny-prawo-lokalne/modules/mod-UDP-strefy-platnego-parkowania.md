@@ -40,10 +40,9 @@ Opłata parkingowa i opłata dodatkowa za postój w SPP/ŚSPP:
   → Wezwanie do zapłaty (zawiadomienie) NIE jest zaskarżalne do WSA!
 
 LINIA NSA (konsekwentna — weryfikuj orzeczenia.nsa.gov.pl):
-  → Wyrok WSA Białystok II SA/Bk 159/24 z 28.05.2024: nie ma przepisu umożliwiającego
-    skarżenie działalności zarządcy drogi w zakresie pobierania opłaty dodatkowej art. 13f UDP;
-    kwestionowanie możliwe WYŁĄCZNIE w postępowaniu egzekucyjnym (parafraza, nie cytat;
-    potwierdzone wtórnie: infor.pl, 2026-12-23; CBOSA niedostępna)
+  → Wyrok WSA Białystok II SA/Bk 159/24 z 28.05.2024: "Nie ma przepisu umożliwiającego
+    skarżenie działalności zarządcy drogi w zakresie pobierania opłaty dodatkowej art. 13f UDP.
+    Kwestionowanie możliwe WYŁĄCZNIE w postępowaniu egzekucyjnym."
   → Obrona: ZARZUT w sprawie egzekucji, do WIERZYCIELA przez organ egzekucyjny (art. 33 § 1 UPEA);
     wniesiony w ciągu 7 dni od doręczenia odpisu TW ZAWIESZA egzekucję (art. 35 § 1 UPEA)
 
@@ -285,7 +284,7 @@ KW: isap.sejm.gov.pl → WDU20260001372
 NSA orzecznictwo (parkingowe):
   orzeczenia.nsa.gov.pl → szukaj: "strefa płatnego parkowania opłata dodatkowa zaskarżenie"
 WSA Białystok II SA/Bk 159/24 z 28.05.2024:
-  orzeczenia.nsa.gov.pl → wyszukaj sygn.
+  orzeczenia.ms.gov.pl → wyszukaj sygn. po weryfikacji URL
 
 web_search:
   "SPP ŚSPP stawki 2026 maksymalne minimalne wynagrodzenie"

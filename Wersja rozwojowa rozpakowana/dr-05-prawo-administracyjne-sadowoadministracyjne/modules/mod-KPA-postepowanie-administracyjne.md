@@ -201,8 +201,7 @@ w postępowaniu
     organu STATUTOWEGO) — zgoda WYRAŻANA w FORMIE postanowienia,
     NA które NIE przysługuje ZAŻALENIE
   → ⭐ CIEKAWY, PRAKTYCZNY case Z orzecznictwa (wyrok NSA Z
-    24.05.2018, sygn. II OSK 1621/16; potwierdzone wtórnie:
-    rp.pl, 2026-12-23; CBOSA niedostępna): NAWET GDY organ NIE wydał
+    24.05.2018, sygn. II OSK 1621/16): NAWET GDY organ NIE wydał
     FORMALNEGO postanowienia O dopuszczeniu organizacji, ALE
     PRZYJMOWAŁ jej OŚWIADCZENIA i doręczał JEJ pisma/decyzje — TE
     fakty NALEŻY uznać ZA dorozumiane DOPUSZCZENIE do udziału
@@ -214,8 +213,7 @@ w postępowaniu
     FIZYCZNA posiadająca ZDOLNOŚĆ do czynności PRAWNYCH — ⚠️ WAŻNE
     ograniczenie: STOWARZYSZENIE/organizacja SPOŁECZNA NIE MOŻE
     być pełnomocnikiem STRONY (potwierdzone WYROKIEM WSA Kielce z
-    6.02.2019, sygn. II SA/Ke 779/18;
-    zweryfikowano w pełnym tekście (dlajurysty.pl) 2026-12-23; CBOSA niedostępna) — TYLKO KONKRETNA osoba
+    6.02.2019, sygn. II SA/Ke 779/18) — TYLKO KONKRETNA osoba
     fizyczna
 
 Potwierdzone w 8+ zgodnych źródeł, w tym BEZPOŚREDNIO dosłowny
@@ -289,7 +287,7 @@ nieobecne
     wyłączeniu OD udziału w postępowaniu W SPRAWIE wniosku o
     PONOWNE rozpatrzenie sprawy, JEŻELI brał UDZIAŁ w wydaniu
     decyzji OBJĘTEJ wnioskiem (POTWIERDZONE uchwałą 7 sędziów NSA
-    z 22.07.2007)
+    z 2007 r.; ⚠️ [NIEWERYFIKOWANE] data i sygnatura — sprawdź w CBOSA przed powołaniem)
 
 ⭐⭐⭐ KONSEKWENCJE PROCESOWE — KLUCZOWE powiązanie: JEŻELI decyzja
   ZOSTAŁA wydana przez PRACOWNIKA lub ORGAN podlegający WYŁĄCZENIU
@@ -300,9 +298,7 @@ nieobecne
   wynik sprawy"
 
 ⭐ ŚWIEŻE POTWIERDZENIE orzecznicze: wyrok NSA Z **1.04.2025 R.**
-  (sygn. II OSK 253/25; potwierdzone wtórnie: jklaw.pl, 2026-12-23; CBOSA niedostępna;
-  teza: wyłączenie Z art. 24 §1 pkt 5 obejmuje też pracownika, KTÓRY
-  wydał decyzję badaną potem W trybie nadzwyczajnym) — NSA POZOSTAJE KONSEKWENTNY w OCENIE
+  (sygn. II OSK 253/25) — NSA POZOSTAJE KONSEKWENTNY w OCENIE
   prawnej NARUSZENIA przepisów O wyłączeniu — POTWIERDZA WAGĘ
   zasady BEZSTRONNOŚCI, MIMO że TAK "stałe LINIE orzecznicze" SĄ
   rzadkie W praktyce prawniczej
@@ -327,6 +323,8 @@ Z NAJCZĘŚCIEJ praktycznie ISTOTNYCH mechanizmów proceduralnych
   podaniu, ALBO na ADRES powiązany Z kwalifikowaną usługą
   REJESTROWANEGO doręczenia elektronicznego, ZA pomocą KTÓREJ
   wniesiono PODANIE
+  Gdy e-doręczenie niemożliwe: hybrydowo przez operatora albo przez pracowników
+  (art. 39 § 2), w ostateczności przesyłką rejestrowaną (§ 3)
 
 ⭐⭐⭐ ART. 40 — KOMU doręcza SIĘ pisma:
   → §1: PISMA doręcza się STRONIE, a GDY strona DZIAŁA przez
@@ -430,10 +428,7 @@ etap każdej sprawy administracyjnej
     NIE KRÓTSZYM niż **7 DNI**, z POUCZENIEM, że NIEUSUNIĘCIE
     braków spowoduje POZOSTAWIENIE podania BEZ rozpoznania
   ⭐⭐⭐ WAŻNA praktyczna KWALIFIKACJA z orzecznictwa (WSA Kraków
-    27.09.2017 III SA/Kr 711/17; NSA 3.08.2012 II OSK 826/11 dotyczy
-    innej kwestii: pozostawienie BEZ rozpoznania nie przeszkadza
-    organowi wydać rozstrzygnięcia, GDY uzna je za niezasadne;
-    potwierdzone wtórnie: rp.pl, 2026-12-23; CBOSA niedostępna):
+    27.09.2017 III SA/Kr 711/17; NSA 3.08.2012 II OSK 826/11):
     pozostawienie BEZ rozpoznania NIE następuje W FORMIE decyzji
     ani POSTANOWIENIA — to CZYNNOŚĆ materialno-techniczna, o
     KTÓREJ trzeba TYLKO POINFORMOWAĆ stronę (⭐ BRAK zwykłego środka
@@ -582,6 +577,6 @@ e-prawnik.pl, srokowo-online.pl, prawo.link).
 | Zasiłek rodzinny / DPS | GOPS / MOPS | SKO |
 | Kara administracyjna | Organ branżowy | Organ wyższy |
 | Decyzja środowiskowa | RDOŚ / Wójt | GDOŚ / SKO |
-| Decyzja ZUS / KRUS | ZUS / KRUS | Sąd Okręgowy (pracy) |
+| Decyzja ZUS / KRUS | ZUS / KRUS | Sąd Okręgowy; Sąd Rejonowy m.in. zasiłki chorobowe, odszkodowania wypadkowe, niepełnosprawność (art. 477⁸ KPC) |
 
 ---

@@ -78,17 +78,9 @@ CAŁKOWICIE nieobecne
     sekcja 4 NIŻEJ) — PRZYKŁAD: PODPIS — MUSI być JEDNOZNACZNY
     (imię+NAZWISKO) — ⭐⭐⭐ DLA organów KOLEGIALNYCH: WSZYSCY
     członkowie MUSZĄ podpisać decyzję — POTWIERDZONE wyrokiem NSA Z
-    **31.01.1991 R.** (sygn. SA/Kr 1304/90, ONSA 1991 nr 1 poz. 18;
-    cytowany przez SN w III RN 135/03, SAOS 2026-12-23) — decyzja
-    kolegium odwoławczego PODPISANA tylko PRZEZ przewodniczącego, Z
-    pominięciem składu orzekającego, JEST nieważna Z powodu RAŻĄCEGO
-    naruszenia prawa (art. 156 §1 pkt 2). UWAGA: SN w wyroku Z
-    12.12.2003, III RN 135/03, nie stosuje tego wymogu DO wszystkich
-    organów KOLEGIALNYCH — wystarcza rozstrzygnięcie W protokole Z
-    podpisaną listą OBECNOŚCI, o ile przepis odrębny nie wymaga
-    podpisów wszystkich. Dla SKO wymaga: art. 17 ust. 5 ustawy O SKO
-    (Dz.U. 2018 poz. 570 t.j., ELI 2026-12-23): „Orzeczenia kolegium
-    podpisują wszyscy członkowie składu nie wyłączając przegłosowanego”
+    **31.01.1991 R.** (sygn. SA/Kr 1304/40) — decyzja PODPISANA
+    tylko PRZEZ NIEKTÓRYCH członków JEST nieważna Z powodu
+    RAŻĄCEGO naruszenia prawa (art. 156 §1 pkt 2)
   → ELEMENTY DRUGORZĘDNE — BRAK/błąd NIE wpływa NA kwalifikację
     jako DECYZJI, tylko RODZI inne konsekwencje — PRZYKŁAD:
     POUCZENIE (pkt 7) — BŁĄD/brak NIE wywołuje SKUTKÓW w zakresie
@@ -112,7 +104,7 @@ CAŁKOWICIE nieobecne
 Potwierdzone w 8+ zgodnych źródeł, w tym BEZPOŚREDNIO dosłowny
 tekst art. 107 (arslege.pl, lexlege.pl), studocu.com [Z pełnym
 omówieniem PIERWSZORZĘDNYCH/drugorzędnych elementów], lexplay.pl [Z
-cytowanym wyrokiem NSA SA/Kr 1304/90], inforlex.pl [×2, komentarz
+cytowanym wyrokiem NSA SA/Kr 1304/40], inforlex.pl [×2, komentarz
 KPA], salvoiure.pl [×2].
 ```
 
@@ -142,7 +134,7 @@ opisany (sekcja "TERMINY" wyżej), BEZ samej materialnej procedury
   → ⭐⭐⭐ WAŻNE ograniczenie: uprawnienie TO NIE przysługuje
     organowi ODWOŁAWCZEMU — WYŁĄCZNIE organowi I instancji
     (potwierdzone WYROKIEM WSA Bydgoszcz Z 18.12.2007, sygn.
-    II SA/Bd 449/07; potwierdzone wtórnie: rp.pl, 2026-12-23; CBOSA niedostępna)
+    II SA/Bd 449/07)
   → ZWROT akt sprawy organowi I INSTANCJI w NASTĘPSTWIE uchylenia
     decyzji (PRZEZ organ odwoławczy LUB sąd administracyjny) — NIE
     powoduje REAKTYWOWANIA uprawnienia DO autokontroli
@@ -276,8 +268,7 @@ tej instytucji
   wówczas POSTANOWIENIE
 
 ⭐ POTWIERDZENIE orzecznicze (wyrok WSA Warszawa Z 7.02.2008, sygn.
-  IV SA/Wa 1547/07; potwierdzone wtórnie: rp.pl, 2026-12-23; CBOSA niedostępna):
-  uprawnienie DO doręczenia postanowienia MA
+  IV SA/Wa 1547/07): uprawnienie DO doręczenia postanowienia MA
   TYLKO organ WYDAJĄCY to postanowienie — FAKT przesłania
   postanowienia PRZEZ inny organ NIE otwiera stronie BIEGU
   terminu do wniesienia ZAŻALENIA

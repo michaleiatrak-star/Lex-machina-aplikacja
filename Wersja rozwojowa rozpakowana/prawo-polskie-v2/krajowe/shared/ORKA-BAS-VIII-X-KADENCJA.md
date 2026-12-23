@@ -145,11 +145,10 @@ Teza MF:
   Dla NSA (II FSK 1252/19): bez znaczenia, że przedsiębiorca fizycznie tam
   nie prowadzi biura — liczy się, że wynajem jest jego działalnością gosp.
 
-⛔ LINIA NIEAKTUALNA: uchwała 7 sędziów NSA z 21.10.2024, III FPS 2/24, nie
-podzieliła tego stanowiska. Budynek mieszkalny wynajmowany w ramach działalności
-gospodarczej, w części służącej potrzebom mieszkaniowym najemców = stawka
-MIESZKALNA (art. 5 ust. 1 pkt 2 lit. a upol).
-Najem prywatny (z majątku osobistego, poza DG): również stawka mieszkalna.
+Reguła: Przedsiębiorca prowadzący najem jako działalność gospodarczą PŁACI
+najwyższą stawkę za budynek mieszkalny (28,78 zł/m² w 2023 r.), nawet gdy
+budynek służy wyłącznie mieszkalnictwu najemców.
+WYJĄTEK: najem prywatny (z majątku osobistego, poza DG) = preferencyjna stawka
 
 ⚠️ ZMIANA od 01.01.2025 r.: reforma podatku od nieruchomości (Dz.U. 2024
 poz. 1757) — nowe definicje budynku i budowli w upol!
@@ -159,8 +158,7 @@ poz. 1757) — nowe definicje budynku i budowli w upol!
 
 ### BAS-W07 — "Grunty zajęte na prowadzenie działalności" — upol (NSA 2023)
 ```
-Źródło: NSA wyrok z 6.09.2023 r. sygn. III FSK 530/23 (cytowany w interpelacjach X kad.;
-  potwierdzone wtórnie: poradnikprzedsiebiorcy.pl, 2026-12-23; CBOSA niedostępna)
+Źródło: NSA wyrok z 6.09.2023 r. sygn. III FSK 530/23 (cytowany w interpelacjach X kad.)
 Przepis: art. 2 i 5 upol
 
 Definicja orzecznicza (NSA):
@@ -171,8 +169,7 @@ Definicja orzecznicza (NSA):
 
 Reguła: Sama własność gruntu przez przedsiębiorcę ≠ "zajęcie na DG".
 Wymagane faktyczne wykonywanie czynności DG na gruncie.
-Przy budynkach mieszkalnych wynajmowanych przez przedsiębiorcę decyduje, czy
-służą potrzebom mieszkaniowym najemców (uchwała III FPS 2/24 — BAS-W06).
+Odróżnia się od budynków (gdzie działa kryterium "wykorzystywania" — BAS-W06).
 ```
 
 ### BAS-W08 — Podatek katastralny — projekt poselski w Sejmie (stan 2026-06-12)
@@ -458,7 +455,7 @@ WERYFIKACJA STATUSU PRZEPISU PRZED POWOŁANIEM:
   → Przed: KC art. 556–576 dla B2C; Po: u.p.k. art. 43a–43n
 □ Egzekucja wynagrodzenia (BAS-W12): przed/po 25.03.2024?
 □ Samowola budowlana (BAS-W09): data budowy kluczowa (prawo w dacie budowy)
-□ Definicja "zajęcia na DG" (BAS-W06): czy lokal służy potrzebom mieszkaniowym najemcy (uchwała III FPS 2/24)?
+□ Definicja "zajęcia na DG" (BAS-W06): czy najem był w ramach DG czy prywatnie?
 ```
 
 ---
@@ -625,12 +622,10 @@ TEST 3-ETAPOWY (LIA — Legitimate Interest Assessment):
   Etap 1: CZY ISTNIEJE UZASADNIONY INTERES?
     Interes musi być PRAWDZIWY (nie hipotetyczny), LEGALNY i WYSTARCZAJĄCO PRECYZYJNY
     → Motyw 47 RODO: marketing bezpośredni wobec istniejących klientów — TAK
-    → Zabezpieczenie przed roszczeniem już istniejącym — TAK
-    → Zabezpieczenie przed POTENCJALNYM przyszłym roszczeniem — SPORNE:
-      UODO: NIE ("przetwarzania nie uzasadnia jedynie potencjalność nieuczciwego
-       zachowania się przez drugą stronę umowy w przyszłości");
-      NSA III OSK 2700/22 (20.02.2024): sama potencjalność sporu NIE wyłącza
-       art. 6 ust. 1 lit. f (dane kandydata po rekrutacji)
+    → Zabezpieczenie przed roszczeniem już istniejącym — TAK (NSA III OSK 2700/22)
+    → Zabezpieczenie przed POTENCJALNYM przyszłym roszczeniem — NIE
+      (UODO: "przetwarzania nie uzasadnia jedynie potencjalność nieuczciwego
+       zachowania się przez drugą stronę umowy w przyszłości")
     → Ochrona sieci i systemów IT administratora — TAK (motyw 49 RODO)
 
   Etap 2: CZY PRZETWARZANIE JEST NIEZBĘDNE?

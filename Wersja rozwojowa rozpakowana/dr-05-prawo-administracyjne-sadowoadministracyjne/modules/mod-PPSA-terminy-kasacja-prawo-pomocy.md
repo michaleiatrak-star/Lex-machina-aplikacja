@@ -67,8 +67,7 @@ działów) — patrz sekcja "Pozostaje do pogłębienia".
     DOPUSZCZALNE TYLKO W PRZYPADKACH WYJĄTKOWYCH (⭐⭐ orzecznictwo NSA:
     NIEZNAJOMOŚĆ przepisów ani SUBIEKTYWNE przeświadczenie o
     niesprawiedliwym działaniu organu NIE należą do takich wyjątkowych
-    przypadków — post. NSA z 27.11.2013, II FZ 1116/13
-    [potwierdzone wtórnie: legalnabudowa.pl, 2026-12-23; CBOSA niedostępna])
+    przypadków — post. NSA z 27.11.2013, II FZ 1116/13)
 
 ⭐⭐ ART. 88 — SPÓŹNIONY lub Z MOCY USTAWY NIEDOPUSZCZALNY wniosek —
   sąd ODRZUCA na POSIEDZENIU NIEJAWNYM (⭐ BEZ badania przesłanek braku
@@ -520,8 +519,7 @@ GRUPA 3 — INNE PRZYCZYNY (art. 273):
   §2: PÓŹNIEJSZE WYKRYCIE okoliczności faktycznych LUB środków
       dowodowych, które MOGŁYBY mieć wpływ na wynik sprawy, a z których
       strona NIE MOGŁA skorzystać w poprzednim postępowaniu — ⭐⭐
-      POTWIERDZONE ORZECZNICTWEM (WSA Lublin, 30.01.2024, II SA/Lu 1150/23;
-      strona wyroku w inforlex.pl 2026-12-23; CBOSA niedostępna):
+      POTWIERDZONE ORZECZNICTWEM (WSA Lublin, II SA/Lu 1150/23, 2024):
       okoliczności/dowody MUSZĄ być RZECZYWISTE w chwili wydania
       zaskarżonego orzeczenia — skarżący musi wykazać, że ISTNIAŁY W
       DNIU WYDANIA orzeczenia (nie powstały PÓŹNIEJ) i miały WPŁYW na

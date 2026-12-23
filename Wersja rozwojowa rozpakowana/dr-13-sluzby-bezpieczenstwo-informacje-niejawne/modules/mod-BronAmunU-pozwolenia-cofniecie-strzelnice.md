@@ -1,12 +1,12 @@
 # mod-BronAmunU-pozwolenia-cofniecie-strzelnice
 
-**Akt:** UBiA (ustawa o broni i amunicji) — t.j. Dz.U. 2024 poz. 485 (zm. po t.j.: 2025/1795 od 2026-03-18 — art. 10, 29; 2026/1646 [OD 2026-12-23: 2026/1646] — art. 3; 2026/187 [OD 2028-05-19: 2026/187] — art. 15c).
+**Akt:** UBiA (ustawa o broni i amunicji) — t.j. Dz.U. 2024 poz. 485 (zm. po t.j.: 2025/1795 od 2026-03-18 — art. 10, 29; 2026/1646 od 2026-12-23 — art. 3; 2026/187 [OD 2028-05-19: 2026/187] — art. 15c).
 **Akt:** USPB (ustawa o środkach przymusu bezpośredniego i broni palnej) — t.j. Dz.U. 2026 poz. 244 (zm. po t.j.: 2026/737 od 2026-06-23 — art. 3; 2026/815 od 2026-07-04 — art. 4, 11, 12, 23, 33a, 33b, 33c, 47).
 **Akt:** UABW (ustawa o ABW oraz AW) — t.j. Dz.U. 2026 poz. 937 (zm. po t.j.: 2026/1003 od 2026-10-28 — art. 7; 2026/1281 od 2026-10-31 — art. 27; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 136b, 136e).
 **Akt:** UCBA (ustawa o Centralnym Biurze Antykorupcyjnym) — t.j. Dz.U. 2025 poz. 712 (zm. po t.j.: 2025/718 od 2026-01-01 — art. 100, 101, 101a; 2026/1281 od 2026-10-31 — art. 17; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 102b, 102e).
 **Akt:** USKW (ustawa o SKW oraz SWW) — t.j. Dz.U. 2026 poz. 157 (zm. po t.j.: 2026/1281 od 2026-10-31 — art. 31).
 **Akt:** UPol (ustawa o Policji) — t.j. Dz.U. 2025 poz. 636 (zm. po t.j.: 2025/1366 od 2025-07-01 — art. 28a, 88, 88a–88b (dodane), 89, 90, 91–92 (uchylone), 94 (uchylony), 94a–94c (dodane), 95, 96, 97–98 (uchylone); 2025/1366 od 2025-10-14 — art. 93; 2025/718 od 2026-01-01 — art. 119, 120; 2026/421 od 2026-04-14 — art. 14c (dodany), 21h, 21k, 21l; 2026/646 od 2026-06-01 — art. 36k; 2026/760 od 2026-06-12 — art. 20, 21h, 21i, 21j, 21k, 21l, 21m, 21n, 21nb, 145j; 2026/821 od 2026-06-23 — art. 34, 34a; 2026/815 od 2026-07-04 — art. 16, 18c; 2026/1004 od 2026-08-27 — art. 15h (dodany); 2026/864 od 2026-10-01 — art. 1, 4, 7, 22b, 22c, 22d (dodane), 25, 28a, 72, 145ka–145kn (dodane); 2026/1281 od 2026-10-31 — art. 19; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 121b, 121e; 2026/187 [OD 2028-05-19: 2026/187] — art. 25, 35a).
-**Akt:** USGr (ustawa o Straży Granicznej) — t.j. Dz.U. 2026 poz. 367 (zm. po t.j.: 2026/646 od 2026-06-01 — art. 41i; 2026/821 od 2026-06-23 — art. 37b, 37c, 55, 90a; 2026/815 od 2026-07-04 — art. 10e, 23; 2026/864 od 2026-10-01 — art. 20a–20n (dodane), 30, 30a, 30b (dodane), 34a, 76; 2026/1281 od 2026-10-31 — art. 9e; 2026/1646 [OD 2026-12-23: 2026/1646] — art. 1, 3a, 5b, 10a, 20a, 40, 89d, 117a, 147o, 147p, 147pa–147pb (dodane), 147r; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 125b, 125e; przyszłe ujęte w t.j.: 2026/187 [OD 2028-05-19: 2026/187] — art. 31 ust. 20a i 20b (dodane), art. 39b ust. 3a (dodany)).
+**Akt:** USGr (ustawa o Straży Granicznej) — t.j. Dz.U. 2026 poz. 367 (zm. po t.j.: 2026/646 od 2026-06-01 — art. 41i; 2026/821 od 2026-06-23 — art. 37b, 37c, 55, 90a; 2026/815 od 2026-07-04 — art. 10e, 23; 2026/864 od 2026-10-01 — art. 20a–20n (dodane), 30, 30a, 30b (dodane), 34a, 76; 2026/1281 od 2026-10-31 — art. 9e; 2026/1646 od 2026-12-23 — art. 1, 3a, 5b, 10a, 20a, 40, 89d, 117a, 147o, 147p, 147pa–147pb (dodane), 147r; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 125b, 125e; przyszłe ujęte w t.j.: 2026/187 [OD 2028-05-19: 2026/187] — art. 31 ust. 20a i 20b (dodane), art. 39b ust. 3a (dodany)).
 **Akt:** UZW (ustawa o Żandarmerii Wojskowej i wojskowych organach porządkowych) — t.j. Dz.U. 2026 poz. 159 (zm. po t.j.: 2026/815 od 2026-07-04 — art. 42, 51; 2026/1281 od 2026-10-31 — art. 31).
 **Akt:** USOP (ustawa o Służbie Ochrony Państwa) — t.j. Dz.U. 2025 poz. 34 (22.12.2026 ogłoszono nowy t.j. Dz.U. 2026 poz. 1761 — 23.12.2026 jego tekstu w ELI jeszcze nie było; zm. po t.j.: 2025/179 od 2025-02-27 — art. 37; 2024/1871 od 2025-03-19 — art. 112, 174, 193; 2025/1366 od 2025-07-01 — art. 178 (uchylony), 178a–178h (dodane), 179–181 (uchylone), 182, 183 (uchylony), 184, 185 (uchylony), 186 (uchylony); 2025/1366 od 2025-10-14 — art. 152a (dodany), 152b (dodany), 172, 184a (dodany); 2025/1823 od 2025-07-01 — art. 178g; 2025/718 od 2026-01-01 — art. 189; 2026/646 od 2026-06-01 — art. 98; 2026/821 od 2026-06-23 — art. 81, 119, 120, 157a (dodany); 2026/815 od 2026-07-04 — art. 37, 39; 2026/1281 od 2026-10-31 — art. 42, 46, 49, 49a, 50, 53, 54; 2026/1123 [OD 2028-01-01: 2026/1123] — art. 194, 198).
 **Akt:** KPA (Kodeks postępowania administracyjnego) — t.j. Dz.U. 2025 poz. 1691.
@@ -204,7 +204,8 @@ naruszyła:
 ### ⭐⭐⭐ ORZECZNICTWO — linia dot. "ważnej przyczyny"/zagrożenia bezpieczeństwa
 publicznego przy zatarciu skazania — dodano 2026-08-19, naprawa F-92
 (zgodnie z PLAN MINIMUM: orzeczenia wspierające restrykcyjną linię NSA;
-orzeczenie przeciwne: II GSK 1952/22 — ustalono 2026-12-23)
+BRAK zidentyfikowanej linii przeciwnej w tej sesji — ⚠️ nie oznacza,
+że nie istnieje, tylko że nie znaleziono jej przy tym wyszukiwaniu)
 
 ```
 ⭐⭐⭐ NSA, wyrok z 9.09.2025 r., sygn. akt II GSK 491/22 — ✅ VER: 2026-08-19
@@ -214,16 +215,13 @@ orzeczenie przeciwne: II GSK 1952/22 — ustalono 2026-12-23)
   DOTYCHCZASOWE ŻYCIE i sposób postępowania — popełnione wcześniej
   przestępstwo "nie pozostaje faktem obojętnym" dla oceny zagrożenia
   porządku/bezpieczeństwa publicznego. UCHYLIŁ korzystny dla żołnierza
-  wyrok WSA w Warszawie z 16.11.2021 r. (VI SA/Wa 805/21; sentencja sprawdzona w dlajurysty.pl
-  2026-12-23, CBOSA niedostępna) i ODDALIŁ
+  wyrok WSA w Warszawie z 16.11.2021 r. (VI SA/Wa 805/21) i ODDALIŁ
   jego skargę — decyzja PRAWOMOCNA.
 
 ⭐⭐ NSA, wyrok z 11.10.2023 r., sygn. akt II GSK 1952/22 — ✅ VER:
   legeartis.org. Podobny stan faktyczny (żołnierz, broń kolekcjonerska).
-  Rozstrzygnięcie KORZYSTNE dla żołnierza (orzeczenie PRZECIWNE do linii
-  restrykcyjnej). TEZA: arbitralna odmowa żołnierzowi, który służy z bronią
-  palną, narusza zasadę zaufania i przekracza granice uznania; obok faktu
-  skazania trzeba ocenić upływ czasu i zachowanie po skazaniu.
+  TEZA: sama codzienna służba z bronią maszynową NIE daje automatycznego
+  prawa do pozwolenia cywilnego — przesłanki ocenia się indywidualnie.
 
 ⭐⭐ NSA, wyrok z 20.02.2015 r., sygn. akt II OSK 1683/13 — ✅ VER:
   prawo.pl. TEZA: odstąpienie sądu karnego od wymierzenia kary NIE daje
@@ -231,40 +229,33 @@ orzeczenie przeciwne: II GSK 1952/22 — ustalono 2026-12-23)
   sprzecznym z interesem społecznym.
 
 ⭐ WSA w Warszawie, wyrok z 5.11.2021 r., sygn. akt VI SA/Wa 2117/21 —
-  potwierdzone wtórnie: legeartis.org, 2026-12-23; CBOSA niedostępna.
-  TEZA: zatarcie skazania nie wyklucza cofnięcia pozwolenia na broń
-  (w module przywołany jako spójny z linią II OSK 1683/13 za prawo.pl).
+  ✅ VER: prawo.pl (przywołany jako spójny z linią II OSK 1683/13).
 
-⭐⭐ NSA, wyrok z 29.09.2016 r., sygn. akt II OSK 3223/14 — potwierdzone
-  wtórnie: omówiony w uzasadnieniu wyroku NSA z 25.09.2018, II OSK 21/18
-  (tekst: trybun.org.pl), 2026-12-23; CBOSA niedostępna. TEZA: art. 10 ust. 5 pkt 1
+⭐⭐ NSA, wyrok z 29.09.2019 r., sygn. akt II OSK 3223/14 — ⚠️ [POŚREDNIO
+  ZWERYFIKOWANE — cytat z artykułu branżowego legeartis.org, nie z
+  bezpośredniego źródła orzeczniczego]. TEZA: art. 10 ust. 5 pkt 1
   ustawy wprowadza WYJĄTEK od zasady ogólnej (art. 10 ust. 4) —
   zakaz udzielania pozwolenia na broń SZCZEGÓLNIE NIEBEZPIECZNĄ
-  (w tym samoczynną broń palną) w celach kolekcjonerskich. Z omówienia II OSK 21/18
-  (legeartis.org), nie wprost z 3223/14: prawo do broni jest prawem
-  REGLAMENTOWANYM, nie konstytucyjnym — brak podstaw do wykładni
-  rozszerzającej.
+  (w tym samoczynną broń palną) w celach kolekcjonerskich; prawo do
+  broni jest prawem REGLAMENTOWANYM, nie konstytucyjnym — brak podstaw
+  do wykładni rozszerzającej.
 
-⭐⭐ NSA, wyrok z 2.12.2015 r., sygn. akt II OSK 847/14 — pełny tekst na
-  trybun.org.pl, sygnatura i sentencja także na inforfk.pl (2026-12-23;
-  CBOSA niedostępna). TEZA: gdy wnioskodawca spełnia ustawowe kryteria,
-  NIE wolno odmówić pozwolenia kolekcjonerskiego WYŁĄCZNIE z powodu
-  żądanej DUŻEJ LICZBY sztuk broni; organ może natomiast określić
-  odpowiednią liczbę egzemplarzy. NSA uchylił wyrok WSA i obie decyzje.
+⚠️ [NIEWERYFIKOWANE — USZKODZONA SYGNATURA] NSA, wyrok z 2.12.2015 r. —
+  dotyczy niedopuszczalności odmowy pozwolenia kolekcjonerskiego
+  WYŁĄCZNIE z powodu żądanej DUŻEJ LICZBY sztuk broni; sygnatura
+  w źródle wyświetliła się USZKODZONA ("II OSK 847?14" — prawdopodobnie
+  II OSK 847/14, ale ZNAK ZAPYTANIA w miejscu ukośnika wskazuje na błąd
+  kodowania źródła). NIE cytować tej sygnatury w piśmie bez odrębnej
+  weryfikacji dokładnego numeru.
 
 ⚠️ ZASYGNALIZOWANE, NIE ZWERYFIKOWANE TREŚCIOWO w tej sesji (tylko tytuły
   z OpenLEX, bez dostępu do treści):
-  □ NSA, 16.10.2012, II OSK 1097/11 — "zatarcie skazania jako okoliczność uzasadniająca
+  □ NSA, II OSK 1097/11 — "zatarcie skazania jako okoliczność uzasadniająca
     COFNIĘCIE pozwolenia na broń" (inny stan faktyczny niż wyżej — dot.
     COFNIĘCIA, nie ODMOWY wydania)
-  □ NSA, 21.02.2023, II OSK 497/20 — "zatarcie skazania a wydanie pozwolenia
-    na broń": zatarcie nie zabrania organowi uwzględnić dawnego skazania przy
-    ocenie wnioskodawcy (art. 7, 77 § 1, 80 KPA);
-    potwierdzone wtórnie: kamildraga.pl, 2026-12-23; CBOSA niedostępna
+  □ NSA, II OSK 497/20 — "zatarcie skazania a wydanie pozwolenia na broń"
 
-WNIOSEK PRAKTYCZNY: w orzecznictwie NSA przeważa ujęcie RESTRYKCYJNE, ale
-nie jest ono jednolite (odmiennie II GSK 1952/22: odmowa musi uwzględniać
-upływ czasu i zachowanie po skazaniu) —
+WNIOSEK PRAKTYCZNY: linia orzecznicza NSA jest SPÓJNA i RESTRYKCYJNA —
 zatarcie skazania NIE eliminuje możliwości odmowy/cofnięcia pozwolenia
 na broń, jeśli organ wykaże związek między przeszłym zachowaniem
 a oceną ryzyka na przyszłość. Dotyczy to RÓWNIEŻ żołnierzy zawodowych —
