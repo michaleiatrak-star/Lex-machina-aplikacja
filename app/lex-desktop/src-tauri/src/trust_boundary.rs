@@ -353,7 +353,7 @@ impl RuntimeBridge {
                 let _ = child.kill();
             }
 
-            let _ = child.wait();
+            wait_at_most(&mut child, Duration::from_secs(5));
         }
 
         Ok(())
@@ -935,15 +935,32 @@ fn kill_runtime_tree(child: &mut Child) {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let pid = child.id().to_string();
-        let _ = Command::new("taskkill.exe")
+        if let Ok(mut taskkill) = Command::new("taskkill.exe")
             .args(["/PID", &pid, "/T", "/F"])
             .creation_flags(CREATE_NO_WINDOW)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .status();
+            .spawn()
+        {
+            wait_at_most(&mut taskkill, Duration::from_secs(5));
+        }
     }
     let _ = child.kill();
-    let _ = child.wait();
+    wait_at_most(child, Duration::from_secs(5));
+}
+
+// Never without a limit: Windows does not end a process whose read from a disk that stopped
+// answering is still pending, and the window's own thread waits here when the app closes. The
+// app then stayed open and its update never started (user report 2026-12-23, 0.2.110).
+fn wait_at_most(child: &mut Child, limit: Duration) -> bool {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(None) if std::time::Instant::now() < deadline => thread::sleep(Duration::from_millis(50)),
+            Ok(None) => return false,
+            _ => return true,
+        }
+    }
 }
 
 impl Drop for RuntimeBridge {
@@ -3230,6 +3247,17 @@ mod tests {
             Err("DESKTOP_RUNTIME_START_CANCELLED".to_string())
         );
         let _ = std::fs::remove_file(&executable);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn closing_does_not_wait_for_a_process_that_does_not_end() {
+        let mut child = Command::new("sleep").arg("30").spawn().unwrap();
+        let asked = std::time::Instant::now();
+        assert!(!super::wait_at_most(&mut child, Duration::from_millis(200)));
+        assert!(asked.elapsed() < Duration::from_secs(2));
+        child.kill().unwrap();
+        assert!(super::wait_at_most(&mut child, Duration::from_secs(5)));
     }
 
     // A plain `#[tauri::command] fn` runs on the window's own thread. Only the stubs that return

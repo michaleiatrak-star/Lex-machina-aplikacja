@@ -225,7 +225,12 @@ function Wait-ParentExit([int]$ProcessId) {
   if ($ProcessId -le 0) { return }
   $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
   if (-not $process) { return }
-  if (-not $process.WaitForExit(120000)) {
+  if ($process.WaitForExit(30000)) { return }
+  # The application is closing but hangs (user report 2026-12-23: "Przygotowanie aktualizacji…"
+  # under a frozen window). It handed the update over already: end it and go on.
+  Write-Host "UPDATE_PARENT_FORCED:$ProcessId"
+  Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
+  if (-not $process.WaitForExit(30000)) {
     throw "UPDATE_PARENT_EXIT_TIMEOUT:$ProcessId"
   }
 }
