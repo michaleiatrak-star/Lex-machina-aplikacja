@@ -174,3 +174,15 @@ describe("the draft while the answer is written (live 2026-11-06)", () => {
     expect(draftDisplayText(draft, true)).toContain("CN-GATE");
   });
 });
+
+describe("the cleaned answer kept between drawings", () => {
+  it("is the same text again and follows a changed content", () => {
+    const message = { role: "assistant", content: "### CP-FACT\nUstalenia." };
+    const first = visibleContent(message, false);
+    expect(visibleContent(message, false)).toBe(first);
+    expect(visibleContent({ ...message }, false)).toBe(first);
+    message.content = "Inna odpowiedź.";
+    expect(visibleContent(message, false)).toBe("Inna odpowiedź.");
+    expect(visibleContent(message, true)).toBe(message.content);
+  });
+});

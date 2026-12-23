@@ -1,6 +1,6 @@
 import { Disclosure, DisclosureSummary } from "../../ui/primitives/Disclosure";
 import { Button } from "../../ui/primitives/controls";
-import { t } from "../../i18n";
+import { currentLocale, t } from "../../i18n";
 import {
   useEffect,
   useMemo,
@@ -164,9 +164,11 @@ export function askAboutText(citation: WorkspaceDocumentCitation, viewer: HTMLEl
   return t("Wyjaśnij ten fragment ({label}): „{shown}”\n", { label: citation.label, shown: shown });
 }
 
+const NO_CITATIONS: WorkspaceDocumentCitation[] = [];
+
 export function DocumentCitationContent({
   content,
-  citations = [],
+  citations = NO_CITATIONS,
   onOpenUrl,
   markdown = true,
   caseId,
@@ -202,45 +204,51 @@ export function DocumentCitationContent({
     setWhole(Boolean(accessFor(citation)));
   };
   const selectedAccess = selected ? accessFor(selected) : null;
-  const byMarker = useMemo(
-    () => new Map(citations.map((item) => [item.marker, item])),
-    [citations]
-  );
-  // Citation markers and links inside paragraphs, lists and table cells.
-  const renderText = (text: string, key: string, before = "") =>
-    text.split(/(\[\[LEXDOCREF:docref_\d+\]\])/g).map((part, index, parts) => {
-      const citation = byMarker.get(part);
-      if (!citation) {
+  // The drawn text is kept until the text itself changes: the conversation is drawn on every typed letter, and
+  // reading the Markdown and the provisions of every message again took 190 ms a letter (40 messages, 2026-12-23).
+  // A click reads the current props through the ref.
+  const open = useRef(openAt);
+  open.current = openAt;
+  const locale = currentLocale();
+  const body = useMemo(() => {
+    const byMarker = new Map(citations.map((item) => [item.marker, item]));
+    // Citation markers and links inside paragraphs, lists and table cells.
+    const renderText = (text: string, key: string, before = "") =>
+      text.split(/(\[\[LEXDOCREF:docref_\d+\]\])/g).map((part, index, parts) => {
+        const citation = byMarker.get(part);
+        if (!citation) {
+          return (
+            <SourceLinkedText
+              key={`${key}-${index}`}
+              content={part}
+              onOpenUrl={onOpenUrl}
+              {...(sources ? { sources } : {})}
+              before={before + parts.slice(0, index).join("")}
+            />
+          );
+        }
+        // A footnote number (Patron-style) with the quote's state; the document and page in the title.
+        const fidelity = citationFidelity(citation);
+        const number = citations.indexOf(citation) + 1;
         return (
-          <SourceLinkedText
-            key={`${key}-${index}`}
-            content={part}
-            onOpenUrl={onOpenUrl}
-            {...(sources ? { sources } : {})}
-            before={before + parts.slice(0, index).join("")}
-          />
+          <a
+            key={`${key}-${citation.citationId}-${index}`}
+            href={`#${citationAnchor(citation)}`}
+            className={`document-citation-link document-citation-note ${fidelity.className}`}
+            title={`${citation.label}, ${t("s.")} ${citation.pageStart} · ${fidelity.label}`}
+            aria-label={t("Przypis {number}: {label}, {state}", { number, label: citation.label, state: fidelity.label })}
+            aria-controls={`citation-${citation.citationId}`}
+            onClick={(event) => {
+              event.preventDefault();
+              open.current(citation);
+            }}
+          >
+            {number}
+          </a>
         );
-      }
-      // A footnote number (Patron-style) with the quote's state; the document and page in the title.
-      const fidelity = citationFidelity(citation);
-      const number = citations.indexOf(citation) + 1;
-      return (
-        <a
-          key={`${key}-${citation.citationId}-${index}`}
-          href={`#${citationAnchor(citation)}`}
-          className={`document-citation-link document-citation-note ${fidelity.className}`}
-          title={`${citation.label}, ${t("s.")} ${citation.pageStart} · ${fidelity.label}`}
-          aria-label={t("Przypis {number}: {label}, {state}", { number, label: citation.label, state: fidelity.label })}
-          aria-controls={`citation-${citation.citationId}`}
-          onClick={(event) => {
-            event.preventDefault();
-            openAt(citation);
-          }}
-        >
-          {number}
-        </a>
-      );
-    });
+      });
+    return markdown ? <MarkdownContent content={content} renderText={renderText} /> : renderText(content, "plain");
+  }, [content, citations, sources, onOpenUrl, markdown, locale]);
 
   // A wide screen shows the cited passage next to the conversation (the chat makes room for it).
   useEffect(() => {
@@ -260,7 +268,7 @@ export function DocumentCitationContent({
   return (
     <>
       <div className="chat-message-content">
-        {markdown ? <MarkdownContent content={content} renderText={renderText} /> : renderText(content, "plain")}
+        {body}
       </div>
 
       {citations.length > 0 ? (

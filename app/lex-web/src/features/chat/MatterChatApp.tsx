@@ -1425,11 +1425,18 @@ export function executionMessage(
 }
 
 // Adres ze znacznika VER → weryfikowany przepis (z kotwicą strony, jak w znaczniku).
+const sourcesOfEvidence = new WeakMap<EvidenceItem[], SourceClaim[]>();
+
+// One list per evidence: a new one on every drawing made the message's text be read again.
 function verifiedSources(evidence: EvidenceItem[]): SourceClaim[] {
-  return evidence.flatMap((item) => {
+  const known = sourcesOfEvidence.get(evidence);
+  if (known) return known;
+  const sources = evidence.flatMap((item) => {
     const urls = [item.sourceAnchorUrl, item.sourceUrl].filter((url): url is string => Boolean(url));
     return [...new Set(urls)].map((url) => ({ claim: item.claim, url }));
   });
+  sourcesOfEvidence.set(evidence, sources);
+  return sources;
 }
 
 // Login failures in words; an unknown code is shown with its identifier for support.
