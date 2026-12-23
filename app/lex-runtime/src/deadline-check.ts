@@ -1,3 +1,4 @@
+import { activeCountry } from "./jurisdiction.js";
 import { isoDate, MONTH_WORDS, monthNumber } from "./polish-dates.js";
 
 // The last day of a deadline, counted without a model: the day a term of days, weeks or months
@@ -157,6 +158,8 @@ function noticeFindings(answer: string, question: string): DeadlineFinding[] {
 
 /** Last days given in the answer that are not the last day of any term it names, a day off one. */
 export function deadlineFindings(answer: string, question = ""): DeadlineFinding[] {
+  // Polish rules and holidays: another country counts its own way.
+  if (activeCountry() !== "PL") return [];
   const stated = [...statedFindings(answer), ...noticeFindings(answer, question)];
   const near = nearFindings(answer, question).filter((item) => !stated.some((other) => other.start === item.start));
   return [...stated, ...near].sort((left, right) => left.start - right.start);

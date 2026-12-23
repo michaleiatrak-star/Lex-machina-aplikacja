@@ -71,3 +71,18 @@ describe("the last day of a deadline", () => {
     expect(markWrongDeadlines("Termin upływa 16 grudnia 2026 r.", ASKED)).toBe("Termin upływa 16 grudnia 2026 r.");
   });
 });
+
+describe("another country's law", () => {
+  it("is not counted by the Polish rules", () => {
+    const before = process.env.LEX_JURISDICTION_COUNTRY;
+    try {
+      delete process.env.LEX_JURISDICTION_COUNTRY;
+      expect(deadlineFindings(WRONG, ASKED).length).toBeGreaterThan(0);
+      process.env.LEX_JURISDICTION_COUNTRY = "RW";
+      expect(deadlineFindings(WRONG, ASKED)).toEqual([]);
+    } finally {
+      if (before === undefined) delete process.env.LEX_JURISDICTION_COUNTRY;
+      else process.env.LEX_JURISDICTION_COUNTRY = before;
+    }
+  });
+});
