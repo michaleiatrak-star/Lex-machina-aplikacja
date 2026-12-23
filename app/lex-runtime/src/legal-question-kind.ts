@@ -20,16 +20,25 @@ const CASE_LAW_WORDS =
 const RULING_QUESTION =
   /\b(?:tez[aey]|uchylon\w*|zmienion\w*|obowiazuj\w*|prawomocn\w*|aktualn\w*|nadal|status\w*|czy sad\w* (?:stwierdzil|uznal|orzekl|przyjal)\w*|co (?:orzekl|uznal|stwierdzil|rozstrzygnal)\w*|twierdzeni\w* (?:strony|powoda|pozwanego|skarzacego)|stanowisk\w* strony|czy to (?:sad|strona))\b/;
 
-// "Jaka kwalifikacja prawna i jakie zagrożenie karą?" with the facts in the message, no files: the nine-step
-// court analysis opened with an inventory of the files instead of an answer (live test 2026-12-23).
 const STATUTE_WORDS =
-  /\b(?:podstaw\w* prawn\w*|na (?:jakiej|ktorej) podstawie (?:prawnej|przepisu)|jak\w* przepis\w*|jaki\w* przepis\w*|jaka ustawa|ktor\w* (?:ustawa|przepis)\w*|przepis\w* (?:reguluj|dotycz|okresla|stanowi)\w*|reguluj\w* (?:to )?przepis\w*|podaj (?:mi )?przepis\w*|interpretacj\w* przepis\w*|wykladni\w*|brzmieni\w* (?:art|przepis|ustawy)\w*|stan prawny|nowelizacj\w*|czy (?:zmienil|zmienila|zmienilo) sie (?:brzmienie|przepis|prawo)\w*|jak\w* (?:jest |bedzie )?(?:prawidlow\w* |wlasciw\w* )?kwalifikacj\w* prawn\w*|jak\w* (?:jest )?(?:zagrozeni\w*|kar\w* groz\w*)|co (?:mu |jej |za to )?grozi)\b/;
+  /\b(?:podstaw\w* prawn\w*|na (?:jakiej|ktorej) podstawie (?:prawnej|przepisu)|jak\w* przepis\w*|jaki\w* przepis\w*|jaka ustawa|ktor\w* (?:ustawa|przepis)\w*|przepis\w* (?:reguluj|dotycz|okresla|stanowi)\w*|reguluj\w* (?:to )?przepis\w*|podaj (?:mi )?przepis\w*|interpretacj\w* przepis\w*|wykladni\w*|brzmieni\w* (?:art|przepis|ustawy)\w*|stan prawny|nowelizacj\w*|czy (?:zmienil|zmienila|zmienilo) sie (?:brzmienie|przepis|prawo)\w*)\b/;
 
 /** A question about case law: rulings, lines, a ruling's thesis or status (no document of the user's). */
 export function caseLawQuestion(question: string): boolean {
   const text = fold(question);
   if (OWN_DOCUMENT.test(text)) return false;
   return CASE_LAW_WORDS.test(text) || (SIGNATURE.test(text) && (RULING_QUESTION.test(text) || /\b(?:wyrok|uchwal|postanowien|orzeczen)\w*/.test(text)));
+}
+
+// "Jaka kwalifikacja prawna i jakie zagrożenie karą?" with the facts in the message, no files: the nine-step
+// court analysis opened with an inventory of the files instead of an answer (live test 2026-12-23).
+const OFFENCE_WORDS =
+  /\b(?:jak\w* (?:jest |bedzie )?(?:prawidlow\w* |wlasciw\w* )?kwalifikacj\w* prawn\w*|jak\w* (?:jest )?(?:zagrozeni\w*|kar\w* groz\w*)|co (?:mu |jej |za to )?grozi)\b/;
+
+/** What the act is and what penalty it carries, asked without a document of the user's. */
+export function offenceQuestion(question: string): boolean {
+  const text = fold(question);
+  return !OWN_DOCUMENT.test(text) && OFFENCE_WORDS.test(text);
 }
 
 /** A question about the law: legal basis, provisions, their wording or interpretation. */
