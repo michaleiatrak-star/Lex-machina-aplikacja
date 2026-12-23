@@ -16,6 +16,8 @@ export type DocumentGenerationValidationContext = {
   caseFileNumbers?: string[];
   // Signatures the case's materials name (another proceeding): marked in the file's check, not blocking.
   caseReferences?: string[];
+  // The days of the rulings as the sources read in the conversation gave them.
+  caseDates?: Array<{ signature: string; date: string; kind?: string | null }>;
   // Values the case itself states (user's messages, case documents): not statutory amounts.
   factAmounts?: string[];
   auditEvents: AuditEvent[];
@@ -115,6 +117,7 @@ export function rebuildGenerationExportState(
   }
   for (const signature of context.caseFileNumbers ?? []) ledger.addCaseFileNumber(signature);
   for (const signature of context.caseReferences ?? []) ledger.addCaseReference(signature);
+  for (const { signature, ...decision } of context.caseDates ?? []) ledger.addCaseDate(signature, decision);
   for (const key of context.factAmounts ?? []) ledger.addFactAmount(key);
 
   const audit = new AuditTrail(

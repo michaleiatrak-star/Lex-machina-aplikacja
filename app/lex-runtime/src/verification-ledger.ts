@@ -1,4 +1,5 @@
 import { signatureKey } from "./signature-key.js";
+import { decisionDatesInEvidence, heldDecisions, type KnownDecision } from "./citation-identity.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
 import { compactActAbbreviations } from "./legal-act-abbreviations.js";
 import {
@@ -277,6 +278,32 @@ export class VerificationLedger {
 
   retrievedCases(): string[] {
     return [...this.retrievedCaseKeys];
+  }
+
+  // Days of the rulings under a signature, as a source gave them (citation-identity.ts): a real
+  // signature written with another date is not a verified ruling.
+  private readonly caseDates = new Map<string, KnownDecision[]>();
+
+  addCaseDate(signature: string, decision: KnownDecision): void {
+    const key = caseFileKey(signature);
+    const held = this.caseDates.get(key) ?? [];
+    if (key && !held.some((item) => item.date === decision.date)) this.caseDates.set(key, [...held, decision]);
+  }
+
+  knownDecisions(signature: string): KnownDecision[] {
+    const key = signatureKey(signature);
+    return [
+      ...(this.caseDates.get(caseFileKey(signature)) ?? []),
+      ...this.all()
+        .filter((record) => record.kind === "case" && record.status === "VERIFIED" && (record.caseScope ?? "FULL_TEXT") === "FULL_TEXT" && record.caseSignature && signatureKey(record.caseSignature) === key)
+        .flatMap((record) => decisionDatesInEvidence(record.evidence)),
+      ...heldDecisions(signature)
+    ];
+  }
+
+  /** The dates given by a source, for the file written later from this conversation. */
+  sourcedCaseDates(): Array<{ signature: string } & KnownDecision> {
+    return [...this.caseDates.entries()].flatMap(([signature, decisions]) => decisions.map((item) => ({ signature, ...item })));
   }
 
   // Values the case itself states (the user's messages, the case's documents): a fact of the

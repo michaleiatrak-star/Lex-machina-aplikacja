@@ -48,7 +48,8 @@ import {
   ExportGate,
   type ExportGateReport
 } from "./export-gate.js";
-import { CASE_MATERIAL_MARKER_TEXT, FinalizationGate, markUnverifiedReferences, softenRemainingBlockers, type FinalizationReport } from "./finalization-gate.js";
+import { missingActWarning, missingActs, unsourcedCaseClaims, unsourcedClaimTexts } from "./citation-identity.js";
+import { CASE_MATERIAL_MARKER_TEXT, FinalizationGate, markCaseDates, markUnverifiedReferences, softenRemainingBlockers, type FinalizationReport } from "./finalization-gate.js";
 import { astTextLines } from "./ast-text-lines.js";
 import { stripAstVerificationMarkers } from "./verification-markers.js";
 import { documentCompletenessWarnings } from "./document-completeness.js";
@@ -121,8 +122,10 @@ function markCaseMaterialSignatures(markedText: string, context: DocumentGenerat
  * of another day and channel: X P 19/26, 2026-12-22) shown ⚠️ and named, never a refusal: the user
  * may save the file as a draft naming them (user 2026-11-15: no blocked answers, warnings instead).
  */
-function softenUnbackedMarkers(markedText: string, context: DocumentGenerationValidationContext): string {
-  const report = new FinalizationGate().evaluate(markedText, rebuildGenerationExportState(context).ledger);
+function softenUnbackedMarkers(text: string, context: DocumentGenerationValidationContext): string {
+  const ledger = rebuildGenerationExportState(context).ledger;
+  const markedText = markCaseDates(text, ledger);
+  const report = new FinalizationGate().evaluate(markedText, ledger);
   if (report.result !== "BLOCKED") return markedText;
   // Provisions only: a judgment no source and no case file confirms still holds the file.
   const statutes = report.findings.filter(
@@ -130,6 +133,15 @@ function softenUnbackedMarkers(markedText: string, context: DocumentGenerationVa
   );
   if (!statutes.length) return markedText;
   return softenRemainingBlockers(markedText, { ...report, findings: statutes, caseQuoteFindings: [], caseSupportFindings: [] }).text;
+}
+
+/** What a court could not check in the file (citation-identity.ts); a question to the user, not a refusal. */
+async function citationWarnings(text: string): Promise<string[]> {
+  const { missing } = await missingActs(text);
+  return [
+    ...unsourcedClaimTexts(unsourcedCaseClaims(text)),
+    ...missing.map((item) => missingActWarning([item]).replace(/^⚠️ Kontrola aplikacji: /u, "").replace(/\.$/u, ""))
+  ];
 }
 
 /**
@@ -560,7 +572,8 @@ export class LocalDocumentAuthoringService {
           true,
         warnings: [
           ...hybridWarnings,
-          ...documentCompletenessWarnings(documentAst, rendered.text)
+          ...documentCompletenessWarnings(documentAst, rendered.text),
+          ...(await citationWarnings(rendered.text))
         ],
         ...(rendered.template ? { letterhead: rendered.template } : {})
       };
@@ -765,7 +778,8 @@ export class LocalDocumentAuthoringService {
           validation.text,
         warnings: [
           ...hybridWarningTexts(hybrid.warnings),
-          ...documentCompletenessWarnings(documentAst, validation.text)
+          ...documentCompletenessWarnings(documentAst, validation.text),
+          ...(await citationWarnings(validation.text))
         ],
         ...(rendered.template ? { letterhead: rendered.template } : {})
       };
