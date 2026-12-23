@@ -235,7 +235,8 @@ async fn choose_save_path(
     }
 }
 
-#[tauri::command]
+// `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
+#[tauri::command(async)]
 fn open_external_url(url: String) -> Result<(), String> {
     if !is_allowed_external_url(&url) {
         return Err("EXTERNAL_URL_NOT_ALLOWED".to_string());
@@ -267,7 +268,8 @@ fn open_external_url(url: String) -> Result<(), String> {
 }
 
 /// Why the local runtime did not start, the log to send, and whether a repair can run.
-#[tauri::command]
+// `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
+#[tauri::command(async)]
 fn runtime_start_status(bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> serde_json::Value {
     serde_json::json!({
         "error": bridge.start_error(),
@@ -277,7 +279,8 @@ fn runtime_start_status(bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> serde_j
 }
 
 /// macOS: repair uses the same visible preparation window as first installation.
-#[tauri::command]
+// `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
+#[tauri::command(async)]
 fn runtime_repair(app: tauri::AppHandle, bridge: tauri::State<'_, Arc<RuntimeBridge>>) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -899,7 +902,8 @@ async fn law_source_verification_close(app: tauri::AppHandle) -> Result<(), Stri
     Ok(())
 }
 
-#[tauri::command]
+// `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
+#[tauri::command(async)]
 fn open_workspace_file(token: String) -> Result<(), String> {
     let target = authorized_workspace_open_path(&token)?;
     launch_default_handler(&target)
@@ -950,7 +954,8 @@ fn pkg_from_receipt(staging: &Path, receipt_token: &str) -> Result<PathBuf, Stri
     Ok(package)
 }
 
-#[tauri::command]
+// `command(async)`: off the window's thread; a plain command there stops the whole window while it waits.
+#[tauri::command(async)]
 fn install_application_update(
     app: tauri::AppHandle,
     receipt_token: String,
