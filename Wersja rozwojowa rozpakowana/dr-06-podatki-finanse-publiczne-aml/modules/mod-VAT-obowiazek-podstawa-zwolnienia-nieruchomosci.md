@@ -64,7 +64,10 @@ okresie rozliczeniowym wykazać podatek NALEŻNY)
     poszczególnych CZYNNOŚCI usługodawcy NIE sposób WYODRĘBNIĆ jako
     osobnych ŚWIADCZEŃ — ROZRÓŻNIENIE "usługa ciągła" vs "usługa
     powtarzalna, ale WYODRĘBNIALNA" jest ŹRÓDŁEM licznych sporów Z
-    organami
+    organami [wyrok z 14.03.2017, potwierdzone wtórnie: rp.pl, 2026-12-23;
+    CBOSA niedostępna]. ODMIENNIE NSA 11.04.2017, I FSK 1104/15 i
+    12.07.2017, I FSK 1714/15 (za rp.pl): art. 19a ust. 3 i 4 obejmuje też
+    odrębne dostawy rozliczane w umówionych okresach
   □ ⭐ TERMIN faktury PRZY usługach ciągłych: art. 106i ust. 1 —
     NIE później NIŻ 15. dnia MIESIĄCA następującego PO upływie
     okresu rozliczeniowego (LUB po otrzymaniu ZALICZKI w trakcie
@@ -87,7 +90,7 @@ okresie rozliczeniowym wykazać podatek NALEŻNY)
     świadczeń obowiązek PODATKOWY powstaje DOPIERO Z chwilą
     WYSTAWIENIA faktury (NIE z chwilą otrzymania zaliczki) —
     ⚠️ POTWIERDZONE liniami ORZECZNICZYMI WSA Kraków (I SA/Kr
-    528/16) i NSA (I FSK 1842/16): SAMO ustalenie W umowie terminu
+    528/16) i NSA (3.08.2018, I FSK 1842/16, najem): SAMO ustalenie W umowie terminu
     zapłaty ZALICZKI ANI jej FAKTYCZNA zapłata NIE powoduje
     powstania obowiązku — TYLKO wystawienie FAKTURY
     → ⭐ PRAKTYCZNA DONIOSŁOŚĆ dla PRAKTYKI kancelaryjnej: umowy O
@@ -103,16 +106,26 @@ okresie rozliczeniowym wykazać podatek NALEŻNY)
     związane Z postępowaniem (Z wyjątkiem usług art. 28b
     stanowiących IMPORT usług), usługi ZWOLNIONE z art. 43 ust. 1
     pkt 37–41 (m.in. UBEZPIECZENIOWE/finansowe)
-  □ pkt 3–4 — USŁUGI BUDOWLANE/budowlano-montażowe ORAZ dostawa
-    KSIĄŻEK/czasopism (Z zastrzeżeniami) — SZCZEGÓLNY reżim ust. 7:
+  □ pkt 2 — DOTACJE, subwencje i dopłaty wliczane do podstawy (art. 29a
+    ust. 1): z chwilą OTRZYMANIA całości lub części
+  □ pkt 3 — USŁUGI BUDOWLANE/budowlano-montażowe ORAZ dostawa
+    KSIĄŻEK/czasopism (Z zastrzeżeniami) — z chwilą WYSTAWIENIA
+    faktury, ale TYLKO gdy fakturę trzeba wystawić na podstawie art.
+    106b ust. 1 (dla konsumentów — zasada OGÓLNA z ust. 1) — SZCZEGÓLNY reżim ust. 7:
     GDY podatnik NIE wystawił faktury LUB wystawił JĄ Z opóźnieniem
     → obowiązek POWSTAJE z chwilą UPŁYWU terminu wystawienia
     faktury (art. 106i ust. 3–4), A gdy TERMINU nie określono — Z
     chwilą upływu TERMINU płatności
-  □ pkt 4 — MEDIA (energia, gaz, woda, ŚCIEKI) i USŁUGI ciągłe
+  □ pkt 4 — MEDIA (energia, gaz, woda, ŚCIEKI), usługi TELEKOMUNIKACYJNE i USŁUGI ciągłe
     wymienione WYŻEJ (najem, ochrona itd.) — obowiązek Z chwilą
     WYSTAWIENIA faktury (POWIĄZANE z wyjątkiem OD zaliczek, ust. 8,
     opisanym wyżej)
+
+⏳ OD 1.01.2027: art. 19a ust. 5 pkt 1 lit. ba — usługi świadczone z
+  nakazu organu władzy publicznej LUB z mocy prawa za odszkodowaniem:
+  z chwilą otrzymania zapłaty [OD 2027-01-01: 2026/1270]; ust. 5a —
+  ust. 5 nie stosuje się do czynności objętych procedurami szczególnymi
+  z działu XII, m.in. rozdz. 6a [OD 2027-01-01: 2026/1509]
 
 ⭐ MOMENT DLA BONÓW JEDNEGO PRZEZNACZENIA (ust. 1a, 4a; art. 8a) —
   obowiązek PODATKOWY powstaje Z CHWILĄ dokonania TRANSFERU bonu
@@ -197,8 +210,8 @@ Błędy w JPK:
   → ⭐ SPROSTOWANE 2026-08-12: art. 109a przewiduje dodatkowe
     zobowiązanie podatkowe w wysokości **100% kwoty podatku** z faktury
     ujętej w ewidencji, gdy dotyczy ona sprzedaży potwierdzonej
-    PARAGONEM BEZ NIP nabywcy — pełna treść i wyłączenia: sekcja 5 tego
-    modułu (nie mylić z art. 112b–112c, sekcja 4e)
+    PARAGONEM BEZ NIP nabywcy — pełna treść i wyłączenia:
+    `mod-VAT-ewidencja-deklaracje.md` (nie mylić z art. 112b–112c, sekcja 4e)
 ```
 
 ---
@@ -250,8 +263,8 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
 ⭐⭐⭐ OBNIŻENIE PODSTAWY PO SPRZEDAŻY (ust. 10) — RABAT POŚREDNI i
   BEZPOŚREDNI:
   □ podstawę OBNIŻA się o: kwoty UDZIELONYCH PO dokonaniu sprzedaży
-    OPUSTÓW i obniżek CEN; WARTOŚĆ zwróconych towarów I opakowań (Z
-    zastrzeżeniem ust. 11-12 — patrz OPAKOWANIA zwrotne niżej);
+    OPUSTÓW i obniżek CEN; WARTOŚĆ zwróconych towarów I opakowań
+    (OPAKOWANIA zwrotne — patrz niżej);
     zwróconą nabywcy CAŁOŚĆ/część zapłaty PRZED dokonaniem sprzedaży,
     jeśli DO niej NIE doszło; wartość ZWRÓCONYCH dotacji/subwencji
   □ ⭐⭐ RABAT POŚREDNI (art. 29a ust. 10 pkt 1, W ZW. z praktyką
@@ -316,7 +329,10 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
     towarów i WDT; dostawy/usługi Z miejscem opodatkowania POZA
     Polską; sprzedaż ENERGII elektrycznej/cieplnej/gazu, USŁUGI
     dystrybucji energii, TELEKOMUNIKACYJNE i NIEKTÓRE inne z zał. 3;
-    faktura korygująca W formie ustrukturyzowanej (KSeF — pkt WYŻEJ)
+    brak potwierdzenia MIMO udokumentowanej próby doręczenia, gdy z
+    dokumentacji wynika, że nabywca WIE o realizacji transakcji na
+    warunkach z korekty (pkt 6; nie stosuje się przy obowiązku
+    przesłania korekty do KSeF — ust. 15c)
 
 ⭐⭐ ZWIĘKSZENIE PODSTAWY — KOREKTA IN PLUS (ust. 17) — ODMIENNE
   zasady TIMING niż PRZY in minus:
@@ -325,9 +341,9 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
     pierwotnej (KOREKTA "historyczna")
   □ JEŻELI przyczyną jest NOWE zdarzenie (np. PODWYŻSZENIE ceny po
     fakcie, dodatkowe usługi DOLICZONE później) → korektę UJMUJE się
-    NA bieżąco, w dacie JEJ wystawienia (BEZ cofania się do okresu
-    pierwotnego)
-  □ PRZY eksporcie towarów I WDT: zwiększenie podstawy NASTĘPUJE nie
+    za okres, W KTÓRYM zaistniała PRZYCZYNA zwiększenia (NIE według
+    daty wystawienia korekty i BEZ cofania się do okresu pierwotnego)
+  □ PRZY eksporcie towarów I WDT (ust. 18): zwiększenie podstawy NASTĘPUJE nie
     wcześniej NIŻ w deklaracji SKŁADANEJ za okres, W KTÓRYM wykazano
     TE transakcje (SPECYFICZNE ograniczenie czasowe)
 
@@ -344,15 +360,16 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
   □ ⭐⭐⭐ FIKCJA PRAWNA przy NIEZWRÓCENIU (ust. 12): jeśli nabywca NIE
     zwróci opakowania → PODSTAWĘ opodatkowania PODWYŻSZA się o
     WARTOŚĆ tego opakowania — W dniu NASTĘPUJĄCYM po dniu, W KTÓRYM
-    umowa PRZEWIDYWAŁA zwrot (JEŚLI termin był OKREŚLONY) — traktuje
+    umowa PRZEWIDYWAŁA zwrot (JEŚLI termin był OKREŚLONY), a gdy umowa
+    terminu NIE określa — 60. DNIA od wydania opakowania — traktuje
     SIĘ to jak FIKCYJNĄ dostawę opakowania NABYWCY w TYM dniu
-  □ ⭐⭐ ZMIANA OD 1.02.2026 (art. 29a ust. 15c, DODANY nowelizacją Z
-    16.06.2023, art. 1 pkt 2 lit. e — WESZŁA w ŻYCIE dopiero
-    1.02.2026): dla OPAKOWAŃ objętych SYSTEMEM kaucyjnym —
-    WPROWADZAJĄCY produkty W opakowaniach NA napoje PODWYŻSZA
-    podstawę opodatkowania NA ostatni dzień ROKU o RÓŻNICĘ w
-    wartości KAUCJI wynikającą Z wprowadzonych PRZEZ niego DO obrotu
-    w DANYM roku opakowań — MECHANIZM roczny, ODRĘBNY od zasady
+  □ ⭐⭐ SYSTEM KAUCYJNY (art. 29a ust. 12c–12d): dla OPAKOWAŃ
+    objętych SYSTEMEM kaucyjnym WPROWADZAJĄCY produkty W opakowaniach
+    NA napoje PODWYŻSZA podstawę opodatkowania NA ostatni dzień ROKU o
+    RÓŻNICĘ w wartości KAUCJI między opakowaniami WPROWADZONYMI do
+    obrotu a ZWRÓCONYMI w danym roku (kwota różnicy ZAWIERA podatek);
+    rozliczenie w deklaracji za PIERWSZY okres NASTĘPNEGO roku —
+    MECHANIZM roczny, ODRĘBNY od zasady
     "dzień PO terminie zwrotu" opisanej wyżej — ⚠️ TA regulacja jest
     ŚWIEŻA (weszła w życie w TRAKCIE bieżącej sesji audytowej) —
     SPRAWDŹ aktualne brzmienie PRZY sprawach Z branży NAPOJOWEJ/
@@ -388,8 +405,10 @@ zidentyfikowanej w audycie pokrycia DR-06 (dotąd CAŁKOWICIE nieobecne
     źródłach: lexlege.pl, sip.lex.pl, mddp.pl, ifirma.pl, gofin.pl,
     izbapodatkowa.pl.
   □ art. 30c — PRZYPADKI, w KTÓRYCH podstawy opodatkowania SIĘ NIE
-    ustala (bony RÓŻNEGO przeznaczenia — POWIĄZANIE z Rozdziałem 2a
-    ustawy, DOTĄD nieopisanym w TYM module)
+    ustala: IMPORT USŁUG, gdy wartość usługi weszła do podstawy WNT
+    lub zwiększa wartość CELNĄ importowanego towaru (ust. 1); dostawa z
+    art. 17 ust. 1 pkt 5 z montażem, gdy podatek pobrano w całości z
+    tytułu importu (ust. 2)
   □ art. 32 — SZACOWANIE podstawy PRZEZ organ PODATKOWY przy
     powiązaniach MIĘDZY stronami transakcji WPŁYWAJĄCYCH na CENĘ
     (odesłanie do CEN transferowych — ⭐ POWIĄZANIE Z mod-CIT,
@@ -399,21 +418,23 @@ Checklist praktyczny:
 □ Czy DANY element ceny/dopłaty WLICZA się do podstawy (ust. 6) CZY
   jest Z niej WYŁĄCZONY (ust. 7) — SZCZEGÓLNIE przy KOSZTACH
   dodatkowych (transport, OPAKOWANIE) i PRZEJŚCIÓWKACH
-□ PRZY korekcie IN MINUS — czy POSIADANA jest dokumentacja
-  UZGODNIENIA (chyba że FAKTURA jest USTRUKTURYZOWANA w KSeF — WTEDY
-  wymóg ODPADA, ale materialne PRZESŁANKI nadal MUSZĄ być SPEŁNIONE)
+□ PRZY korekcie IN MINUS (od 1.02.2026) — czy faktura korygująca
+  jest USTRUKTURYZOWANA (→ okres jej wystawienia), a jeżeli NIE — czy
+  POSIADANE jest POTWIERDZENIE jej otrzymania przez nabywcę (ust. 13a)
+  albo zachodzi wyjątek z ust. 15; materialne PRZESŁANKI nadal MUSZĄ
+  być SPEŁNIONE
 □ Czy KOREKTA in plus wynika Z BŁĘDU pierwotnego (→ WSTECZ) czy Z
   NOWEGO zdarzenia (→ NA bieżąco) — TO PRZESĄDZA okres ROZLICZENIOWY
 □ PRZY OPAKOWANIACH zwrotnych — czy TO "zwykłe" opakowanie CZY
   opakowanie W systemie KAUCYJNYM — RÓŻNE mechanizmy (dzień PO
-  terminie ZWROTU vs roczne ROZLICZENIE różnicy od 1.02.2026)
+  terminie ZWROTU vs roczne ROZLICZENIE różnicy, ust. 12c)
 □ Czy RABAT jest bezpośredni (KONTRAHENT bezpośredni) czy POŚREDNI
   (wypłacony DALSZEMU ogniwu łańcucha) — OBA typy MOGĄ obniżać
   podstawę, ALE wymagają INNEJ dokumentacji
 
 ⚠️ Weryfikuj aktualne brzmienie art. 29a w ELI (RZĄD 1) — przepis BYŁ
   WIELOKROTNIE nowelizowany (SLIM VAT, KSeF, system KAUCYJNY) —
-  SZCZEGÓLNIE sprawdź, CZY dana zmiana (np. ust. 13a, 15c) JUŻ
+  SZCZEGÓLNIE sprawdź, CZY dana zmiana (np. ust. 12c, 13a) JUŻ
   WESZŁA w życie NA dzień analizy KONKRETNEJ sprawy.
 ```
 
@@ -440,7 +461,7 @@ są NAJWAŻNIEJSZYM praktycznie podzbiorem zwolnień przedmiotowych)
 ⭐⭐⭐ NAJWAŻNIEJSZE KATEGORIE Z KATALOGU art. 43 ust. 1 (⚠️ katalog
   jest OBSZERNY — poniżej NAJCZĘŚCIEJ spotykane W praktyce, NIE
   pełna lista):
-  □ pkt 1-2 — dostawa towarów WYKORZYSTYWANYCH wyłącznie NA cele
+  □ pkt 2 (pkt 1 uchylony) — dostawa towarów WYKORZYSTYWANYCH wyłącznie NA cele
     działalności ZWOLNIONEJ, jeśli PRZY nabyciu/imporcie/wytworzeniu
     NIE przysługiwało prawo DO odliczenia VAT — ⭐ RYGORYSTYCZNE
     kryteria, W praktyce RZADKO stosowane przy zbywaniu NIERUCHOMOŚCI
@@ -451,10 +472,12 @@ są NAJWAŻNIEJSZYM praktycznie podzbiorem zwolnień przedmiotowych)
     pożyczki, gwarancje, TRANSAKCJE płatnicze, obrót WALUTAMI,
     zarządzanie FUNDUSZAMI), UBEZPIECZENIOWE i reasekuracyjne,
     EDUKACYJNE (kształcenie W systemie oświaty, w TYM szkoły
-    NIEPUBLICZNE wpisane DO ewidencji JST, nauczanie PRYWATNE
-    świadczone PRZEZ nauczycieli — pkt 29, m.in. KOREPETYCJE — ⚠️
-    NIE obejmuje DORADZTWA), OPIEKA medyczna (świadczona PRZEZ
-    podmioty LECZNICZE w RAMACH działalności LECZNICZEJ — pkt 18-19),
+    NIEPUBLICZNE wpisane DO ewidencji JST — pkt 26; nauczanie PRYWATNE
+    świadczone PRZEZ nauczycieli, m.in. KOREPETYCJE — pkt 27; nauczanie
+    języków obcych — pkt 28; kształcenie ZAWODOWE — pkt 29, na
+    warunkach lit. a–c — ⚠️ NIE obejmuje DORADZTWA), OPIEKA medyczna (świadczona PRZEZ
+    podmioty LECZNICZE w RAMACH działalności LECZNICZEJ — pkt 18; w
+    ramach zawodów, m.in. lekarza, pielęgniarki, psychologa — pkt 19),
     usługi KULTURALNE (świadczone PRZEZ podmioty prawa PUBLICZNEGO
     lub INNE uznane instytucje KULTURY), transakcje DOTYCZĄCE walut/
     banknotów/monet jako PRAWNEGO środka płatniczego, krew/OSOCZE/
@@ -493,10 +516,11 @@ są NAJWAŻNIEJSZYM praktycznie podzbiorem zwolnień przedmiotowych)
     dostawa jest W ramach pierwszego zasiedlenia/przed NIM lub PRZED
     upływem 2 LAT) — WYMAGA łącznego SPEŁNIENIA DWÓCH przesłanek: (a)
     W stosunku DO budynku NIE przysługiwało dokonującemu DOSTAWY
-    prawo DO obniżenia VAT naliczonego, (b) dokonujący DOSTAWY nie
-    ponosił WYDATKÓW na jego ULEPSZENIE przekraczających 30% wartości
-    początkowej (LUB ponosił, ale WYKORZYSTYWAŁ budynek W stanie
-    ULEPSZONYM do CZYNNOŚCI opodatkowanych PRZEZ co NAJMNIEJ 5 LAT)
+    prawo DO obniżenia podatku NALEŻNEGO o naliczony, (b) dokonujący
+    DOSTAWY nie ponosił WYDATKÓW na jego ULEPSZENIE, od których miał
+    prawo do odliczenia, a jeżeli PONOSIŁ, były NIŻSZE niż 30% wartości
+    początkowej (dawny wyjątek „5 lat w stanie ulepszonym” NIE
+    obowiązuje)
     — ⚠️ dotyczy WYŁĄCZNIE budynków "GOTOWYCH do oddania DO
     użytkowania" — NIE obejmuje OBIEKTÓW w TRAKCIE budowy (np. same
     ŁAWY fundamentowe)
@@ -504,11 +528,12 @@ są NAJWAŻNIEJSZYM praktycznie podzbiorem zwolnień przedmiotowych)
     10-11) — DOSTĘPNA WYŁĄCZNIE dla zwolnienia Z pkt 10 (⚠️ NIE dla
     pkt 10a — TAM strony NIE mają możliwości wyboru opodatkowania):
     → WARUNKI: obie STRONY (dostawca I nabywca) SĄ zarejestrowanymi
-      czynnymi PODATNIKAMI VAT ORAZ złożą, PRZED dniem dokonania
-      dostawy, właściwemu DLA nabywcy naczelnikowi US ZGODNE
-      oświadczenie O wyborze opodatkowania — OŚWIADCZENIE musi
-      zawierać: dane IDENTYFIKACYJNE obu stron, PLANOWANĄ datę
-      zawarcia UMOWY, adres NIERUCHOMOŚCI
+      czynnymi PODATNIKAMI VAT ORAZ złożą ZGODNE oświadczenie O wyborze
+      opodatkowania: (a) PRZED dniem dokonania dostawy naczelnikowi US
+      właściwemu DLA nabywcy ALBO (b) W AKCIE NOTARIALNYM zawieranym w
+      związku z dostawą — OŚWIADCZENIE musi zawierać: dane
+      IDENTYFIKACYJNE obu stron (z NIP), adres NIERUCHOMOŚCI, a w
+      wariancie (a) także PLANOWANĄ datę zawarcia UMOWY
     → ⭐⭐ SENS EKONOMICZNY: pozwala NABYWCY na ODLICZENIE VAT
       naliczonego (JEŚLI nieruchomość BĘDZIE wykorzystywana do
       czynności OPODATKOWANYCH) — BEZ opcji, VAT naliczony PRZY
@@ -523,13 +548,17 @@ są NAJWAŻNIEJSZYM praktycznie podzbiorem zwolnień przedmiotowych)
       (potwierdzone interpretacją KIS Z 31.01.2020, aktualność
       SPRAWDŹ przy konkretnej sprawie)
     → ⭐⭐⭐ ROZBIEŻNOŚĆ ORZECZNICZA co do FORMY oświadczenia: WSA w
-      Bydgoszczy (I SA/Bd 419/24, październik 2024) — brak
+      Bydgoszczy (I SA/Bd 419/24, 9.10.2024, NIEPRAWOMOCNY —
+      zaskarżony do NSA wg KIS z 1.12.2026) — brak
       FORMALNEGO oświadczenia z ust. 11 NIE dyskwalifikuje wyboru,
       JEŻELI z TREŚCI aktu notarialnego I okoliczności wynika ZGODNA
-      wola stron CO do opodatkowania; NSA (I FSK 540/22, czerwiec
-      2025) — PRZECIWNE stanowisko: BEZ oświadczenia spełniającego
-      WSZYSTKIE ustawowe wymogi NIE MA skutecznej rezygnacji ze
-      zwolnienia — ⚠️ ROZBIEŻNOŚĆ istnieje, NIE jest rozstrzygnięta
+      wola stron CO do opodatkowania; NSA (I FSK 540/22, 24.06.2025) —
+      SUROWSZE stanowisko, ale w INNYM stanie faktycznym (ZALICZKA po
+      umowie przedwstępnej, oświadczenia w ogóle NIE złożono): sam
+      ZAMIAR rezygnacji NIE wystarcza, do złożenia oświadczenia
+      zaliczka jest ZWOLNIONA, a nabywca NIE odlicza VAT (odliczenie
+      po rezygnacji i korekcie faktury) — wyrok NIE dotyczył treści
+      oświadczenia w akcie; ⚠️ ROZBIEŻNOŚĆ NIE jest rozstrzygnięta
       jednolicie — PRZY REDAGOWANIU umowy/aktu notarialnego BEZPIECZNIEJ
       jest zawsze SPEŁNIĆ WSZYSTKIE formalne wymogi ust. 11 wprost,
       NIEZALEŻNIE od korzystniejszej linii WSA Bydgoszcz
@@ -590,8 +619,8 @@ Checklist praktyczny (nieruchomości):
   (zwolnienie BEZ opcji)
 □ JEŻELI planowana jest OPCJA opodatkowania — czy OBIE strony są
   CZYNNYMI podatnikami VAT, czy OŚWIADCZENIE zostanie złożone
-  formalnie I przed właściwym TERMINEM (przed dostawą, a JEŚLI jest
-  zaliczka — PRZED jej zapłatą)
+  formalnie I we właściwym TERMINIE (do naczelnika US przed dostawą
+  albo w akcie notarialnym, a JEŚLI jest zaliczka — PRZED jej zapłatą)
 □ Czy AKT notarialny/umowa zawiera WSZYSTKIE elementy oświadczenia Z
   ust. 11 WPROST (nie tylko OGÓLNĄ wzmiankę o VAT) — BIORĄC pod
   uwagę rozbieżność ORZECZNICZĄ WSA/NSA, bezpieczniej SPEŁNIĆ
@@ -604,12 +633,11 @@ Checklist praktyczny (nieruchomości):
 
 ⚠️ Weryfikuj aktualne brzmienie art. 43 w ELI (RZĄD 1) — KATALOG jest
   OBSZERNY (ust. 1 ma KILKADZIESIĄT punktów) i BYŁ wielokrotnie
-  nowelizowany. Śledź TAKŻE projekt DEREGULACYJNY zmian W VAT
-  planowanych OD 1.10.2026 (skład VAT, split PAYMENT, limit
-  zwolnienia PODMIOTOWEGO, odpowiedzialność SOLIDARNA) — NIE dotyczy
-  bezpośrednio art. 43, ALE MOŻE wpływać NA powiązane mechanizmy —
-  SPRAWDŹ status prac LEGISLACYJNYCH przy sprawach Z terminem BLISKO
-  tej daty.
+  nowelizowany. Zmiany pakietu DEREGULACYJNEGO są UCHWALONE: Dz.U.
+  2026 poz. 1270 wchodzi w życie co do zasady 1.01.2027 (m.in. SKŁAD
+  VAT, odpowiedzialność SOLIDARNA z art. 105a, liczenie limitu z art.
+  113) — przy sprawach z przełomu roku SPRAWDŹ przepisy przejściowe
+  (art. 3–8 tej ustawy).
 ```
 
 ---
@@ -677,7 +705,8 @@ kancelaryjnej przy WINDYKACJI należności handlowych)
   □ ⭐ NASTĘPCY podatkowi: Z ulgi MOGĄ korzystać RÓWNIEŻ następcy
     podatkowi WIERZYCIELA (sukcesja PRAWNA)
   □ ⭐ BRAK obowiązku INFORMOWANIA dłużnika przez WIERZYCIELA o
-    skorzystaniu Z ulgi — TO nie tylko uproszczenie ADMINISTRACYJNE,
+    skorzystaniu Z ulgi (o korekcie informuje się TYLKO naczelnika US,
+    w deklaracji — ust. 5) — TO nie tylko uproszczenie ADMINISTRACYJNE,
     lecz świadome ROZWIĄZANIE ustawowe (dłużnik I TAK ma odrębny,
     SAMOISTNY obowiązek monitorowania WŁASNYCH zaległości płatniczych
     — patrz NIŻEJ)
@@ -725,10 +754,9 @@ kancelaryjnej przy WINDYKACJI należności handlowych)
     OGÓLNEGO terminu art. 86 ust. 13 (5 LAT od początku roku, w
     KTÓRYM powstało prawo DO odliczenia)
 
-⭐⭐ ASPEKTY TECHNICZNE — JPK_V7 (POWIĄZANIE z sekcją **5 NIŻEJ** w tym
-  module — „Ewidencja VAT (JPK_V7), korekta ewidencji i sankcje
-  ewidencyjne"; ⚠️ do 2026-08-12 odesłanie wskazywało na „sekcję 5
-  wyżej", która NIE ISTNIAŁA — naprawione wraz z utworzeniem sekcji 5):
+⭐⭐ ASPEKTY TECHNICZNE — JPK_V7 (POWIĄZANIE z
+  `mod-VAT-ewidencja-deklaracje.md` — ewidencja VAT, korekta ewidencji
+  i sankcje ewidencyjne):
   □ Korekta ULGI NIE wymaga oznaczeń KODÓW GTU ani OZNACZENIA "WEW"
   □ WIERZYCIEL: pole "KorektaPodstawyOpodt" — art. 89a ust. 1 PRZY
     zaznaczaniu korekty NA minus (nieuregulowana należność), art.

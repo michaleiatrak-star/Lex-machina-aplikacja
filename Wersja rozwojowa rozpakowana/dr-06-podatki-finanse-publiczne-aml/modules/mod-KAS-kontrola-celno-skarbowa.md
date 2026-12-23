@@ -61,7 +61,7 @@ Kontrola podatkowa (US) i kontrola celno-skarbowa (UCS/KAS), uprawnienia funkcjo
 | Podstawa | Op dział VI (art. 281–292a) | Ustawa o KAS |
 | Wszczęcie | Zawiadomienie (co do zasady) | Upoważnienie (bez obowiązku wcześniejszego zawiadomienia) |
 | Wynik | Protokół kontroli | Wynik kontroli celno-skarbowej |
-| Po doręczeniu | zastrzeżenia do protokołu w 14 dni (art. 291 § 1 Op); korekta deklaracji po zakończeniu kontroli dopuszczalna (art. 81b § 1 pkt 2 lit. a Op) | korekta w 14 dni od doręczenia wyniku (art. 82 ust. 3 UKAS); złożona później, przed postanowieniem o przekształceniu — bez skutków prawnych (art. 82 ust. 3 zd. 2); korekta cofająca ustalenia kontroli — bezskuteczna (art. 83 ust. 1c) |
+| Po doręczeniu | zastrzeżenia do protokołu w 14 dni (art. 291 § 1 Op); korekta deklaracji po zakończeniu kontroli dopuszczalna (art. 81b § 1 pkt 2 lit. a Op) | deklaracja lub korekta w 14 dni od doręczenia wyniku, przy zgodzie z ustaleniami w całości albo w części (art. 82 ust. 3 UKAS); złożona później, przed postanowieniem o przekształceniu — bez skutków prawnych (art. 82 ust. 3 zd. 2); korekta cofająca ustalenia kontroli — bezskuteczna (art. 83 ust. 1c) |
 | Skutek braku korekty | Postępowanie podatkowe (wszczęcie) | Przekształcenie kontroli w postępowanie podatkowe postanowieniem bez zażalenia (art. 83 ust. 1 i 3 UKAS), dalej decyzja naczelnika UCS (art. 83 ust. 4) |
 | Odwołanie | Do DIAS w 14 dniach | Do DIAS w 14 dniach |
 
@@ -102,23 +102,30 @@ nieobecny, kluczowy element proceduralny)
   → dokumenty zgromadzone po upływie terminu (bez wskazania nowego terminu)
     nie stanowią dowodu, z wyjątkiem tych, o które wystąpiono wcześniej
     (art. 63 ust. 4)
-  → obowiązek DOTRZYMANIA terminu JEST NIEZALEŻNY od tego, CZY
-    opóźnienie WYNIKA z przyczyn LEŻĄCYCH po stronie ORGANU, CZY
-    przyczyn OBIEKTYWNYCH (potwierdzone wyrokiem NSA I FSK 1087/20)
+  → obowiązek ZAWIADOMIENIA o przyczynach i nowym terminie JEST
+    NIEZALEŻNY od tego, CZY opóźnienie WYNIKA z przyczyn LEŻĄCYCH po
+    stronie ORGANU, CZY przyczyn OBIEKTYWNYCH (NSA 5.11.2020,
+    I FSK 1087/20 [potwierdzone wtórnie: ordynacjapodatkowa.pl,
+    2026-12-23; CBOSA niedostępna])
 
 ⭐⭐⭐ ZAKOŃCZENIE i PRZEKSZTAŁCENIE (art. 83 ustawy o KAS):
   1) Kontrola KOŃCZY SIĘ doręczeniem WYNIKU kontroli LUB
      PROTOKOŁEM (ZALEŻNIE od PRZEDMIOTU kontroli)
   2) Podatnik MA **14 DNI** od DORĘCZENIA wyniku NA złożenie
-     korekty deklaracji, UWZGLĘDNIAJĄCEJ stwierdzone
-     nieprawidłowości
-  3) JEŚLI korekta NIE ZOSTANIE złożona (LUB organ jej NIE
-     uwzględni W CAŁOŚCI) — zakończona kontrola PRZEKSZTAŁCA SIĘ
-     W POSTĘPOWANIE podatkowe
+     deklaracji lub korekty deklaracji, jeżeli zgadza się W CAŁOŚCI
+     ALBO W CZĘŚCI z nieprawidłowościami (art. 82 ust. 3)
+  3) Kontrola PRZEKSZTAŁCA SIĘ W POSTĘPOWANIE podatkowe (art. 83 ust. 1), gdy:
+     pkt 1 — nie złożono deklaracji / korekty; pkt 2 — organ jej nie
+     uwzględnił; pkt 2a — zgoda tylko w części, a organ uwzględnił
+     deklarację / korektę; pkt 3 — organ uwzględnił, ale są przesłanki
+     dodatkowego zobowiązania w VAT albo art. 108 ustawy o VAT
+     (KOREKTA 2026-12-23: brak pkt 2a i 3; t.j. 2026/1492)
   4) TERMIN przekształcenia: art. 83 UKAS (t.j. 2026/1492) NIE
-     zawiera terminu 6 miesięcy. Teza o takim terminie z wyroku NSA
-     I FSK 1264/21 ⚠️ [NIEWERYFIKOWANE] — przed powołaniem sprawdź w
-     CBOSA; nie stosuj jako reguły ustawowej
+     zawiera terminu 6 miesięcy, ale termin wynika z odesłania: art. 94
+     ust. 1 pkt 1 UKAS nakazuje odpowiednio stosować art. 165b Ordynacji
+     podatkowej. NSA 3.03.2022, I FSK 1264/21: przekształcenie najpóźniej
+     6 miesięcy od zakończenia kontroli celno-skarbowej [potwierdzone
+     wtórnie: rachunkowosc.com.pl, 2026-12-23; CBOSA niedostępna]
   5) PRZEKSZTAŁCENIE NASTĘPUJE Z DNIEM doręczenia POSTANOWIENIA o
      przekształceniu — NA TO postanowienie RÓWNIEŻ NIE SŁUŻY
      zażalenie

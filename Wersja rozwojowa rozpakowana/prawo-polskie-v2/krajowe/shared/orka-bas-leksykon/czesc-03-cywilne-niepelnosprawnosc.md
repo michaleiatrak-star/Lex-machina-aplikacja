@@ -53,7 +53,7 @@ POSIADACZ SAMOISTNY vs ZALEŻNY (art. 336 KC):
   Samoistny = włada rzeczą jak właściciel (płaci podatki, uprawia, remontuje)
   Zależny = włada jak najemca, dzierżawca, użytkownik → NIE prowadzi do zasiedzenia
 
-DOBRA WIARA (definicja SN, wyrok I CR 302/71):
+DOBRA WIARA (definicja SN, orzeczenie z 7.05.1971, I CR 302/71; tekstu brak w bazie SN; data i teza potwierdzone cytowaniem: m.in. IV Ca 27/13 (SAOS), 2026-12-23):
   "Usprawiedliwione w danych okolicznościach przekonanie posiadacza,
   że przysługuje mu takie prawo do władania rzeczą, jakie faktycznie wykonuje."
   Dobra/zła wiara = klauzula generalna — ocena ad casum (ORKA-REG-04)
@@ -202,7 +202,7 @@ STATUS DEFINICJI:
   W polskim prawie BRAK jednej ustawowej definicji "niewidomy".
   Każda ustawa stosuje własne kryteria (ORKA-REG-01).
 
-DEFINICJA OPERACYJNA (§ 32 rozp. MGPiPS 15.07.2003 Dz.U. 2021 poz. 857):
+DEFINICJA OPERACYJNA (§ 32 rozp. MGPiPS 15.07.2003 t.j. Dz.U. 2026 poz. 677):
   Symbol 04-O (choroby narządu wzroku):
   → Znaczny stopień + 04-O = NIEWIDOMY w prawie polskim
     (ostrość wzroku ≤ 0,05 w oku lepszym z korekcją LUB pole widzenia ≤ 20°)

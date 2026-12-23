@@ -13,8 +13,8 @@
 **"UPORCZYWE"** = wielokrotność + długotrwałość + nieustępliwość mimo sprzeciwu.
 → Orzecznictwo dotyczące "uporczywości mimo sprzeciwu": wywołaj `orzeczenia-sadowe-v2`
   z frazą: "uporczywość mimo sprzeciwu art. 190a KK stalking"
-  (punkt startowy do weryfikacji: SA Wrocław II AKa 18/14 — ⚠️ NIEZWERYFIKOWANE —
-  wyszukaj URL przed powołaniem w orzeczenia.ms.gov.pl)
+  (punkt startowy: SA Wrocław II AKa 18/14, SAOS 144449 — uporczywość to m.in.
+  trwanie w uporze mimo próśb i upomnień pokrzywdzonego lub innych osób)
 Brak dolnej granicy liczbowej — ważna intensywność i kontekst relacji.
 
 **FORMY NĘKANIA:**
@@ -82,7 +82,7 @@ Najsilniejsze: logi operatora (przez prokuraturę), metadane e-maili, logi serwe
 Samodzielnie: archiwum wiadomości, screenshoty, raporty platform (Facebook/Instagram).
 
 *KK art. 190a (Dz.U. 2024.17) — nowelizacja 01.10.2023 — weryfikuj w ISAP przed powołaniem*
-*⚠️ NIEZWERYFIKOWANE punkty startowe: SN III KK 417/13 · SN IV KK 413/16 — wyszukaj URL w orzeczenia.ms.gov.pl przed powołaniem*
+*SN, post. z 12.12.2013, III KK 417/13 (uporczywość) · SN, wyrok z 29.03.2017, IV KK 413/16 (wzajemny konflikt nie wyłącza bezprawności nękania) — ✅ [VER] SN (repozytorium2.sn.pl) 2026-12-23*
 
 ## FAZA 0 — INTAKE
 ```
@@ -101,8 +101,9 @@ IN PLUS: dokumentacja wielomiesięczna, wyraźny sprzeciw, dowody elektroniczne
 IN MINUS: jednorazowe zdarzenia, brak sprzeciwu, tylko subiektywne odczucia
 BENCHMARKING: → wywołaj orzeczenia-sadowe-v2 z frazą:
   "uporczywość stalking art. 190a KK SN"
-  (punkty startowe ⚠️ NIEZWERYFIKOWANE — wyszukaj URL przed powołaniem:
-   SN III KK 417/13 (uporczywość), SN IV KK 413/16 (konflikt vs stalking))
+  (SN, postanowienie z 12.12.2013, III KK 417/13: uporczywość bez wymogu
+   agresji, motyw sprawcy bez znaczenia;
+   SN, wyrok z 29.03.2017, IV KK 413/16: konflikt vs stalking)
 REKOMENDACJA: □ Zawiadomienie karne  □ Pozew cywilny  □ Oba równolegle
 ```
 
