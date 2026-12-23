@@ -15,7 +15,7 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
+import { CaseLawDatabase, caseLawDisk, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
 import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
@@ -121,7 +121,8 @@ export class SyncContext {
   private async pace(): Promise<void> {
     const owed = this.gapMs - (Date.now() - this.lastStart);
     if (this.lastStart > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
-    if (this.halted) throw new Error(RUN_STALLED);
+    // Before each document: what is downloaded is stored on the runtime's thread, and a silent disk stops it.
+    if (!(await caseLawDisk.check(15_000)) || this.halted) throw new Error(RUN_STALLED);
     this.lastStart = Date.now();
   }
 
@@ -3605,11 +3606,19 @@ function adapterOf(source: string, options: CaseLawSyncOptions): SyncAdapter | u
 // (user 2026-12-05): the message names it and says how to end it.
 export const OTHER_COPY_WAITING = "bazę buduje inny proces Lex Machina na tym komputerze (druga kopia aplikacji albo proces w tle pozostały po awaryjnym zamknięciu); zamknij drugą kopię albo zakończ ten proces w Menedżerze zadań, a ta kopia wznowi pobieranie";
 
+const DISK_WAITING = "dysk z bazą orzeczeń nie odpowiada (uśpiony albo odłączony); pobieranie wznowi się, gdy odpowie";
+
 function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   if (running.has(adapter.source)) return;
   if (!building.has(adapter.source)) return;
   if (running.size >= MAX_PARALLEL_BUILDS) {
     const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
+    timer.unref?.();
+    return;
+  }
+  if (!options.database && !caseLawDisk.answers) {
+    runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: DISK_WAITING });
+    const timer = setTimeout(() => buildStep(adapter, options), 30_000);
     timer.unref?.();
     return;
   }
@@ -3780,7 +3789,7 @@ export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
     });
   const tick = () => {
     syncActive = wanted();
-    if (!syncActive) return;
+    if (!syncActive || !caseLawDisk.answers) return;
     if (!options.database && !options.fetcher && otherCaseLawBuilder() !== null) return;
     const db = database();
     for (const adapter of adapters) {

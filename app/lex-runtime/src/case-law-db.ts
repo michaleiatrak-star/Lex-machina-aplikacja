@@ -1,3 +1,4 @@
+import { DiskWatch } from "./disk-answers.js";
 import { signatureKey } from "./signature-key.js";
 // Local database of court rulings and interpretations (user, 2026-11-13: "serwer bazy wyroków z
 // CBOSA, SN, pozostałych wyroków z bazy i interpretacji … w przypadku przerwania kontynuowany od
@@ -130,6 +131,22 @@ export const SEMANTIC_BASE_SQL = "(source IN ('SN', 'TK') OR (source = 'CBOSA' A
 const DUPLICATE_KEY_PAGE_ROWS = 20_000;
 
 const SLOW_STATEMENT_MS = 2_000;
+
+// A connection that met a disk error stays broken after the disk is back (its file handles and
+// shared memory are gone): until now only a restart of the application helped (runtime.log 2026-12-17/23).
+let diskFault = false;
+function noteDiskFault(sql: string): void {
+  if (!diskFault) process.stderr.write(`LEX_CASE_LAW_DISK:IO_ERROR:${sql.replace(/\s+/gu, " ").trim().slice(0, 80)}\n`);
+  diskFault = true;
+}
+
+/** The disk of this installation's database, asked outside the runtime's thread (disk-answers.ts). */
+export const caseLawDisk = new DiskWatch(() => watchedFiles);
+let watchedFiles: readonly string[] = [];
+const DISK_WATCH_MS = 20_000;
+let diskWatchTimer: NodeJS.Timeout | null = null;
+/** Whether the database's own disk does not answer now: nothing may touch it on the runtime's thread. */
+const diskSilent = (directory: string): boolean => !caseLawDisk.answers && watchedFiles.some((file) => path.dirname(file) === path.resolve(directory));
 /**
  * A statement that held the runtime's only thread for seconds is named in runtime.log (its SQL, never
  * the values): a sign-in that waited 120 s left no trace of what it waited for (user 2026-12-23).
@@ -139,6 +156,9 @@ function reportingSlow(db: DatabaseSync): DatabaseSync {
     const started = performance.now();
     try {
       return call(...args);
+    } catch (error) {
+      if (error instanceof Error && /disk I\/O error/iu.test(error.message)) noteDiskFault(sql);
+      throw error;
     } finally {
       const ms = performance.now() - started;
       if (ms >= SLOW_STATEMENT_MS) process.stderr.write(`LEX_CASE_LAW_SLOW:${Math.round(ms)}ms:${sql.replace(/\s+/gu, " ").trim().slice(0, 160)}\n`);
@@ -1144,7 +1164,7 @@ export function caseLawFiles(directory: string): string[] {
 }
 
 /** Whether a directory holds the database (any of its files). */
-export const hasCaseLawDatabase = (directory: string): boolean => caseLawFiles(directory).length > 0;
+export const hasCaseLawDatabase = (directory: string): boolean => !diskSilent(directory) && caseLawFiles(directory).length > 0;
 
 /** Rows of several files, each sorted by id, as one sequence sorted by id. */
 export function* mergedById<T extends { id: string }>(sources: Iterable<T>[]): Generator<T> {
@@ -1221,6 +1241,7 @@ export class CaseLawDatabase {
   constructor(readonly directory: string = defaultCaseLawDbDir()) {
     // A replacement of the catalogue cut short (replaceCatalog): the new one is used when the old
     // one is gone, else it is made again.
+    if (diskSilent(directory)) throw new Error("CASE_LAW_DISK_NOT_ANSWERING");
     const next = path.join(directory, `${CASE_LAW_CATALOG_FILE}.next`);
     if (fs.existsSync(next)) {
       if (fs.existsSync(path.join(directory, CASE_LAW_CATALOG_FILE))) fs.rmSync(next, { force: true });
@@ -1941,6 +1962,7 @@ export function otherCaseLawBuilder(directory: string = defaultCaseLawDbDir(), n
     // No owner yet, or an unreadable file: this process takes the place.
   }
   const write = () => {
+    if (diskSilent(directory)) return;
     try {
       fs.mkdirSync(directory, { recursive: true });
       fs.writeFileSync(file, JSON.stringify({ pid: process.pid, at: Date.now() }));
@@ -1960,6 +1982,29 @@ export function otherCaseLawBuilder(directory: string = defaultCaseLawDbDir(), n
 // LEX_CASE_LAW_SYNC=1); null otherwise, so a desktop without it asks the sources as before.
 let shared: CaseLawDatabase | null | undefined;
 export function sharedCaseLawDatabase(): CaseLawDatabase | null {
+  // A silent disk: the sources are asked as on an installation without the database.
+  if (shared && !caseLawDisk.answers) return null;
+  if (shared && diskFault) {
+    const broken = shared;
+    // Closed first: a second connection of this process would take over the broken one's shared memory.
+    try {
+      shared.close();
+    } catch {
+      // Its files are gone; nothing to keep.
+    }
+    diskFault = false;
+    shared = undefined;
+    try {
+      setSharedCaseLawDatabase(new CaseLawDatabase(defaultCaseLawDbDir()));
+      process.stderr.write("LEX_CASE_LAW_DISK:DATABASE_REOPENED\n");
+    } catch (error) {
+      process.stderr.write(`LEX_CASE_LAW_DISK:REOPEN_FAILED:${error instanceof Error ? error.message : String(error)}\n`);
+      // Tried again at the next question.
+      shared = broken;
+      diskFault = true;
+      return null;
+    }
+  }
   if (shared !== undefined) return shared;
   const directory = defaultCaseLawDbDir();
   shared = process.env.VITEST || !hasCaseLawDatabase(directory) ? null : new CaseLawDatabase(directory);
@@ -1970,6 +2015,11 @@ export function sharedCaseLawDatabase(): CaseLawDatabase | null {
 export function setSharedCaseLawDatabase(database: CaseLawDatabase | null): void {
   shared = database;
   if (database) {
+    watchedFiles = caseLawFiles(path.resolve(database.directory));
+    if (!diskWatchTimer && !process.env.VITEST) {
+      diskWatchTimer = setInterval(() => void caseLawDisk.check(), DISK_WATCH_MS);
+      diskWatchTimer.unref?.();
+    }
     fillFacts(database);
     splitInBackground(database);
   }
@@ -1985,6 +2035,7 @@ export function splitInBackground(database: CaseLawDatabase, sliceMs = 250, paus
   if (splitting.has(database) || !database.splitPending()) return;
   splitting.add(database);
   const step = () => {
+    if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
     let more = false;
     let wait = pauseMs;
     try {
@@ -2021,6 +2072,7 @@ export function fillFacts(database: CaseLawDatabase, sliceMs = 250, pauseMs = 50
   if (filling.has(database) || ready) return;
   filling.add(database);
   const step = () => {
+    if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
     let more = false;
     try {
       const started = Date.now();
