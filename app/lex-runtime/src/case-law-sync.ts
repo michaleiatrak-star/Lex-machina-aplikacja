@@ -15,11 +15,12 @@ import { requestWindowPage, windowPageFetcher, windowPresent } from "./eli/law-s
 import { checkedSourceFetcher, type CheckedSource, type CheckedSourceFetcher } from "./eli/checked-source-fetcher.js";
 import tls from "node:tls";
 import { isIncompleteChain, missingIntermediate } from "./courts/tls-chain.js";
-import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
-import { duplicateProgress, type DuplicateCheck } from "./case-law-agreement.js";
+import { CaseLawDatabase, SECONDARY_ORIGIN, SECONDARY_SOURCES, defaultCaseLawDbDir, otherCaseLawBuilder, sameRulingKind, setSharedCaseLawDatabase, sharedCaseLawDatabase, type CaseLawCard, type CaseLawSource, type SplitStatus } from "./case-law-db.js";
+import { SAME_DOCUMENT_CONTAIN, duplicateProgress, textAgreement, type DuplicateCheck } from "./case-law-agreement.js";
 import { COPY_SETS, copyDifferences, copyProgress, copyState, freeBytesAt, recordCopyCheck, runCopy, type CopySet } from "./case-law-copies.js";
 import { cbosaCaseNumber, cbosaDocIds, cbosaField, cbosaTotal, fetchCbosa, setBaseCompleteness, type CaseLawSearchFetch } from "./case-law-search.js";
-import { supremeCourtFullTextHtml, supremeCourtSearch } from "./case-law-verifier.js";
+import { supremeCourtFullTextHtml, supremeCourtRepositoryCount, supremeCourtSearch, type SupremeCourtSearchHit } from "./case-law-verifier.js";
+import { gapsDue, gapsFailed, gapsPass, gapsProgress, splitWindow, yearWindows, type GapItem, type GapProbe, type GapWindow } from "./case-law-gaps.js";
 import { firstWordDate } from "./polish-dates.js";
 import { prawmiRuling, prawmiRulingUrl, prawmiSitemap, prawmiSitemapUrl, prawmiSourceOf } from "./case-law-prawmi.js";
 
@@ -811,6 +812,38 @@ export function eurekaStatus(fields: Record<string, string>, status: unknown): s
   return [EUREKA_STATUS[code] ? `status: ${EUREKA_STATUS[code]}` : "", note].filter(Boolean);
 }
 
+/** The search of a period of issue dates, one page (sorted by the document's number). */
+async function eurekaSearch(ctx: SyncContext, from: string, to: string, page: number, size = EUREKA_PAGE): Promise<{ results?: Array<Record<string, unknown>>; totalHits?: number }> {
+  const reply = await ctx.get(`${EUREKA}/wyszukiwarka/informacje/?size=${size}&page=${page}&sort=ID_INFORMACJI%2Casc`, {
+    method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({
+      filter: { DT_WYD_start: from, DT_WYD_end: to },
+      columns: ["ID_INFORMACJI", "SYG", "DT_WYD", "TEZA", "KATEGORIA_INFORMACJI", "STATUS_INFORMACJI"],
+      searchInFullPhrase: false, searchInContent: false, searchInSynonyms: false, warunkiDodatkowe: []
+    })
+  });
+  return (reply ? await reply.json() : {}) as { results?: Array<Record<string, unknown>>; totalHits?: number };
+}
+
+async function eurekaDocument(ctx: SyncContext, id: string, hit: Record<string, unknown>, day: string, source = "EUREKA"): Promise<void> {
+  const read = await guardedItem(ctx, source, id, async () => {
+    const reply = await ctx.get(`${EUREKA}/informacje/${id}`, { headers: { accept: "application/json" } });
+    return reply ? eurekaText((await reply.json()) as { dokument?: { fields?: EurekaField[] } }) : null;
+  }, null);
+  if (!read) return;
+  const { text, fields } = read;
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(String).join(", ") : value ? String(value) : null);
+  const signature = list(hit.SYG) ?? fields.SYG ?? "";
+  ctx.store(
+    {
+      source: "EUREKA", sourceId: id, court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", division: null,
+      signatures: signature ? [signature] : [], date: (list(hit.DT_WYD) ?? fields.DT_WYD ?? day).slice(0, 10), kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
+      legalBases: [], summary: list(hit.TEZA) ? squeeze(plainText(list(hit.TEZA)!)) : null,
+      url: `https://eureka.mf.gov.pl/informacje/podglad/${id}`, modified: list(hit.STATUS_INFORMACJI)
+    },
+    text
+  );
+}
+
 export const eurekaAdapter: SyncAdapter = {
   source: "EUREKA",
   label: "EUREKA — interpretacje i informacje podatkowe",
@@ -830,15 +863,7 @@ export const eurekaAdapter: SyncAdapter = {
       // 10 000 hits: a period of 31 days (2 315 in 2025-03), one day when a period holds more.
       const span = state.span ?? EUREKA_SPAN_DAYS;
       const end = [addDays(state.day, span - 1), ctx.today()].sort()[0]!;
-      const body = {
-        filter: { DT_WYD_start: state.day, DT_WYD_end: end },
-        columns: ["ID_INFORMACJI", "SYG", "DT_WYD", "TEZA", "KATEGORIA_INFORMACJI", "STATUS_INFORMACJI"],
-        searchInFullPhrase: false, searchInContent: false, searchInSynonyms: false, warunkiDodatkowe: []
-      };
-      const reply = await ctx.get(`${EUREKA}/wyszukiwarka/informacje/?size=${EUREKA_PAGE}&page=${state.page}&sort=ID_INFORMACJI%2Casc`, {
-        method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body)
-      });
-      const page = (reply ? await reply.json() : {}) as { results?: Array<Record<string, unknown>>; totalHits?: number };
+      const page = await eurekaSearch(ctx, state.day, end, state.page);
       if (span > 1 && Number(page.totalHits ?? 0) > EUREKA_MAX_HITS) {
         state = { ...state, span: 1, page: 0 };
         save();
@@ -849,23 +874,7 @@ export const eurekaAdapter: SyncAdapter = {
         if (!ctx.open) return save();
         const id = String(hit.ID_INFORMACJI ?? "");
         if (!id || ctx.db.has("EUREKA", id)) continue;
-        const read = await guardedItem(ctx, "EUREKA", id, async () => {
-          const reply = await ctx.get(`${EUREKA}/informacje/${id}`, { headers: { accept: "application/json" } });
-          return reply ? eurekaText((await reply.json()) as { dokument?: { fields?: EurekaField[] } }) : null;
-        }, null);
-        if (!read) continue;
-        const { text, fields } = read;
-        const list = (value: unknown) => (Array.isArray(value) ? value.map(String).join(", ") : value ? String(value) : null);
-        const signature = list(hit.SYG) ?? fields.SYG ?? "";
-        ctx.store(
-          {
-            source: "EUREKA", sourceId: id, court: "EUREKA (Ministerstwo Finansów)", courtType: "TAX", division: null,
-            signatures: signature ? [signature] : [], date: (list(hit.DT_WYD) ?? fields.DT_WYD ?? state.day).slice(0, 10), kind: list(hit.KATEGORIA_INFORMACJI), judges: [], keywords: eurekaStatus(fields, hit.STATUS_INFORMACJI),
-            legalBases: [], summary: list(hit.TEZA) ? squeeze(plainText(list(hit.TEZA)!)) : null,
-            url: `https://eureka.mf.gov.pl/informacje/podglad/${id}`, modified: list(hit.STATUS_INFORMACJI)
-          },
-          text
-        );
+        await eurekaDocument(ctx, id, hit, state.day);
       }
       // The next period starts the full width again; a crowded day keeps its own pages.
       state = results.length === EUREKA_PAGE ? { ...state, page: state.page + 1 } : (({ span: _span, ...rest }) => ({ ...rest, day: addDays(end, 1), page: 0 }))(state);
@@ -991,12 +1000,40 @@ export const uodoAdapter: SyncAdapter = {
 // ── KIO (orzeczenia.uzp.gov.pl): rulings of the National Appeal Chamber, by number ──
 const KIO = "https://orzeczenia.uzp.gov.pl";
 
-export function kioDetails(html: string): { signature: string | null; date: string | null; kind: string | null } {
+export type KioDetails = { signature: string | null; date: string | null; kind: string | null; court: string | null; reviewed: string | null };
+
+/**
+ * The service holds the Chamber's rulings and the courts' rulings on complaints against them
+ * ("Sygnatura akt / Sygnatura KIO / Sposób rozstrzygnięcia V Ca 1209/11 / KIO/KD 29/11 / odrzuca
+ * skargę"). The second kind and the signatures "KIO/UZP 12/08", "KIO/W 1/23" were passed over
+ * without a trace: 11 of 220 pages drawn at random, 35 801 held of 37 104 (checked 2026-12-23).
+ */
+export function kioDetails(html: string): KioDetails {
   const text = squeeze(plainText(html));
-  const signature = /Sygnatura akt(?: \/ Sposób rozstrzygnięcia)?\s+(KIO[^/]*?\d+\/\d{2,4})/u.exec(text)?.[1]?.trim() ?? null;
+  const kio = /Sygnatura akt(?: \/ Sposób rozstrzygnięcia)?\s+(KIO(?:\s*\/\s*[A-Z]+)?\s*\d+\/\d{2,4})/u.exec(text)?.[1] ?? /Sygnatura akt(?: \/ Sposób rozstrzygnięcia)?\s+(KIO[^/]*?\d+\/\d{2,4})/u.exec(text)?.[1];
+  const complaint = kio ? null : /Sygnatura akt \/ Sygnatura KIO \/ Sposób rozstrzygnięcia\s+([IVXL]+\s+\p{L}{1,5}(?:\s+\p{L}{1,4})?\s+\d+\/\d{2,4})\s*\/\s*([^\s/](?:[^/]|\/(?=\S))*?)\s+\/\s/u.exec(text);
+  const signature = squeeze(kio ?? complaint?.[1] ?? "") || null;
+  const court = complaint ? squeeze(/Organ wydający\s+(.+?)\s+Rodzaj dokumentu/u.exec(text)?.[1] ?? "") || "Sąd Okręgowy" : null;
   const dmy = /Data wydania(?: rozstrzygnięcia)?\s+(\d{2})-(\d{2})-(\d{4})/u.exec(text);
   const kind = /Rodzaj dokumentu\s+(wyrok|postanowienie|uchwała)/iu.exec(text)?.[1] ?? null;
-  return { signature, date: dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : null, kind };
+  return { signature, date: dmy ? `${dmy[3]}-${dmy[2]}-${dmy[1]}` : null, kind, court, reviewed: complaint?.[2]?.replace(/[\]\s]+$/u, "") ?? null };
+}
+
+/** One page of the service by its number; false when the number holds no ruling. */
+async function kioDocument(ctx: SyncContext, id: number): Promise<boolean> {
+  const details = await ctx.html(`${KIO}/Home/Details/${id}`);
+  const meta = details ? kioDetails(details) : null;
+  if (!meta?.signature) return false;
+  const content = await ctx.html(`${KIO}/Home/ContentHtml/${id}?Kind=KIO`);
+  ctx.store(
+    {
+      // A court's ruling on a complaint keeps its own court and signature; the Chamber's one it reviews is a keyword.
+      source: "KIO", sourceId: String(id), court: meta.court ?? "Krajowa Izba Odwoławcza", courtType: meta.court ? "COMMON" : "KIO", division: null, signatures: [meta.signature],
+      date: meta.date, kind: meta.kind, judges: [], keywords: meta.reviewed ? [`skarga na orzeczenie KIO: ${meta.reviewed}`] : [], legalBases: [], summary: null, url: `${KIO}/Home/Details/${id}`, modified: null
+    },
+    content ? squeeze(plainText(content)) : null
+  );
+  return true;
 }
 
 export const kioAdapter: SyncAdapter = {
@@ -1018,18 +1055,7 @@ export const kioAdapter: SyncAdapter = {
       },
       async (id) => {
         if (ctx.db.has("KIO", String(id))) return;
-        const details = await ctx.html(`${KIO}/Home/Details/${id}`);
-        if (!details) return;
-        const meta = kioDetails(details);
-        if (!meta.signature) return;
-        const content = await ctx.html(`${KIO}/Home/ContentHtml/${id}?Kind=KIO`);
-        ctx.store(
-          {
-            source: "KIO", sourceId: String(id), court: "Krajowa Izba Odwoławcza", courtType: "KIO", division: null, signatures: [meta.signature],
-            date: meta.date, kind: meta.kind, judges: [], keywords: [], legalBases: [], summary: null, url: `${KIO}/Home/Details/${id}`, modified: null
-          },
-          content ? squeeze(plainText(content)) : null
-        );
+        await kioDocument(ctx, id);
       }
     );
   }
@@ -1176,6 +1202,31 @@ export function snChamber(html: string | null): string | null {
 /** "Waiting for the user" message when sn.pl asks for its human check. */
 export const SN_WAITING = "czeka na potwierdzenie w oknie sn.pl (przycisk „Zweryfikuj w sn.pl” przy źródle albo czat); potem pobieranie wznowi się samo";
 
+/** One ruling of the search stored with its text; the sources' names of a failing one go under `source`. */
+async function snRuling(ctx: SyncContext, hit: SupremeCourtSearchHit, fetcher: typeof fetch, source = "SN"): Promise<void> {
+  ctx.requests += 1;
+  // A ruling sn.pl lists without its text (or with none at its address) is held by its card.
+  // One ruling whose text fails on the connection run after run is skipped after the third
+  // (user 2026-12-04, SN 2016-03 page 28); error pages and 429 end the run instead.
+  const held = await guardedItem(ctx, source, hit.signature || hit.id, async () => ({
+    html: await supremeCourtFullTextHtml(hit.cardUrl, fetcher).catch((error: unknown) => {
+      if (/SN_FULL_TEXT_(UNAVAILABLE|HTTP_404)/u.test(String(error))) return null;
+      throw error;
+    })
+  }), null, false);
+  ctx.lastActivity = Date.now();
+  if (held === null) return;
+  const { html } = held;
+  ctx.store(
+    {
+      // The chamber from the ruling's opening ("Sąd Najwyższy w Izbie Cywilnej w składzie").
+      source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: snChamber(html), signatures: [hit.signature],
+      date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
+    },
+    html ? squeeze(plainText(html)) : null
+  );
+}
+
 export const snAdapter: SyncAdapter = {
   source: "SN",
   label: "Sąd Najwyższy (repozytorium orzeczeń SN; zapasowo sn.pl)",
@@ -1219,26 +1270,7 @@ export const snAdapter: SyncAdapter = {
         for (const hit of hits) {
           if (!ctx.open) return save();
           if (ctx.db.has("SN", hit.id)) continue;
-          ctx.requests += 1;
-          // A ruling sn.pl lists without its text (or with none at its address) is held by its card.
-          // One ruling whose text fails on the connection run after run is skipped after the third
-          // (user 2026-12-04, SN 2016-03 page 28); error pages and 429 end the run instead.
-          const held = await guardedItem(ctx, "SN", hit.signature || hit.id, async () => ({
-            html: await supremeCourtFullTextHtml(hit.cardUrl, fetcher).catch((error: unknown) => {
-              if (/SN_FULL_TEXT_(UNAVAILABLE|HTTP_404)/u.test(String(error))) return null;
-              throw error;
-            })
-          }), null, false);
-          if (held === null) continue;
-          const { html } = held;
-          ctx.store(
-            {
-              // The chamber from the ruling's opening ("Sąd Najwyższy w Izbie Cywilnej w składzie").
-              source: "SN", sourceId: hit.id, court: "Sąd Najwyższy", courtType: "SUPREME", division: snChamber(html), signatures: [hit.signature],
-              date: hit.date ?? null, kind: hit.form ?? null, judges: [], keywords: [], legalBases: [], summary: null, url: hit.cardUrl, modified: null
-            },
-            html ? squeeze(plainText(html)) : null
-          );
+          await snRuling(ctx, hit, fetcher);
         }
         state = hits.length === SN_PAGE ? { ...state, page: state.page + 1 } : { ...state, day: nextMonth(state.day), page: 1 };
         save();
@@ -1670,7 +1702,7 @@ type SejmState = { phase: "FULL" | "INCREMENTAL"; term: number; kind: "prints" |
 async function sejmPrint(ctx: SyncContext, term: number, print: SejmPrint): Promise<void> {
   const parts: string[] = [];
   for (const name of (print.attachments ?? []).filter((file) => /\.pdf$/iu.test(file))) {
-    if (!ctx.open) break;
+    // Read whole even past the run's budget: a print stored with some of its files is never read again.
     const reply = await ctx.get(`${SEJM}/term${term}/prints/${encodeURIComponent(print.number)}/${encodeURIComponent(name)}`).catch(() => null);
     if (!reply) continue;
     const bytes = new Uint8Array(await reply.arrayBuffer());
@@ -1716,8 +1748,11 @@ export const sejmAdapter: SyncAdapter = {
     const current = terms?.find((term) => term.current)?.num ?? terms?.at(-1)?.num ?? 10;
     let state = ctx.db.state<SejmState>("SEJM") ?? { phase: "FULL", term: current, kind: "prints", index: 0, since: null, current };
     const save = () => ctx.db.saveState("SEJM", state);
+    // Only 404 is "no such list". A dropped connection was read as an empty list too, and the walk
+    // went on to the next one: whole terms were left out (user 2026-12-23: 6 026 documents at the
+    // 6th term, 24 000 published for the terms 7-10); it now ends the run, and the place is kept.
     const list = async <T>(term: number, kind: "prints" | "processes"): Promise<T[]> => {
-      const reply = await ctx.get(`${SEJM}/term${term}/${kind}${kind === "processes" ? "?limit=5000" : ""}`, { headers: { accept: "application/json" } }).catch(() => null);
+      const reply = await ctx.get(`${SEJM}/term${term}/${kind}${kind === "processes" ? "?limit=5000" : ""}`, { headers: { accept: "application/json" } });
       return reply ? ((await reply.json()) as T[]) : [];
     };
     if (state.phase === "INCREMENTAL") {
@@ -2704,6 +2739,30 @@ function dzuProgress(state: DzuState | null): string {
   return (state.completedAt ? `pobrane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `pełne pobieranie: ${where}, pozycja ${state.offset}`) + missed;
 }
 
+const dzuId = (woj: number, year: number, item: DzuItem): string => `${VOIVODESHIP_JOURNALS[woj]![0]}/${year}/${item.pos}`;
+
+/** One page of a journal's year. */
+async function dzuPage(ctx: SyncContext, woj: number, year: number, offset: number, limit = DZU_PAGE): Promise<{ items: DzuItem[]; total: number }> {
+  const [code, , host] = VOIVODESHIP_JOURNALS[woj]!;
+  const reply = await ctx.get(`https://${host}/api/eli/acts/POL_WOJ_${code}/${year}?limit=${limit}&offset=${offset}`, { headers: { accept: "application/json" } });
+  return reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
+}
+
+async function dzuAct(ctx: SyncContext, woj: number, year: number, item: DzuItem): Promise<void> {
+  const [code, name, host] = VOIVODESHIP_JOURNALS[woj]!;
+  const base = `https://${host}/api/eli/acts/POL_WOJ_${code}/${year}/${item.pos}`;
+  const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
+  ctx.store(
+    {
+      source: "DZU", sourceId: dzuId(woj, year, item), court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
+      signatures: [`Dz. Urz. Woj. ${name} z ${year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
+      kind: item.type.toLocaleLowerCase("pl") || "akt prawa miejscowego", judges: [], keywords: item.status ? [item.status] : [], legalBases: [],
+      summary: item.title, url: `${base}/text.pdf`, modified: null
+    },
+    text ?? `${item.title}${item.status ? ` (status: ${item.status})` : ""}`
+  );
+}
+
 export const dzuAdapter: SyncAdapter = {
   source: "DZU",
   label: "Dzienniki urzędowe województw — prawo miejscowe i rozstrzygnięcia nadzorcze",
@@ -2719,37 +2778,28 @@ export const dzuAdapter: SyncAdapter = {
     const down = new Set<string>();
     // One page of a journal's year; null when the journal did not answer (TLS, WAF, timeout, 5xx).
     const readPage = async (woj: number, year: number, offset: number): Promise<{ items: DzuItem[]; total: number } | null> => {
-      const [code, , host] = VOIVODESHIP_JOURNALS[woj]!;
+      const host = VOIVODESHIP_JOURNALS[woj]![2];
       if (down.has(host)) return null;
       try {
-        const reply = await ctx.get(`https://${host}/api/eli/acts/POL_WOJ_${code}/${year}?limit=${DZU_PAGE}&offset=${offset}`, { headers: { accept: "application/json" } });
-        return reply ? dzuItems(await reply.json()) : { items: [], total: 0 };
+        return await dzuPage(ctx, woj, year, offset);
       } catch (error) {
-        if (!transientNetworkError(error) && !/HTTP_5\d\d/u.test(error instanceof Error ? error.message : String(error))) throw error;
+        const message = error instanceof Error ? error.message : String(error);
+        // A year the journal refuses (HTTP_400, Lublin 2009, user 2026-12-23) ended every run at the
+        // list of years to ask again, before the walk: it is left for later, the journal is still read.
+        if (/HTTP_4(?!0[13]|29)\d\d/u.test(message)) return null;
+        if (!transientNetworkError(error) && !/HTTP_5\d\d/u.test(message)) throw error;
         down.add(host);
         return null;
       }
     };
     // The page's acts not yet held; the number stored.
     const storeItems = async (woj: number, year: number, items: DzuItem[]): Promise<number> => {
-      const [code, name, host] = VOIVODESHIP_JOURNALS[woj]!;
       let fresh = 0;
       for (const item of items) {
         if (!ctx.open) break;
-        const sourceId = `${code}/${year}/${item.pos}`;
-        if (ctx.db.has("DZU", sourceId)) continue;
+        if (ctx.db.has("DZU", dzuId(woj, year, item))) continue;
         fresh += 1;
-        const base = `https://${host}/api/eli/acts/POL_WOJ_${code}/${year}/${item.pos}`;
-        const text = DZU_WITH_TEXT.test(item.type) ? await documentText(ctx, `${base}/text.pdf`).catch(() => null) : null;
-        ctx.store(
-          {
-            source: "DZU", sourceId, court: `Dziennik Urzędowy Województwa (${name})`, courtType: "LOCAL_LAW", division: item.type || null,
-            signatures: [`Dz. Urz. Woj. ${name} z ${year} r. poz. ${item.pos}`], date: (item.promulgation || item.announcementDate).slice(0, 10) || null,
-            kind: item.type.toLocaleLowerCase("pl") || "akt prawa miejscowego", judges: [], keywords: item.status ? [item.status] : [], legalBases: [],
-            summary: item.title, url: `${base}/text.pdf`, modified: null
-          },
-          text ?? `${item.title}${item.status ? ` (status: ${item.status})` : ""}`
-        );
+        await dzuAct(ctx, woj, year, item);
       }
       return fresh;
     };
@@ -2819,13 +2869,19 @@ type PrawmiState = { page: number; pages: number | null; completedAt: string | n
 const PRAWMI_MAX_PAGES = 200;
 export const PRAWMI_TARGETS: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["SN", "CBOSA", "SP"]);
 
+/** PrawMi's own skipped pages: one list for its three bases, so it is not this base's official source that failed. */
+function prawmiSkipped(db: CaseLawDatabase): string {
+  const skipped = db.state<SkippedItems>("PRAWMI:SKIP");
+  return skipped?.count ? `; w PrawMi pominięto ${skipped.count} (łącznie dla SN, CBOSA i SP; ostatnio ${skipped.last.at(-1)})` : "";
+}
+
 function prawmiProgress(db: CaseLawDatabase, target: CaseLawSource): string {
   const state = db.state<PrawmiState>(`PRAWMI:${target}`);
   const held = db.secondaryCount(target);
   if (!state) return "; uzupełnienie z PrawMi (licencja, źródło wtórne): ruszy po pobraniu źródła oficjalnego albo po zerwaniu z nim połączenia";
   const where = `strona mapy ${state.page}${state.pages ? ` z ${state.pages}` : ""}`;
   return `; uzupełnienie z PrawMi (licencja, źródło wtórne, ${held} orzeczeń bez kopii oficjalnej): ` +
-    (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `przeglądanie: ${where}`) + skippedProgress(db, "PRAWMI");
+    (state.completedAt ? `przejrzane w całości (${state.completedAt.slice(0, 10)}); dociąganie nowych: ${where}` : `przeglądanie: ${where}`) + prawmiSkipped(db) + reconcileProgress(db, target);
 }
 
 /** The pass of PrawMi's sitemap for one base: its rulings, and those whose court the address does not tell. */
@@ -2908,11 +2964,67 @@ export function withSecondary(adapter: SyncAdapter): SyncAdapter {
     ...adapter,
     progress: (db) => adapter.progress(db) + prawmiProgress(db, adapter.source),
     async run(ctx) {
+      if (ctx.live) await reconcileSecondary(ctx, adapter.source);
       await adapter.run(ctx);
       if (ctx.live && ctx.open) await prawmiPass(ctx, adapter.source);
     },
     secondary: (ctx) => prawmiPass(ctx, adapter.source)
   };
+}
+
+/**
+ * PrawMi's rulings left beside the source's own ones. The automatic removal compares the texts at
+ * SAME_DOCUMENT_CONTAIN, since one signature is used by many courts; in SN's base it is one court,
+ * and a ruling of the same signature, date and kind is the same ruling even when its held text was
+ * read in an older, worse form. 15 441 stood "bez kopii oficjalnej" while the base held all 210 237
+ * official rulings, and 160 of 160 PrawMi rulings drawn at random were in SN's repository (user
+ * 2026-12-23). The official ruling always stays; what stays of PrawMi is counted with its reason.
+ */
+type ReconcileState = { after: string; finishedAt: string | null; checked: number; removed: number; noOfficial: number; noText: number; differs: number; last: string[] };
+/** Two rulings with one signature agree at most at 0.22 (case-law-agreement.ts). */
+const SAME_COURT_CONTAIN = 0.6;
+const ONE_COURT: ReadonlySet<CaseLawSource> = new Set<CaseLawSource>(["SN"]);
+const RECONCILE_DAYS = 7;
+
+function reconcileProgress(db: CaseLawDatabase, source: CaseLawSource): string {
+  const state = db.state<ReconcileState>(`${source}:RECONCILE`);
+  if (!state?.checked) return "";
+  return `; duplikaty z PrawMi: sprawdzono ${state.checked}, usunięto ${state.removed}` +
+    `, zostawiono: bez orzeczenia urzędowego ${state.noOfficial}, urzędowe bez tekstu ${state.noText}, inny tekst ${state.differs}`;
+}
+
+/** Walks a base's PrawMi rulings, a part at a time; true when the walk is complete or not due. */
+export async function reconcileSecondary(ctx: SyncContext, source: CaseLawSource): Promise<boolean> {
+  const key = `${source}:RECONCILE`;
+  const held = ctx.db.state<ReconcileState>(key);
+  if (!ctx.db.factsReady() || (held?.finishedAt && ctx.now().getTime() - Date.parse(held.finishedAt) < RECONCILE_DAYS * 86_400_000)) return true;
+  let state: ReconcileState = held && !held.finishedAt ? held : { after: "", finishedAt: null, checked: 0, removed: 0, noOfficial: 0, noText: 0, differs: 0, last: [] };
+  const threshold = ONE_COURT.has(source) ? SAME_COURT_CONTAIN : SAME_DOCUMENT_CONTAIN;
+  for (;;) {
+    const ids = ctx.db.secondaryIds(source, state.after, 50);
+    if (!ids.length) {
+      ctx.db.saveState(key, { ...state, after: "", finishedAt: ctx.now().toISOString() });
+      return true;
+    }
+    for (const id of ids) {
+      const copy = ctx.db.heldCopy(id);
+      state = { ...state, after: id, checked: state.checked + 1 };
+      if (!copy) continue;
+      const { card, text } = copy;
+      const officials = card.date
+        ? card.signatures.flatMap((signature) => ctx.db.primaryOf(source, signature, card.date!)).filter((item) => sameRulingKind(item.card.kind, card.kind))
+        : [];
+      if (!officials.length) state = { ...state, noOfficial: state.noOfficial + 1 };
+      else if (text && officials.every((item) => !item.text)) state = { ...state, noText: state.noText + 1 };
+      else if (!text || officials.some((item) => item.text && textAgreement(item.text, text).contain >= threshold)) state = { ...state, removed: state.removed + (ctx.db.removeDocument(id) ? 1 : 0) };
+      else state = { ...state, differs: state.differs + 1, last: [...state.last, id].slice(-20) };
+    }
+    ctx.lastActivity = Date.now();
+    ctx.db.saveState(key, state);
+    // Other requests are answered between the parts.
+    await new Promise((resolve) => setImmediate(resolve));
+    if (ctx.halted) return false;
+  }
 }
 
 /** The PrawMi stage of one base alone (tests, diagnosis). */
@@ -2951,7 +3063,212 @@ export function withCopy(adapter: SyncAdapter, set: CopySet | undefined = COPY_S
   };
 }
 
-export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withSecondary(withCopy(spAdapter)), withSecondary(withCopy(cbosaAdapter)), withSecondary(snAdapter), tkAdapter, withCopy(kioAdapter), uodoAdapter, withCopy(eurekaAdapter), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, sejmAdapter, knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, dzuAdapter];
+// ── what each source says it holds (case-law-gaps.ts) ──
+const fullPassDone = (db: CaseLawDatabase, source: CaseLawSource): boolean => copyState(db, source)?.done === true || db.state<DayState>(source)?.phase === "INCREMENTAL";
+
+type DatedProbe = { source: CaseLawSource; first: string; dense: number; listAt: number; count(ctx: SyncContext, from: string, to: string): Promise<number>; list(ctx: SyncContext, from: string, to: string, official: number): Promise<GapItem[]> };
+/** A base counted by the day of its rulings: years, months, 7 days, days, then the identifiers. */
+const datedProbe = (probe: DatedProbe): GapProbe => ({
+  source: probe.source,
+  ready: (db) => fullPassDone(db, probe.source),
+  roots: async (ctx) => yearWindows(probe.first, probe.dense, ctx.today()),
+  count: (ctx, item) => probe.count(ctx, item.from, item.to),
+  held: (db, item) => db.countBetween(probe.source, item.from, item.to),
+  split: (item, official) => (official <= probe.listAt ? null : splitWindow(item)),
+  list: (ctx, item, official) => probe.list(ctx, item.from, item.to, official)
+});
+
+/** A base of numbered lists (a journal's year, a term's prints): each list is counted and compared as a whole. */
+const listWindow = (key: string): GapWindow => ({ key, from: key, to: key, level: "DAY" });
+
+/** The portal does not keep the order of its pages: a period is walked again while it brings new rulings. */
+async function spList(ctx: SyncContext, from: string, to: string, official: number): Promise<GapItem[]> {
+  const seen = new Map<string, SpItem>();
+  for (let round = 0, before = -1; round < SP_DAY_STALE_ROUNDS && seen.size < official && seen.size > before; round += 1) {
+    before = seen.size;
+    for (let page = 1; (page - 1) * 10 < official && ctx.open; page += 1) for (const item of spResults((await ctx.html(spSearchUrl(from, to, page), spInit())) ?? "").items) seen.set(item.id, item);
+  }
+  return [...seen.values()].map((item) => ({ id: item.id, fetch: () => guardedItem(ctx, "SP:GAP", item.id, () => spItem(ctx, item), false, false) }));
+}
+
+const SN_LIST = 100;
+const KIO_CHUNK = 1_000;
+const emptyNumbers = (db: CaseLawDatabase, source: string): string[] => db.state<string[]>(`${source}:EMPTY`) ?? [];
+
+export const GAP_PROBES: Partial<Record<CaseLawSource, GapProbe>> = {
+  SN: datedProbe({
+    // The full pass begins in 1995; the repository holds 312 older rulings (2026-12-23).
+    source: "SN", first: "1900-01-01", dense: 1995, listAt: SN_LIST,
+    async count(ctx, from, to) {
+      ctx.requests += 1;
+      const total = await supremeCourtRepositoryCount({ data_wydania_od: from, data_wydania_do: to }, ctx.fetcher as unknown as typeof fetch);
+      ctx.lastActivity = Date.now();
+      return total;
+    },
+    async list(ctx, from, to, official) {
+      const fetcher = ctx.fetcher as unknown as typeof fetch;
+      const hits: SupremeCourtSearchHit[] = [];
+      for (let page = 1; (page - 1) * SN_PAGE < official && ctx.open; page += 1) {
+        ctx.requests += 1;
+        hits.push(...(await supremeCourtSearch({ data_wydania_od: from, data_wydania_do: to, strona: page, rozmiar_strony: SN_PAGE }, fetcher)));
+      }
+      return hits.map((hit) => ({ id: hit.id, fetch: () => snRuling(ctx, hit, fetcher, "SN:GAP") }));
+    }
+  }),
+  EUREKA: datedProbe({
+    source: "EUREKA", first: EUREKA_FIRST, dense: 2007, listAt: 500,
+    async count(ctx, from, to) {
+      const total = (await eurekaSearch(ctx, from, to, 0, 1)).totalHits;
+      if (typeof total !== "number") throw new Error("EUREKA_COUNT_MISSING");
+      return total;
+    },
+    async list(ctx, from, to, official) {
+      const out: GapItem[] = [];
+      for (let page = 0; page * EUREKA_PAGE < official && ctx.open; page += 1) {
+        for (const hit of (await eurekaSearch(ctx, from, to, page)).results ?? []) {
+          const id = String(hit.ID_INFORMACJI ?? "");
+          if (id) out.push({ id, fetch: () => eurekaDocument(ctx, id, hit, from, "EUREKA:GAP") });
+        }
+      }
+      return out;
+    }
+  }),
+  SP: datedProbe({
+    source: "SP", first: SP_FIRST, dense: 2000, listAt: 30,
+    count: async (ctx, from, to) => spResults((await ctx.html(spSearchUrl(from, to, 1), spInit())) ?? "").total,
+    list: spList
+  }),
+  CBOSA: datedProbe({
+    source: "CBOSA", first: CBOSA_FIRST, dense: 2003, listAt: 30,
+    count: async (ctx, from, to) => cbosaCount((await cbosaSearch(ctx, from, to)).html),
+    async list(ctx, from, to, official) {
+      const search = await cbosaSearch(ctx, from, to);
+      const ids = new Set(cbosaDocIds(search.html));
+      for (let page = 2; (page - 1) * 10 < official && ctx.open; page += 1) for (const id of cbosaDocIds(await cbosaPage(ctx, page, search.cookies))) ids.add(id);
+      return [...ids].map((id) => ({ id, fetch: () => guardedItem(ctx, "CBOSA:GAP", id, () => cbosaDocument(ctx, id, search.cookies), undefined, false) }));
+    }
+  }),
+  // Documents by number: a number is held, known to be empty, or missing.
+  KIO: {
+    source: "KIO",
+    ready: (db) => Boolean(db.state<NumberState>("KIO")?.completedAt),
+    roots: async (ctx) => Array.from({ length: Math.ceil((ctx.db.state<NumberState>("KIO")?.max ?? 0) / KIO_CHUNK) }, (_, index) => listWindow(`${index * KIO_CHUNK + 1}`)).reverse(),
+    count: async (ctx, item) => kioNumbers(ctx.db, item).length,
+    held: (db, item) => kioNumbers(db, item).filter((id) => db.holds("KIO", id)).length,
+    split: () => null,
+    list: async (ctx, item) => kioNumbers(ctx.db, item).map((id) => ({ id, fetch: () => guardedItem<boolean | undefined>(ctx, "KIO:GAP", Number(id), (number) => kioDocument(ctx, number), undefined) })),
+    empty: (db, id) => db.saveState("KIO:EMPTY", [...new Set([...emptyNumbers(db, "KIO"), id])])
+  },
+  SEJM: {
+    source: "SEJM",
+    ready: (db) => Boolean(db.state<SejmState>("SEJM")),
+    async roots(ctx) {
+      const state = ctx.db.state<SejmState>("SEJM")!;
+      const out: GapWindow[] = [];
+      // Only the lists the full pass has left behind.
+      for (let term = state.current; term >= 1; term -= 1) for (const kind of ["druk", "proces"] as const) {
+        if (state.phase === "INCREMENTAL" || term > state.term || (term === state.term && kind === "druk" && state.kind === "processes")) out.push(listWindow(`${kind}:${term}/`));
+      }
+      return out;
+    },
+    count: async (ctx, item) => (await sejmList(ctx, item)).length,
+    held: (db, item) => db.countPrefix("SEJM", item.key),
+    split: () => null,
+    async list(ctx, item) {
+      const term = Number(/\d+/u.exec(item.key)![0]);
+      return (await sejmList(ctx, item)).map((entry) => {
+        const id = `${item.key}${entry.number}`;
+        return { id, fetch: () => guardedItem(ctx, "SEJM:GAP", id, () => (item.key.startsWith("druk") ? sejmPrint(ctx, term, entry as SejmPrint) : sejmProcess(ctx, term, entry.number)), undefined) };
+      });
+    }
+  },
+  DZU: {
+    source: "DZU",
+    ready: (db) => Boolean(db.state<DzuState>("DZU")),
+    async roots(ctx) {
+      const state = ctx.db.state<DzuState>("DZU")!;
+      const last = state.completedAt ? DZU_FIRST_YEAR : state.year + 1;
+      const out: GapWindow[] = [];
+      for (let year = Number(ctx.today().slice(0, 4)); year >= last; year -= 1) for (const [code] of VOIVODESHIP_JOURNALS) out.push(listWindow(`${code}/${year}/`));
+      return out;
+    },
+    // A journal that does not answer now is left for the next check; the others are read.
+    count: async (ctx, item) => {
+      const place = dzuPlace(item);
+      const down = dzuDown.get(ctx) ?? new Set<number>();
+      dzuDown.set(ctx, down);
+      try {
+        if (!down.has(place[0])) return (await dzuPage(ctx, ...place, 0, 1)).total;
+      } catch (error) {
+        if (/HTTP_(?:401|403|429)/u.test(String(error))) throw error;
+        // One refused year is that year's; a journal without an answer is not asked again in this run.
+        if (!/HTTP_4/u.test(String(error))) down.add(place[0]);
+        ctx.lastActivity = Date.now();
+      }
+      return ctx.db.countPrefix("DZU", item.key);
+    },
+    held: (db, item) => db.countPrefix("DZU", item.key),
+    split: () => null,
+    async list(ctx, item, official) {
+      const [woj, year] = dzuPlace(item);
+      const out: GapItem[] = [];
+      for (let offset = 0; offset < official && ctx.open; offset += DZU_PAGE) {
+        for (const act of (await dzuPage(ctx, woj, year, offset)).items) out.push({ id: dzuId(woj, year, act), fetch: () => dzuAct(ctx, woj, year, act) });
+      }
+      return out;
+    }
+  }
+};
+
+const dzuDown = new WeakMap<SyncContext, Set<number>>();
+const dzuPlace = (item: GapWindow): [woj: number, year: number] => {
+  const [code, year] = item.key.split("/");
+  return [VOIVODESHIP_JOURNALS.findIndex(([name]) => name === code), Number(year)];
+};
+
+/** The numbers of a part of the KIO service not known to be empty. */
+function kioNumbers(db: CaseLawDatabase, item: GapWindow): string[] {
+  const empty = new Set(emptyNumbers(db, "KIO"));
+  const first = Number(item.key);
+  const last = Math.min(first + KIO_CHUNK - 1, db.state<NumberState>("KIO")?.max ?? 0);
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => String(first + index)).filter((id) => !empty.has(id));
+}
+
+async function sejmList(ctx: SyncContext, item: GapWindow): Promise<Array<{ number: string }>> {
+  const [kind, term] = item.key.replace("/", "").split(":");
+  const reply = await ctx.get(`${SEJM}/term${term}/${kind === "druk" ? "prints" : "processes?limit=5000"}`, { headers: { accept: "application/json" } });
+  return reply ? ((await reply.json()) as Array<{ number: string }>) : [];
+}
+
+/**
+ * A source whose base is compared with it before its own run goes on: what is missing comes first,
+ * then the full pass reads the open copy's documents again. A failing check never holds up the run
+ * for good (gapsFailed).
+ */
+export function withGaps(adapter: SyncAdapter, probe: GapProbe | undefined = GAP_PROBES[adapter.source]): SyncAdapter {
+  if (!probe) return adapter;
+  return {
+    ...adapter,
+    progress: (db) => adapter.progress(db) + gapsProgress(db, adapter.source),
+    async run(ctx) {
+      if (ctx.live && gapsDue(ctx.db, probe, ctx.now())) {
+        try {
+          if (!(await gapsPass(ctx, probe))) return;
+        } catch (error) {
+          const message = runErrorText(error);
+          if (!gapsFailed(ctx, adapter.source, message, transientNetworkError(error) || interruptedRun(message) || /HTTP_403|_CAPTCHA/u.test(message))) {
+            // The source's own run names the check it waits for (its window) and keeps its place.
+            if (/HTTP_403|_CAPTCHA/u.test(message)) return adapter.run(ctx);
+            throw error;
+          }
+        }
+      }
+      await adapter.run(ctx);
+    }
+  };
+}
+
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withSecondary(withCopy(withGaps(spAdapter))), withSecondary(withCopy(withGaps(cbosaAdapter))), withSecondary(withGaps(snAdapter)), tkAdapter, withCopy(withGaps(kioAdapter)), uodoAdapter, withCopy(withGaps(eurekaAdapter)), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, withGaps(sejmAdapter), knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, withGaps(dzuAdapter)];
 // A base is complete when its full pass has ended (its progress says so); one not started is not.
 setBaseCompleteness((database, base) => {
   const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);

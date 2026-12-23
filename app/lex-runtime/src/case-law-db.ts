@@ -840,6 +840,33 @@ export class CaseLawFile {
   }
 
   /**
+   * Documents of a source dated in a period (both days included), PrawMi's left out: the source's
+   * own count is compared with it (case-law-gaps.ts). Needs the facts table (factsReady).
+   */
+  countBetween(source: CaseLawSource, from: string, to: string): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM doc_facts WHERE source = ? AND date_key >= ? AND date_key <= ? AND COALESCE(origin, '') <> 'prawmi'").get(source, from, to) as { n: number }).n;
+  }
+
+  /** Documents of a source whose identifier starts so ("LB/2009/", "druk:10/"). */
+  countPrefix(source: CaseLawSource, prefix: string): number {
+    const from = `${source}:${prefix}`;
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE id >= ? AND id < ?").get(from, `${from}\uffff`) as { n: number }).n;
+  }
+
+  /** PrawMi's rulings of a base after an identifier, in order (reconcileSecondary). */
+  secondaryIds(source: CaseLawSource, after: string, limit: number): string[] {
+    return (this.db.prepare("SELECT id FROM doc_facts WHERE source = ? AND origin = 'prawmi' AND id > ? ORDER BY id LIMIT ?").all(source, after, limit) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /** The rulings of the same base read from its source (or a copy of it) under a signature and date. */
+  primaryOf(source: CaseLawSource, signature: string, date: string): Array<{ card: CaseLawCard; text: string | null }> {
+    return (this.db
+      .prepare("SELECT d.card, d.text FROM signatures s JOIN documents d ON d.id = s.id WHERE s.signature = ? AND d.date = ? AND d.source = ? AND COALESCE(json_extract(d.card, '$.origin'), '') <> 'prawmi'")
+      .all(normalizeSignature(signature), date, source) as Array<{ card: string; text: string | null }>)
+      .map((row) => ({ card: JSON.parse(row.card) as CaseLawCard, text: row.text }));
+  }
+
+  /**
    * The same ruling already held from another official source (same signature and date): the
    * database keeps one copy, e.g. a WSA ruling from CBOSA is not stored again from another base.
    */
@@ -1498,6 +1525,22 @@ export class CaseLawDatabase {
 
   copies(source: CaseLawSource): number {
     return this.files([source]).reduce((sum, file) => sum + file.copies(source), 0);
+  }
+
+  countBetween(source: CaseLawSource, from: string, to: string): number {
+    return this.files([source]).reduce((sum, file) => sum + file.countBetween(source, from, to), 0);
+  }
+
+  countPrefix(source: CaseLawSource, prefix: string): number {
+    return this.files([source]).reduce((sum, file) => sum + file.countPrefix(source, prefix), 0);
+  }
+
+  secondaryIds(source: CaseLawSource, after: string, limit: number): string[] {
+    return this.files([source]).flatMap((file) => file.secondaryIds(source, after, limit)).sort().slice(0, limit);
+  }
+
+  primaryOf(source: CaseLawSource, signature: string, date: string): Array<{ card: CaseLawCard; text: string | null }> {
+    return this.files([source]).flatMap((file) => file.primaryOf(source, signature, date));
   }
 
   duplicateOf(source: CaseLawSource, signatures: string[], date: string | null, kind: string | null = null, text: string | null = null, secondaryOrigin = false): string | null {

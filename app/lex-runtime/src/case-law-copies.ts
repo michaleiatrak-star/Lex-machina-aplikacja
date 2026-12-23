@@ -12,6 +12,7 @@ import fs from "node:fs";
 import { parquetMetadataAsync, parquetReadObjects, type AsyncBuffer } from "hyparquet";
 import { compressors } from "hyparquet-compressors";
 import type { CaseLawCard, CaseLawDatabase, CaseLawSource } from "./case-law-db.js";
+import { SAME_DOCUMENT_CONTAIN, textAgreement } from "./case-law-agreement.js";
 import { isoDate, monthNumber } from "./polish-dates.js";
 
 type Card = Omit<CaseLawCard, "id" | "fetchedAt" | "textSha256">;
@@ -42,7 +43,7 @@ export type CopyState = {
   done: boolean;
 };
 
-export type CopyCheck = { checked: number; same: number; differed: number; last: Array<{ id: string; differs: string[] }> };
+export type CopyCheck = { checked: number; same: number; /** Same content written differently (layout, masking, spacing). */ minor?: number; differed: number; last: Array<{ id: string; differs: string[] }> };
 
 const str = (value: unknown): string | null => (typeof value === "string" && value.trim() ? value.trim() : null);
 /** A text field that the copy sometimes holds as a JSON list ('["teza"]', EUREKA copy 2026-12-09). */
@@ -418,8 +419,11 @@ export async function runCopy(set: CopySet, step: CopyStep, open: CopyOpener = p
           state.skipped += 1;
           continue;
         }
-        if (step.db.upsert(record.card, record.text && record.text.length > 40 ? record.text : null, [])) state.stored += 1;
-        else state.skipped += 1;
+        if (step.db.upsert(record.card, body, [])) {
+          state.stored += 1;
+          // As an official ruling (SyncContext.store): a copy of the official base takes PrawMi's place.
+          step.db.dropSecondary(record.card.signatures, record.card.date, record.card.kind ?? null, body, `${set.source}:${record.card.sourceId}`);
+        } else state.skipped += 1;
       }
       step.activity();
       state.row = to;
@@ -453,7 +457,9 @@ export function copyDifferences(copy: { card: CaseLawCard; text: string | null }
   const signatures = (card: { signatures: string[] }) => card.signatures.map((item) => item.replace(/\s+/gu, " ").trim().toLocaleUpperCase("pl")).sort().join("|");
   if (signatures(copy.card) !== signatures(official.card)) differs.push("signature");
   if (copy.card.date && official.card.date && copy.card.date !== official.card.date) differs.push("date");
-  if (copy.text && official.text && comparable(copy.text) !== comparable(official.text)) differs.push("text");
+  // Every copy differs from the page by its layout (KIO: 30 148 of 30 225, user 2026-12-23), which says
+  // nothing: "text" is a different content, "wording" the same one written differently.
+  if (copy.text && official.text && comparable(copy.text) !== comparable(official.text)) differs.push(textAgreement(copy.text, official.text).contain >= SAME_DOCUMENT_CONTAIN ? "wording" : "text");
   if (!copy.text && official.text) differs.push("text_missing_in_copy");
   return differs;
 }
@@ -461,9 +467,12 @@ export function copyDifferences(copy: { card: CaseLawCard; text: string | null }
 /** Counts the comparison of a copy with the official document (state "<source>:COPY_CHECK"). */
 export function recordCopyCheck(db: CaseLawDatabase, source: CaseLawSource, id: string, differs: string[]): void {
   const key = `${source}:COPY_CHECK`;
-  const check = db.state<CopyCheck>(key) ?? { checked: 0, same: 0, differed: 0, last: [] };
+  const held = db.state<CopyCheck>(key);
+  // Counts made before "minor" existed took every difference of layout for a difference: begun again.
+  const check: CopyCheck = held?.minor !== undefined ? held : { checked: 0, same: 0, minor: 0, differed: 0, last: [] };
   check.checked += 1;
-  if (differs.length) {
+  if (differs.length && differs.every((item) => item === "wording")) check.minor = (check.minor ?? 0) + 1;
+  else if (differs.length) {
     check.differed += 1;
     check.last = [...check.last, { id, differs }].slice(-20);
   } else check.same += 1;
@@ -479,7 +488,7 @@ export function copyProgress(db: CaseLawDatabase, source: CaseLawSource): string
   const read = state.done ? "wczytana" : `plik ${Math.min(state.file + 1, state.files.length)}/${state.files.length}`;
   const left = db.copies(source);
   return `; kopia ${set.dataset}: ${read}, ${state.stored} dokumentów; do potwierdzenia w źródle ${left}`
-    + (check?.checked ? `; porównane ze źródłem ${check.checked}, różnice ${check.differed} (zastąpione tekstem urzędowym)` : "");
+    + (check?.checked ? `; porównane ze źródłem ${check.checked}, ${check.minor === undefined ? `różnice ${check.differed} (także sam układ tekstu)` : `różnice tylko w zapisie ${check.minor}, w treści albo metryce ${check.differed}`} (zastąpione tekstem urzędowym)` : "");
 }
 
 /** Said with every document read from a copy and not yet confirmed by the official source. */
