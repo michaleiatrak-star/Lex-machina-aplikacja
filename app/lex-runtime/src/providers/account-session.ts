@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { joinContinuations } from "./continuation-seams.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync, statSync, type Dirent } from "node:fs";
+import { existsSync, readFileSync, statSync, type Dirent } from "node:fs";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -1418,21 +1418,6 @@ export function pinnedAccountClientExecutable(
   return null;
 }
 
-
-/**
- * Codex opens every prompt with its working directory. A new temporary folder for each call made
- * every prompt differ from its first line, so no call read the previous one from the provider's
- * cache (live test 2026-12-23: 6 thousand of 108-164 thousand tokens, also for the same text). The
- * model gets one empty folder for the life of the process; files of a call stay in its own folder.
- */
-let codexCwd: string | null = null;
-export async function codexWorkingDirectory(): Promise<string> {
-  if (codexCwd && existsSync(codexCwd)) return codexCwd;
-  codexCwd = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-codex-cwd-"));
-  const created = codexCwd;
-  process.once("exit", () => rmSync(created, { recursive: true, force: true }));
-  return created;
-}
 
 export function codexExecArgs(
   workDir: string,
@@ -4850,7 +4835,6 @@ export class AccountSessionManager {
     await assertSubscriptionAccount("openai", args.abortSignal);
     const webSearch = accountModelWebSearchAllowed();
     const workDir = await fsp.mkdtemp(path.join(os.tmpdir(), "lex-account-codex-"));
-    const cwd = await codexWorkingDirectory();
     const bridge = await startToolBridge(args.runTools, args.onToolCall);
     try {
       const schemaFile = path.join(workDir, "tools.json");
@@ -4868,14 +4852,14 @@ export class AccountSessionManager {
         await fsp.rm(outputPath, { force: true }).catch(() => {});
         const result = await runCli(
           "openai",
-          codexToolArgs(cwd, outputPath, model, {
+          codexToolArgs(workDir, outputPath, model, {
             command: process.execPath,
             args: [lexToolsMcpServerPath()],
             env: { LEX_TOOL_PIPE: bridge.pipe, LEX_TOOL_TOKEN: bridge.token, LEX_TOOL_SCHEMAS: schemaFile }
           }, webSearch, args.effort),
           `${CODEX_TOOL_NOTE}\n\n${args.prompt}`,
           COMMAND_TIMEOUT_MS,
-          cwd,
+          workDir,
           args.abortSignal
         );
         if (result.code !== 0) {
@@ -5148,7 +5132,6 @@ export class AccountSessionManager {
                 continuityKey
               );
 
-        const cwd = await codexWorkingDirectory();
         const runCodex = async (
           candidateModel: string,
           tail: string[]
@@ -5162,7 +5145,7 @@ export class AccountSessionManager {
           return runCli(
             provider,
             codexExecArgs(
-              cwd,
+              workDir,
               outputPath,
               candidateModel,
               tail,
@@ -5170,7 +5153,7 @@ export class AccountSessionManager {
             ),
             prompt,
             COMMAND_TIMEOUT_MS,
-            cwd,
+            workDir,
             abortSignal
           );
         };

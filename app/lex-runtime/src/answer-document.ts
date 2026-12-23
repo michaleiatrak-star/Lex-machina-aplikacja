@@ -134,6 +134,8 @@ const ATTACHMENTS = /^Załączniki\s*:?$/iu;
 // The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
 
+const SIGNATURE_WORD = /^[*_]*\[\s*(?:własnoręczny\s+|czytelny\s+)?podpis\p{L}*(?:\s+własnoręczny)?\s*\][*_]*$/iu;
+
 function signatureLike(lines: string[]): boolean {
   const block = lines.filter((line) => !SIGN_LINE.test(line));
   return (
@@ -229,6 +231,12 @@ export function answerLetterMarkup(answer: string): string | null {
   // The signer: the last block, a name (and a role) without a sentence's end.
   const last = after.at(-1)!;
   const signer = after.length > 1 && !last.heading && signatureLike(last.lines) ? after.pop()!.lines.filter((line) => !SIGN_LINE.test(line)) : null;
+  // "[Miejscowość], dnia [data]" above the title and once more above the signature: once in the file
+  // (live test 2026-12-23). So with "[podpis]" under a name: the renderer draws the line to sign on.
+  const closing = after.length > 1 && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : null;
+  const atTop = [...before, ...after.slice(0, 4)].filter((block) => block !== after.at(-1)).some((block) => block.lines.length === 1 && block.lines[0] === closing);
+  if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
+  if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
   let opening = true;
   for (const block of after) {
     const [first] = block.lines;
@@ -313,8 +321,15 @@ export function withoutDocumentCitationMarkers(text: string): string {
   return text.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
 }
 
+// A symbol left after the restoration stands for nothing the key knows (a model wrote "[PII:PERSON:0002]" for
+// a name the application had not recognised, live test 2026-12-23): in the chat it stays as it is, in the file
+// it is a field to fill in, or no file is made (AST_TOKEN_IN_TEXT_NODE).
+const GAP_LABEL: Record<string, string> = { PERSON: "imię i nazwisko", ADDRESS: "adres", PESEL: "PESEL" };
+const withFieldsForUnknownSymbols = (text: string): string =>
+  text.replace(/\[PII:([A-Z_]+):\d{4}(?::[A-Z]+)?\]/gu, (_token, kind: string) => `[⬛ UZUPEŁNIJ: ${GAP_LABEL[kind] ?? "dane"}]`);
+
 export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean } | null {
-  answer = withoutDocumentCitationMarkers(answer);
+  answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(answer));
   const letter = answerLetterMarkup(answer);
   if (letter) return { markup: letter, letter: true };
   const report = answerReportMarkup(answer);
