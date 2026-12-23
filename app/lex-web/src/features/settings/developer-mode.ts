@@ -327,7 +327,22 @@ export function withoutToolNames(line: string): string {
     .replace(/`?\b((?:verify|search|fetch|read|lookup)_[a-z_]+|web_search)\b`?/gu, (_match, tool: string) => TOOL_WORDS[tool] ?? "narzędzie aplikacji");
 }
 
-export function withoutQualityGateLines(content: string): string {
+// A model told to answer in one paragraph writes the gates inside it ("… pojazdu. **CN-GATE:** czasowy — TAK
+// … **REM-GATE:** … ⚠️ [PRZEPIS …]", ChatGPT, 2026-12-23): each gate on its own line, the
+// application's warning after it on another, so only the gates are left out.
+const INLINE_GATE = /(?<=[^\s|>*-])[ \t]+(?=\*\*(?:CN|WYJ|REM)-GATE\b[^*\n]{0,40}\*\*)/gu;
+function gatesOnOwnLines(content: string): string {
+  if (!INLINE_GATE.test(content)) return content;
+  INLINE_GATE.lastIndex = 0;
+  return content
+    .replace(INLINE_GATE, "\n")
+    .split("\n")
+    .map((line) => (/^\*\*(?:CN|WYJ|REM)-GATE\b/u.test(line) ? line.replace(/[ \t]+(?=⚠️)/gu, "\n") : line))
+    .join("\n");
+}
+
+export function withoutQualityGateLines(written: string): string {
+  const content = gatesOnOwnLines(written);
   const lines = content.split("\n");
   const kept = withoutControlSections(plainRemGate(lines)).filter((line) => !QUALITY_GATE_LINE.test(line) && !isWorkTraceLine(line));
   const plain = kept.map(withoutToolNames);
