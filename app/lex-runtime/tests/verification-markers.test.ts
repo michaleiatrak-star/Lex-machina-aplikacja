@@ -7,6 +7,17 @@ import {
 import type { LegalDocumentAst } from "../src/legal-document-ast.js";
 
 describe("verification markers in documents (STRIP-VER-GATE)", () => {
+  it("keeps the space before a bold run, and none at the block's end or before a full stop", () => {
+    const text = (value: string, bold = false) => ({ type: "text" as const, text: value, ...(bold ? { bold } : {}) });
+    const ast = { schemaVersion: "1", documentType: "letter", locale: "pl-PL", styleProfile: "lex-office-tnr-v1", blocks: [
+      { type: "paragraph", content: [text("Wzywam do zapłaty "), text("10 000 zł", true), text(" w terminie "), text("14 dni", true), text(". ")] },
+      { type: "paragraph", content: [text("Podstawa: art. 5 KC ✅ [VER: https://x, 2026-09-15] "), text("."), text(" Koniec ")] }
+    ] } as unknown as LegalDocumentAst;
+    const lines = (stripAstVerificationMarkers(ast));
+    const blocks = lines.ast.blocks as unknown as Array<{ content: Array<{ text: string }> }>;
+    expect(blocks.map((block) => block.content.map((node) => node.text).join(""))).toEqual(["Wzywam do zapłaty 10 000 zł w terminie 14 dni.", "Podstawa: art. 5 KC. Koniec"]);
+  });
+
   it("removes every marker of the closed hierarchy and keeps the provision", () => {
     const text = [
       "Zgodnie z art. 5 KC ✅ [VER: https://eli.gov.pl/eli/DU/1964/93/ogl#art_5, 2026-09-15], umowa jest ważna.",

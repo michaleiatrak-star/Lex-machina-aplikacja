@@ -246,6 +246,13 @@ describe("an exception left out that turns the answer round", () => {
     expect(statuteContentWarning(partial!)).toContain("POTWIERDZONA CZĘŚCIOWO");
   });
 
+  // The live answer of 2026-12-23: a right "yes" by § 6, marked wrong with the ordinary rule of § 3 quoted.
+  it("an ordinary rule quoted instead of an exception does not turn a right answer round", () => {
+    const sale = { ...document, claim: "Podstępne zatajenie zmienia ocenę — art. 568 § 1 i § 6 KC.", text: "§ 1. Sprzedawca odpowiada, jeżeli wada zostanie stwierdzona przed upływem dwóch lat. § 3. W terminach określonych w § 2 kupujący może złożyć oświadczenie o obniżeniu ceny z powodu wady rzeczy sprzedanej. § 6. Upływ terminu do stwierdzenia wady nie wyłącza uprawnień, jeżeli sprzedawca wadę podstępnie zataił." };
+    const check = parseStatuteVerdicts(verdict({ quote: "W terminach określonych w § 2 kupujący może złożyć oświadczenie o obniżeniu ceny", fact: "zatajony cofnięty licznik", should: "NIE" }), [sale], "Kupująca wykryła zatajony cofnięty licznik. Czy może jeszcze żądać obniżenia ceny?", "**Tak, może jeszcze żądać obniżenia ceny.**");
+    expect(statuteProblems(check)).toEqual([]);
+  });
+
   it("a reference to special provisions left out is no objection", () => {
     const appeal = { signature: "art. 129 § 2 KPA", kind: "statute" as const, claim: "Termin wynosi 14 dni.", text: "§ 2. Odwołanie wnosi się w terminie czternastu dni. § 3. Przepisy szczególne mogą przewidywać inne terminy do wniesienia odwołania." };
     const judged = (claim: string, quote: string) => statuteProblems(parseStatuteVerdicts(JSON.stringify({ verdicts: [{ signature: appeal.signature, claim, reason: "x", quote }] }), [appeal]));

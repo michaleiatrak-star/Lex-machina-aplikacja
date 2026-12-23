@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   QUOTE_MISMATCH_MARKER,
   QUOTE_UNSOURCED_MARKER,
+  normalizeCitationMarkers,
   processDocumentCitationMarkers
 } from "./document-citations.js";
 
@@ -237,5 +238,13 @@ describe("local document citations", () => {
     const result = processDocumentCitationMarkers(quotes, [pleading], { otherTexts: [source] });
     expect(result.quoteFindings.unsourced).toBe(40);
     expect(performance.now() - started).toBeLessThan(8_000);
+  });
+});
+
+describe("ChatGPT's own citation marks", () => {
+  it("become the application's marker, or go when they name no fragment", () => {
+    const id = `doc_${"a1".repeat(12)}`;
+    expect(normalizeCitationMarkers(`Kara 2%. \ue200cite\ue202${id}\ue202chunk=1\ue201\nKoniec. \ue200cite\ue202${id}\ue201`)).toBe(`Kara 2%. [[LEXDOC:${id}:1]]\nKoniec.`);
+    expect(normalizeCitationMarkers("Bez pliku\ue200cite\ue202turn0search1\ue201.")).toBe("Bez pliku.");
   });
 });

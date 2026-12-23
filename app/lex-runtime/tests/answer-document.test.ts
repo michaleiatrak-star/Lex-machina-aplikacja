@@ -58,6 +58,17 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(validated.ast.blocks.at(-1)).toMatchObject({ type: "signature" });
   });
 
+  it("the skills' control blocks after the letter are not sent to the addressee (live test 2026-12-23)", () => {
+    const letter = "Można przygotować wezwanie.\n\n### Projekt wezwania\n\n**OSTATECZNE WEZWANIE DO ZAPŁATY**\n\nWzywam Panią do zapłaty **10 000 zł** w terminie 14 dni.\n\n**Jan Testowy**\n\n";
+    for (const tail of ["### CN-GATE\n\n- **CN-1 czasowy:** TAK — daty.\n\n### REM-GATE\n\n- **REM-0:** brak.", "**Ślad routingu:** tryb PRAWNIK; wersja routera 3.89.", "To informacja prawna, nie porada ani opinia prawna.", "---"]) {
+      const markup = answerDocumentMarkup(letter + tail)!;
+      expect(markup.letter).toBe(true);
+      expect(markup.markup).not.toMatch(/GATE|CN-1|REM-0|routing|informacja prawna|Projekt wezwania|---/u);
+      expect(markup.markup).toContain("@PODPIS:\nJan Testowy");
+    }
+    expect(answerDocumentMarkup("**WEZWANIE DO ZAPŁATY**\n\nInformacja o długu stanowi załącznik.\n\nNiniejsze wezwanie ma charakter ostateczny.\n\nJan Testowy")!.markup).toContain("Niniejsze wezwanie ma charakter ostateczny.");
+  });
+
   it("a section label of the skill's contract (## TREŚĆ PISMA) is neither the title nor a line of the letter", () => {
     const markup = answerLetterMarkup(
       "## TREŚĆ PISMA\n\nKraków, dnia 21 października 2026 r.\n\n**Wierzyciel:**\nTeodor Wiśniowiecki\nul. Jaworzyńska 5, 30-001 Kraków\n\n**Dłużnik:**\nKazimierz Pietrzykowski\nul. Sobiesławska 12, 31-147 Kraków\n\n**WEZWANIE DO ZAPŁATY**\n\nWzywam do zapłaty kwoty 40 000 zł w terminie 7 dni.\n\nZ poważaniem\n\nTeodor Wiśniowiecki\n\n## UWAGI PRAKTYCZNE\n- Wyślij listem poleconym."

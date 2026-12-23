@@ -68,6 +68,10 @@ export function validAnswerDocument(value: unknown): AnswerDocument | null {
 // What follows the letter in an answer: the skill's report on it, never part of the file.
 const META_HEADING =
   /^(?:status\s+dokumentu|zakres\s+sprawdzenia|uwagi(?:\s+praktyczne|\s+dla\s+\p{L}+)?|co\s+dalej|dane\s+do\s+uzupełnienia|hybrid[-\s]?valid\p{L}*|ślad\s+\p{L}+|weryfikacja(?:\s+\p{L}+)*|raport\s+\p{L}+|informacj\p{L}+\s+dla\s+\p{L}+|notatk\p{L}*(?:\s+\p{L}+)*|przed\s+wysłaniem(?:\s+\p{L}+)*|źródła(?:\s+i\s+weryfikacja)?)\s*:?$/iu;
+// The skills' control blocks and the closing notes after a letter ("CN-GATE", "Ślad routingu: tryb …"):
+// they went into a demand sent to the debtor (live test 2026-12-23).
+const CONTROL_LINE =
+  /^[\s*_-]*(?:(?:CN|OŚ|WYJ|REM)-GATE(?![\p{L}])|(?:CN|REM)-\d|Ślad\s+routingu|\[ŚCIEŻKA\s+OBOWIĄZKOWA|⚠️?\uFE0F?\s*Kontrola\s+aplikacji|(?:To|Niniejsz\p{L}+)\s+(?:\p{L}+\s+){0,2}informacj\p{L}+(?:\s+prawn\p{L}+)?(?:,|\s+ma\s+charakter))/iu;
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
 const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
@@ -170,10 +174,13 @@ export function answerLetterMarkup(answer: string): string | null {
   const lines = body
     .split("\n")
     .map(plainLine)
-    .map((line) => (CONTRACT_LABEL.test(line.text.replace(/[*_]/gu, "").trim()) ? { ...line, text: "" } : line));
+    .map((line) => {
+      const label = line.text.replace(/[*_]/gu, "").trim();
+      return CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^-{3,}$/u.test(label) ? { ...line, text: "" } : line;
+    });
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;
-  const metaAt = lines.findIndex((line, index) => index > titleAt && line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")));
+  const metaAt = lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")))));
   const before = blocksOf(lines.slice(0, titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;

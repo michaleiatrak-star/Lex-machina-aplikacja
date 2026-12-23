@@ -735,7 +735,14 @@ const ORPHAN_MARKER_LINE = /[ \t]*\n[ \t]*(?:>[ \t]*)?(\[\[LEXDOC:[^\]\r\n]{1,20
 
 /** Single-bracket and stand-alone markers as the canonical marker after the quote they source. */
 export function normalizeCitationMarkers(text: string): string {
-  return text.replace(SINGLE_MARKER, "[[LEXDOC:$1:$2$3]]").replace(ORPHAN_MARKER_LINE, " $1$2");
+  return text
+    // ChatGPT's own mark for the same thing, in private-use characters ("citedoc_…chunk=1" in the answer, live test 2026-12-23).
+    .replace(/[ \t]*\ue200([^\ue200\ue201]{0,600})\ue201/gu, (_mark, inner: string) => {
+      const [, id, chunk] = /(doc_[a-f0-9]{24})(?:\ue202chunk=(\d{1,7}))?/u.exec(inner) ?? [];
+      return id && chunk ? ` [[LEXDOC:${id}:${chunk}]]` : "";
+    })
+    .replace(/[\ue200-\ue20f]/gu, "")
+    .replace(SINGLE_MARKER, "[[LEXDOC:$1:$2$3]]").replace(ORPHAN_MARKER_LINE, " $1$2");
 }
 
 export function processDocumentCitationMarkers(

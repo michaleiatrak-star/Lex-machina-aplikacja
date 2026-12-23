@@ -62,7 +62,10 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[],
       })
     };
   }
-  const items = Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [];
+  const items = (Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [])
+    // "The answer is the opposite", argued from an ordinary rule: the judge's own reasoning about the case,
+    // not an exception left out. A right "yes" (art. 568 § 6 KC applied) was marked wrong with § 3 quoted (live test 2026-12-23).
+    .map((item) => (item.claim === "PARTIAL" && String(item.should ?? "").trim() && !quotesException(item, documents) ? { signature: item.signature, claim: "SUPPORTED" } : item));
   // Problems go through the shared parser (quote must be in the wording); agreements are kept as they are.
   const problems = parseSemanticVerdicts(
     JSON.stringify({ verdicts: items.filter((item) => item.claim !== "SUPPORTED").map((item) => ({ ...item, topic: "MATCH" })) }),
@@ -83,6 +86,17 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[],
   }).map((item) => comparable(String(item.signature ?? ""))));
   for (const verdict of problems.verdicts) if (reversing.has(comparable(verdict.signature))) verdict.reverses = true;
   return { verdicts: [...agreed, ...problems.verdicts], rejected: problems.rejected };
+}
+
+// Words by which a provision takes back or limits its own rule.
+const EXCEPTION = /chyba\s+że|z\s+wyjątkiem|wyjątkowo|jednak|nie\s+(?:wyłącza|stosuje|dotyczy|narusza|biegnie|rozpoczyna|może|można|jest|są|podlega|przysługuje|uchybia|traci|wygasa|obowiązuje|ulega)|(?:wyłącz|zawiesz|przeryw)\p{L}+/iu;
+
+/** Whether the paragraph (§) of the wording that holds the quote is an exception. */
+function quotesException(item: Record<string, unknown>, documents: CitedDocument[]): boolean {
+  const quote = comparable(String(item.quote ?? ""));
+  const document = documents.find((candidate) => comparable(candidate.signature) === comparable(String(item.signature ?? "")));
+  const paragraph = document?.text.split(/(?=§\s*\d+\p{L}*\.\s)/u).find((part) => comparable(part).includes(quote));
+  return EXCEPTION.test(paragraph ?? String(item.quote ?? ""));
 }
 
 const comparable = (value: string): string =>

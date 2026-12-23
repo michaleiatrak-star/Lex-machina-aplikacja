@@ -1,3 +1,4 @@
+import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
 import { facadeForModel } from "./domain-register.js";
@@ -2555,7 +2556,7 @@ export class LexExecutionEngine {
       ...(findingsMessage ? [{ role: "user" as const, content: findingsMessage }] : []),
       {
         role: "user",
-        content: turnInMessages && turnInstructions ? withTurnInstructions(effectiveQuery, turnInstructions) : effectiveQuery
+        content: withToday(turnInMessages && turnInstructions ? withTurnInstructions(effectiveQuery, turnInstructions) : effectiveQuery)
       }
     ];
     const response: ProviderStreamResult = args.fixedAnswer !== undefined ? { fullText: args.fixedAnswer } : await this.providers.stream(
@@ -3061,7 +3062,7 @@ export class LexExecutionEngine {
             ...(args.documentImages?.length ? { images: args.documentImages } : {})
           }]
         : []),
-      { role: "user", content: effectiveQuery }
+      { role: "user", content: withToday(effectiveQuery) }
     ];
     emit("provider_start", args.provider, "OK", args.model);
     const response = await this.providers.stream(
