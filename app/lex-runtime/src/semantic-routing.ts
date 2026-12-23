@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Embedder } from "./case-law-semantic.js";
-import { activeCountry, activeJurisdictionPack, jurisdictionCorpus } from "./jurisdiction.js";
+import { activeCountry, activeJurisdictionPack, corpusFile, jurisdictionCorpus } from "./jurisdiction.js";
 import { embedderFor, ensureModel, modelInstalled, routingModelFor, type RoutingModel } from "./routing-model.js";
 
 /**
@@ -104,7 +104,7 @@ export function jurisdictionIndexBase(): string | null {
   if (activeCountry() === "PL") return SEMANTIC_INDEX_BASE;
   const root = jurisdictionCorpus();
   const pack = activeJurisdictionPack();
-  return root && pack ? path.join(root, pack, "routing", "semantic-index") : null;
+  return root && pack ? corpusFile(root, `${pack}/routing/semantic-index`) : null;
 }
 const defaults = {
   base: jurisdictionIndexBase,
