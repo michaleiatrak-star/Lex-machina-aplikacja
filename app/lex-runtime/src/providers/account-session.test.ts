@@ -723,6 +723,8 @@ describe("Grok ACP failures", () => {
     expect(codedGrokFailure(kept)).toBe(kept);
     // A used-up plan quota is not worth waiting for.
     expect(isTransientRateLimit(new Error("ACCOUNT_SESSION_CAPACITY:openai:1:You've hit your usage limit"))).toBe(false);
+    // Grok's free plan (live test 2026-12-23): a day's window, no use waiting a minute.
+    expect(isTransientRateLimit(new Error("ACCOUNT_SESSION_CAPACITY:xai:1:API error (status 429 Too Many Requests): subscription:free-usage-exhausted: You've used all the included free usage for model grok-4.7 for now. Usage resets over a rolling 24-hour window"))).toBe(false);
   });
 });
 

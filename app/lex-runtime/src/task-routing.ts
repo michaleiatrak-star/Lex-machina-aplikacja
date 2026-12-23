@@ -1,4 +1,4 @@
-import { caseLawQuestion, conceptQuestion, differenceQuestion, offenceQuestion, statuteQuestion } from "./legal-question-kind.js";
+import { caseLawQuestion, conceptQuestion, differenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { asksAbout, asksToDraft, draftingSchema, matchSchema, repliesToDemand, type SchemaEntry } from "./skill-schema-catalog.js";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
@@ -581,7 +581,7 @@ export function lawQuestionFirst(
   if (concept && !statuteQuestion(question) && !differenceQuestion(question) && known("przewodnik-prawny-v2")) {
     return { source: decision?.source ?? "ROUTER", primary: "przewodnik-prawny-v2", then: known("analizator-przepisow-v2") ? "analizator-przepisow-v2" : null, reason: "wyjaśnienie pojęcia prawnego (macierz aktywacji: przewodnik, potem analiza przepisów)" };
   }
-  const target = caseLawQuestion(question) ? "orzeczenia-sadowe-v2" : statuteQuestion(question) || concept || (decision && offenceQuestion(question)) ? "analizator-przepisow-v2" : null;
+  const target = caseLawQuestion(question) ? "orzeczenia-sadowe-v2" : statuteQuestion(question) || concept ? "analizator-przepisow-v2" : null;
   if (!target || !known(target)) return decision;
   return {
     source: decision?.source ?? "ROUTER",

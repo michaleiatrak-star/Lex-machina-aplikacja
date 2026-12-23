@@ -1,4 +1,4 @@
-import { caseLawQuestion, statuteQuestion } from "./legal-question-kind.js";
+import { caseLawQuestion, offenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { parseFlashRouting, rankDomains } from "./domain-module-map.js";
 import type { LexSkillRecord, LexSkillRegistry } from "./registry.js";
 import { activeJurisdictionPack, domainSkillSource, isDomainSkill as isDomainSkillName } from "./jurisdiction.js";
@@ -477,7 +477,7 @@ function explicitExecutionSkillHints(
   // evidence or witness skill a word ("faktur", "świadka") picks (probe 2026-11-26).
   if (!drafting && caseLawQuestion(query)) {
     resolved = ["orzeczenia-sadowe-v2", ...resolved.filter((skill) => !["orzeczenia-sadowe-v2", "analiza-sadowa-v6", "analizator-dowodow-v3", "przesluchanie-swiadkow-v2-min90", "pisma-procesowe-v3"].includes(skill))];
-  } else if (!drafting && statuteQuestion(query) && !resolved.some((skill) => skill.startsWith("pisma-") || skill === "analizator-umow-v1")) {
+  } else if (!drafting && (statuteQuestion(query) || offenceQuestion(query)) && !resolved.some((skill) => skill.startsWith("pisma-") || skill === "analizator-umow-v1")) {
     resolved = ["analizator-przepisow-v2", ...resolved.filter((skill) => !["analizator-przepisow-v2", "analiza-sadowa-v6", "analizator-dowodow-v3", "przesluchanie-swiadkow-v2-min90"].includes(skill))];
   }
   // A specific case-law research request (find/verify judgment,
