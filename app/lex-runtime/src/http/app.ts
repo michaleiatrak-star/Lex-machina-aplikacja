@@ -8776,6 +8776,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         !req.body?.longDocumentId &&
         !EARLIER_TEXT.test(askedDocument);
       const documentSkill = newDocument ? options.sessionExecutor?.executiveSkillFor?.(askedDocument) ?? null : null;
+      // The first message of a conversation never renders a file: there is no document yet and no
+      // data for one (user, 2026-12-24). Its skill works in the chat, asks for what is missing and
+      // its file follows. The case's saved pleading is the exception: its text exists.
+      let savedPleading = false;
+      const firstMessage =
+        sessionRequest.query.trimStart().startsWith(SKILL_SELECTION_ENVELOPE_PREFIX) &&
+        !templateId &&
+        !req.body?.source &&
+        !req.body?.longDocumentId &&
+        !/(?:^|\n\n)Asystent: /u.test(chatQuery.query);
       if (documentSkill && !/(?:^|\n\n)Asystent: /u.test(chatQuery.query)) {
         const workflow = createDeterministicWorkflowPlan(options.registry, documentSkill).id;
         if (CHAT_PIPELINE_WORKFLOWS.has(workflow)) {
@@ -8795,7 +8805,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
             return;
           }
+          savedPleading = true;
         }
+      }
+      if (firstMessage && !savedPleading) {
+        res.status(409).json({ error: "DOCUMENT_CONVERSATION_REQUIRED" });
+        return;
       }
 
       // A document request in AUTO mode is routed like a chat turn. The

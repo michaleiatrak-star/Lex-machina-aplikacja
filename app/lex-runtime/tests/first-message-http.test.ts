@@ -71,6 +71,13 @@ it("serves the first message of a case", async () => {
     expect([order.status, order.body.error]).toEqual([409, "PROCESS_PLEADING_PIPELINE_REQUIRED"]);
     expect(prompts).toHaveLength(0);
     // The chat then opens the contract skill's drafting (analizator-umow-v1), not a general answer.
+    for (const ask of ["Popraw to pismo", "Popraw wezwanie do zapłaty", "Skróć reklamację"]) {
+      const editCase = await create("Nowa sprawa");
+      const turn = await request(app).post("/api/sessions/execute").set("Authorization", authorization).send({
+        query: AUTO + ask, auxiliaryText: ask, provider: "openai", model: "account/openai/default", primarySkill: "AUTO", mode: "PRAWNIK",
+        knowledge: { caseId: editCase, includeCase: true, includeFirm: false, limit: 8 } });
+      expect([ask, turn.status, turn.body.taskSkill], JSON.stringify(turn.body).slice(0, 300)).toEqual([ask, 200, "pisma-proste-v2"]);
+    }
     for (const [ask, lane] of [["Napisz umowę o wykonanie strony internetowej z freelancerem", true], ["Przygotuj pełnomocnictwo do sprzedaży mieszkania", false]] as const) {
       const chatCase = await create("Nowa sprawa");
       const turn = await request(app).post("/api/sessions/execute").set("Authorization", authorization).send({
@@ -93,7 +100,13 @@ it("serves the first message of a case", async () => {
       }
       return { fullText: JSON.stringify({ schemaVersion: "1", locale: "pl-PL", documentType: "opinion", styleProfile: "lex-classic-clean-v1", blocks: [{ type: "heading", level: 1, content: [{ type: "text", text: "OPINIA PRAWNA" }] }, { type: "paragraph", content: [{ type: "text", text: "Opinia dotyczy roszczenia z umowy sprzedaży." }] }] }) };
     };
-    const opinion = await generate(caseId, "Przygotuj opinię prawną o przedawnieniu roszczenia w pliku docx.", "opinion", executionId);
+    // No file from a first message, whatever document it names; no model turn is spent on it.
+    for (const ask of ["Napisz wezwanie do zapłaty", "Przygotuj opinię prawną o przedawnieniu w pliku docx", "Popraw to pismo", "Przygotuj dokument", "Napisz list do sąsiada"]) {
+      const refused = await generate(caseId, ask, "other", "d".repeat(32));
+      expect([ask, refused.status, refused.body.error]).toEqual([ask, 409, "DOCUMENT_CONVERSATION_REQUIRED"]);
+    }
+    expect(prompts).toHaveLength(0);
+    const opinion = await generate(caseId, "co z przedawnieniem?\n\nAsystent: Roszczenie przedawnia się z upływem trzech lat.\n\nUżytkownik: Przygotuj opinię prawną o przedawnieniu roszczenia w pliku docx.", "opinion", executionId);
     expect(opinion.status, JSON.stringify(opinion.body).slice(0, 400)).toBe(201);
     expect(seen.length).toBeGreaterThan(1);
     expect(seen.every((item) => Array.isArray(item.steps?.phases))).toBe(true);

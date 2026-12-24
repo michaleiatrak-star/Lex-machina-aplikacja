@@ -1,3 +1,4 @@
+import { genericEdit } from "./document-edit.js";
 import type { StepFindings } from "./workflow-findings.js";
 import type { WorkflowLane } from "./workflow-lane.js";
 import { enterSourceScope } from "./domain-sources.js";
@@ -4783,6 +4784,11 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
         }
       }
+      // "Popraw to pismo" with no kind named and no earlier work: the letters' skill asks for the text
+      // (and hands a pleading over), instead of an answer past every skill.
+      if (!taskRoute && !materials.length && genericEdit(taskQuery) && this.registry.get("pisma-proste-v2")) {
+        taskRoute = { source: "ROUTER", primary: "pisma-proste-v2", then: null, reason: "prośba użytkownika: zmiana pisma bez wskazania rodzaju" };
+      }
       // A short question or an opinion asked for ("co sądzisz o…", "jaki jest termin na
       // apelację?"): no executive skill leads it, also with the matter's files (the light form).
       // A question about a delivered document ("Co mam zrobić z tym?" + a judgment, "Czy mogę podpisać
@@ -4804,7 +4810,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // pointing to different skills, a short question at an executive skill): one short call of
       // the turn's model decides (task 05); a local model or a failure keeps the patterns.
       // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
-      if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
+      // An edit of a named kind of document is settled by the document; the trained classifier knew no such requests.
+      const editSettled = !materials.length && /zmiana (?:dokumentu nazwanego|pisma bez)/u.test(taskRoute?.reason ?? "");
+      if (request.modelRoute && !(editSettled && request.modelRoute.by === "UCZONY") && !taskRoute?.reason.startsWith("kontynuacja")) {
         const byModel = request.modelRoute;
         const who = byModel.by === "UCZONY" ? "routing programowy (uczony)" : "routing Bielika";
         audit.record("gate", "ROUTING_MODEL", "OK", { detail: `by=${byModel.by ?? "BIELIK"};model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
@@ -4815,7 +4823,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           if (byModel.skill !== taskRoute?.primary) step("SKILLS", `${who}: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
           taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: byModel.by === "UCZONY" ? "routing programowy (klasyfikator uczony)" : "routing modelu lokalnego (Bielik)" };
         }
-      } else if (!request.model.startsWith("local/") && !taskRoute?.reason.startsWith("kontynuacja")) {
+      } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
         // świadka", "napisz pozew"); a vague question ("co mam zrobić?") names no skill.
         const wordsOnly = materials.length ? (requestIntent(taskQuery, (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;

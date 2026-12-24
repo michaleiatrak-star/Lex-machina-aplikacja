@@ -1,5 +1,6 @@
 import { caseLawQuestion, conceptQuestion, differenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { asksAbout, asksToDraft, draftingSchema, matchSchema, repliesToDemand, type SchemaEntry } from "./skill-schema-catalog.js";
+import { editedDocumentSkill, genericEdit } from "./document-edit.js";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
 import { COURT_FORMAL, COURT_POSITION } from "./document-kind.js";
@@ -510,8 +511,11 @@ export function namedWorkFirst(
   if (CLIENT_REPORT.test(question)) return to("raport-klienta-v1", "raport dla klienta");
   if (STATUTE_ANALYSIS.test(question) && !materials.length) return to("analizator-przepisow-v2", "analiza przepisów");
   if (PAYMENT_ORDER_SOUGHT.test(question) && !PAYMENT_ORDER_HELD.test(question)) return to(PLEADING_SKILL, "pozew o wydanie nakazu zapłaty");
+  // An edit of a document the message names; with files delivered their kind decides (editsDelivered).
+  const edited = materials.length ? undefined : editedDocumentSkill(question);
+  if (edited) return to(edited, "zmiana dokumentu nazwanego w poleceniu");
   if (asksToDraft(question)) {
-    if (PLEADING_BY_NAME.test(question)) return to(PLEADING_SKILL, "pismo procesowe nazwane w poleceniu");
+    if (PLEADING_BY_NAME.test(question) && !REPLY_REQUEST.test(question)) return to(PLEADING_SKILL, "pismo procesowe nazwane w poleceniu");
     if (LETTER_BY_NAME.test(question) && !/(?<![\p{L}])(?:pozew|pozw|apelacj|za[zż]aleni)/iu.test(question) && (!decision || !materials.length) && defenceCount(question) < 2) return to("pisma-proste-v2", "pismo proste nazwane w poleceniu");
     if ((!decision && AGREEMENT_BY_NAME.test(question)) || (decision?.primary === "analiza-sadowa-v6" && AGREEMENT_DRAFTED.test(question))) return to("analizator-umow-v1", "dokument z katalogu skilla umów");
   }
@@ -559,8 +563,12 @@ const CONTRACT_WORD = /(?<![\p{L}])(?:umow|aneks|porozumieni|regulamin)\p{L}*/iu
 // przewodnik-prawny-v2 keeps "co to znaczy" and explanations (ACTIVATION-MATRIX: przewodnik, then analizator-przepisow-v2).
 const CONCEPT_YIELDS: ReadonlySet<string> = new Set(["pisma-proste-v2", "analizator-umow-v1"]);
 
+const LAW_ABOUT_CHANGE = /(?:^|[.!?]\s+)czy\s+(?!mo[zż]esz|mog[lł])[^.!?]*\?\s*$/iu;
+
 export function contractEditFirst(decision: TaskDecision | null, question: string, known: (skill: string) => boolean): TaskDecision | null {
   if (decision && decision.primary !== "analizator-przepisow-v2") return decision;
+  // "Czy pracodawca może zmienić umowę bez mojej zgody?" asks about law.
+  if (LAW_ABOUT_CHANGE.test(question)) return decision;
   // "wypowiedzenie zmieniające" is a notion, not an edit verb.
   if (conceptQuestion(question)) return decision;
   // "przygotuj pełnomocnictwo/prokurę": the contract skill's corporate documents (its SKILL.md, Ścieżka C).
@@ -776,7 +784,9 @@ function decideTaskByMatrix(
   // A new reply to the delivered pleading ("zredaguj odpowiedź na ten pozew") is not one.
   const newReply =
     REPLY_REQUEST.test(question) && !OWN_REPLY.test(question) && !materials.some((material) => REPLY_KINDS.has(material.kind ?? ""));
-  if (redaction && !NEW_SUBSTANCE.test(question) && !newReply) {
+  // "Popraw to pismo" with nothing delivered or pasted: no text whose kind Test A could judge.
+  const unseenText = !materials.length && question.length < 200 && genericEdit(question);
+  if (redaction && !NEW_SUBSTANCE.test(question) && !newReply && !unseenText) {
     // "Popraw zapisy w mojej umowie": the user's own contract is redacted by analizator-umow-v1
     // (REDACTION mode), not by the pleading redaction of Test A.
     const ownContract = OWN_CONTRACT.test(question) && !materials.some((material) => material.category === "PISMO_PROCESOWE");

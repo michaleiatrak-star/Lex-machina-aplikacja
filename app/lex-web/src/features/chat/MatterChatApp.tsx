@@ -817,6 +817,17 @@ const GOVERNED_ACTIVITY = new RegExp(
   "gu"
 );
 
+// "Popraw", "przebuduj", "dodaj akapit", "przygotuj poprawioną wersję", "napisz dodatkową klauzulę do…"
+// (compared without Polish letters). The runtime's document-edit.ts names the skill.
+const EDIT_REQUEST =
+  /(?<![\p{L}])(?:popraw(?!n)|skoryguj|zmien|przebuduj|przeredaguj|zredaguj|przerob|przepisz|przeformul|dodaj|dopisz|doloz|wstaw|uzupelnij|usun|skresl|wykresl|skroc|rozbuduj|rozwin|rozszerz|zaktualizuj|dostosuj|napraw|uprosc|zlagodz|zaostrz|doprecyzuj|zastap)\p{L}*|(?<![\p{L}])(?:zrob|przygotuj|napisz|zaproponuj|wprowadz|nanies|prosze\s+o|poprosze\s+o|potrzebuje)\s+(?:(?:mi|nam)\s+)?(?:\p{L}+\s+)?(?:korekt|redakcj|przebudow|poprawk|popraw(?:ion|en)\p{L}*\s+wersj|akapit|fragment|ustep|paragraf|punkt|klauzul)/u;
+const FORMAT_CHANGE = /(?<![\p{L}])(?:przerob|zamien|przeksztalc)\p{L}*\s+(?:\p{L}+\s+){0,3}(?:na|w|do)\s+(?:dokument|plik|docx?|odt|pdf|word)/u;
+
+export function editsDocument(input: string): boolean {
+  const text = withoutPolishLetters(input.toLocaleLowerCase("pl"));
+  return EDIT_REQUEST.test(text) && !FORMAT_CHANGE.test(text);
+}
+
 /**
  * A request for the file of the letter just written ("ok daj mi pismo", "wygeneruj to w docx"),
  * not for a new letter: short, or pointing back at it, with no new subject of its own.
@@ -937,6 +948,12 @@ export function directDocumentRequest(
             : polishWords("wezwani\\p{L}*|reklamacj\\p{L}*|oświadczeni\\p{L}*|pełnomocnictw\\p{L}*|list\\p{L}*|zawiadomieni\\p{L}*|petycj\\p{L}*|zgłoszeni\\p{L}*|wypowiedzeni\\p{L}*|upoważnieni\\p{L}*").test(normalized)
               ? "letter" as const
               : "other" as const;
+
+  // Correcting, changing or extending a letter, a pleading or an agreement is its skill's work in
+  // the chat; the corrected document's file follows it. Only a change of format is a file at once.
+  if (editsDocument(normalized) && !(documentType === "opinion" || documentType === "report" || (documentType === "other" && (explicitFormat || fileResult)))) {
+    return null;
+  }
 
   return {
     format:
@@ -4680,10 +4697,13 @@ export default function MatterChatApp({
         );
       }
 
+      // The first message never makes a file: there is no document yet and no data for one. Its
+      // skill answers in the chat, asks for what is missing, and its file follows.
       const documentRequest =
-        directDocumentRequest(
-          trimmed
-        );
+        options.finalPleadingExport ||
+        priorMessages.some((item) => item.role === "assistant")
+          ? directDocumentRequest(trimmed)
+          : null;
       if (
         documentRequest &&
         caseId
@@ -4766,7 +4786,7 @@ export default function MatterChatApp({
             }
             // A contract, chronology, court analysis and the other workflows with saved
             // checkpoints write their document in the chat pipeline (mode first).
-            if (error instanceof ApiError && error.code === "WORKFLOW_PIPELINE_REQUIRED") {
+            if (error instanceof ApiError && (error.code === "WORKFLOW_PIPELINE_REQUIRED" || error.code === "DOCUMENT_CONVERSATION_REQUIRED")) {
               return null;
             }
             throw error;
