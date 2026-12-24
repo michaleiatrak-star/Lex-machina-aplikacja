@@ -1803,9 +1803,11 @@ export default function MatterChatApp({
   useEffect(() => setPreviewedFile(null), [caseId]);
   const isReadingCaseDocument = Boolean(filePreview?.processing);
   useEffect(() => {
+    // The page is shared by the windows of all matters at work: only the one on the screen marks it.
+    if (!visible) return;
     document.body.classList.toggle("lex-side-open", filesPanelVisible && activeTab === "chat" && !isReadingCaseDocument);
     return () => document.body.classList.remove("lex-side-open");
-  }, [filesPanelVisible, activeTab, isReadingCaseDocument]);
+  }, [visible, filesPanelVisible, activeTab, isReadingCaseDocument]);
   const [generatedDocumentMessage, setGeneratedDocumentMessage] =
     useState("");
   const [pendingFinalDocument, setPendingFinalDocument] =
@@ -6367,7 +6369,6 @@ export default function MatterChatApp({
                   >
                     {t("Dokumenty sprawy")}
                   </Button>
-                  <CaseUsageNote caseId={caseId} provider={runtimeProvider} working={executing} />
                 </div>
               ) : null}
           {developerMode ? (
@@ -7166,6 +7167,7 @@ export default function MatterChatApp({
                   </span>
                 ) : null}
                 {selectedFileCount > 0 ? <span>{t("Załączniki:")} {selectedFileCount}</span> : null}
+                {caseId ? <CaseUsageNote caseId={caseId} provider={runtimeProvider} working={executing} /> : null}
                 {directImages.map((image) => (
                   <span key={image.id} className="chat-direct-image" title={t("Wysyłany w oryginale: bez OCR i bez anonimizacji")}>
                     {t("Obraz do modelu:")} {image.name}{" "}

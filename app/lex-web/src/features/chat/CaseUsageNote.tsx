@@ -44,7 +44,7 @@ export function CaseUsageNote({ caseId, provider, working }: { caseId: string; p
   const text = usageText(usage);
   return (
     <>
-      {text ? <small className="case-usage-note">{text}</small> : null}
+      {text ? <span className="case-usage-note">{text}</span> : null}
       {usage.limit ? <strong className="case-limit-note" role="status">{limitText(usage.limit)}</strong> : null}
     </>
   );

@@ -5489,5 +5489,4 @@ mark.restored {
 }
 /* A matter finished while another was on the screen. */
 .matter-thread-ready { display: block; font-size: 0.75rem; font-weight: 600; }
-.case-usage-note, .case-limit-note { align-self: center; font-size: 0.8rem; }
-.case-usage-note { opacity: 0.75; }
+.case-limit-note { font-weight: 600; }
