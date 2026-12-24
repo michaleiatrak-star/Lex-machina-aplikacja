@@ -101,3 +101,7 @@ export function glossaryQuery(glossary: readonly string[]): { question: string; 
   const words = glossary.map((line) => line.slice(line.indexOf(" = ") + 3).split(" / ")[0]!);
   return words.length ? { question: words.join(" "), terms: "" } : null;
 }
+
+/** The question for a model that does not know the language: as asked, with the words' official meaning and the translation marked as rough. */
+export const glossedQuestion = (question: string, glossary: readonly string[], translation: string): string =>
+  `The question is in Kinyarwanda: "${question}"\nIts words in the official translations of the statutes:\n${glossary.join("\n")}\nA rough machine translation, which may be wrong: "${translation}"\nAnswer the original question in English.`;

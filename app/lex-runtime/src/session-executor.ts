@@ -362,7 +362,7 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
-import { glossaryQuery, questionGlossary } from "./national-rag/glossary.js";
+import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
 import { questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
@@ -5021,11 +5021,11 @@ export class SafeSessionExecutor implements SessionExecutor {
       ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, asked, countryLaw!.source, undefined, glossary)
       : null;
     const searchWords = translatedWords ?? glossaryQuery(glossary);
-    // A small local model reads no Kinyarwanda: it answered about something else. It gets its question in English only.
+    // A small local model reads no Kinyarwanda. It gets the words with it; the translation alone sent it to another matter.
     const modelQuery = localModel && glossary.length && translatedWords && asked && protectedQuery.endsWith(asked)
-      ? protectedQuery.slice(0, protectedQuery.length - asked.length) + translatedWords.question
+      ? protectedQuery.slice(0, protectedQuery.length - asked.length) + glossedQuestion(asked, glossary, translatedWords.question)
       : protectedQuery;
-    if (modelQuery !== protectedQuery) audit.record("gate", "QUESTION_TRANSLATED", "OK", { words: glossary.length });
+    if (modelQuery !== protectedQuery) audit.record("gate", "QUESTION_GLOSSED", "OK", { words: glossary.length });
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
       ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
       : null;

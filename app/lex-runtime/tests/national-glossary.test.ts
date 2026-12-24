@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { glossaryOf, glossaryQuery, questionGlossary, refreshGlossary } from "../src/national-rag/glossary.js";
+import { glossaryOf, glossaryQuery, glossedQuestion, questionGlossary, refreshGlossary } from "../src/national-rag/glossary.js";
 import { statuteWords } from "../src/national-rag/own-language.js";
 import { RWANDA_SOURCE } from "../src/national-rag/rwanda.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
@@ -65,5 +65,7 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     expect(await statuteWords(gateway(null) as never, target, "Igeragezwa kingana iki?", { language: "en" }, 1_000, glossary)).toBeNull();
     expect(glossaryQuery(glossary)).toEqual({ question: "probation how long", terms: "" });
     expect(glossaryQuery([])).toBeNull();
+    const given = glossedQuestion("Igeragezwa kingana iki?", glossary, "How long is probation?");
+    for (const part of ["Igeragezwa kingana iki?", "igeragezwa = probation / trials", "may be wrong: \"How long is probation?\""]) expect(given).toContain(part);
   });
 });
