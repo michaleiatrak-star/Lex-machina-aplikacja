@@ -757,7 +757,7 @@ describe("AUTO skill selection", () => {
     const response = await request(documentApp)
       .post("/api/cases/case_abc/artifacts/generate")
       .send({
-        query: envelope("Zrób wzór wezwania do zapłaty"),
+        query: envelope("Użytkownik: Dłużnik nie płaci.\n\nAsystent: Można wezwać do zapłaty.\n\nUżytkownik: Zrób wzór wezwania do zapłaty"),
         provider: "anthropic",
         model: "account/claude",
         primarySkill: "AUTO",

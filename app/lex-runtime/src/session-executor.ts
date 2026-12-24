@@ -1,3 +1,4 @@
+import { genericEdit } from "./document-edit.js";
 import type { StepFindings } from "./workflow-findings.js";
 import type { WorkflowLane } from "./workflow-lane.js";
 import { enterSourceScope } from "./domain-sources.js";
@@ -133,6 +134,7 @@ import {
   type ThreadEvidence
 } from "./thread-evidence.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
+import { CASE_TITLE_INPUT_CHARS, CASE_TITLE_PROMPT, cleanCaseTitle } from "./case-title.js";
 import { MAX_SUMMARY_CHARS } from "./thread-summary.js";
 import { documentCoverage, type DocumentCoverage, pagesToReadFirst, type PageRange } from "./document-coverage.js";
 import { CAUSAL_QUESTION, CAUSAL_RESOURCE, isoDates, supervisedChecks, type SupervisedCheck } from "./supervised-content.js";
@@ -1864,6 +1866,8 @@ export type ThreadSummaryRequest = {
   threadEvidence?: ThreadEvidence;
 };
 
+export type ThreadTitleRequest = { provider: ProviderId; model: string; question: string };
+
 export const THREAD_SUMMARY_PROMPT = [
   "Jesteś asystentem Lex Machina. Tworzysz streszczenie wcześniejszej części rozmowy w sprawie, które zastąpi te wiadomości w kontekście kolejnych odpowiedzi.",
   "Układ (nagłówki dokładnie takie): ## Fakty, ## Stanowiska stron, ## Ustalenia prawne, ## Dokumenty i dowody, ## Otwarte kwestie.",
@@ -1882,6 +1886,8 @@ export interface SessionExecutor {
   execute(request: SessionExecutionRequest): Promise<SessionExecutionResponse>;
   // Structured summary of older thread messages (pseudonymized for the model).
   summarizeThread?(request: ThreadSummaryRequest): Promise<string>;
+  // A short title of the case from its first question (pseudonymized for the model).
+  titleThread?(request: ThreadTitleRequest): Promise<string | null>;
   // The router's executive skill for a message without delivered material (AUTO).
   executiveSkillFor?(message: string): string | null;
   // The skills the task needs with the delivered files (entry and next stage of the matrix).
@@ -2306,6 +2312,20 @@ export class SafeSessionExecutor implements SessionExecutor {
     const gate = new FinalizationGate().evaluate(text, ledger);
     text = reconcileStatusMarkers(addMissingVerificationMarkers(markUnverifiedReferences(text, gate, new Set(ledger.caseReferences()), new Set(ledger.retrievedCases())), gate, verifiedLedgerMarkers(ledger)), ledger).text;
     return restoreWithReport(text, vault).text.slice(0, MAX_SUMMARY_CHARS);
+  }
+
+  /** The title of a case from its first question; the question goes out pseudonymized, without tools. */
+  async titleThread(request: ThreadTitleRequest): Promise<string | null> {
+    const vault = new PseudonymizationVault();
+    const pseudonymizer = new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
+    const response = await this.providers.stream(request.provider, {
+      model: request.model,
+      systemPrompt: CASE_TITLE_PROMPT,
+      messages: [{ role: "user", content: (await pseudonymizer.pseudonymize(request.question.slice(0, CASE_TITLE_INPUT_CHARS))).text }],
+      accountContinuity: "none",
+      reasoning: "none"
+    });
+    return cleanCaseTitle(response.fullText);
   }
 
   // A local primary model keeps the text on this machine, so the chat does
@@ -4764,6 +4784,11 @@ export class SafeSessionExecutor implements SessionExecutor {
           }
         }
       }
+      // "Popraw to pismo" with no kind named and no earlier work: the letters' skill asks for the text
+      // (and hands a pleading over), instead of an answer past every skill.
+      if (!taskRoute && !materials.length && genericEdit(taskQuery) && this.registry.get("pisma-proste-v2")) {
+        taskRoute = { source: "ROUTER", primary: "pisma-proste-v2", then: null, reason: "prośba użytkownika: zmiana pisma bez wskazania rodzaju" };
+      }
       // A short question or an opinion asked for ("co sądzisz o…", "jaki jest termin na
       // apelację?"): no executive skill leads it, also with the matter's files (the light form).
       // A question about a delivered document ("Co mam zrobić z tym?" + a judgment, "Czy mogę podpisać
@@ -4785,7 +4810,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // pointing to different skills, a short question at an executive skill): one short call of
       // the turn's model decides (task 05); a local model or a failure keeps the patterns.
       // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
-      if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
+      // An edit of a named kind of document is settled by the document; the trained classifier knew no such requests.
+      const editSettled = !materials.length && /zmiana (?:dokumentu nazwanego|pisma bez)/u.test(taskRoute?.reason ?? "");
+      if (request.modelRoute && !(editSettled && request.modelRoute.by === "UCZONY") && !taskRoute?.reason.startsWith("kontynuacja")) {
         const byModel = request.modelRoute;
         const who = byModel.by === "UCZONY" ? "routing programowy (uczony)" : "routing Bielika";
         audit.record("gate", "ROUTING_MODEL", "OK", { detail: `by=${byModel.by ?? "BIELIK"};model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
@@ -4796,7 +4823,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           if (byModel.skill !== taskRoute?.primary) step("SKILLS", `${who}: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
           taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: byModel.by === "UCZONY" ? "routing programowy (klasyfikator uczony)" : "routing modelu lokalnego (Bielik)" };
         }
-      } else if (!request.model.startsWith("local/") && !taskRoute?.reason.startsWith("kontynuacja")) {
+      } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
         // świadka", "napisz pozew"); a vague question ("co mam zrobić?") names no skill.
         const wordsOnly = materials.length ? (requestIntent(taskQuery, (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;

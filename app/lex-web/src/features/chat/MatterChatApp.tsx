@@ -151,6 +151,7 @@ import {
   previewDeanonymization,
   saveNameForm,
   renameCase,
+  titleCaseFromQuestion,
   setClaudeOAuthToken,
   setProviderApiKey,
   startLocalModel,
@@ -181,7 +182,7 @@ import {
   type ContractAnalysisMode,
   reportUserActivity
 } from "../../api.js";
-import { conversationTitle } from "./conversation-title.js";
+import { conversationTitle, isDefaultCaseName } from "./conversation-title.js";
 import { modelAvailable } from "./model-availability.js";
 import { markWebSearchPromptShown, requestWebSearchSetup, shouldPromptWebSearch, webSearchPromptShown } from "../settings/web-search-setup-prompt.js";
 import { declinesProcessStart, laneRecovery, workflowRecovery, type WorkflowRecovery } from "./workflow-recovery.js";
@@ -816,6 +817,17 @@ const GOVERNED_ACTIVITY = new RegExp(
   "gu"
 );
 
+// "Popraw", "przebuduj", "dodaj akapit", "przygotuj poprawioną wersję", "napisz dodatkową klauzulę do…"
+// (compared without Polish letters). The runtime's document-edit.ts names the skill.
+const EDIT_REQUEST =
+  /(?<![\p{L}])(?:popraw(?!n)|skoryguj|zmien|przebuduj|przeredaguj|zredaguj|przerob|przepisz|przeformul|dodaj|dopisz|doloz|wstaw|uzupelnij|usun|skresl|wykresl|skroc|rozbuduj|rozwin|rozszerz|zaktualizuj|dostosuj|napraw|uprosc|zlagodz|zaostrz|doprecyzuj|zastap)\p{L}*|(?<![\p{L}])(?:zrob|przygotuj|napisz|zaproponuj|wprowadz|nanies|prosze\s+o|poprosze\s+o|potrzebuje)\s+(?:(?:mi|nam)\s+)?(?:\p{L}+\s+)?(?:korekt|redakcj|przebudow|poprawk|popraw(?:ion|en)\p{L}*\s+wersj|akapit|fragment|ustep|paragraf|punkt|klauzul)/u;
+const FORMAT_CHANGE = /(?<![\p{L}])(?:przerob|zamien|przeksztalc)\p{L}*\s+(?:\p{L}+\s+){0,3}(?:na|w|do)\s+(?:dokument|plik|docx?|odt|pdf|word)/u;
+
+export function editsDocument(input: string): boolean {
+  const text = withoutPolishLetters(input.toLocaleLowerCase("pl"));
+  return EDIT_REQUEST.test(text) && !FORMAT_CHANGE.test(text);
+}
+
 /**
  * A request for the file of the letter just written ("ok daj mi pismo", "wygeneruj to w docx"),
  * not for a new letter: short, or pointing back at it, with no new subject of its own.
@@ -924,6 +936,9 @@ export function directDocumentRequest(
     polishWords("pozew|pozw\\p{L}*|apelacj\\p{L}*|sprzeciw\\p{L}*|zażaleni\\p{L}*|pism\\p{L}*\\s+procesow\\p{L}*|odpowied\\p{L}*\\s+na\\s+pozew|skarg\\p{L}*\\s+kasacyjn\\p{L}*")
       .test(normalized)
       ? "pleading" as const
+      // A letter about a contract ("wypowiedzenie umowy najmu", "odstąpienie od umowy") is a letter.
+      : /(?<!\p{L})(?:(wypowiedzeni|odstapieni|wezwani|reklamacj|oswiadczeni|pelnomocnictw)|umow|aneks|porozumieni)\p{L}*/u.exec(withoutPolishLetters(normalized))?.[1]
+        ? "letter" as const
       : polishWords("umow\\p{L}*|umów").test(normalized)
         ? "contract" as const
         : polishWords("opini\\p{L}*").test(normalized)
@@ -933,6 +948,12 @@ export function directDocumentRequest(
             : polishWords("wezwani\\p{L}*|reklamacj\\p{L}*|oświadczeni\\p{L}*|pełnomocnictw\\p{L}*|list\\p{L}*|zawiadomieni\\p{L}*|petycj\\p{L}*|zgłoszeni\\p{L}*|wypowiedzeni\\p{L}*|upoważnieni\\p{L}*").test(normalized)
               ? "letter" as const
               : "other" as const;
+
+  // Correcting, changing or extending a letter, a pleading or an agreement is its skill's work in
+  // the chat; the corrected document's file follows it. Only a change of format is a file at once.
+  if (editsDocument(normalized) && !(documentType === "opinion" || documentType === "report" || (documentType === "other" && (explicitFormat || fileResult)))) {
+    return null;
+  }
 
   return {
     format:
@@ -4262,6 +4283,25 @@ export default function MatterChatApp({
 
   // A letter, a pleading or a contract of an answer as a .docx (HYBRID-VAL on the server): after a
   // workflow's turn, and from an answer that is itself a ready letter ("Generuj dokument").
+  // A file made from the chat shows the stages of the work like an answer does.
+  async function generateWithSteps(
+    ...[targetCaseId, input]: [string, Parameters<typeof generateLegalDocument>[1]]
+  ): ReturnType<typeof generateLegalDocument> {
+    const executionId = newExecutionId();
+    const stopPolling = startDraftPolling(
+      executionId,
+      () => undefined,
+      DRAFT_POLL_MS,
+      getSessionProgress,
+      (steps) => liveTurn.update({ steps })
+    );
+    try {
+      return await generateLegalDocument(targetCaseId, input, executionId);
+    } finally {
+      stopPolling();
+    }
+  }
+
   async function createLetterFile({
     executionCaseId,
     context,
@@ -4287,7 +4327,7 @@ export default function MatterChatApp({
     );
     try {
       const generated =
-        await generateLegalDocument(
+        await generateWithSteps(
           executionCaseId,
           {
             query:
@@ -4567,6 +4607,10 @@ export default function MatterChatApp({
     ]);
     const executionCaseId =
       caseId;
+    const automaticName =
+      conversationIsNew && selectedCase
+        ? nameCaseFromQuestion(selectedCase, trimmed)
+        : null;
 
     setQuery((current) => current.trim() === trimmed ? "" : current);
     setExecuting(true);
@@ -4653,10 +4697,13 @@ export default function MatterChatApp({
         );
       }
 
+      // The first message never makes a file: there is no document yet and no data for one. Its
+      // skill answers in the chat, asks for what is missing, and its file follows.
       const documentRequest =
-        directDocumentRequest(
-          trimmed
-        );
+        options.finalPleadingExport ||
+        priorMessages.some((item) => item.role === "assistant")
+          ? directDocumentRequest(trimmed)
+          : null;
       if (
         documentRequest &&
         caseId
@@ -4667,7 +4714,7 @@ export default function MatterChatApp({
         // A pleading not yet written by the case's pipeline goes to that pipeline
         // (the chat below) instead of a file without HYBRID-VAL.
         const generated =
-          await generateLegalDocument(
+          await generateWithSteps(
             executionCaseId,
             {
               query:
@@ -4739,7 +4786,7 @@ export default function MatterChatApp({
             }
             // A contract, chronology, court analysis and the other workflows with saved
             // checkpoints write their document in the chat pipeline (mode first).
-            if (error instanceof ApiError && error.code === "WORKFLOW_PIPELINE_REQUIRED") {
+            if (error instanceof ApiError && (error.code === "WORKFLOW_PIPELINE_REQUIRED" || error.code === "DOCUMENT_CONVERSATION_REQUIRED")) {
               return null;
             }
             throw error;
@@ -4901,6 +4948,13 @@ export default function MatterChatApp({
       ) as ExtendedExecution;
       if (result.status !== "BLOCKED" && activeCaseIdRef.current === executionCaseId) guideSignal("message-accepted");
       if (sentImages.length) setDirectImages((current) => withoutSentImages(current, sentImages));
+      // Not with a local model: another prompt would push the conversation out of its memory.
+      if (automaticName && provider !== "local" && result.status !== "BLOCKED") {
+        void automaticName
+          .then((currentName) => currentName === null ? null : titleCaseFromQuestion(executionCaseId, { question: trimmed, currentName, provider: runtimeProvider, model }))
+          .then((titled) => { if (titled?.renamed) updateRenamedMatter(titled.renamed); })
+          .catch(() => undefined);
+      }
       // The answer updated the matter's memory (provisions, summary).
       setMemoryRefresh((value) => value + 1);
 
@@ -5363,9 +5417,10 @@ export default function MatterChatApp({
     if (!canSend) return;
     const plain = drafts.get(caseId).trim();
     if (creatingCase.current || sendingMessage.current || caseTarget.current !== caseId) return;
-    if (!caseId && individual) {
+    // No case chosen: the message makes one, named after it, and goes to it at once.
+    if (!caseId) {
       try {
-        const createdCaseId = await createLocalCase(conversationTitle(plain));
+        const createdCaseId = await createLocalCase(questionTitle(plain));
         setPendingFirstMessage({ caseId: createdCaseId, text: plain });
       } catch {
         // The unchanged draft can be sent again. The case error explains the failure.
@@ -5381,6 +5436,25 @@ export default function MatterChatApp({
       : item));
     setScheduleRefresh((count) => count + 1);
     setWorkspaceRefresh((count) => count + 1);
+  }
+
+  function questionTitle(question: string): string {
+    return conversationTitle(question, individual ? t("Nowa rozmowa") : t("Nowa sprawa"));
+  }
+
+  // The case takes its name from the first question: its first words at once, the model's title
+  // after the answer. A name the user gave stays.
+  async function nameCaseFromQuestion(target: CaseListItem, question: string): Promise<string | null> {
+    if (target.role !== "OWNER") return null;
+    const title = questionTitle(question);
+    if (target.displayName === title) return title;
+    if (!isDefaultCaseName(target.displayName, [t("Nowa sprawa"), t("Nowa rozmowa")])) return null;
+    try {
+      updateRenamedMatter(await renameCase(target.caseId, title));
+      return title;
+    } catch {
+      return null;
+    }
   }
 
   async function renameMatter(caseId: string, name: string): Promise<void> {
@@ -5570,7 +5644,7 @@ export default function MatterChatApp({
     threadReady &&
     !executing &&
     !caseBusy &&
-    (caseId ? canWriteCase(selectedCase) : individual) &&
+    (!caseId || canWriteCase(selectedCase)) &&
     !pendingFirstMessage;
   // While automatic steps run, a written message waits for the running step (one at a time).
   const autoStepsRunning = executing && (messages.at(-1)?.meta ?? "").startsWith("automatycznie") && !autoStopRef.current;
@@ -6952,12 +7026,8 @@ export default function MatterChatApp({
             />
             <div className="chat-composer">
               <div className="chat-composer-meta">
-                {!selectedCase?.displayName ? (
-                  <span>
-                    {individual
-                      ? <>{t("Rozmowa")}: {t("nazwa z pierwszego pytania")}</>
-                      : t("Wybierz istniejącą sprawę lub utwórz nową.")}
-                  </span>
+                {individual && !selectedCase?.displayName ? (
+                  <span>{t("Rozmowa")}: {t("nazwa z pierwszego pytania")}</span>
                 ) : null}
                 {!individual && (selectedDeterministicAction || developerMode) ? (
                   <span>
@@ -7117,12 +7187,11 @@ export default function MatterChatApp({
                       drafts.moveUnassigned(targetId);
                     }}
                   >
-                    <option value="">{t("Wybierz sprawę")}</option>
+                    <option value="">{t("Nowa sprawa (nazwa z pytania)")}</option>
                     {matterCases.filter(canWriteCase).map((item) => (
                       <option key={item.caseId} value={item.caseId}>{item.displayName || t("Sprawa bez nazwy")}</option>
                     ))}
                   </SelectField>
-                  <Button variant="secondary" type="button" disabled={caseBusy} onClick={startNewCase}>{t("Utwórz nową sprawę")}</Button>
                 </div>
               ) : null}
               <div className="chat-composer-actions">
@@ -7950,9 +8019,8 @@ export default function MatterChatApp({
                 switchToCase(targetCaseId);
                 setActiveTab("chat");
               } else {
-                if (!topic.trim()) return;
                 try {
-                  targetCaseId = await createLocalCase(topic);
+                  targetCaseId = await createLocalCase(topic.trim() || questionTitle(task));
                 } catch {
                   return;
                 }
@@ -7960,6 +8028,8 @@ export default function MatterChatApp({
               setQuery((current) => current.trim() && current !== task ? `${current.trimEnd()}
 
 ${task}` : task, targetCaseId);
+              // A new case: the message is sent at once (a draft stays when the assistant is not ready).
+              if (!submittedCaseId) setPendingFirstMessage({ caseId: targetCaseId, text: task.trim() });
               setHomeConversationDraft((current) =>
                 current.task === task && current.topic === topic && current.caseId === submittedCaseId
                   ? { task: "", caseId: "", topic: "" }

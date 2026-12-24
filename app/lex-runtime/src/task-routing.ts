@@ -1,5 +1,6 @@
 import { caseLawQuestion, conceptQuestion, differenceQuestion, statuteQuestion } from "./legal-question-kind.js";
 import { asksAbout, asksToDraft, draftingSchema, matchSchema, repliesToDemand, type SchemaEntry } from "./skill-schema-catalog.js";
+import { editedDocumentSkill, genericEdit } from "./document-edit.js";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
 import { COURT_FORMAL, COURT_POSITION } from "./document-kind.js";
@@ -476,6 +477,20 @@ const NAMED_SIMPLE_LETTER =
 const CONTRACT_REVIEW =
   /(?<![\p{L}])(?:oce[nń]|zweryfikuj|sprawd[zź]|przejrzyj|przeanalizuj|zaopiniuj)\s+(?:\p{L}+\s+){0,2}(?:umow[eęy]|aneks|regulamin)(?![\p{L}]*\s+dowod)/iu;
 
+// A payment order is what the court gives on a statement of claim (KPC art. 480¹–505): "przygotuj
+// nakaz zapłaty", "chcę uzyskać nakaz zapłaty" ask for the pozew, not for the analysis of an order.
+const PAYMENT_ORDER_SOUGHT =
+  /(?<![\p{L}])(?:napisz|przygotuj|sporz[aą]d[zź]|zredaguj|opracuj|wygeneruj|stw[oó]rz|zr[oó]b|potrzebuj\p{L}*|uzyska\p{L}*|wyst[aą]pi\p{L}*|z[lł]o[zż]y\p{L}*|wnie[sś]\p{L}*|pro(?:s|ś)[bz]\p{L}*)[^.?!]{0,60}?(?<![\p{L}])nakaz(?:u|em)?\s+zap[lł]aty/iu;
+const PAYMENT_ORDER_HELD =
+  /(?<![\p{L}])(?:od|sprzeciw\p{L}*|zarzut\p{L}*|klauzul\p{L}*|wykonalno\p{L}*|odpis\p{L}*|egzekucj\p{L}*|dor[eę]cz\p{L}*|uchyleni\p{L}*|uzasadnieni\p{L}*|analiz\p{L}*|streszczeni\p{L}*|opini\p{L}*|dosta[lł]\p{L}*|otrzyma[lł]\p{L}*|przeciw(?:ko)?\s+mnie)(?![\p{L}])/iu;
+const PLEADING_BY_NAME = /(?<![\p{L}])(?:akt\p{L}*\s+oskar[zż]eni|skarg\p{L}*\s+(?:do\s+(?:etpc|europejskiego\s+trybuna)|o\s+wznowienie))/iu;
+const LETTER_BY_NAME = /(?<![\p{L}])(?:pro[sś]b[eęay]|list(?:u|y|em)?\s+do|wniosek\s+o\s+zabezpieczenie|odwo[lł]anie\s+(?:\p{L}+\s+){0,3}(?:ubezpieczyciel|zak[lł]adu\s+ubezpiecze[nń]))/iu;
+// Documents the contract skill generates or checks (its SKILL.md: GENEROWANIE DOKUMENTÓW, CAL-GATE).
+const AGREEMENT_BY_NAME =
+  /(?<![\p{L}])(?:uchwa[lł]|protok[oó][lł]|og[oó]ln\p{L}*\s+warunk|porozumieni|deklaracj\p{L}*\s+wekslow|weksel|ofert|term\s*sheet|statut|zgod[eę]\s+na)/iu;
+
+const AGREEMENT_DRAFTED = /(?<![\p{L}])(?:napisz|przygotuj|sporz[aą]d[zź]|zredaguj|opracuj|wygeneruj|stw[oó]rz|zr[oó]b)\s+(?:(?:mi|nam)\s+)?(?:projekt\s+)?(?:umow|ugod|aneks|porozumieni)/iu;
+
 export function namedWorkFirst(
   decision: TaskDecision | null,
   question: string,
@@ -495,6 +510,15 @@ export function namedWorkFirst(
   if (CASE_LAW_SEARCH.test(question) && !asksToDraft(question)) return to("orzeczenia-sadowe-v2", "wyszukanie orzecznictwa");
   if (CLIENT_REPORT.test(question)) return to("raport-klienta-v1", "raport dla klienta");
   if (STATUTE_ANALYSIS.test(question) && !materials.length) return to("analizator-przepisow-v2", "analiza przepisów");
+  if (PAYMENT_ORDER_SOUGHT.test(question) && !PAYMENT_ORDER_HELD.test(question)) return to(PLEADING_SKILL, "pozew o wydanie nakazu zapłaty");
+  // An edit of a document the message names; with files delivered their kind decides (editsDelivered).
+  const edited = materials.length ? undefined : editedDocumentSkill(question);
+  if (edited) return to(edited, "zmiana dokumentu nazwanego w poleceniu");
+  if (asksToDraft(question)) {
+    if (PLEADING_BY_NAME.test(question) && !REPLY_REQUEST.test(question)) return to(PLEADING_SKILL, "pismo procesowe nazwane w poleceniu");
+    if (LETTER_BY_NAME.test(question) && !/(?<![\p{L}])(?:pozew|pozw|apelacj|za[zż]aleni)/iu.test(question) && (!decision || !materials.length) && defenceCount(question) < 2) return to("pisma-proste-v2", "pismo proste nazwane w poleceniu");
+    if ((!decision && AGREEMENT_BY_NAME.test(question)) || (decision?.primary === "analiza-sadowa-v6" && AGREEMENT_DRAFTED.test(question))) return to("analizator-umow-v1", "dokument z katalogu skilla umów");
+  }
   if (NAMED_SIMPLE_LETTER.test(question) && defenceCount(question) < 2) return to("pisma-proste-v2", "pismo proste nazwane w poleceniu");
   if (CONTRACT_REVIEW.test(question) && !asksToDraft(question)) return to("analizator-umow-v1", "przegląd umowy");
   return decision;
@@ -534,14 +558,23 @@ export function simpleLetterFirst(
 // Editing a contract's clause ("Popraw § 5 tej umowy", "zmień karę umowną w umowie") is the contract
 // skill's redaction, not the statute analysis a "§" picks (probe 2026-11-26).
 const CONTRACT_EDIT = /(?<![\p{L}])(?:popraw|zmień|zmien|przeredaguj|zredaguj|dodaj|dopisz|usuń|usun|skreśl|wykreśl|uzupełnij|doprecyzuj)\p{L}*/iu;
+const POWER_OF_ATTORNEY = /(?<![\p{L}])(?:pełnomocnictw|pelnomocnictw|prokur(?:ę|e|y)(?![\p{L}]))/iu;
 const CONTRACT_WORD = /(?<![\p{L}])(?:umow|aneks|porozumieni|regulamin)\p{L}*/iu;
 // przewodnik-prawny-v2 keeps "co to znaczy" and explanations (ACTIVATION-MATRIX: przewodnik, then analizator-przepisow-v2).
 const CONCEPT_YIELDS: ReadonlySet<string> = new Set(["pisma-proste-v2", "analizator-umow-v1"]);
 
+const LAW_ABOUT_CHANGE = /(?:^|[.!?]\s+)czy\s+(?!mo[zż]esz|mog[lł])[^.!?]*\?\s*$/iu;
+
 export function contractEditFirst(decision: TaskDecision | null, question: string, known: (skill: string) => boolean): TaskDecision | null {
   if (decision && decision.primary !== "analizator-przepisow-v2") return decision;
+  // "Czy pracodawca może zmienić umowę bez mojej zgody?" asks about law.
+  if (LAW_ABOUT_CHANGE.test(question)) return decision;
   // "wypowiedzenie zmieniające" is a notion, not an edit verb.
   if (conceptQuestion(question)) return decision;
+  // "przygotuj pełnomocnictwo/prokurę": the contract skill's corporate documents (its SKILL.md, Ścieżka C).
+  if (!decision && POWER_OF_ATTORNEY.test(question) && asksToDraft(question) && known("analizator-umow-v1")) {
+    return { source: "ROUTER", primary: "analizator-umow-v1", then: null, reason: "prośba użytkownika: pełnomocnictwo lub prokura" };
+  }
   if (!CONTRACT_EDIT.test(question) || !CONTRACT_WORD.test(question) || !known("analizator-umow-v1")) return decision;
   return { source: decision?.source ?? "ROUTER", primary: "analizator-umow-v1", then: null, reason: `redakcja postanowienia umowy${decision ? ` (zamiast ${decision.primary})` : ""}` };
 }
@@ -751,7 +784,9 @@ function decideTaskByMatrix(
   // A new reply to the delivered pleading ("zredaguj odpowiedź na ten pozew") is not one.
   const newReply =
     REPLY_REQUEST.test(question) && !OWN_REPLY.test(question) && !materials.some((material) => REPLY_KINDS.has(material.kind ?? ""));
-  if (redaction && !NEW_SUBSTANCE.test(question) && !newReply) {
+  // "Popraw to pismo" with nothing delivered or pasted: no text whose kind Test A could judge.
+  const unseenText = !materials.length && question.length < 200 && genericEdit(question);
+  if (redaction && !NEW_SUBSTANCE.test(question) && !newReply && !unseenText) {
     // "Popraw zapisy w mojej umowie": the user's own contract is redacted by analizator-umow-v1
     // (REDACTION mode), not by the pleading redaction of Test A.
     const ownContract = OWN_CONTRACT.test(question) && !materials.some((material) => material.category === "PISMO_PROCESOWE");
