@@ -24,6 +24,8 @@ export const STATUTE_JUDGE_SYSTEM =
   "UNSUPPORTED — brzmienie mówi co innego albo nic o tym nie mówi. Różnica słów przy tym samym sensie to SUPPORTED. Nie korzystaj z wiedzy spoza podanego brzmienia. " +
   "Wniosku, który odpowiedź sama wprost oznacza jako wykładnię albo do sprawdzenia w orzecznictwie, nie oceniaj: nie przypisuje go brzmieniu; oceń pozostałe twierdzenia. " +
   "Nie oceniaj też zdań o tym, co orzekł lub napisał sąd (sygnatura, uchwała, cytat z uzasadnienia), ani o wersji aktu (Dz.U., data lub niezmienność brzmienia): to nie są twierdzenia o treści przepisu; gdy innych nie ma — SUPPORTED. " +
+  "Tak samo fakty sprawy (daty, kwoty, strony, termin wyznaczony w piśmie): nie są twierdzeniem o przepisie. " +
+  "Tak samo obliczona data końca terminu lub okresu i reguły samego liczenia (koniec miesiąca, przesunięcie z dnia wolnego): sprawdza je osobno aplikacja. " +
   // Live test 2026-12-23: "no" to a claim for a concealed defect, with art. 568 § 6 KC (concealment lifts
   // the time limit) read and quoted only as a partial mark; the wrong conclusion stayed.
   "Gdy podano PYTANIE UŻYTKOWNIKA i przy faktach z niego wyjątek albo inny paragraf z tego samego brzmienia prowadzi do odpowiedzi przeciwnej niż WNIOSEK ODPOWIEDZI (wyjątek pominięto albo podano tylko jako możliwość, choć jego przesłankę pytanie podaje jako fakt), daj PARTIAL, w quote podaj ten wyjątek i dodaj fact: dosłowny fragment PYTANIA (znak w znak), który podaje przesłankę wyjątku jako fakt, oraz should: \"TAK\" albo \"NIE\" — odpowiedź na pytanie przy tym fakcie według brzmienia. Gdy pytanie tej przesłanki nie podaje albo jej przeczy, pola fact nie dodawaj i samego pominięcia wyjątku nie zgłaszaj. " +
@@ -62,7 +64,10 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[],
       })
     };
   }
-  const items = Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [];
+  const items = (Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [])
+    // "The answer is the opposite", argued from an ordinary rule: the judge's own reasoning about the case,
+    // not an exception left out. A right "yes" (art. 568 § 6 KC applied) was marked wrong with § 3 quoted (live test 2026-12-23).
+    .map((item) => (item.claim === "PARTIAL" && String(item.should ?? "").trim() && !quotesException(item, documents) ? { signature: item.signature, claim: "SUPPORTED" } : item));
   // Problems go through the shared parser (quote must be in the wording); agreements are kept as they are.
   const problems = parseSemanticVerdicts(
     JSON.stringify({ verdicts: items.filter((item) => item.claim !== "SUPPORTED").map((item) => ({ ...item, topic: "MATCH" })) }),
@@ -83,6 +88,17 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[],
   }).map((item) => comparable(String(item.signature ?? ""))));
   for (const verdict of problems.verdicts) if (reversing.has(comparable(verdict.signature))) verdict.reverses = true;
   return { verdicts: [...agreed, ...problems.verdicts], rejected: problems.rejected };
+}
+
+// Words by which a provision takes back or limits its own rule.
+const EXCEPTION = /chyba\s+że|z\s+wyjątkiem|wyjątkowo|jednak|nie\s+(?:wyłącza|stosuje|dotyczy|narusza|biegnie|rozpoczyna|może|można|jest|są|podlega|przysługuje|uchybia|traci|wygasa|obowiązuje|ulega)|(?:wyłącz|zawiesz|przeryw)\p{L}+/iu;
+
+/** Whether the paragraph (§) of the wording that holds the quote is an exception. */
+function quotesException(item: Record<string, unknown>, documents: CitedDocument[]): boolean {
+  const quote = comparable(String(item.quote ?? ""));
+  const document = documents.find((candidate) => comparable(candidate.signature) === comparable(String(item.signature ?? "")));
+  const paragraph = document?.text.split(/(?=§\s*\d+\p{L}*\.\s)/u).find((part) => comparable(part).includes(quote));
+  return EXCEPTION.test(paragraph ?? String(item.quote ?? ""));
 }
 
 const comparable = (value: string): string =>

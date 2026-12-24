@@ -13,7 +13,11 @@ export const WINDOW_PAGE_SOURCES: Record<string, string> = {
   "rf.gov.pl": "https://rf.gov.pl/dla-klientow/istotne-poglady-2/istotne-poglady/",
   // NIL shares its rulings "view only": the share link gives the guest session, then each PDF opens in
   // NIL's viewer and its pages are read as pictures for OCR (user 2026-12-02).
-  "naczelnaizbalekarska.sharepoint.com": "https://naczelnaizbalekarska.sharepoint.com/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e"
+  "naczelnaizbalekarska.sharepoint.com": "https://naczelnaizbalekarska.sharepoint.com/:f:/s/POS/EiRRs6eE8sNGtSJJRT69kHwBLaKO5R-jbumgeU3WZObHgg?e=VKXz6e",
+  // Rwanda: law reports (Decisia) and the Rwanda Law Journal (AJOL), read for a question, never copied whole.
+  // Kept in step with WINDOW_READ_HOSTS (lex-runtime law-source-window-pages.ts).
+  "decisia.lexum.com": "https://decisia.lexum.com/rlr/kn/nav.do",
+  "www.ajol.info": "https://www.ajol.info/index.php/rlj"
 };
 
 // How long a reopened window may load before its page counts as refused: 8 × 5 s after the first wait.
@@ -24,7 +28,8 @@ const LOAD_RETRY_MS = 5000;
 // script alone made the passed RPO list a check page (user 2026-12-05: the window showed the
 // submissions, the application took none). A check page has the incident text, its SWUDNSAI frame or
 // the wait notice, or the script and not one link. Kept in step with lex-desktop lib.rs (CHECK_PAGE_JS).
-const CHECK_PAGE = /Incapsula incident|_Incapsula_Resource\?SWUDNSAI|Request unsuccessful\. Incapsula|Please wait while your request is being verified/u;
+// DataDome's check page (Decisia) loads captcha-delivery.com.
+const CHECK_PAGE = /Incapsula incident|_Incapsula_Resource\?SWUDNSAI|Request unsuccessful\. Incapsula|Please wait while your request is being verified|(?:geo|ct)\.captcha-delivery\.com/u;
 
 export function isCheckHtml(html: string): boolean {
   return CHECK_PAGE.test(html) || (/_Incapsula_Resource/u.test(html) && !/<a\s[^>]*href=/iu.test(html));

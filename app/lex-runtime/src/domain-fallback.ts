@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ProviderGateway } from "./providers/gateway.js";
 import type { ProviderId } from "./providers/types.js";
 import type { LexSkillRegistry } from "./registry.js";
-import { domainSkillSource, isDomainSkill } from "./jurisdiction.js";
+import { activeCountry, domainSkillPrefix, domainSkillSource, isDomainSkill } from "./jurisdiction.js";
 
 /**
  * Domain fallback (Settings, off by default): when no flash-routing phrase and no act
@@ -75,11 +75,11 @@ function catalog(registry: LexSkillRegistry): Array<{ skill: string; line: strin
 
 export function domainFallbackPrompt(registry: LexSkillRegistry): string {
   return [
-    "Jesteś routerem dziedzin prawa polskiego. Dziedziny:",
+    `Jesteś routerem dziedzin prawa${domainSkillPrefix() === "dr" ? " polskiego" : ` wybranego kraju (${activeCountry()})`}. Dziedziny:`,
     ...catalog(registry).map((item) => item.line),
     "",
     "Dla pytania użytkownika wskaż dziedzinę główną i ewentualnie jedną dodatkową, gdy sprawa naprawdę dotyczy dwóch. " +
-      'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]}; {"dr":[]} gdy pytanie nie jest prawne.'
+      `Odpowiedz wyłącznie JSON: {"dr":["${domainSkillPrefix()}-NN"]} albo {"dr":["${domainSkillPrefix()}-NN","${domainSkillPrefix()}-NN"]}; {"dr":[]} gdy pytanie nie jest prawne.`
   ].join("\n");
 }
 
@@ -203,7 +203,7 @@ export function arbiterPrompt(registry: LexSkillRegistry, candidates: readonly s
     "",
     "Wybierz dziedzinę, która ma moduł właściwy dla sprawy; gdy temat występuje w aktach jednej z nich, wybierz ją. " +
       "Preferuj kandydatów, ale gdy opis i akty jasno wskazują inną dziedzinę, wybierz ją. " +
-      'Odpowiedz wyłącznie JSON: {"dr":["dr-NN"]} albo {"dr":["dr-NN","dr-NN"]} (pierwsza główna).'
+      `Odpowiedz wyłącznie JSON: {"dr":["${domainSkillPrefix()}-NN"]} albo {"dr":["${domainSkillPrefix()}-NN","${domainSkillPrefix()}-NN"]} (pierwsza główna).`
   ].join("\n");
 }
 

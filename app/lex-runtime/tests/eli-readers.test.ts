@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { rwandaArticles } from "../src/eli/rwanda.js";
 import { readBelgium, readDenmark, readGermany, readItaly, readNetherlands } from "../src/eli/readers.js";
 
 // Fragments of the official answers read on 2026-11-08 (tests/fixtures/eli-readers).
@@ -368,6 +369,15 @@ describe("common law and mixed systems: statutes and judgments", () => {
     expect(read("en")).toEqual([["1", "Article One: Purpose\nThis Law governs"], ["2", "Article 2 Language\nIkinyarwanda prevails"]]);
     expect(read("rw")[0]).toEqual(["1", "Ingingo ya mbere: Icyo\nIri tegeko"]);
     expect(read("fr")[1]).toEqual(["2", "Article 2: Langue\nLe kinyarwanda"]);
+  });
+
+  it("RW: the articles are the act's, not the contents', where the gazette prints 'Article one'", () => {
+    const contents = "Article One: Definition\nArticle 2: Child defilement\nArticle 3: Commencement";
+    const act = "LAW Nº 69/2019\nADOPTS:\nArticle one: Definition\nIn Article 3 the word is replaced.\nArticle 2: Child defilement\nArticle 133 is amended as follows: life imprisonment.\nArticle 3: Commencement\nThis Law comes into force on the day of its publication.";
+    const articles = rwandaArticles(`${contents}\n${act}`, "en");
+    expect(articles.map((item) => item.unit)).toEqual(["1", "2", "3"]);
+    expect(articles[1]!.text).toContain("life imprisonment");
+    expect(articles[0]!.text).toContain("is replaced");
   });
 
   it("RW: amategeko.gov.rw search gives addresses, not wordings; another host's file is refused", async () => {

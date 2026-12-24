@@ -44,6 +44,11 @@ export const LAW_SOURCES_WITH_CHECK: readonly VerifiedLawSource[] = [
   { host: "rejestr.uokik.gov.pl", code: "UOKIK", url: "https://rejestr.uokik.gov.pl/", label: "UOKiK — rejestr klauzul niedozwolonych (na Twojej sesji)" },
   { host: "decyzje.uokik.gov.pl", code: "UOKIK", url: "https://decyzje.uokik.gov.pl/bp/dec_prez.nsf/", label: "UOKiK — decyzje Prezesa UOKiK (na Twojej sesji)" },
   { host: "bip.brpo.gov.pl", code: "RPO", url: "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779", label: "RPO — wystąpienia generalne (na Twojej sesji)" },
+  // Rwanda (user 2026-12-24): the Rwanda Law Reports on Decisia, named by the Ministry of Justice (DataDome),
+  // and the Rwanda Law Journal on AJOL, which refuses programs. Read page by page by the user's window
+  // (law-source-window-pages.ts, WINDOW_READ_HOSTS), only when a question needs the page.
+  { host: "decisia.lexum.com", code: "RW", url: "https://decisia.lexum.com/rlr/kn/nav.do", label: "Rwanda Law Reports (Decisia, na Twojej sesji)" },
+  { host: "www.ajol.info", code: "RW", url: "https://www.ajol.info/index.php/rlj", label: "Rwanda Law Journal (AJOL, na Twojej sesji)" },
   // Not a law source: Startpage search on the user's own session (Ustawienia > Wyszukiwarka
   // internetowa, off by default). The user passes Startpage's check (Anubis) in the window; its
   // results pages then answer without JavaScript. Results are leads only, verified at the official

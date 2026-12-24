@@ -55,17 +55,21 @@ function stripInline(nodes: LegalInlineNode[]): LegalInlineNode[] {
       out.push(node);
       continue;
     }
-    const text = stripVerificationMarkers(node.text);
+    // The space before a bold or italic run belongs to the sentence ("zapłaty **10 000 zł**" was
+    // filed as "zapłaty10 000 zł", live test 2026-12-23): only the node that ends the block loses it.
+    const text = stripVerificationMarkers(node.text) + (/[ \t]$/u.test(node.text) ? " " : "");
     if (text) out.push({ ...node, text });
   }
   // A marker between two nodes leaves "art. 5 KC ." across the boundary.
   for (let index = 1; index < out.length; index += 1) {
     const node = out[index]!;
     const previous = out[index - 1]!;
-    if (node.type === "text" && previous.type === "text" && /^[.,;:]/u.test(node.text)) {
+    if (node.type === "text" && previous.type === "text" && /^(?:[.,;:]|\s)/u.test(node.text)) {
       out[index - 1] = { ...previous, text: previous.text.replace(/[ \t]+$/u, "") };
     }
   }
+  const last = out.at(-1);
+  if (last?.type === "text") out[out.length - 1] = { ...last, text: last.text.replace(/[ \t]+$/u, "") };
   return out;
 }
 

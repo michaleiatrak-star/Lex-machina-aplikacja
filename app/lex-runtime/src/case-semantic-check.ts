@@ -224,6 +224,9 @@ export const SEMANTIC_JUDGE_SYSTEM =
   "(MATCH: tak; PARTIAL: dotyczy tylko części kryteriów pytania, np. innego podmiotu lub innego sądu niż pytany; NO_MATCH: innego problemu); " +
   "(2) claim — czy to, co odpowiedź mówi o dokumencie, wynika z jego tekstu (SUPPORTED: sens się zgadza, także przy parafrazie lub innych słowach; " +
   "PARTIAL: część twierdzenia nie wynika z tekstu albo pominięto istotne zastrzeżenie; UNSUPPORTED: tekst mówi co innego lub odwrotnie). " +
+  // Live test 2026-12-23: a demand's own dates and its 14 days were judged as claims about art. 720 KC.
+  "Fakty sprawy (daty, kwoty, strony, termin wyznaczony w piśmie) nie są twierdzeniem o dokumencie: nie oceniaj ich i nie ujmuj w thesis; gdy innych twierdzeń nie ma — SUPPORTED. " +
+  "Tak samo obliczona data końca terminu lub okresu i reguły samego liczenia (koniec miesiąca, przesunięcie z dnia wolnego): sprawdza je osobno aplikacja. " +
   "Różnica słów przy tym samym sensie to nie PARTIAL. Oceniaj to, co odpowiedź mówi o treści i rozstrzygnięciu; dane identyfikacyjne " +
   "(sąd wynikający z sygnatury, data, rodzaj orzeczenia) sprawdza osobno aplikacja — ich brak w podanym fragmencie nie jest powodem do PARTIAL. " +
   "Zanim ocenisz, zdefiniuj przedmiot oceny: criteria — kryteria, które pytanie rzeczywiście stawia (problem prawny; jeżeli pytanie je wskazuje: sąd lub organ, " +

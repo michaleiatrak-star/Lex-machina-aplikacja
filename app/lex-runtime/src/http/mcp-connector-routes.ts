@@ -62,6 +62,7 @@ import {
 import { buildLegiIndex, defaultLegiIndexDir, latestLegiDump } from "../eli/fr-legi.js";
 import { existsSync, promises as legiFs } from "node:fs";
 import legiPath from "node:path";
+import { nationalLawStore } from "../national-rag/index.js";
 import { activeCountry, activeJurisdictionPack, COMPONENT_LABELS, jurisdictionStatus, listJurisdictions, setActiveCountry, setActiveJurisdictionPack } from "../jurisdiction.js";
 import { ELI_COUNTRIES, LEGAL_FAMILY_LABELS } from "../eli/eli-countries.js";
 
@@ -561,6 +562,7 @@ export function registerMcpConnectorRoutes(
       active,
       // The legal system the application applies: one country, the others off (jurisdiction.ts).
       country: activeCountry(),
+      lawDatabase: nationalLawStore()?.status() ?? null,
       countries: [...ELI_COUNTRIES]
         .map((entry) => ({
           code: entry.code,

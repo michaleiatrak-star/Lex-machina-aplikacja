@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Embedder } from "./case-law-semantic.js";
-import { activeCountry, activeJurisdictionPack, corpusFile, jurisdictionCorpus } from "./jurisdiction.js";
+import { activeCountry, activeJurisdiction, activeJurisdictionPack, corpusFile, jurisdictionCorpus } from "./jurisdiction.js";
 import { embedderFor, ensureModel, modelInstalled, routingModelFor, type RoutingModel } from "./routing-model.js";
 
 /**
@@ -25,8 +25,9 @@ import { embedderFor, ensureModel, modelInstalled, routingModelFor, type Routing
  * By jurisdiction: Polish law votes on storage/routing-semantic-index.* (matters labelled DR-01..DR-16,
  * mmlw-roberta-base). Another country's law votes only on the index its jurisdiction pack ships
  * (<pack>/routing/semantic-index.*, its own domains, built on multilingual-e5-small with
- * build-semantic-routing.ts --model-kind e5); without one there is no vote (the Polish index would name
- * a Polish module) and that country's facade routes by phrases. The model is the one the index names.
+ * build-semantic-routing.ts --model-kind e5); without one a country whose manifest
+ * shares the Polish grid (`siatka-dziedzin`) votes on the Polish index, its codes changed to that country's;
+ * any other has no vote and its facade routes by phrases. The model is the one the index names.
  */
 
 export type SemanticIndexData = {
@@ -104,7 +105,18 @@ export function jurisdictionIndexBase(): string | null {
   if (activeCountry() === "PL") return SEMANTIC_INDEX_BASE;
   const root = jurisdictionCorpus();
   const pack = activeJurisdictionPack();
-  return root && pack ? corpusFile(root, `${pack}/routing/semantic-index`) : null;
+  if (!root || !pack) return null;
+  const own = corpusFile(root, `${pack}/routing/semantic-index`);
+  // A country sharing the Polish grid of domains votes on the Polish index until it ships its own.
+  return !fs.existsSync(`${own}.json`) && activeJurisdiction(root)?.sharedGrid ? SEMANTIC_INDEX_BASE : own;
+}
+
+/** The vote in the chosen country's own domain codes ("dr-02" of the shared grid -> "rw-02"). */
+function inCountryCodes(vote: SemanticRouting): SemanticRouting {
+  const root = jurisdictionCorpus();
+  const provider = root ? activeJurisdiction(root) : null;
+  if (!provider?.sharedGrid || provider.domainPrefix === "dr") return vote;
+  return { domains: Object.fromEntries(Object.entries(vote.domains).map(([code, value]) => [code.replace(/^dr-/u, `${provider.domainPrefix}-`), value])) };
 }
 const defaults = {
   base: jurisdictionIndexBase,
@@ -165,7 +177,7 @@ export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): P
   }
   const key = `${found.base}\n${query}`;
   const known = cache.get(key);
-  if (known) return known;
+  if (known) return inCountryCodes(known);
   let embedder = testEmbedder ?? embedders.get(found.model.key);
   if (!embedder) {
     embedder = embedderFor(found.model);
@@ -183,7 +195,7 @@ export async function semanticRouting(text: string, limitMs = QUERY_LIMIT_MS): P
     const vote = semanticVote(found.index, vectors[0]);
     if (cache.size > 200) cache.clear();
     cache.set(key, vote);
-    return vote;
+    return inCountryCodes(vote);
   } catch {
     return null;
   } finally {

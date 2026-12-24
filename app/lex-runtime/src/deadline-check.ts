@@ -1,3 +1,6 @@
+import { activeCountry } from "./jurisdiction.js";
+import { criminalMatter } from "./matter-signals.js";
+import { rwandaDeadline } from "./national-rag/rwanda-deadlines.js";
 import { isoDate, MONTH_WORDS, monthNumber } from "./polish-dates.js";
 
 // The last day of a deadline, counted without a model: the day a term of days, weeks or months
@@ -5,12 +8,13 @@ import { isoDate, MONTH_WORDS, monthNumber } from "./polish-dates.js";
 // Live test 2026-12-23: a judgment served on Wednesday 2 December, two weeks, and the model wrote
 // "17 December" in bold (the rule for days, art. 111 § 2 KC, applied to weeks): an appeal a day late.
 // Same rules and holidays as shared/tools/kalkulatory.py, which a chat model cannot run.
-// Only a near miss is reported (a day off, or a day the term does not end on): another date may
-// belong to another term.
+// A near miss is reported anywhere (a day off, or a day the term does not end on): another date may
+// belong to another term. Any miss is reported where the paragraph itself names one term, one day of
+// service and the last day to file (statedFindings).
 
 export type TermUnit = "dni" | "tygodnie" | "miesiace";
 export type Term = { count: number; unit: TermUnit };
-export type DeadlineFinding = { start: number; end: number; written: string; correct: string; base: string; term: Term };
+export type DeadlineFinding = { start: number; end: number; written: string; correct: string; base: string; term: Term; notice?: true; basis?: string };
 
 const DAY = 86_400_000;
 const time = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -56,6 +60,23 @@ export function deadlineEnd(base: string, term: Term): { nominal: string; end: s
   return { nominal, end };
 }
 
+type Counted = { nominal: string; end: string; basis?: string };
+/**
+ * The last day by the rules of the chosen country, the likeliest first; a date fitting any of them is no error. Rwanda:
+ * civil procedure counts working days, criminal procedure and the tax law calendar days, and a court once counted the
+ * day of the event as the first. No rules held here for the country, or terms in weeks there: nothing is checked.
+ */
+function countedEnds(base: string, term: Term, matter: string): Counted[] {
+  const country = activeCountry();
+  if (country === "PL") return [deadlineEnd(base, term)];
+  if (country !== "RW" || term.unit === "tygodnie") return [];
+  const order = criminalMatter(matter) ? (["criminal", "civil"] as const) : (["civil", "criminal"] as const);
+  return order.flatMap((procedure) => {
+    const found = rwandaDeadline({ start: base, count: term.count, unit: term.unit === "dni" ? "days" : "months", procedure });
+    return [{ nominal: found.nominal, end: found.lastDay, basis: found.basis }, ...(found.careful ? [{ nominal: found.careful, end: found.careful, basis: found.basis }] : [])];
+  });
+}
+
 const NUMBER: Record<string, number> = {
   jeden: 1, jednego: 1, dwa: 2, dwu: 2, dwóch: 2, trzy: 3, trzech: 3, cztery: 4, czterech: 4, pięć: 5, pięciu: 5, sześć: 6, sześciu: 6,
   siedem: 7, siedmiu: 7, siedmio: 7, dziesięć: 10, dziesięciu: 10, dziesięcio: 10, czternaście: 14, czternastu: 14, czternasto: 14,
@@ -79,7 +100,7 @@ export function termsIn(text: string): Term[] {
 }
 
 const DATE = new RegExp(`(?<![\\d.])(?:(\\d{1,2})\\s+(${MONTH_WORDS})\\s+(\\d{4})|(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})|(\\d{4})-(\\d{2})-(\\d{2}))(?!\\d)(?:\\s*r\\.)?`, "giu");
-const BASE = "doręcz|odebra|odbior|odbiór|otrzyma|ogłosz|ogłasz";
+const BASE = "doręcz|wręcz|odebra|odbior|odbiór|otrzyma|ogłosz|ogłasz";
 const END = "upływ|upłyn|mija|minie|minął|kończy|kończ|ostatni\\p{L}*\\s+dz?ni|ostatni\\s+dzień|najpóźniej|do\\s+dnia|wygas";
 const CUE = new RegExp(`(?<![\\p{L}])(?:(${BASE})|(${END})|(począt|rozpocz|biegnie|przedłuż|sporządz|wyrok\\p{L}*\\s+z|dzisiaj|dziś|stan\\s+na))\\p{L}*`, "giu");
 
@@ -102,14 +123,73 @@ export function datedPlaces(written: string): Dated[] {
   return places;
 }
 
+const FILING = /(?<![\p{L}])(?:termin|odwoł|wnie[sś]|wnosi|złoż|zaskarż|apelacj|zażaleni|skarg|sprzeciw)\p{L}*(?:[^,;—–.\n]|\.(?=\s*\p{Ll}))*(?<![\p{L}])do\s+(?:dnia\s+)?[\s*]*$/iu;
+const NOTICE = "okres\\p{L}*\\s+wypowiedzenia";
+const PERIOD = "(?:(\\d{1,2})|(jeden|jednego|dwa|dwóch|trzy|trzech))?[\\s*-]*(miesi\\p{L}+)";
+const NOTICE_PERIOD = new RegExp(`(?<![\\p{L}])${NOTICE}(?:\\s+(?:wynosi|to|trwa|jest)|:)?[\\s*]*${PERIOD}|(?<![\\p{L}])(jedno|dwu|trzy)?(miesięczn\\p{L}*)[\\s*]+${NOTICE}`, "giu");
+const unmarked = (text: string) => text.replace(/\[[^\]\n]*\]/gu, (mark) => " ".repeat(mark.length));
+
+/**
+ * "Odwołanie do 14 stycznia 2027 r. — termin wynosi 21 dni od doręczenia ... doręczono 14 grudnia 2026 r."
+ * (live test 2026-12-23: ten days too late, no warning): one term, one day of service and the last day to
+ * file in one paragraph leave no other reading, so the date has to be the end of that term.
+ */
+function statedFindings(answer: string, question = ""): DeadlineFinding[] {
+  const findings: DeadlineFinding[] = [];
+  for (const paragraph of answer.matchAll(/[^\n]+/gu)) {
+    const text = unmarked(paragraph[0]);
+    const terms = termsIn(text);
+    const places = datedPlaces(paragraph[0]);
+    const bases = [...new Set(places.filter((place) => place.role === "BASE").map((place) => place.value))];
+    if (terms.length !== 1 || bases.length !== 1 || /przywróc|przedłuż|zawiesz|przerw/iu.test(text)) continue;
+    const ends = countedEnds(bases[0]!, terms[0]!, `${question}\n${answer}`);
+    if (!ends.length) continue;
+    for (const place of places) {
+      if (place.role === "BASE" || !FILING.test(text.slice(0, place.start))) continue;
+      if (ends.some((item) => place.value === item.end || place.value === item.nominal) || place.value <= bases[0]!) continue;
+      findings.push({ start: paragraph.index! + place.start, end: paragraph.index! + place.end, written: place.value, correct: ends[0]!.end, base: bases[0]!, term: terms[0]!, ...(ends[0]!.basis ? { basis: ends[0]!.basis } : {}) });
+    }
+  }
+  return findings;
+}
+
+const NOTICE_COUNT: Record<string, number> = { jeden: 1, jednego: 1, jedno: 1, dwa: 2, dwóch: 2, dwu: 2, trzy: 3, trzech: 3 };
+/**
+ * An employment contract given notice of months ends on the last day of a month (art. 30 § 2¹ KP). Only
+ * where the answer names one period and one day of the notice; a period cut short or agreed is left alone.
+ */
+function noticeFindings(answer: string, question: string): DeadlineFinding[] {
+  const text = unmarked(answer);
+  if (!/(?<![\p{L}])(?:KP|k\.p\.|Kodeks\p{L}*\s+pracy|umow\p{L}*\s+o\s+pracę)(?![\p{L}])/iu.test(text) || /skróc|za\s+porozumieniem|porozumieni\p{L}*\s+stron/iu.test(text)) return [];
+  const periods = new Set([...text.matchAll(NOTICE_PERIOD)].map((match) => (match[1] ? Number(match[1]) : NOTICE_COUNT[(match[2] ?? match[4] ?? "jeden").toLocaleLowerCase("pl")]!)));
+  const own = new Set(datedPlaces(answer).filter((place) => place.role === "BASE").map((place) => place.value));
+  const bases = own.size ? own : new Set(datedPlaces(question).filter((place) => place.role === "BASE").map((place) => place.value));
+  if (periods.size !== 1 || bases.size !== 1) return [];
+  const [count] = periods as Set<number>;
+  const [base] = bases as Set<string>;
+  const [year, month, day] = base!.split("-").map(Number) as [number, number, number];
+  // Given on the first day of a month: whether that month counts is a matter of interpretation.
+  if (day === 1) return [];
+  const correct = iso(Date.UTC(year, month + count!, 0));
+  return datedPlaces(answer)
+    .filter((place) => place.value !== correct && place.value > base! && /(?<![\p{L}])(?:umowa|stosunek\s+pracy)[^,;.\n]{0,40}(?:rozwiąż|rozwiąz|ustani|ustaj)\p{L}*[^,;.\n\d]{0,40}$/iu.test(text.slice(Math.max(0, place.start - 120), place.start)))
+    .map((place) => ({ start: place.start, end: place.end, written: place.value, correct, base: base!, term: { count: count!, unit: "miesiace" as const }, notice: true as const }));
+}
+
 /** Last days given in the answer that are not the last day of any term it names, a day off one. */
 export function deadlineFindings(answer: string, question = ""): DeadlineFinding[] {
+  const stated = [...statedFindings(answer, question), ...(activeCountry() === "PL" ? noticeFindings(answer, question) : [])];
+  const near = nearFindings(answer, question).filter((item) => !stated.some((other) => other.start === item.start));
+  return [...stated, ...near].sort((left, right) => left.start - right.start);
+}
+
+function nearFindings(answer: string, question: string): DeadlineFinding[] {
   const places = datedPlaces(answer);
   const ends = places.filter((place) => place.role === "END");
   if (!ends.length) return [];
   const bases = new Set([...datedPlaces(question), ...places].filter((place) => place.role === "BASE").map((place) => place.value));
   const terms = termsIn(`${question}\n${answer}`);
-  const counted = [...bases].flatMap((base) => terms.map((term) => ({ base, term, ...deadlineEnd(base, term) })));
+  const counted = [...bases].flatMap((base) => terms.flatMap((term) => countedEnds(base, term, `${question}\n${answer}`).map((item) => ({ base, term, ...item }))));
   const right = new Set(counted.map((item) => item.end));
   const findings: DeadlineFinding[] = [];
   for (const place of ends) {
@@ -117,7 +197,7 @@ export function deadlineFindings(answer: string, question = ""): DeadlineFinding
     // A day off the true end; or the nominal end (a day off it) that falls on a free day.
     const near = counted.find((item) => Math.abs(time(place.value) - time(item.end)) === DAY && place.value > item.base) ??
       counted.find((item) => item.nominal !== item.end && Math.abs(time(place.value) - time(item.nominal)) <= DAY && place.value > item.base);
-    if (near) findings.push({ start: place.start, end: place.end, written: place.value, correct: near.end, base: near.base, term: near.term });
+    if (near) findings.push({ start: place.start, end: place.end, written: place.value, correct: near.end, base: near.base, term: near.term, ...(near.basis ? { basis: near.basis } : {}) });
   }
   return findings;
 }
@@ -127,10 +207,12 @@ const WEEKDAYS = ["niedziela", "poniedziałek", "wtorek", "środa", "czwartek", 
 const polish = (day: string) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)} r. (${WEEKDAYS[new Date(time(day)).getUTCDay()]})`;
 const termText = ({ count, unit }: Term) => unit === "dni" ? `${count} dni` : unit === "tygodnie" ? `${count} tyg.` : `${count} mies.`;
 const rule = (finding: DeadlineFinding) => {
+  if (finding.notice) return "okres wypowiedzenia liczony w miesiącach kończy się w ostatnim dniu miesiąca, art. 30 § 2¹ KP";
+  if (finding.basis) return `${finding.basis}; święta: Presidential Order n° 062/01 of 19/10/2022`;
   const { nominal, end } = deadlineEnd(finding.base, finding.term);
   return `${finding.term.unit === "dni" ? "liczy się dni następujące po dniu doręczenia" : "termin kończy się w dniu, który nazwą lub datą odpowiada dniowi doręczenia, a nie nazajutrz"}${nominal !== end ? `; ${polish(nominal)} jest dniem wolnym, więc koniec przesuwa się na najbliższy dzień roboczy` : ""}`;
 };
-const said = (finding: DeadlineFinding) => `termin ${termText(finding.term)} od ${polish(finding.base)} kończy się ${polish(finding.correct)}, nie ${polish(finding.written)}`;
+const said = (finding: DeadlineFinding) => `${finding.notice ? "okres wypowiedzenia" : "termin"} ${termText(finding.term)} od ${polish(finding.base)} kończy się ${polish(finding.correct)}, nie ${polish(finding.written)}`;
 
 const each = (findings: DeadlineFinding[]) => [...new Map(findings.map((item) => [`${item.written}${item.correct}${item.base}`, item])).values()];
 

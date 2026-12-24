@@ -63,10 +63,10 @@ export const IMPLEMENTED_PROVIDERS: Readonly<Record<JurisdictionComponent, reado
   "weryfikacja-przepisow": ["pl-eli", "rw-amategeko"],
   orzecznictwo: ["pl-sady", "rw-amategeko"],
   rejestry: ["pl-krs-vat-ceidg"],
-  anonimizacja: ["pl"],
-  ocr: ["pl"],
-  semantyka: ["pl"],
-  sady: ["pl"]
+  anonimizacja: ["pl", "rw-nazwiska"],
+  ocr: ["pl", "rw-skany"],
+  semantyka: ["pl", "rw-moduly"],
+  sady: ["pl", "rw-ustawa-30-2018"]
 };
 
 export const COMPONENT_LABELS: Readonly<Record<JurisdictionComponent, string>> = {
@@ -89,6 +89,10 @@ export type JurisdictionProvider = {
   domains: string;
   /** Prefix of its domain skills: "dr" (dr-02-…) for Polish law, the country code (de-02-…) for another. */
   domainPrefix: string;
+  /** The sixteen domains carry the Polish numbers: the routing rules and phrases of the user's language serve this law too. */
+  sharedGrid?: boolean;
+  /** Phrases this country keeps in another domain than Poland does: number -> phrases ("09" -> "MPZP"). */
+  gridExceptions?: Record<string, string[]>;
   /** Directory of the MCP connectors (dist/lex-mcp.mjs, installer), corpus-relative. */
   connectors: string;
   connectorServers: string[];
@@ -222,8 +226,9 @@ export function foreignLegalSystemNotice(country: string): string | null {
   return (
     `System prawny wybrany w ustawieniach: ${name}. Stosuj wyłącznie prawo tego kraju (i prawo UE, jeśli kraj jest członkiem UE). ` +
     "Prawo polskie, polskie skille dziedzinowe (dr-*), polskie konektory, korpus polskich ustaw i weryfikacja w ELI/ISAP są wyłączone: nie powołuj polskich przepisów. " +
-    "Skille metod (router, shared, analiza umów, pisma) stosuj jako metodę, a ich polskie przykłady i parametry JUR zastąp prawem wybranego kraju. " +
-    `Brzmienie przepisów ustalaj narzędziem read_national_legislation ze źródła urzędowego (${entry?.portal ?? "portal urzędowy kraju"}; ${entry?.text?.note ? entry.text.note.slice(0, 220) : "odczyt do ustalenia"}). ` +
+    "Skille metod (router, shared, analiza umów, pisma) stosuj jako metodę, a ich polskie przykłady zastąp prawem wybranego kraju. " +
+    (activeJurisdictionPack() && country === activeCountry() ? "Klucze JUR: otwierają moduły tego kraju; „NIE DOTYCZY” w module znaczy, że instytucji tam nie ma: napisz to i nie szukaj polskiego przepisu. " : "") +
+    `Brzmienie przepisów ustalaj narzędziem read_country_law (baza kraju, jeśli jest na liście narzędzi), a bez niego read_national_legislation ze źródła urzędowego (${entry?.portal ?? "portal urzędowy kraju"}; ${entry?.text?.note ? entry.text.note.slice(0, 220) : "odczyt do ustalenia"}). ` +
     "Przepis, którego nie odczytano, oznacz jako niezweryfikowany; nie podawaj brzmienia z pamięci." +
     familyMethod(entry) +
     " Prawo kanoniczne (Kodeks Prawa Kanonicznego, vatican.va) czytasz tym samym narzędziem niezależnie od kraju; wiąże tekst łaciński."
@@ -239,6 +244,11 @@ function manifestFields(text: string): Map<string, string> {
 const providerCache = new Map<string, { mtimeMs: number; provider: JurisdictionProvider | null }>();
 
 /** The provider block of a package's JURYSDYKCJA.md, or null when the package declares none. */
+// "09: MPZP, warunki zabudowy; 12: notariat" of the manifest's `siatka-inaczej`.
+function gridExceptions(text: string): Record<string, string[]> {
+  return Object.fromEntries([...text.matchAll(/(\d{2}):\s*([^;]+)/gu)].map((match) => [match[1]!, match[2]!.split(",").map((item) => item.trim()).filter(Boolean)]));
+}
+
 export function readJurisdictionProvider(root: string, pack: string): JurisdictionProvider | null {
   if (!/^[a-z0-9-]+$/u.test(pack)) return null;
   const file = corpusFile(root, `${pack}/JURYSDYKCJA.md`);
@@ -270,6 +280,7 @@ function parseProvider(text: string, pack: string): JurisdictionProvider | null 
     currency: fields.get("waluta") ?? "",
     domains: fields.get("dziedziny") ?? "",
     domainPrefix: fields.get("prefiks-dziedzin") ?? "dr",
+    ...(fields.get("siatka-dziedzin") === "dr" ? { sharedGrid: true, gridExceptions: gridExceptions(fields.get("siatka-inaczej") ?? "") } : {}),
     connectors: fields.get("konektory") ?? "",
     connectorServers: (fields.get("konektory-serwery") ?? "")
       .split(",")
@@ -351,6 +362,13 @@ export function domainSkillPrefix(root: string | null = corpusRoot): string {
 /** A domain skill of the chosen jurisdiction ("dr-02-…" for Polish law); another country's is not. */
 export function isDomainSkill(name: string | null | undefined, root: string | null = corpusRoot): boolean {
   return Boolean(name) && new RegExp(`^${domainSkillPrefix(root)}-\\d{2}-`, "u").test(name!);
+}
+
+/** The Polish number of a domain skill ("rw-14-…" -> "dr-14") when the country shares the grid; else its own code. */
+export function gridCode(skill: string, root: string | null = corpusRoot): string {
+  const code = skill.slice(0, 5);
+  const provider = root && !code.startsWith("dr-") ? activeJurisdiction(root) : null;
+  return provider?.sharedGrid && code.startsWith(`${provider.domainPrefix}-`) ? `dr-${code.slice(3)}` : code;
 }
 
 /** The domain-skill name pattern of the chosen jurisdiction, for patterns that embed it. */

@@ -30,6 +30,17 @@ export function caseLawQuestion(question: string): boolean {
   return CASE_LAW_WORDS.test(text) || (SIGNATURE.test(text) && (RULING_QUESTION.test(text) || /\b(?:wyrok|uchwal|postanowien|orzeczen)\w*/.test(text)));
 }
 
+// "Jaka kwalifikacja prawna i jakie zagrożenie karą?" with the facts in the message, no files: the nine-step
+// court analysis opened with an inventory of the files instead of an answer (live test 2026-12-23).
+const OFFENCE_WORDS =
+  /\b(?:jak\w* (?:jest |bedzie )?(?:prawidlow\w* |wlasciw\w* )?kwalifikacj\w* prawn\w*|jak\w* (?:jest )?(?:zagrozeni\w*|kar\w* groz\w*)|co (?:mu |jej |za to )?grozi)\b/;
+
+/** What the act is and what penalty it carries, asked without a document of the user's. */
+export function offenceQuestion(question: string): boolean {
+  const text = fold(question);
+  return !OWN_DOCUMENT.test(text) && OFFENCE_WORDS.test(text);
+}
+
 /** A question about the law: legal basis, provisions, their wording or interpretation. */
 export function statuteQuestion(question: string): boolean {
   const text = fold(question);

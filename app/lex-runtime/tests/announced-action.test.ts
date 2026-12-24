@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { onlyAnnouncesWork } from "../src/announced-action.js";
+import { leavesLawUnchecked, onlyAnnouncesWork } from "../src/announced-action.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
@@ -59,5 +59,50 @@ describe("the announced search runs in the same turn", () => {
     expect(typeof calls[1]!.runTools).toBe("function");
     expect(result.answer).toContain("Nie znalazłem polskiego orzeczenia");
     expect(result.answer).not.toContain("Szukam teraz");
+  }, 60_000);
+});
+
+// Live test 2026-12-23 (ChatGPT, a car with a turned-back odometer).
+describe("an answer that leaves the law unchecked", () => {
+  it("is one without a provision that says so", () => {
+    expect(leavesLawUnchecked("Nie da się tego przesądzić na podstawie samych dat. **Niezweryfikowane:** nie mogę tu potwierdzić aktualnego brzmienia przepisów o terminie zawiadomienia; dlatego nie podaję ich numerów.")).toBe(true);
+  });
+  it("is not one that cites a provision, or says nothing of checking", () => {
+    expect(leavesLawUnchecked("Tak, art. 568 § 6 KC. Nie mogę potwierdzić brzmienia przepisów wykonawczych.")).toBe(false);
+    expect(leavesLawUnchecked("Umowę zawarto 3 lutego 2026 r. Kara wynosi 27 000 zł.")).toBe(false);
+    expect(leavesLawUnchecked("Nie mogę potwierdzić daty doręczenia, bo nie ma jej w aktach.")).toBe(false);
+  });
+
+  it("gets one more round with the tools", async () => {
+    const registry = new LexSkillRegistry(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana"));
+    registry.scan();
+    const calls: ProviderStreamParams[] = [];
+    const providers = new ProviderRegistry();
+    providers.register({
+      id: "openai",
+      label: "unchecked",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(received) {
+        calls.push(received);
+        return {
+          fullText:
+            calls.length === 1
+              ? "Nie da się tego przesądzić na podstawie samych dat. **Niezweryfikowane:** nie mogę tu potwierdzić aktualnego brzmienia przepisów o terminie zawiadomienia; dlatego nie podaję ich numerów."
+              : "Tak, kupująca może żądać obniżenia ceny. Podstawą jest art. 560 § 1 Kodeksu cywilnego."
+        };
+      }
+    });
+    const result = await new SafeSessionExecutor(registry, new ProviderGateway(providers)).execute({
+      query: "Kupiłam auto od osoby prywatnej, sprzedawca cofnął licznik. Czy mogę żądać obniżenia ceny?",
+      provider: "openai",
+      model: "account/openai/default",
+      primarySkill: "dr-02-prawo-cywilne-rodzinne-gospodarcze",
+      modelSelectsSkills: true,
+      mode: "LAIK"
+    } as never);
+    expect(calls[1]!.messages.at(-1)!.content).toContain("nie powołuje żadnego przepisu");
+    expect(calls[1]!.tools?.length).toBeGreaterThan(0);
+    expect(result.answer).toContain("może żądać obniżenia ceny");
+    expect(result.answer).not.toContain("Nie da się tego przesądzić");
   }, 60_000);
 });

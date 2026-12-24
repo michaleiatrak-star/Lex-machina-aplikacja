@@ -65,7 +65,7 @@ function shortened(text: string, max: number, rest?: string): string {
 
 // Sections the application writes itself: the end of the preloaded modules' block.
 const APP_SECTION =
-  /^# (?:ACTIVE |AKTA SPRAWY|BRZMIENIE PRZEPISÓW|CORE LEGAL|DETERMINISTIC|DOSTĘPNE SKILLE|FEDERATED|LEX MACHINA|LOCAL |LOKALNE TEKSTY|MAPA-AKTOW:|MAPA WIEDZY|MATERIAŁY KANCELARII|MODEL TEJ SESJI|MODUŁ AKTU|MULTI-SKILL|OBRAZY JAKO|RDZEŃ PRAWA|ROZPOZNANIE APLIKACJI|SEMANTIC CONTRACT|SKILL \(DIGEST\)|SKILLE PRAWNE|STRUCTURED REPORT|SĄD WŁAŚCIWY|GATE I|DR-\d{2}\b|KROK CZEKAJĄCY|DŁUGIE PISMO|ZASADY|KORPUS|JUŻ USTALONE|ŹRÓDŁA WEDŁUG RODZAJU|GRAF RELACJI|PODMIOTY W REJESTRACH)/u;
+  /^# (?:ACTIVE |AKTA SPRAWY|BRZMIENIE PRZEPISÓW|CORE LEGAL|DETERMINISTIC|DOSTĘPNE SKILLE|FEDERATED|LEX MACHINA|LOCAL |LOKALNE TEKSTY|MAPA-AKTOW:|MAPA WIEDZY|MATERIAŁY KANCELARII|MODEL TEJ SESJI|MODUŁ AKTU|MULTI-SKILL|OBRAZY JAKO|RDZEŃ PRAWA|ROZPOZNANIE APLIKACJI|SEMANTIC CONTRACT|SKILL \(DIGEST\)|SKILLE PRAWNE|STRUCTURED REPORT|SĄD WŁAŚCIWY|GATE I|[A-Z]{2}-\d{2}\b|BAZA PRAWA KRAJU|PRZEPISY DLA TEGO PYTANIA|KROK CZEKAJĄCY|DŁUGIE PISMO|ZASADY|KORPUS|JUŻ USTALONE|ŹRÓDŁA WEDŁUG RODZAJU|GRAF RELACJI|PODMIOTY W REJESTRACH)/u;
 // A module of that block: its own header, or the criminal qualifier's nodes (kept whole).
 const MODULE_START = /^# (?:RUNTIME-PRELOADED SEMANTIC CONTEXT: |KWALIFIKATOR KARNOMATERIALNY)/u;
 
@@ -149,6 +149,11 @@ export function compactLocalPrompt(prompt: string, question = ""): string {
       out.push(part.split(/\n## ADAPTER RUNTIME\b/u)[0]!.trim());
       continue;
     }
+    if (/^# PRZEPISY DLA TEGO PYTANIA\b/u.test(head)) {
+      // The country's provisions, sized for the local window by the application: whole.
+      out.push(part);
+      continue;
+    }
     if (/^# JUŻ USTALONE\b/u.test(head)) {
       // What earlier turns verified: the model does not verify it again nor forget it.
       out.push(shortened(part, 2_500));
@@ -160,7 +165,7 @@ export function compactLocalPrompt(prompt: string, question = ""): string {
       out.push(part);
       continue;
     }
-    if (/^# DR-\d{2}\b/u.test(head)) {
+    if (/^# [A-Z]{2}-\d{2}\b/u.test(head)) {
       out.push(shortened(domainRules(part), LOCAL_DOMAIN_MAX));
       continue;
     }

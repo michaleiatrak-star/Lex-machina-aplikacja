@@ -62,58 +62,58 @@
    "wcale": 7
   },
   "it": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "es": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "pt": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "nl": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "ca": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "lb": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "sv": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "da": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "nb": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "fi": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "is": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "fo": {
@@ -122,18 +122,18 @@
    "wcale": 133
   },
   "et": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "lv": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "lt": {
-   "całość": 56,
-   "częściowo": 83,
+   "całość": 55,
+   "częściowo": 84,
    "wcale": 7
   },
   "cs": {
@@ -5375,17 +5375,17 @@
   },
   {
    "component": "JurisdictionSection",
-   "translatable": 20,
+   "translatable": 23,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 20,
     "da": 20,
-    "de": 20,
-    "en": 20,
+    "de": 23,
+    "en": 23,
     "es": 20,
     "et": 20,
     "fi": 20,
-    "fr": 20,
+    "fr": 23,
     "is": 20,
     "it": 20,
     "lb": 20,
@@ -5401,21 +5401,21 @@
     "en": "całość",
     "de": "całość",
     "fr": "całość",
-    "it": "całość",
-    "es": "całość",
-    "pt": "całość",
-    "nl": "całość",
-    "ca": "całość",
-    "lb": "całość",
-    "sv": "całość",
-    "da": "całość",
-    "nb": "całość",
-    "fi": "całość",
-    "is": "całość",
+    "it": "częściowo",
+    "es": "częściowo",
+    "pt": "częściowo",
+    "nl": "częściowo",
+    "ca": "częściowo",
+    "lb": "częściowo",
+    "sv": "częściowo",
+    "da": "częściowo",
+    "nb": "częściowo",
+    "fi": "częściowo",
+    "is": "częściowo",
     "fo": "wcale",
-    "et": "całość",
-    "lv": "całość",
-    "lt": "całość",
+    "et": "częściowo",
+    "lv": "częściowo",
+    "lt": "częściowo",
     "cs": "wcale",
     "sk": "wcale",
     "hu": "wcale",

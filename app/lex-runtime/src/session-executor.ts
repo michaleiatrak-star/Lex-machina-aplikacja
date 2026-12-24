@@ -264,7 +264,7 @@ import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./
 import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
-import { parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
+import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
 import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
@@ -360,6 +360,11 @@ import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
+import { nationalLawStore } from "./national-rag/index.js";
+import { statuteRouting } from "./national-rag/own-language.js";
+import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
+import { polishTopics } from "./national-rag/polish-topics.js";
+import { namedActs, countryAbbreviations } from "./national-rag/references.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
 import { activeJurisdictionPack, domainSkillPrefix, familyModuleActive } from "./jurisdiction.js";
 import { semanticRouting } from "./semantic-routing.js";
@@ -625,8 +630,10 @@ export const CRIMINAL_QUALIFIER_GAP_WARNING: Record<"UNAVAILABLE" | "INDEX_ONLY"
 };
 
 const CRIMINAL_QUALIFIER_RESOURCE = "dr-03-prawo-karne-wykroczenia-egzekucja/modules/mod-KK-kwalifikator-karnomaterialny.md";
-// The qualifier is a module of Polish law (dr-03): read only while Polish law is the chosen jurisdiction.
-const criminalQualifierActive = (): boolean => isDomainSkill(CRIMINAL_QUALIFIER_RESOURCE.split("/")[0]);
+// The chosen country's qualifier: the Polish one (dr-03), or the module its own package puts under
+// JUR:kwalifikator-karny (Rwanda: rw-03, the same index and eight parts). Null: the country has none.
+const criminalQualifier = (registry: LexSkillRegistry): string | null =>
+  isDomainSkill(CRIMINAL_QUALIFIER_RESOURCE.split("/")[0]) ? CRIMINAL_QUALIFIER_RESOURCE : registry.jurisdictionModules().get("JUR:kwalifikator-karny") ?? null;
 // A domain skill by its number in the chosen jurisdiction ("dr-03-" for Polish law, its analogue elsewhere).
 const domainNumber = (number: string): string => `${domainSkillPrefix()}-${number}-`;
   /(?<![\p{L}])(?:związ\p{L}*\s+przyczynow\p{L}*|przyczynowo[-\s]skutkow\p{L}*|co\s+z\s+czego\s+wynika|post\s+hoc|csqn|conditio\s+sine\s+qua\s+non|(?:czy|co)\s+(?:\p{L}+\s+){0,6}(?:spowodował\p{L}*|doprowadził\p{L}*|wywołał\p{L}*)|przerw\p{L}*\s+(?:\p{L}+\s+){0,2}związ\p{L}*|wyklucz\p{L}*\s+(?:\p{L}+\s+){0,3}(?:związ\p{L}*|przyczyn\p{L}*)|łańcuch\p{L}*\s+przyczyn\p{L}*)(?![\p{L}])/iu;
@@ -3063,10 +3070,18 @@ export class SafeSessionExecutor implements SessionExecutor {
       );
     }
 
+    // Polish courts, the Polish core-law copy and ELI/ISAP verification serve Polish law only: another
+    // chosen country has them off (user, 2026-11-08: "inne wtedy wyłączasz") and its own database instead.
+    const polishSystem = activeCountry() === "PL";
+    const coreLawIndex = polishSystem ? this.coreLawIndex : undefined;
+    const countryLaw = polishSystem ? null : nationalLawStore();
+    const countryTools = countryLaw
+      ? new NationalRagToolRuntime(countryLaw, offline, { ledger, abbreviations: countryAbbreviations(this.registry.root) }, polishTopics(this.registry))
+      : undefined;
     const coreLawTools =
-      this.coreLawIndex
+      coreLawIndex
         ? new CoreLawToolRuntime(
-            this.coreLawIndex
+            coreLawIndex
           )
         : undefined;
     // The context holds what fits the window; the tools reach the rest of the
@@ -3111,6 +3126,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               markPages
             })]
           : []),
+        ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline, undefined, polishTopics(this.registry))] : []),
         ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
         ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
         ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
@@ -3159,8 +3175,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Local 11-12B models call tools unreliably: they get the most relevant
     // core law articles in the prompt (retrieval, not training).
     const coreLawRag =
-      this.coreLawIndex && request.model.startsWith("local/")
-        ? coreLawRetrievalPrompt(this.coreLawIndex, protectedQuery)
+      coreLawIndex && request.model.startsWith("local/")
+        ? coreLawRetrievalPrompt(coreLawIndex, protectedQuery)
         : null;
     // The account model's own web search (Settings, task 8.1; Claude, ChatGPT and Grok): a lead only,
     // R3 in the register; a query with a symbol of the case ([PII:…]) is recorded as a breach.
@@ -3192,7 +3208,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       this.providers.nativeCorpusAccess(request.provider, request.model);
     // The court of a party's address (a letter's addressee): the alias restored from the case's
     // local vaults (the chat's own key and the documents' D01.. keys), never shown to the model.
-    const courtTools = request.conversationalOnly || offline
+    const courtTools = request.conversationalOnly || offline || !polishSystem
       ? undefined
       : new CourtToolRuntime((token) => {
           const match = /^\[(?:LMPII:D(\d{2})|PII):([A-Z_]+):(\d{4})\]$/u.exec(token);
@@ -3208,15 +3224,13 @@ export class SafeSessionExecutor implements SessionExecutor {
             return null;
           }
         });
-    // Polish courts, the Polish core-law corpus and ELI/ISAP verification serve Polish law only:
-    // another chosen country has them off (user, 2026-11-08: "inne wtedy wyłączasz").
-    const polishSystem = activeCountry() === "PL";
     const toolSchemas = [
       ...(nativeCorpus ? [] : corpusTools.schemas()),
-      ...(courtTools && polishSystem ? courtTools.schemas() : []),
-      ...(coreLawTools && polishSystem
+      ...(courtTools ? courtTools.schemas() : []),
+      ...(coreLawTools
         ? coreLawTools.schemas()
         : []),
+      ...(countryTools && !request.conversationalOnly ? countryTools.schemas() : []),
       ...(caseFileTools ? caseFileTools.schemas() : []),
       ...(independentReview ? independentReview.schemas() : []),
       ...(pleadingChecks ? pleadingChecks.schemas() : []),
@@ -3254,9 +3268,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     // no quoting from memory. The act comes from the code ("art. 286 KK") or from the act
     // maps ("art. 23 ustawy o obszarach morskich" -> its Dz.U.).
     const citedLaw =
-      this.coreLawIndex && legalTurn
+      coreLawIndex && legalTurn
         ? citedArticlesPrompt(
-            this.coreLawIndex,
+            coreLawIndex,
             citedArticles(
               pathFacts.query,
               resolveActModulesWithChecks(this.registry, pathFacts.query).modules.flatMap((module) => (module.basis ? [module.basis] : [])),
@@ -3279,13 +3293,14 @@ export class SafeSessionExecutor implements SessionExecutor {
     });
     // Already in the model's context: the router skill (AUTO gives it in full)
     // and the core legal resources.
+    const qualifierResource = criminalQualifier(this.registry);
     const contextResources = new Set<string>([
       ...(request.modelSelectsSkills ? [`${ROUTER_SKILL}/SKILL.md`] : []),
       "JUR:weryfikacja-przepisow-kanon",
       `${ROUTER_SKILL}/references/KROK0A-anonimizer.md`,
       `${ROUTER_SKILL}/references/KROK1-detekcja.md`,
       // Route-based path: the engine puts the qualifier in the prompt itself.
-      ...(pathFacts.criminal && !request.modelSelectsSkills && criminalQualifierActive() ? [CRIMINAL_QUALIFIER_RESOURCE] : [])
+      ...(pathFacts.criminal && !request.modelSelectsSkills && qualifierResource ? [qualifierResource] : [])
     ]);
     corpusTools.setInContext(contextResources);
     const pathSections: string[] = [];
@@ -4226,14 +4241,14 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
     // AUTO: a criminal question gets the qualifier up front (Karne: +kwalifikator).
     if (mandatoryModel && legalTurn && pathFacts.criminal && request.modelSelectsSkills) {
-      const qualifier = criminalQualifierActive() ? this.readCorpus(CRIMINAL_QUALIFIER_RESOURCE) : null;
-      if (qualifier) {
-        contextResources.add(CRIMINAL_QUALIFIER_RESOURCE);
-        audit.record("resource_read", CRIMINAL_QUALIFIER_RESOURCE, "OK", { detail: "runtime-preload;mandatory-path;criminal-question" });
-        pathSections.push(`# MANDATORY PATH RESOURCE: ${CRIMINAL_QUALIFIER_RESOURCE}\n\n${qualifier}`);
+      const qualifier = qualifierResource ? this.readCorpus(qualifierResource) : null;
+      if (qualifierResource && qualifier) {
+        contextResources.add(qualifierResource);
+        audit.record("resource_read", qualifierResource, "OK", { detail: "runtime-preload;mandatory-path;criminal-question" });
+        pathSections.push(`# MANDATORY PATH RESOURCE: ${qualifierResource}\n\n${qualifier}`);
         // The qualifier is an index of parts: the part the question names comes with it, not in a
         // second round (live 2026-12-19: a Glob and a Read for part-04 on a drink-driving question).
-        const [qualifierSkill, ...qualifierPath] = CRIMINAL_QUALIFIER_RESOURCE.split("/");
+        const [qualifierSkill, ...qualifierPath] = qualifierResource.split("/");
         const part = partFor(this.registry, qualifierSkill!, qualifierPath.join("/"), pathFacts.query);
         const partResource = part ? `${qualifierSkill}/${part.resource}` : null;
         const partText = partResource ? this.readCorpus(partResource) : null;
@@ -4421,8 +4436,12 @@ export class SafeSessionExecutor implements SessionExecutor {
       // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
       // naming no domain keeps the thread's (below), not the domain of its own few words.
       const followUp = !plainQuestion.length && !headingDomains.length && !request.auxiliaryText && laterTurn(request.query);
-      const meaning = plainQuestion[0]?.strong || followUp ? null : await semanticRouting(questionText);
-      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), questionText, 2, meaning.domains) : plainQuestion;
+      // Asked also where a strong phrase settles it: the phrases and the vote agreeing are right in 97%, disagreeing in
+      // 58% (2026-12-24, 547 strong questions of routing-dr-50): then the arbiter below decides.
+      // In a language of the chosen country's acts (Rwanda: English, French, Kinyarwanda) the acts themselves vote.
+      const ownLanguage = followUp ? null : statuteRouting(nationalLawStore(), questionText);
+      const meaning = followUp ? null : ownLanguage ?? (await semanticRouting(questionText));
+      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), questionText, 2, meaning.domains, Boolean(ownLanguage)) : plainQuestion;
       if (meaning) audit.record("gate", "SEMANTIC_ROUTING", "OK", { detail: Object.entries(meaning.domains).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code, value]) => `${code}:${value.toFixed(2)}`).join(";") });
       // With the documents naming the matter, a domain the question names only through an act map's
       // word ("rozprawa", "dowody" -> KPA, "protokół" -> KW) is no second matter (live test
@@ -4441,9 +4460,13 @@ export class SafeSessionExecutor implements SessionExecutor {
       // the same model (Settings) chooses, the up to three candidates first, reading the descriptions, act
       // maps and boundary rules, and may name another domain (domain-fallback.ts: 66.8% -> 91.1% on the
       // borderline questions, measured blind).
-      const candidates = meaning && !headingDomains.length && !domains[0]?.strong
+      const strongFirst = domains[0]?.strong ? domains[0] : null;
+      const voted = meaning ? Object.entries(meaning.domains).sort((a, b) => b[1] - a[1])[0]?.[0] : undefined;
+      const contradicted = Boolean(strongFirst && voted && plainQuestion[0]?.skill === strongFirst.skill && voted !== strongFirst.skill.slice(0, 5) && !strongFirst.matched.includes("przepis powołany w pytaniu"));
+      const candidates = meaning && !headingDomains.length && (!strongFirst || contradicted)
         ? borderlineCandidates(meaning.domains, domains.map((domain) => domain.skill))
         : null;
+      let arbitrated = false;
       const arbiterTarget = candidates ? domainFallbackTarget(domainFallbackChoice(), { provider: request.provider, model: request.model }) : null;
       if (candidates && arbiterTarget) {
         const arbiter = await arbitrateDomains(this.providers, this.registry, arbiterTarget, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), candidates);
@@ -4451,17 +4474,27 @@ export class SafeSessionExecutor implements SessionExecutor {
           detail: `${arbiterTarget.model}:${candidates.join(",")}->${arbiter.domains.map((skill) => skill.slice(0, 5)).join(",") || "brak"}${arbiter.error ? `;${arbiter.error}` : ""}`
         });
         if (arbiter.domains.length) {
+          arbitrated = true;
           domains = arbiter.domains.map((skill) => {
             const known = domains.find((domain) => domain.skill === skill);
             return {
               skill,
               matched: [...(known?.matched ?? []), `rozstrzygnięcie granicy dziedzin (${arbiterTarget.model})`],
               modules: known?.modules.length ? known.modules : suggestDomainModules(this.registry, skill, caseText),
-              strong: false
+              // The strong phrase the arbiter confirmed stays settled.
+              strong: Boolean(strongFirst && strongFirst.skill === skill && arbiter.domains[0] === skill)
             };
           });
           step("PREPARE", `granica dziedzin: ${arbiter.domains.map((skill) => skill.slice(0, 5)).join(", ")}`);
         }
+      }
+      // Without the arbiter (off by default) the contradicted phrase settles nothing: both domains go to the answering
+      // model, which confirms one and reads its modules itself.
+      if (contradicted && domains[0]?.strong && !arbitrated) {
+        const other = [...this.registry.skills.keys()].find((name) => isDomainSkill(name) && name.startsWith(`${voted}-`));
+        const own = domains.find((domain) => domain.skill === other);
+        const second = other ? [{ skill: other, matched: ["podobne sprawy", ...(own?.matched ?? [])], modules: own?.modules.length ? own.modules : suggestDomainModules(this.registry, other, caseText), strong: false }] : [];
+        domains = [{ ...domains[0], strong: false }, ...second, ...domains.slice(1).filter((domain) => domain.skill !== other)];
       }
       // No phrase and no act map named a domain: the optional fallback model (Settings)
       // names it from the domains' descriptions, on the pseudonymized question only.
@@ -4942,7 +4975,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // the provider; what this turn adds (mode, recognitions, act modules, evidence,
     // cited law, retrieval) goes after it.
     // Sections present only when this turn delivers such a document stay out of the cached head.
-    const turnScoped = new Set([CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
+    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
     const stablePath = (section: string): boolean => {
       const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
       // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.
@@ -4958,18 +4991,27 @@ export class SafeSessionExecutor implements SessionExecutor {
     const toolDescriptions = [
       ...(nativeCorpus ? [] : [corpusTools.systemPromptAppendix()]),
       ...(coreLawTools ? [coreLawTools.systemPromptAppendix()] : []),
+      ...(countryTools && !request.conversationalOnly ? [countryTools.systemPromptAppendix()] : []),
       ...(caseFileTools ? [caseFileTools.systemPromptAppendix()] : []),
       reportTools.systemPromptAppendix(),
       ...(courtTools ? [courtTools.systemPromptAppendix()] : []),
       ...(widgetTools ? [widgetTools.systemPromptAppendix()] : []),
       ...(federationTools ? [localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
-      ...(verificationTools ? [verificationTools.systemPromptAppendix()] : [])
+      ...(verificationTools && polishSystem ? [verificationTools.systemPromptAppendix()] : [])
     ];
     const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath), ...toolDescriptions].join("\n\n");
     const toolPrompt = [
       toolPromptStable,
       ...pathSections.filter((section) => stablePath(section) && !sharedPath(section))
     ].join("\n\n");
+    const localModel = request.model.startsWith("local/");
+    const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
+      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000 } : { articles: 6, chars: 14_000, article: 5_000 })
+      : null;
+    // A small local model gets the provisions only: it reads no judgment by itself and would cite one unread.
+    const countryJudgments = countryTools && legalTurn && !request.conversationalOnly && !localModel
+      ? await countryTools.judgmentsPrompt(pathFacts.query, attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n"))
+      : null;
     const toolPromptTurn = [
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
       // Per turn (a new marker each time), so the stable prompt stays cached.
@@ -4981,13 +5023,15 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(citedLaw ? [citedLaw] : []),
       // Statute analysis pinned by the user, no article number in the question ("zasiedzenie"):
       // the articles the core law search ranks first, as local models get them.
-      ...(!citedLaw && !coreLawRag && this.coreLawIndex && legalTurn && mechanicalTurn(request) &&
+      ...(!citedLaw && !coreLawRag && coreLawIndex && legalTurn && mechanicalTurn(request) &&
       parseSkillSelectionEnvelope(request.query).manualSkills.includes("analizator-przepisow-v2")
-        ? [coreLawRetrievalPrompt(this.coreLawIndex, protectedQuery)].filter((block): block is string => Boolean(block))
+        ? [coreLawRetrievalPrompt(coreLawIndex, protectedQuery)].filter((block): block is string => Boolean(block))
         : []),
       ...(request.caseCourt && !request.conversationalOnly ? [caseCourtPrompt(request.caseCourt)] : []),
       ...(attachments.length > 0 ? [documentCitationSystemPrompt(attachments)] : []),
-      ...(coreLawRag ? [coreLawRag] : [])
+      ...(coreLawRag ? [coreLawRag] : []),
+      ...(countryJudgments ? [countryJudgments] : []),
+      ...(countryProvisions ? [countryProvisions] : [])
     ].join("\n\n");
 
     // Kind and gender of every placeholder the model will see: it inflects
@@ -5082,9 +5126,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(fixedAnswer ? { fixedAnswer } : {}),
       instructionCompaction: { inactive: [...inactiveComponents], stages: [...stages], optIn: [...optInComponents] },
       domainSettled,
-      ...(this.coreLawIndex
+      ...(coreLawIndex
         ? {
-            coreLaw: this.coreLawIndex.distinctSummaries().map((act) => ({
+            coreLaw: coreLawIndex.distinctSummaries().map((act) => ({
               eli: act.eli,
               title: act.title,
               labels: act.labels,
@@ -5150,7 +5194,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               onWebUse: recordAccountWebUse,
               // The application put the qualifier in the prompt itself (criminal question, act map):
               // delivered, no correcting round (live 2026-12-19: +1.16M tokens, +101 s per drink-driving question).
-              missingQualifier: () => (contextResources.has(CRIMINAL_QUALIFIER_RESOURCE) ? null : corpusTools.missingCriminalQualifier())
+              missingQualifier: () => (contextResources.has(qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE) ? null : corpusTools.missingCriminalQualifier())
             }
           }
         : {}),
@@ -5348,6 +5392,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         const verificationCalls = calls.filter(
           (call) =>
             !(coreLawTools?.handles(call.name) ?? false) &&
+            !(countryTools?.handles(call.name) ?? false) &&
             !corpusTools.handles(call.name) &&
             !reportTools.handles(call.name) &&
             !(courtTools?.handles(call.name) ?? false) &&
@@ -5364,6 +5409,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         const none = Promise.resolve([] as NormalizedToolResult[]);
         const corpusRun = corpusCalls.length > 0 ? corpusTools.runTools(corpusCalls) : none;
         const coreLawRun = coreLawTools && coreLawCalls.length > 0 ? coreLawTools.runTools(coreLawCalls) : none;
+        const countryCalls = calls.filter((call) => countryTools?.handles(call.name) ?? false);
+        const countryRun = countryTools && countryCalls.length > 0 ? countryTools.runTools(countryCalls) : none;
         const reportRun = reportCalls.length > 0 ? reportTools.runTools(reportCalls) : none;
         const courtRun = courtTools && courtCalls.length > 0 ? courtTools.runTools(courtCalls) : none;
         const caseFileRun = caseFileTools && caseFileCalls.length > 0 ? caseFileTools.runTools(caseFileCalls) : none;
@@ -5372,8 +5419,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         const widgetRun = widgetTools && widgetCalls.length > 0 ? widgetTools.runTools(widgetCalls) : none;
         const federationRun = federationTools && federationCalls.length > 0 ? federationTools.runTools(federationCalls, federationEvents) : none;
         const verificationRun = verificationCalls.length > 0 && verificationTools ? verificationTools.runTools(verificationCalls) : none;
-        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, checkResults, widgetResults, federationResults, verificationResults] =
-          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, checkRun, widgetRun, federationRun, verificationRun]);
+        const [corpusResults, coreLawResults, reportResults, courtResults, caseFileResults, reviewResults, checkResults, widgetResults, federationResults, verificationResults, countryResults] =
+          await Promise.all([corpusRun, coreLawRun, reportRun, courtRun, caseFileRun, reviewRun, checkRun, widgetRun, federationRun, verificationRun, countryRun]);
+        for (const result of countryResults) {
+          caseSourceTexts.push(result.content);
+          if (!failedSourceResult(result.content)) officialCaseLawTexts.push(result.content);
+        }
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
         for (const event of courtTools?.auditEvents().slice(-courtCalls.length) ?? []) {
           // The address went to the GUGiK geocoder (a public register), the party's name never.
@@ -5470,7 +5521,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...courtResults,
             ...widgetResults,
             ...federationResults,
-            ...verificationResults
+            ...verificationResults,
+            ...countryResults
           ].map((result) => [
             result.tool_use_id,
             result
@@ -5661,6 +5713,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       for (const key of amountKeysIn(readCaseTexts.join("\n"))) ledger.addFactAmount(key);
     }
 
+    for (const event of countryTools?.auditEvents() ?? []) {
+      audit.record(event.tool === "read_country_law" ? "resource_read" : "tool_decision", `country-law:${event.target.slice(0, 160)}`, event.ok ? "OK" : "DEGRADED", { tool: event.tool });
+    }
     for (const event of coreLawTools?.auditEvents() ?? []) {
       audit.record(
         event.tool === "read_core_law_article"
@@ -6221,7 +6276,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // A deadline the pleading adopts from a provision: its wording on the event date first (a live case
     // plan, point 9: art. 88a Pr. adw., 7 or 14 days). Event dates from the question and the decisions.
     const deadlineFindings = async (answer: string) => {
-      if (offline || !this.verificationToolFactory) return null;
+      if (!polishSystem || offline || !this.verificationToolFactory) return null;
       const provisions = deadlineProvisions(answer);
       if (!provisions.length) return null;
       const eventText = [
@@ -6456,7 +6511,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       };
       const statutesRead = [
         ...ledger.all().filter((record) => (record.kind === "statute" || record.kind === "journal") && record.evidence).map((record) => ({ claim: record.claim, evidence: record.evidence! })),
-        ...(this.legalFederationTools?.nationalReadings?.() ?? [])
+        ...(this.legalFederationTools?.nationalReadings?.() ?? []),
+        ...(countryTools?.readings() ?? [])
       ];
       // The case law read in this turn is a source of quotes too (a ruling's text in context).
       const caseLawRead = [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts];
@@ -7586,7 +7642,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // KROK 4: provisions verified in their current wording, checked again on the
     // event date from the question (separate ledger: answer markers stay as they are).
     const dates =
-      mandatoryModel && legalTurn && this.verificationToolFactory && !requestedHistoricalAsOf && !offline
+      mandatoryModel && legalTurn && this.verificationToolFactory && !requestedHistoricalAsOf && !offline && polishSystem
         ? eventDates(pathFacts.query, todayWarsaw())
         : [];
     const eventDateCheck = dates.length
@@ -7649,7 +7705,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const closingText = offline && freeText && legalAnswer(withSteps) ? `${withSteps.trimEnd()}\n\n_${OFFLINE_ANSWER_NOTE}_` : withSteps;
     const disclaimerTexts =
       // The model's own closing disclaimer says the answer is legal content: the canonical text replaces it.
-      (legalAnswer(closingText) || Boolean(modelDisclaimer.disclaimer)) && freeText ? parseDisclaimer(this.readCorpus("shared/DISCLAIMER.md") ?? "") : null;
+      (legalAnswer(closingText) || Boolean(modelDisclaimer.disclaimer)) && freeText ? (polishSystem ? parseDisclaimer(this.readCorpus("shared/DISCLAIMER.md") ?? "") : countryDisclaimer(countryLaw?.source.name ?? activeCountry(), countryLaw?.source.portal)) : null;
     const disclaimed = disclaimerTexts
       ? (({ text, appended }) => ({ text: withOneClosingDisclaimer(text), appended }))(
           withDisclaimer(closingText, disclaimerTexts, { mode, pleading: pathFacts.documentGeneration })
@@ -7719,7 +7775,15 @@ export class SafeSessionExecutor implements SessionExecutor {
         ]
       : [];
     // The user reads what to watch for; the gate names and step ids stay in the audit.
+    const unknownActs = freeText && countryTools ? countryTools.unknownActs(processedDocumentCitations.text) : [];
+    if (unknownActs.length) audit.record("gate", "COUNTRY_ACT_NOT_LISTED", "DEGRADED", { acts: unknownActs });
+    // Provisions cited with nothing read from the country's source in this turn: from the model's memory.
+    const countryUnread = freeText && legalTurn && countryTools !== undefined && countryTools.readings().length === 0 &&
+      (namedActs(processedDocumentCitations.text).length > 0 || /(?<!\p{L})(?:art\.?|article|artykuł\p{L}*)\s*\d/iu.test(processedDocumentCitations.text));
+    if (countryUnread) audit.record("gate", "COUNTRY_SOURCE_NOT_READ", "DEGRADED");
     const userWarnings = [
+      ...(countryUnread ? [`w tej odpowiedzi nie odczytano żadnego przepisu z ${countryLaw!.source.portal}: powołane przepisy są NIEZWERYFIKOWANE`] : []),
+      ...(unknownActs.length ? [`aktów o numerach ${unknownActs.join(", ")} nie ma w urzędowym wykazie (${countryLaw!.source.portal}): numer jest błędny albo zmyślony, nie powołuj się na nie`] : []),
       ...(pleadingSteps && !verified(pleadingSteps)
         ? [`pismo jest SZKICEM — NIEZWERYFIKOWANYM (niepotwierdzone kroki: ${pleadingSteps.filter((item) => item.status !== "DONE").map((item) => item.label).join("; ")}; lista pod pismem)`]
         : []),

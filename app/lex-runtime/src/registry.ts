@@ -179,6 +179,16 @@ export class LexSkillRegistry {
     return isDirectory(candidate) ? candidate : null;
   }
 
+  /**
+   * A domain skill of another country ("dr-03-…" while Rwanda is chosen) → the chosen country's skill of the
+   * same number ("rw-03-…"): the packages share the numbering of the domains. Null when there is none.
+   */
+  counterpartSkill(name: string): string | null {
+    const number = /^[a-z]{2}-(\d{2})-/u.exec(name)?.[1];
+    if (!number || this.skills.has(name) || !this.allSkills.has(name)) return null;
+    return [...this.skills.keys()].find((item) => new RegExp(`^[a-z]{2}-${number}-`, "u").test(item)) ?? null;
+  }
+
   resolveResource(skillName: string, semanticPath: string): string | null {
     const normalized = semanticPath.replaceAll("\\", "/").trim();
     if (!normalized) return null;
@@ -258,6 +268,14 @@ export class LexSkillRegistry {
       for (const resource of resources) {
         const semantic = String(resource).split("#", 1).at(0)?.trim() ?? "";
         if (!semantic) continue;
+        // The chosen country has no package: its national law keys resolve to nothing on purpose (jurisdiction.ts).
+        if (!activeJurisdictionPack() && /^JUR:[a-z0-9-]+$/u.test(semantic)) continue;
+        // A module of another country's domain skill (the router names two Polish ones) is not part of the
+        // chosen legal system: absent there on purpose, so it must not stop the application's start.
+        const owner = semantic.replaceAll("\\", "/").split("/", 1)[0] ?? "";
+        if (this.allSkills.has(owner) && !this.skills.has(owner)) {
+          if (isFile(corpusFile(this.root, semantic))) continue;
+        }
         try {
           if (!this.resolveResource(skill.name, semantic)) {
             issues.push({
