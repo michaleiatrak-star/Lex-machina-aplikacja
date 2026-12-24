@@ -58,9 +58,23 @@ function romanValue(value: string): number {
   }, 0);
 }
 
+/** Letters to change, add or drop between two short words. */
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length]!;
+}
+
 /** "Artykuł8", "Artyku ł 10", "Artykuł pierwszy", "Artykuł IV" of a scan as the heading the articles are split by. */
 export function treatyHeading(line: string): string {
   const match = /^\s*A\s?r\s?t\s?y\s?k\s?u\s?[łl]\s*(\d{1,3}[a-z]?|pierwszy|[IVXLC]{1,7})\s*\.?\s*$/u.exec(line);
+  // The word misread in a line of its own ("Ariykuł 37", "A rtyku } 41" in the scan of CMR).
+  const misread = match ? null : /^\s*(A[^\d]{4,9}?)\s*(\d{1,3}[a-z]?)\s*\.?\s*$/u.exec(line);
+  if (misread && !/^Article/u.test(misread[1]!) && distance(misread[1]!.replace(/\s/gu, ""), "Artykuł") <= 2) return `Artykuł ${misread[2]}`;
   // "Art 2" and "Art, 3." alone in a line (Dz.U. of the 1930s).
   if (!match) return line.replace(/^\s*Art\s*[.,]?\s*(\d{1,3}[a-z]?)\s*[.,]?\s*$/u, "Art. $1.");
   const id = match[1]!;

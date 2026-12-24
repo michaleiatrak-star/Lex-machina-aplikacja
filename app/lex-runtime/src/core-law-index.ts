@@ -92,6 +92,8 @@ export type CoreActRecord = {
   ocrPages?: number[];
   // Scan read column by column; an OCR copy without it may have two columns read as one.
   ocrColumns?: true;
+  // A treaty without articles in ELI, looked for in the MSZ treaty base.
+  mszChecked?: true;
   pages?: number;
   fetchedAt: string;
   sourceUrl: string;
@@ -187,8 +189,9 @@ export type CoreLawUseCheck = {
 };
 
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns">): boolean {
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked">>): boolean {
   if (record.textSource === "ocr") return !record.ocrColumns;
+  if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return !record.mszChecked;
   return (
     (record.extraction ?? 0) < EXTRACTION_VERSION &&
     (record.textSource === "html" || record.textSource === "pdf") &&
@@ -1042,6 +1045,11 @@ class CoreLawPermanentError extends Error {
   }
 }
 
+/** ELI has a page or two about the treaty (its number's contents, the announcement), not its articles. */
+function treatyWithoutText(act: Pick<CoreActRecord, "title" | "type" | "articleOrder" | "textSource"> & { pages?: number }): boolean {
+  return (act.textSource === "pdf" || act.textSource === "ocr") && act.articleOrder.length === 0 && (act.pages ?? 99) <= 3 && isTreaty(act);
+}
+
 /** A treaty printed in parallel languages: its articles without the foreign columns; the whole text stays in "text". */
 function keepPolishArticles(record: CoreActRecord): void {
   if (record.textSource !== "pdf" || record.articleNotes || !record.text || !isTreaty(record)) return;
@@ -1081,10 +1089,10 @@ function fileNameFor(eli: string): string {
 }
 
 /** The text of a scanned page: columns one after another, treaty headings as the articles are split by. */
-function scanText(result: { text: string; lines?: Array<{ text: string; box?: [number, number, number, number]; stamp?: boolean }> }): string {
+function scanText(result: { page?: number; text: string; lines?: Array<{ text: string; box?: [number, number, number, number]; stamp?: boolean }> }): string {
   const lines = (result.lines ?? []).filter((line) => !line.stamp);
   const ordered = lines.length ? linesByColumn(lines) : result.text.split("\n");
-  return ordered.map(treatyHeading).filter((line) => !/^\s*[–—-]\s*\d{1,3}\s*[–—-]\s*$/u.test(line)).join("\n");
+  return ordered.map(treatyHeading).filter((line) => line.trim() !== String(result.page) && !/^\s*[–—-]\s*\d{1,3}\s*[–—-]\s*$/u.test(line)).join("\n");
 }
 
 /** Is this copy's text from the MSZ treaty base, not from ELI? */
@@ -2447,10 +2455,10 @@ export class CoreLawIndex {
       pages = pdf.pages;
       textSource = ocrPages.length ? "ocr" : "pdf";
     }
-    const missing = () =>
-      (textSource === "ocr" && splitArticles(body).order.length === 0) ||
-      treatyIssuePageOnly({ title: text(meta.title) ?? eli, type: text(meta.type), textSource, articleOrder: splitArticles(body).order, text: body, ...(pages ? { pages } : {}) });
-    if (isTreaty({ title: text(meta.title) ?? eli, type: text(meta.type) }) && missing()) {
+    let mszChecked = false;
+    const named = { title: text(meta.title) ?? eli, type: text(meta.type) };
+    if (isTreaty(named) && (textSource === "ocr" || textSource === "pdf") && splitArticles(body).order.length === 0 && (textSource === "ocr" || (pages ?? 99) <= 3)) {
+      mszChecked = true;
       const scan = await this.mszTreaty(eli, text(meta.title) ?? eli);
       if (scan) {
         const own = polishPart(scan.pageTexts.filter(Boolean).join("\n"));
@@ -2538,6 +2546,7 @@ export class CoreLawIndex {
       textSource,
       extraction: EXTRACTION_VERSION,
       ...(ocrPages.length ? { ocrPages, ocrColumns: true as const } : {}),
+      ...(mszChecked ? { mszChecked: true as const } : {}),
       ...(pages ? { pages } : {}),
       fetchedAt: new Date(this.now()).toISOString(),
       sourceUrl,

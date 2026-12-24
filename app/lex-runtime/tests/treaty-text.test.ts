@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CoreLawIndex } from "../src/core-law-index.js";
+import { CoreLawIndex, needsAnchorUpgrade } from "../src/core-law-index.js";
 import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
 import { isTreaty, linesByColumn, polishPart, treatyHeading } from "../src/eli/treaty-text.js";
 
@@ -52,6 +52,7 @@ describe("Polish text of a treaty", () => {
 
   it("headings of a scan: joined, spaced, in Roman numerals and in words", () => {
     expect(["Artykuł8", "Artyku ł 10", "Artykuł IV", "Artykuł pierwszy", "Artykuł XVIII."].map(treatyHeading)).toEqual(["Artykuł 8", "Artykuł 10", "Artykuł 4 (IV)", "Artykuł 1 (pierwszy)", "Artykuł 18 (XVIII)"]);
+    expect(["Ariykuł 37", "A rtyku } 41", "Article 4", "Aneks 5"].map(treatyHeading)).toEqual(["Artykuł 37", "Artykuł 41", "Article 4", "Aneks 5"]);
     expect(["Art 2", "Art, 3.", "Art. 12."].map(treatyHeading)).toEqual(["Art. 2.", "Art. 3.", "Art. 12."]);
     expect(treatyHeading("Artykuł 8 ust. 2 stosuje się")).toBe("Artykuł 8 ust. 2 stosuje się");
   });
@@ -121,6 +122,13 @@ describe("a treaty ELI does not publish", () => {
     expect((record as { text: string }).text).not.toContain("carrier");
     expect(read).toEqual([1, 2, 3, 4]);
     expect(urls.filter((url) => url.includes("msz.gov.pl"))).toHaveLength(2);
+  });
+
+  it("a held copy with the announcement page only is asked for once in the MSZ base", () => {
+    const held = { title: "Protokół zmieniający Konwencję", type: "Protokół", textSource: "pdf" as const, articleOrder: [], pages: 1 };
+    expect(needsAnchorUpgrade(held)).toBe(true);
+    expect(needsAnchorUpgrade({ ...held, mszChecked: true })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, title: "Rozporządzenie", type: "Rozporządzenie" })).toBe(false);
   });
 
   it("says as before that ELI has no text when the base has none or refuses", async () => {
