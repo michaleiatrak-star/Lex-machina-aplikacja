@@ -11,6 +11,14 @@ import type { SyncFetch } from "../case-law-sync.js";
 export type WindowPageRequest = { id: number; host: string; url: string; capture?: number };
 export type WindowPage = { status: number; contentType: string; body: Uint8Array };
 
+/**
+ * Auxiliary sources read by the window when they answer the server with their check: cookies alone do
+ * not pass it. Kept in step with WINDOW_PAGE_SOURCES (lex-web useLawSourceWindowPages.ts).
+ */
+export const WINDOW_READ_HOSTS: ReadonlySet<string> = new Set(["decisia.lexum.com", "www.ajol.info"]);
+/** How long one question waits for the window; after that the user gets the source's card. */
+export const WINDOW_READ_WAIT_MS = 90_000;
+
 const WAIT_MS = 150_000;
 // The desktop window counts as present for this long after its last poll.
 const PRESENT_MS = 15_000;
