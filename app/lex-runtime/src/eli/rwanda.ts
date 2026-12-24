@@ -17,11 +17,11 @@ export type RwandaLanguage = "rw" | "en" | "fr";
 type Word = { text: string; x: number; right: number; y: number };
 
 const HEADINGS: Record<RwandaLanguage, RegExp> = {
-  en: /^\s*Articles?[\s_]*(One|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu,
-  rw: /^\s*Ingingo\s+ya\s+(mbere|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu,
-  fr: /^\s*Article\s+(premier|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu
+  en: /^\s*Articles?[\s_]*([Oo]ne|ONE|premier|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu,
+  rw: /^\s*Ingingo\s+ya\s+([Mm]bere|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu,
+  fr: /^\s*Article\s+([Pp]remier|\d+(?:\s?(?:bis|ter|quater))?)\s*[:.]/gmu
 };
-const FIRST = new Set(["One", "mbere", "premier"]);
+const FIRST = new Set(["one", "mbere", "premier"]);
 
 /** The two gutters of a three-column page: near 1/3 and 2/3 of the text's width, where the fewest lines cross. */
 function gutters(words: Word[]): [number, number] {
@@ -40,7 +40,7 @@ function gutters(words: Word[]): [number, number] {
   return [at(1 / 3), at(2 / 3)];
 }
 
-function lines(words: Word[]): string[] {
+export function rwandaLines(words: Word[]): string[] {
   const rows: Array<{ y: number; words: Word[] }> = [];
   for (const word of [...words].sort((a, b) => b.y - a.y)) {
     const row = rows.at(-1);
@@ -54,6 +54,16 @@ function lines(words: Word[]): string[] {
 }
 
 /** The text of one language column, pages in order (the gazette's running head and page numbers left out). */
+/** A page in the gazette's three columns (Kinyarwanda, English, French). */
+export function rwandaColumned(page: Word[]): boolean {
+  if (page.length < 18) return false;
+  const [first, second] = gutters(page);
+  const crossing = page.filter((word) => (word.x < first && first < word.right) || (word.x < second && second < word.right)).length;
+  const middle = (word: Word) => (word.x + word.right) / 2;
+  const left = page.filter((word) => middle(word) < first).length, right = page.filter((word) => middle(word) >= second).length;
+  return crossing <= page.length * 0.12 && Math.min(left, right, page.length - left - right) >= page.length * 0.15;
+}
+
 export function rwandaColumn(pages: Word[][], language: RwandaLanguage): string {
   const out: string[] = [];
   for (const page of pages) {
@@ -65,21 +75,37 @@ export function rwandaColumn(pages: Word[][], language: RwandaLanguage): string 
     if (words.length < 3) continue;
     const [first, second] = gutters(words);
     const middle = (word: Word) => (word.x + word.right) / 2;
-    out.push(...lines(words.filter((word) => (language === "rw" ? middle(word) < first : language === "en" ? middle(word) >= first && middle(word) < second : middle(word) >= second))));
+    out.push(...rwandaLines(words.filter((word) => (language === "rw" ? middle(word) < first : language === "en" ? middle(word) >= first && middle(word) < second : middle(word) >= second))));
   }
   return out.join("\n");
 }
 
 /** Articles of a column; the table of contents (the first run of headings) is skipped. */
 export function rwandaArticles(text: string, language: RwandaLanguage): NationalArticle[] {
-  const headings = (pattern: RegExp) => [...text.matchAll(pattern)].map((match) => ({ unit: FIRST.has(match[1]!) ? "1" : match[1]!.replace(/\s/gu, ""), at: match.index }));
+  const headings = (pattern: RegExp) => [...text.matchAll(pattern)].map((match) => ({ unit: FIRST.has(match[1]!.toLowerCase()) ? "1" : match[1]!.replace(/\s/gu, ""), at: match.index }));
   const printed = headings(HEADINGS[language]);
-  const firsts = printed.filter((head) => head.unit === "1");
-  const from = (firsts[1] ?? firsts[0])?.at ?? 0;
-  const known = new Set(printed.filter((head) => head.at >= from).map((head) => head.unit));
-  // A heading the gazette printed without the colon ("Article 192 Public petition"): only for a number missing otherwise.
-  const bare = headings(new RegExp(HEADINGS[language].source.replace("\\s*[:.]", "\\s+(?=\\p{Lu})"), "gmu")).filter((head) => !known.has(head.unit));
-  const heads = [...printed, ...bare].filter((head) => head.at >= from).sort((a, b) => a.at - b.at);
+  const bare = headings(new RegExp(HEADINGS[language].source.replace("\\s*[:.]", "\\s+(?=\\p{Lu})"), "gmu"));
+  // Where the act begins: after the table of contents, whose headings have no text under them, and before an annex.
+  // Tried from every first article and from every heading that comes back; the start that gives the most articles their
+  // text is the act's. The second "Article One" alone was not enough: 36 acts lost all of their wording where the
+  // gazette printed "Article one" in the act itself (Law n° 69/2019, 2026-12-24).
+  const back = printed.filter((head, index) => printed.slice(0, index).some((other) => other.unit === head.unit)).slice(0, 3);
+  const starts = [...new Set([...printed.filter((head) => head.unit === "1"), ...back].map((head) => head.at))].sort((a, b) => a - b);
+  if (!starts.length) starts.push(0);
+  let best: { articles: NationalArticle[]; written: number } = { articles: [], written: -1 };
+  for (const from of starts.slice(0, 8)) {
+    const known = new Set(printed.filter((head) => head.at >= from).map((head) => head.unit));
+    // A heading the gazette printed without the colon ("Article 192 Public petition"): only for a number missing otherwise.
+    const heads = [...printed, ...bare.filter((head) => !known.has(head.unit))].filter((head) => head.at >= from).sort((a, b) => a.at - b.at);
+    const articles = articlesFrom(text, heads);
+    // Each article counts up to a point: the last heading of the contents carries the preamble.
+    const written = articles.reduce((sum, article) => sum + Math.min(300, article.text.length - article.heading.length), 0);
+    if (written > best.written) best = { articles, written };
+  }
+  return best.articles;
+}
+
+function articlesFrom(text: string, heads: Array<{ unit: string; at: number }>): NationalArticle[] {
   const articles = new Map<string, NationalArticle>();
   for (let index = 0; index < heads.length; index += 1) {
     const { unit, at } = heads[index]!;
@@ -89,6 +115,16 @@ export function rwandaArticles(text: string, language: RwandaLanguage): National
     articles.set(unit, { unit, heading: body.split("\n", 1)[0]!, text: body, amendments: [] });
   }
   return [...articles.values()];
+}
+
+export async function rwandaPageCount(data: Uint8Array): Promise<number> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = pdfjs.getDocument({ data: new Uint8Array(data), verbosity: 0 });
+  try {
+    return (await task.promise).numPages;
+  } finally {
+    await task.destroy();
+  }
 }
 
 export async function rwandaPages(data: Uint8Array): Promise<Word[][]> {
@@ -158,7 +194,7 @@ export async function readRwanda(url: URL, request: NationalLawRequest, fetchImp
   const status = `Official Gazette (amategeko.gov.rw), ${SECTIONS[record?.document?.section ?? ""] ?? "dokument"}; kolumna ${{ en: "angielska", rw: "kinyarwanda", fr: "francuska" }[language]}; przy rozbieżności wersji rozstrzyga język, w którym akt uchwalono (przepis językowy aktu)`;
   if (record?.document?.section?.startsWith("2")) {
     const { judgmentParagraphs } = await import("./readers.js");
-    return { ...base, status: "orzeczenie (amategeko.gov.rw)", articles: judgmentParagraphs(pages.map((page) => lines(page).join("\n")).join("\n").replace(/^\[(\d+)\]/gmu, "$1.")) };
+    return { ...base, status: "orzeczenie (amategeko.gov.rw)", articles: judgmentParagraphs(pages.map((page) => rwandaLines(page).join("\n")).join("\n").replace(/^\[(\d+)\]/gmu, "$1.")) };
   }
   const articles = rwandaArticles(rwandaColumn(pages, language), language);
   return { ...base, status, articles };

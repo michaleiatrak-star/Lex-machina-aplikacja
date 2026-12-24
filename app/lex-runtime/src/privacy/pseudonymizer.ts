@@ -8,6 +8,7 @@ import { detectForeignAddresses } from "./foreign-addresses.js";
 import { detectFirmNames, isKindOfFirm, wholeFirmName, type FirmSpan } from "./firm-names.js";
 import { genericWords, personPart } from "./generic-words.js";
 import { joinLines, originalRange, spansAcrossLines } from "./line-joins.js";
+import { detectRwandanData } from "./rwandan-persons.js";
 import { detectIdentifiers } from "./identifiers.js";
 import { findNameApproximately } from "./fuzzy-names.js";
 import type { RegistryFormsProvider } from "./registry-enrichment.js";
@@ -1200,6 +1201,8 @@ export class LocalPolishPseudonymizer {
     autoSpans.push(...detectStreetAddresses(text));
     // Addresses of other countries: a foreign postal code before a locality of the EU base.
     autoSpans.push(...detectForeignAddresses(text));
+    // Rwanda chosen as the jurisdiction: its names and numbers.
+    autoSpans.push(...detectRwandanData(text));
     // Private firms ([FIRMA]): a name before a legal form or after a business prefix,
     // and its later mentions; one organization token per name.
     const firms = detectFirmNames(text);

@@ -12,7 +12,7 @@ import {
   LexSkillRegistry
 } from "./registry.js";
 import {
-  CRIMINAL_DOMAIN_PREFIX,
+  criminalDomainPrefix,
   CRIMINAL_QUALIFIER_INDEX
 } from "./execution-engine.js";
 import { activeJurisdictionPack, corpusRelative, isDomainSkill } from "./jurisdiction.js";
@@ -493,7 +493,7 @@ export class LegalCorpusToolRuntime {
     }
     // The host's own Read returns the file (line-limited); its coverage is not visible here.
     if (skill && parts.length === 2 && parts[1] === "SKILL.md") this.cover(skill, 0, 0, 0, "native");
-    if (skill?.startsWith(CRIMINAL_DOMAIN_PREFIX) && relativePath.endsWith(`/${CRIMINAL_QUALIFIER_INDEX}`)) {
+    if (skill?.startsWith(criminalDomainPrefix()) && relativePath.endsWith(`/${CRIMINAL_QUALIFIER_INDEX}`)) {
       this.qualifierDelivered = true;
     }
     this.events.push({ tool: "Read", target: relativePath, decision: "ALLOW", detail: { native: true } });
@@ -525,7 +525,7 @@ export class LegalCorpusToolRuntime {
    */
   missingCriminalQualifier(): string | null {
     if (this.qualifierDelivered) return null;
-    const criminal = this.readSkills.find((name) => name.startsWith(CRIMINAL_DOMAIN_PREFIX));
+    const criminal = this.readSkills.find((name) => name.startsWith(criminalDomainPrefix()));
     const skill = criminal ? this.registry.get(criminal) : undefined;
     return skill ? `${path.basename(skill.directory)}/${CRIMINAL_QUALIFIER_INDEX}` : null;
   }
@@ -811,7 +811,7 @@ export class LegalCorpusToolRuntime {
           .skill === "string"
           ? call.input.skill.trim()
           : "";
-      const semanticPath =
+      let semanticPath =
         typeof call.input
           .path === "string"
           ? call.input.path
@@ -826,6 +826,17 @@ export class LegalCorpusToolRuntime {
         );
       }
       let skillName = requestedSkill;
+      // A module of another country's domain (a Polish "dr-03-…" while Rwanda is chosen): the chosen country's
+      // domain of the same number answers, by its module of that name or its own list of modules (user 2026-12-24).
+      const named = semanticPath.replaceAll("\\", "/").split("/")[0] ?? "";
+      const foreignSkill = [named, requestedSkill].find((name) => this.registry.counterpartSkill(name));
+      const counterpart = foreignSkill ? this.registry.counterpartSkill(foreignSkill) : null;
+      const counterpartOf = counterpart ? (named === foreignSkill ? semanticPath : `${requestedSkill}/${semanticPath}`) : undefined;
+      if (counterpart) {
+        const inside = named === foreignSkill ? semanticPath.split("/").slice(1).join("/") : semanticPath;
+        skillName = counterpart;
+        semanticPath = inside && this.registry.resolveResource(counterpart, inside) ? inside : "SKILL.md";
+      }
       if (!this.registry.get(skillName)) {
         const skills = looseSkill(this.registry, skillName);
         if (skills.length !== 1) {
@@ -856,7 +867,7 @@ export class LegalCorpusToolRuntime {
         }
         resolvedFrom = semanticPath;
       }
-      if (skillName !== requestedSkill || resolvedFrom) {
+      if (!counterpartOf && (skillName !== requestedSkill || resolvedFrom)) {
         resolvedFrom = `${requestedSkill}/${semanticPath}`;
       }
       if (this.options.resourceAllowed && !this.options.resourceAllowed(`${skillName}/${semanticPath}`)) {
@@ -888,7 +899,7 @@ export class LegalCorpusToolRuntime {
           if (!this.readSkills.includes(targetSkill)) this.readSkills.push(targetSkill);
           this.cover(targetSkill, 0, 0, 0, "preloaded");
         }
-        if (targetSkill?.startsWith(CRIMINAL_DOMAIN_PREFIX) && resolvedPath.endsWith(`/${CRIMINAL_QUALIFIER_INDEX}`)) this.qualifierDelivered = true;
+        if (targetSkill?.startsWith(criminalDomainPrefix()) && resolvedPath.endsWith(`/${CRIMINAL_QUALIFIER_INDEX}`)) this.qualifierDelivered = true;
         this.events.push({ tool: call.name, target: resolvedPath, decision: "ALLOW", detail: { inContext: true, returnedChars: 0 } });
         return JSON.stringify({
           status: "OK",
@@ -1042,7 +1053,7 @@ export class LegalCorpusToolRuntime {
         this.options.modelSelectsSkills &&
         isSkillEntry &&
         targetSkill.startsWith(
-          CRIMINAL_DOMAIN_PREFIX
+          criminalDomainPrefix()
         ) &&
         !this.qualifierDelivered
       ) {
@@ -1089,6 +1100,7 @@ export class LegalCorpusToolRuntime {
           "ALLOW",
         detail: {
           ...(resolvedFrom ? { resolvedFrom } : {}),
+          ...(counterpartOf ? { counterpartOf } : {}),
           offset,
           returnedChars:
             content.length,
@@ -1103,6 +1115,12 @@ export class LegalCorpusToolRuntime {
         status: "OK",
         path:
           canonicalPath,
+        ...(counterpartOf
+          ? {
+              counterpartOf,
+              note: "Wskazany moduł dotyczy prawa innego kraju. To dziedzina o tym samym numerze z wybranej jurysdykcji; właściwy moduł wybierz z jej listy, a gdy nie ma odpowiednika, napisz „nie dotyczy”."
+            }
+          : {}),
         ...(resolvedFrom
           ? {
               requestedPath: resolvedFrom,

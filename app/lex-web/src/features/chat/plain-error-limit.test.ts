@@ -23,4 +23,10 @@ describe("plan limit of the model account", () => {
     expect(shown).toMatch(/^Limit konta Gemini jest wyczerpany\. Odnowienie: \d{2}\.\d{2}\.\d{4}/u);
     expect(providerFailureMessage("google-account" as never, "ACCOUNT_SESSION_CAPACITY", "Rate limited")).toContain("Odczekaj kilka minut");
   });
+
+  it("a rolling window of the free Grok plan is not a few minutes", () => {
+    const free = "ACCOUNT_SESSION_CAPACITY:xai:1:API error (status 429 Too Many Requests): subscription:free-usage-exhausted: You've used all the included free usage for model grok-4.7 for now. Usage resets over a rolling 24-hour window — tokens (actual/limit): 672058/600000.";
+    expect(providerFailureMessage("xai-account" as never, "ACCOUNT_SESSION_CAPACITY", free)).toMatch(/^Limit konta Grok jest wyczerpany\. Odnowienie: stopniowo, w ciągu 24 godzin\./u);
+    expect(plainErrorMessage("PROVIDER_EXECUTION_FAILED", free, "ACCOUNT_SESSION_CAPACITY")).not.toContain("kilka minut");
+  });
 });

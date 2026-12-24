@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { activeJurisdictionPack, isDomainSkill } from "./jurisdiction.js";
 import { LexSkillRegistry } from "./registry.js";
 
 export type LegalSessionState =
@@ -31,6 +32,16 @@ export const CORE_LEGAL_RESOURCES = [
   "references/KROK0A-anonimizer.md",
   "references/KROK1-detekcja.md"
 ] as const;
+
+/**
+ * A module the router requires that belongs to another country: a Polish domain module (dr-03-…) when Rwanda is
+ * chosen, or a national module (JUR:) for a country without a package. Not read and not missing.
+ */
+function otherJurisdiction(resource: string, root: string): boolean {
+  if (resource.startsWith("JUR:")) return activeJurisdictionPack() === "";
+  const skill = resource.split("/")[0]!;
+  return /^[a-z]{2}-\d{2}-/u.test(skill) && (activeJurisdictionPack() === "" || !isDomainSkill(skill, root));
+}
 
 export class LegalSession {
   state: LegalSessionState = "SESSION_CREATED";
@@ -77,6 +88,10 @@ export class LegalSession {
     this.state = "ROUTER_LOADED";
 
     for (const resource of CORE_LEGAL_RESOURCES) {
+      if (otherJurisdiction(resource, this.registry.root)) {
+        this.emit("gate", `OTHER_JURISDICTION:${resource}`, "OK");
+        continue;
+      }
       let resolved: string | null = null;
       try {
         resolved = this.registry.resolveResource(this.routerSkill, resource);
@@ -151,6 +166,10 @@ export class LegalSession {
         !resource ||
         seenRequired.has(resource)
       ) {
+        continue;
+      }
+      if (otherJurisdiction(resource, this.registry.root)) {
+        this.emit("gate", `OTHER_JURISDICTION:${resource}`, "OK");
         continue;
       }
       seenRequired.add(resource);

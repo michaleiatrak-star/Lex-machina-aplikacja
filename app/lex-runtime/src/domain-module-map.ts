@@ -3,7 +3,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { criminalMatter } from "./matter-signals.js";
 import type { LexSkillRegistry } from "./registry.js";
-import { activeJurisdictionPack, domainSkillPrefix, isDomainSkill } from "./jurisdiction.js";
+import { activeJurisdiction, activeJurisdictionPack, corpusFile, domainSkillPrefix, gridCode, isDomainSkill } from "./jurisdiction.js";
 import { learnedConfidenceOf, learnedDistribution, learnedDomainFirst } from "./domain-learned.js";
 
 /**
@@ -288,7 +288,9 @@ export function flashDomains(
 export function parseActMap(markdown: string, skill: string): ActEntry[] {
   const entries: ActEntry[] = [];
   let moduleColumn = -1;
-  for (const line of markdown.split("\n")) {
+  // Another country's map names its acts in their own language; the words of a case are in its table of topics.
+  const topics = /^### Tematy\n[\s\S]*?(?=^#|(?![\s\S]))/mu.exec(markdown)?.[0];
+  for (const line of (topics ?? markdown).split("\n")) {
     if (!line.trim().startsWith("|")) {
       moduleColumn = -1;
       continue;
@@ -519,10 +521,12 @@ export function rankDomains(
   rows: FlashRoute[],
   text: string,
   limit = 2,
-  semantic?: Record<string, number> | null
+  semantic?: Record<string, number> | null,
+  /** The question is in the language of another country's acts, which vote (national-rag/own-language.ts): the Polish classifier does not read it. */
+  ownLanguage = false
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   const ranked = rankDomainsFirst(registry, rows, text, limit);
-  return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit) : ranked;
+  return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit, ownLanguage) : ranked;
 }
 
 // Routing by meaning (semantic-routing.ts): where no strong phrase settles the domain, the classifier
@@ -537,11 +541,18 @@ function withSemanticDomains(
   text: string,
   ranked: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }>,
   semantic: Record<string, number>,
-  limit: number
+  limit: number,
+  ownLanguage: boolean
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   if (ranked[0]?.strong || !Object.keys(semantic).length) return ranked;
-  // The classifier knows the Polish domains only ("dr-NN"): with another country's law the vote decides alone.
-  const learned = domainSkillPrefix() === "dr" ? learnedDistribution(text, rankByPhrases(registry, rows, text, limit)) : null;
+  const phrased = rankByPhrases(registry, rows, text, ownLanguage ? 4 : limit);
+  // The classifier knows the Polish numbers ("dr-NN"): with a country that numbers its domains otherwise the vote decides alone.
+  const distribution = !ownLanguage && classifierServes(registry) ? learnedDistribution(text, gridNamed(phrased)) : null;
+  // A question in the language of another country's acts: the facade's phrases (by weight) stand in for the classifier.
+  const weight = phrased.reduce((sum, row) => sum + row.weight, 0);
+  const learned = distribution
+    ? Object.fromEntries(Object.entries(distribution).map(([code, value]) => [`${domainSkillPrefix()}-${code.slice(3)}`, value]))
+    : ownLanguage && weight > 0 ? Object.fromEntries(phrased.map((row) => [row.skill.slice(0, domainSkillPrefix().length + 3), row.weight / weight])) : null;
   const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
   const mixed = [...codes]
     .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0] as const)
@@ -568,9 +579,9 @@ function rankDomainsFirst(
   const ranked = rankDomainsOnce(registry, rows, text, limit);
   // A foreign element first: a domain named only by a word of the procedure ("przed którym
   // sądem") is the conflict question itself, not a second matter.
-  if (!ranked[0]?.skill.startsWith("dr-14-")) return ranked;
+  if (!ranked[0] || gridCode(ranked[0].skill) !== "dr-14") return ranked;
   return ranked.filter((row, index) => {
-    const words = PROCEDURE[row.skill.slice(0, 5)];
+    const words = PROCEDURE[gridCode(row.skill)];
     return index === 0 || !words || !row.matched.length || !row.matched.every((phrase) => words.has(phrase.toLocaleLowerCase("pl")));
   });
 }
@@ -590,7 +601,7 @@ function rankDomainsOnce(
   // or second when another domain has a phrase of its own ("mandat posła" after a conviction)
   // unless DR-03 has a phrase of several words that weighs as much ("czynny żal" of a late VAT
   // return is a KKS institution; "przestępstwo" alone does not outweigh "mandat posła").
-  const criminal = [...registry.skills.keys()].find((name) => name.startsWith("dr-03-"));
+  const criminal = [...registry.skills.keys()].find((name) => name.startsWith(`${domainSkillPrefix()}-03-`));
   if (!criminal || !criminalMatter(text) || ranked[0]?.skill === criminal) return ranked.slice(0, room(ranked)).map(withStrength);
   const own = ranked.find((row) => row.skill === criminal);
   const marked = { ...(own ?? { skill: criminal, matched: [], modules: suggestDomainModules(registry, criminal, text), weight: 0 }) };
@@ -614,26 +625,34 @@ const LEARNED_STRONG = 0.9;
 // Below 0.3 the phrases' domain is a doubt. 0.5 marked as many again with no gain in precision
 // (2026-12-11, r10000: preloaded 99.7% right at 61% of cases against 99.8% at 57%).
 const LEARNED_DOUBT = 0.3;
+const classifierServes = (registry: LexSkillRegistry): boolean => domainSkillPrefix() === "dr" || Boolean(activeJurisdiction(registry.root)?.sharedGrid);
+const gridNamed = <T extends { skill: string }>(ranked: T[]): T[] => ranked.map((row) => ({ ...row, skill: gridCode(row.skill) + row.skill.slice(5) }));
+
 function withLearnedDomain(
   registry: LexSkillRegistry,
   text: string,
   ranked: Array<{ skill: string; matched: string[]; modules: DomainModule[]; weight: number }>
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; weight: number; doubt?: boolean }> {
-  const got = learnedDomainFirst(text, ranked);
+  if (!classifierServes(registry)) return ranked;
+  const abroad = domainSkillPrefix() !== "dr";
+  const named = gridNamed(ranked);
+  const got = learnedDomainFirst(text, named);
   if (!got) {
     // The phrases' domain the classifier contradicts (below LEARNED_DOUBT) is a doubt: nothing
     // preloaded, the model confirms it. Not lower: each round the model then spends costs the
     // whole prompt again (2026-12-11: ~70 000 tokens per round of a criminal matter).
     const top = ranked[0];
-    const confidence = top ? learnedConfidenceOf(text, ranked, top.skill.slice(0, 5)) : null;
+    const confidence = top ? learnedConfidenceOf(text, named, gridCode(top.skill)) : null;
     if (top && confidence !== null && confidence < LEARNED_DOUBT) return [{ ...top, doubt: true }, ...ranked.slice(1)];
     // One phrase the classifier confirms at LEARNED_STRONG settles the domain like two phrases
     // (2026-12-11, r10000: settled 99.6% right at 71% of cases against 99.7% at 61%).
-    if (top && confidence !== null && confidence >= LEARNED_STRONG && top.weight < 2) return [{ ...top, weight: 2 }, ...ranked.slice(1)];
+    if (!abroad && top && confidence !== null && confidence >= LEARNED_STRONG && top.weight < 2) return [{ ...top, weight: 2 }, ...ranked.slice(1)];
     return ranked;
   }
-  const skill = [...registry.skills.keys()].find((name) => name.startsWith(`${got.code}-`));
+  const skill = [...registry.skills.keys()].find((name) => isDomainSkill(name) && gridCode(name) === got.code);
   if (!skill) return ranked;
+  // Learned on Polish matters: for another country it names a domain, never settles it.
+  const settles = !abroad && got.confidence >= LEARNED_STRONG;
   const own = ranked.find((row) => row.skill === skill);
   // The phrases' domain named the same thing more precisely ("skarga na czynność komornika"
   // over "komornik"): the longer phrase decides, not the classifier.
@@ -650,8 +669,8 @@ function withLearnedDomain(
   const marked = {
     ...row,
     matched: [`klasyfikator dziedzin (pewność ${Math.round(got.confidence * 100)}%)`, ...row.matched],
-    weight: Math.max(row.weight, ranked[0]?.weight ?? 0, got.confidence >= LEARNED_STRONG ? 2 : 0),
-    ...(got.confidence < LEARNED_STRONG ? { doubt: true } : {})
+    weight: Math.max(row.weight, ranked[0]?.weight ?? 0, settles ? 2 : 0),
+    ...(settles ? {} : { doubt: true })
   };
   return [marked, ...ranked.filter((other) => other !== own)];
 }
@@ -672,7 +691,7 @@ function withForeignElement(
   ranked: Array<{ skill: string; matched: string[]; modules: DomainModule[]; weight: number }>,
   limit: number
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; weight: number }> {
-  const international = [...registry.skills.keys()].find((name) => name.startsWith("dr-14-"));
+  const international = [...registry.skills.keys()].find((name) => isDomainSkill(name) && gridCode(name) === "dr-14");
   if (!international || !foreignElement(text)) return ranked;
   // The question is the conflict itself (which law, which court, a foreign judgment, a child
   // taken abroad): DR-14 first, the matter second (benchmark series 3, 2026-10-10).
@@ -719,14 +738,14 @@ const PROCEDURE: Record<string, Set<string>> = {
 
 function substanceFirst<T extends { skill: string; matched: string[]; weight: number }>(ranked: T[]): T[] {
   const top = ranked[0];
-  const words = top ? PROCEDURE[top.skill.slice(0, 5)] : undefined;
+  const words = top ? PROCEDURE[gridCode(top.skill)] : undefined;
   if (!top || !words || !top.matched.every((phrase) => words.has(phrase.toLocaleLowerCase("pl")))) return ranked;
   // A case-law search names its matter in one word ("zadośćuczynienie"); a procedure word needs two.
-  const least = top.skill.startsWith("dr-16-") ? 1 : Math.max(2, top.weight * 0.75);
-  const matter = ranked.find((row) => row !== top && !PROCEDURE[row.skill.slice(0, 5)] && row.weight >= least);
+  const least = gridCode(top.skill) === "dr-16" ? 1 : Math.max(2, top.weight * 0.75);
+  const matter = ranked.find((row) => row !== top && !PROCEDURE[gridCode(row.skill)] && row.weight >= least);
   if (!matter) return ranked;
   // DR-16 stays second and no stronger than the matter (the mechanical domain pick takes a strong one first).
-  const second = top.skill.startsWith("dr-16-") ? { ...top, weight: Math.min(top.weight, matter.weight) } : top;
+  const second = gridCode(top.skill) === "dr-16" ? { ...top, weight: Math.min(top.weight, matter.weight) } : top;
   return [matter, second, ...ranked.filter((row) => row !== matter && row !== top)];
 }
 
@@ -775,6 +794,54 @@ export function domainSubject(text: string): string {
 const withoutBareCourt = (rows: FlashRoute[]): FlashRoute[] =>
   rows.map((row) => ({ ...row, phrases: row.phrases.filter((phrase) => fold(phrase).trim() !== "sad") }));
 
+// A phrase borrowed from the Polish facade weighs three quarters of the country's own one.
+function ownPhrasesFirst<T extends { skill: string; matched: string[]; weight: number }>(row: T, rows: FlashRoute[]): T {
+  if (domainSkillPrefix() === "dr" || !row.matched.length) return row;
+  const own = new Set(rows.find((item) => item.skill === row.skill)?.phrases ?? []);
+  const share = row.matched.filter((phrase) => own.has(phrase)).length / row.matched.length;
+  return { ...row, weight: row.weight * (0.75 + 0.25 * share) };
+}
+
+let borrowed: { key: string; rows: FlashRoute[] } | null = null;
+/**
+ * The chosen country's flash routing with the phrases of the Polish facade for the same domains ("wójt", "poseł",
+ * "warunki zabudowy"): the user asks in the same words whatever the law. The country's own rows decide where
+ * a phrase stands in both, and its manifest moves the matters it keeps elsewhere (`siatka-inaczej`).
+ */
+export function withSharedPhrases(registry: LexSkillRegistry, rows: FlashRoute[]): FlashRoute[] {
+  const provider = domainSkillPrefix() === "dr" ? null : activeJurisdiction(registry.root);
+  if (!provider?.sharedGrid || !rows.length) return rows;
+  const file = corpusFile(registry.root, "prawo-polskie-v2/SKILL.md");
+  const key = `${provider.pack}:${fileStamp(file)}:${rows.length}:${rows.reduce((sum, row) => sum + row.phrases.length, 0)}`;
+  if (borrowed?.key === key) return borrowed.rows;
+  let polish: FlashRoute[] = [];
+  try {
+    polish = parseFlashRouting(fs.readFileSync(file, "utf8"));
+  } catch {
+    return rows;
+  }
+  const home = new Map<string, string>();
+  for (const row of rows) for (const phrase of row.phrases) home.set(fold(phrase), gridCode(row.skill));
+  for (const [number, phrases] of Object.entries(provider.gridExceptions ?? {})) for (const phrase of phrases) home.set(fold(phrase), `dr-${number}`);
+  const extra = new Map<string, string[]>();
+  for (const row of polish) {
+    for (const phrase of row.phrases) {
+      const code = home.get(fold(phrase)) ?? row.skill.slice(0, 5);
+      extra.set(code, [...(extra.get(code) ?? []), phrase]);
+    }
+  }
+  // One word in another form ("Policja", "policja", "police") is one phrase, not three.
+  const form = (phrase: string) => phraseWords(phrase).map(stemOf).sort().join(" ");
+  borrowed = {
+    key,
+    rows: rows.map((row) => {
+      const known = new Set(row.phrases.map(form));
+      return { ...row, phrases: [...row.phrases, ...(extra.get(gridCode(row.skill)) ?? []).filter((phrase) => !known.has(form(phrase)) && known.add(form(phrase)))] };
+    })
+  };
+  return borrowed.rows;
+}
+
 function rankByPhrases(
   registry: LexSkillRegistry,
   rows: FlashRoute[],
@@ -786,8 +853,9 @@ function rankByPhrases(
   const subject = domainSubject(text);
   const flash = substanceFirst(
     withoutBorrowedLabourWords(
-      flashDomains(withoutBareCourt(rows), subject, (stem) => domainSpread(registry).get(stem)! >= GENERIC_DOMAINS)
+      flashDomains(withoutBareCourt(withSharedPhrases(registry, rows)), subject, (stem) => domainSpread(registry).get(stem)! >= GENERIC_DOMAINS)
         .filter((row) => registry.get(row.skill))
+        .map((row) => ownPhrasesFirst(row, rows))
         .map((row) => ({ ...row, modules: suggestDomainModules(registry, row.skill, subject) })),
       subject
     ).map((row) => withoutClaimInterest(row, subject)).sort((a, b) => b.weight - a.weight || (b.modules[0]?.score ?? 0) - (a.modules[0]?.score ?? 0))
@@ -816,7 +884,7 @@ const EMPLOYMENT = /(?<![a-z])(?:pracodawc\w*|pracowni\w*|zatrudni\w*|umow\w* o 
 function withoutBorrowedLabourWords<T extends { skill: string; matched: string[]; weight: number }>(ranked: T[], text: string): T[] {
   if (EMPLOYMENT.test(fold(text))) return ranked;
   const out = ranked.map((row) =>
-    row.skill.startsWith("dr-04-") && row.matched.every((phrase) => SHARED_WITH_CIVIL.has(phrase.toLocaleLowerCase("pl")))
+    gridCode(row.skill) === "dr-04" && row.matched.every((phrase) => SHARED_WITH_CIVIL.has(phrase.toLocaleLowerCase("pl")))
       ? { ...row, weight: Math.min(row.weight, 1.5) }
       : row
   );
@@ -829,7 +897,7 @@ function withoutBorrowedLabourWords<T extends { skill: string; matched: string[]
 const CLAIM_INTEREST = new Set(["odsetki ustawowe", "odsetki", "wnioski dowodowe", "wniosek dowodowy"]);
 const COUNT_ASKED = /(?<![a-z])(?:policz\w*|oblicz\w*|wylicz\w*|przelicz\w*|ile (?:wynios|bed|mam|wynos|to)\w*|kalkulator\w*|kwot\w* odsetek)/u;
 function withoutClaimInterest<T extends { skill: string; matched: string[]; weight: number }>(row: T, text: string): T {
-  if (!row.skill.startsWith("dr-16-") || !row.matched.length || !row.matched.every((phrase) => CLAIM_INTEREST.has(phrase.toLocaleLowerCase("pl")))) return row;
+  if (gridCode(row.skill) !== "dr-16" || !row.matched.length || !row.matched.every((phrase) => CLAIM_INTEREST.has(phrase.toLocaleLowerCase("pl")))) return row;
   return COUNT_ASKED.test(fold(text)) ? row : { ...row, weight: Math.min(row.weight, 1.5) };
 }
 

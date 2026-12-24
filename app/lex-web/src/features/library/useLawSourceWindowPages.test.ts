@@ -164,6 +164,7 @@ describe("strony z okna źródła", () => {
     const { isCheckHtml } = await import("./useLawSourceWindowPages.js");
     expect(isCheckHtml("<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script><a href=\"/x\">RPO</a></html>")).toBe(false);
     expect(isCheckHtml("<html><script src=\"/_Incapsula_Resource?SWJIYLWA=1\"></script></html>")).toBe(true);
+    expect(isCheckHtml("<html><title>lexum.com</title><script src=\"https://ct.captcha-delivery.com/c.js\"></script></html>")).toBe(true);
     expect(isCheckHtml("<html><a href=\"/\">x</a>Request unsuccessful. Incapsula incident ID: 1</html>")).toBe(true);
   });
   it("po potwierdzeniu w oknie kolejna strona przechodzi: okno wraca w tło; okna pokazanego użytkownikowi nie przenosi się na inną stronę", async () => {

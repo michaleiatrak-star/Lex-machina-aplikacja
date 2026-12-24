@@ -208,6 +208,7 @@ import {
   GuideSessionStateStore
 } from "../guide-session-state.js";
 import { configureJurisdiction } from "../jurisdiction.js";
+import { followJurisdiction, setNationalOcr } from "../national-rag/index.js";
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 4317;
@@ -855,7 +856,10 @@ export async function startLocalServer(options?: {
       mcpConnectors.onJurisdictionChange(() => {
         coreLawIndex.reloadMapsIfChanged();
         void coreLawIndex.refresh().catch(() => undefined);
+        followJurisdiction(serverMode.isEnabled());
       });
+      // The chosen country's own database of acts (national-rag), apart from the Polish copy.
+      followJurisdiction(serverMode.isEnabled());
     }
   } catch (error) {
     process.stderr.write(
@@ -923,6 +927,7 @@ export async function startLocalServer(options?: {
     textModelResident: () => localModels.resident,
     persistent: true
   });
+  setNationalOcr(caseOcrEngine);
   // After a series of documents or a conversation: the model's memory back after a quiet while.
   const idleMinutes = Number(process.env.LEX_LOCAL_MODEL_IDLE_MINUTES ?? "5");
   if (Number.isFinite(idleMinutes) && idleMinutes > 0) {

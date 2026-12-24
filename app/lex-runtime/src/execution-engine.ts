@@ -1,3 +1,4 @@
+import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
 import { facadeForModel } from "./domain-register.js";
@@ -22,7 +23,7 @@ import {
 } from "./checkpoint-skill-sections.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { reductionOffer } from "./skill-switch.js";
-import { ANNOUNCED_ACTION_PROMPT, onlyAnnouncesWork } from "./announced-action.js";
+import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
 import { classifyDocument } from "./document-kind.js";
 import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
@@ -113,7 +114,7 @@ import type {
   GateIRuntimePreludeResult
 } from "./gate-i-runtime-prelude.js";
 import { withoutOutputContract } from "./document-output-contract.js";
-import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill } from "./jurisdiction.js";
+import { activeJurisdictionPack, corpusFile, domainSkillPrefix, jurisdictionDomainMap, isDomainSkill } from "./jurisdiction.js";
 
 export type RouteDecision = {
   jurisdiction: "PL";
@@ -309,8 +310,8 @@ export function isLocalLightweightConversation(
 export const PERSON_CASE_PROTOCOL =
   "Person and address tokens ([PII:PERSON:0001], [LMPII:D01:PERSON:0001], [PII:ADDRESS:0001]) stand for one person or one address each, whatever case the document used. When you write such a token in a sentence, you MUST append the grammatical case of that position inside the brackets (HARD GATE: a person or address token without a case is an error): NOM, GEN, DAT, ACC, INS, LOC or VOC, e.g. \"rozmawiał z [PII:PERSON:0001|INS]\", \"wezwanie wobec [LMPII:D01:PERSON:0002|GEN]\", \"zamieszkały przy [PII:ADDRESS:0001|LOC]\". Never write, inflect or guess the name or address yourself.";
 
-export const CRIMINAL_DOMAIN_PREFIX =
-  "dr-03-";
+// Domain 03 of the chosen country: "dr-03-" for Polish law, "rw-03-" for Rwanda.
+export const criminalDomainPrefix = (): string => `${domainSkillPrefix()}-03-`;
 export const CRIMINAL_QUALIFIER_INDEX =
   "modules/mod-KK-kwalifikator-karnomaterialny.md";
 
@@ -1272,11 +1273,11 @@ export class LexExecutionEngine {
         ...skillSelection.domainSkills
       ].find((name) =>
         name.startsWith(
-          CRIMINAL_DOMAIN_PREFIX
+          criminalDomainPrefix()
         )
       ) ??
       (args.criminalMatter
-        ? [...this.registry.skills.keys()].find((name) => name.startsWith(CRIMINAL_DOMAIN_PREFIX))
+        ? [...this.registry.skills.keys()].find((name) => name.startsWith(criminalDomainPrefix()))
         : undefined);
     let criminalQualifierGap: VerticalSliceResult["criminalQualifierGap"];
     let quickQualifier = "";
@@ -2555,7 +2556,7 @@ export class LexExecutionEngine {
       ...(findingsMessage ? [{ role: "user" as const, content: findingsMessage }] : []),
       {
         role: "user",
-        content: turnInMessages && turnInstructions ? withTurnInstructions(effectiveQuery, turnInstructions) : effectiveQuery
+        content: withToday(turnInMessages && turnInstructions ? withTurnInstructions(effectiveQuery, turnInstructions) : effectiveQuery)
       }
     ];
     const response: ProviderStreamResult = args.fixedAnswer !== undefined ? { fullText: args.fixedAnswer } : await this.providers.stream(
@@ -3061,7 +3062,7 @@ export class LexExecutionEngine {
             ...(args.documentImages?.length ? { images: args.documentImages } : {})
           }]
         : []),
-      { role: "user", content: effectiveQuery }
+      { role: "user", content: withToday(effectiveQuery) }
     ];
     emit("provider_start", args.provider, "OK", args.model);
     const response = await this.providers.stream(
@@ -3137,7 +3138,9 @@ export class LexExecutionEngine {
       }
     }
     // "Szukam teraz..." with nothing found: one more round runs the announced search.
-    if (onlyAnnouncesWork(response.fullText)) {
+    // The same round for an answer without a provision that says it did not check them.
+    const unchecked = !args.conversationalOnly && Boolean(args.tools?.length && args.runTools) && leavesLawUnchecked(response.fullText);
+    if (unchecked || onlyAnnouncesWork(response.fullText)) {
       const followed = await this.providers.stream(args.provider, {
         model: args.model,
         systemPrompt,
@@ -3147,7 +3150,7 @@ export class LexExecutionEngine {
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
-          { role: "user", content: ANNOUNCED_ACTION_PROMPT }
+          { role: "user", content: unchecked ? UNCHECKED_LAW_PROMPT : ANNOUNCED_ACTION_PROMPT }
         ],
         tools: args.tools,
         runTools: args.runTools,
@@ -3156,8 +3159,8 @@ export class LexExecutionEngine {
         reasoning: "none"
       }).catch(() => null);
       const text = followed?.fullText.trim() ?? "";
-      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
-      if (text) response.fullText = text;
+      emit("gate", "ANNOUNCED_ACTION_FOLLOW_UP", "OK", unchecked ? (text && !leavesLawUnchecked(text) && !onlyAnnouncesWork(text) ? "law-checked" : "law-unchecked") : text && !onlyAnnouncesWork(text) ? "result" : "still-announced");
+      if (text && !(unchecked && onlyAnnouncesWork(text))) response.fullText = text;
     }
     emit("provider_end", args.provider, "OK", args.model);
     emit(

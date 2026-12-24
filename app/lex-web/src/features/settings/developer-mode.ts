@@ -459,6 +459,9 @@ export function providerCause(technical: string): string | null {
  * ("in 167h46m26s", Antigravity's weekly limit) as the user's local date and hour. Null: the text does not say.
  */
 export function limitRenewal(technical: string, now = Date.now()): string | null {
+  // Grok's free plan: "Usage resets over a rolling 24-hour window".
+  const window = /resets?\s+over\s+a\s+rolling\s+(\d+)[- ]hour/iu.exec(technical)?.[1];
+  if (window) return `stopniowo, w ciągu ${window} godzin`;
   const value = /resets?\s+(?:at\s+)?([^·\n]{1,40}?)\s*(?:$|·|\n)/iu.exec(technical)?.[1]?.trim();
   if (!value) return null;
   const [, days, hours, minutes] = /^in\s+(?:(\d+)d\s*)?(?:(\d+)h\s*)?(?:(\d+)m)?/iu.exec(value) ?? [];

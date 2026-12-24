@@ -1,3 +1,4 @@
+import { withToday } from "../src/warsaw-date.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -840,7 +841,8 @@ describe("SafeSessionExecutor", () => {
     expect(captured?.messages[0]?.content)
       .toContain("[LMPII:D01:PERSON:0001]");
     expect(captured?.messages[1]?.content)
-      .toBe("Przeanalizuj załączony dokument.");
+      // The user's words unchanged, then today's date (warsaw-date.ts, withToday).
+      .toBe(withToday("Przeanalizuj załączony dokument."));
     expect(JSON.stringify(result))
       .not.toContain("[PII:PERSON:0001]");
   });

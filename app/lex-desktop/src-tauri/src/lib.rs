@@ -779,7 +779,7 @@ async fn law_source_window_fetch(app: tauri::AppHandle, url: String) -> Result<s
 // page" (user 2026-12-05: the window showed the submissions, the application took none). A check page
 // has the incident text, its SWUDNSAI frame or the wait notice, or the script and not one link.
 // Kept in step with lex-web useLawSourceWindowPages.ts and lex-runtime case-law-sync.ts.
-const CHECK_PAGE_JS: &str = "((h)=>/Incapsula incident|_Incapsula_Resource\\?SWUDNSAI|Request unsuccessful\\. Incapsula|Please wait while your request is being verified/.test(h)||(/_Incapsula_Resource/.test(h)&&!/<a\\s[^>]*href=/i.test(h)))";
+const CHECK_PAGE_JS: &str = "((h)=>/Incapsula incident|_Incapsula_Resource\\?SWUDNSAI|Request unsuccessful\\. Incapsula|Please wait while your request is being verified|(?:geo|ct)\\.captcha-delivery\\.com/.test(h)||(/_Incapsula_Resource/.test(h)&&!/<a\\s[^>]*href=/i.test(h)))";
 
 // One page of the source read by the window itself going to it, as the user's browser does (user
 // 2026-12-04: RPO stayed at 0 with the window open). The page's own fetch() can get Imperva's check page

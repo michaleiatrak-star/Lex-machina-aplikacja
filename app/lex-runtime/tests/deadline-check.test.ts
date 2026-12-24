@@ -40,8 +40,27 @@ describe("the last day of a deadline", () => {
     expect(deadlineFindings(answer).map((item) => item.correct)).toEqual(["2026-12-28"]);
   });
 
+  // Live test 2026-12-23 (ChatGPT): both answers went out without a warning.
+  it("finds a last day many days off where the paragraph names one term and one day of service", () => {
+    const answer = "Może wnieść odwołanie do **14 stycznia 2027 r.** — termin wynosi 21 dni od doręczenia wypowiedzenia (**art. 264 § 1 KP (Dz.U. 2026 poz. 1245)** ✅ [VER: https://x, 2026-11-19]). Liczę przy założeniu, że pismo doręczono 14 grudnia 2026 r.; sam dzień doręczenia nie wchodzi do biegu terminu.";
+    expect(deadlineFindings(answer).map((item) => [item.written, item.correct])).toEqual([["2027-01-14", "2027-01-04"]]);
+    expect(markWrongDeadlines(answer)).toContain("**14 stycznia 2027 r.** ⚠️ [BŁĘDNIE POLICZONY TERMIN: powinno być 4 stycznia 2027 r. (poniedziałek)]");
+    expect(deadlineFindings(answer.replace("14 stycznia", "4 stycznia"))).toEqual([]);
+  });
+
+  it("finds a contract ended in another month than its notice period gives", () => {
+    const answer = "Umowa rozwiąże się **31 marca 2027 r.**, a odwołanie do sądu pracy można wnieść do **4 stycznia 2027 r.** — przy założeniu, że wypowiedzenie doręczono 14 grudnia 2026 r.\n\nPrzy zatrudnieniu od 1 marca 2025 r. okres wypowiedzenia wynosi **miesiąc**, bo staż przekraczał sześć miesięcy, ale nie trzy lata (art. 36 § 1 KP).";
+    const found = deadlineFindings(answer);
+    expect(found.map((item) => [item.written, item.correct])).toEqual([["2027-03-31", "2027-01-31"]]);
+    expect(deadlineWarning(found)).toContain("okres wypowiedzenia 1 mies. od 14 grudnia 2026 r. (poniedziałek) kończy się 31 stycznia 2027 r.");
+    expect(deadlineFindings(answer.replace("31 marca 2027", "31 stycznia 2027"))).toEqual([]);
+  });
+
   it("leaves right answers and other dates alone", () => {
     for (const answer of [
+      "Ewa ma **trzymiesięczny okres wypowiedzenia**. Umowa o pracę rozwiąże się **31 marca 2027 r.**, przy założeniu, że wypowiedzenie wręczono 14 grudnia 2026 r.",
+      "Odwołanie wnosi się w terminie 21 dni od doręczenia (14 grudnia 2026 r.), a umowa o pracę trwa do 31 marca 2027 r.",
+      "Okres wypowiedzenia wynosi 3 miesiące; pracodawca może go skrócić do miesiąca, wtedy umowa o pracę rozwiąże się 31 stycznia 2027 r. Wypowiedzenie wręczono 14 grudnia 2026 r.",
       // Live answers of two other models to the same question.
       "Przy doręczeniu pełnomocnikowi **2 grudnia 2026 r.** termin upływa **16 grudnia 2026 r.** (włącznie). Jeśli wskazano termin trzytygodniowy, ostatnim dniem byłby **23 grudnia 2026 r.**; dwa tygodnie to zasada.",
       "Dwa tygodnie od doręczenia 2 grudnia 2026 r. Ostatnim dniem terminu był 16 grudnia 2026 r. Wyrok ogłoszono 20 listopada 2026 r. Stan na 23 grudnia 2026 r.",
@@ -50,5 +69,26 @@ describe("the last day of a deadline", () => {
       "Termin wynosi dwa tygodnie. Daty doręczenia nie podano."
     ]) expect(deadlineFindings(answer), answer).toEqual([]);
     expect(markWrongDeadlines("Termin upływa 16 grudnia 2026 r.", ASKED)).toBe("Termin upływa 16 grudnia 2026 r.");
+  });
+});
+
+describe("another country's law", () => {
+  it("is not counted by the Polish rules", () => {
+    const before = process.env.LEX_JURISDICTION_COUNTRY;
+    try {
+      delete process.env.LEX_JURISDICTION_COUNTRY;
+      expect(deadlineFindings(WRONG, ASKED).length).toBeGreaterThan(0);
+      process.env.LEX_JURISDICTION_COUNTRY = "RW";
+      expect(deadlineFindings(WRONG, ASKED)).toEqual([]);
+      // Rwanda, 30 days from Monday 2 November 2026: working days end on 14 December, calendar days on 2 December; both are right.
+      const said = (day: string) => deadlineFindings(`Wyrok doręczono 2 listopada 2026 r., a termin 30 dni na apelację upływa ${day} grudnia 2026 r.`);
+      expect(said("14")).toEqual([]);
+      expect(said("2")).toEqual([]);
+      expect(said("15")).toEqual([expect.objectContaining({ correct: "2026-12-14" })]);
+      expect(deadlineWarning(said("15"))).toContain("Law n° 22/2018, art. 275-276");
+    } finally {
+      if (before === undefined) delete process.env.LEX_JURISDICTION_COUNTRY;
+      else process.env.LEX_JURISDICTION_COUNTRY = before;
+    }
   });
 });

@@ -8,6 +8,7 @@ import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { caseFileKey } from "./verification-ledger.js";
 import { signaturesIn } from "./court-of-signature.js";
+import { countryCaseNumbers, nationalRecord } from "./national-rag/references.js";
 import { caseDateFindings, caseDateMarker, markWrongCaseDates, type CaseDateFinding } from "./citation-identity.js";
 import {
   VerificationLedger,
@@ -560,7 +561,7 @@ export function detectLegalReferences(text: string): DetectedLegalReference[] {
     // A signature without "sygn." ("uchwała SN z 2021 r., III CZP 12/21") is case law as well;
     // it used to pass the hard gate unchecked. Only repertories of a known court count.
     const written = references.filter((reference) => reference.line === line && (reference.kind === "case" || reference.kind === "interpretation"));
-    for (const { signature } of signaturesIn(lineText)) {
+    for (const signature of [...signaturesIn(lineText).map((item) => item.signature), ...countryCaseNumbers(lineText)]) {
       if (written.some((reference) => caseFileKey(reference.claim) === caseFileKey(signature) || reference.claim.includes(signature))) continue;
       references.push({ claim: signature, kind: "case", line, lineText });
     }
@@ -895,7 +896,7 @@ export class FinalizationGate {
 
     for (const reference of references) {
       if (options.markers === "removed") {
-        const record = ledger.latest(reference.claim) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
+        const record = ledger.latest(reference.claim) ?? nationalRecord(ledger, reference) ?? soleCoveringVerifiedRecord(ledger, reference) ?? caseSignatureRecord(ledger, reference) ?? articleRecord(ledger, reference) ??
           // The journal address of a text a provision was read from, as in the marked text below: without it a letter
           // with every provision verified lost its file with the case's data (live pleading 2026-12-22).
           journalSourceRecord(ledger, reference);
@@ -929,6 +930,7 @@ export class FinalizationGate {
                   candidate,
                   lineMarkers
                 ) ??
+                nationalRecord(ledger, candidate) ??
                 caseSignatureRecord(ledger, candidate) ??
                 namedActRecord(ledger, candidate) ??
                 articleRecord(ledger, candidate)
@@ -975,6 +977,7 @@ export class FinalizationGate {
 
       const record =
         ledger.latest(reference.claim) ??
+        nationalRecord(ledger, reference) ??
         coveringVerifiedRecord(ledger, reference, lineMarkers) ??
         caseSignatureRecord(ledger, reference) ??
         namedActRecord(ledger, reference) ??

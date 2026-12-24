@@ -405,4 +405,36 @@ describe("auxiliary page behind a bot check (R2B/R3)", () => {
     const result = await new SafeAuxiliarySourceFetcher(resolver, transport).fetch("https://blog.example.pl/a");
     expect(result.text).toContain("Artykuł o przedawnieniu");
   });
+
+  it("Decisia and AJOL: the user's open window reads the refused page; without it the card is asked for", async () => {
+    const { resolveWindowPage, windowPageRequests, WINDOW_READ_HOSTS } = await import("../src/eli/law-source-window-pages.js");
+    const transport: AuxiliaryTransport = async () => ({ statusCode: 403, contentType: "text/html", body: Buffer.from("<title>lexum.com</title>") });
+    const fetcher = new SafeAuxiliarySourceFetcher(resolver, transport, () => "2026-12-24T12:00:00.000Z");
+    const url = "https://decisia.lexum.com/rlr/kn/item/1/index.do";
+
+    await expect(fetcher.fetch(url)).rejects.toMatchObject({ code: "AUX_SOURCE_BROWSER_CHECK" });
+
+    const answer = async (page: { status: number; contentType: string; body: Uint8Array } | { error: string }) => {
+      windowPageRequests("decisia.lexum.com");
+      const reading = fetcher.fetch(url).catch((error: unknown) => error);
+      let request = windowPageRequests("decisia.lexum.com")[0];
+      for (let i = 0; i < 100 && !request; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        request = windowPageRequests("decisia.lexum.com")[0];
+      }
+      expect(request?.url).toBe(url);
+      resolveWindowPage(request!.id, page);
+      return reading;
+    };
+    expect(await answer({ status: 200, contentType: "text/html; charset=utf-8", body: Buffer.from("<html><body>Urubanza RCOMA 00001</body></html>") })).toMatchObject({ text: expect.stringContaining("RCOMA 00001") });
+    expect(await answer({ error: "closed" })).toMatchObject({ code: "AUX_SOURCE_BROWSER_CHECK" });
+
+    // The same hosts in the window's own list and on the list of sources with a check.
+    const { readFileSync } = await import("node:fs");
+    const { lawSourceWithCheck } = await import("../src/eli/law-source-sessions.js");
+    const web = readFileSync(new URL("../../lex-web/src/features/library/useLawSourceWindowPages.ts", import.meta.url), "utf8");
+    for (const host of WINDOW_READ_HOSTS) {
+      expect(web).toContain(`"${host}": "${lawSourceWithCheck(host)!.url}"`);
+    }
+  });
 });

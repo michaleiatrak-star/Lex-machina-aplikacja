@@ -1,5 +1,6 @@
 import { pageRenderer } from "./browser-render.js";
 import { clearLawSourceSession, LAW_SOURCE_VERIFICATION_REQUIRED, lawSourceSessionHeaders, registerPageCheck } from "./eli/law-source-sessions.js";
+import { requestWindowPage, WINDOW_READ_HOSTS, WINDOW_READ_WAIT_MS, windowPresent } from "./eli/law-source-window-pages.js";
 
 // A bot check's own page answered with 200 (Cloudflare "Just a moment…", DataDome): small and with
 // the check's markers. A page with a contact form's reCAPTCHA is not one.
@@ -1112,16 +1113,22 @@ export class SafeAuxiliarySourceFetcher {
         );
       const session = lawSourceSessionHeaders(resolved.url.hostname);
       const target = session ? { ...resolved, headers: session } : resolved;
-      const response =
+      let response =
         await this.connect(
           target
         );
+      const isCheck = (answer: AuxiliaryTransportResponse) =>
+        [401, 403, 429, 503].includes(answer.statusCode) ||
+        (answer.statusCode >= 200 && answer.statusCode < 300 && answer.body.byteLength < 60_000 && BOT_CHECK_PAGE.test(new TextDecoder().decode(answer.body.subarray(0, 20_000))));
+      // These sources refuse the server even with the window's cookies: the user's window reads the page.
+      const windowHost = resolved.url.hostname.toLowerCase();
+      if (isCheck(response) && WINDOW_READ_HOSTS.has(windowHost) && windowPresent(windowHost)) {
+        const page = await requestWindowPage(windowHost, resolved.url.toString(), WINDOW_READ_WAIT_MS).catch(() => null);
+        if (page) response = { statusCode: page.status, contentType: page.contentType, body: Buffer.from(page.body) };
+      }
       // A bot check (Cloudflare, DataDome, a firewall) instead of the page: the user passes it in
       // the application's window; this page's host becomes a source with a check for this run.
-      const challenged =
-        [401, 403, 429, 503].includes(response.statusCode) ||
-        (response.statusCode >= 200 && response.statusCode < 300 && response.body.byteLength < 60_000 && BOT_CHECK_PAGE.test(new TextDecoder().decode(response.body.subarray(0, 20_000))));
-      if (challenged) {
+      if (isCheck(response)) {
         if (session) clearLawSourceSession(resolved.url.hostname);
         registerPageCheck(current);
         throw new AuxiliarySourceFetchError(

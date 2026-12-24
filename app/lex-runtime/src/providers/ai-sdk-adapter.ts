@@ -2407,6 +2407,8 @@ export class AiSdkProviderAdapter implements ProviderAdapter {
           configuredModel
             .minimumContextWindow;
         if (
+          // A server the runtime only connects to has its own context: the timeout itself is reported.
+          localModels.external ||
           !shouldRetryLocalAtMinimumContext(
             error,
             contextTokens,

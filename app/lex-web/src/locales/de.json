@@ -1,4 +1,7 @@
 {
+  "Osobna baza prawa tego kraju:": "Eigene Rechtsdatenbank dieses Landes:",
+  "trwa pobieranie listy aktów.": "die Liste der Rechtsakte wird geladen.",
+  "Pobieranie trwa w tle.": "Der Download läuft im Hintergrund.",
  "\n\n_Oś czasu zapisana w pamięci sprawy: kolejne prace w tej sprawie (także w nowym wątku) z niej korzystają._": "\n\n_Zeitleiste im Fallgedächtnis gespeichert: weitere Arbeiten in diesem Fall (auch in einem neuen Thread) nutzen sie._",
  " (Ty)": " (Sie)",
  " (ciąg dalszy)": " (Fortsetzung)",
@@ -1440,7 +1443,7 @@
  "Pracuję": "In Arbeit",
  "Prawo francuskie (LEGI)": "Französisches Recht (LEGI)",
  "Prawo kontynentalne": "Kontinentaleuropäisches Recht",
- "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich. Pakiet ze skillami dziedzinowymi ma dziś tylko Polska.": "Das Recht des Landes, mit dem die Anwendung arbeitet. Die Änderung wirkt sofort: der Skill des nationalen Rechts, die Gebiets-Skills, Konnektoren und Rechtsquellen wechseln auf das gewählte Land, die übrigen Länder werden ausgeschaltet. Die lokale Rechtsaktdatenbank (RAG) wird nur für die gewählte Rechtsordnung aktualisiert; im Servermodus für alle. Ein Paket mit Gebiets-Skills hat derzeit nur Polen.",
+ "Prawo kraju, z którym pracuje aplikacja. Zmiana działa od razu: skill prawa krajowego, skille dziedzinowe, konektory i źródła przepisów przełączają się na wybrany kraj, a pozostałe kraje są wyłączone. Lokalna baza aktów (RAG) aktualizuje się tylko dla wybranej jurysdykcji; w trybie serwerowym — dla wszystkich.": "Das Recht des Landes, mit dem die Anwendung arbeitet. Die Änderung wirkt sofort: der Skill des nationalen Rechts, die Gebiets-Skills, Konnektoren und Rechtsquellen wechseln auf das gewählte Land, die übrigen Länder werden ausgeschaltet. Die lokale Rechtsaktdatenbank (RAG) wird nur für die gewählte Rechtsordnung aktualisiert; im Servermodus für alle.",
  "Prawo nordyckie": "Nordisches Recht",
  "Priorytetowe skille ({count}): {value}. Automatyczny routing może nadal dołożyć kolejne skille i dodatkowe domeny DR.": "Vorrangige Skills ({count}): {value}. Das automatische Routing kann weitere Skills und zusätzliche DR-Gebiete hinzufügen.",
  "Proces analizy sądowej zatrzymał wykonanie: {code}": "Der Prozess der gerichtlichen Analyse hat die Ausführung angehalten: {code}",

@@ -68,6 +68,10 @@ export function validAnswerDocument(value: unknown): AnswerDocument | null {
 // What follows the letter in an answer: the skill's report on it, never part of the file.
 const META_HEADING =
   /^(?:status\s+dokumentu|zakres\s+sprawdzenia|uwagi(?:\s+praktyczne|\s+dla\s+\p{L}+)?|co\s+dalej|dane\s+do\s+uzupełnienia|hybrid[-\s]?valid\p{L}*|ślad\s+\p{L}+|weryfikacja(?:\s+\p{L}+)*|raport\s+\p{L}+|informacj\p{L}+\s+dla\s+\p{L}+|notatk\p{L}*(?:\s+\p{L}+)*|przed\s+wysłaniem(?:\s+\p{L}+)*|źródła(?:\s+i\s+weryfikacja)?)\s*:?$/iu;
+// The skills' control blocks and the closing notes after a letter ("CN-GATE", "Ślad routingu: tryb …"):
+// they went into a demand sent to the debtor (live test 2026-12-23).
+const CONTROL_LINE =
+  /^[\s*_-]*(?:(?:CN|OŚ|WYJ|REM)-GATE(?![\p{L}])|(?:CN|REM)-\d|Ślad\s+routingu|\[ŚCIEŻKA\s+OBOWIĄZKOWA|⚠️?\uFE0F?\s*Kontrola\s+aplikacji|(?:To|Niniejsz\p{L}+)\s+(?:\p{L}+\s+){0,2}informacj\p{L}+(?:\s+prawn\p{L}+)?(?:,|\s+ma\s+charakter))/iu;
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
 const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
@@ -130,6 +134,8 @@ const ATTACHMENTS = /^Załączniki\s*:?$/iu;
 // The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
 
+const SIGNATURE_WORD = /^[*_]*\[\s*(?:własnoręczny\s+|czytelny\s+)?podpis\p{L}*(?:\s+własnoręczny)?\s*\][*_]*$/iu;
+
 function signatureLike(lines: string[]): boolean {
   const block = lines.filter((line) => !SIGN_LINE.test(line));
   return (
@@ -170,10 +176,13 @@ export function answerLetterMarkup(answer: string): string | null {
   const lines = body
     .split("\n")
     .map(plainLine)
-    .map((line) => (CONTRACT_LABEL.test(line.text.replace(/[*_]/gu, "").trim()) ? { ...line, text: "" } : line));
+    .map((line) => {
+      const label = line.text.replace(/[*_]/gu, "").trim();
+      return CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^-{3,}$/u.test(label) ? { ...line, text: "" } : line;
+    });
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;
-  const metaAt = lines.findIndex((line, index) => index > titleAt && line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")));
+  const metaAt = lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")))));
   const before = blocksOf(lines.slice(0, titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;
@@ -222,6 +231,12 @@ export function answerLetterMarkup(answer: string): string | null {
   // The signer: the last block, a name (and a role) without a sentence's end.
   const last = after.at(-1)!;
   const signer = after.length > 1 && !last.heading && signatureLike(last.lines) ? after.pop()!.lines.filter((line) => !SIGN_LINE.test(line)) : null;
+  // "[Miejscowość], dnia [data]" above the title and once more above the signature: once in the file
+  // (live test 2026-12-23). So with "[podpis]" under a name: the renderer draws the line to sign on.
+  const closing = after.length > 1 && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : null;
+  const atTop = [...before, ...after.slice(0, 4)].filter((block) => block !== after.at(-1)).some((block) => block.lines.length === 1 && block.lines[0] === closing);
+  if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
+  if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
   let opening = true;
   for (const block of after) {
     const [first] = block.lines;
@@ -306,8 +321,15 @@ export function withoutDocumentCitationMarkers(text: string): string {
   return text.replace(/[ \t]?\[\[LEXDOCREF:[^\]\r\n]{1,96}\]\][¹²³⁴⁵⁶⁷⁸⁹⁰]*/gu, "");
 }
 
+// A symbol left after the restoration stands for nothing the key knows (a model wrote "[PII:PERSON:0002]" for
+// a name the application had not recognised, live test 2026-12-23): in the chat it stays as it is, in the file
+// it is a field to fill in, or no file is made (AST_TOKEN_IN_TEXT_NODE).
+const GAP_LABEL: Record<string, string> = { PERSON: "imię i nazwisko", ADDRESS: "adres", PESEL: "PESEL" };
+const withFieldsForUnknownSymbols = (text: string): string =>
+  text.replace(/\[PII:([A-Z_]+):\d{4}(?::[A-Z]+)?\]/gu, (_token, kind: string) => `[⬛ UZUPEŁNIJ: ${GAP_LABEL[kind] ?? "dane"}]`);
+
 export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean } | null {
-  answer = withoutDocumentCitationMarkers(answer);
+  answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(answer));
   const letter = answerLetterMarkup(answer);
   if (letter) return { markup: letter, letter: true };
   const report = answerReportMarkup(answer);

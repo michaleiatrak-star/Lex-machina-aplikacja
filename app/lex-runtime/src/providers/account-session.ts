@@ -2912,7 +2912,7 @@ export function isTransientRateLimit(error: unknown): boolean {
   return (
     message.startsWith("ACCOUNT_SESSION_CAPACITY") &&
     /rate.?limit|too many requests|429/i.test(message) &&
-    !/usage limit|quota|resets? (?:at|in)|try again (?:at|in) \d+ ?h/i.test(message)
+    !/usage limit|usage-exhausted|quota|resets? (?:at|in|over)|try again (?:at|in) \d+ ?h/i.test(message)
   );
 }
 

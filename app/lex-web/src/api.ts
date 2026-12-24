@@ -4675,7 +4675,9 @@ export type LegalSystemOption = { code: string; name: string;
   familyLabel?: string;
   familyNote?: string; reading: string; note: string; portal: string; pack: string | null };
 
-export type JurisdictionSettings = { active: string; country: string; countries: LegalSystemOption[]; jurisdictions: JurisdictionOption[] };
+/** The chosen country's own database of acts (none for Poland: its core-law copy is reported elsewhere). */
+export type CountryLawDatabase = { name: string; portal: string; acts: number; actsWithText: number; scans: number; failed: number; judgments: number; judgmentsWithText: number; catalogueAt: string | null; running: boolean };
+export type JurisdictionSettings = { active: string; country: string; lawDatabase?: CountryLawDatabase | null; countries: LegalSystemOption[]; jurisdictions: JurisdictionOption[] };
 
 export function getJurisdiction(): Promise<JurisdictionSettings> {
   return json("/api/settings/jurisdiction");

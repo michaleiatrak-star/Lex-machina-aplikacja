@@ -236,4 +236,54 @@ describe("domain routing by meaning", () => {
     expect(prompt).toMatch(/podobne sprawy \(pewność \d+%\)/);
     expect(prompt).toMatch(/dr-02-prawo-cywilne/);
   }, 30_000);
+
+  // 2026-12-24: a strong phrase ("skazany" -> criminal law) the similar cases contradict (a state decoration) was
+  // taken as settled; now both domains go to the model, none marked as settled.
+  it("a strong phrase contradicted by the meaning settles no domain", async () => {
+    const { cases } = JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures/routing-dr-50.json"), "utf8")) as { cases: Array<{ id: string; q: string; vec: string }> };
+    const item = cases.find((entry) => entry.id === "t047")!;
+    expect(rankDomains(registry, flash, item.q)[0]).toMatchObject({ strong: true });
+    setSemanticRouting({ index, modelReady: () => true, embedder: stub(async () => [vector(item.vec)]) });
+    const calls: ProviderStreamParams[] = [];
+    const providers = new ProviderRegistry();
+    providers.register({
+      id: "openai",
+      label: "sim",
+      capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
+      async stream(request) {
+        calls.push(request);
+        return { fullText: "Odpowiedź symulowana." };
+      }
+    });
+    await new SafeSessionExecutor(registry, new ProviderGateway(providers)).execute({
+      query: `Użytkownik: ${item.q}`,
+      provider: "openai",
+      model: "account/openai/default",
+      primarySkill: "dr-02-prawo-cywilne-rodzinne-gospodarcze",
+      modelSelectsSkills: true,
+      mode: "PRAWNIK"
+    } as never);
+    const prompt = calls.map((call) => call.systemPrompt).join("\n");
+    expect(prompt).toContain("podobne sprawy");
+    expect(prompt).toMatch(/dr-01-ustroj/);
+  }, 30_000);
+
+  it("a country sharing the Polish grid votes on the Polish index, in its own codes", async () => {
+    const saved = { country: process.env.LEX_JURISDICTION_COUNTRY, pack: process.env.LEX_JURISDICTION_PACK };
+    try {
+      registerJurisdictionCorpus(CORPUS);
+      process.env.LEX_JURISDICTION_COUNTRY = "RW";
+      process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
+      expect(jurisdictionIndexBase()).toMatch(/storage[\\/]routing-semantic-index$/);
+      setSemanticRouting({ indexBase: jurisdictionIndexBase, modelReady: () => true, embedder: stub(async () => [rowVector(index, 0)]) });
+      const domains = Object.keys((await semanticRouting("Pracodawca nie wypłacił pensji."))!.domains);
+      expect(domains[0]).toBe(index.domainClasses[index.domain[0]!]!.replace("dr-", "rw-"));
+      expect(domains.every((code) => code.startsWith("rw-"))).toBe(true);
+    } finally {
+      for (const [name, value] of [["LEX_JURISDICTION_COUNTRY", saved.country], ["LEX_JURISDICTION_PACK", saved.pack]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  });
 });
