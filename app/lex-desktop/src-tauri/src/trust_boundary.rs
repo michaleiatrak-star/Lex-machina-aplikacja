@@ -1802,6 +1802,16 @@ fn route_allowed(method: &str, path: &str) -> bool {
         }
         // Groups of users to share a case with (administrator manages, everyone lists).
         "/api/user-groups" => matches!(method, "GET" | "POST"),
+        // The usage of one matter: exactly one segment with the matter's id.
+        _ if path.starts_with("/api/usage/case/") => {
+            method == "GET"
+                && path.strip_prefix("/api/usage/case/").is_some_and(|id| {
+                    !id.is_empty()
+                        && id
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                })
+        }
         _ if path.starts_with("/api/user-groups/") => matches!(method, "PATCH" | "DELETE"),
         _ if path.starts_with("/api/documents/") => {
             matches!(method, "GET" | "POST")
@@ -2705,6 +2715,10 @@ mod tests {
         assert!(route_allowed("PATCH", "/api/auth/me/profile"));
         assert!(route_allowed("GET", "/api/usage/me"));
         assert!(!route_allowed("POST", "/api/usage/me"));
+        assert!(route_allowed("GET", "/api/usage/case/case_0f1e2d3c"));
+        assert!(!route_allowed("POST", "/api/usage/case/case_0f1e2d3c"));
+        assert!(!route_allowed("GET", "/api/usage/case/"));
+        assert!(!route_allowed("GET", "/api/usage/case/../../auth/me"));
         assert!(!route_allowed("POST", "/api/auth/me/profile"));
         assert!(!route_allowed("GET", "/api/sessions/progress/../../auth/me"));
         assert!(!route_allowed("GET", "/api/arbitrary"));
