@@ -19,7 +19,7 @@ let free = () => {};
 const long: SyncAdapter = { source: "SN", label: "SN (test)", progress: () => "", run: () => new Promise<void>((resolve) => { free = resolve; }) };
 let kioRun = false;
 let seen: unknown = "not run";
-const kio: SyncAdapter = { source: "KIO", label: "KIO (test)", progress: () => "", async run() { kioRun = true; seen = status("KIO")?.lastRun; } };
+const kio: SyncAdapter = { source: "KIO", label: "KIO (test)", progress: () => "", async run() { if (!kioRun) seen = status("KIO")?.lastRun; kioRun = true; } };
 const status = (source: string) => caseLawSyncStatus().sources.find((item) => item.source === source);
 const stop = startCaseLawSync({ adapters: [long, kio], fetcher: async () => new Response("ok"), budget: 2, gapMs: 0, waitRetryMs: 10, intervalMs: 3_600_000 });
 afterAll(() => {
@@ -38,10 +38,20 @@ it("a source whose disk answers again says it waits for its turn, and nothing of
   expect(status("KIO")?.lastRun).toMatchObject({ held: true, waiting: expect.stringMatching(/^czeka na swoją kolej/u) });
   stopCaseLawBuild("SN");
   free();
-  await vi.waitFor(() => expect(status("SN")?.running).toBe(false));
-  buildCaseLawSource("KIO");
+  // The place is taken by the waiting source by itself.
   await vi.waitFor(() => expect(kioRun).toBe(true));
   expect(seen).toBeNull();
+});
+
+it("the source waiting longest gets the free place, not the one that has just left it", async () => {
+  const order: string[] = [];
+  const batch = (source: string): SyncAdapter => ({ source, label: source, progress: () => "", async run(ctx) { order.push(source); await ctx.get("https://example.test/a"); await ctx.get("https://example.test/b"); } }) as SyncAdapter;
+  const end = startCaseLawSync({ adapters: ["TK", "UODO", "KNF"].map(batch), fetcher: async () => new Response("ok"), budget: 2, gapMs: 0, waitRetryMs: 5, intervalMs: 3_600_000 });
+  for (const source of ["TK", "UODO", "KNF"]) buildCaseLawSource(source);
+  await vi.waitFor(() => expect(order.length).toBeGreaterThanOrEqual(9), { timeout: 5_000 });
+  for (const source of ["TK", "UODO", "KNF"]) stopCaseLawBuild(source);
+  end();
+  expect(order.slice(0, 9)).toEqual(["TK", "UODO", "KNF", "TK", "UODO", "KNF", "TK", "UODO", "KNF"]);
 });
 
 it("a PDF that cannot be read does not stop the Rzecznik Finansowy: its card is kept, the next one is read", async () => {

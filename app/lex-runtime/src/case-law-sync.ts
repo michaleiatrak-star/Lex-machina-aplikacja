@@ -294,6 +294,7 @@ function numberProgress(state: NumberState | null, skipped = ""): string {
  * and a source waiting for the user's session go up as before (the window flows wait on them).
  */
 const ITEM_ATTEMPTS = 3;
+const SERVER_ERROR = /HTTP_5\d\d/u;
 type ItemFailure = { id: number | string; count: number };
 type SkippedItems = { count: number; last: Array<number | string> };
 
@@ -315,7 +316,8 @@ async function guardedItem<T, I extends number | string = number>(ctx: SyncConte
     // A wall or a changed answer of the whole source is no one item's failure: it goes up as it is.
     // 429 (too many requests) is the source slowing everyone down, never one item's fault: the run
     // ends and the next one asks for the same item (user 2026-12-08: SN skipped page after page).
-    if (ctx.waiting || /HTTP_(40[13]|429)|BOT_PROTECTION|SCHEMA_DRIFT|_CAPTCHA/u.test(message)) throw error;
+    // Nor is a disk of this computer that does not answer.
+    if (ctx.waiting || !caseLawDisk.answers || /HTTP_(40[13]|429)|BOT_PROTECTION|SCHEMA_DRIFT|_CAPTCHA/u.test(message)) throw error;
     // A source whose error pages come from load (sn.pl) passes skipAnswered=false: an error page
     // ends the run like a connection failure instead of skipping the item at once.
     if (!skipAnswered && /HTTP_5\d\d|UPSTREAM_ERROR/u.test(message)) throw error;
@@ -1352,6 +1354,8 @@ type CrawlSeed = {
   id: string; body: string; start: string; listing: RegExp | null; item: RegExp;
   // More start pages (search result pages), hosts the files are served from, the page limit of one pass.
   starts?: string[]; itemHosts?: string[]; pageLimit?: number;
+  // Search results: a page with at least `full` links matching `link` has a next one (?page=N+1).
+  paged?: { link: RegExp; full: number };
   // The item is a page whose first link matching this holds the document (RIO: the article and its attachment).
   attachment?: RegExp;
   /** Kind of document stored (default: "orzeczenie" for a disciplinary court, "decyzja" for an authority). */
@@ -1522,12 +1526,32 @@ function storeDisciplinary(ctx: SyncContext, seed: DisciplinarySeed, url: string
 /** Where a seed's walk stopped (budget spent): the pages still to read and those already queued. */
 type SeedCursor = { queue: string[]; seen: string[] };
 
+/**
+ * One page of a listing. One the source answers with an error page is passed over after the third
+ * run; a site that does not answer never is, nor a seed's first page: the walk would end as complete
+ * with nothing read.
+ */
+async function listingPage(ctx: SyncContext, source: CaseLawSource, page: string, first: boolean): Promise<string | null> {
+  try {
+    return await ctx.html(page);
+  } catch (error) {
+    if (first || !SERVER_ERROR.test(error instanceof Error ? error.message : String(error))) throw error;
+    const key = `${source}:PAGE:FAIL`;
+    const failure = ctx.db.state<ItemFailure>(key);
+    const count = failure?.id === page ? failure.count + 1 : 1;
+    ctx.db.saveState(key, count < ITEM_ATTEMPTS ? { id: page, count } : null);
+    if (count < ITEM_ATTEMPTS) throw error;
+    return null;
+  }
+}
+
 async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSource = "OSD", resume?: { cursor?: SeedCursor | null | undefined; save: (cursor: SeedCursor | null) => void }): Promise<boolean> {
   const fresh = [seed.start, ...(seed.starts ?? [])];
   // A walk cut by the budget resumes where it stopped (2026-12-18: UKE and RIO walked part 1 from its
   // first page every run, the budget went on pages already read and the build never reached part 2).
   const queue = resume?.cursor?.queue.length ? [...resume.cursor.queue] : fresh;
   const seen = new Set(resume?.cursor?.queue.length ? [...resume.cursor.seen, ...queue] : queue);
+  let reading: string | undefined;
   const keep = (current?: string) => resume?.save({ queue: current ? [current, ...queue] : [...queue], seen: [...seen] });
   const hosts = new Set([new URL(seed.start).host, ...(seed.itemHosts ?? [])]);
   const links = (html: string, page: string) =>
@@ -1541,49 +1565,68 @@ async function crawlSeed(ctx: SyncContext, seed: CrawlSeed, source: CaseLawSourc
     });
   // Items are stored page by page, so a pass cut by the budget keeps what it downloaded; the next
   // pass walks the listing again and skips what is held.
-  while (queue.length && ctx.open && seen.size <= (seed.pageLimit ?? 300)) {
-    const page = queue.shift()!;
-    const html = await ctx.html(page);
-    if (!ctx.open && !html) {
-      keep(page);
-      return false;
-    }
-    if (!html) continue;
-    const items = new Map<string, string>();
-    for (const { href, match } of links(html, page)) {
-      if (seed.item.test(href)) {
-        // The link's own text, or (a bare "Pobierz") the table row it sits in.
-        let label = squeeze(plainText(match[2]!));
-        if (label.length < 12) {
-          const row = html.lastIndexOf("<tr", match.index);
-          const end = html.indexOf("</tr>", match.index);
-          if (row >= 0 && end > row) label = squeeze(plainText(html.slice(row, end)));
-        }
-        items.set(href, label);
-      } else if (seed.listing?.test(href) && !seen.has(href)) {
-        seen.add(href);
-        queue.push(href);
-      }
-    }
-    for (const [url, label] of items) {
-      if (!ctx.open) {
-        // The page's items not all read: it is read again first (held items cost no request).
+  try {
+    while (queue.length && ctx.open && seen.size <= (seed.pageLimit ?? 300)) {
+      // Kept page by page: the application closed in the middle of a run goes on from this page.
+      keep();
+      const page = queue.shift()!;
+      reading = page;
+      const html = await listingPage(ctx, source, page, fresh.includes(page));
+      if (!ctx.open && !html) {
         keep(page);
         return false;
       }
-      if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url)) continue;
-      let documentUrl = url;
-      let title = label;
-      if (seed.attachment) {
-        const itemPage = (await ctx.html(url)) ?? "";
-        title = squeeze(plainText(/<h1\b[\s\S]*?<\/h1>/u.exec(itemPage)?.[0] ?? "")) || label;
-        const file = links(itemPage, url).find(({ href }) => seed.attachment!.test(href));
-        if (!file) continue;
-        documentUrl = file.href;
+      if (!html) continue;
+      const items = new Map<string, string>();
+      for (const { href, match } of links(html, page)) {
+        if (seed.item.test(href)) {
+          // The link's own text, or (a bare "Pobierz") the table row it sits in.
+          let label = squeeze(plainText(match[2]!));
+          if (label.length < 12) {
+            const row = html.lastIndexOf("<tr", match.index);
+            const end = html.indexOf("</tr>", match.index);
+            if (row >= 0 && end > row) label = squeeze(plainText(html.slice(row, end)));
+          }
+          items.set(href, label);
+        } else if (seed.listing?.test(href) && !seen.has(href)) {
+          seen.add(href);
+          queue.push(href);
+        }
       }
-      const text = await textOrRetry(ctx, source, documentUrl, () => documentText(ctx, documentUrl));
-      storeDisciplinary(ctx, seed, url, title, text, source);
+      if (seed.paged && new Set(links(html, page).map(({ href }) => href).filter((href) => seed.paged!.link.test(href))).size >= seed.paged.full) {
+        const next = new URL(page);
+        next.searchParams.set("page", String(Number(next.searchParams.get("page") ?? 0) + 1));
+        if (!seen.has(next.toString())) {
+          seen.add(next.toString());
+          queue.unshift(next.toString());
+        }
+      }
+      for (const [url, label] of items) {
+        if (!ctx.open) {
+          // The page's items not all read: it is read again first (held items cost no request).
+          keep(page);
+          return false;
+        }
+        if (source === "OSD" ? heldRuling(ctx, url) : ctx.db.has(source, url)) continue;
+        let documentUrl = url;
+        let title = label;
+        if (seed.attachment) {
+          const itemPage = (await guardedItem<string | null, string>(ctx, `${source}:ITEM`, url, () => ctx.html(url), null)) ?? "";
+          title = squeeze(plainText(/<h1\b[\s\S]*?<\/h1>/u.exec(itemPage)?.[0] ?? "")) || label;
+          const file = links(itemPage, url).find(({ href }) => seed.attachment!.test(href));
+          if (!file) continue;
+          documentUrl = file.href;
+        }
+        const text = await textOrRetry(ctx, source, documentUrl, () => documentText(ctx, documentUrl));
+        storeDisciplinary(ctx, seed, url, title, text, source);
+      }
+      reading = undefined;
     }
+  } catch (error) {
+    // A dropped connection or a silent disk in the middle of a page: the walk goes on from this page.
+    // Without it every such error sent RIO, UKE and URE back to the first page of the part (user 2026-12-24).
+    keep(reading);
+    throw error;
   }
   if (!ctx.open) {
     keep();
@@ -2069,29 +2112,6 @@ export const URE_SEEDS: CrawlSeed[] = ["cieplo", "energia-elektryczna", "inne-de
   item: /\/download\/[^?#]+$/u
 }));
 
-export const ureAdapter: SyncAdapter = {
-  source: "URE",
-  label: "URE — decyzje, taryfy i informacje Prezesa URE",
-  progress: (db) => {
-    const state = db.state<SeedState>("URE");
-    if (!state) return "nie rozpoczęto";
-    const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
-    return `${head}dział ${state.seed + 1} z ${URE_SEEDS.length} (${URE_SEEDS[state.seed]?.id.replace("ure-", "") ?? ""})`;
-  },
-  async run(ctx) {
-    let state = ctx.db.state<SeedState>("URE") ?? { seed: 0, rounds: 0, lastRoundAt: null };
-    while (ctx.open) {
-      const done = await crawlSeed(ctx, URE_SEEDS[state.seed]!, "URE", { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
-      if (!done) break;
-      const next = state.seed + 1;
-      state = next >= URE_SEEDS.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
-      ctx.db.saveState("URE", state);
-      if (state.seed === 0) return;
-    }
-    ctx.db.saveState("URE", state);
-  }
-};
-
 // ── RPO (bip.brpo.gov.pl): general submissions, on the session the user opened in the application ──
 export const RPO_HOST = "bip.brpo.gov.pl";
 const RPO_LIST = "https://bip.brpo.gov.pl/sprawy-generalne/index.php?p_rodzaj=8779";
@@ -2184,32 +2204,73 @@ export const rpoAdapter: SyncAdapter = {
   }
 };
 
-// ── Seeded crawls of authorities' BIPs: one run walks the seeds in turn and resumes at the next ──
-function seededAdapter(source: CaseLawSource, label: string, seeds: CrawlSeed[]): SyncAdapter {
+// ── Seeded crawls of authorities' BIPs: one run walks the seeds in turn and resumes where it stopped ──
+/** `left`: the seeds still to finish in this round; `cursors`: where the walk of each of them stopped. */
+type RoundState = SeedState & { left?: string[]; cursors?: Record<string, SeedCursor> };
+
+function seededAdapter(source: CaseLawSource, label: string, seeds: CrawlSeed[], part: { word: string; name: (id: string) => string } = { word: "część", name: (id) => id }): SyncAdapter {
+  const ids = seeds.map((seed) => seed.id);
+  /** The seeds left in the round; a state of an earlier version has the current seed and one cursor. */
+  const roundOf = (state: RoundState | null): Required<Pick<RoundState, "left" | "cursors">> => {
+    const left = (state?.left ?? ids.slice(state && state.seed < ids.length ? state.seed : 0)).filter((id) => ids.includes(id));
+    const current = left[0];
+    return { left: left.length ? left : [...ids], cursors: state?.cursors ?? (state?.cursor && current ? { [current]: state.cursor } : {}) };
+  };
   return {
     source,
     label,
     progress: (db) => {
-      const state = db.state<SeedState>(source);
+      const state = db.state<RoundState>(source);
       if (!state) return "nie rozpoczęto";
-      const head = state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ` : "";
-      return `${head}część ${state.seed + 1} z ${seeds.length} (${seeds[state.seed]?.id ?? ""})`;
+      const { left, cursors } = roundOf(state);
+      const cursor = cursors[left[0]!];
+      const read = cursor ? Math.max(0, cursor.seen.length - cursor.queue.length) : 0;
+      const place = `${part.word} ${ids.indexOf(left[0]!) + 1} z ${ids.length} (${part.name(left[0]!)})${read ? `, przejrzanych stron ${read}` : ""}`;
+      const later = left.slice(1).filter((id) => cursors[id]).map(part.name);
+      const retry = later.length ? `; do ponowienia: ${later.join(", ")}` : "";
+      return `${state.rounds ? `pełny przegląd zakończony ${state.lastRoundAt?.slice(0, 10)}; ponowny przegląd: ` : ""}${place}${retry}`;
     },
     async run(ctx) {
-      let state = ctx.db.state<SeedState>(source) ?? { seed: 0, rounds: 0, lastRoundAt: null };
-      if (state.seed >= seeds.length) state = { ...state, seed: 0 };
+      const held = ctx.db.state<RoundState>(source);
+      const done = { rounds: held?.rounds ?? 0, lastRoundAt: held?.lastRoundAt ?? null };
+      let { left, cursors } = roundOf(held);
+      const save = () => ctx.db.saveState(source, { seed: ids.indexOf(left[0]!), ...done, left, cursors } satisfies RoundState);
+      const hostOf = (id: string) => new URL(seeds[ids.indexOf(id)]!.start).host;
+      const down = new Set<string>();
       while (ctx.open) {
-        const done = await crawlSeed(ctx, seeds[state.seed]!, source, { cursor: state.cursor, save: (cursor) => (state = { ...state, cursor }) });
-        if (!done) break;
-        const next = state.seed + 1;
-        state = next >= seeds.length ? { seed: 0, rounds: state.rounds + 1, lastRoundAt: ctx.now().toISOString(), cursor: null } : { ...state, seed: next, cursor: null };
-        ctx.db.saveState(source, state);
-        if (state.seed === 0) return;
+        const id = left[0]!;
+        try {
+          const finished = await crawlSeed(ctx, seeds[ids.indexOf(id)]!, source, {
+            cursor: cursors[id],
+            save: (cursor) => {
+              const { [id]: _, ...others } = cursors;
+              cursors = cursor ? { ...others, [id]: cursor } : others;
+              save();
+            }
+          });
+          if (!finished) break;
+        } catch (error) {
+          // One site of several does not answer: the others go on and it is taken up again after them.
+          down.add(hostOf(id));
+          const next = ctx.halted || !caseLawDisk.answers || !(transientNetworkError(error) || SERVER_ERROR.test(String(error))) ? -1 : left.findIndex((other) => !down.has(hostOf(other)));
+          if (next < 0) throw error;
+          left = [...left.slice(next), ...left.slice(0, next)];
+          save();
+          continue;
+        }
+        left = left.slice(1);
+        if (!left.length) {
+          ctx.db.saveState(source, { seed: 0, rounds: done.rounds + 1, lastRoundAt: ctx.now().toISOString(), left: [...ids], cursors: {} } satisfies RoundState);
+          return;
+        }
+        save();
       }
-      ctx.db.saveState(source, state);
+      save();
     }
   };
 }
+
+export const ureAdapter = seededAdapter("URE", "URE — decyzje, taryfy i informacje Prezesa URE", URE_SEEDS, { word: "dział", name: (id) => id.replace("ure-", "") });
 
 // UKE (bip.uke.gov.pl): decisions of the President of UKE by category; month pages hold the PDFs.
 const UKE_CATEGORIES = ["bezplatny-internet/decyzje-o-bezplatnym-internecie", "decyzje-smp", "dostep-do-infrastruktury", "dostep-do-nieruchomosci", "inne", "obowiazki-regulacyjne", "oferty-ramowe", "operator-wyznaczony", "podlaczenie-siecidostep-telekomunikacyjny/decyzje-o-dostepie-telekomunikacyjnym", "podlaczenie-siecidostep-telekomunikacyjny/decyzje-o-polaczeniu-sieci", "rachunkowosc-regulacyjna"];
@@ -2234,7 +2295,8 @@ export const RIO_SEEDS: CrawlSeed[] = [
   ...RIO_CHAMBERS.map(([city, where]) => {
     const host = `bip.${city}.rio.gov.pl`;
     const search = (phrase: string, page: number) => `https://${host}/wyszukiwanie?searchPhrase=${encodeURIComponent(phrase)}&size=50&page=${page}&sortBy=0&lang=PL`;
-    const pages = RIO_PHRASES.flatMap((phrase) => Array.from({ length: 20 }, (_, page) => search(phrase, page)));
+    // Each phrase to its last page: 20 pages cut Bydgoszcz (96) and Warszawa (27) (counted 2026-12-24).
+    const pages = RIO_PHRASES.map((phrase) => search(phrase, 0));
     return {
       id: `rio-${city}`,
       body: `Regionalna Izba Obrachunkowa ${where}`,
@@ -2242,6 +2304,7 @@ export const RIO_SEEDS: CrawlSeed[] = [
       starts: pages.slice(1),
       pageLimit: 1500,
       listing: null,
+      paged: { link: /\/artykuly\/\d+-/u, full: 40 },
       item: /\/kategorie\/\d+-[^/]+\/artykuly\/\d+-[^/?]*(?:uchwal|rozstrzygn|wyjasn|stanowisk)[^/]*$/u,
       attachment: /\/api\/attachments\/\d+$/u,
       itemHosts: [`bip-api.${city}.rio.gov.pl`]
@@ -3614,18 +3677,27 @@ const DISK_WAITING = "dysk z bazą orzeczeń nie odpowiada (uśpiony albo odłą
 
 const SLOT_WAITING = `czeka na swoją kolej: naraz pobiera się najwyżej ${MAX_PARALLEL_BUILDS} źródeł`;
 
+/** Builds waiting for a place, the longest waiting first. */
+const queued = new Set<string>();
+
 function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   if (running.has(adapter.source)) return;
-  if (!building.has(adapter.source)) return;
-  if (running.size >= MAX_PARALLEL_BUILDS) {
+  if (!building.has(adapter.source)) return void queued.delete(adapter.source);
+  // A place goes to the one waiting longest: a source with more to read asked again after a second and
+  // took back the place it had just left, before the waiting ones looked (user 2026-12-24).
+  for (const source of queued) if (!building.has(source)) queued.delete(source);
+  const ahead = queued.has(adapter.source) ? [...queued].indexOf(adapter.source) : queued.size;
+  if (running.size + ahead >= MAX_PARALLEL_BUILDS) {
+    queued.add(adapter.source);
     // The reason it waited for before (a silent disk) is over: the window kept showing it for as long
     // as the other sources held the places (user 2026-12-24).
     const last = runs.get(adapter.source);
     if (last?.held) runs.set(adapter.source, { ...last, waiting: SLOT_WAITING });
-    const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
+    const timer = setTimeout(() => buildStep(adapter, options), Math.min(options.waitRetryMs ?? 2_000, 2_000));
     timer.unref?.();
     return;
   }
+  queued.delete(adapter.source);
   if (!options.database && !caseLawDisk.answers) {
     runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: DISK_WAITING, held: true });
     const timer = setTimeout(() => buildStep(adapter, options), 30_000);
