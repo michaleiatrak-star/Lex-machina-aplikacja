@@ -68,6 +68,10 @@ const checks = {
     selftest.includes("SELFTEST_OCR_INFERENCE_FAILED") &&
     selftest.includes("SELFTEST_NER_INFERENCE_FAILED") &&
     selftest.includes("SELFTEST_DOCX_RENDER_FAILED"),
+  // The self-test runs on the user's computer at every update: never on their databases.
+  selftestKeepsOffUserData:
+    selftest.includes('LOCALAPPDATA = Join-Path $temp "local"') &&
+    selftest.includes('LEX_DATA_DIR = Join-Path $temp "data"'),
   missingOnlyAndHashChecked:
     bootstrap.includes("Test-CommandVersion") &&
     bootstrap.includes("verify-python-package-set.py") &&

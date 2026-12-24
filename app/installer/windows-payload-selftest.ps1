@@ -343,8 +343,22 @@ try {
   $env:LEX_HOST = "127.0.0.1"
   $env:LEX_PORT = "0"
   $env:LEX_DESKTOP_BOOTSTRAP_TOKEN = $bootstrap
+  # An empty data folder of its own: with the user's folders this start opened (and upgraded) their
+  # databases during an update, and a slow or failing disk of theirs rolled the whole update back.
+  $isolated = [ordered]@{
+    LOCALAPPDATA = Join-Path $temp "local"
+    LEX_DATA_DIR = Join-Path $temp "data"
+    LEX_CORE_LAW_REFRESH = "off"
+    LEX_SKILL_AUTO_UPDATE = "off"
+    LEX_SEARXNG_AUTOSTART = "0"
+    LEX_SYSTEM_BROWSER = "0"
+  }
+  $oldIsolated = @{}
+  foreach ($key in $isolated.Keys) { $oldIsolated[$key] = [Environment]::GetEnvironmentVariable($key) }
+  New-Item -ItemType Directory -Force -Path $isolated.LOCALAPPDATA, $isolated.LEX_DATA_DIR | Out-Null
   $process = $null
   try {
+    foreach ($key in $isolated.Keys) { Set-Item -Path ("Env:" + $key) -Value $isolated[$key] }
     $process = Start-Process -FilePath $sidecar -WorkingDirectory $root -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     $deadline = (Get-Date).AddSeconds(90)
     $address = $null
@@ -421,6 +435,10 @@ try {
     }
     Start-Sleep -Milliseconds 500
 
+    foreach ($key in $isolated.Keys) {
+      if ($null -eq $oldIsolated[$key]) { Remove-Item -Path ("Env:" + $key) -ErrorAction SilentlyContinue }
+      else { Set-Item -Path ("Env:" + $key) -Value $oldIsolated[$key] }
+    }
     $env:LEX_HOST = $oldHost
     $env:LEX_PORT = $oldPort
     $env:LEX_DESKTOP_BOOTSTRAP_TOKEN = $oldBootstrap
