@@ -81,7 +81,7 @@ describe("scanned ELI PDFs", () => {
         seen.push(pages);
         onPage?.(1);
         progress = index.status().progress;
-        if (fail && pages[0] !== 2) throw new Error("worker crashed");
+        if (fail && pages[0]! > 26) throw new Error("worker crashed");
         return pages.map((page) => ({ page, text: page === 2 ? "Artykuł 2\nDefinicje." : `strona ${page}` }));
       }
     };
@@ -91,6 +91,7 @@ describe("scanned ELI PDFs", () => {
     index.addUserAct({ currentEli: "DU/2009/858", baseEli: "DU/2009/858", title: "Umowa" }, "admin");
     await settled(index);
     expect(progress).toEqual({ eli: "DU/2009/858", phase: "ocr", done: 26, total: 30 });
+    expect(seen.slice(0, 25)).toEqual(Array.from({ length: 25 }, (_, i) => [i + 2])); // each page saved as it is read
     expect(index.summary("DU/2009/858")!.lastError).toContain("worker crashed");
     expect(index.status().progress).toBeNull();
 
@@ -98,7 +99,7 @@ describe("scanned ELI PDFs", () => {
     fail = false;
     seen.length = 0;
     await index.refresh({ force: true, only: ["DU/2009/858"] });
-    expect(seen).toEqual([[27, 28, 29, 30, 31]]);
+    expect(seen).toEqual([[27], [28], [29], [30], [31]]);
     expect(index.currentRecord("DU/2009/858")?.articleOrder).toEqual(["1", "2"]);
     expect(fs.readdirSync(path.join(store, "ocr-cache"))).toEqual([]);
   });
@@ -129,10 +130,7 @@ describe("scanned ELI PDFs", () => {
     index.addUserAct({ currentEli: "DU/2009/858", baseEli: "DU/2009/858", title: "Umowa o zasadach małego ruchu granicznego" }, "admin");
     await settled(index);
 
-    expect(batches).toEqual([
-      Array.from({ length: 25 }, (_, i) => i + 2),
-      Array.from({ length: 20 }, (_, i) => i + 27)
-    ]);
+    expect(batches).toEqual(Array.from({ length: 45 }, (_, i) => [i + 2]));
     const record = index.currentRecord("DU/2009/858")!;
     expect(record.textSource).toBe("ocr");
     expect(record.ocrPages).toHaveLength(45);
@@ -185,6 +183,43 @@ describe("scanned ELI PDFs", () => {
     now += 24 * 60 * 60 * 1000;
     await index.refresh();
     expect(requested.length).toBeGreaterThan(before);
+  });
+
+  it("a page OCR fails on three times in a row waits a week; the other acts are not held up", async () => {
+    const pdf = { extract: async () => ({ text: "", pages: 2, bytes: 4, pageTexts: ["", ""] }) };
+    let now = Date.parse("2026-10-02T10:00:00Z"), calls = 0;
+    const ocr = {
+      recognizePages: async (_data: Uint8Array, pages: number[]) => {
+        calls += 1;
+        if (pages[0] === 2) throw new Error("OCR_ENGINE_TIMEOUT");
+        return pages.map((page) => ({ page, text: "Artykuł 1\nTreść." }));
+      }
+    };
+    const { fetcher } = fakeEli({ "DU/2009/858": { title: "Umowa", status: "obowiązujący", textPDF: true } });
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => now, 0, ocr);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/2009/858", baseEli: "DU/2009/858", title: "Umowa" }, "admin");
+    await settled(index);
+    expect(calls).toBe(2);
+    for (let i = 0; i < 4; i += 1) { now += 60 * 60 * 1000; await index.refresh(); }
+    expect(calls).toBe(4); // page 1 once, page 2 three times
+    now += 8 * 24 * 60 * 60 * 1000;
+    await index.refresh();
+    expect(calls).toBe(5);
+  });
+
+  it("a treaty of which ELI has only the issue's contents page is not held as its text (CMR)", async () => {
+    const page = "POLSKIEJ RZECZYPOSPOLITEJ LUDOW-EJ\nWarszawa, dnia 14 września 1962 r. Nr 49\nTRESC,\nUMOWA MIĘDZYNARODOWA\n238 - Konwencja o umowie międzynarodowego przewozu drogowego towarów (CMR)";
+    const pdf = { extract: async () => ({ text: page, pages: 1, bytes: 4, pageTexts: [page] }) };
+    const { fetcher } = fakeEli({ "DU/1962/238": { title: "Konwencja o umowie międzynarodowego przewozu drogowego towarów (CMR)", status: "obowiązujący", textPDF: true } });
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => Date.parse("2026-10-02T10:00:00Z"), 0);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/1962/238", baseEli: "DU/1962/238", title: "CMR" }, "admin");
+    await settled(index);
+    const act = index.status().acts.find((item) => item.eli === "DU/1962/238")!;
+    expect(act.state).toBe("UNAVAILABLE");
+    expect(act.unavailable).toContain("ze spisem treści");
+    expect(index.currentRecord("DU/1962/238")).toBeNull();
   });
 
   it("names a scanned PDF when no local OCR is available", async () => {

@@ -99,10 +99,10 @@ export class OcrServePool {
    * One job on a free worker of this configuration (a new worker when all are busy).
    * `onStderr` gets the job's stderr (pages, stats, errors) as it comes.
    */
-  run(args: { key: string; python: string; workerArgs: string[]; env: NodeJS.ProcessEnv; job: OcrServeJob; onStderr: (text: string) => void }): OcrServeRun {
-    const worker =
-      this.workers.find((item) => item.key === args.key && !item.busy && item.child.exitCode === null) ??
-      this.start(args.key, args.python, args.workerArgs, args.env);
+  run(args: { key: string; python: string; workerArgs: string[]; env: NodeJS.ProcessEnv; job: OcrServeJob; onStderr: (text: string) => void; onStart?: (pid: number | undefined) => void }): OcrServeRun {
+    const free = this.workers.find((item) => item.key === args.key && !item.busy && item.child.exitCode === null);
+    const worker = free ?? this.start(args.key, args.python, args.workerArgs, args.env);
+    if (!free) args.onStart?.(worker.child.pid);
     worker.busy = true;
     const id = String(this.nextId++);
     let settle!: { resolve: () => void; reject: (error: Error) => void };

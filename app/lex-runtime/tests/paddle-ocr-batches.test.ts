@@ -1,8 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalPaddleOcrEngine, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount } from "../src/ocr/paddle-ocr-engine.js";
+import { LocalPaddleOcrEngine, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount, quietThreads, removeOcrLeftovers } from "../src/ocr/paddle-ocr-engine.js";
 import { readOcrPages } from "../src/ocr/ocr-result.js";
 import { documentWork } from "../src/document-work.js";
 
@@ -54,6 +54,40 @@ describe("LocalPaddleOcrEngine: long scans", () => {
     expect(results.every((result) => result.image?.jpeg)).toBe(true);
     expect(progress.at(-1)).toBe(75);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
+  });
+
+  it("a quiet reading takes one process, a quarter of the cores and short passes, below normal priority", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "lex-ocr-quiet-test-"));
+    const worker = path.join(dir, "worker.cjs");
+    await writeFile(worker, `${FAKE_WORKER}\nfs.appendFileSync(process.env.FAKE_OCR_LOG + ".nice", require("node:os").getPriority() + "\\n");`);
+    process.env.FAKE_OCR_LOG = path.join(dir, "calls.log");
+    process.env.FAKE_OCR_THREADS_LOG = "1";
+    try {
+      const engine = new LocalPaddleOcrEngine({ python: process.execPath, workerPath: worker, quiet: true });
+      const pages = Array.from({ length: 12 }, (_, index) => index + 1);
+      const results = await engine.recognizePages(new Uint8Array([37, 80, 68, 70]), pages);
+      const calls = (await readFile(process.env.FAKE_OCR_LOG, "utf8")).trim().split("\n");
+      const threads = quietThreads(os.availableParallelism());
+      expect(calls).toEqual(["1,2,3,4,5", "6,7,8,9,10", "11,12"].map((batch) => `${batch} pause${process.env.LEX_OCR_THREADS ? "" : ` t${threads}`}`));
+      expect(results.map((result) => result.page)).toEqual(pages);
+      const priorities = (await readFile(`${process.env.FAKE_OCR_LOG}.nice`, "utf8")).trim().split("\n").map(Number);
+      expect(priorities.every((value) => value > os.getPriority())).toBe(true);
+    } finally {
+      delete process.env.FAKE_OCR_THREADS_LOG;
+    }
+    expect([1, 4, 8, 16].map(quietThreads)).toEqual([1, 1, 2, 4]);
+  });
+
+  it("removes only its own folders left for a day", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "lex-ocr-leftovers-test-"));
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    for (const name of ["lex-paddle-ocr-old", "lex-paddle-ocr-new", "someone-else"]) {
+      await mkdir(path.join(dir, name));
+      await writeFile(path.join(dir, name, "document.pdf"), "x");
+      if (name !== "lex-paddle-ocr-new") await utimes(path.join(dir, name), old, old);
+    }
+    expect(await removeOcrLeftovers(dir)).toBe(1);
+    expect((await readdir(dir)).sort()).toEqual(["lex-paddle-ocr-new", "someone-else"]);
   });
 
   it("several workers read a long scan at once, each with its share of the threads; pages and progress stay in order", async () => {

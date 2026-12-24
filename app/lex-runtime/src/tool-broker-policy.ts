@@ -32,6 +32,8 @@ const PERSONAL_KINDS: ReadonlySet<PiiKind> = new Set([
   "PAYMENT_CARD",
   "LAND_REGISTRY",
   "VEHICLE_PLATE",
+  "VIN",
+  "POLICY_NUMBER",
   "BAR_NUMBER",
   "BIRTH_DATE",
   "NETWORK_ID",

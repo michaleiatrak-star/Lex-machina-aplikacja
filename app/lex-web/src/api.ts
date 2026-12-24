@@ -137,6 +137,8 @@ export type PiiKind =
   | "LAND_REGISTRY"
   | "BIRTH_DATE"
   | "VEHICLE_PLATE"
+  | "VIN"
+  | "POLICY_NUMBER"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
   | "NETWORK_ID"
