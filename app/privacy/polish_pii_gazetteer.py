@@ -159,6 +159,43 @@ def word_class(word: str) -> tuple[bool, bool, bool, bool, bool, frozenset[str]]
 ADJECTIVAL = re.compile(r"^(.{2,}(?:sk|ck|dzk))(?:i|iego|iemu|im|a|iej|ą)$", re.IGNORECASE)
 
 
+def _agreement(word: str, pos: str, given: bool = False) -> set[tuple[str, str, str]]:
+    """(number, case, gender) of the word's readings as an adjective or as a given name."""
+    found: set[tuple[str, str, str]] = set()
+    for form in {word, word.capitalize() if word.isupper() else word, word.lower() if pos == "adj" else word}:
+        for _s, _e, (_o, _lemma, tag, types, _q) in ANALYZER.analyse(form):
+            parts = tag.split(":")
+            if parts[0] != pos or len(parts) < 4 or (given and "imię" not in types):
+                continue
+            found |= {(parts[1], case, gender) for case in parts[2].split(".") for gender in parts[3].split(".")}
+    return found
+
+
+@lru_cache(maxsize=50_000)
+def adjective_surname(given: str, word: str) -> bool:
+    """ "Zenona Testowego", "HALINA ZIELNA": a capitalized adjective right after a given name, in the same
+    case, number and gender, is the surname; it stayed readable next to a masked given name."""
+    if given.isupper() and word_class(given)[3]:
+        return False  # "BRONI PALNEJ", "CELE ZWIĄZANE": an ordinary word of a heading.
+    return not is_generic(word) and bool(_agreement(given, "subst", given=True) & _agreement(word, "adj"))
+
+
+@lru_cache(maxsize=50_000)
+def adjective_lemmas(word: str) -> frozenset[str]:
+    return frozenset(
+        lemma.split(":", 1)[0].lower()
+        for _s, _e, (_o, lemma, tag, _t, _q) in ANALYZER.analyse(word.lower()) if tag.startswith("adj:")
+    )
+
+
+def describes_next(text: str, index: int, words: list[tuple[int, int, str]]) -> bool:
+    """ "Nowy termin" after "Jan Nowy": the adjective belongs to the noun after it, it is not the surname."""
+    if index + 1 >= len(words) or not adjacent(text, words[index], words[index + 1]):
+        return False
+    following = words[index + 1][2]
+    return not word_class(words[index][2])[1] and following.islower() and bool(_agreement(words[index][2], "adj") & _agreement(following, "subst"))
+
+
 def opens_heading(text: str, start: int, surname: str, end: int) -> bool:
     """ "I. Stan faktyczny", "V. Podstawa prawna": a numbered heading, not a person.
 
@@ -208,6 +245,9 @@ def surname_keys(word: str, in_surname_position: bool = False) -> set[str]:
         match = ADJECTIVAL.match(word)
         # Unknown adjectival surname: the stem is shared by all cases and genders.
         return {"adj:" + (match.group(1) if match else word).lower()} | pesel
+    if c and not g and in_surname_position and not is_generic(word):
+        # A surname that is an ordinary adjective ("Testowy"): every case form shares its lemma.
+        return {"adj:" + lemma for lemma in adjective_lemmas(word)} | pesel
     return pesel
 
 
@@ -525,7 +565,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                 # after a given name ("Anna Ląg", "Jan Piastun", "Barbara Kock")
                 # is the surname: left out, it stayed readable next to a masked name.
                 in_register = not is_generic(words[nxt][2]) and surname_base.in_any_register(words[nxt][2])
-                if s or u or (not c and not geo) or ADJECTIVAL.match(words[nxt][2]) or in_register:
+                if s or u or (not c and not geo) or ADJECTIVAL.match(words[nxt][2]) or in_register or adjective_surname(words[end][2], words[nxt][2]):
                     last = nxt
                     # Two-word surnames written with a space (Duran Perez,
                     # Grzelak Tanguila): the next surname belongs to the name.
@@ -630,7 +670,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
                 and is_capitalized(words[index + 1][2])
             ):
                 continue
-            if cap(index) and surname_keys(words[index][2], in_surname_position=True) & known:
+            if cap(index) and surname_keys(words[index][2], in_surname_position=True) & known and not describes_next(text, index, words):
                 take(index, index)
 
     return spans

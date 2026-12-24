@@ -129,7 +129,7 @@ import { articleInAct } from "../core-law-verification.js";
 import { LocalPdfTextExtractor } from "../pdf-text-extractor.js";
 import { CompleteDocumentIngestor } from "../document-ingestion.js";
 import { PdfJsDocumentPageSource } from "../pdf-document-page-source.js";
-import { LocalPaddleOcrEngine } from "../ocr/paddle-ocr-engine.js";
+import { LocalPaddleOcrEngine, removeOcrLeftovers } from "../ocr/paddle-ocr-engine.js";
 import { LocalPaddleImageOcrEngine } from "../ocr/paddle-image-ocr-engine.js";
 import { configureAccountModelWebSearch } from "../providers/account-session.js";
 import { CompleteImageIngestor } from "../image-ingestion.js";
@@ -806,8 +806,10 @@ export async function startLocalServer(options?: {
   // Official ELI texts of every act named in the domain act maps; refreshed
   // in the background, kept locally for offline and local-model use. Scanned
   // PDFs (old Dz.U.) are read with the local OCR.
+  const quietOcr = new LocalPaddleOcrEngine({ quiet: true, persistent: true });
+  void removeOcrLeftovers();
   const coreLawIndex =
-    new CoreLawIndex(undefined, undefined, undefined, undefined, undefined, new LocalPaddleOcrEngine());
+    new CoreLawIndex(undefined, undefined, undefined, undefined, undefined, quietOcr);
   try {
     coreLawIndex.load(
       runtimeRoot,
@@ -841,7 +843,7 @@ export async function startLocalServer(options?: {
       startCaseLawSync({
         isServerMode: () => serverMode.isEnabled(),
         snFetcher: snFetch as unknown as SyncFetch,
-        ocr: new LocalPaddleOcrEngine(),
+        ocr: quietOcr,
         // Scans pasted into .doc files (the ZUS archives): read by the same picture OCR as case files.
         imageOcr: new LocalPaddleImageOcrEngine({ acceleration: () => ocrAcceleration.environment(), persistent: true })
       });

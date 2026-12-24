@@ -36,6 +36,7 @@ const SCEN: Scen[] = [
   { q: "Napisz pozew o zapłatę w pliku docx.", type: "pleading", exec: ["pisma-procesowe-v3"], body: ["POZEW"], expect: 409, error: "PROCESS_PLEADING_PIPELINE_REQUIRED" }
 ];
 let current: Scen | null = null;
+let duringFile: (() => Promise<unknown>) | null = null;
 it("generates files from the chat", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-generation-http-"));
   const authStore = new LocalAuthStore({ rootDir: root });
@@ -54,6 +55,7 @@ it("generates files from the chat", async () => {
       return { fullText: JSON.stringify({ legal: true, primarySkill: current!.dr ?? "dr-02-prawo-cywilne-rodzinne-gospodarcze", domainSkills: [current!.dr ?? "dr-02-prawo-cywilne-rodzinne-gospodarcze"], executionSkills: exec, workflowExecutionSkill: exec[0] ?? null }) };
     }
     if (/OUTPUT CONTRACT — LEGAL DOCUMENT AST/u.test(all)) {
+      await duringFile?.();
       const blocks = [{ type: "heading", level: 1, content: [{ type: "text", text: current!.body[0]! }] }, ...current!.body.slice(1).map((text) => ({ type: "paragraph", content: [{ type: "text", text }] }))];
       return { fullText: JSON.stringify({ schemaVersion: "1", locale: "pl-PL", documentType: current!.type, styleProfile: "lex-classic-clean-v1", blocks }) };
     }
@@ -88,6 +90,20 @@ it("generates files from the chat", async () => {
     if (scen.error) expect(b.error).toBe(scen.error);
     else expect(b.artifact?.filename).toMatch(/\.docx$/u);
   }
+  // "Zatrzymaj" while the file is made (test report of 0.2.61: the button was missing in the last step).
+  current = SCEN[0]!;
+  const caseId = (await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Zatrzymana" })).body.caseId;
+  const savedFiles = vi.spyOn(artifacts, "saveArtifact");
+  const executionId = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+  duringFile = () => request(app).post(`/api/sessions/cancel/${executionId}`).set("Authorization", authorization).expect(200);
+  const stopped = await request(app).post(`/api/cases/${caseId}/artifacts/generate`).set("Authorization", authorization).set("X-Lex-Execution-Id", executionId).send({
+    query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\n${EARLIER}Użytkownik: ${current.q}`, provider: "openai", model: "account/openai/default", primarySkill: "AUTO", mode: "PRAWNIK",
+    format: "docx", documentType: "letter", styleProfile: "lex-classic-clean-v1", attachments: [], filename: "LexMachina-pismo.docx" });
+  duringFile = null;
+  expect(stopped.status).toBe(409);
+  expect(stopped.body).toEqual({ error: "EXECUTION_CANCELLED" });
+  // Nothing was written to the case.
+  expect(savedFiles).not.toHaveBeenCalled();
   auth.close();
   fs.rmSync(root, { recursive: true, force: true });
 }, 300_000);

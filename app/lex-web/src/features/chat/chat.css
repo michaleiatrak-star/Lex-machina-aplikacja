@@ -5487,3 +5487,6 @@ mark.restored {
   font-size: var(--lx-text-caption);
   white-space: nowrap;
 }
+/* A matter finished while another was on the screen. */
+.matter-thread-ready { display: block; font-size: 0.75rem; font-weight: 600; }
+.case-limit-note { font-weight: 600; }

@@ -1,3 +1,5 @@
+import { noteAccountLimit } from "./account-limit.js";
+import { reportUsage } from "./usage-meter.js";
 import { CASE_MEMORY_TURN } from "../conversation-turns.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { joinContinuations } from "./continuation-seams.js";
@@ -5703,6 +5705,8 @@ function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: 
     const tools = [...groups.values()].map((group) => group.join(" + "));
     if (tools.length) console.error(`CLI_TOOLS:${JSON.stringify(tools)}`);
   }
+  // Only Claude's client prints its account's limit.
+  noteAccountLimit("anthropic", stdout);
   const usage = cliUsageOf(stdout);
   if (usage) addCliUsage(usage);
 }
@@ -5718,6 +5722,8 @@ export async function streamAccountSession(
     result = await cliUsageScope.run(meter, () => streamAccountSessionText(manager, provider, params));
   } catch (error) {
     manager.noteRunOutcome(provider, error);
+    // What the client had used before it failed or was stopped.
+    if (meter.seen) reportUsage(meter);
     throw error;
   }
   manager.noteRunOutcome(provider);

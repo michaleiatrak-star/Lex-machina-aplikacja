@@ -1,3 +1,4 @@
+import type { MeaningUnit, NationalMeaning, VectorRow } from "./meaning.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,6 +35,8 @@ export type NationalTool = { name: string; description: string; required: string
 export type NationalOcr = (data: Uint8Array, pages: number) => Promise<Array<Array<{ text: string; x: number; right: number; y: number }>>>;
 
 export type NationalSource = {
+  /** Titles of acts that only change another act: they go after it in the search by meaning. */
+  changing?: RegExp;
   /** Raised when the reading of the source's files was corrected: texts it may have spoiled are read again. */
   reader?: number;
   country: string; name: string; portal: string;
@@ -44,6 +47,8 @@ export type NationalSource = {
   functionWords?: Record<string, string[]>;
   /** Beginnings of words typical of a language, a weaker sign of it. */
   wordForms?: Record<string, RegExp>;
+  /** A language no model here knows: its dictionary is made from the acts printed in it and in English (glossary.ts). */
+  glossary?: { language: string; questionWords: Readonly<Record<string, string>> };
   /** What the model has to know about this country's texts. */
   note: string;
   /** Every document of the portal; a section it could not read is left out, and the list held here stays. */
@@ -117,8 +122,55 @@ export class NationalLawStore {
       CREATE VIRTUAL TABLE IF NOT EXISTS unit_fts USING fts5(heading, body, content='unit', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2');
       CREATE TRIGGER IF NOT EXISTS unit_in AFTER INSERT ON unit BEGIN INSERT INTO unit_fts(rowid, heading, body) VALUES (new.id, new.heading, new.body); END;
       CREATE TRIGGER IF NOT EXISTS unit_out AFTER DELETE ON unit BEGIN INSERT INTO unit_fts(unit_fts, rowid, heading, body) VALUES ('delete', old.id, old.heading, old.body); END;
+      CREATE TABLE IF NOT EXISTS glossary(word TEXT PRIMARY KEY, meaning TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS unit_vector(unit INTEGER PRIMARY KEY, vec BLOB NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS unit_vector_out AFTER DELETE ON unit BEGIN DELETE FROM unit_vector WHERE unit=old.id; END;
     `);
     this.readAgain();
+  }
+
+  // ---- the dictionary of the country's own language (glossary.ts) ----
+
+  private readonly inBoth = "unit AS own JOIN doc ON doc.id=own.doc AND doc.section='act' JOIN unit AS other ON other.doc=own.doc AND other.unit=own.unit AND other.lang=? WHERE own.lang=? AND length(own.body) > 40";
+  glossaryState(language: string): { pairs: number; built: number } {
+    return {
+      pairs: this.one<{ count: number }>(`SELECT count(*) AS count FROM ${this.inBoth}`, this.source.language, language)!.count,
+      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key='glossary'")?.value ?? 0)
+    };
+  }
+  glossaryPairs(language: string, after: number, limit: number): Array<{ id: number; own: string; english: string }> {
+    return this.all(`SELECT own.id, substr(own.body, 1, 3000) AS own, substr(other.body, 1, 3000) AS english FROM ${this.inBoth} AND own.id > ? ORDER BY own.id LIMIT ${Math.trunc(limit)}`, this.source.language, language, after);
+  }
+  putGlossary(meanings: ReadonlyMap<string, string[]>, pairs: number): void {
+    this.transaction(() => {
+      this.db.exec("DELETE FROM glossary");
+      const put = this.db.prepare("INSERT INTO glossary VALUES (?,?)");
+      for (const [word, meaning] of meanings) put.run(word, meaning.join("|"));
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('glossary', ?)").run(String(pairs));
+    });
+  }
+  glossary(words: readonly string[]): Map<string, string[]> {
+    if (!words.length) return new Map();
+    return new Map(this.all<{ word: string; meaning: string }>(`SELECT word, meaning FROM glossary WHERE word IN (${words.map(() => "?").join(",")})`, ...words).map((row) => [row.word, row.meaning.split("|")]));
+  }
+
+  // ---- articles by meaning (meaning.ts) ----
+
+  meaning: NationalMeaning | null = null;
+  private readonly withMeaning = "unit JOIN doc ON doc.id=unit.doc AND doc.section='act' LEFT JOIN unit_vector ON unit_vector.unit=unit.id WHERE unit.lang=? AND length(unit.body) > 40";
+  unitsWithoutVector(limit: number): MeaningUnit[] {
+    return this.all<MeaningUnit>(`SELECT unit.id, doc.name, unit.heading, substr(unit.body, 1, 700) AS body FROM ${this.withMeaning} AND unit_vector.unit IS NULL LIMIT ${Math.trunc(limit)}`, this.source.language);
+  }
+  putVectors(rows: Array<{ id: number; vector: Uint8Array }>): void {
+    // An act read anew meanwhile has other rows: a vector of a row that is gone is not kept.
+    const put = this.db.prepare("INSERT OR REPLACE INTO unit_vector SELECT id, ? FROM unit WHERE id=?");
+    this.transaction(() => rows.forEach(({ id, vector }) => put.run(vector, id)));
+  }
+  vectorCounts(): { units: number; vectors: number } {
+    return this.one<{ units: number; vectors: number }>(`SELECT count(*) AS units, count(unit_vector.unit) AS vectors FROM ${this.withMeaning}`, this.source.language)!;
+  }
+  vectorRows(): Iterable<VectorRow> {
+    return this.db.prepare(`SELECT doc.ref, unit.unit, doc.name, unit_vector.vec AS vector FROM ${this.withMeaning} AND unit_vector.unit IS NOT NULL`).iterate(this.source.language) as Iterable<VectorRow>;
   }
 
   /**
@@ -139,6 +191,7 @@ export class NationalLawStore {
 
   close(): void {
     this.stop();
+    this.meaning?.stop();
     this.db.close();
   }
 

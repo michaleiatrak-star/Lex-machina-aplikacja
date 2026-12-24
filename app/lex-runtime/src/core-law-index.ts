@@ -261,8 +261,12 @@ const CORE_LAW_PDF_LIMITS = { maxBytes: 128 * 1024 * 1024, maxPages: 5_000, maxT
 const PDF_TIMEOUT_MS = 10 * 60_000;
 // Strona, na której po usunięciu nagłówka Dz.U. zostaje mniej znaków, jest skanem.
 const OCR_MIN_PAGE_CHARS = 40;
-// OCR idzie partiami stron; partia to osobne wywołanie lokalnego OCR.
-const OCR_BATCH_PAGES = 25;
+// OCR idzie strona po stronie, każda zapisywana od razu: strona trwa 2-4 min na słabszym komputerze,
+// a przerwana partia 25 stron traciła całą pracę i zaczynała się od nowa (raport z testów 0.2.61).
+const OCR_BATCH_PAGES = 1;
+// Po tylu nieudanych podejściach do tej samej strony akt czeka tydzień (użytkownik może wymusić).
+const OCR_PAGE_ATTEMPTS = 3;
+const OCR_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
 const OCR_MAX_PAGES = 1_000;
 const MAX_CONSECUTIVE_FAILURES = 5;
 // Przy użyciu kopii relacje aktu są sprawdzane w ELI co kwadrans (jak dotąd), ale w tle:
@@ -848,6 +852,8 @@ type ActState = {
   retryAt?: string | null;
   // Trwały brak tekstu w ELI (nie awaria): opis przyczyny.
   unavailable?: string | null;
+  // Strona skanu, na której OCR się zatrzymał, i ile razy z rzędu.
+  ocrFailed?: { page: number; count: number } | null;
   // The act's history in ELI from its promulgation (relations of the act itself, not of its t.j.):
   // every amending act, every consolidated text, the acts that repealed it (user 2026-12-11).
   history?: ActHistory;
@@ -1030,6 +1036,28 @@ class CoreLawPermanentError extends Error {
     super(message);
   }
 }
+
+/** OCR skanu zatrzymał się na stronie; wcześniejsze strony są zapisane. */
+class CoreLawOcrError extends Error {
+  constructor(message: string, readonly page: number) {
+    super(message);
+  }
+}
+
+/**
+ * Umowa międzynarodowa, której ELI nie publikuje: jest tylko strona numeru ze spisem treści, a tekst był
+ * w załączniku do numeru (CMR, DU/1962/238: 1 strona, 0 artykułów, wcześniej uznana za pobraną).
+ */
+function treatyIssuePageOnly(act: Pick<CoreActRecord, "title" | "type" | "pages" | "articleOrder" | "text" | "textSource">): boolean {
+  return (
+    (act.textSource === "pdf" || act.textSource === "ocr") &&
+    act.articleOrder.length === 0 &&
+    (act.pages ?? 99) <= 2 &&
+    /^(?:konwencj|umow|protok|traktat|porozumieni|pakt|kart)/iu.test(act.type || act.title) &&
+    /\bT\s?R\s?E\s?[ŚS]\s?[ĆC]\b/u.test(act.text.toUpperCase().replace(/Ś/gu, "S").replace(/Ć/gu, "C"))
+  );
+}
+const TREATY_ISSUE_PAGE = "ELI udostępnia tylko stronę numeru Dz.U. ze spisem treści; tekstu umowy międzynarodowej tam nie ma.";
 
 // Trwały błąd pobrania jest ponawiany raz na dobę, nie przy każdym cyklu.
 const PERMANENT_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -1738,6 +1766,7 @@ export class CoreLawIndex {
       // Kopia bez artykułów sprzed wersji 2 (pusty HTML t.j. albo PDF bez wierszy) jest
       // traktowana jak niepobrana, więc odświeżanie pobiera ją ponownie.
       if (!record.extraction && record.articleOrder.length === 0) return null;
+      if (treatyIssuePageOnly(record)) return null;
       // A regulation held as text: its paragraphs are its units for reading (§ 5 rozporządzenia).
       if (record.articleOrder.length === 0 && record.text) {
         const paragraphs = splitParagraphs(record.text);
@@ -2191,6 +2220,7 @@ export class CoreLawIndex {
         state.lastError = null;
         state.retryAt = null;
         state.unavailable = null;
+        state.ocrFailed = null;
         consecutiveFailures = 0;
       } catch (error) {
         // Keep the text already held; only record why this attempt failed.
@@ -2199,7 +2229,15 @@ export class CoreLawIndex {
           // Brak tekstu w ELI to nie awaria źródła: nie blokuje pozostałych aktów.
           state.retryAt = new Date(this.now() + PERMANENT_RETRY_MS).toISOString();
           state.unavailable = error.noText ? error.message : null;
-          if (error.noText) state.lastError = null;
+          if (error.noText) {
+            state.lastError = null;
+            if (!this.record(state.currentEli ?? ref.eli)) Object.assign(state, { fetchedAt: null, articleCount: 0 });
+          }
+        } else if (error instanceof CoreLawOcrError) {
+          // A page of a scan is this computer's failure, not ELI's: the other acts go on.
+          const count = state.ocrFailed?.page === error.page ? state.ocrFailed.count + 1 : 1;
+          if (error.page) state.ocrFailed = { page: error.page, count };
+          if (error.page && count >= OCR_PAGE_ATTEMPTS) state.retryAt = new Date(this.now() + OCR_RETRY_MS).toISOString();
         } else {
           consecutiveFailures += 1;
         }
@@ -2291,7 +2329,8 @@ export class CoreLawIndex {
         });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
-        throw new Error(`OCR skanu ELI nie powiódł się (strony ${batch[0]}-${batch.at(-1)}): ${detail}`);
+        if (detail.startsWith("BACKGROUND_WORK_DEFERRED")) throw new CoreLawOcrError("Odczyt skanu odłożony: komputer ma za mało wolnej pamięci. Aplikacja wróci do niego sama.", 0);
+        throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${detail}`, batch[0]!);
       }
       for (const result of results) cached[result.page] = result.text;
       this.progress.done = before + batch.length;
@@ -2400,6 +2439,9 @@ export class CoreLawIndex {
           : `ELI udostępnia dla tego aktu tylko skan (${pages} str.) bez tekstu artykułów.`,
         true
       );
+    }
+    if (treatyIssuePageOnly({ title: text(meta.title) ?? eli, type: text(meta.type), textSource, articleOrder: order, text: body, ...(pages ? { pages } : {}) })) {
+      throw new CoreLawPermanentError(TREATY_ISSUE_PAGE, true);
     }
     // Niezależne potwierdzenie odczytu PDF: artykuł słowo w słowo zgodny ze starszym t.j. w
     // urzędowym HTML ELI. Tylko potwierdza (różnica to zwykle nowelizacja), nie odmawia.

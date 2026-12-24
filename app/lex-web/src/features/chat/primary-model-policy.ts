@@ -125,6 +125,28 @@ export function canExecutePrimaryModel(
   return providerConfigured === true;
 }
 
+// The introductory guide must distinguish an actually ready setup from an
+// available model name or an account client which can only log in later.
+export function firstStepsAccess(input: {
+  loading: boolean;
+  runtimeOnline: boolean;
+  source: PrimaryModelSource;
+  modelId: string;
+  modelSelectable: boolean;
+  providerConfigured?: boolean;
+  accountAuthenticated: boolean;
+  localModelReady: boolean;
+}): "checking" | "configured" | "missing" {
+  if (input.loading) return "checking";
+  if (!input.runtimeOnline || !input.modelId || !input.modelSelectable) return "missing";
+  const ready = input.source === "local"
+    ? input.localModelReady && input.modelId.startsWith("local/")
+    : isAccountPrimarySource(input.source)
+      ? input.accountAuthenticated && input.modelId.startsWith(`account/${runtimeProviderForPrimarySource(input.source)}/`)
+      : input.providerConfigured === true && !input.modelId.startsWith("account/") && !input.modelId.startsWith("local/");
+  return ready ? "configured" : "missing";
+}
+
 // Account sessions (Claude Code / Codex): "default" leaves the choice to the
 // client; the rest are the two newest versions of each main family, read from the
 // provider by the runtime (/api/models/:provider/account). This seed is shown until

@@ -95,6 +95,20 @@ describe("identifier detectors", () => {
     expect(found.some(([, value]) => String(value).includes("1234/25"))).toBe(false);
   });
 
+  it("vehicles, policies and claims of a carriage case (test report of 0.2.61)", () => {
+    const of = (text: string) => [...new Set(detectIdentifiers(text).map((span) => `${span.kind} ${span.value}`))];
+    expect(of("Samochód ciężarowy KR1234F z naczepą KRA 98PX, VIN: WVWZZZ1JZXW000001")).toEqual(["VEHICLE_PLATE KR1234F", "VEHICLE_PLATE KRA 98PX", "VIN WVWZZZ1JZXW000001"]);
+    expect(of("ciągnik siodłowy WX 12345")).toEqual(["VEHICLE_PLATE WX 12345"]);
+    expect(of("nr nadwozia WVWZZZ1JZXW000001")).toEqual(["VIN WVWZZZ1JZXW000001"]);
+    expect(of("Polisa OC przewoźnika nr 903014567890")).toEqual(["POLICY_NUMBER 903014567890"]);
+    expect(of("numer polisy: AB-1234567/22; szkoda nr PL2026/123456")).toEqual(["POLICY_NUMBER AB-1234567/22", "POLICY_NUMBER PL2026/123456"]);
+    // Amounts, dates, provisions, invoices, models and a carriage note are left alone.
+    for (const plain of [
+      "polisa na kwotę 100000 zł", "szkoda w wysokości 123456 zł", "szkoda 25000 EUR z dnia 12.05.2026", "szkody z 2026-05-12", "polisa z dnia 12.05.2026",
+      "ciągnik DAF XF 480 i VAT 2026, Dz.U. 1964", "samochód zgodnie z KC 1234", "pojazd, faktura FV 2026/12, wartość 120000", "pojazd za PLN 12000, list CMR 12345", "samochód NR 12345", "w sprawie WX 12345 bez związku"
+    ]) expect(of(plain), plain).toEqual([]);
+  });
+
   it("a birth date in a form heading, also with the place of birth", () => {
     const dates = (text: string) => detectIdentifiers(text).filter((span) => span.kind === "BIRTH_DATE").map((span) => span.value);
     expect(dates("Data i miejsce urodzenia 02.11.1975 GDAŃSK")).toEqual(["02.11.1975"]);

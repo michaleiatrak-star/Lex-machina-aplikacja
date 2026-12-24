@@ -20,6 +20,8 @@ export const KIND_LABEL: Record<string, string> = {
   LAND_REGISTRY: t("Księga wieczysta"),
   KRS: "KRS",
   VEHICLE_PLATE: "Nr rejestracyjny",
+  VIN: "VIN",
+  POLICY_NUMBER: "Nr polisy / szkody",
   BAR_NUMBER: "Nr wpisu adwokata/radcy",
   PAYMENT_CARD: t("Karta płatnicza"),
   NETWORK_ID: t("Adres IP / MAC"),

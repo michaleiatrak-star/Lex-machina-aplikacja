@@ -137,6 +137,8 @@ export type PiiKind =
   | "LAND_REGISTRY"
   | "BIRTH_DATE"
   | "VEHICLE_PLATE"
+  | "VIN"
+  | "POLICY_NUMBER"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
   | "NETWORK_ID"
@@ -3469,6 +3471,12 @@ export type UsageMonth = { month: string; total: UsageRow; models: Array<{ model
 // Ustawienia > Zużycie: the account's tokens per month and model.
 export function getMyUsage(): Promise<{ months: UsageMonth[] }> {
   return json<{ months: UsageMonth[] }>("/api/usage/me");
+}
+
+/** What the account has used in a case; `limit`: its model account is close to its limit or has reached it. */
+export type CaseUsage = UsageRow & { limit?: { status: string; utilization?: number; resetsAt?: string } };
+export function getCaseUsage(caseId: string, provider: string): Promise<CaseUsage> {
+  return json<CaseUsage>(`/api/usage/case/${encodeURIComponent(caseId)}?provider=${encodeURIComponent(provider)}`);
 }
 
 // "Zatrzymaj": stops the running turn of this execution id (its owner only).

@@ -118,3 +118,6 @@
 .lx-first-inline { padding: 16px; margin-bottom: 16px; border: 1px solid var(--lx-focus); border-radius: 10px; }
 .lx-first-inline strong { display: block; margin-bottom: 6px; }
 .workspace-windowbar:has(.lx-guide-launcher > details[open]) { z-index: 1150; }
+
+.lx-first-provider-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.lx-first-provider-grid > button { min-height: 48px; justify-content: center; font-weight: 600; }

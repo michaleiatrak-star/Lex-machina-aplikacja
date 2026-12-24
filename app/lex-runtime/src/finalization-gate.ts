@@ -8,7 +8,7 @@ import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { caseFileKey } from "./verification-ledger.js";
 import { signaturesIn } from "./court-of-signature.js";
-import { countryCaseNumbers, nationalRecord } from "./national-rag/references.js";
+import { countryCaseNumbers, nationalRecord, englishArticles } from "./national-rag/references.js";
 import { caseDateFindings, caseDateMarker, markWrongCaseDates, type CaseDateFinding } from "./citation-identity.js";
 import {
   VerificationLedger,
@@ -547,11 +547,13 @@ export function completeBareArticleActs(
 export function detectLegalReferences(text: string): DetectedLegalReference[] {
   const references: DetectedLegalReference[] = [];
   const lines = text.split(/\r?\n/);
+  const english = englishArticles(text);
 
   lines.forEach((lineText, index) => {
     const line = index + 1;
     // The application's own control note names the judgment it checked; it is no claim.
     if (APP_CONTROL_NOTE.test(lineText)) return;
+    references.push(...english(lineText).map((claim) => ({ claim, kind: "statute" as const, line, lineText })));
     references.push(
       ...collectMatches(lineText, line, "statute", ARTICLE_PATTERN),
       ...collectMatches(lineText, line, "journal", DZU_PATTERN),

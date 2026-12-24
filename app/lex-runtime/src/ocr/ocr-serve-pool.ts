@@ -13,6 +13,7 @@ export type OcrServeJob = Record<string, unknown>;
 
 type Worker = {
   key: string;
+  group: string | undefined;
   child: ChildProcessWithoutNullStreams;
   busy: boolean;
   lastUsed: number;
@@ -65,13 +66,22 @@ export class OcrServePool {
     worker.child.kill();
   }
 
+  /** Whether a worker of the group is loaded. */
+  holds(group: string): boolean {
+    return this.workers.some((item) => item.group === group && item.child.exitCode === null);
+  }
+
+  closeIdle(group: string): void {
+    for (const worker of [...this.workers]) if (worker.group === group && !worker.busy) this.close(worker);
+  }
+
   closeAll(): void {
     for (const worker of [...this.workers]) this.close(worker);
   }
 
-  private start(key: string, python: string, args: string[], env: NodeJS.ProcessEnv): Worker {
+  private start(key: string, group: string | undefined, python: string, args: string[], env: NodeJS.ProcessEnv): Worker {
     const child = spawn(python, args, { stdio: ["pipe", "pipe", "pipe"], env, windowsHide: true });
-    const worker: Worker = { key, child, busy: false, lastUsed: Date.now(), stdoutBuffer: "", onLine: null, onStderr: null, onExit: null };
+    const worker: Worker = { key, group, child, busy: false, lastUsed: Date.now(), stdoutBuffer: "", onLine: null, onStderr: null, onExit: null };
     child.stdout.on("data", (chunk: Buffer) => {
       worker.stdoutBuffer += chunk.toString("utf8");
       let at = worker.stdoutBuffer.indexOf("\n");
@@ -99,10 +109,12 @@ export class OcrServePool {
    * One job on a free worker of this configuration (a new worker when all are busy).
    * `onStderr` gets the job's stderr (pages, stats, errors) as it comes.
    */
-  run(args: { key: string; python: string; workerArgs: string[]; env: NodeJS.ProcessEnv; job: OcrServeJob; onStderr: (text: string) => void }): OcrServeRun {
-    const worker =
-      this.workers.find((item) => item.key === args.key && !item.busy && item.child.exitCode === null) ??
-      this.start(args.key, args.python, args.workerArgs, args.env);
+  run(args: { key: string; python: string; workerArgs: string[]; env: NodeJS.ProcessEnv; job: OcrServeJob; onStderr: (text: string) => void; onStart?: (pid: number | undefined) => void; group?: string }): OcrServeRun {
+    const free = this.workers.find((item) => item.key === args.key && !item.busy && item.child.exitCode === null);
+    // A worker of the same group with another share of the cores gives its memory back first.
+    if (!free && args.group) this.closeIdle(args.group);
+    const worker = free ?? this.start(args.key, args.group, args.python, args.workerArgs, args.env);
+    if (!free) args.onStart?.(worker.child.pid);
     worker.busy = true;
     const id = String(this.nextId++);
     let settle!: { resolve: () => void; reject: (error: Error) => void };

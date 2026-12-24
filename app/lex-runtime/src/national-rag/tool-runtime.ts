@@ -16,6 +16,11 @@ const MAX_CHANGES = 8;
 const FETCH_MS = 60_000;
 // The provisions read for a question before the model starts; what is not held by then is left to the tools.
 const JUDGMENTS_MS = 8_000;
+/**
+ * Words of a language no model here knows lead, its translation adds. Measured 2026-12-24 on 44 questions in Kinyarwanda,
+ * the right article among the first 1/4/8: own words 25/34/35, translation at equal terms 17/34/37, this 25/37/40.
+ */
+const OWN_WORDS_WEIGHT = 5;
 const PRELOAD_MS = 20_000;
 
 const string = (description: string) => ({ type: "string", description });
@@ -24,6 +29,8 @@ const tool = (name: string, description: string, required: string[], properties:
 const VERBS: Record<NationalChange["kind"], string> = { AMENDS: "zmienia", REPEALS: "uchyla", REPEALS_PART: "uchyla w części" };
 const CITED_WEIGHT = 1.3;
 const OWN_WORDING = 1_500;
+/** Of the list by meaning (meaning.ts) against one list by words. */
+const MEANING_WEIGHT = 2;
 type Wanted = { ref: string; unit: string; about: string };
 /** Lists as one, by rank and the list's weight: an article several name goes first. */
 function fused(lists: Array<[weight: number, list: Wanted[]]>): Wanted[] {
@@ -154,15 +161,17 @@ export class NationalRagToolRuntime {
     const language = questionLanguage(question, this.store.source);
     const nearest = (text: string, lang: string): Wanted[] => this.nearest(text, lang).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }));
     const english = this.store.source.language;
+    const meaning = ((await this.store.meaning?.nearest(words ? `${words.terms} ${words.question}`.trim() : language === english ? question : "")) ?? []).map((item) => ({ ...item, about: "" }));
     const wanted = (words
       ? fused([
           // Kinyarwanda and French find their own articles; the modules' choice for a question in Polish is the weaker half.
-          language ? [language === english ? 1 : 2, nearest(question, language)] : [0.5, this.topics(question)],
+          language ? [language === english ? 1 : language === this.store.source.glossary?.language ? OWN_WORDS_WEIGHT : 2, nearest(question, language)] : [0.5, this.topics(question)],
           [1, nearest(words.question, english)],
+          [MEANING_WEIGHT, meaning],
           ...(words.terms ? [[1, nearest(words.terms, english)], [1, nearest(`${words.terms} ${words.question}`, english)]] as Array<[number, Wanted[]]> : [])
         ])
       : language
-        ? nearest(question, language).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
+        ? (meaning.length ? fused([[1, nearest(question, language)], [MEANING_WEIGHT, meaning]]) : nearest(question, language)).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
         : this.topics(question)).slice(0, limits.articles);
     this.appendix = limits.small && language === "rw" ? { language, provisions: wanted } : null;
     const blocks: string[] = [];
@@ -192,7 +201,7 @@ export class NationalRagToolRuntime {
       blocks.length
         ? `Odpowiedź opieraj na tych tekstach. Przy przepisie podaj artykuł, pełną nazwę aktu z numerem i adres. Nie podawaj innego aktu, numeru ani liczby z pamięci. Gdy teksty nie wystarczą: ${SEARCH}, ${READ}; gdy i to nie wystarczy, napisz, czego nie ustalono.`
         : `Aplikacja nie dobrała przepisu. Znajdź go ${SEARCH} i odczytaj ${READ}; bez odczytu nie podawaj aktu, numeru ani treści przepisu, napisz, że go nie ustalono.`,
-      ...(this.appendix && blocks.length ? [`The question is in Kinyarwanda${words ? ` and means: "${words.question}"` : ""}. Answer in English, in short sentences; the application adds the official Kinyarwanda wording of the article you cite.`] : []),
+      ...(this.appendix && blocks.length ? [`The question is in Kinyarwanda${words ? ` (a rough machine translation, which may be wrong: "${words.question}")` : ""}. Answer in English, in short sentences; the application adds the official Kinyarwanda wording of the article you cite.`] : []),
       ...blocks
     ].join("\n\n");
   }

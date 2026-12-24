@@ -5,7 +5,7 @@ import type { PiiKind, PiiSpan } from "./pseudonymizer.js";
  * Deterministic detectors for identification numbers. Every number with a
  * checksum is validated, so ordinary numbers (amounts, case numbers, article
  * numbers) are not taken for identifiers; numbers without a checksum
- * (KRS, birth date, registration plate, 9-digit phone) need their context word.
+ * (KRS, birth date, registration plate, policy, 9-digit phone) need their context word.
  */
 
 function digits(value: string): string {
@@ -149,7 +149,17 @@ type Detector = {
   validate?: (value: string) => boolean;
   // Capture group holding the identifier when the pattern includes context.
   group?: number;
+  // Words that must stand in the NEAR_CHARS before the match.
+  near?: RegExp;
 };
+const NEAR_CHARS = 90;
+
+/** 17 characters without I, O and Q, the serial number at the end in digits. */
+export function validVin(value: string): boolean {
+  const raw = value.toUpperCase().replace(/[\s-]/gu, "");
+  return /^[A-HJ-NPR-Z0-9]{13}\d{4}$/u.test(raw) && /[A-Z]/u.test(raw.slice(0, 8)) && (raw.match(/\d/gu)?.length ?? 0) >= 5;
+}
+const VEHICLE_WORDS = /(?:pojazd|samoch[oó]d|ciągnik|ciagnik|naczep|przyczep|motocykl|motorower|ciężarów|autobus|\baut(?:o|a|em|u)\b|\brej\.|rejestracyjn|\bmark[iaąę]\b)/iu;
 
 const DETECTORS: Detector[] = [
   { kind: "PESEL", regex: /(?<![\d-])\d{11}(?![\d-])/g, validate: validPesel },
@@ -253,6 +263,23 @@ const DETECTORS: Detector[] = [
     regex: /(?:nr\.?\s+rej\.?|numer(?:ze|u)?\s+rejestracyjn\w*|tablic\w*\s+rejestracyjn\w*)\s*:?\s*([A-Z]{1,3}\s?[0-9A-Z]{4,5})(?![\w])/giu,
     group: 1
   },
+  // "ciągnik siodłowy WX 12345 z naczepą KR 9876P" (0.2.61 left every plate without "nr rej.").
+  {
+    kind: "VEHICLE_PLATE",
+    // Two letters and five characters, or three and four to five; not an amount or a document ("PLN 12000", "CMR 1234").
+    regex: /(?<![\p{L}\d])(?!(?:PLN|CMR|VAT|NIP|KRS|REG|PIT|CIT|TIR|DHL|CHF|CZK|HUF|RON|SEK|NOK|GBP|DKK|NR)[ \d-])(?:[BCDEFGHKLNOPRSTWZ][A-Z][ -]?(?=[A-Z]*\d[A-Z]*\d)[0-9A-Z]{5}|[BCDEFGHKLNOPRSTWZ][A-Z]{2}[ -]?(?=[A-Z]*\d[A-Z]*\d)[0-9A-Z]{4,5})(?![\p{L}\d]|[.,/]\d)/gu,
+    near: VEHICLE_WORDS
+  },
+  { kind: "VIN", regex: /(?<![\p{L}\d])[A-HJ-NPR-Z0-9]{13}\d{4}(?![\p{L}\d])/gu, validate: validVin },
+  { kind: "VIN", regex: /(?:\bVIN\b|\b(?:nr|numer\p{L}*)\s+(?:nadwozia|podwozia|ramy))(?:\s+(?:nr|numer)\.?)?\s*[:–-]?\s*((?=[\p{L}\d]*\d)[A-Z0-9]{10,17})(?![\p{L}\d])/giu, group: 1 },
+  // "polisa OC nr 123456789", "nr polisy: AB-1234567/22", "szkoda nr PL2026/123456".
+  {
+    kind: "POLICY_NUMBER",
+    regex: /(?<!\p{L})(?:polis\p{L}*|szkod\p{L}*)(?:[^\n\d;.]{0,40}?(?<!\p{L})(?:nr|numer\p{L}*|seri\p{L}*)\.?)?\s*:?\s*((?:[A-Z]{1,6}[ /-]?)?\d(?=(?:[A-Z0-9/-]*\d){4})[A-Z0-9/-]*[A-Z0-9])(?![\p{L}\d]|\s*(?:zł|PLN|EUR|euro))/giu,
+    // A number written in capitals; "szkody z 2026-05-12" is a date.
+    validate: (value) => !/[a-ząćęłńóśźż]/u.test(value) && !/^(?:19|20)\d{2}[-/]\d{1,2}[-/]\d{1,2}$/u.test(value),
+    group: 1
+  },
   // Network addresses: IPv4 (each octet 0-255), IPv6 (checked by node:net, so "12:30:45" is no
   // address) and MAC ("00:1A:2B:3C:4D:5E", "00-1a-2b-3c-4d-5e", "001a.2b3c.4d5e").
   { kind: "NETWORK_ID", regex: /(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\d|\.\d)/g },
@@ -303,6 +330,7 @@ export function detectIdentifiers(text: string): PiiSpan[] {
       if (offset < 0) continue;
       if (detector.validate && !detector.validate(value)) continue;
       const start = match.index + offset;
+      if (detector.near && !detector.near.test(text.slice(Math.max(0, start - NEAR_CHARS), start))) continue;
       spans.push({
         start,
         end: start + value.length,
