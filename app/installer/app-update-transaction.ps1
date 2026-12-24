@@ -8,6 +8,15 @@
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+# Started by a PowerShell 7 (an application opened from its console), Windows PowerShell 5.1 inherits
+# its module folders and does not find Get-FileHash: the update was rejected before it began
+# (installer acceptance, 2026-12-24). The installer started below inherits the plain folders too.
+if ($PSVersionTable.PSEdition -ne "Core") {
+  $env:PSModulePath = @(
+    [IO.Path]::Combine($env:ProgramFiles, "WindowsPowerShell\Modules"),
+    [IO.Path]::Combine($env:SystemRoot, "System32\WindowsPowerShell\v1.0\Modules")
+  ) -join ";"
+}
 # An error that ends the script closes the progress window first (Stop-UpdateProgress), then ends it as before.
 trap { if (Get-Command Stop-UpdateProgress -ErrorAction SilentlyContinue) { Stop-UpdateProgress }; break }
 
