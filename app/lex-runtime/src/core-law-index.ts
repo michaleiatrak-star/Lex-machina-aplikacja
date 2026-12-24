@@ -2236,8 +2236,8 @@ export class CoreLawIndex {
         } else if (error instanceof CoreLawOcrError) {
           // A page of a scan is this computer's failure, not ELI's: the other acts go on.
           const count = state.ocrFailed?.page === error.page ? state.ocrFailed.count + 1 : 1;
-          state.ocrFailed = { page: error.page, count };
-          if (count >= OCR_PAGE_ATTEMPTS) state.retryAt = new Date(this.now() + OCR_RETRY_MS).toISOString();
+          if (error.page) state.ocrFailed = { page: error.page, count };
+          if (error.page && count >= OCR_PAGE_ATTEMPTS) state.retryAt = new Date(this.now() + OCR_RETRY_MS).toISOString();
         } else {
           consecutiveFailures += 1;
         }
@@ -2329,6 +2329,7 @@ export class CoreLawIndex {
         });
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
+        if (detail.startsWith("BACKGROUND_WORK_DEFERRED")) throw new CoreLawOcrError("Odczyt skanu odłożony: komputer ma za mało wolnej pamięci. Aplikacja wróci do niego sama.", 0);
         throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${detail}`, batch[0]!);
       }
       for (const result of results) cached[result.page] = result.text;

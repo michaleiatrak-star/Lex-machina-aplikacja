@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { evidenceBudget, ocrWorkerFailure, readOcrPages } from "./ocr-result.js";
 import { fileURLToPath } from "node:url";
+import { roomForBackground, type RoomOptions } from "../background-load.js";
 import { documentWork } from "../document-work.js";
 import type { OcrAccelEnvironment } from "./ocr-acceleration.js";
 import type {
@@ -31,14 +32,12 @@ export type LocalPaddleOcrOptions = {
   persistent?: boolean;
   // Whether a local text model holds memory (on the card) while this document is read.
   textModelResident?: () => boolean;
-  // Reading nobody waits for (old acts and rulings copied in the background): one process on a quarter
-  // of the cores below normal priority, waiting while the user's own document is read. Before, it took
-  // every core and the application answered clicks after 10-60 s (test report of 0.2.61, 2026-12-24).
+  // Reading nobody waits for (old acts and rulings copied in the background): one process below normal
+  // priority, before each page given the cores the user's work leaves (background-load.ts), waiting while
+  // the computer is busy, memory is short or the user's own document is read.
   quiet?: boolean;
+  room?: (options: RoomOptions) => Promise<number>;
 };
-
-/** A quarter of the cores for quiet reading, at least one. */
-export const quietThreads = (cpus: number): number => Math.max(1, Math.floor(cpus / 4));
 
 function lowerPriority(pid: number | undefined): void {
   try {
@@ -48,6 +47,8 @@ function lowerPriority(pid: number | undefined): void {
   }
 }
 
+/** The served workers of quiet reading: one at a time, whatever its cores. */
+const QUIET_GROUP = "quiet";
 const TEMP_PREFIX = "lex-paddle-ocr-";
 const LEFTOVER_MS = 24 * 60 * 60 * 1000;
 /**
@@ -184,8 +185,11 @@ export function ocrWorkerCount(args: {
 
 // Pages per worker pass (one pass = one process, one timeout).
 export const OCR_BATCH_PAGES = 30;
-// A quiet reading: a page can take minutes, and a pass over its limit loses all its pages.
-const QUIET_BATCH_PAGES = 5;
+// A quiet reading: a page can take minutes, and the computer's load is measured before each.
+const QUIET_BATCH_PAGES = 1;
+// A page being read stops when the user's programs have less than this left; it is read again later.
+const QUIET_LEAST_MEMORY = 0.6 * 1024 ** 3;
+const LOW_MEMORY = "OCR_STOPPED_LOW_MEMORY";
 const TIMEOUT_TICK_MS = 1_000;
 
 function defaultWorkerPath(): string {
@@ -209,6 +213,7 @@ implements OcrEngine {
   private readonly persistent: boolean;
   private readonly textModelResident: () => boolean;
   private readonly quiet: boolean;
+  private readonly room: (options: RoomOptions) => Promise<number>;
 
   constructor(options: LocalPaddleOcrOptions = {}) {
     this.python =
@@ -235,6 +240,7 @@ implements OcrEngine {
     this.persistent = (options.persistent ?? false) && process.env.LEX_OCR_PERSISTENT !== "off";
     this.textModelResident = options.textModelResident ?? (() => false);
     this.quiet = options.quiet ?? false;
+    this.room = options.room ?? roomForBackground;
   }
 
   async recognizePages(
@@ -305,11 +311,15 @@ implements OcrEngine {
       const cpus = os.availableParallelism?.() ?? os.cpus().length;
       const threads = process.env.LEX_OCR_THREADS?.trim()
         ? undefined
-        : this.quiet
-          ? String(quietThreads(cpus))
-          : workers > 1
-            ? String(Math.max(1, Math.floor(cpus / workers)))
-            : undefined;
+        : workers > 1
+          ? String(Math.max(1, Math.floor(cpus / workers)))
+          : undefined;
+      // The cores of each page of a quiet reading; its worker's memory counts only while it is not loaded.
+      const passThreads = async (): Promise<string | undefined> => {
+        if (!this.quiet) return threads;
+        const given = await this.room({ needs: () => (ocrServePool.holds(QUIET_GROUP) ? 0 : OCR_WORKER_MEMORY_BYTES), onWait: () => ocrServePool.closeIdle(QUIET_GROUP) });
+        return threads ?? String(given);
+      };
       const done = batches.map(() => 0);
       const report = onPage ? () => onPage(done.reduce((sum, value) => sum + value, 0)) : undefined;
       const raw: unknown[][] = [];
@@ -342,7 +352,7 @@ implements OcrEngine {
           const index = next++;
           // Background OCR: no new pass while the user's own document is being worked on.
           if (documentWork.inBackground()) await documentWork.idle();
-          raw[index] = await this.recognizeBatch(
+          const readPass = async () => this.recognizeBatch(
             input,
             dirOf(index),
             batches[index]!,
@@ -352,13 +362,18 @@ implements OcrEngine {
                   report();
                 }
               : undefined,
-            threads,
+            await passThreads(),
             acceleration,
             usage,
             workers,
             collected,
             persistent
           );
+          raw[index] = await readPass().catch((error: unknown) => {
+            // Stopped for the user's programs: the page is read once more when there is room.
+            if (this.quiet && error instanceof Error && error.message.startsWith(LOW_MEMORY)) return readPass();
+            throw error;
+          });
           draining = draining.then(drain);
           await draining;
         }
@@ -548,7 +563,7 @@ implements OcrEngine {
       python: this.python,
       workerArgs: [this.workerPath, "--serve"],
       env,
-      ...(this.quiet ? { onStart: lowerPriority } : {}),
+      ...(this.quiet ? { onStart: lowerPriority, group: QUIET_GROUP } : {}),
       job: {
         input: args.input,
         output: args.output,
@@ -571,14 +586,17 @@ implements OcrEngine {
       }
     });
     let active = 0;
+    let short = 0;
     const timer = setInterval(() => {
       if (!args.background || !documentWork.paused()) active += TIMEOUT_TICK_MS;
-      if (active >= this.timeoutMs) run.kill();
+      short = this.quiet && os.freemem() < QUIET_LEAST_MEMORY ? short + 1 : 0;
+      if (active >= this.timeoutMs || short >= 5) run.kill();
     }, TIMEOUT_TICK_MS);
     try {
       await run.done;
     } catch (error) {
       writeOcrRunLog(pages, 1, stderr);
+      if (short >= 5) throw new Error(`${LOW_MEMORY} (page ${pages[0]})`);
       if (active >= this.timeoutMs) {
         throw new Error(`OCR_ENGINE_TIMEOUT: Local PaddleOCR worker exceeded the configured timeout (pages ${pages[0]}-${pages.at(-1)}).`);
       }

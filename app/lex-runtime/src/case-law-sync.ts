@@ -1446,7 +1446,9 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
       for (const result of await ctx.ocr.recognizePages(data, scanned)) {
         if (result.page >= 1 && result.page <= pages.length) pages[result.page - 1] = result.text;
       }
-    } catch {
+    } catch (error) {
+      // The computer had no room for it: read at the next run, not stored without its text.
+      if (error instanceof Error && error.message.startsWith("BACKGROUND_WORK_DEFERRED")) throw error;
       // OCR unavailable or failed: the ruling is held with its card and link, without text.
     }
   }
@@ -1462,7 +1464,7 @@ async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
 async function textOrRetry<T>(ctx: SyncContext, source: string, id: string, read: () => Promise<T | null>): Promise<T | null> {
   return guardedItem<T | null, string>(ctx, `${source}:TEXT`, id, () => read().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    if (ctx.halted || transientNetworkError(error) || /HTTP_429|RUN_STALLED/u.test(message)) throw error;
+    if (ctx.halted || transientNetworkError(error) || /HTTP_429|RUN_STALLED|BACKGROUND_WORK_DEFERRED/u.test(message)) throw error;
     return null;
   }), null);
 }

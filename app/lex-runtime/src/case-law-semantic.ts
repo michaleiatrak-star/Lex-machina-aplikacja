@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
+import { backgroundThreads, measureLoad } from "./background-load.js";
 import { fillFacts, type CaseLawDatabase } from "./case-law-db.js";
 import { downloadVerified, sizeOf, type FetchLike, type VerifiedFile } from "./verified-download.js";
 
@@ -362,12 +363,13 @@ export type SemanticStatus = {
   error: string | null;
 };
 
-const state: { installing: boolean; progress: SemanticStatus["progress"]; error: string | null; timer: NodeJS.Timeout | null; indexing: boolean } = {
+const state: { installing: boolean; progress: SemanticStatus["progress"]; error: string | null; timer: NodeJS.Timeout | null; indexing: boolean; waited: number } = {
   installing: false,
   progress: null,
   error: null,
   timer: null,
-  indexing: false
+  indexing: false,
+  waited: 0
 };
 
 
@@ -380,6 +382,17 @@ export function startSemanticSearch(database: () => CaseLawDatabase | null, dire
   const tick = async () => {
     const db = database();
     if (!db || state.indexing) return;
+    state.indexing = true;
+    try {
+      // The user's programs first; on a computer that is always busy a portion goes on every 20 minutes.
+      if (state.waited < 60 && backgroundThreads(await measureLoad()) === 0) {
+        state.waited += 1;
+        return;
+      }
+      state.waited = 0;
+    } finally {
+      state.indexing = false;
+    }
     if (!shared) setSharedSemanticIndex(new SemanticIndex(directory(), new WorkerEmbedder()));
     state.indexing = true;
     const index = shared!;
