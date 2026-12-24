@@ -1431,12 +1431,14 @@ function numericDate(text: string): string | null {
 
 let pdfExtractor: { extract(data: Uint8Array): Promise<{ text: string; pageTexts?: string[] }> } | null = null;
 const OCR_MAX_PAGES = 60;
+// Reports of the authorities pass the 16 MB of an uploaded file (Rzecznik Finansowy, user 2026-12-24).
+const DOWNLOADED_PDF_LIMITS = { maxBytes: 64 * 1024 * 1024, maxPages: 2_000, maxTextChars: 20_000_000 };
 
 /** A PDF's text; pages without a text layer (scans) are read by the local OCR when there is one. */
 async function pdfText(ctx: SyncContext, data: Uint8Array): Promise<string> {
   if (!pdfExtractor) {
     const { LocalPdfTextExtractor } = await import("./pdf-text-extractor.js");
-    pdfExtractor = new LocalPdfTextExtractor(undefined, { lines: true, allowEmpty: true });
+    pdfExtractor = new LocalPdfTextExtractor(DOWNLOADED_PDF_LIMITS, { lines: true, allowEmpty: true });
   }
   const extracted = await pdfExtractor.extract(data);
   const pages = extracted.pageTexts ?? [extracted.text];
@@ -2376,7 +2378,7 @@ export const rfAdapter: SyncAdapter = {
           if (!response) continue;
           const bytes = new Uint8Array(await response.arrayBuffer());
           let text: string | null;
-          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) text = await pdfText(ctx, bytes);
+          if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) text = await textOrRetry(ctx, "RF", url, () => pdfText(ctx, bytes));
           else {
             const body = new TextDecoder("utf-8").decode(bytes);
             if (isImpervaPage(body)) return wait();
@@ -3402,7 +3404,7 @@ export const CASE_LAW_NOT_BULK: Array<{ source: string; reason: string }> = [
   { source: "Izby adwokackie i izby radców prawnych bez archiwum orzeczeń", reason: "wykaz izb i powód przy każdej — w pozycji sądów dyscyplinarnych I instancji (wybór izby)" }
 ];
 
-type AdapterRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; secondary?: { stored: number; error?: string } };
+type AdapterRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; /** The application waits (disk, another copy, its turn), not the source for the user: no window opens. */ held?: boolean; secondary?: { stored: number; error?: string } };
 const runs = new Map<string, AdapterRun>();
 const running = new Set<string>();
 // Sources an administrator asked to build on this installation (no server mode needed).
@@ -3610,16 +3612,22 @@ export const OTHER_COPY_WAITING = "bazę buduje inny proces Lex Machina na tym k
 
 const DISK_WAITING = "dysk z bazą orzeczeń nie odpowiada (uśpiony albo odłączony); pobieranie wznowi się, gdy odpowie";
 
+const SLOT_WAITING = `czeka na swoją kolej: naraz pobiera się najwyżej ${MAX_PARALLEL_BUILDS} źródeł`;
+
 function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   if (running.has(adapter.source)) return;
   if (!building.has(adapter.source)) return;
   if (running.size >= MAX_PARALLEL_BUILDS) {
+    // The reason it waited for before (a silent disk) is over: the window kept showing it for as long
+    // as the other sources held the places (user 2026-12-24).
+    const last = runs.get(adapter.source);
+    if (last?.held) runs.set(adapter.source, { ...last, waiting: SLOT_WAITING });
     const timer = setTimeout(() => buildStep(adapter, options), 5_000 + Math.floor(Math.random() * 5_000));
     timer.unref?.();
     return;
   }
   if (!options.database && !caseLawDisk.answers) {
-    runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: DISK_WAITING });
+    runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: DISK_WAITING, held: true });
     const timer = setTimeout(() => buildStep(adapter, options), 30_000);
     timer.unref?.();
     return;
@@ -3627,7 +3635,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   // Another running copy of the application builds this database: this one waits (case-law-db.ts).
   const other = options.database || options.fetcher ? null : otherCaseLawBuilder();
   if (other !== null) {
-    runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: `${OTHER_COPY_WAITING} (proces ${other})` });
+    runs.set(adapter.source, { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0, waiting: `${OTHER_COPY_WAITING} (proces ${other})`, held: true });
     const timer = setTimeout(() => buildStep(adapter, options), 60_000);
     timer.unref?.();
     return;
@@ -3653,6 +3661,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   const gapMs = options.gapMs ?? 1_000;
   const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch));
   running.add(adapter.source);
+  if (runs.get(adapter.source)?.held) runs.delete(adapter.source);
   void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
     .then((run) => {
       runs.set(adapter.source, run);

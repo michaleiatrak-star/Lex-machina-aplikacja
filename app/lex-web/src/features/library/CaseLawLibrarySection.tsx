@@ -101,6 +101,11 @@ const CHECK_WINDOW_SOURCES: Record<string, string> = {
   CBOSA: "CBOSA (orzeczenia NSA i WSA)"
 };
 
+/** The source waits for the user (a check, a sign-in), not the application for its disk or its turn. */
+export function needsUserWindow(run: CaseLawServerStatus["sources"][number]["lastRun"]): boolean {
+  return Boolean(run?.waiting) && !run?.held;
+}
+
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
   const head = t("ostatni przebieg {date}: nowych {stored}, pominiętych duplikatów {duplicates}", {
@@ -153,7 +158,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
   useEffect(() => {
     if (!admin || sessionWindow || !server || server.active) return;
     const blocked = server.sources.find(
-      (item) => item.building && item.lastRun?.waiting && (item.source === "SN" || SESSION_SOURCES[item.source] || CHECK_WINDOW_SOURCES[item.source]) && !autoOpened.includes(item.source)
+      (item) => item.building && needsUserWindow(item.lastRun) && (item.source === "SN" || SESSION_SOURCES[item.source] || CHECK_WINDOW_SOURCES[item.source]) && !autoOpened.includes(item.source)
     );
     if (!blocked) return;
     setAutoOpened((current) => [...current, blocked.source]);
