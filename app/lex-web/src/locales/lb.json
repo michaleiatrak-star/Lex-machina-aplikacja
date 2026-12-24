@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Fäerdeg — opmaachen",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Dëse Fall gëtt nach beaarbecht. Stoppt en oder waart op d'Resultat.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Waart op seng Rei: dräi aner Fäll gi scho beaarbecht",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "D'Erstelle vum Fichier gouf gestoppt. D'Äntwert bleift am Gespréich."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "D'Erstelle vum Fichier gouf gestoppt. D'Äntwert bleift am Gespréich.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Verbrauch an dësem Fall: {total} Token ({cached} aus dem Cache)",
+ "Limit konta modelu jest wyczerpany.": "D'Limitt vum Modellkonto ass opgebraucht.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "De Modellkonto huet {used} vu senger Limitt verbraucht: e laangt Schreiwes kann ënnerbrach ginn.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "De Modellkonto kënnt no un seng Limitt: e laangt Schreiwes kann ënnerbrach ginn.",
+ "Limit odnowi się: {when}.": "D'Limitt erneiert sech: {when}."
 }

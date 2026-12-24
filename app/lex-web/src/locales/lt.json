@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Paruošta — atidaryti",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Ši byla dar apdorojama. Sustabdykite arba palaukite rezultato.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Laukia savo eilės: jau apdorojamos trys kitos bylos",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Failo kūrimas sustabdytas. Atsakymas lieka pokalbyje."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Failo kūrimas sustabdytas. Atsakymas lieka pokalbyje.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Sunaudota šioje byloje: {total} žetonų ({cached} iš podėlio)",
+ "Limit konta modelu jest wyczerpany.": "Modelio paskyros limitas išnaudotas.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Modelio paskyra išnaudojo {used} limito: ilgas dokumentas gali nutrūkti.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Modelio paskyra artėja prie limito: ilgas dokumentas gali nutrūkti.",
+ "Limit odnowi się: {when}.": "Limitas atsinaujins: {when}."
 }

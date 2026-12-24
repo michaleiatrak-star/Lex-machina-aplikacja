@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Klar — åbn",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Denne sag behandles stadig. Stop den, eller vent på resultatet.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Venter på tur: Tre andre sager er allerede i gang",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Oprettelsen af filen er stoppet. Svaret bliver i samtalen."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Oprettelsen af filen er stoppet. Svaret bliver i samtalen.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Forbrug i denne sag: {total} tokens ({cached} fra cachen)",
+ "Limit konta modelu jest wyczerpany.": "Modelkontoens grænse er opbrugt.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Modelkontoen har brugt {used} af grænsen: et langt skriv kan blive afbrudt.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Modelkontoen nærmer sig grænsen: et langt skriv kan blive afbrudt.",
+ "Limit odnowi się: {when}.": "Grænsen fornyes: {when}."
 }

@@ -6,8 +6,9 @@ import { PseudonymizationVault, nominativeAddressBlocks } from "../privacy/pseud
 import { bielikRoutingModel, skillRouter } from "../skill-routing-settings.js";
 import { joinStepCitations, withSingleStepFooter } from "../document-citations.js";
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
-import { usageOwner, usageSummary } from "../usage-log.js";
+import { usageOwner, usageSummary, caseUsage, usageCase } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
+import { accountLimit } from "../providers/account-limit.js";
 import { claimFeeNotices, feeRates } from "../claim-fee.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
 import { astLines, compareFileWithDraft, draftLines, fileCheckReason } from "../file-consistency.js";
@@ -8604,6 +8605,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       steps: ExecutionSteps;
     }>();
 
+  // The account and the case of the work, for its usage (Ustawienia > Zużycie, the case's conversation).
+  const usageAccount = (res: Response): string => (options.authService ? responseAuthContext(res).user.userId : "local");
+  const metered = (req: Request, res: Response, next: NextFunction): void => {
+    const caseId = String(req.params.caseId ?? (req.body as { knowledge?: { caseId?: unknown } } | undefined)?.knowledge?.caseId ?? "");
+    usageOwner.run(usageAccount(res), () => usageCase.run(caseId, () => next()));
+  };
+
   // "Zatrzymaj" reaches the work of an execution id: an answer and a file made from it.
   const executionStops = new Map<string, { owner: string; controller: AbortController }>();
   const stoppable = (req: Request, res: Response, next: NextFunction): void => {
@@ -8620,6 +8628,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
   app.post(
     "/api/cases/:caseId/artifacts/generate",
+    metered,
     stoppable,
     async (req, res) => {
       if (keepAliveRequested(req)) keepResponseAlive(res);
@@ -11144,15 +11153,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     entry.controller.abort();
     res.json({ cancelled: true });
   });
-  // The account of the turn, for its usage (Ustawienia > Zużycie).
-  const usageAccount = (res: Response): string => (options.authService ? responseAuthContext(res).user.userId : "local");
   app.get("/api/usage/me", (_req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({ months: usageSummary(usageAccount(res)) });
   });
-  app.post("/api/sessions/execute", express.json({ limit: "32mb" }), (req, res, next) => {
-    usageOwner.run(usageAccount(res), () => next());
-  }, stoppable, async (req, res) => {
+  app.get("/api/usage/case/:caseId", (req, res) => {
+    res.set("Cache-Control", "no-store");
+    const limit = req.query.provider === "anthropic" ? accountLimit("anthropic") : null;
+    res.json({ ...caseUsage(usageAccount(res), String(req.params.caseId ?? "")), ...(limit ? { limit } : {}) });
+  });
+  app.post("/api/sessions/execute", express.json({ limit: "32mb" }), metered, stoppable, async (req, res) => {
     // The interface language: every model call of this request answers in it.
     enterAnswerLanguage(parseAnswerLanguage(req.get("X-Lex-Language")));
     if (keepAliveRequested(req)) keepResponseAlive(res);

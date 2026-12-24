@@ -2979,5 +2979,10 @@
   "Gotowe — otwórz": "Prêt — ouvrir",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Ce dossier est encore en cours de traitement. Arrêtez-le ou attendez le résultat.",
   "Czeka na swoją kolej: pracują już trzy inne sprawy": "En attente de son tour : trois autres dossiers sont déjà en cours",
-  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Création du fichier arrêtée. La réponse reste dans la conversation."
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Création du fichier arrêtée. La réponse reste dans la conversation.",
+  "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Consommation dans ce dossier : {total} jetons ({cached} depuis le cache)",
+  "Limit konta modelu jest wyczerpany.": "La limite du compte du modèle est épuisée.",
+  "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Le compte du modèle a utilisé {used} de sa limite : un long document peut être interrompu.",
+  "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Le compte du modèle approche de sa limite : un long document peut être interrompu.",
+  "Limit odnowi się: {when}.": "Renouvellement de la limite : {when}."
 }

@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Llest — obre",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Aquest assumpte encara s'està processant. Atureu-lo o espereu el resultat.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Esperant el seu torn: ja s'estan processant tres assumptes més",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creació del fitxer aturada. La resposta es manté a la conversa."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creació del fitxer aturada. La resposta es manté a la conversa.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Consum en aquest assumpte: {total} tokens ({cached} de la memòria cau)",
+ "Limit konta modelu jest wyczerpany.": "El límit del compte del model està exhaurit.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "El compte del model ha usat el {used} del límit: un escrit llarg es pot interrompre.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "El compte del model és a prop del límit: un escrit llarg es pot interrompre.",
+ "Limit odnowi się: {when}.": "El límit es renova: {when}."
 }

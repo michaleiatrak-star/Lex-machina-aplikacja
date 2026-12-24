@@ -2501,7 +2501,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       const { result, usage } = await meterUsage(() =>
         request.presetAnswer !== undefined || request.courtesyReply !== undefined
           ? modelCallsDisabled.run(request.presetAnswer !== undefined ? "plik z zapisanego projektu" : "odpowiedź aplikacji", () => this.executeTurn(request))
-          : this.executeTurn(request)
+          : this.executeTurn(request),
+        (spent) => void recordTurnUsage(request.provider, request.model, spent)
       );
       result.usage = usage;
       // Ustawienia > Zużycie: the turn's tokens under the account that sent it.

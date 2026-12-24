@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Klart — öppna",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Det här ärendet bearbetas fortfarande. Stoppa det eller vänta på resultatet.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Väntar på sin tur: tre andra ärenden bearbetas redan",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Skapandet av filen har stoppats. Svaret finns kvar i konversationen."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Skapandet av filen har stoppats. Svaret finns kvar i konversationen.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Förbrukning i ärendet: {total} token ({cached} från cachen)",
+ "Limit konta modelu jest wyczerpany.": "Modellkontots gräns är förbrukad.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Modellkontot har använt {used} av gränsen: en lång inlaga kan avbrytas.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Modellkontot närmar sig gränsen: en lång inlaga kan avbrytas.",
+ "Limit odnowi się: {when}.": "Gränsen förnyas: {when}."
 }

@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Valmis — ava",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Seda asja veel töödeldakse. Peatage töö või oodake tulemust.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Ootab oma järjekorda: juba töödeldakse kolme teist asja",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Faili loomine peatatud. Vastus jääb vestlusse alles."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Faili loomine peatatud. Vastus jääb vestlusse alles.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Kulu selles asjas: {total} tokenit ({cached} vahemälust)",
+ "Limit konta modelu jest wyczerpany.": "Mudelikonto limiit on ammendatud.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Mudelikonto on kasutanud {used} limiidist: pikk dokument võib katkeda.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Mudelikonto läheneb limiidile: pikk dokument võib katkeda.",
+ "Limit odnowi się: {when}.": "Limiit uueneb: {when}."
 }

@@ -2980,5 +2980,10 @@
   "Gotowe — otwórz": "Fertig – öffnen",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Dieser Fall wird noch bearbeitet. Stoppen Sie ihn oder warten Sie auf das Ergebnis.",
   "Czeka na swoją kolej: pracują już trzy inne sprawy": "Wartet, bis er an der Reihe ist: Drei andere Fälle werden bereits bearbeitet",
-  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Erstellung der Datei gestoppt. Die Antwort bleibt im Gespräch."
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Erstellung der Datei gestoppt. Die Antwort bleibt im Gespräch.",
+  "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Verbrauch in diesem Fall: {total} Token ({cached} aus dem Cache)",
+  "Limit konta modelu jest wyczerpany.": "Das Limit des Modellkontos ist ausgeschöpft.",
+  "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Das Modellkonto hat {used} seines Limits verbraucht: Ein langes Schreiben kann abbrechen.",
+  "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Das Modellkonto nähert sich seinem Limit: Ein langes Schreiben kann abbrechen.",
+  "Limit odnowi się: {when}.": "Das Limit erneuert sich: {when}."
 }

@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Pronto — apri",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Questa pratica è ancora in elaborazione. Interrompila o attendi il risultato.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "In attesa del proprio turno: altre tre pratiche sono già in lavorazione",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creazione del file interrotta. La risposta resta nella conversazione."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creazione del file interrotta. La risposta resta nella conversazione.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Consumo in questa pratica: {total} token ({cached} dalla cache)",
+ "Limit konta modelu jest wyczerpany.": "Il limite dell'account del modello è esaurito.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "L'account del modello ha usato il {used} del limite: un atto lungo può interrompersi.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "L'account del modello è vicino al limite: un atto lungo può interrompersi.",
+ "Limit odnowi się: {when}.": "Il limite si rinnova: {when}."
 }

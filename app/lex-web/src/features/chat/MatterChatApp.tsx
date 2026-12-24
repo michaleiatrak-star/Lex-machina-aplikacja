@@ -62,6 +62,7 @@ import { Button, Checkbox, SelectField, TextArea, TextInput, NativeInput } from 
 import { appendChatSuggestion, CaseChatWelcome } from "./CaseChatWelcome";
 import type { DraftEdit } from "./conversation-draft";
 import { createDraftStore, DraftTextArea, useHasDraft, type DraftStore } from "./ConversationDraft";
+import { CaseUsageNote } from "./CaseUsageNote";
 import type { ParallelControl } from "./ParallelMatters";
 import type { MatterStart } from "./parallel-matters";
 import { readFilesPanelOpen, saveFilesPanelOpen } from "../settings/text-size.js";
@@ -6366,6 +6367,7 @@ export default function MatterChatApp({
                   >
                     {t("Dokumenty sprawy")}
                   </Button>
+                  <CaseUsageNote caseId={caseId} provider={runtimeProvider} working={executing} />
                 </div>
               ) : null}
           {developerMode ? (

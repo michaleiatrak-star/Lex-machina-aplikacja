@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Gatavs — atvērt",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Šī lieta vēl tiek apstrādāta. Apturiet to vai gaidiet rezultātu.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Gaida savu kārtu: jau tiek apstrādātas trīs citas lietas",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Faila izveide apturēta. Atbilde paliek sarunā."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Faila izveide apturēta. Atbilde paliek sarunā.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Patēriņš šajā lietā: {total} žetoni ({cached} no kešatmiņas)",
+ "Limit konta modelu jest wyczerpany.": "Modeļa konta limits ir izsmelts.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Modeļa konts ir izmantojis {used} no limita: garš dokuments var pārtrūkt.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Modeļa konts tuvojas limitam: garš dokuments var pārtrūkt.",
+ "Limit odnowi się: {when}.": "Limits atjaunosies: {when}."
 }

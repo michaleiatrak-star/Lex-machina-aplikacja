@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Tilbúið — opna",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Enn er unnið að þessu máli. Stöðvaðu vinnsluna eða bíddu eftir niðurstöðunni.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Bíður eftir að röðin komi að því: þrjú önnur mál eru þegar í vinnslu",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Gerð skrárinnar var stöðvuð. Svarið er áfram í samtalinu."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Gerð skrárinnar var stöðvuð. Svarið er áfram í samtalinu.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Notkun í þessu máli: {total} tókar ({cached} úr skyndiminni)",
+ "Limit konta modelu jest wyczerpany.": "Takmark líkansreikningsins er uppurið.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Líkansreikningurinn hefur notað {used} af takmarkinu: langt skjal gæti stöðvast.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Líkansreikningurinn nálgast takmarkið: langt skjal gæti stöðvast.",
+ "Limit odnowi się: {when}.": "Takmarkið endurnýjast: {when}."
 }

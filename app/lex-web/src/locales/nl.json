@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Klaar — openen",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Deze zaak wordt nog verwerkt. Stop de verwerking of wacht op het resultaat.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Wacht op zijn beurt: er worden al drie andere zaken verwerkt",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Aanmaken van het bestand gestopt. Het antwoord blijft in het gesprek."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Aanmaken van het bestand gestopt. Het antwoord blijft in het gesprek.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Verbruik in deze zaak: {total} tokens ({cached} uit de cache)",
+ "Limit konta modelu jest wyczerpany.": "De limiet van het modelaccount is bereikt.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Het modelaccount heeft {used} van de limiet gebruikt: een lang stuk kan worden onderbroken.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Het modelaccount nadert de limiet: een lang stuk kan worden onderbroken.",
+ "Limit odnowi się: {when}.": "De limiet wordt vernieuwd: {when}."
 }

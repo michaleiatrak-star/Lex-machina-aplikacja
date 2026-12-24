@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Valmis — avaa",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Asiaa käsitellään vielä. Pysäytä se tai odota tulosta.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Odottaa vuoroaan: kolmea muuta asiaa käsitellään jo",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Tiedoston luominen pysäytetty. Vastaus jää keskusteluun."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Tiedoston luominen pysäytetty. Vastaus jää keskusteluun.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Kulutus tässä asiassa: {total} tokenia ({cached} välimuistista)",
+ "Limit konta modelu jest wyczerpany.": "Mallitilin raja on käytetty loppuun.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "Mallitili on käyttänyt {used} rajastaan: pitkä asiakirja voi keskeytyä.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "Mallitili lähestyy rajaansa: pitkä asiakirja voi keskeytyä.",
+ "Limit odnowi się: {when}.": "Raja uusiutuu: {when}."
 }

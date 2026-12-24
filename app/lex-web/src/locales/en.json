@@ -4127,5 +4127,10 @@
   "Gotowe — otwórz": "Ready — open",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "This matter is still working. Stop it or wait for the result.",
   "Czeka na swoją kolej: pracują już trzy inne sprawy": "Waiting for its turn: three other matters are already in progress",
-  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "File creation stopped. The answer stays in the conversation."
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "File creation stopped. The answer stays in the conversation.",
+  "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Used in this matter: {total} tokens ({cached} from cache)",
+  "Limit konta modelu jest wyczerpany.": "The model account's limit is used up.",
+  "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "The model account has used {used} of its limit: a long letter may be interrupted.",
+  "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "The model account is close to its limit: a long letter may be interrupted.",
+  "Limit odnowi się: {when}.": "The limit renews: {when}."
 }

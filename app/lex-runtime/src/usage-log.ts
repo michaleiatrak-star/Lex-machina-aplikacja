@@ -16,10 +16,12 @@ export type UsageRow = {
   turns: number;
 };
 
-export type UsageFile = { months: Record<string, Record<string, UsageRow>> };
+export type UsageFile = { months: Record<string, Record<string, UsageRow>>; cases?: Record<string, UsageRow> };
 
 /** The account a running turn belongs to (set by the chat route). */
 export const usageOwner = new AsyncLocalStorage<string>();
+/** The case the turn belongs to: the case shows what its work has used. */
+export const usageCase = new AsyncLocalStorage<string>();
 
 let directory: string | null = null;
 const writes = new Map<string, Promise<void>>();
@@ -53,18 +55,22 @@ export function recordTurnUsage(provider: string, model: string, usage: ModelUsa
   const owner = usageOwner.getStore();
   const file = owner ? fileOf(owner) : null;
   if (!owner || !file || usage.modelCalls === 0) return Promise.resolve();
+  const caseId = safeId(usageCase.getStore() ?? "");
   const previous = writes.get(owner) ?? Promise.resolve();
   const next = previous.then(() => {
     const data = readUsage(owner);
     const month = (data.months[monthOf(now)] ??= {});
-    const row = (month[`${provider}/${model}`] ??= empty());
-    row.inputTokens += usage.inputTokens;
-    row.outputTokens += usage.outputTokens;
-    row.cacheReadTokens += usage.cacheReadTokens;
-    row.cacheWriteTokens += usage.cacheWriteTokens;
-    row.modelCalls += usage.modelCalls;
-    row.unmeteredCalls += usage.unmeteredCalls;
-    row.turns += 1;
+    const rows = [(month[`${provider}/${model}`] ??= empty())];
+    if (caseId) rows.push(((data.cases ??= {})[caseId] ??= empty()));
+    for (const row of rows) {
+      row.inputTokens += usage.inputTokens;
+      row.outputTokens += usage.outputTokens;
+      row.cacheReadTokens += usage.cacheReadTokens;
+      row.cacheWriteTokens += usage.cacheWriteTokens;
+      row.modelCalls += usage.modelCalls;
+      row.unmeteredCalls += usage.unmeteredCalls;
+      row.turns += 1;
+    }
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const temporary = `${file}.${process.pid}.tmp`;
     fs.writeFileSync(temporary, JSON.stringify(data), { mode: 0o600 });
@@ -72,6 +78,11 @@ export function recordTurnUsage(provider: string, model: string, usage: ModelUsa
   }).catch(() => undefined);
   writes.set(owner, next);
   return next;
+}
+
+/** What the account has used in one case. */
+export function caseUsage(userId: string, caseId: string): UsageRow {
+  return { ...empty(), ...(readUsage(userId).cases?.[caseId] ?? {}) };
 }
 
 /** The last months of an account, newest first, each with its models and the month's total. */

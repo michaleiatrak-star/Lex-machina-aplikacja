@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Pronto — abrir",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Este processo ainda está a ser tratado. Interrompa-o ou aguarde o resultado.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "A aguardar a sua vez: já estão a ser tratados outros três processos",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Criação do ficheiro interrompida. A resposta permanece na conversa."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Criação do ficheiro interrompida. A resposta permanece na conversa.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Consumo neste processo: {total} tokens ({cached} da cache)",
+ "Limit konta modelu jest wyczerpany.": "O limite da conta do modelo está esgotado.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "A conta do modelo usou {used} do limite: um documento longo pode ser interrompido.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "A conta do modelo está perto do limite: um documento longo pode ser interrompido.",
+ "Limit odnowi się: {when}.": "O limite renova-se: {when}."
 }

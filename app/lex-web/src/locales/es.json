@@ -2976,5 +2976,10 @@
  "Gotowe — otwórz": "Listo — abrir",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Este asunto todavía se está procesando. Deténgalo o espere el resultado.",
  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Esperando su turno: ya se están procesando otros tres asuntos",
- "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creación del archivo detenida. La respuesta permanece en la conversación."
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creación del archivo detenida. La respuesta permanece en la conversación.",
+ "Zużycie w tej sprawie: {total} tokenów (z pamięci podręcznej {cached})": "Consumo en este asunto: {total} tokens ({cached} de la caché)",
+ "Limit konta modelu jest wyczerpany.": "El límite de la cuenta del modelo está agotado.",
+ "Konto modelu wykorzystało {used} limitu: długie pismo może się przerwać.": "La cuenta del modelo ha usado el {used} de su límite: un escrito largo puede interrumpirse.",
+ "Konto modelu zbliża się do limitu: długie pismo może się przerwać.": "La cuenta del modelo está cerca de su límite: un escrito largo puede interrumpirse.",
+ "Limit odnowi się: {when}.": "El límite se renueva: {when}."
 }
