@@ -1461,6 +1461,11 @@ function verifiedSources(evidence: EvidenceItem[]): SourceClaim[] {
   return sources;
 }
 
+/** The provider refused the account's login, as a reason of the gateway or a raw client failure. */
+export function accountLoginExpired(code: string, reason?: string): boolean {
+  return [reason ?? "", code].some((value) => /^ACCOUNT_SESSION_(?:AUTH_EXPIRED|NOT_AUTHENTICATED)(?::|$)/.test(value));
+}
+
 // Login failures in words; an unknown code is shown with its identifier for support.
 function accountLoginFailureText(code: string): string {
   switch (code) {
@@ -2008,6 +2013,8 @@ export default function MatterChatApp({
   } | null>(null);
   const [contractModeBusy, setContractModeBusy] = useState(false);
   const [contractRetry, setContractRetry] = useState<{ text: string; messageId: string; switchTo?: { action: DeterministicActionId; label: string } } | null>(null);
+  // A message stopped by an expired login: sent again, with its options, once the user has signed in.
+  const [loginRetry, setLoginRetry] = useState<{ caseId: string; text: string; messageId: string; options: Parameters<typeof executeMessage>[1] } | null>(null);
   // Checkpoint workflows: the next step the chat sends by itself, the closed steps per
   // case (progress check) and the user's "Zatrzymaj".
   const [autoNext, setAutoNext] = useState<{ caseId: string; text: string; meta: string; step: number } | null>(null);
@@ -4263,6 +4270,21 @@ export default function MatterChatApp({
   }, [contractRetry, messages, executing]);
 
   useEffect(() => {
+    if (!loginRetry || executing) return;
+    if (loginRetry.caseId !== caseId) {
+      setLoginRetry(null);
+      return;
+    }
+    if (messages.some((message) => message.id === loginRetry.messageId)) return;
+    // The list of models is read again after a login; without a model the message would be dropped.
+    if (!model || !threadReady || !runtimeOnline) return;
+    const { text, options } = loginRetry;
+    setLoginRetry(null);
+    void executeMessage(text, options);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loginRetry, messages, executing, caseId, model, threadReady, runtimeOnline]);
+
+  useEffect(() => {
     if (!unverifiedDraftRetry || executing) return;
     if (messages.some((message) => message.id === unverifiedDraftRetry.messageId)) return;
     const { text } = unverifiedDraftRetry;
@@ -4506,7 +4528,7 @@ export default function MatterChatApp({
 
   async function executeMessage(
     plain: string,
-    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
+    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; afterLogin?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
   ): Promise<void> {
     if (sendingMessage.current || creatingCase.current || caseBusy || caseTarget.current !== caseId) return;
     sendingMessage.current = true;
@@ -4519,7 +4541,7 @@ export default function MatterChatApp({
 
   async function executeCaseMessage(
     plain: string,
-    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
+    options: { acceptUnverified?: boolean; autoStep?: number; autoMeta?: string; fromComposer?: boolean; finalPleadingExport?: boolean; afterLogin?: boolean; switchTo?: { action: DeterministicActionId; label: string } } = {}
   ): Promise<void> {
     const trimmed =
       plain.trim();
@@ -5079,10 +5101,23 @@ export default function MatterChatApp({
           : error instanceof Error
             ? error.message
             : String(error);
-      const reason =
-        error instanceof ApiError
+      const loginExpired = isAccountPrimarySource(provider) && accountLoginExpired(code, error instanceof ApiError ? error.reason : undefined);
+      const reason = loginExpired
+        ? "ACCOUNT_SESSION_AUTH_EXPIRED"
+        : error instanceof ApiError
           ? error.reason
           : undefined;
+      // The provider refused the login: sign in first, then the same message goes again by itself, once
+      // (user 2026-12-24). A saved OAuth token would still be used after a login, so it has to be replaced.
+      if (loginExpired && !options.afterLogin && user.appRole === "ADMIN" && !accountSession?.oauthTokenConfigured) {
+        setExecutionStage(t("Logowanie wygasło: zaloguj się w otwartym oknie, a wiadomość wyślemy ponownie"));
+        if ((await connectProviderAccount()) && activeCaseIdRef.current === executionCaseId) {
+          lastDraftRef.current = "";
+          setMessages((current) => current.filter((message) => message.id !== userMessage.id));
+          setLoginRetry({ caseId: executionCaseId, text: trimmed, messageId: userMessage.id, options: { ...options, afterLogin: true } });
+          return;
+        }
+      }
       // A plain analysis request sets the analysis mode itself and goes again.
       const automaticMode = code === "CONTRACT_STATE_REQUIRED" ? automaticContractMode(trimmed) : null;
       let contractModeSet = false;
@@ -5136,7 +5171,9 @@ export default function MatterChatApp({
         code === "EXECUTION_CANCELLED"
           ? t("Odpowiedź zatrzymana.")
           : exportBlockedMessage(error) ??
-        (code ===
+        (loginExpired
+          ? providerFailureMessage(provider, reason, undefined)
+        : code ===
           "ACCOUNT_SESSION_CLI_NOT_INSTALLED"
           ? t("Tryb konta wymaga oficjalnego klienta dostawcy zainstalowanego osobno. Otwórz Ustawienia → Modele i AI, zainstaluj klienta albo przełącz źródło na API.")
         : code ===

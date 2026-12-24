@@ -13,6 +13,7 @@ import {
   claudeHeadlessArgs,
   claudeResultReady,
   claudeSubscriptionAuthenticated,
+  AccountSessionManager,
   classifyAccountCliFailureDetail,
   codexExecArgs,
   codexStoredAuthIsChatGpt,
@@ -111,6 +112,23 @@ describe("provider account-session transport", () => {
           )
       )
     ).toBe(false);
+  });
+
+  it("an expired Claude login asks for a new login, though the client's status still says signed in", async () => {
+    const refused = `${classifyAccountCliFailureDetail(
+      "Failed to authenticate: this login reached its time limit and cannot be renewed. Run `claude auth login` to sign in again"
+    )}:anthropic:1`;
+    expect(refused).toBe("ACCOUNT_SESSION_AUTH_EXPIRED:anthropic:1");
+    const manager = new AccountSessionManager();
+    Object.assign(manager, { clientStatus: async (provider: string) => ({ provider, installed: true, authenticated: true }) });
+    expect((await manager.status("anthropic")).authenticated).toBe(true);
+    manager.noteRunOutcome("anthropic", new Error("ACCOUNT_SESSION_CAPACITY:anthropic:1"));
+    expect((await manager.status("anthropic")).authenticated).toBe(true);
+    manager.noteRunOutcome("anthropic", new Error(refused));
+    expect((await manager.status("anthropic")).authenticated).toBe(false);
+    expect((await manager.status("openai")).authenticated).toBe(true);
+    manager.noteRunOutcome("anthropic");
+    expect((await manager.status("anthropic")).authenticated).toBe(true);
   });
 
   it("maps Codex CLI failures to actionable account-session reasons", () => {
