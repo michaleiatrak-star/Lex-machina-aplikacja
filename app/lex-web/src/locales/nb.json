@@ -2972,5 +2972,8 @@
  "Przygotuj: {step}": "Forbered: {step}",
  "Nowa sprawa (nazwa z pytania)": "Ny sak (navn fra spørsmålet)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "Opprett saken og send meldingen med en gang.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Du kan gi saken et navn. Ellers lages navnet ut fra spørsmålet."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Du kan gi saken et navn. Ellers lages navnet ut fra spørsmålet.",
+ "Gotowe — otwórz": "Klar — åpne",
+ "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Denne saken behandles fortsatt. Stopp den eller vent på resultatet.",
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Venter på tur: Tre andre saker er allerede i gang"
 }

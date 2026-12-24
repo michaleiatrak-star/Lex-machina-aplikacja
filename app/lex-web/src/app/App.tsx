@@ -1,6 +1,5 @@
-import MatterChatApp, {
-  type SettingsRequest
-} from "../features/chat/MatterChatApp.js";
+import type { SettingsRequest } from "../features/chat/MatterChatApp.js";
+import ParallelMatters from "../features/chat/ParallelMatters.js";
 import { DocumentComponentsPanel } from "../features/settings/DocumentComponentsPanel.js";
 import { LocalAiSetupPanel } from "../features/settings/LocalAiSetupPanel.js";
 import { MaintenancePanel } from "../features/maintenance/MaintenancePanel.js";
@@ -53,7 +52,7 @@ export default function App({
     <ApplicationUpdateProvider key={user.userId}>
     {/* Aktualizacja wykryta wcześniej: pytanie przy starcie (desktop, administrator, bez trybu serwerowego). */}
     {isDesktopShell() && !serverMode && user.appRole === "ADMIN" ? <UpdatePrompt /> : null}
-    <MatterChatApp
+    <ParallelMatters
       user={user}
       serverMode={serverMode}
       settingsRequest={settingsRequest}

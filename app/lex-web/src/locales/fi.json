@@ -2972,5 +2972,8 @@
  "Przygotuj: {step}": "Valmistele: {step}",
  "Nowa sprawa (nazwa z pytania)": "Uusi asia (nimi kysymyksestä)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "Luo asia ja lähetä viesti heti.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Voit antaa asialle nimen. Muuten nimi muodostuu kysymyksestä."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Voit antaa asialle nimen. Muuten nimi muodostuu kysymyksestä.",
+ "Gotowe — otwórz": "Valmis — avaa",
+ "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Asiaa käsitellään vielä. Pysäytä se tai odota tulosta.",
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Odottaa vuoroaan: kolmea muuta asiaa käsitellään jo"
 }

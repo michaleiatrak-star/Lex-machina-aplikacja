@@ -2975,5 +2975,8 @@
  "Przygotuj: {step}": "Préparer : {step}",
  "Nowa sprawa (nazwa z pytania)": "Nouveau dossier (nom tiré de la question)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "Créer le dossier et envoyer le message aussitôt.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Vous pouvez nommer le dossier. Sinon, son nom sera tiré de la question."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Vous pouvez nommer le dossier. Sinon, son nom sera tiré de la question.",
+  "Gotowe — otwórz": "Prêt — ouvrir",
+  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Ce dossier est encore en cours de traitement. Arrêtez-le ou attendez le résultat.",
+  "Czeka na swoją kolej: pracują już trzy inne sprawy": "En attente de son tour : trois autres dossiers sont déjà en cours"
 }

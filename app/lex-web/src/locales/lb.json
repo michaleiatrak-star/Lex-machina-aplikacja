@@ -2972,5 +2972,8 @@
  "Przygotuj: {step}": "Virbereeden: {step}",
  "Nowa sprawa (nazwa z pytania)": "Neie Fall (Numm aus der Fro)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "De Fall uleeën an de Message direkt schécken.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Dir kënnt dem Fall en Numm ginn. Soss entsteet den Numm aus der Fro."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Dir kënnt dem Fall en Numm ginn. Soss entsteet den Numm aus der Fro.",
+ "Gotowe — otwórz": "Fäerdeg — opmaachen",
+ "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Dëse Fall gëtt nach beaarbecht. Stoppt en oder waart op d'Resultat.",
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Waart op seng Rei: dräi aner Fäll gi scho beaarbecht"
 }

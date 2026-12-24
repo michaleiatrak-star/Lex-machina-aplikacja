@@ -2972,5 +2972,8 @@
  "Przygotuj: {step}": "Voorbereiden: {step}",
  "Nowa sprawa (nazwa z pytania)": "Nieuwe zaak (naam uit de vraag)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "Zaak aanmaken en bericht meteen verzenden.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "U kunt de zaak een naam geven. Anders ontstaat de naam uit de vraag."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "U kunt de zaak een naam geven. Anders ontstaat de naam uit de vraag.",
+ "Gotowe — otwórz": "Klaar — openen",
+ "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Deze zaak wordt nog verwerkt. Stop de verwerking of wacht op het resultaat.",
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Wacht op zijn beurt: er worden al drie andere zaken verwerkt"
 }

@@ -2972,5 +2972,8 @@
  "Przygotuj: {step}": "Preparar: {step}",
  "Nowa sprawa (nazwa z pytania)": "Nuevo asunto (nombre según la pregunta)",
  "Utwórz sprawę i od razu wyślij wiadomość.": "Crear el asunto y enviar el mensaje de inmediato.",
- "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Puede poner nombre al asunto. Si no lo hace, el nombre se tomará de la pregunta."
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Puede poner nombre al asunto. Si no lo hace, el nombre se tomará de la pregunta.",
+ "Gotowe — otwórz": "Listo — abrir",
+ "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Este asunto todavía se está procesando. Deténgalo o espere el resultado.",
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Esperando su turno: ya se están procesando otros tres asuntos"
 }
