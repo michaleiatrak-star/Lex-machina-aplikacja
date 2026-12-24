@@ -350,7 +350,29 @@ export function withoutQualityGateLines(written: string): string {
   return `${plain.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd()}\n\n_Kontrola jakości odpowiedzi (bramki modułów) została wykonana._`;
 }
 
+/**
+ * Step codes of the working path in a lawyer's words (report on 0.2.61, claim of 2026-12-24:
+ * "✅ CHECKPOINT [CP-1b] MOD-STRATEGIA-WYBOR", "CN-1 czasowy"). Only what is shown changes;
+ * the stored answer keeps the codes the application reads.
+ */
+export function plainStepCodes(content: string): string {
+  return content
+    .replace(
+      /CHECKPOINT\s+\[(CP-[A-Za-z0-9-]+)\][^\n]*?—\s*(ZAMKNIĘTY(?:\s+Z\s+BRAKAMI)?)(?:\s*\(BRAK-DOK:\s*(\d+)[^)\n]*\))?/gu,
+      (_line, id: string, state: string, missing?: string) =>
+        `Krok „${checkpointLabel(id)}” ${/BRAKAMI/u.test(state) ? "zamknięty z brakami" : "zamknięty"}${missing ? ` (brakujące dokumenty: ${missing})` : ""}`
+    )
+    .replace(/\[?\b(CP-[A-Za-z0-9-]*[A-Za-z0-9])\b\]?/gu, (code: string, id: string) => (CHECKPOINT_LABELS[id] ? `„${CHECKPOINT_LABELS[id]}”` : code))
+    .replace(/\bRaport checkpointu\b/gu, "Podsumowanie kroku")
+    .replace(/\bCN-[123]\s+(?=(?:czasowy|podmiotowy|przedmiotowy)\b)/gu, "Zakres ")
+    .replace(/\bBRAK-DOK\b/gu, "brakujące dokumenty");
+}
+
 export function plainAnswerText(content: string): string {
+  return plainStepCodes(cleanAnswerText(content));
+}
+
+function cleanAnswerText(content: string): string {
   return withoutQualityGateLines(content)
     .replace("Weryfikacja źródeł lub śladu Gate I nie jest kompletna.", "Weryfikacja źródeł nie jest kompletna.")
     .replace(
@@ -508,5 +530,5 @@ export function draftDisplayText(content: string, developer: boolean): string {
   const pending = content
     .replace(/✅\s*\[VER:[^\]\n]*\]/gu, "⏳ [weryfikacja w toku]")
     .replace(/✅/gu, "⏳");
-  return developer ? pending : withoutQualityGateLines(pending).replace(/\n\n_Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\._$/u, "");
+  return developer ? pending : plainStepCodes(withoutQualityGateLines(pending)).replace(/\n\n_Kontrola jakości odpowiedzi \(bramki modułów\) została wykonana\._$/u, "");
 }

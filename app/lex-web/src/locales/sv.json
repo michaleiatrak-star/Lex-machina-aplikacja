@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Det här lösenordet är för vanligt. Välj ett annat.",
  "To nie jest hasło podane przy zakładaniu konta.": "Det här är inte det lösenord som angavs när kontot skapades.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Det här ser inte ut som en CEIDG-token (JWT: tre delar åtskilda av punkter). Klistra in hela token.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Anslutningen till modellen bröts. Programmet återupptar arbetet självt, nästa försök om {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Anslutningen till modellen bröts. Återansluter…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Det här fönstret uppdateras medan modellen och källorna väntas in.",
  "Token": "Token",
  "Token CEIDG": "CEIDG-token",

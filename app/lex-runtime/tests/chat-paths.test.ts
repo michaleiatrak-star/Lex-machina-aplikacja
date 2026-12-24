@@ -209,7 +209,8 @@ describe("chat paths over HTTP", () => {
       // Before: twice with history (the assistant's example data, the anonymization), three
       // times with a local model (its routing pre-pass too).
       // Per message of the thread (the next turn recognizes only its new messages): each once.
-      expect(recognized, model).toHaveLength(3);
+      // With a cloud model also the new answer, ahead of the next turn (2026-12-24).
+      expect(recognized, model).toHaveLength(model.startsWith("local/") ? 3 : 4);
       expect(new Set(recognized).size, model).toBe(recognized.length);
       expect(recognized.join(""), model).toContain(question);
       expect(recognized.join(""), model).not.toContain("__LEX_SKILLS_V1__");

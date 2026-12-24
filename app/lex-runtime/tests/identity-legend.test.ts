@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { identityLegendPrompt, personTokens, samePersonGroups } from "../src/privacy/identity-legend.js";
+import { firmLegendPrompt, firmTokens, identityLegendPrompt, sameFirmGroups, personTokens, samePersonGroups } from "../src/privacy/identity-legend.js";
 
 // a live case: the user in the question, the acquitted in the verdict (another case form), the
 // attorney in full in one document and by surname alone in another; a second Kowalski and a
@@ -36,5 +36,19 @@ describe("the same person under the symbols of different documents", () => {
     const prompt = identityLegendPrompt(groups, new Set(["[PII:PERSON:0001]"]));
     expect(prompt).toContain("[PII:PERSON:0001] = [LMPII:D02:PERSON:0003] (osoba wymieniona w pytaniu użytkownika)");
     expect(prompt).not.toMatch(/Kowalczyk|Zawadzki/u);
+  });
+
+  it("tells the model which symbols of different documents are one firm, without its name (2026-12-24)", () => {
+    const names: Record<string, string> = {
+      "[LMPII:D01:FIRM:0001]": "Stolarnia Jarzębina", "[LMPII:D02:FIRM:0002]": "STOLARNIA JARZĘBINA",
+      "[LMPII:D02:FIRM:0001]": "Stolarnia Kalina", "[LMPII:D03:FIRM:0001]": "Biurowe Przestrzenie Sowa"
+    };
+    const tokens = firmTokens([Object.keys(names).join(" "), "[LMPII:D01:PERSON:0001]"]);
+    expect(tokens).toEqual(Object.keys(names));
+    const groups = sameFirmGroups(tokens, (token) => names[token] ?? null);
+    expect(groups).toEqual([["[LMPII:D01:FIRM:0001]", "[LMPII:D02:FIRM:0002]"]]);
+    expect(firmLegendPrompt(groups)).toContain("- [LMPII:D01:FIRM:0001] = [LMPII:D02:FIRM:0002]");
+    expect(firmLegendPrompt(groups)).not.toMatch(/Jarz/iu);
+    expect(firmLegendPrompt([])).toBe("");
   });
 });

@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Þetta lykilorð er of algengt. Veldu annað.",
  "To nie jest hasło podane przy zakładaniu konta.": "Þetta er ekki lykilorðið sem gefið var upp þegar reikningurinn var stofnaður.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Þetta lítur ekki út eins og CEIDG-tóki (JWT: þrír hlutar aðskildir með punktum). Límdu allan tókann.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Tengingin við líkanið rofnaði. Forritið heldur sjálft áfram, næsta tilraun eftir {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Tengingin við líkanið rofnaði. Tengist aftur…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Þessi gluggi uppfærist meðan beðið er eftir líkaninu og heimildum.",
  "Token": "Tóki",
  "Token CEIDG": "CEIDG-tóki",

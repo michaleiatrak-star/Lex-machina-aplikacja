@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Dit wachtwoord is te gangbaar. Kies een ander.",
  "To nie jest hasło podane przy zakładaniu konta.": "Dit is niet het wachtwoord dat bij het aanmaken van het account is opgegeven.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Dit lijkt geen CEIDG-token (JWT: drie delen gescheiden door punten). Plak het volledige token.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "De verbinding met het model is verbroken. De toepassing gaat vanzelf verder, volgende poging over {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "De verbinding met het model is verbroken. Opnieuw verbinden…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Dit venster wordt bijgewerkt tijdens het wachten op model en bronnen.",
  "Token": "Token",
  "Token CEIDG": "CEIDG-token",

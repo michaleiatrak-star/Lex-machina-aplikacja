@@ -3543,6 +3543,8 @@ export type SessionExecutionProgress = {
   updatedAt: string;
   // Stages of the turn: done, running, pending, with skills and tools used.
   steps?: ExecutionStepsSnapshot;
+  // The connection to the model is lost; the application repeats the call by itself.
+  connection?: { attempt: number; retryInSeconds: number };
 };
 
 /** Live draft of a running execution (null when not available). */

@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Šī parole ir pārāk izplatīta. Izvēlieties citu.",
  "To nie jest hasło podane przy zakładaniu konta.": "Šī nav konta izveidē norādītā parole.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Tas neizskatās pēc CEIDG marķiera (JWT: trīs ar punktiem atdalītas daļas). Ielīmējiet visu marķieri.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Savienojums ar modeli tika pārtraukts. Lietotne turpinās darbu pati, nākamais mēģinājums pēc {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Savienojums ar modeli tika pārtraukts. Notiek atkārtota savienošana…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Šis logs atjauninās, gaidot modeli un avotus.",
  "Token": "Marķieris",
  "Token CEIDG": "CEIDG marķieris",

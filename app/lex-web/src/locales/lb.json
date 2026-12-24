@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Dëst Passwuert ass ze heefeg. Wielt en anert.",
  "To nie jest hasło podane przy zakładaniu konta.": "Dat ass net d'Passwuert, dat beim Erstelle vum Kont uginn gouf.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Dat gesäit net no engem CEIDG-Token aus (JWT: dräi Deeler mat Punkte getrennt). Pecht de ganzen Token.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "D'Verbindung mam Modell gouf ënnerbrach. D'Applikatioun mécht vum selwe weider, nächste Versuch an {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "D'Verbindung mam Modell gouf ënnerbrach. Verbindung gëtt nei opgebaut…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Dës Fënster aktualiséiert sech, wärend op de Modell an d'Quelle gewaart gëtt.",
  "Token": "Token",
  "Token CEIDG": "CEIDG-Token",

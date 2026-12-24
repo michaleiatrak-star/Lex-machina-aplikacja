@@ -2534,6 +2534,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "This password is too common. Choose another one.",
  "To nie jest hasło podane przy zakładaniu konta.": "This is not the password given when the account was created.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "This does not look like a CEIDG token (JWT: three parts separated by dots). Paste the whole token.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "The connection to the model was lost. The application will resume by itself, next attempt in {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "The connection to the model was lost. Reconnecting…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "This window updates while waiting for the model and sources.",
  "Token": "Token",
  "Token CEIDG": "CEIDG token",

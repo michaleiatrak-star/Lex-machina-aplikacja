@@ -61,6 +61,30 @@ export function samePersonGroups(tokens: readonly string[], restore: (token: str
   return [...full.values()].filter((group) => group.length >= 2).map((group) => [...new Set(group)]).filter((group) => group.length >= 2);
 }
 
+/** The placeholders of firms in the texts (each once, in order). */
+export function firmTokens(texts: readonly string[]): string[] {
+  return [...new Set(texts.flatMap((text) => text.match(/\[(?:LMPII:D\d{2}|PII):FIRM:\d{4}\]/gu) ?? []))];
+}
+
+/** Placeholders of one firm in different documents: the same name (the vault keeps it in the nominative). */
+export function sameFirmGroups(tokens: readonly string[], restore: (token: string) => string | null): string[][] {
+  const named = new Map<string, string[]>();
+  for (const token of tokens) {
+    const name = (restore(token) ?? "").toLocaleLowerCase("pl").replace(/[„”"'«»]/gu, "").replace(/\s+/gu, " ").trim();
+    if (name) named.set(name, [...(named.get(name) ?? []), token]);
+  }
+  return [...named.values()].filter((group) => group.length >= 2);
+}
+
+export function firmLegendPrompt(groups: readonly string[][]): string {
+  if (!groups.length) return "";
+  return [
+    "# TE SAME FIRMY POD RÓŻNYMI SYMBOLAMI (ustalone lokalnie przez aplikację)",
+    "Symbole w jednym wierszu to ta sama firma w różnych dokumentach (nazwy porównane na tym komputerze). Nie pisz, że dokument dotyczy innej firmy, gdy jej symbol jest w tym samym wierszu.",
+    ...groups.map((group) => `- ${group.join(" = ")}`)
+  ].join("\n");
+}
+
 // The grammatical gender of a person's name, for the model to inflect a symbol right ("[PII:PERSON:0003]
 // zeznała" / "zeznał") without the name: the given name's ending, or the surname's (-ska / -ski).
 const MALE_IN_A = new Set(["kuba", "barnaba", "bonawentura", "kosma", "jarema", "nikita", "sasza", "misza", "grisza", "ilia", "ilja", "foma", "zosima"]);

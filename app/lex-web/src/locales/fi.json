@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Tämä salasana on liian yleinen. Valitse toinen.",
  "To nie jest hasło podane przy zakładaniu konta.": "Tämä ei ole tiliä luotaessa annettu salasana.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Tämä ei näytä CEIDG-tunnukselta (JWT: kolme pisteillä erotettua osaa). Liitä koko tunnus.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Yhteys malliin katkesi. Sovellus jatkaa työtä itse, seuraava yritys {seconds} s kuluttua.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Yhteys malliin katkesi. Yhdistetään uudelleen…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Tämä ikkuna päivittyy, kun odotetaan mallia ja lähteitä.",
  "Token": "Tunnus",
  "Token CEIDG": "CEIDG-tunnus",

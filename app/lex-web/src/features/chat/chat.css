@@ -705,6 +705,14 @@
   }
 }
 
+.chat-reconnect {
+  margin-top: var(--lx-space-2-5, 10px);
+  padding: var(--lx-space-3) var(--lx-space-3-25);
+  border: 1px solid var(--lm-l14);
+  border-radius: var(--lx-radius-panel);
+  background: var(--lm-s2);
+}
+
 .chat-working-meta {
   display: flex;
   flex-wrap: wrap;

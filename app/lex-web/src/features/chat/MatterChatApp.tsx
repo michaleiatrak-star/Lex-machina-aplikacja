@@ -1214,7 +1214,9 @@ export function startDraftPolling(
   // model's text up to a second after it arrived.
   intervalMs = DRAFT_POLL_MS,
   fetchProgress: typeof getSessionProgress = getSessionProgress,
-  onSteps?: (steps: ExecutionStepsSnapshot | null) => void
+  onSteps?: (steps: ExecutionStepsSnapshot | null) => void,
+  // The connection to the model is lost: seconds to the next attempt; null when it works.
+  onReconnect?: (seconds: number | null) => void
 ): () => void {
   let stopped = false;
   let inFlight = false;
@@ -1226,6 +1228,7 @@ export function startDraftPolling(
         if (!stopped && progress?.text) {
           onDraft(progress.text);
         }
+        if (!stopped && progress) onReconnect?.(progress.connection?.retryInSeconds ?? null);
         // Only a progress of the expected shape reaches the view (a malformed one blanked the window).
         if (!stopped && progress?.steps && Array.isArray(progress.steps.phases)) {
           onSteps?.(progress.steps);
@@ -1243,6 +1246,7 @@ export function startDraftPolling(
     clearInterval(timer);
     onDraft("");
     onSteps?.(null);
+    onReconnect?.(null);
   };
 }
 
@@ -4380,7 +4384,8 @@ export default function MatterChatApp({
       () => undefined,
       DRAFT_POLL_MS,
       getSessionProgress,
-      (steps) => liveTurn.update({ steps })
+      (steps) => liveTurn.update({ steps }),
+      (reconnectIn) => liveTurn.update({ reconnectIn })
     );
     // The file is the last step of the turn: "Zatrzymaj" reaches it too.
     runningExecutionRef.current = executionId;
@@ -5013,7 +5018,8 @@ export default function MatterChatApp({
           },
           DRAFT_POLL_MS,
           getSessionProgress,
-          (steps) => liveTurn.update({ steps })
+          (steps) => liveTurn.update({ steps }),
+          (reconnectIn) => liveTurn.update({ reconnectIn })
         );
       // The images go with this message only. They leave the composer once the message was
       // executed: a turn refused first (live C02-004: the pleading pipeline had to be started,

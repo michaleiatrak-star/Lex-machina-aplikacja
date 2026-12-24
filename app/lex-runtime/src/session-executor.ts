@@ -246,7 +246,7 @@ import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/comm
 import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
 import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
-import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
+import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
 import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
 import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
@@ -1840,6 +1840,10 @@ export function createDraftCallbacks(
     onToolCallStart: () => {
       raw = "";
       publish();
+    },
+    onRestart: () => {
+      raw = "";
+      publish();
     }
   };
 }
@@ -2573,6 +2577,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       !request.documentAttachments?.length &&
       (request.auxiliaryText === undefined || request.auxiliaryText.trim() === latestMessage) &&
       !request.processWorkflowContext;
+    const protectionStarted = Date.now();
     try {
       if (trivialTurn) {
         const header = request.query.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX)
@@ -2705,6 +2710,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           protectedOrderedContext = { ...protectedOrderedContext, carried: await Promise.all(protectedOrderedContext.carried.map(async (item) => ({ ...item, text: await protectText(item.text) }))) };
         }
         if (protectedCourtContext?.findings) protectedCourtContext = { ...protectedCourtContext, findings: await protectFindings(protectedCourtContext.findings) };
+        if (process.env.LEX_MODEL_CALL_LOG === "1") {
+          process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
+        }
         if (protectedChronologyContext?.findings) protectedChronologyContext = { ...protectedChronologyContext, findings: await protectFindings(protectedChronologyContext.findings) };
         audit.record(
           "gate",
@@ -3717,7 +3725,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         };
         const groups = samePersonGroups(personTokens(tokenText).slice(0, 400), restoreToken);
         const asked = new Set(personTokens([protectedQuery]));
-        const legend = [identityLegendPrompt(groups, asked), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
+        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firmTokens(tokenText).slice(0, 400), restoreToken)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
         // Facts of the files on the person the question names, under any of the person's symbols.
         const userSymbols = [...new Set([...asked, ...groups.filter((group) => group.some((token) => asked.has(token))).flat()])];
         strengthKeyFacts = personKeyFacts(attachments, userSymbols);
@@ -3773,7 +3781,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 accountContinuity: "none",
                 reasoning: "none",
                 abortSignal: abort.signal,
-                callbacks: { onContentDelta: (piece) => (text += piece) }
+                callbacks: { onContentDelta: (piece) => (text += piece), onRestart: () => (text = "") }
               }),
               new Promise<null>((resolve) => abort.signal.addEventListener("abort", () => resolve(null), { once: true }))
             ]);
@@ -6484,6 +6492,14 @@ export class SafeSessionExecutor implements SessionExecutor {
     // re-check side by side (live test 2026-11-15: three rounds one after another took 13 of 23
     // minutes of a turn on a Claude account). The correction stays when it leaves fewer findings.
     const statuteWarnings = new Map<string, string>();
+    // The next turn sends this answer back anonymized. Its names are looked for now, while the model
+    // checks the answer: the recognizer keeps the paragraphs it has read, and the next step starts at
+    // once (live 2026-12-24: about 40 s of name recognition before every step of a claim).
+    if (legalTurn && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")) {
+      void privacyRecognizerFor(this.chatNamedEntityRecognizer, false)
+        .recognize(restoreWithReport(modelOutput, chatPrivacyVault).text)
+        .catch(() => undefined);
+    }
     const checksOn = legalTurn && !pausesForUser(modelOutput, answerLetterMarkup(modelOutput) !== null);
     const caseCheckOn = checksOn && caseSourceTexts.length > 0;
     const quoteCheckOn = checksOn && /[„“]/u.test(modelOutput);

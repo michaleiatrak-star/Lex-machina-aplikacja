@@ -2,7 +2,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, daysBetweenOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -1118,6 +1118,11 @@ export class FinalizationGate {
     const drafted = draftedLines(lines);
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
+    // A term confirmed by the provision cited next to it, repeated later without a provision
+    // ("Decyduje o terminie 60 dni", live 2026-12-24): the same term, not a new claim. Only
+    // days and months; a penalty or a rate belongs to its own provision.
+    const repeatable = new Map<string, VerificationRecord>();
+    const repeats: Array<{ key: string; finding: FinalizationFinding }> = [];
     lines.forEach((lineText, index) => {
       const amounts = amountMatches(lineText);
       if (amounts.length === 0) return;
@@ -1126,6 +1131,7 @@ export class FinalizationGate {
         ...statuteClaimsInLine(text)
       ];
       let claims = claimsOf(index + 1, lineText);
+      const ownProvision = claims.length > 0;
       // Proposed or quoted contract wording ("> 1. … w terminie 10 dni roboczych …", test przeglądu
       // umowy 2026-11-07): the parties' own terms, no claim about the law, unless it cites a provision.
       if (claims.length === 0 && (/^\s*>/u.test(lineText) || drafted.has(index))) return;
@@ -1160,10 +1166,25 @@ export class FinalizationGate {
         ) {
           findings.push({ reference, status: "UNVERIFIED_MARKED" });
         } else {
-          findings.push({ reference, status: "UNVERIFIED_NOT_MARKED" });
+          const finding: FinalizationFinding = { reference, status: "UNVERIFIED_NOT_MARKED" };
+          findings.push(finding);
+          if (!ownProvision && REPEATED_TERM.test(amount.text)) repeats.push({ key: amount.key, finding });
         }
       }
     });
+    if (repeats.length > 0) {
+      lines.forEach((lineText, index) => {
+        const records = references.filter((reference) => reference.line === index + 1 && reference.kind === "statute").map((reference) => statuteRecord(reference.claim));
+        for (const amount of statedAmounts(lineText)) {
+          const record = records.find((candidate) => candidate && evidenceHasAmount(candidate.evidence!, amount.key));
+          if (record) repeatable.set(amount.key, record);
+        }
+      });
+      for (const { key, finding } of repeats) {
+        const record = repeatable.get(key);
+        if (record) Object.assign(finding, { status: "VERIFIED", record });
+      }
+    }
 
     lines.forEach((lineText, index) => {
       CASE_QUOTE_MARKER.lastIndex = 0;
@@ -1408,6 +1429,8 @@ export class FinalizationGate {
     };
   }
 }
+
+const REPEATED_TERM = /^\d+\s+(?:dni|dnia|dzień|tygodni\p{L}*|miesi[ąę]c\p{L}*)(?:\s+robocz\p{L}*)?$/iu;
 
 export const UNVERIFIED_MARKER_TEXT = "⚠️ [NIEWERYFIKOWANE]";
 const NAMED_ACT_AFTER = /^\s+(?:RODO|TFUE|TUE|EKPC|DSA|DMA|Prawa\s+o\s+\p{L}+|Prawa\s+\p{L}+(?:ego|ych))(?![\p{L}\d])/u;

@@ -55,6 +55,8 @@ export type StreamCallbacks = {
   onReasoningBlockEnd?: () => void;
   onContentDelta?: (text: string) => void;
   onToolCallStart?: (call: NormalizedToolCall) => void;
+  // The connection was lost and the call starts again: text sent so far is dropped.
+  onRestart?: () => void;
 };
 
 export type ProviderStreamParams = {

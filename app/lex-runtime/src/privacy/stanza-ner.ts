@@ -41,7 +41,7 @@ const CACHE_ENTRIES = 32;
 // Parts of a long text (a thread's history): each turn adds to the end, so the parts before it
 // come out the same and are not recognized again (X P 19/26 test, 2026-12-22: a "tak" after
 // eleven checkpoint reports ran the whole history through Stanza, over 20 minutes per turn).
-const PART_CACHE_ENTRIES = 512;
+const PART_CACHE_ENTRIES = 8_192;
 
 /**
  * Stanza NER (Polish persons) in a Python worker. By default the worker stays alive
@@ -132,20 +132,27 @@ implements NamedEntityRecognizer {
   // Each part has its own time limit; a part that does not finish is tried once more on a fresh
   // worker; what the other parts found is kept, and the gap is reported (PartialRecognitionError).
   private async inParts(text: string): Promise<WorkerSpan[]> {
-    const parts = stanzaParts(text);
     const spans: WorkerSpan[] = [];
+    const paragraphs = stanzaParagraphs(text).map((part) => ({ ...part, key: createHash("sha256").update(part.text).digest("hex") }));
+    const known = new Map<string, WorkerSpan[]>();
+    const missing = new Map<string, string>();
+    for (const { key, text: value } of paragraphs) {
+      const cached = this.partCache.get(key);
+      if (cached) {
+        this.partCache.delete(key);
+        this.partCache.set(key, cached);
+        known.set(key, cached);
+      } else missing.set(key, value);
+    }
+    const batches = paragraphBatches([...missing].map(([key, value]) => ({ key, text: value })));
     let failed = 0;
     let lastError: unknown = null;
-    for (const part of parts) {
-      const partKey = parts.length > 1 ? createHash("sha256").update(part.text).digest("hex") : null;
-      let found: WorkerSpan[] | null = partKey ? (this.partCache.get(partKey) ?? null) : null;
-      if (found && partKey) {
-        this.partCache.delete(partKey);
-        this.partCache.set(partKey, found);
-      }
+    for (const batch of batches) {
+      let found: WorkerSpan[] | null = null;
+      const asked = batch.map((item) => item.text).join(PARAGRAPH_BREAK);
       for (let attempt = 0; attempt < 2 && !found; attempt += 1) {
         try {
-          found = this.persistent && this.backoff.usable() ? await this.viaWorker(part.text) : await this.oneShot(part.text);
+          found = this.persistent && this.backoff.usable() ? await this.viaWorker(asked) : await this.oneShot(asked);
         } catch (error) {
           lastError = error;
           // Only a part that ran out of time is tried again (a crash would only crash again).
@@ -156,14 +163,23 @@ implements NamedEntityRecognizer {
         failed += 1;
         continue;
       }
-      if (partKey && !this.partCache.has(partKey)) {
-        this.partCache.set(partKey, found);
-        while (this.partCache.size > PART_CACHE_ENTRIES) this.partCache.delete(this.partCache.keys().next().value!);
+      let start = 0;
+      for (const item of batch) {
+        const end = start + item.text.length;
+        const own = found
+          .filter((span) => span.start >= start && span.end <= end)
+          .map((span) => ({ ...span, start: span.start - start, end: span.end - start }));
+        known.set(item.key, own);
+        this.partCache.set(item.key, own);
+        start = end + PARAGRAPH_BREAK.length;
       }
-      for (const span of found) spans.push({ ...span, start: span.start + part.start, end: span.end + part.start });
+      while (this.partCache.size > PART_CACHE_ENTRIES) this.partCache.delete(this.partCache.keys().next().value!);
     }
-    if (failed === parts.length) throw lastError instanceof Error ? lastError : new Error(String(lastError));
-    if (failed) throw new PartialRecognitionError(`TIMEOUT_PARTIAL: ${failed} z ${parts.length} części tekstu bez odpowiedzi (${lastError instanceof Error ? lastError.message : String(lastError)})`, spans.filter((span) => text.slice(span.start, span.end) === span.value).map((span) => ({ start: span.start, end: span.end, kind: "PERSON" as const, value: span.value, ...(span.confidence !== undefined ? { confidence: span.confidence } : {}) })));
+    for (const part of paragraphs) {
+      for (const span of known.get(part.key) ?? []) spans.push({ ...span, start: span.start + part.start, end: span.end + part.start });
+    }
+    if (failed && failed === batches.length && !spans.length) throw lastError instanceof Error ? lastError : new Error(String(lastError));
+    if (failed) throw new PartialRecognitionError(`TIMEOUT_PARTIAL: ${failed} z ${batches.length} części tekstu bez odpowiedzi (${lastError instanceof Error ? lastError.message : String(lastError)})`, spans.filter((span) => text.slice(span.start, span.end) === span.value).map((span) => ({ start: span.start, end: span.end, kind: "PERSON" as const, value: span.value, ...(span.confidence !== undefined ? { confidence: span.confidence } : {}) })));
     return spans;
   }
 
@@ -391,6 +407,36 @@ export function stanzaParts(text: string): Array<{ start: number; text: string }
   }
   push(text.length);
   return parts;
+}
+
+// A blank line ends a sentence for Stanza, so a paragraph reads the same alone and among others.
+const PARAGRAPH_BREAK = "\n\n";
+
+/**
+ * The paragraphs of a text (a longer one in parts). The same answer comes back in one turn in the
+ * thread, in the closed steps and in the draft, each time in another place: read by paragraph it is
+ * recognized once (live 2026-12-24: 39 s before every step of a claim).
+ */
+export function stanzaParagraphs(text: string): Array<{ start: number; text: string }> {
+  const found: Array<{ start: number; text: string }> = [];
+  for (const match of text.matchAll(/\S[^\n]*(?:\n(?![ \t\r]*\n)[^\n]*)*/gu)) {
+    for (const part of stanzaParts(match[0])) found.push({ start: match.index + part.start, text: part.text });
+  }
+  return found;
+}
+
+function paragraphBatches<T extends { text: string }>(items: readonly T[]): T[][] {
+  const batches: T[][] = [];
+  let size = Infinity;
+  for (const item of items) {
+    if (size + PARAGRAPH_BREAK.length + item.text.length > PART_CHARS) {
+      batches.push([]);
+      size = 0;
+    }
+    batches.at(-1)!.push(item);
+    size += (size ? PARAGRAPH_BREAK.length : 0) + item.text.length;
+  }
+  return batches;
 }
 
 const PART_MIN_CHARS = 1_200;

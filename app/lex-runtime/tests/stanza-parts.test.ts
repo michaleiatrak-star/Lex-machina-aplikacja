@@ -46,4 +46,20 @@ describe("Stanza reads a long document in parts (another user's computer: one re
     expect(after.map((part) => part.text).join("")).toBe(revised);
     expect(after.filter((part) => !before.has(part.text)).length).toBeLessThanOrEqual(2);
   });
+
+  it("an answer repeated in another place of the turn is not recognized again, and its names keep their positions (live 2026-12-24)", async () => {
+    const recognizer = new LocalStanzaNamedEntityRecognizer({ persistent: false });
+    const asked: string[] = [];
+    (recognizer as unknown as { oneShot: (text: string) => Promise<unknown[]> }).oneShot = async (text: string) => {
+      asked.push(text);
+      return [...text.matchAll(/Jan Kowalski|Anna Lis/gu)].map((match) => ({ start: match.index, end: match.index + match[0].length, value: match[0] }));
+    };
+    const answer = Array.from({ length: 90 }, (_, index) => `Akapit ${index} o umowie stron i o terminie zapłaty ceny.${index % 30 === 0 ? " Podpisał Jan Kowalski." : ""}`).join("\n\n");
+    const values = async (text: string) => (await recognizer.recognize(text)).map((span) => text.slice(span.start, span.end));
+    expect(await values(`Asystent: wstęp\n\n${answer}`)).toEqual(["Jan Kowalski", "Jan Kowalski", "Jan Kowalski"]);
+    expect(asked.length).toBeGreaterThan(1);
+    asked.length = 0;
+    expect(await values(`Ustalenia kroku, które przyjęła Anna Lis.\n\n${answer}\n\nTy: tak`)).toEqual(["Anna Lis", "Jan Kowalski", "Jan Kowalski", "Jan Kowalski"]);
+    expect(asked).toEqual(["Ustalenia kroku, które przyjęła Anna Lis.\n\nTy: tak"]);
+  });
 });

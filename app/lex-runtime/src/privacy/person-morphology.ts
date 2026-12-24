@@ -67,6 +67,8 @@ export interface PersonMorphology {
   knownWords?(words: string[]): Promise<boolean[]>;
   // "ul. Długiej 5" -> "ul. Długa 5" with its seven case forms.
   analyzeAddresses?(surfaces: string[]): Promise<Array<PersonEntity | null>>;
+  // "Stolarnię Jarzębina" -> "Stolarnia Jarzębina" with its case forms; null: nothing to decline.
+  analyzeFirms?(surfaces: string[]): Promise<Array<PersonEntity | null>>;
   saveCorrection?(correction: NameFormCorrection): Promise<void>;
 }
 
@@ -180,7 +182,7 @@ function toEntity(raw: unknown): PersonEntity | null {
   };
 }
 
-type WorkerAnswer = { persons?: unknown[]; addresses?: unknown[]; known?: unknown[] };
+type WorkerAnswer = { firms?: unknown[]; persons?: unknown[]; addresses?: unknown[]; known?: unknown[] };
 
 /** Morfeusz2/SGJP engine in the payload Python (same interpreter as Stanza NER). */
 export class LocalPersonMorphology implements PersonMorphology {
@@ -188,6 +190,7 @@ export class LocalPersonMorphology implements PersonMorphology {
   private readonly workerPath: string;
   private readonly exceptionsPath: string;
   private readonly cache = new Map<string, PersonEntity | null>();
+  private readonly firmCache = new Map<string, PersonEntity | null>();
   private readonly addressCache = new Map<string, PersonEntity | null>();
   // Morfeusz, SGJP and the name bases loaded once for every page and file of the session,
   // not a fresh Python per page (the start-stop that made long documents slow).
@@ -255,6 +258,10 @@ export class LocalPersonMorphology implements PersonMorphology {
     return this.cached(surfaces, this.addressCache, (missing) => this.run([], missing).then((r) => r.addresses));
   }
 
+  async analyzeFirms(surfaces: string[]): Promise<Array<PersonEntity | null>> {
+    return this.cached(surfaces, this.firmCache, (missing) => this.run([], [], [], missing).then((r) => r.firms));
+  }
+
   async knownWords(words: string[]): Promise<boolean[]> {
     if (!words.length) return [];
     return (await this.run([], [], words)).known;
@@ -278,12 +285,14 @@ export class LocalPersonMorphology implements PersonMorphology {
   private async run(
     surfaces: Array<string | ({ surface: string } & PersonHints)>,
     addresses: string[],
-    words: string[] = []
-  ): Promise<{ persons: Array<PersonEntity | null>; addresses: Array<PersonEntity | null>; known: boolean[] }> {
+    words: string[] = [],
+    firms: string[] = []
+  ): Promise<{ persons: Array<PersonEntity | null>; addresses: Array<PersonEntity | null>; known: boolean[]; firms: Array<PersonEntity | null> }> {
     const request = {
       persons: surfaces.map((item) => (typeof item === "string" ? { surface: item } : item)),
       addresses: addresses.map((surface) => ({ surface })),
-      words
+      words,
+      ...(firms.length ? { firms: firms.map((surface) => ({ surface })) } : {})
     };
     let parsed: WorkerAnswer | null = null;
     if (this.persistent && this.backoff.usable()) {
@@ -312,6 +321,7 @@ export class LocalPersonMorphology implements PersonMorphology {
     return {
       persons: (parsed.persons ?? []).map(toEntity),
       addresses: (parsed.addresses ?? []).map(toEntity),
+      firms: (parsed.firms ?? []).map(toEntity),
       known: words.map((_, index) => parsed.known?.[index] === true)
     };
   }

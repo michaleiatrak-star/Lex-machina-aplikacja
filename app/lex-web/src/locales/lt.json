@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Šis slaptažodis per daug paplitęs. Pasirinkite kitą.",
  "To nie jest hasło podane przy zakładaniu konta.": "Tai ne paskyros kūrimo metu nurodytas slaptažodis.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Tai neatrodo kaip CEIDG žetonas (JWT: trys taškais atskirtos dalys). Įklijuokite visą žetoną.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Ryšys su modeliu nutrūko. Programa pati tęs darbą, kitas bandymas po {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Ryšys su modeliu nutrūko. Jungiamasi iš naujo…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Šis langas atsinaujina laukiant modelio ir šaltinių.",
  "Token": "Žetonas",
  "Token CEIDG": "CEIDG žetonas",

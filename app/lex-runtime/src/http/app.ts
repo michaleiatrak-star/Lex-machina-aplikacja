@@ -8,6 +8,7 @@ import { joinStepCitations, withSingleStepFooter } from "../document-citations.j
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
 import { usageOwner, usageSummary, caseUsage, usageCase } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
+import { connectionListener, type ConnectionWait } from "../providers/reconnect.js";
 import { accountLimit } from "../providers/account-limit.js";
 import { claimFeeNotices, feeRates } from "../claim-fee.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
@@ -8603,6 +8604,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       text: string;
       updatedAt: number;
       steps: ExecutionSteps;
+      // The connection to the model is lost and the call waits to be repeated.
+      connection?: ConnectionWait | null;
     }>();
 
   // The account and the case of the work, for its usage (Ustawienia > Zużycie, the case's conversation).
@@ -8623,7 +8626,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     const controller = new AbortController();
     executionStops.set(executionId, { owner: draftOwner(res), controller });
     res.on("close", () => executionStops.delete(executionId));
-    executionAbort.run(controller.signal, () => next());
+    const owner = draftOwner(res);
+    const onConnection = (connection: ConnectionWait | null): void => {
+      const entry = executionDrafts.get(executionId);
+      if (entry?.owner !== owner) return;
+      entry.connection = connection;
+      entry.updatedAt = Date.now();
+    };
+    executionAbort.run(controller.signal, () => connectionListener.run(onConnection, () => next()));
   };
 
   app.post(
@@ -10679,7 +10689,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         text: entry.text,
         updatedAt:
           new Date(entry.updatedAt).toISOString(),
-        steps: entry.steps.snapshot()
+        steps: entry.steps.snapshot(),
+        ...(entry.connection
+          ? { connection: { attempt: entry.connection.attempt, retryInSeconds: Math.max(0, Math.ceil((entry.connection.retryAt - Date.now()) / 1000)) } }
+          : {})
       });
     }
   );

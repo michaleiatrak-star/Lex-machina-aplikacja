@@ -332,6 +332,23 @@ export function organizationEntity(value: string, legalForm?: string): PersonEnt
   };
 }
 
+const FORM_OF_ADDRESS = /(?<![\p{L}])(?:pan|pani|panie|panu|panią|pana|panem)\s+$/iu;
+
+/** The only known person with this given name, when the mention is "Pan"/"Pani" and the name alone. */
+function addressedByGivenName(text: string, finding: PiiSpan, own: PersonEntity | undefined, known: readonly PersonEntity[]): PersonEntity | undefined {
+  const value = finding.value.trim();
+  if (/\s/u.test(value) || !FORM_OF_ADDRESS.test(text.slice(Math.max(0, finding.start - 8), finding.start))) return undefined;
+  const lower = (word: string) => word.toLocaleLowerCase("pl");
+  const read = new Set([value, ...(own ? [own.canonical] : [])].map(lower));
+  const persons = new Map<string, PersonEntity>();
+  for (const person of known) {
+    if (person.number === "pl" || person.canonical.trim().split(/\s+/u).length < 2) continue;
+    const given = Object.values(person.forms).map((form) => lower(form.text.trim().split(/\s+/u)[0]!));
+    if (given.some((form) => read.has(form))) persons.set(lower(person.canonical), person);
+  }
+  return persons.size === 1 ? [...persons.values()][0] : undefined;
+}
+
 export type RestoredToken = {
   token: string;
   requestedCase: PersonCase | null;
@@ -1429,6 +1446,7 @@ export class LocalPolishPseudonymizer {
         if (!found.value) continue;
         if (found.kind === "PERSON") {
           // "Sz. P.", "Szan. Pani": a form of address, not a name.
+          if (/^(?:Od|Do|DW|Dw|UDW|Temat|From|To|Cc|Bcc)$/u.test(found.value.trim()) && /^\s*:/u.test(text.slice(found.end, found.end + 3))) continue;
           if (/^(?:Sz(?:an)?\.?\s*P(?:\.|an|ani|aństwo)?|P\.|Pan|Pani|Państwo)\.?$/u.test(found.value.trim())) continue;
           // "Katowice, dnia 4 czerwca", "Katowice, 01.01.2023": the place of a letter's date line.
           const after = text.slice(found.end, found.end + 24);
@@ -1813,6 +1831,7 @@ export class LocalPolishPseudonymizer {
     // KOWALCZYK" without its mark, "MICHAŁKOWALCZYK" without the space, "Michałem Kowalczyk" with
     // the surname not inflected, "Junreyoung Park" with a letter misread) is the person known
     // from this document (person-identity.ts).
+    const addressedAs = new Map<PiiSpan, string>();
     {
       const known = [
         ...new Set([
@@ -1833,11 +1852,40 @@ export class LocalPolishPseudonymizer {
         if (finding.kind !== "PERSON" || finding.source === "USER") continue;
         const own = byFinding.get(finding) ?? entities.get(`PERSON\u0000${finding.value}`);
         if (own?.type === "organization") continue;
+        // "Pani Oksano" in a letter to Oksana Kravchuk: the one person of the case with this given name.
+        const addressed = addressedByGivenName(text, finding, own, known);
+        if (addressed) {
+          byFinding.set(finding, addressed);
+          // Known by the full name only: the given name must not join another person to the token later.
+          addressedAs.set(finding, addressed.canonical);
+          continue;
+        }
         const same = personOf(finding.value, own);
         if (!same) continue;
         // The mention's own reading joins the person's token; the clearer one becomes its paradigm.
         byFinding.set(finding, own && this.vault.mergePerson(same.entity, own) ? own : same.entity);
         if (same.uncertain && !finding.uncertain) finding.uncertain = same.uncertain;
+      }
+    }
+
+    // One firm, one token in every case form: "Stolarnię Jarzębina" in a sentence is the
+    // "Stolarnia Jarzębina" of the contract (Morfeusz; live 2026-12-24: two symbols, and the
+    // model reported that the debit note named another company).
+    if (this.morphology?.analyzeFirms) {
+      const firmOf = (finding: PiiSpan) => {
+        const entity = finding.kind === "PERSON" ? byFinding.get(finding) ?? entities.get(`PERSON\u0000${finding.value}`) : undefined;
+        return entity?.type === "organization" ? entity : undefined;
+      };
+      const names = [...new Set(findings.map((finding) => firmOf(finding)?.canonical).filter((name): name is string => Boolean(name)))];
+      try {
+        const read = new Map((await this.morphology.analyzeFirms(names)).map((entity, index) => [names[index]!, entity]));
+        for (const finding of findings) {
+          const own = firmOf(finding);
+          const declined = own && read.get(own.canonical);
+          if (declined) byFinding.set(finding, { ...declined, type: "organization", ...(own.legalForm ? { legalForm: own.legalForm } : {}) });
+        }
+      } catch (error) {
+        process.stderr.write(`FIRM_MORPHOLOGY_DEGRADED:${error instanceof Error ? error.message : String(error)}\n`);
       }
     }
 
@@ -1861,7 +1909,7 @@ export class LocalPolishPseudonymizer {
     for (const finding of findings) {
       this.vault.getOrCreate(
         finding.kind,
-        byFinding.has(finding) ? finding.value : vaultValue(finding),
+        addressedAs.get(finding) ?? (byFinding.has(finding) ? finding.value : vaultValue(finding)),
         byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
       );
     }
@@ -1876,7 +1924,7 @@ export class LocalPolishPseudonymizer {
       const finding = findings[index]!;
       const token = this.vault.getOrCreate(
         finding.kind,
-        byFinding.has(finding) ? finding.value : vaultValue(finding),
+        addressedAs.get(finding) ?? (byFinding.has(finding) ? finding.value : vaultValue(finding)),
         byFinding.get(finding) ?? entities.get(`${finding.kind}\u0000${finding.value}`)
       );
       pieces.push(text.slice(finding.end, written), token);

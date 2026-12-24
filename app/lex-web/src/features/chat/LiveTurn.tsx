@@ -11,9 +11,11 @@ export type LiveTurnState = {
   pulse: "CHECKING" | "OK" | "LOST";
   draft: string;
   steps: ExecutionStepsSnapshot | null;
+  // Seconds to the next attempt while the connection to the model is lost; null when it works.
+  reconnectIn: number | null;
 };
 
-const IDLE: LiveTurnState = { elapsedSeconds: 0, pulse: "CHECKING", draft: "", steps: null };
+const IDLE: LiveTurnState = { elapsedSeconds: 0, pulse: "CHECKING", draft: "", steps: null, reconnectIn: null };
 
 export type LiveTurnStore = {
   get(): LiveTurnState;
@@ -66,12 +68,25 @@ export function LiveElapsed({ store }: { store: LiveTurnStore }) {
   return <>{useSyncExternalStore(store.subscribe, () => store.get().elapsedSeconds, () => 0)}s</>;
 }
 
+// The notice opens under the message field when the conversation is scrolled to its end.
+function showNotice(element: HTMLDivElement | null): void {
+  element?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+}
+
 export function LiveTurnDetails({ store, developerMode }: { store: LiveTurnStore; developerMode: boolean }) {
   const steps = useSyncExternalStore(store.subscribe, () => store.get().steps, () => null);
   const draft = useSyncExternalStore(store.subscribe, () => store.get().draft, () => "");
   const pulse = useSyncExternalStore(store.subscribe, () => store.get().pulse, () => "CHECKING" as const);
+  const reconnectIn = useSyncExternalStore(store.subscribe, () => store.get().reconnectIn, () => null);
   return (
     <>
+      {reconnectIn !== null ? (
+        <div className="chat-reconnect" role="status" ref={showNotice}>
+          {reconnectIn > 0
+            ? t("Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.", { seconds: reconnectIn })
+            : t("Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…")}
+        </div>
+      ) : null}
       {steps ? (
         <ol className="chat-steps" aria-label={t("Etapy pracy")}>
           <li className="chat-steps-summary">

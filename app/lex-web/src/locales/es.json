@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Esta contraseña es demasiado común. Elija otra.",
  "To nie jest hasło podane przy zakładaniu konta.": "No es la contraseña indicada al crear la cuenta.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "No parece un token CEIDG (JWT: tres partes separadas por puntos). Pegue el token completo.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Se ha interrumpido la conexión con el modelo. La aplicación continuará por sí sola, próximo intento en {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Se ha interrumpido la conexión con el modelo. Reconectando…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Esta ventana se actualiza mientras se espera al modelo y a las fuentes.",
  "Token": "Token",
  "Token CEIDG": "Token CEIDG",
