@@ -2975,5 +2975,6 @@
  "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Võite asjale nime anda. Muidu tekib nimi küsimusest.",
  "Gotowe — otwórz": "Valmis — ava",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Seda asja veel töödeldakse. Peatage töö või oodake tulemust.",
- "Czeka na swoją kolej: pracują już trzy inne sprawy": "Ootab oma järjekorda: juba töödeldakse kolme teist asja"
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Ootab oma järjekorda: juba töödeldakse kolme teist asja",
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Faili loomine peatatud. Vastus jääb vestlusse alles."
 }

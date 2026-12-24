@@ -2979,5 +2979,6 @@
  "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Sie können dem Fall einen Namen geben. Ohne ihn entsteht der Name aus der Frage.",
   "Gotowe — otwórz": "Fertig – öffnen",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Dieser Fall wird noch bearbeitet. Stoppen Sie ihn oder warten Sie auf das Ergebnis.",
-  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Wartet, bis er an der Reihe ist: Drei andere Fälle werden bereits bearbeitet"
+  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Wartet, bis er an der Reihe ist: Drei andere Fälle werden bereits bearbeitet",
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Erstellung der Datei gestoppt. Die Antwort bleibt im Gespräch."
 }

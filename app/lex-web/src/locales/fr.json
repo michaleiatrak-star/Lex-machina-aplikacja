@@ -2978,5 +2978,6 @@
  "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Vous pouvez nommer le dossier. Sinon, son nom sera tiré de la question.",
   "Gotowe — otwórz": "Prêt — ouvrir",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Ce dossier est encore en cours de traitement. Arrêtez-le ou attendez le résultat.",
-  "Czeka na swoją kolej: pracują już trzy inne sprawy": "En attente de son tour : trois autres dossiers sont déjà en cours"
+  "Czeka na swoją kolej: pracują już trzy inne sprawy": "En attente de son tour : trois autres dossiers sont déjà en cours",
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Création du fichier arrêtée. La réponse reste dans la conversation."
 }

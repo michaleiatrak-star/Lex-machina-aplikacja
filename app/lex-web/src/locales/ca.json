@@ -2975,5 +2975,6 @@
  "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Podeu posar nom a l’assumpte. Si no, el nom sortirà de la pregunta.",
  "Gotowe — otwórz": "Llest — obre",
  "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "Aquest assumpte encara s'està processant. Atureu-lo o espereu el resultat.",
- "Czeka na swoją kolej: pracują już trzy inne sprawy": "Esperant el seu torn: ja s'estan processant tres assumptes més"
+ "Czeka na swoją kolej: pracują już trzy inne sprawy": "Esperant el seu torn: ja s'estan processant tres assumptes més",
+ "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "Creació del fitxer aturada. La resposta es manté a la conversa."
 }

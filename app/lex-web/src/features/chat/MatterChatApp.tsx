@@ -4377,10 +4377,17 @@ export default function MatterChatApp({
       getSessionProgress,
       (steps) => liveTurn.update({ steps })
     );
+    // The file is the last step of the turn: "Zatrzymaj" reaches it too.
+    runningExecutionRef.current = executionId;
+    setRunningExecution(executionId);
+    setStopRequested(false);
     try {
       return await generateLegalDocument(targetCaseId, input, executionId);
     } finally {
       stopPolling();
+      runningExecutionRef.current = null;
+      setRunningExecution(null);
+      setStopRequested(false);
     }
   }
 
@@ -4523,7 +4530,9 @@ export default function MatterChatApp({
             id: messageId(),
             role: "system",
             content:
-              exportBlockedMessage(documentError) ??
+              documentError instanceof ApiError && documentError.code === "EXECUTION_CANCELLED"
+                ? t("Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.")
+                : exportBlockedMessage(documentError) ??
               t("Nie udało się utworzyć pliku pisma: ") +
               (documentError instanceof ApiError
                 ? [documentError.code, documentError.reason].filter(Boolean).join(" · ")

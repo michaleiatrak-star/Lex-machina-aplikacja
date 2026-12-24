@@ -8603,8 +8603,23 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       steps: ExecutionSteps;
     }>();
 
+  // "Zatrzymaj" reaches the work of an execution id: an answer and a file made from it.
+  const executionStops = new Map<string, { owner: string; controller: AbortController }>();
+  const stoppable = (req: Request, res: Response, next: NextFunction): void => {
+    const executionId = String(req.get("x-lex-execution-id") ?? "");
+    if (!EXECUTION_ID_PATTERN.test(executionId)) {
+      next();
+      return;
+    }
+    const controller = new AbortController();
+    executionStops.set(executionId, { owner: draftOwner(res), controller });
+    res.on("close", () => executionStops.delete(executionId));
+    executionAbort.run(controller.signal, () => next());
+  };
+
   app.post(
     "/api/cases/:caseId/artifacts/generate",
+    stoppable,
     async (req, res) => {
       if (keepAliveRequested(req)) keepResponseAlive(res);
       // A generated file goes into the case's work register: later turns know it exists.
@@ -9425,6 +9440,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           });
         }
 
+        // Stopped while the file was prepared: nothing is saved in the case.
+        if (executionAbort.getStore()?.aborted) throw new Error("EXECUTION_CANCELLED");
+
         if (
           sourceDocumentIds.length ===
             0
@@ -9618,6 +9636,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             : {})
         });
       } catch (error) {
+        if (executionAbort.getStore()?.aborted) {
+          res.status(409).json({ error: "EXECUTION_CANCELLED" });
+          return;
+        }
         if (
           !sendCaseAccessError(
             res,
@@ -11111,7 +11133,6 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
   });
 
   // "Zatrzymaj": the running turn of an execution id, stopped by its owner only.
-  const executionStops = new Map<string, { owner: string; controller: AbortController }>();
   app.post("/api/sessions/cancel/:executionId", (req, res) => {
     const entry = executionStops.get(String(req.params.executionId ?? ""));
     if (!entry || entry.owner !== draftOwner(res)) {
@@ -11129,17 +11150,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
   });
   app.post("/api/sessions/execute", express.json({ limit: "32mb" }), (req, res, next) => {
     usageOwner.run(usageAccount(res), () => next());
-  }, (req, res, next) => {
-    const executionId = String(req.get("x-lex-execution-id") ?? "");
-    if (!EXECUTION_ID_PATTERN.test(executionId)) {
-      next();
-      return;
-    }
-    const controller = new AbortController();
-    executionStops.set(executionId, { owner: draftOwner(res), controller });
-    res.on("close", () => executionStops.delete(executionId));
-    executionAbort.run(controller.signal, () => next());
-  }, async (req, res) => {
+  }, stoppable, async (req, res) => {
     // The interface language: every model call of this request answers in it.
     enterAnswerLanguage(parseAnswerLanguage(req.get("X-Lex-Language")));
     if (keepAliveRequested(req)) keepResponseAlive(res);

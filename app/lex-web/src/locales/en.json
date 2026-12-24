@@ -4126,5 +4126,6 @@
  "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "You can name the case. Without a name, it is named after the question.",
   "Gotowe — otwórz": "Ready — open",
   "Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik.": "This matter is still working. Stop it or wait for the result.",
-  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Waiting for its turn: three other matters are already in progress"
+  "Czeka na swoją kolej: pracują już trzy inne sprawy": "Waiting for its turn: three other matters are already in progress",
+  "Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.": "File creation stopped. The answer stays in the conversation."
 }
