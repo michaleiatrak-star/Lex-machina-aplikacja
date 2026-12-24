@@ -101,6 +101,11 @@ const CHECK_WINDOW_SOURCES: Record<string, string> = {
   CBOSA: "CBOSA (orzeczenia NSA i WSA)"
 };
 
+/** The source waits for the user (a check, a sign-in), not the application for its disk or its turn. */
+export function needsUserWindow(run: CaseLawServerStatus["sources"][number]["lastRun"]): boolean {
+  return Boolean(run?.waiting) && !run?.held;
+}
+
 export function runText(run: CaseLawServerStatus["sources"][number]["lastRun"]): string {
   if (!run) return "";
   const head = t("ostatni przebieg {date}: nowych {stored}, pominiętych duplikatów {duplicates}", {
@@ -153,7 +158,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
   useEffect(() => {
     if (!admin || sessionWindow || !server || server.active) return;
     const blocked = server.sources.find(
-      (item) => item.building && item.lastRun?.waiting && (item.source === "SN" || SESSION_SOURCES[item.source] || CHECK_WINDOW_SOURCES[item.source]) && !autoOpened.includes(item.source)
+      (item) => item.building && !item.refreshing && needsUserWindow(item.lastRun) && (item.source === "SN" || SESSION_SOURCES[item.source] || CHECK_WINDOW_SOURCES[item.source]) && !autoOpened.includes(item.source)
     );
     if (!blocked) return;
     setAutoOpened((current) => [...current, blocked.source]);
@@ -472,7 +477,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                     {t("Automatycznie baza jest pobierana tylko w trybie serwerowym. Jako administrator możesz ją zbudować tutaj: pobieranie ruszy dopiero po kliknięciu „Buduj bazę” przy źródle i zakończy się samo, gdy źródło zostanie pobrane do końca. Przerwana budowa (zamknięcie aplikacji) wznawia się po ponownym uruchomieniu; po błędzie albo zatrzymaniu „Kontynuuj budowę” rusza od miejsca przerwania.")}
                   </p>
                 ) : (
-                  <p className="field-help">{t("Pobieranie działa w trybie serwerowym albo na żądanie administratora.")}</p>
+                  <p className="field-help">{t("Pobieranie działa w trybie serwerowym albo na żądanie administratora. Źródło pobrane w całości jest potem sprawdzane samo raz na dobę: nowe dokumenty, a raz w tygodniu braki.")}</p>
                 )}
                 {server.split && !server.split.done ? (
                   <p className="field-help">
@@ -489,7 +494,7 @@ export function CaseLawLibrarySection({ admin = false, inline = false }: { admin
                   {server.sources.map((item) => (
                     <li key={item.source}>
                       <strong>{item.label}</strong>: {t("dokumentów: {count}", { count: item.documents })} · {item.progress}
-                      {item.building ? ` · ${t("budowanie trwa")}` : item.running ? ` · ${t("pobieranie trwa")}` : ""}
+                      {item.refreshing ? ` · ${t("sprawdzanie nowych")}` : item.building ? ` · ${t("budowanie trwa")}` : item.running ? ` · ${t("pobieranie trwa")}` : ""}
                       {item.lastRun ? <small className="field-help"> {runText(item.lastRun)}</small> : null}
                       {admin && !server.active ? (
                         <Button variant="link"

@@ -4444,7 +4444,7 @@ export function resolveCaseLaw(input: { cardUrl?: string; signature?: string; ca
 export type CaseLawCatalogEntry = Omit<CaseLawCopy, "text"> & { chars: number; snippet?: string };
 
 // Baza orzeczeń serwera (tryb serwerowy): synchronizacja całych źródeł, stan każdego źródła.
-export type CaseLawSyncRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string };
+export type CaseLawSyncRun = { at: string; requests: number; stored: number; duplicates: number; error?: string; waiting?: string; held?: boolean };
 export type CaseLawBody = {
   body: string;
   documents: number;
@@ -4467,7 +4467,7 @@ export type CaseLawServerStatus = {
   active: boolean;
   /** Server mode: every source on this schedule, in full first, then only what is new. */
   schedule?: { intervalMinutes: number; nextAt: string | null };
-  sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
+  sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; refreshing?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
   notBulk: Array<{ source: string; reason: string }>;
   split?: { done: boolean; remaining: number; blocked: { source: string; neededBytes: number; freeBytes: number } | null } | null;
 };

@@ -173,7 +173,7 @@ describe("scanned ELI PDFs", () => {
     const act = index.status().acts.find((item) => item.eli === "DU/1965/232")!;
     expect(act.state).toBe("UNAVAILABLE");
     expect(act.lastError).toBeNull();
-    expect(act.unavailable).toContain("w załączniku do numeru; załącznika nie ma w ELI");
+    expect(act.unavailable).toContain("w załączniku do numeru; tekstu tego załącznika nie ma w ELI");
     expect(index.currentRecord("DU/1965/232")).toBeNull();
 
     const before = requested.length;
@@ -183,6 +183,57 @@ describe("scanned ELI PDFs", () => {
     now += 24 * 60 * 60 * 1000;
     await index.refresh();
     expect(requested.length).toBeGreaterThan(before);
+  });
+
+  it("a regulation with a page of drawings keeps its paragraphs and is not read by OCR (DU/2015/1984)", async () => {
+    const own = "ROZPORZĄDZENIE\n§ 1. Rozporządzenie określa wzór.\n§ 2. Wzór stanowi załącznik.\n";
+    const pdf = { extract: async () => ({ text: own, pages: 3, bytes: 4, pageTexts: [own, "§ 3. Rozporządzenie wchodzi w życie po upływie 14 dni.", ""] }) };
+    let read = 0;
+    const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => { read += pages.length; return pages.map((page) => ({ page, text: "" })); } };
+    let now = Date.parse("2026-12-24T10:00:00Z");
+    const { fetcher } = fakeEli({ "DU/2015/1984": { title: "Rozporządzenie w sprawie wzoru", type: "Rozporządzenie", status: "obowiązujący", textPDF: true } });
+    const dir = tempDir("lex-core-scan-");
+    const index = new CoreLawIndex(dir, fetcher, pdf, () => now, 0, ocr);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/2015/1984", baseEli: "DU/2015/1984", title: "Rozporządzenie w sprawie wzoru" }, "admin");
+    await settled(index);
+    expect(read).toBe(0);
+    expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2", "§3"]);
+    expect(index.status().acts.find((item) => item.eli === "DU/2015/1984")!.unavailable ?? null).toBeNull();
+  });
+
+  it("an act refused for the former reason is tried again without waiting a day", async () => {
+    const own = "§ 1. Rozporządzenie określa wzór.\n§ 2. Rozporządzenie wchodzi w życie.";
+    let pageTexts = ["", ""];
+    const pdf = { extract: async () => ({ text: pageTexts.join("\n"), pages: 2, bytes: 4, pageTexts }) };
+    const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => pages.map((page) => ({ page, text: "rysunek" })) };
+    const { fetcher } = fakeEli({ "DU/2015/1984": { title: "Rozporządzenie", type: "Rozporządzenie", status: "obowiązujący", textPDF: true } });
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => Date.parse("2026-12-24T10:00:00Z"), 0, ocr);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/2015/1984", baseEli: "DU/2015/1984", title: "Rozporządzenie" }, "admin");
+    await settled(index);
+    const state = (index as unknown as { state: { acts: Record<string, { unavailable: string | null }> } }).state.acts["DU/2015/1984"]!;
+    expect(state.unavailable).toContain("nie ma tekstu przepisów");
+    pageTexts = [own, ""];
+    await index.refresh();
+    expect(index.currentRecord("DU/2015/1984")).toBeNull();
+    state.unavailable = "ELI udostępnia dla tego aktu tylko skan (2 str.) bez tekstu artykułów.";
+    await index.refresh();
+    expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2"]);
+  });
+
+  it("a scanned regulation is taken from ELI's HTML when it is there, without OCR (DU/1996/663)", async () => {
+    let read = 0;
+    const pdf = { extract: async () => ({ text: "", pages: 2, bytes: 4, pageTexts: ["", "§ 2. Koniec."] }) };
+    const ocr = { recognizePages: async (_data: Uint8Array, pages: number[]) => { read += pages.length; return pages.map((page) => ({ page, text: "" })); } };
+    const { fetcher } = fakeEli({ "DU/1996/663": { title: "Rozporządzenie", type: "Rozporządzenie", status: "obowiązujący", textPDF: true, textHTML: true } });
+    const withHtml = async (url: string) => url.endsWith("/text.html") ? new Response("<p>§ 1. Początek.</p>\n<p>§ 2. Koniec.</p>") : fetcher(url);
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), withHtml, pdf, () => Date.parse("2026-12-24T10:00:00Z"), 0, ocr);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/1996/663", baseEli: "DU/1996/663", title: "Rozporządzenie" }, "admin");
+    await settled(index);
+    const record = index.currentRecord("DU/1996/663")!;
+    expect([record.textSource, record.articleOrder, read]).toEqual(["html", ["§1", "§2"], 0]);
   });
 
   it("a page OCR fails on three times in a row waits a week; the other acts are not held up", async () => {

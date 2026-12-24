@@ -97,6 +97,24 @@ describe("kontrola braków: rok, miesiąc, 7 dni, dzień, identyfikatory", () =>
     expect(asked.filter((item) => item.includes("2024"))).toEqual(["YEAR 2024-01-01"]);
   });
 
+  it("dokument, którego raz nie udało się pobrać, wraca: rok wciąż różny jest po 28 dniach przeglądany ponownie", async () => {
+    const db = database();
+    const official = new Map([["x1", "2023-03-01"], ["x2", "2023-03-02"], ["x3", "2023-03-03"]]);
+    const { asked, probe } = fakeSource(official);
+    const failing = new Set(["x2"]);
+    const later = (days: number) => new SyncContext(db, none, 1_000, 0, () => new Date(now().getTime() + days * 86_400_000));
+    await gapsPass(later(0), probe(db, 5, failing));
+    expect(db.count("SN")).toBe(2);
+    failing.clear();
+    asked.length = 0;
+    await gapsPass(later(8), probe(db, 5, failing));
+    await gapsPass(later(16), probe(db, 5, failing));
+    expect(asked.filter((item) => item.startsWith("GET"))).toEqual([]);
+    await gapsPass(later(30), probe(db, 5, failing));
+    expect(asked.filter((item) => item.startsWith("GET"))).toEqual(["GET x2"]);
+    expect(db.count("SN")).toBe(3);
+  });
+
   it("błąd kontroli nie blokuje pobierania: po trzech zerwaniach albo błędzie źródła czeka dobę", () => {
     const db = database();
     const { probe } = fakeSource(new Map());

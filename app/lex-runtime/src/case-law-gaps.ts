@@ -28,7 +28,7 @@ export type GapProbe = {
   empty?(db: CaseLawDatabase, id: string): void;
 };
 
-type Settled = { official: number; held: number };
+type Settled = { official: number; held: number; /** When a period that still differs was last listed. */ at?: string };
 export type GapState = {
   startedAt: string;
   finishedAt: string | null;
@@ -49,6 +49,12 @@ export type GapState = {
 };
 
 export const GAP_INTERVAL_DAYS = 7;
+/**
+ * A period that still differs after its check is listed again after this time: a download that failed
+ * once, or a list the source gave short, was taken as settled and never asked for again (live check
+ * 2026-12-24: 3 of 54 missing stayed missing).
+ */
+const DIFFERENCE_DAYS = 28;
 const RETRY_HOURS = 24;
 const FAILS_IN_A_ROW = 3;
 const MAX_UNAVAILABLE = 5_000;
@@ -120,7 +126,7 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
     const item = run.queue[run.queue.length - 1]!;
     // Every part of a root period is behind: what it holds now is what the next check compares with.
     if (item.key in run.open) {
-      run.settled[item.key] = { official: run.open[item.key]!, held: probe.held(ctx.db, item) };
+      run.settled[item.key] = { official: run.open[item.key]!, held: probe.held(ctx.db, item), at: ctx.now().toISOString() };
       delete run.open[item.key];
       run.queue.pop();
       save();
@@ -131,8 +137,9 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
     const held = probe.held(ctx.db, item);
     if (root) run.counts[item.key] = official;
     const before = root ? run.settled[item.key] : undefined;
-    if (official === held || official === 0 || (before && before.official === official && before.held === held)) {
-      if (root) run.settled[item.key] = { official, held };
+    const settled = before?.official === official && before.held === held && ctx.now().getTime() - (Date.parse(before.at ?? "") || 0) < DIFFERENCE_DAYS * 86_400_000;
+    if (official === held || official === 0 || settled) {
+      if (root) run.settled[item.key] = settled ? before! : { official, held };
       run.queue.pop();
       save();
       continue;
@@ -161,7 +168,7 @@ export async function gapsPass(ctx: SyncContext, probe: GapProbe): Promise<boole
       run.fails = 0;
       save();
     }
-    if (root) run.settled[item.key] = { official, held: probe.held(ctx.db, item) };
+    if (root) run.settled[item.key] = { official, held: probe.held(ctx.db, item), at: ctx.now().toISOString() };
     run.queue.pop();
     run.fails = 0;
     save();

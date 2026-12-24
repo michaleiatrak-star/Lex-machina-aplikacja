@@ -226,7 +226,7 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
   }
   const name = (checkpoint: string) => (plain && /^CP-/u.test(checkpoint) ? checkpointLabel(checkpoint) : stepLabel(checkpoint));
   const decisionStep = pleadingDecision(result);
-  const toFile = decisionStep ? ` ${t("Do pliku .docx zostało {remaining} z {total} kroków.", { remaining: decisionStep.remaining, total: decisionStep.total })}` : "";
+  const toFile = decisionStep ? ` ${t("Całe pismo: do pliku .docx zostało {remaining} z {total} kroków.", { remaining: decisionStep.remaining, total: decisionStep.total })}` : "";
   if (decision.advance) {
     // A confirmation names the step just shown, not the next one (X P 19/26 test, 2026-12-22: "Następny
     // krok: Weryfikacja roszczenia" right after that step's own report).

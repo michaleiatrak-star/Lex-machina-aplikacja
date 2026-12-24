@@ -34,6 +34,8 @@ import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkil
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
+import { findMszTreaty, MSZ_TREATIES } from "./eli/msz-treaties.js";
+import { isTreaty, linesByColumn, polishLines, polishPart, treatyHeading } from "./eli/treaty-text.js";
 
 // The whole catalogue of in-force acts with a t.j. (eli-catalog.ts), not only those of the DR maps.
 // Off with LEX_ELI_FULL_CATALOG=0 (a slow link); Polish law only.
@@ -88,6 +90,10 @@ export type CoreActRecord = {
   htmlCheck?: { eli: string; confirmed: string[]; compared: number };
   // Strony PDF odczytane OCR (pozostałe z warstwy tekstowej).
   ocrPages?: number[];
+  // Scan read column by column; an OCR copy without it may have two columns read as one.
+  ocrColumns?: true;
+  // A treaty without articles in ELI, looked for in the MSZ treaty base.
+  mszChecked?: true;
   pages?: number;
   fetchedAt: string;
   sourceUrl: string;
@@ -167,7 +173,7 @@ export function coreLawEliCaution(
     return `nowe nowelizacje w ELI, jeszcze niezastosowane (${act.pendingAmendments.length})`;
   }
   if (act.amendmentsAfter.length) return `nowelizacje po tekście jednolitym (${act.amendmentsAfter.length})`;
-  if (act.textSource === "ocr") return "tekst odczytany OCR ze skanu ELI (bez warstwy tekstowej), możliwe błędy odczytu";
+  if (act.textSource === "ocr") return "tekst odczytany OCR ze skanu (bez warstwy tekstowej), możliwe błędy odczytu";
   return null;
 }
 
@@ -183,7 +189,9 @@ export type CoreLawUseCheck = {
 };
 
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder">): boolean {
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked">>): boolean {
+  if (record.textSource === "ocr") return !record.ocrColumns;
+  if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return !record.mszChecked;
   return (
     (record.extraction ?? 0) < EXTRACTION_VERSION &&
     (record.textSource === "html" || record.textSource === "pdf") &&
@@ -655,14 +663,14 @@ export function stripPdfPageHeaders(text: string, words?: ReadonlySet<string>): 
 // potwierdzone na DU/2009/858; wielkie jak w pomyłce CP1250/CP1252.
 const DZU_FONT_MAP: Record<string, string> = {
   "à": "ą", "ç": "ć", "´": "ę", "∏": "ł", "ƒ": "ń", "Ê": "ś", "ê": "ź", "˝": "ż",
-  "¥": "Ą", "Æ": "Ć", "£": "Ł", "Œ": "Ś", "¯": "Ż"
+  "¥": "Ą", "Æ": "Ć", "£": "Ł", "Œ": "Ś", "¯": "Ż", "Ñ": "Ą", "¢": "Ę", "Â": "Ś"
 };
 
 /** Naprawia tekst PDF Dz.U. z błędnym kodowaniem czcionki; inny tekst bez zmian. */
 export function repairDzuPdfEncoding(text: string): string {
   // "∏" i "´"/"˝" wewnątrz wyrazu nie występują w poprawnym polskim tekście.
   if (!/\p{L}[´∏˝ƒ]|[∏˝]\p{L}/u.test(text)) return text;
-  return text.replace(/[àç´∏ƒÊê˝¥Æ£Œ¯]/gu, (char) => DZU_FONT_MAP[char] ?? char);
+  return text.replace(/[àç´∏ƒÊê˝¥Æ£Œ¯Ñ¢Â]/gu, (char) => DZU_FONT_MAP[char] ?? char);
 }
 
 function articleBase(id: string): number {
@@ -757,6 +765,18 @@ export function splitArticles(text: string): {
 /** Units a copy is read by: its articles, or a regulation's paragraphs (record() splits them at read). */
 export function unitCount(record: { articleOrder: string[]; text?: string | null }): number {
   return record.articleOrder.length || (record.text ? splitParagraphs(record.text).order.length : 0);
+}
+
+/** Articles or paragraphs printed in a text. */
+function textUnits(text: string): number {
+  return unitCount({ articleOrder: splitArticles(text).order, text });
+}
+
+/** ELI's HTML has paragraphs that the PDF's text lacks (they stand on pages without a text layer). */
+function htmlHasMore(html: string, pdf: string): boolean {
+  const own = (text: string) => splitParagraphs(text.slice(Math.max(0, annexStart(text)))).order.filter((id) => id.startsWith("§"));
+  const held = new Set(own(pdf));
+  return own(html).some((id) => !held.has(id));
 }
 
 export function splitParagraphs(text: string): { order: string[]; articles: Record<string, string> } {
@@ -1037,6 +1057,20 @@ class CoreLawPermanentError extends Error {
   }
 }
 
+/** ELI has a page or two about the treaty (its number's contents, the announcement), not its articles. */
+function treatyWithoutText(act: Pick<CoreActRecord, "title" | "type" | "articleOrder" | "textSource"> & { pages?: number }): boolean {
+  return (act.textSource === "pdf" || act.textSource === "ocr") && act.articleOrder.length === 0 && (act.pages ?? 99) <= 3 && isTreaty(act);
+}
+
+/** A treaty printed in parallel languages: its articles without the foreign columns; the whole text stays in "text". */
+function keepPolishArticles(record: CoreActRecord): void {
+  if (record.textSource !== "pdf" || record.articleNotes || !record.text || !isTreaty(record)) return;
+  const own = polishPart(record.text);
+  if (own === record.text) return;
+  const { order, articles } = splitArticles(own);
+  if (order.length) Object.assign(record, { articleOrder: order, articles });
+}
+
 /** OCR skanu zatrzymał się na stronie; wcześniejsze strony są zapisane. */
 class CoreLawOcrError extends Error {
   constructor(message: string, readonly page: number) {
@@ -1061,9 +1095,23 @@ const TREATY_ISSUE_PAGE = "ELI udostępnia tylko stronę numeru Dz.U. ze spisem 
 
 // Trwały błąd pobrania jest ponawiany raz na dobę, nie przy każdym cyklu.
 const PERMANENT_RETRY_MS = 24 * 60 * 60 * 1000;
+// Reasons given up to 0.2.117, also for regulations whose text the program held: tried again at once.
+const FORMER_NO_TEXT = /(?:bez tekstu artykułów|; załącznika nie ma w ELI)\.$/u;
 
 function fileNameFor(eli: string): string {
   return eli.replace(/\//g, "_") + ".json";
+}
+
+/** The text of a scanned page: columns one after another, treaty headings as the articles are split by. */
+function scanText(result: { page?: number; text: string; lines?: Array<{ text: string; box?: [number, number, number, number]; stamp?: boolean }> }): string {
+  const lines = (result.lines ?? []).filter((line) => !line.stamp);
+  const ordered = lines.length ? linesByColumn(lines) : result.text.split("\n");
+  return ordered.map(treatyHeading).filter((line) => line.trim() !== String(result.page) && !/^\s*[–—-]\s*\d{1,3}\s*[–—-]\s*$/u.test(line)).join("\n");
+}
+
+/** Is this copy's text from the MSZ treaty base, not from ELI? */
+export function fromMszBase(record: Pick<CoreActRecord, "sourceUrl">): boolean {
+  return record.sourceUrl.startsWith(MSZ_TREATIES);
 }
 
 export class CoreLawIndex {
@@ -1767,6 +1815,7 @@ export class CoreLawIndex {
       // traktowana jak niepobrana, więc odświeżanie pobiera ją ponownie.
       if (!record.extraction && record.articleOrder.length === 0) return null;
       if (treatyIssuePageOnly(record)) return null;
+      keepPolishArticles(record);
       // A regulation held as text: its paragraphs are its units for reading (§ 5 rozporządzenia).
       if (record.articleOrder.length === 0 && record.text) {
         const paragraphs = splitParagraphs(record.text);
@@ -2176,7 +2225,7 @@ export class CoreLawIndex {
         }
         continue;
       }
-      if (!downloaded && !options.force && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
+      if (!downloaded && !options.force && !FORMER_NO_TEXT.test(state.unavailable ?? "") && state.retryAt && Date.parse(state.retryAt) > this.now()) continue;
       const apply =
         options.apply === "all" ||
         (Array.isArray(options.apply) && options.apply.includes(ref.eli)) ||
@@ -2280,8 +2329,12 @@ export class CoreLawIndex {
    */
   private async pdfText(
     eli: string,
-    bytes: Uint8Array
-  ): Promise<{ text: string; pages: number; ocrPages: number[]; pageTexts: string[] }> {
+    bytes: Uint8Array,
+    // Languages of the file, when its source names them (the MSZ base).
+    languages?: number,
+    // ELI's own HTML has the act's paragraphs: a scan is not read by OCR then.
+    htmlHeld = false
+  ): Promise<{ text: string; pages: number; ocrPages: number[]; pageTexts: string[]; blankPages: number; scanSkipped?: true }> {
     this.progress = { eli, phase: "extract", done: 0, total: 0 };
     const extracted = await this.pdf.extract(bytes);
     const repaired = (extracted.pageTexts ?? [extracted.text]).map((page) => repairDzuPdfEncoding(page));
@@ -2293,11 +2346,14 @@ export class CoreLawIndex {
     );
     const isScan =
       scanned.length > 0 &&
-      (scanned.length * 2 >= pageTexts.length || splitArticles(joined()).order.length === 0);
+      // A regulation has paragraphs, not articles: one page with a drawing or a form made 67 acts
+      // "a scan without text" and their text was thrown away (user's list, 2026-12-24).
+      (scanned.length * 2 >= pageTexts.length || textUnits(joined()) === 0);
     if (!isScan) {
       if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
-      return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts };
+      return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };
     }
+    if (htmlHeld) return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length, scanSkipped: true };
     if (!this.ocr) {
       throw new CoreLawPermanentError("PDF w ELI jest skanem bez warstwy tekstowej, a lokalny OCR jest niedostępny.");
     }
@@ -2319,7 +2375,18 @@ export class CoreLawIndex {
     }
     const todo = scanned.filter((page) => typeof cached[page] !== "string");
     this.progress = { eli, phase: "ocr", done: scanned.length - todo.length, total: scanned.length };
-    for (let start = 0; start < todo.length; start += OCR_BATCH_PAGES) {
+    // The Polish text comes first; once it is whole, the translations after it are not read (CMR: 11 of 29 pages).
+    const polishDone = (): boolean => {
+      if (!languages || languages < 2) return false;
+      const polish: boolean[] = [];
+      for (let page = 1; typeof cached[page] === "string"; page += 1) {
+        const lines = cached[page]!.split("\n");
+        polish.push(polishLines(lines).filter(Boolean).length * 2 > lines.length);
+      }
+      const own = polish.filter(Boolean).length;
+      return own > 0 && polish.slice(-2).every((value) => !value) && polish.length >= 3 && own * languages >= pageTexts.length * 0.8;
+    };
+    for (let start = 0; start < todo.length && !polishDone(); start += OCR_BATCH_PAGES) {
       const batch = todo.slice(start, start + OCR_BATCH_PAGES);
       const before = this.progress.done;
       let results;
@@ -2332,7 +2399,7 @@ export class CoreLawIndex {
         if (detail.startsWith("BACKGROUND_WORK_DEFERRED")) throw new CoreLawOcrError("Odczyt skanu odłożony: komputer ma za mało wolnej pamięci. Aplikacja wróci do niego sama.", 0);
         throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${detail}`, batch[0]!);
       }
-      for (const result of results) cached[result.page] = result.text;
+      for (const result of results) cached[result.page] = scanText(result);
       this.progress.done = before + batch.length;
       fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
       fs.writeFileSync(cacheFile, JSON.stringify(cached));
@@ -2343,7 +2410,28 @@ export class CoreLawIndex {
       }
     }
     fs.rmSync(cacheFile, { force: true });
-    return { text: joined(), pages: extracted.pages, ocrPages: scanned, pageTexts };
+    return { text: joined(), pages: extracted.pages, ocrPages: scanned.filter((page) => typeof cached[page] === "string"), pageTexts, blankPages: scanned.length };
+  }
+
+  /** The treaty's scan from the MSZ base; null when it is not there or the base does not answer (asked again in a day). */
+  private async mszTreaty(eli: string, title: string) {
+    let url = "";
+    let bytes: Uint8Array;
+    let languages = 1;
+    try {
+      const file = await findMszTreaty((address, init) => this.fetcher(address, init), { eli, title }, () => this.pause());
+      if (!file) return null;
+      await this.pause();
+      ({ url, languages } = file);
+      const response = await this.fetcher(url, { headers: { "User-Agent": "LexMachina-core-law-index/1.0" }, signal: AbortSignal.timeout(PDF_TIMEOUT_MS) });
+      if (!response.ok) return null;
+      bytes = new Uint8Array(await response.arrayBuffer());
+      if (Buffer.from(bytes.subarray(0, 5)).toString("latin1") !== "%PDF-") return null;
+    } catch {
+      return null;
+    }
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    return { ...(await this.pdfText(eli, bytes, languages)), url, sha256 };
   }
 
   private async fetchAct(eli: string): Promise<CoreActRecord> {
@@ -2375,16 +2463,39 @@ export class CoreLawIndex {
       const bytes = new Uint8Array(
         await (await this.get(sourceUrl, "application/pdf", PDF_TIMEOUT_MS)).arrayBuffer()
       );
-      const pdf = await this.pdfText(eli, bytes);
-      // Przypisy z dołu stron poza treścią: inaczej wpadały do artykułu kończącego stronę.
-      const split = extractPageFootnotes(pdf.pageTexts);
-      pageTexts = split.pages;
-      body = pageTexts.filter(Boolean).join("\n");
-      footnotes = split.footnotes;
-      pdfSha256 = createHash("sha256").update(bytes).digest("hex");
-      ocrPages = pdf.ocrPages;
-      pages = pdf.pages;
-      textSource = ocrPages.length ? "ocr" : "pdf";
+      const pdf = await this.pdfText(eli, bytes, undefined, splitParagraphs(body).order.length > 0);
+      if (pdf.scanSkipped || (pdf.blankPages && htmlHasMore(body, pdf.pageTexts.filter(Boolean).join("\n")))) {
+        sourceUrl = `${base}/text.html`;
+      } else {
+        // Przypisy z dołu stron poza treścią: inaczej wpadały do artykułu kończącego stronę.
+        const split = extractPageFootnotes(pdf.pageTexts);
+        pageTexts = split.pages;
+        body = pageTexts.filter(Boolean).join("\n");
+        footnotes = split.footnotes;
+        pdfSha256 = createHash("sha256").update(bytes).digest("hex");
+        ocrPages = pdf.ocrPages;
+        pages = pdf.pages;
+        textSource = ocrPages.length ? "ocr" : "pdf";
+      }
+    }
+    let mszChecked = false;
+    const named = { title: text(meta.title) ?? eli, type: text(meta.type) };
+    if (isTreaty(named) && (textSource === "ocr" || textSource === "pdf") && splitArticles(body).order.length === 0 && (textSource === "ocr" || (pages ?? 99) <= 3)) {
+      mszChecked = true;
+      const scan = await this.mszTreaty(eli, text(meta.title) ?? eli);
+      if (scan) {
+        const own = polishPart(scan.pageTexts.filter(Boolean).join("\n"));
+        if (splitArticles(own).order.length) {
+          body = own;
+          pageTexts = scan.pageTexts;
+          footnotes = {};
+          pages = scan.pages;
+          ocrPages = scan.ocrPages;
+          textSource = "ocr";
+          sourceUrl = scan.url;
+          pdfSha256 = scan.sha256;
+        }
+      }
     }
     // Obwieszczenie t.j.: przed „Załącznik do obwieszczenia” są przytoczone przepisy ustaw
     // zmieniających („Art. 6. Uprawnienia pracownicze…”), które jako pierwsze wystąpienie numeru
@@ -2428,15 +2539,15 @@ export class CoreLawIndex {
         : textSource === "pdf"
           ? pdfArticleAnchors(pageTexts)
           : {};
-    if (textSource === "ocr" && order.length === 0) {
+    if (textSource === "ocr" && textUnits(body) === 0) {
       // Np. DU/1965/232: w ELI jest tylko strona numeru z adnotacją, że tekst
       // umowy zamieszczono w załączniku do numeru (załącznika ELI nie publikuje).
       // OCR myli litery ("ńumeru"), więc dopasowanie po tekście bez znaków diakrytycznych.
       const annex = /zalacznik\p{L}*\s+do\s+niniejsz/u.test(normalizeForSearch(body));
       throw new CoreLawPermanentError(
         annex
-          ? `ELI udostępnia tylko skan ${pages} str. numeru Dz.U. z adnotacją, że tekst aktu zamieszczono w załączniku do numeru; załącznika nie ma w ELI.`
-          : `ELI udostępnia dla tego aktu tylko skan (${pages} str.) bez tekstu artykułów.`,
+          ? `ELI udostępnia tylko skan ${pages} str. numeru Dz.U. z adnotacją, że tekst aktu zamieszczono w załączniku do numeru; tekstu tego załącznika nie ma w ELI.`
+          : `ELI udostępnia dla tego aktu tylko skan (${pages} str.), w którym nie ma tekstu przepisów.`,
         true
       );
     }
@@ -2449,7 +2560,7 @@ export class CoreLawIndex {
       (textSource === "pdf" || textSource === "ocr") && meta.type === "Obwieszczenie"
         ? await this.officialHtmlCheck(eli, articles).catch(() => null)
         : null;
-    return {
+    const record: CoreActRecord = {
       eli,
       title: text(meta.title) ?? eli,
       type: text(meta.type),
@@ -2457,7 +2568,8 @@ export class CoreLawIndex {
       promulgation: text(meta.promulgation),
       textSource,
       extraction: EXTRACTION_VERSION,
-      ...(ocrPages.length ? { ocrPages } : {}),
+      ...(ocrPages.length ? { ocrPages, ocrColumns: true as const } : {}),
+      ...(mszChecked ? { mszChecked: true as const } : {}),
       ...(pages ? { pages } : {}),
       fetchedAt: new Date(this.now()).toISOString(),
       sourceUrl,
@@ -2472,6 +2584,8 @@ export class CoreLawIndex {
       ...(htmlCheck ? { htmlCheck } : {}),
       text: body
     };
+    keepPolishArticles(record);
+    return record;
   }
 
   /**
