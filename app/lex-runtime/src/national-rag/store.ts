@@ -40,6 +40,10 @@ export type NationalSource = {
   /** The language of the search and the languages an act may be held in. */
   language: string; languages: string[];
   typeOrder: string[]; weights: Record<string, number>; stopWords: string[];
+  /** The commonest words of each language of the acts: they tell the language of a question and are no search terms. */
+  functionWords?: Record<string, string[]>;
+  /** Beginnings of words typical of a language, a weaker sign of it. */
+  wordForms?: Record<string, RegExp>;
   /** What the model has to know about this country's texts. */
   note: string;
   /** Every document of the portal; a section it could not read is left out, and the list held here stays. */
@@ -343,17 +347,31 @@ export class NationalLawStore {
       });
   }
 
+  /** A law before the orders and regulations made under it. */
+  private typeWeight(): string {
+    const weights = Object.entries(this.source.weights).map(([type, weight]) => `WHEN ${quote(type)} THEN ${weight}`).join(" ");
+    return weights ? `* CASE lower(doc.type) ${weights} ELSE 1 END` : "";
+  }
+
+  /** The articles of the acts in force nearest by any of the words, in one language, best first. */
+  nearest(query: string, lang: string, limit: number): Array<{ ref: string; unit: string; score: number }> {
+    const terms = ftsTerms(query, this.source.functionWords?.[lang] ?? this.source.stopWords).filter((term) => term.length > 4);
+    if (!terms.length) return [];
+    return this.all<{ ref: string; unit: string; score: number }>(
+      `SELECT doc.ref, unit.unit, -bm25(unit_fts, 4, 1) ${this.typeWeight()} AS score FROM unit_fts JOIN unit ON unit.id=unit_fts.rowid JOIN doc ON doc.id=unit.doc
+       WHERE unit_fts MATCH ? AND unit.lang=? AND doc.section='act' ORDER BY score DESC LIMIT ${Math.trunc(limit)}`, terms.join(" OR "), lang);
+  }
+
   search(query: string, options: { sections?: NationalSection[]; doc?: number; limit?: number; lang?: string } = {}): NationalHit[] {
-    const terms = ftsTerms(query, this.source.stopWords);
+    const terms = ftsTerms(query, options.lang && options.lang !== this.source.language ? this.source.functionWords?.[options.lang] ?? this.source.stopWords : this.source.stopWords);
     if (!terms.length) return [];
     const sections = (options.sections ?? ["act"]).map(quote).join(",");
-    const weights = Object.entries(this.source.weights).map(([type, weight]) => `WHEN ${quote(type)} THEN ${weight}`).join(" ");
     const limit = Math.min(options.limit ?? 10, 30);
     const run = (match: string) => this.all<{ docId: number; unit: string; heading: string; snippet: string }>(
       `SELECT unit.doc AS docId, unit.unit, unit.heading, snippet(unit_fts, 1, '', '', ' … ', 45) AS snippet
        FROM unit_fts JOIN unit ON unit.id=unit_fts.rowid JOIN doc ON doc.id=unit.doc
        WHERE unit_fts MATCH ? AND unit.lang=? AND doc.section IN (${sections}) ${options.doc ? `AND unit.doc=${Math.trunc(options.doc)}` : NEWEST_TARIFF}
-       ORDER BY bm25(unit_fts, 6, 1) ${weights ? `* CASE lower(doc.type) ${weights} ELSE 1 END` : ""} LIMIT ${limit}`,
+       ORDER BY bm25(unit_fts, 6, 1) ${this.typeWeight()} LIMIT ${limit}`,
       match, options.lang ?? this.source.language);
     const rows = run(terms.join(" AND "));
     if (rows.length < Math.min(4, limit) && terms.length > 1) {

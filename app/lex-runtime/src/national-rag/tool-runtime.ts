@@ -1,7 +1,8 @@
 import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
 import type { VerificationLedger } from "../verification-ledger.js";
+import { questionLanguage } from "./own-language.js";
 import type { PolishTopics } from "./polish-topics.js";
-import { actNumbers, namedActs } from "./references.js";
+import { actNumbers, countryCaseNumbers, namedActs } from "./references.js";
 import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
 
 /** The model's tools over the chosen country's database: acts, one article with what changed it, judgments on demand. */
@@ -13,6 +14,7 @@ const MAX_CHARS = 24_000;
 const MAX_CHANGES = 8;
 const FETCH_MS = 60_000;
 // The provisions read for a question before the model starts; what is not held by then is left to the tools.
+const JUDGMENTS_MS = 8_000;
 const PRELOAD_MS = 20_000;
 
 const string = (description: string) => ({ type: "string", description });
@@ -123,20 +125,27 @@ export class NationalRagToolRuntime {
   async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number }): Promise<string | null> {
     if (!this.topics) return null;
     const { name, portal } = this.store.source;
+    // Polish: the articles the modules name. A language of the acts: the articles nearest in it by words.
+    const language = questionLanguage(question, this.store.source);
+    const wanted = language
+      ? this.store.nearest(question, language, limits.articles * 4)
+        .filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
+        .slice(0, limits.articles).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }))
+      : this.topics(question).slice(0, limits.articles);
     const blocks: string[] = [];
     let room = limits.chars, open = true;
     const work = (async () => {
-      for (const item of this.topics!(question).slice(0, limits.articles)) {
+      for (const item of wanted) {
         const doc = this.store.byRef(item.ref);
         if (!doc || room < 400 || !open) continue;
         const answer = await this.readDocument({ document: doc.url, unit: item.unit }).catch(() => null);
-        const articles = (answer?.articles ?? []) as Array<{ unit: string; heading: string; text: string; changedLater?: Array<{ act: string; text: string }> }>;
+        const articles = (answer?.articles ?? []) as Array<{ unit: string; heading: string; text: string; changedLater?: Array<{ act: string; date?: string; text: string }> }>;
         for (const article of articles) {
           if (!open) return;
-          const changes = (article.changedLater ?? []).map((change) => `ZMIENIONE przez ${change.act} (obowiązuje to brzmienie):\n${change.text}`).join("\n");
+          const changes = (article.changedLater ?? []).map((change) => `ZMIENIONE przez ${change.act}${change.date ? `, ogłoszona ${change.date}` : ""} (obowiązuje to brzmienie; dla zdarzenia sprzed wejścia zmiany w życie: brzmienie wcześniejsze):\n${change.text}`).join("\n");
           const text = [changes, article.text].filter(Boolean).join("\nBrzmienie pierwotne:\n").replace(/[ \t]*\n[ \t]*/gu, "\n");
           const size = Math.min(limits.article, room);
-          blocks.push(`[${doc.name}, ${doc.date}] ${doc.url} — art. ${unitNumber(article.unit)}\nCo reguluje (moduł, nie brzmienie): ${item.about}\n${text.length > size ? `${text.slice(0, size)} […] (całość: ${READ})` : text}`);
+          blocks.push(`[${doc.name}, ${doc.date}] ${doc.url} — art. ${unitNumber(article.unit)}\n${item.about ? `Co reguluje (moduł, nie brzmienie): ${item.about}\n` : ""}${text.length > size ? `${text.slice(0, size)} […] (całość: ${READ})` : text}`);
           room -= Math.min(text.length, size);
           this.events.push({ tool: READ, target: `${doc.url} art. ${unitNumber(article.unit)} (aplikacja)`, ok: true });
         }
@@ -152,6 +161,32 @@ export class NationalRagToolRuntime {
         : `Aplikacja nie dobrała przepisu. Znajdź go ${SEARCH} i odczytaj ${READ}; bez odczytu nie podawaj aktu, numeru ani treści przepisu, napisz, że go nie ustalono.`,
       ...blocks
     ].join("\n\n");
+  }
+
+  /**
+   * What Polish law gets from the portals by itself: judgments on the provisions of the question, and the state of the
+   * cases and acts the client's files cite. A list to read from, no proof of a thesis.
+   */
+  async judgmentsPrompt(question: string, files: string): Promise<string | null> {
+    const cited = [...new Set(countryCaseNumbers(files))].slice(0, 8).map((number) => {
+      const doc = this.store.find(number, true).find((item) => this.store.source.caseKey(item.caseNo) === this.store.source.caseKey(number));
+      return doc ? `- ${number}: ${doc.name}, ${doc.court}, ${doc.date}, ${doc.url}` : `- ${number}: brak na liście portalu (OUT_OF_SCOPE; nie dowodzi, że orzeczenia nie ma)`;
+    });
+    const unknown = this.unknownActs(files).slice(0, 8).map((number) => `- akt ${number}: brak na urzędowej liście aktów (sprawdź numer z autorem pisma)`);
+    const language = questionLanguage(question, this.store.source);
+    const first = language ? this.store.nearest(question, language, 1)[0] : this.topics?.(question)[0];
+    const doc = first ? this.store.byRef(first.ref) : undefined;
+    const heading = doc && first ? this.store.units(doc.id, this.store.source.language).find((unit) => unit.unit === first.unit)?.heading.replace(/^[^:]*:\s*/u, "") : "";
+    let timer: NodeJS.Timeout | undefined;
+    const found = heading && !this.offline
+      ? await Promise.race([this.store.searchJudgments(heading, { limit: 4 }), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), JUDGMENTS_MS); })]).catch(() => null).finally(() => clearTimeout(timer))
+      : null;
+    const hits = (found?.hits ?? []).filter(({ doc: item }) => item.caseNo).map(({ doc: item, excerpt }) => `- ${item.caseNo}, ${item.court}, ${item.date}, ${item.url}${excerpt ? `\n  fragment z wyszukiwarki: ${excerpt.slice(0, 300)}` : ""}`);
+    if (!cited.length && !unknown.length && !hits.length) return null;
+    return [
+      ...(cited.length || unknown.length ? ["# POWOŁANIA Z PLIKÓW KLIENTA (sprawdziła aplikacja na liście urzędowej)", ...cited, ...unknown] : []),
+      ...(hits.length ? [`# ORZECZENIA DO SPRAWDZENIA (portal, hasło „${heading}”)`, `Nieodczytane: tezę i sygnaturę podaj dopiero po ${READ}; bez związku ze sprawą pomiń.`, ...hits] : [])
+    ].join("\n");
   }
 
   /** Acts the answer names by a number the country's official list does not have: made up or misnumbered. */
@@ -222,7 +257,8 @@ export class NationalRagToolRuntime {
     const within = act ? this.store.find(act)[0] : undefined;
     if (act && !within) return { status: "NOT_FOUND", instruction: `Nie ma aktu „${act}” na liście. Szukaj bez pola act.` };
     if (within) await this.text(within);
-    const hits = this.store.search(query, { limit: 12, ...(within ? { doc: within.id, sections: [within.section] } : {}) });
+    const lang = questionLanguage(query, this.store.source) ?? this.store.source.language;
+    const hits = this.store.search(query, { limit: 12, lang, ...(within ? { doc: within.id, sections: [within.section] } : {}) });
     const titles = within ? [] : this.store.find(query).filter((doc) => doc.section !== "repealed").slice(0, 5);
     const guidance = within ? [] : this.store.search(query, { limit: 6, sections: ["guidance"] });
     const status = this.store.status();

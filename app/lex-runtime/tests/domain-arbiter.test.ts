@@ -10,7 +10,8 @@ vi.mock("../src/semantic-routing.js", async (original) => ({
   semanticRouting: async () => ({ domains: { "dr-16": 0.45, "dr-14": 0.4, "dr-05": 0.15 } })
 }));
 
-const { arbiterPrompt, arbitrateDomains, borderlineCandidates, configureDomainFallback, setDomainFallbackChoice } = await import("../src/domain-fallback.js");
+const { registerJurisdictionCorpus } = await import("../src/jurisdiction.js");
+const { arbiterPrompt, domainFallbackPrompt, parseFallbackDomains, arbitrateDomains, borderlineCandidates, configureDomainFallback, setDomainFallbackChoice } = await import("../src/domain-fallback.js");
 const { ProviderGateway, ProviderRegistry } = await import("../src/providers/gateway.js");
 const { LexSkillRegistry } = await import("../src/registry.js");
 const { SafeSessionExecutor } = await import("../src/session-executor.js");
@@ -66,6 +67,26 @@ describe("arbiter of borderline domains", () => {
     expect(chosen.domains).toEqual([expect.stringMatching(/^dr-03-/), expect.stringMatching(/^dr-14-/)]);
     const failed = await arbitrateDomains(gateway(new Error("timeout")), registry, target, "pytanie", ["dr-14", "dr-16"]);
     expect(failed).toEqual({ domains: [], error: "timeout" });
+  });
+
+  it("asks for the chosen country's codes", () => {
+    const saved = { country: process.env.LEX_JURISDICTION_COUNTRY, pack: process.env.LEX_JURISDICTION_PACK };
+    try {
+      process.env.LEX_JURISDICTION_COUNTRY = "RW";
+      process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
+      registerJurisdictionCorpus(CORPUS);
+      for (const prompt of [arbiterPrompt(registry, ["rw-14", "rw-16"]), domainFallbackPrompt(registry)]) {
+        expect(prompt).toContain('{"dr":["rw-NN"]}');
+        expect(prompt).toMatch(/^rw-14: /m);
+        expect(prompt).not.toMatch(/dr-\d\d|dr-NN|polskiego/);
+      }
+      expect(parseFallbackDomains(registry, '{"dr":["rw-04"]}')).toEqual([expect.stringMatching(/^rw-04-/)]);
+    } finally {
+      for (const [name, value] of [["LEX_JURISDICTION_COUNTRY", saved.country], ["LEX_JURISDICTION_PACK", saved.pack]] as const) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
   });
 
   const run = async (choice: "off" | "session") => {

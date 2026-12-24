@@ -521,10 +521,12 @@ export function rankDomains(
   rows: FlashRoute[],
   text: string,
   limit = 2,
-  semantic?: Record<string, number> | null
+  semantic?: Record<string, number> | null,
+  /** The question is in the language of another country's acts, which vote (national-rag/own-language.ts): the Polish classifier does not read it. */
+  ownLanguage = false
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   const ranked = rankDomainsFirst(registry, rows, text, limit);
-  return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit) : ranked;
+  return semantic ? withSemanticDomains(registry, rows, text, ranked, semantic, limit, ownLanguage) : ranked;
 }
 
 // Routing by meaning (semantic-routing.ts): where no strong phrase settles the domain, the classifier
@@ -539,12 +541,18 @@ function withSemanticDomains(
   text: string,
   ranked: Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }>,
   semantic: Record<string, number>,
-  limit: number
+  limit: number,
+  ownLanguage: boolean
 ): Array<{ skill: string; matched: string[]; modules: DomainModule[]; strong: boolean }> {
   if (ranked[0]?.strong || !Object.keys(semantic).length) return ranked;
+  const phrased = rankByPhrases(registry, rows, text, ownLanguage ? 4 : limit);
   // The classifier knows the Polish numbers ("dr-NN"): with a country that numbers its domains otherwise the vote decides alone.
-  const distribution = classifierServes(registry) ? learnedDistribution(text, gridNamed(rankByPhrases(registry, rows, text, limit))) : null;
-  const learned = distribution && Object.fromEntries(Object.entries(distribution).map(([code, value]) => [`${domainSkillPrefix()}-${code.slice(3)}`, value]));
+  const distribution = !ownLanguage && classifierServes(registry) ? learnedDistribution(text, gridNamed(phrased)) : null;
+  // A question in the language of another country's acts: the facade's phrases (by weight) stand in for the classifier.
+  const weight = phrased.reduce((sum, row) => sum + row.weight, 0);
+  const learned = distribution
+    ? Object.fromEntries(Object.entries(distribution).map(([code, value]) => [`${domainSkillPrefix()}-${code.slice(3)}`, value]))
+    : ownLanguage && weight > 0 ? Object.fromEntries(phrased.map((row) => [row.skill.slice(0, domainSkillPrefix().length + 3), row.weight / weight])) : null;
   const codes = new Set([...Object.keys(semantic), ...Object.keys(learned ?? {})]);
   const mixed = [...codes]
     .map((code) => [code, learned ? ((learned[code] ?? 0) + (semantic[code] ?? 0)) / 2 : semantic[code] ?? 0] as const)

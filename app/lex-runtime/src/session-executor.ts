@@ -360,6 +360,7 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
+import { statuteRouting } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
 import { namedActs, countryAbbreviations } from "./national-rag/references.js";
@@ -4418,8 +4419,10 @@ export class SafeSessionExecutor implements SessionExecutor {
       const followUp = !plainQuestion.length && !headingDomains.length && !request.auxiliaryText && laterTurn(request.query);
       // Asked also where a strong phrase settles it: the phrases and the vote agreeing are right in 97%, disagreeing in
       // 58% (2026-12-24, 547 strong questions of routing-dr-50): then the arbiter below decides.
-      const meaning = followUp ? null : await semanticRouting(questionText);
-      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), questionText, 2, meaning.domains) : plainQuestion;
+      // In a language of the chosen country's acts (Rwanda: English, French, Kinyarwanda) the acts themselves vote.
+      const ownLanguage = followUp ? null : statuteRouting(nationalLawStore(), questionText);
+      const meaning = followUp ? null : ownLanguage ?? (await semanticRouting(questionText));
+      const questionDomains = meaning ? rankDomains(this.registry, this.flashRoutes(), questionText, 2, meaning.domains, Boolean(ownLanguage)) : plainQuestion;
       if (meaning) audit.record("gate", "SEMANTIC_ROUTING", "OK", { detail: Object.entries(meaning.domains).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code, value]) => `${code}:${value.toFixed(2)}`).join(";") });
       // With the documents naming the matter, a domain the question names only through an act map's
       // word ("rozprawa", "dowody" -> KPA, "protokół" -> KW) is no second matter (live test
@@ -4986,6 +4989,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
       ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000 } : { articles: 6, chars: 14_000, article: 5_000 })
       : null;
+    // A small local model gets the provisions only: it reads no judgment by itself and would cite one unread.
+    const countryJudgments = countryTools && legalTurn && !request.conversationalOnly && !localModel
+      ? await countryTools.judgmentsPrompt(pathFacts.query, attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n"))
+      : null;
     const toolPromptTurn = [
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
       // Per turn (a new marker each time), so the stable prompt stays cached.
@@ -5004,6 +5011,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(request.caseCourt && !request.conversationalOnly ? [caseCourtPrompt(request.caseCourt)] : []),
       ...(attachments.length > 0 ? [documentCitationSystemPrompt(attachments)] : []),
       ...(coreLawRag ? [coreLawRag] : []),
+      ...(countryJudgments ? [countryJudgments] : []),
       ...(countryProvisions ? [countryProvisions] : [])
     ].join("\n\n");
 
@@ -6249,7 +6257,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // A deadline the pleading adopts from a provision: its wording on the event date first (a live case
     // plan, point 9: art. 88a Pr. adw., 7 or 14 days). Event dates from the question and the decisions.
     const deadlineFindings = async (answer: string) => {
-      if (offline || !this.verificationToolFactory) return null;
+      if (!polishSystem || offline || !this.verificationToolFactory) return null;
       const provisions = deadlineProvisions(answer);
       if (!provisions.length) return null;
       const eventText = [
@@ -7615,7 +7623,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // KROK 4: provisions verified in their current wording, checked again on the
     // event date from the question (separate ledger: answer markers stay as they are).
     const dates =
-      mandatoryModel && legalTurn && this.verificationToolFactory && !requestedHistoricalAsOf && !offline
+      mandatoryModel && legalTurn && this.verificationToolFactory && !requestedHistoricalAsOf && !offline && polishSystem
         ? eventDates(pathFacts.query, todayWarsaw())
         : [];
     const eventDateCheck = dates.length

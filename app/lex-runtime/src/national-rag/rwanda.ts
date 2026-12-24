@@ -81,6 +81,13 @@ export const RWANDA_SOURCE: NationalSource = {
   typeOrder: ["constitution", "organic law", "ordinary law", "customs act", "tariff", "public ruling", "commissioner general rules", "customs union", "presidential order", "prime minister order", "ministerial order", "regulations", "international", "list", "eac gazette"],
   weights: { constitution: 1.3, "organic law": 1.3, "ordinary law": 1.3, international: 0.8 },
   stopWords: "the a an of in on for to and or is are be by with from at as it its this that which what who how can may shall must under rwanda rwandan law laws article do does i my".split(" "),
+  functionWords: {
+    en: "the a an my is are was were of in on to for do does did how what who when can i me and or by from be been has have had not our we us it its with out up into as at this that much long an under which should will get someone".split(" "),
+    fr: "le la les un une des de du d l à au aux et ou en est sont a mon ma mes me m je ne n pas pour par sur dans avec comment quel quelle quels quelles qui quand puis il t elle faut combien on qu que peut notre été vers entre".split(" "),
+    rw: "ni na mu ku y ya wa ba bya cya rya by cy n mw iyo cyo ryo no nk nta nte iki ute ate bate bute rute dute gute bite ihe iyihe izihe ibihe ikihe ubuhe nde angahe cyangwa kandi kugira ngo ryari igihe kingana wanjye yanjye bwanjye umuntu ndashaka mbese ese muri kuri uwo hagati ashobora".split(" ")
+  },
+  // The noun classes of Kinyarwanda (umuntu, abana, urubanza, ubutaka, ikirego, amasezerano).
+  wordForms: { rw: /^(?:umu|aba|uru|ubu|uku|iki|ibi|ama|imi|n[dk]e|uwa|kwi|guk)\p{L}{2,}/u },
   note: "Portal nie ma tekstów jednolitych: brzmienie artykułu składa się z ustawy i jej zmian (pole changedBy). Przy rozbieżności wersji rozstrzyga język, w którym akt uchwalono. Szukaj po angielsku. Interpretacje podatkowe (public rulings, rules Commissioner General), EACCMA i taryfa celna EAC (CET: stawka po kodzie HS, np. unit \"1006.30\") są w tej samej bazie; pozycja „SI” ma stawkę w Schedule 2, a zmiany po wydaniu taryfy i zwolnienia są w EAC Gazette.",
   tools: RWANDA_TOOLS,
 

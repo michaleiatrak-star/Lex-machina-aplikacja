@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { FinalizationGate } from "../src/finalization-gate.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { compactLocalPrompt } from "../src/local-prompt.js";
-import { configureJurisdiction } from "../src/jurisdiction.js";
+import { rankDomains } from "../src/domain-module-map.js";
+import { configureJurisdiction, registerJurisdictionCorpus } from "../src/jurisdiction.js";
 import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawStore } from "../src/national-rag/index.js";
 import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
+import { questionLanguage, statuteRouting } from "../src/national-rag/own-language.js";
 import { countryAbbreviations } from "../src/national-rag/references.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
 import { NationalRagToolRuntime, sourceRank, wantedUnits } from "../src/national-rag/tool-runtime.js";
@@ -26,6 +28,7 @@ const TEXTS: Record<string, NationalUnit[]> = {
   "6735": [{ unit: "1", heading: "[1]", text: "[1] The Bank dismissed the employee." }]
 };
 
+const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 const roots: string[] = [];
 function store(rows = [LABOUR, AMENDING, JUDGMENT], text?: NationalSource["text"]) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "lex-national-"));
@@ -84,6 +87,46 @@ describe("a country's own database", () => {
     expect(runtime.unknownActs("Ustawa nr 56/2020 o spółkach; Law n° 066/2018 of 30/08/2018; sprawa RSOCAA 0010/12/CS")).toEqual(["56/2020"]);
     const none = new NationalRagToolRuntime(law, false, undefined, () => []);
     expect(await none.provisionsPrompt("Dzień dobry", { articles: 4, chars: 6_000, article: 2_000 })).toContain("nie dobrała przepisu");
+    law.close();
+  });
+
+  // User 2026-12-24: "zbadaj dodanie kinyarwanda". The acts are held in the three languages, so they route the question.
+  it("routes a question in Kinyarwanda by the acts and reads its provision before the answer", async () => {
+    const units = new Map<string, NationalUnit[]>([
+      ["en", TEXTS["4554"]!],
+      ["rw", [{ unit: "25", heading: "Ingingo ya 25: Impozamarira", text: "Gusesa amasezerano nta nteguza." }, { unit: "56", heading: "Ingingo ya 56: Ikiruhuko cyo kubyara", text: "Umugore ahabwa ikiruhuko cyo kubyara cy'ibyumweru cumi na bibiri." }]]
+    ]);
+    const { law } = store([LABOUR], async () => ({ sha256: "x", units, links: [] }));
+    await law.refreshCatalogue();
+    await law.ensureText(law.find("66/2018")[0]!.id);
+    const question = "Ikiruhuko cyo kubyara kimara igihe kingana iki?";
+    expect(["How long is maternity leave?", "Quelle est la durée du congé de maternité ?", question, "Ile trwa urlop macierzyński?", "Kodeks"].map((text) => questionLanguage(text, RWANDA_SOURCE))).toEqual(["en", "fr", "rw", null, null]);
+    registerJurisdictionCorpus(CORPUS);
+    process.env.LEX_JURISDICTION_COUNTRY = "RW";
+    process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
+    const domains = statuteRouting(law, question)!.domains;
+    expect(Object.entries(domains).sort((a, b) => b[1] - a[1])[0]![0]).toBe("rw-04");
+    expect(statuteRouting(law, "Ile trwa urlop macierzyński?")).toBeNull();
+    const registry = new LexSkillRegistry(CORPUS);
+    registry.scan();
+    expect(rankDomains(registry, [], question, 2, domains, true)[0]!.skill).toMatch(/^rw-04-/u);
+    const runtime = new NationalRagToolRuntime(law, true, undefined, () => []);
+    expect(await runtime.provisionsPrompt(question, { articles: 2, chars: 6_000, article: 2_000 })).toContain("Twelve weeks");
+    expect((await call(runtime, "search_country_law", { query: question })).hits[0].unit).toBe("56");
+    law.close();
+  });
+
+  it("gives the judgments on the question's provision and checks the citations of the client's files", async () => {
+    const { law } = store();
+    await law.refreshCatalogue();
+    await law.ensureText(law.find("66/2018")[0]!.id);
+    const runtime = new NationalRagToolRuntime(law, false, undefined, () => [{ ref: "4554", unit: "25", about: "odprawa", module: "m.md" }]);
+    const prompt = (await runtime.judgmentsPrompt("Zwolnienie bez wypowiedzenia", "Powołuję RSOCAA 0010/12/CS i RSOCAA 0099/19/CS oraz Law n° 999/2020."))!;
+    expect(prompt).toContain("RSOCAA 0010/12/CS: MITIMITUJE");
+    expect(prompt).toContain("RSOCAA 0099/19/CS: brak na liście portalu");
+    expect(prompt).toContain("akt 999/2020: brak");
+    expect(prompt).toMatch(/hasło „Compensation notice”[\s\S]*Nieodczytane[\s\S]*unfair dismissal/u);
+    expect(runtime.readings()).toEqual([]);
     law.close();
   });
 

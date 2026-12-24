@@ -80,6 +80,12 @@ describe("another country's law", () => {
       expect(deadlineFindings(WRONG, ASKED).length).toBeGreaterThan(0);
       process.env.LEX_JURISDICTION_COUNTRY = "RW";
       expect(deadlineFindings(WRONG, ASKED)).toEqual([]);
+      // Rwanda, 30 days from Monday 2 November 2026: working days end on 14 December, calendar days on 2 December; both are right.
+      const said = (day: string) => deadlineFindings(`Wyrok doręczono 2 listopada 2026 r., a termin 30 dni na apelację upływa ${day} grudnia 2026 r.`);
+      expect(said("14")).toEqual([]);
+      expect(said("2")).toEqual([]);
+      expect(said("15")).toEqual([expect.objectContaining({ correct: "2026-12-14" })]);
+      expect(deadlineWarning(said("15"))).toContain("Law n° 22/2018, art. 275-276");
     } finally {
       if (before === undefined) delete process.env.LEX_JURISDICTION_COUNTRY;
       else process.env.LEX_JURISDICTION_COUNTRY = before;
