@@ -50,6 +50,11 @@ const checks = {
     acceptance.includes("lex-runtime-sidecar.exe") &&
     acceptance.includes("--self-test") &&
     acceptance.includes("runtimeNetworkRequiredAfterBootstrap"),
+  // An installed application is updated by its own runner, not only installed afresh.
+  installedApplicationUpdated:
+    acceptance.includes("app-update-transaction.ps1") &&
+    acceptance.includes("INSTALLER_ACCEPTANCE_UPDATE_FAILED") &&
+    acceptance.includes('$state -ne "COMMITTED"'),
   monolithicBundleRejected:
     acceptance.includes("MONOLITHIC_BUNDLE_TOO_LARGE"),
   systemNodePythonExcluded:
