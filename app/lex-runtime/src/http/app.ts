@@ -1,3 +1,4 @@
+import { anchorRestorations, joinRestorations } from "../privacy/restoration-anchor.js";
 import { countFields } from "../document-completeness.js";
 import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS, type SkippedAttachment } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
@@ -14045,6 +14046,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             )
           );
           if (joinedCitations.citations.length > 0) response.documentCitations = joinedCitations.citations;
+          const joinedMarks = joinRestorations(
+            [...answeredSteps.map((step) => step.result), ...(waitingAnswer ? [waitingAnswer] : []), ...(blockedJoined ? [blockedJoined] : [])].map((part) => ({
+              text: part.answer ?? "",
+              marks: part.restorations ?? []
+            }))
+          );
+          if (joinedMarks.length > 0) response.restorations = joinedMarks;
         }
 
         if (blockedNotice && successfulAnswers.length === 0) response.answer = `${response.answer ?? ""}\n\n${blockedNotice}`.trimStart();
@@ -14092,6 +14100,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           response.answer = withNotices(response.answer, workflowNotices);
           response.workflowNotices = [...workflowNotices];
         }
+        if (response.restorations) response.restorations = anchorRestorations(response.answer ?? "", response.restorations);
         if (workflowLane) response.workflowLane = workflowLane;
         response.processWorkflow = {
           caseId:
@@ -15354,6 +15363,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         result.answer = withNotices(result.answer, workflowNotices);
         result.workflowNotices = [...workflowNotices];
       }
+      // Notes added to the answer above moved its text: the marks follow their values.
+      if (result.restorations) result.restorations = anchorRestorations(result.answer ?? "", result.restorations);
       if (workflowLane) result.workflowLane = workflowLane;
       res.json(result);
     } catch (error) {
