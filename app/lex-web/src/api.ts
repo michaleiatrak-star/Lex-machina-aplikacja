@@ -4467,7 +4467,7 @@ export type CaseLawServerStatus = {
   active: boolean;
   /** Server mode: every source on this schedule, in full first, then only what is new. */
   schedule?: { intervalMinutes: number; nextAt: string | null };
-  sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
+  sources: Array<{ source: string; label: string; documents: number; progress: string; phase?: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building?: boolean; refreshing?: boolean; lastRun: CaseLawSyncRun | null; bodies?: CaseLawBody[] }>;
   notBulk: Array<{ source: string; reason: string }>;
   split?: { done: boolean; remaining: number; blocked: { source: string; neededBytes: number; freeBytes: number } | null } | null;
 };

@@ -37,7 +37,7 @@ const HEADLESS_MS = 60_000;
 const VISIBLE_MS = 5 * 60_000;
 
 export type CheckedSourceFetcher = SyncFetch & { close(): Promise<void>; route: CheckedRoute };
-type Deps = CheckBrowserDeps & { open?: typeof openCheckBrowser; headlessMs?: number; visibleMs?: number };
+type Deps = CheckBrowserDeps & { open?: typeof openCheckBrowser; headlessMs?: number; visibleMs?: number; /** Nobody asked for this run: a check only a person passes is left alone, no window opens. */ quiet?: boolean };
 
 // One visible window per source at a time; it outlives the run that opened it.
 type VisibleWindow = { work: Promise<void>; confirm: () => void };
@@ -213,6 +213,7 @@ export function checkedSourceFetcher(source: CheckedSource, fallback: SyncFetch,
   };
 
   const openVisible = () => {
+    if (deps.quiet) return;
     void openCheckWindowWithReason(source, deps).catch(() => undefined);
   };
 

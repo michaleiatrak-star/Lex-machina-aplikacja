@@ -3472,6 +3472,8 @@ const runs = new Map<string, AdapterRun>();
 const running = new Set<string>();
 // Sources an administrator asked to build on this installation (no server mode needed).
 const building = new Set<string>();
+/** Of these, the ones the application started by itself: the daily look for what is new (refreshDue). */
+const refreshing = new Set<string>();
 let syncActive = false;
 let imageOcrEngine: ImageOcrEngine | null = null;
 /** The picture OCR the sync was started with (case-law-zus.ts reads scans pasted into .doc files). */
@@ -3537,15 +3539,15 @@ export const MORE_CHECKED_SOURCES: Partial<Record<string, CheckedSource[]>> = {
  * the source's host to explain an error (CI run 47167903963: two real lookups of the KIO host took
  * the test past its 5 s).
  */
-export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null, stallMs = STALL_MS): Promise<AdapterRun> {
+export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase, fetcher: SyncFetch, budget: number, gapMs: number, now: () => Date = () => new Date(), ocr: OcrEngine | null = null, diagnose: ((host: string) => Promise<string>) | null = null, stallMs = STALL_MS, quiet = false): Promise<AdapterRun> {
   const host = WINDOW_PAGE_HOSTS[adapter.source];
   // Only the runs on the real network (diagnose given) start a browser; tests and imports never do.
   const checkedSource = diagnose ? CHECKED_SOURCES[adapter.source] : undefined;
   // Each further host behind a check wraps the fetcher in turn: a request goes to the one of its host.
   const more: CheckedSourceFetcher[] = [];
-  for (const source of (diagnose ? MORE_CHECKED_SOURCES[adapter.source] : undefined) ?? []) more.push(checkedSourceFetcher(source, more.at(-1) ?? fetcher));
+  for (const source of (diagnose ? MORE_CHECKED_SOURCES[adapter.source] : undefined) ?? []) more.push(checkedSourceFetcher(source, more.at(-1) ?? fetcher, { quiet }));
   const chained: SyncFetch = more.at(-1) ?? fetcher;
-  const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained) : null;
+  const checked = checkedSource ? checkedSourceFetcher(checkedSource, chained, { quiet }) : null;
   const ctx = new SyncContext(database, checked ?? (more.length ? chained : host ? windowPageFetcher(host, fetcher) : fetcher), budget, gapMs, now, ocr);
   ctx.live = Boolean(diagnose);
   ctx.route = checked?.route ?? null;
@@ -3726,7 +3728,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
     if (errors <= BUILD_ERROR_RETRIES) {
       const timer = setTimeout(() => buildStep(adapter, options), Math.min((options.waitRetryMs ?? 30_000) * 2 ** (errors - 1), options.reconnectMs ?? RECONNECT_MS));
       timer.unref?.();
-    } else if (building.delete(adapter.source)) saveBuilding(options);
+    } else endBuild(adapter.source, options);
     return;
   }
   const budget = options.budget ?? 600;
@@ -3734,7 +3736,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
   const fetcher = adapter.source === "SN" && options.snFetcher ? options.snFetcher : (options.fetcher ?? (globalThis.fetch.bind(globalThis) as SyncFetch));
   running.add(adapter.source);
   if (runs.get(adapter.source)?.held) runs.delete(adapter.source);
-  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host))
+  void runAdapter(adapter, options.database ? options.database() : held, fetcher, budget, gapMs, undefined, options.ocr ?? null, options.fetcher ? null : (host: string) => diagnoseConnection(host), undefined, refreshing.has(adapter.source))
     .then((run) => {
       runs.set(adapter.source, run);
       return run;
@@ -3747,7 +3749,8 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
       const more = run !== null && !run.error && !run.waiting && run.requests >= budget;
       // A source waiting for the user's session (sn.pl captcha, a folder to open) keeps the build:
       // it is tried again until the session is there or the administrator stops it.
-      const waiting = run !== null && Boolean(run.waiting);
+      // The daily look does not wait: nobody asked for it, and the next one comes tomorrow.
+      const waiting = run !== null && Boolean(run.waiting) && !refreshing.has(adapter.source);
       // An interrupted connection or a stalled run is renewed every 5 minutes for as long as the build
       // runs (user 2026-12-08), without the limit of other errors.
       const interrupted = run !== null && Boolean(run.error) && interruptedRun(run.error!);
@@ -3767,7 +3770,7 @@ function buildStep(adapter: SyncAdapter, options: CaseLawSyncOptions): void {
         const pause = waiting ? (CHECKED_SOURCES[adapter.source] ? reconnect : base) : interrupted ? Math.min(base * 2 ** (interruptions - 1), reconnect) : retry ? Math.min(base * 2 ** (errors - 1), reconnect) : gapMs;
         const timer = setTimeout(() => buildStep(adapter, options), pause);
         timer.unref?.();
-      } else if (building.delete(adapter.source)) saveBuilding(options);
+      } else endBuild(adapter.source, options);
     });
 }
 
@@ -3780,17 +3783,59 @@ export function buildCaseLawSource(source: string): boolean {
   const options = startedWith;
   const adapter = options ? adapterOf(source, options) : undefined;
   if (!options || !adapter) return false;
+  refreshing.delete(adapter.source);
   building.add(adapter.source);
   saveBuilding(options);
   buildStep(adapter, options);
   return true;
 }
 
+// ── the daily look for what is new, without server mode (user 2026-12-24) ──
+
+/** When each source was last brought up to date here. */
+const REFRESHED_STATE = "BUILD:refreshed";
+export const REFRESH_EVERY_MS = 24 * 3_600_000;
+
+function endBuild(source: string, options: CaseLawSyncOptions): boolean {
+  if (!building.delete(source)) return false;
+  refreshing.delete(source);
+  saveBuilding(options);
+  try {
+    const db = databaseOf(options);
+    db.saveState(REFRESHED_STATE, { ...(db.state<Record<string, string>>(REFRESHED_STATE) ?? {}), [source]: new Date().toISOString() });
+  } catch {
+    // The time is not kept: the source is looked at again sooner.
+  }
+  return true;
+}
+
+/**
+ * Without server mode a source downloaded in full was never read again unless the administrator
+ * pressed "Dociągnij nowe": neither new documents nor the weekly check of what is missing
+ * (case-law-gaps.ts) came. Once a day each complete source goes through the same queue as a build.
+ * One not started, or stopped half-way by the administrator, stays as it was left.
+ */
+function refreshDue(options: CaseLawSyncOptions, adapters: SyncAdapter[]): void {
+  if (process.env.LEX_CASE_LAW_SYNC === "0" || (!options.database && !caseLawDisk.answers)) return;
+  try {
+    const db = databaseOf(options);
+    const done = db.state<Record<string, string>>(REFRESHED_STATE) ?? {};
+    for (const adapter of adapters) {
+      if (building.has(adapter.source) || running.has(adapter.source)) continue;
+      if (Date.now() - (Date.parse(done[adapter.source] ?? "") || 0) < REFRESH_EVERY_MS) continue;
+      if (progressPhase(sourceProgress(adapter.progress(db), db.count(adapter.source))) !== "COMPLETE") continue;
+      building.add(adapter.source);
+      refreshing.add(adapter.source);
+      buildStep(adapter, options);
+    }
+  } catch {
+    // The database does not open now: the next tick looks again.
+  }
+}
+
 /** Stops a build after the batch in progress. */
 export function stopCaseLawBuild(source: string): boolean {
-  const stopped = building.delete(source);
-  if (stopped && startedWith) saveBuilding(startedWith);
-  return stopped;
+  return startedWith ? endBuild(source, startedWith) : building.delete(source);
 }
 
 /** Sources whose batch writes into the database now (deduplication answers BUSY meanwhile). */
@@ -3833,7 +3878,9 @@ function databaseOf(options: CaseLawSyncOptions): CaseLawDatabase {
 
 function saveBuilding(options: CaseLawSyncOptions): void {
   try {
-    databaseOf(options).saveState(BUILDING_STATE, building.size ? [...building] : null);
+    // The daily look is not kept: it is due again by itself.
+    const kept = [...building].filter((source) => !refreshing.has(source));
+    databaseOf(options).saveState(BUILDING_STATE, kept.length ? kept : null);
   } catch {
     // The list is a convenience; a build runs without it.
   }
@@ -3870,8 +3917,11 @@ export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
       setSharedCaseLawDatabase(held);
       return held;
     });
+  // Not at the start itself: the application opens and the interrupted builds go on first.
+  let looks = false;
   const tick = () => {
     syncActive = wanted();
+    if (!syncActive && looks) refreshDue(options, adapters);
     if (!syncActive || !caseLawDisk.answers) return;
     if (!options.database && !options.fetcher && otherCaseLawBuilder() !== null) return;
     const db = database();
@@ -3900,6 +3950,7 @@ export function startCaseLawSync(options: CaseLawSyncOptions = {}): () => void {
     }
   }
   syncIntervalMs = options.intervalMs ?? 10 * 60 * 1000;
+  looks = true;
   const timer = setInterval(() => {
     lastTickAt = Date.now();
     tick();
@@ -3937,7 +3988,7 @@ export function startProvisionIndexing(everyMs = 3_000, batch = 200): () => void
   return () => clearInterval(timer);
 }
 
-export type CaseLawSourceStatus = { source: string; label: string; documents: number; progress: string; phase: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building: boolean; lastRun: AdapterRun | null; bodies?: CaseLawBody[] };
+export type CaseLawSourceStatus = { source: string; label: string; documents: number; progress: string; phase: "NONE" | "PARTIAL" | "COMPLETE"; running: boolean; building: boolean; /** The daily look, started by the application. */ refreshing: boolean; lastRun: AdapterRun | null; bodies?: CaseLawBody[] };
 
 /** What the settings window shows: whether the download runs, and each source's count and place. */
 export type CaseLawBody = {
@@ -4009,6 +4060,7 @@ export function caseLawSyncStatus(): {
       phase: progressPhase(progress),
       running: running.has(adapter.source),
       building: building.has(adapter.source),
+      refreshing: refreshing.has(adapter.source),
       lastRun: runs.get(adapter.source) ?? null,
       ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
       };
