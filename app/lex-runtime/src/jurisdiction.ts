@@ -89,6 +89,10 @@ export type JurisdictionProvider = {
   domains: string;
   /** Prefix of its domain skills: "dr" (dr-02-…) for Polish law, the country code (de-02-…) for another. */
   domainPrefix: string;
+  /** The sixteen domains carry the Polish numbers: the routing rules and phrases of the user's language serve this law too. */
+  sharedGrid?: boolean;
+  /** Phrases this country keeps in another domain than Poland does: number -> phrases ("09" -> "MPZP"). */
+  gridExceptions?: Record<string, string[]>;
   /** Directory of the MCP connectors (dist/lex-mcp.mjs, installer), corpus-relative. */
   connectors: string;
   connectorServers: string[];
@@ -240,6 +244,11 @@ function manifestFields(text: string): Map<string, string> {
 const providerCache = new Map<string, { mtimeMs: number; provider: JurisdictionProvider | null }>();
 
 /** The provider block of a package's JURYSDYKCJA.md, or null when the package declares none. */
+// "09: MPZP, warunki zabudowy; 12: notariat" of the manifest's `siatka-inaczej`.
+function gridExceptions(text: string): Record<string, string[]> {
+  return Object.fromEntries([...text.matchAll(/(\d{2}):\s*([^;]+)/gu)].map((match) => [match[1]!, match[2]!.split(",").map((item) => item.trim()).filter(Boolean)]));
+}
+
 export function readJurisdictionProvider(root: string, pack: string): JurisdictionProvider | null {
   if (!/^[a-z0-9-]+$/u.test(pack)) return null;
   const file = corpusFile(root, `${pack}/JURYSDYKCJA.md`);
@@ -271,6 +280,7 @@ function parseProvider(text: string, pack: string): JurisdictionProvider | null 
     currency: fields.get("waluta") ?? "",
     domains: fields.get("dziedziny") ?? "",
     domainPrefix: fields.get("prefiks-dziedzin") ?? "dr",
+    ...(fields.get("siatka-dziedzin") === "dr" ? { sharedGrid: true, gridExceptions: gridExceptions(fields.get("siatka-inaczej") ?? "") } : {}),
     connectors: fields.get("konektory") ?? "",
     connectorServers: (fields.get("konektory-serwery") ?? "")
       .split(",")
@@ -352,6 +362,13 @@ export function domainSkillPrefix(root: string | null = corpusRoot): string {
 /** A domain skill of the chosen jurisdiction ("dr-02-…" for Polish law); another country's is not. */
 export function isDomainSkill(name: string | null | undefined, root: string | null = corpusRoot): boolean {
   return Boolean(name) && new RegExp(`^${domainSkillPrefix(root)}-\\d{2}-`, "u").test(name!);
+}
+
+/** The Polish number of a domain skill ("rw-14-…" -> "dr-14") when the country shares the grid; else its own code. */
+export function gridCode(skill: string, root: string | null = corpusRoot): string {
+  const code = skill.slice(0, 5);
+  const provider = root && !code.startsWith("dr-") ? activeJurisdiction(root) : null;
+  return provider?.sharedGrid && code.startsWith(`${provider.domainPrefix}-`) ? `dr-${code.slice(3)}` : code;
 }
 
 /** The domain-skill name pattern of the chosen jurisdiction, for patterns that embed it. */

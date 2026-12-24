@@ -34,6 +34,8 @@ export type NationalTool = { name: string; description: string; required: string
 export type NationalOcr = (data: Uint8Array, pages: number) => Promise<Array<Array<{ text: string; x: number; right: number; y: number }>>>;
 
 export type NationalSource = {
+  /** Raised when the reading of the source's files was corrected: texts it may have spoiled are read again. */
+  reader?: number;
   country: string; name: string; portal: string;
   /** The language of the search and the languages an act may be held in. */
   language: string; languages: string[];
@@ -109,6 +111,23 @@ export class NationalLawStore {
       CREATE TRIGGER IF NOT EXISTS unit_in AFTER INSERT ON unit BEGIN INSERT INTO unit_fts(rowid, heading, body) VALUES (new.id, new.heading, new.body); END;
       CREATE TRIGGER IF NOT EXISTS unit_out AFTER DELETE ON unit BEGIN INSERT INTO unit_fts(unit_fts, rowid, heading, body) VALUES ('delete', old.id, old.heading, old.body); END;
     `);
+    this.readAgain();
+  }
+
+  /**
+   * Acts whose held text shows the corrected fault — headings with nothing under them, or no first article — are fetched
+   * again: at once when opened, else by the background download. The held text stays until the new one is read.
+   */
+  private readAgain(): void {
+    const reader = String(this.source.reader ?? 1);
+    if ((this.one<{ value: string }>("SELECT value FROM meta WHERE key='reader'")?.value ?? "1") === reader) return;
+    this.transaction(() => {
+      this.db.exec(`
+        UPDATE body SET file='' WHERE status='TEXT' AND doc IN (
+          SELECT unit.doc FROM unit JOIN doc ON doc.id=unit.doc WHERE doc.section IN ('act','repealed') AND unit.unit GLOB '[0-9]*'
+          GROUP BY unit.doc, unit.lang HAVING sum(length(unit.body) <= length(unit.heading) + 80) * 4 >= count(*) OR sum(unit.unit='1') = 0)`);
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('reader', ?)").run(reader);
+    });
   }
 
   close(): void {

@@ -4,6 +4,7 @@ import path from "node:path";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
 import { fileStamp, fold, locate } from "./domain-module-map.js";
 import type { LexSkillRegistry } from "./registry.js";
+import { actNumbers, namedActs } from "./national-rag/references.js";
 import { corpusFile, isDomainSkill } from "./jurisdiction.js";
 
 /**
@@ -44,7 +45,10 @@ type ActRow = {
   // One-word parts no other row of any map names: enough on their own ("zachowek").
   unique: RegExp[];
   head: RegExp | null;
+  // A row of another country's act: its number and, in the articles' table, its abbreviation and articles.
+  country?: CountryAct;
 };
+type CountryAct = { number: string; abbreviation: string | null; ranges: Range[] };
 
 const CODES: Record<string, RegExp> = {
   KK: /kodeks\s+karny(?!\s+(?:skarbowy|wykonawczy))/iu,
@@ -189,6 +193,37 @@ function headOf(label: string): RegExp | null {
   return words.length ? new RegExp(`(?<![a-z])${words.map(stemPattern).join("(?:\\s+[a-z]+){0,1}\\s+")}`, "u") : null;
 }
 
+/** "PK (Law n° 68/2018 of …) — art. 107, 165–178" or an act's title with its number. */
+function countryRow(label: string, basis: string): CountryAct | null {
+  const number = actNumbers(label)[0];
+  if (!number || !/https?:/u.test(basis)) return null;
+  const scope = /^(\p{Lu}[\p{L}\d-]*) \(.*\) — art\. ([^—]+)$/u.exec(label);
+  if (!scope) return { number, abbreviation: null, ranges: [] };
+  return { number, abbreviation: scope[1]!, ranges: [...scope[2]!.matchAll(/(\d+)(?: (?:bis|ter|quater))?(?:–(\d+))?/gu)].map((match) => ({ from: parseNumber(match[1]!), to: parseNumber(match[2] ?? match[1]!) })) };
+}
+
+/**
+ * The country's acts the case names: by an article ("art. 165 PK", "Article 165 of Law n° 68/2018") the modules that work
+ * on that article, by the number alone the modules of the act.
+ */
+function countryActs(rows: ActRow[], text: string, add: (row: ActRow, rule: ActRule, why: string) => void): void {
+  const acts = rows.filter((row) => row.country);
+  if (!acts.length) return;
+  const numbers = new Set(namedActs(text));
+  const said = [...text.matchAll(/(?<!\p{L})(?:art\.?|articles?|artykuł\p{L}*)\s*(\d+)([^.;\n]{0,90})/giu)];
+  const wanted = said.flatMap((match) => {
+    const named = actNumbers(match[2]!);
+    return acts.filter((row) => row.country!.abbreviation && (named.length ? named.includes(row.country!.number) : new RegExp(`(?<![\\p{L}\\d-])${row.country!.abbreviation}(?![\\p{L}\\d-])`, "u").test(match[2]!)))
+      .flatMap((row) => row.country!.ranges.filter((range) => compare(range.from, parseNumber(match[1]!)) <= 0 && compare(parseNumber(match[1]!), range.to) <= 0).slice(0, 1).map(() => ({ row, article: match[1]!, act: row.country!.number })));
+  });
+  // The module that works on the act most (the widest list of its articles) first.
+  const width = (row: ActRow) => row.ranges.reduce((sum, range) => sum + range.to[0] - range.from[0] + 1, 0);
+  for (const { row, article } of wanted.sort((a, b) => width(b.row) - width(a.row))) add(row, "PRZEPIS", `art. ${article} ${row.country!.abbreviation} → ${row.label.slice(0, 120)}`);
+  const answered = new Set(wanted.map((item) => item.act));
+  const whole = acts.filter((row) => numbers.has(row.country!.number) && !answered.has(row.country!.number)).sort((a, b) => width(b) - width(a));
+  for (const row of whole) add(row, "DZU", `akt nr ${row.country!.number} → ${row.label.slice(0, 120)}`);
+}
+
 // Jeden wpis na katalog skilli; klucz z mtime i rozmiaru map (edycja tej samej długości
 // też unieważnia indeks), pliki czytane tylko po zmianie.
 const cache = new Map<string, { key: string; rows: ActRow[] }>();
@@ -261,7 +296,11 @@ function actRows(registry: LexSkillRegistry): ActRow[] {
     let moduleColumn = -1;
     let basisColumn = -1;
     let previousBasis = "";
+    // Another country's map: words of the case only against its Polish topics; its acts by number and article.
+    const foreign = /^### Tematy$/mu.test(bodies[position]!);
+    let topics = false;
     for (const line of bodies[position]!.split("\n")) {
+      if (line.startsWith("#")) topics = line === "### Tematy";
       if (!line.trim().startsWith("|")) {
         moduleColumn = -1;
         continue;
@@ -280,6 +319,11 @@ function actRows(registry: LexSkillRegistry): ActRow[] {
         .filter((resource): resource is string => resource !== null);
       if (!resources.length) continue;
       const label = (cells[0] ?? "").replace(/\*\*/g, "");
+      if (foreign && !topics) {
+        const act = countryRow(label, cells[basisColumn] ?? "");
+        if (act) rows.push({ skill: skill.name, label, basis: "", resources, codes: [], ranges: act.ranges, index: false, phrases: [], tailPhrases: [], rareSingles: [], bags: [], singles: [], unique: [], head: null, country: act });
+        continue;
+      }
       const codes = new Set<string>();
       for (const match of label.matchAll(CODE_TOKEN)) codes.add(match[1]!);
       for (const [code, name] of Object.entries(CODES)) if (name.test(label)) codes.add(code);
@@ -475,6 +519,7 @@ export function resolveActModulesWithChecks(
       if (index) add(index, "PRZEPIS", `art. ${match[1]} ${code} → ${index.label} (brak wiersza z tym artykułem)`);
     }
   }
+  countryActs(rows, text, add);
   // NAZWA: a phrase of the row's label in the case.
   const folded = fold(text);
   const sentences = folded.split(/[.!?\n]+/u);

@@ -1,6 +1,7 @@
 import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
 import type { VerificationLedger } from "../verification-ledger.js";
 import type { PolishTopics } from "./polish-topics.js";
+import { actNumbers, namedActs } from "./references.js";
 import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
 
 /** The model's tools over the chosen country's database: acts, one article with what changed it, judgments on demand. */
@@ -11,6 +12,8 @@ export const NATIONAL_RAG_TOOLS = [SEARCH, READ, JUDGMENTS];
 const MAX_CHARS = 24_000;
 const MAX_CHANGES = 8;
 const FETCH_MS = 60_000;
+// The provisions read for a question before the model starts; what is not held by then is left to the tools.
+const PRELOAD_MS = 20_000;
 
 const string = (description: string) => ({ type: "string", description });
 const tool = (name: string, description: string, required: string[], properties: Record<string, unknown>): NormalizedToolSchema => ({ type: "function", function: { name, description, parameters: { type: "object", additionalProperties: false, required, properties } } });
@@ -110,6 +113,51 @@ export class NationalRagToolRuntime {
       ...(status.guidance ? [`Praktyka organów (${status.guidanceWithText} z ${status.guidance} tekstów): pole guidance wyniku ${SEARCH}, odczyt przez ${READ}. To stanowisko organu, nie przepis.`] : []),
       source.note
     ].join("\n");
+  }
+
+  /**
+   * The provisions the country's modules name for the question, read before the model answers — as Polish law's texts
+   * come from the ELI copy. A small local model does not call the tools: without the text Mistral made two acts up
+   * (live test 2026-12-24, "Ilu dyrektorów musi mieć spółka?").
+   */
+  async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number }): Promise<string | null> {
+    if (!this.topics) return null;
+    const { name, portal } = this.store.source;
+    const blocks: string[] = [];
+    let room = limits.chars, open = true;
+    const work = (async () => {
+      for (const item of this.topics!(question).slice(0, limits.articles)) {
+        const doc = this.store.byRef(item.ref);
+        if (!doc || room < 400 || !open) continue;
+        const answer = await this.readDocument({ document: doc.url, unit: item.unit }).catch(() => null);
+        const articles = (answer?.articles ?? []) as Array<{ unit: string; heading: string; text: string; changedLater?: Array<{ act: string; text: string }> }>;
+        for (const article of articles) {
+          if (!open) return;
+          const changes = (article.changedLater ?? []).map((change) => `ZMIENIONE przez ${change.act} (obowiązuje to brzmienie):\n${change.text}`).join("\n");
+          const text = [changes, article.text].filter(Boolean).join("\nBrzmienie pierwotne:\n").replace(/[ \t]*\n[ \t]*/gu, "\n");
+          const size = Math.min(limits.article, room);
+          blocks.push(`[${doc.name}, ${doc.date}] ${doc.url} — art. ${unitNumber(article.unit)}\nCo reguluje (moduł, nie brzmienie): ${item.about}\n${text.length > size ? `${text.slice(0, size)} […] (całość: ${READ})` : text}`);
+          room -= Math.min(text.length, size);
+          this.events.push({ tool: READ, target: `${doc.url} art. ${unitNumber(article.unit)} (aplikacja)`, ok: true });
+        }
+      }
+    })();
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([work, new Promise<void>((resolve) => { timer = setTimeout(resolve, PRELOAD_MS); })]).finally(() => clearTimeout(timer));
+    open = false;
+    return [
+      `# PRZEPISY DLA TEGO PYTANIA (${name}, ${portal}; odczytała aplikacja)`,
+      blocks.length
+        ? `Odpowiedź opieraj na tych tekstach. Przy przepisie podaj artykuł, pełną nazwę aktu z numerem i adres. Nie podawaj innego aktu, numeru ani liczby z pamięci. Gdy teksty nie wystarczą: ${SEARCH}, ${READ}; gdy i to nie wystarczy, napisz, czego nie ustalono.`
+        : `Aplikacja nie dobrała przepisu. Znajdź go ${SEARCH} i odczytaj ${READ}; bez odczytu nie podawaj aktu, numeru ani treści przepisu, napisz, że go nie ustalono.`,
+      ...blocks
+    ].join("\n\n");
+  }
+
+  /** Acts the answer names by a number the country's official list does not have: made up or misnumbered. */
+  unknownActs(answer: string): string[] {
+    if (!this.store.catalogueAt()) return [];
+    return namedActs(answer).filter((number) => !this.store.find(number).some((doc) => actNumbers(`${doc.name} ${doc.number}`).includes(number)));
   }
 
   /** What was read, for the quote check of this turn. */

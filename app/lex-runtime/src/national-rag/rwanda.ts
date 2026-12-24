@@ -72,6 +72,7 @@ function row(source: Row, section: NationalSection): NationalRow {
 
 export const RWANDA_SOURCE: NationalSource = {
   country: "RW",
+  reader: 2,
   name: "Rwanda",
   portal: "amategeko.gov.rw",
   language: "en",
@@ -160,6 +161,8 @@ export function documentUnits(pages: Pages, doc: Pick<NationalRow, "section" | "
   const written = pages.filter((page) => page.length >= 5).length;
   if (!written || written < pages.length / 3) return units;
   const plain = pages.map((page) => rwandaLines(page).join("\n"));
+  // A spoilt text layer (columns and headings run into one another: "of this LawArticle 53: Repealing"): read as a scan.
+  if (doc.section !== "judgment" && doc.section !== "report" && [...plain.join("\n").matchAll(/[\p{L})](?:Article|Ingingo ya) \d+ ?:/gu)].length >= 5) return units;
   const byPage = (): NationalUnit[] => plain.flatMap((body, index) => (body.trim() ? [{ unit: `s. ${index + 1}`, heading: `page ${index + 1}`, text: body }] : []));
   if (doc.section !== "act" && doc.section !== "repealed") {
     const paragraphs = judgmentParagraphs(plain.join("\n").replace(/^\[(\d+)\]/gmu, "$1."));
@@ -171,8 +174,11 @@ export function documentUnits(pages: Pages, doc: Pick<NationalRow, "section" | "
   const languages = doc.languages.split(",").filter((item): item is RwandaLanguage => item === "en" || item === "rw" || item === "fr");
   if (languages.length > 1) {
     for (const language of ["en", "rw", "fr"] as const) {
-      const articles = rwandaArticles(rwandaColumn(pages, language), language);
-      if (articles.length) units.set(language, articles.map(({ unit, heading, text: body }) => ({ unit, heading: heading ?? "", text: body })));
+      const column = rwandaColumn(pages, language);
+      const articles = rwandaArticles(column, language);
+      // A few cross-references at the head of a line are not the articles of a treaty printed without them.
+      const holds = articles.reduce((sum, item) => sum + item.text.length, 0) >= column.length * 0.2;
+      if (articles.length && holds) units.set(language, articles.map(({ unit, heading, text: body }) => ({ unit, heading: heading ?? "", text: body })));
     }
   }
   if (!units.has("en")) {

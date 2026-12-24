@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseFlashRouting, rankDomains, suggestDomainModules } from "../domain-module-map.js";
 import { activeJurisdiction, corpusFile } from "../jurisdiction.js";
+import { criminalMatter } from "../matter-signals.js";
 import type { LexSkillRegistry } from "../registry.js";
 
 /**
@@ -42,6 +43,37 @@ function moduleLines(file: string): ModuleText {
   return read;
 }
 
+/**
+ * A criminal question: the country's qualifier (JUR:kwalifikator-karny) names the provisions to start from by the
+ * client's own words ("ukradł z nożem" → armed robbery), so the act's article comes before the rows of other modules.
+ */
+function qualifierProvisions(registry: LexSkillRegistry, question: string, asked: Set<string>): TopicProvision[] {
+  if (!criminalMatter(question) && !/\b(?:grozi|karaln\p{L}*|przestępstw\p{L}*|zarzut\p{L}*)(?!\p{L})/iu.test(question)) return [];
+  const resource = registry.jurisdictionModules().get("JUR:kwalifikator-karny");
+  const file = resource ? corpusFile(registry.root, resource) : "";
+  if (!file || !fs.existsSync(file)) return [];
+  const { acts } = moduleLines(file);
+  const table = /^## SŁOWA KLIENTA[^\n]*\n([\s\S]*?)(?=^## )/mu.exec(fs.readFileSync(file, "utf8"))?.[1] ?? "";
+  const rows = table.split("\n").filter((line) => /\[\p{Lu}[^\]]* art\. /u.test(line)).map((line) => {
+    const [, said = "", start = ""] = line.split("|");
+    // Words after a provision in the second cell ("noc, dom: [PK art. 167]") lead to that provision alone.
+    const cited = [...start.matchAll(/([^[\]]*)\[(\p{Lu}[\p{L}\d-]{0,15}) art\. (\d+(?: (?:bis|ter|quater))?)\]/gu)].map((match) => ({ only: stems(match[1]!), abbreviation: match[2]!, unit: match[3]! }));
+    return { said: said.trim(), words: stems(said), cited };
+  });
+  const rarity = (word: string) => Math.log(1 + rows.length / rows.filter((row) => row.words.has(word)).length);
+  const scored = rows.map((row) => ({ row, score: [...asked].filter((word) => row.words.has(word)).reduce((sum, word) => sum + rarity(word), 0) })).filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+  const out: TopicProvision[] = [];
+  for (const { row, score } of scored) {
+    if (score < scored[0]!.score * 0.5) break;
+    for (const { only, abbreviation, unit } of row.cited) {
+      const ref = acts.get(abbreviation);
+      if (!ref || (only.size && ![...only].some((word) => asked.has(word))) || out.some((item) => item.ref === ref && item.unit === unit)) continue;
+      out.push({ ref, unit, about: `kwalifikator karny, słowa: ${row.said}`, module: path.basename(file) });
+    }
+  }
+  return out.slice(0, 5);
+}
+
 export function polishTopics(registry: LexSkillRegistry): PolishTopics {
   return (question) => {
     const provider = activeJurisdiction(registry.root);
@@ -69,7 +101,9 @@ export function polishTopics(registry: LexSkillRegistry): PolishTopics {
         }
         if (found.size >= 6) break;
       }
-      return [...found.values()].slice(0, 6);
+      const qualified = qualifierProvisions(registry, question, asked);
+      // The qualifier's provisions stand for a criminal question; the modules' rows only fill up a question it does not know.
+      return qualified.length ? qualified : [...found.values()].slice(0, 6);
     } catch {
       return [];
     }

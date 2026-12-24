@@ -23,7 +23,7 @@ function caseKey(value: string): string {
 
 const ARTICLE = /^art\.?\s*(\d+)\s*(bis|ter|quater)?(?![\p{L}\d])/iu;
 /** "66/2018", "027/2023", "44 bis/2011", never the "08/2018" of a date. */
-function actNumbers(text: string): string[] {
+export function actNumbers(text: string): string[] {
   return [...text.matchAll(/(?<![\d/])0*(\d{1,4})\s*(bis|ter|quater)?\s*\/\s*(\d{4})(?!\d)/giu)].map((match) => `${match[1]}${(match[2] ?? "").toLowerCase()}/${match[3]}`);
 }
 
@@ -52,6 +52,12 @@ export function nationalRecord(ledger: VerificationLedger, reference: { claim: s
   if (!named && actNumbers(line).length) return undefined;
   const fitting = named ? read.filter((record) => record.nationalActs!.includes(named)) : read;
   return new Set(fitting.map((record) => record.sourceUrl)).size === 1 ? fitting.at(-1) : undefined;
+}
+
+/** Act numbers an answer names as acts ("Law n° 007/2021", "Ustawa nr 56/2020"), not a case number or a date. */
+export function namedActs(answer: string): string[] {
+  const named = [...answer.matchAll(/(?<!\p{L})(?:law|order|decree|instructions?|regulations?|ustaw\p{L}*|dekret\p{L}*|rozporządzeni\p{L}*|zarządzeni\p{L}*|itegeko|loi)[^.;\n/]{0,40}?(?:n[°ºo]|nr|no\.?|number)\s*\.?\s*0*(\d{1,4}\s*(?:bis|ter)?\s*\/\s*\d{4})(?!\d)/giu)];
+  return [...new Set(named.flatMap((match) => actNumbers(match[1]!)))];
 }
 
 const abbreviationCache = new Map<string, Map<string, string[]>>();

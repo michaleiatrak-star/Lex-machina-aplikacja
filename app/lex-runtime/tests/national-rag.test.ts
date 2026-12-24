@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FinalizationGate } from "../src/finalization-gate.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
+import { compactLocalPrompt } from "../src/local-prompt.js";
 import { configureJurisdiction } from "../src/jurisdiction.js";
 import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawStore } from "../src/national-rag/index.js";
 import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
@@ -70,6 +71,22 @@ describe("a country's own database", () => {
     law.close();
   });
 
+  // Live test 2026-12-24: Mistral called no tool and named two laws that do not exist.
+  it("reads the question's provisions before the model answers and knows an act that is on no list", async () => {
+    const { law } = store();
+    await law.refreshCatalogue();
+    const runtime = new NationalRagToolRuntime(law, false, undefined, () => [{ ref: "4554", unit: "56", about: "urlop macierzyński", module: "m.md" }]);
+    const prompt = (await runtime.provisionsPrompt("Ile trwa urlop macierzyński?", { articles: 4, chars: 6_000, article: 2_000 }))!;
+    expect(prompt.indexOf("Fourteen weeks")).toBeGreaterThan(0);
+    expect(prompt.indexOf("Fourteen weeks")).toBeLessThan(prompt.indexOf("Twelve weeks"));
+    expect(runtime.readings().length).toBeGreaterThan(0);
+    expect(compactLocalPrompt(`# ZASADY\nx\n\n${prompt}`)).toContain("Twelve weeks");
+    expect(runtime.unknownActs("Ustawa nr 56/2020 o spółkach; Law n° 066/2018 of 30/08/2018; sprawa RSOCAA 0010/12/CS")).toEqual(["56/2020"]);
+    const none = new NationalRagToolRuntime(law, false, undefined, () => []);
+    expect(await none.provisionsPrompt("Dzień dobry", { articles: 4, chars: 6_000, article: 2_000 })).toContain("nie dobrała przepisu");
+    law.close();
+  });
+
   it("searches the held texts and fetches a judgment only when it is read", async () => {
     const { law, read } = store();
     const runtime = new NationalRagToolRuntime(law);
@@ -104,6 +121,18 @@ describe("a country's own database", () => {
     await law.ensureText(id);
     expect(read).toHaveBeenCalledTimes(2);
     law.close();
+  });
+
+  it("reads again the acts an earlier reading left without their wording, and only those", async () => {
+    const empty = new Map([["en", ["1", "2", "3"].map((unit) => ({ unit, heading: `Article ${unit}: Title`, text: `Article ${unit}: Title` }))]]);
+    const { law, read } = store([LABOUR, AMENDING], async (doc) => ({ sha256: "x", units: doc.ref === "4377" ? empty : new Map([["en", [{ unit: "1", heading: "Article 1: Scope", text: `Article 1: Scope\n${"This Law governs labour relations in Rwanda. ".repeat(4)}` }]]]), links: [] }));
+    await law.refreshCatalogue();
+    for (const ref of ["4554", "4377"]) await law.ensureText(law.byRef(ref)!.id);
+    law.close();
+    const again = new NationalLawStore({ ...RWANDA_SOURCE, reader: 9, text: read }, roots.at(-1)!, (() => Promise.reject(new Error("no network"))) as never, 1);
+    for (const ref of ["4554", "4377"]) await again.ensureText(again.byRef(ref)!.id);
+    expect(read.mock.calls.map(([doc]) => doc.ref)).toEqual(["4554", "4377", "4377"]);
+    again.close();
   });
 
   it("downloads the acts in the background, not the judgments", async () => {
