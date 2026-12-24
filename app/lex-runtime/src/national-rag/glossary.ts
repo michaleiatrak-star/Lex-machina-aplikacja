@@ -83,17 +83,45 @@ export async function refreshGlossary(store: NationalLawStore): Promise<boolean>
   return true;
 }
 
-/** "igeragezwa = probation / trials", for the words of a question; empty for another language or without the dictionary. */
+// Two words together say what neither says alone: "ikiruhuko" is any leave, "ikiruhuko cy'umwaka" annual leave.
+const PHRASE_FEWEST = 7, PHRASE_MOST = 500, PHRASE_LEAST = 0.4, PHRASE_CANDIDATES = 12;
+type Phrase = { own: string; meaning: string[]; score: number };
+function phraseMeaning(store: NationalLawStore, language: string, own: string): Phrase | null {
+  const texts = store.phraseInEnglish(language, own, PHRASE_MOST);
+  if (!texts || texts.length < PHRASE_FEWEST) return null;
+  const count = new Map<string, number>();
+  for (const text of texts) {
+    const words = glossaryWords(text).filter((word) => !EVERYWHERE.has(word));
+    for (const pair of new Set(words.slice(1).map((word, at) => `${words[at]} ${word}`))) count.set(pair, (count.get(pair) ?? 0) + 1);
+  }
+  const best = [...count].sort((a, b) => b[1] - a[1]).slice(0, PHRASE_CANDIDATES)
+    .map(([pair, together]) => ({ pair, score: (2 * together) / (texts.length + Math.max(together, store.phraseCount(pair))) }))
+    .filter(({ score }) => score >= PHRASE_LEAST).sort((a, b) => b.score - a.score);
+  return best.length ? { own, meaning: best.filter(({ score }) => score >= best[0]!.score * 0.85).slice(0, 2).map(({ pair }) => pair), score: best[0]!.score } : null;
+}
+/** Neighbouring words of the question, also over a connecting particle (cy', ry', yo, cyo, mu). */
+export function questionPhrases(question: string): string[] {
+  const words = question.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[a-z]+/gu) ?? [];
+  const particle = (word: string | undefined): boolean => word !== undefined && word.length <= 3;
+  return [...new Set(words.flatMap((word, at) => {
+    if (particle(word)) return [];
+    const end = particle(words[at + 1]) ? at + 2 : at + 1;
+    return words[end] && !particle(words[end]) ? [words.slice(at, end + 1).join(" ")] : [];
+  }))].slice(0, 30);
+}
+
+/** "ikiruhuko cy umwaka = annual leave", then "igeragezwa = probation / trials", for a question; empty for another language or without the dictionary. */
 export function questionGlossary(store: NationalLawStore, question: string, language: string | null): string[] {
   const own = store.source.glossary;
   if (!own || language !== own.language) return [];
   const words = [...new Set(question.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").match(/[a-z]{2,}/gu) ?? [])].slice(0, 80);
   const held = store.glossary(words);
   if (!held.size) return [];
-  return words.flatMap((word) => {
+  const phrases = questionPhrases(question).flatMap((phrase) => phraseMeaning(store, own.language, phrase) ?? []).sort((a, b) => b.score - a.score);
+  return [...phrases.map((phrase) => `${phrase.own} = ${phrase.meaning.join(" / ")}`), ...words.flatMap((word) => {
     const meaning = own.questionWords[word] ?? held.get(word)?.join(" / ");
     return meaning && meaning !== word ? [`${word} = ${meaning}`] : [];
-  });
+  })];
 }
 
 /** Without the model's translation the search still gets the first meaning of each word. */

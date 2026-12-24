@@ -122,7 +122,7 @@ export async function statuteWords(
     return null;
   }
 }
-const TRANSLATED_WORDS = `You translate a question from Kinyarwanda into English for a search in the statutes of Rwanda. The glossary comes from the official English text of the same statutes: trust it over your own knowledge of the language; a wrong entry is possible, choose what gives one sensible legal question. Reply with two lines and nothing else.
+const TRANSLATED_WORDS = `You translate a question into English for a search in the statutes of Rwanda. The glossary has the words of the official English text of these statutes: trust it over your own knowledge of the language; a wrong entry is possible, choose what gives one sensible legal question. Reply with two lines and nothing else.
 Line 1: the question in English.
 Line 2: up to 8 English words or short phrases a statute would use in the heading or text of the article that answers it, separated by commas.`;
 const STATUTE_WORDS = `You prepare a search in the statutes. Reply with two lines and nothing else.

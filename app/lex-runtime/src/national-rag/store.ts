@@ -154,6 +154,16 @@ export class NationalLawStore {
     return new Map(this.all<{ word: string; meaning: string }>(`SELECT word, meaning FROM glossary WHERE word IN (${words.map(() => "?").join(",")})`, ...words).map((row) => [row.word, row.meaning.split("|")]));
   }
 
+  /** English texts of the articles whose own-language text has the phrase; null when it stands in too many to mean one thing. */
+  phraseInEnglish(language: string, phrase: string, most: number): string[] | null {
+    const rows = this.all<{ english: string }>(`SELECT substr(other.body, 1, 3000) AS english FROM unit_fts JOIN unit AS own ON own.id=unit_fts.rowid AND own.lang=? JOIN doc ON doc.id=own.doc AND doc.section='act' JOIN unit AS other ON other.doc=own.doc AND other.unit=own.unit AND other.lang=? WHERE unit_fts MATCH ? LIMIT ${Math.trunc(most) + 1}`, language, this.source.language, `body:"${phrase}"`);
+    return rows.length > most ? null : rows.map((row) => row.english);
+  }
+  /** In how many texts the phrase stands. */
+  phraseCount(phrase: string): number {
+    return this.one<{ count: number }>("SELECT count(*) AS count FROM unit_fts WHERE unit_fts MATCH ?", `body:"${phrase}"`)!.count;
+  }
+
   // ---- articles by meaning (meaning.ts) ----
 
   meaning: NationalMeaning | null = null;

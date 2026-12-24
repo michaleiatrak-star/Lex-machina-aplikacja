@@ -365,6 +365,7 @@ import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
 import { questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
+import { polishGlossary, withGlossary } from "./national-rag/polish-terms.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
 import { namedActs, countryAbbreviations } from "./national-rag/references.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
@@ -5016,11 +5017,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     ].join("\n\n");
     const localModel = request.model.startsWith("local/");
     const asked = protectedAuxiliaryText ?? latestUserTurn(protectedQuery);
-    const glossary = countryTools && legalTurn && !request.conversationalOnly ? questionGlossary(countryLaw!, asked, questionLanguage(asked, countryLaw!.source)) : [];
+    const askedIn = countryTools && asked ? questionLanguage(asked, countryLaw!.source) : null;
+    const glossary = countryTools && legalTurn && !request.conversationalOnly ? questionGlossary(countryLaw!, asked, askedIn) : [];
+    const polishWords = countryTools && asked && !askedIn && countryLaw!.source.country === "RW" ? polishGlossary(asked) : [];
     const translatedWords = countryTools && legalTurn && !request.conversationalOnly
-      ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, asked, countryLaw!.source, undefined, glossary)
+      ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, asked, countryLaw!.source, undefined, askedIn ? glossary : polishWords)
       : null;
-    const searchWords = translatedWords ?? glossaryQuery(glossary);
+    const searchWords = withGlossary(translatedWords, polishWords) ?? glossaryQuery(glossary);
     // A small local model reads no Kinyarwanda. It gets the words with it; the translation alone sent it to another matter.
     const modelQuery = localModel && glossary.length && translatedWords && asked && protectedQuery.endsWith(asked)
       ? protectedQuery.slice(0, protectedQuery.length - asked.length) + glossedQuestion(asked, glossary, translatedWords.question)
