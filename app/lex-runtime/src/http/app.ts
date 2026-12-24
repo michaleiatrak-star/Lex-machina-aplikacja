@@ -8,6 +8,7 @@ import { joinStepCitations, withSingleStepFooter } from "../document-citations.j
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
 import { usageOwner, usageSummary } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
+import { claimFeeNotices, feeRates } from "../claim-fee.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
 import { astLines, compareFileWithDraft, draftLines, fileCheckReason } from "../file-consistency.js";
 import { enterAnswerLanguage, parseAnswerLanguage } from "../providers/answer-language.js";
@@ -9427,6 +9428,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             return;
           }
         }
+        fileNotices.push(...claimFeeNotices(astLines(generated.ast).map((line) => line.text), feeRates(options.registry.root), new Date().toISOString().slice(0, 10)));
         if (processDocumentStatus === "DRAFT") {
           // pisma-procesowe-v3 CP-GATE: a draft file is marked as not for filing.
           (generated.ast as { blocks: unknown[] }).blocks.unshift({
