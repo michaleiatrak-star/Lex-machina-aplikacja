@@ -493,6 +493,7 @@ try {
 }
 
 $rollbackRequired = $true
+$attemptStarted = (Get-Date).ToUniversalTime()
 try {
   $journalState.state = "INSTALLING"
   Write-JsonAtomic $journal $journalState
@@ -550,6 +551,8 @@ try {
   exit 0
 } catch {
   $failure = $_.Exception.Message
+  $cause = Save-InstallLogs $install (Split-Path -Parent $journal) $attemptStarted
+  if ($cause) { $failure = "$failure | $cause" }
   $journalState.state = "ROLLING_BACK"
   $journalState.lastError = $failure
   Write-JsonAtomic $journal $journalState

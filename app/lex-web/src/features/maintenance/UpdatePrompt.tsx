@@ -169,6 +169,7 @@ export function UpdatePrompt() {
         {failure && !message && !error ? (
           <p className="update-prompt-error" role="alert" title={lastAttempt?.lastError}>
             {failure}
+            {lastAttempt?.lastError ? <small> {t("Ostatni błąd:")} {lastAttempt.lastError}</small> : null}
           </p>
         ) : null}
         {message ? <p className="update-prompt-status" role="status">{message}</p> : null}
