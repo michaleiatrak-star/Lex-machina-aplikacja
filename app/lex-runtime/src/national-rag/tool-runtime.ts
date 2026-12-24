@@ -9,7 +9,8 @@ import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from
 const SEARCH = "search_country_law";
 const READ = "read_country_law";
 const JUDGMENTS = "search_country_judgments";
-export const NATIONAL_RAG_TOOLS = [SEARCH, READ, JUDGMENTS];
+const RECENT = "recent_country_law";
+export const NATIONAL_RAG_TOOLS = [SEARCH, READ, JUDGMENTS, RECENT];
 const MAX_CHARS = 24_000;
 const MAX_CHANGES = 8;
 const FETCH_MS = 60_000;
@@ -21,6 +22,7 @@ const string = (description: string) => ({ type: "string", description });
 const tool = (name: string, description: string, required: string[], properties: Record<string, unknown>): NormalizedToolSchema => ({ type: "function", function: { name, description, parameters: { type: "object", additionalProperties: false, required, properties } } });
 
 const VERBS: Record<NationalChange["kind"], string> = { AMENDS: "zmienia", REPEALS: "uchyla", REPEALS_PART: "uchyla w części" };
+const CITED_WEIGHT = 1.3;
 const said = (value: unknown): string => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
 
 /** Article numbers as the model may write them: "Article 25", "art. 25", "25, 27-29", "s. 3". */
@@ -101,6 +103,9 @@ export class NationalRagToolRuntime {
       tool(JUDGMENTS, `Find judgments of the courts of ${name} on the official portal (case number, party, or words in the judgments' language). Read the one you rely on with ${READ}.`, ["query"], {
         query: string("Case number or key words.")
       }),
+      tool(RECENT, `What changed lately in the law of ${name}: acts published on the official portal since a day, newest first, each with what it amends. Read the one that matters with ${READ}.`, ["since"], {
+        since: string("YYYY-MM-DD."), topic: string(`Optional words of the title, in English or as in the title (${language}).`)
+      }),
       ...(this.store.source.tools ?? []).map((item) => tool(item.name, item.description, item.required, item.properties))
     ];
   }
@@ -117,6 +122,14 @@ export class NationalRagToolRuntime {
     ].join("\n");
   }
 
+  /** The nearest articles; one the country's modules name goes before an unknown one with the same words. */
+  private nearest(question: string, language: string) {
+    const cited = this.topics?.cited?.();
+    return this.store.nearest(question, language, 80)
+      .map((item) => ({ ...item, score: item.score * (cited?.has(`${item.ref}|${item.unit}`) ? CITED_WEIGHT : 1) }))
+      .sort((a, b) => b.score - a.score);
+  }
+
   /**
    * The provisions the country's modules name for the question, read before the model answers — as Polish law's texts
    * come from the ELI copy. A small local model does not call the tools: without the text Mistral made two acts up
@@ -128,7 +141,7 @@ export class NationalRagToolRuntime {
     // Polish: the articles the modules name. A language of the acts: the articles nearest in it by words.
     const language = questionLanguage(question, this.store.source);
     const wanted = language
-      ? this.store.nearest(question, language, limits.articles * 4)
+      ? this.nearest(question, language)
         .filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
         .slice(0, limits.articles).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }))
       : this.topics(question).slice(0, limits.articles);
@@ -174,7 +187,7 @@ export class NationalRagToolRuntime {
     });
     const unknown = this.unknownActs(files).slice(0, 8).map((number) => `- akt ${number}: brak na urzędowej liście aktów (sprawdź numer z autorem pisma)`);
     const language = questionLanguage(question, this.store.source);
-    const first = language ? this.store.nearest(question, language, 1)[0] : this.topics?.(question)[0];
+    const first = language ? this.nearest(question, language)[0] : this.topics?.(question)[0];
     const doc = first ? this.store.byRef(first.ref) : undefined;
     const heading = doc && first ? this.store.units(doc.id, this.store.source.language).find((unit) => unit.unit === first.unit)?.heading.replace(/^[^:]*:\s*/u, "") : "";
     let timer: NodeJS.Timeout | undefined;
@@ -207,7 +220,7 @@ export class NationalRagToolRuntime {
     return Promise.all(calls.map(async (call) => {
       const target = said(call.input.document) || said(call.input.query) || call.name;
       try {
-        const answer = call.name === SEARCH ? await this.search(call.input) : call.name === READ ? await this.readDocument(call.input) : call.name === JUDGMENTS ? await this.judgments(call.input) : await this.own(call.name)!.run(call.input, this.store.http);
+        const answer = call.name === SEARCH ? await this.search(call.input) : call.name === READ ? await this.readDocument(call.input) : call.name === JUDGMENTS ? await this.judgments(call.input) : call.name === RECENT ? await this.recent(call.input) : await this.own(call.name)!.run(call.input, this.store.http);
         this.events.push({ tool: call.name, target, ok: answer.status === "OK" });
         return { tool_use_id: call.id, content: JSON.stringify(answer) };
       } catch (error) {
@@ -249,6 +262,19 @@ export class NationalRagToolRuntime {
   }
   private async text(doc: NationalDoc): Promise<void> {
     if (doc.textStatus !== "TEXT" && !this.offline) await this.within(this.store.ensureText(doc.id, true));
+  }
+
+  private async recent(input: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const since = said(input.since);
+    if (!/^\d{4}-\d{2}-\d{2}$/u.test(since) || Number.isNaN(Date.parse(since))) return { status: "ERROR", error: "COUNTRY_RECENT_INPUT" };
+    await this.listed();
+    const { total, acts } = this.store.recent(since, said(input.topic));
+    const listed = this.store.catalogueAt()?.slice(0, 10) ?? null;
+    return {
+      status: total ? "OK" : "NOT_FOUND", total, listOf: listed,
+      acts: acts.map((doc) => ({ title: doc.name, date: doc.date, number: doc.number.split("|")[0] || undefined, type: doc.type, url: doc.url, changes: this.store.changedBy(doc).map((item) => item.name) })),
+      instruction: `Podaj, że lista portalu pochodzi z dnia ${listed ?? "nieustalonego"}; późniejszych aktów nie obejmuje. Data to dzień publikacji na portalu, nie wejścia w życie.${total > acts.length ? ` Pokazano ${acts.length} z ${total}: zawęź temat albo datę.` : ""}`
+    };
   }
 
   private async search(input: Record<string, unknown>): Promise<Record<string, unknown>> {

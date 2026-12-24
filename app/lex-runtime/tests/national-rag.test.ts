@@ -74,6 +74,17 @@ describe("a country's own database", () => {
     law.close();
   });
 
+  it("lists what was published since a day, with what it amends", async () => {
+    const { law } = store();
+    await law.refreshCatalogue();
+    const runtime = new NationalRagToolRuntime(law);
+    const recent = await call(runtime, "recent_country_law", { since: "2023-01-01", topic: "labour" });
+    expect(recent.acts).toEqual([expect.objectContaining({ number: "27/2023", date: "2023-05-30", changes: [expect.stringContaining("66/2018")] })]);
+    expect((await call(runtime, "recent_country_law", { since: "2023-06-01" })).status).toBe("NOT_FOUND");
+    expect((await call(runtime, "recent_country_law", { since: "2023" })).status).toBe("ERROR");
+    law.close();
+  });
+
   // Live test 2026-12-24: Mistral called no tool and named two laws that do not exist.
   it("reads the question's provisions before the model answers and knows an act that is on no list", async () => {
     const { law } = store();
