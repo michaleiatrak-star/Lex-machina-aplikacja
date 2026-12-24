@@ -12,12 +12,12 @@ const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 const registry = new LexSkillRegistry(CORPUS);
 registry.scan();
 
-// Audyt 2026-10-09: model zapasowy routingu (Ustawienia, domyślnie wyłączony). Pytanie bez
+// Audyt 2026-10-09: model zapasowy routingu (Ustawienia, od 2026-12-24 domyślnie model rozmowy). Pytanie bez
 // dziedziny z reguł: model wskazał właściwą jako pierwszą w 61–68% (Gemini flash-lite, Bielik 11B).
 describe("domain fallback model", () => {
   afterEach(() => configureDomainFallback(null));
 
-  it("reads one or two DR codes from any answer and keeps the setting off by default", () => {
+  it("reads one or two DR codes from any answer and uses the conversation's model by default, off when the user chose it", () => {
     expect(parseFallbackDomains(registry, '{"dr":["dr-02","dr-14"]}')).toEqual([
       expect.stringMatching(/^dr-02-/),
       expect.stringMatching(/^dr-14-/)
@@ -25,6 +25,10 @@ describe("domain fallback model", () => {
     expect(parseFallbackDomains(registry, "Dziedzina: dr-99 albo nic")).toEqual([]);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-fallback-"));
     configureDomainFallback(dir);
+    expect(domainFallbackChoice()).toBe("session");
+    setDomainFallbackChoice("off");
+    expect(domainFallbackChoice()).toBe("off");
+    fs.writeFileSync(path.join(dir, "domain-fallback.json"), "{");
     expect(domainFallbackChoice()).toBe("off");
     setDomainFallbackChoice("local/bielik-11b-v3-q4km");
     expect(domainFallbackChoice()).toBe("local/bielik-11b-v3-q4km");

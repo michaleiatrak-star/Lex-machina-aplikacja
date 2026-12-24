@@ -12,7 +12,7 @@ const LABELS: Record<DomainFallbackChoice, string> = {
 };
 
 /**
- * The domain fallback (off by default): when the rules name no legal domain for a
+ * The domain fallback and arbiter (the conversation's model by default): when the rules name no legal domain for a
  * question, one short call to the chosen model names it from the domains' descriptions.
  * The question goes pseudonymized; a local model keeps it on this computer.
  */

@@ -139,6 +139,10 @@ describe("Rwandan law package", () => {
     ["Ile trwa urlop macierzyński?", "4259", "54"],
     ["komu zgłosić naruszenie danych osobowych", "3947", "43"],
     ["wywłaszczenie odszkodowanie za działkę", "4514", "27"],
+    // 2026-12-24, 28 questions in Polish against the acts: the right article read for 14, for 18 with every module searched.
+    ["Od jakiego wieku dziecko odpowiada karnie w Rwandzie?", "3949", "85"],
+    ["Od ilu lat można zatrudnić dziecko w Rwandzie?", "4554", "5"],
+    ["W jakim terminie wnosi się apelację w sprawie karnej w Rwandzie?", "4000", "181"],
     ["zajęcie towaru przez celników termin", "rra:/fileadmin/user_upload/eac_cma__2004_updated.pdf", "214"]
   ])("%s: act %s, article %s", (question, ref, unit) => {
     expect(polishTopics(registry)(question).slice(0, 4)).toContainEqual(expect.objectContaining({ ref, unit }));
