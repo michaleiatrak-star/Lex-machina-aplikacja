@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { CoreLawIndex, needsAnchorUpgrade } from "../src/core-law-index.js";
+import { CoreLawIndex, needsAnchorUpgrade, splitArticles } from "../src/core-law-index.js";
 import { findMszTreaty, mszTreatyFile, signingDates } from "../src/eli/msz-treaties.js";
 import { isTreaty, linesByColumn, polishPart, treatyHeading } from "../src/eli/treaty-text.js";
 
@@ -55,6 +55,12 @@ describe("Polish text of a treaty", () => {
     expect(["Ariykuł 37", "A rtyku } 41", "Article 4", "Aneks 5"].map(treatyHeading)).toEqual(["Artykuł 37", "Artykuł 41", "Article 4", "Aneks 5"]);
     expect(["Art 2", "Art, 3.", "Art. 12."].map(treatyHeading)).toEqual(["Art. 2.", "Art. 3.", "Art. 12."]);
     expect(treatyHeading("Artykuł 8 ust. 2 stosuje się")).toBe("Artykuł 8 ust. 2 stosuje się");
+  });
+
+  it("a protocol's sentence about the convention's article is not its own heading", () => {
+    const { articles } = splitArticles("Artykuł 4\nArtykuł 9 konwencji otrzymuje brzmienie:\nKonwencja nie narusza umów.\nArtykuł 5\nWchodzi w życie.\nArtykuł 9\n1. Ratyfikacja.");
+    expect(articles["4"]).toContain("Artykuł 9 konwencji otrzymuje brzmienie");
+    expect(articles["9"]).toBe("Artykuł 9\n1. Ratyfikacja.");
   });
 
   it("a statute is not a treaty", () => {
