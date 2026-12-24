@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "le domande sono pronte. Su richiesta preparerò anche: {steps}. Scriva ciò che le serve oppure «Wystarczy».",
  "na życzenie": "su richiesta",
  "Przygotuj": "Prepara",
- "Przygotuj: {step}": "Prepara: {step}"
+ "Przygotuj: {step}": "Prepara: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nuova pratica (nome dalla domanda)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Crea la pratica e invia subito il messaggio.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Può dare un nome alla pratica. Altrimenti il nome deriva dalla domanda."
 }

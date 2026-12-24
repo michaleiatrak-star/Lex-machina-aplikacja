@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "de vragen zijn klaar. Op verzoek bereid ik ook voor: {steps}. Schrijf wat u nodig hebt, of ‘Wystarczy’.",
  "na życzenie": "op verzoek",
  "Przygotuj": "Voorbereiden",
- "Przygotuj: {step}": "Voorbereiden: {step}"
+ "Przygotuj: {step}": "Voorbereiden: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nieuwe zaak (naam uit de vraag)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Zaak aanmaken en bericht meteen verzenden.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "U kunt de zaak een naam geven. Anders ontstaat de naam uit de vraag."
 }

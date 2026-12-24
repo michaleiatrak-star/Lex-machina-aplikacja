@@ -21,6 +21,7 @@ describe("router KROK 2 table from the corpus", () => {
   it.each([
     ["Napisz apelację od wyroku sądu rejonowego", "pisma-procesowe-v3"],
     ["Napisz sprzeciw od nakazu zapłaty", "pisma-proste-v2"],
+    ["Napisz umowę o wykonanie strony internetowej z freelancerem", "analizator-umow-v1"],
     ["Przeanalizuj tę umowę najmu, czy mogę podpisać?", "analizator-umow-v1"],
     ["Dostałem nakaz zapłaty, jakie mam szanse?", "analiza-sadowa-v6"],
     ["Znajdź wyrok SN o zasiedzeniu", "orzeczenia-sadowe-v2"],
@@ -30,6 +31,15 @@ describe("router KROK 2 table from the corpus", () => {
     ["Sprawdź tę opinię prawną", "analizator-przepisow-v2"]
   ])("%s -> %s", (question, skill) => {
     expect(classifyTask(routes, question)?.route.primary).toBe(skill);
+  });
+
+  it.each([
+    ["Przygotuj pełnomocnictwo procesowe", "analizator-umow-v1"],
+    ["Przygotuj prokurę dla dyrektora", "analizator-umow-v1"],
+    ["Napisz umowę o wykonanie strony internetowej z freelancerem", "analizator-umow-v1"],
+    ["Napisz wypowiedzenie umowy najmu", "pisma-proste-v2"]
+  ])("a document asked for goes to its skill: %s -> %s", (question, skill) => {
+    expect(decideTask(routes, [], question)?.primary).toBe(skill);
   });
 
   it("a plain domain question names no executive skill", () => {

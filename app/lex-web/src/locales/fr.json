@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "les questions sont prêtes. Sur demande, je préparerai aussi : {steps}. Écrivez ce dont vous avez besoin, ou « Wystarczy ».",
  "na życzenie": "sur demande",
  "Przygotuj": "Préparer",
- "Przygotuj: {step}": "Préparer : {step}"
+ "Przygotuj: {step}": "Préparer : {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nouveau dossier (nom tiré de la question)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Créer le dossier et envoyer le message aussitôt.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Vous pouvez nommer le dossier. Sinon, son nom sera tiré de la question."
 }

@@ -133,6 +133,7 @@ import {
   type ThreadEvidence
 } from "./thread-evidence.js";
 import type { LegalActDescriptor } from "./legal-act-resolver.js";
+import { CASE_TITLE_INPUT_CHARS, CASE_TITLE_PROMPT, cleanCaseTitle } from "./case-title.js";
 import { MAX_SUMMARY_CHARS } from "./thread-summary.js";
 import { documentCoverage, type DocumentCoverage, pagesToReadFirst, type PageRange } from "./document-coverage.js";
 import { CAUSAL_QUESTION, CAUSAL_RESOURCE, isoDates, supervisedChecks, type SupervisedCheck } from "./supervised-content.js";
@@ -1857,6 +1858,8 @@ export type ThreadSummaryRequest = {
   threadEvidence?: ThreadEvidence;
 };
 
+export type ThreadTitleRequest = { provider: ProviderId; model: string; question: string };
+
 export const THREAD_SUMMARY_PROMPT = [
   "Jesteś asystentem Lex Machina. Tworzysz streszczenie wcześniejszej części rozmowy w sprawie, które zastąpi te wiadomości w kontekście kolejnych odpowiedzi.",
   "Układ (nagłówki dokładnie takie): ## Fakty, ## Stanowiska stron, ## Ustalenia prawne, ## Dokumenty i dowody, ## Otwarte kwestie.",
@@ -1875,6 +1878,8 @@ export interface SessionExecutor {
   execute(request: SessionExecutionRequest): Promise<SessionExecutionResponse>;
   // Structured summary of older thread messages (pseudonymized for the model).
   summarizeThread?(request: ThreadSummaryRequest): Promise<string>;
+  // A short title of the case from its first question (pseudonymized for the model).
+  titleThread?(request: ThreadTitleRequest): Promise<string | null>;
   // The router's executive skill for a message without delivered material (AUTO).
   executiveSkillFor?(message: string): string | null;
   // The skills the task needs with the delivered files (entry and next stage of the matrix).
@@ -2299,6 +2304,20 @@ export class SafeSessionExecutor implements SessionExecutor {
     const gate = new FinalizationGate().evaluate(text, ledger);
     text = reconcileStatusMarkers(addMissingVerificationMarkers(markUnverifiedReferences(text, gate, new Set(ledger.caseReferences()), new Set(ledger.retrievedCases())), gate, verifiedLedgerMarkers(ledger)), ledger).text;
     return restoreWithReport(text, vault).text.slice(0, MAX_SUMMARY_CHARS);
+  }
+
+  /** The title of a case from its first question; the question goes out pseudonymized, without tools. */
+  async titleThread(request: ThreadTitleRequest): Promise<string | null> {
+    const vault = new PseudonymizationVault();
+    const pseudonymizer = new LocalPolishPseudonymizer(vault, this.chatRecognizerFor(request.model), this.personMorphology, this.registryForms(request.model));
+    const response = await this.providers.stream(request.provider, {
+      model: request.model,
+      systemPrompt: CASE_TITLE_PROMPT,
+      messages: [{ role: "user", content: (await pseudonymizer.pseudonymize(request.question.slice(0, CASE_TITLE_INPUT_CHARS))).text }],
+      accountContinuity: "none",
+      reasoning: "none"
+    });
+    return cleanCaseTitle(response.fullText);
   }
 
   // A local primary model keeps the text on this machine, so the chat does

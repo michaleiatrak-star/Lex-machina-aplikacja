@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "las preguntas están listas. A petición prepararé también: {steps}. Escriba lo que necesita o «Wystarczy».",
  "na życzenie": "a petición",
  "Przygotuj": "Preparar",
- "Przygotuj: {step}": "Preparar: {step}"
+ "Przygotuj: {step}": "Preparar: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nuevo asunto (nombre según la pregunta)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Crear el asunto y enviar el mensaje de inmediato.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Puede poner nombre al asunto. Si no lo hace, el nombre se tomará de la pregunta."
 }

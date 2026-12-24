@@ -202,7 +202,7 @@ import type {
   LocalSharedTemplateStore
 } from "../shared-template-store.js";
 import { DOCX_MEDIA_TYPE } from "../shared-template-store.js";
-import { ExecutionSteps, type ExecutionPhase } from "../execution-steps.js";
+import { ExecutionSteps, type ExecutionPhase, type ExecutionStepReporter } from "../execution-steps.js";
 import {
   ContextBudgetError,
   estimateDocumentFit,
@@ -241,6 +241,7 @@ import type {
 import {
   executionSkillNames,
   parseSkillSelectionEnvelope,
+  withWorkflowSkill,
   resolveAdditionalSkills,
   SKILL_SELECTION_ENVELOPE_PREFIX
 } from "../skill-selection.js";
@@ -2016,6 +2017,9 @@ export function documentProcessingOptions(
 }
 
 // Workflows the engine runs only with their persisted state (G39I state binding).
+// A file of what the conversation already holds ("przygotuj z tego plik", "z ostatniej odpowiedzi").
+const EARLIER_TEXT = /(?<![\p{L}])(?:(?:ostatni|poprzedni|powyższ|rozmow)\p{L}*|to|tego|tę|tą|ją|je|go)(?![\p{L}])/iu;
+
 const CHAT_PIPELINE_WORKFLOWS: ReadonlySet<string> = new Set([
   "LEGAL_GUIDE_V1",
   "COURT_ANALYSIS_V1",
@@ -4492,6 +4496,37 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       }
     }
   );
+
+  // The case's name from its first question, written by the model after the first answer. Only a
+  // name nobody chose is replaced: the client sends the automatic one it saw (currentName).
+  app.post("/api/cases/:caseId/title", async (req, res) => {
+    const service = options.caseAccessService;
+    const titleThread = options.sessionExecutor?.titleThread?.bind(options.sessionExecutor);
+    if (!service || !titleThread) {
+      res.status(503).json({ error: "CASE_TITLE_UNAVAILABLE" });
+      return;
+    }
+    const { question, currentName, provider, model } = (req.body ?? {}) as Record<string, unknown>;
+    if (
+      typeof question !== "string" || !question.trim() || typeof currentName !== "string" ||
+      typeof provider !== "string" || !isProviderId(provider) || typeof model !== "string" || !model.trim()
+    ) {
+      res.status(400).json({ error: "CASE_TITLE_INVALID" });
+      return;
+    }
+    try {
+      const actor = responseAuthContext(res);
+      const caseId = String(req.params.caseId ?? "");
+      const unchanged = () => {
+        const current = service.openCase(actor, caseId);
+        return current.role === "OWNER" && (current.displayName ?? "") === currentName;
+      };
+      const title = unchanged() ? await titleThread({ provider, model, question }) : null;
+      res.json({ renamed: title && unchanged() ? await service.renameCase(actor, caseId, title) : null });
+    } catch (error) {
+      if (!sendCaseAccessError(res, error)) res.status(502).json({ error: "CASE_TITLE_FAILED" });
+    }
+  });
 
   // Pamięć sprawy: streszczenie starszej części wątku (do poprawy) i pamięć dowodowa (podgląd).
   const withCaseMemory = async <T>(
@@ -8556,6 +8591,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   );
 
+  // Live drafts and stages of running executions, polled by the UI so the answer appears
+  // while it is generated. Owner-bound, in memory only, short-lived.
+  const executionDrafts =
+    new Map<string, {
+      owner: string;
+      text: string;
+      updatedAt: number;
+      steps: ExecutionSteps;
+    }>();
+
   app.post(
     "/api/cases/:caseId/artifacts/generate",
     async (req, res) => {
@@ -8712,6 +8757,47 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return;
       }
 
+      const reportStep = trackExecution(req, res);
+      reportStep?.("PREPARE", "przygotowanie dokumentu");
+
+      // A new contract, chronology or court analysis is written in its own pipeline in the chat:
+      // the router's table says so without a model, so the request goes there at once and not
+      // after a routing pass of the model (user report 2026-12-24: over 200 s of "Tworzenie
+      // dokumentu"). In a conversation the file may render earlier work, decided below.
+      const chatQuery = parseSkillSelectionEnvelope(sessionRequest.query);
+      const askedDocument = latestUserTurn(chatQuery.query);
+      const newDocument =
+        chatQuery.automatic &&
+        chatQuery.manualSkills.length === 0 &&
+        attachments.length === 0 &&
+        firmTemplates.length === 0 &&
+        !templateId &&
+        !req.body?.source &&
+        !req.body?.longDocumentId &&
+        !EARLIER_TEXT.test(askedDocument);
+      const documentSkill = newDocument ? options.sessionExecutor?.executiveSkillFor?.(askedDocument) ?? null : null;
+      if (documentSkill && !/(?:^|\n\n)Asystent: /u.test(chatQuery.query)) {
+        const workflow = createDeterministicWorkflowPlan(options.registry, documentSkill).id;
+        if (CHAT_PIPELINE_WORKFLOWS.has(workflow)) {
+          res.status(409).json({ error: "WORKFLOW_PIPELINE_REQUIRED", workflow });
+          return;
+        }
+        // A pleading of a case without one started: its stages begin in the chat as well.
+        if (workflow === "PROCESS_PLEADING_V1") {
+          const store = options.processWorkflowStore;
+          const actor = responseAuthContext(res);
+          const started = store && options.caseAccessService
+            ? await options.caseAccessService.withCaseDataKey(actor, caseId, "ANALYZE", (caseDataKey) =>
+                store.getProcessPleadingState({ caseId, caseDataKey, keyVersion: options.caseAccessService!.openCase(actor, caseId).keyVersion })
+              )
+            : null;
+          if (!started) {
+            res.status(409).json({ error: "PROCESS_PLEADING_PIPELINE_REQUIRED" });
+            return;
+          }
+        }
+      }
+
       // A document request in AUTO mode is routed like a chat turn. The
       // document pipeline (workflow, HYBRID-VAL before the file) needs its
       // domain and workflow before it starts, so it keeps the routing pass.
@@ -8728,6 +8814,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       ) {
         return;
       }
+
+      // The document is written by the skill the router's table names for it, also when the model's
+      // routing pass named none: without one the file was written past the skill's steps.
+      if (documentSkill) sessionRequest.query = withWorkflowSkill(sessionRequest.query, documentSkill);
 
       const route =
         routing.validate(
@@ -9194,6 +9284,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           await options
             .documentAstGenerator
             .generate({
+              ...(reportStep ? { onStep: reportStep } : {}),
               ...(fileEvidence ? { threadEvidence: fileEvidence } : {}),
               ...(options.caseAccessService && options.caseKnowledgeSearch
                 ? {
@@ -10476,15 +10567,6 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     }
   );
 
-  // Live drafts of running executions, polled by the UI so the answer appears
-  // while it is generated. Owner-bound, in memory only, short-lived.
-  const executionDrafts =
-    new Map<string, {
-      owner: string;
-      text: string;
-      updatedAt: number;
-      steps: ExecutionSteps;
-    }>();
   const draftOwner = (
     res: Response
   ): string =>
@@ -10505,6 +10587,24 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (oldest === undefined) break;
       executionDrafts.delete(oldest);
     }
+  };
+
+  // The stages of a request that names its execution id (a chat turn, a file made from the chat):
+  // kept until the response ends.
+  const trackExecution = (req: Request, res: Response): ExecutionStepReporter | undefined => {
+    const executionId = String(req.get("x-lex-execution-id") ?? "");
+    if (!EXECUTION_ID_PATTERN.test(executionId)) return undefined;
+    const owner = draftOwner(res);
+    pruneExecutionDrafts();
+    executionDrafts.set(executionId, { owner, text: "", updatedAt: Date.now(), steps: new ExecutionSteps() });
+    res.on("finish", () => executionDrafts.delete(executionId));
+    return (phase, detail, options) => {
+      const entry = executionDrafts.get(executionId);
+      if (entry && entry.owner === owner) {
+        entry.steps.report(phase, detail, options);
+        entry.updatedAt = Date.now();
+      }
+    };
   };
 
   app.get(
@@ -11127,30 +11227,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       String(
         req.get("x-lex-execution-id") ?? ""
       );
-    if (
-      EXECUTION_ID_PATTERN.test(
-        executionId
-      )
-    ) {
+    const reportProgress = trackExecution(req, res);
+    if (reportProgress) {
       const owner =
         draftOwner(res);
-      pruneExecutionDrafts();
-      executionDrafts.set(
-        executionId,
-        {
-          owner,
-          text: "",
-          updatedAt: Date.now(),
-          steps: new ExecutionSteps()
-        }
-      );
-      request.onStep = (phase, detail, options) => {
-        const entry = executionDrafts.get(executionId);
-        if (entry && entry.owner === owner) {
-          entry.steps.report(phase, detail, options);
-          entry.updatedAt = Date.now();
-        }
-      };
+      request.onStep = reportProgress;
       request.onStep("PREPARE", "przygotowanie wiadomości");
       request.onDraft = (text) => {
         const entry =
@@ -11163,11 +11244,6 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           entry.updatedAt = Date.now();
         }
       };
-      res.on("finish", () => {
-        executionDrafts.delete(
-          executionId
-        );
-      });
     }
 
     // Server mode: the admin's live view of turns gets the stage and the skill only.

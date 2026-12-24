@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "klausimai parengti. Pageidaujant parengsiu ir: {steps}. Parašykite, ko reikia, arba „Wystarczy”.",
  "na życzenie": "pageidaujant",
  "Przygotuj": "Parengti",
- "Przygotuj: {step}": "Parengti: {step}"
+ "Przygotuj: {step}": "Parengti: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nauja byla (pavadinimas pagal klausimą)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Sukurti bylą ir iš karto išsiųsti žinutę.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Galite suteikti bylai pavadinimą. Kitaip jis bus sudarytas pagal klausimą."
 }

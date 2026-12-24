@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "d’Froe si fäerdeg. Op Wonsch preparéieren ech och: {steps}. Schreift, wat Dir braucht, oder „Wystarczy”.",
  "na życzenie": "op Wonsch",
  "Przygotuj": "Virbereeden",
- "Przygotuj: {step}": "Virbereeden: {step}"
+ "Przygotuj: {step}": "Virbereeden: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Neie Fall (Numm aus der Fro)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "De Fall uleeën an de Message direkt schécken.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Dir kënnt dem Fall en Numm ginn. Soss entsteet den Numm aus der Fro."
 }

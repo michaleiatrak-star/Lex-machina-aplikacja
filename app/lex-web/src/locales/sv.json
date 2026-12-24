@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "frågorna är klara. På begäran förbereder jag även: {steps}. Skriv vad du behöver eller ”Wystarczy”.",
  "na życzenie": "på begäran",
  "Przygotuj": "Förbered",
- "Przygotuj: {step}": "Förbered: {step}"
+ "Przygotuj: {step}": "Förbered: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nytt ärende (namn från frågan)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Skapa ärendet och skicka meddelandet direkt.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Du kan ge ärendet ett namn. Annars skapas namnet från frågan."
 }

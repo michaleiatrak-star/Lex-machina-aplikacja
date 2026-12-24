@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "jautājumi ir gatavi. Pēc pieprasījuma sagatavošu arī: {steps}. Uzrakstiet, kas jums vajadzīgs, vai „Wystarczy”.",
  "na życzenie": "pēc pieprasījuma",
  "Przygotuj": "Sagatavot",
- "Przygotuj: {step}": "Sagatavot: {step}"
+ "Przygotuj: {step}": "Sagatavot: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Jauna lieta (nosaukums no jautājuma)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Izveidot lietu un uzreiz nosūtīt ziņu.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Varat lietai dot nosaukumu. Citādi tas tiks veidots no jautājuma."
 }

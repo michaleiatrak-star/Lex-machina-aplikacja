@@ -257,6 +257,7 @@ export function withAnomalyJournal(
     execute,
     ...(inner.resolveAutoRouting ? { resolveAutoRouting: (request, routingTarget) => inner.resolveAutoRouting!(request, routingTarget) } : {}),
     ...(inner.summarizeThread ? { summarizeThread: (request) => inner.summarizeThread!(request) } : {}),
+    ...(inner.titleThread ? { titleThread: (request) => inner.titleThread!(request) } : {}),
     ...(inner.executiveSkillFor ? { executiveSkillFor: (message) => inner.executiveSkillFor!(message) } : {}),
     // Without these the server (always wrapped) routed a turn with delivered files by one
     // keyword: "Dostałem ten pozew… Co mam zrobić?" + the pozew got the pleading pipeline and

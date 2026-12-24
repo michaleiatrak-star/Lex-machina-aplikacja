@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "spørgsmålene er klar. Efter ønske forbereder jeg også: {steps}. Skriv, hvad du har brug for, eller „Wystarczy”.",
  "na życzenie": "efter ønske",
  "Przygotuj": "Forbered",
- "Przygotuj: {step}": "Forbered: {step}"
+ "Przygotuj: {step}": "Forbered: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Ny sag (navn ud fra spørgsmålet)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Opret sagen, og send beskeden med det samme.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Du kan give sagen et navn. Ellers dannes navnet ud fra spørgsmålet."
 }
