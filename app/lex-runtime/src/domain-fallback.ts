@@ -6,7 +6,8 @@ import type { LexSkillRegistry } from "./registry.js";
 import { activeCountry, domainSkillPrefix, domainSkillSource, isDomainSkill } from "./jurisdiction.js";
 
 /**
- * Domain fallback (Settings, off by default): when no flash-routing phrase and no act
+ * Domain fallback and arbiter (Settings; the conversation's own model by default since 2026-12-24, with
+ * the arbiter below 83.4% -> 94.6% on routing-dr-50.json): when no flash-routing phrase and no act
  * map names a domain, one short model call names one or two DR from their descriptions.
  * Measured 2026-10-09 on questions the rules left without a domain or with one of a
  * single word. No domain: the right one first — Bielik 11B v3 68%, Gemini flash-lite
@@ -26,8 +27,15 @@ export function configureDomainFallback(dir: string | null): void {
 
 export function domainFallbackChoice(): DomainFallbackChoice {
   if (!settingsFile) return "off";
+  let saved: string;
   try {
-    const value = (JSON.parse(fs.readFileSync(settingsFile, "utf8")) as { choice?: unknown }).choice;
+    saved = fs.readFileSync(settingsFile, "utf8");
+  } catch (error) {
+    // Never set by the user: the default. An unreadable file may hold "off", so no extra call is made.
+    return (error as NodeJS.ErrnoException).code === "ENOENT" ? "session" : "off";
+  }
+  try {
+    const value = (JSON.parse(saved) as { choice?: unknown }).choice;
     return DOMAIN_FALLBACK_CHOICES.includes(value as DomainFallbackChoice) ? (value as DomainFallbackChoice) : "off";
   } catch {
     return "off";
@@ -127,7 +135,9 @@ export async function fallbackDomains(
  * with the act maps 85.3% (88.7%; dr-16 60% -> 78%, the weakest). The maps travel with the
  * jurisdiction's own domains, so no module moves between domains. 2026-12-16 (routing-dr-50.json,
  * arbiter with all domains and the rules): margin 0.2 asks in 299 of 800, 94.6%; 0.3 asks in 372,
- * 95.5% (9 corrected, 2 broken); 0.4 asks in 439, 96.1%. 0.3 keeps the extra calls to 9% of turns.
+ * 95.5% (9 corrected, 2 broken); 0.4 asks in 439, 96.1%. That measurement asked also where a
+ * strong phrase agreed with the vote; the application does not (session-executor.ts). Its gate asks in
+ * 26% of routing-10000 and 35% of routing-dr-50 (2026-12-24), not in 9% of turns as noted before.
  */
 export const BORDERLINE_MARGIN = 0.3;
 

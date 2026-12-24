@@ -4469,7 +4469,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           step("PREPARE", `granica dziedzin: ${arbiter.domains.map((skill) => skill.slice(0, 5)).join(", ")}`);
         }
       }
-      // Without the arbiter (off by default) the contradicted phrase settles nothing: both domains go to the answering
+      // Without the arbiter (switched off or no answer) the contradicted phrase settles nothing: both domains go to the answering
       // model, which confirms one and reads its modules itself.
       if (contradicted && domains[0]?.strong && !arbitrated) {
         const other = [...this.registry.skills.keys()].find((name) => isDomainSkill(name) && name.startsWith(`${voted}-`));
