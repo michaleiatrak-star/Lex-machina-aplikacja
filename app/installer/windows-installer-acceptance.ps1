@@ -424,7 +424,7 @@ if ($ExpectedNetworkRequiredAtInstall -and -not $RequireAuthenticode) {
     $state = if ($journal) { [string]$journal.state } else { "NO_JOURNAL" }
     $updatedVersion = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json).applicationVersion
     if (-not $finished -or $update.ExitCode -ne 0 -or $state -ne "COMMITTED" -or $updatedVersion -ne $version) {
-      foreach ($name in @("update-transaction.json", "update-runner.log", "update-bootstrap-install.log", "update-bootstrap-install-error.log")) {
+      foreach ($name in @("update-transaction.json", "update-runner.log", "update-bootstrap-install.log", "update-bootstrap-install-error.log", "install-stage.log", "install-last-failure.log")) {
         $log = Join-Path $updateLogs $name
         if (Test-Path -LiteralPath $log -PathType Leaf) {
           Write-Host "Update diagnostic: $name"
