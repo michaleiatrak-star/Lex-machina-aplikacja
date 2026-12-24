@@ -377,13 +377,22 @@ try {
       if (Test-Path $stderr) { $details = Get-Content -Raw $stderr }
       throw "SELFTEST_SIDECAR_START_FAILED:$details"
     }
+    # Without the token only 401 passes. No answer yet is not an open door: one 5 s request met a busy
+    # start on a user's computer and rolled back six updates (0.2.110 -> 0.2.115, 2026-12-24).
     $blocked = $false
-    try {
-      Invoke-WebRequest -UseBasicParsing -Uri ($address + "/health") -TimeoutSec 5 | Out-Null
-    } catch {
-      if ($_.Exception.Response.StatusCode.value__ -eq 401) { $blocked = $true }
+    $guardDeadline = (Get-Date).AddSeconds(60)
+    while (-not $blocked) {
+      $status = $null
+      try {
+        $status = [int](Invoke-WebRequest -UseBasicParsing -Uri ($address + "/health") -TimeoutSec 15).StatusCode
+      } catch {
+        if ($_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+      }
+      if ($status -eq 401) { $blocked = $true; break }
+      if ($null -ne $status) { throw "SELFTEST_BOOTSTRAP_GUARD_NOT_ENFORCED:$status" }
+      if ((Get-Date) -ge $guardDeadline -or $process.HasExited) { throw "SELFTEST_RUNTIME_NOT_ANSWERING" }
+      Start-Sleep -Seconds 1
     }
-    if (-not $blocked) { throw "SELFTEST_BOOTSTRAP_GUARD_NOT_ENFORCED" }
     # The chat warm-up builds the act-map index 3 s after start and holds the event loop for a
     # few seconds on a slow runner (run 47122575412: one 10 s request fell inside it). Retried
     # for up to 60 s; the answer itself is checked as before.
