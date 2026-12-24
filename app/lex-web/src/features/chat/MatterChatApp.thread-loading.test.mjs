@@ -18,8 +18,9 @@ describe("sending from the case chat during a case switch", () => {
   });
 
   it("binds each model request to a writable selected case", () => {
-    expect(app).toContain("(caseId ? canWriteCase(selectedCase) : individual)");
-    expect(app).toContain("if (!caseId && individual)");
+    expect(app).toContain("(!caseId || canWriteCase(selectedCase))");
+    // No case chosen: one message makes the case and is sent to it, in an office account too.
+    expect(app).toMatch(/if \(!caseId\) \{\s*try \{\s*const createdCaseId = await createLocalCase\(questionTitle\(plain\)\)/u);
     expect(app).toContain("setPendingFirstMessage({ caseId: createdCaseId, text: plain })");
     expect(app).toMatch(/async function executeCaseMessage\([\s\S]*?!caseId \|\|[\s\S]*?!canWriteCase\(selectedCase\)/u);
     expect(app).toContain("if (!isCurrentThreadCase() || caseTarget.current !== caseId) return;");

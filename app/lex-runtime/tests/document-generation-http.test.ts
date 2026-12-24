@@ -74,12 +74,14 @@ it("generates files from the chat", async () => {
     documentAstGenerator: new LegalDocumentAstGenerator(executor), documentAuthoringService: new LocalDocumentAuthoringService(vaults, artifacts, states), documentGenerationState: states, privacyVaultStore: vaults } as never));
   const boot = await request(app).post("/api/auth/bootstrap").send({ loginName: "generation-http", displayName: "Generation", password: "Generation over HTTP strong password 2026" });
   const authorization = `Bearer ${boot.body.sessionToken}`;
+  // The first message never makes a file (first-message-http.test.ts), so a file is asked for later on.
+  const EARLIER = "Użytkownik: Dzień dobry\n\nAsystent: W czym mogę pomóc?\n\n";
   for (const scen of SCEN) {
     current = scen; prompts.length = 0;
     const caseId = (await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: scen.q.slice(0, 20) })).body.caseId;
     const attachments = (scen.docs ?? []).map((d) => ({ documentId: `doc_${Object.keys(DOCS).indexOf(d).toString(16).padStart(24, "0")}`, chunkIndices: [1], caseId }));
     const res = await request(app).post(`/api/cases/${caseId}/artifacts/generate`).set("Authorization", authorization).send({
-      query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\nUżytkownik: ${scen.q}`, provider: "openai", model: "account/openai/default", primarySkill: "AUTO", mode: "PRAWNIK",
+      query: `__LEX_SKILLS_V1__ {"auto":true,"manual":[],"caseType":"AUTO"}\n${scen.error ? "" : EARLIER}Użytkownik: ${scen.q}`, provider: "openai", model: "account/openai/default", primarySkill: "AUTO", mode: "PRAWNIK",
       format: "docx", documentType: scen.type, styleProfile: "lex-classic-clean-v1", attachments, filename: "LexMachina-pismo.docx" });
     const b = res.body ?? {};
     expect(res.status, `${scen.q} ${JSON.stringify(b).slice(0, 400)}`).toBe(scen.expect);

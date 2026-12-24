@@ -2971,5 +2971,8 @@
  "na życzenie": "auf Wunsch",
  "Przygotuj": "Vorbereiten",
  "Przygotuj: {step}": "Vorbereiten: {step}",
- "Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina.": "Konten dieser Domain dürfen die Anwendung Lex Machina nicht verwenden."
+ "Konta w tej domenie nie mogą korzystać z aplikacji Lex Machina.": "Konten dieser Domain dürfen die Anwendung Lex Machina nicht verwenden.",
+ "Nowa sprawa (nazwa z pytania)": "Neuer Fall (Name aus der Frage)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Fall anlegen und Nachricht sofort senden.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Sie können dem Fall einen Namen geben. Ohne ihn entsteht der Name aus der Frage."
 }
