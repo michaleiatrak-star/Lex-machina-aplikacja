@@ -28,15 +28,29 @@ const TERMS: ReadonlyArray<[polish: string, english: string]> = [
   ["dan osobow", "personal data"], ["naruszeni ochron dan", "personal data breach"], ["administrator dan", "data controller"], ["decyzj administracyjn", "administrative decision"], ["odwolani", "appeal"], ["bezczynnosc", "failure to respond"], ["konstytucj", "Constitution"], ["obywatelstw", "nationality"], ["zezwoleni na prac", "work permit"], ["wiza$", "visa"], ["wize$", "visa"], ["wizy$", "visa"], ["prawo jazd", "driving licence"], ["ubezpieczen", "insurance"], ["komitet abunzi", "mediation committee / Abunzi"], ["adwokat", "advocate"], ["notariusz", "notary"]
 ];
 
+/**
+ * Everyday English words the statutes of Rwanda do not use, or hardly, and the ones they do ("civil servant" stands in a
+ * handful of texts, "public servant" in hundreds; counted in the acts held 2026-12-24). Keys as above.
+ */
+const EVERYDAY: ReadonlyArray<[everyday: string, statute: string]> = [
+  ["civil servant", "public servant"], ["government employee", "public servant"], ["government worker", "public servant"], ["boss", "employer"], ["sacked$", "dismissal"], ["fired$", "dismissal"], ["laid off$", "dismissal"],
+  ["landlord", "lessor"], ["jail", "imprisonment"], ["pretrial detention", "provisional detention"], ["stole$", "theft"], ["stolen$", "theft"], ["steal", "theft"], ["bribe", "corruption"], ["slander", "defamation"], ["fake", "forgery"], ["drunk$", "drunkenness / influence of alcohol"],
+  ["inherit", "succession"], ["prenup", "matrimonial regime"], ["child support", "maintenance"], ["warranty", "guarantee period / warranty"], ["guarantee$", "guarantee period / security"]
+];
+
 const plain = (text: string): string => text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/ł/gu, "l");
-const PATTERNS = TERMS.map(([polish, english]) => ({ english, words: polish.split(" ").length, pattern: new RegExp(`(?<![a-z])${polish.split(" ").map((word) => word.endsWith("$") ? `${word.slice(0, -1)}(?![a-z])` : `${word}[a-z]*`).join("\\s+(?:(?:od|z|w|o|na|sie|przy)\\s+)?")}`, "gu") }))
+const patterns = (terms: ReadonlyArray<[string, string]>) => terms.map(([polish, english]) => ({ english, words: polish.split(" ").length, pattern: new RegExp(`(?<![a-z])${polish.split(" ").map((word) => word.endsWith("$") ? `${word.slice(0, -1)}(?![a-z])` : `${word}[a-z]*`).join("\\s+(?:(?:od|z|w|o|na|sie|przy)\\s+)?")}`, "gu") }))
   .sort((a, b) => b.words - a.words || b.pattern.source.length - a.pattern.source.length);
+const POLISH = patterns(TERMS), ENGLISH = patterns(EVERYDAY);
 
 /** "gwalt = rape", for the terms of a question in Polish, in its order. */
-export function polishGlossary(question: string): string[] {
+export const polishGlossary = (question: string): string[] => glossaryBy(POLISH, question);
+/** "civil servant = public servant", for the everyday words of a question in English. */
+export const everydayEnglish = (question: string): string[] => glossaryBy(ENGLISH, question);
+function glossaryBy(from: typeof POLISH, question: string): string[] {
   let text = plain(question);
   const found: Array<{ at: number; line: string }> = [];
-  for (const { english, pattern } of PATTERNS) {
+  for (const { english, pattern } of from) {
     text = text.replace(pattern, (words, at: number) => {
       found.push({ at, line: `${words} = ${english}` });
       return " ".repeat(words.length);

@@ -92,6 +92,9 @@ const OCR_TEXT = "OCR";
 
 const quote = (value: string): string => `'${value.replace(/'/gu, "''")}'`;
 
+/** Named anew when the dictionary is made in another way: a held one is then built again. */
+const GLOSSARY_KEY = "glossary-2";
+
 export class NationalLawStore {
   private readonly db: DatabaseSync;
   private readonly loading = new Map<number, Promise<void>>();
@@ -135,7 +138,7 @@ export class NationalLawStore {
   glossaryState(language: string): { pairs: number; built: number } {
     return {
       pairs: this.one<{ count: number }>(`SELECT count(*) AS count FROM ${this.inBoth}`, this.source.language, language)!.count,
-      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key='glossary'")?.value ?? 0)
+      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key=?", GLOSSARY_KEY)?.value ?? 0)
     };
   }
   glossaryPairs(language: string, after: number, limit: number): Array<{ id: number; own: string; english: string }> {
@@ -146,7 +149,7 @@ export class NationalLawStore {
       this.db.exec("DELETE FROM glossary");
       const put = this.db.prepare("INSERT INTO glossary VALUES (?,?)");
       for (const [word, meaning] of meanings) put.run(word, meaning.join("|"));
-      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('glossary', ?)").run(String(pairs));
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES (?, ?)").run(GLOSSARY_KEY, String(pairs));
     });
   }
   glossary(words: readonly string[]): Map<string, string[]> {

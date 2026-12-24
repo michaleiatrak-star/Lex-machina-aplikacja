@@ -365,7 +365,7 @@ import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
 import { questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
-import { polishGlossary, withGlossary } from "./national-rag/polish-terms.js";
+import { everydayEnglish, polishGlossary, withGlossary } from "./national-rag/polish-terms.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
 import { namedActs, countryAbbreviations } from "./national-rag/references.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
@@ -5020,17 +5020,18 @@ export class SafeSessionExecutor implements SessionExecutor {
     const askedIn = countryTools && asked ? questionLanguage(asked, countryLaw!.source) : null;
     const glossary = countryTools && legalTurn && !request.conversationalOnly ? questionGlossary(countryLaw!, asked, askedIn) : [];
     const polishWords = countryTools && asked && !askedIn && countryLaw!.source.country === "RW" ? polishGlossary(asked) : [];
+    const everydayWords = askedIn === "en" && countryLaw!.source.country === "RW" ? everydayEnglish(asked) : [];
     const translatedWords = countryTools && legalTurn && !request.conversationalOnly
       ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, asked, countryLaw!.source, undefined, askedIn ? glossary : polishWords)
       : null;
-    const searchWords = withGlossary(translatedWords, polishWords) ?? glossaryQuery(glossary);
+    const searchWords = withGlossary(translatedWords, polishWords.length ? polishWords : everydayWords) ?? glossaryQuery(glossary);
     // A small local model reads no Kinyarwanda. It gets the words with it; the translation alone sent it to another matter.
-    const modelQuery = localModel && glossary.length && translatedWords && asked && protectedQuery.endsWith(asked)
-      ? protectedQuery.slice(0, protectedQuery.length - asked.length) + glossedQuestion(asked, glossary, translatedWords.question)
+    const modelQuery = localModel && glossary.length && asked && protectedQuery.endsWith(asked)
+      ? protectedQuery.slice(0, protectedQuery.length - asked.length) + glossedQuestion(asked, glossary)
       : protectedQuery;
     if (modelQuery !== protectedQuery) audit.record("gate", "QUESTION_GLOSSED", "OK", { words: glossary.length });
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
-      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
+      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 6, chars: 8_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
       : null;
     // A small local model gets the provisions only: it reads no judgment by itself and would cite one unread.
     const countryJudgments = countryTools && legalTurn && !request.conversationalOnly && !localModel

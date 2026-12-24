@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { glossaryOf, glossaryQuery, glossedQuestion, questionGlossary, questionPhrases, refreshGlossary } from "../src/national-rag/glossary.js";
+import { glossaryOf, glossaryQuery, glossedQuestion, infinitives, questionGlossary, questionPhrases, refreshGlossary } from "../src/national-rag/glossary.js";
 import { statuteWords } from "../src/national-rag/own-language.js";
 import { RWANDA_SOURCE } from "../src/national-rag/rwanda.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
@@ -34,6 +34,16 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     expect(found.get("ubutaka")![0]).toBe("land");
     expect(found.has("rimwe")).toBe(false);
     expect([...found.values()].flat()).not.toContain("the");
+  });
+
+  it("a rare form of a verb means what its infinitive means; a common word keeps its own meaning", async () => {
+    expect(infinitives("rukuraho")).toContain("gukuraho");
+    expect(infinitives("iki")).toEqual([]);
+    expect(infinitives("yemera")).toContain("kwemera");
+    const times = (count: number, own: string, english: string) => Array.from({ length: count }, () => ({ own, english }));
+    const found = await glossaryOf([...times(30, "gukuraho", "remove"), ...times(4, "rukuraho", "seeker"), ...times(30, "rushobora", "court"), ...times(5, "gushobora", "reservation")]);
+    expect(found.get("rukuraho")).toEqual(["remove"]);
+    expect(found.get("rushobora")).toEqual(["court"]);
   });
 
   it("neighbouring words, also over a connecting particle", () => {
@@ -72,7 +82,8 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     expect(await statuteWords(gateway(null) as never, target, "Igeragezwa kingana iki?", { language: "en" }, 1_000, glossary)).toBeNull();
     expect(glossaryQuery(glossary)).toEqual({ question: "probation how long", terms: "" });
     expect(glossaryQuery([])).toBeNull();
-    const given = glossedQuestion("Igeragezwa kingana iki?", glossary, "How long is probation?");
-    for (const part of ["Igeragezwa kingana iki?", "igeragezwa = probation / trials", "may be wrong: \"How long is probation?\""]) expect(given).toContain(part);
+    const given = glossedQuestion("Igeragezwa kingana iki?", glossary);
+    for (const part of ["Igeragezwa kingana iki?", "igeragezwa = probation / trials", "Answer the question in English"]) expect(given).toContain(part);
+    expect(given).not.toMatch(/translation, which/u);
   });
 });
