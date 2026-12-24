@@ -277,6 +277,7 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
   if (wordings.size) {
     for (const reference of detectLegalReferences(answer)) {
       if (reference.kind !== "statute") continue;
+      if (/^article/iu.test(reference.claim)) continue; // another country's act: nationalItems (statute-content-check.ts)
       const claim = comparableClaim(reference.claim);
       const wording = wordings.get(claim) ?? [...wordings.entries()].find(([key]) => key.startsWith(`${claim} `))?.[1];
       const key = `statute:${claim}`;
@@ -290,6 +291,14 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
     }
   }
   return [...cited.values()];
+}
+
+/** What the answer says about the provision cited on this line: its paragraph and the ones after it. */
+export function claimAt(answer: string, line: number): string {
+  const paragraphs = answer.split(/\n\s*\n/u);
+  const lineText = (answer.split(/\r?\n/u)[line - 1] ?? "").trim();
+  const index = paragraphs.findIndex((paragraph) => paragraph.includes(lineText));
+  return index >= 0 ? claimWindow(paragraphs, index) : lineText;
 }
 
 function interpretationTextFor(signature: string, raw: string[]): string | null {

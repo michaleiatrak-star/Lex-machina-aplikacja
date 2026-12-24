@@ -101,15 +101,16 @@ export async function statuteWords(
   target: { provider: ProviderId; model: string },
   text: string,
   source: Pick<NationalSource, "language">,
-  timeoutMs = target.model.startsWith("local/") ? 60_000 : 12_000
+  timeoutMs = target.model.startsWith("local/") ? 90_000 : 12_000,
+  glossary: readonly string[] = []
 ): Promise<StatuteWords | null> {
   const question = text.trim().slice(0, 1_200);
   if (!question || source.language !== "en") return null;
   try {
     const response = await gateway.stream(target.provider, {
       model: target.model,
-      systemPrompt: STATUTE_WORDS,
-      messages: [{ role: "user", content: question }],
+      systemPrompt: glossary.length ? TRANSLATED_WORDS : STATUTE_WORDS,
+      messages: [{ role: "user", content: glossary.length ? `Question: ${question}\nGlossary:\n${glossary.join("\n")}` : question }],
       reasoning: "none",
       accountContinuity: "none",
       localMaxOutputTokens: 110,
@@ -121,6 +122,9 @@ export async function statuteWords(
     return null;
   }
 }
+const TRANSLATED_WORDS = `You translate a question from Kinyarwanda into English for a search in the statutes of Rwanda. The glossary comes from the official English text of the same statutes: trust it over your own knowledge of the language; a wrong entry is possible, choose what gives one sensible legal question. Reply with two lines and nothing else.
+Line 1: the question in English.
+Line 2: up to 8 English words or short phrases a statute would use in the heading or text of the article that answers it, separated by commas.`;
 const STATUTE_WORDS = `You prepare a search in the statutes. Reply with two lines and nothing else.
 Line 1: the user's question in English.
 Line 2: up to 8 English words or short phrases a statute would use in the heading or text of the article that answers it, synonyms of the everyday words first, separated by commas.`;

@@ -71,6 +71,7 @@ function row(source: Row, section: NationalSection): NationalRow {
 }
 
 export const RWANDA_SOURCE: NationalSource = {
+  changing: /AMEND|MODIFY|COMPLEMENT|REPEAL/iu,
   country: "RW",
   reader: 2,
   name: "Rwanda",
@@ -88,6 +89,12 @@ export const RWANDA_SOURCE: NationalSource = {
   },
   // The noun classes of Kinyarwanda (umuntu, abana, urubanza, ubutaka, ikirego, amasezerano).
   wordForms: { rw: /^(?:umu|aba|uru|ubu|uku|iki|ibi|ama|imi|n[dk]e|uwa|kwi|guk)\p{L}{2,}/u },
+  // Words of a question, which the acts do not have.
+  glossary: { language: "rw", questionWords: {
+    ingahe: "how many", angahe: "how many", kangahe: "how much", kingana: "how long / how much", zingana: "how much", bingana: "how much", ikihe: "which", irihe: "which", iyihe: "which", izihe: "which", ibihe: "which",
+    ryari: "when", nde: "who", niba: "whether", ese: "is it so that", mbese: "is it so that", iki: "what", gute: "how", ute: "how", mu: "in", iyo: "if / when", kimara: "lasts", rimara: "lasts", umaze: "who has completed",
+    nshobora: "can I", ndashaka: "I want", wanjye: "my", yanjye: "my", bwanjye: "my", rwanda: "Rwanda"
+  } },
   note: "Portal nie ma tekstów jednolitych: brzmienie artykułu składa się z ustawy i jej zmian (pole changedBy). Przy rozbieżności wersji rozstrzyga język, w którym akt uchwalono. Szukaj po angielsku. Interpretacje podatkowe (public rulings, rules Commissioner General), EACCMA i taryfa celna EAC (CET: stawka po kodzie HS, np. unit \"1006.30\") są w tej samej bazie; pozycja „SI” ma stawkę w Schedule 2, a zmiany po wydaniu taryfy i zwolnienia są w EAC Gazette.",
   tools: RWANDA_TOOLS,
 

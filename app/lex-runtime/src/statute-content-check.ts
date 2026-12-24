@@ -1,4 +1,6 @@
-import { citedDocuments, type CitedDocument } from "./case-content-grounding.js";
+import { citedDocuments, claimAt, type CitedDocument } from "./case-content-grounding.js";
+import { detectLegalReferences } from "./finalization-gate.js";
+import { nationalRecord } from "./national-rag/references.js";
 import { parseSemanticVerdicts, relevantExcerpt, type SemanticCheck, type SemanticVerdict } from "./case-semantic-check.js";
 import type { VerificationRecord } from "./verification-ledger.js";
 
@@ -122,19 +124,28 @@ export function claimsWithWording(sources: string[]): Set<string> {
 
 /** Provisions the answer cites that the application verified with their wording, paired with the ledger record. */
 export function statuteItems(answer: string, records: VerificationRecord[], skip: ReadonlySet<string> = new Set()): StatuteItem[] {
-  const usable = records.filter(
+  const readable = records.filter(
     (record) => record.status === "VERIFIED" && typeof record.evidence === "string" && record.evidence.trim() && !skip.has(comparable(record.claim))
   );
-  if (!usable.length) return [];
+  if (!readable.length) return [];
+  // Another country's provisions carry the act's own number: matched by it, not by the first "art. 24" read.
+  const usable = readable.filter((record) => !record.nationalActs);
   // The closing notes name acts of their own ("art. 6 ustawy o radcach prawnych"): judged as art. 6 KC (live test 2026-12-22).
   const footer = /\n(?:⚖️ \*\*Zastrzeżenie|⚠️ \*\*Przed podpisaniem)/u.exec(answer);
-  const documents = citedDocuments(footer ? answer.slice(0, footer.index) : answer, usable.map((record) => JSON.stringify({ claim: record.claim, evidence: record.evidence })));
+  const body = footer ? answer.slice(0, footer.index) : answer;
+  const documents = citedDocuments(body, usable.map((record) => JSON.stringify({ claim: record.claim, evidence: record.evidence })));
   const items: StatuteItem[] = [];
   for (const document of documents) {
     if (document.kind !== "statute") continue;
     const cited = comparable(document.signature);
     const record = usable.find((item) => comparable(item.claim) === cited) ?? usable.find((item) => comparable(item.claim).startsWith(`${cited} `));
     if (record) items.push({ document, record });
+  }
+  const national = readable.filter((record) => record.nationalActs && record.kind === "statute");
+  if (national.length) for (const reference of detectLegalReferences(body)) {
+    const record = reference.kind === "statute" ? nationalRecord({ all: () => national }, reference) : undefined;
+    if (!record || items.some((item) => item.record === record)) continue;
+    items.push({ record, document: { signature: record.claim, kind: "statute", claim: claimAt(body, reference.line), text: record.evidence! } });
   }
   return items;
 }

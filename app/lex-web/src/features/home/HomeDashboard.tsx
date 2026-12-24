@@ -10,7 +10,7 @@ import { CaseRename } from "../cases/CaseRename";
 import { currentLocale, t } from "../../i18n";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 import { CASE_ROLE_LABEL } from "../../api";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   listInvoices,
   listUpcomingEvents,
@@ -39,6 +39,7 @@ export function HomeDashboard({
   cases,
   modelLabel,
   modelStatus,
+  assistantSetup,
   refreshToken,
   conversationDraft,
   onConversationDraftChange,
@@ -61,6 +62,7 @@ export function HomeDashboard({
   onOpenAllCases?: () => void;
   modelLabel: string;
   modelStatus: string;
+  assistantSetup?: ReactNode;
   refreshToken: number;
   conversationDraft: HomeConversationDraft;
   onConversationDraftChange: (draft: HomeConversationDraft) => void;
@@ -131,6 +133,7 @@ export function HomeDashboard({
   return (
     <WorkspacePage className="lex-home lex-office" aria-labelledby={titleId}>
       <PageHeader title={`${greeting(now)}, ${user.displayName}.`} titleId={titleId} variant="plain" />
+      {assistantSetup}
       <HomeComposer
         cases={all}
         draft={conversationDraft}

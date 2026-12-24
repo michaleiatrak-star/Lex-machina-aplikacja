@@ -21,14 +21,22 @@ function caseKey(value: string): string {
   return match ? `${match[1]!.replace(/\s/gu, "")}${match[2]}/${match[3]}` : value;
 }
 
-const ARTICLE = /^art\.?\s*(\d+)\s*(bis|ter|quater)?(?![\p{L}\d])/iu;
+const ARTICLE = /^(?:articles?|art\.?)\s*(\d+)\s*(bis|ter|quater)?(?![\p{L}\d])/iu;
 /** "66/2018", "027/2023", "44 bis/2011", never the "08/2018" of a date. */
 export function actNumbers(text: string): string[] {
   return [...text.matchAll(/(?<![\d/])0*(\d{1,4})\s*(bis|ter|quater)?\s*\/\s*(\d{4})(?!\d)/giu)].map((match) => `${match[1]}${(match[2] ?? "").toLowerCase()}/${match[3]}`);
 }
 
+/** "Law No. 66/2018 of 30/08/2018": an act as an answer in English names it. */
+const ENGLISH_ACT = /(?<!\p{L})(?:law|order|decree|instructions?|regulations?)(?!\p{L})[^.;\n/]{0,40}?(?:n[°ºo]|no\.?|number)?\s*\.?\s*\d{1,4}\s*(?:bis|ter)?\s*\/\s*\d{4}(?!\d)/iu;
+/** Articles in an answer in English ("Article 24"), once it names an act by its number: Polish law is never written so. */
+export function englishArticles(text: string): (line: string) => string[] {
+  if (!ENGLISH_ACT.test(text)) return () => [];
+  return (line) => [...line.matchAll(/(?<!\p{L})articles?\s+\d{1,4}(?:\s*(?:bis|ter|quater))?(?![\p{L}\d])/giu)].map((match) => match[0]);
+}
+
 /** The reading a reference names, or undefined (not read, another act, or no telling which act). */
-export function nationalRecord(ledger: VerificationLedger, reference: { claim: string; kind: string; lineText: string }): VerificationRecord | undefined {
+export function nationalRecord(ledger: Pick<VerificationLedger, "all">, reference: { claim: string; kind: string; lineText: string }): VerificationRecord | undefined {
   const records = ledger.all().filter((record) => record.nationalActs && record.kind === reference.kind && record.status === "VERIFIED");
   if (!records.length) return undefined;
   if (reference.kind === "case") {
@@ -48,7 +56,10 @@ export function nationalRecord(ledger: VerificationLedger, reference: { claim: s
   const known = new Set(ledger.all().flatMap((record) => record.nationalActs ?? []));
   const abbreviation = /^(?:\s*(?:ust\.?|§|pkt|lit\.?|\([^)]*\))\s*[\da-z°]*)*\s+(\p{Lu}[\p{L}\d]*(?:-[\p{L}\d]+)?)(?![\p{L}])/u.exec(rest)?.[1];
   const short = abbreviation && (known.has(abbreviation) || /^\p{Lu}{2,}/u.test(abbreviation)) ? abbreviation : undefined;
-  const named = actNumbers(rest)[0] ?? short ?? (new Set(actNumbers(line)).size === 1 ? actNumbers(line)[0] : undefined);
+  // "Law No. 66/2018, Article 24; Law No. 68/2018, Article 166": in English the act stands after only with "of".
+  const before = /^article/iu.test(article[0]) && !/^[^.;]{0,60}?(?<!\p{L})(?:of|in|under)\s+(?:the\s+)?(?:\p{L}+\s+){0,4}?(?:law|order|decree|instructions?|regulations?)(?!\p{L})/iu.test(rest)
+    ? actNumbers(reference.lineText.slice(0, Math.max(0, at))).at(-1) : undefined;
+  const named = before ?? actNumbers(rest)[0] ?? short ?? (new Set(actNumbers(line)).size === 1 ? actNumbers(line)[0] : undefined);
   if (!named && actNumbers(line).length) return undefined;
   const fitting = named ? read.filter((record) => record.nationalActs!.includes(named)) : read;
   return new Set(fitting.map((record) => record.sourceUrl)).size === 1 ? fitting.at(-1) : undefined;

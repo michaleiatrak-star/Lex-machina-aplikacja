@@ -1,6 +1,7 @@
 import { activeCountry } from "../jurisdiction.js";
 import { RWANDA_SOURCE } from "./rwanda.js";
 import type { OcrEngine } from "../document-ingestion.js";
+import { NationalMeaning } from "./meaning.js";
 import { NationalLawStore, type NationalOcr, type NationalSource } from "./store.js";
 
 /** Countries with their own database of acts. Another country: its NationalSource here. */
@@ -32,6 +33,7 @@ export function nationalLawStore(country = activeCountry()): NationalLawStore | 
   if (!store) {
     stores.set(country, (store = new NationalLawStore(source)));
     store.ocr = scanReader;
+    store.meaning = new NationalMeaning(store);
   }
   return store;
 }
@@ -39,8 +41,13 @@ export function nationalLawStore(country = activeCountry()): NationalLawStore | 
 /** Downloads for the chosen country only; server mode keeps going with every country already used. */
 export function followJurisdiction(everyCountry = false): void {
   const country = activeCountry();
-  if (!everyCountry) for (const [code, store] of stores) if (code !== country) store.stop();
-  nationalLawStore(country)?.start();
+  if (!everyCountry) for (const [code, store] of stores) if (code !== country) {
+    store.stop();
+    store.meaning?.stop();
+  }
+  const chosen = nationalLawStore(country);
+  chosen?.start();
+  chosen?.meaning?.start();
 }
 
 export function closeNationalLaw(): void {

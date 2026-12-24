@@ -34,6 +34,8 @@ export type PiiKind =
   | "LAND_REGISTRY"
   | "BIRTH_DATE"
   | "VEHICLE_PLATE"
+  | "VIN"
+  | "POLICY_NUMBER"
   | "BAR_NUMBER"
   | "PAYMENT_CARD"
   // An IP or MAC address, GPS coordinates, an API key, token or password (Poufnik detects them too).
@@ -146,7 +148,7 @@ function calmEntity(entity: PersonEntity): PersonEntity {
 // Persons and addresses with a paradigm: one token per canonical entity.
 const ENTITY_KINDS = new Set<PiiKind>(["PERSON", "ADDRESS"]);
 // Numbers that identify a person or a firm wherever they appear (no context word needed).
-const IDENTIFIER_KINDS = new Set<PiiKind>(["PESEL", "NIP", "REGON", "KRS", "IBAN", "ID_CARD", "PASSPORT", "PAYMENT_CARD", "EMAIL", "PHONE", "BAR_NUMBER", "LAND_REGISTRY", "NETWORK_ID", "GEO_POSITION", "SECRET"]);
+const IDENTIFIER_KINDS = new Set<PiiKind>(["PESEL", "NIP", "REGON", "KRS", "IBAN", "ID_CARD", "PASSPORT", "VIN", "POLICY_NUMBER", "PAYMENT_CARD", "EMAIL", "PHONE", "BAR_NUMBER", "LAND_REGISTRY", "NETWORK_ID", "GEO_POSITION", "SECRET"]);
 
 // The role before a name tells a foreign name's gender, which the morphology can only guess
 // ("Powódka Juneyoung Park" is a woman: her name is not declined; 2026-12-15 test).
@@ -378,6 +380,9 @@ const PRIORITY: Record<PiiKind, number> = {
   PERSON: 60,
   FIRM: 60,
   BIRTH_DATE: 54,
+  // A VIN or a policy number is not the phone or REGON its digits could be.
+  VIN: 98,
+  POLICY_NUMBER: 96,
   VEHICLE_PLATE: 53,
   BAR_NUMBER: 53,
   KRS: 52,

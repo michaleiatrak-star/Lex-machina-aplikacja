@@ -60,10 +60,15 @@ export function recordModelCall(record: ModelCallRecord): void {
 
 const scope = new AsyncLocalStorage<ModelUsage>();
 
-export async function meterUsage<T>(work: () => Promise<T>): Promise<{ result: T; usage: ModelUsage }> {
+/** `onFailure`: the tokens a failed or stopped work had used; they cost as much as those of an answer. */
+export async function meterUsage<T>(work: () => Promise<T>, onFailure?: (usage: ModelUsage) => void): Promise<{ result: T; usage: ModelUsage }> {
   const usage: ModelUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, modelCalls: 0, unmeteredCalls: 0 };
-  const result = await scope.run(usage, work);
-  return { result, usage };
+  try {
+    return { result: await scope.run(usage, work), usage };
+  } catch (error) {
+    onFailure?.(usage);
+    throw error;
+  }
 }
 
 export function reportUsage(

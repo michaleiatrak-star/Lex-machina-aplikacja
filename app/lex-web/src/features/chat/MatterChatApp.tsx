@@ -61,7 +61,10 @@ import { CaseDocumentPreview } from "../documents/CaseDocumentPreview";
 import { Button, Checkbox, SelectField, TextArea, TextInput, NativeInput } from "../../ui/primitives/controls";
 import { appendChatSuggestion, CaseChatWelcome } from "./CaseChatWelcome";
 import type { DraftEdit } from "./conversation-draft";
-import { createDraftStore, DraftTextArea, useHasDraft } from "./ConversationDraft";
+import { createDraftStore, DraftTextArea, useHasDraft, type DraftStore } from "./ConversationDraft";
+import { CaseUsageNote } from "./CaseUsageNote";
+import type { ParallelControl } from "./ParallelMatters";
+import type { MatterStart } from "./parallel-matters";
 import { readFilesPanelOpen, saveFilesPanelOpen } from "../settings/text-size.js";
 import { CASE_FILE_CATEGORIES, caseFileCategory } from "../cases/case-file-categories.js";
 import { caseFileListing, type CaseFileSort } from "../cases/case-file-listing.js";
@@ -246,11 +249,13 @@ import {
   accountModelChoices,
   accountModelIdForPrimarySource,
   canExecutePrimaryModel,
+  firstStepsAccess,
   isAccountPrimarySource,
   modelsForPrimarySource,
   runtimeProviderForPrimarySource,
   shouldLoadPrimaryModelCatalog,
   type PrimaryModelSource,
+  type AccountPrimaryModelSource,
   PROVIDER_GROUPS,
   preferredSourceForGroup,
   providerGroupOf,
@@ -1600,8 +1605,17 @@ export default function MatterChatApp({
   settingsPanels,
   settingsRequest,
   onLock,
-  onLogout
+  onLogout,
+  visible = true,
+  start,
+  drafts: sharedDrafts,
+  parallel
 }: {
+  /** Several matters at once (ParallelMatters.tsx): whether this window is the one on the screen. */
+  visible?: boolean;
+  start?: MatterStart;
+  drafts?: DraftStore;
+  parallel?: ParallelControl;
   user: AuthenticatedUser;
   serverMode?: boolean;
   settingsPanels?: SettingsPanels;
@@ -1630,7 +1644,7 @@ export default function MatterChatApp({
     ? PROVIDER_GROUPS.filter((item) => item.id !== "local")
     : PROVIDER_GROUPS;
   const individual = user.accountKind === "INDIVIDUAL";
-  const initialTab = individual ? "chat" : "home";
+  const initialTab = individual || start ? "chat" : "home";
   const helpOrigin = useRef<TabId>(initialTab);
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
   const [contextCollapsed, setContextCollapsed] = useState(false);
@@ -1690,10 +1704,10 @@ export default function MatterChatApp({
   const [assistantCheckError, setAssistantCheckError] = useState("");
 
   const [cases, setCases] = useState<CaseListItem[]>([]);
-  const [caseId, setCaseId] = useState("");
+  const [caseId, setCaseId] = useState(start?.caseId ?? "");
   const creatingCase = useRef(false);
   const sendingMessage = useRef(false);
-  const caseTarget = useRef("");
+  const caseTarget = useRef(start?.caseId ?? "");
   const caseListRevision = useRef(0);
   const [caseBusy, setCaseBusy] = useState(false);
   const [caseError, setCaseError] = useState("");
@@ -1791,9 +1805,11 @@ export default function MatterChatApp({
   useEffect(() => setPreviewedFile(null), [caseId]);
   const isReadingCaseDocument = Boolean(filePreview?.processing);
   useEffect(() => {
+    // The page is shared by the windows of all matters at work: only the one on the screen marks it.
+    if (!visible) return;
     document.body.classList.toggle("lex-side-open", filesPanelVisible && activeTab === "chat" && !isReadingCaseDocument);
     return () => document.body.classList.remove("lex-side-open");
-  }, [filesPanelVisible, activeTab, isReadingCaseDocument]);
+  }, [visible, filesPanelVisible, activeTab, isReadingCaseDocument]);
   const [generatedDocumentMessage, setGeneratedDocumentMessage] =
     useState("");
   const [pendingFinalDocument, setPendingFinalDocument] =
@@ -1981,7 +1997,7 @@ export default function MatterChatApp({
   const [automaticSkills, setAutomaticSkills] = useState(true);
   const [skillFilter, setSkillFilter] = useState("");
 
-  const [drafts] = useState(createDraftStore);
+  const [drafts] = useState(() => sharedDrafts ?? createDraftStore());
   const hasDraft = useHasDraft(drafts, caseId);
   function setQuery(edit: DraftEdit, targetCaseId = caseId): void {
     drafts.edit(targetCaseId, edit);
@@ -1990,7 +2006,7 @@ export default function MatterChatApp({
   const [chatTextSize, setChatTextSize] = useState<ChatTextSize>(() => readChatTextSize());
   const [theme, setTheme] = useState<Theme>(() => readTheme());
   useEffect(() => applyChatTextSize(chatTextSize), [chatTextSize]);
-  const [pendingFirstMessage, setPendingFirstMessage] = useState<{caseId: string; text: string} | null>(null);
+  const [pendingFirstMessage, setPendingFirstMessage] = useState<{caseId: string; text: string} | null>(start?.firstMessage ? { caseId: start.caseId, text: start.firstMessage } : null);
   const [executing, setExecuting] = useState(false);
   // A running answer or automatic pleading steps keep the session open: the window locked after
   // 15 minutes without mouse or keys in the middle of the X P 19/26 pipeline, when the step's
@@ -2124,6 +2140,8 @@ export default function MatterChatApp({
   const runningExecutionRef = useRef<string | null>(null);
   const [runningExecution, setRunningExecution] = useState<string | null>(null);
   const [stopRequested, setStopRequested] = useState(false);
+  /** The wait for a turn while other matters work (parallel-matters.ts). */
+  const waitingTurnRef = useRef<AbortController | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   const dragDepth = useRef(0);
   const activeCaseIdRef =
@@ -3138,8 +3156,44 @@ export default function MatterChatApp({
     setPendingSkillSwitch({ caseId: current.caseId, action, text: switchMessage(current.offer), label });
   }
 
+  const matterWorking = (id: string): boolean => id === executingCaseId || parallel?.states.get(id) === "working";
+  /** This window is at work: another matter is opened beside it, not in its place. */
+  const working = executing || Boolean(autoNext || contractRetry || loginRetry || pendingSkillSwitch || unverifiedDraftRetry || queuedInterjection);
+  const navigationBlocked = caseBusy || (executing && !parallel?.mayOpenBeside);
+  const reportWindow = parallel?.report;
+  const reportRef = useRef(reportWindow);
+  reportRef.current = reportWindow;
+  useEffect(() => reportRef.current?.(caseId, working), [caseId, working]);
+  // Matters added or renamed in another window meanwhile.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current) void refreshCases().catch(() => undefined);
+    wasVisible.current = visible;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  /** A matter made while this one is at work: opened beside it, its first message sent there. */
+  async function createCaseBeside(name: string, task = ""): Promise<void> {
+    if (!parallel?.mayOpenBeside || creatingCase.current) return;
+    creatingCase.current = true;
+    setCaseError("");
+    try {
+      const created = await createCase(name.trim());
+      if (task) drafts.edit(created.caseId, task);
+      parallel.openBeside({ caseId: created.caseId, ...(task ? { firstMessage: task.trim() } : {}) });
+    } catch (error) {
+      setCaseError(error instanceof Error ? error.message : String(error));
+    } finally {
+      creatingCase.current = false;
+    }
+  }
+
   /** A new conversation (individual account): no case until the first question names it. */
   function startNewConversation(): void {
+    if (executing && !caseBusy && parallel?.mayOpenBeside) {
+      parallel.openBeside({ caseId: "" });
+      return;
+    }
     if (caseBusy || creatingCase.current || executing || sendingMessage.current) return;
     setPendingFirstMessage(null);
     setDocumentStaging(createDocumentStagingState());
@@ -3159,6 +3213,13 @@ export default function MatterChatApp({
   function switchToCase(
     nextCaseId: string
   ): void {
+    if (!caseBusy && !creatingCase.current && nextCaseId !== caseId) {
+      if (parallel?.show(nextCaseId)) return;
+      if ((working || sendingMessage.current) && parallel?.mayOpenBeside && matterCases.some((item) => item.caseId === nextCaseId)) {
+        parallel.openBeside({ caseId: nextCaseId });
+        return;
+      }
+    }
     if (
       caseBusy ||
       creatingCase.current ||
@@ -3232,6 +3293,10 @@ export default function MatterChatApp({
   }
 
   function startNewCase(): void {
+    if (executing && !caseBusy) {
+      void createCaseBeside(t("Nowa sprawa"));
+      return;
+    }
     if (caseBusy || creatingCase.current || executing || sendingMessage.current) return;
     void createLocalCase(t("Nowa sprawa")).catch(() => undefined);
   }
@@ -4317,10 +4382,17 @@ export default function MatterChatApp({
       getSessionProgress,
       (steps) => liveTurn.update({ steps })
     );
+    // The file is the last step of the turn: "Zatrzymaj" reaches it too.
+    runningExecutionRef.current = executionId;
+    setRunningExecution(executionId);
+    setStopRequested(false);
     try {
       return await generateLegalDocument(targetCaseId, input, executionId);
     } finally {
       stopPolling();
+      runningExecutionRef.current = null;
+      setRunningExecution(null);
+      setStopRequested(false);
     }
   }
 
@@ -4463,7 +4535,9 @@ export default function MatterChatApp({
             id: messageId(),
             role: "system",
             content:
-              exportBlockedMessage(documentError) ??
+              documentError instanceof ApiError && documentError.code === "EXECUTION_CANCELLED"
+                ? t("Tworzenie pliku zatrzymane. Odpowiedź zostaje w rozmowie.")
+                : exportBlockedMessage(documentError) ??
               t("Nie udało się utworzyć pliku pisma: ") +
               (documentError instanceof ApiError
                 ? [documentError.code, documentError.reason].filter(Boolean).join(" · ")
@@ -4648,7 +4722,26 @@ export default function MatterChatApp({
     setWorkflowRecoveryRequest(null);
 
     let failedBeforeSending = false;
+    let endTurn: (() => void) | undefined;
     try {
+      // Three matters at work already: this message waits for its turn; "Zatrzymaj" gives it back.
+      if (parallel) {
+        const wait = new AbortController();
+        if (parallel.turns.full()) {
+          setExecutionStage(t("Czeka na swoją kolej: pracują już trzy inne sprawy"));
+          waitingTurnRef.current = wait;
+          setRunningExecution("waiting");
+        }
+        try {
+          endTurn = await parallel.turns.take(wait.signal);
+        } catch (error) {
+          failedBeforeSending = true;
+          throw error;
+        } finally {
+          waitingTurnRef.current = null;
+          setRunningExecution(null);
+        }
+      }
       // "daj mi pismo", "wygeneruj to w docx" after an answer that is itself a letter: the file of
       // that answer, mechanically, not a new letter the model would write again.
       const lastAnswer = [...priorMessages].reverse().find((item) => item.role === "assistant");
@@ -5348,6 +5441,7 @@ export default function MatterChatApp({
         }
       ]);
     } finally {
+      endTurn?.();
       runningExecutionRef.current = null;
       setRunningExecution(null);
       setStopRequested(false);
@@ -5673,7 +5767,39 @@ export default function MatterChatApp({
     fallbackSourceTried.current = true;
     setProvider(sourceOfGroup(ready));
   }, [rememberedModel, provider, runtimeState, modelCatalogLoading, assistantCanSend, providerAccounts, providerConfiguration]);
+  const onboardingAccess = firstStepsAccess({
+    loading: runtimeState === "loading" || modelCatalogLoading,
+    runtimeOnline, source: provider, modelId: model,
+    modelSelectable: selectedModel?.selectable === true && (provider === "local" || selectedModel.provider === runtimeProvider),
+    providerConfigured, accountAuthenticated, localModelReady,
+  });
+  // Known once every source has answered: an installed local model that has not started yet is an assistant too.
+  const noAssistant = runtimeOnline && !hasModel && Object.values(providerAccounts).some(Boolean) && localModelInstalled !== undefined && Object.values(providerConfiguration).every((value) => value !== undefined)
+    ? true : hasModel ? false : undefined;
+  function chooseOnboardingAccount(source: AccountPrimaryModelSource): void {
+    rememberChannel(providerGroupOf(source), "account");
+    setProvider(source);
+    setProviderApiKeyInput("");
+    setProviderKeyMessage("");
+    setProviderAccountMessage("");
+    setAccountConnectPhase(null);
+  }
   const assistantUnavailable = runtimeState !== "loading" && (!runtimeOnline || !modelCatalogLoading && !assistantCanSend);
+  const assistantSetupNotice = assistantUnavailable || noAssistant ? (
+    <aside className="workspace-setup-note" aria-label={t("Połączenie z asystentem")}>
+      <span role="status">{assistantCheckError || (!runtimeOnline
+        ? t("Brak połączenia z usługą aplikacji. Sprawdź połączenie ponownie.")
+        : developerAllowed
+          ? t("Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.")
+          : t("Asystent nie jest gotowy do rozmowy. Poproś administratora o skonfigurowanie połączenia."))}</span>
+      {developerAllowed && runtimeOnline ? (
+        <Button variant="primary" onClick={() => serverMode ? openAssistantConnection() : document.dispatchEvent(new Event("lex-guide-connect-ai"))}>{serverMode ? t("Ustawienia połączenia") : t("Połącz konto AI")}</Button>
+      ) : null}
+      <Button data-help-target="assistant-unavailable" variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
+        {assistantCheckBusy ? t("Sprawdzam połączenie…") : t("Sprawdź połączenie ponownie")}
+      </Button>
+    </aside>
+  ) : null;
   const canSend =
     runtimeOnline &&
     assistantCanSend &&
@@ -5880,21 +6006,33 @@ export default function MatterChatApp({
         key={user.userId}
         section={activeTab}
         caseId={caseId}
-        canReturnToCase={(id) => Boolean(id) && !caseBusy && !executing && cases.some((item) => item.caseId === id)}
+        canReturnToCase={(id) => Boolean(id) && !navigationBlocked && cases.some((item) => item.caseId === id)}
         onNavigate={(tab, targetCaseId) => {
           if (targetCaseId && targetCaseId !== caseId) switchToCase(targetCaseId);
           if (tab === "help") helpOrigin.current = activeTab;
           setActiveTab(tab);
         }}
         caseName={selectedCase?.displayName}
-        help={<WorkspaceGuide key={user.userId} surface={activeTab} account={user.userId} professional={!individual}
+        help={!visible ? null : <WorkspaceGuide key={user.userId} surface={activeTab} account={user.userId} professional={!individual}
           firstSteps={{
             professional: !individual,
             busy: caseBusy || executing,
             currentName: canWriteCase(selectedCase) ? selectedCase?.displayName : undefined,
-            access: runtimeState === "loading" || modelCatalogLoading ? "checking"
-              : runtimeOnline && model && canExecutePrimaryModel(providerConfigured, model, accountAuthenticated) ? "configured" : "missing",
+            access: onboardingAccess,
             openConnection: developerAllowed && !serverMode ? openAssistantConnection : undefined,
+            chooseAccount: developerAllowed && !serverMode ? chooseOnboardingAccount : undefined,
+            noAssistant,
+            googleClient: providerAccounts.google?.accountClient ?? "antigravity",
+            selectedAccount: isAccountPrimarySource(provider) ? provider : undefined,
+            accountAuthenticated,
+            accountBusy: providerAccountBusy,
+            connectAccount: developerAllowed && !serverMode && isAccountPrimarySource(provider) ? () => { void connectProviderAccount(); } : undefined,
+            accountStatus: <><AccountConnectProgress phase={accountConnectPhase} clientLabel={providerDefinition?.accountClientLabel ?? "klient"} />
+              {providerAccountMessage && <p role="status">{providerAccountMessage}</p>}</>,
+            checkConnection: () => { void checkAssistantConnection(); },
+            connectionBusy: assistantCheckBusy,
+            runtimeOnline,
+            connectionError: assistantCheckError,
             create: async (name) => {
               if (caseBusy || creatingCase.current || executing || sendingMessage.current) throw new Error("CASE_BUSY");
               return createLocalCase(name);
@@ -5948,7 +6086,7 @@ export default function MatterChatApp({
           setActiveTab(tab);
         }}
         individual={individual}
-        navigationBusy={caseBusy || executing}
+        navigationBusy={navigationBlocked}
         accountName={user.displayName}
         caseSearch={individual ? undefined : switcherQuery}
         onCaseSearchChange={individual ? undefined : setSwitcherQuery}
@@ -5959,7 +6097,7 @@ export default function MatterChatApp({
           <div className="conversation-list">
             <div className="matter-thread-heading">
               <strong>{t("Rozmowy")}</strong>
-              <Button type="button" disabled={caseBusy || executing} onClick={startNewConversation}>
+              <Button type="button" disabled={navigationBlocked} onClick={startNewConversation}>
                 {t("+ Nowa rozmowa")}
               </Button>
             </div>
@@ -5970,10 +6108,10 @@ export default function MatterChatApp({
                     type="button"
                     className={item.caseId === caseId ? "conversation-item selected" : "conversation-item"}
                     aria-current={item.caseId === caseId ? "true" : undefined}
-                    disabled={caseBusy || executing}
+                    disabled={caseBusy || (navigationBlocked && !parallel?.states.has(item.caseId))}
                     onClick={() => { switchToCase(item.caseId); setActiveTab("chat"); }}
                   >
-                    {executingCaseId === item.caseId ? (
+                    {matterWorking(item.caseId) ? (
                       <span className="matter-thread-spinner" role="status" aria-label={t("Trwa przygotowanie odpowiedzi")} />
                     ) : null}
                     {item.displayName || "Rozmowa"}
@@ -5988,7 +6126,7 @@ export default function MatterChatApp({
             <strong>{t("Sprawy")}</strong>
             <Button
               type="button"
-              disabled={caseBusy || executing}
+              disabled={navigationBlocked}
               onClick={startNewCase}
             >
               {t("+ Nowa sprawa")}
@@ -6018,13 +6156,13 @@ export default function MatterChatApp({
                       <div className="matter-thread-row">
                         <Button variant="custom"
                           type="button"
-                          disabled={caseBusy || executing}
-                          title={executing ? `${item.displayName || t("Sprawa bez nazwy")} — ${t("Trwa przygotowanie odpowiedzi — sprawę zmienisz po jej zakończeniu")}` : item.displayName || t("Sprawa bez nazwy")}
-                          aria-busy={item.caseId === executingCaseId}
+                          disabled={caseBusy || (navigationBlocked && !parallel?.states.has(item.caseId))}
+                          title={navigationBlocked && executing ? `${item.displayName || t("Sprawa bez nazwy")} — ${t("Trwa przygotowanie odpowiedzi — sprawę zmienisz po jej zakończeniu")}` : item.displayName || t("Sprawa bez nazwy")}
+                          aria-busy={matterWorking(item.caseId)}
                           className={[
                             "matter-thread",
                             item.caseId === caseId ? "active" : "",
-                            item.caseId === executingCaseId ? "thinking" : ""
+                            matterWorking(item.caseId) ? "thinking" : ""
                           ].filter(Boolean).join(" ")}
                           onClick={() => {
                             switchToCase(item.caseId);
@@ -6032,11 +6170,12 @@ export default function MatterChatApp({
                           }}
                         >
                           <strong>
-                            {item.caseId === executingCaseId ? (
+                            {matterWorking(item.caseId) ? (
                               <span className="matter-thread-spinner" role="status" aria-label={t("Trwa przygotowanie odpowiedzi")} />
                             ) : null}
                             {item.displayName || "Sprawa bez nazwy"}
                           </strong>
+                          {parallel?.states.get(item.caseId) === "ready" ? <small className="matter-thread-ready">{t("Gotowe — otwórz")}</small> : null}
                         </Button>
                         {renameTrigger}
                       </div>
@@ -6237,21 +6376,7 @@ export default function MatterChatApp({
             onDrop={handleDrop}
           >
             <section className="case-conversation-pane" aria-label={filePreview ? t("Rozmowa obok dokumentu") : t("Rozmowa")}>
-              {assistantUnavailable && (
-                <aside className="workspace-setup-note" aria-label={t("Połączenie z asystentem")}>
-                  <span role="status">{assistantCheckError || (!runtimeOnline
-                    ? t("Brak połączenia z usługą aplikacji. Sprawdź połączenie ponownie.")
-                    : developerAllowed
-                      ? t("Asystent nie jest gotowy do rozmowy. Skonfiguruj połączenie, aby wysyłać wiadomości.")
-                      : t("Asystent nie jest gotowy do rozmowy. Poproś administratora o skonfigurowanie połączenia."))}</span>
-                  {developerAllowed && runtimeOnline ? (
-                    <Button variant="secondary" onClick={openAssistantConnection}>{t("Ustawienia połączenia")}</Button>
-                  ) : null}
-                  <Button data-help-target="assistant-unavailable" variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
-                    {assistantCheckBusy ? t("Sprawdzam połączenie…") : t("Sprawdź połączenie ponownie")}
-                  </Button>
-                </aside>
-              )}
+              {assistantSetupNotice}
               {offerWebSearchSetup && individual && (
                 <aside className="workspace-setup-note">
                   <span>{t("Możesz włączyć wyszukiwanie źródeł w internecie.")}</span>
@@ -7074,6 +7199,7 @@ export default function MatterChatApp({
                   </span>
                 ) : null}
                 {selectedFileCount > 0 ? <span>{t("Załączniki:")} {selectedFileCount}</span> : null}
+                {caseId ? <CaseUsageNote caseId={caseId} provider={runtimeProvider} working={executing} /> : null}
                 {directImages.map((image) => (
                   <span key={image.id} className="chat-direct-image" title={t("Wysyłany w oryginale: bez OCR i bez anonimizacji")}>
                     {t("Obraz do modelu:")} {image.name}{" "}
@@ -7277,6 +7403,7 @@ export default function MatterChatApp({
                     type="button"
                     disabled={stopRequested}
                     onClick={() => {
+                      waitingTurnRef.current?.abort();
                       const running = runningExecutionRef.current;
                       if (!running) return;
                       setStopRequested(true);
@@ -8024,6 +8151,7 @@ export default function MatterChatApp({
             user={user}
             cases={cases}
             onOpenAllCases={() => setActiveTab("cases")}
+            assistantSetup={assistantSetupNotice}
             modelLabel={
               selectedModel?.displayName ??
               (model ? model : "")
@@ -8042,8 +8170,19 @@ export default function MatterChatApp({
             }
             conversationDraft={homeConversationDraft}
             onConversationDraftChange={setHomeConversationDraft}
-            navigationBusy={caseBusy || executing}
+            navigationBusy={navigationBlocked}
             onStartConversation={async ({ task, caseId: submittedCaseId, topic }) => {
+              if (executing && !caseBusy && parallel?.mayOpenBeside && task.trim()) {
+                if (submittedCaseId) {
+                  if (submittedCaseId === caseId || !canWriteCase(matterCases.find((item) => item.caseId === submittedCaseId))) return;
+                  drafts.edit(submittedCaseId, (current) => (current.trim() && current !== task ? `${current.trimEnd()}\n\n${task}` : task));
+                  switchToCase(submittedCaseId);
+                } else {
+                  await createCaseBeside(topic.trim() || questionTitle(task), task);
+                }
+                setHomeConversationDraft({ task: "", caseId: "", topic: "" });
+                return;
+              }
               if (caseBusy || creatingCase.current || executing || sendingMessage.current || !task.trim()) return;
               let targetCaseId = submittedCaseId;
               if (targetCaseId) {
@@ -8083,7 +8222,7 @@ ${task}` : task, targetCaseId);
             onDismissSearchSetup={offerWebSearchSetup ? dismissWebSearchSetup : undefined}
             refreshToken={scheduleRefresh}
             onOpenCase={(nextCaseId) => {
-              if (caseBusy || executing) return;
+              if (caseBusy) return;
               switchToCase(nextCaseId);
               setActiveTab("chat");
             }}
@@ -8103,16 +8242,17 @@ ${task}` : task, targetCaseId);
           <CaseListPage
             cases={cases}
             currentCaseId={caseId}
-            navigationBusy={caseBusy || executing}
+            navigationBusy={navigationBlocked}
             onOwnershipTransferred={() => refreshCases()}
             onOpenCase={(nextCaseId) => {
-              if (caseBusy || executing) return;
+              if (caseBusy) return;
               switchToCase(nextCaseId);
               setActiveTab("chat");
             }}
             onNewCase={startNewCase}
             onRenameCase={renameMatter}
             onArchive={async (ids, archive) => {
+              if (archive && ids.some((id) => matterWorking(id))) throw new Error(t("Ta sprawa jeszcze pracuje. Zatrzymaj ją albo poczekaj na wynik."));
               for (const id of ids) await (archive ? archiveCase(id) : unarchiveCase(id));
               await refreshCases();
             }}
@@ -8135,7 +8275,7 @@ ${task}` : task, targetCaseId);
             cases={cases}
             refreshToken={scheduleRefresh}
             onOpenCase={(nextCaseId) => {
-              if (caseBusy || executing) return;
+              if (caseBusy) return;
               switchToCase(nextCaseId);
               setCaseSection("people");
               setActiveTab("case");
