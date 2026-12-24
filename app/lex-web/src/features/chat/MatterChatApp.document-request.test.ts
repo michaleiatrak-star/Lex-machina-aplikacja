@@ -113,6 +113,27 @@ describe("żądanie dokumentu a analiza i weryfikacja dokumentu", () => {
   });
 });
 
+describe("zmiana dokumentu to praca skilla w czacie, nie od razu plik", () => {
+  it.each([
+    "Przerób pozew na postępowanie upominawcze",
+    "Przygotuj poprawioną wersję pozwu",
+    "Napisz dodatkowy akapit do uzasadnienia apelacji",
+    "Popraw umowę i daj w docx",
+    "Napisz dodatkową klauzulę do umowy",
+    "Zrób korektę wezwania do zapłaty",
+    "Proszę o korektę pisma",
+    "Dodaj do pisma akapit o terminie"
+  ])("%s", (text) => {
+    expect(directDocumentRequest(text)).toBeNull();
+  });
+
+  it("sama zmiana formatu nadal tworzy plik", () => {
+    for (const text of ["Przerób tę reklamację na dokument do pobrania", "Zamień to pismo na plik docx"]) {
+      expect(directDocumentRequest(text), text).not.toBeNull();
+    }
+  });
+});
+
 describe("szkic i gotowy dokument po cyklu pisma", () => {
   const base = {
     status: "DRAFT_PRESENTABLE",

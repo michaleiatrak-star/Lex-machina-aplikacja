@@ -2036,6 +2036,14 @@ export function renameCase(
   );
 }
 
+/** The case's name written by the model from the first question; null when the name was changed by hand. */
+export function titleCaseFromQuestion(
+  caseId: string,
+  input: { question: string; currentName: string; provider: string; model: string }
+): Promise<{ renamed: CaseListItem | null }> {
+  return json(`/api/cases/${caseId}/title`, { method: "POST", body: JSON.stringify(input) });
+}
+
 export type CaseThreadSummary = {
   text: string;
   coveredMessages: number;
@@ -2630,7 +2638,9 @@ export function generateLegalDocument(
     answerSessionId?: string;
     // A long letter written in parts in the chat: the file renders its joined parts.
     longDocumentId?: string;
-  }
+  },
+  // The stages of the work are polled under this id (getSessionProgress).
+  executionId?: string
 ): Promise<
   GeneratedDocumentResponse
 > {
@@ -2640,6 +2650,7 @@ export function generateLegalDocument(
     `/api/cases/${caseId}/artifacts/generate`,
     {
       method: "POST",
+      ...(executionId ? { headers: { "X-Lex-Execution-Id": executionId } } : {}),
       // Converting a long letter takes minutes: the server keeps the connection alive.
       body:
         JSON.stringify({

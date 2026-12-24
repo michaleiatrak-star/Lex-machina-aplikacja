@@ -2967,5 +2967,8 @@
  "pytania są gotowe. Na życzenie przygotuję też: {steps}. Napisz, czego potrzebujesz, albo „Wystarczy”.": "spurningarnar eru tilbúnar. Að beiðni undirbý ég einnig: {steps}. Skrifaðu hvað þú þarft eða „Wystarczy”.",
  "na życzenie": "að beiðni",
  "Przygotuj": "Undirbúa",
- "Przygotuj: {step}": "Undirbúa: {step}"
+ "Przygotuj: {step}": "Undirbúa: {step}",
+ "Nowa sprawa (nazwa z pytania)": "Nýtt mál (heiti eftir spurningunni)",
+ "Utwórz sprawę i od razu wyślij wiadomość.": "Stofna málið og senda skilaboðin strax.",
+ "Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.": "Þú getur gefið málinu heiti. Annars ræðst heitið af spurningunni."
 }

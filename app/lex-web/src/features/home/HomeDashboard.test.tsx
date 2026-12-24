@@ -45,11 +45,11 @@ describe("Start: sprawy od najnowszych", () => {
     expect(renderToStaticMarkup(<HomeDashboard {...props} />)).not.toContain("Zmień nazwę sprawy");
   });
 
-  it("wymaga istniejącej sprawy albo tematu nowej przed przekazaniem szkicu", () => {
+  it("bez wybranej sprawy i nazwy wysyła wiadomość do nowej sprawy; sprawa tylko do odczytu nie przyjmuje szkicu", () => {
     const render = (caseId: string, topic: string) => renderToStaticMarkup(
       <HomeDashboard {...props} conversationDraft={{ task: "Zadanie testowe.", caseId, topic }} />
     );
-    expect(render("", "")).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>Rozpocznij rozmowę<\/button>/);
+    expect(render("", "")).not.toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>Rozpocznij rozmowę<\/button>/);
     expect(render("c2", "")).toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>Rozpocznij rozmowę<\/button>/);
     expect(render("c1", "")).not.toMatch(/<button[^>]*type="submit"[^>]*disabled[^>]*>Rozpocznij rozmowę<\/button>/);
   });

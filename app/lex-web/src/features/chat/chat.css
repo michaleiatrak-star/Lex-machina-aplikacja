@@ -1011,6 +1011,10 @@
   gap: var(--lx-space-2-5);
 }
 
+.chat-composer-actions + .chat-composer-actions {
+  margin-top: var(--lx-space-2-5);
+}
+
 .chat-composer-spacer {
   flex: 1 1 auto;
 }

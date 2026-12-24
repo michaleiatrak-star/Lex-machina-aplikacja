@@ -16,7 +16,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
   const writableMatters = cases.filter(canWriteCase);
   const targetCase = writableMatters.find((item) => item.caseId === draft.caseId);
   const targetCaseId = targetCase?.caseId ?? "";
-  const canStart = !navigationBusy && Boolean(draft.task.trim() && (targetCaseId || (!draft.caseId && draft.topic.trim())));
+  const canStart = !navigationBusy && Boolean(draft.task.trim() && (targetCaseId || !draft.caseId));
 
   return (
     <form className="lex-home-composer" data-help-target="home-task" onSubmit={(event) => {
@@ -35,7 +35,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
       />
       <div className="lex-home-composer-foot">
         <Disclosure className="lex-home-composer-context">
-          <DisclosureSummary data-help-text={t("Otwórz wybór sprawy. Możesz też wpisać temat nowej sprawy.")}>{targetCase?.displayName || draft.topic.trim() || t("Wybierz sprawę lub wpisz temat nowej")}</DisclosureSummary>
+          <DisclosureSummary data-help-text={t("Otwórz wybór sprawy. Możesz też wpisać temat nowej sprawy.")}>{targetCase?.displayName || draft.topic.trim() || t("Nowa sprawa (nazwa z pytania)")}</DisclosureSummary>
           <div className="lex-home-composer-row">
             <label>
               {t("Sprawa")}
@@ -54,7 +54,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
               <label>
                 {t("Temat nowej sprawy")}
                 <TextInput
-                  data-help-text={t("Nadaj sprawie krótką nazwę, po której później znajdziesz ją na liście.")}
+                  data-help-text={t("Możesz nadać sprawie nazwę. Bez niej nazwa powstanie z pytania.")}
                   value={draft.topic}
                   maxLength={180}
                   onChange={(event) => onDraftChange({ ...draft, caseId: "", topic: event.target.value })}
@@ -63,7 +63,7 @@ export function HomeComposer({ cases, draft, navigationBusy, onDraftChange, onSt
             ) : null}
           </div>
         </Disclosure>
-        <Button data-help-text={navigationBusy ? t("Trwa otwieranie rozmowy.") : !draft.task.trim() ? t("Najpierw wpisz pytanie w polu powyżej.") : !targetCaseId && !draft.topic.trim() ? t("Wybierz sprawę lub wpisz temat nowej, żeby otworzyć rozmowę.") : t("Otwórz rozmowę z tym szkicem. Wiadomość wyślesz w kolejnym kroku.")} type="submit" variant="primary" disabled={!canStart}>
+        <Button data-help-text={navigationBusy ? t("Trwa otwieranie rozmowy.") : !draft.task.trim() ? t("Najpierw wpisz pytanie w polu powyżej.") : targetCaseId ? t("Otwórz rozmowę z tym szkicem. Wiadomość wyślesz w kolejnym kroku.") : t("Utwórz sprawę i od razu wyślij wiadomość.")} type="submit" variant="primary" disabled={!canStart}>
           {t("Rozpocznij rozmowę")}
         </Button>
       </div>

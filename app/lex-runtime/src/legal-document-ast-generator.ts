@@ -1,3 +1,4 @@
+import type { ExecutionStepReporter } from "./execution-steps.js";
 import {
   SESSION_EXECUTION_INTERNAL,
   type SessionDocumentAttachment,
@@ -29,6 +30,8 @@ import type { CaseFileAccess } from "./case-file-tool-runtime.js";
 import type { ThreadEvidence } from "./thread-evidence.js";
 
 export type LegalDocumentAstGenerationRequest = {
+  // The stages of the work shown in the chat while the file is made.
+  onStep?: ExecutionStepReporter;
   query: string;
   provider: ProviderId;
   model: string;
@@ -755,6 +758,7 @@ export class LegalDocumentAstGenerator {
         // The instruction carries the whole conversation; a resumed account thread
         // (ChatGPT via Codex) made the model copy earlier router JSON instead of the AST.
         accountContinuity: "none",
+        ...(request.onStep ? { onStep: request.onStep } : {}),
         ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
         ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
         ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),
@@ -932,6 +936,7 @@ export class LegalDocumentAstGenerator {
           mode: request.mode,
           documentAstOutput: true,
           accountContinuity: "none",
+        ...(request.onStep ? { onStep: request.onStep } : {}),
           ...(request.privacySeed ? { privacySeed: request.privacySeed } : {}),
           ...(request.processRenderOnly ? { processRenderOnly: request.processRenderOnly } : {}),
           ...(request.contractRenderOnly ? { contractRenderOnly: true } : {}),

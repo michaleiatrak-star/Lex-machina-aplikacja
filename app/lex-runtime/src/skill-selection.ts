@@ -178,6 +178,21 @@ function safeDomainAllowList(value: unknown): string[] {
   ].slice(0, 32);
 }
 
+/** The same request with the executive skill set by the router's table (a header without one is left as it is). */
+export function withWorkflowSkill(rawQuery: string, skill: string): string {
+  const firstBreak = rawQuery.indexOf("\n");
+  const firstLine = firstBreak < 0 ? "" : rawQuery.slice(0, firstBreak).trim();
+  if (!firstLine.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX)) return rawQuery;
+  try {
+    const header = JSON.parse(firstLine.slice(SKILL_SELECTION_ENVELOPE_PREFIX.length)) as Record<string, unknown>;
+    if (Array.isArray(header.execution)) header.execution = [skill, ...header.execution.filter((name) => name !== skill)];
+    header.workflow = skill;
+    return `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify(header)}${rawQuery.slice(firstBreak)}`;
+  } catch {
+    return rawQuery;
+  }
+}
+
 export function parseSkillSelectionEnvelope(rawQuery: string): SkillSelectionEnvelope {
   const firstBreak = rawQuery.indexOf("\n");
   if (firstBreak < 0) {
