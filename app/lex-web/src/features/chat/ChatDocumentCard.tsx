@@ -24,6 +24,8 @@ import {
   type GeneratedDocumentRef
 } from "../../app/services/workspace-client.js";
 
+type CardAction = "download" | "preview" | "edited" | "word" | "deanonymize";
+
 // A document generated in a chat message, shown like a file in a chat app:
 // download, preview in place, open in Word (desktop) and machine deanonymization
 // of the alias symbols (the password confirms, values come from the case key).
@@ -42,10 +44,14 @@ export function ChatDocumentCard(props: {
   const { caseId, document } = props;
   const filename = props.filename ?? document.filename;
   const [renaming, setRenaming] = useState(false);
-  const [busy, setBusy] = useState(false);
+  // Each button waits only for its own work: opening in Word blocked the preview and the download too
+  // (user 2026-12-24).
+  const [running, setRunning] = useState<ReadonlySet<CardAction>>(new Set());
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<EditableBlock[] | null>(null);
+  // The file as read once: a generated file never changes, and reading it again took several seconds.
+  const loadedBlocks = useRef<EditableBlock[] | null>(null);
   const previewId = useId();
   const previewRef = useRef<HTMLElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
@@ -94,15 +100,16 @@ export function ChatDocumentCard(props: {
       : t("Zapisano jako projekt pisma (drobna poprawka; zamknięte kontrole zostają).");
   }
 
-  async function run(action: () => Promise<void>): Promise<void> {
-    setBusy(true);
+  async function run(name: CardAction, action: () => Promise<void>): Promise<void> {
+    if (running.has(name)) return;
+    setRunning((current) => new Set(current).add(name));
     setError("");
     try {
       await action();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
     } finally {
-      setBusy(false);
+      setRunning((current) => new Set([...current].filter((item) => item !== name)));
     }
   }
 
@@ -134,10 +141,10 @@ export function ChatDocumentCard(props: {
       <div className="chat-document-card-actions">
         {props.canDownload ? <Button
           type="button"
-          disabled={busy}
+          disabled={running.has("download")}
           data-help-target={props.guideDownload ? "pleading-file" : undefined}
           onClick={() =>
-            void run(async () => {
+            void run("download", async () => {
               const blob = await downloadGeneratedArtifact(caseId, document.artifactId);
               const saved = await downloadBlob(blob, filename);
               if (props.guideDownload) guideSignal("pleading-file-downloaded");
@@ -149,30 +156,33 @@ export function ChatDocumentCard(props: {
         </Button> : null}
         {props.canPreview ? <Button
           type="button"
-          disabled={busy}
+          disabled={running.has("preview")}
           ref={previewButtonRef}
           aria-controls={preview ? previewId : undefined}
           aria-expanded={Boolean(preview)}
           onClick={() =>
-            void run(async () => {
+            void run("preview", async () => {
               if (preview) {
                 setPreview(null);
                 return;
               }
-              const editable = await getEditableItem(caseId, document.artifactId);
-              if (editable.model.kind !== "document") throw new Error("PREVIEW_UNSUPPORTED");
-              setPreview(editable.model.blocks);
+              if (!loadedBlocks.current) {
+                const editable = await getEditableItem(caseId, document.artifactId);
+                if (editable.model.kind !== "document") throw new Error("PREVIEW_UNSUPPORTED");
+                loadedBlocks.current = editable.model.blocks;
+              }
+              setPreview(loadedBlocks.current);
             })
           }
         >
-          {preview ? t("Zwiń podgląd") : props.canWrite && props.canReidentify ? t("Podgląd i edycja") : t("Podgląd")}
+          {running.has("preview") ? t("Otwieram…") : preview ? t("Zwiń podgląd") : props.canWrite && props.canReidentify ? t("Podgląd i edycja") : t("Podgląd")}
         </Button> : null}
         {edited && props.canReidentify ? (
           <Button
             type="button"
-            disabled={busy}
+            disabled={running.has("edited")}
             onClick={() =>
-              void run(async () => {
+              void run("edited", async () => {
                 const saved = await downloadBlob(edited.blob, edited.filename);
                 setStatus(savedMessage(saved, t("Pobieranie rozpoczęte.")));
               })
@@ -184,23 +194,23 @@ export function ChatDocumentCard(props: {
         {props.canPreview && isDesktopShell() ? (
           <Button
             type="button"
-            disabled={busy}
-            onClick={() => void run(() => openWorkspaceItemInSystem(caseId, document.artifactId))}
+            disabled={running.has("word")}
+            onClick={() => void run("word", () => openWorkspaceItemInSystem(caseId, document.artifactId))}
           >
-            {t("Otwórz w Wordzie")}
+            {running.has("word") ? t("Otwieram…") : t("Otwórz w Wordzie")}
           </Button>
         ) : null}
         {props.canWrite ? (
-          <Button type="button" disabled={busy} onClick={() => setRenaming((value) => !value)}>
+          <Button type="button" onClick={() => setRenaming((value) => !value)}>
             {t("Zmień nazwę")}
           </Button>
         ) : null}
         {document.tokenized && props.canWrite && props.canReidentify ? (
           <Button
             type="button"
-            disabled={busy}
+            disabled={running.has("deanonymize")}
             onClick={() =>
-              void run(async () => {
+              void run("deanonymize", async () => {
                 if (deanonymize) {
                   setDeanonymize(null);
                   return;
