@@ -40,6 +40,10 @@ type StepSummary = NonNullable<NonNullable<PipelineNext["choices"]>[number]["ste
 // A reason taken from the model's report keeps its markup: "**[…] N/A: …**" and the checkpoint
 // box's "│" (X P 19/26 test, 2026-12-22). Shown to a lawyer as plain words.
 export function plainStepReason(reason: string | undefined): string {
+  // The runtime's own note for a step the number of case files decides on, not a sentence for a lawyer
+  // (Krzysztof's report, 2026-12-24: "DETERMINISTIC_NA: persisted case evidence inventory contains 0 files").
+  const files = /^DETERMINISTIC_NA:.*?contains (\d+)/u.exec(reason ?? "");
+  if (files) return files[1] === "0" ? t("w sprawie nie ma plików") : t("w sprawie jest za mało plików na ten krok ({count})", { count: files[1]! });
   return (reason ?? "")
     .replace(/[│┃|]+/gu, " ")
     .replace(/\*\*|__|`/gu, "")

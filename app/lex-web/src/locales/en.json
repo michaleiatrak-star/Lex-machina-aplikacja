@@ -1258,6 +1258,8 @@
  "Eksportuj": "Export",
  "Elementy interfejsu: {done} w całości, {part} częściowo, {none} wcale.": "Interface elements: {done} fully, {part} partly, {none} not at all.",
  "Etap": "Stage",
+ "w sprawie nie ma plików": "the case has no files",
+ "w sprawie jest za mało plików na ten krok ({count})": "the case has too few files for this step ({count})",
  "Ta odpowiedź: etap {current} z {total}": "This answer: stage {current} of {total}",
  "Całe pismo: do pliku .docx zostało {remaining} z {total} kroków.": "Whole pleading: {remaining} of {total} steps left to the .docx file.",
  "Całe pismo: ukończone kroki {closed} z {total}. Do pliku .docx zostało {remaining}.": "Whole pleading: {closed} of {total} steps done. {remaining} left to the .docx file.",

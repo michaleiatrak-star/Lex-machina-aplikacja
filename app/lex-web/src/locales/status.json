@@ -7065,13 +7065,13 @@
   },
   {
    "component": "PipelineChoices",
-   "translatable": 25,
+   "translatable": 27,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 17,
     "da": 17,
     "de": 17,
-    "en": 17,
+    "en": 19,
     "es": 17,
     "et": 17,
     "fi": 17,
