@@ -75,7 +75,7 @@ export function LiveTurnDetails({ store, developerMode }: { store: LiveTurnStore
       {steps ? (
         <ol className="chat-steps" aria-label={t("Etapy pracy")}>
           <li className="chat-steps-summary">
-            {t("Etap")} {steps.current} z {steps.total} {t("· zakończone:")}{" "}
+            {t("Ta odpowiedź: etap {current} z {total}", { current: steps.current, total: steps.total })} {t("· zakończone:")}{" "}
             {steps.phases.filter((phase) => phase.status === "done").length} {t("· pozostało:")}{" "}
             {steps.phases.filter((phase) => phase.status !== "done").length}
           </li>

@@ -24,7 +24,7 @@ describe("court pleading waiting for the user's decision (2026-11-25)", () => {
     const note = autoAdvanceNote(result, autoAdvanceDecision(result, 0, 1), true);
     expect(note).toContain("potrzebna Twoja decyzja — Wybór strategii");
     expect(note).toContain("„Zatwierdzam, przygotuj pismo”");
-    expect(note).toContain("Do pliku .docx zostało 15 z 16 kroków.");
+    expect(note).toContain("do pliku .docx zostało 15 z 16 kroków.");
     expect(note).not.toContain("CP-1b");
   });
 

@@ -28,7 +28,7 @@ export function PleadingDecisionBar({
           {t("Zatwierdzenie przyjmuje propozycję i założenia robocze z odpowiedzi powyżej. Dalsze kroki aplikacja wykona sama: najpierw szkic pisma w pliku .docx, potem kontrola końcowa i gotowe pismo. Na każdym kroku możesz przerwać przyciskiem „Zatrzymaj”.")}
         </InfoTip>
       </strong>
-      <small>{t("Ukończone kroki: {closed} z {total}. Do pliku .docx zostało {remaining}.", { closed: decision.closed, total: decision.total, remaining: decision.remaining })}</small>
+      <small>{t("Całe pismo: ukończone kroki {closed} z {total}. Do pliku .docx zostało {remaining}.", { closed: decision.closed, total: decision.total, remaining: decision.remaining })}</small>
       <div className="chat-contract-mode-options">
         <Button type="button" variant="primary" onClick={onApprove}>
           {t("Zatwierdzam, przygotuj pismo")}

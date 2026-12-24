@@ -23,6 +23,14 @@ export const UPDATE_RUNNER_LOG = "%LOCALAPPDATA%\\LexMachina\\update-runner.log"
 // GitHub API without a token: 60 requests an hour per address; one check an hour.
 export const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
 
+// A window over the screen only right after the start; found later it would interrupt someone writing
+// (Krzysztof's report, 2026-12-24), so it is a notice in the corner with the same buttons one click away.
+const STARTUP_MS = 60 * 1000;
+
+export function updateInterruptsWork(startedAt: number, now: number = Date.now()): boolean {
+  return now - startedAt > STARTUP_MS;
+}
+
 function semver(value: string): [number, number, number] | null {
   const match = /^(\d+)\.(\d+)\.(\d+)$/u.exec(value.trim());
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;

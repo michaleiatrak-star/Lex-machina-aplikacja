@@ -44,6 +44,12 @@ describe("aktualizacja od razu po wydaniu", () => {
     expect(updateOfferAfterCheck(null, available("0.1.56"), null, "0.1.55")?.version).toBe("0.1.56");
   });
 
+  it("okno tylko tuż po starcie; w trakcie pracy powiadomienie w rogu", async () => {
+    const { updateInterruptsWork } = await import("./update-prompt.js");
+    expect(updateInterruptsWork(0, 5_000)).toBe(false);
+    expect(updateInterruptsWork(0, 60 * 60 * 1000)).toBe(true);
+  });
+
   it("„Później” i „Pomiń tę wersję” są uszanowane; ta sama lub starsza wersja nie jest proponowana", async () => {
     const { updateOfferAfterCheck, skipUpdateVersion } = await import("./update-prompt.js");
     expect(updateOfferAfterCheck(memory(), available("0.1.56"), "0.1.56", "0.1.55")).toBeNull();

@@ -2766,6 +2766,27 @@ mark.restored {
   padding-top: var(--lx-space-2);
 }
 
+.chat-document-preview.is-wide {
+  position: fixed;
+  inset: var(--lex-top-inset, 0px) 0 0;
+  z-index: 1050;
+  max-height: none;
+  padding: var(--lx-space-3) max(var(--lx-space-4), calc((100vw - 1100px) / 2));
+  border-top: 0;
+  background: var(--lm-s1);
+}
+
+.chat-document-preview.is-wide .editor-workbench-preview-nav {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--lm-s1);
+}
+
+.chat-document-preview.is-wide :is(.office-document, .text-editor-body) {
+  max-height: none;
+}
+
 .source-preview-frame {
   display: block;
   width: 100%;

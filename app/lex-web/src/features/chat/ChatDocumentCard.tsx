@@ -52,6 +52,8 @@ export function ChatDocumentCard(props: {
   const [preview, setPreview] = useState<EditableBlock[] | null>(null);
   // The file as read once: a generated file never changes, and reading it again took several seconds.
   const loadedBlocks = useRef<EditableBlock[] | null>(null);
+  // A pleading read in the chat column took a third of the screen (Krzysztof's report, 2026-12-24).
+  const [wide, setWide] = useState(false);
   const previewId = useId();
   const previewRef = useRef<HTMLElement>(null);
   const previewButtonRef = useRef<HTMLButtonElement>(null);
@@ -252,9 +254,15 @@ export function ChatDocumentCard(props: {
         />
       ) : null}
       {preview && props.canPreview ? (
-        <section id={previewId} ref={previewRef} tabIndex={-1} className="chat-document-preview editor-workbench-preview" aria-label={filename}>
+        <section id={previewId} ref={previewRef} tabIndex={-1} className={wide ? "chat-document-preview editor-workbench-preview is-wide" : "chat-document-preview editor-workbench-preview"} aria-label={filename} onKeyDown={(event) => {
+          if (wide && event.key === "Escape" && !event.defaultPrevented) setWide(false);
+        }}>
           <div className="editor-workbench-preview-nav">
+            <Button variant="secondary" type="button" aria-pressed={wide} onClick={() => setWide((value) => !value)}>
+              {wide ? t("Zmniejsz podgląd") : t("Czytaj na całym ekranie")}
+            </Button>
             <Button variant="link" type="button" onClick={() => {
+              setWide(false);
               setPreview(null);
               previewButtonRef.current?.focus();
             }}>

@@ -8,11 +8,13 @@ import type {
 } from "./providers/types.js";
 import {
   coreLawEliCaution,
+  fromMszBase,
   normalizeForSearch,
   type ActHistory,
   type CoreActRef,
   type CoreLawIndex
 } from "./core-law-index.js";
+import { MSZ_NOTICE } from "./eli/msz-treaties.js";
 import {
   CoreLawActLookupError,
   lookupCoreLawAct,
@@ -564,7 +566,7 @@ export class CoreLawToolRuntime {
                   : `Brak potwierdzenia w urzędowym HTML starszego t.j. ${record.htmlCheck.eli} (artykuł zmieniony później albo różnica odczytu PDF).`
               }
             : {}),
-          ...(record.textSource === "pdf" || record.textSource === "ocr"
+          ...(fromMszBase(record) ? { notice: MSZ_NOTICE, scan: record.sourceUrl } : record.textSource === "pdf" || record.textSource === "ocr"
             ? { notice: "Nieurzędowy odczyt urzędowego PDF tekstu jednolitego (ELI nie publikuje HTML); przy cytowaniu wskazuj Dz.U. i link do PDF." }
             : {})
         },
