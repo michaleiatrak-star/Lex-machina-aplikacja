@@ -47,6 +47,8 @@ export type NationalSource = {
   functionWords?: Record<string, string[]>;
   /** Beginnings of words typical of a language, a weaker sign of it. */
   wordForms?: Record<string, RegExp>;
+  /** A language no model here knows: its dictionary is made from the acts printed in it and in English (glossary.ts). */
+  glossary?: { language: string; questionWords: Readonly<Record<string, string>> };
   /** What the model has to know about this country's texts. */
   note: string;
   /** Every document of the portal; a section it could not read is left out, and the list held here stays. */
@@ -120,10 +122,36 @@ export class NationalLawStore {
       CREATE VIRTUAL TABLE IF NOT EXISTS unit_fts USING fts5(heading, body, content='unit', content_rowid='id', tokenize='porter unicode61 remove_diacritics 2');
       CREATE TRIGGER IF NOT EXISTS unit_in AFTER INSERT ON unit BEGIN INSERT INTO unit_fts(rowid, heading, body) VALUES (new.id, new.heading, new.body); END;
       CREATE TRIGGER IF NOT EXISTS unit_out AFTER DELETE ON unit BEGIN INSERT INTO unit_fts(unit_fts, rowid, heading, body) VALUES ('delete', old.id, old.heading, old.body); END;
+      CREATE TABLE IF NOT EXISTS glossary(word TEXT PRIMARY KEY, meaning TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS unit_vector(unit INTEGER PRIMARY KEY, vec BLOB NOT NULL);
       CREATE TRIGGER IF NOT EXISTS unit_vector_out AFTER DELETE ON unit BEGIN DELETE FROM unit_vector WHERE unit=old.id; END;
     `);
     this.readAgain();
+  }
+
+  // ---- the dictionary of the country's own language (glossary.ts) ----
+
+  private readonly inBoth = "unit AS own JOIN doc ON doc.id=own.doc AND doc.section='act' JOIN unit AS other ON other.doc=own.doc AND other.unit=own.unit AND other.lang=? WHERE own.lang=? AND length(own.body) > 40";
+  glossaryState(language: string): { pairs: number; built: number } {
+    return {
+      pairs: this.one<{ count: number }>(`SELECT count(*) AS count FROM ${this.inBoth}`, this.source.language, language)!.count,
+      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key='glossary'")?.value ?? 0)
+    };
+  }
+  glossaryPairs(language: string, after: number, limit: number): Array<{ id: number; own: string; english: string }> {
+    return this.all(`SELECT own.id, substr(own.body, 1, 3000) AS own, substr(other.body, 1, 3000) AS english FROM ${this.inBoth} AND own.id > ? ORDER BY own.id LIMIT ${Math.trunc(limit)}`, this.source.language, language, after);
+  }
+  putGlossary(meanings: ReadonlyMap<string, string[]>, pairs: number): void {
+    this.transaction(() => {
+      this.db.exec("DELETE FROM glossary");
+      const put = this.db.prepare("INSERT INTO glossary VALUES (?,?)");
+      for (const [word, meaning] of meanings) put.run(word, meaning.join("|"));
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('glossary', ?)").run(String(pairs));
+    });
+  }
+  glossary(words: readonly string[]): Map<string, string[]> {
+    if (!words.length) return new Map();
+    return new Map(this.all<{ word: string; meaning: string }>(`SELECT word, meaning FROM glossary WHERE word IN (${words.map(() => "?").join(",")})`, ...words).map((row) => [row.word, row.meaning.split("|")]));
   }
 
   // ---- articles by meaning (meaning.ts) ----

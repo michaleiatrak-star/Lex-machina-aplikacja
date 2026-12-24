@@ -362,7 +362,8 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
-import { statuteRouting, statuteWords } from "./national-rag/own-language.js";
+import { glossaryQuery, questionGlossary } from "./national-rag/glossary.js";
+import { questionLanguage, statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
 import { namedActs, countryAbbreviations } from "./national-rag/references.js";
@@ -5014,9 +5015,17 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...pathSections.filter((section) => stablePath(section) && !sharedPath(section))
     ].join("\n\n");
     const localModel = request.model.startsWith("local/");
-    const searchWords = countryTools && legalTurn && !request.conversationalOnly
-      ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), countryLaw!.source)
+    const asked = protectedAuxiliaryText ?? latestUserTurn(protectedQuery);
+    const glossary = countryTools && legalTurn && !request.conversationalOnly ? questionGlossary(countryLaw!, asked, questionLanguage(asked, countryLaw!.source)) : [];
+    const translatedWords = countryTools && legalTurn && !request.conversationalOnly
+      ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, asked, countryLaw!.source, undefined, glossary)
       : null;
+    const searchWords = translatedWords ?? glossaryQuery(glossary);
+    // A small local model reads no Kinyarwanda: it answered about something else. It gets its question in English only.
+    const modelQuery = localModel && glossary.length && translatedWords && asked && protectedQuery.endsWith(asked)
+      ? protectedQuery.slice(0, protectedQuery.length - asked.length) + translatedWords.question
+      : protectedQuery;
+    if (modelQuery !== protectedQuery) audit.record("gate", "QUESTION_TRANSLATED", "OK", { words: glossary.length });
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
       ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
       : null;
@@ -5160,7 +5169,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         else if (event.type === "resource_read") step("SKILLS", event.target);
         else if (event.type === "provider_start") step("MODEL", `model ${event.detail ?? event.target}`);
       },
-      query: protectedQuery,
+      query: modelQuery,
       ...(draftCallbacks
         ? {
             draftCallbacks
@@ -6050,7 +6059,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               ...(accountCache.corpus ?? {}),
               messages: [
                 ...accountCache.leading,
-                { role: "user" as const, content: protectedQuery },
+                { role: "user" as const, content: modelQuery },
                 { role: "assistant" as const, content: answer },
                 { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
               ]
@@ -6065,7 +6074,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 ...pathSections
               ].join("\n\n"),
             messages: [
-              { role: "user" as const, content: protectedQuery },
+              { role: "user" as const, content: modelQuery },
               { role: "assistant" as const, content: answer },
               { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
             ]
@@ -6491,7 +6500,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
     const statuteCheckOn = checksOn && !request.documentAstOutput && !astLines && Boolean(verificationTools);
     if (caseCheckOn || quoteCheckOn || statuteCheckOn || identityOn) {
-      const topic = judgedQuestion(protectedQuery);
+      const topic = judgedQuestion(modelQuery);
       const judgeCase = async (answer: string) => {
         const documents = citedDocuments(answer, caseSourceTexts);
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).

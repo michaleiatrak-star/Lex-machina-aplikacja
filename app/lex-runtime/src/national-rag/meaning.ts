@@ -1,6 +1,7 @@
 import { backgroundThreads, measureLoad } from "../background-load.js";
 import { MATRIX_IDLE_MS, type Embedder } from "../case-law-semantic.js";
 import { E5_ROUTING, embedderFor, ensureModel } from "../routing-model.js";
+import { refreshGlossary } from "./glossary.js";
 import type { NationalLawStore } from "./store.js";
 
 /**
@@ -60,6 +61,7 @@ export class NationalMeaning {
     const step = async (): Promise<void> => {
       let wait = 60_000;
       try {
+        await refreshGlossary(this.store);
         if (!(await this.model())) wait = 3_600_000;
         else if (this.waited < 60 && backgroundThreads(await measureLoad()) === 0) {
           this.waited += 1;
