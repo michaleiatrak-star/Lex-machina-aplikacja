@@ -362,7 +362,7 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
-import { statuteRouting } from "./national-rag/own-language.js";
+import { statuteRouting, statuteWords } from "./national-rag/own-language.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
 import { polishTopics } from "./national-rag/polish-topics.js";
 import { namedActs, countryAbbreviations } from "./national-rag/references.js";
@@ -5013,8 +5013,11 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...pathSections.filter((section) => stablePath(section) && !sharedPath(section))
     ].join("\n\n");
     const localModel = request.model.startsWith("local/");
+    const searchWords = countryTools && legalTurn && !request.conversationalOnly
+      ? await statuteWords(this.providers, { provider: request.provider, model: request.model }, protectedAuxiliaryText ?? latestUserTurn(protectedQuery), countryLaw!.source)
+      : null;
     const countryProvisions = countryTools && legalTurn && !request.conversationalOnly
-      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000 } : { articles: 6, chars: 14_000, article: 5_000 })
+      ? await countryTools.provisionsPrompt(pathFacts.query, localModel ? { articles: 4, chars: 6_000, article: 2_000, small: true } : { articles: 6, chars: 14_000, article: 5_000 }, searchWords)
       : null;
     // A small local model gets the provisions only: it reads no judgment by itself and would cite one unread.
     const countryJudgments = countryTools && legalTurn && !request.conversationalOnly && !localModel
@@ -7798,11 +7801,13 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(degradedReasons.length && legalAnswer(processedDocumentCitations.text) ? ["nie wszystkie kroki kontroli zostały wykonane — sprawdź kluczowe przepisy przed użyciem odpowiedzi"] : []),
       ...(structuredOutput ? [] : softGateWarnings)
     ];
+    const ownWording = freeText && !astLines ? countryTools?.ownWording(processedDocumentCitations.text) : null;
+    const bodyText = ownWording ? `${disclaimed.text}\n\n${ownWording}` : disclaimed.text;
     const presentedText = astLines
       ? astLines.restore(disclaimed.text)
       : userWarnings.length && freeText
-        ? `⚠️ Uwaga: ${userWarnings.join("; ")}.\n\n${disclaimed.text}`
-        : disclaimed.text;
+        ? `⚠️ Uwaga: ${userWarnings.join("; ")}.\n\n${bodyText}`
+        : bodyText;
     if (softGateWarnings.length && (!structuredOutput || structuredDraftWarnings.length)) {
       audit.record("gate", "SOFT_GATE_WARNINGS", "DEGRADED", { warnings: softGateWarnings });
     }

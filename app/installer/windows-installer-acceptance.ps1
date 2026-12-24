@@ -369,3 +369,75 @@ try {
     }
   }
 }
+
+# The update of an installed application, by the runner and with the arguments the application uses:
+# until 2026-12-24 only a fresh installation was tested, and 0.2.110 -> 0.2.114 was rolled back on a
+# user's computer (UPDATE_INSTALLER_FAILED:2). The installed copy is marked as an older version and
+# updated with this installer. The offline installer and a signed release are not updated this way.
+if ($ExpectedNetworkRequiredAtInstall -and -not $RequireAuthenticode) {
+  function Stop-InstalledProcesses {
+    Get-Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.Path -and $_.Path.StartsWith($InstallRoot, [StringComparison]::OrdinalIgnoreCase) } |
+      Stop-Process -Force -ErrorAction SilentlyContinue
+  }
+
+  Write-Host "G33D: update of the installed application"
+  $manifestPath = Join-Path $runtimeRoot "release-source.json"
+  $installedManifest = Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json
+  $version = [string]$installedManifest.applicationVersion
+  $installedManifest.applicationVersion = "0.0.1"
+  [IO.File]::WriteAllText($manifestPath, ($installedManifest | ConvertTo-Json -Depth 32), [Text.UTF8Encoding]::new($false))
+
+  $staging = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) "LexMachinaUpdate"
+  New-Item -ItemType Directory -Force -Path $staging | Out-Null
+  $stagedInstaller = Join-Path $staging "update_acceptance.exe"
+  $receipt = Join-Path $staging "update_acceptance.json"
+  Copy-Item -LiteralPath $installer -Destination $stagedInstaller -Force
+  $receiptJson = [ordered]@{
+    schemaVersion = 1
+    kind = "LEX_MACHINA_APPLICATION_UPDATE"
+    version = $version
+    installerToken = "update_acceptance.exe"
+    originalFilename = $installerInfo.Name
+    sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $stagedInstaller).Hash.ToLowerInvariant()
+    bytes = $installerInfo.Length
+    stagedAt = (Get-Date).ToUniversalTime().ToString("o")
+    publisher = [ordered]@{ verification = "UNSIGNED_ALLOWED"; subject = $null; thumbprint = $null; productVersion = $version }
+  } | ConvertTo-Json -Depth 5
+  [IO.File]::WriteAllText($receipt, $receiptJson, [Text.UTF8Encoding]::new($false))
+
+  $updateLogs = Join-Path $env:LOCALAPPDATA "LexMachina"
+  $journalPath = Join-Path $updateLogs "update-transaction.json"
+  Remove-Item -LiteralPath $journalPath -Force -ErrorAction SilentlyContinue
+  $runner = Join-Path $runtimeRoot "bootstrap\app-update-transaction.ps1"
+  $runnerArguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -ReceiptPath "{1}" -RuntimeRoot "{2}" -InstallRoot "{3}" -AppExecutable "{4}" -ParentPid 0' -f `
+    $runner, $receipt, $runtimeRoot, $InstallRoot, $appPath
+  $started = Get-Date
+  $update = Start-Process -FilePath (Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe") -ArgumentList $runnerArguments -PassThru
+  $null = $update.Handle # keeps ExitCode readable
+  try {
+    # WaitForExit, not -Wait: the runner leaves the updated application running.
+    $finished = $update.WaitForExit(1800000)
+    $journal = if (Test-Path -LiteralPath $journalPath -PathType Leaf) {
+      Get-Content -Raw -Encoding UTF8 -LiteralPath $journalPath | ConvertFrom-Json
+    } else { $null }
+    $state = if ($journal) { [string]$journal.state } else { "NO_JOURNAL" }
+    $updatedVersion = [string](Get-Content -Raw -Encoding UTF8 -LiteralPath $manifestPath | ConvertFrom-Json).applicationVersion
+    if (-not $finished -or $update.ExitCode -ne 0 -or $state -ne "COMMITTED" -or $updatedVersion -ne $version) {
+      foreach ($name in @("update-transaction.json", "update-runner.log", "update-bootstrap-install.log", "update-bootstrap-install-error.log", "install-stage.log", "install-last-failure.log")) {
+        $log = Join-Path $updateLogs $name
+        if (Test-Path -LiteralPath $log -PathType Leaf) {
+          Write-Host "Update diagnostic: $name"
+          Get-Content -LiteralPath $log -Tail 80 | Out-Host
+        }
+      }
+      if (-not $finished) { Stop-Process -Id $update.Id -Force -ErrorAction SilentlyContinue }
+      $exit = if ($finished) { $update.ExitCode } else { "timeout" }
+      throw "INSTALLER_ACCEPTANCE_UPDATE_FAILED:exit=$exit state=$state version=$updatedVersion expected=$version"
+    }
+    Write-Host "G33D_INSTALLED_UPDATE_PASS:0.0.1->$version in $([int]((Get-Date) - $started).TotalSeconds)s"
+  } finally {
+    Stop-InstalledProcesses
+    Remove-Item -LiteralPath $receipt, $stagedInstaller -Force -ErrorAction SilentlyContinue
+  }
+}

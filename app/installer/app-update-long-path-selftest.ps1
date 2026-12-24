@@ -31,6 +31,16 @@ try {
   Remove-TreeLong (Join-Path $root "update-backups")
   if ([IO.Directory]::Exists((Long (Join-Path $root "update-backups")))) { throw "LONG_PATH_SELFTEST_NOT_REMOVED" }
 
+  # The installer's log of this attempt outlives the rollback, an older one is left out.
+  $logs = Join-Path $root "logs"
+  [IO.Directory]::CreateDirectory($logs) | Out-Null
+  [IO.File]::WriteAllText((Join-Path $source "bootstrap-install.log"), "step 1`r`nBOOTSTRAP_DOWNLOAD_FAILED:node timeout`r`nend")
+  $cause = Save-InstallLogs $source $logs ((Get-Date).ToUniversalTime().AddMinutes(-1))
+  if ($cause -ne "BOOTSTRAP_DOWNLOAD_FAILED:node timeout") { throw "INSTALL_LOG_SELFTEST_CAUSE:$cause" }
+  if (-not [IO.File]::Exists((Join-Path $logs "update-bootstrap-install.log"))) { throw "INSTALL_LOG_SELFTEST_NOT_KEPT" }
+  $stale = Save-InstallLogs $source $logs ((Get-Date).ToUniversalTime().AddMinutes(5))
+  if ($stale) { throw "INSTALL_LOG_SELFTEST_STALE:$stale" }
+
   # The update backup: large files of runtime\python are hard links, small ones and the Visual C++
   # DLLs rewritten in place are copies, deep paths included.
   $bigBytes = New-Object byte[] 1500000

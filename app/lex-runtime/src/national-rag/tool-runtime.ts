@@ -1,6 +1,6 @@
 import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
 import type { VerificationLedger } from "../verification-ledger.js";
-import { questionLanguage } from "./own-language.js";
+import { questionLanguage, type StatuteWords } from "./own-language.js";
 import type { PolishTopics } from "./polish-topics.js";
 import { actNumbers, countryCaseNumbers, namedActs } from "./references.js";
 import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
@@ -23,6 +23,17 @@ const tool = (name: string, description: string, required: string[], properties:
 
 const VERBS: Record<NationalChange["kind"], string> = { AMENDS: "zmienia", REPEALS: "uchyla", REPEALS_PART: "uchyla w części" };
 const CITED_WEIGHT = 1.3;
+const OWN_WORDING = 1_500;
+type Wanted = { ref: string; unit: string; about: string };
+/** Lists as one, by rank and the list's weight: an article several name goes first. */
+function fused(lists: Array<[weight: number, list: Wanted[]]>): Wanted[] {
+  const found = new Map<string, Wanted & { score: number }>();
+  for (const [weight, list] of lists) list.forEach((item, rank) => {
+    const key = `${item.ref}|${item.unit}`, known = found.get(key);
+    found.set(key, { ...item, about: known?.about || item.about, score: (known?.score ?? 0) + weight / (rank + 5) });
+  });
+  return [...found.values()].sort((a, b) => b.score - a.score);
+}
 const said = (value: unknown): string => (typeof value === "string" ? value.trim() : typeof value === "number" ? String(value) : "");
 
 /** Article numbers as the model may write them: "Article 25", "art. 25", "25, 27-29", "s. 3". */
@@ -49,6 +60,7 @@ export function provisionsOn(units: NationalUnit[], article: string): NationalUn
 export class NationalRagToolRuntime {
   private readonly read: Array<{ claim: string; evidence: string }> = [];
   private readonly events: Array<{ tool: string; target: string; ok: boolean }> = [];
+  private appendix: { language: string; provisions: Wanted[] } | null = null;
 
   constructor(
     private readonly store: NationalLawStore,
@@ -135,16 +147,24 @@ export class NationalRagToolRuntime {
    * come from the ELI copy. A small local model does not call the tools: without the text Mistral made two acts up
    * (live test 2026-12-24, "Ilu dyrektorów musi mieć spółka?").
    */
-  async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number }): Promise<string | null> {
+  async provisionsPrompt(question: string, limits: { articles: number; chars: number; article: number; small?: boolean }, words: StatuteWords | null = null): Promise<string | null> {
     if (!this.topics) return null;
     const { name, portal } = this.store.source;
     // Polish: the articles the modules name. A language of the acts: the articles nearest in it by words.
     const language = questionLanguage(question, this.store.source);
-    const wanted = language
-      ? this.nearest(question, language)
-        .filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
-        .slice(0, limits.articles).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }))
-      : this.topics(question).slice(0, limits.articles);
+    const nearest = (text: string, lang: string): Wanted[] => this.nearest(text, lang).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }));
+    const english = this.store.source.language;
+    const wanted = (words
+      ? fused([
+          // Kinyarwanda and French find their own articles; the modules' choice for a question in Polish is the weaker half.
+          language ? [language === english ? 1 : 2, nearest(question, language)] : [0.5, this.topics(question)],
+          [1, nearest(words.question, english)],
+          ...(words.terms ? [[1, nearest(words.terms, english)], [1, nearest(`${words.terms} ${words.question}`, english)]] as Array<[number, Wanted[]]> : [])
+        ])
+      : language
+        ? nearest(question, language).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
+        : this.topics(question)).slice(0, limits.articles);
+    this.appendix = limits.small && language === "rw" ? { language, provisions: wanted } : null;
     const blocks: string[] = [];
     let room = limits.chars, open = true;
     const work = (async () => {
@@ -172,8 +192,26 @@ export class NationalRagToolRuntime {
       blocks.length
         ? `Odpowiedź opieraj na tych tekstach. Przy przepisie podaj artykuł, pełną nazwę aktu z numerem i adres. Nie podawaj innego aktu, numeru ani liczby z pamięci. Gdy teksty nie wystarczą: ${SEARCH}, ${READ}; gdy i to nie wystarczy, napisz, czego nie ustalono.`
         : `Aplikacja nie dobrała przepisu. Znajdź go ${SEARCH} i odczytaj ${READ}; bez odczytu nie podawaj aktu, numeru ani treści przepisu, napisz, że go nie ustalono.`,
+      ...(this.appendix && blocks.length ? [`The question is in Kinyarwanda${words ? ` and means: "${words.question}"` : ""}. Answer in English, in short sentences; the application adds the official Kinyarwanda wording of the article you cite.`] : []),
       ...blocks
     ].join("\n\n");
+  }
+
+  /**
+   * A small local model writes no Kinyarwanda (2026-12-24: 4 of 6 answers were made-up words, 3 of them with the right
+   * article in hand). It answers in English and the official wording of the articles it names is added here, unchanged.
+   */
+  ownWording(answer: string): string | null {
+    if (!this.appendix) return null;
+    const { language, provisions } = this.appendix;
+    const numbers = new Set(actNumbers(answer));
+    const quotes = provisions.flatMap(({ ref, unit }) => {
+      const doc = this.store.byRef(ref), article = unitNumber(unit);
+      if (!doc || !actNumbers(`${doc.name} ${doc.number}`).some((number) => numbers.has(number)) || !new RegExp(`(?:articles?|art\\.?|ingingo ya)\\s*${article.replace(/[^\p{L}\d ]/gu, "")}(?!\\d)`, "iu").test(answer)) return [];
+      const text = this.store.units(doc.id, language).find((item) => unitNumber(item.unit) === article)?.text.replace(/\s+/gu, " ").trim();
+      return text ? [`> ${text.length > OWN_WORDING ? `${text.slice(0, OWN_WORDING)} […]` : text}\n> ${doc.url}`] : [];
+    });
+    return quotes.length ? `**Ikinyarwanda (Igazeti ya Leta):**\n\n${quotes.slice(0, 2).join("\n\n")}` : null;
   }
 
   /**

@@ -50,6 +50,11 @@ const checks = {
     acceptance.includes("lex-runtime-sidecar.exe") &&
     acceptance.includes("--self-test") &&
     acceptance.includes("runtimeNetworkRequiredAfterBootstrap"),
+  // An installed application is updated by its own runner, not only installed afresh.
+  installedApplicationUpdated:
+    acceptance.includes("app-update-transaction.ps1") &&
+    acceptance.includes("INSTALLER_ACCEPTANCE_UPDATE_FAILED") &&
+    acceptance.includes('$state -ne "COMMITTED"'),
   monolithicBundleRejected:
     acceptance.includes("MONOLITHIC_BUNDLE_TOO_LARGE"),
   systemNodePythonExcluded:
@@ -63,6 +68,10 @@ const checks = {
     selftest.includes("SELFTEST_OCR_INFERENCE_FAILED") &&
     selftest.includes("SELFTEST_NER_INFERENCE_FAILED") &&
     selftest.includes("SELFTEST_DOCX_RENDER_FAILED"),
+  // The self-test runs on the user's computer at every update: never on their databases.
+  selftestKeepsOffUserData:
+    selftest.includes('LOCALAPPDATA = Join-Path $temp "local"') &&
+    selftest.includes('LEX_DATA_DIR = Join-Path $temp "data"'),
   missingOnlyAndHashChecked:
     bootstrap.includes("Test-CommandVersion") &&
     bootstrap.includes("verify-python-package-set.py") &&

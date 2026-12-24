@@ -266,3 +266,26 @@ function Remove-TreeLong([string]$Path) {
   }
   Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction SilentlyContinue
 }
+
+# The installer's own log lies in the application folder, which the rollback deletes: before, only
+# "UPDATE_INSTALLER_FAILED:2" was left of the reason (user report 2026-12-24, 0.2.110 -> 0.2.114).
+# Copies the logs of this attempt next to the journal and returns the last lines that name the cause.
+function Save-InstallLogs([string]$ApplicationRoot, [string]$Destination, [datetime]$Since) {
+  $cause = @()
+  foreach ($relative in @("bootstrap-install.log", "runtime\bootstrap-install-error.log")) {
+    try {
+      $source = Join-Path $ApplicationRoot $relative
+      if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { continue }
+      if ((Get-Item -LiteralPath $source).LastWriteTimeUtc -lt $Since) { continue }
+      Copy-Item -LiteralPath $source -Destination (Join-Path $Destination ("update-" + (Split-Path -Leaf $source))) -Force
+      if ($cause.Count) { continue }
+      $cause = @(
+        Get-Content -LiteralPath $source -Encoding UTF8 |
+          Where-Object { $_ -match '(?i)(BOOTSTRAP_|_FAILED|_MISSING|VC_APPLOCAL|Exception|\bError\b)' } |
+          Select-Object -Last 2 |
+          ForEach-Object { $line = "$_".Trim(); if ($line.Length -gt 160) { $line.Substring(0, 160) } else { $line } }
+      )
+    } catch { }
+  }
+  return ($cause -join " | ")
+}

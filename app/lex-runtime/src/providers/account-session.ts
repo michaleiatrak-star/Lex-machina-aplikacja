@@ -1788,7 +1788,9 @@ export function classifyAccountCliFailureDetail(
     return "ACCOUNT_SESSION_MODEL_UNSUPPORTED";
   }
   if (
-    /401|unauthorized|not logged in|login required|authentication.*failed|credentials.*missing|oauth.{0,80}expired|token.{0,80}expired|invalid bearer token|could not be refreshed/.test(
+    // "Failed to authenticate: this login reached its time limit and cannot be renewed" (Claude account,
+    // a live case 2026-12-24): read as an unknown client failure, it never led to a new login.
+    /\b401\b|unauthorized|not logged in|login required|authentication.*failed|failed to authenticate|cannot be renewed|login.{0,40}expired|credentials.*missing|oauth.{0,80}expired|token.{0,80}expired|invalid bearer token|could not be refreshed/.test(
       lower
     )
   ) {
@@ -4223,9 +4225,28 @@ function buildAccountPrompt(
   ].join("\n");
 }
 
+/** The provider refused the login itself: signing in again helps, another attempt without it does not. */
+export function accountLoginRefused(error: unknown): boolean {
+  return /^ACCOUNT_SESSION_(?:AUTH_EXPIRED|NOT_AUTHENTICATED)\b/.test(error instanceof Error ? error.message : String(error));
+}
+
 export class AccountSessionManager {
   private anthropicInteractiveLoginConfirmed =
     false;
+
+  // Accounts whose last run was refused for the login. The clients' own status still says "signed in"
+  // with an expired session, so the application neither asked for a new login nor started one.
+  private readonly refusedLogins = new Set<ProviderId>();
+
+  /** A run's outcome: undefined is a success. Other failures say nothing about the login. */
+  noteRunOutcome(provider: ProviderId, error?: unknown): void {
+    if (error === undefined) {
+      this.refusedLogins.delete(provider);
+    } else if (accountLoginRefused(error)) {
+      this.refusedLogins.add(provider);
+      if (provider === "anthropic") this.anthropicInteractiveLoginConfirmed = false;
+    }
+  }
 
   setAnthropicOAuthToken(
     token: string
@@ -4246,6 +4267,7 @@ export class AccountSessionManager {
     replaceAnthropicOAuthToken(
       normalized
     );
+    this.refusedLogins.delete("anthropic");
   }
 
   clearAnthropicOAuthToken(): void {
@@ -4269,6 +4291,7 @@ export class AccountSessionManager {
     const status = await this.clientStatus(provider);
     return {
       ...status,
+      authenticated: status.authenticated && !this.refusedLogins.has(provider),
       managedClientInstalled:
         existsSync(optionalAccountClientDir(provider)) ||
         (provider === "google" && existsSync(agyDir(optionalAccountClientsRoot())))
@@ -4667,6 +4690,7 @@ export class AccountSessionManager {
     if (result.code !== 0) {
       throw normalizeCliFailure(provider, result);
     }
+    this.refusedLogins.delete(provider);
     if (
       provider ===
         "anthropic"
@@ -5689,7 +5713,14 @@ export async function streamAccountSession(
   params: ProviderStreamParams
 ): Promise<ProviderStreamResult> {
   const meter: CliUsage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, seen: false };
-  const result = await cliUsageScope.run(meter, () => streamAccountSessionText(manager, provider, params));
+  let result: ProviderStreamResult;
+  try {
+    result = await cliUsageScope.run(meter, () => streamAccountSessionText(manager, provider, params));
+  } catch (error) {
+    manager.noteRunOutcome(provider, error);
+    throw error;
+  }
+  manager.noteRunOutcome(provider);
   if (!meter.seen || result.usage) return result;
   return {
     ...result,

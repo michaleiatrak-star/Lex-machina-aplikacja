@@ -169,27 +169,42 @@ fn authorized_workspace_open_path(token: &str) -> Result<PathBuf, String> {
 
 fn launch_default_handler(target: &Path) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    let status = Command::new("rundll32.exe")
+    let child = Command::new("rundll32.exe")
         .arg("url.dll,FileProtocolHandler")
         .arg(target)
-        .status();
+        .spawn();
 
     #[cfg(target_os = "macos")]
-    let status = Command::new("open")
+    let child = Command::new("open")
         .arg(target)
-        .status();
+        .spawn();
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    let status = Command::new("xdg-open")
+    let child = Command::new("xdg-open")
         .arg(target)
-        .status();
+        .spawn();
 
-    let status = status
-        .map_err(|_| "DEFAULT_HANDLER_LAUNCH_FAILED".to_string())?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err("DEFAULT_HANDLER_LAUNCH_FAILED".to_string())
+    let child = child.map_err(|_| "DEFAULT_HANDLER_LAUNCH_FAILED".to_string())?;
+    settle_launch(child, std::time::Duration::from_secs(2))
+}
+
+/// The system's launcher ends only once the program has started: a cold Word took many seconds and
+/// "Otwórz w Wordzie" stood still (user 2026-12-24). A refusal comes at once; a launcher still
+/// running after `limit` is starting the program, and is left to end by itself.
+fn settle_launch(mut child: std::process::Child, limit: std::time::Duration) -> Result<(), String> {
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) if status.success() => return Ok(()),
+            Ok(None) if started.elapsed() < limit => {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Ok(None) => {
+                std::thread::spawn(move || child.wait());
+                return Ok(());
+            }
+            _ => return Err("DEFAULT_HANDLER_LAUNCH_FAILED".to_string()),
+        }
     }
 }
 
@@ -1413,6 +1428,20 @@ mod tests {
             ),
             "incap_ses_1=a; nlbi_1=d"
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn opening_a_file_does_not_wait_for_the_program_to_start() {
+        let run = |script: &str| {
+            let started = std::time::Instant::now();
+            let child = Command::new("sh").args(["-c", script]).spawn().unwrap();
+            (settle_launch(child, std::time::Duration::from_millis(300)), started.elapsed())
+        };
+        assert!(run("exit 0").0.is_ok());
+        assert_eq!(run("exit 3").0, Err("DEFAULT_HANDLER_LAUNCH_FAILED".to_string()));
+        let (slow, took) = run("sleep 3");
+        assert!(slow.is_ok() && took < std::time::Duration::from_secs(2));
     }
 
     #[test]

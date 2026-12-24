@@ -1,9 +1,13 @@
 import { intermediateCourt, rwandaCourts, RWANDA_COURTS_SOURCE } from "./rwanda-courts.js";
 import { rwandaDeadline } from "./rwanda-deadlines.js";
+import { findProfessionals, professionalRegister } from "./rwanda-professionals.js";
 import type { NationalTool } from "./store.js";
 
 const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 const string = (description: string) => ({ type: "string", description });
+
+/** One answer names this many; the rest is a count. */
+const PEOPLE = 10;
 
 export const RWANDA_TOOLS: NationalTool[] = [
   {
@@ -53,6 +57,32 @@ export const RWANDA_TOOLS: NationalTool[] = [
         .catch((error: Error) => { if (error.message === "NATIONAL_SOURCE_422") return []; throw error; });
       if (!rate) return { status: "NOT_FOUND", instruction: "BNR nie podaje kursu tej waluty na ten dzień. Przelicz przez USD albo EUR i napisz, że to kurs krzyżowy." };
       return { status: "OK", currency, rwf: rate.rate, date: rate.date, source: "kursy BNR przez api.frankfurter.dev; do pisma potwierdź na https://www.bnr.rw (strona nie wpuszcza programów)" };
+    }
+  },
+  {
+    name: "country_professional",
+    description: "Rwanda: find or check a private notary (registry of the Ministry of Justice) or a professional bailiff (list of their chamber) by district or name, with contact, restrictions and sanctions. For an advocate: the address of the Bar Association's search.",
+    required: ["profession"],
+    properties: {
+      profession: { type: "string", enum: ["notary", "bailiff", "advocate"] },
+      district: string("District or sector of the office, e.g. Gasabo."), name: string("Name, to check one person.")
+    },
+    async run(input, http) {
+      const asked = { name: text(input.name), district: text(input.district) };
+      if (input.profession === "advocate") {
+        const words = asked.name || asked.district;
+        return {
+          status: "USER_OPENS", url: `https://rbamis.rwandabar.rw/external-search${words ? `?q=${encodeURIComponent(words)}` : ""}`,
+          instruction: "Wyszukiwarka adwokatów Rwanda Bar Association nie odpowiada programom. Podaj użytkownikowi ten adres i poproś o status oraz numer wpisu z wyniku; sam niczego o wpisie nie pisz. Listę adwokatów wywiesza też każdy sąd (Law n° 83/2013, art. 9)."
+        };
+      }
+      if (input.profession !== "notary" && input.profession !== "bailiff") return { status: "ERROR", error: "COUNTRY_PROFESSIONAL_INPUT" };
+      const register = await professionalRegister(input.profession, http);
+      const found = findProfessionals(register.people, asked);
+      return {
+        status: found.length ? "OK" : "NOT_FOUND", listAsOf: register.asOf, source: register.source, inRegister: register.people.length, total: found.length, people: found.slice(0, PEOPLE),
+        instruction: `${found.length > PEOPLE ? `Pokazano ${PEOPLE} z ${found.length}: podaj, że to część wykazu, i zawęź sektor albo nazwisko. ` : ""}${asked.name && !found.length ? "Brak na wykazie to nie dowód braku uprawnień: sprawdź pisownię i kolejność imion, potem potwierdź w urzędzie. " : ""}Podaj datę wykazu, źródło i każde ograniczenie. Nie polecaj konkretnej osoby. ${input.profession === "notary" ? "Wykaz obejmuje notariuszy prywatnych; notariusze publiczni są w District i Sector, a do gruntów właściwy jest notariusz do spraw gruntów." : "Wykaz obejmuje komorników zawodowych; po jego dacie sprawdź odwołania w Official Gazette."}`
+      };
     }
   }
 ];

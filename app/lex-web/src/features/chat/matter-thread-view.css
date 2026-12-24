@@ -253,3 +253,22 @@
 .lex-workspace .matter-thread-view .case-chat-suggestions {
   margin-top: 0;
 }
+
+/* No document beside the conversation: it takes the width the hidden panel left, and scrolls with
+   the page. The list had its own scroll bar in the middle of the window, next to the page's
+   (user 2026-12-24). */
+@media (min-width: 901px) {
+  .lex-workspace .matter-thread-view:not(.is-reading) {
+    --thread-column: 1180px;
+  }
+
+  .lex-workspace .matter-thread-view:not(.is-reading) .chat-message-list {
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* The newest answer stops above the composer, which stays at the bottom of the window. */
+  .lex-workspace .matter-thread-view:not(.is-reading) .chat-message-list > :last-child {
+    scroll-margin-bottom: 15rem;
+  }
+}

@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { activeJurisdiction, corpusFile, jurisdictionCorpus } from "../jurisdiction.js";
+import type { ProviderGateway } from "../providers/gateway.js";
+import type { ProviderId } from "../providers/types.js";
 import type { SemanticRouting } from "../semantic-routing.js";
 import type { NationalLawStore, NationalSource } from "./store.js";
 
@@ -83,3 +85,42 @@ export function statuteRouting(store: NationalLawStore | null, question: string)
     return null;
   }
 }
+
+/** The question in English and the words a statute uses for its matter. */
+export type StatuteWords = { question: string; terms: string };
+
+/**
+ * One short call of the conversation's model before the search: "a worker sacked unfairly" is "unlawful termination,
+ * damages" in the act. Measured 2026-12-24 with a local 12B model on articles drawn at random, the right one among the
+ * first four: questions in English 5 -> 11 of 15, in Polish 4 -> 8 of 16 (by the modules alone before). Only the search
+ * uses it, the model answers the user's question; any failure gives null and the search goes by the question alone.
+ * The text is the pseudonymized question.
+ */
+export async function statuteWords(
+  gateway: ProviderGateway,
+  target: { provider: ProviderId; model: string },
+  text: string,
+  source: Pick<NationalSource, "language">,
+  timeoutMs = target.model.startsWith("local/") ? 60_000 : 12_000
+): Promise<StatuteWords | null> {
+  const question = text.trim().slice(0, 1_200);
+  if (!question || source.language !== "en") return null;
+  try {
+    const response = await gateway.stream(target.provider, {
+      model: target.model,
+      systemPrompt: STATUTE_WORDS,
+      messages: [{ role: "user", content: question }],
+      reasoning: "none",
+      accountContinuity: "none",
+      localMaxOutputTokens: 110,
+      abortSignal: AbortSignal.timeout(timeoutMs)
+    });
+    const [first = "", second = ""] = response.fullText.split("\n").map((line) => line.replace(/^\W*line \d\W*/iu, "").trim()).filter(Boolean);
+    return first ? { question: first.slice(0, 600), terms: second.slice(0, 300) } : null;
+  } catch {
+    return null;
+  }
+}
+const STATUTE_WORDS = `You prepare a search in the statutes. Reply with two lines and nothing else.
+Line 1: the user's question in English.
+Line 2: up to 8 English words or short phrases a statute would use in the heading or text of the article that answers it, synonyms of the everyday words first, separated by commas.`;

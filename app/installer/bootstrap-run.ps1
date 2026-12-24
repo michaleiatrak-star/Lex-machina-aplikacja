@@ -40,6 +40,13 @@ if ($code -eq 0) {
   exit 0
 }
 
+# A copy outside the install folder: an update that fails restores the previous version and removes
+# this log with it, by the updater of the version installed before, which kept no copy.
+try {
+  $kept = Join-Path $env:LOCALAPPDATA "LexMachina\install-last-failure.log"
+  New-Item -ItemType Directory -Force -Path (Split-Path -Parent $kept) | Out-Null
+  Copy-Item -LiteralPath $log -Destination $kept -Force
+} catch { }
 Write-Output "Nie udało się przygotować wszystkich narzędzi. Sprawdź połączenie z internetem oraz wolne miejsce na dysku i uruchom instalator ponownie."
 Write-Output "Gotowe, sprawdzone pliki zostaną wykorzystane ponownie."
 # NSIS keeps only the first NSIS_MAX_STRLEN characters: the cause, briefly, before the log path.

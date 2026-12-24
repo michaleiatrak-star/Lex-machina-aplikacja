@@ -9,7 +9,7 @@ import { rankDomains } from "../src/domain-module-map.js";
 import { configureJurisdiction, registerJurisdictionCorpus } from "../src/jurisdiction.js";
 import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawStore } from "../src/national-rag/index.js";
 import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
-import { questionLanguage, statuteRouting } from "../src/national-rag/own-language.js";
+import { questionLanguage, statuteWords, statuteRouting } from "../src/national-rag/own-language.js";
 import { countryAbbreviations } from "../src/national-rag/references.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
 import { NationalRagToolRuntime, sourceRank, wantedUnits } from "../src/national-rag/tool-runtime.js";
@@ -125,6 +125,36 @@ describe("a country's own database", () => {
     expect(await runtime.provisionsPrompt(question, { articles: 2, chars: 6_000, article: 2_000 })).toContain("Twelve weeks");
     expect((await call(runtime, "search_country_law", { query: question })).hits[0].unit).toBe("56");
     law.close();
+  });
+
+  // 2026-12-24: the right article was in hand for 18 of 28 questions in Polish, with the question also in English for more.
+  it("adds the articles nearest to the question in the acts' language and the official Kinyarwanda wording", async () => {
+    const units = new Map<string, NationalUnit[]>([
+      ["en", TEXTS["4554"]!],
+      ["rw", [{ unit: "25", heading: "Ingingo ya 25: Impozamarira", text: "Gusesa amasezerano nta nteguza." }, { unit: "56", heading: "Ingingo ya 56: Ikiruhuko cyo kubyara", text: "Umugore ahabwa ikiruhuko cyo kubyara cy'ibyumweru cumi na bibiri." }]]
+    ]);
+    const { law } = store([LABOUR], async () => ({ sha256: "x", units, links: [] }));
+    await law.refreshCatalogue();
+    await law.ensureText(law.find("66/2018")[0]!.id);
+    const runtime = new NationalRagToolRuntime(law, true, undefined, () => [{ ref: "4554", unit: "25", about: "odprawa", module: "m.md" }]);
+    const limits = { articles: 4, chars: 6_000, article: 2_000, small: true };
+    expect(await runtime.provisionsPrompt("Ile tygodni ma matka?", limits)).not.toContain("Twelve weeks");
+    expect(runtime.ownWording("Article 56 of Law n° 66/2018")).toBeNull();
+    expect(await runtime.provisionsPrompt("Ile tygodni ma matka?", limits, { question: "How long is maternity leave?", terms: "maternity" })).toContain("Twelve weeks");
+    expect(await runtime.provisionsPrompt("Ikiruhuko cyo kubyara kimara igihe kingana iki?", limits, { question: "How long is maternity leave?", terms: "maternity" })).toContain("Answer in English");
+    expect(runtime.ownWording("Twelve weeks (Law n° 66/2018, Article 56).")).toContain("> Umugore ahabwa ikiruhuko cyo kubyara");
+    expect(runtime.ownWording("Twelve weeks (Law n° 66/2018, Article 5).")).toBeNull();
+    law.close();
+  });
+
+  it("asks the model for the question and the statute's words once and goes on without them", async () => {
+    const asked: string[] = [];
+    const gateway = (reply: () => string) => ({ stream: async (_provider: string, request: { messages: Array<{ content: string }> }) => { asked.push(request.messages[0]!.content); return { fullText: reply() }; } }) as unknown as ProviderGateway;
+    const target = { provider: "openai" as const, model: "local/x" };
+    expect(await statuteWords(gateway(() => "Line 1: How long is maternity leave?\nLine 2: maternity, childbirth"), target, "Ile trwa urlop macierzyński?", RWANDA_SOURCE)).toEqual({ question: "How long is maternity leave?", terms: "maternity, childbirth" });
+    expect(await statuteWords(gateway(() => "How long?"), target, "Ile?", RWANDA_SOURCE)).toEqual({ question: "How long?", terms: "" });
+    expect(await statuteWords(gateway(() => { throw new Error("down"); }), target, "Ile trwa urlop?", RWANDA_SOURCE)).toBeNull();
+    expect(asked).toHaveLength(3);
   });
 
   it("gives the judgments on the question's provision and checks the citations of the client's files", async () => {
@@ -271,6 +301,8 @@ describe("the jurisdiction chosen in Settings", () => {
       label: "country",
       capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
       async stream(received) {
+        // The question put in the acts' language, before the turn itself.
+        if (received.systemPrompt?.startsWith("You prepare a search")) return { fullText: "How long is maternity leave?\nmaternity leave" };
         calls.push(received);
         if (calls.length === 1 && country === "RW") read = (await received.runTools!([{ id: "a", name: "read_country_law", input: { document: "66/2018", unit: "56" } }]))[0]!.content;
         return { fullText: "Urlop macierzyński trwa 14 tygodni (art. 56 ustawy nr 66/2018 w brzmieniu ustawy nr 027/2023)." };

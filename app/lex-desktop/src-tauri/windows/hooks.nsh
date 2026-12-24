@@ -23,7 +23,19 @@
   Pop $R7
 !macroend
 
+; The stage reached, kept outside $INSTDIR: a failed update is rolled back and nothing in $INSTDIR
+; says any more where a silent installation stopped (user 2026-12-24: exit code 2, no cause).
+!macro LEX_STAGE NAME
+  Push $R9
+  CreateDirectory "$LOCALAPPDATA\LexMachina"
+  FileOpen $R9 "$LOCALAPPDATA\LexMachina\install-stage.log" w
+  FileWrite $R9 "stage=${NAME}$\r$\n"
+  FileClose $R9
+  Pop $R9
+!macroend
+
 !macro NSIS_HOOK_PREINSTALL
+  !insertmacro LEX_STAGE "preinstall-check"
   SetOutPath "$PLUGINSDIR"
   File "/oname=lex-get-install-state.ps1" "${LEX_HOOK_FILE_DIR}\..\..\..\installer\get-install-state.ps1"
   File "/oname=lex-target-release-source.json" "${LEX_HOOK_FILE_DIR}\..\..\..\installer\windows-release-source.json"
@@ -51,10 +63,12 @@
   ; Restore the installer output directory after embedding probe files in
   ; $PLUGINSDIR, otherwise the main EXE would be emitted into the temporary
   ; plugin directory and disappear at installer shutdown.
+  !insertmacro LEX_STAGE "application-files"
   SetOutPath "$INSTDIR"
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro LEX_STAGE "runtime-files"
   ; NSIS is the single owner of the thin runtime payload. The desktop trust
   ; boundary requires an exact $INSTDIR\runtime layout, so do not rely on a
   ; second Tauri resource-mapping layer for these files.
@@ -92,6 +106,7 @@
     MessageBox MB_ICONSTOP|MB_OK "Lex Machina: instalator nie zawiera natywnego modułu usługi aplikacji." /SD IDOK
     Abort
 
+  !insertmacro LEX_STAGE "components-and-self-test"
   IfFileExists "$EXEDIR\LexMachina-Offline-Runtime.zip" lex_offline_bundle lex_online_bootstrap
 
 lex_offline_bundle:
@@ -130,6 +145,7 @@ lex_runtime_selftest:
   ; just run lex-runtime-sidecar.exe --self-test and the update runner runs it again after this
   ; installer; nobody can answer the Docker question, and answering it "no" for the user recorded a
   ; refusal they never gave (container-engine-declined, read by the application).
+  !insertmacro LEX_STAGE "completed"
   ${If} ${Silent}
     Goto lex_docker_done
   ${EndIf}

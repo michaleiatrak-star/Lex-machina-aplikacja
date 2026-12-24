@@ -8,6 +8,15 @@
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+# Started by a PowerShell 7 (an application opened from its console), Windows PowerShell 5.1 inherits
+# its module folders and does not find Get-FileHash: the update was rejected before it began
+# (installer acceptance, 2026-12-24). The installer started below inherits the plain folders too.
+if ($PSVersionTable.PSEdition -ne "Core") {
+  $env:PSModulePath = @(
+    [IO.Path]::Combine($env:ProgramFiles, "WindowsPowerShell\Modules"),
+    [IO.Path]::Combine($env:SystemRoot, "System32\WindowsPowerShell\v1.0\Modules")
+  ) -join ";"
+}
 # An error that ends the script closes the progress window first (Stop-UpdateProgress), then ends it as before.
 trap { if (Get-Command Stop-UpdateProgress -ErrorAction SilentlyContinue) { Stop-UpdateProgress }; break }
 
@@ -493,6 +502,7 @@ try {
 }
 
 $rollbackRequired = $true
+$attemptStarted = (Get-Date).ToUniversalTime()
 try {
   $journalState.state = "INSTALLING"
   Write-JsonAtomic $journal $journalState
@@ -550,6 +560,8 @@ try {
   exit 0
 } catch {
   $failure = $_.Exception.Message
+  $cause = Save-InstallLogs $install (Split-Path -Parent $journal) $attemptStarted
+  if ($cause) { $failure = "$failure | $cause" }
   $journalState.state = "ROLLING_BACK"
   $journalState.lastError = $failure
   Write-JsonAtomic $journal $journalState
