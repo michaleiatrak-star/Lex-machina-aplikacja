@@ -21,6 +21,7 @@ const QUESTIONS: Array<[string, string, string]> = [
   ["rw-09", "mod-wywlaszczenie-wycena", "Dystrykt wywłaszcza moją działkę pod drogę, jak liczy się odszkodowanie?"],
   ["rw-10", "mod-leki-zywnosc-rwanda-fda", "Czy lek trzeba zarejestrować w Rwanda FDA?"],
   ["rw-11", "mod-dane-osobowe", "Wyciekły dane osobowe klientów, komu zgłosić naruszenie danych?"],
+  ["rw-12", "mod-zawody-zaufania-publicznego", "Które zawody zaufania publicznego mają w Rwandzie samorząd zawodowy?"],
   ["rw-12", "mod-komornicy", "Ile bierze komornik za egzekucję?"],
   ["rw-13", "mod-bron-ochrona-prywatna", "Pozwolenie na broń w Rwandzie"],
   ["rw-14", "mod-orzeczenia-zagraniczne-prawo-wlasciwe", "Czy wyrok polskiego sądu zostanie uznany w Rwandzie (exequatur)?"],
@@ -55,6 +56,7 @@ describe("Rwandan law package", () => {
   it.each([
     ["areszt tymczasowy jak długo", "4000", "79"],
     ["stawka VAT", "4326", "4"],
+    ["Ilu dyrektorów musi mieć spółka?", "4925", "153"],
     ["termin na apelację w sprawie cywilnej", "4005", "147"],
     ["Ile trwa urlop macierzyński?", "4259", "54"],
     ["komu zgłosić naruszenie danych osobowych", "3947", "43"],

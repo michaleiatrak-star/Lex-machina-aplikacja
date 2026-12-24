@@ -12,9 +12,9 @@ export type TopicProvision = { ref: string; unit: string; about: string; module:
 export type PolishTopics = (question: string) => TopicProvision[];
 
 const stems = (text: string): Set<string> => new Set((text.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "").replace(/ł/gu, "l").match(/[a-z]{3,}/gu) ?? [])
-  .filter((word) => !/^(?:jak|jaki|jaka|jakie|kto|kiedy|ile|czy|dla|lub|oraz|przez|jest|sie|nie|moge|mozna|ktory|ktora|przy|pod|nad|rwand\w*|prawo|prawa|ustawa|ustawy|art)$/u.test(word)).map((word) => word.slice(0, word.length > 7 ? 6 : 5)));
+  .filter((word) => !/^(?:jak|jaki|jaka|jakie|kto|komu|kiedy|ile|ilu|czy|musi|musza|miec|trwa|nalezy|bez|gdy|po|dla|lub|oraz|przez|jest|sie|nie|moge|mozna|ktory|ktora|przy|pod|nad|rwand\w*|prawo|prawa|ustawa|ustawy|art)$/u.test(word)).map((word) => word.slice(0, word.length > 7 ? 6 : 5)));
 
-type Line = { text: string; words: Set<string>; heading: Set<string>; cited: Array<[abbreviation: string, unit: string]> };
+type Line = { text: string; words: Set<string>; label: Set<string>; amount: boolean; heading: Set<string>; cited: Array<[abbreviation: string, unit: string]> };
 type ModuleText = { lines: Line[]; acts: Map<string, string>; subject: Set<string> };
 const held = new Map<string, ModuleText & { at: number }>();
 /** The customs act is cited by section, from the tax authority's edition. */
@@ -34,7 +34,7 @@ function moduleLines(file: string): ModuleText {
     if (line.startsWith("#")) heading = stems(line);
     const cited = [...line.matchAll(/\[(\p{Lu}[\p{L}\d-]{0,15}) art\. (\d+(?: (?:bis|ter|quater))?)/gu)].map((match): [string, string] => [match[1]!, match[2]!]).filter(([abbreviation]) => acts.has(abbreviation));
     if (customs) cited.push(...[...line.matchAll(/\bsection (\d+)/gu)].map((match): [string, string] => ["EACCMA", match[1]!]));
-    if (cited.length) lines.push({ text: line.replace(/^[|\s-]+|[|\s]+$/gu, "").replace(/\s*\|\s*/gu, " | "), words: stems(line), heading, cited });
+    if (cited.length) lines.push({ text: line.replace(/^[|\s-]+|[|\s]+$/gu, "").replace(/\s*\|\s*/gu, " | "), words: stems(line), label: stems(/^\|([^|]+)\|/u.exec(line)?.[1] ?? ""), amount: /\d/u.test(line.replace(/\[[^\]]*\]|^\s*\d+\./gu, "")), heading, cited });
   }
   // Its title and the line of case words ("Hasła spraw").
   const read = { at, lines, acts, subject: stems(text.split("\n").filter((line) => /^# |^\*\*Hasła/u.test(line)).join(" ")) };
@@ -45,7 +45,7 @@ function moduleLines(file: string): ModuleText {
 export function polishTopics(registry: LexSkillRegistry): PolishTopics {
   return (question) => {
     const provider = activeJurisdiction(registry.root);
-    const asked = stems(question);
+    const asked = stems(question), howMany = /\bil[eu]\b/iu.test(question);
     if (!provider || !asked.size) return [];
     try {
       const rows = parseFlashRouting(fs.readFileSync(corpusFile(registry.root, `${provider.pack}/SKILL.md`), "utf8"));
@@ -56,7 +56,9 @@ export function polishTopics(registry: LexSkillRegistry): PolishTopics {
       const weight = new Map([...asked].map((word) => [word, Math.log(1 + all.length / (1 + all.filter((line) => line.words.has(word)).length))]));
       const scored = read.flatMap(({ file, lines, acts, subject }) => lines.map((line) => {
         const own = [...asked].filter((word) => line.words.has(word)), under = [...asked].filter((word) => !line.words.has(word) && line.heading.has(word));
-        return { file, line, acts, matched: own.length, score: (own.reduce((sum, word) => sum + weight.get(word)!, 0) + under.reduce((sum, word) => sum + weight.get(word)! * 0.6, 0)) * (1 + [...asked].filter((word) => subject.has(word)).length / asked.size) };
+        return { file, line, acts, matched: own.length, score: (own.reduce((sum, word) => sum + weight.get(word)!, 0) + under.reduce((sum, word) => sum + weight.get(word)! * 0.6, 0)) * (1 + [...asked].filter((word) => subject.has(word)).length / asked.size)
+          // The row's whole title is in the question; a question "how many" and a line with a number.
+          * (line.label.size && [...line.label].every((word) => asked.has(word)) ? 2.5 : 1) * (howMany && line.amount ? 1.5 : 1) };
       })).filter((item) => item.matched && item.score > 0).sort((a, b) => b.score - a.score);
       const found = new Map<string, TopicProvision>();
       for (const { file, line, acts, score } of scored) {
