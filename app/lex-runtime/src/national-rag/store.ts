@@ -79,6 +79,9 @@ export function ftsTerms(query: string, stopWords: readonly string[] = []): stri
 /** Of a tariff's editions only the newest answers a question; an older one is read when it is named. */
 const NEWEST_TARIFF = "AND NOT (doc.type='tariff' AND doc.date < (SELECT max(newest.date) FROM doc AS newest WHERE newest.type='tariff'))";
 
+/** Added to an article's score for each word of the question in the subject of its act. */
+const SUBJECT_WEIGHT = 0.15;
+
 /** In body.error of a text read from a scan. */
 const OCR_TEXT = "OCR";
 
@@ -347,6 +350,21 @@ export class NationalLawStore {
       });
   }
 
+  /** The acts this one amends or repeals. */
+  changedBy(doc: NationalDoc): NationalDoc[] {
+    return this.all<{ id: number }>("SELECT DISTINCT target.id FROM link JOIN doc AS target ON target.number=link.target WHERE link.doc=? AND target.id!=?", doc.id, doc.id).flatMap(({ id }) => this.doc(id) ?? []);
+  }
+
+  /** Acts published since a day (YYYY-MM-DD), newest first; with words, those whose title or subject heading has every one of them. */
+  recent(since: string, words = "", limit = 20): { total: number; acts: NationalDoc[] } {
+    const roots = ftsTerms(words, this.source.stopWords).map((term) => term.slice(1, -1)).map((word) => word.slice(0, Math.max(4, word.length - 3)));
+    const plain = (value: string) => value.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, "");
+    const found = this.all<{ id: number }>("SELECT id FROM doc WHERE section='act' AND date>=? ORDER BY date DESC, id DESC", since)
+      .flatMap(({ id }) => this.doc(id) ?? [])
+      .filter((doc) => { const title = plain(`${doc.name} ${doc.category}`); return roots.every((root) => title.includes(root)); });
+    return { total: found.length, acts: found.slice(0, limit) };
+  }
+
   /** A law before the orders and regulations made under it. */
   private typeWeight(): string {
     const weights = Object.entries(this.source.weights).map(([type, weight]) => `WHEN ${quote(type)} THEN ${weight}`).join(" ");
@@ -357,9 +375,16 @@ export class NationalLawStore {
   nearest(query: string, lang: string, limit: number): Array<{ ref: string; unit: string; score: number }> {
     const terms = ftsTerms(query, this.source.functionWords?.[lang] ?? this.source.stopWords).filter((term) => term.length > 4);
     if (!terms.length) return [];
-    return this.all<{ ref: string; unit: string; score: number }>(
-      `SELECT doc.ref, unit.unit, -bm25(unit_fts, 4, 1) ${this.typeWeight()} AS score FROM unit_fts JOIN unit ON unit.id=unit_fts.rowid JOIN doc ON doc.id=unit.doc
-       WHERE unit_fts MATCH ? AND unit.lang=? AND doc.section='act' ORDER BY score DESC LIMIT ${Math.trunc(limit)}`, terms.join(" OR "), lang);
+    const rows = this.all<{ id: number; name: string; ref: string; unit: string; score: number }>(
+      `SELECT doc.id, doc.name, doc.ref, unit.unit, -bm25(unit_fts, 4, 1) ${this.typeWeight()} AS score FROM unit_fts JOIN unit ON unit.id=unit_fts.rowid JOIN doc ON doc.id=unit.doc
+       WHERE unit_fts MATCH ? AND unit.lang=? AND doc.section='act' ORDER BY score DESC LIMIT ${Math.trunc(Math.max(limit, 80))}`, terms.join(" OR "), lang);
+    // The same words stand in many acts ("appeal", "time limit"): an act about the question's matter, by its title and first article, goes first.
+    const about = new Map<number, string>();
+    const roots = terms.map((term) => term.slice(1, -1)).map((word) => word.slice(0, Math.max(5, word.length - 3)));
+    return rows.map(({ id, name, ...row }) => {
+      if (!about.has(id)) about.set(id, `${name} ${this.one<{ body: string }>("SELECT substr(body, 1, 400) AS body FROM unit WHERE doc=? AND lang=? ORDER BY pos LIMIT 1", id, lang)?.body ?? ""}`.toLowerCase().normalize("NFKD").replace(/\p{M}/gu, ""));
+      return { ...row, score: row.score * (1 + SUBJECT_WEIGHT * roots.filter((root) => about.get(id)!.includes(root)).length) };
+    }).sort((a, b) => b.score - a.score).slice(0, limit);
   }
 
   search(query: string, options: { sections?: NationalSection[]; doc?: number; limit?: number; lang?: string } = {}): NationalHit[] {
