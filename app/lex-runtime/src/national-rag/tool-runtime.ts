@@ -24,6 +24,8 @@ const tool = (name: string, description: string, required: string[], properties:
 const VERBS: Record<NationalChange["kind"], string> = { AMENDS: "zmienia", REPEALS: "uchyla", REPEALS_PART: "uchyla w części" };
 const CITED_WEIGHT = 1.3;
 const OWN_WORDING = 1_500;
+/** Of the list by meaning (meaning.ts) against one list by words. */
+const MEANING_WEIGHT = 2;
 type Wanted = { ref: string; unit: string; about: string };
 /** Lists as one, by rank and the list's weight: an article several name goes first. */
 function fused(lists: Array<[weight: number, list: Wanted[]]>): Wanted[] {
@@ -154,15 +156,17 @@ export class NationalRagToolRuntime {
     const language = questionLanguage(question, this.store.source);
     const nearest = (text: string, lang: string): Wanted[] => this.nearest(text, lang).map((item) => ({ ref: item.ref, unit: item.unit, about: "" }));
     const english = this.store.source.language;
+    const meaning = ((await this.store.meaning?.nearest(words ? `${words.terms} ${words.question}`.trim() : language === english ? question : "")) ?? []).map((item) => ({ ...item, about: "" }));
     const wanted = (words
       ? fused([
           // Kinyarwanda and French find their own articles; the modules' choice for a question in Polish is the weaker half.
           language ? [language === english ? 1 : 2, nearest(question, language)] : [0.5, this.topics(question)],
           [1, nearest(words.question, english)],
+          [MEANING_WEIGHT, meaning],
           ...(words.terms ? [[1, nearest(words.terms, english)], [1, nearest(`${words.terms} ${words.question}`, english)]] as Array<[number, Wanted[]]> : [])
         ])
       : language
-        ? nearest(question, language).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
+        ? (meaning.length ? fused([[1, nearest(question, language)], [MEANING_WEIGHT, meaning]]) : nearest(question, language)).filter((item, index, all) => all.slice(0, index).filter((other) => other.ref === item.ref).length < 2) // at most two of one act
         : this.topics(question)).slice(0, limits.articles);
     this.appendix = limits.small && language === "rw" ? { language, provisions: wanted } : null;
     const blocks: string[] = [];

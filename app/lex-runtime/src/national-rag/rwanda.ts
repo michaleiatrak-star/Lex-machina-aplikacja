@@ -71,6 +71,7 @@ function row(source: Row, section: NationalSection): NationalRow {
 }
 
 export const RWANDA_SOURCE: NationalSource = {
+  changing: /AMEND|MODIFY|COMPLEMENT|REPEAL/iu,
   country: "RW",
   reader: 2,
   name: "Rwanda",
