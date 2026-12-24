@@ -254,6 +254,9 @@ function GuideLayer({ run, move, close, explore, back }: { explore: (items: Tour
     document.body);
 }
 
+/** Per start of the application, not per window: every open matter has its own guide. */
+const guideOffered = new Set<string>(), setupChecked = new Set<string>();
+
 export function WorkspaceGuide({ surface, professional, account, openPleading, firstSteps }: { firstSteps?: FirstStepsActions; surface: string; professional?: boolean; account?: string; openPleading?: () => void }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const helpDialog = useRef<HTMLDialogElement>(null);
@@ -265,9 +268,31 @@ export function WorkspaceGuide({ surface, professional, account, openPleading, f
   const [complete, setComplete] = useState(false);
 
   useEffect(() => {
-    if (!account) return;
-    try { setOffer(localStorage.getItem("lex-first-steps-v1:" + account) !== "seen"); } catch { /* Optional preference. */ }
-  }, [account]);
+    if (!account || !firstSteps || firstSteps.access === "checking" || guideOffered.has(account)) return;
+    try {
+      if (["v1", "v2"].some((version) => localStorage.getItem(`lex-first-steps-${version}:${account}`) === "seen")) return;
+    } catch { /* Optional preference. */ }
+    guideOffered.add(account);
+    setOffer(true);
+  }, [account, firstSteps?.access]);
+
+  // Nothing to answer with, whether or not the guide was seen: once after the start, and only for the person who can connect it.
+  useEffect(() => {
+    if (!account || firstSteps?.noAssistant === undefined || setupChecked.has(account)) return;
+    setupChecked.add(account);
+    if (firstSteps.noAssistant && firstSteps.chooseAccount) setOffer(true);
+  }, [account, firstSteps?.noAssistant]);
+
+  useEffect(() => {
+    const launchConnection = () => {
+      if (menu.current) menu.current.open = false;
+      setRun(null);
+      setReturning(true);
+      setOffer(true);
+    };
+    document.addEventListener("lex-guide-connect-ai", launchConnection);
+    return () => document.removeEventListener("lex-guide-connect-ai", launchConnection);
+  }, []);
 
   function dismissOffer() {
     setOffer(false);
@@ -276,7 +301,7 @@ export function WorkspaceGuide({ surface, professional, account, openPleading, f
 
   function remember() {
     if (!account) return;
-    try { localStorage.setItem("lex-first-steps-v1:" + account, "seen"); } catch { /* Optional preference. */ }
+    try { localStorage.setItem("lex-first-steps-v2:" + account, "seen"); } catch { /* Optional preference. */ }
   }
 
   function close() {

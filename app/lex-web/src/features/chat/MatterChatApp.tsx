@@ -249,11 +249,13 @@ import {
   accountModelChoices,
   accountModelIdForPrimarySource,
   canExecutePrimaryModel,
+  firstStepsAccess,
   isAccountPrimarySource,
   modelsForPrimarySource,
   runtimeProviderForPrimarySource,
   shouldLoadPrimaryModelCatalog,
   type PrimaryModelSource,
+  type AccountPrimaryModelSource,
   PROVIDER_GROUPS,
   preferredSourceForGroup,
   providerGroupOf,
@@ -5765,7 +5767,39 @@ export default function MatterChatApp({
     fallbackSourceTried.current = true;
     setProvider(sourceOfGroup(ready));
   }, [rememberedModel, provider, runtimeState, modelCatalogLoading, assistantCanSend, providerAccounts, providerConfiguration]);
+  const onboardingAccess = firstStepsAccess({
+    loading: runtimeState === "loading" || modelCatalogLoading,
+    runtimeOnline, source: provider, modelId: model,
+    modelSelectable: selectedModel?.selectable === true && (provider === "local" || selectedModel.provider === runtimeProvider),
+    providerConfigured, accountAuthenticated, localModelReady,
+  });
+  // Known once every source has answered: an installed local model that has not started yet is an assistant too.
+  const noAssistant = runtimeOnline && !hasModel && Object.values(providerAccounts).some(Boolean) && localModelInstalled !== undefined && Object.values(providerConfiguration).every((value) => value !== undefined)
+    ? true : hasModel ? false : undefined;
+  function chooseOnboardingAccount(source: AccountPrimaryModelSource): void {
+    rememberChannel(providerGroupOf(source), "account");
+    setProvider(source);
+    setProviderApiKeyInput("");
+    setProviderKeyMessage("");
+    setProviderAccountMessage("");
+    setAccountConnectPhase(null);
+  }
   const assistantUnavailable = runtimeState !== "loading" && (!runtimeOnline || !modelCatalogLoading && !assistantCanSend);
+  const assistantSetupNotice = assistantUnavailable || noAssistant ? (
+    <aside className="workspace-setup-note" aria-label={t("Połączenie z asystentem")}>
+      <span role="status">{assistantCheckError || (!runtimeOnline
+        ? t("Brak połączenia z usługą aplikacji. Sprawdź połączenie ponownie.")
+        : developerAllowed
+          ? t("Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.")
+          : t("Asystent nie jest gotowy do rozmowy. Poproś administratora o skonfigurowanie połączenia."))}</span>
+      {developerAllowed && runtimeOnline ? (
+        <Button variant="primary" onClick={() => serverMode ? openAssistantConnection() : document.dispatchEvent(new Event("lex-guide-connect-ai"))}>{serverMode ? t("Ustawienia połączenia") : t("Połącz konto AI")}</Button>
+      ) : null}
+      <Button data-help-target="assistant-unavailable" variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
+        {assistantCheckBusy ? t("Sprawdzam połączenie…") : t("Sprawdź połączenie ponownie")}
+      </Button>
+    </aside>
+  ) : null;
   const canSend =
     runtimeOnline &&
     assistantCanSend &&
@@ -5984,9 +6018,21 @@ export default function MatterChatApp({
             professional: !individual,
             busy: caseBusy || executing,
             currentName: canWriteCase(selectedCase) ? selectedCase?.displayName : undefined,
-            access: runtimeState === "loading" || modelCatalogLoading ? "checking"
-              : runtimeOnline && model && canExecutePrimaryModel(providerConfigured, model, accountAuthenticated) ? "configured" : "missing",
+            access: onboardingAccess,
             openConnection: developerAllowed && !serverMode ? openAssistantConnection : undefined,
+            chooseAccount: developerAllowed && !serverMode ? chooseOnboardingAccount : undefined,
+            noAssistant,
+            googleClient: providerAccounts.google?.accountClient ?? "antigravity",
+            selectedAccount: isAccountPrimarySource(provider) ? provider : undefined,
+            accountAuthenticated,
+            accountBusy: providerAccountBusy,
+            connectAccount: developerAllowed && !serverMode && isAccountPrimarySource(provider) ? () => { void connectProviderAccount(); } : undefined,
+            accountStatus: <><AccountConnectProgress phase={accountConnectPhase} clientLabel={providerDefinition?.accountClientLabel ?? "klient"} />
+              {providerAccountMessage && <p role="status">{providerAccountMessage}</p>}</>,
+            checkConnection: () => { void checkAssistantConnection(); },
+            connectionBusy: assistantCheckBusy,
+            runtimeOnline,
+            connectionError: assistantCheckError,
             create: async (name) => {
               if (caseBusy || creatingCase.current || executing || sendingMessage.current) throw new Error("CASE_BUSY");
               return createLocalCase(name);
@@ -6330,21 +6376,7 @@ export default function MatterChatApp({
             onDrop={handleDrop}
           >
             <section className="case-conversation-pane" aria-label={filePreview ? t("Rozmowa obok dokumentu") : t("Rozmowa")}>
-              {assistantUnavailable && (
-                <aside className="workspace-setup-note" aria-label={t("Połączenie z asystentem")}>
-                  <span role="status">{assistantCheckError || (!runtimeOnline
-                    ? t("Brak połączenia z usługą aplikacji. Sprawdź połączenie ponownie.")
-                    : developerAllowed
-                      ? t("Asystent nie jest gotowy do rozmowy. Skonfiguruj połączenie, aby wysyłać wiadomości.")
-                      : t("Asystent nie jest gotowy do rozmowy. Poproś administratora o skonfigurowanie połączenia."))}</span>
-                  {developerAllowed && runtimeOnline ? (
-                    <Button variant="secondary" onClick={openAssistantConnection}>{t("Ustawienia połączenia")}</Button>
-                  ) : null}
-                  <Button data-help-target="assistant-unavailable" variant="secondary" disabled={assistantCheckBusy} onClick={() => void checkAssistantConnection()}>
-                    {assistantCheckBusy ? t("Sprawdzam połączenie…") : t("Sprawdź połączenie ponownie")}
-                  </Button>
-                </aside>
-              )}
+              {assistantSetupNotice}
               {offerWebSearchSetup && individual && (
                 <aside className="workspace-setup-note">
                   <span>{t("Możesz włączyć wyszukiwanie źródeł w internecie.")}</span>
@@ -8119,6 +8151,7 @@ export default function MatterChatApp({
             user={user}
             cases={cases}
             onOpenAllCases={() => setActiveTab("cases")}
+            assistantSetup={assistantSetupNotice}
             modelLabel={
               selectedModel?.displayName ??
               (model ? model : "")
