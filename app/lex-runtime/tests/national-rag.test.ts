@@ -9,7 +9,7 @@ import { closeNationalLaw, followJurisdiction, nationalLawStore, setNationalLawS
 import { actKeys, changedByTitle, repealedByProvision, RWANDA_SOURCE, rwandaCaseKey } from "../src/national-rag/rwanda.js";
 import { countryAbbreviations } from "../src/national-rag/references.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
-import { NationalRagToolRuntime, wantedUnits } from "../src/national-rag/tool-runtime.js";
+import { NationalRagToolRuntime, sourceRank, wantedUnits } from "../src/national-rag/tool-runtime.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
@@ -144,6 +144,12 @@ describe("a reference is verified by the reading it names", () => {
   it("knows the abbreviations of the packages", () => {
     process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie";
     expect(countryAbbreviations(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana")).get("4554")).toContain("PP");
+  });
+});
+
+describe("the rank of a source", () => {
+  it("puts the gazette's acts first, judgments and an authority's own publications second", () => {
+    expect((["act", "repealed", "judgment", "report", "guidance"] as const).map((section) => sourceRank({ section }))).toEqual(["R1", "R1", "R2A", "R2A", "R2A"]);
   });
 });
 

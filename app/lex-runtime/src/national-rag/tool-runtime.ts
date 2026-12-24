@@ -1,5 +1,6 @@
 import type { NormalizedToolCall, NormalizedToolResult, NormalizedToolSchema } from "../providers/types.js";
 import type { VerificationLedger } from "../verification-ledger.js";
+import type { PolishTopics } from "./polish-topics.js";
 import type { NationalChange, NationalDoc, NationalLawStore, NationalUnit } from "./store.js";
 
 /** The model's tools over the chosen country's database: acts, one article with what changed it, judgments on demand. */
@@ -29,6 +30,9 @@ export function wantedUnits(value: string): Set<string> {
 }
 export const unitNumber = (unit: string): string => unit.toLowerCase().replace(/^(?:articles?|art|ingingo)\b\.?\s*/u, "").trim();
 
+/** Rank of the source (JUR:hierarchia-zrodel): the official gazette's acts first; a court's judgment and an authority's own publication or copy second. */
+export const sourceRank = (doc: Pick<NationalDoc, "section">): "R1" | "R2A" => (doc.section === "act" || doc.section === "repealed" ? "R1" : "R2A");
+
 /** The provisions of an amending act that speak of this article. */
 export function provisionsOn(units: NationalUnit[], article: string): NationalUnit[] {
   const about = new RegExp(`\\barticles?\\s+(?:\\d+\\p{L}*(?:\\s+(?:bis|ter|quater))?\\s*(?:,|and|to)\\s*)*${article.replace(/[^\p{L}\d ]/gu, "").replace(/ /gu, "\\s+")}(?!\\d|\\s*(?:bis|ter|quater)\\b)`, "iu");
@@ -43,7 +47,9 @@ export class NationalRagToolRuntime {
     private readonly store: NationalLawStore,
     private readonly offline = false,
     /** The turn's record of verified references, and the packages' abbreviations of an act by its document. */
-    private readonly verified?: { ledger: VerificationLedger; abbreviations: Map<string, string[]> }
+    private readonly verified?: { ledger: VerificationLedger; abbreviations: Map<string, string[]> },
+    /** Articles for a question in Polish, from the country's modules. */
+    private readonly topics?: PolishTopics
   ) {}
 
   /** A provision or judgment read from the official portal: verified for this answer, with its address. */
@@ -58,7 +64,7 @@ export class NationalRagToolRuntime {
       kind: judgment ? "case" : "statute",
       status: "VERIFIED",
       sourceUrl: doc.url,
-      sourceTier: "R1",
+      sourceTier: sourceRank(doc),
       fetchedAt: this.store.fetchedAt(doc.id) ?? new Date().toISOString(),
       verificationMethod: "web_fetch",
       nationalActs: judgment ? [] : [...(doc.type === "customs act" ? ["EACCMA"] : []), doc.number.split("|")[0]!, ...(this.verified.abbreviations.get(doc.ref) ?? [])].filter(Boolean),
@@ -172,13 +178,18 @@ export class NationalRagToolRuntime {
     const titles = within ? [] : this.store.find(query).filter((doc) => doc.section !== "repealed").slice(0, 5);
     const guidance = within ? [] : this.store.search(query, { limit: 6, sections: ["guidance"] });
     const status = this.store.status();
+    const provisions = within ? [] : (this.topics?.(query) ?? []).flatMap((item) => {
+      const doc = this.store.byRef(item.ref);
+      return doc ? [{ act: doc.name, number: doc.number.split("|")[0], url: doc.url, unit: item.unit, about: item.about }] : [];
+    });
     return {
-      status: hits.length || titles.length || guidance.length ? "OK" : "NOT_FOUND",
+      status: hits.length || titles.length || guidance.length || provisions.length ? "OK" : "NOT_FOUND",
+      ...(provisions.length ? { provisions, provisionsNote: `Przepisy wskazane przez moduły tego kraju dla pytania po polsku. Opis (about) to nie brzmienie: odczytaj każdy przez ${READ}, zanim go powołasz.` } : {}),
       hits: hits.map((hit) => ({ act: hit.doc.name, number: hit.doc.number.split("|")[0], url: hit.doc.url, unit: hit.unit, heading: hit.heading, snippet: hit.snippet })),
-      ...(guidance.length ? { guidance: guidance.map((hit) => ({ document: hit.doc.name, kind: hit.doc.type, date: hit.doc.date, url: hit.doc.url, unit: hit.unit, heading: hit.heading, snippet: hit.snippet })) } : {}),
+      ...(guidance.length ? { guidance: guidance.map((hit) => ({ document: hit.doc.name, kind: hit.doc.type, sourceRank: "RZĄD 2A", date: hit.doc.date, url: hit.doc.url, unit: hit.unit, heading: hit.heading, snippet: hit.snippet })) } : {}),
       ...(titles.length ? { actsByTitle: titles.map((doc) => ({ act: doc.name, date: doc.date, url: doc.url })) } : {}),
       textsHeld: `${status.actsWithText}/${status.acts}`,
-      ...(hits.length ? {} : { instruction: `Brak trafień w pobranych tekstach. Użyj innych słów w języku aktów (${this.store.source.language}) albo odczytaj akt po tytule; to nie dowodzi braku przepisu.` })
+      ...(hits.length || provisions.length ? {} : { instruction: `Brak trafień w pobranych tekstach. Użyj innych słów w języku aktów (${this.store.source.language}) albo odczytaj akt po tytule; to nie dowodzi braku przepisu.` })
     };
   }
 
@@ -209,7 +220,7 @@ export class NationalRagToolRuntime {
     const language = [said(input.language), this.store.source.language, ...held].find((item) => held.includes(item));
     if (!language) return { status: "NO_TEXT", ...this.card(doc), instruction: "Dokument na portalu jest skanem, którego OCR nie odczytał (brak komponentu OCR albo słaby skan). Podaj adres i oznacz przepis jako niezweryfikowany." };
     const units = this.store.units(doc.id, language);
-    const head = { status: "OK", ...this.card(doc), language, languagesHeld: held, readAt: this.store.fetchedAt(doc.id), ...(others.length ? { otherMatches: others } : {}) };
+    const head = { status: "OK", ...this.card(doc), sourceRank: sourceRank(doc) === "R1" ? "RZĄD 1" : "RZĄD 2A", language, languagesHeld: held, readAt: this.store.fetchedAt(doc.id), ...(others.length ? { otherMatches: others } : {}) };
     const law = doc.section === "act" || doc.section === "repealed";
     if (unit) {
       const wanted = wantedUnits(unit);

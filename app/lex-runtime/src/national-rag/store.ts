@@ -272,7 +272,7 @@ export class NationalLawStore {
     return (this.one<NationalDoc>("SELECT doc.*, body.status AS textStatus FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.id=?", id)) ?? null;
   }
 
-  private byRef(ref: string): NationalDoc | null {
+  byRef(ref: string): NationalDoc | null {
     return this.one<NationalDoc>("SELECT doc.*, body.status AS textStatus FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.ref=?", ref) ?? null;
   }
 

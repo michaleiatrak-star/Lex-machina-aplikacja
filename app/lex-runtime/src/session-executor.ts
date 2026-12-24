@@ -361,6 +361,7 @@ import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { NationalRagToolRuntime } from "./national-rag/tool-runtime.js";
+import { polishTopics } from "./national-rag/polish-topics.js";
 import { countryAbbreviations } from "./national-rag/references.js";
 import { activeCountry, activeJurisdiction, COMPONENT_LABELS, foreignLegalSystemNotice, jurisdictionDegradedNotice, jurisdictionStatus, isDomainSkill } from "./jurisdiction.js";
 import { activeJurisdictionPack, domainSkillPrefix, familyModuleActive } from "./jurisdiction.js";
@@ -3053,7 +3054,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     const coreLawIndex = polishSystem ? this.coreLawIndex : undefined;
     const countryLaw = polishSystem ? null : nationalLawStore();
     const countryTools = countryLaw
-      ? new NationalRagToolRuntime(countryLaw, offline, { ledger, abbreviations: countryAbbreviations(this.registry.root) })
+      ? new NationalRagToolRuntime(countryLaw, offline, { ledger, abbreviations: countryAbbreviations(this.registry.root) }, polishTopics(this.registry))
       : undefined;
     const coreLawTools =
       coreLawIndex
@@ -3103,7 +3104,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               markPages
             })]
           : []),
-        ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline)] : []),
+        ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline, undefined, polishTopics(this.registry))] : []),
         ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
         ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
         ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])

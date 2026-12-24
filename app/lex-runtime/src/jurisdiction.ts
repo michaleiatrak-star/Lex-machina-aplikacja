@@ -65,7 +65,7 @@ export const IMPLEMENTED_PROVIDERS: Readonly<Record<JurisdictionComponent, reado
   rejestry: ["pl-krs-vat-ceidg"],
   anonimizacja: ["pl", "rw-nazwiska"],
   ocr: ["pl", "rw-skany"],
-  semantyka: ["pl"],
+  semantyka: ["pl", "rw-moduly"],
   sady: ["pl", "rw-ustawa-30-2018"]
 };
 

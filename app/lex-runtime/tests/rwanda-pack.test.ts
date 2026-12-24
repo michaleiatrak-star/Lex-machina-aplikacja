@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { parseFlashRouting, rankDomains, suggestDomainModules, type FlashRoute } from "../src/domain-module-map.js";
+import { polishTopics } from "../src/national-rag/polish-topics.js";
 import { LexSkillRegistry } from "../src/registry.js";
 
 // The Rwandan law package of the repository's own corpus: a question reaches its domain and module.
@@ -48,6 +49,22 @@ describe("Rwandan law package", () => {
 
   it("names sixteen domains", () => {
     expect(new Set(rows.map((row) => row.skill)).size).toBe(16);
+  });
+
+  // The texts are in English: a question in Polish reaches the article through the modules.
+  it.each([
+    ["areszt tymczasowy jak długo", "4000", "79"],
+    ["stawka VAT", "4326", "4"],
+    ["termin na apelację w sprawie cywilnej", "4005", "147"],
+    ["Ile trwa urlop macierzyński?", "4259", "54"],
+    ["komu zgłosić naruszenie danych osobowych", "3947", "43"],
+    ["wywłaszczenie odszkodowanie za działkę", "4514", "27"],
+    ["zajęcie towaru przez celników termin", "rra:/fileadmin/user_upload/eac_cma__2004_updated.pdf", "214"]
+  ])("%s: act %s, article %s", (question, ref, unit) => {
+    expect(polishTopics(registry)(question).slice(0, 4)).toContainEqual(expect.objectContaining({ ref, unit }));
+  });
+  it("names no provision for a question without legal words", () => {
+    expect(polishTopics(registry)("Dzień dobry")).toEqual([]);
   });
 
   it.each(QUESTIONS)("%s / %s: %s", (domain, module, question) => {
