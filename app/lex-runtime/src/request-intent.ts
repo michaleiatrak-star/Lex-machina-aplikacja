@@ -190,3 +190,26 @@ export function requestIntent(request: string, known: (skill: string) => boolean
   }
   return null;
 }
+
+// The infinitive of a polite request ("Proszę opracować apelację", "Czy możesz przeanalizować umowę?")
+// and the command the rows and intents know. Only verbs of work asked of the application: "złożyć",
+// "wnieść", "zapłacić" are the user's own acts ("czy mogę złożyć…").
+const COMMANDS: Readonly<Record<string, string>> = {
+  napisać: "napisz", przygotować: "przygotuj", sporządzić: "sporządź", opracować: "opracuj", zredagować: "zredaguj",
+  przeredagować: "przeredaguj", stworzyć: "przygotuj", poprawić: "popraw", skrócić: "skróć", wygładzić: "wygładź",
+  dopracować: "popraw", odświeżyć: "popraw", przeanalizować: "przeanalizuj", zanalizować: "przeanalizuj", ocenić: "oceń",
+  zaopiniować: "oceń", sprawdzić: "sprawdź", zweryfikować: "zweryfikuj", zbadać: "przeanalizuj", prześwietlić: "przeanalizuj",
+  zestawić: "zestaw", wyjaśnić: "wyjaśnij", podsumować: "podsumuj", znaleźć: "znajdź", wyszukać: "wyszukaj",
+  poszukać: "wyszukaj", zebrać: "znajdź", wylistować: "wyszukaj", ułożyć: "ułóż"
+};
+const PLAIN_COMMANDS = new Map(Object.entries(COMMANDS).map(([infinitive, command]) => [fold(infinitive), command]));
+const POLITE =
+  /((?<!\p{L})(?:prosz[ęe]|(?:czy\s+)?(?:mo[żz]esz|mo[żz]ecie|m[óo]g[łl]by[śs]|mog[łl]aby[śs]|da[łl]by[śs]\s+rad[ęe]|da[łl]aby[śs]\s+rad[ęe]|dasz\s+rad[ęe])|(?:twoje\s+)?zadanie:|daj\s+rad[ęe])(?:\s+(?:o|mi|nam|pilnie|szybko|teraz))*\s+)(\p{L}+)/giu;
+
+/** A polite request as a command ("Proszę opracować apelację" -> "Proszę opracuj apelację"), for the routing only. */
+export function politeAsCommand(text: string): string {
+  return text.replace(POLITE, (whole, frame: string, verb: string) => {
+    const command = PLAIN_COMMANDS.get(fold(verb));
+    return command ? `${frame}${command}` : whole;
+  });
+}

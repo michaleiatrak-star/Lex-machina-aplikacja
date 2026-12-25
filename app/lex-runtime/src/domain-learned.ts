@@ -4,7 +4,18 @@
 // another domain first only where it is confident (DOMAIN_CLASSIFIER thresholds, chosen on cases it
 // never learned from). No model call, well under a millisecond.
 import { DOMAIN_CLASSIFIER } from "./domain-classifier-weights.js";
-import { scoreClasses, type LearnedWeights } from "./routing-learned.js";
+
+export type LearnedWeights = { classes: string[]; weights: Record<string, Array<[number, number]>> };
+
+/** Class scores turned into probabilities. */
+export function scoreClasses(model: LearnedWeights, features: readonly string[]): number[] {
+  const scores = new Array<number>(model.classes.length).fill(0);
+  for (const feature of features) for (const [index, weight] of model.weights[feature] ?? []) scores[index]! += weight;
+  const top = Math.max(...scores);
+  const exp = scores.map((value) => Math.exp(value - top));
+  const sum = exp.reduce((total, value) => total + value, 0);
+  return exp.map((value) => value / sum);
+}
 
 export type DomainModel = LearnedWeights & {
   /** Confidence needed to put another domain before the phrases' first one. */

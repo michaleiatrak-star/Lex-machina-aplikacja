@@ -1899,8 +1899,6 @@ export interface SessionExecutor {
   executiveSkillsWithMaterials?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; images?: readonly unknown[]; sourceScope?: string }>): string[];
   /**
    * The route of the turn that replaces the patterns': the local model's when Settings choose Bielik, else null.
-   * Not the learned classifier's (routing-learned.ts, 2026-12-11): on 3 419 plain questions of the DR pack it
-   * started 27 pleadings and 15 witness questionings ("Jakie przepisy regulują…"), measured 2026-12-25.
    */
   modelRouteFor?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>): Promise<MaterialsRoute | null>;
   /** Lays a Word file out in the firm's template with the account's model (docx-template-layout.ts). */
@@ -4818,18 +4816,18 @@ export class SafeSessionExecutor implements SessionExecutor {
       // pointing to different skills, a short question at an executive skill): one short call of
       // the turn's model decides (task 05); a local model or a failure keeps the patterns.
       // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
-      // An edit of a named kind of document is settled by the document; the trained classifier knew no such requests.
+      // An edit of a named kind of document is settled by the document.
       const editSettled = !materials.length && /zmiana (?:dokumentu nazwanego|pisma bez)/u.test(taskRoute?.reason ?? "");
-      if (request.modelRoute && !(editSettled && request.modelRoute.by === "UCZONY") && !taskRoute?.reason.startsWith("kontynuacja")) {
+      if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
         const byModel = request.modelRoute;
-        const who = byModel.by === "UCZONY" ? "routing programowy (uczony)" : "routing Bielika";
+        const who = "routing Bielika";
         audit.record("gate", "ROUTING_MODEL", "OK", { detail: `by=${byModel.by ?? "BIELIK"};model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
         if (byModel.form === "PROSTA") {
           if (taskRoute) step("SKILLS", `${who}: pytanie w prostej formie (wzorce: ${taskRoute.primary})`);
           taskRoute = null;
         } else if (byModel.skill && this.registry.get(byModel.skill)) {
           if (byModel.skill !== taskRoute?.primary) step("SKILLS", `${who}: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
-          taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: byModel.by === "UCZONY" ? "routing programowy (klasyfikator uczony)" : "routing modelu lokalnego (Bielik)" };
+          taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: "routing modelu lokalnego (Bielik)" };
         }
       } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
