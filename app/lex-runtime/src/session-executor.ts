@@ -6703,7 +6703,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         return {
           check,
           semantic: check ? semanticProblems(check) : [],
-          lexical: caseCheckOn ? caseContentFindings(answer, caseSourceTexts, topic).filter((item) => !judged.has(item.signature)) : [],
+          lexical: caseCheckOn ? caseContentFindings(answer, caseSourceTexts, topic, [request.query, ...documentTexts]).filter((item) => !judged.has(item.signature)) : [],
           courts: caseCheckOn ? courtAttributionFindings(answer) : []
         };
       };
@@ -7830,7 +7830,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // A blocked citation gate named at the top (point 9), not only in the audit.
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };
-        const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED").map((item) => names[item.id]!);
+        // A figure left with ⚠️ is not a failed check of the provisions: the line above already says so.
+        const provision = finalization.findings.some((finding) => finding.status !== "VERIFIED" && finding.reference.kind !== "amount");
+        const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED" && (item.id !== "LEGAL_CITATIONS" || provision)).map((item) => names[item.id]!);
         return blocked.length ? [`kontrola ${blocked.join(", ")} nie przeszła — sprawdź oznaczone miejsca, zanim oprzesz się na odpowiedzi lub złożysz pismo`] : [];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),

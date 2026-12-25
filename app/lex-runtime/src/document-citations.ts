@@ -38,6 +38,28 @@ export type ProcessedDocumentCitations = {
   };
 };
 
+/**
+ * One to three words quoted in the grammatical form the sentence needs („ostatecznym”, „obejmującym montaż” for
+ * "Ostateczne wynagrodzenie …, obejmujące montaż"): the place of the same words. A longer quote stays word for word.
+ */
+export function locateInflected(text: string, quote: string): { start: number; end: number } | undefined {
+  const wanted = quote.toLocaleLowerCase("pl").match(/[\p{L}\d]+/gu) ?? [];
+  if (wanted.length === 0 || wanted.length > 3 || !wanted.some((word) => word.length >= 6)) return undefined;
+  const words = [...text.matchAll(/[\p{L}\d]+/gu)];
+  const same = (a: string, b: string): boolean => {
+    if (a === b) return true;
+    // All but the ending: "wymagalne" is not "wymagane".
+    const stem = Math.max(4, Math.min(a.length, b.length) - 1);
+    return !/\d/u.test(a + b) && Math.min(a.length, b.length) >= stem && Math.abs(a.length - b.length) <= 3 && a.slice(0, stem) === b.slice(0, stem);
+  };
+  for (let index = 0; index + wanted.length <= words.length; index += 1) {
+    if (!wanted.every((word, offset) => same(word, words[index + offset]![0].toLocaleLowerCase("pl")))) continue;
+    const last = words[index + wanted.length - 1]!;
+    return { start: words[index]!.index, end: last.index + last[0].length };
+  }
+  return undefined;
+}
+
 export const QUOTE_MISMATCH_MARKER = "⚠️ [CYTAT NIEZGODNY Z DOKUMENTEM]";
 export const QUOTE_UNSOURCED_MARKER = "⚠️ [CYTAT NIEODNALEZIONY W AKTACH]";
 
@@ -831,7 +853,9 @@ function processMarkers(
       ? SIGNATURE_BEFORE.exec(before.slice(0, -CASE_MATERIAL_MARKER_TEXT.length).trimEnd())?.[1]?.replace(/^sygn\.?\s*(?:akt\s*)?:?\s*/iu, "")
       : undefined;
     if (signature && !location) location = locateQuote(resolved.chunk.text, signature);
-    const quoteFidelity = !quote
+    const inflected = quote && !location ? locateInflected(resolved.chunk.text, quote) : undefined;
+    if (inflected) location = inflected;
+    const quoteFidelity = !quote || inflected
       ? undefined
       : location
         ? "EXACT" as const

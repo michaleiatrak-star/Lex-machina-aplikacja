@@ -385,10 +385,12 @@ export function courtWarning(findings: CourtFinding[]): string {
   return findings.map((item) => `⚠️ Kontrola aplikacji: sygn. ${item.signature} to orzeczenie — ${COURT_LABEL[item.actual]}, nie ${COURT_LABEL[item.named]}.`).join("\n");
 }
 
-export function caseContentFindings(answer: string, sources: string[], topicText: string): CaseGroundingFinding[] {
+export function caseContentFindings(answer: string, sources: string[], topicText: string, caseFiles: string[] = []): CaseGroundingFinding[] {
   const terms = topicTerms(topicText);
   if (!terms.length || !sources.length) return [];
   const paragraphs = answer.split(/\n\s*\n/u);
+  // The parties' own documents are quoted next to a ruling too (a report and an e-mail were taken for its words, live 2026-12-25).
+  const own = squeeze(fold(caseFiles.join("\n")));
   const findings = new Map<string, CaseGroundingFinding>();
   paragraphs.forEach((paragraph, index) => {
     for (const match of paragraph.matchAll(SIGNATURE)) {
@@ -402,7 +404,7 @@ export function caseContentFindings(answer: string, sources: string[], topicText
         ...terms.filter((term) => contains(window, term) && !contains(foldedText, term)).map((term) => term.word),
         // A thesis quoted as the judgment's own words must be in its text, word for word.
         ...quotesIn(claimWindow(paragraphs, index))
-          .filter((quote) => !squeeze(foldedText).includes(squeeze(fold(quote))))
+          .filter((quote) => !squeeze(foldedText).includes(squeeze(fold(quote))) && !own.includes(squeeze(fold(quote))))
           .map((quote) => `cytat „${quote.length > 80 ? `${quote.slice(0, 77)}...` : quote}”`)
       ];
       if (!missing.length) continue;
