@@ -48,6 +48,13 @@ describe("module maps from SKILL.md", () => {
     expect(triggeredModules(map, { text: "zażalenie na postanowienie", stage: "W2" }).map((entry) => entry.resource)).toContain("JUR:zazalenie-adresat-gate");
     expect(triggeredModules(map, { text: "apelacja od wyroku", stage: "W1" }).map((entry) => entry.resource)).not.toContain("pisma-procesowe-v3/modules/MOD-SZABLONY.md");
   });
+
+  it("a claim or an appeal reads the fee module, an evidence motion does not (live claim 2026-12-25)", () => {
+    const map = moduleMap(registry, "pisma-procesowe-v3");
+    const reads = (text: string) => triggeredModules(map, { text, stage: "W2" }).some((entry) => entry.resource === "JUR:pisma-oplaty");
+    for (const text of ["Przygotuj pozew o zapłatę za maszynę", "apelacja od wyroku", "zażalenie na postanowienie"]) expect(reads(text), text).toBe(true);
+    for (const text of ["wniosek dowodowy o przesłuchanie świadka", "pismo przygotowawcze powoda"]) expect(reads(text), text).toBe(false);
+  });
 });
 
 describe("a module the skill forbids to call is not read (live case 2026-11-22)", () => {
