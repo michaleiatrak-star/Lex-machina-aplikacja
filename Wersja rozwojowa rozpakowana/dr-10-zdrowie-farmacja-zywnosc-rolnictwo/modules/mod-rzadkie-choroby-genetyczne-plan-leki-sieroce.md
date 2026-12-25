@@ -65,15 +65,15 @@ genetyczne i wsparcie państwa — dotąd CAŁKOWITA LUKA w całym systemie.
     otwarte, MZ rozważa kolejne edycje, ale bez konkretnego zobowiązania.
   - ⚠️ **"MARTWY PUNKT" (mzdrowie.pl, czerwiec 2026):** ostateczne
     wdrożenie Systemu dla Chorób Rzadkich UZALEŻNIONE od wejścia w
-    życie odrębnej ustawy o systemie informacji w ochronie zdrowia
-    (SIOZ) — prace informatyczne ZAKOŃCZONE, ale system czeka na
+    życie NOWELIZACJI ustawy o systemie informacji w ochronie zdrowia
+    (sama ustawa obowiązuje — t.j. Dz.U. 2026 poz. 1304) — prace informatyczne ZAKOŃCZONE, ale system czeka na
     podstawę prawną do uruchomienia. To realne, aktualne wąskie
     gardło — nie samo istnienie Planu, tylko brak ustawowej podstawy
     dla jego kluczowego elementu informatycznego.
   ⭐ **Wniosek praktyczny:** przy sprawie dot. dostępu pacjenta do
   OECR/rejestru — Plan formalnie ISTNIEJE i jest aktywny (do końca
   2026), ale System dla Chorób Rzadkich (rejestr + karta pacjenta) NIE
-  jest jeszcze operacyjny z powodu braku ustawy SIOZ — to rozróżnienie
+  jest jeszcze operacyjny z powodu braku nowelizacji ustawy o SIOZ — to rozróżnienie
   ma znaczenie przy ocenie realnych praw pacjenta "na papierze" vs "w
   praktyce".
 ```
@@ -127,10 +127,16 @@ F) MONITOROWANIE realizacji planu
 
 ```
 □ DEFINICJA (prawo UE): "sierocy produkt leczniczy" — lek przeznaczony
-  do diagnozowania/zapobiegania/leczenia chorób RZADKICH, wobec
-  którego NIE OPŁACAŁOBY SIĘ producentowi ponosić normalnych kosztów
-  opracowania BEZ zachęt regulacyjnych — podstawa: Rozporządzenie (WE)
+  do diagnozowania/zapobiegania/leczenia stanu zagrażającego życiu lub
+  powodującego chroniczny ubytek zdrowia, gdy występuje u nie więcej niż
+  5 na 10 000 osób ALBO gdy bez zachęt zwrot kosztów opracowania byłby
+  mało prawdopodobny; ponadto brak zadowalającej metody albo znacząca
+  korzyść (art. 3 ust. 1) — podstawa: Rozporządzenie (WE)
   nr 141/2000 Parlamentu Europejskiego i Rady z 16.12.1999 r.
+  [OD 2028-12-24: rozporządzenie (UE) 2026/2648] — nowe rozporządzenie farmaceutyczne (Dz.U. L 2026/2648
+  z 3.12.2026, w życie 23.12.2026) uchyla rozporządzenia 141/2000, 726/2004 i 1901/2006 (art. 185).
+  Oznaczenia sierocego przyznane wcześniej pozostają, a 7-letni okres ważności liczy się od 24.12.2028;
+  wyłączność rynkowa ze starych wniosków — nadal według art. 8 rozp. 141/2000 (art. 186)
 
 ⭐ PROBLEM SYSTEMOWY (odnotowany przez ekspertów): leki sieroce
   stosowane w chorobach rzadkich HISTORYCZNIE KONKUROWAŁY o refundację
@@ -160,11 +166,18 @@ Checklist praktyczny (refundacja):
 □ Sprawdź, czy KONKRETNY lek dla danej choroby rzadkiej figuruje na
   AKTUALNEJ liście refundacyjnej (aktualizowanej co 3 miesiące) —
   gov.pl/web/zdrowie → wykazy refundacyjne
-□ Jeśli lek NIE jest refundowany — rozważ ścieżkę WNIOSKU o objęcie
-  refundacją (procedura AOTMiT) lub RATUNKOWY DOSTĘP DO TECHNOLOGII
-  LEKOWEJ (RDTL, ⚠️ mechanizm istniejący w polskim systemie ochrony
-  zdrowia dla sytuacji wyjątkowych — NIE opracowany w pełni w tym
-  module, punkt startowy, sprawdź odrębnie)
+□ Jeśli lek NIE jest refundowany — pacjent NIE składa wniosku o objęcie
+  refundacją (składa go wnioskodawca, m.in. podmiot odpowiedzialny —
+  art. 2 pkt 27, art. 24 ust. 1 URef); dla pacjenta:
+  → RATUNKOWY DOSTĘP DO TECHNOLOGII LEKOWEJ (RDTL, art. 47d USOZ) —
+    uruchamia ŚWIADCZENIODAWCA (szpital), gdy wyczerpano technologie
+    finansowane ze środków publicznych i jest pozytywna opinia
+    konsultanta krajowego albo wojewódzkiego; do 3 miesięcy albo trzech
+    cykli, z możliwością kontynuacji; lek dopuszczony do obrotu i
+    dostępny na rynku; wyłączenia, m.in. po odmowie refundacji (art. 47f
+    ust. 3)
+  → lek sprowadzany z zagranicy na zapotrzebowanie — wniosek pacjenta o
+    refundację do ministra zdrowia (art. 39 URef)
 ```
 
 ---
@@ -181,9 +194,11 @@ Checklist praktyczny (refundacja):
 □ Czy pacjent POSIADA Paszport Pacjenta z Chorobą Rzadką — przydatny
   przy KAŻDYM kontakcie z placówką medyczną SPOZA specjalizacji
 □ Czy lek potrzebny pacjentowi jest już REFUNDOWANY — sprawdź
-  AKTUALNĄ listę, a jeśli nie — rozważ ścieżkę wnioskową
+  AKTUALNĄ listę, a jeśli nie — RDTL przez szpital albo wniosek o
+  refundację leku sprowadzanego z zagranicy (sekcja 4)
 □ Czy sprawa dotyczy DZIECKA urodzonego z ciężką/nieuleczalną chorobą —
-  sprawdź ŚWIADCZENIE "ZA ŻYCIEM" (4000 zł jednorazowo) i pozostałe
+  sprawdź ŚWIADCZENIE "ZA ŻYCIEM" (4000 zł jednorazowo; wniosek w 12 miesięcy
+  od narodzin — art. 10 ustawy, Dz.U. 2024 poz. 1829) i pozostałe
   świadczenia opiekuńcze — patrz `mod-ustawa-swiadczenia-rodzinne.md`
   (DR-04, rozbudowany 2026-07-20) dla PEŁNEGO opracowania wsparcia dla
   RODZIN i OPIEKUNÓW

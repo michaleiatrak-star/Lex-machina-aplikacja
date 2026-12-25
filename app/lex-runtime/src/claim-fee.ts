@@ -40,6 +40,9 @@ export function claimFeeNotices(lines: readonly string[], rates: Rates | null, d
   const claimed = new RegExp(`(?:zasądzeni|zapłat)\\p{L}*[^\\n]{0,200}?${AMOUNT}`, "iu").test(text);
   if (!claimed) return [];
   const valued = new RegExp(`(?:warto[śs]\\p{L}*\\s+przedmiotu\\s+sporu|(?<![\\p{L}])w\\.?p\\.?s\\.?(?![\\p{L}]))[^\\d\\n]{0,80}\\n?[^\\d\\n]{0,20}${AMOUNT}`, "iu").exec(text);
+  // "Wartość przedmiotu sporu: [Kwota do ustalenia] zł": the next amount of the letter (the fee) is no value in dispute.
+  const valueLine = lines.find((line) => /warto[śs]\p{L}*\s+przedmiotu\s+sporu\s*:/iu.test(line));
+  if (valueLine && /:[\s*]*\[/u.test(valueLine)) return ["Wartość przedmiotu sporu w pozwie jest pustym polem: wpisz ją i sprawdź opłatę sądową."];
   if (!valued) return ["Pozew o zapłatę nie podaje wartości przedmiotu sporu: uzupełnij ją przed złożeniem."];
   // Labour courts and exemptions have rules of their own: the general rate would mislead.
   if (!rates || /s[ąa]d\p{L}*\s+pracy|wydzia\p{L}*\s+pracy|zwoln\p{L}*\s+(?:od|z)\s+(?:\p{L}+\s+)?(?:koszt|opłat)|elektroniczn\p{L}*\s+postępowani/iu.test(text)) return [];

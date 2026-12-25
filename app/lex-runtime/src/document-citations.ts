@@ -38,6 +38,28 @@ export type ProcessedDocumentCitations = {
   };
 };
 
+/**
+ * One to three words quoted in the grammatical form the sentence needs („ostatecznym”, „obejmującym montaż” for
+ * "Ostateczne wynagrodzenie …, obejmujące montaż"): the place of the same words. A longer quote stays word for word.
+ */
+export function locateInflected(text: string, quote: string): { start: number; end: number } | undefined {
+  const wanted = quote.toLocaleLowerCase("pl").match(/[\p{L}\d]+/gu) ?? [];
+  if (wanted.length === 0 || wanted.length > 3 || !wanted.some((word) => word.length >= 6)) return undefined;
+  const words = [...text.matchAll(/[\p{L}\d]+/gu)];
+  const same = (a: string, b: string): boolean => {
+    if (a === b) return true;
+    // All but the ending: "wymagalne" is not "wymagane".
+    const stem = Math.max(4, Math.min(a.length, b.length) - 1);
+    return !/\d/u.test(a + b) && Math.min(a.length, b.length) >= stem && Math.abs(a.length - b.length) <= 3 && a.slice(0, stem) === b.slice(0, stem);
+  };
+  for (let index = 0; index + wanted.length <= words.length; index += 1) {
+    if (!wanted.every((word, offset) => same(word, words[index + offset]![0].toLocaleLowerCase("pl")))) continue;
+    const last = words[index + wanted.length - 1]!;
+    return { start: words[index]!.index, end: last.index + last[0].length };
+  }
+  return undefined;
+}
+
 export const QUOTE_MISMATCH_MARKER = "⚠️ [CYTAT NIEZGODNY Z DOKUMENTEM]";
 export const QUOTE_UNSOURCED_MARKER = "⚠️ [CYTAT NIEODNALEZIONY W AKTACH]";
 
@@ -619,6 +641,21 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
   return { text: output + text.slice(cursor), list };
 }
 
+/**
+ * A row of a table of statements the letter must not make ("Twierdzenia, których pozew nie może zawierać |
+ * Dlaczego odpada"): its first cell is wording the answer rejects, not a quote from the files (live 2026-12-25).
+ */
+function rejectedStatement(text: string, start: number, end: number): boolean {
+  const lineStart = text.lastIndexOf("\n", start) + 1;
+  if (!/^\s*\|\s*(?:\d+\s*\|)?[\s*_]*$/u.test(text.slice(lineStart, start)) || !/^[\s*_]*(?:\([^|\n]*\)\s*)?\|/u.test(text.slice(end, end + 200))) return false;
+  const above = text.slice(0, lineStart).split("\n");
+  let at = above.length - 2;
+  while (at >= 0 && /^\s*\|/u.test(above[at]!)) at -= 1;
+  const header = above[at + 1] ?? "";
+  const title = above.slice(Math.max(0, at - 2), at + 1).join(" ");
+  return /(?<![\p{L}])(?:odpada|odrzucon\p{L}*|niedopuszczaln\p{L}*|nie\s+(?:może|mogą|wolno|należy)\s+(?:zawiera|pisa|twierdzi|używ|podnosi)\p{L}*)/iu.test(`${title} ${header}`);
+}
+
 // Quotes without a marker: linked when found in a case document; flagged when attributed to
 // a document yet found neither there nor in the thread or the case law read in this turn.
 function linkUnmarkedQuotes(
@@ -665,6 +702,7 @@ function linkUnmarkedQuotes(
     if (/^[^.!\n]*\?/u.test(text.slice(end, end + 200)) && !/:\s*[*_]*$/u.test(text.slice(Math.max(0, match.index - 4), match.index))) continue;
     // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
     if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
+    if (rejectedStatement(text, match.index, end)) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
     // A report's table quotes the pleading itself ("zmieniam powództwo wobec pozwanej 1", the old wording and
     // the new one; live replica 2026-12-22): its own words, no case document's. A quote inside the pleading
@@ -831,7 +869,9 @@ function processMarkers(
       ? SIGNATURE_BEFORE.exec(before.slice(0, -CASE_MATERIAL_MARKER_TEXT.length).trimEnd())?.[1]?.replace(/^sygn\.?\s*(?:akt\s*)?:?\s*/iu, "")
       : undefined;
     if (signature && !location) location = locateQuote(resolved.chunk.text, signature);
-    const quoteFidelity = !quote
+    const inflected = quote && !location ? locateInflected(resolved.chunk.text, quote) : undefined;
+    if (inflected) location = inflected;
+    const quoteFidelity = !quote || inflected
       ? undefined
       : location
         ? "EXACT" as const

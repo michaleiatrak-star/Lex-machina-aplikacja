@@ -1,7 +1,8 @@
 {
   "Osobna baza prawa tego kraju:": "Eigene Rechtsdatenbank dieses Landes:",
   "trwa pobieranie listy aktów.": "die Liste der Rechtsakte wird geladen.",
-  "Pobieranie trwa w tle.": "Der Download läuft im Hintergrund.",
+  "Pobieranie na ten komputer trwa w tle.": "Der Download auf diesen Computer läuft im Hintergrund.",
+  "Całość jest na tym komputerze; nowe i zmienione dokumenty są pobierane raz na dobę.": "Alles liegt auf diesem Computer; neue und geänderte Dokumente werden einmal täglich geladen.",
  "\n\n_Oś czasu zapisana w pamięci sprawy: kolejne prace w tej sprawie (także w nowym wątku) z niej korzystają._": "\n\n_Zeitleiste im Fallgedächtnis gespeichert: weitere Arbeiten in diesem Fall (auch in einem neuen Thread) nutzen sie._",
  " (Ty)": " (Sie)",
  " (ciąg dalszy)": " (Fortsetzung)",

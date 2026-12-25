@@ -1,7 +1,8 @@
 {
   "Osobna baza prawa tego kraju:": "Base juridique propre à ce pays :",
   "trwa pobieranie listy aktów.": "la liste des textes est en cours de téléchargement.",
-  "Pobieranie trwa w tle.": "Le téléchargement se poursuit en arrière-plan.",
+  "Pobieranie na ten komputer trwa w tle.": "Le téléchargement sur cet ordinateur se poursuit en arrière-plan.",
+  "Całość jest na tym komputerze; nowe i zmienione dokumenty są pobierane raz na dobę.": "Tout est sur cet ordinateur ; les documents nouveaux et modifiés sont téléchargés une fois par jour.",
  "\n\n_Oś czasu zapisana w pamięci sprawy: kolejne prace w tej sprawie (także w nowym wątku) z niej korzystają._": "\n\n_Chronologie enregistrée dans la mémoire du dossier : les travaux suivants dans ce dossier (y compris dans un nouveau fil) l'utilisent._",
  " (Ty)": " (vous)",
  " (ciąg dalszy)": " (suite)",

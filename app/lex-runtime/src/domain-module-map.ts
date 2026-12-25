@@ -207,7 +207,7 @@ function moduleHead(file: string | null): string {
   }
   const headings = head
     .split("\n")
-    .filter((line) => /^#{1,3}\s/.test(line) && !/HARD GATE|ALERT|ZAKAZ|CZYTAJ|CHANGELOG|STATUS/iu.test(line))
+    .filter((line) => /^#{1,3}\s/.test(line) && !/HARD GATE|ALERT|ZAKAZ|CZYTAJ|CHANGELOG|STATUS|FAZA 0/iu.test(line))
     .map((line) => line.replace(/^#+\s*/, "").replace(/\.md\b/g, ""));
   const scope = /\*\*Zakres:?\*\*:?\s*([\s\S]{0,400}?)(?:\n\s*\n|$)/u.exec(head)?.[1] ?? "";
   // "**Hasła spraw:** ..." — the words a client uses for this module's matters.
@@ -879,7 +879,7 @@ function rankByPhrases(
 // Words labour law shares with civil contracts: the remuneration of a contractor and its reduction
 // for defects (art. 560 k.c.), a site manager, a notice. Without a word of employment they name
 // labour law only possibly (live test 2026-11-27: a construction works case went to DR-04).
-const SHARED_WITH_CIVIL = new Set(["wynagrodzenie", "obniżenie wynagrodzenia", "kierownik", "wypowiedzenie", "umowa na czas określony", "umowa na czas nieokreślony", "kara umowna", "premia", "szef"]);
+const SHARED_WITH_CIVIL = new Set(["wynagrodzenie", "potrącenie z wynagrodzenia", "potrącenia z wynagrodzenia", "potrącenie", "obniżenie wynagrodzenia", "kierownik", "wypowiedzenie", "umowa na czas określony", "umowa na czas nieokreślony", "kara umowna", "premia", "szef"]);
 const EMPLOYMENT = /(?<![a-z])(?:pracodawc\w*|pracowni\w*|zatrudni\w*|umow\w* o prac\w*|stosun\w* pracy|zakla\w* pracy|kodeks\w* pracy|k\.p\.|zus\w*|etat\w*|urlop\w*|swiadectw\w* pracy|zwolni\w* (?:z pracy|dyscyplinar)\w*|zwolnieni\w* lekarsk\w*|mobbing\w*|nadgodzin\w*|sad\w* pracy|wydzial\w* pracy)/u;
 function withoutBorrowedLabourWords<T extends { skill: string; matched: string[]; weight: number }>(ranked: T[], text: string): T[] {
   if (EMPLOYMENT.test(fold(text))) return ranked;

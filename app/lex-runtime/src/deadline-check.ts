@@ -118,7 +118,9 @@ export function datedPlaces(written: string): Dated[] {
     const before = text.slice(Math.max(0, start - 140), start).split(/\n|(?<=\p{L}{3}[.;])\s+(?=[\p{Lu}*])/u).at(-1)!;
     const cue = [...before.matchAll(CUE)].at(-1);
     const after = cue ? null : new RegExp(`^[\\s*,()]*(?:\\p{L}+\\s+){0,2}(?:${BASE})`, "iu").exec(text.slice(end, end + 60));
-    places.push({ start, end, value, role: cue ? (cue[1] ? "BASE" : cue[2] ? "END" : null) : after ? "BASE" : null });
+    // "odsetki do dnia 14 lipca oraz od dnia 15 lipca": the second day begins something, it ends no term.
+    const begins = Boolean(cue?.[2]) && /(?<![\p{L}])od\s+(?:dnia\s+)?[\s*]*$/iu.test(before);
+    places.push({ start, end, value, role: cue ? (cue[1] ? "BASE" : cue[2] && !begins ? "END" : null) : after ? "BASE" : null });
   }
   return places;
 }
@@ -191,12 +193,28 @@ function nearFindings(answer: string, question: string): DeadlineFinding[] {
   const terms = termsIn(`${question}\n${answer}`);
   const counted = [...bases].flatMap((base) => terms.flatMap((term) => countedEnds(base, term, `${question}\n${answer}`).map((item) => ({ base, term, ...item }))));
   const right = new Set(counted.map((item) => item.end));
+  // Several events (a work handed over on the 14th, an invoice served on the 15th): a term belongs to one of them,
+  // so a day off counts only for the event named last before the date and the term of the date's own line
+  // (live contract 2026-12-25: a correct "60 dni upłynęło 14 czerwca" was marked wrong by the other event).
+  const spoken = unmarked(answer);
+  const events = places.filter((place) => place.role === "BASE");
+  const belongs = (place: Dated, item: { base: string; term: Term }) => {
+    if (bases.size < 2) return true;
+    const line = spoken.slice(spoken.lastIndexOf("\n", place.start - 1) + 1, (spoken.indexOf("\n", place.end) + 1 || spoken.length + 1) - 1);
+    const last = events.filter((event) => event.start < place.start).at(-1);
+    return (!last || last.value === item.base) && termsIn(line).some((term) => term.count === item.term.count && term.unit === item.term.unit);
+  };
+  // The nominal end on a free day, with the shift said next to it, is a correct count.
+  const shiftSaid = (place: Dated, item: Counted) =>
+    /przesu|wolny|sobot|niedziel|święt|robocz/iu.test(spoken.slice(place.end, place.end + 160)) || places.some((other) => other.value === item.end && Math.abs(other.start - place.start) < 200);
   const findings: DeadlineFinding[] = [];
   for (const place of ends) {
     if (right.has(place.value) || bases.has(place.value)) continue;
+    const nominal = counted.filter((item) => item.nominal === place.value && belongs(place, item));
+    if (nominal.some((item) => shiftSaid(place, item))) continue;
     // A day off the true end; or the nominal end (a day off it) that falls on a free day.
-    const near = counted.find((item) => Math.abs(time(place.value) - time(item.end)) === DAY && place.value > item.base) ??
-      counted.find((item) => item.nominal !== item.end && Math.abs(time(place.value) - time(item.nominal)) <= DAY && place.value > item.base);
+    const near = nominal[0] ?? counted.find((item) => belongs(place, item) && Math.abs(time(place.value) - time(item.end)) === DAY && place.value > item.base) ??
+      counted.find((item) => belongs(place, item) && item.nominal !== item.end && Math.abs(time(place.value) - time(item.nominal)) <= DAY && place.value > item.base);
     if (near) findings.push({ start: place.start, end: place.end, written: place.value, correct: near.end, base: near.base, term: near.term, ...(near.basis ? { basis: near.basis } : {}) });
   }
   return findings;

@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { detectFirmNames } from "./firm-names.js";
 import type { ManualPrivacyDirective, PiiKind, PseudonymizationFinding } from "./pseudonymizer.js";
 
 /**
@@ -8,7 +9,8 @@ import type { ManualPrivacyDirective, PiiKind, PseudonymizationFinding } from ".
  * value appears nowhere else the user supplied (their messages, attached
  * documents) and the history is complete (no omitted or summarized part, which
  * could hide where the value came from). Identifiers (PESEL, IBAN, …) are
- * always protected.
+ * always protected, and so is a firm: an answer names one from a register (KRS, the VAT list),
+ * and a name kept in one step but masked in the next rewrites the conversation the model has cached.
  */
 const EXAMPLE_KINDS = new Set<PiiKind>(["PERSON", "ADDRESS", "BIRTH_DATE", "EMAIL", "PHONE"]);
 const TURN = /(?:^|\n\n)(Użytkownik|Asystent): /g;
@@ -68,10 +70,12 @@ export function exampleDataKeepDirectives(
     cursor = range.end;
   }
   supplied = fold(supplied + text.slice(cursor) + "\n" + otherUserText);
+  const firms = detectFirmNames(text);
   const keep: ManualPrivacyDirective[] = [];
   for (const finding of findings) {
     if (!EXAMPLE_KINDS.has(finding.kind)) continue;
     if (!ranges.some((range) => finding.start >= range.start && finding.end <= range.end)) continue;
+    if (firms.some((firm) => firm.start < finding.end && finding.start < firm.end)) continue;
     const words = stems(text.slice(finding.start, finding.end));
     if (!words.length || words.some((word) => supplied.includes(word) || knownReal.has(hash(word)))) continue;
     if (keep.some((item) => item.start < finding.end && finding.start < item.end)) continue;

@@ -284,7 +284,8 @@ export const ACT_RULE = new WeakMap<ResolvedAct, string>();
 const ACT_HEAD = /(?<![\p{L}])(?:ustaw|kodeks|rozporządzeni|praw[oaem]\s|ordynacj|konstytucj|dyrektyw|traktat|konwencj|kart\p{L}*\s+praw)/giu;
 const ALIAS = /\((?:[^()]{0,160}?[;,]\s*)?(?:dalej(?:\s+(?:jako|też|również|zwan\p{L}*|w\s+skrócie|cyt\.?|powoływan\p{L}*))?|zwan\p{L}*\s+dalej|w\s+skrócie|dalej\s+w\s+skrócie)\s*(?:jako|też)?\s*[:\-–]?\s*[„"“']?([^()„”"“]{1,50}?)[”"“']?\s*\)/giu;
 // Between the references of one list: a comma, "i", "oraz", "lub", "w zw. z", "w związku z", "a także".
-const LIST_GAP = /^[\s,;]*(?:(?:i|oraz|lub|albo|a\s+także|jak\s+również|jak\s+i|a|w\s+zb\.?\s*z|w\s+zw\.?|na|do|z|ze|od|przez|w|we|w\s+zw\.?\s*z|w\s+związku\s+z|w\s+powiązaniu\s+z|w\s+zw\.?z|zw\.?\s*z|związku\s+z|tj\.|czy|bądź|względnie|ewentualnie|tudzież|[-–])[\s,]*)*$/iu;
+// At most eight such words: "w zw. z" reads in several ways, and unbounded repeats froze the server.
+const LIST_GAP = /^[\s,;]*(?:(?:i|oraz|lub|albo|a\s+także|jak\s+również|jak\s+i|a|w\s+zb\.?\s*z|w\s+zw\.?|na|do|z|ze|od|przez|w|we|w\s+zw\.?\s*z|w\s+związku\s+z|w\s+powiązaniu\s+z|w\s+zw\.?z|zw\.?\s*z|związku\s+z|tj\.|czy|bądź|względnie|ewentualnie|tudzież|[-–])[\s,]*){0,8}$/iu;
 const wordStems = (text: string): string[] => text.toLocaleLowerCase("pl").normalize("NFKC").replace(/[.,;:]/gu, " ").split(/\s+/u).filter(Boolean).map((word) => word.slice(0, 4));
 
 // The kind of act a word points to ("Rozporządzenia" -> the regulation last named).
@@ -536,7 +537,7 @@ export function resolveActs(text: string, spans: Array<readonly [number, number]
     while (last + 1 < spans.length && spans[last + 1]![0] - spans[last]![1] <= 40 && LIST_GAP.test(text.slice(spans[last]![1], spans[last + 1]![0]))) last++;
     // Bare numbers continuing the list ("art. 120, 121 § 1, 122, 124 ... Ordynacji") belong to it too.
     let window = text.slice(spans[last]![1], spans[last]![1] + 400)
-      .replace(/^(?:[\s,;–-]*(?:i|oraz|lub|albo|w\s+zw\.?\s*z)?\s*(?:§\s*)?\d+\p{Ll}{0,2}(?:\s*(?:§|ust\.?|pkt\.?|lit\.?|zd\.?)\s*[\d\p{Ll}]{1,4}(?![\p{L}]))*)+(?=[\s,;])/u, "")
+      .replace(/^(?:[\s,;–-]*(?:i|oraz|lub|albo|w\s+zw\.?\s*z)?\s*(?:§\s*)?\d+(?!\d)\p{Ll}{0,2}(?!\p{L})(?:\s*(?:§|ust\.?|pkt\.?|lit\.?|zd\.?)\s*[\d\p{Ll}]{1,4}(?![\p{L}\d]))*(?=[\s,;–-]))+(?=[\s,;])/u, "")
       .slice(0, 90);
     // To the sentence's end or the next reference, whose act is its own.
     const stop = window.search(/[.;]\s+(?=\p{Lu})|[„“”"]|(?<![\p{L}])art\.?\s*\d/iu);

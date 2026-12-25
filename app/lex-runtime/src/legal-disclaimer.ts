@@ -51,7 +51,7 @@ export function splitTrailingDisclaimer(answer: string): { body: string; disclai
   const note = paragraphs.findIndex((paragraph) => PLEADING_NOTE.test(paragraph) && !CLOSING.test(paragraph) && paragraph.length < 1_500);
   if (note < 0) return splitDisclaimer(answer);
   const rest = splitDisclaimer([...paragraphs.slice(0, note), ...paragraphs.slice(note + 2)].join(""));
-  return { body: rest.body.replace(/(?:\n\s*-{3,}\s*)+$/u, "").trimEnd(), disclaimer: [rest.disclaimer, paragraphs[note]!.trim()].filter(Boolean).join("\n\n") };
+  return { body: rest.body.replace(/(?:\n\s*-{3,}[^\S\n]*)+\s*$/u, "").trimEnd(), disclaimer: [rest.disclaimer, paragraphs[note]!.trim()].filter(Boolean).join("\n\n") };
 }
 
 /** A section the application adds to the model's answer, before the closing disclaimer (after it, it was cut off with it). */

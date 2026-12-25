@@ -1,7 +1,8 @@
 {
   "Osobna baza prawa tego kraju:": "Separate law database for this country:",
   "trwa pobieranie listy aktów.": "the list of acts is being downloaded.",
-  "Pobieranie trwa w tle.": "The download continues in the background.",
+  "Pobieranie na ten komputer trwa w tle.": "The download to this computer continues in the background.",
+  "Całość jest na tym komputerze; nowe i zmienione dokumenty są pobierane raz na dobę.": "Everything is on this computer; new and changed documents are downloaded once a day.",
  "Poczekaj, aż narzędzia do dokumentów zakończą pracę. Gdy aktualizacja będzie gotowa, wybierz „Uruchom ponownie i zaktualizuj”.": "Wait for the document tools to finish. When the update is ready, choose Restart and update.",
  "Nie można rozpocząć ponownego uruchomienia. Sprawdź, czy Twoje konto ma uprawnienia administratora w Lex Machina, i spróbuj ponownie.": "The restart could not be started. Check that your account has administrator permissions in Lex Machina and try again.",
  "Zaktualizowano Lex Machina do wersji {version}.": "Lex Machina was updated to version {version}.",
@@ -247,6 +248,8 @@
  "nie obowiązuje": "not in force",
  "uchylony": "repealed",
  "wygasły": "expired",
+ "jeszcze nie wszedł w życie": "not yet in force",
+ "wszedł w życie, sprawdź datę stosowania": "in force, check the date of application",
  "nie": "no",
  "Rekord z oficjalnego źródła:": "Record from an official source:",
  ", pobrany {date}": ", retrieved {date}",
@@ -4169,5 +4172,9 @@
   "Model z konta (styl wzoru, zużywa tokeny)": "The account's model (the template's styles, uses tokens)",
   "Aplikacja bierze ze wzoru nagłówek, stopkę i marginesy. Model układa też treść w stylach wzoru: nagłówki, wcięcia, czcionki. Nie widzi treści pisma; tekst i dane wstawia aplikacja. Działa przy wzorze DOCX i modelu z konta; model lokalny zawsze używa układu aplikacji.": "The application takes the header, footer and margins from the template. The model also lays out the text in the template's styles: headings, indents, fonts. It does not see the letter's text; the application puts in the text and the data. It works with a DOCX template and an account model; a local model always uses the application's layout.",
   " Treść ułożył model w stylach wzoru.": " The model laid out the text in the template's styles.",
-  " Układu od modelu nie udało się użyć, treść ułożyła aplikacja.": " The model's layout could not be used; the application laid out the text."
+  " Układu od modelu nie udało się użyć, treść ułożyła aplikacja.": " The model's layout could not be used; the application laid out the text.",
+  "Dodaj wzór": "Add template",
+  "Wybierz plik wzoru": "Choose the template file",
+  "Wzór kancelarii może dodać administrator.": "Only an administrator can add a firm template.",
+  "recenzja końcowa wskazała braki, które możesz uzupełnić tylko Ty (lista powyżej). Plik roboczy powstaje teraz. Podaj brakujące dane, a recenzja zostanie powtórzona.": "the final review found gaps only you can fill (list above). The draft file is being made now. Give the missing facts and the review will run again."
 }

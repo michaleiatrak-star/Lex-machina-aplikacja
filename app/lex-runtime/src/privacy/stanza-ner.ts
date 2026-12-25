@@ -66,6 +66,8 @@ implements NamedEntityRecognizer {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly cache = new Map<string, WorkerSpan[]>();
   private readonly partCache = new Map<string, WorkerSpan[]>();
+  // Paragraphs being read now (null: that reading failed): the same one asked for meanwhile waits for it.
+  private readonly partPending = new Map<string, Promise<WorkerSpan[] | null>>();
 
   constructor(options: LocalStanzaOptions = {}) {
     this.python =
@@ -136,14 +138,26 @@ implements NamedEntityRecognizer {
     const paragraphs = stanzaParagraphs(text).map((part) => ({ ...part, key: createHash("sha256").update(part.text).digest("hex") }));
     const known = new Map<string, WorkerSpan[]>();
     const missing = new Map<string, string>();
+    // The next message starting while the answer before it is still read ahead: 25-37 s of each step (2026-12-25).
+    for (const { key } of paragraphs) {
+      if (this.partCache.has(key)) continue;
+      const found = await this.partPending.get(key);
+      if (found) known.set(key, found);
+    }
     for (const { key, text: value } of paragraphs) {
       const cached = this.partCache.get(key);
       if (cached) {
         this.partCache.delete(key);
         this.partCache.set(key, cached);
         known.set(key, cached);
-      } else missing.set(key, value);
+      } else if (!known.has(key)) missing.set(key, value);
     }
+    const settle = new Map<string, (found: WorkerSpan[] | null) => void>();
+    for (const key of missing.keys()) this.partPending.set(key, new Promise((resolve) => settle.set(key, resolve)));
+    const done = (key: string, found: WorkerSpan[] | null) => {
+      settle.get(key)!(found);
+      this.partPending.delete(key);
+    };
     const batches = paragraphBatches([...missing].map(([key, value]) => ({ key, text: value })));
     let failed = 0;
     let lastError: unknown = null;
@@ -161,6 +175,7 @@ implements NamedEntityRecognizer {
       }
       if (!found) {
         failed += 1;
+        for (const item of batch) done(item.key, null);
         continue;
       }
       let start = 0;
@@ -171,6 +186,7 @@ implements NamedEntityRecognizer {
           .map((span) => ({ ...span, start: span.start - start, end: span.end - start }));
         known.set(item.key, own);
         this.partCache.set(item.key, own);
+        done(item.key, own);
         start = end + PARAGRAPH_BREAK.length;
       }
       while (this.partCache.size > PART_CACHE_ENTRIES) this.partCache.delete(this.partCache.keys().next().value!);
@@ -291,7 +307,28 @@ implements NamedEntityRecognizer {
     });
   }
 
+  // The recognizer that fails on the text's own process too (a model the installed torch refuses): every
+  // text of a turn started Python again only to fail, 36 s before one step (measured 2026-12-25). After two
+  // failures in a row it is reported at once for a while, then tried again.
+  private oneShotFailures = 0;
+  private oneShotRetryAt = 0;
+  private oneShotReason = "";
+
   private async oneShot(text: string): Promise<WorkerSpan[]> {
+    if (this.oneShotFailures >= 2 && Date.now() < this.oneShotRetryAt) throw new Error(this.oneShotReason);
+    try {
+      const spans = await this.oneProcess(text);
+      this.oneShotFailures = 0;
+      return spans;
+    } catch (error) {
+      this.oneShotFailures += 1;
+      this.oneShotRetryAt = Date.now() + ONE_SHOT_PAUSE_MS;
+      this.oneShotReason = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  }
+
+  private async oneProcess(text: string): Promise<WorkerSpan[]> {
     const tempRoot = await mkdtemp(
       path.join(os.tmpdir(), "lex-stanza-ner-")
     );
@@ -362,6 +399,8 @@ implements NamedEntityRecognizer {
     }
   }
 }
+
+const ONE_SHOT_PAUSE_MS = 3 * 60 * 1000;
 
 class WorkerStartError extends Error {}
 

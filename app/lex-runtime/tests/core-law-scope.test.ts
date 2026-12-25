@@ -41,7 +41,7 @@ describe("core-law RAG follows the chosen jurisdiction; server mode keeps every 
 });
 
 describe("KATALOG-TJ of a domain (scripts/mapy_tj.py): the domain of the catalogue's acts", () => {
-  const ukonc = "DU/2025/1688"; // umowa koncesji: DR-07 KATALOG-TJ only, not in its MAPA-AKTOW routing
+  const ukonc = "DU/2020/227"; // spłata należności przedsiębiorców z zamówień publicznych: DR-07 KATALOG-TJ only, in no act map
   afterEach(() => {
     delete process.env.LEX_ELI_FULL_CATALOG;
   });

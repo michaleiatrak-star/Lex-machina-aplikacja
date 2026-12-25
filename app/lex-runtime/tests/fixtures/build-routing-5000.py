@@ -644,6 +644,9 @@ def main():
         item = {"q": q, "kind": kind, "legal": legal, "dr": dr, "variant": variant}
         if dr == "dr-02" and BAILIFF.search(plain(q)):
             item["alt"] = ["dr-12"]
+        # The act on agricultural land and KOWR has its module in DR-02.
+        if dr == "dr-10" and "kowr" in plain(q):
+            item["alt"] = ["dr-02"]
         if skill:
             item["skill"] = skill
         if legal:

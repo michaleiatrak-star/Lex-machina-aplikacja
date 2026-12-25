@@ -3,6 +3,18 @@ import { actIdentity, actQueryKey, actResolver, resolveActs, settledAct } from "
 import { actKey as quoteActKey } from "../src/quote-source-check.js";
 import { provisionIndexEntries, provisionReferences } from "../src/case-law-selection.js";
 
+describe("a list gap of many connecting words", () => {
+  it("is read at once (repeated \"w zw. z\" froze the server)", () => {
+    const text = `art. 5 ${"w zw. z ".repeat(60)}! art. 6 KC`;
+    const spans = [...text.matchAll(/art\. \d/gu)].map((match) => [match.index, match.index + match[0].length] as const);
+    const started = performance.now();
+    expect(resolveActs(text, spans)[1]!.act).toBe("kc");
+    expect(performance.now() - started).toBeLessThan(1_000);
+    const list = "art. 5 w zw. z art. 6 KC";
+    expect(resolveActs(list, [[0, 6], [15, 21]])[0]).toEqual({ act: "kc", source: "list" });
+  });
+});
+
 describe("actIdentity: one key for an act's abbreviation and name", () => {
   it.each([
     [" u.p.d.o.p.", "updop"],

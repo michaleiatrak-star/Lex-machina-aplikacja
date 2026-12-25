@@ -70,6 +70,6 @@ export function deadlineCorrection(wordings: readonly DeadlineWording[]): string
         ? `- ${item.claim} na ${item.asOf}: „${item.atEvent}”\n  brzmienie dziś: „${item.current}”`
         : `- ${item.claim} na ${item.asOf}: brzmienia nie ustalono w ELI`
     ),
-    "Przyjmij termin według brzmienia z dnia zdarzenia (chyba że przepisy przejściowe nowelizacji stanowią inaczej — wtedy wskaż je), napisz w piśmie, z którego brzmienia wynika termin, a gdy brzmienia nie ustalono, przedstaw oba warianty terminu i zachowaj krótszy. Oddaj cały projekt."
+    "Przyjmij termin według brzmienia z dnia zdarzenia (chyba że przepisy przejściowe nowelizacji stanowią inaczej — wtedy wskaż je), napisz w piśmie, z którego brzmienia wynika termin, a gdy brzmienia nie ustalono, przedstaw oba warianty terminu i zachowaj krótszy."
   ].join("\n");
 }

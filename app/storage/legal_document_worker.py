@@ -484,14 +484,20 @@ AMOUNT_CELL_RE = re.compile(r"^\s*[-\u2212+]?\s*\d[\d\s\u00a0.]*(?:,\d{1,2})?\s*
 def table_widths(rows, columns, total):
     """Column widths by the longest text in each column (the skill's rule: grid and cell widths in
     DXA, summing to the table's width), each between 8% and 75% of the width; equal when empty."""
-    longest = [0] * columns
+    longest, word = [0] * columns, [0] * columns
     for row in rows:
         for index in range(min(columns, len(row))):
             text = " ".join(inline_plain(child.get("content")) or "" for child in (row[index].get("blocks") or []) if child.get("content"))
             longest[index] = max(longest[index], min(len(text), 60))
+            word[index] = max([word[index]] + [min(len(part), 18) for part in text.split()])
     if not any(longest):
         return [total // columns] * columns
-    low, high = total * 8 // 100, total * 75 // 100
+    high = total * 75 // 100
+    # At least the column's longest word (about 125 DXA a letter in bold, with the cell's margins):
+    # a header "Lokalizacja" broke into "Lokalizacj" and "a" (live pleading 2026-12-25).
+    low = [max(total * 8 // 100, letters * 125 + 230) for letters in word]
+    if sum(low) > total:
+        low = [total * 8 // 100] * columns
     weights = [max(length, 4) for length in longest]
     # Clamp to the bounds, then share what is left among the columns not clamped, by weight.
     fixed = {}
@@ -499,7 +505,7 @@ def table_widths(rows, columns, total):
         free = [index for index in range(columns) if index not in fixed]
         room = total - sum(fixed.values())
         share = {index: room * weights[index] / sum(weights[i] for i in free) for index in free}
-        clamped = {index: (low if value < low else high) for index, value in share.items() if value < low or value > high}
+        clamped = {index: (low[index] if value < low[index] else high) for index, value in share.items() if value < low[index] or value > high}
         if not clamped:
             break
         fixed.update(clamped)

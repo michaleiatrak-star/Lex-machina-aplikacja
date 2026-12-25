@@ -194,7 +194,14 @@ describe("plik z odpowiedzi, która sama jest pismem (bez tury modelu)", () => {
     for (const text of ["ok daj mi pismo", "daj mi pismo", "wygeneruj to w pliku docx", "Pobierz gotowe pismo", "zapisz powyższe jako plik", "wygeneruj odpowiedź w postaci dokumentu docx", "daj analizę w wordzie"]) {
       expect(refersToLastAnswer(text)).toBe(true);
     }
-    for (const text of ["Przygotuj pismo do pracodawcy", "Napisz wezwanie do zapłaty", "daj mi nowe pismo", "napisz odpowiedź na pozew w docx"]) {
+    for (const text of ["daj gotowe pismo", "przygotuj gotowy pozew w docx", "napisz to w Wordzie", "zapisz powyższą analizę jako docx"]) {
+      expect(refersToLastAnswer(text)).toBe(true);
+    }
+    for (const text of ["Przygotuj pismo do pracodawcy", "Napisz wezwanie do zapłaty", "daj mi nowe pismo", "napisz odpowiedź na pozew w docx",
+      // "gotowy plik" says how a new letter is handed over, not that the last answer is meant.
+      "Napisz pozew o zapłatę reszty wynagrodzenia przeciwko Zamawiającemu i przygotuj gotowy plik Word. Nie zadawaj pytań.",
+      "Przygotuj pozew o zapłatę przeciwko pozwanej spółce i daj gotowy plik docx",
+      "Napisz pozew w tej sprawie i zapisz go w Wordzie"]) {
       expect(refersToLastAnswer(text)).toBe(false);
     }
   });

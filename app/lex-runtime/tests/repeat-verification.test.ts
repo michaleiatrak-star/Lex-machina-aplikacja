@@ -73,6 +73,10 @@ describe("example data written by the assistant", () => {
     expect(exampleDataKeepDirectives(conversation, findings, "", new Set(realValueHashes(["Jana Kowalskiego"])))).toEqual([]);
     // No case memory (or memory from before this record): everything pseudonymized.
     expect(exampleDataKeepDirectives(conversation, findings)).toEqual([]);
+    // A firm read from a register in an answer is masked from the first step on.
+    const register = "Użytkownik: Sprawdź umowę.\n\nAsystent: Pod tym numerem KRS wpisana jest BUDEX DOM sp. z o.o., Warszawa.\n\nUżytkownik: Napisz pozew.";
+    const firmAt = register.indexOf("BUDEX DOM");
+    expect(exampleDataKeepDirectives(register, [{ kind: "PERSON", start: firmAt, end: firmAt + 9 }], "", known)).toEqual([]);
   });
 
   it("goes to the model as written", async () => {

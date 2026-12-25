@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
@@ -42,6 +43,8 @@ export async function startToolBridge(
   runTools: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>,
   onCall?: (call: NormalizedToolCall) => void
 ): Promise<ToolBridge> {
+  // A call comes on a socket of its own: it runs in the context of the turn that opened the bridge (its country, its language).
+  runTools = AsyncLocalStorage.bind(runTools);
   const id = crypto.randomBytes(12).toString("hex");
   const token = crypto.randomBytes(32).toString("hex");
   const pipe = bridgePipePath(id);
@@ -135,6 +138,8 @@ export async function startHttpToolServer(
   runTools: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>,
   onCall?: (call: NormalizedToolCall) => void
 ): Promise<HttpToolServer> {
+  // A call comes on a socket of its own: it runs in the context of the turn that opened the bridge (its country, its language).
+  runTools = AsyncLocalStorage.bind(runTools);
   const token = crypto.randomBytes(32).toString("hex");
   const answer = async (message: { id?: unknown; method?: unknown; params?: Record<string, unknown> }): Promise<unknown | null> => {
     const id = message.id;

@@ -27,6 +27,7 @@ if (args.includes("--serve")) {
     }
   });
 } else {
+  if (process.env.NO_MODEL) { process.stderr.write("cannot load model"); process.exit(1); }
   const input = args[args.indexOf("--input") + 1], output = args[args.indexOf("--output") + 1];
   fs.writeFileSync(output, JSON.stringify(persons(fs.readFileSync(input, "utf8"))));
 }
@@ -43,6 +44,20 @@ function setup(env: Record<string, string> = {}) {
 }
 
 describe("Stanza NER worker", () => {
+  it("a paragraph being read for one text is not read again for another", async () => {
+    const { recognizer } = setup();
+    const asked: string[] = [];
+    const worker = recognizer as unknown as { viaWorker(text: string): Promise<unknown> };
+    const viaWorker = worker.viaWorker.bind(recognizer);
+    worker.viaWorker = (text) => { asked.push(text); return viaWorker(text); };
+    const ahead = recognizer.recognize("Jan Kowalski podpisał umowę.\n\nOdbiór nastąpił 2 maja.");
+    const next = await recognizer.recognize("Ty: dalej\n\nJan Kowalski podpisał umowę.\n\nOdbiór nastąpił 2 maja.");
+    await ahead;
+    recognizer.close();
+    expect(next).toHaveLength(1);
+    expect(asked.join("\n").split("Jan Kowalski")).toHaveLength(2);
+  });
+
   it("loads the model once for many texts and reuses the answer for the same text", async () => {
     const { recognizer, starts } = setup();
     expect(await recognizer.recognize("Pisał Jan Kowalski.")).toEqual([{ start: 6, end: 18, kind: "PERSON", value: "Jan Kowalski" }]);
@@ -67,5 +82,13 @@ describe("Stanza NER worker", () => {
     expect(await recognizer.recognize("inny tekst")).toEqual([]);
     expect(starts()).toEqual(["serve", "once", "once"]);
     delete process.env.NO_SERVE;
+  });
+
+  it("a model that cannot be loaded is reported at once after two failures, not started for every text", async () => {
+    const { recognizer, starts } = setup({ NO_SERVE: "1", NO_MODEL: "1" });
+    for (const text of ["jeden", "dwa", "trzy", "cztery"]) await expect(recognizer.recognize(text)).rejects.toThrow("cannot load model");
+    expect(starts()).toEqual(["serve", "once", "once"]);
+    delete process.env.NO_SERVE;
+    delete process.env.NO_MODEL;
   });
 });

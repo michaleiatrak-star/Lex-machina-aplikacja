@@ -46,7 +46,7 @@ export function JurisdictionSection() {
 
   // The download of the country's acts goes on in the background: the count is read again while it runs.
   const database = settings?.lawDatabase;
-  const downloading = Boolean(database && database.running && (!database.acts || database.actsWithText + database.scans + database.failed < database.acts));
+  const downloading = Boolean(database && database.running && (!database.listed || database.done < database.listed));
   useEffect(() => {
     if (!downloading) return;
     const timer = window.setInterval(() => void getJurisdiction().then(setSettings).catch(() => undefined), 15_000);
@@ -114,9 +114,10 @@ export function JurisdictionSection() {
         <p className="field-help">
           {t("Osobna baza prawa tego kraju:")}{" "}
           {database.acts
-            ? `${database.actsWithText} z ${database.acts} obowiązujących aktów z tekstem${database.scans ? `, ${database.scans} skanów bez tekstu` : ""}; orzeczenia na żądanie (${database.judgments} na liście, ${database.judgmentsWithText} pobranych).`
+            ? `${database.actsWithText} z ${database.acts} obowiązujących aktów z tekstem${database.scans ? `, ${database.scans} skanów bez tekstu` : ""}; orzeczenia: ${database.judgmentsWithText} z ${database.judgments}; akty uchylone: ${database.repealedWithText} z ${database.repealed}.`
             : t("trwa pobieranie listy aktów.")}
-          {downloading && database.acts ? ` ${t("Pobieranie trwa w tle.")}` : ""}
+          {downloading && database.acts ? ` ${t("Pobieranie na ten komputer trwa w tle.")}` : ""}
+          {database.acts && !downloading ? ` ${t("Całość jest na tym komputerze; nowe i zmienione dokumenty są pobierane raz na dobę.")}` : ""}
         </p>
       ) : null}
       {provider?.missing.length ? (

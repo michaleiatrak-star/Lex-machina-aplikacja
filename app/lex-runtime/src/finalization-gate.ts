@@ -2,7 +2,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -100,10 +100,11 @@ export function expectedVerificationMarker(
 // "art. 187 § 1 pkt 3 KPC": the point belongs to the provision, so a marker never splits it.
 // "§ 2¹" is its own paragraph (art. 30 § 2¹ KP), not § 2 with a stray digit after the marker;
 // "§ 2–3" is one reference with its act, the marker after the range (C12-007: "§ 2 ⚠️–3").
-const SUPERSCRIPT = "(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\\^\\d+)?";
+const INDEX = "(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\\^\\d+|\\[\\d{1,3}\\]|\\^\\{\\d{1,3}\\}|<sup>\\d{1,3}</sup>)";
+const SUPERSCRIPT = `${INDEX}?`;
 const UNIT_RANGE = `(?:[–—-]\\d+${SUPERSCRIPT}[a-z]?(?![\\d\\p{L}]))?`;
 const ARTICLE_PATTERN = new RegExp(
-  `${ARTICLE_LEAD}\\d+(?:[⁰¹²³⁴⁵⁶⁷⁸⁹]+|\\^\\d+)?[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?:\\s*§\\s*\\d+${SUPERSCRIPT}[a-zA-Z]*${UNIT_RANGE})?(?:\\s+ust\\.?\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+pkt\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+(?:${SPELLED_ACT_ALTERNATIVES}|${DOTTED_ACT_ALTERNATIVES}|KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)(?![\\p{L}]))?`,
+  `${ARTICLE_LEAD}\\d+${SUPERSCRIPT}[a-zA-ZąćęłńóśźżĄĆĘŁŃÓŚŹŻ]*(?:\\s*§\\s*\\d+${SUPERSCRIPT}[a-zA-Z]*${UNIT_RANGE})?(?:\\s+ust\\.?\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+pkt\\s*\\d+${SUPERSCRIPT}[a-z]*${UNIT_RANGE})?(?:\\s+(?:${SPELLED_ACT_ALTERNATIVES}|${DOTTED_ACT_ALTERNATIVES}|KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW|PZP)(?![\\p{L}]))?`,
   "giu"
 );
 
@@ -207,14 +208,32 @@ function actHoldingArticle(claim: string, borrowed: string, text: string, cache:
  * a date, a status mark or an enumeration ("art. 23 i art. 24 § 1 ustawy z dnia … – Kodeks cywilny"). The
  * article is that code's (live replica 2026-12-22: read as act-less, it was marked ⚠️ and blocked the file).
  */
-const CODE_TITLE_AFTER =
-  /^(?:\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|i|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|[a-z]\)?(?=[\s,])))*\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/u;
+const LIST_ITEM =
+  /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|i|[a-z]\)?(?=[\s,]))/uy;
+const CODE_TITLE =
+  /\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/uy;
+
+/**
+ * The code's title right after an enumeration of units. The list is read item by item, never again: as one
+ * pattern ("(item)*title") a line of 15 articles without a title took hours and froze the application
+ * (live pleading 2026-12-25: "Lista do weryfikacji: KC: art. 58 § 1, art. 65 § 2, art. 115, …").
+ */
+function codeTitleIn(rest: string): string | null {
+  let at = 0;
+  for (;;) {
+    LIST_ITEM.lastIndex = at;
+    if (!LIST_ITEM.test(rest)) break;
+    at = LIST_ITEM.lastIndex;
+  }
+  CODE_TITLE.lastIndex = at;
+  return CODE_TITLE.exec(rest)?.[1] ?? null;
+}
 
 function codeTitleAfter(reference: DetectedLegalReference): string | null {
   const written = reference.span ?? reference.claim;
   const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
   if (!found) return null;
-  return CODE_TITLE_AFTER.exec(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)))?.[1] ?? null;
+  return codeTitleIn(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)));
 }
 
 /**
@@ -249,7 +268,7 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
     // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
     // art. 7 KC's wording stood at "art. 7 UTH").
-    const abbreviation = ownAbbreviation(own);
+    const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
     if (abbreviation) {
       const title = abbreviations.get(abbreviation);
       return title ? { ...reference, claim: `${reference.claim} ${title}`, span: reference.span ?? reference.claim } : reference;
@@ -303,6 +322,19 @@ function ownAbbreviation(own: string): string | null {
   if (!found || actsIn(found).size > 0) return null;
   const key = abbreviationKey(found);
   return NOT_ACT_ABBREVIATION.test(key) ? null : key;
+}
+
+/**
+ * The abbreviation of the act these words after an article cite, also one closing the enumeration ("art. 19 ust. 2
+ * pkt 1 i art. 21 UKSC"): the articles of the court-costs act were verified as KPC, named earlier on the line, and
+ * art. 20 KPC judged on their wording (live claim 2026-12-25).
+ */
+export function citedAbbreviation(after: string): string | null {
+  for (const segment of after.split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:[\^⁰¹²³⁴⁵⁶⁷⁸⁹]+\d*)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+[⁰¹²³⁴⁵⁶⁷⁸⁹]*)*/iu)) {
+    if (/^\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*$/u.test(segment)) continue;
+    return ownAbbreviation(segment.slice(0, 160));
+  }
+  return null;
 }
 
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
@@ -770,6 +802,26 @@ export function mentionedCaseNumbers(texts: string[]): string[] {
   ].filter(Boolean);
 }
 
+/**
+ * Rulings a letter relies on that nothing confirms: no verified record, no text read in this turn, not in
+ * the case's files or the user's messages, not the proceeding's own number. A signature the model remembers.
+ */
+export function unconfirmedRulings(letter: string, ledger: VerificationLedger, knownTexts: string[]): string[] {
+  const known = new Set([...mentionedCaseNumbers(knownTexts), ...ledger.caseReferences(), ...ledger.caseFileNumbers(), ...ledger.retrievedCases(), ...headerCaseFileNumbers(letter)]);
+  const rulings = detectLegalReferences(letter).filter(
+    (reference) => reference.kind === "case" && !known.has(caseFileKey(reference.claim)) && caseSignatureRecord(ledger, reference)?.status !== "VERIFIED" && !givenAsExample(reference)
+  );
+  return [...new Set(rulings.map((reference) => reference.claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "")))];
+}
+
+export function unconfirmedRulingsPrompt(signatures: readonly string[]): string {
+  return [
+    "KONTROLA ORZECZEŃ (aplikacja): żadna baza ani dokument sprawy nie potwierdza orzeczeń powołanych w piśmie:",
+    ...signatures.map((signature) => `- ${signature}`),
+    "Usuń każde zdanie albo część zdania, która się na nie powołuje, i oprzyj argument na przepisie już powołanym w piśmie. Nie zastępuj orzeczenia innym i nie dopisuj sygnatur z pamięci."
+  ].join("\n");
+}
+
 // Rekord orzeczenia nosi brzmienie podane przez model ("uchwała SN, sygn. I KZP 3/24"),
 // a odpowiedź pisze "sygn. I KZP 3/24": rozstrzyga sygnatura znormalizowana przy weryfikacji.
 const caseSignatureKey = signatureKey;
@@ -1143,7 +1195,7 @@ export class FinalizationGate {
       const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
       const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText)]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText), ...interestKeysOnLine(lineText, ledger.factAmountKeys())]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;

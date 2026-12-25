@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { amountMatches } from "../src/amount-references.js";
+import { evaluateCheckpointOutput } from "../src/process-checkpoint-contract.js";
+import { applyTextEdits, pleadingStepText } from "../src/process-pleading-draft.js";
+import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, withoutReplacedWording, writtenLetterText, type FigureSources } from "../src/unsourced-figures.js";
+import { amountKeysIn } from "../src/amount-references.js";
+
+// The pipeline of a pleading (small claim of 2026-12-25, invented parties): after W2 the letter changes by
+// corrections only, so what the model adds from memory comes in a correction.
+const CASE = "Cena 18 450,00 zł brutto. Zapłacono 4 000,00 zł. Pozostaje 14 450,00 zł.";
+const sources = (readTexts: string[] = []): FigureSources => ({ factKeys: amountKeysIn(CASE), factTexts: [CASE], readTexts, provisionsRead: () => true });
+const STORED = "POZEW O ZAPŁATĘ\n\nWnoszę o zapłatę 14 450,00 zł.\n\nRekompensata zostanie przeliczona według kursu NBP.";
+const correction = (from: string, to: string) => `RAPORT W3\n=== POPRAWKA ===\nBYŁO: ${from}\nMA BYĆ: ${to}\n=== KONIEC POPRAWKI ===\n`;
+
+describe("figures and rulings a correction brings into the stored letter", () => {
+  const from = "Rekompensata zostanie przeliczona według kursu NBP.";
+
+  it("a rate from memory in a correction becomes a field, with the sum counted from it", () => {
+    const out = fieldUnsourcedFigures(correction(from, "Rekompensata wynosi 70 × 4,1839 zł = 292,87 zł."), sources(), STORED);
+    expect([...out.figures].sort()).toEqual(["292,87", "4,1839"]);
+    const step = pleadingStepText(out.text, STORED);
+    expect(step).toMatchObject({ kind: "FULL" });
+    expect((step as { text: string }).text).toContain("Rekompensata wynosi 70 × [Kurs waluty ze źródła] = [Kwota do ustalenia] zł.");
+    expect((step as { text: string }).text).toContain("14 450,00 zł");
+  });
+
+  it("the same rate read from the NBP in this turn stays, and its sum is the case's own", () => {
+    const nbp = '{"table":"A","rates":[{"effectiveDate":"2025-03-31","mid":4.1839}]}';
+    const answer = correction(from, "Rekompensata wynosi 70 × 4,1839 zł = 292,87 zł.");
+    const out = fieldUnsourcedFigures(answer, sources([nbp]), STORED);
+    expect(out.figures).toEqual([]);
+    expect(out.text).toBe(answer);
+    expect(out.derived).toEqual(expect.arrayContaining(["292,87Z", "4,1839Z"]));
+    expect(sourcedRates("Kurs 4,1839 i 4,9999", [nbp])).toEqual(["4,1839Z"]);
+  });
+
+  it("a figure the stored letter has with no mark is not asked for again", () => {
+    const stored = STORED.replace(from, "Rekompensata wynosi 292,87 zł.");
+    const out = fieldUnsourcedFigures(correction("Rekompensata wynosi 292,87 zł.", "Rekompensata wynosi 292,87 zł i jest należna bez wezwania."), sources(), stored);
+    expect(out.figures).toEqual([]);
+  });
+
+  it("the attack's correction of a sentence of the same answer still finds it after a figure became a field", () => {
+    const sentence = "Rekompensata wynosi 292,87 zł.";
+    const answer = `=== PISMO ===\nPOZEW O ZAPŁATĘ\n\nWnoszę o zapłatę 14 450,00 zł.\n\n${sentence}\n=== KONIEC PISMA ===\n\nRAPORT D\n${correction(sentence, "Rekompensata wynosi 292,87 zł i nie wymaga wezwania.")}`;
+    const out = fieldUnsourcedFigures(answer, sources());
+    const step = pleadingStepText(out.text, null);
+    expect(step).toMatchObject({ kind: "FULL" });
+    expect((step as { missed?: string[] }).missed ?? []).toEqual([]);
+    expect((step as { text: string }).text).toContain("[Kwota do ustalenia] zł i nie wymaga wezwania");
+  });
+
+  it("the letter's own wording is judged, not the sentence a correction takes out", () => {
+    const answer = correction("Jest to utrwalone orzecznictwo.", "Wynika to wprost z art. 471 KC.");
+    expect(writtenLetterText(answer)).toBe("Wynika to wprost z art. 471 KC.");
+    expect(withoutReplacedWording(answer)).not.toContain("utrwalone orzecznictwo");
+    expect(writtenLetterText("RAPORT: bez zmian w piśmie.")).toBeNull();
+  });
+
+  it("a bare rate in a step's report is a figure to mark, so the next step does not take it as read", () => {
+    expect(amountMatches("Kurs euro z 31 marca 2025 r.: 4,1839").map((item) => item.key)).toEqual(["4,1839Z"]);
+    expect(earlierSourcedLines("Użytkownik: pozew\n\nAsystent: Kurs euro z 31 marca 2025 r.: 4,1839 ⚠️ [NIEWERYFIKOWANE]\n\nUżytkownik: tak")).toBe("");
+  });
+});
+
+describe("placeholders W3 resolves", () => {
+  const hole = "(⚠️[art. 627 KC — WERYFIKACJA W3])";
+  const text = `Wynagrodzenie jest należne ${hole}.\n\nTermin minął ${hole}, a pozwany nie zapłacił.`;
+
+  it("one correction resolves the placeholder in every place", () => {
+    const out = applyTextEdits(text, [{ from: hole, to: "(art. 627 KC ✅ [VER: art. 627 KC, 2026-12-25])" }]);
+    expect(out.missed).toEqual([]);
+    expect(out.text).not.toContain("WERYFIKACJA W3");
+    expect(out.text.match(/art\. 627 KC ✅/gu)).toHaveLength(2);
+  });
+
+  it("the quality step is not held by a placeholder quoted as the replaced text, and is by one left in the letter", () => {
+    const answer = correction(hole, "(art. 627 KC)");
+    const missing = (letter: string) => evaluateCheckpointOutput("CP-QUALITY", answer, { letter }).missing;
+    expect(missing(text)).not.toContain("W3_ZASLEPKI_WERYFIKACJI");
+    expect(missing(`${text}\n\n⚠️[art. 6 KC — WERYFIKACJA W3]`)).toContain("W3_ZASLEPKI_WERYFIKACJI");
+  });
+});

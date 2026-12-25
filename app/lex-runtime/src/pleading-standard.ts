@@ -113,6 +113,20 @@ export function schemaCorrection(gaps: readonly SchemaGap[]): string {
   ].join("\n");
 }
 
+/** Opening of the strength round: what the findings below ask for is written in, the letter is not written again. */
+export const STRENGTH_POINT_EDITS =
+  "KONTROLA APLIKACJI — siła pisma. Popraw projekt punktowo, nie pisz go od nowa: zdanie albo akapit do zmiany podaj w nowym brzmieniu, a nowy akapit dopisz pod zdaniem, po którym ma stanąć (w \"bylo\" to zdanie, w \"ma_byc\" to samo zdanie i pod nim nowy akapit). Poprawki mają objąć wszystkie braki poniżej; gdy brak nie ma znaczenia dla sprawy, dopisz powód w uwagach poza pismem.";
+
+/** The same for a round of point edits: what is there stays, the missing element is written next to it. */
+export function schemaPointEdits(gaps: readonly SchemaGap[]): string {
+  return [
+    "KONTROLA APLIKACJI — schemat budowy argumentu (pisma-procesowe-v3, MOD-BUDOWA-ARGUMENTU). W piśmie brakuje elementów:",
+    ...gaps.map((gap) => `- ${gap.element}: ${gap.detail}`),
+    "Dopisz tylko te elementy: w \"bylo\" podaj końcowe zdanie akapitu, po którym ma stanąć element, a w \"ma_byc\" to samo zdanie i pod nim dopisany element (nowy wiersz jako \\n).",
+    "Dowód wskazuj wyłącznie z dokumentów już wymienionych w piśmie. Nie dopisuj faktów, kwot ani orzeczeń; przepis tylko spośród już powołanych w piśmie albo ze znacznikiem ⚠️ [NIEWERYFIKOWANE]."
+  ].join("\n");
+}
+
 const ARTICLE = /(?<![\p{L}])art\.\s*(\d+[a-z]?(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?)(?:\s*§\s*\d+[a-z]?)?/giu;
 // Words with which a justification applies a provision to the facts.
 const APPLIES = /(?:przesłan\p{L}*|spełnion\p{L}*|zachodz\p{L}*|zachodzi|wypełni\p{L}*|w\s+niniejszej\s+sprawie|w\s+tej\s+sprawie|ponieważ|skoro|albowiem|gdyż|bowiem)/iu;

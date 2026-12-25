@@ -38,6 +38,12 @@ const check = (file: unknown) => compareFileWithDraft(draftLines(DRAFT), astLine
 const codes = (file: unknown) => check(file).map((finding) => finding.code).sort();
 
 describe("FILE CHECK: file built from the stored draft (G99, T33)", () => {
+  it("reads the list of attachments under a markdown heading (live pleading 2026-12-25)", () => {
+    for (const heading of ["## ZAŁĄCZNIKI", "### **Załączniki:**", "ZAŁĄCZNIKI"]) {
+      expect(compareFileWithDraft(draftLines(DRAFT.replace("**Załączniki:**", heading)), astLines(ast()))).toEqual([]);
+    }
+  });
+
   it("passes a faithful file: wording, amount notation, markers and the working part do not count", () => {
     expect(check(ast())).toEqual([]);
   });

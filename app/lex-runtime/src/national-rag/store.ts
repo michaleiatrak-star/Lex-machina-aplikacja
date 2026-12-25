@@ -24,7 +24,7 @@ export type NationalUnit = { unit: string; heading: string; text: string };
 export type NationalLink = { key: string; kind: "REPEALS" | "REPEALS_PART" };
 export type NationalHit = { doc: NationalDoc; unit: string; heading: string; snippet: string };
 export type NationalChange = { kind: "AMENDS" | "REPEALS" | "REPEALS_PART"; doc: NationalDoc };
-export type NationalStatus = { country: string; name: string; portal: string; directory: string; acts: number; actsWithText: number; scans: number; failed: number; judgments: number; judgmentsWithText: number; repealed: number; guidance: number; guidanceWithText: number; catalogueAt: string | null; running: boolean };
+export type NationalStatus = { country: string; name: string; portal: string; directory: string; acts: number; actsWithText: number; scans: number; failed: number; judgments: number; judgmentsWithText: number; repealed: number; repealedWithText: number; listed: number; done: number; guidance: number; guidanceWithText: number; catalogueAt: string | null; running: boolean };
 export type NationalRagFetch = (url: string, init?: { headers?: Record<string, string>; signal?: AbortSignal }) => Promise<{ ok: boolean; status: number; arrayBuffer(): Promise<ArrayBuffer> }>;
 export type NationalHttp = { bytes(url: string, accept: string, limitMs?: number): Promise<Uint8Array>; json<T>(url: string): Promise<T> };
 
@@ -89,6 +89,10 @@ const SUBJECT_WEIGHT = 0.15;
 
 /** In body.error of a text read from a scan. */
 const OCR_TEXT = "OCR";
+/** A scan the OCR found no text in: not read again until its file changes. */
+const OCR_EMPTY = "OCR_EMPTY";
+/** The pause after a scan read in the background: the OCR takes the processor. */
+const SCAN_GAP_MS = 30_000;
 
 const quote = (value: string): string => `'${value.replace(/'/gu, "''")}'`;
 
@@ -271,7 +275,7 @@ export class NationalLawStore {
 
   // ---- texts ----
 
-  /** The application's OCR, for a scan somebody opens; the background download leaves scans alone. */
+  /** The application's OCR: a scan somebody opens is read at once, the others one by one when all else is on the disk. */
   ocr: NationalOcr | null = null;
 
   /** The text of one document, fetched unless held (a file replaced on the portal is read again). */
@@ -300,7 +304,7 @@ export class NationalLawStore {
         this.db.prepare("DELETE FROM unit WHERE doc=?").run(doc.id);
         const put = this.db.prepare("INSERT INTO unit(doc, lang, pos, unit, heading, body) VALUES (?,?,?,?,?,?)");
         for (const [lang, items] of units) items.forEach((item, pos) => put.run(doc.id, lang, pos, item.unit, item.heading, item.text));
-        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,?,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, read && units.size ? OCR_TEXT : null, this.now());
+        this.db.prepare("INSERT OR REPLACE INTO body VALUES (?,?,?,?,?,?,?)").run(doc.id, doc.file, units.size ? "TEXT" : "SCAN", new Date(this.now()).toISOString(), sha256, read ? (units.size ? OCR_TEXT : OCR_EMPTY) : null, this.now());
         this.db.prepare("DELETE FROM link WHERE doc=? AND kind IN ('REPEALS','REPEALS_PART')").run(doc.id);
         const link = this.db.prepare("INSERT OR IGNORE INTO link VALUES (?,?,?)");
         for (const { key, kind } of links) if (key !== doc.number) link.run(doc.id, key, kind);
@@ -322,12 +326,21 @@ export class NationalLawStore {
     return this.one<{ error: string | null }>("SELECT error FROM body WHERE doc=? AND status='TEXT'", id)?.error === OCR_TEXT;
   }
 
-  /** The next act in force without its text: laws first, the newest first. */
-  private nextAct(): number | null {
+  /**
+   * The next document without its text: acts in force and guidance first (laws first, the newest first), then
+   * judgments, repealed acts and reports, so the whole country's law ends up on this disk.
+   */
+  private nextDocument(): number | null {
     const order = this.source.typeOrder.map((type, index) => `WHEN ${quote(type)} THEN ${index}`).join(" ");
     return this.one<{ id: number }>(
-      `SELECT doc.id FROM doc LEFT JOIN body ON body.doc=doc.id WHERE doc.section IN ('act','guidance') ${NEWEST_TARIFF} AND (body.doc IS NULL OR (body.status!='SCAN' AND body.file!=doc.file) OR (body.status='FAILED' AND body.triedAt < ?))
-       ORDER BY ${order ? `CASE lower(doc.type) ${order} ELSE 99 END,` : ""} doc.date DESC LIMIT 1`, this.now() - RETRY_MS)?.id ?? null;
+      `SELECT doc.id FROM doc LEFT JOIN body ON body.doc=doc.id WHERE (body.doc IS NULL OR (body.file!=doc.file AND (body.error IS NULL OR body.triedAt < ?)) OR (body.status='FAILED' AND body.triedAt < ?)) ${NEWEST_TARIFF}
+       ORDER BY CASE doc.section WHEN 'act' THEN 0 WHEN 'guidance' THEN 0 WHEN 'judgment' THEN 1 WHEN 'repealed' THEN 2 ELSE 3 END, ${order ? `CASE lower(doc.type) ${order} ELSE 99 END,` : ""} doc.date DESC LIMIT 1`, this.now() - RETRY_MS, this.now() - RETRY_MS)?.id ?? null;
+  }
+
+  /** The next scan the OCR has not tried. */
+  private nextScan(): number | null {
+    if (!this.ocr) return null;
+    return this.one<{ id: number }>("SELECT doc.id FROM doc JOIN body ON body.doc=doc.id WHERE body.status='SCAN' AND body.error IS NULL ORDER BY doc.section='act' DESC, doc.date DESC LIMIT 1")?.id ?? null;
   }
 
   /** Background download while this is the chosen country; a restart goes on where it stopped. */
@@ -339,9 +352,13 @@ export class NationalLawStore {
       let wait = this.gapMs;
       try {
         await this.refreshCatalogue();
-        const next = this.stopped ? null : this.nextAct();
-        if (next === null) wait = 3_600_000;
-        else await this.ensureText(next);
+        const next = this.stopped ? null : this.nextDocument();
+        const scan = this.stopped || next !== null ? null : this.nextScan();
+        if (next !== null) await this.ensureText(next);
+        else if (scan !== null) {
+          wait = Math.max(this.gapMs, this.gapMs < 1_000 ? 0 : SCAN_GAP_MS);
+          await this.ensureText(scan, true);
+        } else wait = 3_600_000;
       } catch (error) {
         // The document's own failure is recorded; a source that does not answer is asked again later.
         wait = /NATIONAL_SOURCE_[45]|fetch failed|timeout|aborted|INCOMPLETE/iu.test(error instanceof Error ? error.message : "") ? 60_000 : this.gapMs;
@@ -503,7 +520,9 @@ export class NationalLawStore {
     const acts = "doc.section='act'", judgments = "doc.section='judgment'";
     return {
       country: this.source.country, name: this.source.name, portal: this.source.portal, directory: this.directory, acts: count(acts), actsWithText: count(`${acts} AND body.status='TEXT'`), scans: count(`${acts} AND body.status='SCAN'`), failed: count(`${acts} AND body.status='FAILED'`),
-      judgments: count(judgments), judgmentsWithText: count(`${judgments} AND body.status='TEXT'`), repealed: count("doc.section='repealed'"),
+      judgments: count(judgments), judgmentsWithText: count(`${judgments} AND body.status='TEXT'`), repealed: count("doc.section='repealed'"), repealedWithText: count("doc.section='repealed' AND body.status='TEXT'"),
+      // The whole list and how much of it was already fetched (a scan and a document the portal does not give count as done).
+      listed: count(`1=1 ${NEWEST_TARIFF}`), done: count(`body.doc IS NOT NULL AND body.file=doc.file ${NEWEST_TARIFF}`),
       guidance: count("doc.section='guidance'"), guidanceWithText: count("doc.section='guidance' AND body.status='TEXT'"), catalogueAt: this.catalogueAt(), running: !this.stopped
     };
   }

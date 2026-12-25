@@ -182,6 +182,7 @@ import {
   initializeProcessPleadingWorkflow,
   acceptProcessPleadingWorkflowStart,
   resetCaseWorkflow,
+  getProcessPleadingWorkflow,
   type ContractAnalysisMode,
   reportUserActivity
 } from "../../api.js";
@@ -285,7 +286,7 @@ import "./matter-thread-view.css";
 import { progressLabel, progressPercent, trackProgress } from "./processing-progress.js";
 import { SnVerification } from "../library/SnVerification.js";
 import { LawSourceVerification } from "../library/LawSourceVerification.js";
-import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
+import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, storedPleadingDecision, storedPleadingNote, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
 import { actionMetaMessage, switchAction, switchMessage, switchTitle, type SkillSwitchOffer } from "./skill-switch-offer.js";
 import {
   DeveloperModeContext,
@@ -840,7 +841,14 @@ export function editsDocument(input: string): boolean {
 export function refersToLastAnswer(input: string): boolean {
   const words = withoutPolishLetters(input.toLocaleLowerCase("pl")).match(/\p{L}+/gu) ?? [];
   if (words.some((word) => /^(?:nowe|nowy|inne|inny|kolejne|drugie)$/u.test(word))) return false;
-  if (words.some((word) => /^(?:to|tego|ten|te|tym|powyzsz\p{L}*|ostatni\p{L}*|gotow\p{L}*|przygotowan\p{L}*|wyzej)$/u.test(word))) return true;
+  const pointer = (word: string): boolean => /^(?:to|tego|ten|te|tym|powyzsz\p{L}*|ostatni\p{L}*|gotow\p{L}*|przygotowan\p{L}*|wyzej)$/u.test(word);
+  const own = words.filter((word) => !GENERIC_FILE_WORDS.has(word) && !pointer(word));
+  // "Napisz pozew o zapłatę … i przygotuj gotowy plik Word": a letter to be written; "gotowy" says how it is to be handed
+  // over (stand-in run 2026-12-25: the analysis of the contract came back as the finished letter).
+  const write = words.findIndex((word) => /^(?:napisz|sporzadz|opracuj|zredaguj|uloz)(?:cie)?$/u.test(word));
+  if (write >= 0 && words.slice(write + 1, write + 4).some((word) => own.includes(word))) return false;
+  if (words.some((word) => pointer(word) && !/^(?:gotow|przygotowan)/u.test(word))) return true;
+  if (words.some(pointer) && own.length <= 3) return true;
   return words.length > 0 && words.every((word) => GENERIC_FILE_WORDS.has(word));
 }
 
@@ -3134,6 +3142,21 @@ export default function MatterChatApp({
       if (pending.text === drafts.get(caseId).trim()) void executeMessage(pending.text, { fromComposer: true });
     }
   }, [pendingFirstMessage, caseId, caseBusy, selectedCase, threadReady, executing, firstMessageFilesPending, hasDraft]);
+
+  // A thread opened again while its pleading waits for the decision: the approval button comes back.
+  useEffect(() => {
+    if (!caseId || !threadReady || executing || !canWriteCase(selectedCase)) return;
+    if (!storedPleadingNote(messages)) return;
+    let current = true;
+    void getProcessPleadingWorkflow(caseId)
+      .then(({ state }) => {
+        const decision = current ? storedPleadingDecision(state, messages) : null;
+        if (decision) setPleadingDecisionOffer((offer) => offer?.caseId === caseId ? offer : { caseId, ...decision });
+      })
+      .catch(() => undefined);
+    return () => { current = false; };
+    // Once per opened thread: "Chcę coś zmienić" closes the bar for good.
+  }, [caseId, threadReady, selectedCase?.caseId]);
 
   // The switch is sent once the thread's action shows the new skill (fresh routing state).
   useEffect(() => {

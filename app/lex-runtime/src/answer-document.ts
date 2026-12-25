@@ -136,13 +136,17 @@ const ATTACHMENTS = /^Załączniki\s*:?$/iu;
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
 
 const SIGNATURE_WORD = /^[*_]*\[\s*(?:własnoręczny\s+|czytelny\s+)?podpis\p{L}*(?:\s+własnoręczny)?\s*\][*_]*$/iu;
+// "(podpis)" over the name is the place to sign; under the name it is the signature's own caption and stays.
+const SIGNATURE_PLACE = /^[*_]*\(\s*podpis\p{L}*\s*\)[*_]*$/iu;
+// "Prezes Zarządu Lumen sp. z o.o.": the full stop of a company's legal form ends no sentence.
+const LEGAL_FORM_END = /(?:sp\.\s*(?:z\s*o\.\s?o|k|j|p)|s\.\s?[akc]|p\.\s?s\.\s?a|s\.\s?k\.\s?a)\.$/iu;
 
 function signatureLike(lines: string[]): boolean {
   const block = lines.filter((line) => !SIGN_LINE.test(line));
   return (
     block.length >= 1 &&
     block.length <= 3 &&
-    block.every((line) => line.length <= 70 && !LIST_ITEM.test(line) && !/[.:;!?,]$/u.test(line) && !META_HEADING.test(line))
+    block.every((line) => line.length <= 70 && !LIST_ITEM.test(line) && (!/[.:;!?,]$/u.test(line) || LEGAL_FORM_END.test(line)) && !META_HEADING.test(line))
   );
 }
 
@@ -164,6 +168,39 @@ function blocksOf(lines: Array<{ text: string; heading: boolean }>): Array<{ lin
     }
   }
   return blocks;
+}
+
+const PETITUM = /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą|wzywam|wzywamy)(?![\p{L}])/iu;
+const LETTER_END = /^[-=*_\s]*KONIEC\s+PISMA(?![\p{L}])/iu;
+
+/** The lines of the answer its letter takes: from the court or the place and date above the title to the report below it. */
+export function answerLetterLines(answer: string): { from: number; to: number } | null {
+  const lines = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n").map((line) => plainLine(line).text);
+  // The title with the motions under it, no other title between them: an answer may open with a report under its own
+  // capitals and mention motions there, and a letter ends with "wnoszę jak na wstępie".
+  const titleAt = lines.findIndex((line, index) => {
+    if (!titleLike(line)) return false;
+    const next = lines.slice(index + 1, index + 41).findIndex((below) => PETITUM.test(below) || titleLike(below));
+    return next >= 0 && PETITUM.test(lines[index + 1 + next]!);
+  });
+  if (titleAt < 0) return null;
+  // The court nearest above the title (a report above the letter names it too), the place and date over it.
+  const nearest = (from: number, reach: number, pattern: RegExp) => lines.findLastIndex((line, index) => index < from && index >= from - reach && pattern.test(line));
+  const courtAt = nearest(titleAt, 60, COURT);
+  const dateAt = nearest(courtAt < 0 ? titleAt : courtAt, courtAt < 0 ? 60 : 6, PLACE_DATE);
+  const headerAt = dateAt < 0 ? courtAt : dateAt;
+  const endAt = lines.findIndex(
+    (line, index) => index > titleAt && (LETTER_END.test(line) || CONTROL_LINE.test(line) || (line.length <= 60 && META_HEADING.test(line.replace(/[*_]/gu, ""))))
+  );
+  return { from: headerAt < 0 ? titleAt : headerAt, to: endAt < 0 ? lines.length : endAt };
+}
+
+/** The wording of the answer's letter when it asks for something (a pleading, a demand); null otherwise. */
+export function letterText(answer: string): string | null {
+  const range = answerLetterLines(answer);
+  if (!range) return null;
+  const text = answer.replace(/\r\n?/gu, "\n").split("\n").slice(range.from, range.to).join("\n");
+  return PETITUM.test(text) ? text : null;
 }
 
 /**
@@ -237,6 +274,7 @@ export function answerLetterMarkup(answer: string): string | null {
   const closing = after.length > 1 && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : null;
   const atTop = [...before, ...after.slice(0, 4)].filter((block) => block !== after.at(-1)).some((block) => block.lines.length === 1 && block.lines[0] === closing);
   if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
+  if (signer && signer.length > 1 && SIGNATURE_PLACE.test(signer[0]!)) signer.shift();
   if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
   let opening = true;
   for (const block of after) {

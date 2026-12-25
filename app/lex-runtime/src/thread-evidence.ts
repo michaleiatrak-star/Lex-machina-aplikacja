@@ -25,15 +25,51 @@ export type ThreadEvidence = {
   // Signatures the case's materials name (another proceeding): marked "z materiałów sprawy",
   // also in a file rendered later from the thread (live case: the export blocked them).
   caseReferences?: string[];
+  // Courts and rates the thread's tools already gave: every step of a pleading asked for them again.
+  lookups?: ThreadLookup[];
 };
+
+export type ThreadLookup = { what: string; result: string; at: string; courts?: string[] };
+
+const MAX_LOOKUPS = 12;
+const MAX_LOOKUP_CHARS = 1_500;
+
+/** The courts a court_for_address result names. */
+export function courtsInResult(content: string): string[] {
+  try {
+    const found = JSON.parse(content) as Record<string, { nazwa?: unknown; alternatives?: Array<{ nazwa?: unknown }> } | undefined>;
+    return [found.sr?.nazwa, found.so?.nazwa, found.sa?.nazwa, ...(found.kind?.alternatives ?? []).map((court) => court.nazwa)].filter((name): name is string => typeof name === "string" && name.length > 0);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * What a turn's tool calls settled for the whole matter: the court of an address (its result holds no
+ * address), a dated NBP rate and a registry that did not answer. A registry's record is not kept: it
+ * names persons.
+ */
+export function threadLookup(name: string, input: Record<string, unknown>, content: string, failed: boolean, at: string, courts: string[] = []): ThreadLookup | null {
+  if (name === "court_for_address") {
+    if (failed || !courts.length) return null;
+    const address = String(input.address ?? "").match(/\[(?:LMPII:D\d{2}|PII):[A-Z_]+:\d{4}(?:\|[A-Z]{2,4})?\]/gu)?.join(" ") ?? "";
+    const kind = [input.kind, input.basis].filter((part) => typeof part === "string" && part).join(", ");
+    return { what: `court_for_address(${address || "adres strony"}${kind ? `; ${kind}` : ""})`, result: content.slice(0, MAX_LOOKUP_CHARS), at, courts };
+  }
+  const source = String(input.source ?? input.sourceId ?? "");
+  const asked = [input.query, input.documentId, input.dateTo].filter((part) => typeof part === "string" && part).join(", ");
+  if (source === "nbp" && !failed && /\d,\d|\d\.\d/u.test(content)) return { what: `kurs NBP (${asked})`, result: content.replace(/\s+/gu, " ").slice(0, MAX_LOOKUP_CHARS), at };
+  if (failed && ["krs", "ceidg", "wl"].includes(source)) return { what: `rejestr ${source} (${asked})`, result: "bez wyniku: rejestr nie odpowiedział albo nie znalazł wpisu", at };
+  return null;
+}
 
 const MAX_CASE_REFERENCES = 200;
 
 const MAX_REAL_VALUE_HASHES = 4_000;
 
-const MAX_PROVISIONS = 80;
+const MAX_PROVISIONS = 160;
 const MAX_SKILLS = 40;
-const MAX_SOURCES = 40;
+const MAX_SOURCES = 60;
 const MAX_ACT_CHECKS = 12;
 
 // A provision may be reused only when it was checked against the current
@@ -60,7 +96,7 @@ export function mergeThreadEvidence(
   records: VerificationRecord[],
   skills: string[],
   now: string,
-  turn: { mode?: QueryMode; path?: MandatoryPathReport; realValueHashes?: string[]; caseReferences?: string[] } = {}
+  turn: { mode?: QueryMode; path?: MandatoryPathReport; realValueHashes?: string[]; caseReferences?: string[]; lookups?: ThreadLookup[] } = {}
 ): ThreadEvidence {
   const provisions = new Map<string, VerificationRecord>();
   for (const record of [...(previous?.provisions ?? []), ...records.filter(reusableProvision)]) {
@@ -78,6 +114,11 @@ export function mergeThreadEvidence(
     sources.delete(claimKey(source.claim));
     sources.set(claimKey(source.claim), source);
   }
+  const lookups = new Map<string, ThreadLookup>();
+  for (const lookup of [...(previous?.lookups ?? []), ...(turn.lookups ?? [])]) {
+    lookups.delete(lookup.what);
+    lookups.set(lookup.what, lookup);
+  }
   return {
     schemaVersion: 1,
     updatedAt: now,
@@ -89,7 +130,8 @@ export function mergeThreadEvidence(
     realValueHashes: [...new Set([...(previous?.realValueHashes ?? []), ...(turn.realValueHashes ?? [])])].slice(-MAX_REAL_VALUE_HASHES),
     ...((previous?.caseReferences?.length || turn.caseReferences?.length)
       ? { caseReferences: [...new Set([...(previous?.caseReferences ?? []), ...(turn.caseReferences ?? [])])].slice(-MAX_CASE_REFERENCES) }
-      : {})
+      : {}),
+    ...(lookups.size ? { lookups: [...lookups.values()].slice(-MAX_LOOKUPS) } : {})
   };
 }
 
@@ -123,6 +165,9 @@ export function validThreadEvidence(value: unknown): ThreadEvidence | null {
       : {}),
     ...(Array.isArray(raw.caseReferences)
       ? { caseReferences: raw.caseReferences.filter((value): value is string => typeof value === "string" && value.length <= 60).slice(-MAX_CASE_REFERENCES) }
+      : {}),
+    ...(Array.isArray(raw.lookups)
+      ? { lookups: raw.lookups.filter((item): item is ThreadLookup => Boolean(item) && typeof item.what === "string" && typeof item.result === "string" && typeof item.at === "string").slice(-MAX_LOOKUPS) }
       : {})
   };
 }
@@ -179,15 +224,61 @@ export async function revalidateThreadEvidence(
   return { reused, recheck };
 }
 
-export function threadEvidencePrompt(evidence: ThreadEvidence, reuse: ThreadEvidenceReuse): string {
+/** The wordings the application gives with the thread's provisions, all together. */
+export const THREAD_WORDING_CHARS = 60_000;
+
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+/** One article of an act, whichever unit and spelling a claim names: "art. 126¹ § 3 KPC" and "art. 126^1 KPC". */
+export function threadArticleKey(claim: string): string {
+  const plain = claim.trim().replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => `^${[...digits].map((digit) => RAISED.indexOf(digit)).join("")}`);
+  const number = /^art\.\s*(\d+[a-z]*(?:\^\d+[a-z]*)?)/iu.exec(plain)?.[1];
+  return number ? `${number.toLowerCase()}|${claimAct(claim).toLowerCase().replace(/\s+/gu, " ")}` : claimKey(claim);
+}
+
+/**
+ * The wordings by article: the same article stood in the prompt once for every unit cited (art. 126 KPC three
+ * times), and the articles past the budget were read by the model again (24 of 45 calls, live claim 2026-12-25).
+ */
+export function wordingsByArticle(wordings: ReadonlyMap<string, string>): Array<{ claims: string[]; text: string }> {
+  const articles = new Map<string, { claims: string[]; text: string }>();
+  for (const [claim, text] of wordings) {
+    const key = threadArticleKey(claim);
+    const known = articles.get(key);
+    if (!known) articles.set(key, { claims: [claim], text });
+    else {
+      known.claims.push(claim);
+      if (text.length > known.text.length) known.text = text;
+    }
+  }
+  return [...articles.values()];
+}
+
+/** The act of a stored claim: "art. 498 § 1 KC" -> "KC", "art. 7 ustawy o …" -> "ustawy o …". */
+export function claimAct(claim: string): string {
+  return /^art\.\s*\d+[a-z]*(?:\^\d+[a-z]*|\[\d+\]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\da-z^]+\)?)*\s+(\p{L}.*)$/u.exec(claim.trim())?.[1] ?? claim;
+}
+
+export function threadEvidencePrompt(
+  evidence: ThreadEvidence,
+  reuse: ThreadEvidenceReuse,
+  // Claims read again by the application in this turn, with the wording (empty: over the budget).
+  wordings: ReadonlyMap<string, string> = new Map()
+): string {
   const lines = [
     "# JUŻ USTALONE W TEJ SPRAWIE (pamięć dowodowa wątku)",
     "Z poprzednich wiadomości. Status pochodzi z rejestru weryfikacji, nie z pamięci modelu."
   ];
-  if (reuse.reused.length) {
+  if (wordings.size) {
+    lines.push(
+      "Przepisy z poprzednich odpowiedzi odczytane przez aplikację teraz, w tej turze, z ELI i wpisane do rejestru weryfikacji. Nie wywołuj dla nich narzędzi; cytuj brzmienie stąd. Weryfikuj tylko przepisy spoza tej listy oraz brzmienie na inną datę:",
+      ...wordingsByArticle(wordings).map(({ claims: [claim, ...units], text }) => `- ${claim}${units.length ? ` (także: ${units.join(", ")})` : ""}: VERIFIED${text ? `: ${text.replace(/\s*\n\s*/gu, " ")}` : " (brzmienie: read_core_law_article)"}`)
+    );
+  }
+  const unread = reuse.reused.filter((record) => !wordings.has(record.claim));
+  if (unread.length) {
     lines.push(
       "Przepisy zweryfikowane wcześniej; aktualność potwierdzona teraz w Sejm ELI (ten sam tekst jednolity, bez nowelizacji po nim). Nie weryfikuj ich ponownie; znacznik wstawi aplikacja z rejestru. Brzmienie cytuj wyłącznie z narzędzia (read_core_law_article), nigdy z pamięci:",
-      ...reuse.reused.map(
+      ...unread.map(
         (record) =>
           `- ${record.claim}: VERIFIED, ${record.currentEli ? `t.j. ELI ${record.currentEli}, ` : ""}pobrano ${record.fetchedAt.slice(0, 10)}, aktualność potwierdzona ${record.freshnessCheckedAt?.slice(0, 10) ?? "teraz"} (${record.sourceAnchorUrl ?? record.sourceUrl})`
       )
@@ -202,7 +293,13 @@ export function threadEvidencePrompt(evidence: ThreadEvidence, reuse: ThreadEvid
   if (evidence.sources.length) {
     lines.push(
       "Inne źródła użyte wcześniej (status z chwili użycia; orzeczenia NSA/WSA z CBOSA to kopia bazy, bez potwierdzenia na żywo):",
-      ...evidence.sources.slice(-15).map((source) => `- ${source.claim}: ${source.status}, ${source.url}, ${source.fetchedAt.slice(0, 10)}`)
+      ...evidence.sources.slice(-30).map((source) => `- ${source.claim}: ${source.status}, ${source.url}, ${source.fetchedAt.slice(0, 10)}`)
+    );
+  }
+  if (evidence.lookups?.length) {
+    lines.push(
+      "Ustalenia narzędzi z poprzednich kroków (bierz je stąd; pytaj ponownie tylko o inny adres, inną datę albo gdy wynik był pusty, a jest teraz potrzebny):",
+      ...evidence.lookups.map((lookup) => `- ${lookup.what}, ${lookup.at.slice(0, 10)}: ${lookup.result}`)
     );
   }
   if (evidence.skills.length) {

@@ -579,6 +579,22 @@ describe("ready document with an unverified provision", () => {
     expect(draft.text).not.toContain("NIEWERYFIKOWANE]");
   });
 
+  it("names the rates and sums without a source in the heading of the draft", async () => {
+    const current = fixture();
+    const args = {
+      caseId: current.caseId,
+      createdByUserId: current.userId,
+      format: "docx" as const,
+      ast: { ...ast, blocks: [{ type: "paragraph", content: [{ type: "text", text: "Odsetki według stopy 15,75% ⚠️ [NIEWERYFIKOWANE] wynoszą 46,60 zł ⚠️ [NIEWERYFIKOWANE]." }] }] },
+      caseDataKey: current.caseDataKey,
+      keyVersion: 1,
+      validationContext: validationContext(current.documentId)
+    };
+    await expect(current.service.createReady(args)).rejects.toBeInstanceOf(ExportGateBlockedError);
+    const draft = await current.service.createReady({ ...args, acceptUnverified: true });
+    expect(draft.text).toContain("Liczby bez potwierdzonego źródła: 15,75%; 46,60 zł.");
+  });
+
   it("a provision without a marker or a record does not hold a draft the user accepted; an unknown judgment does", async () => {
     const current = fixture();
     const args = (text: string) => ({

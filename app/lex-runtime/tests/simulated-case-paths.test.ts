@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import express from "express";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { SecureCaseArtifactStore } from "../src/case-artifact-store.js";
 import { LocalCaseAccessService } from "../src/case-access.js";
 import { LocalCaseFileStore } from "../src/case-file-store.js";
@@ -118,6 +118,8 @@ beforeAll(async () => {
     async stream(params: ProviderStreamParams) {
       if (params.systemPrompt.startsWith("# LEX MACHINA — MODEL ROUTER AUTO")) return { fullText: JSON.stringify({ legal: true, primarySkill: CIVIL, domainSkills: [CIVIL], executionSkills: [], workflowExecutionSkill: null }) };
       const text = `${params.systemPrompt}\n${params.messages.map((message) => String(message.content)).join("\n")}`;
+      // A quality check's correcting round on the letter is not a step of the pleading.
+      if (String(params.messages.at(-1)?.content ?? "").startsWith("KONTROLA APLIKACJI")) return { fullText: '{"bylo": "brak", "ma_byc": "brak"}' };
       prompts.push(text);
       // What the Claude account reads from the provider's cache: the system prompt, only when it repeats exactly.
       const cached = claudeStableSystem(params);
@@ -331,17 +333,21 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
 
   it("mała sprawa: kroki informacyjne w jednej odpowiedzi, strategia czeka na użytkownika, każdy krok raz", async () => {
     joining = true;
+    // The files are not sent with the message here, so their size is given (process-joined-steps.test.ts has the tiers).
+    vi.stubEnv("LEX_PROCESS_AHEAD", "7");
     const { send, body: first } = await smallCase(6);
     expect(joinedTurns[0], brief(first)).toEqual(["CP-1a", "CP-1b"]);
     expect(first.processWorkflow.checkpoints["CP-1a"], brief(first)).toBe("CLOSED");
     expect(first.processWorkflow.pendingCheckpoint).toBe("CP-1b");
     let body = await send("Zatwierdzam proponowaną strukturę i założenia robocze. Kontynuuj do pisma.");
-    expect(joinedTurns[1], brief(body)).toEqual(["CP-1c-skan", "CP-FSL-D", "CP-1c-macierz", "CP-1c-lancuch"]);
+    expect(joinedTurns[1], brief(body)).toEqual(["CP-1c-skan", "CP-FSL-D", "CP-1c-macierz", "CP-1c-lancuch", "CP-1d-anomalie", "CP-1d", "CP-W1", "CP-PRE-W2"]);
     expect(body.processWorkflow.checkpoints["CP-PD"]).toBe("NA");
-    expect(body.processWorkflow.pendingCheckpoint).toBe("CP-1c-lancuch");
+    expect(body.processWorkflow.pendingCheckpoint, brief(body)).toBe("CP-PRE-W2");
     for (let turn = 0; turn < 12 && body.processWorkflow?.stage !== "FINAL"; turn += 1) body = await send("tak");
     expect(body.processWorkflow?.stage, brief(body)).toBe("FINAL");
+    expect(joinedTurns).toContainEqual(["CP-PODMIOT", "CP-QUALITY", "CP-AUDYT"]);
     expect(new Set(steps.filter(Boolean)).size).toBe(steps.filter(Boolean).length);
+    vi.unstubAllEnvs();
   }, 90_000);
 
   it("krok, którego własna część nie zamyka, wykonuje się osobno w następnej wiadomości", async () => {

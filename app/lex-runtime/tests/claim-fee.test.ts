@@ -18,6 +18,12 @@ describe("value in dispute and court fee of a claim", () => {
     expect(claim("Wartość przedmiotu sporu: 34 513 zł", "Opłata sądowa: 1 000 zł", "POZEW O ZAPŁATĘ", DEMAND)[0]).toContain("do sprawdzenia");
   });
 
+  it("an empty field of the value in dispute is named, the fee below it is not taken for the value", () => {
+    const notices = claim("Wartość przedmiotu sporu: [Kwota do ustalenia] zł", "Opłata sądowa: 1 558 zł (czwarta część)", "POZEW O ZAPŁATĘ", DEMAND);
+    expect(notices).toHaveLength(1);
+    expect(notices[0]).toContain("jest pustym polem");
+  });
+
   it("nothing for a right fee, a quarter of it, an exemption, a labour court or another letter", () => {
     const value = "Wartość przedmiotu sporu: 34.513,00 zł";
     for (const lines of [

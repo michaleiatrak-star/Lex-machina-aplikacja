@@ -1,4 +1,4 @@
-import type { SessionExecutionResponse } from "../../api.js";
+import type { ProcessPleadingWorkflowState, SessionExecutionResponse } from "../../api.js";
 import { checkpointLabel } from "../settings/developer-mode.js";
 import { t } from "../../i18n";
 
@@ -160,6 +160,16 @@ export type AutoAdvanceDecision =
   | { advance: false; reason: "NO_WORKFLOW" | "COMPLETE" | "BLOCKED" | "NO_PROGRESS" | "WAITING_FOR_USER" | "LIMIT" };
 
 /**
+ * The final review ran in this turn and its step stayed open (PEER-STOP): what is missing only the user has
+ * (a sum, a status), so running it again changes nothing. Live pleading 2026-12-25: a second review sent by
+ * the chat itself took 580 s and 4.5 M tokens.
+ */
+export function reviewWaitsForUser(result: SessionExecutionResponse): boolean {
+  const pw = result.processWorkflow;
+  return pw?.draftWritten?.checkpoint === "CP-PEER" && pw.stage === "W3" && !pw.pendingCheckpoint && pw.checkpoints["CP-PEER"] === "OPEN";
+}
+
+/**
  * Whether the chat sends the next step by itself. `closedBefore` is the number of
  * closed steps before this turn (null for the first turn of a chain).
  */
@@ -187,6 +197,7 @@ export function autoAdvanceDecision(
     if (askedMeta?.endsWith(`poprawa: ${label}`)) return { advance: false, reason: "NO_PROGRESS" };
     return { advance: true, next: label, label, message: `Popraw część ${long.next} z ${long.parts}.`, meta: `automatycznie · ${progress.workflow} · poprawa: ${label}` };
   }
+  if (reviewWaitsForUser(result)) return { advance: false, reason: "WAITING_FOR_USER" };
   if (progress.confirm || progress.waiting) {
     // The server tells a real question from a report ending with the marker (waitingForUser).
     if (progress.waiting || result.waitingForUser === true) return { advance: false, reason: "WAITING_FOR_USER" };
@@ -239,6 +250,9 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
   }
   switch (decision.reason) {
     case "WAITING_FOR_USER":
+      if (reviewWaitsForUser(result)) {
+        return `${progress.workflow}: ${t("recenzja końcowa wskazała braki, które możesz uzupełnić tylko Ty (lista powyżej). Plik roboczy powstaje teraz. Podaj brakujące dane, a recenzja zostanie powtórzona.")}`;
+      }
       if (decisionStep) {
         return `${progress.workflow}: ${t("potrzebna Twoja decyzja — {step}. Przeczytaj propozycję powyżej, potem kliknij „Zatwierdzam, przygotuj pismo” albo napisz, co zmienić.", { step: name(decisionStep.checkpoint) })}${toFile}`;
       }
@@ -275,10 +289,32 @@ export function pleadingDecision(result: SessionExecutionResponse): PleadingDeci
   if (!pw || pw.stage === "FINAL" || pw.documentStatus === "FINAL") return null;
   if (result.status !== "DRAFT_PRESENTABLE") return null;
   const waiting = Boolean(pw.pendingCheckpoint) || result.waitingForUser === true || result.processAuto?.stopped === "WAITING_FOR_USER";
-  if (!waiting) return null;
-  const entries = Object.entries(pw.checkpoints);
+  return waiting ? decisionAt(pw) : null;
+}
+
+/**
+ * The same decision for a thread opened again: the offer lived only in the open window, so after a restart the note
+ * named a button that was not there (live 2026-12-25). The note must be the thread's last word: another
+ * conversation of the case, or one already answered, gets no button.
+ */
+export function storedPleadingDecision(
+  state: ProcessPleadingWorkflowState | null,
+  messages: ReadonlyArray<{ role: string; content: string }>
+): PleadingDecision | null {
+  if (!state || state.stage === "FINAL" || state.documentStatus === "FINAL") return null;
+  return storedPleadingNote(messages) ? decisionAt(state) : null;
+}
+
+/** The thread ends with the note asking for the pleading's decision. */
+export function storedPleadingNote(messages: ReadonlyArray<{ role: string; content: string }>): boolean {
+  const lastUser = messages.map((message) => message.role).lastIndexOf("user");
+  return messages.slice(lastUser + 1).some((message) => message.role === "system" && message.content.includes(t("Zatwierdzam, przygotuj pismo")));
+}
+
+function decisionAt(view: Pick<ProcessPleadingWorkflowState, "checkpoints" | "pendingCheckpoint">): PleadingDecision | null {
+  const entries = Object.entries(view.checkpoints);
   const closed = entries.filter(([, status]) => status === "CLOSED" || status === "NA").length;
-  const checkpoint = pw.pendingCheckpoint ?? entries.find(([, status]) => status === "OPEN")?.[0];
+  const checkpoint = view.pendingCheckpoint ?? entries.find(([, status]) => status === "OPEN")?.[0];
   if (!checkpoint) return null;
   return { checkpoint, closed, remaining: entries.length - closed, total: entries.length };
 }

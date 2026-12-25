@@ -3,7 +3,7 @@ import { US_JURISDICTIONS } from "./eli/us-states.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
 import { VAQUILL_SNAPSHOT, VAQUILL_STATUTES, vaquillUrl } from "./eli/us-vaquill.js";
 import { personalDataIn } from "./tool-broker-policy.js";
-import { activeCountry } from "./jurisdiction.js";
+import { activeCountry, lawBaseClosed } from "./jurisdiction.js";
 import { readNationalLaw } from "./eli/national-law.js";
 import { LegalSourceFallbackStore, withSourceFallback } from "./legal-source-fallback.js";
 import { courtOfSignature, misroutedSignature } from "./court-of-signature.js";
@@ -293,6 +293,7 @@ export type LegalFederationAuditEvent = {
   // SOURCE_UNAVAILABLE = źródło nie odpowiedziało (nie jest dowodem braku).
   outcome?:
     "POLICY_BLOCKED" |
+    "OTHER_JURISDICTION" |
     "SOURCE_UNAVAILABLE";
   detail?:
     Record<string, unknown>;
@@ -1056,6 +1057,20 @@ class LexMcpClient {
       );
   }
 
+  private readonly schemas = new WeakMap<Client, Promise<Map<string, unknown>>>();
+
+  private async schemaOf(client: Client, name: string): Promise<unknown> {
+    let listed = this.schemas.get(client);
+    if (!listed) {
+      listed = client.listTools().then(
+        ({ tools }) => new Map<string, unknown>(tools.map((tool) => [tool.name, tool.inputSchema])),
+        () => new Map<string, unknown>()
+      );
+      this.schemas.set(client, listed);
+    }
+    return (await listed).get(name);
+  }
+
   async call(
     name: string,
     args:
@@ -1071,13 +1086,14 @@ class LexMcpClient {
       throw error;
     }
     try {
+      const schema = await this.schemaOf(client, name);
       const result =
         await client.callTool(
           {
             name,
             arguments:
               guardOutboundPayload(
-                args
+                withRequiredArgumentName(args, schema)
               )
           },
           undefined,
@@ -1255,6 +1271,21 @@ export function clearPageMemoryForTest(): void {
   pageMemory.clear();
 }
 
+/**
+ * The only required argument the call lacks, given under one name the tool does not know (`krs` for
+ * `numerKrs`): it is passed on under the tool's name, instead of a refusal and a second model turn.
+ * Nothing is guessed when more than one argument is missing or unknown, or the value has another type.
+ */
+export function withRequiredArgumentName(args: Record<string, unknown>, schema: unknown): Record<string, unknown> {
+  const { properties, required } = (schema ?? {}) as { properties?: Record<string, { type?: unknown }>; required?: string[] };
+  if (!properties || !Array.isArray(required)) return args;
+  const missing = required.filter((name) => args[name] === undefined);
+  const unknown = Object.keys(args).filter((name) => !Object.hasOwn(properties, name));
+  if (missing.length !== 1 || unknown.length !== 1) return args;
+  const { [unknown[0]!]: value, ...known } = args;
+  return typeof value === properties[missing[0]!]?.type ? { ...known, [missing[0]!]: value } : args;
+}
+
 export class LegalFederationToolRuntime {
   private readonly client:
     LexMcpClient;
@@ -1310,6 +1341,21 @@ export class LegalFederationToolRuntime {
   localSchemas():
     NormalizedToolSchema[] {
     return [SEARCH_SCHEMA, GET_SCHEMA, CALL_SCHEMA, FETCH_AUXILIARY_SOURCE_SCHEMA, WEB_SEARCH_SCHEMA, NATIONAL_LAW_SCHEMA];
+  }
+
+  /** Under another country's law: the web, its pages and its legislation; the Polish registers and courts stay out. */
+  foreignSchemas(): NormalizedToolSchema[] {
+    return [ASSESS_SOURCE_SCHEMA, FETCH_AUXILIARY_SOURCE_SCHEMA, WEB_SEARCH_SCHEMA, NATIONAL_LAW_SCHEMA, ...(modelBrowser() ? [BROWSER_SCHEMA] : [])];
+  }
+
+  foreignPromptAppendix(): string {
+    return [
+      "# AUXILIARY SOURCES ON THE WEB",
+      "The Polish registers, courts and connectors are switched off: the active legal system is another country's. Its law and rulings come from that country's own tools and read_national_legislation.",
+      "web_search is for leads only (a signature, a title, an address) with an abstract legal phrase, never case facts, names or [PII:...] symbols. Take the wording, the thesis and any quote from the document at its official source.",
+      "fetch_auxiliary_legal_source reads one public page (question= the passages that answer it, find= around a phrase, offset= the next part). Such a page is auxiliary: it never creates VERIFIED status and is never the only legal basis.",
+      "An empty result or a source that does not answer is never proof that the material does not exist: say which source failed."
+    ].join("\n");
   }
 
   schemas():
@@ -1492,6 +1538,12 @@ export class LegalFederationToolRuntime {
         sourceFrom(
           call.input
         );
+      // The Polish registers, courts and connectors under another country's law: refused, not only left off the list.
+      if (lawBaseClosed("PL") && !this.foreignSchemas().some((schema) => schema.function.name === call.name)) {
+        events.push({ tool: call.name, ...(source ? { source } : {}), decision: "BLOCK", outcome: "OTHER_JURISDICTION" });
+        results.push({ tool_use_id: call.id, content: JSON.stringify({ status: "BLOCKED", error: "OTHER_JURISDICTION", message: "Polskie rejestry, sądy i konektory są wyłączone: wybrano system prawny innego kraju." }) });
+        continue;
+      }
       const down = source ? recentOutage(source) : 0;
       if (source && down) {
         events.push({ tool: call.name, source, decision: "BLOCK", outcome: "SOURCE_UNAVAILABLE", detail: { error: "SOURCE_RECENTLY_UNAVAILABLE" } });

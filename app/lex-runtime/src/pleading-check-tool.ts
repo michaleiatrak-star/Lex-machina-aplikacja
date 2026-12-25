@@ -100,6 +100,10 @@ function parseVerdicts(text: string): unknown[] {
   }
 }
 
+// „k.p.c.”, „u.p.n.o.”: a short name the letter gives an act, not a quote.
+const ABBREVIATION = /^(?:\p{L}{1,6}\.\s?){1,8}$/u;
+const compared = (value: string) => value.toLocaleLowerCase("pl").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 export class PleadingCheckToolRuntime {
   private readonly events: PleadingCheckAuditEvent[] = [];
   private read: Promise<Source[]> | undefined;
@@ -140,16 +144,19 @@ export class PleadingCheckToolRuntime {
     );
   }
 
-  /** Form and quotes of the step's text, for the answer, when the author ran no check. */
-  async reportSection(text: string): Promise<string> {
+  /** Form and quotes of the step's text, for the answer, when the author ran no check; `read`: the rulings and provisions this step read. */
+  async reportSection(text: string, read: readonly string[] = []): Promise<string> {
     // A draft's marks for the next stage ("⚠️[art. 6 KC — WERYFIKACJA W3]") are not the letter's form.
     const letter = text.replace(/[ \t]*⚠️\s*\[[^\]\n]*WERYFIKACJA\s+W3\]/gu, "");
     const [lint, quotes] = await Promise.all([this.check("lint", { pismo: letter }), this.check("cytaty", { pismo: letter })]);
     this.events.push({ operation: "lint", result: String(lint.wynik) }, { operation: "cytaty", result: String(quotes.wynik) });
     const notes = (lint.uwagi ?? []) as Array<{ poziom: string; fragment: string; rada: string }>;
     const errors = notes.filter((note) => note.poziom === "BŁĄD");
-    const found = (quotes.cytaty ?? []) as Array<{ status: string; cytat: string }>;
-    const missing = found.filter((quote) => quote.status === "BRAK");
+    const found = ((quotes.cytaty ?? []) as Array<{ status: string; cytat: string }>).filter((quote) => !ABBREVIATION.test(quote.cytat.trim()));
+    const readElsewhere = read.map(compared);
+    const absent = found.filter((quote) => quote.status === "BRAK");
+    const missing = absent.filter((quote) => !readElsewhere.some((source) => source.includes(compared(quote.cytat))));
+    const fromSources = absent.length - missing.length;
     const list = <T>(items: T[], line: (item: T) => string) => [...items.slice(0, 10).map(line), ...(items.length > 10 ? [`- … i ${items.length - 10} kolejnych`] : [])];
     return [
       "## KONTROLA FORMY I CYTATÓW (uruchomiona przez aplikację)",
@@ -157,7 +164,7 @@ export class PleadingCheckToolRuntime {
       ...list(errors, (note) => `- „${note.fragment}” — ${note.rada}`),
       quotes.wynik === "BRAK ŹRÓDEŁ"
         ? "Cytaty: nie sprawdzono, bo sprawa nie ma dokumentów z tekstem."
-        : `Cytaty porównane z aktami: ${found.length}, nieznalezione w aktach: ${missing.length}.`,
+        : `Cytaty porównane z aktami: ${found.length}, nieznalezione w aktach: ${missing.length}.${fromSources ? ` Z odczytanych orzeczeń i przepisów: ${fromSources}.` : ""}${missing.length ? " Cytat z orzeczenia lub przepisu porównaj ze źródłem." : ""}`,
       ...list(missing, (quote) => `- „${quote.cytat.slice(0, 200)}”`)
     ].join("\n");
   }

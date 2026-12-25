@@ -1,3 +1,4 @@
+import { withoutRepeatedModules } from "./repeated-modules.js";
 import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
@@ -156,7 +157,10 @@ export type VerticalSliceResult = {
   modelPrompt?: ModelPromptForReuse;
 };
 
-export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools">;
+export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "caseKey" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools"> & {
+  // The call had the skill corpus as its working directory (an account's native reading), not only the prompt.
+  withCorpus?: boolean;
+};
 
 // A document the case mentions but nobody uploaded (or "I will add it later") is information,
 // not a stop (shared/CP-GATE.md §3B BRAK-DOK): every checkpoint workflow, as the pleading one.
@@ -572,6 +576,7 @@ export class LexExecutionEngine {
     provider: ProviderId;
     model: string;
     continuityKey?: string;
+    caseKey?: string;
     // "none": fresh account host session (document generator).
     accountContinuity?: "none";
     route: RouteDecision;
@@ -856,6 +861,10 @@ export class LexExecutionEngine {
       "OK"
     );
 
+    // A pleading's pipeline runs on its own skill from the first checkpoint to the last: the words of
+    // one confirmation ("Kontynuuj do pisma") added pisma-proste-v2 from the second step on, and the
+    // changed instructions made the whole cached matter be written anew (measured 2026-12-25).
+    const pipelineSkill = args.processWorkflowContext ? "pisma-procesowe-v3" : null;
     const skillSelection =
       resolveAdditionalSkills(
         this.registry,
@@ -865,8 +874,8 @@ export class LexExecutionEngine {
         skillEnvelope.manualSkills,
         skillEnvelope.domainAllowList,
         skillEnvelope.domainRestrictionActive,
-        skillEnvelope.executionAllowList,
-        skillEnvelope.executionRestrictionActive,
+        pipelineSkill ? [...new Set([pipelineSkill, ...skillEnvelope.manualSkills])] : skillEnvelope.executionAllowList,
+        pipelineSkill ? true : skillEnvelope.executionRestrictionActive,
         skillEnvelope.workflowExecutionSkill
       );
 
@@ -1055,6 +1064,7 @@ export class LexExecutionEngine {
                 }
               : {}),
             ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
             messages: [
               {
                 role:
@@ -1558,14 +1568,15 @@ export class LexExecutionEngine {
     // application then knows every one of them was read for its step).
     const aheadIncluded: ProcessPleadingCheckpoint[] = [];
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
+      // The step's files from the model's window (task 02): a large window takes the carried modules too.
+      const checkpointBudget = args.model.startsWith("local/")
+        ? CHECKPOINT_BUDGET_CHARS
+        : Math.max(CHECKPOINT_BUDGET_CHARS, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.15));
       const checkpointFiles = loadCheckpointResources(
         this.registry,
         args.processWorkflowContext.checkpoint,
         new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]),
-        // The step's files from the model's window (task 02): a large window takes the carried modules too.
-        args.model.startsWith("local/")
-          ? CHECKPOINT_BUDGET_CHARS
-          : Math.max(CHECKPOINT_BUDGET_CHARS, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.15)),
+        checkpointBudget,
         { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) }
       );
       for (const item of checkpointFiles.loaded) {
@@ -1581,7 +1592,7 @@ export class LexExecutionEngine {
       // The next W1 checkpoints of an AUTO turn (2026-11-21: each was a whole model call of 4-5 minutes):
       // their files and contracts too; the application closes each from its own report.
       for (const next of args.processWorkflowContext.ahead ?? []) {
-        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...checkpointFiles.loaded.map((item) => item.resource)]));
+        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...checkpointFiles.loaded.map((item) => item.resource)]), checkpointBudget);
         if (nextFiles.toRead.length) break;
         aheadIncluded.push(next);
         for (const item of nextFiles.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;process-checkpoint-ahead");
@@ -2100,6 +2111,7 @@ export class LexExecutionEngine {
               ? { continuityKey: args.continuityKey }
               : {}),
             ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
             messages,
             ...(quickTools.length > 0 && trackedRunTools
               ? {
@@ -2279,6 +2291,9 @@ export class LexExecutionEngine {
               ...(aheadIncluded.length
                 ? [
                     `In this turn execute, in this order: ${[args.processWorkflowContext.checkpoint, ...aheadIncluded].join(", ")}. Start each with its own heading line "## [<checkpoint>]" and end each with its own checkpoint report and the status line "✅ CHECKPOINT [<checkpoint>] — ZAMKNIĘTY" (or "ZAMKNIĘTY Z BRAKAMI", or "[<checkpoint>] N/A — <reason>" for a conditional one); the runtime verifies and closes each from its own section only.`,
+                    ...(args.processWorkflowContext.stage === "W3"
+                      ? ["Put the corrections of the pleading's text inside the section of the checkpoint that makes them; a later section corrects the text as the earlier ones left it, and never repeats their corrections."]
+                      : []),
                     "If a checkpoint needs the user's answer, stop after its report (the later ones run after the answer). Do not continue beyond the last checkpoint listed.",
                     // A "keep it short" line here cut the W1 reports by 63% and dropped CV-ALT and SW-TARCZKA
                     // (live run 2026-11-21): each checkpoint is done in full, as in its own turn.
@@ -2480,7 +2495,7 @@ export class LexExecutionEngine {
       workflowStateParts.push(`# KROK CZEKAJĄCY NA UŻYTKOWNIKA\nGdy potrzebna jest odpowiedź użytkownika (brakujące dane, wybór wariantu), zadaj pytania i zakończ odpowiedź osobną linią ${WAIT_FOR_USER_MARKER}.`);
     }
     const turnTail = [stageTailPrompt(stageTail?.sections ?? []), turnContextText, stageInStable ? "" : stageModulesText, contractCheckpointText, ...workflowStateParts].filter((part): part is string => Boolean(part));
-    const stableText = stableParts.join("\n\n");
+    const stableText = localModel ? stableParts.join("\n\n") : withoutRepeatedModules(stableParts.join("\n\n"));
     // API models (prefix cache): the turn's own part (stage sections, turn state, the modules of
     // this question, the checkpoint) goes right before the latest user message instead of the
     // end of the system prompt. The system prompt and the earlier conversation then stay the
@@ -2496,11 +2511,14 @@ export class LexExecutionEngine {
     // (across domains); the checkpoints of a matter and the next questions read it from the cache.
     const cacheable = !localModel && stableText.length >= 4_096;
     // Without a cached prefix (local model, short prompt) the placeholder legend opens the prompt.
-    const fullSystemPrompt = (
+    const joinedSystemPrompt = (
       cacheable || !args.placeholderKey ? [stableText, ...promptParts] : [promptParts[0], stableText, ...promptParts.slice(1)]
     )
       .filter(Boolean)
       .join("\n\n");
+    // One module text once: the domain's skill came with the domain and again with its hint, and two
+    // checkpoints done together each brought the same module (43 thousand characters a step).
+    const fullSystemPrompt = localModel ? joinedSystemPrompt : withoutRepeatedModules(joinedSystemPrompt);
     // A local model reads the compact prompt (local-prompt.ts): minutes less per turn.
     // The application's sections of this turn alone (the mode decided at the entry, what the
     // thread already verified, the last answer's path, the act module hint) go with the turn's
@@ -2572,6 +2590,7 @@ export class LexExecutionEngine {
             }
           : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: workflowMessages,
         ...(args.tools?.length
           ? { tools: args.tools }
@@ -2626,7 +2645,8 @@ export class LexExecutionEngine {
       const caseFacts = {
         witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText),
         ...(args.processWorkflowContext.evidenceFiles !== undefined ? { evidenceFiles: args.processWorkflowContext.evidenceFiles } : {}),
-        ...(args.processWorkflowContext.answered ? { answered: true } : {})
+        ...(args.processWorkflowContext.answered ? { answered: true } : {}),
+        ...(args.processWorkflowContext.draft ? { letter: args.processWorkflowContext.draft.text } : {})
       };
       const first = evaluateCheckpointOutput(checkpoint, output, caseFacts);
       if ((waitsForUser(output) && !caseFacts.answered) || (checkpoint === "CP-1a" && reductionOffer(output))) {
@@ -2648,6 +2668,10 @@ export class LexExecutionEngine {
                 { role: "assistant", content: output },
                 { role: "user", content: checkpointCorrectionPrompt(checkpoint, correctableMissing(remaining)) }
               ],
+              // The main call's tools too: without them the provider's cache started over (524k tokens written again for a
+              // short correction, live pleading 2026-12-25), and a placeholder could not be verified in the round.
+              ...(args.tools?.length ? { tools: args.tools } : {}),
+              ...(args.runTools ? { runTools: args.runTools } : {}),
               accountEffort: "medium",
               reasoning: "none"
             });
@@ -2699,6 +2723,9 @@ export class LexExecutionEngine {
                 ].join("\n")
               }
             ],
+            // The main call's tools: the same cached prefix, and what is added can be verified.
+            ...(args.tools?.length ? { tools: args.tools } : {}),
+            ...(args.runTools ? { runTools: args.runTools } : {}),
             accountEffort: "medium",
             reasoning: "none"
           });
@@ -2745,6 +2772,9 @@ export class LexExecutionEngine {
                 ].join("\n")
               }
             ],
+            // The main call's tools: the same cached prefix, and what is added can be verified.
+            ...(args.tools?.length ? { tools: args.tools } : {}),
+            ...(args.runTools ? { runTools: args.runTools } : {}),
             accountEffort: "medium",
             reasoning: "none"
           });
@@ -2782,7 +2812,7 @@ export class LexExecutionEngine {
       output,
       events,
       ...(args.fixedAnswer === undefined
-        ? { modelPrompt: { systemPrompt, ...promptCache, messages: workflowMessages, ...(args.tools?.length ? { tools: args.tools } : {}) } }
+        ? { modelPrompt: { systemPrompt, ...promptCache, ...(args.caseKey ? { caseKey: args.caseKey } : {}), messages: workflowMessages, ...(args.tools?.length ? { tools: args.tools } : {}) } }
         : {})
     };
   }
@@ -3075,6 +3105,7 @@ export class LexExecutionEngine {
           ? { continuityKey: args.continuityKey }
           : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: mainMessages,
         tools: args.tools,
         runTools: args.runTools,
@@ -3108,6 +3139,7 @@ export class LexExecutionEngine {
         ...promptCache,
         ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
@@ -3147,6 +3179,7 @@ export class LexExecutionEngine {
         ...promptCache,
         ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
@@ -3189,7 +3222,7 @@ export class LexExecutionEngine {
       workflowPlan,
       output: response.fullText,
       events,
-      modelPrompt: { systemPrompt, ...promptCache, messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
+      modelPrompt: { systemPrompt, ...promptCache, ...(args.caseKey ? { caseKey: args.caseKey } : {}), ...(native ? { withCorpus: true } : {}), messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
     };
   }
 }

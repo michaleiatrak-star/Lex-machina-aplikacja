@@ -1,3 +1,4 @@
+import { inactiveCorpusFolders } from "../jurisdiction.js";
 import { noteAccountLimit } from "./account-limit.js";
 import { reportUsage } from "./usage-meter.js";
 import { CASE_MEMORY_TURN } from "../conversation-turns.js";
@@ -958,7 +959,12 @@ export function claudeAutomationCredentialMode(
   return "INTERACTIVE";
 }
 
-function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
+/** How long the account's Claude keeps what it has read; the application's own mark follows it (an hour may not stand after five minutes). */
+export function claudeCacheTtl(env: NodeJS.ProcessEnv = process.env): "5m" | "1h" {
+  return env.LEX_CLAUDE_CACHE_TTL?.trim() === "1h" ? "1h" : "5m";
+}
+
+export function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env
   };
@@ -982,6 +988,15 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     // Claude Code 2.1.3xx compacts near 400k by default; the models read 1M (Claude Code docs:
     // /autocompact, CLAUDE_CODE_AUTO_COMPACT_WINDOW, 2026-12-19).
     env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ??= "1000000";
+    // On a subscription the client keeps the main conversation for an hour: every write counts double, five minutes
+    // 1.25 (Anthropic's price list, read 2026-12-25). Rounds follow within seconds and each read renews the entry for
+    // free; writes were 5.0 of 7.2 million of a pleading's relative cost. What the model reads stays the same.
+    // LEX_CLAUDE_CACHE_TTL=1h brings the hour back. FORCE_… is what clients before 2.1.242 know.
+    delete env.ENABLE_PROMPT_CACHING_1H;
+    env.CLAUDE_CODE_PROMPT_CACHE_TTL = claudeCacheTtl();
+    env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL = "5m";
+    if (claudeCacheTtl() === "5m") env.FORCE_PROMPT_CACHING_5M = "1";
+    else delete env.FORCE_PROMPT_CACHING_5M;
     const token =
       currentAnthropicOAuthToken();
     if (token) {
@@ -1650,7 +1665,9 @@ export function claudeCorpusArgs(
   // The account model's own web search as a source of leads (Settings, off by default; task 8.1).
   webSearch = false,
   // The Lex skill corpus is the working directory: false, the application put the skills in the prompt.
-  corpus = true
+  corpus = true,
+  // Corpus folders the model may not read: other legal systems than the chosen one.
+  closedFolders: string[] = []
 ): string[] {
   const builtIn = [corpus ? "Read,Glob,Grep" : "", webSearch ? "WebSearch,WebFetch" : ""].filter(Boolean).join(",");
   return [
@@ -1668,7 +1685,7 @@ export function claudeCorpusArgs(
     "--allowedTools",
     [builtIn, "mcp__lex"].filter(Boolean).join(","),
     "--disallowedTools",
-    webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch",
+    [webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch", ...closedFolders.map((folder) => `Read(./${folder}/**)`)].join(","),
     "--permission-mode",
     "dontAsk",
     ...(systemPromptFile ? ["--system-prompt-file", systemPromptFile] : ["--system-prompt", systemPrompt]),
@@ -2607,6 +2624,23 @@ export function nativeClaudeExecutable(
   return executable;
 }
 
+const UNCACHED_CLAUDE_CHARS = 60_000;
+
+/**
+ * A small check asked once (the judges, the fact matrix): no tools, no part shared with another call. The client
+ * wrote each to the hour's cache at twice the price of plain input and nothing read it (27 calls of a pleading,
+ * 198 thousand tokens written, 2026-12-25). Measured: 32 126 tokens written without this, 0 with it.
+ */
+export function uncachedClaudeCall(args: readonly string[], stdinText: string | undefined): boolean {
+  return (
+    args.includes("-p") &&
+    !args.includes("--system-prompt-file") &&
+    !args.includes("--mcp-config") &&
+    !args.includes("--resume") &&
+    args.reduce((sum, arg) => sum + arg.length, stdinText?.length ?? 0) < UNCACHED_CLAUDE_CHARS
+  );
+}
+
 async function runCli(
   provider: ProviderId,
   args: string[],
@@ -2629,7 +2663,11 @@ async function runCli(
       : executable,
     args,
     stdinText,
-    settleOptions?.env ? { ...accountEnvironment(provider), ...settleOptions.env } : accountEnvironment(provider),
+    {
+      ...accountEnvironment(provider),
+      ...(provider === "anthropic" && uncachedClaudeCall(args, stdinText) ? { DISABLE_PROMPT_CACHING: "1" } : {}),
+      ...(settleOptions?.env ?? {})
+    },
     timeoutMs,
     cwd,
     abortSignal,
@@ -3942,6 +3980,71 @@ export function reportLinesMissing(report: string, answerLines: ReadonlySet<stri
   return lines.length > 0 && missing.length <= lines.length * 0.2 ? missing : null;
 }
 /**
+ * The parts of the turn's instructions a matter repeats word for word (the domain's modules, the module of the
+ * verification trace, the case register, the graph of the contract's provisions: 95 of 150 thousand characters
+ * in each step of a pleading, stand-in run 2026-12-25) went after the cache mark, written anew by every step.
+ * As in a chat, such a part is sent once: from its second appearance in a later turn it stands where the
+ * conversation then ended, before the mark, and the next steps read it. A part that has changed goes with the
+ * turn's own instructions, said to be the one in force; the parts of the turn itself never move.
+ */
+const TURN_OWN_SECTION = /^# (?:TRYB ODPOWIEDZI|JUŻ USTALONE|PRZEBIEG POPRZEDNIEJ|KROK CZEKAJĄCY|KLUCZ SYMBOLI|GATE I|CHECKPOINT|REJESTR CHECKPOINTÓW|TEKST PISMA|NIEZALEŻNA RECENZJA|ŚCIEŻKA OBOWIĄZKOWA|ACTIVE )/u;
+const REPEATED_SECTION_CHARS = 600;
+const CASES_REMEMBERED = 30;
+type CaseSections = { seen: Map<string, number>; kept: Array<{ text: string; after: string; turns: number }> };
+const caseSections = new Map<string, CaseSections>();
+/** Test seam: no case has sent anything yet. */
+export function resetCaseSections(): void {
+  caseSections.clear();
+}
+const sectionHeading = (section: string): string => section.split("\n", 1)[0]!;
+/** The same turn of the conversation apart from a few lines (a name newly replaced by its symbol). */
+function sameTurn(turn: string, other: string): boolean {
+  const lines = turn.split("\n");
+  const others = other.split("\n");
+  if (lines.length !== others.length) return false;
+  return lines.filter((line, index) => line !== others[index]).length <= Math.max(1, lines.length * 0.2);
+}
+function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], own: string): { own: string; placed: Map<number, string[]> } {
+  caseKey = `${caseKey}\n${turns[0]}`;
+  const memory = caseSections.get(caseKey) ?? { seen: new Map<string, number>(), kept: [] };
+  caseSections.delete(caseKey);
+  caseSections.set(caseKey, memory);
+  if (caseSections.size > CASES_REMEMBERED) caseSections.delete(caseSections.keys().next().value!);
+  // Up to the conversation of this turn: what the user wrote is never an instruction of the case.
+  const messagesAt = own.search(/\n\nCONVERSATION:\n|\n\n(?:USER|ASSISTANT|TOOL):\n/u);
+  const sections = (messagesAt < 0 ? own : own.slice(0, messagesAt)).split(/\n(?=# )/u);
+  const kept = new Set(memory.kept.map((item) => item.text));
+  const rest = sections.filter((raw) => {
+    const section = raw.trim();
+    if (section.length < REPEATED_SECTION_CHARS || TURN_OWN_SECTION.test(section) || !section.startsWith("# ")) return true;
+    if (kept.has(section)) return false;
+    const since = memory.seen.get(section);
+    if (since === undefined) memory.seen.set(section, turns.length);
+    if (since === undefined || since >= turns.length) return true;
+    memory.kept.push({ text: section, after: turns.at(-1)!, turns: turns.length });
+    kept.add(section);
+    return false;
+  });
+  const placed = new Map<number, string[]>();
+  for (const item of memory.kept) {
+    // Where it was first put: after the same turn of the conversation (the last one when that turn is no longer sent).
+    // A turn sent again with one more symbol for a name (a town, live 2026-12-25) is still that turn: put after
+    // the last one instead, everything between them was written anew in every step that followed.
+    const same = turns[item.turns - 1] === item.after ? item.turns - 1 : turns.lastIndexOf(item.after);
+    const at = same >= 0 ? same : turns.findIndex((turn, i) => i === item.turns - 1 && sameTurn(turn, item.after));
+    const index = at < 0 ? turns.length - 1 : at;
+    placed.set(index, [...(placed.get(index) ?? []), item.text]);
+  }
+  if (!placed.size) return { own, placed };
+  const current = new Set(rest.map((raw) => sectionHeading(raw.trim())));
+  const changed = [...new Set(memory.kept.map((item) => sectionHeading(item.text)))].filter((heading) => current.has(heading));
+  const note = [
+    "Stałe instrukcje i ustalenia tej sprawy („SYSTEM (stałe w sprawie)”) stoją wyżej, między wiadomościami rozmowy, i obowiązują w tym kroku.",
+    ...(changed.length ? [`Zmienione od tamtej pory, obowiązuje wersja poniżej: ${changed.map((heading) => heading.replace(/^# /u, "").slice(0, 120)).join("; ")}.`] : [])
+  ].join("\n");
+  return { own: `\n${note}\n\n${rest.join("\n").trimStart()}${messagesAt < 0 ? "" : own.slice(messagesAt)}`, placed };
+}
+/**
  * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
  * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
  * block is read only whole, so a system prompt longer by one report was written anew each time (live pleading
@@ -3954,7 +4057,8 @@ export function reportLinesMissing(report: string, answerLines: ReadonlySet<stri
 export function claudeCachedInput(
   prompt: string,
   images: LlmImage[] = [],
-  stable?: string
+  stable?: string,
+  caseKey?: string
 ): { system: string | undefined; stdin: string; args: string[] } {
   const historyAt = stable?.lastIndexOf(HISTORY_OPEN) ?? -1;
   const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
@@ -3977,24 +4081,27 @@ export function claudeCachedInput(
     const closing = report.trimEnd().endsWith("[/LEX_CASE_FINDINGS]") ? "\n[/LEX_CASE_FINDINGS]" : "";
     return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${comparable(body.slice(0, 160).replace(/\[\[[^\]]*$/u, ""))}”]${missing.length ? `\nWiersze, które różnią się od tamtej odpowiedzi (obowiązują te):\n${missing.join("\n")}` : ""}${closing}`;
   });
-  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "5m" | "1h" } };
   const block = (text: string): Block => ({ type: "text", text });
-  const growing = (turns.length ? turns : reports).map(block);
   const parts = partsAt > 0 ? stable.slice(partsAt, tailAt).trim().split(CASE_PARTS) : [];
   const caseParts = parts.filter((part) => !part.startsWith("[LEX_STAGE")).map(block);
   // The stage's modules after the earlier turns: before them, each change of stage wrote the whole
   // conversation anew (stand-in run 2026-12-25: 400 thousand characters for 41 thousand of modules).
   const stageParts = parts.filter((part) => part.startsWith("[LEX_STAGE")).map(block);
-  if (!growing.length) caseParts.push(...stageParts.splice(0));
-  const marked = growing.at(-1) ?? caseParts.at(-1);
-  if (marked) marked.cache_control = { type: "ephemeral", ttl: "1h" };
-  const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   const turnPartAt = turns.length ? prompt.search(TURN_PART) : -1;
   const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
+  const later = head && caseKey ? withoutRepeatedCaseSections(caseKey, turns, prompt.slice(head.length)) : { own: prompt.slice(head.length), placed: new Map<number, string[]>() };
+  const growing = turns.length
+    ? turns.flatMap((turn, index) => [block(turn), ...(later.placed.has(index) ? [block(["SYSTEM (stałe w sprawie):", ...later.placed.get(index)!].join("\n\n"))] : [])])
+    : reports.map(block);
+  if (!growing.length) caseParts.push(...stageParts.splice(0));
+  const marked = growing.at(-1) ?? caseParts.at(-1);
+  if (marked) marked.cache_control = { type: "ephemeral", ttl: claudeCacheTtl() };
+  const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   // The key of the pseudonyms grows with every new name: after the cached turns, or each new name rewrote them all.
   const key = SYMBOL_KEY.exec(head)?.[0] ?? "";
   const repeated = key ? head.replace(key, () => "") : head;
-  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), prompt.slice(head.length).trimStart()].join("\n") : prompt;
+  const rest = head ? ["SYSTEM (dalej):", ...(key ? [key.trim(), ""] : []), later.own.trimStart()].join("\n") : prompt;
   const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
     system: stable.slice(0, cut).trimEnd(),
@@ -4763,6 +4870,7 @@ export class AccountSessionManager {
     runTools: (calls: NormalizedToolCall[]) => Promise<NormalizedToolResult[]>;
     onToolCall?: (call: NormalizedToolCall) => void;
     abortSignal?: AbortSignal;
+    caseKey?: string;
     continuityKey?: string;
     clientModel?: string | null;
     // Fresh host session: no resume, no recorded thread.
@@ -4815,7 +4923,7 @@ export class AccountSessionManager {
           : "The skills and modules of this step are in the instructions and the conversation. ") +
         "Use the mcp__lex tools for legal verification, case law and legal sources. Do not access anything else. " +
         "A resumed host session is continuity context only: never reuse facts from earlier host turns unless they are also in the current Lex Machina request.";
-      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem);
+      const input = claudeCachedInput(args.prompt, args.images, args.stableSystem, args.caseKey);
       const systemFile = input.system ? await writeClaudeSystemFile(workDir, systemPrompt, input.system) : undefined;
       const run = (tail: string[]) =>
         runCli(
@@ -4825,7 +4933,7 @@ export class AccountSessionManager {
             ...(args.clientModel ? ["--model", args.clientModel] : []),
             ...claudeEffortArgs(args.effort),
             ...tail
-          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus)),
+          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus), args.corpus ? inactiveCorpusFolders(args.corpus.root) : []),
           input.stdin,
           COMMAND_TIMEOUT_MS,
           args.corpus?.root ?? workDir,
@@ -5703,6 +5811,38 @@ function addCliUsage(usage: Omit<CliUsage, "seen">): void {
   meter.seen = true;
 }
 
+/** For the log: the cache written for five minutes and for an hour (their prices differ), the model, and how the output divides. */
+export function cliRunDetail(stdout: string): Record<string, unknown> {
+  const detail = { write5m: 0, write1h: 0, textChars: 0, toolChars: 0, thinkingChars: 0 };
+  const models = new Set<string>();
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith("{") || !/"type":"(?:result|assistant)"/u.test(line)) continue;
+    try {
+      const event = JSON.parse(line) as {
+        type?: string;
+        usage?: { cache_creation?: { ephemeral_5m_input_tokens?: unknown; ephemeral_1h_input_tokens?: unknown } };
+        modelUsage?: Record<string, unknown>;
+        message?: { content?: Array<{ type?: string; text?: string; thinking?: string; input?: unknown }> };
+      };
+      if (event.type === "result") {
+        detail.write5m += count(event.usage?.cache_creation?.ephemeral_5m_input_tokens);
+        detail.write1h += count(event.usage?.cache_creation?.ephemeral_1h_input_tokens);
+        for (const model of Object.keys(event.modelUsage ?? {})) models.add(model);
+        continue;
+      }
+      for (const block of Array.isArray(event.message?.content) ? event.message.content : []) {
+        if (block.type === "text") detail.textChars += block.text?.length ?? 0;
+        if (block.type === "thinking") detail.thinkingChars += block.thinking?.length ?? 0;
+        if (block.type === "tool_use") detail.toolChars += JSON.stringify(block.input ?? {}).length;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return { ...detail, ...(models.size ? { models: [...models] } : {}) };
+}
+
 function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: string): void {
   // LEX_MODEL_CALL_LOG=1: one line per client run (a model call may run the client several times),
   // with the system file's size and digest, to see which run writes the cache again and why.
@@ -5717,7 +5857,7 @@ function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: 
     } catch {
       system = null;
     }
-    if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
+    if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...cliRunDetail(stdout), ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
     // Grouped by model message: calls joined by " + " came in one response (one round).
     const groups = new Map<string, string[]>();
     for (const line of stdout.split(/\r?\n/)) {
@@ -5802,6 +5942,7 @@ async function streamAccountSessionText(
       ...(live ? { onText: live.push } : {}),
       ...(params.abortSignal ? { abortSignal: params.abortSignal } : {}),
       ...(params.continuityKey ? { continuityKey: params.continuityKey } : {}),
+      ...(params.caseKey ?? params.accountCacheFrom?.caseKey ? { caseKey: params.caseKey ?? params.accountCacheFrom!.caseKey! } : {}),
       clientModel: accountSessionClientModel(provider, params.model),
       fresh: params.accountContinuity === "none"
     });

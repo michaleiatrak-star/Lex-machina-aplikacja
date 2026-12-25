@@ -26,6 +26,7 @@ import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
 import { pleadingStepText, writesPleading } from "./process-pleading-draft.js";
+import { readAhead } from "./privacy/read-ahead.js";
 import {
   FinalizationGate,
   expectedVerificationMarker,
@@ -49,7 +50,7 @@ import {
   stripUnbackedVerificationMarkers
 } from "./status-consistency-gate.js";
 import { genericWords } from "./privacy/generic-words.js";
-import { compactActAbbreviations, expandProfessionActAbbreviations, provisionsForDetection } from "./legal-act-abbreviations.js";
+import { compactActAbbreviations, expandProfessionActAbbreviations, printedSuperscripts, provisionsForDetection } from "./legal-act-abbreviations.js";
 import { exampleDataKeepDirectives } from "./privacy/example-data.js";
 import { registryEnrichmentFor, type RegistryEnrichment } from "./privacy/registry-enrichment.js";
 import type { EvidenceImage } from "./document-evidence.js";
@@ -130,6 +131,12 @@ import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-
 import { astTextLines } from "./ast-text-lines.js";
 import {
   revalidateThreadEvidence,
+  claimAct,
+  THREAD_WORDING_CHARS,
+  threadArticleKey,
+  courtsInResult,
+  threadLookup,
+  type ThreadLookup,
   threadEvidencePrompt,
   type ThreadEvidence
 } from "./thread-evidence.js";
@@ -244,7 +251,7 @@ import { findWsdRuling, wsdNumber, wsdPrefetchPrompt } from "./courts/wsd-portal
 import { wsdRulingsByIssue, wsdSecondRound, wsdTopicPrompt } from "./courts/wsd-topics.js";
 import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/common-court-issue.js";
 import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
-import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
+import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaPointEdits, STRENGTH_POINT_EDITS } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
@@ -262,7 +269,7 @@ import { saosCovers, saosPrefetchPrompt, saosText, type SaosText } from "./court
 import { citedEthicsParagraphs, ethicsPrompt, readEthicsParagraphs } from "./courts/ethics-codes.js";
 import { recordParties, recordPartiesPrompt, subjectGoal, targetRecord } from "./record-parties.js";
 import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./case-law-texts.js";
-import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
+import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
@@ -270,7 +277,7 @@ import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
-import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, type AnswerCorrection } from "./answer-corrections.js";
+import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
 import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
 import {
@@ -337,8 +344,11 @@ import {
   type ModelAutoRoutingResult
 } from "./model-auto-routing.js";
 import {
+  LocalLlmPrivacyNamedEntityRecognizer,
   privacyRecognizerFor
 } from "./privacy/local-llm-ner.js";
+import { recognizerFailures } from "./privacy/gazetteer-ner.js";
+import { parseRecognitionMemory, recognitionMemoryContent, type KeptRecognition, type RecognitionStore } from "./privacy/recognition-memory.js";
 import {
   earlierUserTurns,
   parseSkillSelectionEnvelope,
@@ -355,11 +365,14 @@ import { peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
 import { deadlineCorrectionPrompt, deadlineFindings as miscountedDeadlines, deadlineWarning, markWrongDeadlines } from "./deadline-check.js";
-import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
+import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedClaimTexts, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
 import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
+import { judgeReplies } from "./judge-replies.js";
 import { answerLetterMarkup } from "./answer-document.js";
+import { statuteClaimsInLine } from "./status-consistency-gate.js";
+import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
@@ -464,6 +477,8 @@ export type SessionExecutionRequest = {
     list(): Promise<Array<{ documentId: string; label: string; text: string }>>;
     write(document: { documentId: string; label: string; text: string }): Promise<void>;
   };
+  // What the anonymization recognized in the case's conversation, kept with the case between runs of the application.
+  recognitionStore?: RecognitionStore;
   // Pages an analysis of the case under way has not read yet (the work register): sent first in its next step.
   unreadPages?: Record<string, PageRange[]>;
   // The user's choice in the case card (Claude through the account): default medium.
@@ -1163,6 +1178,8 @@ export type SessionExecutionInternalState = {
   caseReferences?: string[];
   caseDates?: Array<{ signature: string; date: string; kind?: string | null }>;
   factAmounts?: string[];
+  // Courts and rates this turn's tools gave, for the matter's next step.
+  lookups?: ThreadLookup[];
   auditEvents: AuditEvent[];
   documentAliasDocumentIds?: string[];
 };
@@ -2346,17 +2363,22 @@ export class SafeSessionExecutor implements SessionExecutor {
   // up to three times (the routing pre-pass of a local model, the assistant's example data, the
   // anonymization itself), each a run of Stanza, the dictionaries and Morfeusz over the whole
   // conversation. Keyed by the text's hash; failures are not kept.
-  private readonly recognitionCache = new Map<string, { at: number; spans: Promise<PiiSpan[]> }>();
+  private readonly recognitionCache = new Map<string, { at: number; spans: Promise<PiiSpan[]>; whole: Promise<boolean> }>();
 
+  // "kept": the case's stored findings, used before the recognizers; parts read in full are added to it.
   private chatRecognizerFor(
-    model: string
+    model: string,
+    kept?: { parts: KeptRecognition; added: boolean }
   ): NamedEntityRecognizer | undefined {
     if (!this.chatNamedEntityRecognizer) return undefined;
     const useLocalModel = !model.startsWith("local/");
     const recognizer = privacyRecognizerFor(this.chatNamedEntityRecognizer, useLocalModel);
     const cache = this.recognitionCache;
+    const source = this.chatNamedEntityRecognizer;
     return {
       recognize: (text: string) => {
+        // A reading by the dictionaries alone does not stand for one the local model takes part in.
+        const reading = !useLocalModel ? 0 : source instanceof LocalLlmPrivacyNamedEntityRecognizer && source.modelReady() ? 2 : 1;
         // The skill selection line the application writes (and rewrites after routing) holds
         // no personal data: the text under it is recognized, the same before and after routing.
         const header = text.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX) && text.includes("\n") ? text.slice(0, text.indexOf("\n") + 1) : "";
@@ -2365,13 +2387,30 @@ export class SafeSessionExecutor implements SessionExecutor {
         const now = Date.now();
         for (const [key, entry] of cache) if (now - entry.at > RECOGNITION_CACHE_MS) cache.delete(key);
         const recognizePart = (part: string): Promise<PiiSpan[]> => {
-          const key = `${useLocalModel ? 1 : 0}:${createHash("sha256").update(part).digest("hex")}`;
-          const hit = cache.get(key);
-          if (hit) return hit.spans;
-          const spans = recognizer.recognize(part);
-          cache.set(key, { at: now, spans });
-          while (cache.size > RECOGNITION_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
-          spans.catch(() => cache.delete(key));
+          const key = `${reading}:${createHash("sha256").update(part).digest("hex")}`;
+          const stored = kept?.parts.get(key);
+          if (kept && stored) {
+            // The parts in use stay the newest.
+            kept.parts.delete(key);
+            kept.parts.set(key, stored);
+          }
+          let entry = cache.get(key);
+          if (!entry) {
+            const failed = recognizerFailures();
+            const spans = stored ? Promise.resolve(stored) : recognizer.recognize(part);
+            entry = { at: now, spans, whole: spans.then(() => recognizerFailures() === failed, () => false) };
+            cache.set(key, entry);
+            while (cache.size > RECOGNITION_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+            spans.catch(() => cache.delete(key));
+          }
+          const { spans, whole } = entry;
+          if (kept && !stored) {
+            void whole.then(async (complete) => {
+              if (!complete) return;
+              kept.parts.set(key, await spans);
+              kept.added = true;
+            });
+          }
           return spans;
         };
         return Promise.all(
@@ -2538,11 +2577,15 @@ export class SafeSessionExecutor implements SessionExecutor {
 
     const chatPrivacyVault =
       new PseudonymizationVault(request.privacySeed);
+    const keptRecognition = request.recognitionStore
+      ? { parts: parseRecognitionMemory(await request.recognitionStore.read().catch(() => null)), added: false }
+      : undefined;
     const chatPseudonymizer =
       new LocalPolishPseudonymizer(
         chatPrivacyVault,
         this.chatRecognizerFor(
-          request.model
+          request.model,
+          keptRecognition
         ),
         this.personMorphology,
         this.registryForms(request.model)
@@ -2599,7 +2642,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 (
                   await new LocalPolishPseudonymizer(
                     new PseudonymizationVault(request.privacySeed),
-                    this.chatRecognizerFor(request.model),
+                    this.chatRecognizerFor(request.model, keptRecognition),
                     this.personMorphology
                   ).pseudonymize(request.query)
                 ).findings,
@@ -2707,6 +2750,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           protectedOrderedContext = { ...protectedOrderedContext, carried: await Promise.all(protectedOrderedContext.carried.map(async (item) => ({ ...item, text: await protectText(item.text) }))) };
         }
         if (protectedCourtContext?.findings) protectedCourtContext = { ...protectedCourtContext, findings: await protectFindings(protectedCourtContext.findings) };
+        if (keptRecognition?.added) {
+          await request.recognitionStore!.write(recognitionMemoryContent(keptRecognition.parts)).catch(() => undefined);
+        }
         if (process.env.LEX_MODEL_CALL_LOG === "1") {
           process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
         }
@@ -2774,23 +2820,49 @@ export class SafeSessionExecutor implements SessionExecutor {
       audit.record("gate", "LOCAL_OFFLINE_MODE", "OK", { model: request.model });
     }
     const memory = request.threadEvidence;
+    const legalTurnWithModel = !offline && !request.model.startsWith("local/");
     // Signatures of the case's materials named in earlier turns: still from the case, here too.
     for (const signature of memory?.caseReferences ?? []) ledger.addMaterialCase(signature);
     if (
       memory &&
       // A conversational turn reads no provisions: no ELI round trip for them.
       !request.conversationalOnly &&
-      (memory.provisions.length || memory.sources.length || memory.skills.length || memory.lastPath)
+      (memory.provisions.length || memory.sources.length || memory.skills.length || memory.lastPath || memory.lookups?.length)
     ) {
       // Offline: no ELI round trip — the provisions go back to the local copy.
       const reuse = this.actFreshness && !offline
         ? await revalidateThreadEvidence(memory, this.actFreshness)
         : { reused: [], recheck: memory.provisions.map((record) => ({ claim: record.claim, reason: offline ? "OFFLINE_MODE" : "ELI_CHECK_UNAVAILABLE" })) };
       for (const record of reuse.reused) ledger.add(record);
-      evidencePrompt = threadEvidencePrompt(memory, reuse);
-      step("VERIFY", `pamięć sprawy: ${reuse.reused.length} przepisów aktualnych w ELI, ${reuse.recheck.length} do ponownej weryfikacji`);
+      // The provisions the thread rests on, read by the application side by side, before the model is asked. A code
+      // amended after its consolidated text left every article "to verify again", and the model did it one by one:
+      // 21 calls repeated a minute later, 198 s for three short answers (live case 2026-12-25).
+      const wordings = new Map<string, string>();
+      if (legalTurnWithModel && this.verificationToolFactory) {
+        const claims = [...new Set(memory.provisions.map((record) => record.claim))].reverse();
+        const read = await provisionWordings(
+          claims.map((claim) => ({ claim, act: claimAct(claim) })),
+          (calls) => this.verificationToolFactory!(ledger, { localModel: false }).runTools(calls)
+        ).catch(() => []);
+        let chars = 0;
+        const given = new Set<string>();
+        for (const item of read) {
+          if (item.status !== "VERIFIED") continue;
+          reuse.recheck = reuse.recheck.filter((open) => open.claim !== item.claim);
+          const article = threadArticleKey(item.claim);
+          const fits = !given.has(article) && chars + item.text.length <= THREAD_WORDING_CHARS;
+          if (fits) {
+            given.add(article);
+            chars += item.text.length;
+          }
+          wordings.set(item.claim, fits ? item.text : "");
+        }
+      }
+      evidencePrompt = threadEvidencePrompt(memory, reuse, wordings);
+      step("VERIFY", `pamięć sprawy: ${reuse.reused.length} przepisów aktualnych w ELI, ${wordings.size} odczytanych ponownie przez aplikację, ${reuse.recheck.length} do ponownej weryfikacji`);
       audit.record("gate", "THREAD_EVIDENCE_REUSE", "OK", {
         reused: reuse.reused.map((record) => record.claim),
+        reread: [...wordings.keys()],
         recheck: reuse.recheck
       });
     }
@@ -3137,7 +3209,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline, undefined, polishTopics(this.registry))] : []),
         ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
         ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
-        ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
+        ...(federationTools ? [{ schemas: () => (polish ? federationTools.schemas() : federationTools.foreignSchemas()), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
       ];
     };
     const reviewDocuments = attachments.filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");
@@ -3167,8 +3239,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         : undefined;
     // The skills' check scripts for the pleading (KM-6, KM-9, RT-1…RT-9), run by the application.
     const pleadingDraft = protectedProcessContext?.draft?.text;
+    // Offered from the first step: a tool added at W2 changed the list every request opens with, and the
+    // whole cached matter was written anew (measured 2026-12-25). Its instructions come with W2.
     const pleadingChecks =
-      request.processWorkflowContext && request.processWorkflowContext.stage !== "W1"
+      request.processWorkflowContext
         ? new PleadingCheckToolRuntime({
             gateway: this.providers,
             provider: request.provider,
@@ -3216,6 +3290,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       this.providers.nativeCorpusAccess(request.provider, request.model);
     // The court of a party's address (a letter's addressee): the alias restored from the case's
     // local vaults (the chat's own key and the documents' D01.. keys), never shown to the model.
+    const turnLookups: ThreadLookup[] = [];
     const courtTools = request.conversationalOnly || offline || !polishSystem
       ? undefined
       : new CourtToolRuntime((token) => {
@@ -3245,7 +3320,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...reportTools.schemas(),
       ...(widgetTools ? widgetTools.schemas() : []),
       ...(federationTools
-        ? localFederation ? federationTools.localSchemas() : federationTools.schemas()
+        ? !polishSystem ? federationTools.foreignSchemas() : localFederation ? federationTools.localSchemas() : federationTools.schemas()
         : []),
       ...(verificationTools && polishSystem ? verificationTools.schemas() : [])
     ];
@@ -3533,7 +3608,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     const prefetchQuestion = latestUserTurn(protectedQuery);
     const pastLegalState =
       /(?:stan\p{L}*\s+prawn\p{L}*|w\s+brzmieniu|obowiązując\p{L}*\s+(?:w|na|do|od)|na\s+dzień|według\s+stanu|uchylon\p{L}*|\d{1,2}[.\-/]\d{1,2}[.\-/](?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})/iu.test(prefetchQuestion) ||
-      [...prefetchQuestion.matchAll(/(?<!\d)((?:19|20)\d{2})(?!\d)/gu)].some((match) => Number(match[1]) < Number(todayWarsaw().slice(0, 4)));
+      // The year in a document's number ("umowa nr 14/2025", "FV/37/04/2025") is no past date.
+      [...prefetchQuestion.matchAll(/(?<![\d/])((?:19|20)\d{2})(?![\d/])/gu)].some((match) => Number(match[1]) < Number(todayWarsaw().slice(0, 4)));
     if (legalTurn && !offline && this.verificationToolFactory && !pastLegalState) {
       const fileText = attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n").slice(0, 200_000);
       const cited = citedProvisions(`${prefetchQuestion}\n${fileText}`, 8);
@@ -3722,7 +3798,13 @@ export class SafeSessionExecutor implements SessionExecutor {
         };
         const groups = samePersonGroups(personTokens(tokenText).slice(0, 400), restoreToken);
         const asked = new Set(personTokens([protectedQuery]));
-        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firmTokens(tokenText).slice(0, 400), restoreToken)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
+        const firms = firmTokens(tokenText).slice(0, 400);
+        const firmNames = [...new Set(firms.map((token) => restoreToken(token) ?? "").filter(Boolean))];
+        const firmForms = firmNames.length > 1
+          ? await Promise.resolve(this.personMorphology?.analyzeFirms?.(firmNames) ?? []).catch(() => [])
+          : [];
+        const nominatives = new Map(firmNames.map((name, index) => [name, firmForms[index]?.canonical ?? name]));
+        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firms, restoreToken, nominatives)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
         // Facts of the files on the person the question names, under any of the person's symbols.
         const userSymbols = [...new Set([...asked, ...groups.filter((group) => group.some((token) => asked.has(token))).flat()])];
         strengthKeyFacts = personKeyFacts(attachments, userSymbols);
@@ -5011,7 +5093,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       reportTools.systemPromptAppendix(),
       ...(courtTools ? [courtTools.systemPromptAppendix()] : []),
       ...(widgetTools ? [widgetTools.systemPromptAppendix()] : []),
-      ...(federationTools ? [localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
+      ...(federationTools ? [!polishSystem ? federationTools.foreignPromptAppendix() : localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
       ...(verificationTools && polishSystem ? [verificationTools.systemPromptAppendix()] : [])
     ];
     const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath), ...toolDescriptions].join("\n\n");
@@ -5045,7 +5127,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
       // Per turn (a new marker each time), so the stable prompt stays cached.
       ...(independentReview ? [independentReview.systemPromptAppendix()] : []),
-      ...(pleadingChecks ? [pleadingChecks.systemPromptAppendix()] : []),
+      ...(pleadingChecks && request.processWorkflowContext?.stage !== "W1" ? [pleadingChecks.systemPromptAppendix()] : []),
       ...[stageTailPrompt(stageTail.sections)].filter((block): block is string => Boolean(block)),
       ...pathSections.filter((section) => !stablePath(section)),
       ...(evidencePrompt ? [evidencePrompt] : []),
@@ -5095,11 +5177,17 @@ export class SafeSessionExecutor implements SessionExecutor {
       // LEX_TOOL_BROKER_MODE=audit: record the decisions, block nothing (rollout).
       auditOnly: process.env.LEX_TOOL_BROKER_MODE === "audit"
     };
+    const readWritten = legalTurn && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")
+      ? readAhead((text) => privacyRecognizerFor(this.chatNamedEntityRecognizer!, false).recognize(text))
+      : null;
     const draftCallbacks =
       request.onDraft
         ? createDraftCallbacks(
             chatPrivacyVault,
-            request.onDraft,
+            (text) => {
+              request.onDraft!(text);
+              readWritten?.(text);
+            },
             request.restoreDocumentToken
               ? (documentNumber, sourceToken) => {
                   const documentId = aliasRegistry.documentIds()[documentNumber - 1];
@@ -5240,6 +5328,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               request.accountSessionKey
           }
         : {}),
+      ...(request.accountSessionKey ? { caseKey: request.accountSessionKey } : {}),
       ...(request.accountContinuity || !resumeHostThread()
         ? { accountContinuity: request.accountContinuity ?? "none" }
         : {}),
@@ -5455,6 +5544,15 @@ export class SafeSessionExecutor implements SessionExecutor {
           if (!failedSourceResult(result.content)) officialCaseLawTexts.push(result.content);
         }
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
+        for (const [asked, given] of [[courtCalls, courtResults], [federationCalls, federationResults]] as const) {
+          for (const call of asked) {
+            const content = given.find((result) => result.tool_use_id === call.id)?.content;
+            // The model's own form of the call: an identifier disclosed to a register is not kept.
+            const input = requestedCalls.find((item) => item.id === call.id)?.input ?? {};
+            const lookup = content ? threadLookup(call.name, input, content, failedSourceResult(content), new Date().toISOString(), courtsInResult(content)) : null;
+            if (lookup) turnLookups.push(lookup);
+          }
+        }
         for (const event of courtTools?.auditEvents().slice(-courtCalls.length) ?? []) {
           // The address went to the GUGiK geocoder (a public register), the party's name never.
           audit.record("gate", "ADDRESS_GEOCODED", event.status === "FOUND" ? "OK" : "DEGRADED", {
@@ -5691,11 +5789,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     }
     // The pleading a W2 or W3 step wrote: its form and quotes, checked by the application on the final text (the
     // author giving the whole pleading to the tool first wrote it twice, 110 s: live test 2026-12-22).
+    let formCheckSection = "";
     if (pleadingChecks && ["W2", "W3"].includes(request.processWorkflowContext?.stage ?? "") && !pleadingChecks.auditEvents().some((event) => event.operation === "lint")) {
       const written = pleadingStepText(execution.output, protectedProcessContext?.draft?.text ?? null);
       if (written.kind === "FULL") {
         step("VERIFY", "kontrola formy i cytatów pisma (uruchomiona przez aplikację)");
-        const section = await pleadingChecks.reportSection(written.text).catch(() => "");
+        const section = await pleadingChecks.reportSection(written.text, [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts]).catch(() => "");
+        formCheckSection = section;
         if (section) execution.output = withSectionBeforeDisclaimer(execution.output, section);
         else audit.record("gate", "PLEADING_CHECK", "DEGRADED", { detail: "kontrola formy i cytatów nie powiodła się" });
       }
@@ -5925,7 +6025,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Professions' statutes under the model's own abbreviations ("art. 91 PrAdw"): named, so the
     // article is matched to its act by the gates.
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
-    let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(execution.output), ledger) : execution.output;
+    let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(printedSuperscripts(execution.output)), ledger) : execution.output;
     const corrections: AnswerCorrection[] = [];
     // A legal answer (router: "odpowiedź prawna"): it cites the law or a domain skill was read.
     const domainSkillRead = audit.events.some(
@@ -5982,15 +6082,18 @@ export class SafeSessionExecutor implements SessionExecutor {
             // (2026-12-16). The tools stay defined but answer that this round only edits. The same for a
             // step whose skills the application gives (a pleading's checkpoint): its main call has the Lex
             // tools too, and a round without them read nothing and wrote 531k tokens (2026-12-22).
-            ...(nativeCorpus || (request.provider === "anthropic" && execution.modelPrompt.tools?.length)
+            // The corpus only when the main call had it: a pleading's step has it in the prompt, and a round that said
+            // otherwise in its first lines read nothing (528k and 733k tokens written anew, live pleading 2026-12-25).
+            ...((nativeCorpus && execution.modelPrompt.withCorpus) || (request.provider === "anthropic" && execution.modelPrompt.tools?.length)
               ? {
                   corpus: {
                     accountCacheFrom: {
                       systemPrompt: execution.modelPrompt.systemPrompt,
                       systemPromptCachePrefix: execution.modelPrompt.systemPromptCachePrefix,
-                      messages: execution.modelPrompt.messages
+                      messages: execution.modelPrompt.messages,
+                      ...(execution.modelPrompt.caseKey ? { caseKey: execution.modelPrompt.caseKey } : {})
                     },
-                    ...(nativeCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
+                    ...(nativeCorpus && execution.modelPrompt.withCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
                     tools: execution.modelPrompt.tools ?? [],
                     runTools: async (calls: NormalizedToolCall[]) =>
                       calls.map((call) => ({ tool_use_id: call.id, content: CORRECTING_ROUND_NO_TOOLS }))
@@ -6087,6 +6190,16 @@ export class SafeSessionExecutor implements SessionExecutor {
               { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
             ]
           };
+    // Point edits on an account model whose findings carry the source's wording themselves: the answer and the
+    // findings are enough. With the main call's skills, files and tools one round read 852 thousand tokens to
+    // return 685 (claim 2026-12-25). API models keep the main call's prompt: theirs is one request, from the cache.
+    const editingRound = (answer: string, instruction: string): Partial<ProviderStreamParams> & Pick<ProviderStreamParams, "systemPrompt" | "messages"> => ({
+      systemPrompt: [...(placeholderKey ? [placeholderKey] : []), POINT_EDITS_ROUND].join("\n\n"),
+      messages: [
+        { role: "user" as const, content: `[PYTANIE UŻYTKOWNIKA]\n${judgedQuestion(modelQuery).slice(0, 4_000)}\n\n[ODPOWIEDŹ DO POPRAWY]\n${answer}\n[/ODPOWIEDŹ DO POPRAWY]` },
+        { role: "user" as const, content: `${instruction}\n\n${POINT_EDITS_FORM}` }
+      ]
+    });
     const supervisedMissing = correctionEligible ? supervisedFor(modelOutput).filter((check) => check.correction) : [];
 
     if ((missingGates.length || supervisedMissing.length) && !roundsExhausted("ścieżka obowiązkowa")) {
@@ -6165,16 +6278,20 @@ export class SafeSessionExecutor implements SessionExecutor {
       const instruction = [
         "KONTROLA APLIKACJI — nazwa aktu: w odpowiedzi są powołania przepisów bez nazwy aktu, a ten sam numer artykułu zweryfikowano w tej turze w kilku aktach:",
         ...ambiguous.map((item) => `- ${item.claim} (wiersz ${item.line}): ${item.acts.join(" albo ")}`),
-        "Przy każdym z tych powołań dopisz nazwę albo skrót właściwego aktu. Nie zmieniaj niczego innego (treści, układu, znaczników ✅/⚠️, ramek etapów). Zwróć PEŁNĄ odpowiedź."
+        "Przy każdym z tych powołań dopisz nazwę albo skrót właściwego aktu. Nie zmieniaj niczego innego (treści, układu, znaczników ✅/⚠️, ramek etapów)."
       ].join("\n");
       try {
         const corrected = await this.providers.stream(request.provider, {
           model: request.model,
-          ...correctingRound(modelOutput, instruction),
+          // Point edits: the whole answer written again for a few names of acts took 70 s and 10k tokens
+          // (live pleading 2026-12-25). A model that returns the whole answer is still taken.
+          ...(accountCache ? editingRound(modelOutput, instruction) : correctingRound(modelOutput, instruction, undefined, POINT_EDITS_FORM)),
           accountContinuity: "none",
                     reasoning: "none"
         });
-        const text = corrected.fullText.trim();
+        const reply = corrected.fullText.trim();
+        const edited = applyPointEdits(modelOutput, reply);
+        const text = edited.applied ? edited.text.trim() : /^\s*\{/u.test(reply) ? "" : reply;
         const remaining = text ? ambiguousBareArticles(text, ledger) : ambiguous;
         // The same answer with the acts named: about the same length, fewer ambiguous citations.
         // Nothing of the answer may go: the round only names acts (a removed paragraph, a live case).
@@ -6267,7 +6384,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     // (analizator-umow-v1) are the router's exceptions to it and keep their own standards (user
     // 2026-11-21); a "wniosek o uzasadnienie" routed to pisma-proste is not held to seven elements.
     const leadingSkill = taskRoute?.primary ?? execution.workflowPlan.executionSkill ?? "";
-    const pleadingAsked = legalTurn && isCourtPleading(latestUserTurn(request.query)) && leadingSkill !== "pisma-proste-v2" && leadingSkill !== "analizator-umow-v1";
+    // A step of the pleading's pipeline is the pleading's also when its message is "tak" (small claim 2026-12-25: the
+    // letter written after the user's decision was never checked).
+    const pleadingAsked = legalTurn && (Boolean(request.processWorkflowContext) || isCourtPleading(latestUserTurn(request.query))) && leadingSkill !== "pisma-proste-v2" && leadingSkill !== "analizator-umow-v1";
     // What the strength and schema checks left (ST-PRE-W2 of the step register, step-register.ts).
     let pleadingPreW2: PleadingEvidence["preW2"] = null;
     // The refusal in the files rests on the opponent's explanations: a motion for access to the files is due.
@@ -6344,16 +6463,34 @@ export class SafeSessionExecutor implements SessionExecutor {
       const extraBlocks = [admission?.instruction, deadline?.instruction].filter((item): item is string => Boolean(item));
       const findingsCount = gaps.length + schema.length + charges.length + (admission ? admission.conceded.length : 0) + (deadline ? deadline.changed.length : 0);
       if (draftLetter && (gaps.length || schema.length || charges.length || extraBlocks.length) && !roundsExhausted("siła pisma")) {
-        step("MODEL", `siła pisma: ${findingsCount} ${findingsCount === 1 ? "brak" : findingsCount < 5 ? "braki" : "braków"}, jedna runda poprawcza`);
+        // Point edits, never the whole letter again: written anew for a missing "Dowód" line it took 114 s of a 350 s
+        // answer (small claim, 2026-12-25). The schema alone needs no files; the other findings are corrected with the
+        // case's context the main call had.
+        const schemaOnly = schema.length > 0 && !gaps.length && !charges.length && !extraBlocks.length;
+        audit.record("gate", "PLEADING_STRENGTH_ROUND", "OK", {
+          form: "point-edits",
+          passages: gaps.length,
+          schema: schema.map((gap) => gap.element),
+          charges: charges.length,
+          admission: Boolean(admission),
+          deadline: Boolean(deadline)
+        });
+        const reasons = [...schema.map((gap) => gap.element), ...(gaps.length ? ["fragmenty akt"] : []), ...(charges.length ? ["zarzuty strony"] : []), ...(admission ? ["przyznanie"] : []), ...(deadline ? ["termin"] : [])];
+        step("MODEL", `siła pisma: ${findingsCount} ${findingsCount === 1 ? "brak" : findingsCount < 5 ? "braki" : "braków"} (${reasons.join(", ")}), jedna runda poprawcza`);
         let text = "";
         try {
           const corrected = await this.providers.stream(request.provider, {
             model: request.model,
-            ...correctingRound(
+            ...(schemaOnly
+              ? accountCache
+                ? editingRound(modelOutput, schemaPointEdits(schema))
+                : correctingRound(modelOutput, schemaPointEdits(schema), undefined, POINT_EDITS_FORM)
+              : correctingRound(
               modelOutput,
               [
-                gaps.length ? strengthCorrection(gaps) : "KONTROLA APLIKACJI — siła pisma. Popraw projekt i oddaj go w całości:",
-                ...(schema.length ? [schemaCorrection(schema)] : []),
+                STRENGTH_POINT_EDITS,
+                ...(gaps.length ? [strengthCorrection(gaps)] : []),
+                ...(schema.length ? [schemaPointEdits(schema)] : []),
                 ...(charges.length ? [chargeCorrection(charges)] : []),
                 ...extraBlocks
               ]
@@ -6362,12 +6499,17 @@ export class SafeSessionExecutor implements SessionExecutor {
                 .replace(/^\d\) (?=\p{Lu})/gmu, (() => {
                   let section = 0;
                   return () => `${++section}) `;
-                })())
-            ),
+                })()),
+              undefined,
+              POINT_EDITS_FORM
+            )),
             accountContinuity: "none",
                         reasoning: "none"
           });
-          text = corrected.fullText.trim();
+          const reply = corrected.fullText.trim();
+          const edited = applyPointEdits(modelOutput, reply);
+          // A model that ignored the form and wrote the letter again is judged as before.
+          text = edited.applied ? edited.text : /^\s*\{/u.test(reply) ? "" : reply;
         } catch {
           text = "";
         }
@@ -6393,6 +6535,14 @@ export class SafeSessionExecutor implements SessionExecutor {
           });
         }
         audit.record("gate", "ANSWER_STRENGTH", accepted ? "OK" : "DEGRADED", { ...(rejected ? { rejected } : {}), gaps: [...gaps.map((gap) => gap.kind), ...schema.map((gap) => gap.element), ...charges.map(() => "CHARGE_UNADDRESSED")], corrected: accepted });
+        if (accepted && formCheckSection && pleadingChecks) {
+          // The letter changed: its form and quotes are checked again, on the corrected text (the section named the
+          // text before the round, and a letter written anew lost it).
+          const changed = pleadingStepText(text.replace(formCheckSection, ""), protectedProcessContext?.draft?.text ?? null);
+          const section = changed.kind === "FULL" ? await pleadingChecks.reportSection(changed.text, [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts]).catch(() => "") : "";
+          if (section) text = withSectionBeforeDisclaimer(text.replace(formCheckSection, "").replace(/\n{3,}/gu, "\n\n"), section);
+          else if (!text.includes(formCheckSection)) text = withSectionBeforeDisclaimer(text, formCheckSection);
+        }
         if (accepted) {
           corrections.push(
             answerCorrection(
@@ -6506,30 +6656,41 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Identity of what is cited, without a model (citation-identity.ts): the ruling's day, claims
     // about case law with no ruling, an act named by a title ELI does not have.
     for (const source of [...officialCaseLawTexts, ...leadCaseLawTexts]) for (const { signature, ...decision } of decisionDatesInSource(source)) ledger.addCaseDate(signature, decision);
+    const readRulings = [...(memory?.sources ?? []).filter((source) => source.status === "VERIFIED").map((source) => source.claim), ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts.filter((text) => !failedSourceResult(text))];
     const reviewIdentity = async (answer: string) => {
-      if (!checksOn || (request.documentAstOutput && !astLines)) return { dates: [], unsourced: [], deadlines: [], acts: { missing: [], checked: 0, unchecked: 0 } };
+      if (!checksOn || (request.documentAstOutput && !astLines)) return { dates: [], unsourced: [], deadlines: [], rulings: [] as string[], letterClaims: 0, acts: { missing: [], checked: 0, unchecked: 0 } };
+      // A letter only: a ruling no database, no text read and no file of the case confirms leaves it.
+      const letter = astLines ? null : writtenLetterText(answer);
+      if (letter) await registerCaseFileSignatures(letter, ledger, request.caseFiles ?? request.caseSignatureSearch);
+      const rulings = letter ? unconfirmedRulings(letter, ledger, [threadUserText(request.query), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readRulings]) : [];
       const dates = wrongCaseDates(answer, ledger);
-      const unsourced = unsourcedCaseClaims(answer, [request.query, ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts, ...citationSources.flatMap((source) => source.chunks.map((chunk) => chunk.text))]);
-      return { dates, unsourced, deadlines: miscountedDeadlines(answer, request.query), acts: await missingActs(answer) };
+      const readTexts = [request.query, ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts, ...citationSources.flatMap((source) => source.chunks.map((chunk) => chunk.text))];
+      const unsourced = unsourcedCaseClaims(withoutReplacedWording(answer), readTexts);
+      const letterClaims = letter && unsourced.length ? unsourcedCaseClaims(letter, readTexts).length : 0;
+      return { dates, unsourced, letterClaims, rulings, deadlines: miscountedDeadlines(answer, request.query), acts: await missingActs(answer) };
     };
     const firstIdentity = await reviewIdentity(modelOutput);
-    const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
+    const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.rulings.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
     const statuteCheckOn = checksOn && !request.documentAstOutput && !astLines && Boolean(verificationTools);
     if (caseCheckOn || quoteCheckOn || statuteCheckOn || identityOn) {
       const topic = judgedQuestion(modelQuery);
+      const judge = judgeReplies(async (systemPrompt, content) =>
+        (
+          await this.providers.stream(request.provider, {
+            model: request.model,
+            systemPrompt,
+            messages: [{ role: "user", content }],
+            accountContinuity: "none",
+            reasoning: "none"
+          })
+        ).fullText
+      );
       const judgeCase = async (answer: string) => {
         const documents = citedDocuments(answer, caseSourceTexts);
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {
-          const verdict = await this.providers.stream(request.provider, {
-            model: request.model,
-            systemPrompt: JUDGE_SYSTEM,
-            messages: [{ role: "user", content: semanticJudgePrompt(topic, documents, { roles: true }) }],
-            accountContinuity: "none",
-                        reasoning: "none"
-          });
-          return parseSemanticVerdicts(verdict.fullText, documents);
+          return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
         } catch {
           return null;
         }
@@ -6542,7 +6703,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         return {
           check,
           semantic: check ? semanticProblems(check) : [],
-          lexical: caseCheckOn ? caseContentFindings(answer, caseSourceTexts, topic).filter((item) => !judged.has(item.signature)) : [],
+          lexical: caseCheckOn ? caseContentFindings(answer, caseSourceTexts, topic, [request.query, ...documentTexts]).filter((item) => !judged.has(item.signature)) : [],
           courts: caseCheckOn ? courtAttributionFindings(answer) : []
         };
       };
@@ -6575,14 +6736,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           batches.map(async (group) => {
             const batch = group.map((item) => item.document);
             try {
-              const verdict = await this.providers.stream(request.provider, {
-                model: request.model,
-                systemPrompt: STATUTE_JUDGE_SYSTEM,
-                messages: [{ role: "user", content: statuteJudgePrompt(batch, topic, answer) }],
-                accountContinuity: "none",
-                                reasoning: "none"
-              });
-              return statuteProblems(parseStatuteVerdicts(verdict.fullText, batch, topic, answer));
+              return statuteProblems(parseStatuteVerdicts(await judge(STATUTE_JUDGE_SYSTEM, statuteJudgePrompt(batch, topic, answer)), batch, topic, answer));
             } catch {
               // no verdict: the provision keeps its ✅ for existence and wording
               return [] as SemanticVerdict[];
@@ -6595,7 +6749,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       const detect = async () => {
         const [caseReview, statutes, identity] = await Promise.all([reviewCase(modelOutput), judgeStatutes(releasedDraft.text), reviewIdentity(modelOutput)]);
         const quotes = checkQuotes(modelOutput);
-        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length + identity.dates.length + identity.unsourced.length + identity.deadlines.length + identity.acts.missing.length;
+        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length + identity.dates.length + identity.unsourced.length + identity.rulings.length + identity.deadlines.length + identity.acts.missing.length;
         return { caseReview, quotes, statutes, identity, size };
       };
       const first = await detect();
@@ -6604,7 +6758,11 @@ export class SafeSessionExecutor implements SessionExecutor {
       // provision saying something else, a quote not in the source, a ruling off the question, a
       // wrong court). "Partly carried" alone stays a mark next to the provision (live test
       // 2026-11-15: such verdicts were mostly a fair paraphrase across two provisions).
+      // A letter to a court with authority from memory (a signature nothing confirms, a ruling without one,
+      // "settled case law"): the sentence goes, a warning next to the letter left it in the file (2026-12-25).
+      const unsourcedAuthority = first.identity.rulings.length + first.identity.letterClaims > 0;
       const needsRewrite =
+        unsourcedAuthority ||
         first.quotes.length > 0 ||
         first.identity.dates.length > 0 ||
         first.identity.acts.missing.length > 0 ||
@@ -6626,14 +6784,14 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The answer itself is wrong, not its grounding: a deadline on the wrong day, a "no" where the
       // exception read makes it "yes". One round on the simple path too (live tests 2026-12-23).
       const wrongConclusion = first.identity.deadlines.length > 0 || first.statutes.problems.some((item) => item.reverses);
-      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution || wrongConclusion)) {
+      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution || wrongConclusion || unsourcedAuthority)) {
         step(
           "MODEL",
           `kontrola odpowiedzi ze źródłami: ${[
             first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length ? `orzeczenia ${first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length}` : "",
             first.quotes.length ? `cytaty ${first.quotes.length}` : "",
             first.identity.dates.length ? `daty orzeczeń ${first.identity.dates.length}` : "",
-            first.identity.unsourced.length ? `powołania bez źródła ${first.identity.unsourced.length}` : "",
+            first.identity.unsourced.length + first.identity.rulings.length ? `powołania bez źródła ${first.identity.unsourced.length + first.identity.rulings.length}` : "",
             first.identity.deadlines.length ? `terminy ${first.identity.deadlines.length}` : "",
             first.identity.acts.missing.length ? `nieistniejące akty ${first.identity.acts.missing.length}` : "",
             first.statutes.problems.length ? `przepisy ${first.statutes.problems.length}` : ""
@@ -6648,6 +6806,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           ...(first.quotes.length ? [quoteCorrectionPrompt(first.quotes)] : []),
           ...(first.identity.dates.length ? [caseDateCorrectionPrompt(first.identity.dates)] : []),
           ...(first.identity.unsourced.length ? [unsourcedCorrectionPrompt(first.identity.unsourced)] : []),
+          ...(first.identity.rulings.length ? [unconfirmedRulingsPrompt(first.identity.rulings)] : []),
           ...(first.identity.deadlines.length ? [deadlineCorrectionPrompt(first.identity.deadlines)] : []),
           ...(first.identity.acts.missing.length ? [missingActCorrectionPrompt(first.identity.acts.missing)] : []),
           ...(first.statutes.problems.length ? [statuteCorrectionPrompt(first.statutes.problems)] : [])
@@ -6666,7 +6825,8 @@ export class SafeSessionExecutor implements SessionExecutor {
           const reply = (
             await this.providers.stream(request.provider, {
               model: request.model,
-              ...correctingRound(modelOutput, instruction, correctionPrompt, POINT_EDITS_FORM),
+              // A quote not in the case files needs the files; the other findings hold the wording to correct by.
+              ...(accountCache && !first.quotes.some((item) => item.kind !== "STATUTE") ? editingRound(modelOutput, instruction) : correctingRound(modelOutput, instruction, correctionPrompt, POINT_EDITS_FORM)),
               accountContinuity: "none",
               reasoning: "none"
             })
@@ -6703,6 +6863,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                 )
               );
             }
+            const authority = [...first.identity.rulings.filter((item) => !second.identity.rulings.includes(item)), ...unsourcedClaimTexts(first.identity.unsourced).filter((item) => !unsourcedClaimTexts(second.identity.unsourced).includes(item))];
+            if (authority.length) corrections.push(answerCorrection("CASE_GROUNDING", authority.map((item) => `powołanie bez potwierdzonego źródła: ${item}`), before, modelOutput));
             if (first.quotes.length) corrections.push(answerCorrection("QUOTE_SOURCE", first.quotes.map((item) => `${item.kind === "STATUTE" ? item.claim : "dokument sprawy"}: „${item.quote.slice(0, 120)}”`), before, modelOutput));
             if (first.identity.deadlines.length) corrections.push(answerCorrection("DEADLINE_DATE", first.identity.deadlines.map((item) => `${item.written} → ${item.correct}`), before, modelOutput));
             if (first.statutes.problems.length) corrections.push(answerCorrection("STATUTE_CONTENT", first.statutes.problems.map((item) => `${item.signature}: ${item.claim} — ${item.reason}`), before, modelOutput));
@@ -6733,11 +6895,12 @@ export class SafeSessionExecutor implements SessionExecutor {
           remaining: final.caseReview.courts.map((item) => `${item.signature}: ${item.named}≠${item.actual}`)
         });
       }
-      if (identityOn || final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length) {
-        const left = final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length;
+      if (identityOn || final.identity.dates.length + final.identity.unsourced.length + final.identity.rulings.length + final.identity.deadlines.length + final.identity.acts.missing.length) {
+        const left = final.identity.dates.length + final.identity.unsourced.length + final.identity.rulings.length + final.identity.deadlines.length + final.identity.acts.missing.length;
         audit.record("gate", "CITATION_IDENTITY", left ? "DEGRADED" : "OK", {
           dates: first.identity.dates.map((item) => `${item.signature}: ${item.date} (${item.problem})`),
           unsourced: first.identity.unsourced.map((item) => `${item.kind}: ${item.text.slice(0, 80)}`),
+          rulings: first.identity.rulings,
           deadlines: first.identity.deadlines.map((item) => `${item.written}≠${item.correct}`),
           acts: first.identity.acts.missing.map((item) => item.written.slice(0, 120)),
           actsUnchecked: first.identity.acts.unchecked,
@@ -6778,6 +6941,34 @@ export class SafeSessionExecutor implements SessionExecutor {
         if (final.identity.deadlines.length && !astLines) modelOutput = markWrongDeadlines(modelOutput, request.query);
         modelOutput = `${modelOutput.trimEnd()}\n\n${warnings.join("\n")}`;
         releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
+      }
+    }
+
+    // Figures of the letter no document, message, provision or tool of this turn carries: a field, also
+    // in place of what was counted from them (unsourced-figures.ts). A contract's own terms stay.
+    const readNow = caseSourceTexts.filter((text) => !failedSourceResult(text));
+    // An exchange rate read in this turn is sourced in every answer, a contract's analysis included.
+    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
+    if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
+      const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
+      const read = readNow;
+      const earlier = earlierSourcedLines(request.query);
+      const storedDraft = protectedProcessContext?.draft;
+      const userText = threadUserText(request.query);
+      const fielded = fieldUnsourcedFigures(modelOutput, {
+        factKeys: ledger.factAmountKeys(),
+        // A draft the user corrected by hand: its figures are the user's.
+        factTexts: [userText, ...(storedDraft?.source === "USER" ? [storedDraft.text] : []), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readCaseTexts],
+        readTexts: [earlier, ...verified.map((record) => record.evidence!), ...read],
+        provisionsRead: (sentence) => statuteClaimsInLine(sentence).every((claim) => ledger.latest(claim)?.status === "VERIFIED")
+      }, storedDraft?.text ?? null);
+      // Counted from sourced figures ("4 000 × 15,75% × 27/365 = 46,60 zł"): the case's own sum, no mark.
+      for (const key of fielded.derived) ledger.addFactAmount(key);
+      if (fielded.figures.length) {
+        modelOutput = `${fielded.text.trimEnd()}\n\n${unsourcedFiguresWarning(fielded.figures)}`;
+        releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
+        audit.record("gate", "UNSOURCED_FIGURES", "DEGRADED", { fields: fielded.figures.slice(0, 20) });
+        step("MODEL", `liczby bez źródła w piśmie (${fielded.figures.length}): pola do uzupełnienia, bez modelu`);
       }
     }
 
@@ -7639,7 +7830,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // A blocked citation gate named at the top (point 9), not only in the audit.
       ...(() => {
         const names: Record<string, string> = { LEGAL_CITATIONS: "przepisów", CASE_SIGNATURES: "sygnatur orzeczeń", DOCUMENT_CITATIONS: "cytatów z dokumentów" };
-        const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED").map((item) => names[item.id]!);
+        // A figure left with ⚠️ is not a failed check of the provisions: the line above already says so.
+        const provision = finalization.findings.some((finding) => finding.status !== "VERIFIED" && finding.reference.kind !== "amount");
+        const blocked = gateI.checks.filter((item) => item.id in names && item.result === "BLOCKED" && (item.id !== "LEGAL_CITATIONS" || provision)).map((item) => names[item.id]!);
         return blocked.length ? [`kontrola ${blocked.join(", ")} nie przeszła — sprawdź oznaczone miejsca, zanim oprzesz się na odpowiedzi lub złożysz pismo`] : [];
       })(),
       ...(statusConsistencyBlocked ? ["ten sam przepis ma w odpowiedzi różne oznaczenia weryfikacji — przyjmij ostrożniejsze (⚠️)"] : []),
@@ -7728,7 +7921,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             preW2: pleadingPreW2,
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
-            answer: demotedText
+            answer: demotedText,
+            wholeLetter: answerLetterMarkup(demotedText) !== null
           })
         : null;
     if (pleadingSteps) {
@@ -8017,7 +8211,9 @@ export class SafeSessionExecutor implements SessionExecutor {
     // appeal court too: an appeal goes through the district court), never from the model alone.
     const letterSkill = /^pisma-/u.test(taskRoute?.primary ?? execution.primarySkill ?? "") || /===\s*PISMO\s*===|^@TYTUL:/mu.test(restoredAnswer.text);
     const addressee = letterSkill ? addresseeCourt(restoredAnswer.text) : null;
-    const known = new Set(courtTools?.courts() ?? []);
+    // Also the courts an earlier step of the matter was given (thread memory): it is told not to ask again.
+    const courtsFound = [...new Set([...(courtTools?.courts() ?? []), ...(request.threadEvidence?.lookups ?? []).flatMap((lookup) => lookup.courts ?? [])])];
+    const known = new Set(courtsFound);
     if (request.caseCourt) {
       known.add(request.caseCourt.nazwa);
       const district = regionalCourt(request.caseCourt.nazwa)?.so ?? request.caseCourt.nazwa;
@@ -8046,7 +8242,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       // letter written for a pleading): the user still gets the switch to pisma-procesowe-v3.
       ...(appEscalation && !safeToPresent ? { skillSwitch: appEscalation } : {}),
       ...(taskRoute ? { taskSkill: taskRoute.primary } : {}),
-      ...(courtTools?.courts().length ? { courtsFound: courtTools.courts() } : {}),
+      ...(courtsFound.length ? { courtsFound } : {}),
       ...(courtCheck ? { courtCheck } : {}),
       ...(taskRoute?.modules?.some((module) => /MOD-REDAKCJA/u.test(module)) ? { taskMode: "REDACTION" as const } : {}),
       ...(mandatoryPath ? { mandatoryPath } : {}),
@@ -8232,6 +8428,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseReferences: ledger.caseReferences(),
           caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
+          ...(turnLookups.length ? { lookups: turnLookups } : {}),
           auditEvents: audit.events.map((event) => ({
             ...event,
             ...(event.detail ? { detail: { ...event.detail } } : {})

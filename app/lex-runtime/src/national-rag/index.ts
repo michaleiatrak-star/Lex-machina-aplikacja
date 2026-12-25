@@ -1,4 +1,4 @@
-import { activeCountry } from "../jurisdiction.js";
+import { activeCountry, lawBaseClosed } from "../jurisdiction.js";
 import { RWANDA_SOURCE } from "./rwanda.js";
 import type { OcrEngine } from "../document-ingestion.js";
 import { NationalMeaning } from "./meaning.js";
@@ -28,7 +28,7 @@ export function setNationalOcr(engine: OcrEngine): void {
 /** The database of the chosen country, opened when that country is first used; none for Poland (its own core-law copy). */
 export function nationalLawStore(country = activeCountry()): NationalLawStore | null {
   const source = SOURCES[country];
-  if (!source) return null;
+  if (!source || lawBaseClosed(country)) return null;
   let store = stores.get(country);
   if (!store) {
     stores.set(country, (store = new NationalLawStore(source)));

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isKindOfFirm } from "../src/privacy/firm-names.js";
 import { LocalGazetteerRecognizer } from "../src/privacy/gazetteer-ner.js";
 import { housingCommunityNames, LocalPolishPseudonymizer, PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
+import { detectStreetAddresses } from "../src/privacy/street-addresses.js";
 import { firmNameForms } from "../src/privacy/registry-enrichment.js";
 
 // Live pleading 2026-12-22: the heading "I. Stan faktyczny" reached the model as "[PII:PERSON:0003] faktyczny",
@@ -16,6 +17,16 @@ describe("a numbered heading and the kind of a firm are no one's name", () => {
     for (const text of ["adw. I. Stan", "Świadek I. Stan zeznał", "I. Zając wniósł apelację", "I. Zając", "I. Zając adwokat powoda", "I. Kowalski prawny", "I. Zając powołany świadek", "J. Stan faktyczny"]) {
       expect((await persons(text)).length, text).toBe(1);
     }
+  }, 60_000);
+
+  // Live pleading 2026-12-25: "| D. Terminy |" made "Termin" a surname, and "Poznań KRS:" went into the address.
+  it.skipIf(!process.env.LEX_NER_PYTHON)("a row of a lettered table is no person, a list of people is; a field's label is no town", async () => {
+    const recognizer = new LocalGazetteerRecognizer();
+    const spans = async (text: string, kind: string) => (await recognizer.recognize(text)).filter((span) => span.kind === kind).map((span) => span.value);
+    expect(await spans("| C. Strony | tak |\n| D. Terminy | tak |\n| E. Dowody | tak |\n\nTermin zapłaty wynosi 60 dni.", "PERSON")).toEqual([]);
+    expect(await spans("C. Zając\nD. Wilk\nE. Baran", "PERSON")).toHaveLength(3);
+    expect(await spans("adres: ul. Grunwaldzka 418A, 60-129 Poznań KRS: 0000736455", "ADDRESS")).toEqual(["ul. Grunwaldzka 418A, 60-129 Poznań"]);
+    expect(detectStreetAddresses("adres: ul. Grunwaldzka 418A, 60-129 Poznań KRS: 0000736455").map((span) => span.value)).toEqual(["ul. Grunwaldzka 418A, 60-129 Poznań"]);
   }, 60_000);
 
   it("a cooperative's kind is not its name", () => {

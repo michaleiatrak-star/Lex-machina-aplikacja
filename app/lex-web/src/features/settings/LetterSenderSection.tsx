@@ -2,7 +2,7 @@ import { ChoiceSelect } from "../../ui/primitives/ChoiceSelect";
 import { TextArea, TextInput, Button, NativeInput } from "../../ui/primitives/controls";
 import { t } from "../../i18n";
 import { useEffect, useId, useRef, useState } from "react";
-import { ApiError, getLetterSender, listSharedTemplates, saveLetterLogo, saveLetterSender, saveLetterSignature, type LetterSender, type SharedTemplateManifest } from "../../api.js";
+import { ApiError, getLetterSender, listSharedTemplates, saveLetterLogo, saveLetterSender, saveLetterSignature, uploadSharedTemplate, type LetterSender, type SharedTemplateManifest } from "../../api.js";
 import { InfoTip } from "../../ui/feedback/InfoTip";
 
 /**
@@ -19,6 +19,7 @@ export function LetterSenderSection() {
   const headingId = useId();
   const logoInput = useRef<HTMLInputElement>(null);
   const signatureInput = useRef<HTMLInputElement>(null);
+  const templateInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     void getLetterSender()
@@ -54,6 +55,19 @@ export function LetterSenderSection() {
     } catch (caught) {
       const code = caught instanceof ApiError ? caught.code : String(caught);
       setError(code === "LETTER_LOGO_TOO_LARGE" ? t("Podpis może mieć najwyżej 1 MB.") : code === "LETTER_LOGO_TYPE_UNSUPPORTED" ? t("Podpis musi być plikiem PNG albo JPEG.") : code);
+    }
+  }
+
+  // The firm's template can be added where it is chosen (before: only in a case's file panel).
+  async function addTemplate(file: File): Promise<void> {
+    setError("");
+    try {
+      const stored = await uploadSharedTemplate(file);
+      setTemplates((current) => [...current.filter((item) => item.templateId !== stored.templateId), stored]);
+      setSender((current) => ({ ...current, templateId: stored.templateId }));
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : String(caught);
+      setError(code === "AUTHORIZATION_DENIED" ? t("Wzór kancelarii może dodać administrator.") : code);
     }
   }
 
@@ -157,6 +171,23 @@ export function LetterSenderSection() {
            ]}
            onValueChange={(value) => setSender({ ...sender, templateId: value })}
         />
+        <span className="letter-sender-logo letter-sender-template">
+          <Button type="button" onClick={() => templateInput.current?.click()}>
+            {t("Dodaj wzór")}
+          </Button>
+          <NativeInput
+            ref={templateInput}
+            type="file"
+            hidden
+            accept=".docx"
+            aria-label={t("Wybierz plik wzoru")}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) void addTemplate(file);
+              event.target.value = "";
+            }}
+          />
+        </span>
         <small className="field-help">{t("Wybrany plik daje nagłówek i stopkę pisma, gdy przy piśmie nie wybrano innego wzoru. Numer strony jest dodawany, jeśli stopka go nie ma.")}</small>
       </div>
       <div className="letter-sender-composer">

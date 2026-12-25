@@ -89,7 +89,7 @@ export function admissionCorrection(conceded: readonly string[], wordings: reado
   return [
     "KONTROLA APLIKACJI — przyznanie w projekcie. Projekt oddaje tezę rozstrzygnięcia albo rezygnuje z zarzutu:",
     ...conceded.map((item, index) => `${index + 1}. „${item}”`),
-    "Zanim to zostawisz, sprawdź na brzmieniu przepisów poniżej, czy przesłanki pojęcia, na którym opiera się teza, są spełnione wobec TYCH podmiotów i TYCH faktów (np. czy podmiot jest osobą fizyczną, której dane dotyczą; czy wyjątek obejmuje tę czynność; czy termin liczy się według brzmienia z dnia zdarzenia). Gdy przesłanki nie są spełnione, odeprzyj tezę i przywróć zarzut z tym argumentem. Przyznanie zostaw tylko wtedy, gdy kontrargumentu naprawdę nie ma, i napisz w uwagach poza pismem dlaczego. Oddaj cały projekt.",
+    "Zanim to zostawisz, sprawdź na brzmieniu przepisów poniżej, czy przesłanki pojęcia, na którym opiera się teza, są spełnione wobec TYCH podmiotów i TYCH faktów (np. czy podmiot jest osobą fizyczną, której dane dotyczą; czy wyjątek obejmuje tę czynność; czy termin liczy się według brzmienia z dnia zdarzenia). Gdy przesłanki nie są spełnione, odeprzyj tezę i przywróć zarzut z tym argumentem. Przyznanie zostaw tylko wtedy, gdy kontrargumentu naprawdę nie ma, i napisz w uwagach poza pismem dlaczego.",
     ...(wordings.length
       ? [
           "Brzmienie przepisów odczytane przez aplikację:",

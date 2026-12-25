@@ -418,6 +418,14 @@ async function communeWithoutNumber(fetchText: FetchText, address: ParsedAddress
 
 const placeKey = (text: string) => text.normalize("NFKC").toLocaleLowerCase("pl").replace(/[-\s]+/gu, " ").replace(/\s*\([^)]*\)/gu, "").trim();
 
+/** The regional and appeal court every one of these district courts belongs to, when it is one. */
+function sharedHigherCourts(courts: RegionalCourt[]): Pick<CourtLookup, "so" | "sa"> {
+  const levels = courts.map((court) => withLevels(court, undefined));
+  const so = levels[0]?.so;
+  if (!so || levels.some((level) => level.so?.nazwa !== so.nazwa)) return {};
+  return { so, ...(levels[0]!.sa ? { sa: levels[0]!.sa } : {}) };
+}
+
 /**
  * Without the geocoder: the court of a town named in the regulation (a town is a commune
  * of its own or the seat of one); villages and split cities are left as candidates.
@@ -426,12 +434,15 @@ export function offlineCandidates(address: ParsedAddress): Pick<CourtLookup, "ca
   const names = [address.locality, address.postOffice].filter((name): name is string => Boolean(name)).map(placeKey);
   if (!names.length) return {};
   const base = courtBase();
+  // The town itself, not only its post office: a village served by it may lie in another region.
+  const inTown = (towns: string[]) => Boolean(address.locality) && towns.some((town) => placeKey(town) === placeKey(address.locality!));
   for (const city of Object.values(base.miasta_dzielone)) {
     if (names.includes(placeKey(city.nazwa))) {
-      return { candidates: city.sady.map(regionalCourt).filter((court): court is RegionalCourt => Boolean(court)).map(card) };
+      const courts = city.sady.map(regionalCourt).filter((court): court is RegionalCourt => Boolean(court));
+      return { candidates: courts.map(card), ...(inTown([city.nazwa]) ? sharedHigherCourts(courts) : {}) };
     }
   }
   const courts = base.sr.filter((court) => court.obszar.miasta.some((town) => names.includes(placeKey(town))));
-  if (courts.length === 1) return { candidates: courts.map(card) };
+  if (courts.length === 1) return { candidates: courts.map(card), ...(inTown(courts[0]!.obszar.miasta) ? sharedHigherCourts(courts) : {}) };
   return {};
 }

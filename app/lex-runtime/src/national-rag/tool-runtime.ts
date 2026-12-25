@@ -134,7 +134,7 @@ export class NationalRagToolRuntime {
     const status = this.store.status();
     return [
       `# BAZA PRAWA KRAJU: ${source.name.toUpperCase()} (${source.portal})`,
-      `Lokalnie: teksty ${status.actsWithText} z ${status.acts} obowiązujących aktów${status.actsWithText < status.acts ? " (reszta pobiera się w tle, a przy odczycie od razu)" : ""}; orzeczenia (${status.judgments} na liście) pobierane na żądanie.`,
+      `Lokalnie: teksty ${status.actsWithText} z ${status.acts} obowiązujących aktów${status.actsWithText < status.acts ? " (reszta pobiera się w tle, a przy odczycie od razu)" : ""}; orzeczenia ${status.judgmentsWithText} z ${status.judgments}${status.judgmentsWithText < status.judgments ? " (brakujące pobierają się przy odczycie)" : ""}.`,
       `Brzmienie przepisu bierz z ${READ} (numeru artykułu nie znasz: ${SEARCH}), nigdy z pamięci. Orzeczenie: ${JUDGMENTS}, potem ${READ}; bez odczytu nie powołuj sygnatury ani tezy.`,
       ...(status.guidance ? [`Praktyka organów (${status.guidanceWithText} z ${status.guidance} tekstów): pole guidance wyniku ${SEARCH}, odczyt przez ${READ}. To stanowisko organu, nie przepis.`] : []),
       source.note

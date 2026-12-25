@@ -6,6 +6,10 @@
 const NORMATIVE_CONTEXT =
   /zagrożon|podlega\s|ustawow|w\s+terminie|termin\p{L}*\s+(?:na|do|wynosi|\d)|stawk|grzywn|pozbawienia\s+wolności|ograniczenia\s+wolności|przedawni|odsetk|opłat\p{L}*\s+(?:stał|stosunkow|podstawow|sądow|kancelaryjn)|wpis\p{L}*\s+(?:stał|stosunkow)|sankcj|kar\p{L}*\s+(?:umown|pieniężn|porządkow)/iu;
 
+// "odsetek" (the genitive plural "odsetk" does not match), an exchange rate and what is counted from it
+// (small claim 2026-12-25: 4,1839 and 292,87 zł from memory passed every gate).
+const RATE_CONTEXT = /(?<![\p{L}])(?:odsetek(?![\p{L}])|kurs\p{L}*\s+(?:średni\p{L}*\s+)?(?:euro|walut\p{L}*|dolar\p{L}*|frank\p{L}*|NBP|EUR|USD|CHF)|średni\p{L}*\s+kurs|rekompensat\p{L}*)/iu;
+
 const AMOUNT =
   /(?<![\p{L}\d,.])(?:(?:do|od)\s+lat\s+\d{1,2}|\d{1,3}(?:[  ]\d{3})+(?:,\d+)?\s*(?:zł|złotych|PLN)|\d+(?:,\d+)?\s*(?:zł|złotych|PLN|%|proc\.?|procent\p{L}*)|\d{1,4}\s*(?:dni|dnia|tygodni\p{L}*|tydzień|miesięcy|miesiąca|miesiące|lat|lata|roku))(?![\p{L}\d])/giu;
 
@@ -37,7 +41,16 @@ const OWN_DEMAND =
 
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
-  return !NORMATIVE_CONTEXT.test(lineText) || OWN_DEMAND.test(lineText) ? [] : statedAmounts(lineText);
+  if (!(NORMATIVE_CONTEXT.test(lineText) || RATE_CONTEXT.test(lineText)) || OWN_DEMAND.test(lineText)) return [];
+  const amounts = statedAmounts(lineText);
+  // An exchange rate without its currency ("Kurs euro z 31.03.2025: 4,1839"): unmarked in a step's report, it passed
+  // for a rate read from a source in the next step.
+  const rates = /(?<![\p{L}])kurs\p{L}*/iu.test(lineText)
+    ? [...lineText.matchAll(/(?<![\d,.])\d{1,2},\d{4}(?![\d,]|\.\d)/gu)]
+        .map((match) => ({ text: match[0], start: match.index, end: match.index + match[0].length, key: `${match[0]}Z` }))
+        .filter((rate) => !amounts.some((amount) => amount.start <= rate.start && amount.end >= rate.end))
+    : [];
+  return rates.length ? [...amounts, ...rates].sort((a, b) => a.start - b.start) : amounts;
 }
 
 /** Every number with a unit in the line, whatever the line is about. */
@@ -84,6 +97,8 @@ function digitsForWords(text: string): string {
   // "do lat trzech" -> "do lat 3"
   for (const [words, value] of NUMERALS) {
     result = result.replace(new RegExp(`((?:do|od)\\s+lat\\s+)(?:${words})(?![\\p{L}])`, "giu"), `$1${value}`);
+    // The codes also put the number last: "z upływem lat dwóch od dnia oddania dzieła" (art. 646 KC).
+    result = result.replace(new RegExp(`(?<!(?<![\\p{L}])(?:do|od)\\s+)(?<![\\p{L}])(lat|miesięcy|dni|tygodni)\\s+(?:${words})(?![\\p{L}])(?!\\s+(?:dni|lat|miesi|tygod))`, "giu"), `${value} $1`);
   }
   return result;
 }
@@ -129,6 +144,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const MONTHS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paździer", "listopad", "grud"];
 const WORDED_DATE = /(?<!\d)(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)\s+(\d{4})/giu;
 
+const DAY_AND_MONTH = /(?<![\d.,–—-])(\d{1,2})\s+(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\p{L}]|\s+\d{4})/giu;
+
 /** "30 czerwca 2025 r." as 30.06.2025: agreements and pleadings write their dates in words (test 2026-12-22). */
 function numericDates(text: string): string {
   return text.replace(WORDED_DATE, (_match, day: string, month: string, year: string) => `${day}.${MONTHS.findIndex((stem) => month.toLocaleLowerCase("pl").startsWith(stem)) + 1}.${year}`);
@@ -139,7 +156,9 @@ function numericDates(text: string): string {
  * arithmetic, also when a statute has a term of the same length. Dates without a year count within one year.
  */
 export function daysBetweenOnLine(lineText: string): string[] {
-  const dates = [...numericDates(lineText).matchAll(/(?<![\d.,§])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?(?![\d]|\.\d)/gu)].slice(0, 8);
+  // "od 16 maja do 16 czerwca 2025 r.": the first date takes its year from the line.
+  const written = numericDates(lineText).replace(DAY_AND_MONTH, (_match, day: string, month: string) => `${day}.${MONTHS.findIndex((stem) => month.toLocaleLowerCase("pl").startsWith(stem)) + 1}`);
+  const dates = [...written.matchAll(/(?<![\d.,§])(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?(?![\d]|\.\d)/gu)].slice(0, 8);
   const year = Number(dates.find((match) => match[3])?.[3] ?? 2025);
   const days = dates
     .filter((match) => Number(match[2]) >= 1 && Number(match[2]) <= 12 && Number(match[1]) >= 1 && Number(match[1]) <= 31)
@@ -150,6 +169,14 @@ export function daysBetweenOnLine(lineText: string): string[] {
     // Both ends counted too: 1 July to 26 September is 88 days of delay.
     if (between > 0) for (const count of [between, between + 1]) keys.add(`${count}D`);
   }));
+  // "miał 21 dni (10–31 marca)": both ends in one month.
+  for (const range of lineText.matchAll(/(?<![\d.,])(\d{1,2})\s*[–—-]\s*(\d{1,2})\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\p{L}])/giu)) {
+    const between = Number(range[2]) - Number(range[1]);
+    if (between > 0 && Number(range[2]) <= 31) for (const count of [between, between + 1]) keys.add(`${count}D`);
+  }
+  // "rok ma 365 dni": the calendar, not a statutory period.
+  const year365 = /(?<![\p{L}])rok\p{L}*\s+(?:ma|liczy|to|=|po)\s+(36[56])\s+dni/iu.exec(lineText);
+  if (year365) keys.add(`${year365[1]}D`);
   // "sierpień 2026 (bez dnia) | do 31 dni": the length of the month the line names (CLI test 2026-12-22).
   if (/(?<![\p{L}])(?:stycz|mar(?:zec|ca|cu)|maj|lip|sierp|paźdz|grud)\p{L}*\s+\d{4}/iu.test(lineText)) keys.add("31D");
   return [...keys];
@@ -163,6 +190,13 @@ export function ratioKeysOnLine(lineText: string): string[] {
   AMOUNT.lastIndex = 0;
   const sums = [...new Set([...lineText.matchAll(AMOUNT)].map((match) => keyOf(match[0])).filter((key) => key.endsWith("Z")).map((key) => Number(key.slice(0, -1).replace(",", "."))))].filter((value) => value > 0).slice(0, 6);
   const keys = new Set<string>();
+  // A daily or monthly rate of the line over a year ("0,5% dziennie (182,5% rocznie)").
+  if (/roczn/iu.test(lineText)) {
+    for (const match of lineText.matchAll(/(\d+(?:,\d+)?)\s*%\s*(dziennie|za\s+(?:każdy\s+)?dzień|miesięcznie)/giu)) {
+      const yearly = Math.round(Number(match[1]!.replace(",", ".")) * (/^mies/iu.test(match[2]!) ? 12 : 365) * 100) / 100;
+      keys.add(`${String(yearly).replace(".", ",")}P`);
+    }
+  }
   for (const part of sums) for (const whole of sums) {
     if (part >= whole) continue;
     const share = (part / whole) * 100;
@@ -263,6 +297,26 @@ export function factProductKeys(keys: Iterable<string>): string[] {
   for (const amount of money) {
     for (const rate of rates) add(amount * rate);
     for (const count of counts) add(amount * count);
+  }
+  return [...out];
+}
+
+/**
+ * Interest the line counts itself: a sum of the case × a rate read in the case or in its announcement × the days
+ * between the line's dates / 365 ("182 040 zł × 8,75% za 32 dni = 1 396,47 zł"). Exact to one grosz.
+ */
+export function interestKeysOnLine(lineText: string, facts: readonly string[]): string[] {
+  const numbers = (unit: string) => [...new Set(facts.filter((key) => key.endsWith(unit) && /^\d+(?:,\d+)?.$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))];
+  const days = daysBetweenOnLine(lineText).map((key) => Number(key.slice(0, -1)));
+  const out = new Set<string>();
+  const add = (cents: number) => out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+  // "14 dni × 15,75% + 14 dni × 15,25%": the periods of a changed rate, each rounded on its own.
+  const steps = [...lineText.matchAll(/(\d{1,4})\s+dni\s*[×x*]\s*(\d{1,2}(?:,\d+)?)\s*%/giu)].map((match) => ({ count: Number(match[1]), rate: Number(match[2]!.replace(",", ".")) }));
+  if (steps.length > 1 && steps.every((step) => numbers("P").includes(step.rate))) {
+    for (const sum of numbers("Z").filter((value) => value >= 100).slice(0, 40)) add(steps.reduce((total, step) => total + Math.round((sum * step.rate * step.count) / 365), 0));
+  }
+  for (const sum of numbers("Z").filter((value) => value >= 100).slice(0, 40)) for (const rate of numbers("P").slice(0, 40)) for (const count of days) {
+    add(Math.round((sum * rate * count) / 365));
   }
   return [...out];
 }

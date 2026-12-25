@@ -18,6 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { lawBaseClosed } from "./jurisdiction.js";
 
 export type CaseLawSource = "SAOS" | "CBOSA" | "SN" | "EUREKA" | "SP" | "TK" | "KIO" | "UODO" | "WSD" | "OSD" | "SEJM" | "NIL" | "URE" | "RPO" | "KNF" | "UKE" | "RIO" | "KRRIT" | "RF" | "UOKIK" | "ZUS" | "DZU" | "PRAWMI";
 
@@ -1164,7 +1165,7 @@ export function caseLawFiles(directory: string): string[] {
 }
 
 /** Whether a directory holds the database (any of its files). */
-export const hasCaseLawDatabase = (directory: string): boolean => !diskSilent(directory) && caseLawFiles(directory).length > 0;
+export const hasCaseLawDatabase = (directory: string): boolean => !lawBaseClosed("PL") && !diskSilent(directory) && caseLawFiles(directory).length > 0;
 
 /** Rows of several files, each sorted by id, as one sequence sorted by id. */
 export function* mergedById<T extends { id: string }>(sources: Iterable<T>[]): Generator<T> {
@@ -1982,6 +1983,7 @@ export function otherCaseLawBuilder(directory: string = defaultCaseLawDbDir(), n
 // LEX_CASE_LAW_SYNC=1); null otherwise, so a desktop without it asks the sources as before.
 let shared: CaseLawDatabase | null | undefined;
 export function sharedCaseLawDatabase(): CaseLawDatabase | null {
+  if (lawBaseClosed("PL")) return null;
   // A silent disk: the sources are asked as on an installation without the database.
   if (shared && !caseLawDisk.answers) return null;
   if (shared && diskFault) {
