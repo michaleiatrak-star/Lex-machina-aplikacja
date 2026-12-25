@@ -26,6 +26,7 @@ import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
 import { pleadingStepText, writesPleading } from "./process-pleading-draft.js";
+import { readAhead } from "./privacy/read-ahead.js";
 import {
   FinalizationGate,
   expectedVerificationMarker,
@@ -49,7 +50,7 @@ import {
   stripUnbackedVerificationMarkers
 } from "./status-consistency-gate.js";
 import { genericWords } from "./privacy/generic-words.js";
-import { compactActAbbreviations, expandProfessionActAbbreviations, provisionsForDetection } from "./legal-act-abbreviations.js";
+import { compactActAbbreviations, expandProfessionActAbbreviations, printedSuperscripts, provisionsForDetection } from "./legal-act-abbreviations.js";
 import { exampleDataKeepDirectives } from "./privacy/example-data.js";
 import { registryEnrichmentFor, type RegistryEnrichment } from "./privacy/registry-enrichment.js";
 import type { EvidenceImage } from "./document-evidence.js";
@@ -5158,11 +5159,17 @@ export class SafeSessionExecutor implements SessionExecutor {
       // LEX_TOOL_BROKER_MODE=audit: record the decisions, block nothing (rollout).
       auditOnly: process.env.LEX_TOOL_BROKER_MODE === "audit"
     };
+    const readWritten = legalTurn && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")
+      ? readAhead((text) => privacyRecognizerFor(this.chatNamedEntityRecognizer!, false).recognize(text))
+      : null;
     const draftCallbacks =
       request.onDraft
         ? createDraftCallbacks(
             chatPrivacyVault,
-            request.onDraft,
+            (text) => {
+              request.onDraft!(text);
+              readWritten?.(text);
+            },
             request.restoreDocumentToken
               ? (documentNumber, sourceToken) => {
                   const documentId = aliasRegistry.documentIds()[documentNumber - 1];
@@ -5988,7 +5995,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Professions' statutes under the model's own abbreviations ("art. 91 PrAdw"): named, so the
     // article is matched to its act by the gates.
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
-    let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(execution.output), ledger) : execution.output;
+    let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(printedSuperscripts(execution.output)), ledger) : execution.output;
     const corrections: AnswerCorrection[] = [];
     // A legal answer (router: "odpowiedź prawna"): it cites the law or a domain skill was read.
     const domainSkillRead = audit.events.some(

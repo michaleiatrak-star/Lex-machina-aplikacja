@@ -301,7 +301,12 @@ export function pleadingStepText(answer: string, previous: string | null): Plead
     const continues = body.indexOf(PLEADING_CONTINUES);
     if (end >= 0 && (continues < 0 || end < continues)) {
       const text = body.slice(0, end).trim();
-      return text.length >= 40 ? { kind: "FULL", text } : { kind: "PROBLEM", problem: "blok pisma pusty" };
+      if (text.length < 40) return { kind: "PROBLEM", problem: "blok pisma pusty" };
+      // The attack on the text just written, in the same answer (W2.4): its corrections come after the block and go
+      // into it. One that cannot be applied is named; the written text is kept.
+      const after = pleadingStepText(body.slice(end + PLEADING_END.length), text);
+      if (after.kind === "FULL") return after;
+      return after.kind === "PROBLEM" ? { kind: "FULL", text, missed: [after.problem] } : { kind: "FULL", text };
     }
     if (continues >= 0) return { kind: "PARTIAL", text: body.slice(0, continues).trim() };
     return { kind: "PROBLEM", problem: "tekst pisma ucięty (brak linii końca bloku): nowa wersja nie została zapisana" };
@@ -382,6 +387,11 @@ export function draftPrompt(args: {
           ].join("\n")
         : [
             `Pełny, aktualny tekst pisma (po zmianach tego kroku) umieść w odpowiedzi między liniami \`${PLEADING_START}\` i \`${PLEADING_END}\`, każda w osobnej linii. Raporty, rejestry i uwagi dla prawnika — poza tym blokiem. Aplikacja zapisuje ten blok jako kolejną wersję projektu w sprawie; z niego powstaje plik .docx.`,
+            ...(args.checkpoint === "CP-ATAK"
+              ? [
+                  `Kolejność w tej jednej odpowiedzi (atak wymaga gotowego tekstu): 1) cały projekt pisma w bloku; 2) dopiero po linii \`${PLEADING_END}\` atak D1–D5 na ten zapisany tekst, akapit po akapicie, z cytatem atakowanego fragmentu, i RAPORT D; 3) każda zmiana wynikająca z ataku jako poprawka pod raportem, bez przepisywania pisma (jeden blok na miejsce):\n${TEXT_EDIT}\nBYŁO: <fragment skopiowany dosłownie z bloku pisma, występujący w nim raz>\nMA BYĆ: <nowe brzmienie tego fragmentu; puste = usunięcie>\n${TEXT_EDIT_END}\nAplikacja nanosi te poprawki na pismo i zapisuje poprawioną wersję.`
+                ]
+              : []),
             `Pismo dłuższe niż ok. 10 stron: zakończ blok na całej sekcji linią \`${PLEADING_CONTINUES}\` zamiast \`${PLEADING_END}\`; aplikacja poprosi o dalszy ciąg w tym samym kroku i złoży całość.`
           ].join("\n"),
       POINT_THESES

@@ -49,9 +49,19 @@ export const SPELLED_ACT_ALTERNATIVES = SPELLED_SOURCES.map(([name]) => `${CODE}
 
 const SUPERSCRIPT_DIGITS: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
 
+// The other ways a model writes the index of an article or a paragraph: "458[5]", "458^{5}", "458<sup>5</sup>". Read as
+// art. 458 they got the ✅ of another provision (live pleading 2026-12-25). "art. 6(1)" is a paragraph of an EU act.
+const WRITTEN_INDEX = /((?:\bart\.?|§)\s*\d+)(?:\[(\d{1,3})\]|\^\{(\d{1,3})\}|<sup>(\d{1,3})<\/sup>)/giu;
+
+/** The same index as it is printed: "art. 458[5]" -> "art. 458⁵" (an answer and the letter made of it). */
+export function printedSuperscripts(text: string): string {
+  return text.replace(WRITTEN_INDEX, (_match, unit: string, square?: string, braces?: string, tag?: string) =>
+    unit + [...(square ?? braces ?? tag)!].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join(""));
+}
+
 /** "art. 101² KP" -> "art. 101^2 KP": one unit, never art. 101 or (after NFKC) art. 1012. */
 export function caretSuperscripts(text: string): string {
-  return text.replace(/(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/gu, (_match, digit: string, sup: string) => `${digit}^${[...sup].map((char) => SUPERSCRIPT_DIGITS[char]).join("")}`);
+  return text.replace(WRITTEN_INDEX, (_match, unit: string, square?: string, braces?: string, tag?: string) => `${unit}^${square ?? braces ?? tag}`).replace(/(\d)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/gu, (_match, digit: string, sup: string) => `${digit}^${[...sup].map((char) => SUPERSCRIPT_DIGITS[char]).join("")}`);
 }
 
 // Abbreviations of the professions' statutes a model writes after an article ("art. 91 ust. 2

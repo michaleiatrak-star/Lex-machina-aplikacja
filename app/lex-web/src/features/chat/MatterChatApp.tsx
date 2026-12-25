@@ -182,6 +182,7 @@ import {
   initializeProcessPleadingWorkflow,
   acceptProcessPleadingWorkflowStart,
   resetCaseWorkflow,
+  getProcessPleadingWorkflow,
   type ContractAnalysisMode,
   reportUserActivity
 } from "../../api.js";
@@ -285,7 +286,7 @@ import "./matter-thread-view.css";
 import { progressLabel, progressPercent, trackProgress } from "./processing-progress.js";
 import { SnVerification } from "../library/SnVerification.js";
 import { LawSourceVerification } from "../library/LawSourceVerification.js";
-import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
+import { AUTO_ADVANCE_MAX_STEPS, autoAdvanceDecision, autoAdvanceNote, pleadingDecision, PLEADING_APPROVE_MESSAGE, storedPleadingDecision, storedPleadingNote, workflowProgress, type PleadingDecision } from "./workflow-auto-advance.js";
 import { actionMetaMessage, switchAction, switchMessage, switchTitle, type SkillSwitchOffer } from "./skill-switch-offer.js";
 import {
   DeveloperModeContext,
@@ -3134,6 +3135,21 @@ export default function MatterChatApp({
       if (pending.text === drafts.get(caseId).trim()) void executeMessage(pending.text, { fromComposer: true });
     }
   }, [pendingFirstMessage, caseId, caseBusy, selectedCase, threadReady, executing, firstMessageFilesPending, hasDraft]);
+
+  // A thread opened again while its pleading waits for the decision: the approval button comes back.
+  useEffect(() => {
+    if (!caseId || !threadReady || executing || !canWriteCase(selectedCase)) return;
+    if (!storedPleadingNote(messages)) return;
+    let current = true;
+    void getProcessPleadingWorkflow(caseId)
+      .then(({ state }) => {
+        const decision = current ? storedPleadingDecision(state, messages) : null;
+        if (decision) setPleadingDecisionOffer((offer) => offer?.caseId === caseId ? offer : { caseId, ...decision });
+      })
+      .catch(() => undefined);
+    return () => { current = false; };
+    // Once per opened thread: "Chcę coś zmienić" closes the bar for good.
+  }, [caseId, threadReady, selectedCase?.caseId]);
 
   // The switch is sent once the thread's action shows the new skill (fresh routing state).
   useEffect(() => {

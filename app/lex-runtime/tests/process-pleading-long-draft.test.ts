@@ -157,3 +157,26 @@ describe("changes to the parts of a finished letter (live pleading 2026-12-22)",
     expect(pleadingStepText("=== ZMIANA SEKCJI: V. Wysokość szkody\nNowa kwota.\n=== KONIEC ZMIANY ===", LETTER).kind).toBe("PROBLEM");
   });
 });
+
+describe("projekt i atak na projekt w jednej odpowiedzi (CP-ATAK)", () => {
+  const written = `=== PISMO ===\n${DRAFT}\n=== KONIEC PISMA ===\n\n## RAPORT D\nD2: „Powód wykonał roboty.” — brak daty odbioru.\n`;
+  const edit = (from: string, to: string) => `=== POPRAWKA ===\nBYŁO: ${from}\nMA BYĆ: ${to}\n=== KONIEC POPRAWKI ===\n`;
+
+  it("poprawki po ataku wchodzą do napisanego pisma", () => {
+    const step = pleadingStepText(`${written}${edit("Powód wykonał roboty.", "Powód wykonał roboty, odebrane 2 maja 2025 r.")}`, null);
+    expect(step).toEqual({ kind: "FULL", text: DRAFT.replace("Powód wykonał roboty.", "Powód wykonał roboty, odebrane 2 maja 2025 r.") });
+  });
+
+  it("bez poprawek zostaje pismo; poprawka nie do naniesienia jest nazwana, pismo zapisane", () => {
+    expect(pleadingStepText(written, null)).toEqual({ kind: "FULL", text: DRAFT });
+    const step = pleadingStepText(`${written}${edit("Zdanie, którego nie ma.", "x")}`, null);
+    expect(step).toMatchObject({ kind: "FULL", text: DRAFT });
+    expect(step.kind === "FULL" && step.missed?.length).toBe(1);
+  });
+
+  it("polecenie każe najpierw napisać pismo, potem je zaatakować", () => {
+    const prompt = draftPrompt({ checkpoint: "CP-ATAK", draft: null });
+    expect(prompt).toContain("atak wymaga gotowego tekstu");
+    expect(draftPrompt({ checkpoint: "CP-PEER", draft: null })).not.toContain("atak wymaga gotowego tekstu");
+  });
+});
