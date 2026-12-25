@@ -165,7 +165,7 @@ export class NationalRagToolRuntime {
     const wanted = (words
       ? fused([
           // Kinyarwanda and French find their own articles; the modules' choice for a question in Polish is the weaker half.
-          language ? [language === english ? 1 : language === this.store.source.glossary?.language ? OWN_WORDS_WEIGHT : 2, nearest(question, language)] : [0.5, this.topics(question)],
+          language ? [language === english ? 1 : language === this.store.source.glossary?.language ? OWN_WORDS_WEIGHT : 2, nearest(question, language)] : [1, this.topics(question)],
           [1, nearest(words.question, english)],
           [MEANING_WEIGHT, meaning],
           ...(words.terms ? [[1, nearest(words.terms, english)], [1, nearest(`${words.terms} ${words.question}`, english)]] as Array<[number, Wanted[]]> : [])
@@ -201,7 +201,7 @@ export class NationalRagToolRuntime {
       blocks.length
         ? `Odpowiedź opieraj na tych tekstach. Przy przepisie podaj artykuł, pełną nazwę aktu z numerem i adres. Nie podawaj innego aktu, numeru ani liczby z pamięci. Gdy teksty nie wystarczą: ${SEARCH}, ${READ}; gdy i to nie wystarczy, napisz, czego nie ustalono.`
         : `Aplikacja nie dobrała przepisu. Znajdź go ${SEARCH} i odczytaj ${READ}; bez odczytu nie podawaj aktu, numeru ani treści przepisu, napisz, że go nie ustalono.`,
-      ...(this.appendix && blocks.length ? [`The question is in Kinyarwanda${words ? ` (a rough machine translation, which may be wrong: "${words.question}")` : ""}. Answer in English, in short sentences; the application adds the official Kinyarwanda wording of the article you cite.`] : []),
+      ...(this.appendix && blocks.length ? [`The question is in Kinyarwanda. Answer in English, in short sentences; the application adds the official Kinyarwanda wording of the article you cite.`] : []),
       ...blocks
     ].join("\n\n");
   }

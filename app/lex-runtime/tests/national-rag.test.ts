@@ -302,7 +302,7 @@ describe("the jurisdiction chosen in Settings", () => {
       capabilities: { streaming: true, tools: true, reasoning: true, modelDiscovery: false },
       async stream(received) {
         // The question put in the acts' language, before the turn itself.
-        if (received.systemPrompt?.startsWith("You prepare a search")) return { fullText: "How long is maternity leave?\nmaternity leave" };
+        if (/^You (?:prepare a search|translate a question)/u.test(received.systemPrompt ?? "")) return { fullText: "How long is maternity leave?\nmaternity leave" };
         calls.push(received);
         if (calls.length === 1 && country === "RW") read = (await received.runTools!([{ id: "a", name: "read_country_law", input: { document: "66/2018", unit: "56" } }]))[0]!.content;
         return { fullText: "Urlop macierzyński trwa 14 tygodni (art. 56 ustawy nr 66/2018 w brzmieniu ustawy nr 027/2023)." };
