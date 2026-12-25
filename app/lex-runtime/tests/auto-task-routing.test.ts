@@ -5,7 +5,6 @@ import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
-import { learnedRoute } from "../src/routing-learned.js";
 import { classifyDocument } from "../src/document-kind.js";
 import { PIPELINE_HANDOFF, classifyTask, decideTask, parseActivationMatrix, parseCombinations, parseRedactionTest, parseRoutingTable, pipelineNext, nextChoices, letterComplexity, replyRolesPrompt } from "../src/task-routing.js";
 
@@ -491,11 +490,11 @@ describe("a request with the document pasted after it (test przeglądu umowy 202
   });
 });
 
-describe("the learned classifier over the patterns' route", () => {
-  it("takes a rewrite to the redaction, and leaves a motion to hear a witness out of the questioning", () => {
-    const pozew = [{ text: "POZEW O ZAPŁATĘ Sąd Okręgowy w Poznaniu. Wnoszę o zasądzenie" }];
-    const patterns = { form: "PELNA", skill: "analiza-sadowa-v6", pipeline: null } as const;
-    expect(learnedRoute("Popraw styl tego pozwu.", pozew, patterns)).toMatchObject({ changed: true, route: { skill: "pisma-procesowe-v3", pipeline: "REDAKCJA" } });
-    expect(learnedRoute("Dodaj do pisma wniosek o przesłuchanie świadka.", pozew, patterns)).toMatchObject({ changed: false });
+describe("the route that replaces the patterns'", () => {
+  it("comes only from Bielik chosen in Settings: a plain question starts no pleading", async () => {
+    const executor = new SafeSessionExecutor(new LexSkillRegistry(CORPUS), new ProviderGateway(new ProviderRegistry()));
+    const question = "Organ odwoławczy przekazał sprawę do ponownego rozpatrzenia. Jakie przepisy regulują kwestię sprzeciwu od decyzji kasacyjnej?";
+    expect(await executor.modelRouteFor(question, [])).toBeNull();
+    expect(executor.executiveSkillFor(question)).not.toBe("pisma-procesowe-v3");
   });
 });

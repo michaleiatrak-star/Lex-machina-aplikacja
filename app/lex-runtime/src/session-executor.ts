@@ -5,7 +5,6 @@ import { enterSourceScope } from "./domain-sources.js";
 import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
-import { learnedRoute } from "./routing-learned.js";
 import type { MaterialsRoute } from "./routing-materials.js";
 import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
@@ -1899,8 +1898,9 @@ export interface SessionExecutor {
   // The skills the task needs with the delivered files (entry and next stage of the matrix).
   executiveSkillsWithMaterials?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; images?: readonly unknown[]; sourceScope?: string }>): string[];
   /**
-   * The route of the turn that replaces the patterns': the local model's when Settings choose Bielik,
-   * otherwise the learned classifier's where it corrects the patterns (routing-learned.ts); null keeps them.
+   * The route of the turn that replaces the patterns': the local model's when Settings choose Bielik, else null.
+   * Not the learned classifier's (routing-learned.ts, 2026-12-11): on 3 419 plain questions of the DR pack it
+   * started 27 pleadings and 15 witness questionings ("Jakie przepisy regulują…"), measured 2026-12-25.
    */
   modelRouteFor?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>): Promise<MaterialsRoute | null>;
   /** Lays a Word file out in the firm's template with the account's model (docx-template-layout.ts). */
@@ -2158,21 +2158,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     message: string,
     attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>
   ): Promise<MaterialsRoute | null> {
+    if (readRoutingSettings().mode !== "BIELIK") return null;
     const materials = attachments
       .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
       .map((attachment) => ({ ...(attachment.fileName ? { name: attachment.fileName } : {}), text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 2_000) }));
-    if (readRoutingSettings().mode === "BIELIK") {
-      const result = await modelRoute(this.providers, message, materials);
-      if (result.route) return { ...result.route, by: "BIELIK" };
-    }
-    // Programmatic routing: the patterns' route with the files, corrected by the learned classifier
-    // where it is sure and the turn is within what it learned from (short request, not a kazus).
-    const patterns = patternMaterialsRoute(message, materials, (text) => {
-      const skills = this.executiveSkillsWithMaterials(text, attachments);
-      return skills[0] ? { primary: skills[0] } : null;
-    });
-    const learned = learnedRoute(message, materials, patterns);
-    return learned?.changed ? { ...learned.route, by: "UCZONY" } : null;
+    const result = await modelRoute(this.providers, message, materials);
+    return result.route ? { ...result.route, by: "BIELIK" } : null;
   }
 
   executiveSkillsWithMaterials(

@@ -256,7 +256,7 @@ export function withAnomalyJournal(
   // Every other method of the executor goes through unchanged. The list is checked by the compiler: a new
   // method left out of it does not build. Three times one was missing here and its function never ran in
   // the server, which always wraps the executor: the entry by delivered files (C12-008), the route by
-  // Bielik or the learned classifier (since 0.2.39) and the Word layout by the account's model.
+  // Bielik (since 0.2.39) and the Word layout by the account's model.
   const passed: Record<Exclude<keyof SessionExecutor, "execute">, true> = {
     resolveAutoRouting: true,
     summarizeThread: true,
