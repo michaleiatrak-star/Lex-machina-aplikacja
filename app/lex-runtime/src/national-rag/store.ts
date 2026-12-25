@@ -92,6 +92,9 @@ const OCR_TEXT = "OCR";
 
 const quote = (value: string): string => `'${value.replace(/'/gu, "''")}'`;
 
+/** Named anew when the dictionary is made in another way: a held one is then built again. */
+const GLOSSARY_KEY = "glossary-2";
+
 export class NationalLawStore {
   private readonly db: DatabaseSync;
   private readonly loading = new Map<number, Promise<void>>();
@@ -135,7 +138,7 @@ export class NationalLawStore {
   glossaryState(language: string): { pairs: number; built: number } {
     return {
       pairs: this.one<{ count: number }>(`SELECT count(*) AS count FROM ${this.inBoth}`, this.source.language, language)!.count,
-      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key='glossary'")?.value ?? 0)
+      built: Number(this.one<{ value: string }>("SELECT value FROM meta WHERE key=?", GLOSSARY_KEY)?.value ?? 0)
     };
   }
   glossaryPairs(language: string, after: number, limit: number): Array<{ id: number; own: string; english: string }> {
@@ -146,12 +149,22 @@ export class NationalLawStore {
       this.db.exec("DELETE FROM glossary");
       const put = this.db.prepare("INSERT INTO glossary VALUES (?,?)");
       for (const [word, meaning] of meanings) put.run(word, meaning.join("|"));
-      this.db.prepare("INSERT OR REPLACE INTO meta VALUES ('glossary', ?)").run(String(pairs));
+      this.db.prepare("INSERT OR REPLACE INTO meta VALUES (?, ?)").run(GLOSSARY_KEY, String(pairs));
     });
   }
   glossary(words: readonly string[]): Map<string, string[]> {
     if (!words.length) return new Map();
     return new Map(this.all<{ word: string; meaning: string }>(`SELECT word, meaning FROM glossary WHERE word IN (${words.map(() => "?").join(",")})`, ...words).map((row) => [row.word, row.meaning.split("|")]));
+  }
+
+  /** English texts of the articles whose own-language text has the phrase; null when it stands in too many to mean one thing. */
+  phraseInEnglish(language: string, phrase: string, most: number): string[] | null {
+    const rows = this.all<{ english: string }>(`SELECT substr(other.body, 1, 3000) AS english FROM unit_fts JOIN unit AS own ON own.id=unit_fts.rowid AND own.lang=? JOIN doc ON doc.id=own.doc AND doc.section='act' JOIN unit AS other ON other.doc=own.doc AND other.unit=own.unit AND other.lang=? WHERE unit_fts MATCH ? LIMIT ${Math.trunc(most) + 1}`, language, this.source.language, `body:"${phrase}"`);
+    return rows.length > most ? null : rows.map((row) => row.english);
+  }
+  /** In how many texts the phrase stands. */
+  phraseCount(phrase: string): number {
+    return this.one<{ count: number }>("SELECT count(*) AS count FROM unit_fts WHERE unit_fts MATCH ?", `body:"${phrase}"`)!.count;
   }
 
   // ---- articles by meaning (meaning.ts) ----

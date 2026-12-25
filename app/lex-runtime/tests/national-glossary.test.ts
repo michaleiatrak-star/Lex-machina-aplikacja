@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { glossaryOf, glossaryQuery, glossedQuestion, questionGlossary, refreshGlossary } from "../src/national-rag/glossary.js";
+import { glossaryOf, glossaryQuery, glossedQuestion, infinitives, questionGlossary, questionPhrases, refreshGlossary } from "../src/national-rag/glossary.js";
 import { statuteWords } from "../src/national-rag/own-language.js";
 import { RWANDA_SOURCE } from "../src/national-rag/rwanda.js";
 import { NationalLawStore, type NationalRow, type NationalSource, type NationalUnit } from "../src/national-rag/store.js";
@@ -36,6 +36,21 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     expect([...found.values()].flat()).not.toContain("the");
   });
 
+  it("a rare form of a verb means what its infinitive means; a common word keeps its own meaning", async () => {
+    expect(infinitives("rukuraho")).toContain("gukuraho");
+    expect(infinitives("iki")).toEqual([]);
+    expect(infinitives("yemera")).toContain("kwemera");
+    const times = (count: number, own: string, english: string) => Array.from({ length: count }, () => ({ own, english }));
+    const found = await glossaryOf([...times(30, "gukuraho", "remove"), ...times(4, "rukuraho", "seeker"), ...times(30, "rushobora", "court"), ...times(5, "gushobora", "reservation")]);
+    expect(found.get("rukuraho")).toEqual(["remove"]);
+    expect(found.get("rushobora")).toEqual(["court"]);
+  });
+
+  it("neighbouring words, also over a connecting particle", () => {
+    expect(questionPhrases("Umukozi agira iminsi y’ikiruhuko cy’umwaka?")).toEqual(["umukozi agira", "agira iminsi", "iminsi y ikiruhuko", "ikiruhuko cy umwaka"]);
+    expect(questionPhrases("Iki?")).toEqual([]);
+  });
+
   it("is built once from the texts held here and answers for the question's words", async () => {
     const store = await law();
     expect(await refreshGlossary(store)).toBe(false); // no texts yet
@@ -46,6 +61,8 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     const lines = questionGlossary(store, "Igeragezwa ry’umukozi rimara igihe kingana iki?", "rw");
     expect(lines.find((line) => line.startsWith("igeragezwa = "))).toMatch(/probation/u);
     expect(lines).toContain("kingana = how long / how much");
+    // Two words together come first: they say more than each alone.
+    expect(lines[0]).toMatch(/^igeragezwa ry umukozi = probation employee/u);
     expect(questionGlossary(store, "How long is the probation?", "en")).toEqual([]);
     expect(questionGlossary(store, "Ile trwa okres próbny?", null)).toEqual([]);
   });
@@ -60,12 +77,13 @@ describe("a dictionary of Kinyarwanda made from the acts", () => {
     const target = { provider: "openai", model: "local/x" } as const;
     const glossary = ["igeragezwa = probation / trials", "kingana = how long / how much"];
     expect(await statuteWords(gateway("Line 1: How long is probation?\nLine 2: probation period") as never, target, "Igeragezwa kingana iki?", { language: "en" }, 1_000, glossary)).toMatchObject({ question: "How long is probation?" });
-    expect(asked[0]!.system).toMatch(/Kinyarwanda/u);
+    expect(asked[0]!.system).toMatch(/The glossary has the words/u);
     expect(asked[0]!.user).toContain("igeragezwa = probation / trials");
     expect(await statuteWords(gateway(null) as never, target, "Igeragezwa kingana iki?", { language: "en" }, 1_000, glossary)).toBeNull();
     expect(glossaryQuery(glossary)).toEqual({ question: "probation how long", terms: "" });
     expect(glossaryQuery([])).toBeNull();
-    const given = glossedQuestion("Igeragezwa kingana iki?", glossary, "How long is probation?");
-    for (const part of ["Igeragezwa kingana iki?", "igeragezwa = probation / trials", "may be wrong: \"How long is probation?\""]) expect(given).toContain(part);
+    const given = glossedQuestion("Igeragezwa kingana iki?", glossary);
+    for (const part of ["Igeragezwa kingana iki?", "igeragezwa = probation / trials", "Answer the question in English"]) expect(given).toContain(part);
+    expect(given).not.toMatch(/translation, which/u);
   });
 });
