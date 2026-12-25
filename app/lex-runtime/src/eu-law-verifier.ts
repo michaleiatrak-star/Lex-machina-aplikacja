@@ -115,6 +115,33 @@ SELECT DISTINCT ?c WHERE { ?w cdm:resource_legal_id_celex ?c . FILTER(STRSTARTS(
   return { inForce, endOfValidity: end, title: row.title?.value ?? null, consolidated };
 }
 
+export type EuRepeal = { celex: string; from: string | null };
+
+/**
+ * Acts repealing `celex` in so many words, with the earliest date of effect. Cellar keeps in-force = 1 and
+ * the end 9999-12-31 long after a repeal (32008L0048, repealed from 2026-11-20 by 32023L2225, measured
+ * 2026-12-25). Its dates are at times wrong (32005L0060: 2015 for 2017), so the repealing act decides.
+ */
+export async function euRepeals(fetcher: EuFetch, celex: string): Promise<EuRepeal[]> {
+  if (!/^3\d{4}[RLD]\d{4}$/u.test(celex)) return [];
+  const rows = await sparql(
+    fetcher,
+    `PREFIX cdm: <http://publications.europa.eu/ontology/cdm#>
+PREFIX xsd: <http://www.w3.org/2001/XMLSchema#>
+PREFIX owl: <http://www.w3.org/2002/07/owl#>
+PREFIX ann: <http://publications.europa.eu/ontology/annotation#>
+SELECT ?cx (MIN(STR(?od)) AS ?from) WHERE {
+  ?w cdm:resource_legal_id_celex "${celex}"^^xsd:string .
+  ?a cdm:resource_legal_repeals_resource_legal ?w ; cdm:resource_legal_id_celex ?cx .
+  OPTIONAL { ?x owl:annotatedSource ?a ; owl:annotatedTarget ?w ;
+    owl:annotatedProperty cdm:resource_legal_repeals_resource_legal ; ann:start_of_validity ?od . }
+} GROUP BY ?cx LIMIT 20`
+  );
+  return rows
+    .map((row) => ({ celex: row.cx?.value ?? "", from: /^\d{4}-\d{2}-\d{2}/u.exec(row.from?.value ?? "")?.[0] ?? null }))
+    .filter((item) => /^3\d{4}[A-Z]\d{4}$/u.test(item.celex));
+}
+
 export type EuAmendment = { celex: string; adopted: string | null; inForce: string | null };
 
 /**
@@ -283,9 +310,25 @@ export async function verifyEuArticle(args: {
   if (!state) return unverified(`Cellar nie zna aktu CELEX ${args.act.celex}.`);
   if (state.inForce === false) return unverified(`Akt nie obowiązuje${state.endOfValidity ? ` (koniec obowiązywania ${state.endOfValidity})` : ""}: nie powołuj go jako prawa obowiązującego.`);
   if (!article) return unverified("Powołanie nie wskazuje artykułu.");
+  // A consolidated version later than the date of the repeal shows the act alive and the repeal partial (31987R2658).
+  const newest = state.consolidated.at(-1)?.date ?? "";
+  let repeals: EuRepeal[] | null = null;
+  try {
+    repeals = (await euRepeals(args.fetcher, args.act.celex)).filter((item) => !item.from || newest <= item.from);
+  } catch {
+    repeals = null;
+  }
+  const repealLabel = (items: EuRepeal[]) => items.map((item) => `${item.celex}${item.from ? ` od ${item.from}` : ""}`).join(", ");
+  const repealed = (repeals ?? []).filter((item) => !item.from || item.from <= args.today);
+  const repealAhead = (repeals ?? []).filter((item) => item.from && item.from > args.today);
   const html = await actText(args.fetcher, version);
   const text = euArticle(html, article);
   if (!text) return unverified(`W tekście ${version} nie ma artykułu ${article}.`);
+  if (repealed.length) {
+    return unverified(`Akt ${args.act.celex} został uchylony przez ${repealLabel(repealed)}, choć EUR-Lex oznacza go jeszcze jako obowiązujący. ` +
+      "Datę, zakres i przepisy przejściowe ustal z artykułu o uchyleniu w tym akcie; stary akt powołaj tylko wtedy, gdy nadal stosuje się do tej sprawy.\n" +
+      `[Tekst ${version}:]\n${text.slice(0, 4_000)}`);
+  }
   const unit = claimedUnitState(args.claim.replace(/\bust\.?\s*(\d)/u, "ust. $1"), text, []);
   if (/^\s*Artykuł\s+\S+\s*\(?(?:uchylony|skreślony)/iu.test(text)) return unverified(`Artykuł ${article} jest uchylony.\n${text.slice(0, 400)}`);
   if (unit.state === "MISSING") return unverified(`Artykuł ${article} nie ma powołanej jednostki.\n${text.slice(0, 600)}`);
@@ -323,6 +366,8 @@ export async function verifyEuArticle(args: {
   const notes = [
     untouched.length ? `[Zmiany po wersji ${version} w mocy: ${untouched.map(label).join(", ")}; ich tekst nie wymienia art. ${article}.]` : "",
     pending.length ? `[Zmiany wchodzące w życie później: ${pending.map(label).join(", ")}; brzmienie art. ${article} może się zmienić.]` : "",
+    repealAhead.length ? `[Akt zostanie uchylony: ${repealLabel(repealAhead)}.]` : "",
+    repeals === null ? "[Nie sprawdzono, czy akt uchylono (Cellar nie odpowiedział).]" : "",
     amendmentsAfter === null ? `[Nie sprawdzono zmian po wersji ${version} (Cellar nie odpowiedział); wersja skonsolidowana może nie obejmować najnowszych zmian.]` : ""
   ].filter(Boolean).join("\n");
   const header = (version.startsWith("0")
