@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomBytes } from "node:crypto";
 import { rmSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ export class DocumentWorkScheduler {
   ) {}
 
   async foreground<T>(work: () => Promise<T>): Promise<T> {
+    const endTask = userWork.begin();
     this.foregroundRunning += 1;
     this.foregroundStarts += 1;
     if (this.foregroundRunning === 1) this.writePause(true);
@@ -42,6 +44,7 @@ export class DocumentWorkScheduler {
       return await this.backgroundContext.exit(work);
     } finally {
       release();
+      endTask();
       this.foregroundRunning -= 1;
       if (this.foregroundRunning === 0) {
         this.writePause(false);

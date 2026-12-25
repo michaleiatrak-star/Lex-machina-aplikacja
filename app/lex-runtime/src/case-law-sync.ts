@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { sharedSemanticIndex } from "./case-law-semantic.js";
 // Downloading whole official bases of rulings and interpretations into the local database (server
 // mode). Official sources only: SAOS is an unofficial copy and is not downloaded. Each source has an
@@ -106,6 +107,8 @@ export class SyncContext {
   halted = false;
   /** When the last request ended or a document was stored (the stall check). */
   lastActivity = Date.now();
+  /** Waits for the office's task (user-work.ts). */
+  held = false;
   /** When the last request through get() started (the pause the source is owed). */
   private lastStart = 0;
 
@@ -121,6 +124,13 @@ export class SyncContext {
   private async pace(): Promise<void> {
     const owed = this.gapMs - (Date.now() - this.lastStart);
     if (this.lastStart > 0 && owed > 0) await new Promise((resolve) => setTimeout(resolve, owed));
+    // The office's task goes first; the time it takes is no stall.
+    if (userWork.paused()) {
+      this.held = true;
+      await userWork.idle();
+      this.held = false;
+      this.lastActivity = Date.now();
+    }
     // Before each document: what is downloaded is stored on the runtime's thread, and a silent disk stops it.
     if (!(await caseLawDisk.check(15_000)) || this.halted) throw new Error(RUN_STALLED);
     this.lastStart = Date.now();
@@ -3556,14 +3566,14 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
   let stallTimer: NodeJS.Timeout | undefined;
   const stalled = new Promise<void>((resolve) => {
     stallTimer = setInterval(() => {
-      if (Date.now() - ctx.lastActivity < stallMs) return;
+      if (ctx.held || Date.now() - ctx.lastActivity < stallMs) return;
       ctx.halted = true;
       resolve();
     }, Math.min(30_000, stallMs));
     stallTimer.unref?.();
   });
   try {
-    await Promise.race([adapter.run(ctx), stalled.then(() => { throw new Error(RUN_STALLED); })]);
+    await Promise.race([userWork.background(() => adapter.run(ctx)), stalled.then(() => { throw new Error(RUN_STALLED); })]);
   } catch (caught) {
     error = runErrorText(caught);
     // A network failure says where the connection breaks (user 2026-12-03: every source stood on
@@ -3584,14 +3594,14 @@ export async function runAdapter(adapter: SyncAdapter, database: CaseLawDatabase
     let secondTimer: NodeJS.Timeout | undefined;
     const secondStalled = new Promise<void>((resolve) => {
       secondTimer = setInterval(() => {
-        if (Date.now() - second.lastActivity < stallMs) return;
+        if (second.held || Date.now() - second.lastActivity < stallMs) return;
         second.halted = true;
         resolve();
       }, Math.min(30_000, stallMs));
       secondTimer.unref?.();
     });
     try {
-      await Promise.race([adapter.secondary(second), secondStalled.then(() => { throw new Error(RUN_STALLED); })]);
+      await Promise.race([userWork.background(() => adapter.secondary!(second)), secondStalled.then(() => { throw new Error(RUN_STALLED); })]);
     } catch (caught) {
       secondError = runErrorText(caught);
     } finally {
@@ -3675,6 +3685,7 @@ function adapterOf(source: string, options: CaseLawSyncOptions): SyncAdapter | u
 // (user 2026-12-05): the message names it and says how to end it.
 export const OTHER_COPY_WAITING = "bazę buduje inny proces Lex Machina na tym komputerze (druga kopia aplikacji albo proces w tle pozostały po awaryjnym zamknięciu); zamknij drugą kopię albo zakończ ten proces w Menedżerze zadań, a ta kopia wznowi pobieranie";
 
+const TASK_WAITING = "wstrzymane na czas pracy kancelarii (czat, OCR, anonimizacja); wznowi się samo po jej zakończeniu";
 const DISK_WAITING = "dysk z bazą orzeczeń nie odpowiada (uśpiony albo odłączony); pobieranie wznowi się, gdy odpowie";
 
 const SLOT_WAITING = `czeka na swoją kolej: naraz pobiera się najwyżej ${MAX_PARALLEL_BUILDS} źródeł`;
@@ -3978,7 +3989,7 @@ export function startProvisionIndexing(everyMs = 3_000, batch = 200): () => void
     }
     try {
       const database = sharedCaseLawDatabase();
-      if (!database) return;
+      if (!database || userWork.paused()) return;
       if (!database.backfillProvisions(batch).remaining) idleTicks = Math.ceil(600_000 / everyMs);
     } catch {
       idleTicks = Math.ceil(60_000 / everyMs);
@@ -4061,7 +4072,10 @@ export function caseLawSyncStatus(): {
       running: running.has(adapter.source),
       building: building.has(adapter.source),
       refreshing: refreshing.has(adapter.source),
-      lastRun: runs.get(adapter.source) ?? null,
+      // What is shown while the office's task runs: why the numbers stand still.
+      lastRun: running.has(adapter.source) && userWork.paused()
+        ? { ...(runs.get(adapter.source) ?? { at: new Date().toISOString(), requests: 0, stored: 0, duplicates: 0 }), waiting: TASK_WAITING, held: true }
+        : runs.get(adapter.source) ?? null,
       ...(database && (adapter.source === "OSD" || adapter.source === "WSD") ? { bodies: sourceBodies(database, adapter.source) } : {})
       };
     }),

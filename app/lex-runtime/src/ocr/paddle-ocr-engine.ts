@@ -1,3 +1,4 @@
+import { userWork } from "../user-work.js";
 import { ocrServePool } from "./ocr-serve-pool.js";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -252,6 +253,11 @@ implements OcrEngine {
     return this.quiet && !documentWork.inBackground() ? documentWork.background(read) : read();
   }
 
+  /** Whose work the reading gives way to: the application's own scans to every task, a file of the case only to other document work. */
+  private pauser(): { pauseFile: string; paused(): boolean } {
+    return userWork.inBackground() ? userWork : documentWork;
+  }
+
   /** One reading with the card on or off, for the measurement of ocr-acceleration.ts. */
   async benchmarkRead(
     data: Uint8Array,
@@ -352,6 +358,7 @@ implements OcrEngine {
           const index = next++;
           // Background OCR: no new pass while the user's own document is being worked on.
           if (documentWork.inBackground()) await documentWork.idle();
+          await userWork.idle();
           const readPass = async () => this.recognizeBatch(
             input,
             dirOf(index),
@@ -452,6 +459,7 @@ implements OcrEngine {
     // Background OCR waits between pages while the user's own document is worked on; the
     // time it waits does not count against the timeout.
     const background = documentWork.inBackground();
+    const pauser = this.pauser();
     if (persistent) {
       await this.recognizeBatchServed({ input, output, batchDir, pages, onPage, threads, acceleration, workerCount, collect, background });
       return JSON.parse(await readFile(output, "utf8")) as unknown[];
@@ -471,7 +479,7 @@ implements OcrEngine {
             ...(threads ? { LEX_OCR_THREADS: threads, OMP_NUM_THREADS: threads, MKL_NUM_THREADS: threads, OPENBLAS_NUM_THREADS: threads } : {}),
             // The card only when it is on here; never the worker's own guess.
             ...(acceleration ? acceleration.env : { LEX_OCR_ACCEL: "off" }),
-            ...(background ? { LEX_OCR_PAUSE_FILE: documentWork.pauseFile } : {})
+            ...(background ? { LEX_OCR_PAUSE_FILE: pauser.pauseFile } : {})
           }
         }
       );
@@ -479,7 +487,7 @@ implements OcrEngine {
       let stderr = "";
       let active = 0;
       const timer = setInterval(() => {
-        if (!background || !documentWork.paused()) active += TIMEOUT_TICK_MS;
+        if (!background || !pauser.paused()) active += TIMEOUT_TICK_MS;
         if (active < this.timeoutMs) return;
         clearInterval(timer);
         child.kill("SIGKILL");
@@ -557,6 +565,7 @@ implements OcrEngine {
     delete env.LEX_OCR_PAUSE_FILE;
     const key = JSON.stringify({ python: this.python, worker: this.workerPath, threads: threads ?? null, accel: acceleration?.env ?? null, device: this.device ?? null, ...(this.quiet ? { quiet: true } : {}) });
     let stderr = "";
+    const pauser = this.pauser();
     let pagesDone = 0;
     const run = ocrServePool.run({
       key,
@@ -574,7 +583,7 @@ implements OcrEngine {
         evidenceDir: path.join(args.batchDir, "evidence"),
         lineCrops: this.lineCrops(),
         mode: "pdf",
-        pauseFile: args.background ? documentWork.pauseFile : ""
+        pauseFile: args.background ? pauser.pauseFile : ""
       },
       onStderr: (text) => {
         const finished = text.match(/^LEX_OCR_PAGE \d+$/gm)?.length ?? 0;
@@ -588,7 +597,7 @@ implements OcrEngine {
     let active = 0;
     let short = 0;
     const timer = setInterval(() => {
-      if (!args.background || !documentWork.paused()) active += TIMEOUT_TICK_MS;
+      if (!args.background || !pauser.paused()) active += TIMEOUT_TICK_MS;
       short = this.quiet && os.freemem() < QUIET_LEAST_MEMORY ? short + 1 : 0;
       if (active >= this.timeoutMs || short >= 5) run.kill();
     }, TIMEOUT_TICK_MS);

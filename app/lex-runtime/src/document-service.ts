@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { DOC_MEDIA_TYPE, EML_MEDIA_TYPE, RTF_MEDIA_TYPE } from "./office-document-extractor.js";
 import { isRecordingMediaType, transcriptPages, type RecordingMediaType, type RecordingTranscriber } from "./transcription.js";
 import { alignProtected, protectedPageText, type DocxAnonymizationPlan } from "./docx-anonymize.js";
@@ -874,9 +875,9 @@ implements DocumentService {
     mediaType: SupportedDocumentMediaType,
     security?: DocumentSecurityContext
   ): Promise<PublicDocumentReview> {
-    return security?.background
+    return userWork.during(() => security?.background
       ? documentWork.background(() => this.reviewNow(data, mediaType, security))
-      : this.reviewNow(data, mediaType, security);
+      : this.reviewNow(data, mediaType, security));
   }
 
   /**

@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -142,6 +143,9 @@ export class WorkerEmbedder implements Embedder {
 // cutoff below). New vectors written while indexing reach the search at most every few minutes:
 // reloading the whole table after each portion of 32 made a query during indexing read it all again.
 const CACHE_REFRESH_MS = 5 * 60_000;
+/** The walk over the documents works this long at a time, then lets the runtime answer. */
+const WALK_SLICE_MS = 30;
+const WALK_PAUSE_MS = 5;
 
 export class SemanticIndex {
   private readonly db: DatabaseSync;
@@ -255,15 +259,29 @@ export class SemanticIndex {
       batch.length = 0;
       this.stale = true;
     };
+    // After new rulings arrived the walk starts again from the first document and passes all those that have
+    // a vector: in one go it held the whole runtime, 1 s for 15 000 rulings, and right after the start the
+    // login waited for it ("Weryfikuję…", user 2026-12-25). Between slices the window's requests are answered.
+    let sliceStart = performance.now();
+    let held = false;
     for (const item of source.passages(after, scope)) {
+      // The office's task goes first: the portion ends here and the next one goes on from this document.
+      if (userWork.paused()) {
+        held = true;
+        break;
+      }
       last = item.id;
+      if (performance.now() - sliceStart > WALK_SLICE_MS) {
+        await new Promise((resolve) => setTimeout(resolve, WALK_PAUSE_MS));
+        sliceStart = performance.now();
+      }
       if (has.get(item.id)) continue;
       batch.push(item);
       if (batch.length >= BATCH) await flush();
       if (added + batch.length >= max) break;
     }
     await flush();
-    const finished = added < max;
+    const finished = added < max && !held;
     this.db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('after', ?)").run(finished ? "" : last);
     // A whole pass from the start that stored nothing new (only documents the model rejects again):
     // the index holds every document it can.
@@ -381,7 +399,7 @@ export function startSemanticSearch(database: () => CaseLawDatabase | null, dire
   if (state.timer || !semanticModelInstalled()) return Boolean(state.timer);
   const tick = async () => {
     const db = database();
-    if (!db || state.indexing) return;
+    if (!db || state.indexing || userWork.paused()) return;
     state.indexing = true;
     try {
       // The user's programs first; on a computer that is always busy a portion goes on every 20 minutes.

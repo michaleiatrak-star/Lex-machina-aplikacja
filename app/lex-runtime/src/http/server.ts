@@ -1,3 +1,4 @@
+import { isUserTask, userWork } from "../user-work.js";
 import { cachedEliFetch } from "../eli/eli-response-cache.js";
 import { setRoutingModel } from "../model-routing.js";
 import { patternMaterialsRoute } from "../routing-materials.js";
@@ -1113,6 +1114,15 @@ export async function startLocalServer(options?: {
   app.use(loopbackOriginGuard);
   app.use(express.json({ limit: "2mb" }));
   app.use("/api", sessionActivityMiddleware(authService));
+  // The application's own work (rulings, acts, old scans) waits while the office's task runs.
+  app.use((req, res, next) => {
+    if (isUserTask(req.method, req.path)) {
+      const end = userWork.begin();
+      res.once("finish", end);
+      res.once("close", end);
+    }
+    next();
+  });
   // No new OCR/privacy work while a light installation lacks tools or they are being installed.
   // Count active work too: installation cannot replace dependencies beneath a running request.
   app.use((req, res, next) => {
@@ -1322,6 +1332,11 @@ export async function startLocalServer(options?: {
           : port;
       selfBaseUrl = `http://${host.includes(":") ? `[${host}]` : host}:${actualPort}`;
       warmChat();
+      if (!process.env.VITEST) {
+        reportBlockedRuntime();
+        // The window opens and the user logs in first; the background work starts after it.
+        setTimeout(userWork.begin(), START_HOLD_MS).unref();
+      }
 
       resolve({
         host,
@@ -1348,6 +1363,19 @@ export async function startLocalServer(options?: {
       });
     });
   });
+}
+
+const START_HOLD_MS = 30_000;
+
+/** Work that kept the runtime from answering anything for 2 s or more, with its time after the start (runtime.log). */
+function reportBlockedRuntime(): void {
+  let last = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const late = Math.round(now - last - 500);
+    if (late >= 2_000) process.stderr.write(`LEX_RUNTIME_BLOCKED:${late}ms:${Math.round(now / 1000)}s\n`);
+    last = now;
+  }, 500).unref();
 }
 
 // The parent at start (the desktop app); an orphan is re-parented, on macOS and Linux

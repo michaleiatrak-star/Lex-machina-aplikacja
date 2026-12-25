@@ -1,3 +1,4 @@
+import { userWork } from "../user-work.js";
 import { backgroundThreads, measureLoad } from "../background-load.js";
 import { MATRIX_IDLE_MS, type Embedder } from "../case-law-semantic.js";
 import { E5_ROUTING, embedderFor, ensureModel } from "../routing-model.js";
@@ -46,7 +47,7 @@ export class NationalMeaning {
   /** Vectors of up to `max` articles still without one; how many were made. */
   async indexNext(max = 256): Promise<number> {
     const units = this.store.unitsWithoutVector(max);
-    for (let from = 0; from < units.length; from += BATCH) {
+    for (let from = 0; from < units.length && !userWork.paused(); from += BATCH) {
       const part = units.slice(from, from + BATCH);
       const vectors = await this.embedder.embed(part.map(passageOf), "passage");
       this.store.putVectors(part.map((unit, index) => ({ id: unit.id, vector: packed(vectors[index]!) })));
@@ -60,6 +61,11 @@ export class NationalMeaning {
     this.running = true;
     const step = async (): Promise<void> => {
       let wait = 60_000;
+      if (userWork.paused()) {
+        this.timer = setTimeout(() => void step(), 5_000);
+        this.timer.unref?.();
+        return;
+      }
       try {
         await refreshGlossary(this.store);
         if (!(await this.model())) wait = 3_600_000;
