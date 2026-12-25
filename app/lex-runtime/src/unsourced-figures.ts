@@ -95,7 +95,8 @@ function listTotals(letter: string, amountsOf: (line: string) => number[]): Set<
 const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
 
 // A rate of an earlier answer with the act it was read in: "15,75%, M.P. 2024 poz. 1106 ✅ [VER: …]" (the marker is the ledger's).
-const VERIFIED_RATE = /\d{1,2}(?:,\d{1,2})?\s*%[^|\n%]{0,80}?(?:M\.\s?P\.|Dz\.\s?U\.)[^|\n%[\]]{0,60}(?=✅\uFE0F?\s*\[VER:)/gu;
+// or in the marker itself: "15,75% ✅ [VER: M.P. 2024 poz. 1106, …]".
+const VERIFIED_RATE = /\d{1,2}(?:,\d{1,2})?\s*%(?:[^|\n%]{0,80}?(?:M\.\s?P\.|Dz\.\s?U\.)[^|\n%[\]]{0,60}(?=✅\uFE0F?\s*\[VER:)|\s*✅\uFE0F?\s*\[VER:\s*(?:M\.\s?P\.|Dz\.\s?U\.|https:\/\/api\.sejm\.gov\.pl\/eli\/acts\/(?:MP|DU)\/)[^\]\n]{0,120}\])/gu;
 // The rate and days of an interest calculation of the report: "× 15,75% × 14/365".
 const PERIOD = /[×x*·]\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*[×x*·]\s*(\d{1,3})\s*\/\s*365(?!\d)/gu;
 const DAY = 86_400_000;
@@ -200,7 +201,9 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   // The same rate and days on another sum of the case ("460,27 + 362,47 + 350,96": interest on the part paid before the claim).
   const counted = new Set<number>();
   const periods = new Map<string, number>();
-  for (const line of clean.split("\n")) {
+  // The row may stand only in the step's report: "4 000 zł, 11.04–7.05.2025 (27 dni × 15,75%) | 46,60 zł".
+  const calculations = `${clean}\n${report.replace(/\u00a0|\u202f/gu, " ")}`;
+  for (const line of new Set(calculations.split("\n"))) {
     const rates = statedAmounts(line).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)).filter((rate) => known.rates.has(String(rate)));
     const days = rates.length ? [...daysOf(line)] : [];
     const interest = new Set(days.flatMap((count) => rates.flatMap((rate) => known.amounts.flatMap((amount) => [365, 366].map((year) => cents((amount * rate * count) / 100 / year))))));
@@ -221,7 +224,6 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   for (const value of counted) known.money.add(value);
   const periodInterest = new Set([...periods.values()].flatMap((share) => known.amounts.map((amount) => cents(amount * share))));
-  const calculations = `${clean}\n${report.replace(/\u00a0|\u202f/gu, " ")}`;
   const equations = [...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)];
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   const results = new Set<number>();
