@@ -7913,6 +7913,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // of the documents with it; a step not confirmed makes the pleading a draft, said over it too.
     // A step that writes no letter (the claims, the strategy, the matrix) has none to list (CLI test 2026-12-22).
     const stepWithoutLetter = request.processWorkflowContext !== undefined && !writesPleading(request.processWorkflowContext.checkpoint);
+    // A step that only corrects sections: the list of attachments stands in the draft it corrects.
+    const letterDraft = protectedProcessContext?.draft?.text ?? null;
+    const writtenStep = pleadingStepText(demotedText, letterDraft);
+    const writtenLetter = writtenStep.kind === "FULL" ? writtenStep.text : writtenStep.kind === "UNCHANGED" ? letterDraft : null;
     const pleadingSteps =
       pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
@@ -7921,8 +7925,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             preW2: pleadingPreW2,
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
-            answer: demotedText,
-            wholeLetter: answerLetterMarkup(demotedText) !== null
+            answer: writtenLetter ?? demotedText,
+            wholeLetter: writtenLetter !== null || answerLetterMarkup(demotedText) !== null
           })
         : null;
     if (pleadingSteps) {

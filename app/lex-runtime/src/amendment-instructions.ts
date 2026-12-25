@@ -4,6 +4,7 @@
 // part is split into its points ("1) art. 12 otrzymuje brzmienie: „…”;", "2) w art. 13: a) § 1 …"),
 // quote-aware so the points of a quoted new wording are not taken for the act's own points.
 
+import { articlePlaces, divisionChanges, divisionHolds } from "./amended-divisions.js";
 import { amendmentMentionsArticle } from "./temporal-source-freshness.js";
 
 export type ArticleChangeKind = "REPLACED" | "CHANGED" | "REPEALED";
@@ -120,6 +121,33 @@ export function articleChanges(part: string, article: string): ArticleChange[] |
     changes.push({ kind: "CHANGED", instruction, ...(substitutions.length ? { substitutions } : {}) });
   }
   return changes;
+}
+
+/** The part's points repealing or replacing a whole division that holds the article; `unknown` when its place is not known. */
+export function amendedDivisions(part: string, article: string, actText: string): { changes: ArticleChange[]; unknown: boolean } {
+  const line = amendmentTextLine(part);
+  const intro = /wprowadza się następujące zmiany:\s*/iu.exec(line);
+  const points = (intro ? topLevelPoints(line.slice(intro.index + intro[0].length)) : null) ?? [line];
+  const found = points.flatMap((point) => divisionChanges(point).map((change) => ({ point, change })));
+  if (!found.length) return { changes: [], unknown: false };
+  const places = articlePlaces(actText, article);
+  const changes: ArticleChange[] = [];
+  let unknown = false;
+  for (const { point, change } of found) {
+    const holds = divisionHolds(change, places);
+    if (holds === null) unknown = true;
+    if (holds !== true) continue;
+    const instruction = point.replace(/[;.]\s*$/u, "").slice(0, 4_000);
+    if (change.kind === "REPEALED") {
+      // The same act repeals the division and gives the article anew in another point: changed, not gone.
+      const anew = points.some((other) => other !== point && new RegExp(`(?:^|[\\s„])Art\\.\\s*${articleRe(article)}\\s*\\.\\s`, "u").test(other));
+      changes.push({ kind: anew ? "CHANGED" : "REPEALED", instruction });
+      continue;
+    }
+    const wording = new RegExp(`(?:^|[\\s„])(Art\\.\\s*${articleRe(article)}\\.\\s[^]*?)(?=\\sArt\\.\\s*\\d+[^\\s]*\\.\\s|”|$)`, "u").exec(point)?.[1]?.trim();
+    changes.push(wording ? { kind: "REPLACED", instruction, wording } : { kind: "CHANGED", instruction });
+  }
+  return { changes, unknown };
 }
 
 /**

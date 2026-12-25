@@ -152,3 +152,42 @@ describe("Cellar: protocol, manifestation and end of validity (jamarpl21/prawo-p
     expect(query).toContain("MAX(STR(?e))");
   });
 });
+
+// Measured 2026-12-25: Cellar keeps 32008L0048 in force (in-force = 1, end 9999-12-31) although 32023L2225
+// repeals it from 2026-11-20; 31987R2658 carries a "repeal" of 1994 and consolidated versions of 2026.
+describe("akt uchylony, który EUR-Lex oznacza jako obowiązujący", () => {
+  const verify = (repeal: { celex: string; from?: string } | "ERROR", version: string, today = "2026-12-25") => verifyEuArticle({
+    act: { celex: "32016R0679", name: "akt" }, toolCallId: "t", today, now: `${today}T10:00:00.000Z`, claim: "art. 6 ust. 2 RODO",
+    fetcher: async (input: string, init?: RequestInit): Promise<Response> => {
+      if (!input.includes("sparql")) return new Response(NEW, { headers: { "content-type": "application/xhtml+xml" } });
+      const query = new URLSearchParams(String(init?.body)).get("query") ?? "";
+      if (query.includes("resource_legal_repeals_resource_legal") && repeal === "ERROR") return new Response("", { status: 503 });
+      const bindings = query.includes("resource_legal_repeals_resource_legal") && repeal !== "ERROR"
+        ? [{ cx: { value: repeal.celex }, ...(repeal.from ? { from: { value: repeal.from } } : {}) }]
+        : query.includes("resource_legal_amends_resource_legal") ? []
+          : query.includes("STRSTARTS") ? [{ c: { value: version } }]
+            : [{ inforce: { value: "1" }, end: { value: "9999-12-31" }, title: { value: "Akt" } }];
+      return new Response(JSON.stringify({ results: { bindings } }), { headers: { "content-type": "application/json" } });
+    }
+  });
+
+  it("a repeal in effect: not verified, with the repealing act and the text", async () => {
+    const { record } = await verify({ celex: "32023L2225", from: "2026-11-20" }, "02016R0679-20160504");
+    expect(record.status).toBe("UNVERIFIED");
+    expect(record.evidence).toMatch(/uchylony przez 32023L2225 od 2026-11-20/u);
+    expect(record.evidence).toMatch(/przepisy przejściowe/u);
+    expect(record.evidence).toMatch(/Artykuł 6/u);
+  });
+
+  it("a repeal ahead is named; a later consolidated version shows the act alive; no answer is said", async () => {
+    const ahead = await verify({ celex: "32026L2649", from: "2028-12-24" }, "02016R0679-20160504");
+    expect(ahead.record.status).toBe("VERIFIED");
+    expect(ahead.record.evidence).toContain("[Akt zostanie uchylony: 32026L2649 od 2028-12-24.]");
+    const alive = await verify({ celex: "31992R2913", from: "1994-01-01" }, "02016R0679-20160504");
+    expect(alive.record.status).toBe("VERIFIED");
+    expect(alive.record.evidence).not.toContain("31992R2913");
+    const silent = await verify("ERROR", "02016R0679-20160504");
+    expect(silent.record.status).toBe("VERIFIED");
+    expect(silent.record.evidence).toContain("Nie sprawdzono, czy akt uchylono");
+  });
+});
