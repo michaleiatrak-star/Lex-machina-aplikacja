@@ -160,6 +160,16 @@ export type AutoAdvanceDecision =
   | { advance: false; reason: "NO_WORKFLOW" | "COMPLETE" | "BLOCKED" | "NO_PROGRESS" | "WAITING_FOR_USER" | "LIMIT" };
 
 /**
+ * The final review ran in this turn and its step stayed open (PEER-STOP): what is missing only the user has
+ * (a sum, a status), so running it again changes nothing. Live pleading 2026-12-25: a second review sent by
+ * the chat itself took 580 s and 4.5 M tokens.
+ */
+export function reviewWaitsForUser(result: SessionExecutionResponse): boolean {
+  const pw = result.processWorkflow;
+  return pw?.draftWritten?.checkpoint === "CP-PEER" && pw.stage === "W3" && !pw.pendingCheckpoint && pw.checkpoints["CP-PEER"] === "OPEN";
+}
+
+/**
  * Whether the chat sends the next step by itself. `closedBefore` is the number of
  * closed steps before this turn (null for the first turn of a chain).
  */
@@ -187,6 +197,7 @@ export function autoAdvanceDecision(
     if (askedMeta?.endsWith(`poprawa: ${label}`)) return { advance: false, reason: "NO_PROGRESS" };
     return { advance: true, next: label, label, message: `Popraw część ${long.next} z ${long.parts}.`, meta: `automatycznie · ${progress.workflow} · poprawa: ${label}` };
   }
+  if (reviewWaitsForUser(result)) return { advance: false, reason: "WAITING_FOR_USER" };
   if (progress.confirm || progress.waiting) {
     // The server tells a real question from a report ending with the marker (waitingForUser).
     if (progress.waiting || result.waitingForUser === true) return { advance: false, reason: "WAITING_FOR_USER" };
@@ -239,6 +250,9 @@ export function autoAdvanceNote(result: SessionExecutionResponse, decision: Auto
   }
   switch (decision.reason) {
     case "WAITING_FOR_USER":
+      if (reviewWaitsForUser(result)) {
+        return `${progress.workflow}: ${t("recenzja końcowa wskazała braki, które możesz uzupełnić tylko Ty (lista powyżej). Plik roboczy powstaje teraz. Podaj brakujące dane, a recenzja zostanie powtórzona.")}`;
+      }
       if (decisionStep) {
         return `${progress.workflow}: ${t("potrzebna Twoja decyzja — {step}. Przeczytaj propozycję powyżej, potem kliknij „Zatwierdzam, przygotuj pismo” albo napisz, co zmienić.", { step: name(decisionStep.checkpoint) })}${toFile}`;
       }

@@ -57,6 +57,20 @@ describe("automatic next step of a checkpoint workflow", () => {
     expect(autoAdvanceDecision(view(null, { "CP-1a": "CLOSED", "CP-1b": "OPEN" }), 1, 1)).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
   });
 
+  it("recenzja zatrzymana przez recenzenta czeka na dane użytkownika, nie rusza drugi raz sama (2026-12-25)", () => {
+    const review = (draftWritten?: { version: number; checkpoint: string }) =>
+      ({
+        status: "DRAFT_PRESENTABLE",
+        answer: "Recenzja: PEER-STOP.",
+        processWorkflow: { caseId: "c", mode: "CHECKPOINT", revision: 9, stage: "W3", documentStatus: "DRAFT", pendingCheckpoint: null, checkpoints: { "CP-AUDYT": "CLOSED", "CP-PEER": "OPEN" }, ...(draftWritten ? { draftWritten } : {}) }
+      }) as unknown as SessionExecutionResponse;
+    const stopped = review({ version: 5, checkpoint: "CP-PEER" });
+    const decision = autoAdvanceDecision(stopped, 0, 1);
+    expect(decision).toEqual({ advance: false, reason: "WAITING_FOR_USER" });
+    expect(autoAdvanceNote(stopped, decision)).toContain("Podaj brakujące dane");
+    expect(autoAdvanceDecision(review({ version: 4, checkpoint: "CP-AUDYT" }), 0, 1)).toMatchObject({ advance: true, next: "CP-PEER" });
+  });
+
   it("plan partii dowodów: poniżej 30 plików idzie dalej sam, od 30 czeka na zgodę", () => {
     const plan = (awaitsDecision: boolean) =>
       ({ status: "DRAFT_PRESENTABLE", answer: "Plan partii.", processWorkflow: { caseId: "c", mode: "CHECKPOINT", revision: 4, stage: "W1", documentStatus: "DRAFT", pendingCheckpoint: "CP-PD", awaitsDecision, checkpoints: { "CP-1a": "CLOSED", "CP-PD": "PENDING_CONFIRMATION", "CP-W1": "OPEN" } } }) as unknown as SessionExecutionResponse;

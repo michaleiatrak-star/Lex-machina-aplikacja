@@ -54,7 +54,7 @@ export function nationalRecord(ledger: Pick<VerificationLedger, "all">, referenc
   const rest = (at >= 0 ? reference.lineText.slice(at + article[0].length) : "").split(/\bart(?:\.|ykuł|icle)/iu)[0]!.replace(/✅\s*\[VER:[^\]]*\]/gu, "");
   const line = reference.lineText.replace(/✅\s*\[VER:[^\]]*\]/gu, "");
   const known = new Set(ledger.all().flatMap((record) => record.nationalActs ?? []));
-  const abbreviation = /^(?:\s*(?:ust\.?|§|pkt|lit\.?|\([^)]*\))\s*[\da-z°]*)*\s+(\p{Lu}[\p{L}\d]*(?:-[\p{L}\d]+)?)(?![\p{L}])/u.exec(rest)?.[1];
+  const abbreviation = /^(?:\s*(?:ust\.?|§|pkt|lit\.?|\([^)]*\))\s*(?:[\da-z°]+(?![\da-z°]))?(?=[\s(§]))*\s+(\p{Lu}[\p{L}\d]*(?:-[\p{L}\d]+)?)(?![\p{L}])/u.exec(rest)?.[1];
   const short = abbreviation && (known.has(abbreviation) || /^\p{Lu}{2,}/u.test(abbreviation)) ? abbreviation : undefined;
   // "Law No. 66/2018, Article 24; Law No. 68/2018, Article 166": in English the act stands after only with "of".
   const before = /^article/iu.test(article[0]) && !/^[^.;]{0,60}?(?<!\p{L})(?:of|in|under)\s+(?:the\s+)?(?:\p{L}+\s+){0,4}?(?:law|order|decree|instructions?|regulations?)(?!\p{L})/iu.test(rest)

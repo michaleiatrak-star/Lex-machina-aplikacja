@@ -207,14 +207,32 @@ function actHoldingArticle(claim: string, borrowed: string, text: string, cache:
  * a date, a status mark or an enumeration ("art. 23 i art. 24 § 1 ustawy z dnia … – Kodeks cywilny"). The
  * article is that code's (live replica 2026-12-22: read as act-less, it was marked ⚠️ and blocked the file).
  */
-const CODE_TITLE_AFTER =
-  /^(?:\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|i|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|[a-z]\)?(?=[\s,])))*\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/u;
+const LIST_ITEM =
+  /\s*(?:(?:✅|⚠️|🟨)\s*\[[^\]\n]*\]|§|ust\.|pkt|lit\.|zd\.|art\.|,|oraz|lub|albo|w\s+zw\.\s+z|\d+[a-z]*(?:\^\d+)?|i|[a-z]\)?(?=[\s,]))/uy;
+const CODE_TITLE =
+  /\s*ustawy\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*(?:r\.|roku)?\s*)?[–—-]?\s*(KC|KPC|KK|KPK|KPA|KP|KRO|KSH|KW|KPW)(?![\p{L}])/uy;
+
+/**
+ * The code's title right after an enumeration of units. The list is read item by item, never again: as one
+ * pattern ("(item)*title") a line of 15 articles without a title took hours and froze the application
+ * (live pleading 2026-12-25: "Lista do weryfikacji: KC: art. 58 § 1, art. 65 § 2, art. 115, …").
+ */
+function codeTitleIn(rest: string): string | null {
+  let at = 0;
+  for (;;) {
+    LIST_ITEM.lastIndex = at;
+    if (!LIST_ITEM.test(rest)) break;
+    at = LIST_ITEM.lastIndex;
+  }
+  CODE_TITLE.lastIndex = at;
+  return CODE_TITLE.exec(rest)?.[1] ?? null;
+}
 
 function codeTitleAfter(reference: DetectedLegalReference): string | null {
   const written = reference.span ?? reference.claim;
   const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
   if (!found) return null;
-  return CODE_TITLE_AFTER.exec(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)))?.[1] ?? null;
+  return codeTitleIn(compactActAbbreviations(reference.lineText.slice(found.index + found[0].length, found.index + found[0].length + 400)));
 }
 
 /**

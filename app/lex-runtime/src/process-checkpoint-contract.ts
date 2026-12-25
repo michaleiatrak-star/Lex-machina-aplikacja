@@ -544,7 +544,11 @@ export function aheadSectionVerdict(checkpoint: ProcessPleadingCheckpoint, text:
   const mention = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "iu");
   const lines = text.split("\n").filter((line) => mention.test(line) || /CHECKPOINT|STATUS/iu.test(line));
   const closing = lines.some((line) => /(?:ZAMKNIĘT|WYKONAN|CLOSED|✅)/u.test(line) || (report.notApplicable !== null && /N\/A|NIE\s+DOTYCZY/iu.test(line)));
-  const open = lines.some((line) => mention.test(line) && /(?:OTWART|OCZEKUJE|○|⛔|GATE-STOP|BLOKUJ|NIEZAMKNIĘT|NIE\s+ZAMKNIĘT|DO\s+WYKONANIA)/iu.test(line));
+  // A register on one line names closed and open steps ("zamknięte CP-1a i CP-1b; otwarty CP-1c-skan"): only the part
+  // naming this step counts (live case 2026-12-25: the strategy and the frame, both done, ran again, 3 minutes each).
+  const open = lines
+    .flatMap((line) => line.split(/[;.](?=\s|$)|,?\s+(?=(?:a\s+)?otwart\p{L}*\s*:?\s+\[?CP-)/iu))
+    .some((part) => mention.test(part) && /(?:OTWART|OCZEKUJE|○|⛔|GATE-STOP|BLOKUJ|NIEZAMKNIĘT|NIE\s+ZAMKNIĘT|DO\s+WYKONANIA)/iu.test(part));
   if (!closing) missing.push(`STATUS_ZAMKNIECIA_${checkpoint}`);
   if (open) missing.push(`STATUS_OTWARTY_${checkpoint}`);
   return { closed: missing.length === 0, missing };

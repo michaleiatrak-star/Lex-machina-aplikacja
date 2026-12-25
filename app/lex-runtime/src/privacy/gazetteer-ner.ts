@@ -156,6 +156,16 @@ const RECOGNIZER_LABEL: Record<string, string> = {
   LocalStanzaNamedEntityRecognizer: "Stanza (rozpoznawanie nazw w zdaniu)"
 };
 const recognizerDown = new Map<string, string>();
+let failures = 0;
+
+/** Failed recognizer calls so far: equal before and after a call means that nothing in it was read only in part. */
+export function recognizerFailures(): number {
+  return failures;
+}
+
+export function noteRecognizerFailure(): void {
+  failures += 1;
+}
 
 /** Local recognizers whose last call failed, with the reason (empty when all work). */
 export function degradedRecognizers(): Array<{ name: string; reason: string }> {
@@ -206,6 +216,7 @@ export class CompositeRecognizer implements NamedEntityRecognizer {
           },
           (error: unknown) => {
             const reason = error instanceof Error ? error.message : String(error);
+            failures += 1;
             recognizerDown.set(name, reason.replace(/\s+/g, " ").slice(0, 200));
             process.stderr.write(`PRIVACY_RECOGNIZER_DEGRADED:${reason}\n`);
             // Part of the text recognized: those names stay protected, only the gap is reported.

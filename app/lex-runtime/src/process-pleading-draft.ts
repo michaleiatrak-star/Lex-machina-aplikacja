@@ -49,9 +49,14 @@ export const PLEADING_CONTINUES = "=== CIĄG DALSZY ===";
 // A long draft revised by a later step: only the changed sections, applied to the stored text.
 export const SECTION_CHANGE = "=== ZMIANA SEKCJI:";
 export const SECTION_CHANGE_END = "=== KONIEC ZMIANY ===";
+export const TEXT_EDIT = "=== POPRAWKA ===";
+export const TEXT_EDIT_END = "=== KONIEC POPRAWKI ===";
 export const NO_TEXT_CHANGE = "=== BEZ ZMIAN W TEKŚCIE ===";
-// Above this a revising step returns its changes, not the whole text (about 10 pages).
+// Above this the whole text does not fit an answer (about 10 pages): only its changes are possible.
 export const LONG_DRAFT_CHARS = 18_000;
+// From this size a step revising a stored draft returns its changes: the time of a step is the text the model
+// writes (about 8 s per 1 000 tokens), and four control steps each wrote the same letter anew (live claim 2026-12-25).
+export const REVISED_DRAFT_CHARS = 3_000;
 export const PLEADING_CONTINUATIONS_MAX = 6;
 
 const CASE_ID = /^case_[a-f0-9]{32}$/;
@@ -161,7 +166,7 @@ export function extractPleadingText(answer: string): string | null {
 }
 
 export type PleadingStepText =
-  | { kind: "FULL"; text: string }
+  | { kind: "FULL"; text: string; missed?: string[] }
   | { kind: "PARTIAL"; text: string }
   | { kind: "UNCHANGED" }
   | { kind: "NONE" }
@@ -192,6 +197,8 @@ function headingClass(line: string): string | null {
   return `${match[1] ?? ""}|${/^[IVXL]+\./u.test(label) ? "roman" : /^§/u.test(label) ? "par" : "arabic"}`;
 }
 
+const ATTACHMENTS = /^\s*(?:#{1,6}\s+)?(?:\*\*)?\s*za[łl]ącznik(?:i|ów)\s*:?\s*(?:\*\*)?\s*:?\s*$/iu;
+
 /** The text with each changed section (by its heading) replaced; problems for an unknown heading. */
 export function applySectionChanges(text: string, changes: ReadonlyArray<{ heading: string; body: string }>): { text: string; problems: string[] } {
   let lines = text.split("\n");
@@ -212,8 +219,11 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
     const ends = numbered
       ? (line: string) => headingClass(line) === kind
       : (line: string) => /\|(?:roman|par)$/u.test(headingClass(line) ?? "") || /^(?=.*\p{Lu}{3})[\p{Lu}\s.,–-]{5,}$/u.test(plainHeading(line));
-    while (end < lines.length && !ends(lines[end]!)) end += 1;
     const body = change.body.replace(/\r\n?/gu, "\n").trim();
+    // The list of attachments under the letter is no part of its last section: a new "VIII. Wnioski dowodowe" without
+    // it deleted the list (live pleading 2026-12-25). A change that brings its own list replaces the old one.
+    const ownList = body.split("\n").some((line) => ATTACHMENTS.test(line));
+    while (end < lines.length && !ends(lines[end]!) && (ownList || !ATTACHMENTS.test(lines[end]!))) end += 1;
     // The new body repeats its heading or not: the stored heading stays either way.
     // A first line that is a heading of the same kind renames the section ("V. Z ostrożności" -> "VI. Z ostrożności").
     const [first = "", ...rest] = body.split("\n");
@@ -228,6 +238,53 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
     lines = [...lines.slice(0, start), ...(body ? replacement : []), ...(body && end < lines.length ? [""] : []), ...lines.slice(end)];
   }
   return { text: lines.join("\n").replace(/\n{3,}/gu, "\n\n").trim(), problems };
+}
+
+/** The text as a fragment is looked for in it (no marks of the application, bold, quote shapes or spacing), with the place of each character. */
+function comparable(text: string): { text: string; at: number[] } {
+  const plain = text.replace(HEADING_MARKS, (mark) => "\u0000".repeat(mark.length));
+  let out = "";
+  const at: number[] = [];
+  for (let index = 0; index < plain.length; index += 1) {
+    let char = plain[index]!;
+    if (char === "\u0000" || char === "*") continue;
+    if (/\s/u.test(char)) {
+      if (!out || out.endsWith(" ")) continue;
+      char = " ";
+    } else if (/[„”“"]/u.test(char)) char = '"';
+    else if (/[–—]/u.test(char)) char = "-";
+    out += char;
+    at.push(index);
+  }
+  return { text: out, at };
+}
+
+/** Sentence corrections to a stored draft: each quoted fragment, which must stand in it once, gets its new wording. */
+export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string; to: string }>): { text: string; missed: string[] } {
+  let result = text;
+  const missed: string[] = [];
+  for (const edit of edits) {
+    const whole = comparable(result);
+    const from = comparable(edit.from).text.trim();
+    const found = from.length >= 8 ? whole.text.indexOf(from) : -1;
+    if (found < 0 || whole.text.indexOf(from, found + 1) >= 0) {
+      missed.push(`poprawki nie naniesiono (${found < 0 ? "nie ma takiego fragmentu w projekcie" : "fragment występuje w projekcie więcej niż raz"}): „${edit.from.replace(/\s+/gu, " ").trim().slice(0, 120)}”`);
+      continue;
+    }
+    let start = whole.at[found]!;
+    let end = whole.at[found + from.length - 1]! + 1;
+    const old = result.slice(start, end);
+    // Bold opened or closed inside the fragment stays paired: the marks at its edges belong to it only in pairs.
+    if ((old.match(/\*\*/gu)?.length ?? 0) % 2) {
+      if (result.slice(start - 2, start) === "**") start -= 2;
+      else if (result.slice(end, end + 2) === "**") end += 2;
+    }
+    const bold = /^\*\*/u.test(result.slice(start, end)) && !edit.to.includes("**");
+    const lead = bold ? /^\*\*(.+?)\*\*/u.exec(result.slice(start, end))?.[1] : undefined;
+    const to = edit.to.trim();
+    result = result.slice(0, start) + (lead && to.startsWith(lead) ? `**${lead}**${to.slice(lead.length)}` : to) + result.slice(end);
+  }
+  return { text: result.replace(/[ \t]+\n/gu, "\n").replace(/\n{3,}/gu, "\n\n").trim(), missed };
 }
 
 /**
@@ -255,13 +312,19 @@ export function pleadingStepText(answer: string, previous: string | null): Plead
   if ((answer.match(/^\W*ZMIANA SEKCJI:/gmu)?.length ?? 0) > changes.length) {
     return { kind: "PROBLEM", problem: "nieczytelna linia zmiany sekcji: nowa wersja nie została zapisana" };
   }
-  if (changes.length) {
+  const edits = [...answer.matchAll(/^=== POPRAWKA ===[^\n]*\n\s*BYŁO:[ \t]*([\s\S]*?)\n\s*MA BYĆ:[ \t]*([\s\S]*?)\n?^=== KONIEC POPRAWKI ===/gmu)].map((match) => ({ from: match[1]!, to: match[2]! }));
+  if ((answer.match(/^\W*POPRAWKA ===/gmu)?.length ?? 0) > edits.length) {
+    return { kind: "PROBLEM", problem: "nieczytelny albo ucięty blok poprawki: nowa wersja nie została zapisana" };
+  }
+  if (changes.length || edits.length) {
     if (!previous) return { kind: "PROBLEM", problem: "zmiany sekcji bez zapisanego projektu" };
     const cut = changes.some((match) => !match[0].includes(SECTION_CHANGE_END));
     if (cut) return { kind: "PROBLEM", problem: "zmiana sekcji ucięta (brak linii końca zmiany): nowa wersja nie została zapisana" };
     const applied = applySectionChanges(previous, changes.map((match) => ({ heading: match[1]!, body: match[2]! })));
     if (applied.problems.length) return { kind: "PROBLEM", problem: `${applied.problems.join("; ")}: nowa wersja nie została zapisana` };
-    return { kind: "FULL", text: applied.text };
+    const { text, missed } = edits.length ? applyTextEdits(applied.text, edits) : { text: applied.text, missed: [] };
+    if (missed.length && missed.length === edits.length && !changes.length) return { kind: "PROBLEM", problem: `${missed.join("; ")}: nowa wersja nie została zapisana` };
+    return { kind: "FULL", text, ...(missed.length ? { missed } : {}) };
   }
   if (answer.includes(NO_TEXT_CHANGE)) return { kind: "UNCHANGED" };
   return { kind: "NONE" };
@@ -303,13 +366,18 @@ export function draftPrompt(args: {
 }): string {
   const parts: string[] = [];
   if (writesPleading(args.checkpoint)) {
-    const long = (args.draft?.text.length ?? 0) > LONG_DRAFT_CHARS;
+    const stored = args.draft?.text.length ?? 0;
+    const long = stored > LONG_DRAFT_CHARS;
+    const revised = stored > REVISED_DRAFT_CHARS;
     parts.push(
       "# TEKST PISMA — FORMAT (aplikacja)",
-      long
+      revised
         ? [
-            `Projekt jest długi (${Math.round(args.draft!.text.length / 2_000)} stron): NIE przepisuj całego pisma — limit długości odpowiedzi by je uciął.`,
-            `Każdą zmienioną sekcję podaj w całości między linią \`${SECTION_CHANGE} <nagłówek sekcji dokładnie jak w projekcie> ===\` a linią \`${SECTION_CHANGE_END}\`; sekcja bez treści między tymi liniami zostaje usunięta. Aplikacja wstawia zmiany do zapisanego projektu i zapisuje go jako kolejną wersję; z niego powstaje plik .docx.`,
+            long
+              ? `Projekt jest długi (${Math.round(stored / 2_000)} stron): NIE przepisuj całego pisma — limit długości odpowiedzi by je uciął.`
+              : `Projekt jest zapisany w sprawie: NIE przepisuj całego pisma, podaj tylko zmienione miejsca. Wyjątek: gdy zmieniasz większość sekcji, podaj cały tekst między liniami \`${PLEADING_START}\` i \`${PLEADING_END}\`.`,
+            `Zmianę zdania, kwoty, daty albo powołania podaj jako poprawkę (tak zmieniasz większość miejsc; jeden blok na miejsce):\n${TEXT_EDIT}\nBYŁO: <fragment skopiowany dosłownie z projektu, krótki, ale występujący w nim raz>\nMA BYĆ: <nowe brzmienie tego fragmentu; puste = usunięcie>\n${TEXT_EDIT_END}`,
+            `Sekcję przebudowaną albo nową w większej części podaj w całości między linią \`${SECTION_CHANGE} <nagłówek sekcji dokładnie jak w projekcie> ===\` a linią \`${SECTION_CHANGE_END}\`; sekcja bez treści między tymi liniami zostaje usunięta. Aplikacja wstawia zmiany do zapisanego projektu i zapisuje go jako kolejną wersję; z niego powstaje plik .docx.`,
             `Krok bez zmian w tekście pisma: linia \`${NO_TEXT_CHANGE}\`. Raporty, rejestry i uwagi dla prawnika — poza blokami zmian.`
           ].join("\n")
         : [

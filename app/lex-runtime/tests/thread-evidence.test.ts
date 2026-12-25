@@ -14,6 +14,7 @@ import type { VerificationRecord } from "../src/verification-ledger.js";
 import {
   mergeThreadEvidence,
   revalidateThreadEvidence,
+  claimAct,
   threadEvidencePrompt,
   type ThreadEvidence
 } from "../src/thread-evidence.js";
@@ -112,6 +113,21 @@ describe("thread evidence memory", () => {
     expect(down.recheck[0]!.reason).toBe("ELI_UNAVAILABLE");
     expect(threadEvidencePrompt(memory, same)).toContain("Nie weryfikuj ich ponownie");
     expect(threadEvidencePrompt(memory, down)).toContain("art. 233 § 1 KK: ELI_UNAVAILABLE");
+  });
+
+  it("gives the wording the application read again, and asks for no tool call for it", async () => {
+    const memory = evidence([verified("art. 233 § 1 KK"), verified("art. 234 KK")]);
+    const amended = await revalidateThreadEvidence(memory, async () => freshness({ status: "STALE_CONSOLIDATED_TEXT" }));
+    amended.recheck = amended.recheck.filter((item) => item.claim !== "art. 233 § 1 KK");
+    const prompt = threadEvidencePrompt(memory, amended, new Map([["art. 233 § 1 KK", "Kto, składając zeznanie\nmające służyć za dowód"]]));
+    expect(prompt).toContain("- art. 233 § 1 KK: VERIFIED: Kto, składając zeznanie mające służyć za dowód");
+    expect(prompt).toContain("Nie wywołuj dla nich narzędzi");
+    expect(prompt).toContain("art. 234 KK: STALE_CONSOLIDATED_TEXT");
+    expect(prompt).not.toContain("art. 233 § 1 KK: STALE_CONSOLIDATED_TEXT");
+    expect(claimAct("art. 498 § 1 KC")).toBe("KC");
+    expect(claimAct("art. 123 § 1 pkt 2 KC")).toBe("KC");
+    expect(claimAct("art. 353[1] KC")).toBe("KC");
+    expect(claimAct("art. 10 ust. 1 pkt 3 ustawy o przeciwdziałaniu nadmiernym opóźnieniom")).toBe("ustawy o przeciwdziałaniu nadmiernym opóźnieniom");
   });
 
   it("is stored encrypted in the case workspace and rejects forged records", async () => {

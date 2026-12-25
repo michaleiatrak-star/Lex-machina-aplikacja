@@ -1,3 +1,4 @@
+import { noteRecognizerFailure } from "./gazetteer-ner.js";
 import type {
   LocalModelRuntime
 } from "../local-model-runtime.js";
@@ -434,6 +435,16 @@ export function privacyRecognizerFor(
 
 export class LocalLlmPrivacyNamedEntityRecognizer
 implements NamedEntityRecognizer {
+  /** Whether a reading made now is also read by the local model (it finds more than the dictionaries alone). */
+  modelReady(): boolean {
+    try {
+      const status = this.localModels.status();
+      return Boolean(this.localModels.configuredModelId()) && Boolean(status.configured) && status.state === "READY";
+    } catch {
+      return false;
+    }
+  }
+
   withoutLocalModel(): NamedEntityRecognizer {
     const fallback =
       this.fallback;
@@ -556,6 +567,7 @@ implements NamedEntityRecognizer {
           )
         );
       } catch (error) {
+        noteRecognizerFailure();
         process.stderr.write(
           `LOCAL_PRIVACY_MODEL_DEGRADED:${diagnostic(error)}\n`
         );

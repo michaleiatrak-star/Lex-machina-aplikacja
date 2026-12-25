@@ -5765,13 +5765,13 @@
   },
   {
    "component": "LetterSenderSection",
-   "translatable": 37,
+   "translatable": 40,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 14,
     "da": 14,
     "de": 14,
-    "en": 37,
+    "en": 40,
     "es": 14,
     "et": 14,
     "fi": 14,

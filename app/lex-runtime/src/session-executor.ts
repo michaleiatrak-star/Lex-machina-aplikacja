@@ -130,6 +130,8 @@ import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-
 import { astTextLines } from "./ast-text-lines.js";
 import {
   revalidateThreadEvidence,
+  claimAct,
+  THREAD_WORDING_CHARS,
   threadEvidencePrompt,
   type ThreadEvidence
 } from "./thread-evidence.js";
@@ -337,8 +339,11 @@ import {
   type ModelAutoRoutingResult
 } from "./model-auto-routing.js";
 import {
+  LocalLlmPrivacyNamedEntityRecognizer,
   privacyRecognizerFor
 } from "./privacy/local-llm-ner.js";
+import { recognizerFailures } from "./privacy/gazetteer-ner.js";
+import { parseRecognitionMemory, recognitionMemoryContent, type KeptRecognition, type RecognitionStore } from "./privacy/recognition-memory.js";
 import {
   earlierUserTurns,
   parseSkillSelectionEnvelope,
@@ -464,6 +469,8 @@ export type SessionExecutionRequest = {
     list(): Promise<Array<{ documentId: string; label: string; text: string }>>;
     write(document: { documentId: string; label: string; text: string }): Promise<void>;
   };
+  // What the anonymization recognized in the case's conversation, kept with the case between runs of the application.
+  recognitionStore?: RecognitionStore;
   // Pages an analysis of the case under way has not read yet (the work register): sent first in its next step.
   unreadPages?: Record<string, PageRange[]>;
   // The user's choice in the case card (Claude through the account): default medium.
@@ -2346,17 +2353,22 @@ export class SafeSessionExecutor implements SessionExecutor {
   // up to three times (the routing pre-pass of a local model, the assistant's example data, the
   // anonymization itself), each a run of Stanza, the dictionaries and Morfeusz over the whole
   // conversation. Keyed by the text's hash; failures are not kept.
-  private readonly recognitionCache = new Map<string, { at: number; spans: Promise<PiiSpan[]> }>();
+  private readonly recognitionCache = new Map<string, { at: number; spans: Promise<PiiSpan[]>; whole: Promise<boolean> }>();
 
+  // "kept": the case's stored findings, used before the recognizers; parts read in full are added to it.
   private chatRecognizerFor(
-    model: string
+    model: string,
+    kept?: { parts: KeptRecognition; added: boolean }
   ): NamedEntityRecognizer | undefined {
     if (!this.chatNamedEntityRecognizer) return undefined;
     const useLocalModel = !model.startsWith("local/");
     const recognizer = privacyRecognizerFor(this.chatNamedEntityRecognizer, useLocalModel);
     const cache = this.recognitionCache;
+    const source = this.chatNamedEntityRecognizer;
     return {
       recognize: (text: string) => {
+        // A reading by the dictionaries alone does not stand for one the local model takes part in.
+        const reading = !useLocalModel ? 0 : source instanceof LocalLlmPrivacyNamedEntityRecognizer && source.modelReady() ? 2 : 1;
         // The skill selection line the application writes (and rewrites after routing) holds
         // no personal data: the text under it is recognized, the same before and after routing.
         const header = text.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX) && text.includes("\n") ? text.slice(0, text.indexOf("\n") + 1) : "";
@@ -2365,13 +2377,30 @@ export class SafeSessionExecutor implements SessionExecutor {
         const now = Date.now();
         for (const [key, entry] of cache) if (now - entry.at > RECOGNITION_CACHE_MS) cache.delete(key);
         const recognizePart = (part: string): Promise<PiiSpan[]> => {
-          const key = `${useLocalModel ? 1 : 0}:${createHash("sha256").update(part).digest("hex")}`;
-          const hit = cache.get(key);
-          if (hit) return hit.spans;
-          const spans = recognizer.recognize(part);
-          cache.set(key, { at: now, spans });
-          while (cache.size > RECOGNITION_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
-          spans.catch(() => cache.delete(key));
+          const key = `${reading}:${createHash("sha256").update(part).digest("hex")}`;
+          const stored = kept?.parts.get(key);
+          if (kept && stored) {
+            // The parts in use stay the newest.
+            kept.parts.delete(key);
+            kept.parts.set(key, stored);
+          }
+          let entry = cache.get(key);
+          if (!entry) {
+            const failed = recognizerFailures();
+            const spans = stored ? Promise.resolve(stored) : recognizer.recognize(part);
+            entry = { at: now, spans, whole: spans.then(() => recognizerFailures() === failed, () => false) };
+            cache.set(key, entry);
+            while (cache.size > RECOGNITION_CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
+            spans.catch(() => cache.delete(key));
+          }
+          const { spans, whole } = entry;
+          if (kept && !stored) {
+            void whole.then(async (complete) => {
+              if (!complete) return;
+              kept.parts.set(key, await spans);
+              kept.added = true;
+            });
+          }
           return spans;
         };
         return Promise.all(
@@ -2538,11 +2567,15 @@ export class SafeSessionExecutor implements SessionExecutor {
 
     const chatPrivacyVault =
       new PseudonymizationVault(request.privacySeed);
+    const keptRecognition = request.recognitionStore
+      ? { parts: parseRecognitionMemory(await request.recognitionStore.read().catch(() => null)), added: false }
+      : undefined;
     const chatPseudonymizer =
       new LocalPolishPseudonymizer(
         chatPrivacyVault,
         this.chatRecognizerFor(
-          request.model
+          request.model,
+          keptRecognition
         ),
         this.personMorphology,
         this.registryForms(request.model)
@@ -2599,7 +2632,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 (
                   await new LocalPolishPseudonymizer(
                     new PseudonymizationVault(request.privacySeed),
-                    this.chatRecognizerFor(request.model),
+                    this.chatRecognizerFor(request.model, keptRecognition),
                     this.personMorphology
                   ).pseudonymize(request.query)
                 ).findings,
@@ -2707,6 +2740,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           protectedOrderedContext = { ...protectedOrderedContext, carried: await Promise.all(protectedOrderedContext.carried.map(async (item) => ({ ...item, text: await protectText(item.text) }))) };
         }
         if (protectedCourtContext?.findings) protectedCourtContext = { ...protectedCourtContext, findings: await protectFindings(protectedCourtContext.findings) };
+        if (keptRecognition?.added) {
+          await request.recognitionStore!.write(recognitionMemoryContent(keptRecognition.parts)).catch(() => undefined);
+        }
         if (process.env.LEX_MODEL_CALL_LOG === "1") {
           process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
         }
@@ -2774,6 +2810,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       audit.record("gate", "LOCAL_OFFLINE_MODE", "OK", { model: request.model });
     }
     const memory = request.threadEvidence;
+    const legalTurnWithModel = !offline && !request.model.startsWith("local/");
     // Signatures of the case's materials named in earlier turns: still from the case, here too.
     for (const signature of memory?.caseReferences ?? []) ledger.addMaterialCase(signature);
     if (
@@ -2787,10 +2824,29 @@ export class SafeSessionExecutor implements SessionExecutor {
         ? await revalidateThreadEvidence(memory, this.actFreshness)
         : { reused: [], recheck: memory.provisions.map((record) => ({ claim: record.claim, reason: offline ? "OFFLINE_MODE" : "ELI_CHECK_UNAVAILABLE" })) };
       for (const record of reuse.reused) ledger.add(record);
-      evidencePrompt = threadEvidencePrompt(memory, reuse);
-      step("VERIFY", `pamięć sprawy: ${reuse.reused.length} przepisów aktualnych w ELI, ${reuse.recheck.length} do ponownej weryfikacji`);
+      // The provisions the thread rests on, read by the application side by side, before the model is asked. A code
+      // amended after its consolidated text left every article "to verify again", and the model did it one by one:
+      // 21 calls repeated a minute later, 198 s for three short answers (live case 2026-12-25).
+      const wordings = new Map<string, string>();
+      if (legalTurnWithModel && this.verificationToolFactory) {
+        const claims = [...new Set(memory.provisions.map((record) => record.claim))].slice(-40).reverse();
+        const read = await provisionWordings(
+          claims.map((claim) => ({ claim, act: claimAct(claim) })),
+          (calls) => this.verificationToolFactory!(ledger, { localModel: false }).runTools(calls)
+        ).catch(() => []);
+        let chars = 0;
+        for (const item of read) {
+          if (item.status !== "VERIFIED") continue;
+          reuse.recheck = reuse.recheck.filter((open) => open.claim !== item.claim);
+          chars += item.text.length;
+          wordings.set(item.claim, chars <= THREAD_WORDING_CHARS ? item.text : "");
+        }
+      }
+      evidencePrompt = threadEvidencePrompt(memory, reuse, wordings);
+      step("VERIFY", `pamięć sprawy: ${reuse.reused.length} przepisów aktualnych w ELI, ${wordings.size} odczytanych ponownie przez aplikację, ${reuse.recheck.length} do ponownej weryfikacji`);
       audit.record("gate", "THREAD_EVIDENCE_REUSE", "OK", {
         reused: reuse.reused.map((record) => record.claim),
+        reread: [...wordings.keys()],
         recheck: reuse.recheck
       });
     }
@@ -3533,7 +3589,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     const prefetchQuestion = latestUserTurn(protectedQuery);
     const pastLegalState =
       /(?:stan\p{L}*\s+prawn\p{L}*|w\s+brzmieniu|obowiązując\p{L}*\s+(?:w|na|do|od)|na\s+dzień|według\s+stanu|uchylon\p{L}*|\d{1,2}[.\-/]\d{1,2}[.\-/](?:19|20)\d{2}|(?:19|20)\d{2}-\d{2}-\d{2})/iu.test(prefetchQuestion) ||
-      [...prefetchQuestion.matchAll(/(?<!\d)((?:19|20)\d{2})(?!\d)/gu)].some((match) => Number(match[1]) < Number(todayWarsaw().slice(0, 4)));
+      // The year in a document's number ("umowa nr 14/2025", "FV/37/04/2025") is no past date.
+      [...prefetchQuestion.matchAll(/(?<![\d/])((?:19|20)\d{2})(?![\d/])/gu)].some((match) => Number(match[1]) < Number(todayWarsaw().slice(0, 4)));
     if (legalTurn && !offline && this.verificationToolFactory && !pastLegalState) {
       const fileText = attachments.flatMap((attachment) => attachment.chunks.map((chunk) => chunk.text)).join("\n").slice(0, 200_000);
       const cited = citedProvisions(`${prefetchQuestion}\n${fileText}`, 8);
@@ -3722,7 +3779,13 @@ export class SafeSessionExecutor implements SessionExecutor {
         };
         const groups = samePersonGroups(personTokens(tokenText).slice(0, 400), restoreToken);
         const asked = new Set(personTokens([protectedQuery]));
-        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firmTokens(tokenText).slice(0, 400), restoreToken)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
+        const firms = firmTokens(tokenText).slice(0, 400);
+        const firmNames = [...new Set(firms.map((token) => restoreToken(token) ?? "").filter(Boolean))];
+        const firmForms = firmNames.length > 1
+          ? await Promise.resolve(this.personMorphology?.analyzeFirms?.(firmNames) ?? []).catch(() => [])
+          : [];
+        const nominatives = new Map(firmNames.map((name, index) => [name, firmForms[index]?.canonical ?? name]));
+        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firms, restoreToken, nominatives)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
         // Facts of the files on the person the question names, under any of the person's symbols.
         const userSymbols = [...new Set([...asked, ...groups.filter((group) => group.some((token) => asked.has(token))).flat()])];
         strengthKeyFacts = personKeyFacts(attachments, userSymbols);
@@ -5982,7 +6045,9 @@ export class SafeSessionExecutor implements SessionExecutor {
             // (2026-12-16). The tools stay defined but answer that this round only edits. The same for a
             // step whose skills the application gives (a pleading's checkpoint): its main call has the Lex
             // tools too, and a round without them read nothing and wrote 531k tokens (2026-12-22).
-            ...(nativeCorpus || (request.provider === "anthropic" && execution.modelPrompt.tools?.length)
+            // The corpus only when the main call had it: a pleading's step has it in the prompt, and a round that said
+            // otherwise in its first lines read nothing (528k and 733k tokens written anew, live pleading 2026-12-25).
+            ...((nativeCorpus && execution.modelPrompt.withCorpus) || (request.provider === "anthropic" && execution.modelPrompt.tools?.length)
               ? {
                   corpus: {
                     accountCacheFrom: {
@@ -5990,7 +6055,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                       systemPromptCachePrefix: execution.modelPrompt.systemPromptCachePrefix,
                       messages: execution.modelPrompt.messages
                     },
-                    ...(nativeCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
+                    ...(nativeCorpus && execution.modelPrompt.withCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
                     tools: execution.modelPrompt.tools ?? [],
                     runTools: async (calls: NormalizedToolCall[]) =>
                       calls.map((call) => ({ tool_use_id: call.id, content: CORRECTING_ROUND_NO_TOOLS }))
@@ -6165,16 +6230,20 @@ export class SafeSessionExecutor implements SessionExecutor {
       const instruction = [
         "KONTROLA APLIKACJI — nazwa aktu: w odpowiedzi są powołania przepisów bez nazwy aktu, a ten sam numer artykułu zweryfikowano w tej turze w kilku aktach:",
         ...ambiguous.map((item) => `- ${item.claim} (wiersz ${item.line}): ${item.acts.join(" albo ")}`),
-        "Przy każdym z tych powołań dopisz nazwę albo skrót właściwego aktu. Nie zmieniaj niczego innego (treści, układu, znaczników ✅/⚠️, ramek etapów). Zwróć PEŁNĄ odpowiedź."
+        "Przy każdym z tych powołań dopisz nazwę albo skrót właściwego aktu. Nie zmieniaj niczego innego (treści, układu, znaczników ✅/⚠️, ramek etapów)."
       ].join("\n");
       try {
         const corrected = await this.providers.stream(request.provider, {
           model: request.model,
-          ...correctingRound(modelOutput, instruction),
+          // Point edits: the whole answer written again for a few names of acts took 70 s and 10k tokens
+          // (live pleading 2026-12-25). A model that returns the whole answer is still taken.
+          ...correctingRound(modelOutput, instruction, undefined, POINT_EDITS_FORM),
           accountContinuity: "none",
                     reasoning: "none"
         });
-        const text = corrected.fullText.trim();
+        const reply = corrected.fullText.trim();
+        const edited = applyPointEdits(modelOutput, reply);
+        const text = edited.applied ? edited.text.trim() : /^\s*\{/u.test(reply) ? "" : reply;
         const remaining = text ? ambiguousBareArticles(text, ledger) : ambiguous;
         // The same answer with the acts named: about the same length, fewer ambiguous citations.
         // Nothing of the answer may go: the round only names acts (a removed paragraph, a live case).

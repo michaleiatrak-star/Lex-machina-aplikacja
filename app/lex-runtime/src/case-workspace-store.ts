@@ -915,6 +915,55 @@ export class EncryptedCaseWorkspaceStore {
     }
   }
 
+  /**
+   * What the anonymization recognized in the parts of the case's conversation (recognition-memory.ts), beside the
+   * index: encrypted with the case key, gone with the case. Only a time saver: anything unreadable counts as none.
+   */
+  async getRecognitionMemory(args: { caseId: string; caseDataKey: Buffer; keyVersion: number }): Promise<string | null> {
+    const key = this.deriveKey(args.caseDataKey, args.caseId);
+    try {
+      const envelope = JSON.parse(await readFile(this.recognitionFile(args.caseId), "utf8")) as EncryptedWorkspaceEnvelope;
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.nonce, "base64url"), { authTagLength: 16 });
+      decipher.setAAD(Buffer.from(`LMR1:${args.caseId}:${args.keyVersion}`, "utf8"));
+      decipher.setAuthTag(Buffer.from(envelope.tag, "base64url"));
+      return Buffer.concat([decipher.update(Buffer.from(envelope.ciphertext, "base64url")), decipher.final()]).toString("utf8");
+    } catch {
+      return null;
+    } finally {
+      key.fill(0);
+    }
+  }
+
+  async saveRecognitionMemory(args: { caseId: string; caseDataKey: Buffer; keyVersion: number; content: string }): Promise<void> {
+    const target = this.recognitionFile(args.caseId);
+    const key = this.deriveKey(args.caseDataKey, args.caseId);
+    const plain = Buffer.from(args.content, "utf8");
+    try {
+      const nonce = randomBytes(12);
+      const cipher = createCipheriv("aes-256-gcm", key, nonce);
+      cipher.setAAD(Buffer.from(`LMR1:${args.caseId}:${args.keyVersion}`, "utf8"));
+      const ciphertext = Buffer.concat([cipher.update(plain), cipher.final()]);
+      const envelope: EncryptedWorkspaceEnvelope = {
+        schemaVersion: 1,
+        keyVersion: args.keyVersion,
+        nonce: nonce.toString("base64url"),
+        tag: cipher.getAuthTag().toString("base64url"),
+        ciphertext: ciphertext.toString("base64url")
+      };
+      await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+      const partial = `${target}.${randomBytes(4).toString("hex")}.partial`;
+      await writeFile(partial, JSON.stringify(envelope), { encoding: "utf8", flag: "wx", mode: 0o600 });
+      await rename(partial, target);
+    } finally {
+      plain.fill(0);
+      key.fill(0);
+    }
+  }
+
+  private recognitionFile(caseId: string): string {
+    return path.join(path.dirname(this.workspaceFile(caseId)), "recognition.lmr1");
+  }
+
   private async write(
     index: CaseWorkspaceIndex,
     caseDataKey: Buffer,

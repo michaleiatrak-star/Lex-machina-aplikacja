@@ -66,11 +66,20 @@ export function firmTokens(texts: readonly string[]): string[] {
   return [...new Set(texts.flatMap((text) => text.match(/\[(?:LMPII:D\d{2}|PII):FIRM:\d{4}\]/gu) ?? []))];
 }
 
-/** Placeholders of one firm in different documents: the same name (the vault keeps it in the nominative). */
-export function sameFirmGroups(tokens: readonly string[], restore: (token: string) => string | null): string[][] {
+/**
+ * Placeholders of one firm: the same name. A vault made before 2026-12-24 keeps the form it met first
+ * ("Stolarnię Jarzębina" beside "Stolarnia Jarzębina"): `nominatives` gives such a name its base form. Without
+ * it a statement of claim said the debtor's note named another company than the contract.
+ */
+export function sameFirmGroups(
+  tokens: readonly string[],
+  restore: (token: string) => string | null,
+  nominatives: ReadonlyMap<string, string> = new Map()
+): string[][] {
   const named = new Map<string, string[]>();
   for (const token of tokens) {
-    const name = (restore(token) ?? "").toLocaleLowerCase("pl").replace(/[„”"'«»]/gu, "").replace(/\s+/gu, " ").trim();
+    const kept = restore(token) ?? "";
+    const name = (nominatives.get(kept) ?? kept).toLocaleLowerCase("pl").replace(/[„”"'«»]/gu, "").replace(/\s+/gu, " ").trim();
     if (name) named.set(name, [...(named.get(name) ?? []), token]);
   }
   return [...named.values()].filter((group) => group.length >= 2);

@@ -184,3 +184,15 @@ describe("the court of a case", () => {
     expect(validCaseCourt({ nazwa: "sąd rejonowy w wyszkowie", zrodlo: "PISMO", at: "x" })).toEqual({ nazwa: "Sąd Rejonowy w Wyszkowie", zrodlo: "PISMO", at: "x" });
   });
 });
+
+describe("without the address service (2026-12-25)", () => {
+  const down = async () => { throw new Error("ECONNREFUSED"); };
+  it("still gives the regional court when it is one for the whole town, never for two or for a post office", async () => {
+    const poznan = await locateCourt("ul. Grunwaldzka 418A, 60-129 Poznań", { fetchText: down, kind: "gospodarcze" });
+    expect(poznan).toMatchObject({ status: "SERVICE_UNAVAILABLE", so: { nazwa: "Sąd Okręgowy w Poznaniu", adres: expect.stringContaining("61-736 Poznań") } });
+    expect(poznan.sr).toBeUndefined();
+    const warszawa = await locateCourt("ul. Puławska 10, 02-512 Warszawa", { fetchText: down });
+    expect(warszawa.candidates!.length).toBeGreaterThan(1);
+    expect(warszawa.so).toBeUndefined();
+  });
+});

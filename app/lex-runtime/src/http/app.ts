@@ -29,7 +29,7 @@ import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
 import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, stepStoppedForUser, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
 import { asksForSingleSteps, closePendingStep, joinedCheckpoints, joinedStepsAhead, splitJoinedAnswer, type JoinedStep } from "../process-joined-steps.js";
-import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
+import { CHECKPOINT_STAGE, PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
 import { draftsCourtPleading } from "../routing-materials.js";
@@ -725,7 +725,7 @@ export type LexHttpAppOptions = {
   firmKnowledgeScope?: (args: { caseId: string; caseDataKey: Buffer; keyVersion: number; selection: FirmKnowledgeSelection }) => Promise<Set<string>>;
   firmDocumentPurposes?: (args: { caseId: string; caseDataKey: Buffer; keyVersion: number }) => Promise<Map<string, WorkspaceFolderPurpose>>;
   // Pamięć sprawy (dowody z poprzednich odpowiedzi, streszczenie wątku).
-  caseMemoryStore?: Pick<EncryptedCaseWorkspaceStore, "getCaseMemory" | "saveCaseMemory">;
+  caseMemoryStore?: Pick<EncryptedCaseWorkspaceStore, "getCaseMemory" | "saveCaseMemory"> & Partial<Pick<EncryptedCaseWorkspaceStore, "getRecognitionMemory" | "saveRecognitionMemory">>;
   // Tests: the court sites of the wokanda check (courts/wokanda.ts).
   wokandaFetch?: FetchText;
   orderedCaseWorkflowStore?: Pick<
@@ -11044,6 +11044,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // unfinished one is said, not kept silently as the previous version.
         const step = writesPleading(checkpoint) ? pleadingStepText(answer, latestDraftVersion(next)?.text ?? null) : null;
         if (step?.kind === "PROBLEM") problems.push(step.problem);
+        if (step?.kind === "FULL" && step.missed?.length) notices.push(`**Części poprawek nie naniesiono na projekt pisma:** ${step.missed.join("; ")}. Pozostałe zmiany tego kroku są w nowej wersji.`);
         if (step?.kind === "PARTIAL") problems.push(`pismo niedokończone po ${PLEADING_CONTINUATIONS_MAX} rundach dalszego ciągu: nowa wersja nie została zapisana`);
         const text = step?.kind === "FULL" ? step.text : null;
         const previous = latestDraftVersion(next);
@@ -12065,6 +12066,22 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
           };
         }
+        if (memoryStore.getRecognitionMemory && memoryStore.saveRecognitionMemory) {
+          request.recognitionStore = {
+            read: async () => {
+              const caseView = access.openCase(actor, caseId);
+              return await access.withCaseDataKey(actor, caseId, "ANALYZE", (caseDataKey) =>
+                memoryStore.getRecognitionMemory!({ caseId, caseDataKey, keyVersion: caseView.keyVersion })
+              );
+            },
+            write: async (content) => {
+              const caseView = access.openCase(actor, caseId);
+              await access.withCaseDataKey(actor, caseId, "WRITE", (caseDataKey) =>
+                memoryStore.saveRecognitionMemory!({ caseId, caseDataKey, keyVersion: caseView.keyVersion, content })
+              );
+            }
+          };
+        }
         request.casePastedStore = {
           list: async () => {
             const caseView = access.openCase(actor, caseId);
@@ -12656,6 +12673,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           ? 0
           : joinedStepsAhead({
               files: pleadingEvidenceFiles,
+              attached: (request.documentAttachments ?? []).length,
               chars: (request.documentAttachments ?? []).reduce((sum, attachment) => sum + attachment.chunks.reduce((total, chunk) => total + chunk.text.length, 0), 0)
             });
       let joinedSteps: ProcessPleadingCheckpoint[] = [];
@@ -15046,7 +15064,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                   const closedAhead: JoinedStep[] = [];
                   for (const step of joined?.closed ?? []) {
                     const open = closePendingStep(next, pleadingEvidenceFiles);
-                    if (open.stage !== "W1" || nextRequiredProcessCheckpoint(open) !== step.checkpoint) break;
+                    if (!["W1", "PRE_W2", "W3"].includes(open.stage) || nextRequiredProcessCheckpoint(open) !== step.checkpoint) break;
                     next = completeProcessExecution(open, requireProcessExecutionPermit(open), step.notApplicable);
                     closedAhead.push(step);
                   }
@@ -15096,7 +15114,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               draftNotices
             )) ?? pleadingDraftWritten;
           for (const step of joinedClosed) {
-            await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, step.checkpoint, processContext.permit.stage, step.text, draftProblems, draftNotices);
+            await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, step.checkpoint, CHECKPOINT_STAGE[step.checkpoint], step.text, draftProblems, draftNotices);
           }
           if (draftProblems.length) result.answer = `${result.answer ?? ""}\n\n${pleadingDraftNotice(processContext.permit.checkpoint, draftProblems)}`;
           for (const notice of draftNotices) result.answer = `${result.answer ?? ""}\n\n${notice}`;

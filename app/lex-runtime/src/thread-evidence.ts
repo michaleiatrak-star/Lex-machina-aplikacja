@@ -179,15 +179,35 @@ export async function revalidateThreadEvidence(
   return { reused, recheck };
 }
 
-export function threadEvidencePrompt(evidence: ThreadEvidence, reuse: ThreadEvidenceReuse): string {
+/** The wordings the application gives with the thread's provisions, all together. */
+export const THREAD_WORDING_CHARS = 36_000;
+
+/** The act of a stored claim: "art. 498 § 1 KC" -> "KC", "art. 7 ustawy o …" -> "ustawy o …". */
+export function claimAct(claim: string): string {
+  return /^art\.\s*\d+[a-z]*(?:\^\d+[a-z]*|\[\d+\]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?(?:\s*(?:ust\.|§|pkt|lit\.|zd\.)\s*[\da-z^]+\)?)*\s+(\p{L}.*)$/u.exec(claim.trim())?.[1] ?? claim;
+}
+
+export function threadEvidencePrompt(
+  evidence: ThreadEvidence,
+  reuse: ThreadEvidenceReuse,
+  // Claims read again by the application in this turn, with the wording (empty: over the budget).
+  wordings: ReadonlyMap<string, string> = new Map()
+): string {
   const lines = [
     "# JUŻ USTALONE W TEJ SPRAWIE (pamięć dowodowa wątku)",
     "Z poprzednich wiadomości. Status pochodzi z rejestru weryfikacji, nie z pamięci modelu."
   ];
-  if (reuse.reused.length) {
+  if (wordings.size) {
+    lines.push(
+      "Przepisy z poprzednich odpowiedzi odczytane przez aplikację teraz, w tej turze, z ELI i wpisane do rejestru weryfikacji. Nie wywołuj dla nich narzędzi; cytuj brzmienie stąd. Weryfikuj tylko przepisy spoza tej listy oraz brzmienie na inną datę:",
+      ...[...wordings].map(([claim, text]) => `- ${claim}: VERIFIED${text ? `: ${text.replace(/\s*\n\s*/gu, " ")}` : " (brzmienie: read_core_law_article)"}`)
+    );
+  }
+  const unread = reuse.reused.filter((record) => !wordings.has(record.claim));
+  if (unread.length) {
     lines.push(
       "Przepisy zweryfikowane wcześniej; aktualność potwierdzona teraz w Sejm ELI (ten sam tekst jednolity, bez nowelizacji po nim). Nie weryfikuj ich ponownie; znacznik wstawi aplikacja z rejestru. Brzmienie cytuj wyłącznie z narzędzia (read_core_law_article), nigdy z pamięci:",
-      ...reuse.reused.map(
+      ...unread.map(
         (record) =>
           `- ${record.claim}: VERIFIED, ${record.currentEli ? `t.j. ELI ${record.currentEli}, ` : ""}pobrano ${record.fetchedAt.slice(0, 10)}, aktualność potwierdzona ${record.freshnessCheckedAt?.slice(0, 10) ?? "teraz"} (${record.sourceAnchorUrl ?? record.sourceUrl})`
       )

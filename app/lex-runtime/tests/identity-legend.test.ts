@@ -51,4 +51,11 @@ describe("the same person under the symbols of different documents", () => {
     expect(firmLegendPrompt(groups)).not.toMatch(/Jarz/iu);
     expect(firmLegendPrompt([])).toBe("");
   });
+
+  it("joins a firm kept in another case form by an older vault, through its base form (live pleading 2026-12-25)", () => {
+    const names: Record<string, string> = { "[PII:FIRM:0001]": "Stolarnia Jarzębina", "[PII:FIRM:0003]": "Stolarnię Jarzębina", "[PII:FIRM:0004]": "Stolarnia Kalina" };
+    const restore = (token: string) => names[token] ?? null;
+    expect(sameFirmGroups(Object.keys(names), restore)).toEqual([]);
+    expect(sameFirmGroups(Object.keys(names), restore, new Map([["Stolarnię Jarzębina", "Stolarnia Jarzębina"]]))).toEqual([["[PII:FIRM:0001]", "[PII:FIRM:0003]"]]);
+  });
 });

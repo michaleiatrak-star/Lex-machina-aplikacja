@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountKeysIn, factSumKeys } from "../src/amount-references.js";
+import { amountKeysIn, daysBetweenOnLine, evidenceHasAmount, factSumKeys, ratioKeysOnLine } from "../src/amount-references.js";
 
 // live C09-062: the client report on an invoice list and a demand for payment.
 const invoices = [
@@ -41,5 +41,21 @@ describe("contract figures", () => {
     const products = factProductKeys(keys);
     expect(products).toEqual(expect.arrayContaining(["1600Z", "38400Z"]));
     expect(products).not.toContain("48000Z");
+  });
+});
+
+// Live contract 2026-12-25: correct values next to a verified provision were marked as unverified.
+describe("values written another way", () => {
+  it("reads the number after its unit, as the codes write it", () => {
+    const text = "Roszczenia wynikające z umowy o dzieło przedawniają się z upływem lat dwóch od dnia oddania dzieła.";
+    expect(evidenceHasAmount(text, "2Y")).toBe(true);
+    expect(evidenceHasAmount(text, "3Y")).toBe(false);
+    expect(evidenceHasAmount("wynosi sześć lat, a dla roszczeń o świadczenia okresowe trzy lata", "3Y")).toBe(true);
+    expect(evidenceHasAmount("podlega karze do lat trzech", "3Y")).toBe(true);
+  });
+  it("counts a daily rate over a year and the days of a range on the same line", () => {
+    expect(ratioKeysOnLine("Stawka 0,5% dziennie (182,5% rocznie) zostałaby obniżona")).toContain("182,5P");
+    expect(ratioKeysOnLine("Stawka 0,5% dziennie")).not.toContain("182,5P");
+    expect(daysBetweenOnLine("Umowa dawała na montaż 21 dni (10–31 marca).")).toContain("21D");
   });
 });

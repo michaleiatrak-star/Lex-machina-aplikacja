@@ -21,7 +21,9 @@ const SUM = new RegExp(
   "giu"
 );
 const TERM = new RegExp(String.raw`([+\-−])\s?(${NUMBER})`, "gu");
-const ATTACHMENTS_HEADING = /^\s*(?:\*\*)?\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu;
+// Also as a markdown heading: "## ZAŁĄCZNIKI" was no list, and a correct file with its 15 attachments was refused
+// ("w projekcie 0"), the last step then ran again for nine minutes (live pleading 2026-12-25).
+const ATTACHMENTS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu;
 const ITEM = /^\s*(?:(\d+)\s*[.)]|[-–•*])\s+(.+?)\s*$/u;
 const REFERENCE = /\bzał(?:ącznik(?:i|u|iem|a)?|\.)\s*(?:nr\.?\s*)?(\d+)/giu;
 const WORKING_PART = /^\s*(?:#+\s*)?CZĘŚĆ ROBOCZA\b/mu;

@@ -80,7 +80,7 @@ const CASE_ID = /^case_[a-f0-9]{32}$/;
 const ISO_DATE_MAX = 64;
 const HISTORY_MAX = 256;
 
-const CHECKPOINT_STAGE:
+export const CHECKPOINT_STAGE:
   Readonly<Record<
     ProcessPleadingCheckpoint,
     Exclude<

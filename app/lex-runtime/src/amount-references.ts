@@ -84,6 +84,8 @@ function digitsForWords(text: string): string {
   // "do lat trzech" -> "do lat 3"
   for (const [words, value] of NUMERALS) {
     result = result.replace(new RegExp(`((?:do|od)\\s+lat\\s+)(?:${words})(?![\\p{L}])`, "giu"), `$1${value}`);
+    // The codes also put the number last: "z upływem lat dwóch od dnia oddania dzieła" (art. 646 KC).
+    result = result.replace(new RegExp(`(?<!(?<![\\p{L}])(?:do|od)\\s+)(?<![\\p{L}])(lat|miesięcy|dni|tygodni)\\s+(?:${words})(?![\\p{L}])(?!\\s+(?:dni|lat|miesi|tygod))`, "giu"), `${value} $1`);
   }
   return result;
 }
@@ -150,6 +152,11 @@ export function daysBetweenOnLine(lineText: string): string[] {
     // Both ends counted too: 1 July to 26 September is 88 days of delay.
     if (between > 0) for (const count of [between, between + 1]) keys.add(`${count}D`);
   }));
+  // "miał 21 dni (10–31 marca)": both ends in one month.
+  for (const range of lineText.matchAll(/(?<![\d.,])(\d{1,2})\s*[–—-]\s*(\d{1,2})\s+(?:stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\p{L}])/giu)) {
+    const between = Number(range[2]) - Number(range[1]);
+    if (between > 0 && Number(range[2]) <= 31) for (const count of [between, between + 1]) keys.add(`${count}D`);
+  }
   // "sierpień 2026 (bez dnia) | do 31 dni": the length of the month the line names (CLI test 2026-12-22).
   if (/(?<![\p{L}])(?:stycz|mar(?:zec|ca|cu)|maj|lip|sierp|paźdz|grud)\p{L}*\s+\d{4}/iu.test(lineText)) keys.add("31D");
   return [...keys];
@@ -163,6 +170,13 @@ export function ratioKeysOnLine(lineText: string): string[] {
   AMOUNT.lastIndex = 0;
   const sums = [...new Set([...lineText.matchAll(AMOUNT)].map((match) => keyOf(match[0])).filter((key) => key.endsWith("Z")).map((key) => Number(key.slice(0, -1).replace(",", "."))))].filter((value) => value > 0).slice(0, 6);
   const keys = new Set<string>();
+  // A daily or monthly rate of the line over a year ("0,5% dziennie (182,5% rocznie)").
+  if (/roczn/iu.test(lineText)) {
+    for (const match of lineText.matchAll(/(\d+(?:,\d+)?)\s*%\s*(dziennie|za\s+(?:każdy\s+)?dzień|miesięcznie)/giu)) {
+      const yearly = Math.round(Number(match[1]!.replace(",", ".")) * (/^mies/iu.test(match[2]!) ? 12 : 365) * 100) / 100;
+      keys.add(`${String(yearly).replace(".", ",")}P`);
+    }
+  }
   for (const part of sums) for (const whole of sums) {
     if (part >= whole) continue;
     const share = (part / whole) * 100;

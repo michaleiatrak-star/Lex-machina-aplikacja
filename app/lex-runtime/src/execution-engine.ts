@@ -156,7 +156,10 @@ export type VerticalSliceResult = {
   modelPrompt?: ModelPromptForReuse;
 };
 
-export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools">;
+export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools"> & {
+  // The call had the skill corpus as its working directory (an account's native reading), not only the prompt.
+  withCorpus?: boolean;
+};
 
 // A document the case mentions but nobody uploaded (or "I will add it later") is information,
 // not a stop (shared/CP-GATE.md §3B BRAK-DOK): every checkpoint workflow, as the pleading one.
@@ -1558,14 +1561,15 @@ export class LexExecutionEngine {
     // application then knows every one of them was read for its step).
     const aheadIncluded: ProcessPleadingCheckpoint[] = [];
     if (args.processWorkflowContext && workflowPlan.id === "PROCESS_PLEADING_V1") {
+      // The step's files from the model's window (task 02): a large window takes the carried modules too.
+      const checkpointBudget = args.model.startsWith("local/")
+        ? CHECKPOINT_BUDGET_CHARS
+        : Math.max(CHECKPOINT_BUDGET_CHARS, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.15));
       const checkpointFiles = loadCheckpointResources(
         this.registry,
         args.processWorkflowContext.checkpoint,
         new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]),
-        // The step's files from the model's window (task 02): a large window takes the carried modules too.
-        args.model.startsWith("local/")
-          ? CHECKPOINT_BUDGET_CHARS
-          : Math.max(CHECKPOINT_BUDGET_CHARS, Math.floor((args.modelContextTokens ?? 200_000) * (args.tokenCharsPerToken ?? 3.5) * 0.15)),
+        checkpointBudget,
         { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) }
       );
       for (const item of checkpointFiles.loaded) {
@@ -1581,7 +1585,7 @@ export class LexExecutionEngine {
       // The next W1 checkpoints of an AUTO turn (2026-11-21: each was a whole model call of 4-5 minutes):
       // their files and contracts too; the application closes each from its own report.
       for (const next of args.processWorkflowContext.ahead ?? []) {
-        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...checkpointFiles.loaded.map((item) => item.resource)]));
+        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...checkpointFiles.loaded.map((item) => item.resource)]), checkpointBudget);
         if (nextFiles.toRead.length) break;
         aheadIncluded.push(next);
         for (const item of nextFiles.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;process-checkpoint-ahead");
@@ -2279,6 +2283,9 @@ export class LexExecutionEngine {
               ...(aheadIncluded.length
                 ? [
                     `In this turn execute, in this order: ${[args.processWorkflowContext.checkpoint, ...aheadIncluded].join(", ")}. Start each with its own heading line "## [<checkpoint>]" and end each with its own checkpoint report and the status line "✅ CHECKPOINT [<checkpoint>] — ZAMKNIĘTY" (or "ZAMKNIĘTY Z BRAKAMI", or "[<checkpoint>] N/A — <reason>" for a conditional one); the runtime verifies and closes each from its own section only.`,
+                    ...(args.processWorkflowContext.stage === "W3"
+                      ? ["Put the corrections of the pleading's text inside the section of the checkpoint that makes them; a later section corrects the text as the earlier ones left it, and never repeats their corrections."]
+                      : []),
                     "If a checkpoint needs the user's answer, stop after its report (the later ones run after the answer). Do not continue beyond the last checkpoint listed.",
                     // A "keep it short" line here cut the W1 reports by 63% and dropped CV-ALT and SW-TARCZKA
                     // (live run 2026-11-21): each checkpoint is done in full, as in its own turn.
@@ -3189,7 +3196,7 @@ export class LexExecutionEngine {
       workflowPlan,
       output: response.fullText,
       events,
-      modelPrompt: { systemPrompt, ...promptCache, messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
+      modelPrompt: { systemPrompt, ...promptCache, ...(native ? { withCorpus: true } : {}), messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
     };
   }
 }

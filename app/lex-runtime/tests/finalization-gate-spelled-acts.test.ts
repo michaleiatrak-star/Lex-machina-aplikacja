@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addMissingVerificationMarkers, FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
+import { addMissingVerificationMarkers, detectLegalReferences, FinalizationGate, markUnverifiedReferences } from "../src/finalization-gate.js";
 import { compactActAbbreviations } from "../src/legal-act-abbreviations.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 
@@ -89,5 +89,17 @@ describe("a provision verified in the session is recognized however the answer w
     // An abbreviation without a known title: the article is not borrowed into KC.
     const other = new FinalizationGate().evaluate("Zob. art. 720² KC.\nOraz art. 12 u.x.y.", verified(["art. 720^2 KC", "art. 12 KC"]));
     expect(other.references.map((reference) => reference.claim)).not.toContain("art. 12 KC");
+  });
+});
+
+describe("a long list of articles", () => {
+  // Live pleading 2026-12-25: the list of provisions to verify froze the application (13 articles 0.2 s, 14 took 10 s).
+  it("is read at once, and a code's title after the list still names the act", () => {
+    const list = ["58 § 1", "65 § 2", "115", "119", "123 § 1 pkt 2", "354 § 2", "471", "473 § 1", "484 § 2", "498 § 1", "499", "627", "640", "642 § 1", "646", "118", "120 § 1", "481", "482"].map((unit) => `art. ${unit}`).join(", ");
+    const started = Date.now();
+    detectLegalReferences(`- ${list} do sprawdzenia.`);
+    expect(Date.now() - started).toBeLessThan(1_000);
+    const named = detectLegalReferences(`- ${list} ustawy z dnia 23 kwietnia 1964 r. – Kodeks cywilny.`);
+    expect(named.find((reference) => reference.claim.startsWith("art. 115"))?.claim).toBe("art. 115 KC");
   });
 });

@@ -92,3 +92,20 @@ describe("another country's law", () => {
     }
   });
 });
+
+describe("several events in one answer (live contract and pleading, 2026-12-25)", () => {
+  const EVENTS = [
+    "Oddanie nastąpiło, dzieło odebrano 14 kwietnia 2025 r. Zapłata: 60 dni albo 90 dni.",
+    "Skutek dla dat (fakturę doręczono 15 kwietnia 2025 r.):"
+  ].join("\n");
+  it("does not count a term from the other event", () => {
+    expect(deadlineFindings(`${EVENTS}\n60 dni upłynęło 14 czerwca 2025 r. (sobota, więc termin mógł przesunąć się na 16 czerwca), a 90 dni 14 lipca 2025 r.`)).toEqual([]);
+  });
+  it("still finds a day off in the term of its own event", () => {
+    expect(deadlineFindings(`${EVENTS}\n90 dni upływa 15 lipca 2025 r.`)).toEqual([expect.objectContaining({ base: "2025-04-15", correct: "2025-07-14" })]);
+    expect(deadlineFindings(`${EVENTS}\n60 dni upływa 14 czerwca 2025 r.`)).toEqual([expect.objectContaining({ base: "2025-04-15", correct: "2025-06-16" })]);
+  });
+  it("takes a day interest runs from for no end of a term", () => {
+    expect(deadlineFindings("Wezwanie doręczono 30 czerwca 2025 r., termin 14 dni. Powód wnosi o odsetki do dnia 14 lipca 2025 r. oraz odsetki od kwoty 122 040 zł od dnia 15 lipca 2025 r.")).toEqual([]);
+  });
+});
