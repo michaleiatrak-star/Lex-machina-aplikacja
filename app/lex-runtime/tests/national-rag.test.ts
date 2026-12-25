@@ -219,11 +219,28 @@ describe("a country's own database", () => {
     again.close();
   });
 
-  it("downloads the acts in the background, not the judgments", async () => {
+  it("downloads the whole country in the background: acts first, then judgments and repealed acts", async () => {
     const { law } = store();
     law.start();
-    await vi.waitFor(() => expect(law.status().actsWithText).toBe(2));
-    expect(law.status().judgmentsWithText).toBe(0);
+    await vi.waitFor(() => expect(law.status().judgmentsWithText).toBe(1));
+    expect(law.status().done).toBe(law.status().listed);
+    const { actsWithText, acts, judgmentsWithText, judgments, repealedWithText, repealed } = law.status();
+    expect([actsWithText, judgmentsWithText, repealedWithText]).toEqual([acts, judgments, repealed]);
+    expect(judgments).toBeGreaterThan(0);
+    law.close();
+  });
+
+  it("reads the scans by OCR last, each one once", async () => {
+    const { law, read } = store([LABOUR, JUDGMENT], async (doc, _http, ocr) => {
+      if (doc.ref === "6735") return { sha256: "x", units: new Map([["en", TEXTS["6735"]!]]), links: [] };
+      const tried = ocr ? await ocr(new Uint8Array(), 1).then(() => true) : false;
+      return { sha256: "x", units: new Map(), links: [], ocr: tried };
+    });
+    law.ocr = async () => [];
+    law.start();
+    await vi.waitFor(() => expect(read.mock.calls.length).toBe(3));
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(read.mock.calls.map(([doc, , ocr]) => [doc.ref, Boolean(ocr)])).toEqual([["4554", false], ["6735", false], ["4554", true]]);
     law.close();
   });
 
