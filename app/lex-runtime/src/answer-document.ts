@@ -102,7 +102,8 @@ function titleLike(text: string): boolean {
   const letters = [...text.replace(/\[[^\]]*\]/gu, "")].filter((char) => /\p{L}/u.test(char));
   if (letters.length < 8) return false;
   const upper = letters.filter((char) => char === char.toLocaleUpperCase("pl") && char !== char.toLocaleLowerCase("pl")).length;
-  return upper / letters.length >= 0.85 && /\p{L}{3,}\s+\p{L}{2,}/u.test(text);
+  // "POZEW O ZAPŁATĘ": the one-letter word between is part of the title.
+  return upper / letters.length >= 0.85 && /\p{L}{3,}\s+(?:\p{L}\s+)?\p{L}{2,}/u.test(text);
 }
 
 // A block of a party or an address: a few short lines, none of them a sentence.
@@ -315,6 +316,18 @@ export function answerReportMarkup(answer: string): string | null {
   return out.join("\n").replace(/\n{3,}/gu, "\n\n").trimEnd();
 }
 
+/**
+ * The letter a pipeline step marked ("=== PISMO ===" … "=== KONIEC PISMA ==="), the last one when joined
+ * steps wrote several; the answer as it is when none is marked. Without this the file of such an answer
+ * took "KONIEC PISMA" for the title, carried the step's report and lost the letter's sentences
+ * ("Wnoszę o zasądzenie…"), found 2026-12-25.
+ */
+export function markedLetter(answer: string): string {
+  const block = /(?:^|\n)[ \t]*=== PISMO ===[^\n]*\n([\s\S]*?)(?=\n[ \t]*=== (?:KONIEC PISMA|CIĄG DALSZY) ===|$(?![\s\S]))/gu;
+  const last = [...answer.replace(/\r\n?/gu, "\n").matchAll(block)].map((match) => match[1]!.trim()).filter(Boolean).at(-1);
+  return last ?? answer;
+}
+
 /** The answer's file markup: its letter when it holds one, else the analysis as a report. */
 /** The chat's links to the case's passages ("[[LEXDOCREF:docref_2]]"): not part of a file. */
 export function withoutDocumentCitationMarkers(text: string): string {
@@ -329,7 +342,7 @@ const withFieldsForUnknownSymbols = (text: string): string =>
   text.replace(/\[PII:([A-Z_]+):\d{4}(?::[A-Z]+)?\]/gu, (_token, kind: string) => `[⬛ UZUPEŁNIJ: ${GAP_LABEL[kind] ?? "dane"}]`);
 
 export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean } | null {
-  answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(answer));
+  answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(markedLetter(answer)));
   const letter = answerLetterMarkup(answer);
   if (letter) return { markup: letter, letter: true };
   const report = answerReportMarkup(answer);

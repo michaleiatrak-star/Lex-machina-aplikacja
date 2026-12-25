@@ -115,3 +115,20 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(markup.markup).not.toContain("LEXDOCREF");
   });
 });
+
+describe("a pipeline step's answer", () => {
+  const letter = "Poznań, 25 grudnia 2026 r.\n\nPOZEW O ZAPŁATĘ\n\nWnoszę o zasądzenie 122 040 zł.\n\nUZASADNIENIE\n\nStrony zawarły umowę.\n\nAnna Wzorcowa";
+  const step = (id: string, text: string) => `## [${id}] Krok\n\nWykonane: analiza kroku.\n\n✅ CHECKPOINT [${id}] — ZAMKNIĘTY\n\n=== PISMO ===\n${text}\n=== KONIEC PISMA ===\n`;
+
+  it("gives a file of the marked letter only, whole, the last one of joined steps", () => {
+    const { markup, letter: isLetter } = answerDocumentMarkup(`${step("CP-PODMIOT", letter.replace("122 040", "1"))}\n${step("CP-QUALITY", letter)}\nKONTROLA FORMY I CYTATÓW\n\nForma pisma: bez błędów.`)!;
+    expect(isLetter).toBe(true);
+    expect(markup).toContain("@TYTUL: POZEW O ZAPŁATĘ");
+    expect(markup).toContain("Wnoszę o zasądzenie 122 040 zł.");
+    expect(markup).not.toMatch(/CHECKPOINT|===|KONTROLA|zasądzenie 1 zł/u);
+  });
+
+  it.each(["POZEW O ZAPŁATĘ", "POZEW O ROZWÓD", "SKARGA O WZNOWIENIE"])("knows the title %s", (title) => {
+    expect(answerLetterMarkup(`${title}\n\nWnoszę jak niżej.\n\nAnna Wzorcowa`)).toContain(`@TYTUL: ${title}`);
+  });
+});

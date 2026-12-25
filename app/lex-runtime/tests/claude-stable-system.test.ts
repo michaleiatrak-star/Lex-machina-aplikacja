@@ -166,6 +166,17 @@ describe("what grows from step to step goes as blocks of the message, the system
     expect(blocks(first).map((block) => Boolean(block.cache_control))).toEqual([false, true, false]);
   });
 
+  it("the stage's modules stand after the earlier turns: another stage keeps the conversation read from the cache", () => {
+    const at = (stage: string) =>
+      claudeCachedInput("Dalej.", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\n${memory}`, "# USTALENIA").replace("\n\n[LOCAL_DOCUMENT_CONTEXT", `\n\n[LEX_STAGE_MODULES — INSTRUKCJE ETAPU]\n${stage}\n\n[LOCAL_DOCUMENT_CONTEXT`));
+    const [first, second] = [at("moduły W1"), at("moduły W2")];
+    const place = (input: { stdin: string }, text: string) => texts(input).findIndex((block) => block.includes(text));
+    expect(place(first, "moduły W1")).toBeGreaterThan(place(first, report));
+    const mark = blocks(first).findIndex((block) => block.cache_control);
+    expect(mark).toBe(place(first, report));
+    expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
+  });
+
   it("findings an earlier answer holds go by reference, others in full", () => {
     const all = texts(step1).join("\n");
     expect(all.split(report).length - 1).toBe(1);

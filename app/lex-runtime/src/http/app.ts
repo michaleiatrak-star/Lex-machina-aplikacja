@@ -8851,6 +8851,29 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         return;
       }
 
+      // A file of a text the case already holds (an answer, a saved pleading, a letter written in parts)
+      // needs no model: the thread's own domain, not a routing pass over the whole conversation (live
+      // 2026-12-25: the download of a finished pleading waited for the model and failed on its answer).
+      if (sessionRequest.primarySkill === "AUTO" && chatQuery.automatic && options.caseMemoryStore && options.caseAccessService) {
+        const actor = responseAuthContext(res);
+        const known = await (async () => {
+          const view = options.caseAccessService!.openCase(actor, caseId);
+          return await options.caseAccessService!.withCaseDataKey(actor, caseId, "ANALYZE", async (caseDataKey) => {
+            const key = { caseId, caseDataKey, keyVersion: view.keyVersion };
+            const pleading = (documentType === "pleading" || (documentType === "other" && !documentSkill)) && !req.body?.source && options.processWorkflowStore?.getProcessPleadingDraft
+              ? ((await options.processWorkflowStore.getProcessPleadingDraft(key))?.versions.length ?? 0) > 0
+              : false;
+            if (!pleading && req.body?.source !== "ANSWER" && !req.body?.longDocumentId) return null;
+            const domain = (await options.caseMemoryStore!.getCaseMemory(key)).evidence?.skills.filter((name) => isDomainSkill(name) && options.registry.skills.has(name)).at(-1);
+            return domain ? { domain, pleading } : null;
+          });
+        })().catch(() => null);
+        if (known) {
+          sessionRequest.primarySkill = known.domain;
+          if (known.pleading && !documentSkill) sessionRequest.query = withWorkflowSkill(sessionRequest.query, "pisma-procesowe-v3");
+        }
+      }
+
       // A document request in AUTO mode is routed like a chat turn. The
       // document pipeline (workflow, HYBRID-VAL before the file) needs its
       // domain and workflow before it starts, so it keeps the routing pass.

@@ -253,20 +253,23 @@ export function withAnomalyJournal(
     }
     return response;
   };
-  return {
-    execute,
-    ...(inner.resolveAutoRouting ? { resolveAutoRouting: (request, routingTarget) => inner.resolveAutoRouting!(request, routingTarget) } : {}),
-    ...(inner.summarizeThread ? { summarizeThread: (request) => inner.summarizeThread!(request) } : {}),
-    ...(inner.titleThread ? { titleThread: (request) => inner.titleThread!(request) } : {}),
-    ...(inner.executiveSkillFor ? { executiveSkillFor: (message) => inner.executiveSkillFor!(message) } : {}),
-    // Without these the server (always wrapped) routed a turn with delivered files by one
-    // keyword: "Dostałem ten pozew… Co mam zrobić?" + the pozew got the pleading pipeline and
-    // 409 PROCESS_PLEADING_STATE_REQUIRED (C12-008), and Test A redaction never ran.
-    ...(inner.executiveSkillsWithMaterials
-      ? { executiveSkillsWithMaterials: (message, attachments) => inner.executiveSkillsWithMaterials!(message, attachments) }
-      : {}),
-    ...(inner.pleadingRedactionFor
-      ? { pleadingRedactionFor: (message, attachments) => inner.pleadingRedactionFor!(message, attachments) }
-      : {})
+  // Every other method of the executor goes through unchanged. The list is checked by the compiler: a new
+  // method left out of it does not build. Three times one was missing here and its function never ran in
+  // the server, which always wraps the executor: the entry by delivered files (C12-008), the route by
+  // Bielik or the learned classifier (since 0.2.39) and the Word layout by the account's model.
+  const passed: Record<Exclude<keyof SessionExecutor, "execute">, true> = {
+    resolveAutoRouting: true,
+    summarizeThread: true,
+    titleThread: true,
+    executiveSkillFor: true,
+    executiveSkillsWithMaterials: true,
+    modelRouteFor: true,
+    docxLayoutComposer: true,
+    pleadingRedactionFor: true
   };
+  const methods = (Object.keys(passed) as Array<keyof typeof passed>).flatMap((name) => {
+    const method = inner[name] as ((...args: never[]) => unknown) | undefined;
+    return method ? [[name, method.bind(inner)]] : [];
+  });
+  return { execute, ...Object.fromEntries(methods) } as SessionExecutor;
 }

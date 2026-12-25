@@ -1270,6 +1270,24 @@ describe(
       expect(working.status, JSON.stringify(working.body)).toBe(201);
       const seed = (current.generate.mock.calls[0]?.[0] as { privacySeed?: { tokens: unknown[] } })?.privacySeed;
       expect(seed?.tokens.length).toBe(1);
+
+      // "Pobierz .docx" in an AUTO conversation: the text exists, so no model routes it (live 2026-12-25: the
+      // download waited for a routing pass and failed on its answer). The domain is the thread's own.
+      const memory = await current.workspace.getCaseMemory({ caseId, caseDataKey: Buffer.alloc(32), keyVersion: 1 }).catch(() => ({ schemaVersion: 1, memos: [] }));
+      vi.spyOn(current.workspace, "getCaseMemory").mockResolvedValue({ ...memory, evidence: { schemaVersion: 1, updatedAt: "2026-12-25T00:00:00.000Z", provisions: [], skills: ["shared", DR, "pisma-procesowe-v3"], sources: [] } } as never);
+      current.generate.mockClear();
+      current.generate.mockResolvedValueOnce({
+        ast: { schemaVersion: "1", documentType: "pleading", locale: "pl-PL", styleProfile: "lex-classic-clean-v1", blocks: [{ type: "paragraph", text: "Pismo przygotowawcze powoda." }] },
+        aliasesUsed: [],
+        sessionId: "session-generate",
+        validationContext: {}
+      });
+      const automatic = await request(current.app)
+        .post(`/api/cases/${caseId}/artifacts/generate`)
+        .set("Authorization", authorization)
+        .send({ query: `__LEX_SKILLS_V1__ ${JSON.stringify({ auto: true, manual: [], caseType: "AUTO" })}\nUżytkownik: Napisz pozew.\n\nAsystent: Projekt gotowy.\n\nUżytkownik: Przygotuj plik .docx z pismem.`, provider: "openai", model: "gpt-test", primarySkill: "AUTO", mode: "PRAWNIK", format: "docx", documentType: "pleading", styleProfile: "lex-classic-clean-v1", attachments: [] });
+      expect(automatic.status, JSON.stringify(automatic.body)).toBe(201);
+      expect(current.generate.mock.calls[0]?.[0]).toMatchObject({ primarySkill: DR, sourceText: { text: "Pismo przygotowawcze powoda [PII:PERSON:0001|GEN]." } });
       current.auth.close();
     });
 

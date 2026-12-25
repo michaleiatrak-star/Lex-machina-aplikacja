@@ -154,7 +154,9 @@ export function learnedRoute(
   // No files, no stage: a skill the patterns chose is not turned into a plain answer (a kazus asking
   // "czy warto…", "sprawdź, czy…" is the analysis; cases-s3: 9 of 12 changes worse without this).
   const toAnswer = klass === "PYTANIE" && patternClass !== "PYTANIE" && materials.length === 0 && !stage;
-  if (klass === patternClass || confidence < minimum || toAnswer || (patternClass === "PROSTE" && klass === "PISMO")) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
+  // "Dodaj do pisma wniosek o przesłuchanie świadka": the motion is the work, not the questioning it asks for.
+  const motionOnly = klass === "SWIADEK" && /wnios(?:ek|ku|kiem|ki)(?!\p{L})|do pisma(?!\p{L})/iu.test(message);
+  if (klass === patternClass || confidence < minimum || toAnswer || motionOnly || (patternClass === "PROSTE" && klass === "PISMO")) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
   const route = routeOfClass(klass, stage);
   if (!route) return { route: patterns, klass: patternClass, confidence, patterns: patternClass, changed: false };
   return { route, klass, confidence, patterns: patternClass, changed: true };
