@@ -15410,6 +15410,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "oryginal",
 "criminal": false
 },
@@ -15418,6 +15421,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "bez-polskich-znakow",
 "criminal": false
 },
@@ -15426,6 +15432,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "male-litery",
 "criminal": false
 },
@@ -15434,6 +15443,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "powitanie",
 "criminal": false
 },
@@ -15442,6 +15454,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "prosba",
 "criminal": false
 },
@@ -34796,6 +34811,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "pytanie-male-litery",
 "criminal": false
 },
@@ -38000,6 +38018,9 @@
 "kind": "legal",
 "legal": true,
 "dr": "dr-10",
+"alt": [
+"dr-02"
+],
 "variant": "pytanie-male-litery",
 "criminal": false
 },

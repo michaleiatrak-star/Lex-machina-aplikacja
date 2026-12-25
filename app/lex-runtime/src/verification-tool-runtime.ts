@@ -65,6 +65,7 @@ import {
   verificationSourceLink
 } from "./source-anchor.js";
 import {
+  inflectedPhrase,
   VerificationLedger,
   type VerificationKind,
   type VerificationRecord
@@ -1608,7 +1609,8 @@ export class LegalVerificationToolRuntime {
           quote.length > 0 &&
           typeof result.record.evidence === "string" &&
           result.record.evidence.length < MAX_EVIDENCE_CHARS - 500 &&
-          !comparableText(result.record.evidence).includes(comparableText(quote));
+          !comparableText(result.record.evidence).includes(comparableText(quote)) &&
+          !inflectedPhrase(quote, result.record.evidence);
         const statutoryStatus:
           "VERIFIED" | "UNVERIFIED" =
           quoteMismatch ? "UNVERIFIED" : result.record.status;

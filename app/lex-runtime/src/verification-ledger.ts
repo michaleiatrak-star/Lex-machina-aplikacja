@@ -102,6 +102,25 @@ function journalPosition(url: string | undefined): [number, number] | null {
 }
 
 /**
+ * A term of the provision put in the sentence's own case („oznaczone okoliczności” for "oznaczonych okoliczności",
+ * live 2026-12-25: art. 473 § 1 KC read in ELI was shown as unverified): the same words in the same order, only
+ * their endings differ. At most four words and no number, so a changed content is never one.
+ */
+export function inflectedPhrase(quote: string, evidence: string): boolean {
+  const words = (value: string) => value.normalize("NFKC").toLocaleLowerCase("pl").match(/[\p{L}\p{N}]+/gu) ?? [];
+  const wanted = words(quote);
+  if (!wanted.length || wanted.length > 4 || /\p{N}/u.test(quote) || wanted.every((word) => word.length < 5)) return false;
+  const sameWord = (left: string, right: string) => {
+    if (left === right) return true;
+    let shared = 0;
+    while (shared < left.length && left[shared] === right[shared]) shared += 1;
+    return shared >= 4 && left.length - shared <= 3 && right.length - shared <= 3;
+  };
+  const text = words(evidence);
+  return text.some((_word, at) => wanted.every((word, offset) => text[at + offset] !== undefined && sameWord(word, text[at + offset]!)));
+}
+
+/**
  * A provision read in an older consolidated text after it was verified in a newer one
  * (live B02-P01: art. 119 KW verified in t.j. 2026/1372, then read in the superseded
  * t.j. 2023/2119, which prints the old and the new wording): the newer text's verification

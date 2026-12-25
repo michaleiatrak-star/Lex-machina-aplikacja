@@ -207,7 +207,7 @@ function moduleHead(file: string | null): string {
   }
   const headings = head
     .split("\n")
-    .filter((line) => /^#{1,3}\s/.test(line) && !/HARD GATE|ALERT|ZAKAZ|CZYTAJ|CHANGELOG|STATUS/iu.test(line))
+    .filter((line) => /^#{1,3}\s/.test(line) && !/HARD GATE|ALERT|ZAKAZ|CZYTAJ|CHANGELOG|STATUS|FAZA 0/iu.test(line))
     .map((line) => line.replace(/^#+\s*/, "").replace(/\.md\b/g, ""));
   const scope = /\*\*Zakres:?\*\*:?\s*([\s\S]{0,400}?)(?:\n\s*\n|$)/u.exec(head)?.[1] ?? "";
   // "**Hasła spraw:** ..." — the words a client uses for this module's matters.

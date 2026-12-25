@@ -11,6 +11,7 @@ import {
   FRESHNESS_MAX_AGE_MS,
   QUOTE_CONTRADICTS_UNIT,
   QUOTE_NOT_IN_UNIT,
+  inflectedPhrase,
   type VerificationKind,
   type VerificationRecord
 } from "./verification-ledger.js";
@@ -399,7 +400,8 @@ export function verifyFromCoreLaw(args: {
       failure ||= "Tekst jednolity ELI nie zawiera wskazanej jednostki redakcyjnej.";
     } else if (
       args.quote?.trim() &&
-      !comparable(evidence).includes(comparable(args.quote))
+      !comparable(evidence).includes(comparable(args.quote)) &&
+      !inflectedPhrase(args.quote, evidence)
     ) {
       // A quote with the provision's own words and numbers in another order ("od 2 do 15 lat"
       // for "od lat 2 do 15") is a paraphrase: QUOTE_NOT_IN_UNIT, which does not undo the
