@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { detectIdentifiers } from "../src/privacy/identifiers.js";
+import { LocalGazetteerRecognizer } from "../src/privacy/gazetteer-ner.js";
 import { LocalPersonMorphology } from "../src/privacy/person-morphology.js";
 import { LocalPolishPseudonymizer, PseudonymizationVault } from "../src/privacy/pseudonymizer.js";
 import { registryKeys } from "../src/privacy/registry-enrichment.js";
@@ -78,5 +79,12 @@ describe("anonymization of a contract case (invented data, 2026-12-24)", () => {
     };
     const result = await new LocalPolishPseudonymizer(new PseudonymizationVault(), recognizer).pseudonymize(text);
     expect(result.text).toMatch(/^Od: \[PII:PERSON:0001\]\. Do: \[PII:PERSON:0002\]\.$/u);
+  });
+
+  // Pleading test 2026-12-25: the model read "w [PII:ADDRESS] stanowiska pracy", without their number.
+  it.skipIf(!morfeusz)("leaves the number after a town whose street has its own house number", async () => {
+    const pseudonymizer = new LocalPolishPseudonymizer(new PseudonymizationVault(), new LocalGazetteerRecognizer(), morphology);
+    expect((await pseudonymizer.pseudonymize("Montaż w biurze przy ul. Chłodnej 14 w Poznaniu 24 stanowisk pracy.")).text).toMatch(/w \[PII:ADDRESS:\d{4}\] 24 stanowisk pracy/u);
+    expect((await pseudonymizer.pseudonymize("Pozwany zamieszkały w Dąbrowie 24 nie stawił się.")).text).toMatch(/zamieszkały w \[PII:ADDRESS:\d{4}\] nie stawił/u);
   });
 });

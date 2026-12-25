@@ -13,6 +13,8 @@ import { eliCapabilityNotice, eliCountry } from "./eli/eli-countries.js";
  */
 
 export const DEFAULT_JURISDICTION_PACK = "prawo-polskie-v2";
+/** The second part of the Polish package: its modules, read by the JUR: keys. */
+const POLISH_MODULES = "prawo-polskie-moduly-v1";
 
 /** Packages of other countries, apart from the shared corpus: jurysdykcje/<kraj>/<skill>/… (Rwanda: jurysdykcje/rwanda/rw-02-…). */
 export const COUNTRY_PACKS = "jurysdykcje";
@@ -180,6 +182,20 @@ export function skillOfferedInJurisdiction(name: string, facades: ReadonlySet<st
   if (facades.has(name)) return name === pack;
   if (/^[a-z]{2}-\d{2}-/u.test(name)) return Boolean(pack) && name.startsWith(`${domainSkillPrefix(root)}-`);
   return true;
+}
+
+/**
+ * Corpus folders of the legal systems that are switched off, as paths under the corpus: an account model that reads
+ * the corpus with its own file tools gets them refused, so it works on the chosen country's modules alone.
+ */
+export function inactiveCorpusFolders(root: string): string[] {
+  const facades = new Set(listJurisdictions(root).map((provider) => provider.pack));
+  return corpusSkillDirectories(root)
+    .filter((directory) => {
+      const name = path.basename(directory);
+      return !skillOfferedInJurisdiction(name, facades, root) || (name === POLISH_MODULES && activeJurisdictionPack() !== DEFAULT_JURISDICTION_PACK);
+    })
+    .map((directory) => path.relative(root, directory).split(path.sep).join("/"));
 }
 
 /**

@@ -430,12 +430,15 @@ def find_localities(text: str, taken: list[tuple[int, int]]) -> list[tuple[int, 
                     continue
         starts.append(match.end())
     after_street = set()
+    numbered_street = set()
     # "ul. Długa 5, Pcim", "ul. Długiej 5 w Pcimiu"
     for s, e in taken:
         follow = AFTER_STREET_RE.match(text, e)
         if follow and re.match(r"(?:ul\.|ulic|al\.|ale[ij]|pl\.|plac|os\.|osiedl|rond|skwer|bulwar|wybrzeż)", text[s:e], re.I):
             starts.append(follow.end())
             after_street.add(follow.end())
+            if re.search(r"\d[A-Za-z]?$", text[s:e]):
+                numbered_street.add(follow.end())
     spans: list[tuple[int, int]] = []
     for start in sorted(set(starts)):
         if any(s <= start < e for s, e in taken + spans):
@@ -454,7 +457,8 @@ def find_localities(text: str, taken: list[tuple[int, int]]) -> list[tuple[int, 
         if not found:
             continue
         s, e = found
-        house = HOUSE_AFTER_RE.match(text, e)
+        # "przy ul. Chłodnej 14 w Poznaniu 24 stanowiska": the house number stood by the street already.
+        house = None if start in numbered_street else HOUSE_AFTER_RE.match(text, e)
         if house:
             e = house.end()
         spans.append((s, e))

@@ -206,7 +206,7 @@ import {
 import {
   GuideSessionStateStore
 } from "../guide-session-state.js";
-import { configureJurisdiction } from "../jurisdiction.js";
+import { activeCountry, configureJurisdiction } from "../jurisdiction.js";
 import { followJurisdiction, setNationalOcr } from "../national-rag/index.js";
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -848,6 +848,8 @@ export async function startLocalServer(options?: {
       });
       // Search by meaning (case-law-semantic.ts) when its model is on this computer.
       startSemanticSearch(() => {
+        // Polish rulings: with another country chosen the desktop leaves them alone (server mode keeps every country).
+        if (activeCountry() !== "PL" && !serverMode.isEnabled()) return null;
         const held = sharedCaseLawDatabase() ?? (hasCaseLawDatabase(defaultCaseLawDbDir()) ? new CaseLawDatabase(defaultCaseLawDbDir()) : null);
         if (held && !sharedCaseLawDatabase()) setSharedCaseLawDatabase(held);
         return held;

@@ -3195,7 +3195,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         ...(countryLaw ? [new NationalRagToolRuntime(countryLaw, offline, undefined, polishTopics(this.registry))] : []),
         ...(this.coreLawIndex && polish ? [new CoreLawToolRuntime(this.coreLawIndex)] : []),
         ...(polish && this.verificationToolFactory ? [this.verificationToolFactory(new VerificationLedger(), { localModel: false, offline })] : []),
-        ...(federationTools ? [{ schemas: () => federationTools.schemas(), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
+        ...(federationTools ? [{ schemas: () => (polish ? federationTools.schemas() : federationTools.foreignSchemas()), runTools: (calls: NormalizedToolCall[]) => federationTools.runTools(calls, federationEvents) }] : [])
       ];
     };
     const reviewDocuments = attachments.filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE");

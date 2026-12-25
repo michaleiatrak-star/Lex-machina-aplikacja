@@ -1,3 +1,4 @@
+import { inactiveCorpusFolders } from "../jurisdiction.js";
 import { noteAccountLimit } from "./account-limit.js";
 import { reportUsage } from "./usage-meter.js";
 import { CASE_MEMORY_TURN } from "../conversation-turns.js";
@@ -1650,7 +1651,9 @@ export function claudeCorpusArgs(
   // The account model's own web search as a source of leads (Settings, off by default; task 8.1).
   webSearch = false,
   // The Lex skill corpus is the working directory: false, the application put the skills in the prompt.
-  corpus = true
+  corpus = true,
+  // Corpus folders the model may not read: other legal systems than the chosen one.
+  closedFolders: string[] = []
 ): string[] {
   const builtIn = [corpus ? "Read,Glob,Grep" : "", webSearch ? "WebSearch,WebFetch" : ""].filter(Boolean).join(",");
   return [
@@ -1668,7 +1671,7 @@ export function claudeCorpusArgs(
     "--allowedTools",
     [builtIn, "mcp__lex"].filter(Boolean).join(","),
     "--disallowedTools",
-    webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch",
+    [webSearch ? "Bash,Write,Edit,NotebookEdit" : "Bash,Write,Edit,NotebookEdit,WebFetch,WebSearch", ...closedFolders.map((folder) => `Read(./${folder}/**)`)].join(","),
     "--permission-mode",
     "dontAsk",
     ...(systemPromptFile ? ["--system-prompt-file", systemPromptFile] : ["--system-prompt", systemPrompt]),
@@ -4825,7 +4828,7 @@ export class AccountSessionManager {
             ...(args.clientModel ? ["--model", args.clientModel] : []),
             ...claudeEffortArgs(args.effort),
             ...tail
-          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus)),
+          ], systemFile, accountModelWebSearchAllowed(), Boolean(args.corpus), args.corpus ? inactiveCorpusFolders(args.corpus.root) : []),
           input.stdin,
           COMMAND_TIMEOUT_MS,
           args.corpus?.root ?? workDir,

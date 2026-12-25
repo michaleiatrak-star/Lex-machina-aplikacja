@@ -2,8 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { configureJurisdiction, setActiveCountry } from "../src/jurisdiction.js";
+import { configureJurisdiction, corpusSkillDirectories, inactiveCorpusFolders, setActiveCountry } from "../src/jurisdiction.js";
 import { LegalCorpusToolRuntime } from "../src/legal-corpus-tool-runtime.js";
+import { jurisdictionServerIds } from "../src/lex-mcp-connectors.js";
+import { closeNationalLaw, followJurisdiction, nationalLawStore } from "../src/national-rag/index.js";
+import { claudeCorpusArgs } from "../src/providers/account-session.js";
 import { LexSkillRegistry } from "../src/registry.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../../../Wersja rozwojowa rozpakowana");
@@ -55,5 +58,38 @@ describe("the corpus is valid under every legal system (user 2026-12-24)", () =>
     const own = await read(polish.split("/")[0]!, "modules/mod-KW-kodeks-wykroczen.md");
     expect(own.path).toContain("mod-KW-kodeks-wykroczen.md");
     expect(own.counterpartOf).toBeUndefined();
+  });
+
+  // User 2026-12-25: "czy przełączanie na inną jurysdykcję (...) zostawia tylko to, co jest aktywne?"
+  it("a switch in either direction leaves the modules, connectors, law copy and downloads of the chosen country alone", () => {
+    const settings = fs.mkdtempSync(path.join(os.tmpdir(), "lex-jur-"));
+    configureJurisdiction(settings);
+    process.env.LEX_NATIONAL_LAW_DIR = path.join(settings, "law");
+    const registry = new LexSkillRegistry(ROOT);
+    registry.scan();
+    const folders = corpusSkillDirectories(ROOT).map((directory) => path.basename(directory));
+    const offered = () => folders.filter((name) => registry.get(name));
+    try {
+      for (const country of ["PL", "RW", "PL", "RW", "DE", "PL"]) {
+        setActiveCountry(ROOT, country);
+        followJurisdiction();
+        const names = offered(), closed = inactiveCorpusFolders(ROOT);
+        expect([country, names.some((name) => name.startsWith("dr-")), names.includes("prawo-polskie-v2")]).toEqual([country, country === "PL", country === "PL"]);
+        expect([country, names.some((name) => name.startsWith("rw-")), names.includes("prawo-rwandyjskie")]).toEqual([country, country === "RW", country === "RW"]);
+        expect(names).toContain("pisma-procesowe-v3");
+        // The account model's own file tools: the other countries' folders are closed.
+        expect(closed.some((folder) => /^(?:dr-|prawo-polskie)/u.test(folder))).toBe(country !== "PL");
+        expect(closed.some((folder) => folder.startsWith("jurysdykcje/rwanda/"))).toBe(country !== "RW");
+        expect(closed).not.toContain("shared");
+        expect(claudeCorpusArgs("s", "m.json", [], undefined, false, true, closed).join(" ").includes("Read(./dr-02-")).toBe(country !== "PL");
+        
+        expect(jurisdictionServerIds(ROOT).length > 0).toBe(country === "PL");
+        expect(nationalLawStore()?.status().country ?? null).toBe(country === "RW" ? "RW" : null);
+        expect(nationalLawStore("RW")!.status().running).toBe(country === "RW");
+      }
+    } finally {
+      closeNationalLaw();
+      delete process.env.LEX_NATIONAL_LAW_DIR;
+    }
   });
 });
