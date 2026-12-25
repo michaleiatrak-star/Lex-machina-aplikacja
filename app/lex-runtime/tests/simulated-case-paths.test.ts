@@ -76,8 +76,18 @@ const ASKING = new Set(["CP-1b", "CP-PEER", "CHECKPOINT-W2", "PROCESS_PLEADING_O
 const LETTER = (step: string) =>
   `=== PISMO ===\nKraków, 22 grudnia 2026 r.\n\nSąd Rejonowy dla Krakowa-Podgórza w Krakowie\n\nPowód: Jan Kowalski\nPozwny: Adam Nowak\n\nPOZEW O ZAPŁATĘ\n\nWnoszę o zasądzenie 40 000 zł. Pozwny nie zwrócił pożyczki. Wersja ${step}.\n\nJan Kowalski\n(podpis)\n=== KONIEC PISMA ===`;
 
+// The steps the application asked for in one answer, when the test's model does them all.
+let joining = false;
+const joinedTurns: string[][] = [];
+
 function answer(system: string): string {
   const step = /Active (?:AU )?checkpoint: ([\w.-]+?)\.(?:\s|$)/u.exec(system)?.[1] ?? "";
+  const listed = joining ? /In this turn execute, in this order: ([^.]+)\./u.exec(system)?.[1]?.split(", ") : undefined;
+  if (listed) {
+    joinedTurns.push(listed);
+    steps.push(...listed);
+    return listed.map((item) => special?.(item) ?? [`## [${item}] Krok`, REPORTS[item] ?? `Krok ${item} wykonany: umowa z 12 marca, 40 000 zł.`, `✅ CHECKPOINT [${item}] — ZAMKNIĘTY`, ...(ASKING.has(item) && !auto ? ["Czy zatwierdzasz? [CZEKAM NA ODPOWIEDŹ]"] : [])].join("\n")).join("\n\n");
+  }
   steps.push(step);
   if (!step) return "Pożyczkę należy zwrócić w umówionym terminie. Co chcesz zrobić dalej?";
   const own = special?.(step);
@@ -148,6 +158,8 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 beforeEach(() => {
   auto = false;
   special = null;
+  joining = false;
+  joinedTurns.length = 0;
   prompts.length = 0;
   steps.length = 0;
 });
@@ -287,6 +299,57 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(run).not.toContain("CP-PD");
     expect((await draft()).latest.text).toContain("Wersja CP-PEER");
   }, 90_000);
+
+  async function smallCase(files: number, first = "Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.") {
+    const caseId = await newCase();
+    for (let file = 0; file < files; file += 1) {
+      await request(app).post(`/api/cases/${caseId}/files`).set("Authorization", authorization).set("Content-Type", "text/plain").set("X-Lex-Filename", `dowod-${file}.txt`).send(`Dowód ${file}: potwierdzenie wpłaty.`).expect(201);
+    }
+    const base = `/api/cases/${caseId}/workflow/process-pleading`;
+    await request(app).post(`${base}/initialize`).set("Authorization", authorization).send({ mode: "CHECKPOINT" });
+    await request(app).post(`${base}/accept-start`).set("Authorization", authorization).send({});
+    const send = conversation(caseId, "pisma-procesowe-v3");
+    const draft = async () => (await request(app).get(`${base}/draft`).set("Authorization", authorization).expect(200)).body.draft;
+    return { send, draft, body: await send(first) };
+  }
+
+  it("mała sprawa: kroki informacyjne w jednej odpowiedzi, strategia czeka na użytkownika, każdy krok raz", async () => {
+    joining = true;
+    const { send, body: first } = await smallCase(6);
+    expect(joinedTurns[0], brief(first)).toEqual(["CP-1a", "CP-1b"]);
+    expect(first.processWorkflow.checkpoints["CP-1a"], brief(first)).toBe("CLOSED");
+    expect(first.processWorkflow.pendingCheckpoint).toBe("CP-1b");
+    let body = await send("Zatwierdzam proponowaną strukturę i założenia robocze. Kontynuuj do pisma.");
+    expect(joinedTurns[1], brief(body)).toEqual(["CP-1c-skan", "CP-FSL-D", "CP-1c-macierz", "CP-1c-lancuch"]);
+    expect(body.processWorkflow.checkpoints["CP-PD"]).toBe("NA");
+    expect(body.processWorkflow.pendingCheckpoint).toBe("CP-1c-lancuch");
+    for (let turn = 0; turn < 12 && body.processWorkflow?.stage !== "FINAL"; turn += 1) body = await send("tak");
+    expect(body.processWorkflow?.stage, brief(body)).toBe("FINAL");
+    expect(new Set(steps.filter(Boolean)).size).toBe(steps.filter(Boolean).length);
+  }, 90_000);
+
+  it("krok, którego własna część nie zamyka, wykonuje się osobno w następnej wiadomości", async () => {
+    joining = true;
+    let broken = true;
+    special = (step) => (step === "CP-FSL-D" && broken ? "## [CP-FSL-D] Krok\n○ CP-FSL-D OTWARTY: brak zestawienia" : null);
+    const { send } = await smallCase(6);
+    let body = await send("tak");
+    expect(body.processWorkflow.pendingCheckpoint, brief(body)).toBe("CP-1c-skan");
+    expect(body.processWorkflow.checkpoints["CP-FSL-D"]).toBe("OPEN");
+    broken = false;
+    body = await send("tak");
+    expect(joinedTurns.at(-1)?.[0]).toBe("CP-FSL-D");
+    expect(body.processWorkflow.checkpoints["CP-FSL-D"], brief(body)).toBe("CLOSED");
+  }, 60_000);
+
+  it.each([[12, "", 2], [16, "", 1], [6, " Pracuj krok po kroku.", 1]] as const)("%i plików%s: tyle kroków w odpowiedzi, ile pozwala wielkość sprawy i polecenie", async (files, order, expected) => {
+    joining = true;
+    const { send } = await smallCase(files, `Przygotuj pozew o zapłatę 40 000 zł z umowy pożyczki.${order}`);
+    joinedTurns.length = 0;
+    await send("tak");
+    if (expected === 1) await send("tak");
+    expect(joinedTurns[0]?.length ?? 1).toBe(expected);
+  }, 60_000);
 
   const STOP = "✅ CHECKPOINT [CP-PRE-W2]\nRAPORT PRE-W2\n⛔ GATE-STOP: numer KRS pozwanego w aktach różni się od rejestru.\nPRE-W2 GATE: Wykryto rozbieżność w danych podmiotowych. Proszę potwierdzić dane przed redakcją pisma.";
   it.each([

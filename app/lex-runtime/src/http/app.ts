@@ -28,6 +28,7 @@ import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
 import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, stepStoppedForUser, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
+import { asksForSingleSteps, closePendingStep, joinedCheckpoints, joinedStepsAhead, splitJoinedAnswer, type JoinedStep } from "../process-joined-steps.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
@@ -292,7 +293,6 @@ import {
 } from "../process-pleading-execution-gate.js";
 import {
   PROCESS_AUTO_MAX_STEPS,
-  PROCESS_AUTO_AHEAD,
   runBoundedProcessAutoSequence
 } from "../process-pleading-auto-runner.js";
 import {
@@ -12619,6 +12619,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             state: ProcessPleadingState;
           }
         | null = null;
+      // Steps joined in one answer, by the size of the case (process-joined-steps.ts); a local model does one.
+      const stepsAhead = (): number =>
+        request.model.startsWith("local/") || asksForSingleSteps(parseSkillSelectionEnvelope(request.query).query)
+          ? 0
+          : joinedStepsAhead({
+              files: pleadingEvidenceFiles,
+              chars: (request.documentAttachments ?? []).reduce((sum, attachment) => sum + attachment.chunks.reduce((total, chunk) => total + chunk.text.length, 0), 0)
+            });
+      let joinedSteps: ProcessPleadingCheckpoint[] = [];
       // What the user's chat reply did to the pleading pipeline (accepted start, confirmed step, AUTO).
       let pleadingReplyNote: string | null = null;
       // Remarks the pleading's step was sent back with (confirmation mode, or the last closed step in AUTO).
@@ -12945,7 +12954,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           request.query = pleadingContinuationQuery(request.query, replyText);
           request.auxiliaryText = `${PLEADING_CONTINUATION} Odpowiedź użytkownika na poprzedni etap: «${replyText}»`;
         }
+        joinedSteps = permit.mode === "CHECKPOINT" ? joinedCheckpoints(permit.checkpoint, state!, stepsAhead(), pleadingEvidenceFiles) : [];
         request.processWorkflowContext = {
+          ...(joinedSteps.length ? { ahead: joinedSteps } : {}),
           stage: permit.stage,
           checkpoint:
             permit.checkpoint,
@@ -13683,17 +13694,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // each with its own report; the later ones close from their sections without another call
         // (2026-11-21: 16 checkpoints, each a model call of 4-5 minutes). A section that does not pass
         // the checkpoint's contract runs as its own turn, as before.
-        const W1_CHECKPOINTS = new Set<AheadCheckpoint>(PROCESS_PLEADING_CHECKPOINTS.slice(0, PROCESS_PLEADING_CHECKPOINTS.indexOf("CP-W1") + 1));
         const aheadSections = new Map<AheadCheckpoint, { result: SessionExecutionResponse; text: string; waiting: boolean }>();
         // Steps left in this request (PROCESS_AUTO_MAX_STEPS): work ahead beyond them would be thrown away.
         let autoStepsRun = 0;
         // A step answered but not saved (citations not confirmed, a state conflict): named in the answer.
         let autoSaveFailed: string | null = null;
-        const aheadOf = (checkpoint: AheadCheckpoint, state: { stage: string; mode: string; checkpoints: Record<string, string> }): AheadCheckpoint[] => {
-          if (state.mode !== "AUTO" || state.stage !== "W1" || !W1_CHECKPOINTS.has(checkpoint)) return [];
-          const order = [...W1_CHECKPOINTS];
-          return order.slice(order.indexOf(checkpoint) + 1).filter((item) => state.checkpoints[item] === "OPEN").slice(0, Math.max(0, Math.min(PROCESS_AUTO_AHEAD, PROCESS_AUTO_MAX_STEPS - autoStepsRun - 1)));
-        };
+        const autoAhead = stepsAhead();
+        const aheadOf = (checkpoint: AheadCheckpoint, state: ProcessPleadingState): AheadCheckpoint[] =>
+          joinedCheckpoints(checkpoint, state, Math.min(autoAhead, PROCESS_AUTO_MAX_STEPS - autoStepsRun - 1), pleadingEvidenceFiles);
         const auto =
           await runBoundedProcessAutoSequence<
             SessionExecutionResponse
@@ -13823,7 +13831,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 const prepared = aheadSections.get(permit.checkpoint);
                 aheadSections.delete(permit.checkpoint);
                 autoStepsRun += 1;
-                const ahead = prepared ? [] : aheadOf(permit.checkpoint, current as unknown as { stage: string; mode: string; checkpoints: Record<string, string> });
+                const ahead = prepared ? [] : aheadOf(permit.checkpoint, current);
                 const nodeRequest:
                   SessionExecutionRequest = {
                     ...request,
@@ -13845,7 +13853,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 if (prepared?.waiting) {
                   return { result: { ...prepared.result, answer: prepared.text, waitingForUser: true }, commit: true, waitingForUser: true, notApplicable: null };
                 }
-                const verdict = prepared ? aheadSectionVerdict(permit.checkpoint, prepared.text) : null;
+                const verdict = prepared ? aheadSectionVerdict(permit.checkpoint, prepared.text, pleadingFacts(permit.checkpoint)) : null;
                 const usePrepared = Boolean(prepared && verdict?.closed);
                 const nodeResult = usePrepared
                   ? { ...prepared!.result, answer: prepared!.text, waitingForUser: false }
@@ -14947,6 +14955,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         let state =
           processContext.state;
         let stepSaveFailed = citationsUnsaved !== null;
+        // One answer that did several steps: each is closed from its own part and kept as its own finding.
+        const joined = splitJoinedAnswer({
+          answer: result.answer ?? "",
+          checkpoint: processContext.permit.checkpoint,
+          ahead: joinedSteps,
+          mode: processContext.permit.mode,
+          factsOf: pleadingFacts
+        });
+        const ownAnswer = joined?.own ?? result.answer ?? "";
+        let joinedClosed: JoinedStep[] = [];
         if (
           !stepSaveFailed &&
           result.status ===
@@ -14956,6 +14974,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           processStepDone(result.workflow, processContext.permit.checkpoint) &&
           // A checkpoint that asked the user stays open until the reply, except for the approval of its result.
           (result.waitingForUser !== true ||
+            joined !== null ||
             asksForStepApproval(processContext.state.mode, processContext.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext.permit.checkpoint)))
         ) try {
           state =
@@ -14985,13 +15004,22 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       "PROCESS_PLEADING_STATE_CONFLICT"
                     );
                   }
-                  const next =
+                  let next =
                     completeProcessExecution(
                       current,
                       processContext!
                         .permit,
-                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext!.permit.checkpoint)).notApplicable
+                      evaluateCheckpointOutput(processContext!.permit.checkpoint, ownAnswer, pleadingFacts(processContext!.permit.checkpoint)).notApplicable
                     );
+                  // The informational steps before the last one need no confirmation of their own (CP-GATE §3C).
+                  const closedAhead: JoinedStep[] = [];
+                  for (const step of joined?.closed ?? []) {
+                    const open = closePendingStep(next, pleadingEvidenceFiles);
+                    if (open.stage !== "W1" || nextRequiredProcessCheckpoint(open) !== step.checkpoint) break;
+                    next = completeProcessExecution(open, requireProcessExecutionPermit(open), step.notApplicable);
+                    closedAhead.push(step);
+                  }
+                  joinedClosed = closedAhead;
                   return await options
                     .processWorkflowStore!
                     .saveProcessPleadingState({
@@ -15032,10 +15060,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               caseView.keyVersion,
               processContext.permit.checkpoint,
               processContext.permit.stage,
-              result.answer ?? "",
+              ownAnswer,
               draftProblems,
               draftNotices
             )) ?? pleadingDraftWritten;
+          for (const step of joinedClosed) {
+            await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, step.checkpoint, processContext.permit.stage, step.text, draftProblems, draftNotices);
+          }
           if (draftProblems.length) result.answer = `${result.answer ?? ""}\n\n${pleadingDraftNotice(processContext.permit.checkpoint, draftProblems)}`;
           for (const notice of draftNotices) result.answer = `${result.answer ?? ""}\n\n${notice}`;
         }

@@ -303,16 +303,14 @@ export class CoreLawToolRuntime {
     return name === LIST_TOOL || name === SEARCH_TOOL || name === READ_TOOL || name === HISTORY_TOOL;
   }
 
+  // Without counts of the acts: they change whenever an act is added or checked in ELI in the background,
+  // and this text stands in the cached prefix, so each step of a matter was written to the provider's
+  // cache anew (claim of 2026-12-24: 400-500 thousand tokens in each of nine steps).
   systemPromptAppendix(): string {
-    const withText = this.index.summaries().filter((act) => act.articleCount > 0);
-    const added = withText.filter((act) => act.origin === "USER").length;
-    const cautious = withText.filter((act) => coreLawEliCaution(act)).length;
     return [
       "# RDZEŃ PRAWA (TEKSTY Z ELI)",
-      `Lokalnie dostępne są oficjalne teksty aktów z map dziedzinowych DR i prawo-polskie, aktów dołączonych po weryfikacji w ELI i aktów dodanych przez użytkowników (${withText.length} aktów z tekstem${added ? `, w tym ${added} dodanych przez użytkowników` : ""}); listę podaje list_core_law_acts.`,
-      ...(cautious
-        ? [`Kopia ${cautious} aktów nie jest aktualnym brzmieniem (eliCaution w list_core_law_acts): ich przepisy potwierdzaj verify_legal_reference w ELI.`]
-        : []),
+      "Lokalnie dostępne są oficjalne teksty aktów z map dziedzinowych DR i prawo-polskie, aktów dołączonych po weryfikacji w ELI i aktów dodanych przez użytkowników; listę podaje list_core_law_acts.",
+      "Kopia części aktów nie jest aktualnym brzmieniem (eliCaution w list_core_law_acts): ich przepisy potwierdzaj verify_legal_reference w ELI.",
       "Dosłowne brzmienie przepisu bierz z read_core_law_article (albo search_core_law, gdy nie znasz numeru artykułu); nigdy nie cytuj przepisu z pamięci.",
       "Wynik podaje ELI, status aktu i datę pobrania. Jeśli mapa lub status wskazuje nowelizacje po tekście jednolitym, potwierdź aktualne brzmienie verify_legal_reference przed przedstawieniem go jako obowiązującego."
     ].join("\n");

@@ -64,7 +64,7 @@ describe("knowledge map", () => {
     expect(text).toContain("… (+8)");
     expect(text).toContain("KC (DU/1964/93");
     expect(text).not.toContain("KK (DU/1997/553");
-    expect(text).toContain("… oraz 1 innych aktów (search_core_law).");
+    expect(text).toContain("… oraz inne akty (search_core_law).");
   });
 
   it("marks acts added by users and acts whose copy is not current; a local model always sees added acts", () => {
@@ -87,7 +87,6 @@ describe("knowledge map", () => {
       toolNames: new Set(["read_core_law_article"]),
       coreLaw: withAdded
     });
-    expect(hosted).toContain("3 aktów, w tym 1 dodanych przez użytkowników");
     expect(hosted).toContain(
       "- Ustawa o podatku akcyzowym (DU/2025/126, 200 art.; dodany przez użytkownika; kopia nieaktualna: nowelizacje po tekście jednolitym (1)"
     );

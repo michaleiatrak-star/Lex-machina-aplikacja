@@ -140,12 +140,13 @@ export function knowledgeMapPrompt(args: {
       : acts.length <= hostedCap
         ? acts
         : ofDomains.slice(0, hostedCap);
-    const added = acts.filter((act) => act.origin === "USER").length;
+    // No counts: acts are added in the background every minute or two, and this text precedes the
+    // earlier conversation, which the provider reads from its cache only when nothing before it changed.
     lines.push(
       "",
-      `## Rdzeń aktów prawnych (lokalnie, teksty z ELI): ${acts.length} aktów${added ? `, w tym ${added} dodanych przez użytkowników` : ""}`,
+      `## Rdzeń aktów prawnych (lokalnie, teksty z ELI)`,
       ...relevant.map(actLine),
-      ...(relevant.length < acts.length ? [`… oraz ${acts.length - relevant.length} innych aktów (search_core_law).`] : []),
+      ...(relevant.length < acts.length ? ["… oraz inne akty (search_core_law)."] : []),
       args.toolNames.has("read_core_law_article")
         ? "Brzmienie przepisu: read_core_law_article / search_core_law; aktualność: verify_legal_reference."
         : "Brzmienie przepisu bierz z tych tekstów lub weryfikacji ELI, nigdy z pamięci."

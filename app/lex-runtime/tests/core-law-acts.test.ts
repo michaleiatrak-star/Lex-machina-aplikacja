@@ -200,8 +200,8 @@ describe("user-added acts", () => {
 
     // Models see the added act, its origin and that the copy is not current.
     const tools = new CoreLawToolRuntime(index);
-    expect(tools.systemPromptAppendix()).toContain("w tym 1 dodanych przez użytkowników");
-    expect(tools.systemPromptAppendix()).toContain("Kopia 1 aktów nie jest aktualnym brzmieniem");
+    // The same text whatever acts the background work adds: it stands in the provider's cached prefix.
+    expect(tools.systemPromptAppendix()).toBe(new CoreLawToolRuntime({ summaries: () => [] } as unknown as CoreLawIndex).systemPromptAppendix());
     const [listed] = await tools.runTools([{ id: "1", name: "list_core_law_acts", input: { query: "akcyz" } }]);
     expect(JSON.parse(listed!.content).acts[0]).toMatchObject({
       eli: "DU/2025/126",
