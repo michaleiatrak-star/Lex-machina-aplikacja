@@ -5328,6 +5328,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               request.accountSessionKey
           }
         : {}),
+      ...(request.accountSessionKey ? { caseKey: request.accountSessionKey } : {}),
       ...(request.accountContinuity || !resumeHostThread()
         ? { accountContinuity: request.accountContinuity ?? "none" }
         : {}),
@@ -6089,7 +6090,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                     accountCacheFrom: {
                       systemPrompt: execution.modelPrompt.systemPrompt,
                       systemPromptCachePrefix: execution.modelPrompt.systemPromptCachePrefix,
-                      messages: execution.modelPrompt.messages
+                      messages: execution.modelPrompt.messages,
+                      ...(execution.modelPrompt.caseKey ? { caseKey: execution.modelPrompt.caseKey } : {})
                     },
                     ...(nativeCorpus && execution.modelPrompt.withCorpus ? { nativeCorpus: { root: this.registry.root } } : {}),
                     tools: execution.modelPrompt.tools ?? [],

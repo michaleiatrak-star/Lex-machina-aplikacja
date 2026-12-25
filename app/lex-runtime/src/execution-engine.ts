@@ -157,7 +157,7 @@ export type VerticalSliceResult = {
   modelPrompt?: ModelPromptForReuse;
 };
 
-export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools"> & {
+export type ModelPromptForReuse = Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "caseKey" | "promptCacheKey" | "promptCacheTtl" | "messages" | "tools"> & {
   // The call had the skill corpus as its working directory (an account's native reading), not only the prompt.
   withCorpus?: boolean;
 };
@@ -576,6 +576,7 @@ export class LexExecutionEngine {
     provider: ProviderId;
     model: string;
     continuityKey?: string;
+    caseKey?: string;
     // "none": fresh account host session (document generator).
     accountContinuity?: "none";
     route: RouteDecision;
@@ -1063,6 +1064,7 @@ export class LexExecutionEngine {
                 }
               : {}),
             ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
             messages: [
               {
                 role:
@@ -2109,6 +2111,7 @@ export class LexExecutionEngine {
               ? { continuityKey: args.continuityKey }
               : {}),
             ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
             messages,
             ...(quickTools.length > 0 && trackedRunTools
               ? {
@@ -2587,6 +2590,7 @@ export class LexExecutionEngine {
             }
           : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: workflowMessages,
         ...(args.tools?.length
           ? { tools: args.tools }
@@ -2808,7 +2812,7 @@ export class LexExecutionEngine {
       output,
       events,
       ...(args.fixedAnswer === undefined
-        ? { modelPrompt: { systemPrompt, ...promptCache, messages: workflowMessages, ...(args.tools?.length ? { tools: args.tools } : {}) } }
+        ? { modelPrompt: { systemPrompt, ...promptCache, ...(args.caseKey ? { caseKey: args.caseKey } : {}), messages: workflowMessages, ...(args.tools?.length ? { tools: args.tools } : {}) } }
         : {})
     };
   }
@@ -3101,6 +3105,7 @@ export class LexExecutionEngine {
           ? { continuityKey: args.continuityKey }
           : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: mainMessages,
         tools: args.tools,
         runTools: args.runTools,
@@ -3134,6 +3139,7 @@ export class LexExecutionEngine {
         ...promptCache,
         ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
@@ -3173,6 +3179,7 @@ export class LexExecutionEngine {
         ...promptCache,
         ...(args.continuityKey ? { continuityKey: args.continuityKey } : {}),
         ...(args.accountContinuity ? { accountContinuity: args.accountContinuity } : {}),
+        ...(args.caseKey ? { caseKey: args.caseKey } : {}),
         messages: [
           { role: "user", content: effectiveQuery },
           { role: "assistant", content: response.fullText },
@@ -3215,7 +3222,7 @@ export class LexExecutionEngine {
       workflowPlan,
       output: response.fullText,
       events,
-      modelPrompt: { systemPrompt, ...promptCache, ...(native ? { withCorpus: true } : {}), messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
+      modelPrompt: { systemPrompt, ...promptCache, ...(args.caseKey ? { caseKey: args.caseKey } : {}), ...(native ? { withCorpus: true } : {}), messages: mainMessages, ...(args.tools?.length ? { tools: args.tools } : {}) }
     };
   }
 }

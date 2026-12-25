@@ -64,6 +64,8 @@ export type ProviderStreamParams = {
   systemPrompt: string;
   messages: LlmMessage[];
   continuityKey?: string;
+  /** The thread of the matter: what an account request has already sent of its fixed instructions (claudeCachedInput). */
+  caseKey?: string;
   // Account sessions (ChatGPT/Claude/Grok CLI): "none" = a fresh host session that
   // neither resumes nor records a thread. For self-contained calls (skill router,
   // document generator) whose prompt already carries the whole context.
@@ -121,7 +123,7 @@ export type ProviderStreamParams = {
    * stable instructions and tools as the main call, so the account's Claude reads them from its
    * cache instead of writing them again.
    */
-  accountCacheFrom?: Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "messages">;
+  accountCacheFrom?: Pick<ProviderStreamParams, "systemPrompt" | "systemPromptCachePrefix" | "messages" | "caseKey">;
   // The account model's own web search outside the native corpus (ChatGPT, Grok): the same record.
   onWebUse?: AccountWebUse;
 };
