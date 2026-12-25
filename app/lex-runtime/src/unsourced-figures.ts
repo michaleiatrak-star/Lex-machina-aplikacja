@@ -61,6 +61,8 @@ const UNIT = "(?:\\s*(?:zł(?:otych)?|PLN|%|dni))?";
 const NOTE = "(?:\\s*(?:(?:⚠️?|✅|🟨)\\uFE0F?\\s*\\[[^\\]\\r\\n]*\\]|\\[\\[LEXDOC[^\\]\\r\\n]*\\]\\]))*";
 const OPERATOR = "\\s*[×x*·+−–:/-]\\s*";
 const EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)\\s*=\\s*(${NUMBER})`, "gu");
+// A calculation shown in a table of the step's report: "182 040 × 15,75% × 14/365, M.P. 2024 poz. 1106 ✅ [VER: …] | 1 099,72 zł".
+const TABLE_EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)(?:,[^|\\n=]{0,300})?\\s*\\|\\s*(${NUMBER})\\s*(?:zł|PLN)`, "gu");
 const RATE = /(?<![\d,.])\d{1,2},\d{4}(?![\d,.])/gu;
 // The party's own choice (a sum it proposes) is no fact to source; court fees have their own marks (tariffs of an act).
 const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj/iu;
@@ -91,6 +93,20 @@ function listTotals(letter: string, amountsOf: (line: string) => number[]): Set<
   return totals;
 }
 const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
+
+// A rate of an earlier answer with the act it was read in: "15,75%, M.P. 2024 poz. 1106 ✅ [VER: …]" (the marker is the ledger's).
+const VERIFIED_RATE = /\d{1,2}(?:,\d{1,2})?\s*%[^|\n%]{0,80}?(?:M\.\s?P\.|Dz\.\s?U\.)[^|\n%[\]]{0,60}(?=✅\uFE0F?\s*\[VER:)/gu;
+const DAY = 86_400_000;
+/** Days of the periods a line names: "(14 dni)", "17.06–30.06.2025", both days counted. */
+function daysOf(line: string): Set<number> {
+  const days = new Set([...line.matchAll(/(?<![\d,.])(\d{1,3})\s+dni(?!\p{L})/gu)].map((match) => Number(match[1])));
+  for (const match of line.matchAll(/(?<!\d)(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s*(?:r\.\s*)?[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/gu)) {
+    const from = Date.UTC(Number(match[3] ?? match[6]), Number(match[2]) - 1, Number(match[1]));
+    const to = Date.UTC(Number(match[6]), Number(match[5]) - 1, Number(match[4]));
+    if (to >= from) days.add((to - from) / DAY + 1);
+  }
+  return days;
+}
 
 const valueOf = (written: string): number => Number(written.replace(/[^\d,.]/gu, "").replace(",", "."));
 const cents = (value: number): number => Math.round(value * 100);
@@ -153,7 +169,7 @@ export function unsourcedFigures(letter: string, sources: FigureSources): string
 
 const keyOfCents = (value: number): string => `${value % 100 === 0 ? value / 100 : `${Math.floor(value / 100)},${String(value % 100).padStart(2, "0")}`}Z`;
 
-function reviewFigures(letter: string, sources: FigureSources): { figures: string[]; derived: string[] } {
+function reviewFigures(letter: string, sources: FigureSources, report = ""): { figures: string[]; derived: string[] } {
   const known = knownFigures(sources);
   const given = new Set(known.money);
   const clean = letter.replace(/\u00a0|\u202f/gu, " ");
@@ -175,11 +191,29 @@ function reviewFigures(letter: string, sources: FigureSources): { figures: strin
     const possible = new Set(days.flatMap((count) => caseRates.flatMap((rate) => known.amounts.map((amount) => cents((amount * rate * count) / 100)))));
     for (const item of moneyIn(sentence)) if (possible.has(cents(keyValue(item.key)))) known.money.add(cents(keyValue(item.key)));
   }
+  const accept = (line: string, possible: ReadonlySet<number>) => {
+    for (const item of moneyIn(line)) if (possible.has(cents(keyValue(item.key)))) known.money.add(cents(keyValue(item.key)));
+  };
+  // "17.06–30.06.2025 (14 dni) | 182 040,00 zł | 15,75% | 1 099,72 zł": interest at a rate read, on a sum of the case, for the days of the row.
+  const counted = new Set<number>();
+  for (const line of clean.split("\n")) {
+    const rates = statedAmounts(line).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)).filter((rate) => known.rates.has(String(rate)));
+    const days = rates.length ? [...daysOf(line)] : [];
+    const interest = new Set(days.flatMap((count) => rates.flatMap((rate) => known.amounts.flatMap((amount) => [365, 366].map((year) => cents((amount * rate * count) / 100 / year))))));
+    for (const item of moneyIn(line)) if (interest.has(cents(keyValue(item.key)))) counted.add(cents(keyValue(item.key)));
+  }
+  // "Bez tego dnia kara wynosiłaby 38 480,00 zł": the case's penalty less one day of it.
+  for (const sentence of clean.split("\n").flatMap(sentencesOf).filter((item) => /bez\s+tego\s+dnia/iu.test(item))) {
+    accept(sentence, new Set(known.amounts.flatMap((whole) => caseRates.flatMap((rate) => known.amounts.map((amount) => cents(whole - (amount * rate) / 100))))));
+  }
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
+  for (const value of counted) known.money.add(value);
+  const calculations = `${clean}\n${report.replace(/\u00a0|\u202f/gu, " ")}`;
+  const equations = [...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)];
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
     size = known.money.size;
-    for (const match of clean.matchAll(EQUATION)) {
+    for (const match of equations) {
       const operands = [...match[1]!.replace(new RegExp(NOTE, "gu"), "").matchAll(new RegExp(`(?:${NUMBER})(?:\\s*%)?`, "gu"))].map((item) => item[0]);
       const value = evaluate(match[1]!);
       if (value !== null && operands.every(operandKnown) && Math.abs(value - valueOf(match[2]!)) < 0.011) known.money.add(cents(valueOf(match[2]!)));
@@ -242,7 +276,7 @@ export function fieldUnsourcedFigures(answer: string, sources: FigureSources, st
   const passed = (stored ?? "").split("\n").filter((line) => !line.includes("NIEWERYFIKOWANE")).join("\n");
   // The attack's corrections quote the block of the same answer: a figure that block no longer has goes from the quote too.
   const quoted = text.includes(PLEADING_START) ? rangesOf(text, OLD_WORDING) : [];
-  const review = reviewFigures(whole, passed ? { ...sources, readTexts: [...sources.readTexts, passed] } : sources);
+  const review = reviewFigures(whole, passed ? { ...sources, readTexts: [...sources.readTexts, passed] } : sources, text);
   // Only what this answer writes: a marked figure of the stored letter keeps its mark.
   const own = ranges.map((range) => text.slice(range.from, range.to)).join("\n").replace(/\u00a0|\u202f/gu, " ");
   const figures = review.figures.filter((figure) => own.includes(figure.replace(/%$/u, "")));
@@ -297,9 +331,10 @@ const WARNING = "w piśmie wstawiono pola zamiast liczb bez źródła";
 export function earlierSourcedLines(query: string): string {
   const answers = query.split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((part) => part.startsWith("Asystent: "));
   const refused = answers.flatMap((answer) => [...answer.matchAll(new RegExp(`${WARNING} \\(([^)]*)\\)`, "gu"))].flatMap((match) => match[1]!.split("; ")));
-  return answers
+  const rates = answers.flatMap((answer) => [...answer.matchAll(VERIFIED_RATE)].map((match) => match[0].trim()));
+  return [...rates, ...answers
     .flatMap((answer) => answer.split("\n"))
-    .filter((line) => !line.includes("NIEWERYFIKOWANE") && !line.includes(WARNING) && (amountMatches(line).length > 0 || RATE_LINE.test(line)) && !refused.some((figure) => line.includes(figure)))
+    .filter((line) => !line.includes("NIEWERYFIKOWANE") && !line.includes(WARNING) && (amountMatches(line).length > 0 || RATE_LINE.test(line)) && !refused.some((figure) => line.includes(figure)))]
     .join("\n");
 }
 
