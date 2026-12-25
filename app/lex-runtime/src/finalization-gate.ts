@@ -2,7 +2,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -1195,7 +1195,7 @@ export class FinalizationGate {
       const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
       const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
-      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText)]);
+      const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText), ...interestKeysOnLine(lineText, ledger.factAmountKeys())]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;

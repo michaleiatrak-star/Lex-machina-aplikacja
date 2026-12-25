@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { caseContentFindings } from "../src/case-content-grounding.js";
-import { locateInflected } from "../src/document-citations.js";
+import { QUOTE_UNSOURCED_MARKER, locateInflected, processDocumentCitationMarkers } from "../src/document-citations.js";
 
 const clause = "Ostateczne wynagrodzenie Wykonawcy za Dzieło, obejmujące montaż, wynosi 142 000,00 zł netto. Roszczenie jest wymagalne.";
 
@@ -25,5 +25,15 @@ describe("a ruling next to the parties' documents", () => {
     expect(missing([])).toHaveLength(1);
     expect(missing([`Protokół: pomieszczenia udostępniono ${quote}.`])).toEqual([]);
     expect(missing(["Protokół: odbiór bez zastrzeżeń."])).toHaveLength(1);
+  });
+});
+
+describe("a table of statements the claim must not make", () => {
+  const file = { documentId: "DOC-1", caseId: "SPR-1", fileName: "04-Korespondencja.docx", chunks: [{ index: 0, pageStart: 1, pageEnd: 1, text: "Do zapłaty z faktury pozostaje reszta, uregulujemy ją do końca września." }] } as never;
+  const table = (title: string, head: string) => `**${title}**\n\n| Twierdzenie | ${head} |\n|---|---|\n| „Zamawiający uznał dług 122 040 zł” | Prezes napisał w e-mailu tylko o reszcie |\n`;
+  it("is not checked as a quote from the files; another table is", () => {
+    const mark = (text: string) => processDocumentCitationMarkers(text, [file]).text.includes(QUOTE_UNSOURCED_MARKER);
+    expect(mark(table("Twierdzenia, których pozew nie może zawierać", "Dlaczego odpada"))).toBe(false);
+    expect(mark(table("Cytaty z dokumentów", "Źródło: e-mail z akt"))).toBe(true);
   });
 });

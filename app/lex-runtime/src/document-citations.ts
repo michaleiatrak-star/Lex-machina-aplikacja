@@ -641,6 +641,21 @@ function linkDocumentAnchors(text: string, entries: ChunkEntry[]): { text: strin
   return { text: output + text.slice(cursor), list };
 }
 
+/**
+ * A row of a table of statements the letter must not make ("Twierdzenia, których pozew nie może zawierać |
+ * Dlaczego odpada"): its first cell is wording the answer rejects, not a quote from the files (live 2026-12-25).
+ */
+function rejectedStatement(text: string, start: number, end: number): boolean {
+  const lineStart = text.lastIndexOf("\n", start) + 1;
+  if (!/^\s*\|\s*(?:\d+\s*\|)?[\s*_]*$/u.test(text.slice(lineStart, start)) || !/^[\s*_]*(?:\([^|\n]*\)\s*)?\|/u.test(text.slice(end, end + 200))) return false;
+  const above = text.slice(0, lineStart).split("\n");
+  let at = above.length - 2;
+  while (at >= 0 && /^\s*\|/u.test(above[at]!)) at -= 1;
+  const header = above[at + 1] ?? "";
+  const title = above.slice(Math.max(0, at - 2), at + 1).join(" ");
+  return /(?<![\p{L}])(?:odpada|odrzucon\p{L}*|niedopuszczaln\p{L}*|nie\s+(?:może|mogą|wolno|należy)\s+(?:zawiera|pisa|twierdzi|używ|podnosi)\p{L}*)/iu.test(`${title} ${header}`);
+}
+
 // Quotes without a marker: linked when found in a case document; flagged when attributed to
 // a document yet found neither there nor in the thread or the case law read in this turn.
 function linkUnmarkedQuotes(
@@ -687,6 +702,7 @@ function linkUnmarkedQuotes(
     if (/^[^.!\n]*\?/u.test(text.slice(end, end + 200)) && !/:\s*[*_]*$/u.test(text.slice(Math.max(0, match.index - 4), match.index))) continue;
     // "[[LEXDOC…]] (tłum. robocze: „…”)": the answer's own translation of the foreign passage it quotes.
     if (TRANSLATION_BEFORE.test(text.slice(Math.max(0, match.index - 60), match.index)) || FOREIGN_SCRIPT_BEFORE.test(text.slice(Math.max(0, match.index - 500), match.index))) continue;
+    if (rejectedStatement(text, match.index, end)) continue;
     if (otherTexts.some((other) => textContainsInflectedQuote(other, quote))) continue;
     // A report's table quotes the pleading itself ("zmieniam powództwo wobec pozwanej 1", the old wording and
     // the new one; live replica 2026-12-22): its own words, no case document's. A quote inside the pleading
