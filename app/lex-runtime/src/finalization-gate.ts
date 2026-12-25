@@ -412,10 +412,19 @@ export function addVerifiedJournalAddresses(text: string, ledger: VerificationLe
   }
   if (journalByAct.size === 0) return { text, added: [] };
   const lines = text.split("\n");
+  // The wording a correction replaces is a quote of the stored letter: an address added to it, and the letter no
+  // longer has such a sentence (live pleading 2026-12-25: the correction of the value in dispute was not applied).
+  const quoted = new Set<number>();
+  let inQuote = false;
+  lines.forEach((line, index) => {
+    if (/^\s*BYŁO:/u.test(line)) inQuote = true;
+    else if (/^\s*(?:MA BYĆ:|=== )/u.test(line)) inQuote = false;
+    if (inQuote) quoted.add(index + 1);
+  });
   const added: string[] = [];
   const done = new Set<string>();
   for (const reference of detectLegalReferences(text)) {
-    if (reference.kind !== "statute" || reference.span) continue;
+    if (reference.kind !== "statute" || reference.span || quoted.has(reference.line)) continue;
     const code = ACT_SUFFIX.exec(reference.claim)?.[1]?.toUpperCase();
     const lineText = lines[reference.line - 1] ?? "";
     let act: string | undefined;

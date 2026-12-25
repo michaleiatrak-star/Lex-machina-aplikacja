@@ -120,4 +120,16 @@ Pozwany policzył też dzień odbioru. Bez tego dnia kara wynosiłaby 20 800,00 
     expect(fieldUnsourcedFigures(answer("543,70"), given(read), stored).figures).toEqual([]);
     expect(fieldUnsourcedFigures(answer("643,70"), given(read), stored).figures).toEqual(["643,70"]);
   });
+  it("the value in dispute with interest on the part paid before the claim stays, a wrong one does not", () => {
+    const stored = "POZEW O ZAPŁATĘ\n\nWartość przedmiotu sporu: 60 000 zł\n\nWnoszę o zapłatę 60 000,00 zł.";
+    const answer = (total: string, value: string) => `| Odsetki | 90 000 × 15,75% × 14/365 | 543,70 zł |
+| Odsetki | 90 000 × 15,25% × 14/365 | 526,44 zł |
+| Odsetki od zapłaconych 30 000 zł | 181,23 + 175,48 | ${total} zł |
+
+${correction("Wartość przedmiotu sporu: 60 000 zł", `Wartość przedmiotu sporu: ${value} zł`)}${correction("Wnoszę o zapłatę 60 000,00 zł.", `Do kwoty 60 000,00 zł dolicza się ${total} zł odsetek od części zapłaconej.`)}`;
+    const read = ["stopa odsetek 15,75%", "stopa odsetek 15,25%"];
+    expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(read), stored).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(answer("456,71", "60 457"), given(read), stored).figures).toEqual(expect.arrayContaining(["456,71", "60 457"]));
+    expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(), stored).figures).toEqual(expect.arrayContaining(["356,71", "60 357"]));
+  });
 });

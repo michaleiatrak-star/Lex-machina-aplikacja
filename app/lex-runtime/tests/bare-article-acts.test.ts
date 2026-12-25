@@ -57,6 +57,9 @@ describe("Dz.U. of the text read in ELI and the act-name round", () => {
     expect(out.text).toBe(["Odpowiedzialność: art. 415 KC (Dz.U. 2026 poz. 795).", "Szkoda: art. 415 KC raz jeszcze."].join("\n"));
     expect(new FinalizationGate().evaluate(out.text, records).findings.find((finding) => finding.reference.kind === "journal")?.status).toBe("VERIFIED");
     expect(addVerifiedJournalAddresses("Zob. art. 415 KC (t.j. Dz.U. 2025 poz. 1071).", records).added).toEqual([]);
+    // The wording a correction replaces is a quote of the stored letter and stays as quoted.
+    const correction = "=== POPRAWKA ===\nBYŁO: Winę wykazuje powód (art. 415 KC).\nMA BYĆ: Winę i szkodę wykazuje powód (art. 415 KC).\n=== KONIEC POPRAWKI ===";
+    expect(addVerifiedJournalAddresses(correction, records).text).toBe(correction.replace("szkodę wykazuje powód (art. 415 KC", "szkodę wykazuje powód (art. 415 KC (Dz.U. 2026 poz. 795)"));
   });
 
   it("replaces the address of another verified act written after a code (KW with the KK t.j., report 2026-11-11)", async () => {

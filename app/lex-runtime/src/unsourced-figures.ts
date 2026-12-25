@@ -96,6 +96,8 @@ const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
 
 // A rate of an earlier answer with the act it was read in: "15,75%, M.P. 2024 poz. 1106 ✅ [VER: …]" (the marker is the ledger's).
 const VERIFIED_RATE = /\d{1,2}(?:,\d{1,2})?\s*%[^|\n%]{0,80}?(?:M\.\s?P\.|Dz\.\s?U\.)[^|\n%[\]]{0,60}(?=✅\uFE0F?\s*\[VER:)/gu;
+// The rate and days of an interest calculation of the report: "× 15,75% × 14/365".
+const PERIOD = /[×x*·]\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*[×x*·]\s*(\d{1,3})\s*\/\s*365(?!\d)/gu;
 const DAY = 86_400_000;
 /** Days of the periods a line names: "(14 dni)", "17.06–30.06.2025", both days counted. */
 function daysOf(line: string): Set<number> {
@@ -181,7 +183,7 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
     const value = valueOf(operand);
     if (/%/u.test(operand)) return known.rates.has(String(value));
     if (/^\s*\d{1,2},\d{4}/u.test(operand)) return known.rates.has(String(value));
-    return known.money.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
+    return known.money.has(cents(value)) || periodInterest.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
   };
   // "kara obejmowałaby 13 dni, czyli 38 480,00 zł": the case's daily rate for the days the sentence names.
   const caseRates = [...new Set([...sources.factKeys, ...sources.factTexts.flatMap((text) => statedAmounts(text).map((item) => item.key))])].filter((key) => key.endsWith("P")).map(keyValue);
@@ -195,12 +197,22 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
     for (const item of moneyIn(line)) if (possible.has(cents(keyValue(item.key)))) known.money.add(cents(keyValue(item.key)));
   };
   // "17.06–30.06.2025 (14 dni) | 182 040,00 zł | 15,75% | 1 099,72 zł": interest at a rate read, on a sum of the case, for the days of the row.
+  // The same rate and days on another sum of the case ("460,27 + 362,47 + 350,96": interest on the part paid before the claim).
   const counted = new Set<number>();
+  const periods = new Map<string, number>();
   for (const line of clean.split("\n")) {
     const rates = statedAmounts(line).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)).filter((rate) => known.rates.has(String(rate)));
     const days = rates.length ? [...daysOf(line)] : [];
     const interest = new Set(days.flatMap((count) => rates.flatMap((rate) => known.amounts.flatMap((amount) => [365, 366].map((year) => cents((amount * rate * count) / 100 / year))))));
-    for (const item of moneyIn(line)) if (interest.has(cents(keyValue(item.key)))) counted.add(cents(keyValue(item.key)));
+    for (const item of moneyIn(line)) {
+      if (!interest.has(cents(keyValue(item.key)))) continue;
+      counted.add(cents(keyValue(item.key)));
+      for (const rate of rates) for (const count of days) periods.set(`${rate}/${count}`, (rate * count) / 100 / 365);
+    }
+  }
+  for (const match of report.replace(/\u00a0|\u202f/gu, " ").matchAll(PERIOD)) {
+    const rate = valueOf(match[1]!);
+    if (known.rates.has(String(rate))) periods.set(`${rate}/${match[2]}`, (rate * Number(match[2])) / 100 / 365);
   }
   // "Bez tego dnia kara wynosiłaby 38 480,00 zł": the case's penalty less one day of it.
   for (const sentence of clean.split("\n").flatMap(sentencesOf).filter((item) => /bez\s+tego\s+dnia/iu.test(item))) {
@@ -208,15 +220,20 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   }
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   for (const value of counted) known.money.add(value);
+  const periodInterest = new Set([...periods.values()].flatMap((share) => known.amounts.map((amount) => cents(amount * share))));
   const calculations = `${clean}\n${report.replace(/\u00a0|\u202f/gu, " ")}`;
   const equations = [...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)];
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
+  const results = new Set<number>();
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
     size = known.money.size;
     for (const match of equations) {
       const operands = [...match[1]!.replace(new RegExp(NOTE, "gu"), "").matchAll(new RegExp(`(?:${NUMBER})(?:\\s*%)?`, "gu"))].map((item) => item[0]);
       const value = evaluate(match[1]!);
-      if (value !== null && operands.every(operandKnown) && Math.abs(value - valueOf(match[2]!)) < 0.011) known.money.add(cents(valueOf(match[2]!)));
+      if (value !== null && operands.every(operandKnown) && Math.abs(value - valueOf(match[2]!)) < 0.011) {
+        known.money.add(cents(valueOf(match[2]!)));
+        results.add(cents(valueOf(match[2]!)));
+      }
     }
     // A total of the letter's own sourced items, and a sum rounded up to full złote (the value in dispute).
     const items = stated.filter((value) => known.money.has(value)).slice(0, 16);
@@ -233,7 +250,7 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
       }
     }
     for (const value of stated) {
-      if (totals.has(value) || (value % 100 === 0 && [...totals].some((total) => total < value && value - total < 100))) known.money.add(value);
+      if (totals.has(value) || (value % 100 === 0 && [...totals, ...results].some((total) => total < value && value - total < 100))) known.money.add(value);
     }
   }
 
