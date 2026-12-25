@@ -141,6 +141,25 @@ describe("HARD GATE: rates, deadlines and penalties", () => {
   });
 });
 
+describe("HARD GATE: a quarter of a read court fee", () => {
+  const record = (claim: string, evidence: string) => ({ claim, kind: "statute" as const, status: "VERIFIED" as const, sourceUrl: "https://eli.gov.pl/uksc", sourceTier: "R1" as const, fetchedAt: "2026-12-25T00:00:00Z", evidence });
+  const fee = record("art. 13 UKSC", "Art. 13. 1. W sprawach o prawa majątkowe pobiera się od pisma opłatę stałą: 6) ponad 10 000 złotych do 15 000 złotych – w kwocie 750 złotych.");
+  const quarter = record("art. 19 UKSC", "Art. 19. 2. Czwartą część opłaty pobiera się od pozwu: 1) spełniającego przesłanki do rozpoznania w postępowaniu nakazowym.");
+  const line = (sum: string) => `Pozew jest zasadny z odsetkami. Najlepszy jest nakaz zapłaty, z opłatą ${sum} zł zamiast 750 zł. Zob. art. 13 i art. 19 UKSC.`;
+  const unread = (text: string, records: Array<ReturnType<typeof record>>) => {
+    const ledger = new VerificationLedger();
+    records.forEach((item) => ledger.add(item));
+    return finalize(text, ledger).text.includes("zł ⚠️ [NIEWERYFIKOWANE] zamiast");
+  };
+
+  it("188 zł of a read 750 zł passes; another sum, or no rule of the quarter read, stays marked", () => {
+    expect(unread(line("188"), [fee, quarter])).toBe(false);
+    expect(unread(line("187"), [fee, quarter])).toBe(true);
+    expect(unread(line("250"), [fee, quarter])).toBe(true);
+    expect(unread(line("188"), [fee])).toBe(true);
+  });
+});
+
 describe("HARD GATE: a deadline the letter sets itself", () => {
   it("polite forms and a time counted from this letter are the sender's, not a statute's (live C12-018)", () => {
     expect(amountMatches("Proszę o zwrot kaucji w terminie 7 dni na rachunek bankowy.")).toEqual([]);

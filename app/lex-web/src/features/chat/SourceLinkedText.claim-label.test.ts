@@ -16,4 +16,11 @@ describe("verifiedClaimLabel: kilka przepisów z jednej strony ELI", () => {
     expect(verifiedClaimLabel("u", "zob. art. 5 § 12 KC, a dalej art. 7 KC ", own)).toBe("art. 7 KC");
     expect(verifiedClaimLabel("u", "zob. art. 5 KC ", own)).toBe("art. 5 § 1 KC");
   });
+
+  it("indeks w nawiasie z tekstu ELI: art. 458¹¹ nie dostaje etykiety art. 458[10] (mała sprawa 2026-12-25)", () => {
+    const own = ["art. 458[10] KPC", "art. 458[11] KPC"].map((claim) => ({ claim, url: PAGE }));
+    expect(verifiedClaimLabel(PAGE, "wykazuje się co do zasady dokumentem: art. 458¹¹ KPC ✅ ", own)).toBe("art. 458[11] KPC");
+    expect(verifiedClaimLabel(PAGE, "dowód ze świadków: art. 458^10 KPC ✅ ", own)).toBe("art. 458[10] KPC");
+    expect(verifiedClaimLabel(PAGE, "zob. art. 458¹² KPC ", own)).toBe("art. 458[10] KPC, art. 458[11] KPC");
+  });
 });

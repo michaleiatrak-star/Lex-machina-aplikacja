@@ -12,8 +12,9 @@ type SourceLinkedTextProps = {
   before?: string;
 };
 
+// The article with its index: "art. 458[11]" is not "art. 458[10]" of the same page.
 function articleNumber(claim: string): string | null {
-  return /art\.\s*(\d+[a-z]*)/iu.exec(claim)?.[1]?.toLocaleLowerCase("pl") ?? null;
+  return /art\. (\d+[a-z]*(?:\^\d+[a-z]*)?)/u.exec(provisionKey(claim))?.[1] ?? null;
 }
 
 // Opis linku VER: weryfikowany przepis zamiast adresu. Przy kilku przepisach
@@ -37,9 +38,9 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
   for (const claim of claims) {
     const number = articleNumber(claim);
     if (!number) continue;
-    const pattern = new RegExp(`(?<![\\d])${number}(?![\\d])`, "gu");
+    const pattern = new RegExp(`(?<![\\d^])${number.replace("^", "\\^")}(?![\\d^])`, "gu");
     let at = -1;
-    for (const found of text.matchAll(pattern)) at = found.index ?? at;
+    for (const found of written.matchAll(pattern)) at = found.index ?? at;
     if (at >= 0 && (!best || at > best.at)) best = { claim, at };
   }
   return best?.claim ?? claims.join(", ");
@@ -47,11 +48,12 @@ export function verifiedClaimLabel(url: string, before: string, sources: SourceC
 
 const SUPERSCRIPT: Record<string, string> = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9" };
 
-// "Art. 477⁹ §3" and "art. 477^9 § 3" alike: lower case, superscript as ^, one space.
+// "Art. 477⁹ §3", "art. 477[9] § 3" and "art. 477^9 § 3" alike: lower case, superscript as ^, one space.
 function provisionKey(value: string): string {
   return value
     .toLocaleLowerCase("pl")
     .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/gu, (digits) => "^" + [...digits].map((digit) => SUPERSCRIPT[digit]).join(""))
+    .replace(/(?<=\d)\[(\d{1,3}[a-z]?)\]/gu, "^$1")
     .replace(/\s*\^\s*/gu, "^")
     .replace(/(art\.|§|ust\.|pkt|lit\.)\s*/gu, "$1 ")
     .replace(/\s+/gu, " ")
