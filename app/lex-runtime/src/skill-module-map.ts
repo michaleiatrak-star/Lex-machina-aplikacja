@@ -284,6 +284,32 @@ function wordStems(text: string): RegExp[][] {
     });
 }
 
+const REPLY = /(?<!\p{L})(?:odpowied\p{L}*\s+na\s+(?:\p{L}+\s+){0,2}(?:poz[we]|apelacj|skarg|sprzeciw|pism|zażaleni|wnios|zarzut)|ripost|replik|sprzeciw|przeciwnik|zarzut\p{L}*\s+od\s+nakazu)/iu;
+const APPEAL = /(?<!\p{L})(?:apelacj|zażaleni|odwoła|sprzeciw|skarg|zaskarż|zarzut\p{L}*\s+od\s+nakazu)/iu;
+// The kind of matter a module is for. Its line in the map is met by common words too ("obowiązkowy", "ocena",
+// "pismo", "roszczenia"): a claim for payment read the modules on a child's good, on appeals, on complaints to the
+// prosecutor and on a reply to the opponent's letter (measured 2026-12-25).
+const MATTER_OF: Array<[RegExp, RegExp]> = [
+  [/engines\/appellate-engine|zazalenie-adresat-gate/u, APPEAL],
+  [/engines\/prosecution-complaint-engine/u, /(?<!\p{L})(?:prokurat|śledztw|dochodzeni|policj|podejrzan|oskarż|przestęp)/iu],
+  [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:dzieck|dzieci|małoletni|nieletni|alimen|rodzic|syn(?:a|em|owi)?(?!\p{L})|cór(?:k|c)|opiek\p{L}*\s+nad)/iu],
+  [/engines\/(?:rebuttal-drafting|opponent-pleading-attack)-engine|MOD-OBAL\.md/u, REPLY],
+  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:rozpraw|posiedzeni|zezna|świad(?:ek|k)|przesłucha|w\s+toku|sygn)/iu],
+  [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu]
+];
+
+/** False for a module of another kind of matter than the case's text speaks of. */
+function matterFits(resource: string, text: string): boolean {
+  return MATTER_OF.every(([module, matter]) => !module.test(resource) || matter.test(text));
+}
+
+// The other way round: the map's line shares too few words with such a case, so the module it is written for was not read
+// (a claim for a child's maintenance, a letter after a hearing with testimony).
+const MATTER_CALLS: Array<[RegExp, RegExp]> = [
+  [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:małoletni|alimen|władz\p{L}*\s+rodziciel|kontakt\p{L}*\s+z\s+(?:dzie|syn|cór))/iu],
+  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:po\s+(?:\p{L}+\s+)?rozpraw|zezna)/iu]
+];
+
 /** Entries that apply: the stage (if any) and "always", or a condition the case text meets. */
 export function triggeredModules(entries: ModuleEntry[], args: { text: string; stage?: string | null }): Array<ModuleEntry & { why: string }> {
   const result: Array<ModuleEntry & { why: string }> = [];
@@ -291,6 +317,11 @@ export function triggeredModules(entries: ModuleEntry[], args: { text: string; s
     if (entry.stage && entry.stage !== args.stage) continue;
     if (entry.always) {
       result.push({ ...entry, why: entry.stage ? `etap ${entry.stage}: zawsze` : "zawsze" });
+      continue;
+    }
+    if (!matterFits(entry.resource, args.text)) continue;
+    if (MATTER_CALLS.some(([module, matter]) => module.test(entry.resource) && matter.test(args.text))) {
+      result.push({ ...entry, why: "rodzaj sprawy" });
       continue;
     }
     // A long condition needs two of its words in the case text, a short one one.

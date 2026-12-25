@@ -113,6 +113,10 @@ export function schemaCorrection(gaps: readonly SchemaGap[]): string {
   ].join("\n");
 }
 
+/** Opening of the strength round: what the findings below ask for is written in, the letter is not written again. */
+export const STRENGTH_POINT_EDITS =
+  "KONTROLA APLIKACJI — siła pisma. Popraw projekt punktowo, nie pisz go od nowa: zdanie albo akapit do zmiany podaj w nowym brzmieniu, a nowy akapit dopisz pod zdaniem, po którym ma stanąć (w \"bylo\" to zdanie, w \"ma_byc\" to samo zdanie i pod nim nowy akapit). Poprawki mają objąć wszystkie braki poniżej; gdy brak nie ma znaczenia dla sprawy, dopisz powód w uwagach poza pismem.";
+
 /** The same for a round of point edits: what is there stays, the missing element is written next to it. */
 export function schemaPointEdits(gaps: readonly SchemaGap[]): string {
   return [

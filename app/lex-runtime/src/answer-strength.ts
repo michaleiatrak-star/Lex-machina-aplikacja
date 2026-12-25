@@ -106,7 +106,7 @@ export function strengthGaps(answer: string, passages: readonly FilePassage[], r
 }
 
 export function strengthCorrection(gaps: readonly StrengthGap[]): string {
-  const parts = ["KONTROLA APLIKACJI — siła pisma. Popraw projekt i oddaj go w całości:"];
+  const parts: string[] = [];
   for (const gap of gaps) {
     if (gap.kind === "REQUIRED") {
       parts.push(

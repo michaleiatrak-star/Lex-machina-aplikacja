@@ -14,6 +14,7 @@ import type { VerificationRecord } from "../src/verification-ledger.js";
 import {
   mergeThreadEvidence,
   revalidateThreadEvidence,
+  validThreadEvidence,
   claimAct,
   threadEvidencePrompt,
   type ThreadEvidence
@@ -230,5 +231,32 @@ describe("thread evidence memory in a session", () => {
     await expect(
       run(evidence([verified("art. 233 § 1 KK")]), async () => freshness({ currentEli: "DU/2026/100" }))
     ).rejects.toThrow("Gate I runtime prelude");
+  });
+});
+
+describe("the wordings of the thread's provisions by article", () => {
+  it("gives an article once with every unit cited, in either spelling", async () => {
+    const { threadArticleKey, wordingsByArticle } = await import("../src/thread-evidence.js");
+    expect(threadArticleKey("art. 126¹ § 3 KPC")).toBe(threadArticleKey("art. 126^1 KPC"));
+    expect(threadArticleKey("art. 126 KPC")).not.toBe(threadArticleKey("art. 126^1 KPC"));
+    expect(threadArticleKey("art. 4 KC")).not.toBe(threadArticleKey("art. 4 ustawy o przeciwdziałaniu"));
+    const articles = wordingsByArticle(new Map([["art. 126 § 2 KPC", "Art. 126. całość"], ["art. 126 KPC", ""], ["art. 118 KC", "Art. 118."]]));
+    expect(articles).toEqual([{ claims: ["art. 126 § 2 KPC", "art. 126 KPC"], text: "Art. 126. całość" }, { claims: ["art. 118 KC"], text: "Art. 118." }]);
+  });
+});
+
+describe("courts and rates of earlier steps", () => {
+  it("keeps what settles the matter and never a registry's record or an address", async () => {
+    const { courtsInResult, threadLookup } = await import("../src/thread-evidence.js");
+    const content = JSON.stringify({ status: "FOUND", sr: { nazwa: "Sąd Rejonowy w Pile" }, so: { nazwa: "Sąd Okręgowy w Poznaniu" } });
+    expect(courtsInResult(content)).toEqual(["Sąd Rejonowy w Pile", "Sąd Okręgowy w Poznaniu"]);
+    const court = threadLookup("court_for_address", { address: "ul. Tajna 5, [PII:ADDRESS:0002]", kind: "gospodarcze" }, content, false, "2026-12-25T10:00:00Z", courtsInResult(content));
+    expect(court?.what).toBe("court_for_address([PII:ADDRESS:0002]; gospodarcze)");
+    expect(threadLookup("search_federated_legal_sources", { source: "nbp", query: "EUR", dateTo: "2025-05-07" }, "EUR 4,2711 z 2025-05-07", false, "2026-12-25T10:00:00Z")?.what).toBe("kurs NBP (EUR, 2025-05-07)");
+    expect(threadLookup("search_federated_legal_sources", { source: "krs", query: "0000000001" }, "Zarząd: osoba", false, "2026-12-25T10:00:00Z")).toBeNull();
+    expect(threadLookup("search_federated_legal_sources", { source: "krs", query: "0000000001" }, "", true, "2026-12-25T10:00:00Z")?.result).toContain("bez wyniku");
+    const memory = validThreadEvidence(JSON.parse(JSON.stringify(mergeThreadEvidence(null, [], [], "2026-12-25T10:00:00Z", { lookups: [court!, court!] }))))!;
+    expect(memory.lookups).toHaveLength(1);
+    expect(threadEvidencePrompt(memory, { reused: [], recheck: [] })).toContain("Sąd Okręgowy w Poznaniu");
   });
 });

@@ -2641,7 +2641,8 @@ export class LexExecutionEngine {
       const caseFacts = {
         witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText),
         ...(args.processWorkflowContext.evidenceFiles !== undefined ? { evidenceFiles: args.processWorkflowContext.evidenceFiles } : {}),
-        ...(args.processWorkflowContext.answered ? { answered: true } : {})
+        ...(args.processWorkflowContext.answered ? { answered: true } : {}),
+        ...(args.processWorkflowContext.draft ? { letter: args.processWorkflowContext.draft.text } : {})
       };
       const first = evaluateCheckpointOutput(checkpoint, output, caseFacts);
       if ((waitsForUser(output) && !caseFacts.answered) || (checkpoint === "CP-1a" && reductionOffer(output))) {
@@ -2663,6 +2664,10 @@ export class LexExecutionEngine {
                 { role: "assistant", content: output },
                 { role: "user", content: checkpointCorrectionPrompt(checkpoint, correctableMissing(remaining)) }
               ],
+              // The main call's tools too: without them the provider's cache started over (524k tokens written again for a
+              // short correction, live pleading 2026-12-25), and a placeholder could not be verified in the round.
+              ...(args.tools?.length ? { tools: args.tools } : {}),
+              ...(args.runTools ? { runTools: args.runTools } : {}),
               accountEffort: "medium",
               reasoning: "none"
             });
@@ -2714,6 +2719,9 @@ export class LexExecutionEngine {
                 ].join("\n")
               }
             ],
+            // The main call's tools: the same cached prefix, and what is added can be verified.
+            ...(args.tools?.length ? { tools: args.tools } : {}),
+            ...(args.runTools ? { runTools: args.runTools } : {}),
             accountEffort: "medium",
             reasoning: "none"
           });
@@ -2760,6 +2768,9 @@ export class LexExecutionEngine {
                 ].join("\n")
               }
             ],
+            // The main call's tools: the same cached prefix, and what is added can be verified.
+            ...(args.tools?.length ? { tools: args.tools } : {}),
+            ...(args.runTools ? { runTools: args.runTools } : {}),
             accountEffort: "medium",
             reasoning: "none"
           });

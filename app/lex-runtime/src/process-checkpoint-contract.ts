@@ -3,6 +3,7 @@ import { BATCHING_FILES } from "./process-pleading-applicability.js";
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
 import type { ProcessPleadingCheckpoint } from "./process-pleading-state.js";
+import { pleadingStepText } from "./process-pleading-draft.js";
 import { SUPPLEMENT_FORM, SUPPLEMENT_MARKER } from "./answer-corrections.js";
 
 /**
@@ -273,6 +274,10 @@ export type CheckpointOutputReport = {
 };
 
 /** What the checkpoint turn's answer must show (and an N/A of a conditional checkpoint). */
+// "Świadczenie" (a contract's performance, a benefit) is no witness: an acceptance protocol with it brought the
+// witness module, 26 thousand characters, into every step of a claim for payment (measured 2026-12-25).
+const TESTIMONY = /(?<!\p{L})(?:świad(?:ek|k)\p{L}*|zezna\p{L}*)/iu;
+
 /**
  * The case's files hold a witness's testimony the pleading builds on: two or more hearing records with
  * testimony, or one when the request is about testimony (SKILL.md W1.2c-SW, SW-DETECT-HARD).
@@ -281,8 +286,8 @@ export function witnessTestimonyCase(documentContext: string | undefined, reques
   if (!documentContext) return false;
   const records = documentContext
     .split(/\n\n---\n\n/u)
-    .filter((block) => /PROTOK[OÓ]Ł/iu.test(block) && /(?<!\p{L})(?:świad\p{L}*|zezna\p{L}*)/iu.test(block)).length;
-  return records >= 2 || (records >= 1 && /(?<!\p{L})(?:zezna\p{L}*|świad\p{L}*)/iu.test(request));
+    .filter((block) => /PROTOK[OÓ]Ł/iu.test(block) && TESTIMONY.test(block)).length;
+  return records >= 2 || (records >= 1 && TESTIMONY.test(request));
 }
 
 export type CheckpointCaseFacts = {
@@ -290,7 +295,20 @@ export type CheckpointCaseFacts = {
   evidenceFiles?: number;
   // The user has accepted ("tak", "kontynuuj") after this very step stopped for them: it asks no second time.
   answered?: boolean;
+  // The letter as it stood before this answer: what is left to verify is judged on it with the answer's corrections in.
+  letter?: string;
 };
+
+/** Text a correction replaces ("BYŁO: …") is quoted, not written: the placeholder in it is the one just resolved. */
+const REPLACED_TEXT = /^[ \t]*BYŁO:[\s\S]*?(?=^[ \t]*MA BYĆ:)/gmu;
+
+/** A W3 placeholder still open after the answer: in its own text, or in the letter it corrected. */
+function placeholderLeft(text: string, letter: string | undefined): boolean {
+  if (W3_PLACEHOLDER.test(text.replace(REPLACED_TEXT, ""))) return true;
+  if (!letter) return false;
+  const written = pleadingStepText(text, letter);
+  return W3_PLACEHOLDER.test(written.kind === "FULL" ? written.text : letter);
+}
 
 /**
  * The previous answer is this step's and it stopped for the user (a question, GATE-STOP). The reply runs the step
@@ -360,7 +378,7 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   }
   // W3.1 verifies every provision W2 left as "⚠️[art. X ustawa — WERYFIKACJA W3]": after it each one is
   // a verified citation or ⚠️ [NIEWERYFIKOWANE] (X P 19/26, 2026-12-22: four placeholders reached the file).
-  if (checkpoint === "CP-QUALITY" && W3_PLACEHOLDER.test(text)) missing.push("W3_ZASLEPKI_WERYFIKACJI");
+  if (checkpoint === "CP-QUALITY" && placeholderLeft(text, facts.letter)) missing.push("W3_ZASLEPKI_WERYFIKACJI");
   if (checkpoint === "CP-PEER") {
     const register = text.slice(Math.max(0, text.toLocaleUpperCase("pl").lastIndexOf("REJESTR KROKÓW")));
     // "POMINIĘTY: 0", "OCZEKUJE: brak" count none.
@@ -510,7 +528,9 @@ export function checkpointModuleNames(): Map<string, ProcessPleadingCheckpoint> 
  * not found, or found out of order, has no section (it runs as its own turn).
  */
 export function checkpointSections(answer: string, checkpoints: readonly ProcessPleadingCheckpoint[]): Map<ProcessPleadingCheckpoint, string> {
-  const lines = answer.split("\n");
+  // The register the application puts under the letter (step-register.ts) names CP-AUDYT as still to come: read as
+  // the last section's own words, it sent a finished audit to run again as its own turn.
+  const lines = answer.split(/^REJESTR KROKÓW \(ST-FINAL, potwierdzony przez aplikację\)/mu, 1)[0]!.split("\n");
   const starts: Array<{ checkpoint: ProcessPleadingCheckpoint; line: number }> = [];
   let from = 0;
   for (const checkpoint of checkpoints) {

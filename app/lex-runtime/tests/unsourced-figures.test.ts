@@ -55,7 +55,7 @@ Zarzut dotyczy dwóch krzeseł o łącznej cenie 738,00 zł brutto (2 × 369,00 
 Nawet wtedy co najmniej 13 712,00 zł pozostawałoby należne.
 Świadczenie jest wyższe niż 5 000 zł, ale niższe niż 50 000 zł. Paragraf 4 przewiduje karę 1% dziennie.
 Dowód uiszczenia opłaty 188 zł.`, "14 450 zł");
-    expect(fieldUnsourcedFigures(text, sources())).toEqual({ text, figures: [] });
+    expect(fieldUnsourcedFigures(text, sources())).toMatchObject({ text, figures: [] });
   });
 
   it("keeps a share of one sum of the case in another, not a share of nothing", () => {
@@ -92,7 +92,7 @@ Dowód uiszczenia opłaty 188 zł.`, "14 450 zł");
     expect(fieldUnsourcedFigures(letter("Żądam też 30 000 zł tytułem zadośćuczynienia.\nŁącznie zadośćuczynienie to 30 000 zł.", "14 450 zł"), sources()).figures).toEqual([]);
     expect(fieldUnsourcedFigures(letter("Grzywna wynosi 7 777 zł (art. 5 ustawy).", "14 450 zł"), sources({ provisionsRead: (s) => !s.includes("art.") })).figures).toEqual([]);
     const analysis = "Rekompensata to 70 × 4,1839 zł = 292,87 zł.";
-    expect(fieldUnsourcedFigures(analysis, sources())).toEqual({ text: analysis, figures: [] });
+    expect(fieldUnsourcedFigures(analysis, sources())).toMatchObject({ text: analysis, figures: [] });
   });
 
   it("finds the letter between the report above it and the one below", () => {

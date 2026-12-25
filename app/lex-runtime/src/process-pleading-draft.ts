@@ -240,9 +240,14 @@ export function applySectionChanges(text: string, changes: ReadonlyArray<{ headi
   return { text: lines.join("\n").replace(/\n{3,}/gu, "\n\n").trim(), problems };
 }
 
+// The placeholder W3 resolves ("⚠️[art. 627 KC — WERYFIKACJA W3]") is the draft's own text: dropped like a mark, each
+// correction of it came down to "()" and 17 of 37 were not applied (live pleading 2026-12-25).
+const APPLICATION_MARKS = /\s*(?:(?:✅|⚠️|🟨)\s*\[(?![^\]\n]*WERYFIKACJA\s+W3\s*\])[^\]\n]*\]|\[\[LEXDOCREF:[^\]]*\]\])/gu;
+const W3_PLACEHOLDER = /WERYFIKACJA\s+W3\s*\]/u;
+
 /** The text as a fragment is looked for in it (no marks of the application, bold, quote shapes or spacing), with the place of each character. */
 function comparable(text: string): { text: string; at: number[] } {
-  const plain = text.replace(HEADING_MARKS, (mark) => "\u0000".repeat(mark.length));
+  const plain = text.replace(APPLICATION_MARKS, (mark) => "\u0000".repeat(mark.length));
   let out = "";
   const at: number[] = [];
   for (let index = 0; index < plain.length; index += 1) {
@@ -263,11 +268,18 @@ function comparable(text: string): { text: string; at: number[] } {
 export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string; to: string }>): { text: string; missed: string[] } {
   let result = text;
   const missed: string[] = [];
-  for (const edit of edits) {
+  // A provision cited in several places has the same placeholder in each: one correction resolves them all.
+  const everywhere = edits.flatMap((edit) => {
+    const from = W3_PLACEHOLDER.test(edit.from) ? comparable(edit.from).text.trim() : "";
+    const to = comparable(edit.to).text;
+    const times = from.length >= 8 && !to.includes(from) ? comparable(result).text.split(from).length - 1 : 1;
+    return Array.from({ length: Math.max(1, times) }, () => ({ ...edit, repeats: times > 1 }));
+  });
+  for (const edit of everywhere) {
     const whole = comparable(result);
     const from = comparable(edit.from).text.trim();
     const found = from.length >= 8 ? whole.text.indexOf(from) : -1;
-    if (found < 0 || whole.text.indexOf(from, found + 1) >= 0) {
+    if (found < 0 || (!edit.repeats && whole.text.indexOf(from, found + 1) >= 0)) {
       missed.push(`poprawki nie naniesiono (${found < 0 ? "nie ma takiego fragmentu w projekcie" : "fragment występuje w projekcie więcej niż raz"}): „${edit.from.replace(/\s+/gu, " ").trim().slice(0, 120)}”`);
       continue;
     }
@@ -317,10 +329,14 @@ export function pleadingStepText(answer: string, previous: string | null): Plead
   if ((answer.match(/^\W*ZMIANA SEKCJI:/gmu)?.length ?? 0) > changes.length) {
     return { kind: "PROBLEM", problem: "nieczytelna linia zmiany sekcji: nowa wersja nie została zapisana" };
   }
-  const edits = [...answer.matchAll(/^=== POPRAWKA ===[^\n]*\n\s*BYŁO:[ \t]*([\s\S]*?)\n\s*MA BYĆ:[ \t]*([\s\S]*?)\n?^=== KONIEC POPRAWKI ===/gmu)].map((match) => ({ from: match[1]!, to: match[2]! }));
-  if ((answer.match(/^\W*POPRAWKA ===/gmu)?.length ?? 0) > edits.length) {
+  const written = [...answer.matchAll(/^=== POPRAWKA ===[^\n]*\n\s*BYŁO:[ \t]*([\s\S]*?)\n\s*MA BYĆ:[ \t]*([\s\S]*?)\n?^=== KONIEC POPRAWKI ===/gmu)].map((match) => ({ from: match[1]!, to: match[2]! }));
+  const edits = written
+    // The same text before and after: no change, and no version of its own (four of 17 corrections, live claim 2026-12-25).
+    .filter((edit) => edit.from.trim() !== edit.to.trim());
+  if ((answer.match(/^\W*POPRAWKA ===/gmu)?.length ?? 0) > written.length) {
     return { kind: "PROBLEM", problem: "nieczytelny albo ucięty blok poprawki: nowa wersja nie została zapisana" };
   }
+  if (!edits.length && !changes.length && written.length) return { kind: "UNCHANGED" };
   if (changes.length || edits.length) {
     if (!previous) return { kind: "PROBLEM", problem: "zmiany sekcji bez zapisanego projektu" };
     const cut = changes.some((match) => !match[0].includes(SECTION_CHANGE_END));

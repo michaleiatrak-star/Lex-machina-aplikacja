@@ -102,4 +102,11 @@ describe("kolejność dziedzin pytania zostaje (test na żywo 2026-12-18)", () =
     const question = "Starosta odmówił mi pozwolenia na budowę domu jednorodzinnego z powodu niezgodności z planem miejscowym. Jak się odwołać?";
     expect(orderTurnDomains(registry, question, [], rankDomains(registry, rows, question))[0]?.skill).toMatch(/^dr-09/u);
   });
+
+  it("does not read a contractor's fee and a deduction from it as labour law", () => {
+    const claim = "Pozew o zapłatę wynagrodzenia z umowy o dzieło. Zamawiający dokonał potrącenia z wynagrodzenia wykonawcy kary umownej za opóźnienie.";
+    expect(rankDomains(registry, rows, claim).filter((domain) => domain.strong).map((domain) => domain.skill.slice(0, 5))).not.toContain("dr-04");
+    const wage = "Pracodawca dokonał potrącenia z wynagrodzenia bez zgody pracownika.";
+    expect(rankDomains(registry, rows, wage)[0]?.skill.slice(0, 5)).toBe("dr-04");
+  });
 });

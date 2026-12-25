@@ -41,7 +41,16 @@ const OWN_DEMAND =
 
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
-  return !(NORMATIVE_CONTEXT.test(lineText) || RATE_CONTEXT.test(lineText)) || OWN_DEMAND.test(lineText) ? [] : statedAmounts(lineText);
+  if (!(NORMATIVE_CONTEXT.test(lineText) || RATE_CONTEXT.test(lineText)) || OWN_DEMAND.test(lineText)) return [];
+  const amounts = statedAmounts(lineText);
+  // An exchange rate without its currency ("Kurs euro z 31.03.2025: 4,1839"): unmarked in a step's report, it passed
+  // for a rate read from a source in the next step.
+  const rates = /(?<![\p{L}])kurs\p{L}*/iu.test(lineText)
+    ? [...lineText.matchAll(/(?<![\d,.])\d{1,2},\d{4}(?![\d,]|\.\d)/gu)]
+        .map((match) => ({ text: match[0], start: match.index, end: match.index + match[0].length, key: `${match[0]}Z` }))
+        .filter((rate) => !amounts.some((amount) => amount.start <= rate.start && amount.end >= rate.end))
+    : [];
+  return rates.length ? [...amounts, ...rates].sort((a, b) => a.start - b.start) : amounts;
 }
 
 /** Every number with a unit in the line, whatever the line is about. */

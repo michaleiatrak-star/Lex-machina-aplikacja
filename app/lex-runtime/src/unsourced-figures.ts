@@ -1,4 +1,5 @@
 import { answerLetterLines, letterText } from "./answer-document.js";
+import { PLEADING_START, pleadingStepText } from "./process-pleading-draft.js";
 import { amountMatches, factProductKeys, factSumKeys, ratioKeysOnLine, statedAmounts } from "./amount-references.js";
 
 // A figure of a letter comes from the case (documents, the user), from a text read in this turn, or
@@ -17,7 +18,42 @@ export type FigureSources = {
   provisionsRead: (sentence: string) => boolean;
 };
 
-export type FieldedFigures = { text: string; figures: string[] };
+/** derived: keys of the letter's sums counted from sourced figures, the case's own for the marks that follow. */
+export type FieldedFigures = { text: string; figures: string[]; derived: string[] };
+
+type Range = { from: number; to: number };
+// What a pipeline step writes into the letter: its block, the new wording of a correction, a rewritten section.
+const BLOCK = /^=== PISMO ===[^\n]*\n([\s\S]*?)(?=^=== (?:KONIEC PISMA|CIĄG DALSZY) ===|(?![\s\S]))/gmu;
+const NEW_WORDING = /^=== POPRAWKA ===[^\n]*\n\s*BYŁO:[ \t]*[\s\S]*?\n\s*MA BYĆ:([ \t]*[\s\S]*?)(?=\n?^=== KONIEC POPRAWKI ===)/gmu;
+const NEW_SECTION = /^=== ZMIANA SEKCJI:[^\n]*\n([\s\S]*?)(?=^=== KONIEC ZMIANY ===|(?![\s\S]))/gmu;
+const OLD_WORDING = /^[ \t]*BYŁO:([\s\S]*?)(?=^[ \t]*MA BYĆ:)/gmu;
+
+const rangesOf = (answer: string, pattern: RegExp): Range[] =>
+  [...answer.matchAll(pattern)].map((match) => {
+    const from = match.index + match[0].lastIndexOf(match[1]!);
+    return { from, to: from + match[1]!.length };
+  });
+
+/** The parts of an answer that go into the letter; a letter written outside the pipeline is found by its title. */
+function letterRanges(answer: string): Range[] {
+  const written = [...rangesOf(answer, BLOCK), ...rangesOf(answer, NEW_WORDING), ...rangesOf(answer, NEW_SECTION)].filter((range) => range.to > range.from);
+  if (written.length) return written.sort((a, b) => a.from - b.from);
+  const lines = letterText(answer) === null ? null : answerLetterLines(answer);
+  if (!lines) return [];
+  const all = answer.split("\n");
+  const from = all.slice(0, lines.from).reduce((sum, line) => sum + line.length + 1, 0);
+  return [{ from, to: from + all.slice(lines.from, lines.to).join("\n").length }];
+}
+
+/** The wording an answer writes into the letter (whole, or by corrections to the stored one); null when it writes none. */
+export function writtenLetterText(answer: string): string | null {
+  const text = answer.replace(/\r\n?/gu, "\n");
+  const ranges = letterRanges(text);
+  return ranges.length ? ranges.map((range) => text.slice(range.from, range.to).trim()).join("\n\n") : null;
+}
+
+/** An answer without the wording its corrections quote only to replace it. */
+export const withoutReplacedWording = (answer: string): string => answer.replace(OLD_WORDING, "");
 
 const NUMBER = "\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:,\\d+)?|\\d+(?:,\\d+)?";
 const UNIT = "(?:\\s*(?:zł(?:otych)?|PLN|%|dni))?";
@@ -90,7 +126,14 @@ function evaluate(expression: string): number | null {
 
 /** Figures of the letter nothing in the case or in the texts read carries, as written. */
 export function unsourcedFigures(letter: string, sources: FigureSources): string[] {
+  return reviewFigures(letter, sources).figures;
+}
+
+const keyOfCents = (value: number): string => `${value % 100 === 0 ? value / 100 : `${Math.floor(value / 100)},${String(value % 100).padStart(2, "0")}`}Z`;
+
+function reviewFigures(letter: string, sources: FigureSources): { figures: string[]; derived: string[] } {
   const known = knownFigures(sources);
+  const given = new Set(known.money);
   const clean = letter.replace(/\u00a0|\u202f/gu, " ");
   const moneyIn = (text: string) => statedAmounts(text).filter((item) => item.key.endsWith("Z"));
   for (const sentence of clean.split("\n").flatMap(sentencesOf)) {
@@ -102,6 +145,7 @@ export function unsourcedFigures(letter: string, sources: FigureSources): string
     if (/^\s*\d{1,2},\d{4}/u.test(operand)) return known.rates.has(String(value));
     return known.money.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
   };
+  const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
     size = known.money.size;
@@ -141,17 +185,37 @@ export function unsourcedFigures(letter: string, sources: FigureSources): string
       }
     }
   }
-  return [...found];
+  const rates = [...clean.matchAll(RATE)].filter((match) => known.rates.has(String(valueOf(match[0])))).map((match) => `${match[0]}Z`);
+  return { figures: [...found], derived: [...new Set([...stated.filter((value) => known.money.has(value) && !given.has(value) && !chosen.has(value)).map(keyOfCents), ...rates])] };
 }
 
-/** The answer with a field in place of every unsourced figure of its letter; the rest of the answer as written. */
-export function fieldUnsourcedFigures(answer: string, sources: FigureSources): FieldedFigures {
-  const range = letterText(answer) === null ? null : answerLetterLines(answer);
-  if (!range) return { text: answer, figures: [] };
-  const lines = answer.replace(/\r\n?/gu, "\n").split("\n");
-  let letter = lines.slice(range.from, range.to).join("\n");
-  const figures = unsourcedFigures(letter, sources);
-  if (!figures.length) return { text: answer, figures: [] };
+/**
+ * The answer with a field in place of every unsourced figure it writes into the letter; the rest as written. A
+ * correction to the stored letter is judged with it: a figure the earlier step wrote with no mark passed its check.
+ */
+export function fieldUnsourcedFigures(answer: string, sources: FigureSources, stored: string | null = null): FieldedFigures {
+  const text = answer.replace(/\r\n?/gu, "\n");
+  const ranges = letterRanges(text);
+  if (!ranges.length) return { text: answer, figures: [], derived: [] };
+  const step = text.includes(PLEADING_START) || stored ? pleadingStepText(text, stored) : null;
+  const whole = step?.kind === "FULL" ? step.text : ranges.map((range) => text.slice(range.from, range.to)).join("\n");
+  const passed = (stored ?? "").split("\n").filter((line) => !line.includes("NIEWERYFIKOWANE")).join("\n");
+  // The attack's corrections quote the block of the same answer: a figure that block no longer has goes from the quote too.
+  const quoted = text.includes(PLEADING_START) ? rangesOf(text, OLD_WORDING) : [];
+  const review = reviewFigures(whole, passed ? { ...sources, readTexts: [...sources.readTexts, passed] } : sources);
+  // Only what this answer writes: a marked figure of the stored letter keeps its mark.
+  const own = ranges.map((range) => text.slice(range.from, range.to)).join("\n").replace(/\u00a0|\u202f/gu, " ");
+  const figures = review.figures.filter((figure) => own.includes(figure.replace(/%$/u, "")));
+  if (!figures.length) return { text: answer, figures: [], derived: review.derived };
+  let out = text;
+  for (const range of [...ranges, ...quoted].sort((a, b) => b.from - a.from)) {
+    out = `${out.slice(0, range.from)}${withFields(out.slice(range.from, range.to), figures)}${out.slice(range.to)}`;
+  }
+  return { text: out, figures, derived: review.derived };
+}
+
+function withFields(passage: string, figures: readonly string[]): string {
+  let letter = passage;
   const spaced = (value: string) => escaped(value).replace(/ /gu, "[ \\u00a0\\u202f]");
   // Longest first: "14 292,87" is not "292,87".
   for (const figure of [...figures].sort((a, b) => b.length - a.length)) {
@@ -165,7 +229,13 @@ export function fieldUnsourcedFigures(answer: string, sources: FigureSources): F
       field
     );
   }
-  return { text: [...lines.slice(0, range.from), letter, ...lines.slice(range.to)].join("\n"), figures };
+  return letter;
+}
+
+/** Exchange rates of the text a source or the case gives, as amount keys. */
+export function sourcedRates(text: string, given: readonly string[]): string[] {
+  const read = new Set(given.flatMap((item) => [...item.matchAll(/(?<![\d,.])\d{1,2}[.,]\d{4}(?![\d]|[.,]\d)/gu)].map((match) => String(valueOf(match[0])))));
+  return [...new Set([...text.matchAll(RATE)].map((match) => match[0]).filter((rate) => read.has(String(valueOf(rate)))).map((rate) => `${rate}Z`))];
 }
 
 const WARNING = "w piśmie wstawiono pola zamiast liczb bez źródła";

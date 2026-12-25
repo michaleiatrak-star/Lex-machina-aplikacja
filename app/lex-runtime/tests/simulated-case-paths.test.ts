@@ -118,6 +118,8 @@ beforeAll(async () => {
     async stream(params: ProviderStreamParams) {
       if (params.systemPrompt.startsWith("# LEX MACHINA — MODEL ROUTER AUTO")) return { fullText: JSON.stringify({ legal: true, primarySkill: CIVIL, domainSkills: [CIVIL], executionSkills: [], workflowExecutionSkill: null }) };
       const text = `${params.systemPrompt}\n${params.messages.map((message) => String(message.content)).join("\n")}`;
+      // A quality check's correcting round on the letter is not a step of the pleading.
+      if (String(params.messages.at(-1)?.content ?? "").startsWith("KONTROLA APLIKACJI")) return { fullText: '{"bylo": "brak", "ma_byc": "brak"}' };
       prompts.push(text);
       // What the Claude account reads from the provider's cache: the system prompt, only when it repeats exactly.
       const cached = claudeStableSystem(params);

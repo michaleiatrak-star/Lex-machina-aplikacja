@@ -2610,6 +2610,23 @@ export function nativeClaudeExecutable(
   return executable;
 }
 
+const UNCACHED_CLAUDE_CHARS = 60_000;
+
+/**
+ * A small check asked once (the judges, the fact matrix): no tools, no part shared with another call. The client
+ * wrote each to the hour's cache at twice the price of plain input and nothing read it (27 calls of a pleading,
+ * 198 thousand tokens written, 2026-12-25). Measured: 32 126 tokens written without this, 0 with it.
+ */
+export function uncachedClaudeCall(args: readonly string[], stdinText: string | undefined): boolean {
+  return (
+    args.includes("-p") &&
+    !args.includes("--system-prompt-file") &&
+    !args.includes("--mcp-config") &&
+    !args.includes("--resume") &&
+    args.reduce((sum, arg) => sum + arg.length, stdinText?.length ?? 0) < UNCACHED_CLAUDE_CHARS
+  );
+}
+
 async function runCli(
   provider: ProviderId,
   args: string[],
@@ -2632,7 +2649,11 @@ async function runCli(
       : executable,
     args,
     stdinText,
-    settleOptions?.env ? { ...accountEnvironment(provider), ...settleOptions.env } : accountEnvironment(provider),
+    {
+      ...accountEnvironment(provider),
+      ...(provider === "anthropic" && uncachedClaudeCall(args, stdinText) ? { DISABLE_PROMPT_CACHING: "1" } : {}),
+      ...(settleOptions?.env ?? {})
+    },
     timeoutMs,
     cwd,
     abortSignal,
@@ -5706,6 +5727,38 @@ function addCliUsage(usage: Omit<CliUsage, "seen">): void {
   meter.seen = true;
 }
 
+/** For the log: the cache written for five minutes and for an hour (their prices differ), the model, and how the output divides. */
+export function cliRunDetail(stdout: string): Record<string, unknown> {
+  const detail = { write5m: 0, write1h: 0, textChars: 0, toolChars: 0, thinkingChars: 0 };
+  const models = new Set<string>();
+  const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith("{") || !/"type":"(?:result|assistant)"/u.test(line)) continue;
+    try {
+      const event = JSON.parse(line) as {
+        type?: string;
+        usage?: { cache_creation?: { ephemeral_5m_input_tokens?: unknown; ephemeral_1h_input_tokens?: unknown } };
+        modelUsage?: Record<string, unknown>;
+        message?: { content?: Array<{ type?: string; text?: string; thinking?: string; input?: unknown }> };
+      };
+      if (event.type === "result") {
+        detail.write5m += count(event.usage?.cache_creation?.ephemeral_5m_input_tokens);
+        detail.write1h += count(event.usage?.cache_creation?.ephemeral_1h_input_tokens);
+        for (const model of Object.keys(event.modelUsage ?? {})) models.add(model);
+        continue;
+      }
+      for (const block of Array.isArray(event.message?.content) ? event.message.content : []) {
+        if (block.type === "text") detail.textChars += block.text?.length ?? 0;
+        if (block.type === "thinking") detail.thinkingChars += block.thinking?.length ?? 0;
+        if (block.type === "tool_use") detail.toolChars += JSON.stringify(block.input ?? {}).length;
+      }
+    } catch {
+      continue;
+    }
+  }
+  return { ...detail, ...(models.size ? { models: [...models] } : {}) };
+}
+
 function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: string): void {
   // LEX_MODEL_CALL_LOG=1: one line per client run (a model call may run the client several times),
   // with the system file's size and digest, to see which run writes the cache again and why.
@@ -5720,7 +5773,7 @@ function noteCliUsage(stdout: string, args: readonly string[] = [], stdinText?: 
     } catch {
       system = null;
     }
-    if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
+    if (run) console.error(`CLI_RUN:${JSON.stringify({ ...run, ...cliRunDetail(stdout), ...(turns ? { turns: Number(turns) } : {}), ...(system ?? {}), stdinChars: stdinText?.length ?? 0 })}`);
     // Grouped by model message: calls joined by " + " came in one response (one round).
     const groups = new Map<string, string[]>();
     for (const line of stdout.split(/\r?\n/)) {

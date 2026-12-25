@@ -2395,7 +2395,7 @@ async function rememberThreadEvidence(args: {
 }): Promise<void> {
   const records = args.result[SESSION_EXECUTION_INTERNAL]?.verificationRecords ?? [];
   const skills = args.result.loadedSkills ?? [];
-  if (records.length === 0 && skills.length === 0 && !args.result.mandatoryPath && !args.result.modeDecision && !args.realValues?.length) return;
+  if (records.length === 0 && skills.length === 0 && !args.result[SESSION_EXECUTION_INTERNAL]?.lookups?.length && !args.result.mandatoryPath && !args.result.modeDecision && !args.realValues?.length) return;
   try {
     const caseView = args.caseAccessService.openCase(args.actor, args.caseId);
     await args.caseAccessService.withCaseDataKey(args.actor, args.caseId, "WRITE", (caseDataKey) =>
@@ -2409,7 +2409,8 @@ async function rememberThreadEvidence(args: {
             : {}),
           ...(args.result.mandatoryPath ? { path: args.result.mandatoryPath } : {}),
           realValueHashes: realValueHashes(args.realValues ?? []),
-          caseReferences: args.result[SESSION_EXECUTION_INTERNAL]?.caseReferences ?? []
+          caseReferences: args.result[SESSION_EXECUTION_INTERNAL]?.caseReferences ?? [],
+          lookups: args.result[SESSION_EXECUTION_INTERNAL]?.lookups ?? []
         })
       })
     );

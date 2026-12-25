@@ -3,7 +3,7 @@ import { courtOfSignature } from "./court-of-signature.js";
 import { compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
 import { euAct } from "./eu-law-verifier.js";
 import { POLISH_DATE_SOURCE, polishDateToIso } from "./event-date-check.js";
-import {
+import { citedAbbreviation,
   caseSignatureRecord,
   detectLegalReferences,
   type DetectedLegalReference
@@ -263,6 +263,12 @@ function uniqueActAlias(
   if (enumeration) {
     const closing = namedActIn(actTextAfterEnumeration(after));
     if (closing) return closing === OTHER_ACT_NAMED ? null : closing;
+  }
+  // An abbreviation the text does not explain is an act of its own, not the code named elsewhere on the line.
+  // One it does explain ("dalej: UKSC") stands in the claim as the statute's title (finalization-gate).
+  if (citedAbbreviation(after)) {
+    const titled = reference.span ? namedActIn(reference.claim.slice(reference.span.length)) : null;
+    return titled === OTHER_ACT_NAMED ? null : titled;
   }
   const before = found ? line.slice(0, found.index) : "";
   // The act set before its articles: "OchrLok (art. 6, 8a, 10, 11)", "(u.o.p.l., art. 6, 11, 19f)",

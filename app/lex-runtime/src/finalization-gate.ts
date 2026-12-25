@@ -268,7 +268,7 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
     // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
     // art. 7 KC's wording stood at "art. 7 UTH").
-    const abbreviation = ownAbbreviation(own);
+    const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
     if (abbreviation) {
       const title = abbreviations.get(abbreviation);
       return title ? { ...reference, claim: `${reference.claim} ${title}`, span: reference.span ?? reference.claim } : reference;
@@ -322,6 +322,19 @@ function ownAbbreviation(own: string): string | null {
   if (!found || actsIn(found).size > 0) return null;
   const key = abbreviationKey(found);
   return NOT_ACT_ABBREVIATION.test(key) ? null : key;
+}
+
+/**
+ * The abbreviation of the act these words after an article cite, also one closing the enumeration ("art. 19 ust. 2
+ * pkt 1 i art. 21 UKSC"): the articles of the court-costs act were verified as KPC, named earlier on the line, and
+ * art. 20 KPC judged on their wording (live claim 2026-12-25).
+ */
+export function citedAbbreviation(after: string): string | null {
+  for (const segment of after.split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+[\p{L}]?(?:[\^⁰¹²³⁴⁵⁶⁷⁸⁹]+\d*)?(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+[⁰¹²³⁴⁵⁶⁷⁸⁹]*)*/iu)) {
+    if (/^\s*(?:,|i|oraz|lub|albo|a także|[–-])?\s*$/u.test(segment)) continue;
+    return ownAbbreviation(segment.slice(0, 160));
+  }
+  return null;
 }
 
 const APP_CONTROL_NOTE = /^\s*⚠️?\uFE0F?\s*Kontrola aplikacji:/u;
