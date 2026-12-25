@@ -166,6 +166,39 @@ function blocksOf(lines: Array<{ text: string; heading: boolean }>): Array<{ lin
   return blocks;
 }
 
+const PETITUM = /(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą|wzywam|wzywamy)(?![\p{L}])/iu;
+const LETTER_END = /^[-=*_\s]*KONIEC\s+PISMA(?![\p{L}])/iu;
+
+/** The lines of the answer its letter takes: from the court or the place and date above the title to the report below it. */
+export function answerLetterLines(answer: string): { from: number; to: number } | null {
+  const lines = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n").map((line) => plainLine(line).text);
+  // The title with the motions under it, no other title between them: an answer may open with a report under its own
+  // capitals and mention motions there, and a letter ends with "wnoszę jak na wstępie".
+  const titleAt = lines.findIndex((line, index) => {
+    if (!titleLike(line)) return false;
+    const next = lines.slice(index + 1, index + 41).findIndex((below) => PETITUM.test(below) || titleLike(below));
+    return next >= 0 && PETITUM.test(lines[index + 1 + next]!);
+  });
+  if (titleAt < 0) return null;
+  // The court nearest above the title (a report above the letter names it too), the place and date over it.
+  const nearest = (from: number, reach: number, pattern: RegExp) => lines.findLastIndex((line, index) => index < from && index >= from - reach && pattern.test(line));
+  const courtAt = nearest(titleAt, 60, COURT);
+  const dateAt = nearest(courtAt < 0 ? titleAt : courtAt, courtAt < 0 ? 60 : 6, PLACE_DATE);
+  const headerAt = dateAt < 0 ? courtAt : dateAt;
+  const endAt = lines.findIndex(
+    (line, index) => index > titleAt && (LETTER_END.test(line) || CONTROL_LINE.test(line) || (line.length <= 60 && META_HEADING.test(line.replace(/[*_]/gu, ""))))
+  );
+  return { from: headerAt < 0 ? titleAt : headerAt, to: endAt < 0 ? lines.length : endAt };
+}
+
+/** The wording of the answer's letter when it asks for something (a pleading, a demand); null otherwise. */
+export function letterText(answer: string): string | null {
+  const range = answerLetterLines(answer);
+  if (!range) return null;
+  const text = answer.replace(/\r\n?/gu, "\n").split("\n").slice(range.from, range.to).join("\n");
+  return PETITUM.test(text) ? text : null;
+}
+
 /**
  * The letter of a chat answer in the letter markup (letter-markup.ts), its wording as the
  * answer has it; null when the answer holds no letter (no title in capitals, no body).

@@ -1,0 +1,188 @@
+import { answerLetterLines, letterText } from "./answer-document.js";
+import { amountMatches, factProductKeys, factSumKeys, ratioKeysOnLine, statedAmounts } from "./amount-references.js";
+
+// A figure of a letter comes from the case (documents, the user), from a text read in this turn, or
+// from arithmetic on such figures. One written from the model's memory (small claim, 2026-12-25: the
+// euro rate 4,1839 and the 292,87 zł counted from it stood in the petitum with no mark) becomes a
+// field to fill in, and so does every figure counted from it. No model call.
+
+export type FigureSources = {
+  /** Amount keys of the case's facts (VerificationLedger.factAmountKeys). */
+  factKeys: readonly string[];
+  /** The user's messages and the case's documents. */
+  factTexts: readonly string[];
+  /** Texts read in this turn: wording of verified provisions, results of tools. */
+  readTexts: readonly string[];
+  /** Whether every provision the sentence cites has its wording read; an unread one is the marks' concern. */
+  provisionsRead: (sentence: string) => boolean;
+};
+
+export type FieldedFigures = { text: string; figures: string[] };
+
+const NUMBER = "\\d{1,3}(?:[ \\u00a0\\u202f]\\d{3})+(?:,\\d+)?|\\d+(?:,\\d+)?";
+const UNIT = "(?:\\s*(?:zł(?:otych)?|PLN|%|dni))?";
+// A verification marker or a document reference between a figure and what follows it.
+const NOTE = "(?:\\s*(?:(?:⚠️?|✅|🟨)\\uFE0F?\\s*\\[[^\\]\\r\\n]*\\]|\\[\\[LEXDOC[^\\]\\r\\n]*\\]\\]))*";
+const OPERATOR = "\\s*[×x*·+−–:/-]\\s*";
+const EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)\\s*=\\s*(${NUMBER})`, "gu");
+const RATE = /(?<![\d,.])\d{1,2},\d{4}(?![\d,.])/gu;
+// The party's own choice (a sum it proposes) is no fact to source; court fees have their own marks (tariffs of an act).
+const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj/iu;
+const FEE = /(?<![\p{L}])(?:opłat|koszt\p{L}*\s+(?:procesu|zastępstwa|postępowania|sądow)|wynagrodzeni\p{L}*\s+(?:pełnomocnik|adwokat|radc))/iu;
+
+// A share of one sum of the case in another ("kara odpowiada 28% wynagrodzenia": 42 000 of 150 000).
+const SHARE = /(?<![\p{L}])(?:odpowiada\p{L}*|stanowi\p{L}*)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%/iu;
+const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
+
+const valueOf = (written: string): number => Number(written.replace(/[^\d,.]/gu, "").replace(",", "."));
+const cents = (value: number): number => Math.round(value * 100);
+const keyValue = (key: string): number => valueOf(key.slice(0, -1));
+const sentencesOf = (line: string): string[] => line.split(/(?<=[.;])\s+(?=[\p{Lu}(])/u);
+const escaped = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+type Known = { money: Set<number>; rates: Set<string>; counts: Set<number>; amounts: number[] };
+
+function knownFigures(sources: FigureSources): Known {
+  const money = new Set<number>();
+  const rates = new Set<string>();
+  const facts = [...new Set([...sources.factKeys, ...sources.factTexts.flatMap((text) => statedAmounts(text).map((item) => item.key))])];
+  for (const key of [...facts, ...factSumKeys(facts), ...factProductKeys(facts)]) {
+    if (key.endsWith("Z")) money.add(cents(keyValue(key)));
+    if (key.endsWith("P")) rates.add(String(keyValue(key)));
+  }
+  for (const text of sources.readTexts) {
+    for (const item of statedAmounts(text)) if (item.key.endsWith("Z")) money.add(cents(keyValue(item.key)));
+  }
+  // Rates literally, with a comma or a point ("mid":4.1839).
+  for (const text of [...sources.factTexts, ...sources.readTexts]) {
+    for (const match of text.matchAll(/(?<![\d,.])\d{1,3}(?:[.,]\d{1,4}(?![\d]|[.,]\d)|(?=\s*(?:%|proc)))/gu)) rates.add(String(valueOf(match[0])));
+  }
+  const counts = new Set<number>();
+  for (const text of sources.factTexts) for (const match of text.matchAll(/(?<![\d,./-])\d{1,4}(?![\d,./-]\d|\d)/gu)) counts.add(Number(match[0]));
+  // The price of one of the 50 chairs, and of the few of them in dispute.
+  const amounts = facts.filter((key) => key.endsWith("Z")).map(keyValue).slice(0, 40);
+  for (const amount of amounts) {
+    for (const count of [...counts].filter((value) => value > 1).slice(0, 60)) {
+      for (let pieces = 1; pieces <= Math.min(10, count - 1); pieces += 1) money.add(cents((amount / count) * pieces));
+    }
+  }
+  return { money, rates, counts, amounts };
+}
+
+/** The value of "4 000,00 zł × 15,75% × 27/365", products before sums; null when it is no such expression. */
+function evaluate(expression: string): number | null {
+  const plain = expression.replace(new RegExp(NOTE, "gu"), "");
+  const tokens = [...plain.matchAll(new RegExp(`(${NUMBER})(\\s*%)?|([×x*·+−–:/-])`, "gu"))];
+  let sum = 0;
+  let product: number | null = null;
+  let sign = 1;
+  let operator = "";
+  for (const token of tokens) {
+    if (token[3]) { operator = token[3]; continue; }
+    const value = valueOf(token[1]!) / (token[2] ? 100 : 1);
+    if (product === null) product = value;
+    else if (/[×x*·]/u.test(operator)) product *= value;
+    else if (/[:/]/u.test(operator)) { if (!value) return null; product /= value; }
+    else { sum += sign * product; product = value; sign = operator === "+" ? 1 : -1; }
+  }
+  return product === null ? null : sum + sign * product;
+}
+
+/** Figures of the letter nothing in the case or in the texts read carries, as written. */
+export function unsourcedFigures(letter: string, sources: FigureSources): string[] {
+  const known = knownFigures(sources);
+  const clean = letter.replace(/\u00a0|\u202f/gu, " ");
+  const moneyIn = (text: string) => statedAmounts(text).filter((item) => item.key.endsWith("Z"));
+  for (const sentence of clean.split("\n").flatMap(sentencesOf)) {
+    if (OWN_CHOICE.test(sentence)) for (const item of moneyIn(sentence)) known.money.add(cents(keyValue(item.key)));
+  }
+  const operandKnown = (operand: string): boolean => {
+    const value = valueOf(operand);
+    if (/%/u.test(operand)) return known.rates.has(String(value));
+    if (/^\s*\d{1,2},\d{4}/u.test(operand)) return known.rates.has(String(value));
+    return known.money.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
+  };
+  const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
+  for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
+    size = known.money.size;
+    for (const match of clean.matchAll(EQUATION)) {
+      const operands = [...match[1]!.replace(new RegExp(NOTE, "gu"), "").matchAll(new RegExp(`(?:${NUMBER})(?:\\s*%)?`, "gu"))].map((item) => item[0]);
+      const value = evaluate(match[1]!);
+      if (value !== null && operands.every(operandKnown) && Math.abs(value - valueOf(match[2]!)) < 0.011) known.money.add(cents(valueOf(match[2]!)));
+    }
+    // A total of the letter's own sourced items, and a sum rounded up to full złote (the value in dispute).
+    const items = stated.filter((value) => known.money.has(value)).slice(0, 16);
+    let totals = new Set<number>(items);
+    for (let depth = 0; depth < 2; depth += 1) totals = new Set([...totals, ...[...totals].flatMap((total) => items.map((item) => total + item))]);
+    // What is left of one after another ("at least 13 712,00 zł stays due": 14 450 less 738).
+    for (const whole of items) for (const part of items) if (whole > part) totals.add(whole - part);
+    for (const value of stated) {
+      if (totals.has(value) || (value % 100 === 0 && [...totals].some((total) => total < value && value - total < 100))) known.money.add(value);
+    }
+  }
+
+  const found = new Set<string>();
+  for (const match of clean.matchAll(RATE)) if (!known.rates.has(String(valueOf(match[0])))) found.add(match[0]);
+  for (const line of clean.split("\n")) {
+    const ratios = new Set(ratioKeysOnLine(line));
+    for (const sentence of sentencesOf(line)) {
+      if (SHARE.test(sentence)) {
+        for (const item of statedAmounts(sentence).filter((entry) => entry.key.endsWith("P"))) {
+          if (known.amounts.some((part) => known.amounts.some((whole) => part < whole && Math.abs((part / whole) * 100 - keyValue(item.key)) < 0.006))) ratios.add(item.key);
+        }
+      }
+      if (OWN_CHOICE.test(sentence) || FEE.test(sentence) || !sources.provisionsRead(sentence)) continue;
+      for (const item of statedAmounts(sentence)) {
+        const written = new RegExp(NUMBER, "u").exec(item.text)?.[0];
+        if (!written) continue;
+        if (/,\d{4}$/u.test(written)) continue;
+        if (item.key.endsWith("Z") && !known.money.has(cents(keyValue(item.key)))) found.add(written);
+        if (item.key.endsWith("P") && !known.rates.has(String(keyValue(item.key))) && !ratios.has(item.key) && ![50, 100].includes(keyValue(item.key))) found.add(`${written}%`);
+      }
+    }
+  }
+  return [...found];
+}
+
+/** The answer with a field in place of every unsourced figure of its letter; the rest of the answer as written. */
+export function fieldUnsourcedFigures(answer: string, sources: FigureSources): FieldedFigures {
+  const range = letterText(answer) === null ? null : answerLetterLines(answer);
+  if (!range) return { text: answer, figures: [] };
+  const lines = answer.replace(/\r\n?/gu, "\n").split("\n");
+  let letter = lines.slice(range.from, range.to).join("\n");
+  const figures = unsourcedFigures(letter, sources);
+  if (!figures.length) return { text: answer, figures: [] };
+  const spaced = (value: string) => escaped(value).replace(/ /gu, "[ \\u00a0\\u202f]");
+  // Longest first: "14 292,87" is not "292,87".
+  for (const figure of [...figures].sort((a, b) => b.length - a.length)) {
+    const rate = /^\d{1,2},\d{4}$/u.test(figure);
+    const percent = figure.endsWith("%");
+    // Neutral fields, as the letter markup asks (never "[UZUPEŁNIJ …]" in the file).
+    const field = rate ? "[Kurs waluty ze źródła]" : percent ? "[Stopa ze źródła]" : "[Kwota do ustalenia] zł";
+    const number = percent ? `${spaced(figure.slice(0, -1))}\\s*%` : `${spaced(figure)}(?:\\s*(?:zł(?:otych)?|PLN)(?![\\p{L}]))?`;
+    letter = letter.replace(
+      new RegExp(`(?<![\\d,.]|\\d[ \\u00a0\\u202f])${number}(?![\\d]|,\\d)(?:\\s*⚠️?\\uFE0F?\\s*\\[NIEWERYFIKOWANE[^\\]\\r\\n]*\\])?(?:\\s*\\((?:słownie:?\\s*)?\\p{L}[^()\\d]*?(?:złot|grosz|\\d{2}\\/100)[^()]*\\))?`, "gu"),
+      field
+    );
+  }
+  return { text: [...lines.slice(0, range.from), letter, ...lines.slice(range.to)].join("\n"), figures };
+}
+
+const WARNING = "w piśmie wstawiono pola zamiast liczb bez źródła";
+
+/**
+ * Lines of the thread's earlier answers whose rates and statutory sums passed that turn's checks: a rate
+ * read from the NBP in one step stays in the letter corrected in the next one, whose tools do not read it
+ * again. A line with a mark, and a figure an earlier turn turned into a field, carry nothing.
+ */
+export function earlierSourcedLines(query: string): string {
+  const answers = query.split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((part) => part.startsWith("Asystent: "));
+  const refused = answers.flatMap((answer) => [...answer.matchAll(new RegExp(`${WARNING} \\(([^)]*)\\)`, "gu"))].flatMap((match) => match[1]!.split("; ")));
+  return answers
+    .flatMap((answer) => answer.split("\n"))
+    .filter((line) => !line.includes("NIEWERYFIKOWANE") && !line.includes(WARNING) && (amountMatches(line).length > 0 || RATE_LINE.test(line)) && !refused.some((figure) => line.includes(figure)))
+    .join("\n");
+}
+
+export const unsourcedFiguresWarning = (figures: readonly string[]): string =>
+  `⚠️ Kontrola aplikacji: ${WARNING} (${figures.slice(0, 8).join("; ")}${figures.length > 8 ? ` i ${figures.length - 8} innych` : ""}). Podaj wartość ze źródła, a kwoty zostaną przeliczone.`;

@@ -161,6 +161,11 @@ function unverifiedDraft(
   // lost their markers, the heading never loses them.
   const fromSession = (context.acceptedUnverifiedSource?.claims ?? []).filter((claim) => ledger.latest(claim)?.status !== "VERIFIED");
   const warnings = context.acceptedUnverifiedSource?.warnings ?? [];
+  // Rates and sums no source of the case carries: named too, the file has them without their marks.
+  const amounts =
+    report.result === "DEGRADED"
+      ? [...new Set(report.findings.filter((finding) => finding.status === "UNVERIFIED_MARKED" && finding.reference.kind === "amount").map((finding) => finding.reference.claim.trim()))].slice(0, 12)
+      : [];
   if (report.result !== "DEGRADED" && !fromSession.length && !warnings.length) return null;
   const claims = [
     ...new Set([
@@ -189,6 +194,7 @@ function unverifiedDraft(
               (claims.length
                 ? `PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI. Powołania niezweryfikowane w źródle: ${claims.join("; ")}.`
                 : "PROJEKT – NIE SKŁADAĆ BEZ WERYFIKACJI.") +
+              (amounts.length ? ` Liczby bez potwierdzonego źródła: ${amounts.join("; ")}.` : "") +
               (warnings.length ? ` Ostrzeżenia kontroli: ${warnings.join("; ")}.` : "")
           }]
         },
