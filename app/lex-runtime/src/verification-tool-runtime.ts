@@ -79,6 +79,45 @@ export function journalNamesEli(claim: string, eli: string | undefined): boolean
   return year === address[1] && position === address[2];
 }
 
+/** The single checks behind a call that names several provisions of one act; null for an ordinary call. */
+export function provisionCalls(call: NormalizedToolCall): NormalizedToolCall[] | null {
+  if (call.name !== TOOL_NAME || !Array.isArray(call.input.claims)) return null;
+  const act = typeof call.input.act === "string" ? call.input.act.trim() : "";
+  const { claims, claim, quote, ...shared } = call.input;
+  const named = [...(typeof claim === "string" ? [claim] : []), ...(claims as unknown[])]
+    .filter((item): item is string => typeof item === "string" && item.trim() !== "")
+    .map((item) => item.trim());
+  // "art. 58" with act=KC is "art. 58 KC": the record names its act, as the answer does.
+  const abbreviation = /^[\p{L}-]{2,14}$/u.test(act);
+  const full = [...new Set(named.map((item) => (abbreviation && /^(?:art\.|§)[^\p{Lu}]*$/u.test(item) ? `${item} ${act}` : item)))].slice(0, 30);
+  if (!full.length) return null;
+  return full.map((item, index) => ({
+    id: `${call.id}-${index + 1}`,
+    name: call.name,
+    input: { ...shared, claim: item, ...(typeof quote === "string" && item === full[0] && typeof claim === "string" ? { quote } : {}) }
+  }));
+}
+
+/** One result for them: what is the same in every check (the act, its freshness, the instruction) once. */
+export function joinProvisionResults(contents: string[]): string {
+  const items = contents.map((content) => {
+    try {
+      return JSON.parse(content) as Record<string, unknown>;
+    } catch {
+      return { status: "ERROR", raw: content } as Record<string, unknown>;
+    }
+  });
+  if (items.length === 1) return contents[0]!;
+  const common: Record<string, unknown> = {};
+  for (const field of ["act", "freshness", "sourceUrl", "sourceFormat", "fetchedAt", "instruction", "sourceNotice"]) {
+    const value = items[0]?.[field];
+    if (value === undefined || !items.every((item) => JSON.stringify(item[field]) === JSON.stringify(value))) continue;
+    common[field] = value;
+    for (const item of items) delete item[field];
+  }
+  return JSON.stringify({ ...common, results: items });
+}
+
 const OFFLINE_NOTE =
   "Tryb offline: źródła zewnętrzne wyłączone. Przepis, którego nie potwierdza lokalna kopia ELI, oznacz ⚠️ [NIEWERYFIKOWANE]; orzeczenia tylko z biblioteki na dysku (search_case_law_library), inne jako do sprawdzenia.";
 function temporalDenialPayload(details: CoreLawTemporalDetails): Record<string, unknown> {
@@ -202,12 +241,20 @@ const TOOL_SCHEMA: NormalizedToolSchema = {
       "The runtime resolves and freshness-checks the official source; never supply or invent transport URLs. " +
       "Only status VERIFIED permits copying the returned marker onto the same line as the exact citation. " +
       "Case-law signatures are not verified by this tool. " +
-      "Verify every provision the answer needs in the same response: one call per provision, all calls together (parallel tool use), not one provision per round.",
+      "Verify every provision the answer needs in the same response, not one provision per round: one call per ACT, all its provisions together in claims (e.g. act=KC, claims=[\"art. 58\", \"art. 65 § 2\", \"art. 353¹\"]), the calls for different acts side by side. claim is for a single provision.",
     parameters: {
       type: "object",
       additionalProperties: false,
-      required: ["claim", "kind", "act"],
+      required: ["kind", "act"],
       properties: {
+        claims: {
+          type: "array",
+          items: { type: "string" },
+          minItems: 1,
+          maxItems: 30,
+          description:
+            "Several provisions of this one act, checked in one call and each returned with its own status, wording and marker. With act = an abbreviation (KC) the article alone is enough (\"art. 58\"); otherwise write each as it will appear in the answer. Same asOf for all; quote goes with claim only."
+        },
         claim: {
           type: "string",
           description:
@@ -820,7 +867,7 @@ function publicToolResult(
     marker,
     instruction:
       record.status === "VERIFIED"
-        ? "Copy the marker verbatim onto the same line as this exact legal reference. " + STATUS_CONSISTENCY_INSTRUCTION + " When the user asks for the wording of a statute provision, use the returned evidence as the official provision text and do not reconstruct it from model memory."
+        ? "Copy the marker verbatim onto the same line as this exact legal reference, at every mention." + " When the user asks for the wording of a statute provision, use the returned evidence as the official provision text and do not reconstruct it from model memory."
         : "Do not present this reference as verified; if it must be mentioned, use the unverified marker."
   });
 }
@@ -841,7 +888,7 @@ export const ACT_NAMING_INSTRUCTION =
 export const LEGAL_VERIFICATION_SYSTEM_APPENDIX = [
   "RUNTIME LEGAL-SOURCE VERIFICATION:",
   "- Before emitting any statutory citation (art. or Dz.U.), call verify_legal_reference.",
-  "- Plan the provisions first, then verify them all in one response: one verify_legal_reference call per provision, issued together (parallel tool use), with search_case_files in the same response when the files are needed. Each extra round resends the whole context.",
+  "- Plan the provisions first, then verify them all in one response: one verify_legal_reference call per act with all its provisions in claims, the calls for different acts issued together (parallel tool use), with search_case_files in the same response when the files are needed. Each extra round resends the whole context.",
   "- Pass only claim + kind + legal act identity/alias. Never invent or supply an official-source URL.",  "- The runtime resolves the canonical official source and checks temporal freshness before reading the citation.",
   "- For current law omit asOf. A citation is verified only when the freshness check is CURRENT and the verification tool returns status=VERIFIED.",
   "- If the user explicitly asks for a past legal state, or the matter turns on an event in the past (PRAWO-HARDGATE KROK 4: the wording in force on the event date), pass asOf=YYYY-MM-DD for the provisions that decide it: chosen per provision (each event its own date), never for provisions that govern the step being taken now (procedure, form, time limits of the document being written), which are checked in their current wording unless the jurisdiction's transitional provisions say otherwise. The application also re-checks provisions verified in their current wording on event dates found in the question and reports a different wording in the mandatory-path register. Historical verification is allowed only when ELI proves the act was in force on that date and the selected historical consolidated text covers that date without intervening amendments.",
@@ -2037,7 +2084,7 @@ export class LegalVerificationToolRuntime {
         ? verificationMarker(record)
         : "⚠️ [NIEWERYFIKOWANE]",
       instruction: verified
-        ? "Copy the marker verbatim onto the same line as this exact legal reference. " + STATUS_CONSISTENCY_INSTRUCTION + " Use the returned evidence (official ELI consolidated text as of the copy date) as the provision wording; never reconstruct it from memory."
+        ? "Copy the marker verbatim onto the same line as this exact legal reference, at every mention." + " Use the returned evidence (official ELI consolidated text as of the copy date) as the provision wording; never reconstruct it from memory."
         : "Do not present this reference as verified; if it must be mentioned, use the unverified marker."
     };
     return {
@@ -2154,7 +2201,19 @@ export class LegalVerificationToolRuntime {
     return results;
   }
 
-  async runTools(
+  /** The provisions of one act named together (claims) are checked one by one, side by side, and answered in one result. */
+  async runTools(calls: NormalizedToolCall[]): Promise<NormalizedToolResult[]> {
+    const parts = calls.map((call) => provisionCalls(call));
+    if (parts.every((part) => !part)) return this.runEach(calls);
+    const single = await this.runEach(calls.flatMap((call, index) => parts[index] ?? [call]));
+    const byId = new Map(single.map((result) => [result.tool_use_id, result.content] as const));
+    return calls.map((call, index) => ({
+      tool_use_id: call.id,
+      content: parts[index] ? joinProvisionResults(parts[index]!.map((part) => byId.get(part.id) ?? "")) : byId.get(call.id) ?? ""
+    }));
+  }
+
+  private async runEach(
     calls: NormalizedToolCall[]
   ): Promise<NormalizedToolResult[]> {
     const key = (call: NormalizedToolCall) => `${call.name}:${stableJson(call.input)}`;

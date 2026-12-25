@@ -1,3 +1,4 @@
+import { withoutRepeatedModules } from "./repeated-modules.js";
 import { withToday } from "./warsaw-date.js";
 import { assistantAnswers } from "./conversation-turns.js";
 import { stepFindingsPrompt, type StepFindings } from "./workflow-findings.js";
@@ -859,6 +860,10 @@ export class LexExecutionEngine {
       "OK"
     );
 
+    // A pleading's pipeline runs on its own skill from the first checkpoint to the last: the words of
+    // one confirmation ("Kontynuuj do pisma") added pisma-proste-v2 from the second step on, and the
+    // changed instructions made the whole cached matter be written anew (measured 2026-12-25).
+    const pipelineSkill = args.processWorkflowContext ? "pisma-procesowe-v3" : null;
     const skillSelection =
       resolveAdditionalSkills(
         this.registry,
@@ -868,8 +873,8 @@ export class LexExecutionEngine {
         skillEnvelope.manualSkills,
         skillEnvelope.domainAllowList,
         skillEnvelope.domainRestrictionActive,
-        skillEnvelope.executionAllowList,
-        skillEnvelope.executionRestrictionActive,
+        pipelineSkill ? [...new Set([pipelineSkill, ...skillEnvelope.manualSkills])] : skillEnvelope.executionAllowList,
+        pipelineSkill ? true : skillEnvelope.executionRestrictionActive,
         skillEnvelope.workflowExecutionSkill
       );
 
@@ -2487,7 +2492,7 @@ export class LexExecutionEngine {
       workflowStateParts.push(`# KROK CZEKAJĄCY NA UŻYTKOWNIKA\nGdy potrzebna jest odpowiedź użytkownika (brakujące dane, wybór wariantu), zadaj pytania i zakończ odpowiedź osobną linią ${WAIT_FOR_USER_MARKER}.`);
     }
     const turnTail = [stageTailPrompt(stageTail?.sections ?? []), turnContextText, stageInStable ? "" : stageModulesText, contractCheckpointText, ...workflowStateParts].filter((part): part is string => Boolean(part));
-    const stableText = stableParts.join("\n\n");
+    const stableText = localModel ? stableParts.join("\n\n") : withoutRepeatedModules(stableParts.join("\n\n"));
     // API models (prefix cache): the turn's own part (stage sections, turn state, the modules of
     // this question, the checkpoint) goes right before the latest user message instead of the
     // end of the system prompt. The system prompt and the earlier conversation then stay the
@@ -2503,11 +2508,14 @@ export class LexExecutionEngine {
     // (across domains); the checkpoints of a matter and the next questions read it from the cache.
     const cacheable = !localModel && stableText.length >= 4_096;
     // Without a cached prefix (local model, short prompt) the placeholder legend opens the prompt.
-    const fullSystemPrompt = (
+    const joinedSystemPrompt = (
       cacheable || !args.placeholderKey ? [stableText, ...promptParts] : [promptParts[0], stableText, ...promptParts.slice(1)]
     )
       .filter(Boolean)
       .join("\n\n");
+    // One module text once: the domain's skill came with the domain and again with its hint, and two
+    // checkpoints done together each brought the same module (43 thousand characters a step).
+    const fullSystemPrompt = localModel ? joinedSystemPrompt : withoutRepeatedModules(joinedSystemPrompt);
     // A local model reads the compact prompt (local-prompt.ts): minutes less per turn.
     // The application's sections of this turn alone (the mode decided at the entry, what the
     // thread already verified, the last answer's path, the act module hint) go with the turn's

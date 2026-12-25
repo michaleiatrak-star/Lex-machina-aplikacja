@@ -273,7 +273,7 @@ import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
-import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, type AnswerCorrection } from "./answer-corrections.js";
+import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
 import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
 import {
@@ -365,6 +365,7 @@ import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missi
 import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
+import { judgeReplies } from "./judge-replies.js";
 import { answerLetterMarkup } from "./answer-document.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
@@ -3224,8 +3225,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         : undefined;
     // The skills' check scripts for the pleading (KM-6, KM-9, RT-1…RT-9), run by the application.
     const pleadingDraft = protectedProcessContext?.draft?.text;
+    // Offered from the first step: a tool added at W2 changed the list every request opens with, and the
+    // whole cached matter was written anew (measured 2026-12-25). Its instructions come with W2.
     const pleadingChecks =
-      request.processWorkflowContext && request.processWorkflowContext.stage !== "W1"
+      request.processWorkflowContext
         ? new PleadingCheckToolRuntime({
             gateway: this.providers,
             provider: request.provider,
@@ -3302,7 +3305,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...reportTools.schemas(),
       ...(widgetTools ? widgetTools.schemas() : []),
       ...(federationTools
-        ? localFederation ? federationTools.localSchemas() : federationTools.schemas()
+        ? !polishSystem ? federationTools.foreignSchemas() : localFederation ? federationTools.localSchemas() : federationTools.schemas()
         : []),
       ...(verificationTools && polishSystem ? verificationTools.schemas() : [])
     ];
@@ -5075,7 +5078,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       reportTools.systemPromptAppendix(),
       ...(courtTools ? [courtTools.systemPromptAppendix()] : []),
       ...(widgetTools ? [widgetTools.systemPromptAppendix()] : []),
-      ...(federationTools ? [localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
+      ...(federationTools ? [!polishSystem ? federationTools.foreignPromptAppendix() : localFederation ? SOURCES_BY_KIND : federationTools.systemPromptAppendix()] : []),
       ...(verificationTools && polishSystem ? [verificationTools.systemPromptAppendix()] : [])
     ];
     const toolPromptStable = [identityPrompt, CITATION_FORM_RULE, ...pathSections.filter(sharedPath), ...toolDescriptions].join("\n\n");
@@ -5109,7 +5112,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       ...(request.modeDecision ? [queryModePrompt(request.modeDecision)] : []),
       // Per turn (a new marker each time), so the stable prompt stays cached.
       ...(independentReview ? [independentReview.systemPromptAppendix()] : []),
-      ...(pleadingChecks ? [pleadingChecks.systemPromptAppendix()] : []),
+      ...(pleadingChecks && request.processWorkflowContext?.stage !== "W1" ? [pleadingChecks.systemPromptAppendix()] : []),
       ...[stageTailPrompt(stageTail.sections)].filter((block): block is string => Boolean(block)),
       ...pathSections.filter((section) => !stablePath(section)),
       ...(evidencePrompt ? [evidencePrompt] : []),
@@ -6159,6 +6162,16 @@ export class SafeSessionExecutor implements SessionExecutor {
               { role: "user" as const, content: form ? `${instruction}\n\n${form}` : instruction }
             ]
           };
+    // Point edits on an account model whose findings carry the source's wording themselves: the answer and the
+    // findings are enough. With the main call's skills, files and tools one round read 852 thousand tokens to
+    // return 685 (claim 2026-12-25). API models keep the main call's prompt: theirs is one request, from the cache.
+    const editingRound = (answer: string, instruction: string): Partial<ProviderStreamParams> & Pick<ProviderStreamParams, "systemPrompt" | "messages"> => ({
+      systemPrompt: [...(placeholderKey ? [placeholderKey] : []), POINT_EDITS_ROUND].join("\n\n"),
+      messages: [
+        { role: "user" as const, content: `[PYTANIE UŻYTKOWNIKA]\n${judgedQuestion(modelQuery).slice(0, 4_000)}\n\n[ODPOWIEDŹ DO POPRAWY]\n${answer}\n[/ODPOWIEDŹ DO POPRAWY]` },
+        { role: "user" as const, content: `${instruction}\n\n${POINT_EDITS_FORM}` }
+      ]
+    });
     const supervisedMissing = correctionEligible ? supervisedFor(modelOutput).filter((check) => check.correction) : [];
 
     if ((missingGates.length || supervisedMissing.length) && !roundsExhausted("ścieżka obowiązkowa")) {
@@ -6244,7 +6257,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           model: request.model,
           // Point edits: the whole answer written again for a few names of acts took 70 s and 10k tokens
           // (live pleading 2026-12-25). A model that returns the whole answer is still taken.
-          ...correctingRound(modelOutput, instruction, undefined, POINT_EDITS_FORM),
+          ...(accountCache ? editingRound(modelOutput, instruction) : correctingRound(modelOutput, instruction, undefined, POINT_EDITS_FORM)),
           accountContinuity: "none",
                     reasoning: "none"
         });
@@ -6593,19 +6606,23 @@ export class SafeSessionExecutor implements SessionExecutor {
     const statuteCheckOn = checksOn && !request.documentAstOutput && !astLines && Boolean(verificationTools);
     if (caseCheckOn || quoteCheckOn || statuteCheckOn || identityOn) {
       const topic = judgedQuestion(modelQuery);
+      const judge = judgeReplies(async (systemPrompt, content) =>
+        (
+          await this.providers.stream(request.provider, {
+            model: request.model,
+            systemPrompt,
+            messages: [{ role: "user", content }],
+            accountContinuity: "none",
+            reasoning: "none"
+          })
+        ).fullText
+      );
       const judgeCase = async (answer: string) => {
         const documents = citedDocuments(answer, caseSourceTexts);
         // A local model judges too (2026-11-09: without it Bielik's claims passed on the lexical check only).
         if (!documents.length) return null;
         try {
-          const verdict = await this.providers.stream(request.provider, {
-            model: request.model,
-            systemPrompt: JUDGE_SYSTEM,
-            messages: [{ role: "user", content: semanticJudgePrompt(topic, documents, { roles: true }) }],
-            accountContinuity: "none",
-                        reasoning: "none"
-          });
-          return parseSemanticVerdicts(verdict.fullText, documents);
+          return parseSemanticVerdicts(await judge(JUDGE_SYSTEM, semanticJudgePrompt(topic, documents, { roles: true })), documents);
         } catch {
           return null;
         }
@@ -6651,14 +6668,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           batches.map(async (group) => {
             const batch = group.map((item) => item.document);
             try {
-              const verdict = await this.providers.stream(request.provider, {
-                model: request.model,
-                systemPrompt: STATUTE_JUDGE_SYSTEM,
-                messages: [{ role: "user", content: statuteJudgePrompt(batch, topic, answer) }],
-                accountContinuity: "none",
-                                reasoning: "none"
-              });
-              return statuteProblems(parseStatuteVerdicts(verdict.fullText, batch, topic, answer));
+              return statuteProblems(parseStatuteVerdicts(await judge(STATUTE_JUDGE_SYSTEM, statuteJudgePrompt(batch, topic, answer)), batch, topic, answer));
             } catch {
               // no verdict: the provision keeps its ✅ for existence and wording
               return [] as SemanticVerdict[];
@@ -6742,7 +6752,8 @@ export class SafeSessionExecutor implements SessionExecutor {
           const reply = (
             await this.providers.stream(request.provider, {
               model: request.model,
-              ...correctingRound(modelOutput, instruction, correctionPrompt, POINT_EDITS_FORM),
+              // A quote not in the case files needs the files; the other findings hold the wording to correct by.
+              ...(accountCache && !first.quotes.some((item) => item.kind !== "STATUTE") ? editingRound(modelOutput, instruction) : correctingRound(modelOutput, instruction, correctionPrompt, POINT_EDITS_FORM)),
               accountContinuity: "none",
               reasoning: "none"
             })

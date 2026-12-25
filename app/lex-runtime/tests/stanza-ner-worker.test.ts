@@ -27,6 +27,7 @@ if (args.includes("--serve")) {
     }
   });
 } else {
+  if (process.env.NO_MODEL) { process.stderr.write("cannot load model"); process.exit(1); }
   const input = args[args.indexOf("--input") + 1], output = args[args.indexOf("--output") + 1];
   fs.writeFileSync(output, JSON.stringify(persons(fs.readFileSync(input, "utf8"))));
 }
@@ -81,5 +82,13 @@ describe("Stanza NER worker", () => {
     expect(await recognizer.recognize("inny tekst")).toEqual([]);
     expect(starts()).toEqual(["serve", "once", "once"]);
     delete process.env.NO_SERVE;
+  });
+
+  it("a model that cannot be loaded is reported at once after two failures, not started for every text", async () => {
+    const { recognizer, starts } = setup({ NO_SERVE: "1", NO_MODEL: "1" });
+    for (const text of ["jeden", "dwa", "trzy", "cztery"]) await expect(recognizer.recognize(text)).rejects.toThrow("cannot load model");
+    expect(starts()).toEqual(["serve", "once", "once"]);
+    delete process.env.NO_SERVE;
+    delete process.env.NO_MODEL;
   });
 });

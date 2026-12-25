@@ -23,11 +23,7 @@ describe("LegalVerificationToolRuntime", () => {
         properties?: Record<string, unknown>;
       };
 
-    expect(parameters.required).toEqual([
-      "claim",
-      "kind",
-      "act"
-    ]);
+    expect(parameters.required).toEqual(["kind", "act"]);
     expect(parameters.properties).toHaveProperty("act");
     expect(parameters.properties).not.toHaveProperty("url");
     expect(parameters.properties).not.toHaveProperty(

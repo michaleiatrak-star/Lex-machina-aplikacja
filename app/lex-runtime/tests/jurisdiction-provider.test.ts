@@ -15,6 +15,7 @@ import {
   readJurisdictionProvider,
   setActiveJurisdictionPack
 } from "../src/jurisdiction.js";
+import { jurisdictionServerIds, LEX_MCP_SERVER_IDS } from "../src/lex-mcp-connectors.js";
 
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
 
@@ -69,6 +70,16 @@ describe("jurisdiction provider (DOSTAWCA JURYSDYKCJI)", () => {
     expect(jurisdictionConnectorPackage(root)!.replaceAll("\\", "/")).toContain("prawo-niemieckie-v1/mcp-servers/");
     const de = readJurisdictionProvider(root, "prawo-niemieckie-v1")!;
     expect(de.connectorServers).toEqual(["lex-gii", "lex-juris"]);
+  });
+
+  it("a country whose package names no connectors gets none, not the Polish registers and courts", () => {
+    const root = corpus();
+    delete process.env.LEX_JURISDICTION_PACK;
+    expect(jurisdictionServerIds(CORPUS)).toEqual([...LEX_MCP_SERVER_IDS]);
+    fs.mkdirSync(path.join(root, "prawo-rwandyjskie-v1"), { recursive: true });
+    fs.writeFileSync(path.join(root, "prawo-rwandyjskie-v1", "JURYSDYKCJA.md"), block({ kraj: "RW", nazwa: "Prawo rwandyjskie", jezyk: "en", waluta: "RWF" }));
+    process.env.LEX_JURISDICTION_PACK = "prawo-rwandyjskie-v1";
+    expect(jurisdictionServerIds(root)).toEqual([]);
   });
 
   it("a component without this country's provider is degraded, never served by the Polish one", () => {

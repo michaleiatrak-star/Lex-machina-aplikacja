@@ -126,12 +126,14 @@ export function lexMcpPackagePath(
   return jurisdictionConnectorPackage(skillsRoot) ?? path.join(skillsRoot, DEFAULT_JURISDICTION_PACK, "mcp-servers", "dist", "lex-mcp.mjs");
 }
 
-/** Servers shown and run for the chosen jurisdiction (field `konektory-serwery`); all when it names none. */
+/** Servers shown and run for the chosen jurisdiction (field `konektory-serwery`); when it names none: all of them in Poland, none in another country. */
 export function jurisdictionServerIds(skillsRoot: string): LexMcpServerId[] {
   // A country without a package has no connectors: the Polish ones are not run for it.
   if (!activeJurisdictionPack()) return [];
   const named = activeJurisdiction(skillsRoot)?.connectorServers;
-  return named?.length ? LEX_MCP_SERVER_IDS.filter((id) => named.includes(id)) : [...LEX_MCP_SERVER_IDS];
+  if (named?.length) return LEX_MCP_SERVER_IDS.filter((id) => named.includes(id));
+  // Rwanda's package has no connectors of its own: with none named, the Polish registers and courts were offered for it.
+  return activeJurisdictionPack() === DEFAULT_JURISDICTION_PACK ? [...LEX_MCP_SERVER_IDS] : [];
 }
 
 function defaultStateDir(): string {

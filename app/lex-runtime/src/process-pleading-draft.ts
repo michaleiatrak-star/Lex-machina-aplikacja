@@ -362,6 +362,11 @@ export function writesPleading(checkpoint: ProcessPleadingCheckpoint): boolean {
 const POINT_THESES =
   "Wyróżnienia: w uzasadnieniu każdy punkt rozdziału zaczyna się numerem i krótką tezą (2–8 słów) pogrubionymi razem, a po nich idzie zwykły tekst w tym samym akapicie: `**1. Brak wskazania naruszenia.** Wezwanie powołuje się na…`. Numeracja od 1 w każdym rozdziale; akapit rozwijający ten sam punkt bez numeru; etykieta `**Podsumowanie.**` też pogrubiona. Wewnątrz zdań, w petitum i na liście dowodów bez pogrubień. W zapisanym projekcie bez takich tez dodaj je w sekcjach, które zmieniasz; sama teza nie wnosi nowych faktów.";
 
+// The value in dispute and the fee stayed as fields to fill although the case and the exchange-rate register
+// gave both, and a statute's 90-character title was repeated in every sentence (live claims 2026-12-25).
+const COMPUTED_FIELDS =
+  "Pola: wartość, którą da się policzyć z akt, przepisów i rejestrów (suma żądań, wartość przedmiotu sporu, opłata, kurs waluty z wymaganego dnia, data końca terminu), ustal PRZED redakcją i wpisz jako gotową kwotę albo datę; działanie pokaż w raporcie poza pismem. Nie wpisuj w piśmie pola z opisem działania do wykonania. Polem do uzupełnienia zostaje tylko dana, której nie ma w aktach ani w dostępnych źródłach. Gdy kwota zależy od założenia, wpisz kwotę dla przyjętego wariantu, a drugi podaj w raporcie.\nNazwa ustawy: pełny tytuł przy pierwszym powołaniu w piśmie, razem z utworzonym tam skrótem („dalej: …”), potem tylko skrót.";
+
 // Instructions for the model on a checkpoint: where the pleading goes, which version
 // it works on, and the user's remarks when the step was sent back.
 export function draftPrompt(args: {
@@ -394,7 +399,8 @@ export function draftPrompt(args: {
               : []),
             `Pismo dłuższe niż ok. 10 stron: zakończ blok na całej sekcji linią \`${PLEADING_CONTINUES}\` zamiast \`${PLEADING_END}\`; aplikacja poprosi o dalszy ciąg w tym samym kroku i złoży całość.`
           ].join("\n"),
-      POINT_THESES
+      POINT_THESES,
+      COMPUTED_FIELDS
     );
   }
   if (args.draft) {

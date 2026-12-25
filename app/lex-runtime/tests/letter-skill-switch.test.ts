@@ -34,7 +34,7 @@ const REDUCTION = [
   "Czy przełączyć na pismo proste?"
 ].join("\n");
 
-async function turn(skill: string, query: string, reply: string, context: Record<string, unknown> = {}) {
+async function turn(skill: string, query: string, reply: string, context: Record<string, unknown> = {}, auto = false) {
   const calls: ProviderStreamParams[] = [];
   const providers = new ProviderRegistry();
   providers.register({
@@ -47,7 +47,7 @@ async function turn(skill: string, query: string, reply: string, context: Record
     }
   });
   const executor = new SafeSessionExecutor(registry, new ProviderGateway(providers), undefined, verification);
-  const envelope = { auto: false, manual: [skill], caseType: [skill] };
+  const envelope = { auto, manual: auto ? [] : [skill], caseType: [skill] };
   const result = await executor.execute({
     query: `${SKILL_SELECTION_ENVELOPE_PREFIX} ${JSON.stringify(envelope)}\n${query}`,
     provider: "openai",
@@ -148,5 +148,18 @@ describe("mechanical pisma-procesowe-v3: reduction (Test B)", () => {
       { processWorkflowContext: { stage: "W2", checkpoint: "CP-ATAK", mode: "CHECKPOINT" } }
     );
     expect(result.skillSwitch).toBeUndefined();
+  }, 120_000);
+});
+
+describe("mechanical pisma-procesowe-v3: what the model keeps in its cache", () => {
+  it("instructions and tools stay the same from the first step to the drafting one", async () => {
+    const step = async (query: string, stage: string, checkpoint: string) =>
+      (await turn("pisma-procesowe-v3", query, "Raport kroku.", { processWorkflowContext: { stage, checkpoint, mode: "CHECKPOINT" } }, true)).calls[0]!;
+    const first = await step("Napisz pozew o zapłatę 48 000 zł z umowy o dzieło.", "W1", "CP-1a");
+    const drafting = await step("Zatwierdzam. Kontynuuj do pisma i przygotuj gotowy plik Word.", "W2", "CP-ATAK");
+    const cached = (call: ProviderStreamParams) => call.systemPrompt.slice(0, call.systemPromptCachePrefix ?? 0);
+    expect(cached(first).length).toBeGreaterThan(100_000);
+    expect(cached(drafting)).toBe(cached(first));
+    expect(drafting.tools).toEqual(first.tools);
   }, 120_000);
 });

@@ -1312,6 +1312,21 @@ export class LegalFederationToolRuntime {
     return [SEARCH_SCHEMA, GET_SCHEMA, CALL_SCHEMA, FETCH_AUXILIARY_SOURCE_SCHEMA, WEB_SEARCH_SCHEMA, NATIONAL_LAW_SCHEMA];
   }
 
+  /** Under another country's law: the web, its pages and its legislation; the Polish registers and courts stay out. */
+  foreignSchemas(): NormalizedToolSchema[] {
+    return [ASSESS_SOURCE_SCHEMA, FETCH_AUXILIARY_SOURCE_SCHEMA, WEB_SEARCH_SCHEMA, NATIONAL_LAW_SCHEMA, ...(modelBrowser() ? [BROWSER_SCHEMA] : [])];
+  }
+
+  foreignPromptAppendix(): string {
+    return [
+      "# AUXILIARY SOURCES ON THE WEB",
+      "The Polish registers, courts and connectors are switched off: the active legal system is another country's. Its law and rulings come from that country's own tools and read_national_legislation.",
+      "web_search is for leads only (a signature, a title, an address) with an abstract legal phrase, never case facts, names or [PII:...] symbols. Take the wording, the thesis and any quote from the document at its official source.",
+      "fetch_auxiliary_legal_source reads one public page (question= the passages that answer it, find= around a phrase, offset= the next part). Such a page is auxiliary: it never creates VERIFIED status and is never the only legal basis.",
+      "An empty result or a source that does not answer is never proof that the material does not exist: say which source failed."
+    ].join("\n");
+  }
+
   schemas():
     NormalizedToolSchema[] {
     return [

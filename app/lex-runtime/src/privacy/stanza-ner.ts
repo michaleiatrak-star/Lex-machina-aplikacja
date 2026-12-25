@@ -307,7 +307,28 @@ implements NamedEntityRecognizer {
     });
   }
 
+  // The recognizer that fails on the text's own process too (a model the installed torch refuses): every
+  // text of a turn started Python again only to fail, 36 s before one step (measured 2026-12-25). After two
+  // failures in a row it is reported at once for a while, then tried again.
+  private oneShotFailures = 0;
+  private oneShotRetryAt = 0;
+  private oneShotReason = "";
+
   private async oneShot(text: string): Promise<WorkerSpan[]> {
+    if (this.oneShotFailures >= 2 && Date.now() < this.oneShotRetryAt) throw new Error(this.oneShotReason);
+    try {
+      const spans = await this.oneProcess(text);
+      this.oneShotFailures = 0;
+      return spans;
+    } catch (error) {
+      this.oneShotFailures += 1;
+      this.oneShotRetryAt = Date.now() + ONE_SHOT_PAUSE_MS;
+      this.oneShotReason = error instanceof Error ? error.message : String(error);
+      throw error;
+    }
+  }
+
+  private async oneProcess(text: string): Promise<WorkerSpan[]> {
     const tempRoot = await mkdtemp(
       path.join(os.tmpdir(), "lex-stanza-ner-")
     );
@@ -378,6 +399,8 @@ implements NamedEntityRecognizer {
     }
   }
 }
+
+const ONE_SHOT_PAUSE_MS = 3 * 60 * 1000;
 
 class WorkerStartError extends Error {}
 
