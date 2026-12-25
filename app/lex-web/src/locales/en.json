@@ -2534,6 +2534,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "This password is too common. Choose another one.",
  "To nie jest hasło podane przy zakładaniu konta.": "This is not the password given when the account was created.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "This does not look like a CEIDG token (JWT: three parts separated by dots). Paste the whole token.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "The connection to the model was lost. The application will resume by itself, next attempt in {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "The connection to the model was lost. Reconnecting…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "This window updates while waiting for the model and sources.",
  "Token": "Token",
  "Token CEIDG": "CEIDG token",
@@ -4161,5 +4163,11 @@
   "Trwa łączenie konta…": "Connecting the account…",
   "Wybierz innego dostawcę": "Choose another provider",
   "Klucz API lub model lokalny": "API key or local model",
-  "Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.": "No ready AI assistant is connected. Connect an account or configure another model to receive responses."
+  "Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.": "No ready AI assistant is connected. Connect an account or configure another model to receive responses.",
+  "Kto składa plik Word według wzoru": "Who lays out the Word file by the template",
+  "Aplikacja (bez zużycia tokenów)": "The application (uses no tokens)",
+  "Model z konta (styl wzoru, zużywa tokeny)": "The account's model (the template's styles, uses tokens)",
+  "Aplikacja bierze ze wzoru nagłówek, stopkę i marginesy. Model układa też treść w stylach wzoru: nagłówki, wcięcia, czcionki. Nie widzi treści pisma; tekst i dane wstawia aplikacja. Działa przy wzorze DOCX i modelu z konta; model lokalny zawsze używa układu aplikacji.": "The application takes the header, footer and margins from the template. The model also lays out the text in the template's styles: headings, indents, fonts. It does not see the letter's text; the application puts in the text and the data. It works with a DOCX template and an account model; a local model always uses the application's layout.",
+  " Treść ułożył model w stylach wzoru.": " The model laid out the text in the template's styles.",
+  " Układu od modelu nie udało się użyć, treść ułożyła aplikacja.": " The model's layout could not be used; the application laid out the text."
 }

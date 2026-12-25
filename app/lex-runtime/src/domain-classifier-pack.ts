@@ -1,6 +1,6 @@
 // The domain classifier's weights stored compactly (train-domain-classifier.ts): the feature names
 // joined by "\n" and, per feature, one signed byte per class (base64), the weight = byte * scale.
-import type { LearnedWeights } from "./routing-learned.js";
+import type { LearnedWeights } from "./domain-learned.js";
 
 export type PackedWeights = { classes: string[]; names: string; scale: number; data: string };
 

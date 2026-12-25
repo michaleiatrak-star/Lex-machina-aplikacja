@@ -37,7 +37,11 @@ const OWN_DEMAND =
 
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
-  if (!NORMATIVE_CONTEXT.test(lineText) || OWN_DEMAND.test(lineText)) return [];
+  return !NORMATIVE_CONTEXT.test(lineText) || OWN_DEMAND.test(lineText) ? [] : statedAmounts(lineText);
+}
+
+/** Every number with a unit in the line, whatever the line is about. */
+export function statedAmounts(lineText: string): AmountMatch[] {
   AMOUNT.lastIndex = 0;
   return [...lineText.matchAll(AMOUNT)].map((match) => ({
     text: match[0],

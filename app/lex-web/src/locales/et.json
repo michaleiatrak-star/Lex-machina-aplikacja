@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "See parool on liiga levinud. Valige teine.",
  "To nie jest hasło podane przy zakładaniu konta.": "See pole konto loomisel antud parool.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "See ei näe välja nagu CEIDG-tõend (JWT: kolm punktidega eraldatud osa). Kleepige kogu tõend.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Ühendus mudeliga katkes. Rakendus jätkab tööd ise, järgmine katse {seconds} s pärast.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Ühendus mudeliga katkes. Ühendatakse uuesti…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "See aken uueneb mudeli ja allikate ootamise ajal.",
  "Token": "Tõend",
  "Token CEIDG": "CEIDG-tõend",

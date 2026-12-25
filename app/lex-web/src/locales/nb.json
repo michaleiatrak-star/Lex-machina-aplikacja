@@ -1785,6 +1785,8 @@
  "To hasło jest zbyt popularne. Wybierz inne.": "Dette passordet er for vanlig. Velg et annet.",
  "To nie jest hasło podane przy zakładaniu konta.": "Det er ikke passordet som ble oppgitt da kontoen ble opprettet.",
  "To nie wygląda na token CEIDG (JWT: trzy części rozdzielone kropkami). Wklej cały token.": "Det ser ikke ut som et CEIDG-token (JWT: tre deler adskilt med punktum). Lim inn hele tokenet.",
+ "Połączenie z modelem zostało przerwane. Aplikacja wznowi pracę sama, następna próba za {seconds} s.": "Forbindelsen til modellen ble brutt. Programmet fortsetter av seg selv, neste forsøk om {seconds} s.",
+ "Połączenie z modelem zostało przerwane. Trwa ponowne łączenie…": "Forbindelsen til modellen ble brutt. Kobler til på nytt…",
  "To okno aktualizuje się podczas oczekiwania na model i źródła.": "Dette vinduet oppdateres mens det ventes på modellen og kildene.",
  "Token": "Token",
  "Token CEIDG": "CEIDG-token",

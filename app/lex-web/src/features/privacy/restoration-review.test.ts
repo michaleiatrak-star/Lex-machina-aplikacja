@@ -47,6 +47,14 @@ describe("restoration review", () => {
     expect(validMarks("abcdef", [mark(4, 9), mark(0, 2), mark(1, 3)])).toEqual([mark(0, 2)]);
   });
 
+  it("shows no marks when they point beside the restored values", () => {
+    const content = "Poszlaki 2, 3 i 5 pochodzą od Oksany Kravchuk i od Anny Lis.";
+    const right = [mark(30, 45), mark(51, 59)];
+    expect(right.map((item) => content.slice(item.start, item.end))).toEqual(["Oksany Kravchuk", "Anny Lis"]);
+    expect(validMarks(content, right)).toEqual(right);
+    expect(validMarks(content, right.map((item) => ({ ...item, start: item.start - 17, end: item.end - 17 })))).toEqual([]);
+  });
+
   it("lists placeholders the key could not resolve", () => {
     expect(unresolvedPlaceholders("A [PII:PERSON:0009|GEN] i [LMPII:D01:PESEL:0002], [PII:PERSON:0009|GEN]")).toEqual([
       "[PII:PERSON:0009|GEN]",

@@ -537,8 +537,8 @@ export function checkpointSections(answer: string, checkpoints: readonly Process
  * and a closing status for this checkpoint — ZAMKNIĘTY / WYKONANY / ✅, or N/A of a conditional one —
  * with no open, waiting or stopped status for it. Otherwise it runs as its own turn.
  */
-export function aheadSectionVerdict(checkpoint: ProcessPleadingCheckpoint, text: string): { closed: boolean; missing: string[] } {
-  const report = evaluateCheckpointOutput(checkpoint, text);
+export function aheadSectionVerdict(checkpoint: ProcessPleadingCheckpoint, text: string, facts: CheckpointCaseFacts = {}): { closed: boolean; missing: string[] } {
+  const report = evaluateCheckpointOutput(checkpoint, text, facts);
   const missing = [...report.missing];
   const escaped = checkpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const mention = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "iu");

@@ -1,7 +1,6 @@
 import { cachedEliFetch } from "../eli/eli-response-cache.js";
 import { setRoutingModel } from "../model-routing.js";
 import { patternMaterialsRoute } from "../routing-materials.js";
-import { learnedRoute } from "../routing-learned.js";
 import { applyPendingRagMoves } from "../rag-location.js";
 import { DocumentComponents, usesDocumentTools } from "../document-components.js";
 import { configureUsageLog } from "../usage-log.js";
@@ -1170,15 +1169,12 @@ export async function startLocalServer(options?: {
       ocrAcceleration,
       transcriptionAcceleration,
       routingGateway: providerGateway,
-      // The programmatic route as the session applies it: the routing table's task decision for the
-      // files, corrected by the learned classifier (routing-learned.ts).
-      patternRoute: (message, materials, stage) => {
-        const patterns = patternMaterialsRoute(message, materials, (text) => {
+      // The programmatic route as the session applies it: the routing table's task decision for the files.
+      patternRoute: (message, materials, stage) =>
+        patternMaterialsRoute(message, materials, (text) => {
           const skills = sessionExecutor.executiveSkillsWithMaterials?.(text, materials.map((item) => ({ chunks: [{ text: item.text }] }))) ?? [];
           return skills[0] ? { primary: skills[0] } : null;
-        }, stage);
-        return learnedRoute(message, materials, patterns, stage)?.route ?? patterns;
-      },
+        }, stage),
       // The hand-labelled cases without their holdout, and the DR pack (32 000, routing-training-cases-dr.json).
       // Plus their framings and the request compositions per skill (routing-augment.ts).
       routingTrainingExamples: (shortCatalog = false) => {

@@ -56,7 +56,12 @@ function zipParts(data: Uint8Array): Record<string, string> {
 describe("letterhead: the sender from Settings and the case's signature (2026-11-20)", () => {
   it("the sender and the logo are kept per user; a logo of another type or too large is refused", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "lex-sender-"));
-    expect(readLetterSender("u1", root)).toEqual({ name: "", address: "", contact: "", templateId: "", logo: false, signature: false });
+    expect(readLetterSender("u1", root)).toEqual({ name: "", address: "", contact: "", templateId: "", docxComposer: "app", logo: false, signature: false });
+    // Who lays the Word file out: the account's model only when chosen, the application otherwise.
+    saveLetterSender("u2", { docxComposer: "model" }, root);
+    expect(readLetterSender("u2", root).docxComposer).toBe("model");
+    saveLetterSender("u2", { docxComposer: "other" }, root);
+    expect(readLetterSender("u2", root).docxComposer).toBe("app");
     saveLetterSender("u1", { name: " Kancelaria Testowa ", address: "ul. Testowa 1\n00-001 Warszawa\n\n", contact: "", templateId: "nie-wzor" }, root);
     expect(readLetterSender("u1", root)).toMatchObject({ name: "Kancelaria Testowa", address: "ul. Testowa 1\n00-001 Warszawa", templateId: "" });
     expect(saveLetterLogo("u1", png(30, 10), root)).toBe(true);

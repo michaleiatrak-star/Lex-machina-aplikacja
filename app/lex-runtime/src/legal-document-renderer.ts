@@ -5,6 +5,7 @@ import path from "node:path";
 import {
   fileURLToPath
 } from "node:url";
+import type { DocxLayoutComposer, DocxLayoutOutline } from "./docx-template-layout.js";
 import type {
   LegalDocumentAst,
   LegalStyleProfile
@@ -19,7 +20,8 @@ export type LegalDocumentFormat =
 export type LetterheadReport =
   // body: the template's paragraphs around {{treść}} framed the content; fields: the fields
   // ({{data}}, {{adresat}} ...) filled from the document.
-  | { applied: true; headers: number; footers: number; images: number; body?: boolean; fields?: string[] }
+  // layout: the model wrote the document in the template's styles; layoutError: why its layout was not used.
+  | { applied: true; headers: number; footers: number; images: number; body?: boolean; fields?: string[]; layout?: "model"; layoutError?: string }
   | { applied: false; reason: string };
 
 export type LegalDocumentPackage = {
@@ -61,7 +63,9 @@ function letterheadReport(value: unknown): LetterheadReport | undefined {
       footers: count("footers"),
       images: count("images"),
       ...(raw.body === true ? { body: true } : {}),
-      ...(fields.length ? { fields } : {})
+      ...(fields.length ? { fields } : {}),
+      ...(raw.layout === "model" ? { layout: "model" as const } : {}),
+      ...(typeof raw.layoutError === "string" ? { layoutError: raw.layoutError.slice(0, 160) } : {})
     };
   }
   return { applied: false, reason: typeof raw.reason === "string" ? raw.reason.slice(0, 120) : "TEMPLATE_NOT_APPLIED" };
@@ -111,7 +115,9 @@ export class LocalLegalDocumentRenderer {
     template?: Uint8Array,
     // The sender from Settings and the case's signature: the letterhead without a template,
     // and the template's {{nadawca}}, {{adres nadawcy}}, {{sygnatura}}.
-    letterhead?: DocumentLetterhead
+    letterhead?: DocumentLetterhead,
+    // word/document.xml written by the model in the template's styles (docx-template-layout.ts).
+    layoutXml?: string
   ): Promise<
     LegalDocumentPackage
   > {
@@ -120,12 +126,61 @@ export class LocalLegalDocumentRenderer {
         "render",
       format,
       ast,
+      ...(template && layoutXml ? { layoutXml } : {}),
       ...(template ? { templateBase64: Buffer.from(template).toString("base64") } : {}),
       ...(letterhead?.sender?.name ? { sender: letterhead.sender } : {}),
       ...(letterhead?.caseSignature ? { caseSignature: letterhead.caseSignature } : {}),
       ...(letterhead?.logo ? { logoBase64: Buffer.from(letterhead.logo.data).toString("base64"), logoType: letterhead.logo.type } : {}),
       ...(letterhead?.signatureImage ? { signatureBase64: Buffer.from(letterhead.signatureImage.data).toString("base64"), signatureType: letterhead.signatureImage.type } : {})
     });
+  }
+
+  /**
+   * The file in the firm's template, laid out by the model when compose is given: a refused layout goes back
+   * once with the reason, then the application's own layout (the report says so).
+   */
+  async renderComposed(
+    format: LegalDocumentFormat,
+    ast: LegalDocumentAst,
+    template?: Uint8Array,
+    letterhead?: DocumentLetterhead,
+    compose?: DocxLayoutComposer
+  ): Promise<LegalDocumentPackage> {
+    if (!compose || !template || format !== "docx") return await this.render(format, ast, template, letterhead);
+    let problem = "";
+    try {
+      const outline = await this.layoutOutline(ast, template, letterhead);
+      let previous: { xml: string; problem: string } | undefined;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const xml = await compose(outline, previous);
+        if (!xml) {
+          problem = "LAYOUT_MISSING";
+          break;
+        }
+        const rendered = await this.render(format, ast, template, letterhead, xml);
+        if (rendered.template?.applied && rendered.template.layout) return rendered;
+        problem = (rendered.template?.applied && rendered.template.layoutError) || "LAYOUT_REFUSED";
+        rendered.data.fill(0);
+        previous = { xml, problem };
+      }
+    } catch (error) {
+      // The user stopped the work: no file. Anything else of the model's part: the application's layout.
+      if (error instanceof Error && error.message === "EXECUTION_CANCELLED") throw error;
+      problem = error instanceof Error ? error.message.slice(0, 160) : "LAYOUT_FAILED";
+    }
+    console.warn("DOCX_LAYOUT_BY_APPLICATION", problem);
+    const plain = await this.render(format, ast, template, letterhead);
+    return plain.template?.applied ? { ...plain, template: { ...plain.template, layoutError: problem } } : plain;
+  }
+
+  private async layoutOutline(ast: LegalDocumentAst, template: Uint8Array, letterhead?: DocumentLetterhead): Promise<DocxLayoutOutline> {
+    return (await this.callRaw({
+      operation: "layout-outline",
+      ast,
+      templateBase64: Buffer.from(template).toString("base64"),
+      ...(letterhead?.sender?.name ? { sender: letterhead.sender } : {}),
+      ...(letterhead?.caseSignature ? { caseSignature: letterhead.caseSignature } : {})
+    })) as unknown as DocxLayoutOutline;
   }
 
   async validate(

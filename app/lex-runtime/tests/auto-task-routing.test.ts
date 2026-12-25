@@ -489,3 +489,12 @@ describe("a request with the document pasted after it (test przeglądu umowy 202
     expect(decideTask(routes, matrix, question)?.primary).toBe("analizator-umow-v1");
   });
 });
+
+describe("the route that replaces the patterns'", () => {
+  it("comes only from Bielik chosen in Settings: a plain question starts no pleading", async () => {
+    const executor = new SafeSessionExecutor(new LexSkillRegistry(CORPUS), new ProviderGateway(new ProviderRegistry()));
+    const question = "Organ odwoławczy przekazał sprawę do ponownego rozpatrzenia. Jakie przepisy regulują kwestię sprzeciwu od decyzji kasacyjnej?";
+    expect(await executor.modelRouteFor(question, [])).toBeNull();
+    expect(executor.executiveSkillFor(question)).not.toBe("pisma-procesowe-v3");
+  });
+});

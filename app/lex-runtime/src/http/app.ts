@@ -1,3 +1,4 @@
+import { anchorRestorations, joinRestorations } from "../privacy/restoration-anchor.js";
 import { countFields } from "../document-completeness.js";
 import { ATTACHMENT_NOTICES, SKIPPABLE_ATTACHMENT_ERRORS, type SkippedAttachment } from "../attachment-notices.js";
 import { withoutRepeatedLegislativeNotes } from "../sejm-pending-acts.js";
@@ -8,6 +9,7 @@ import { joinStepCitations, withSingleStepFooter } from "../document-citations.j
 import { readLetterLogo, readLetterSender, readLetterSignature } from "../letter-sender.js";
 import { usageOwner, usageSummary, caseUsage, usageCase } from "../usage-log.js";
 import { executionAbort } from "../providers/gateway.js";
+import { connectionListener, type ConnectionWait } from "../providers/reconnect.js";
 import { accountLimit } from "../providers/account-limit.js";
 import { claimFeeNotices, feeRates } from "../claim-fee.js";
 import { parseFirmKnowledgeSelection, type FirmKnowledgeSelection } from "../firm-knowledge-scope.js";
@@ -26,6 +28,7 @@ import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
 import { aheadSectionVerdict, asksForStepApproval, blockedStepMissing, checkpointBlockedNotice, checkpointSections, evaluateCheckpointOutput, finalGateRefused, stepStoppedForUser, processStepDone, processStepWroteDraft } from "../process-checkpoint-contract.js";
+import { asksForSingleSteps, closePendingStep, joinedCheckpoints, joinedStepsAhead, splitJoinedAnswer, type JoinedStep } from "../process-joined-steps.js";
 import { PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
@@ -290,7 +293,6 @@ import {
 } from "../process-pleading-execution-gate.js";
 import {
   PROCESS_AUTO_MAX_STEPS,
-  PROCESS_AUTO_AHEAD,
   runBoundedProcessAutoSequence
 } from "../process-pleading-auto-runner.js";
 import {
@@ -8603,6 +8605,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       text: string;
       updatedAt: number;
       steps: ExecutionSteps;
+      // The connection to the model is lost and the call waits to be repeated.
+      connection?: ConnectionWait | null;
     }>();
 
   // The account and the case of the work, for its usage (Ustawienia > Zużycie, the case's conversation).
@@ -8623,7 +8627,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
     const controller = new AbortController();
     executionStops.set(executionId, { owner: draftOwner(res), controller });
     res.on("close", () => executionStops.delete(executionId));
-    executionAbort.run(controller.signal, () => next());
+    const owner = draftOwner(res);
+    const onConnection = (connection: ConnectionWait | null): void => {
+      const entry = executionDrafts.get(executionId);
+      if (entry?.owner !== owner) return;
+      entry.connection = connection;
+      entry.updatedAt = Date.now();
+    };
+    executionAbort.run(controller.signal, () => connectionListener.run(onConnection, () => next()));
   };
 
   app.post(
@@ -8838,6 +8849,29 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       if (firstMessage && !savedPleading) {
         res.status(409).json({ error: "DOCUMENT_CONVERSATION_REQUIRED" });
         return;
+      }
+
+      // A file of a text the case already holds (an answer, a saved pleading, a letter written in parts)
+      // needs no model: the thread's own domain, not a routing pass over the whole conversation (live
+      // 2026-12-25: the download of a finished pleading waited for the model and failed on its answer).
+      if (sessionRequest.primarySkill === "AUTO" && chatQuery.automatic && options.caseMemoryStore && options.caseAccessService) {
+        const actor = responseAuthContext(res);
+        const known = await (async () => {
+          const view = options.caseAccessService!.openCase(actor, caseId);
+          return await options.caseAccessService!.withCaseDataKey(actor, caseId, "ANALYZE", async (caseDataKey) => {
+            const key = { caseId, caseDataKey, keyVersion: view.keyVersion };
+            const pleading = (documentType === "pleading" || (documentType === "other" && !documentSkill)) && !req.body?.source && options.processWorkflowStore?.getProcessPleadingDraft
+              ? ((await options.processWorkflowStore.getProcessPleadingDraft(key))?.versions.length ?? 0) > 0
+              : false;
+            if (!pleading && req.body?.source !== "ANSWER" && !req.body?.longDocumentId) return null;
+            const domain = (await options.caseMemoryStore!.getCaseMemory(key)).evidence?.skills.filter((name) => isDomainSkill(name) && options.registry.skills.has(name)).at(-1);
+            return domain ? { domain, pleading } : null;
+          });
+        })().catch(() => null);
+        if (known) {
+          sessionRequest.primarySkill = known.domain;
+          if (known.pleading && !documentSkill) sessionRequest.query = withWorkflowSkill(sessionRequest.query, "pisma-procesowe-v3");
+        }
       }
 
       // A document request in AUTO mode is routed like a chat turn. The
@@ -9090,6 +9124,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           if (template.manifest.mediaType === DOCX_MEDIA_TYPE) letterheadTemplate = template.data;
           else template.data.fill(0);
         }
+        // Settings: the account's model lays the file out in the template's styles; a local model never does.
+        const composeLayout =
+          letterheadTemplate && letterSender.docxComposer === "model" && !sessionRequest.model.startsWith("local/")
+            ? options.sessionExecutor?.docxLayoutComposer?.(sessionRequest.provider, sessionRequest.model)
+            : undefined;
         // The letterhead's sender (Settings) and the case's signature (its card): always in the file
         // (user, 2026-11-20), added at rendering, never sent to a model.
         const letterLogo = readLetterLogo(context.user.userId);
@@ -9150,6 +9189,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               keyVersion: caseView.keyVersion,
               validationContext: stored.validationContext,
               ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
               ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
             })
@@ -9487,6 +9527,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         generated
                           .validationContext,
                       ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
                       ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                     })
@@ -9548,6 +9589,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       generated
                         .validationContext,
                     ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
                     ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                   })
@@ -10679,7 +10721,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         text: entry.text,
         updatedAt:
           new Date(entry.updatedAt).toISOString(),
-        steps: entry.steps.snapshot()
+        steps: entry.steps.snapshot(),
+        ...(entry.connection
+          ? { connection: { attempt: entry.connection.attempt, retryInSeconds: Math.max(0, Math.ceil((entry.connection.retryAt - Date.now()) / 1000)) } }
+          : {})
       });
     }
   );
@@ -12605,6 +12650,15 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             state: ProcessPleadingState;
           }
         | null = null;
+      // Steps joined in one answer, by the size of the case (process-joined-steps.ts); a local model does one.
+      const stepsAhead = (): number =>
+        request.model.startsWith("local/") || asksForSingleSteps(parseSkillSelectionEnvelope(request.query).query)
+          ? 0
+          : joinedStepsAhead({
+              files: pleadingEvidenceFiles,
+              chars: (request.documentAttachments ?? []).reduce((sum, attachment) => sum + attachment.chunks.reduce((total, chunk) => total + chunk.text.length, 0), 0)
+            });
+      let joinedSteps: ProcessPleadingCheckpoint[] = [];
       // What the user's chat reply did to the pleading pipeline (accepted start, confirmed step, AUTO).
       let pleadingReplyNote: string | null = null;
       // Remarks the pleading's step was sent back with (confirmation mode, or the last closed step in AUTO).
@@ -12931,7 +12985,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           request.query = pleadingContinuationQuery(request.query, replyText);
           request.auxiliaryText = `${PLEADING_CONTINUATION} Odpowiedź użytkownika na poprzedni etap: «${replyText}»`;
         }
+        joinedSteps = permit.mode === "CHECKPOINT" ? joinedCheckpoints(permit.checkpoint, state!, stepsAhead(), pleadingEvidenceFiles) : [];
         request.processWorkflowContext = {
+          ...(joinedSteps.length ? { ahead: joinedSteps } : {}),
           stage: permit.stage,
           checkpoint:
             permit.checkpoint,
@@ -13669,17 +13725,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         // each with its own report; the later ones close from their sections without another call
         // (2026-11-21: 16 checkpoints, each a model call of 4-5 minutes). A section that does not pass
         // the checkpoint's contract runs as its own turn, as before.
-        const W1_CHECKPOINTS = new Set<AheadCheckpoint>(PROCESS_PLEADING_CHECKPOINTS.slice(0, PROCESS_PLEADING_CHECKPOINTS.indexOf("CP-W1") + 1));
         const aheadSections = new Map<AheadCheckpoint, { result: SessionExecutionResponse; text: string; waiting: boolean }>();
         // Steps left in this request (PROCESS_AUTO_MAX_STEPS): work ahead beyond them would be thrown away.
         let autoStepsRun = 0;
         // A step answered but not saved (citations not confirmed, a state conflict): named in the answer.
         let autoSaveFailed: string | null = null;
-        const aheadOf = (checkpoint: AheadCheckpoint, state: { stage: string; mode: string; checkpoints: Record<string, string> }): AheadCheckpoint[] => {
-          if (state.mode !== "AUTO" || state.stage !== "W1" || !W1_CHECKPOINTS.has(checkpoint)) return [];
-          const order = [...W1_CHECKPOINTS];
-          return order.slice(order.indexOf(checkpoint) + 1).filter((item) => state.checkpoints[item] === "OPEN").slice(0, Math.max(0, Math.min(PROCESS_AUTO_AHEAD, PROCESS_AUTO_MAX_STEPS - autoStepsRun - 1)));
-        };
+        const autoAhead = stepsAhead();
+        const aheadOf = (checkpoint: AheadCheckpoint, state: ProcessPleadingState): AheadCheckpoint[] =>
+          joinedCheckpoints(checkpoint, state, Math.min(autoAhead, PROCESS_AUTO_MAX_STEPS - autoStepsRun - 1), pleadingEvidenceFiles);
         const auto =
           await runBoundedProcessAutoSequence<
             SessionExecutionResponse
@@ -13809,7 +13862,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 const prepared = aheadSections.get(permit.checkpoint);
                 aheadSections.delete(permit.checkpoint);
                 autoStepsRun += 1;
-                const ahead = prepared ? [] : aheadOf(permit.checkpoint, current as unknown as { stage: string; mode: string; checkpoints: Record<string, string> });
+                const ahead = prepared ? [] : aheadOf(permit.checkpoint, current);
                 const nodeRequest:
                   SessionExecutionRequest = {
                     ...request,
@@ -13831,7 +13884,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                 if (prepared?.waiting) {
                   return { result: { ...prepared.result, answer: prepared.text, waitingForUser: true }, commit: true, waitingForUser: true, notApplicable: null };
                 }
-                const verdict = prepared ? aheadSectionVerdict(permit.checkpoint, prepared.text) : null;
+                const verdict = prepared ? aheadSectionVerdict(permit.checkpoint, prepared.text, pleadingFacts(permit.checkpoint)) : null;
                 const usePrepared = Boolean(prepared && verdict?.closed);
                 const nodeResult = usePrepared
                   ? { ...prepared!.result, answer: prepared!.text, waitingForUser: false }
@@ -14032,6 +14085,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             )
           );
           if (joinedCitations.citations.length > 0) response.documentCitations = joinedCitations.citations;
+          const joinedMarks = joinRestorations(
+            [...answeredSteps.map((step) => step.result), ...(waitingAnswer ? [waitingAnswer] : []), ...(blockedJoined ? [blockedJoined] : [])].map((part) => ({
+              text: part.answer ?? "",
+              marks: part.restorations ?? []
+            }))
+          );
+          if (joinedMarks.length > 0) response.restorations = joinedMarks;
         }
 
         if (blockedNotice && successfulAnswers.length === 0) response.answer = `${response.answer ?? ""}\n\n${blockedNotice}`.trimStart();
@@ -14079,6 +14139,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           response.answer = withNotices(response.answer, workflowNotices);
           response.workflowNotices = [...workflowNotices];
         }
+        if (response.restorations) response.restorations = anchorRestorations(response.answer ?? "", response.restorations);
         if (workflowLane) response.workflowLane = workflowLane;
         response.processWorkflow = {
           caseId:
@@ -14925,6 +14986,16 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         let state =
           processContext.state;
         let stepSaveFailed = citationsUnsaved !== null;
+        // One answer that did several steps: each is closed from its own part and kept as its own finding.
+        const joined = splitJoinedAnswer({
+          answer: result.answer ?? "",
+          checkpoint: processContext.permit.checkpoint,
+          ahead: joinedSteps,
+          mode: processContext.permit.mode,
+          factsOf: pleadingFacts
+        });
+        const ownAnswer = joined?.own ?? result.answer ?? "";
+        let joinedClosed: JoinedStep[] = [];
         if (
           !stepSaveFailed &&
           result.status ===
@@ -14934,6 +15005,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           processStepDone(result.workflow, processContext.permit.checkpoint) &&
           // A checkpoint that asked the user stays open until the reply, except for the approval of its result.
           (result.waitingForUser !== true ||
+            joined !== null ||
             asksForStepApproval(processContext.state.mode, processContext.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext.permit.checkpoint)))
         ) try {
           state =
@@ -14963,13 +15035,22 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       "PROCESS_PLEADING_STATE_CONFLICT"
                     );
                   }
-                  const next =
+                  let next =
                     completeProcessExecution(
                       current,
                       processContext!
                         .permit,
-                      evaluateCheckpointOutput(processContext!.permit.checkpoint, result.answer ?? "", pleadingFacts(processContext!.permit.checkpoint)).notApplicable
+                      evaluateCheckpointOutput(processContext!.permit.checkpoint, ownAnswer, pleadingFacts(processContext!.permit.checkpoint)).notApplicable
                     );
+                  // The informational steps before the last one need no confirmation of their own (CP-GATE §3C).
+                  const closedAhead: JoinedStep[] = [];
+                  for (const step of joined?.closed ?? []) {
+                    const open = closePendingStep(next, pleadingEvidenceFiles);
+                    if (open.stage !== "W1" || nextRequiredProcessCheckpoint(open) !== step.checkpoint) break;
+                    next = completeProcessExecution(open, requireProcessExecutionPermit(open), step.notApplicable);
+                    closedAhead.push(step);
+                  }
+                  joinedClosed = closedAhead;
                   return await options
                     .processWorkflowStore!
                     .saveProcessPleadingState({
@@ -15010,10 +15091,13 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               caseView.keyVersion,
               processContext.permit.checkpoint,
               processContext.permit.stage,
-              result.answer ?? "",
+              ownAnswer,
               draftProblems,
               draftNotices
             )) ?? pleadingDraftWritten;
+          for (const step of joinedClosed) {
+            await recordPleadingStep(actor, processContext.caseId, caseView.keyVersion, step.checkpoint, processContext.permit.stage, step.text, draftProblems, draftNotices);
+          }
           if (draftProblems.length) result.answer = `${result.answer ?? ""}\n\n${pleadingDraftNotice(processContext.permit.checkpoint, draftProblems)}`;
           for (const notice of draftNotices) result.answer = `${result.answer ?? ""}\n\n${notice}`;
         }
@@ -15341,6 +15425,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         result.answer = withNotices(result.answer, workflowNotices);
         result.workflowNotices = [...workflowNotices];
       }
+      // Notes added to the answer above moved its text: the marks follow their values.
+      if (result.restorations) result.restorations = anchorRestorations(result.answer ?? "", result.restorations);
       if (workflowLane) result.workflowLane = workflowLane;
       res.json(result);
     } catch (error) {

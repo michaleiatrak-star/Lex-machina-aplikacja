@@ -5,7 +5,6 @@ import { enterSourceScope } from "./domain-sources.js";
 import { domainSkillForModel } from "./domain-register.js";
 import { modelRoute, readRoutingSettings } from "./model-routing.js";
 import { patternMaterialsRoute } from "./routing-materials.js";
-import { learnedRoute } from "./routing-learned.js";
 import type { MaterialsRoute } from "./routing-materials.js";
 import { actName, pendingAmendmentLine, placeLegislativeNotes, sejmPendingActs, stalledAmendment } from "./sejm-pending-acts.js";
 import { finalLeakCheck } from "./privacy/outbound-leak-check.js";
@@ -85,6 +84,7 @@ import {
   withoutCorrectionPreface,
   type ExecutionEvent
 } from "./execution-engine.js";
+import { modelDocxLayout, type DocxLayoutComposer } from "./docx-template-layout.js";
 import { ProviderGateway, modelCallsDisabled } from "./providers/gateway.js";
 import type { ExecutionStepReporter } from "./execution-steps.js";
 import type {
@@ -246,7 +246,7 @@ import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/comm
 import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
 import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
-import { genderLegend, identityLegendPrompt, personTokens, samePersonGroups } from "./privacy/identity-legend.js";
+import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
 import { onlyKnownPlaceholders, registerBlock, updateRegister, type CaseRegister } from "./case-register.js";
 import { factMatrixGoalEvidence, factMatrixGoals, factMatrixPrompt, factMatrixRequired, factRows, fullDocumentMatrix, isStepMessage, matrixRecall, recallQuestion, stagedFactMatrix, unreadPassages, witnessVersusDocuments, type MatrixPassage, type StoredMatrix, type DocumentCoverage as MatrixCoverage, type FactRow, type MatrixTopic, type ModelCall } from "./fact-matrix.js";
@@ -1840,6 +1840,10 @@ export function createDraftCallbacks(
     onToolCallStart: () => {
       raw = "";
       publish();
+    },
+    onRestart: () => {
+      raw = "";
+      publish();
     }
   };
 }
@@ -1894,10 +1898,11 @@ export interface SessionExecutor {
   // The skills the task needs with the delivered files (entry and next stage of the matrix).
   executiveSkillsWithMaterials?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; images?: readonly unknown[]; sourceScope?: string }>): string[];
   /**
-   * The route of the turn that replaces the patterns': the local model's when Settings choose Bielik,
-   * otherwise the learned classifier's where it corrects the patterns (routing-learned.ts); null keeps them.
+   * The route of the turn that replaces the patterns': the local model's when Settings choose Bielik, else null.
    */
   modelRouteFor?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>): Promise<MaterialsRoute | null>;
+  /** Lays a Word file out in the firm's template with the account's model (docx-template-layout.ts). */
+  docxLayoutComposer?(provider: ProviderId, model: string): DocxLayoutComposer;
   pleadingRedactionFor?(message: string, attachments?: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; images?: readonly unknown[]; sourceScope?: string }>): boolean;
 }
 
@@ -2151,21 +2156,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     message: string,
     attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>
   ): Promise<MaterialsRoute | null> {
+    if (readRoutingSettings().mode !== "BIELIK") return null;
     const materials = attachments
       .filter((attachment) => attachment.sourceScope !== "FIRM_TEMPLATE" && attachment.sourceScope !== "FIRM_KNOWLEDGE")
       .map((attachment) => ({ ...(attachment.fileName ? { name: attachment.fileName } : {}), text: attachment.chunks.map((chunk) => chunk.text).join("\n").slice(0, 2_000) }));
-    if (readRoutingSettings().mode === "BIELIK") {
-      const result = await modelRoute(this.providers, message, materials);
-      if (result.route) return { ...result.route, by: "BIELIK" };
-    }
-    // Programmatic routing: the patterns' route with the files, corrected by the learned classifier
-    // where it is sure and the turn is within what it learned from (short request, not a kazus).
-    const patterns = patternMaterialsRoute(message, materials, (text) => {
-      const skills = this.executiveSkillsWithMaterials(text, attachments);
-      return skills[0] ? { primary: skills[0] } : null;
-    });
-    const learned = learnedRoute(message, materials, patterns);
-    return learned?.changed ? { ...learned.route, by: "UCZONY" } : null;
+    const result = await modelRoute(this.providers, message, materials);
+    return result.route ? { ...result.route, by: "BIELIK" } : null;
   }
 
   executiveSkillsWithMaterials(
@@ -2187,6 +2183,10 @@ export class SafeSessionExecutor implements SessionExecutor {
    * pisma-procesowe-v3 KROK 0 Test A: the message delivers a finished pleading and asks for
    * its form (shorter, firmer, smoother), handled by MOD-REDAKCJA without W1–W3.
    */
+  docxLayoutComposer(provider: ProviderId, model: string): DocxLayoutComposer {
+    return modelDocxLayout(this.providers, { provider, model });
+  }
+
   pleadingRedactionFor(
     message: string,
     // Files delivered with the message: an attached pleading ("popraw ten pozew" + file)
@@ -2573,6 +2573,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       !request.documentAttachments?.length &&
       (request.auxiliaryText === undefined || request.auxiliaryText.trim() === latestMessage) &&
       !request.processWorkflowContext;
+    const protectionStarted = Date.now();
     try {
       if (trivialTurn) {
         const header = request.query.startsWith(SKILL_SELECTION_ENVELOPE_PREFIX)
@@ -2705,6 +2706,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           protectedOrderedContext = { ...protectedOrderedContext, carried: await Promise.all(protectedOrderedContext.carried.map(async (item) => ({ ...item, text: await protectText(item.text) }))) };
         }
         if (protectedCourtContext?.findings) protectedCourtContext = { ...protectedCourtContext, findings: await protectFindings(protectedCourtContext.findings) };
+        if (process.env.LEX_MODEL_CALL_LOG === "1") {
+          process.stderr.write(`PRIVACY_STAGE:ms=${Date.now() - protectionStarted};chars=${request.query.length + (request.auxiliaryText?.length ?? 0) + JSON.stringify([request.processWorkflowContext, request.orderedCaseWorkflowContext, request.courtWorkflowContext, request.chronologyWorkflowContext].map((item) => item ?? null)).length}\n`);
+        }
         if (protectedChronologyContext?.findings) protectedChronologyContext = { ...protectedChronologyContext, findings: await protectFindings(protectedChronologyContext.findings) };
         audit.record(
           "gate",
@@ -3717,7 +3721,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         };
         const groups = samePersonGroups(personTokens(tokenText).slice(0, 400), restoreToken);
         const asked = new Set(personTokens([protectedQuery]));
-        const legend = [identityLegendPrompt(groups, asked), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
+        const legend = [identityLegendPrompt(groups, asked), firmLegendPrompt(sameFirmGroups(firmTokens(tokenText).slice(0, 400), restoreToken)), genderLegend(personTokens(tokenText), restoreToken)].filter(Boolean).join("\n\n");
         // Facts of the files on the person the question names, under any of the person's symbols.
         const userSymbols = [...new Set([...asked, ...groups.filter((group) => group.some((token) => asked.has(token))).flat()])];
         strengthKeyFacts = personKeyFacts(attachments, userSymbols);
@@ -3773,7 +3777,7 @@ export class SafeSessionExecutor implements SessionExecutor {
                 accountContinuity: "none",
                 reasoning: "none",
                 abortSignal: abort.signal,
-                callbacks: { onContentDelta: (piece) => (text += piece) }
+                callbacks: { onContentDelta: (piece) => (text += piece), onRestart: () => (text = "") }
               }),
               new Promise<null>((resolve) => abort.signal.addEventListener("abort", () => resolve(null), { once: true }))
             ]);
@@ -4812,18 +4816,18 @@ export class SafeSessionExecutor implements SessionExecutor {
       // pointing to different skills, a short question at an executive skill): one short call of
       // the turn's model decides (task 05); a local model or a failure keeps the patterns.
       // Routing by the local model (Settings): its decision replaces the patterns' for this turn.
-      // An edit of a named kind of document is settled by the document; the trained classifier knew no such requests.
+      // An edit of a named kind of document is settled by the document.
       const editSettled = !materials.length && /zmiana (?:dokumentu nazwanego|pisma bez)/u.test(taskRoute?.reason ?? "");
-      if (request.modelRoute && !(editSettled && request.modelRoute.by === "UCZONY") && !taskRoute?.reason.startsWith("kontynuacja")) {
+      if (request.modelRoute && !taskRoute?.reason.startsWith("kontynuacja")) {
         const byModel = request.modelRoute;
-        const who = byModel.by === "UCZONY" ? "routing programowy (uczony)" : "routing Bielika";
+        const who = "routing Bielika";
         audit.record("gate", "ROUTING_MODEL", "OK", { detail: `by=${byModel.by ?? "BIELIK"};model=${byModel.skill ?? "PROSTA"};pipeline=${byModel.pipeline ?? "-"};patterns=${taskRoute?.primary ?? "PROSTA"}` });
         if (byModel.form === "PROSTA") {
           if (taskRoute) step("SKILLS", `${who}: pytanie w prostej formie (wzorce: ${taskRoute.primary})`);
           taskRoute = null;
         } else if (byModel.skill && this.registry.get(byModel.skill)) {
           if (byModel.skill !== taskRoute?.primary) step("SKILLS", `${who}: ${byModel.skill} (wzorce: ${taskRoute?.primary ?? "prosta forma"})`);
-          taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: byModel.by === "UCZONY" ? "routing programowy (klasyfikator uczony)" : "routing modelu lokalnego (Bielik)" };
+          taskRoute = { source: "ROUTER", primary: byModel.skill, then: null, reason: "routing modelu lokalnego (Bielik)" };
         }
       } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
@@ -6484,6 +6488,14 @@ export class SafeSessionExecutor implements SessionExecutor {
     // re-check side by side (live test 2026-11-15: three rounds one after another took 13 of 23
     // minutes of a turn on a Claude account). The correction stays when it leaves fewer findings.
     const statuteWarnings = new Map<string, string>();
+    // The next turn sends this answer back anonymized. Its names are looked for now, while the model
+    // checks the answer: the recognizer keeps the paragraphs it has read, and the next step starts at
+    // once (live 2026-12-24: about 40 s of name recognition before every step of a claim).
+    if (legalTurn && this.chatNamedEntityRecognizer && !request.model.startsWith("local/")) {
+      void privacyRecognizerFor(this.chatNamedEntityRecognizer, false)
+        .recognize(restoreWithReport(modelOutput, chatPrivacyVault).text)
+        .catch(() => undefined);
+    }
     const checksOn = legalTurn && !pausesForUser(modelOutput, answerLetterMarkup(modelOutput) !== null);
     const caseCheckOn = checksOn && caseSourceTexts.length > 0;
     const quoteCheckOn = checksOn && /[„“]/u.test(modelOutput);

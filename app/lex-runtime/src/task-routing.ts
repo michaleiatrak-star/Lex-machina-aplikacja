@@ -2,7 +2,7 @@ import { caseLawQuestion, conceptQuestion, differenceQuestion, statuteQuestion }
 import { asksAbout, asksToDraft, draftingSchema, matchSchema, repliesToDemand, type SchemaEntry } from "./skill-schema-catalog.js";
 import { editedDocumentSkill, genericEdit } from "./document-edit.js";
 import { provisionsForDetection } from "./legal-act-abbreviations.js";
-import { requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
+import { politeAsCommand, requestIntent, requestOf, withoutRoutingMarkers } from "./request-intent.js";
 import { COURT_FORMAL, COURT_POSITION } from "./document-kind.js";
 import { activeJurisdictionPack } from "./jurisdiction.js";
 import { isCourtPleading } from "./pleading-standard.js";
@@ -423,6 +423,7 @@ export function decideTask(
   redaction: RedactionTest | null = null,
   simpleLetters: { skill: string; entries: SchemaEntry[] } | null = null
 ): TaskDecision | null {
+  rawQuestion = politeAsCommand(rawQuestion);
   const decision = guideOnlyOnRequest(decideTaskOnce(routes, matrix, rawQuestion, materials, redaction, simpleLetters), rawQuestion);
   const guideKnown = routes.some((route) => route.primary === GUIDE) || matrix.some((rule) => rule.primary === GUIDE || rule.then === GUIDE);
   if (!GUIDE_CALLED.test(rawQuestion) || !guideKnown || decision?.primary === GUIDE) return decision;

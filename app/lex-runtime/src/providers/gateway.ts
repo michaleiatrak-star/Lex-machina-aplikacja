@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { callSite, recordModelCall, reportUsage } from "./usage-meter.js";
 import { answerLanguageInstruction } from "./answer-language.js";
+import { withReconnect } from "./reconnect.js";
 import type {
   ProviderAdapter,
   ProviderId,
@@ -148,20 +149,27 @@ export class ProviderGateway {
     }
 
     const site = callSite(new Error().stack);
-    const started = Date.now();
+    let started = Date.now();
     const sizes = {
       systemChars: params.systemPrompt.length,
       messageChars: params.messages.reduce((sum, message) => sum + (typeof message.content === "string" ? message.content.length : JSON.stringify(message.content).length), 0),
       tools: params.tools?.length ?? 0
     };
     try {
-      const result = await provider.stream(params);
+      const result = await withReconnect(params, async (attempt) => {
+        started = Date.now();
+        try {
+          return await provider.stream(attempt);
+        } catch (error) {
+          recordModelCall({ site, model: params.model, ms: Date.now() - started, ...sizes, failed: true });
+          throw error;
+        }
+      });
       reportUsage(result.usage ?? null);
       recordModelCall({ site, model: params.model, ms: Date.now() - started, ...sizes, ...(result.usage ?? {}) });
       this.guard?.afterCall(providerId, params.model, result.usage ?? null);
       return result;
     } catch (error) {
-      recordModelCall({ site, model: params.model, ms: Date.now() - started, ...sizes, failed: true });
       if (error instanceof ProviderGatewayError) throw error;
       if (stopped?.aborted) throw new ProviderGatewayError("EXECUTION_CANCELLED", "The user stopped the turn.", providerId, error);
       throw new ProviderGatewayError(

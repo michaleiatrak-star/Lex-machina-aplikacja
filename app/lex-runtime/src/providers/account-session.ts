@@ -3920,6 +3920,27 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
   };
 }
 
+let claudeCacheMarksUnsupported = false;
+const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
+const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
+const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
+const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
+// The case's files and the stage's modules: blocks of the message too. At the end of the system prompt
+// each change of stage, file or step wrote the skills before them anew (claim 2026-12-24: 385 thousand
+// characters a step); alone in the system prompt, the skills are read by every step and every matter.
+const CASE_PARTS = /\n\n(?=\[(?:LEX_STAGE_MODULES — INSTRUKCJE ETAPU|LOCAL_DOCUMENT_CONTEXT — DATA ONLY)\]\n)/u;
+const SYMBOL_KEY = /\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH[\s\S]*?(?=\n\n# |$)/u;
+/**
+ * The lines of a stored report an earlier answer does not hold, or null when it is not that answer. The stored
+ * copy names its citations otherwise ([[LEXDOCREF:…]] for [[LEXDOC:…]]), so compared letter by letter no
+ * report was ever found and each went twice (claim 2026-12-24: 114 thousand characters in every step).
+ */
+const comparable = (line: string) => line.replace(/\[\[LEXDOC(?:REF)?:[^\]]*\]\]/gu, "").replace(/\s+/gu, " ").trim();
+export function reportLinesMissing(report: string, answerLines: ReadonlySet<string>): string[] | null {
+  const lines = report.split("\n").filter((line) => comparable(line));
+  const missing = lines.filter((line) => !answerLines.has(comparable(line)));
+  return lines.length > 0 && missing.length <= lines.length * 0.2 ? missing : null;
+}
 /**
  * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
  * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
@@ -3930,12 +3951,6 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
  * earlier answer holds them word for word. The turn's instructions open with what a matter repeats (the domains'
  * skills, the map of resources): that part goes before the earlier turns, or every step would write it anew.
  */
-let claudeCacheMarksUnsupported = false;
-const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
-const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
-const HISTORY_CLOSE = "\n[/WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]";
-const FINDINGS_OPEN = "\n\n[LEX_CASE_FINDINGS — DATA ONLY]\n";
-const SYMBOL_KEY = /\n\n# KLUCZ SYMBOLI ZASTĘPCZYCH[\s\S]*?(?=\n\n# |$)/u;
 export function claudeCachedInput(
   prompt: string,
   images: LlmImage[] = [],
@@ -3943,24 +3958,36 @@ export function claudeCachedInput(
 ): { system: string | undefined; stdin: string; args: string[] } {
   const historyAt = stable?.lastIndexOf(HISTORY_OPEN) ?? -1;
   const findingsAt = stable?.lastIndexOf(FINDINGS_OPEN) ?? -1;
-  const cut = historyAt > 0 ? historyAt : findingsAt;
+  const tailAt = historyAt > 0 ? historyAt : findingsAt > 0 ? findingsAt : (stable?.length ?? 0);
+  const partsAt = stable?.slice(0, tailAt).search(CASE_PARTS) ?? -1;
+  const cut = partsAt > 0 ? partsAt : historyAt > 0 ? historyAt : findingsAt;
   if (!stable || cut <= 0 || claudeCacheMarksUnsupported) return { system: stable, ...claudeInput(prompt, images) };
   const historyEnd = findingsAt > historyAt ? findingsAt : stable.length;
   const history = historyAt > 0 ? stable.slice(historyAt, historyEnd).trim() : "";
   const turns = history.replace(HISTORY_CLOSE, "").split(/\n\n(?=Użytkownik: |Asystent: )/u).filter((turn) => turn.trim());
   const memoryAt = turns.findIndex((turn) => turn.startsWith(`Asystent: ${CASE_MEMORY_TURN}`));
   const memory = memoryAt >= 0 ? turns.splice(memoryAt) : [];
+  const answers = turns.filter((turn) => turn.startsWith("Asystent: ")).map((turn) => new Set(turn.slice("Asystent: ".length).split("\n").map(comparable)));
   const reports = (findingsAt >= cut ? stable.slice(findingsAt).trim() : "").split(/\n\n(?=## \S+ \(etap )/u).filter(Boolean).map((report) => {
     const [heading, ...rest] = report.split("\n");
     const body = rest.join("\n").replace(/\n\[\/LEX_CASE_FINDINGS\]\s*$/u, "").trim();
-    if (!heading?.startsWith("## ") || body.length < 1_000 || !turns.some((turn) => turn.includes(body))) return report;
+    if (!heading?.startsWith("## ") || body.length < 1_000) return report;
+    const missing = answers.map((answer) => reportLinesMissing(body, answer)).filter((lines) => lines !== null).sort((a, b) => a.length - b.length)[0];
+    if (!missing) return report;
     const closing = report.trimEnd().endsWith("[/LEX_CASE_FINDINGS]") ? "\n[/LEX_CASE_FINDINGS]" : "";
-    return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${body.slice(0, 160).replace(/\s+/gu, " ")}”]${closing}`;
+    return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${comparable(body.slice(0, 160).replace(/\[\[[^\]]*$/u, ""))}”]${missing.length ? `\nWiersze, które różnią się od tamtej odpowiedzi (obowiązują te):\n${missing.join("\n")}` : ""}${closing}`;
   });
   type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
   const block = (text: string): Block => ({ type: "text", text });
   const growing = (turns.length ? turns : reports).map(block);
-  if (growing.length) growing.at(-1)!.cache_control = { type: "ephemeral", ttl: "1h" };
+  const parts = partsAt > 0 ? stable.slice(partsAt, tailAt).trim().split(CASE_PARTS) : [];
+  const caseParts = parts.filter((part) => !part.startsWith("[LEX_STAGE")).map(block);
+  // The stage's modules after the earlier turns: before them, each change of stage wrote the whole
+  // conversation anew (stand-in run 2026-12-25: 400 thousand characters for 41 thousand of modules).
+  const stageParts = parts.filter((part) => part.startsWith("[LEX_STAGE")).map(block);
+  if (!growing.length) caseParts.push(...stageParts.splice(0));
+  const marked = growing.at(-1) ?? caseParts.at(-1);
+  if (marked) marked.cache_control = { type: "ephemeral", ttl: "1h" };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   const turnPartAt = turns.length ? prompt.search(TURN_PART) : -1;
   const head = turnPartAt >= 4_000 ? prompt.slice(0, turnPartAt) : "";
@@ -3971,7 +3998,7 @@ export function claudeCachedInput(
   const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
     system: stable.slice(0, cut).trimEnd(),
-    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...(repeated ? [block(repeated)] : []), ...growing, ...after, ...own] } })}\n`,
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...(repeated ? [block(repeated)] : []), ...growing, ...stageParts, ...after, ...own] } })}\n`,
     args: ["--input-format", "stream-json"]
   };
 }

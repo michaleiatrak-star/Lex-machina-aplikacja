@@ -34,6 +34,17 @@ const TONES: RestorationTone[] = ["certain", "rule", "review", "manual", "stored
  * sure the program is. Clicking a mark lets the user correct it here only, or
  * also remember the form for this name.
  */
+/** A piece of a line without the answer's notation: emphasis, headings, table bars, document markers. */
+export function readableLine(text: string, opens = true, ends = true): string {
+  const plain = text
+    .replace(/\[\[LEXDOC(?:REF)?:[^\]\n]*\]\]/gu, "")
+    .replace(/\*\*|__/gu, "")
+    .replace(/^\s*#{1,6}\s+/u, (heading) => (opens ? "" : heading));
+  return (ends ? plain.replace(/\s*\|\s*$/u, "") : plain)
+    .replace(/^\s*\|\s*/u, opens ? "" : " · ")
+    .replace(/\s*\|\s*/gu, " · ");
+}
+
 export function RestorationReview(props: {
   content: string;
   marks: ReviewMark[];
@@ -43,7 +54,9 @@ export function RestorationReview(props: {
   onCorrect: (index: number, text: string, remember: boolean) => Promise<void>;
 }) {
   const [open, setOpen] = useState(
-    props.defaultOpen ?? (Boolean(props.unresolved?.length) || props.marks.some((mark) => restorationTone(mark) === "review"))
+    // A form to check is counted in the header; opened by itself, the panel repeated the whole
+    // answer under it in its raw notation (claim of 2026-12-24).
+    props.defaultOpen ?? Boolean(props.unresolved?.length)
   );
   const panelId = useId();
   const [selected, setSelected] = useState<number | null>(null);
@@ -82,9 +95,17 @@ export function RestorationReview(props: {
   }
 
   const parts: ReactNode[] = [];
+  // Only the lines with restored data; the answer itself stands above.
+  const shown = (start: number, end: number) => readableLine(props.content.slice(start, end), !start || props.content[start - 1] === "\n", end === props.content.length || props.content[end] === "\n");
   let cursor = 0;
+  let lineEnd = 0;
   props.marks.forEach((mark, index) => {
-    if (mark.start > cursor) parts.push(<span key={`t${index}`}>{props.content.slice(cursor, mark.start)}</span>);
+    if (mark.start >= lineEnd) {
+      if (lineEnd > cursor) parts.push(<span key={`e${index}`}>{shown(cursor, lineEnd)}</span>);
+      if (index) parts.push(<br key={`b${index}`} />);
+      cursor = props.content.lastIndexOf("\n", mark.start - 1) + 1;
+    }
+    if (mark.start > cursor) parts.push(<span key={`t${index}`}>{shown(cursor, mark.start)}</span>);
     const tone = restorationTone(mark);
     parts.push(
       <mark
@@ -105,8 +126,10 @@ export function RestorationReview(props: {
       </mark>
     );
     cursor = mark.end;
+    const next = props.content.indexOf("\n", mark.end);
+    lineEnd = next < 0 ? props.content.length : next;
   });
-  parts.push(<span key="tail">{props.content.slice(cursor)}</span>);
+  if (lineEnd > cursor) parts.push(<span key="tail">{shown(cursor, lineEnd)}</span>);
 
   return (
     <section className="restoration-review editor-workbench" aria-label={t("Przywrócone dane")}>

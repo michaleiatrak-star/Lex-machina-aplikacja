@@ -73,7 +73,17 @@ export function shiftMarks(marks: RestorationMark[] | undefined, offset: number)
     : marks.map((mark) => ({ ...mark, start: mark.start + offset, end: mark.end + offset }));
 }
 
-/** Marks that no longer point at valid text are dropped rather than shown wrong. */
+// A restored value never begins or ends with a space or a bracket, nor begins inside a word.
+function misplaced(content: string, mark: RestorationMark): boolean {
+  return /^[\s[\]|]|[\s[\]|]$/u.test(content.slice(mark.start, mark.end)) ||
+    (/^\p{L}/u.test(content.slice(mark.start, mark.end)) && /\p{L}$/u.test(content.slice(Math.max(0, mark.start - 1), mark.start)));
+}
+
+/**
+ * Marks that no longer point at valid text are dropped rather than shown wrong. In an answer saved
+ * before 2026-12-24 a note before the text could have moved them all: one misplaced mark drops the
+ * rest, since a correction made there would change other words.
+ */
 export function validMarks(content: string, marks: RestorationMark[] | undefined): RestorationMark[] {
   const sorted = [...(marks ?? [])].sort((a, b) => a.start - b.start);
   const result: RestorationMark[] = [];
@@ -83,6 +93,7 @@ export function validMarks(content: string, marks: RestorationMark[] | undefined
     result.push(mark);
     lastEnd = mark.end;
   }
+  if (result.some((mark) => misplaced(content, mark))) return [];
   return result;
 }
 

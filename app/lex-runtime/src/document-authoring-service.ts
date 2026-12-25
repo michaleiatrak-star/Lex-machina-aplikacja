@@ -1,3 +1,4 @@
+import type { DocxLayoutComposer } from "./docx-template-layout.js";
 import type { DocumentLetterhead } from "./legal-document-renderer.js";
 import {
   createHash
@@ -347,6 +348,8 @@ export class LocalDocumentAuthoringService {
     // The firm's template file (DOCX): its letterhead frames the generated body.
     template?: Uint8Array;
     letterhead?: DocumentLetterhead;
+    // The model lays the file out in the template's styles (Settings); absent: the application does.
+    composeLayout?: DocxLayoutComposer;
     caseId: string;
     createdByUserId:
       string;
@@ -399,11 +402,12 @@ export class LocalDocumentAuthoringService {
 
     const rendered =
       await this.renderer
-        .render(
+        .renderComposed(
           args.format,
           documentAst,
           args.template,
-          args.letterhead
+          args.letterhead,
+          args.composeLayout
         );
     try {
       const validation =
@@ -586,6 +590,8 @@ export class LocalDocumentAuthoringService {
     // The firm's template file (DOCX): its letterhead frames the generated body.
     template?: Uint8Array;
     letterhead?: DocumentLetterhead;
+    // The model lays the file out in the template's styles (Settings); absent: the application does.
+    composeLayout?: DocxLayoutComposer;
     caseId: string;
     createdByUserId:
       string;
@@ -641,11 +647,12 @@ export class LocalDocumentAuthoringService {
     const documentAst = draft ? draft.ast(stripped) : stripped;
     const rendered =
       await this.renderer
-        .render(
+        .renderComposed(
           args.format,
           documentAst,
           args.template,
-          args.letterhead
+          args.letterhead,
+          args.composeLayout
         );
     try {
       const validation =

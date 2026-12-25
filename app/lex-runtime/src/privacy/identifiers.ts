@@ -178,6 +178,13 @@ const DETECTORS: Detector[] = [
     regex: /(?<![\w-])(?:PL\s?)?(?:\d{3}-\d{3}-\d{2}-\d{2}|\d{3}-\d{2}-\d{2}-\d{3}|\d{3} \d{3} \d{2} \d{2}|\d{10})(?![\w-])/g,
     validate: validNip
   },
+  // After its label a NIP is masked also when its check digit fails, as PESEL and REGON are
+  // (contract test 2026-12-24: both parties' NIPs with a wrong check digit left in the clear).
+  {
+    kind: "NIP",
+    regex: /\bNIP(?:[- ]UE)?\s*(?:nr\.?|numer)?\s*:?\s*((?:PL\s?)?(?:\d{3}-\d{3}-\d{2}-\d{2}|\d{3}-\d{2}-\d{2}-\d{3}|\d{3} \d{3} \d{2} \d{2}|\d{10}))(?![\w-])/gu,
+    group: 1
+  },
   { kind: "REGON", regex: /(?<![\d-])(?:\d{9}|\d{14})(?![\d-])/g, validate: validRegon },
   // After its label a REGON is masked also when its check digit fails (a typo in the
   // document, an OCR misreading): "REGON: 284106330" next to the register's 384106330.

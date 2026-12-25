@@ -12,8 +12,8 @@ export type MaterialsRoute = {
   form: "PROSTA" | "PELNA";
   skill: string | null;
   pipeline: "ETAPOWY" | "REDAKCJA" | null;
-  /** Who changed the patterns' route of a live turn: the local model or the learned classifier. */
-  by?: "BIELIK" | "UCZONY";
+  /** Who changed the patterns' route of a live turn: the local model. */
+  by?: "BIELIK";
 };
 export type MaterialsCase = {
   id: number;

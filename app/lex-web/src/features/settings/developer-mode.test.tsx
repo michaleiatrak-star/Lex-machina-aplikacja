@@ -198,3 +198,23 @@ describe("gates written inside a paragraph", () => {
     expect(withoutQualityGateLines(plain)).toBe(plain);
   });
 });
+
+describe("step codes of the working path (claim of 2026-12-24)", () => {
+  it("shows them in words and leaves the stored answer as it is", () => {
+    const content = [
+      "## 6. Raport checkpointu",
+      "**✅ CHECKPOINT [CP-1c-skan] SD-VER — ZAMKNIĘTY Z BRAKAMI (BRAK-DOK: 8, bez zmian)**",
+      "✅ CHECKPOINT [CP-1b] MOD-STRATEGIA-WYBOR — ZAMKNIĘTY",
+      "| Oś | CN-1 czasowy | CN-2 podmiotowy | CN-3 przedmiotowy | Wynik |",
+      "Rejestr: zamknięte: CP-1a, CP-1b. Otwarte: CP-PRE-W2, CP-X9."
+    ].join("\n");
+    const shown = visibleContent({ role: "assistant", content }, false);
+    expect(shown).toContain("## 6. Podsumowanie kroku");
+    expect(shown).toContain("**✅ Krok „Przegląd kompletności dowodów” zamknięty z brakami (brakujące dokumenty: 8)**");
+    expect(shown).toContain("✅ Krok „Wybór strategii” zamknięty\n");
+    expect(shown).toContain("| Oś | Zakres czasowy | Zakres podmiotowy | Zakres przedmiotowy | Wynik |");
+    expect(shown).toContain("zamknięte: „Weryfikacja roszczenia”, „Wybór strategii”.");
+    expect(shown).toContain("CP-X9.");
+    expect(visibleContent({ role: "assistant", content }, true)).toBe(content);
+  });
+});

@@ -207,6 +207,12 @@ ADJECTIVAL_ENDINGS = {
 }
 
 
+UNKNOWN_SURNAME_ENDINGS = (
+    ("a", ("",)), ("owi", ("",)), ("iem", ("",)), ("em", ("",)), ("u", ("",)),
+    ("y", ("a",)), ("i", ("a",)), ("ę", ("a",)), ("ą", ("a",)),
+)
+
+
 class PersonMorphology:
     def __init__(self, exceptions_path: Path | None = None) -> None:
         import morfeusz2
@@ -300,6 +306,21 @@ class PersonMorphology:
                         continue
                     base = stem + ("i" if gender == "m1" else "a")
                     found.append(Candidate(f"adjsurname:{base}", base, {gender}, set(cases), "surname", 0.3))
+        # A surname neither SGJP nor PESEL has ("Brzęczyszczykiewicza"): the nominatives whose regular
+        # paradigm gives this form, tried only when the given name rules the nominative out (the
+        # penalty stays above that of an unknown word in the nominative, 1.5). "Grzegorza
+        # Brzęczyszczykiewicza" gave the nominative "Grzegorz Brzęczyszczykiewicza" (2026-12-24).
+        if not found and word[:1].isupper() and len(word) > 4 and not word.isupper():
+            for gender in GENDERS:
+                for ending, nominative_endings in UNKNOWN_SURNAME_ENDINGS:
+                    if not word.endswith(ending):
+                        continue
+                    for nominative_ending in nominative_endings:
+                        base = word[: len(word) - len(ending)] + nominative_ending
+                        rule = surname_rule(base, gender)
+                        cases = {case for case in CASES if case != "nom" and rule and rule[0][case] == word}
+                        if cases and rule[0]["nom"] != word:
+                            found.append(Candidate(f"rule:{base}", base, {gender}, cases, "surname", 1.6))
         return found
 
     def _plan(self, surface: str) -> list[WordPlan]:
@@ -652,7 +673,7 @@ class PersonMorphology:
                 key=lambda c: c.penalty,
             )
             rest_nominative = all(
-                not plan.candidates or any(
+                all(c.lemma_id.startswith("rule:") for c in plan.candidates) or any(
                     gender in c.genders and "nom" in c.cases and not c.lemma_id.startswith("pesel:") for c in plan.candidates
                 )
                 for plan in unfrozen[1:]
@@ -697,6 +718,11 @@ class PersonMorphology:
             if rule:
                 return {case: _match_case(plan.surface, form) for case, form in rule[0].items()}, "rule", rule[1]
             return {case: candidate.lemma for case in CASES}, "unresolved", 0.3
+        if candidate and candidate.lemma_id.startswith("rule:"):
+            ruled = surname_rule(candidate.lemma, gender)
+            if ruled:
+                # As for the nominative of an unknown surname: the ending alone, less certain.
+                return ruled[0], "rule", min(ruled[1], 0.75)
         if candidate and candidate.lemma_id.startswith("adjsurname:"):
             rule = _rule_masculine(candidate.lemma) if gender == "m1" else _rule_feminine(candidate.lemma)
             if rule:
@@ -738,6 +764,106 @@ class PersonMorphology:
                 return rule, "rule", min(conf, 0.75) if len(set(rule.values())) > 1 else conf
         return {case: word for case in CASES}, "unresolved", 0.3
 
+
+
+# --- firms ------------------------------------------------------------------
+
+def _firm_noun(engine: Any, word: str) -> dict[str, dict[tuple[str, str], set[str]]]:
+    """Common-noun readings of a word of a firm's name: lemma id -> (number, gender) -> cases."""
+    readings: dict[str, dict[tuple[str, str], set[str]]] = {}
+    for _start, _end, (_orth, lemma_id, tag, *_rest) in engine.analyse(word):
+        parts = _features(tag)
+        # "Sowa" is also the surname; the common noun is written in small letters in SGJP.
+        if parts[0] not in ({"subst"}, {"ger"}) or len(parts) < 4 or lemma_id[:1].isupper():
+            continue
+        for number in parts[1]:
+            for gender in parts[3]:
+                readings.setdefault(lemma_id, {}).setdefault((number, gender), set()).update(parts[2] & set(CASES))
+    return readings
+
+
+def _firm_adjective(engine: Any, word: str) -> dict[str, set[tuple[str, str, str]]]:
+    readings: dict[str, set[tuple[str, str, str]]] = {}
+    for _start, _end, (_orth, lemma_id, tag, *_rest) in engine.analyse(word):
+        parts = _features(tag)
+        if parts[0] not in ({"adj"}, {"ppas"}, {"pact"}) or len(parts) < 4:
+            continue
+        for number in parts[1]:
+            for case in parts[2] & set(CASES):
+                for gender in parts[3]:
+                    readings.setdefault(lemma_id, set()).add((number, case, gender))
+    return readings
+
+
+def _firm_word_forms(engine: Any, lemma_id: str, word: str, number: str, gender: str, adjective: bool) -> dict[str, str] | None:
+    """The seven cases of one word of a firm's name, written as in the text (capitals)."""
+    analysed = {tag.split(":")[0] for _s, _e, (_o, lemma, tag, *_r) in engine.analyse(word) if lemma == lemma_id}
+    forms: dict[str, str] = {}
+    for orth, _lemma, tag, *_rest in engine.generate(lemma_id):
+        parts = _features(tag)
+        if len(parts) < 4 or number not in parts[1] or gender not in parts[3] or not (parts[0] & analysed):
+            continue
+        if adjective and len(parts) > 4 and "pos" not in parts[4] and "aff" not in parts[4]:
+            continue
+        for case in parts[2] & set(CASES):
+            forms.setdefault(case, _match_case(word, orth))
+    if "nom" not in forms:
+        return None
+    forms.setdefault("voc", forms["nom"])
+    return forms if all(case in forms for case in CASES) else None
+
+
+def analyze_firm(engine: Any, surface: str) -> dict[str, Any] | None:
+    """Nominative and case forms of a firm's name: "Stolarnię Jarzębina" -> "Stolarnia Jarzębina".
+
+    The noun that opens the name and the adjectives agreeing with it are declined; the firm's own
+    name after them is not. None: nothing to decline, the name stays as written."""
+    words = surface.split()
+    if len(words) < 2:
+        return None
+    options = []
+    # The noun is the first word, or follows adjectives that agree with it ("Zielony Las").
+    for head, word in enumerate(words[:4]):
+        if not word[:1].isupper():
+            break
+        for lemma_id, groups in _firm_noun(engine, word).items():
+            for (number, gender), cases in groups.items():
+                for case in cases:
+                    agrees = [any((number, case, gender) in r for r in _firm_adjective(engine, other).values()) for other in words]
+                    if not all(agrees[:head]):
+                        continue
+                    end = head + 1
+                    while end < len(words) and agrees[end]:
+                        end += 1
+                    # More agreeing words first; then the nominative as written, then the singular.
+                    options.append((-end, case != "nom", number != "sg", CASES.index(case), head, lemma_id, number, gender, case, list(range(end))))
+        if not _firm_adjective(engine, word):
+            break
+    for *_rank, head, lemma_id, number, gender, case, agreeing in sorted(options):
+        plan: dict[int, dict[str, str]] = {}
+        for index in agreeing:
+            if index == head:
+                forms = _firm_word_forms(engine, lemma_id, words[index], number, gender, False)
+            else:
+                adjective = next(l for l, r in _firm_adjective(engine, words[index]).items() if (number, case, gender) in r)
+                forms = _firm_word_forms(engine, adjective, words[index], number, gender, True)
+            if not forms:
+                break
+            plan[index] = forms
+        if len(plan) != len(agreeing):
+            continue
+        name = {c: " ".join(plan[i][c] if i in plan else word for i, word in enumerate(words)) for c in CASES}
+        return {
+            "surface": surface,
+            "canonical": name["nom"],
+            "gender": "n",
+            "genderAlternatives": [],
+            "observedCase": case,
+            "forms": {c: {"text": name[c], "source": "sgjp", "confidence": 1.0} for c in CASES},
+            "status": "ok",
+            "warnings": ["ORGANIZATION"],
+        }
+    return None
 
 
 # --- addresses: polish_address_morphology.AddressMorphology -----------------
@@ -804,7 +930,8 @@ def answer(requests: dict, engine: "PersonMorphology", address_engine) -> dict:
     # OCR correction: is the word a form known to SGJP or, for a capitalized word, a given
     # name or surname of the PESEL register or a TERYT locality or street, in any case form?
     known = [known_word(word, engine, address_engine) for word in requests.get("words", [])]
-    return {"persons": results, "addresses": addresses, "known": known}
+    firms = [analyze_firm(engine.engine, item["surface"]) for item in requests.get("firms", [])]
+    return {"persons": results, "addresses": addresses, "known": known, "firms": firms}
 
 
 def serve(engine: "PersonMorphology", address_engine) -> None:

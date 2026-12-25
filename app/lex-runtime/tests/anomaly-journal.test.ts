@@ -111,11 +111,16 @@ describe("anomaly journal", () => {
       summarizeThread: async () => "summary",
       executiveSkillFor: () => "przewodnik-prawny-v2",
       executiveSkillsWithMaterials: (_message, attachments) => (attachments.length ? ["analiza-sadowa-v6"] : []),
+      titleThread: async () => null,
+      modelRouteFor: async () => ({ form: "PELNA", skill: "analizator-przepisow-v2", pipeline: null }),
+      docxLayoutComposer: () => async () => "<w:p/>",
       pleadingRedactionFor: () => true
     };
     const executor = withAnomalyJournal(inner, new AnomalyJournal(tempDir()));
     expect(Object.keys(executor).sort()).toEqual(Object.keys(inner).sort());
     expect(executor.executiveSkillsWithMaterials?.("Dostałem ten pozew. Co mam zrobić?", pozew)).toEqual(["analiza-sadowa-v6"]);
+    // The live server saved "Model z konta" and laid the file out itself (2026-12-25).
+    expect(executor.docxLayoutComposer?.("anthropic" as never, "claude")).toBeTypeOf("function");
     expect(executor.pleadingRedactionFor?.("Popraw styl tego pozwu.", pozew)).toBe(true);
   });
 

@@ -240,7 +240,8 @@ export function registryKeys(value: string): Array<{ source: "nip" | "krs"; id: 
   for (const span of detectIdentifiers(value)) {
     if (span.kind === "NIP") {
       const id = span.value.replace(/\D/gu, "");
-      keys.set(`nip:${id}`, { source: "nip", id });
+      // A number with a wrong check digit is masked but not asked about: no register has it.
+      if (validNip(id)) keys.set(`nip:${id}`, { source: "nip", id });
     } else if (span.kind === "KRS") {
       // "KRS 0000 297714": the register's tool takes digits only.
       const id = span.value.replace(/\D/gu, "");

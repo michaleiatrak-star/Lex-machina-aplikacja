@@ -146,14 +146,35 @@ describe("what grows from step to step goes as blocks of the message, the system
   it("the next step keeps the system prompt and the blocks up to the only mark; the case memory stands after it", () => {
     const step2 = claudeCachedInput("Dalej.", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Kontynuuj.\n\nAsystent: b\n\n${memory}\nkorekta 2`, "# USTALENIA"));
     expect(step2.system).toBe(step1.system);
-    expect(step1.system).toContain("protokół");
-    expect(step1.system).not.toContain("ustalenie");
+    // The skills alone: a changed file or stage must not write them to the cache anew.
+    expect(step1.system).toBe("INSTRUKCJE");
+    expect(texts(step1)[0]).toContain("protokół");
     const mark = blocks(step1).findIndex((block) => block.cache_control);
-    expect(mark).toBe(1);
+    expect(mark).toBe(2);
     expect(texts(step2).slice(0, mark + 1)).toEqual(texts(step1).slice(0, mark + 1));
     expect(blocks(step1).filter((block) => block.cache_control)).toHaveLength(1);
     expect(texts(step1).findIndex((text) => text.includes("korekta 1"))).toBeGreaterThan(mark);
     expect(texts(step1).at(-1)).toBe("Kontynuuj.");
+  });
+
+  it("another stage or other files leave the system prompt as it was; the first step's files carry the mark", () => {
+    const at = (stage: string, files: string) => claudeCachedInput("Kontynuuj.", [], `INSTRUKCJE${stage ? `\n\n[LEX_STAGE_MODULES — INSTRUKCJE ETAPU]\n${stage}` : ""}\n\n[LOCAL_DOCUMENT_CONTEXT — DATA ONLY]\n${files}\n[/LOCAL_DOCUMENT_CONTEXT]`);
+    const [first, stage, file] = [at("moduły W1", "umowa"), at("", "umowa"), at("moduły W1", "umowa i faktura")];
+    expect([first, stage, file].map((input) => input.system)).toEqual(["INSTRUKCJE", "INSTRUKCJE", "INSTRUKCJE"]);
+    expect(texts(first)[0]).toBe(texts(stage)[0]);
+    expect(texts(first)[1]).toContain("moduły W1");
+    expect(blocks(first).map((block) => Boolean(block.cache_control))).toEqual([false, true, false]);
+  });
+
+  it("the stage's modules stand after the earlier turns: another stage keeps the conversation read from the cache", () => {
+    const at = (stage: string) =>
+      claudeCachedInput("Dalej.", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\n${memory}`, "# USTALENIA").replace("\n\n[LOCAL_DOCUMENT_CONTEXT", `\n\n[LEX_STAGE_MODULES — INSTRUKCJE ETAPU]\n${stage}\n\n[LOCAL_DOCUMENT_CONTEXT`));
+    const [first, second] = [at("moduły W1"), at("moduły W2")];
+    const place = (input: { stdin: string }, text: string) => texts(input).findIndex((block) => block.includes(text));
+    expect(place(first, "moduły W1")).toBeGreaterThan(place(first, report));
+    const mark = blocks(first).findIndex((block) => block.cache_control);
+    expect(mark).toBe(place(first, report));
+    expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
   });
 
   it("findings an earlier answer holds go by reference, others in full", () => {
@@ -165,13 +186,25 @@ describe("what grows from step to step goes as blocks of the message, the system
     expect(texts(shortened).join("\n")).toContain(report);
   });
 
+  it("a report with other citation marks goes by reference with its changed lines; another report in full", () => {
+    const lines = Array.from({ length: 40 }, (_, index) => `Ustalenie ${index} z umowy i faktury`);
+    const answer = lines.map((line) => `${line} [[LEXDOC:doc_aaaaaaaaaaaaaaaaaaaaaaaa:1]].`).join("\n");
+    const stored = lines.map((line, index) => (index === 7 ? "Ustalenie 7 poprawione" : `${line} [[LEXDOCREF:docref_${index}]].`)).join("\n");
+    const all = (findings: string) => texts(claudeCachedInput("x", [], stableText(`Użytkownik: Pismo.\n\nAsystent: ${answer}`, `# USTALENIA\n\n## CP-1a (etap W1)\n${findings}`))).join("\n");
+    expect(all(stored)).toContain("[Pełna treść tych ustaleń");
+    expect(all(stored)).toContain("(obowiązują te):\nUstalenie 7 poprawione");
+    expect(all(stored)).not.toContain("docref_9");
+    const other = lines.map((line, index) => (index % 3 ? line : `Inny wniosek ${index}`)).join("\n");
+    expect(all(other)).toContain(other);
+  });
+
   it("the instructions a matter repeats go before the earlier turns, the turn's own part stays last", () => {
     const skills = `SYSTEM:\n# SKILL: dr-02\n${"reguła ".repeat(700)}`;
     const step = (turns: string, references: string) =>
       claudeCachedInput(`${skills}\n\n# GATE I — PREVERIFIED USER REFERENCES\n${references}\n\nUżytkownik: Dalej.`, [], stableText(`${turns}\n\n${memory}`, "# USTALENIA"));
     const [first, second] = [step(`Użytkownik: Pismo.\n\nAsystent: ${report}`, "art. 6 KC"), step(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Dalej.\n\nAsystent: b`, "art. 84 KPC")];
     const mark = blocks(first).findIndex((block) => block.cache_control);
-    expect(texts(first)[0]).toBe(skills);
+    expect(texts(first)[1]).toBe(skills);
     expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
     expect(texts(second).at(-1)).toMatch(/^SYSTEM \(dalej\):\n# GATE I[\s\S]*art\. 84 KPC/u);
     expect(texts(second).join("\n").split(skills).length - 1).toBe(1);
@@ -184,7 +217,7 @@ describe("what grows from step to step goes as blocks of the message, the system
     const [first, second] = [step(`Użytkownik: Pismo.\n\nAsystent: ${report}`, ["0001"]), step(`Użytkownik: Pismo.\n\nAsystent: ${report}\n\nUżytkownik: Dalej.\n\nAsystent: b`, ["0001", "0002"])];
     const mark = blocks(first).findIndex((block) => block.cache_control);
     expect(texts(second).slice(0, mark + 1)).toEqual(texts(first).slice(0, mark + 1));
-    expect(texts(second)[0]).toContain("# SKILL: dr-02");
+    expect(texts(second)[1]).toContain("# SKILL: dr-02");
     expect(texts(second).at(-1)).toMatch(/^SYSTEM \(dalej\):\n# KLUCZ SYMBOLI[\s\S]*PERSON:0002[\s\S]*# GATE I/u);
     expect(texts(second).join("\n").split("# KLUCZ SYMBOLI").length - 1).toBe(1);
   });

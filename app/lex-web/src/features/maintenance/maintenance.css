@@ -638,6 +638,10 @@ li.anomaly-error > strong {
 }
 
 /* Papier firmowy: one column of the account form's fields; the address as tall as its lines. */
+.letter-sender-composer {
+  margin-top: 14px;
+}
+
 .letter-sender .account-security-grid {
   grid-template-columns: minmax(0, 620px);
 }

@@ -61,3 +61,26 @@ describe("G8: verified provisions cited again (233/234/238 KK comparison)", () =
   });
 });
 
+
+describe("G8: a verified term named again without its provision (contract case, 2026-12-24)", () => {
+  const records = () => {
+    const result = new VerificationLedger();
+    result.add({
+      claim: "art. 646 KC", kind: "statute", status: "VERIFIED", sourceUrl: "https://eli.gov.pl/a646", sourceTier: "R1", fetchedAt: "2026-12-24T00:00:00Z", toolCallId: "v1",
+      evidence: "Zapłata następuje w terminie 60 dni od dnia doręczenia faktury, pod karą do 2 lat pozbawienia wolności."
+    });
+    return result;
+  };
+  const amounts = (text: string) => new FinalizationGate().evaluate(text, records()).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.status);
+  const cited = "Termin zapłaty wynosi 60 dni: art. 646 KC ✅ [VER: https://eli.gov.pl/a646, 2026-12-24].";
+
+  it("takes the later mention for the same term", () => {
+    expect(amounts(`${cited}\nDłużnika obciąża art. 700 KC ⚠️ [NIEWERYFIKOWANE].\nStatus decyduje o ustawowym terminie 60 dni.`)).toEqual(["VERIFIED"]);
+  });
+
+  it("does not lend the term to another provision, nor confirm another term or a penalty", () => {
+    expect(amounts(`${cited}\nTermin 60 dni wynika z art. 700 KC.`)[0]).toBe("UNVERIFIED_NOT_MARKED");
+    expect(amounts(`${cited}\nDłużnika obciąża art. 700 KC.\nUstawowy termin wynosi 30 dni.`)[0]).toBe("UNVERIFIED_NOT_MARKED");
+    expect(amounts("Kara do 2 lat pozbawienia wolności: art. 646 KC.\nInny czyn: art. 700 KC.\nGrozi kara do 2 lat pozbawienia wolności.")[1]).toBe("UNVERIFIED_NOT_MARKED");
+  });
+});
