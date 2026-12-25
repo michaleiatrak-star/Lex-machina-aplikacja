@@ -5765,13 +5765,13 @@
   },
   {
    "component": "LetterSenderSection",
-   "translatable": 33,
+   "translatable": 37,
    "notYetTranslatable": 0,
    "translated": {
     "ca": 14,
     "da": 14,
     "de": 14,
-    "en": 33,
+    "en": 37,
     "es": 14,
     "et": 14,
     "fi": 14,
@@ -6285,13 +6285,13 @@
   },
   {
    "component": "MatterChatApp",
-   "translatable": 664,
+   "translatable": 666,
    "notYetTranslatable": 1,
    "translated": {
     "ca": 533,
     "da": 533,
     "de": 533,
-    "en": 612,
+    "en": 614,
     "es": 533,
     "et": 533,
     "fi": 533,
