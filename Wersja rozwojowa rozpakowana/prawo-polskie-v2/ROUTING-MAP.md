@@ -802,6 +802,8 @@ ORKA-REG-01–07 + ORKA-META-01–02: metareguły wykładni — stosuj przy KAŻ
 | Ustawa o ochronie zdrowia psychicznego | Dz.U. 2024 poz. 917 t.j. | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-ustawa-zdrowie-psychiczne.md | ✅ NOWY 2026-07-18 (dopisane do głównej mapy — synchronizacja z DR-MAPA-AKTOW) |
 | Ustawa o wyrobach medycznych | Dz.U. 2024 poz. 1620 t.j. ✅ [VER: api.sejm.gov.pl/eli, 2026-09-01] | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-wyroby-medyczne.md | ✅ NOWY 2026-07-18 (dopisane do głównej mapy — synchronizacja z DR-MAPA-AKTOW) |
 | Prawo oświatowe — prawa ucznia (zakaz skreślenia w obowiązku szkolnym, doręczenia) | **Dz.U. 2026 poz. 820 t.j.** (SYNC 2026-08-22, REGUŁA 3 — ⬆ zastąpiło 2025.1043) + Konstytucja RP art. 53 | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-prawa-ucznia.md | ✅ DOPISANE do mapy 2026-07-30 (sync) |
+| Ustawa o systemie oświaty — egzamin ósmoklasisty, matura, egzamin zawodowy (wynik, wgląd, odwołanie do Kolegium Arbitrażu Egzaminacyjnego, unieważnienie) | Dz.U. 2025 poz. 881 t.j. ze zm. | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-egzamin-osmoklasisty-maturalny.md | ✅ NOWY 2026-12-25 |
+| Ustawa o badaniach klinicznych produktów leczniczych stosowanych u ludzi + rozp. (UE) 536/2014 (pozwolenie, komisja bioetyczna, zgoda, świadczenie kompensacyjne, kary) | Dz.U. 2026 poz. 2 t.j. | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-ustawa-badania-kliniczne.md | ✅ NOWY 2026-12-25 |
 | ✅ **DODANE 2026-08-19 (F-89):** Ustawa o izbach lekarskich — samorząd zawodowy, odpowiedzialność zawodowa OSL/NSL, rozdz. 5 art. 53-112 | Dz.U. 2021 poz. 1342 t.j. (obwieszczenie 25.06.2021) — całkowicie nieobecna w ROUTING-MAP mimo pełnego pokrycia w dr-10 (F-3 zamknięta 2026-07-15) | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-ustawa-zawod-lekarza.md | ✅ DODANE 2026-08-19 |
 | ✅ **DODANE 2026-08-19 (F-89):** Ustawa o imprezach turystycznych i powiązanych usługach turystycznych | Dz.U. 2026 poz. 925 t.j. (ustawa bazowa 24.11.2017, pierwotnie Dz.U. 2017 poz. 2361) | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-ustawa-sport-turystyka-imprezy-masowe.md | ✅ KANONICZNY MODUŁ TURYSTYKI |
 | ✅ **DODANE 2026-08-19 (F-89):** Ustawa o rolnictwie, żywności i weterynarii (mod-AH) — jakość handlowa/IJHARS + ARiMR + WPR/PROW, po rozbiciu zbiorczego wiersza F-1 | Jakość handlowa: Dz.U. 2023 poz. 1980 t.j.; ARiMR: **Dz.U. 2026 poz. 942 t.j.** ✅ [VER] RZĄD 1 2026-09-10o — ARiMR (poprzednio 2025 poz. 1363 — wygaśnięcie aktu) t.j.; WPR/PROW: Dz.U. 2026 poz. 1462 t.j. (✅ ELI 2026-11-19; poprzednio 2024/1741) 2025.321 — całkowicie nieobecna w ROUTING-MAP mimo pełnego pokrycia lokalnego | dr-10-zdrowie-farmacja-zywnosc-rolnictwo/modules/mod-ustawa-rolne-zywnosc-weterynaria.md | ✅ DODANE 2026-08-19 |
@@ -1064,20 +1066,20 @@ audyt-systemu-v4/references/AUDIT-JOURNAL.md, AUDYT-2026-06-14f.*
 
 | Dziedzina | Zamknięcie stanu | Teksty jednolite | Nowelizacje po t.j. | Otwarte |
 |---|---|---:|---:|---:|
-| dr-01-ustroj-konstytucyjny-i-zrodla-prawa | 2026-12-25 | 22 | 17 | 0 |
-| dr-02-prawo-cywilne-rodzinne-gospodarcze | 2026-12-25 | 81 | 89 | 0 |
+| dr-01-ustroj-konstytucyjny-i-zrodla-prawa | 2026-12-25 | 23 | 17 | 0 |
+| dr-02-prawo-cywilne-rodzinne-gospodarcze | 2026-12-25 | 84 | 90 | 0 |
 | dr-03-prawo-karne-wykroczenia-egzekucja | 2026-12-25 | 31 | 58 | 0 |
-| dr-04-prawo-pracy-zus-swiadczenia | 2026-12-25 | 46 | 43 | 0 |
+| dr-04-prawo-pracy-zus-swiadczenia | 2026-12-25 | 49 | 49 | 0 |
 | dr-05-prawo-administracyjne-sadowoadministracyjne | 2026-12-25 | 24 | 6 | 0 |
-| dr-06-podatki-finanse-publiczne-aml | 2026-12-25 | 49 | 124 | 0 |
+| dr-06-podatki-finanse-publiczne-aml | 2026-12-25 | 48 | 124 | 0 |
 | dr-07-zamowienia-publiczne-fundusze-ue | 2026-12-25 | 19 | 24 | 0 |
-| dr-08-samorzad-terytorialny-prawo-lokalne | 2026-12-25 | 33 | 38 | 0 |
-| dr-09-budownictwo-srodowisko-energia-transport | 2026-12-25 | 56 | 79 | 0 |
-| dr-10-zdrowie-farmacja-zywnosc-rolnictwo | 2026-12-25 | 57 | 67 | 0 |
+| dr-08-samorzad-terytorialny-prawo-lokalne | 2026-12-25 | 37 | 40 | 0 |
+| dr-09-budownictwo-srodowisko-energia-transport | 2026-12-25 | 60 | 80 | 0 |
+| dr-10-zdrowie-farmacja-zywnosc-rolnictwo | 2026-12-25 | 59 | 67 | 0 |
 | dr-11-cyfrowe-cyber-ai-dane-ip | 2026-12-25 | 25 | 30 | 0 |
 | dr-12-sadownictwo-prokuratura-zawody-prawnicze | 2026-12-25 | 26 | 59 | 0 |
 | dr-13-sluzby-bezpieczenstwo-informacje-niejawne | 2026-12-25 | 27 | 60 | 0 |
-| dr-14-prawo-ue-miedzynarodowe-prawa-czlowieka | 2026-12-25 | 10 | 12 | 0 |
+| dr-14-prawo-ue-miedzynarodowe-prawa-czlowieka | 2026-12-25 | 11 | 13 | 0 |
 | dr-15-compliance-iso-governance-audyt | 2026-12-25 | 13 | 22 | 0 |
-| dr-16-pisma-strategia-dowody-orzecznictwo | 2026-12-25 | 18 | 25 | 0 |
+| dr-16-pisma-strategia-dowody-orzecznictwo | 2026-12-25 | 21 | 30 | 0 |
 <!-- migawka:koniec -->
