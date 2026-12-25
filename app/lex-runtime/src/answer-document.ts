@@ -136,13 +136,17 @@ const ATTACHMENTS = /^Załączniki\s*:?$/iu;
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
 
 const SIGNATURE_WORD = /^[*_]*\[\s*(?:własnoręczny\s+|czytelny\s+)?podpis\p{L}*(?:\s+własnoręczny)?\s*\][*_]*$/iu;
+// "(podpis)" over the name is the place to sign; under the name it is the signature's own caption and stays.
+const SIGNATURE_PLACE = /^[*_]*\(\s*podpis\p{L}*\s*\)[*_]*$/iu;
+// "Prezes Zarządu Lumen sp. z o.o.": the full stop of a company's legal form ends no sentence.
+const LEGAL_FORM_END = /(?:sp\.\s*(?:z\s*o\.\s?o|k|j|p)|s\.\s?[akc]|p\.\s?s\.\s?a|s\.\s?k\.\s?a)\.$/iu;
 
 function signatureLike(lines: string[]): boolean {
   const block = lines.filter((line) => !SIGN_LINE.test(line));
   return (
     block.length >= 1 &&
     block.length <= 3 &&
-    block.every((line) => line.length <= 70 && !LIST_ITEM.test(line) && !/[.:;!?,]$/u.test(line) && !META_HEADING.test(line))
+    block.every((line) => line.length <= 70 && !LIST_ITEM.test(line) && (!/[.:;!?,]$/u.test(line) || LEGAL_FORM_END.test(line)) && !META_HEADING.test(line))
   );
 }
 
@@ -270,6 +274,7 @@ export function answerLetterMarkup(answer: string): string | null {
   const closing = after.length > 1 && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : null;
   const atTop = [...before, ...after.slice(0, 4)].filter((block) => block !== after.at(-1)).some((block) => block.lines.length === 1 && block.lines[0] === closing);
   if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
+  if (signer && signer.length > 1 && SIGNATURE_PLACE.test(signer[0]!)) signer.shift();
   if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
   let opening = true;
   for (const block of after) {

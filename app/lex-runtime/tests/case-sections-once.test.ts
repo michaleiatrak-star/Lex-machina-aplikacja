@@ -41,6 +41,17 @@ describe("stałe instrukcje sprawy raz, jak w czacie", () => {
     expect(own).toMatch(/obowiązuje wersja poniżej: REJESTR SPRAWY/u);
   });
 
+  it("wcześniejsza odpowiedź z nowym symbolem nazwy nie przenosi działu na koniec rozmowy", () => {
+    const answer = (town: string) => [`Użytkownik: pozew`, `Asystent: projekt\n${"teza\n".repeat(20)}siedziba w ${town}\n${"dowód\n".repeat(20)}`];
+    blocks(turn(1), [module]);
+    blocks([...turn(1), ...answer("Poznaniu")], [module]);
+    // The town got its symbol after the step: the turn is the same one, so the module stays behind it.
+    const next = blocks([...turn(1), ...answer("[PII:ADDRESS:0004]"), ...turn(3)], [module]);
+    const at = next.findIndex((item) => item.text.includes("# MODUŁ KC"));
+    expect(next[at - 1]!.text).toContain("siedziba w [PII:ADDRESS:0004]");
+    expect(at).toBeLessThan(next.findIndex((item) => item.text.includes("pytanie 3")));
+  });
+
   it("inna sprawa i wywołanie bez klucza sprawy nie dostają działów tej sprawy", () => {
     blocks(turn(1), [register("tajne")]);
     blocks([...turn(1), ...turn(2)], [register("tajne")]);

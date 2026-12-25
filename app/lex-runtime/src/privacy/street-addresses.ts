@@ -24,7 +24,8 @@ const NAME_TOKEN =
   String.raw`(?:\p{Lu}[\p{L}’'-]{0,3}\.(?=\s)|\p{Lu}[\p{L}\p{N}’'-]*(?:-\s*\n\s*\p{Ll}+)?|\d{1,3}(?=\s+\p{Lu})|\d{1,4}-\p{Ll}+|[IVX]{1,4}(?![\p{L}\p{N}])|[„"][^"”\n]{1,30}[”"]|\p{Ll}{1,5}\.(?=\s+\S))`;
 const NAME_LINK = "(?:i|pod|za|przy|nad|na|w|we|z|ze|od|do)";
 const HOUSE_NUMBER = String.raw`(?:nr\s*)?\d{1,4}[A-Za-z]?(?:\s*[/-]\s*\d{1,4}[A-Za-z]?)?(?:\s*(?:m\.|lok\.|lokal|m)\s*\d{1,4}[A-Za-z]?)?`;
-const TOWN = String.raw`\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}[\p{L}-]+){0,2}`;
+// The label of the next field is no part of the town ("60-129 Poznań KRS: …", a line break lost on the way).
+const TOWN = String.raw`\p{Lu}[\p{L}-]+(?:[ -](?!(?:KRS|NIP|REGON|PESEL|RP)(?![\p{L}]))\p{Lu}[\p{L}-]+){0,2}`;
 const POSTAL = String.raw`\d{2}-\d{3}\s+${TOWN}`;
 // A contact label after the house number starts the next field ("ul. Lipowa 7⏎Tel. 32-111").
 const CONTACT = "(?:[Tt][Ee][Ll]|[Ff][Aa][Xx]|[Kk][Oo][Mm]|[Ee]-?[Mm][Aa][Ii][Ll]|[Ww][Ww][Ww])(?![\\p{L}])";

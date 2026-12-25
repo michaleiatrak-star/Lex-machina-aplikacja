@@ -3997,6 +3997,13 @@ export function resetCaseSections(): void {
   caseSections.clear();
 }
 const sectionHeading = (section: string): string => section.split("\n", 1)[0]!;
+/** The same turn of the conversation apart from a few lines (a name newly replaced by its symbol). */
+function sameTurn(turn: string, other: string): boolean {
+  const lines = turn.split("\n");
+  const others = other.split("\n");
+  if (lines.length !== others.length) return false;
+  return lines.filter((line, index) => line !== others[index]).length <= Math.max(1, lines.length * 0.2);
+}
 function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], own: string): { own: string; placed: Map<number, string[]> } {
   caseKey = `${caseKey}\n${turns[0]}`;
   const memory = caseSections.get(caseKey) ?? { seen: new Map<string, number>(), kept: [] };
@@ -4021,7 +4028,10 @@ function withoutRepeatedCaseSections(caseKey: string, turns: readonly string[], 
   const placed = new Map<number, string[]>();
   for (const item of memory.kept) {
     // Where it was first put: after the same turn of the conversation (the last one when that turn is no longer sent).
-    const at = turns[item.turns - 1] === item.after ? item.turns - 1 : turns.lastIndexOf(item.after);
+    // A turn sent again with one more symbol for a name (a town, live 2026-12-25) is still that turn: put after
+    // the last one instead, everything between them was written anew in every step that followed.
+    const same = turns[item.turns - 1] === item.after ? item.turns - 1 : turns.lastIndexOf(item.after);
+    const at = same >= 0 ? same : turns.findIndex((turn, i) => i === item.turns - 1 && sameTurn(turn, item.after));
     const index = at < 0 ? turns.length - 1 : at;
     placed.set(index, [...(placed.get(index) ?? []), item.text]);
   }

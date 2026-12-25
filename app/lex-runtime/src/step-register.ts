@@ -18,6 +18,8 @@ export type PleadingEvidence = {
   // Gate checks of the turn by id (LEGAL_CITATIONS, CASE_SIGNATURES, DOCUMENT_CITATIONS, FINALIZATION).
   gates: ReadonlyArray<{ id: string; result: string }>;
   answer: string;
+  /** False for an answer that changes points of the letter kept in the case: its list of attachments is not in the answer. */
+  wholeLetter?: boolean;
 };
 
 const ATTACHMENTS = /(?:^|\n)\s*(?:#+\s*|\*\*)?(?:Załączniki|Wykaz\s+załączników)\b/iu;
@@ -34,7 +36,9 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
   if (evidence.documentsDelivered) {
     const gaps = registerGaps(evidence.register);
     steps.push(
-      !evidence.register.length
+      !evidence.register.length && closed("CP-1c-skan")
+        ? { id: "ST-REJESTR", label: "Rejestr dokumentów", status: "DONE", detail: "przegląd dokumentów zamknięty w ścieżce pisma" }
+        : !evidence.register.length
         ? { id: "ST-REJESTR", label: "Rejestr dokumentów", status: "OPEN", detail: "rejestr nie powstał (macierz nie była budowana)" }
         : gaps.length
           ? { id: "ST-REJESTR", label: "Rejestr dokumentów", status: "WARN", detail: `nieprzeczytane: ${gaps.map((entry) => entry.id).join(", ")}` }
@@ -43,7 +47,9 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
     const covered = evidence.register.filter((entry) => entry.state === "READ" || entry.state === "NO_FACTS");
     const facts = evidence.register.reduce((sum, entry) => sum + entry.facts, 0);
     steps.push(
-      !evidence.register.length
+      !evidence.register.length && closed("CP-1c-macierz")
+        ? { id: "ST-MACIERZ", label: "Macierz faktów — pokrycie", status: "DONE", detail: "macierz dowód–teza zamknięta w ścieżce pisma" }
+        : !evidence.register.length
         ? { id: "ST-MACIERZ", label: "Macierz faktów — pokrycie", status: "OPEN", detail: "brak macierzy" }
         : covered.length === evidence.register.length && facts > 0
           ? { id: "ST-MACIERZ", label: "Macierz faktów — pokrycie", status: "DONE", detail: `${facts} faktów z ${covered.length} dokumentów` }
@@ -74,7 +80,7 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
       ? { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "DONE", detail: "CP-AUDYT zamknięty" }
       : { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "OPEN", detail: "wykonuje ścieżka pisma (CP-AUDYT) przed plikiem .docx" }
   );
-  if (evidence.documentsDelivered) {
+  if (evidence.documentsDelivered && (evidence.wholeLetter !== false || ATTACHMENTS.test(evidence.answer))) {
     steps.push(
       ATTACHMENTS.test(evidence.answer)
         ? { id: "ST-ZALACZNIKI", label: "Rejestr załączników", status: "DONE", detail: "pismo ma wykaz załączników" }

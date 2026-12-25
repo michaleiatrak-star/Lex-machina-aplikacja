@@ -5794,7 +5794,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       const written = pleadingStepText(execution.output, protectedProcessContext?.draft?.text ?? null);
       if (written.kind === "FULL") {
         step("VERIFY", "kontrola formy i cytatów pisma (uruchomiona przez aplikację)");
-        const section = await pleadingChecks.reportSection(written.text).catch(() => "");
+        const section = await pleadingChecks.reportSection(written.text, [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts]).catch(() => "");
         formCheckSection = section;
         if (section) execution.output = withSectionBeforeDisclaimer(execution.output, section);
         else audit.record("gate", "PLEADING_CHECK", "DEGRADED", { detail: "kontrola formy i cytatów nie powiodła się" });
@@ -6539,7 +6539,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           // The letter changed: its form and quotes are checked again, on the corrected text (the section named the
           // text before the round, and a letter written anew lost it).
           const changed = pleadingStepText(text.replace(formCheckSection, ""), protectedProcessContext?.draft?.text ?? null);
-          const section = changed.kind === "FULL" ? await pleadingChecks.reportSection(changed.text).catch(() => "") : "";
+          const section = changed.kind === "FULL" ? await pleadingChecks.reportSection(changed.text, [...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts]).catch(() => "") : "";
           if (section) text = withSectionBeforeDisclaimer(text.replace(formCheckSection, "").replace(/\n{3,}/gu, "\n\n"), section);
           else if (!text.includes(formCheckSection)) text = withSectionBeforeDisclaimer(text, formCheckSection);
         }
@@ -7921,7 +7921,8 @@ export class SafeSessionExecutor implements SessionExecutor {
             preW2: pleadingPreW2,
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
-            answer: demotedText
+            answer: demotedText,
+            wholeLetter: answerLetterMarkup(demotedText) !== null
           })
         : null;
     if (pleadingSteps) {

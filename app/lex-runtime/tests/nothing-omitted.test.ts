@@ -94,6 +94,16 @@ describe("ST-FINAL from the turn's evidence", () => {
     expect(stFinal(done)).toContain("PISMO ZWERYFIKOWANE");
     expect(verified(confirmedSteps({ ...evidence, checkpoints: [{ checkpoint: "CP-AUDYT", status: "CLOSED" }], gates: [{ id: "CASE_SIGNATURES", result: "BLOCKED" }] }))).toBe(false);
   });
+
+  it("takes the scan and the matrix from the path's closed steps, and asks no list of attachments of an answer without the letter", () => {
+    const evidence = { register: [], documentsDelivered: true, preW2: null, gates: [], answer: "Uwagi recenzji i punktowe poprawki.", wholeLetter: false };
+    const status = (steps: ReturnType<typeof confirmedSteps>) => Object.fromEntries(steps.map((step) => [step.id, step.status]));
+    const path = (...names: string[]) => names.map((checkpoint) => ({ checkpoint, status: "CLOSED" }));
+    expect(status(confirmedSteps({ ...evidence, checkpoints: path("CP-1c-skan", "CP-1c-macierz") }))).toMatchObject({ "ST-REJESTR": "DONE", "ST-MACIERZ": "DONE" });
+    expect(status(confirmedSteps(evidence))).toMatchObject({ "ST-REJESTR": "OPEN", "ST-MACIERZ": "OPEN" });
+    expect(status(confirmedSteps(evidence))["ST-ZALACZNIKI"]).toBeUndefined();
+    expect(status(confirmedSteps({ ...evidence, wholeLetter: true }))["ST-ZALACZNIKI"]).toBe("WARN");
+  });
 });
 
 describe("mandatory goals: official facts and the party's charges", () => {

@@ -101,6 +101,8 @@ const STATUS_TEXT: Record<string, string | null> = {
   nieobowiazuje: N_("nie obowiązuje"),
   uchylony: N_("uchylony"),
   wygasly: N_("wygasły"),
+  jeszcze_nie_wszedl_w_zycie: N_("jeszcze nie wszedł w życie"),
+  wszedl_w_zycie_sprawdz_stosowanie: N_("wszedł w życie, sprawdź datę stosowania"),
   nieznany: null
 };
 

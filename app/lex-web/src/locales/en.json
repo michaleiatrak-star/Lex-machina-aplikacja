@@ -248,6 +248,8 @@
  "nie obowiązuje": "not in force",
  "uchylony": "repealed",
  "wygasły": "expired",
+ "jeszcze nie wszedł w życie": "not yet in force",
+ "wszedł w życie, sprawdź datę stosowania": "in force, check the date of application",
  "nie": "no",
  "Rekord z oficjalnego źródła:": "Record from an official source:",
  ", pobrany {date}": ", retrieved {date}",

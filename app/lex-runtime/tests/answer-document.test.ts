@@ -90,6 +90,11 @@ describe("a letter of a chat answer as a file, without a model turn", () => {
     expect(answerLetterMarkup("Kara umowna może zabezpieczać wyłącznie zobowiązanie niepieniężne.\n\nCzy mam przygotować pismo?")).toBeNull();
   });
 
+  it("takes a signer of a company (\"(podpis)\", the name, \"Prezes Zarządu … sp. z o.o.\") as the signature", () => {
+    const markup = answerDocumentMarkup("Sąd Okręgowy w Poznaniu\n\nPowód: Lumen sp. z o.o.\n\nPozwany: Sowa sp. z o.o.\n\nPOZEW O ZAPŁATĘ\n\nWnoszę o zapłatę 100 zł.\n\nMając na uwadze powyższe, wnoszę jak na wstępie.\n\n(podpis)\nHalina Wesoła\nPrezes Zarządu Lumen sp. z o.o.\n\nZałączniki:\n1. Umowa")!.markup;
+    expect(markup).toContain("@PODPIS:\nHalina Wesoła\nPrezes Zarządu Lumen sp. z o.o.\n@ZALACZNIKI:");
+  });
+
   it("a place and date line and the sender above the title stay in their order", () => {
     const markup = answerLetterMarkup(
       ["Warszawa, dnia 1 października 2026 r.", "", "Jan Kowalski", "ul. Polna 1, 00-001 Warszawa", "", "WEZWANIE DO ZAPŁATY", "", "Wzywam do zapłaty kwoty 1 000 zł w terminie 7 dni.", "", "Z poważaniem", "", "Jan Kowalski"].join("\n")

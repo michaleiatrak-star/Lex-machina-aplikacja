@@ -80,6 +80,9 @@ describe("the skills' pleading check scripts in the application", () => {
     const section = await runtime().checks.reportSection("Pozwany napisał: „nigdy nie pożyczałem żadnych pieniędzy”.");
     expect(section).toContain("Forma pisma: bez błędów.");
     expect(section).toContain("nieznalezione w aktach: 1");
+    // An act's short name is no quote; a quote of a ruling this step read is not missing.
+    const read = await runtime().checks.reportSection("Ustawa (dalej: „k.p.c.”). SN: „kara umowna należy się za zwłokę dłużnika”.", ["Kara umowna należy się za zwłokę\ndłużnika, a nie za opóźnienie."]);
+    expect(read).toContain("nieznalezione w aktach: 0. Z odczytanych orzeczeń i przepisów: 1.");
     expect(await runtime({ documents: [] }).checks.reportSection("Tekst pisma.")).toContain("nie sprawdzono");
   });
 });

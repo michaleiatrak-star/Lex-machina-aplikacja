@@ -67,7 +67,29 @@ const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj/iu;
 const FEE = /(?<![\p{L}])(?:opłat|koszt\p{L}*\s+(?:procesu|zastępstwa|postępowania|sądow)|wynagrodzeni\p{L}*\s+(?:pełnomocnik|adwokat|radc))/iu;
 
 // A share of one sum of the case in another ("kara odpowiada 28% wynagrodzenia": 42 000 of 150 000).
-const SHARE = /(?<![\p{L}])(?:odpowiada\p{L}*|stanowi\p{L}*)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%/iu;
+const SHARE = /(?<![\p{L}])(?:(?:odpowiada\p{L}*|stanowi\p{L}*)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%|(?:sięga\p{L}*|to\s+jest|czyli|tj\.)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%\s+(?:\p{L}+\s+)?(?:wynagrodzeni|cen|wartoś|należnoś|kwot|sum))/iu;
+// An item of the claim's list or of a table: the total above or below it is their sum.
+const ITEM_LINE = /^\s*(?:\p{Ll}\)|\d{1,2}[.)]|[-–•*]|\|)\s*/u;
+const ITEMS_AT_MOST = 12;
+/** Totals of lines that follow one another in a list, by the first sourced sum of each ("a) 122 040 zł … d) 425,07 zł"). */
+function listTotals(letter: string, amountsOf: (line: string) => number[]): Set<number> {
+  const totals = new Set<number>();
+  let run: number[] = [];
+  const close = () => {
+    for (let from = 0; from < run.length; from += 1) {
+      let total = run[from]!;
+      for (let to = from + 1; to < run.length; to += 1) totals.add((total += run[to]!));
+    }
+    run = [];
+  };
+  for (const line of letter.split("\n")) {
+    const first = ITEM_LINE.test(line) ? amountsOf(line)[0] : undefined;
+    if (first === undefined || run.length >= ITEMS_AT_MOST) close();
+    if (first !== undefined) run.push(first);
+  }
+  close();
+  return totals;
+}
 const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
 
 const valueOf = (written: string): number => Number(written.replace(/[^\d,.]/gu, "").replace(",", "."));
@@ -145,6 +167,14 @@ function reviewFigures(letter: string, sources: FigureSources): { figures: strin
     if (/^\s*\d{1,2},\d{4}/u.test(operand)) return known.rates.has(String(value));
     return known.money.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
   };
+  // "kara obejmowałaby 13 dni, czyli 38 480,00 zł": the case's daily rate for the days the sentence names.
+  const caseRates = [...new Set([...sources.factKeys, ...sources.factTexts.flatMap((text) => statedAmounts(text).map((item) => item.key))])].filter((key) => key.endsWith("P")).map(keyValue);
+  for (const sentence of clean.split("\n").flatMap(sentencesOf)) {
+    const days = [...sentence.matchAll(/(?<![\d,.])(\d{1,3})\s+dni(?!\p{L})/gu)].map((match) => Number(match[1]));
+    if (!days.length) continue;
+    const possible = new Set(days.flatMap((count) => caseRates.flatMap((rate) => known.amounts.map((amount) => cents((amount * rate * count) / 100)))));
+    for (const item of moneyIn(sentence)) if (possible.has(cents(keyValue(item.key)))) known.money.add(cents(keyValue(item.key)));
+  }
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
@@ -158,8 +188,16 @@ function reviewFigures(letter: string, sources: FigureSources): { figures: strin
     const items = stated.filter((value) => known.money.has(value)).slice(0, 16);
     let totals = new Set<number>(items);
     for (let depth = 0; depth < 2; depth += 1) totals = new Set([...totals, ...[...totals].flatMap((total) => items.map((item) => total + item))]);
+    for (const total of listTotals(clean, (line) => moneyIn(line).map((item) => cents(keyValue(item.key))).filter((value) => known.money.has(value)))) totals.add(total);
     // What is left of one after another ("at least 13 712,00 zł stays due": 14 450 less 738).
     for (const whole of items) for (const part of items) if (whole > part) totals.add(whole - part);
+    // "czwartą część, czyli 1 558 zł": the quarter of 5% of the value in dispute, rounded up as the court counts it.
+    for (const sentence of clean.split("\n").flatMap(sentencesOf).filter((item) => /czwart\p{L}*\s+częś/iu.test(item))) {
+      for (const item of moneyIn(sentence)) {
+        const fee = keyValue(item.key);
+        if (items.some((value) => value > 2_000_000 && (Math.ceil(value / 8_000) === fee || Math.ceil(Math.ceil(value / 2_000) / 4) === fee))) known.money.add(cents(fee));
+      }
+    }
     for (const value of stated) {
       if (totals.has(value) || (value % 100 === 0 && [...totals].some((total) => total < value && value - total < 100))) known.money.add(value);
     }
@@ -171,8 +209,10 @@ function reviewFigures(letter: string, sources: FigureSources): { figures: strin
     const ratios = new Set(ratioKeysOnLine(line));
     for (const sentence of sentencesOf(line)) {
       if (SHARE.test(sentence)) {
+        // The sum the share is of may stand in the sentence itself ("1 480,00 zł, to jest 1% wynagrodzenia netto").
+        const parts = [...known.amounts, ...moneyIn(sentence).filter((entry) => known.money.has(cents(keyValue(entry.key)))).map((entry) => keyValue(entry.key))];
         for (const item of statedAmounts(sentence).filter((entry) => entry.key.endsWith("P"))) {
-          if (known.amounts.some((part) => known.amounts.some((whole) => part < whole && Math.abs((part / whole) * 100 - keyValue(item.key)) < 0.006))) ratios.add(item.key);
+          if (parts.some((part) => known.amounts.some((whole) => part < whole && Math.abs((part / whole) * 100 - keyValue(item.key)) < 0.006))) ratios.add(item.key);
         }
       }
       if (OWN_CHOICE.test(sentence) || FEE.test(sentence) || !sources.provisionsRead(sentence)) continue;

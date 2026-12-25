@@ -129,4 +129,23 @@ describe("rulings of a letter from the model's memory", () => {
     expect(kinds("Sąd Najwyższy wielokrotnie wskazywał (np. III CZP 25/11), że termin biegnie od doręczenia.")).toEqual([]);
     expect(kinds("Sąd Rejonowy wskazał w uzasadnieniu, że pozwany nie zapłacił.")).toEqual([]);
   });
+
+  // The pleading of 2026-12-25: the claim's total and the value in dispute, the sum of its own four items, became fields.
+  const CASE = ["Wynagrodzenie ryczałtowe 148 000,00 zł netto. Kara umowna 2% wynagrodzenia netto za każdy dzień. Nota: 14 dni x 2% x 148 000,00 zł = 41 440,00 zł.", "Wartość brutto: 182 040,00 zł. W dniu 14 lipca 2025 r. przelaliśmy 60 000 zł."];
+  const ITEMS = `a) 122 040,00 zł tytułem reszty wynagrodzenia,
+b) 713,43 zł tytułem odsetek od kwoty 60 000,00 zł,
+c) 1 396,47 zł tytułem odsetek od kwoty 182 040,00 zł,
+d) 425,07 zł tytułem rekompensaty.`;
+  const counted = (body: string) =>
+    fieldUnsourcedFigures(`=== PISMO ===\nPOZEW O ZAPŁATĘ\n${body}\n=== KONIEC PISMA ===`, { factKeys: amountKeysIn(CASE.join("\n")), factTexts: CASE, readTexts: ["713,43 zł; 1 396,47 zł; 425,07 zł; opłata 5%"], provisionsRead: () => true }).figures;
+
+  it("keeps the total of the letter's own list, the value in dispute and the quarter of the fee", () => {
+    expect(counted(`Wartość przedmiotu sporu: 124 575 zł\nWnoszę o zapłatę kwoty 124 574,97 zł, na którą składają się:\n${ITEMS}\nPobiera się jej czwartą część, czyli 1 558 zł.`)).toEqual([]);
+    expect(counted(`Wnoszę o zapłatę kwoty 124 674,97 zł, na którą składają się:\n${ITEMS}\nPobiera się jej czwartą część, czyli 1 658 zł.`)).toEqual(expect.arrayContaining(["124 674,97", "1 658"]));
+  });
+
+  it("keeps the penalty for the days named and the share of the case's sum, not another one", () => {
+    expect(counted("Kara obejmowałaby 13 dni, czyli 38 480,00 zł.\nKara sięga 28% wynagrodzenia netto.")).toEqual([]);
+    expect(counted("Kara obejmowałaby 13 dni, czyli 39 480,00 zł.\nKara sięga 31% wynagrodzenia netto.")).toEqual(expect.arrayContaining(["39 480,00", "31%"]));
+  });
 });

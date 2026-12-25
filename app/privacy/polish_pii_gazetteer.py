@@ -101,7 +101,9 @@ HOUSE_NUMBER = (
     r"(?:nr\s*)?\d{1,4}[A-Za-z]?(?:\s*[/\-]\s*\d{1,4}[A-Za-z]?)?"
     r"(?:\s*(?:m\.|lok\.|lokal|m)\s*\d{1,4}[A-Za-z]?)?"
 )
-TOWN = rf"[{UPPER}][\w\-]+(?:[ \-][{UPPER}][\w\-]+){{0,2}}"
+# The label of the next field is no part of the town ("60-129 Poznań KRS: …", a line break lost on the way).
+FIELD_LABEL = r"(?!(?:KRS|NIP|REGON|PESEL|RP)\b)"
+TOWN = rf"[{UPPER}][\w\-]+(?:[ \-]{FIELD_LABEL}[{UPPER}][\w\-]+){{0,2}}"
 POSTAL = rf"\d{{2}}-\d{{3}}\s+{TOWN}"
 
 # A contact label after the house number starts the next field, not the street name:
@@ -221,6 +223,28 @@ def opens_heading(text: str, start: int, surname: str, end: int) -> bool:
     if any(tag.split(":", 1)[0] in verb for tag in tags):
         return False
     return any(tag.startswith("adj:") or (tag.startswith("subst:") and "gen" in tag and "nom.gen" not in tag) for tag in tags)
+
+
+LETTERED_ROW = re.compile(rf"^[ \t|#*>-]*([A-Z])\.\s+[{UPPER}]", re.MULTILINE)
+
+
+def lettered_row(text: str, start: int, surname: str) -> bool:
+    """ "| D. Terminy | … |" between the rows "C." and "E.": an item of a lettered list, not a person.
+
+    Only a common noun few persons bear, opening its line, next to another item: "D. Wilk" in a list
+    of people, and a lone "D. Termin", stay persons.
+    """
+    line_start = text.rfind("\n", 0, start) + 1
+    if text[line_start:start].strip(" \t|#*>-") or not re.match(r"[A-Z]\.\s", text[start:]):
+        return False
+    if sum(surname_base.default_base().counts(surname) or (0,)) >= 1000:
+        return False
+    if not any(tag.startswith("subst:") and not set(types) & {"imię", "nazwisko", "nazwa_geograficzna"}
+               for _s, _e, (_o, _lemma, tag, types, _q) in ANALYZER.analyse(surname.lower())):
+        return False
+    letters = {match.group(1) for match in LETTERED_ROW.finditer(text)}
+    before, after = chr(ord(text[start]) - 1), chr(ord(text[start]) + 1)
+    return len(letters) >= 3 and (before in letters or after in letters)
 
 
 def surname_keys(word: str, in_surname_position: bool = False) -> set[str]:
@@ -615,7 +639,7 @@ def find_persons(text: str, blocked: list[tuple[int, int]]) -> list[tuple[int, i
     for match in re.finditer(rf"(?<![\w.])(?:[{UPPER}]\.\s?){{1,2}}\s?([{UPPER}][^\W\d_]+(?:-[{UPPER}][^\W\d_]+)?)", text):
         surname = match.group(1)
         g, s, u, c, geo, _ = word_class(surname)
-        if s and opens_heading(text, match.start(), surname, match.end()):
+        if s and (opens_heading(text, match.start(), surname, match.end()) or lettered_row(text, match.start(), surname)):
             continue
         if (s or u) and not any(match.start() < be and bs < match.end() for bs, be in blocked + spans):
             spans.append((match.start(), match.end()))
