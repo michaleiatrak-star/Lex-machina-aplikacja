@@ -180,7 +180,7 @@ export function heldDecisions(signature: string): KnownDecision[] {
   return decisions;
 }
 
-export type UnsourcedClaim = { kind: "RULING_WITHOUT_SIGNATURE" | "QUOTE_WITHOUT_SOURCE" | "SETTLED_WITHOUT_RULING"; text: string; line: number };
+export type UnsourcedClaim = { kind: "RULING_WITHOUT_SIGNATURE" | "QUOTE_WITHOUT_SOURCE" | "SETTLED_WITHOUT_RULING" | "COURT_WITHOUT_RULING"; text: string; line: number };
 
 const hasSignature = (value: string): boolean => signaturesIn(value).length > 0 || DOC_SIGNATURE.test(value);
 const squeeze = (value: string): string => value.normalize("NFKC").toLocaleLowerCase("pl").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -191,6 +191,12 @@ const DENIED = /(?<![\p{L}])(?:nie|brak\p{L}*|bez|czy|niejednolit\p{L}*)(?:\s+\p
 const VERB = word("wskaza\\p{L}*|wskazuj\\p{L}*|stwierdzi\\p{L}*|stwierdza|podkreśl\\p{L}*|uzna\\p{L}*|przyją\\p{L}*|przyję\\p{L}*|wyjaśni\\p{L}*|orzek\\p{L}*|zauważy\\p{L}*|podniós\\p{L}*|podnios\\p{L}*|zaakcentowa\\p{L}*");
 // "NSA wskazał, że „…”" and "jak wskazał NSA: „…”".
 const SAYS = new RegExp(`(?:${COURT}[^„”"\\r\\n.;]{0,120}?${VERB}|${VERB}[^„”"\\r\\n.;]{0,40}?${COURT})[^„”"\\r\\n;]{0,60}[„"]([^„”"\\r\\n]{30,})[”"]`, "gu");
+
+// "Sąd Najwyższy wielokrotnie wskazywał, że …", "w orzecznictwie przyjmuje się, że …": the courts' view with no ruling.
+const COURT_VIEW = new RegExp(
+  `${COURT}\\s+(?:\\p{L}+\\s+){0,2}?(?:wielokrotnie|niejednokrotnie|konsekwentnie|stale|zgodnie|jednolicie|od\\s+lat)\\s+(?:\\p{L}+\\s+){0,2}?(?:wskaz|podkreśl|przyj|stwierdz|uzna|wyjaśni|orzek|zauważ)\\p{L}*|(?<![\\p{L}])[Ww]\\s+orzecznictwie\\s+(?:[^.;„”]{0,60}?\\s)?(?:przyjmuje|wskazuje|podkreśla|uznaje|akcentuje)\\s+się`,
+  "gu"
+);
 
 /** Case-law claims a reader could not check: no signature, a quotation found in no text read. */
 export function unsourcedCaseClaims(text: string, readTexts: readonly string[] = []): UnsourcedClaim[] {
@@ -228,6 +234,10 @@ export function unsourcedCaseClaims(text: string, readTexts: readonly string[] =
       if (DENIED.test(line.slice(Math.max(0, match.index - 40), match.index)) || hasSignature(near(index))) continue;
       claims.push({ kind: "SETTLED_WITHOUT_RULING", text: match[0].replace(/\s+/gu, " "), line: index + 1 });
     }
+    for (const match of line.matchAll(COURT_VIEW)) {
+      if (hasSignature(near(index)) || claims.some((claim) => claim.line === index + 1)) continue;
+      claims.push({ kind: "COURT_WITHOUT_RULING", text: match[0].replace(/\s+/gu, " "), line: index + 1 });
+    }
   });
   return claims;
 }
@@ -236,7 +246,7 @@ export function unsourcedClaimTexts(claims: readonly UnsourcedClaim[]): string[]
   const list = (kind: UnsourcedClaim["kind"]) => [...new Set(claims.filter((item) => item.kind === kind).map((item) => item.text))].slice(0, 5);
   const rulings = list("RULING_WITHOUT_SIGNATURE");
   const quotes = list("QUOTE_WITHOUT_SOURCE");
-  const settled = list("SETTLED_WITHOUT_RULING");
+  const settled = [...list("SETTLED_WITHOUT_RULING"), ...list("COURT_WITHOUT_RULING")];
   return [
     ...(rulings.length ? [`orzeczenie bez sygnatury, nie do sprawdzenia: ${rulings.join("; ")}`] : []),
     ...(quotes.length ? [`cytat przypisany sądowi bez sygnatury i bez źródła: ${quotes.map((item) => `„${item}”`).join("; ")}`] : []),

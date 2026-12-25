@@ -789,6 +789,26 @@ export function mentionedCaseNumbers(texts: string[]): string[] {
   ].filter(Boolean);
 }
 
+/**
+ * Rulings a letter relies on that nothing confirms: no verified record, no text read in this turn, not in
+ * the case's files or the user's messages, not the proceeding's own number. A signature the model remembers.
+ */
+export function unconfirmedRulings(letter: string, ledger: VerificationLedger, knownTexts: string[]): string[] {
+  const known = new Set([...mentionedCaseNumbers(knownTexts), ...ledger.caseReferences(), ...ledger.caseFileNumbers(), ...ledger.retrievedCases(), ...headerCaseFileNumbers(letter)]);
+  const rulings = detectLegalReferences(letter).filter(
+    (reference) => reference.kind === "case" && !known.has(caseFileKey(reference.claim)) && caseSignatureRecord(ledger, reference)?.status !== "VERIFIED" && !givenAsExample(reference)
+  );
+  return [...new Set(rulings.map((reference) => reference.claim.replace(/^sygn\.?\s*(?:akt\s*)?/iu, "")))];
+}
+
+export function unconfirmedRulingsPrompt(signatures: readonly string[]): string {
+  return [
+    "KONTROLA ORZECZEŃ (aplikacja): żadna baza ani dokument sprawy nie potwierdza orzeczeń powołanych w piśmie:",
+    ...signatures.map((signature) => `- ${signature}`),
+    "Usuń każde zdanie albo część zdania, która się na nie powołuje, i oprzyj argument na przepisie już powołanym w piśmie. Nie zastępuj orzeczenia innym i nie dopisuj sygnatur z pamięci."
+  ].join("\n");
+}
+
 // Rekord orzeczenia nosi brzmienie podane przez model ("uchwała SN, sygn. I KZP 3/24"),
 // a odpowiedź pisze "sygn. I KZP 3/24": rozstrzyga sygnatura znormalizowana przy weryfikacji.
 const caseSignatureKey = signatureKey;

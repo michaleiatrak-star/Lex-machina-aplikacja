@@ -6,6 +6,10 @@
 const NORMATIVE_CONTEXT =
   /zagrożon|podlega\s|ustawow|w\s+terminie|termin\p{L}*\s+(?:na|do|wynosi|\d)|stawk|grzywn|pozbawienia\s+wolności|ograniczenia\s+wolności|przedawni|odsetk|opłat\p{L}*\s+(?:stał|stosunkow|podstawow|sądow|kancelaryjn)|wpis\p{L}*\s+(?:stał|stosunkow)|sankcj|kar\p{L}*\s+(?:umown|pieniężn|porządkow)/iu;
 
+// "odsetek" (the genitive plural "odsetk" does not match), an exchange rate and what is counted from it
+// (small claim 2026-12-25: 4,1839 and 292,87 zł from memory passed every gate).
+const RATE_CONTEXT = /(?<![\p{L}])(?:odsetek(?![\p{L}])|kurs\p{L}*\s+(?:średni\p{L}*\s+)?(?:euro|walut\p{L}*|dolar\p{L}*|frank\p{L}*|NBP|EUR|USD|CHF)|średni\p{L}*\s+kurs|rekompensat\p{L}*)/iu;
+
 const AMOUNT =
   /(?<![\p{L}\d,.])(?:(?:do|od)\s+lat\s+\d{1,2}|\d{1,3}(?:[  ]\d{3})+(?:,\d+)?\s*(?:zł|złotych|PLN)|\d+(?:,\d+)?\s*(?:zł|złotych|PLN|%|proc\.?|procent\p{L}*)|\d{1,4}\s*(?:dni|dnia|tygodni\p{L}*|tydzień|miesięcy|miesiąca|miesiące|lat|lata|roku))(?![\p{L}\d])/giu;
 
@@ -37,7 +41,7 @@ const OWN_DEMAND =
 
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
-  return !NORMATIVE_CONTEXT.test(lineText) || OWN_DEMAND.test(lineText) ? [] : statedAmounts(lineText);
+  return !(NORMATIVE_CONTEXT.test(lineText) || RATE_CONTEXT.test(lineText)) || OWN_DEMAND.test(lineText) ? [] : statedAmounts(lineText);
 }
 
 /** Every number with a unit in the line, whatever the line is about. */

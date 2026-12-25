@@ -247,7 +247,7 @@ import { findWsdRuling, wsdNumber, wsdPrefetchPrompt } from "./courts/wsd-portal
 import { wsdRulingsByIssue, wsdSecondRound, wsdTopicPrompt } from "./courts/wsd-topics.js";
 import { commonCourtIssuePrompt, commonCourtRulingsByIssue } from "./courts/common-court-issue.js";
 import { caseFocus, caseIssue, ethicsInScope, issuePassages, issuePassagesPrompt, type FilePassage } from "./case-issue.js";
-import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection } from "./pleading-standard.js";
+import { argumentSchemaGaps, isCourtPleading, PLEADING_STANDARD_RESOURCE, pleadingStandardPrompt, refusalOnExplanations, schemaCorrection, schemaPointEdits } from "./pleading-standard.js";
 import { personKeyFacts, requiredPassages, requiredPassagesNote, strengthCorrection, strengthGaps, passageUsed } from "./answer-strength.js";
 import { firmLegendPrompt, firmTokens, genderLegend, identityLegendPrompt, personTokens, sameFirmGroups, samePersonGroups } from "./privacy/identity-legend.js";
 import type { SharedKeyEntry } from "./document-service.js";
@@ -265,7 +265,7 @@ import { saosCovers, saosPrefetchPrompt, saosText, type SaosText } from "./court
 import { citedEthicsParagraphs, ethicsPrompt, readEthicsParagraphs } from "./courts/ethics-codes.js";
 import { recordParties, recordPartiesPrompt, subjectGoal, targetRecord } from "./record-parties.js";
 import { CASE_TEXT_BUDGET, LOCAL_CASE_TEXT_BUDGET, quotesForSignature } from "./case-law-texts.js";
-import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, type LegalReferenceKind } from "./finalization-gate.js";
+import { addVerifiedJournalAddresses, isCaseMaterialFinding, ambiguousBareArticles, collapseRepeatedVerMarkers, completeBareArticleActs, detectLegalReferences, mentionedCaseNumbers, ownCaseFileNumbers, unconfirmedRulings, unconfirmedRulingsPrompt, type LegalReferenceKind } from "./finalization-gate.js";
 import { amountKeysIn } from "./amount-references.js";
 import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
@@ -361,12 +361,14 @@ import { peselCheckText } from "./privacy/pesel-check.js";
 import { documentQuoteFindings, quoteCorrectionPrompt, statuteQuoteFindings } from "./quote-source-check.js";
 import { SOURCES_BY_KIND } from "./legal-federation-tool-runtime.js";
 import { deadlineCorrectionPrompt, deadlineFindings as miscountedDeadlines, deadlineWarning, markWrongDeadlines } from "./deadline-check.js";
-import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
+import { caseDateCorrectionPrompt, caseDateWarning, decisionDatesInSource, missingActCorrectionPrompt, missingActWarning, missingActs, unsourcedCaseClaims, unsourcedClaimTexts, unsourcedCorrectionPrompt, unsourcedWarning } from "./citation-identity.js";
 import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, caseSignaturesIn, citedDocuments, courtAttributionFindings, courtCorrectionPrompt, courtWarning } from "./case-content-grounding.js";
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
-import { answerLetterMarkup } from "./answer-document.js";
+import { answerLetterMarkup, letterText as answerLetterText } from "./answer-document.js";
+import { statuteClaimsInLine } from "./status-consistency-gate.js";
+import { earlierSourcedLines, fieldUnsourcedFigures, unsourcedFiguresWarning } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
 import { glossaryQuery, glossedQuestion, questionGlossary } from "./national-rag/glossary.js";
@@ -6433,12 +6435,28 @@ export class SafeSessionExecutor implements SessionExecutor {
       const extraBlocks = [admission?.instruction, deadline?.instruction].filter((item): item is string => Boolean(item));
       const findingsCount = gaps.length + schema.length + charges.length + (admission ? admission.conceded.length : 0) + (deadline ? deadline.changed.length : 0);
       if (draftLetter && (gaps.length || schema.length || charges.length || extraBlocks.length) && !roundsExhausted("siła pisma")) {
-        step("MODEL", `siła pisma: ${findingsCount} ${findingsCount === 1 ? "brak" : findingsCount < 5 ? "braki" : "braków"}, jedna runda poprawcza`);
+        // Only the argument schema short of an element: point edits. The whole letter written again for a missing
+        // "Dowód" line took 114 s of a 350 s answer (small claim, 2026-12-25).
+        const schemaOnly = schema.length > 0 && !gaps.length && !charges.length && !extraBlocks.length;
+        audit.record("gate", "PLEADING_STRENGTH_ROUND", "OK", {
+          form: schemaOnly ? "point-edits" : "whole-letter",
+          passages: gaps.length,
+          schema: schema.map((gap) => gap.element),
+          charges: charges.length,
+          admission: Boolean(admission),
+          deadline: Boolean(deadline)
+        });
+        const reasons = [...schema.map((gap) => gap.element), ...(gaps.length ? ["fragmenty akt"] : []), ...(charges.length ? ["zarzuty strony"] : []), ...(admission ? ["przyznanie"] : []), ...(deadline ? ["termin"] : [])];
+        step("MODEL", `siła pisma: ${findingsCount} ${findingsCount === 1 ? "brak" : findingsCount < 5 ? "braki" : "braków"} (${reasons.join(", ")}), jedna runda poprawcza`);
         let text = "";
         try {
           const corrected = await this.providers.stream(request.provider, {
             model: request.model,
-            ...correctingRound(
+            ...(schemaOnly
+              ? accountCache
+                ? editingRound(modelOutput, schemaPointEdits(schema))
+                : correctingRound(modelOutput, schemaPointEdits(schema), undefined, POINT_EDITS_FORM)
+              : correctingRound(
               modelOutput,
               [
                 gaps.length ? strengthCorrection(gaps) : "KONTROLA APLIKACJI — siła pisma. Popraw projekt i oddaj go w całości:",
@@ -6452,11 +6470,14 @@ export class SafeSessionExecutor implements SessionExecutor {
                   let section = 0;
                   return () => `${++section}) `;
                 })())
-            ),
+            )),
             accountContinuity: "none",
                         reasoning: "none"
           });
-          text = corrected.fullText.trim();
+          const reply = corrected.fullText.trim();
+          const edited = schemaOnly ? applyPointEdits(modelOutput, reply) : null;
+          // A model that ignored the form and wrote the letter again is judged as before.
+          text = edited?.applied ? edited.text : edited && /^\s*\{/u.test(reply) ? "" : reply;
         } catch {
           text = "";
         }
@@ -6595,14 +6616,19 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Identity of what is cited, without a model (citation-identity.ts): the ruling's day, claims
     // about case law with no ruling, an act named by a title ELI does not have.
     for (const source of [...officialCaseLawTexts, ...leadCaseLawTexts]) for (const { signature, ...decision } of decisionDatesInSource(source)) ledger.addCaseDate(signature, decision);
+    const readRulings = [...(memory?.sources ?? []).filter((source) => source.status === "VERIFIED").map((source) => source.claim), ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts.filter((text) => !failedSourceResult(text))];
     const reviewIdentity = async (answer: string) => {
-      if (!checksOn || (request.documentAstOutput && !astLines)) return { dates: [], unsourced: [], deadlines: [], acts: { missing: [], checked: 0, unchecked: 0 } };
+      if (!checksOn || (request.documentAstOutput && !astLines)) return { dates: [], unsourced: [], deadlines: [], rulings: [] as string[], acts: { missing: [], checked: 0, unchecked: 0 } };
+      // A letter only: a ruling no database, no text read and no file of the case confirms leaves it.
+      const letter = astLines ? null : answerLetterText(answer);
+      if (letter) await registerCaseFileSignatures(letter, ledger, request.caseFiles ?? request.caseSignatureSearch);
+      const rulings = letter ? unconfirmedRulings(letter, ledger, [threadUserText(request.query), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readRulings]) : [];
       const dates = wrongCaseDates(answer, ledger);
       const unsourced = unsourcedCaseClaims(answer, [request.query, ...officialCaseLawTexts, ...leadCaseLawTexts, ...caseSourceTexts, ...citationSources.flatMap((source) => source.chunks.map((chunk) => chunk.text))]);
-      return { dates, unsourced, deadlines: miscountedDeadlines(answer, request.query), acts: await missingActs(answer) };
+      return { dates, unsourced, rulings, deadlines: miscountedDeadlines(answer, request.query), acts: await missingActs(answer) };
     };
     const firstIdentity = await reviewIdentity(modelOutput);
-    const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
+    const identityOn = firstIdentity.dates.length + firstIdentity.unsourced.length + firstIdentity.rulings.length + firstIdentity.deadlines.length + firstIdentity.acts.missing.length > 0;
     const statuteCheckOn = checksOn && !request.documentAstOutput && !astLines && Boolean(verificationTools);
     if (caseCheckOn || quoteCheckOn || statuteCheckOn || identityOn) {
       const topic = judgedQuestion(modelQuery);
@@ -6681,7 +6707,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       const detect = async () => {
         const [caseReview, statutes, identity] = await Promise.all([reviewCase(modelOutput), judgeStatutes(releasedDraft.text), reviewIdentity(modelOutput)]);
         const quotes = checkQuotes(modelOutput);
-        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length + identity.dates.length + identity.unsourced.length + identity.deadlines.length + identity.acts.missing.length;
+        const size = caseReview.semantic.length + caseReview.lexical.flatMap((item) => item.missing).length + caseReview.courts.length + quotes.length + statutes.problems.length + identity.dates.length + identity.unsourced.length + identity.rulings.length + identity.deadlines.length + identity.acts.missing.length;
         return { caseReview, quotes, statutes, identity, size };
       };
       const first = await detect();
@@ -6690,7 +6716,11 @@ export class SafeSessionExecutor implements SessionExecutor {
       // provision saying something else, a quote not in the source, a ruling off the question, a
       // wrong court). "Partly carried" alone stays a mark next to the provision (live test
       // 2026-11-15: such verdicts were mostly a fair paraphrase across two provisions).
+      // A letter to a court with authority from memory (a signature nothing confirms, a ruling without one,
+      // "settled case law"): the sentence goes, a warning next to the letter left it in the file (2026-12-25).
+      const unsourcedAuthority = !astLines && answerLetterText(modelOutput) !== null && first.identity.rulings.length + first.identity.unsourced.length > 0;
       const needsRewrite =
+        unsourcedAuthority ||
         first.quotes.length > 0 ||
         first.identity.dates.length > 0 ||
         first.identity.acts.missing.length > 0 ||
@@ -6712,14 +6742,14 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The answer itself is wrong, not its grounding: a deadline on the wrong day, a "no" where the
       // exception read makes it "yes". One round on the simple path too (live tests 2026-12-23).
       const wrongConclusion = first.identity.deadlines.length > 0 || first.statutes.problems.some((item) => item.reverses);
-      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution || wrongConclusion)) {
+      if (first.size && needsRewrite && !astLines && !roundsExhausted("kontrola ze źródłami", caseLawAttribution || wrongConclusion || unsourcedAuthority)) {
         step(
           "MODEL",
           `kontrola odpowiedzi ze źródłami: ${[
             first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length ? `orzeczenia ${first.caseReview.semantic.length + first.caseReview.lexical.length + first.caseReview.courts.length}` : "",
             first.quotes.length ? `cytaty ${first.quotes.length}` : "",
             first.identity.dates.length ? `daty orzeczeń ${first.identity.dates.length}` : "",
-            first.identity.unsourced.length ? `powołania bez źródła ${first.identity.unsourced.length}` : "",
+            first.identity.unsourced.length + first.identity.rulings.length ? `powołania bez źródła ${first.identity.unsourced.length + first.identity.rulings.length}` : "",
             first.identity.deadlines.length ? `terminy ${first.identity.deadlines.length}` : "",
             first.identity.acts.missing.length ? `nieistniejące akty ${first.identity.acts.missing.length}` : "",
             first.statutes.problems.length ? `przepisy ${first.statutes.problems.length}` : ""
@@ -6734,6 +6764,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           ...(first.quotes.length ? [quoteCorrectionPrompt(first.quotes)] : []),
           ...(first.identity.dates.length ? [caseDateCorrectionPrompt(first.identity.dates)] : []),
           ...(first.identity.unsourced.length ? [unsourcedCorrectionPrompt(first.identity.unsourced)] : []),
+          ...(first.identity.rulings.length ? [unconfirmedRulingsPrompt(first.identity.rulings)] : []),
           ...(first.identity.deadlines.length ? [deadlineCorrectionPrompt(first.identity.deadlines)] : []),
           ...(first.identity.acts.missing.length ? [missingActCorrectionPrompt(first.identity.acts.missing)] : []),
           ...(first.statutes.problems.length ? [statuteCorrectionPrompt(first.statutes.problems)] : [])
@@ -6790,6 +6821,8 @@ export class SafeSessionExecutor implements SessionExecutor {
                 )
               );
             }
+            const authority = [...first.identity.rulings.filter((item) => !second.identity.rulings.includes(item)), ...unsourcedClaimTexts(first.identity.unsourced).filter((item) => !unsourcedClaimTexts(second.identity.unsourced).includes(item))];
+            if (authority.length) corrections.push(answerCorrection("CASE_GROUNDING", authority.map((item) => `powołanie bez potwierdzonego źródła: ${item}`), before, modelOutput));
             if (first.quotes.length) corrections.push(answerCorrection("QUOTE_SOURCE", first.quotes.map((item) => `${item.kind === "STATUTE" ? item.claim : "dokument sprawy"}: „${item.quote.slice(0, 120)}”`), before, modelOutput));
             if (first.identity.deadlines.length) corrections.push(answerCorrection("DEADLINE_DATE", first.identity.deadlines.map((item) => `${item.written} → ${item.correct}`), before, modelOutput));
             if (first.statutes.problems.length) corrections.push(answerCorrection("STATUTE_CONTENT", first.statutes.problems.map((item) => `${item.signature}: ${item.claim} — ${item.reason}`), before, modelOutput));
@@ -6820,11 +6853,12 @@ export class SafeSessionExecutor implements SessionExecutor {
           remaining: final.caseReview.courts.map((item) => `${item.signature}: ${item.named}≠${item.actual}`)
         });
       }
-      if (identityOn || final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length) {
-        const left = final.identity.dates.length + final.identity.unsourced.length + final.identity.deadlines.length + final.identity.acts.missing.length;
+      if (identityOn || final.identity.dates.length + final.identity.unsourced.length + final.identity.rulings.length + final.identity.deadlines.length + final.identity.acts.missing.length) {
+        const left = final.identity.dates.length + final.identity.unsourced.length + final.identity.rulings.length + final.identity.deadlines.length + final.identity.acts.missing.length;
         audit.record("gate", "CITATION_IDENTITY", left ? "DEGRADED" : "OK", {
           dates: first.identity.dates.map((item) => `${item.signature}: ${item.date} (${item.problem})`),
           unsourced: first.identity.unsourced.map((item) => `${item.kind}: ${item.text.slice(0, 80)}`),
+          rulings: first.identity.rulings,
           deadlines: first.identity.deadlines.map((item) => `${item.written}≠${item.correct}`),
           acts: first.identity.acts.missing.map((item) => item.written.slice(0, 120)),
           actsUnchecked: first.identity.acts.unchecked,
@@ -6865,6 +6899,24 @@ export class SafeSessionExecutor implements SessionExecutor {
         if (final.identity.deadlines.length && !astLines) modelOutput = markWrongDeadlines(modelOutput, request.query);
         modelOutput = `${modelOutput.trimEnd()}\n\n${warnings.join("\n")}`;
         releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
+      }
+    }
+
+    // Figures of the letter no document, message, provision or tool of this turn carries: a field, also
+    // in place of what was counted from them (unsourced-figures.ts). A contract's own terms stay.
+    if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
+      const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
+      const fielded = fieldUnsourcedFigures(modelOutput, {
+        factKeys: ledger.factAmountKeys(),
+        factTexts: [threadUserText(request.query), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readCaseTexts],
+        readTexts: [earlierSourcedLines(request.query), ...verified.map((record) => record.evidence!), ...caseSourceTexts.filter((text) => !failedSourceResult(text))],
+        provisionsRead: (sentence) => statuteClaimsInLine(sentence).every((claim) => ledger.latest(claim)?.status === "VERIFIED")
+      });
+      if (fielded.figures.length) {
+        modelOutput = `${fielded.text.trimEnd()}\n\n${unsourcedFiguresWarning(fielded.figures)}`;
+        releasedDraft = releaseModelUnverifiedMarkers(modelOutput);
+        audit.record("gate", "UNSOURCED_FIGURES", "DEGRADED", { fields: fielded.figures.slice(0, 20) });
+        step("MODEL", `liczby bez źródła w piśmie (${fielded.figures.length}): pola do uzupełnienia, bez modelu`);
       }
     }
 
