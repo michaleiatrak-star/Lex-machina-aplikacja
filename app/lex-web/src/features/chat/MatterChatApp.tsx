@@ -841,7 +841,14 @@ export function editsDocument(input: string): boolean {
 export function refersToLastAnswer(input: string): boolean {
   const words = withoutPolishLetters(input.toLocaleLowerCase("pl")).match(/\p{L}+/gu) ?? [];
   if (words.some((word) => /^(?:nowe|nowy|inne|inny|kolejne|drugie)$/u.test(word))) return false;
-  if (words.some((word) => /^(?:to|tego|ten|te|tym|powyzsz\p{L}*|ostatni\p{L}*|gotow\p{L}*|przygotowan\p{L}*|wyzej)$/u.test(word))) return true;
+  const pointer = (word: string): boolean => /^(?:to|tego|ten|te|tym|powyzsz\p{L}*|ostatni\p{L}*|gotow\p{L}*|przygotowan\p{L}*|wyzej)$/u.test(word);
+  const own = words.filter((word) => !GENERIC_FILE_WORDS.has(word) && !pointer(word));
+  // "Napisz pozew o zapłatę … i przygotuj gotowy plik Word": a letter to be written; "gotowy" says how it is to be handed
+  // over (stand-in run 2026-12-25: the analysis of the contract came back as the finished letter).
+  const write = words.findIndex((word) => /^(?:napisz|sporzadz|opracuj|zredaguj|uloz)(?:cie)?$/u.test(word));
+  if (write >= 0 && words.slice(write + 1, write + 4).some((word) => own.includes(word))) return false;
+  if (words.some((word) => pointer(word) && !/^(?:gotow|przygotowan)/u.test(word))) return true;
+  if (words.some(pointer) && own.length <= 3) return true;
   return words.length > 0 && words.every((word) => GENERIC_FILE_WORDS.has(word));
 }
 
