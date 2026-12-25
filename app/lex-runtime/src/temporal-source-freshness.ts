@@ -1,3 +1,4 @@
+import { markSuperscripts, wholeDivisionChanged } from "./amended-divisions.js";
 import { todayWarsaw } from "./warsaw-date.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
 import { superscriptsAsCaret } from "./legal-source-verifier.js";
@@ -660,6 +661,9 @@ const flat = (text: string) =>
     // A word split at a line end, after the text was put on one line ("cy- wilny").
     .replace(/(\p{Ll})-\s+(\p{Ll})/gu, "$1$2")
     .replace(/[–—]/gu, "-")
+    // „Aktywny rodzic” and "Aktywny rodzic", "COVID- 19" and "COVID-19" are one title.
+    .replace(/["„”“]/gu, "")
+    .replace(/-\s+(?=\d)/gu, "-")
     .replace(/\s+/gu, " ")
     .toLocaleLowerCase("pl")
     .trim();
@@ -691,6 +695,11 @@ export function amendmentPartFor(body: string, actTitle: string | undefined): st
   if (units.filter((unit) => /^art\./iu.test(unit)).length < 2) return body;
   const own = units.filter((unit) => /^art\./iu.test(unit) && flat(unit.slice(0, 700)).includes(key));
   return own.length ? own.join("\n") : body;
+}
+
+/** No certain "untouched": the article is named, or a whole division is repealed or replaced (it names no article). */
+export function amendmentMayTouchArticle(part: string, article: string): boolean {
+  return amendmentMentionsArticle(markSuperscripts(part), article) !== false || wholeDivisionChanged(part);
 }
 
 // Nowela z odrębną datą wejścia w życie części przepisów ("wchodzi w życie ...,
@@ -763,7 +772,7 @@ async function futureAmendmentsMayApplyToArticle(
           const uncertain =
             body === null ||
             (
-              amendmentMentionsArticle(part, article) !== false &&
+              amendmentMayTouchArticle(part, article) &&
               amendmentHasEntryIntoForceExceptions(body) &&
               // ELI's staged dates settle it: this part enters into force only later.
               !partNotYetInForce(decision, part, today)
@@ -1772,7 +1781,7 @@ export class TemporalSourceFreshnessChecker {
         await Promise.all(
           pending.map(async (amendment) => {
             const body = await amendmentBody(this.fetcher, this.pdfTextExtractor, amendment.eli);
-            return body === null || amendmentMentionsArticle(amendmentPartFor(body, descriptor.title), article) !== false
+            return body === null || amendmentMayTouchArticle(amendmentPartFor(body, descriptor.title), article)
               ? amendment.eli
               : null;
           })

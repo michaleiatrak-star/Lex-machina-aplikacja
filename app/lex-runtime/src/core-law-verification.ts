@@ -1,10 +1,11 @@
-import { articleChanges, type ArticleChange } from "./amendment-instructions.js";
+import { amendedDivisions, articleChanges, type ArticleChange } from "./amendment-instructions.js";
 import type { CoreLawIndex } from "./core-law-index.js";
 import { searchStems } from "./core-law-search.js";
 import { ARTICLE_LEAD } from "./legal-act-abbreviations.js";
 import { articleWording, futureDate, hasPendingWording } from "./core-law-footnotes.js";
 import { anchoredUrl, normalizeArticleId } from "./source-anchor.js";
 import { todayWarsaw } from "./warsaw-date.js";
+import { markSuperscripts } from "./amended-divisions.js";
 import { amendmentMentionsArticle, amendmentPartFor, transitionalProvisions } from "./temporal-source-freshness.js";
 import { claimedUnitState } from "./legal-source-verifier.js";
 import {
@@ -213,7 +214,9 @@ export function postConsolidationImpact(
   index: Pick<CoreLawVerificationIndex, "record">,
   amendments: string[],
   article: string | null,
-  actTitle?: string
+  actTitle?: string,
+  /** The consolidated text itself: its headings say which division the article stands in. */
+  actText?: string
 ):
   | { status: "UNAFFECTED"; checked: string[] }
   | { status: "AFFECTED" | "UNKNOWN"; reason: string; amendments: string[]; articleChanges?: Array<ArticleChange & { eli: string }> } {
@@ -229,11 +232,21 @@ export function postConsolidationImpact(
       record && record.textSource !== "ocr" && record.textSource !== "none"
         ? record.text ?? record.articleOrder.map((unit) => `Art. ${unit}. ${record.articles[unit] ?? ""}`).join("\n")
         : "";
-    const part = body.trim() ? amendmentPartFor(body, actTitle) : "";
+    const part = body.trim() ? markSuperscripts(amendmentPartFor(body, actTitle)) : "";
     let touches = part ? amendmentMentionsArticle(part, article) : null;
     // Its own points for the article; none when it names the article only inside a new wording.
     const own = touches === true ? articleChanges(part, article) : null;
     if (own?.length === 0) touches = false;
+    // A division repealed or given anew names no article: the article's own place decides.
+    const divisions = part ? amendedDivisions(part, article, actText ?? "") : { changes: [], unknown: false };
+    // No unit names the act among several: the division may be another act's.
+    if (divisions.changes.length && severalActs(part, actTitle)) divisions.unknown = Boolean(divisions.changes.splice(0));
+    if (divisions.changes.length) {
+      affected.push(eli);
+      for (const change of [...(own ?? []), ...divisions.changes]) changes.push({ eli, ...change });
+      continue;
+    }
+    if (divisions.unknown && touches === false) touches = null;
     if (touches === true) {
       affected.push(eli);
       for (const change of own ?? []) changes.push({ eli, ...change });
@@ -242,6 +255,12 @@ export function postConsolidationImpact(
   if (affected.length) return { status: "AFFECTED", reason: "TEMPORAL_POST_TJ_AMENDMENT_TOUCHES_ARTICLE", amendments: affected, ...(changes.length ? { articleChanges: changes } : {}) };
   if (unknown.length) return { status: "UNKNOWN", reason: "TEMPORAL_POST_TJ_AMENDMENT_IMPACT_UNKNOWN", amendments: unknown };
   return { status: "UNAFFECTED", checked: amendments };
+}
+
+/** The part is the whole text of an act amending several others: no unit of it was found to name the given one. */
+function severalActs(part: string, actTitle: string | undefined): boolean {
+  const units = part.match(/^\s*art\.\s*\d+[a-z]*\.\s+w\s+ustawie\b/gimu) ?? [];
+  return units.length > 1 && amendmentPartFor(part, actTitle) === part;
 }
 
 function temporalDetails(
@@ -289,7 +308,7 @@ export function verifyFromCoreLaw(args: {
   // amendment cannot be read with certainty, is not verified from the copy.
   let amendmentsChecked: string[] = [];
   if (summary.amendmentsAfter.length > 0) {
-    const impact = postConsolidationImpact(args.index, summary.amendmentsAfter.map((item) => item.eli), args.kind === "statute" ? articleToken(args.claim) : null, summary.title ?? undefined);
+    const impact = postConsolidationImpact(args.index, summary.amendmentsAfter.map((item) => item.eli), args.kind === "statute" ? articleToken(args.claim) : null, summary.title ?? undefined, record.text);
     if (impact.status !== "UNAFFECTED") {
       const touched = new Set(impact.amendments);
       return {
@@ -345,7 +364,7 @@ export function verifyFromCoreLaw(args: {
       // read as the amendments after the t.j. are (KC t.j. 2026/795 with the CEIDG act from
       // 2028: art. 481 is not touched by it, so its copy wording is the one in force).
       const impact = known
-        ? postConsolidationImpact(args.index, summary.notYetInForce.map((item) => item.eli), article, summary.title ?? undefined)
+        ? postConsolidationImpact(args.index, summary.notYetInForce.map((item) => item.eli), article, summary.title ?? undefined, record.text)
         : null;
       if (impact?.status !== "UNAFFECTED") {
         const touched = impact ? new Set(impact.amendments) : null;
