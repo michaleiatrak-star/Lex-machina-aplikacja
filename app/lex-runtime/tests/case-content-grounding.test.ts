@@ -66,3 +66,20 @@ describe("case content grounding: quoted thesis", () => {
     expect(caseContentFindings(answer, [sn], topic)).toEqual([]);
   });
 });
+
+describe("two rulings in one paragraph (live 2026-12-25)", () => {
+  const FIRST = "Sąd Najwyższy, wyrok z dnia 27 września 2013 r., sygn. akt I CSK 748/12. Strony nie mogą obciążyć dłużnika obowiązkiem zapłaty kary umownej także w sytuacji, gdy niewykonanie zobowiązania jest spowodowane okolicznościami, za które odpowiedzialność ponosi wierzyciel.";
+  const SECOND = "Sąd Najwyższy, wyrok z dnia 8 maja 2025 r., sygn. akt II CSKP 669/25. Kara umowna zastępuje odszkodowanie i nie może oderwać się od odpowiedzialności dłużnika.";
+  const quote = "zapłaty kary umownej także w sytuacji, gdy niewykonanie zobowiązania jest spowodowane okolicznościami";
+  const topic = "kara umowna za opóźnienie";
+  it("a quote from the ruling named beside it is not missing from the other", () => {
+    expect(caseContentFindings(`Podobnie II CSKP 669/25. Kary nie można żądać: „${quote}” (wyrok SN I CSK 748/12).`, [FIRST, SECOND], topic)).toEqual([]);
+    expect(caseContentFindings(`W wyroku I CSK 748/12 Sąd wskazał: „${quote}”; zob. też II CSKP 669/25.`, [FIRST, SECOND], topic)).toEqual([]);
+  });
+  it("the same quote ascribed to the wrong ruling is still reported", () => {
+    expect(caseContentFindings(`W wyroku II CSKP 669/25 Sąd wskazał: „${quote}”.`, [FIRST, SECOND], topic).map((item) => item.signature)).toEqual(["II CSKP 669/25"]);
+  });
+  it("words that no fetched ruling holds are still reported", () => {
+    expect(caseContentFindings(`W wyroku I CSK 748/12 Sąd wskazał: „kara umowna nigdy nie podlega zmniejszeniu przez sąd”; zob. też II CSKP 669/25.`, [FIRST, SECOND], topic).length).toBeGreaterThan(0);
+  });
+});

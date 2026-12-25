@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs";
 import path from "node:path";
 import { eliCapabilityNotice, eliCountry } from "./eli/eli-countries.js";
@@ -118,7 +119,42 @@ export function configureJurisdiction(dir: string | null): void {
 
 type JurisdictionSettings = { pack?: unknown; country?: unknown };
 
+/** The legal system one piece of work was started in. */
+export type HeldJurisdiction = { pack: string; country: string };
+
+const held = new AsyncLocalStorage<{ value: HeldJurisdiction }>();
+
+/**
+ * Work under way keeps its legal system: Settings changed while a pleading was being written gave its next step
+ * another country's modules (measured 2026-12-25: the drafting step read Rwandan law for a Polish claim).
+ * Called at the start of a request; a change in Settings counts from the next one.
+ */
+export function holdJurisdiction(): void {
+  held.enterWith({ value: { pack: activeJurisdictionPack(), country: activeCountry() } });
+}
+
+/** A pleading written in several messages goes on in the legal system it was started in. True when that differs from Settings. */
+export function continueInJurisdiction(value: HeldJurisdiction | undefined): boolean {
+  const current = held.getStore();
+  if (!value || !current || (value.pack === current.value.pack && value.country === current.value.country)) return false;
+  current.value = { pack: value.pack, country: value.country };
+  return true;
+}
+
+/**
+ * The mechanical lock of the other countries' law bases (user, 2026-12-25): the rulings database, the copy of the acts
+ * and a country's own database answer only a request held in their country, whichever tool, gate or check asks.
+ * Work outside a request (downloads, their status in Settings) is not held and goes on.
+ */
+export function lawBaseClosed(country: string): boolean {
+  const current = held.getStore();
+  if (!current) return false;
+  return (process.env.LEX_JURISDICTION_COUNTRY?.trim() ? activeCountry() : current.value.country) !== country;
+}
+
 function savedSettings(): JurisdictionSettings {
+  const current = held.getStore();
+  if (current) return current.value;
   if (!settingsFile) return {};
   try {
     return JSON.parse(fs.readFileSync(settingsFile, "utf8")) as JurisdictionSettings;

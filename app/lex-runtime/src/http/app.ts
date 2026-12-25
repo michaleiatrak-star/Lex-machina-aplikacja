@@ -391,7 +391,7 @@ import {
   type OrderedCaseWorkflowId,
   type OrderedCaseWorkflowState
 } from "../ordered-case-workflow-state.js";
-import { activeJurisdictionPack, isDomainSkill } from "../jurisdiction.js";
+import { activeJurisdictionPack, continueInJurisdiction, holdJurisdiction, isDomainSkill } from "../jurisdiction.js";
 import { continuesPipeline, staysInProcess, isCourtPleading } from "../pleading-standard.js";
 
 // A local model's share of the case memory (register, overview, timeline) and the thread text
@@ -11212,6 +11212,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
   app.post("/api/sessions/execute", express.json({ limit: "32mb" }), metered, stoppable, async (req, res) => {
     // The interface language: every model call of this request answers in it.
     enterAnswerLanguage(parseAnswerLanguage(req.get("X-Lex-Language")));
+    holdJurisdiction();
     if (keepAliveRequested(req)) keepResponseAlive(res);
     if (!options.sessionExecutor) {
       res.status(503).json({
@@ -12421,6 +12422,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
             );
             // The start's acceptance too: "tak" to the offer starts the pipeline (it went the general path).
             pleadingContinued = Boolean(started && started.stage !== "FINAL");
+            if (pleadingContinued) continueInJurisdiction(started!.jurisdiction);
           } catch {
             pleadingContinued = false;
           }

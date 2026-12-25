@@ -114,6 +114,24 @@ function claimWindow(paragraphs: string[], index: number): string {
 }
 
 /**
+ * The quote belongs to another ruling named beside it, and is in that ruling's text word for word: the nearest
+ * signature before the quote, or the first one after it in the same sentence ("„…” (wyrok I CSK 748/12)").
+ * Two rulings in one paragraph: the words of one were reported as missing from the other (live 2026-12-25).
+ */
+function quotedFromNeighbour(window: string, quote: string, key: string, sources: string[]): boolean {
+  const at = window.indexOf(quote);
+  if (at < 0) return false;
+  const before = [...window.slice(0, at).matchAll(SIGNATURE)].at(-1);
+  const after = [...(window.slice(at + quote.length).split(/(?<=\p{L}{4}[”"»)]?\.)\s/u)[0] ?? "").matchAll(SIGNATURE)][0];
+  return [before, after].some((match) => {
+    const owner = match ? signatureKey(match[0]) : key;
+    if (owner === key) return false;
+    const text = sourceTextFor(owner, sources);
+    return text !== null && squeeze(fold(text)).includes(squeeze(fold(quote)));
+  });
+}
+
+/**
  * The parts of the answer headed by the provision itself ("**art. 238 KK**" with its elements and penalty below).
  * Judged by the first mention alone, a one-line summary was said to omit an element the answer states two
  * paragraphs further (live test 2026-12-22).
@@ -404,7 +422,7 @@ export function caseContentFindings(answer: string, sources: string[], topicText
         ...terms.filter((term) => contains(window, term) && !contains(foldedText, term)).map((term) => term.word),
         // A thesis quoted as the judgment's own words must be in its text, word for word.
         ...quotesIn(claimWindow(paragraphs, index))
-          .filter((quote) => !squeeze(foldedText).includes(squeeze(fold(quote))) && !own.includes(squeeze(fold(quote))))
+          .filter((quote) => !squeeze(foldedText).includes(squeeze(fold(quote))) && !own.includes(squeeze(fold(quote))) && !quotedFromNeighbour(claimWindow(paragraphs, index), quote, key, sources))
           .map((quote) => `cytat „${quote.length > 80 ? `${quote.slice(0, 77)}...` : quote}”`)
       ];
       if (!missing.length) continue;

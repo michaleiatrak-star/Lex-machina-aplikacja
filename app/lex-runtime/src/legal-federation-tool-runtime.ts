@@ -3,7 +3,7 @@ import { US_JURISDICTIONS } from "./eli/us-states.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
 import { VAQUILL_SNAPSHOT, VAQUILL_STATUTES, vaquillUrl } from "./eli/us-vaquill.js";
 import { personalDataIn } from "./tool-broker-policy.js";
-import { activeCountry } from "./jurisdiction.js";
+import { activeCountry, lawBaseClosed } from "./jurisdiction.js";
 import { readNationalLaw } from "./eli/national-law.js";
 import { LegalSourceFallbackStore, withSourceFallback } from "./legal-source-fallback.js";
 import { courtOfSignature, misroutedSignature } from "./court-of-signature.js";
@@ -293,6 +293,7 @@ export type LegalFederationAuditEvent = {
   // SOURCE_UNAVAILABLE = źródło nie odpowiedziało (nie jest dowodem braku).
   outcome?:
     "POLICY_BLOCKED" |
+    "OTHER_JURISDICTION" |
     "SOURCE_UNAVAILABLE";
   detail?:
     Record<string, unknown>;
@@ -1537,6 +1538,12 @@ export class LegalFederationToolRuntime {
         sourceFrom(
           call.input
         );
+      // The Polish registers, courts and connectors under another country's law: refused, not only left off the list.
+      if (lawBaseClosed("PL") && !this.foreignSchemas().some((schema) => schema.function.name === call.name)) {
+        events.push({ tool: call.name, ...(source ? { source } : {}), decision: "BLOCK", outcome: "OTHER_JURISDICTION" });
+        results.push({ tool_use_id: call.id, content: JSON.stringify({ status: "BLOCKED", error: "OTHER_JURISDICTION", message: "Polskie rejestry, sądy i konektory są wyłączone: wybrano system prawny innego kraju." }) });
+        continue;
+      }
       const down = source ? recentOutage(source) : 0;
       if (source && down) {
         events.push({ tool: call.name, source, decision: "BLOCK", outcome: "SOURCE_UNAVAILABLE", detail: { error: "SOURCE_RECENTLY_UNAVAILABLE" } });

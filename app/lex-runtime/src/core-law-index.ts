@@ -30,7 +30,7 @@ import {
   htmlArticleAnchors,
   pdfArticleAnchors
 } from "./source-anchor.js";
-import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill, listJurisdictions } from "./jurisdiction.js";
+import { activeJurisdictionPack, corpusFile, jurisdictionDomainMap, isDomainSkill, lawBaseClosed, listJurisdictions } from "./jurisdiction.js";
 import { affectedTrackedActs, eliSince, fetchEliChanges, nextEliSince } from "./eli-changes.js";
 import { amendmentsAfterTj, catalogDue, catalogFile, catalogRefs, loadCatalog, refreshEliCatalog } from "./eli-catalog.js";
 import { withEliMirror } from "./eli/eli-mirror.js";
@@ -1286,6 +1286,7 @@ export class CoreLawIndex {
   }
 
   summaries(): CoreActSummary[] {
+    if (lawBaseClosed("PL")) return [];
     const adopted = new Map((this.state.adopted ?? []).map((entry) => [entry.eli, entry]));
     const today = todayWarsaw(this.now());
     return this.refs.map((ref) => {
@@ -1571,6 +1572,7 @@ export class CoreLawIndex {
   }
 
   summary(eli: string): CoreActSummary | null {
+    if (lawBaseClosed("PL")) return null;
     return this.summaries().find((act) => act.eli === eli) ?? null;
   }
 
@@ -1580,6 +1582,7 @@ export class CoreLawIndex {
    * merged, labels and domains together; the first map number names it.
    */
   distinctSummaries(): CoreActSummary[] {
+    if (lawBaseClosed("PL")) return [];
     const byCurrent = new Map<string, CoreActSummary>();
     for (const act of this.summaries()) {
       const key = act.articleCount > 0 ? act.currentEli : act.eli;
@@ -1608,6 +1611,7 @@ export class CoreLawIndex {
 
   /** The text to serve for a map act: its newest downloaded t.j. */
   currentRecord(eli: string): CoreActRecord | null {
+    if (lawBaseClosed("PL")) return null;
     const current = this.state.acts[eli]?.currentEli ?? eli;
     return this.record(current) ?? this.record(eli);
   }
@@ -1636,6 +1640,7 @@ export class CoreLawIndex {
 
   /** ELI, "Dz.U. 2025 poz. 383", a map label (KK, Kodeks spółek handlowych) or a title fragment. */
   resolve(act: string): CoreActRef | null {
+    if (lawBaseClosed("PL")) return null;
     const trimmed = act.trim();
     const eli = /^DU\/(\d{4})\/(\d+)$/i.exec(trimmed);
     if (eli) return this.refOrAmendment(`DU/${eli[1]}/${Number(eli[2])}`);
@@ -1774,6 +1779,7 @@ export class CoreLawIndex {
    * built on first use and rebuilt after a new text is downloaded.
    */
   search(query: string, options: { eli?: string; limit?: number } = {}): SearchHit[] {
+    if (lawBaseClosed("PL")) return [];
     if (!this.searchIndex) {
       const articles: SearchableArticle[] = [];
       let counted = false;
@@ -1805,6 +1811,7 @@ export class CoreLawIndex {
   }
 
   record(eli: string): CoreActRecord | null {
+    if (lawBaseClosed("PL")) return null;
     const cached = this.cache.get(eli);
     if (cached) return cached;
     try {

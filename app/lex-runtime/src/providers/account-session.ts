@@ -959,7 +959,12 @@ export function claudeAutomationCredentialMode(
   return "INTERACTIVE";
 }
 
-function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
+/** How long the account's Claude keeps what it has read; the application's own mark follows it (an hour may not stand after five minutes). */
+export function claudeCacheTtl(env: NodeJS.ProcessEnv = process.env): "5m" | "1h" {
+  return env.LEX_CLAUDE_CACHE_TTL?.trim() === "1h" ? "1h" : "5m";
+}
+
+export function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env
   };
@@ -983,6 +988,15 @@ function accountEnvironment(provider: ProviderId): NodeJS.ProcessEnv {
     // Claude Code 2.1.3xx compacts near 400k by default; the models read 1M (Claude Code docs:
     // /autocompact, CLAUDE_CODE_AUTO_COMPACT_WINDOW, 2026-12-19).
     env.CLAUDE_CODE_AUTO_COMPACT_WINDOW ??= "1000000";
+    // On a subscription the client keeps the main conversation for an hour: every write counts double, five minutes
+    // 1.25 (Anthropic's price list, read 2026-12-25). Rounds follow within seconds and each read renews the entry for
+    // free; writes were 5.0 of 7.2 million of a pleading's relative cost. What the model reads stays the same.
+    // LEX_CLAUDE_CACHE_TTL=1h brings the hour back. FORCE_… is what clients before 2.1.242 know.
+    delete env.ENABLE_PROMPT_CACHING_1H;
+    env.CLAUDE_CODE_PROMPT_CACHE_TTL = claudeCacheTtl();
+    env.CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL = "5m";
+    if (claudeCacheTtl() === "5m") env.FORCE_PROMPT_CACHING_5M = "1";
+    else delete env.FORCE_PROMPT_CACHING_5M;
     const token =
       currentAnthropicOAuthToken();
     if (token) {
@@ -4057,7 +4071,7 @@ export function claudeCachedInput(
     const closing = report.trimEnd().endsWith("[/LEX_CASE_FINDINGS]") ? "\n[/LEX_CASE_FINDINGS]" : "";
     return `${heading}\n[Pełna treść tych ustaleń: odpowiedź asystenta wyżej w tej rozmowie, od słów „${comparable(body.slice(0, 160).replace(/\[\[[^\]]*$/u, ""))}”]${missing.length ? `\nWiersze, które różnią się od tamtej odpowiedzi (obowiązują te):\n${missing.join("\n")}` : ""}${closing}`;
   });
-  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
+  type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "5m" | "1h" } };
   const block = (text: string): Block => ({ type: "text", text });
   const parts = partsAt > 0 ? stable.slice(partsAt, tailAt).trim().split(CASE_PARTS) : [];
   const caseParts = parts.filter((part) => !part.startsWith("[LEX_STAGE")).map(block);
@@ -4072,7 +4086,7 @@ export function claudeCachedInput(
     : reports.map(block);
   if (!growing.length) caseParts.push(...stageParts.splice(0));
   const marked = growing.at(-1) ?? caseParts.at(-1);
-  if (marked) marked.cache_control = { type: "ephemeral", ttl: "1h" };
+  if (marked) marked.cache_control = { type: "ephemeral", ttl: claudeCacheTtl() };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
   // The key of the pseudonyms grows with every new name: after the cached turns, or each new name rewrote them all.
   const key = SYMBOL_KEY.exec(head)?.[0] ?? "";

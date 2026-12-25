@@ -1,3 +1,5 @@
+import { activeCountry, activeJurisdictionPack, type HeldJurisdiction } from "./jurisdiction.js";
+
 export const PROCESS_PLEADING_CHECKPOINTS = [
   "CP-1a",
   "CP-1b",
@@ -74,6 +76,8 @@ export type ProcessPleadingState = {
   history: ProcessPleadingStateEvent[];
   createdAt: string;
   updatedAt: string;
+  /** The legal system the pleading was started in (absent in states written before 2026-12-25). */
+  jurisdiction?: HeldJurisdiction;
 };
 
 const CASE_ID = /^case_[a-f0-9]{32}$/;
@@ -291,7 +295,8 @@ export function createProcessPleadingState(
       }
     ],
     createdAt: at,
-    updatedAt: at
+    updatedAt: at,
+    jurisdiction: { pack: activeJurisdictionPack(), country: activeCountry() }
   };
 }
 
@@ -325,6 +330,8 @@ export function validateProcessPleadingState(
       "boolean" ||
     !validIso(input.createdAt) ||
     !validIso(input.updatedAt) ||
+    (input.jurisdiction !== undefined &&
+      (typeof input.jurisdiction.pack !== "string" || !/^[a-z0-9-]*$/u.test(input.jurisdiction.pack) || !/^[A-Z]{2}$/u.test(input.jurisdiction.country))) ||
     !Array.isArray(input.history) ||
     input.history.length < 1 ||
     input.history.length > HISTORY_MAX
