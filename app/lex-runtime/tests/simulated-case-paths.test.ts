@@ -21,6 +21,7 @@ import { registerWorkspaceRoutes } from "../src/http/workspace-routes.js";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
+import { claudeCachedInput, claudeStableSystem } from "../src/providers/account-session.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 
 const CORPUS = path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana");
@@ -36,6 +37,7 @@ const verification = (() => ({
 type Body = Record<string, any>;
 const prompts: string[] = [];
 const steps: string[] = [];
+const cachedParts: string[] = [];
 let app: express.Express;
 let authorization = "";
 let root = "";
@@ -117,6 +119,9 @@ beforeAll(async () => {
       if (params.systemPrompt.startsWith("# LEX MACHINA — MODEL ROUTER AUTO")) return { fullText: JSON.stringify({ legal: true, primarySkill: CIVIL, domainSkills: [CIVIL], executionSkills: [], workflowExecutionSkill: null }) };
       const text = `${params.systemPrompt}\n${params.messages.map((message) => String(message.content)).join("\n")}`;
       prompts.push(text);
+      // What the Claude account reads from the provider's cache: the system prompt, only when it repeats exactly.
+      const cached = claudeStableSystem(params);
+      cachedParts.push(claudeCachedInput(cached.params.systemPrompt, [], cached.stable).system ?? "");
       return { fullText: answer(text) };
     }
   } as never);
@@ -162,7 +167,14 @@ beforeEach(() => {
   joinedTurns.length = 0;
   prompts.length = 0;
   steps.length = 0;
+  cachedParts.length = 0;
 });
+
+/** Every step of the workflow sent the same instructions, most of them: a part that changes with the step belongs after them. */
+const expectOneCachedPart = () => {
+  expect(new Set(cachedParts).size).toBe(1);
+  expect(cachedParts[0]!.length).toBeGreaterThan(200_000);
+};
 
 const newCase = async () => String((await request(app).post("/api/cases").set("Authorization", authorization).send({ displayName: "Kowalski przeciwko Nowakowi" }).expect(201)).body.caseId);
 
@@ -209,6 +221,7 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(body[flow].nextCheckpoint).toBeNull();
     const run = steps.filter(Boolean);
     expect(new Set(run).size).toBe(run.length);
+    expectOneCachedPart();
   }, 60_000);
 
   it.each(["ANALYSIS", "DRAFT", "REDACTION", "SUPPLEMENT"])("umowa w trybie %s: do końca, każdy krok raz", async (mode) => {
@@ -219,6 +232,7 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(body.contractWorkflow.nextCheckpoint).toBeNull();
     const run = steps.filter(Boolean);
     expect(new Set(run).size).toBe(run.length);
+    expectOneCachedPart();
   }, 60_000);
 
   it("świadek: po pytaniach praca czeka; segregator na życzenie, próba bez zamówienia nie powstaje", async () => {
@@ -252,6 +266,7 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     const binder = await send("Kontynuuj.");
     expect(steps.at(-1)).toBe("W5-BINDER");
     expect(binder.orderedCaseWorkflow.awaitsDecision).toBe(true);
+    expectOneCachedPart();
   }, 60_000);
 
   it.each([["bez chronologii", ""], ["z chronologią", "\nCHRONOLOGIA: 12 marca umowa."]] as const)("świadek: tezy zatwierdzone %s, podsumowanie nie wraca drugi raz", async (_name, chronology) => {
@@ -296,6 +311,7 @@ describe("symulowana sprawa: ścieżki skilli wykonawczych przez API", () => {
     expect(body.processWorkflow?.stage, brief(body)).toBe("FINAL");
     const run = steps.filter(Boolean);
     expect(new Set(run).size).toBe(run.length);
+    expectOneCachedPart();
     expect(run).not.toContain("CP-PD");
     expect((await draft()).latest.text).toContain("Wersja CP-PEER");
   }, 90_000);

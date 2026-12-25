@@ -173,7 +173,7 @@ DOCX_ALLOWED = {
 }
 # Documents rendered before the footer existed stay valid (deanonymized and checked later).
 DOCX_REQUIRED = set(DOCX_ALLOWED)
-DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml", "word/footnotes.xml", "word/comments.xml"}
+DOCX_ALLOWED = DOCX_ALLOWED | {"word/footer1.xml", "word/header1.xml", "word/footnotes.xml", "word/comments.xml", "word/theme/theme1.xml"}
 # The only picture an ODT of Lex carries: the letter's signature image.
 ODT_PICTURE_RE = re.compile(r"^Pictures/lex_signature\.(png|jpeg)$")
 ODT_ALLOWED = {
@@ -876,10 +876,13 @@ def safe_props(node, keep):
         out.append("<w:%s%s/>" % (name, attrs))
     return "".join(out)
 
-def safe_paragraph(p):
+def safe_paragraph(p, styles=None):
     """A paragraph of the template rebuilt from its text and plain formatting only: no
     pictures, fields, styles or namespaces of the template's package reach the document."""
     ppr = safe_props(p.find("{%s}pPr" % W_NS), PPR_KEEP)
+    style = w_attr(p.find("{%s}pPr" % W_NS), "pStyle")
+    if styles and style in styles.styles:
+        ppr = '<w:pStyle w:val="%s"/>%s' % (style, ppr)
     runs = []
     for run in p.iter("{%s}r" % W_NS):
         rpr = safe_props(run.find("{%s}rPr" % W_NS), RPR_KEEP)
@@ -896,7 +899,7 @@ def safe_paragraph(p):
             runs.append("<w:r>%s%s</w:r>" % ("<w:rPr>%s</w:rPr>" % rpr if rpr else "", "".join(pieces)))
     return "<w:p>%s%s</w:p>" % ("<w:pPr>%s</w:pPr>" % ppr if ppr else "", "".join(runs))
 
-def template_body(entries):
+def template_body(entries, styles=None):
     """The template's own paragraphs around the content marker {{treść}}: (before, after) as
     safe paragraphs, or None when the template has no marker (letterhead only)."""
     doc = ET.fromstring(entries["word/document.xml"])
@@ -909,11 +912,11 @@ def template_body(entries):
         return None
     if len(paragraphs) > MAX_TEMPLATE_BODY_PARAGRAPHS:
         raise ValueError("TEMPLATE_BODY_TOO_LONG")
-    return ([safe_paragraph(p) for p in paragraphs[:marker]], [safe_paragraph(p) for p in paragraphs[marker + 1:]])
+    return ([safe_paragraph(p, styles) for p in paragraphs[:marker]], [safe_paragraph(p, styles) for p in paragraphs[marker + 1:]])
 
 MAX_TEMPLATE_BODY_PARAGRAPHS = 200
 
-def template_letterhead(data, ast=None, today=None, extra=None):
+def template_letterhead(data, ast=None, today=None, extra=None, styles=None):
     """Headers, footers (with their images) and the page setup of the template's last
     section: what a firm's letterhead is. Fails closed (ValueError) on anything that would
     have to be copied blindly: an external link, a non-image relationship, a missing part."""
@@ -996,7 +999,7 @@ def template_letterhead(data, ast=None, today=None, extra=None):
     page = (number(size, "w", 11906), number(size, "h", 16838))
     pg_mar = tuple(number(margins, key, default) for key, default in
                    (("top", 1417), ("right", 1417), ("bottom", 1417), ("left", 1417), ("header", 720), ("footer", 567)))
-    body_parts = template_body(entries) if ast is not None else None
+    body_parts = template_body(entries, styles) if ast is not None else None
     before, after = body_parts if body_parts else ([], [])
     if body_parts:
         before = [fill_fields(p, values, used) for p in before]
@@ -1138,6 +1141,303 @@ def sender_header(ast, extra):
     return xml, rels, media
 
 
+# --- Layout written by the model (Settings: "Plik Word składa: model") ----------------------
+# The docx skill's way of using a template: unpack it, write word/document.xml in its styles, pack.
+# The model writes the paragraphs' XML; where a paragraph's text goes it puts the paragraph's number
+# ({{P7}}, or {{P7-12}} for neighbours formatted alike). The application puts the text in, so no
+# word, amount or name of the document can change on the way, and the model sees neither: it gets
+# each paragraph's role and shape, letters as "x" (masked_text).
+LAYOUT_UNIT_RE = re.compile(r"\{\{P(\d{1,4})(?:-P?(\d{1,4}))?\}\}")
+MAX_LAYOUT_CHARS = 400_000
+SHAPE_WORDS = set("""pozew pozwu pozwie wezwanie wniosek wnoszę wnosimy zażalenie apelacja sprzeciw odpowiedź odwołanie skarga umowa umowy aneks
+porozumienie regulamin opinia pełnomocnictwo pismo procesowe sąd sądu okręgowy rejonowy apelacyjny administracyjny najwyższy wydział cywilny gospodarczy pracy karny
+powód powoda powódka pozwany pozwanego pozwana wnioskodawca uczestnik strona strony strony: pełnomocnik adwokat radca prawny adres uzasadnienie żądanie żądania
+petitum dowód dowody załącznik załączniki podpis data miejscowość dotyczy sygnatura sygn. akt sygn. wartość przedmiotu sporu wps opłata zapłatę zapłata zapłaty o
+do na od w z i oraz art. ust. pkt § paragraf rozdział część wstęp wnioski podstawa prawna stan faktyczny zawarta pomiędzy zwany zwaną dalej zamawiający wykonawca
+niniejszym imieniem mocodawcy szanowni państwo poważaniem""".split())
+
+def masked_text(text, limit=70):
+    """The shape of a text without its content: letters x/X, digits 0; generic words of a legal
+    document stay, so its role can be read."""
+    out = []
+    for token in re.split(r"(\s+)", text.replace("\n", " / ")[:limit]):
+        if token.lower().strip(",.:;()[]") in SHAPE_WORDS or token.lower() in SHAPE_WORDS:
+            out.append(token)
+        else:
+            out.append("".join("0" if c.isdigit() else ("X" if c.isupper() else "x") if c.isalpha() else c for c in token))
+    return "".join(out)
+
+def w_attr(node, tag, attr="val"):
+    child = node.find("{%s}%s" % (W_NS, tag)) if node is not None else None
+    return child.attrib.get("{%s}%s" % (W_NS, attr)) if child is not None else None
+
+class TemplateStyles:
+    """The template's paragraph styles, its numbering and theme, as they go into the file."""
+    def __init__(self, entries):
+        if "word/styles.xml" not in entries:
+            raise ValueError("TEMPLATE_STYLES_MISSING")
+        self.styles_xml = entries["word/styles.xml"].decode("utf-8-sig")
+        root = ET.fromstring(self.styles_xml.encode("utf-8"))
+        # Appending to the part needs its usual prefix; a relationship in it would point nowhere.
+        if not re.search(r"<w:styles[\s>]", self.styles_xml) or "</w:styles>" not in self.styles_xml or re.search(r"\sr:(?:id|embed|link)=", self.styles_xml):
+            raise ValueError("TEMPLATE_STYLES_UNSUPPORTED")
+        self.all_ids, self.styles, self.default = set(), {}, None
+        for style in root.iter("{%s}style" % W_NS):
+            sid = style.attrib.get("{%s}styleId" % W_NS, "")
+            self.all_ids.add(sid)
+            if style.attrib.get("{%s}type" % W_NS) != "paragraph" or not re.fullmatch(r"[\w.\-]{1,80}", sid, re.UNICODE):
+                continue
+            self.styles[sid] = style
+            if style.attrib.get("{%s}default" % W_NS) in ("1", "true"):
+                self.default = sid
+        numbering = entries.get("word/numbering.xml")
+        self.numbering_xml = numbering.decode("utf-8-sig") if numbering else ""
+        if self.numbering_xml and (not re.search(r"<w:numbering[\s>]", self.numbering_xml) or "numPicBullet" in self.numbering_xml or re.search(r"\sr:(?:id|embed|link)=", self.numbering_xml)):
+            raise ValueError("TEMPLATE_NUMBERING_UNSUPPORTED")
+        theme = "word/theme/theme1.xml"
+        self.theme = entries[theme] if theme in entries and "word/theme/_rels/theme1.xml.rels" not in entries else None
+        if self.theme is not None:
+            ET.fromstring(self.theme)
+
+    def effective(self, sid, read):
+        seen = set()
+        while sid in self.styles and sid not in seen:
+            seen.add(sid)
+            value = read(self.styles[sid])
+            if value is not None:
+                return value
+            sid = w_attr(self.styles[sid], "basedOn")
+        return None
+
+    def numbered(self, sid):
+        def read(style):
+            ppr = style.find("{%s}pPr" % W_NS)
+            numpr = ppr.find("{%s}numPr" % W_NS) if ppr is not None else None
+            return None if numpr is None else (w_attr(numpr, "numId") or "0") != "0"
+        return bool(self.effective(sid or self.default, read))
+
+    def align(self, sid):
+        return self.effective(sid or self.default, lambda style: w_attr(style.find("{%s}pPr" % W_NS), "jc"))
+
+    def describe(self, sid):
+        style = self.styles[sid]
+        ppr, rpr = style.find("{%s}pPr" % W_NS), style.find("{%s}rPr" % W_NS)
+        out = {"id": sid, "name": w_attr(style, "name") or sid, "basedOn": w_attr(style, "basedOn"),
+               "pPr": safe_props(ppr, PPR_KEEP), "rPr": safe_props(rpr, RPR_KEEP)}
+        if self.numbered(sid):
+            out["numbered"] = True
+        return {key: value for key, value in out.items() if value}
+
+    def missing(self, fragment):
+        """The styles of a fragment of Lex the template does not define (footnotes, comments, TOC)."""
+        return "".join(m.group(0) for m in re.finditer(r'<w:style [^>]*w:styleId="([^"]+)".*?</w:style>', fragment, re.S) if m.group(1) not in self.all_ids)
+
+def layout_units(ast, skip=()):
+    """The document's parts in order: (block, its index); the title first."""
+    units = [({"type": "title", "content": ast["title"]}, None)] if ast.get("title") else []
+    return units + [(block, index) for index, block in enumerate(ast.get("blocks") or []) if index not in skip]
+
+def layout_outline(ast, template, letterhead):
+    """What the model gets to write the layout: the template's styles and sample paragraphs and the
+    document's parts, with no word of either beyond the generic ones."""
+    styles = TemplateStyles(template)
+    body = ET.fromstring(template["word/document.xml"]).find("{%s}body" % W_NS)
+    sample, used = [], []
+    for child in list(body):
+        kind = child.tag.split("}")[-1]
+        if kind == "tbl":
+            sample.append({"table": True})
+        if kind != "p":
+            continue
+        ppr = child.find("{%s}pPr" % W_NS)
+        sid = w_attr(ppr, "pStyle") or styles.default or ""
+        if sid in styles.styles and sid not in used:
+            used.append(sid)
+        run = next((r for r in child.iter("{%s}r" % W_NS) if "".join(t.text or "" for t in r.iter("{%s}t" % W_NS)).strip()), None)
+        item = {"style": sid, "pPr": safe_props(ppr, PPR_KEEP), "rPr": safe_props(run.find("{%s}rPr" % W_NS), RPR_KEEP) if run is not None else "",
+                "text": masked_text("".join(t.text or "" for t in child.iter("{%s}t" % W_NS)))}
+        sample.append({key: value for key, value in item.items() if value} if item["text"].strip() else {"empty": True, "style": sid})
+    ids = used + [sid for sid in styles.styles if sid not in used]
+    layout = block_layout(ast)
+    units = []
+    for number, (block, index) in enumerate(layout_units(ast, letterhead_skip(ast, letterhead)), start=1):
+        unit = {"n": number, "type": block.get("type")}
+        if block.get("type") == "heading":
+            unit["level"] = int(block.get("level", 1))
+        role = block.get("role") or (layout.get(index) if index is not None else None)
+        if role:
+            unit["role"] = role
+        if block.get("type") == "list":
+            unit["items"] = len(block.get("items") or [])
+            unit["ordered"] = bool(block.get("ordered"))
+        elif block.get("content"):
+            text = safe_inline_text(block.get("content"))
+            unit["text"], unit["chars"] = masked_text(text), len(text)
+        units.append(unit)
+    return {"documentType": ast.get("documentType"), "styles": [styles.describe(sid) for sid in ids[:60]], "sample": sample[:120], "units": units}
+
+LAYOUT_PPR = ("pStyle", "keepNext", "keepLines", "pageBreakBefore", "spacing", "ind", "jc")
+LAYOUT_RPR = ("rFonts", "b", "i", "caps", "smallCaps", "color", "sz", "szCs", "u")
+LAYOUT_ATTRS = {"pStyle": ("val",), "spacing": PPR_KEEP["spacing"], "ind": PPR_KEEP["ind"], "jc": ("val",), "rFonts": ("ascii", "hAnsi", "cs", "eastAsia"),
+                "color": ("val",), "sz": ("val",), "szCs": ("val",), "u": ("val",)}
+LAYOUT_VALUES = {"jc": re.compile(r"left|right|center|both|start|end"), "color": re.compile(r"auto|[0-9A-Fa-f]{6}"), "u": re.compile(r"single|double|none"),
+                 "sz": re.compile(r"\d{1,3}"), "szCs": re.compile(r"\d{1,3}"), "spacing": re.compile(r"-?\d{1,5}|auto|exact|atLeast"), "ind": re.compile(r"-?\d{1,5}"),
+                 "rFonts": re.compile(r"[\w .\-]{1,60}", re.UNICODE)}
+
+def layout_props(node, order, styles):
+    """The properties the model wrote, rebuilt from the allowed ones in the schema's order."""
+    found = {}
+    for child in list(node) if node is not None else []:
+        name = child.tag.split("}")[-1]
+        if child.tag != "{%s}%s" % (W_NS, name) or name not in order:
+            raise ValueError("LAYOUT_PROPERTY_FORBIDDEN:%s" % name[:30])
+        attrs = []
+        for attr, value in child.attrib.items():
+            key = attr.split("}")[-1]
+            if name not in LAYOUT_ATTRS:
+                if key == "val" and value in ("0", "false"):
+                    break
+                continue
+            if key not in LAYOUT_ATTRS[name]:
+                raise ValueError("LAYOUT_ATTRIBUTE_FORBIDDEN:%s %s" % (name, key[:30]))
+            if name == "pStyle":
+                if value not in styles.styles:
+                    raise ValueError("LAYOUT_STYLE_UNKNOWN:%s" % value[:60])
+            elif not LAYOUT_VALUES[name].fullmatch(value):
+                raise ValueError("LAYOUT_VALUE_INVALID:%s" % name)
+            attrs.append(' w:%s="%s"' % (key, escape(value, {'"': "&quot;"})))
+        else:
+            found[name] = "<w:%s%s/>" % (name, "".join(attrs))
+            if name == "pStyle":
+                found["style"] = child.attrib.get("{%s}val" % W_NS)
+            if name == "jc":
+                found["align"] = child.attrib.get("{%s}val" % W_NS)
+    return found
+
+def parse_layout(xml, count, styles):
+    """The model's document.xml: (number or None for an empty line or a page break, pPr, rPr) in order; every part of the document once."""
+    if len(xml) > MAX_LAYOUT_CHARS or "<!" in xml:
+        raise ValueError("LAYOUT_XML_INVALID")
+    inner = re.search(r"<w:body[^>]*>(.*)</w:body>", xml, re.S)
+    inner = re.sub(r"<w:sectPr\b.*?</w:sectPr>|<w:sectPr\b[^>]*/>", "", inner.group(1) if inner else xml, flags=re.S)
+    try:
+        root = ET.fromstring(('<body xmlns:w="%s">%s</body>' % (W_NS, inner)).encode("utf-8"))
+    except ET.ParseError as exc:
+        raise ValueError("LAYOUT_XML_INVALID:%s" % exc)
+    out, expected = [], 1
+    for p in list(root):
+        if p.tag != "{%s}p" % W_NS:
+            raise ValueError("LAYOUT_ELEMENT_FORBIDDEN:%s" % p.tag.split("}")[-1][:30])
+        ppr_node, rpr_node, page_break = None, None, False
+        for node in p.iter():
+            name = node.tag.split("}")[-1]
+            if node is p or name == "t":
+                continue
+            if name == "pPr":
+                ppr_node = node
+            elif name == "rPr" and rpr_node is None:
+                rpr_node = node
+            elif name == "br":
+                page_break = page_break or node.attrib.get("{%s}type" % W_NS) == "page"
+            elif name != "r" and name not in LAYOUT_PPR and name not in LAYOUT_RPR:
+                raise ValueError("LAYOUT_ELEMENT_FORBIDDEN:%s" % name[:30])
+        ppr = layout_props(ppr_node, LAYOUT_PPR, styles)
+        rpr = layout_props(rpr_node, LAYOUT_RPR, styles)
+        text = "".join(p.itertext()).strip()
+        marker = LAYOUT_UNIT_RE.fullmatch(text)
+        if not marker:
+            if text:
+                raise ValueError("LAYOUT_TEXT_FORBIDDEN")
+            out.append((None, ppr, "PAGE" if page_break else rpr))
+            continue
+        first, last = int(marker.group(1)), int(marker.group(2) or marker.group(1))
+        if first != expected or last < first or last > count:
+            raise ValueError("LAYOUT_ORDER:expected P%d of %d, got %s" % (expected, count, text[:24]))
+        out.extend((number, ppr, rpr) for number in range(first, last + 1))
+        expected = last + 1
+    if expected != count + 1:
+        raise ValueError("LAYOUT_INCOMPLETE:missing P%d-P%d" % (expected, count))
+    return out
+
+def layout_body(xml, units, styles, profile, lists, width):
+    body, breaks = [], 0
+    for number, ppr, rpr in parse_layout(xml, len(units), styles):
+        if number is None:
+            # An empty line of the template's layout; a few, never pages of them.
+            breaks += 1
+            if breaks <= len(units) + 20:
+                body.append('<w:p><w:r><w:br w:type="page"/></w:r></w:p>' if rpr == "PAGE" else "<w:p>%s</w:p>" % ("<w:pPr>%s</w:pPr>" % "".join(ppr.get(key, "") for key in LAYOUT_PPR) if ppr else ""))
+            continue
+        block = units[number - 1][0]
+        kind = block.get("type")
+        if kind in ("table", "toc", "page_break"):
+            body.append(docx_block(block, None, profile, lists, width))
+            continue
+        runs = "".join(rpr.get(key, "") for key in LAYOUT_RPR)
+        runs = "<w:rPr>%s</w:rPr>" % runs if runs else ""
+        head = "".join(ppr.get(key, "") for key in LAYOUT_PPR[:4])
+        if kind == "list":
+            # The points stay a Word list with the document's own numbers; the indents are the list's.
+            lists.append(("number" if block.get("ordered") and block.get("subStyle") == "number" else bool(block.get("ordered")),
+                          block.get("start") if isinstance(block.get("start"), int) and block.get("start") >= 1 else 1))
+            levels = block.get("levels") if isinstance(block.get("levels"), list) else []
+            for index, item in enumerate(block.get("items") or []):
+                level = levels[index] if index < len(levels) and levels[index] in (0, 1, 2) else 0
+                body.append(docx_paragraph(item, None, '%s<w:numPr><w:ilvl w:val="%d"/><w:numId w:val="%d"/></w:numPr>%s%s' % (
+                    head, level, LEX_NUM_OFFSET + len(lists), ppr.get("spacing", ""), ppr.get("jc", "")), runs))
+            continue
+        align = ppr.get("jc", "")
+        # A justified line that ends with a manual break is stretched across the page.
+        if has_line_break(block.get("content")) and (ppr.get("align") or styles.align(ppr.get("style"))) == "both":
+            align = '<w:jc w:val="left"/>'
+        # The document names its own numbers; a style that numbers by itself would double them.
+        off = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>' if styles.numbered(ppr.get("style")) else ""
+        if kind == "signature" and DOCX_SIGNATURE_USED[0] is not None:
+            picture = docx_signature_picture()
+            if picture:
+                DOCX_SIGNATURE_USED[0] = True
+                body.append(picture)
+        body.append(docx_paragraph(block.get("content"), None, head + off + ppr.get("spacing", "") + ppr.get("ind", "") + align, runs))
+    return body
+
+# Lex's lists in a file that keeps the template's numbering: their own ids, above the template's.
+LEX_NUM_OFFSET = 9000
+
+def merged_numbering(own, lists, profile):
+    lex = docx_numbering(lists, profile)
+    if not lists:
+        return own or lex
+    lex = re.sub(r'(w:abstractNumId(?: w:val)?=")(\d+)"', lambda m: '%s%d"' % (m.group(1), LEX_NUM_OFFSET + int(m.group(2))), lex)
+    lex = re.sub(r'(<w:num w:numId=")(\d+)"', lambda m: '%s%d"' % (m.group(1), LEX_NUM_OFFSET + int(m.group(2))), lex)
+    if not own:
+        return lex
+    abstracts = "".join(re.findall(r"<w:abstractNum .*?</w:abstractNum>", lex, re.S))
+    nums = "".join(re.findall(r"<w:num .*?</w:num>", lex, re.S))
+    if re.search(r"<w:numbering[^>]*/>\s*$", own):
+        return lex
+    # Schema order: the abstract lists, the lists, then w:numIdMacAtCleanup.
+    first = re.search(r"<w:num[\s>]|<w:numIdMacAtCleanup|</w:numbering>", own).start()
+    own = own[:first] + abstracts + own[first:]
+    last = re.search(r"<w:numIdMacAtCleanup|</w:numbering>", own).start()
+    return own[:last] + nums + own[last:]
+
+def letterhead_skip(ast, letterhead):
+    """Blocks the template's own place, date and addressee replace (a block with a privacy symbol
+    stays: the file must keep every symbol of the document)."""
+    skip = set()
+    if not (letterhead and letterhead.get("body")):
+        return skip
+    layout = block_layout(ast)
+    fields = set(letterhead.get("fields") or [])
+    for index, block in enumerate(ast.get("blocks") or []):
+        where = layout.get(index)
+        text = safe_inline_text(block.get("content"))
+        if not text or ALIAS_RE.search(text) or "[LMPII:" in text:
+            continue
+        if (where in ("half", "addressee") and "adresat" in fields) or (where in ("right", "place_date") and ("data" in fields or "miejscowosc" in fields)):
+            skip.add(index)
+    return skip
+
 def render_docx(ast, letterhead=None, sender_extra=None):
     global DOCX_FOOTNOTES, DOCX_TOC, DOCX_COMMENTS
     DOCX_FOOTNOTES = []
@@ -1158,18 +1458,11 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
     if ast.get("title"):
         body.append(docx_paragraph(ast.get("title"), "Title"))
     layout = block_layout(ast)
-    skip = set()
+    skip = letterhead_skip(ast, letterhead)
+    styles = letterhead.get("styles") if letterhead else None
+    if styles:
+        body = []
     if letterhead and letterhead.get("body"):
-        # The template's own place, date and addressee replace the document's (a block with a
-        # privacy symbol stays: the file must keep every symbol of the document).
-        fields = set(letterhead.get("fields") or [])
-        for index, block in enumerate(ast.get("blocks") or []):
-            where = layout.get(index)
-            text = safe_inline_text(block.get("content"))
-            if not text or ALIAS_RE.search(text) or "[LMPII:" in text:
-                continue
-            if (where in ("half", "addressee") and "adresat" in fields) or (where in ("right", "place_date") and ("data" in fields or "miejscowosc" in fields)):
-                skip.add(index)
         body.extend(letterhead["before"])
     lists = []
     # Tables and the addressee's half of the page by this document's text width (the office
@@ -1180,7 +1473,10 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
     else:
         _t, margin_right, _b, margin_left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))
         text_width = 11906 - margin_left - margin_right
-    body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
+    if styles:
+        body.extend(layout_body(letterhead["layout"], layout_units(ast, skip), styles, ast.get("styleProfile"), lists, text_width))
+    else:
+        body.extend(docx_block(block, layout.get(index), ast.get("styleProfile"), lists, text_width) for index, block in enumerate(ast.get("blocks") or []) if index not in skip)
     if letterhead and letterhead.get("body"):
         body.extend(letterhead["after"])
     top, right, bottom, left = PAGE_MARGINS.get(ast.get("styleProfile"), (1417, 1417, 1417, 1417))
@@ -1265,16 +1561,27 @@ def render_docx_parts(ast, letterhead=None, sender_extra=None):
         extra_parts.append(("word/comments.xml", docx_comments_xml(list(DOCX_COMMENTS))))
         content_types = content_types.replace("</Types>", '<Override PartName="/word/comments.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.comments+xml"/></Types>', 1)
         doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/></Relationships>', 1)
+    lex_styles = FOOTNOTE_STYLES + TOC_STYLES + COMMENT_STYLES
+    if styles:
+        styles_part = styles.styles_xml.replace("</w:styles>", styles.missing(lex_styles) + "</w:styles>")
+        numbering_part = merged_numbering(styles.numbering_xml, lists, ast.get("styleProfile"))
+        if styles.theme is not None:
+            extra_parts.append(("word/theme/theme1.xml", styles.theme))
+            content_types = content_types.replace("</Types>", '<Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/></Types>', 1)
+            doc_rels = doc_rels.replace("</Relationships>", '<Relationship Id="rIdTheme" Type="%stheme" Target="theme/theme1.xml"/></Relationships>' % REL_TYPE_BASE, 1)
+    else:
+        styles_part = docx_styles_for(ast.get("styleProfile")).replace("</w:styles>", lex_styles + "</w:styles>", 1)
+        numbering_part = docx_numbering(lists, ast.get("styleProfile"))
     entries = [
         ("[Content_Types].xml", content_types),
         ("_rels/.rels", DOCX_ROOT_RELS),
         ("docProps/core.xml", DOCX_CORE),
         ("docProps/app.xml", DOCX_APP),
         ("word/document.xml", document),
-        ("word/styles.xml", docx_styles_for(ast.get("styleProfile")).replace("</w:styles>", FOOTNOTE_STYLES + TOC_STYLES + COMMENT_STYLES + "</w:styles>", 1)),
+        ("word/styles.xml", styles_part),
         ("word/settings.xml", settings),
         ("word/fontTable.xml", DOCX_FONT),
-        ("word/numbering.xml", docx_numbering(lists, ast.get("styleProfile"))),
+        ("word/numbering.xml", numbering_part),
         *([("word/footer1.xml", DOCX_FOOTER)] if own_footer else []),
         ("word/_rels/document.xml.rels", doc_rels),
         *extra_parts,
@@ -1800,7 +2107,20 @@ def main():
                 except (ValueError, ET.ParseError) as exc:
                     template_report = {"applied": False, "reason": str(exc) or exc.__class__.__name__}
         if fmt == "docx":
-            package = render_docx(ast, letterhead, extra)
+            package = None
+            if letterhead and request.get("layoutXml"):
+                # The model's layout; one that does not hold is named and the application's is used.
+                try:
+                    styles = TemplateStyles(read_template_entries(base64.b64decode(template)))
+                    framed = template_letterhead(base64.b64decode(template), ast, today, extra, styles)
+                    framed.update(styles=styles, layout=request["layoutXml"])
+                    package = render_docx(ast, framed, extra)
+                    validate_docx(package)
+                    template_report["layout"] = "model"
+                except (ValueError, ET.ParseError) as exc:
+                    package = None
+                    template_report["layoutError"] = (str(exc) or exc.__class__.__name__)[:160]
+            package = package or render_docx(ast, letterhead, extra)
             _, _, text = validate_docx(package)
         elif fmt == "odt":
             package = render_odt(ast)
@@ -1810,6 +2130,10 @@ def main():
         response = {"packageBase64": base64.b64encode(package).decode("ascii"), "text": text, "bytes": len(package)}
         if template_report is not None:
             response["template"] = template_report
+    elif operation == "layout-outline":
+        data = base64.b64decode(request.get("templateBase64", ""), validate=True)
+        extra = {"sender": request.get("sender") or {}, "caseSignature": request.get("caseSignature") or ""}
+        response = layout_outline(request.get("ast"), read_template_entries(data), template_letterhead(data, request.get("ast"), None, extra))
     elif operation == "deanonymize":
         fmt = request.get("format")
         package = base64.b64decode(request.get("packageBase64", ""), validate=True)

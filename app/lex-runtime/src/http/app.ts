@@ -9101,6 +9101,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           if (template.manifest.mediaType === DOCX_MEDIA_TYPE) letterheadTemplate = template.data;
           else template.data.fill(0);
         }
+        // Settings: the account's model lays the file out in the template's styles; a local model never does.
+        const composeLayout =
+          letterheadTemplate && letterSender.docxComposer === "model" && !sessionRequest.model.startsWith("local/")
+            ? options.sessionExecutor?.docxLayoutComposer?.(sessionRequest.provider, sessionRequest.model)
+            : undefined;
         // The letterhead's sender (Settings) and the case's signature (its card): always in the file
         // (user, 2026-11-20), added at rendering, never sent to a model.
         const letterLogo = readLetterLogo(context.user.userId);
@@ -9161,6 +9166,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               keyVersion: caseView.keyVersion,
               validationContext: stored.validationContext,
               ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
               ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
             })
@@ -9498,6 +9504,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                         generated
                           .validationContext,
                       ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
                       ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                     })
@@ -9559,6 +9566,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
                       generated
                         .validationContext,
                     ...(letterheadTemplate ? { template: letterheadTemplate } : {}),
+                      ...(composeLayout ? { composeLayout } : {}),
               letterhead,
                     ...(typeof req.body?.filename === "string" ? { filename: withFileExtension(req.body.filename, format) } : {})
                   })

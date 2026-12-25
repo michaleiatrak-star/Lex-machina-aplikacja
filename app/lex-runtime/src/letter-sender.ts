@@ -14,6 +14,8 @@ export type LetterSender = {
   // A firm template (Wzory i wiedza) used as the letterhead when a letter has no template chosen:
   // its header and footer frame the letter.
   templateId: string;
+  // Who lays out a letter's Word file in that template: the application (no tokens) or the account's model.
+  docxComposer: "app" | "model";
   // Whether a logo is kept (its bytes are read with readLetterLogo).
   logo: boolean;
   // Whether a graphic signature or stamp is kept (readLetterSignature): it goes above the
@@ -22,7 +24,7 @@ export type LetterSender = {
   signature: boolean;
 };
 
-const EMPTY: LetterSender = { name: "", address: "", contact: "", templateId: "", logo: false, signature: false };
+const EMPTY: LetterSender = { name: "", address: "", contact: "", templateId: "", docxComposer: "app", logo: false, signature: false };
 const images = (userId: string, root: string) => ({ logo: Boolean(logoFile(userId, root)), signature: Boolean(logoFile(userId, root, "signature")) });
 
 function rootDir(): string {
@@ -67,7 +69,7 @@ export function saveLetterSender(userId: string, input: unknown, root: string = 
 function fields(raw: Record<string, unknown> | Partial<LetterSender>): Omit<LetterSender, "logo" | "signature"> {
   const record = raw as Record<string, unknown>;
   const templateId = typeof record.templateId === "string" && /^template_[a-f0-9]{32}$/u.test(record.templateId) ? record.templateId : "";
-  return { name: clean(record.name, 160, 1), address: clean(record.address, 300, 3), contact: clean(record.contact, 200, 2), templateId };
+  return { name: clean(record.name, 160, 1), address: clean(record.address, 300, 3), contact: clean(record.contact, 200, 2), templateId, docxComposer: record.docxComposer === "model" ? "model" : "app" };
 }
 
 const LOGO_TYPES = { png: Buffer.from([0x89, 0x50, 0x4e, 0x47]), jpeg: Buffer.from([0xff, 0xd8, 0xff]) } as const;

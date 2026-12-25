@@ -85,6 +85,7 @@ import {
   withoutCorrectionPreface,
   type ExecutionEvent
 } from "./execution-engine.js";
+import { modelDocxLayout, type DocxLayoutComposer } from "./docx-template-layout.js";
 import { ProviderGateway, modelCallsDisabled } from "./providers/gateway.js";
 import type { ExecutionStepReporter } from "./execution-steps.js";
 import type {
@@ -1902,6 +1903,8 @@ export interface SessionExecutor {
    * otherwise the learned classifier's where it corrects the patterns (routing-learned.ts); null keeps them.
    */
   modelRouteFor?(message: string, attachments: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; sourceScope?: string; fileName?: string }>): Promise<MaterialsRoute | null>;
+  /** Lays a Word file out in the firm's template with the account's model (docx-template-layout.ts). */
+  docxLayoutComposer?(provider: ProviderId, model: string): DocxLayoutComposer;
   pleadingRedactionFor?(message: string, attachments?: ReadonlyArray<{ chunks: ReadonlyArray<{ text: string }>; images?: readonly unknown[]; sourceScope?: string }>): boolean;
 }
 
@@ -2191,6 +2194,10 @@ export class SafeSessionExecutor implements SessionExecutor {
    * pisma-procesowe-v3 KROK 0 Test A: the message delivers a finished pleading and asks for
    * its form (shorter, firmer, smoother), handled by MOD-REDAKCJA without W1–W3.
    */
+  docxLayoutComposer(provider: ProviderId, model: string): DocxLayoutComposer {
+    return modelDocxLayout(this.providers, { provider, model });
+  }
+
   pleadingRedactionFor(
     message: string,
     // Files delivered with the message: an attached pleading ("popraw ten pozew" + file)

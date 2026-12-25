@@ -3920,16 +3920,6 @@ export function claudeInput(prompt: string, images: LlmImage[] = []): { stdin: s
   };
 }
 
-/**
- * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
- * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
- * block is read only whole, so a system prompt longer by one report was written anew each time (live pleading
- * 2026-12-22: 440 thousand tokens written in two steps, none of the matter's read). One mark ends the earlier
- * turns (the client sets three of the four the API allows): the next step reads up to it and writes only the new
- * turns. After the mark: the case memory (it changes with every turn) and the findings, by reference when an
- * earlier answer holds them word for word. The turn's instructions open with what a matter repeats (the domains'
- * skills, the map of resources): that part goes before the earlier turns, or every step would write it anew.
- */
 let claudeCacheMarksUnsupported = false;
 const TURN_PART = /\n\n# (?:GATE I|LOCAL DOCUMENT CONTEXT POLICY)/u;
 const HISTORY_OPEN = "\n\n[WCZEŚNIEJSZA CZĘŚĆ TEJ ROZMOWY]\n";
@@ -3951,6 +3941,16 @@ export function reportLinesMissing(report: string, answerLines: ReadonlySet<stri
   const missing = lines.filter((line) => !answerLines.has(comparable(line)));
   return lines.length > 0 && missing.length <= lines.length * 0.2 ? missing : null;
 }
+/**
+ * The stable part of a turn for the Claude CLI: what grows from step to step (the thread's earlier turns, the
+ * closed checkpoints' findings) goes as separate blocks of the message, not in the system prompt. A cached
+ * block is read only whole, so a system prompt longer by one report was written anew each time (live pleading
+ * 2026-12-22: 440 thousand tokens written in two steps, none of the matter's read). One mark ends the earlier
+ * turns (the client sets three of the four the API allows): the next step reads up to it and writes only the new
+ * turns. After the mark: the case memory (it changes with every turn) and the findings, by reference when an
+ * earlier answer holds them word for word. The turn's instructions open with what a matter repeats (the domains'
+ * skills, the map of resources): that part goes before the earlier turns, or every step would write it anew.
+ */
 export function claudeCachedInput(
   prompt: string,
   images: LlmImage[] = [],
@@ -3980,10 +3980,12 @@ export function claudeCachedInput(
   type Block = { type: "text"; text: string; cache_control?: { type: "ephemeral"; ttl: "1h" } };
   const block = (text: string): Block => ({ type: "text", text });
   const growing = (turns.length ? turns : reports).map(block);
-  // The files first: they stay when the stage changes.
-  const caseParts = (partsAt > 0 ? stable.slice(partsAt, tailAt).trim().split(CASE_PARTS) : [])
-    .sort((a, b) => Number(a.startsWith("[LEX_STAGE")) - Number(b.startsWith("[LEX_STAGE")))
-    .map(block);
+  const parts = partsAt > 0 ? stable.slice(partsAt, tailAt).trim().split(CASE_PARTS) : [];
+  const caseParts = parts.filter((part) => !part.startsWith("[LEX_STAGE")).map(block);
+  // The stage's modules after the earlier turns: before them, each change of stage wrote the whole
+  // conversation anew (stand-in run 2026-12-25: 400 thousand characters for 41 thousand of modules).
+  const stageParts = parts.filter((part) => part.startsWith("[LEX_STAGE")).map(block);
+  if (!growing.length) caseParts.push(...stageParts.splice(0));
   const marked = growing.at(-1) ?? caseParts.at(-1);
   if (marked) marked.cache_control = { type: "ephemeral", ttl: "1h" };
   const after = turns.length ? [[...memory, ...(history ? [HISTORY_CLOSE.trim()] : []), ...reports].join("\n\n")].filter(Boolean).map(block) : [];
@@ -3996,7 +3998,7 @@ export function claudeCachedInput(
   const own = images.length ? (JSON.parse(claudeInput(rest, images).stdin) as { message: { content: unknown[] } }).message.content : [block(rest)];
   return {
     system: stable.slice(0, cut).trimEnd(),
-    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...(repeated ? [block(repeated)] : []), ...growing, ...after, ...own] } })}\n`,
+    stdin: `${JSON.stringify({ type: "user", message: { role: "user", content: [...caseParts, ...(repeated ? [block(repeated)] : []), ...growing, ...stageParts, ...after, ...own] } })}\n`,
     args: ["--input-format", "stream-json"]
   };
 }

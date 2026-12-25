@@ -4163,5 +4163,11 @@
   "Trwa łączenie konta…": "Connecting the account…",
   "Wybierz innego dostawcę": "Choose another provider",
   "Klucz API lub model lokalny": "API key or local model",
-  "Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.": "No ready AI assistant is connected. Connect an account or configure another model to receive responses."
+  "Nie połączono gotowego asystenta AI. Połącz konto lub skonfiguruj inny model, aby otrzymywać odpowiedzi.": "No ready AI assistant is connected. Connect an account or configure another model to receive responses.",
+  "Kto składa plik Word według wzoru": "Who lays out the Word file by the template",
+  "Aplikacja (bez zużycia tokenów)": "The application (uses no tokens)",
+  "Model z konta (styl wzoru, zużywa tokeny)": "The account's model (the template's styles, uses tokens)",
+  "Aplikacja bierze ze wzoru nagłówek, stopkę i marginesy. Model układa też treść w stylach wzoru: nagłówki, wcięcia, czcionki. Nie widzi treści pisma; tekst i dane wstawia aplikacja. Działa przy wzorze DOCX i modelu z konta; model lokalny zawsze używa układu aplikacji.": "The application takes the header, footer and margins from the template. The model also lays out the text in the template's styles: headings, indents, fonts. It does not see the letter's text; the application puts in the text and the data. It works with a DOCX template and an account model; a local model always uses the application's layout.",
+  " Treść ułożył model w stylach wzoru.": " The model laid out the text in the template's styles.",
+  " Układu od modelu nie udało się użyć, treść ułożyła aplikacja.": " The model's layout could not be used; the application laid out the text."
 }

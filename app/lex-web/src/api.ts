@@ -459,7 +459,7 @@ export type GeneratedDocumentResponse = {
   warnings?: string[];
   // The firm's DOCX template (letterhead) put around the generated body, or why not.
   letterhead?:
-    | { applied: true; headers: number; footers: number; images: number }
+    | { applied: true; headers: number; footers: number; images: number; layout?: "model"; layoutError?: string }
     | { applied: false; reason: string };
   downloadTicket?: {
     ticketId: string;
@@ -4536,7 +4536,7 @@ export async function importCaseLawPackage(file: File): Promise<CaseLawImportRes
 }
 
 // Papier firmowy: the sender of the user's letters (Settings), put into each letter's file.
-export type LetterSender = { name: string; address: string; contact: string; templateId: string; logo: boolean; signature?: boolean };
+export type LetterSender = { name: string; address: string; contact: string; templateId: string; docxComposer?: "app" | "model"; logo: boolean; signature?: boolean };
 
 export function getLetterSender(): Promise<LetterSender> {
   return json("/api/letter-sender");

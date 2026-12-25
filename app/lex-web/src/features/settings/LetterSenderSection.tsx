@@ -11,7 +11,7 @@ import { InfoTip } from "../../ui/feedback/InfoTip";
  * the template's {{nadawca}} and {{adres nadawcy}} when it has one. Kept on this computer.
  */
 export function LetterSenderSection() {
-  const [sender, setSender] = useState<LetterSender>({ name: "", address: "", contact: "", templateId: "", logo: false });
+  const [sender, setSender] = useState<LetterSender>({ name: "", address: "", contact: "", templateId: "", docxComposer: "app", logo: false });
   const [templates, setTemplates] = useState<SharedTemplateManifest[]>([]);
   const [saved, setSaved] = useState<LetterSender | null>(null);
   const [message, setMessage] = useState("");
@@ -57,7 +57,7 @@ export function LetterSenderSection() {
     }
   }
 
-  const changed = !saved || saved.name !== sender.name || saved.address !== sender.address || saved.contact !== sender.contact || saved.templateId !== sender.templateId;
+  const changed = !saved || saved.name !== sender.name || saved.address !== sender.address || saved.contact !== sender.contact || saved.templateId !== sender.templateId || (saved.docxComposer ?? "app") !== (sender.docxComposer ?? "app");
 
   async function save(): Promise<void> {
     setError("");
@@ -158,6 +158,18 @@ export function LetterSenderSection() {
            onValueChange={(value) => setSender({ ...sender, templateId: value })}
         />
         <small className="field-help">{t("Wybrany plik daje nagłówek i stopkę pisma, gdy przy piśmie nie wybrano innego wzoru. Numer strony jest dodawany, jeśli stopka go nie ma.")}</small>
+      </div>
+      <div className="letter-sender-composer">
+        <ChoiceSelect
+          label={t("Kto składa plik Word według wzoru")}
+          value={sender.docxComposer ?? "app"}
+          options={[
+            { value: "app", label: t("Aplikacja (bez zużycia tokenów)") },
+            { value: "model", label: t("Model z konta (styl wzoru, zużywa tokeny)") }
+          ]}
+          onValueChange={(value) => setSender({ ...sender, docxComposer: value === "model" ? "model" : "app" })}
+        />
+        <small className="field-help">{t("Aplikacja bierze ze wzoru nagłówek, stopkę i marginesy. Model układa też treść w stylach wzoru: nagłówki, wcięcia, czcionki. Nie widzi treści pisma; tekst i dane wstawia aplikacja. Działa przy wzorze DOCX i modelu z konta; model lokalny zawsze używa układu aplikacji.")}</small>
       </div>
       </div>
       </div>

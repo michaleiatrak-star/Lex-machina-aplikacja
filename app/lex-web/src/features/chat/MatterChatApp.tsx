@@ -1513,7 +1513,12 @@ export function documentWarningsText(warnings: string[] | undefined): string {
 export function letterheadText(letterhead: GeneratedDocumentResponse["letterhead"]): string {
   if (!letterhead) return "";
   return letterhead.applied
-    ? t(" Pismo wstawione do wzoru kancelarii (nagłówek: {headers}, stopka: {footers}, grafiki: {images}; marginesy ze wzoru).", { headers: letterhead.headers, footers: letterhead.footers, images: letterhead.images })
+    ? t(" Pismo wstawione do wzoru kancelarii (nagłówek: {headers}, stopka: {footers}, grafiki: {images}; marginesy ze wzoru).", { headers: letterhead.headers, footers: letterhead.footers, images: letterhead.images }) +
+        (letterhead.layout === "model"
+          ? t(" Treść ułożył model w stylach wzoru.")
+          : letterhead.layoutError
+            ? t(" Układu od modelu nie udało się użyć, treść ułożyła aplikacja.")
+            : "")
     : t(" Wzoru kancelarii nie wstawiono do pliku ({reason}); plik ma układ Lex.", { reason: letterhead.reason });
 }
 
