@@ -1,3 +1,5 @@
+import { statedAmounts } from "./amount-references.js";
+import { MonitorPolski, interestKind, monitorEli } from "./monitor-polski.js";
 import { annotateCassation } from "./case-law-cassation.js";
 import { semanticIds } from "./case-law-semantic.js";
 import { CURRENCY_TOOL_DESCRIPTION, CURRENCY_TOOL_NAME, currencyDetail, gradeChange, overallCurrency, wordDiff, type CurrencyItem } from "./case-law-currency.js";
@@ -267,7 +269,7 @@ const TOOL_SCHEMA: NormalizedToolSchema = {
         act: {
           type: "string",
           description:
-            "Legal act identity or alias, e.g. KC, KPC, KPK, KK, KW, a Dz.U. reference (Dz.U. 2025 poz. 734), an ELI (DU/2025/734) or the full act title (also of an act outside the DR act maps)."
+            "Legal act identity or alias, e.g. KC, KPC, KPK, KK, KW, a Dz.U. reference (Dz.U. 2025 poz. 734), an ELI (DU/2025/734), an item of Monitor Polski (M.P. 2025 poz. 602) or the full act title (also of an act outside the DR act maps). Rates of statutory interest: kind=journal, act = \"odsetki ustawowe za opóźnienie w transakcjach handlowych\", \"odsetki ustawowe za opóźnienie\" or \"odsetki ustawowe\", asOf = the first day of interest; one call returns every announced rate since that day."
         },
         asOf: {
           type: "string",
@@ -1844,6 +1846,48 @@ export class LegalVerificationToolRuntime {
     }
   }
 
+  /** An item of Monitor Polski, or the announced rates of statutory interest from the day asOf; null for another act. */
+  private async verifyMonitor(call: NormalizedToolCall, act: string, asOf?: string): Promise<string | null> {
+    const claim = typeof call.input.claim === "string" ? call.input.claim : "";
+    const eli = monitorEli(act) ?? (act ? null : monitorEli(claim));
+    const rates = eli ? null : interestKind(act);
+    if (!eli && !rates) return null;
+    const audit = (decision: "ALLOW" | "DENY", reason: string) =>
+      this.resolverAudit.push({ sequence: this.resolverAudit.length + 1, tool: TOOL_NAME, capability: "network", decision, reason });
+    try {
+      const monitor = new MonitorPolski(this.eliFetch);
+      const { items, earlier } = eli ? { items: [await monitor.read(eli)], earlier: false } : await monitor.interest(rates!, asOf ?? todayWarsaw());
+      const fetchedAt = new Date().toISOString();
+      const entries = items.map((item) => {
+        const record: VerificationRecord = {
+          claim: item.reference, kind: "journal", status: "VERIFIED", sourceUrl: item.sourceUrl, sourceTier: "R1", fetchedAt,
+          toolCallId: call.id, verificationMethod: "web_fetch_pdf", sourceFormat: "PDF", evidence: item.text
+        };
+        this.ledger.add(record);
+        // A rate read here is a sourced figure wherever the answer uses it.
+        for (const amount of statedAmounts(item.text)) if (amount.key.endsWith("P")) this.ledger.addFactAmount(amount.key);
+        return { claim: item.reference, title: item.title, evidence: item.text, marker: verificationMarker(record) };
+      });
+      audit(entries.length ? "ALLOW" : "DENY", `MONITOR_POLSKI:${eli ?? rates}`);
+      return JSON.stringify({
+        status: entries.length ? "VERIFIED" : "NOT_FOUND",
+        entries,
+        ...(earlier ? { incomplete: "Not every announcement since that day is here: say which period has no confirmed rate." } : {}),
+        instruction:
+          "Each evidence is the announcement's own text: take the rate and its period only from it, and copy its marker onto the line that cites this M.P. item." +
+          (rates ? " The announcements run from the one in force on asOf to the newest; a rate applies until the next one changes it." : "")
+      });
+    } catch (error) {
+      const missing = error instanceof Error && error.message === "ELI_HTTP_404";
+      audit("DENY", missing ? "MONITOR_POLSKI_NOT_FOUND" : "ELI_UNAVAILABLE:MONITOR_POLSKI");
+      return JSON.stringify({
+        status: "DENIED",
+        error: missing ? "MONITOR_POLSKI_ITEM_NOT_FOUND" : "ELI_UNAVAILABLE",
+        instruction: "Give no figure of this announcement from memory; if the reference must be mentioned, put ⚠️ [NIEWERYFIKOWANE] next to it."
+      });
+    }
+  }
+
   private async describeUnregisteredAct(
     act: string,
     claim: string
@@ -2616,6 +2660,12 @@ export class LegalVerificationToolRuntime {
       const eu = euAct(actInput || (typeof call.input.claim === "string" ? call.input.claim : ""));
       if (eu && typeof call.input.claim === "string" && !asOf) {
         results.push({ tool_use_id: call.id, content: await this.verifyEu(call.id, call.input.claim, eu) });
+        continue;
+      }
+
+      const monitor = await this.verifyMonitor(call, actInput, asOf);
+      if (monitor) {
+        results.push({ tool_use_id: call.id, content: monitor });
         continue;
       }
 

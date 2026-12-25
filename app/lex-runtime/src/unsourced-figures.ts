@@ -232,10 +232,19 @@ function withFields(passage: string, figures: readonly string[]): string {
   return letter;
 }
 
-/** Exchange rates of the text a source or the case gives, as amount keys. */
+/** Exchange rates of the text a source or the case gives, and the sums their line counts from euro by them, as amount keys. */
 export function sourcedRates(text: string, given: readonly string[]): string[] {
   const read = new Set(given.flatMap((item) => [...item.matchAll(/(?<![\d,.])\d{1,2}[.,]\d{4}(?![\d]|[.,]\d)/gu)].map((match) => String(valueOf(match[0])))));
-  return [...new Set([...text.matchAll(RATE)].map((match) => match[0]).filter((rate) => read.has(String(valueOf(rate)))).map((rate) => `${rate}Z`))];
+  const keys = new Set<string>();
+  for (const line of text.split("\n")) {
+    const rates = [...line.matchAll(RATE)].map((match) => match[0]).filter((rate) => read.has(String(valueOf(rate))));
+    const euros = [...line.matchAll(new RegExp(`(?<![\\d,.])(${NUMBER})\\s*(?:euro|EUR|€)(?![\\p{L}])`, "giu"))].map((match) => valueOf(match[1]!));
+    for (const rate of rates) {
+      keys.add(`${rate}Z`);
+      for (const euro of euros) keys.add(keyOfCents(cents(euro * valueOf(rate))));
+    }
+  }
+  return [...keys];
 }
 
 const WARNING = "w piśmie wstawiono pola zamiast liczb bez źródła";

@@ -1056,6 +1056,20 @@ class LexMcpClient {
       );
   }
 
+  private readonly schemas = new WeakMap<Client, Promise<Map<string, unknown>>>();
+
+  private async schemaOf(client: Client, name: string): Promise<unknown> {
+    let listed = this.schemas.get(client);
+    if (!listed) {
+      listed = client.listTools().then(
+        ({ tools }) => new Map<string, unknown>(tools.map((tool) => [tool.name, tool.inputSchema])),
+        () => new Map<string, unknown>()
+      );
+      this.schemas.set(client, listed);
+    }
+    return (await listed).get(name);
+  }
+
   async call(
     name: string,
     args:
@@ -1071,13 +1085,14 @@ class LexMcpClient {
       throw error;
     }
     try {
+      const schema = await this.schemaOf(client, name);
       const result =
         await client.callTool(
           {
             name,
             arguments:
               guardOutboundPayload(
-                args
+                withRequiredArgumentName(args, schema)
               )
           },
           undefined,
@@ -1253,6 +1268,21 @@ const pageMemory = (() => {
 
 export function clearPageMemoryForTest(): void {
   pageMemory.clear();
+}
+
+/**
+ * The only required argument the call lacks, given under one name the tool does not know (`krs` for
+ * `numerKrs`): it is passed on under the tool's name, instead of a refusal and a second model turn.
+ * Nothing is guessed when more than one argument is missing or unknown, or the value has another type.
+ */
+export function withRequiredArgumentName(args: Record<string, unknown>, schema: unknown): Record<string, unknown> {
+  const { properties, required } = (schema ?? {}) as { properties?: Record<string, { type?: unknown }>; required?: string[] };
+  if (!properties || !Array.isArray(required)) return args;
+  const missing = required.filter((name) => args[name] === undefined);
+  const unknown = Object.keys(args).filter((name) => !Object.hasOwn(properties, name));
+  if (missing.length !== 1 || unknown.length !== 1) return args;
+  const { [unknown[0]!]: value, ...known } = args;
+  return typeof value === properties[missing[0]!]?.type ? { ...known, [missing[0]!]: value } : args;
 }
 
 export class LegalFederationToolRuntime {

@@ -6946,13 +6946,15 @@ export class SafeSessionExecutor implements SessionExecutor {
 
     // Figures of the letter no document, message, provision or tool of this turn carries: a field, also
     // in place of what was counted from them (unsourced-figures.ts). A contract's own terms stay.
+    const readNow = caseSourceTexts.filter((text) => !failedSourceResult(text));
+    // An exchange rate read in this turn is sourced in every answer, a contract's analysis included.
+    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
     if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
       const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
-      const read = caseSourceTexts.filter((text) => !failedSourceResult(text));
+      const read = readNow;
       const earlier = earlierSourcedLines(request.query);
       const storedDraft = protectedProcessContext?.draft;
       const userText = threadUserText(request.query);
-      for (const key of sourcedRates(modelOutput, [userText, earlier, ...read, ...readCaseTexts])) ledger.addFactAmount(key);
       const fielded = fieldUnsourcedFigures(modelOutput, {
         factKeys: ledger.factAmountKeys(),
         // A draft the user corrected by hand: its figures are the user's.
