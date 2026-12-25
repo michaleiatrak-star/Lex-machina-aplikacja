@@ -11,7 +11,8 @@ Status: moduł prawa polskiego klasy wzorcowej. Część metodyczna (sekcje 2–
 
 ## 1. Akty i źródła do weryfikacji
 - Prawo prasowe
-- ustawa o radiofonii i telewizji
+- ustawa o radiofonii i telewizji — t.j. Dz.U. 2022 poz. 1722 (zm. po t.j.: 2024/96, 2024/1222, 2026/1003, 2026/1296)
+- Europejski akt o wolności mediów — rozporządzenie (UE) 2024/1083, stosowane bezpośrednio od 8.08.2025, a część przepisów w innych datach, np. art. 4 ust. 1–2 od 8.02.2025, art. 20 od 8.05.2027 (art. 29); ochrona źródeł dziennikarskich: art. 4
 - KC/KPC
 - prawo autorskie
 
@@ -37,14 +38,16 @@ Nie cytuj literalnego brzmienia przepisu bez aktualnego sprawdzenia źródła. P
 | art. 33 ust. 3–4 | pisemna odmowa z przyczynami w **7 dni**; po poprawieniu wg wskazań nie można odmówić, a 21 dni liczy się od doręczenia odmowy |
 | art. 39 | powództwo o opublikowanie sprostowania; roszczenie **wygasa po roku** od opublikowania materiału |
 | art. 52 | sąd okręgowy wg siedziby redakcji, rozpoznanie w 30 dni; odpowiedź na pozew 7 dni; bez wyroku zaocznego; **apelacja 7 dni** od doręczenia wyroku z uzasadnieniem (doręczanego z urzędu) |
-| art. 14a | autoryzacja dosłownie cytowanej wypowiedzi: 6 godzin (dzienniki), 24 godziny (czasopisma); brak reakcji = autoryzacja bez zastrzeżeń |
+| art. 14a | autoryzacja dosłownie cytowanej wypowiedzi: 6 godzin (dzienniki), 24 godziny (czasopisma), chyba że strony umówią się inaczej; brak reakcji = autoryzacja bez zastrzeżeń |
 | art. 12 ust. 1, art. 14 ust. 6 | szczególna staranność i rzetelność; zgoda na publikację o prywatnej sferze życia, chyba że wiąże się bezpośrednio z działalnością publiczną |
 | art. 15 ust. 2, art. 16 | tajemnica dziennikarska i zwolnienie z niej (przestępstwo z art. 240 § 1 KK albo zgoda) |
-| art. 4 ust. 3–4 | odmowa informacji prasie: na żądanie redaktora naczelnego pisemnie w 3 dni; skarga do sądu administracyjnego w 30 dni |
+| art. 3a, 4 | informacja od organów publicznych — tryb UDIP (art. 3a); art. 4 dotyczy przedsiębiorców i podmiotów spoza sektora finansów publicznych niedziałających dla zysku — odmowa informacji prasie (ust. 3–4): na żądanie redaktora naczelnego pisemnie w 3 dni; skarga do sądu administracyjnego w 30 dni |
 | art. 38 | odpowiedzialność cywilna autora, redaktora i innych osób, które spowodowały publikację; nie wyłącza odpowiedzialności wydawcy; majątkowa solidarna |
 | art. 53 | właściwość sądów w sprawach karnych prasowych |
 
 Żądanie sprostowania i ochrona dóbr osobistych (KC) to odrębne roszczenia — terminy licz osobno.
+
+Pozew przeciw dziennikarzowi, redakcji lub wydawcy zmierzający do stłumienia debaty publicznej — ustawa anty-SLAPP (Dz.U. 2026 poz. 830, sprawy wszczęte od 8.07.2026): pozwany może żądać kaucji (art. 3), oddalenia powództwa jako oczywiście bezzasadnego (art. 7) i odrzucenia pozwu (art. 9–10); powodowi grozi grzywna (art. 13) i zwrot pełnych kosztów (art. 14). Szczegóły: DR-02 `mod-ustawa-anty-SLAPP-debata-publiczna.md`.
 
 ## 2. Zakres spraw
 - sprostowanie prasowe
