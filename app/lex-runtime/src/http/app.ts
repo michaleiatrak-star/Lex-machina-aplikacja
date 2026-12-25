@@ -2932,6 +2932,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           ? req.body.password
           : "";
 
+      const startedAt = performance.now();
       try {
         res.json(
           await options.authService
@@ -2958,6 +2959,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               "AUTH_LOGIN_FAILED"
           });
         }
+      } finally {
+        const ms = Math.round(performance.now() - startedAt);
+        if (ms >= 3_000) process.stderr.write(`AUTH_LOGIN_SLOW:${ms}ms\n`);
       }
     }
   );

@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { DiskWatch } from "./disk-answers.js";
 import { signatureKey } from "./signature-key.js";
 // Local database of court rulings and interpretations (user, 2026-11-13: "serwer bazy wyroków z
@@ -2027,6 +2028,8 @@ export function setSharedCaseLawDatabase(database: CaseLawDatabase | null): void
   }
 }
 
+/** How often work held by the office's task (user-work.ts) looks whether it may go on. */
+const TASK_WATCH_MS = 1_000;
 const splitting = new WeakSet<CaseLawDatabase>();
 
 /**
@@ -2038,6 +2041,7 @@ export function splitInBackground(database: CaseLawDatabase, sliceMs = 250, paus
   splitting.add(database);
   const step = () => {
     if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
+    if (userWork.paused()) return void setTimeout(step, TASK_WATCH_MS).unref?.();
     let more = false;
     let wait = pauseMs;
     try {
@@ -2075,6 +2079,7 @@ export function fillFacts(database: CaseLawDatabase, sliceMs = 250, pauseMs = 50
   filling.add(database);
   const step = () => {
     if (!caseLawDisk.answers) return void setTimeout(step, DISK_WATCH_MS).unref?.();
+    if (userWork.paused()) return void setTimeout(step, TASK_WATCH_MS).unref?.();
     let more = false;
     try {
       const started = Date.now();

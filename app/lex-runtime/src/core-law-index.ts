@@ -1,3 +1,4 @@
+import { userWork } from "./user-work.js";
 import { ActResolver, clausesOfAct, CollisionIndex, COLLISION_FILE_VERSION, structureOf, type CollisionClause, type CollisionFile } from "./collision-clauses.js";
 import { chosenRagDir } from "./rag-location.js";
 import { todayWarsaw } from "./warsaw-date.js";
@@ -1890,7 +1891,7 @@ export class CoreLawIndex {
     const run: Promise<void> = (this.refreshing && options.force
       ? // Błąd trwającego odświeżenia nie anuluje wymuszonego.
         this.refreshing.catch(() => undefined).then(() => this.refreshAll(options))
-      : this.refreshing ?? this.refreshAll(options)
+      : this.refreshing ?? (options.force ? this.refreshAll(options) : userWork.background(() => this.refreshAll(options)))
     ).finally(() => {
       if (this.refreshing === run) this.refreshing = null;
     });
@@ -2306,6 +2307,7 @@ export class CoreLawIndex {
       }
       this.saveState();
       await this.pause();
+      await userWork.idle();
     }
     this.state.blockedUntil = null;
     if (!options.only?.length) {

@@ -1,3 +1,4 @@
+import { userWork } from "../user-work.js";
 import type { MeaningUnit, NationalMeaning, VectorRow } from "./meaning.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -351,6 +352,8 @@ export class NationalLawStore {
       if (this.stopped) return;
       let wait = this.gapMs;
       try {
+        await userWork.idle();
+        if (this.stopped) return;
         await this.refreshCatalogue();
         const next = this.stopped ? null : this.nextDocument();
         const scan = this.stopped || next !== null ? null : this.nextScan();
@@ -367,7 +370,7 @@ export class NationalLawStore {
       this.timer = setTimeout(() => void step(), wait);
       this.timer.unref?.();
     };
-    void step();
+    void userWork.background(step);
   }
   stop(): void {
     this.stopped = true;

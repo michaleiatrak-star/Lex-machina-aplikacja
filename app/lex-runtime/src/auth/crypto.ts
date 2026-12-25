@@ -5,6 +5,7 @@ import {
   randomBytes
 } from "node:crypto";
 import * as nodeCrypto from "node:crypto";
+import { Worker } from "node:worker_threads";
 import type {
   AuthKdfPolicy,
   StoredLocalUser
@@ -116,6 +117,33 @@ export function validateDisplayName(
   return normalized;
 }
 
+class KdfThreadUnavailable extends Error {}
+
+const KDF_THREAD = `
+const { parentPort, workerData } = require("node:worker_threads");
+const key = require("node:crypto").argon2Sync("argon2id", workerData);
+parentPort.postMessage(key);
+workerData.message.fill(0);
+`;
+
+// The password on a thread of its own. The asynchronous argon2 waits for one of the four threads that also read
+// files and look up host names: four slow reads after the start (a sleeping disk, a network without an answer)
+// held the login until they ended, 8 s instead of 0.2 s in the measurement ("Weryfikuję…", user 2026-12-25).
+function argon2InOwnThread(parameters: Parameters<NativeArgon2>[1]): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    let worker: Worker;
+    try {
+      worker = new Worker(KDF_THREAD, { eval: true, workerData: parameters, execArgv: [] });
+    } catch {
+      reject(new KdfThreadUnavailable());
+      return;
+    }
+    worker.once("message", (key: Uint8Array) => resolve(Buffer.from(key)));
+    worker.once("error", () => reject(new KdfThreadUnavailable()));
+    worker.once("exit", () => reject(new KdfThreadUnavailable()));
+  });
+}
+
 export async function derivePasswordKey(
   password: string,
   salt: Buffer,
@@ -125,27 +153,24 @@ export async function derivePasswordKey(
     normalizePassword(password),
     "utf8"
   );
+  const parameters = {
+    message,
+    nonce: salt,
+    parallelism: policy.parallelism,
+    tagLength: policy.keyLength,
+    memory: policy.memoryKiB,
+    passes: policy.iterations
+  };
   try {
-    return await new Promise<Buffer>(
-      (resolve, reject) => {
-        nativeArgon2()(
-          "argon2id",
-          {
-            message,
-            nonce: salt,
-            parallelism:
-              policy.parallelism,
-            tagLength: policy.keyLength,
-            memory: policy.memoryKiB,
-            passes: policy.iterations
-          },
-          (error, derivedKey) => {
-            if (error) reject(error);
-            else resolve(derivedKey);
-          }
-        );
-      }
-    );
+    return await argon2InOwnThread(parameters);
+  } catch (error) {
+    if (!(error instanceof KdfThreadUnavailable)) throw error;
+    return await new Promise<Buffer>((resolve, reject) => {
+      nativeArgon2()("argon2id", parameters, (failure, derivedKey) => {
+        if (failure) reject(failure);
+        else resolve(derivedKey);
+      });
+    });
   } finally {
     message.fill(0);
   }

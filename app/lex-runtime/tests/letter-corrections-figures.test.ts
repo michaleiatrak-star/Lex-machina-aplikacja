@@ -81,3 +81,76 @@ describe("placeholders W3 resolves", () => {
     expect(missing(`${text}\n\n⚠️[art. 6 KC — WERYFIKACJA W3]`)).toContain("W3_ZASLEPKI_WERYFIKACJI");
   });
 });
+
+// The live pleading of 2026-12-25 lost its interest: the rates were read two steps earlier, the calculation stood in the report's table.
+describe("interest counted at a rate read from its act", () => {
+  const DOCS = "Faktura na 90 000,00 zł. Zapłacono 30 000,00 zł. Kara 2% od 80 000,00 zł za każdy dzień: 14 dni, 22 400,00 zł.";
+  const given = (readTexts: string[] = []): FigureSources => ({ factKeys: amountKeysIn(DOCS), factTexts: [DOCS], readTexts, provisionsRead: () => true });
+  const MARK = "✅ [VER: https://api.sejm.gov.pl/eli/acts/MP/2024/1106/text.pdf, 2026-12-25]";
+  const thread = `Napisz pozew\n\nAsystent: | 17.06–30.06.2025 | 15,75%, M.P. 2024 poz. 1106 ${MARK} | 543,70 zł |\n| 1.07–14.07.2025 | 15,25%, M.P. 2025 poz. 602 ${MARK} | 526,44 zł |\n\nUżytkownik: tak`;
+  const pleading = (first = "543,70") => `=== PISMO ===
+POZEW O ZAPŁATĘ
+
+Wnoszę o zapłatę odsetek od kwoty 90 000,00 zł za okres od 17 czerwca do 14 lipca 2025 r., to jest 1 070,14 zł.
+
+| Okres | Podstawa | Stopa | Odsetki |
+|---|---|---|---|
+| 17.06–30.06.2025 (14 dni) | 90 000,00 zł | 15,75% | ${first} zł |
+| 1.07–14.07.2025 | 90 000,00 zł | 15,25% | 526,44 zł |
+
+Pozwany policzył też dzień odbioru. Bez tego dnia kara wynosiłaby 20 800,00 zł.
+=== KONIEC PISMA ===`;
+
+  it("rows of the letter's table, their sum and the penalty less a day stay", () => {
+    expect(fieldUnsourcedFigures(pleading(), given([earlierSourcedLines(thread)])).figures).toEqual([]);
+  });
+  it("a refusal of the earlier step does not take away a rate its act carries", () => {
+    const refused = `${thread}\n\nAsystent: ⚠️ Kontrola aplikacji: w piśmie wstawiono pola zamiast liczb bez źródła (15,75%; 543,70; 15,25%).\n\nUżytkownik: tak`;
+    expect(fieldUnsourcedFigures(pleading(), given([earlierSourcedLines(refused)])).figures).toEqual([]);
+  });
+  it("a wrong result and a rate from memory are still fields", () => {
+    expect(fieldUnsourcedFigures(pleading("553,70"), given([earlierSourcedLines(thread)])).figures).toEqual(expect.arrayContaining(["553,70"]));
+    expect(fieldUnsourcedFigures(pleading(), given()).figures).toEqual(expect.arrayContaining(["15,75%", "543,70", "526,44", "1 070,14"]));
+    expect(earlierSourcedLines("x\n\nAsystent: stopa 15,75%, M.P. 2024 poz. 1106 ⚠️ [NIEWERYFIKOWANE]")).toBe("");
+  });
+  // Live case of 2026-12-25: the act stood only in the marker, so the value in dispute became an empty field.
+  it.each(["M.P. 2024 poz. 1106", "https://api.sejm.gov.pl/eli/acts/MP/2024/1106/text.pdf"])("the act named in the marker (%s) sources the rate, the interest and the value in dispute", (act) => {
+    const docs = "Cena 18 450,00 zł. Zapłacono 4 000,00 zł. Do zapłaty 14 450,00 zł.";
+    const thread = (mark: string) => `Napisz pozew\n\nAsystent: | 11.04–7.05.2025 | 18 450 zł | 15,75% ${mark} | 27 | 214,96 zł |\n\nUżytkownik: tak`;
+    const answer = (interest: string, sum: string, value: string) => `| Należność główna | 14 450,00 zł |
+| Odsetki od 4 000 zł za 11.04–7.05.2025 (27 dni × 15,75%) | ${interest} zł |
+| Suma | ${sum} zł |
+
+=== PISMO ===
+POZEW O ZAPŁATĘ
+
+Wartość przedmiotu sporu: ${value} zł
+
+Wnoszę o zapłatę 14 450,00 zł. Do tej kwoty dolicza się ${interest} zł odsetek od zapłaconych 4 000,00 zł za okres od 11 kwietnia do 7 maja 2025 r.
+=== KONIEC PISMA ===`;
+    const given = (mark: string): FigureSources => ({ factKeys: amountKeysIn(docs), factTexts: [docs], readTexts: [earlierSourcedLines(thread(mark))].filter(Boolean), provisionsRead: () => true });
+    const read = `✅ [VER: ${act}, 2026-12-25]`;
+    expect(fieldUnsourcedFigures(answer("46,60", "14 496,60", "14 497"), given(read)).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(answer("56,60", "14 506,60", "14 507"), given(read)).figures).toEqual(expect.arrayContaining(["56,60", "14 507"]));
+    expect(fieldUnsourcedFigures(answer("46,60", "14 496,60", "14 497"), given("⚠️ [NIEWERYFIKOWANE]")).figures).toEqual(expect.arrayContaining(["46,60"]));
+  });
+  it("a calculation in the report's table sources the figure a correction writes", () => {
+    const stored = "POZEW O ZAPŁATĘ\n\nOdsetki wynoszą [Kwota do ustalenia] zł.";
+    const answer = (value: string) => `| Odsetki | 90 000 × 15,75% × 14/365, M.P. 2024 poz. 1106 ${MARK} | ${value} zł |\n\n${correction("Odsetki wynoszą [Kwota do ustalenia] zł.", `Odsetki wynoszą ${value} zł.`)}`;
+    const read = ["stopa odsetek ustawowych za opóźnienie w transakcjach handlowych 15,75%"];
+    expect(fieldUnsourcedFigures(answer("543,70"), given(read), stored).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(answer("643,70"), given(read), stored).figures).toEqual(["643,70"]);
+  });
+  it("the value in dispute with interest on the part paid before the claim stays, a wrong one does not", () => {
+    const stored = "POZEW O ZAPŁATĘ\n\nWartość przedmiotu sporu: 60 000 zł\n\nWnoszę o zapłatę 60 000,00 zł.";
+    const answer = (total: string, value: string) => `| Odsetki | 90 000 × 15,75% × 14/365 | 543,70 zł |
+| Odsetki | 90 000 × 15,25% × 14/365 | 526,44 zł |
+| Odsetki od zapłaconych 30 000 zł | 181,23 + 175,48 | ${total} zł |
+
+${correction("Wartość przedmiotu sporu: 60 000 zł", `Wartość przedmiotu sporu: ${value} zł`)}${correction("Wnoszę o zapłatę 60 000,00 zł.", `Do kwoty 60 000,00 zł dolicza się ${total} zł odsetek od części zapłaconej.`)}`;
+    const read = ["stopa odsetek 15,75%", "stopa odsetek 15,25%"];
+    expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(read), stored).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(answer("456,71", "60 457"), given(read), stored).figures).toEqual(expect.arrayContaining(["456,71", "60 457"]));
+    expect(fieldUnsourcedFigures(answer("356,71", "60 357"), given(), stored).figures).toEqual(expect.arrayContaining(["356,71", "60 357"]));
+  });
+});

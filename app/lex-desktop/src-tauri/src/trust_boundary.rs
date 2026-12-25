@@ -196,6 +196,9 @@ impl RuntimeBridge {
             // the database in the background and the next launch waited for that "other copy"
             // (user 2026-12-05: one window open, "bazę buduje inna uruchomiona kopia (proces 13320)").
             .env("LEX_DESKTOP_PID", std::process::id().to_string())
+            // File reads and host names share this pool (4 by default): a few slow ones right after the
+            // start held every other request of the window (user 2026-12-25).
+            .env("UV_THREADPOOL_SIZE", "16")
             .env(
                 "LEX_DESKTOP_BOOTSTRAP_TOKEN",
                 &bootstrap_token,

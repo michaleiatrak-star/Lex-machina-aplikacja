@@ -321,6 +321,18 @@ export function interestKeysOnLine(lineText: string, facts: readonly string[]): 
   return [...out];
 }
 
+/**
+ * A quarter of a fee written on the same line, rounded up to a full złoty ("z opłatą 188 zł zamiast 750 zł"), when
+ * the rule of the quarter (art. 19 ust. 2 u.k.s.c.) and the full fee were both read: arithmetic on read provisions
+ * (small claim 2026-12-25: 188 zł marked as unread above its own calculation).
+ */
+export function quarterFeeKeysOnLine(lineText: string, evidence: readonly string[]): string[] {
+  if (!/(?<![\p{L}])opłat/iu.test(lineText) || !evidence.some((text) => /czwart[ąa]\s+część\s+opłaty/iu.test(text))) return [];
+  return statedAmounts(lineText)
+    .filter((amount) => amount.key.endsWith("Z") && evidence.some((text) => evidenceHasAmount(text, amount.key)))
+    .map((amount) => `${Math.ceil(Math.round(Number(amount.key.slice(0, -1).replace(",", ".")) * 25) / 100)}Z`);
+}
+
 /** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */
 export function factSumKeys(keys: Iterable<string>): string[] {
   const values = [...new Set([...keys].filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);

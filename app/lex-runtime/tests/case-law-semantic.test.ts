@@ -49,6 +49,28 @@ describe("search by meaning fused with search by words", () => {
     db.close();
   });
 
+  it("a walk over documents already indexed lets the runtime answer in between (login after the start, 2026-12-25)", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lex-semantic-"));
+    const index = new SemanticIndex(dir, fake);
+    const source = {
+      *passages() {
+        for (let item = 0; item < 500; item += 1) {
+          const until = performance.now() + 2;
+          while (performance.now() < until);
+          yield { id: `SN:${String(item).padStart(4, "0")}`, passage: "starosta" };
+        }
+      }
+    };
+    await index.indexNext(source, 1_000);
+    let answers = 0;
+    const timer = setInterval(() => (answers += 1), 5);
+    expect(await index.indexNext(source, 1_000)).toBe(0);
+    clearInterval(timer);
+    // A second of reading in one go would answer nothing.
+    expect(answers).toBeGreaterThan(10);
+    index.close();
+  });
+
   it("without the search by meaning it is the search by words", () => {
     const { db } = setup();
     expect(db.searchHybrid("starosta", 5).map((card) => card.signatures[0])).toEqual(["I CSK 2/20"]);
