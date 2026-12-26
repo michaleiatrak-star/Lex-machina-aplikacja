@@ -112,11 +112,43 @@ const B = 0.75;
 export class CoreLawSearchIndex {
   private readonly docs: Array<Omit<SearchableArticle, "text"> & { unit?: string }> = [];
   private readonly lengths: number[] = [];
-  private readonly postings = new Map<string, Array<[number, number]>>();
-  private averageLength = 1;
+  // Per stem: document, count, document, count, … (a pair object per posting took three times the memory).
+  private readonly postings = new Map<string, number[]>();
+  // The documents of one source (an act's text), so that a newly downloaded text replaces only its own.
+  private readonly sources = new Map<string, [number, number]>();
+  private readonly removed = new Set<number>();
+  private totalLength = 0;
 
-  constructor(articles: Iterable<SearchableArticle>) {
-    let total = 0;
+  constructor(articles: Iterable<SearchableArticle> = []) {
+    this.add("", articles);
+  }
+
+  has(source: string): boolean {
+    return this.sources.has(source);
+  }
+
+  sourceKeys(): string[] {
+    return [...this.sources.keys()].filter(Boolean);
+  }
+
+  remove(source: string): void {
+    const range = this.sources.get(source);
+    if (!range) return;
+    this.sources.delete(source);
+    for (let id = range[0]; id < range[1]; id += 1) {
+      this.removed.add(id);
+      this.totalLength -= this.lengths[id]!;
+    }
+  }
+
+  /** Removed documents still take room in the lists: past a third, building anew is cheaper. */
+  get worn(): boolean {
+    return this.removed.size * 3 > this.docs.length && this.removed.size > 1_000;
+  }
+
+  add(source: string, articles: Iterable<SearchableArticle>): void {
+    this.remove(source);
+    const first = this.docs.length;
     for (const article of articles) {
       const whole = searchStems(article.text);
       const units = whole.length >= SPLIT_MIN_STEMS ? articleUnits(article.text) : [{ unit: null, text: article.text }];
@@ -130,34 +162,41 @@ export class CoreLawSearchIndex {
         });
         const stems = units.length === 1 ? whole : searchStems(unit.text);
         this.lengths.push(stems.length);
-        total += stems.length;
+        this.totalLength += stems.length;
         const counts = new Map<string, number>();
         for (const stem of stems) counts.set(stem, (counts.get(stem) ?? 0) + 1);
         for (const [stem, count] of counts) {
-          let list = this.postings.get(stem);
-          if (!list) this.postings.set(stem, (list = []));
-          list.push([id, count]);
+          const list = this.postings.get(stem);
+          if (list) list.push(id, count);
+          else this.postings.set(stem, [id, count]);
         }
       }
     }
-    this.averageLength = this.docs.length ? total / this.docs.length : 1;
+    this.sources.set(source, [first, this.docs.length]);
   }
 
   get size(): number {
-    return this.docs.length;
+    return this.docs.length - this.removed.size;
   }
 
   search(query: string, options: { eli?: string; limit?: number } = {}): SearchHit[] {
     const stems = expandQueryStems([...new Set(searchStems(query))]);
     const scores = new Map<number, number>();
-    const n = this.docs.length;
+    const n = this.size;
+    const averageLength = n ? this.totalLength / n : 1;
     for (const stem of stems) {
       const list = this.postings.get(stem);
       if (!list) continue;
-      const idf = Math.log(1 + (n - list.length + 0.5) / (list.length + 0.5));
-      for (const [id, tf] of list) {
+      let holding = list.length / 2;
+      if (this.removed.size) for (let at = 0; at < list.length; at += 2) if (this.removed.has(list[at]!)) holding -= 1;
+      if (!holding) continue;
+      const idf = Math.log(1 + (n - holding + 0.5) / (holding + 0.5));
+      for (let at = 0; at < list.length; at += 2) {
+        const id = list[at]!;
+        const tf = list[at + 1]!;
+        if (this.removed.has(id)) continue;
         if (options.eli && this.docs[id]!.eli !== options.eli) continue;
-        const norm = tf * (K1 + 1) / (tf + K1 * (1 - B + (B * this.lengths[id]!) / this.averageLength));
+        const norm = tf * (K1 + 1) / (tf + K1 * (1 - B + (B * this.lengths[id]!) / averageLength));
         scores.set(id, (scores.get(id) ?? 0) + idf * norm);
       }
     }

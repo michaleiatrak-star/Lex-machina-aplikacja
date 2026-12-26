@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
 import { amountKeysIn } from "../src/amount-references.js";
-import { FinalizationGate, detectLegalReferences } from "../src/finalization-gate.js";
+import { statedAmounts } from "../src/amount-references.js";
+import { processDocumentCitationMarkers } from "../src/document-citations.js";
+import { FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { fieldUnsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
@@ -61,6 +63,12 @@ describe("a demand for payment with a table of interest", () => {
     expect(fieldUnsourcedFigures(demand(), sources())).toMatchObject({ text: demand(), figures: [] });
   });
 
+  it("keeps the daily interest that ends the paragraph stating the rate", () => {
+    const text = demand().replace("w stosunku rocznym.\n", "w stosunku rocznym. Dalsze odsetki wynoszą 10,63 zł za każdy dzień opóźnienia.\n");
+    expect(fieldUnsourcedFigures(text, sources()).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(text.replace("10,63 zł za każdy dzień opóźnienia", "11,63 zł za każdy dzień opóźnienia"), sources()).figures).toEqual(["11,63"]);
+  });
+
   it("still puts a field in place of interest that does not follow from the rate, the sum and the days", () => {
     expect([...fieldUnsourcedFigures(demand("391,40", "785,33", "11,20"), sources()).figures].sort()).toEqual(["11,20", "391,40", "785,33"]);
   });
@@ -101,6 +109,26 @@ describe("a demand for payment with a table of interest", () => {
   });
 });
 
+describe("an act named once in full and then referred to", () => {
+  const act = "ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych";
+  const claimsIn = (text: string) => detectLegalReferences(text).filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
+  const full = "o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych";
+
+  it("reads \"tej ustawy\" and the act's date alone as that act", () => {
+    const text = `Odsetki przysługują na podstawie art. 7 ust. 1 ${act} (Dz. U. z 2023 r. poz. 1790), bez wezwania.\n\nRekompensata przysługuje na podstawie art. 10 ust. 1 pkt 2 tej ustawy.\n\nWierzyciel zastrzega prawo (art. 10 ust. 2 ustawy z dnia 8 marca 2013 r.).`;
+    expect(claimsIn(text).slice(1)).toEqual([`art. 10 ust. 1 pkt 2 ustawy ${full}`, `art. 10 ust. 2 ustawy ${full}`]);
+    const ledger = new VerificationLedger();
+    ledger.add({ claim: `art. 10 ustawy ${full}`, kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.html#arti_10", checkedAt: "2026-12-26T10:00:00.000Z", evidence: "Art. 10. 1. Wierzycielowi przysługuje rekompensata: 1) 40 euro; 2) 70 euro. 2. Zwrot kosztów." } as never);
+    const statuses = new FinalizationGate().evaluate(text, ledger).findings.filter((finding) => finding.reference.claim.startsWith("art. 10")).map((finding) => finding.record?.status);
+    expect(statuses).toEqual(["VERIFIED", "VERIFIED"]);
+  });
+
+  it("does not guess when another act stands between or the date names none", () => {
+    expect(claimsIn(`Podstawą jest art. 7 ${act}. Stosuje się też Kodeks cywilny.\nZgodnie z art. 10 tej ustawy należy zapłacić.`)).toContain("art. 10");
+    expect(claimsIn(`Podstawą jest art. 7 ${act}.\nZgodnie z art. 10 ustawy z dnia 9 maja 2014 r. należy zapłacić.`)).toContain("art. 10");
+  });
+});
+
 describe("an objection to an order for payment", () => {
   it("checks a provision with a section sign whose code comes from another line", () => {
     // 420 s of work ended with "Nie udało się przygotować odpowiedzi": the claim's "§" was escaped in a "u" pattern.
@@ -108,5 +136,52 @@ describe("an objection to an order for payment", () => {
     const records = [record("art. 480^2 § 2 pkt 1", "DU/2026/468"), record("art. 6 KC", "DU/2026/795")];
     const letter = "Dwutygodniowy termin (art. 480² § 2 pkt 1 ustawy z dnia 17 listopada 1964 r. – Kodeks postępowania cywilnego, Dz. U. z 2026 r. poz. 468 z późn. zm.; dalej: k.p.c.) kończyłby się w sobotę.";
     expect(statuteItems(letter, records).map((item) => item.record.claim)).toEqual(["art. 480^2 § 2 pkt 1"]);
+  });
+
+  it("does not mark a monthly fee times the months named, nor the time between two dates of the letter", () => {
+    const ledger = new VerificationLedger();
+    ledger.addFactAmount("199Z");
+    const statuses = (line: string) => new FinalizationGate().evaluate(line, ledger).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
+    expect(statuses("Co do opłat za październik, listopad i grudzień 2021 r. (597,00 zł) podnoszę zarzut przedawnienia z art. 118 k.c.")).toEqual([]);
+    expect(statuses("Opłaty za lipiec–wrzesień 2021 r. (597,00 zł) uległy przedawnieniu (art. 118 k.c.).")).toEqual([]);
+    expect(statuses("Opłaty za lipiec–wrzesień 2021 r. (796,00 zł) uległy przedawnieniu (art. 118 k.c.).")).toEqual(["796,00 zł"]);
+    const time = (count: number) => statuses(`Termin upłynął 31 grudnia 2024 r. (art. 118 k.c.).\nPozew wniesiono 14 września 2026 r.\nOd przedawnienia minęło ponad ${count} miesięcy (art. 117 k.c.).`);
+    expect(time(20)).toEqual([]);
+    expect(time(26)).toEqual(["26 miesięcy"]);
+  });
+
+  const article = { claim: "art. 481 KC", kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=50", fetchedAt: "2026-12-26T10:00:00.000Z", evidence: "Art. 481. § 1. Jeżeli dłużnik opóźnia się ze spełnieniem świadczenia pieniężnego, wierzyciel może żądać odsetek." };
+  const { evidence: _text, ...dateOnly } = article;
+
+  it("reads a paragraph from the article's text also when the article was checked again without its text", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    ledger.add({ ...dateOnly, claim: "art. 481 k.c.", fetchedAt: "2026-12-26T10:05:00.000Z" } as never);
+    const [finding] = new FinalizationGate().evaluate("Nie należą się także odsetki (art. 481 § 1 k.c.).", ledger).findings;
+    expect(finding?.record?.status).toBe("VERIFIED");
+    const [absent] = new FinalizationGate().evaluate("Nie należą się także odsetki (art. 481 § 9 k.c.).", ledger).findings;
+    expect(absent?.record).toBeUndefined();
+  });
+
+  it("gives a verified reference left without its mark that mark, never the warning that nothing confirms it", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    const url = "https://sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=abc";
+    ledger.add({ claim: "sygn. III CZP 42/04", kind: "case", status: "VERIFIED", caseScope: "FULL_TEXT", caseSignature: "III CZP 42/04", sourceUrl: url, sourceAnchorUrl: url, fetchedAt: "2026-12-26T10:00:00.000Z" } as never);
+    const line = "Nie należą się odsetki (art. 481 § 1 k.c.; uchwała z 26 stycznia 2005 r., III CZP 42/04).";
+    const softened = softenRemainingBlockers(line, new FinalizationGate().evaluate(line, ledger));
+    expect(softened.text.match(/✅ \[VER:/gu)).toHaveLength(2);
+    expect(softened.text).not.toContain("NIEWERYFIKOWANE");
+    expect(softened.marked).toEqual([]);
+  });
+
+  it("does not call the title of a transfer or the calendar an unsourced quote or figure", () => {
+    const source = "Tytułem przelewu proszę podać numer faktury.";
+    const cited = processDocumentCitationMarkers("W tytule przelewu: „FV/112/2026, FV/139/2026, wezwanie z 26 grudnia”.", [{ id: "D1", fileName: "a.docx", text: source, pages: [], chunks: [{ id: "c1", text: source }] }] as never, {} as never);
+    expect(cited.text).not.toContain("NIEODNALEZIONY");
+    expect(statedAmounts("rok 365 dni").length).toBeGreaterThan(0);
+    const ledger = new VerificationLedger();
+    const findings = new FinalizationGate().evaluate("Odsetki: kwota × stawka × dni / 365 (rok 365 dni), art. 481 k.c.", ledger).findings.filter((item) => item.reference.kind === "amount");
+    expect(findings).toEqual([]);
   });
 });

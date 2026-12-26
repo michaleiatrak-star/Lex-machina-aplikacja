@@ -243,8 +243,9 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   const statedRates = [...new Set(clean.split("\n").flatMap(sentencesOf).filter((item) => /odset|stop[aąęy](?![\p{L}])/iu.test(item))
     .flatMap((item) => statedAmounts(item)).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)))].filter((rate) => known.rates.has(String(rate)));
   const interestRows = !statedRates.length ? [] : clean.split("\n").flatMap((line) => {
-    if (statedAmounts(line).some((item) => item.key.endsWith("P") && known.rates.has(String(keyValue(item.key))))) return [];
-    const days = [...daysOf(line), ...(/(?:za\s+(?:każdy|jeden)\s+(?:kolejny\s+|dalszy\s+)?dzień|dziennie)(?![\p{L}])/iu.test(line) ? [1] : [])];
+    // A line with its own rate is counted above by its days; the sum for one day often ends the paragraph that states the rate.
+    const ownRate = statedAmounts(line).some((item) => item.key.endsWith("P") && known.rates.has(String(keyValue(item.key))));
+    const days = [...(ownRate ? [] : daysOf(line)), ...(/(?:za\s+(?:każdy|jeden)\s+(?:kolejny\s+|dalszy\s+)?dzień|dziennie)(?![\p{L}])/iu.test(line) ? [1] : [])];
     return days.length ? [{ days, sums: moneyIn(line).map((item) => cents(keyValue(item.key))) }] : [];
   });
   const acceptInterest = () => {

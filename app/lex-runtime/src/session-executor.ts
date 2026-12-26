@@ -3258,6 +3258,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         : undefined;
     // Local 11-12B models call tools unreliably: they get the most relevant
     // core law articles in the prompt (retrieval, not training).
+    // Completed in short steps: read at once it stopped the application for up to minutes.
+    if (coreLawIndex && (request.model.startsWith("local/") || parseSkillSelectionEnvelope(request.query).manualSkills.includes("analizator-przepisow-v2")))
+      await coreLawIndex.prepareSearch?.();
     const coreLawRag =
       coreLawIndex && request.model.startsWith("local/")
         ? coreLawRetrievalPrompt(coreLawIndex, protectedQuery)

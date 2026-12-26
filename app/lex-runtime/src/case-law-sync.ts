@@ -1,3 +1,4 @@
+import { nsaProgress, runNsaFile } from "./case-law-nsa-file.js";
 import { userWork } from "./user-work.js";
 import { sharedSemanticIndex } from "./case-law-semantic.js";
 // Downloading whole official bases of rulings and interpretations into the local database (server
@@ -3456,7 +3457,22 @@ export function withGaps(adapter: SyncAdapter, probe: GapProbe | undefined = GAP
   };
 }
 
-export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withSecondary(withCopy(withGaps(spAdapter))), withSecondary(withCopy(withGaps(cbosaAdapter))), withSecondary(withGaps(snAdapter)), tkAdapter, withCopy(withGaps(kioAdapter)), uodoAdapter, withCopy(withGaps(eurekaAdapter)), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, withGaps(sejmAdapter), knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, withGaps(dzuAdapter)];
+/**
+ * CBOSA from NSA's own file of the whole base (case-law-nsa-file.ts); page by page, as before, only
+ * where the file cannot be taken (no room on the disk, the file service does not answer).
+ */
+export function withNsaFile(adapter: SyncAdapter): SyncAdapter {
+  return {
+    ...adapter,
+    progress: (db) => nsaProgress(db) ?? adapter.progress(db),
+    async run(ctx) {
+      if (ctx.live && (await runNsaFile(ctx))) return;
+      await adapter.run(ctx);
+    }
+  };
+}
+
+export const CASE_LAW_ADAPTERS: SyncAdapter[] = [withSecondary(withCopy(withGaps(spAdapter))), withSecondary(withNsaFile(withCopy(withGaps(cbosaAdapter)))), withSecondary(withGaps(snAdapter)), tkAdapter, withCopy(withGaps(kioAdapter)), uodoAdapter, withCopy(withGaps(eurekaAdapter)), wsdAdapter, disciplinaryAdapter, nilAdapter, rpoAdapter, ureAdapter, withGaps(sejmAdapter), knfAdapter, ukeAdapter, rioAdapter, krritAdapter, rfAdapter, uokikAdapter, zusSyncAdapter, withGaps(dzuAdapter)];
 // A base is complete when its full pass has ended (its progress says so); one not started is not.
 setBaseCompleteness((database, base) => {
   const adapter = CASE_LAW_ADAPTERS.find((item) => item.source === base);

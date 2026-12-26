@@ -1115,11 +1115,17 @@ export function fromMszBase(record: Pick<CoreActRecord, "sourceUrl">): boolean {
   return record.sourceUrl.startsWith(MSZ_TREATIES);
 }
 
+// The longest piece of index building between two turns of the event loop.
+const SEARCH_STEP_MS = 25;
+
 export class CoreLawIndex {
   private refs: CoreActRef[] = [];
   private state: IndexState = { acts: {}, blockedUntil: null };
   private readonly cache = new Map<string, CoreActRecord>();
   private searchIndex: CoreLawSearchIndex | null = null;
+  private searchStale = true;
+  private readonly searchDirty = new Set<string>();
+  private searchPreparing: Promise<void> | null = null;
   private collisionIndex: CollisionIndex | null = null;
   private readonly structureCache = new Map<string, Map<string, Array<[string, string]>>>();
   private refreshing: Promise<void> | null = null;
@@ -1536,7 +1542,7 @@ export class CoreLawIndex {
     if (!judge(original.text, copy.text)) return "NO_LONGER_SAME";
     fs.rmSync(path.join(this.directory, fileNameFor(actEli)), { force: true });
     this.cache.delete(actEli);
-    this.searchIndex = null;
+    this.searchChanged([actEli]);
     this.collisionIndex = null;
     this.structureCache.clear();
     return "REMOVED";
@@ -1564,7 +1570,7 @@ export class CoreLawIndex {
       fs.rmSync(path.join(this.directory, fileNameFor(file)), { force: true });
       this.cache.delete(file);
     }
-    this.searchIndex = null;
+    this.searchChanged(files);
     this.collisionIndex = null;
     this.structureCache.clear();
     this.logChange({ kind: "REMOVED", actEli: eli, eli, title: entry.title });
@@ -1775,44 +1781,92 @@ export class CoreLawIndex {
     return structure.get(article);
   }
 
+  private searchChanged(files: Iterable<string>): void {
+    for (const file of files) this.searchDirty.add(file);
+    this.searchStale = true;
+  }
+
   /**
-   * Ranked search over the current text of every downloaded act (BM25),
-   * built on first use and rebuilt after a new text is downloaded.
+   * Brings the search index up to the texts held, one act per step. Read and indexed at once, the whole copy (3 500 acts)
+   * stopped the application for 20 s, for 219 s on a computer short of memory: the finished answers of two reviewers were
+   * lost and the review was paid for twice (objection of 2026-12-26). It was also built anew after every downloaded act.
+   */
+  private *searchWork(): Generator<void, void> {
+    if (this.searchIndex?.worn) this.searchIndex = null;
+    const index = (this.searchIndex ??= new CoreLawSearchIndex());
+    this.searchStale = false;
+    const dirty = new Set(this.searchDirty);
+    this.searchDirty.clear();
+    const wanted = new Map<string, { files: string[]; read: () => CoreActRecord | null }>();
+    const summaries = this.distinctSummaries();
+    for (const act of summaries) {
+      // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
+      // its copy is read anyway, and the count is put right for the next summaries.
+      if (act.articleCount === 0 && !act.fetchedAt) continue;
+      const current = this.state.acts[act.eli]?.currentEli ?? act.eli;
+      wanted.set(current, { files: [current, act.eli], read: () => this.readRecord(current) ?? this.readRecord(act.eli) });
+    }
+    // An amendment after the t.j. is its own document in RAG.
+    for (const act of summaries) {
+      for (const { eli } of act.amendmentsAfter) if (!wanted.has(eli)) wanted.set(eli, { files: [eli], read: () => this.readRecord(eli) });
+    }
+    for (const key of index.sourceKeys()) if (!wanted.has(key)) index.remove(key);
+    let counted = false;
+    for (const [key, { files, read }] of wanted) {
+      if (index.has(key) && !files.some((file) => dirty.has(file))) continue;
+      const record = read();
+      index.add(key, record ? record.articleOrder.map((id) => ({ eli: record.eli, title: record.title, article: id, text: record.articles[id]! })) : []);
+      const state = this.state.acts[files.at(-1)!];
+      if (record?.articleOrder.length && state?.articleCount === 0 && files.length > 1) { state.articleCount = record.articleOrder.length; counted = true; }
+      yield;
+    }
+    if (counted) this.saveState();
+  }
+
+  /** Before a search: the index is completed in short steps, the application answers in between. */
+  async prepareSearch(): Promise<void> {
+    if (lawBaseClosed("PL")) return;
+    while (this.searchPreparing || this.searchStale) {
+      this.searchPreparing ??= (async () => {
+        const work = this.searchWork();
+        for (let started = performance.now(); !work.next().done; ) {
+          if (performance.now() - started < SEARCH_STEP_MS) continue;
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          started = performance.now();
+        }
+      })().finally(() => { this.searchPreparing = null; });
+      await this.searchPreparing;
+    }
+  }
+
+  /**
+   * Ranked search over the current text of every downloaded act (BM25), completed on use;
+   * a caller that can wait calls prepareSearch first.
    */
   search(query: string, options: { eli?: string; limit?: number } = {}): SearchHit[] {
     if (lawBaseClosed("PL")) return [];
-    if (!this.searchIndex) {
-      const articles: SearchableArticle[] = [];
-      let counted = false;
-      for (const act of this.distinctSummaries()) {
-        // A regulation held as text was counted with 0 units before paragraphs (2444 in the seed):
-        // its copy is read anyway, and the count is put right for the next summaries.
-        if (act.articleCount === 0 && !act.fetchedAt) continue;
-        const record = this.currentRecord(act.eli);
-        if (!record || record.articleOrder.length === 0) continue;
-        const state = this.state.acts[act.eli];
-        if (act.articleCount === 0 && state) { state.articleCount = record.articleOrder.length; counted = true; }
-        for (const id of record.articleOrder) {
-          articles.push({ eli: record.eli, title: record.title, article: id, text: record.articles[id]! });
-        }
-        // An amendment after the t.j. is its own document in RAG.
-        for (const amendment of act.amendmentsAfter) {
-          const text = this.record(amendment.eli);
-          if (!text) continue;
-          for (const id of text.articleOrder) {
-            articles.push({ eli: text.eli, title: text.title, article: id, text: text.articles[id]! });
-          }
-        }
-      }
-      this.searchIndex = new CoreLawSearchIndex(articles);
-      if (counted) this.saveState();
+    if (this.searchStale || this.searchPreparing) {
+      const work = this.searchWork();
+      while (!work.next().done);
     }
     const eli = options.eli ? (this.state.acts[options.eli]?.currentEli ?? options.eli) : undefined;
-    return this.searchIndex.search(query, { ...(eli ? { eli } : {}), limit: options.limit ?? 10 });
+    return this.searchIndex!.search(query, { ...(eli ? { eli } : {}), limit: options.limit ?? 10 });
   }
 
   record(eli: string): CoreActRecord | null {
     if (lawBaseClosed("PL")) return null;
+    const cached = this.cache.get(eli);
+    if (cached) return cached;
+    const record = this.readRecord(eli);
+    if (!record) return null;
+    if (this.cache.size > 24) {
+      this.cache.delete(this.cache.keys().next().value!);
+    }
+    this.cache.set(eli, record);
+    return record;
+  }
+
+  private readRecord(eli: string): CoreActRecord | null {
     const cached = this.cache.get(eli);
     if (cached) return cached;
     try {
@@ -1838,10 +1892,6 @@ export class CoreLawIndex {
         const check = checkArticleExtraction(record.text, record.articleOrder);
         if (check.suspectArticles.length || check.gaps.length) record.extractionCheck = check;
       }
-      if (this.cache.size > 24) {
-        this.cache.delete(this.cache.keys().next().value!);
-      }
-      this.cache.set(eli, record);
       return record;
     } catch {
       return null;
@@ -2002,7 +2052,7 @@ export class CoreLawIndex {
       JSON.stringify(record)
     );
     this.cache.delete(eli);
-    this.searchIndex = null;
+    this.searchChanged([eli]);
     this.collisionIndex = null;
     this.structureCache.clear();
     return record;

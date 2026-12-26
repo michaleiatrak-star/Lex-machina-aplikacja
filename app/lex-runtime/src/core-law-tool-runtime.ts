@@ -609,6 +609,7 @@ export class CoreLawToolRuntime {
         if ("result" in resolved) return resolved.result;
         act = resolved.ref;
       }
+      await this.index.prepareSearch?.();
       const hits = this.index
         .search(query, { ...(act ? { eli: act.eli } : {}), limit: MAX_SEARCH_HITS })
         .map((hit) => {

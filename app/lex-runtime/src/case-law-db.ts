@@ -955,6 +955,19 @@ export class CaseLawFile {
     return (this.db.prepare("SELECT id FROM doc_facts WHERE source = ? AND origin = 'prawmi' AND id > ? ORDER BY id LIMIT ?").all(source, after, limit) as Array<{ id: string }>).map((row) => row.id);
   }
 
+  /**
+   * CBOSA's rulings held under their page's address ("CBOSA:6447E5BA57"): its capitals and digits
+   * come before the identifiers of NSA's file ("CBOSA:nsa142846-137549"), so only they are read.
+   * PrawMi's rulings are not among them.
+   */
+  pageIds(source: CaseLawSource, limit: number): string[] {
+    return (this.db.prepare("SELECT id FROM documents WHERE id >= ? AND id < ? AND COALESCE(json_extract(card, '$.origin'), '') <> 'prawmi' LIMIT ?").all(`${source}:`, `${source}:a`, limit) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  pageCount(source: CaseLawSource): number {
+    return (this.db.prepare("SELECT COUNT(*) AS n FROM documents WHERE id >= ? AND id < ? AND COALESCE(json_extract(card, '$.origin'), '') <> 'prawmi'").get(`${source}:`, `${source}:a`) as { n: number }).n;
+  }
+
   /** The rulings of the same base read from its source (or a copy of it) under a signature and date. */
   primaryOf(source: CaseLawSource, signature: string, date: string): Array<{ card: CaseLawCard; text: string | null }> {
     return (this.db
@@ -1651,6 +1664,14 @@ export class CaseLawDatabase {
 
   secondaryIds(source: CaseLawSource, after: string, limit: number): string[] {
     return this.files([source]).flatMap((file) => file.secondaryIds(source, after, limit)).sort().slice(0, limit);
+  }
+
+  pageIds(source: CaseLawSource, limit: number): string[] {
+    return this.files([source]).flatMap((file) => file.pageIds(source, limit)).slice(0, limit);
+  }
+
+  pageCount(source: CaseLawSource): number {
+    return this.files([source]).reduce((sum, file) => sum + file.pageCount(source), 0);
   }
 
   primaryOf(source: CaseLawSource, signature: string, date: string): Array<{ card: CaseLawCard; text: string | null }> {
