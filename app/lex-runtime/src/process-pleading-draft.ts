@@ -285,6 +285,12 @@ export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string
     }
     let start = whole.at[found]!;
     let end = whole.at[found + from.length - 1]! + 1;
+    // Quoted with its bold marks and given a wording with its own: the marks around it go too. Before, "**Załączniki:**"
+    // became "**Załączniki:****", no list was read under it and no file was made (live pleading 2026-12-26).
+    if (/\*\*|^\s*#/u.test(edit.to)) {
+      if (/^\s*\*\*/u.test(edit.from) && result.slice(start - 2, start) === "**") start -= 2;
+      if (/\*\*\s*$/u.test(edit.from) && result.slice(end, end + 2) === "**") end += 2;
+    }
     const old = result.slice(start, end);
     // Bold opened or closed inside the fragment stays paired: the marks at its edges belong to it only in pairs.
     if ((old.match(/\*\*/gu)?.length ?? 0) % 2) {
