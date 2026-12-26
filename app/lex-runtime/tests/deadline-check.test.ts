@@ -108,4 +108,10 @@ describe("several events in one answer (live contract and pleading, 2026-12-25)"
   it("takes a day interest runs from for no end of a term", () => {
     expect(deadlineFindings("Wezwanie doręczono 30 czerwca 2025 r., termin 14 dni. Powód wnosi o odsetki do dnia 14 lipca 2025 r. oraz odsetki od kwoty 122 040 zł od dnia 15 lipca 2025 r.")).toEqual([]);
   });
+  it("takes the end of a stated range of days for no end of a term", () => {
+    const served = "Fakturę doręczono 16 grudnia 2026 r., termin zapłaty wynosi 14 dni od doręczenia.\n\n";
+    expect(deadlineFindings(`${served}Stopa odsetek od dnia 1 lipca do dnia 31 grudnia 2026 r. wynosi 13,75%.`)).toEqual([]);
+    expect(deadlineFindings(`${served}Termin zapłaty upływa 31 grudnia 2026 r.`)).toEqual([expect.objectContaining({ correct: "2026-12-30" })]);
+    expect(deadlineFindings(`${served}Termin zapłaty biegnie od 17 grudnia 2026 r. do dnia 31 grudnia 2026 r.`)).toEqual([expect.objectContaining({ correct: "2026-12-30" })]);
+  });
 });

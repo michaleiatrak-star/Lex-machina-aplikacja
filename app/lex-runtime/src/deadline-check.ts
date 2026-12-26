@@ -104,6 +104,7 @@ const BASE = "doręcz|wręcz|odebra|odbior|odbiór|otrzyma|ogłosz|ogłasz";
 const END = "upływ|upłyn|mija|minie|minął|kończy|kończ|ostatni\\p{L}*\\s+dz?ni|ostatni\\s+dzień|najpóźniej|do\\s+dnia|wygas";
 const CUE = new RegExp(`(?<![\\p{L}])(?:(${BASE})|(${END})|(począt|rozpocz|biegnie|przedłuż|sporządz|wyrok\\p{L}*\\s+z|dzisiaj|dziś|stan\\s+na))\\p{L}*`, "giu");
 
+const RANGE_BEFORE = new RegExp(`(?<![\\p{L}])od\\s+(?:dnia\\s+)?\\d{1,2}(?:\\s+(?:${MONTH_WORDS})|\\.\\d{1,2}\\.?)?(?:\\s*\\d{4})?(?:\\s*r\\.)?\\s+do\\s+(?:dnia\\s+)?[\\s*]*$`, "iu");
 type Dated = { start: number; end: number; value: string; role: "BASE" | "END" | null };
 export function datedPlaces(written: string): Dated[] {
   const places: Dated[] = [];
@@ -120,6 +121,9 @@ export function datedPlaces(written: string): Dated[] {
     const after = cue ? null : new RegExp(`^[\\s*,()]*(?:\\p{L}+\\s+){0,2}(?:${BASE})`, "iu").exec(text.slice(end, end + 60));
     // "odsetki do dnia 14 lipca oraz od dnia 15 lipca": the second day begins something, it ends no term.
     const begins = Boolean(cue?.[2]) && /(?<![\p{L}])od\s+(?:dnia\s+)?[\s*]*$/iu.test(before);
+    // "stopa od dnia 1 lipca do dnia 31 grudnia 2026 r.": the end of a stated range of days, no counted term.
+    const ranges = Boolean(cue?.[2]) && !/(?<![\p{L}])termin/iu.test(before) && RANGE_BEFORE.test(before);
+    if (ranges) { places.push({ start, end, value, role: null }); continue; }
     places.push({ start, end, value, role: cue ? (cue[1] ? "BASE" : cue[2] && !begins ? "END" : null) : after ? "BASE" : null });
   }
   return places;

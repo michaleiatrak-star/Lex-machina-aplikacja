@@ -5578,6 +5578,13 @@ export default function MatterChatApp({
     }
   }
 
+  // Files added to this conversation that still wait for the user's anonymization choice.
+  function filesAwaitingDecision() {
+    return chatAddedFiles.filter(
+      (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
+    );
+  }
+
   async function sendMessage(): Promise<void> {
     if (!canSend) return;
     const plain = drafts.get(caseId).trim();
@@ -5592,6 +5599,9 @@ export default function MatterChatApp({
       }
       return;
     }
+    // The model does not see such a file and answers that there is no document (contract run of 2026-12-26).
+    const waiting = filesAwaitingDecision();
+    if (waiting.length && !window.confirm(t("Model nie zobaczy plików, które czekają na decyzję o anonimizacji: {names}. Wysłać wiadomość bez nich?", { names: waiting.map((entry) => entry.filename).join(", ") }))) return;
     await executeMessage(plain, { fromComposer: true });
   }
 
@@ -7210,9 +7220,7 @@ export default function MatterChatApp({
 
             {renderStagingPanel()}
             <ChatFileDecisions
-              waiting={chatAddedFiles.filter(
-                (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
-              )}
+              waiting={filesAwaitingDecision()}
               documentProgress={documentProgress}
               caseFileErrors={caseFileErrors}
               pickerAnonymizing={pickerAnonymizing}

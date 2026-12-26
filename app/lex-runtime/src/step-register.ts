@@ -18,6 +18,8 @@ export type PleadingEvidence = {
   // Gate checks of the turn by id (LEGAL_CITATIONS, CASE_SIGNATURES, DOCUMENT_CITATIONS, FINALIZATION).
   gates: ReadonlyArray<{ id: string; result: string }>;
   answer: string;
+  /** A letter written in one answer, without the checkpoints: what the application itself did for the final audit. */
+  finalAudit?: { reviewers: number; verdict?: string | undefined; fields: number };
   /** False for an answer that changes points of the letter kept in the case: its list of attachments is not in the answer. */
   wholeLetter?: boolean;
 };
@@ -78,7 +80,9 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
   steps.push(
     closed("CP-AUDYT")
       ? { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "DONE", detail: "CP-AUDYT zamknięty" }
-      : { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "OPEN", detail: "wykonuje ścieżka pisma (CP-AUDYT) przed plikiem .docx" }
+      : evidence.finalAudit && !evidence.checkpoints
+        ? finalAuditStep(evidence.finalAudit)
+        : { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "OPEN", detail: "wykonuje ścieżka pisma (CP-AUDYT) przed plikiem .docx" }
   );
   if (evidence.documentsDelivered && (evidence.wholeLetter !== false || ATTACHMENTS.test(evidence.answer))) {
     steps.push(
@@ -94,6 +98,19 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
       : { id: "ST-CYTATY", label: "Bramki cytatów", status: "DONE", detail: "przepisy, sygnatury i cytaty z dokumentów potwierdzone" }
   );
   return steps;
+}
+
+/**
+ * HYBRID-VALIDATION of a letter written in one answer, which has no CP-AUDYT to close: the facts, the gaps in
+ * evidence and the law were read against the files by the three independent reviewers, the citations have a step
+ * of their own, the fields left to fill in are counted. Without the three reviews the audit was not done.
+ */
+function finalAuditStep(audit: NonNullable<PleadingEvidence["finalAudit"]>): ConfirmedStep {
+  const step = { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)" };
+  if (audit.reviewers < 3) return { ...step, status: "OPEN", detail: audit.reviewers ? `recenzja niepełna: ${audit.reviewers} z 3 ról` : "pismo nie przeszło niezależnej recenzji" };
+  if (audit.verdict === "PEER-STOP" || !/^PEER-(?:OK|UWAGI)$/u.test(audit.verdict ?? "")) return { ...step, status: "WARN", detail: "recenzent zgłosił wadę krytyczną: sprawdź, czy poprawka jest w piśmie" };
+  if (audit.fields) return { ...step, status: "WARN", detail: `pola do uzupełnienia w piśmie: ${audit.fields}` };
+  return { ...step, status: "DONE", detail: "trzy niezależne recenzje bez wady krytycznej, bez pustych pól" };
 }
 
 export function verified(steps: readonly ConfirmedStep[]): boolean {

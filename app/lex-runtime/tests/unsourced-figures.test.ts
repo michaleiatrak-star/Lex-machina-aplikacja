@@ -148,4 +148,12 @@ d) 425,07 zł tytułem rekompensaty.`;
     expect(counted("Kara obejmowałaby 13 dni, czyli 38 480,00 zł.\nKara sięga 28% wynagrodzenia netto.")).toEqual([]);
     expect(counted("Kara obejmowałaby 13 dni, czyli 39 480,00 zł.\nKara sięga 31% wynagrodzenia netto.")).toEqual(expect.arrayContaining(["39 480,00", "31%"]));
   });
+
+  it("reads the rate of a sentence the application put a mark into", () => {
+    const demand = (mark: string) => fieldUnsourcedFigures(`OSTATECZNE WEZWANIE DO ZAPŁATY\n\nWzywamy do zapłaty kwoty 10 218,10 zł.\n\nStopa odsetek do dnia 31 grudnia 2026 r.${mark} wynosi 13,75% w stosunku rocznym.\n\n| Podstawa | Okres | Odsetki |\n|---|---|---|\n| 9 840,00 zł | 18 września – 28 grudnia 2026 r. | 378,10 zł |`, {
+      factKeys: [], factTexts: ["Faktura na 9 840,00 zł"], readTexts: ["wynosi 13,75 % w stosunku rocznym"], provisionsRead: () => true
+    }).figures;
+    expect(demand("")).toEqual([]);
+    expect(demand(" ⚠️ [BŁĘDNIE POLICZONY TERMIN: powinno być 30 grudnia 2026 r. (środa)]")).toEqual([]);
+  });
 });

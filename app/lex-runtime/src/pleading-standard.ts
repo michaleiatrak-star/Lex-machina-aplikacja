@@ -4,6 +4,7 @@
 // each argument FAKT → DOWÓD → PRAWO → SKUTEK → ANTYCYPACJA → ZAMKNIĘCIE FURTKI → WNIOSEK
 // (pisma-procesowe-v3/modules/MOD-BUDOWA-ARGUMENTU.md). After the text, the application checks
 // the elements a reader can see.
+import { letterText } from "./answer-document.js";
 
 export const PLEADING_STANDARD_RESOURCE = "modules/MOD-BUDOWA-ARGUMENTU.md";
 
@@ -50,7 +51,10 @@ export function refusalOnExplanations(documents: ReadonlyArray<{ kind: string; c
   return refusal && explanations;
 }
 
-export function argumentSchemaGaps(answer: string, options: { refusalOnExplanations?: boolean } = {}): SchemaGap[] {
+export function argumentSchemaGaps(written: string, options: { refusalOnExplanations?: boolean } = {}): SchemaGap[] {
+  // The letter alone: the notes for the client under it ("Przyjęte założenia", "Ocena szans") are no argument of it
+  // and need no evidence (objection of 2026-12-26: DOWÓD reported for the working part).
+  const answer = letterText(written) ?? written;
   const gaps: SchemaGap[] = [];
   const justification = /UZASADNIENIE/u.exec(answer);
   const body = justification ? answer.slice(justification.index) : answer;
@@ -58,7 +62,7 @@ export function argumentSchemaGaps(answer: string, options: { refusalOnExplanati
     gaps.push({ element: "ANTYCYPACJA", detail: "brak przewidzianego zarzutu przeciwnika i jego obalenia przy najsilniejszej tezie" });
   }
   // "Gdyby sąd uznał …, i tak …" and a heading "Podstawa alternatywna" close the gap as well (V P 3/26 run).
-  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+powyższego|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|w\s+przeciwnym\s+razie)/iu.test(body)) {
+  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+(?:powyższego|t(?:ego|ych)\s|zarzut\p{L}*|przedawnieni\p{L}*)|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|(?:Gdyby|Jeżeli|Jeśli)\s+(?:jednak\s+)?(?:\p{L}+\s+){1,3}nie\s+(?:uwzględni\p{L}*|podzieli\p{L}*)|w\s+przeciwnym\s+razie)/iu.test(body)) {
     gaps.push({ element: "ZAMKNIĘCIE FURTKI", detail: "brak podstawy alternatywnej na wypadek nieuwzględnienia tezy głównej" });
   }
   // Facts without their proof: blocks of the justification with no quote, document marker or "Dowód".

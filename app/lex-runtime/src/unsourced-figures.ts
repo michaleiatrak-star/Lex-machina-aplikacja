@@ -202,7 +202,8 @@ const keyOfCents = (value: number): string => `${value % 100 === 0 ? value / 100
 function reviewFigures(letter: string, sources: FigureSources, report = ""): { figures: string[]; derived: string[] } {
   const known = knownFigures(sources);
   const given = new Set(known.money);
-  const clean = letter.replace(/\u00a0|\u202f/gu, " ");
+  // A mark inside a sentence does not end it: "… do dnia 31 grudnia 2026 r. ⚠️ [… (środa)] wynosi 13,75%" (demand of 2026-12-26).
+  const clean = letter.replace(/\u00a0|\u202f/gu, " ").replace(/[ \t]*⚠\uFE0F?[ \t]*\[[^\]\r\n]*\]/gu, "");
   const moneyIn = (text: string) => statedAmounts(text).filter((item) => item.key.endsWith("Z"));
   for (const sentence of clean.split("\n").flatMap(sentencesOf)) {
     if (OWN_CHOICE.test(sentence)) for (const item of moneyIn(sentence)) known.money.add(cents(keyValue(item.key)));

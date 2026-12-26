@@ -311,7 +311,13 @@ const MONTH_STEMS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sier
 export function monthsProductKeys(lineText: string, facts: readonly string[]): string[] {
   const money = [...new Set(facts.filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
   const out = new Set<string>();
-  for (const part of lineText.split(/[;|]|\.\s+(?=\p{Lu})/u)) {
+  const add = (cents: number) => out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+  // The multiplication written out ("6 × 199,00 zł = 1 194,00 zł"): the lawyer checks it at a glance.
+  for (const match of lineText.replace(/[\u00a0\u202f]/gu, " ").matchAll(/(?<![\d,.])(\d{1,3})\s*[×x*]\s*(\d{1,3}(?: \d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*zł/gu)) {
+    const amount = Number(match[2]!.replace(/ /gu, "").replace(",", "."));
+    if (money.includes(amount)) add(Math.round(amount * Number(match[1]) * 100));
+  }
+  for (const part of lineText.replace(/(?<![\p{L}])od\s+(\p{L}+)\s+do\s+(?=\p{L})/gu, "$1–").split(/[;|]|\.\s+(?=\p{Lu})/u)) {
     // Months of dates ("5 lipca, 6 sierpnia") count too: a payment of each month.
     const names = [...part.matchAll(MONTH_NAMES)].map((match) => ({ month: MONTH_STEMS.findIndex((stem) => match[1]!.toLocaleLowerCase("pl").startsWith(stem)), range: Boolean(match[2]) }));
     const months = new Set<number>();
@@ -321,8 +327,7 @@ export function monthsProductKeys(lineText: string, facts: readonly string[]): s
     });
     if (months.size < 2) continue;
     for (const amount of money) {
-      const cents = Math.round(amount * months.size * 100);
-      out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+      add(Math.round(amount * months.size * 100));
     }
   }
   return [...out];

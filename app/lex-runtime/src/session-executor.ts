@@ -127,6 +127,7 @@ import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from ".
 import { currentReferenceText } from "./skill-selection.js";
 import { euroRatesForDueMonths } from "./nbp-rates.js";
 import { editBlocks, secondReview, secondReviewSection } from "./second-review.js";
+import { countFields } from "./document-completeness.js";
 import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, lastReviewVerdict, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
@@ -372,7 +373,7 @@ import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, c
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
-import { answerLetterMarkup } from "./answer-document.js";
+import { answerLetterMarkup, letterText as answerLetterText } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
@@ -7969,6 +7970,16 @@ export class SafeSessionExecutor implements SessionExecutor {
     const letterDraft = protectedProcessContext?.draft?.text ?? null;
     const writtenStep = pleadingStepText(demotedText, letterDraft);
     const writtenLetter = writtenStep.kind === "FULL" ? writtenStep.text : writtenStep.kind === "UNCHANGED" ? letterDraft : null;
+    const finalLetter = writtenLetter ?? answerLetterText(demotedText);
+    const reviewEvents = independentReview?.auditEvents() ?? [];
+    const lastRound = Math.max(0, ...reviewEvents.map((event) => event.round));
+    const finalAudit = finalLetter && !request.processWorkflowContext
+      ? {
+          reviewers: new Set(reviewEvents.filter((event) => event.round === lastRound && !event.error).map((event) => event.role)).size,
+          ...(reviewEvents.length ? { verdict: lastReviewVerdict(reviewEvents) } : {}),
+          fields: countFields(finalLetter)
+        }
+      : null;
     const pleadingSteps =
       pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
@@ -7978,6 +7989,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
             answer: writtenLetter ?? demotedText,
+            ...(finalAudit ? { finalAudit } : {}),
             wholeLetter: writtenLetter !== null || answerLetterMarkup(demotedText) !== null
           })
         : null;
