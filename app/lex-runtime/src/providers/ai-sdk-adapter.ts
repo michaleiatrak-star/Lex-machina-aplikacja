@@ -1,5 +1,6 @@
 import { joinContinuation, joinRewrittenTail, rewriteTailPrompt, unfinishedTail } from "./continuation-seams.js";
 import type { LanguageModel, LanguageModelUsage, ModelMessage, SystemModelMessage, ToolSet } from "ai";
+import { compactToolResults } from "../tool-result-compact.js";
 import { AI_SDK_MODEL_FACTORIES } from "./ai-sdk-factories.js";
 import {
   MissingProviderCredentialError,
@@ -1896,7 +1897,7 @@ async function toAiSdkTools(
 
   const sdk = await import("ai");
   const batcher = params.runTools
-    ? new ToolExecutionBatcher(params.runTools)
+    ? new ToolExecutionBatcher(compactToolResults(params.runTools))
     : null;
 
   return Object.fromEntries(

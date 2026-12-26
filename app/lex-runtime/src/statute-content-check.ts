@@ -1,4 +1,4 @@
-import { citedDocuments, claimAt, type CitedDocument } from "./case-content-grounding.js";
+import { claimAt, statuteClaim, type CitedDocument } from "./case-content-grounding.js";
 import { detectLegalReferences } from "./finalization-gate.js";
 import { nationalRecord } from "./national-rag/references.js";
 import { parseSemanticVerdicts, relevantExcerpt, type SemanticCheck, type SemanticVerdict } from "./case-semantic-check.js";
@@ -35,17 +35,39 @@ export const STATUTE_JUDGE_SYSTEM =
   "reason (jedno zdanie po polsku) i quote (dosłowny fragment brzmienia, 10–200 znaków, znak w znak): " +
   '{"verdicts":[{"signature":"…","claim":"SUPPORTED"},{"signature":"…","claim":"UNSUPPORTED","thesis":"…","reason":"…","quote":"…"}]}';
 
+/**
+ * The provisions of one batch mostly stand in the same passage: it was written out under each of them (three
+ * recorded claims: 470 of 967 thousand characters were such copies). It stands once, under the first of them; the
+ * others point to it. The pointer says what to judge: a bare "see above" lost the objection to a sentence that drew
+ * more from art. 21 KPC than it says (0 of 10 repeats against 23 of 34 with the copies; with this wording 24 of 24).
+ * The application's own marks stay in the passage: without them the same objection came in 29 of 36.
+ */
 export function statuteJudgePrompt(documents: CitedDocument[], question = "", answer = ""): string {
   const asked = question.trim() ? `PYTANIE UŻYTKOWNIKA (tylko dla oceny reverses):\n${question.trim().slice(0, 4_000)}\n\nWNIOSEK ODPOWIEDZI (jej początek, tylko dla oceny reverses):\n${answer.trim().slice(0, 400)}\n\n---\n\n` : "";
+  const claims = documents.map((document) => document.claim.trim());
   return asked + documents
-    .map((document, index) =>
-      [
+    .map((document, index) => {
+      const first = claims.indexOf(claims[index]!);
+      return [
         `PRZEPIS P${index + 1}: ${document.signature}`,
-        `CO ODPOWIEDŹ MÓWI O NIM:\n${document.claim.trim()}`,
+        `CO ODPOWIEDŹ MÓWI O NIM:\n${
+          first === index
+            ? claims[index]!
+            : `(ten sam fragment odpowiedzi co przy P${first + 1}, w całości; oceń w nim każde zdanie, przy którym powołano ${document.signature}, razem z tym, co to zdanie wywodzi z przepisu)`
+        }`,
         `BRZMIENIE (z ELI):\n${relevantExcerpt(document.text, "", document.claim)}`
-      ].join("\n\n")
-    )
+      ].join("\n\n");
+    })
     .join("\n\n---\n\n");
+}
+
+/**
+ * The provision a verdict names by its place on the list ("P1", "P1: art. 5"): such a reply was dropped whole, an
+ * objection in it too, and the provision kept its ✅ (6 of 152 recorded checks).
+ */
+function listedSignature(signature: string, documents: CitedDocument[]): string {
+  const place = /^\s*(?:PRZEPIS\s+)?P(\d{1,2})(?![\p{L}\d])/iu.exec(signature);
+  return (place && documents[Number(place[1]) - 1]?.signature) || signature;
 }
 
 /** Verdicts of the compact judge: an agreeing provision needs no quote; a problem keeps the quote check. */
@@ -67,6 +89,7 @@ export function parseStatuteVerdicts(output: string, documents: CitedDocument[],
     };
   }
   const items = (Array.isArray((raw as { verdicts?: unknown } | null)?.verdicts) ? (raw as { verdicts: Array<Record<string, unknown>> }).verdicts : [])
+    .map((item) => ({ ...item, signature: listedSignature(String(item.signature ?? ""), documents) }) as Record<string, unknown>)
     // "The answer is the opposite", argued from an ordinary rule: the judge's own reasoning about the case,
     // not an exception left out. A right "yes" (art. 568 § 6 KC applied) was marked wrong with § 3 quoted (live test 2026-12-23).
     .map((item) => (item.claim === "PARTIAL" && String(item.should ?? "").trim() && !quotesException(item, documents) ? { signature: item.signature, claim: "SUPPORTED" } : item));
@@ -122,6 +145,71 @@ export function claimsWithWording(sources: string[]): Set<string> {
   return claims;
 }
 
+const CODE = "KC|KPC|KK|KPK|KKW|KKS|KPA|KP|KRO|KSH|KW|KPW|PPSA";
+const position = (url: string | undefined): string => /\/(DU|MP)\/(\d{4}\/\d+)(?!\d)/u.exec(url ?? "")?.slice(1).join("/") ?? "";
+const journalOf = (record: VerificationRecord): string => {
+  const [journal, year, number] = position(record.sourceUrl).split("/");
+  return number ? `${journal === "MP" ? "M.P." : "Dz.U."} ${year} poz. ${number}` : "";
+};
+const codeOf = (claim: string): string => new RegExp(`\\s(${CODE})$`, "iu").exec(claim.trim())?.[1]?.toUpperCase() ?? "";
+/** The act's name written in the record's claim ("art. 13 ust. 2 ustawy o kosztach sądowych …"). */
+const nameOf = (claim: string): string => comparable(claim).replace(/^art\s+\S+(?:\s+(?:§|ust|pkt|lit|zd)\s+\S+)*\s*/u, "").replace(/^ustawy\s+/u, "");
+/** One act: a code by its abbreviation (its two consolidated texts are one act), another by its place in the journal. */
+const actOf = (record: VerificationRecord): string => codeOf(record.claim) || record.actDescriptor?.id || position(record.sourceUrl) || nameOf(record.claim);
+
+/**
+ * The record of the provision a line cites. An article number alone ("art. 5 u.p.n.o.") stands in many acts: 12 of
+ * 13 objections of three recorded claims came from another act's article of the same number (art. 5 KC under a
+ * sentence about payment terms), each with a paid correcting round. The act is taken from the words after the
+ * reference, then from the marker on its line; when neither tells the acts read apart, the judge gets the wording of
+ * each, by the act's name.
+ */
+function citedRecord(records: VerificationRecord[], reference: { claim: string; lineText: string; span?: string }): { record: VerificationRecord; text: string } | undefined {
+  const read = (record: VerificationRecord | undefined) => (record ? { record, text: record.evidence! } : undefined);
+  const cited = comparable(reference.claim);
+  const written = reference.span ?? reference.claim;
+  const code = codeOf(reference.claim);
+  const unit = comparable(code ? reference.claim.trim().slice(0, -code.length) : reference.claim);
+  const same = records.filter((record) => {
+    const claim = comparable(record.claim);
+    return claim === cited || (code ? claim === unit && !nameOf(record.claim) && actOf(record) === code : claim.startsWith(`${unit} `) && !/^(?:§|ust|pkt|lit|zd)\s/u.test(claim.slice(unit.length + 1)));
+  });
+  const acts = new Set(same.map(actOf));
+  const at = reference.lineText.indexOf(written);
+  const rest = at < 0 ? "" : reference.lineText.slice(at + written.length);
+  // The words up to the next article, and the act closing an enumeration ("art. 21 i art. 126¹ § 3 KPC").
+  const enumeration = /^(?:\s*(?:,|i|oraz|lub|albo|w\s+zw\.|w\s+związku\s+z|art\.|§|ust\.|pkt|lit\.|\d[\d\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰[\]]*))+/u.exec(rest)?.[0] ?? "";
+  const after = rest.slice(enumeration.length, enumeration.length + 200).split(/(?<!\p{L})art\.\s*\d/iu)[0]!;
+  const namedCode = code || (new RegExp(`^\\s*(${CODE})(?!\\p{L})`, "u").exec(after)?.[1] ?? "");
+  const marked = new Set([...rest.matchAll(/\/(DU|MP)\/(\d{4}\/\d+)(?!\d)/gu)].map((match) => `${match[1]}/${match[2]}`));
+  for (const match of rest.matchAll(/(Dz\.\s?U\.|M\.\s?P\.)\s*(?:z\s*)?(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/gu)) marked.add(`${match[1]!.startsWith("M") ? "MP" : "DU"}/${match[2]}/${match[3]}`);
+  // A code only carried over from another line ("art. 5" after "art. 5 KC"): the marker beside the article decides.
+  if (code && !codeOf(written)) {
+    const elsewhere = records.filter((record) => marked.has(position(record.sourceUrl)) && actOf(record) !== code && new RegExp(`^${unit.replace(/[^\p{L}\p{N} ]/gu, "\\$&")}(?! (?:§|ust|pkt|lit|zd) )(?: |$)`, "u").test(comparable(record.claim)));
+    if (new Set(elsewhere.map(actOf)).size === 1) return read(elsewhere.at(-1));
+  }
+  if (namedCode) return read(same.filter((record) => actOf(record) === namedCode).at(-1));
+  const named = comparable(after);
+  const byName = same.filter((record) => {
+    const name = nameOf(record.claim);
+    return name.length > 8 && !codeOf(record.claim) && named.includes(name);
+  });
+  if (byName.length) return read(byName.at(-1));
+  const byMarker = same.filter((record) => marked.has(position(record.sourceUrl)));
+  if (new Set(byMarker.map(actOf)).size === 1) return read(byMarker.at(-1));
+  if (acts.size > 1) {
+    const last = [...acts].map((act) => same.filter((record) => actOf(record) === act).at(-1)!);
+    return {
+      record: last.at(-1)!,
+      text: `(Artykuł o tym numerze odczytano w kilku aktach; oceniaj według brzmienia aktu, o którym mówi odpowiedź.)\n\n${last.map((record) => `[${record.actDescriptor?.title ?? (nameOf(record.claim) || journalOf(record))}] ${record.evidence!.trim()}`).join("\n\n")}`
+    };
+  }
+  if (!acts.size) return undefined;
+  // One act read, another one written next to the article ("art. 21 u.k.s.c." with only art. 21 KPC read).
+  const only = same.at(-1)!;
+  return codeOf(only.claim) && /^\s*(?:ustawy|rozporządzenia|\p{Lu}{2,}(?!\p{L})|(?:\p{Ll}{1,4}\.){2,})/u.test(after.replace(/^[\s*_]+/u, "")) ? undefined : read(only);
+}
+
 /** Provisions the answer cites that the application verified with their wording, paired with the ledger record. */
 export function statuteItems(answer: string, records: VerificationRecord[], skip: ReadonlySet<string> = new Set()): StatuteItem[] {
   const readable = records.filter(
@@ -133,13 +221,23 @@ export function statuteItems(answer: string, records: VerificationRecord[], skip
   // The closing notes name acts of their own ("art. 6 ustawy o radcach prawnych"): judged as art. 6 KC (live test 2026-12-22).
   const footer = /\n(?:⚖️ \*\*Zastrzeżenie|⚠️ \*\*Przed podpisaniem)/u.exec(answer);
   const body = footer ? answer.slice(0, footer.index) : answer;
-  const documents = citedDocuments(body, usable.map((record) => JSON.stringify({ claim: record.claim, evidence: record.evidence })));
   const items: StatuteItem[] = [];
-  for (const document of documents) {
-    if (document.kind !== "statute") continue;
-    const cited = comparable(document.signature);
-    const record = usable.find((item) => comparable(item.claim) === cited) ?? usable.find((item) => comparable(item.claim).startsWith(`${cited} `));
-    if (record) items.push({ document, record });
+  const paragraphs = body.split(/\n\s*\n/u);
+  const judged = new Set<string>();
+  for (const reference of detectLegalReferences(body)) {
+    if (reference.kind !== "statute" || /^article/iu.test(reference.claim)) continue;
+    const cited = comparable(reference.claim);
+    const found = citedRecord(usable, reference);
+    if (!found) continue;
+    const { record, text } = found;
+    if (judged.has(`${cited}\u0000${actOf(record)}`)) continue;
+    const claim = statuteClaim(paragraphs, reference.lineText, cited);
+    if (claim === null) continue;
+    judged.add(`${cited}\u0000${actOf(record)}`);
+    // The same article of two acts ("art. 21" KPC and the act on court costs): each has its own verdict.
+    const written = codeOf(reference.claim) && codeOf(reference.claim) !== actOf(record) && reference.span ? reference.span : reference.claim;
+    const signature = items.some((item) => comparable(item.document.signature) === comparable(written)) ? `${written} (${journalOf(record) || record.claim})` : written;
+    items.push({ record, document: { signature, kind: "statute", claim, text } });
   }
   const national = readable.filter((record) => record.nationalActs && record.kind === "statute");
   if (national.length) for (const reference of detectLegalReferences(body)) {

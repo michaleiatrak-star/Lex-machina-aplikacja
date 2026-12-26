@@ -6727,23 +6727,32 @@ export class SafeSessionExecutor implements SessionExecutor {
       // A local model takes its provisions in one call (one request at a time anyway); a cloud
       // model's batches run side by side.
       const statuteBatch = request.model.startsWith("local/") ? STATUTE_JUDGE_BATCH_LOCAL : STATUTE_JUDGE_BATCH;
+      const statuteVerdicts = new Map<string, SemanticVerdict>();
       const judgeStatutes = async (answer: string) => {
         if (!statuteCheckOn) return { items: [] as ReturnType<typeof statuteItems>, problems: [] as SemanticVerdict[] };
         const items = statuteItems(answer, ledger.all(), alreadyJudged);
+        // The re-check after a correction judges the whole text: a provision whose passage, wording, question and
+        // conclusion are the same as before keeps its verdict, also when its batch is now a different one.
+        const pairKey = (document: (typeof items)[number]["document"]) => [document.signature, document.claim, document.text, topic, answer.trim().slice(0, 400)].join("\u0000");
+        const fresh = items.filter((item) => !statuteVerdicts.has(pairKey(item.document)));
         const batches: Array<typeof items> = [];
-        for (let start = 0; start < items.length; start += statuteBatch) batches.push(items.slice(start, start + statuteBatch));
-        const judged = await Promise.all(
+        for (let start = 0; start < fresh.length; start += statuteBatch) batches.push(fresh.slice(start, start + statuteBatch));
+        await Promise.all(
           batches.map(async (group) => {
             const batch = group.map((item) => item.document);
             try {
-              return statuteProblems(parseStatuteVerdicts(await judge(STATUTE_JUDGE_SYSTEM, statuteJudgePrompt(batch, topic, answer)), batch, topic, answer));
+              const check = parseStatuteVerdicts(await judge(STATUTE_JUDGE_SYSTEM, statuteJudgePrompt(batch, topic, answer)), batch, topic, answer);
+              for (const document of batch) {
+                const verdict = check.verdicts.find((item) => item.signature === document.signature);
+                if (verdict) statuteVerdicts.set(pairKey(document), verdict);
+              }
             } catch {
               // no verdict: the provision keeps its ✅ for existence and wording
-              return [] as SemanticVerdict[];
             }
           })
         );
-        return { items, problems: judged.flat() };
+        const judged = items.flatMap((item) => statuteVerdicts.get(pairKey(item.document)) ?? []);
+        return { items, problems: statuteProblems({ verdicts: judged, rejected: [] }) };
       };
       // All three on one text, side by side; the statutes after the draft's automatic verification.
       const detect = async () => {

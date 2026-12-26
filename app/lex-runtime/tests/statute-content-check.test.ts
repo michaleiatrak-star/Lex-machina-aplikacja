@@ -266,3 +266,47 @@ describe("an exception left out that turns the answer round", () => {
     expect(statuteJudgePrompt([document])).not.toContain("PYTANIE UŻYTKOWNIKA");
   });
 });
+
+describe("the act a bare article belongs to (recorded claims 2026-12-25)", () => {
+  const read = (claim: string, position: string, evidence: string) => ({ claim, kind: "statute" as const, status: "VERIFIED" as const, fetchedAt: "2026-12-25", evidence, sourceUrl: `https://api.sejm.gov.pl/eli/acts/DU/${position}/text.html` });
+  const kc = read("art. 5 KC", "2026/795", "Art. 5. Nie można czynić ze swego prawa użytku, który by był sprzeczny z zasadami współżycia społecznego.");
+  const uth = read("art. 5", "2023/1790", "Art. 5. Jeżeli strony przewidziały termin zapłaty dłuższy niż 30 dni, wierzyciel może żądać odsetek ustawowych.");
+  const costs = read("art. 21 ustawy o kosztach sądowych w sprawach cywilnych", "2025/1228", "Art. 21. Końcówkę opłaty zaokrągla się w górę do pełnego złotego.");
+  const kpc = read("art. 21 KPC", "2026/468", "Art. 21. Jeżeli powód dochodzi pozwem kilku roszczeń, zlicza się ich wartość.");
+  const texts = (answer: string, records = [kc, uth, costs, kpc]) => statuteItems(answer, records).map((item) => item.document.text);
+
+  it("comes from the marker, the act's name or the code closing an enumeration", () => {
+    expect(texts("Odsetki należą się po 30 dniach (art. 5 u.p.n.o.) ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.html#arti_5, 2026-12-25].")).toEqual([uth.evidence]);
+    expect(texts("Opłatę zaokrągla się: art. 21 ustawy o kosztach sądowych w sprawach cywilnych.")).toEqual([costs.evidence]);
+    expect(texts("Wartość sporu to suma roszczeń: ⚠️[art. 21 i art. 126¹ § 3 KPC — WERYFIKACJA W3].")).toEqual([kpc.evidence]);
+  });
+
+  it("two acts' articles of one number are judged each on its own wording", () => {
+    const items = statuteItems("Kara jest nadużyciem prawa, art. 5 KC.\n\nOdsetki po 30 dniach, art. 5 ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.html#arti_5, 2026-12-25].", [kc, uth]);
+    expect(items.map((item) => item.document.text)).toEqual([kc.evidence, uth.evidence]);
+    expect(new Set(items.map((item) => item.document.signature)).size).toBe(2);
+  });
+
+  it("undecided: the judge gets both wordings by the acts' names; another act than the one read: none", () => {
+    const [both] = texts("Odsetki należą się po 30 dniach, art. 5.");
+    expect(both).toContain(kc.evidence);
+    expect(both).toContain(uth.evidence);
+    expect(texts("Opłatę zaokrągla się, art. 21 ustawy o opłatach lokalnych.", [kpc])).toEqual([]);
+  });
+});
+
+describe("the judge's request and reply (measured 2026-12-26)", () => {
+  const passage = "Termin skraca się do 60 dni: art. 7 ✅ [VER: https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.html#arti_7, 2026-12-25], a zamiast 90 dni stosuje się 60: art. 13.";
+  const documents = ["art. 7", "art. 13"].map((signature) => ({ signature, kind: "statute" as const, claim: passage, text: `${signature}. Termin zapłaty nie może przekraczać 60 dni.` }));
+
+  it("a passage of two provisions stands once, and the pointer says what to judge", () => {
+    const prompt = statuteJudgePrompt(documents);
+    expect(prompt.split("Termin skraca się do 60 dni").length).toBe(2);
+    expect(prompt).toContain("co przy P1, w całości; oceń w nim każde zdanie, przy którym powołano art. 13");
+  });
+
+  it("a verdict given by the place on the list counts, an objection too", () => {
+    const reply = '{"verdicts":[{"signature":"P1","claim":"SUPPORTED"},{"signature":"P2: art. 13","claim":"UNSUPPORTED","thesis":"t","reason":"r","quote":"Termin zapłaty nie może przekraczać 60 dni"}]}';
+    expect(parseStatuteVerdicts(reply, documents).verdicts.map((item) => `${item.signature}:${item.claim}`)).toEqual(["art. 7:SUPPORTED", "art. 13:UNSUPPORTED"]);
+  });
+});

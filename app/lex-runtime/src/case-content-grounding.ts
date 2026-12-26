@@ -300,15 +300,26 @@ export function citedDocuments(answer: string, sources: string[]): CitedDocument
       const wording = wordings.get(claim) ?? [...wordings.entries()].find(([key]) => key.startsWith(`${claim} `))?.[1];
       const key = `statute:${claim}`;
       if (!wording || cited.has(key)) continue;
-      const index = paragraphs.findIndex((paragraph) => paragraph.includes(reference.lineText.trim().slice(0, 40)));
-      // A technical gate block ("**WYJ-GATE** … nowelizacje po t.j. nie dotykają art. 231") describes the check,
-      // not the provision: judged as a claim it brought a false warning (live pleading 2026-12-22).
-      if (index >= 0 && GATE_BLOCK.test(paragraphs[index]!)) continue;
-      const first = index >= 0 ? claimWindow(paragraphs, index) : reference.lineText;
-      cited.set(key, { signature: reference.claim, kind: "statute", claim: [first, ...provisionSections(paragraphs, claim, first)].join("\n\n"), text: wording });
+      const about = statuteClaim(paragraphs, reference.lineText, claim);
+      if (about === null) continue;
+      cited.set(key, { signature: reference.claim, kind: "statute", claim: about, text: wording });
     }
   }
   return [...cited.values()];
+}
+
+/**
+ * What the answer says about a provision cited on this line, with the sections headed by it; null for a
+ * technical gate block ("**WYJ-GATE** … nowelizacje po t.j. nie dotykają art. 231"), which describes the check,
+ * not the provision: judged as a claim it brought a false warning (live pleading 2026-12-22).
+ */
+export function statuteClaim(paragraphs: string[], lineText: string, claim: string): string | null {
+  const line = lineText.trim();
+  const whole = paragraphs.findIndex((paragraph) => paragraph.includes(line));
+  const index = whole >= 0 ? whole : paragraphs.findIndex((paragraph) => paragraph.includes(line.slice(0, 40)));
+  if (index >= 0 && GATE_BLOCK.test(paragraphs[index]!)) return null;
+  const first = index >= 0 ? claimWindow(paragraphs, index) : lineText;
+  return [first, ...provisionSections(paragraphs, claim, first)].join("\n\n");
 }
 
 /** What the answer says about the provision cited on this line: its paragraph and the ones after it. */
