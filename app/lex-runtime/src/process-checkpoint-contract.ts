@@ -37,7 +37,7 @@ const LATER_STEP_RESOURCES: Readonly<Partial<Record<ProcessPleadingCheckpoint, r
   // The skill's own modules, at the step SKILL.md and MODULY-MAPA run them (2026-11-13: each rode on
   // every step): ELIMINACJA-TEZ W1.2a-POST after CLAIM-VALIDATION, KARTA-DOWODU KROK KD before the
   // chain, FAKTY W3.3, REDAKCJA the text's quality, AUDIT-BUNDLE after FINAL.
-  "CP-1a": ["pisma-procesowe-v3/modules/MOD-ELIMINACJA-TEZ.md"],
+  "CP-1a": ["pisma-procesowe-v3/modules/MOD-ELIMINACJA-TEZ.md", "JUR:pisma-zadania-uboczne"],
   "CP-1c-macierz": ["shared/MOD-KARTA-DOWODU.md"],
   "CP-1c-lancuch": ["shared/MOD-GRAF-PRZYCZYNOWY.md", "shared/MOD-KARTA-DOWODU.md"],
   "CP-W1": ["shared/MOD-RED-TEAM-WLASNY.md", "shared/MOD-GRAF-PRZYCZYNOWY.md"],
@@ -345,6 +345,9 @@ export function evaluateCheckpointOutput(checkpoint: ProcessPleadingCheckpoint, 
   // MOD-ELIMINACJA-TEZ is loaded at every CP-1a; its output is the ET-4 list (ET-Q2: "raport ET-4
   // wygenerowany?"). Live run 2026-11-24 (real9): CP-1a closed without it, real7 had it.
   if (checkpoint === "CP-1a" && !/\bET-4\b|WYELIMINOWAN\p{L}*/iu.test(text)) missing.push("W1.2a-POST_RAPORT_ET-4 (lista eliminacji żądań: zatwierdzone / ewentualne + CV-ALT / wyeliminowane, MOD-ELIMINACJA-TEZ)");
+  // The same claim went out once with interest and compensation and once without (runs of 2026-12-26):
+  // every item of the fixed list gets a decision, or the step says why the list does not apply.
+  if (checkpoint === "CP-1a" && !/\bET-2K\b|KOMPLETNOŚ\p{L}*\s+ŻĄDA\p{L}*/iu.test(text)) missing.push("ET-2K_KOMPLETNOSC_ZADAN (żądania uboczne i wnioski: ZGŁASZAM / POMIJAM / DO DECYZJI z powodem, MOD-ELIMINACJA-TEZ; pismo bez żądań: „ET-2K: nie dotyczy — powód”)");
   if (facts.witnessTestimony && checkpoint === "CP-ATAK" && !/SW-TARCZKA/u.test(text)) missing.push("W2.4c_SW-TARCZKA (antycypacja ataku na naszego świadka albo „SW-TARCZKA: nie dotyczy — powód”)");
   const escaped = checkpoint.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const mention = new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`, "iu");

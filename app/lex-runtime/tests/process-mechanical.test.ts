@@ -354,7 +354,7 @@ describe("a checkpoint answer missing its contract elements", () => {
     const first = "Rama faktów: strony, roszczenie 48 000 zł, wezwanie do zapłaty z 2 marca 2026.";
     // Only the missing parts come back (no rewrite of the answer): the application appends them.
     const second = "=== DOPISEK ===\n[CP-1a] Raport etapu: rama faktów zakończona.";
-    const third = "=== DOPISEK ===\nRaport ET-4: zatwierdzone: zapłata 48 000 zł; wyeliminowane: brak.";
+    const third = "=== DOPISEK ===\nET-2K: odsetki POMIJAM, strona ich nie chce.\nRaport ET-4: zatwierdzone: zapłata 48 000 zł; wyeliminowane: brak.";
     providers.register({
       id: "openai",
       label: "mechanical",
