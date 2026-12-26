@@ -1,4 +1,5 @@
 import { inactiveCorpusFolders } from "../jurisdiction.js";
+import { compactToolResults } from "../tool-result-compact.js";
 import { noteAccountLimit } from "./account-limit.js";
 import { reportUsage } from "./usage-meter.js";
 import { CASE_MEMORY_TURN } from "../conversation-turns.js";
@@ -5909,7 +5910,12 @@ async function streamAccountSessionText(
   // Without a matter's key there is no thread to resume. The keyless calls (a step's supplement, a check)
   // shared one saved thread: a supplement resumed another case's session from hours before, with its model and
   // 830 thousand tokens of its history (live test 2026-12-22).
-  const params: ProviderStreamParams = requested.continuityKey ? requested : { ...requested, accountContinuity: "none" };
+  const params: ProviderStreamParams = {
+    ...requested,
+    ...(requested.continuityKey ? {} : { accountContinuity: "none" as const }),
+    // The application's checks have read the full results; the model gets each repetition once.
+    ...(requested.runTools ? { runTools: compactToolResults(requested.runTools) } : {})
+  };
   const allowedTools = new Set(
     (params.tools ?? [])
       .map((tool) => tool.function.name)
