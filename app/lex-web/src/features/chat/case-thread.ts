@@ -43,7 +43,7 @@ export type CaseChatMessage = {
   restorations?: RestorationMark[];
   generatedDocument?: GeneratedDocumentRef;
   // The answer is itself a letter kept in the case: "Pobierz .docx" makes its file mechanically.
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; contract?: boolean };
   widgets?: ChatWidget[];
   // Ramka weryfikacji sn.pl (tylko bieżąca odpowiedź; nie jest zapisywana w wątku).
   sourceVerification?: import("../../api.js").SourceVerification;

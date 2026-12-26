@@ -7,7 +7,8 @@ import {
   completeContractCheckpoint,
   contractCheckpointBatch,
   contractCheckpointsClosedByAnswer,
-  createContractAnalysisState
+  createContractAnalysisState,
+  joinsContractSteps
 } from "./contract-analysis-state.js";
 import {
   completeContractExecution,
@@ -20,6 +21,26 @@ const CASE_ID =
 describe(
   "contract-analysis execution gate",
   () => {
+    it("a small contract being corrected: every open step in one answer, closed by its trace", () => {
+      const state = createContractAnalysisState(CASE_ID, "REDACTION");
+      expect(requireContractExecutionPermit(state).checkpoints).toEqual(["AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE"]);
+      const permit = requireContractExecutionPermit(state, true);
+      expect(permit.checkpoints).toEqual(["AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE", "AU-GENCORE", "AU-GENBUILD", "AU-GENSHARED", "AU-HYBRID", "AU-STRIP", "AU-POST", "AU-DISC"]);
+      const trace = (strip: string) =>
+        permit.checkpoints.map((item) => `| ${item} | ${item === "AU-STRIP" ? strip : item === "AU-GENSHARED" ? "— N/A: bez modułów dodatkowych" : "✅ wykonano"} |`).join("\n");
+      const closed = (strip: string) => completeContractExecution(state, permit, ["audit:1"], contractCheckpointsClosedByAnswer(trace(strip), permit.checkpoints));
+      expect(closed("✅ wykonano").stage).toBe("COMPLETE");
+      // A step the answer left open holds the ones after it.
+      expect(closed("⚠️ POMINIĘTY").closedCheckpoints.at(-1)).toBe("AU-HYBRID");
+    });
+
+    it("joins by the size of the files, or as the setting says", () => {
+      expect(joinsContractSteps({ files: 2, chars: 6_000 }, "")).toBe(true);
+      expect(joinsContractSteps({ files: 2, chars: 90_000 }, "")).toBe(false);
+      expect(joinsContractSteps({ files: 12, chars: 6_000 }, "")).toBe(false);
+      expect(joinsContractSteps({ files: 2, chars: 6_000 }, "0")).toBe(false);
+    });
+
     it(
       "issues one permit for the current AU checkpoint",
       () => {

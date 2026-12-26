@@ -491,7 +491,11 @@ export function contractCheckpointPromptLines(context: { checkpoint: ContractChe
     ...batch.map((checkpoint) => `- ${checkpoint}: ${CONTRACT_CHECKPOINT_SECTIONS[checkpoint]}`),
     "Execute these AU checkpoints in order in this turn. When a checkpoint needs the user (missing document, a question that changes the analysis), stop there: ask, and do not write the later checkpoints.",
     "End the answer with the trace table of the checkpoints: one row per checkpoint, its ID and its mark (✅ done, — N/A with the reason, ⚠️ POMINIĘTY or ⬛ with what is missing). The runtime closes the checkpoints up to the first one not marked ✅ or N/A.",
-    "Do not write output reserved for the generation or finalization checkpoints."
+    ...(batch.includes("AU-GENBUILD")
+      ? [
+          "The full text of the contract is written ONCE, after the generation steps and already corrected by AU-HYBRID, AU-STRIP and AU-POST: do these checks before writing it, never a second version. Between a line `=== TEKST UMOWY ===` and a line `=== KONIEC TEKSTU UMOWY ===` stands the clean text for the parties, with no verification marks, notes or step names. What the user should know (changes made, verification, assumptions, risks) stands briefly outside it; no separate report for each step."
+        ]
+      : ["Do not write output reserved for the generation or finalization checkpoints."])
   ];
 }
 

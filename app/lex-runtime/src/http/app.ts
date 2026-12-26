@@ -327,6 +327,7 @@ import {
 } from "../chronology-date-trigger.js";
 import {
   contractCheckpointsClosedByAnswer,
+  joinsContractSteps,
   createContractAnalysisState,
   nextContractCheckpoint,
   type ContractAnalysisState
@@ -9178,7 +9179,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           // An analysis answer is an opinion; its draft names what stayed unverified.
           const ast = letterMarkupAst(answerMarkup.markup, {
-            documentType: !answerMarkup.letter ? "opinion" : documentType === "pleading" ? "pleading" : "letter",
+            documentType: answerMarkup.contract ? "contract" : !answerMarkup.letter ? "opinion" : documentType === "pleading" ? "pleading" : "letter",
             styleProfile: effectiveStyleProfile
           });
           const ready = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", (caseDataKey) =>
@@ -13481,7 +13482,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         const permit =
           requireContractExecutionPermit(
-            state
+            state,
+            // A small contract: all its open steps in one answer (joinsContractSteps); a local model does one.
+            !request.model.startsWith("local/") &&
+              !asksForSingleSteps(parseSkillSelectionEnvelope(request.query).query) &&
+              joinsContractSteps({
+                files: (request.documentAttachments ?? []).length,
+                chars: (request.documentAttachments ?? []).reduce((sum, attachment) => sum + attachment.chunks.reduce((total, chunk) => total + chunk.text.length, 0), 0)
+              })
           );
         request.contractWorkflowContext = {
           mode:
@@ -15396,7 +15404,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         internalState &&
         result.status === "DRAFT_PRESENTABLE" &&
         result.finalization !== "BLOCKED" &&
-        result.audit.result === "PASS" &&
+        // A source that did not answer or a reference left marked is a blocked event of the trail, no reason to
+        // withhold the draft's file: every demand letter was left without "Generuj dokument" (runs of 2026-12-26).
+        (result.audit.result === "PASS" || (!result.audit.missing?.length && (result.audit.violations ?? []).every((item) => item === "blocked_event_present"))) &&
         result.answer &&
         !result.waitingForUser &&
         !result.longDocument &&
@@ -15418,7 +15428,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               }
             })
           );
-          result.answerDocument = { sessionId: result.sessionId };
+          result.answerDocument = { sessionId: result.sessionId, ...(answerDocumentMarkup(result.answer)?.contract ? { contract: true } : {}) };
         } catch (error) {
           console.error("CASE_MEMORY_ANSWER_DOCUMENT_SAVE_FAILED", error instanceof Error ? error.message : String(error));
         }

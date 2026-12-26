@@ -704,8 +704,9 @@ export function letterDocumentPlan(
   // analizator-umow-v1: the contract drafted or corrected in its pipeline becomes a file in the
   // turn that closed AU-STRIP (after AU-HYBRID); the server checks the same state.
   const contract = result.contractWorkflow;
-  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.includes("AU-STRIP") && contract.nextCheckpoint === "AU-POST") {
-    return { documentType: "contract", stage: "FINAL" };
+  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.includes("AU-STRIP") && (contract.nextCheckpoint === "AU-POST" || (contract.nextCheckpoint === null && result.answerDocument?.contract))) {
+    // The answer holds the contract itself (a small one: every step in it): its file from that text, with no model turn.
+    return { documentType: "contract", stage: "FINAL", ...(result.answerDocument?.contract ? { source: "ANSWER" as const, answerSessionId: result.answerDocument.sessionId } : {}) };
   }
   // MOD-REDAKCJA: the corrected pleading as a file ("jako artefakt/plik"); a draft while
   // fields are missing (⬛) or suggestions wait for a decision.

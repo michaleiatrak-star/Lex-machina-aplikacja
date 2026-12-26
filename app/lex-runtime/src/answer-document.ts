@@ -112,6 +112,9 @@ function plainLine(line: string): { text: string; heading: boolean } {
   // A line bold as a whole ("**ODPOWIEDŹ ...**") is a title or a heading, not a bold label.
   const whole = /^(\*\*|__)([^*_\n]+)\1$/u.exec(text);
   if (whole) text = whole[2]!.trim();
+  // The skill's frame ("════════ TREŚĆ PISMA ════════"): its rules are no text of the letter. Taken for the title,
+  // they carried the working part into the file (demand of 2026-12-26).
+  text = text.replace(/^[═─━]{2,}\s*|\s*[═─━]{2,}$/gu, "");
   return { text, heading };
 }
 
@@ -245,7 +248,7 @@ export function answerLetterMarkup(answer: string): string | null {
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;
   const metaAt = earlier(
-    lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
+    lines.findIndex((line, index) => index > titleAt && (LETTER_END.test(line.text) || CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
     workingPartAt(body.split("\n"), titleAt)
   );
   const before = blocksOf(lines.slice(0, titleAt));
@@ -335,7 +338,7 @@ const TABLE_RULE = /^\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)*\|?$/u;
  * comes from the answer's text without a model turn (a local model writing the document's JSON
  * again took minutes and failed: DOCUMENT_AST_JSON_INVALID). null for an answer without a body.
  */
-export function answerReportMarkup(answer: string): string | null {
+export function answerReportMarkup(answer: string, whole = false): string | null {
   const body = answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "";
   // A quotation stays a quotation ("> ") and an indented item a sub-point in the file
   // (audit 2026-12-20: both reached the file as plain paragraphs).
@@ -346,7 +349,8 @@ export function answerReportMarkup(answer: string): string | null {
     else if (indent >= 2 && LIST_ITEM.test(line.text)) line.text = `${" ".repeat(indent)}${line.text}`;
     return line;
   });
-  const metaAt = lines.findIndex((line, index) => index > 0 && line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")));
+  // A contract's own section may be called "Weryfikacja": its text is taken whole.
+  const metaAt = whole ? -1 : lines.findIndex((line, index) => index > 0 && line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")));
   const blocks = blocksOf(lines.slice(0, metaAt < 0 ? lines.length : metaAt));
   const first = blocks[0];
   if (!first) return null;
@@ -406,7 +410,24 @@ const GAP_LABEL: Record<string, string> = { PERSON: "imię i nazwisko", ADDRESS:
 const withFieldsForUnknownSymbols = (text: string): string =>
   text.replace(/\[PII:([A-Z_]+):\d{4}(?::[A-Z]+)?\]/gu, (_token, kind: string) => `[⬛ UZUPEŁNIJ: ${GAP_LABEL[kind] ?? "dane"}]`);
 
-export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean } | null {
+/**
+ * The contract an answer holds: between the lines the contract steps ask for, else from its title
+ * ("# UMOWA WDROŻENIOWA NR 8/2026", with "§ 1" below) to the next heading of the same rank ("# Uwagi do projektu").
+ */
+export function contractText(answer: string): string | null {
+  const text = answer.replace(/\r\n?/gu, "\n");
+  const marked = /(?:^|\n)[ \t]*=== TEKST UMOWY ===[^\n]*\n([\s\S]*?)\n[ \t]*=== KONIEC TEKSTU UMOWY ===/u.exec(text)?.[1];
+  const titled = /(?:^|\n)(# (?:\*\*)?(?:UMOWA|ANEKS|POROZUMIENIE|REGULAMIN)(?!\p{L})[^\n]*\n[\s\S]*?)(?=\n# |\n[═=]{3,}|$(?![\s\S]))/u.exec(text)?.[1];
+  const found = (marked ?? titled)?.trim();
+  return found && /(?:^|\n)[#*\s]*§\s*1(?!\d)/u.test(found) ? found : null;
+}
+
+export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean; contract?: boolean } | null {
+  const contract = contractText(answer);
+  if (contract) {
+    const markup = answerReportMarkup(withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(contract)), true);
+    if (markup) return { markup, letter: false, contract: true };
+  }
   answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(markedLetter(answer)));
   const letter = answerLetterMarkup(answer);
   if (letter) return { markup: letter, letter: true };

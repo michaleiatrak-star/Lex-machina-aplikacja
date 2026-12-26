@@ -107,7 +107,7 @@ export type WorkspaceThreadMessage = {
   documentRegister?: Array<{ id: string; documentId: string; label: string; kind: string; state: "READ" | "NO_FACTS" | "GAP" | "UNREAD"; parts: number; facts: number; reasons?: string[] }>;
   documentAnalysis?: boolean;
   // The answer is itself a letter kept for its file (answer-document.ts): its session.
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; contract?: boolean };
   // What the application's correcting rounds removed from the answer (answer-corrections.ts).
   corrections?: AnswerCorrection[];
   // The case workflow's steps after this answer (the chat's step list).

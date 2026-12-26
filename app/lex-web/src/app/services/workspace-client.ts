@@ -79,7 +79,7 @@ export type WorkspaceThreadMessage = {
   documentRegister?: DocumentRegisterEntry[];
   documentAnalysis?: boolean;
   // The answer is itself a letter: its .docx is made from it mechanically (no model turn).
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; contract?: boolean };
   corrections?: AnswerCorrection[];
 };
 

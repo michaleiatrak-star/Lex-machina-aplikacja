@@ -1113,7 +1113,7 @@ export type SessionExecutionResponse = {
   corrections?: AnswerCorrection[];
   mandatoryPath?: MandatoryPathView;
   // The answer is itself a letter kept in the case: its file is made from it mechanically.
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; contract?: boolean };
   // A part of a long letter written in parts: checked against its plan and the parts before it.
   longDocument?: { id: string; title: string; part: number; parts: number; ok: boolean; problems: string[]; complete: boolean; next: number | null };
   // Next skill of the pipeline (ACTIVATION-MATRIX).

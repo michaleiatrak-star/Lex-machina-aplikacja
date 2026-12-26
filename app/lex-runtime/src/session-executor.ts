@@ -1340,7 +1340,7 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; contract?: boolean };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;
@@ -8201,7 +8201,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       (skill === "analizator-umow-v1" &&
         request.contractWorkflowContext !== undefined &&
         request.contractWorkflowContext.mode !== "ANALYSIS" &&
-        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID"));
+        (request.contractWorkflowContext.checkpoints ?? [request.contractWorkflowContext.checkpoint]).some((item) => item === "AU-GENSHARED" || item === "AU-HYBRID"));
     const nextFrom =
       taskRoute
         ? { skill: taskRoute.primary, then: taskRoute.then }
