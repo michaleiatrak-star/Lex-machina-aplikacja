@@ -116,8 +116,19 @@ const VERIFIED_RATE = /\d{1,2}(?:,\d{1,2})?\s*%(?:[^|\n%]{0,80}?(?:M\.\s?P\.|Dz\
 // The rate and days of an interest calculation of the report: "× 15,75% × 14/365".
 const PERIOD = /[×x*·]\s*(\d{1,2}(?:,\d{1,2})?)\s*%\s*[×x*·]\s*(\d{1,3})\s*\/\s*365(?!\d)/gu;
 const DAY = 86_400_000;
-/** Days of the periods a line names: "(14 dni)", "17.06–30.06.2025", both days counted. */
-function daysOf(line: string): Set<number> {
+const MONTH_STEMS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paźdz", "listop", "grud"];
+const MONTH_NAME = "(stycznia|lutego|marca|kwietnia|maja|czerwca|lipca|sierpnia|września|października|listopada|grudnia)(?![\\p{L}])";
+/** "18 września – 28 grudnia 2026 r." and "17 – 30 października 2026 r." as "18.9–28.12.2026" and "17.10–30.10.2026". */
+function numericPeriods(line: string): string {
+  const month = (name: string) => MONTH_STEMS.findIndex((stem) => name.toLocaleLowerCase("pl").startsWith(stem)) + 1;
+  return line
+    .replace(new RegExp(`(?<![\\d.,])(\\d{1,2})\\.?\\s*[–-]\\s*(\\d{1,2})\\s+${MONTH_NAME}`, "giu"), (_whole, from: string, to: string, name: string) => `${from}.${month(name)}–${to}.${month(name)}`)
+    .replace(new RegExp(`(?<![\\d.,])(\\d{1,2})\\s+${MONTH_NAME}`, "giu"), (_whole, day: string, name: string) => `${day}.${month(name)}`)
+    .replace(/(?<![\d.,])(\d{1,2}\.\d{1,2})\s+(\d{4})(?!\d)/gu, "$1.$2");
+}
+/** Days of the periods a line names: "(14 dni)", "17.06–30.06.2025", "17 – 30 października 2026 r.", both days counted. */
+function daysOf(written: string): Set<number> {
+  const line = numericPeriods(written);
   const days = new Set([...line.matchAll(/(?<![\d,.])(\d{1,3})\s+dni(?!\p{L})/gu)].map((match) => Number(match[1])));
   for (const match of line.matchAll(/(?<!\d)(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s*(?:r\.\s*)?[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})/gu)) {
     const from = Date.UTC(Number(match[3] ?? match[6]), Number(match[2]) - 1, Number(match[1]));

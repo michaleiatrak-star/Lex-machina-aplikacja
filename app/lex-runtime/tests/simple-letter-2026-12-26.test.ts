@@ -6,7 +6,7 @@ import { processDocumentCitationMarkers } from "../src/document-citations.js";
 import { addVerifiedJournalAddresses, FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
-import { fieldUnsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
+import { fieldUnsourcedFigures, unsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
 
 // The demand of 2026-12-26 (invented parties): invoices of 9 840, 12 300 (5 000 paid) and 11 070 zł.
 const DOCUMENTS = ["Faktury: 9 840,00 zł, doręczona 3.09.2026; 12 300,00 zł, doręczona 2.10.2026, wpłata 5 000,00 zł z 30.10.2026; 11 070,00 zł, doręczona 4.11.2026."];
@@ -205,5 +205,17 @@ describe("an objection to an order for payment", () => {
     const defined = "Zapłata przed terminem (art. 481 KC) nie zwalnia. Kodeks cywilny (Dz. U. z 2026 r. poz. 795 z późn. zm.; dalej: KC).";
     expect(addVerifiedJournalAddresses(defined, ledger).text).toBe(defined);
     expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
+  });
+
+  it("counts the interest of a table whose periods are written in words, and still refuses a wrong sum", () => {
+    const table = (interest: string, total: string) => ["WEZWANIE DO ZAPŁATY", "", "Do: Tkalnia sp. z o.o.", "",
+      `Odsetki wynoszą łącznie ${total} zł. Stopa odsetek ustawowych za opóźnienie wynosi 13,75% rocznie.`, "",
+      "| Faktura | Podstawa | Okres | Dni | Odsetki |", "|---|---|---|---|---|",
+      `| FV/112/2026 | 9 840,00 zł | 18 września – 28 grudnia 2026 r. | 102 | ${interest} zł |`,
+      "| FV/131/2026 | 12 300,00 zł | 17 – 30 października 2026 r. | 14 | 64,87 zł |", "",
+      "Z poważaniem", "Prezes Zarządu"].join("\n");
+    const figures = (text: string) => unsourcedFigures(text, { factKeys: ["9840Z", "12300Z"], factTexts: [], readTexts: ["wynosi: 13,75 % w stosunku rocznym"], provisionsRead: () => true });
+    expect(figures(table("378,10", "442,97"))).toEqual([]);
+    expect(figures(table("391,81", "456,68"))).toEqual(expect.arrayContaining(["391,81", "456,68"]));
   });
 });
