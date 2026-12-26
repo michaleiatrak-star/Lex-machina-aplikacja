@@ -18,9 +18,25 @@ const MARKER_SOURCE =
 
 export const VERIFICATION_MARKER = new RegExp(MARKER_SOURCE, "u");
 
+/**
+ * The placeholder a draft leaves for W3 ("⚠️[art. 642 k.c. — WERYFIKACJA W3]") when no correction resolved it: the
+ * provision is the sentence's own text and stays, the technical mark goes; also one whose end a correction took away.
+ * It stood in the file of six of twelve pleadings (live 2026-12-26). The unverified provision is named by the file's
+ * draft header, as any other. A judgment still to be found ("[ORZECZENIE: … → WERYFIKACJA W3]") stays: it is a gap.
+ */
+const W3_PROVISION = /⚠\uFE0F?\s*\[\s*(art\.[^[\]\r\n]*?)(?:\s*(?:[–—-]|→)\s*WERYFIKACJA\s+W3[^\]\r\n]*\]|(?<cut>\))(?=[\s.,;]|$)(?![^[\]\r\n]*WERYFIKACJA\s+W3))/giu;
+const TAKES_PROVISION = /(?:\(|(?:^|\s)(?:podstawie|podstawa prawna:|podstawą jest|zgodnie z|w zw\.? z|w związku z|z|w|i|oraz|lub|albo))\s*$/iu;
+
+function openProvisions(text: string): string {
+  return text.replace(W3_PROVISION, (_mark, provision: string, cut: string | undefined, at: number) => {
+    const bare = TAKES_PROVISION.test(text.slice(Math.max(0, at - 40), at));
+    return bare && !cut ? provision.trim() : bare ? `${provision.trim()})` : `(${provision.trim()})`;
+  });
+}
+
 /** Text without verification markers and without the spaces they leave. */
 export function stripVerificationMarkers(text: string): string {
-  return text
+  return openProvisions(text)
     // "art. 720 § 1 k.c. ✅ [VER: …]." ends the sentence with the abbreviation's own dot,
     // not with "k.c.." once the marker is gone.
     .replace(new RegExp(`\\.(?:[ \\t]*${MARKER_SOURCE})+[ \\t]*\\.`, "gu"), ".")
