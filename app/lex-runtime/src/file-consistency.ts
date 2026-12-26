@@ -23,7 +23,7 @@ const SUM = new RegExp(
 const TERM = new RegExp(String.raw`([+\-−])\s?(${NUMBER})`, "gu");
 // Also as a markdown heading: "## ZAŁĄCZNIKI" was no list, and a correct file with its 15 attachments was refused
 // ("w projekcie 0"), the last step then ran again for nine minutes (live pleading 2026-12-25).
-const ATTACHMENTS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)?\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)?\s*:?\s*(?:\*\*)?\s*$/iu;
+const ATTACHMENTS_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*)*\s*za[łl]ącznik(?:i|ów)?\s*(?:\*\*)*\s*:?\s*(?:\*\*)*\s*$/iu;
 const ITEM = /^\s*(?:(\d+)\s*[.)]|[-–•*])\s+(.+?)\s*$/u;
 const REFERENCE = /\bzał(?:ącznik(?:i|u|iem|a)?|\.)\s*(?:nr\.?\s*)?(\d+)/giu;
 const WORKING_PART = /^\s*(?:#+\s*)?CZĘŚĆ ROBOCZA\b/mu;
@@ -68,10 +68,20 @@ export function wrongSums(text: string): Array<[string, bigint, bigint]> {
   return out;
 }
 
-function attachmentList(lines: FileLine[]): { items: Array<{ number: number | null; text: string }>; rest: string } {
-  const index = lines.findIndex((line) => ATTACHMENTS_HEADING.test(line.text));
-  if (index < 0) return { items: [], rest: lines.map((line) => line.text).join("\n") };
-  const items: Array<{ number: number | null; text: string }> = [];
+type AttachmentList = { items: Array<{ number: number | null; text: string }>; rest: string };
+
+/** The list under the first heading that has one: a table's column headed "Załącznik" has none (live pleading 2026-12-26). */
+function attachmentList(lines: FileLine[]): AttachmentList {
+  for (let index = 0; index < lines.length; index++) {
+    if (!ATTACHMENTS_HEADING.test(lines[index]!.text)) continue;
+    const list = attachmentsUnder(lines, index);
+    if (list.items.length) return list;
+  }
+  return { items: [], rest: lines.map((line) => line.text).join("\n") };
+}
+
+function attachmentsUnder(lines: FileLine[], index: number): AttachmentList {
+  const items: AttachmentList["items"] = [];
   let end = index + 1;
   for (; end < lines.length; end++) {
     const line = lines[end]!;

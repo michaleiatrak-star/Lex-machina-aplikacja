@@ -87,4 +87,14 @@ describe("FILE CHECK: file built from the stored draft (G99, T33)", () => {
     ];
     expect(compareFileWithDraft(draft, file)).toEqual([]);
   });
+
+  it("a column headed \"Załącznik\" in the evidence table is not the list of attachments (live pleading 2026-12-26)", () => {
+    const list = (item: string, number: number) => ({ text: item, listItem: true, number });
+    const cells = ["Lp.", "Dowód", "Załącznik", "Fakty", "1", "Umowa", "nr 1", "zawarcie umowy"].map((cell) => ({ text: cell, listItem: false }));
+    const draft = draftLines("| Lp. | Dowód | Załącznik | Fakty |\n|---|---|---|---|\n| 1 | Umowa | nr 1 | zawarcie umowy |\n\n**Załączniki:**\n\n1. Umowa.\n2. Faktura.\n");
+    const file = [...cells, { text: "Załączniki:", listItem: false }, list("Umowa.", 1), list("Faktura.", 2)];
+    expect(compareFileWithDraft(draft, file)).toEqual([]);
+    expect(compareFileWithDraft(draft, file.slice(0, -1)).map((item) => item.code)).toEqual(["P5", "P8"]);
+    expect(compareFileWithDraft(draft, cells).map((item) => item.code)).toContain("P5");
+  });
 });
