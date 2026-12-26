@@ -555,6 +555,8 @@ const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
 // a paragraph, only the short titles came out bold and one stood alone at a page's end (live pleading 2026-12-22).
 // A demand ("I. oddalenie powództwa;") starts in lower case or ends with a mark.
 export const PLAIN_SECTION = /^(?:[IVXL]+\.\s+[\p{Lu}„].{0,138}[^\s.;,:]|UZASADNIENIE)$/u;
+const SIGNATURE_WORD = /^[([]?\s*(?:własnoręczny\s+)?podpis\s*[)\]]?$/iu;
+const COMPANY_FORM = /(?:sp\.\s*z\s*o\.\s*o\.|S\.\s*A\.|sp\.\s*[kjp]\.|S\.\s*K\.\s*A\.)$/iu;
 const SIGNATURE_DOTS = /^[.…_\s]{6,}$/u;
 
 /**
@@ -626,17 +628,29 @@ export function draftToLetterMarkup(draft: string): string | null {
   // The signature: the short lines after the last paragraph, before the attachments.
   const attachments = lines.findIndex((line, at) => at > title && /^(?:#{1,4}\s*)?(?:\*\*)?(?:[IVXL]+\.\s*)?za[łl][aą]cznik(?:i|ów)\s*:?(?:\*\*)?\s*:?$/iu.test(line.trim()));
   const bodyEnd = attachments >= 0 ? attachments : lines.length;
+  // Short lines, at most six, a company's form ("sp. z o.o.") no end of a sentence. "(podpis)" or the line to sign on in
+  // a paragraph of its own belongs to the name beside it: apart, the name stayed in the body and the file had a second,
+  // empty signature (live pleadings 2026-12-26).
+  const signs = (text: string) => SIGNATURE_DOTS.test(text) || SIGNATURE_WORD.test(text);
+  const signer = (text: string) =>
+    signs(text) ||
+    (text.length <= 80 && (!/[.:;]$/u.test(text) || COMPANY_FORM.test(text)) && !/^(?:\d+[.)]|[-–*•])\s/u.test(text) && !/^#/u.test(text) && !text.startsWith("|"));
+  const block = (end: number) => {
+    let last = end;
+    while (last > index && !lines[last - 1]!.trim()) last -= 1;
+    let first = last;
+    while (first > index && lines[first - 1]!.trim()) first -= 1;
+    const rows = lines.slice(first, last).map((line) => line.trim());
+    return first > index && rows.length > 0 && rows.length <= 6 && rows.every(signer) ? { first, rows } : null;
+  };
   let signatureStart = bodyEnd;
-  for (let at = bodyEnd - 1; at > index; at -= 1) {
-    const text = lines[at]!.trim();
-    if (!text) {
-      if (signatureStart < bodyEnd) break;
-      continue;
-    }
-    if (SIGNATURE_DOTS.test(text) || (text.length <= 80 && !/[.:;]$/u.test(text) && !/^(?:\d+[.)]|[-*•])\s/u.test(text) && !/^#/u.test(text) && bodyEnd - at <= 4)) signatureStart = at;
-    else break;
+  const closing = block(bodyEnd);
+  if (closing) {
+    signatureStart = closing.first;
+    const above = block(closing.first);
+    // A single line above "(podpis)" is the signer only when it reads as a name, not as a sentence of the letter.
+    if (above && (closing.rows.every(signs) ? above.rows.length > 1 || /^\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+){1,3}$/u.test(above.rows[0]!) : above.rows.every(signs))) signatureStart = above.first;
   }
-  if (signatureStart < bodyEnd && signatureStart > index && lines[signatureStart - 1]!.trim()) signatureStart = bodyEnd;
   for (let at = index; at < signatureStart; at += 1) {
     const line = lines[at]!;
     const text = line.trim();
