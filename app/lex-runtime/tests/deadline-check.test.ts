@@ -12,6 +12,12 @@ const WRONG = [
 ].join("\n");
 
 describe("the last day of a deadline", () => {
+  it("a free day named to explain the shift is no wrong end (objection of 2026-12-26)", () => {
+    const text = "Nakaz doręczono 12 grudnia 2026 r., termin wynosi dwa tygodnie.\n\nTermin do wniesienia sprzeciwu upływa 28 grudnia 2026 r., ponieważ 26 grudnia 2026 r. jest sobotą i dniem ustawowo wolnym od pracy, a 27 grudnia 2026 r. niedzielą.";
+    expect(deadlineFindings(text)).toEqual([]);
+    expect(deadlineFindings("Nakaz doręczono 12 grudnia 2026 r., termin wynosi dwa tygodnie i upływa 27 grudnia 2026 r.")).toHaveLength(1);
+  });
+
   it("counts days, weeks and months and moves off free days", () => {
     expect(deadlineEnd("2026-12-02", { count: 2, unit: "tygodnie" }).end).toBe("2026-12-16");
     expect(deadlineEnd("2026-12-10", { count: 14, unit: "dni" })).toEqual({ nominal: "2026-12-24", end: "2026-12-28" });

@@ -133,7 +133,7 @@ export function schemaPointEdits(gaps: readonly SchemaGap[]): string {
 
 const ARTICLE = /(?<![\p{L}])art\.\s*(\d+[a-z]?(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?)(?:\s*§\s*\d+[a-z]?)?/giu;
 // Words with which a justification applies a provision to the facts.
-const APPLIES = /(?:przesłan\p{L}*|spełnion\p{L}*|zachodz\p{L}*|zachodzi|wypełni\p{L}*|w\s+niniejszej\s+sprawie|w\s+tej\s+sprawie|ponieważ|skoro|albowiem|gdyż|bowiem)/iu;
+const APPLIES = /(?:przesłan\p{L}*|spełnion\p{L}*|zachodz\p{L}*|zachodzi|wypełni\p{L}*|w\s+niniejszej\s+sprawie|w\s+tej\s+sprawie|ponieważ|skoro|albowiem|gdyż|bowiem|(?<!\p{L})(?:więc|dlatego)(?!\p{L}))/iu;
 
 /** Articles cited in the motions (before the justification) that the justification never applies to the facts. */
 export function motionProvisionsWithoutPremises(answer: string): string[] {
@@ -146,8 +146,10 @@ export function motionProvisionsWithoutPremises(answer: string): string[] {
   const missing: string[] = [];
   for (const match of petitum.matchAll(ARTICLE)) {
     const number = match[1]!.toLowerCase();
-    const sentences = body.split(/(?<=[.;!?])\s+(?=[\p{Lu}„(])/u).filter((sentence) => new RegExp(`(?<![\\p{L}])art\\.\\s*${number}(?![\\d\\p{L}])`, "iu").test(sentence));
-    if (!sentences.some((sentence) => APPLIES.test(sentence)) && !missing.includes(`art. ${number}`)) missing.push(`art. ${number}`);
+    // The whole paragraph: the motion names the provision, the sentences after it apply it (objection of 2026-12-26:
+    // "Wniosek o zobowiązanie (art. 248 § 1 k.p.c.) składam … Regulamin jest dokumentem …, ponieważ …").
+    const paragraphs = body.split(/\n+/u).filter((sentence) => new RegExp(`(?<![\\p{L}])art\\.\\s*${number}(?![\\d\\p{L}])`, "iu").test(sentence));
+    if (!paragraphs.some((paragraph) => APPLIES.test(paragraph)) && !missing.includes(`art. ${number}`)) missing.push(`art. ${number}`);
   }
   return missing;
 }

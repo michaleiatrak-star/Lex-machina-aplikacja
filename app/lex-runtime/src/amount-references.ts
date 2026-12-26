@@ -304,19 +304,27 @@ export function factProductKeys(keys: Iterable<string>): string[] {
 const MONTH_NAMES = /(?<![\p{L}])(stycz\p{L}*|lut(?:y|ego|ym|emu)|mar(?:zec|ca|cu|cem)|kwie[ct]\p{L}*|maj(?:a|u|em)?|czerw(?:iec|ca|cu|cem)|lip(?:iec|ca|cu|cem)|sierp\p{L}*|wrze[sś]\p{L}*|paździer\p{L}*|listopad\p{L}*|grud\p{L}*)(?![\p{L}])(\s*[–—-]\s*(?=\p{L}))?/giu;
 const MONTH_STEMS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paździer", "listopad", "grud"];
 
+const caseSums = (facts: readonly string[]) =>
+  [...new Set(facts.filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
+const centsKey = (cents: number) => (cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+
+/** Sums of the case multiplied in writing ("6 × 199,00 zł = 1 194,00 zł"): the lawyer checks them at a glance. */
+export function writtenProductKeys(text: string, facts: readonly string[]): string[] {
+  const money = caseSums(facts);
+  return [...text.replace(/[\u00a0\u202f]/gu, " ").matchAll(/(?<![\d,.])(\d{1,3})\s*[×x*]\s*(\d{1,3}(?: \d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*zł/gu)].flatMap((match) => {
+    const amount = Number(match[2]!.replace(/ /gu, "").replace(",", "."));
+    return money.includes(amount) ? [centsKey(Math.round(amount * Number(match[1]) * 100))] : [];
+  });
+}
+
 /**
  * A monthly sum of the case times the months the sentence names ("opłaty za październik, listopad i grudzień 2021 r.
  * (597,00 zł)", "lipiec–wrzesień 2021 r."): 3 × 199 zł, marked ⚠️ in an objection of 2026-12-26.
  */
 export function monthsProductKeys(lineText: string, facts: readonly string[]): string[] {
-  const money = [...new Set(facts.filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
-  const out = new Set<string>();
-  const add = (cents: number) => out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
-  // The multiplication written out ("6 × 199,00 zł = 1 194,00 zł"): the lawyer checks it at a glance.
-  for (const match of lineText.replace(/[\u00a0\u202f]/gu, " ").matchAll(/(?<![\d,.])(\d{1,3})\s*[×x*]\s*(\d{1,3}(?: \d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)\s*zł/gu)) {
-    const amount = Number(match[2]!.replace(/ /gu, "").replace(",", "."));
-    if (money.includes(amount)) add(Math.round(amount * Number(match[1]) * 100));
-  }
+  const money = caseSums(facts);
+  const out = new Set<string>(writtenProductKeys(lineText, facts));
+  const add = (cents: number) => out.add(centsKey(cents));
   for (const part of lineText.replace(/(?<![\p{L}])od\s+(\p{L}+)\s+do\s+(?=\p{L})/gu, "$1–").split(/[;|]|\.\s+(?=\p{Lu})/u)) {
     // Months of dates ("5 lipca, 6 sierpnia") count too: a payment of each month.
     const names = [...part.matchAll(MONTH_NAMES)].map((match) => ({ month: MONTH_STEMS.findIndex((stem) => match[1]!.toLocaleLowerCase("pl").startsWith(stem)), range: Boolean(match[2]) }));

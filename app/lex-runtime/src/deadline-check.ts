@@ -216,6 +216,9 @@ function nearFindings(answer: string, question: string): DeadlineFinding[] {
     if (right.has(place.value) || bases.has(place.value)) continue;
     const nominal = counted.filter((item) => item.nominal === place.value && belongs(place, item));
     if (nominal.some((item) => shiftSaid(place, item))) continue;
+    // "upływa 28 grudnia, ponieważ 26 grudnia jest dniem wolnym, a 27 grudnia niedzielą": a free day between the
+    // nominal end and the true one, named beside the true one, explains the shift (objection of 2026-12-26).
+    if (counted.some((item) => item.nominal < place.value && place.value < item.end && places.some((other) => other.value === item.end && Math.abs(other.start - place.start) < 300))) continue;
     // A day off the true end; or the nominal end (a day off it) that falls on a free day.
     const near = nominal[0] ?? counted.find((item) => belongs(place, item) && Math.abs(time(place.value) - time(item.end)) === DAY && place.value > item.base) ??
       counted.find((item) => belongs(place, item) && item.nominal !== item.end && Math.abs(time(place.value) - time(item.nominal)) <= DAY && place.value > item.base);
