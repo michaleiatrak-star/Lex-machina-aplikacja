@@ -181,10 +181,14 @@ describe("independent review (Gauntlet II.4, T16/T17)", () => {
           ? "---\nname: red-team-strony\n---\nPracujesz dla strony."
           : resource.endsWith("przeciwnik-procesowy.md")
             ? "---\nname: przeciwnik-procesowy\n---\nJesteś pełnomocnikiem strony przeciwnej."
-            : "# MOD\n## 3. Role\nSR-1 PROFIL\n## 4. Raport\nformat\n## 5. Integracja\npipeline"
+            : resource === "JUR:pisma-zadania-uboczne"
+              ? "Lista: rekompensata"
+              : "# MOD\n## 3. Role\nSR-1 PROFIL\n## 4. Raport\nformat\n## 5. Integracja\npipeline"
     );
     expect(sedzia).toContain("Jesteś sędzią referentem.");
     expect(red_team).toContain("Pracujesz dla strony.");
+    // The list of accessory claims goes to the two who judge the demands, not to the opponent.
+    expect([sedzia, red_team, przeciwnik].map((text) => text.includes("Lista: rekompensata"))).toEqual([true, true, false]);
     expect(przeciwnik).toContain("Jesteś pełnomocnikiem strony przeciwnej.");
     expect(przeciwnik).toContain("ZGODNE / NADINTERPRETACJA / BRAK ŹRÓDŁA");
     for (const text of [sedzia, red_team, przeciwnik]) {

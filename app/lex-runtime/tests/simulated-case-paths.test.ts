@@ -63,7 +63,7 @@ const REPORTS: Record<string, string> = {
   "W2-THESES-AND-MODEL": "Model: PEACE. T1: świadek widział przekazanie pieniędzy. Scoring W2: 8/10.",
   "CHECKPOINT-W2": "ŚWIADEK: Jan Nowak\nTYP: naoczny\nSCORING W2: 8\nMODEL: PEACE\nLUKI DOWODOWE: brak\nCHRONOLOGIA ZDARZEŃ: 12 marca",
   "W3-QUESTIONS": "BLOK A: skąd świadek zna strony. BLOK D: sprzeczności. MACIERZ FINALNA: dowód kontrolny D1. SCORING FINALNY: 9.",
-  "CP-1a": "ET-4: wyeliminowane brak.",
+  "CP-1a": "ET-2K: odsetki ZGŁASZAM. ET-4: wyeliminowane brak.",
   "CP-PRE-W2": "GATE-OK",
   "CP-ATAK": "RAPORT D: zarzut braku wezwania.",
   "CP-PEER": "PEER-OK\nRAPORT W3\nSTATUS PISMA: FINAL\nUWAGI REDAKCYJNE PRZED ZŁOŻENIEM: brak\nREJESTR KROKÓW: wszystkie kroki wykonane"

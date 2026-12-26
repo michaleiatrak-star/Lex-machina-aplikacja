@@ -693,7 +693,7 @@ function linkUnmarkedQuotes(
     }
     if (!attributedToDocument(text, match.index, match.index + match[0].length)) continue;
     // "przelewem na rachunek nr …, z tytułem „Zwrot pożyczki z 12.03.2026”": the title the payer is to write.
-    if (/(?:\bz\s+tytułem|\btytuł\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
+    if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
     if (/(?<![\p{L}])proponowan\p{L}*\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*)[^\n„”.]{0,80}:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
     // "Czy dostała Pani też decyzję, że „nie podlega Pani ubezpieczeniom”?": a question to the

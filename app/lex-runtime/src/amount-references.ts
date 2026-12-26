@@ -174,8 +174,8 @@ export function daysBetweenOnLine(lineText: string): string[] {
     const between = Number(range[2]) - Number(range[1]);
     if (between > 0 && Number(range[2]) <= 31) for (const count of [between, between + 1]) keys.add(`${count}D`);
   }
-  // "rok ma 365 dni": the calendar, not a statutory period.
-  const year365 = /(?<![\p{L}])rok\p{L}*\s+(?:ma|liczy|to|=|po)\s+(36[56])\s+dni/iu.exec(lineText);
+  // "rok ma 365 dni", "(13,75% rocznie, rok 365 dni)": the calendar, not a statutory period.
+  const year365 = /(?<![\p{L}])rok\p{L}*\s+(?:(?:ma|liczy|to|=|po)\s+)?(36[56])\s+dni/iu.exec(lineText);
   if (year365) keys.add(`${year365[1]}D`);
   // "sierpień 2026 (bez dnia) | do 31 dni": the length of the month the line names (CLI test 2026-12-22).
   if (/(?<![\p{L}])(?:stycz|mar(?:zec|ca|cu)|maj|lip|sierp|paźdz|grud)\p{L}*\s+\d{4}/iu.test(lineText)) keys.add("31D");
@@ -301,6 +301,47 @@ export function factProductKeys(keys: Iterable<string>): string[] {
   return [...out];
 }
 
+const MONTH_NAMES = /(?<![\p{L}])(stycz\p{L}*|lut(?:y|ego|ym|emu)|mar(?:zec|ca|cu|cem)|kwie[ct]\p{L}*|maj(?:a|u|em)?|czerw(?:iec|ca|cu|cem)|lip(?:iec|ca|cu|cem)|sierp\p{L}*|wrze[sś]\p{L}*|paździer\p{L}*|listopad\p{L}*|grud\p{L}*)(?![\p{L}])(\s*[–—-]\s*(?=\p{L}))?/giu;
+const MONTH_STEMS = ["stycz", "lut", "mar", "kwie", "maj", "czerw", "lip", "sierp", "wrze", "paździer", "listopad", "grud"];
+
+/**
+ * A monthly sum of the case times the months the sentence names ("opłaty za październik, listopad i grudzień 2021 r.
+ * (597,00 zł)", "lipiec–wrzesień 2021 r."): 3 × 199 zł, marked ⚠️ in an objection of 2026-12-26.
+ */
+export function monthsProductKeys(lineText: string, facts: readonly string[]): string[] {
+  const money = [...new Set(facts.filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
+  const out = new Set<string>();
+  for (const part of lineText.split(/[;|]|\.\s+(?=\p{Lu})/u)) {
+    // Months of dates ("5 lipca, 6 sierpnia") count too: a payment of each month.
+    const names = [...part.matchAll(MONTH_NAMES)].map((match) => ({ month: MONTH_STEMS.findIndex((stem) => match[1]!.toLocaleLowerCase("pl").startsWith(stem)), range: Boolean(match[2]) }));
+    const months = new Set<number>();
+    names.forEach(({ month, range }, index) => {
+      const to = range ? names[index + 1]?.month : undefined;
+      for (let at = month; ; at = (at + 1) % 12) { months.add(at); if (to === undefined || at === to || months.size >= 12) break; }
+    });
+    if (months.size < 2) continue;
+    for (const amount of money) {
+      const cents = Math.round(amount * months.size * 100);
+      out.add(cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+    }
+  }
+  return [...out];
+}
+
+/** Whole months between two dates the text itself gives: "minęło ponad 20 miesięcy" is their arithmetic, not a statutory term. */
+export function elapsedMonths(text: string): Set<string> {
+  const written = numericDates(text);
+  const dates = [...new Set([...written.matchAll(/(?<![\d.,§])(\d{1,2})\.\s?(\d{1,2})\.?\s?(\d{4})(?!\d)/gu)].map((match) => `${match[3]}-${match[2]!.padStart(2, "0")}-${match[1]!.padStart(2, "0")}`))].sort().slice(0, 60);
+  const keys = new Set<string>();
+  dates.forEach((from, index) => dates.slice(index + 1).forEach((to) => {
+    const [y1, m1, d1] = from.split("-").map(Number) as [number, number, number];
+    const [y2, m2, d2] = to.split("-").map(Number) as [number, number, number];
+    const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+    if (months > 0) keys.add(`${months}M`);
+  }));
+  return keys;
+}
+
 /**
  * Interest the line counts itself: a sum of the case × a rate read in the case or in its announcement × the days
  * between the line's dates / 365 ("182 040 zł × 8,75% za 32 dni = 1 396,47 zł"). Exact to one grosz.
@@ -331,6 +372,30 @@ export function quarterFeeKeysOnLine(lineText: string, evidence: readonly string
   return statedAmounts(lineText)
     .filter((amount) => amount.key.endsWith("Z") && evidence.some((text) => evidenceHasAmount(text, amount.key)))
     .map((amount) => `${Math.ceil(Math.round(Number(amount.key.slice(0, -1).replace(",", ".")) * 25) / 100)}Z`);
+}
+
+const moneyOf = (key: string): number | null => (/^\d+(?:,\d+)?Z$/u.test(key) ? Math.round(Number(key.slice(0, -1).replace(",", ".")) * 100) : null);
+const moneyKey = (cents: number): string => (cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+
+/** A sum rounded up to a full złoty ("14 789,47 zł, po zaokrągleniu 14 790 zł", art. 21 u.k.s.c. and the value of a dispute). */
+export function roundedUp(key: string): string | null {
+  const cents = moneyOf(key);
+  return cents === null || cents % 100 === 0 ? null : moneyKey(Math.ceil(cents / 100) * 100);
+}
+
+/** Totals of a sum the document calculated itself with one or two of the case's sums (price left + interest + compensation). */
+export function totalsWithKeys(calculated: Iterable<string>, facts: Iterable<string>): string[] {
+  const numbers = (keys: Iterable<string>, limit: number) => [...new Set([...keys].map(moneyOf).filter((cents): cents is number => cents !== null && cents > 0))].slice(0, limit);
+  const [own, given] = [numbers(calculated, 20), numbers(facts, 40)];
+  const totals = new Set<string>();
+  own.forEach((sum, index) => {
+    const others = [...own.slice(index + 1), ...given];
+    others.forEach((first, at) => {
+      totals.add(moneyKey(sum + first));
+      for (const second of others.slice(at + 1)) totals.add(moneyKey(sum + first + second));
+    });
+  });
+  return [...totals];
 }
 
 /** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */

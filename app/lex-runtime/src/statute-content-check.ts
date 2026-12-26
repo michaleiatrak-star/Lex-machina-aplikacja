@@ -185,7 +185,7 @@ function citedRecord(records: VerificationRecord[], reference: { claim: string; 
   for (const match of rest.matchAll(/(Dz\.\s?U\.|M\.\s?P\.)\s*(?:z\s*)?(\d{4})\s*(?:r\.\s*)?poz\.\s*(\d+)/gu)) marked.add(`${match[1]!.startsWith("M") ? "MP" : "DU"}/${match[2]}/${match[3]}`);
   // A code only carried over from another line ("art. 5" after "art. 5 KC"): the marker beside the article decides.
   if (code && !codeOf(written)) {
-    const elsewhere = records.filter((record) => marked.has(position(record.sourceUrl)) && actOf(record) !== code && new RegExp(`^${unit.replace(/[^\p{L}\p{N} ]/gu, "\\$&")}(?! (?:§|ust|pkt|lit|zd) )(?: |$)`, "u").test(comparable(record.claim)));
+    const elsewhere = records.filter((record) => marked.has(position(record.sourceUrl)) && actOf(record) !== code && new RegExp(`^${unit.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")}(?! (?:§|ust|pkt|lit|zd) )(?: |$)`, "u").test(comparable(record.claim)));
     if (new Set(elsewhere.map(actOf)).size === 1) return read(elsewhere.at(-1));
   }
   if (namedCode) return read(same.filter((record) => actOf(record) === namedCode).at(-1));

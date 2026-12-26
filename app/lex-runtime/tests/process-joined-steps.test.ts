@@ -62,7 +62,7 @@ describe("a register line naming closed and open steps", () => {
   });
 
   it("both steps of one answer close", () => {
-    const answer = `## [CP-1a] Weryfikacja\nET-4: lista.\nRejestr: zamknięty CP-1a; otwarty CP-1b i następne.\n✅ CHECKPOINT [CP-1a] — ZAMKNIĘTY\n\n${section("Rejestr: zamknięte CP-1a i CP-1b; otwarty CP-1c-skan i następne.")}`;
+    const answer = `## [CP-1a] Weryfikacja\nET-2K: lista. ET-4: lista.\nRejestr: zamknięty CP-1a; otwarty CP-1b i następne.\n✅ CHECKPOINT [CP-1a] — ZAMKNIĘTY\n\n${section("Rejestr: zamknięte CP-1a i CP-1b; otwarty CP-1c-skan i następne.")}`;
     const split = splitJoinedAnswer({ answer, checkpoint: "CP-1a", ahead: ["CP-1b"], mode: "CHECKPOINT", factsOf: () => ({}) });
     expect(split?.closed.map((step) => step.checkpoint)).toEqual(["CP-1b"]);
   });

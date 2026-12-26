@@ -72,6 +72,28 @@ const META_HEADING =
 // they went into a demand sent to the debtor (live test 2026-12-23).
 const CONTROL_LINE =
   /^[\s*_-]*(?:(?:CN|OŚ|WYJ|REM)-GATE(?![\p{L}])|(?:CN|REM)-\d|Ślad\s+routingu|\[ŚCIEŻKA\s+OBOWIĄZKOWA|⚠️?\uFE0F?\s*Kontrola\s+aplikacji|(?:To|Niniejsz\p{L}+)\s+(?:\p{L}+\s+){0,2}informacj\p{L}+(?:\s+prawn\p{L}+)?(?:,|\s+ma\s+charakter))/iu;
+// The part for the lawyer after a letter, by its own words ("CZĘŚĆ ROBOCZA (nie wysyłać)") or by its place: a rule
+// and a Markdown heading below the signature. The notes of a demand (its weak points, a claim left out) would have
+// gone to the debtor in the file (demand of 2026-12-26). Only for a letter: an analysis may have such headings.
+const WORKING_PART = /^[\s*_]*(?:część\s+robocza|(?:materiał|notatki?)\s+robocz\p{L}*|.{0,60}\(?(?:nie\s+wysyłać|nie\s+wysyłaj|tylko\s+dla\s+(?:prawnika|kancelarii)))(?![\p{L}])/iu;
+const LETTER_CLOSED = /^[\s*_]*(?:załączniki?\s*:?|z\s+(?:poważaniem|wyrazami)|(?:[….]\s?){4,}|_{4,}|\[?(?:własnoręczny\s+)?podpis)/iu;
+const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
+/** Where the part after the letter begins among the answer's lines, the title at `titleAt`; -1 when none does. */
+function workingPartAt(lines: readonly string[], titleAt: number): number {
+  let closed = false;
+  for (let index = titleAt + 1; index < lines.length; index += 1) {
+    const { text, heading } = plainLine(lines[index]!);
+    if (text.length <= 100 && (heading || !/[.;]$/u.test(text)) && WORKING_PART.test(text)) return index;
+    if (LETTER_CLOSED.test(text)) closed = true;
+    if (closed && RULE_LINE.test(lines[index]!)) {
+      const next = lines.findIndex((line, at) => at > index && line.trim() !== "");
+      if (next > 0 && plainLine(lines[next]!).heading) return index;
+    }
+  }
+  return -1;
+}
+const earlier = (a: number, b: number): number => (a < 0 ? b : b < 0 ? a : Math.min(a, b));
+
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
 const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
@@ -175,7 +197,8 @@ const LETTER_END = /^[-=*_\s]*KONIEC\s+PISMA(?![\p{L}])/iu;
 
 /** The lines of the answer its letter takes: from the court or the place and date above the title to the report below it. */
 export function answerLetterLines(answer: string): { from: number; to: number } | null {
-  const lines = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n").map((line) => plainLine(line).text);
+  const written = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n");
+  const lines = written.map((line) => plainLine(line).text);
   // The title with the motions under it, no other title between them: an answer may open with a report under its own
   // capitals and mention motions there, and a letter ends with "wnoszę jak na wstępie".
   const titleAt = lines.findIndex((line, index) => {
@@ -189,8 +212,9 @@ export function answerLetterLines(answer: string): { from: number; to: number } 
   const courtAt = nearest(titleAt, 60, COURT);
   const dateAt = nearest(courtAt < 0 ? titleAt : courtAt, courtAt < 0 ? 60 : 6, PLACE_DATE);
   const headerAt = dateAt < 0 ? courtAt : dateAt;
-  const endAt = lines.findIndex(
-    (line, index) => index > titleAt && (LETTER_END.test(line) || CONTROL_LINE.test(line) || (line.length <= 60 && META_HEADING.test(line.replace(/[*_]/gu, ""))))
+  const endAt = earlier(
+    lines.findIndex((line, index) => index > titleAt && (LETTER_END.test(line) || CONTROL_LINE.test(line) || (line.length <= 60 && META_HEADING.test(line.replace(/[*_]/gu, ""))))),
+    workingPartAt(written, titleAt)
   );
   return { from: headerAt < 0 ? titleAt : headerAt, to: endAt < 0 ? lines.length : endAt };
 }
@@ -220,7 +244,10 @@ export function answerLetterMarkup(answer: string): string | null {
     });
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;
-  const metaAt = lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, "")))));
+  const metaAt = earlier(
+    lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
+    workingPartAt(body.split("\n"), titleAt)
+  );
   const before = blocksOf(lines.slice(0, titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;

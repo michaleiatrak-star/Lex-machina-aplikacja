@@ -264,6 +264,44 @@ function comparable(text: string): { text: string; at: number[] } {
   return { text: out, at };
 }
 
+const PLACEHOLDER = /⚠\uFE0F?\s*\[([^[\]\n]*?)\s*[–—-]\s*WERYFIKACJA\s+W3\s*\]/gu;
+const articles = (text: string) => new Set([...text.matchAll(/art\.\s*(\d+[a-z]*(?:\^\{?\d+\}?|\[\d+\]|[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?)|(?<=\d\s(?:i|oraz)\s)(\d+[a-z]*)(?=\s+(?:[\p{L}]|§))/gu)].map((match) => match[1] ?? match[2]!));
+
+/**
+ * The placeholder a correction quotes with other words than the draft has ("art. 642" for "art. 642 i art. 643", the
+ * act's name in full): the one place whose words around it are the same and which cites a provision the quote cites.
+ * Before, such a correction was lost and the mark stayed in the file (live pleadings 2026-12-26).
+ */
+function placeholderPlace(text: string, from: string): { start: number; end: number } | null {
+  const quoted = [...from.matchAll(PLACEHOLDER)];
+  if (quoted.length !== 1) return null;
+  const mark = quoted[0]!;
+  const cited = articles(mark[1]!);
+  const side = (part: string) => comparable(part).text;
+  const before = side(from.slice(0, mark.index)).trimStart();
+  const after = side(from.slice(mark.index + mark[0].length)).trimEnd();
+  const places = [...text.matchAll(PLACEHOLDER)].filter(
+    (place) =>
+      [...articles(place[1]!)].some((article) => cited.has(article)) &&
+      side(text.slice(0, place.index)).trimEnd().endsWith(before.trimEnd()) &&
+      side(text.slice(place.index + place[0].length)).trimStart().startsWith(after.trimStart())
+  );
+  if (places.length !== 1) return null;
+  const place = places[0]!;
+  const whole = comparable(text);
+  const at = whole.at.findIndex((index) => index >= place.index);
+  if (at < 0) return null;
+  const last = place.index + place[0].length;
+  let end = last;
+  if (after.trim()) {
+    const next = whole.at.findIndex((index) => index >= last);
+    const lead = /^\s*/u.exec(whole.text.slice(next))![0].length;
+    end = whole.at[next + lead + after.trim().length - 1]! + 1;
+  }
+  const lead = whole.text.slice(0, at).trimEnd().length;
+  return { start: before.trim() ? whole.at[lead - before.trim().length]! : place.index, end };
+}
+
 /** Sentence corrections to a stored draft: each quoted fragment, which must stand in it once, gets its new wording. */
 export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string; to: string }>): { text: string; missed: string[] } {
   let result = text;
@@ -279,6 +317,11 @@ export function applyTextEdits(text: string, edits: ReadonlyArray<{ from: string
     const whole = comparable(result);
     const from = comparable(edit.from).text.trim();
     const found = from.length >= 8 ? whole.text.indexOf(from) : -1;
+    const place = found < 0 ? placeholderPlace(result, edit.from) : null;
+    if (place) {
+      result = result.slice(0, place.start) + edit.to.trim() + result.slice(place.end);
+      continue;
+    }
     if (found < 0 || (!edit.repeats && whole.text.indexOf(from, found + 1) >= 0)) {
       missed.push(`poprawki nie naniesiono (${found < 0 ? "nie ma takiego fragmentu w projekcie" : "fragment występuje w projekcie więcej niż raz"}): „${edit.from.replace(/\s+/gu, " ").trim().slice(0, 120)}”`);
       continue;

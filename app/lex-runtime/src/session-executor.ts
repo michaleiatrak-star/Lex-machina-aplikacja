@@ -25,7 +25,7 @@ import { partFor, withParts } from "./module-parts.js";
 import { decodePromptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import { checkpointOwned, checkpointsReading, gateStopped } from "./process-checkpoint-contract.js";
-import { pleadingStepText, writesPleading } from "./process-pleading-draft.js";
+import { PLEADING_END, PLEADING_START, pleadingStepText, writesPleading } from "./process-pleading-draft.js";
 import { readAhead } from "./privacy/read-ahead.js";
 import {
   FinalizationGate,
@@ -125,6 +125,8 @@ import type {
 import { WidgetToolRuntime, widgetsFromAnswer, type WidgetSpec } from "./widget-runtime.js";
 import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from "./case-file-tool-runtime.js";
 import { currentReferenceText } from "./skill-selection.js";
+import { euroRatesForDueMonths } from "./nbp-rates.js";
+import { editBlocks, secondReview, secondReviewSection } from "./second-review.js";
 import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, lastReviewVerdict, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
@@ -3256,6 +3258,9 @@ export class SafeSessionExecutor implements SessionExecutor {
         : undefined;
     // Local 11-12B models call tools unreliably: they get the most relevant
     // core law articles in the prompt (retrieval, not training).
+    // Completed in short steps: read at once it stopped the application for up to minutes.
+    if (coreLawIndex && (request.model.startsWith("local/") || parseSkillSelectionEnvelope(request.query).manualSkills.includes("analizator-przepisow-v2")))
+      await coreLawIndex.prepareSearch?.();
     const coreLawRag =
       coreLawIndex && request.model.startsWith("local/")
         ? coreLawRetrievalPrompt(coreLawIndex, protectedQuery)
@@ -5785,6 +5790,44 @@ export class SafeSessionExecutor implements SessionExecutor {
         audit.record("gate", "PEER_REVIEW_BY_APPLICATION", section ? "OK" : "DEGRADED", { detail: section ? "autor nie uruchomił recenzji; uruchomiła ją aplikacja" : "recenzja bez wyniku" });
       } else {
         audit.record("gate", "PEER_REVIEW_BY_APPLICATION", "DEGRADED", { detail: "brak zapisanego tekstu pisma do recenzji" });
+      }
+    }
+    // The author changed the letter after the reviewers read it: the three read the final text, and their right remarks
+    // go in as small, checked corrections (second-review.ts; left to the author, the round ran in two of four runs).
+    if (independentReview?.lastReview() && request.processWorkflowContext?.checkpoint === "CP-PEER" && request.presetAnswer === undefined) {
+      const saved = protectedProcessContext?.draft?.text ?? null;
+      const written = pleadingStepText(execution.output, saved);
+      const second = written.kind === "FULL"
+        ? await secondReview({
+            review: independentReview,
+            final: written.text,
+            request: judgedQuestion(modelQuery),
+            correct: async (call) => {
+              step("MODEL", "uwagi z drugiej recenzji: poprawki punktowe");
+              return (await this.providers.stream(request.provider, {
+                model: request.model,
+                systemPrompt: [...(placeholderKey ? [placeholderKey] : []), call.systemPrompt].join("\n\n"),
+                messages: [{ role: "user" as const, content: call.content }],
+                accountContinuity: "none"
+              })).fullText;
+            },
+            rates: euroRatesForDueMonths,
+            started: (reasons) => step("VERIFY", `druga recenzja: po pierwszej zmieniono ${reasons.join("; ")}`)
+          }).catch(() => ({ reasons: [], report: "", result: { text: written.text, applied: [], rejected: [] }, decisions: "", failed: true }))
+        : null;
+      if (second && written.kind === "FULL") {
+        if (second.result.applied.length) {
+          const withEdits = withSectionBeforeDisclaimer(execution.output, editBlocks(second.result.applied));
+          const check = pleadingStepText(withEdits, saved);
+          // The corrections as blocks where they give the same text; the whole letter otherwise.
+          execution.output = check.kind === "FULL" && check.text === second.result.text
+            ? withEdits
+            : withSectionBeforeDisclaimer(execution.output, `${PLEADING_START}\n${second.result.text}\n${PLEADING_END}`);
+        }
+        execution.output = withSectionBeforeDisclaimer(execution.output, secondReviewSection(second));
+        audit.record("gate", "PEER_REVIEW_SECOND_ROUND", second.failed ? "DEGRADED" : "OK", {
+          detail: `${second.reasons.join("; ")}; wprowadzone=${second.result.applied.length}; odrzucone=${second.result.rejected.map((item) => item.reason).join(", ") || 0}`
+        });
       }
     }
     // The pleading a W2 or W3 step wrote: its form and quotes, checked by the application on the final text (the

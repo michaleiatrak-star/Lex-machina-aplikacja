@@ -1,0 +1,221 @@
+import { describe, expect, it } from "vitest";
+import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
+import { amountKeysIn } from "../src/amount-references.js";
+import { statedAmounts } from "../src/amount-references.js";
+import { processDocumentCitationMarkers } from "../src/document-citations.js";
+import { addVerifiedJournalAddresses, FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
+import { statuteItems } from "../src/statute-content-check.js";
+import { VerificationLedger } from "../src/verification-ledger.js";
+import { fieldUnsourcedFigures, unsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
+
+// The demand of 2026-12-26 (invented parties): invoices of 9 840, 12 300 (5 000 paid) and 11 070 zł.
+const DOCUMENTS = ["Faktury: 9 840,00 zł, doręczona 3.09.2026; 12 300,00 zł, doręczona 2.10.2026, wpłata 5 000,00 zł z 30.10.2026; 11 070,00 zł, doręczona 4.11.2026."];
+const sources = (extra: Partial<FigureSources> = {}): FigureSources => ({
+  factKeys: amountKeysIn(DOCUMENTS.join("\n")),
+  factTexts: DOCUMENTS,
+  readTexts: ["wysokość odsetek ustawowych za opóźnienie w transakcjach handlowych wynosi 13,75% w stosunku rocznym"],
+  provisionsRead: () => true,
+  ...extra
+});
+const demand = (first = "378,10", total = "772,03", daily = "10,63") => `Leszno, dnia 28 grudnia 2026 r.
+
+**OSTATECZNE PRZEDSĄDOWE WEZWANIE DO ZAPŁATY**
+
+Wzywamy do zapłaty kwoty 28 210,00 zł z odsetkami.
+
+| Faktura | Do zapłaty |
+|---|---|
+| FV/112/2026 | 9 840,00 zł |
+| FV/131/2026 (12 300,00 zł, wpłacono 5 000,00 zł) | 7 300,00 zł |
+| FV/149/2026 | 11 070,00 zł |
+
+Odsetki przysługują na podstawie art. 7 ust. 1 ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych (Dz. U. z 2023 r. poz. 1790; dalej: u.p.n.o.). Ich stopa wynosi 13,75% w stosunku rocznym.
+
+| Faktura | Podstawa | Okres | Dni | Odsetki |
+|---|---|---|---|---|
+| FV/112/2026 | 9 840,00 zł | 18.09–28.12.2026 | 102 | ${first} zł |
+| FV/131/2026 | 12 300,00 zł | 17.10–30.10.2026 | 14 | 64,87 zł |
+| FV/131/2026 | 7 300,00 zł | 31.10–28.12.2026 | 59 | 162,25 zł |
+| FV/149/2026 | 11 070,00 zł | 19.11–28.12.2026 | 40 | 166,81 zł |
+| **Razem** | | | | **${total} zł** |
+
+Dalsze odsetki wynoszą ${daily} zł za każdy dzień.
+
+Na podstawie art. 10 ust. 1 pkt 2 u.p.n.o. wierzycielowi przysługuje rekompensata.
+
+………………………………………
+Prezes Zarządu
+
+**Załączniki:**
+1. Kopie faktur.
+
+---
+
+# CZĘŚĆ ROBOCZA (nie wysyłać)
+
+## Czego celowo nie ma w wezwaniu
+
+- **Kara umowna.** Zastrzeżenie jest nieważne; kara wyniosłaby 23 443,80 zł.
+`;
+
+describe("a demand for payment with a table of interest", () => {
+  it("keeps interest at the rate stated above the table, its total and the daily sum", () => {
+    expect(fieldUnsourcedFigures(demand(), sources())).toMatchObject({ text: demand(), figures: [] });
+  });
+
+  it("keeps the daily interest that ends the paragraph stating the rate", () => {
+    const text = demand().replace("w stosunku rocznym.\n", "w stosunku rocznym. Dalsze odsetki wynoszą 10,63 zł za każdy dzień opóźnienia.\n");
+    expect(fieldUnsourcedFigures(text, sources()).figures).toEqual([]);
+    expect(fieldUnsourcedFigures(text.replace("10,63 zł za każdy dzień opóźnienia", "11,63 zł za każdy dzień opóźnienia"), sources()).figures).toEqual(["11,63"]);
+  });
+
+  it("still puts a field in place of interest that does not follow from the rate, the sum and the days", () => {
+    expect([...fieldUnsourcedFigures(demand("391,40", "785,33", "11,20"), sources()).figures].sort()).toEqual(["11,20", "391,40", "785,33"]);
+  });
+
+  it("takes the words of a removed sum with it, after bold as well", () => {
+    const text = demand().replace("kwoty 28 210,00 zł z odsetkami", "kwoty **31 222,33 zł** (słownie: trzydzieści jeden tysięcy dwieście dwadzieścia dwa złote 33/100)");
+    expect(fieldUnsourcedFigures(text, sources()).text).toContain("kwoty **[Kwota do ustalenia] zł**.");
+  });
+
+  it("does not take a rate no source gives", () => {
+    expect(fieldUnsourcedFigures(demand(), sources({ readTexts: [] })).figures).toContain("378,10");
+  });
+
+  it("leaves the working part out of the letter and of its file", () => {
+    expect(letterText(demand())).not.toMatch(/ROBOCZA|Kara umowna/u);
+    const file = answerDocumentMarkup(demand())!;
+    expect(file.letter).toBe(true);
+    expect(file.markup).toContain("Kopie faktur.");
+    expect(file.markup).not.toMatch(/ROBOCZA|celowo|23 443,80/u);
+    // The same place without the words: a rule and a heading below the attachments.
+    expect(answerDocumentMarkup(demand().replace("CZĘŚĆ ROBOCZA (nie wysyłać)", "Ryzyka i dalsze kroki"))!.markup).not.toMatch(/Ryzyka|23 443,80/u);
+  });
+
+  it("confirms the rate of interest by the minister's notice read, not by the provision beside it", () => {
+    const line = "Odsetki przysługują na podstawie art. 7 ust. 1 u.p.n.o. Ich stopa wynosi 13,75% w stosunku rocznym.";
+    const rate = (evidence: string) => {
+      const ledger = new VerificationLedger();
+      ledger.add({ claim: "M.P. 2026 poz. 642", kind: "journal", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/MP/2026/642/text.pdf", checkedAt: "2026-12-26T10:00:00.000Z", evidence } as never);
+      return new FinalizationGate().evaluate(line, ledger).findings.find((finding) => finding.reference.kind === "amount")?.status;
+    };
+    expect(rate("Obwieszczenie w sprawie wysokości odsetek ustawowych za opóźnienie w transakcjach handlowych: 13,75% w stosunku rocznym.")).toBe("VERIFIED");
+    expect(rate("Obwieszczenie w sprawie wysokości odsetek ustawowych za opóźnienie w transakcjach handlowych: 14,00% w stosunku rocznym.")).toBe("UNVERIFIED_NOT_MARKED");
+  });
+
+  it("reads the abbreviation defined in the bracket of the journal", () => {
+    const claims = detectLegalReferences(demand()).map((reference) => reference.claim);
+    expect(claims.some((claim) => /^art\. 10 ust\. 1 pkt 2 ustawy o przeciwdziałaniu nadmiernym opóźnieniom/u.test(claim))).toBe(true);
+  });
+});
+
+describe("an act named once in full and then referred to", () => {
+  const act = "ustawy z dnia 8 marca 2013 r. o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych";
+  const claimsIn = (text: string) => detectLegalReferences(text).filter((reference) => reference.kind === "statute").map((reference) => reference.claim);
+  const full = "o przeciwdziałaniu nadmiernym opóźnieniom w transakcjach handlowych";
+
+  it("reads \"tej ustawy\" and the act's date alone as that act", () => {
+    const text = `Odsetki przysługują na podstawie art. 7 ust. 1 ${act} (Dz. U. z 2023 r. poz. 1790), bez wezwania.\n\nRekompensata przysługuje na podstawie art. 10 ust. 1 pkt 2 tej ustawy.\n\nWierzyciel zastrzega prawo (art. 10 ust. 2 ustawy z dnia 8 marca 2013 r.).`;
+    expect(claimsIn(text).slice(1)).toEqual([`art. 10 ust. 1 pkt 2 ustawy ${full}`, `art. 10 ust. 2 ustawy ${full}`]);
+    const ledger = new VerificationLedger();
+    ledger.add({ claim: `art. 10 ustawy ${full}`, kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2023/1790/text.html#arti_10", checkedAt: "2026-12-26T10:00:00.000Z", evidence: "Art. 10. 1. Wierzycielowi przysługuje rekompensata: 1) 40 euro; 2) 70 euro. 2. Zwrot kosztów." } as never);
+    const statuses = new FinalizationGate().evaluate(text, ledger).findings.filter((finding) => finding.reference.claim.startsWith("art. 10")).map((finding) => finding.record?.status);
+    expect(statuses).toEqual(["VERIFIED", "VERIFIED"]);
+  });
+
+  it("does not guess when another act stands between or the date names none", () => {
+    expect(claimsIn(`Podstawą jest art. 7 ${act}. Stosuje się też Kodeks cywilny.\nZgodnie z art. 10 tej ustawy należy zapłacić.`)).toContain("art. 10");
+    expect(claimsIn(`Podstawą jest art. 7 ${act}.\nZgodnie z art. 10 ustawy z dnia 9 maja 2014 r. należy zapłacić.`)).toContain("art. 10");
+  });
+});
+
+describe("an objection to an order for payment", () => {
+  it("checks a provision with a section sign whose code comes from another line", () => {
+    // 420 s of work ended with "Nie udało się przygotować odpowiedzi": the claim's "§" was escaped in a "u" pattern.
+    const record = (claim: string, act: string) => ({ claim, kind: "statute", status: "VERIFIED", sourceUrl: `https://api.sejm.gov.pl/eli/acts/${act}/text.html`, evidence: `${claim}: brzmienie przepisu o terminie dwóch tygodni od doręczenia nakazu.` }) as never;
+    const records = [record("art. 480^2 § 2 pkt 1", "DU/2026/468"), record("art. 6 KC", "DU/2026/795")];
+    const letter = "Dwutygodniowy termin (art. 480² § 2 pkt 1 ustawy z dnia 17 listopada 1964 r. – Kodeks postępowania cywilnego, Dz. U. z 2026 r. poz. 468 z późn. zm.; dalej: k.p.c.) kończyłby się w sobotę.";
+    expect(statuteItems(letter, records).map((item) => item.record.claim)).toEqual(["art. 480^2 § 2 pkt 1"]);
+  });
+
+  it("does not mark a monthly fee times the months named, nor the time between two dates of the letter", () => {
+    const ledger = new VerificationLedger();
+    ledger.addFactAmount("199Z");
+    const statuses = (line: string) => new FinalizationGate().evaluate(line, ledger).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
+    expect(statuses("Co do opłat za październik, listopad i grudzień 2021 r. (597,00 zł) podnoszę zarzut przedawnienia z art. 118 k.c.")).toEqual([]);
+    expect(statuses("Opłaty za lipiec–wrzesień 2021 r. (597,00 zł) uległy przedawnieniu (art. 118 k.c.).")).toEqual([]);
+    expect(statuses("Opłaty za lipiec–wrzesień 2021 r. (796,00 zł) uległy przedawnieniu (art. 118 k.c.).")).toEqual(["796,00 zł"]);
+    const time = (count: number) => statuses(`Termin upłynął 31 grudnia 2024 r. (art. 118 k.c.).\nPozew wniesiono 14 września 2026 r.\nOd przedawnienia minęło ponad ${count} miesięcy (art. 117 k.c.).`);
+    expect(time(20)).toEqual([]);
+    expect(time(26)).toEqual(["26 miesięcy"]);
+  });
+
+  const article = { claim: "art. 481 KC", kind: "statute", status: "VERIFIED", sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf#page=50", fetchedAt: "2026-12-26T10:00:00.000Z", evidence: "Art. 481. § 1. Jeżeli dłużnik opóźnia się ze spełnieniem świadczenia pieniężnego, wierzyciel może żądać odsetek." };
+  const { evidence: _text, ...dateOnly } = article;
+
+  it("reads a paragraph from the article's text also when the article was checked again without its text", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    ledger.add({ ...dateOnly, claim: "art. 481 k.c.", fetchedAt: "2026-12-26T10:05:00.000Z" } as never);
+    const [finding] = new FinalizationGate().evaluate("Nie należą się także odsetki (art. 481 § 1 k.c.).", ledger).findings;
+    expect(finding?.record?.status).toBe("VERIFIED");
+    const [absent] = new FinalizationGate().evaluate("Nie należą się także odsetki (art. 481 § 9 k.c.).", ledger).findings;
+    expect(absent?.record).toBeUndefined();
+  });
+
+  it("gives a verified reference left without its mark that mark, never the warning that nothing confirms it", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    const url = "https://sn.pl/pl/wyszukiwarka-orzeczen?orzeczenie=abc";
+    ledger.add({ claim: "sygn. III CZP 42/04", kind: "case", status: "VERIFIED", caseScope: "FULL_TEXT", caseSignature: "III CZP 42/04", sourceUrl: url, sourceAnchorUrl: url, fetchedAt: "2026-12-26T10:00:00.000Z" } as never);
+    const line = "Nie należą się odsetki (art. 481 § 1 k.c.; uchwała z 26 stycznia 2005 r., III CZP 42/04).";
+    const softened = softenRemainingBlockers(line, new FinalizationGate().evaluate(line, ledger));
+    expect(softened.text.match(/✅ \[VER:/gu)).toHaveLength(2);
+    expect(softened.text).not.toContain("NIEWERYFIKOWANE");
+    expect(softened.marked).toEqual([]);
+  });
+
+  it("does not call the title of a transfer or the calendar an unsourced quote or figure", () => {
+    const source = "Tytułem przelewu proszę podać numer faktury.";
+    const cited = processDocumentCitationMarkers("W tytule przelewu: „FV/112/2026, FV/139/2026, wezwanie z 26 grudnia”.", [{ id: "D1", fileName: "a.docx", text: source, pages: [], chunks: [{ id: "c1", text: source }] }] as never, {} as never);
+    expect(cited.text).not.toContain("NIEODNALEZIONY");
+    expect(statedAmounts("rok 365 dni").length).toBeGreaterThan(0);
+    const ledger = new VerificationLedger();
+    const findings = new FinalizationGate().evaluate("Odsetki: kwota × stawka × dni / 365 (rok 365 dni), art. 481 k.c.", ledger).findings.filter((item) => item.reference.kind === "amount");
+    expect(findings).toEqual([]);
+  });
+
+  it("recognises a sum the letter calculated in one paragraph in the demand, in the total and rounded, and no other sum", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    for (const key of ["14450Z", "4000Z", "292,87Z", "15,75P"]) ledger.addFactAmount(key);
+    const letter = (interest: string, total: string, rounded: string) => new FinalizationGate().evaluate([
+      `Nakaz co do kwoty ${total} zł wraz z odsetkami ustawowymi (art. 481 k.c.), w tym:`,
+      `b) ${interest} zł – odsetki od części ceny zapłaconej po terminie,`,
+      "Odsetki od 11 kwietnia do 7 maja 2025 r.: 4 000,00 zł × 15,75% × 27/365 = 46,60 zł.",
+      `Wartość przedmiotu sporu obejmuje cenę, odsetki i rekompensatę, łącznie ${total} zł, po zaokrągleniu ${rounded} zł.`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(letter("46,60", "14 789,47", "14 790")).toEqual([]);
+    expect(letter("56,60", "14 799,47", "14 890")).toEqual(["14 799,47 zł", "56,60 zł", "14 799,47 zł", "14 890 zł"]);
+  });
+
+  it("adds no second journal address when the letter defines the act with its own", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    const defined = "Zapłata przed terminem (art. 481 KC) nie zwalnia. Kodeks cywilny (Dz. U. z 2026 r. poz. 795 z późn. zm.; dalej: KC).";
+    expect(addVerifiedJournalAddresses(defined, ledger).text).toBe(defined);
+    expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
+  });
+
+  it("counts the interest of a table whose periods are written in words, and still refuses a wrong sum", () => {
+    const table = (interest: string, total: string) => ["WEZWANIE DO ZAPŁATY", "", "Do: Tkalnia sp. z o.o.", "",
+      `Odsetki wynoszą łącznie ${total} zł. Stopa odsetek ustawowych za opóźnienie wynosi 13,75% rocznie.`, "",
+      "| Faktura | Podstawa | Okres | Dni | Odsetki |", "|---|---|---|---|---|",
+      `| FV/112/2026 | 9 840,00 zł | 18 września – 28 grudnia 2026 r. | 102 | ${interest} zł |`,
+      "| FV/131/2026 | 12 300,00 zł | 17 – 30 października 2026 r. | 14 | 64,87 zł |", "",
+      "Z poważaniem", "Prezes Zarządu"].join("\n");
+    const figures = (text: string) => unsourcedFigures(text, { factKeys: ["9840Z", "12300Z"], factTexts: [], readTexts: ["wynosi: 13,75 % w stosunku rocznym"], provisionsRead: () => true });
+    expect(figures(table("378,10", "442,97"))).toEqual([]);
+    expect(figures(table("391,81", "456,68"))).toEqual(expect.arrayContaining(["391,81", "456,68"]));
+  });
+});
