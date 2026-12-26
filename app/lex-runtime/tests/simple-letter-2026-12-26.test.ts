@@ -3,7 +3,7 @@ import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
 import { amountKeysIn } from "../src/amount-references.js";
 import { statedAmounts } from "../src/amount-references.js";
 import { processDocumentCitationMarkers } from "../src/document-citations.js";
-import { FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
+import { addVerifiedJournalAddresses, FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
 import { fieldUnsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
@@ -183,5 +183,27 @@ describe("an objection to an order for payment", () => {
     const ledger = new VerificationLedger();
     const findings = new FinalizationGate().evaluate("Odsetki: kwota × stawka × dni / 365 (rok 365 dni), art. 481 k.c.", ledger).findings.filter((item) => item.reference.kind === "amount");
     expect(findings).toEqual([]);
+  });
+
+  it("recognises a sum the letter calculated in one paragraph in the demand, in the total and rounded, and no other sum", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    for (const key of ["14450Z", "4000Z", "292,87Z", "15,75P"]) ledger.addFactAmount(key);
+    const letter = (interest: string, total: string, rounded: string) => new FinalizationGate().evaluate([
+      `Nakaz co do kwoty ${total} zł wraz z odsetkami ustawowymi (art. 481 k.c.), w tym:`,
+      `b) ${interest} zł – odsetki od części ceny zapłaconej po terminie,`,
+      "Odsetki od 11 kwietnia do 7 maja 2025 r.: 4 000,00 zł × 15,75% × 27/365 = 46,60 zł.",
+      `Wartość przedmiotu sporu obejmuje cenę, odsetki i rekompensatę, łącznie ${total} zł, po zaokrągleniu ${rounded} zł.`
+    ].join("\n"), ledger).findings.filter((item) => item.reference.kind === "amount" && item.status !== "VERIFIED").map((item) => item.reference.claim);
+    expect(letter("46,60", "14 789,47", "14 790")).toEqual([]);
+    expect(letter("56,60", "14 799,47", "14 890")).toEqual(["14 799,47 zł", "56,60 zł", "14 799,47 zł", "14 890 zł"]);
+  });
+
+  it("adds no second journal address when the letter defines the act with its own", () => {
+    const ledger = new VerificationLedger();
+    ledger.add(article as never);
+    const defined = "Zapłata przed terminem (art. 481 KC) nie zwalnia. Kodeks cywilny (Dz. U. z 2026 r. poz. 795 z późn. zm.; dalej: KC).";
+    expect(addVerifiedJournalAddresses(defined, ledger).text).toBe(defined);
+    expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
   });
 });

@@ -2,7 +2,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { elapsedMonths, monthsProductKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { elapsedMonths, monthsProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -480,8 +480,10 @@ export function addVerifiedJournalAddresses(text: string, ledger: VerificationLe
     const journal = journalByAct.get(act);
     if (!journal) continue;
     done.add(act);
-    // The act already has an address in the answer: the model's own stays (G8 checks it).
-    if (/Dz\.\s?U\./u.test(lineText.slice(end, end + 80)) || text.includes(journal)) continue;
+    // The act already has an address in the answer: the model's own stays (G8 checks it), also in the long form of a
+    // letter ("Dz. U. z 2026 r. poz. 468 z późn. zm.; dalej: k.p.c."), where a second one was added (objection 2026-12-26).
+    const [, year, position] = /(\d{4}) poz\. (\d+)/u.exec(journal)!;
+    if (/Dz\.\s?U\./u.test(lineText.slice(end, end + 80)) || new RegExp(`Dz\\.\\s?U\\.\\s*(?:z\\s*)?${year}(?:\\s*r\\.)?,?\\s*(?:nr\\s*\\d+,?\\s*)?poz\\.\\s*${position}(?!\\d)`, "iu").test(text)) continue;
     lines[reference.line - 1] = `${lineText.slice(0, end)} (${journal})${lineText.slice(end)}`;
     added.push(`${act}: ${journal}`);
   }
@@ -1222,6 +1224,16 @@ export class FinalizationGate {
     // interest: a rate read in the notice was "not marked" beside art. 7, and the file was blocked (demand of 2026-12-26).
     const interestNotices = ledger.all().filter((record) => record.status === "VERIFIED" && /^M\.\s?P\./u.test(record.claim) && /wysokości\s+odsetek/iu.test(record.evidence ?? ""));
     const elapsed = elapsedMonths(text);
+    // A sum one paragraph calculates ("4 000,00 zł × 15,75% × 27/365 = 46,60 zł") is the same sum in the demand and in
+    // the value of the dispute, alone and in the total (small claim 2026-12-26: marked there as unconfirmed).
+    const caseAmounts = ledger.factAmountKeys();
+    const calculated = lines.map((lineText) => (/%|\bdni\b|opłat|miesi|(?:stycz|lut|mar[zc]|kwie|maj|czerw|lip|sierp|wrze|październ|listopad|grud)/iu.test(lineText)
+      ? [...monthsProductKeys(lineText, caseAmounts), ...interestKeysOnLine(lineText, caseAmounts), ...quarterFeeKeysOnLine(lineText, readWordings)] : []));
+    const carried = new Set(lines.flatMap((lineText, index) => {
+      const own = new Set(calculated[index]!);
+      return own.size === 0 ? [] : amountMatches(lineText).map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
+    }));
+    const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
     const drafted = draftedLines(lines);
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
@@ -1250,11 +1262,12 @@ export class FinalizationGate {
       const recordsOf = (list: readonly string[]) => list.map(statuteRecord).filter((record): record is VerificationRecord => Boolean(record));
       const lineRecords = recordsOf(claims);
       const marked = amountMarkerSpans(lineText);
-      const monthSums = new Set(monthsProductKeys(lineText, ledger.factAmountKeys()));
+      const monthSums = new Set(monthsProductKeys(lineText, caseAmounts));
       const facts = new Set([...ledger.factAmountKeys(), ...factSumKeys(ledger.factAmountKeys()), ...factProductKeys(ledger.factAmountKeys()), ...daysBetweenOnLine(lineText), ...ratioKeysOnLine(lineText), ...interestKeysOnLine(lineText, ledger.factAmountKeys()), ...quarterFeeKeysOnLine(lineText, readWordings)]);
       for (const amount of amounts) {
         if (facts.has(amount.key)) continue;
-        if (monthSums.has(amount.key)) continue;
+        if (monthSums.has(amount.key) || carried.has(amount.key) || carriedTotals.has(amount.key)) continue;
+        if (/zaokrągl/iu.test(lineText.slice(0, amount.start)) && amounts.some((other) => other !== amount && roundedUp(other.key) === amount.key && (facts.has(other.key) || carried.has(other.key) || carriedTotals.has(other.key)))) continue;
         if (elapsed.has(amount.key) && /(?:ponad|prawie|blisko|niemal|około)\s+$/iu.test(lineText.slice(0, amount.start))) continue;
         if (ownTerms && draftedTerms.has(amount.key)) continue;
         const reference: DetectedLegalReference = { claim: amount.text, kind: "amount", line: index + 1, lineText };

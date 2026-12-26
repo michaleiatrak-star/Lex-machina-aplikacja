@@ -374,6 +374,30 @@ export function quarterFeeKeysOnLine(lineText: string, evidence: readonly string
     .map((amount) => `${Math.ceil(Math.round(Number(amount.key.slice(0, -1).replace(",", ".")) * 25) / 100)}Z`);
 }
 
+const moneyOf = (key: string): number | null => (/^\d+(?:,\d+)?Z$/u.test(key) ? Math.round(Number(key.slice(0, -1).replace(",", ".")) * 100) : null);
+const moneyKey = (cents: number): string => (cents % 100 === 0 ? `${cents / 100}Z` : `${Math.floor(cents / 100)},${String(cents % 100).padStart(2, "0")}Z`);
+
+/** A sum rounded up to a full złoty ("14 789,47 zł, po zaokrągleniu 14 790 zł", art. 21 u.k.s.c. and the value of a dispute). */
+export function roundedUp(key: string): string | null {
+  const cents = moneyOf(key);
+  return cents === null || cents % 100 === 0 ? null : moneyKey(Math.ceil(cents / 100) * 100);
+}
+
+/** Totals of a sum the document calculated itself with one or two of the case's sums (price left + interest + compensation). */
+export function totalsWithKeys(calculated: Iterable<string>, facts: Iterable<string>): string[] {
+  const numbers = (keys: Iterable<string>, limit: number) => [...new Set([...keys].map(moneyOf).filter((cents): cents is number => cents !== null && cents > 0))].slice(0, limit);
+  const [own, given] = [numbers(calculated, 20), numbers(facts, 40)];
+  const totals = new Set<string>();
+  own.forEach((sum, index) => {
+    const others = [...own.slice(index + 1), ...given];
+    others.forEach((first, at) => {
+      totals.add(moneyKey(sum + first));
+      for (const second of others.slice(at + 1)) totals.add(moneyKey(sum + first + second));
+    });
+  });
+  return [...totals];
+}
+
 /** Sums of two or three of the case's own money amounts ("łącznie 71 810 zł") and what is left of one after another ("saldo 70 000 zł"): its own figures too. */
 export function factSumKeys(keys: Iterable<string>): string[] {
   const values = [...new Set([...keys].filter((key) => /^\d+(?:,\d+)?Z$/u.test(key)).map((key) => Number(key.slice(0, -1).replace(",", "."))))].slice(0, 40);
