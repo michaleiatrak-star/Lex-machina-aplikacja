@@ -481,9 +481,18 @@ export function letterMarkupAst(
       body += 1;
       continue;
     }
-    const item = listed;
+    // One line opening with a dash, no list of dashes ("1. …; 2. … – albo wniosła zarzuty"): a sentence that goes on
+    // after the list, its dash kept. It was a bullet (live pleading 2026-12-26).
+    const beside = (step: 1 | -1) => {
+      let at = index + step;
+      while (at >= 0 && at < lines.length && !lines[at]!.trim()) at += step;
+      return lines[at]?.trim() ?? "";
+    };
+    const loneDash: boolean = (list as { ordered: boolean } | null)?.ordered !== false && !attachments && DASH_LINE.test(text) &&
+      !DASH_LINE.test(beside(1)) && !DASH_LINE.test(beside(-1)) && !beside(-1).endsWith(":");
+    const item: RegExpExecArray | null = loneDash ? null : listed;
     if (item) {
-      const ordered = Boolean(item[1]);
+      const ordered: boolean = Boolean(item[1]);
       const number: number = attachments ? (list ? list.start + list.items.length : 1) : ordered ? Number.parseInt(item[1]!, 10) : 0;
       // A number out of sequence ("1." after "7.") starts a new list from that number.
       if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.top))) flushList();
@@ -555,6 +564,10 @@ const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
 // a paragraph, only the short titles came out bold and one stood alone at a page's end (live pleading 2026-12-22).
 // A demand ("I. oddalenie powództwa;") starts in lower case or ends with a mark.
 export const PLAIN_SECTION = /^(?:[IVXL]+\.\s+[\p{Lu}„].{0,138}[^\s.;,:]|UZASADNIENIE)$/u;
+const SUBTITLE = /^(?:z|ze|w|we|o|od|na|do|wraz|przeciwko)\s+\p{L}/u;
+const DASH_LINE = /^[–—]\s+\S/u;
+const SIGNATURE_WORD = /^[([]?\s*(?:własnoręczny\s+)?podpis\s*[)\]]?$/iu;
+const COMPANY_FORM = /(?:sp\.\s*z\s*o\.\s*o\.|S\.\s*A\.|sp\.\s*[kjp]\.|S\.\s*K\.\s*A\.)$/iu;
 const SIGNATURE_DOTS = /^[.…_\s]{6,}$/u;
 
 /**
@@ -619,24 +632,40 @@ export function draftToLetterMarkup(draft: string): string | null {
   out.push(`@TYTUL: ${plain(lines[title]!).toLocaleUpperCase("pl-PL")}`);
   let index = title + 1;
   while (index < lines.length && !lines[index]!.trim()) index += 1;
-  if (index < lines.length && /^\(.*\)$/u.test(plain(lines[index]!))) {
-    out.push(`@PODSTAWA: ${plain(lines[index]!)}`);
+  // The subtitle: "(…)" or a line that goes on from the title ("z wnioskiem o wydanie nakazu zapłaty …"), also as a
+  // heading; it stood at the left edge under the centred title (live pleadings 2026-12-26).
+  for (let row = 0; row < 3 && index < lines.length; row += 1) {
+    const text = plain(lines[index]!);
+    if (!/^\(.*\)$/u.test(text) && !(SUBTITLE.test(text) && text.length <= 120 && !/[.:;,]$/u.test(text))) break;
+    out.push(`@PODSTAWA: ${lines[index]!.trim().replace(/^#{1,6}\s+/u, "")}`);
     index += 1;
   }
   // The signature: the short lines after the last paragraph, before the attachments.
   const attachments = lines.findIndex((line, at) => at > title && /^(?:#{1,4}\s*)?(?:\*\*)?(?:[IVXL]+\.\s*)?za[łl][aą]cznik(?:i|ów)\s*:?(?:\*\*)?\s*:?$/iu.test(line.trim()));
   const bodyEnd = attachments >= 0 ? attachments : lines.length;
+  // Short lines, at most six, a company's form ("sp. z o.o.") no end of a sentence. "(podpis)" or the line to sign on in
+  // a paragraph of its own belongs to the name beside it: apart, the name stayed in the body and the file had a second,
+  // empty signature (live pleadings 2026-12-26).
+  const signs = (text: string) => SIGNATURE_DOTS.test(text) || SIGNATURE_WORD.test(text);
+  const signer = (text: string) =>
+    signs(text) ||
+    (text.length <= 80 && (!/[.:;]$/u.test(text) || COMPANY_FORM.test(text)) && !/^(?:\d+[.)]|[-–*•])\s/u.test(text) && !/^#/u.test(text) && !text.startsWith("|"));
+  const block = (end: number) => {
+    let last = end;
+    while (last > index && !lines[last - 1]!.trim()) last -= 1;
+    let first = last;
+    while (first > index && lines[first - 1]!.trim()) first -= 1;
+    const rows = lines.slice(first, last).map((line) => line.trim());
+    return first > index && rows.length > 0 && rows.length <= 6 && rows.every(signer) ? { first, rows } : null;
+  };
   let signatureStart = bodyEnd;
-  for (let at = bodyEnd - 1; at > index; at -= 1) {
-    const text = lines[at]!.trim();
-    if (!text) {
-      if (signatureStart < bodyEnd) break;
-      continue;
-    }
-    if (SIGNATURE_DOTS.test(text) || (text.length <= 80 && !/[.:;]$/u.test(text) && !/^(?:\d+[.)]|[-*•])\s/u.test(text) && !/^#/u.test(text) && bodyEnd - at <= 4)) signatureStart = at;
-    else break;
+  const closing = block(bodyEnd);
+  if (closing) {
+    signatureStart = closing.first;
+    const above = block(closing.first);
+    // A single line above "(podpis)" is the signer only when it reads as a name, not as a sentence of the letter.
+    if (above && (closing.rows.every(signs) ? above.rows.length > 1 || /^\p{Lu}[\p{L}-]+(?:\s+\p{Lu}[\p{L}-]+){1,3}$/u.test(above.rows[0]!) : above.rows.every(signs))) signatureStart = above.first;
   }
-  if (signatureStart < bodyEnd && signatureStart > index && lines[signatureStart - 1]!.trim()) signatureStart = bodyEnd;
   for (let at = index; at < signatureStart; at += 1) {
     const line = lines[at]!;
     const text = line.trim();

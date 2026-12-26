@@ -384,7 +384,16 @@ function astDiagnostic(value: unknown, code: string): DocumentAstSessionBlockedE
   );
 }
 
-const UNVERIFIED_STATUSES = new Set(["UNVERIFIED_MARKED", "UNVERIFIED_NOT_MARKED"]);
+// Also a provision whose marks disagree (⚠️ at one the ledger has as verified, ✅ in one place and ⚠️ in another): the
+// file names it. Before, a stored pleading laid out by the application went to the model for it: five calls, 2,7 mln
+// tokens and 3.5 minutes, and the file was made from the application's layout in the end (live pleading 2026-12-26).
+const UNVERIFIED_STATUSES = new Set([
+  "UNVERIFIED_MARKED",
+  "UNVERIFIED_NOT_MARKED",
+  "STATUS_CONTRADICTS_LEDGER",
+  "STATUS_MIXED_WITH_APPLICATION",
+  "CONFLICTING_STATUS"
+]);
 
 type SessionResult = Awaited<ReturnType<Pick<SessionExecutor, "execute">["execute"]>>;
 
