@@ -12,6 +12,11 @@ import { SKILL_SELECTION_ENVELOPE_PREFIX } from "../src/skill-selection.js";
 const LETTER = `POZEW O ZAPŁATĘ\n\nWnoszę o zasądzenie 14 490 zł reszty ceny z umowy sprzedaży stołów.\n\nPozwana odebrała stoły w dniu 3 maja 2026 r. i napisała: „stoły są piękne, resztę zapłacę po niedzieli”.\n\nPozwana opóźnia się 14 dni z zapłatą (art. 481 § 1 k.c.).\n\n${"Dowód: umowa sprzedaży, protokół odbioru oraz wiadomości stron. ".repeat(3)}`;
 
 describe("second review after a material change", () => {
+  it("leaves one full stop where the correction brings its own", () => {
+    const text = "Umowę zawarto 7 maja 2025 roku. Zapłata nastąpiła.";
+    expect(applyRemarks(text, [{ from: "7 maja 2025 roku", to: "7 maja 2025 r." }], "").text).toBe("Umowę zawarto 7 maja 2025 r. Zapłata nastąpiła.");
+  });
+
   it("tells a changed figure or rewritten passage from an editorial touch", () => {
     expect(materialChange(LETTER, LETTER.replace("stoły są", "stoły są"))).toEqual([]);
     expect(materialChange(LETTER, LETTER.replace("opóźnia się", "spóźnia się"))).toEqual([]);

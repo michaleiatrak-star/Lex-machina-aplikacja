@@ -258,21 +258,21 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     // answer stayed act-less and ⚠️ next to a verified art. 177 KP).
     const titled = codeTitleAfter(reference);
     if (titled) return { ...reference, claim: `${reference.claim} ${titled}`, span: reference.span ?? reference.claim };
+    const written = reference.span ?? reference.claim;
+    const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
+    // The abbreviation the text itself defines says which act it is, a dotted one ("art. 10 u.p.n.o.") as well.
+    const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
+    const defined = abbreviation ? abbreviations.get(abbreviation) : undefined;
+    if (defined) return { ...reference, claim: `${reference.claim} ${defined}`, span: reference.span ?? reference.claim };
     if (namesOtherAct(reference.lineText)) return reference;
     // An EU act named after the article ("art. 5 AI Act", "art. 6 GDPR"): never a Polish act
     // borrowed from elsewhere in the answer (before, "art. 5 AI Act" became "art. 5 KC").
-    const written = reference.span ?? reference.claim;
-    const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
     const own = found ? reference.lineText.slice(found.index + found[0].length).split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 160) : "";
     if (euAct(own)) return reference;
     // "ustawy o przeciwdziałaniu … handlowych (dalej: UTH)", then "art. 7 UTH": that statute, and an
     // abbreviation the text does not explain is no other act's article either (live test 2026-12-22:
     // art. 7 KC's wording stood at "art. 7 UTH").
-    const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
-    if (abbreviation) {
-      const title = abbreviations.get(abbreviation);
-      return title ? { ...reference, claim: `${reference.claim} ${title}`, span: reference.span ?? reference.claim } : reference;
-    }
+    if (abbreviation) return reference;
     const unit = reference.claim.replace(/\s+/g, " ").toLocaleLowerCase("pl");
     // "sprzeczne z art. 6 ust. 4 i nie wiąże (art. 58 § 1 i § 3 k.c.)": the k.c. is art. 58's own
     // (C12-018 verified art. 6 ust. 4 of the tenants' act as art. 6 KC). The line's act counts when
@@ -301,8 +301,10 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
 }
 
 // "ustawy (z dnia …) o … (Dz.U. …) (dalej: UTH)" or "(UTH)": the statute's abbreviation in this text.
+// Also in the bracket of the journal: "(Dz. U. z 2023 r. poz. 1790; dalej: u.p.n.o.)" (demand of 2026-12-26: art. 10
+// of the act, read and verified, stood marked ⚠️ and blocked the file).
 const ABBREVIATION_DEFINED =
-  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
+  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
 const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
 const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
@@ -1177,6 +1179,9 @@ export class FinalizationGate {
     };
     // The lines of an agreement the answer proposes: the same as a quoted wording.
     const readWordings = ledger.all().flatMap((record) => (record.kind === "statute" && record.status === "VERIFIED" && record.evidence ? [record.evidence] : []));
+    // The rate of interest stands in the minister's notice ("M.P. 2026 poz. 642"), never in the provision that grants the
+    // interest: a rate read in the notice was "not marked" beside art. 7, and the file was blocked (demand of 2026-12-26).
+    const interestNotices = ledger.all().filter((record) => record.status === "VERIFIED" && /^M\.\s?P\./u.test(record.claim) && /wysokości\s+odsetek/iu.test(record.evidence ?? ""));
     const drafted = draftedLines(lines);
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
@@ -1219,7 +1224,7 @@ export class FinalizationGate {
               ...statuteClaimsInLine(heading.cell)
             ])
           : [];
-        const record = [...columnRecords, ...lineRecords].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
+        const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
         } else if (

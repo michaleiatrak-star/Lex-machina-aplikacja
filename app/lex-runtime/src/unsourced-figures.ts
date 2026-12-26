@@ -92,6 +92,22 @@ function listTotals(letter: string, amountsOf: (line: string) => number[]): Set<
   close();
   return totals;
 }
+/** Totals of the rows that follow one another in a table, column by column ("Razem | | | | 772,03 zł" under a base and its interest). */
+function columnTotals(letter: string, centsOf: (cell: string) => number | undefined): Set<number> {
+  const totals = new Set<number>();
+  let columns: number[][] = [];
+  for (const line of letter.split("\n")) {
+    if (!/^\s*\|/u.test(line)) { columns = []; continue; }
+    if (/^[\s|:-]+$/u.test(line)) continue;
+    const cells = line.split("|").slice(1, -1);
+    if (!/^[\s*_]*(?:razem|suma|łącznie|ogółem)/iu.test(cells.find((cell) => cell.trim()) ?? "")) {
+      cells.forEach((cell, at) => { const value = centsOf(cell); if (value !== undefined) (columns[at] ??= []).push(value); });
+      continue;
+    }
+    for (const column of columns) if (column && column.length > 1) totals.add(column.reduce((sum, value) => sum + value, 0));
+  }
+  return totals;
+}
 const RATE_LINE = /(?<![\p{L}])kurs\p{L}*(?![\p{L}])[^\n]*\d,\d{4}/iu;
 
 // A rate of an earlier answer with the act it was read in: "15,75%, M.P. 2024 poz. 1106 ✅ [VER: …]" (the marker is the ledger's).
@@ -221,6 +237,23 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   for (const sentence of clean.split("\n").flatMap(sentencesOf).filter((item) => /bez\s+tego\s+dnia/iu.test(item))) {
     accept(sentence, new Set(known.amounts.flatMap((whole) => caseRates.flatMap((rate) => known.amounts.map((amount) => cents(whole - (amount * rate) / 100))))));
   }
+  // "Ich stopa … wynosi 13,75%", then a table whose rows name the sum and the days only, and "10,63 zł za każdy dzień":
+  // interest at a rate the letter itself states and a source gives (demand of 2026-12-26: every correct sum of a
+  // 29 898,27 zł demand became a field, the words beside it left). The sum it runs on may be a sourced difference.
+  const statedRates = [...new Set(clean.split("\n").flatMap(sentencesOf).filter((item) => /odset|stop[aąęy](?![\p{L}])/iu.test(item))
+    .flatMap((item) => statedAmounts(item)).filter((item) => item.key.endsWith("P")).map((item) => keyValue(item.key)))].filter((rate) => known.rates.has(String(rate)));
+  const interestRows = !statedRates.length ? [] : clean.split("\n").flatMap((line) => {
+    if (statedAmounts(line).some((item) => item.key.endsWith("P") && known.rates.has(String(keyValue(item.key))))) return [];
+    const days = [...daysOf(line), ...(/(?:za\s+(?:każdy|jeden)\s+(?:kolejny\s+|dalszy\s+)?dzień|dziennie)(?![\p{L}])/iu.test(line) ? [1] : [])];
+    return days.length ? [{ days, sums: moneyIn(line).map((item) => cents(keyValue(item.key))) }] : [];
+  });
+  const acceptInterest = () => {
+    const bases = stated.filter((value) => known.money.has(value));
+    for (const { days, sums } of interestRows) {
+      const possible = new Set(days.flatMap((count) => statedRates.flatMap((rate) => bases.flatMap((base) => [365, 366].map((year) => Math.round((base * rate * count) / 100 / year))))));
+      for (const sum of sums) if (possible.has(sum)) { known.money.add(sum); counted.add(sum); }
+    }
+  };
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   for (const value of counted) known.money.add(value);
   const periodInterest = new Set([...periods.values()].flatMap((share) => known.amounts.map((amount) => cents(amount * share))));
@@ -229,6 +262,7 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   const results = new Set<number>();
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
     size = known.money.size;
+    acceptInterest();
     for (const match of equations) {
       const operands = [...match[1]!.replace(new RegExp(NOTE, "gu"), "").matchAll(new RegExp(`(?:${NUMBER})(?:\\s*%)?`, "gu"))].map((item) => item[0]);
       const value = evaluate(match[1]!);
@@ -242,6 +276,7 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
     let totals = new Set<number>(items);
     for (let depth = 0; depth < 2; depth += 1) totals = new Set([...totals, ...[...totals].flatMap((total) => items.map((item) => total + item))]);
     for (const total of listTotals(clean, (line) => moneyIn(line).map((item) => cents(keyValue(item.key))).filter((value) => known.money.has(value)))) totals.add(total);
+    for (const total of columnTotals(clean, (cell) => moneyIn(cell).map((item) => cents(keyValue(item.key))).find((value) => known.money.has(value)))) totals.add(total);
     // What is left of one after another ("at least 13 712,00 zł stays due": 14 450 less 738).
     for (const whole of items) for (const part of items) if (whole > part) totals.add(whole - part);
     // "czwartą część, czyli 1 558 zł": the quarter of 5% of the value in dispute, rounded up as the court counts it.
@@ -318,8 +353,8 @@ function withFields(passage: string, figures: readonly string[]): string {
     const field = rate ? "[Kurs waluty ze źródła]" : percent ? "[Stopa ze źródła]" : "[Kwota do ustalenia] zł";
     const number = percent ? `${spaced(figure.slice(0, -1))}\\s*%` : `${spaced(figure)}(?:\\s*(?:zł(?:otych)?|PLN)(?![\\p{L}]))?`;
     letter = letter.replace(
-      new RegExp(`(?<![\\d,.]|\\d[ \\u00a0\\u202f])${number}(?![\\d]|,\\d)(?:\\s*⚠️?\\uFE0F?\\s*\\[NIEWERYFIKOWANE[^\\]\\r\\n]*\\])?(?:\\s*\\((?:słownie:?\\s*)?\\p{L}[^()\\d]*?(?:złot|grosz|\\d{2}\\/100)[^()]*\\))?`, "gu"),
-      field
+      new RegExp(`(?<![\\d,.]|\\d[ \\u00a0\\u202f])${number}(?![\\d]|,\\d)(?:\\s*⚠️?\\uFE0F?\\s*\\[NIEWERYFIKOWANE[^\\]\\r\\n]*\\])?(?:(\\*{0,2})\\s*\\((?:słownie:?\\s*)?\\p{L}[^()\\d]*?(?:złot|grosz|\\d{2}\\/100)[^()]*\\))?`, "gu"),
+      (_found, bold?: string) => `${field}${bold ?? ""}`
     );
   }
   return letter;
