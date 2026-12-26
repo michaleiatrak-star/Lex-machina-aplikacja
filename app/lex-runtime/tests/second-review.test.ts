@@ -60,6 +60,17 @@ describe("second review after a material change", () => {
     expect(withRate.text).toContain("14 783 zł");
   });
 
+  // Main claim 2026-12-26: thirteen corrections of one claim fell, because its sum stood twice, once in bold.
+  it("finds a fragment by its exact marks and knows interest counted from a sum, a rate and days", () => {
+    const text = `${LETTER}\n\n**Wartość: 14 490 zł**\n\nWartość: 14 490 zł to cena.`;
+    const edits = [
+      { from: "**Wartość: 14 490 zł**", to: "**Wartość: 14 537 zł**", group: "3" },
+      { from: "Wartość: 14 490 zł to cena.", to: "Odsetki: 4 000,00 zł × 15,75% × 27 / 365 = 46,60 zł, z ceną 14 536,60 zł, po zaokrągleniu 14 537 zł.", group: "3" }
+    ];
+    expect(applyRemarks(text, edits, "4 000,00 zł, 15,75%, 27 dni, 365").rejected).toEqual([]);
+    expect(applyRemarks(text, edits, "4 000,00 zł, 27 dni, 365").rejected).toHaveLength(2);
+  });
+
   it("refuses a quote nobody has written", () => {
     expect(applyRemarks(LETTER, [{ from: "Pozwana opóźnia się", to: "Pozwana przyznała „nie zapłacę, bo nie mam pieniędzy” i opóźnia się" }], "").rejected[0]?.reason).toContain("cytat");
   });
