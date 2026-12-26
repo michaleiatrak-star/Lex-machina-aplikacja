@@ -1,5 +1,5 @@
 import type { ChronologyCheckpoint } from "./chronology-state.js";
-import type { ContractCheckpoint } from "./contract-analysis-state.js";
+import type { ContractCheckpoint, ContractWorkflowMode } from "./contract-analysis-state.js";
 import type { CourtAnalysisCheckpoint } from "./court-analysis-state.js";
 
 // The runtime's checkpoint names are its own (PASS_II_SOURCES_VERIFIED); the skill names
@@ -60,6 +60,22 @@ export const CONTRACT_CHECKPOINT_EXCERPTS: Partial<Record<ContractCheckpoint, Ar
     { resource: "analizator-umow-v1/references/mod-core-checklist.md", heading: "## MODUŁ E" }
   ]
 };
+
+const ONE_PASSAGE = /(?<!\p{L})(?:§\s*\d|paragraf|ust(?:ęp\p{L}*|\.)\s*\d|punkt\p{L}*|pkt|klauzul|zapis(?!\p{L}*\s+umow)|fragment|postanowieni)/iu;
+const WHOLE_CONTRACT = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|tekst|kontrakt|porozumieni|dokument)|(?:popraw|skoryguj|korekt|zredaguj|przeredaguj)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|kontrakt|porozumieni))/iu;
+
+/**
+ * The skill's own workflow for writing or correcting a contract ("ZASÓB PUNKTU AU-GENBUILD"). The application
+ * gave the model the drafting core only, so what the workflow asks for (the change list as an internal
+ * document, a note on every wish the client had) never reached it (blind scoring 2026-12-26).
+ */
+export function contractWorkflowExcerpt(mode: ContractWorkflowMode, query: string): { resource: string; heading?: string } | null {
+  if (mode === "DRAFT") return { resource: "analizator-umow-v1/workflows/generator-umowy.md", heading: "### KROK 6" };
+  if (mode !== "REDACTION") return null;
+  return ONE_PASSAGE.test(query) && !WHOLE_CONTRACT.test(query)
+    ? { resource: "analizator-umow-v1/workflows/popraw-fragment.md" }
+    : { resource: "analizator-umow-v1/workflows/korekta-umowy.md" };
+}
 
 /** The "## heading" section of a markdown file up to the next "## " heading outside a code block. */
 export function markdownSection(body: string, heading: string): string {

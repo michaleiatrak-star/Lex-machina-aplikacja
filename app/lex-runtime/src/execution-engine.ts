@@ -20,6 +20,7 @@ import {
   CONTRACT_CHECKPOINT_SECTIONS,
   COURT_CHECKPOINT_SECTIONS,
   ORDERED_CHECKPOINT_SECTIONS,
+  contractWorkflowExcerpt,
   markdownSection
 } from "./checkpoint-skill-sections.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
@@ -1538,7 +1539,8 @@ export class LexExecutionEngine {
         emit("resource_read", resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}`);
         contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${resource}\n\n${content}`;
       }
-      for (const excerpt of CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? []) {
+      const workflowExcerpt = checkpoint === "AU-GENBUILD" ? contractWorkflowExcerpt(mode, moduleTriggerText) : null;
+      for (const excerpt of [...(CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? []), ...(workflowExcerpt ? [workflowExcerpt] : [])]) {
         if (already.has(excerpt.resource)) continue;
         const file = this.registry.resolveResource(workflowPlan.executionSkill, excerpt.resource);
         let body = "";
@@ -1548,12 +1550,14 @@ export class LexExecutionEngine {
           body = "";
         }
         const content = excerpt.heading ? markdownSection(body, excerpt.heading) : body;
+        // An older skill package has no such workflow: nothing required is missing.
+        if (!content && excerpt === workflowExcerpt) continue;
         if (!content) {
           emit("resource_read", excerpt.resource, "BLOCKED", `runtime-preload;contract-checkpoint;missing:${excerpt.heading ?? "file"}`);
           continue;
         }
-        emit("resource_read", excerpt.resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}${excerpt.heading ? `;${excerpt.heading.slice(3)}` : ""}`);
-        contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${excerpt.resource}${excerpt.heading ? ` (${excerpt.heading.slice(3)})` : ""}\n\n${content}`;
+        emit("resource_read", excerpt.resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}${excerpt.heading ? `;${excerpt.heading.replace(/^#+ /u, "")}` : ""}`);
+        contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${excerpt.resource}${excerpt.heading ? ` (${excerpt.heading.replace(/^#+ /u, "")})` : ""}\n\n${content}`;
       }
       for (const resource of contractCheckpointResources(mode, checkpoint)) already.add(resource);
       }

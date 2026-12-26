@@ -677,7 +677,11 @@ describe(
           mode: "DRAFT",
           stage: "INTAKE",
           checkpoint: "AU-F0",
-          checkpoints: ["AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE"]
+          // A small contract is written in one answer (joinsContractSteps).
+          checkpoints: [
+            "AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE", "AU-GENCORE", "AU-GENBUILD",
+            "AU-GENSHARED", "AU-HYBRID", "AU-STRIP", "AU-POST", "AU-DISC"
+          ]
         });
 
         expect(
