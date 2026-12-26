@@ -481,9 +481,18 @@ export function letterMarkupAst(
       body += 1;
       continue;
     }
-    const item = listed;
+    // One line opening with a dash, no list of dashes ("1. …; 2. … – albo wniosła zarzuty"): a sentence that goes on
+    // after the list, its dash kept. It was a bullet (live pleading 2026-12-26).
+    const beside = (step: 1 | -1) => {
+      let at = index + step;
+      while (at >= 0 && at < lines.length && !lines[at]!.trim()) at += step;
+      return lines[at]?.trim() ?? "";
+    };
+    const loneDash: boolean = (list as { ordered: boolean } | null)?.ordered !== false && !attachments && DASH_LINE.test(text) &&
+      !DASH_LINE.test(beside(1)) && !DASH_LINE.test(beside(-1)) && !beside(-1).endsWith(":");
+    const item: RegExpExecArray | null = loneDash ? null : listed;
     if (item) {
-      const ordered = Boolean(item[1]);
+      const ordered: boolean = Boolean(item[1]);
       const number: number = attachments ? (list ? list.start + list.items.length : 1) : ordered ? Number.parseInt(item[1]!, 10) : 0;
       // A number out of sequence ("1." after "7.") starts a new list from that number.
       if (list && (list.ordered !== ordered || (ordered && number !== list.start + list.top))) flushList();
@@ -555,6 +564,8 @@ const SECTION_LINE = /^(?:\*\*)?([IVXL]+\.\s+\S.{0,100}?)(?:\*\*)?$/u;
 // a paragraph, only the short titles came out bold and one stood alone at a page's end (live pleading 2026-12-22).
 // A demand ("I. oddalenie powództwa;") starts in lower case or ends with a mark.
 export const PLAIN_SECTION = /^(?:[IVXL]+\.\s+[\p{Lu}„].{0,138}[^\s.;,:]|UZASADNIENIE)$/u;
+const SUBTITLE = /^(?:z|ze|w|we|o|od|na|do|wraz|przeciwko)\s+\p{L}/u;
+const DASH_LINE = /^[–—]\s+\S/u;
 const SIGNATURE_WORD = /^[([]?\s*(?:własnoręczny\s+)?podpis\s*[)\]]?$/iu;
 const COMPANY_FORM = /(?:sp\.\s*z\s*o\.\s*o\.|S\.\s*A\.|sp\.\s*[kjp]\.|S\.\s*K\.\s*A\.)$/iu;
 const SIGNATURE_DOTS = /^[.…_\s]{6,}$/u;
@@ -621,8 +632,12 @@ export function draftToLetterMarkup(draft: string): string | null {
   out.push(`@TYTUL: ${plain(lines[title]!).toLocaleUpperCase("pl-PL")}`);
   let index = title + 1;
   while (index < lines.length && !lines[index]!.trim()) index += 1;
-  if (index < lines.length && /^\(.*\)$/u.test(plain(lines[index]!))) {
-    out.push(`@PODSTAWA: ${plain(lines[index]!)}`);
+  // The subtitle: "(…)" or a line that goes on from the title ("z wnioskiem o wydanie nakazu zapłaty …"), also as a
+  // heading; it stood at the left edge under the centred title (live pleadings 2026-12-26).
+  for (let row = 0; row < 3 && index < lines.length; row += 1) {
+    const text = plain(lines[index]!);
+    if (!/^\(.*\)$/u.test(text) && !(SUBTITLE.test(text) && text.length <= 120 && !/[.:;,]$/u.test(text))) break;
+    out.push(`@PODSTAWA: ${lines[index]!.trim().replace(/^#{1,6}\s+/u, "")}`);
     index += 1;
   }
   // The signature: the short lines after the last paragraph, before the attachments.
