@@ -3244,6 +3244,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
             aliasText: aliasDocumentText,
             marker: newAuthorMarker(),
+            ...(polishSystem && this.coreLawIndex ? { provisionIndex: this.coreLawIndex } : {}),
             researchTools: reviewerResearchTools().map((set) => ({
               schemas: () => set.schemas(),
               runTools: async (calls: NormalizedToolCall[]) => {

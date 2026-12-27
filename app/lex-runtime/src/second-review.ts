@@ -86,6 +86,8 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
   const knownFigures = new Set(figuresOf(source).keys());
   const knownProvisions = new Set([...source.matchAll(PROVISION)].map((match) => match[1]!.toLowerCase()));
   const knownFlat = flat(source);
+  // A provision the application found repealed is "known" only from the remark that wrongly rests on it.
+  const dead = new Set([...known.matchAll(/^- (art\. \S+) \S+: (?:uchylony|nie ma takiego artykułu)/gmu)].map((match) => match[1]!.toLowerCase()));
   const result: RemarkResult = { text, applied: [], rejected: [] };
   const groups = new Map<string, RemarkEdit[]>();
   edits.forEach((edit, index) => groups.set(edit.group ?? `#${index}`, [...(groups.get(edit.group ?? `#${index}`) ?? []), edit]));
@@ -104,6 +106,8 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
         if (outcome.missed.length) return "wskazanego fragmentu nie ma w piśmie";
         if ((edit.to.match(FIELD)?.length ?? 0) > (edit.from.match(FIELD)?.length ?? 0)) return "nowe puste pole";
         const provision = [...edit.to.matchAll(PROVISION)].find((match) => !knownProvisions.has(match[1]!.toLowerCase()));
+        const repealed = [...edit.to.matchAll(/\bart\.\s*\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*/giu)].map((match) => match[0].toLowerCase().replace(/^art\.\s*/u, "art. ")).find((item) => dead.has(item) && !flat(text).includes(item));
+        if (repealed) return `przepis uchylony (${repealed})`;
         if (provision) return `przepis niesprawdzony (${provision[0]})`;
         const signature = [...edit.to.matchAll(SIGNATURE)].find((match) => !knownFlat.includes(flat(match[0])));
         if (signature) return `orzeczenie niesprawdzone (${signature[0]})`;
