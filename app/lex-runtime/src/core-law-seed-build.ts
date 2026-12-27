@@ -39,8 +39,9 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
   }
   const index = new CoreLawIndex(path.resolve(seedDir));
   index.load(path.resolve(corpus));
-  // A scan without a text layer is not read here (no OCR in the build): another pass cannot get it,
-  // the installed application reads it with its local OCR. Only acts ELI may still give are retried.
+  // A scan without a text layer is not read here (no OCR in the build): it is asked once more with this
+  // version's code (a transcription or a consolidated text may be known now), further passes cannot get
+  // it, the installed application reads it with its local OCR. Only acts ELI may still give are retried.
   const scanOnly = (act: { lastError: string | null }) => /^PDF w ELI jest skanem/u.test(act.lastError ?? "");
   const missing = () => index.summaries().filter((act) => !act.fetchedAt && !act.unavailable && !scanOnly(act));
   // A run stops after a few failures in a row (ELI busy): it is resumed after a pause.
@@ -48,6 +49,8 @@ export async function buildCoreLawSeed(corpus: string, seedDir: string, maxMinut
     const left = missing().map((act) => act.eli);
     if (pass > 0 && left.length === 0) break;
     await index.refresh(pass === 0 ? {} : { force: true, only: left });
+    const scans = pass === 0 ? index.summaries().filter((act) => !act.fetchedAt && scanOnly(act)).map((act) => act.eli) : [];
+    if (scans.length) await index.refresh({ force: true, only: scans });
     if (missing().length === 0) break;
     await new Promise((resolve) => setTimeout(resolve, 30_000));
   }

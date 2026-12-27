@@ -17,6 +17,7 @@ import {
   SMALL_LINE_MARK,
   type PdfTextExtractor
 } from "./pdf-text-extractor.js";
+import { PAGE_TEXTS } from "./core-law-page-texts.js";
 import type { OcrEngine } from "./document-ingestion.js";
 import type { CoreLawActLookup } from "./core-law-act-lookup.js";
 import {
@@ -851,11 +852,28 @@ export function withoutNeighbourActs(pageTexts: string[], printed: string[], eli
   };
   const pages = [...pageTexts];
   const own = shares(0, position - 1) ? heading(pages[0]!, position, pages[1]) : -1;
-  if (own > 0) pages[0] = pages[0]!.slice(own).trimStart();
+  if (own >= 0) pages[0] = withoutActPrintedBefore(pages[0]!.slice(own).trimStart());
   const last = pages.length - 1;
   const next = shares(last, position + 1) ? heading(pages[last]!, position + 1) : -1;
   if (next > 0) pages[last] = pages[last]!.slice(0, next).trimEnd();
   return pages;
+}
+
+/**
+ * The file can hold the page's texts in another order than they are printed: this act first, then the end of the
+ * act above it (DU/2008/180: § 1-2, then § 26-28 of item 179). The act ends with its signature and the footnotes
+ * under it; the rest is cut only when its provisions do not continue this act's numbers.
+ */
+function withoutActPrintedBefore(page: string): string {
+  const provisions = [...page.matchAll(/(?:^|\n)[ \t]*(?:§|Art\.)[ \t]*(\d+)/gu)];
+  const jump = provisions.findIndex((match, index) => index > 0 && Number(match[1]) > Number(provisions[index - 1]![1]) + 1);
+  if (jump < 1) return page;
+  const from = provisions[jump - 1]!.index!;
+  const signature = /\n(?:Prezes|Wiceprezes|Minister|Przewodnicząc|Prezydent|Marszałek|w z\.)[^\n]*:[ \t]*\p{Lu}[^\n]*(?:\n(?:[\u2063][^\n]*|[—–-]{3,}[ \t]*))*/u.exec(page.slice(from));
+  if (!signature) return page;
+  const end = from + signature.index + signature[0].length;
+  const rest = page.slice(end);
+  return end < provisions[jump]!.index! && !/(?:^|\n)[\s\u2063]*Załącznik/u.test(rest) ? page.slice(0, end).trimEnd() : page;
 }
 
 /** ELI's HTML has paragraphs that the PDF's text lacks (they stand on pages without a text layer). */
@@ -2160,6 +2178,16 @@ export class CoreLawIndex {
     return record;
   }
 
+  /** The newest consolidated text of an act that ELI lists as in force. */
+  private async newestConsolidated(eli: string): Promise<string | null> {
+    await this.pause();
+    const references = await (await this.get(`${ELI_API}/acts/${eli}/references`, "application/json")).json();
+    return eliLinks(references, (key) => /^Inf\. o tekście jednolitym$/i.test(key))
+      .filter((link) => !/uchyl|nieobowi/i.test(link.status))
+      .sort((a, b) => a.year - b.year || a.pos - b.pos)
+      .at(-1)?.eli ?? null;
+  }
+
   private async pause(): Promise<void> {
     if (this.gapMs > 0) {
       await new Promise((resolve) => setTimeout(resolve, this.gapMs));
@@ -2394,14 +2422,21 @@ export class CoreLawIndex {
 
       try {
         if (!downloaded) {
-          const record = await this.store(ref.eli);
+          const record = await this.store(ref.eli).catch(async (error) => {
+            // The file of the first text is a scan or only its forms (DU/1996/99, 1996/100): the
+            // consolidated text in force has the provisions.
+            const newest = error instanceof CoreLawPermanentError ? await this.newestConsolidated(ref.eli).catch(() => null) : null;
+            if (!newest) throw error;
+            await this.pause();
+            return this.store(newest);
+          });
           Object.assign(state, {
             title: record.title,
             status: record.status,
             textSource: record.textSource,
             articleCount: unitCount(record),
             fetchedAt: record.fetchedAt,
-            currentEli: ref.eli,
+            currentEli: record.eli,
             checkedAt: new Date(this.now()).toISOString()
           });
           // Requested runs (a user-added act, "Sprawdź teraz") check ELI
@@ -2505,7 +2540,8 @@ export class CoreLawIndex {
   ): Promise<{ text: string; pages: number; ocrPages: number[]; pageTexts: string[]; blankPages: number; scanSkipped?: true }> {
     this.progress = { eli, phase: "extract", done: 0, total: 0 };
     const extracted = await this.pdf.extract(bytes);
-    const repaired = (extracted.pageTexts ?? [extracted.text]).map((page) => repairDzuPdfEncoding(page));
+    const transcribed = PAGE_TEXTS[createHash("sha256").update(bytes).digest("hex")];
+    const repaired = (extracted.pageTexts ?? [extracted.text]).map((page, index) => transcribed?.[index + 1] ?? repairDzuPdfEncoding(page));
     const vocabulary = documentWords(repaired);
     const pageTexts = withoutNeighbourActs(repaired.map((page) => stripPdfPageHeaders(page, vocabulary).trim()), repaired, eli);
     const joined = () => pageTexts.filter(Boolean).join("\n");
@@ -2578,6 +2614,9 @@ export class CoreLawIndex {
         pageTexts[page - 1] = stripPdfPageHeaders(cached[page]!).trim();
       }
     }
+    // A scanned page of the issue has the neighbouring acts too (DU/1993/161: § 27-28 of item 160 above it).
+    const own = withoutNeighbourActs(pageTexts, pageTexts.map((page, index) => (scanned.includes(index + 1) ? cached[index + 1] : repaired[index]) ?? page), eli);
+    pageTexts.splice(0, pageTexts.length, ...own);
     fs.rmSync(cacheFile, { force: true });
     return { text: joined(), pages: extracted.pages, ocrPages: scanned.filter((page) => typeof cached[page] === "string"), pageTexts, blankPages: scanned.length };
   }

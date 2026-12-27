@@ -74,7 +74,9 @@ describe("ELI catalogue of every in-force act with a consolidated text", () => {
     expect(rest.complete).toBe(true);
     // The list again, the one announcement not read, the two base acts with their amendments
     // (t.j., base /references, t.j. /references each) — not the two announcements read before.
-    expect(second).toHaveLength(10);
+    // One of them ELI does not have (404): the second official host confirms it.
+    expect(second.filter((url) => url.startsWith(API))).toHaveLength(10);
+    expect(second).toHaveLength(11);
     expect(Object.keys(rest.catalog.acts).sort()).toEqual(["DU/2001/1371", "DU/2016/1850"]);
   });
 

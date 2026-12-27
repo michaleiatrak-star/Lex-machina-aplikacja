@@ -57,17 +57,35 @@ describe("ELI: zapasowy host eli.gov.pl przy odmowie api.sejm.gov.pl", () => {
     expect(await (await blocked(`${KC}/text.html`)).text()).toContain("Art. 2.");
   });
 
-  it("404 and a bare 403/503 are answers for the caller, not a firewall page; both hosts rejecting returns the last reply", async () => {
+  it("a 404 of both hosts and a bare 403/503 are answers for the caller, not a firewall page; both hosts rejecting returns the last reply", async () => {
     const calls: string[] = [];
     const missing = withEliMirror(async (url) => (calls.push(url), reply(404, "application/json", "{}")));
     expect((await missing(KC)).status).toBe(404);
-    expect(calls).toHaveLength(1);
+    expect(calls).toHaveLength(2);
     const bare: string[] = [];
     const plain = withEliMirror(async (url) => (bare.push(url), new Response("", { status: 503 })));
     expect((await plain(KC)).status).toBe(503);
     expect(bare).toHaveLength(1);
     const down = withEliMirror(async () => reply(403, "text/html", F5));
     expect((await down(KC)).status).toBe(403);
+  });
+
+  it("an act is missing only when both hosts say so: one server of api.sejm lacks acts the others have (DU/1997/517)", async () => {
+    const calls: string[] = [];
+    const get = withEliMirror(async (url) => (calls.push(url), url.startsWith("https://api.sejm") ? reply(404, "text/plain", "Act not found") : reply(200, "application/json", '{"ELI":"DU/1997/517"}')));
+    expect(await (await get(KC)).json()).toEqual({ ELI: "DU/1997/517" });
+    // The primary host is asked first next time too: it is no refusal.
+    await get(KC);
+    expect(calls[2]).toBe(KC);
+    const cut = withEliMirror(async (url) => {
+      if (url.startsWith("https://api.sejm")) return reply(404, "text/plain", "Act not found");
+      throw new Error("ECONNRESET");
+    });
+    expect((await cut(KC)).status).toBe(404);
+    // Other 404s (a missing file, a search) are not asked twice.
+    calls.length = 0;
+    await get("https://api.sejm.gov.pl/eli/changes/acts");
+    expect(calls).toHaveLength(1);
   });
 
   it("a hanging primary host gets its own short deadline, then the mirror answers within the caller's time", async () => {
