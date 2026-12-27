@@ -145,6 +145,19 @@ function pythonWithMorfeusz(): string | null {
 const python = pythonWithMorfeusz();
 
 describe.skipIf(!python)("Morfeusz2 person morphology worker", () => {
+  it("a surname that is also a man's name: the given name stands first (Barbara Lech is a woman)", async () => {
+    const morphology = new LocalPersonMorphology({
+      python: python!,
+      workerPath: path.resolve(__dirname, "../../privacy/polish_person_morphology.py")
+    });
+    const [woman, second, man, middle] = await morphology.analyze(["Barbara Lech", "Róża Adam", "Jan Lech", "Jan Maria Rokita"]);
+    expect(woman?.forms.ACC.text).toBe("Barbarę Lech");
+    expect(woman?.status).toBe("ok");
+    expect(second?.forms.GEN.text).toBe("Róży Adam");
+    expect(man?.forms.ACC.text).toBe("Jana Lecha");
+    expect(middle?.forms.GEN.text).toBe("Jana Marii Rokity");
+  }, 60_000);
+
   it("rebuilds canonical name, gender and paradigm from one document form", async () => {
     const engine = new LocalPersonMorphology({
       python: python!,

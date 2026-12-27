@@ -554,6 +554,14 @@ class PersonMorphology:
                 for plan in plans if not plan.frozen
             ):
                 score += 0.8
+            # "Barbara Lech": the given name stands first. The other order ("Lech" the given name of a man
+            # surnamed "Barbara") read equally well and gave "Barbarę Lecha" (lease of 2026-12-27).
+            # A man's name first ("Lech Barbara") stays open to a woman listed surname first.
+            if first_name is not None:
+                sexes = {g for c in first_name.candidates if c.role == "given" and c.lemma == first_name.surface
+                         and "nom" in c.cases for g in c.genders}
+                if case == "nom" and sexes and gender not in sexes:
+                    score += 0.3 if sexes == {"f"} else 0.2
             # A first name unknown to SGJP (Hans, Emma): -a suggests a woman.
             # (A register surname reading, "Sarah" in PESEL, does not make it known.)
             if name_words and not [c for c in name_words[0].candidates if not c.lemma_id.startswith("pesel:")]:
