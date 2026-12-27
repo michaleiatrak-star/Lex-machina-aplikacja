@@ -64,7 +64,7 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
     }
   },
   CONTRACT_ANALYSIS_V1: {
-    order: ["AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE", "AU-A", "AU-B", "AU-C", "AU-D", "AU-F", "AU-GENCORE", "AU-GENBUILD", "AU-GENSHARED", "AU-HYBRID", "AU-STRIP", "AU-POST", "AU-DISC"],
+    order: ["AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE", "AU-A", "AU-B", "AU-C", "AU-D", "AU-F", "AU-GENCORE", "AU-GENBUILD", "AU-GENSHARED", "AU-HYBRID", "AU-POST", "AU-STRIP", "AU-DISC"],
     facts: ["AU-A", "AU-F0"],
     aliases: {
       "AU-F0": alias("intake\\p{L}*"),
@@ -88,7 +88,7 @@ const CATALOGS: Record<RevisionWorkflow, Catalog> = {
       "AU-F0": "zebranie informacji", "AU-GAP": "braki danych", "AU-POV": "weryfikacja podmiotów umowy", "AU-ROUTE": "wybór modułu dla typu umowy",
       "AU-A": "Moduł A: identyfikacja dokumentu", "AU-B": "Moduł B: analiza klauzul", "AU-C": "Moduł C: zgodność z prawem", "AU-D": "Moduł D: balans umowy",
       "AU-F": "Moduł F: raport końcowy", "AU-GENCORE": "generowanie: rdzeń", "AU-GENBUILD": "generowanie: treść", "AU-GENSHARED": "generowanie: moduły dodatkowe",
-      "AU-HYBRID": "walidacja hybrydowa", "AU-STRIP": "usunięcie znaczników weryfikacji", "AU-POST": "kontrola końcowa", "AU-DISC": "zastrzeżenie i rejestr kroków"
+      "AU-HYBRID": "walidacja hybrydowa", "AU-POST": "kontrola końcowa", "AU-STRIP": "usunięcie znaczników weryfikacji", "AU-DISC": "zastrzeżenie i rejestr kroków"
     }
   },
   CHRONOLOGY_V1: {

@@ -50,8 +50,8 @@ describe(
             "AU-D",
             "AU-F",
             "AU-HYBRID",
-            "AU-STRIP",
             "AU-POST",
+            "AU-STRIP",
             "AU-DISC"
           ];
         expect(
@@ -125,8 +125,8 @@ describe(
             sequence.slice(-4)
           ).toEqual([
             "AU-HYBRID",
-            "AU-STRIP",
             "AU-POST",
+            "AU-STRIP",
             "AU-DISC"
           ]);
         }
@@ -247,3 +247,23 @@ describe(
     );
   }
 );
+
+describe("the final control before the clean text (2026-12-27)", () => {
+  it("a contract whose clean text was closed in the earlier order goes on to its control; a new one closes the control first", () => {
+    let state = createContractAnalysisState(CASE_ID, "REDACTION");
+    for (const checkpoint of contractWorkflowSequence("REDACTION").slice(0, -3)) state = close(state, checkpoint);
+    expect(nextContractCheckpoint(state)).toBe("AU-POST");
+    const last = state.history.at(-1)!;
+    const earlier = {
+      ...state,
+      closedCheckpoints: [...state.closedCheckpoints, "AU-STRIP" as const],
+      history: [...state.history, { ...last, sequence: last.sequence + 1, checkpoint: "AU-STRIP" as const }],
+      revision: state.revision + 1
+    };
+    expect(nextContractCheckpoint(earlier)).toBe("AU-POST");
+    const controlled = close(earlier, "AU-POST");
+    expect(nextContractCheckpoint(controlled)).toBe("AU-DISC");
+    expect(nextContractCheckpoint(close(controlled, "AU-DISC"))).toBeNull();
+    expect(nextContractCheckpoint(close(state, "AU-POST"))).toBe("AU-STRIP");
+  });
+});

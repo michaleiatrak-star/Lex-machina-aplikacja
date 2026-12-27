@@ -54,6 +54,7 @@ import { compactActAbbreviations, expandProfessionActAbbreviations, printedSuper
 import { exampleDataKeepDirectives } from "./privacy/example-data.js";
 import { registryEnrichmentFor, type RegistryEnrichment } from "./privacy/registry-enrichment.js";
 import type { EvidenceImage } from "./document-evidence.js";
+import { withKeptCases } from "./privacy/kept-case.js";
 import type { PseudonymizationVaultSnapshot } from "./privacy/pseudonymizer.js";
 import {
   placeholderGrammar,
@@ -279,6 +280,7 @@ import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
+import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
 import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
@@ -374,6 +376,7 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { judgeReplies } from "./judge-replies.js";
 import { answerLetterMarkup } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
+import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
@@ -1182,6 +1185,8 @@ export type SessionExecutionInternalState = {
   factAmounts?: string[];
   // Courts and rates this turn's tools gave, for the matter's next step.
   lookups?: ThreadLookup[];
+  // The last reading's edits of the contract (contract-final-edits.ts), with the real data back.
+  contractEdits?: ContractEdit[];
   auditEvents: AuditEvent[];
   documentAliasDocumentIds?: string[];
 };
@@ -1339,7 +1344,8 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  answerDocument?: { sessionId: string };
+  // contractEdits: the changes of a contract's last reading put into its kept text; a new file is made.
+  answerDocument?: { sessionId: string; letter?: boolean; contractEdits?: number };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;
@@ -2726,10 +2732,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         // pseudonymized with the same vault (restored in the answer).
         if (request.processWorkflowContext?.draft || request.processWorkflowContext?.remarks || request.processWorkflowContext?.findings) {
           const context = request.processWorkflowContext;
+          // Names keep the case they stand in: a bare token comes back in the nominative (privacy/kept-case.ts).
+          const inCases = async (text: string) => withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault);
           const findings = context.findings
             ? Object.fromEntries(
                 await Promise.all(
-                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: (await chatPseudonymizer.pseudonymize(finding!.text)).text }] as const)
+                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: await inCases(finding!.text) }] as const)
                 )
               )
             : undefined;
@@ -2737,14 +2745,14 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...context,
             ...(findings ? { findings } : {}),
             ...(context.draft
-              ? { draft: { ...context.draft, text: (await chatPseudonymizer.pseudonymize(context.draft.text)).text } }
+              ? { draft: { ...context.draft, text: await inCases(context.draft.text) } }
               : {}),
             ...(context.remarks ? { remarks: (await chatPseudonymizer.pseudonymize(context.remarks)).text } : {})
           };
         }
         // The same for the closed steps' findings of the other case workflows: the stored answers carry the
         // restored names and identifiers (a PESEL left in clear in the next step's request, probe 2026-12-22).
-        const protectText = async (text: string) => finalLeakCheck((await chatPseudonymizer.pseudonymize(text)).text, chatPrivacyVault).text;
+        const protectText = async (text: string) => finalLeakCheck(withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault), chatPrivacyVault).text;
         const protectFindings = async (findings: StepFindings): Promise<StepFindings> =>
           Object.fromEntries(await Promise.all(Object.entries(findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding, text: await protectText(finding.text) }] as const)));
         if (protectedOrderedContext?.findings) protectedOrderedContext = { ...protectedOrderedContext, findings: await protectFindings(protectedOrderedContext.findings) };
@@ -2924,6 +2932,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Texts the source tools returned in this turn (judgments, hit lists): what the
     // answer may say a judgment is about (case-content-grounding).
     const caseSourceTexts: string[] = [];
+    // Figures read in this case stay sourced in its later steps, the reviewers' readings included (read-figures.ts).
+    const figuresCase = () => request.caseFiles?.caseId ?? attachments.find((attachment) => attachment.caseId)?.caseId;
+    const keepFigures = (calls: readonly NormalizedToolCall[], results: readonly NormalizedToolResult[]) => {
+      for (const result of results) {
+        if (!failedSourceResult(result.content)) keepReadFigures(figuresCase(), calls.find((call) => call.id === result.tool_use_id)?.name ?? "", result.content);
+      }
+    };
     // Tool results of an official case-law database, and of a lead (SAOS, web search, a portal).
     const officialCaseLawTexts: string[] = [];
     const leadCaseLawTexts: string[] = [];
@@ -3228,7 +3243,14 @@ export class SafeSessionExecutor implements SessionExecutor {
               : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
             aliasText: aliasDocumentText,
             marker: newAuthorMarker(),
-            researchTools: reviewerResearchTools(),
+            researchTools: reviewerResearchTools().map((set) => ({
+              schemas: () => set.schemas(),
+              runTools: async (calls: NormalizedToolCall[]) => {
+                const results = await set.runTools(calls);
+                keepFigures(calls, results);
+                return results;
+              }
+            })),
             reviewerInstructions: reviewerInstructions((resource) => {
               const resolved = this.registry.resolveResource("shared", resource);
               try {
@@ -5077,7 +5099,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // the provider; what this turn adds (mode, recognitions, act modules, evidence,
     // cited law, retrieval) goes after it.
     // Sections present only when this turn delivers such a document stay out of the cached head.
-    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
+    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE,
+      // The completeness scan comes with the contract's first step only: in the cached head it made the next step
+      // write the whole system prompt to the cache again (contract correction, 2026-12-27: 400 thousand tokens a step).
+      ...(request.contractWorkflowContext ? ["shared/MOD-SKAN-DOWODOW-KOMPLETNY.md"] : [])]);
     const stablePath = (section: string): boolean => {
       const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
       // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.
@@ -5548,6 +5573,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseSourceTexts.push(result.content);
           if (!failedSourceResult(result.content)) officialCaseLawTexts.push(result.content);
         }
+        keepFigures(calls, [...coreLawResults, ...federationResults, ...verificationResults]);
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
         for (const [asked, given] of [[courtCalls, courtResults], [federationCalls, federationResults]] as const) {
           for (const call of asked) {
@@ -6068,6 +6094,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Professions' statutes under the model's own abbreviations ("art. 91 PrAdw"): named, so the
     // article is matched to its act by the gates.
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
+    // The edits of a contract's last reading are for the application, not for the reader nor for the gates.
+    const contractTurn = request.contractWorkflowContext;
+    const contractEdits = contractTurn && contractTurn.mode !== "ANALYSIS" && (contractTurn.checkpoints ?? [contractTurn.checkpoint]).includes("AU-DISC")
+      ? splitContractEdits(execution.output)
+      : null;
+    if (contractEdits) execution.output = contractEdits.text;
     let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(printedSuperscripts(execution.output)), ledger) : execution.output;
     const corrections: AnswerCorrection[] = [];
     // A legal answer (router: "odpowiedź prawna"): it cites the law or a domain skill was read.
@@ -7000,7 +7032,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // in place of what was counted from them (unsourced-figures.ts). A contract's own terms stay.
     const readNow = caseSourceTexts.filter((text) => !failedSourceResult(text));
     // An exchange rate read in this turn is sourced in every answer, a contract's analysis included.
-    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
+    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), readFiguresText(figuresCase()), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
     if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
       const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
       const read = readNow;
@@ -7011,7 +7043,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         factKeys: ledger.factAmountKeys(),
         // A draft the user corrected by hand: its figures are the user's.
         factTexts: [userText, ...(storedDraft?.source === "USER" ? [storedDraft.text] : []), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readCaseTexts],
-        readTexts: [earlier, ...verified.map((record) => record.evidence!), ...read],
+        readTexts: [earlier, readFiguresText(figuresCase()), ...verified.map((record) => record.evidence!), ...read],
         provisionsRead: (sentence) => statuteClaimsInLine(sentence).every((claim) => ledger.latest(claim)?.status === "VERIFIED")
       }, storedDraft?.text ?? null);
       // Counted from sourced figures ("4 000 × 15,75% × 27/365 = 46,60 zł"): the case's own sum, no mark.
@@ -7974,7 +8006,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         ? confirmedSteps({
             register: documentRegister,
             documentsDelivered: recognisedDocuments.length > 0,
-            preW2: pleadingPreW2,
+            // The arguments as the letter stands now: the review's corrections come after the check of the draft.
+            preW2: pleadingPreW2 && { ...pleadingPreW2, schemaLeft: pleadingPreW2.schemaLeft.length ? argumentSchemaGaps(writtenLetter ?? demotedText, { refusalOnExplanations: pleadingPreW2.schemaLeft.includes("WNIOSEK O DOSTĘP DO AKT") }).map((gap) => gap.element) : [] },
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
             answer: writtenLetter ?? demotedText,
@@ -8181,7 +8214,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // request came back to the chat and the same button followed every answer (a loop); the
     // chat offers the pipeline start instead (pleadingPipelineNeeded).
     // A pleading: once its pipeline keeps a draft (the file renders that draft). A contract:
-    // once its text is complete (AU-GENSHARED, then AU-HYBRID); each checkpoint is one turn,
+    // once its text is complete (AU-GENSHARED, then AU-HYBRID and AU-POST); each checkpoint is one turn,
     // so an earlier button would only move one step and come back with every answer. After
     // AU-STRIP the file is made on its own.
     const ownDocumentSkill = (skill: string | null | undefined) =>
@@ -8189,7 +8222,8 @@ export class SafeSessionExecutor implements SessionExecutor {
       (skill === "analizator-umow-v1" &&
         request.contractWorkflowContext !== undefined &&
         request.contractWorkflowContext.mode !== "ANALYSIS" &&
-        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID"));
+        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID" ||
+          request.contractWorkflowContext.checkpoint === "AU-POST"));
     const nextFrom =
       taskRoute
         ? { skill: taskRoute.primary, then: taskRoute.then }
@@ -8485,6 +8519,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
           ...(turnLookups.length ? { lookups: turnLookups } : {}),
+          ...(contractEdits
+            ? { contractEdits: contractEdits.edits.map((edit) => ({ from: restoreWithReport(edit.from, chatPrivacyVault).text, to: restoreWithReport(edit.to, chatPrivacyVault).text })) }
+            : {}),
           auditEvents: audit.events.map((event) => ({
             ...event,
             ...(event.detail ? { detail: { ...event.detail } } : {})

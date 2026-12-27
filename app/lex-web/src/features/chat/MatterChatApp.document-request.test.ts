@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directImageType, pendingFileMessage, directDocumentRequest, letterDocumentPlan, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
+import { directImageType, pendingFileMessage, undecidedFilesMessage, directDocumentRequest, letterDocumentPlan, pleadingPipelineNeeded, refersToLastAnswer } from "./MatterChatApp.js";
 
 describe("rozpoznanie prośby o plik pisma", () => {
   it("doc, docx, Word i „plik” z czasownikiem to generowanie .docx", () => {
@@ -225,6 +225,7 @@ describe("plik dodany w czacie wstrzymuje wiadomość", () => {
     expect(pendingFileMessage("wyrok-skan.png", "FAILED", "brak silnika OCR")).toContain("nie został odczytany: brak silnika OCR");
     expect(pendingFileMessage("wyrok-skan.png", "PROCESSING")).toContain("jest jeszcze przetwarzany");
     expect(pendingFileMessage(undefined, "PENDING")).toMatch(/^Dodany plik czeka na Twoją decyzję/u);
+    expect(undecidedFilesMessage(["umowa.docx", "aneks.pdf"])).toMatch(/zdecyduj o anonimizacji: umowa\.docx, aneks\.pdf\. /u);
   });
 });
 

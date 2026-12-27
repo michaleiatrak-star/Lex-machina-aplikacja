@@ -310,3 +310,24 @@ describe("the judge's request and reply (measured 2026-12-26)", () => {
     expect(parseStatuteVerdicts(reply, documents).verdicts.map((item) => `${item.signature}:${item.claim}`)).toEqual(["art. 7:SUPPORTED", "art. 13:UNSUPPORTED"]);
   });
 });
+
+describe("a provision read on two dates (check_case_law_currency, 2026-12-27)", () => {
+  const base = { kind: "statute" as const, status: "VERIFIED" as const, sourceUrl: "https://api.sejm.gov.pl/eli/acts/DU/2026/795/text.pdf", fetchedAt: "2026-12-27T01:19:00.000Z" };
+  const now = { ...base, claim: "art. 118 KC", evidence: "Art. 118. Jeżeli przepis szczególny nie stanowi inaczej, termin przedawnienia wynosi sześć lat, a dla roszczeń związanych z prowadzeniem działalności gospodarczej – trzy lata." };
+  const then = { ...base, claim: "art. 118 KC", asOf: "2005-01-26", evidence: "Art. 118. W innych stosunkach termin przedawnienia wynosi lat dziesięć." };
+
+  it("is judged by the law in force, whichever reading came last", () => {
+    for (const records of [[now, then], [then, now]]) {
+      const [item] = statuteItems("Roszczenie przedawnia się z upływem trzech lat (art. 118 KC).", records as never);
+      expect(item!.document.text).toContain("sześć lat");
+      expect(item!.document.text).not.toContain("lat dziesięć");
+    }
+  });
+
+  it("keeps the earlier wording beside it when the answer speaks of it, and alone when nothing else was read", () => {
+    const [both] = statuteItems("W brzmieniu obowiązującym do 8 lipca 2018 r. termin wynosił dziesięć lat (art. 118 KC).", [now, then] as never);
+    expect(both!.document.text).toContain("[Brzmienie obowiązujące]");
+    expect(both!.document.text).toContain("[Brzmienie na 2005-01-26]");
+    expect(statuteItems("Termin wynosił dziesięć lat (art. 118 KC).", [then] as never)[0]!.document.text).toContain("lat dziesięć");
+  });
+});

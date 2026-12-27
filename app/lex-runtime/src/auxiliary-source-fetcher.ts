@@ -1176,12 +1176,18 @@ export class SafeAuxiliarySourceFetcher {
           );
         }
 
-        current =
-          parseAuxiliarySourceUrl(
-            redirected
-              .toString()
-          )
-            .toString();
+        // A public page that redirects to its http address is read over https; the plain address is never opened.
+        if (redirected.protocol === "http:" && redirected.port === "") redirected.protocol = "https:";
+        try {
+          current = parseAuxiliarySourceUrl(redirected.toString()).toString();
+        } catch (error) {
+          // The page sent us to an address that is not opened: the source is out of reach. The address asked for was
+          // a proper one, so this is no policy refusal of the turn (a lease's step was held by it, live 2026-12-27).
+          if (error instanceof AuxiliarySourceFetchError && error.code === "AUX_SOURCE_HOST_FORBIDDEN") {
+            throw new AuxiliarySourceFetchError("Auxiliary source redirects to an address that is not opened.", "AUX_SOURCE_REDIRECT_INVALID");
+          }
+          throw error;
+        }
         redirectCount +=
           1;
         continue;

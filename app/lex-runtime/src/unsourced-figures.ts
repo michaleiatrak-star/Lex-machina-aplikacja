@@ -63,13 +63,19 @@ const OPERATOR = "\\s*[×x*·+−–:/-]\\s*";
 const EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)\\s*=\\s*(${NUMBER})`, "gu");
 // A calculation shown in a table of the step's report: "182 040 × 15,75% × 14/365, M.P. 2024 poz. 1106 ✅ [VER: …] | 1 099,72 zł".
 const TABLE_EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)(?:,[^|\\n=]{0,300})?\\s*\\|\\s*(${NUMBER})\\s*(?:zł|PLN)`, "gu");
-const RATE = /(?<![\d,.])\d{1,2},\d{4}(?![\d,.])/gu;
+// The calculation after its result: "najwyżej 38 480,00 zł (13 × 2% × 148 000,00 zł)".
+const RESULT_FIRST = new RegExp(`(?<![\\d,.])(${NUMBER})\\s*(?:zł|PLN)\\s*\\(((?:${NUMBER})${UNIT}(?:${OPERATOR}(?:${NUMBER})${UNIT})+)\\)`, "gu");
+// Also before a comma or a full stop of the sentence ("kurs 4,2791, tabela nr …" was not looked at).
+const RATE = /(?<![\d,.])\d{1,2},\d{4}(?!\d|[,.]\d)/gu;
 // The party's own choice (a sum it proposes) is no fact to source; court fees have their own marks (tariffs of an act).
-const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj/iu;
+// So is the level to which it asks the court to reduce a penalty ("zmniejszenie kary do kwoty nie wyższej niż 12 295 zł").
+const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj|(?:zmniejszeni|obniżeni|miarkowani)\p{L}*\s[^.;]{0,60}?do\s+(?:kwoty|sumy|poziomu)(?![\p{L}])/iu;
+const NET_AND_GROSS = /(?<![\p{L}])netto(?![\p{L}])[^\n]*(?<![\p{L}])brutto(?![\p{L}])|(?<![\p{L}])brutto(?![\p{L}])[^\n]*(?<![\p{L}])netto(?![\p{L}])/iu;
+const VAT_RATES = [23, 8, 7, 5];
 const FEE = /(?<![\p{L}])(?:opłat|koszt\p{L}*\s+(?:procesu|zastępstwa|postępowania|sądow)|wynagrodzeni\p{L}*\s+(?:pełnomocnik|adwokat|radc))/iu;
 
 // A share of one sum of the case in another ("kara odpowiada 28% wynagrodzenia": 42 000 of 150 000).
-const SHARE = /(?<![\p{L}])(?:(?:odpowiada\p{L}*|stanowi\p{L}*)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%|(?:sięga\p{L}*|to\s+jest|czyli|tj\.)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%\s+(?:\p{L}+\s+)?(?:wynagrodzeni|cen|wartoś|należnoś|kwot|sum))/iu;
+const SHARE = /(?<![\p{L}])(?:(?:odpowiada\p{L}*|stanowi\p{L}*)\s+(?:\p{L}+\s+){0,2}(?:ok\.\s+)?\d{1,3}(?:,\d+)?\s*%|(?:sięga\p{L}*|to\s+jest|czyli|tj\.)\s+(?:\p{L}+\s+){0,2}\d{1,3}(?:,\d+)?\s*%\s+(?:\p{L}+\s+)?(?:wynagrodzeni|cen|wartoś|należnoś|kwot|sum))/iu;
 // An item of the claim's list or of a table: the total above or below it is their sum.
 const ITEM_LINE = /^\s*(?:\p{Ll}\)|\d{1,2}[.)]|[-–•*]|\|)\s*/u;
 const ITEMS_AT_MOST = 12;
@@ -269,7 +275,10 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   const chosen = new Set([...known.money].filter((value) => !given.has(value)));
   for (const value of counted) known.money.add(value);
   const periodInterest = new Set([...periods.values()].flatMap((share) => known.amounts.map((amount) => cents(amount * share))));
-  const equations = [...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)];
+  const equations = [
+    ...[...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)].map((match) => [match[0], match[1]!, match[2]!] as const),
+    ...[...calculations.matchAll(RESULT_FIRST)].map((match) => [match[0], match[2]!, match[1]!] as const)
+  ];
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   const results = new Set<number>();
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {
@@ -289,6 +298,14 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
     for (let depth = 0; depth < 2; depth += 1) totals = new Set([...totals, ...[...totals].flatMap((total) => items.map((item) => total + item))]);
     for (const total of listTotals(clean, (line) => moneyIn(line).map((item) => cents(keyValue(item.key))).filter((value) => known.money.has(value)))) totals.add(total);
     for (const total of columnTotals(clean, (cell) => moneyIn(cell).map((item) => cents(keyValue(item.key))).find((value) => known.money.has(value)))) totals.add(total);
+    // "142 000,00 zł netto, czyli 174 660,00 zł brutto": at a VAT rate the case or a source gives.
+    for (const sentence of clean.split("\n").flatMap(sentencesOf).filter((item) => NET_AND_GROSS.test(item))) {
+      const sums = moneyIn(sentence).map((item) => cents(keyValue(item.key)));
+      const factors = VAT_RATES.filter((rate) => known.rates.has(String(rate))).map((rate) => 1 + rate / 100);
+      for (const sum of sums) {
+        if (sums.some((base) => base !== sum && known.money.has(base) && factors.some((factor) => Math.abs(base * factor - sum) < 1.5 || Math.abs(base / factor - sum) < 1.5))) known.money.add(sum);
+      }
+    }
     // What is left of one after another ("at least 13 712,00 zł stays due": 14 450 less 738).
     for (const whole of items) for (const part of items) if (whole > part) totals.add(whole - part);
     // "czwartą część, czyli 1 558 zł": the quarter of 5% of the value in dispute, rounded up as the court counts it.
@@ -312,7 +329,10 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
         // The sum the share is of may stand in the sentence itself ("1 480,00 zł, to jest 1% wynagrodzenia netto").
         const parts = [...known.amounts, ...moneyIn(sentence).filter((entry) => known.money.has(cents(keyValue(entry.key)))).map((entry) => keyValue(entry.key))];
         for (const item of statedAmounts(sentence).filter((entry) => entry.key.endsWith("P"))) {
-          if (parts.some((part) => known.amounts.some((whole) => part < whole && Math.abs((part / whole) * 100 - keyValue(item.key)) < 0.006))) ratios.add(item.key);
+          // "ok. 8,3%" is rounded to the place it is written to.
+          const rounded = /(?:ok\.|około)\s*$/iu.test(sentence.slice(0, item.start));
+          const near = rounded ? 0.5 / 10 ** (/,(\d+)/u.exec(item.text)?.[1]?.length ?? 0) + 0.0001 : 0.006;
+          if (parts.some((part) => known.amounts.some((whole) => part < whole && Math.abs((part / whole) * 100 - keyValue(item.key)) < near))) ratios.add(item.key);
         }
       }
       if (OWN_CHOICE.test(sentence) || FEE.test(sentence) || !sources.provisionsRead(sentence)) continue;

@@ -276,6 +276,24 @@ describe(
       }
     );
 
+    // The ministry's VAT page (live lease 2026-12-27): its redirect to http was taken for a policy refusal and held the step.
+    it("reads a redirect to http over https, and calls a redirect to a closed address an unreachable page", async () => {
+      const resolver: AuxiliaryDnsResolver = async () => [{ address: "93.184.216.34", family: 4 }];
+      const asked: string[] = [];
+      const to = (location: string): AuxiliaryTransport => async (request) => {
+        asked.push(String(request.url));
+        return { statusCode: 302, location, body: new Uint8Array() };
+      };
+      await expect(new SafeAuxiliarySourceFetcher(resolver, to("http://source.example/start")).fetch("https://source.example/start"))
+        .rejects.toMatchObject({ code: "AUX_SOURCE_REDIRECT_LIMIT" });
+      expect(asked.length).toBeGreaterThan(1);
+      expect(asked.every((url) => url.startsWith("https://"))).toBe(true);
+      for (const closed of ["https://localhost/x", "http://source.example:8080/x", "https://user:secret@source.example/x"]) {
+        await expect(new SafeAuxiliarySourceFetcher(resolver, to(closed)).fetch("https://source.example/start")).rejects.toMatchObject({ code: "AUX_SOURCE_REDIRECT_INVALID" });
+      }
+      await expect(new SafeAuxiliarySourceFetcher(resolver, to("https://source.example/x")).fetch("https://localhost/x")).rejects.toMatchObject({ code: "AUX_SOURCE_HOST_FORBIDDEN" });
+    });
+
     it(
       "extracts publication dates from source-owned HTML metadata",
       () => {

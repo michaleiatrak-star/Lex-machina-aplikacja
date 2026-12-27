@@ -175,14 +175,49 @@ function resolveTitleOnce(
   index: Pick<CoreLawIndex, "summaries">,
   act: string
 ): string | null {
+  // The day a statute was passed is in no title of its consolidated text: without it the name matches better.
+  const passed = PASSED_ON.exec(act)?.[1]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") ?? null;
+  if (passed) {
+    const undated = matchTitle(index, act.replace(PASSED_ON, " "), passed);
+    if (undated) return undated;
+  }
+  return matchTitle(index, act, passed);
+}
+
+const PASSED_ON = /\s+z\s+dnia\s+(\d{1,2}\s+\p{L}+\s+\d{4})\s*r(?:\.|oku)?(?=\s|$)/iu;
+
+/** What kind of act a name or a title says it is; null when it says neither ("Prawo budowlane"). */
+function actKind(text: string): "STATUTE" | "REGULATION" | null {
+  const start = text.trim().replace(/^obwieszczenie\s.*?jednolitego\s+tekstu\s+/isu, "");
+  if (/^rozporządz/iu.test(start)) return "REGULATION";
+  return /^(?:ustaw|kodeks|ordynacj)/iu.test(start) ? "STATUTE" : null;
+}
+
+function matchTitle(
+  index: Pick<CoreLawIndex, "summaries">,
+  act: string,
+  passed: string | null
+): string | null {
   const wanted = titleStems(act);
   if (wanted.size === 0) return null;
+  const kind = actKind(act);
   // An amending act ("o zmianie ustawy o podatku od towarów i usług") holds the words of the act it
   // amends: it is the answer only when the amendment is what is named.
   const amending = /zmian/iu.test(act);
   const scored = index
     .summaries()
     .filter((summary) => summary.title && summary.articleCount > 0)
+    // "ustawa o podatku od towarów i usług" is not the regulation "w sprawie obniżonych stawek podatku od towarów i
+    // usług", which holds the same words (contract run 2026-12-27: art. 106na looked for in the regulation).
+    .filter((summary) => {
+      const other = kind ? actKind(summary.title!) : null;
+      return !other || other === kind;
+    })
+    // A statute of another day is another statute.
+    .filter((summary) => {
+      const own = passed && /^ustawa\s/iu.test(summary.title!) ? PASSED_ON.exec(summary.title!)?.[1]?.replace(/\s+/gu, " ").toLocaleLowerCase("pl") : null;
+      return !own || own === passed;
+    })
     // "zmieniająca ustawę o zmianie ustawy - Kodeks karny" is an amending act too: "Kodeksu karnego"
     // resolved to DU/2025/1844 and art. 190a "was not" in it (2026-12-04).
     .filter((summary) => amending || !/^\s*\S+\s+z\s+dnia\s+.{1,40}?\d{4}\s*r\.\s*(?:o\s+zmianie|zmieniając\p{L}*)(?![\p{L}])/iu.test(summary.title!))

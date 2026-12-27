@@ -210,6 +210,10 @@ function citedRecord(records: VerificationRecord[], reference: { claim: string; 
   return codeOf(only.claim) && /^\s*(?:ustawy|rozporządzenia|\p{Lu}{2,}(?!\p{L})|(?:\p{Ll}{1,4}\.){2,})/u.test(after.replace(/^[\s*_]+/u, "")) ? undefined : read(only);
 }
 
+const articleOf = (claim: string): string => /^(?:art|§)\s+\S+/u.exec(comparable(claim))?.[0] ?? comparable(claim);
+/** The answer speaks of the wording of an earlier date. */
+const EARLIER_WORDING = /brzmieni\p{L}*\s+(?:obowiązując\p{L}*|sprzed|do\s+dnia|na\s+dzień|z\s+dnia|z\s+dat|przed)|przed\s+(?:zmian|nowelizacj)\p{L}*|obowiązując\p{L}*\s+(?:do|w\s+dni|w\s+dacie|w\s+chwili|na\s+dzień|przed)|(?:dawn|poprzedni|ówczesn)\p{L}*\s+brzmieni/iu;
+
 /** Provisions the answer cites that the application verified with their wording, paired with the ledger record. */
 export function statuteItems(answer: string, records: VerificationRecord[], skip: ReadonlySet<string> = new Set()): StatuteItem[] {
   const readable = records.filter(
@@ -217,7 +221,13 @@ export function statuteItems(answer: string, records: VerificationRecord[], skip
   );
   if (!readable.length) return [];
   // Another country's provisions carry the act's own number: matched by it, not by the first "art. 24" read.
-  const usable = readable.filter((record) => !record.nationalActs);
+  // The law in force decides about a provision read on two dates: check_case_law_currency reads it on the ruling's date
+  // too, and art. 118 KC was judged by its text of 2005 (live 2026-12-27) - a right sentence refused, an outdated one
+  // would have been confirmed. The earlier text is shown beside it only when the answer speaks of that wording.
+  const polish = readable.filter((record) => !record.nationalActs);
+  const articleKey = (record: VerificationRecord) => `${articleOf(record.claim)}\u0000${actOf(record)}`;
+  const inForce = new Set(polish.filter((record) => !record.asOf).map(articleKey));
+  const usable = polish.filter((record) => !record.asOf || !inForce.has(articleKey(record)));
   // The closing notes name acts of their own ("art. 6 ustawy o radcach prawnych"): judged as art. 6 KC (live test 2026-12-22).
   const footer = /\n(?:⚖️ \*\*Zastrzeżenie|⚠️ \*\*Przed podpisaniem)/u.exec(answer);
   const body = footer ? answer.slice(0, footer.index) : answer;
@@ -229,10 +239,14 @@ export function statuteItems(answer: string, records: VerificationRecord[], skip
     const cited = comparable(reference.claim);
     const found = citedRecord(usable, reference);
     if (!found) continue;
-    const { record, text } = found;
+    const { record } = found;
     if (judged.has(`${cited}\u0000${actOf(record)}`)) continue;
     const claim = statuteClaim(paragraphs, reference.lineText, cited);
     if (claim === null) continue;
+    const earlier = !record.asOf && EARLIER_WORDING.test(claim)
+      ? polish.filter((item) => item.asOf && articleKey(item) === articleKey(record) && item.evidence !== record.evidence).at(-1)
+      : undefined;
+    const text = earlier ? `[Brzmienie obowiązujące]\n${found.text}\n\n[Brzmienie na ${earlier.asOf}]\n${earlier.evidence}` : found.text;
     judged.add(`${cited}\u0000${actOf(record)}`);
     // The same article of two acts ("art. 21" KPC and the act on court costs): each has its own verdict.
     const written = codeOf(reference.claim) && codeOf(reference.claim) !== actOf(record) && reference.span ? reference.span : reference.claim;

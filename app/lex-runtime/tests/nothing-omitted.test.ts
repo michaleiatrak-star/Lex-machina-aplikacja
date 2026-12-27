@@ -86,12 +86,15 @@ describe("ST-FINAL from the turn's evidence", () => {
       gates: [{ id: "LEGAL_CITATIONS", result: "PASS" }],
       answer: "Treść.\n\nZałączniki:\n1. postanowienie"
     };
-    const draft = confirmedSteps(evidence);
+    const draft = confirmedSteps({ ...evidence, checkpoints: [{ checkpoint: "CP-AUDYT", status: "OPEN" }] });
     expect(verified(draft)).toBe(false);
     expect(stFinal(draft)).toContain("SZKIC — NIEZWERYFIKOWANY");
     const done = confirmedSteps({ ...evidence, checkpoints: [{ checkpoint: "CP-AUDYT", status: "CLOSED" }] });
     expect(verified(done)).toBe(true);
     expect(stFinal(done)).toContain("PISMO ZWERYFIKOWANE");
+    // A letter written in one answer has no audit step: its own checks decide.
+    expect(verified(confirmedSteps(evidence))).toBe(true);
+    expect(verified(confirmedSteps({ ...evidence, gates: [{ id: "LEGAL_CITATIONS", result: "BLOCKED" }] }))).toBe(false);
     expect(verified(confirmedSteps({ ...evidence, checkpoints: [{ checkpoint: "CP-AUDYT", status: "CLOSED" }], gates: [{ id: "CASE_SIGNATURES", result: "BLOCKED" }] }))).toBe(false);
   });
 

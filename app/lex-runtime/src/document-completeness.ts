@@ -31,7 +31,9 @@ export function documentCompletenessWarnings(ast: LegalDocumentAst, text: string
   }
   const titled = Boolean(ast.title?.length) || ast.blocks.some((block) => block.type === "heading" && block.level === 1);
   if (!titled) warnings.push("brak tytułu pisma");
-  if (SIGNED_TYPES.has(ast.documentType) && !ast.blocks.some((block) => block.type === "signature")) {
+  // The parties of a contract sign side by side, in a table with the lines to sign on.
+  const signedInTable = ast.documentType === "contract" && ast.blocks.some((block) => block.type === "table" && /…{6,}|_{6,}|\.{10,}/u.test(JSON.stringify(block)));
+  if (SIGNED_TYPES.has(ast.documentType) && !signedInTable && !ast.blocks.some((block) => block.type === "signature")) {
     warnings.push("brak bloku podpisu");
   }
   return warnings;

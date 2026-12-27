@@ -16,7 +16,7 @@ import { PROCESS_PLEADING_CHECKPOINTS } from "./process-pleading-state.js";
 import { WAIT_FOR_USER_CHECKPOINT_INSTRUCTION, WAIT_FOR_USER_INSTRUCTION, WAIT_FOR_USER_MARKER, waitsForUser } from "./workflow-wait.js";
 import {
   CHRONOLOGY_CHECKPOINT_SECTIONS,
-  CONTRACT_CHECKPOINT_EXCERPTS,
+  contractCheckpointExcerpts,
   CONTRACT_CHECKPOINT_SECTIONS,
   COURT_CHECKPOINT_SECTIONS,
   ORDERED_CHECKPOINT_SECTIONS,
@@ -1390,6 +1390,8 @@ export class LexExecutionEngine {
     // What this question and its documents trigger (skill modules, act modules, domain hint):
     // the turn's part, after the cached prefix.
     let turnContextText = "";
+    // The contract skill's modules, the same in every step of a contract: in the cached head (below).
+    let contractModulesText = "";
     if (workflowPlan.executionSkill && !args.model.startsWith("local/")) {
       const fullContract = executiveContract(this.registry, workflowPlan.executionSkill);
       // A pleading checkpoint reads its own files; another checkpoint's wait for it.
@@ -1499,7 +1501,10 @@ export class LexExecutionEngine {
             `skill=${contract.skill};loaded=${[...modules.loaded, ...stage.loaded].map((item) => item.resource).join(",")};toRead=${[...modules.toRead, ...stage.toRead].map((item) => item.resource).join(",")}`
           );
         }
-        if (modules.loaded.length || modules.toRead.length) turnContextText = modulesPrompt(contract.skill, modules);
+        if (modules.loaded.length || modules.toRead.length) {
+          if (args.contractWorkflowContext && !args.model.startsWith("local/")) contractModulesText = modulesPrompt(contract.skill, modules);
+          else turnContextText = modulesPrompt(contract.skill, modules);
+        }
         if (stage.loaded.length || stage.toRead.length) {
           stageModulesText = modulesPrompt(contract.skill, stage, `# MODUŁY ETAPU ${args.processWorkflowContext!.stage} SKILLA ${contract.skill} (aplikacja, z mapy modułów w SKILL.md)`);
         }
@@ -1534,7 +1539,7 @@ export class LexExecutionEngine {
         emit("resource_read", resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}`);
         contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${resource}\n\n${content}`;
       }
-      for (const excerpt of CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? []) {
+      for (const excerpt of contractCheckpointExcerpts(mode, checkpoint, moduleTriggerText)) {
         if (already.has(excerpt.resource)) continue;
         const file = this.registry.resolveResource(workflowPlan.executionSkill, excerpt.resource);
         let body = "";
@@ -2396,6 +2401,9 @@ export class LexExecutionEngine {
           ]
         : []),
       ...(executiveContractText ? [executiveContractText] : []),
+      // A contract's modules (200-300 thousand characters) stood in the turn's part and were paid in full in each of
+      // its steps; the steps of one contract now read them from the cache.
+      ...(contractModulesText ? [contractModulesText] : []),
       ...(args.tools?.length && args.toolSystemPromptAppendix ? [args.toolSystemPromptAppendix] : [])
     ].filter(Boolean);
     const promptParts = [

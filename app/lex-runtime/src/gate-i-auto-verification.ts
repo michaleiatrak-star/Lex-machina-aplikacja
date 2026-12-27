@@ -420,12 +420,32 @@ export type GateIAutoVerificationPlan = {
   }>;
 };
 
+const MARK_RIGHT_AFTER = /^(?:\s*\([^()\n]{0,80}\))?[\s.,;:)]{0,4}⚠️?\s*\[NIEWERYFIKOWANE\]/u;
+
+/**
+ * Whether a ⚠️ [NIEWERYFIKOWANE] of the line is this reference's own. A provision's is the one right after it: the mark
+ * of a figure or of a judgment in the same paragraph says nothing about the provision. Before, one such mark left every
+ * provision of the paragraph unchecked, and the finished letter named art. 483, 471, 455 and 484 KC as unverified,
+ * each read at the source in ten steps before (live pleading 2026-12-27).
+ */
+function explicitlyUnverified(reference: DetectedLegalReference): boolean {
+  if (!reference.lineText.includes(EXPLICIT_UNVERIFIED_MARKER)) return false;
+  if (reference.kind !== "statute" && reference.kind !== "journal") return true;
+  const written = reference.span ?? reference.claim;
+  // Written another way than the claim: the line's mark stays decisive, as before.
+  if (!reference.lineText.includes(written)) return true;
+  for (let at = reference.lineText.indexOf(written); at >= 0; at = reference.lineText.indexOf(written, at + written.length)) {
+    if (MARK_RIGHT_AFTER.test(reference.lineText.slice(at + written.length))) return true;
+  }
+  return false;
+}
+
 /**
  * A ⚠️ [NIEWERYFIKOWANE] the model wrote at a statute is its own guess, not a
  * status: the registry decides. The marker is released so the provision is
  * verified automatically (fresh, from the thread's evidence memory or the ELI
  * copy); the final gate puts the marker back where verification fails.
- * Lines with a case citation keep theirs (court records have their own rules).
+ * On a line with a case citation only the provision's own is released (court records have their own rules).
  */
 export function releaseModelUnverifiedMarkers(text: string): { text: string; released: number } {
   let released = 0;
@@ -434,7 +454,17 @@ export function releaseModelUnverifiedMarkers(text: string): { text: string; rel
     const plain = line.replace(/⚠️?\s*\[NIEWERYFIKOWANE\]/gu, "");
     const references = detectLegalReferences(plain);
     if (!references.some((reference) => reference.kind === "statute" || reference.kind === "journal")) return line;
-    if (references.some((reference) => reference.kind === "case")) return line;
+    if (references.some((reference) => reference.kind === "case")) {
+      // Only the marks right after a provision: the judgment and the figures keep theirs.
+      let kept = line;
+      for (const written of new Set(references.filter((reference) => reference.kind !== "case").map((reference) => reference.span ?? reference.claim))) {
+        kept = kept.replace(new RegExp(`(${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")})\\s*⚠️?\\s*\\[NIEWERYFIKOWANE\\]`, "gu"), (_whole, own: string) => {
+          released += 1;
+          return own;
+        });
+      }
+      return kept;
+    }
     released += (line.match(/⚠️?\s*\[NIEWERYFIKOWANE\]/gu) ?? []).length;
     return plain.replace(/[ \t]{2,}/g, " ").replace(/ +([,.;:)])/g, "$1").trimEnd();
   });
@@ -574,11 +604,7 @@ export function planAutomaticLegalVerification(
       ) ??
       (procedural ? requestedAsOf : globalAsOf);
 
-    if (
-      reference.lineText.includes(
-        EXPLICIT_UNVERIFIED_MARKER
-      )
-    ) {
+    if (explicitlyUnverified(reference)) {
       skipped.push({
         claim:
           reference.claim,
@@ -794,11 +820,7 @@ export function applyAutomaticVerificationMarkers(
     >();
 
   for (const reference of references) {
-    if (
-      reference.lineText.includes(
-        EXPLICIT_UNVERIFIED_MARKER
-      )
-    ) {
+    if (explicitlyUnverified(reference)) {
       continue;
     }
     const referenceAsOf =

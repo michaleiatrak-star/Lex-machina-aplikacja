@@ -5,6 +5,8 @@
 // (pisma-procesowe-v3/modules/MOD-BUDOWA-ARGUMENTU.md). After the text, the application checks
 // the elements a reader can see.
 
+import { letterText } from "./answer-document.js";
+
 export const PLEADING_STANDARD_RESOURCE = "modules/MOD-BUDOWA-ARGUMENTU.md";
 
 const DRAFT = /(?<![\p{L}])(?:przygotuj|sporządź|napisz|zredaguj|opracuj|stwórz|przygotować|sporządzić|napisać|projekt)\p{L}*/iu;
@@ -52,18 +54,25 @@ export function refusalOnExplanations(documents: ReadonlyArray<{ kind: string; c
 
 export function argumentSchemaGaps(answer: string, options: { refusalOnExplanations?: boolean } = {}): SchemaGap[] {
   const gaps: SchemaGap[] = [];
-  const justification = /UZASADNIENIE/u.exec(answer);
-  const body = justification ? answer.slice(justification.index) : answer;
+  // The working part under the letter ("Ocena szans", "Kontrola prawna") is no block of its justification: the objection of
+  // 2026-12-26 stayed a draft for two of the lawyer's notes without evidence.
+  const letter = letterText(answer) ?? answer;
+  const justification = /UZASADNIENIE/u.exec(letter);
+  const body = justification ? letter.slice(justification.index) : letter;
   if (!/(?:może\s+(?:podnieść|twierdzić|argumentować|zarzucić)|można\s+(?:by\s+)?(?:zarzucić|podnieść)|Argument\s+ten\s+(?:jest\s+)?(?:chybiony|nietrafny)|antycypac)/iu.test(body)) {
     gaps.push({ element: "ANTYCYPACJA", detail: "brak przewidzianego zarzutu przeciwnika i jego obalenia przy najsilniejszej tezie" });
   }
   // "Gdyby sąd uznał …, i tak …" and a heading "Podstawa alternatywna" close the gap as well (V P 3/26 run).
-  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+powyższego|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|w\s+przeciwnym\s+razie)/iu.test(body)) {
+  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+(?:powyższego|przedawnieni\p{L}*|zarzut\p{L}*)|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}nie\s+(?:uwzględni\p{L}*|podzieli\p{L}*)[^.]{0,200}?(?:oddal\p{L}*|uwzględnieni\p{L}*|uchyl\p{L}*|zasądz\p{L}*)|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|w\s+przeciwnym\s+razie)/iu.test(body)) {
     gaps.push({ element: "ZAMKNIĘCIE FURTKI", detail: "brak podstawy alternatywnej na wypadek nieuwzględnienia tezy głównej" });
   }
   // Facts without their proof: blocks of the justification with no quote, document marker or "Dowód".
   const blocks = body.split(/\n(?=\*\*[IVX]+\.|#{2,4}\s|\*\*\d+\.)/u).slice(1);
-  const unproven = blocks.filter((block) => block.length > 300 && !/\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik/iu.test(block));
+  // The party's position on the statement of claim (what it admits, what it denies) and a short closing block that rests
+  // on the other side's burden bring no fact of their own (objection 2026-12-27: a draft for its "Stanowisko" section).
+  const position = (block: string) => /(?:Przyznaj|Zaprzecz|Kwestionuj)\p{L}*/iu.test(block) && /^[^\n]*(?:stanowisk|twierdze)/iu.test(block);
+  const onBurden = (block: string) => block.length < 500 && /nie\s+(?:wykaza|udowodni)\p{L}*/iu.test(block);
+  const unproven = blocks.filter((block) => block.length > 300 && !position(block) && !onBurden(block) && !/\[\[LEXDOC|„[^”]{15,}”|\(?Dowód|dowodem|protok[oó]ł|załącznik/iu.test(block));
   if (unproven.length) gaps.push({ element: "DOWÓD", detail: `${unproven.length} bloków uzasadnienia bez dowodu przy fakcie` });
   if (!/(?<![\p{L}])(?:wnosz[ęe]|wnosi\s+o|wnoszą)(?![\p{L}])/iu.test(answer)) gaps.push({ element: "WNIOSEK", detail: "brak wniosków (petitum)" });
   // A fact outside the material needs its evidence motion (point 7).

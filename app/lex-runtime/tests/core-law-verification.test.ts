@@ -226,6 +226,19 @@ describe("verifyFromCoreLaw", () => {
     expect(resolveActByTitle(karne, "Kodeks karny skarbowy")).toBe("DU/2025/633");
   });
 
+  it("a statute's name never names a regulation holding the same words, and its day is no obstacle", () => {
+    const vat = index(
+      act({ eli: "DU/2023/2670", title: "Rozporządzenie Ministra Finansów z dnia 9 grudnia 2023 r. w sprawie obniżonych stawek podatku od towarów i usług", labels: [], url: KW_URL, articles: { "1": "§ 1." } }),
+      act({ eli: "DU/2026/1263", title: "Obwieszczenie Marszałka Sejmu Rzeczypospolitej Polskiej z dnia 1 września 2026 r. w sprawie ogłoszenia jednolitego tekstu ustawy o podatku od towarów i usług", labels: [], url: KW_URL, articles: { "106na": "Art. 106na." } })
+    );
+    expect(resolveActByTitle(vat, "ustawa o podatku od towarów i usług")).toBe("DU/2026/1263");
+    expect(resolveActByTitle(vat, "ustawa z dnia 11 marca 2004 r. o podatku od towarów i usług")).toBe("DU/2026/1263");
+    expect(resolveActByTitle(vat, "rozporządzenie w sprawie obniżonych stawek podatku od towarów i usług")).toBe("DU/2023/2670");
+    const days = index(act({ eli: "DU/2020/1", title: "Ustawa z dnia 3 marca 2020 r. o funduszu wsparcia rolnictwa", labels: [], url: KW_URL, articles: { "1": "Art. 1." } }));
+    expect(resolveActByTitle(days, "ustawa z dnia 5 maja 2023 r. o funduszu wsparcia rolnictwa")).toBeNull();
+    expect(resolveActByTitle(days, "ustawa z dnia 3 marca 2020 r. o funduszu wsparcia rolnictwa")).toBe("DU/2020/1");
+  });
+
   it("nowelizacje po t.j. w RAG: VER tylko gdy żadna nie dotyka artykułu", () => {
     const amended = (text: string | null, textSource: CoreActRecord["textSource"] = "html") => {
       const idx = index(kw({ amendmentsAfter: [{ eli: "DU/2026/600", title: null, promulgation: "2026-07-01" }] }));

@@ -41,6 +41,8 @@ export const LETTER_MARKUP_MARKERS = [
 const MARKER = /^\s*@([A-ZŁ_]+)\s*:?\s*(.*)$/u;
 const TABLE_ROW = /^\|.*\|$/u;
 const TABLE_RULE = /^\|(?:\s*:?-{3,}:?\s*\|)+$/u;
+// "- a) text": the letter is the mark, the bullet before it gave the file two ("• a)", contract 2026-12-27).
+const BULLETED_LETTER = /^(\s*)[-•–*]\s+(?=[a-z]\)\s+\S)/u;
 const SUB_LETTER = /^\s*([a-z])\)\s+(\S.*)$/u;
 const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 // "Załączniki", "IV. Załączniki:", "**Załączniki:**" (a heading or a line before the list).
@@ -247,12 +249,22 @@ export class LetterMarkupError extends Error {
 }
 
 /** The letter in the markup as a document AST; LETTER_MARKUP_* errors for the repair round. */
+// Markdown shows "&nbsp;" as a space, a Word file as six characters: one stood alone above the signature of a
+// pleading (live objection 2026-12-27, seen by all four reviewers).
+const HTML_ENTITIES: Record<string, string> = { nbsp: "\u00a0", ensp: " ", emsp: " ", thinsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", ndash: "–", mdash: "—", sect: "§", hellip: "…", bdquo: "„", rdquo: "”" };
+export const withoutHtmlEntities = (text: string): string =>
+  text
+    .replace(/^[ \t]*(?:&(?:nbsp|ensp|emsp|thinsp|#160);[ \t]*)+$/gimu, "")
+    .replace(/&(nbsp|ensp|emsp|thinsp|amp|lt|gt|quot|ndash|mdash|sect|hellip|bdquo|rdquo);/gu, (_whole, name: string) => HTML_ENTITIES[name]!)
+    .replace(/&#160;/gu, "\u00a0")
+    .replace(/<br\s*\/?>[ \t]*$/gimu, "");
+
 export function letterMarkupAst(
   answer: string,
   options: { documentType: LegalDocumentType; styleProfile: LegalStyleProfile; sourceText?: { text: string } }
 ): LegalDocumentAst {
   const notes = new Map<string, string>();
-  const lines = answer
+  const lines = withoutHtmlEntities(answer)
     .replace(/\r\n?/gu, "\n")
     .split("\n")
     .filter((line) => {
@@ -308,7 +320,7 @@ export function letterMarkupAst(
   };
 
   for (let index = first; index < lines.length; index += 1) {
-    const line = lines[index]!;
+    const line = lines[index]!.replace(BULLETED_LETTER, "$1");
     const marker = MARKER.exec(line);
     if (marker) {
       flushList();
@@ -353,7 +365,9 @@ export function letterMarkupAst(
         case "PODPIS": {
           const rows = blockLines(index + 1);
           const signer = [...(rest ? [rest] : []), ...rows.lines];
-          blocks.push({ type: "signature", content: inl([SIGNATURE_LINE, ...(signer.length ? signer : ["[imię i nazwisko]"])].join("\n")) });
+          // Lines to sign on written among the names (two people sign for a company): each where it stands.
+          const drawn = signer.map((line) => (SIGNATURE_DOTS.test(line) ? SIGNATURE_LINE : line));
+          blocks.push({ type: "signature", content: inl([...(drawn.includes(SIGNATURE_LINE) ? [] : [SIGNATURE_LINE]), ...(drawn.length ? drawn : ["[imię i nazwisko]"])].join("\n")) });
           index = rows.next - 1;
           break;
         }
@@ -361,7 +375,7 @@ export function letterMarkupAst(
           blocks.push({ type: "toc" });
           break;
         case "ZALACZNIKI":
-          blocks.push({ type: "heading", level: 2, content: [{ type: "text", text: "Załączniki:" }] });
+          blocks.push({ type: "heading", level: 2, content: [{ type: "text", text: /^\([^()]{1,40}\)$/u.test(rest) ? `Załączniki ${rest}:` : "Załączniki:" }] });
           break;
         default:
           throw new LetterMarkupError(`LETTER_MARKUP_UNKNOWN_MARKER:${name}`);
