@@ -20,6 +20,9 @@ export type ModuleEntry = {
   // A schema table row names the letter in several words („sankcji kredytu darmowego”):
   // two of them must be in the case, one common word („kredytu”) is not that letter.
   minHits?: number;
+  // An entry of a diagnostic tree: its question ("B3") and the module's code there ("MD3b").
+  question?: string;
+  code?: string;
 };
 
 const MAP_HEADING = /MODUŁ|MODUL|WCZYT|REFERENCES|LAZY|MAPA/iu;
@@ -104,7 +107,9 @@ export function moduleMap(registry: LexSkillRegistry, skill: string): ModuleEntr
 }
 
 // Module codes of the skill's files ("MD1-klasyfikacja.md" -> MD1, "MX-dziedziny.md" -> MX).
-function moduleCodes(directory: string, skill: string): Map<string, string> {
+// A module whose text is national law sits in the jurisdiction's package under a key (MD3b, MX, MP10-MP12 of the
+// evidence analysis: its router named them and none was ever mapped, 2026-12-27).
+function moduleCodes(registry: LexSkillRegistry, directory: string, skill: string): Map<string, string> {
   const codes = new Map<string, string>();
   for (const folder of ["modules", "references"]) {
     let files: string[] = [];
@@ -118,6 +123,10 @@ function moduleCodes(directory: string, skill: string): Map<string, string> {
       if (code && file.endsWith(".md") && !codes.has(code)) codes.set(code, `${skill}/${folder}/${file}`);
     }
   }
+  for (const [key, target] of registry.jurisdictionModules()) {
+    const code = target.includes(`/${skill}/modules/`) ? /\/(M[A-Z]{0,2}\d{0,2}[a-z]?)-[^/]*\.md$/u.exec(target)?.[1] : undefined;
+    if (code && !codes.has(code)) codes.set(code, key);
+  }
   return codes;
 }
 
@@ -126,11 +135,12 @@ function moduleCodes(directory: string, skill: string): Map<string, string> {
  * answer adds is a module whose condition is the question.
  */
 function decisionTreeEntries(registry: LexSkillRegistry, skill: string, directory: string, lines: string[]): ModuleEntry[] {
-  const codes = moduleCodes(directory, skill);
+  const codes = moduleCodes(registry, directory, skill);
   if (!codes.size) return [];
   const entries: ModuleEntry[] = [];
   let heading = "";
   let question: string[] = [];
+  let id = "";
   for (const line of lines) {
     const title = /^#{1,5}\s+(.*)$/.exec(line);
     if (title) {
@@ -138,15 +148,17 @@ function decisionTreeEntries(registry: LexSkillRegistry, skill: string, director
       question = [];
       continue;
     }
-    const item = /^\s*[A-Z]\d+[a-z]?\.\s+(.*)$/u.exec(line);
-    if (item) question = [item[1]!];
-    else if (question.length && !/TAK\s*→/u.test(line) && line.trim()) question.push(line.trim());
+    const item = /^\s*([A-Z]\d+[a-z]?)\.\s+(.*)$/u.exec(line);
+    if (item) {
+      id = item[1]!;
+      question = [item[2]!];
+    } else if (question.length && !/TAK\s*→/u.test(line) && line.trim()) question.push(line.trim());
     const adds = /TAK\s*→\s*(?:dodaj|wczytaj)\s*:?\s*([^·(\n]*)/u.exec(line);
     if (!adds || !question.length) continue;
     for (const code of adds[1]!.match(/\bM[A-Z]{0,2}\d{0,2}[a-z]?\b/gu) ?? []) {
       const resource = codes.get(code);
       if (!resource || !registry.resolveResource(skill, resource)) continue;
-      entries.push({ resource, condition: question.join(" ").replace(/\s+/g, " ").trim(), heading, stage: null, always: false });
+      entries.push({ resource, condition: question.join(" ").replace(/\s+/g, " ").trim(), heading, stage: null, always: false, question: id, code });
     }
   }
   return entries;

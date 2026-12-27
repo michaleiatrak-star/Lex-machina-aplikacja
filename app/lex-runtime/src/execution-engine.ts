@@ -24,6 +24,7 @@ import {
 } from "./checkpoint-skill-sections.js";
 import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
+import { lawSectionsFor, lawSectionsPrompt } from "./law-sections.js";
 import { reductionOffer } from "./skill-switch.js";
 import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
 import { defenceCount, opponentPleadingTrigger } from "./task-routing.js";
@@ -33,6 +34,7 @@ import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import fs from "node:fs";
 import { contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
 import { isRequiredModule, loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
+import { loadStepResources, pathModules, pathResources, readAtOwnStep, stepResources, stepResourcesPrompt, type SteppedWorkflow } from "./step-resources.js";
 import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
@@ -1262,7 +1264,9 @@ export class LexExecutionEngine {
           .semanticContextResources
           .includes(resource)
       ) {
-        const maxChars = 12_000;
+        // Whole for a model with a large window: the rules of extraction (19 000 characters) and the catalogue of date
+        // conflicts reached the model cut at 57 and 84% (2026-12-27); no later part ever sent the rest.
+        const maxChars = args.model.startsWith("local/") ? 12_000 : Number.POSITIVE_INFINITY;
         const clipped =
           content.length > maxChars
             ? content.slice(
@@ -1400,6 +1404,7 @@ export class LexExecutionEngine {
     const requiredSections = { keep: new Set<string>(), last: new Set<string>() };
     // The contract skill's modules, the same in every step of a contract: in the cached head (below).
     let contractModulesText = "";
+    const sentResources = new Set<string>();
     if (workflowPlan.executionSkill && !args.model.startsWith("local/")) {
       const fullContract = executiveContract(this.registry, workflowPlan.executionSkill);
       // A pleading checkpoint reads its own files; another checkpoint's wait for it.
@@ -1418,6 +1423,7 @@ export class LexExecutionEngine {
           // Router KROK 5-6: a letter from the delivered material -> shared/FAKTY_v2.md.
           extra: [
             ...workflowPlan.requiredFreshResources,
+            ...pathResources(contract.skill),
             ...(/^pisma-/.test(contract.skill) && args.documentContext && ownStep("shared/FAKTY_v2.md") ? ["shared/FAKTY_v2.md"] : [])
           ],
           inContext,
@@ -1477,7 +1483,11 @@ export class LexExecutionEngine {
             )
           ].join("\n"),
           stage: args.processWorkflowContext?.stage ?? null
-        }).filter((entry) => ownStep(entry.resource));
+        })
+          .filter((entry) => ownStep(entry.resource))
+          // The evidence analysis: the router's modules wait for the router's answers (KROK 3, below).
+          .filter((entry) => args.orderedCaseWorkflowContext?.workflowId !== "EVIDENCE_ANALYSIS_V1" || !readAtOwnStep(this.registry, entry.resource));
+        triggered.push(...pathModules(contract.skill, moduleTriggerText).filter((entry) => !triggered.some((other) => other.resource === entry.resource)));
         const already = new Set([...inContext, ...loaded.loaded.map((item) => item.resource)]);
         // The conditional modules' share of the model's window (20%; a local model keeps the fixed
         // budget): Claude's 200k tokens take ~140k characters instead of 40k (real7: INTAKE-GAP and
@@ -1520,6 +1530,7 @@ export class LexExecutionEngine {
           if (args.contractWorkflowContext && !args.model.startsWith("local/")) contractModulesText = modulesPrompt(contract.skill, modules);
           else turnContextText = modulesPrompt(contract.skill, modules);
         }
+        for (const item of [...already, ...stage.loaded.map((entry) => entry.resource), ...modules.loaded.map((entry) => entry.resource)]) sentResources.add(item);
         if (stage.loaded.length || stage.toRead.length) {
           stageModulesText = modulesPrompt(contract.skill, stage, `# MODUŁY ETAPU ${args.processWorkflowContext!.stage} SKILLA ${contract.skill} (aplikacja, z mapy modułów w SKILL.md)`);
         }
@@ -1653,6 +1664,36 @@ export class LexExecutionEngine {
           "OK",
           `draft=${args.processWorkflowContext.draft?.version ?? "none"};source=${args.processWorkflowContext.draft?.source ?? "none"};remarks=${args.processWorkflowContext.remarks ? "yes" : "no"}`
         );
+      }
+    }
+    // The files the step's skill reads at this step (step-resources.ts), after the cached prefix.
+    const stepped: SteppedWorkflow | null = args.orderedCaseWorkflowContext
+      ? { workflow: args.orderedCaseWorkflowContext.workflowId, checkpoint: args.orderedCaseWorkflowContext.checkpoint }
+      : args.courtWorkflowContext
+        ? { workflow: "COURT_ANALYSIS_V1", checkpoint: args.courtWorkflowContext.checkpoint }
+        : args.chronologyWorkflowContext
+          ? { workflow: "CHRONOLOGY_V1", checkpoint: args.chronologyWorkflowContext.checkpoint }
+          : null;
+    if (stepped && workflowPlan.executionSkill && !args.model.startsWith("local/")) {
+      const resources = stepResources(this.registry, stepped, {
+        text: `${moduleTriggerText}\n${documentTriggerText(args.documentContext, 20_000)}`,
+        documents: new Set([...(args.documentContext ?? "").matchAll(/^\[DOCUMENT (\S+)/gmu)].map((match) => match[1])).size,
+        findings: (args.orderedCaseWorkflowContext ?? args.courtWorkflowContext ?? args.chronologyWorkflowContext)?.findings
+      });
+      const files = loadStepResources(
+        this.registry,
+        workflowPlan.executionSkill,
+        resources,
+        new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...sentResources]),
+        requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken) ?? CHECKPOINT_BUDGET_CHARS
+      );
+      for (const item of files.loaded) {
+        emit("resource_read", item.resource, "OK", `runtime-preload;step;${stepped.checkpoint}`);
+        for (const label of sectionLabels(item.content)) requiredSections.keep.add(label);
+      }
+      if (files.loaded.length || files.toRead.length) {
+        emit("gate", "STEP_RESOURCES", "OK", `checkpoint=${stepped.checkpoint};loaded=${files.loaded.map((item) => item.resource).join(",")};toRead=${files.toRead.join(",")}`);
+        contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}${stepResourcesPrompt(stepped.checkpoint, files)}`;
       }
     }
     // The earlier steps' findings of the evidence, witness, court-analysis and chronology procedures.
@@ -2522,6 +2563,17 @@ export class LexExecutionEngine {
     // (simple letter, statute, case law, reports) gets the same signal for its questions.
     if (!workflowStateParts.length && workflowPlan.executionSkill && !args.model.startsWith("local/")) {
       workflowStateParts.push(`# KROK CZEKAJĄCY NA UŻYTKOWNIKA\nGdy potrzebna jest odpowiedź użytkownika (brakujące dane, wybór wariantu), zadaj pytania i zakończ odpowiedź osobną linią ${WAIT_FOR_USER_MARKER}.`);
+    }
+    // The law of each file stands in the same part as the file: with the cached head it stays the same from step to step.
+    if (!localModel) {
+      const head = stableParts.join("\n\n");
+      const headLaw = lawSectionsFor(this.registry, head);
+      if (headLaw.length) stableParts.push(lawSectionsPrompt(headLaw));
+      const turn = [turnContextText, stageModulesText, contractCheckpointText].filter(Boolean).join("\n\n");
+      const turnLaw = lawSectionsFor(this.registry, turn, [head, turn, ...headLaw.map((section) => section.text)].join("\n\n"));
+      if (turnLaw.length) contractCheckpointText = [contractCheckpointText, lawSectionsPrompt(turnLaw)].filter(Boolean).join("\n\n");
+      if (headLaw.length || turnLaw.length)
+        emit("gate", "LAW_SECTIONS", "OK", `head=${headLaw.map((section) => section.key).join(",") || "-"};turn=${turnLaw.map((section) => section.key).join(",") || "-"}`);
     }
     const turnTail = [stageTailPrompt(stageTail?.sections ?? []), turnContextText, stageInStable ? "" : stageModulesText, contractCheckpointText, ...workflowStateParts].filter((part): part is string => Boolean(part));
     const stableText = localModel ? stableParts.join("\n\n") : withoutRepeatedModules(stableParts.join("\n\n"));
