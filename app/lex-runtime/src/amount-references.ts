@@ -13,6 +13,10 @@ const RATE_CONTEXT = /(?<![\p{L}])(?:odsetek(?![\p{L}])|kurs\p{L}*\s+(?:średni\
 const AMOUNT =
   /(?<![\p{L}\d,.])(?:(?:do|od)\s+lat\s+\d{1,2}|\d{1,3}(?:[  ]\d{3})+(?:,\d+)?\s*(?:zł|złotych|PLN)|\d+(?:,\d+)?\s*(?:zł|złotych|PLN|%|proc\.?|procent\p{L}*)|\d{1,4}\s*(?:dni|dnia|tygodni\p{L}*|tydzień|miesięcy|miesiąca|miesiące|lat|lata|roku))(?![\p{L}\d])/giu;
 
+// "0,00 zł" as what is left to pay (a settlement table, live sp2-s1) is a balance no source carries; a rate or a fee of 0 zł still is a norm.
+const ZERO_BALANCE = /^0(?:,0+)?\s*(?:zł|złotych|PLN)$/iu;
+const FREE_OF_CHARGE = /(?<![\p{L}])(?:opłat|stawk|wpis|podat|kar[ay]|grzywn)/iu;
+
 export type AmountMatch = { text: string; start: number; end: number; key: string };
 
 function unitOf(text: string): string {
@@ -42,7 +46,7 @@ const OWN_DEMAND =
 /** Wartości liczbowe norm w wierszu; pusty wynik, gdy wiersz nie mówi o normie. */
 export function amountMatches(lineText: string): AmountMatch[] {
   if (!(NORMATIVE_CONTEXT.test(lineText) || RATE_CONTEXT.test(lineText)) || OWN_DEMAND.test(lineText)) return [];
-  const amounts = statedAmounts(lineText);
+  const amounts = statedAmounts(lineText).filter((amount) => !ZERO_BALANCE.test(amount.text) || FREE_OF_CHARGE.test(lineText));
   // An exchange rate without its currency ("Kurs euro z 31.03.2025: 4,1839"): unmarked in a step's report, it passed
   // for a rate read from a source in the next step.
   const rates = /(?<![\p{L}])kurs\p{L}*/iu.test(lineText)
