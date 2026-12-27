@@ -1650,10 +1650,25 @@ export class LexExecutionEngine {
       contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}${checkpointPrompt(args.processWorkflowContext.checkpoint, checkpointFiles, args.processWorkflowContext.register, args.processWorkflowContext.answered)}`;
       // The next W1 checkpoints of an AUTO turn (2026-11-21: each was a whole model call of 4-5 minutes):
       // their files and contracts too; the application closes each from its own report.
+      let joinedChars = checkpointFiles.loaded.reduce((sum, item) => sum + item.content.length, 0);
       for (const next of args.processWorkflowContext.ahead ?? []) {
-        const nextFiles = loadCheckpointResources(this.registry, next, new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...sentResources, ...checkpointFiles.loaded.map((item) => item.resource)]), checkpointBudget, undefined, checkpointBudget, skillFiles(next));
+        const nextSkillFiles = skillFiles(next);
+        // The step's own files keep the fixed budget; with the skill's modules it has the room it would have alone,
+        // less what the steps before it in this answer brought.
+        const nextCeiling = nextSkillFiles.length ? requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken) : checkpointBudget;
+        const nextFiles = loadCheckpointResources(
+          this.registry,
+          next,
+          new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? []), ...sentResources, ...checkpointFiles.loaded.map((item) => item.resource)]),
+          checkpointBudget,
+          undefined,
+          nextCeiling,
+          nextSkillFiles,
+          Math.max(0, extraFilesCeiling(args.modelContextTokens) - joinedChars)
+        );
         if (nextFiles.toRead.length) break;
         aheadIncluded.push(next);
+        joinedChars += nextFiles.loaded.reduce((sum, item) => sum + item.content.length, 0);
         for (const item of nextFiles.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;process-checkpoint-ahead");
         contractCheckpointText += `\n\n${checkpointPrompt(next, nextFiles)}`;
       }
