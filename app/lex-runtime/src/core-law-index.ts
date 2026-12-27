@@ -773,6 +773,26 @@ function textUnits(text: string): number {
   return unitCount({ articleOrder: splitArticles(text).order, text });
 }
 
+/**
+ * The act's own provisions are whole in the text layer and only its forms after them are pictures
+ * (DU/2001/408: § 1-15 on two pages, then six pages of register cards, was refused as a scan).
+ * Whole: numbered from 1 without a gap, the last one says when the act takes effect, no picture before it.
+ */
+export function wholeActBeforeForms(pageTexts: string[], scanned: number[]): boolean {
+  const last = pageTexts.findLastIndex((page) => /(?:^|\n)[ \t]*(?:§|Art\.)[ \t]*\d/u.test(page));
+  if (last < 0 || scanned.some((page) => page <= last + 1)) return false;
+  const text = pageTexts.slice(0, last + 1).join("\n");
+  const split = splitArticles(text);
+  const { order, articles } = split.order.length ? split : splitParagraphs(text);
+  const numbers = order.map((id) => Number(/\d+/.exec(id)?.[0]));
+  return (
+    numbers.length > 1 &&
+    numbers[0] === 1 &&
+    numbers.every((number, index) => index === 0 || number === numbers[index - 1] || number === numbers[index - 1]! + 1) &&
+    /wchodzi\s+w\s+życie/u.test(articles[order.at(-1)!] ?? "")
+  );
+}
+
 /** ELI's HTML has paragraphs that the PDF's text lacks (they stand on pages without a text layer). */
 function htmlHasMore(html: string, pdf: string): boolean {
   const own = (text: string) => splitParagraphs(text.slice(Math.max(0, annexStart(text)))).order.filter((id) => id.startsWith("§"));
@@ -2407,7 +2427,8 @@ export class CoreLawIndex {
       scanned.length > 0 &&
       // A regulation has paragraphs, not articles: one page with a drawing or a form made 67 acts
       // "a scan without text" and their text was thrown away (user's list, 2026-12-24).
-      (scanned.length * 2 >= pageTexts.length || textUnits(joined()) === 0);
+      (scanned.length * 2 >= pageTexts.length || textUnits(joined()) === 0) &&
+      !wholeActBeforeForms(pageTexts, scanned);
     if (!isScan) {
       if (!joined()) throw new Error("PDF w ELI nie zawiera tekstu.");
       return { text: joined(), pages: extracted.pages, ocrPages: [], pageTexts, blankPages: scanned.length };

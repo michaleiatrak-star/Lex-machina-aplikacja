@@ -7,7 +7,8 @@ import {
   coreLawEliCaution,
   repairDzuPdfEncoding,
   splitArticles,
-  stripPdfPageHeaders
+  stripPdfPageHeaders,
+  wholeActBeforeForms
 } from "../src/core-law-index.js";
 import { verifyFromCoreLaw } from "../src/core-law-verification.js";
 
@@ -200,6 +201,17 @@ describe("scanned ELI PDFs", () => {
     expect(read).toBe(0);
     expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2", "§3"]);
     expect(index.status().acts.find((item) => item.eli === "DU/2015/1984")!.unavailable ?? null).toBeNull();
+  });
+
+  it("a regulation whose forms fill most pages is read from its text layer, without OCR (DU/2001/408)", () => {
+    const page = (text: string) => [text, "Załącznik nr 1 Wzory klauzul", "", "", ""];
+    const whole = "§ 1. Przepisy stosuje się do układów.\n§ 2. Rejestracji dokonuje się na wniosek.\n§ 3. Rozporządzenie wchodzi w życie po upływie 14 dni.";
+    expect(wholeActBeforeForms(page(whole), [3, 4, 5])).toBe(true);
+    // The rest of the provisions may stand on the pictures: no final provision, a gap, a picture in between.
+    expect(wholeActBeforeForms(page("§ 1. Przepisy.\n§ 2. Rejestracja."), [3, 4, 5])).toBe(false);
+    expect(wholeActBeforeForms(page(whole.replace("§ 2. Rejestracji dokonuje się na wniosek.\n", "")), [3, 4, 5])).toBe(false);
+    expect(wholeActBeforeForms(["§ 1. Przepisy.", "", "§ 2. Rozporządzenie wchodzi w życie."], [2])).toBe(false);
+    expect(wholeActBeforeForms(["", ""], [1, 2])).toBe(false);
   });
 
   it("an act refused for the former reason is tried again without waiting a day", async () => {
