@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:f
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { LocalPaddleOcrEngine, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount, removeOcrLeftovers } from "../src/ocr/paddle-ocr-engine.js";
+import { LocalPaddleOcrEngine, nativeCrash, OCR_BATCH_PAGES, OCR_WORKER_MEMORY_BYTES, ocrWorkerCount, removeOcrLeftovers } from "../src/ocr/paddle-ocr-engine.js";
 import { readOcrPages } from "../src/ocr/ocr-result.js";
 import { documentWork } from "../src/document-work.js";
 
@@ -54,6 +54,20 @@ describe("LocalPaddleOcrEngine: long scans", () => {
     expect(results.every((result) => result.image?.jpeg)).toBe(true);
     expect(progress.at(-1)).toBe(75);
     expect(progress).toEqual([...progress].sort((a, b) => a - b));
+  });
+
+  it("a page whose process broke down is read once more by a new process without oneDNN; a reported error is not", async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "lex-ocr-crash-test-"));
+    const worker = path.join(dir, "worker.cjs");
+    process.env.FAKE_OCR_LOG = path.join(dir, "calls.log");
+    const crash = (how: string) => `if (process.env.LEX_OCR_MKLDNN !== "off") { require("node:fs").appendFileSync(process.env.FAKE_OCR_LOG, "stop\\n"); ${how}; }\n`;
+    await writeFile(worker, `${crash('process.kill(process.pid, "SIGKILL"); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0)')}${FAKE_WORKER}`);
+    const engine = new LocalPaddleOcrEngine({ python: process.execPath, workerPath: worker, workers: 1 });
+    expect((await engine.recognizePages(new Uint8Array([37]), [8])).map((result) => result.text)).toEqual(["strona 8"]);
+    expect((await readFile(process.env.FAKE_OCR_LOG, "utf8")).trim().split("\n")).toEqual(["stop", "8"]);
+    await writeFile(worker, `${crash("process.exit(1)")}${FAKE_WORKER}`);
+    await expect(engine.recognizePages(new Uint8Array([37]), [8])).rejects.toThrow("exit code 1");
+    expect(nativeCrash(new Error("OCR_ENGINE_FAILED: Local PaddleOCR worker failed with exit code 3221225477: INFO"))).toBe(true);
   });
 
   it("a quiet reading takes one process and, for each page, the cores the computer has free then", async () => {

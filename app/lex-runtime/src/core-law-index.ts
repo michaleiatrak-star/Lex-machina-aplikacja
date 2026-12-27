@@ -93,6 +93,8 @@ export type CoreActRecord = {
   ocrPages?: number[];
   // Scan read column by column; an OCR copy without it may have two columns read as one.
   ocrColumns?: true;
+  // Read without the provisions of the neighbouring acts printed on the same pages (withoutNeighbourActs).
+  ownPages?: true;
   // A treaty without articles in ELI, looked for in the MSZ treaty base.
   mszChecked?: true;
   pages?: number;
@@ -190,7 +192,13 @@ export type CoreLawUseCheck = {
 };
 
 /** Kopia sprzed kotwic jednostek: link bez kotwicy, do ponownego pobrania. */
-export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked">>): boolean {
+/** A copy read before 2026-12-27 from a file with whole pages of the issue (until 2011): it may hold the next act's provisions as its own. */
+export function sharedPagesUnchecked(record: Partial<Pick<CoreActRecord, "eli" | "textSource" | "ownPages">>): boolean {
+  return record.textSource === "pdf" && !record.ownPages && Number(/^(?:DU|MP)\/(\d{4})\//u.exec(record.eli ?? "")?.[1] ?? 9999) <= 2011;
+}
+
+export function needsAnchorUpgrade(record: Pick<CoreActRecord, "extraction" | "textSource" | "articleOrder" | "ocrColumns"> & Partial<Pick<CoreActRecord, "title" | "type" | "pages" | "mszChecked" | "eli" | "ownPages">>): boolean {
+  if (sharedPagesUnchecked(record)) return true;
   if (record.textSource === "ocr") return !record.ocrColumns;
   if (record.title && treatyWithoutText({ ...record, title: record.title, type: record.type ?? null })) return !record.mszChecked;
   return (
@@ -288,6 +296,8 @@ const USE_CHECK_TIMEOUT_MS = 8_000;
 const USE_CHECK_RETRY_AFTER_MS = 5 * 60 * 1000;
 // Kopie sprzed kotwic jednostek (extraction < 3) są pobierane ponownie, partiami.
 const ANCHOR_UPGRADES_PER_RUN = 5;
+// Possibly another act's provisions in the text: these do not wait weeks for their turn.
+const SHARED_PAGES_PER_RUN = 60;
 const NOTE_CHARS = 400;
 
 // "Dz.U. 2011 Nr 230, poz. 1370", "Dz.U. 2026 poz. 421, 638 i 901", "Dz.U. z 2024 r. poz. 1".
@@ -793,6 +803,47 @@ export function wholeActBeforeForms(pageTexts: string[], scanned: number[]): boo
   );
 }
 
+/**
+ * A regulation's units are its paragraphs. An article quoted in it, or one left by the neighbouring act in a
+ * column, made the whole regulation "art. 2" (DU/2001/1119, DU/1992/452): the articles do not start from 1.
+ */
+export function regulationParagraphs(type: string | null, body: string): boolean {
+  if (!/^(?:Rozporządzenie|Zarządzenie)$/u.test(type ?? "")) return false;
+  const articles = splitArticles(body).order;
+  if (!articles.length || articles[0] === "1") return false;
+  const own = splitParagraphs(body).order.filter((id) => id.startsWith("§"));
+  return own[0] === "§1" && own.length > 1;
+}
+
+const ACT_HEADING = "(?:ROZPORZĄDZENIE|USTAWA|OBWIESZCZENIE|UCHWAŁA|ZARZĄDZENIE|KONWENCJA|UMOWA|PROTOKÓŁ|OŚWIADCZENIE|POSTANOWIENIE|WYROK|DEKRET)";
+
+/**
+ * Until 2011 the file of one act has whole pages of the issue: the end of the act before it and the beginning
+ * of the next one. Their provisions passed for this act's own (DU/2001/1318: § 2 of item 1317 stood as its § 2).
+ * Cut only when the page's own header names the other item ("Poz. 1317 i 1318"), at the printed number with an
+ * act's heading under it, and only when provision 1 comes next: in two columns the number can stand after the
+ * act's own text (DU/2001/408).
+ */
+export function withoutNeighbourActs(pageTexts: string[], printed: string[], eli: string): string[] {
+  const position = Number(/^(?:DU|MP)\/\d+\/(\d+)$/.exec(eli)?.[1]);
+  if (!position || !pageTexts.length) return pageTexts;
+  const shares = (page: number, item: number) =>
+    [...(printed[page] ?? "").matchAll(/Poz\.[ \t]*(\d+)[ \t]*(?:i|[-–—,])[ \t]*(?:\d+[ \t]*i[ \t]*)?(\d+)/gu)].some((match) => Number(match[1]) <= item && item <= Number(match[2]));
+  const provision = /(?:^|\n)[ \t]*(?:§|Art\.)[ \t]*(\d+)/u;
+  const heading = (page: string, item: number, following = ""): number => {
+    const at = new RegExp(`(?:^|\\n)[\\s\u2063]*${item}[ \\t]*\\n[^\\p{L}\\d]*${ACT_HEADING}`, "u").exec(page)?.index ?? -1;
+    // The act's own provisions can begin on its second page.
+    return at >= 0 && (provision.exec(page.slice(at)) ?? provision.exec(following))?.[1] === "1" ? at : -1;
+  };
+  const pages = [...pageTexts];
+  const own = shares(0, position - 1) ? heading(pages[0]!, position, pages[1]) : -1;
+  if (own > 0) pages[0] = pages[0]!.slice(own).trimStart();
+  const last = pages.length - 1;
+  const next = shares(last, position + 1) ? heading(pages[last]!, position + 1) : -1;
+  if (next > 0) pages[last] = pages[last]!.slice(0, next).trimEnd();
+  return pages;
+}
+
 /** ELI's HTML has paragraphs that the PDF's text lacks (they stand on pages without a text layer). */
 function htmlHasMore(html: string, pdf: string): boolean {
   const own = (text: string) => splitParagraphs(text.slice(Math.max(0, annexStart(text)))).order.filter((id) => id.startsWith("§"));
@@ -801,7 +852,7 @@ function htmlHasMore(html: string, pdf: string): boolean {
 }
 
 export function splitParagraphs(text: string): { order: string[]; articles: Record<string, string> } {
-  const marks = [...text.matchAll(/(?:^|\n)[ \t]*§[ \t]*(\d+[a-z]{0,4})(?:[ \t]*\[[ \t]*(\d+)[ \t]*\]|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?[ \t]?\.(?=\s)/gu)].map((match) => {
+  const marks = [...text.matchAll(/(?:^|\n)[ \t]*§[ \t]*(\d+[a-z]{0,4})(?:[ \t]*\[[ \t]*(\d+)[ \t]*\]|([¹²³⁴⁵⁶⁷⁸⁹⁰]+))?[ \t]?\.(?=\s|1\.\s)/gu)].map((match) => {
     const sup = match[2] ? [...match[2]].map((digit) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[Number(digit)]).join("") : match[3] ?? "";
     return { id: `§${match[1]}${sup}`, start: match.index! + (match[0].startsWith("\n") ? 1 : 0) };
   });
@@ -927,6 +978,8 @@ type RefreshOptions = {
   apply?: "all" | string[];
   // Limit the run to these map ELIs.
   only?: string[];
+  // The second attempt at the acts whose connection was cut in this run.
+  repeated?: boolean;
 };
 
 type IndexState = {
@@ -1093,6 +1146,21 @@ function keepPolishArticles(record: CoreActRecord): void {
 }
 
 /** OCR skanu zatrzymał się na stronie; wcześniejsze strony są zapisane. */
+const CONNECTION_CUT = "Połączenie z ELI zostało przerwane";
+
+/** The connection to the source failed (no answer, cut off, timed out): says nothing about the act or its text. */
+function connectionCut(error: unknown): boolean {
+  return error instanceof Error && (/^(?:TimeoutError|AbortError)$/u.test(error.name) || /fetch failed|^terminated$|aborted due to timeout|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|socket hang up/u.test(error.message));
+}
+
+/** An OCR failure in one line: the worker's whole output is in the OCR log, not on the list of acts. */
+function ocrFailureText(detail: string): string {
+  const failed = /^OCR_ENGINE_FAILED: .*?failed with exit code (\w+)/su.exec(detail);
+  if (!failed) return detail;
+  const reason = detail.split("\n").findLast((line) => /^\w*(?:Error|Exception)\b/u.test(line.trim()))?.trim().slice(0, 200);
+  return `silnik OCR przerwał pracę (kod ${failed[1]})${reason ? `: ${reason}` : ""}`;
+}
+
 class CoreLawOcrError extends Error {
   constructor(message: string, readonly page: number) {
     super(message);
@@ -2019,9 +2087,9 @@ export class CoreLawIndex {
             : "MISSING"
           : act.pendingConsolidated || act.pendingAmendments.length
             ? "UPDATE_AVAILABLE"
-            : act.lastError
+            : act.lastError && !act.lastError.startsWith(CONNECTION_CUT)
               ? "ERROR"
-              : due
+              : due || act.lastError
                 ? "CHECK_DUE"
                 : "CURRENT";
       return { ...act, state };
@@ -2266,6 +2334,7 @@ export class CoreLawIndex {
     }
     if (!options.only?.length) await this.followEliChanges();
     let consecutiveFailures = 0;
+    const cut: string[] = [];
     let anchorUpgrades = 0;
     for (const ref of this.refs) {
       if (options.only?.length && !options.only.includes(ref.eli)) continue;
@@ -2278,7 +2347,7 @@ export class CoreLawIndex {
         held !== null &&
         needsAnchorUpgrade(held) &&
         (options.force || !state.retryAt || Date.parse(state.retryAt) <= this.now()) &&
-        (Boolean(options.only?.includes(ref.eli)) || anchorUpgrades < ANCHOR_UPGRADES_PER_RUN);
+        (Boolean(options.only?.includes(ref.eli)) || anchorUpgrades < (sharedPagesUnchecked(held) ? SHARED_PAGES_PER_RUN : ANCHOR_UPGRADES_PER_RUN));
       if (upgrade) anchorUpgrades += 1;
       const checkDue =
         downloaded &&
@@ -2367,6 +2436,10 @@ export class CoreLawIndex {
           if (error.page && count >= OCR_PAGE_ATTEMPTS) state.retryAt = new Date(this.now() + OCR_RETRY_MS).toISOString();
         } else {
           consecutiveFailures += 1;
+          if (connectionCut(error)) {
+            state.lastError = `${CONNECTION_CUT} (${state.lastError}). ${held ? "Kopia zachowuje dotychczasowy tekst; sprawdzenie" : "Pobranie"} zostanie powtórzone samo.`;
+            cut.push(ref.eli);
+          }
         }
       }
       this.state.acts[ref.eli] = state;
@@ -2380,6 +2453,8 @@ export class CoreLawIndex {
       await userWork.idle();
     }
     this.state.blockedUntil = null;
+    // Single connections cut in a run that otherwise worked: once more at its end, not in a day (user's list, 2026-12-27).
+    if (cut.length && !options.repeated) await this.refreshAll({ ...options, only: cut, repeated: true });
     if (!options.only?.length) {
       this.state.lastCheckAt = new Date(this.now()).toISOString();
     }
@@ -2418,7 +2493,7 @@ export class CoreLawIndex {
     const extracted = await this.pdf.extract(bytes);
     const repaired = (extracted.pageTexts ?? [extracted.text]).map((page) => repairDzuPdfEncoding(page));
     const vocabulary = documentWords(repaired);
-    const pageTexts = repaired.map((page) => stripPdfPageHeaders(page, vocabulary).trim());
+    const pageTexts = withoutNeighbourActs(repaired.map((page) => stripPdfPageHeaders(page, vocabulary).trim()), repaired, eli);
     const joined = () => pageTexts.filter(Boolean).join("\n");
     const scanned = pageTexts.flatMap((page, index) =>
       page.replace(/\s+/g, "").length < OCR_MIN_PAGE_CHARS ? [index + 1] : []
@@ -2477,7 +2552,7 @@ export class CoreLawIndex {
       } catch (error) {
         const detail = error instanceof Error ? error.message : String(error);
         if (detail.startsWith("BACKGROUND_WORK_DEFERRED")) throw new CoreLawOcrError("Odczyt skanu odłożony: komputer ma za mało wolnej pamięci. Aplikacja wróci do niego sama.", 0);
-        throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${detail}`, batch[0]!);
+        throw new CoreLawOcrError(`OCR skanu ELI nie powiódł się (strona ${batch[0]}): ${ocrFailureText(detail)}`, batch[0]!);
       }
       for (const result of results) cached[result.page] = scanText(result);
       this.progress.done = before + batch.length;
@@ -2590,7 +2665,7 @@ export class CoreLawIndex {
         );
       }
     }
-    const { order, articles, repeats } = splitArticles(body);
+    const { order, articles, repeats } = regulationParagraphs(text(meta.type), body) ? { order: [], articles: {}, repeats: {} } : splitArticles(body);
     const articleNotes: Record<string, string[]> = {};
     const markedArticles: Record<string, string> = {};
     const today = todayWarsaw(this.now());
@@ -2648,6 +2723,7 @@ export class CoreLawIndex {
       promulgation: text(meta.promulgation),
       textSource,
       extraction: EXTRACTION_VERSION,
+      ...(textSource === "pdf" ? { ownPages: true as const } : {}),
       ...(ocrPages.length ? { ocrPages, ocrColumns: true as const } : {}),
       ...(mszChecked ? { mszChecked: true as const } : {}),
       ...(pages ? { pages } : {}),
