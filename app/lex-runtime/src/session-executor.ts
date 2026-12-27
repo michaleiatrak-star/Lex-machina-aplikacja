@@ -312,7 +312,7 @@ import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, sign
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
-import { orderTurnDomains } from "./cited-domains.js";
+import { letterHeadingDomains, orderTurnDomains } from "./cited-domains.js";
 import { issueKey } from "./case-work.js";
 import { longDocumentRule } from "./long-document.js";
 import { CourtToolRuntime } from "./courts/court-tool-runtime.js";
@@ -4549,7 +4549,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The question's domains, and the matter the documents' headings state (court, division, subject
       // of the case: "Wydział Pracy … o wynagrodzenie" is labour law whatever the question's words).
       const headingText = documentHeadings(attachments);
-      const headingDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
+      const statedDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
+      const simpleLetter = requestIntent(requestOf(questionText), (skill) => this.registry.skills.has(skill))?.primary === "pisma-proste-v2";
+      const headingDomains = simpleLetter ? letterHeadingDomains(statedDomains) : statedDomains;
       const plainQuestion = rankDomains(this.registry, this.flashRoutes(), questionText);
       // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
       // naming no domain keeps the thread's (below), not the domain of its own few words.
