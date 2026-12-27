@@ -96,7 +96,9 @@ const earlier = (a: number, b: number): number => (a < 0 ? b : b < 0 ? a : Math.
 
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
-const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
+// The date may stand alone ("26 grudnia 2026 r."): ending in a full stop, it was left out of the file as a sentence of
+// the answer's (blind review 2026-12-27).
+const PLACE_DATE = /^(?:(?:dnia\s+)?\d{1,2}\s+\p{L}{3,12}\s+\d{4}\s*(?:r\.?|roku)?$|(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s]))/u;
 const ADDRESSEE = /^(?:do|adresat|odbiorca)\s*:\s*/iu;
 const COURT = /^(?:Sąd|Naczelny\s+Sąd|Wojewódzki\s+Sąd|Trybunał|Krajowa\s+Izba\s+Odwoławcza)(?![\p{L}])/u;
 const LIST_ITEM = /^(?:\d{1,3}[.)]|[-•–]|\*(?!\*))\s+\S/u;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { auditKeepsAnswer } from "../src/document-generation-validation.js";
-import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
+import { answerDocumentMarkup, answerLetterMarkup, letterText } from "../src/answer-document.js";
 import { documentCompletenessWarnings } from "../src/document-completeness.js";
 import { letterMarkupAst } from "../src/letter-markup.js";
 import { amountKeysIn } from "../src/amount-references.js";
@@ -316,5 +316,13 @@ describe("facts that need their own proof (2026-12-27)", () => {
 
   it("still a block that states facts without evidence", () => {
     expect(unproven(`### II. Zapłata\n\nOpłaty zapłaciłam przelewami w lipcu, sierpniu i wrześniu. ${"Klub przyjął wpłaty bez zastrzeżeń i nie żądał dalszych kwot. ".repeat(6)}`)).toBe(true);
+  });
+});
+
+describe("a date without a place above the court (2026-12-27)", () => {
+  const answer = "Sprzeciw jest gotowy.\n\n---\n\n26 grudnia 2026 r.\n\n**Sąd Rejonowy w Lesznie**\n**I Wydział Cywilny**\n\nSygn. akt I Nc 1/26\n\n## SPRZECIW OD NAKAZU ZAPŁATY\n\nWnoszę o oddalenie powództwa w całości.\n\nJan Przykładowy\n";
+  it("stays in the letter as its date, and a sentence with a date does not become one", () => {
+    expect(answerLetterMarkup(answer)).toContain("@MIEJSCE_DATA: 26 grudnia 2026 r.");
+    expect(answerLetterMarkup(answer.replace("26 grudnia 2026 r.\n", "26 grudnia 2026 r. upływa termin.\n"))).not.toContain("@MIEJSCE_DATA");
   });
 });
