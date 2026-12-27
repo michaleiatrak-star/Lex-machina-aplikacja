@@ -4607,7 +4607,8 @@ export default function MatterChatApp({
   // An answer the server kept as a letter (answerDocument): the file is made from its text
   // mechanically (no model turn); otherwise the model lays out the letter of the answer.
   async function fileFromAnswer(answer: CaseChatMessage, download = false): Promise<void> {
-    if (executing || !caseId || !model) return;
+    // The application lays out a kept answer by itself: its file needs no connected model.
+    if (executing || !caseId || (!model && !answer.answerDocument)) return;
     const index = messages.findIndex((item) => item.id === answer.id);
     const context = index >= 0 ? messages.slice(0, index + 1) : [...messages];
     setExecuting(true);
@@ -6939,7 +6940,7 @@ export default function MatterChatApp({
                       canReidentify={canReadCaseOriginals}
                       canPreview={canReadCaseOriginals || protectedArtifactIds.has(message.generatedDocument.artifactId)}
                       guideDownload={guidePleadingArtifact?.caseId === caseId && guidePleadingArtifact.artifactId === message.generatedDocument.artifactId}
-                      canDownload={canAnalyzeCase && protectedArtifactIds.has(message.generatedDocument.artifactId)}
+                      canDownload={canReadCaseOriginals || (canAnalyzeCase && protectedArtifactIds.has(message.generatedDocument.artifactId))}
                       canWrite={canWriteCase(selectedCase)}
                       filename={artifactNames[message.generatedDocument.artifactId]}
                       onRenamed={rememberArtifactName}

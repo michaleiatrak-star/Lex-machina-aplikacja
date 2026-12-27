@@ -2139,6 +2139,21 @@ export function registerWorkspaceRoutes(
     }
   });
 
+  // The file itself, for a browser that cannot open it in the system: with the access its preview
+  // needs (a file with the case's data only for a role that restores them).
+  app.get("/api/cases/:caseId/workspace/items/:itemId/download", async (req, res) => {
+    try {
+      const item = await readItem(actorFor(req), caseIdFrom(req), String(req.params.itemId ?? ""), OPEN_MAX_BYTES);
+      res.setHeader("Content-Type", "application/octet-stream");
+      res.setHeader("Content-Disposition", contentDisposition(item.filename).replace(/^inline/u, "attachment"));
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      sendAndWipe(res, item.data);
+    } catch (error) {
+      sendError(res, error);
+    }
+  });
+
   app.post("/api/cases/:caseId/workspace/items/:itemId/open", async (req, res) => {
     let payload: Buffer | undefined;
     try {

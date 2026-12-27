@@ -86,6 +86,8 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
   const knownFigures = new Set(figuresOf(source).keys());
   const knownProvisions = new Set([...source.matchAll(PROVISION)].map((match) => match[1]!.toLowerCase()));
   const knownFlat = flat(source);
+  // A provision the application found repealed is "known" only from the remark that wrongly rests on it.
+  const dead = new Set([...known.matchAll(/^- (art\. \S+) \S+: (?:uchylony|nie ma takiego artykułu)/gmu)].map((match) => match[1]!.toLowerCase()));
   const result: RemarkResult = { text, applied: [], rejected: [] };
   const groups = new Map<string, RemarkEdit[]>();
   edits.forEach((edit, index) => groups.set(edit.group ?? `#${index}`, [...(groups.get(edit.group ?? `#${index}`) ?? []), edit]));
@@ -104,6 +106,8 @@ export function applyRemarks(text: string, edits: RemarkEdit[], known: string): 
         if (outcome.missed.length) return "wskazanego fragmentu nie ma w piśmie";
         if ((edit.to.match(FIELD)?.length ?? 0) > (edit.from.match(FIELD)?.length ?? 0)) return "nowe puste pole";
         const provision = [...edit.to.matchAll(PROVISION)].find((match) => !knownProvisions.has(match[1]!.toLowerCase()));
+        const repealed = [...edit.to.matchAll(/\bart\.\s*\d+[a-z]*[⁰¹²³⁴⁵⁶⁷⁸⁹]*[a-z]*/giu)].map((match) => match[0].toLowerCase().replace(/^art\.\s*/u, "art. ")).find((item) => dead.has(item) && !flat(text).includes(item));
+        if (repealed) return `przepis uchylony (${repealed})`;
         if (provision) return `przepis niesprawdzony (${provision[0]})`;
         const signature = [...edit.to.matchAll(SIGNATURE)].find((match) => !knownFlat.includes(flat(match[0])));
         if (signature) return `orzeczenie niesprawdzone (${signature[0]})`;
@@ -156,7 +160,7 @@ export function remarksCall(args: { text: string; reports: string; files: string
       "2. Sprzeczność w piśmie (inna liczba dni, kwota, data albo numer załącznika w dwóch miejscach) popraw zawsze, we wszystkich miejscach.",
       "3. Żądania: jeśli recenzent wskazał brakujące żądanie uboczne albo wniosek, a jego przesłanki wynikają z akt, dodaj je razem z podstawą, kwotą i wartością przedmiotu sporu, która z tego wynika. Jeśli użytkownik polecił nie zadawać pytań, należne żądanie uboczne wchodzi do pisma, a w tabeli decyzji napisz, że można je usunąć. Nie dodawaj żądania, którego użytkownik wyraźnie nie chce.",
       "4. Puste pole ⬛ tylko dla danej potrzebnej do roszczenia albo wymaganej formalnie. Zbędne pole usuń razem ze zdaniem, które bez niego nic nie wnosi. Jeśli użytkownik polecił przyjąć założenia, okoliczność znaną stronie, od której zależy żądanie (status przedsiębiorcy, brak dalszych wpłat), wpisz jako twierdzenie, a w tabeli decyzji oznacz jako założenie do potwierdzenia; numerów, dat, kwot i treści dokumentów nie zakładaj. Nowego pola nie dodawaj i nie zastępuj brakującej danej jej opisem („adres, z którego wysłano wiadomość”).",
-      "5. Powtórzenie tej samej tezy skróć w miejscu, w którym jest drugi raz, o ile nie ginie dowód, cytat z dokumentu ani argument.",
+      "5. Fakt opisuje się w tekście raz; powtórzyć go wolno tylko w tabeli. Drugi opis tego samego zdarzenia, cytatu albo rachunku zastąp krótkim odesłaniem, które nazywa fakt i miejsce („udostępnienie lokalu (pkt 3)”), bez ponownej daty i cytatu; zostaw to, co z faktu wynika dla przesłanki w tym miejscu. Przejdź listę „FAKTY OPISANE DRUGI RAZ”, jeśli jest w raportach. Nie ruszaj żądań, tez dowodowych, daty, która tylko oznacza dokument, ani daty początkowej w rachunku. Nie może zginąć dowód, argument ani podstawa prawna.",
       "6. Nie wzmacniaj twierdzeń ponad źródło i nie zapowiadaj w piśmie słabości własnego stanowiska. Rozbieżne rady recenzentów: wybierz tę, która mniej ryzykuje dla strony.",
       "7. Nie wprowadzaj przepisu, orzeczenia ani liczby, których nie ma w piśmie, w aktach, w raportach albo w tabeli kursów z wiadomości. Kwotę obliczoną podaj z działaniem i składnikami; kursu waluty nigdy nie podawaj z pamięci.",
       "ODPOWIEDŹ",

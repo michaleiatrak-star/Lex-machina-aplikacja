@@ -478,6 +478,18 @@ describe("plik pisma z odpowiedzi, która sama jest pismem", () => {
     expect(texts).toContain("W odpowiedzi na pismo z 3 grudnia 2024 r. kwestionuję roszczenie co do zasady i wysokości.");
     expect(texts.join("\n")).not.toMatch(/Przygotowałem|Status dokumentu|Nie dodano/u);
     expect(ready.ast.blocks.at(-1)!.type).toBe("signature");
+
+    // With no connected model (server mode before the provider's key) the same file is made; any
+    // other document still needs one.
+    const bare = await generate({ model: "", source: "ANSWER", answerSessionId: "session-answer-letter" }).expect(201);
+    expect(bare.body).toMatchObject({ readyForDownload: true, mechanical: true });
+    expect((current.createReady.mock.calls as unknown as unknown[][]).at(-1)![0]).toMatchObject({ ast: ready.ast });
+    // "Automatycznie" (AUTO): the kept answer names its domain, no routing turn of the model.
+    const sessions = current.execute.mock.calls.length;
+    await generate({ model: "", primarySkill: "AUTO", source: "ANSWER", answerSessionId: "session-answer-letter" }).expect(201);
+    expect(current.execute.mock.calls.length).toBe(sessions);
+    await generate({ model: "" }).expect(400, { error: "INVALID_DOCUMENT_GENERATION_REQUEST" });
+    expect(current.generate).not.toHaveBeenCalled();
   });
 
   it("odpowiedź-analiza (model lokalny) daje plik opinii mechanicznie, bez JSON AST modelu", async () => {

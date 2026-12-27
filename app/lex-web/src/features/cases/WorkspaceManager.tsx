@@ -52,6 +52,7 @@ import {
   deleteWorkspaceItem,
   getWorkspace,
   moveWorkspaceItem,
+  downloadWorkspaceItem,
   openWorkspaceItemInSystem,
   getEditableItem,
   previewWorkspaceItem,
@@ -65,6 +66,7 @@ import {
   type WorkspaceItem,
   type WorkspaceResponse
 } from "../../app/services/workspace-client.js";
+import { downloadBlob } from "../../app/services/download-file.js";
 import { PdfPreview } from "../documents/PdfPreview.js";
 import { PdfFormPanel } from "../documents/PdfFormPanel.js";
 import { TextFileEditor } from "../documents/TextFileEditor.js";
@@ -1357,6 +1359,20 @@ function CaseWorkspaceManager({
     }
   }
 
+  // A browser (server mode) has no "Otwórz w systemie": the file is downloaded.
+  async function download(item: WorkspaceItem): Promise<void> {
+    if (!canPreview(item)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await downloadBlob(await downloadWorkspaceItem(caseId, item.itemId), item.filename);
+    } catch (failure) {
+      setError(documentProcessingFailureMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (!caseId) {
     return (
       <Panel as="article" className="workspace-manager">
@@ -1975,7 +1991,7 @@ function CaseWorkspaceManager({
                                 ? t("Podgląd s. {pageStart}", { pageStart: knowledgeHitFor(item)!.pageStart })
                                 : t("Podgląd")}
                             </Button> : null}
-                            {canWrite || canReidentify || (canPreview(item) && isDesktopShell()) ? <Button variant="secondary"
+                            {canWrite || canPreview(item) ? <Button variant="secondary"
                               type="button"
                               className="workspace-row-more-button"
                               aria-haspopup="dialog"
@@ -2060,6 +2076,11 @@ function CaseWorkspaceManager({
                               <Button variant="secondary" type="button" disabled={busy} data-closes="1"
                                 onClick={() => void openInSystem(item)}>
                                 {t("Otwórz w systemie")}
+                              </Button>
+                            ) : canPreview(item) ? (
+                              <Button variant="secondary" type="button" disabled={busy} data-closes="1"
+                                onClick={() => void download(item)}>
+                                {t("Pobierz")}
                               </Button>
                             ) : null}
 
@@ -2308,6 +2329,10 @@ function CaseWorkspaceManager({
                     {canPreview(item) && isDesktopShell() ? (
                       <Button variant="secondary" type="button" disabled={busy} onClick={() => void openInSystem(item)}>
                         {t("Otwórz w systemie")}
+                      </Button>
+                    ) : canPreview(item) ? (
+                      <Button variant="secondary" type="button" disabled={busy} onClick={() => void download(item)}>
+                        {t("Pobierz")}
                       </Button>
                     ) : null}
                     {canWrite ? (
