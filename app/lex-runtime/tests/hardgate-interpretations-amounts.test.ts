@@ -109,6 +109,11 @@ describe("HARD GATE: tax interpretations", () => {
 describe("HARD GATE: rates, deadlines and penalties", () => {
   const evidence = "Art. 233. § 1. Kto, składając zeznanie mające służyć za dowód w postępowaniu sądowym, zeznaje nieprawdę lub zataja prawdę, podlega karze pozbawienia wolności od 6 miesięcy do lat 8.";
 
+  it("does not ask for a source of a balance of 0,00 zł, but does for a fee of 0 zł", () => {
+    expect(amountMatches("| FV 118/2023 | 6 150,00 zł | przedawnienie | 0,00 zł |").map((amount) => amount.text)).toEqual(["6 150,00 zł"]);
+    expect(amountMatches("Opłata stała od sprzeciwu wynosi 0 zł.").map((amount) => amount.text)).toEqual(["0 zł"]);
+  });
+
   it("reads only normative values, with number and unit", () => {
     expect(amountMatches("Powód pożyczył 5000 zł w 2021 r.")).toEqual([]);
     expect(amountMatches("czyn zagrożony karą pozbawienia wolności do 8 lat").map((amount) => amount.key)).toEqual(["8Y"]);
