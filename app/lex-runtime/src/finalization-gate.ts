@@ -255,6 +255,7 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
   const answerActs = actsIn(text);
   const oracleCache = new Map<string, ReturnType<ArticleOracle>>();
   const abbreviations = definedAbbreviations(text);
+  const shortTitles = definedShortTitles(text);
   const referredTo = referredAct(text);
   return references.map((reference) => {
     if (reference.kind !== "statute" || ACT_SUFFIX.test(reference.claim)) return reference;
@@ -270,6 +271,8 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
       ? abbreviations.get(abbreviation)
       : found && ACT_NAMED_STATUTE.test(reference.lineText.slice(found.index + found[0].length)) ? abbreviations.get("ustawa") : undefined;
     if (defined) return { ...reference, claim: `${reference.claim} ${defined}`, span: reference.span ?? reference.claim };
+    const shortened = found ? shortTitles.find(({ short }) => short.test(reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, ""))) : undefined;
+    if (shortened) return { ...reference, claim: `${reference.claim} ${shortened.act}`, span: reference.span ?? reference.claim };
     const referred = found ? referredTo(reference.line, found.index, reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, "")) : null;
     if (referred) return { ...reference, claim: `${reference.claim} ${referred}`, span: reference.span ?? reference.claim };
     if (namesOtherAct(reference.lineText)) return reference;
@@ -350,6 +353,32 @@ function referredAct(text: string): (line: number, at: number, own: string) => s
     const between = text.slice(last.at, position).replace(STATUS_MARKERS, "");
     return actsIn(between).size > 0 || /(?<![\p{L}])(?:kodeks|konstytucj|rozporządzeni|ordynacj|dyrektyw)\p{L}*|(?<![\p{L}])praw[ao]\s+\p{Ll}+(?:ego|e)(?![\p{L}])/iu.test(between) ? null : `ustawy ${last.title}`;
   };
+}
+
+// "(Dz. U. …; dalej: ustawa o opóźnieniach)": the act's own title cut short in the letter.
+const SHORT_TITLE_DEFINED =
+  /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*\((?:[^()\n]{0,160}[;,]\s*)?(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*[„"“]?ustaw[aąyę]\s+(o\s+[^()„”"“\n]{3,80}?)[”"“]?\s*\)/giu;
+
+/**
+ * The short titles a letter gives its statutes, each with the words that cite it right after an article ("art. 5 ustawy o
+ * opóźnieniach"): read and verified, the article stood without its act beside art. 5 KC, and the finished file carried
+ * „NIE SKŁADAĆ … art. 5” (live pleading 2026-12-27). One short title given to two acts names neither.
+ */
+function definedShortTitles(text: string): Array<{ short: RegExp; act: string }> {
+  const plain = (value: string) => value.replace(/[*_]/gu, "").replace(/\s+/gu, " ").trim();
+  const acts = new Map<string, Set<string>>();
+  for (const [, title, short] of text.matchAll(SHORT_TITLE_DEFINED)) {
+    const key = plain(short!).toLocaleLowerCase("pl");
+    acts.set(key, (acts.get(key) ?? new Set()).add(`ustawy ${plain(title!)}`));
+  }
+  return [...acts]
+    .filter(([, named]) => named.size === 1)
+    // The longer first: "o opóźnieniach w transporcie" is not "o opóźnieniach".
+    .sort(([a], [b]) => b.length - a.length)
+    .map(([key, named]) => ({
+      short: new RegExp(`^(?:\\s*(?:§|ust\\.?|pkt|lit\\.?|zd\\.?)\\s*[\\da-z]+(?![\\p{L}]))*\\s*ustawy\\s+${escapeRegExp(key).replace(/ /gu, "\\s+")}(?![\\p{L}])`, "iu"),
+      act: [...named][0]!
+    }));
 }
 
 function definedAbbreviations(text: string): Map<string, string> {
