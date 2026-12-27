@@ -51,6 +51,10 @@ function notAName(lower: string): boolean {
   return NOT_A_NAME.has(lower) || NOT_A_NAME.has(lower.replace(/^sp[óo60][łl1]k/u, "spółk").replace(/^sp[óo60][łl1]c/u, "spółc"));
 }
 
+// The document before the firm that wrote it ("Pismo Tkalni Modrak sp. z o.o."): with it the firm had a second
+// code (demand of 2026-12-27).
+const DOCUMENT_WORD = /^(?:pism\p{L}{1,3}|wezwani\p{L}*|wiadomoś[cć]\p{L}*|e-?mail\p{L}*|list(?:u|em|y)?|faktur\p{L}{0,3}|not[aęy]|oświadczeni\p{L}*|wnios\p{L}*|poz(?:ew|wu|wem)|odpowied[zź]\p{L}*|zawiadomieni\p{L}*|protoko\p{L}*|protokół|ofert\p{L}{1,3}|reklamacj\p{L}*|zamówieni\p{L}*|stanowisk\p{L}*)$/iu;
+
 const NAME_WORD = /^(?:[„"»]?\p{Lu}[\p{L}\d&'’.-]*[”"«]?|\d[\p{L}\d-]*|i|&)$/u;
 
 /** The firm name right before a legal form: up to four name words, back to a role word. */
@@ -63,6 +67,7 @@ function nameBefore(text: string, end: number): { start: number; value: string }
     const clean = word.replace(/^[„"»(]+|[”"«),:;]+$/gu, "");
     const joiner = clean === "i" || clean === "&";
     if (!clean || !NAME_WORD.test(clean) || (!joiner && notAName(clean.toLocaleLowerCase("pl")))) break;
+    if (picked.length && DOCUMENT_WORD.test(clean)) break;
     // A word ending a sentence is not part of the name ("…zapłaty. Budex S.A.").
     if (index < words.length - 1 && /[.;:!?]$/u.test(word) && !/^\p{Lu}\.$/u.test(word)) break;
     // Nor a word of the paragraph above ("I. TEZA WSTĘPNA\n\nElectra S.A.").

@@ -266,7 +266,9 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
     // The abbreviation the text itself defines says which act it is, a dotted one ("art. 10 u.p.n.o.") as well.
     const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
-    const defined = abbreviation ? abbreviations.get(abbreviation) : undefined;
+    const defined = abbreviation
+      ? abbreviations.get(abbreviation)
+      : found && ACT_NAMED_STATUTE.test(reference.lineText.slice(found.index + found[0].length)) ? abbreviations.get("ustawa") : undefined;
     if (defined) return { ...reference, claim: `${reference.claim} ${defined}`, span: reference.span ?? reference.claim };
     const referred = found ? referredTo(reference.line, found.index, reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, "")) : null;
     if (referred) return { ...reference, claim: `${reference.claim} ${referred}`, span: reference.span ?? reference.claim };
@@ -313,6 +315,8 @@ const ABBREVIATION_DEFINED =
   /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
 const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+// "art. 10 ust. 1 pkt 2 ustawy" and no name after it.
+const ACT_NAMED_STATUTE = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*ustawy(?!\p{L})(?!\s*(?:\(|[–—-]|(?:z|o|Prawo|Kodeks|Ordynacja)(?![\p{L}])))/u;
 const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
 const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
 
@@ -351,6 +355,13 @@ function referredAct(text: string): (line: number, at: number, own: string) => s
 function definedAbbreviations(text: string): Map<string, string> {
   const defined = new Map<string, string>();
   for (const [, title, short] of text.matchAll(ABBREVIATION_DEFINED)) {
+    // "(…; dalej: ustawa)", then "art. 10 ust. 1 pkt 2 ustawy": read and verified, it stood marked ⚠️ and the
+    // demand's file carried the warning (2026-12-27). Defined for two acts it names neither.
+    if (/^ustaw[aąyę]$/iu.test(short!)) {
+      const act = `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`;
+      defined.set("ustawa", defined.has("ustawa") && defined.get("ustawa") !== act ? "" : act);
+      continue;
+    }
     if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!)) defined.set(abbreviationKey(short!), `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
   }
   return defined;

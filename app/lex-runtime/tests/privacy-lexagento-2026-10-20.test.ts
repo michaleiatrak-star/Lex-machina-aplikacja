@@ -41,6 +41,8 @@ describe("sole trader's firm named after the person", () => {
   });
   it("leaves a firm of a company as it was", () => {
     expect(detectFirmNames("Umowę zawarto z Budex sp. z o.o.").map((span) => span.value)).toEqual(["Budex"]);
+    // The document the firm wrote is no part of its name (one firm had two codes, 2026-12-27).
+    expect(detectFirmNames("Pismo Tkalni Modrak sp. z o.o. z 12 listopada 2026 r.").map((span) => span.value)).toEqual(["Tkalni Modrak"]);
   });
 });
 
