@@ -656,11 +656,11 @@ export function stripPdfPageHeaders(text: string, words?: ReadonlySet<string>): 
     .split("\n")
     .filter((line) => !/^\s*©?\s*Kancelaria Sejmu\s+s\.\s*\d+\s*\/\s*\d+\s*$/iu.test(plain(line)))
     .filter((line) => !/^\s*\d{4}-\d{2}-\d{2}\s*$/u.test(plain(line)))
-    .filter((line) => !/^\s*Dziennik Ustaw(?:\s+Nr\s*\d+)?\s*[–—-]\s*\d+\s*[–—-]\s*Poz\.\s*\d+(?:\s+www\.rcl\.gov\.pl)?\s*$/iu.test(plain(line)))
+    .filter((line) => !/^\s*Dziennik Ustaw(?:\s+Nr\s*\d+)?\s*[–—-]\s*\d+\s*[–—-]\s*Poz\.\s*\d+(?:\s*,\s*\d+)*(?:\s*i\s*\d+)?(?:\s+www\.rcl\.gov\.pl)?\s*$/iu.test(plain(line)))
     .filter((line) => !/^\s*www\.rcl\.gov\.pl\s*$/iu.test(plain(line)))
     // OCR dzieli nagłówek na dwa wiersze: "Dziennik Ustaw Nr 103 — 7712 —" i "Poz. 858".
     .filter((line) => !/^\s*Dziennik Ustaw(?:\s+Nr\s*\d+)?\s*[–—-]\s*\d+\s*[–—-]?\s*$/iu.test(plain(line)))
-    .filter((line) => !/^\s*Poz\.\s*\d+\s*$/iu.test(plain(line)))
+    .filter((line) => !/^\s*Poz\.\s*\d+(?:\s*,\s*\d+)*(?:\s*i\s*\d+)?\s*$/iu.test(plain(line)))
     .join("\n")
     // Przeniesienie wyrazu na granicy wiersza ("zna-\nleziony"), także w przypisie.
     // Bez poprawiania pisowni „nie”: tekst urzędowy zostaje, jak jest w Dz.U. Wydruk KP t.j. 2026/1245
