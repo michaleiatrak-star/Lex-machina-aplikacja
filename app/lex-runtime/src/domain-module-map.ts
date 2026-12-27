@@ -37,6 +37,9 @@ const STOP = new Set([
   "wobec", "wedlug", "zgodnie", "pomimo", "mimo", "wzgledu", "wzgledem", "zwiazku", "sprawie", "przypadku", "takze",
   "rowniez", "ktory", "ktora", "ktore", "ktorego", "ktorej", "jego", "tego", "tylko", "miedzy", "poprzez", "wraz", "ponad",
   "okolo", "bardzo", "moze", "mozna", "musi", "jaki", "jaka", "jakie", "jakim",
+  // Any proceeding has acts and filings: "skarga na czynności komornika" loaded the trustee's acts (PrUp, 27 000
+  // characters) and "złożyć" the guardianship module (live run 2026-12-27).
+  "czynnosc", "czynnosci", "zlozyc", "zlozenie", "zlozenia",
   "kto", "kogo", "komu", "kim", "czym", "czego", "gdzie", "dlaczego", "ile",
   // The parties of every proceeding ("powoda", "z powodu choroby" matched the court physician's act).
   "powod", "powoda", "powodu", "powodem", "powodowi", "powodowie", "powodow", "pozwany", "pozwana", "pozwanego", "pozwanej",

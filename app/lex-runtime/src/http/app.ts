@@ -35,7 +35,7 @@ import { asksForSingleSteps, closePendingStep, joinedCheckpoints, joinedStepsAhe
 import { CHECKPOINT_STAGE, PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
-import { draftsCourtPleading } from "../routing-materials.js";
+import { draftsCourtPleading, simpleComplaint } from "../routing-materials.js";
 import {
   PERSON_CASES,
   type NameFormCorrection,
@@ -12633,7 +12633,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       const pleadingRequested =
         routedByModel
           ? routedByModel.skill === "pisma-procesowe-v3" && routedByModel.pipeline === "ETAPOWY" && pleadingCase && Boolean(options.registry.get("pisma-procesowe-v3"))
-          : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
+          : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage) &&
+            !simpleComplaint(turnMessage, materialSkills[0] ?? routerExecutive);
       const previewPlan = pleadingRequested
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
         : routedWorkflowSkill

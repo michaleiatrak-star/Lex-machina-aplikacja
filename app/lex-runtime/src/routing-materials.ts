@@ -40,6 +40,16 @@ export function draftsCourtPleading(message: string): boolean {
 }
 
 /**
+ * A complaint of the simple catalogue (about a bailiff's act, to the data-protection authority): the
+ * router gives it to pisma-proste-v2 and it is not staged as a pleading (live run 2026-12-27: the word
+ * "skargę" alone started the pipeline). An objection to a payment order keeps the staged way, which
+ * the routing corpus marks for it and whose letters were judged the best.
+ */
+export function simpleComplaint(message: string, decided: string | null | undefined): boolean {
+  return decided === "pisma-proste-v2" && !/(?<![\p{L}])sprzeciw/iu.test(message);
+}
+
+/**
  * The application's pattern routing of one message with files, as the HTTP layer and the session
  * executor apply it (task routing of the router's table and the activation matrix, the simple form,
  * the pleading pipeline): `decide` is the task decision of the routing table for the materials.
@@ -63,7 +73,7 @@ export function patternMaterialsRoute(
   if (decided === "pisma-procesowe-v3" && kinds.some((kind) => PLEADING_KINDS.has(kind.kind)) && REDACTION_WORDS.test(message)) {
     return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "REDAKCJA" };
   }
-  if (draftsCourtPleading(message)) return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "ETAPOWY" };
+  if (!simpleComplaint(message, decided) && draftsCourtPleading(message)) return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "ETAPOWY" };
   if (decided && (opinionAsked(message) || simpleFormQuestion(message)) && !asksToDraft(message)) return { form: "PROSTA", skill: null, pipeline: null };
   if (!decided) return { form: "PROSTA", skill: null, pipeline: null };
   return { form: "PELNA", skill: decided, pipeline: decided === "pisma-procesowe-v3" ? "ETAPOWY" : null };
