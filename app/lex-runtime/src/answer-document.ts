@@ -77,6 +77,7 @@ const CONTROL_LINE =
 // gone to the debtor in the file (demand of 2026-12-26). Only for a letter: an analysis may have such headings.
 const WORKING_PART = /^[\s*_]*(?:część\s+robocza|(?:materiał|notatki?)\s+robocz\p{L}*|.{0,60}\(?(?:nie\s+wysyłać|nie\s+wysyłaj|tylko\s+dla\s+(?:prawnika|kancelarii)))(?![\p{L}])/iu;
 const LETTER_CLOSED = /^[\s*_]*(?:załączniki?\s*:?|z\s+(?:poważaniem|wyrazami)|(?:[….]\s?){4,}|_{4,}|\[?(?:własnoręczny\s+)?podpis)/iu;
+const ANNEX = /^[\s*_]*załącznik\s+(?:(?:nr|numer)\s*)?(?:\d|[A-Z](?![\p{L}])|[IVX]+(?![\p{L}]))/iu;
 const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
 /** Where the part after the letter begins among the answer's lines, the title at `titleAt`; -1 when none does. */
 function workingPartAt(lines: readonly string[], titleAt: number): number {
@@ -87,7 +88,8 @@ function workingPartAt(lines: readonly string[], titleAt: number): number {
     if (LETTER_CLOSED.test(text)) closed = true;
     if (closed && RULE_LINE.test(lines[index]!)) {
       const next = lines.findIndex((line, at) => at > index && line.trim() !== "");
-      if (next > 0 && plainLine(lines[next]!).heading) return index;
+      // A numbered annex under a rule belongs to the document: a lease lost its annexes 2 to 8 there (2026-12-27).
+      if (next > 0 && plainLine(lines[next]!).heading && !ANNEX.test(plainLine(lines[next]!).text)) return index;
     }
   }
   return -1;
@@ -252,7 +254,12 @@ export function answerLetterMarkup(answer: string): string | null {
     lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
     workingPartAt(body.split("\n"), titleAt)
   );
-  const before = blocksOf(lines.slice(0, titleAt));
+  // The model's own report over a rule ("Po kontroli … poprawiłem", its table of changes, "---") is no header of the
+  // letter: a header has no table and no long sentence. Without this it stood above a contract's title (2026-12-27).
+  const written = body.split("\n");
+  const ruleAt = written.findLastIndex((line, index) => index < titleAt && /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line));
+  const report = ruleAt > 0 && written.slice(0, ruleAt).some((line) => /^\s*\|.*\|\s*$/u.test(line) || line.trim().length > 120);
+  const before = blocksOf(lines.slice(report ? ruleAt + 1 : 0, titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;
 

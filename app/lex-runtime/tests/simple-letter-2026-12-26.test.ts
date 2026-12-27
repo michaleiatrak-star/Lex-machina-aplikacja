@@ -325,4 +325,19 @@ describe("a date without a place above the court (2026-12-27)", () => {
     expect(answerLetterMarkup(answer)).toContain("@MIEJSCE_DATA: 26 grudnia 2026 r.");
     expect(answerLetterMarkup(answer.replace("26 grudnia 2026 r.\n", "26 grudnia 2026 r. upływa termin.\n"))).not.toContain("@MIEJSCE_DATA");
   });
+  it("the model's report above the rule stays out of the file, the header under it stays", () => {
+    const report = "Po kontroli umowa jest gotowa.\n\n| Nr | Poprawka |\n|---|---|\n| 1 | Siedziba |\n\n---\n\n";
+    const contract = `${report}# UMOWA NAJMU LOKALU\n\nzawarta w Toruniu pomiędzy stronami:\n\n## § 1. Przedmiot\n\n1. Wynajmujący oddaje lokal.\n`;
+    expect(answerLetterMarkup(contract)).not.toMatch(/Po kontroli|Siedziba|@NADAWCA/u);
+    const headed = answerLetterMarkup(`${report}${answer.split("---\n\n")[1]!}`)!;
+    expect(headed).toContain("Sąd Rejonowy w Lesznie");
+    expect(headed).not.toContain("Siedziba");
+  });
+  it("the annexes after the signatures stay, the notes after them do not", () => {
+    const contract = "# UMOWA NAJMU LOKALU\n\nzawarta w Toruniu pomiędzy stronami:\n\n## § 1. Przedmiot\n\n1. Wynajmujący oddaje lokal.\n\n| Wynajmujący | Najemca |\n|---|---|\n| ................ | ................ |\n\n---\n\n## Załącznik nr 1 – Rzut\n\nRzut lokalu.\n\n---\n\n## Załącznik nr 2 – Protokół wydania\n\nStan liczników.\n\n---\n\n# Co wymaga decyzji\n\nWysokość kaucji.\n";
+    const markup = answerLetterMarkup(contract)!;
+    expect(markup).toContain("Załącznik nr 2 – Protokół wydania");
+    expect(markup).toContain("Stan liczników.");
+    expect(markup).not.toMatch(/Co wymaga decyzji|Wysokość kaucji/u);
+  });
 });
