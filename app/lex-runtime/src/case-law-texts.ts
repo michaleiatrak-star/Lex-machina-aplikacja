@@ -15,16 +15,25 @@ export const CASE_TEXT_PORTION = 15_000;
 const HEAD = 3_000;
 const WINDOW = 1_500;
 
-type Held = { signature: string; source: string; text: string; court?: string; copy?: boolean };
+type Held = { signature: string; source: string; text: string; court?: string; copy?: boolean; document?: string };
 
 /** The mark of a text read from an open copy, not yet from the official source (case-law-copies.ts). */
-const copyMark = (entry: Held): Record<string, string> => (entry.copy ? { origin: "COPY", copyNote: COPY_NOTE } : {});
+const copyMark = (entry: Held): Record<string, string> => ({
+  ...(entry.document ? { document: entry.document } : {}),
+  ...(entry.copy ? { origin: "COPY", copyNote: COPY_NOTE } : {})
+});
 const held = new Map<string, Held>();
 const key = signatureKey;
 
 /** A ruling's full text read in this run (SN, SAOS, WSD portal), for read_case_law_text. */
-export function holdCaseLawText(signature: string, source: string, text: string): void {
-  if (text) held.set(key(signature), { signature, source, text });
+export function holdCaseLawText(signature: string, source: string, text: string, origin: { document?: string | undefined; court?: string | undefined } = {}): void {
+  if (text) held.set(key(signature), { signature, source, text, ...(origin.document ? { document: origin.document } : {}), ...(origin.court ? { court: origin.court } : {}) });
+}
+
+/** Which document is held under a signature in this run, and how long it is. */
+export function heldDocument(signature: string): { document: string | undefined; chars: number } | null {
+  const entry = held.get(key(signature));
+  return entry ? { document: entry.document, chars: entry.text.length } : null;
 }
 
 export function heldCaseLawText(signature: string): Held | null {

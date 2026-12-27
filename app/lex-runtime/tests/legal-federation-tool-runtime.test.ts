@@ -586,6 +586,50 @@ describe("portions of long documents", () => {
   });
 });
 
+describe("a ruling served in portions is passed on by offset and kept whole", () => {
+  const whole = Array.from({ length: 4_500 }, (_, index) => `zdanie-${index}`).join(" ");
+  const serve = (offset: number) => JSON.stringify({
+    status: "FOUND",
+    result: { sygnatura: "IX AGa 999/21", docId: "doc-1", tresc: whole.slice(offset, offset + 20_000), tresc_offset: offset, tresc_dlugosc: whole.length }
+  });
+
+  it("sends the offset to the court portals and fetches the rest only once", async () => {
+    const runtime = new LegalFederationToolRuntime();
+    const asked: number[] = [];
+    (runtime as unknown as { client: unknown }).client = {
+      installed: () => ["sp"],
+      call: async (tool: string, args: { offset?: number }) => {
+        expect(tool).toBe("sp_pobierz");
+        asked.push(args.offset ?? 0);
+        return serve(args.offset ?? 0);
+      }
+    };
+    const read = async (input: Record<string, unknown>) =>
+      JSON.parse((await runtime.runTools([{ id: "s", name: "get_federated_legal_document", input: { source: "sp", documentId: "doc-1", ...input } }], []))[0]!.content) as Record<string, any>;
+    const first = await read({});
+    expect(first.result.tresc_offset).toBe(0);
+    expect(first._lexCalosc).toContain('signature="IX AGa 999/21"');
+    expect(asked).toEqual([0, 20_000, 40_000]);
+    const second = await read({ offset: 20_000 });
+    expect(second.result.tresc_offset).toBe(20_000);
+    expect(second.result.tresc).not.toBe(first.result.tresc);
+    expect(asked).toEqual([0, 20_000, 40_000, 20_000]);
+    const { caseTextSelection } = await import("../src/case-law-texts.js");
+    const found = caseTextSelection("IX AGa 999/21", { find: ["zdanie-4321"] })!;
+    expect(found).toContain("zdanie-4321");
+    expect(found).toContain("doc-1");
+    expect(found.length).toBeLessThan(6_000);
+  });
+
+  it("keeps nothing when a portion is missing: a partial text is never passed off as the ruling", async () => {
+    const { keepWholeRuling } = await import("../src/legal-federation-tool-runtime.js");
+    const other = serve(0).replaceAll("999/21", "998/21");
+    expect(await keepWholeRuling("sp", other, async () => JSON.stringify({ status: "ERROR" }))).toBeNull();
+    const { heldDocument } = await import("../src/case-law-texts.js");
+    expect(heldDocument("IX AGa 998/21")).toBeNull();
+  });
+});
+
 describe("search and get keys reach the native tool that takes them", () => {
   it("routes identifiers to lookups and phrases to search", async () => {
     const { NATIVE_SEARCH, NATIVE_GET } = await import("../src/legal-federation-tool-runtime.js");

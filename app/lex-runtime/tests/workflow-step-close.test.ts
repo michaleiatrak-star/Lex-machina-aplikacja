@@ -64,6 +64,12 @@ describe("FALA 2 item 7: a refused step closes the workflow step as a draft; pri
     }
   });
 
+  it("an official page asked for with the page reader does not hold the step; a refusal over case data does", () => {
+    const refused = (error: string) => [{ target: "federated-legal", status: "BLOCKED" as const, detail: { error } }];
+    expect(holdingAuditSteps(step({}, refused("AUX_SOURCE_REQUIRES_R2B_R3")))).toEqual([]);
+    expect(holdingAuditSteps(step({}, refused("AUX_SOURCE_CASE_DATA_FORBIDDEN")))).toEqual(["federated-legal"]);
+  });
+
   it("a refused lookup neither holds nor warns (its provision is marked in the answer)", () => {
     expect(holdingAuditSteps(step({}, [{ target: "verify_legal_reference", status: "BLOCKED" }]))).toEqual([]);
   });

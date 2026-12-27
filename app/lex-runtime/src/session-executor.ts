@@ -54,6 +54,7 @@ import { compactActAbbreviations, expandProfessionActAbbreviations, printedSuper
 import { exampleDataKeepDirectives } from "./privacy/example-data.js";
 import { registryEnrichmentFor, type RegistryEnrichment } from "./privacy/registry-enrichment.js";
 import type { EvidenceImage } from "./document-evidence.js";
+import { withKeptCases } from "./privacy/kept-case.js";
 import type { PseudonymizationVaultSnapshot } from "./privacy/pseudonymizer.js";
 import {
   placeholderGrammar,
@@ -376,6 +377,7 @@ import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, c
 import { judgeReplies } from "./judge-replies.js";
 import { answerLetterMarkup, letterText as answerLetterText } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
+import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
 import { AUTHORITY_RULE, ROLE_LEGEND, SEMANTIC_JUDGE_SYSTEM, type SemanticVerdict, parseSemanticVerdicts, semanticCorrectionPrompt, semanticJudgePrompt, semanticProblems, semanticWarning } from "./case-semantic-check.js";
 import { nationalLawStore } from "./national-rag/index.js";
@@ -2731,10 +2733,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         // pseudonymized with the same vault (restored in the answer).
         if (request.processWorkflowContext?.draft || request.processWorkflowContext?.remarks || request.processWorkflowContext?.findings) {
           const context = request.processWorkflowContext;
+          // Names keep the case they stand in: a bare token comes back in the nominative (privacy/kept-case.ts).
+          const inCases = async (text: string) => withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault);
           const findings = context.findings
             ? Object.fromEntries(
                 await Promise.all(
-                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: (await chatPseudonymizer.pseudonymize(finding!.text)).text }] as const)
+                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: await inCases(finding!.text) }] as const)
                 )
               )
             : undefined;
@@ -2742,14 +2746,14 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...context,
             ...(findings ? { findings } : {}),
             ...(context.draft
-              ? { draft: { ...context.draft, text: (await chatPseudonymizer.pseudonymize(context.draft.text)).text } }
+              ? { draft: { ...context.draft, text: await inCases(context.draft.text) } }
               : {}),
             ...(context.remarks ? { remarks: (await chatPseudonymizer.pseudonymize(context.remarks)).text } : {})
           };
         }
         // The same for the closed steps' findings of the other case workflows: the stored answers carry the
         // restored names and identifiers (a PESEL left in clear in the next step's request, probe 2026-12-22).
-        const protectText = async (text: string) => finalLeakCheck((await chatPseudonymizer.pseudonymize(text)).text, chatPrivacyVault).text;
+        const protectText = async (text: string) => finalLeakCheck(withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault), chatPrivacyVault).text;
         const protectFindings = async (findings: StepFindings): Promise<StepFindings> =>
           Object.fromEntries(await Promise.all(Object.entries(findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding, text: await protectText(finding.text) }] as const)));
         if (protectedOrderedContext?.findings) protectedOrderedContext = { ...protectedOrderedContext, findings: await protectFindings(protectedOrderedContext.findings) };
@@ -2929,6 +2933,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Texts the source tools returned in this turn (judgments, hit lists): what the
     // answer may say a judgment is about (case-content-grounding).
     const caseSourceTexts: string[] = [];
+    // Figures read in this case stay sourced in its later steps, the reviewers' readings included (read-figures.ts).
+    const figuresCase = () => request.caseFiles?.caseId ?? attachments.find((attachment) => attachment.caseId)?.caseId;
+    const keepFigures = (calls: readonly NormalizedToolCall[], results: readonly NormalizedToolResult[]) => {
+      for (const result of results) {
+        if (!failedSourceResult(result.content)) keepReadFigures(figuresCase(), calls.find((call) => call.id === result.tool_use_id)?.name ?? "", result.content);
+      }
+    };
     // Tool results of an official case-law database, and of a lead (SAOS, web search, a portal).
     const officialCaseLawTexts: string[] = [];
     const leadCaseLawTexts: string[] = [];
@@ -3233,7 +3244,14 @@ export class SafeSessionExecutor implements SessionExecutor {
               : { localDocuments: reviewDocuments.map((attachment) => ({ documentId: attachment.documentId, chunks: attachment.chunks })) }),
             aliasText: aliasDocumentText,
             marker: newAuthorMarker(),
-            researchTools: reviewerResearchTools(),
+            researchTools: reviewerResearchTools().map((set) => ({
+              schemas: () => set.schemas(),
+              runTools: async (calls: NormalizedToolCall[]) => {
+                const results = await set.runTools(calls);
+                keepFigures(calls, results);
+                return results;
+              }
+            })),
             reviewerInstructions: reviewerInstructions((resource) => {
               const resolved = this.registry.resolveResource("shared", resource);
               try {
@@ -5556,6 +5574,7 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseSourceTexts.push(result.content);
           if (!failedSourceResult(result.content)) officialCaseLawTexts.push(result.content);
         }
+        keepFigures(calls, [...coreLawResults, ...federationResults, ...verificationResults]);
         if (toolNames.length) step("MODEL", "model (po wynikach narzędzi)");
         for (const [asked, given] of [[courtCalls, courtResults], [federationCalls, federationResults]] as const) {
           for (const call of asked) {
@@ -7015,7 +7034,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // in place of what was counted from them (unsourced-figures.ts). A contract's own terms stay.
     const readNow = caseSourceTexts.filter((text) => !failedSourceResult(text));
     // An exchange rate read in this turn is sourced in every answer, a contract's analysis included.
-    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
+    for (const key of sourcedRates(modelOutput, [threadUserText(request.query), earlierSourcedLines(request.query), readFiguresText(figuresCase()), ...readNow, ...readCaseTexts])) ledger.addFactAmount(key);
     if (checksOn && !astLines && !request.documentAstOutput && leadingSkill !== "analizator-umow-v1") {
       const verified = ledger.all().filter((record) => record.status === "VERIFIED" && record.evidence);
       const read = readNow;
@@ -7026,7 +7045,7 @@ export class SafeSessionExecutor implements SessionExecutor {
         factKeys: ledger.factAmountKeys(),
         // A draft the user corrected by hand: its figures are the user's.
         factTexts: [userText, ...(storedDraft?.source === "USER" ? [storedDraft.text] : []), ...attachments.map((attachment) => attachment.chunks.map((chunk) => chunk.text).join("\n")), ...readCaseTexts],
-        readTexts: [earlier, ...verified.map((record) => record.evidence!), ...read],
+        readTexts: [earlier, readFiguresText(figuresCase()), ...verified.map((record) => record.evidence!), ...read],
         provisionsRead: (sentence) => statuteClaimsInLine(sentence).every((claim) => ledger.latest(claim)?.status === "VERIFIED")
       }, storedDraft?.text ?? null);
       // Counted from sourced figures ("4 000 × 15,75% × 27/365 = 46,60 zł"): the case's own sum, no mark.
