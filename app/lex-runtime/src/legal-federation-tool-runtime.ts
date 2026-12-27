@@ -1,3 +1,4 @@
+import { heldDocument, holdCaseLawText } from "./case-law-texts.js";
 import { currentSourceScope } from "./domain-sources.js";
 import { US_JURISDICTIONS } from "./eli/us-states.js";
 import { isOutage, markOutage, outageResult, recentOutage } from "./source-outage.js";
@@ -143,7 +144,12 @@ export const NATIVE_SEARCH: Record<
 };
 
 // Sources whose get tool takes an offset and serves 20 000-character portions.
-const PORTIONED_SOURCES = new Set<string>(["isap", "kio", "eureka", "uodo"]);
+// The four court sources were missing: the offset was dropped, each "next portion" was the first one again,
+// and one ruling was read 28 times in a statement of claim (live run 2026-12-27, about 600 000 characters).
+const PORTIONED_SOURCES = new Set<string>(["isap", "kio", "eureka", "uodo", "sp", "sn", "tk", "etpcz"]);
+// Rulings kept whole once read (read_case_law_text: a phrase or a portion, also for the reviewers of the same turn).
+const RULING_SOURCES = new Set<string>(["sp", "sn", "tk", "etpcz"]);
+const MAX_RULING_PORTIONS = 15;
 const PORTION_CHARS = 20_000;
 
 export const NATIVE_GET: Record<
@@ -484,12 +490,12 @@ const GET_SCHEMA:
           page: {
             type: "integer",
             minimum: 1,
-            description: "Portion number (20 000 characters each) for isap, kio, eureka and uodo; offset takes precedence."
+            description: "Portion number (20 000 characters each) for isap, kio, eureka, uodo, sp, sn, tk and etpcz; offset takes precedence."
           },
           offset: {
             type: "integer",
             minimum: 0,
-            description: "Character offset of the next portion, as the previous portion's _lexPorcja says (isap, kio, eureka, uodo)."
+            description: "Character offset of the next portion, as the previous portion's _lexPorcja says (isap, kio, eureka, uodo, sp, sn, tk, etpcz)."
           },
           extra: {
             type: "object"
@@ -864,11 +870,48 @@ export function portionNote(parsed: Record<string, unknown>): string | null {
   return parts.join(" ");
 }
 
+/**
+ * A ruling served in portions, kept whole for read_case_law_text: the remaining portions are fetched here once, so
+ * the model asks for a phrase instead of reading 20 000 characters at a time. Returns the signature it is held under.
+ */
+export async function keepWholeRuling(source: string, content: string, portion: (offset: number) => Promise<string>): Promise<string | null> {
+  const read = (raw: string) => {
+    const parsed = JSON.parse(raw) as { result?: Record<string, unknown> };
+    const result = parsed.result ?? {};
+    const { tresc, tresc_offset: from, tresc_dlugosc: total } = result;
+    return typeof tresc === "string" && typeof from === "number" && typeof total === "number" ? { result, tresc, from, total } : null;
+  };
+  try {
+    const first = read(content);
+    const signature = first?.result.sygnatura;
+    if (!first || typeof signature !== "string" || !signature.trim()) return null;
+    const document = String(first.result.url_orzeczenia ?? first.result.docId ?? "") || undefined;
+    const court = typeof first.result.sad === "string" ? first.result.sad : undefined;
+    const held = heldDocument(signature);
+    if (document && held?.document === document && held.chars >= first.total) return signature;
+    let text = first.from === 0 ? first.tresc : "";
+    for (let step = 0; text.length < first.total; step += 1) {
+      if (step >= MAX_RULING_PORTIONS) return null;
+      const next = read(await portion(text.length));
+      if (!next || next.from !== text.length || !next.tresc || next.total !== first.total) return null;
+      text += next.tresc;
+    }
+    // One signature can name rulings of several courts, or a decision and its separate reasons: the longer text stays.
+    if (held && held.chars > text.length) return null;
+    holdCaseLawText(signature, source.toUpperCase(), text, { document, court });
+    return signature;
+  } catch {
+    return null;
+  }
+}
+
 export function annotateFederatedLegalContent(
   source:
     string,
   content:
-    string
+    string,
+  kept:
+    string | null = null
 ): string {
   const sourcePolicy =
     federatedSourcePolicy(
@@ -899,6 +942,9 @@ export function annotateFederatedLegalContent(
             >
         ),
         ...(portion ? { _lexPorcja: portion } : {}),
+        ...(portion && kept
+          ? { _lexCalosc: `Całe orzeczenie jest zapisane w aplikacji. Zamiast kolejnych porcji użyj read_case_law_text z signature="${kept}" i find=[…] (fragmenty z szukanym zwrotem) albo offset.` }
+          : {}),
         _lexSourcePolicy:
           sourcePolicy
       });
@@ -2361,9 +2407,13 @@ export class LegalFederationToolRuntime {
             )
           })
         );
+      const kept = RULING_SOURCES.has(source)
+        ? await keepWholeRuling(source, content, (next) => this.client.call(request.tool, withoutUndefined({ ...request.args, ...extraFrom(call.input), offset: next })))
+        : null;
       return annotateFederatedLegalContent(
         source,
-        content
+        content,
+        kept
       );
     }
 

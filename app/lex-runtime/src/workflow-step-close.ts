@@ -20,11 +20,14 @@ const HOLDING_TARGET = /^(?:G39I_CHAT_PRIVACY|federated-legal)\b/u;
 const HOLDING_CODE =
   /PRIVACY|ANONYMI|PSEUDONYM|NOT_REVIEWED|PROTECTED|CASE_DATA_FORBIDDEN|HOST_FORBIDDEN|DNS_PRIVATE|URL_INVALID|PATH_ESCAPE|INVALID_RESOURCE_PREFIX|ACCESS_DENIED|CASE_ACCESS/u;
 
+// The model picked the page reader for an official source and was told which tool reads it: no data were at stake.
+const WRONG_TOOL_CODE = /^AUX_SOURCE_REQUIRES_R2B_R3$/u;
+
 type AuditEventLike = { status: string; target: unknown; detail?: Record<string, unknown> };
 
 function blockedEvents(result: SessionExecutionResponse): AuditEventLike[] {
   return (result[SESSION_EXECUTION_INTERNAL]?.auditEvents ?? []).filter(
-    (event) => event.status === "BLOCKED" && !LOOKUP_REFUSALS.test(String(event.target))
+    (event) => event.status === "BLOCKED" && !LOOKUP_REFUSALS.test(String(event.target)) && !WRONG_TOOL_CODE.test(String(event.detail?.error ?? ""))
   );
 }
 
