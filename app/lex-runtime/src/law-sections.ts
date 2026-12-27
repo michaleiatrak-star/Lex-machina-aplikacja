@@ -3,7 +3,7 @@ import type { LexSkillRegistry } from "./registry.js";
 
 // The tools of the skills keep the method; the law moved to the jurisdiction's package, one section per tool file, and
 // the tool file says "view JUR:<key> (sekcja „…”)". The model got the file and not the section: every simple letter went
-// out without the bases, fees and time limits of its own template (measured 2026-12-27: 0% in 16 of 22 kinds).
+// out without the bases, fees and time limits of its own template (measured 2026-12-27: 0% in all 14 of the 22 tested requests whose template has them).
 
 const SECTION = /^(?=## )/mu;
 const OWN_KEY = /`JUR:([a-z0-9-]+)`/gu;
