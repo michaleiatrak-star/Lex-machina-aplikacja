@@ -31,7 +31,9 @@ export function documentCompletenessWarnings(ast: LegalDocumentAst, text: string
   }
   const titled = Boolean(ast.title?.length) || ast.blocks.some((block) => block.type === "heading" && block.level === 1);
   if (!titled) warnings.push("brak tytułu pisma");
-  if (SIGNED_TYPES.has(ast.documentType) && !ast.blocks.some((block) => block.type === "signature")) {
+  // A contract is signed on its parties' lines ("Zamawiający: ………"), at its end or before its attachments.
+  const contractLines = ast.documentType === "contract" && /(?:…|\.{3}|_){4,}/u.test(text);
+  if (SIGNED_TYPES.has(ast.documentType) && !contractLines && !ast.blocks.some((block) => block.type === "signature")) {
     warnings.push("brak bloku podpisu");
   }
   return warnings;

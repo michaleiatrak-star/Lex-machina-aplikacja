@@ -186,7 +186,7 @@ Od wezwania biegnie ustawowy termin 14 dni.`;
     const amounts = (text: string) => new FinalizationGate().evaluate(text, new VerificationLedger()).findings.filter((finding) => finding.reference.kind === "amount").map((finding) => finding.reference.claim);
     expect(amounts(`${contract}\n## Założenia\nEgzekucja do 110 000,00 zł.`)).toEqual([]);
     expect(amounts(`${contract}2. Zgodnie z art. 118 KC termin przedawnienia wynosi 30 dni.\n`)).toEqual(["30 dni"]);
-    expect(amounts("Zgodnie z art. 777 KPC kara wynosi 110 000,00 zł.")).toEqual(["110 000,00 zł"]);
+    expect(amounts("Zgodnie z art. 53 ustawy kara pieniężna wynosi do 110 000 zł.")).toEqual(["110 000 zł"]);
   });
 });
 

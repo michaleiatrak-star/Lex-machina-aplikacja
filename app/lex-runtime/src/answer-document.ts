@@ -425,7 +425,9 @@ export function contractText(answer: string): string | null {
 export function answerDocumentMarkup(answer: string): { markup: string; letter: boolean; contract?: boolean } | null {
   const contract = contractText(answer);
   if (contract) {
-    const markup = answerReportMarkup(withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(contract)), true);
+    // "Zamawiający: ______": underscores are read as emphasis and the file had no line to sign on (contract of 2026-12-27).
+    const lined = contract.replace(/_{4,}/gu, (rule) => "…".repeat(Math.min(39, rule.length)));
+    const markup = answerReportMarkup(withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(lined)), true);
     if (markup) return { markup, letter: false, contract: true };
   }
   answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(markedLetter(answer)));

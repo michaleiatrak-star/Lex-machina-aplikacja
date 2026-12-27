@@ -90,6 +90,12 @@ DOCX_NUMBERING = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:nu
 # the letter is its own w:num with its first number (points running through a pleading: 23, 24;
 # the attachments from 1), so several numbered lists never continue or reset one another wrongly.
 # Levels: 1. / 1) -> a) -> dash.
+# A letter of the office numbers its points "1)"; a contract its paragraphs' units "1." ("ust. 1"), under them "1)" or "a)".
+CONTRACT_POINTS = [False]
+
+def points_with_parenthesis(profile):
+    return profile == "lex-office-tnr-v1" and not CONTRACT_POINTS[0]
+
 def docx_numbering(lists, profile):
     if not lists:
         return DOCX_NUMBERING
@@ -101,11 +107,11 @@ def docx_numbering(lists, profile):
         return ('<w:lvl w:ilvl="%d"><w:start w:val="%d"/><w:numFmt w:val="%s"/><w:lvlText w:val="%s"/><w:lvlJc w:val="left"/>'
                 '<w:pPr><w:ind w:left="%d" w:hanging="%d"/></w:pPr>%s</w:lvl>') % (ilvl, start, fmt, text, left, hanging, font)
     ordered = ('<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
-        lvl(0, "decimal", "%1)" if office else "%1.", left0, hang0),
+        lvl(0, "decimal", "%1)" if points_with_parenthesis(profile) else "%1.", left0, hang0),
         lvl(1, "lowerLetter", "%2)", left0 + 357, 357),
         lvl(2, "bullet", "\u2013", left0 + 714, 357)))
     ordered_numbers = ('<w:abstractNum w:abstractNumId="3"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
-        lvl(0, "decimal", "%1)" if office else "%1.", left0, hang0),
+        lvl(0, "decimal", "%1)" if points_with_parenthesis(profile) else "%1.", left0, hang0),
         lvl(1, "decimal", "%2)", left0 + 357, 357),
         lvl(2, "bullet", "\u2013", left0 + 714, 357)))
     bullets = ('<w:abstractNum w:abstractNumId="2"><w:multiLevelType w:val="multilevel"/>%s%s%s</w:abstractNum>' % (
@@ -632,7 +638,7 @@ def docx_block(block, align=None, profile=None, lists=None, width=None):
         # A table cell (no document numbering): the number as text.
         for index, item in enumerate(block.get("items") or [], start=start):
             # An office letter numbers its points "1)", as in the office's templates.
-            prefix = (("%d) " if profile == "lex-office-tnr-v1" else "%d. ") % index) if ordered else "• "
+            prefix = (("%d) " if points_with_parenthesis(profile) else "%d. ") % index) if ordered else "• "
             nodes = [{"type": "text", "text": prefix}] + list(item)
             # Office letter: the number at the margin, the wrapped lines under the item's text.
             indent = '<w:ind w:left="357" w:hanging="357"/>' if profile == "lex-office-tnr-v1" else '<w:ind w:left="720" w:hanging="360"/>'
@@ -1449,6 +1455,7 @@ def render_docx(ast, letterhead=None, sender_extra=None):
     DOCX_FOOTNOTES = []
     DOCX_COMMENTS = []
     DOCX_REVISIONS[0] = 0
+    CONTRACT_POINTS[0] = ast.get("documentType") == "contract"
     DOCX_SIGNATURE_USED[0] = False if SIGNATURE_IMAGE[0] and ast.get("documentType") in SIGNATURE_TYPES else None
     DOCX_TOC = toc_entries(ast)
     try:
