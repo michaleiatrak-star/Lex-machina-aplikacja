@@ -249,12 +249,22 @@ export class LetterMarkupError extends Error {
 }
 
 /** The letter in the markup as a document AST; LETTER_MARKUP_* errors for the repair round. */
+// Markdown shows "&nbsp;" as a space, a Word file as six characters: one stood alone above the signature of a
+// pleading (live objection 2026-12-27, seen by all four reviewers).
+const HTML_ENTITIES: Record<string, string> = { nbsp: "\u00a0", ensp: " ", emsp: " ", thinsp: " ", amp: "&", lt: "<", gt: ">", quot: "\"", ndash: "–", mdash: "—", sect: "§", hellip: "…", bdquo: "„", rdquo: "”" };
+export const withoutHtmlEntities = (text: string): string =>
+  text
+    .replace(/^[ \t]*(?:&(?:nbsp|ensp|emsp|thinsp|#160);[ \t]*)+$/gimu, "")
+    .replace(/&(nbsp|ensp|emsp|thinsp|amp|lt|gt|quot|ndash|mdash|sect|hellip|bdquo|rdquo);/gu, (_whole, name: string) => HTML_ENTITIES[name]!)
+    .replace(/&#160;/gu, "\u00a0")
+    .replace(/<br\s*\/?>[ \t]*$/gimu, "");
+
 export function letterMarkupAst(
   answer: string,
   options: { documentType: LegalDocumentType; styleProfile: LegalStyleProfile; sourceText?: { text: string } }
 ): LegalDocumentAst {
   const notes = new Map<string, string>();
-  const lines = answer
+  const lines = withoutHtmlEntities(answer)
     .replace(/\r\n?/gu, "\n")
     .split("\n")
     .filter((line) => {

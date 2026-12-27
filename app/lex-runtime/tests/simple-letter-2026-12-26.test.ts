@@ -341,3 +341,13 @@ describe("a date without a place above the court (2026-12-27)", () => {
     expect(markup).not.toMatch(/Co wymaga decyzji|Wysokość kaucji/u);
   });
 });
+
+describe("HTML entities in the model's text", () => {
+  it("a spacer above the signature is no text of the Word file, and an entity becomes its character", () => {
+    const answer = ["# SPRZECIW OD NAKAZU ZAPŁATY", "", "Wnoszę o oddalenie powództwa w całości.", "", "**Uzasadnienie**", "", "Umowa z A&amp;B, &sect; 4, kwota 1&nbsp;000 zł.", "", "&nbsp;", "", "……………………", "Jan Przykładowy"].join("\n");
+    const made = answerDocumentMarkup(answer)!;
+    const ast = JSON.stringify(letterMarkupAst(made.markup, { documentType: "pleading" as never, styleProfile: "lex-classic-clean-v1" as never }));
+    expect(ast).not.toMatch(/&nbsp;|&amp;|&sect;/u);
+    expect(ast).toContain("A&B, § 4, kwota 1\u00a0000 zł");
+  });
+});
