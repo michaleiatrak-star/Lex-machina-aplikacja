@@ -474,6 +474,11 @@ function verifiedActsByNumber(ledger: VerificationLedger): Map<string, Set<strin
 
 const DOTTED_CODE: Record<string, string> = { KC: "k.c.", KPC: "k.p.c.", KK: "k.k.", KPK: "k.p.k.", KPA: "k.p.a.", KP: "k.p.", KRO: "k.r.o.", KSH: "k.s.h.", KW: "k.w.", KPW: "k.p.w." };
 
+// The rest of a title the claim gives short ("ustawy o prawie autorskim" + "i prawach pokrewnych").
+const TITLE_REST = /^ (?:i prawach pokrewnych|i usług(?![\p{L}])|w sprawach cywilnych|i hipotece|i Rejestrze Zastawów|konkurencji i konsumentów)/iu;
+// Another "i …" in lower case may still be the title; an article, an act or a verb form is not looked for.
+const TITLE_MAY_GO_ON = /^ (?:i|oraz) (?!(?:art|§|ust|pkt|ustaw|rozporządz|kodeks|przepis)[\p{L}.]*(?![\p{L}]))\p{Ll}/iu;
+
 /**
  * The Dz.U. address of the text each provision was read from in ELI, written once per act at
  * its first citation ("art. 415 KC (Dz.U. 2026 poz. 795)"), when the answer gives that act no
@@ -517,7 +522,14 @@ export function addVerifiedJournalAddresses(text: string, ledger: VerificationLe
       const at = lineText.indexOf(reference.claim);
       const after = at < 0 ? "" : lineText.slice(at + reference.claim.length);
       act = [...journalByAct.keys()].find((name) => !ACT_SUFFIX.test(` ${name}`) && after.toLocaleLowerCase("pl").startsWith(` ${actLabel(name).toLocaleLowerCase("pl")}`));
-      if (act) end = at + reference.claim.length + 1 + actLabel(act).length;
+      if (act) {
+        end = at + reference.claim.length + 1 + actLabel(act).length;
+        // Never inside a title: "ustawy o prawie autorskim (Dz.U. 2025 poz. 24) i prawach pokrewnych" (contracts 2026-12-27).
+        const rest = lineText.slice(end);
+        const title = TITLE_REST.exec(rest);
+        if (title) end += title[0].length;
+        else if (TITLE_MAY_GO_ON.test(rest)) continue;
+      }
     }
     if (!act || end < 0 || done.has(act)) continue;
     const journal = journalByAct.get(act);

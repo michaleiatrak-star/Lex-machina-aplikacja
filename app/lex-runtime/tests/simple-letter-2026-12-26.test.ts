@@ -218,6 +218,20 @@ describe("an objection to an order for payment", () => {
     expect(addVerifiedJournalAddresses("Odsetki (art. 481 KC).", ledger).text).toBe("Odsetki (art. 481 KC (Dz.U. 2026 poz. 795)).");
   });
 
+  it("writes the address after the whole title of an act, never inside it", () => {
+    const read = (claim: string, eli: string) => {
+      const ledger = new VerificationLedger();
+      ledger.add({ kind: "statute", claim, status: "VERIFIED", verifiedAt: "2026-12-27", confidence: "HIGH", sourceType: "ELI_ISAP", sourceUrl: `https://api.sejm.gov.pl/eli/acts/${eli}/text.pdf#page=2` } as never);
+      return (text: string) => addVerifiedJournalAddresses(text, ledger).text;
+    };
+    const copyright = read("art. 41 ustawy o prawie autorskim", "DU/2025/24");
+    expect(copyright("Podstawa: art. 41 ustawy o prawie autorskim i prawach pokrewnych.")).toBe("Podstawa: art. 41 ustawy o prawie autorskim i prawach pokrewnych (Dz.U. 2025 poz. 24).");
+    expect(copyright("Podstawa: art. 41 ustawy o prawie autorskim i art. 65 KC.")).toBe("Podstawa: art. 41 ustawy o prawie autorskim (Dz.U. 2025 poz. 24) i art. 65 KC.");
+    expect(read("art. 146ef ustawy o podatku od towarów", "DU/2026/1263")("Stawka: art. 146ef ustawy o podatku od towarów i usług.")).toBe("Stawka: art. 146ef ustawy o podatku od towarów i usług (Dz.U. 2026 poz. 1263).");
+    // A title the list does not know: no address inside it, also none at all.
+    expect(read("art. 5 ustawy o wyrobach budowlanych", "DU/2021/1213")("Zob. art. 5 ustawy o wyrobach budowlanych i ich częściach.")).toBe("Zob. art. 5 ustawy o wyrobach budowlanych i ich częściach.");
+  });
+
   it("counts the interest of a table whose periods are written in words, and still refuses a wrong sum", () => {
     const table = (interest: string, total: string) => ["WEZWANIE DO ZAPŁATY", "", "Do: Tkalnia sp. z o.o.", "",
       `Odsetki wynoszą łącznie ${total} zł. Stopa odsetek ustawowych za opóźnienie wynosi 13,75% rocznie.`, "",

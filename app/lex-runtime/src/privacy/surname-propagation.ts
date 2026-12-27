@@ -87,6 +87,8 @@ export function surnameMentions(
   // Surname form -> the persons who have it (unique ones only are used).
   const owners = new Map<string, Set<PersonEntity>>();
   const reversed = new Map<string, PersonEntity>();
+  // The person's given names as written before the surname, lower case ("rafał", "rafałem").
+  const given = new Map<PersonEntity, Set<string>>();
   // The surname as written ("Al-Rashid", "Van Thanh"): its capitals are not only the first letter.
   const written = new Map<string, string>();
   for (const { person, forms } of people) {
@@ -99,6 +101,7 @@ export function surnameMentions(
       owners.set(key, (owners.get(key) ?? new Set()).add(person));
       written.set(key, surname);
       reversed.set(`${surname} ${parts.slice(0, -1).join(" ")}`, person);
+      given.set(person, (given.get(person) ?? new Set()).add(parts.slice(0, -1).join(" ").toLocaleLowerCase("pl")));
     }
   }
   const mentions: SurnameMention[] = [];
@@ -111,6 +114,19 @@ export function surnameMentions(
     if (!free(start, end) || taken(start, end)) return;
     mentioned.fill(1, start, end);
     mentions.push({ start, end, value: text.slice(start, end), entity, ...(ambiguous ? { ambiguous: true as const } : {}) });
+  };
+  // The given name before the surname belongs to the mention ("Kawiarnia Ziarnko Rafał Gutek"): left
+  // in clear, it would stand twice after restoring, as the token gives back the full name.
+  const withGivenName = (at: number, person: PersonEntity): number => {
+    for (const name of given.get(person) ?? []) {
+      const before = /[^\S\n]+$/u.exec(text.slice(Math.max(0, at - 10), at));
+      if (!before) return at;
+      const start = at - before[0].length - name.length;
+      if (start < 0 || text.slice(start, start + name.length).toLocaleLowerCase("pl") !== name) continue;
+      if (/[\p{L}\p{N}-]/u.test(text.charAt(start - 1)) || !/\p{Lu}/u.test(text.charAt(start))) continue;
+      if (free(start, at) && !taken(start, at)) return start;
+    }
+    return at;
   };
   const escape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   // Surname first: "Wilk Jan", "WILK JAN" — the whole order is the person.
@@ -131,6 +147,11 @@ export function surnameMentions(
     if (!text.includes(capital) && !text.includes(upper)) continue;
     for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}-])(?:${escape(capital)}|${escape(upper)})(?![\\p{L}\\p{N}-])`, "gu"))) {
       const at = match.index!;
+      const start = withGivenName(at, person);
+      if (start < at) {
+        add(start, at + match[0].length, person, false);
+        continue;
+      }
       const certain = PERSON_CONTEXT.has(previousWord(text, at)) || (match[0] === capital && !sentenceStart(text, at));
       add(at, at + match[0].length, person, !certain);
     }
