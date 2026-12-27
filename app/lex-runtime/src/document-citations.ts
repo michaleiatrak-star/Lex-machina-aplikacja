@@ -326,6 +326,18 @@ function textContainsInflectedQuote(text: string, quote: string): boolean {
   });
 }
 
+// The quote's first word in another case, up to two letters of its ending; every other word as in the source.
+function containsWithFirstWordRecast(text: string, quote: string): boolean {
+  const segments = quoteSegments(quote);
+  const [first, ...rest] = words(segments[0] ?? "");
+  if (segments.length !== 1 || !first || rest.length < 3) return false;
+  const source = prepare(text, "words", words);
+  return source.some((word, at) =>
+    word !== first && word.length >= 5 && word.slice(0, -2) === first.slice(0, word.length - 2) && Math.abs(word.length - first.length) <= 1 &&
+    rest.every((next, index) => source[at + index + 1] === next)
+  );
+}
+
 type ChunkEntry = {
   attachment: SessionDocumentAttachment;
   chunk: SessionDocumentAttachment["chunks"][number];
@@ -687,6 +699,16 @@ function linkUnmarkedQuotes(
     const found = entries.length ? findQuoteChunk(entries, quote) : undefined;
     if (found) {
       output += text.slice(cursor, end) + `[[LEXDOC:${found.entry.attachment.documentId}:${found.entry.chunk.index}]]`;
+      cursor = end;
+      autoLinked += 1;
+      continue;
+    }
+    // "warunkiem jest „zapłata całej faktury w terminie”" of "pod warunkiem zapłaty całej faktury w terminie": the
+    // sentence took the first word in its own case. Linked, and no longer shown as verbatim (live demand 2026-12-27:
+    // the letter's file said "CYTAT NIEODNALEZIONY W AKTACH").
+    const recast = entries.find((entry) => containsWithFirstWordRecast(entry.chunk.text, quote));
+    if (recast) {
+      output += text.slice(cursor, match.index) + quote + `[[LEXDOC:${recast.attachment.documentId}:${recast.chunk.index}]]`;
       cursor = end;
       autoLinked += 1;
       continue;
