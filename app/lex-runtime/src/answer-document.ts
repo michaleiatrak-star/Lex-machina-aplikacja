@@ -77,6 +77,7 @@ const CONTROL_LINE =
 // gone to the debtor in the file (demand of 2026-12-26). Only for a letter: an analysis may have such headings.
 const WORKING_PART = /^[\s*_]*(?:część\s+robocza|(?:materiał|notatki?)\s+robocz\p{L}*|.{0,60}\(?(?:nie\s+wysyłać|nie\s+wysyłaj|tylko\s+dla\s+(?:prawnika|kancelarii)))(?![\p{L}])/iu;
 const LETTER_CLOSED = /^[\s*_]*(?:załączniki?\s*:?|z\s+(?:poważaniem|wyrazami)|(?:[….]\s?){4,}|_{4,}|\[?(?:własnoręczny\s+)?podpis)/iu;
+const ANNEX = /^[\s*_]*załącznik\s+(?:(?:nr|numer)\s*)?(?:\d|[A-Z](?![\p{L}])|[IVX]+(?![\p{L}]))/iu;
 const RULE_LINE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u;
 /** Where the part after the letter begins among the answer's lines, the title at `titleAt`; -1 when none does. */
 function workingPartAt(lines: readonly string[], titleAt: number): number {
@@ -87,7 +88,8 @@ function workingPartAt(lines: readonly string[], titleAt: number): number {
     if (LETTER_CLOSED.test(text)) closed = true;
     if (closed && RULE_LINE.test(lines[index]!)) {
       const next = lines.findIndex((line, at) => at > index && line.trim() !== "");
-      if (next > 0 && plainLine(lines[next]!).heading) return index;
+      // A numbered annex under a rule belongs to the document: a lease lost its annexes 2 to 8 there (2026-12-27).
+      if (next > 0 && plainLine(lines[next]!).heading && !ANNEX.test(plainLine(lines[next]!).text)) return index;
     }
   }
   return -1;
@@ -96,7 +98,9 @@ const earlier = (a: number, b: number): number => (a < 0 ? b : b < 0 ? a : Math.
 
 // The answer's own sentence before the letter ("Poniżej pełna poprawiona wersja ...").
 const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+podstawie\s+(?:poprzedni|wcześniejsz)\p{L}*|zachowa\p{L}*|wersja)\b/iu;
-const PLACE_DATE = /^(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s])/u;
+// The date may stand alone ("26 grudnia 2026 r."): ending in a full stop, it was left out of the file as a sentence of
+// the answer's (blind review 2026-12-27).
+const PLACE_DATE = /^(?:(?:dnia\s+)?\d{1,2}\s+\p{L}{3,12}\s+\d{4}\s*(?:r\.?|roku)?$|(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s]))/u;
 const ADDRESSEE = /^(?:do|adresat|odbiorca)\s*:\s*/iu;
 const COURT = /^(?:Sąd|Naczelny\s+Sąd|Wojewódzki\s+Sąd|Trybunał|Krajowa\s+Izba\s+Odwoławcza)(?![\p{L}])/u;
 const LIST_ITEM = /^(?:\d{1,3}[.)]|[-•–]|\*(?!\*))\s+\S/u;
@@ -155,7 +159,9 @@ function headingLike(line: string): boolean {
   );
 }
 
-const ATTACHMENTS = /^Załączniki\s*:?$/iu;
+// "Załączniki (kopie):" too: not known, the list stayed the last block and the file was said to have no signature
+// (demand for payment, 2026-12-27).
+const ATTACHMENTS = /^Załączniki\s*(?:\([^()]{1,40}\))?\s*:?$/iu;
 
 // The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
@@ -222,6 +228,19 @@ export function answerLetterLines(answer: string): { from: number; to: number } 
   return { from: headerAt < 0 ? titleAt : headerAt, to: endAt < 0 ? lines.length : endAt };
 }
 
+/** The lines of the answer its contract takes, as answerLetterMarkup() reads it: from the title to the notes below it. */
+export function answerContractLines(answer: string): { from: number; to: number } | null {
+  const written = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n");
+  const lines = written.map(plainLine);
+  const titleAt = lines.findIndex((line) => titleLike(line.text));
+  if (titleAt < 0) return null;
+  const endAt = earlier(
+    lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
+    workingPartAt(written, titleAt)
+  );
+  return { from: titleAt, to: endAt < 0 ? lines.length : endAt };
+}
+
 /** The wording of the answer's letter when it asks for something (a pleading, a demand); null otherwise. */
 export function letterText(answer: string): string | null {
   const range = answerLetterLines(answer);
@@ -251,7 +270,12 @@ export function answerLetterMarkup(answer: string): string | null {
     lines.findIndex((line, index) => index > titleAt && (LETTER_END.test(line.text) || CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
     workingPartAt(body.split("\n"), titleAt)
   );
-  const before = blocksOf(lines.slice(0, titleAt));
+  // The model's own report over a rule ("Po kontroli … poprawiłem", its table of changes, "---") is no header of the
+  // letter: a header has no table and no long sentence. Without this it stood above a contract's title (2026-12-27).
+  const written = body.split("\n");
+  const ruleAt = written.findLastIndex((line, index) => index < titleAt && /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line));
+  const report = ruleAt > 0 && written.slice(0, ruleAt).some((line) => /^\s*\|.*\|\s*$/u.test(line) || line.trim().length > 120);
+  const before = blocksOf(lines.slice(report ? ruleAt + 1 : 0, titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;
 
@@ -284,6 +308,7 @@ export function answerLetterMarkup(answer: string): string | null {
   // The attachments close a pleading, below its signature ("(podpis)", the name, "Załączniki:"): with
   // them in the last block the signature was left as body text (live replica 2026-12-22).
   let attachments: string[] = [];
+  let attachmentsNote = "";
   const listAt = after.findIndex((block, index) => index > 0 && block.lines.some((line) => ATTACHMENTS.test(line)));
   if (listAt > 0) {
     const block = after[listAt]!;
@@ -292,6 +317,7 @@ export function answerLetterMarkup(answer: string): string | null {
     // Only a list: a section or a sentence after the heading stays where it is.
     if (listed.length && listed.every((line) => LIST_ITEM.test(line)) && !after.slice(listAt + 1).some((next) => next.heading)) {
       attachments = listed;
+      attachmentsNote = /\([^()]+\)/u.exec(block.lines[at]!)?.[0] ?? "";
       after.splice(listAt, after.length - listAt, ...(at > 0 ? [{ lines: block.lines.slice(0, at), heading: block.heading }] : []));
     }
   }
@@ -306,6 +332,15 @@ export function answerLetterMarkup(answer: string): string | null {
   if (closing && atTop && (PLACE_DATE.test(closing) || /,\s*dnia\s[^.]{3,30}(?:r\.)?$/u.test(closing))) after.pop();
   if (signer && signer.length > 1 && SIGNATURE_PLACE.test(signer[0]!)) signer.shift();
   if (signer && signer.length > 1) signer.splice(0, signer.length, ...signer.filter((line, _index, all) => !SIGNATURE_WORD.test(line) || all.every((other) => SIGNATURE_WORD.test(other))));
+  // Joint representation: a second person signs above, on a line of their own ("______", the name, the role), under
+  // "Za … sp. z o.o.:". Each keeps their line; without this the first of them stood in the body of the letter.
+  if (signer && SIGN_LINE.test(last.lines[0]!)) {
+    const others: string[] = [];
+    while (after.length > 1 && !after.at(-1)!.heading && SIGN_LINE.test(after.at(-1)!.lines[0]!) && signatureLike(after.at(-1)!.lines)) others.unshift(...after.pop()!.lines);
+    const above = after.length > 1 && !after.at(-1)!.heading && after.at(-1)!.lines.length === 1 ? after.at(-1)!.lines[0]! : "";
+    const onBehalf = /^(?:za|w\s+imieniu)\s+\S.{2,110}$/iu.test(above) && !PETITUM.test(above) ? [after.pop()!.lines[0]!] : [];
+    if (others.length || onBehalf.length) signer.unshift(...onBehalf, ...others, last.lines[0]!);
+  }
   let opening = true;
   for (const block of after) {
     const [first] = block.lines;
@@ -326,7 +361,7 @@ export function answerLetterMarkup(answer: string): string | null {
     out.push(...block.lines, "");
   }
   if (signer) out.push("@PODPIS:", ...signer);
-  if (attachments.length) out.push("@ZALACZNIKI:", ...attachments);
+  if (attachments.length) out.push(`@ZALACZNIKI:${attachmentsNote ? ` ${attachmentsNote}` : ""}`, ...attachments);
   return out.join("\n").trimEnd();
 }
 
@@ -428,7 +463,7 @@ export function answerDocumentMarkup(answer: string): { markup: string; letter: 
     // "Zamawiający: ______": underscores are read as emphasis and the file had no line to sign on (contract of 2026-12-27).
     const lined = contract.replace(/_{4,}/gu, (rule) => "…".repeat(Math.min(39, rule.length)));
     const markup = answerReportMarkup(withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(lined)), true);
-    if (markup) return { markup, letter: false, contract: true };
+    if (markup) return { markup, letter: true, contract: true };
   }
   answer = withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(markedLetter(answer)));
   const letter = answerLetterMarkup(answer);

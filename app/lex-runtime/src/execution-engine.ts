@@ -16,13 +16,13 @@ import { PROCESS_PLEADING_CHECKPOINTS } from "./process-pleading-state.js";
 import { WAIT_FOR_USER_CHECKPOINT_INSTRUCTION, WAIT_FOR_USER_INSTRUCTION, WAIT_FOR_USER_MARKER, waitsForUser } from "./workflow-wait.js";
 import {
   CHRONOLOGY_CHECKPOINT_SECTIONS,
-  CONTRACT_CHECKPOINT_EXCERPTS,
+  contractCheckpointExcerpts,
   CONTRACT_CHECKPOINT_SECTIONS,
   COURT_CHECKPOINT_SECTIONS,
   ORDERED_CHECKPOINT_SECTIONS,
-  contractWorkflowExcerpt,
   markdownSection
 } from "./checkpoint-skill-sections.js";
+import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { reductionOffer } from "./skill-switch.js";
 import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
@@ -489,10 +489,11 @@ export function contractCheckpointPromptLines(context: { checkpoint: ContractChe
   }
   return [
     `Active AU checkpoints, in this order: ${batch.join(", ")}.`,
-    ...batch.map((checkpoint) => `- ${checkpoint}: ${CONTRACT_CHECKPOINT_SECTIONS[checkpoint]}`),
+    // The contract is written in this answer: its last reading corrects the text before it is written, not by edits after.
+    ...batch.map((checkpoint) => `- ${checkpoint}: ${batch.includes("AU-STRIP") ? CONTRACT_CHECKPOINT_SECTIONS[checkpoint].replace(CONTRACT_EDITS_FORM, "").trimEnd() : CONTRACT_CHECKPOINT_SECTIONS[checkpoint]}`),
     "Execute these AU checkpoints in order in this turn. When a checkpoint needs the user (missing document, a question that changes the analysis), stop there: ask, and do not write the later checkpoints.",
     "End the answer with the trace table of the checkpoints: one row per checkpoint, its ID and its mark (✅ done, — N/A with the reason, ⚠️ POMINIĘTY or ⬛ with what is missing). The runtime closes the checkpoints up to the first one not marked ✅ or N/A.",
-    ...(batch.includes("AU-GENBUILD")
+    ...(batch.includes("AU-STRIP")
       ? [
           "The full text of the contract is written ONCE, after the generation steps and already corrected by AU-HYBRID, AU-STRIP and AU-POST: do these checks before writing it, never a second version. Between a line `=== TEKST UMOWY ===` and a line `=== KONIEC TEKSTU UMOWY ===` stands the clean text for the parties, with no verification marks, notes or step names. What the user should know (changes made, verification, assumptions, risks) stands briefly outside it; no separate report for each step."
         ]
@@ -1395,6 +1396,8 @@ export class LexExecutionEngine {
     // What this question and its documents trigger (skill modules, act modules, domain hint):
     // the turn's part, after the cached prefix.
     let turnContextText = "";
+    // The contract skill's modules, the same in every step of a contract: in the cached head (below).
+    let contractModulesText = "";
     if (workflowPlan.executionSkill && !args.model.startsWith("local/")) {
       const fullContract = executiveContract(this.registry, workflowPlan.executionSkill);
       // A pleading checkpoint reads its own files; another checkpoint's wait for it.
@@ -1504,7 +1507,10 @@ export class LexExecutionEngine {
             `skill=${contract.skill};loaded=${[...modules.loaded, ...stage.loaded].map((item) => item.resource).join(",")};toRead=${[...modules.toRead, ...stage.toRead].map((item) => item.resource).join(",")}`
           );
         }
-        if (modules.loaded.length || modules.toRead.length) turnContextText = modulesPrompt(contract.skill, modules);
+        if (modules.loaded.length || modules.toRead.length) {
+          if (args.contractWorkflowContext && !args.model.startsWith("local/")) contractModulesText = modulesPrompt(contract.skill, modules);
+          else turnContextText = modulesPrompt(contract.skill, modules);
+        }
         if (stage.loaded.length || stage.toRead.length) {
           stageModulesText = modulesPrompt(contract.skill, stage, `# MODUŁY ETAPU ${args.processWorkflowContext!.stage} SKILLA ${contract.skill} (aplikacja, z mapy modułów w SKILL.md)`);
         }
@@ -1539,8 +1545,7 @@ export class LexExecutionEngine {
         emit("resource_read", resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}`);
         contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${resource}\n\n${content}`;
       }
-      const workflowExcerpt = checkpoint === "AU-GENBUILD" ? contractWorkflowExcerpt(mode, moduleTriggerText) : null;
-      for (const excerpt of [...(CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? []), ...(workflowExcerpt ? [workflowExcerpt] : [])]) {
+      for (const excerpt of contractCheckpointExcerpts(mode, checkpoint, moduleTriggerText)) {
         if (already.has(excerpt.resource)) continue;
         const file = this.registry.resolveResource(workflowPlan.executionSkill, excerpt.resource);
         let body = "";
@@ -1551,7 +1556,7 @@ export class LexExecutionEngine {
         }
         const content = excerpt.heading ? markdownSection(body, excerpt.heading) : body;
         // An older skill package has no such workflow: nothing required is missing.
-        if (!content && excerpt === workflowExcerpt) continue;
+        if (!content && excerpt.resource.includes("/workflows/")) continue;
         if (!content) {
           emit("resource_read", excerpt.resource, "BLOCKED", `runtime-preload;contract-checkpoint;missing:${excerpt.heading ?? "file"}`);
           continue;
@@ -2404,6 +2409,9 @@ export class LexExecutionEngine {
           ]
         : []),
       ...(executiveContractText ? [executiveContractText] : []),
+      // A contract's modules (200-300 thousand characters) stood in the turn's part and were paid in full in each of
+      // its steps; the steps of one contract now read them from the cache.
+      ...(contractModulesText ? [contractModulesText] : []),
       ...(args.tools?.length && args.toolSystemPromptAppendix ? [args.toolSystemPromptAppendix] : [])
     ].filter(Boolean);
     const promptParts = [

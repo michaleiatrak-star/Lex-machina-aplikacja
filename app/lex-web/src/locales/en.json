@@ -513,7 +513,6 @@
  "Tura przerwana przed zakończeniem: poniżej tekst, który model zdążył napisać (roboczy, bez kontroli końcowej).": "The turn was interrupted: below is the text the model produced so far (a draft without a final check).",
  "Pliki do decyzji o anonimizacji": "Files awaiting an anonymization decision",
  "Dodane pliki: zdecyduj o anonimizacji": "Added files: choose anonymization",
- "Model nie zobaczy plików, które czekają na decyzję o anonimizacji: {names}. Wysłać wiadomość bez nich?": "The model will not see files that await an anonymization decision: {names}. Send the message without them?",
  "Odczyt (OCR tylko dla skanów) trwa w tle; plik trafi do rozmowy po Twoim wyborze.": "Reading continues in the background (OCR for scans only); the file will be added to the conversation after your choice.",
  "Samouczek: przewodnik prawny": "Tutorial: legal guide",
  "Własnymi słowami: co się stało, kiedy, kto jest drugą stroną, czego chcesz. Nie musisz znać przepisów ani nazwy sprawy.": "In your own words: what happened, when, who the other party is, what you want. You need not know the provisions or the name of the case.",

@@ -680,7 +680,7 @@ describe(
           // A small contract is written in one answer (joinsContractSteps).
           checkpoints: [
             "AU-F0", "AU-GAP", "AU-POV", "AU-ROUTE", "AU-GENCORE", "AU-GENBUILD",
-            "AU-GENSHARED", "AU-HYBRID", "AU-STRIP", "AU-POST", "AU-DISC"
+            "AU-GENSHARED", "AU-HYBRID", "AU-POST", "AU-STRIP", "AU-DISC"
           ]
         });
 

@@ -309,7 +309,7 @@ export function* canonExamples(rulings: CanonRuling[]): Generator<[string, Canon
     const when = ruling.date ?? "daty nieustalonej";
     const source = `${ruling.court}, ${ruling.kind} z ${when}, sygn. ${ruling.signature}${ruling.url ? `, ${ruling.url}` : ""}`;
     const caution = ruling.administrative
-      ? "Karta pochodzi z lokalnej bazy orzeczeń sądów administracyjnych (plik NSA albo strony CBOSA): przed powołaniem sprawdź sygnaturę i tezę w CBOSA (verify_case_reference)."
+      ? "Karta pochodzi z kopii bazy orzeczeń sądów administracyjnych: przed powołaniem sprawdź sygnaturę i tezę w CBOSA (verify_case_reference)."
       : "Przed powołaniem w piśmie sprawdź sygnaturę i tezę w źródle (verify_case_reference) i to, czy linia orzecznicza się nie zmieniła.";
     const bases = ruling.legalBases.length ? `\nPodstawa prawna: ${ruling.legalBases.slice(0, 6).join("; ")}.` : "";
     const first = ruling.thesis.split(/(?<=[.;])\s+/u)[0]!.slice(0, 300);

@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { answerDocumentMarkup, letterText } from "../src/answer-document.js";
+import { auditKeepsAnswer } from "../src/document-generation-validation.js";
+import { answerDocumentMarkup, answerLetterMarkup, letterText } from "../src/answer-document.js";
+import { documentCompletenessWarnings } from "../src/document-completeness.js";
+import { letterMarkupAst } from "../src/letter-markup.js";
 import { amountKeysIn } from "../src/amount-references.js";
 import { statedAmounts } from "../src/amount-references.js";
 import { processDocumentCitationMarkers } from "../src/document-citations.js";
 import { addVerifiedJournalAddresses, FinalizationGate, detectLegalReferences, softenRemainingBlockers } from "../src/finalization-gate.js";
 import { statuteItems } from "../src/statute-content-check.js";
 import { VerificationLedger } from "../src/verification-ledger.js";
+import { argumentSchemaGaps } from "../src/pleading-standard.js";
 import { fieldUnsourcedFigures, unsourcedFigures, type FigureSources } from "../src/unsourced-figures.js";
 
 // The demand of 2026-12-26 (invented parties): invoices of 9 840, 12 300 (5 000 paid) and 11 070 zł.
@@ -224,5 +228,133 @@ describe("an objection to an order for payment", () => {
     const figures = (text: string) => unsourcedFigures(text, { factKeys: ["9840Z", "12300Z"], factTexts: [], readTexts: ["wynosi: 13,75 % w stosunku rocznym"], provisionsRead: () => true });
     expect(figures(table("378,10", "442,97"))).toEqual([]);
     expect(figures(table("391,81", "456,68"))).toEqual(expect.arrayContaining(["391,81", "456,68"]));
+  });
+
+  it("checks the arguments of the letter, not the working part under it", () => {
+    const notes = `## Ocena szans\n\n${"Szanse są bardzo dobre, bo przedawnienie obejmuje całość żądania. ".repeat(6)}`;
+    const letter = (fallback: string) => ["SPRZECIW OD NAKAZU ZAPŁATY", "", "Wnoszę o:", "1. oddalenie powództwa w całości.", "", "UZASADNIENIE", "",
+      "### I. Przedawnienie", "", "Powód może twierdzić, że termin biegnie od wezwania. Zarzut jest bezzasadny. Dowód: pozew.", "", fallback, "",
+      "Z poważaniem", "Joanna Testowa", "", "Załączniki:", "1. odpis sprzeciwu.", "", "# CZĘŚĆ ROBOCZA (nie składać do sądu)", "", notes].join("\n");
+    const elements = (text: string) => argumentSchemaGaps(text).map((gap) => gap.element);
+    expect(elements(letter("Gdyby jednak Sąd nie uwzględnił zarzutu przedawnienia, powództwo podlega oddaleniu z innej przyczyny."))).toEqual([]);
+    expect(elements(letter("Koszty ponosi powód."))).toEqual(["ZAMKNIĘCIE FURTKI"]);
+  });
+});
+
+describe("the file of a letter with a reference left marked", () => {
+  const events = [
+    { type: "route", target: "prawny-router-v3", status: "OK" },
+    { type: "tool_decision", target: "verify_legal_reference", status: "BLOCKED" },
+    { type: "gate", target: "G8_HARD_GATE_FINALIZATION", status: "DEGRADED" },
+    { type: "gate", target: "G39I_COMMON_LEGAL_INVARIANTS", status: "BLOCKED" },
+    { type: "gate", target: "G39H_WORKFLOW_FINALIZATION", status: "BLOCKED" }
+  ] as Parameters<typeof auditKeepsAnswer>[2];
+  const audit = { result: "BLOCKED", missing: [], violations: ["blocked_event_present"] };
+
+  it("is made by the application, not written again by the model", () => {
+    expect(auditKeepsAnswer(audit, "DEGRADED", events)).toBe(true);
+    expect(auditKeepsAnswer({ result: "PASS" }, "PASS", [])).toBe(true);
+  });
+
+  it("another blocked gate, a missing step or a blocked finalization still keeps nothing", () => {
+    expect(auditKeepsAnswer(audit, "BLOCKED", events)).toBe(false);
+    expect(auditKeepsAnswer({ ...audit, missing: ["provider_end"] }, "DEGRADED", events)).toBe(false);
+    expect(auditKeepsAnswer({ ...audit, violations: ["router_not_first_skill"] }, "DEGRADED", events)).toBe(false);
+    expect(auditKeepsAnswer(audit, "DEGRADED", [...events, { type: "gate", target: "G16_PRIVACY", status: "BLOCKED" }] as typeof events)).toBe(false);
+  });
+});
+
+describe("a letter two people sign for a company (demand for payment, 2026-12-27)", () => {
+  const letter = [
+    "Leszno, dnia 28 grudnia 2026 r.", "", "Wierzyciel:", "Trakt sp. z o.o.", "ul. Spedycyjna 8, 64-100 Leszno", "", "# WEZWANIE DO ZAPŁATY", "",
+    "Wzywamy do zapłaty 100 zł w terminie 7 dni od dnia doręczenia wezwania.", "", "Za Trakt sp. z o.o.:", "",
+    "___________________________", "Jan Nowak", "Prezes Zarządu", "", "___________________________", "Anna Kot", "Członek Zarządu", "",
+    "Załączniki (kopie):", "1. Umowa.", "2. Faktura."
+  ].join("\n");
+
+  it("both signatures, each on a line of its own, and the list of attachments are recognised", () => {
+    const markup = answerDocumentMarkup(letter)!.markup;
+    expect(markup.slice(markup.indexOf("@PODPIS:")).split("\n")).toEqual([
+      "@PODPIS:", "Za Trakt sp. z o.o.:", "___________________________", "Jan Nowak", "Prezes Zarządu", "___________________________", "Anna Kot", "Członek Zarządu",
+      "@ZALACZNIKI: (kopie)", "1. Umowa.", "2. Faktura."
+    ]);
+    const ast = letterMarkupAst(markup, { documentType: "letter", styleProfile: "OFFICE" } as never);
+    expect(documentCompletenessWarnings(ast as never, letter).join(" ")).not.toContain("podpisu");
+    expect(JSON.stringify(ast.blocks)).toContain("Załączniki (kopie):");
+    const signature = JSON.stringify(ast.blocks.filter((block) => block.type === "signature"));
+    expect(signature.match(/…{10,}/gu)).toHaveLength(2);
+  });
+
+  it("one signer stays as before", () => {
+    const one = letter.replace(/___________________________\nAnna Kot\nCzłonek Zarządu\n\n/u, "").replace("Za Trakt sp. z o.o.:\n\n", "");
+    expect(answerDocumentMarkup(one)!.markup).toContain("@PODPIS:\nJan Nowak\nPrezes Zarządu\n@ZALACZNIKI: (kopie)");
+  });
+});
+
+describe("a contract laid out by the application (2026-12-27)", () => {
+  const contract = [
+    "Oto jednolity tekst umowy.", "", "---", "", "# UMOWA WDROŻENIOWA NR 8/2026", "", "zawarta w Poznaniu pomiędzy:", "", "**Alfa sp. z o.o.**, zwaną „Zamawiającym”,", "",
+    "## § 1. Terminy", "", "1. Wykonawca wykona:", "   - a) **Etap I** – do 8 stycznia 2027 r.;", "   - b) **Etap II** – do 29 stycznia 2027 r.", "2. Terminy są wiążące.", "",
+    "| Zamawiający | Wykonawca |", "|---|---|", "| ……………………… | ……………………… |", "| Jan Nowak | Anna Kot |", "", "# CZĘŚĆ ROBOCZA (poza tekstem umowy)", "", "Ślad weryfikacji."
+  ].join("\n");
+
+  it("the contract alone, its points with one mark, the parties' table as the signatures", () => {
+    const kept = answerDocumentMarkup(contract)!;
+    expect(kept.letter).toBe(true);
+    expect(kept.markup).not.toContain("Ślad weryfikacji");
+    const ast = letterMarkupAst(kept.markup, { documentType: "contract", styleProfile: "lex-classic-clean-v1" } as never);
+    const lists = ast.blocks.filter((block) => block.type === "list") as Array<{ ordered: boolean; items: unknown[]; levels?: number[] }>;
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.ordered).toBe(true);
+    expect(lists[0]!.items).toHaveLength(4);
+    expect(JSON.stringify(lists)).not.toContain("a)");
+    expect(documentCompletenessWarnings(ast as never, contract).join(" ")).not.toContain("podpisu");
+  });
+});
+
+describe("facts that need their own proof (2026-12-27)", () => {
+  const letter = (blocks: string) => `# SPRZECIW\n\nWnoszę o oddalenie powództwa.\n\n## UZASADNIENIE\n\n${blocks}\n`;
+  const unproven = (blocks: string) => argumentSchemaGaps(letter(blocks)).some((gap) => gap.element === "DOWÓD");
+
+  it("not the position on the claim nor a short closing block on the other side's burden", () => {
+    expect(unproven(`### I. Stanowisko co do twierdzeń pozwu\n\nPrzyznaję, że zawarłam umowę. Zaprzeczam, że powód nabył wierzytelność. ${"Zaprzeczam także pozostałym twierdzeniom pozwu. ".repeat(8)}`)).toBe(false);
+    expect(unproven(`### VI. Pozostałe opłaty\n\nOpłaty za październik są przedawnione, a powód nie wykazał, że nabył wierzytelność z tego tytułu. ${"Powództwo podlega oddaleniu także w tej części. ".repeat(4)}`)).toBe(false);
+  });
+
+  it("still a block that states facts without evidence", () => {
+    expect(unproven(`### II. Zapłata\n\nOpłaty zapłaciłam przelewami w lipcu, sierpniu i wrześniu. ${"Klub przyjął wpłaty bez zastrzeżeń i nie żądał dalszych kwot. ".repeat(6)}`)).toBe(true);
+  });
+});
+
+describe("a date without a place above the court (2026-12-27)", () => {
+  const answer = "Sprzeciw jest gotowy.\n\n---\n\n26 grudnia 2026 r.\n\n**Sąd Rejonowy w Lesznie**\n**I Wydział Cywilny**\n\nSygn. akt I Nc 1/26\n\n## SPRZECIW OD NAKAZU ZAPŁATY\n\nWnoszę o oddalenie powództwa w całości.\n\nJan Przykładowy\n";
+  it("stays in the letter as its date, and a sentence with a date does not become one", () => {
+    expect(answerLetterMarkup(answer)).toContain("@MIEJSCE_DATA: 26 grudnia 2026 r.");
+    expect(answerLetterMarkup(answer.replace("26 grudnia 2026 r.\n", "26 grudnia 2026 r. upływa termin.\n"))).not.toContain("@MIEJSCE_DATA");
+  });
+  it("the model's report above the rule stays out of the file, the header under it stays", () => {
+    const report = "Po kontroli umowa jest gotowa.\n\n| Nr | Poprawka |\n|---|---|\n| 1 | Siedziba |\n\n---\n\n";
+    const contract = `${report}# UMOWA NAJMU LOKALU\n\nzawarta w Toruniu pomiędzy stronami:\n\n## § 1. Przedmiot\n\n1. Wynajmujący oddaje lokal.\n`;
+    expect(answerLetterMarkup(contract)).not.toMatch(/Po kontroli|Siedziba|@NADAWCA/u);
+    const headed = answerLetterMarkup(`${report}${answer.split("---\n\n")[1]!}`)!;
+    expect(headed).toContain("Sąd Rejonowy w Lesznie");
+    expect(headed).not.toContain("Siedziba");
+  });
+  it("the annexes after the signatures stay, the notes after them do not", () => {
+    const contract = "# UMOWA NAJMU LOKALU\n\nzawarta w Toruniu pomiędzy stronami:\n\n## § 1. Przedmiot\n\n1. Wynajmujący oddaje lokal.\n\n| Wynajmujący | Najemca |\n|---|---|\n| ................ | ................ |\n\n---\n\n## Załącznik nr 1 – Rzut\n\nRzut lokalu.\n\n---\n\n## Załącznik nr 2 – Protokół wydania\n\nStan liczników.\n\n---\n\n# Co wymaga decyzji\n\nWysokość kaucji.\n";
+    const markup = answerLetterMarkup(contract)!;
+    expect(markup).toContain("Załącznik nr 2 – Protokół wydania");
+    expect(markup).toContain("Stan liczników.");
+    expect(markup).not.toMatch(/Co wymaga decyzji|Wysokość kaucji/u);
+  });
+});
+
+describe("HTML entities in the model's text", () => {
+  it("a spacer above the signature is no text of the Word file, and an entity becomes its character", () => {
+    const answer = ["# SPRZECIW OD NAKAZU ZAPŁATY", "", "Wnoszę o oddalenie powództwa w całości.", "", "**Uzasadnienie**", "", "Umowa z A&amp;B, &sect; 4, kwota 1&nbsp;000 zł.", "", "&nbsp;", "", "……………………", "Jan Przykładowy"].join("\n");
+    const made = answerDocumentMarkup(answer)!;
+    const ast = JSON.stringify(letterMarkupAst(made.markup, { documentType: "pleading" as never, styleProfile: "lex-classic-clean-v1" as never }));
+    expect(ast).not.toMatch(/&nbsp;|&amp;|&sect;/u);
+    expect(ast).toContain("A&B, § 4, kwota 1\u00a0000 zł");
   });
 });

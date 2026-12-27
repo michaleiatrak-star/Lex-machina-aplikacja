@@ -12,8 +12,8 @@ export const CONTRACT_CHECKPOINTS = [
   "AU-GENBUILD",
   "AU-GENSHARED",
   "AU-HYBRID",
-  "AU-STRIP",
   "AU-POST",
+  "AU-STRIP",
   "AU-DISC"
 ] as const;
 
@@ -93,13 +93,29 @@ const GENERATION_SEQUENCE:
     "AU-GENSHARED"
   ];
 
+// The final control comes before the clean text and its file (shared/POST-VALIDATION.md: before the document is
+// handed over). After the file it found eight gaps the file never got (live 2026-12-27).
 const FINALIZATION_SEQUENCE:
+  readonly ContractCheckpoint[] = [
+    "AU-HYBRID",
+    "AU-POST",
+    "AU-STRIP",
+    "AU-DISC"
+  ];
+// A contract whose clean text was closed before that change keeps the order it was started in.
+const EARLIER_FINALIZATION_SEQUENCE:
   readonly ContractCheckpoint[] = [
     "AU-HYBRID",
     "AU-STRIP",
     "AU-POST",
     "AU-DISC"
   ];
+
+function startedInEarlierOrder(closed: readonly ContractCheckpoint[]): boolean {
+  const strip = closed.indexOf("AU-STRIP");
+  const post = closed.indexOf("AU-POST");
+  return strip >= 0 && (post < 0 || post > strip);
+}
 
 const OBJECTIVE_NA =
   new Set<ContractCheckpoint>([
@@ -121,7 +137,8 @@ function validIso(
 }
 
 function sequenceForMode(
-  mode: ContractWorkflowMode
+  mode: ContractWorkflowMode,
+  closed: readonly ContractCheckpoint[] = []
 ): ContractCheckpoint[] {
   return [
     ...COMMON_SEQUENCE,
@@ -130,7 +147,7 @@ function sequenceForMode(
         ? ANALYSIS_SEQUENCE
         : GENERATION_SEQUENCE
     ),
-    ...FINALIZATION_SEQUENCE
+    ...(startedInEarlierOrder(closed) ? EARLIER_FINALIZATION_SEQUENCE : FINALIZATION_SEQUENCE)
   ];
 }
 
@@ -277,7 +294,8 @@ export function nextContractCheckpoint(
     );
   const sequence =
     sequenceForMode(
-      state.mode
+      state.mode,
+      state.closedCheckpoints
     );
   return (
     sequence[
@@ -333,7 +351,7 @@ export function validateContractAnalysisState(
   }
 
   const sequence =
-    sequenceForMode(input.mode);
+    sequenceForMode(input.mode, input.closedCheckpoints);
 
   if (
     input.closedCheckpoints
@@ -500,7 +518,8 @@ function closeCheckpoint(
     state.stage;
   const sequence =
     sequenceForMode(
-      state.mode
+      state.mode,
+      state.closedCheckpoints
     );
   const nextIndex =
     state.closedCheckpoints
@@ -601,7 +620,7 @@ export function contractCheckpointBatch(
   joinGeneration = false
 ): ContractCheckpoint[] {
   const state = validateContractAnalysisState(input);
-  const sequence = sequenceForMode(state.mode);
+  const sequence = sequenceForMode(state.mode, state.closedCheckpoints);
   const open = sequence.slice(state.closedCheckpoints.length);
   const first = open[0];
   if (!first) return [];

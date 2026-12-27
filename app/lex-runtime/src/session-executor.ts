@@ -280,6 +280,7 @@ import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
+import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
 import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
@@ -1183,6 +1184,8 @@ export type SessionExecutionInternalState = {
   factAmounts?: string[];
   // Courts and rates this turn's tools gave, for the matter's next step.
   lookups?: ThreadLookup[];
+  // The last reading's edits of the contract (contract-final-edits.ts), with the real data back.
+  contractEdits?: ContractEdit[];
   auditEvents: AuditEvent[];
   documentAliasDocumentIds?: string[];
 };
@@ -1340,7 +1343,8 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  answerDocument?: { sessionId: string; contract?: boolean };
+  // contract: this answer holds a contract; contractEdits: changes of a last reading put into the kept contract, a new file is made.
+  answerDocument?: { sessionId: string; letter?: boolean; contract?: boolean; contractEdits?: number };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;
@@ -5078,7 +5082,10 @@ export class SafeSessionExecutor implements SessionExecutor {
     // the provider; what this turn adds (mode, recognitions, act modules, evidence,
     // cited law, retrieval) goes after it.
     // Sections present only when this turn delivers such a document stay out of the cached head.
-    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE]);
+    const turnScoped = new Set([qualifierResource ?? CRIMINAL_QUALIFIER_RESOURCE, CAUSAL_RESOURCE, CONTRACT_WHOLE_DOCUMENT_RESOURCE, OPPOSING_LETTER_RESOURCE,
+      // The completeness scan comes with the contract's first step only: in the cached head it made the next step
+      // write the whole system prompt to the cache again (contract correction, 2026-12-27: 400 thousand tokens a step).
+      ...(request.contractWorkflowContext ? ["shared/MOD-SKAN-DOWODOW-KOMPLETNY.md"] : [])]);
     const stablePath = (section: string): boolean => {
       const resource = /^# (?:MANDATORY PATH RESOURCE|ZASÓB SHARED WYMAGANY PRZEZ SKILL [^:]+): (\S+)/.exec(section)?.[1];
       // A part of a split module ("modules/kwalifikator-karnomaterialny/part-04-…") is this case's.
@@ -6069,6 +6076,13 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Professions' statutes under the model's own abbreviations ("art. 91 PrAdw"): named, so the
     // article is matched to its act by the gates.
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
+    // The edits of a contract's last reading are for the application, not for the reader nor for the gates.
+    const contractTurn = request.contractWorkflowContext;
+    const contractSteps = contractTurn ? contractTurn.checkpoints ?? [contractTurn.checkpoint] : [];
+    const contractEdits = contractTurn && contractTurn.mode !== "ANALYSIS" && contractSteps.includes("AU-DISC") && !contractSteps.includes("AU-STRIP")
+      ? splitContractEdits(execution.output)
+      : null;
+    if (contractEdits) execution.output = contractEdits.text;
     let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(printedSuperscripts(execution.output)), ledger) : execution.output;
     const corrections: AnswerCorrection[] = [];
     // A legal answer (router: "odpowiedź prawna"): it cites the law or a domain skill was read.
@@ -7985,7 +7999,8 @@ export class SafeSessionExecutor implements SessionExecutor {
         ? confirmedSteps({
             register: documentRegister,
             documentsDelivered: recognisedDocuments.length > 0,
-            preW2: pleadingPreW2,
+            // The arguments as the letter stands now: the review's corrections come after the check of the draft.
+            preW2: pleadingPreW2 && { ...pleadingPreW2, schemaLeft: pleadingPreW2.schemaLeft.length ? argumentSchemaGaps(writtenLetter ?? demotedText, { refusalOnExplanations: pleadingPreW2.schemaLeft.includes("WNIOSEK O DOSTĘP DO AKT") }).map((gap) => gap.element) : [] },
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
             answer: writtenLetter ?? demotedText,
@@ -8193,7 +8208,7 @@ export class SafeSessionExecutor implements SessionExecutor {
     // request came back to the chat and the same button followed every answer (a loop); the
     // chat offers the pipeline start instead (pleadingPipelineNeeded).
     // A pleading: once its pipeline keeps a draft (the file renders that draft). A contract:
-    // once its text is complete (AU-GENSHARED, then AU-HYBRID); each checkpoint is one turn,
+    // once its text is complete (AU-GENSHARED, then AU-HYBRID and AU-POST); each checkpoint is one turn,
     // so an earlier button would only move one step and come back with every answer. After
     // AU-STRIP the file is made on its own.
     const ownDocumentSkill = (skill: string | null | undefined) =>
@@ -8201,7 +8216,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       (skill === "analizator-umow-v1" &&
         request.contractWorkflowContext !== undefined &&
         request.contractWorkflowContext.mode !== "ANALYSIS" &&
-        (request.contractWorkflowContext.checkpoints ?? [request.contractWorkflowContext.checkpoint]).some((item) => item === "AU-GENSHARED" || item === "AU-HYBRID"));
+        (request.contractWorkflowContext.checkpoints ?? [request.contractWorkflowContext.checkpoint]).some((item) => item === "AU-GENSHARED" || item === "AU-HYBRID" || item === "AU-POST"));
     const nextFrom =
       taskRoute
         ? { skill: taskRoute.primary, then: taskRoute.then }
@@ -8497,6 +8512,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
           ...(turnLookups.length ? { lookups: turnLookups } : {}),
+          ...(contractEdits
+            ? { contractEdits: contractEdits.edits.map((edit) => ({ from: restoreWithReport(edit.from, chatPrivacyVault).text, to: restoreWithReport(edit.to, chatPrivacyVault).text })) }
+            : {}),
           auditEvents: audit.events.map((event) => ({
             ...event,
             ...(event.detail ? { detail: { ...event.detail } } : {})

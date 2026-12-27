@@ -24,6 +24,9 @@ import { SN_PROXY_PREFIX } from "./sn-proxy.js";
 import { browserSameOrigin } from "./browser-access.js";
 import type { LegalStyleProfile } from "../legal-document-ast.js";
 import { answerDocumentMarkup, answerValidationContext } from "../answer-document.js";
+import { contractEditsNotice, withContractEdits } from "../contract-final-edits.js";
+import { withSectionBeforeDisclaimer } from "../legal-disclaimer.js";
+import { auditKeepsAnswer } from "../document-generation-validation.js";
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
 import { WAIT_FOR_USER_MARKER } from "../workflow-wait.js";
@@ -9179,7 +9182,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           // An analysis answer is an opinion; its draft names what stayed unverified.
           const ast = letterMarkupAst(answerMarkup.markup, {
-            documentType: answerMarkup.contract ? "contract" : !answerMarkup.letter ? "opinion" : documentType === "pleading" ? "pleading" : "letter",
+            documentType: answerMarkup.contract ? "contract" : !answerMarkup.letter ? "opinion" : documentType === "pleading" || documentType === "contract" ? documentType : "letter",
             styleProfile: effectiveStyleProfile
           });
           const ready = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", (caseDataKey) =>
@@ -15397,6 +15400,43 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // its text without a model turn. A DEGRADED finalization (references left marked
       // unverified) still makes a draft: the export gate names what was not verified.
       const internalState = result[SESSION_EXECUTION_INTERNAL];
+      // A contract's last reading (AU-DISC): the kept contract stays the case's document, with this reading's edits in
+      // it; its report never takes the contract's place.
+      const lastReading = Boolean(
+        result.contractWorkflow && result.contractWorkflow.mode !== "ANALYSIS" &&
+        (internalState?.contractEdits || result.contractWorkflow.closedCheckpoints?.at(-1) === "AU-DISC") &&
+        // A small contract is written and read in one answer (joinsContractSteps): that answer is the contract.
+        !request.contractWorkflowContext?.checkpoints?.includes("AU-STRIP")
+      );
+      if (lastReading && knowledge.caseId && options.caseMemoryStore && options.caseAccessService && result.answer) {
+        const edits = internalState?.contractEdits ?? [];
+        let failed = edits;
+        let applied = 0;
+        try {
+          const actor = responseAuthContext(res);
+          const caseView = options.caseAccessService.openCase(actor, knowledge.caseId);
+          const key = { caseId: knowledge.caseId, keyVersion: caseView.keyVersion };
+          const kept = (await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "ANALYZE", (caseDataKey) =>
+            options.caseMemoryStore!.getCaseMemory({ ...key, caseDataKey })
+          )).answerDocument;
+          const keptFile = kept ? answerDocumentMarkup(kept.text) : null;
+          const edited = kept && (keptFile?.contract || keptFile?.letter) ? withContractEdits(kept.text, edits) : null;
+          if (kept && edited) {
+            if (edited.applied.length) {
+              await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "WRITE", (caseDataKey) =>
+                options.caseMemoryStore!.saveCaseMemory({ ...key, caseDataKey, answerDocument: { ...kept, sessionId: result.sessionId, at: new Date().toISOString(), text: edited.text } })
+              );
+            }
+            failed = edited.failed;
+            applied = edited.applied.length;
+            result.answerDocument = { sessionId: applied ? result.sessionId : kept.sessionId, letter: true, ...(applied ? { contractEdits: applied } : {}) };
+          }
+        } catch (error) {
+          console.error("CONTRACT_EDITS_FAILED", error instanceof Error ? error.message : String(error));
+        }
+        if (edits.length) result.answer = withSectionBeforeDisclaimer(result.answer, contractEditsNotice(applied, failed));
+      }
+      const keptMarkup = !lastReading && result.answer && knowledge.caseId ? answerDocumentMarkup(result.answer) : null;
       if (
         knowledge.caseId &&
         options.caseMemoryStore &&
@@ -15404,13 +15444,11 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         internalState &&
         result.status === "DRAFT_PRESENTABLE" &&
         result.finalization !== "BLOCKED" &&
-        // A source that did not answer or a reference left marked is a blocked event of the trail, no reason to
-        // withhold the draft's file: every demand letter was left without "Generuj dokument" (runs of 2026-12-26).
-        (result.audit.result === "PASS" || (!result.audit.missing?.length && (result.audit.violations ?? []).every((item) => item === "blocked_event_present"))) &&
+        auditKeepsAnswer(result.audit, result.finalization, internalState.auditEvents) &&
         result.answer &&
         !result.waitingForUser &&
         !result.longDocument &&
-        answerDocumentMarkup(result.answer)
+        keptMarkup
       ) {
         try {
           const actor = responseAuthContext(res);
@@ -15428,7 +15466,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               }
             })
           );
-          result.answerDocument = { sessionId: result.sessionId, ...(answerDocumentMarkup(result.answer)?.contract ? { contract: true } : {}) };
+          result.answerDocument = { sessionId: result.sessionId, letter: keptMarkup.letter, ...(keptMarkup.contract ? { contract: true } : {}) };
         } catch (error) {
           console.error("CASE_MEMORY_ANSWER_DOCUMENT_SAVE_FAILED", error instanceof Error ? error.message : String(error));
         }

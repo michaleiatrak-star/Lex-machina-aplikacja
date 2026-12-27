@@ -704,9 +704,18 @@ export function letterDocumentPlan(
   // analizator-umow-v1: the contract drafted or corrected in its pipeline becomes a file in the
   // turn that closed AU-STRIP (after AU-HYBRID); the server checks the same state.
   const contract = result.contractWorkflow;
-  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.includes("AU-STRIP") && (contract.nextCheckpoint === "AU-POST" || (contract.nextCheckpoint === null && result.answerDocument?.contract))) {
-    // The answer holds the contract itself (a small one: every step in it): its file from that text, with no model turn.
-    return { documentType: "contract", stage: "FINAL", ...(result.answerDocument?.contract ? { source: "ANSWER" as const, answerSessionId: result.answerDocument.sessionId } : {}) };
+  // The answer holds the contract itself (its last step's clean text, or a small one written in one answer): its file is
+  // made from that text, with no model turn that writes the whole contract once more (0.45 USD for the routing alone).
+  const contractFile = result.answerDocument?.letter || result.answerDocument?.contract ? { source: "ANSWER" as const, answerSessionId: result.answerDocument.sessionId } : {};
+  if (
+    contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") &&
+    (contract.closedCheckpoints.at(-1) === "AU-STRIP" || (contract.nextCheckpoint === null && result.answerDocument?.contract && !result.answerDocument.contractEdits))
+  ) {
+    return { documentType: "contract", stage: "FINAL", ...contractFile };
+  }
+  // The contract's last reading changed its text: the file is made again, with the changes in it.
+  if (contract && result.answerDocument?.contractEdits) {
+    return { documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: result.answerDocument.sessionId };
   }
   // MOD-REDAKCJA: the corrected pleading as a file ("jako artefakt/plik"); a draft while
   // fields are missing (⬛) or suggestions wait for a decision.
@@ -908,6 +917,11 @@ export function pendingFileMessage(
     return t("{file} jest jeszcze przetwarzany. Poczekaj na koniec albo kliknij „Pomiń ten plik”, a potem wyślij wiadomość.", { file: file });
   }
   return t("{file} czeka na Twoją decyzję (przetworzenie albo zapis bez przetwarzania). Wybierz ją albo kliknij „Pomiń ten plik”, a potem wyślij wiadomość.", { file: file });
+}
+
+/** Files added to the chat that still wait for the anonymisation choice: a message sent now would go without them. */
+export function undecidedFilesMessage(names: readonly string[]): string {
+  return `${t("Dodane pliki: zdecyduj o anonimizacji")}: ${names.join(", ")}. ${t("Odczyt (OCR tylko dla skanów) trwa w tle; plik trafi do rozmowy po Twoim wyborze.")}`;
 }
 
 export function directDocumentRequest(
@@ -2145,6 +2159,9 @@ export default function MatterChatApp({
   // Files added in the conversation: stored and read in the background at once; the choice about
   // anonymization stays with the user, next to the message box (user 2026-11-17).
   const [chatAddedFiles, setChatAddedFiles] = useState<Array<{ caseId: string; uploadId: string; filename: string }>>([]);
+  const filesToDecide = chatAddedFiles.filter(
+    (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
+  );
   const [documentDropQueue, setDocumentDropQueue] = useState(
     createDocumentDropQueueState
   );
@@ -4674,6 +4691,12 @@ export default function MatterChatApp({
       );
       return;
     }
+    // The same for a file of the case added from the chat and not yet chosen: the model answered that there was no
+    // document (live test 2026-12-26). "Później" under the file lets the message go without it.
+    if (options.fromComposer && filesToDecide.length > 0) {
+      setExecutionError(undecidedFilesMessage(filesToDecide.map((file) => file.filename)));
+      return;
+    }
     saveLastUsedModel(user.userId, { provider, model });
     const userCaseLaw = await attachUserCaseLaw(trimmed);
     if (!isCurrentThreadCase() || caseTarget.current !== caseId) return;
@@ -5579,13 +5602,6 @@ export default function MatterChatApp({
     }
   }
 
-  // Files added to this conversation that still wait for the user's anonymization choice.
-  function filesAwaitingDecision() {
-    return chatAddedFiles.filter(
-      (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
-    );
-  }
-
   async function sendMessage(): Promise<void> {
     if (!canSend) return;
     const plain = drafts.get(caseId).trim();
@@ -5600,9 +5616,6 @@ export default function MatterChatApp({
       }
       return;
     }
-    // The model does not see such a file and answers that there is no document (contract run of 2026-12-26).
-    const waiting = filesAwaitingDecision();
-    if (waiting.length && !window.confirm(t("Model nie zobaczy plików, które czekają na decyzję o anonimizacji: {names}. Wysłać wiadomość bez nich?", { names: waiting.map((entry) => entry.filename).join(", ") }))) return;
     await executeMessage(plain, { fromComposer: true });
   }
 
@@ -7221,7 +7234,7 @@ export default function MatterChatApp({
 
             {renderStagingPanel()}
             <ChatFileDecisions
-              waiting={filesAwaitingDecision()}
+              waiting={filesToDecide}
               documentProgress={documentProgress}
               caseFileErrors={caseFileErrors}
               pickerAnonymizing={pickerAnonymizing}

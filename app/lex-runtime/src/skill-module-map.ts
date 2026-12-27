@@ -295,12 +295,13 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:dzieck|dzieci|małoletni|nieletni|alimen|rodzic|syn(?:a|em|owi)?(?!\p{L})|cór(?:k|c)|opiek\p{L}*\s+nad)/iu],
   [/engines\/(?:rebuttal-drafting|opponent-pleading-attack)-engine|MOD-OBAL\.md/u, REPLY],
   [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:rozpraw|posiedzeni|zezna|świad(?:ek|k)|przesłucha|w\s+toku|sygn)/iu],
-  [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu],
-  // A contract for a shop system read the table of procedural time limits (85 000 characters), employment
-  // contracts and code written by AI: 200 000 characters it had no use for (measured 2026-12-26).
-  [/terminy-procesowe/u, /(?<!\p{L})(?:poz(?:ew|w)|apelacj|sprzeciw|zażaleni|odwoła|nakaz\p{L}*\s+zapłat|decyzj\p{L}*\s+administracyjn|termin\p{L}*\s+procesow|doręcz\p{L}*\s+(?:wyrok|postanowien|decyzj|nakaz)|wyrok|zaskarż)/iu],
-  [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|etat|stosun\p{L}*\s+pracy|umow\p{L}*\s+o\s+pracę|samozatrudni)/iu],
-  [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI(?!\p{L})|SI(?!\p{L})|GenAI|LLM|chatbot|sztuczn\p{L}*\s+inteligencj|copilot|vibe\s?cod|algorytm|uczeni\p{L}*\s+maszynow|model\p{L}*\s+językow)/iu]
+  // Modules of the contract skill, met by any contract's "umowa", "system", "klauzule", "terminy": a corrected software
+  // contract was read with the employment, AI-code, AI Act and court-deadline modules (180 000 characters, 2026-12-27).
+  [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:umow\p{L}*\s+o\s+prac|umow\p{L}*\s+pracownicz|pracodawc|zatrudni|samozatrudni|etat(?!\p{L}*zow)|stosun\p{L}*\s+prac|kodeks\p{L}*\s+pracy)/iu],
+  [/umowy-zakaz-konkurencji/u, /(?<!\p{L})(?:niekonkur|konkuren[ct])/iu],
+  [/umowy-fa-founders/u, /(?<!\p{L})(?:founder|założyciel|wspólni[kc]|statut|udziałow|akcjonari|umow\p{L}*\s+spółki|startup)/iu],
+  [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|SI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|copilot|vibe\s?cod|asystent\p{L}*\s+kodu)/iu],
+  [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu]
 ];
 
 /** False for a module of another kind of matter than the case's text speaks of. */
@@ -378,6 +379,9 @@ export function schemaCatalog(registry: LexSkillRegistry, skill: string): Schema
 }
 
 /** The modules this turn needs: the one schema the request names, then the module map's. */
+// The table of procedural deadlines (80 000 characters) belongs to a dispute, not to a contract being written or corrected.
+const COURT_MATTER = /(?<!\p{L})(?:poz(?:ew|wu|wem)|nakaz\p{L}*\s+zapłat|wyrok|apelac|zażaleni|sprzeciw\p{L}*\s+od|skarg|decyzj\p{L}*\s+administracyjn|postępowani\p{L}*\s+(?:sądow|administracyjn|egzekucyjn)|termin\p{L}*\s+(?:zawit|procesow))/iu;
+
 export function skillModules(
   registry: LexSkillRegistry,
   skill: string,
@@ -392,7 +396,7 @@ export function skillModules(
     always: false,
     why: schema!.why
   }));
-  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => !fromSchema.some((item) => item.resource === entry.resource));
+  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => (skill !== "analizator-umow-v1" || !/terminy-procesowe/u.test(entry.resource) || COURT_MATTER.test(args.text)) && !fromSchema.some((item) => item.resource === entry.resource));
   return [...fromSchema, ...rest];
 }
 

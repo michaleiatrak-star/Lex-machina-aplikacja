@@ -1,6 +1,7 @@
 import type { ChronologyCheckpoint } from "./chronology-state.js";
 import type { ContractCheckpoint, ContractWorkflowMode } from "./contract-analysis-state.js";
 import type { CourtAnalysisCheckpoint } from "./court-analysis-state.js";
+import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 
 // The runtime's checkpoint names are its own (PASS_II_SOURCES_VERIFIED); the skill names
 // the same step in its text („PRZEJŚCIE II — KWALIFIKACJA PRAWNA”). Without this the model
@@ -43,9 +44,9 @@ export const CONTRACT_CHECKPOINT_SECTIONS: Readonly<Record<ContractCheckpoint, s
   "AU-GENBUILD": "GENEROWANIE DOKUMENTÓW: treść dokumentu według workflow generatora i stylu.",
   "AU-GENSHARED": "Moduły shared dokumentu (DPA, siła wyższa, waloryzacja, zakaz konkurencji, NDA, IP); N/A dla nietriggerowanych.",
   "AU-HYBRID": "HYBRID-VALIDATION (shared/HYBRID-VALIDATION.md) gotowego dokumentu.",
-  "AU-STRIP": "STRIP-VER-GATE: usunięcie znaczników weryfikacji (shared/WERYFIKACJA-SLAD.md).",
-  "AU-POST": "POST-VALIDATION (shared/POST-VALIDATION.md).",
-  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy."
+  "AU-POST": "POST-VALIDATION (shared/POST-VALIDATION.md) całego dokumentu, zanim powstanie jego czysty tekst: do każdej wady podaj gotowe nowe brzmienie, nie przepisuj całego dokumentu.",
+  "AU-STRIP": "STRIP-VER-GATE (shared/WERYFIKACJA-SLAD.md): pełny jednolity tekst z naniesionymi wszystkimi poprawkami z poprzednich kroków, także z AU-POST, bez znaczników weryfikacji. Z tego tekstu powstaje plik. Pod umową notatka dla klienta: jego językiem, o zmianach względem dokumentu, który dostarczył (przy nowej umowie: wiersz dla każdego życzenia klienta, także spełnionego dosłownie, co jest w umowie i dlaczego), bez nazw kroków i kontroli i bez mowy o poprzednich krokach lub wykazach, których nie widział. Bloki kontroli daj na samym końcu, pod osobnym nagłówkiem „# Kontrola podstaw prawnych (dla prawnika)”.",
+  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy; przedtem sprawdź, czy tekst z AU-STRIP zawiera każdą poprawkę z wcześniejszych kroków i czy odesłania się zgadzają, a tekstu umowy nie przepisuj. " + CONTRACT_EDITS_FORM
 };
 
 // The part of a reference file the checkpoint needs, not the whole file.
@@ -62,19 +63,26 @@ export const CONTRACT_CHECKPOINT_EXCERPTS: Partial<Record<ContractCheckpoint, Ar
 };
 
 const ONE_PASSAGE = /(?<!\p{L})(?:§\s*\d|paragraf|ust(?:ęp\p{L}*|\.)\s*\d|punkt\p{L}*|pkt|klauzul|zapis(?!\p{L}*\s+umow)|fragment|postanowieni)/iu;
-const WHOLE_CONTRACT = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|tekst|kontrakt|porozumieni|dokument)|(?:popraw|skoryguj|korekt|zredaguj|przeredaguj)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|kontrakt|porozumieni))/iu;
+const WHOLE_CONTRACT = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|tekst|kontrakt|porozumieni|dokument)|(?:popraw|skoryguj|korekt|zredaguj|przeredaguj)\p{L}*\s+(?:(?!fragment|klauzul|zapis|punkt|paragraf|postanowieni)\p{L}+\s+){0,2}(?:umow|umów|kontrakt|porozumieni))/iu;
+
+const CONTRACT_WORDS = /(?<![\p{L}])(?:umow|umów|kontrakt|porozumieni|ugod|NDA)\p{L}*/iu;
+const OTHER_DOCUMENT = /(?<![\p{L}])(?:regulamin|polityk|uchwał|statut|klauzul\p{L}*\s+informacyjn|wypowiedzeni|pełnomocnictw)\p{L}*/iu;
 
 /**
- * The skill's own workflow for writing or correcting a contract ("ZASÓB PUNKTU AU-GENBUILD"). The application
- * gave the model the drafting core only, so what the workflow asks for (the change list as an internal
- * document, a note on every wish the client had) never reached it (blind scoring 2026-12-26).
+ * What the step reads: its excerpts, and for the step that writes the document the skill's own workflow of the mode
+ * (a correction of a whole contract or of one passage, a new contract) with the rules of style. A regulation, a resolution or a policy
+ * has its own generator, named in SKILL.md: none is chosen here.
  */
-export function contractWorkflowExcerpt(mode: ContractWorkflowMode, query: string): { resource: string; heading?: string } | null {
-  if (mode === "DRAFT") return { resource: "analizator-umow-v1/workflows/generator-umowy.md", heading: "### KROK 6" };
-  if (mode !== "REDACTION") return null;
-  return ONE_PASSAGE.test(query) && !WHOLE_CONTRACT.test(query)
-    ? { resource: "analizator-umow-v1/workflows/popraw-fragment.md" }
-    : { resource: "analizator-umow-v1/workflows/korekta-umowy.md" };
+export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoint: ContractCheckpoint, request: string): Array<{ resource: string; heading?: string }> {
+  const own = CONTRACT_CHECKPOINT_EXCERPTS[checkpoint] ?? [];
+  const writes = checkpoint === "AU-GENBUILD" && (mode === "REDACTION" || mode === "DRAFT") && CONTRACT_WORDS.test(request) && !OTHER_DOCUMENT.test(request);
+  return writes
+    ? [
+        ...own,
+        { resource: `analizator-umow-v1/workflows/${mode === "DRAFT" ? "generator-umowy" : ONE_PASSAGE.test(request) && !WHOLE_CONTRACT.test(request) ? "popraw-fragment" : "korekta-umowy"}.md` },
+        { resource: "analizator-umow-v1/references/generator/style-format-generowania.md" }
+      ]
+    : own;
 }
 
 /** The "## heading" section of a markdown file up to the next "## " heading outside a code block. */

@@ -46,7 +46,7 @@ describe("The canon of rulings learned for good", () => {
     expect(examples.every(([key]) => exampleKind(key) === "canon")).toBe(true);
     const nsa = examples.find(([key]) => key === "canon:ops")![1].messages[2]!.content;
     expect(nsa).toContain("sygn. I OPS 3/21");
-    expect(nsa).toContain("lokalnej bazy orzeczeń sądów administracyjnych");
+    expect(nsa).toContain("kopii bazy orzeczeń sądów administracyjnych");
     const czp = examples.find(([key]) => key === "canon:czp#teza")![1];
     expect(czp.messages[1]!.content).toMatch(/^Które orzeczenie przyjęło, że termin przedawnienia/u);
     expect(czp.messages[2]!.content).toContain("Sąd Najwyższy z 2020-01-15, sygn. III CZP 12/20");

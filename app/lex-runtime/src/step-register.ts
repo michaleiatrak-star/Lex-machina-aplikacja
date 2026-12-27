@@ -77,7 +77,9 @@ export function confirmedSteps(evidence: PleadingEvidence): ConfirmedStep[] {
             }
           : { id: "ST-PRE-W2", label: "Walidacja przed W2 (cele, schemat argumentu, fragmenty akt)", status: "DONE", detail: "bez braków po kontroli aplikacji" }
   );
-  steps.push(
+  // The final audit is a step of the pleading's path (CP-AUDYT). A letter written in one answer has no such step: its
+  // three reviews close the row (finalAudit); without them there is no row, one that can never close kept every letter a draft.
+  if (evidence.checkpoints || evidence.finalAudit) steps.push(
     closed("CP-AUDYT")
       ? { id: "ST-HYBRID", label: "HYBRID-VALIDATION (audyt końcowy)", status: "DONE", detail: "CP-AUDYT zamknięty" }
       : evidence.finalAudit && !evidence.checkpoints

@@ -36,7 +36,7 @@ describe("a letter written in one answer", () => {
     register: [], documentsDelivered: false, preW2: { schemaLeft: [], gapsLeft: [], requiredMissing: 0 }, gates: [], answer: LETTER,
     ...(finalAudit ? { finalAudit } : {}), ...(checkpoints ? { checkpoints } : {})
   });
-  const hybrid = (item: PleadingEvidence) => confirmedSteps(item).find((step) => step.id === "ST-HYBRID")!.status;
+  const hybrid = (item: PleadingEvidence) => confirmedSteps(item).find((step) => step.id === "ST-HYBRID")?.status;
 
   it("closes the final audit on three reviews with no critical defect and no empty field", () => {
     expect(verified(confirmedSteps(evidence({ reviewers: 3, verdict: "PEER-UWAGI", fields: 0 })))).toBe(true);
@@ -44,7 +44,8 @@ describe("a letter written in one answer", () => {
     expect(hybrid(evidence({ reviewers: 3, verdict: "PEER-OK", fields: 2 }))).toBe("WARN");
     expect(hybrid(evidence({ reviewers: 2, verdict: "PEER-OK", fields: 0 }))).toBe("OPEN");
     expect(hybrid(evidence({ reviewers: 0, fields: 0 }))).toBe("OPEN");
-    expect(hybrid(evidence())).toBe("OPEN");
+    // Nothing known of an audit: no row that could never close.
+    expect(hybrid(evidence())).toBeUndefined();
     // The pipeline keeps its own CP-AUDYT.
     expect(hybrid(evidence({ reviewers: 3, verdict: "PEER-OK", fields: 0 }, [{ checkpoint: "CP-AUDYT", status: "OPEN" }]))).toBe("OPEN");
   });
