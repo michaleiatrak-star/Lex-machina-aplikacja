@@ -225,6 +225,19 @@ export function answerLetterLines(answer: string): { from: number; to: number } 
   return { from: headerAt < 0 ? titleAt : headerAt, to: endAt < 0 ? lines.length : endAt };
 }
 
+/** The lines of the answer its contract takes, as answerLetterMarkup() reads it: from the title to the notes below it. */
+export function answerContractLines(answer: string): { from: number; to: number } | null {
+  const written = (answer.replace(/\r\n?/gu, "\n").split(/⚖️|\bWażna informacja:/u)[0] ?? "").split("\n");
+  const lines = written.map(plainLine);
+  const titleAt = lines.findIndex((line) => titleLike(line.text));
+  if (titleAt < 0) return null;
+  const endAt = earlier(
+    lines.findIndex((line, index) => index > titleAt && (CONTROL_LINE.test(line.text) || (line.text.length <= 60 && META_HEADING.test(line.text.replace(/[*_]/gu, ""))))),
+    workingPartAt(written, titleAt)
+  );
+  return { from: titleAt, to: endAt < 0 ? lines.length : endAt };
+}
+
 /** The wording of the answer's letter when it asks for something (a pleading, a demand); null otherwise. */
 export function letterText(answer: string): string | null {
   const range = answerLetterLines(answer);

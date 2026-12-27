@@ -279,6 +279,7 @@ import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
 import { requestIntent } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
+import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
 import { executiveSkillTexts } from "./accent-restoration-corpus.js";
 import { classifyDocument, recognisedDocumentsPrompt, type RecognisedDocument } from "./document-kind.js";
@@ -1182,6 +1183,8 @@ export type SessionExecutionInternalState = {
   factAmounts?: string[];
   // Courts and rates this turn's tools gave, for the matter's next step.
   lookups?: ThreadLookup[];
+  // The last reading's edits of the contract (contract-final-edits.ts), with the real data back.
+  contractEdits?: ContractEdit[];
   auditEvents: AuditEvent[];
   documentAliasDocumentIds?: string[];
 };
@@ -1339,7 +1342,8 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  answerDocument?: { sessionId: string; letter?: boolean };
+  // contractEdits: the changes of a contract's last reading put into its kept text; a new file is made.
+  answerDocument?: { sessionId: string; letter?: boolean; contractEdits?: number };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;
@@ -6071,6 +6075,12 @@ export class SafeSessionExecutor implements SessionExecutor {
     // Professions' statutes under the model's own abbreviations ("art. 91 PrAdw"): named, so the
     // article is matched to its act by the gates.
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
+    // The edits of a contract's last reading are for the application, not for the reader nor for the gates.
+    const contractTurn = request.contractWorkflowContext;
+    const contractEdits = contractTurn && contractTurn.mode !== "ANALYSIS" && (contractTurn.checkpoints ?? [contractTurn.checkpoint]).includes("AU-DISC")
+      ? splitContractEdits(execution.output)
+      : null;
+    if (contractEdits) execution.output = contractEdits.text;
     let modelOutput = legalTurn ? refreshVerMarkerDates(expandProfessionActAbbreviations(printedSuperscripts(execution.output)), ledger) : execution.output;
     const corrections: AnswerCorrection[] = [];
     // A legal answer (router: "odpowiedź prawna"): it cites the law or a domain skill was read.
@@ -8490,6 +8500,9 @@ export class SafeSessionExecutor implements SessionExecutor {
           caseDates: ledger.sourcedCaseDates(),
           factAmounts: ledger.factAmountKeys(),
           ...(turnLookups.length ? { lookups: turnLookups } : {}),
+          ...(contractEdits
+            ? { contractEdits: contractEdits.edits.map((edit) => ({ from: restoreWithReport(edit.from, chatPrivacyVault).text, to: restoreWithReport(edit.to, chatPrivacyVault).text })) }
+            : {}),
           auditEvents: audit.events.map((event) => ({
             ...event,
             ...(event.detail ? { detail: { ...event.detail } } : {})

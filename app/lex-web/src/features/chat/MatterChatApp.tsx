@@ -711,6 +711,10 @@ export function letterDocumentPlan(
       ? { documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: result.answerDocument.sessionId }
       : { documentType: "contract", stage: "FINAL" };
   }
+  // The contract's last reading changed its text: the file is made again, with the changes in it.
+  if (contract && result.answerDocument?.contractEdits) {
+    return { documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: result.answerDocument.sessionId };
+  }
   // MOD-REDAKCJA: the corrected pleading as a file ("jako artefakt/plik"); a draft while
   // fields are missing (⬛) or suggestions wait for a decision.
   if (result.taskMode === "REDACTION") {

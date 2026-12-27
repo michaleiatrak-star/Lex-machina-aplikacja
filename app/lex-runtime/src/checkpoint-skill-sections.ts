@@ -1,6 +1,7 @@
 import type { ChronologyCheckpoint } from "./chronology-state.js";
 import type { ContractCheckpoint, ContractWorkflowMode } from "./contract-analysis-state.js";
 import type { CourtAnalysisCheckpoint } from "./court-analysis-state.js";
+import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 
 // The runtime's checkpoint names are its own (PASS_II_SOURCES_VERIFIED); the skill names
 // the same step in its text („PRZEJŚCIE II — KWALIFIKACJA PRAWNA”). Without this the model
@@ -45,7 +46,7 @@ export const CONTRACT_CHECKPOINT_SECTIONS: Readonly<Record<ContractCheckpoint, s
   "AU-HYBRID": "HYBRID-VALIDATION (shared/HYBRID-VALIDATION.md) gotowego dokumentu.",
   "AU-POST": "POST-VALIDATION (shared/POST-VALIDATION.md) całego dokumentu, zanim powstanie jego czysty tekst: do każdej wady podaj gotowe nowe brzmienie, nie przepisuj całego dokumentu.",
   "AU-STRIP": "STRIP-VER-GATE (shared/WERYFIKACJA-SLAD.md): pełny jednolity tekst z naniesionymi wszystkimi poprawkami z poprzednich kroków, także z AU-POST, bez znaczników weryfikacji. Z tego tekstu powstaje plik.",
-  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy; przedtem sprawdź, czy tekst z AU-STRIP zawiera każdą poprawkę z wcześniejszych kroków i czy odesłania się zgadzają, a błąd przepisania podaj z miejscem i właściwym brzmieniem."
+  "AU-DISC": "DISCLAIMER i REJESTR KROKÓW końcowy; przedtem sprawdź, czy tekst z AU-STRIP zawiera każdą poprawkę z wcześniejszych kroków i czy odesłania się zgadzają, a tekstu umowy nie przepisuj. " + CONTRACT_EDITS_FORM
 };
 
 // The part of a reference file the checkpoint needs, not the whole file.

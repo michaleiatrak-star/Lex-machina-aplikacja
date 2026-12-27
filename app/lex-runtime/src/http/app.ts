@@ -24,6 +24,8 @@ import { SN_PROXY_PREFIX } from "./sn-proxy.js";
 import { browserSameOrigin } from "./browser-access.js";
 import type { LegalStyleProfile } from "../legal-document-ast.js";
 import { answerDocumentMarkup, answerValidationContext } from "../answer-document.js";
+import { contractEditsNotice, withContractEdits } from "../contract-final-edits.js";
+import { withSectionBeforeDisclaimer } from "../legal-disclaimer.js";
 import { auditKeepsAnswer } from "../document-generation-validation.js";
 import { letterMarkupAst } from "../letter-markup.js";
 import { caseLawRepository } from "../case-law-store.js";
@@ -15390,7 +15392,40 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // its text without a model turn. A DEGRADED finalization (references left marked
       // unverified) still makes a draft: the export gate names what was not verified.
       const internalState = result[SESSION_EXECUTION_INTERNAL];
-      const keptMarkup = result.answer && knowledge.caseId ? answerDocumentMarkup(result.answer) : null;
+      // A contract's last reading (AU-DISC): the kept contract stays the case's document, with this reading's edits in
+      // it; its report never takes the contract's place.
+      const lastReading = Boolean(
+        result.contractWorkflow && result.contractWorkflow.mode !== "ANALYSIS" &&
+        (internalState?.contractEdits || result.contractWorkflow.closedCheckpoints?.at(-1) === "AU-DISC")
+      );
+      if (lastReading && knowledge.caseId && options.caseMemoryStore && options.caseAccessService && result.answer) {
+        const edits = internalState?.contractEdits ?? [];
+        let failed = edits;
+        let applied = 0;
+        try {
+          const actor = responseAuthContext(res);
+          const caseView = options.caseAccessService.openCase(actor, knowledge.caseId);
+          const key = { caseId: knowledge.caseId, keyVersion: caseView.keyVersion };
+          const kept = (await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "ANALYZE", (caseDataKey) =>
+            options.caseMemoryStore!.getCaseMemory({ ...key, caseDataKey })
+          )).answerDocument;
+          const edited = kept && answerDocumentMarkup(kept.text)?.letter ? withContractEdits(kept.text, edits) : null;
+          if (kept && edited) {
+            if (edited.applied.length) {
+              await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "WRITE", (caseDataKey) =>
+                options.caseMemoryStore!.saveCaseMemory({ ...key, caseDataKey, answerDocument: { ...kept, sessionId: result.sessionId, at: new Date().toISOString(), text: edited.text } })
+              );
+            }
+            failed = edited.failed;
+            applied = edited.applied.length;
+            result.answerDocument = { sessionId: applied ? result.sessionId : kept.sessionId, letter: true, ...(applied ? { contractEdits: applied } : {}) };
+          }
+        } catch (error) {
+          console.error("CONTRACT_EDITS_FAILED", error instanceof Error ? error.message : String(error));
+        }
+        if (edits.length) result.answer = withSectionBeforeDisclaimer(result.answer, contractEditsNotice(applied, failed));
+      }
+      const keptMarkup = !lastReading && result.answer && knowledge.caseId ? answerDocumentMarkup(result.answer) : null;
       if (
         knowledge.caseId &&
         options.caseMemoryStore &&
