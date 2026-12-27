@@ -250,6 +250,20 @@ const TRADE_WORD = /^(?:Usługi|Usług|Zakład|Zakładu|Biuro|Biura|Hurtownia|Sk
 function soleTrader(text: string, name: { start: number; value: string }): { start: number; value: string } | null | undefined {
   const words = [...name.value.matchAll(/\S+/gu)];
   if (words.length < 2) return undefined;
+  // The person's name may close the firm's: "Kawiarnia Ziarnko Rafał Gutek" of "Rafał Gutek, prowadzący działalność".
+  // Taken for a trader called "Kawiarnia Ziarnko", it gave the tenant a firm's symbol, which is not declined
+  // ("a Rafał Gutek, prowadzącym"), and left the brand itself unmasked (lease 2026-12-27).
+  if (words.length > 2) {
+    const [given, surname] = words.slice(-2).map((word) => word[0].slice(0, Math.max(3, word[0].length - 2)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const named = [...text.matchAll(new RegExp(`(?<![\\p{L}])${given}\\p{L}{0,4}\\s+${surname}\\p{L}{0,5}(?![\\p{L}])`, "gu"))].some(
+      (match) => match.index! < name.start || match.index! >= name.start + name.value.length
+    );
+    if (named) {
+      const brand = words.slice(0, -2);
+      if (brand.every((word) => TRADE_WORD.test(cleanWord(word[0])) || TRADE_ADJECTIVE.test(cleanWord(word[0])))) return null;
+      return { start: name.start, value: name.value.slice(0, brand.at(-1)!.index! + brand.at(-1)![0].length) };
+    }
+  }
   const person = `${words[0]![0]} ${words[1]![0]}`;
   const escaped = person.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const elsewhere = [...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "gu"))].some(
