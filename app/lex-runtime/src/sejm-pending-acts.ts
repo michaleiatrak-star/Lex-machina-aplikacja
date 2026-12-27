@@ -194,14 +194,15 @@ export function sejmPendingActs(): SejmPendingActs | null {
 
 /**
  * Each note goes under the first paragraph citing its act (not inside a table or a heading);
- * a note without such a paragraph goes at the end.
+ * a note without such a paragraph goes at the end. Never into the letter's or contract's own lines: the note stood
+ * in a complaint between its grounds and went into the Word file (live run 2026-12-27).
  */
-export function placeLegislativeNotes(text: string, notes: Array<{ anchors: string[]; line: string }>): string {
+export function placeLegislativeNotes(text: string, notes: Array<{ anchors: string[]; line: string }>, letter: { from: number; to: number } | null = null): string {
   const lines = text.split("\n");
   const tail: string[] = [];
   const after = new Map<number, string[]>();
   for (const note of notes) {
-    const index = lines.findIndex((line) => !/^\s*(?:\||#)/u.test(line) && note.anchors.some((anchor) => anchor && line.includes(anchor)));
+    const index = lines.findIndex((line, at) => !(letter && at >= letter.from && at < letter.to) && !/^\s*(?:\||#)/u.test(line) && note.anchors.some((anchor) => anchor && line.includes(anchor)));
     if (index < 0) {
       tail.push(note.line);
       continue;

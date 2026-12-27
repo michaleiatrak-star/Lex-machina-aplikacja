@@ -103,6 +103,8 @@ const INTRO = /^(?:poniżej|przygotowa\p{L}*|oto|poprawi\p{L}*|zgodnie\s+z|na\s+
 const PLACE_DATE = /^(?:(?:dnia\s+)?\d{1,2}\s+\p{L}{3,12}\s+\d{4}\s*(?:r\.?|roku)?$|(?:(?:⬛\s*)?\[[^\]\n]{1,40}\]|\p{Lu}[\p{L}-]+(?:[ -]\p{Lu}?[\p{L}-]+){0,2})\s*,\s*(?:dnia\s+)?(?:\[[^\]\n]{1,30}\]|\d{1,2}[.\s]))/u;
 const ADDRESSEE = /^(?:do|adresat|odbiorca)\s*:\s*/iu;
 const COURT = /^(?:Sąd|Naczelny\s+Sąd|Wojewódzki\s+Sąd|Trybunał|Krajowa\s+Izba\s+Odwoławcza)(?![\p{L}])/u;
+const CONCERNS = /^[*_]*dotyczy:[*_]*\s+/iu;
+const LETTER_LABEL = /^[\s=─–—-]*(?:(?:TREŚĆ|PROJEKT|TEKST)\s+(?:PISMA|DOKUMENTU|UMOWY|WEZWANIA|WNIOSKU)|PISMO)[\s:=─–—-]*$/u;
 const LIST_ITEM = /^(?:\d{1,3}[.)]|[-•–]|\*(?!\*))\s+\S/u;
 
 function plainLine(line: string): { text: string; heading: boolean } {
@@ -140,7 +142,7 @@ function partyLike(block: string[]): boolean {
   return (
     block.length >= 2 &&
     block.length <= 7 &&
-    block.every((line) => line.length <= 90 && !LIST_ITEM.test(line) && !/[.;!?]$/u.test(line.replace(/\b(?:r|ul|al|pl|lok|m|nr|os)\.$/u, "")))
+    block.every((line) => line.length <= 90 && !LIST_ITEM.test(line) && (LEGAL_FORM_END.test(line) || !/[.;!?]$/u.test(line.replace(/\b(?:r|ul|al|pl|lok|m|nr|os)\.$/u, ""))))
   );
 }
 
@@ -165,6 +167,12 @@ const ATTACHMENTS = /^Załączniki\s*(?:\([^()]{1,40}\))?\s*:?$/iu;
 
 // The line to sign on ("........", "______"): the renderer draws its own, so it is not the signer.
 const SIGN_LINE = /^[.\u2026_\s]{5,}$/u;
+
+// "Powód: Zakład Cegła sp. z o.o.": a labelled party of one line, no sentence of the answer's own.
+const LABELLED_PARTY = /^[*_]*\p{Lu}[^:.]{1,40}:[*_]*\s+\S/u;
+
+// The application's note on a bill pending in the Sejm: for the reader of the chat, never a line of the letter.
+const LEGISLATIVE_NOTE = /^(?:>\s?)?Prace legislacyjne: w Sejmie jest projekt/u;
 
 const SIGNATURE_WORD = /^[*_]*\[\s*(?:własnoręczny\s+|czytelny\s+)?podpis\p{L}*(?:\s+własnoręczny)?\s*\][*_]*$/iu;
 // "(podpis)" over the name is the place to sign; under the name it is the signature's own caption and stays.
@@ -262,7 +270,7 @@ export function answerLetterMarkup(answer: string): string | null {
     .map(plainLine)
     .map((line) => {
       const label = line.text.replace(/[*_]/gu, "").trim();
-      return CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^-{3,}$/u.test(label) ? { ...line, text: "" } : line;
+      return LEGISLATIVE_NOTE.test(line.text) || CONTRACT_LABEL.test(label) || (line.heading && CONTRACT_LABEL.test(label.toLocaleUpperCase("pl"))) || /^-{3,}$/u.test(label) ? { ...line, text: "" } : line;
     });
   const titleAt = lines.findIndex((line) => titleLike(line.text));
   if (titleAt < 0) return null;
@@ -275,7 +283,11 @@ export function answerLetterMarkup(answer: string): string | null {
   const written = body.split("\n");
   const ruleAt = written.findLastIndex((line, index) => index < titleAt && /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/u.test(line));
   const report = ruleAt > 0 && written.slice(0, ruleAt).some((line) => /^\s*\|.*\|\s*$/u.test(line) || line.trim().length > 120);
-  const before = blocksOf(lines.slice(report ? ruleAt + 1 : 0, titleAt));
+  // "TREŚĆ PISMA", "=== PISMO ===" over the letter: what stands above that label is the answer's own part ("Gdzie: u
+  // komornika …"), never the letter's header (2026-12-27).
+  const labelAt = written.findLastIndex((line, index) => index < titleAt && LETTER_LABEL.test(line.replace(/[*_#]/gu, "").trim()));
+  const labelled = labelAt >= 0 && lines.slice(labelAt + 1, titleAt).some((line) => line.text);
+  const before = blocksOf(lines.slice(Math.max(report ? ruleAt + 1 : 0, labelled ? labelAt + 1 : 0), titleAt));
   const after = blocksOf(lines.slice(titleAt + 1, metaAt < 0 ? lines.length : metaAt));
   if (!after.length) return null;
 
@@ -299,8 +311,11 @@ export function answerLetterMarkup(answer: string): string | null {
     const [first] = block.lines;
     if (block.lines.length === 1 && PLACE_DATE.test(first!)) out.push(`@MIEJSCE_DATA: ${first}`, "");
     else if (block.lines.length === 1 && INTRO.test(first!)) continue;
+    // "Dotyczy: reklamacji nr …, faktury z 24 sierpnia 2026 r." ends with a full stop and was left out of the file.
+    else if (block.lines.length === 1 && CONCERNS.test(first!) && out.length) out.push(`@DOTYCZY: ${first!.replace(CONCERNS, "").trim()}`, "");
     else if (ADDRESSEE.test(first!) || partyLike(block.lines)) party(block.lines);
-    else if (block.lines.every((line) => INTRO.test(line) || /[.:]$/u.test(line))) continue;
+    // Without the legal form's exception the claimant "Powód: … sp. z o.o." was missing from the file (2026-12-27).
+    else if (block.lines.every((line) => INTRO.test(line) || (/[.:]$/u.test(line) && !(LEGAL_FORM_END.test(line) && (LABELLED_PARTY.test(line) || out.length > 0))))) continue;
     else party(block.lines);
   }
   out.push(`@TYTUL: ${lines[titleAt]!.text}`, "");
@@ -461,7 +476,7 @@ export function answerDocumentMarkup(answer: string): { markup: string; letter: 
   const contract = contractText(answer);
   if (contract) {
     // "Zamawiający: ______": underscores are read as emphasis and the file had no line to sign on (contract of 2026-12-27).
-    const lined = contract.replace(/_{4,}/gu, (rule) => "…".repeat(Math.min(39, rule.length)));
+    const lined = contract.replace(/\n+> Prace legislacyjne: w Sejmie jest projekt[^\n]*/gu, "").replace(/_{4,}/gu, (rule) => "…".repeat(Math.min(39, rule.length)));
     const markup = answerReportMarkup(withFieldsForUnknownSymbols(withoutDocumentCitationMarkers(lined)), true);
     if (markup) return { markup, letter: true, contract: true };
   }

@@ -202,9 +202,15 @@ const HOW_TO_DRAFT = /(?<![a-z])jak (?:mam |moge |mozna |nalezy |powinien\w* |po
 const CASE_LAW_SEARCH =
   /(?<![a-z])(?:(?:znajdz|wyszukaj|poszukaj|podaj|przytocz|wskaz|zweryfikuj)\w*(?: [^.?!]{0,40}?)? (?:wyrok|orzecz|uchwal|sygnatur)|orzecznictw|linia orzecznicz|linii orzecznicz|sygnatur)/u;
 
+// A motion for reinstating a deadline or for a waiver of costs is a letter of the simple catalogue whatever the act it
+// concerns: "wniosek o przywrócenie terminu do wniesienia apelacji" is no appeal (live run 2026-12-27: the act named
+// in it gave the motion to the pleading skill). What follows "i", "oraz" or a full stop is read as before.
+const MOTION_CONCERNS =
+  /(?<![a-z])(wnios(?:ek|ku|kiem|ki) o (?:przywroceni\w* (?:uchybionego )?terminu|zwolnieni\w* (?:\w+ )?(?:od|z) (?:\w+ )?koszt\w*(?: sadowych)?))(?: (?!i |oraz |a |wraz )(?:do|od|dla|w|na|na skutek)(?: (?!i |oraz |a |wraz )[a-z0-9]+){1,9})/gu;
+
 /** The executive skill a closing request names unambiguously, or null. */
 export function requestIntent(request: string, known: (skill: string) => boolean): { primary: string; reason: string } | null {
-  const text = fold(request).replace(/\s*[,:;]\s*/gu, " ");
+  const text = fold(request).replace(/\s*[,:;]\s*/gu, " ").replace(MOTION_CONCERNS, "$1");
   if (CASE_LAW_SEARCH.test(text) && !new RegExp(`(?<![a-z])${DRAFT_VERB}`, "u").test(text)) return null;
   // "Jak napisać apelację?" asks how, it does not ask for the letter (a simple answer).
   const howTo = HOW_TO_DRAFT.test(text);

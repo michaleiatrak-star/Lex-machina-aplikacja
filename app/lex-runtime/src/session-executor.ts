@@ -279,7 +279,7 @@ import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
 import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
-import { requestIntent } from "./request-intent.js";
+import { requestIntent, requestOf } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
 import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
@@ -375,7 +375,7 @@ import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, c
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
-import { answerLetterMarkup, letterText as answerLetterText } from "./answer-document.js";
+import { answerContractLines, answerLetterLines, answerLetterMarkup, contractText, letterText as answerLetterText } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
@@ -4943,7 +4943,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
         // świadka", "napisz pozew"); a vague question ("co mam zrobić?") names no skill.
-        const wordsOnly = materials.length ? (requestIntent(taskQuery, (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;
+        // Without what is asked besides the letter: "Podaj też, do kiedy trzeba je złożyć" read as a question about a
+        // deadline and sent a motion of the simple catalogue to the classifier, then to the pleading (live 2026-12-27).
+        const wordsOnly = materials.length ? (requestIntent(requestOf(taskQuery), (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;
         const ambiguity = routeAmbiguity({
           question: pathFacts.query,
           decided: taskRoute?.primary ?? null,
@@ -6411,7 +6413,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               anchors: [...cited.entries()].filter(([title]) => actName(title) === item.act).flatMap(([, claims]) => claims),
               line: pendingAmendmentLine(item)
             }));
-            modelOutput = placeLegislativeNotes(modelOutput, notes);
+            modelOutput = placeLegislativeNotes(modelOutput, notes, contractText(modelOutput) ? answerContractLines(modelOutput) : answerLetterLines(modelOutput));
             step("VERIFY", `prace legislacyjne w Sejmie: ${pending.map((item) => `druk ${item.number}`).join(", ")}`);
           }
           audit.record("gate", "SEJM_PENDING_AMENDMENTS", "OK", { acts: [...cited.keys()].length, pending: pending.map((item) => `${item.act}:${item.term}/${item.number}`), stalled: found.filter(stalledAmendment).map((item) => `${item.act}:${item.term}/${item.number}`) });

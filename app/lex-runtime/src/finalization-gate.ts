@@ -624,13 +624,30 @@ export function completeBareArticleActs(
     const found = new RegExp(`${escapeRegExp(reference.span ?? reference.claim)}(?![\\d\\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰])`, "u").exec(lineText.slice(from));
     if (!found) continue;
     const end = from + found.index + found[0].length;
+    // Words in quotation marks are their source's: the statute's "dłużnika, o których mowa w art. 833 § 6" got "KPC"
+    // written into it (live letter 2026-12-27).
+    const before = lineText.slice(0, end);
+    if (before.lastIndexOf("„") > Math.max(before.lastIndexOf("”"), before.lastIndexOf('"'))) {
+      cursor.set(reference.line, end);
+      continue;
+    }
+    // "art. 168 § 1 i art. 169 ustawy z dnia 17 listopada 1964 r. – Kodeks …": the act named after the last article of
+    // the enumeration is the act of each of them.
+    const listed = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+\p{L}?[¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+)*/iu);
+    const last = listed.findIndex((part) => !/^\s*(?:,|;|i|oraz|lub|albo|a\s+także|w\s+zw(?:iązku|\.)\s+z(?:e)?|[–-])\s*$/u.test(part));
+    if (last > 0 && (actsIn(listed[last]!.slice(0, 120)).size > 0 || namesOtherAct(listed[last]!.slice(0, 120)))) {
+      cursor.set(reference.line, end);
+      continue;
+    }
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
     if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
-    const label = actLabel(act);
+    // A letter that introduced its own abbreviation ("dalej: k.p.c.") keeps it.
+    const dotted = DOTTED_CODE[act];
+    const label = dotted && new RegExp(`dalej:?\\s*[„"*_]*${escapeRegExp(dotted)}`, "u").test(lines.slice(0, reference.line).join("\n")) ? dotted : actLabel(act);
     lines[reference.line - 1] = `${lineText.slice(0, end)} ${label}${lineText.slice(end)}`;
     cursor.set(reference.line, end + label.length + 1);
     completed.push({ line: reference.line, claim: reference.claim, act: label });

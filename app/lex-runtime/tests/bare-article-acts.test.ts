@@ -36,6 +36,18 @@ describe("act of a bare article from the turn's verified records", () => {
     expect(completeBareArticleActs("Zawiadomienie z art. 70c Ordynacji podatkowej doręcza się podatnikowi.", one).completed).toEqual([]);
   });
 
+  // Live letters 2026-12-27: "KPC" written into a quoted provision, into an enumeration whose act follows it, and next
+  // to the letter's own "k.p.c.".
+  it("leaves a quotation and an enumeration with its act named after the last article, and keeps the letter's abbreviation", () => {
+    const records = ledger({ claim: "art. 833 § 6 KPC" }, { claim: "art. 168 § 1 KPC" }, { claim: "art. 169 KPC" });
+    const quote = "Przepis mówi: „nie podlegają zajęciu świadczenia, o których mowa w art. 833 § 6”.";
+    expect(completeBareArticleActs(quote, records).text).toBe(quote);
+    const list = "Na podstawie art. 168 § 1 i art. 169 ustawy z dnia 17 listopada 1964 r. – Kodeks postępowania cywilnego (Dz. U. z 2026 r. poz. 468; dalej: k.p.c.) wnoszę o przywrócenie terminu.";
+    expect(completeBareArticleActs(list, records).text).toBe(list);
+    expect(completeBareArticleActs("Zob. Kodeks (dalej: k.p.c.).\n\nArt. 7 KPA stosuje się tu odpowiednio, a przesłanki z art. 169 są spełnione.", records).text).toContain("przesłanki z art. 169 k.p.c. są spełnione.");
+    expect(completeBareArticleActs("Przesłanki z art. 169 są spełnione.", records).text).toBe("Przesłanki z art. 169 KPC są spełnione.");
+  });
+
   it("makes a bare article the gate could not place a verified one", () => {
     const records = ledger({ claim: "art. 49g Prawa budowlanego" }, { claim: "art. 7 KPA" });
     const m49 = expectedVerificationMarker(records.latest("art. 49g Prawa budowlanego")!)!;
