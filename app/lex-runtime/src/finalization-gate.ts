@@ -2,7 +2,7 @@ import { draftedLines } from "./drafted-agreement.js";
 import { signatureKey } from "./signature-key.js";
 import { euAct } from "./eu-law-verifier.js";
 import { ARTICLE_LEAD, DOTTED_ACT_ALTERNATIVES, DOTTED_STATUTE, SPELLED_ACT_ALTERNATIVES, canonicalArticleLead, compactActAbbreviations, withStatuteTitles } from "./legal-act-abbreviations.js";
-import { elapsedMonths, monthsProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
+import { elapsedMonths, monthsProductKeys, writtenProductKeys, roundedUp, totalsWithKeys, amountMarkerSpans, amountMatches, statedAmounts, daysBetweenOnLine, interestKeysOnLine, quarterFeeKeysOnLine, ratioKeysOnLine, evidenceHasAmount, factProductKeys, factSumKeys, markerSpansAfter } from "./amount-references.js";
 import { interpretationSignaturesInLine } from "./interpretation-verifier.js";
 import { verificationMarker } from "./source-anchor.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
@@ -18,6 +18,9 @@ import {
 // "amount": stawka, termin, kara albo sankcja liczbowo (PRAWO-HARDGATE, ZASADA ABSOLUTNA);
 // tylko w findings bramki, nie w references (to nie jest osobne powołanie źródła).
 export type LegalReferenceKind = "statute" | "journal" | "case" | "interpretation" | "amount";
+
+// "zgodnie z art. 6 ustawy termin wynosi 30 dni", "ustawowy termin 30 dni": the contract says what the law sets.
+const STATED_BY_LAW = /(?:ustawow\p{L}*|(?:zgodnie\s+z|określon\p{L}*\s+w|wynikając\p{L}*\s+z)\s+(?:art|§)[^;:]{0,120})$|ustawow\p{L}*\s+(?:termin|stawk|kwot|okres|limit)[^;:.]{0,60}$/iu;
 
 export type DetectedLegalReference = {
   // A statute cited without its act ("Art. 233" under a heading about the
@@ -263,7 +266,9 @@ function resolveActs(references: DetectedLegalReference[], text: string): Detect
     const found = new RegExp(`${written.replace(/[.*+?^$()|[\]\\{}]/gu, "\\$&")}(?![\\d\\p{L}^])`, "u").exec(reference.lineText);
     // The abbreviation the text itself defines says which act it is, a dotted one ("art. 10 u.p.n.o.") as well.
     const abbreviation = found ? citedAbbreviation(reference.lineText.slice(found.index + found[0].length)) : null;
-    const defined = abbreviation ? abbreviations.get(abbreviation) : undefined;
+    const defined = abbreviation
+      ? abbreviations.get(abbreviation)
+      : found && ACT_NAMED_STATUTE.test(reference.lineText.slice(found.index + found[0].length)) ? abbreviations.get("ustawa") : undefined;
     if (defined) return { ...reference, claim: `${reference.claim} ${defined}`, span: reference.span ?? reference.claim };
     const referred = found ? referredTo(reference.line, found.index, reference.lineText.slice(found.index + found[0].length).replace(STATUS_MARKERS, "")) : null;
     if (referred) return { ...reference, claim: `${reference.claim} ${referred}`, span: reference.span ?? reference.claim };
@@ -310,6 +315,8 @@ const ABBREVIATION_DEFINED =
   /(?<![\p{L}])ustaw(?:a|y|ie|ą|ę)\s+(?:z\s+(?:dnia\s+)?\d{1,2}\s+\p{L}+\s+\d{4}\s*r?\.?\s+)?(o\s+[^().;:\n]{6,200}?)\s*(?:\([^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}\)\s*)?\((?:[^()\n]{0,80}Dz\.\s?U[^()\n]{0,80}[;,]\s*(?=dalej|zwan))?(?:(?:dalej|zwan\p{L}*\s+dalej)(?:\s+(?:jako|też))?\s*[:\-–]?\s*)?[„"“]?([^()„”"“\s]{2,12})[”"“]?\)/giu;
 // The abbreviation right after an article: "art. 7 UTH", "art. 7 u.t.h."; a heading in capitals is none.
 const ABBREVIATION_AFTER = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*(\p{Lu}{3,8}|(?:\p{Ll}{1,3}\.\s?){2,8})(?![\p{L}])(?!\s+\p{Lu}{2})/u;
+// "art. 10 ust. 1 pkt 2 ustawy" and no name after it.
+const ACT_NAMED_STATUTE = /^(?:\s*(?:§|ust\.?|pkt|lit\.?|zd\.?)\s*[\da-z]+(?![\p{L}]))*\s*ustawy(?!\p{L})(?!\s*(?:\(|[–—-]|(?:z|o|Prawo|Kodeks|Ordynacja)(?![\p{L}])))/u;
 const NOT_ACT_ABBREVIATION = /^(?:uste?|pkt|lit|tj|mint?|itd|itp|np|zezm|ww|tzn|mn|cyt|dz|dzu|ver|eli|isap|sn|nsa|wsa|tsue|tk|etpc|saos)$/u;
 const abbreviationKey = (value: string): string => value.replace(/[.\s]/gu, "").toLocaleLowerCase("pl");
 
@@ -348,6 +355,13 @@ function referredAct(text: string): (line: number, at: number, own: string) => s
 function definedAbbreviations(text: string): Map<string, string> {
   const defined = new Map<string, string>();
   for (const [, title, short] of text.matchAll(ABBREVIATION_DEFINED)) {
+    // "(…; dalej: ustawa)", then "art. 10 ust. 1 pkt 2 ustawy": read and verified, it stood marked ⚠️ and the
+    // demand's file carried the warning (2026-12-27). Defined for two acts it names neither.
+    if (/^ustaw[aąyę]$/iu.test(short!)) {
+      const act = `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`;
+      defined.set("ustawa", defined.has("ustawa") && defined.get("ustawa") !== act ? "" : act);
+      continue;
+    }
     if (/\p{Lu}{2}|\p{L}\.\s?\p{L}/u.test(short!)) defined.set(abbreviationKey(short!), `ustawy ${title!.replace(/\s+/gu, " ").replace(/[*_]/gu, "").trim()}`);
   }
   return defined;
@@ -610,13 +624,30 @@ export function completeBareArticleActs(
     const found = new RegExp(`${escapeRegExp(reference.span ?? reference.claim)}(?![\\d\\p{L}^¹²³⁴⁵⁶⁷⁸⁹⁰])`, "u").exec(lineText.slice(from));
     if (!found) continue;
     const end = from + found.index + found[0].length;
+    // Words in quotation marks are their source's: the statute's "dłużnika, o których mowa w art. 833 § 6" got "KPC"
+    // written into it (live letter 2026-12-27).
+    const before = lineText.slice(0, end);
+    if (before.lastIndexOf("„") > Math.max(before.lastIndexOf("”"), before.lastIndexOf('"'))) {
+      cursor.set(reference.line, end);
+      continue;
+    }
+    // "art. 168 § 1 i art. 169 ustawy z dnia 17 listopada 1964 r. – Kodeks …": the act named after the last article of
+    // the enumeration is the act of each of them.
+    const listed = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d+\p{L}?[¹²³⁴⁵⁶⁷⁸⁹⁰]*(?:\s*(?:§|ust\.|pkt|lit\.|zd\.)\s*[\d\p{L}]+)*/iu);
+    const last = listed.findIndex((part) => !/^\s*(?:,|;|i|oraz|lub|albo|a\s+także|w\s+zw(?:iązku|\.)\s+z(?:e)?|[–-])\s*$/u.test(part));
+    if (last > 0 && (actsIn(listed[last]!.slice(0, 120)).size > 0 || namesOtherAct(listed[last]!.slice(0, 120)))) {
+      cursor.set(reference.line, end);
+      continue;
+    }
     // An act already written after the article ("art. 36a ustawy o …", "art. 5 AI Act", "art. 23 i 24 KC").
     const own = lineText.slice(end).replace(STATUS_MARKERS, "").split(/(?<![\p{L}])art(?:ykuł\p{L}*|\.)\s*\d/iu)[0]!.slice(0, 120);
     if (actsIn(own).size > 0 || namesOtherAct(own) || euAct(own) || ownAbbreviation(own) || /^\s*(?:,|i|oraz|lub|albo|a także|[–-])\s*\d/u.test(own)) {
       cursor.set(reference.line, end);
       continue;
     }
-    const label = actLabel(act);
+    // A letter that introduced its own abbreviation ("dalej: k.p.c.") keeps it.
+    const dotted = DOTTED_CODE[act];
+    const label = dotted && new RegExp(`dalej:?\\s*[„"*_]*${escapeRegExp(dotted)}`, "u").test(lines.slice(0, reference.line).join("\n")) ? dotted : actLabel(act);
     lines[reference.line - 1] = `${lineText.slice(0, end)} ${label}${lineText.slice(end)}`;
     cursor.set(reference.line, end + label.length + 1);
     completed.push({ line: reference.line, claim: reference.claim, act: label });
@@ -1233,8 +1264,13 @@ export class FinalizationGate {
       const own = new Set(calculated[index]!);
       return own.size === 0 ? [] : amountMatches(lineText).map((amount) => amount.key).filter((key) => key.endsWith("Z") && own.has(key));
     }));
-    const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
+    // "6 × 199,00 zł = 1 194,00 zł" in the letter's table: the same sum in its sentences and in the total.
+    for (const key of writtenProductKeys(text, caseAmounts)) carried.add(key);
     const drafted = draftedLines(lines);
+    // A sum the proposed contract fixes ("poddaje się egzekucji do kwoty 110 000,00 zł") is the parties' own, also
+    // where the notes on the contract name it (lease 2026-12-26: its saving was refused for that sum).
+    for (const index of drafted) for (const amount of statedAmounts(lines[index]!)) if (amount.key.endsWith("Z")) carried.add(amount.key);
+    const carriedTotals = new Set(totalsWithKeys(carried, caseAmounts));
     // "Propozycje liczbowe w polach (14 dni, 30 dni) to wartości umowne": the same terms named in the notes.
     const draftedTerms = new Set([...drafted].flatMap((index) => amountMatches(`termin wynosi: ${lines[index]!}`).map((amount) => amount.key)));
     // A term confirmed by the provision cited next to it, repeated later without a provision
@@ -1283,6 +1319,9 @@ export class FinalizationGate {
         const record = [...columnRecords, ...lineRecords, ...(amount.key.endsWith("P") && /odset/iu.test(lineText) ? interestNotices : [])].find((candidate) => evidenceHasAmount(candidate.evidence!, amount.key));
         if (record) {
           findings.push({ reference, status: "VERIFIED", record });
+        } else if (drafted.has(index) && !STATED_BY_LAW.test(lineText.slice(0, amount.start))) {
+          // The contract cites a provision for the act itself (art. 777 KPC), not for the term the parties set.
+          continue;
         } else if (
           marked.some((span) => span.start >= amount.end && span.start <= amount.end + 3) ||
           (lineRecords.length === 0 && !VERIFIED_MARKER.test(lineText) && UNVERIFIED_MARKER.test(lineText))

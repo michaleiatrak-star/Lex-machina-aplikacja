@@ -80,5 +80,9 @@ describe("contract file from the analizator-umow-v1 pipeline", async () => {
     expect(letterDocumentPlan(turn(["AU-HYBRID"], "AU-STRIP") as never)).toBeNull();
     expect(letterDocumentPlan(turn(["AU-HYBRID", "AU-STRIP", "AU-POST"], "AU-DISC") as never)).toBeNull();
     expect(letterDocumentPlan(turn(["AU-HYBRID", "AU-STRIP"], "AU-POST", "ANALYSIS") as never)).toBeNull();
+    // Every step in one answer: the file from its own text; the last step alone makes no second file.
+    const all = turn(["AU-HYBRID", "AU-STRIP", "AU-POST", "AU-DISC"], null);
+    expect(letterDocumentPlan(all as never)).toBeNull();
+    expect(letterDocumentPlan({ ...all, answerDocument: { sessionId: "s1", contract: true } } as never)).toEqual({ documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: "s1" });
   });
 });

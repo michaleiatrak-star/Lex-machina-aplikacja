@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerCorrection, emptyDeferral, removedSentences, validAnswerCorrections } from "../src/answer-corrections.js";
+import { answerCorrection, emptyDeferral, removedSentences, validAnswerCorrections, CORRECTION_ROUNDS } from "../src/answer-corrections.js";
 
 describe("record of a correcting round", () => {
   const first = [
@@ -47,5 +47,11 @@ describe("an answer without substance", () => {
     expect(emptyDeferral("Przygotuję odpowiedź, ale do jej bezpiecznego sporządzenia muszę najpierw zweryfikować przepisy dotyczące zakazu konkurencji. Następnie przedstawię gotowy projekt pisma.")).toBe(true);
     expect(emptyDeferral("Aby przygotować dokument, potrzebuję jeszcze potwierdzenia podstaw prawnych dotyczących zakazu konkurencji.")).toBe(true);
     expect(emptyDeferral("**Nie mogę jeszcze sporządzić** odpowiedzi; zostanie przygotowana po weryfikacji.")).toBe(true);
+  });
+
+  it("every round the session records can be saved with the message", () => {
+    for (const round of CORRECTION_ROUNDS) {
+      expect(validAnswerCorrections([answerCorrection(round, ["x".repeat(900)], "Zdanie pierwsze o umowie i terminie zapłaty.", "Inne zdanie.")])).toBe(true);
+    }
   });
 });

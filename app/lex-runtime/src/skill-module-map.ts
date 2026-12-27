@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { LexSkillRegistry } from "./registry.js";
-import { draftingSchema, parseSchemaCatalog, type SchemaEntry } from "./skill-schema-catalog.js";
+import { RESTORED_LIMIT, draftingSchema, matchSchema, parseSchemaCatalog, type SchemaEntry } from "./skill-schema-catalog.js";
 
 /**
  * Module maps of a skill read from its SKILL.md (sections such as "Moduły PRIMARY —
@@ -297,10 +297,14 @@ const MATTER_OF: Array<[RegExp, RegExp]> = [
   [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:rozpraw|posiedzeni|zezna|świad(?:ek|k)|przesłucha|w\s+toku|sygn)/iu],
   // Modules of the contract skill, met by any contract's "umowa", "system", "klauzule", "terminy": a corrected software
   // contract was read with the employment, AI-code, AI Act and court-deadline modules (180 000 characters, 2026-12-27).
-  [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:umow\p{L}*\s+o\s+prac|umow\p{L}*\s+pracownicz|pracodawc|zatrudni|etat(?!\p{L}*zow)|stosun\p{L}*\s+prac|kodeks\p{L}*\s+pracy)/iu],
+  [/umowy-umowy-o-prace/u, /(?<!\p{L})(?:umow\p{L}*\s+o\s+prac|umow\p{L}*\s+pracownicz|pracodawc|zatrudni|samozatrudni|etat(?!\p{L}*zow)|stosun\p{L}*\s+prac|kodeks\p{L}*\s+pracy)/iu],
   [/umowy-zakaz-konkurencji/u, /(?<!\p{L})(?:niekonkur|konkuren[ct])/iu],
   [/umowy-fa-founders/u, /(?<!\p{L})(?:founder|założyciel|wspólni[kc]|statut|udziałow|akcjonari|umow\p{L}*\s+spółki|startup)/iu],
-  [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|vibecoding|asystent\p{L}*\s+kodu)/iu],
+  [/umowy-j9a-kod-ai|mod-shared-ai-act/u, /(?<!\p{L})(?:AI|SI|GenAI|LLM)(?!\p{L})|(?<!\p{L})(?:sztuczn\p{L}*\s+inteligencj|uczeni\p{L}*\s+maszynow|chatbot|algorytm|model\p{L}*\s+językow|copilot|vibe\s?cod|asystent\p{L}*\s+kodu)/iu],
+  // The step "read the schema from the table" names two resources for two letters only: a request to the tax office and a
+  // demand for payment were read with the module of consumer credit (2026-12-27).
+  [/mod-ustawa-kredyt-konsumencki-SKD|SPM-skd-oswiadczenie/u, /(?<!\p{L})(?:SKD(?!\p{L})|sankcj\p{L}*\s+kredyt|kredyt\p{L}*\s+(?:darmow|konsumen)|pożyczk\p{L}*\s+konsumen)/iu],
+  [/SPE-ostateczne/u, /(?<!\p{L})(?:ostateczn\p{L}*\s+(?:\p{L}+\s+)?wezwani|wezwani\p{L}*\s+ostateczn)/iu],
   [/pisma-pracodawca-rzeczywisty/u, /(?<!\p{L})(?:pracodawc|pracowni[kc]|zatrudni|umow\p{L}*\s+o\s+pracę|wynagrodzeni\p{L}*\s+za\s+pracę)/iu]
 ];
 
@@ -313,7 +317,9 @@ function matterFits(resource: string, text: string): boolean {
 // (a claim for a child's maintenance, a letter after a hearing with testimony).
 const MATTER_CALLS: Array<[RegExp, RegExp]> = [
   [/MOD-DOBRO-DZIECKA/u, /(?<!\p{L})(?:małoletni|alimen|władz\p{L}*\s+rodziciel|kontakt\p{L}*\s+z\s+(?:dzie|syn|cór))/iu],
-  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:po\s+(?:\p{L}+\s+)?rozpraw|zezna)/iu]
+  [/MOD-PISMO-W-TOKU/u, /(?<!\p{L})(?:po\s+(?:\p{L}+\s+)?rozpraw|zezna)/iu],
+  // A letter to a court that costs a fee: its row says "gdy pismo wymaga opłaty", which no request does (2026-12-27).
+  [/pisma-proste-m6-oplaty/u, /(?<!\p{L})(?:zarzut\p{L}*\s+od\s+nakazu|klauzul\p{L}*\s+wykonalno|(?:wnios\p{L}*\s+o|udziel\p{L}*)\s+(?:udzieleni\p{L}*\s+)?(?:zabezpieczeni|uzasadnieni)|zwolnieni\p{L}*\s+od\s+(?:opłat|koszt)|skarg\p{L}*\s+na\s+(?:\p{L}+\s+)?(?:czynnoś|zaniechani|komornik|bezczynno)|sprzeciw\p{L}*\s+od\s+wyroku\s+zaoczn)/iu]
 ];
 
 /** Entries that apply: the stage (if any) and "always", or a condition the case text meets. */
@@ -388,15 +394,19 @@ export function skillModules(
   args: { text: string; stage?: string | null }
 ): Array<ModuleEntry & { why: string }> {
   const schema = draftingSchema(schemaCatalog(registry, skill), args.text);
-  const fromSchema = (schema?.resources ?? []).map((resource) => ({
+  // A request to restore a time limit goes with the act that was late (art. 169 § 3 KPC): both schemas are read.
+  const late = schema && RESTORED_LIMIT.test(args.text) ? matchSchema(schemaCatalog(registry, skill), args.text.replace(RESTORED_LIMIT, " ")) : null;
+  const fromSchema = [schema, late].flatMap((entry) => (entry?.resources ?? []).map((resource) => ({
     resource,
-    condition: schema!.label,
+    condition: entry!.label,
     heading: "SCHEMATY",
     stage: null,
     always: false,
-    why: schema!.why
-  }));
-  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => (skill !== "analizator-umow-v1" || !/terminy-procesowe/u.test(entry.resource) || COURT_MATTER.test(args.text)) && !fromSchema.some((item) => item.resource === entry.resource));
+    why: entry!.why
+  }))).filter((entry, position, all) => all.findIndex((other) => other.resource === entry.resource) === position);
+  // A letter to the other party costs no court fee and has no procedural limit; its documents name both ("spór rozstrzyga sąd").
+  const toOtherParty = skill === "pisma-proste-v2" && /^(?:SPE|SPE-O|SPN|SPO|SPO-R|SPO-N|SPR|SPM)$/u.test(schema?.code ?? "");
+  const rest = triggeredModules(moduleMap(registry, skill), args).filter((entry) => !(toOtherParty && /pisma-proste-m6-oplaty|JUR:(?:oplaty-sadowe|terminy-procesowe|wzory-urzedowe)/u.test(entry.resource)) && (skill !== "analizator-umow-v1" || !/terminy-procesowe/u.test(entry.resource) || COURT_MATTER.test(args.text)) && !fromSchema.some((item) => item.resource === entry.resource));
   return [...fromSchema, ...rest];
 }
 
@@ -411,18 +421,35 @@ export function windowModuleBudget(model: string, contextTokens?: number, charsP
   return Math.max(MODULE_BUDGET_CHARS, Math.floor((contextTokens ?? 200_000) * (charsPerToken ?? 3.5) * 0.2));
 }
 
-/** Loads the triggered modules within the budget; the rest the model reads itself. */
+/**
+ * A module the skill makes mandatory goes to the model whatever the budget (user 2026-12-27: the claim was
+ * drafted without MOD-BUDOWA-ARGUMENTU, cut by it). The only bound is the model itself: half of its window,
+ * the rest being for the files and the answer; a local model keeps the caller's budget.
+ */
+export function requiredCeiling(model: string, contextTokens?: number, charsPerToken?: number): number | undefined {
+  if (model.startsWith("local/")) return undefined;
+  return Math.floor((contextTokens ?? 200_000) * (charsPerToken ?? 3.5) * 0.5);
+}
+
+/** "zawsze", or "OBOWIĄZKOWE gdy …" whose condition the case meets. */
+export const isRequiredModule = (module: { always: boolean; condition: string }): boolean => module.always || /OBOWIĄZKOW/iu.test(module.condition);
+
+/**
+ * Loads the triggered modules: the mandatory ones first and up to `ceiling`, the conditional ones in what the
+ * mandatory ones leave of the budget; the rest the model reads itself.
+ */
 export function loadModules(
   registry: LexSkillRegistry,
   skill: string,
   modules: Array<ModuleEntry & { why: string }>,
   inContext: ReadonlySet<string>,
-  budget = MODULE_BUDGET_CHARS
+  budget = MODULE_BUDGET_CHARS,
+  ceiling = budget
 ): { loaded: Array<{ resource: string; why: string; content: string }>; toRead: Array<{ resource: string; why: string }> } {
   const loaded: Array<{ resource: string; why: string; content: string }> = [];
   const toRead: Array<{ resource: string; why: string }> = [];
-  let left = budget;
-  for (const module of modules) {
+  let used = 0;
+  for (const module of [...modules.filter(isRequiredModule), ...modules.filter((item) => !isRequiredModule(item))]) {
     if (inContext.has(module.resource)) continue;
     const file = registry.resolveResource(skill, module.resource);
     let content = "";
@@ -432,11 +459,11 @@ export function loadModules(
       content = "";
     }
     if (!content.trim()) continue;
-    if (content.length > left) {
+    if (used + content.length > (isRequiredModule(module) ? Math.max(budget, ceiling) : budget)) {
       toRead.push({ resource: module.resource, why: module.why });
       continue;
     }
-    left -= content.length;
+    used += content.length;
     loaded.push({ resource: module.resource, why: module.why, content });
   }
   return { loaded, toRead };

@@ -37,6 +37,9 @@ const STOP = new Set([
   "wobec", "wedlug", "zgodnie", "pomimo", "mimo", "wzgledu", "wzgledem", "zwiazku", "sprawie", "przypadku", "takze",
   "rowniez", "ktory", "ktora", "ktore", "ktorego", "ktorej", "jego", "tego", "tylko", "miedzy", "poprzez", "wraz", "ponad",
   "okolo", "bardzo", "moze", "mozna", "musi", "jaki", "jaka", "jakie", "jakim",
+  // Any proceeding has acts and filings: "skarga na czynności komornika" loaded the trustee's acts (PrUp, 27 000
+  // characters) and "złożyć" the guardianship module (live run 2026-12-27).
+  "czynnosc", "czynnosci", "zlozyc", "zlozenie", "zlozenia",
   "kto", "kogo", "komu", "kim", "czym", "czego", "gdzie", "dlaczego", "ile",
   // The parties of every proceeding ("powoda", "z powodu choroby" matched the court physician's act).
   "powod", "powoda", "powodu", "powodem", "powodowi", "powodowie", "powodow", "pozwany", "pozwana", "pozwanego", "pozwanej",
@@ -654,6 +657,8 @@ function withLearnedDomain(
   // Learned on Polish matters: for another country it names a domain, never settles it.
   const settles = !abroad && got.confidence >= LEARNED_STRONG;
   const own = ranked.find((row) => row.skill === skill);
+  // The classifier learned "zamawiający" from public procurement: with only that word it does not settle DR-07.
+  if (own && ranked[0] !== own && withoutPrivateOrder(own, text) !== own) return ranked;
   // The phrases' domain named the same thing more precisely ("skarga na czynność komornika"
   // over "komornik"): the longer phrase decides, not the classifier.
   const top = ranked[0];
@@ -866,7 +871,7 @@ function rankByPhrases(
         .map((row) => ownPhrasesFirst(row, rows))
         .map((row) => ({ ...row, modules: suggestDomainModules(registry, row.skill, subject) })),
       subject
-    ).map((row) => withoutClaimInterest(row, subject)).sort((a, b) => b.weight - a.weight || (b.modules[0]?.score ?? 0) - (a.modules[0]?.score ?? 0))
+    ).map((row) => withoutPrivateOrder(withoutClaimInterest(row, subject), subject)).sort((a, b) => b.weight - a.weight || (b.modules[0]?.score ?? 0) - (a.modules[0]?.score ?? 0))
   ).slice(0, limit);
   if (flash.length) return withoutSubsumedPhrases(flash);
   const have = tokens(subject);
@@ -907,6 +912,16 @@ const COUNT_ASKED = /(?<![a-z])(?:policz\w*|oblicz\w*|wylicz\w*|przelicz\w*|ile 
 function withoutClaimInterest<T extends { skill: string; matched: string[]; weight: number }>(row: T, text: string): T {
   if (gridCode(row.skill) !== "dr-16" || !row.matched.length || !row.matched.every((phrase) => CLAIM_INTEREST.has(phrase.toLocaleLowerCase("pl")))) return row;
   return COUNT_ASKED.test(fold(text)) ? row : { ...row, weight: Math.min(row.weight, 1.5) };
+}
+
+// "Zamawiający" and "zamówienie" name the parties of any contract for work, IT or supplies. Without a word of
+// public procurement they are no matter of DR-07 (live test 2026-12-26: a private contract for a shop
+// system loaded three procurement modules, 33 000 characters in every step).
+const PRIVATE_ORDER = new Set(["zamawiający", "zamówienie", "zamówienia"]);
+const PROCUREMENT_SIGN = /(?<![a-z])(?:pzp|swz|siwz|kio|przetarg\w*|wadi\w*|ofert\w* (?:najkorzystniejsz|przetargow)\w*|zamowie\w* (?:publiczn|sektorow|podprog|uzupelniajac|bagatel)\w*|publiczn\w* zamowie\w*|udzieleni\w* zamowieni\w*|zamawiajac\w* publiczn\w*|krajow\w* izb\w* odwolawcz\w*|gmin\w*|powiat\w*|wojewodztw\w*|starost\w*|urz(?:ad|ed)\w*|skarb\w* panstwa|szpital\w*|dotacj\w*|unijn\w*|wykluczen\w*|wykluczy\w*|odrzuc\w* ofert\w*|podprogow\w*)/u;
+function withoutPrivateOrder<T extends { skill: string; matched: string[]; weight: number }>(row: T, text: string): T {
+  if (gridCode(row.skill) !== "dr-07" || !row.matched.length || !row.matched.every((phrase) => PRIVATE_ORDER.has(phrase.toLocaleLowerCase("pl")))) return row;
+  return PROCUREMENT_SIGN.test(fold(text)) ? row : { ...row, weight: Math.min(row.weight, 0.25) };
 }
 
 // A later domain's phrase that is part of a longer phrase of the first ("umowa na czas określony"

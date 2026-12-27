@@ -43,6 +43,8 @@ describe("0.1.100 (user's app transcripts, 2026-11-17)", () => {
     expect(motionProvisionsWithoutPremises(bad)).toEqual(["art. 272"]);
     expect(argumentSchemaGaps(bad).map((gap) => gap.element)).toContain("PRZESŁANKI WNIOSKU");
     expect(motionProvisionsWithoutPremises(`${bad} Konfrontacja z art. 272 KPC jest dopuszczalna, ponieważ zeznania świadków X i Y przeczą sobie.`)).toEqual([]);
+    // The reasons in the next sentence of the same paragraph.
+    expect(motionProvisionsWithoutPremises(`${bad} Wniosek o konfrontację (art. 272 KPC) składam na ten wypadek. Zeznania świadków X i Y są sprzeczne, więc trzeba je wyjaśnić.`)).toEqual([]);
   });
 
   it("AUTO stops at STOP 2 (W2 closed) so the draft's file is made, then goes on to W3 and FINAL", async () => {

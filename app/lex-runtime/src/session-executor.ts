@@ -128,6 +128,7 @@ import { CASE_FILE_READ_TOOL, CaseFileToolRuntime, type CaseFileAccess } from ".
 import { currentReferenceText } from "./skill-selection.js";
 import { euroRatesForDueMonths } from "./nbp-rates.js";
 import { editBlocks, secondReview, secondReviewSection } from "./second-review.js";
+import { countFields } from "./document-completeness.js";
 import { INDEPENDENT_REVIEW_TOOL, IndependentReviewToolRuntime, lastReviewVerdict, newAuthorMarker, reviewReportSection, reviewerInstructions, type ReviewerToolset } from "./independent-review.js";
 import { PleadingCheckToolRuntime } from "./pleading-check-tool.js";
 import { instructionAttemptNote, scanForInstructions } from "./prompt-injection-scan.js";
@@ -278,7 +279,7 @@ import { checkProvisionsAtEventDates, eventDates } from "./event-date-check.js";
 import { countryDisclaimer, parseDisclaimer, splitTrailingDisclaimer, withSectionBeforeDisclaimer, withDisclaimer } from "./legal-disclaimer.js";
 import { criminalDocument, criminalMatter } from "./matter-signals.js";
 import { classifyRoute, routeAmbiguity } from "./route-classifier.js";
-import { requestIntent } from "./request-intent.js";
+import { requestIntent, requestOf } from "./request-intent.js";
 import { buildAccentMap, restoreAccents, type AccentMap } from "./accent-restoration.js";
 import { splitContractEdits, type ContractEdit } from "./contract-final-edits.js";
 import { answerCorrection, CORRECTED_ANSWER_FORM, emptyDeferral, NO_ANSWER_CORRECTION, removedSentences, rewriteRejection, applyPointEdits, POINT_EDITS_FORM, POINT_EDITS_ROUND, type AnswerCorrection } from "./answer-corrections.js";
@@ -306,12 +307,12 @@ import {
   replyRolesPrompt
 } from "./task-routing.js";
 import { CONTRACT_BUDGET_CHARS, contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { loadModules, modulesPrompt, schemaCatalog, skillModules } from "./skill-module-map.js";
+import { loadModules, modulesPrompt, requiredCeiling, schemaCatalog, skillModules } from "./skill-module-map.js";
 import { domainHintPrompt, parseFlashRouting, PERJURY_CAUTION, rankDomains, signalModule, signalModules, suggestDomainModules, withoutAuthors, type DomainModule, type FlashRoute } from "./domain-module-map.js";
 import { arbitrateDomains, borderlineCandidates, domainFallbackChoice, domainFallbackTarget, fallbackDomains } from "./domain-fallback.js";
 import { isNonLegalMessage } from "./turn-gate.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
-import { orderTurnDomains } from "./cited-domains.js";
+import { letterHeadingDomains, orderTurnDomains } from "./cited-domains.js";
 import { issueKey } from "./case-work.js";
 import { longDocumentRule } from "./long-document.js";
 import { CourtToolRuntime } from "./courts/court-tool-runtime.js";
@@ -374,7 +375,7 @@ import { caseContentCorrectionPrompt, caseContentFindings, caseContentWarning, c
 import { OFFLINE_ANSWER_NOTE, offlineTurn } from "./local-offline-mode.js";
 import { STATUTE_JUDGE_BATCH, STATUTE_JUDGE_BATCH_LOCAL, STATUTE_JUDGE_SYSTEM, claimsWithWording, parseStatuteVerdicts, statuteJudgePrompt, demoteContradictedMarkers, moveStatuteWarningsOutOfLetter, shortenRepeatedStatuteWarnings, statuteContentWarning, statuteCorrectionPrompt, statuteItems, statuteProblems } from "./statute-content-check.js";
 import { judgeReplies } from "./judge-replies.js";
-import { answerLetterMarkup } from "./answer-document.js";
+import { answerContractLines, answerLetterLines, answerLetterMarkup, contractText, letterText as answerLetterText } from "./answer-document.js";
 import { statuteClaimsInLine } from "./status-consistency-gate.js";
 import { keepReadFigures, readFiguresText } from "./read-figures.js";
 import { earlierSourcedLines, fieldUnsourcedFigures, sourcedRates, unsourcedFiguresWarning, withoutReplacedWording, writtenLetterText } from "./unsourced-figures.js";
@@ -1344,8 +1345,8 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  // contractEdits: the changes of a contract's last reading put into its kept text; a new file is made.
-  answerDocument?: { sessionId: string; letter?: boolean; contractEdits?: number };
+  // contract: this answer holds a contract; contractEdits: changes of a last reading put into the kept contract, a new file is made.
+  answerDocument?: { sessionId: string; letter?: boolean; contract?: boolean; contractEdits?: number };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;
@@ -4516,7 +4517,10 @@ export class SafeSessionExecutor implements SessionExecutor {
         console.error(`ACT_MODULES:${JSON.stringify(acts.modules.map((item) => ({ resource: path.basename(item.resource), rule: item.rule, why: item.why.slice(0, 160), from: named.has(item.resource) ? "pytanie" : "dokumenty" })))}`);
       }
       if (acts.modules.length || acts.rejected.length) {
-        const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources);
+        const loaded = loadActModules(this.registry, withParts(this.registry, acts.modules, caseText), contextResources, undefined, {
+          ceiling: requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken),
+          is: (item) => named.has(item.resource)
+        });
         for (const item of loaded.loaded) {
           contextResources.add(item.resource);
           audit.record("resource_read", item.resource, "OK", { detail: `runtime-preload;act-map;${item.rule}` });
@@ -4548,7 +4552,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       // The question's domains, and the matter the documents' headings state (court, division, subject
       // of the case: "Wydział Pracy … o wynagrodzenie" is labour law whatever the question's words).
       const headingText = documentHeadings(attachments);
-      const headingDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
+      const statedDomains = headingText ? rankDomains(this.registry, this.flashRoutes(), headingText).filter((domain) => domain.strong) : [];
+      const simpleLetter = requestIntent(requestOf(questionText), (skill) => this.registry.skills.has(skill))?.primary === "pisma-proste-v2";
+      const headingDomains = simpleLetter ? letterHeadingDomains(statedDomains) : statedDomains;
       const plainQuestion = rankDomains(this.registry, this.flashRoutes(), questionText);
       // Routing by meaning (semantic-routing.ts) where no strong phrase settles the domain; a follow-up
       // naming no domain keeps the thread's (below), not the domain of its own few words.
@@ -4942,7 +4948,9 @@ export class SafeSessionExecutor implements SessionExecutor {
       } else if (!request.model.startsWith("local/") && !editSettled && !taskRoute?.reason.startsWith("kontynuacja")) {
         // What the words alone ask for, by the explicit intents only ("przygotuj pytania do
         // świadka", "napisz pozew"); a vague question ("co mam zrobić?") names no skill.
-        const wordsOnly = materials.length ? (requestIntent(taskQuery, (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;
+        // Without what is asked besides the letter: "Podaj też, do kiedy trzeba je złożyć" read as a question about a
+        // deadline and sent a motion of the simple catalogue to the classifier, then to the pleading (live 2026-12-27).
+        const wordsOnly = materials.length ? (requestIntent(requestOf(taskQuery), (skill) => Boolean(this.registry.get(skill)))?.primary ?? null) : null;
         const ambiguity = routeAmbiguity({
           question: pathFacts.query,
           decided: taskRoute?.primary ?? null,
@@ -4998,7 +5006,11 @@ export class SafeSessionExecutor implements SessionExecutor {
         );
         const contract = executiveContract(this.registry, skill, (body) => compactForModel(body, undefined, inactiveComponents, stages, optInComponents).text);
         if (contract) {
-          const loaded = loadContract(this.registry, contract, { inContext: contextResources, budget: CONTRACT_BUDGET_CHARS / 2 });
+          const loaded = loadContract(this.registry, contract, {
+            inContext: contextResources,
+            budget: CONTRACT_BUDGET_CHARS / 2,
+            ceiling: requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken)
+          });
           for (const item of loaded.loaded) {
             contextResources.add(item.resource);
             audit.record("resource_read", item.resource, "OK", { detail: "runtime-preload;executive-contract" });
@@ -5072,7 +5084,9 @@ export class SafeSessionExecutor implements SessionExecutor {
               opponentPleadingTrigger(pathFacts.query, recognisedDocuments)
             ].join("\n")
           }),
-          contextResources
+          contextResources,
+          undefined,
+          requiredCeiling(request.model, request.modelContextTokens, request.tokenCharsPerToken)
         );
         if (modules.loaded.length || modules.toRead.length) {
           for (const item of modules.loaded) {
@@ -6096,7 +6110,8 @@ export class SafeSessionExecutor implements SessionExecutor {
     // A marker carried over with an older date is this turn's reading of the same link: dated anew.
     // The edits of a contract's last reading are for the application, not for the reader nor for the gates.
     const contractTurn = request.contractWorkflowContext;
-    const contractEdits = contractTurn && contractTurn.mode !== "ANALYSIS" && (contractTurn.checkpoints ?? [contractTurn.checkpoint]).includes("AU-DISC")
+    const contractSteps = contractTurn ? contractTurn.checkpoints ?? [contractTurn.checkpoint] : [];
+    const contractEdits = contractTurn && contractTurn.mode !== "ANALYSIS" && contractSteps.includes("AU-DISC") && !contractSteps.includes("AU-STRIP")
       ? splitContractEdits(execution.output)
       : null;
     if (contractEdits) execution.output = contractEdits.text;
@@ -6409,7 +6424,7 @@ export class SafeSessionExecutor implements SessionExecutor {
               anchors: [...cited.entries()].filter(([title]) => actName(title) === item.act).flatMap(([, claims]) => claims),
               line: pendingAmendmentLine(item)
             }));
-            modelOutput = placeLegislativeNotes(modelOutput, notes);
+            modelOutput = placeLegislativeNotes(modelOutput, notes, contractText(modelOutput) ? answerContractLines(modelOutput) : answerLetterLines(modelOutput));
             step("VERIFY", `prace legislacyjne w Sejmie: ${pending.map((item) => `druk ${item.number}`).join(", ")}`);
           }
           audit.record("gate", "SEJM_PENDING_AMENDMENTS", "OK", { acts: [...cited.keys()].length, pending: pending.map((item) => `${item.act}:${item.term}/${item.number}`), stalled: found.filter(stalledAmendment).map((item) => `${item.act}:${item.term}/${item.number}`) });
@@ -8001,6 +8016,16 @@ export class SafeSessionExecutor implements SessionExecutor {
     const letterDraft = protectedProcessContext?.draft?.text ?? null;
     const writtenStep = pleadingStepText(demotedText, letterDraft);
     const writtenLetter = writtenStep.kind === "FULL" ? writtenStep.text : writtenStep.kind === "UNCHANGED" ? letterDraft : null;
+    const finalLetter = writtenLetter ?? answerLetterText(demotedText);
+    const reviewEvents = independentReview?.auditEvents() ?? [];
+    const lastRound = Math.max(0, ...reviewEvents.map((event) => event.round));
+    const finalAudit = finalLetter && !request.processWorkflowContext
+      ? {
+          reviewers: new Set(reviewEvents.filter((event) => event.round === lastRound && !event.error).map((event) => event.role)).size,
+          ...(reviewEvents.length ? { verdict: lastReviewVerdict(reviewEvents) } : {}),
+          fields: countFields(finalLetter)
+        }
+      : null;
     const pleadingSteps =
       pleadingAsked && freeText && !stepWithoutLetter && !waitsForUser(demotedText)
         ? confirmedSteps({
@@ -8011,6 +8036,7 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...(request.processWorkflowContext?.register ? { checkpoints: request.processWorkflowContext.register } : {}),
             gates: gateI.checks.map((item) => ({ id: item.id, result: item.result })),
             answer: writtenLetter ?? demotedText,
+            ...(finalAudit ? { finalAudit } : {}),
             wholeLetter: writtenLetter !== null || answerLetterMarkup(demotedText) !== null
           })
         : null;
@@ -8222,8 +8248,7 @@ export class SafeSessionExecutor implements SessionExecutor {
       (skill === "analizator-umow-v1" &&
         request.contractWorkflowContext !== undefined &&
         request.contractWorkflowContext.mode !== "ANALYSIS" &&
-        (request.contractWorkflowContext.checkpoint === "AU-GENSHARED" || request.contractWorkflowContext.checkpoint === "AU-HYBRID" ||
-          request.contractWorkflowContext.checkpoint === "AU-POST"));
+        (request.contractWorkflowContext.checkpoints ?? [request.contractWorkflowContext.checkpoint]).some((item) => item === "AU-GENSHARED" || item === "AU-HYBRID" || item === "AU-POST"));
     const nextFrom =
       taskRoute
         ? { skill: taskRoute.primary, then: taskRoute.then }

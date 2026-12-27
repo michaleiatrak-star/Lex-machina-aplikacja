@@ -7,7 +7,8 @@ import {
   coreLawEliCaution,
   repairDzuPdfEncoding,
   splitArticles,
-  stripPdfPageHeaders
+  stripPdfPageHeaders,
+  splitParagraphs, needsAnchorUpgrade, regulationParagraphs, withoutNeighbourActs, wholeActBeforeForms
 } from "../src/core-law-index.js";
 import { verifyFromCoreLaw } from "../src/core-law-verification.js";
 
@@ -30,6 +31,11 @@ describe("PDF text of old Dz.U.", () => {
     );
     // Poprawny tekst (także z obcymi znakami) zostaje bez zmian.
     expect(repairDzuPdfEncoding("Café à la carte, małego")).toBe("Café à la carte, małego");
+    expect(repairDzuPdfEncoding("„ZAS¸U˚ONY” PA¡STWA CZ¢Âå ROZPORZÑDZENIE èRÓDE¸")).toBe("„ZASŁUŻONY” PAŃSTWA CZĘŚĆ ROZPORZĄDZENIE ŹRÓDEŁ");
+    // Dwa kodowania w jednym akcie (DU/2001/81): Ñ to "Ą" w krojach PL, a "Ń" w krojach CE.
+    expect(repairDzuPdfEncoding("ROZPORZÑDZENIE ma∏e\nZAK£AD UBEZPIECZEÑ\nWYP£ACONYCH ŒWIADCZEÑ W CIÊ¯AR\n5 m³ wody")).toBe(
+      "ROZPORZĄDZENIE małe\nZAKŁAD UBEZPIECZEŃ\nWYPŁACONYCH ŚWIADCZEŃ W CIĘŻAR\n5 m³ wody"
+    );
   });
 
   it("removes Dz.U. page headers, also split by OCR into two lines", () => {
@@ -200,6 +206,75 @@ describe("scanned ELI PDFs", () => {
     expect(read).toBe(0);
     expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2", "§3"]);
     expect(index.status().acts.find((item) => item.eli === "DU/2015/1984")!.unavailable ?? null).toBeNull();
+  });
+
+  it("a regulation whose forms fill most pages is read from its text layer, without OCR (DU/2001/408)", () => {
+    const page = (text: string) => [text, "Załącznik nr 1 Wzory klauzul", "", "", ""];
+    const whole = "§ 1. Przepisy stosuje się do układów.\n§ 2. Rejestracji dokonuje się na wniosek.\n§ 3. Rozporządzenie wchodzi w życie po upływie 14 dni.";
+    expect(wholeActBeforeForms(page(whole), [3, 4, 5])).toBe(true);
+    // The rest of the provisions may stand on the pictures: no final provision, a gap, a picture in between.
+    expect(wholeActBeforeForms(page("§ 1. Przepisy.\n§ 2. Rejestracja."), [3, 4, 5])).toBe(false);
+    expect(wholeActBeforeForms(page(whole.replace("§ 2. Rejestracji dokonuje się na wniosek.\n", "")), [3, 4, 5])).toBe(false);
+    expect(wholeActBeforeForms(["§ 1. Przepisy.", "", "§ 2. Rozporządzenie wchodzi w życie."], [2])).toBe(false);
+    expect(wholeActBeforeForms(["", ""], [1, 2])).toBe(false);
+  });
+
+  it("provisions of the neighbouring acts on shared pages are not this act's own (DU/2001/1318)", () => {
+    const first = "§ 2. Rozporządzenie wchodzi w życie po 14 dniach.\nMinister Zdrowia\n1318\n\u2063ROZPORZĄDZENIE MINISTRA ZDROWIA\n§ 1. Rejestr.";
+    const last = "§ 2. Rozporządzenie wchodzi w życie 1 stycznia 2002 r.\n1319\nROZPORZĄDZENIE MINISTRA PRACY\n§ 1. Inny akt.\n§ 3. Inny przepis.";
+    const own = withoutNeighbourActs([first, last], ["Poz. 1317 i 1318", "Poz. 1318 i 1319"], "DU/2001/1318");
+    expect(own[0]).toMatch(/^1318\n/);
+    expect(splitParagraphs(own.join("\n")).articles).toEqual({ "§1": "§ 1. Rejestr.", "§2": "§ 2. Rozporządzenie wchodzi w życie 1 stycznia 2002 r." });
+    expect(wholeActBeforeForms([...own, "Załącznik", ""], [4])).toBe(true);
+    // Its own provisions begin on the second page (DU/2001/891); a mark before the heading (DU/1999/473).
+    const later = ["§ 3. Inspektorzy.\n891\n· ROZPORZĄDZENIE RADY MINISTRÓW\nw sprawie odznaki", "§ 1. Ustanawia się odznakę."];
+    expect(withoutNeighbourActs(later, ["Poz. 889, 890 i 891", "Poz. 891"], "DU/2001/891")[0]).toMatch(/^891\n/);
+    // The page header names no other item: the number can stand after the act's own text (two columns, DU/2001/408).
+    const columns = ["§ 1. Przepisy stosuje się.\n1318\nROZPORZĄDZENIE MINISTRA\n§ 2. Koniec."];
+    expect(withoutNeighbourActs(columns, ["Poz. 1318"], "DU/2001/1318")).toEqual(columns);
+    expect(withoutNeighbourActs(columns, ["Poz. 1317 i 1318"], "DU/2001/1318")).toEqual(columns);
+    // A number in the text without an act's heading under it cuts nothing.
+    const plain = ["§ 1. W poz.\n1318\notrzymuje brzmienie.\n§ 2. Koniec."];
+    expect(withoutNeighbourActs(plain, ["Poz. 1317 i 1318"], "DU/2001/1318")).toEqual(plain);
+  });
+
+  it("a connection cut once is tried again in the same run; a held text stays and is not shown as an error", async () => {
+    const pageTexts = ["§ 1. Rozporządzenie określa wzór.\n§ 2. Rozporządzenie wchodzi w życie."];
+    const pdf = { extract: async () => ({ text: pageTexts.join("\n"), pages: 1, bytes: 4, pageTexts }) };
+    const { fetcher } = fakeEli({ "DU/2015/1984": { title: "Rozporządzenie", type: "Rozporządzenie", status: "obowiązujący", textPDF: true } });
+    let cuts = 1;
+    const cutting = async (url: string) => {
+      if (/2015\/1984/u.test(url) && (url.endsWith("text.pdf") || cuts > 1) && cuts-- > 0) throw new TypeError("terminated");
+      return fetcher(url);
+    };
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), cutting, pdf, () => Date.parse("2026-12-27T10:00:00Z"), 0);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/2015/1984", baseEli: "DU/2015/1984", title: "Rozporządzenie" }, "admin");
+    await settled(index);
+    expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2"]);
+    expect(index.summary("DU/2015/1984")!.lastError).toBeNull();
+    cuts = 1_000;
+    await index.checkNow();
+    const act = index.status().acts.find((item) => item.eli === "DU/2015/1984")!;
+    expect(act.state).toBe("CHECK_DUE");
+    expect(act.lastError).toContain("Połączenie z ELI zostało przerwane (terminated). Kopia zachowuje dotychczasowy tekst");
+    expect(index.currentRecord("DU/2015/1984")!.articleOrder).toEqual(["§1", "§2"]);
+  });
+
+  it("a regulation with an article left by the neighbouring act stays a regulation; paragraphs printed '§ 10.1.' count", () => {
+    const body = "§ 1. Rozporządzenie określa.\nArt. 2. Ustawa wchodzi w życie.\n§ 2. Zgłoszenie.\n§ 3.1. Barwny projekt.";
+    expect(regulationParagraphs("Rozporządzenie", body)).toBe(true);
+    expect(regulationParagraphs("Ustawa", body)).toBe(false);
+    expect(regulationParagraphs("Rozporządzenie", "Art. 1. Prawo.\n§ 1. Zasady.\n§ 2. Reszta.")).toBe(false);
+    expect(splitParagraphs(body).order).toEqual(["§1", "§2", "§3"]);
+  });
+
+  it("a copy from whole pages of the issue is read again once; later files and new readings are not", () => {
+    const held = { extraction: 5 as const, textSource: "pdf" as const, articleOrder: [], eli: "DU/2002/1932" };
+    expect(needsAnchorUpgrade(held)).toBe(true);
+    expect(needsAnchorUpgrade({ ...held, ownPages: true })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, eli: "DU/2012/5" })).toBe(false);
+    expect(needsAnchorUpgrade({ ...held, textSource: "html" })).toBe(false);
   });
 
   it("an act refused for the former reason is tried again without waiting a day", async () => {

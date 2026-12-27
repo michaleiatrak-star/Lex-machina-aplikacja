@@ -12,6 +12,12 @@ const WRONG = [
 ].join("\n");
 
 describe("the last day of a deadline", () => {
+  it("a free day named to explain the shift is no wrong end (objection of 2026-12-26)", () => {
+    const text = "Nakaz doręczono 12 grudnia 2026 r., termin wynosi dwa tygodnie.\n\nTermin do wniesienia sprzeciwu upływa 28 grudnia 2026 r., ponieważ 26 grudnia 2026 r. jest sobotą i dniem ustawowo wolnym od pracy, a 27 grudnia 2026 r. niedzielą.";
+    expect(deadlineFindings(text)).toEqual([]);
+    expect(deadlineFindings("Nakaz doręczono 12 grudnia 2026 r., termin wynosi dwa tygodnie i upływa 27 grudnia 2026 r.")).toHaveLength(1);
+  });
+
   it("counts days, weeks and months and moves off free days", () => {
     expect(deadlineEnd("2026-12-02", { count: 2, unit: "tygodnie" }).end).toBe("2026-12-16");
     expect(deadlineEnd("2026-12-10", { count: 14, unit: "dni" })).toEqual({ nominal: "2026-12-24", end: "2026-12-28" });
@@ -107,5 +113,11 @@ describe("several events in one answer (live contract and pleading, 2026-12-25)"
   });
   it("takes a day interest runs from for no end of a term", () => {
     expect(deadlineFindings("Wezwanie doręczono 30 czerwca 2025 r., termin 14 dni. Powód wnosi o odsetki do dnia 14 lipca 2025 r. oraz odsetki od kwoty 122 040 zł od dnia 15 lipca 2025 r.")).toEqual([]);
+  });
+  it("takes the end of a stated range of days for no end of a term", () => {
+    const served = "Fakturę doręczono 16 grudnia 2026 r., termin zapłaty wynosi 14 dni od doręczenia.\n\n";
+    expect(deadlineFindings(`${served}Stopa odsetek od dnia 1 lipca do dnia 31 grudnia 2026 r. wynosi 13,75%.`)).toEqual([]);
+    expect(deadlineFindings(`${served}Termin zapłaty upływa 31 grudnia 2026 r.`)).toEqual([expect.objectContaining({ correct: "2026-12-30" })]);
+    expect(deadlineFindings(`${served}Termin zapłaty biegnie od 17 grudnia 2026 r. do dnia 31 grudnia 2026 r.`)).toEqual([expect.objectContaining({ correct: "2026-12-30" })]);
   });
 });

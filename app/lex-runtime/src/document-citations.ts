@@ -696,6 +696,9 @@ function linkUnmarkedQuotes(
     if (/(?:\bz\s+tytułem|\btytu[łl]\p{L}*\s+(?:przelewu|wpłaty|płatności)|\bz\s+dopiskiem)\s*:?\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 40), match.index))) continue;
     // "**Proponowane brzmienie tezy we wniosku dowodowym:** „na okoliczność…”": the answer's own proposal.
     if (/(?<![\p{L}])proponowan\p{L}*\s+(?:brzmieni\p{L}*|treś\p{L}*|tez\p{L}*|zapis\p{L}*)[^\n„”.]{0,80}:[*_\s]*$/iu.test(text.slice(Math.max(0, match.index - 160), match.index))) continue;
+    // "zmień żądanie albo dopisz: „Wnoszę o wstrzymanie wykonania wyroku”": words the answer tells the user to write;
+    // asked to give their source, the model spent a whole round on them (live letter 2026-12-27).
+    if (/(?<![\p{L}])(?:dopisz|wpisz|dodaj|wstaw|napisz)(?:\s+(?:zdanie|punkt|wiersz|słowa|w\s+piśmie|w\s+pkt\s+\S+))?\s*:\s*[*_]*$/iu.test(text.slice(Math.max(0, match.index - 60), match.index))) continue;
     // "Czy dostała Pani też decyzję, że „nie podlega Pani ubezpieczeniom”?": a question to the
     // user about a document's wording, not a quote from it (live C12-027). A quote given after
     // a colon ("pozwany napisał: „…”, prawda?") is still presented as the document's text.

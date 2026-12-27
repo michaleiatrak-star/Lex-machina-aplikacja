@@ -62,12 +62,15 @@ export const CONTRACT_CHECKPOINT_EXCERPTS: Partial<Record<ContractCheckpoint, Ar
   ]
 };
 
+const ONE_PASSAGE = /(?<!\p{L})(?:§\s*\d|paragraf|ust(?:ęp\p{L}*|\.)\s*\d|punkt\p{L}*|pkt|klauzul|zapis(?!\p{L}*\s+umow)|fragment|postanowieni)/iu;
+const WHOLE_CONTRACT = /(?<!\p{L})(?:(?:cał|pełn)\p{L}*\s+(?:\p{L}+\s+){0,2}(?:umow|umów|tekst|kontrakt|porozumieni|dokument)|(?:popraw|skoryguj|korekt|zredaguj|przeredaguj)\p{L}*\s+(?:(?!fragment|klauzul|zapis|punkt|paragraf|postanowieni)\p{L}+\s+){0,2}(?:umow|umów|kontrakt|porozumieni))/iu;
+
 const CONTRACT_WORDS = /(?<![\p{L}])(?:umow|umów|kontrakt|porozumieni|ugod|NDA)\p{L}*/iu;
 const OTHER_DOCUMENT = /(?<![\p{L}])(?:regulamin|polityk|uchwał|statut|klauzul\p{L}*\s+informacyjn|wypowiedzeni|pełnomocnictw)\p{L}*/iu;
 
 /**
  * What the step reads: its excerpts, and for the step that writes the document the skill's own workflow of the mode
- * (a correction of a whole contract, a new contract) with the rules of style. A regulation, a resolution or a policy
+ * (a correction of a whole contract or of one passage, a new contract) with the rules of style. A regulation, a resolution or a policy
  * has its own generator, named in SKILL.md: none is chosen here.
  */
 export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoint: ContractCheckpoint, request: string): Array<{ resource: string; heading?: string }> {
@@ -76,7 +79,7 @@ export function contractCheckpointExcerpts(mode: ContractWorkflowMode, checkpoin
   return writes
     ? [
         ...own,
-        { resource: `analizator-umow-v1/workflows/${mode === "REDACTION" ? "korekta-umowy" : "generator-umowy"}.md` },
+        { resource: `analizator-umow-v1/workflows/${mode === "DRAFT" ? "generator-umowy" : ONE_PASSAGE.test(request) && !WHOLE_CONTRACT.test(request) ? "popraw-fragment" : "korekta-umowy"}.md` },
         { resource: "analizator-umow-v1/references/generator/style-format-generowania.md" }
       ]
     : own;

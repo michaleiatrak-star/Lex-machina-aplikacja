@@ -14,14 +14,21 @@ const ENDS = /^[ \t]*(?:#{1,6}[ \t]+(?!\**[ \t]*(?:§|załącznik|preambuła|roz
 const NEW_WORDING = /(?<![\p{L}])(?:otrzymuj[eą]|nadaj[eą]|nadać|proponuj\p{L}*)[^„\n]{0,80}?brzmieni\p{L}*[^„\n]{0,40}:?\**\s*„/giu;
 const REPORTED = /(?<![\p{L}])(?:stanowi|przewiduje|przewidywał\p{L}*|zgodnie\s+z|zgodnie\s+ze)(?![\p{L}])[^.\n]{0,120}$/iu;
 
+// The contract between the application's marks (contractPrompt), with its attachments; and a file that is the
+// contract alone: a protocol's "Uwagi" in an attachment ended it, and "7 dni" of the next one blocked the file
+// (lease of 2026-12-27).
+const FRAME = /^[ \t]*=== TEKST UMOWY ===[ \t]*\n([\s\S]*?)\n[ \t]*=== KONIEC TEKSTU UMOWY ===/gmu;
+const ANSWER_AROUND = /^[ \t]*#{1,6}[ \t]+(?!\**[ \t]*(?:§|załącznik|preambuła|rozdział|postanowieni|\d+[.)]))|⚖️/imu;
+
 export function draftedAgreementSpans(text: string): DraftedSpan[] {
-  const spans: DraftedSpan[] = [];
+  const spans: DraftedSpan[] = [...text.matchAll(FRAME)].map((frame) => ({ start: frame.index!, end: frame.index! + frame[0].length }));
   for (const title of text.matchAll(TITLE)) {
     const start = title.index!;
     if (spans.some((span) => start < span.end)) continue;
     const body = start + title[0].length;
     if (!PARTIES.test(text.slice(body, body + 700))) continue;
-    const end = ENDS.exec(text.slice(body));
+    const alone = !text.slice(0, start).trim() && /^[ \t]*(?:#{1,6}[ \t]+)?\**§[ \t]*1(?!\d)/mu.test(text.slice(body));
+    const end = (alone ? ANSWER_AROUND : ENDS).exec(text.slice(body));
     spans.push({ start, end: end ? body + end.index : text.length });
   }
   for (const wording of text.matchAll(NEW_WORDING)) {

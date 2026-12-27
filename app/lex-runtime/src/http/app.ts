@@ -35,7 +35,7 @@ import { asksForSingleSteps, closePendingStep, joinedCheckpoints, joinedStepsAhe
 import { CHECKPOINT_STAGE, PROCESS_PLEADING_CHECKPOINTS, nextRequiredProcessCheckpoint, type ProcessPleadingCheckpoint as AheadCheckpoint } from "../process-pleading-state.js";
 import type { EvidencePolicy } from "../document-evidence.js";
 import { asksAbout, asksToDraft } from "../skill-schema-catalog.js";
-import { draftsCourtPleading } from "../routing-materials.js";
+import { draftsCourtPleading, simpleComplaint } from "../routing-materials.js";
 import {
   PERSON_CASES,
   type NameFormCorrection,
@@ -330,6 +330,7 @@ import {
 } from "../chronology-date-trigger.js";
 import {
   contractCheckpointsClosedByAnswer,
+  joinsContractSteps,
   createContractAnalysisState,
   nextContractCheckpoint,
   type ContractAnalysisState
@@ -9181,7 +9182,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           // An analysis answer is an opinion; its draft names what stayed unverified.
           const ast = letterMarkupAst(answerMarkup.markup, {
-            documentType: !answerMarkup.letter ? "opinion" : documentType === "pleading" || documentType === "contract" ? documentType : "letter",
+            documentType: answerMarkup.contract ? "contract" : !answerMarkup.letter ? "opinion" : documentType === "pleading" || documentType === "contract" ? documentType : "letter",
             styleProfile: effectiveStyleProfile
           });
           const ready = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", (caseDataKey) =>
@@ -12632,7 +12633,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       const pleadingRequested =
         routedByModel
           ? routedByModel.skill === "pisma-procesowe-v3" && routedByModel.pipeline === "ETAPOWY" && pleadingCase && Boolean(options.registry.get("pisma-procesowe-v3"))
-          : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage);
+          : keywordPlan.id === "PROCESS_PLEADING_V1" && !pleadingRedaction && pleadingCase && draftsCourtPleading(turnMessage) &&
+            !simpleComplaint(turnMessage, materialSkills[0] ?? routerExecutive);
       const previewPlan = pleadingRequested
         ? createDeterministicWorkflowPlan(options.registry, "pisma-procesowe-v3")
         : routedWorkflowSkill
@@ -13484,7 +13486,14 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
 
         const permit =
           requireContractExecutionPermit(
-            state
+            state,
+            // A small contract: all its open steps in one answer (joinsContractSteps); a local model does one.
+            !request.model.startsWith("local/") &&
+              !asksForSingleSteps(parseSkillSelectionEnvelope(request.query).query) &&
+              joinsContractSteps({
+                files: (request.documentAttachments ?? []).length,
+                chars: (request.documentAttachments ?? []).reduce((sum, attachment) => sum + attachment.chunks.reduce((total, chunk) => total + chunk.text.length, 0), 0)
+              })
           );
         request.contractWorkflowContext = {
           mode:
@@ -15396,7 +15405,9 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // it; its report never takes the contract's place.
       const lastReading = Boolean(
         result.contractWorkflow && result.contractWorkflow.mode !== "ANALYSIS" &&
-        (internalState?.contractEdits || result.contractWorkflow.closedCheckpoints?.at(-1) === "AU-DISC")
+        (internalState?.contractEdits || result.contractWorkflow.closedCheckpoints?.at(-1) === "AU-DISC") &&
+        // A small contract is written and read in one answer (joinsContractSteps): that answer is the contract.
+        !request.contractWorkflowContext?.checkpoints?.includes("AU-STRIP")
       );
       if (lastReading && knowledge.caseId && options.caseMemoryStore && options.caseAccessService && result.answer) {
         const edits = internalState?.contractEdits ?? [];
@@ -15409,7 +15420,8 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           const kept = (await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "ANALYZE", (caseDataKey) =>
             options.caseMemoryStore!.getCaseMemory({ ...key, caseDataKey })
           )).answerDocument;
-          const edited = kept && answerDocumentMarkup(kept.text)?.letter ? withContractEdits(kept.text, edits) : null;
+          const keptFile = kept ? answerDocumentMarkup(kept.text) : null;
+          const edited = kept && (keptFile?.contract || keptFile?.letter) ? withContractEdits(kept.text, edits) : null;
           if (kept && edited) {
             if (edited.applied.length) {
               await options.caseAccessService.withCaseDataKey(actor, knowledge.caseId, "WRITE", (caseDataKey) =>
@@ -15455,7 +15467,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               }
             })
           );
-          result.answerDocument = { sessionId: result.sessionId, letter: keptMarkup.letter };
+          result.answerDocument = { sessionId: result.sessionId, letter: keptMarkup.letter, ...(keptMarkup.contract ? { contract: true } : {}) };
         } catch (error) {
           console.error("CASE_MEMORY_ANSWER_DOCUMENT_SAVE_FAILED", error instanceof Error ? error.message : String(error));
         }

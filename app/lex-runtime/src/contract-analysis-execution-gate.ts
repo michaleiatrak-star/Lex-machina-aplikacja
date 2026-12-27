@@ -24,7 +24,8 @@ export type ContractExecutionPermit = {
 
 export function requireContractExecutionPermit(
   input:
-    ContractAnalysisState | null
+    ContractAnalysisState | null,
+  joinGeneration = false
 ): ContractExecutionPermit {
   if (!input) {
     throw new Error(
@@ -61,7 +62,7 @@ export function requireContractExecutionPermit(
     stage:
       state.stage,
     checkpoint,
-    checkpoints: contractCheckpointBatch(state)
+    checkpoints: contractCheckpointBatch(state, joinGeneration)
   };
 }
 

@@ -61,6 +61,7 @@ const UNIT = "(?:\\s*(?:zł(?:otych)?|PLN|%|dni))?";
 const NOTE = "(?:\\s*(?:(?:⚠️?|✅|🟨)\\uFE0F?\\s*\\[[^\\]\\r\\n]*\\]|\\[\\[LEXDOC[^\\]\\r\\n]*\\]\\]))*";
 const OPERATOR = "\\s*[×x*·+−–:/-]\\s*";
 const EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)\\s*=\\s*(${NUMBER})`, "gu");
+const PERCENT_EQUATION = /(?<![\d,.])(\d{1,3})\s*(?:dni\s*)?[×x*·]\s*(\d{1,2}(?:,\d+)?)\s*%\s*=\s*(\d{1,3}(?:,\d+)?)\s*%/gu;
 // A calculation shown in a table of the step's report: "182 040 × 15,75% × 14/365, M.P. 2024 poz. 1106 ✅ [VER: …] | 1 099,72 zł".
 const TABLE_EQUATION = new RegExp(`((?:${NUMBER})${UNIT}${NOTE}(?:${OPERATOR}(?:${NUMBER})${UNIT}${NOTE})+)(?:,[^|\\n=]{0,300})?\\s*\\|\\s*(${NUMBER})\\s*(?:zł|PLN)`, "gu");
 // The calculation after its result: "najwyżej 38 480,00 zł (13 × 2% × 148 000,00 zł)".
@@ -70,7 +71,7 @@ const RATE = /(?<![\d,.])\d{1,2},\d{4}(?!\d|[,.]\d)/gu;
 // The party's own choice (a sum it proposes) is no fact to source; court fees have their own marks (tariffs of an act).
 // So is the level to which it asks the court to reduce a penalty ("zmniejszenie kary do kwoty nie wyższej niż 12 295 zł").
 const OWN_CHOICE = /zadośćuczynieni|proponuj|propozycj|ugod|szacun|szacuj|(?:zmniejszeni|obniżeni|miarkowani)\p{L}*\s[^.;]{0,60}?do\s+(?:kwoty|sumy|poziomu)(?![\p{L}])/iu;
-const NET_AND_GROSS = /(?<![\p{L}])netto(?![\p{L}])[^\n]*(?<![\p{L}])brutto(?![\p{L}])|(?<![\p{L}])brutto(?![\p{L}])[^\n]*(?<![\p{L}])netto(?![\p{L}])/iu;
+const NET_AND_GROSS = /(?<![\p{L}])netto(?![\p{L}])[^\n]*(?<![\p{L}])brutto(?![\p{L}])|(?<![\p{L}])brutto(?![\p{L}])[^\n]*(?<![\p{L}])netto(?![\p{L}])|(?<![\p{L}])(?:VAT|podatk\p{L}*\s+od\s+towarów)(?![\p{L}])/iu;
 const VAT_RATES = [23, 8, 7, 5];
 const FEE = /(?<![\p{L}])(?:opłat|koszt\p{L}*\s+(?:procesu|zastępstwa|postępowania|sądow)|wynagrodzeni\p{L}*\s+(?:pełnomocnik|adwokat|radc))/iu;
 
@@ -208,7 +209,12 @@ const keyOfCents = (value: number): string => `${value % 100 === 0 ? value / 100
 function reviewFigures(letter: string, sources: FigureSources, report = ""): { figures: string[]; derived: string[] } {
   const known = knownFigures(sources);
   const given = new Set(known.money);
-  const clean = letter.replace(/\u00a0|\u202f/gu, " ");
+  // The gross sum counted in one step: "142 000,00 zł × 123% = 174 660,00 zł" or "× 1,23" at the 23% of the case.
+  const vatRates = VAT_RATES.filter((rate) => known.rates.has(String(rate)));
+  for (const rate of vatRates) known.rates.add(String(100 + rate));
+  const vatFactors = new Set(vatRates.map((rate) => (100 + rate) / 100));
+  // A mark inside a sentence does not end it: "… do dnia 31 grudnia 2026 r. ⚠️ [… (środa)] wynosi 13,75%" (demand of 2026-12-26).
+  const clean = letter.replace(/\u00a0|\u202f/gu, " ").replace(/[ \t]*⚠\uFE0F?[ \t]*\[[^\]\r\n]*\]/gu, "");
   const moneyIn = (text: string) => statedAmounts(text).filter((item) => item.key.endsWith("Z"));
   for (const sentence of clean.split("\n").flatMap(sentencesOf)) {
     if (OWN_CHOICE.test(sentence)) for (const item of moneyIn(sentence)) known.money.add(cents(keyValue(item.key)));
@@ -216,6 +222,7 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
   const operandKnown = (operand: string): boolean => {
     const value = valueOf(operand);
     if (/%/u.test(operand)) return known.rates.has(String(value));
+    if (vatFactors.has(value)) return true;
     if (/^\s*\d{1,2},\d{4}/u.test(operand)) return known.rates.has(String(value));
     return known.money.has(cents(value)) || periodInterest.has(cents(value)) || (Number.isInteger(value) && (value <= 366 || known.counts.has(value)));
   };
@@ -279,6 +286,13 @@ function reviewFigures(letter: string, sources: FigureSources, report = ""): { f
     ...[...calculations.matchAll(EQUATION), ...calculations.matchAll(TABLE_EQUATION)].map((match) => [match[0], match[1]!, match[2]!] as const),
     ...[...calculations.matchAll(RESULT_FIRST)].map((match) => [match[0], match[2]!, match[1]!] as const)
   ];
+  // "14 × 2% = 28% wynagrodzenia netto": a share counted from the case's daily rate and a number of days.
+  for (const match of calculations.matchAll(PERCENT_EQUATION)) {
+    const days = valueOf(match[1]!);
+    if (known.rates.has(String(valueOf(match[2]!))) && operandKnown(match[1]!) && Math.abs(days * valueOf(match[2]!) - valueOf(match[3]!)) < 0.006) {
+      known.rates.add(String(valueOf(match[3]!)));
+    }
+  }
   const stated = [...new Set(moneyIn(clean).map((item) => cents(keyValue(item.key))))];
   const results = new Set<number>();
   for (let round = 0, size = -1; round < 5 && size !== known.money.size; round += 1) {

@@ -1,9 +1,10 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { orderTurnDomains } from "../src/cited-domains.js";
+import { letterHeadingDomains, orderTurnDomains } from "../src/cited-domains.js";
 import { parseFlashRouting, rankDomains, signalModule, suggestDomainModules, withoutAuthors } from "../src/domain-module-map.js";
 import { documentHeadings } from "../src/session-executor.js";
 import { LexSkillRegistry } from "../src/registry.js";
+import { requestIntent, requestOf } from "../src/request-intent.js";
 
 const registry = new LexSkillRegistry(path.resolve(__dirname, "../../../Wersja rozwojowa rozpakowana"));
 registry.scan();
@@ -108,5 +109,22 @@ describe("kolejność dziedzin pytania zostaje (test na żywo 2026-12-18)", () =
     expect(rankDomains(registry, rows, claim).filter((domain) => domain.strong).map((domain) => domain.skill.slice(0, 5))).not.toContain("dr-04");
     const wage = "Pracodawca dokonał potrącenia z wynagrodzenia bez zgody pracownika.";
     expect(rankDomains(registry, rows, wage)[0]?.skill.slice(0, 5)).toBe("dr-04");
+  });
+});
+
+describe("pismo proste: dziedzina z okoliczności w dokumentach nie dokłada modułów (na żywo 2026-12-27)", () => {
+  const domain = (skill: string) => ({ skill, matched: ["słowo"], modules: [], strong: true });
+
+  it("szpital i siostra za granicą nie dołączają prawa medycznego ani międzynarodowego do wniosku o przywrócenie terminu", () => {
+    expect(letterHeadingDomains([domain("dr-02-a"), domain("dr-14-b"), domain("dr-10-c")]).map((item) => item.skill)).toEqual(["dr-02-a"]);
+    expect(letterHeadingDomains([domain("dr-02-a"), domain("dr-03-b")]).map((item) => item.skill)).toEqual(["dr-02-a", "dr-03-b"]);
+    expect(letterHeadingDomains([])).toEqual([]);
+  });
+
+  it("polecenia pism prostych rozpoznaje się po samych słowach, a pozew nie", () => {
+    const skill = (query: string) => requestIntent(requestOf(query), (name) => registry.skills.has(name))?.primary;
+    expect(skill("Napisz dla Romana Wiąza wniosek o przywrócenie terminu do złożenia wniosku o uzasadnienie wyroku i przygotuj gotowy plik Word. Podaj też, do kiedy trzeba je złożyć i ile to kosztuje.")).toBe("pisma-proste-v2");
+    expect(skill("Napisz skargę na czynność komornika w imieniu Eweliny Jarząb i przygotuj gotowy plik Word.")).toBe("pisma-proste-v2");
+    expect(skill("Napisz pozew o zapłatę. Nie zadawaj pytań.")).not.toBe("pisma-proste-v2");
   });
 });

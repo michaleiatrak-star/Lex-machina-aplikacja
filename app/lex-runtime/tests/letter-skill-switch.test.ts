@@ -1,8 +1,11 @@
+import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ProviderGateway, ProviderRegistry } from "../src/providers/gateway.js";
 import type { ProviderStreamParams } from "../src/providers/types.js";
 import { LexSkillRegistry } from "../src/registry.js";
+import { checkpointsReading } from "../src/process-checkpoint-contract.js";
+import { moduleMap } from "../src/skill-module-map.js";
 import { SafeSessionExecutor } from "../src/session-executor.js";
 import { SKILL_SELECTION_ENVELOPE_PREFIX } from "../src/skill-selection.js";
 import { escalationOffer, reductionOffer } from "../src/skill-switch.js";
@@ -161,5 +164,33 @@ describe("mechanical pisma-procesowe-v3: what the model keeps in its cache", () 
     expect(cached(first).length).toBeGreaterThan(100_000);
     expect(cached(drafting)).toBe(cached(first));
     expect(drafting.tools).toEqual(first.tools);
+  }, 120_000);
+
+  // User 2026-12-27: every mandatory module goes in, whatever the budget of the conditional ones. A module a
+  // later step runs (process-checkpoint-contract.ts) goes in whole there, not in every step of the stage.
+  it.each([200_000, 1_000_000])("each step carries the mandatory modules of the map that are its own (window %i)", async (window) => {
+    const always = moduleMap(registry, "pisma-procesowe-v3").filter((entry) => entry.always && entry.stage);
+    const steps = new Map<string, Set<string>>([["W1|CP-1a", new Set()], ["W2|CP-ATAK", new Set()]]);
+    for (const { stage, resource } of always) {
+      const owners = checkpointsReading(resource);
+      const key = `${stage}|${owners[0] ?? (stage === "W1" ? "CP-1a" : "CP-ATAK")}`;
+      steps.set(key, (steps.get(key) ?? new Set()).add(resource));
+    }
+    expect([...steps.values()].reduce((sum, items) => sum + items.size, 0)).toBeGreaterThan(12);
+    for (const [step, resources] of steps) {
+      const [stage, checkpoint] = step.split("|");
+      const call = (await turn("pisma-procesowe-v3", "Napisz pozew o zapłatę 48 000 zł z umowy o dzieło i przygotuj gotowy plik Word.", "Raport kroku.",
+        { modelContextTokens: window, processWorkflowContext: { stage, checkpoint, mode: "CHECKPOINT" } }, true)).calls[0]!;
+      const sent = JSON.stringify(call);
+      expect(sent, step).not.toMatch(/wczytaj sam narzędziem korpusu/u);
+      if (window === 1_000_000) expect(sent, step).not.toContain("[Pominięte w tej turze");
+      expect(sent, step).not.toContain("pominięta: okno modelu");
+      for (const resource of resources) {
+        const text = fs.readFileSync(registry.resolveResource("pisma-procesowe-v3", resource)!, "utf8");
+        const line = JSON.stringify(text.split("\n").filter((item) => item.length > 40).at(-1)!).slice(1, -1).slice(0, 60);
+        expect(sent.includes(line), `${step} ${resource}`).toBe(true);
+      }
+      if (checkpoint === "CP-ATAK") expect(sent).toContain("PISMO NIE PRACUJE ZA PRZECIWNIKA");
+    }
   }, 120_000);
 });

@@ -8,6 +8,15 @@ type RankedDomain = { skill: string; matched: string[]; modules: DomainModule[];
 const actMapOnly = (domain: { matched: string[] }) => domain.matched.length > 0 && domain.matched.every((phrase) => phrase.startsWith("mapa aktów:"));
 
 /**
+ * A simple letter's documents: the domain they state first is the matter's; a further one comes from a circumstance
+ * (the hospital the late party lay in, a sister abroad, the benefit that was seized) and brought modules of medical
+ * and private international law into a request to restore a deadline (live letter 2026-12-27). Criminal law stays: it adds the qualifier.
+ */
+export function letterHeadingDomains(headingDomains: RankedDomain[]): RankedDomain[] {
+  return headingDomains.filter((domain, index) => index === 0 || /^\w+-03-/u.test(domain.skill));
+}
+
+/**
  * The turn's domains in order: a provision the question cites by its article or Dz.U. number
  * ("art. 415 KC") names its domain outright and comes first; then the matter the documents' headings
  * state; then the question's other domains (one named only by a word of an act map, "rozprawa",

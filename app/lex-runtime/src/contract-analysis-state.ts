@@ -610,18 +610,21 @@ export function contractWorkflowSequence(
 /**
  * The checkpoints one turn runs: from the next open one through the end of the analysis
  * (intake, routing and modules A-F in ANALYSIS mode; intake and routing in the other modes).
- * Generation and finalization gates stay one per turn. Before (contract test 2026-11-07) a
+ * Generation and finalization gates stay one per turn, unless the case is small (`joinGeneration`,
+ * joinsContractSteps): the contract is written once, with every gate, in one answer. Before (contract test 2026-11-07) a
  * turn was given one checkpoint, the model wrote the whole analysis, the state closed one
  * checkpoint and stayed at INTAKE: sixteen turns to finish.
  */
 export function contractCheckpointBatch(
-  input: ContractAnalysisState
+  input: ContractAnalysisState,
+  joinGeneration = false
 ): ContractCheckpoint[] {
   const state = validateContractAnalysisState(input);
   const sequence = sequenceForMode(state.mode, state.closedCheckpoints);
   const open = sequence.slice(state.closedCheckpoints.length);
   const first = open[0];
   if (!first) return [];
+  if (joinGeneration && state.mode !== "ANALYSIS") return open;
   const batchable = new Set<ContractCheckpoint>([...COMMON_SEQUENCE, ...(state.mode === "ANALYSIS" ? ANALYSIS_SEQUENCE : [])]);
   if (!batchable.has(first)) return [first];
   const batch: ContractCheckpoint[] = [];
@@ -630,6 +633,16 @@ export function contractCheckpointBatch(
     batch.push(checkpoint);
   }
   return batch;
+}
+
+// A contract of this size is corrected or written in one answer (correction of two one-page files, 2026-12-26: eight
+// model turns, each reading 750 000 characters of instructions, over 10 USD; the chat 2 USD in one).
+const SMALL_CONTRACT = { files: 8, chars: 60_000 };
+
+/** Whether every open step of a contract being drafted or corrected goes in one answer, by the size of its files. */
+export function joinsContractSteps(size: { files: number; chars: number }, setting: string | undefined = process.env.LEX_CONTRACT_JOIN): boolean {
+  if (setting?.trim()) return setting.trim() !== "0";
+  return size.files <= SMALL_CONTRACT.files && size.chars <= SMALL_CONTRACT.chars;
 }
 
 const NOT_CLOSED_MARK = /⚠️|⬛|POMINI[ĘE]T|NIE\s+WYKONAN|nie\s+wykona(?:łem|no)|DO\s+UZUPEŁNIENIA|OCZEKUJE|BLOCKED|FAIL/iu;

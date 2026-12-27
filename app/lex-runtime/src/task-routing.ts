@@ -548,7 +548,10 @@ export function simpleLetterFirst(
   simpleLetters: { skill: string; entries: SchemaEntry[] } | null
 ): TaskDecision | null {
   if (!simpleLetters || !materials.length || !asksToDraft(question)) return decision;
-  if (decision && decision.primary !== "analiza-sadowa-v6" && decision.primary !== PLEADING_SKILL) return decision;
+  // Evidence or a contract in the files is the motion's material ("napisz wniosek o odroczenie rozprawy" with a
+  // medical certificate went to the pleading, 2026-12-27).
+  const material = ["analiza-sadowa-v6", "analizator-dowodow-v3", PLEADING_SKILL, ...(/(?<![\p{L}])wnios(?:ek|ku)\s+o(?![\p{L}])/iu.test(question) ? ["analizator-umow-v1"] : [])];
+  if (decision && !material.includes(decision.primary)) return decision;
   // A reply to a delivered letter or decision, an appeal, a complaint: the pleading pipeline.
   if (defenceCount(question) >= 2 || PLEADING_NOUN.test(question) || REPLY_REQUEST.test(question) || /odpowied\p{L}*/iu.test(question)) return decision;
   const named = requestIntent(question, (skill) => skill === simpleLetters.skill);

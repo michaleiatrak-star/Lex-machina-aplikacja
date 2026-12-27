@@ -6,7 +6,7 @@ import { facadeForModel } from "./domain-register.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
 import { COURT_ANALYSIS_CHECKPOINTS } from "./court-analysis-state.js";
 import { CHRONOLOGY_CHECKPOINTS } from "./chronology-state.js";
-import { fitInstructions } from "./instruction-budget.js";
+import { fitInstructions, sectionLabels } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
 import { createHash } from "node:crypto";
 import type { AccountEffort, ProviderStreamResult } from "./providers/types.js";
@@ -22,6 +22,7 @@ import {
   ORDERED_CHECKPOINT_SECTIONS,
   markdownSection
 } from "./checkpoint-skill-sections.js";
+import { CONTRACT_EDITS_FORM } from "./contract-final-edits.js";
 import { compactForModel, stageTailPrompt, type StageTail } from "./skill-sections.js";
 import { reductionOffer } from "./skill-switch.js";
 import { ANNOUNCED_ACTION_PROMPT, leavesLawUnchecked, onlyAnnouncesWork, UNCHECKED_LAW_PROMPT } from "./announced-action.js";
@@ -31,7 +32,7 @@ import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import fs from "node:fs";
 import { contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { loadModules, modulesPrompt, skillModules, windowModuleBudget } from "./skill-module-map.js";
+import { isRequiredModule, loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
 import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
@@ -488,10 +489,15 @@ export function contractCheckpointPromptLines(context: { checkpoint: ContractChe
   }
   return [
     `Active AU checkpoints, in this order: ${batch.join(", ")}.`,
-    ...batch.map((checkpoint) => `- ${checkpoint}: ${CONTRACT_CHECKPOINT_SECTIONS[checkpoint]}`),
+    // The contract is written in this answer: its last reading corrects the text before it is written, not by edits after.
+    ...batch.map((checkpoint) => `- ${checkpoint}: ${batch.includes("AU-STRIP") ? CONTRACT_CHECKPOINT_SECTIONS[checkpoint].replace(CONTRACT_EDITS_FORM, "").trimEnd() : CONTRACT_CHECKPOINT_SECTIONS[checkpoint]}`),
     "Execute these AU checkpoints in order in this turn. When a checkpoint needs the user (missing document, a question that changes the analysis), stop there: ask, and do not write the later checkpoints.",
     "End the answer with the trace table of the checkpoints: one row per checkpoint, its ID and its mark (✅ done, — N/A with the reason, ⚠️ POMINIĘTY or ⬛ with what is missing). The runtime closes the checkpoints up to the first one not marked ✅ or N/A.",
-    "Do not write output reserved for the generation or finalization checkpoints."
+    ...(batch.includes("AU-STRIP")
+      ? [
+          "The full text of the contract is written ONCE, after the generation steps and already corrected by AU-HYBRID, AU-STRIP and AU-POST: do these checks before writing it, never a second version. Between a line `=== TEKST UMOWY ===` and a line `=== KONIEC TEKSTU UMOWY ===` stands the clean text for the parties, with no verification marks, notes or step names. What the user should know (changes made, verification, assumptions, risks) stands briefly outside it; no separate report for each step."
+        ]
+      : ["Do not write output reserved for the generation or finalization checkpoints."])
   ];
 }
 
@@ -1390,6 +1396,8 @@ export class LexExecutionEngine {
     // What this question and its documents trigger (skill modules, act modules, domain hint):
     // the turn's part, after the cached prefix.
     let turnContextText = "";
+    // The sections the window's limit must not take first (instruction-budget.ts).
+    const requiredSections = { keep: new Set<string>(), last: new Set<string>() };
     // The contract skill's modules, the same in every step of a contract: in the cached head (below).
     let contractModulesText = "";
     if (workflowPlan.executionSkill && !args.model.startsWith("local/")) {
@@ -1412,7 +1420,8 @@ export class LexExecutionEngine {
             ...workflowPlan.requiredFreshResources,
             ...(/^pisma-/.test(contract.skill) && args.documentContext && ownStep("shared/FAKTY_v2.md") ? ["shared/FAKTY_v2.md"] : [])
           ],
-          inContext
+          inContext,
+          ceiling: requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
         });
         for (const item of loaded.loaded) emit("resource_read", item.resource, "OK", "runtime-preload;executive-contract");
         emit(
@@ -1474,15 +1483,21 @@ export class LexExecutionEngine {
         // budget): Claude's 200k tokens take ~140k characters instead of 40k (real7: INTAKE-GAP and
         // WERYFIKACJA-SLAD left to the model, unread).
         const moduleBudget = windowModuleBudget(args.model, args.modelContextTokens, args.tokenCharsPerToken);
+        // The mandatory ones whatever that budget (requiredCeiling).
+        const moduleCeiling = requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken);
         const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage) : [];
-        const stage = loadModules(this.registry, contract.skill, stageEntries, already);
+        const stage = loadModules(this.registry, contract.skill, stageEntries, already, moduleBudget, moduleCeiling);
         const modules = loadModules(
           this.registry,
           contract.skill,
           triggered.filter((entry) => !stageEntries.includes(entry)),
           new Set([...already, ...stage.loaded.map((item) => item.resource)]),
-          Math.max(0, moduleBudget - stage.loaded.reduce((sum, item) => sum + item.content.length, 0))
+          Math.max(0, moduleBudget - stage.loaded.reduce((sum, item) => sum + item.content.length, 0)),
+          moduleCeiling
         );
+        const mandatory = new Set(triggered.filter(isRequiredModule).map((entry) => entry.resource));
+        for (const item of [...stage.loaded, ...modules.loaded]) if (mandatory.has(item.resource)) for (const label of sectionLabels(item.content)) requiredSections.keep.add(label);
+        for (const item of loaded.loaded) for (const label of sectionLabels(item.content)) requiredSections.last.add(label);
         // What did not fit the window's share (task 02): recorded, and said in the progress.
         if (modules.toRead.length || stage.toRead.length) {
           emit(
@@ -1549,12 +1564,14 @@ export class LexExecutionEngine {
           body = "";
         }
         const content = excerpt.heading ? markdownSection(body, excerpt.heading) : body;
+        // An older skill package has no such workflow: nothing required is missing.
+        if (!content && excerpt.resource.includes("/workflows/")) continue;
         if (!content) {
           emit("resource_read", excerpt.resource, "BLOCKED", `runtime-preload;contract-checkpoint;missing:${excerpt.heading ?? "file"}`);
           continue;
         }
-        emit("resource_read", excerpt.resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}${excerpt.heading ? `;${excerpt.heading.slice(3)}` : ""}`);
-        contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${excerpt.resource}${excerpt.heading ? ` (${excerpt.heading.slice(3)})` : ""}\n\n${content}`;
+        emit("resource_read", excerpt.resource, "OK", `runtime-preload;contract-checkpoint;${checkpoint}${excerpt.heading ? `;${excerpt.heading.replace(/^#+ /u, "")}` : ""}`);
+        contractCheckpointText += `${contractCheckpointText ? "\n\n" : ""}# ZASÓB PUNKTU ${checkpoint}: ${excerpt.resource}${excerpt.heading ? ` (${excerpt.heading.replace(/^#+ /u, "")})` : ""}\n\n${content}`;
       }
       for (const resource of contractCheckpointResources(mode, checkpoint)) already.add(resource);
       }
@@ -1582,7 +1599,8 @@ export class LexExecutionEngine {
         args.processWorkflowContext.checkpoint,
         new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]),
         checkpointBudget,
-        { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) }
+        { witnessTestimony: witnessTestimonyCase(args.documentContext, moduleTriggerText), documents: Boolean(args.documentContext?.trim()) },
+        requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken)
       );
       for (const item of checkpointFiles.loaded) {
         emit("resource_read", item.resource, "OK", item.carriedFrom ? `runtime-preload;carried-from:${item.carriedFrom}` : "runtime-preload;process-checkpoint");
@@ -1675,7 +1693,10 @@ export class LexExecutionEngine {
       };
       if (acts.modules.length || acts.rejected.length) {
         const already = new Set([...CORE_LEGAL_RESOURCES, ...(args.resourcesInContext ?? [])]);
-        const loaded = loadActModules(this.registry, acts.modules, already);
+        const loaded = loadActModules(this.registry, acts.modules, already, undefined, {
+          ceiling: requiredCeiling(args.model, args.modelContextTokens, args.tokenCharsPerToken),
+          is: (item) => seen.has(item.resource)
+        });
         for (const item of loaded.loaded) emit("resource_read", item.resource, "OK", `runtime-preload;act-map;${item.rule}`);
         for (const item of acts.modules.filter((module) => already.has(module.resource))) {
           emit("resource_read", item.resource, "OK", `runtime-preload;act-map;${item.rule};in-context`);
@@ -2545,7 +2566,7 @@ export class LexExecutionEngine {
       : fullSystemPrompt;
     const turnInstructions = [...perTurnSections, ...turnTail].join("\n\n");
     // The instructions fit the model's window first (instruction-budget.ts), then the documents fit what is left.
-    const instructionFit = localModel ? null : fitInstructions(cachedSystemPrompt, args.modelContextTokens, args.tokenCharsPerToken, 0.6, args.processWorkflowContext ? { current: args.processWorkflowContext.checkpoint, owner: checkpointModuleNames() } : undefined);
+    const instructionFit = localModel ? null : fitInstructions(cachedSystemPrompt, args.modelContextTokens, args.tokenCharsPerToken, 0.6, args.processWorkflowContext ? { current: args.processWorkflowContext.checkpoint, owner: checkpointModuleNames() } : undefined, requiredSections);
     const systemPrompt = localModel ? compactLocalPrompt(fullSystemPrompt, effectiveQuery) : instructionFit!.text;
     if (instructionFit?.trimmed) {
       emit("gate", "INSTRUCTION_BUDGET", "OK", `trimmed;window=${args.modelContextTokens};from=${instructionFit.originalChars};to=${systemPrompt.length};dropped=${instructionFit.dropped.length};shortened=${instructionFit.shortened.length}`);

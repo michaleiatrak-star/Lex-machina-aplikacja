@@ -201,6 +201,12 @@ function defaultWorkerPath(): string {
   );
 }
 
+/** The worker's process ended by the system (a Windows NTSTATUS code, a signal), not by an error it reported itself. */
+export function nativeCrash(error: unknown): boolean {
+  const code = /^OCR_ENGINE_FAILED: .*?failed with exit code (\w+)/su.exec(error instanceof Error ? error.message : "")?.[1];
+  return code === "null" || Number(code) >= 0xc0000000 || Number(code) < 0;
+}
+
 export class LocalPaddleOcrEngine
 implements OcrEngine {
   private readonly python: string;
@@ -359,7 +365,7 @@ implements OcrEngine {
           // Background OCR: no new pass while the user's own document is being worked on.
           if (documentWork.inBackground()) await documentWork.idle();
           await userWork.idle();
-          const readPass = async () => this.recognizeBatch(
+          const readPass = async (plain = false) => this.recognizeBatch(
             input,
             dirOf(index),
             batches[index]!,
@@ -370,15 +376,19 @@ implements OcrEngine {
                 }
               : undefined,
             await passThreads(),
-            acceleration,
+            plain ? null : acceleration,
             usage,
             workers,
             collected,
-            persistent
+            persistent && !plain,
+            plain
           );
           raw[index] = await readPass().catch((error: unknown) => {
             // Stopped for the user's programs: the page is read once more when there is room.
             if (this.quiet && error instanceof Error && error.message.startsWith(LOW_MEMORY)) return readPass();
+            // The process itself broke (Windows 0xC0000005 in Paddle, CMR p. 8, 2026-12-26): the pages are read once more
+            // by a new process without the card and oneDNN, instead of the same crash at every attempt.
+            if (nativeCrash(error)) return readPass(true);
             throw error;
           });
           draining = draining.then(drain);
@@ -430,7 +440,8 @@ implements OcrEngine {
     usage?: AccelUsage,
     workerCount?: number,
     collect?: OcrRunStats[],
-    persistent = false
+    persistent = false,
+    plain = false
   ): Promise<unknown[]> {
     await mkdir(batchDir, { recursive: true });
     const output = path.join(batchDir, "result.json");
@@ -479,6 +490,7 @@ implements OcrEngine {
             ...(threads ? { LEX_OCR_THREADS: threads, OMP_NUM_THREADS: threads, MKL_NUM_THREADS: threads, OPENBLAS_NUM_THREADS: threads } : {}),
             // The card only when it is on here; never the worker's own guess.
             ...(acceleration ? acceleration.env : { LEX_OCR_ACCEL: "off" }),
+            ...(plain ? { LEX_OCR_MKLDNN: "off" } : {}),
             ...(background ? { LEX_OCR_PAUSE_FILE: pauser.pauseFile } : {})
           }
         }
@@ -609,7 +621,8 @@ implements OcrEngine {
       if (active >= this.timeoutMs) {
         throw new Error(`OCR_ENGINE_TIMEOUT: Local PaddleOCR worker exceeded the configured timeout (pages ${pages[0]}-${pages.at(-1)}).`);
       }
-      const code = (error as { exitCode?: number | null }).exitCode ?? 1;
+      const { exitCode } = error as { exitCode?: number | null };
+      const code = exitCode === undefined ? 1 : exitCode;
       throw ocrWorkerFailure(stderr, code, "worker");
     } finally {
       clearInterval(timer);

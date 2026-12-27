@@ -51,6 +51,10 @@ function notAName(lower: string): boolean {
   return NOT_A_NAME.has(lower) || NOT_A_NAME.has(lower.replace(/^sp[óo60][łl1]k/u, "spółk").replace(/^sp[óo60][łl1]c/u, "spółc"));
 }
 
+// The document before the firm that wrote it ("Pismo Tkalni Modrak sp. z o.o."): with it the firm had a second
+// code (demand of 2026-12-27).
+const DOCUMENT_WORD = /^(?:pism\p{L}{1,3}|wezwani\p{L}*|wiadomoś[cć]\p{L}*|e-?mail\p{L}*|list(?:u|em|y)?|faktur\p{L}{0,3}|not[aęy]|oświadczeni\p{L}*|wnios\p{L}*|poz(?:ew|wu|wem)|odpowied[zź]\p{L}*|zawiadomieni\p{L}*|protoko\p{L}*|protokół|ofert\p{L}{1,3}|reklamacj\p{L}*|zamówieni\p{L}*|stanowisk\p{L}*)$/iu;
+
 const NAME_WORD = /^(?:[„"»]?\p{Lu}[\p{L}\d&'’.-]*[”"«]?|\d[\p{L}\d-]*|i|&)$/u;
 
 /** The firm name right before a legal form: up to four name words, back to a role word. */
@@ -63,6 +67,7 @@ function nameBefore(text: string, end: number): { start: number; value: string }
     const clean = word.replace(/^[„"»(]+|[”"«),:;]+$/gu, "");
     const joiner = clean === "i" || clean === "&";
     if (!clean || !NAME_WORD.test(clean) || (!joiner && notAName(clean.toLocaleLowerCase("pl")))) break;
+    if (picked.length && DOCUMENT_WORD.test(clean)) break;
     // A word ending a sentence is not part of the name ("…zapłaty. Budex S.A.").
     if (index < words.length - 1 && /[.;:!?]$/u.test(word) && !/^\p{Lu}\.$/u.test(word)) break;
     // Nor a word of the paragraph above ("I. TEZA WSTĘPNA\n\nElectra S.A.").
@@ -245,6 +250,20 @@ const TRADE_WORD = /^(?:Usługi|Usług|Zakład|Zakładu|Biuro|Biura|Hurtownia|Sk
 function soleTrader(text: string, name: { start: number; value: string }): { start: number; value: string } | null | undefined {
   const words = [...name.value.matchAll(/\S+/gu)];
   if (words.length < 2) return undefined;
+  // The person's name may close the firm's: "Kawiarnia Ziarnko Rafał Gutek" of "Rafał Gutek, prowadzący działalność".
+  // Taken for a trader called "Kawiarnia Ziarnko", it gave the tenant a firm's symbol, which is not declined
+  // ("a Rafał Gutek, prowadzącym"), and left the brand itself unmasked (lease 2026-12-27).
+  if (words.length > 2) {
+    const [given, surname] = words.slice(-2).map((word) => word[0].slice(0, Math.max(3, word[0].length - 2)).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const named = [...text.matchAll(new RegExp(`(?<![\\p{L}])${given}\\p{L}{0,4}\\s+${surname}\\p{L}{0,5}(?![\\p{L}])`, "gu"))].some(
+      (match) => match.index! < name.start || match.index! >= name.start + name.value.length
+    );
+    if (named) {
+      const brand = words.slice(0, -2);
+      if (brand.every((word) => TRADE_WORD.test(cleanWord(word[0])) || TRADE_ADJECTIVE.test(cleanWord(word[0])))) return null;
+      return { start: name.start, value: name.value.slice(0, brand.at(-1)!.index! + brand.at(-1)![0].length) };
+    }
+  }
   const person = `${words[0]![0]} ${words[1]![0]}`;
   const escaped = person.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const elsewhere = [...text.matchAll(new RegExp(`(?<![\\p{L}])${escaped}(?![\\p{L}])`, "gu"))].some(

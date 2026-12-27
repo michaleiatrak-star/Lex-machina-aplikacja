@@ -704,12 +704,14 @@ export function letterDocumentPlan(
   // analizator-umow-v1: the contract drafted or corrected in its pipeline becomes a file in the
   // turn that closed AU-STRIP (after AU-HYBRID); the server checks the same state.
   const contract = result.contractWorkflow;
-  if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.at(-1) === "AU-STRIP") {
-    // The contract's own text is kept with its answer: the file is made from it, with no model turn that writes the
-    // whole contract once more (live 2026-12-27: 0.45 USD for the routing alone, then the text again).
-    return result.answerDocument?.letter
-      ? { documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: result.answerDocument.sessionId }
-      : { documentType: "contract", stage: "FINAL" };
+  // The answer holds the contract itself (its last step's clean text, or a small one written in one answer): its file is
+  // made from that text, with no model turn that writes the whole contract once more (0.45 USD for the routing alone).
+  const contractFile = result.answerDocument?.letter || result.answerDocument?.contract ? { source: "ANSWER" as const, answerSessionId: result.answerDocument.sessionId } : {};
+  if (
+    contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") &&
+    (contract.closedCheckpoints.at(-1) === "AU-STRIP" || (contract.nextCheckpoint === null && result.answerDocument?.contract && !result.answerDocument.contractEdits))
+  ) {
+    return { documentType: "contract", stage: "FINAL", ...contractFile };
   }
   // The contract's last reading changed its text: the file is made again, with the changes in it.
   if (contract && result.answerDocument?.contractEdits) {

@@ -32,6 +32,11 @@ function sentences(text: string): string[] {
   const parts: string[] = [];
   let current = "";
   for (const piece of text.split(/(?<=[.!?…])\s+|\n+/u)) {
+    // "… ogłoszonego 21 grudnia 2026 r. Do kiedy trzeba go złożyć?": the year ends the sentence here.
+    if (current && /\d{4}\s+r\.$/u.test(current) && /^\p{Lu}/u.test(piece) && BESIDES_THE_LETTER.test(fold(piece))) {
+      parts.push(current.trim());
+      current = "";
+    }
     current = current ? `${current} ${piece}` : piece;
     if (!ABBREVIATION.test(current)) {
       parts.push(current.trim());
@@ -61,8 +66,27 @@ export function beforePastedDocument(text: string): string {
   return REQUEST_CUE.test(fold(head)) ? head : text;
 }
 
+// What a request for a letter asks for besides the letter: "Podaj też, do kiedy trzeba je wnieść.",
+// "Ile to kosztuje?", and how to work ("Nie zadawaj pytań, przyjmij założenia i zaznacz je.", "Dziś
+// jest …"). As the closing request these hid the letter: an objection went to the evidence skill, a
+// notice of termination and a complaint about a bailiff got no skill (live run 2026-12-27).
+const LETTER_ASKED =
+  /(?<![a-z])(?:napisz|przygotuj|sporzadz|zredaguj|opracuj)\w*(?![a-z])/u;
+const BESIDES_THE_LETTER =
+  /^(?:(?:i|oraz|a|przy okazji|dodatkowo|na koniec|na koncu|prosze(?: tez| takze)?|osobno|poza tym)\s*,?\s*)*(?:(?:podaj|wskaz|okresl|powiedz|wyjasnij|dopisz|zaznacz|napisz|policz|oblicz)(?:cie)?\s+(?:mi\s+|nam\s+)?(?:tez|takze|rowniez|jeszcze|dodatkowo|osobno|prosze)(?![a-z])|(?:podaj|wskaz|okresl|powiedz|wyjasnij|napisz|policz|oblicz)\s*,?\s+(?:mi\s*,?\s+|nam\s*,?\s+)?(?:do kiedy|od kiedy|kiedy|gdzie|ile|jak|komu|jaki|jaka|jakie|termin|oplat|koszt|co)|nie (?:zadawaj|pytaj)|przyjmij|zaloz|dzis(?:iaj)? jest|dzisiejsza data|(?:do|od) kiedy|kiedy|gdzie|ile|jaki jest (?:termin|koszt)|jaka jest oplata)/u;
+
+/** The request without what it asks for besides the letter; the text itself when it asks for no letter. */
+function letterRequest(all: string[]): string | null {
+  const letter = all.findIndex((sentence) => LETTER_ASKED.test(fold(sentence)) && !BESIDES_THE_LETTER.test(fold(sentence)));
+  if (letter < 0) return null;
+  const rest = all.slice(letter + 1);
+  if (!rest.some((sentence) => BESIDES_THE_LETTER.test(fold(sentence)))) return null;
+  return [...all.slice(0, letter + 1), ...rest.filter((sentence) => !BESIDES_THE_LETTER.test(fold(sentence)))].join(" ");
+}
+
 export function requestOf(text: string): string {
   text = beforePastedDocument(text);
+  text = letterRequest(sentences(text)) ?? text;
   const all = sentences(text);
   if (all.length <= 2) return text;
   let last = -1;
@@ -178,9 +202,15 @@ const HOW_TO_DRAFT = /(?<![a-z])jak (?:mam |moge |mozna |nalezy |powinien\w* |po
 const CASE_LAW_SEARCH =
   /(?<![a-z])(?:(?:znajdz|wyszukaj|poszukaj|podaj|przytocz|wskaz|zweryfikuj)\w*(?: [^.?!]{0,40}?)? (?:wyrok|orzecz|uchwal|sygnatur)|orzecznictw|linia orzecznicz|linii orzecznicz|sygnatur)/u;
 
+// A motion for reinstating a deadline or for a waiver of costs is a letter of the simple catalogue whatever the act it
+// concerns: "wniosek o przywrócenie terminu do wniesienia apelacji" is no appeal (live run 2026-12-27: the act named
+// in it gave the motion to the pleading skill). What follows "i", "oraz" or a full stop is read as before.
+const MOTION_CONCERNS =
+  /(?<![a-z])(wnios(?:ek|ku|kiem|ki) o (?:przywroceni\w* (?:uchybionego )?terminu|zwolnieni\w* (?:\w+ )?(?:od|z) (?:\w+ )?koszt\w*(?: sadowych)?))(?: (?!i |oraz |a |wraz )(?:do|od|dla|w|na|na skutek)(?: (?!i |oraz |a |wraz )[a-z0-9]+){1,9})/gu;
+
 /** The executive skill a closing request names unambiguously, or null. */
 export function requestIntent(request: string, known: (skill: string) => boolean): { primary: string; reason: string } | null {
-  const text = fold(request).replace(/\s*[,:;]\s*/gu, " ");
+  const text = fold(request).replace(/\s*[,:;]\s*/gu, " ").replace(MOTION_CONCERNS, "$1");
   if (CASE_LAW_SEARCH.test(text) && !new RegExp(`(?<![a-z])${DRAFT_VERB}`, "u").test(text)) return null;
   // "Jak napisać apelację?" asks how, it does not ask for the letter (a simple answer).
   const howTo = HOW_TO_DRAFT.test(text);

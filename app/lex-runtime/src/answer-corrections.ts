@@ -2,8 +2,12 @@
 // back and the sentences of the first version the corrected one no longer has. Kept with the
 // answer, so "which claims did you remove?" is answered from this record, not reconstructed.
 
+// One list for the type and for what the conversation store accepts: a round missing there ("STRENGTH") kept a
+// finished objection from being saved and from becoming a file (live run 2026-12-26).
+export const CORRECTION_ROUNDS = ["MANDATORY_PATH", "CASE_GROUNDING", "NO_ANSWER", "ACT_NAME", "QUOTE_SOURCE", "STATUTE_CONTENT", "DEADLINE_DATE", "STRENGTH"] as const;
+
 export type AnswerCorrection = {
-  round: "MANDATORY_PATH" | "CASE_GROUNDING" | "NO_ANSWER" | "ACT_NAME" | "QUOTE_SOURCE" | "STATUTE_CONTENT" | "DEADLINE_DATE" | "STRENGTH";
+  round: (typeof CORRECTION_ROUNDS)[number];
   findings: string[];
   removed: string[];
 };
@@ -11,6 +15,7 @@ export type AnswerCorrection = {
 const MAX_REMOVED = 15;
 const MAX_SENTENCE = 400;
 const MAX_FINDINGS = 10;
+const MAX_FINDING = 500;
 
 const normalize = (text: string) =>
   text
@@ -77,7 +82,7 @@ export function answerCorrection(
   before: string,
   after: string
 ): AnswerCorrection {
-  return { round, findings: findings.slice(0, MAX_FINDINGS), removed: removedSentences(before, after) };
+  return { round, findings: findings.slice(0, MAX_FINDINGS).map((finding) => (finding.length > MAX_FINDING ? `${finding.slice(0, MAX_FINDING)}…` : finding)), removed: removedSentences(before, after) };
 }
 
 export function validAnswerCorrections(value: unknown): value is AnswerCorrection[] {
@@ -88,10 +93,10 @@ export function validAnswerCorrections(value: unknown): value is AnswerCorrectio
       (item) =>
         item &&
         typeof item === "object" &&
-        (item.round === "MANDATORY_PATH" || item.round === "CASE_GROUNDING" || item.round === "NO_ANSWER" || item.round === "ACT_NAME" || item.round === "QUOTE_SOURCE" || item.round === "STATUTE_CONTENT" || item.round === "DEADLINE_DATE") &&
+        CORRECTION_ROUNDS.includes(item.round) &&
         Array.isArray(item.findings) &&
         item.findings.length <= MAX_FINDINGS &&
-        item.findings.every((finding: unknown) => typeof finding === "string" && finding.length <= 500) &&
+        item.findings.every((finding: unknown) => typeof finding === "string" && finding.length <= MAX_FINDING + 1) &&
         Array.isArray(item.removed) &&
         item.removed.length <= MAX_REMOVED &&
         item.removed.every((sentence: unknown) => typeof sentence === "string" && sentence.length <= MAX_SENTENCE + 1)

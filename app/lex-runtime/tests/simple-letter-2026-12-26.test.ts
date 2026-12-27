@@ -127,6 +127,13 @@ describe("an act named once in full and then referred to", () => {
     expect(statuses).toEqual(["VERIFIED", "VERIFIED"]);
   });
 
+  it("reads \"ustawy\" as the act the text defines so (dalej: ustawa), not as the start of another act's name", () => {
+    const text = `Odsetki przysługują na podstawie art. 7 ust. 1 ${act} (Dz. U. z 2023 r. poz. 1790; dalej: ustawa).\n\nNa podstawie art. 10 ust. 1 pkt 2 ustawy Przewoźnikowi przysługuje rekompensata.\n\nPrzedawnienie: art. 118 ustawy – Kodeks cywilny.`;
+    const claims = claimsIn(text);
+    expect(claims).toContain(`art. 10 ust. 1 pkt 2 ustawy ${full}`);
+    expect(claims.filter((claim) => claim.startsWith("art. 118"))).not.toContain(`art. 118 ustawy ${full}`);
+  });
+
   it("does not guess when another act stands between or the date names none", () => {
     expect(claimsIn(`Podstawą jest art. 7 ${act}. Stosuje się też Kodeks cywilny.\nZgodnie z art. 10 tej ustawy należy zapłacić.`)).toContain("art. 10");
     expect(claimsIn(`Podstawą jest art. 7 ${act}.\nZgodnie z art. 10 ustawy z dnia 9 maja 2014 r. należy zapłacić.`)).toContain("art. 10");

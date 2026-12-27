@@ -4,7 +4,6 @@
 // each argument FAKT → DOWÓD → PRAWO → SKUTEK → ANTYCYPACJA → ZAMKNIĘCIE FURTKI → WNIOSEK
 // (pisma-procesowe-v3/modules/MOD-BUDOWA-ARGUMENTU.md). After the text, the application checks
 // the elements a reader can see.
-
 import { letterText } from "./answer-document.js";
 
 export const PLEADING_STANDARD_RESOURCE = "modules/MOD-BUDOWA-ARGUMENTU.md";
@@ -52,18 +51,18 @@ export function refusalOnExplanations(documents: ReadonlyArray<{ kind: string; c
   return refusal && explanations;
 }
 
-export function argumentSchemaGaps(answer: string, options: { refusalOnExplanations?: boolean } = {}): SchemaGap[] {
+export function argumentSchemaGaps(written: string, options: { refusalOnExplanations?: boolean } = {}): SchemaGap[] {
+  // The letter alone: the notes for the client under it ("Przyjęte założenia", "Ocena szans") are no argument of it
+  // and need no evidence (objection of 2026-12-26: DOWÓD reported for the working part).
+  const answer = letterText(written) ?? written;
   const gaps: SchemaGap[] = [];
-  // The working part under the letter ("Ocena szans", "Kontrola prawna") is no block of its justification: the objection of
-  // 2026-12-26 stayed a draft for two of the lawyer's notes without evidence.
-  const letter = letterText(answer) ?? answer;
-  const justification = /UZASADNIENIE/u.exec(letter);
-  const body = justification ? letter.slice(justification.index) : letter;
+  const justification = /UZASADNIENIE/u.exec(answer);
+  const body = justification ? answer.slice(justification.index) : answer;
   if (!/(?:może\s+(?:podnieść|twierdzić|argumentować|zarzucić)|można\s+(?:by\s+)?(?:zarzucić|podnieść)|Argument\s+ten\s+(?:jest\s+)?(?:chybiony|nietrafny)|antycypac)/iu.test(body)) {
     gaps.push({ element: "ANTYCYPACJA", detail: "brak przewidzianego zarzutu przeciwnika i jego obalenia przy najsilniejszej tezie" });
   }
   // "Gdyby sąd uznał …, i tak …" and a heading "Podstawa alternatywna" close the gap as well (V P 3/26 run).
-  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+(?:powyższego|przedawnieni\p{L}*|zarzut\p{L}*)|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}nie\s+(?:uwzględni\p{L}*|podzieli\p{L}*)[^.]{0,200}?(?:oddal\p{L}*|uwzględnieni\p{L}*|uchyl\p{L}*|zasądz\p{L}*)|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|w\s+przeciwnym\s+razie)/iu.test(body)) {
+  if (!/(?:Nawet\s+(?:gdyby|jeżeli|jeśli|w\s+razie)|niezależnie\s+od\s+(?:powyższego|t(?:ego|ych)\s|zarzut\p{L}*|przedawnieni\p{L}*)|z\s+ostrożności|ewentualnie|podstaw\p{L}*\s+alternatywn\p{L}*|(?:Gdyby|Jeżeli|Jeśli)\s+(?:\p{L}+\s+){0,3}(?:uzna\p{L}*|przyj\p{L}*|nie\s+podzieli\p{L}*)[^.]{0,200}?\bi\s+tak\b|(?:Gdyby|Jeżeli|Jeśli)\s+(?:jednak\s+)?(?:\p{L}+\s+){1,3}nie\s+(?:uwzględni\p{L}*|podzieli\p{L}*)|w\s+przeciwnym\s+razie)/iu.test(body)) {
     gaps.push({ element: "ZAMKNIĘCIE FURTKI", detail: "brak podstawy alternatywnej na wypadek nieuwzględnienia tezy głównej" });
   }
   // Facts without their proof: blocks of the justification with no quote, document marker or "Dowód".
@@ -138,7 +137,7 @@ export function schemaPointEdits(gaps: readonly SchemaGap[]): string {
 
 const ARTICLE = /(?<![\p{L}])art\.\s*(\d+[a-z]?(?:[¹²³⁴⁵⁶⁷⁸⁹⁰]+)?)(?:\s*§\s*\d+[a-z]?)?/giu;
 // Words with which a justification applies a provision to the facts.
-const APPLIES = /(?:przesłan\p{L}*|spełnion\p{L}*|zachodz\p{L}*|zachodzi|wypełni\p{L}*|w\s+niniejszej\s+sprawie|w\s+tej\s+sprawie|ponieważ|skoro|albowiem|gdyż|bowiem)/iu;
+const APPLIES = /(?:przesłan\p{L}*|spełnion\p{L}*|zachodz\p{L}*|zachodzi|wypełni\p{L}*|w\s+niniejszej\s+sprawie|w\s+tej\s+sprawie|ponieważ|skoro|albowiem|gdyż|bowiem|(?<!\p{L})(?:więc|dlatego)(?!\p{L}))/iu;
 
 /** Articles cited in the motions (before the justification) that the justification never applies to the facts. */
 export function motionProvisionsWithoutPremises(answer: string): string[] {
@@ -151,8 +150,10 @@ export function motionProvisionsWithoutPremises(answer: string): string[] {
   const missing: string[] = [];
   for (const match of petitum.matchAll(ARTICLE)) {
     const number = match[1]!.toLowerCase();
-    const sentences = body.split(/(?<=[.;!?])\s+(?=[\p{Lu}„(])/u).filter((sentence) => new RegExp(`(?<![\\p{L}])art\\.\\s*${number}(?![\\d\\p{L}])`, "iu").test(sentence));
-    if (!sentences.some((sentence) => APPLIES.test(sentence)) && !missing.includes(`art. ${number}`)) missing.push(`art. ${number}`);
+    // The whole paragraph: the motion names the provision, the sentences after it apply it (objection of 2026-12-26:
+    // "Wniosek o zobowiązanie (art. 248 § 1 k.p.c.) składam … Regulamin jest dokumentem …, ponieważ …").
+    const paragraphs = body.split(/\n+/u).filter((sentence) => new RegExp(`(?<![\\p{L}])art\\.\\s*${number}(?![\\d\\p{L}])`, "iu").test(sentence));
+    if (!paragraphs.some((paragraph) => APPLIES.test(paragraph)) && !missing.includes(`art. ${number}`)) missing.push(`art. ${number}`);
   }
   return missing;
 }

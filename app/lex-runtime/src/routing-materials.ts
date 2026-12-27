@@ -32,11 +32,21 @@ const REDACTION_WORDS = /(?<![\p{L}])(?:skróć|skroc|popraw\p{L}*\s+(?:styl|red
 // A drafting verb whose object is the court pleading itself ("przygotuj odpowiedź na pozew",
 // "zróbmy apelację", "sporządź sprzeciw"), not an analysis of a delivered one ("zrób analizę pozwu").
 const DRAFTS_PLEADING =
-  /(?<![\p{L}])(?:napisz|napisać|napisac|przygotuj|przygotować|przygotowac|sporządź|sporzadz|zredaguj|opracuj|zrób|zrob|zróbmy|zrobmy|złóż|zloz|wnieś|wnies|potrzebuję|potrzebuje|potrzebna|potrzebny)\p{L}*(?:\s+(?:mi|nam|teraz|proszę|prosze|dla\s+klienta|w\s+imieniu\s+\p{L}+))*\s+(?:odpowied\p{L}*\s+na\s+(?:pozew|apelacj\p{L}*|skarg\p{L}*)|apelacj\p{L}*|zażaleni\p{L}*|zazaleni\p{L}*|sprzeciw\p{L}*|pozew|pozwu|skarg\p{L}*\s+kasacyjn\p{L}*|skarg\p{L}*|kasacj\p{L}*|pism\p{L}*\s+(?:procesow|przygotowawcz)\p{L}*|replik\p{L}*|wnios\p{L}*\s+dowodow\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:napisz|napisać|napisac|przygotuj|przygotować|przygotowac|sporządź|sporzadz|zredaguj|opracuj|zrób|zrob|zróbmy|zrobmy|złóż|zloz(?!eni)|wnieś|wnies(?!ieni)|potrzebuję|potrzebuje|potrzebna|potrzebny)\p{L}*(?:\s+(?:mi|nam|teraz|proszę|prosze|dla\s+klienta|w\s+imieniu\s+\p{L}+))*\s+(?:odpowied\p{L}*\s+na\s+(?:pozew|apelacj\p{L}*|skarg\p{L}*)|apelacj\p{L}*|zażaleni\p{L}*|zazaleni\p{L}*|sprzeciw\p{L}*|pozew|pozwu|skarg\p{L}*\s+kasacyjn\p{L}*|skarg\p{L}*|kasacj\p{L}*|pism\p{L}*\s+(?:procesow|przygotowawcz)\p{L}*|replik\p{L}*|wnios\p{L}*\s+dowodow\p{L}*)(?![\p{L}])/iu;
 
 /** The message asks for a court pleading to be drafted (its own object, not an analysis of one). */
 export function draftsCourtPleading(message: string): boolean {
   return DRAFTS_PLEADING.test(message);
+}
+
+/**
+ * A complaint of the simple catalogue (about a bailiff's act, to the data-protection authority): the
+ * router gives it to pisma-proste-v2 and it is not staged as a pleading (live run 2026-12-27: the word
+ * "skargę" alone started the pipeline). An objection to a payment order keeps the staged way, which
+ * the routing corpus marks for it and whose letters were judged the best.
+ */
+export function simpleComplaint(message: string, decided: string | null | undefined): boolean {
+  return decided === "pisma-proste-v2" && !/(?<![\p{L}])sprzeciw/iu.test(message);
 }
 
 /**
@@ -63,7 +73,7 @@ export function patternMaterialsRoute(
   if (decided === "pisma-procesowe-v3" && kinds.some((kind) => PLEADING_KINDS.has(kind.kind)) && REDACTION_WORDS.test(message)) {
     return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "REDAKCJA" };
   }
-  if (draftsCourtPleading(message)) return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "ETAPOWY" };
+  if (!simpleComplaint(message, decided) && draftsCourtPleading(message)) return { form: "PELNA", skill: "pisma-procesowe-v3", pipeline: "ETAPOWY" };
   if (decided && (opinionAsked(message) || simpleFormQuestion(message)) && !asksToDraft(message)) return { form: "PROSTA", skill: null, pipeline: null };
   if (!decided) return { form: "PROSTA", skill: null, pipeline: null };
   return { form: "PELNA", skill: decided, pipeline: decided === "pisma-procesowe-v3" ? "ETAPOWY" : null };
