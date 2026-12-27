@@ -10,6 +10,7 @@ import {
   stripPdfPageHeaders,
   splitParagraphs, needsAnchorUpgrade, regulationParagraphs, withoutNeighbourActs, wholeActBeforeForms
 } from "../src/core-law-index.js";
+import { PAGE_TEXTS } from "../src/core-law-page-texts.js";
 import { verifyFromCoreLaw } from "../src/core-law-verification.js";
 
 const roots: string[] = [];
@@ -43,6 +44,8 @@ describe("PDF text of old Dz.U.", () => {
       "Dziennik Ustaw Nr 103 — 7711 — Poz. 858\nArtykuł 2\nDziennik Ustaw Nr 103 — 7712 —\nPoz. 858\ntreść\nwww.rcl.gov.pl"
     );
     expect(text).toBe("Artykuł 2\ntreść");
+    // A page shared by neighbouring acts names both items (DU/2005/825).
+    expect(stripPdfPageHeaders("§ 1. Przepis\nDziennik Ustaw Nr 98 — 6362 — Poz. 824 i 825\nciąg dalszy\nDziennik Ustaw Nr 14 — 827 — Poz. 126, 127 i 128\nkoniec (Dz. U. poz. 824 i 825)")).toBe("§ 1. Przepis\nciąg dalszy\nkoniec (Dz. U. poz. 824 i 825)");
   });
 
   it("splits treaties by 'Artykuł N'", () => {
@@ -236,6 +239,84 @@ describe("scanned ELI PDFs", () => {
     // A number in the text without an act's heading under it cuts nothing.
     const plain = ["§ 1. W poz.\n1318\notrzymuje brzmienie.\n§ 2. Koniec."];
     expect(withoutNeighbourActs(plain, ["Poz. 1317 i 1318"], "DU/2001/1318")).toEqual(plain);
+  });
+
+  it("the end of the act above, given after this act's own text, is cut (DU/2008/180)", () => {
+    const own = "180\nROZPORZĄDZENIE MINISTRA PRACY\n§ 1. Określa się wzór.\n§ 2. Rozporządzenie wchodzi w życie po upływie 14 dni.\nMinister Pracy i Polityki Społecznej: J. Fedak\n———————\n\u20632) Niniejsze rozporządzenie było poprzedzone.";
+    const above = "\n2. Ogłoszenie zawiera termin.\n§ 26. Wadium.\n§ 28. Rozporządzenie wchodzi w życie z dniem 28 lutego 2008 r.\nMinister Infrastruktury: C. Grabarczyk";
+    const pages = ["Poz. 179 i 180\n" + own + above, "Załącznik WZÓR", "", ""];
+    const read = withoutNeighbourActs(pages, ["Poz. 179 i 180", "Poz. 180", "", ""], "DU/2008/180");
+    expect(read[0]).toBe(own);
+    expect(wholeActBeforeForms(read, [3, 4])).toBe(true);
+    // Numbers that go on, no signature, or an annex after it: nothing is cut.
+    for (const page of [own + "\n§ 3. Dalszy przepis.", own.replace(/Minister Pracy i[^\n]*/u, "") + above, own + "\nZałącznik\n§ 26. Przepis."]) {
+      expect(withoutNeighbourActs([page], ["Poz. 179 i 180"], "DU/2008/180")[0]).toBe(page);
+    }
+  });
+
+  it("a page no program reads rightly is taken from its transcription, only for the very same file", async () => {
+    const held = Object.entries(PAGE_TEXTS);
+    expect(held.length).toBeGreaterThan(0);
+    for (const [sha, pages] of held) {
+      expect(sha).toMatch(/^[0-9a-f]{64}$/u);
+      const { order, articles } = splitParagraphs(Object.values(pages).join("\n"));
+      const numbers = order.map((id) => Number(id.replace("§", "")));
+      expect(numbers).toEqual(numbers.map((_, index) => index + 1));
+      expect(articles[order.at(-1)!]).toContain("Rozporządzenie wchodzi w życie z dniem ogłoszenia.");
+    }
+    // DU/1997/517: § 3 ust. 6 is whole and in its own paragraph.
+    const page = held.map(([, pages]) => pages[1]!).find((text) => text.startsWith("517"))!;
+    expect(splitParagraphs(page).articles["§3"]).toMatch(/\n6\. Dyrektor[^\n]*przekazuje niezwłocznie te środki na rachunek bankowy wojewódzkiego urzędu pracy\.\n7\. /u);
+  });
+
+  it("the neighbouring acts on scanned pages are cut from the OCR text too", async () => {
+    const pageTexts = ["", ""];
+    const pdf = { extract: async () => ({ text: "", pages: 2, bytes: 4, pageTexts }) };
+    const read = [
+      "Dziennik Ustaw Nr 36 — 710 — Poz. 160 i 161\n§ 27. Traci moc rozporządzenie.\n§ 28. Rozporządzenie wchodzi w życie z dniem ogłoszenia.\n161\nROZPORZĄDZENIE RADY MINISTRÓW\n§ 1. Urząd pobiera opłaty.",
+      "Dziennik Ustaw Nr 36 — 711 — Poz. 161 i 162\n§ 2. Rozporządzenie wchodzi w życie.\n162\nROZPORZĄDZENIE RADY MINISTRÓW\n§ 1. Ustanawia się wolny obszar celny."
+    ];
+    const ocr = { recognizePages: async (_bytes: Uint8Array, pages: number[]) => pages.map((page) => ({ page, text: read[page - 1]!, engine: "PaddleOCR" as const })) };
+    const { fetcher } = fakeEli({ "DU/1993/161": { title: "Rozporządzenie", type: "Rozporządzenie", status: "obowiązujący", textPDF: true } });
+    const index = new CoreLawIndex(tempDir("lex-core-scan-"), fetcher, pdf, () => Date.parse("2026-12-27T10:00:00Z"), 0, ocr as never);
+    index.load(tempDir("lex-core-scan-corpus-"));
+    index.addUserAct({ currentEli: "DU/1993/161", baseEli: "DU/1993/161", title: "Rozporządzenie" }, "admin");
+    await settled(index);
+    const record = index.currentRecord("DU/1993/161")!;
+    expect(record.textSource).toBe("ocr");
+    expect(splitParagraphs(record.text!).articles).toEqual({ "§1": "§ 1. Urząd pobiera opłaty.", "§2": "§ 2. Rozporządzenie wchodzi w życie." });
+  });
+
+  it("an act whose first file has only forms or a scan is held as its consolidated text (DU/1996/99)", async () => {
+    const files: Record<string, string[]> = {
+      "DU/1996/99": ["", "", ""],
+      "DU/2021/1282": ["§ 1. Przedsiębiorstwa dokonują wpłat.\n§ 2. Rozporządzenie wchodzi w życie po upływie 5 dni."]
+    };
+    let asked = "";
+    const pdf = { extract: async () => ({ text: "", pages: files[asked]!.length, bytes: 4, pageTexts: files[asked]! }) };
+    const eli = fakeEli({
+      "DU/1996/99": { title: "Rozporządzenie", type: "Rozporządzenie", status: "akt posiada tekst jednolity", textPDF: true },
+      "DU/2021/1282": { title: "Obwieszczenie", type: "Obwieszczenie", status: "obowiązujący", textPDF: true }
+    });
+    let consolidated = true;
+    const fetcher = async (url: string) => {
+      asked = /acts\/(DU\/\d+\/\d+)/u.exec(url)?.[1] ?? asked;
+      if (consolidated && url.endsWith("DU/1996/99/references")) return Response.json({ "Inf. o tekście jednolitym": [{ act: { ELI: "DU/2021/1282", year: 2021, pos: 1282, title: "Obwieszczenie", status: "obowiązujący" } }] });
+      return eli.fetcher(url);
+    };
+    const run = async () => {
+      const index = new CoreLawIndex(tempDir("core-law-tj-"), fetcher, pdf, () => Date.parse("2026-12-27T10:00:00Z"), 0);
+      index.load(tempDir("lex-core-scan-corpus-"));
+      index.addUserAct({ currentEli: "DU/1996/99", baseEli: "DU/1996/99", title: "Rozporządzenie" }, "admin");
+      await settled(index);
+      return index.status().acts.find((item) => item.eli === "DU/1996/99")!;
+    };
+    const act = await run();
+    expect(act.currentEli).toBe("DU/2021/1282");
+    expect(act.lastError).toBeNull();
+    // No consolidated text: the scan stays named as the reason.
+    consolidated = false;
+    expect((await run()).lastError).toContain("skanem bez warstwy tekstowej");
   });
 
   it("a connection cut once is tried again in the same run; a held text stays and is not shown as an error", async () => {

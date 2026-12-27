@@ -40,6 +40,7 @@ async function rejected(response: Response, url: string): Promise<boolean> {
 // duży PDF czyta się dłużej, a api.sejm podaje pliki także tam, gdzie JSON odrzuca.
 // Zwykła odpowiedź przychodzi w 0,3–1 s; po 4 s pyta się eli.gov.pl (8 s wstrzymywało całe pismo, 2026-12-22).
 const FIRST_ATTEMPT_MS = 4_000;
+const ACT = /\/acts\/(?:DU|MP)\/\d+\/\d+/u;
 const FILE = /\/text\.(html|pdf)$|\/text\/[A-Z]\//u;
 
 export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now, firstAttemptMs = FIRST_ATTEMPT_MS): FetchLike {
@@ -49,6 +50,9 @@ export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now, 
     const order = now() < (mirrorUntil.get(fetcher) ?? 0) ? [mirror, url] : [url, mirror];
     let failure: unknown = null;
     let last: Response | null = null;
+    // One of api.sejm.gov.pl's servers answers "Act not found" for an act that the others have (DU/1997/517,
+    // 2026-12-27: every third request). "Not found" counts only when the second official host says it too.
+    let missing: Response | null = null;
     for (const candidate of order) {
       let response: Response | null = null;
       const own = candidate === order[0] && !FILE.test(new URL(candidate).pathname) ? AbortSignal.timeout(firstAttemptMs) : null;
@@ -59,14 +63,20 @@ export function withEliMirror(fetcher: FetchLike, now: () => number = Date.now, 
         if (init?.signal?.aborted) throw error;
         failure = error;
       }
+      if (response?.status === 404 && ACT.test(new URL(candidate).pathname)) {
+        if (missing) return missing;
+        missing = response;
+        continue;
+      }
       if (response && !(await rejected(response, candidate))) {
+        if (missing) return response;
         if (candidate === mirror) mirrorUntil.set(fetcher, now() + STICKY_MS);
         else if (order[0] === mirror) mirrorUntil.delete(fetcher);
         return response;
       }
       last = response ?? last;
     }
-    if (last) return last;
+    if (missing ?? last) return (missing ?? last)!;
     throw failure;
   };
 }
