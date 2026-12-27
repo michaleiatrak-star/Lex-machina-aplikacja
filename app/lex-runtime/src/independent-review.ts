@@ -1,3 +1,4 @@
+import { repeatedFactsNote } from "./repeated-facts.js";
 import { deadProvisions, deadProvisionsNote, type ReviewProvisionIndex } from "./review-provisions.js";
 import { randomBytes } from "node:crypto";
 import type { CaseFileAccess } from "./case-file-tool-runtime.js";
@@ -203,7 +204,7 @@ export function localAccess(documents: NonNullable<IndependentReviewDeps["localD
 
 /** The reviewers' reports for the user, from the tool's result (the application ran the review). */
 export function reviewReportSection(result: string): string {
-  let body: { status?: string; verdict?: string; isolation?: string; note?: string; provisionNote?: string; reviews?: Partial<Record<ReviewRole, { status?: string; verdict?: string; review?: string; error?: string }>> };
+  let body: { status?: string; verdict?: string; isolation?: string; note?: string; provisionNote?: string; repeatedNote?: string; reviews?: Partial<Record<ReviewRole, { status?: string; verdict?: string; review?: string; error?: string }>> };
   try {
     body = JSON.parse(result) as typeof body;
   } catch {
@@ -222,6 +223,7 @@ export function reviewReportSection(result: string): string {
         : `### ${names[role]} — nie powiodła się (${review.error ?? "błąd"}); tej roli nie zastępuje ocena autora.`;
     }),
     body.provisionNote ?? "",
+    body.repeatedNote ?? "",
     // The author had written the letter before these reports: approving the step leaves the remarks out of it.
     body.verdict === "PEER-OK" ? "" : "**Tych uwag nie ma jeszcze w piśmie.** Aby je wprowadzić, napisz: „Wprowadź uwagi recenzentów”. Zatwierdzenie kroku zamyka pismo bez tych zmian."
   ].filter(Boolean).join("\n\n");
@@ -391,6 +393,7 @@ export class IndependentReviewToolRuntime {
       ? deadProvisionsNote(deadProvisions(REVIEW_ROLES.map((role) => String(reviews[role]?.review ?? "")).join("\n\n"), draft, this.deps.provisionIndex))
       : "";
     const failed = REVIEW_ROLES.filter((role) => reviews[role]?.status === "FAILED");
+    const repeatedNote = repeatedFactsNote(draft);
     return reply({
       status: failed.length === REVIEW_ROLES.length ? "FAILED" : failed.length ? "PARTIAL" : "OK",
       round,
@@ -400,6 +403,7 @@ export class IndependentReviewToolRuntime {
       documentsSeen: sources.documents,
       cutWorkingPart,
       ...(provisionNote ? { provisionNote } : {}),
+      ...(repeatedNote ? { repeatedNote } : {}),
       reviews: Object.fromEntries(REVIEW_ROLES.map((role) => [role, reviews[role]])),
       note: [
         nonBlind
