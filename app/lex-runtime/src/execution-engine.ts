@@ -1480,8 +1480,11 @@ export class LexExecutionEngine {
         // budget): Claude's 200k tokens take ~140k characters instead of 40k (real7: INTAKE-GAP and
         // WERYFIKACJA-SLAD left to the model, unread).
         const moduleBudget = windowModuleBudget(args.model, args.modelContextTokens, args.tokenCharsPerToken);
-        const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage) : [];
-        const stage = loadModules(this.registry, contract.skill, stageEntries, already);
+        // The stage's modules share that budget, the skill's own first: with the fixed 40 000 characters the
+        // mandatory MOD-BUDOWA-ARGUMENTU was left to the model, which never read it (claim of 2026-12-27).
+        const ownModule = (entry: { resource: string }) => (entry.resource.startsWith(`${contract.skill}/`) ? 0 : 1);
+        const stageEntries = args.processWorkflowContext ? triggered.filter((entry) => entry.stage).sort((a, b) => ownModule(a) - ownModule(b)) : [];
+        const stage = loadModules(this.registry, contract.skill, stageEntries, already, moduleBudget);
         const modules = loadModules(
           this.registry,
           contract.skill,

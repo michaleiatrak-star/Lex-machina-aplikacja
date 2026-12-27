@@ -162,4 +162,13 @@ describe("mechanical pisma-procesowe-v3: what the model keeps in its cache", () 
     expect(cached(drafting)).toBe(cached(first));
     expect(drafting.tools).toEqual(first.tools);
   }, 120_000);
+
+  it("the drafting step carries the mandatory module of the argument, not only its name", async () => {
+    const drafting = (await turn("pisma-procesowe-v3", "Napisz pozew o zapłatę 48 000 zł z umowy o dzieło i przygotuj gotowy plik Word.", "Raport kroku.",
+      { processWorkflowContext: { stage: "W2", checkpoint: "CP-ATAK", mode: "CHECKPOINT" } }, true)).calls[0]!;
+    const sent = JSON.stringify(drafting);
+    expect(sent).toContain("## MODUŁ: pisma-procesowe-v3/modules/MOD-BUDOWA-ARGUMENTU.md");
+    expect(sent).toContain("PISMO NIE PRACUJE ZA PRZECIWNIKA");
+    expect(sent).not.toMatch(/MOD-BUDOWA-ARGUMENTU\.md — [^\n]{0,80}\(wczytaj sam/u);
+  }, 120_000);
 });
