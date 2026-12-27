@@ -8693,9 +8693,12 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           req.params.caseId ??
             ""
         );
+      // The file of a kept answer is laid out by the application: it works with no connected model
+      // (a server account before its provider's key, user 2026-12-27).
+      const withoutModel = req.body?.source === "ANSWER" && !String(req.body?.model ?? "").trim();
       const sessionRequest =
         parseSessionRequest(
-          req.body
+          withoutModel ? { ...req.body, model: "none" } : req.body
         );
       const attachments =
         parseDocumentAttachments(
@@ -8863,7 +8866,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // A file of a text the case already holds (an answer, a saved pleading, a letter written in parts)
       // needs no model: the thread's own domain, not a routing pass over the whole conversation (live
       // 2026-12-25: the download of a finished pleading waited for the model and failed on its answer).
-      if (sessionRequest.primarySkill === "AUTO" && chatQuery.automatic && options.caseMemoryStore && options.caseAccessService) {
+      if (sessionRequest.primarySkill === "AUTO" && (chatQuery.automatic || req.body?.source === "ANSWER") && options.caseMemoryStore && options.caseAccessService) {
         const actor = responseAuthContext(res);
         const known = await (async () => {
           const view = options.caseAccessService!.openCase(actor, caseId);
@@ -8873,7 +8876,10 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               ? ((await options.processWorkflowStore.getProcessPleadingDraft(key))?.versions.length ?? 0) > 0
               : false;
             if (!pleading && req.body?.source !== "ANSWER" && !req.body?.longDocumentId) return null;
-            const domain = (await options.caseMemoryStore!.getCaseMemory(key)).evidence?.skills.filter((name) => isDomainSkill(name) && options.registry.skills.has(name)).at(-1);
+            const memory = await options.caseMemoryStore!.getCaseMemory(key);
+            // A thread with no register of skills: the kept answer names the domain it was written in.
+            const answerSkill = req.body?.source === "ANSWER" ? memory.answerDocument?.validationContext.primarySkill : undefined;
+            const domain = [answerSkill ?? "", ...(memory.evidence?.skills ?? [])].filter((name) => isDomainSkill(name) && options.registry.skills.has(name)).at(-1);
             return domain ? { domain, pleading } : null;
           });
         })().catch(() => null);
@@ -9135,7 +9141,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         }
         // Settings: the account's model lays the file out in the template's styles; a local model never does.
         const composeLayout =
-          letterheadTemplate && letterSender.docxComposer === "model" && !sessionRequest.model.startsWith("local/")
+          letterheadTemplate && letterSender.docxComposer === "model" && !withoutModel && !sessionRequest.model.startsWith("local/")
             ? options.sessionExecutor?.docxLayoutComposer?.(sessionRequest.provider, sessionRequest.model)
             : undefined;
         // The letterhead's sender (Settings) and the case's signature (its card): always in the file

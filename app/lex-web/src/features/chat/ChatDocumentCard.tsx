@@ -17,6 +17,7 @@ import { DocumentEditor } from "../documents/DocumentEditor.js";
 import { downloadBlob, savedMessage } from "../../app/services/download-file.js";
 import { blocksToText } from "../documents/office-editing.js";
 import {
+  downloadWorkspaceItem,
   getEditableItem,
   openWorkspaceItemInSystem,
   renderEditable,
@@ -147,7 +148,11 @@ export function ChatDocumentCard(props: {
           data-help-target={props.guideDownload ? "pleading-file" : undefined}
           onClick={() =>
             void run("download", async () => {
-              const blob = await downloadGeneratedArtifact(caseId, document.artifactId);
+              // A pleading or contract file already holds the case's data (CLEAR_PII): the protected
+              // download refuses it, and its one-time ticket lasts a minute.
+              const blob = props.canReidentify
+                ? await downloadWorkspaceItem(caseId, document.artifactId)
+                : await downloadGeneratedArtifact(caseId, document.artifactId);
               const saved = await downloadBlob(blob, filename);
               if (props.guideDownload) guideSignal("pleading-file-downloaded");
               setStatus(savedMessage(saved, t("Pobieranie rozpoczęte.")));

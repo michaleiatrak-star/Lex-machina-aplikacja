@@ -245,6 +245,19 @@ export async function previewWorkspaceItem(
   };
 }
 
+/** The file itself (a browser has no "open in the system"); needs the access its preview needs. */
+export async function downloadWorkspaceItem(caseId: string, itemId: string): Promise<Blob> {
+  const response = await fetch(`${apiBase()}/api/cases/${caseId}/workspace/items/${itemId}/download`, {
+    cache: "no-store",
+    headers: authorizationHeaders()
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string; detail?: string } | null;
+    throw new Error(body?.detail || body?.error || `HTTP_${response.status}`);
+  }
+  return await response.blob();
+}
+
 export async function openWorkspaceItemInSystem(
   caseId: string,
   itemId: string
