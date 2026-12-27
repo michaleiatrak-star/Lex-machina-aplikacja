@@ -917,6 +917,11 @@ export function pendingFileMessage(
   return t("{file} czeka na Twoją decyzję (przetworzenie albo zapis bez przetwarzania). Wybierz ją albo kliknij „Pomiń ten plik”, a potem wyślij wiadomość.", { file: file });
 }
 
+/** Files added to the chat that still wait for the anonymisation choice: a message sent now would go without them. */
+export function undecidedFilesMessage(names: readonly string[]): string {
+  return `${t("Dodane pliki: zdecyduj o anonimizacji")}: ${names.join(", ")}. ${t("Odczyt (OCR tylko dla skanów) trwa w tle; plik trafi do rozmowy po Twoim wyborze.")}`;
+}
+
 export function directDocumentRequest(
   input: string
 ): DirectDocumentRequest | null {
@@ -2152,6 +2157,9 @@ export default function MatterChatApp({
   // Files added in the conversation: stored and read in the background at once; the choice about
   // anonymization stays with the user, next to the message box (user 2026-11-17).
   const [chatAddedFiles, setChatAddedFiles] = useState<Array<{ caseId: string; uploadId: string; filename: string }>>([]);
+  const filesToDecide = chatAddedFiles.filter(
+    (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
+  );
   const [documentDropQueue, setDocumentDropQueue] = useState(
     createDocumentDropQueueState
   );
@@ -4679,6 +4687,12 @@ export default function MatterChatApp({
           ? pendingFileMessage(documentDropQueue.files[0]?.name, "PROCESSING")
           : pendingFileMessage(staged?.file?.name, staged?.status ?? "PENDING", staged?.error)
       );
+      return;
+    }
+    // The same for a file of the case added from the chat and not yet chosen: the model answered that there was no
+    // document (live test 2026-12-26). "Później" under the file lets the message go without it.
+    if (options.fromComposer && filesToDecide.length > 0) {
+      setExecutionError(undecidedFilesMessage(filesToDecide.map((file) => file.filename)));
       return;
     }
     saveLastUsedModel(user.userId, { provider, model });
@@ -7218,9 +7232,7 @@ export default function MatterChatApp({
 
             {renderStagingPanel()}
             <ChatFileDecisions
-              waiting={chatAddedFiles.filter(
-                (entry) => canReadCaseOriginals && entry.caseId === caseId && !caseFiles.find((file) => file.uploadId === entry.uploadId)?.processing
-              )}
+              waiting={filesToDecide}
               documentProgress={documentProgress}
               caseFileErrors={caseFileErrors}
               pickerAnonymizing={pickerAnonymizing}
