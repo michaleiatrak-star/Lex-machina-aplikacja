@@ -54,6 +54,7 @@ import { compactActAbbreviations, expandProfessionActAbbreviations, printedSuper
 import { exampleDataKeepDirectives } from "./privacy/example-data.js";
 import { registryEnrichmentFor, type RegistryEnrichment } from "./privacy/registry-enrichment.js";
 import type { EvidenceImage } from "./document-evidence.js";
+import { withKeptCases } from "./privacy/kept-case.js";
 import type { PseudonymizationVaultSnapshot } from "./privacy/pseudonymizer.js";
 import {
   placeholderGrammar,
@@ -2731,10 +2732,12 @@ export class SafeSessionExecutor implements SessionExecutor {
         // pseudonymized with the same vault (restored in the answer).
         if (request.processWorkflowContext?.draft || request.processWorkflowContext?.remarks || request.processWorkflowContext?.findings) {
           const context = request.processWorkflowContext;
+          // Names keep the case they stand in: a bare token comes back in the nominative (privacy/kept-case.ts).
+          const inCases = async (text: string) => withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault);
           const findings = context.findings
             ? Object.fromEntries(
                 await Promise.all(
-                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: (await chatPseudonymizer.pseudonymize(finding!.text)).text }] as const)
+                  Object.entries(context.findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding!, text: await inCases(finding!.text) }] as const)
                 )
               )
             : undefined;
@@ -2742,14 +2745,14 @@ export class SafeSessionExecutor implements SessionExecutor {
             ...context,
             ...(findings ? { findings } : {}),
             ...(context.draft
-              ? { draft: { ...context.draft, text: (await chatPseudonymizer.pseudonymize(context.draft.text)).text } }
+              ? { draft: { ...context.draft, text: await inCases(context.draft.text) } }
               : {}),
             ...(context.remarks ? { remarks: (await chatPseudonymizer.pseudonymize(context.remarks)).text } : {})
           };
         }
         // The same for the closed steps' findings of the other case workflows: the stored answers carry the
         // restored names and identifiers (a PESEL left in clear in the next step's request, probe 2026-12-22).
-        const protectText = async (text: string) => finalLeakCheck((await chatPseudonymizer.pseudonymize(text)).text, chatPrivacyVault).text;
+        const protectText = async (text: string) => finalLeakCheck(withKeptCases(text, await chatPseudonymizer.pseudonymize(text), chatPrivacyVault), chatPrivacyVault).text;
         const protectFindings = async (findings: StepFindings): Promise<StepFindings> =>
           Object.fromEntries(await Promise.all(Object.entries(findings).map(async ([checkpoint, finding]) => [checkpoint, { ...finding, text: await protectText(finding.text) }] as const)));
         if (protectedOrderedContext?.findings) protectedOrderedContext = { ...protectedOrderedContext, findings: await protectFindings(protectedOrderedContext.findings) };
