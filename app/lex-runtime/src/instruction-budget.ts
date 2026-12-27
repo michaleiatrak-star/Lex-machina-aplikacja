@@ -19,6 +19,19 @@ const APPLICATION =
 const CORE =
   /(?:Pisma Procesowe v3|Router Prawny v3|PRAWO-HARDGATE|AUTOMAT-STANOW|BUDOWA-ARGUMENTU|MOD-FAKTY|MOD-CP-GATE|MOD-CN-GATE|MOD-WYJATEK-GATE|MOD-REM-GATE|MOD-OS-CZASU|KROK 1\b|DISCLAIMER|SKILLE PRAWNE W UŻYCIU)/iu;
 
+/**
+ * What the skill makes mandatory for this step (user 2026-12-27: mandatory modules go in whatever the limit):
+ * `keep` holds the headings of its modules, never dropped; `last` those of the skill's contract files, dropped
+ * only after everything else. With them the core is shortened only past REQUIRED_SHARE of the window.
+ */
+export type RequiredSections = { keep: ReadonlySet<string>; last: ReadonlySet<string> };
+const REQUIRED_SHARE = 0.75;
+
+const labelOf = (text: string): string => text.slice(2, text.indexOf("\n") < 0 ? undefined : text.indexOf("\n")).trim().slice(0, 120);
+
+/** The top headings of a module's text, as the prompt's sections are named. */
+export const sectionLabels = (content: string): string[] => content.split(/\n(?=# \S)/u).filter((part) => /^# \S/u.test(part)).map(labelOf);
+
 type Section = { label: string; text: string; tier: 0 | 1 | 2; stage?: string };
 
 // Work in stages (user, 2026-11-17): a pipeline turn keeps the modules of its own checkpoint whole and
@@ -32,12 +45,12 @@ function stageOf(label: string, scope: StageScope | undefined): string | undefin
   return undefined;
 }
 
-function sections(prompt: string, scope?: StageScope): Section[] {
+function sections(prompt: string, scope?: StageScope, required?: RequiredSections): Section[] {
   const parts = prompt.split(/\n(?=# \S)/u);
   return parts.map((text, index) => {
-    const label = index === 0 && !/^# \S/u.test(text) ? "(wstęp)" : text.slice(2, text.indexOf("\n") < 0 ? undefined : text.indexOf("\n")).trim().slice(0, 120);
+    const label = index === 0 && !/^# \S/u.test(text) ? "(wstęp)" : labelOf(text);
     const stage = stageOf(label, scope);
-    const tier = index === 0 || APPLICATION.test(label) || (stage !== undefined && stage === scope?.current) ? 0 : CORE.test(label) ? 1 : 2;
+    const tier = index === 0 || APPLICATION.test(label) || required?.keep.has(label) || (stage !== undefined && stage === scope?.current) ? 0 : CORE.test(label) ? 1 : 2;
     return { label, text, tier, ...(stage ? { stage } : {}) };
   });
 }
@@ -49,14 +62,16 @@ const stub = (label: string, chars: number) =>
  * The share of the usable window the instructions may take: the documents and the conversation get
  * the rest. Unknown window: the prompt goes as it is.
  */
-export function fitInstructions(prompt: string, windowTokens: number | undefined, charsPerToken = 3, share = 0.6, scope?: StageScope): InstructionFit {
+export function fitInstructions(prompt: string, windowTokens: number | undefined, charsPerToken = 3, share = 0.6, scope?: StageScope, required?: RequiredSections): InstructionFit {
   const unchanged = { text: prompt, trimmed: false, originalChars: prompt.length, dropped: [], shortened: [] };
   if (!windowTokens) return unchanged;
   const outputReserve = Math.min(16_384, Math.max(4_096, Math.floor(windowTokens * 0.12)));
   const safety = Math.max(2_048, Math.floor(windowTokens * 0.04));
-  const budget = Math.floor((windowTokens - outputReserve - safety) * charsPerToken * share);
+  const usable = (windowTokens - outputReserve - safety) * charsPerToken;
+  const budget = Math.floor(usable * share);
+  const coreBudget = required ? Math.max(budget, Math.floor(usable * REQUIRED_SHARE)) : budget;
   if (prompt.length <= budget) return unchanged;
-  const list = sections(prompt, scope);
+  const list = sections(prompt, scope, required);
   let size = prompt.length;
   const dropped: string[] = [];
   const shortened: string[] = [];
@@ -66,9 +81,9 @@ export function fitInstructions(prompt: string, windowTokens: number | undefined
     const order = list
       .map((section, index) => ({ section, index }))
       .filter((item) => item.section.tier === tier)
-      .sort((a, b) => Number(Boolean(b.section.stage)) - Number(Boolean(a.section.stage)) || b.section.text.length - a.section.text.length);
+      .sort((a, b) => Number(Boolean(b.section.stage)) - Number(Boolean(a.section.stage)) || Number(Boolean(required?.last.has(a.section.label))) - Number(Boolean(required?.last.has(b.section.label))) || b.section.text.length - a.section.text.length);
     for (const { section } of order) {
-      if (size <= budget) break;
+      if (size <= (tier === 1 ? coreBudget : budget)) break;
       if (tier === 2) {
         const replacement = section.stage
           ? `# ${section.label}\n[Moduł etapu ${section.stage}: w tej turze odłożony (okno modelu), wczytywany w całości w turze swojego etapu.]`

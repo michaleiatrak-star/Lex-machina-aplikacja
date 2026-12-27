@@ -6,7 +6,7 @@ import { facadeForModel } from "./domain-register.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES } from "./ordered-case-workflow-state.js";
 import { COURT_ANALYSIS_CHECKPOINTS } from "./court-analysis-state.js";
 import { CHRONOLOGY_CHECKPOINTS } from "./chronology-state.js";
-import { fitInstructions } from "./instruction-budget.js";
+import { fitInstructions, sectionLabels } from "./instruction-budget.js";
 import { compactLocalPrompt } from "./local-prompt.js";
 import { createHash } from "node:crypto";
 import type { AccountEffort, ProviderStreamResult } from "./providers/types.js";
@@ -32,7 +32,7 @@ import { encodePromptBudget, promptBudget } from "./prompt-budget.js";
 import type { CheckpointRegisterEntry } from "./process-checkpoint-contract.js";
 import fs from "node:fs";
 import { contractPrompt, executiveContract, loadContract } from "./executive-skill-contract.js";
-import { loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
+import { isRequiredModule, loadModules, modulesPrompt, requiredCeiling, skillModules, windowModuleBudget } from "./skill-module-map.js";
 import { domainHintPrompt, suggestDomainModules } from "./domain-module-map.js";
 import { actModulesPrompt, loadActModules, resolveActModulesWithChecks } from "./act-map-resolver.js";
 import { orderedCheckpointGaps } from "./ordered-checkpoint-contract.js";
@@ -1396,6 +1396,8 @@ export class LexExecutionEngine {
     // What this question and its documents trigger (skill modules, act modules, domain hint):
     // the turn's part, after the cached prefix.
     let turnContextText = "";
+    // The sections the window's limit must not take first (instruction-budget.ts).
+    const requiredSections = { keep: new Set<string>(), last: new Set<string>() };
     // The contract skill's modules, the same in every step of a contract: in the cached head (below).
     let contractModulesText = "";
     if (workflowPlan.executionSkill && !args.model.startsWith("local/")) {
@@ -1493,6 +1495,9 @@ export class LexExecutionEngine {
           Math.max(0, moduleBudget - stage.loaded.reduce((sum, item) => sum + item.content.length, 0)),
           moduleCeiling
         );
+        const mandatory = new Set(triggered.filter(isRequiredModule).map((entry) => entry.resource));
+        for (const item of [...stage.loaded, ...modules.loaded]) if (mandatory.has(item.resource)) for (const label of sectionLabels(item.content)) requiredSections.keep.add(label);
+        for (const item of loaded.loaded) for (const label of sectionLabels(item.content)) requiredSections.last.add(label);
         // What did not fit the window's share (task 02): recorded, and said in the progress.
         if (modules.toRead.length || stage.toRead.length) {
           emit(
@@ -2561,7 +2566,7 @@ export class LexExecutionEngine {
       : fullSystemPrompt;
     const turnInstructions = [...perTurnSections, ...turnTail].join("\n\n");
     // The instructions fit the model's window first (instruction-budget.ts), then the documents fit what is left.
-    const instructionFit = localModel ? null : fitInstructions(cachedSystemPrompt, args.modelContextTokens, args.tokenCharsPerToken, 0.6, args.processWorkflowContext ? { current: args.processWorkflowContext.checkpoint, owner: checkpointModuleNames() } : undefined);
+    const instructionFit = localModel ? null : fitInstructions(cachedSystemPrompt, args.modelContextTokens, args.tokenCharsPerToken, 0.6, args.processWorkflowContext ? { current: args.processWorkflowContext.checkpoint, owner: checkpointModuleNames() } : undefined, requiredSections);
     const systemPrompt = localModel ? compactLocalPrompt(fullSystemPrompt, effectiveQuery) : instructionFit!.text;
     if (instructionFit?.trimmed) {
       emit("gate", "INSTRUCTION_BUDGET", "OK", `trimmed;window=${args.modelContextTokens};from=${instructionFit.originalChars};to=${systemPrompt.length};dropped=${instructionFit.dropped.length};shortened=${instructionFit.shortened.length}`);
