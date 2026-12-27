@@ -156,4 +156,18 @@ d) 425,07 zł tytułem rekompensaty.`;
     expect(demand("")).toEqual([]);
     expect(demand(" ⚠️ [BŁĘDNIE POLICZONY TERMIN: powinno być 30 grudnia 2026 r. (środa)]")).toEqual([]);
   });
+
+  it("accepts the gross sum counted at 123% and a share counted from the daily rate and the days", () => {
+    const facts = "Wynagrodzenie 148 000,00 zł netto powiększone o VAT 23%. Ostateczne 142 000,00 zł netto. Kara 2% za każdy dzień. Nota: 41 440,00 zł. Zapłacono 60 000,00 zł.";
+    const figures = (body: string) => fieldUnsourcedFigures(`=== PISMO ===\nPOZEW O ZAPŁATĘ\n${body}\n=== KONIEC PISMA ===`, {
+      factKeys: amountKeysIn(facts), factTexts: [facts], readTexts: [], provisionsRead: () => true
+    }).figures;
+    expect(figures(`Wnoszę o wyrok częściowy co do 73 220,00 zł.
+Rachunek: 142 000,00 zł × 123% = 174 660,00 zł; 174 660,00 zł − 60 000,00 zł − 41 440,00 zł = 73 220,00 zł.
+Kara wynosi 14 × 2% = 28% wynagrodzenia netto.`)).toEqual([]);
+    expect(figures("To 142 000,00 zł netto, czyli z podatkiem VAT 23% 174 660,00 zł.")).toEqual([]);
+    expect(figures("To 142 000,00 zł netto, czyli z podatkiem VAT 23% 175 660,00 zł.")).toEqual(["175 660,00"]);
+    expect(figures("Rachunek: 142 000,00 zł × 1,23 = 174 660,00 zł.")).toEqual([]);
+    expect(figures("Rachunek: 142 000,00 zł × 124% = 176 080,00 zł.\nKara wynosi 14 × 2% = 31% wynagrodzenia netto.").sort()).toEqual(["124%", "176 080,00", "31%"]);
+  });
 });
