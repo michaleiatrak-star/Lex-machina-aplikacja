@@ -104,6 +104,18 @@ describe("the files each step of an executive skill reads", () => {
     expect(w3).toContain("# ZASÓB KROKU W3-QUESTIONS");
   }, 60_000);
 
+  it("the guide's step reads its own file, and the time limits before a ruling is explained", async () => {
+    const at = (checkpoint: "B" | "D" | "F" | "Q", documents = 0) => stepResources(registry, { workflow: "LEGAL_GUIDE_V1", checkpoint }, { text: "", documents });
+    expect(at("B")).toEqual(["JUR:terminy-procesowe"]);
+    expect(at("D")).not.toContain("shared/FAKTY_v2.md");
+    expect(at("D", 1)).toContain("shared/FAKTY_v2.md");
+    expect(at("Q")).toEqual([]);
+    const sent = await prompt("przewodnik-prawny-v2", "Sprawdź moje pismo.", {
+      guideContext: { revision: 1, audience: "LAIK", interactionMode: "PROWADZENIE", rawAnalysis: false, step: "F", instruction: "", guidedQuestionIndex: 0, pendingIrreversibleAction: null }
+    });
+    expect(sent).toContain("# ZASÓB KROKU F: przewodnik-prawny-v2/references/KROK-F.md");
+  }, 60_000);
+
   it("the evidence modules come at KROK 3, not at the earlier steps", async () => {
     const early = await prompt("analizator-dowodow-v3", "Oceń dowody w sprawie pożyczki.", step("EVIDENCE_ANALYSIS_V1", "AD-BLOKH-DIS"));
     expect(early).not.toContain("# ZASÓB KROKU");

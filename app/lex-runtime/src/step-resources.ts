@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import type { LexSkillRegistry } from "./registry.js";
 import type { ChronologyCheckpoint } from "./chronology-state.js";
+import type { GuideStep } from "./guide-session-state.js";
 import { lawSection } from "./law-sections.js";
 import { COURT_ANALYSIS_CHECKPOINTS, type CourtAnalysisCheckpoint } from "./court-analysis-state.js";
 import { ORDERED_CASE_WORKFLOW_SEQUENCES, type OrderedCaseWorkflowId } from "./ordered-case-workflow-state.js";
@@ -141,7 +142,8 @@ const WITNESS: Record<string, readonly Item[] | undefined> = {
 export type SteppedWorkflow =
   | { workflow: "EVIDENCE_ANALYSIS_V1" | "WITNESS_QUESTIONING_V1"; checkpoint: string }
   | { workflow: "COURT_ANALYSIS_V1"; checkpoint: CourtAnalysisCheckpoint }
-  | { workflow: "CHRONOLOGY_V1"; checkpoint: ChronologyCheckpoint };
+  | { workflow: "CHRONOLOGY_V1"; checkpoint: ChronologyCheckpoint }
+  | { workflow: "LEGAL_GUIDE_V1"; checkpoint: GuideStep };
 
 /**
  * A step after the first one. The skill's later sections (lex:wczytaj-gdy KOLEJNA-TURA) come from the second turn of
@@ -168,6 +170,8 @@ export function stepResources(registry: LexSkillRegistry, step: SteppedWorkflow,
         ? WITNESS[step.checkpoint] ?? []
         : step.workflow === "COURT_ANALYSIS_V1"
           ? COURT[step.checkpoint as CourtAnalysisCheckpoint] ?? []
+          : step.workflow === "LEGAL_GUIDE_V1"
+            ? GUIDE[step.checkpoint as GuideStep] ?? []
           : CHRONOLOGY[step.checkpoint as ChronologyCheckpoint] ?? [];
   return [...new Set(items.flatMap((item) => (typeof item === "string" ? [item] : item.when(facts) ? [item.resource] : [])))];
 }
@@ -181,6 +185,16 @@ export function readAtOwnStep(registry: LexSkillRegistry, resource: string): boo
     resource === evidence("references/engines/contradictory-evidence-engine-v10.md")
   );
 }
+
+const guide = (file: string) => `przewodnik-prawny-v2/references/${file}`;
+// The guide: "view …" of its steps; B and G open with the time limit ("PRZED podaniem jakiegokolwiek terminu").
+const GUIDE: Partial<Record<GuideStep, readonly Item[]>> = {
+  B: ["JUR:terminy-procesowe"],
+  D: ["shared/INTAKE-GAP.md", { resource: "shared/FAKTY_v2.md", when: (facts) => facts.documents > 0 }, "shared/raport-sytuacyjny-integracja.md"],
+  F: [guide("KROK-F.md")],
+  G: ["JUR:terminy-procesowe"],
+  M: [guide("KROK-M.md")]
+};
 
 // The paths without steps: what the skill always reads (the cached prefix) and what the case calls for.
 const PATHS: Record<string, { always: readonly string[]; when: ReadonlyArray<{ resource: string; why: string; matter: RegExp }> }> = {
@@ -199,6 +213,7 @@ const PATHS: Record<string, { always: readonly string[]; when: ReadonlyArray<{ r
       }
     ]
   },
+  "analizator-przepisow-v2": { always: ["shared/WERYFIKACJA-SLAD.md", "shared/MCP-INTEGRACJA.md", ...INTEGRATION], when: [] },
   "raport-klienta-v1": {
     always: ["shared/RISK-ASSESSMENT.md", "JUR:liczenie-terminow", "shared/QUALITY-CHECK.md"],
     when: [
@@ -244,6 +259,7 @@ export function declaredStepResources(): Array<{ skill: string; resource: string
     ...of("przesluchanie-swiadkow-v2-min90", WITNESS),
     ...of("analiza-sadowa-v6", COURT),
     ...of("chronologia-sprawy-v1", CHRONOLOGY),
+    ...of("przewodnik-prawny-v2", GUIDE),
     ...Object.entries(PATHS).flatMap(([skill, path]) => [...path.always, ...path.when.map((item) => item.resource)].map((resource) => ({ skill, resource })))
   ];
 }

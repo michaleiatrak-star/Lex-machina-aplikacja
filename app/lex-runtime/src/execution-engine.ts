@@ -1673,7 +1673,9 @@ export class LexExecutionEngine {
         ? { workflow: "COURT_ANALYSIS_V1", checkpoint: args.courtWorkflowContext.checkpoint }
         : args.chronologyWorkflowContext
           ? { workflow: "CHRONOLOGY_V1", checkpoint: args.chronologyWorkflowContext.checkpoint }
-          : null;
+          : args.guideContext && workflowPlan.executionSkill === "przewodnik-prawny-v2"
+            ? { workflow: "LEGAL_GUIDE_V1", checkpoint: args.guideContext.step }
+            : null;
     if (stepped && workflowPlan.executionSkill && !args.model.startsWith("local/")) {
       const resources = stepResources(this.registry, stepped, {
         text: `${moduleTriggerText}\n${documentTriggerText(args.documentContext, 20_000)}`,
