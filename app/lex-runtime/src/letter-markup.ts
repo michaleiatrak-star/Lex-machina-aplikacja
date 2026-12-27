@@ -41,6 +41,8 @@ export const LETTER_MARKUP_MARKERS = [
 const MARKER = /^\s*@([A-ZŁ_]+)\s*:?\s*(.*)$/u;
 const TABLE_ROW = /^\|.*\|$/u;
 const TABLE_RULE = /^\|(?:\s*:?-{3,}:?\s*\|)+$/u;
+// "- a) text": the letter is the mark, the bullet before it gave the file two ("• a)", contract 2026-12-27).
+const BULLETED_LETTER = /^(\s*)[-•–*]\s+(?=[a-z]\)\s+\S)/u;
 const SUB_LETTER = /^\s*([a-z])\)\s+(\S.*)$/u;
 const LIST_ITEM = /^\s*(?:(\d{1,3}[.)])|([-•–]|\*(?!\*)))\s+(\S.*)$/u;
 // "Załączniki", "IV. Załączniki:", "**Załączniki:**" (a heading or a line before the list).
@@ -308,7 +310,7 @@ export function letterMarkupAst(
   };
 
   for (let index = first; index < lines.length; index += 1) {
-    const line = lines[index]!;
+    const line = lines[index]!.replace(BULLETED_LETTER, "$1");
     const marker = MARKER.exec(line);
     if (marker) {
       flushList();

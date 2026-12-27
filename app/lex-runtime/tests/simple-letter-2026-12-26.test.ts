@@ -283,3 +283,24 @@ describe("a letter two people sign for a company (demand for payment, 2026-12-27
     expect(answerDocumentMarkup(one)!.markup).toContain("@PODPIS:\nJan Nowak\nPrezes Zarządu\n@ZALACZNIKI: (kopie)");
   });
 });
+
+describe("a contract laid out by the application (2026-12-27)", () => {
+  const contract = [
+    "Oto jednolity tekst umowy.", "", "---", "", "# UMOWA WDROŻENIOWA NR 8/2026", "", "zawarta w Poznaniu pomiędzy:", "", "**Alfa sp. z o.o.**, zwaną „Zamawiającym”,", "",
+    "## § 1. Terminy", "", "1. Wykonawca wykona:", "   - a) **Etap I** – do 8 stycznia 2027 r.;", "   - b) **Etap II** – do 29 stycznia 2027 r.", "2. Terminy są wiążące.", "",
+    "| Zamawiający | Wykonawca |", "|---|---|", "| ……………………… | ……………………… |", "| Jan Nowak | Anna Kot |", "", "# CZĘŚĆ ROBOCZA (poza tekstem umowy)", "", "Ślad weryfikacji."
+  ].join("\n");
+
+  it("the contract alone, its points with one mark, the parties' table as the signatures", () => {
+    const kept = answerDocumentMarkup(contract)!;
+    expect(kept.letter).toBe(true);
+    expect(kept.markup).not.toContain("Ślad weryfikacji");
+    const ast = letterMarkupAst(kept.markup, { documentType: "contract", styleProfile: "lex-classic-clean-v1" } as never);
+    const lists = ast.blocks.filter((block) => block.type === "list") as Array<{ ordered: boolean; items: unknown[]; levels?: number[] }>;
+    expect(lists).toHaveLength(1);
+    expect(lists[0]!.ordered).toBe(true);
+    expect(lists[0]!.items).toHaveLength(4);
+    expect(JSON.stringify(lists)).not.toContain("a)");
+    expect(documentCompletenessWarnings(ast as never, contract).join(" ")).not.toContain("podpisu");
+  });
+});

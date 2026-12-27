@@ -1339,7 +1339,7 @@ export type SessionExecutionResponse = {
   caseCourt?: { nazwa: string; zrodlo: "AKTA" | "PISMO" | "UZYTKOWNIK"; sygnatura?: string };
   // The answer is itself a letter kept with its session's trail: "Generuj dokument" makes its
   // file from this text mechanically (answer-document.ts), with no model turn.
-  answerDocument?: { sessionId: string };
+  answerDocument?: { sessionId: string; letter?: boolean };
   // A long letter written in parts (long-document.ts): this answer's part and its check.
   longDocument?: {
     id: string;

@@ -461,7 +461,7 @@ describe("plik pisma z odpowiedzi, która sama jest pismem", () => {
       .set("Authorization", authorization)
       .send({ ...body, query: "Przygotuj dokument.", knowledge: { caseId, includeCase: false, includeFirm: false, limit: 8 } })
       .expect(200);
-    expect(turn.body.answerDocument).toEqual({ sessionId: "session-answer-letter" });
+    expect(turn.body.answerDocument).toEqual({ sessionId: "session-answer-letter", letter: true });
 
     // Another session's answer: not this one.
     await generate({ source: "ANSWER", answerSessionId: "session-other" }).expect(409, { error: "ANSWER_DOCUMENT_MISSING" });

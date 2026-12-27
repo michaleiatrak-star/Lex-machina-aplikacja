@@ -705,7 +705,11 @@ export function letterDocumentPlan(
   // turn that closed AU-STRIP (after AU-HYBRID); the server checks the same state.
   const contract = result.contractWorkflow;
   if (contract && contract.mode && contract.mode !== "ANALYSIS" && contract.closedCheckpoints?.includes("AU-HYBRID") && contract.closedCheckpoints.includes("AU-STRIP") && contract.nextCheckpoint === "AU-POST") {
-    return { documentType: "contract", stage: "FINAL" };
+    // The contract's own text is kept with its answer: the file is made from it, with no model turn that writes the
+    // whole contract once more (live 2026-12-27: 0.45 USD for the routing alone, then the text again).
+    return result.answerDocument?.letter
+      ? { documentType: "contract", stage: "FINAL", source: "ANSWER", answerSessionId: result.answerDocument.sessionId }
+      : { documentType: "contract", stage: "FINAL" };
   }
   // MOD-REDAKCJA: the corrected pleading as a file ("jako artefakt/plik"); a draft while
   // fields are missing (⬛) or suggestions wait for a decision.

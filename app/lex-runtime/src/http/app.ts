@@ -9179,7 +9179,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
           }
           // An analysis answer is an opinion; its draft names what stayed unverified.
           const ast = letterMarkupAst(answerMarkup.markup, {
-            documentType: !answerMarkup.letter ? "opinion" : documentType === "pleading" ? "pleading" : "letter",
+            documentType: !answerMarkup.letter ? "opinion" : documentType === "pleading" || documentType === "contract" ? documentType : "letter",
             styleProfile: effectiveStyleProfile
           });
           const ready = await options.caseAccessService.withCaseDataKey(context, caseId, "WRITE", (caseDataKey) =>
@@ -15390,6 +15390,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
       // its text without a model turn. A DEGRADED finalization (references left marked
       // unverified) still makes a draft: the export gate names what was not verified.
       const internalState = result[SESSION_EXECUTION_INTERNAL];
+      const keptMarkup = result.answer && knowledge.caseId ? answerDocumentMarkup(result.answer) : null;
       if (
         knowledge.caseId &&
         options.caseMemoryStore &&
@@ -15401,7 +15402,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
         result.answer &&
         !result.waitingForUser &&
         !result.longDocument &&
-        answerDocumentMarkup(result.answer)
+        keptMarkup
       ) {
         try {
           const actor = responseAuthContext(res);
@@ -15419,7 +15420,7 @@ export function createLexHttpApp(options: LexHttpAppOptions): Express {
               }
             })
           );
-          result.answerDocument = { sessionId: result.sessionId };
+          result.answerDocument = { sessionId: result.sessionId, letter: keptMarkup.letter };
         } catch (error) {
           console.error("CASE_MEMORY_ANSWER_DOCUMENT_SAVE_FAILED", error instanceof Error ? error.message : String(error));
         }
